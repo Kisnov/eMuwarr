@@ -2007,6 +2007,8 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
         'Serie (2021) - S01E01 | Serie WEB-DL AMZN [G21]',
         'Serie (2021) - S01E02 | Sin nombre: este elemento no se podrá subir',
       ])
+      // Pasa sus comprobaciones, pero sin nombre no se encola: no se marca como lista.
+      expect(estados()).toEqual(['Lista', 'No se subirá'])
     })
 
     it('si falla el cálculo de uno, ese sale sin nombre y el otro no se ve afectado', async () => {
