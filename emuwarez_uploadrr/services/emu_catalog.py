@@ -387,6 +387,8 @@ def _comparados(mine: dict, rows: list[dict], itype: str) -> list[dict]:
              "codec": r["codec"], "has_spanish": r["has_spanish"], "size": r["size"],
              "release_group": grupo_del_nombre(r["name"]),
              "aporta_audio": _aporta_audio(mine, r),
+             # El pack de la temporada de un capítulo: ya lo tiene.
+             "pack": itype == "episode" and _parse_episode_number(r["name"]) is None,
              # Un capítulo suelto no es el pack de la temporada: no se le compara.
              "veredicto": None if itype == "season" and _parse_episode_number(r["name"]) is not None
              else _decide(mine, r)[0]}
@@ -575,9 +577,9 @@ def _compute_and_store_item_status(conn: sqlite3.Connection) -> int:
         matches = []
         if e["season_number"] is not None and e["episode_number"] is not None:
             # The catalog has no episode_number column — parse it from the name (e.g. "…S01E08…") so each
-            # episode can be matched to its torrent.
+            # episode can be matched to its torrent, and to the season pack that holds it.
             matches = [c for c in season_rows(e["tvdb_id"], e["tmdb_id"], e["season_number"])
-                       if _parse_episode_number(c["name"] or "") == e["episode_number"]]
+                       if _parse_episode_number(c["name"] or "") in (e["episode_number"], None)]
         if not matches:
             save(e["id"], 0, [])
             continue
@@ -667,14 +669,15 @@ def filas_del_catalogo(conn: sqlite3.Connection, item: dict, tracker: Tracker = 
         tvdb, tmdb = _series_ids(conn, item["parent_id"])
         return [r for r in _series_rows(conn, tvdb, tmdb, tracker) if item["season_number"] in _row_seasons(r)]
     if kind == "episode":
-        # Series → temporada → capítulo: el tvdb/tmdb salen de la serie y el capítulo se reconoce por su SxxExx.
+        # Series → temporada → capítulo: el tvdb/tmdb salen de la serie y el capítulo se reconoce por su SxxExx; el pack
+        # de su temporada también cuenta.
         season = conn.execute("SELECT parent_id FROM library_items WHERE id = ?", (item["parent_id"],)).fetchone()
         tvdb, tmdb = _series_ids(conn, season["parent_id"] if season else None)
         season_n, ep_n = item["season_number"], item["episode_number"]
         if season_n is None or ep_n is None:
             return []
         return [r for r in _series_rows(conn, tvdb, tmdb, tracker)
-                if season_n in _row_seasons(r) and _parse_episode_number(r["name"]) == ep_n]
+                if season_n in _row_seasons(r) and _parse_episode_number(r["name"]) in (ep_n, None)]
     return []
 
 
@@ -713,7 +716,7 @@ def conclusion_duplicados(matches: list[dict], tracker: Tracker = EMU) -> Option
     """La conclusión de «En <tracker> ya hay», de lo que aporta tu copia frente a cada torrent (`veredicto` de
     calidad y `aporta_audio`): `nivel` (duplicado, trump, mixto, peor o sin-comparar), `clase` (el veredicto con que se
     pinta), `texto` y `ya_lo_tiene` (duplicado o peor: el lote lo salta para ese tracker y «Subir también» no lo
-    ofrece). None sin torrents. Audio en castellano que no tiene ninguno es una mejora aunque la calidad no lo sea. No
+    ofrece). None sin torrents. Un capítulo cuya temporada ya está en pack es un duplicado. Audio en castellano que no tiene ninguno es una mejora aunque la calidad no lo sea. No
     es un permiso: cada tracker tiene sus reglas de trumps y solo ellas deciden si una subida se acepta."""
     if not matches:
         return None
@@ -726,6 +729,8 @@ def conclusion_duplicados(matches: list[dict], tracker: Tracker = EMU) -> Option
     def dicho(nivel: str, clase: Optional[str], texto: str) -> dict:
         return {"nivel": nivel, "clase": clase, "texto": texto, "ya_lo_tiene": nivel in ("duplicado", "peor")}
 
+    if any(m.get("pack") for m in matches):
+        return dicho("duplicado", "igual", "Ya está el pack de la temporada: un capítulo suelto no se puede subir.")
     if all(m["aporta_audio"] for m in matches):
         aunque = f", aunque tu copia empeora {peor} de lo que hay" if peor else ""
         return dicho("trump", "mejor", f"Aportas audio ESP que no tiene ninguno{aunque}: puede ser un trump. "

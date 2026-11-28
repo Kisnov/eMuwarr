@@ -116,12 +116,14 @@ def test_filas_del_catalogo_y_lo_que_cubre(db_conn):
     _catalogo(db_conn, "b", "Series", "Show (2020) S02E03 2160p", tmdb="7", resolution="2160p", source="Remux")
     item = lambda i: dict(db_conn.execute("SELECT * FROM library_items WHERE id = ?", (i,)).fetchone())
     assert sorted(r["torrent_id"] for r in filas_del_catalogo(db_conn, item(temporada))) == ["a", "b"]
-    assert [r["torrent_id"] for r in filas_del_catalogo(db_conn, item(capitulo))] == ["b"]
+    # El capítulo ve su torrent y el pack de su temporada, que también lo tiene.
+    assert sorted(r["torrent_id"] for r in filas_del_catalogo(db_conn, item(capitulo))) == ["a", "b"]
     assert catalogo_cubre(db_conn, temporada, "1080p", "Encode") is True
     assert catalogo_cubre(db_conn, temporada, "1080p", "Remux") is False  # 1080p y Remux no están juntos
     # El torrent «b» es solo el capítulo 3: cubre al capítulo, no a la temporada entera.
     assert catalogo_cubre(db_conn, temporada, "2160p", None) is False
     assert catalogo_cubre(db_conn, capitulo, "2160p", "Remux") is True
+    assert catalogo_cubre(db_conn, capitulo, "1080p", "Encode") is True
     assert catalogo_cubre(db_conn, temporada, "720p", None) is False
 
 
