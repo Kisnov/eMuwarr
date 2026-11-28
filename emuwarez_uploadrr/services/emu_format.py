@@ -194,7 +194,8 @@ _IDIOMA_POR_TITULO = (
 # su nombre. Renombrar no puede perderlo: dos castellanos (normal y
 # comentarios, completo y SDH) quedaban con el mismo nombre.
 _CUALIFICADORES = (
-    ("flag_commentary", re.compile(r"coment|comment", re.I), "Comentarios"),
+    # «Sin comentarios», «No commentary»: el nombre dice lo contrario.
+    ("flag_commentary", re.compile(r"(?<!\bsin\s)(?<!\bno\s)(?<!\bwithout\s)(?:coment|comment)", re.I), "Comentarios"),
     ("flag_visual_impaired", re.compile(r"(?i:audio\s*descri|descriptive)|\bAD\b"), "Audiodescripción"),
     ("flag_hearing_impaired", re.compile(r"\bsdh\b|\bcc\b|hearing|sordos", re.I), "SDH"),
 )

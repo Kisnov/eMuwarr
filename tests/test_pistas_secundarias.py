@@ -43,9 +43,16 @@ def test_secundaria_por_titulo_o_service_kind(pista):
     assert svc.es_secundaria(pista)
 
 
-@pytest.mark.parametrize("pista", [{"Title": "English"}, {"Title": "Español 5.1"}, {"ServiceKind": "CM"}, {}])
+@pytest.mark.parametrize("pista", [{"Title": "English"}, {"Title": "Español 5.1"}, {"ServiceKind": "CM"}, {},
+                                   {"Title": "Sin comentarios"}, {"Title": "No Commentary"}])
 def test_una_pista_normal_no_es_secundaria(pista):
     assert not svc.es_secundaria(pista)
+
+
+def test_la_bandera_de_comentarios_manda_sobre_el_nombre():
+    from emuwarez_uploadrr.services.emu_format import cualificadores
+    assert cualificadores("Sin comentarios", {"flag_commentary": True}) == ["Comentarios"]
+    assert cualificadores("Comentarios del director") == ["Comentarios"]
 
 
 def test_los_comentarios_en_ingles_no_hacen_dual(tmp_path):
