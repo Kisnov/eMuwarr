@@ -198,3 +198,14 @@ def test_el_trabajo_no_falla_por_el_nombre(db_conn, tmp_path, fallos):
     iid = _pelicula(db_conn, str(f), quality="WEBDL-1080p")
     uq._check_generic_upload_preconditions(1, iid, False, db_conn)
     assert not any("telesync" in m for m in fallos)
+
+
+def test_un_reintento_tampoco_arranca_con_una_calidad_prohibida(db_conn, tmp_path):
+    from emuwarez_uploadrr.services.upload_execution import validate_upload_job_start
+    f = tmp_path / "Pelicula.2024.mkv"; f.write_bytes(b"x")
+    iid = _pelicula(db_conn, str(f), quality="DVDSCR")
+    job = db_conn.execute("INSERT INTO upload_jobs (title, path, status, stage, library_item_id, created_at, "
+                          "updated_at) VALUES ('X', ?, 'ready', 'ready', ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+                          (str(f), iid)).lastrowid
+    errores = validate_upload_job_start(job, conn=db_conn)["errors"]
+    assert any("screener" in e for e in errores)

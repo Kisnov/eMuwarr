@@ -164,6 +164,11 @@ def validate_upload_job_start(job_id: int, conn=None) -> dict:
             elif motivo := motivo_formato_no_subible(active_path):
                 errors.append(motivo)
 
+        # Un reintento por CLI arranca aquí sin pasar por la cola: una calidad que ningún tracker acepta también bloquea.
+        from ..upload_checks import copia_no_subible_de
+        if job.get("library_item_id") and (motivo := copia_no_subible_de(conn, job["library_item_id"])[0]):
+            errors.append(motivo)
+
         # Falls back to the bundled runtime's own default the same way
         # get_runtime_settings() always does — it needs no configuration.
         uploadrr_path = get_runtime_settings(conn)["uploadrr_path"]
