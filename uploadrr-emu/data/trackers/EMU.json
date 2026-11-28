@@ -30,5 +30,5 @@
     {"id": 10, "label": "Otras", "tokens": ["other"]}
   ],
   "defaults": {"categories": 0, "types": 0, "resolutions": 10},
-  "search": {"resolution_groups": [[3, 4]], "category_groups": {}}
+  "search": {"resolution_groups": [[3, 4]], "category_groups": {"movie": [1, 4], "tv": [2, 4]}}
 }

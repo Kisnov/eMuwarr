@@ -120,14 +120,15 @@ def test_a_key_rejected_as_bearer_goes_once_more_in_the_url(tracker, emu, meta):
 
 
 @pytest.mark.parametrize("cls, categoria, variante, enviadas", [
-    (EMU, "MOVIE", None, ["1"]), (EMU, "TV", None, ["2"]),
+    (EMU, "MOVIE", None, ["1", "4"]), (EMU, "TV", None, ["2", "4"]),
     (NOBS, "MOVIE", None, ["1", "4"]), (NOBS, "TV", "anime", ["2", "5"]),
-    (MNV, "MOVIE", None, ["1", "3", "8", "10"]), (MNV, "MOVIE", "latino", ["1", "3", "8", "10"]),
-    (MNV, "TV", "anime_catalan", ["2", "4", "8", "14"]),
+    (MNV, "MOVIE", None, ["1", "3", "8", "9", "10"]), (MNV, "MOVIE", "latino", ["1", "3", "8", "9", "10"]),
+    (MNV, "TV", "anime_catalan", ["2", "4", "8", "9", "14"]),
 ], ids=["EMU-pelicula", "EMU-serie", "NOBS-pelicula", "NOBS-serie-anime", "MNV-pelicula", "MNV-pelicula-latino",
         "MNV-serie-catalan"])
 def test_search_mira_todas_las_categorias_del_contenido(tracker, monkeypatch, meta, cls, categoria, variante, enviadas):
-    """Una película en «Películas Anime» o «Peliculas Latino» es duplicado de la que se sube a «Películas», y al revés."""
+    """Una película en «Películas Anime», «Peliculas Latino» o Documentales es duplicado de la que se sube a «Películas», y
+    al revés."""
     instancia = _instancia(cls, tracker, monkeypatch)
     tracker.routes[("GET", SEARCH)] = lambda q: (200, {"data": [item("Anime", 10)], "links": {"next": None}})
     assert run(instancia.search_existing({**meta, "category": categoria, "variante": variante})) == {"Anime": 10}
