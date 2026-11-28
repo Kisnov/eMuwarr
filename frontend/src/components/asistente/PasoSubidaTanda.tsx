@@ -13,7 +13,7 @@ export function PasoSubidaTanda({ a }: { a: Asistente }) {
     batchViewId, batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex,
     batchChecksError, repetirComprobacionesTanda,
     recalculandoIdioma, setStep, uploadAllEpisodes, uploadAllSeasons, onDone, onNavigate, onClose,
-    trackersParaSubir, trackersElegidos, destinoSubida,
+    trackersParaSubir, trackersElegidos, destinoSubida, editarElemento,
   } = a
   // El pie, según la fase: antes de subir, Volver y «Subir todos»; al terminar, ir a Subidas; mientras sube, ninguno.
   const viewId = batchViewId ?? batchQueue[0]
@@ -56,7 +56,16 @@ export function PasoSubidaTanda({ a }: { a: Asistente }) {
             <section className="detail-card asist-panel" aria-labelledby="asist-comprobaciones-de">
               <div className="asist-fila-titulo">
                 <h3 className="asist-panel-titulo" id="asist-comprobaciones-de">Comprobaciones de {batchItemTitle(viewId)}</h3>
-                {batchChecksLoading && <span className="spinner asist-spinner-14" />}
+                {batchChecksLoading
+                  ? <span className="spinner asist-spinner-14" />
+                  : (
+                    <button
+                      type="button" className="btn btn-secondary btn-sm" aria-label={`Editar ${batchItemTitle(viewId)}`}
+                      onClick={() => editarElemento(viewId)}
+                    >
+                      Editar
+                    </button>
+                  )}
               </div>
 
               {/* Las del elemento que estés mirando. */}
