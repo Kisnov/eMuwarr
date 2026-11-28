@@ -366,6 +366,27 @@ def test_un_plan_calculado_con_tmdb_caido_no_se_guarda(isolated_db, tmp_path, ca
     conn.close()
 
 
+def test_un_plan_calculado_con_mediainfo_fallando_no_se_guarda(isolated_db, tmp_path, calculos, monkeypatch):
+    """Un `mediainfo` que agota su tiempo en un capítulo deja el plan sin lo que ese fichero diría (una pista sin
+    idioma, por ejemplo): al recuperarse hay que volver a calcularlo, no servir el incompleto."""
+    conn = _abrir(isolated_db)
+    temporada, = _sembrar_tanda(conn, tmp_path, 1, 3)
+    real = media_probe.run_mediainfo_json
+    fallan = [True]
+
+    def _lee(path):
+        if fallan[0] and str(path).endswith("E02.mkv"):
+            raise TimeoutError("mediainfo no respondió")
+        return real(path)
+    monkeypatch.setattr(media_probe, "run_mediainfo_json", _lee)
+    build_season_pack_plan(temporada, conn=conn)
+    fallan[0] = False
+    build_season_pack_plan(temporada, conn=conn)
+    build_season_pack_plan(temporada, conn=conn)
+    assert len(calculos) == 2
+    conn.close()
+
+
 def test_marcar_la_instancia_como_de_anime_recalcula_el_plan(isolated_db, tmp_path, calculos):
     conn = _abrir(isolated_db)
     temporada, = _sembrar_tanda(conn, tmp_path, 1, 2)

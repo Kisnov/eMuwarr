@@ -218,6 +218,8 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     try:
         info = media_probe.run_mediainfo_json(p)
     except Exception as exc:  # noqa: BLE001
+        # Puede ser pasajero (un tiempo de espera agotado): lo calculado sin este informe no se guarda.
+        fallos_pasajeros.anotar()
         return {"available": False, "message": f"MediaInfo falló: {texto_de_error(exc)}", "rows": []}
 
     video = media_probe.first_track(info, "Video")
