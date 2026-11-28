@@ -121,7 +121,8 @@ export function recuperarAsistente(): Promise<boolean> {
     if (e instanceof ApiClientError && e.status === 404 && !estado.sesion && sesionGuardada()?.id === g.id) {
       try { sessionStorage.removeItem(CLAVE) } catch { /* nada que quitar */ }
     }
-    return false
+    // Con otra subida abierta mientras tanto, hay subida: la suya.
+    return !!estado.sesion
   }).finally(() => { recuperacion = null })
   return recuperacion
 }

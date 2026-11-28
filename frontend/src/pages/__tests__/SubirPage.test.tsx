@@ -297,6 +297,7 @@ describe('una recuperación que tarda', () => {
     await fallar(pedida, 404)
     expect(props().id).toBe(9)
     expect(sesionGuardada()?.id).toBe(9)
+    expect(ruta()).toBe('/subir/9')
   })
 })
 
