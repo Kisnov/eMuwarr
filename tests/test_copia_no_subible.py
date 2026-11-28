@@ -250,3 +250,32 @@ def test_un_capitulo_nuevo_en_la_temporada_tampoco_es_lo_preparado(db_conn, tmp_
                     "'Sin petición', 'N/A', ?, 2, 'CAM', ?, CURRENT_TIMESTAMP)", (sid, str(e2)))
     errores = validate_upload_job_start(job, conn=db_conn)["errors"]
     assert aviso in errores and not any("(CAM)" in e for e in errores)
+
+
+def _fallida(conn, iid, ruta, huellas):
+    return conn.execute("INSERT INTO upload_jobs (title, path, status, stage, library_item_id, prepared_path, "
+                        "huellas_preparacion_json, created_at, updated_at) VALUES ('X', ?, 'failed', 'failed', ?, ?, ?, "
+                        "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", (ruta, iid, ruta, huellas)).lastrowid
+
+
+def test_el_reintento_antiguo_no_arranca_sin_huellas(db_conn, tmp_path):
+    from emuwarez_uploadrr.services.upload_execution import retry_upload_job
+    f = tmp_path / "Pelicula.2024.mkv"; f.write_bytes(b"x")
+    job = _fallida(db_conn, _pelicula(db_conn, str(f), quality="WEBDL-1080p"), str(f), None)
+    db_conn.commit()
+    r = retry_upload_job(job, dry_run=True)
+    assert r["error"] == "sin_huellas" and "vuelve a crearla" in r["message"]
+
+
+def test_el_reintento_antiguo_lleva_las_huellas_y_no_arranca_si_cambio_el_fichero(db_conn, tmp_path):
+    import json
+    from emuwarez_uploadrr.services.upload_execution import CONFIRMATION_TOKEN, retry_upload_job
+    f = tmp_path / "Pelicula.2024.mkv"; f.write_bytes(b"x")
+    huellas = json.dumps({"Pelicula.2024.mkv": uq._huella_de(str(f))})
+    job = _fallida(db_conn, _pelicula(db_conn, str(f), quality="WEBDL-1080p"), str(f), huellas)
+    db_conn.commit()
+    f.unlink(); f.write_bytes(b"otro fichero")
+    r = retry_upload_job(job, dry_run=False, start=True, confirmation=CONFIRMATION_TOKEN)
+    nuevo = db_conn.execute("SELECT huellas_preparacion_json FROM upload_jobs WHERE id = ?", (r["new_job_id"],)).fetchone()
+    assert nuevo[0] == huellas
+    assert "La biblioteca tiene otro archivo desde que se preparó esta subida: vuelve a crearla." in r["errors"]
