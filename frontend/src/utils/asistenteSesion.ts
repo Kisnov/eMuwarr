@@ -23,8 +23,9 @@ export type SesionGuardada = Omit<AperturaAsistente, 'item'> & { id: number }
 const CLAVE = 'emuwarr_asistente'
 export const SECCION_ASISTENTE = 'subir'
 
-interface Estado { sesion: SesionAsistente | null; pendiente: AperturaAsistente | null }
-let estado: Estado = { sesion: null, pendiente: null }
+// `avance`: cómo va la subida en preparación, en pocas palabras, para el menú («comprobando 12 de 31»).
+interface Estado { sesion: SesionAsistente | null; pendiente: AperturaAsistente | null; avance: string | null }
+let estado: Estado = { sesion: null, pendiente: null, avance: null }
 let n = 0
 // Lo que el asistente montado dice de sí mismo: si tiene cambios hechos a mano, si está encolando y si ya terminó.
 export interface EstadoDelAsistente { cambios: boolean; ocupado: boolean; terminado: boolean }
@@ -53,7 +54,7 @@ function irA(ruta: string, reemplazar = false) {
 function empezar(a: AperturaAsistente) {
   generacion++
   suEstado = SIN_ESTADO
-  poner({ sesion: { ...a, n: ++n }, pendiente: null })
+  poner({ sesion: { ...a, n: ++n }, pendiente: null, avance: null })
   const guardada: SesionGuardada = { id: a.item.id, preselect: a.preselect, requestId: a.requestId, origen: a.origen }
   try { sessionStorage.setItem(CLAVE, JSON.stringify(guardada)) } catch { /* sin almacenamiento no se rehace al recargar */ }
   irAlAsistente()
@@ -97,7 +98,7 @@ export function cerrarAsistente(): void {
   generacion++
   suEstado = SIN_ESTADO
   try { sessionStorage.removeItem(CLAVE) } catch { /* nada que quitar */ }
-  poner({ sesion: null })
+  poner({ sesion: null, avance: null })
 }
 
 /** Sale de la pantalla del asistente sin dejarla en el historial: sin subida no tiene nada que enseñar. */
@@ -144,6 +145,11 @@ export function registrarEstado(fn: () => EstadoDelAsistente): () => void {
 }
 export function asistenteConCambios(): boolean { return !!estado.sesion && suEstado().cambios }
 
+/** El asistente de esa subida dice cómo va; el de una ya sustituida no cuenta. */
+export function publicarAvance(sesionN: number, avance: string | null): void {
+  if (estado.sesion?.n === sesionN && estado.avance !== avance) poner({ avance })
+}
+
 /** Algo se ha encolado: las secciones que lo enseñan recargan. */
 export function avisarSubidaEncolada(): void { alEncolar.forEach(f => f()) }
 
@@ -164,7 +170,7 @@ export function useSesionAsistente(): Estado {
 
 /** Solo para los tests: como recién cargada la aplicación. */
 export function reiniciarAsistente(): void {
-  estado = { sesion: null, pendiente: null }
+  estado = { sesion: null, pendiente: null, avance: null }
   suEstado = SIN_ESTADO
   recuperacion = null
   oyentes.forEach(f => f())

@@ -7,6 +7,7 @@ import { PasoSubida } from './PasoSubida'
 import { PasoSubidaTanda } from './PasoSubidaTanda'
 import { PasoTemporada } from './PasoTemporada'
 import { useAsistente, type PropsAsistente } from './useAsistente'
+import { useAvance } from './useAvance'
 
 // Los pasos que de verdad tiene cada camino: «Contenido» solo existe al abrir una serie o una temporada.
 function pasosDelAsistente(needsSelection: boolean): { paso: 0 | 1 | 2; nombre: string }[] {
@@ -30,6 +31,7 @@ function pasosDelAsistente(needsSelection: boolean): { paso: 0 | 1 | 2; nombre: 
 // El estado y la lógica están en useAsistente.ts; cada paso se pinta en su propio componente.
 export function PantallaAsistente(props: PropsAsistente) {
   const a = useAsistente(props)
+  useAvance(a, props.onAvance)
   const { item, step, needsSelection, targetIsSeason, batchQueue, seasonQueue, episodeQueue } = a
   const { cerrarModal, confirmandoCierre, setConfirmandoCierre, onClose, estadoParaLaSesion } = a
   const pasos = pasosDelAsistente(needsSelection)

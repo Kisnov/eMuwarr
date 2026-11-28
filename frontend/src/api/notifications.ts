@@ -55,3 +55,8 @@ export function deleteNotification(id: number): Promise<{ ok: boolean; unread_co
 export function deleteAllNotifications(): Promise<{ ok: boolean; unread_count: number }> {
   return api.delete<{ ok: boolean; unread_count: number }>('/notifications')
 }
+
+// El asistente terminó de comprobar una subida mientras se miraba otra sección: que lo diga la campana.
+export function avisarSubidaPreparada(datos: { item_id: number; titulo: string; total: number; bloqueadas: number }): Promise<{ ok: boolean; id: number }> {
+  return api.post<{ ok: boolean; id: number }>('/notifications/subida-preparada', datos)
+}

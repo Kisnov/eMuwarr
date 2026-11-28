@@ -10,7 +10,8 @@ Safety guarantees (see services/notifications.py):
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 
 from ..dependencies import require_auth
 from ..runtime import _db_path
@@ -96,6 +97,27 @@ def mark_one_read(
         nc.mark_read(conn, notification_id)
         conn.commit()
         return {"ok": True, "unread_count": nc.unread_count(conn)}
+
+
+class SubidaPreparada(BaseModel):
+    item_id: int = Field(ge=1)
+    titulo: str = Field(min_length=1, max_length=300)
+    total: int = Field(ge=1, le=1000)
+    bloqueadas: int = Field(ge=0, le=1000)
+
+
+@router.post("/subida-preparada")
+def subida_preparada(
+    body: SubidaPreparada,
+    current_user: dict = Depends(require_auth),
+) -> dict:
+    """El asistente de subida avisa de que terminó de comprobar mientras se miraba otra sección."""
+    from emuwarez_uploadrr.services import notification_center as nc
+
+    if body.bloqueadas > body.total:
+        raise HTTPException(status_code=422, detail="No puede haber más bloqueadas que elementos.")
+    with _get_conn() as conn:
+        return {"ok": True, "id": nc.avisar_subida_preparada(conn, body.item_id, body.titulo, body.total, body.bloqueadas)}
 
 
 @router.post("/read-all")

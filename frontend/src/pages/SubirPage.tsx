@@ -5,8 +5,8 @@ import { PantallaAsistente } from '../components/asistente/PantallaAsistente'
 import { LoadingState } from '../components/LoadingState'
 import { useAlEntrar, useSeccionVisible } from '../context/SeccionVisible'
 import {
-  avisarSubidaEncolada, cerrarAsistente, esLaSesion, recuperarAsistente, salirDelAsistente, SECCION_ASISTENTE,
-  sesionGuardada, useSesionAsistente,
+  avisarSubidaEncolada, cerrarAsistente, esLaSesion, publicarAvance, recuperarAsistente, salirDelAsistente,
+  SECCION_ASISTENTE, sesionGuardada, useSesionAsistente,
 } from '../utils/asistenteSesion'
 import { esDeLaSeccion, getDetailIdFromPath } from '../utils/detailUrl'
 
@@ -56,6 +56,7 @@ export function SubirPage({ onNavigate }: { onNavigate: (page: string) => void }
     <PantallaAsistente
       key={sesion.n} item={sesion.item} preselect={sesion.preselect} requestId={sesion.requestId}
       onClose={cerrar} onDone={avisarSubidaEncolada} onNavigate={seccion => { if (vigente()) onNavigate(seccion) }}
+      onAvance={avance => publicarAvance(sesion.n, avance)}
     />
   )
 }

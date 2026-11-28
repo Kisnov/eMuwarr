@@ -156,7 +156,7 @@ export function Sidebar({ active, onNavigate, movil = false, abierta = false, on
   const [collapsedGuardado, setCollapsed] = useState(loadCollapsed)
   const ventanaPlegada = useVentanaPlegada()
   const collapsed = (collapsedGuardado ?? ventanaPlegada) && !movil
-  const { sesion } = useSesionAsistente()
+  const { sesion, avance } = useSesionAsistente()
   const nav = useRef<HTMLElement>(null)
   const { triggerProps: logoTip, tooltipNode: logoTooltip } =
     useTooltip(movil ? null : collapsed ? 'Expandir menú' : 'Contraer menú')
@@ -202,7 +202,7 @@ export function Sidebar({ active, onNavigate, movil = false, abierta = false, on
         {/* Solo mientras hay una subida a medias en el asistente: es el camino de vuelta a ella. */}
         {sesion && (
           <NavItemRow
-            item={{ id: SECCION_ASISTENTE, label: 'Subida en preparación', icon: SECCION_ASISTENTE }}
+            item={{ id: SECCION_ASISTENTE, label: avance ? `Subida: ${avance}` : 'Subida en preparación', icon: SECCION_ASISTENTE }}
             active={active === SECCION_ASISTENTE}
             collapsed={collapsed}
             onNavigate={() => { guardedLeave(irAlAsistente); if (movil) onCerrar?.() }}
