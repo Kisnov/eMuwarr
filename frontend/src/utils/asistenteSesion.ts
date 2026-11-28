@@ -31,6 +31,8 @@ export interface EstadoDelAsistente { cambios: boolean; ocupado: boolean; termin
 const SIN_ESTADO = (): EstadoDelAsistente => ({ cambios: false, ocupado: false, terminado: false })
 let suEstado: () => EstadoDelAsistente = SIN_ESTADO
 let recuperacion: Promise<boolean> | null = null
+// Avanza con cada apertura y cada cierre: una recuperación que empezó antes ya no publica nada.
+let generacion = 0
 const oyentes = new Set<() => void>()
 const alEncolar = new Set<() => void>()
 
@@ -49,6 +51,7 @@ function irA(ruta: string, reemplazar = false) {
 }
 
 function empezar(a: AperturaAsistente) {
+  generacion++
   suEstado = SIN_ESTADO
   poner({ sesion: { ...a, n: ++n }, pendiente: null })
   const guardada: SesionGuardada = { id: a.item.id, preselect: a.preselect, requestId: a.requestId, origen: a.origen }
@@ -63,7 +66,9 @@ const mismaApertura = (s: AperturaAsistente, a: AperturaAsistente) =>
 /** Abre el asistente con ese elemento. Si ya hay otra subida en preparación, pregunta antes de dejarla. */
 export function abrirAsistente(a: AperturaAsistente): void {
   // Quien abre suele pedir antes el elemento: si mientras llegaba se cambió de sección, ya no se le saca de la nueva.
-  if (!esDeLaSeccion(window.location.pathname, a.origen)) return
+  // La raíz es el Panel (App la lleva a /dashboard al arrancar; por si acaso, aquí también vale).
+  const ruta = window.location.pathname
+  if (!esDeLaSeccion(ruta, a.origen) && !(a.origen === 'dashboard' && ruta === '/')) return
   const { sesion } = estado
   if (!sesion) { empezar(a); return }
   const suyo = suEstado()
@@ -89,6 +94,7 @@ export function esLaSesion(n: number): boolean { return estado.sesion?.n === n }
 
 /** Se acabó (encolada, o cerrada a mano): ya no hay nada a lo que volver. */
 export function cerrarAsistente(): void {
+  generacion++
   suEstado = SIN_ESTADO
   try { sessionStorage.removeItem(CLAVE) } catch { /* nada que quitar */ }
   poner({ sesion: null })
@@ -110,10 +116,13 @@ export function recuperarAsistente(): Promise<boolean> {
   if (estado.sesion) return Promise.resolve(true)
   const g = sesionGuardada()
   if (!g) return Promise.resolve(false)
+  const alEmpezar = generacion
   recuperacion ??= getLibraryItem(g.id).then(item => {
-    // Si entretanto se abrió otra, manda esa.
-    if (!estado.sesion) poner({ sesion: { item, preselect: g.preselect, requestId: g.requestId, origen: g.origen, n: ++n } })
-    return true
+    // Si entretanto se abrió otra subida, manda esa; y si además se cerró, esta ya se dejó: no vuelve.
+    if (generacion === alEmpezar && !estado.sesion) {
+      poner({ sesion: { item, preselect: g.preselect, requestId: g.requestId, origen: g.origen, n: ++n } })
+    }
+    return !!estado.sesion
   }, (e: unknown) => {
     // Solo si el contenido ya no está en la biblioteca no queda nada que rehacer. Un corte de red o un 503 no borra
     // lo apuntado: la siguiente carga de la aplicación lo vuelve a intentar.

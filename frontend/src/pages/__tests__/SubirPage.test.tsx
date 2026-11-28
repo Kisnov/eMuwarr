@@ -301,7 +301,36 @@ describe('una recuperación que tarda', () => {
   })
 })
 
+describe('una recuperación que llega cuando ya se abrió y cerró otra subida', () => {
+  it('no vuelve a ofrecer la que se dejó', async () => {
+    await montar(<Arnes />)
+    await pulsarAbrir({ item: DUNE, origen: 'requests' })
+    await desmontar()
+    reiniciarAsistente()
+    window.history.replaceState({}, '', '/library')
+    const pedida = diferida<LibraryItemResponse>()
+    vi.mocked(getLibraryItem).mockReturnValue(pedida.promesa)
+    await montar(<Arnes />)
+    const { act } = await import('react')
+    let recuperada: Promise<boolean>
+    await act(async () => { recuperada = recuperarAsistente() })
+    await pulsarAbrir({ item: CONAN, origen: 'library' })
+    await pulsar(boton('Cerrar'))
+    await act(async () => { pedida.resolver(DUNE); await recuperada })
+    expect(document.querySelector('[data-testid="asistente"]')).toBeNull()
+    expect(boton('Subida en preparación')).toBeUndefined()
+  })
+})
+
 describe('una apertura que llega tarde', () => {
+  it('desde la raíz, que es el Panel, «Subir» abre', async () => {
+    await montar(<Arnes />)
+    window.history.replaceState({}, '', '/')
+    const { act } = await import('react')
+    await act(async () => { abrirAsistente({ item: DUNE, origen: 'dashboard' }) })
+    expect(ruta()).toBe('/subir/5')
+  })
+
   it('si mientras se pedía el elemento se cambió de sección, no saca de la nueva', async () => {
     await montar(<Arnes />)
     window.history.replaceState({}, '', '/settings')
