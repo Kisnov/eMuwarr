@@ -161,7 +161,8 @@ def con_idiomas_elegidos(item: dict, *, overrides: dict | None = None, idiomas: 
     from .path_mapping import resolve_local_path, ruta_de_lectura
     # El mismo fichero que lee «Ver pistas».
     ruta = ruta_de_lectura(item)
-    pistas = idiomas_de_las_pistas(resolve_local_path(ruta) or ruta, overrides=overrides, idiomas=idiomas)
+    pistas = idiomas_de_las_pistas(resolve_local_path(ruta) or ruta, overrides=overrides, idiomas=idiomas,
+                                   solo_principales=True)
     return {**item, "audio_languages": " / ".join(dict.fromkeys(pistas))} if pistas else item
 
 

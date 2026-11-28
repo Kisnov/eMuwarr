@@ -960,7 +960,7 @@ def _populate_ready(job_id: int, item_id: int, conn, season_overrides: dict | No
         from .mkv_remux import idiomas_de_las_pistas
         from .reglas_tracker import reglas_para_subir
         # Con los idiomas del fichero preparado, que ya lleva los elegidos en «Ver pistas».
-        pistas = idiomas_de_las_pistas(preparado)
+        pistas = idiomas_de_las_pistas(preparado, solo_principales=True)
         if pistas:
             item = {**item, "audio_languages": " / ".join(dict.fromkeys(pistas))}
         reglas = reglas_para_subir(conn, item, tracker)

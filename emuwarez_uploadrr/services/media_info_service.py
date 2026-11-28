@@ -66,6 +66,21 @@ def track_language(track: dict) -> str:
                                        title=track.get("Title"))
 
 
+# ServiceKind de AC-3 (C = comentarios, VI = audiodescripción): MediaInfo no da las banderas del MKV.
+_SERVICE_KIND = {"C": "flag_commentary", "VI": "flag_visual_impaired"}
+
+
+def es_secundaria(track: dict) -> bool:
+    """Pista de audio de comentarios o audiodescripción, por su título o su ServiceKind."""
+    banderas = {_SERVICE_KIND.get(track.get("ServiceKind")): True}
+    return bool(emu_format.SECUNDARIAS & set(emu_format.cualificadores(track.get("Title"), banderas)))
+
+
+def pistas_principales(audio: list[dict]) -> list[dict]:
+    """Las pistas de audio que cuentan para el idioma; todas si no queda ninguna principal."""
+    return [t for t in audio if not es_secundaria(t)] or audio
+
+
 def read_media_info_summary(path: str) -> Optional[dict]:
     """Invoke real MediaInfo against `path` and return a flat summary
     compatible with library_items' video_codec/audio_codec/audio_languages/
@@ -89,9 +104,7 @@ def read_media_info_summary(path: str) -> Optional[dict]:
 
         audio_langs: list[str] = []
         audio_codecs: list[str] = []
-        for track in media_probe.media_tracks(info):
-            if track.get("@type") != "Audio":
-                continue
+        for track in pistas_principales([t for t in media_probe.media_tracks(info) if t.get("@type") == "Audio"]):
             lang = track_language(track)
             if lang not in audio_langs:
                 audio_langs.append(lang)
@@ -331,7 +344,10 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     # 5.1" es "JPN TrueHD 5.1": quien lo lea busca lo mejor que va a oír.
     best_by_lang: dict[str, tuple[tuple[int, int], str, str]] = {}
     sin_idioma: list[int] = []
+    principales = pistas_principales(audio_tracks)
     for i, tr in enumerate(audio_tracks, 1):
+        # Comentarios y audiodescripción salen en la ficha, pero no en el nombre.
+        cuenta = tr in principales
         raw_lang = tr.get("Language") or tr.get("Language_String") or ""
         lang = track_language(tr)
         elegido = (idiomas_audio or {}).get(i)
@@ -344,11 +360,11 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
         if lang == "UND":
             # Sin idioma no se escribe "UND" en el nombre: la pista se queda fuera.
             sin_idioma.append(i)
-        elif lang != emu_format.SIN_DIALOGO and lang not in langs:
+        elif cuenta and lang != emu_format.SIN_DIALOGO and lang not in langs:
             langs.append(lang)
         quality = emu_format.audio_track_quality(codec, ch)
         previous = best_by_lang.get(lang)
-        if lang != "UND" and (previous is None or quality < previous[0]):
+        if cuenta and lang != "UND" and (previous is None or quality < previous[0]):
             best_by_lang[lang] = (quality, codec, ch)
         mi = " ".join(x for x in (tr.get("Format"), raw_lang or "?", tr.get("Channel_s_") or tr.get("Channels")) if x)
         # La ficha técnica SÍ sigue enseñando todas las pistas, una por fila:

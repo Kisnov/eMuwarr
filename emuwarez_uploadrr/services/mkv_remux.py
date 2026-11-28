@@ -38,7 +38,7 @@ from pathlib import Path
 from typing import Callable
 
 from ..database import connect
-from .emu_format import format_channels, resolve_language
+from .emu_format import SECUNDARIAS, cualificadores, format_channels, resolve_language
 from .uploadrr_progress import parse_mkvmerge_gui_progress
 
 logger = logging.getLogger("emuwarez.mkv_remux")
@@ -265,20 +265,23 @@ def overrides_de_idiomas(mkv_json: dict | None, idiomas: dict | None) -> dict[in
 
 
 def idiomas_de_las_pistas(ruta: str | None, *, overrides: dict | None = None,
-                          idiomas: dict | None = None) -> list[str] | None:
+                          idiomas: dict | None = None, solo_principales: bool = False) -> list[str] | None:
     """El código de cada pista de audio de un MKV, en su orden, con el idioma elegido en «Ver pistas» puesto en las que
     no traen (`overrides` por id de pista, o `idiomas` por posición): lo que tendrá el fichero preparado. Las que siguen
-    sin idioma salen "UND". None si no es un MKV o no se leen sus pistas."""
+    sin idioma salen "UND". None si no es un MKV o no se leen sus pistas.
+    `solo_principales`: sin comentarios ni audiodescripción, salvo que todas lo sean (lo que miran las normas)."""
     if not ruta or not ruta.lower().endswith(".mkv"):
         return None
     leido = read_tracks_json(ruta)
     if not leido.get("ok"):
         return None
     elegidos = idiomas_elegidos(overrides) or idiomas_elegidos(overrides_de_idiomas(leido["data"], idiomas))
+    audio = [p for p in leido["data"].get("tracks") or [] if p.get("type") == "audio"]
+    if solo_principales:
+        audio = [p for p in audio if not SECUNDARIAS & set(
+            cualificadores((p.get("properties") or {}).get("track_name"), p.get("properties")))] or audio
     salida = []
-    for pista in leido["data"].get("tracks") or []:
-        if pista.get("type") != "audio":
-            continue
+    for pista in audio:
         props = pista.get("properties") or {}
         codigo = resolve_language(props.get("language"), props.get("language_ietf"), props.get("track_name"))
         if codigo == "UND" and pista.get("id") in elegidos:
@@ -528,25 +531,9 @@ def _is_forced(props: dict) -> bool:
     return bool(_FORCED_NAME_RE.search(name))
 
 
-# Lo que dice una pista además de su idioma, por la bandera de mkvmerge o por
-# su nombre de antes. Renombrar no puede perderlo: dos castellanos (normal y
-# comentarios, completo y SDH) quedaban con el mismo nombre.
-_CUALIFICADORES = (
-    ("flag_commentary", re.compile(r"coment|comment", re.I), "Comentarios"),
-    ("flag_visual_impaired", re.compile(r"(?i:audio\s*descri|descriptive)|\bAD\b"), "Audiodescripción"),
-    ("flag_hearing_impaired", re.compile(r"\bsdh\b|\bcc\b|hearing|sordos", re.I), "SDH"),
-)
-
-
-def _cualificadores(props: dict) -> list[str]:
-    nombre = props.get("track_name") or ""
-    return [etiqueta for bandera, patron, etiqueta in _CUALIFICADORES
-            if props.get(bandera) or patron.search(nombre)]
-
-
 def _secundaria(t: dict) -> bool:
     """Audio de comentarios o audiodescripción: nunca el principal."""
-    return bool({"Comentarios", "Audiodescripción"} & set(t.get("qualifiers") or ()))
+    return bool(SECUNDARIAS & set(t.get("qualifiers") or ()))
 
 
 def _default_subtitle_id(audio_sorted: list[dict], subs_sorted: list[dict]) -> int | None:
@@ -638,7 +625,7 @@ def build_track_plan(mkv_json: dict, *, known_resolution: str | None = None,
             "forced": _is_forced(props),
             # La bandera del contenedor, que es la que obedece el reproductor.
             "forced_flag": bool(props.get("forced_track")),
-            "qualifiers": _cualificadores(props),
+            "qualifiers": cualificadores(props.get("track_name"), props),
             "audio_channels": props.get("audio_channels"),
             "pixel_dimensions": props.get("pixel_dimensions"),
             # UID de la pista dentro del MKV: es como mkvpropedit la
