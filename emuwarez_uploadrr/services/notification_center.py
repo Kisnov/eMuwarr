@@ -251,10 +251,19 @@ def emit(
     return notif_id
 
 
-def avisar_subida_preparada(conn: sqlite3.Connection, item_id: int, titulo: str, total: int, bloqueadas: int) -> int:
+def avisar_subida_preparada(
+    conn: sqlite3.Connection, item_id: int, titulo: str, total: int, bloqueadas: int, *, incompleta: bool = False,
+) -> int:
     """El asistente terminó de comprobar una subida (un elemento, o una tanda de `total`) y quien la preparaba está
     en otra sección: la campana le dice cómo ha quedado y le lleva de vuelta. Lo pide el navegador, que es quien hace
-    la pasada; aquí solo se guarda el aviso."""
+    la pasada; aquí solo se guarda el aviso. `incompleta`: la pasada se cortó (red, el tracker caído) y no hay
+    resultado que contar."""
+    if incompleta:
+        return emit(
+            conn, "upload_prepared", "Subida sin comprobar",
+            "No se pudieron completar las comprobaciones: vuelve al asistente para repetirlas.",
+            link=f"/subir/{item_id}", level="warning", content_title=titulo,
+        )
     listas = total - bloqueadas
     if total == 1:
         cuerpo = "Ya se puede subir." if listas else "No se puede subir: revisa sus comprobaciones."

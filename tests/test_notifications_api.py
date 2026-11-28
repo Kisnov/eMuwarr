@@ -250,3 +250,28 @@ def test_subida_preparada_es_solo_para_la_campana(client, auth_headers):
         assert "upload_prepared" not in channel_events(conn, "telegram")
     finally:
         conn.close()
+
+
+def test_subida_preparada_con_la_pasada_cortada_lo_dice(client, auth_headers):
+    client.post("/api/notifications/subida-preparada", headers=auth_headers,
+                json={"item_id": 7, "titulo": "Detective Conan", "total": 31, "bloqueadas": 0, "incompleta": True})
+    aviso = client.get("/api/notifications", headers=auth_headers).json()["notifications"][0]
+    assert (aviso["title"], aviso["level"], aviso["link"]) == ("Subida sin comprobar", "warning", "/subir/7")
+    assert aviso["body"].startswith("No se pudieron completar las comprobaciones")
+
+
+def test_quien_ya_guardo_sus_eventos_de_la_campana_recibe_el_de_subida_preparada(isolated_db):
+    """Una selección guardada es una lista cerrada: sin la migración, el aviso nuevo no llegaría nunca a la campana."""
+    from emuwarez_uploadrr.database import SCHEMA_VERSION, connect, init_db, set_state
+    from emuwarez_uploadrr.services.notification_center import channel_events
+
+    conn = connect()
+    init_db(conn)
+    conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('notify.ui.events', 'upload_completed,upload_failed')")
+    set_state(conn, "schema_version", str(SCHEMA_VERSION - 1))
+    conn.commit()
+    init_db(conn)
+    try:
+        assert channel_events(conn, "ui") == {"upload_completed", "upload_failed", "upload_prepared"}
+    finally:
+        conn.close()

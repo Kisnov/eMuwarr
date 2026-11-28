@@ -1959,6 +1959,17 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
         expect(avisarSubidaPreparada).not.toHaveBeenCalled()
       })
 
+      it('si la pasada se corta mientras se mira otra sección, la campana dice que quedó sin comprobar', async () => {
+        const primera = diferida<unknown>()
+        await alResumenCon(primera.promesa)
+        seccion.visible = false
+        await act(async () => { primera.rechazar(new Error('sin red')) })
+        await esperar(() => m(avisarSubidaPreparada).mock.calls.length > 0)
+        expect(avisarSubidaPreparada).toHaveBeenCalledWith(
+          { item_id: SERIE.id, titulo: SERIE.title, total: 2, bloqueadas: 0, incompleta: true })
+        expect(avances()[avances().length - 1]).toBe('no se pudo comprobar')
+      })
+
       it('si termina de comprobar mientras se mira otra sección, lo dice la campana, una vez', async () => {
         const primera = diferida<unknown>()
         await alResumenCon(primera.promesa)

@@ -185,11 +185,11 @@ describe('recargar la pestaña', () => {
     expect(props()).toEqual({ id: 5, preselect: { season: 2 }, requestId: 77 })
   })
 
-  it('sin nada apuntado, /subir no tiene nada que enseñar y devuelve a Biblioteca sin dejar rastro en el historial', async () => {
+  it('sin nada apuntado, /subir/<id> lleva a la ficha de ese contenido sin dejar rastro en el historial', async () => {
     window.history.replaceState({}, '', '/subir/5')
     const entradas = window.history.length
     await montar(<Arnes />)
-    await esperar(() => ruta() === '/library')
+    await esperar(() => ruta() === '/library/5')
     expect(window.history.length).toBe(entradas)
     expect(getLibraryItem).not.toHaveBeenCalled()
   })

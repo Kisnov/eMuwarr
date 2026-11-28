@@ -7,8 +7,10 @@ import type { Asistente } from './useAsistente'
 
 export interface Avance {
   texto: string
-  // Las comprobaciones han terminado y se sabe cuántos elementos se pueden subir.
-  resultado?: { total: number; bloqueadas: number }
+  // La pasada de comprobaciones sigue en marcha.
+  comprobando?: boolean
+  // La pasada terminó: cuántos elementos se pueden subir, o que se cortó sin resultado.
+  resultado?: { total: number; bloqueadas: number; incompleta?: boolean }
 }
 
 export function avanceDe(a: Asistente): Avance | null {
@@ -18,26 +20,29 @@ export function avanceDe(a: Asistente): Avance | null {
     const total = batchQueue.length
     if (batchPhase === 'processing') return { texto: `encolando ${Math.min(batchIndex + 1, total)} de ${total}` }
     if (batchPhase === 'done') return { texto: 'encolada' }
-    const comprobadas = batchQueue.filter(id => a.batchContentChecks.has(id)).length
-    if (a.batchChecksError) return { texto: 'no se pudo comprobar' }
-    if (a.batchChecksLoading || !a.batchEnvChecks || comprobadas < total) {
-      return { texto: `comprobando ${Math.min(comprobadas + 1, total)} de ${total}` }
-    }
+    if (a.batchChecksError) return { texto: 'no se pudo comprobar', resultado: { total, bloqueadas: 0, incompleta: true } }
+    // Por dónde va la pasada, no cuántos resultados hay: al repetirla quedan los de antes hasta que se rehacen.
+    if (a.batchChecksLoading) return { texto: `comprobando ${Math.min(a.batchChecksIndex + 1, total)} de ${total}`, comprobando: true }
+    if (!a.batchEnvChecks || !batchQueue.every(id => a.batchContentChecks.has(id))) return { texto: 'comprobando', comprobando: true }
     // Sin el entorno (qBittorrent, eMuwarez, la carpeta de salida) no se sube ninguna.
     const bloqueadas = a.batchEnvChecks.ready
       ? batchQueue.filter(id => a.batchContentChecks.get(id)?.ready === false).length : total
+    // «Subir todas» también pide un tracker elegido: sin él no está lista, y no hay nada que anunciar.
+    if (bloqueadas < total && !a.destinoSubida) return { texto: 'falta elegir tracker' }
     const texto = bloqueadas === 0 ? 'lista para subir'
       : bloqueadas === total ? 'no se puede subir'
       : `${bloqueadas} de ${total} no se ${bloqueadas === 1 ? 'puede' : 'pueden'} subir`
     return { texto, resultado: { total, bloqueadas } }
   }
   if (a.uploading) return { texto: 'encolando' }
-  if (a.checksLoading) return { texto: 'comprobando' }
-  if (a.checksError) return { texto: 'no se pudo comprobar' }
+  if (a.checksLoading) return { texto: 'comprobando', comprobando: true }
+  if (a.checksError) return { texto: 'no se pudo comprobar', resultado: { total: 1, bloqueadas: 0, incompleta: true } }
   if (!a.checks) return null
-  return a.checks.ready
+  if (!a.checks.ready) return { texto: 'no se puede subir', resultado: { total: 1, bloqueadas: 1 } }
+  // Las comprobaciones pasan, pero «Subir» pide además un tracker elegido que lo admita por sus normas.
+  return a.canUpload
     ? { texto: 'lista para subir', resultado: { total: 1, bloqueadas: 0 } }
-    : { texto: 'no se puede subir', resultado: { total: 1, bloqueadas: 1 } }
+    : { texto: 'revisa los trackers' }
 }
 
 export function useAvance(a: Asistente, onAvance?: (avance: string | null) => void) {
@@ -48,21 +53,24 @@ export function useAvance(a: Asistente, onAvance?: (avance: string | null) => vo
   alCambiar.current = onAvance
   useEffect(() => { alCambiar.current?.(texto) }, [texto])
 
-  // Una vez por pasada: al pasar de «comprobando» a tener resultado, y solo si no se está mirando.
-  const total = avance?.resultado?.total
-  const bloqueadas = avance?.resultado?.bloqueadas
+  // Al pasar de «comprobando» a tener resultado, y solo si no se está mirando. Un resultado igual al último anunciado
+  // no se repite: la pasada puede rehacerse sola (llegan las normas de otro tracker) y acabar en lo mismo.
+  const comprobando = !!avance?.comprobando
+  const resultado = avance?.resultado
+  const clave = resultado ? `${resultado.total}|${resultado.bloqueadas}|${resultado.incompleta ? 1 : 0}` : null
   const comprobaba = useRef(false)
+  const anunciado = useRef<string | null>(null)
   const oculta = useRef(!seVe)
   oculta.current = !seVe
   const { id, title } = a.item
   useEffect(() => {
-    if (total === undefined || bloqueadas === undefined) {
-      comprobaba.current = texto?.startsWith('comprobando') ?? false
-      return
-    }
-    if (!comprobaba.current) return
+    if (comprobando) { comprobaba.current = true; return }
+    if (!resultado || !comprobaba.current) return
     comprobaba.current = false
+    if (!oculta.current || anunciado.current === clave) return
+    anunciado.current = clave
     // Si el aviso no llega, la subida sigue ahí: el menú ya dice cómo ha quedado.
-    if (oculta.current) void avisarSubidaPreparada({ item_id: id, titulo: title, total, bloqueadas }).catch(() => {})
-  }, [texto, total, bloqueadas, id, title])
+    void avisarSubidaPreparada({ item_id: id, titulo: title, ...resultado }).catch(() => {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `clave` resume `resultado`, que es un objeto nuevo en cada pintado
+  }, [comprobando, clave, id, title])
 }

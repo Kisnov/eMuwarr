@@ -19,7 +19,10 @@ export function SubirPage({ onNavigate }: { onNavigate: (page: string) => void }
   // si hay una que rehacer; si no, esta pantalla no tiene nada que enseñar.
   useAlEntrar(() => {
     if (sesion || recuperando) return
-    const origen = sesionGuardada()?.origen ?? 'library'
+    // Sin nada apuntado se llega por un enlace viejo (el aviso de la campana de una subida ya cerrada): a la ficha
+    // de ese contenido, que es de lo que hablaba.
+    const id = getDetailIdFromPath(SECCION_ASISTENTE)
+    const origen = sesionGuardada()?.origen ?? (id != null ? `library/${id}` : 'library')
     setRecuperando(true)
     void recuperarAsistente().then(hay => {
       setRecuperando(false)
