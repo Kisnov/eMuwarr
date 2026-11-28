@@ -20,6 +20,7 @@ class Unit3dConTabla(Unit3d):
         cls.resolution_ids = ids_por_token(tabla, "resolutions", str.lower)
         cls.type_ids = ids_por_token(tabla, "types", lambda t: t.upper().replace("-", ""))
         cls.resolution_groups = [[str(i) for i in grupo] for grupo in tabla["search"]["resolution_groups"]]
+        cls.category_groups = {c.upper(): [str(i) for i in g] for c, g in tabla["search"]["category_groups"].items()}
 
     async def get_cat_id(self, meta: Dict[str, Any]) -> str:
         """La de `--variante` (token `<CATEGORÍA>_<VARIANTE>`, p. ej. MOVIE_ANIME) si la tabla la tiene; si no, la normal:
