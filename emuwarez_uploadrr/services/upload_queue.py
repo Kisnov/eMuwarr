@@ -789,6 +789,10 @@ def _check_generic_upload_preconditions(job_id: int, item_id: int, is_season: bo
     The remaining, path-dependent checks (file existence, prepared_path,
     command preview) still run later, unchanged, in _populate_ready()."""
     errors = _season_upload_preconditions(conn, _tracker_del_trabajo(job_id, conn))
+    # También aquí: «Subir también a…», un reintento o una automática no pasan por el asistente.
+    from .upload_checks import copia_no_subible_de
+    if motivo := copia_no_subible_de(conn, item_id)[0]:
+        errors.append(motivo)
     if not is_season:
         # La vigente, no la última guardada: una automática bloqueada con reglas
         # viejas (p. ej. UND, que antes bloqueaba) haría fallar cada intento.
@@ -1320,6 +1324,27 @@ def _huella_de(ruta: str) -> dict | None:
     except (OSError, TypeError):
         return None
     return {"tamano": st.st_size, "mtime_ns": st.st_mtime_ns, "inodo": st.st_ino}
+
+
+def original_cambiado(conn, job: dict) -> bool:
+    """Si los originales de la biblioteca ya no son los que se prepararon para `job`: uno sustituido (otra huella) o, en
+    un pack, un capítulo de más o de menos. Sin huellas apuntadas (una subida de antes de noviembre de 2026), no se
+    sabe y no cuenta."""
+    from .path_mapping import resolve_local_path
+    try:
+        huellas = json.loads(job.get("huellas_preparacion_json") or "null")
+    except ValueError:
+        return False
+    if not isinstance(huellas, dict) or not job.get("library_item_id"):
+        return False
+    rutas = [r for (r,) in conn.execute(
+        "SELECT path FROM library_items WHERE path IS NOT NULL AND ((id = ? AND item_type != 'season') "
+        "OR (parent_id = ? AND item_type = 'episode'))", (job["library_item_id"], job["library_item_id"]))]
+    actuales = [_huella_de(resolve_local_path(r, conn=conn) or r) for r in rutas]
+    if any(h is None for h in huellas.values()):
+        return True
+    # Con repeticiones: dos capítulos pueden ser el mismo inodo, y sustituir uno no tiene que pasar por igual.
+    return sorted(sorted((h or {}).items()) for h in actuales) != sorted(sorted(h.items()) for h in huellas.values())
 
 
 def _motivo_no_reutilizable(job: dict, destino: str, ficheros: list, is_season: bool, conn) -> tuple[dict | None, str | None]:

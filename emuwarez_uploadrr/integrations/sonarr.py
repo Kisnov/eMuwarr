@@ -6,7 +6,7 @@ from typing import Any, Optional
 
 from .arr_base import (
     ArrClientError, ArrConnectionError, ArrAuthError,
-    arr_request, join_api_path, registros_de, todas_las_paginas,
+    _source_from_quality, arr_request, join_api_path, registros_de, todas_las_paginas,
 )
 from .base import (
     texto_de_error,
@@ -203,28 +203,6 @@ def _resolution_from_quality(value: str | None) -> str | None:
         return "576p"
     if "480" in text:
         return "480p"
-    return None
-
-
-def _source_from_quality(value: str | None) -> str | None:
-    if not value:
-        return None
-    text = value.lower()
-    if "remux" in text:
-        return "BDRemux"
-    if "webdl" in text or "web-dl" in text:
-        return "WEB-DL"
-    if "webrip" in text or "web-rip" in text:
-        return "WEBRip"
-    if "bluray" in text or "blu-ray" in text:
-        return "BluRay"
-    if "hdtv" in text:
-        return "HDTV"
-    if "dvd" in text:
-        # "SD" y no "DVD": el vocabulario de sources de eMuwarez no tiene DVD
-        # (ver source_assistant.EMU_SOURCES). Devolverlo dejaba en la
-        # biblioteca un source que el tracker no acepta.
-        return "SD"
     return None
 
 
