@@ -235,10 +235,9 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
                   // A cuáles de los elegidos va, si alguno no lo admite.
                   const solo = soloA(destinos, reglasDe(id))
                   const seSalta = !batchChecksLoading && comprobado?.ready === false
-                  // El estado sale de sus comprobaciones, no de tener nombre: el de un capítulo llega antes que ellas.
-                  // Sin nombre (nomenclatura bloqueada) no se encola aunque las pase.
-                  const estado = nombreSuyo === null || comprobado?.ready === false ? 'mal'
-                    : comprobado?.ready === true ? 'ok' : 'espera'
+                  // El estado sale de sus comprobaciones: sin ellas aún no se sabe, tenga nombre o no (el de un capítulo
+                  // llega antes). Con ellas pasadas, sin nombre (nomenclatura bloqueada) tampoco se encola.
+                  const estado = !comprobado ? 'espera' : comprobado.ready && nombreSuyo !== null ? 'ok' : 'mal'
                   return (
                     <tr
                       role="row" key={id} className={`asist-fila asist-fila-tanda${id === elegida ? ' asist-fila-elegida' : ''}`}

@@ -613,7 +613,15 @@
 }
 /* En estrecho la tabla de la tanda se apila: el título y, debajo, el nombre de su torrent. */
 @media (max-width: 700px) {
-  .asist-tabla-tanda thead { display: none; }
+  /* Los encabezados dejan de verse, pero siguen ahí para el lector de pantalla (como `.solo-lector`). */
+  .asist-tabla-tanda thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   .asist-tabla-tanda,
   .asist-tabla-tanda tbody { display: block; }
   .asist-fila-tanda { display: grid; grid-template-columns: 24px minmax(0, 1fr); }
