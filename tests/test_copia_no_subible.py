@@ -90,6 +90,7 @@ def test_la_calidad_bloquea(calidad, texto):
     "Pelicula.2024.TC.x264-GRP.mkv",
     "Pelicula.2024.WORKPRINT.XviD.avi",
     "Serie.S01E05.720p.TELESYNC.x264.mkv",
+    "Serie.S01E01.1080p.HDCAM.x264-GRP.mkv",
 ])
 def test_una_marca_en_el_nombre_avisa_sin_bloquear(nombre):
     motivo, aviso = copia_no_subible(None, f"/peliculas/{nombre}")
@@ -110,6 +111,9 @@ def test_una_edicion_legitima_con_fuente_real_no_bloquea():
     "Serie.TC.S01E01.1080p.WEB-DL.x264-GRP.mkv",
     "Serie (2019) - S01E05 - Body Cam [HDTV-720p].mkv",
     "Serie.S01E05.Nanny.Cam.720p.HDTV.x264-GRP.mkv",
+    # Una palabra de fuente en el título («Web Cam») no es donde empieza la parte técnica.
+    "The.Web.Cam.2024.1080p.BluRay.x264-GRP.mkv",
+    "Serie.S01E01.Web.Cam.1080p.WEB-DL.x264-GRP.mkv",
     "Pelicula.2024.1080p.BluRay.x264-GRP.ts",
     "Pelicula.2024.1080p.WEB-DL.x264-TS.mkv",
     "Pelicula (2024).mkv",

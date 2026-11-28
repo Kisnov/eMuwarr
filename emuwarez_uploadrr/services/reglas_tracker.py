@@ -176,9 +176,9 @@ _AVISOS = {
 _SEPARADORES = re.compile(r"[\s._\-\[\]()]+")
 _ANIO = re.compile(r"(?:19|20)\d{2}")
 _CAPITULO = re.compile(r"s\d{1,2}(?:e\d{1,3})+|\d{1,2}x\d{2,3}", re.I)
-# Resolución o fuente: donde empieza la parte técnica si no hay año antes.
-_ANCLA = re.compile(r"\d{3,4}[pi]|4k|uhd|bluray|bdrip|brrip|bdremux|remux|web|webdl|webrip|hdtv|sdtv|pdtv|dvd|dvdrip|"
-                    r"hdrip", re.I)
+# Donde empieza la parte técnica: la resolución y, sin ella, la fuente («Web» también puede ser del título).
+_RESOLUCION = re.compile(r"\d{3,4}[pi]|4k|uhd", re.I)
+_FUENTE = re.compile(r"bluray|bdrip|brrip|bdremux|remux|web|webdl|webrip|hdtv|sdtv|pdtv|dvd|dvdrip|hdrip", re.I)
 
 
 def _parte_tecnica(ruta: str | None) -> list[str]:
@@ -188,12 +188,17 @@ def _parte_tecnica(ruta: str | None) -> list[str]:
     nombre = os.path.splitext(os.path.basename(ruta or ""))[0]
     palabras = [p for p in _SEPARADORES.split(re.sub(r"-[^\s.\-\[\]()]+$", "", nombre)) if p]
     capitulo = next((i for i, p in enumerate(palabras) if _CAPITULO.fullmatch(p)), None)
-    if capitulo is not None:
-        ancla = next((i for i, p in enumerate(palabras) if i > capitulo and _ANCLA.fullmatch(p)), len(palabras))
-        return palabras[ancla + 1:]
-    ancla = next((i for i, p in enumerate(palabras) if i and _ANCLA.fullmatch(p)), len(palabras))
-    anios = [i for i, p in enumerate(palabras[:ancla]) if i and _ANIO.fullmatch(p)]
-    return palabras[(anios[-1] if anios else ancla) + 1:]
+    desde = 0 if capitulo is None else capitulo + 1
+
+    def primera(patron: re.Pattern) -> Optional[int]:
+        return next((i for i, p in enumerate(palabras) if i >= max(desde, 1) and patron.fullmatch(p)), None)
+
+    resolucion = primera(_RESOLUCION)
+    anios = [] if capitulo is not None else [i for i, p in enumerate(palabras[:resolucion]) if i and _ANIO.fullmatch(p)]
+    if anios:
+        return palabras[anios[-1] + 1:]
+    ancla = resolucion if resolucion is not None else primera(_FUENTE)
+    return palabras[ancla + 1:] if ancla is not None else []
 
 
 def copia_no_subible(calidad: str | None, ruta: str | None) -> tuple[Optional[str], Optional[str]]:
