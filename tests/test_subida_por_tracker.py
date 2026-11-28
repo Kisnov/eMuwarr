@@ -353,10 +353,24 @@ def test_si_el_original_cambio_la_subida_a_nobs_falla_sin_tocar_el_de_emuwarez(d
     assert pipeline.preparados == []
 
 
-@pytest.mark.parametrize("tracker, falla", [("emu", False), ("nobs", True), ("mnv", True)])
-def test_una_copia_sd_no_se_prepara_para_un_tracker_sin_ese_tipo(db_conn, pipeline, tracker, falla):
+@pytest.mark.parametrize("tracker", ["emu", "nobs", "mnv"])
+def test_una_copia_sd_se_prepara_tambien_para_un_tracker_sin_ese_tipo(db_conn, pipeline, tracker):
+    """N.O.B.S y Milnueve no tienen «SD»: la copia va allí como «Encode» y la subida no falla por eso."""
     iid = _peli(db_conn, str(pipeline.origen))
     db_conn.execute("UPDATE library_items SET source = 'SD' WHERE id = ?", (iid,))
+    job = _trabajo(db_conn, iid, tracker=tracker)
+
+    uq._run_queued_job(job)
+
+    assert _fila(db_conn, job)["status"] != "failed", _logs(db_conn, job)
+
+
+@pytest.mark.parametrize("tracker, falla", [("emu", False), ("nobs", True), ("mnv", True)])
+def test_una_copia_no_se_prepara_para_un_tracker_sin_su_tipo_ni_otro_que_lo_sustituya(db_conn, pipeline, tracker, falla, monkeypatch):
+    from emuwarez_uploadrr.integrations import emu
+    monkeypatch.setattr(emu, "tiene_tipo", lambda nombre, tipo: nombre == "EMU" or tipo != "hdtv")
+    iid = _peli(db_conn, str(pipeline.origen))
+    db_conn.execute("UPDATE library_items SET source = 'HDTV' WHERE id = ?", (iid,))
     job = _trabajo(db_conn, iid, tracker=tracker)
 
     uq._run_queued_job(job)
@@ -364,7 +378,7 @@ def test_una_copia_sd_no_se_prepara_para_un_tracker_sin_ese_tipo(db_conn, pipeli
     fila = _fila(db_conn, job)
     assert (fila["status"] == "failed") == falla, _logs(db_conn, job)
     if falla:
-        assert fila["error_message"] == (f"{trackers.obtener(tracker).nombre} no tiene el tipo «SD»: "
+        assert fila["error_message"] == (f"{trackers.obtener(tracker).nombre} no tiene el tipo «HDTV»: "
                                          "esta copia no se puede subir ahí")
         assert pipeline.preparados == []
 

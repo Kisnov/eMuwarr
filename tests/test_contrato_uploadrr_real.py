@@ -84,6 +84,16 @@ def test_uploadrr_acepta_el_comando_de_la_app(parser_uploadrr, cambios):
     assert ns.dummy_path == [argv[0]]
 
 
+@pytest.mark.parametrize("tracker, tipo", [("EMU", "sd"), ("NOBS", "encode"), ("MNV", "encode")])
+def test_una_copia_sd_va_con_el_tipo_que_tiene_cada_tracker(parser_uploadrr, tracker, tipo):
+    """«SD» solo existe en eMuwarez: a N.O.B.S y Milnueve un DVDRip va como «Encode», que es un tipo que tienen."""
+    from emuwarez_uploadrr.integrations.emu import tiene_tipo
+    argv = _cmd(resolution="576p", release_format="SD", tracker=tracker)
+    assert argv[argv.index("-t") + 1] == tipo
+    assert tiene_tipo(tracker, tipo)
+    assert _parsear(parser_uploadrr, argv).manual_type == tipo
+
+
 def test_las_banderas_llegan_con_el_nombre_que_lee_uploadrr(parser_uploadrr):
     ns = _parsear(parser_uploadrr, _cmd(category="tv", resolution="480p", season=1, anonimo=True,
                                          personal_release=True, reanudar=True))

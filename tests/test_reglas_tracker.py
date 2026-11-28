@@ -172,16 +172,28 @@ def _comprobacion(conn, iid, **kw):
     return next(c for c in uc.run_upload_checks(conn, iid, scope="content", **kw)["checks"] if c["id"] == "spanish")
 
 
-def test_un_tracker_sin_el_tipo_de_la_copia_no_la_admite(db_conn, tmp_path):
-    """Va con sus normas: es lo que miran el asistente, los lotes, «Subir también» y la cola antes de crear la subida."""
+def test_una_copia_sd_se_admite_en_los_trackers_sin_ese_tipo(db_conn, tmp_path):
+    """N.O.B.S y Milnueve no tienen «SD», pero un DVDRip va allí como «Encode»: no es motivo para no subirlo."""
     from emuwarez_uploadrr.services.reglas_tracker import reglas_para_subir
     iid = _pelicula(db_conn, str(tmp_path / "peli.mkv"), "spa")
     db_conn.execute("UPDATE library_items SET source = 'SD' WHERE id = ?", (iid,))
     item = dict(db_conn.execute("SELECT * FROM library_items WHERE id = ?", (iid,)).fetchone())
+    for tracker in ("emu", "nobs", "mnv"):
+        assert reglas_para_subir(db_conn, item, tracker).permitido, tracker
+
+
+def test_un_tracker_sin_el_tipo_de_la_copia_ni_otro_que_lo_sustituya_no_la_admite(db_conn, tmp_path, monkeypatch):
+    """Va con sus normas: es lo que miran el asistente, los lotes, «Subir también» y la cola antes de crear la subida."""
+    from emuwarez_uploadrr.integrations import emu
+    from emuwarez_uploadrr.services.reglas_tracker import reglas_para_subir
+    iid = _pelicula(db_conn, str(tmp_path / "peli.mkv"), "spa")
+    db_conn.execute("UPDATE library_items SET source = 'HDTV' WHERE id = ?", (iid,))
+    item = dict(db_conn.execute("SELECT * FROM library_items WHERE id = ?", (iid,)).fetchone())
+    monkeypatch.setattr(emu, "tiene_tipo", lambda tracker, tipo: tracker == "EMU" or tipo != "hdtv")
     assert reglas_para_subir(db_conn, item, "emu").permitido
     for tracker, nombre in (("nobs", "N.O.B.S"), ("mnv", "Milnueve")):
         assert reglas_para_subir(db_conn, item, tracker) == Reglas(
-            False, f"{nombre} no tiene el tipo «SD»: esta copia no se puede subir ahí", None)
+            False, f"{nombre} no tiene el tipo «HDTV»: esta copia no se puede subir ahí", None)
     # Con otro Source en su propuesta de nomenclatura, sí.
     db_conn.execute("INSERT INTO nomenclature_proposals (library_item_id, status, source) VALUES (?, 'draft', 'WEB-DL')",
                     (iid,))
