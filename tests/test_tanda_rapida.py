@@ -469,3 +469,39 @@ def test_con_una_escritura_a_medias_no_se_espera_al_plan_en_curso(isolated_db, t
     primero.join(10)
     assert len(calculos) == 2
     conn.close()
+
+
+# --- La tanda entera ---
+
+def test_una_tanda_de_31_temporadas_no_repite_trabajo(isolated_db, tmp_path, calculos, lecturas, conexiones,
+                                                       tmdb_simulado):
+    """Lo que hace el asistente con Detective Conan: la comprobación de contenido de cada temporada (de ella sale su
+    nombre), otra pasada de comprobaciones y, al subir, el plan que pide la cola dos veces por temporada. Antes eran
+    cuatro planes por temporada, con todos los ficheros leídos otra vez en cada pasada (no cabían en la caché de
+    MediaInfo), unas doce conexiones SQLite por capítulo y dos consultas a TMDb por temporada."""
+    from emuwarez_uploadrr.services.upload_checks import run_upload_checks
+    from emuwarez_uploadrr.services.upload_queue import _ajustes_de_pack
+    temporadas_n, capitulos_n = 31, 12
+    conn = _abrir(isolated_db)
+    temporadas = _sembrar_tanda(conn, tmp_path, temporadas_n, capitulos_n, source="WEB-DL")
+    ajustes = {"title": "Detective Conan"}
+    del conexiones[:]
+
+    nombres = [run_upload_checks(conn, t, scope="content", ajustes=ajustes)["nombre"] for t in temporadas]
+    assert len(set(nombres)) == temporadas_n and all("NF WEB-DL" in n for n in nombres), nombres[:2]
+    assert len(calculos) == temporadas_n
+    # Cada fichero, una vez; el primero de cada temporada, otra con el source de Sonarr (la comparación de Source).
+    assert len(lecturas) <= temporadas_n * (capitulos_n + 1)
+    assert len(tmdb_simulado) == 1
+    leidos = len(lecturas)
+
+    assert [run_upload_checks(conn, t, scope="content", ajustes=ajustes)["nombre"] for t in temporadas] == nombres
+    for t in temporadas:
+        for _ in range(2):
+            plan = build_season_pack_plan(t, conn=conn, **_ajustes_de_pack(ajustes))
+            assert plan["status"] == "valid", plan["errors"]
+    assert len(calculos) == temporadas_n
+    assert len(lecturas) == leidos
+    assert len(tmdb_simulado) == 1
+    assert conexiones == []
+    conn.close()
