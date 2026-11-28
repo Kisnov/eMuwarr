@@ -236,6 +236,26 @@ _IDIOMA_POR_TITULO = (
 )
 
 
+# Lo que dice una pista además de su idioma, por la bandera de mkvmerge o por
+# su nombre. Renombrar no puede perderlo: dos castellanos (normal y
+# comentarios, completo y SDH) quedaban con el mismo nombre.
+_CUALIFICADORES = (
+    # «Sin comentarios», «No commentary»: el nombre dice lo contrario.
+    ("flag_commentary", re.compile(r"(?<!\bsin\s)(?<!\bno\s)(?<!\bwithout\s)(?:coment|comment)", re.I), "Comentarios"),
+    ("flag_visual_impaired", re.compile(r"(?i:audio\s*descri|descriptive)|\bAD\b"), "Audiodescripción"),
+    ("flag_hearing_impaired", re.compile(r"\bsdh\b|\bcc\b|hearing|sordos", re.I), "SDH"),
+)
+
+# Audio que nunca es el principal ni un idioma del release.
+SECUNDARIAS = {"Comentarios", "Audiodescripción"}
+
+
+def cualificadores(nombre: Optional[str], banderas: Optional[dict] = None) -> list[str]:
+    """Comentarios, Audiodescripción o SDH de una pista, por su bandera o por su nombre."""
+    return [etiqueta for bandera, patron, etiqueta in _CUALIFICADORES
+            if (banderas or {}).get(bandera) or patron.search(nombre or "")]
+
+
 def _codigo(texto: str) -> str:
     """El código de una etiqueta ISO o BCP-47 ("spa", "es-MX", "ca-valencia")."""
     key = texto.strip().lower().replace("_", "-")

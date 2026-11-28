@@ -39,7 +39,8 @@ def run_mediainfo_json(path: Path) -> dict[str, Any]:
 
 
 def media_tracks(info: dict[str, Any]) -> list[dict[str, Any]]:
-    return info.get("media", {}).get("track", []) or []
+    # Un fichero que MediaInfo no puede abrir da "media": null.
+    return (info.get("media") or {}).get("track", []) or []
 
 
 def first_track(info: dict[str, Any], track_type: str) -> dict[str, Any]:
