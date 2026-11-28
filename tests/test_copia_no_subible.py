@@ -229,3 +229,24 @@ def test_un_reintento_no_arranca_si_la_biblioteca_cambio_el_fichero(db_conn, tmp
     assert aviso not in validate_upload_job_start(job, conn=db_conn)["errors"]
     f.unlink(); f.write_bytes(b"otro fichero")  # Radarr lo sustituyó por otro
     assert aviso in validate_upload_job_start(job, conn=db_conn)["errors"]
+
+
+def test_un_capitulo_nuevo_en_la_temporada_tampoco_es_lo_preparado(db_conn, tmp_path):
+    """El pack preparado no lleva el capítulo que llegó después: no se valida la temporada de ahora."""
+    import json
+    from emuwarez_uploadrr.services.upload_execution import validate_upload_job_start
+    sid = _temporada(db_conn, [("WEBDL-1080p", "Serie.S01E01.1080p.WEB-DL.x264-GRP.mkv")])
+    e1 = tmp_path / "e1.mkv"; e1.write_bytes(b"x")
+    db_conn.execute("UPDATE library_items SET path = ? WHERE parent_id = ?", (str(e1), sid))
+    huellas = json.dumps({"Serie.S01E01.mkv": uq._huella_de(str(e1))})
+    job = db_conn.execute("INSERT INTO upload_jobs (title, path, status, stage, library_item_id, "
+                          "huellas_preparacion_json, created_at, updated_at) VALUES ('X', '', 'ready', 'ready', ?, ?, "
+                          "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", (sid, huellas)).lastrowid
+    aviso = "La biblioteca tiene otro archivo desde que se preparó esta subida: vuelve a crearla."
+    assert aviso not in validate_upload_job_start(job, conn=db_conn)["errors"]
+    e2 = tmp_path / "e2.mkv"; e2.write_bytes(b"y")
+    db_conn.execute("INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status, "
+                    "parent_id, episode_number, quality, path, updated_at) VALUES ('episode', 'E', 'Disponible', "
+                    "'Sin petición', 'N/A', ?, 2, 'CAM', ?, CURRENT_TIMESTAMP)", (sid, str(e2)))
+    errores = validate_upload_job_start(job, conn=db_conn)["errors"]
+    assert aviso in errores and not any("(CAM)" in e for e in errores)

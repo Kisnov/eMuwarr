@@ -1326,8 +1326,9 @@ def _huella_de(ruta: str) -> dict | None:
 
 
 def original_cambiado(conn, job: dict) -> bool:
-    """Si la biblioteca ya no tiene alguno de los originales con que se preparó `job` (otra huella: Radarr/Sonarr lo
-    sustituyó). Sin huellas apuntadas (una subida de antes de noviembre de 2026), no se sabe y no cuenta."""
+    """Si los originales de la biblioteca ya no son los que se prepararon para `job`: uno sustituido (otra huella) o, en
+    un pack, un capítulo de más o de menos. Sin huellas apuntadas (una subida de antes de noviembre de 2026), no se
+    sabe y no cuenta."""
     from .path_mapping import resolve_local_path
     try:
         huellas = json.loads(job.get("huellas_preparacion_json") or "null")
@@ -1339,7 +1340,7 @@ def original_cambiado(conn, job: dict) -> bool:
         "SELECT path FROM library_items WHERE path IS NOT NULL AND ((id = ? AND item_type != 'season') "
         "OR (parent_id = ? AND item_type = 'episode'))", (job["library_item_id"], job["library_item_id"]))]
     actuales = [_huella_de(resolve_local_path(r, conn=conn) or r) for r in rutas]
-    return any(h is None or h not in actuales for h in huellas.values())
+    return len(actuales) != len(huellas) or any(h is None or h not in actuales for h in huellas.values())
 
 
 def _motivo_no_reutilizable(job: dict, destino: str, ficheros: list, is_season: bool, conn) -> tuple[dict | None, str | None]:
