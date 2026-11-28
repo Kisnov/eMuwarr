@@ -13,42 +13,70 @@ from __future__ import annotations
 
 import logging
 import shutil
+import threading
+from collections import OrderedDict
 from pathlib import Path
 from typing import Optional
 
-from . import emu_format, media_probe
+from . import emu_format, fallos_pasajeros, media_probe
 from ..integrations.base import texto_de_error
 
 
 logger = logging.getLogger(__name__)
 
-# Cache of build_mediainfo_report() results, keyed by (resolved path, idiomas
-# elegidos) → ((path, mtime, size), report). Los idiomas van en la clave: el
-# pack pide el mismo fichero con y sin ellos, y con una entrada por ruta cada
-# petición echaba a la otra y volvía a leer el fichero. Avoids re-reading MediaInfo of the same file
-# (slow over remote mounts) within the upload wizard / nomenclature flow.
-_REPORT_CACHE: dict[tuple, tuple[tuple, dict]] = {}
-_REPORT_CACHE_MAX = 256
+# Cache of build_mediainfo_report() results, keyed by (resolved path,
+# radarr_source, idiomas elegidos) → ((path, mtime, size, …), report). El source
+# y los idiomas van en la clave: el pack pide el mismo fichero con y sin ellos,
+# y con una entrada por ruta cada petición echaba a la otra y volvía a leer el
+# fichero. Avoids re-reading MediaInfo of the same file (slow over remote
+# mounts) within the upload wizard / nomenclature flow.
+# Al llenarse sale la entrada que más tiempo lleva sin usarse, no todas: una
+# tanda de 31 temporadas son más de mil ficheros, y vaciándola entera la segunda
+# pasada volvía a leerlos todos.
+_REPORT_CACHE: OrderedDict[tuple, tuple[tuple, dict]] = OrderedDict()
+_REPORT_CACHE_MAX = 4096
+_REPORT_CACHE_LOCK = threading.Lock()
 
 
-def source_engine_enabled() -> bool:
+def _informe_guardado(clave: tuple, cache_key: tuple) -> Optional[dict]:
+    with _REPORT_CACHE_LOCK:
+        guardado = _REPORT_CACHE.get(clave)
+        if not guardado or guardado[0] != cache_key:
+            return None
+        _REPORT_CACHE.move_to_end(clave)
+        return guardado[1]
+
+
+def _guardar_informe(clave: tuple, cache_key: tuple, report: dict) -> None:
+    with _REPORT_CACHE_LOCK:
+        _REPORT_CACHE[clave] = (cache_key, report)
+        _REPORT_CACHE.move_to_end(clave)
+        while len(_REPORT_CACHE) > _REPORT_CACHE_MAX:
+            _REPORT_CACHE.popitem(last=False)
+
+
+def source_engine_enabled(conn=None) -> bool:
     """Whether the Internal Source Tool (services/source_engine) may run.
 
     Off by default: the tool analyses the real file with FFprobe/MKVToolNix
     and is still in development, so it stays opt-in from Ajustes -> Otros
     rather than deciding sources for everyone out of the box.
+
+    `conn`: la conexión de quien llama. Sin ella se abre una para esta lectura,
+    y el plan de un pack la pide varias veces por capítulo.
     """
     from ..database import connect
+    from .settings import leer_ajuste
     try:
-        conn = connect()
+        if conn is not None:
+            return leer_ajuste(conn, "source_engine_enabled")
+        propia = connect()
         try:
-            from .settings import leer_ajuste
-            valor = leer_ajuste(conn, "source_engine_enabled")
+            return leer_ajuste(propia, "source_engine_enabled")
         finally:
-            conn.close()
+            propia.close()
     except Exception:                      # nunca romper una lectura de MediaInfo por esto
         return False
-    return valor
 
 
 def mediainfo_available() -> bool:
@@ -133,7 +161,7 @@ def read_resolution(path: str) -> Optional[str]:
 
 
 def build_mediainfo_report(path: str, radarr_source: str | None = None,
-                           idiomas_audio: dict[int, str] | None = None) -> dict:
+                           idiomas_audio: dict[int, str] | None = None, conn=None) -> dict:
     """Run MediaInfo on the actual file and return, for each field, the raw
     MediaInfo value alongside the value that goes to eMuwarez. Never raises;
     returns {available: False, message} when the binary/file isn't there.
@@ -149,6 +177,9 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     así el nombre y el remux nunca dicen cosas distintas. Una pista que sigue sin idioma no entra en el nombre y sale en
     `pistas_sin_idioma`.
 
+    `conn`: la conexión de quien llama, para leer los mappings y el ajuste de la
+    herramienta de Source sin abrir otra en cada fichero.
+
     Shape: {available: bool, message: str|None, rows: [{field, mediainfo, emu}],
             audio_summary: str|None, pistas_sin_idioma: [int]}
     """
@@ -156,7 +187,7 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
 
     if not path:
         return {"available": False, "message": "El item no tiene ruta de archivo.", "rows": []}
-    path = resolve_local_path(path)
+    path = resolve_local_path(path, conn=conn)
     if not mediainfo_available():
         return {"available": False, "message": "El binario `mediainfo` no está instalado en este entorno.", "rows": []}
     p = Path(path)
@@ -166,27 +197,29 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     if not p.is_file():
         return {"available": False, "message": f"Archivo no accesible desde la app: {path}", "rows": []}
 
-    _engine_on = source_engine_enabled()
+    _engine_on = source_engine_enabled(conn)
 
     # MediaInfo over a remote (SSHFS/NFS) mount is slow, and the upload wizard
     # reads the same file twice (once to generate the nomenclature, once for
-    # the "Ver MediaInfo" button). Cache the report per file (invalidated by
-    # mtime+size, or by radarr_source changing) so the second read is instant.
+    # the "Ver MediaInfo" button). Cache the report per file and radarr_source
+    # (invalidated by mtime+size) so the second read is instant.
     try:
         st = p.stat()
         # `_engine_on` entra en la clave: sin él, apagar la herramienta no se
         # notaría hasta que el fichero cambiase de tamaño o de fecha.
         cache_key = (str(p), int(st.st_mtime), int(st.st_size), radarr_source, _engine_on,
                      tuple(sorted((idiomas_audio or {}).items())))
-        cached = _REPORT_CACHE.get((str(p), cache_key[-1]))
-        if cached and cached[0] == cache_key:
-            return cached[1]
+        cached = _informe_guardado((str(p), radarr_source, cache_key[-1]), cache_key)
+        if cached is not None:
+            return cached
     except OSError:
         cache_key = None
 
     try:
         info = media_probe.run_mediainfo_json(p)
     except Exception as exc:  # noqa: BLE001
+        # Puede ser pasajero (un tiempo de espera agotado): lo calculado sin este informe no se guarda.
+        fallos_pasajeros.anotar()
         return {"available": False, "message": f"MediaInfo falló: {texto_de_error(exc)}", "rows": []}
 
     video = media_probe.first_track(info, "Video")
@@ -403,8 +436,8 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
                "source_signals": source_signals}
     # A medias no se guarda: la próxima lectura vuelve a pasar la herramienta.
     _incompleto = _engine_on and (_engine_result is None or bool(_engine_result.get("partial")))
+    if _incompleto:
+        fallos_pasajeros.anotar()
     if cache_key is not None and not _incompleto:
-        if len(_REPORT_CACHE) >= _REPORT_CACHE_MAX:
-            _REPORT_CACHE.clear()
-        _REPORT_CACHE[(str(p), cache_key[-1])] = (cache_key, report)
+        _guardar_informe((str(p), radarr_source, cache_key[-1]), cache_key, report)
     return report

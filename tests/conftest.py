@@ -148,6 +148,15 @@ def ficheros_de_mentira(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _sin_caches_de_otra_prueba():
+    """Las cachés en memoria del servidor (plataformas de TMDb, planes de pack) no pasan de una prueba a la siguiente:
+    cada una tiene su base de datos, y los ids se repiten."""
+    from emuwarez_uploadrr.services import season_pack, source_assistant
+    source_assistant.olvidar_proveedores_tmdb()
+    season_pack.olvidar_planes()
+
+
+@pytest.fixture(autouse=True)
 def _procesos_sin_apagado():
     """Apagar la aplicación (lifespan) deja de admitir procesos nuevos; en el
     mismo proceso de pytest hay que volver a admitirlos para el test siguiente."""
