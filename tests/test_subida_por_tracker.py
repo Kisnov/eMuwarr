@@ -363,6 +363,7 @@ def test_una_copia_sd_se_prepara_tambien_para_un_tracker_sin_ese_tipo(db_conn, p
     uq._run_queued_job(job)
 
     assert _fila(db_conn, job)["status"] != "failed", _logs(db_conn, job)
+    assert pipeline.preparados, "la copia no llegó a prepararse"
 
 
 @pytest.mark.parametrize("tracker, falla", [("emu", False), ("nobs", True), ("mnv", True)])
