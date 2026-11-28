@@ -51,8 +51,8 @@ son las de eMuwarez.
   los torrents valen para cross-seed.
 - **Las normas de cada uno.** eMuwarez pide castellano en el audio o en los subtítulos; N.O.B.S admite castellano,
   latino o VOSE, y Milnueve, además, catalán. El anime va a sus categorías de anime y, en Milnueve, lo que solo tiene
-  catalán o latino, a las suyas. N.O.B.S y Milnueve no tienen el tipo SD. Lo que un tracker no admite no se le sube, y
-  el Resumen dice por qué.
+  catalán o latino, a las suyas. N.O.B.S y Milnueve no tienen el tipo SD: una copia SD (un DVD) va allí como Encode. Lo que un
+  tracker no admite no se le sube, y el Resumen dice por qué.
 - **Lo que ya hay.** El Resumen enseña lo que ya tiene cada tracker elegido del mismo título y si lo tuyo lo mejora.
   En un lote, el tracker que ya lo tiene igual o mejor se salta para esa subida.
 - **«Subir también a…».** Una subida completada con eMuwarr se sube a otro tracker con clave, desde su detalle o

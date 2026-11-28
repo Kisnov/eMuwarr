@@ -121,17 +121,31 @@ _UPLOADRR_TYPES = {
 }
 
 
-def tipo_de_subida(release_format) -> Optional[str]:
-    """El `-t` de un formato de la nomenclatura; None si eMuwarez no tiene tipo para él."""
-    return _UPLOADRR_TYPES.get(str(release_format or "").strip())
+# El tipo con el que va una copia a un tracker que no tiene el suyo. «SD» solo existe en eMuwarez: en un UNIT3D sin él
+# (N.O.B.S, Milnueve) un DVDRip es un «Encode», y que es SD ya lo dice su resolución (576p, 480p).
+_SI_EL_TRACKER_NO_LO_TIENE = {"sd": "encode"}
+
+
+def tipo_de_subida(release_format, tracker: Optional[str] = None) -> Optional[str]:
+    """El `-t` de un formato de la nomenclatura; None si eMuwarez no tiene tipo para él. Con `tracker` (su nombre en
+    Uploadrr-EMU: EMU, NOBS, MNV), el tipo con el que va a ese: el suyo o, si no lo tiene, el que lo sustituye allí."""
+    tipo = _UPLOADRR_TYPES.get(str(release_format or "").strip())
+    if tipo and tracker:
+        from ..integrations.emu import tiene_tipo
+        otro = _SI_EL_TRACKER_NO_LO_TIENE.get(tipo)
+        if otro and not tiene_tipo(tracker, tipo) and tiene_tipo(tracker, otro):
+            return otro
+    return tipo
 
 
 def motivo_sin_tipo(tracker: str, release_format) -> Optional[str]:
-    """Por qué `tracker` (su id) no puede recibir una copia de este formato; None si tiene su tipo o no se sabe cuál es
-    (eso lo dice su propia comprobación). N.O.B.S y Milnueve no tienen «SD»."""
+    """Por qué `tracker` (su id) no puede recibir una copia de este formato; None si tiene su tipo (o el que lo
+    sustituye allí: «SD» va como «Encode» a N.O.B.S y Milnueve) o no se sabe cuál es (eso lo dice su propia
+    comprobación)."""
     from ..integrations.emu import tiene_tipo
     from .trackers import obtener
-    tipo, destino = tipo_de_subida(release_format), obtener(tracker)
+    destino = obtener(tracker)
+    tipo = tipo_de_subida(release_format, destino.uploadrr)
     if not tipo or tiene_tipo(destino.uploadrr, tipo):
         return None
     return f"{destino.nombre} no tiene el tipo «{release_format}»: esta copia no se puede subir ahí"
@@ -291,7 +305,7 @@ def build_uploadrr_emu_command(
         cmd += ["-season", _format_season(season)]
     if episode is not None and episode != "":
         cmd += ["-episode", _format_episode(episode)]
-    release_type = tipo_de_subida(release_format)
+    release_type = tipo_de_subida(release_format, tracker)
     if release_type:
         cmd += ["-t", release_type]
     # Un pack es una carpeta: sin -fd, Uploadrr-EMU cambia una carpeta con un
