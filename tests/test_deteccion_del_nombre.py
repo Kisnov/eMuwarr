@@ -22,6 +22,7 @@ _BT2020 = {"colour_primaries": "BT.2020"}
     ({"HDR_Format": "Dolby Vision", **_BT2020, "transfer_characteristics": "PQ"}, ["DV"]),
     ({"HDR_Format": "SMPTE ST 2086", "HDR_Format_Compatibility": "HDR10"}, ["HDR"]),
     ({"HDR_Format": "SMPTE ST 2094 App 4", "HDR_Format_Compatibility": "HDR10+ Profile A"}, ["HDR"]),
+    ({"HDR_Format": "SMPTE ST 2094 App 4"}, ["HDR"]),
     ({"HDR_Format_Commercial": "HDR10"}, ["HDR"]),
     ({"HDR_Format": "Dolby Vision", "HDR_Format_Compatibility": "HLG"}, ["DV", "HDR"]),
     ({"colour_primaries": "BT.709", "transfer_characteristics": "BT.709"}, []),
