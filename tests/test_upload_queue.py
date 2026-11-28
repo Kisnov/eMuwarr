@@ -628,7 +628,9 @@ def test_run_queued_job_season_forwards_stored_overrides_to_the_plan(db_conn, tm
 
     def fake_plan(season_id_arg, conn=None, *,
                   source_override=None, provider_override=None, tag_override=None,
-                  title_override=None, idiomas_audio=None):
+                  title_override=None, idiomas_audio=None, cancelable=True):
+        # Cerrar el asistente no cancela el plan de un trabajo de la cola.
+        assert cancelable is False
         captured["source_override"] = source_override
         captured["idiomas_audio"] = idiomas_audio
         captured["provider_override"] = provider_override

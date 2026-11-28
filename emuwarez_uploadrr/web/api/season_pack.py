@@ -110,7 +110,8 @@ def cancel_season_pack_preview(season_id: int, current_user: dict = Depends(requ
     plan is one build_nomenclature_proposal per episode, so without this the
     server kept working through a whole season nobody was waiting for. The
     build stops at its next episode boundary. Safe to call when nothing is
-    running (the flag is cleared whenever a plan starts)."""
+    running: solo alcanza a las peticiones que ya habían entrado, calculando o
+    esperando su turno, y nunca al plan de un trabajo de la cola."""
     from emuwarez_uploadrr.services.season_pack import request_season_plan_cancel
     request_season_plan_cancel(season_id)
     return {"status": "cancelling"}

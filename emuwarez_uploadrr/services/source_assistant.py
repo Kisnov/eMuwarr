@@ -12,6 +12,7 @@ import time
 from typing import Any
 
 from ..database import connect
+from . import fallos_pasajeros
 
 # --- Official EMU sources ---
 # Matches references/nomenclatura-emuwarez.md's "Formato (Source)" table.
@@ -260,45 +261,12 @@ def map_tmdb_provider_to_emu_provider(provider_name: str) -> str | None:
     return _TMDB_PROVIDER_MAP.get(key)
 
 
-def _get_tmdb_available_providers_raw(tmdb_id: int, media_type: str, region: str = "ES") -> list[str]:
-    """Call TMDb Watch Providers API. Returns list of EMU provider codes. Never raises."""
-    try:
-        from ..integrations.tmdb import get_movie_watch_providers, get_tv_watch_providers
-        if media_type in ("movie",):
-            data = get_movie_watch_providers(tmdb_id, region=region)
-        else:
-            data = get_tv_watch_providers(tmdb_id, region=region)
-
-        region_data = data.get("results", {}).get(region, {})
-
-        def _codes_for(categories: tuple[str, ...]) -> list[str]:
-            codes: list[str] = []
-            for category in categories:
-                for provider in region_data.get(category, []):
-                    name = (provider.get("provider_name") or "").strip()
-                    code = map_tmdb_provider_to_emu_provider(name)
-                    if code and code not in codes:
-                        codes.append(code)
-            return codes
-
-        # Two tiers: subscription streaming takes priority (a WEB-DL is most
-        # likely ripped from the platform it streams on, so Disney+ must beat an
-        # Amazon *rental* of the same title). Only when there's no subscription
-        # source do we fall back to transactional/free listings — a title only
-        # available to rent/buy can still have been sourced from there.
-        return _codes_for(("flatrate",)) or _codes_for(("free", "ads", "rent", "buy"))
-    except Exception:
-        return []
-
-
 # Las plataformas de un título son un dato de la película o de la serie, no del capítulo: se guardan por (id de TMDb,
 # película o serie, región). Una tanda de 31 temporadas preguntaba 62 veces por la misma serie. En memoria y con
-# caducidad, porque cambian poco (TMDb las refresca a diario). Una lista vacía dura menos: también es lo que sale
-# cuando TMDb no contesta o aún no hay clave, y eso no debe quedarse horas.
+# caducidad, porque cambian poco. Solo se guarda lo que TMDb contesta: sin clave o con un fallo se vuelve a preguntar.
 _PROVEEDORES_TMDB: dict[tuple, tuple[float, list[str]]] = {}
 _PROVEEDORES_TMDB_LOCK = threading.Lock()
 _PROVEEDORES_TMDB_SEGUNDOS = 6 * 3600
-_PROVEEDORES_TMDB_VACIO_SEGUNDOS = 300
 _PROVEEDORES_TMDB_MAX = 2048
 
 
@@ -308,22 +276,57 @@ def olvidar_proveedores_tmdb() -> None:
         _PROVEEDORES_TMDB.clear()
 
 
-def get_tmdb_available_providers(tmdb_id: int, media_type: str, region: str = "ES") -> list[str]:
-    """Return list of EMU provider codes available on TMDb for this item/region."""
+def _proveedores_de_tmdb(tmdb_id: int, media_type: str, region: str) -> list[str]:
+    """Los códigos de proveedor de eMuwarez que TMDb da para el título en esa región. Lanza si TMDb falla."""
+    from ..integrations.tmdb import _get_tmdb_api_key, get_movie_watch_providers, get_tv_watch_providers
     # TMDb solo distingue película y serie: una temporada y sus capítulos preguntan por la misma serie.
-    clave = (str(tmdb_id), "movie" if media_type == "movie" else "tv", region)
-    ahora = time.monotonic()
+    pelicula = media_type in ("movie",)
+    clave = (str(tmdb_id), pelicula, region)
     with _PROVEEDORES_TMDB_LOCK:
         guardado = _PROVEEDORES_TMDB.get(clave)
-        if guardado and ahora < guardado[0]:
+        if guardado and time.monotonic() < guardado[0]:
             return list(guardado[1])
-    codigos = _get_tmdb_available_providers_raw(tmdb_id, media_type, region)
-    dura = _PROVEEDORES_TMDB_SEGUNDOS if codigos else _PROVEEDORES_TMDB_VACIO_SEGUNDOS
+    api_key = _get_tmdb_api_key()
+    if not api_key:
+        return []                              # sin clave no hay a quién preguntar, y no es un fallo
+    pedir = get_movie_watch_providers if pelicula else get_tv_watch_providers
+    region_data = pedir(tmdb_id, region=region, api_key=api_key).get("results", {}).get(region, {})
+
+    def _codes_for(categories: tuple[str, ...]) -> list[str]:
+        codes: list[str] = []
+        for category in categories:
+            for provider in region_data.get(category, []):
+                name = (provider.get("provider_name") or "").strip()
+                code = map_tmdb_provider_to_emu_provider(name)
+                if code and code not in codes:
+                    codes.append(code)
+        return codes
+
+    # Two tiers: subscription streaming takes priority (a WEB-DL is most
+    # likely ripped from the platform it streams on, so Disney+ must beat an
+    # Amazon *rental* of the same title). Only when there's no subscription
+    # source do we fall back to transactional/free listings — a title only
+    # available to rent/buy can still have been sourced from there.
+    codigos = _codes_for(("flatrate",)) or _codes_for(("free", "ads", "rent", "buy"))
     with _PROVEEDORES_TMDB_LOCK:
         if len(_PROVEEDORES_TMDB) >= _PROVEEDORES_TMDB_MAX:
             _PROVEEDORES_TMDB.clear()
-        _PROVEEDORES_TMDB[clave] = (ahora + dura, list(codigos))
+        _PROVEEDORES_TMDB[clave] = (time.monotonic() + _PROVEEDORES_TMDB_SEGUNDOS, list(codigos))
     return codigos
+
+
+def _get_tmdb_available_providers_raw(tmdb_id: int, media_type: str, region: str = "ES") -> list[str]:
+    """Call TMDb Watch Providers API. Returns list of EMU provider codes. Never raises."""
+    try:
+        return _proveedores_de_tmdb(tmdb_id, media_type, region)
+    except Exception:
+        fallos_pasajeros.anotar()
+        return []
+
+
+def get_tmdb_available_providers(tmdb_id: int, media_type: str, region: str = "ES") -> list[str]:
+    """Return list of EMU provider codes available on TMDb for this item/region."""
+    return _get_tmdb_available_providers_raw(tmdb_id, media_type, region)
 
 
 def _get_provider_priority(conn) -> list[str]:

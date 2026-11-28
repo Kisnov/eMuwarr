@@ -38,6 +38,7 @@ from typing import Any, Optional
 
 from ..database import connect, row_to_dict
 from ..models import LocalStatus
+from . import fallos_pasajeros
 from .mkv_remux import opciones_de_idioma
 from .mkv_title import to_filesystem_name
 from .nomenclature import (
@@ -86,8 +87,8 @@ def _turno_de_cancelacion(season_id: int) -> int:
         return _PLAN_CANCELACIONES.get(season_id, 0)
 
 
-def _raise_if_cancelled(season_id: int, turno: int) -> None:
-    if _turno_de_cancelacion(season_id) != turno:
+def _raise_if_cancelled(season_id: int, turno: Optional[int]) -> None:
+    if turno is not None and _turno_de_cancelacion(season_id) != turno:
         raise SeasonPlanCancelled()
 
 
@@ -756,8 +757,9 @@ def _decidir_proveedor_pack(episodios: list[dict], provider_override: str | None
 # vista previa, la comprobación de contenido y dos pasos de la cola. Se guarda por (temporada, ajustes, tracker) junto
 # a la huella de todo aquello de lo que sale: las filas de la temporada, su serie y sus capítulos, los ficheros
 # (tamaño y fecha), las propuestas guardadas de los capítulos y los ajustes. Con otra huella se calcula de nuevo, así
-# que no hay que acordarse de invalidarlo al guardar un ajuste o editar una propuesta. Lo que la huella no ve (TMDb,
-# qué instancias son de anime, si están mediainfo o mkvmerge) lo cubre la caducidad.
+# que no hay que acordarse de invalidarlo al guardar un ajuste o editar una propuesta. Lo que la huella no ve (lo que
+# cambie en TMDb, si están mediainfo o mkvmerge) lo cubre la caducidad, y un plan calculado mientras TMDb o la
+# herramienta de Source fallaban no se guarda (services/fallos_pasajeros.py): pedirlo otra vez lo vuelve a intentar.
 _PLANES: OrderedDict[tuple, tuple[float, tuple, dict]] = OrderedDict()
 _PLANES_MAX = 256
 _PLANES_SEGUNDOS = 900
@@ -804,6 +806,8 @@ def _huella_del_plan(season_id: int, conn) -> tuple[str, str]:
             except OSError:
                 estable.update(repr((ruta, None)).encode())
     estable.update(repr(sorted(all_settings(conn).items())).encode())
+    # Qué instancias son de anime: de ahí salen las normas de idioma y la variante en los otros trackers.
+    estable.update(repr([tuple(f) for f in conn.execute("SELECT id, is_anime FROM instances ORDER BY id")]).encode())
     propuestas = conn.execute(
         "SELECT p.id, p.status, p.updated_at, p.fields_json FROM nomenclature_proposals p "
         "JOIN library_items i ON i.id = p.library_item_id WHERE i.parent_id = ? AND p.status != 'expired' "
@@ -844,12 +848,16 @@ def build_season_pack_plan(
     tag_override: str | None = None, title_override: str | None = None,
     idiomas_audio: dict | None = None,
     tracker: str = "emu",
+    cancelable: bool = True,
 ) -> dict[str, Any]:
     """El plan de un pack de temporada (ver _calcular_plan), calculado una sola vez mientras no cambie nada de lo que
     sale: quien lo pide con los mismos ajustes recibe el ya calculado, y si otro lo está calculando en ese momento,
-    espera a que acabe en lugar de calcularlo a la vez."""
+    espera a que acabe en lugar de calcularlo a la vez.
+
+    `cancelable=False`: el plan de un trabajo de la cola. Cerrar el asistente (request_season_plan_cancel) abandona lo
+    que el asistente esperaba, no la subida de esa temporada que ya esté en marcha."""
     idiomas_audio = _idiomas_del_pack(idiomas_audio)
-    turno = _turno_de_cancelacion(season_id)
+    turno = _turno_de_cancelacion(season_id) if cancelable else None
     own = conn is None
     conn = conn or connect()
     try:
@@ -865,12 +873,13 @@ def build_season_pack_plan(
         if espera:
             candado.acquire()
         try:
-            if _turno_de_cancelacion(season_id) != turno:
+            if turno is not None and _turno_de_cancelacion(season_id) != turno:
                 return _plan_cancelado()
             huella = _huella_del_plan(season_id, conn)
             plan = _plan_guardado(clave, huella)
             if plan is not None:
                 return plan
+            fallos = fallos_pasajeros.cuenta()
             plan = _calcular_plan(
                 season_id, conn, turno, source_override=source_override, provider_override=provider_override,
                 tag_override=tag_override, title_override=title_override, idiomas_audio=idiomas_audio,
@@ -878,7 +887,7 @@ def build_season_pack_plan(
             if plan["status"] != "cancelled":
                 despues = _huella_del_plan(season_id, conn)
                 # Si algo ha cambiado mientras se calculaba, el plan puede mezclar lo de antes y lo de después.
-                if despues[0] == huella[0]:
+                if despues[0] == huella[0] and fallos_pasajeros.cuenta() == fallos:
                     _guardar_plan(clave, despues, plan)
             return plan
         finally:
@@ -890,7 +899,7 @@ def build_season_pack_plan(
 
 
 def _calcular_plan(
-    season_id: int, conn, turno: int, *,
+    season_id: int, conn, turno: Optional[int], *,
     source_override: str | None = None, provider_override: str | None = None,
     tag_override: str | None = None, title_override: str | None = None,
     idiomas_audio: dict[int, str] | None = None,
@@ -920,7 +929,7 @@ def _calcular_plan(
     `tracker`: el de la subida (services/trackers.py). Su regla de idioma se aplica a cada capítulo y el plan lleva
     la `variante` de categoría que le toca al pack allí (None en eMuwarez, que es la de por defecto).
 
-    `turno`: el de cancelación con el que entró la petición (_turno_de_cancelacion)."""
+    `turno`: el de cancelación con el que entró la petición (_turno_de_cancelacion); None, la que no se cancela."""
     try:
         empty = {
             "status": "blocked", "errors": [], "warnings": [],

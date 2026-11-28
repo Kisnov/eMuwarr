@@ -115,37 +115,52 @@ def test_una_tanda_pregunta_a_tmdb_por_las_plataformas_una_sola_vez(isolated_db,
     conn.close()
 
 
-def test_las_plataformas_guardadas_caducan(monkeypatch):
+def test_las_plataformas_guardadas_caducan(tmdb_simulado, monkeypatch):
     from emuwarez_uploadrr.services import source_assistant as sa
-    respuestas = [["NF"], ["NF", "AMZN"], [], ["DSNP"]]
-    pedidas = []
-
-    def _crudo(tmdb_id, media_type, region="ES"):
-        pedidas.append((tmdb_id, media_type, region))
-        return respuestas[len(pedidas) - 1]
     reloj = [1000.0]
-    monkeypatch.setattr(sa, "_get_tmdb_available_providers_raw", _crudo)
     monkeypatch.setattr(sa.time, "monotonic", lambda: reloj[0])
 
     assert sa.get_tmdb_available_providers(7, "season") == ["NF"]
-    # Un capítulo de la misma serie no vuelve a preguntar; otra región u otro tipo, sí.
+    # Un capítulo de la misma serie no vuelve a preguntar; la película con ese id u otra región, sí.
     assert sa.get_tmdb_available_providers(7, "episode") == ["NF"]
-    assert len(pedidas) == 1
+    assert len(tmdb_simulado) == 1
+    sa.get_tmdb_available_providers(7, "movie")
+    sa.get_tmdb_available_providers(7, "season", region="US")
+    assert len(tmdb_simulado) == 3
     reloj[0] += sa._PROVEEDORES_TMDB_SEGUNDOS + 1
-    assert sa.get_tmdb_available_providers(7, "episode") == ["NF", "AMZN"]
-    # Sin plataformas (o sin respuesta de TMDb) se vuelve a preguntar mucho antes.
-    assert sa.get_tmdb_available_providers(7, "movie") == []
-    reloj[0] += sa._PROVEEDORES_TMDB_VACIO_SEGUNDOS + 1
-    assert sa.get_tmdb_available_providers(7, "movie") == ["DSNP"]
-    assert [p[1] for p in pedidas] == ["season", "episode", "movie", "movie"]
+    assert sa.get_tmdb_available_providers(7, "episode") == ["NF"]
+    assert len(tmdb_simulado) == 4
 
 
-def test_lo_que_devuelve_la_cache_de_plataformas_no_se_puede_estropear(monkeypatch):
+def test_lo_que_devuelve_la_cache_de_plataformas_no_se_puede_estropear(tmdb_simulado):
     from emuwarez_uploadrr.services import source_assistant as sa
-    monkeypatch.setattr(sa, "_get_tmdb_available_providers_raw", lambda *a, **k: ["NF"])
     sa.get_tmdb_available_providers(8, "tv").append("AMZN")
     sa.get_tmdb_available_providers(8, "tv").append("AMZN")
     assert sa.get_tmdb_available_providers(8, "tv") == ["NF"]
+    assert len(tmdb_simulado) == 1
+
+
+def test_un_fallo_de_tmdb_o_no_tener_clave_no_se_guarda_como_sin_plataformas(tmdb_simulado, monkeypatch):
+    from emuwarez_uploadrr.integrations import tmdb
+    from emuwarez_uploadrr.services import fallos_pasajeros
+    from emuwarez_uploadrr.services import source_assistant as sa
+    real = tmdb.request_json
+    antes = fallos_pasajeros.cuenta()
+
+    def _caido(metodo, url, **k):
+        raise OSError("sin red")
+    monkeypatch.setattr(tmdb, "request_json", _caido)
+    assert sa.get_tmdb_available_providers(9, "tv") == []
+    assert fallos_pasajeros.cuenta() == antes + 1
+    monkeypatch.setattr(tmdb, "request_json", real)
+    assert sa.get_tmdb_available_providers(9, "tv") == ["NF"]
+
+    # Sin clave no se pregunta ni cuenta como fallo, y al ponerla se pregunta.
+    monkeypatch.setattr(tmdb, "_get_tmdb_api_key", lambda conn=None: None)
+    assert sa.get_tmdb_available_providers(10, "tv") == []
+    assert fallos_pasajeros.cuenta() == antes + 1 and len(tmdb_simulado) == 1
+    monkeypatch.setattr(tmdb, "_get_tmdb_api_key", lambda conn=None: "clave")
+    assert sa.get_tmdb_available_providers(10, "tv") == ["NF"]
 
 
 # --- El plan de una temporada se calcula una vez ---
@@ -332,6 +347,40 @@ def test_un_plan_bloqueado_tambien_se_guarda_y_uno_cancelado_no(isolated_db, tmp
     conn.close()
 
 
+def test_un_plan_calculado_con_tmdb_caido_no_se_guarda(isolated_db, tmp_path, calculos, tmdb_simulado, monkeypatch):
+    """Sin esto, el plan sin proveedor de un mal momento de TMDb se serviría hasta caducar, por mucho que se
+    reabriera el asistente."""
+    from emuwarez_uploadrr.integrations import tmdb
+    conn = _abrir(isolated_db)
+    temporada, = _sembrar_tanda(conn, tmp_path, 1, 2, source="WEB-DL")
+    real = tmdb.request_json
+
+    def _caido(metodo, url, **k):
+        raise OSError("sin red")
+    monkeypatch.setattr(tmdb, "request_json", _caido)
+    assert build_season_pack_plan(temporada, conn=conn)["provider"] is None
+    monkeypatch.setattr(tmdb, "request_json", real)
+    assert build_season_pack_plan(temporada, conn=conn)["provider"] == "NF"
+    assert build_season_pack_plan(temporada, conn=conn)["provider"] == "NF"
+    assert len(calculos) == 2
+    conn.close()
+
+
+def test_marcar_la_instancia_como_de_anime_recalcula_el_plan(isolated_db, tmp_path, calculos):
+    conn = _abrir(isolated_db)
+    temporada, = _sembrar_tanda(conn, tmp_path, 1, 2)
+    instancia = conn.execute(
+        "INSERT INTO instances (name, type, url, api_key) VALUES ('Sonarr', 'sonarr', 'http://sonarr', 'k')").lastrowid
+    conn.execute("UPDATE library_items SET instance_id = ?", (instancia,))
+    conn.commit()
+    build_season_pack_plan(temporada, conn=conn, tracker="nobs")
+    conn.execute("UPDATE instances SET is_anime = 1 WHERE id = ?", (instancia,))
+    conn.commit()
+    build_season_pack_plan(temporada, conn=conn, tracker="nobs")
+    assert len(calculos) == 2
+    conn.close()
+
+
 class _PlanLento:
     """Deja el primer plan parado dentro de su primer capítulo hasta que se le suelta, y apunta cuántos hay a la vez."""
 
@@ -452,6 +501,20 @@ def test_cancelar_alcanza_al_plan_que_espera_y_no_al_siguiente(isolated_db, tmp_
     assert build_season_pack_plan(temporada, conn=conn)["status"] == "valid"
     assert sp.get_season_plan_progress(temporada)["done"] == 3
     conn.close()
+
+
+def test_cerrar_el_asistente_no_cancela_el_plan_de_un_trabajo_de_la_cola(isolated_db, tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services import season_pack as sp
+    conn = _abrir(isolated_db)
+    temporada, = _sembrar_tanda(conn, tmp_path, 1, 3)
+    conn.close()
+    lento = _PlanLento(monkeypatch)
+    de_la_cola, plan = _en_otro_hilo(isolated_db, temporada, cancelable=False)
+    assert lento.dentro.wait(10)
+    sp.request_season_plan_cancel(temporada)
+    lento.soltar.set()
+    de_la_cola.join(10)
+    assert plan[0]["status"] == "valid"
 
 
 def test_con_una_escritura_a_medias_no_se_espera_al_plan_en_curso(isolated_db, tmp_path, calculos, monkeypatch):
