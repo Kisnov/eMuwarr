@@ -218,6 +218,7 @@ def _job_to_detail(
         puede_reenviar_qbit=puede_reenviar_qbit(j),
         copia_de_job_id=j.get("copia_de_job_id"),
         descripcion=j.get("descripcion"),
+        duplicados=json.loads(j["duplicados_json"]) if j.get("duplicados_json") else [],
         pendiente_moderacion=pendiente_moderacion,
         nomenclature_snapshot=_extract_json_dict(j, "nomenclature_snapshot_json"),
         remux_snapshot=_extract_json_dict(j, "remux_snapshot_json"),
@@ -736,12 +737,14 @@ def retry_upload(
 
 
 @router.post("/uploads/{job_id}/retry-queued", response_model=UploadQueueResponse)
-def retry_upload_queued(job_id: int, desde_el_principio: bool = False, current_user: dict = Depends(require_auth)):
+def retry_upload_queued(job_id: int, desde_el_principio: bool = False, subir_igualmente: bool = False,
+                        current_user: dict = Depends(require_auth)):
     """Retry straight into the same queued flow "Subir a eMuwarez" uses — no confirmation token, since it only ever creates a
-    brand new job row (the original failed/cancelled job is never touched)."""
+    brand new job row (the original failed/cancelled job is never touched). `subir_igualmente`: sin buscar duplicados."""
     from ...services.upload_queue import queue_retry_for_job
     with _get_conn() as conn:
-        result = queue_retry_for_job(job_id, conn=conn, desde_el_principio=desde_el_principio)
+        result = queue_retry_for_job(job_id, conn=conn, desde_el_principio=desde_el_principio,
+                                     subir_igualmente=subir_igualmente)
 
     job = result.get("job")
     if result.get("status") != "queued":

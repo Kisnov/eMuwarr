@@ -70,13 +70,14 @@ def avance(clave: str, pct: float) -> None:
         fase(clave, "avance", entero)
 
 
-def resultado(ok: bool, codigo: str, detalle: Optional[str] = None) -> None:
-    """Última línea de cada ítem; un segundo resultado del mismo ítem se ignora."""
+def resultado(ok: bool, codigo: str, detalle: Optional[str] = None, candidatos: Optional[list] = None) -> None:
+    """Última línea de cada ítem; un segundo resultado del mismo ítem se ignora. `candidatos`: los de un duplicado."""
     global _resultado
     if _resultado:
         return
     _resultado = True
-    emitir("resultado", ok=ok, codigo=codigo, **({"detalle": detalle} if detalle else {}))
+    emitir("resultado", ok=ok, codigo=codigo, **({"detalle": detalle} if detalle else {}),
+           **({"candidatos": candidatos} if candidatos else {}))
 
 
 def hay_resultado() -> bool:

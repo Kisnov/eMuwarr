@@ -487,8 +487,12 @@ class Unit3d:
         else:
             console.print(f"[yellow]Searching for existing torrents on {self.tracker}...")
 
+        # La ficha de cada uno (`/torrents/<id>`), no `download_link`: ese lleva el rsskey de la cuenta.
+        self.enlaces: Dict[str, Optional[str]] = {}
         for attributes in await self._search(meta):
             dupes[attributes["name"]] = attributes["size"]
+            torrent_id = str(attributes["id"])
+            self.enlaces[attributes["name"]] = f"{self.domain}/torrents/{torrent_id}" if torrent_id.isdecimal() else None
         return dupes
 
     async def _search(self, meta: Dict[str, Any], name: str = "") -> list:
@@ -533,7 +537,7 @@ class Unit3d:
                         # Sin nombre y tamaño no se puede comparar con lo que se va a subir.
                         if not isinstance(attributes["name"], str) or not isinstance(attributes["size"], (int, float)):
                             raise TypeError("resultado sin nombre o tamaño")
-                        items.append(attributes)
+                        items.append({**attributes, "id": entry.get("id")})  # el id va fuera de los atributos
                     # Solo null (o no venir) cierra la paginación; cualquier otro valor tiene que ser una URL.
                     links = body.get("links", {})
                     if links is not None and not isinstance(links, dict):

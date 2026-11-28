@@ -149,6 +149,9 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
             f"Comando: {safe_preview}",
             stream="system",
         )
+        if cmd.get("subir_igualmente"):
+            append_upload_log(job_id, "warning", f"Sin buscar duplicados en {destino.nombre} (-sdc): lo pidió el usuario "
+                              "con «Subir igualmente».", stream="system")
 
         # Save prepared file artifact if applicable
         if cmd.get("using_prepared_path") and cmd.get("source_path"):
@@ -442,6 +445,8 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                 duration_seconds=duration_seconds,
                 error_message=safe_err[:2000],
                 **subido,
+                # Con qué torrents del tracker chocó, si fue un duplicado (solo lo dicen los eventos).
+                duplicados_json=json.dumps(result["duplicados"], ensure_ascii=False) if result.get("duplicados") else None,
                 last_log_at=_now(),
                 last_error_at=finished_at,
             ):

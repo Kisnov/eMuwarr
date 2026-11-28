@@ -146,6 +146,20 @@ def test_la_descripcion_propia_llega_como_descfile_y_no_como_otro_video(parser_u
     assert _parsear(parser_uploadrr, _cmd()).descfile is None
 
 
+def test_subir_igualmente_llega_como_skip_dupe_check_global(parser_uploadrr, args_uploadrr, tmp_path):
+    archivo = tmp_path / "Peli.2024.1080p.WEB-DL.mkv"
+    archivo.write_bytes(b"x")
+    for cambios in ({}, dict(category="tv", season=1, reanudar=True, eventos=str(tmp_path / "7.jsonl"))):
+        argv = _cmd(prepared_path=str(archivo), sin_buscar_duplicados=True, **cambios)
+        items, globales = args_uploadrr.group_args_by_path(argv)
+        # Es global en Uploadrr-EMU (GLOBAL_ARGS): por ítem, la rechaza con args_invalidos.
+        assert items == [([], str(archivo.resolve()))]
+        ns = parser_uploadrr.parse_args(globales)
+        args_uploadrr.enforce_global_only(ns, is_global=True, parser=parser_uploadrr)
+        assert ns.skip_dupe_check is True
+    assert _parsear(parser_uploadrr, _cmd()).skip_dupe_check is False
+
+
 def _choices(parser: argparse.ArgumentParser, opcion: str) -> set[str]:
     (accion,) = [a for a in parser._actions if opcion in a.option_strings]
     return set(accion.choices)

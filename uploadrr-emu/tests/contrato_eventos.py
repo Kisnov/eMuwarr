@@ -17,6 +17,13 @@ def _campo(nombre, valor, spec) -> None:
         assert valor in CONTRATO["valores"][spec["valores"]], f"{nombre}={valor!r} no está en {spec['valores']}"
     if "min" in spec:
         assert spec["min"] <= valor <= spec["max"], f"{nombre}={valor!r} fuera de rango"
+    if "max_items" in spec:
+        assert 0 < len(valor) <= spec["max_items"], f"{nombre}: {len(valor)} elementos"
+    if isinstance(spec.get("items"), dict):  # una lista de objetos con esos campos, todos
+        for elemento in valor:
+            assert isinstance(elemento, dict) and set(elemento) == set(spec["items"]), f"{nombre}: {elemento!r}"
+            for clave, valor_elemento in elemento.items():
+                _campo(f"{nombre}.{clave}", valor_elemento, spec["items"][clave])
 
 
 def validar(evento: dict) -> None:
@@ -32,6 +39,8 @@ def validar(evento: dict) -> None:
     for nombre, valor in evento.items():
         if nombre in campos:
             _campo(nombre, valor, campos[nombre])
+            if "solo_codigo" in campos[nombre]:
+                assert evento["codigo"] == campos[nombre]["solo_codigo"], f"{nombre} con codigo={evento['codigo']!r}"
     if evento["ev"] == "aviso":
         datos = spec["datos_por_codigo"][evento["codigo"]]
         assert set(evento["datos"]) == set(datos)

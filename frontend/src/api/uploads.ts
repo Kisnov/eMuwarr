@@ -297,8 +297,9 @@ export async function startUploadJob(
 // Reintenta por el mismo camino en cola que queueUpload(), sin token de
 // confirmación: solo crea un trabajo nuevo y no toca el original (fallido o cancelado).
 // Por defecto reanuda desde el paso que falló si se puede; `desdeElPrincipio` lo rehace todo.
-export async function retryUploadJobQueued(jobId: number, desdeElPrincipio = false): Promise<UploadQueueResult> {
-  const consulta = desdeElPrincipio ? '?desde_el_principio=true' : ''
+// `subirIgualmente`: «Subir igualmente» de una fallida por duplicado, sin buscar duplicados (-sdc).
+export async function retryUploadJobQueued(jobId: number, desdeElPrincipio = false, subirIgualmente = false): Promise<UploadQueueResult> {
+  const consulta = subirIgualmente ? '?subir_igualmente=true' : desdeElPrincipio ? '?desde_el_principio=true' : ''
   return api.post<UploadQueueResult>(`/uploads/${jobId}/retry-queued${consulta}`, {})
 }
 

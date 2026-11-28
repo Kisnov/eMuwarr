@@ -241,6 +241,38 @@ describe('detalle de una subida que no terminó bien', () => {
   })
 })
 
+describe('una subida que falló por duplicado', () => {
+  const duplicada: UploadJob = {
+    ...fallida, id: 12, error_message: 'Ya hay un torrent igual en eMuwarez (Potential duplicate on EMU)',
+    duplicados: [
+      { nombre: 'Película 1993 1080p WEB-DL-GRP', tamaño: 4 * 1024 ** 3, enlace: 'https://emu-warez.com/torrents/77' },
+      { nombre: 'Película 1993 1080p WEBRip-OTRO', tamaño: 3 * 1024 ** 3, enlace: null },
+    ],
+  }
+
+  it('dice con qué torrents chocó, con su tamaño y su ficha', async () => {
+    await montar(pagina(duplicada))
+    const lista = document.querySelector('.dsub-duplicados')!
+    expect(lista.textContent).toContain('Coincide con estos torrents de eMuwarez:')
+    const filas = [...lista.querySelectorAll('li')]
+    expect(filas.map(f => f.textContent)).toEqual(['Película 1993 1080p WEB-DL-GRP4,0 GB', 'Película 1993 1080p WEBRip-OTRO3,0 GB'])
+    expect(filas[0].querySelector('a')!.getAttribute('href')).toBe('https://emu-warez.com/torrents/77')
+    expect(filas[1].querySelector('a')).toBeNull()
+  })
+
+  it('«Subir igualmente» la reintenta sin buscar duplicados', async () => {
+    await montar(pagina(duplicada))
+    await pulsar(boton('Subir igualmente'))
+    expect(manos.onRetry).toHaveBeenCalledWith(duplicada, false, true)
+  })
+
+  it('otro fallo no lo ofrece ni enseña lista', async () => {
+    await montar(pagina(fallida))
+    expect(boton('Subir igualmente')).toBeUndefined()
+    expect(document.querySelector('.dsub-duplicados')).toBeNull()
+  })
+})
+
 describe('una subida que es parte de un lote', () => {
   it('dice de cuántas es el lote y «Ver el lote» lo pide con su id', async () => {
     const onVerLote = vi.fn()

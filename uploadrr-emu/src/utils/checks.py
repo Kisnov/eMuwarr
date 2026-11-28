@@ -1,6 +1,6 @@
 import re
 from difflib import SequenceMatcher
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from rich.prompt import Confirm
 
@@ -67,7 +67,7 @@ async def pre_upload_checks(
                 continue
             if not meta.get("is_music", False) and not meta["xxx"]:
                 dupes = await common.filter_dupes(dupes, meta)
-            meta, skipped = await dupe_check(dupes, meta, config, skipped_details, path)
+            meta, skipped = await dupe_check(dupes, meta, config, skipped_details, path, getattr(tracker_instance, "enlaces", None))
             if skipped:
                 skipped_details.append((path, f"Potential duplicate on {tracker}"))
                 tracker_upload_ok[tracker] = False
@@ -77,8 +77,13 @@ async def pre_upload_checks(
     return tracker_upload_ok
 
 
-async def dupe_check(dupes: Dict, meta: Dict, config: Dict, skipped_details: List[Tuple], path: str) -> Tuple[Dict, bool]:
-    """Check for duplicates and decide if upload should proceed."""
+async def dupe_check(
+    dupes: Dict, meta: Dict, config: Dict, skipped_details: List[Tuple], path: str, enlaces: Optional[Dict[str, Optional[str]]] = None
+) -> Tuple[Dict, bool]:
+    """Check for duplicates and decide if upload should proceed.
+
+    Al abortar deja en `meta["candidatos_duplicado"]` los que cuentan como duplicado (máx. 5, el nombre más parecido
+    primero) con la ficha de `enlaces` (nombre -> URL); upload.py los pone en el `resultado`."""
     from rich.table import Table
 
     progress = ProgressManager.get_instance()
@@ -116,21 +121,31 @@ async def dupe_check(dupes: Dict, meta: Dict, config: Dict, skipped_details: Lis
             meta_size = torrent_size
             meta["content_size"] = torrent_size
 
-    for name, size in dupes.items():
+    def similitud(name: str) -> float:
+        return SequenceMatcher(None, cleaned_meta_name, re.sub(r"[^\w\s]", "", name.lower())).ratio()
+
+    def es_duplicado(name: str, size) -> bool:
         if not isinstance(size, (int, float)) or size <= 0:
-            continue
+            return False
+        parecido = meta["xxx"] or similitud(name) >= similarity_threshold
+        return meta_size == size or (parecido and abs(meta_size - size) <= size_tolerance * meta_size)
+
+    duplicados = [(name, size) for name, size in dupes.items() if es_duplicado(name, size)]
+    candidatos = [
+        {"nombre": name, "tamaño": int(size), "enlace": (enlaces or {}).get(name)}
+        for name, size in sorted(duplicados, key=lambda d: similitud(d[0]), reverse=True)[:5]
+    ]
+    for name, size in duplicados:
         if meta_size == size:
             console.print("[red]Exact size match. Aborting..")
+            meta["candidatos_duplicado"] = candidatos
             return meta, True
 
-        similarity = SequenceMatcher(None, cleaned_meta_name, re.sub(r"[^\w\s]", "", name.lower())).ratio()
-        if (meta["xxx"] and abs(meta_size - size) <= size_tolerance * meta_size) or (
-            similarity >= similarity_threshold and abs(meta_size - size) <= size_tolerance * meta_size
-        ):
-            with progress.pause_for_interaction():
-                if meta.get("unattended", False) or not Confirm.ask(" Upload anyways?"):
-                    meta["upload"] = False
-                    return meta, True
+        with progress.pause_for_interaction():
+            if meta.get("unattended", False) or not Confirm.ask(" Upload anyways?"):
+                meta["upload"] = False
+                meta["candidatos_duplicado"] = candidatos
+                return meta, True
 
     meta["upload"] = True
     return meta, False

@@ -769,12 +769,12 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   // «Subir a eMuwarez») y no toca el original, fallido o cancelado. Salta a la ficha del
   // trabajo nuevo para ver su progreso en el momento. Los errores se enseñan, no se tragan:
   // un fallo silencioso aquí parecía un botón que no hacía nada.
-  const handleRetryQueued = async (job: UploadJob, desdeElPrincipio = false) => {
+  const handleRetryQueued = async (job: UploadJob, desdeElPrincipio = false, subirIgualmente = false) => {
     const mia = ++ultimaAccion.current
     setRetryError(null)
     setCancelError(null)
     try {
-      const r = await retryUploadJobQueued(job.id!, desdeElPrincipio)
+      const r = await retryUploadJobQueued(job.id!, desdeElPrincipio, subirIgualmente)
       await load()
       // Si mientras tanto se pulsó otra acción, abrir esta ficha taparía lo que pasó con aquella.
       if (r.job?.id != null && mia === ultimaAccion.current) openUpload(r.job.id)
@@ -1042,7 +1042,7 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
           job={selectedJobWithTitle}
           onBack={closeUpload}
           onStart={j => setStartJob(j)}
-          onRetry={(j, desdeElPrincipio) => handleRetryQueued(j, desdeElPrincipio)}
+          onRetry={(j, desdeElPrincipio, subirIgualmente) => handleRetryQueued(j, desdeElPrincipio, subirIgualmente)}
           onCancel={id => handleCancel(id)}
           onDelete={j => setDeleteJob(j)}
           onOpenLibraryItem={goToLibraryItem}

@@ -303,12 +303,14 @@ class Uploadrr:
                     screens_handled = True
 
                 tracker_upload_ok = await pre_upload_checks(item_meta, trackers, tracker_registry, skipped_details, path, self.config)
+                candidatos = item_meta.pop("candidatos_duplicado", None)  # solo para el evento: no va a meta.json
                 if not any(tracker_upload_ok.values()):
                     progress.update(f"Processing {item_name}: Skipped (pre-upload checks failed)")
                     skipped += 1
                     skipped_details.append((path, "Pre-upload checks failed"))
                     motivo = next((m for p, m in reversed(skipped_details[:-1]) if p == path), "")
-                    eventos.resultado(False, next((c for t, c in CODIGOS_CHECKS if motivo.startswith(t)), "checks_fallidos"), motivo)
+                    codigo = next((c for t, c in CODIGOS_CHECKS if motivo.startswith(t)), "checks_fallidos")
+                    eventos.resultado(False, codigo, motivo, candidatos if codigo == "duplicado" else None)
                     continue
 
                 viable_trackers = [t for t, ok in tracker_upload_ok.items() if ok]
