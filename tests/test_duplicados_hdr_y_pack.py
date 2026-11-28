@@ -86,10 +86,11 @@ def _serie_con_capitulo(conn, *nombres):
     return capitulo
 
 
-def test_un_capitulo_cuya_temporada_esta_en_pack_ya_lo_tiene(db_conn):
-    capitulo = _serie_con_capitulo(db_conn, "Serie S01 720p WEB-DL x264-G")
+@pytest.mark.parametrize("pack", ["Serie S01 720p WEB-DL x264-G", "Serie S01-03 720p WEB-DL x264-G"])
+def test_un_capitulo_cuya_temporada_esta_en_pack_ya_lo_tiene(db_conn, pack):
+    capitulo = _serie_con_capitulo(db_conn, pack)
     c = get_item_comparison(db_conn, capitulo)
-    assert [m["name"] for m in c["matches"]] == ["Serie S01 720p WEB-DL x264-G"]
+    assert [m["name"] for m in c["matches"]] == [pack]
     assert c["conclusion"]["nivel"] == "duplicado" and c["conclusion"]["ya_lo_tiene"]
     assert "pack de la temporada" in c["conclusion"]["texto"]
     assert catalogo_cubre(db_conn, capitulo, None, None)
@@ -98,8 +99,8 @@ def test_un_capitulo_cuya_temporada_esta_en_pack_ya_lo_tiene(db_conn):
     assert (fila["emu_in_catalog"], fila["emu_aportes"]) == (1, "[]")
 
 
-@pytest.mark.parametrize("nombre", ["Serie S01E01 1080p WEB-DL x264-G", "Serie S01 - 05 1080p WEB-DL x264-G",
-                                    "Serie S01 Ep 5 1080p WEB-DL x264-G"])
+@pytest.mark.parametrize("nombre", ["Serie S01E01 1080p WEB-DL x264-G", "Serie S01 Ep 5 1080p WEB-DL x264-G",
+                                    "Serie S01 Capítulo 5 1080p WEB-DL x264-G"])
 def test_otro_capitulo_suelto_no_es_el_pack(db_conn, nombre):
     capitulo = _serie_con_capitulo(db_conn, nombre)
     c = get_item_comparison(db_conn, capitulo)

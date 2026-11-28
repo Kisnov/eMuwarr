@@ -610,8 +610,8 @@ def _compute_and_store_item_status(conn: sqlite3.Connection) -> int:
 _SXXEXX_RE = re.compile(r"S\d{1,3}\s*E(\d{1,4})", re.I)
 
 
-# Un capítulo que no lleva SxxExx («Serie S01 - 05», «Serie S01 Ep 5»): no es el pack de la temporada.
-_OTRO_CAPITULO_RE = re.compile(r"\bS\d{1,3}\s*-\s*\d{1,4}\b|\b(?:E|Ep\.?|Episodio|Cap(?:[ií]tulo)?\.?)\s*\d{1,4}\b", re.I)
+# Un capítulo que no lleva SxxExx («Serie S01 Ep 5»): no es el pack de la temporada. «S01-03» sí es un pack (_seasons_in).
+_OTRO_CAPITULO_RE = re.compile(r"\b(?:E|Ep\.?|Episodio|Cap(?:[ií]tulo)?\.?)\s*\d{1,4}\b", re.I)
 
 
 def _es_pack(name: Optional[str]) -> bool:
