@@ -206,7 +206,9 @@ nombres no se puede hacer otra cosa: el asistente es una ventana emergente monta
 - Que sea una pantalla propia (o parte de Subidas), a todo el ancho.
 - Que su estado sobreviva a la navegación y los cálculos (nombre de cada temporada, comprobaciones) sigan en segundo
   plano, con aviso al terminar.
-- Medir antes dónde se va el tiempo con 30 temporadas: cada una pide su plan y cada plan repasa sus capítulos.
+- Medir en el NAS una tanda real (Detective Conan, 31 temporadas): el cálculo ya no se repite (planes, lecturas de
+  MediaInfo, conexiones y TMDb: `tests/test_tanda_rapida.py`), pero la primera pasada sigue leyendo cada fichero una
+  vez con MediaInfo y va temporada a temporada, y cuánto tarda eso con ficheros reales solo se mide allí.
 - Empieza por un análisis y un diseño, no por código: es la pieza más delicada del frontend.
 
 ## Por hacer: Tag y título por tracker (decidido el 27/11)
