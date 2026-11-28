@@ -204,11 +204,10 @@ El asistente ya es una pantalla (`/subir/<id>`): sigue montada al cambiar de sec
 las comprobaciones. Solo hay una subida en preparación a la vez; recargar la pestaña conserva el contenido y la
 petición, no lo editado. Queda:
 
-- Que calcular una tanda tarde menos y no se repita. Medido con 31 temporadas sintéticas: la caché de MediaInfo es de
-  256 entradas y se vacía entera (una tanda tiene más de mil ficheros), el plan de cada temporada se calcula en la
-  vista previa, en su comprobación y dos veces en la cola, y las comprobaciones van en serie. Una caché de plan por
-  temporada y ajustes quita también que dos planes de la misma temporada escriban el mismo avance (`_PLAN_PROGRESS`
-  es por temporada, no por ejecución).
+- Medir en el NAS una tanda real (Detective Conan, 31 temporadas): el cálculo ya no se repite (planes, lecturas de
+  MediaInfo, conexiones y TMDb: `tests/test_tanda_rapida.py`), pero la primera pasada sigue leyendo cada fichero una
+  vez con MediaInfo y va temporada a temporada, y cuánto tarda eso con ficheros reales solo se mide allí. Según salga,
+  comprobar las temporadas de una tanda de tres en tres en lugar de en serie.
 - Aviso al terminar los cálculos mientras se está en otra sección (la campana), y que «Subir todas» no dependa de que
   la pantalla siga abierta.
 - En una tanda de capítulos el paso «Nombre y pistas» aún los recorre con un desplegable.

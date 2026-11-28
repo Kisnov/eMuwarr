@@ -27,13 +27,18 @@ SAFETY CONTRACT: this module never writes to the filesystem: it only plans.
 """
 from __future__ import annotations
 
+import copy
+import hashlib
 import os
 import re
 import threading
+import time
+from collections import OrderedDict
 from typing import Any, Optional
 
 from ..database import connect, row_to_dict
 from ..models import LocalStatus
+from . import fallos_pasajeros
 from .mkv_remux import opciones_de_idioma
 from .mkv_title import to_filesystem_name
 from .nomenclature import (
@@ -51,11 +56,13 @@ _PLAN_LOCK = threading.Lock()
 _PLAN_PROGRESS: dict[int, dict] = {}
 
 from .eventos import EVENTO_PLAN_TEMPORADA, publicar
-# Seasons whose in-flight plan the user asked to abandon (they closed the
-# wizard). Building a plan runs build_nomenclature_proposal once per episode,
-# which is real work — without this the server kept churning through a 24
-# episode season nobody was waiting for any more.
-_PLAN_CANCELLED: set[int] = set()
+# Cuántas veces se ha pedido abandonar el plan de cada temporada (the user
+# closed the wizard). Building a plan runs build_nomenclature_proposal once per
+# episode, which is real work — without this the server kept churning through a
+# 24 episode season nobody was waiting for any more. Cada petición de plan
+# apunta el número al entrar y para en cuanto cambia: la cancelación alcanza a
+# las que ya estaban (calculando o esperando su turno) y a ninguna posterior.
+_PLAN_CANCELACIONES: dict[int, int] = {}
 
 
 class SeasonPlanCancelled(Exception):
@@ -69,22 +76,20 @@ def get_season_plan_progress(season_id: int) -> dict:
 
 def request_season_plan_cancel(season_id: int) -> None:
     """Ask an in-flight build_season_pack_plan for this season to stop at its
-    next episode boundary. A no-op if none is running: the flag is cleared when
-    a plan starts, so it can't leak into the next one the user opens."""
+    next episode boundary. A no-op if none is running: solo para las peticiones
+    que ya habían entrado, so it can't leak into the next one the user opens."""
     with _PLAN_LOCK:
-        _PLAN_CANCELLED.add(season_id)
+        _PLAN_CANCELACIONES[season_id] = _PLAN_CANCELACIONES.get(season_id, 0) + 1
 
 
-def _raise_if_cancelled(season_id: int) -> None:
+def _turno_de_cancelacion(season_id: int) -> int:
     with _PLAN_LOCK:
-        cancelled = season_id in _PLAN_CANCELLED
-    if cancelled:
+        return _PLAN_CANCELACIONES.get(season_id, 0)
+
+
+def _raise_if_cancelled(season_id: int, turno: Optional[int]) -> None:
+    if turno is not None and _turno_de_cancelacion(season_id) != turno:
         raise SeasonPlanCancelled()
-
-
-def _clear_season_plan_cancel(season_id: int) -> None:
-    with _PLAN_LOCK:
-        _PLAN_CANCELLED.discard(season_id)
 
 
 def _set_season_plan_progress(season_id: int, *, done: int, total: int, current_title: Optional[str] = None) -> None:
@@ -344,7 +349,7 @@ def _episode_audio_by_language(ep: dict, conn, idiomas_audio: dict[int, str] | N
     path = ep.get("path")
     if path:
         report = build_mediainfo_report(resolve_local_path(path, conn=conn) or path,
-                                        idiomas_audio=idiomas_audio)
+                                        idiomas_audio=idiomas_audio, conn=conn)
         por_idioma = report.get("audio_by_language") or {}
         if por_idioma:
             return {lang: f"{v['codec']} {v['channels']}".strip()
@@ -471,29 +476,30 @@ def _capitulos_con_audio_sin_idioma(episode_entries: list[dict], conn,
     """Los capítulos MKV con alguna pista de audio sin idioma, contando ya con los
     idiomas elegidos (el informe ya está en caché). Los que no son MKV, aparte:
     _avisos_no_mkv."""
-    return [e["episode"].get("episode_number") for e in _sin_idioma_en(episode_entries, idiomas_audio)
+    return [e["episode"].get("episode_number") for e in _sin_idioma_en(episode_entries, idiomas_audio, conn)
             if e["episode"]["path"].lower().endswith(".mkv")]
 
 
-def _avisos_no_mkv(episode_entries: list[dict]) -> list[str]:
+def _avisos_no_mkv(episode_entries: list[dict], conn=None) -> list[str]:
     """Los avisos de los capítulos que no son MKV con alguna pista de audio sin idioma: no bloquean, porque la app no
     puede etiquetarlas (reglas_tracker.aviso_no_mkv)."""
     from .reglas_tracker import aviso_no_mkv
     por_aviso: dict[str, list] = {}
-    for e in _sin_idioma_en(episode_entries, None):
+    for e in _sin_idioma_en(episode_entries, None, conn):
         aviso = aviso_no_mkv(e["episode"]["path"])
         if aviso:
             por_aviso.setdefault(aviso, []).append(e["episode"].get("episode_number"))
     return [f"Capítulo(s) {_numeros(capitulos)}: {aviso}" for aviso, capitulos in por_aviso.items()]
 
 
-def _sin_idioma_en(episode_entries: list[dict], idiomas_audio: dict[int, str] | None) -> list[dict]:
+def _sin_idioma_en(episode_entries: list[dict], idiomas_audio: dict[int, str] | None, conn=None) -> list[dict]:
     """Los capítulos con alguna pista de audio sin idioma según MediaInfo."""
     from .media_info_service import build_mediainfo_report
     # build_mediainfo_report ya aplica los mappings: se le pasa la ruta guardada,
     # sin mapear, para no aplicarlos dos veces.
     return [e for e in episode_entries if e["episode"].get("path")
-            and build_mediainfo_report(e["episode"]["path"], idiomas_audio=idiomas_audio).get("pistas_sin_idioma")]
+            and build_mediainfo_report(e["episode"]["path"], idiomas_audio=idiomas_audio,
+                                       conn=conn).get("pistas_sin_idioma")]
 
 
 def aviso_audio_sin_idioma_del_pack(capitulos: list) -> Optional[str]:
@@ -504,7 +510,8 @@ def aviso_audio_sin_idioma_del_pack(capitulos: list) -> Optional[str]:
             "el nombre del pack no la incluye. Elige su idioma junto al campo Audio: sin él no se puede subir.")
 
 
-def _pistas_sin_idioma_del_pack(episode_entries: list[dict], idiomas_audio: dict[int, str] | None) -> list[dict]:
+def _pistas_sin_idioma_del_pack(episode_entries: list[dict], idiomas_audio: dict[int, str] | None,
+                                conn=None) -> list[dict]:
     """Las posiciones de audio que vienen sin idioma en algún capítulo, para el
     selector del asistente: [{posicion, pista, capitulos, idioma}]. Se mira sin
     los idiomas elegidos (si no, la pista ya elegida desaparecería y no se
@@ -517,7 +524,7 @@ def _pistas_sin_idioma_del_pack(episode_entries: list[dict], idiomas_audio: dict
         # Solo un MKV se etiqueta: en otro, elegirlo cambiaría el nombre y no el fichero.
         if not path or not path.lower().endswith(".mkv"):
             continue
-        informe = build_mediainfo_report(path)
+        informe = build_mediainfo_report(path, conn=conn)
         filas = {r.get("field"): r for r in informe.get("rows") or []}
         for posicion in informe.get("pistas_sin_idioma") or []:
             entrada = por_posicion.setdefault(posicion, {
@@ -554,7 +561,7 @@ def recalcular_audio_del_pack(season_id: int, idiomas_audio: dict | None = None,
             "custom": custom,
             "audio_warning": aviso_audio_sin_idioma_del_pack(
                 _capitulos_con_audio_sin_idioma(entries, conn, idiomas)),
-            "pistas_sin_idioma": _pistas_sin_idioma_del_pack(entries, idiomas),
+            "pistas_sin_idioma": _pistas_sin_idioma_del_pack(entries, idiomas, conn),
             "idiomas_audio": idiomas or {},
         }
     finally:
@@ -744,11 +751,158 @@ def _decidir_proveedor_pack(episodios: list[dict], provider_override: str | None
     return decision
 
 
+# --- El plan ya calculado ---
+#
+# Calcular un plan es una propuesta de nomenclatura por capítulo, y el asistente lo pide varias veces con lo mismo: la
+# vista previa, la comprobación de contenido y dos pasos de la cola. Se guarda por (temporada, ajustes, tracker) junto
+# a la huella de todo aquello de lo que sale: las filas de la temporada, su serie y sus capítulos, los ficheros
+# (tamaño y fecha), las propuestas guardadas de los capítulos y los ajustes. Con otra huella se calcula de nuevo, así
+# que no hay que acordarse de invalidarlo al guardar un ajuste o editar una propuesta. Lo que la huella no ve (lo que
+# cambie en TMDb, si están mediainfo o mkvmerge) lo cubre la caducidad, y un plan calculado mientras TMDb o la
+# herramienta de Source fallaban no se guarda (services/fallos_pasajeros.py): pedirlo otra vez lo vuelve a intentar.
+_PLANES: OrderedDict[tuple, tuple[float, tuple, dict]] = OrderedDict()
+_PLANES_MAX = 256
+_PLANES_SEGUNDOS = 900
+# Un candado por temporada: sus planes se calculan de uno en uno. Dos peticiones del mismo plan a la vez (una
+# comprobación abandonada y la nueva) lo calculan una sola vez, y el avance de _PLAN_PROGRESS, que es por temporada,
+# es siempre el del único plan vivo.
+_PLAN_CANDADOS: dict[tuple, threading.Lock] = {}
+
+# Columnas de library_items que cambian sin que cambie el plan (cada sincronización, la cola de Radarr/Sonarr, el cruce
+# con las peticiones y el catálogo): fuera de la huella. Las demás cuentan todas, también las que hoy el plan no lee.
+_COLUMNAS_SIN_HUELLA = frozenset({
+    "updated_at", "last_seen_at", "missing_since", "request_status", "request_id", "emu_in_catalog", "emu_aportes",
+    "poster_url", "backdrop_url", "nomenclature_status",
+})
+
+
+def olvidar_planes() -> None:
+    """Vacía los planes guardados: tras sincronizar la biblioteca."""
+    with _PLAN_LOCK:
+        _PLANES.clear()
+
+
+def _huella_del_plan(season_id: int, conn) -> tuple[str, str]:
+    """(de qué sale el plan, las propuestas guardadas de sus capítulos). Las propuestas van aparte porque calcular el
+    plan las guarda: la primera parte tiene que ser la misma antes y después de calcularlo."""
+    from .path_mapping import get_path_mappings, resolve_local_path
+    from .settings import all_settings
+
+    filas = [dict(f) for f in conn.execute(
+        "SELECT * FROM library_items WHERE id = ?1 OR parent_id = ?1 "
+        "OR id = (SELECT parent_id FROM library_items WHERE id = ?1) ORDER BY id", (season_id,))]
+    mapeos = get_path_mappings(conn)
+    estable = hashlib.sha256()
+    for fila in filas:
+        estable.update(repr(sorted(
+            (k, v) for k, v in fila.items()
+            if k not in _COLUMNAS_SIN_HUELLA and not k.startswith("arr_queue_"))).encode())
+        for ruta in (fila.get("path"), fila.get("prepared_path")):
+            if not ruta or fila.get("item_type") != "episode":
+                continue
+            try:
+                st = os.stat(resolve_local_path(ruta, mappings=mapeos) or ruta)
+                estable.update(repr((ruta, st.st_size, st.st_mtime_ns)).encode())
+            except OSError:
+                estable.update(repr((ruta, None)).encode())
+    estable.update(repr(sorted(all_settings(conn).items())).encode())
+    # Qué instancias son de anime: de ahí salen las normas de idioma y la variante en los otros trackers.
+    estable.update(repr([tuple(f) for f in conn.execute("SELECT id, is_anime FROM instances ORDER BY id")]).encode())
+    propuestas = conn.execute(
+        "SELECT p.id, p.status, p.updated_at, p.fields_json FROM nomenclature_proposals p "
+        "JOIN library_items i ON i.id = p.library_item_id WHERE i.parent_id = ? AND p.status != 'expired' "
+        "ORDER BY p.id", (season_id,)).fetchall()
+    return estable.hexdigest(), hashlib.sha256(repr([tuple(p) for p in propuestas]).encode()).hexdigest()
+
+
+def _plan_guardado(clave: tuple, huella: tuple) -> Optional[dict]:
+    with _PLAN_LOCK:
+        guardado = _PLANES.get(clave)
+        if not guardado or guardado[1] != huella or time.monotonic() >= guardado[0]:
+            return None
+        _PLANES.move_to_end(clave)
+        return copy.deepcopy(guardado[2])
+
+
+def _guardar_plan(clave: tuple, huella: tuple, plan: dict) -> None:
+    with _PLAN_LOCK:
+        _PLANES[clave] = (time.monotonic() + _PLANES_SEGUNDOS, huella, copy.deepcopy(plan))
+        _PLANES.move_to_end(clave)
+        while len(_PLANES) > _PLANES_MAX:
+            _PLANES.popitem(last=False)
+
+
+def _plan_cancelado() -> dict[str, Any]:
+    # Not an error: the user closed the wizard, so there is nothing to
+    # report and nothing was written (this function never touches disk).
+    # The endpoint turns this into a 499-style "cancelled" answer.
+    return {
+        "status": "cancelled", "errors": [], "warnings": [],
+        "season_pack_title": None, "pack_folder": None, "episodes": [],
+    }
+
+
 def build_season_pack_plan(
     season_id: int, conn=None,
     source_override: str | None = None, provider_override: str | None = None,
     tag_override: str | None = None, title_override: str | None = None,
     idiomas_audio: dict | None = None,
+    tracker: str = "emu",
+    cancelable: bool = True,
+) -> dict[str, Any]:
+    """El plan de un pack de temporada (ver _calcular_plan), calculado una sola vez mientras no cambie nada de lo que
+    sale: quien lo pide con los mismos ajustes recibe el ya calculado, y si otro lo está calculando en ese momento,
+    espera a que acabe en lugar de calcularlo a la vez.
+
+    `cancelable=False`: el plan de un trabajo de la cola. Cerrar el asistente (request_season_plan_cancel) abandona lo
+    que el asistente esperaba, no la subida de esa temporada que ya esté en marcha."""
+    idiomas_audio = _idiomas_del_pack(idiomas_audio)
+    turno = _turno_de_cancelacion(season_id) if cancelable else None
+    own = conn is None
+    conn = conn or connect()
+    try:
+        base = getattr(conn, "ruta", None)
+        # `source_override` vacío es no elegir ninguno (_calcular_plan solo lo mira si trae algo).
+        clave = (base, season_id, source_override or None, provider_override, tag_override, title_override,
+                 tuple(sorted((idiomas_audio or {}).items())), tracker)
+        with _PLAN_LOCK:
+            candado = _PLAN_CANDADOS.setdefault((base, season_id), threading.Lock())
+        # Con una escritura a medias en esta conexión no se espera a nadie: quien calcula guarda propuestas, y
+        # esperaría a su vez a que esta conexión soltara la base.
+        espera = not conn.in_transaction
+        if espera:
+            candado.acquire()
+        try:
+            if turno is not None and _turno_de_cancelacion(season_id) != turno:
+                return _plan_cancelado()
+            huella = _huella_del_plan(season_id, conn)
+            plan = _plan_guardado(clave, huella)
+            if plan is not None:
+                return plan
+            fallos = fallos_pasajeros.cuenta()
+            plan = _calcular_plan(
+                season_id, conn, turno, source_override=source_override, provider_override=provider_override,
+                tag_override=tag_override, title_override=title_override, idiomas_audio=idiomas_audio,
+                tracker=tracker)
+            if plan["status"] != "cancelled":
+                despues = _huella_del_plan(season_id, conn)
+                # Si algo ha cambiado mientras se calculaba, el plan puede mezclar lo de antes y lo de después.
+                if despues[0] == huella[0] and fallos_pasajeros.cuenta() == fallos:
+                    _guardar_plan(clave, despues, plan)
+            return plan
+        finally:
+            if espera:
+                candado.release()
+    finally:
+        if own:
+            conn.close()
+
+
+def _calcular_plan(
+    season_id: int, conn, turno: Optional[int], *,
+    source_override: str | None = None, provider_override: str | None = None,
+    tag_override: str | None = None, title_override: str | None = None,
+    idiomas_audio: dict[int, str] | None = None,
     tracker: str = "emu",
 ) -> dict[str, Any]:
     """Build a dry-run plan for a season-pack upload. Never modifies the
@@ -773,10 +927,9 @@ def build_season_pack_plan(
     al subir, en el remux de cada uno (upload_queue, mismas posiciones).
 
     `tracker`: el de la subida (services/trackers.py). Su regla de idioma se aplica a cada capítulo y el plan lleva
-    la `variante` de categoría que le toca al pack allí (None en eMuwarez, que es la de por defecto)."""
-    idiomas_audio = _idiomas_del_pack(idiomas_audio)
-    own = conn is None
-    conn = conn or connect()
+    la `variante` de categoría que le toca al pack allí (None en eMuwarez, que es la de por defecto).
+
+    `turno`: el de cancelación con el que entró la petición (_turno_de_cancelacion); None, la que no se cancela."""
     try:
         empty = {
             "status": "blocked", "errors": [], "warnings": [],
@@ -861,7 +1014,6 @@ def build_season_pack_plan(
         grupos = [e.get("release_group") for e in available_episodes]
         release_tag = tag_override.strip() if tag_override is not None else _tag_del_pack(grupos)
         total = len(available_episodes)
-        _clear_season_plan_cancel(season_id)
         _set_season_plan_progress(season_id, done=0, total=total)
 
         # Una sola decisión de proveedor para el pack y TODOS sus capítulos
@@ -876,7 +1028,7 @@ def build_season_pack_plan(
         for i, ep in enumerate(available_episodes):
             # Checked BEFORE each episode, so closing the wizard stops the work
             # at the next boundary instead of at the end of the whole season.
-            _raise_if_cancelled(season_id)
+            _raise_if_cancelled(season_id, turno)
             # El progreso se publica ANTES de trabajar, con el capítulo que se
             # va a mirar. Publicándolo después, el asistente se quedaba en
             # "0 de N" y sin ningún nombre durante todo el primer capítulo —
@@ -924,7 +1076,7 @@ def build_season_pack_plan(
         # idioma y lo quita en cuanto se elige, sin rehacer el plan.
         audio_warning = aviso_audio_sin_idioma_del_pack(
             _capitulos_con_audio_sin_idioma(episode_entries, conn, idiomas_audio))
-        warnings.extend(_avisos_no_mkv(episode_entries))
+        warnings.extend(_avisos_no_mkv(episode_entries, conn))
 
         # Internal Source Tool comparison (name vs Radarr/Sonarr vs
         # MediaInfo-bitrate), computed once from the first available episode
@@ -1038,30 +1190,21 @@ def build_season_pack_plan(
             "source_mismatch_warning": aviso_source,
             # Pistas de audio sin idioma, para el selector del asistente, y lo elegido.
             "audio_warning": audio_warning,
-            "pistas_sin_idioma": _pistas_sin_idioma_del_pack(episode_entries, idiomas_audio),
+            "pistas_sin_idioma": _pistas_sin_idioma_del_pack(episode_entries, idiomas_audio, conn),
             "idiomas_audio": idiomas_audio or {},
             "idiomas_elegibles": opciones_de_idioma(),
             # La categoría del pack en el tracker de la subida (`--variante`); None, la de siempre.
             "variante": variante_del_pack(con_idiomas, tracker, anime=anime),
         }
     except SeasonPlanCancelled:
-        # Not an error: the user closed the wizard, so there is nothing to
-        # report and nothing was written (this function never touches disk).
-        # The endpoint turns this into a 499-style "cancelled" answer.
-        return {
-            "status": "cancelled", "errors": [], "warnings": [],
-            "season_pack_title": None, "pack_folder": None, "episodes": [],
-        }
+        return _plan_cancelado()
     finally:
-        _clear_season_plan_cancel(season_id)
         # Un plan que no llegó al final (cancelado, o con un error) no deja su avance a medias: el asistente sigue
         # el del siguiente desde antes de pedirlo, y leería ese 12/38 como suyo.
         with _PLAN_LOCK:
             avance = _PLAN_PROGRESS.get(season_id)
             if avance and avance["done"] < avance["total"]:
                 del _PLAN_PROGRESS[season_id]
-        if own:
-            conn.close()
 
 
 def _sanitize_pack_folder_name(name: str) -> str:
@@ -1171,7 +1314,7 @@ def get_season_episode_mediainfo(season_id: int, conn=None) -> dict:
             # DOES fall back to Radarr/Sonarr before the bitrate tool) —
             # confirmed with real data (Los Tudor S02, 2026-07-30): showed
             # "WEBRip" here while the real season title said "BluRay".
-            report = build_mediainfo_report(local_path or "", radarr_source=ep.get("source"))
+            report = build_mediainfo_report(local_path or "", radarr_source=ep.get("source"), conn=conn)
             out.append({
                 "episode_id": ep["id"],
                 "episode_number": ep.get("episode_number"),

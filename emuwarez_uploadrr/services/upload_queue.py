@@ -911,7 +911,8 @@ def _populate_ready(job_id: int, item_id: int, conn, season_overrides: dict | No
         # season-specific precondition check replaces it.
         from .season_pack import build_season_pack_plan
 
-        plan = build_season_pack_plan(item_id, conn=conn, **_ajustes_de_pack(season_overrides, tracker))
+        plan = build_season_pack_plan(item_id, conn=conn, cancelable=False,
+                                      **_ajustes_de_pack(season_overrides, tracker))
         if plan["status"] != "valid":
             _fail(job_id, "; ".join(plan.get("errors") or ["No se pudo preparar el pack de temporada."]))
             return False
@@ -1547,7 +1548,7 @@ def _paso_nombre(t: _Trabajo) -> bool:
         from .season_pack import build_season_pack_plan
         try:
             plan_pack = build_season_pack_plan(
-                t.item_id, conn=conn,
+                t.item_id, conn=conn, cancelable=False,
                 **_ajustes_de_pack(t.season_overrides, t.job.get("tracker") or trackers.POR_DEFECTO))
         except Exception as exc:
             _fail(job_id, f"Error aplicando la nomenclatura del pack de temporada: {texto_de_error(exc)}")
