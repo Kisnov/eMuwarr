@@ -1760,6 +1760,7 @@ describe('el marco: una pantalla con el pie de cada paso aparte', () => {
 describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
   const lista = () => [...document.querySelectorAll('.asist-tabla-tanda tbody tr')].map(li => (
     [...li.querySelectorAll('span')].map(x => x.textContent).join(' | ')))
+  const estados = () => [...document.querySelectorAll('.asist-celda-estado .solo-lector')].map(x => x.textContent)
 
   describe('temporadas', () => {
     beforeEach(() => { m(biblioteca.getLibrary).mockResolvedValue({ items: [T1, T2], total: 2 } as never) })
@@ -1797,6 +1798,7 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
         'Serie (2021) - Temporada 1 | Serie (2020) S01 1080p WEB-DL-GRP',
         'Serie (2021) - Temporada 2 | Sin nombre: este elemento no se podrá subir',
       ])
+      expect(estados()).toEqual(['Lista', 'No se subirá'])
     })
 
     it('mientras se comprueban, el pack en curso dice por qué capítulo va y los demás esperan en cola', async () => {

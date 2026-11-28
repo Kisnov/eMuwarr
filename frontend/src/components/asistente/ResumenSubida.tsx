@@ -216,37 +216,43 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
           <h3 className="asist-panel-titulo" id={idTitulo}>Lo que se sube</h3>
           {/* Una fila por elemento; la elegida es de la que se enseñan las comprobaciones, al lado. */}
           <div className="asist-tabla-caja">
-            <table className="asist-tabla asist-tabla-tanda">
+            {/* Los roles van escritos: en estrecho las filas se apilan con CSS y el navegador dejaría de verla como tabla. */}
+            <table role="table" className="asist-tabla asist-tabla-tanda">
               <caption className="solo-lector">
                 {batchIsEpisodes ? 'Capítulos de la tanda' : 'Temporadas de la tanda'}, con el nombre de su torrent
               </caption>
-              <thead>
-                <tr>
-                  <th className="asist-th asist-th-estado" scope="col"><span className="solo-lector">Estado</span></th>
-                  <th className="asist-th" scope="col">{batchIsEpisodes ? 'Capítulo' : 'Temporada'}</th>
-                  <th className="asist-th" scope="col">Nombre del torrent</th>
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader" className="asist-th asist-th-estado" scope="col"><span className="solo-lector">Estado</span></th>
+                  <th role="columnheader" className="asist-th" scope="col">{batchIsEpisodes ? 'Capítulo' : 'Temporada'}</th>
+                  <th role="columnheader" className="asist-th" scope="col">Nombre del torrent</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup">
                 {batchQueue.map(id => {
                   const nombreSuyo = nombreDeLaTanda(id)
                   const comprobado = batchContentChecks.get(id)
                   // A cuáles de los elegidos va, si alguno no lo admite.
                   const solo = soloA(destinos, reglasDe(id))
                   const seSalta = !batchChecksLoading && comprobado?.ready === false
-                  const marca = nombreSuyo === undefined ? '…' : seSalta || nombreSuyo === null ? '✗' : '✓'
+                  // El estado sale de sus comprobaciones, no de tener nombre: el de un capítulo llega antes que ellas.
+                  const estado = comprobado?.ready === true ? 'ok'
+                    : comprobado?.ready === false || nombreSuyo === null ? 'mal' : 'espera'
                   return (
                     <tr
-                      key={id} className={`asist-fila asist-fila-tanda${id === elegida ? ' asist-fila-elegida' : ''}`}
+                      role="row" key={id} className={`asist-fila asist-fila-tanda${id === elegida ? ' asist-fila-elegida' : ''}`}
                       onClick={() => setBatchViewId(id)}
                     >
-                      <td className={`asist-celda-tanda asist-celda-estado asist-estado-${marca === '✓' ? 'ok' : marca === '✗' ? 'mal' : 'espera'}`} aria-hidden="true">{marca}</td>
-                      <td className="asist-celda-tanda">
+                      <td role="cell" className={`asist-celda-tanda asist-celda-estado asist-estado-${estado}`}>
+                        <b aria-hidden="true">{estado === 'ok' ? '✓' : estado === 'mal' ? '✗' : '…'}</b>
+                        <b className="solo-lector">{estado === 'ok' ? 'Lista' : estado === 'mal' ? 'No se subirá' : 'Sin comprobar aún'}</b>
+                      </td>
+                      <td role="cell" className="asist-celda-tanda">
                         <button type="button" className="asist-lista-boton" aria-current={id === elegida ? 'true' : undefined}>
                           <span className="asist-lista-titulo">{batchItemTitle(id)}</span>
                         </button>
                       </td>
-                      <td className="asist-celda-tanda">
+                      <td role="cell" className="asist-celda-tanda">
                         <NombreDeLaTanda nombre={nombreSuyo} espera={esperaDeLaTanda(id)} />
                         {/* Con nombre pero sin pasar sus comprobaciones: se salta, y aquí se ve cuál es. */}
                         {seSalta && nombreSuyo && <span className="asist-lista-nombre asist-lista-bloqueo">✗ No se subirá</span>}
