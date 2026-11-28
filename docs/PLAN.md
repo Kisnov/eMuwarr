@@ -199,17 +199,20 @@ la subida va sin él y el aviso «Falta el trailer» manda a editarla a mano en 
 
 ## Por hacer: el asistente de subida como pantalla (pedido el 27/11)
 
-Con muchas temporadas el Resumen se queda corto (la lista «Lo que se sube» enseña tres) y mientras se calculan los
-nombres no se puede hacer otra cosa: el asistente es una ventana emergente montada en la página desde la que se abre
-(Biblioteca, Panel, Peticiones) y todo su estado vive ahí, así que salir de la página lo pierde.
+El asistente ya es una pantalla (`/subir/<id>`): sigue montada al cambiar de sección, el menú ofrece volver a la
+«Subida en preparación» y una tanda enseña todas sus temporadas en una lista que elige cuál se edita o de cuál se ven
+las comprobaciones. Solo hay una subida en preparación a la vez; recargar la pestaña conserva el contenido y la
+petición, no lo editado. Queda:
 
-- Que sea una pantalla propia (o parte de Subidas), a todo el ancho.
-- Que su estado sobreviva a la navegación y los cálculos (nombre de cada temporada, comprobaciones) sigan en segundo
-  plano, con aviso al terminar.
 - Medir en el NAS una tanda real (Detective Conan, 31 temporadas): el cálculo ya no se repite (planes, lecturas de
   MediaInfo, conexiones y TMDb: `tests/test_tanda_rapida.py`), pero la primera pasada sigue leyendo cada fichero una
-  vez con MediaInfo y va temporada a temporada, y cuánto tarda eso con ficheros reales solo se mide allí.
-- Empieza por un análisis y un diseño, no por código: es la pieza más delicada del frontend.
+  vez con MediaInfo y va temporada a temporada, y cuánto tarda eso con ficheros reales solo se mide allí. Según salga,
+  comprobar las temporadas de una tanda de tres en tres en lugar de en serie.
+- Aviso al terminar los cálculos mientras se está en otra sección (la campana), y que «Subir todas» no dependa de que
+  la pantalla siga abierta.
+- En una tanda de capítulos el paso «Nombre y pistas» aún los recorre con un desplegable.
+- La tabla de una tanda con el Source y el Tag editables en cada fila, si hace falta: hoy se edita la temporada
+  elegida y «Usar este Source y Tag en todas» lleva lo suyo a las demás.
 
 ## Por hacer: Tag y título por tracker (decidido el 27/11)
 
