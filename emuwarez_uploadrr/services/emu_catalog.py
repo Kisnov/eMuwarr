@@ -323,7 +323,7 @@ def _match_src_rank(m: dict) -> int:
     return max(_src_rank(m.get("source")), _name_src_rank(m.get("name")))
 
 
-# Las palabras de HDR y Dolby Vision que mira Uploadrr-EMU al buscar duplicados, también pegadas («HDR10+DV», «2160pDV»).
+# Las palabras de HDR y Dolby Vision de un nombre (las de Uploadrr-EMU y HLG), también pegadas («HDR10+DV», «2160pDV»).
 _HDR_RE = re.compile(r"(?<![a-z0-9])(?:\d{3,4}[pi])?(hdr10\+|hdr10plus|hdr10|hdr|pq10|hlg|dv|dovi)(?=[^a-z0-9]|$)", re.I)
 
 
@@ -335,7 +335,7 @@ def _hdr_del_nombre(name: Optional[str]) -> set[str]:
 def _hdr_de_temporada(eps: list[dict]) -> Optional[str]:
     """El HDR de la mayoría de los capítulos (format_hdr), SDR incluido: uno en HDR no hace HDR el pack."""
     hdrs = [format_hdr(e["dynamic_range"]) or "" for e in eps]
-    return (max(set(hdrs), key=hdrs.count) or None) if hdrs else None
+    return (max(sorted(set(hdrs)), key=hdrs.count) or None) if hdrs else None
 
 
 def _aporta_audio(mine: dict, row: dict) -> bool:
@@ -388,7 +388,7 @@ def _comparados(mine: dict, rows: list[dict], itype: str) -> list[dict]:
              "release_group": grupo_del_nombre(r["name"]),
              "aporta_audio": _aporta_audio(mine, r),
              # El pack de la temporada de un capítulo: ya lo tiene.
-             "pack": itype == "episode" and _parse_episode_number(r["name"]) is None,
+             "pack": itype == "episode" and _es_pack(r["name"]),
              # Un capítulo suelto no es el pack de la temporada: no se le compara.
              "veredicto": None if itype == "season" and _parse_episode_number(r["name"]) is not None
              else _decide(mine, r)[0]}
@@ -579,7 +579,7 @@ def _compute_and_store_item_status(conn: sqlite3.Connection) -> int:
             # The catalog has no episode_number column — parse it from the name (e.g. "…S01E08…") so each
             # episode can be matched to its torrent, and to the season pack that holds it.
             matches = [c for c in season_rows(e["tvdb_id"], e["tmdb_id"], e["season_number"])
-                       if _parse_episode_number(c["name"] or "") in (e["episode_number"], None)]
+                       if _parse_episode_number(c["name"] or "") == e["episode_number"] or _es_pack(c["name"])]
         if not matches:
             save(e["id"], 0, [])
             continue
@@ -608,6 +608,15 @@ def _compute_and_store_item_status(conn: sqlite3.Connection) -> int:
 
 
 _SXXEXX_RE = re.compile(r"S\d{1,3}\s*E(\d{1,4})", re.I)
+
+
+# Un capítulo que no lleva SxxExx («Serie S01 - 05», «Serie S01 Ep 5»): no es el pack de la temporada.
+_OTRO_CAPITULO_RE = re.compile(r"\bS\d{1,3}\s*-\s*\d{1,4}\b|\b(?:E|Ep\.?|Episodio|Cap(?:[ií]tulo)?\.?)\s*\d{1,4}\b", re.I)
+
+
+def _es_pack(name: Optional[str]) -> bool:
+    """Si el torrent es una temporada entera (o varias), no un capítulo."""
+    return _parse_episode_number(name or "") is None and not _OTRO_CAPITULO_RE.search(name or "")
 
 
 def _parse_episode_number(name: str) -> Optional[int]:
@@ -677,7 +686,7 @@ def filas_del_catalogo(conn: sqlite3.Connection, item: dict, tracker: Tracker = 
         if season_n is None or ep_n is None:
             return []
         return [r for r in _series_rows(conn, tvdb, tmdb, tracker)
-                if season_n in _row_seasons(r) and _parse_episode_number(r["name"]) in (ep_n, None)]
+                if season_n in _row_seasons(r) and (_parse_episode_number(r["name"]) == ep_n or _es_pack(r["name"]))]
     return []
 
 
@@ -716,8 +725,9 @@ def conclusion_duplicados(matches: list[dict], tracker: Tracker = EMU) -> Option
     """La conclusión de «En <tracker> ya hay», de lo que aporta tu copia frente a cada torrent (`veredicto` de
     calidad y `aporta_audio`): `nivel` (duplicado, trump, mixto, peor o sin-comparar), `clase` (el veredicto con que se
     pinta), `texto` y `ya_lo_tiene` (duplicado o peor: el lote lo salta para ese tracker y «Subir también» no lo
-    ofrece). None sin torrents. Un capítulo cuya temporada ya está en pack es un duplicado. Audio en castellano que no tiene ninguno es una mejora aunque la calidad no lo sea. No
-    es un permiso: cada tracker tiene sus reglas de trumps y solo ellas deciden si una subida se acepta."""
+    ofrece). None sin torrents. Un capítulo cuya temporada ya está en pack es un duplicado. Audio en castellano que no
+    tiene ninguno es una mejora aunque la calidad no lo sea. No es un permiso: cada tracker tiene sus reglas de trumps y
+    solo ellas deciden si una subida se acepta."""
     if not matches:
         return None
     veredictos = [m["veredicto"] for m in matches]

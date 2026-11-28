@@ -98,7 +98,15 @@ def test_un_capitulo_cuya_temporada_esta_en_pack_ya_lo_tiene(db_conn):
     assert (fila["emu_in_catalog"], fila["emu_aportes"]) == (1, "[]")
 
 
-def test_otro_capitulo_suelto_no_es_el_pack(db_conn):
-    capitulo = _serie_con_capitulo(db_conn, "Serie S01E01 1080p WEB-DL x264-G")
+@pytest.mark.parametrize("nombre", ["Serie S01E01 1080p WEB-DL x264-G", "Serie S01 - 05 1080p WEB-DL x264-G",
+                                    "Serie S01 Ep 5 1080p WEB-DL x264-G"])
+def test_otro_capitulo_suelto_no_es_el_pack(db_conn, nombre):
+    capitulo = _serie_con_capitulo(db_conn, nombre)
     c = get_item_comparison(db_conn, capitulo)
     assert c["matches"] == [] and c["conclusion"] is None
+
+
+def test_un_empate_de_hdr_en_la_temporada_es_sdr():
+    from emuwarez_uploadrr.services.emu_catalog import _hdr_de_temporada
+    assert _hdr_de_temporada([{"dynamic_range": "HDR10"}, {"dynamic_range": None}]) is None
+    assert _hdr_de_temporada([{"dynamic_range": None}, {"dynamic_range": "HDR10"}]) is None
