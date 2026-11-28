@@ -46,12 +46,14 @@ export function PantallaAsistente(props: PropsAsistente) {
   suEstado.current = estadoParaLaSesion
   useEffect(() => registrarEstado(() => suEstado.current()), [])
   return (
-    <section className="asist-pantalla" aria-labelledby={idTitulo}>
+    <section className={needsSelection ? 'asist-pantalla asist-pantalla-ancha' : 'asist-pantalla'} aria-labelledby={idTitulo}>
       <div className="page-header asist-cabecera">
         <h1 className="page-title asist-titulo" id={idTitulo}>{item.title}</h1>
         <button type="button" className="btn btn-secondary btn-sm" onClick={cerrarModal}>Cerrar el asistente</button>
       </div>
 
+      {/* La hoja: los pasos, el paso y su pie, en una tarjeta como las del resto de la aplicación. */}
+      <div className="asist-hoja">
       <nav aria-label="Pasos de la subida" className="asist-pasos">
         <ol>
           {pasos.map(({ paso, nombre }, i) => {
@@ -75,6 +77,7 @@ export function PantallaAsistente(props: PropsAsistente) {
       {step === 1 && !targetIsSeason && <PasoArchivo a={a} />}
       {step === 2 && batchQueue.length > 1 && <PasoSubidaTanda a={a} />}
       {step === 2 && seasonQueue.length <= 1 && episodeQueue.length <= 1 && <PasoSubida a={a} />}
+      </div>
 
       {confirmandoCierre && (
         <Modal titulo="¿Descartar los cambios?" onClose={() => setConfirmandoCierre(false)} className="modal-estrecho">
