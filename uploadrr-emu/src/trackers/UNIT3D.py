@@ -91,6 +91,8 @@ class Unit3d:
 
     # Ids que compiten por el mismo hueco en la búsqueda de duplicados: 1080p y 1080i.
     resolution_groups = [["3", "4"]]
+    # Y las categorías donde puede estar el mismo contenido (la general y la de anime, la de latino…).
+    category_groups: dict = {}
     # Comentario del .torrent firmado que se guarda y se añade al cliente (se ve en qBittorrent).
     comentario_torrent = COMENTARIO_TORRENT
 
@@ -499,7 +501,8 @@ class Unit3d:
         resolution_id = await self.get_res_id(meta)
         ruta, params = "/api/torrents/filter", {
             "tmdbId": meta.get("tmdb", 0),
-            "categories[]": await self.get_cat_id(meta),
+            "categories[]": list(dict.fromkeys([*self.category_groups.get(meta.get("category"), []),
+                                                 await self.get_cat_id(meta)])),
             "types[]": await self.get_type_id(meta),
             "resolutions[]": next((g for g in self.resolution_groups if resolution_id in g), resolution_id),
             "name": name,

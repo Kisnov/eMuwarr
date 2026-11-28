@@ -38,6 +38,8 @@ def _validar(tabla: Any) -> None:
             raise ValueError(f"defaults.{seccion} no es un id")
     if not all(_es_id(i) for grupo in tabla["search"]["resolution_groups"] for i in grupo):
         raise ValueError("search.resolution_groups mal formado")
+    if not all(_es_id(i) for grupo in tabla["search"]["category_groups"].values() for i in grupo):
+        raise ValueError("search.category_groups mal formado")
 
 
 def cargar_ids(tracker: str) -> Dict[str, Any]:
