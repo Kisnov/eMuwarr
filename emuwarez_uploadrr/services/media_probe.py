@@ -224,10 +224,18 @@ def detect_video_codec(video: dict[str, Any], path: Path) -> str:
     return str(video.get("Format") or "AVC").strip()
 
 
+_CAMPOS_HDR = ("HDR_Format", "HDR_Format_String", "HDR_Format_Compatibility", "HDR_Format_Commercial")
+
+
 def detect_hdr(video: dict[str, Any]) -> list[str]:
-    text = " ".join(str(video.get(k) or "") for k in ("HDR_Format", "HDR_Format_String", "Format_Profile")).lower()
+    formato = " ".join(str(video.get(k) or "") for k in _CAMPOS_HDR).strip()
+    text = f"{formato} {video.get('Format_Profile') or ''}".lower()
     dv = bool("dolby vision" in text or re.search(r"\bdv\b", text))
-    hdr = "hdr" in text or "smpte st 2086" in text or "hlg" in text
+    hdr = "hdr" in text or "smpte st 2086" in text or "smpte st 2094" in text or "hlg" in text
+    if not formato and "2020" in str(video.get("colour_primaries") or ""):
+        # Sin campos HDR, la transferencia PQ o HLG con primarias BT.2020 (HLG y PQ10 no traen HDR_Format).
+        transfer = str(video.get("transfer_characteristics") or video.get("transfer_characteristics_Original") or "")
+        hdr = hdr or bool(re.search(r"\b(PQ|HLG)\b|2084", transfer))
     if dv and hdr:
         return ["DV", "HDR"]
     if dv:
