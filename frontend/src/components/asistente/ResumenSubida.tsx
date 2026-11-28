@@ -8,7 +8,6 @@ import { peticionCubre } from '../../utils/seleccionSubida'
 import {
   textoCategoria, textoCopia, textoFicheros, textoPistas, tipoDeEnlace, type FilaYaHay, type YaHay,
 } from '../../utils/resumenSubida'
-import { ListaTanda } from './ListaTanda'
 import { CasillasTrackers } from './piezas'
 import { mergeRemuxTracks } from './RemuxTable'
 import type { Asistente } from './useAsistente'
@@ -24,7 +23,7 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
     checks, batchContentChecks, nombresTanda, requestId, preselect,
     anonimoMarcado, personalReleaseMarcado, marcasMixtas, elegirAnonimo, elegirPersonalRelease, opcionesTracker, uploading,
     sources, elegirTipo, trackersParaSubir, trackersElegidos, elegirTracker, destinos, reglas, reglasDe, batchChecksLoading, batchChecksIndex, batchProgreso, batchChecksError,
-    batchViewId, setBatchViewId, editarElemento,
+    batchViewId, setBatchViewId,
     descripcion, escribirDescripcion, descripcionPorTracker, descripcionPropia, editarDescripcionDe,
   } = a
   const esTanda = batchQueue.length > 1
@@ -83,166 +82,209 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
   // Sin un tipo que eMuwarez conozca no se sube (la comprobación «tipo»): aquí se elige, con el Source.
   const tipoDesconocido = !esTanda && checks?.checks.some(c => c.id === 'tipo' && c.status === 'fail')
   const idTitulo = useId()
-  return (
-    <div className={esTanda ? 'asist-resumen asist-resumen-tanda' : 'asist-resumen'}>
-      <section className="detail-card asist-panel" aria-labelledby={idTitulo}>
-        <h3 className="asist-panel-titulo" id={idTitulo}>Lo que se sube</h3>
-        {esTanda ? (
-          // La fila elegida es de la que se enseñan las comprobaciones, al lado.
-          <ListaTanda
-            etiqueta={batchIsEpisodes ? 'Capítulos de la tanda' : 'Temporadas de la tanda'}
-            ids={batchQueue} actual={batchViewId ?? batchQueue[0]} titulo={batchItemTitle} onElegir={setBatchViewId}
-            detalle={id => {
-              // A cuáles de los elegidos va, si alguno no lo admite.
-              const solo = soloA(destinos, reglasDe(id))
-              return (
-                <>
-                  <NombreDeLaTanda nombre={nombreDeLaTanda(id)} espera={esperaDeLaTanda(id)} />
-                  {/* Con nombre pero sin pasar sus comprobaciones: se salta, y aquí se ve cuál es. */}
-                  {!batchChecksLoading && nombreDeLaTanda(id) && batchContentChecks.get(id)?.ready === false && (
-                    <span className="asist-lista-nombre asist-lista-bloqueo">✗ No se subirá</span>
-                  )}
-                  {solo && <span className="asist-dato-nota asist-aviso-dato">Solo a {solo}</span>}
-                </>
-              )
-            }}
-            accion={id => (
-              <button
-                type="button" className="btn btn-secondary btn-sm asist-lista-editar" disabled={uploading || batchChecksLoading}
-                aria-label={`Editar ${batchItemTitle(id)}`} onClick={() => editarElemento(id)}
-              >
-                Editar
-              </button>
+  const idDatos = useId()
+  const datos = (
+    <dl className="asist-datos">
+      <dt>Ficheros</dt>
+      <dd>{textoFicheros({
+        esPack: targetIsSeason && !esTanda, capitulosEnPack: seasonPlan?.episodes.length,
+        elementos: esTanda ? batchQueue.length : 1, capitulos: batchIsEpisodes,
+        bytes: filas.reduce((suma, f) => suma + (f?.size_bytes ?? 0), 0) || null,
+      })}</dd>
+      <dt>Categoría</dt>
+      <dd>{textoCategoria(tipo !== 'movie', esTanda ? null : fields.source, esTanda ? null : fields.resolution)}</dd>
+      {tipoDesconocido && (
+        <>
+          <dt>Tipo</dt>
+          <dd className="asist-aviso-dato">
+            <select className="form-input form-select" aria-label="Tipo de la copia" value="" disabled={uploading}
+              onChange={e => elegirTipo(e.target.value)}>
+              <option value="" disabled>No se sabe: elige el Source…</option>
+              {sources.map(s => <option key={s.code} value={s.code}>{s.label}</option>)}
+            </select>
+            <span className="asist-dato-nota">El tipo de eMuwarez sale del Source, que también va en el nombre.</span>
+          </dd>
+        </>
+      )}
+      {/* Solo con otro tracker con clave. Cambiar el primero rehace las comprobaciones de la tanda: no mientras se hacen. */}
+      {trackersParaSubir.length > 1 && (
+        <>
+          <dt>Trackers</dt>
+          <dd>
+            <CasillasTrackers trackers={trackersParaSubir} elegidos={trackersElegidos} onElegir={elegirTracker}
+              disabled={uploading || (esTanda && batchChecksLoading)} />
+            {emuNoLoAdmite && (
+              <span className="asist-dato-nota asist-aviso-dato">eMuwarez: ✗ no lo admite. {emuNoLoAdmite.motivo}</span>
             )}
-          />
-        ) : (
-          <p className="asist-nombre-torrent" translate="no">{nombre || '—'}</p>
-        )}
-        <dl className="asist-datos">
-          <dt>Ficheros</dt>
-          <dd>{textoFicheros({
-            esPack: targetIsSeason && !esTanda, capitulosEnPack: seasonPlan?.episodes.length,
-            elementos: esTanda ? batchQueue.length : 1, capitulos: batchIsEpisodes,
-            bytes: filas.reduce((suma, f) => suma + (f?.size_bytes ?? 0), 0) || null,
-          })}</dd>
-          <dt>Categoría</dt>
-          <dd>{textoCategoria(tipo !== 'movie', esTanda ? null : fields.source, esTanda ? null : fields.resolution)}</dd>
-          {tipoDesconocido && (
-            <>
-              <dt>Tipo</dt>
-              <dd className="asist-aviso-dato">
-                <select className="form-input form-select" aria-label="Tipo de la copia" value="" disabled={uploading}
-                  onChange={e => elegirTipo(e.target.value)}>
-                  <option value="" disabled>No se sabe: elige el Source…</option>
-                  {sources.map(s => <option key={s.code} value={s.code}>{s.label}</option>)}
-                </select>
-                <span className="asist-dato-nota">El tipo de eMuwarez sale del Source, que también va en el nombre.</span>
-              </dd>
-            </>
-          )}
-          {/* Solo con otro tracker con clave. Cambiar el primero rehace las comprobaciones de la tanda: no mientras se hacen. */}
-          {trackersParaSubir.length > 1 && (
-            <>
-              <dt>Trackers</dt>
-              <dd>
-                <CasillasTrackers trackers={trackersParaSubir} elegidos={trackersElegidos} onElegir={elegirTracker}
-                  disabled={uploading || (esTanda && batchChecksLoading)} />
-                {emuNoLoAdmite && (
-                  <span className="asist-dato-nota asist-aviso-dato">eMuwarez: ✗ no lo admite. {emuNoLoAdmite.motivo}</span>
+            {/* Las normas de idioma de cada otro tracker (las de eMuwarez van en las comprobaciones). */}
+            {esTanda ? (
+              <span className="asist-dato-nota">
+                Las comprobaciones de cada uno son las del primero que lo admite; lo que otro no admita se salta solo
+                para él.
+              </span>
+            ) : trackersParaSubir.filter(t => t.id !== 'emu').map(t => {
+              const r = reglas.get(t.id)
+              return (
+                <span key={t.id} className={`asist-dato-nota${r && !r.permitido ? ' asist-aviso-dato' : ''}`}>
+                  {t.nombre}: {r ? `${r.permitido ? '✓' : '✗'} ${r.motivo}` : 'comprobando sus normas de idioma…'}
+                </span>
+              )
+            })}
+            <span className="asist-dato-nota">
+              {trackersElegidos.length === 0
+                ? 'Elige al menos uno.'
+                : 'Una subida por tracker, una detrás de otra, con el mismo fichero y el mismo nombre.'}
+            </span>
+          </dd>
+        </>
+      )}
+      {/* Una subida suelta: la tanda no lleva descripción propia. */}
+      {!esTanda && (
+        <>
+          <dt>Descripción</dt>
+          <dd>
+            <textarea className="form-input asist-descripcion" rows={4} value={descripcion} disabled={uploading}
+              maxLength={30000} aria-label="Descripción propia (BBCode)" placeholder="[b]Notas del encode[/b]…"
+              onChange={e => escribirDescripcion(e.target.value)} />
+            <span className="asist-dato-nota">
+              BBCode opcional: va tras el tráiler y antes de las capturas y la firma
+              {destinosElegidos.length > 1 ? ', la misma en todos los trackers.' : '.'}
+            </span>
+            {destinosElegidos.length > 1 && destinosElegidos.map(t => (
+              <span key={t.id} className="asist-descripcion-tracker">
+                <label className="asist-casilla">
+                  <input type="checkbox" checked={t.id in descripcionPorTracker} disabled={uploading}
+                    onChange={e => descripcionPropia(t.id, e.target.checked)} />
+                  Otra para {t.nombre}
+                </label>
+                {t.id in descripcionPorTracker && (
+                  <textarea className="form-input asist-descripcion" rows={4} value={descripcionPorTracker[t.id]}
+                    disabled={uploading} maxLength={30000} aria-label={`Descripción para ${t.nombre}`}
+                    onChange={e => editarDescripcionDe(t.id, e.target.value)} />
                 )}
-                {/* Las normas de idioma de cada otro tracker (las de eMuwarez van en las comprobaciones). */}
-                {esTanda ? (
-                  <span className="asist-dato-nota">
-                    Las comprobaciones de cada uno son las del primero que lo admite; lo que otro no admita se salta solo
-                    para él.
-                  </span>
-                ) : trackersParaSubir.filter(t => t.id !== 'emu').map(t => {
-                  const r = reglas.get(t.id)
+              </span>
+            ))}
+          </dd>
+        </>
+      )}
+      <dt>Petición</dt>
+      <dd className={peticion?.aviso ? 'asist-aviso-dato' : undefined}>{peticion?.texto ?? '…'}</dd>
+      <dt>Pistas</dt>
+      <dd>{textoPistas(modo, cambian, pistasDelFichero ? aMano : 0)}</dd>
+      <dt>Copia</dt>
+      <dd>
+        {copia.texto}
+        {copia.nota && <span className="asist-dato-nota">{copia.nota}</span>}
+      </dd>
+      <dt>Marcas</dt>
+      <dd>
+        <span className="asist-marcas">
+          <label className="asist-casilla">
+            <input type="checkbox" checked={anonimoMarcado} disabled={uploading}
+              ref={el => { if (el) el.indeterminate = opcionesTracker.anonimo === null && marcasMixtas.anonimo }}
+              onChange={e => elegirAnonimo(e.target.checked)} />
+            Anónimo
+          </label>
+          <label className="asist-casilla">
+            <input type="checkbox" checked={personalReleaseMarcado} disabled={uploading}
+              ref={el => { if (el) el.indeterminate = opcionesTracker.personalRelease === null && marcasMixtas.personalRelease }}
+              onChange={e => elegirPersonalRelease(e.target.checked)} />
+            Personal release
+          </label>
+        </span>
+        <span className="asist-dato-nota">
+          {!esTanda && !marcasMixtas.anonimo && !marcasMixtas.personalRelease
+            ? 'De entrada, lo que tenga marcado el grupo en Configuración; aquí cambia solo esta subida.'
+            : opcionesTracker.anonimo === null && opcionesTracker.personalRelease === null
+            ? 'Sin tocarlas, cada subida lleva lo que tenga marcado su grupo en Configuración para su tracker.'
+            : 'Lo que cambies aquí vale para todas estas subidas; lo que no toques sigue al grupo de cada una.'}
+        </span>
+      </dd>
+    </dl>
+  )
+  const yaHay = (
+    // Uno por tracker elegido, uno debajo de otro.
+    <div className="asist-resumen-yahay">
+      {destinos.map(t => <PanelYaHay key={t.id} tracker={t.nombre} yaHay={yaHayEn(t.id)} />)}
+    </div>
+  )
+  if (esTanda) {
+    const elegida = batchViewId ?? batchQueue[0]
+    return (
+      <div className="asist-resumen asist-resumen-tanda">
+        <section className="detail-card asist-panel" aria-labelledby={idTitulo}>
+          <h3 className="asist-panel-titulo" id={idTitulo}>Lo que se sube</h3>
+          {/* Una fila por elemento; la elegida es de la que se enseñan las comprobaciones, al lado. */}
+          <div className="asist-tabla-caja">
+            {/* Los roles van escritos: en estrecho las filas se apilan con CSS y el navegador dejaría de verla como tabla. */}
+            <table role="table" className="asist-tabla asist-tabla-tanda">
+              <caption className="solo-lector">
+                {batchIsEpisodes ? 'Capítulos de la tanda' : 'Temporadas de la tanda'}, con el nombre de su torrent
+              </caption>
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader" className="asist-th asist-th-estado" scope="col"><span className="solo-lector">Estado</span></th>
+                  <th role="columnheader" className="asist-th" scope="col">{batchIsEpisodes ? 'Capítulo' : 'Temporada'}</th>
+                  <th role="columnheader" className="asist-th" scope="col">Nombre del torrent</th>
+                </tr>
+              </thead>
+              <tbody role="rowgroup">
+                {batchQueue.map(id => {
+                  const nombreSuyo = nombreDeLaTanda(id)
+                  const comprobado = batchContentChecks.get(id)
+                  // A cuáles de los elegidos va, si alguno no lo admite.
+                  const solo = soloA(destinos, reglasDe(id))
+                  const seSalta = !batchChecksLoading && comprobado?.ready === false
+                  // El estado sale de sus comprobaciones: sin ellas aún no se sabe, tenga nombre o no (el de un capítulo
+                  // llega antes). Con ellas pasadas, sin nombre (nomenclatura bloqueada) tampoco se encola.
+                  const estado = !comprobado ? 'espera' : comprobado.ready && nombreSuyo !== null ? 'ok' : 'mal'
                   return (
-                    <span key={t.id} className={`asist-dato-nota${r && !r.permitido ? ' asist-aviso-dato' : ''}`}>
-                      {t.nombre}: {r ? `${r.permitido ? '✓' : '✗'} ${r.motivo}` : 'comprobando sus normas de idioma…'}
-                    </span>
+                    <tr
+                      role="row" key={id} className={`asist-fila asist-fila-tanda${id === elegida ? ' asist-fila-elegida' : ''}`}
+                      onClick={() => setBatchViewId(id)}
+                    >
+                      <td role="cell" className={`asist-celda-tanda asist-celda-estado asist-estado-${estado}`}>
+                        <b aria-hidden="true">{estado === 'ok' ? '✓' : estado === 'mal' ? '✗' : '…'}</b>
+                        <b className="solo-lector">{estado === 'ok' ? 'Lista' : estado === 'mal' ? 'No se subirá' : 'Sin comprobar aún'}</b>
+                      </td>
+                      <td role="cell" className="asist-celda-tanda">
+                        <button type="button" className="asist-lista-boton" aria-current={id === elegida ? 'true' : undefined}>
+                          <span className="asist-lista-titulo">{batchItemTitle(id)}</span>
+                        </button>
+                      </td>
+                      <td role="cell" className="asist-celda-tanda">
+                        <NombreDeLaTanda nombre={nombreSuyo} espera={esperaDeLaTanda(id)} />
+                        {/* Con nombre pero sin pasar sus comprobaciones: se salta, y aquí se ve cuál es. */}
+                        {seSalta && nombreSuyo && <span className="asist-lista-nombre asist-lista-bloqueo">✗ No se subirá</span>}
+                        {solo && <span className="asist-dato-nota asist-aviso-dato">Solo a {solo}</span>}
+                      </td>
+                    </tr>
                   )
                 })}
-                <span className="asist-dato-nota">
-                  {trackersElegidos.length === 0
-                    ? 'Elige al menos uno.'
-                    : 'Una subida por tracker, una detrás de otra, con el mismo fichero y el mismo nombre.'}
-                </span>
-              </dd>
-            </>
-          )}
-          {/* Una subida suelta: la tanda no lleva descripción propia. */}
-          {!esTanda && (
-            <>
-              <dt>Descripción</dt>
-              <dd>
-                <textarea className="form-input asist-descripcion" rows={4} value={descripcion} disabled={uploading}
-                  maxLength={30000} aria-label="Descripción propia (BBCode)" placeholder="[b]Notas del encode[/b]…"
-                  onChange={e => escribirDescripcion(e.target.value)} />
-                <span className="asist-dato-nota">
-                  BBCode opcional: va tras el tráiler y antes de las capturas y la firma
-                  {destinosElegidos.length > 1 ? ', la misma en todos los trackers.' : '.'}
-                </span>
-                {destinosElegidos.length > 1 && destinosElegidos.map(t => (
-                  <span key={t.id} className="asist-descripcion-tracker">
-                    <label className="asist-casilla">
-                      <input type="checkbox" checked={t.id in descripcionPorTracker} disabled={uploading}
-                        onChange={e => descripcionPropia(t.id, e.target.checked)} />
-                      Otra para {t.nombre}
-                    </label>
-                    {t.id in descripcionPorTracker && (
-                      <textarea className="form-input asist-descripcion" rows={4} value={descripcionPorTracker[t.id]}
-                        disabled={uploading} maxLength={30000} aria-label={`Descripción para ${t.nombre}`}
-                        onChange={e => editarDescripcionDe(t.id, e.target.value)} />
-                    )}
-                  </span>
-                ))}
-              </dd>
-            </>
-          )}
-          <dt>Petición</dt>
-          <dd className={peticion?.aviso ? 'asist-aviso-dato' : undefined}>{peticion?.texto ?? '…'}</dd>
-          <dt>Pistas</dt>
-          <dd>{textoPistas(modo, cambian, pistasDelFichero ? aMano : 0)}</dd>
-          <dt>Copia</dt>
-          <dd>
-            {copia.texto}
-            {copia.nota && <span className="asist-dato-nota">{copia.nota}</span>}
-          </dd>
-          <dt>Marcas</dt>
-          <dd>
-            <span className="asist-marcas">
-              <label className="asist-casilla">
-                <input type="checkbox" checked={anonimoMarcado} disabled={uploading}
-                  ref={el => { if (el) el.indeterminate = opcionesTracker.anonimo === null && marcasMixtas.anonimo }}
-                  onChange={e => elegirAnonimo(e.target.checked)} />
-                Anónimo
-              </label>
-              <label className="asist-casilla">
-                <input type="checkbox" checked={personalReleaseMarcado} disabled={uploading}
-                  ref={el => { if (el) el.indeterminate = opcionesTracker.personalRelease === null && marcasMixtas.personalRelease }}
-                  onChange={e => elegirPersonalRelease(e.target.checked)} />
-                Personal release
-              </label>
-            </span>
-            <span className="asist-dato-nota">
-              {!esTanda && !marcasMixtas.anonimo && !marcasMixtas.personalRelease
-                ? 'De entrada, lo que tenga marcado el grupo en Configuración; aquí cambia solo esta subida.'
-                : opcionesTracker.anonimo === null && opcionesTracker.personalRelease === null
-                ? 'Sin tocarlas, cada subida lleva lo que tenga marcado su grupo en Configuración para su tracker.'
-                : 'Lo que cambies aquí vale para todas estas subidas; lo que no toques sigue al grupo de cada una.'}
-            </span>
-          </dd>
-        </dl>
-      </section>
-
-      {junto}
-
-      {/* Uno por tracker elegido, uno debajo de otro. */}
-      <div className="asist-resumen-yahay">
-        {destinos.map(t => <PanelYaHay key={t.id} tracker={t.nombre} yaHay={yaHayEn(t.id)} />)}
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <div className="asist-resumen-lado">
+          {junto}
+          <section className="detail-card asist-panel" aria-labelledby={idDatos}>
+            <h3 className="asist-panel-titulo" id={idDatos}>Datos de la subida</h3>
+            {datos}
+          </section>
+          {yaHay}
+        </div>
       </div>
+    )
+  }
+  return (
+    <div className="asist-resumen">
+      <section className="detail-card asist-panel" aria-labelledby={idTitulo}>
+        <h3 className="asist-panel-titulo" id={idTitulo}>Lo que se sube</h3>
+        <p className="asist-nombre-torrent" translate="no">{nombre || '—'}</p>
+        {datos}
+      </section>
+      {junto}
+      {yaHay}
     </div>
   )
 }

@@ -1475,7 +1475,7 @@ describe('los pasos y el Resumen', () => {
       await pulsar(boton('Continuar'))
       await esperar(() => texto().includes('✓ Todo listo: 2 capítulos'))
 
-      expect([...document.querySelectorAll('.asist-lista-subida li')].length).toBe(2)
+      expect([...document.querySelectorAll('.asist-tabla-tanda tbody tr')].length).toBe(2)
       expect(dato('Ficheros')).toBe('2 capítulos')
       expect(dato('Categoría')).toBe('Serie')
       await esperar(() => dato('Petición').includes('Cubre'))
@@ -1671,6 +1671,17 @@ describe('los controles de la tabla de pistas tienen nombre para el lector', () 
 
 // El asistente es una pantalla, no un diálogo; el pie de cada paso va aparte del cuerpo para pegarse abajo.
 describe('el marco: una pantalla con el pie de cada paso aparte', () => {
+  it('una película va en la hoja estrecha; una serie, en la ancha', async () => {
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    expect(document.querySelector('.asist-pantalla')!.classList.contains('asist-pantalla-ancha')).toBe(false)
+    expect(document.querySelector('.asist-hoja .asist-pie')).not.toBeNull()
+    await desmontar()
+    await abrir(SERIE)
+    await esperar(() => document.querySelector('.asist-pantalla'))
+    expect(document.querySelector('.asist-pantalla')!.classList.contains('asist-pantalla-ancha')).toBe(true)
+  })
+
   const marco = () => document.querySelector<HTMLElement>('.asist-pantalla')!
   const pieFueraDelCuerpo = () => {
     const pie = marco().querySelector('.asist-pie')
@@ -1755,8 +1766,9 @@ describe('el marco: una pantalla con el pie de cada paso aparte', () => {
 
 // En una tanda el Resumen dice el nombre del torrent de cada elemento, no solo su título.
 describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
-  const lista = () => [...document.querySelectorAll('.asist-lista-subida li')].map(li => (
+  const lista = () => [...document.querySelectorAll('.asist-tabla-tanda tbody tr')].map(li => (
     [...li.querySelectorAll('span')].map(x => x.textContent).join(' | ')))
+  const estados = () => [...document.querySelectorAll('.asist-celda-estado .solo-lector')].map(x => x.textContent)
 
   describe('temporadas', () => {
     beforeEach(() => { m(biblioteca.getLibrary).mockResolvedValue({ items: [T1, T2], total: 2 } as never) })
@@ -1794,6 +1806,7 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
         'Serie (2021) - Temporada 1 | Serie (2020) S01 1080p WEB-DL-GRP',
         'Serie (2021) - Temporada 2 | Sin nombre: este elemento no se podrá subir',
       ])
+      expect(estados()).toEqual(['Lista', 'No se subirá'])
     })
 
     it('mientras se comprueban, el pack en curso dice por qué capítulo va y los demás esperan en cola', async () => {
@@ -1927,6 +1940,8 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
       m(subidas.runUploadChecks).mockImplementation(async (_id, alcance) => (alcance === 'environment' ? ENTORNO : LISTO) as never)
       await alResumen()
       await esperar(() => texto().includes('✓ Todo listo: 2 temporadas'))
+      // «Editar» va con las comprobaciones de la fila elegida.
+      await pulsar(filaDeLaTanda('Temporada 2'))
       await pulsar(document.querySelector('[aria-label="Editar Serie (2021) - Temporada 2"]') ?? undefined)
       await esperar(() => m(temporada.previewSeasonPack).mock.calls.some(c => c[0] === 32))
       await esperar(() => boton('Usar este Source y Tag en todas'))
@@ -2019,7 +2034,7 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
       await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
       await pulsar(boton('Continuar'))
       await esperar(() => texto().includes('✓ Todo listo para subir'))
-      expect(document.querySelector('.asist-lista-subida')).toBeNull()
+      expect(document.querySelector('.asist-tabla-tanda')).toBeNull()
       expect(document.querySelector('.asist-nombre-torrent')?.textContent).toBe('Dune WEB-DL AMZN [GRP]')
       expect(m(subidas.runUploadChecks).mock.calls[0]).toEqual([10, undefined, undefined])
     })
@@ -2064,6 +2079,8 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
         'Serie (2021) - S01E01 | Serie WEB-DL AMZN [G21]',
         'Serie (2021) - S01E02 | Sin nombre: este elemento no se podrá subir',
       ])
+      // Pasa sus comprobaciones, pero sin nombre no se encola: no se marca como lista.
+      expect(estados()).toEqual(['Lista', 'No se subirá'])
     })
 
     it('si falla el cálculo de uno, ese sale sin nombre y el otro no se ve afectado', async () => {
@@ -2178,8 +2195,8 @@ describe('varios trackers con clave: el paso «Contenido» mira las normas de ca
     expect([casilla('eMuwarez').checked, casilla('N.O.B.S').checked, casilla('Milnueve').checked]).toEqual([true, false, true])
     expect(m(subidas.runUploadChecks).mock.calls.filter(c => c[1] === 'content').map(c => [c[0], c[4]]))
       .toEqual([[31, undefined], [32, 'mnv']])
-    expect(document.querySelectorAll('.asist-lista-subida li')[1].textContent).toContain('Solo a Milnueve')
-    expect(document.querySelectorAll('.asist-lista-subida li')[0].textContent).not.toContain('Solo a')
+    expect(document.querySelectorAll('.asist-tabla-tanda tbody tr')[1].textContent).toContain('Solo a Milnueve')
+    expect(document.querySelectorAll('.asist-tabla-tanda tbody tr')[0].textContent).not.toContain('Solo a')
 
     await pulsar(boton('Subir todas a eMuwarez y Milnueve'))
     await esperar(() => texto().includes('3 de 4 subida(s) encolada(s)'))
