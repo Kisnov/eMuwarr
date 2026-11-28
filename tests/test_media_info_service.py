@@ -382,3 +382,81 @@ def test_una_pista_sin_idioma_no_entra_en_el_nombre_hasta_elegirlo(tmp_path):
         con = svc.build_mediainfo_report(str(f), idiomas_audio={1: "spa"})
     assert (sin["audio_summary"], sin["pistas_sin_idioma"]) == ("ENG DD 5.1", [1])
     assert (con["audio_summary"], con["pistas_sin_idioma"]) == ("DUAL DD 5.1", [])
+
+
+# --- La caché de informes aguanta una tanda entera ---
+
+_INFO_VIDEO = {"media": {"track": [{"@type": "Video", "Format": "AVC", "Width": "1920", "Height": "1080"}]}}
+
+
+def _lecturas(monkeypatch):
+    """Cuenta las veces que se lanza `mediainfo` (aquí, simulado)."""
+    leidos = []
+
+    def _lee(path):
+        leidos.append(str(path))
+        return _INFO_VIDEO
+    monkeypatch.setattr(svc, "mediainfo_available", lambda: True)
+    monkeypatch.setattr(svc.media_probe, "run_mediainfo_json", _lee)
+    monkeypatch.setattr(svc, "_REPORT_CACHE", svc.OrderedDict())
+    return leidos
+
+
+def test_la_segunda_lectura_de_300_ficheros_no_lanza_mediainfo(isolated_db, tmp_path, monkeypatch):
+    """Una tanda de temporadas pasa de los 256 ficheros que cabían: al llenarse se vaciaba entera y la segunda pasada
+    volvía a leerlos todos."""
+    leidos = _lecturas(monkeypatch)
+    rutas = []
+    for i in range(300):
+        f = tmp_path / f"cap{i:03d}.mkv"
+        f.write_bytes(b"x")
+        rutas.append(str(f))
+    primeros = [svc.build_mediainfo_report(r) for r in rutas]
+    assert len(leidos) == 300
+    segundos = [svc.build_mediainfo_report(r) for r in rutas]
+    assert len(leidos) == 300
+    assert segundos == primeros
+
+
+def test_el_mismo_fichero_con_dos_sources_no_se_pisa(isolated_db, tmp_path, monkeypatch):
+    """El primer capítulo de un pack se pide sin source (su nomenclatura) y con el de Sonarr (la comparación de
+    Source): cada petición echaba a la otra de la caché."""
+    leidos = _lecturas(monkeypatch)
+    f = tmp_path / "cap.mkv"
+    f.write_bytes(b"x")
+    for _ in range(3):
+        sin = svc.build_mediainfo_report(str(f))
+        con = svc.build_mediainfo_report(str(f), radarr_source="BluRay")
+    assert len(leidos) == 2
+    fuente = lambda informe: next(r["emu"] for r in informe["rows"] if r["field"] == "Source")
+    assert fuente(con) == "BluRay" and fuente(sin) != "BluRay"
+
+
+def test_la_cache_llena_echa_solo_lo_que_mas_lleva_sin_usarse(isolated_db, tmp_path, monkeypatch):
+    leidos = _lecturas(monkeypatch)
+    monkeypatch.setattr(svc, "_REPORT_CACHE_MAX", 3)
+    rutas = []
+    for i in range(4):
+        f = tmp_path / f"cap{i}.mkv"
+        f.write_bytes(b"x")
+        rutas.append(str(f))
+    for r in rutas[:3]:
+        svc.build_mediainfo_report(r)
+    svc.build_mediainfo_report(rutas[0])        # el 0 vuelve a usarse: el más antiguo es el 1
+    svc.build_mediainfo_report(rutas[3])        # no cabe: sale el 1
+    assert len(leidos) == 4 and len(svc._REPORT_CACHE) == 3
+    svc.build_mediainfo_report(rutas[0])
+    svc.build_mediainfo_report(rutas[2])
+    assert len(leidos) == 4
+    svc.build_mediainfo_report(rutas[1])
+    assert len(leidos) == 5
+
+
+def test_un_fichero_que_cambia_se_vuelve_a_leer(isolated_db, tmp_path, monkeypatch):
+    leidos = _lecturas(monkeypatch)
+    f = tmp_path / "cap.mkv"
+    f.write_bytes(b"x")
+    svc.build_mediainfo_report(str(f))
+    f.write_bytes(b"xx")
+    svc.build_mediainfo_report(str(f))
+    assert len(leidos) == 2
