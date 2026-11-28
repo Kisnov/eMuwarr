@@ -1340,7 +1340,10 @@ def original_cambiado(conn, job: dict) -> bool:
         "SELECT path FROM library_items WHERE path IS NOT NULL AND ((id = ? AND item_type != 'season') "
         "OR (parent_id = ? AND item_type = 'episode'))", (job["library_item_id"], job["library_item_id"]))]
     actuales = [_huella_de(resolve_local_path(r, conn=conn) or r) for r in rutas]
-    return len(actuales) != len(huellas) or any(h is None or h not in actuales for h in huellas.values())
+    if any(h is None for h in huellas.values()):
+        return True
+    # Con repeticiones: dos capítulos pueden ser el mismo inodo, y sustituir uno no tiene que pasar por igual.
+    return sorted(sorted((h or {}).items()) for h in actuales) != sorted(sorted(h.items()) for h in huellas.values())
 
 
 def _motivo_no_reutilizable(job: dict, destino: str, ficheros: list, is_season: bool, conn) -> tuple[dict | None, str | None]:

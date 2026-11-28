@@ -259,12 +259,13 @@ def _fallida(conn, iid, ruta, huellas):
 
 
 def test_el_reintento_antiguo_no_arranca_sin_huellas(db_conn, tmp_path):
-    from emuwarez_uploadrr.services.upload_execution import retry_upload_job
+    from emuwarez_uploadrr.services.upload_execution import CONFIRMATION_TOKEN, retry_upload_job
     f = tmp_path / "Pelicula.2024.mkv"; f.write_bytes(b"x")
     job = _fallida(db_conn, _pelicula(db_conn, str(f), quality="WEBDL-1080p"), str(f), None)
     db_conn.commit()
-    r = retry_upload_job(job, dry_run=True)
+    r = retry_upload_job(job, dry_run=False, start=True, confirmation=CONFIRMATION_TOKEN)
     assert r["error"] == "sin_huellas" and "vuelve a crearla" in r["message"]
+    assert db_conn.execute("SELECT COUNT(*) FROM upload_jobs").fetchone()[0] == 1
 
 
 def test_el_reintento_antiguo_lleva_las_huellas_y_no_arranca_si_cambio_el_fichero(db_conn, tmp_path):
@@ -279,3 +280,15 @@ def test_el_reintento_antiguo_lleva_las_huellas_y_no_arranca_si_cambio_el_ficher
     nuevo = db_conn.execute("SELECT huellas_preparacion_json FROM upload_jobs WHERE id = ?", (r["new_job_id"],)).fetchone()
     assert nuevo[0] == huellas
     assert "La biblioteca tiene otro archivo desde que se preparó esta subida: vuelve a crearla." in r["errors"]
+
+
+def test_dos_capitulos_con_el_mismo_fichero_cuentan_cada_uno(db_conn, tmp_path):
+    import json
+    huella = uq._huella_de(str(tmp_path))
+    otra = {**huella, "inodo": huella["inodo"] + 1}
+    sid = _temporada(db_conn, [("WEBDL-1080p", "a.mkv"), ("WEBDL-1080p", "b.mkv")])
+    job = {"library_item_id": sid, "huellas_preparacion_json": json.dumps({"a.mkv": huella, "b.mkv": huella})}
+    actuales = iter([huella, otra])
+    from unittest.mock import patch
+    with patch.object(uq, "_huella_de", lambda ruta: next(actuales)):
+        assert uq.original_cambiado(db_conn, job)

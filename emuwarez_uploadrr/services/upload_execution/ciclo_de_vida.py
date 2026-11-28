@@ -54,16 +54,6 @@ def retry_upload_job(
                 "job_id": job_id,
             }
 
-        # Sin huellas no se sabe si la biblioteca tiene aún el archivo con que se preparó, ni si la calidad es la suya.
-        if original.get("library_item_id") and not original.get("huellas_preparacion_json"):
-            return {
-                "ok": False,
-                "action": "blocked",
-                "error": "sin_huellas",
-                "message": "No consta con qué archivo se preparó esta subida: vuelve a crearla.",
-                "job_id": job_id,
-            }
-
         # Build command preview from original job
         cmd_preview: str | None = None
         try:
@@ -115,6 +105,17 @@ def retry_upload_job(
                 "error": "blocked",
                 "job_id": job_id,
                 "message": f"Ya hay una subida en curso para este contenido (job {activa['id']}).",
+            }
+
+        # Sin huellas no se sabe si la biblioteca tiene aún el archivo con que se preparó, ni si la calidad es la suya.
+        if original.get("library_item_id") and not original.get("huellas_preparacion_json"):
+            return {
+                "ok": False,
+                "action": "blocked",
+                "error": "sin_huellas",
+                "message": "No consta con qué archivo se preparó esta subida: vuelve a crearla.",
+                "dry_run": False,
+                "job_id": job_id,
             }
 
         # Create new job
