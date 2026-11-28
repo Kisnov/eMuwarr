@@ -333,9 +333,12 @@ def _hdr_del_nombre(name: Optional[str]) -> set[str]:
 
 
 def _hdr_de_temporada(eps: list[dict]) -> Optional[str]:
-    """El HDR de la mayoría de los capítulos (format_hdr), SDR incluido: uno en HDR no hace HDR el pack."""
+    """El HDR de la mayoría de los capítulos (format_hdr), SDR incluido: uno en HDR no hace HDR el pack, y un empate
+    cuenta como SDR."""
     hdrs = [format_hdr(e["dynamic_range"]) or "" for e in eps]
-    return (max(sorted(set(hdrs)), key=hdrs.count) or None) if hdrs else None
+    cuantos = {h: hdrs.count(h) for h in hdrs}
+    mas = [h for h, n in cuantos.items() if n == max(cuantos.values(), default=0)]
+    return mas[0] or None if len(mas) == 1 else None
 
 
 def _aporta_audio(mine: dict, row: dict) -> bool:
@@ -368,10 +371,11 @@ def _decide(mine: dict, match: dict) -> tuple[Optional[str], Optional[str]]:
              ("codec", _codec_tier(mine.get("codec")), _codec_tier(match.get("codec")), not match.get("codec")))
     comparado = False
     for dim, mio, suyo, falta in pares:
-        if dim == "codec" and comparado:
+        if dim == "codec":
             hdr_mio, hdr_suyo = set((mine.get("hdr") or "").split()), _hdr_del_nombre(match.get("name"))
             if hdr_mio != hdr_suyo:
-                return ("mejor", "hdr") if hdr_suyo < hdr_mio else (None, None)
+                # Solo mejora frente a la SDR, y sabiendo que lo demás es igual.
+                return ("mejor", "hdr") if comparado and not hdr_suyo else (None, None)
         if mio and not suyo and falta:
             return "mejor", dim
         if mio and suyo:

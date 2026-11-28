@@ -53,9 +53,21 @@ def test_la_sdr_frente_a_una_hdr_se_revisa_a_mano(db_conn):
     assert c["conclusion"]["nivel"] == "sin-comparar" and not c["conclusion"]["ya_lo_tiene"]
 
 
-def test_un_dv_frente_a_un_hdr10_se_revisa_a_mano(db_conn):
-    c = _comparar(db_conn, "Dolby Vision", "Película 2160p WEB-DL HDR10 x265-G")
+@pytest.mark.parametrize("rango, nombre", [("Dolby Vision", "Película 2160p WEB-DL HDR10 x265-G"),
+                                           ("Dolby Vision / HDR10", "Película 2160p WEB-DL HDR10 x265-G"),
+                                           ("HDR10", "Película 2160p WEB-DL DV x265-G")])
+def test_un_hdr_distinto_se_revisa_a_mano(db_conn, rango, nombre):
+    c = _comparar(db_conn, rango, nombre)
     assert c["matches"][0]["veredicto"] is None
+
+
+def test_sin_resolucion_ni_source_un_hdr_distinto_no_es_duplicado(db_conn):
+    item = _movie(db_conn, "Película", tmdb_id=701, resolution=None, source=None, video_codec="x265")
+    _catalogo_con(db_conn, 701, "2160p", "WEB-DL", "Película 2160p WEB-DL HDR x265-G", codec="H.265")
+    set_state(db_conn, SYNC_COMPLETED_STATE_KEY, "2026-01-01T00:00:00Z")
+    db_conn.commit()
+    c = get_item_comparison(db_conn, item)
+    assert c["matches"][0]["veredicto"] is None and not c["conclusion"]["ya_lo_tiene"]
 
 
 def test_la_sdr_sigue_siendo_duplicado_si_tambien_esta_la_sdr(db_conn):
@@ -111,3 +123,5 @@ def test_un_empate_de_hdr_en_la_temporada_es_sdr():
     from emuwarez_uploadrr.services.emu_catalog import _hdr_de_temporada
     assert _hdr_de_temporada([{"dynamic_range": "HDR10"}, {"dynamic_range": None}]) is None
     assert _hdr_de_temporada([{"dynamic_range": None}, {"dynamic_range": "HDR10"}]) is None
+    assert _hdr_de_temporada([{"dynamic_range": "HDR10"}, {"dynamic_range": "Dolby Vision"}]) is None
+    assert _hdr_de_temporada([{"dynamic_range": "HDR10"}] * 2 + [{"dynamic_range": None}]) == "HDR"
