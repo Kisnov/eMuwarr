@@ -275,3 +275,11 @@ def test_quien_ya_guardo_sus_eventos_de_la_campana_recibe_el_de_subida_preparada
         assert channel_events(conn, "ui") == {"upload_completed", "upload_failed", "upload_prepared"}
     finally:
         conn.close()
+
+
+def test_subida_preparada_sin_ninguna_lista_lo_dice_sin_contar_ceros(client, auth_headers):
+    client.post("/api/notifications/subida-preparada", headers=auth_headers,
+                json={"item_id": 7, "titulo": "Detective Conan", "total": 31, "bloqueadas": 31})
+    aviso = client.get("/api/notifications", headers=auth_headers).json()["notifications"][0]
+    assert (aviso["title"], aviso["level"]) == ("Subida bloqueada", "warning")
+    assert aviso["body"] == "Ninguna de las 31 se puede subir: revisa sus comprobaciones."

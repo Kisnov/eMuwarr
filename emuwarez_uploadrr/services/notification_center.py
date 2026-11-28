@@ -267,12 +267,14 @@ def avisar_subida_preparada(
     listas = total - bloqueadas
     if total == 1:
         cuerpo = "Ya se puede subir." if listas else "No se puede subir: revisa sus comprobaciones."
+    elif not listas:
+        cuerpo = f"Ninguna de las {total} se puede subir: revisa sus comprobaciones."
     else:
         cuerpo = f"{listas} de {total} listas para subir."
         if bloqueadas:
             cuerpo += f" {bloqueadas} no se {'puede' if bloqueadas == 1 else 'pueden'} subir."
     return emit(
-        conn, "upload_prepared", "Subida preparada", cuerpo,
+        conn, "upload_prepared", "Subida preparada" if listas else "Subida bloqueada", cuerpo,
         link=f"/subir/{item_id}", level="info" if listas else "warning", content_title=titulo,
     )
 
