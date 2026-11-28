@@ -344,7 +344,7 @@ def _episode_audio_by_language(ep: dict, conn, idiomas_audio: dict[int, str] | N
     path = ep.get("path")
     if path:
         report = build_mediainfo_report(resolve_local_path(path, conn=conn) or path,
-                                        idiomas_audio=idiomas_audio)
+                                        idiomas_audio=idiomas_audio, conn=conn)
         por_idioma = report.get("audio_by_language") or {}
         if por_idioma:
             return {lang: f"{v['codec']} {v['channels']}".strip()
@@ -471,29 +471,30 @@ def _capitulos_con_audio_sin_idioma(episode_entries: list[dict], conn,
     """Los capítulos MKV con alguna pista de audio sin idioma, contando ya con los
     idiomas elegidos (el informe ya está en caché). Los que no son MKV, aparte:
     _avisos_no_mkv."""
-    return [e["episode"].get("episode_number") for e in _sin_idioma_en(episode_entries, idiomas_audio)
+    return [e["episode"].get("episode_number") for e in _sin_idioma_en(episode_entries, idiomas_audio, conn)
             if e["episode"]["path"].lower().endswith(".mkv")]
 
 
-def _avisos_no_mkv(episode_entries: list[dict]) -> list[str]:
+def _avisos_no_mkv(episode_entries: list[dict], conn=None) -> list[str]:
     """Los avisos de los capítulos que no son MKV con alguna pista de audio sin idioma: no bloquean, porque la app no
     puede etiquetarlas (reglas_tracker.aviso_no_mkv)."""
     from .reglas_tracker import aviso_no_mkv
     por_aviso: dict[str, list] = {}
-    for e in _sin_idioma_en(episode_entries, None):
+    for e in _sin_idioma_en(episode_entries, None, conn):
         aviso = aviso_no_mkv(e["episode"]["path"])
         if aviso:
             por_aviso.setdefault(aviso, []).append(e["episode"].get("episode_number"))
     return [f"Capítulo(s) {_numeros(capitulos)}: {aviso}" for aviso, capitulos in por_aviso.items()]
 
 
-def _sin_idioma_en(episode_entries: list[dict], idiomas_audio: dict[int, str] | None) -> list[dict]:
+def _sin_idioma_en(episode_entries: list[dict], idiomas_audio: dict[int, str] | None, conn=None) -> list[dict]:
     """Los capítulos con alguna pista de audio sin idioma según MediaInfo."""
     from .media_info_service import build_mediainfo_report
     # build_mediainfo_report ya aplica los mappings: se le pasa la ruta guardada,
     # sin mapear, para no aplicarlos dos veces.
     return [e for e in episode_entries if e["episode"].get("path")
-            and build_mediainfo_report(e["episode"]["path"], idiomas_audio=idiomas_audio).get("pistas_sin_idioma")]
+            and build_mediainfo_report(e["episode"]["path"], idiomas_audio=idiomas_audio,
+                                       conn=conn).get("pistas_sin_idioma")]
 
 
 def aviso_audio_sin_idioma_del_pack(capitulos: list) -> Optional[str]:
@@ -504,7 +505,8 @@ def aviso_audio_sin_idioma_del_pack(capitulos: list) -> Optional[str]:
             "el nombre del pack no la incluye. Elige su idioma junto al campo Audio: sin él no se puede subir.")
 
 
-def _pistas_sin_idioma_del_pack(episode_entries: list[dict], idiomas_audio: dict[int, str] | None) -> list[dict]:
+def _pistas_sin_idioma_del_pack(episode_entries: list[dict], idiomas_audio: dict[int, str] | None,
+                                conn=None) -> list[dict]:
     """Las posiciones de audio que vienen sin idioma en algún capítulo, para el
     selector del asistente: [{posicion, pista, capitulos, idioma}]. Se mira sin
     los idiomas elegidos (si no, la pista ya elegida desaparecería y no se
@@ -517,7 +519,7 @@ def _pistas_sin_idioma_del_pack(episode_entries: list[dict], idiomas_audio: dict
         # Solo un MKV se etiqueta: en otro, elegirlo cambiaría el nombre y no el fichero.
         if not path or not path.lower().endswith(".mkv"):
             continue
-        informe = build_mediainfo_report(path)
+        informe = build_mediainfo_report(path, conn=conn)
         filas = {r.get("field"): r for r in informe.get("rows") or []}
         for posicion in informe.get("pistas_sin_idioma") or []:
             entrada = por_posicion.setdefault(posicion, {
@@ -554,7 +556,7 @@ def recalcular_audio_del_pack(season_id: int, idiomas_audio: dict | None = None,
             "custom": custom,
             "audio_warning": aviso_audio_sin_idioma_del_pack(
                 _capitulos_con_audio_sin_idioma(entries, conn, idiomas)),
-            "pistas_sin_idioma": _pistas_sin_idioma_del_pack(entries, idiomas),
+            "pistas_sin_idioma": _pistas_sin_idioma_del_pack(entries, idiomas, conn),
             "idiomas_audio": idiomas or {},
         }
     finally:
@@ -924,7 +926,7 @@ def build_season_pack_plan(
         # idioma y lo quita en cuanto se elige, sin rehacer el plan.
         audio_warning = aviso_audio_sin_idioma_del_pack(
             _capitulos_con_audio_sin_idioma(episode_entries, conn, idiomas_audio))
-        warnings.extend(_avisos_no_mkv(episode_entries))
+        warnings.extend(_avisos_no_mkv(episode_entries, conn))
 
         # Internal Source Tool comparison (name vs Radarr/Sonarr vs
         # MediaInfo-bitrate), computed once from the first available episode
@@ -1038,7 +1040,7 @@ def build_season_pack_plan(
             "source_mismatch_warning": aviso_source,
             # Pistas de audio sin idioma, para el selector del asistente, y lo elegido.
             "audio_warning": audio_warning,
-            "pistas_sin_idioma": _pistas_sin_idioma_del_pack(episode_entries, idiomas_audio),
+            "pistas_sin_idioma": _pistas_sin_idioma_del_pack(episode_entries, idiomas_audio, conn),
             "idiomas_audio": idiomas_audio or {},
             "idiomas_elegibles": opciones_de_idioma(),
             # La categoría del pack en el tracker de la subida (`--variante`); None, la de siempre.
@@ -1171,7 +1173,7 @@ def get_season_episode_mediainfo(season_id: int, conn=None) -> dict:
             # DOES fall back to Radarr/Sonarr before the bitrate tool) —
             # confirmed with real data (Los Tudor S02, 2026-07-30): showed
             # "WEBRip" here while the real season title said "BluRay".
-            report = build_mediainfo_report(local_path or "", radarr_source=ep.get("source"))
+            report = build_mediainfo_report(local_path or "", radarr_source=ep.get("source"), conn=conn)
             out.append({
                 "episode_id": ep["id"],
                 "episode_number": ep.get("episode_number"),

@@ -376,12 +376,12 @@ def validate_nomenclature_preconditions(library_item: dict, conn=None) -> dict:
         errors.append("El ítem no está disponible localmente (faltante).")
 
     # Cuál de las dos rutas se lee: path_mapping.py::ruta_de_lectura.
-    from .path_mapping import ruta_de_lectura
-    path = ruta_de_lectura(library_item)
+    from .path_mapping import get_path_mappings, ruta_de_lectura
+    path = ruta_de_lectura(library_item, conn=conn)
     if not path:
         errors.append("El ítem no tiene ruta de archivo registrada.")
     else:
-        stat_info = safe_stat(path)
+        stat_info = safe_stat(path, get_path_mappings(conn))
         if not stat_info["exists"]:
             warnings.append(f"La ruta registrada no existe en disco: {path}")
         else:
@@ -503,7 +503,8 @@ def build_nomenclature_proposal(
         release_tag = (tag_override if tag_override is not None
                        else tag_por_defecto([item.get("release_group")], conn=conn))
 
-        stat_info = safe_stat(path) if path else {}
+        from .path_mapping import get_path_mappings
+        stat_info = safe_stat(path, get_path_mappings(conn)) if path else {}
         current_name = stat_info.get("name") or (path.split("/")[-1] if path else None)
 
         # Phase 6A: real values parsed from Radarr/Sonarr's own movieFile/
@@ -540,7 +541,7 @@ def build_nomenclature_proposal(
             from .path_mapping import resolve_local_path
             from .media_info_service import build_mediainfo_report
             local_path = resolve_local_path(path, conn=conn) or path
-            mi_report = build_mediainfo_report(local_path, idiomas_audio=idiomas_audio)
+            mi_report = build_mediainfo_report(local_path, idiomas_audio=idiomas_audio, conn=conn)
             if mi_report.get("available"):
                 emu_by_field = {
                     r["field"]: (None if r["emu"] in (None, "—", "") else r["emu"])

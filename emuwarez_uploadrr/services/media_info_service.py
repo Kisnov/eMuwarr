@@ -55,24 +55,28 @@ def _guardar_informe(clave: tuple, cache_key: tuple, report: dict) -> None:
             _REPORT_CACHE.popitem(last=False)
 
 
-def source_engine_enabled() -> bool:
+def source_engine_enabled(conn=None) -> bool:
     """Whether the Internal Source Tool (services/source_engine) may run.
 
     Off by default: the tool analyses the real file with FFprobe/MKVToolNix
     and is still in development, so it stays opt-in from Ajustes -> Otros
     rather than deciding sources for everyone out of the box.
+
+    `conn`: la conexión de quien llama. Sin ella se abre una para esta lectura,
+    y el plan de un pack la pide varias veces por capítulo.
     """
     from ..database import connect
+    from .settings import leer_ajuste
     try:
-        conn = connect()
+        if conn is not None:
+            return leer_ajuste(conn, "source_engine_enabled")
+        propia = connect()
         try:
-            from .settings import leer_ajuste
-            valor = leer_ajuste(conn, "source_engine_enabled")
+            return leer_ajuste(propia, "source_engine_enabled")
         finally:
-            conn.close()
+            propia.close()
     except Exception:                      # nunca romper una lectura de MediaInfo por esto
         return False
-    return valor
 
 
 def mediainfo_available() -> bool:
@@ -157,7 +161,7 @@ def read_resolution(path: str) -> Optional[str]:
 
 
 def build_mediainfo_report(path: str, radarr_source: str | None = None,
-                           idiomas_audio: dict[int, str] | None = None) -> dict:
+                           idiomas_audio: dict[int, str] | None = None, conn=None) -> dict:
     """Run MediaInfo on the actual file and return, for each field, the raw
     MediaInfo value alongside the value that goes to eMuwarez. Never raises;
     returns {available: False, message} when the binary/file isn't there.
@@ -173,6 +177,9 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     así el nombre y el remux nunca dicen cosas distintas. Una pista que sigue sin idioma no entra en el nombre y sale en
     `pistas_sin_idioma`.
 
+    `conn`: la conexión de quien llama, para leer los mappings y el ajuste de la
+    herramienta de Source sin abrir otra en cada fichero.
+
     Shape: {available: bool, message: str|None, rows: [{field, mediainfo, emu}],
             audio_summary: str|None, pistas_sin_idioma: [int]}
     """
@@ -180,7 +187,7 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
 
     if not path:
         return {"available": False, "message": "El item no tiene ruta de archivo.", "rows": []}
-    path = resolve_local_path(path)
+    path = resolve_local_path(path, conn=conn)
     if not mediainfo_available():
         return {"available": False, "message": "El binario `mediainfo` no está instalado en este entorno.", "rows": []}
     p = Path(path)
@@ -190,7 +197,7 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     if not p.is_file():
         return {"available": False, "message": f"Archivo no accesible desde la app: {path}", "rows": []}
 
-    _engine_on = source_engine_enabled()
+    _engine_on = source_engine_enabled(conn)
 
     # MediaInfo over a remote (SSHFS/NFS) mount is slow, and the upload wizard
     # reads the same file twice (once to generate the nomenclature, once for

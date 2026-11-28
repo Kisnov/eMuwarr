@@ -599,7 +599,7 @@ def build_editable_nomenclature_fields(
         from .media_info_service import build_mediainfo_report
         # idiomas_audio: lo elegido en Ver Pistas para las pistas sin idioma.
         report = build_mediainfo_report(candidate_path or "", radarr_source=item.get("source"),
-                                        idiomas_audio=idiomas_audio)
+                                        idiomas_audio=idiomas_audio, conn=conn)
         mediainfo_ok = bool(report.get("available"))
 
         # Distinct from MediaInfo: mkvtoolnix (mkvmerge -J) is what the track
