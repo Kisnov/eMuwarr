@@ -1959,6 +1959,22 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
         expect(avisarSubidaPreparada).not.toHaveBeenCalled()
       })
 
+      it('al acabar de encolar dice cuántas se encolaron de verdad, no «encolada» sin más', async () => {
+        m(subidas.runUploadChecks).mockImplementation(async (_id, alcance) => (alcance === 'environment' ? ENTORNO : LISTO) as never)
+        m(subidas.queueUpload).mockImplementation(async id => {
+          if (id === 32) throw new Error('sin red')
+          return { status: 'queued', job: { id: 900 } } as never
+        })
+        onAvance.mockClear()
+        await abrir(SERIE, { preselect: { season: 1 }, onAvance })
+        await pulsar(await esperar(() => boton('Temporada 2')))
+        await pulsar(boton('Continuar'))
+        await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
+        await pulsar(boton('Continuar'))
+        await pulsar(await esperar(() => (boton('Subir todas')?.disabled === false ? boton('Subir todas') : undefined)))
+        await esperar(() => avances()[avances().length - 1] === '1 de 2 encoladas')
+      })
+
       it('si la pasada se corta mientras se mira otra sección, la campana dice que quedó sin comprobar', async () => {
         const primera = diferida<unknown>()
         await alResumenCon(primera.promesa)

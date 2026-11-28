@@ -19,7 +19,12 @@ export function avanceDe(a: Asistente): Avance | null {
   if (batchQueue.length > 1) {
     const total = batchQueue.length
     if (batchPhase === 'processing') return { texto: `encolando ${Math.min(batchIndex + 1, total)} de ${total}` }
-    if (batchPhase === 'done') return { texto: 'encolada' }
+    if (batchPhase === 'done') {
+      // Acabar el recorrido no es haber encolado: cada elemento pudo fallar por su cuenta.
+      const encoladas = a.batchResults.filter(r => r.status === 'queued').length
+      return { texto: encoladas === a.batchResults.length ? 'encolada'
+        : encoladas === 0 ? 'no se encoló nada' : `${encoladas} de ${a.batchResults.length} encoladas` }
+    }
     if (a.batchChecksError) return { texto: 'no se pudo comprobar', resultado: { total, bloqueadas: 0, incompleta: true } }
     // Por dónde va la pasada, no cuántos resultados hay: al repetirla quedan los de antes hasta que se rehacen.
     if (a.batchChecksLoading) return { texto: `comprobando ${Math.min(a.batchChecksIndex + 1, total)} de ${total}`, comprobando: true }
@@ -39,10 +44,11 @@ export function avanceDe(a: Asistente): Avance | null {
   if (a.checksError) return { texto: 'no se pudo comprobar', resultado: { total: 1, bloqueadas: 0, incompleta: true } }
   if (!a.checks) return null
   if (!a.checks.ready) return { texto: 'no se puede subir', resultado: { total: 1, bloqueadas: 1 } }
-  // Las comprobaciones pasan, pero «Subir» pide además un tracker elegido que lo admita por sus normas.
-  return a.canUpload
-    ? { texto: 'lista para subir', resultado: { total: 1, bloqueadas: 0 } }
-    : { texto: 'revisa los trackers' }
+  if (a.canUpload) return { texto: 'lista para subir', resultado: { total: 1, bloqueadas: 0 } }
+  // Las comprobaciones pasan, pero «Subir» pide además un tracker elegido que lo admita por sus normas. Mientras las
+  // de alguno no han llegado aún, se sigue comprobando; con ellas, no se puede subir hasta revisar los trackers.
+  if (a.destinos.some(t => t.id !== 'emu' && !a.reglas.has(t.id))) return { texto: 'comprobando', comprobando: true }
+  return { texto: 'revisa los trackers', resultado: { total: 1, bloqueadas: 1 } }
 }
 
 export function useAvance(a: Asistente, onAvance?: (avance: string | null) => void) {
