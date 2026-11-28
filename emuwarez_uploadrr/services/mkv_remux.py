@@ -264,6 +264,17 @@ def overrides_de_idiomas(mkv_json: dict | None, idiomas: dict | None) -> dict[in
     return salida
 
 
+def _secundarias_por_mediainfo(ruta: str) -> list[bool]:
+    """Si cada pista de audio es secundaria según MediaInfo, en orden: el ServiceKind de AC-3 no sale en mkvmerge."""
+    from .media_info_service import es_secundaria
+    from .media_probe import media_tracks, run_mediainfo_json
+    try:
+        info = run_mediainfo_json(Path(ruta))
+    except (OSError, RuntimeError, ValueError):
+        return []
+    return [es_secundaria(t) for t in media_tracks(info) if t.get("@type") == "Audio"]
+
+
 def idiomas_de_las_pistas(ruta: str | None, *, overrides: dict | None = None,
                           idiomas: dict | None = None, solo_principales: bool = False) -> list[str] | None:
     """El código de cada pista de audio de un MKV, en su orden, con el idioma elegido en «Ver pistas» puesto en las que
@@ -278,7 +289,10 @@ def idiomas_de_las_pistas(ruta: str | None, *, overrides: dict | None = None,
     elegidos = idiomas_elegidos(overrides) or idiomas_elegidos(overrides_de_idiomas(leido["data"], idiomas))
     audio = [p for p in leido["data"].get("tracks") or [] if p.get("type") == "audio"]
     if solo_principales:
-        audio = [p for p in audio if not SECUNDARIAS & set(
+        por_mediainfo = _secundarias_por_mediainfo(ruta)
+        if len(por_mediainfo) != len(audio):
+            por_mediainfo = [False] * len(audio)
+        audio = [p for p, secundaria in zip(audio, por_mediainfo) if not secundaria and not SECUNDARIAS & set(
             cualificadores((p.get("properties") or {}).get("track_name"), p.get("properties")))] or audio
     salida = []
     for pista in audio:

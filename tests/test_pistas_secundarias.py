@@ -127,6 +127,18 @@ def test_lo_elegido_cuenta_si_todas_son_secundarias(monkeypatch):
     assert con_idiomas_elegidos(item, idiomas={"1": "spa"})["audio_languages"] == "ESP"
 
 
+
+def test_una_audiodescripcion_que_solo_dice_su_service_kind_tampoco_cuenta(monkeypatch):
+    """mkvmerge no ve el ServiceKind de AC-3; MediaInfo sí, en el mismo orden de pistas."""
+    monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda ruta: _leido(
+        {"language": "eng"}, {"language": "spa"}, {"language": "und"}))
+    monkeypatch.setattr(svc.media_probe, "run_mediainfo_json", lambda ruta: _info(
+        [{"Language": "en"}, {"Language": "es", "ServiceKind": "VI"}, {}]))
+    item = {"path": "/m/a.mkv", "audio_languages": "ENG / UND", "subtitle_languages": None}
+    elegido = con_idiomas_elegidos(item, idiomas={"3": "eng"})
+    assert elegido["audio_languages"] == "ENG"
+    assert not reglas_de("emu", elegido).permitido
+
 @requiere_herramientas
 def test_tras_el_remux_el_nombre_del_release_deja_fuera_los_comentarios(tmp_path):
     """La bandera de mkvmerge no la lee MediaInfo; el nombre de pista del remux sí."""
