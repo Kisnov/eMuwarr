@@ -71,7 +71,10 @@ def test_un_salto_de_esquema_posterior_no_vuelve_a_poner_pixhost(isolated_db):
     olvidar_esquema()
     init_db(conn)
     assert ih.get_enabled_hosts(conn) == ["imgbb"]
-    assert conn.execute("SELECT value FROM settings WHERE key = 'notify.ui.events'").fetchone()[0] == "upload_completed"
+    # Los eventos que activaron migraciones anteriores (esquemas 38 y 49) tampoco vuelven; el del salto que se acaba de
+    # dar, si lo hay, sí entra: por eso no se compara la lista entera.
+    eventos = conn.execute("SELECT value FROM settings WHERE key = 'notify.ui.events'").fetchone()[0].split(",")
+    assert "upload_completed" in eventos and not {"version_available", "request_new_ready"} & set(eventos)
     conn.close()
 
 
