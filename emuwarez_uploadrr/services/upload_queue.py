@@ -789,6 +789,10 @@ def _check_generic_upload_preconditions(job_id: int, item_id: int, is_season: bo
     The remaining, path-dependent checks (file existence, prepared_path,
     command preview) still run later, unchanged, in _populate_ready()."""
     errors = _season_upload_preconditions(conn, _tracker_del_trabajo(job_id, conn))
+    # También aquí: «Subir también a…», un reintento o una automática no pasan por el asistente.
+    from .upload_checks import copia_no_subible_de
+    if motivo := copia_no_subible_de(conn, item_id)[0]:
+        errors.append(motivo)
     if not is_season:
         # La vigente, no la última guardada: una automática bloqueada con reglas
         # viejas (p. ej. UND, que antes bloqueaba) haría fallar cada intento.

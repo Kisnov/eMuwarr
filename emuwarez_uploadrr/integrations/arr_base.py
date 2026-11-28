@@ -135,6 +135,30 @@ def todas_las_paginas(pedir: Callable[[int, int], Any], que: str) -> list[dict]:
     raise ArrApiError(f"{que} ha devuelto {len(registros)} de {total} registros")
 
 
+def _source_from_quality(value: str | None) -> str | None:
+    """El source de eMuwarez para un nombre de calidad de Radarr/Sonarr ("Bluray-1080p"); None si no lo dice."""
+    if not value:
+        return None
+    text = value.lower()
+    if "remux" in text:
+        return "BDRemux"
+    if "webdl" in text or "web-dl" in text:
+        return "WEB-DL"
+    if "webrip" in text or "web-rip" in text:
+        return "WEBRip"
+    if "bluray" in text or "blu-ray" in text:
+        return "BluRay"
+    if "hdtv" in text:
+        return "HDTV"
+    # Un DVDSCR es un screener, no un DVD: no se sube (reglas_tracker.copia_no_subible).
+    if "dvd" in text and "scr" not in text:
+        # "SD" y no "DVD": el vocabulario de sources de eMuwarez no tiene DVD
+        # (ver source_assistant.EMU_SOURCES). Devolverlo dejaba en la
+        # biblioteca un source que el tracker no acepta.
+        return "SD"
+    return None
+
+
 def safe_api_key(api_key: str) -> str:
     """Return a masked API key — never log the full key."""
     if len(api_key) <= 8:
