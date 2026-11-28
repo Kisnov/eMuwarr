@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import json
 import os
+import threading
+import time
 from typing import Any
 
 from ..database import connect
@@ -289,9 +291,39 @@ def _get_tmdb_available_providers_raw(tmdb_id: int, media_type: str, region: str
         return []
 
 
+# Las plataformas de un título son un dato de la película o de la serie, no del capítulo: se guardan por (id de TMDb,
+# película o serie, región). Una tanda de 31 temporadas preguntaba 62 veces por la misma serie. En memoria y con
+# caducidad, porque cambian poco (TMDb las refresca a diario). Una lista vacía dura menos: también es lo que sale
+# cuando TMDb no contesta o aún no hay clave, y eso no debe quedarse horas.
+_PROVEEDORES_TMDB: dict[tuple, tuple[float, list[str]]] = {}
+_PROVEEDORES_TMDB_LOCK = threading.Lock()
+_PROVEEDORES_TMDB_SEGUNDOS = 6 * 3600
+_PROVEEDORES_TMDB_VACIO_SEGUNDOS = 300
+_PROVEEDORES_TMDB_MAX = 2048
+
+
+def olvidar_proveedores_tmdb() -> None:
+    """Vacía la caché de plataformas de TMDb."""
+    with _PROVEEDORES_TMDB_LOCK:
+        _PROVEEDORES_TMDB.clear()
+
+
 def get_tmdb_available_providers(tmdb_id: int, media_type: str, region: str = "ES") -> list[str]:
     """Return list of EMU provider codes available on TMDb for this item/region."""
-    return _get_tmdb_available_providers_raw(tmdb_id, media_type, region)
+    # TMDb solo distingue película y serie: una temporada y sus capítulos preguntan por la misma serie.
+    clave = (str(tmdb_id), "movie" if media_type == "movie" else "tv", region)
+    ahora = time.monotonic()
+    with _PROVEEDORES_TMDB_LOCK:
+        guardado = _PROVEEDORES_TMDB.get(clave)
+        if guardado and ahora < guardado[0]:
+            return list(guardado[1])
+    codigos = _get_tmdb_available_providers_raw(tmdb_id, media_type, region)
+    dura = _PROVEEDORES_TMDB_SEGUNDOS if codigos else _PROVEEDORES_TMDB_VACIO_SEGUNDOS
+    with _PROVEEDORES_TMDB_LOCK:
+        if len(_PROVEEDORES_TMDB) >= _PROVEEDORES_TMDB_MAX:
+            _PROVEEDORES_TMDB.clear()
+        _PROVEEDORES_TMDB[clave] = (ahora + dura, list(codigos))
+    return codigos
 
 
 def _get_provider_priority(conn) -> list[str]:

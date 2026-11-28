@@ -83,3 +83,65 @@ def test_el_plan_de_un_pack_no_abre_conexiones_propias(isolated_db, tmp_path, co
     assert len(plan["episodes"]) == 12
     assert conexiones == []
     conn.close()
+
+
+# --- Las plataformas de TMDb se piden una vez por serie ---
+
+@pytest.fixture
+def tmdb_simulado(monkeypatch):
+    """TMDb con clave y sin red: contesta que la serie está en Netflix y apunta cada petición de plataformas."""
+    from emuwarez_uploadrr.integrations import tmdb
+    pedidas = []
+
+    def _request_json(metodo, url, **k):
+        if "watch/providers" in url:
+            pedidas.append(url.split("?")[0])
+            return {"results": {"ES": {"flatrate": [{"provider_name": "Netflix"}]}}}
+        return {"name": "Detective Conan"}
+    monkeypatch.setattr(tmdb, "request_json", _request_json)
+    monkeypatch.setattr(tmdb, "_get_tmdb_api_key", lambda conn=None: "clave")
+    return pedidas
+
+
+def test_una_tanda_pregunta_a_tmdb_por_las_plataformas_una_sola_vez(isolated_db, tmp_path, tmdb_simulado):
+    """Con source WEB-DL y sin proveedor en el nombre, cada temporada preguntaba dos veces por la misma serie."""
+    conn = _abrir(isolated_db)
+    temporadas = _sembrar_tanda(conn, tmp_path, 3, 2, source="WEB-DL")
+    for temporada in temporadas:
+        plan = build_season_pack_plan(temporada, conn=conn)
+        assert plan["provider"] == "NF" and plan["provider_source"] == "tmdb", plan
+    assert tmdb_simulado == ["https://api.themoviedb.org/3/tv/30983/watch/providers"]
+    conn.close()
+
+
+def test_las_plataformas_guardadas_caducan(monkeypatch):
+    from emuwarez_uploadrr.services import source_assistant as sa
+    respuestas = [["NF"], ["NF", "AMZN"], [], ["DSNP"]]
+    pedidas = []
+
+    def _crudo(tmdb_id, media_type, region="ES"):
+        pedidas.append((tmdb_id, media_type, region))
+        return respuestas[len(pedidas) - 1]
+    reloj = [1000.0]
+    monkeypatch.setattr(sa, "_get_tmdb_available_providers_raw", _crudo)
+    monkeypatch.setattr(sa.time, "monotonic", lambda: reloj[0])
+
+    assert sa.get_tmdb_available_providers(7, "season") == ["NF"]
+    # Un capítulo de la misma serie no vuelve a preguntar; otra región u otro tipo, sí.
+    assert sa.get_tmdb_available_providers(7, "episode") == ["NF"]
+    assert len(pedidas) == 1
+    reloj[0] += sa._PROVEEDORES_TMDB_SEGUNDOS + 1
+    assert sa.get_tmdb_available_providers(7, "episode") == ["NF", "AMZN"]
+    # Sin plataformas (o sin respuesta de TMDb) se vuelve a preguntar mucho antes.
+    assert sa.get_tmdb_available_providers(7, "movie") == []
+    reloj[0] += sa._PROVEEDORES_TMDB_VACIO_SEGUNDOS + 1
+    assert sa.get_tmdb_available_providers(7, "movie") == ["DSNP"]
+    assert [p[1] for p in pedidas] == ["season", "episode", "movie", "movie"]
+
+
+def test_lo_que_devuelve_la_cache_de_plataformas_no_se_puede_estropear(monkeypatch):
+    from emuwarez_uploadrr.services import source_assistant as sa
+    monkeypatch.setattr(sa, "_get_tmdb_available_providers_raw", lambda *a, **k: ["NF"])
+    sa.get_tmdb_available_providers(8, "tv").append("AMZN")
+    sa.get_tmdb_available_providers(8, "tv").append("AMZN")
+    assert sa.get_tmdb_available_providers(8, "tv") == ["NF"]
