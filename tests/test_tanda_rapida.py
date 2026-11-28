@@ -5,6 +5,7 @@ Se cuentan subprocesos, conexiones y llamadas, no segundos: lo que tarda cada un
 from __future__ import annotations
 
 import sqlite3
+import threading
 
 import pytest
 
@@ -145,3 +146,326 @@ def test_lo_que_devuelve_la_cache_de_plataformas_no_se_puede_estropear(monkeypat
     sa.get_tmdb_available_providers(8, "tv").append("AMZN")
     sa.get_tmdb_available_providers(8, "tv").append("AMZN")
     assert sa.get_tmdb_available_providers(8, "tv") == ["NF"]
+
+
+# --- El plan de una temporada se calcula una vez ---
+
+@pytest.fixture
+def calculos(monkeypatch):
+    """Los planes que se calculan de verdad (los que no salen de los ya calculados): [(temporada, ajustes)]."""
+    from emuwarez_uploadrr.services import season_pack as sp
+    hechos = []
+    real = sp._calcular_plan
+
+    def _calcula(season_id, conn, turno, **ajustes):
+        hechos.append((season_id, {k: v for k, v in ajustes.items() if v}))
+        return real(season_id, conn, turno, **ajustes)
+    monkeypatch.setattr(sp, "_calcular_plan", _calcula)
+    return hechos
+
+
+def test_la_comprobacion_tras_la_vista_previa_no_recalcula_el_plan(isolated_db, tmp_path, calculos, lecturas):
+    from emuwarez_uploadrr.services.upload_checks import run_upload_checks
+    conn = _abrir(isolated_db)
+    temporada, = _sembrar_tanda(conn, tmp_path, 1, 4)
+    plan = build_season_pack_plan(temporada, conn=conn)
+    leidos = len(lecturas)
+    comprobado = run_upload_checks(conn, temporada, scope="content")
+    assert comprobado["nombre"] == plan["season_pack_title"]
+    assert len(calculos) == 1 and len(lecturas) == leidos
+    # Y lo que pide la cola con los mismos ajustes, tampoco.
+    from emuwarez_uploadrr.services.upload_queue import _ajustes_de_pack
+    assert build_season_pack_plan(temporada, conn=conn, **_ajustes_de_pack(None)) == plan
+    assert len(calculos) == 1
+    conn.close()
+
+
+def test_otros_ajustes_u_otro_tracker_son_otro_plan(isolated_db, tmp_path, calculos):
+    conn = _abrir(isolated_db)
+    temporada, = _sembrar_tanda(conn, tmp_path, 1, 2)
+    normal = build_season_pack_plan(temporada, conn=conn)
+    # Un Source vacío es no elegir ninguno: el mismo plan.
+    assert build_season_pack_plan(temporada, conn=conn, source_override="") == normal
+    assert len(calculos) == 1
+    de_nobs = build_season_pack_plan(temporada, conn=conn, tracker="nobs")
+    con_source = build_season_pack_plan(temporada, conn=conn, source_override="WEB-DL")
+    assert "WEB-DL" in con_source["season_pack_title"] and "WEB-DL" not in normal["season_pack_title"]
+    assert len(calculos) == 3
+    # Cada uno sigue guardado: volver a pedirlos no calcula nada.
+    assert build_season_pack_plan(temporada, conn=conn, tracker="nobs") == de_nobs
+    assert build_season_pack_plan(temporada, conn=conn, source_override="WEB-DL") == con_source
+    assert build_season_pack_plan(temporada, conn=conn) == normal
+    assert len(calculos) == 3
+    conn.close()
+
+
+def test_un_plan_con_otro_titulo_guarda_propuestas_y_el_anterior_deja_de_valer(isolated_db, tmp_path, calculos):
+    """El Título elegido se guarda en la propuesta de cada capítulo, y de ella sale el plan sin ajustes: el que estaba
+    guardado ya no es el que se calcularía."""
+    conn = _abrir(isolated_db)
+    temporada, = _sembrar_tanda(conn, tmp_path, 1, 2)
+    normal = build_season_pack_plan(temporada, conn=conn)
+    con_titulo = build_season_pack_plan(temporada, conn=conn, title_override="Case Closed")
+    assert con_titulo["season_pack_title"].startswith("Case Closed")
+    assert build_season_pack_plan(temporada, conn=conn, title_override="Case Closed") == con_titulo
+    assert len(calculos) == 2
+    despues = build_season_pack_plan(temporada, conn=conn)
+    assert len(calculos) == 3
+    assert despues["season_pack_title"] == normal["season_pack_title"]
+    assert [e["nombre"] for e in despues["episodes"]] == [e["nombre"] for e in con_titulo["episodes"]]
+    conn.close()
+
+
+def test_un_fichero_que_cambia_recalcula_el_plan(isolated_db, tmp_path, calculos):
+    conn = _abrir(isolated_db)
+    temporada, = _sembrar_tanda(conn, tmp_path, 1, 3)
+    build_season_pack_plan(temporada, conn=conn)
+    build_season_pack_plan(temporada, conn=conn)
+    assert len(calculos) == 1
+    fichero = next((tmp_path / "Detective Conan" / "Season 01").iterdir())
+    fichero.write_bytes(b"otro video, mas largo")
+    build_season_pack_plan(temporada, conn=conn)
+    assert len(calculos) == 2
+    conn.close()
+
+
+def test_un_ajuste_guardado_o_un_capitulo_que_cambia_recalculan_el_plan(isolated_db, tmp_path, calculos):
+    from emuwarez_uploadrr.services.settings import set_setting
+    conn = _abrir(isolated_db)
+    temporada, = _sembrar_tanda(conn, tmp_path, 1, 2)
+    build_season_pack_plan(temporada, conn=conn)
+    set_setting(conn, "source_engine.enabled", "false")
+    conn.commit()
+    build_season_pack_plan(temporada, conn=conn)
+    assert len(calculos) == 2
+    # Lo que la sincronización toca en cada pasada sin cambiar nada no cuenta…
+    conn.execute("UPDATE library_items SET last_seen_at = 'ahora', updated_at = 'ahora' WHERE parent_id = ?",
+                 (temporada,))
+    conn.commit()
+    build_season_pack_plan(temporada, conn=conn)
+    assert len(calculos) == 2
+    # …y lo que cambia el nombre, sí.
+    conn.execute("UPDATE library_items SET release_group = 'GRP' WHERE parent_id = ?", (temporada,))
+    conn.commit()
+    plan = build_season_pack_plan(temporada, conn=conn)
+    assert len(calculos) == 3 and plan["release_tag"] == "GRP"
+    conn.close()
+
+
+def test_una_propuesta_editada_a_mano_recalcula_el_plan(isolated_db, tmp_path, calculos):
+    conn = _abrir(isolated_db)
+    temporada, = _sembrar_tanda(conn, tmp_path, 1, 2)
+    build_season_pack_plan(temporada, conn=conn)
+    conn.execute("UPDATE nomenclature_proposals SET fields_json = '{}' WHERE id = (SELECT MAX(id) FROM "
+                 "nomenclature_proposals)")
+    conn.commit()
+    build_season_pack_plan(temporada, conn=conn)
+    assert len(calculos) == 2
+    conn.close()
+
+
+def test_sincronizar_la_biblioteca_olvida_los_planes(isolated_db, tmp_path, calculos):
+    from emuwarez_uploadrr.services.library import sync
+    conn = _abrir(isolated_db)
+    temporada, = _sembrar_tanda(conn, tmp_path, 1, 2)
+    build_season_pack_plan(temporada, conn=conn)
+    with sync._lib_sync_guard():
+        pass
+    build_season_pack_plan(temporada, conn=conn)
+    assert len(calculos) == 2
+    conn.close()
+
+
+def test_un_plan_guardado_caduca(isolated_db, tmp_path, calculos, monkeypatch):
+    from emuwarez_uploadrr.services import season_pack as sp
+    conn = _abrir(isolated_db)
+    temporada, = _sembrar_tanda(conn, tmp_path, 1, 2)
+    reloj = [50.0]
+    monkeypatch.setattr(sp.time, "monotonic", lambda: reloj[0])
+    build_season_pack_plan(temporada, conn=conn)
+    reloj[0] += sp._PLANES_SEGUNDOS - 1
+    build_season_pack_plan(temporada, conn=conn)
+    assert len(calculos) == 1
+    reloj[0] += 2
+    build_season_pack_plan(temporada, conn=conn)
+    assert len(calculos) == 2
+    conn.close()
+
+
+def test_tocar_el_plan_recibido_no_estropea_el_guardado(isolated_db, tmp_path, calculos):
+    conn = _abrir(isolated_db)
+    temporada, = _sembrar_tanda(conn, tmp_path, 1, 2)
+    primero = build_season_pack_plan(temporada, conn=conn)
+    primero["episodes"].clear()
+    primero["warnings"].append("tocado")
+    segundo = build_season_pack_plan(temporada, conn=conn)
+    assert len(segundo["episodes"]) == 2 and "tocado" not in segundo["warnings"]
+    segundo["episodes"][0]["nombre"] = "otro"
+    assert build_season_pack_plan(temporada, conn=conn)["episodes"][0]["nombre"] != "otro"
+    assert len(calculos) == 1
+    conn.close()
+
+
+def test_un_plan_bloqueado_tambien_se_guarda_y_uno_cancelado_no(isolated_db, tmp_path, calculos, monkeypatch):
+    from emuwarez_uploadrr.services import season_pack as sp
+    conn = _abrir(isolated_db)
+    temporada, = _sembrar_tanda(conn, tmp_path, 1, 3)
+    conn.execute("UPDATE library_items SET local_status = 'Faltante' WHERE parent_id = ? AND episode_number = 2",
+                 (temporada,))
+    conn.commit()
+    assert build_season_pack_plan(temporada, conn=conn)["status"] == "blocked"
+    assert build_season_pack_plan(temporada, conn=conn)["status"] == "blocked"
+    assert len(calculos) == 1
+
+    conn.execute("UPDATE library_items SET local_status = 'Disponible' WHERE parent_id = ?", (temporada,))
+    conn.commit()
+    real = sp.build_nomenclature_proposal
+
+    def _cancela(item_id, **k):
+        sp.request_season_plan_cancel(temporada)
+        return real(item_id, **k)
+    monkeypatch.setattr(sp, "build_nomenclature_proposal", _cancela)
+    assert build_season_pack_plan(temporada, conn=conn)["status"] == "cancelled"
+    monkeypatch.setattr(sp, "build_nomenclature_proposal", real)
+    assert build_season_pack_plan(temporada, conn=conn)["status"] == "valid"
+    assert len(calculos) == 3
+    conn.close()
+
+
+class _PlanLento:
+    """Deja el primer plan parado dentro de su primer capítulo hasta que se le suelta, y apunta cuántos hay a la vez."""
+
+    def __init__(self, monkeypatch):
+        from emuwarez_uploadrr.services import season_pack as sp
+        self.dentro = threading.Event()
+        self.soltar = threading.Event()
+        self.a_la_vez = self.maximo = 0
+        self._cerrojo = threading.Lock()
+        real_plan, real_propuesta = sp._calcular_plan, sp.build_nomenclature_proposal
+
+        def _calcula(*a, **k):
+            with self._cerrojo:
+                self.a_la_vez += 1
+                self.maximo = max(self.maximo, self.a_la_vez)
+            try:
+                return real_plan(*a, **k)
+            finally:
+                with self._cerrojo:
+                    self.a_la_vez -= 1
+
+        def _propuesta(item_id, **k):
+            self.dentro.set()
+            assert self.soltar.wait(10)
+            return real_propuesta(item_id, **k)
+        monkeypatch.setattr(sp, "_calcular_plan", _calcula)
+        monkeypatch.setattr(sp, "build_nomenclature_proposal", _propuesta)
+
+
+def _en_otro_hilo(isolated_db, temporada, **ajustes):
+    """Pide el plan en otro hilo, con su propia conexión, como cada petición del API. Devuelve (hilo, resultado)."""
+    resultado = []
+
+    def _pide():
+        conn = connect(isolated_db / "emuwarez_uploadrr.db")
+        try:
+            resultado.append(build_season_pack_plan(temporada, conn=conn, **ajustes))
+        finally:
+            conn.close()
+    hilo = threading.Thread(target=_pide, daemon=True)
+    hilo.start()
+    return hilo, resultado
+
+
+def test_dos_peticiones_simultaneas_del_mismo_plan_lo_calculan_una_vez(isolated_db, tmp_path, calculos, monkeypatch):
+    """Una comprobación abandonada y la nueva de la misma temporada: la segunda espera a la primera y recibe su plan,
+    en vez de calcularlo a la vez y escribir las dos el mismo avance."""
+    conn = _abrir(isolated_db)
+    temporada, = _sembrar_tanda(conn, tmp_path, 1, 3)
+    conn.close()
+    lento = _PlanLento(monkeypatch)
+    primero, plan1 = _en_otro_hilo(isolated_db, temporada)
+    assert lento.dentro.wait(10)
+    segundo, plan2 = _en_otro_hilo(isolated_db, temporada)
+    segundo.join(0.3)
+    assert segundo.is_alive() and len(calculos) == 1      # esperando, no calculando
+    lento.soltar.set()
+    primero.join(10)
+    segundo.join(10)
+    assert plan1 and plan1 == plan2 and plan1[0]["status"] == "valid"
+    assert len(calculos) == 1 and lento.maximo == 1
+
+
+def test_dos_planes_distintos_de_una_temporada_no_se_solapan(isolated_db, tmp_path, calculos, monkeypatch):
+    """Con otros ajustes es otro plan, pero el avance es por temporada: van uno detrás de otro."""
+    conn = _abrir(isolated_db)
+    temporada, = _sembrar_tanda(conn, tmp_path, 1, 3)
+    conn.close()
+    lento = _PlanLento(monkeypatch)
+    primero, plan1 = _en_otro_hilo(isolated_db, temporada)
+    assert lento.dentro.wait(10)
+    segundo, plan2 = _en_otro_hilo(isolated_db, temporada, title_override="Case Closed")
+    segundo.join(0.3)
+    assert segundo.is_alive() and len(calculos) == 1
+    lento.soltar.set()
+    primero.join(10)
+    segundo.join(10)
+    assert plan1[0]["status"] == plan2[0]["status"] == "valid"
+    assert len(calculos) == 2 and lento.maximo == 1
+
+
+def test_los_planes_de_temporadas_distintas_no_se_esperan(isolated_db, tmp_path, monkeypatch):
+    conn = _abrir(isolated_db)
+    una, otra = _sembrar_tanda(conn, tmp_path, 2, 2)
+    conn.close()
+    lento = _PlanLento(monkeypatch)
+    primero, _ = _en_otro_hilo(isolated_db, una)
+    assert lento.dentro.wait(10)
+    segundo, _ = _en_otro_hilo(isolated_db, otra)
+    for _ in range(100):
+        if lento.maximo == 2:
+            break
+        segundo.join(0.05)
+    assert lento.maximo == 2
+    lento.soltar.set()
+    primero.join(10)
+    segundo.join(10)
+
+
+def test_cancelar_alcanza_al_plan_que_espera_y_no_al_siguiente(isolated_db, tmp_path, calculos, monkeypatch):
+    """La bandera de cancelación era por temporada y se bajaba al empezar cada plan: cancelar el abandonado podía
+    cancelar el nuevo, o perderse."""
+    from emuwarez_uploadrr.services import season_pack as sp
+    conn = _abrir(isolated_db)
+    temporada, = _sembrar_tanda(conn, tmp_path, 1, 3)
+    lento = _PlanLento(monkeypatch)
+    primero, plan1 = _en_otro_hilo(isolated_db, temporada)
+    assert lento.dentro.wait(10)
+    segundo, plan2 = _en_otro_hilo(isolated_db, temporada)
+    segundo.join(0.3)
+    sp.request_season_plan_cancel(temporada)
+    lento.soltar.set()
+    primero.join(10)
+    segundo.join(10)
+    assert plan1[0]["status"] == plan2[0]["status"] == "cancelled"
+    assert len(calculos) == 1
+    # El que se pide después de cancelar es otro: se calcula entero.
+    assert build_season_pack_plan(temporada, conn=conn)["status"] == "valid"
+    assert sp.get_season_plan_progress(temporada)["done"] == 3
+    conn.close()
+
+
+def test_con_una_escritura_a_medias_no_se_espera_al_plan_en_curso(isolated_db, tmp_path, calculos, monkeypatch):
+    """Quien calcula guarda propuestas: esperarle con la base cogida sería esperarse el uno al otro."""
+    conn = _abrir(isolated_db)
+    temporada, = _sembrar_tanda(conn, tmp_path, 1, 2)
+    lento = _PlanLento(monkeypatch)
+    primero, _ = _en_otro_hilo(isolated_db, temporada)
+    assert lento.dentro.wait(10)
+    lento.soltar.set()          # el de este hilo no se queda parado en su primer capítulo
+    conn.execute("UPDATE library_items SET title = title WHERE id = ?", (temporada,))
+    assert conn.in_transaction
+    assert build_season_pack_plan(temporada, conn=conn)["status"] == "valid"
+    conn.commit()
+    primero.join(10)
+    assert len(calculos) == 2
+    conn.close()

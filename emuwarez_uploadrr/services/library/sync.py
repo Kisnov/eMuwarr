@@ -833,6 +833,9 @@ def _lib_sync_guard() -> Iterator[None]:
         raise
     finally:
         _set_lib_progress(active=False, done=True)
+        # Los planes de pack ya calculados salían de la biblioteca de antes.
+        from ..season_pack import olvidar_planes
+        olvidar_planes()
         # Aquí termina TODA sincronización de biblioteca, la arranque quien la
         # arranque (el botón, la tarea programada o el asistente de setup), así
         # que es el único sitio donde hace falta avisar.
