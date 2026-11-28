@@ -213,3 +213,19 @@ def test_un_reintento_tampoco_arranca_con_una_calidad_prohibida(db_conn, tmp_pat
                           (str(f), iid)).lastrowid
     errores = validate_upload_job_start(job, conn=db_conn)["errors"]
     assert any("screener" in e for e in errores)
+
+
+def test_un_reintento_no_arranca_si_la_biblioteca_cambio_el_fichero(db_conn, tmp_path):
+    """La calidad de la biblioteca es la de su fichero de ahora: si no es el preparado, la subida no arranca."""
+    import json
+    from emuwarez_uploadrr.services.upload_execution import validate_upload_job_start
+    f = tmp_path / "Pelicula.2024.mkv"; f.write_bytes(b"x")
+    iid = _pelicula(db_conn, str(f), quality="WEBDL-1080p")
+    huellas = json.dumps({"Pelicula.2024.mkv": uq._huella_de(str(f))})
+    job = db_conn.execute("INSERT INTO upload_jobs (title, path, status, stage, library_item_id, "
+                          "huellas_preparacion_json, created_at, updated_at) VALUES ('X', ?, 'ready', 'ready', ?, ?, "
+                          "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", (str(f), iid, huellas)).lastrowid
+    aviso = "La biblioteca tiene otro archivo desde que se preparó esta subida: vuelve a crearla."
+    assert aviso not in validate_upload_job_start(job, conn=db_conn)["errors"]
+    f.unlink(); f.write_bytes(b"otro fichero")  # Radarr lo sustituyó por otro
+    assert aviso in validate_upload_job_start(job, conn=db_conn)["errors"]

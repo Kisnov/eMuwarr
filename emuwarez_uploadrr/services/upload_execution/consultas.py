@@ -165,8 +165,12 @@ def validate_upload_job_start(job_id: int, conn=None) -> dict:
                 errors.append(motivo)
 
         # Un reintento por CLI arranca aquí sin pasar por la cola: una calidad que ningún tracker acepta también bloquea.
+        # Esa calidad es la del fichero que tiene ahora la biblioteca: si ya no es el preparado, no vale.
         from ..upload_checks import copia_no_subible_de
-        if job.get("library_item_id") and (motivo := copia_no_subible_de(conn, job["library_item_id"])[0]):
+        from ..upload_queue import original_cambiado
+        if original_cambiado(conn, job):
+            errors.append("La biblioteca tiene otro archivo desde que se preparó esta subida: vuelve a crearla.")
+        elif job.get("library_item_id") and (motivo := copia_no_subible_de(conn, job["library_item_id"])[0]):
             errors.append(motivo)
 
         # Falls back to the bundled runtime's own default the same way
