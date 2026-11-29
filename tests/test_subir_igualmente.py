@@ -24,8 +24,8 @@ DUPLICADO = {"ok": False, "codigo": "duplicado", "detalle": "Potential duplicate
     # Sin claves en la ficha, y solo una URL http(s).
     ([{**CANDIDATO, "enlace": "https://fake-emu.invalid.test/torrents/7?api_token=secreta"}],
      [{**CANDIDATO, "enlace": "https://fake-emu.invalid.test/torrents/7?api_token=***"}]),
-    ([{**CANDIDATO, "enlace": "javascript:alert(1)"}, {**CANDIDATO, "enlace": None}],
-     [{**CANDIDATO, "enlace": None}] * 2),
+    ([{**CANDIDATO, "enlace": "javascript:alert(1)"}, {**CANDIDATO, "enlace": None}, {**CANDIDATO, "enlace": "http://["}],
+     [{**CANDIDATO, "enlace": None}] * 3),
     # Lo que no se entiende se deja fuera; como mucho cinco.
     ([{"nombre": 3, "tamaño": 1, "enlace": None}, {**CANDIDATO, "tamaño": "4096"}, {**CANDIDATO, "tamaño": True}, "x"], []),
     ([CANDIDATO] * 7, [CANDIDATO] * 5),

@@ -277,8 +277,11 @@ def candidatos_de_duplicado(resultado: dict | None) -> list[dict] | None:
         if not isinstance(c, dict) or not isinstance(c.get("nombre"), str) or type(c.get("tamaño")) is not int:
             continue
         enlace = c.get("enlace")
-        # Solo una ficha http(s), y sin claves aunque el tracker las pusiera en la URL.
-        enlace = url_sin_claves(enlace) if isinstance(enlace, str) and enlace.startswith(("https://", "http://")) else None
+        # Solo una ficha http(s), y sin claves aunque el tracker las pusiera en la URL; una URL rota se queda sin enlace.
+        try:
+            enlace = url_sin_claves(enlace) if isinstance(enlace, str) and enlace.startswith(("https://", "http://")) else None
+        except ValueError:
+            enlace = None
         validos.append({"nombre": c["nombre"], "tamaño": c["tamaño"], "enlace": enlace})
     return validos
 
