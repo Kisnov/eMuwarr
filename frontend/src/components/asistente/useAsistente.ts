@@ -385,7 +385,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     return row ? listDisplayTitle(row) : `#${id}`
   }
   const {
-    batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex, batchProgreso, batchViewId, setBatchViewId,
+    batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex, batchEnCurso, batchProgreso, batchViewId, setBatchViewId,
     batchChecksError, repetir: repetirComprobacionesTanda, mergedChecksFor, olvidar: olvidarComprobacionesTanda,
   } = useComprobacionesTanda({
     step, batchQueue, batchPhase, proveedorElegido, tracker: trackerPrincipal, trackerDe, sonPacks: !batchIsEpisodes,
@@ -1331,7 +1331,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     trackersParaSubir, trackersElegidos, elegirTracker, destinos, destinoSubida, reglas, reglasDe,
     descripcion, escribirDescripcion, descripcionPorTracker, descripcionPropia, editarDescripcionDe,
     batchQueue, batchIsEpisodes, batchItemTitle, batchPhase, batchResults,
-    batchViewId, setBatchViewId, batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex, batchProgreso,
+    batchViewId, setBatchViewId, batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex, batchEnCurso, batchProgreso,
     batchChecksError, repetirComprobacionesTanda, uploadAllSeasons, uploadAllEpisodes, nombresTanda,
     // Cerrar
     cerrarModal, estadoParaLaSesion, confirmandoCierre, setConfirmandoCierre, aplicarATodas, editarElemento,

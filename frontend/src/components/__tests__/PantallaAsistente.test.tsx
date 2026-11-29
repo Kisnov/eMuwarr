@@ -1847,21 +1847,52 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
       expect(estados()).toEqual(['Lista', 'No se subirá'])
     })
 
-    it('mientras se comprueban, el pack en curso dice por qué capítulo va y los demás esperan en cola', async () => {
+    it('mientras se comprueban, cada pack en curso dice por qué capítulo va', async () => {
       m(seguirProgreso).mockImplementation((_tipo, _coincide, pedir) => { pedir(); return () => {} })
-      m(temporada.getSeasonPlanProgress).mockResolvedValue({ done: 12, total: 38 } as never)
+      m(temporada.getSeasonPlanProgress).mockImplementation(async id => (
+        id === 31 ? { done: 12, total: 38 } : { done: 3, total: 10 }) as never)
       const primera = diferida<unknown>()
+      const segunda = diferida<unknown>()
       m(subidas.runUploadChecks).mockImplementation(async (id, alcance) => (alcance === 'environment'
-        ? ENTORNO : id === 31 ? primera.promesa : { ...LISTO, nombre: 'Serie (2020) S02 1080p WEB-DL-GRP' }) as never)
+        ? ENTORNO : id === 31 ? primera.promesa : segunda.promesa) as never)
       await alResumen()
-      await esperar(() => texto().includes('capítulo 13 de 38'))
+      await esperar(() => texto().includes('capítulo 13 de 38') && texto().includes('capítulo 4 de 10'))
       expect(lista()).toEqual([
         'Serie (2021) - Temporada 1 | Calculando el nombre… capítulo 13 de 38',
-        'Serie (2021) - Temporada 2 | En cola',
+        'Serie (2021) - Temporada 2 | Calculando el nombre… capítulo 4 de 10',
       ])
+      // La segunda acaba antes: su nombre sale ya, y la primera sigue con su cuenta.
+      await act(async () => { segunda.resolver({ ...LISTO, nombre: 'Serie (2020) S02 1080p WEB-DL-GRP' }) })
+      await esperar(() => lista()[1] === 'Serie (2021) - Temporada 2 | Serie (2020) S02 1080p WEB-DL-GRP')
+      expect(lista()[0]).toBe('Serie (2021) - Temporada 1 | Calculando el nombre… capítulo 13 de 38')
       await act(async () => { primera.resolver({ ...LISTO, nombre: 'Serie (2020) S01 1080p WEB-DL-GRP' }) })
       await esperar(() => texto().includes('✓ Todo listo: 2 temporadas'))
-      expect(lista()[1]).toBe('Serie (2021) - Temporada 2 | Serie (2020) S02 1080p WEB-DL-GRP')
+    })
+
+    it('se comprueban de tres en tres: la cuarta espera en cola hasta que acaba una', async () => {
+      const T3 = elemento({ id: 33, item_type: 'season', title: 'Serie - Temporada 3', season_number: 3, parent_id: 30 })
+      const T4 = elemento({ id: 34, item_type: 'season', title: 'Serie - Temporada 4', season_number: 4, parent_id: 30 })
+      m(biblioteca.getLibrary).mockResolvedValue({ items: [T1, T2, T3, T4], total: 4 } as never)
+      const pendientes = new Map([31, 32, 33, 34].map(id => [id, diferida<unknown>()]))
+      m(subidas.runUploadChecks).mockImplementation(async (id, alcance) => (
+        alcance === 'environment' ? ENTORNO : pendientes.get(id)!.promesa) as never)
+      const enMarcha = () => m(subidas.runUploadChecks).mock.calls.filter(c => c[1] === 'content').map(c => c[0])
+      await abrir(SERIE, { preselect: { season: 1 } })
+      await pulsar(await esperar(() => boton('Temporada 2')))
+      await pulsar(boton('Temporada 3'))
+      await pulsar(boton('Temporada 4'))
+      await pulsar(boton('Continuar'))
+      await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
+      await pulsar(boton('Continuar'))
+      await esperar(() => enMarcha().length === 3)
+      expect(enMarcha()).toEqual([31, 32, 33])
+      expect(lista().map(l => l.endsWith('En cola'))).toEqual([false, false, false, true])
+
+      await act(async () => { pendientes.get(32)!.resolver({ ...LISTO, nombre: 'Pack 32' }) })
+      await esperar(() => enMarcha().length === 4)
+      expect(lista().map(l => l.endsWith('En cola'))).toEqual([false, false, false, false])
+      await act(async () => { for (const id of [31, 33, 34]) pendientes.get(id)!.resolver({ ...LISTO, nombre: `Pack ${id}` }) })
+      await esperar(() => texto().includes('✓ Todo listo: 4 temporadas'))
     })
 
     it('un progreso ya completo es del plan anterior de esa temporada: no se enseña', async () => {
@@ -1871,21 +1902,22 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
       m(subidas.runUploadChecks).mockImplementation(async (id, alcance) => (alcance === 'environment'
         ? ENTORNO : id === 31 ? primera.promesa : LISTO) as never)
       await alResumen()
-      await esperar(() => lista()[1]?.endsWith('En cola'))
+      await esperar(() => m(temporada.getSeasonPlanProgress).mock.calls.some(c => c[0] === 31) && lista().length === 2)
       expect(lista()[0]).toBe('Serie (2021) - Temporada 1 | Calculando el nombre…')
       await act(async () => { primera.resolver(LISTO) })
     })
 
-    it('al volver atrás con un pack a medio comprobar se deja de seguir su progreso', async () => {
+    it('al volver atrás con packs a medio comprobar se deja de seguir su progreso', async () => {
       const parar = vi.fn()
-      m(seguirProgreso).mockImplementation(() => parar)
+      m(seguirProgreso).mockImplementation(() => () => parar())
       m(subidas.runUploadChecks).mockImplementation(async (_id, alcance) => (
         alcance === 'environment' ? ENTORNO : new Promise(() => {})) as never)
       await alResumen()
-      await esperar(() => lista()[1]?.endsWith('En cola'))
+      await esperar(() => lista().length === 2 && lista().every(l => l.endsWith('Calculando el nombre…')))
       parar.mockClear()
       await pulsar(boton('← Volver'))
-      expect(parar).toHaveBeenCalledTimes(1)
+      // Los dos que estaban en marcha.
+      expect(parar).toHaveBeenCalledTimes(2)
     })
 
     it('si una comprobación no llega, las que faltan dicen que se quedaron sin comprobar', async () => {
