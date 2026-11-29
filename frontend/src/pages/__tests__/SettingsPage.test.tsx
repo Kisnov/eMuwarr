@@ -438,6 +438,30 @@ describe('Configuración: pestaña de ajustes', () => {
     expect(texto()).not.toContain('Lectura correcta')
   })
 
+  it('el resultado de qBittorrent deja de verse al quitar el proxy de qui guardado (la prueba ya va sin él)', async () => {
+    vi.mocked(fetchSettings).mockImplementation(async () => ({ ...structuredClone(AJUSTES), qbit_qui_configured: true }))
+    vi.mocked(testQbitConnection).mockResolvedValue({ ok: true, service: 'qbittorrent', status: 'ok', message: 'Conectado' })
+    await montar()
+    await pulsar([...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')[2])
+    expect(texto()).toContain('✓ Conectado')
+    await pulsar(boton('Quitar el proxy de qui'))
+    expect(texto()).not.toContain('✓ Conectado')
+  })
+
+  it('corregir la clave guardada y guardarla no devuelve el resultado de la anterior, aunque la máscara sea la misma', async () => {
+    vi.mocked(testTrackerConnection).mockResolvedValue({
+      ok: false, service: 'nobs', status: 'invalid_key', message: 'N.O.B.S no acepta la API key: no es válida o ha caducado',
+    })
+    await montar()
+    // la guardada (nobs…1234) no vale; se escribe otra con la misma máscara y se guarda
+    await pulsar([...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')[3])
+    expect(texto()).toContain('✗ API key inválida')
+    await escribir(porPlaceholder('API key de N.O.B.S'), 'nobsBBBB1234')
+    await pulsar(boton('Guardar'))  // la máscara sigue siendo nobs…1234
+    expect(porPlaceholder('API key de N.O.B.S').value).toBe('')
+    expect(texto()).not.toContain('✗ API key inválida')
+  })
+
   it('la clave de un proveedor de imágenes se comprueba antes de guardarla y se guarda aparte del botón global', async () => {
     vi.mocked(testImghostConnection).mockResolvedValue({ ok: true, service: 'imghost', status: 'ok', message: 'ok' })
     await montar()

@@ -13,20 +13,21 @@ export function EmuwarezCard({ form }: { form: ConfigForm }) {
     gruposPR, setGruposPR, gruposAnon, setGruposAnon,
   } = form
   const [testingEmu, setTestingEmu] = useState(false)
-  // Con la clave que se probó (la escrita o, sin ella, la guardada): si cambia, el resultado deja de verse.
-  const [prueba, setPrueba] = useState<{ firma: string; resultado: IntegrationTestResult } | null>(null)
-  const firma = newEmuKey.trim() || `guardada:${settings?.emu_api_key_masked ?? ''}`
-  const emuTestResult = prueba?.firma === firma ? prueba.resultado : null
+  // Con la clave que se probó: si se toca el campo, el resultado se borra (aunque luego se guarde y quede vacío).
+  const [prueba, setPrueba] = useState<{ clave: string; resultado: IntegrationTestResult } | null>(null)
+  const clave = newEmuKey.trim()
+  const [claveVista, setClaveVista] = useState(clave)
+  if (claveVista !== clave) { setClaveVista(clave); setPrueba(null) }
+  const emuTestResult = prueba?.clave === clave ? prueba.resultado : null
 
   async function handleTestEmu() {
-    const clave = newEmuKey.trim()
     setTestingEmu(true)
     setPrueba(null)
     try {
       const r = await testEmuwarezConnection(clave ? { api_key: clave } : {})
-      setPrueba({ firma, resultado: r })
+      setPrueba({ clave, resultado: r })
     } catch {
-      setPrueba({ firma, resultado: { ok: false, service: 'emuwarez', status: 'connection_error', message: 'Error al contactar con el servidor' } })
+      setPrueba({ clave, resultado: { ok: false, service: 'emuwarez', status: 'connection_error', message: 'Error al contactar con el servidor' } })
     } finally {
       setTestingEmu(false)
     }

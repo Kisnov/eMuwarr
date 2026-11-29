@@ -18,10 +18,13 @@ function ClaveTracker({ id, nombre, configurado, enmascarado, valor, setValor, q
   setQuitar: (f: (q: boolean) => boolean) => void
 }) {
   const [probando, setProbando] = useState(false)
-  // Con la clave que se probó (la escrita o, sin ella, la guardada): si cambia, el resultado deja de verse.
+  // Con la clave que se probó: si se toca el campo o «Quitar la clave», el resultado se borra (aunque luego se guarde y
+  // el campo quede vacío).
   const [prueba, setPrueba] = useState<{ firma: string; resultado: IntegrationTestResult } | null>(null)
   const clave = valor.trim()
-  const firma = clave || `guardada:${enmascarado ?? ''}`
+  const firma = JSON.stringify([clave, quitar])
+  const [firmaVista, setFirmaVista] = useState(firma)
+  if (firmaVista !== firma) { setFirmaVista(firma); setPrueba(null) }
 
   async function probar() {
     setProbando(true)
