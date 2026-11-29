@@ -19,6 +19,8 @@ from .upload_execution.consultas import CONDICION_PUNTA
 
 # Copia vigilada en el frontend (frontend/src/utils/lote.ts, test_copias_frontend.py).
 MAX_ELEMENTOS_LOTE = 50
+# Una tanda del asistente no tiene ese tope: son los capítulos o temporadas de una serie, elegidos uno a uno.
+MAX_ELEMENTOS_TANDA = 2000
 # 12 hexadecimales en minúscula: lo genera el servidor o, en las tandas del asistente, el navegador.
 PATRON_LOTE_ID = r"^[0-9a-f]{12}$"
 _LOTE_ID = re.compile(PATRON_LOTE_ID)
@@ -571,7 +573,7 @@ def _saltados_por_el_freno(item_id: int, tracker_ids: list[str], parados: dict[s
 
 
 def _encolar_uno(conn: sqlite3.Connection, el: dict, lote_id: str, vistos: set[int], temporadas: set[int],
-                 tracker_ids: list[str], parados: dict[str, str]) -> list[dict]:
+                 tracker_ids: list[str], parados: dict[str, str], comunes: dict) -> list[dict]:
     """Un elemento del lote, un trabajo por tracker. Todo lo que puede saltarlo va antes de escribir nada: guardar
     `campos` caduca la propuesta vigente del elemento, y hacerlo para uno que luego se salta cambiaría el nombre de su
     subida en marcha. Las comprobaciones van con las normas del primer tracker que lo admite (sin ninguno, del primero,
@@ -602,13 +604,16 @@ def _encolar_uno(conn: sqlite3.Connection, el: dict, lote_id: str, vistos: set[i
     if not checks.get("ready"):
         return _bloqueado(item_id, tracker_ids, _primer_fallo(checks))
     item = get_library_item(conn, item_id)
-    reglas = {t: reglas_para_subir(conn, item, t) for t in tracker_ids}
+    reglas = {t: reglas_para_subir(conn, item, t, idiomas=el.get("idiomas")) for t in tracker_ids}
     admiten = [t for t in tracker_ids if reglas[t].permitido] or tracker_ids[:1]
     if tipo != "season":
         # El castellano de una película o un capítulo no se vuelve a mirar al correr el trabajo (solo los packs):
         # no basta con lo que dice el navegador. Es barato: abrir el fichero y leer columnas. Con las normas del
-        # primero que lo admite, como las comprobaciones del navegador.
-        contenido = run_upload_checks(conn, item_id, scope="content", tracker=admiten[0])
+        # primero que lo admite, como las comprobaciones del navegador, y con el Source que se va a guardar (`campos`
+        # se escribe más abajo): el de la propuesta vigente puede ser otro.
+        source = (el.get("campos") or {}).get("source")
+        contenido = run_upload_checks(conn, item_id, scope="content", tracker=admiten[0],
+                                      ajustes={"source": source} if source else None)
         if not contenido.get("ready"):
             return _bloqueado(item_id, tracker_ids, _primer_fallo(contenido))
     if trabajo_activo(conn, item_id):
@@ -647,7 +652,11 @@ def _encolar_uno(conn: sqlite3.Connection, el: dict, lote_id: str, vistos: set[i
                     item_id, request_item_id=peticiones[tracker], checks=checks,
                     # El proveedor solo cuenta en un pack; el de una película va dentro de `campos`.
                     provider_override=el.get("provider") if tipo == "season" else None,
-                    lote_id=lote_id, tracker=tracker, conn=conn,
+                    # Lo editado a mano de un pack en el asistente; un fichero suelto lo lleva en `campos`.
+                    **({"source_override": el.get("source"), "tag_override": el.get("tag"),
+                        "title_override": el.get("title"), "idiomas_audio": el.get("idiomas")}
+                       if tipo == "season" else {}),
+                    lote_id=lote_id, tracker=tracker, conn=conn, **comunes,
                 )
             except Exception:
                 # Las de los trackers anteriores ya están en la cola: solo esta se da por saltada.
@@ -663,7 +672,9 @@ def _encolar_uno(conn: sqlite3.Connection, el: dict, lote_id: str, vistos: set[i
 
 
 def encolar_lote(conn: sqlite3.Connection, elementos: list[dict],
-                 tracker_ids: Iterable[str] = (trackers.POR_DEFECTO,)) -> dict:
+                 tracker_ids: Iterable[str] = (trackers.POR_DEFECTO,), *, maximo: int = MAX_ELEMENTOS_LOTE,
+                 anonimo: bool | None = None, personal_release: bool | None = None,
+                 descripcion: str | None = None) -> dict:
     """Encola varias subidas como un lote, en el orden dado (el de la cola), una por elemento y tracker de
     `tracker_ids` (eMuwarez primero y los demás en su orden; `checks` son las comprobaciones con las normas del
     primero que admite el elemento). Cada elemento es `{item_id, request_item_id?, checks, campos?, provider?, omitir?}`:
@@ -674,11 +685,16 @@ def encolar_lote(conn: sqlite3.Connection, elementos: list[dict],
     ellos). Un elemento que no se puede subir se salta con su motivo y el resto sigue; uno que un tracker no admite por
     sus idiomas se salta solo para ese. Si mientras se encola el freno de un tracker ya ve una
     racha de fallos (los primeros fallaron seguidos por el mismo motivo), ese elemento y los que quedan se saltan para
-    él con «Lote parado: …». Si no se encola ninguno, no queda lote (`lote_id` None)."""
+    él con «Lote parado: …». Si no se encola ninguno, no queda lote (`lote_id` None).
+
+    Una tanda del asistente («Subir todas») entra por aquí también, con `maximo` mayor: cada pack puede llevar además
+    lo editado a mano (`source`, `tag`, `title`, `idiomas`), y todas sus subidas las marcas del Resumen (`anonimo`,
+    `personal_release`) y su `descripcion`."""
     from .upload_queue import _season_upload_preconditions
 
-    if not 1 <= len(elementos) <= MAX_ELEMENTOS_LOTE:
-        raise ValueError(f"Un lote lleva entre 1 y {MAX_ELEMENTOS_LOTE} elementos.")
+    if not 1 <= len(elementos) <= maximo:
+        raise ValueError(f"Un lote lleva entre 1 y {maximo} elementos.")
+    comunes = {"anonimo": anonimo, "personal_release": personal_release, "descripcion": descripcion}
     # eMuwarez primero, como en el Resumen.
     tracker_ids = sorted(dict.fromkeys(tracker_ids), key=lambda t: t != trackers.POR_DEFECTO)
     # Lo que haría fallar a todos en segundos, mirado una vez por tracker antes de crear nada.
@@ -702,7 +718,7 @@ def encolar_lote(conn: sqlite3.Connection, elementos: list[dict],
             resultados += _saltados_por_el_freno(int(el["item_id"]), tracker_ids, parados)
             continue
         try:
-            resultado = _encolar_uno(conn, el, lote_id, vistos, temporadas, tracker_ids, parados)
+            resultado = _encolar_uno(conn, el, lote_id, vistos, temporadas, tracker_ids, parados, comunes)
             conn.commit()
         except Exception:
             logger.exception("Lote %s: no se pudo encolar el elemento %s", lote_id, el.get("item_id"))

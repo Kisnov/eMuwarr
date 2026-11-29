@@ -965,3 +965,87 @@ def test_si_falla_encolar_a_un_tracker_lo_de_los_anteriores_sigue_encolado(db_co
     assert [(x["tracker"], x["status"]) for x in r["resultados"]] == [("emu", "queued"), ("nobs", "blocked")]
     assert r["resultados"][1]["errors"] == ["Error inesperado al encolarlo; mira el registro."]
     assert lotes.lote_id_valido(r["lote_id"])
+
+
+# ---------------------------------------------------------------------------
+# «Subir todas» del asistente: la tanda entera en una petición
+# ---------------------------------------------------------------------------
+
+def test_una_tanda_lleva_lo_editado_de_cada_pack_y_las_marcas_del_resumen(db_conn, tmp_path, sin_comprobaciones,
+                                                                         monkeypatch):
+    from emuwarez_uploadrr.services import reglas_tracker, upload_queue
+    llamadas, idiomas_mirados = [], []
+    monkeypatch.setattr(upload_queue, "queue_upload_for_item",
+                        lambda item_id, **kw: llamadas.append((item_id, kw)) or {"status": "queued", "job": {"id": 1}})
+    reglas = reglas_tracker.reglas_para_subir
+    monkeypatch.setattr(reglas_tracker, "reglas_para_subir",
+                        lambda conn, item, t, **kw: idiomas_mirados.append(kw.get("idiomas")) or reglas(conn, item, t))
+    peli = _peli(db_conn, tmp_path)
+    temporada = _item(db_conn, "season", "T1", parent_id=_item(db_conn, "series", "S"))
+
+    lotes.encolar_lote(
+        db_conn,
+        [_el(temporada, source="WEB-DL", tag="GRP", title="Serie", idiomas={"2": "spa"}), _el(peli, source="BDRip")],
+        anonimo=True, personal_release=False, descripcion="[b]Hola[/b]")
+
+    (t, kw_t), (p, kw_p) = llamadas
+    assert (t, kw_t["source_override"], kw_t["tag_override"], kw_t["title_override"], kw_t["idiomas_audio"]) == (
+        temporada, "WEB-DL", "GRP", "Serie", {"2": "spa"})
+    # Una película lleva lo suyo en `campos`: lo de un pack no le llega.
+    assert p == peli and "source_override" not in kw_p
+    assert all((kw["anonimo"], kw["personal_release"], kw["descripcion"]) == (True, False, "[b]Hola[/b]")
+               for kw in (kw_t, kw_p))
+    assert idiomas_mirados == [{"2": "spa"}, None]
+
+
+def test_el_contenido_se_comprueba_con_el_source_que_se_va_a_guardar(db_conn, tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services import upload_checks, upload_queue
+    monkeypatch.setattr(upload_queue, "_season_upload_preconditions", lambda conn, *_tracker: [])
+    mirados = []
+    monkeypatch.setattr(upload_checks, "run_upload_checks",
+                        lambda conn, item_id, scope="all", **kw: mirados.append(kw.get("ajustes")) or LISTO)
+    monkeypatch.setattr(upload_queue, "queue_upload_for_item",
+                        lambda item_id, **kw: {"status": "queued", "job": {"id": 1}})
+    monkeypatch.setattr("emuwarez_uploadrr.services.source_assistant.update_nomenclature_fields_preview",
+                        lambda item_id, campos, conn=None: {})
+    monkeypatch.setattr("emuwarez_uploadrr.services.nomenclature.save_manual_nomenclature_fields",
+                        lambda item_id, campos, preview, conn=None: None)
+    a, b = _peli(db_conn, tmp_path, "A"), _peli(db_conn, tmp_path, "B")
+
+    lotes.encolar_lote(db_conn, [_el(a, campos={"title": "A", "source": "BDRip"}), _el(b)])
+
+    assert mirados == [{"source": "BDRip"}, None]
+
+
+def test_un_lote_no_cambia_las_marcas_ni_la_descripcion(db_conn, tmp_path, sin_comprobaciones):
+    r = lotes.encolar_lote(db_conn, [_el(_peli(db_conn, tmp_path))])
+
+    fila = db_conn.execute("SELECT anonimo, personal_release, descripcion FROM upload_jobs WHERE id = ?",
+                           (r["resultados"][0]["job_id"],)).fetchone()
+    assert tuple(fila) == (None, None, None)
+
+
+def test_la_api_encola_una_tanda_mayor_que_un_lote_con_sus_marcas(client, auth_headers, db_conn, tmp_path,
+                                                                 sin_comprobaciones):
+    elementos = [_el(_peli(db_conn, tmp_path, f"P{i}")) for i in range(lotes.MAX_ELEMENTOS_LOTE + 1)]
+
+    resp = client.post("/api/uploads/tanda", headers=auth_headers,
+                       json={"elementos": elementos, "anonimo": True, "descripcion": "Texto"})
+
+    assert resp.status_code == 200, resp.text
+    cuerpo = resp.json()
+    assert cuerpo["encolados"] == len(elementos)
+    filas = db_conn.execute("SELECT lote_id, anonimo, descripcion FROM upload_jobs").fetchall()
+    assert {tuple(f) for f in filas} == {(cuerpo["lote_id"], 1, "Texto")}
+
+
+def test_la_api_valida_la_tanda(client, auth_headers, db_conn, tmp_path, monkeypatch):
+    assert client.post("/api/uploads/tanda", json={"elementos": [_el(1)]}).status_code == 401
+    assert client.post("/api/uploads/tanda", json={"elementos": []}, headers=auth_headers).status_code == 422
+    demasiados = [_el(1)] * (lotes.MAX_ELEMENTOS_TANDA + 1)
+    assert client.post("/api/uploads/tanda", json={"elementos": demasiados}, headers=auth_headers).status_code == 422
+
+    from emuwarez_uploadrr.services import upload_queue
+    monkeypatch.setattr(upload_queue, "_season_upload_preconditions", lambda conn, *_tracker: ["Ruta de Uploadrr no existe: /x"])
+    resp = client.post("/api/uploads/tanda", json={"elementos": [_el(_peli(db_conn, tmp_path))]}, headers=auth_headers)
+    assert (resp.status_code, resp.json()["detail"]) == (409, ["Ruta de Uploadrr no existe: /x"])

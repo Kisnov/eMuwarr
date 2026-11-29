@@ -22,7 +22,7 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
     preview, seasonDisplayTitle, seasonPlan, fields, remuxPreview, remuxEdits, modoPistasAjuste,
     checks, batchContentChecks, nombresTanda, requestId, preselect,
     anonimoMarcado, personalReleaseMarcado, marcasMixtas, elegirAnonimo, elegirPersonalRelease, opcionesTracker, uploading,
-    sources, elegirTipo, trackersParaSubir, trackersElegidos, elegirTracker, destinos, reglas, reglasDe, batchChecksLoading, batchChecksIndex, batchProgreso, batchChecksError,
+    sources, elegirTipo, trackersParaSubir, trackersElegidos, elegirTracker, destinos, reglas, reglasDe, batchChecksLoading, batchEnCurso, batchProgreso, batchChecksError,
     batchViewId, setBatchViewId,
     descripcion, escribirDescripcion, descripcionPorTracker, descripcionPropia, editarDescripcionDe,
   } = a
@@ -69,14 +69,15 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
     const c = batchContentChecks.get(id)
     return c ? c.nombre ?? null : undefined
   }
-  // Mientras no hay nombre: el pack que se comprueba ahora dice por qué capítulo va; los de después, que esperan; y si
+  // Mientras no hay nombre: los packs que se comprueban ahora dicen por qué capítulo van; los demás, que esperan; y si
   // la pasada se cortó, que se quedó sin comprobar.
   const esperaDeLaTanda = (id: number): string | undefined => {
     if (batchIsEpisodes) return undefined
     if (!batchChecksLoading) return batchChecksError ? 'Sin comprobar' : undefined
-    if (batchQueue[batchChecksIndex] !== id) return 'En cola'
-    return batchProgreso?.id === id && batchProgreso.total > 0
-      ? `Calculando el nombre… capítulo ${Math.min(batchProgreso.done + 1, batchProgreso.total)} de ${batchProgreso.total}`
+    if (!batchEnCurso.has(id)) return 'En cola'
+    const va = batchProgreso.get(id)
+    return va && va.total > 0
+      ? `Calculando el nombre… capítulo ${Math.min(va.done + 1, va.total)} de ${va.total}`
       : undefined
   }
   // Sin un tipo que eMuwarez conozca no se sube (la comprobación «tipo»): aquí se elige, con el Source.

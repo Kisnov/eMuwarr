@@ -66,6 +66,10 @@ export function useComprobaciones(targetId: number | null, proveedorElegido: Pro
   return { checks, checksLoading, checksError, liveChecks, runChecks }
 }
 
+// Cuántos elementos de una tanda se comprueban a la vez: cada uno lee sus ficheros con MediaInfo en el servidor, y de
+// uno en uno una tanda larga tarda la suma de todos.
+const A_LA_VEZ = 3
+
 // Paso 2 con varios elementos elegidos. Las comprobaciones del ENTORNO
 // (directorio de salida, qBittorrent, hosts de imágenes, eMuwarez) se piden
 // UNA vez para toda la tanda: con 30 capítulos, preguntarle 30 veces a
@@ -99,9 +103,12 @@ export function useComprobacionesTanda({
   const [batchEnvChecks, setBatchEnvChecks] = useState<UploadChecksResult | null>(null)
   const [batchContentChecks, setBatchContentChecks] = useState<Map<number, UploadChecksResult>>(new Map())
   const [batchChecksLoading, setBatchChecksLoading] = useState(false)
+  // Cuántos están ya comprobados en la pasada en curso.
   const [batchChecksIndex, setBatchChecksIndex] = useState(0)
-  // Por qué capítulo va el pack que se está comprobando.
-  const [batchProgreso, setBatchProgreso] = useState<{ id: number; done: number; total: number } | null>(null)
+  // Los que se están comprobando ahora mismo (hasta A_LA_VEZ); el resto espera turno.
+  const [batchEnCurso, setBatchEnCurso] = useState<ReadonlySet<number>>(new Set())
+  // Por qué capítulo va cada pack que se está comprobando.
+  const [batchProgreso, setBatchProgreso] = useState<ReadonlyMap<number, { done: number; total: number }>>(new Map())
   // Cuál se está mirando en el desplegable de arriba a la derecha.
   const [batchViewId, setBatchViewId] = useState<number | null>(null)
   // Una petición que no llegó (red, eMuwarez caído): sin su resultado no se puede subir.
@@ -122,7 +129,7 @@ export function useComprobacionesTanda({
   }
 
   // Al entrar en el paso 2 con varios elegidos: el entorno una vez, el
-  // contenido uno a uno. Se guardan para que "Subir todos" no las repita y
+  // contenido de cada uno, hasta A_LA_VEZ a la vez. Se guardan para que "Subir todos" no las repita y
   // para que el desplegable pueda enseñar las de cualquiera sin volver a
   // pedirlas. Solo se pide lo que falta o falló: volver a entrar en el paso 2,
   // o «Volver a comprobar», repite eso y conserva lo que ya pasó, si se
@@ -139,8 +146,9 @@ export function useComprobacionesTanda({
     // Todo lo de este tracker sigue valiendo: el error de otro (uno elegido antes) ya no cuenta.
     if (entornoVale && batchQueue.every(sigueValiendo)) { setBatchChecksError(null); return }
     let alive = true
-    // El seguimiento del pack en curso: al abandonar la pasada se corta ya, sin esperar a su comprobación.
-    let dejarDeSeguir: (() => void) | undefined
+    // El seguimiento de los packs en curso: al abandonar la pasada se cortan ya, sin esperar a su comprobación.
+    const cortes = new Set<() => void>()
+    const sin = <T,>(mapa: ReadonlyMap<number, T>, id: number) => { const m = new Map(mapa); m.delete(id); return m }
     const run = async () => {
       setBatchChecksLoading(true)
       setBatchChecksIndex(0)
@@ -156,24 +164,25 @@ export function useComprobacionesTanda({
         // Lo que ya no vale se quita de entrada: si una petición falla, no queda a la vista como bueno.
         const acc = new Map([...batchContentChecks].filter(([id]) => sigueValiendo(id)))
         setBatchContentChecks(new Map(acc))
-        for (let i = 0; i < batchQueue.length; i++) {
-          if (!alive) return
-          if (acc.has(batchQueue[i])) continue
-          setBatchChecksIndex(i)
-          const proveedor = proveedorParaServidor(proveedorElegido, batchQueue[i])
-          const ajustes = ajustesDe?.(batchQueue[i])
-          const suyo = trackerDeCada(batchQueue[i])
-          const id = batchQueue[i]
+        const pendientes = batchQueue.filter(id => !acc.has(id))
+        let hechos = batchQueue.length - pendientes.length
+        setBatchChecksIndex(hechos)
+        const comprobar = async (id: number) => {
+          const proveedor = proveedorParaServidor(proveedorElegido, id)
+          const ajustes = ajustesDe?.(id)
+          const suyo = trackerDeCada(id)
+          setBatchEnCurso(prev => new Set(prev).add(id))
           // El servidor guarda el progreso del último plan de la temporada: uno ya completo (done = total) es de antes,
           // y una respuesta que llega tarde no hace retroceder la cuenta ni la repone cuando este pack ya acabó.
           let enCurso = true
-          dejarDeSeguir = sonPacks ? seguirProgreso('plan-temporada-progreso', a => a.season_id === id, async () => {
+          const dejarDeSeguir = sonPacks ? seguirProgreso('plan-temporada-progreso', a => a.season_id === id, async () => {
             try {
               const p = await getSeasonPlanProgress(id)
               if (!alive || !enCurso || p.done >= p.total) return
-              setBatchProgreso(prev => prev?.id === id && prev.done > p.done ? prev : { id, done: p.done, total: p.total })
+              setBatchProgreso(prev => (prev.get(id)?.done ?? -1) > p.done ? prev : new Map(prev).set(id, { done: p.done, total: p.total }))
             } catch { /* fallo pasajero */ }
           }, 400) : undefined
+          if (dejarDeSeguir) cortes.add(dejarDeSeguir)
           let resultado: UploadChecksResult
           try {
             resultado = suyo !== 'emu'
@@ -181,22 +190,44 @@ export function useComprobacionesTanda({
               : ajustes
               ? await runUploadChecks(id, 'content', proveedor, ajustes)
               : await runUploadChecks(id, 'content', proveedor)
-          } finally { enCurso = false; dejarDeSeguir?.(); dejarDeSeguir = undefined }
+          } finally {
+            enCurso = false
+            if (dejarDeSeguir) { dejarDeSeguir(); cortes.delete(dejarDeSeguir) }
+            if (alive) {
+              setBatchEnCurso(prev => { const s = new Set(prev); s.delete(id); return s })
+              setBatchProgreso(prev => sin(prev, id))
+            }
+          }
           // Una pasada abandonada que responde tarde no pisa a la que la sustituyó.
           if (!alive) return
-          acc.set(batchQueue[i], resultado)
-          comprobadoCon.current.set(batchQueue[i], clave(batchQueue[i]))
+          acc.set(id, resultado)
+          comprobadoCon.current.set(id, clave(id))
           setBatchContentChecks(new Map(acc))
+          setBatchChecksIndex(++hechos)
         }
+        // Cada turno toma el siguiente de la cola al acabar el suyo. Si uno falla, no se empiezan más, pero los que
+        // ya están en marcha terminan y su resultado se guarda.
+        let siguiente = 0
+        let fallo: { error: unknown } | null = null
+        const turno = async () => {
+          while (alive && !fallo && siguiente < pendientes.length) {
+            try { await comprobar(pendientes[siguiente++]) } catch (e: unknown) { fallo ??= { error: e } }
+          }
+        }
+        await Promise.all(Array.from({ length: Math.min(A_LA_VEZ, pendientes.length) }, turno))
+        if (fallo) throw (fallo as { error: unknown }).error
         if (alive) setBatchViewId(prev => prev ?? batchQueue[0])
       } catch (e: unknown) {
         if (alive) setBatchChecksError(e instanceof Error ? e.message : 'Error comprobando')
       } finally {
-        if (alive) { setBatchChecksLoading(false); setBatchProgreso(null) }
+        if (alive) setBatchChecksLoading(false)
       }
     }
     run()
-    return () => { alive = false; dejarDeSeguir?.(); setBatchChecksLoading(false); setBatchProgreso(null) }
+    return () => {
+      alive = false; cortes.forEach(cortar => cortar())
+      setBatchChecksLoading(false); setBatchEnCurso(new Set()); setBatchProgreso(new Map())
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- se relanza al cambiar la tanda o su fase, no con cada elección
   }, [step, batchQueue.length, batchPhase, intento, tracker, trackersDeLaCola])
 
@@ -207,7 +238,7 @@ export function useComprobacionesTanda({
   }
 
   return {
-    batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex, batchProgreso, batchViewId, setBatchViewId,
+    batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex, batchEnCurso, batchProgreso, batchViewId, setBatchViewId,
     batchChecksError, repetir: () => setIntento(n => n + 1),
     mergedChecksFor, olvidar,
   }

@@ -1,14 +1,21 @@
 /**
  * Un lote: varias subidas encoladas juntas (las tandas del asistente y «Subir por lotes»). Comparten un
- * `lote_id` (el de una tanda lo genera el navegador; el de «Subir por lotes», el servidor), y Subidas las agrupa
+ * `lote_id` (lo genera el servidor al encolarlas), y Subidas las agrupa
  * y filtra por él.
  */
+import type { ApiClientError } from '../api/client'
 import type { DashboardRecommendationItem } from '../api/dashboard'
 import type { LibraryItemResponse, RequestItemResponse } from '../types/api'
 import { seasonNotReadyReason } from './libraryItem'
 
 // Copia de services/lotes.py::MAX_ELEMENTOS_LOTE: test_copias_frontend.py vigila que coincidan.
 export const MAX_ELEMENTOS_LOTE = 50
+
+// Por qué el servidor no encoló nada de un lote o una tanda: los motivos de su 409, o el mensaje del error.
+export function motivosDelRechazo(e: ApiClientError): string[] {
+  const detalle = (e.body as { detail?: unknown } | null)?.detail
+  return Array.isArray(detalle) && detalle.length ? detalle.map(String) : [e.message]
+}
 
 // Lo único que acepta el servidor como `lote_id`: 12 caracteres hexadecimales en minúscula.
 export const PATRON_LOTE_ID = /^[0-9a-f]{12}$/
@@ -17,8 +24,6 @@ export const PATRON_LOTE_ID = /^[0-9a-f]{12}$/
 export const CLAVE_ABRIR_LOTE = 'emuwarez_open_lote'
 // Y el aviso para cuando Subidas ya está montada (la campana, al pulsar el aviso de un lote; como emuwarez:open-upload).
 export const EVENTO_ABRIR_LOTE = 'emuwarez:open-lote'
-
-const BYTES_LOTE_ID = 6
 
 // ── Cómo avisa un lote (Ajustes → Notificaciones) ──────────────────────────────────────────────────────────────
 
@@ -59,18 +64,6 @@ export function loteDeNotificacion(entityId: number | null | undefined): string 
   if (entityId == null || !Number.isSafeInteger(entityId) || entityId < 0) return null
   const lote = entityId.toString(16).padStart(12, '0')
   return PATRON_LOTE_ID.test(lote) ? lote : null
-}
-
-/** Un `lote_id` nuevo (12 hex). Sin `crypto.getRandomValues` (un navegador muy viejo o un test), con Math.random. */
-export function nuevoLoteId(): string {
-  const bytes = new Uint8Array(BYTES_LOTE_ID)
-  const cripto = (globalThis as { crypto?: Crypto }).crypto
-  if (cripto && typeof cripto.getRandomValues === 'function') {
-    cripto.getRandomValues(bytes)
-  } else {
-    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256)
-  }
-  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
 }
 
 // ── «Subir por lotes» desde Biblioteca ──────────────────────────────────────────────────────────────────────────

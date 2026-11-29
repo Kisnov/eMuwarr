@@ -324,7 +324,14 @@ def _lanzar_trabajo(job_id: int) -> None:
     hay plaza libre empieza al momento; si no, espera turno en la puerta."""
     with _LOCK:
         _EN_CURSO.add(job_id)
-    threading.Thread(target=_correr_trabajo, args=(job_id,), name=f"subida-{job_id}", daemon=True).start()
+    try:
+        threading.Thread(target=_correr_trabajo, args=(job_id,), name=f"subida-{job_id}", daemon=True).start()
+    except RuntimeError:
+        # Sin hilo (el sistema no da más) nadie la recogería: no puede quedarse «En cola» ni contar como viva.
+        with _LOCK:
+            _EN_CURSO.discard(job_id)
+        _fail(job_id, "No se pudo arrancar la subida: el sistema no admite más hilos. Reinténtala.")
+        raise
 
 
 def _correr_trabajo(job_id: int) -> None:

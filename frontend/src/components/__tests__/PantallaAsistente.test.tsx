@@ -12,7 +12,7 @@ vi.mock('../../api/nomenclature', () => ({
   previewTrackRemux: vi.fn(), applyTrackRemux: vi.fn(),
 }))
 vi.mock('../../api/uploads', () => ({
-  queueUpload: vi.fn(), getExistingJobForItem: vi.fn(), runUploadChecks: vi.fn(), getUploadChecksProgress: vi.fn(),
+  queueUpload: vi.fn(), queueTanda: vi.fn(), getExistingJobForItem: vi.fn(), runUploadChecks: vi.fn(), getUploadChecksProgress: vi.fn(),
   fetchTrackersParaSubir: vi.fn(), fetchReglasTracker: vi.fn(), fetchElegibilidad: vi.fn(),
 }))
 vi.mock('../../api/library', () => ({
@@ -35,6 +35,7 @@ vi.mock('../../context/SeccionVisible', async original => ({
   useSeccionVisible: () => seccion.visible,
 }))
 
+import { ApiClientError } from '../../api/client'
 import * as nom from '../../api/nomenclature'
 import * as subidas from '../../api/uploads'
 import * as biblioteca from '../../api/library'
@@ -136,12 +137,23 @@ function plan(extra: Partial<SeasonPackPlanResponse> = {}): SeasonPackPlanRespon
   }
 }
 
-// Todas las subidas de una tanda llevan el mismo lote (12 hex) como 7.º argumento de queueUpload.
-function mismoLote() {
-  const lotes = m(subidas.queueUpload).mock.calls.map(c => c[6])
-  expect(lotes.length).toBeGreaterThan(0)
-  expect(lotes[0]).toMatch(/^[0-9a-f]{12}$/)
-  expect(new Set(lotes).size).toBe(1)
+// Lo que responde el servidor a «Subir todas»: una subida por elemento y tracker, salvo las que `motivo` bloquea.
+function tandaEncolada(motivo: (id: number, tracker: string) => string | undefined = () => undefined) {
+  return async (elementos: subidas.ElementoTanda[], trackers: string[]) => {
+    const resultados = elementos.flatMap(e => trackers.map(tracker => {
+      const m = motivo(e.item_id, tracker)
+      return { item_id: e.item_id, tracker, status: m ? 'blocked' as const : 'queued' as const, job_id: m ? null : 99, errors: m ? [m] : [] }
+    }))
+    const encolados = resultados.filter(r => r.status === 'queued').length
+    return { lote_id: encolados ? '0123456789ab' : null, encolados, saltados: resultados.length - encolados, resultados }
+  }
+}
+// La tanda entera va en una sola petición, sin encolar nada una a una.
+function tandaEnviada() {
+  expect(subidas.queueTanda).toHaveBeenCalledTimes(1)
+  expect(subidas.queueUpload).not.toHaveBeenCalled()
+  const [elementos, trackers] = m(subidas.queueTanda).mock.calls[0]
+  return { elementos, trackers, ids: elementos.map(e => e.item_id) }
 }
 
 const onClose = vi.fn()
@@ -171,6 +183,7 @@ beforeEach(() => {
   m(subidas.runUploadChecks).mockImplementation(async (_id, alcance) => (alcance === 'environment' ? ENTORNO : LISTO) as never)
   m(subidas.getUploadChecksProgress).mockResolvedValue({ checks: [] } as never)
   m(subidas.queueUpload).mockResolvedValue({ status: 'queued', job: { id: 99 } } as never)
+  m(subidas.queueTanda).mockImplementation(tandaEncolada())
   // Solo eMuwarez: sin otro tracker con clave, el Resumen no enseña la elección.
   m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }])
   m(subidas.fetchReglasTracker).mockImplementation(async (_id, tracker) =>
@@ -186,6 +199,10 @@ beforeEach(() => {
 })
 
 afterEach(desmontar)
+
+// Los capítulos de una tanda, en la lista de «Nombre y pistas»: los de las pruebas son el 21 y el 22, en ese orden.
+const elegirCapitulo = (id: 21 | 22) =>
+  pulsar(document.querySelectorAll<HTMLButtonElement>('[aria-label="Capítulos de la tanda"] button')[id - 21])
 
 describe('película', () => {
   it('si el archivo no es accesible, el error se anuncia y dice qué comprobar', async () => {
@@ -819,7 +836,7 @@ describe('varios capítulos de una temporada', () => {
     m(nom.getNomenclatureFields).mockImplementation(async id => respuestaCampos({ title: 'Serie', tag: `G${id}` }) as never)
   })
 
-  it('genera la nomenclatura de todos, comprueba el entorno una vez y los sube uno a uno', async () => {
+  it('genera la nomenclatura de todos, comprueba el entorno una vez y los sube en una sola petición', async () => {
     await abrir(TEMPORADA)
     await pulsar(await esperar(() => tarjeta('Selección de capítulos')))
     // Sin capítulos marcados no hay a dónde continuar.
@@ -832,7 +849,7 @@ describe('varios capítulos de una temporada', () => {
     expect(nom.getNomenclatureFields).toHaveBeenCalledWith(21)
     expect(nom.getNomenclatureFields).toHaveBeenCalledWith(22)
 
-    await elegir(document.querySelector<HTMLSelectElement>('.modal-body > div > select') ?? undefined, '22')
+    await elegirCapitulo(22)
     await esperar(() => texto().includes('Serie WEB-DL AMZN [G22]'))
 
     await pulsar(boton('Continuar'))
@@ -843,11 +860,13 @@ describe('varios capítulos de una temporada', () => {
 
     await pulsar(boton('Subir todos'))
     await esperar(() => texto().includes('2 de 2 capítulo(s) encolado(s)'))
-    expect(nom.saveNomenclatureFields).toHaveBeenCalledWith(21, expect.objectContaining({ title: 'Serie', tag: 'G21' }))
-    expect(nom.saveNomenclatureFields).toHaveBeenCalledWith(22, expect.objectContaining({ title: 'Serie', tag: 'G22' }))
-    expect(m(subidas.queueUpload).mock.calls.map(c => c[0])).toEqual([21, 22])
-    expect(m(subidas.queueUpload).mock.calls[0][2]).toEqual({ ready: true, checks: [...LISTO.checks, ...ENTORNO.checks] })
-    mismoLote()
+    const { elementos, trackers, ids } = tandaEnviada()
+    expect([ids, trackers]).toEqual([[21, 22], ['emu']])
+    // Los campos de cada capítulo viajan con la tanda: los guarda el servidor al encolarlo.
+    expect(elementos.map(e => e.campos)).toEqual([
+      expect.objectContaining({ title: 'Serie', tag: 'G21' }), expect.objectContaining({ title: 'Serie', tag: 'G22' }),
+    ])
+    expect(elementos[0].checks).toEqual({ ready: true, checks: [...LISTO.checks, ...ENTORNO.checks] })
 
     await pulsar(boton('Ir a Subidas'))
     expect(onNavigate).toHaveBeenCalledWith('uploads')
@@ -871,7 +890,7 @@ describe('varios capítulos: respuestas tardías al cambiar de capítulo', () =>
     await esperar(() => m(biblioteca.suggestProvider).mock.calls.length === 1, 3000)
     expect(biblioteca.suggestProvider).toHaveBeenCalledWith(21)
 
-    await elegir(document.querySelector<HTMLSelectElement>('.modal-body > div > select') ?? undefined, '22')
+    await elegirCapitulo(22)
     await esperar(() => texto().includes('Serie WEB-DL AMZN [G22]'))
     await act(async () => { sugerencia.resolver({ suggested: 'NF' } as never) })
     await act(async () => { await new Promise(r => setTimeout(r, 20)) })
@@ -911,10 +930,12 @@ describe('varias temporadas de una serie', () => {
 
     await pulsar(boton('Subir todas'))
     await esperar(() => texto().includes('1 de 2 temporada(s) encolada(s)'))
-    expect(m(subidas.queueUpload).mock.calls.map(c => c[0])).toEqual([31])
-    expect(m(subidas.queueUpload).mock.calls[0][4]).toEqual({ source: 'WEB-DL', provider: undefined, tag: 'GRP', title: 'Serie' })
-    expect(m(subidas.queueUpload).mock.calls[0][5]).toBeUndefined()
-    mismoLote()
+    const { elementos, ids } = tandaEnviada()
+    expect(ids).toEqual([31])
+    expect(elementos[0]).toEqual({
+      item_id: 31, checks: expect.objectContaining({ ready: true }), request_item_id: undefined,
+      source: 'WEB-DL', provider: undefined, tag: 'GRP', title: 'Serie',
+    })
   })
 
   it('desde una petición de la temporada 2, subir solo la 1 no la enlaza a la petición', async () => {
@@ -939,9 +960,8 @@ describe('varias temporadas de una serie', () => {
 
   it('a varios trackers: una subida por temporada y tracker en el mismo lote; la que uno no admite se salta para él', async () => {
     m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
-    m(subidas.queueUpload).mockImplementation(async (id, ...resto) => (id === 32 && resto[7] === 'nobs'
-      ? { status: 'blocked', errors: ['N.O.B.S no lo admite.'] }
-      : { status: 'queued', job: { id: 99 } }) as never)
+    m(subidas.queueTanda).mockImplementation(
+      tandaEncolada((id, tracker) => (id === 32 && tracker === 'nobs' ? 'N.O.B.S no lo admite.' : undefined)))
     await abrir(SERIE, { preselect: { season: 1 } })
     await pulsar(await esperar(() => boton('Temporada 2')))
     await pulsar(boton('Continuar'))
@@ -955,10 +975,9 @@ describe('varias temporadas de una serie', () => {
     await pulsar(casilla('N.O.B.S'))
     await pulsar(boton('Subir todas a eMuwarez y N.O.B.S'))
     await esperar(() => texto().includes('3 de 4 subida(s) encolada(s)'))
-    expect(m(subidas.queueUpload).mock.calls.map(c => [c[0], c[8]])).toEqual(
-      [[31, undefined], [31, 'nobs'], [32, undefined], [32, 'nobs']])
+    const { ids, trackers } = tandaEnviada()
+    expect([ids, trackers]).toEqual([[31, 32], ['emu', 'nobs']])
     expect(texto()).toContain('✗ Serie - Temporada 2 (N.O.B.S): N.O.B.S no lo admite.')
-    mismoLote()
   })
 
   it('cambiar el Proveedor en el paso 1 vuelve a comprobar el contenido de esa temporada', async () => {
@@ -1120,7 +1139,6 @@ describe('fallos de red y respuestas tardías', () => {
       m(nom.getNomenclatureFields).mockImplementation(async id => respuestaCampos({ title: 'Serie', tag: `G${id}` }) as never)
     })
 
-    const selectorCapitulo = () => document.querySelector<HTMLSelectElement>('.modal-body > div > select') ?? undefined
 
     async function elegirDosCapitulos() {
       await abrir(TEMPORADA)
@@ -1137,7 +1155,7 @@ describe('fallos de red y respuestas tardías', () => {
       await pulsar(boton('↻ Reintentar'))
       await esperar(() => texto().includes('Serie WEB-DL AMZN [G21]'))
       expect(nom.getNomenclatureFields).toHaveBeenCalledWith(22)
-      await elegir(selectorCapitulo(), '22')
+      await elegirCapitulo(22)
       await esperar(() => texto().includes('Serie WEB-DL AMZN [G22]'))
     })
 
@@ -1146,9 +1164,9 @@ describe('fallos de red y respuestas tardías', () => {
       await elegirDosCapitulos()
       await pulsar(await esperar(() => texto().includes('Sin conexión') && boton('↻ Reintentar')))
       await esperar(() => texto().includes('Serie WEB-DL AMZN [G21]'))
-      await elegir(selectorCapitulo(), '22')
+      await elegirCapitulo(22)
       await esperar(() => texto().includes('Serie WEB-DL AMZN [G22]'))
-      await elegir(selectorCapitulo(), '21')
+      await elegirCapitulo(21)
       await esperar(() => texto().includes('Serie WEB-DL AMZN [G21]'))
       expect(texto()).not.toContain('Sin conexión')
       // El que salió bien no se vuelve a pedir: un fallo nuevo lo dejaría bloqueado.
@@ -1166,9 +1184,30 @@ describe('fallos de red y respuestas tardías', () => {
       await pulsar(boton('Subir todos'))
       await esperar(() => texto().includes('1 de 2 capítulo(s) encolado(s)'))
       expect(texto()).toContain('Sin audio detectado')
-      expect(m(subidas.queueUpload).mock.calls.map(c => c[0])).toEqual([21])
-      expect(m(nom.saveNomenclatureFields).mock.calls.map(c => c[0])).not.toContain(22)
-      mismoLote()
+      expect(tandaEnviada().ids).toEqual([21])
+    })
+
+    it('si el servidor rechaza la tanda entera, cada capítulo sale con el motivo', async () => {
+      m(subidas.queueTanda).mockRejectedValue(new ApiClientError('Conflicto', 409, { detail: ['Falta la clave de eMuwarez.'] }))
+      await elegirDosCapitulos()
+      await esperar(() => texto().includes('Serie WEB-DL AMZN [G21]'))
+      await pulsar(boton('Continuar'))
+      await esperar(() => texto().includes('✓ Todo listo: 2 capítulos'))
+      await pulsar(boton('Subir todos'))
+      await esperar(() => texto().includes('0 de 2 capítulo(s) encolado(s)'))
+      expect(texto()).toContain('✗ Serie (2021) - S01E01: Falta la clave de eMuwarez.')
+    })
+
+    it('si la respuesta no llega, dice que mire en Subidas antes de repetirlo', async () => {
+      // Como lo deja api/client.ts cuando `fetch` falla: un ApiClientError sin estado.
+      m(subidas.queueTanda).mockRejectedValue(new ApiClientError('No se pudo conectar con el servidor.', 0, new TypeError('Failed to fetch')))
+      await elegirDosCapitulos()
+      await esperar(() => texto().includes('Serie WEB-DL AMZN [G21]'))
+      await pulsar(boton('Continuar'))
+      await esperar(() => texto().includes('✓ Todo listo: 2 capítulos'))
+      await pulsar(boton('Subir todos'))
+      await esperar(() => texto().includes('0 de 2 capítulo(s) encolado(s)'))
+      expect(texto()).toContain('No se pudo conectar con el servidor. Mira en Subidas si se han encolado antes de repetirlo.')
     })
 
     // El entorno falla la primera vez y responde bien después.
@@ -1206,7 +1245,7 @@ describe('fallos de red y respuestas tardías', () => {
       await esperar(() => texto().includes('✓ Todo listo: 2 capítulos'))
       await pulsar(boton('Subir todos'))
       await esperar(() => texto().includes('2 de 2 capítulo(s) encolado(s)'))
-      expect(nom.saveNomenclatureFields).toHaveBeenCalledWith(21, expect.objectContaining({ tag: 'OTRO' }))
+      expect(tandaEnviada().elementos[0].campos).toEqual(expect.objectContaining({ tag: 'OTRO' }))
     })
 
     it('si la petición del entorno no llega, no dice «Todo listo» y deja reintentar', async () => {
@@ -1809,21 +1848,52 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
       expect(estados()).toEqual(['Lista', 'No se subirá'])
     })
 
-    it('mientras se comprueban, el pack en curso dice por qué capítulo va y los demás esperan en cola', async () => {
+    it('mientras se comprueban, cada pack en curso dice por qué capítulo va', async () => {
       m(seguirProgreso).mockImplementation((_tipo, _coincide, pedir) => { pedir(); return () => {} })
-      m(temporada.getSeasonPlanProgress).mockResolvedValue({ done: 12, total: 38 } as never)
+      m(temporada.getSeasonPlanProgress).mockImplementation(async id => (
+        id === 31 ? { done: 12, total: 38 } : { done: 3, total: 10 }) as never)
       const primera = diferida<unknown>()
+      const segunda = diferida<unknown>()
       m(subidas.runUploadChecks).mockImplementation(async (id, alcance) => (alcance === 'environment'
-        ? ENTORNO : id === 31 ? primera.promesa : { ...LISTO, nombre: 'Serie (2020) S02 1080p WEB-DL-GRP' }) as never)
+        ? ENTORNO : id === 31 ? primera.promesa : segunda.promesa) as never)
       await alResumen()
-      await esperar(() => texto().includes('capítulo 13 de 38'))
+      await esperar(() => texto().includes('capítulo 13 de 38') && texto().includes('capítulo 4 de 10'))
       expect(lista()).toEqual([
         'Serie (2021) - Temporada 1 | Calculando el nombre… capítulo 13 de 38',
-        'Serie (2021) - Temporada 2 | En cola',
+        'Serie (2021) - Temporada 2 | Calculando el nombre… capítulo 4 de 10',
       ])
+      // La segunda acaba antes: su nombre sale ya, y la primera sigue con su cuenta.
+      await act(async () => { segunda.resolver({ ...LISTO, nombre: 'Serie (2020) S02 1080p WEB-DL-GRP' }) })
+      await esperar(() => lista()[1] === 'Serie (2021) - Temporada 2 | Serie (2020) S02 1080p WEB-DL-GRP')
+      expect(lista()[0]).toBe('Serie (2021) - Temporada 1 | Calculando el nombre… capítulo 13 de 38')
       await act(async () => { primera.resolver({ ...LISTO, nombre: 'Serie (2020) S01 1080p WEB-DL-GRP' }) })
       await esperar(() => texto().includes('✓ Todo listo: 2 temporadas'))
-      expect(lista()[1]).toBe('Serie (2021) - Temporada 2 | Serie (2020) S02 1080p WEB-DL-GRP')
+    })
+
+    it('se comprueban de tres en tres: la cuarta espera en cola hasta que acaba una', async () => {
+      const T3 = elemento({ id: 33, item_type: 'season', title: 'Serie - Temporada 3', season_number: 3, parent_id: 30 })
+      const T4 = elemento({ id: 34, item_type: 'season', title: 'Serie - Temporada 4', season_number: 4, parent_id: 30 })
+      m(biblioteca.getLibrary).mockResolvedValue({ items: [T1, T2, T3, T4], total: 4 } as never)
+      const pendientes = new Map([31, 32, 33, 34].map(id => [id, diferida<unknown>()]))
+      m(subidas.runUploadChecks).mockImplementation(async (id, alcance) => (
+        alcance === 'environment' ? ENTORNO : pendientes.get(id)!.promesa) as never)
+      const enMarcha = () => m(subidas.runUploadChecks).mock.calls.filter(c => c[1] === 'content').map(c => c[0])
+      await abrir(SERIE, { preselect: { season: 1 } })
+      await pulsar(await esperar(() => boton('Temporada 2')))
+      await pulsar(boton('Temporada 3'))
+      await pulsar(boton('Temporada 4'))
+      await pulsar(boton('Continuar'))
+      await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
+      await pulsar(boton('Continuar'))
+      await esperar(() => enMarcha().length === 3)
+      expect(enMarcha()).toEqual([31, 32, 33])
+      expect(lista().map(l => l.endsWith('En cola'))).toEqual([false, false, false, true])
+
+      await act(async () => { pendientes.get(32)!.resolver({ ...LISTO, nombre: 'Pack 32' }) })
+      await esperar(() => enMarcha().length === 4)
+      expect(lista().map(l => l.endsWith('En cola'))).toEqual([false, false, false, false])
+      await act(async () => { for (const id of [31, 33, 34]) pendientes.get(id)!.resolver({ ...LISTO, nombre: `Pack ${id}` }) })
+      await esperar(() => texto().includes('✓ Todo listo: 4 temporadas'))
     })
 
     it('un progreso ya completo es del plan anterior de esa temporada: no se enseña', async () => {
@@ -1833,21 +1903,22 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
       m(subidas.runUploadChecks).mockImplementation(async (id, alcance) => (alcance === 'environment'
         ? ENTORNO : id === 31 ? primera.promesa : LISTO) as never)
       await alResumen()
-      await esperar(() => lista()[1]?.endsWith('En cola'))
+      await esperar(() => m(temporada.getSeasonPlanProgress).mock.calls.some(c => c[0] === 31) && lista().length === 2)
       expect(lista()[0]).toBe('Serie (2021) - Temporada 1 | Calculando el nombre…')
       await act(async () => { primera.resolver(LISTO) })
     })
 
-    it('al volver atrás con un pack a medio comprobar se deja de seguir su progreso', async () => {
+    it('al volver atrás con packs a medio comprobar se deja de seguir su progreso', async () => {
       const parar = vi.fn()
-      m(seguirProgreso).mockImplementation(() => parar)
+      m(seguirProgreso).mockImplementation(() => () => parar())
       m(subidas.runUploadChecks).mockImplementation(async (_id, alcance) => (
         alcance === 'environment' ? ENTORNO : new Promise(() => {})) as never)
       await alResumen()
-      await esperar(() => lista()[1]?.endsWith('En cola'))
+      await esperar(() => lista().length === 2 && lista().every(l => l.endsWith('Calculando el nombre…')))
       parar.mockClear()
       await pulsar(boton('← Volver'))
-      expect(parar).toHaveBeenCalledTimes(1)
+      // Los dos que estaban en marcha.
+      expect(parar).toHaveBeenCalledTimes(2)
     })
 
     it('si una comprobación no llega, las que faltan dicen que se quedaron sin comprobar', async () => {
@@ -1976,10 +2047,7 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
 
       it('al acabar de encolar dice cuántas se encolaron de verdad, no «encolada» sin más', async () => {
         m(subidas.runUploadChecks).mockImplementation(async (_id, alcance) => (alcance === 'environment' ? ENTORNO : LISTO) as never)
-        m(subidas.queueUpload).mockImplementation(async id => {
-          if (id === 32) throw new Error('sin red')
-          return { status: 'queued', job: { id: 900 } } as never
-        })
+        m(subidas.queueTanda).mockImplementation(tandaEncolada(id => (id === 32 ? 'Ya hay una subida en curso.' : undefined)))
         onAvance.mockClear()
         await abrir(SERIE, { preselect: { season: 1 }, onAvance })
         await pulsar(await esperar(() => boton('Temporada 2')))
@@ -2095,6 +2163,11 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
         'Serie (2021) - S01E01 | Serie WEB-DL [G21]',
         'Serie (2021) - S01E02 | Sin nombre: este elemento no se podrá subir',
       ])
+      // Y no se encola: la fila ya decía que no se subiría.
+      await pulsar(await esperar(() => (boton('Subir todos')?.disabled === false ? boton('Subir todos') : undefined)))
+      await esperar(() => texto().includes('1 de 2 capítulo(s) encolado(s)'))
+      expect(tandaEnviada().ids).toEqual([21])
+      expect(texto()).toContain('✗ Serie (2021) - S01E02: No se pudo calcular su nombre.')
     })
   })
 })
@@ -2198,9 +2271,12 @@ describe('varios trackers con clave: el paso «Contenido» mira las normas de ca
     expect(document.querySelectorAll('.asist-tabla-tanda tbody tr')[1].textContent).toContain('Solo a Milnueve')
     expect(document.querySelectorAll('.asist-tabla-tanda tbody tr')[0].textContent).not.toContain('Solo a')
 
+    m(subidas.queueTanda).mockImplementation(
+      tandaEncolada((id, tracker) => (id === 32 && tracker === 'emu' ? 'eMuwarez no lo admite.' : undefined)))
     await pulsar(boton('Subir todas a eMuwarez y Milnueve'))
     await esperar(() => texto().includes('3 de 4 subida(s) encolada(s)'))
-    expect(m(subidas.queueUpload).mock.calls.map(c => [c[0], c[8]])).toEqual([[31, undefined], [31, 'mnv'], [32, 'mnv']])
+    const { ids, trackers } = tandaEnviada()
+    expect([ids, trackers]).toEqual([[31, 32], ['emu', 'mnv']])
     expect(texto()).toContain('✗ Serie - Temporada 2 (eMuwarez): eMuwarez no lo admite.')
   })
 

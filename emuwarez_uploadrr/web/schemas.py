@@ -5,7 +5,7 @@ import re
 from typing import Any, Dict, Literal, Optional
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from ..services.lotes import MAX_ELEMENTOS_LOTE, PATRON_LOTE_ID
+from ..services.lotes import MAX_ELEMENTOS_LOTE, MAX_ELEMENTOS_TANDA, PATRON_LOTE_ID
 
 
 # ---------------------------------------------------------------------------
@@ -1566,6 +1566,25 @@ class UploadLoteBody(BaseModel):
     elementos: list[UploadLoteElemento] = Field(min_length=1, max_length=MAX_ELEMENTOS_LOTE)
     # A qué trackers, en orden (eMuwarez primero): una subida por elemento y tracker. Las `checks` son las del primero.
     trackers: list[str] = Field(default=["emu"], min_length=1, max_length=8)
+
+
+class UploadTandaElemento(UploadLoteElemento):
+    """Un elemento de una tanda del asistente: el de un lote y, si es un pack, lo editado a mano en «Nombre y
+    pistas» (como en UploadQueueBody)."""
+    source: Optional[str] = None
+    tag: Optional[str] = None
+    title: Optional[str] = None
+    idiomas: Optional[Dict[str, str]] = None
+
+
+class UploadTandaBody(BaseModel):
+    """«Subir todas» del asistente: la tanda entera en una petición, para que encolarla no dependa del navegador."""
+    elementos: list[UploadTandaElemento] = Field(min_length=1, max_length=MAX_ELEMENTOS_TANDA)
+    trackers: list[str] = Field(default=["emu"], min_length=1, max_length=8)
+    # Las marcas del Resumen y la descripción propia, para todas las subidas de la tanda (como en UploadQueueBody).
+    anonimo: Optional[bool] = None
+    personal_release: Optional[bool] = None
+    descripcion: Optional[str] = Field(None, max_length=30000)
 
 
 class UploadLoteResultado(BaseModel):

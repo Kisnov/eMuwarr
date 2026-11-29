@@ -200,18 +200,16 @@ la subida va sin él y el aviso «Falta el trailer» manda a editarla a mano en 
 ## Por hacer: el asistente de subida como pantalla (pedido el 27/11)
 
 El asistente ya es una pantalla (`/subir/<id>`): sigue montada al cambiar de sección, el menú ofrece volver a la
-«Subida en preparación» y una tanda enseña todas sus temporadas en una lista que elige cuál se edita o de cuál se ven
-las comprobaciones. Solo hay una subida en preparación a la vez; recargar la pestaña conserva el contenido y la
-petición, no lo editado. Queda:
+«Subida en preparación» y dice cómo va, y una tanda enseña todas sus temporadas o capítulos en una lista que elige cuál
+se edita o de cuál se ven las comprobaciones. Solo hay una subida en preparación a la vez; recargar la pestaña conserva
+el contenido y la petición, no lo editado. «Subir todas» manda la tanda entera al servidor en una petición
+(`POST /uploads/tanda`, como un lote): se encola aunque se deje la pantalla o se recargue. Las comprobaciones de una
+tanda van de tres en tres. Queda:
 
 - Medir en el NAS una tanda real (Detective Conan, 31 temporadas): el cálculo ya no se repite (planes, lecturas de
-  MediaInfo, conexiones y TMDb: `tests/test_tanda_rapida.py`), pero la primera pasada sigue leyendo cada fichero una
-  vez con MediaInfo y va temporada a temporada, y cuánto tarda eso con ficheros reales solo se mide allí. Según salga,
-  comprobar las temporadas de una tanda de tres en tres en lugar de en serie.
-- Que «Subir todas» no dependa de que la pantalla siga montada: si se deja por otra subida o se recarga la pestaña
-  mientras encola, el bucle del navegador se corta. (El menú ya dice cómo va la subida y la campana avisa si las
-  comprobaciones terminan mientras se mira otra sección.)
-- En una tanda de capítulos el paso «Nombre y pistas» aún los recorre con un desplegable.
+  MediaInfo, conexiones y TMDb: `tests/test_tanda_rapida.py`) y las temporadas se comprueban de tres en tres, pero la
+  primera pasada sigue leyendo cada fichero una vez con MediaInfo, y cuánto tarda eso con ficheros reales (y si tres a
+  la vez ayuda o estorba en discos de plato) solo se mide allí: el número es `A_LA_VEZ` en `useComprobaciones.ts`.
 - La tabla de una tanda con el Source y el Tag editables en cada fila, si hace falta: hoy se edita la temporada
   elegida y «Usar este Source y Tag en todas» lleva lo suyo a las demás.
 

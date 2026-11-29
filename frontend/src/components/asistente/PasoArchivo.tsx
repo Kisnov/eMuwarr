@@ -8,6 +8,7 @@ import { FitText } from '../FitText'
 import { IconoAviso } from '../Iconos'
 import { SourceComparisonModal } from '../SourceComparisonModal'
 import { FIELD_INFO, INTERNAL_TITLE_LABEL } from './constantes'
+import { ListaTanda } from './ListaTanda'
 import { MediaInfoTable } from './MediaInfoTable'
 import { AvisoSubidaExistente, BotonComparacionSource, CampoTag, DatosDerivados, FieldLabel, GeneratingHint, MarcoPaso, TableLoadingSpinner } from './piezas'
 import { Pestanas, type Pestana } from './Pestanas'
@@ -17,7 +18,7 @@ import type { Asistente, PestanaArchivo } from './useAsistente'
 export function PasoArchivo({ a }: { a: Asistente }) {
   const idCampo = useId()
   const {
-    seleccion, targetId, episodeQueue, episodes, needsSelection, existingJob, existingJobBlocking,
+    seleccion, targetId, episodeQueue, episodes, batchItemTitle, needsSelection, existingJob, existingJobBlocking,
     episodePrepping, episodePrepIndex, loading, error, reintentarNomenclatura,
     fields, setField, titleOptions, titleWarning, sources, providers, opcionesTag, detectingProvider,
     sourceRequiresProvider, sourceWarning, avisoSource, audioWarning, preview,
@@ -128,23 +129,17 @@ export function PasoArchivo({ a }: { a: Asistente }) {
         </button>
       </>}
     >
+      <div className={episodeQueue.length > 1 ? 'asist-tanda' : undefined}>
       {episodeQueue.length > 1 && (
-        <div className="asist-selector-fila">
-          <select
-            className="form-input form-select asist-select-auto"
-            aria-label="Capítulo"
-            value={targetId ?? ''} onChange={e => cambiarElemento(Number(e.target.value))}
-            disabled={episodePrepping}
-          >
-            {/* Canonical "Serie (Año) - SxxExx", same format the rest
-                of the app uses for an episode. */}
-            {episodeQueue.map(id => {
-              const ep = episodes.find(x => x.id === id)
-              return <option key={id} value={id}>{ep ? listDisplayTitle(ep) : id}</option>
-            })}
-          </select>
-        </div>
+        <aside className="detail-card asist-panel asist-tanda-lista">
+          <h3 className="asist-panel-titulo">{episodeQueue.length} capítulos</h3>
+          <ListaTanda
+            etiqueta="Capítulos de la tanda" ids={episodeQueue} actual={targetId} titulo={batchItemTitle}
+            onElegir={cambiarElemento} deshabilitada={episodePrepping}
+          />
+        </aside>
       )}
+      <div className="asist-tanda-detalle">
       <AvisoSubidaExistente job={existingJob} bloquea={existingJobBlocking} />
       {episodePrepping && (
         <div className="asist-espera">
@@ -259,6 +254,8 @@ export function PasoArchivo({ a }: { a: Asistente }) {
           </Pestanas>
         </>
       )}
+      </div>
+      </div>
       {/* Fuera de las pestañas: se abre igual desde el botón de Source (Nomenclatura) que desde MediaInfo. */}
       {showSourceCompare && sourceComparison && (
         <SourceComparisonModal

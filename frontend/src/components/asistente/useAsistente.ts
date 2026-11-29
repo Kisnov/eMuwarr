@@ -12,10 +12,12 @@ import {
   applyTrackRemux,
 } from '../../api/nomenclature'
 import {
-  queueUpload, getExistingJobForItem, runUploadChecks, fetchReglasTracker, fetchElegibilidad,
+  queueUpload, queueTanda, getExistingJobForItem, runUploadChecks, fetchReglasTracker, fetchElegibilidad,
   type OpcionesTracker, type ReglasDeTracker, type ElegibilidadSubida, type ReglasConNombre,
+  type ElementoTanda, type LoteEncolado, type UploadChecksResult,
 } from '../../api/uploads'
-import { nuevoLoteId } from '../../utils/lote'
+import { ApiClientError } from '../../api/client'
+import { motivosDelRechazo } from '../../utils/lote'
 import { getLibrary, getMediaInfoReport, suggestProvider } from '../../api/library'
 import type { MediaInfoReport } from '../../api/library'
 import {
@@ -135,7 +137,6 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   const [sharedTitle, setSharedTitle] = useState<string | null>(null)
   // "Subir todas" (multi-season) batch state.
   const [batchPhase, setBatchPhase] = useState<'idle' | 'processing' | 'done'>('idle')
-  const [batchIndex, setBatchIndex] = useState(0)
   const [batchResults, setBatchResults] = useState<{ seasonId: number; title: string; status: 'queued' | 'failed'; reason?: string }[]>([])
 
   // targetId (el elemento sobre el que corre la nomenclatura: una película o
@@ -384,7 +385,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     return row ? listDisplayTitle(row) : `#${id}`
   }
   const {
-    batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex, batchProgreso, batchViewId, setBatchViewId,
+    batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex, batchEnCurso, batchProgreso, batchViewId, setBatchViewId,
     batchChecksError, repetir: repetirComprobacionesTanda, mergedChecksFor, olvidar: olvidarComprobacionesTanda,
   } = useComprobacionesTanda({
     step, batchQueue, batchPhase, proveedorElegido, tracker: trackerPrincipal, trackerDe, sonPacks: !batchIsEpisodes,
@@ -1173,35 +1174,47 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     }
   }
 
-  // Una subida de la tanda por cada tracker elegido, en su orden, con lo que salió de cada una en `results` (con el
-  // nombre del tracker si son varios). Lo que un tracker no admite no se le manda, y dice por qué.
-  const encolarEnCadaTracker = async (
-    seasonId: number, title: string, results: typeof batchResults,
-    encolar: (tracker: string[]) => ReturnType<typeof queueUpload>,
+  // «Subir todas»: la tanda entera va al servidor en una petición (POST /uploads/tanda), que la encola aunque se deje
+  // esta pantalla o se recargue la pestaña. `fallos`: lo que no se manda, con su motivo. Lo que un tracker no admite lo
+  // salta el servidor, y dice por qué.
+  const encolarTanda = async (
+    cola: readonly number[], tituloDe: (id: number) => string, elementos: ElementoTanda[], fallos: Map<number, string>,
   ) => {
-    for (const { id, nombre } of destinos) {
-      const titulo = destinos.length > 1 ? `${title} (${nombre})` : title
-      // Sin idiomas elegidos a mano: /upload/elegibilidad no los ve, y con ellos deciden el servidor y el plan del pack.
-      const noLoAdmite = !idiomasParaServidor(idiomasPorTemporada.get(seasonId))
-        && reglasDe(seasonId)?.find(r => r.tracker === id && !r.permitido)
-      if (noLoAdmite) { results.push({ seasonId, title: titulo, status: 'failed', reason: noLoAdmite.motivo }); continue }
+    let respuesta: LoteEncolado | null = null
+    if (elementos.length) {
       try {
-        const r = await encolar(id === 'emu' ? [] : [id])
-        results.push(r.status !== 'queued' || !r.job?.id
-          ? { seasonId, title: titulo, status: 'failed', reason: (r.errors || []).join(' ') || 'No se pudo encolar' }
-          : { seasonId, title: titulo, status: 'queued' })
+        respuesta = await queueTanda(elementos, destinos.map(d => d.id), opcionesTracker, plantilla.current)
       } catch (e: unknown) {
-        results.push({ seasonId, title: titulo, status: 'failed', reason: e instanceof Error ? e.message : 'Error inesperado' })
+        // Un error del servidor (4xx, 5xx) dice por qué. Sin respuesta, o con una que no se pudo leer, no se sabe si
+        // llegó: si llegó, el servidor las encola igual.
+        const motivo = e instanceof ApiClientError && e.status >= 400
+          ? motivosDelRechazo(e).join(' ')
+          : `${(e instanceof Error ? e.message : 'Error inesperado').replace(/\.$/, '')}. Mira en Subidas si se han encolado antes de repetirlo.`
+        for (const el of elementos) fallos.set(el.item_id, motivo)
       }
     }
+    const results: typeof batchResults = []
+    for (const id of cola) {
+      const title = tituloDe(id)
+      const fallo = fallos.get(id)
+      if (fallo !== undefined) { results.push({ seasonId: id, title, status: 'failed', reason: fallo }); continue }
+      for (const r of respuesta?.resultados.filter(x => x.item_id === id) ?? []) {
+        const nombre = destinos.find(d => d.id === r.tracker)?.nombre
+        const titulo = destinos.length > 1 && nombre ? `${title} (${nombre})` : title
+        results.push(r.status === 'queued'
+          ? { seasonId: id, title: titulo, status: 'queued' }
+          : { seasonId: id, title: titulo, status: 'failed', reason: r.errors.join(' ') || 'No se pudo encolar' })
+      }
+    }
+    setBatchResults(results)
+    setBatchPhase('done')
   }
 
-  // Multi-season "Subir todas": checks + queues each chosen season in turn,
-  // using whichever season is still active in `fields` for its own edits and
-  // ajustesPorId for every other one already reviewed via the
-  // dropdown. A season that fails its own check is skipped (not counted,
-  // reason recorded) — the rest still go through, per explicit confirmation
-  // this shouldn't block on one bad season.
+  const motivoDe = (checks: UploadChecksResult) =>
+    checks.checks.find(c => c.status === 'fail')?.message || 'Alguna comprobación falló'
+
+  // Varias temporadas: cada una con lo editado a mano (la que está en `fields` y las ya repasadas en la lista). La que
+  // no pasa sus comprobaciones se salta con su motivo y el resto sigue.
   const uploadAllSeasons = async () => {
     const overridesMap = conAjustes(ajustesPorId, targetId, camposDe.current, ajustesDeFields())
     // Título is a property of the SERIES, and every season in this batch
@@ -1216,41 +1229,34 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       }
     }
 
-    setBatchPhase('processing'); setBatchIndex(0); setBatchResults([])
-    // Un lote por tanda: Subidas agrupa estas temporadas y deja filtrarlas juntas.
-    const loteId = nuevoLoteId()
-    const results: typeof batchResults = []
-    for (let i = 0; i < seasonQueue.length; i++) {
-      const seasonId = seasonQueue[i]
-      setBatchIndex(i)
+    setBatchPhase('processing'); setBatchResults([])
+    const elementos: ElementoTanda[] = []
+    const fallos = new Map<number, string>()
+    for (const seasonId of seasonQueue) {
       const s = seasons.find(x => x.id === seasonId)
-      const title = s?.title || `Temporada ${s?.season_number ?? seasonId}`
       try {
         // Ya comprobado al entrar en el paso 2: el contenido de cada
         // temporada una vez, y el entorno una sola vez para toda la tanda. Si
         // por lo que sea no está cacheado, se hace la pasada completa.
-        const checksResult = mergedChecksFor(seasonId) ?? await runUploadChecks(seasonId, undefined, proveedorParaServidor(proveedorElegido, seasonId), undefined, trackerDe(seasonId))
-        if (!checksResult.ready) {
-          const reason = checksResult.checks.find(c => c.status === 'fail')?.message || 'Alguna comprobación falló'
-          results.push({ seasonId, title, status: 'failed', reason })
-          continue
-        }
-        await encolarEnCadaTracker(seasonId, title, results, tracker => queueUpload(seasonId, undefined, checksResult, null, ajustesDeTemporada(overridesMap.get(seasonId), proveedorElegido, seasonId, idiomasPorTemporada.get(seasonId)), s && peticionCubre(preselect, s) ? requestId : undefined, loteId, opcionesTracker, tracker[0], plantilla.current))
+        const checks = mergedChecksFor(seasonId) ?? await runUploadChecks(seasonId, undefined, proveedorParaServidor(proveedorElegido, seasonId), undefined, trackerDe(seasonId))
+        if (!checks.ready) { fallos.set(seasonId, motivoDe(checks)); continue }
+        elementos.push({
+          item_id: seasonId, checks, request_item_id: s && peticionCubre(preselect, s) ? requestId : undefined,
+          ...ajustesDeTemporada(overridesMap.get(seasonId), proveedorElegido, seasonId, idiomasPorTemporada.get(seasonId)),
+        })
       } catch (e: unknown) {
-        results.push({ seasonId, title, status: 'failed', reason: e instanceof Error ? e.message : 'Error inesperado' })
+        fallos.set(seasonId, e instanceof Error ? e.message : 'Error inesperado')
       }
     }
-    setBatchResults(results)
-    setBatchPhase('done')
+    await encolarTanda(seasonQueue, id => {
+      const s = seasons.find(x => x.id === id)
+      return s?.title || `Temporada ${s?.season_number ?? id}`
+    }, elementos, fallos)
   }
 
-  // Multi-episode "Subir todos": same shape as uploadAllSeasons, but an episode
-  // carries its Título in its OWN nomenclature proposal (a season has none,
-  // which is why that one travels as an override instead). And the save
-  // endpoint rebuilds the whole proposal from what it's given rather than
-  // merging, so each episode's current fields have to be read first and sent
-  // back with the title swapped in — sending just the title would blank
-  // everything else.
+  // Varios capítulos: como las temporadas, pero un capítulo lleva su Título en su PROPIA propuesta de nomenclatura.
+  // El servidor la rehace entera con lo que recibe (no mezcla), así que viaja el juego completo de campos del capítulo
+  // con lo cambiado encima (`campos`): mandar solo el título vaciaría el resto.
   const uploadAllEpisodes = async () => {
     const overridesMap = conAjustes(ajustesPorId, targetId, camposDe.current, ajustesDeFields())
     // Título belongs to the SERIES, so the pick applies to every episode in the
@@ -1262,51 +1268,40 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       }
     }
 
-    setBatchPhase('processing'); setBatchIndex(0); setBatchResults([])
-    // Un lote por tanda, como en las temporadas.
-    const loteId = nuevoLoteId()
-    const results: typeof batchResults = []
-    for (let i = 0; i < episodeQueue.length; i++) {
-      const episodeId = episodeQueue[i]
-      setBatchIndex(i)
+    setBatchPhase('processing'); setBatchResults([])
+    const elementos: ElementoTanda[] = []
+    const fallos = new Map<number, string>()
+    for (const episodeId of episodeQueue) {
       const ep = episodes.find(x => x.id === episodeId)
-      const title = ep ? listDisplayTitle(ep) : `Capítulo ${episodeId}`
       try {
         const ov = overridesMap.get(episodeId)
-        // Straight from the cache the step-1 pass already built — the save
-        // endpoint rebuilds the whole proposal from what it's given rather
-        // than merging, so it needs the episode's full field set, not just
-        // the overridden bits.
         const current = episodeFieldsById.get(episodeId) ?? (ov ? await getNomenclatureFields(episodeId) : undefined)
         // Sin nomenclatura no hay nombre que subir, aunque sus comprobaciones pasen.
-        if (current?.blocked) {
-          results.push({ seasonId: episodeId, title, status: 'failed', reason: current.error || 'No se puede generar la nomenclatura.' })
-          continue
-        }
-        if (ov && current) {
-          await saveNomenclatureFields(episodeId, {
+        if (current?.blocked) { fallos.set(episodeId, current.error || 'No se puede generar la nomenclatura.'); continue }
+        // Ni sin el nombre que el Resumen no pudo calcular: su fila ya dice que no se subirá.
+        if (nombresTanda.get(episodeId) === null) { fallos.set(episodeId, 'No se pudo calcular su nombre.'); continue }
+        // Igual que las temporadas: se reutiliza lo comprobado al entrar en
+        // el paso 2 en vez de repetir las 4 de entorno por cada capítulo.
+        const checks = mergedChecksFor(episodeId) ?? await runUploadChecks(episodeId, undefined, undefined, undefined, trackerDe(episodeId))
+        if (!checks.ready) { fallos.set(episodeId, motivoDe(checks)); continue }
+        elementos.push({
+          item_id: episodeId, checks, request_item_id: ep && peticionCubre(preselect, ep) ? requestId : undefined,
+          ...(ov && current ? { campos: {
             ...(current.fields || {}),
             ...(ov.source !== undefined && ov.source !== null ? { source: ov.source } : {}),
             ...(ov.provider !== undefined && ov.provider !== null ? { provider: ov.provider } : {}),
             ...(ov.tag != null ? { tag: ov.tag } : {}),
             ...(ov.title ? { title: ov.title } : {}),
-          })
-        }
-        // Igual que las temporadas: se reutiliza lo comprobado al entrar en
-        // el paso 2 en vez de repetir las 4 de entorno por cada capítulo.
-        const checksResult = mergedChecksFor(episodeId) ?? await runUploadChecks(episodeId, undefined, undefined, undefined, trackerDe(episodeId))
-        if (!checksResult.ready) {
-          const reason = checksResult.checks.find(c => c.status === 'fail')?.message || 'Alguna comprobación falló'
-          results.push({ seasonId: episodeId, title, status: 'failed', reason })
-          continue
-        }
-        await encolarEnCadaTracker(episodeId, title, results, tracker => queueUpload(episodeId, undefined, checksResult, null, undefined, ep && peticionCubre(preselect, ep) ? requestId : undefined, loteId, opcionesTracker, tracker[0], plantilla.current))
+          } } : {}),
+        })
       } catch (e: unknown) {
-        results.push({ seasonId: episodeId, title, status: 'failed', reason: e instanceof Error ? e.message : 'Error inesperado' })
+        fallos.set(episodeId, e instanceof Error ? e.message : 'Error inesperado')
       }
     }
-    setBatchResults(results)
-    setBatchPhase('done')
+    await encolarTanda(episodeQueue, id => {
+      const ep = episodes.find(x => x.id === id)
+      return ep ? listDisplayTitle(ep) : `Capítulo ${id}`
+    }, elementos, fallos)
   }
 
   // Just the single pack torrent name (season level): the live recompute
@@ -1336,8 +1331,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     anonimoMarcado, personalReleaseMarcado, marcasMixtas, elegirAnonimo, elegirPersonalRelease, opcionesTracker,
     trackersParaSubir, trackersElegidos, elegirTracker, destinos, destinoSubida, reglas, reglasDe,
     descripcion, escribirDescripcion, descripcionPorTracker, descripcionPropia, editarDescripcionDe,
-    batchQueue, batchIsEpisodes, batchItemTitle, batchPhase, batchIndex, batchResults,
-    batchViewId, setBatchViewId, batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex, batchProgreso,
+    batchQueue, batchIsEpisodes, batchItemTitle, batchPhase, batchResults,
+    batchViewId, setBatchViewId, batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex, batchEnCurso, batchProgreso,
     batchChecksError, repetirComprobacionesTanda, uploadAllSeasons, uploadAllEpisodes, nombresTanda,
     // Cerrar
     cerrarModal, estadoParaLaSesion, confirmandoCierre, setConfirmandoCierre, aplicarATodas, editarElemento,
