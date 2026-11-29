@@ -606,15 +606,32 @@ async def edit_torrent(
         raise
 
 
+# Los vídeos que TorrentMaker mete en el torrent de una carpeta (_get_filters): lo demás (nfo, subtítulos) no cuenta.
+_VIDEOS_DEL_TORRENT = {".mkv", ".mp4", ".ts"}
+
+
+def _video_de_mas(carpeta: Path, en_torrent: set) -> Optional[str]:
+    """Un vídeo de la carpeta que el torrent no lleva (un capítulo que llegó después), o None."""
+    for p in sorted(carpeta.rglob("*")):
+        relativo = p.relative_to(carpeta).as_posix()
+        if (p.is_file() and p.suffix.lower() in _VIDEOS_DEL_TORRENT and "sample" not in p.name.lower()
+                and not p.name.startswith("._") and relativo not in en_torrent):
+            return relativo
+    return None
+
+
 def fichero_distinto(torrent_path: Path, contenido: Path) -> Optional[str]:
-    """El primer fichero del torrent que falta en contenido o tiene otro tamaño (relativo a su raíz), o None.
-    Un torrent de un solo fichero contra una carpeta (la de un pack de un solo capítulo) lo busca dentro, como qBittorrent."""
+    """El primer fichero del torrent que falta en contenido o tiene otro tamaño (relativo a su raíz), o un vídeo de
+    contenido que el torrent no lleva, o None. Un torrent de un solo fichero contra una carpeta (la de un pack de un solo
+    capítulo) lo busca dentro, como qBittorrent."""
     try:
         info = Torrent.read(torrent_path, validate=False).metainfo["info"]
         if "length" in info:  # un solo fichero
             fichero = contenido / info["name"] if contenido.is_dir() else contenido
             iguales = fichero.is_file() and fichero.name == info["name"] and fichero.stat().st_size == info["length"]
-            return None if iguales else info["name"]
+            if not iguales:
+                return info["name"]
+            return _video_de_mas(contenido, {info["name"]}) if contenido.is_dir() else None
         if contenido.name != info["name"]:  # la raíz del torrent es parte de la ruta en qBittorrent
             return info["name"]
         for fichero in info["files"]:
@@ -622,9 +639,9 @@ def fichero_distinto(torrent_path: Path, contenido: Path) -> Optional[str]:
             local = contenido / relativo
             if not local.is_file() or local.stat().st_size != fichero["length"]:
                 return relativo.as_posix()
+        return _video_de_mas(contenido, {Path(*f["path"]).as_posix() for f in info["files"]})
     except Exception as e:
         return f"el .torrent ({type(e).__name__})"
-    return None
 
 
 def _base_torrent_valido(torrent_path: Path) -> bool:

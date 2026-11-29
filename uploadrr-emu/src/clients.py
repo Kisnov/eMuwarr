@@ -523,7 +523,11 @@ class Clients:
             if segundo:
                 await asyncio.sleep(1)
             info = qbt_client.torrents_info(torrent_hashes=infohash)
-            motivo = ESTADOS_SIN_FICHEROS.get(info[0].get("state", "")) if info else None
+            if not info:
+                console.print("[red]El torrent ha desaparecido de qBittorrent mientras se miraba su estado")
+                self.cliente_info["motivo"] = "no_confirmado"
+                return False
+            motivo = ESTADOS_SIN_FICHEROS.get(info[0].get("state", ""))
             if motivo:
                 ruta = info[0].get("content_path") or info[0].get("save_path") or path_str
                 console.print(f"[red]qBittorrent no puede leer los ficheros del torrent ({info[0]['state']}) en {ruta}")

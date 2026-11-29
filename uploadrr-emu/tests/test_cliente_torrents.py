@@ -364,3 +364,14 @@ def test_un_pack_de_un_solo_capitulo_si_llega_al_cliente(qbit, tmp_path):
     meta["path"] = str(carpeta)
     c = clients.Clients(config=config)
     assert asyncio.run(c.add_to_client(meta, "EMU")) is True and len(Qbit.anadidos) == 1
+
+
+def test_si_desaparece_mientras_se_mira_no_se_da_por_anadido(qbit, monkeypatch, capsys):
+    consultas = iter([[{"hash": "a", "state": "stalledUP"}]] * 3 + [[]] * 10)
+
+    def torrents_info(self, torrent_hashes):
+        return next(consultas) if Qbit.anadidos else []
+
+    monkeypatch.setattr(Qbit, "torrents_info", torrents_info)
+    assert qbit() is False and qbit.cliente_info["motivo"] == "no_confirmado"
+    assert "Added to:" not in capsys.readouterr().out

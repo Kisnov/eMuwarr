@@ -418,6 +418,31 @@ def test_fichero_distinto_con_un_solo_fichero_en_una_carpeta(tmp_path):
     assert torrentman.fichero_distinto(tmp_path / "t.torrent", carpeta) == "Serie.S01E01.mkv"
 
 
+def test_un_capitulo_que_llega_despues_no_reutiliza_el_torrent_del_pack(tmp_path):
+    """El torrent solo comprobaba sus ficheros: E03 en la carpeta y no en el torrent pasaba por bueno."""
+    pack = tmp_path / "Serie.S01"
+    pack.mkdir()
+    for n in (1, 2):
+        (pack / f"Serie.S01E0{n}.mkv").write_bytes(b"x" * 100)
+    (pack / "Serie.S01.nfo").write_text("nfo")
+    _torrent_valido(tmp_path / "t.torrent", pack)
+    (pack / "Serie.S01.sample.mkv").write_bytes(b"s")  # lo que TorrentMaker deja fuera no cuenta
+    (pack / "._Serie.S01E01.mkv").write_bytes(b"m")
+    (pack / "Serie.S01E01.srt").write_text("sub")
+    assert torrentman.fichero_distinto(tmp_path / "t.torrent", pack) is None
+    (pack / "Serie.S01E03.mkv").write_bytes(b"x" * 100)
+    assert torrentman.fichero_distinto(tmp_path / "t.torrent", pack) == "Serie.S01E03.mkv"
+
+
+def test_un_segundo_video_junto_al_unico_del_torrent_tampoco_coincide(tmp_path):
+    carpeta = tmp_path / "Serie.S01"
+    carpeta.mkdir()
+    (carpeta / "Serie.S01E01.mkv").write_bytes(b"x" * 100)
+    _torrent_valido(tmp_path / "t.torrent", carpeta / "Serie.S01E01.mkv")
+    (carpeta / "Serie.S01E02.mkv").write_bytes(b"x" * 100)
+    assert torrentman.fichero_distinto(tmp_path / "t.torrent", carpeta) == "Serie.S01E02.mkv"
+
+
 def test_rehash_rehace_aunque_este_marcado(torrents):
     contenido, base, torrent = torrents
     _torrent_valido(torrent, contenido)
