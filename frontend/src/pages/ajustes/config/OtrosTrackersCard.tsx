@@ -1,11 +1,14 @@
-import { Campo, EstadoSecreto } from '../Campo'
+import { testTrackerConnection } from '../../../api/integrationTests'
+import { usePrueba } from '../../../hooks/usePrueba'
+import { Campo, EstadoSecreto, ResultadoPrueba } from '../Campo'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
 import { alternar, OTROS_TRACKERS, type ConfigForm } from './useConfigForm'
 import { LogoTracker } from '../../../components/LogoTracker'
 
 // Las claves de los otros trackers (fase B del plan multitracker). Opcionales: sin clave no se sube a ese tracker.
-// No se prueban al guardar; una clave mala sale en el registro de la primera subida.
-function ClaveTracker({ nombre, configurado, enmascarado, valor, setValor, quitar, setQuitar }: {
+// No se prueban al guardar; «Probar conexión» prueba la escrita sin guardarla (o la guardada, si no hay otra).
+function ClaveTracker({ id, nombre, configurado, enmascarado, valor, setValor, quitar, setQuitar }: {
+  id: string
   nombre: string
   configurado?: boolean
   enmascarado?: string | null
@@ -14,31 +17,43 @@ function ClaveTracker({ nombre, configurado, enmascarado, valor, setValor, quita
   quitar: boolean
   setQuitar: (f: (q: boolean) => boolean) => void
 }) {
+  const clave = valor.trim()
+  const prueba = usePrueba(JSON.stringify([clave, quitar]), id)
+
   return (
-    <Campo
-      etiqueta={`API key de ${nombre}`}
-      nota={configurado ? 'dejar vacío para mantener la actual' : undefined}
-      ayuda={<EstadoSecreto configurado={configurado} enmascarado={enmascarado} />}
-    >
-      {c => (
-        <>
-          <input
-            {...c}
-            type="password"
-            className="form-input"
-            value={valor}
-            onChange={e => { setValor(e.target.value); setQuitar(() => false) }}
-            placeholder={quitar ? 'Se quitará al guardar' : `API key de ${nombre}`}
-            autoComplete="new-password"
-          />
-          {configurado && !valor && (
-            <button type="button" className="btn btn-secondary btn-sm aj-self-start" onClick={() => setQuitar(q => !q)}>
-              {quitar ? 'No quitarla' : 'Quitar la clave'}
-            </button>
-          )}
-        </>
-      )}
-    </Campo>
+    <>
+      <Campo
+        etiqueta={`API key de ${nombre}`}
+        nota={configurado ? 'dejar vacío para mantener la actual' : undefined}
+        ayuda={<EstadoSecreto configurado={configurado} enmascarado={enmascarado} />}
+      >
+        {c => (
+          <>
+            <input
+              {...c}
+              type="password"
+              className="form-input"
+              value={valor}
+              onChange={e => { setValor(e.target.value); setQuitar(() => false) }}
+              placeholder={quitar ? 'Se quitará al guardar' : `API key de ${nombre}`}
+              autoComplete="new-password"
+            />
+            {configurado && !valor && (
+              <button type="button" className="btn btn-secondary btn-sm aj-self-start" onClick={() => setQuitar(q => !q)}>
+                {quitar ? 'No quitarla' : 'Quitar la clave'}
+              </button>
+            )}
+          </>
+        )}
+      </Campo>
+      <div className="aj-acciones">
+        <button className="btn btn-secondary btn-sm" onClick={() => prueba.probar(() => testTrackerConnection(id, clave || undefined))}
+          disabled={prueba.probando || (!clave && !configurado)} type="button">
+          {prueba.probando ? 'Probando…' : 'Probar conexión'}
+        </button>
+        <ResultadoPrueba resultado={prueba.resultado} />
+      </div>
+    </>
   )
 }
 
@@ -97,7 +112,7 @@ export function OtrosTrackersCard({ form }: { form: ConfigForm }) {
       {OTROS_TRACKERS.map(({ id, nombre }) => (
         <fieldset key={id} className="aj-grupo-eventos">
           <legend className="aj-titulo-grupo"><LogoTracker tracker={id} nombre={nombre} size={18} conNombre /></legend>
-          <ClaveTracker nombre={nombre} {...claves[id]} />
+          <ClaveTracker id={id} nombre={nombre} {...claves[id]} />
           <MarcasTracker id={id} nombre={nombre} form={form} />
         </fieldset>
       ))}

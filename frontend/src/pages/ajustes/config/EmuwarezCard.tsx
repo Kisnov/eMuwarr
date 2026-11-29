@@ -1,10 +1,8 @@
-import { useState } from 'react'
-import { testEmuwarezConnection, type IntegrationTestResult } from '../../../api/integrationTests'
-import { useCooldown } from '../../../hooks/useCooldown'
+import { testEmuwarezConnection } from '../../../api/integrationTests'
+import { usePrueba } from '../../../hooks/usePrueba'
 import { ServiceIcon } from '../../../components/ServiceIcon'
 import { IconoCerrar } from '../../../components/Iconos'
 import { InfoIcon } from '../../../components/InfoIcon'
-import { emuTestCooldownSeconds } from '../../../utils/integrationResult'
 import { Campo, EstadoSecreto, ResultadoPrueba } from '../Campo'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
 import { alternar, type ConfigForm } from './useConfigForm'
@@ -14,27 +12,8 @@ export function EmuwarezCard({ form }: { form: ConfigForm }) {
     settings, newEmuKey, setNewEmuKey, emuUsername, setEmuUsername, tags, setTags, nuevoTag, setNuevoTag, borrador,
     gruposPR, setGruposPR, gruposAnon, setGruposAnon,
   } = form
-  const [testingEmu, setTestingEmu] = useState(false)
-  const [emuTestResult, setEmuTestResult] = useState<IntegrationTestResult | null>(null)
-  const emuCooldown = useCooldown()
-
-  async function handleTestEmu() {
-    if (emuCooldown.active) return
-    setTestingEmu(true)
-    setEmuTestResult(null)
-    try {
-      const params: { api_key?: string } = {}
-      if (newEmuKey.trim()) params.api_key = newEmuKey.trim()
-      const r = await testEmuwarezConnection(params)
-      setEmuTestResult(r)
-      emuCooldown.start(emuTestCooldownSeconds(r))
-    } catch {
-      setEmuTestResult({ ok: false, service: 'emuwarez', status: 'connection_error', message: 'Error al contactar con el servidor' })
-      emuCooldown.start(60)
-    } finally {
-      setTestingEmu(false)
-    }
-  }
+  const clave = newEmuKey.trim()
+  const prueba = usePrueba(clave, 'emuwarez')
 
 
   function anadirTag() {
@@ -70,13 +49,13 @@ export function EmuwarezCard({ form }: { form: ConfigForm }) {
       <div className="aj-acciones">
         <button
           className="btn btn-secondary btn-sm"
-          onClick={handleTestEmu}
-          disabled={testingEmu || emuCooldown.active}
+          onClick={() => prueba.probar(() => testEmuwarezConnection(clave ? { api_key: clave } : {}))}
+          disabled={prueba.probando}
           type="button"
         >
-          {testingEmu ? 'Probando…' : emuCooldown.active ? `Espera ${emuCooldown.remaining}s` : 'Probar conexión'}
+          {prueba.probando ? 'Probando…' : 'Probar conexión'}
         </button>
-        <ResultadoPrueba resultado={emuTestResult} />
+        <ResultadoPrueba resultado={prueba.resultado} />
       </div>
       <Campo
         etiqueta="Mi usuario de eMuwarez"

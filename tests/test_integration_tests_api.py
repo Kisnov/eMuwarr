@@ -115,7 +115,7 @@ def test_emuwarez_invalid_key(client, auth_headers):
 
 def test_emuwarez_una_url_en_la_peticion_no_cambia_adonde_va_la_clave(client, auth_headers, http_falso):
     from tests.http_falso import respuesta
-    http_falso.responde(respuesta(200))
+    http_falso.responde(respuesta(200, json={"data": []}))
     resp = client.post("/api/integrations/test/emuwarez",
                        json={"api_key": "key123", "base_url": "https://otra.example"}, headers=auth_headers)
     assert resp.json()["ok"] is True
@@ -128,6 +128,34 @@ def test_emuwarez_response_never_contains_raw_key(client, auth_headers):
         mock_svc.return_value = {"ok": False, "service": "emuwarez", "status": "invalid_key", "message": "bad", "details": {}}
         resp = client.post("/api/integrations/test/emuwarez", json={"api_key": secret}, headers=auth_headers)
     assert secret not in resp.text
+
+
+# ---------------------------------------------------------------------------
+# POST /api/integrations/test/tracker
+# ---------------------------------------------------------------------------
+
+def test_tracker_prueba_la_clave_escrita_de_ese_tracker(client, auth_headers):
+    with patch("emuwarez_uploadrr.services.integration_tests.test_emuwarez_connection") as mock_svc:
+        mock_svc.return_value = {"ok": True, "service": "nobs", "status": "connected", "message": "OK", "details": {}}
+        resp = client.post("/api/integrations/test/tracker", json={"tracker": "nobs", "api_key": "k"}, headers=auth_headers)
+    assert resp.status_code == 200 and resp.json()["ok"] is True
+    assert mock_svc.call_args.kwargs["tracker"] == "nobs" and mock_svc.call_args.kwargs["api_key"] == "k"
+
+
+def test_tracker_sin_clave_escrita_usa_la_guardada(client, auth_headers):
+    with patch("emuwarez_uploadrr.services.integration_tests.test_emuwarez_connection") as mock_svc:
+        mock_svc.return_value = {"ok": False, "service": "mnv", "status": "not_configured", "message": "x", "details": {}}
+        client.post("/api/integrations/test/tracker", json={"tracker": "mnv", "api_key": ""}, headers=auth_headers)
+    assert mock_svc.call_args.kwargs["api_key"] is None
+
+
+def test_tracker_desconocido(client, auth_headers):
+    resp = client.post("/api/integrations/test/tracker", json={"tracker": "otro"}, headers=auth_headers)
+    assert resp.status_code == 422
+
+
+def test_tracker_pide_sesion(client):
+    assert client.post("/api/integrations/test/tracker", json={"tracker": "nobs"}).status_code == 401
 
 
 # ---------------------------------------------------------------------------

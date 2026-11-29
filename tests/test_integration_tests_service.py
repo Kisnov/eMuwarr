@@ -7,6 +7,8 @@ from __future__ import annotations
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
+import pytest
+
 from tests.http_falso import falla_conexion, respuesta, tiempo_agotado
 
 from emuwarez_uploadrr.services.integration_tests import (
@@ -22,6 +24,11 @@ from emuwarez_uploadrr.services.integration_tests import (
 
 def _mock_response(status: int = 200):
     return respuesta(status)
+
+
+def _pagina():
+    """Lo que responde la búsqueda de UNIT3D: una página con `data`."""
+    return respuesta(200, json={"data": [], "links": {}, "meta": {}}, headers={"Content-Type": "application/json"})
 
 
 def _api_401():
@@ -138,7 +145,7 @@ class TestEmuwarezConnection:
         from tests.http_falso import respuesta
         http_falso.responde(
             respuesta(301, headers={"Location": "https://emu-warez.com/api/torrents/filter?perPage=1"}),
-            respuesta(200),
+            _pagina(),
         )
         result = svc_test_emu(api_key="key123")
         assert result["ok"] is True
@@ -148,7 +155,7 @@ class TestEmuwarezConnection:
         from tests.http_falso import respuesta
         http_falso.responde(
             respuesta(301, headers={"Location": "https://www.emu-warez.com/api/torrents/filter?api_token=key123"}),
-            respuesta(200),
+            _pagina(),
         )
         result = svc_test_emu(api_key="key123")
         assert result["ok"] is False
@@ -170,7 +177,7 @@ class TestEmuwarezConnection:
 
     def test_una_clave_rechazada_como_bearer_se_prueba_una_vez_en_la_url(self, http_falso):
         from tests.http_falso import respuesta
-        http_falso.responde(lambda req: respuesta(200 if req.url.params.get("api_token") == "key123" else 401)(req))
+        http_falso.responde(lambda req: (_pagina() if req.url.params.get("api_token") == "key123" else respuesta(401))(req))
         assert svc_test_emu(api_key="key123")["ok"] is True
         primera, segunda = http_falso.peticiones
         assert "Authorization" not in segunda.headers and "api_token" not in primera.url.params
@@ -209,10 +216,25 @@ class TestEmuwarezConnection:
         assert result["status"] == "rejected" and "ha limitado las peticiones" in result["message"]
 
     def test_success(self, http_falso):
-        http_falso.responde(_mock_response(200))
+        http_falso.responde(_pagina())
         result = svc_test_emu(api_key="key123")
         assert result["ok"] is True
         assert result["status"] == "connected"
+        assert result["message"] == "Lectura correcta; el permiso de subida no se comprueba"
+        assert result["details"]["solo_lectura"] is True
+
+    @pytest.mark.parametrize("cuerpo, cabeceras", [
+        ("<html><title>Mantenimiento</title></html>", {"Content-Type": "text/html"}),
+        ("<title>Just a moment...</title>", {"Content-Type": "text/html"}),
+        ('{"message": "ok"}', {"Content-Type": "application/json"}),
+        ('{"data": {"id": 1}}', {"Content-Type": "application/json"}),
+        ("", {}),
+    ])
+    def test_un_200_que_no_es_una_pagina_de_la_api_no_vale(self, http_falso, cuerpo, cabeceras):
+        http_falso.responde(respuesta(200, cuerpo=cuerpo, headers=cabeceras))
+        result = svc_test_emu(api_key="key123")
+        assert result["ok"] is False and result["status"] == "unexpected_response"
+        assert result["message"] == "eMuwarez ha respondido, pero no la API (¿mantenimiento o una comprobación anti-bot?)"
 
     def test_invalid_key_401(self, http_falso):
         http_falso.responde(_api_401())
@@ -233,7 +255,7 @@ class TestEmuwarezConnection:
         assert result["status"] == "connection_error"
 
     def test_va_a_la_url_de_emuwarez(self, http_falso):
-        http_falso.responde(_mock_response(200))
+        http_falso.responde(_pagina())
         result = svc_test_emu(api_key="key123")
         assert result["ok"] is True
         assert urlsplit(str(http_falso.ultima.url)).hostname == "emu-warez.com"
@@ -246,63 +268,15 @@ class TestEmuwarezConnection:
         serialised = json.dumps(result)
         assert secret not in serialised
 
-    def test_rate_limited_second_call_within_a_minute(self, http_falso, tmp_path):
-        """A second live probe within 60s is throttled without hitting the network."""
+    def test_se_puede_volver_a_probar_enseguida(self, http_falso, tmp_path):
+        """Sin espera entre pruebas: tras corregir la clave se prueba otra vez al momento."""
         from emuwarez_uploadrr.database import connect, init_db
         conn = connect(tmp_path / "test.db")
         init_db(conn)
-        http_falso.responde(_mock_response(200))
-
-        first = svc_test_emu(api_key="key123", conn=conn)
-        assert first["ok"] is True
-        assert len(http_falso.peticiones) == 1
-
-        second = svc_test_emu(api_key="key123", conn=conn)
-        assert second["ok"] is False
-        assert second["status"] == "rate_limited"
-        assert second["details"]["wait_seconds"] > 0
-        # crucially, the throttled call never reached the network
-        assert len(http_falso.peticiones) == 1
-
-    def test_rate_limit_allows_again_after_interval(self, http_falso, tmp_path):
-        """Once the interval has elapsed, a new probe is allowed again."""
-        import datetime as dt
-        from emuwarez_uploadrr.database import connect, init_db, set_state
-        from emuwarez_uploadrr.services.integration_tests import (
-            EMU_TEST_STATE_KEY,
-            MIN_EMU_TEST_SECONDS,
-        )
-        conn = connect(tmp_path / "test.db")
-        init_db(conn)
-        http_falso.responde(_mock_response(200))
-
-        stale = dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=MIN_EMU_TEST_SECONDS + 1)
-        set_state(conn, EMU_TEST_STATE_KEY, stale.isoformat())
-
-        result = svc_test_emu(api_key="key123", conn=conn)
-        assert result["ok"] is True
-        assert len(http_falso.peticiones) == 1
-
-    def test_no_mantiene_la_base_bloqueada_durante_la_peticion(self, http_falso, tmp_path):
-        """La marca de «una prueba por minuto» se confirma antes de ir a la red: si no, el bloqueo de escritura
-        dura lo que tarde eMuwarez (hasta el timeout) y el resto de la aplicación falla con «database is locked»."""
-        from emuwarez_uploadrr.database import connect, init_db
-        conn = connect(tmp_path / "test.db")
-        init_db(conn)
-        otra = connect(tmp_path / "test.db")
-        en_transaccion = []
-
-        def al_pedir(request):
-            en_transaccion.append(conn.in_transaction)
-            otra.execute("PRAGMA busy_timeout = 0")
-            otra.execute("INSERT INTO app_state(key, value) VALUES ('x', '1')")  # fallaría con la base bloqueada
-            otra.commit()
-            return respuesta(200)(request)
-
-        http_falso.responde(al_pedir)
-        result = svc_test_emu(api_key="key123", conn=conn)
-        assert result["ok"] is True
-        assert en_transaccion == [False]
+        http_falso.responde(_api_401())
+        assert svc_test_emu(api_key="mala", conn=conn)["status"] == "invalid_key"
+        http_falso.responde(_pagina())
+        assert svc_test_emu(api_key="buena", conn=conn)["ok"] is True
 
     def test_una_url_guardada_de_antes_no_se_usa(self, http_falso, tmp_path):
         """La prueba va a la misma URL fija que la sincronización y las subidas, aunque quede una url guardada."""
@@ -312,25 +286,11 @@ class TestEmuwarezConnection:
         init_db(conn)
         set_setting(conn, "emu.endpoint_url", "https://otra.example")
         conn.commit()
-        http_falso.responde(_mock_response(200))
+        http_falso.responde(_pagina())
 
         result = svc_test_emu(api_key="clave-nueva", conn=conn, enforce_rate_limit=False)
         assert result["ok"] is True
         assert str(http_falso.ultima.url) == "https://emu-warez.com/api/torrents/filter?perPage=1"
-
-    def test_not_configured_is_not_throttled(self, http_falso, tmp_path):
-        """Pre-network failures (no key) must never consume/trigger the rate limit."""
-        from emuwarez_uploadrr.database import connect, init_db, get_state
-        from emuwarez_uploadrr.services.integration_tests import EMU_TEST_STATE_KEY
-        conn = connect(tmp_path / "test.db")
-        init_db(conn)
-
-        result = svc_test_emu(api_key=None, conn=conn)
-        assert result["status"] == "not_configured"
-        # no timestamp recorded, no network call
-        assert get_state(conn, EMU_TEST_STATE_KEY) is None
-        assert len(http_falso.peticiones) == 0
-
 
 # ---------------------------------------------------------------------------
 # svc_test_arr
@@ -443,3 +403,70 @@ class TestArrConnection:
         assert result["service"] == "radarr"
         assert result["details"]["version"] == "5.3.6"
         assert result["details"]["instance_id"] == instance_id
+
+
+# ---------------------------------------------------------------------------
+# Los otros trackers: la misma prueba, con su URL, su clave, su limitador y su espera
+# ---------------------------------------------------------------------------
+
+class TestOtroTracker:
+    def test_va_a_su_url_con_su_nombre(self, http_falso):
+        http_falso.responde(_pagina())
+        result = svc_test_emu(api_key="clave-nobs", tracker="nobs")
+        assert result["ok"] is True and result["service"] == "nobs"
+        assert str(http_falso.ultima.url) == "https://nobs.rawsmoke.net/api/torrents/filter?perPage=1"
+        assert http_falso.ultima.headers["Authorization"] == "Bearer clave-nobs"
+
+    def test_sin_clave_lo_dice_con_su_nombre(self):
+        result = svc_test_emu(api_key=None, tracker="mnv")
+        assert (result["status"], result["message"]) == ("not_configured", "API key de Milnueve no configurada")
+
+    def test_un_401_dice_su_nombre(self, http_falso):
+        http_falso.responde(_api_401())
+        result = svc_test_emu(api_key="mala", tracker="mnv")
+        assert result["status"] == "invalid_key"
+        assert result["message"] == "Milnueve no acepta la API key: no es válida o ha caducado"
+
+    def test_sin_clave_escrita_usa_la_guardada(self, http_falso, tmp_path):
+        from emuwarez_uploadrr.database import connect, init_db
+        from emuwarez_uploadrr.services.settings import set_setting
+        conn = connect(tmp_path / "test.db")
+        init_db(conn)
+        set_setting(conn, "nobs.api_key", "guardada")
+        conn.commit()
+        http_falso.responde(_pagina())
+        assert svc_test_emu(conn=conn, tracker="nobs", enforce_rate_limit=False)["ok"] is True
+        assert http_falso.ultima.headers["Authorization"] == "Bearer guardada"
+
+    def test_cuenta_en_el_limitador_de_su_tracker(self, http_falso, monkeypatch):
+        from emuwarez_uploadrr.integrations import emu_limitador
+        pedidos = []
+        monkeypatch.setattr(emu_limitador, "esperar_turno",
+                            lambda clave, *, interactiva, tracker: pedidos.append((tracker, interactiva)))
+        http_falso.responde(_pagina())
+        svc_test_emu(api_key="k", tracker="mnv")
+        assert pedidos == [("MNV", True)]
+
+    def test_una_prueba_a_la_vez_por_tracker(self, http_falso):
+        """Mientras se prueba N.O.B.S, otra prueba de N.O.B.S dice que ya hay una; la de eMuwarez y la de antes de
+        guardar o subir (enforce_rate_limit=False) van igual."""
+        dentro = {}
+
+        def al_pedir(request):
+            if "nobs" in str(request.url) and not dentro:  # solo la primera: las de dentro también piden
+                dentro["nobs"] = svc_test_emu(api_key="k", tracker="nobs")
+                dentro["emu"] = svc_test_emu(api_key="k")
+                dentro["interna"] = svc_test_emu(api_key="k", tracker="nobs", enforce_rate_limit=False)
+            return _pagina()(request)
+
+        http_falso.responde(al_pedir)
+        assert svc_test_emu(api_key="k", tracker="nobs")["ok"] is True
+        assert (dentro["nobs"]["status"], dentro["nobs"]["message"]) == ("busy", "Ya hay una prueba de N.O.B.S en curso.")
+        assert dentro["emu"]["ok"] is True and dentro["interna"]["ok"] is True
+        assert svc_test_emu(api_key="k", tracker="nobs")["ok"] is True  # al terminar, se suelta
+
+    def test_un_fallo_tambien_suelta_la_prueba(self, http_falso):
+        http_falso.responde(_url_error("Connection refused"))
+        assert svc_test_emu(api_key="k", tracker="mnv")["status"] == "connection_error"
+        http_falso.responde(_pagina())
+        assert svc_test_emu(api_key="k", tracker="mnv")["ok"] is True

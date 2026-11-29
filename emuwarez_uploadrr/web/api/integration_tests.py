@@ -2,6 +2,7 @@
 
 POST /api/integrations/test/tmdb      — test TMDb API key
 POST /api/integrations/test/emuwarez  — test eMuwarez API key
+POST /api/integrations/test/tracker   — test the API key of any tracker (eMuwarez, N.O.B.S, Milnueve)
 POST /api/integrations/test/arr       — test Radarr/Sonarr unsaved credentials
 
 Safety guarantees (see services/integration_tests.py):
@@ -24,6 +25,7 @@ from ..schemas import (
     TestImghostRequest,
     TestQbitRequest,
     TestTmdbRequest,
+    TestTrackerRequest,
     TestUploadrrRequest,
 )
 
@@ -65,6 +67,21 @@ def test_emuwarez(
     from emuwarez_uploadrr.services.integration_tests import test_emuwarez_connection
     with _get_conn() as conn:
         result = test_emuwarez_connection(api_key=body.api_key or None, conn=conn)
+    return IntegrationTestResult(**result)
+
+
+@router.post("/test/tracker", response_model=IntegrationTestResult)
+def test_tracker(
+    body: TestTrackerRequest,
+    current_user: dict = Depends(require_auth),
+) -> IntegrationTestResult:
+    """Probe a tracker with the key typed (unsaved) or, without one, the stored key. Never stores credentials."""
+    from emuwarez_uploadrr.services.integration_tests import test_emuwarez_connection
+    from emuwarez_uploadrr.services.trackers import TRACKERS
+    if body.tracker not in TRACKERS:
+        raise HTTPException(status_code=422, detail=f"Tracker desconocido: {body.tracker}")
+    with _get_conn() as conn:
+        result = test_emuwarez_connection(api_key=body.api_key or None, conn=conn, tracker=body.tracker)
     return IntegrationTestResult(**result)
 
 
