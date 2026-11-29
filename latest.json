@@ -1,7 +1,7 @@
 {
-  "commit": "ee6233f7534db506a80a25bab8903d238c9ccc54",
-  "fecha": "2026-11-28 11:04 UTC",
-  "digest": "sha256:7eca116a3ef1df9b4853f4e02d0f90895f0a8d25c6102c0d8bdfc6d494a9592c",
-  "notas": "En un pack de temporada cada capítulo lleva su fuente y su grupo, se puede subir sin Tag, y en Subidas las temporadas de una serie van plegadas bajo ella.",
-  "version": "2.1.0"
+  "commit": "3f7b5cba84a542a2b1a768c53adca406797fcb6d",
+  "fecha": "2026-11-29 13:36 UTC",
+  "digest": "sha256:dc0905db79a37b9286ce19d75271ec91f6bc4a7378050a78ca0da462689ba11b",
+  "notas": "Correcciones y mejoras",
+  "version": "2.2.0"
 }
