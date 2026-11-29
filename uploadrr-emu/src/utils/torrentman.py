@@ -607,11 +607,13 @@ async def edit_torrent(
 
 
 def fichero_distinto(torrent_path: Path, contenido: Path) -> Optional[str]:
-    """El primer fichero del torrent que falta en contenido o tiene otro tamaño (relativo a su raíz), o None."""
+    """El primer fichero del torrent que falta en contenido o tiene otro tamaño (relativo a su raíz), o None.
+    Un torrent de un solo fichero contra una carpeta (la de un pack de un solo capítulo) lo busca dentro, como qBittorrent."""
     try:
         info = Torrent.read(torrent_path, validate=False).metainfo["info"]
         if "length" in info:  # un solo fichero
-            iguales = contenido.is_file() and contenido.name == info["name"] and contenido.stat().st_size == info["length"]
+            fichero = contenido / info["name"] if contenido.is_dir() else contenido
+            iguales = fichero.is_file() and fichero.name == info["name"] and fichero.stat().st_size == info["length"]
             return None if iguales else info["name"]
         if contenido.name != info["name"]:  # la raíz del torrent es parte de la ruta en qBittorrent
             return info["name"]
@@ -693,7 +695,8 @@ async def handle_torrent_creation(config: Dict, meta: Dict) -> Dict:
                 reuse_torrent = await client.find_existing_torrent(meta)
                 if reuse_torrent:
                     await maketorrent.from_existing(reuse_torrent, Path(meta["base_dir"]), meta["uuid"])
-                    if _base_torrent_valido(torrent_path):
+                    # El del cliente se busca por nombre: con otros tamaños, se hace uno nuevo.
+                    if _base_torrent_valido(torrent_path) and not fichero_distinto(torrent_path, path):
                         await marcar_paso_hecho(meta, "torrent")
                         return meta
                     # La importación no dejó un torrent válido: se crea uno nuevo como siempre.

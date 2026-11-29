@@ -349,3 +349,18 @@ def test_el_evento_dice_si_ya_estaba(qbit, tmp_path, monkeypatch):
     assert asyncio.run(upload.anadir_al_cliente(clients.Clients(config=config), meta, "EMU")) is True
     cliente = next(campos for ev, campos in emitidos if ev == "cliente")
     assert cliente["ok"] is True and cliente["ya_estaba"] is True and Qbit.anadidos == []
+
+
+def test_un_pack_de_un_solo_capitulo_si_llega_al_cliente(qbit, tmp_path):
+    """La subida es la carpeta; el torrent, del único vídeo que hay dentro (TorrentMaker._prepare_path)."""
+    carpeta = tmp_path / "Serie.S01"
+    carpeta.mkdir()
+    video = carpeta / "Serie.S01E01.mkv"
+    video.write_bytes(b"x" * 100)
+    config, meta = _subida(tmp_path, b"x" * 100, b"x" * 100)
+    t = torf.Torrent(path=video, private=True)
+    t.generate()
+    t.write(tmp_path / "tmp" / "u" / "[EMU]Peli.torrent", overwrite=True)
+    meta["path"] = str(carpeta)
+    c = clients.Clients(config=config)
+    assert asyncio.run(c.add_to_client(meta, "EMU")) is True and len(Qbit.anadidos) == 1

@@ -379,6 +379,45 @@ def test_si_la_importacion_del_cliente_no_deja_un_torrent_valido_se_crea_uno(tor
     assert meta["pasos_hechos"] == ["torrent"] and _pasos(capsys) == ["Step done: torrent"]
 
 
+def test_el_torrent_del_cliente_con_otros_tamanos_no_se_reutiliza(torrents, monkeypatch):
+    """El cliente lo encuentra por nombre: si sus tamaños son de antes, no vale como BASE.torrent."""
+    contenido, base, torrent = torrents
+
+    class ClientesConTorrent:
+        def __init__(self, config):
+            pass
+
+        async def find_existing_torrent(self, meta):
+            return "hash"
+
+    async def importa_el_viejo(self, reuse, base_dir, uuid):
+        _torrent_valido(torrent, contenido)
+        (contenido / "Peli.mkv").write_bytes(b"x" * 4000)  # el fichero cambió después de hacer aquel torrent
+
+    import src.clients
+
+    monkeypatch.setattr(src.clients, "Clients", ClientesConTorrent)
+    monkeypatch.setattr(TorrentMakerFalso, "from_existing", importa_el_viejo, raising=False)
+
+    _run(torrentman.handle_torrent_creation({}, _meta(contenido, base)))
+
+    assert TorrentMakerFalso.creados == 1
+    assert torrentman.fichero_distinto(torrent, contenido) is None
+
+
+def test_fichero_distinto_con_un_solo_fichero_en_una_carpeta(tmp_path):
+    """Un pack de un solo capítulo: el torrent es del fichero y la subida, la carpeta que lo contiene."""
+    carpeta = tmp_path / "Serie.S01"
+    carpeta.mkdir()
+    (carpeta / "Serie.S01E01.mkv").write_bytes(b"x" * 100)
+    _torrent_valido(tmp_path / "t.torrent", carpeta / "Serie.S01E01.mkv")
+    assert torrentman.fichero_distinto(tmp_path / "t.torrent", carpeta) is None
+    (carpeta / "Serie.S01E01.mkv").write_bytes(b"x" * 90)
+    assert torrentman.fichero_distinto(tmp_path / "t.torrent", carpeta) == "Serie.S01E01.mkv"
+    (carpeta / "Serie.S01E01.mkv").unlink()
+    assert torrentman.fichero_distinto(tmp_path / "t.torrent", carpeta) == "Serie.S01E01.mkv"
+
+
 def test_rehash_rehace_aunque_este_marcado(torrents):
     contenido, base, torrent = torrents
     _torrent_valido(torrent, contenido)
