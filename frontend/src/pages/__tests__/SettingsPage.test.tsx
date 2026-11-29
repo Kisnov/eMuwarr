@@ -14,6 +14,7 @@ vi.mock('../../api/maintenance', () => ({
 }))
 vi.mock('../../api/integrationTests', () => ({
   testTmdbConnection: vi.fn(), testEmuwarezConnection: vi.fn(), testQbitConnection: vi.fn(), testImghostConnection: vi.fn(),
+  testTrackerConnection: vi.fn(),
 }))
 vi.mock('../../api/notifications', () => ({ testDiscordNotification: vi.fn(), testTelegramNotification: vi.fn() }))
 vi.mock('../../api/auth', () => ({
@@ -28,7 +29,7 @@ import { fetchSettings, updateSettings } from '../../api/settings'
 import {
   getMaintenanceStatus, listBackups, getVersionInfo, runVacuum, restoreBackup,
 } from '../../api/maintenance'
-import { testImghostConnection, testQbitConnection } from '../../api/integrationTests'
+import { testEmuwarezConnection, testImghostConnection, testQbitConnection, testTrackerConnection } from '../../api/integrationTests'
 import { testDiscordNotification } from '../../api/notifications'
 import { getMe, changeCredentials, getSessions, closeOtherSessions } from '../../api/auth'
 import { getWidgetKeyStatus, generateWidgetKey, removeWidgetKey } from '../../api/widget'
@@ -364,6 +365,61 @@ describe('Configuración: pestaña de ajustes', () => {
     expect(testQbitConnection).toHaveBeenCalledWith({
       url: 'http://qbit:8080', username: 'admin', password: 'secreta', qui_proxy_url: undefined,
     })
+  })
+
+  it('el resultado de qBittorrent deja de verse al cambiar lo probado', async () => {
+    vi.mocked(testQbitConnection).mockResolvedValue({ ok: true, service: 'qbittorrent', status: 'ok', message: 'Conectado' })
+    await montar()
+    const probar = [...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')
+    await pulsar(probar[2])
+    expect(texto()).toContain('✓ Conectado')
+    await escribir(campo('Contraseña (dejar vacío'), 'otra')
+    expect(texto()).not.toContain('✓ Conectado')
+  })
+
+  it('el resultado de eMuwarez es el de la clave probada: dice lo que no comprueba y se va al cambiarla', async () => {
+    vi.mocked(testEmuwarezConnection).mockResolvedValue({
+      ok: true, service: 'emuwarez', status: 'connected', message: 'Lectura correcta; el permiso de subida no se comprueba',
+      details: { solo_lectura: true },
+    })
+    await montar()
+    await escribir(porPlaceholder('API key de eMuwarez'), ' nueva ')
+    await pulsar([...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')[0])
+    expect(testEmuwarezConnection).toHaveBeenCalledWith({ api_key: 'nueva' })
+    expect(texto()).toContain('✓ Lectura correcta; el permiso de subida no se comprueba')
+    await escribir(porPlaceholder('API key de eMuwarez'), 'otra')
+    expect(texto()).not.toContain('Lectura correcta')
+  })
+
+  it('«Probar conexión» de N.O.B.S sin clave escrita prueba la guardada y solo hace esperar a N.O.B.S', async () => {
+    vi.mocked(testTrackerConnection).mockResolvedValue({
+      ok: false, service: 'nobs', status: 'invalid_key', message: 'N.O.B.S no acepta la API key: no es válida o ha caducado',
+    })
+    await montar()
+    await pulsar([...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')[3])
+    expect(testTrackerConnection).toHaveBeenCalledWith('nobs', undefined)
+    expect(texto()).toContain('✗ API key inválida')
+    // la espera es la de N.O.B.S: Milnueve y eMuwarez se siguen pudiendo probar
+    expect([...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Espera 60s')).toHaveLength(1)
+    expect([...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')).toHaveLength(4)
+    expect(updateSettings).not.toHaveBeenCalled()
+  })
+
+  it('el resultado de N.O.B.S se enseña y se va al cambiar la clave; Milnueve, sin clave, no se puede probar', async () => {
+    vi.mocked(testTrackerConnection).mockResolvedValue({
+      ok: false, service: 'nobs', status: 'rejected', message: 'N.O.B.S pide una comprobación anti-bot desde esta IP; la API key no se ha llegado a probar',
+    })
+    await montar()
+    const probar = [...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')
+    expect(probar).toHaveLength(5)  // eMuwarez, TMDb, qBittorrent, N.O.B.S y Milnueve
+    expect(probar[4].disabled).toBe(true)
+    await escribir(porPlaceholder('API key de N.O.B.S'), 'escrita')
+    await pulsar(probar[3])
+    expect(testTrackerConnection).toHaveBeenCalledWith('nobs', 'escrita')
+    expect(texto()).toContain('N.O.B.S pide una comprobación anti-bot desde esta IP')
+    await escribir(porPlaceholder('API key de N.O.B.S'), 'escrita2')
+    expect(texto()).not.toContain('comprobación anti-bot')
+    expect(updateSettings).not.toHaveBeenCalled()
   })
 
   it('la clave de un proveedor de imágenes se comprueba antes de guardarla y se guarda aparte del botón global', async () => {

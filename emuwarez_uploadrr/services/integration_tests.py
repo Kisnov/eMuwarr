@@ -13,6 +13,7 @@ Safety rules:
 from __future__ import annotations
 
 import datetime as dt
+import json
 import os
 import urllib.parse
 from pathlib import Path
@@ -21,7 +22,7 @@ from typing import Any, Optional
 from ..integrations import http_cliente
 from ..integrations.base import tapar_claves, texto_de_error, url_sin_claves
 from .settings import ajuste_de_tracker
-from .trackers import EMU
+from .trackers import EMU, obtener
 
 _TIMEOUT = 10  # seconds — short timeout for connection probes
 _CABECERAS_PRUEBA = {"Accept": "application/json", "User-Agent": "emuwarr/3"}
@@ -35,10 +36,15 @@ EMU_TEST_STATE_KEY = "last_emu_test_utc"
 MIN_EMU_TEST_SECONDS = 60
 
 
-def _emu_test_wait_seconds(conn) -> int:
-    """Seconds remaining before another live eMuwarez probe is allowed (0 = now)."""
+def _clave_de_prueba(tracker) -> str:
+    """Donde se apunta la última prueba de un tracker: cada uno espera lo suyo, como en el limitador."""
+    return EMU_TEST_STATE_KEY if tracker is EMU else f"last_{tracker.id}_test_utc"
+
+
+def _emu_test_wait_seconds(conn, tracker=EMU) -> int:
+    """Seconds remaining before another live probe of `tracker` is allowed (0 = now)."""
     from emuwarez_uploadrr.database import get_state
-    last_str = get_state(conn, EMU_TEST_STATE_KEY)
+    last_str = get_state(conn, _clave_de_prueba(tracker))
     if not last_str:
         return 0
     try:
@@ -182,8 +188,10 @@ def test_emuwarez_connection(
     *,
     conn=None,
     enforce_rate_limit: bool = True,
+    tracker: str = EMU.id,
 ) -> dict:
-    """Probe eMuwarez using GET /api/torrents/filter?perPage=1 (read-only).
+    """Probe a UNIT3D tracker (eMuwarez unless `tracker` says another) using GET /api/torrents/filter?perPage=1
+    (read-only). Only a JSON page with a `data` list counts: a 200 from a maintenance or anti-bot page doesn't.
 
     If api_key is None, reads the stored key from DB. The URL is always the tracker's fixed one, like every sync and upload.
     Never creates requests. Never uploads torrents.
@@ -193,14 +201,16 @@ def test_emuwarez_connection(
     saving it in Settings) rather than from the user-facing "Probar conexión"
     button, which is what the throttle is meant to protect against.
     """
+    t = obtener(tracker)
+    servicio, nombre = ("emuwarez" if t is EMU else t.id), t.nombre
     _key = api_key
-    _base = EMU.url
+    _base = t.url
 
     if conn is not None and not _key:
-        _key = ajuste_de_tracker(conn, "api_key")
+        _key = ajuste_de_tracker(conn, "api_key", t.id)
 
     if not _key or not _key.strip():
-        return _fail("emuwarez", "not_configured", "API key de eMuwarez no configurada")
+        return _fail(servicio, "not_configured", f"API key de {nombre} no configurada")
 
     _key = _key.strip()
 
@@ -210,16 +220,16 @@ def test_emuwarez_connection(
     # not_configured return above never reaches the network and is
     # deliberately not throttled.
     if conn is not None and enforce_rate_limit:
-        wait = _emu_test_wait_seconds(conn)
+        wait = _emu_test_wait_seconds(conn, t)
         if wait > 0:
             return _fail(
-                "emuwarez",
+                servicio,
                 "rate_limited",
-                f"Espera {wait}s antes de volver a probar la conexión con eMuwarez.",
+                f"Espera {wait}s antes de volver a probar la conexión con {nombre}.",
                 details={"wait_seconds": wait, "min_interval_seconds": MIN_EMU_TEST_SECONDS},
             )
         from emuwarez_uploadrr.database import set_state
-        set_state(conn, EMU_TEST_STATE_KEY, dt.datetime.now(dt.timezone.utc).isoformat())
+        set_state(conn, _clave_de_prueba(t), dt.datetime.now(dt.timezone.utc).isoformat())
         conn.commit()  # sin esto el bloqueo de escritura dura toda la petición y las otras escrituras fallan con «database is locked»
 
     # Va por el cliente de eMuwarez, como consulta interactiva: espera su turno en el mismo limitador que el resto y
@@ -232,23 +242,32 @@ def test_emuwarez_connection(
                                   timeout=_TIMEOUT, solo_seguras=True)
 
     try:
-        resp = emu.cliente(_key, _base, enviar).pedir("GET", "/api/torrents/filter", {"perPage": 1})
-        return _ok("emuwarez", details={"base_url": url_sin_claves(_base), "http_status": resp.status_code})
+        resp = emu.cliente(_key, _base, enviar, tracker=t.uploadrr).pedir("GET", "/api/torrents/filter", {"perPage": 1})
     except IntegrationError as exc:  # el limitador: habría que esperar demasiado
-        return _fail("emuwarez", "rate_limited", texto_de_error(exc, _key))
+        return _fail(servicio, "rate_limited", texto_de_error(exc, _key))
     except http_cliente.ErrorHTTP as exc:
-        mensaje = emu.mensaje_de_rechazo(exc, "eMuwarez")
+        mensaje = emu.mensaje_de_rechazo(exc, nombre)
         if exc.status == 401 and exc.tipo_respuesta != cliente_unit3d.RETO:
-            return _fail("emuwarez", "invalid_key", mensaje)
+            return _fail(servicio, "invalid_key", mensaje)
         if mensaje:
-            return _fail("emuwarez", "rejected", mensaje)
-        return _fail("emuwarez", "connection_error", f"Error HTTP {exc.status} al conectar con eMuwarez")
+            return _fail(servicio, "rejected", mensaje)
+        return _fail(servicio, "connection_error", f"Error HTTP {exc.status} al conectar con {nombre}")
     except http_cliente.ErrorConexion as exc:
         if exc.tiempo_agotado:
-            return _fail("emuwarez", "timeout", "Timeout al conectar con eMuwarez")
-        return _fail("emuwarez", "connection_error", f"No se pudo conectar con eMuwarez ({url_sin_claves(_base)}): {tapar_claves(exc.motivo, _key)}")
+            return _fail(servicio, "timeout", f"Timeout al conectar con {nombre}")
+        return _fail(servicio, "connection_error", f"No se pudo conectar con {nombre} ({url_sin_claves(_base)}): {tapar_claves(exc.motivo, _key)}")
     except Exception as exc:
-        return _fail("emuwarez", "unexpected_error", f"Error inesperado: {type(exc).__name__}")
+        return _fail(servicio, "unexpected_error", f"Error inesperado: {type(exc).__name__}")
+    try:
+        cuerpo = json.loads(resp.content)
+    except ValueError:
+        cuerpo = None
+    if not (isinstance(cuerpo, dict) and isinstance(cuerpo.get("data"), list)):
+        return _fail(servicio, "unexpected_response",
+                     f"{nombre} ha respondido, pero no la API (¿mantenimiento o una comprobación anti-bot?)")
+    # La búsqueda solo lee: una clave sin permiso de subida también pasa.
+    return _ok(servicio, message="Lectura correcta; el permiso de subida no se comprueba",
+               details={"base_url": url_sin_claves(_base), "http_status": resp.status_code, "solo_lectura": True})
 
 
 # ---------------------------------------------------------------------------

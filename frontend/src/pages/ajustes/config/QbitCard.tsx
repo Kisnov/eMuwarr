@@ -9,13 +9,17 @@ import type { ConfigForm } from './useConfigForm'
 export function QbitCard({ form }: { form: ConfigForm }) {
   const { settings, qbitUrl, setQbitUrl, qbitPublicUrl, setQbitPublicUrl, qbitTag, setQbitTag, qbitUser, setQbitUser, qbitPass, setQbitPass, quitarQbitPass, setQuitarQbitPass, qbitQui, setQbitQui, quitarQui, setQuitarQui, errores, marcarTocado } = form
   const [testingQbit, setTestingQbit] = useState(false)
-  const [qbitTestResult, setQbitTestResult] = useState<IntegrationTestResult | null>(null)
+  // Con lo que se probó: si cambia la URL, el usuario, la contraseña o qui, el resultado deja de verse.
+  const [prueba, setPrueba] = useState<{ datos: string; resultado: IntegrationTestResult } | null>(null)
+  const datos = JSON.stringify([qbitUrl.trim(), qbitUser.trim(), qbitPass.trim(), quitarQui ? '' : qbitQui.trim()])
+  const qbitTestResult = prueba?.datos === datos ? prueba.resultado : null
   const [showQbitUser, setShowQbitUser] = useState(false)
   const qbitUserEyeTip = useTooltip(showQbitUser ? 'Ocultar usuario' : 'Mostrar usuario')
 
   async function handleTestQbit() {
+    const probados = datos
     setTestingQbit(true)
-    setQbitTestResult(null)
+    setPrueba(null)
     try {
       const r = await testQbitConnection({
         url: qbitUrl.trim() || undefined,
@@ -23,9 +27,9 @@ export function QbitCard({ form }: { form: ConfigForm }) {
         password: qbitPass.trim() || undefined,
         qui_proxy_url: quitarQui ? '' : (qbitQui.trim() || undefined),
       })
-      setQbitTestResult(r)
+      setPrueba({ datos: probados, resultado: r })
     } catch {
-      setQbitTestResult({ ok: false, service: 'qbittorrent', status: 'connection_error', message: 'Error al contactar con el servidor' })
+      setPrueba({ datos: probados, resultado: { ok: false, service: 'qbittorrent', status: 'connection_error', message: 'Error al contactar con el servidor' } })
     } finally {
       setTestingQbit(false)
     }

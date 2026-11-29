@@ -1,11 +1,16 @@
-import { Campo, EstadoSecreto } from '../Campo'
+import { useState } from 'react'
+import { testTrackerConnection, type IntegrationTestResult } from '../../../api/integrationTests'
+import { useCooldown } from '../../../hooks/useCooldown'
+import { emuTestCooldownSeconds } from '../../../utils/integrationResult'
+import { Campo, EstadoSecreto, ResultadoPrueba } from '../Campo'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
 import { alternar, OTROS_TRACKERS, type ConfigForm } from './useConfigForm'
 import { LogoTracker } from '../../../components/LogoTracker'
 
 // Las claves de los otros trackers (fase B del plan multitracker). Opcionales: sin clave no se sube a ese tracker.
-// No se prueban al guardar; una clave mala sale en el registro de la primera subida.
-function ClaveTracker({ nombre, configurado, enmascarado, valor, setValor, quitar, setQuitar }: {
+// No se prueban al guardar; «Probar conexión» prueba la escrita sin guardarla (o la guardada, si no hay otra).
+function ClaveTracker({ id, nombre, configurado, enmascarado, valor, setValor, quitar, setQuitar }: {
+  id: string
   nombre: string
   configurado?: boolean
   enmascarado?: string | null
@@ -14,31 +19,61 @@ function ClaveTracker({ nombre, configurado, enmascarado, valor, setValor, quita
   quitar: boolean
   setQuitar: (f: (q: boolean) => boolean) => void
 }) {
+  const [probando, setProbando] = useState(false)
+  // Con la clave que se probó: si se cambia, el resultado deja de verse.
+  const [prueba, setPrueba] = useState<{ clave: string; resultado: IntegrationTestResult } | null>(null)
+  const espera = useCooldown()
+  const clave = valor.trim()
+
+  async function probar() {
+    setProbando(true)
+    setPrueba(null)
+    try {
+      const r = await testTrackerConnection(id, clave || undefined)
+      setPrueba({ clave, resultado: r })
+      espera.start(emuTestCooldownSeconds(r))
+    } catch {
+      setPrueba({ clave, resultado: { ok: false, service: id, status: 'connection_error', message: 'Error al contactar con el servidor' } })
+      espera.start(60)
+    } finally {
+      setProbando(false)
+    }
+  }
+
   return (
-    <Campo
-      etiqueta={`API key de ${nombre}`}
-      nota={configurado ? 'dejar vacío para mantener la actual' : undefined}
-      ayuda={<EstadoSecreto configurado={configurado} enmascarado={enmascarado} />}
-    >
-      {c => (
-        <>
-          <input
-            {...c}
-            type="password"
-            className="form-input"
-            value={valor}
-            onChange={e => { setValor(e.target.value); setQuitar(() => false) }}
-            placeholder={quitar ? 'Se quitará al guardar' : `API key de ${nombre}`}
-            autoComplete="new-password"
-          />
-          {configurado && !valor && (
-            <button type="button" className="btn btn-secondary btn-sm aj-self-start" onClick={() => setQuitar(q => !q)}>
-              {quitar ? 'No quitarla' : 'Quitar la clave'}
-            </button>
-          )}
-        </>
-      )}
-    </Campo>
+    <>
+      <Campo
+        etiqueta={`API key de ${nombre}`}
+        nota={configurado ? 'dejar vacío para mantener la actual' : undefined}
+        ayuda={<EstadoSecreto configurado={configurado} enmascarado={enmascarado} />}
+      >
+        {c => (
+          <>
+            <input
+              {...c}
+              type="password"
+              className="form-input"
+              value={valor}
+              onChange={e => { setValor(e.target.value); setQuitar(() => false) }}
+              placeholder={quitar ? 'Se quitará al guardar' : `API key de ${nombre}`}
+              autoComplete="new-password"
+            />
+            {configurado && !valor && (
+              <button type="button" className="btn btn-secondary btn-sm aj-self-start" onClick={() => setQuitar(q => !q)}>
+                {quitar ? 'No quitarla' : 'Quitar la clave'}
+              </button>
+            )}
+          </>
+        )}
+      </Campo>
+      <div className="aj-acciones">
+        <button className="btn btn-secondary btn-sm" onClick={probar} disabled={probando || espera.active || (!clave && !configurado)}
+          type="button">
+          {probando ? 'Probando…' : espera.active ? `Espera ${espera.remaining}s` : 'Probar conexión'}
+        </button>
+        <ResultadoPrueba resultado={prueba?.clave === clave ? prueba.resultado : null} />
+      </div>
+    </>
   )
 }
 
@@ -97,7 +132,7 @@ export function OtrosTrackersCard({ form }: { form: ConfigForm }) {
       {OTROS_TRACKERS.map(({ id, nombre }) => (
         <fieldset key={id} className="aj-grupo-eventos">
           <legend className="aj-titulo-grupo"><LogoTracker tracker={id} nombre={nombre} size={18} conNombre /></legend>
-          <ClaveTracker nombre={nombre} {...claves[id]} />
+          <ClaveTracker id={id} nombre={nombre} {...claves[id]} />
           <MarcasTracker id={id} nombre={nombre} form={form} />
         </fieldset>
       ))}

@@ -15,21 +15,22 @@ export function EmuwarezCard({ form }: { form: ConfigForm }) {
     gruposPR, setGruposPR, gruposAnon, setGruposAnon,
   } = form
   const [testingEmu, setTestingEmu] = useState(false)
-  const [emuTestResult, setEmuTestResult] = useState<IntegrationTestResult | null>(null)
+  // Con la clave que se probó: si se cambia, el resultado deja de verse.
+  const [prueba, setPrueba] = useState<{ clave: string; resultado: IntegrationTestResult } | null>(null)
+  const emuTestResult = prueba?.clave === newEmuKey.trim() ? prueba.resultado : null
   const emuCooldown = useCooldown()
 
   async function handleTestEmu() {
     if (emuCooldown.active) return
+    const clave = newEmuKey.trim()
     setTestingEmu(true)
-    setEmuTestResult(null)
+    setPrueba(null)
     try {
-      const params: { api_key?: string } = {}
-      if (newEmuKey.trim()) params.api_key = newEmuKey.trim()
-      const r = await testEmuwarezConnection(params)
-      setEmuTestResult(r)
+      const r = await testEmuwarezConnection(clave ? { api_key: clave } : {})
+      setPrueba({ clave, resultado: r })
       emuCooldown.start(emuTestCooldownSeconds(r))
     } catch {
-      setEmuTestResult({ ok: false, service: 'emuwarez', status: 'connection_error', message: 'Error al contactar con el servidor' })
+      setPrueba({ clave, resultado: { ok: false, service: 'emuwarez', status: 'connection_error', message: 'Error al contactar con el servidor' } })
       emuCooldown.start(60)
     } finally {
       setTestingEmu(false)

@@ -36,6 +36,8 @@ export function emuTestCooldownSeconds(result: IntegrationTestResult): number {
 }
 
 export function testResultLabel(result: IntegrationTestResult): string {
+  // La prueba de un tracker dice lo que no ha comprobado: «Lectura correcta; el permiso de subida no se comprueba».
+  if (result.ok && result.details?.solo_lectura) return `✓ ${result.message}`
   if (result.ok) {
     const version = result.details?.version
     const username = result.details?.username
