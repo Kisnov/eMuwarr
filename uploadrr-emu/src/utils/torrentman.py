@@ -11,6 +11,7 @@ import tempfile
 import time
 from contextlib import ExitStack
 from datetime import datetime
+from fnmatch import fnmatch
 from pathlib import Path
 from typing import Dict, Optional, Tuple, Union
 
@@ -81,7 +82,8 @@ class TorrentMaker:
                 return meta["filelist"][0]
         return str(path)
 
-    def _get_filters(self, meta: dict) -> Tuple[list, list]:
+    @staticmethod
+    def _get_filters(meta: dict) -> Tuple[list, list]:
         """Determine include/exclude filters based on metadata."""
         if any(meta.get(k) for k in ["full_dir", "is_disc", "is_music"]):
             desc = meta["uuid"] if meta.get("is_dir", False) else Path(meta["uuid"]).stem
@@ -610,20 +612,25 @@ async def edit_torrent(
 _VIDEOS_DEL_TORRENT = {".mkv", ".mp4", ".ts"}
 
 
-def _video_de_mas(carpeta: Path, en_torrent: set) -> Optional[str]:
-    """Un vídeo de la carpeta que el torrent no lleva (un capítulo que llegó después), o None."""
+def _fichero_de_mas(carpeta: Path, en_torrent: set, meta: dict) -> Optional[str]:
+    """Un fichero de la carpeta que TorrentMaker metería y el torrent no lleva (un capítulo que llegó después), o None.
+    Con full_dir, disco o música entra todo lo que _get_filters no excluye; si no, solo los vídeos."""
+    todo = any(meta.get(k) for k in ("full_dir", "is_disc", "is_music"))
+    excluir = TorrentMaker._get_filters(meta)[0] if todo else ["._*"]
     for p in sorted(carpeta.rglob("*")):
         relativo = p.relative_to(carpeta).as_posix()
-        if (p.is_file() and p.suffix.lower() in _VIDEOS_DEL_TORRENT and "sample" not in p.name.lower()
-                and not p.name.startswith("._") and relativo not in en_torrent):
+        if not p.is_file() or relativo in en_torrent or any(fnmatch(p.name, g) for g in excluir):
+            continue
+        if todo or (p.suffix.lower() in _VIDEOS_DEL_TORRENT and "sample" not in p.name.lower()):
             return relativo
     return None
 
 
-def fichero_distinto(torrent_path: Path, contenido: Path) -> Optional[str]:
-    """El primer fichero del torrent que falta en contenido o tiene otro tamaño (relativo a su raíz), o un vídeo de
-    contenido que el torrent no lleva, o None. Un torrent de un solo fichero contra una carpeta (la de un pack de un solo
-    capítulo) lo busca dentro, como qBittorrent."""
+def fichero_distinto(torrent_path: Path, contenido: Path, meta: Optional[dict] = None) -> Optional[str]:
+    """El primer fichero del torrent que falta en contenido o tiene otro tamaño (relativo a su raíz), o un fichero de
+    contenido que el torrent no lleva y TorrentMaker metería con `meta`, o None. Un torrent de un solo fichero contra una
+    carpeta (la de un pack de un solo capítulo) lo busca dentro, como qBittorrent."""
+    meta = meta or {}
     try:
         info = Torrent.read(torrent_path, validate=False).metainfo["info"]
         if "length" in info:  # un solo fichero
@@ -631,7 +638,7 @@ def fichero_distinto(torrent_path: Path, contenido: Path) -> Optional[str]:
             iguales = fichero.is_file() and fichero.name == info["name"] and fichero.stat().st_size == info["length"]
             if not iguales:
                 return info["name"]
-            return _video_de_mas(contenido, {info["name"]}) if contenido.is_dir() else None
+            return _fichero_de_mas(contenido, {info["name"]}, meta) if contenido.is_dir() else None
         if contenido.name != info["name"]:  # la raíz del torrent es parte de la ruta en qBittorrent
             return info["name"]
         for fichero in info["files"]:
@@ -639,7 +646,7 @@ def fichero_distinto(torrent_path: Path, contenido: Path) -> Optional[str]:
             local = contenido / relativo
             if not local.is_file() or local.stat().st_size != fichero["length"]:
                 return relativo.as_posix()
-        return _video_de_mas(contenido, {Path(*f["path"]).as_posix() for f in info["files"]})
+        return _fichero_de_mas(contenido, {Path(*f["path"]).as_posix() for f in info["files"]}, meta)
     except Exception as e:
         return f"el .torrent ({type(e).__name__})"
 
@@ -691,7 +698,7 @@ async def handle_torrent_creation(config: Dict, meta: Dict) -> Dict:
             and "torrent" in meta["pasos_hechos"]
             and _base_torrent_valido(torrent_path)
         )
-        if reutilizable and (distinto := fichero_distinto(torrent_path, path)):
+        if reutilizable and (distinto := fichero_distinto(torrent_path, path, meta)):
             log.warning(f"[yellow]BASE.torrent no coincide con la subida en {distinto}[/yellow]")
             reutilizable = False
         if not reutilizable:
@@ -713,7 +720,7 @@ async def handle_torrent_creation(config: Dict, meta: Dict) -> Dict:
                 if reuse_torrent:
                     await maketorrent.from_existing(reuse_torrent, Path(meta["base_dir"]), meta["uuid"])
                     # El del cliente se busca por nombre: con otros tamaños, se hace uno nuevo.
-                    if _base_torrent_valido(torrent_path) and not fichero_distinto(torrent_path, path):
+                    if _base_torrent_valido(torrent_path) and not fichero_distinto(torrent_path, path, meta):
                         await marcar_paso_hecho(meta, "torrent")
                         return meta
                     # La importación no dejó un torrent válido: se crea uno nuevo como siempre.

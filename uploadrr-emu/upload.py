@@ -384,7 +384,7 @@ class Uploadrr:
                 return f"{nombre} no da el torrent (¿pendiente de moderación o retirado?)"
             return f"No se pudo bajar el .torrent de {nombre}"
         # La subida son hardlinks a la biblioteca: con otros ficheros, qBittorrent descargaría encima de los originales.
-        distinto = fichero_distinto(torrent, Path(meta["path"]))
+        distinto = fichero_distinto(torrent, Path(meta["path"]), meta)
         if distinto:
             console.print(f"[red]--solo-cliente: el torrent no coincide con la subida en {distinto}")
             torrent.unlink(missing_ok=True)
@@ -412,7 +412,7 @@ class Uploadrr:
             return "base_sin_torrent", f"No se pudo bajar el .torrent {torrent_id} de {tracker_id}"
         try:
             # Con otros ficheros, el torrent nuevo no se podría sembrar desde la subida (y qBittorrent descargaría encima).
-            distinto = fichero_distinto(torrent, Path(meta["path"]))
+            distinto = fichero_distinto(torrent, Path(meta["path"]), meta)
             if distinto:
                 console.print(f"[red]--base-desde: el torrent {torrent_id} de {tracker_id} no coincide con la subida en {distinto}")
                 return "base_no_coincide", f"El torrent {torrent_id} de {tracker_id} no coincide con la subida en {distinto}"

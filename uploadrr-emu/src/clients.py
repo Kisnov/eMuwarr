@@ -348,7 +348,7 @@ class Clients:
 
         # Con otros ficheros, el cliente sembraría (o bajaría encima de la subida) algo que no es el torrent.
         # --solo-cliente ya lo comprueba antes, con el .torrent recién bajado.
-        if meta.get("solo_cliente") is None and (distinto := fichero_distinto(torrent_path, path)):
+        if meta.get("solo_cliente") is None and (distinto := fichero_distinto(torrent_path, path, meta)):
             console.print(f"[red]El torrent no coincide con la subida en {distinto}: no se añade al cliente")
             self.cliente_info["motivo"] = "no_coincide"
             return False

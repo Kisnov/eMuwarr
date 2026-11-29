@@ -443,6 +443,21 @@ def test_un_segundo_video_junto_al_unico_del_torrent_tampoco_coincide(tmp_path):
     assert torrentman.fichero_distinto(tmp_path / "t.torrent", carpeta) == "Serie.S01E02.mkv"
 
 
+def test_con_full_dir_cualquier_fichero_nuevo_no_coincide(tmp_path):
+    """Con full_dir el torrent lleva toda la carpeta: un subtítulo que llegó después también lo cambia."""
+    carpeta = tmp_path / "Peli"
+    carpeta.mkdir()
+    (carpeta / "Peli.mkv").write_bytes(b"x" * 100)
+    _torrent_valido(tmp_path / "t.torrent", carpeta)
+    meta = {"full_dir": True, "is_dir": True, "uuid": "Peli"}
+    (carpeta / "._Peli.mkv").write_bytes(b"m")  # lo que _get_filters excluye no cuenta
+    (carpeta / "Peli.txt").write_text("desc")
+    assert torrentman.fichero_distinto(tmp_path / "t.torrent", carpeta, meta) is None
+    (carpeta / "Peli.srt").write_text("sub")
+    assert torrentman.fichero_distinto(tmp_path / "t.torrent", carpeta) is None  # sin full_dir, solo los vídeos
+    assert torrentman.fichero_distinto(tmp_path / "t.torrent", carpeta, meta) == "Peli.srt"
+
+
 def test_rehash_rehace_aunque_este_marcado(torrents):
     contenido, base, torrent = torrents
     _torrent_valido(torrent, contenido)
