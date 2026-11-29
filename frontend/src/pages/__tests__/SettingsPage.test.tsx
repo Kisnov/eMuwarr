@@ -448,6 +448,17 @@ describe('Configuración: pestaña de ajustes', () => {
     expect(texto()).not.toContain('✓ Conectado')
   })
 
+  it('el resultado de qBittorrent deja de verse al pulsar «Quitar la contraseña» y no vuelve al deshacerlo', async () => {
+    vi.mocked(testQbitConnection).mockResolvedValue({ ok: true, service: 'qbittorrent', status: 'ok', message: 'Conectado' })
+    await montar()
+    await pulsar([...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')[2])
+    expect(texto()).toContain('✓ Conectado')
+    await pulsar(boton('Quitar la contraseña'))
+    expect(texto()).not.toContain('✓ Conectado')
+    await pulsar(boton('No quitarla'))
+    expect(texto()).not.toContain('✓ Conectado')
+  })
+
   it('corregir la clave guardada y guardarla no devuelve el resultado de la anterior, aunque la máscara sea la misma', async () => {
     vi.mocked(testTrackerConnection).mockResolvedValue({
       ok: false, service: 'nobs', status: 'invalid_key', message: 'N.O.B.S no acepta la API key: no es válida o ha caducado',

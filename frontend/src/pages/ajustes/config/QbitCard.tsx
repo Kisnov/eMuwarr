@@ -9,10 +9,10 @@ import type { ConfigForm } from './useConfigForm'
 export function QbitCard({ form }: { form: ConfigForm }) {
   const { settings, qbitUrl, setQbitUrl, qbitPublicUrl, setQbitPublicUrl, qbitTag, setQbitTag, qbitUser, setQbitUser, qbitPass, setQbitPass, quitarQbitPass, setQuitarQbitPass, qbitQui, setQbitQui, quitarQui, setQuitarQui, errores, marcarTocado } = form
   const [testingQbit, setTestingQbit] = useState(false)
-  // Con lo que se probó: si cambia la URL, el usuario, la contraseña o qui, el resultado se borra (aunque luego se
-  // guarde y los campos vuelvan a quedar como estaban).
+  // Con lo que se probó: si cambia la URL, el usuario, la contraseña (o «Quitar la contraseña») o qui, el resultado se
+  // borra (aunque luego se guarde y los campos vuelvan a quedar como estaban).
   const [prueba, setPrueba] = useState<{ datos: string; resultado: IntegrationTestResult } | null>(null)
-  const datos = JSON.stringify([qbitUrl.trim(), qbitUser.trim(), qbitPass.trim(), quitarQui, qbitQui.trim()])
+  const datos = JSON.stringify([qbitUrl.trim(), qbitUser.trim(), qbitPass.trim(), quitarQbitPass, quitarQui, qbitQui.trim()])
   const [datosVistos, setDatosVistos] = useState(datos)
   if (datosVistos !== datos) { setDatosVistos(datos); setPrueba(null) }
   const qbitTestResult = prueba?.datos === datos ? prueba.resultado : null
