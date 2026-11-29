@@ -31,6 +31,11 @@ def _pagina():
     return respuesta(200, json={"data": [], "links": {}, "meta": {}}, headers={"Content-Type": "application/json"})
 
 
+def _api_401():
+    """El 401 de la API de UNIT3D a una clave que no vale."""
+    return respuesta(401, json={"message": "Unauthenticated."}, headers={"Content-Type": "application/json"})
+
+
 def _http_error(code: int):
     return respuesta(code)
 
@@ -178,10 +183,15 @@ class TestEmuwarezConnection:
         assert "Authorization" not in segunda.headers and "api_token" not in primera.url.params
 
     def test_una_clave_rechazada_de_las_dos_maneras_es_invalida(self, http_falso):
-        http_falso.responde(_http_error(401))
+        http_falso.responde(_api_401())
         result = svc_test_emu(api_key="key123")
         assert result["status"] == "invalid_key" and len(http_falso.peticiones) == 2
         assert result["message"] == "eMuwarez no acepta la API key: no es válida o ha caducado"
+
+    def test_un_401_que_no_es_de_la_api_no_culpa_a_la_clave(self, http_falso):
+        http_falso.responde(respuesta(401, cuerpo="<h1>Unauthorized</h1>", headers={"Content-Type": "text/html"}))
+        result = svc_test_emu(api_key="key123")
+        assert result["status"] == "rejected" and "sin pasar por la API" in result["message"]
 
     def test_un_403_de_la_api_es_un_permiso_no_la_clave(self, http_falso):
         http_falso.responde(respuesta(403, json={"message": "Forbidden"}, headers={"Content-Type": "application/json"}))
@@ -227,7 +237,7 @@ class TestEmuwarezConnection:
         assert result["message"] == "eMuwarez ha respondido, pero no la API (¿mantenimiento o una comprobación anti-bot?)"
 
     def test_invalid_key_401(self, http_falso):
-        http_falso.responde(_http_error(401))
+        http_falso.responde(_api_401())
         result = svc_test_emu(api_key="badkey")
         assert result["ok"] is False
         assert result["status"] == "invalid_key"
@@ -263,7 +273,7 @@ class TestEmuwarezConnection:
         from emuwarez_uploadrr.database import connect, init_db
         conn = connect(tmp_path / "test.db")
         init_db(conn)
-        http_falso.responde(_http_error(401))
+        http_falso.responde(_api_401())
         assert svc_test_emu(api_key="mala", conn=conn)["status"] == "invalid_key"
         http_falso.responde(_pagina())
         assert svc_test_emu(api_key="buena", conn=conn)["ok"] is True
@@ -412,7 +422,7 @@ class TestOtroTracker:
         assert (result["status"], result["message"]) == ("not_configured", "API key de Milnueve no configurada")
 
     def test_un_401_dice_su_nombre(self, http_falso):
-        http_falso.responde(_http_error(401))
+        http_falso.responde(_api_401())
         result = svc_test_emu(api_key="mala", tracker="mnv")
         assert result["status"] == "invalid_key"
         assert result["message"] == "Milnueve no acepta la API key: no es válida o ha caducado"

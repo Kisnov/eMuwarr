@@ -233,8 +233,10 @@ def mensaje_de_rechazo(exc: Any, nombre: str) -> Optional[str]:
     status, tipo = getattr(exc, "status", None), getattr(exc, "tipo_respuesta", None)
     if tipo == cliente_unit3d.RETO:
         return f"{nombre} pide una comprobación anti-bot desde esta IP; la API key no se ha llegado a probar"
-    if status == 401:
+    if status == 401 and tipo != cliente_unit3d.OTRA:
         return f"{nombre} no acepta la API key: no es válida o ha caducado"
+    if status == 401:
+        return f"{nombre} ha respondido 401 sin pasar por la API (¿un proxy que pide su propia autenticación?)"
     if status == 403 and tipo == cliente_unit3d.JSON:
         return f"{nombre} rechaza la petición: la cuenta no tiene permiso (¿ratio por debajo de 1?)"
     if status == 403:

@@ -125,6 +125,8 @@ def test_un_429_que_no_se_va_acaba_en_un_error_claro(pedidas):
     (403, cliente_unit3d.JSON, "eMuwarez rechaza la petición: la cuenta no tiene permiso (¿ratio por debajo de 1?)"),
     (403, cliente_unit3d.OTRA,
      "eMuwarez ha bloqueado la petición antes de llegar a la API (¿bloqueo de red o de la IP?)"),
+    (401, cliente_unit3d.OTRA,
+     "eMuwarez ha respondido 401 sin pasar por la API (¿un proxy que pide su propia autenticación?)"),
 ])
 def test_una_clave_rechazada_para_enseguida(pedidas, estado, tipo, texto):
     pedidas["respuestas"] = [IntegrationError(f"HTTP {estado} en https://emu-warez.com/x", status=estado,
@@ -144,7 +146,7 @@ def test_una_clave_rechazada_para_enseguida(pedidas, estado, tipo, texto):
 def test_ningun_error_lleva_la_clave(monkeypatch, http_falso, estado, texto):
     """Con request_json de verdad: ni el mensaje claro ni el que pasa tal cual enseñan la clave."""
     clave = "CLAVESECRETA123"
-    http_falso.responde(lambda req: respuesta_falsa(estado, cuerpo=f"error con {req.url}"))
+    http_falso.responde(lambda req: respuesta_falsa(estado, json={"message": f"error con {req.url}"}))
     with pytest.raises(IntegrationError) as e:
         emu.emu_fetch_all_pages(clave)
     assert clave not in str(e.value)

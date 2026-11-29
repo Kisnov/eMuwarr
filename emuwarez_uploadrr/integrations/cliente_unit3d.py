@@ -19,6 +19,7 @@ importa httpx que http_cliente) y Python 3.9.
 """
 from __future__ import annotations
 
+import json
 import logging
 import urllib.parse
 from dataclasses import dataclass
@@ -96,14 +97,18 @@ def peticion(tracker: Tracker, ruta: str, params: Optional[Mapping[str, Any]] = 
 
 def tipo_de_respuesta(cabeceras: Mapping[str, str], cuerpo: Any) -> str:
     """JSON si responde la API; RETO si es la comprobación anti-bot de un proxy delante del tracker (no es JSON y trae
-    `cf-mitigated: challenge` o una frase de esa página); OTRA si no (una página de error o de bloqueo, o nada)."""
+    `cf-mitigated: challenge` o una frase de esa página); OTRA si no (una página de error o de bloqueo, o nada).
+    Decide el cuerpo: el Content-Type solo cuenta si el cuerpo no dice nada."""
     propias = {str(k).lower(): str(v).lower() for k, v in (cabeceras or {}).items()}
     texto = cuerpo.decode("utf-8", "replace") if isinstance(cuerpo, (bytes, bytearray)) else str(cuerpo or "")
-    if "json" in propias.get("content-type", "") or texto.lstrip()[:1] in ("{", "["):
+    try:
+        json.loads(texto)
         return JSON
+    except ValueError:
+        pass
     if propias.get("cf-mitigated") == "challenge" or any(s in texto.lower() for s in _SENALES_DE_RETO):
         return RETO
-    return OTRA
+    return JSON if "json" in propias.get("content-type", "") and not texto.strip() else OTRA
 
 
 def atributos_torrent(cuerpo: Any) -> Dict[str, Any]:

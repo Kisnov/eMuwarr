@@ -207,7 +207,7 @@ def test_emuwarez_connection(
         return _fail(servicio, "rate_limited", texto_de_error(exc, _key))
     except http_cliente.ErrorHTTP as exc:
         mensaje = emu.mensaje_de_rechazo(exc, nombre)
-        if exc.status == 401 and exc.tipo_respuesta != cliente_unit3d.RETO:
+        if exc.status == 401 and exc.tipo_respuesta == cliente_unit3d.JSON:
             return _fail(servicio, "invalid_key", mensaje)
         if mensaje:
             return _fail(servicio, "rejected", mensaje)
