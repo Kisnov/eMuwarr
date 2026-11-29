@@ -609,8 +609,11 @@ def _encolar_uno(conn: sqlite3.Connection, el: dict, lote_id: str, vistos: set[i
     if tipo != "season":
         # El castellano de una película o un capítulo no se vuelve a mirar al correr el trabajo (solo los packs):
         # no basta con lo que dice el navegador. Es barato: abrir el fichero y leer columnas. Con las normas del
-        # primero que lo admite, como las comprobaciones del navegador.
-        contenido = run_upload_checks(conn, item_id, scope="content", tracker=admiten[0])
+        # primero que lo admite, como las comprobaciones del navegador, y con el Source que se va a guardar (`campos`
+        # se escribe más abajo): el de la propuesta vigente puede ser otro.
+        source = (el.get("campos") or {}).get("source")
+        contenido = run_upload_checks(conn, item_id, scope="content", tracker=admiten[0],
+                                      ajustes={"source": source} if source else None)
         if not contenido.get("ready"):
             return _bloqueado(item_id, tracker_ids, _primer_fallo(contenido))
     if trabajo_activo(conn, item_id):

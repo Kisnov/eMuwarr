@@ -998,6 +998,25 @@ def test_una_tanda_lleva_lo_editado_de_cada_pack_y_las_marcas_del_resumen(db_con
     assert idiomas_mirados == [{"2": "spa"}, None]
 
 
+def test_el_contenido_se_comprueba_con_el_source_que_se_va_a_guardar(db_conn, tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services import upload_checks, upload_queue
+    monkeypatch.setattr(upload_queue, "_season_upload_preconditions", lambda conn, *_tracker: [])
+    mirados = []
+    monkeypatch.setattr(upload_checks, "run_upload_checks",
+                        lambda conn, item_id, scope="all", **kw: mirados.append(kw.get("ajustes")) or LISTO)
+    monkeypatch.setattr(upload_queue, "queue_upload_for_item",
+                        lambda item_id, **kw: {"status": "queued", "job": {"id": 1}})
+    monkeypatch.setattr("emuwarez_uploadrr.services.source_assistant.update_nomenclature_fields_preview",
+                        lambda item_id, campos, conn=None: {})
+    monkeypatch.setattr("emuwarez_uploadrr.services.nomenclature.save_manual_nomenclature_fields",
+                        lambda item_id, campos, preview, conn=None: None)
+    a, b = _peli(db_conn, tmp_path, "A"), _peli(db_conn, tmp_path, "B")
+
+    lotes.encolar_lote(db_conn, [_el(a, campos={"title": "A", "source": "BDRip"}), _el(b)])
+
+    assert mirados == [{"source": "BDRip"}, None]
+
+
 def test_un_lote_no_cambia_las_marcas_ni_la_descripcion(db_conn, tmp_path, sin_comprobaciones):
     r = lotes.encolar_lote(db_conn, [_el(_peli(db_conn, tmp_path))])
 

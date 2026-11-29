@@ -1185,10 +1185,11 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       try {
         respuesta = await queueTanda(elementos, destinos.map(d => d.id), opcionesTracker, plantilla.current)
       } catch (e: unknown) {
-        const motivo = e instanceof ApiClientError
+        // Un error del servidor (4xx, 5xx) dice por qué. Sin respuesta, o con una que no se pudo leer, no se sabe si
+        // llegó: si llegó, el servidor las encola igual.
+        const motivo = e instanceof ApiClientError && e.status >= 400
           ? motivosDelRechazo(e).join(' ')
-          // Sin respuesta no se sabe si llegó: si llegó, el servidor las encola igual.
-          : `${e instanceof Error ? e.message : 'Error inesperado'}. Mira en Subidas si se han encolado antes de repetirlo.`
+          : `${(e instanceof Error ? e.message : 'Error inesperado').replace(/\.$/, '')}. Mira en Subidas si se han encolado antes de repetirlo.`
         for (const el of elementos) fallos.set(el.item_id, motivo)
       }
     }

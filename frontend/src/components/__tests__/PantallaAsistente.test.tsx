@@ -1199,14 +1199,15 @@ describe('fallos de red y respuestas tardías', () => {
     })
 
     it('si la respuesta no llega, dice que mire en Subidas antes de repetirlo', async () => {
-      m(subidas.queueTanda).mockRejectedValue(new TypeError('Failed to fetch'))
+      // Como lo deja api/client.ts cuando `fetch` falla: un ApiClientError sin estado.
+      m(subidas.queueTanda).mockRejectedValue(new ApiClientError('No se pudo conectar con el servidor.', 0, new TypeError('Failed to fetch')))
       await elegirDosCapitulos()
       await esperar(() => texto().includes('Serie WEB-DL AMZN [G21]'))
       await pulsar(boton('Continuar'))
       await esperar(() => texto().includes('✓ Todo listo: 2 capítulos'))
       await pulsar(boton('Subir todos'))
       await esperar(() => texto().includes('0 de 2 capítulo(s) encolado(s)'))
-      expect(texto()).toContain('Failed to fetch. Mira en Subidas si se han encolado antes de repetirlo.')
+      expect(texto()).toContain('No se pudo conectar con el servidor. Mira en Subidas si se han encolado antes de repetirlo.')
     })
 
     // El entorno falla la primera vez y responde bien después.
