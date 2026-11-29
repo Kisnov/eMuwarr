@@ -200,3 +200,26 @@ def test_borrar_una_subida_avisa_despues_de_borrarla(trabajo, monkeypatch):
     monkeypatch.setattr(ciclo_de_vida, "publicar", espia)
     assert delete_upload_job(trabajo, confirmation=DELETE_CONFIRMATION_TOKEN)["ok"] is True
     assert vistos == [("subida-estado", trabajo, False)]
+
+
+def test_una_subida_cuyo_hilo_no_arranca_queda_fallida(trabajo, subidas_reales, monkeypatch):
+    """Sin hilo nadie la recogería: no puede quedarse «En cola» ni seguir contando como viva."""
+    import threading
+
+    from emuwarez_uploadrr.services import upload_queue
+
+    def sin_hilos(self):
+        raise RuntimeError("can't start new thread")
+    monkeypatch.setattr(threading.Thread, "start", sin_hilos)
+
+    with pytest.raises(RuntimeError):
+        upload_queue._lanzar_trabajo(trabajo)
+
+    assert trabajo not in upload_queue._EN_CURSO
+    conn = connect(db_path())
+    try:
+        fila = conn.execute("SELECT status, error_message FROM upload_jobs WHERE id = ?", (trabajo,)).fetchone()
+    finally:
+        conn.close()
+    assert fila["status"] == "failed"
+    assert "no admite más hilos" in fila["error_message"]
