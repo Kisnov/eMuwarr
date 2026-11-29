@@ -30,10 +30,10 @@ QBIT_LOGIN_INCORRECTO = (
 
 QBIT_YA_ESTABA = "qBittorrent: el torrent ya estaba (de un intento anterior de esta subida); no se ha vuelto a añadir."
 # Añadido con skip_checking, qBittorrent no lo siembra: la carpeta de subidas no es la misma ruta para él.
-QBIT_SIN_FICHEROS = ("qBittorrent: el torrent está añadido, pero qBittorrent no encuentra los ficheros en «{ruta}». "
+QBIT_SIN_FICHEROS = ("qBittorrent: el torrent está añadido, pero qBittorrent no encuentra los ficheros{en}. "
                      "qBittorrent tiene que ver la carpeta de subidas en la misma ruta que eMuwarr; cuando lo corrijas, "
                      "fuerza una comprobación del torrent en qBittorrent.")
-QBIT_ERROR_FICHEROS = ("qBittorrent: el torrent está añadido, pero qBittorrent da error al leer los ficheros en «{ruta}» "
+QBIT_ERROR_FICHEROS = ("qBittorrent: el torrent está añadido, pero qBittorrent da error al leer los ficheros{en} "
                        "(¿permisos?). Revísalo en qBittorrent y fuerza una comprobación del torrent.")
 
 
@@ -51,7 +51,8 @@ def mensaje_qbit_fallo(motivo: str | None, *, reenvio: bool = False, nombre: str
     qBittorrent. En un reenvío (`reenvio`) no se ha subido nada: el .torrent se pide al tracker. `nombre`: el del
     tracker de la subida; `ruta`: donde qBittorrent busca los ficheros, si lo dice el evento."""
     if motivo in ("faltan_ficheros", "error_ficheros"):
-        texto = (QBIT_SIN_FICHEROS if motivo == "faltan_ficheros" else QBIT_ERROR_FICHEROS).format(ruta=ruta or "?")
+        plantilla = QBIT_SIN_FICHEROS if motivo == "faltan_ficheros" else QBIT_ERROR_FICHEROS
+        texto = plantilla.format(en=f" en «{ruta}»" if ruta else "")
         return texto if reenvio else f"{texto} {subida_completada(nombre)}"
     if motivo == "login":
         return QBIT_LOGIN_INCORRECTO

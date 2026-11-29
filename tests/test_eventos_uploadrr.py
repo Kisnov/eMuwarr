@@ -607,3 +607,4 @@ def test_el_mensaje_de_ficheros_que_qbittorrent_no_lee_dice_donde_y_que_hacer(mo
     assert fragmento in texto and "fuerza una comprobación" in texto
     assert texto.endswith("La subida a N.O.B.S sí se completó.")
     assert "sí se completó" not in mensaje_qbit_fallo(motivo, reenvio=True, ruta="/x")
+    assert "«" not in mensaje_qbit_fallo(motivo)  # sin ruta en el evento, no se inventa

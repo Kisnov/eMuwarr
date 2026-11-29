@@ -292,7 +292,7 @@ def test_si_el_torrent_ya_estaba_no_se_vuelve_a_anadir(qbit, capsys):
     Qbit.ya_estaba = True
     Qbit.estados = [("stalledUP", 1)]
     assert qbit() is True
-    assert Qbit.anadidos == [] and Qbit.reanudados == []
+    assert Qbit.anadidos == [] and Qbit.reanudados == [Torrent.infohash]  # como antes: si estaba parado, arranca
     assert qbit.cliente_info["ya_estaba"] is True
     out = capsys.readouterr().out
     assert "ya estaba en qBittorrent" in out and "Added to:" in out

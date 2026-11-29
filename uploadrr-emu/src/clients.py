@@ -474,9 +474,10 @@ class Clients:
             return False
         ya_estaba = not solo_cliente and bool(qbt_client.torrents_info(torrent_hashes=torrent.infohash))
         if ya_estaba:
-            # Lo dejó un intento anterior de esta subida: no se vuelve a añadir ni se arranca, solo se mira su estado.
+            # Lo dejó un intento anterior de esta subida: no se vuelve a añadir; se arranca, como antes, y se mira su estado.
             console.print("[yellow]El torrent ya estaba en qBittorrent: no se vuelve a añadir")
             self.cliente_info["ya_estaba"] = True
+            qbt_client.torrents_resume(torrent.infohash)
             return await self._comprobar_tras_anadir(qbt_client, torrent.infohash, path_str, client, meta, tracker)
         auto_management = self._check_auto_management(path_str, client.get("automatic_management_paths", ""))
         respuesta = qbt_client.torrents_add(
