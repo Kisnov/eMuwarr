@@ -34,6 +34,7 @@ from .comun import (
     QBIT_AÑADIDO,
     QBIT_LOGIN_INCORRECTO,
     QBIT_SIN_TORRENT_FIRMADO,
+    QBIT_YA_ESTABA,
     _collect_secrets,
     _get_db_conn,
     _now,
@@ -271,11 +272,13 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                 with progress_lock:
                     progress_state["qbittorrent_add_failed"] = False
                     progress_state["qbittorrent_added"] = True
+                if efecto[1]:
+                    append_upload_log(job_id, "info", QBIT_YA_ESTABA, stream="system")
                 append_upload_log(job_id, "info", QBIT_AÑADIDO, stream="system")
             elif tipo == "qbit_fallo":
                 with progress_lock:
                     progress_state["qbittorrent_add_failed"] = True
-                append_upload_log(job_id, "error", mensaje_qbit_fallo(efecto[1], nombre=destino.nombre),
+                append_upload_log(job_id, "error", mensaje_qbit_fallo(efecto[1], nombre=destino.nombre, ruta=efecto[2]),
                                   stream="system")
 
         def _procesar_evento(ev: dict) -> None:

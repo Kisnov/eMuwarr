@@ -135,6 +135,8 @@ MOTIVOS_CLIENTE: dict[str, str] = {
     "sin_emu": "Uploadrr-EMU no tiene ese tracker configurado",
     "no_coincide": "el .torrent de eMuwarez no coincide con los ficheros",
     "error": "error al hablar con qBittorrent",
+    "faltan_ficheros": "qBittorrent no encuentra los ficheros",
+    "error_ficheros": "qBittorrent da error al leer los ficheros",
 }
 
 # Qué dice la app de cada `resultado.codigo` de un fallo. Los fragmentos en inglés son los que ya buscan los frenos del
@@ -184,7 +186,7 @@ class EstadoEventos:
 
     def aplicar(self, ev: dict) -> list[tuple]:
         """Registra un evento y devuelve lo que la app tiene que hacer con él, en orden:
-        ("fase", clave_cruda, pct) · ("paso", clave) · ("qbit_ok",) · ("qbit_fallo", motivo)."""
+        ("fase", clave_cruda, pct) · ("paso", clave) · ("qbit_ok", ya_estaba) · ("qbit_fallo", motivo, ruta)."""
         nombre = ev.get("ev")
         if nombre == "inicio":
             self.inicio = ev
@@ -217,10 +219,10 @@ class EstadoEventos:
                 return []
             self.cliente = ev
             if ev["ok"]:
-                return [("qbit_ok",)]
-            motivo = ev.get("motivo")
+                return [("qbit_ok", ev.get("ya_estaba") is True)]
+            motivo, ruta = ev.get("motivo"), ev.get("ruta")
             # Sin cliente configurado Uploadrr-EMU no intentó nada: como con el texto, no cuenta como fallo de qBittorrent.
-            return [] if motivo == "sin_cliente" else [("qbit_fallo", motivo)]
+            return [] if motivo == "sin_cliente" else [("qbit_fallo", motivo, ruta if isinstance(ruta, str) else None)]
         if nombre == "aviso":
             if ev.get("codigo") == "pack_incompleto" and isinstance(ev.get("datos"), dict):
                 datos = ev["datos"]

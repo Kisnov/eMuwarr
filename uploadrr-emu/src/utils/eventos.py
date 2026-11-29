@@ -84,10 +84,14 @@ def hay_resultado() -> bool:
     return _resultado
 
 
-def cliente(ok: bool, nombre: str, ruta: Optional[str] = None, motivo: Optional[str] = None) -> None:
+def cliente(ok: bool, nombre: str, ruta: Optional[str] = None, motivo: Optional[str] = None,
+            ya_estaba: bool = False) -> None:
+    """`ruta`: donde quedó (o, con `faltan_ficheros`/`error_ficheros`, donde qBittorrent busca los ficheros)."""
     campos = {"ruta": ruta} if ruta else {}
     if motivo:
         campos["motivo"] = motivo
+    if ya_estaba:
+        campos["ya_estaba"] = True
     emitir("cliente", ok=ok, cliente=nombre, **campos)
 
 

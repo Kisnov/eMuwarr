@@ -57,7 +57,11 @@ def qui():
         def _serve(self):
             longitud = int(self.headers.get("Content-Length") or 0)
             peticiones.append((self.command, self.path.split("?")[0], self.rfile.read(longitud)))
-            cuerpo = next((r for ruta, r in respuestas.items() if self.path.split("?")[0].endswith(ruta)), "").encode()
+            ruta_pedida = self.path.split("?")[0]
+            if ruta_pedida.endswith("torrents/info") and not any(r.endswith("torrents/add") for _m, r, _c in peticiones):
+                cuerpo = b"[]"  # aún no se ha añadido
+            else:
+                cuerpo = next((r for ruta, r in respuestas.items() if ruta_pedida.endswith(ruta)), "").encode()
             self.send_response(200)
             self.send_header("Content-Length", str(len(cuerpo)))
             self.end_headers()
@@ -74,7 +78,8 @@ def qui():
     servidor.shutdown()
 
 
-def test_con_qui_todo_va_por_el_proxy_y_sin_credenciales(qui, tmp_path, capsys):
+def test_con_qui_todo_va_por_el_proxy_y_sin_credenciales(qui, tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(clients, "ESPERA_ESTADO_TRAS_ANADIR", 0)
     url, peticiones = qui
     cliente = {"qui_proxy_url": url + "/"}  # sin qbit_url/qbit_user/qbit_pass: con qui no hacen falta
 

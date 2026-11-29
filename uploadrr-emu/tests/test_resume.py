@@ -328,6 +328,18 @@ def test_torrent_marcado_y_valido_se_reutiliza_e_imprime_la_marca(torrents, caps
     assert _pasos(capsys) == ["Step done: torrent"]
 
 
+def test_torrent_marcado_de_otros_ficheros_se_rehace(torrents, capsys):
+    """Con --resume, un BASE.torrent que ya no describe los ficheros de la subida no se reutiliza."""
+    contenido, base, torrent = torrents
+    _torrent_valido(torrent, contenido)
+    (contenido / "Peli.mkv").write_bytes(b"x" * 4000)  # el fichero ha cambiado de tamaño desde que se hizo
+
+    _run(torrentman.handle_torrent_creation({}, _meta(contenido, base, resume=True, pasos_hechos=["torrent"])))
+
+    assert TorrentMakerFalso.creados == 1
+    assert "no coincide con la subida en Peli.mkv" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("contenido_roto", [b"", b"esto no es bencode", b"d4:infoe", b"i42e"])
 def test_torrent_marcado_pero_corrupto_se_rehace(torrents, capsys, contenido_roto):
     contenido, base, torrent = torrents
@@ -365,6 +377,98 @@ def test_si_la_importacion_del_cliente_no_deja_un_torrent_valido_se_crea_uno(tor
     assert TorrentMakerFalso.creados == 1
     assert torrentman._base_torrent_valido(torrent)
     assert meta["pasos_hechos"] == ["torrent"] and _pasos(capsys) == ["Step done: torrent"]
+
+
+def test_el_torrent_del_cliente_con_otros_tamanos_no_se_reutiliza(torrents, monkeypatch):
+    """El cliente lo encuentra por nombre: si sus tamaños son de antes, no vale como BASE.torrent."""
+    contenido, base, torrent = torrents
+
+    class ClientesConTorrent:
+        def __init__(self, config):
+            pass
+
+        async def find_existing_torrent(self, meta):
+            return "hash"
+
+    async def importa_el_viejo(self, reuse, base_dir, uuid):
+        _torrent_valido(torrent, contenido)
+        (contenido / "Peli.mkv").write_bytes(b"x" * 4000)  # el fichero cambió después de hacer aquel torrent
+
+    import src.clients
+
+    monkeypatch.setattr(src.clients, "Clients", ClientesConTorrent)
+    monkeypatch.setattr(TorrentMakerFalso, "from_existing", importa_el_viejo, raising=False)
+
+    _run(torrentman.handle_torrent_creation({}, _meta(contenido, base)))
+
+    assert TorrentMakerFalso.creados == 1
+    assert torrentman.fichero_distinto(torrent, contenido) is None
+
+
+def test_fichero_distinto_con_un_solo_fichero_en_una_carpeta(tmp_path):
+    """Un pack de un solo capítulo: el torrent es del fichero y la subida, la carpeta que lo contiene."""
+    carpeta = tmp_path / "Serie.S01"
+    carpeta.mkdir()
+    (carpeta / "Serie.S01E01.mkv").write_bytes(b"x" * 100)
+    _torrent_valido(tmp_path / "t.torrent", carpeta / "Serie.S01E01.mkv")
+    assert torrentman.fichero_distinto(tmp_path / "t.torrent", carpeta) is None
+    (carpeta / "Serie.S01E01.mkv").write_bytes(b"x" * 90)
+    assert torrentman.fichero_distinto(tmp_path / "t.torrent", carpeta) == "Serie.S01E01.mkv"
+    (carpeta / "Serie.S01E01.mkv").unlink()
+    assert torrentman.fichero_distinto(tmp_path / "t.torrent", carpeta) == "Serie.S01E01.mkv"
+
+
+def test_un_capitulo_que_llega_despues_no_reutiliza_el_torrent_del_pack(tmp_path):
+    """El torrent solo comprobaba sus ficheros: E03 en la carpeta y no en el torrent pasaba por bueno."""
+    pack = tmp_path / "Serie.S01"
+    pack.mkdir()
+    for n in (1, 2):
+        (pack / f"Serie.S01E0{n}.mkv").write_bytes(b"x" * 100)
+    (pack / "Serie.S01.nfo").write_text("nfo")
+    _torrent_valido(tmp_path / "t.torrent", pack)
+    (pack / "._Serie.S01E01.mkv").write_bytes(b"m")  # lo que TorrentMaker deja fuera (ocultos, subtítulos) no cuenta
+    (pack / ".DS_Store").write_bytes(b"d")
+    (pack / "Serie.S01E01.srt").write_text("sub")
+    assert torrentman.fichero_distinto(tmp_path / "t.torrent", pack) is None
+    (pack / "Resampled.S01E03.mkv").write_bytes(b"x" * 100)  # «sample» en el nombre no lo deja fuera: torf lo incluye
+    assert torrentman.fichero_distinto(tmp_path / "t.torrent", pack) == "Resampled.S01E03.mkv"
+
+
+def test_un_segundo_video_junto_al_unico_del_torrent_tampoco_coincide(tmp_path):
+    carpeta = tmp_path / "Serie.S01"
+    carpeta.mkdir()
+    (carpeta / "Serie.S01E01.mkv").write_bytes(b"x" * 100)
+    _torrent_valido(tmp_path / "t.torrent", carpeta / "Serie.S01E01.mkv")
+    (carpeta / "Serie.S01E02.mkv").write_bytes(b"x" * 100)
+    assert torrentman.fichero_distinto(tmp_path / "t.torrent", carpeta) == "Serie.S01E02.mkv"
+
+
+def test_con_full_dir_cualquier_fichero_nuevo_no_coincide(tmp_path):
+    """Con full_dir el torrent lleva toda la carpeta: un subtítulo que llegó después también lo cambia."""
+    carpeta = tmp_path / "Peli"
+    carpeta.mkdir()
+    (carpeta / "Peli.mkv").write_bytes(b"x" * 100)
+    _torrent_valido(tmp_path / "t.torrent", carpeta)
+    meta = {"full_dir": True, "is_dir": True, "uuid": "Peli"}
+    (carpeta / "._Peli.mkv").write_bytes(b"m")  # los ocultos, que torf deja fuera, no cuentan
+    (carpeta / ".DS_Store").write_bytes(b"d")
+    assert torrentman.fichero_distinto(tmp_path / "t.torrent", carpeta, meta) is None
+    (carpeta / "Peli.srt").write_text("sub")
+    assert torrentman.fichero_distinto(tmp_path / "t.torrent", carpeta) is None  # sin full_dir, solo los vídeos
+    assert torrentman.fichero_distinto(tmp_path / "t.torrent", carpeta, meta) == "Peli.srt"
+
+
+def test_con_full_dir_un_fichero_nuevo_junto_al_unico_del_torrent_no_coincide(tmp_path):
+    """El torrent es del vídeo; con full_dir, TorrentMaker haría el de la carpeta, subtítulo incluido."""
+    carpeta = tmp_path / "Peli"
+    carpeta.mkdir()
+    (carpeta / "Peli.mkv").write_bytes(b"x" * 100)
+    _torrent_valido(tmp_path / "t.torrent", carpeta / "Peli.mkv")
+    meta = {"full_dir": True, "is_dir": True, "uuid": "Peli"}
+    assert torrentman.fichero_distinto(tmp_path / "t.torrent", carpeta, meta) is None
+    (carpeta / "Peli.srt").write_text("sub")
+    assert torrentman.fichero_distinto(tmp_path / "t.torrent", carpeta) is None
+    assert torrentman.fichero_distinto(tmp_path / "t.torrent", carpeta, meta) == "Peli.srt"
 
 
 def test_rehash_rehace_aunque_este_marcado(torrents):

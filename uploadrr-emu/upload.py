@@ -9,7 +9,6 @@ from typing import Any, Dict, List, Optional, Tuple
 import inspect
 
 import requests
-from torf import Torrent
 
 import src.utils.imports  # noqa: F401
 from src.args import apply_special_logic, build_parser, enforce_global_only, group_args_by_path, normalize_args, supplied_args
@@ -26,7 +25,7 @@ from src.utils.console import console, log, redactor, set_log_level
 from src.utils.loads import load_trackers
 from src.utils.meta import edit_meta, limpiar_tmp_item, load_existing_meta, marcar_paso_hecho, queda_estado_viejo, save_meta
 from src.utils.queue import apply_delay, expand_auto_queue, normalize_trackers
-from src.utils.torrentman import TorrentMaker, _base_torrent_valido, handle_torrent_creation
+from src.utils.torrentman import TorrentMaker, _base_torrent_valido, fichero_distinto, handle_torrent_creation
 from src.utils.ui import print_banner, print_summary
 from src.utils.upload import anadir_al_cliente, get_confirmation, upload_to_trackers
 
@@ -46,25 +45,6 @@ data_dir = base_dir / "data"
 config_path = data_dir / "config.yaml"
 legacy_config = data_dir / "config.py"
 old_config_path = data_dir / "backup" / "old_config.py"
-
-
-def fichero_distinto(torrent_path: Path, contenido: Path) -> Optional[str]:
-    """El primer fichero del torrent que falta en contenido o tiene otro tamaño (relativo a su raíz), o None."""
-    try:
-        info = Torrent.read(torrent_path, validate=False).metainfo["info"]
-        if "length" in info:  # un solo fichero
-            iguales = contenido.is_file() and contenido.name == info["name"] and contenido.stat().st_size == info["length"]
-            return None if iguales else info["name"]
-        if contenido.name != info["name"]:  # la raíz del torrent es parte de la ruta en qBittorrent
-            return info["name"]
-        for fichero in info["files"]:
-            relativo = Path(*fichero["path"])
-            local = contenido / relativo
-            if not local.is_file() or local.stat().st_size != fichero["length"]:
-                return relativo.as_posix()
-    except Exception as e:
-        return f"el .torrent ({type(e).__name__})"
-    return None
 
 
 class Uploadrr:
@@ -404,7 +384,7 @@ class Uploadrr:
                 return f"{nombre} no da el torrent (¿pendiente de moderación o retirado?)"
             return f"No se pudo bajar el .torrent de {nombre}"
         # La subida son hardlinks a la biblioteca: con otros ficheros, qBittorrent descargaría encima de los originales.
-        distinto = fichero_distinto(torrent, Path(meta["path"]))
+        distinto = fichero_distinto(torrent, Path(meta["path"]), meta)
         if distinto:
             console.print(f"[red]--solo-cliente: el torrent no coincide con la subida en {distinto}")
             torrent.unlink(missing_ok=True)
@@ -432,7 +412,7 @@ class Uploadrr:
             return "base_sin_torrent", f"No se pudo bajar el .torrent {torrent_id} de {tracker_id}"
         try:
             # Con otros ficheros, el torrent nuevo no se podría sembrar desde la subida (y qBittorrent descargaría encima).
-            distinto = fichero_distinto(torrent, Path(meta["path"]))
+            distinto = fichero_distinto(torrent, Path(meta["path"]), meta)
             if distinto:
                 console.print(f"[red]--base-desde: el torrent {torrent_id} de {tracker_id} no coincide con la subida en {distinto}")
                 return "base_no_coincide", f"El torrent {torrent_id} de {tracker_id} no coincide con la subida en {distinto}"

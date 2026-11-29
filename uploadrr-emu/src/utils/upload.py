@@ -160,7 +160,8 @@ async def anadir_al_cliente(client: Clients, meta: Dict, tracker_name: str) -> b
         info = getattr(client, "cliente_info", None) or {}
         motivo = None if anadido else info.get("motivo") or "no_confirmado"
         eventos.fase("cliente", "hecha" if anadido else "fallida")
-        eventos.cliente(bool(anadido), info.get("cliente", "ninguno"), ruta=info.get("ruta") if anadido else None, motivo=motivo)
+        eventos.cliente(bool(anadido), info.get("cliente", "ninguno"), ruta=info.get("ruta"), motivo=motivo,
+                        ya_estaba=bool(info.get("ya_estaba")))
         return anadido
     except Exception as e:
         eventos.fase("cliente", "fallida")

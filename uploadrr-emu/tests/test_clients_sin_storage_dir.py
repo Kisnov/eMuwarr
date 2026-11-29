@@ -54,7 +54,7 @@ class Qbit:
         return "Ok."
 
     def torrents_info(self, torrent_hashes=None):
-        return [{"hash": torrent_hashes}]
+        return [{"hash": torrent_hashes}] if Qbit.anadidos else []
 
     def torrents_resume(self, infohash):
         pass

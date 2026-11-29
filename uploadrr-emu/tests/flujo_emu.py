@@ -314,6 +314,7 @@ class Flujo:
         mp.setattr(MediaInfo, "parse", staticmethod(self._parse))
         mp.setattr(ffmpeg, "probe", lambda *_a, **_k: {"format": {"duration": "5400.0"}})
         mp.setattr(clients.qbittorrentapi, "Client", Qbit)
+        mp.setattr(clients, "ESPERA_ESTADO_TRAS_ANADIR", 0)  # el qBittorrent falso no cambia de estado
         mp.setattr(imdb, "get_movie", _imdb_get_movie)
         mp.setattr(Qbit, "anadidos", [])
 
