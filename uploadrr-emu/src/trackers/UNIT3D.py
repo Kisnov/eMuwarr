@@ -463,10 +463,19 @@ class Unit3d:
         return {(link, size) for link, size in found if isinstance(link, str) and link}
 
     def _print_http_error(self, response: httpx.Response) -> None:
-        if response.status_code == 302:
+        tipo = cliente_unit3d.tipo_de_respuesta(response.headers, response.content)
+        if tipo == cliente_unit3d.RETO:
+            log.error(f"HTTP {response.status_code}: {self.tracker} pide una comprobación anti-bot desde esta IP; "
+                      "la API key no se ha llegado a probar")
+        elif response.status_code == 302:
             log.error("Redirect (302): la API key no parece válida")
+        elif response.status_code == 401:
+            log.error("Unauthorized (401): la API key no es válida o ha caducado")
+        elif response.status_code == 403 and tipo == cliente_unit3d.JSON:
+            log.error("Forbidden (403): la cuenta no tiene permiso de subida (¿ratio por debajo de 1?)")
         elif response.status_code == 403:
-            log.error("Forbidden (403): la cuenta no tiene permiso de subida o Cloudflare ha bloqueado la petición")
+            log.error("Forbidden (403) sin respuesta de la API: ¿bloqueo de red o de la IP, o la cuenta sin permiso "
+                      "de subida?")
         elif response.status_code in (404, 500):
             soup = bs4.BeautifulSoup(response.text, "html.parser")
             error_heading = soup.select_one("h1.error__heading")
@@ -530,7 +539,9 @@ class Unit3d:
                     console.print(f"[yellow]{self.tracker}: HTTP 429 al buscar, reintento en {delay}s ({attempt}/{attempts})")
                     await asyncio.sleep(delay)
                 if response.status_code != 200:
-                    raise DupeSearchError(f"La búsqueda de duplicados en {self.tracker} devolvió HTTP {response.status_code}")
+                    reto = cliente_unit3d.tipo_de_respuesta(response.headers, response.content) == cliente_unit3d.RETO
+                    raise DupeSearchError(f"La búsqueda de duplicados en {self.tracker} devolvió HTTP {response.status_code}"
+                                          + ("; pide una comprobación anti-bot desde esta IP" if reto else ""))
                 try:
                     body = response.json()
                     if not isinstance(body["data"], list):

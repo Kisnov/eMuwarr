@@ -82,13 +82,34 @@ def test_un_torrent_que_no_es_un_objeto(cuerpo):
         cu.atributos_torrent(cuerpo)
 
 
+RETO = '<!DOCTYPE html><html><head><title>Just a moment...</title></head><body><script src="/cdn-cgi/challenge-platform/h/b/orchestrate/chl_page/v1"></script></body></html>'
+
+
+@pytest.mark.parametrize("cabeceras, cuerpo, tipo", [
+    ({"Content-Type": "application/json"}, b'{"message": "Unauthenticated."}', cu.JSON),
+    ({}, b'  {"message": "Forbidden"}', cu.JSON),  # sin Content-Type, pero es JSON
+    ({"content-type": "application/json"}, b'{"name": "Just a moment"}', cu.JSON),  # un título, no el reto
+    ({"Content-Type": "text/html"}, RETO.encode(), cu.RETO),
+    ({"Content-Type": "text/html"}, "<p>Checking your browser before accessing</p>", cu.RETO),
+    ({"Content-Type": "text/html", "CF-Mitigated": "challenge"}, b"<html></html>", cu.RETO),
+    ({"Content-Type": "text/html"}, b"<h1>403 Forbidden</h1>", cu.OTRA),
+    ({}, b"", cu.OTRA),
+    ({"Content-Type": "application/json"}, RETO.encode(), cu.RETO),  # la cabecera miente: decide el cuerpo
+    ({"Content-Type": "application/json"}, b"<h1>Unauthorized</h1>", cu.OTRA),
+    ({"Content-Type": "application/json"}, b"", cu.JSON),  # sin cuerpo, la cabecera
+])
+def test_tipo_de_respuesta(cabeceras, cuerpo, tipo):
+    assert cu.tipo_de_respuesta(cabeceras, cuerpo) == tipo
+
+
 # --- Fachadas ---------------------------------------------------------------
 
 class ErrorHTTP(Exception):
-    def __init__(self, status, retry_after=None):
+    def __init__(self, status, retry_after=None, tipo_respuesta=None):
         super().__init__(f"HTTP {status}")
         self.status = status
         self.retry_after = retry_after
+        self.tipo_respuesta = tipo_respuesta
 
 
 def _cliente_sync(*resultados):
@@ -145,6 +166,15 @@ def test_una_clave_rechazada_como_bearer_se_prueba_una_vez_en_la_url(status):
     assert e2[2] == "https://emu.test/api/user?api_token=CLAVE%2B%2F1" and "Authorization" not in e2[3]
 
 
+@pytest.mark.parametrize("status", [401, 403, 503])
+def test_la_comprobacion_anti_bot_no_se_repite_con_la_clave_en_la_url(status):
+    error = ErrorHTTP(status, tipo_respuesta=cu.RETO)
+    cliente, pasos = _cliente_sync(error, {"username": "yo"})
+    with pytest.raises(ErrorHTTP) as info:
+        cliente.pedir("GET", "/api/user")
+    assert info.value is error and [p[0] for p in pasos] == ["turno", "enviar"]
+
+
 def test_si_tampoco_vale_en_la_url_sale_el_segundo_error():
     segundo = ErrorHTTP(403)
     cliente, pasos = _cliente_sync(ErrorHTTP(401), segundo)
@@ -187,13 +217,16 @@ def test_el_cliente_asincrono_pide_turno_y_apunta_el_429():
     assert b'name="name"' in post.content and b"d4:infoe" in post.content
 
 
-def _asincrono(status, acepta_en_la_url=True):
-    """Un tracker que solo acepta la clave en la URL y responde `status` a la de Bearer; devuelve (pedir, vistas)."""
+def _asincrono(status, acepta_en_la_url=True, **respuesta):
+    """Un tracker que solo acepta la clave en la URL y responde `status` (con `respuesta`: cuerpo, cabeceras) a la de
+    Bearer; devuelve (pedir, vistas)."""
     vistas = []
 
     def responder(request: httpx.Request) -> httpx.Response:
         vistas.append(request)
-        return httpx.Response(200 if acepta_en_la_url and "api_token" in request.url.params else status)
+        if acepta_en_la_url and "api_token" in request.url.params:
+            return httpx.Response(200)
+        return httpx.Response(status, **respuesta)
 
     async def turno(prioridad):
         pass
@@ -220,3 +253,10 @@ def test_el_cliente_asincrono_devuelve_el_segundo_rechazo_y_no_repite_otros():
     assert asyncio.run(pedir("/api/user")).status_code == 403 and len(vistas) == 2
     pedir, vistas = _asincrono(404)
     assert asyncio.run(pedir("/api/user")).status_code == 404 and len(vistas) == 1
+
+
+def test_el_cliente_asincrono_no_repite_la_comprobacion_anti_bot():
+    pedir, vistas = _asincrono(403, html=RETO)
+    assert asyncio.run(pedir("/api/user")).status_code == 403 and len(vistas) == 1
+    pedir, vistas = _asincrono(403, json={"message": "Forbidden"})  # la API: sí se prueba con la clave en la URL
+    assert asyncio.run(pedir("/api/user")).status_code == 200 and len(vistas) == 2

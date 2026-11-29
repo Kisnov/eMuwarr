@@ -166,8 +166,9 @@ def emu_get_user(api_key: str, base_url: str | None = None, *, tracker: str = "E
     try:
         data = _pedir(api_key, base_url, "/api/user", interactiva=True, tracker=tracker)
     except IntegrationError as exc:
-        if exc.status in _MENSAJE_POR_ESTADO:
-            raise IntegrationError(_MENSAJE_POR_ESTADO[exc.status].format(nombre), status=exc.status) from None
+        mensaje = mensaje_de_rechazo(exc, nombre)
+        if mensaje:
+            raise IntegrationError(mensaje, status=exc.status) from None
         raise
     if not isinstance(data, dict) or not data.get("username"):
         raise IntegrationError(f"{nombre} ha devuelto tu perfil en un formato que no se reconoce")
@@ -193,8 +194,9 @@ def emu_fetch_all_pages(
         try:
             data = emu_get_requests(api_key, base_url=base_url, page=pagina, tracker=tracker)
         except IntegrationError as exc:
-            if exc.status in _MENSAJE_POR_ESTADO:
-                raise IntegrationError(_MENSAJE_POR_ESTADO[exc.status].format(nombre), status=exc.status) from None
+            mensaje = mensaje_de_rechazo(exc, nombre)
+            if mensaje:
+                raise IntegrationError(mensaje, status=exc.status) from None
             raise
         if not isinstance(data, dict) or not isinstance(data.get("data"), list):
             raise IntegrationError(f"{nombre} ha devuelto las peticiones en un formato que no se reconoce")
@@ -224,12 +226,24 @@ EMU_REINTENTOS_429 = 3
 # Con estos estados, en la primera página, se prueba otra vez sin pedir un orden (puede ser lo que rechaza).
 _RECHAZO_DE_ORDEN = (400, 422, 500)
 
-# Lo que se enseña en vez del texto de request_json, que lleva la URL.
-_MENSAJE_POR_ESTADO = {
-    401: "{} ha rechazado la API key (¿ratio por debajo de 1?)",
-    403: "{} ha rechazado la API key (¿ratio por debajo de 1?)",
-    429: "{} ha limitado las peticiones; prueba en unos minutos",
-}
+
+def mensaje_de_rechazo(exc: Any, nombre: str) -> Optional[str]:
+    """Lo que se enseña de un 401, 403 o 429 del tracker, o de su comprobación anti-bot, en vez del texto de
+    request_json, que lleva la URL; None con otro error. `exc`: un IntegrationError o un http_cliente.ErrorHTTP."""
+    status, tipo = getattr(exc, "status", None), getattr(exc, "tipo_respuesta", None)
+    if tipo == cliente_unit3d.RETO:
+        return f"{nombre} pide una comprobación anti-bot desde esta IP; la API key no se ha llegado a probar"
+    if status == 401 and tipo != cliente_unit3d.OTRA:
+        return f"{nombre} no acepta la API key: no es válida o ha caducado"
+    if status == 401:
+        return f"{nombre} ha respondido 401 sin pasar por la API (¿un proxy que pide su propia autenticación?)"
+    if status == 403 and tipo == cliente_unit3d.JSON:
+        return f"{nombre} rechaza la petición: la cuenta no tiene permiso (¿ratio por debajo de 1?)"
+    if status == 403:
+        return f"{nombre} ha bloqueado la petición antes de llegar a la API (¿bloqueo de red o de la IP?)"
+    if status == 429:
+        return f"{nombre} ha limitado las peticiones; prueba en unos minutos"
+    return None
 
 
 def _pedir(api_key: str, base_url: str | None, ruta: str, params: dict[str, Any] | None = None, *,

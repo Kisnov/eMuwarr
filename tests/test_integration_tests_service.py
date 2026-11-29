@@ -24,6 +24,11 @@ def _mock_response(status: int = 200):
     return respuesta(status)
 
 
+def _api_401():
+    """El 401 de la API de UNIT3D a una clave que no vale."""
+    return respuesta(401, json={"message": "Unauthenticated."}, headers={"Content-Type": "application/json"})
+
+
 def _http_error(code: int):
     return respuesta(code)
 
@@ -171,9 +176,37 @@ class TestEmuwarezConnection:
         assert "Authorization" not in segunda.headers and "api_token" not in primera.url.params
 
     def test_una_clave_rechazada_de_las_dos_maneras_es_invalida(self, http_falso):
-        http_falso.responde(_http_error(403))
+        http_falso.responde(_api_401())
         result = svc_test_emu(api_key="key123")
         assert result["status"] == "invalid_key" and len(http_falso.peticiones) == 2
+        assert result["message"] == "eMuwarez no acepta la API key: no es válida o ha caducado"
+
+    def test_un_401_que_no_es_de_la_api_no_culpa_a_la_clave(self, http_falso):
+        http_falso.responde(respuesta(401, cuerpo="<h1>Unauthorized</h1>", headers={"Content-Type": "text/html"}))
+        result = svc_test_emu(api_key="key123")
+        assert result["status"] == "rejected" and "sin pasar por la API" in result["message"]
+
+    def test_un_403_de_la_api_es_un_permiso_no_la_clave(self, http_falso):
+        http_falso.responde(respuesta(403, json={"message": "Forbidden"}, headers={"Content-Type": "application/json"}))
+        result = svc_test_emu(api_key="key123")
+        assert result["status"] == "rejected" and "ratio por debajo de 1" in result["message"]
+        assert len(http_falso.peticiones) == 2
+
+    def test_un_403_en_html_es_un_bloqueo_de_red(self, http_falso):
+        http_falso.responde(respuesta(403, cuerpo="<h1>403 Forbidden</h1>", headers={"Content-Type": "text/html"}))
+        result = svc_test_emu(api_key="key123")
+        assert result["status"] == "rejected" and "bloqueo de red o de la IP" in result["message"]
+
+    def test_la_comprobacion_anti_bot_no_se_toma_por_la_clave(self, http_falso):
+        http_falso.responde(respuesta(403, cuerpo='<!DOCTYPE html><html><head><title>Just a moment...</title></head><body></body></html>', headers={"Content-Type": "text/html"}))
+        result = svc_test_emu(api_key="key123")
+        assert result["status"] == "rejected" and len(http_falso.peticiones) == 1  # sin repetir con la clave en la URL
+        assert result["message"] == "eMuwarez pide una comprobación anti-bot desde esta IP; la API key no se ha llegado a probar"
+
+    def test_un_429_del_tracker(self, http_falso):
+        http_falso.responde(respuesta(429, headers={"Retry-After": "1"}))
+        result = svc_test_emu(api_key="key123")
+        assert result["status"] == "rejected" and "ha limitado las peticiones" in result["message"]
 
     def test_success(self, http_falso):
         http_falso.responde(_mock_response(200))
@@ -182,7 +215,7 @@ class TestEmuwarezConnection:
         assert result["status"] == "connected"
 
     def test_invalid_key_401(self, http_falso):
-        http_falso.responde(_http_error(401))
+        http_falso.responde(_api_401())
         result = svc_test_emu(api_key="badkey")
         assert result["ok"] is False
         assert result["status"] == "invalid_key"

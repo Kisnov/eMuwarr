@@ -1049,7 +1049,8 @@ def sync_emu_catalog(conn: sqlite3.Connection, *, force: bool = False, mode: str
             # primer paso del recorrido: espera su turno
             emu.emu_test_connection(api_key, tracker.url, interactiva=False, tracker=tracker.uploadrr)
         except IntegrationError as exc:
-            raise IntegrationError(f"No se pudo conectar con {nombre}: {texto_de_error(exc)}") from exc
+            raise IntegrationError(
+                f"No se pudo conectar con {nombre}: {emu.mensaje_de_rechazo(exc, nombre) or texto_de_error(exc)}") from exc
 
         import time
         # Incremental: only fetch torrents newer than the highest id we already have.

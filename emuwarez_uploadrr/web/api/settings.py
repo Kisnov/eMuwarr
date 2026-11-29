@@ -442,7 +442,7 @@ def update_settings(
             # "Probar conexión" button — it must not collide with its throttle.
             result = test_emuwarez_connection(api_key=emu_candidate, conn=conn, enforce_rate_limit=False)
             if not result.get("ok"):
-                key_errors.append(f"API key de eMuwarez inválida: {result.get('message')}")
+                key_errors.append(f"No se ha guardado la API key de eMuwarez: {result.get('message')}")
 
         if key_errors:
             raise HTTPException(

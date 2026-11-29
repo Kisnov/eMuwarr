@@ -224,7 +224,7 @@ def test_emuwarez_connection(
 
     # Va por el cliente de eMuwarez, como consulta interactiva: espera su turno en el mismo limitador que el resto y
     # un 429 pausa a todos.
-    from ..integrations import emu
+    from ..integrations import cliente_unit3d, emu
     from ..integrations.base import IntegrationError
 
     def enviar(metodo, url, cabeceras):
@@ -237,8 +237,11 @@ def test_emuwarez_connection(
     except IntegrationError as exc:  # el limitador: habría que esperar demasiado
         return _fail("emuwarez", "rate_limited", texto_de_error(exc, _key))
     except http_cliente.ErrorHTTP as exc:
-        if exc.status in (401, 403):
-            return _fail("emuwarez", "invalid_key", "API key de eMuwarez inválida o no autorizada")
+        mensaje = emu.mensaje_de_rechazo(exc, "eMuwarez")
+        if exc.status == 401 and exc.tipo_respuesta == cliente_unit3d.JSON:
+            return _fail("emuwarez", "invalid_key", mensaje)
+        if mensaje:
+            return _fail("emuwarez", "rejected", mensaje)
         return _fail("emuwarez", "connection_error", f"Error HTTP {exc.status} al conectar con eMuwarez")
     except http_cliente.ErrorConexion as exc:
         if exc.tiempo_agotado:

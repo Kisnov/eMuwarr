@@ -7,7 +7,7 @@ import urllib.parse
 
 import pytest
 
-from emuwarez_uploadrr.integrations import emu
+from emuwarez_uploadrr.integrations import cliente_unit3d, emu
 from emuwarez_uploadrr.integrations.base import IntegrationError
 from tests.http_falso import respuesta as respuesta_falsa
 
@@ -120,29 +120,56 @@ def test_un_429_que_no_se_va_acaba_en_un_error_claro(pedidas):
     assert len(pedidas["urls"]) == 4
 
 
-@pytest.mark.parametrize("estado", [401, 403])
-def test_una_clave_rechazada_para_enseguida(pedidas, estado):
-    pedidas["respuestas"] = [IntegrationError(f"HTTP {estado} en https://emu-warez.com/x: Unauthenticated.", status=estado)] * 2
+@pytest.mark.parametrize("estado, tipo, texto", [
+    (401, cliente_unit3d.JSON, "eMuwarez no acepta la API key: no es válida o ha caducado"),
+    (403, cliente_unit3d.JSON, "eMuwarez rechaza la petición: la cuenta no tiene permiso (¿ratio por debajo de 1?)"),
+    (403, cliente_unit3d.OTRA,
+     "eMuwarez ha bloqueado la petición antes de llegar a la API (¿bloqueo de red o de la IP?)"),
+    (401, cliente_unit3d.OTRA,
+     "eMuwarez ha respondido 401 sin pasar por la API (¿un proxy que pide su propia autenticación?)"),
+])
+def test_una_clave_rechazada_para_enseguida(pedidas, estado, tipo, texto):
+    pedidas["respuestas"] = [IntegrationError(f"HTTP {estado} en https://emu-warez.com/x", status=estado,
+                                              tipo_respuesta=tipo)] * 2
     with pytest.raises(IntegrationError) as e:
         emu.emu_fetch_all_pages("KEY")
-    assert str(e.value) == "eMuwarez ha rechazado la API key (¿ratio por debajo de 1?)"
+    assert str(e.value) == texto
     # Bearer y, una vez, con la clave en la URL (cliente_unit3d); nada más
     assert len(pedidas["urls"]) == 2 and "api_token=KEY" in pedidas["urls"][1] and pedidas["dormidas"] == []
 
 
 @pytest.mark.parametrize("estado, texto", [
-    (401, "eMuwarez ha rechazado la API key (¿ratio por debajo de 1?)"),
+    (401, "eMuwarez no acepta la API key: no es válida o ha caducado"),
     (429, "eMuwarez ha limitado las peticiones; prueba en unos minutos"),
     (500, None),
 ])
 def test_ningun_error_lleva_la_clave(monkeypatch, http_falso, estado, texto):
     """Con request_json de verdad: ni el mensaje claro ni el que pasa tal cual enseñan la clave."""
     clave = "CLAVESECRETA123"
-    http_falso.responde(lambda req: respuesta_falsa(estado, cuerpo=f"error con {req.url}"))
+    http_falso.responde(lambda req: respuesta_falsa(estado, json={"message": f"error con {req.url}"}))
     with pytest.raises(IntegrationError) as e:
         emu.emu_fetch_all_pages(clave)
     assert clave not in str(e.value)
     assert texto is None or str(e.value) == texto
+
+
+@pytest.mark.parametrize("estado", [403, 503])
+def test_la_comprobacion_anti_bot_no_es_la_clave(http_falso, estado):
+    """Con request_json de verdad: la página de reto de un proxy no se repite con la clave en la URL."""
+    http_falso.responde(respuesta_falsa(estado, cuerpo='<!DOCTYPE html><html><head><title>Just a moment...</title></head><body><script src="/cdn-cgi/challenge-platform/h/b/orchestrate/chl_page/v1"></script></body></html>',
+                                        headers={"Content-Type": "text/html; charset=UTF-8"}))
+    with pytest.raises(IntegrationError) as e:
+        emu.emu_fetch_all_pages("KEY")
+    assert str(e.value) == "eMuwarez pide una comprobación anti-bot desde esta IP; la API key no se ha llegado a probar"
+    assert len(http_falso.peticiones) == 1
+
+
+def test_un_403_de_la_api_se_prueba_con_la_clave_en_la_url(http_falso):
+    http_falso.responde(respuesta_falsa(403, json={"message": "This action is unauthorized."},
+                                        headers={"Content-Type": "application/json"}))
+    with pytest.raises(IntegrationError, match="ratio por debajo de 1"):
+        emu.emu_fetch_all_pages("KEY")
+    assert len(http_falso.peticiones) == 2
 
 
 @pytest.mark.parametrize("respuesta", [[{"id": 1}], "texto", {"data": None}, {"otra": 1}])

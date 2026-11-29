@@ -169,7 +169,9 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
 - One UNIT3D client: every eMuwarez request, the app's (`emu.cliente`) and Uploadrr-EMU's (`Unit3d._cliente`), goes through
   `integrations/cliente_unit3d.py`. It builds URL and headers (`User-Agent: emuwarr/<version>`; `_lanzar_uploadrr` passes the
   version as `EMUWARR_VERSION`), sends the key only to the tracker's own origin and takes a slot in the limiter first. The key goes
-  as `Authorization: Bearer` (the next UNIT3D only takes that); a 401/403 is retried once, with another slot, as `?api_token=`.
+  as `Authorization: Bearer` (the next UNIT3D only takes that); a 401/403 is retried once, with another slot, as `?api_token=`,
+  unless it is a proxy's anti-bot challenge page (`tipo_de_respuesta`): the key can't get past it, and `emu.mensaje_de_rechazo`
+  says so instead of blaming the key (401 key, 403 JSON permission or ratio, 403 HTML network block).
   `uploadrr-emu/src/utils/cliente_unit3d.py` is a byte-identical copy (`test_cliente_unit3d.py`; stdlib only, Python 3.9).
 - TMDb keys travel in the URL query, and so do eMuwarez's on that retry. Never log or return a raw URL: use
   `integrations.base.url_sin_claves`.
