@@ -14,11 +14,11 @@ export interface Avance {
 }
 
 export function avanceDe(a: Asistente): Avance | null {
-  const { step, batchQueue, batchPhase, batchIndex } = a
+  const { step, batchQueue, batchPhase } = a
   if (step !== 2) return null
   if (batchQueue.length > 1) {
     const total = batchQueue.length
-    if (batchPhase === 'processing') return { texto: `encolando ${Math.min(batchIndex + 1, total)} de ${total}` }
+    if (batchPhase === 'processing') return { texto: 'encolando' }
     if (batchPhase === 'done') {
       // Acabar el recorrido no es haber encolado: cada elemento pudo fallar por su cuenta.
       const encoladas = a.batchResults.filter(r => r.status === 'queued').length

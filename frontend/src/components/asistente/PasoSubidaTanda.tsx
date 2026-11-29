@@ -9,7 +9,7 @@ import type { Asistente } from './useAsistente'
 
 export function PasoSubidaTanda({ a }: { a: Asistente }) {
   const {
-    batchQueue, batchIsEpisodes, batchItemTitle, batchPhase, batchIndex, batchResults,
+    batchQueue, batchIsEpisodes, batchItemTitle, batchPhase, batchResults,
     batchViewId, batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex,
     batchChecksError, repetirComprobacionesTanda,
     recalculandoIdioma, setStep, uploadAllEpisodes, uploadAllSeasons, onDone, onNavigate, onClose,
@@ -115,8 +115,7 @@ export function PasoSubidaTanda({ a }: { a: Asistente }) {
         <div className="asist-espera asist-espera-corta">
           <span className="spinner asist-spinner-28" />
           <div className="asist-negrita asist-t14">
-            Subiendo {batchIsEpisodes ? 'capítulo' : 'temporada'} {batchIndex + 1} de {batchQueue.length}
-            {`: ${batchItemTitle(batchQueue[batchIndex])}`}
+            Encolando {batchQueue.length} {batchIsEpisodes ? 'capítulos' : 'temporadas'}…
           </div>
         </div>
       )}

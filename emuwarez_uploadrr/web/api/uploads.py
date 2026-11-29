@@ -41,6 +41,7 @@ from ..schemas import (
     TrailerAManoBody,
     TrailerAManoResponse,
     UploadLoteBody,
+    UploadTandaBody,
     UploadLoteResponse,
     OkResponse,
     UploadArtifact,
@@ -474,6 +475,19 @@ def encolar_lote(body: UploadLoteBody, current_user: dict = Depends(require_auth
         try:
             return UploadLoteResponse(**lotes.encolar_lote(conn, [e.model_dump() for e in body.elementos],
                                                            body.trackers))
+        except lotes.LoteRechazado as e:
+            raise HTTPException(status_code=409, detail=e.motivos) from e
+
+
+@router.post("/uploads/tanda", response_model=UploadLoteResponse)
+def encolar_tanda(body: UploadTandaBody, current_user: dict = Depends(require_auth)):
+    """«Subir todas» del asistente: como un lote, con lo editado a mano de cada pack y las marcas y la descripción del
+    Resumen. Va entera en una petición: una vez recibida se encola aunque se cierre o recargue la pestaña."""
+    with db(_db_path()) as conn:
+        try:
+            return UploadLoteResponse(**lotes.encolar_lote(
+                conn, [e.model_dump() for e in body.elementos], body.trackers, maximo=lotes.MAX_ELEMENTOS_TANDA,
+                anonimo=body.anonimo, personal_release=body.personal_release, descripcion=body.descripcion))
         except lotes.LoteRechazado as e:
             raise HTTPException(status_code=409, detail=e.motivos) from e
 

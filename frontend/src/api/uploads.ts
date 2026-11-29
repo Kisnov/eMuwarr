@@ -206,6 +206,29 @@ export async function queueLote(elementos: ElementoLote[], trackers?: string[]):
   return api.post<LoteEncolado>('/uploads/lote', { elementos, ...(trackers ? { trackers } : {}) })
 }
 
+// Un elemento de «Subir todas» del asistente: el de un lote y, si es un pack, lo editado a mano en «Nombre y pistas»
+// (web/schemas.py::UploadTandaElemento).
+export interface ElementoTanda extends Omit<ElementoLote, 'omitir'> {
+  source?: string | null
+  tag?: string | null
+  title?: string | null
+  // El idioma elegido para cada pista de audio sin idioma, por posición.
+  idiomas?: Record<number, string>
+}
+
+// Encola la tanda entera de una vez, como un lote: una subida por elemento y tracker, con las marcas del Resumen y
+// la descripción propia para todas. El servidor la encola aunque el navegador ya no espere la respuesta.
+export async function queueTanda(
+  elementos: ElementoTanda[], trackers: string[], opciones?: OpcionesTracker, descripcion?: string,
+): Promise<LoteEncolado> {
+  return api.post<LoteEncolado>('/uploads/tanda', {
+    elementos, trackers,
+    anonimo: opciones?.anonimo ?? null,
+    personal_release: opciones?.personalRelease ?? null,
+    ...(descripcion?.trim() ? { descripcion } : {}),
+  })
+}
+
 export interface UploadsQuery {
   // Uno o varios estados separados por coma («running,preparing»).
   status?: string; limit?: number; offset?: number; search?: string; library_item_id?: number

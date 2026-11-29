@@ -11,7 +11,7 @@ import { queueLote, type LoteEncolado } from '../../api/uploads'
 import type { LibraryItemResponse } from '../../types/api'
 import { admiten, destinosDeEntradaDeVarios, destinosQueAdmiten, soloA } from '../../utils/elegibilidad'
 import {
-  CLAVE_ABRIR_LOTE, MAX_ELEMENTOS_LOTE, nombresRepetidos, razonNoSubible, type EntradaLote,
+  CLAVE_ABRIR_LOTE, MAX_ELEMENTOS_LOTE, motivosDelRechazo, nombresRepetidos, razonNoSubible, type EntradaLote,
 } from '../../utils/lote'
 import type { ProveedoresElegidos } from '../../utils/origenProveedor'
 import { useComprobacionesTanda } from '../asistente/useComprobaciones'
@@ -30,11 +30,6 @@ const CONFLICTO_PROVEEDOR = /proveedores distintos/i
 
 const PASOS = [{ paso: 'contenido', nombre: 'Contenido' }, { paso: 'resumen', nombre: 'Resumen' }] as const
 type Paso = (typeof PASOS)[number]['paso']
-
-function motivosDelRechazo(e: ApiClientError): string[] {
-  const detalle = (e.body as { detail?: unknown } | null)?.detail
-  return Array.isArray(detalle) && detalle.length ? detalle.map(String) : [e.message]
-}
 
 export function SubidaPorLotesModal({ entradas, onClose, onDone, onNavigate }: {
   // Lo marcado en Biblioteca (películas, series y temporadas) o en el Panel y Peticiones (con su petición y su

@@ -7,28 +7,11 @@ import type { LibraryItemResponse } from '../../types/api'
 import type { DashboardRecommendationItem } from '../../api/dashboard'
 import {
   MAX_ELEMENTOS_LOTE, PATRON_LOTE_ID, claveDelPanel, entradaDePeticion, entradaDelPanel, expandirEntradas,
-  nombresRepetidos, nuevoLoteId, peticionSeleccionableEnLote, razonNoMarcable, razonNoSubible,
+  nombresRepetidos, peticionSeleccionableEnLote, razonNoMarcable, razonNoSubible,
   seleccionableEnLote, conAvisoDeLote, loteDeNotificacion,
 } from '../lote'
 
 afterEach(() => { vi.unstubAllGlobals() })
-
-describe('nuevoLoteId', () => {
-  it('da 12 caracteres hexadecimales en minúscula', () => {
-    for (let i = 0; i < 50; i++) expect(nuevoLoteId()).toMatch(PATRON_LOTE_ID)
-  })
-
-  it('cada tanda lleva el suyo', () => {
-    const ids = new Set(Array.from({ length: 50 }, () => nuevoLoteId()))
-    expect(ids.size).toBe(50)
-  })
-
-  it('sin crypto, tira de Math.random y sigue dando el mismo formato', () => {
-    vi.stubGlobal('crypto', undefined)
-    const id = nuevoLoteId()
-    expect(id).toMatch(PATRON_LOTE_ID)
-  })
-})
 
 describe('el patrón del lote', () => {
   it('rechaza mayúsculas, longitudes distintas y lo que no es hexadecimal', () => {
