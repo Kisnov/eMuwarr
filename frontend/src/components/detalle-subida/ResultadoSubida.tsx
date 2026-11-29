@@ -86,7 +86,7 @@ export function ResultadoSubida({ job, seeding, retryError, pasos, onStart, onRe
   const sinDatos = terminada ? 'Sin datos' : null
   const globalPct = job.progress?.global_pct ?? 0
   const reintentos = job.retry_count ?? 0
-  const duplicados = job.duplicados ?? []
+  const duplicados = job.duplicados
   const tracker = job.tracker_nombre || 'eMuwarez'
 
   return (
@@ -107,7 +107,7 @@ export function ResultadoSubida({ job, seeding, retryError, pasos, onStart, onRe
             {estado.motivo && <p className="dsub-estado-motivo">{estado.motivo}</p>}
           </div>
           {estado.transcurrido && <p className="dsub-estado-resumen">{estado.transcurrido}</p>}
-          {duplicados.length > 0 && (
+          {duplicados && duplicados.length > 0 && (
             <div className="dsub-duplicados">
               <p>Coincide con {duplicados.length === 1 ? 'este torrent' : 'estos torrents'} de {tracker}:</p>
               <ul>
@@ -146,7 +146,7 @@ export function ResultadoSubida({ job, seeding, retryError, pasos, onStart, onRe
             <RetryButtonIcon /> {o.etiqueta}
           </button>
         ))}
-        {duplicados.length > 0 && (
+        {duplicados && (
           <button className="btn btn-secondary btn-sm" onClick={() => onRetry(job, false, true)}
             title={`Vuelve a subirla sin buscar duplicados en ${tracker}: solo si no es el mismo torrent que los de arriba`}>
             <UploadButtonIcon /> Subir igualmente

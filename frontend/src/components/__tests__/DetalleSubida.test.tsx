@@ -266,6 +266,12 @@ describe('una subida que falló por duplicado', () => {
     expect(manos.onRetry).toHaveBeenCalledWith(duplicada, false, true)
   })
 
+  it('sin candidatos ofrece «Subir igualmente» y no enseña lista', async () => {
+    await montar(pagina({ ...duplicada, duplicados: [] }))
+    expect(document.querySelector('.dsub-duplicados')).toBeNull()
+    expect(boton('Subir igualmente')).toBeDefined()
+  })
+
   it('otro fallo no lo ofrece ni enseña lista', async () => {
     await montar(pagina(fallida))
     expect(boton('Subir igualmente')).toBeUndefined()

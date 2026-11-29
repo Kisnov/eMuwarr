@@ -1253,8 +1253,9 @@ class UploadJobDetail(BaseModel):
     copia_de_job_id: Optional[int] = None
     # La descripción propia que lleva (BBCode), o None.
     descripcion: Optional[str] = None
-    # Si falló por duplicado: los torrents del tracker con los que chocó, el nombre más parecido primero.
-    duplicados: list[CandidatoDuplicado] = []
+    # Si falló por duplicado: los torrents del tracker con los que chocó, el nombre más parecido primero (vacía si
+    # Uploadrr-EMU no los dijo). None si no falló por duplicado.
+    duplicados: Optional[list[CandidatoDuplicado]] = None
     # En eMuwarez, pendiente de que un moderador la apruebe (services/mis_torrents.py, pendiente_de_moderacion).
     pendiente_moderacion: bool = False
     # Read-only snapshots taken at apply time — the nomenclature field

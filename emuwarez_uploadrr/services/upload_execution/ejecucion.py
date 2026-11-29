@@ -446,7 +446,8 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                 error_message=safe_err[:2000],
                 **subido,
                 # Con qué torrents del tracker chocó, si fue un duplicado (solo lo dicen los eventos).
-                duplicados_json=json.dumps(result["duplicados"], ensure_ascii=False) if result.get("duplicados") else None,
+                duplicados_json=(json.dumps(result["duplicados"], ensure_ascii=False)
+                                 if result.get("duplicados") is not None else None),
                 last_log_at=_now(),
                 last_error_at=finished_at,
             ):

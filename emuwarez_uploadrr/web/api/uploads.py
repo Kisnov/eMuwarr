@@ -218,7 +218,7 @@ def _job_to_detail(
         puede_reenviar_qbit=puede_reenviar_qbit(j),
         copia_de_job_id=j.get("copia_de_job_id"),
         descripcion=j.get("descripcion"),
-        duplicados=json.loads(j["duplicados_json"]) if j.get("duplicados_json") else [],
+        duplicados=json.loads(j["duplicados_json"]) if j.get("duplicados_json") else None,
         pendiente_moderacion=pendiente_moderacion,
         nomenclature_snapshot=_extract_json_dict(j, "nomenclature_snapshot_json"),
         remux_snapshot=_extract_json_dict(j, "remux_snapshot_json"),

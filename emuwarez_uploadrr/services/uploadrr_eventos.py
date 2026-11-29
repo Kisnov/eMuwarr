@@ -267,12 +267,13 @@ def mensaje_de_fallo(resultado: dict, nombre: str = EMU.nombre, tk: str = "") ->
     return texto
 
 
-def candidatos_de_duplicado(resultado: dict | None) -> list[dict]:
-    """Los torrents del tracker con los que chocó un `resultado` `duplicado` (`candidatos`), sin lo que no se entiende."""
-    if not resultado or resultado.get("codigo") != "duplicado" or not isinstance(resultado.get("candidatos"), list):
-        return []
+def candidatos_de_duplicado(resultado: dict | None) -> list[dict] | None:
+    """Los torrents del tracker con los que chocó un `resultado` `duplicado` (`candidatos`), sin lo que no se entiende;
+    vacía si no los trae (es opcional). None si no es un duplicado."""
+    if not resultado or resultado.get("codigo") != "duplicado":
+        return None
     validos = []
-    for c in resultado["candidatos"][:5]:
+    for c in (resultado.get("candidatos") if isinstance(resultado.get("candidatos"), list) else [])[:5]:
         if not isinstance(c, dict) or not isinstance(c.get("nombre"), str) or type(c.get("tamaño")) is not int:
             continue
         enlace = c.get("enlace")

@@ -35,8 +35,10 @@ def test_los_candidatos_del_duplicado(candidatos, esperados):
 
 
 def test_solo_un_duplicado_trae_candidatos():
-    assert candidatos_de_duplicado({"ok": False, "codigo": "rechazado", "candidatos": [CANDIDATO]}) == []
-    assert candidatos_de_duplicado(DUPLICADO) == [] and candidatos_de_duplicado(None) == []
+    assert candidatos_de_duplicado({"ok": False, "codigo": "rechazado", "candidatos": [CANDIDATO]}) is None
+    assert candidatos_de_duplicado(None) is None
+    # `candidatos` es opcional: un duplicado sin ellos sigue siéndolo.
+    assert candidatos_de_duplicado(DUPLICADO) == []
 
 
 def test_un_duplicado_guarda_sus_candidatos_y_la_api_los_da(
@@ -57,6 +59,15 @@ def test_otro_fallo_no_guarda_candidatos(
     jid = _lanzar(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path)
 
     assert _terminal(db_conn, jid)["duplicados_json"] is None
+    assert client.get(f"/api/uploads/{jid}", headers=auth_headers).json()["duplicados"] is None
+
+
+def test_un_duplicado_sin_candidatos_tambien_se_puede_subir_igualmente(
+        client, auth_headers, db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, guion_uploadrr):
+    guion_uploadrr([INICIO_G, ev("resultado", **DUPLICADO), {"exit": 1}])
+    jid = _lanzar(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path)
+
+    assert _terminal(db_conn, jid)["duplicados_json"] == "[]"
     assert client.get(f"/api/uploads/{jid}", headers=auth_headers).json()["duplicados"] == []
 
 

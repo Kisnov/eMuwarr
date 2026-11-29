@@ -719,7 +719,8 @@ export interface UploadJob {
   // La descripción propia (BBCode) escrita en el Resumen; Uploadrr-EMU la añade a la que genera.
   descripcion?: string | null
   // Fallida por duplicado: los torrents del tracker con los que chocó, el nombre más parecido primero.
-  duplicados?: { nombre: string; tamaño: number; enlace: string | null }[]
+  // null si no falló por duplicado; vacía si Uploadrr-EMU no dijo con cuáles.
+  duplicados?: { nombre: string; tamaño: number; enlace: string | null }[] | null
   // Completada pero eMuwarez aún no la enseña: se deduce de «Tus subidas» (cada 6 h), puede ir con retraso.
   pendiente_moderacion?: boolean
   nomenclature_snapshot?: UploadNomenclatureSnapshot | null
