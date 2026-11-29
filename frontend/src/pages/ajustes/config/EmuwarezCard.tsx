@@ -1,10 +1,8 @@
 import { useState } from 'react'
 import { testEmuwarezConnection, type IntegrationTestResult } from '../../../api/integrationTests'
-import { useCooldown } from '../../../hooks/useCooldown'
 import { ServiceIcon } from '../../../components/ServiceIcon'
 import { IconoCerrar } from '../../../components/Iconos'
 import { InfoIcon } from '../../../components/InfoIcon'
-import { emuTestCooldownSeconds } from '../../../utils/integrationResult'
 import { Campo, EstadoSecreto, ResultadoPrueba } from '../Campo'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
 import { alternar, type ConfigForm } from './useConfigForm'
@@ -15,23 +13,20 @@ export function EmuwarezCard({ form }: { form: ConfigForm }) {
     gruposPR, setGruposPR, gruposAnon, setGruposAnon,
   } = form
   const [testingEmu, setTestingEmu] = useState(false)
-  // Con la clave que se probó: si se cambia, el resultado deja de verse.
-  const [prueba, setPrueba] = useState<{ clave: string; resultado: IntegrationTestResult } | null>(null)
-  const emuTestResult = prueba?.clave === newEmuKey.trim() ? prueba.resultado : null
-  const emuCooldown = useCooldown()
+  // Con la clave que se probó (la escrita o, sin ella, la guardada): si cambia, el resultado deja de verse.
+  const [prueba, setPrueba] = useState<{ firma: string; resultado: IntegrationTestResult } | null>(null)
+  const firma = newEmuKey.trim() || `guardada:${settings?.emu_api_key_masked ?? ''}`
+  const emuTestResult = prueba?.firma === firma ? prueba.resultado : null
 
   async function handleTestEmu() {
-    if (emuCooldown.active) return
     const clave = newEmuKey.trim()
     setTestingEmu(true)
     setPrueba(null)
     try {
       const r = await testEmuwarezConnection(clave ? { api_key: clave } : {})
-      setPrueba({ clave, resultado: r })
-      emuCooldown.start(emuTestCooldownSeconds(r))
+      setPrueba({ firma, resultado: r })
     } catch {
-      setPrueba({ clave, resultado: { ok: false, service: 'emuwarez', status: 'connection_error', message: 'Error al contactar con el servidor' } })
-      emuCooldown.start(60)
+      setPrueba({ firma, resultado: { ok: false, service: 'emuwarez', status: 'connection_error', message: 'Error al contactar con el servidor' } })
     } finally {
       setTestingEmu(false)
     }
@@ -72,10 +67,10 @@ export function EmuwarezCard({ form }: { form: ConfigForm }) {
         <button
           className="btn btn-secondary btn-sm"
           onClick={handleTestEmu}
-          disabled={testingEmu || emuCooldown.active}
+          disabled={testingEmu}
           type="button"
         >
-          {testingEmu ? 'Probando…' : emuCooldown.active ? `Espera ${emuCooldown.remaining}s` : 'Probar conexión'}
+          {testingEmu ? 'Probando…' : 'Probar conexión'}
         </button>
         <ResultadoPrueba resultado={emuTestResult} />
       </div>

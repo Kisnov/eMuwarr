@@ -17,10 +17,8 @@ import { REGION_OPTIONS } from '../constants/regionLanguage'
 import { SETUP_STEPS, SETUP_STEP_LABELS } from '../types/domain'
 import type { SetupStep } from '../types/domain'
 import type { SetupStatusResponse } from '../types/api'
-import { emuTestCooldownSeconds } from '../utils/integrationResult'
 import { isValidHttpUrl } from '../utils/validation'
 import { validarInstancia, type ErroresDeCampo } from '../utils/instancias'
-import { useCooldown } from '../hooks/useCooldown'
 import { HoverTitle } from '../components/Tooltip'
 import { EMU_URL } from '../constants/emu'
 import { IconoAviso, IconoCerrar, IconoOjo, IconoUsuario } from '../components/Iconos'
@@ -334,7 +332,6 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
   const [tmdbTesting, setTmdbTesting] = useState(false)
   const [emuTestResult, setEmuTestResult] = useState<IntegrationTestResult | null>(null)
   const [emuTesting, setEmuTesting] = useState(false)
-  const emuCooldown = useCooldown()
   const [instTestResult, setInstTestResult] = useState<IntegrationTestResult | null>(null)
   const [instTesting, setInstTesting] = useState(false)
 
@@ -366,16 +363,13 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
   }
 
   async function handleTestEmu() {
-    if (emuCooldown.active) return
     setEmuTesting(true)
     setEmuTestResult(null)
     try {
       const r = await testEmuwarezConnection({ api_key: emuKey || undefined })
       setEmuTestResult(r)
-      emuCooldown.start(emuTestCooldownSeconds(r))
     } catch {
       setEmuTestResult({ ok: false, service: 'emuwarez', status: 'connection_error', message: 'Error al contactar con el servidor' })
-      emuCooldown.start(60)
     } finally {
       setEmuTesting(false)
     }
@@ -665,8 +659,8 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
               </div>
               {error && <div role="alert" className="alert alert-error setup-mt-14">{error}</div>}
               <div className="setup-fila-prueba">
-                <button className="btn btn-secondary btn-sm" onClick={handleTestEmu} disabled={emuTesting || loading || emuCooldown.active} type="button">
-                  {emuTesting ? 'Probando…' : emuCooldown.active ? `Espera ${emuCooldown.remaining}s` : 'Probar conexión'}
+                <button className="btn btn-secondary btn-sm" onClick={handleTestEmu} disabled={emuTesting || loading} type="button">
+                  {emuTesting ? 'Probando…' : 'Probar conexión'}
                 </button>
                 <ResultadoPrueba resultado={emuTestResult} />
               </div>

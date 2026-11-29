@@ -391,7 +391,7 @@ describe('Configuración: pestaña de ajustes', () => {
     expect(texto()).not.toContain('Lectura correcta')
   })
 
-  it('«Probar conexión» de N.O.B.S sin clave escrita prueba la guardada y solo hace esperar a N.O.B.S', async () => {
+  it('«Probar conexión» de N.O.B.S sin clave escrita prueba la guardada, y se puede repetir enseguida', async () => {
     vi.mocked(testTrackerConnection).mockResolvedValue({
       ok: false, service: 'nobs', status: 'invalid_key', message: 'N.O.B.S no acepta la API key: no es válida o ha caducado',
     })
@@ -399,9 +399,8 @@ describe('Configuración: pestaña de ajustes', () => {
     await pulsar([...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')[3])
     expect(testTrackerConnection).toHaveBeenCalledWith('nobs', undefined)
     expect(texto()).toContain('✗ API key inválida')
-    // la espera es la de N.O.B.S: Milnueve y eMuwarez se siguen pudiendo probar
-    expect([...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Espera 60s')).toHaveLength(1)
-    expect([...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')).toHaveLength(4)
+    // sin espera: se puede volver a probar enseguida
+    expect([...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')[3].disabled).toBe(false)
     expect(updateSettings).not.toHaveBeenCalled()
   })
 
@@ -420,6 +419,23 @@ describe('Configuración: pestaña de ajustes', () => {
     await escribir(porPlaceholder('API key de N.O.B.S'), 'escrita2')
     expect(texto()).not.toContain('comprobación anti-bot')
     expect(updateSettings).not.toHaveBeenCalled()
+  })
+
+  it('probar la clave guardada y guardar otra no deja a la vista el resultado de la anterior', async () => {
+    vi.mocked(testTrackerConnection).mockResolvedValue({
+      ok: true, service: 'nobs', status: 'connected', message: 'Lectura correcta; el permiso de subida no se comprueba',
+      details: { solo_lectura: true },
+    })
+    await montar()
+    await pulsar([...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')[3])
+    expect(texto()).toContain('Lectura correcta')
+    vi.mocked(updateSettings).mockImplementationOnce(async p => ({
+      ...structuredClone(AJUSTES), ...p, clear: undefined, nobs_api_key_masked: 'nobs…9999',
+    } as unknown as SettingsData))
+    await escribir(porPlaceholder('API key de N.O.B.S'), 'otra')
+    await pulsar(boton('Guardar'))
+    expect(porPlaceholder('API key de N.O.B.S').value).toBe('')
+    expect(texto()).not.toContain('Lectura correcta')
   })
 
   it('la clave de un proveedor de imágenes se comprueba antes de guardarla y se guarda aparte del botón global', async () => {

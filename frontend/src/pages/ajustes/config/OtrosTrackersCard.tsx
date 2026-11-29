@@ -1,7 +1,5 @@
 import { useState } from 'react'
 import { testTrackerConnection, type IntegrationTestResult } from '../../../api/integrationTests'
-import { useCooldown } from '../../../hooks/useCooldown'
-import { emuTestCooldownSeconds } from '../../../utils/integrationResult'
 import { Campo, EstadoSecreto, ResultadoPrueba } from '../Campo'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
 import { alternar, OTROS_TRACKERS, type ConfigForm } from './useConfigForm'
@@ -20,21 +18,19 @@ function ClaveTracker({ id, nombre, configurado, enmascarado, valor, setValor, q
   setQuitar: (f: (q: boolean) => boolean) => void
 }) {
   const [probando, setProbando] = useState(false)
-  // Con la clave que se probó: si se cambia, el resultado deja de verse.
-  const [prueba, setPrueba] = useState<{ clave: string; resultado: IntegrationTestResult } | null>(null)
-  const espera = useCooldown()
+  // Con la clave que se probó (la escrita o, sin ella, la guardada): si cambia, el resultado deja de verse.
+  const [prueba, setPrueba] = useState<{ firma: string; resultado: IntegrationTestResult } | null>(null)
   const clave = valor.trim()
+  const firma = clave || `guardada:${enmascarado ?? ''}`
 
   async function probar() {
     setProbando(true)
     setPrueba(null)
     try {
       const r = await testTrackerConnection(id, clave || undefined)
-      setPrueba({ clave, resultado: r })
-      espera.start(emuTestCooldownSeconds(r))
+      setPrueba({ firma, resultado: r })
     } catch {
-      setPrueba({ clave, resultado: { ok: false, service: id, status: 'connection_error', message: 'Error al contactar con el servidor' } })
-      espera.start(60)
+      setPrueba({ firma, resultado: { ok: false, service: id, status: 'connection_error', message: 'Error al contactar con el servidor' } })
     } finally {
       setProbando(false)
     }
@@ -67,11 +63,10 @@ function ClaveTracker({ id, nombre, configurado, enmascarado, valor, setValor, q
         )}
       </Campo>
       <div className="aj-acciones">
-        <button className="btn btn-secondary btn-sm" onClick={probar} disabled={probando || espera.active || (!clave && !configurado)}
-          type="button">
-          {probando ? 'Probando…' : espera.active ? `Espera ${espera.remaining}s` : 'Probar conexión'}
+        <button className="btn btn-secondary btn-sm" onClick={probar} disabled={probando || (!clave && !configurado)} type="button">
+          {probando ? 'Probando…' : 'Probar conexión'}
         </button>
-        <ResultadoPrueba resultado={prueba?.clave === clave ? prueba.resultado : null} />
+        <ResultadoPrueba resultado={prueba?.firma === firma ? prueba.resultado : null} />
       </div>
     </>
   )

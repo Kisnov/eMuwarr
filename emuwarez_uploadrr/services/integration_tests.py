@@ -12,9 +12,9 @@ Safety rules:
 """
 from __future__ import annotations
 
-import datetime as dt
 import json
 import os
+import threading
 import urllib.parse
 from pathlib import Path
 from typing import Any, Optional
@@ -22,37 +22,13 @@ from typing import Any, Optional
 from ..integrations import http_cliente
 from ..integrations.base import tapar_claves, texto_de_error, url_sin_claves
 from .settings import ajuste_de_tracker
-from .trackers import EMU, obtener
+from .trackers import EMU, TRACKERS, obtener
 
 _TIMEOUT = 10  # seconds — short timeout for connection probes
 _CABECERAS_PRUEBA = {"Accept": "application/json", "User-Agent": "emuwarr/3"}
 
-# Rate-limit the live eMuwarez connection probe so the "Probar conexión" button
-# cannot hammer the real server. Mirrors the sync throttle pattern in
-# services/requests.py (state timestamp in app_state + wait_seconds), but at a
-# much finer 1/minute granularity since a connectivity check is cheap and a
-# user may legitimately re-test after fixing a key.
-EMU_TEST_STATE_KEY = "last_emu_test_utc"
-MIN_EMU_TEST_SECONDS = 60
-
-
-def _clave_de_prueba(tracker) -> str:
-    """Donde se apunta la última prueba de un tracker: cada uno espera lo suyo, como en el limitador."""
-    return EMU_TEST_STATE_KEY if tracker is EMU else f"last_{tracker.id}_test_utc"
-
-
-def _emu_test_wait_seconds(conn, tracker=EMU) -> int:
-    """Seconds remaining before another live probe of `tracker` is allowed (0 = now)."""
-    from emuwarez_uploadrr.database import get_state
-    last_str = get_state(conn, _clave_de_prueba(tracker))
-    if not last_str:
-        return 0
-    try:
-        last = dt.datetime.fromisoformat(last_str)
-    except ValueError:
-        return 0
-    elapsed = (dt.datetime.now(dt.timezone.utc) - last).total_seconds()
-    return max(0, int(MIN_EMU_TEST_SECONDS - elapsed))
+# «Probar conexión»: una prueba a la vez por tracker. Al tracker ya lo protege el limitador compartido.
+_PRUEBA_EN_CURSO = {id_: threading.Lock() for id_ in TRACKERS}
 
 
 def _ok(service: str, status: str = "connected", message: str = "Conexión correcta", details: Optional[dict] = None) -> dict:
@@ -196,10 +172,9 @@ def test_emuwarez_connection(
     If api_key is None, reads the stored key from DB. The URL is always the tracker's fixed one, like every sync and upload.
     Never creates requests. Never uploads torrents.
 
-    enforce_rate_limit=False skips the 1/minute throttle below — used when
-    this is called as an internal precondition (e.g. validating a key before
-    saving it in Settings) rather than from the user-facing "Probar conexión"
-    button, which is what the throttle is meant to protect against.
+    enforce_rate_limit=False lets it run alongside another probe of the same tracker — used when this is called as an
+    internal precondition (validating a key before saving it, the checks before each upload) rather than from the
+    "Probar conexión" button, which runs one probe at a time per tracker.
     """
     t = obtener(tracker)
     servicio, nombre = ("emuwarez" if t is EMU else t.id), t.nombre
@@ -214,24 +189,6 @@ def test_emuwarez_connection(
 
     _key = _key.strip()
 
-    # Rate-limit: at most one live probe per minute, to avoid saturating the
-    # real eMuwarez server from the "Probar conexión" button. Only enforced
-    # when we have a DB connection to persist the timestamp; the early
-    # not_configured return above never reaches the network and is
-    # deliberately not throttled.
-    if conn is not None and enforce_rate_limit:
-        wait = _emu_test_wait_seconds(conn, t)
-        if wait > 0:
-            return _fail(
-                servicio,
-                "rate_limited",
-                f"Espera {wait}s antes de volver a probar la conexión con {nombre}.",
-                details={"wait_seconds": wait, "min_interval_seconds": MIN_EMU_TEST_SECONDS},
-            )
-        from emuwarez_uploadrr.database import set_state
-        set_state(conn, _clave_de_prueba(t), dt.datetime.now(dt.timezone.utc).isoformat())
-        conn.commit()  # sin esto el bloqueo de escritura dura toda la petición y las otras escrituras fallan con «database is locked»
-
     # Va por el cliente de eMuwarez, como consulta interactiva: espera su turno en el mismo limitador que el resto y
     # un 429 pausa a todos.
     from ..integrations import cliente_unit3d, emu
@@ -241,6 +198,9 @@ def test_emuwarez_connection(
         return http_cliente.pedir(metodo, url, cabeceras={"Accept": "application/json", **cabeceras},
                                   timeout=_TIMEOUT, solo_seguras=True)
 
+    en_curso = _PRUEBA_EN_CURSO[t.id] if enforce_rate_limit else None
+    if en_curso is not None and not en_curso.acquire(blocking=False):
+        return _fail(servicio, "busy", f"Ya hay una prueba de {nombre} en curso.")
     try:
         resp = emu.cliente(_key, _base, enviar, tracker=t.uploadrr).pedir("GET", "/api/torrents/filter", {"perPage": 1})
     except IntegrationError as exc:  # el limitador: habría que esperar demasiado
@@ -258,6 +218,9 @@ def test_emuwarez_connection(
         return _fail(servicio, "connection_error", f"No se pudo conectar con {nombre} ({url_sin_claves(_base)}): {tapar_claves(exc.motivo, _key)}")
     except Exception as exc:
         return _fail(servicio, "unexpected_error", f"Error inesperado: {type(exc).__name__}")
+    finally:
+        if en_curso is not None:
+            en_curso.release()
     try:
         cuerpo = json.loads(resp.content)
     except ValueError:

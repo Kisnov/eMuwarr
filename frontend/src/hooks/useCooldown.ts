@@ -4,8 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
  * Simple countdown cooldown. Call `start(seconds)` to begin; `remaining`
  * ticks down to 0 once per second and `active` is true while it runs.
  *
- * Used to throttle "Probar conexión" buttons on the client so they cannot
- * hammer the real eMuwarez server between the backend's own 1/minute limit.
+ * Used by CuentaEmu so its refresh button can't be pressed again right away.
  */
 export function useCooldown() {
   const [remaining, setRemaining] = useState(0)
