@@ -187,6 +187,10 @@ beforeEach(() => {
 
 afterEach(desmontar)
 
+// Los capítulos de una tanda, en la lista de «Nombre y pistas»: los de las pruebas son el 21 y el 22, en ese orden.
+const elegirCapitulo = (id: 21 | 22) =>
+  pulsar(document.querySelectorAll<HTMLButtonElement>('[aria-label="Capítulos de la tanda"] button')[id - 21])
+
 describe('película', () => {
   it('si el archivo no es accesible, el error se anuncia y dice qué comprobar', async () => {
     m(nom.getNomenclatureFields).mockRejectedValueOnce(new Error('Archivo no accesible desde la app: /data/peli.mkv'))
@@ -832,7 +836,7 @@ describe('varios capítulos de una temporada', () => {
     expect(nom.getNomenclatureFields).toHaveBeenCalledWith(21)
     expect(nom.getNomenclatureFields).toHaveBeenCalledWith(22)
 
-    await elegir(document.querySelector<HTMLSelectElement>('.modal-body > div > select') ?? undefined, '22')
+    await elegirCapitulo(22)
     await esperar(() => texto().includes('Serie WEB-DL AMZN [G22]'))
 
     await pulsar(boton('Continuar'))
@@ -871,7 +875,7 @@ describe('varios capítulos: respuestas tardías al cambiar de capítulo', () =>
     await esperar(() => m(biblioteca.suggestProvider).mock.calls.length === 1, 3000)
     expect(biblioteca.suggestProvider).toHaveBeenCalledWith(21)
 
-    await elegir(document.querySelector<HTMLSelectElement>('.modal-body > div > select') ?? undefined, '22')
+    await elegirCapitulo(22)
     await esperar(() => texto().includes('Serie WEB-DL AMZN [G22]'))
     await act(async () => { sugerencia.resolver({ suggested: 'NF' } as never) })
     await act(async () => { await new Promise(r => setTimeout(r, 20)) })
@@ -1120,7 +1124,6 @@ describe('fallos de red y respuestas tardías', () => {
       m(nom.getNomenclatureFields).mockImplementation(async id => respuestaCampos({ title: 'Serie', tag: `G${id}` }) as never)
     })
 
-    const selectorCapitulo = () => document.querySelector<HTMLSelectElement>('.modal-body > div > select') ?? undefined
 
     async function elegirDosCapitulos() {
       await abrir(TEMPORADA)
@@ -1137,7 +1140,7 @@ describe('fallos de red y respuestas tardías', () => {
       await pulsar(boton('↻ Reintentar'))
       await esperar(() => texto().includes('Serie WEB-DL AMZN [G21]'))
       expect(nom.getNomenclatureFields).toHaveBeenCalledWith(22)
-      await elegir(selectorCapitulo(), '22')
+      await elegirCapitulo(22)
       await esperar(() => texto().includes('Serie WEB-DL AMZN [G22]'))
     })
 
@@ -1146,9 +1149,9 @@ describe('fallos de red y respuestas tardías', () => {
       await elegirDosCapitulos()
       await pulsar(await esperar(() => texto().includes('Sin conexión') && boton('↻ Reintentar')))
       await esperar(() => texto().includes('Serie WEB-DL AMZN [G21]'))
-      await elegir(selectorCapitulo(), '22')
+      await elegirCapitulo(22)
       await esperar(() => texto().includes('Serie WEB-DL AMZN [G22]'))
-      await elegir(selectorCapitulo(), '21')
+      await elegirCapitulo(21)
       await esperar(() => texto().includes('Serie WEB-DL AMZN [G21]'))
       expect(texto()).not.toContain('Sin conexión')
       // El que salió bien no se vuelve a pedir: un fallo nuevo lo dejaría bloqueado.
