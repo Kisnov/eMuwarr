@@ -199,3 +199,93 @@ def test_settings_save_event_selection(client, auth_headers):
     s = client.get("/api/settings", headers=auth_headers).json()
     # bogus dropped, only the known code kept.
     assert s["notify_discord_events"] == ["upload_completed"]
+
+
+# --- El asistente avisa de que una subida ya está comprobada ------------------
+
+def test_subida_preparada_pide_sesion(client):
+    r = client.post("/api/notifications/subida-preparada", json={"item_id": 1, "titulo": "Dune", "total": 1, "bloqueadas": 0})
+    assert r.status_code == 401
+
+
+def test_subida_preparada_de_una_tanda_dice_cuantas_estan_listas_y_lleva_al_asistente(client, auth_headers):
+    r = client.post("/api/notifications/subida-preparada", headers=auth_headers,
+                    json={"item_id": 7, "titulo": "Detective Conan", "total": 31, "bloqueadas": 2})
+    assert r.status_code == 200 and r.json()["id"] > 0
+    aviso = client.get("/api/notifications", headers=auth_headers).json()["notifications"][0]
+    assert aviso["event_type"] == "upload_prepared"
+    assert aviso["title"] == "Subida preparada"
+    assert aviso["content_title"] == "Detective Conan"
+    assert aviso["body"] == "29 de 31 listas para subir. 2 no se pueden subir."
+    assert aviso["link"] == "/subir/7"
+    assert aviso["level"] == "info"
+
+
+def test_subida_preparada_de_un_elemento(client, auth_headers):
+    cuerpo = {"item_id": 3, "titulo": "Dune", "total": 1}
+    client.post("/api/notifications/subida-preparada", headers=auth_headers, json={**cuerpo, "bloqueadas": 0})
+    client.post("/api/notifications/subida-preparada", headers=auth_headers, json={**cuerpo, "bloqueadas": 1})
+    bloqueada, lista = client.get("/api/notifications", headers=auth_headers).json()["notifications"][:2]
+    assert lista["body"] == "Ya se puede subir."
+    assert bloqueada["body"] == "No se puede subir: revisa sus comprobaciones."
+    assert bloqueada["level"] == "warning"
+
+
+def test_subida_preparada_rechaza_mas_bloqueadas_que_elementos(client, auth_headers):
+    r = client.post("/api/notifications/subida-preparada", headers=auth_headers,
+                    json={"item_id": 1, "titulo": "Dune", "total": 2, "bloqueadas": 3})
+    assert r.status_code == 422
+
+
+def test_subida_preparada_de_una_tanda_de_mas_de_mil_capitulos(client, auth_headers):
+    r = client.post("/api/notifications/subida-preparada", headers=auth_headers,
+                    json={"item_id": 7, "titulo": "Detective Conan", "total": 1150, "bloqueadas": 0})
+    assert r.status_code == 200
+
+
+def test_subida_preparada_es_solo_para_la_campana(client, auth_headers):
+    """Que el asistente haya terminado solo le sirve a quien tiene la aplicación abierta: no va a Discord ni Telegram."""
+    from emuwarez_uploadrr.database import connect
+    from emuwarez_uploadrr.services.notification_center import channel_events
+    from emuwarez_uploadrr.web.runtime import _db_path
+
+    conn = connect(_db_path())
+    try:
+        assert "upload_prepared" in channel_events(conn, "ui")
+        assert "upload_prepared" not in channel_events(conn, "discord")
+        assert "upload_prepared" not in channel_events(conn, "telegram")
+    finally:
+        conn.close()
+
+
+def test_subida_preparada_con_la_pasada_cortada_lo_dice(client, auth_headers):
+    client.post("/api/notifications/subida-preparada", headers=auth_headers,
+                json={"item_id": 7, "titulo": "Detective Conan", "total": 31, "bloqueadas": 0, "incompleta": True})
+    aviso = client.get("/api/notifications", headers=auth_headers).json()["notifications"][0]
+    assert (aviso["title"], aviso["level"], aviso["link"]) == ("Subida sin comprobar", "warning", "/subir/7")
+    assert aviso["body"].startswith("No se pudieron completar las comprobaciones")
+
+
+def test_quien_ya_guardo_sus_eventos_de_la_campana_recibe_el_de_subida_preparada(isolated_db):
+    """Una selección guardada es una lista cerrada: sin la migración, el aviso nuevo no llegaría nunca a la campana."""
+    from emuwarez_uploadrr.database import SCHEMA_VERSION, connect, init_db, set_state
+    from emuwarez_uploadrr.services.notification_center import channel_events
+
+    conn = connect()
+    init_db(conn)
+    conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('notify.ui.events', 'upload_completed,upload_failed')")
+    set_state(conn, "schema_version", str(SCHEMA_VERSION - 1))
+    conn.commit()
+    init_db(conn)
+    try:
+        assert channel_events(conn, "ui") == {"upload_completed", "upload_failed", "upload_prepared"}
+    finally:
+        conn.close()
+
+
+def test_subida_preparada_sin_ninguna_lista_lo_dice_sin_contar_ceros(client, auth_headers):
+    client.post("/api/notifications/subida-preparada", headers=auth_headers,
+                json={"item_id": 7, "titulo": "Detective Conan", "total": 31, "bloqueadas": 31})
+    aviso = client.get("/api/notifications", headers=auth_headers).json()["notifications"][0]
+    assert (aviso["title"], aviso["level"]) == ("Subida bloqueada", "warning")
+    assert aviso["body"] == "Ninguna de las 31 se puede subir: revisa sus comprobaciones."

@@ -45,6 +45,8 @@ EVENT_TYPES: dict[str, str] = {
     "content_missing_new": "Contenido nuevo faltante",
     "content_unique_changed": "Nuevo contenido único",
     "version_available": "Versión nueva disponible",
+    # El asistente terminó de comprobar una subida mientras se miraba otra sección (avisar_subida_preparada).
+    "upload_prepared": "Subida preparada en el asistente",
     # services/avisos_cuenta.py: lo que cambia en tu cuenta de eMuwarez entre una lectura del perfil y la siguiente.
     "cuenta_hr_nuevo": "H&R nuevo en eMuwarez",
     "cuenta_grupo_cambia": "Cambio de grupo en eMuwarez",
@@ -58,7 +60,8 @@ EVENT_TYPES: dict[str, str] = {
 # valga la pena empujar a un chat: no hay nada que hacer al respecto desde el
 # móvil y se repetiría en cada actualización. En la campana sí aparece por
 # defecto, que es donde se mira el estado de la aplicación.
-SOLO_UI_POR_DEFECTO: frozenset[str] = frozenset({"version_available"})
+# Que el asistente haya terminado de comprobar solo le sirve a quien tiene la aplicación abierta.
+SOLO_UI_POR_DEFECTO: frozenset[str] = frozenset({"version_available", "upload_prepared"})
 
 # When a channel has never been configured, default to forwarding every event
 # (so enabling Discord/Telegram "just works" without extra clicks).
@@ -248,8 +251,37 @@ def emit(
     return notif_id
 
 
+def avisar_subida_preparada(
+    conn: sqlite3.Connection, item_id: int, titulo: str, total: int, bloqueadas: int, *, incompleta: bool = False,
+) -> int:
+    """El asistente terminó de comprobar una subida (un elemento, o una tanda de `total`) y quien la preparaba está
+    en otra sección: la campana le dice cómo ha quedado y le lleva de vuelta. Lo pide el navegador, que es quien hace
+    la pasada; aquí solo se guarda el aviso. `incompleta`: la pasada se cortó (red, el tracker caído) y no hay
+    resultado que contar."""
+    if incompleta:
+        return emit(
+            conn, "upload_prepared", "Subida sin comprobar",
+            "No se pudieron completar las comprobaciones: vuelve al asistente para repetirlas.",
+            link=f"/subir/{item_id}", level="warning", content_title=titulo,
+        )
+    listas = total - bloqueadas
+    if total == 1:
+        cuerpo = "Ya se puede subir." if listas else "No se puede subir: revisa sus comprobaciones."
+    elif not listas:
+        cuerpo = f"Ninguna de las {total} se puede subir: revisa sus comprobaciones."
+    else:
+        cuerpo = f"{listas} de {total} listas para subir."
+        if bloqueadas:
+            cuerpo += f" {bloqueadas} no se {'puede' if bloqueadas == 1 else 'pueden'} subir."
+    return emit(
+        conn, "upload_prepared", "Subida preparada" if listas else "Subida bloqueada", cuerpo,
+        link=f"/subir/{item_id}", level="info" if listas else "warning", content_title=titulo,
+    )
+
+
 __all__ = [
     "EVENT_TYPES", "SOLO_UI_POR_DEFECTO",
+    "avisar_subida_preparada",
     "channel_events",
     "ui_enabled",
     "list_notifications",

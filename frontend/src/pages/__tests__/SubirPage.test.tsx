@@ -17,7 +17,7 @@ vi.mock('../../context/SeccionVisible', () => ({
 vi.mock('../../components/asistente/PantallaAsistente', () => ({
   PantallaAsistente: (p: {
     item: { id: number; title: string }; preselect?: unknown; requestId?: number
-    onClose: () => void; onDone?: () => void; onNavigate?: (s: string) => void
+    onClose: () => void; onDone?: () => void; onNavigate?: (s: string) => void; onAvance?: (a: string | null) => void
   }) => {
     const [toques, setToques] = useState(0)
     return (
@@ -25,6 +25,7 @@ vi.mock('../../components/asistente/PantallaAsistente', () => ({
         <span data-testid="props">{JSON.stringify({ id: p.item.id, preselect: p.preselect ?? null, requestId: p.requestId ?? null })}</span>
         <button type="button" onClick={() => setToques(n => n + 1)}>Tocar {toques}</button>
         <button type="button" onClick={p.onClose}>Cerrar</button>
+        <button type="button" onClick={() => p.onAvance?.('comprobando 12 de 31')}>Avanzar</button>
         <button type="button" onClick={() => { p.onDone?.(); p.onNavigate?.('uploads'); p.onClose() }}>Encolar</button>
       </div>
     )
@@ -92,6 +93,17 @@ describe('abrir', () => {
     expect(ruta()).toBe('/subir/5')
     await pulsar(boton('Cerrar'))
     expect(boton('Subida en preparación')).toBeUndefined()
+  })
+
+  it('el menú dice cómo va la subida, y vuelve a su nombre de siempre con la siguiente', async () => {
+    await montar(<Arnes />)
+    await pulsarAbrir({ item: DUNE, origen: 'library' })
+    await pulsar(boton('Avanzar'))
+    expect(boton('Subida: comprobando 12 de 31')).toBeDefined()
+    expect(boton('Subida en preparación')).toBeUndefined()
+    await pulsar(boton('Cerrar'))
+    await pulsarAbrir({ item: CONAN, origen: 'library' })
+    expect(boton('Subida en preparación')).toBeDefined()
   })
 
   it('volver a pulsar «Subir» en el mismo contenido vuelve a la subida a medias, sin empezar de cero', async () => {
@@ -173,11 +185,11 @@ describe('recargar la pestaña', () => {
     expect(props()).toEqual({ id: 5, preselect: { season: 2 }, requestId: 77 })
   })
 
-  it('sin nada apuntado, /subir no tiene nada que enseñar y devuelve a Biblioteca sin dejar rastro en el historial', async () => {
+  it('sin nada apuntado, /subir/<id> lleva a la ficha de ese contenido sin dejar rastro en el historial', async () => {
     window.history.replaceState({}, '', '/subir/5')
     const entradas = window.history.length
     await montar(<Arnes />)
-    await esperar(() => ruta() === '/library')
+    await esperar(() => ruta() === '/library/5')
     expect(window.history.length).toBe(entradas)
     expect(getLibraryItem).not.toHaveBeenCalled()
   })

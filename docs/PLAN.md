@@ -208,8 +208,9 @@ petición, no lo editado. Queda:
   MediaInfo, conexiones y TMDb: `tests/test_tanda_rapida.py`), pero la primera pasada sigue leyendo cada fichero una
   vez con MediaInfo y va temporada a temporada, y cuánto tarda eso con ficheros reales solo se mide allí. Según salga,
   comprobar las temporadas de una tanda de tres en tres en lugar de en serie.
-- Aviso al terminar los cálculos mientras se está en otra sección (la campana), y que «Subir todas» no dependa de que
-  la pantalla siga abierta.
+- Que «Subir todas» no dependa de que la pantalla siga montada: si se deja por otra subida o se recarga la pestaña
+  mientras encola, el bucle del navegador se corta. (El menú ya dice cómo va la subida y la campana avisa si las
+  comprobaciones terminan mientras se mira otra sección.)
 - En una tanda de capítulos el paso «Nombre y pistas» aún los recorre con un desplegable.
 - La tabla de una tanda con el Source y el Tag editables en cada fila, si hace falta: hoy se edita la temporada
   elegida y «Usar este Source y Tag en todas» lleva lo suyo a las demás.

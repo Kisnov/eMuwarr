@@ -10,9 +10,12 @@ Safety guarantees (see services/notifications.py):
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 
-from ..dependencies import require_auth
+import sqlite3
+
+from ..dependencies import get_db, require_auth
 from ..runtime import _db_path
 from ..schemas import IntegrationTestResult, TestDiscordRequest, TestTelegramRequest
 
@@ -96,6 +99,31 @@ def mark_one_read(
         nc.mark_read(conn, notification_id)
         conn.commit()
         return {"ok": True, "unread_count": nc.unread_count(conn)}
+
+
+class SubidaPreparada(BaseModel):
+    item_id: int = Field(ge=1)
+    titulo: str = Field(min_length=1, max_length=300)
+    total: int = Field(ge=1)
+    bloqueadas: int = Field(ge=0)
+    # La pasada se cortó sin resultado (red, el tracker caído).
+    incompleta: bool = False
+
+
+@router.post("/subida-preparada")
+def subida_preparada(
+    body: SubidaPreparada,
+    current_user: dict = Depends(require_auth),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict:
+    """El asistente de subida avisa de que terminó de comprobar mientras se miraba otra sección."""
+    from emuwarez_uploadrr.services import notification_center as nc
+
+    if body.bloqueadas > body.total:
+        raise HTTPException(status_code=422, detail="No puede haber más bloqueadas que elementos.")
+    aviso = nc.avisar_subida_preparada(
+        conn, body.item_id, body.titulo, body.total, body.bloqueadas, incompleta=body.incompleta)
+    return {"ok": True, "id": aviso}
 
 
 @router.post("/read-all")

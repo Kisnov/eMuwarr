@@ -63,6 +63,8 @@ export interface PropsAsistente {
   // La petición desde la que se abrió, si fue así: todo lo que se suba aquí la
   // cubre, y Subidas lo enseña.
   requestId?: number
+  // Cómo va la subida, en pocas palabras, para quien lo enseña fuera de la pantalla (el menú).
+  onAvance?: (avance: string | null) => void
 }
 
 // Lo que una petición deja elegido en el asistente: su temporada o capítulo, y su tracker como destino.

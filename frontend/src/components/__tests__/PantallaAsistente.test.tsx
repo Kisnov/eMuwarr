@@ -27,6 +27,13 @@ vi.mock('../../api/seasonPack', () => ({
 }))
 vi.mock('../../api/eventos', () => ({ seguirProgreso: vi.fn(() => () => {}) }))
 vi.mock('../../api/settings', () => ({ fetchSettings: vi.fn() }))
+vi.mock('../../api/notifications', () => ({ avisarSubidaPreparada: vi.fn(async () => ({ ok: true, id: 1 })) }))
+// La sección del asistente puede estar oculta (se mira otra): de eso depende que avise por la campana.
+const seccion = vi.hoisted(() => ({ visible: true }))
+vi.mock('../../context/SeccionVisible', async original => ({
+  ...(await original<typeof import('../../context/SeccionVisible')>()),
+  useSeccionVisible: () => seccion.visible,
+}))
 
 import * as nom from '../../api/nomenclature'
 import * as subidas from '../../api/uploads'
@@ -34,6 +41,7 @@ import * as biblioteca from '../../api/library'
 import * as temporada from '../../api/seasonPack'
 import { getRequestDetail } from '../../api/requests'
 import { fetchSettings } from '../../api/settings'
+import { avisarSubidaPreparada } from '../../api/notifications'
 import { seguirProgreso } from '../../api/eventos'
 import type { TrackRemuxPreview } from '../../api/nomenclature'
 import type { LibraryItemResponse, SeasonPackPlanResponse, UploadJob } from '../../types/api'
@@ -1938,6 +1946,70 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
       await esperar(() => m(temporada.previewSeasonPack).mock.calls.some(c => c[0] === 32))
       await esperar(() => boton('Usar este Source y Tag en todas'))
       expect(elegida()).toBe('Serie (2021) - Temporada 2')
+    })
+
+    describe('fuera de la pantalla', () => {
+      const onAvance = vi.fn()
+      const avances = () => onAvance.mock.calls.map(c => c[0])
+      afterEach(() => { seccion.visible = true })
+      async function alResumenCon(primera: Promise<unknown>) {
+        m(subidas.runUploadChecks).mockImplementation(async (id, alcance) => (alcance === 'environment'
+          ? ENTORNO : id === 31 ? primera : { ready: false, nombre: 'Pack 32', checks: [] }) as never)
+        onAvance.mockClear()
+        await abrir(SERIE, { preselect: { season: 1 }, onAvance })
+        await pulsar(await esperar(() => boton('Temporada 2')))
+        await pulsar(boton('Continuar'))
+        await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
+        await pulsar(boton('Continuar'))
+        await esperar(() => avances().includes('comprobando 1 de 2'))
+      }
+
+      it('dice cómo va: comprobando N de M y, al acabar, cuántas no se pueden subir', async () => {
+        const primera = diferida<unknown>()
+        await alResumenCon(primera.promesa)
+        await act(async () => { primera.resolver({ ...LISTO, nombre: 'Pack 31' }) })
+        await esperar(() => avances()[avances().length - 1] === '1 de 2 no se puede subir')
+        expect(avances()).toContain('comprobando 2 de 2')
+        // A la vista no hace falta la campana: el veredicto está en el pie.
+        expect(avisarSubidaPreparada).not.toHaveBeenCalled()
+      })
+
+      it('al acabar de encolar dice cuántas se encolaron de verdad, no «encolada» sin más', async () => {
+        m(subidas.runUploadChecks).mockImplementation(async (_id, alcance) => (alcance === 'environment' ? ENTORNO : LISTO) as never)
+        m(subidas.queueUpload).mockImplementation(async id => {
+          if (id === 32) throw new Error('sin red')
+          return { status: 'queued', job: { id: 900 } } as never
+        })
+        onAvance.mockClear()
+        await abrir(SERIE, { preselect: { season: 1 }, onAvance })
+        await pulsar(await esperar(() => boton('Temporada 2')))
+        await pulsar(boton('Continuar'))
+        await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
+        await pulsar(boton('Continuar'))
+        await pulsar(await esperar(() => (boton('Subir todas')?.disabled === false ? boton('Subir todas') : undefined)))
+        await esperar(() => avances()[avances().length - 1] === '1 de 2 encoladas')
+      })
+
+      it('si la pasada se corta mientras se mira otra sección, la campana dice que quedó sin comprobar', async () => {
+        const primera = diferida<unknown>()
+        await alResumenCon(primera.promesa)
+        seccion.visible = false
+        await act(async () => { primera.rechazar(new Error('sin red')) })
+        await esperar(() => m(avisarSubidaPreparada).mock.calls.length > 0)
+        expect(avisarSubidaPreparada).toHaveBeenCalledWith(
+          { item_id: SERIE.id, titulo: SERIE.title, total: 2, bloqueadas: 0, incompleta: true })
+        expect(avances()[avances().length - 1]).toBe('no se pudo comprobar')
+      })
+
+      it('si termina de comprobar mientras se mira otra sección, lo dice la campana, una vez', async () => {
+        const primera = diferida<unknown>()
+        await alResumenCon(primera.promesa)
+        seccion.visible = false
+        await act(async () => { primera.resolver({ ...LISTO, nombre: 'Pack 31' }) })
+        await esperar(() => m(avisarSubidaPreparada).mock.calls.length > 0)
+        expect(avisarSubidaPreparada).toHaveBeenCalledTimes(1)
+        expect(avisarSubidaPreparada).toHaveBeenCalledWith({ item_id: SERIE.id, titulo: SERIE.title, total: 2, bloqueadas: 1 })
+      })
     })
 
     it('el pack se comprueba con lo editado a mano, para que su nombre sea el que saldrá', async () => {
