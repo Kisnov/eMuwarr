@@ -104,8 +104,8 @@ def mark_one_read(
 class SubidaPreparada(BaseModel):
     item_id: int = Field(ge=1)
     titulo: str = Field(min_length=1, max_length=300)
-    total: int = Field(ge=1, le=1000)
-    bloqueadas: int = Field(ge=0, le=1000)
+    total: int = Field(ge=1)
+    bloqueadas: int = Field(ge=0)
     # La pasada se cortó sin resultado (red, el tracker caído).
     incompleta: bool = False
 

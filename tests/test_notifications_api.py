@@ -237,6 +237,12 @@ def test_subida_preparada_rechaza_mas_bloqueadas_que_elementos(client, auth_head
     assert r.status_code == 422
 
 
+def test_subida_preparada_de_una_tanda_de_mas_de_mil_capitulos(client, auth_headers):
+    r = client.post("/api/notifications/subida-preparada", headers=auth_headers,
+                    json={"item_id": 7, "titulo": "Detective Conan", "total": 1150, "bloqueadas": 0})
+    assert r.status_code == 200
+
+
 def test_subida_preparada_es_solo_para_la_campana(client, auth_headers):
     """Que el asistente haya terminado solo le sirve a quien tiene la aplicación abierta: no va a Discord ni Telegram."""
     from emuwarez_uploadrr.database import connect
