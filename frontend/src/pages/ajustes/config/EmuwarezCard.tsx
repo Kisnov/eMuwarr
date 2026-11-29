@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { testEmuwarezConnection, type IntegrationTestResult } from '../../../api/integrationTests'
+import { testEmuwarezConnection } from '../../../api/integrationTests'
+import { usePrueba } from '../../../hooks/usePrueba'
 import { ServiceIcon } from '../../../components/ServiceIcon'
 import { IconoCerrar } from '../../../components/Iconos'
 import { InfoIcon } from '../../../components/InfoIcon'
@@ -12,26 +12,8 @@ export function EmuwarezCard({ form }: { form: ConfigForm }) {
     settings, newEmuKey, setNewEmuKey, emuUsername, setEmuUsername, tags, setTags, nuevoTag, setNuevoTag, borrador,
     gruposPR, setGruposPR, gruposAnon, setGruposAnon,
   } = form
-  const [testingEmu, setTestingEmu] = useState(false)
-  // Con la clave que se probó: si se toca el campo, el resultado se borra (aunque luego se guarde y quede vacío).
-  const [prueba, setPrueba] = useState<{ clave: string; resultado: IntegrationTestResult } | null>(null)
   const clave = newEmuKey.trim()
-  const [claveVista, setClaveVista] = useState(clave)
-  if (claveVista !== clave) { setClaveVista(clave); setPrueba(null) }
-  const emuTestResult = prueba?.clave === clave ? prueba.resultado : null
-
-  async function handleTestEmu() {
-    setTestingEmu(true)
-    setPrueba(null)
-    try {
-      const r = await testEmuwarezConnection(clave ? { api_key: clave } : {})
-      setPrueba({ clave, resultado: r })
-    } catch {
-      setPrueba({ clave, resultado: { ok: false, service: 'emuwarez', status: 'connection_error', message: 'Error al contactar con el servidor' } })
-    } finally {
-      setTestingEmu(false)
-    }
-  }
+  const prueba = usePrueba(clave, 'emuwarez')
 
 
   function anadirTag() {
@@ -67,13 +49,13 @@ export function EmuwarezCard({ form }: { form: ConfigForm }) {
       <div className="aj-acciones">
         <button
           className="btn btn-secondary btn-sm"
-          onClick={handleTestEmu}
-          disabled={testingEmu}
+          onClick={() => prueba.probar(() => testEmuwarezConnection(clave ? { api_key: clave } : {}))}
+          disabled={prueba.probando}
           type="button"
         >
-          {testingEmu ? 'Probando…' : 'Probar conexión'}
+          {prueba.probando ? 'Probando…' : 'Probar conexión'}
         </button>
-        <ResultadoPrueba resultado={emuTestResult} />
+        <ResultadoPrueba resultado={prueba.resultado} />
       </div>
       <Campo
         etiqueta="Mi usuario de eMuwarez"

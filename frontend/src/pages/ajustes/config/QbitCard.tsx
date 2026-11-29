@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { testQbitConnection, type IntegrationTestResult } from '../../../api/integrationTests'
+import { testQbitConnection } from '../../../api/integrationTests'
+import { usePrueba } from '../../../hooks/usePrueba'
 import { ServiceIcon } from '../../../components/ServiceIcon'
 import { useTooltip } from '../../../components/Tooltip'
 import { Campo, ResultadoPrueba } from '../Campo'
@@ -8,34 +9,19 @@ import type { ConfigForm } from './useConfigForm'
 
 export function QbitCard({ form }: { form: ConfigForm }) {
   const { settings, qbitUrl, setQbitUrl, qbitPublicUrl, setQbitPublicUrl, qbitTag, setQbitTag, qbitUser, setQbitUser, qbitPass, setQbitPass, quitarQbitPass, setQuitarQbitPass, qbitQui, setQbitQui, quitarQui, setQuitarQui, errores, marcarTocado } = form
-  const [testingQbit, setTestingQbit] = useState(false)
-  // Con lo que se probó: si cambia la URL, el usuario, la contraseña (o «Quitar la contraseña») o qui, el resultado se
-  // borra (aunque luego se guarde y los campos vuelvan a quedar como estaban).
-  const [prueba, setPrueba] = useState<{ datos: string; resultado: IntegrationTestResult } | null>(null)
-  const datos = JSON.stringify([qbitUrl.trim(), qbitUser.trim(), qbitPass.trim(), quitarQbitPass, quitarQui, qbitQui.trim()])
-  const [datosVistos, setDatosVistos] = useState(datos)
-  if (datosVistos !== datos) { setDatosVistos(datos); setPrueba(null) }
-  const qbitTestResult = prueba?.datos === datos ? prueba.resultado : null
+  // Lo que se prueba: la URL, el usuario, la contraseña (o «Quitar la contraseña») y qui.
+  const prueba = usePrueba(
+    JSON.stringify([qbitUrl.trim(), qbitUser.trim(), qbitPass.trim(), quitarQbitPass, quitarQui, qbitQui.trim()]), 'qbittorrent')
   const [showQbitUser, setShowQbitUser] = useState(false)
   const qbitUserEyeTip = useTooltip(showQbitUser ? 'Ocultar usuario' : 'Mostrar usuario')
 
-  async function handleTestQbit() {
-    const probados = datos
-    setTestingQbit(true)
-    setPrueba(null)
-    try {
-      const r = await testQbitConnection({
-        url: qbitUrl.trim() || undefined,
-        username: qbitUser.trim() || undefined,
-        password: qbitPass.trim() || undefined,
-        qui_proxy_url: quitarQui ? '' : (qbitQui.trim() || undefined),
-      })
-      setPrueba({ datos: probados, resultado: r })
-    } catch {
-      setPrueba({ datos: probados, resultado: { ok: false, service: 'qbittorrent', status: 'connection_error', message: 'Error al contactar con el servidor' } })
-    } finally {
-      setTestingQbit(false)
-    }
+  function handleTestQbit() {
+    return prueba.probar(() => testQbitConnection({
+      url: qbitUrl.trim() || undefined,
+      username: qbitUser.trim() || undefined,
+      password: qbitPass.trim() || undefined,
+      qui_proxy_url: quitarQui ? '' : (qbitQui.trim() || undefined),
+    }))
   }
 
   return (
@@ -132,10 +118,10 @@ export function QbitCard({ form }: { form: ConfigForm }) {
         )}
       </Campo>
       <div className="aj-acciones">
-        <button className="btn btn-secondary btn-sm" onClick={handleTestQbit} disabled={testingQbit} type="button">
-          {testingQbit ? 'Probando…' : 'Probar conexión'}
+        <button className="btn btn-secondary btn-sm" onClick={handleTestQbit} disabled={prueba.probando} type="button">
+          {prueba.probando ? 'Probando…' : 'Probar conexión'}
         </button>
-        <ResultadoPrueba resultado={qbitTestResult} />
+        <ResultadoPrueba resultado={prueba.resultado} />
       </div>
     </div>
   )

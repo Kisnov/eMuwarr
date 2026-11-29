@@ -5,6 +5,7 @@ import { act, StrictMode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SettingsData } from '../../api/settings'
+import type { IntegrationTestResult } from '../../api/integrationTests'
 
 vi.mock('../../api/settings', () => ({ fetchSettings: vi.fn(), updateSettings: vi.fn() }))
 vi.mock('../../api/maintenance', () => ({
@@ -457,6 +458,32 @@ describe('Configuración: pestaña de ajustes', () => {
     expect(texto()).not.toContain('✓ Conectado')
     await pulsar(boton('No quitarla'))
     expect(texto()).not.toContain('✓ Conectado')
+  })
+
+  it('una prueba de qBittorrent en curso no enseña su resultado si entretanto se quita y se deja la contraseña', async () => {
+    let responder!: (r: IntegrationTestResult) => void
+    vi.mocked(testQbitConnection).mockReturnValue(new Promise(r => { responder = r }))
+    await montar()
+    await pulsar([...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')[2])
+    await pulsar(boton('Quitar la contraseña'))
+    await pulsar(boton('No quitarla'))
+    await act(async () => { responder({ ok: true, service: 'qbittorrent', status: 'ok', message: 'Conectado' }) })
+    await esperar()
+    expect(texto()).not.toContain('✓ Conectado')
+    expect(boton('Probar conexión')).toBeTruthy()
+  })
+
+  it('una prueba en curso de la clave guardada de N.O.B.S no enseña su resultado si entretanto se guarda otra', async () => {
+    let responder!: (r: IntegrationTestResult) => void
+    vi.mocked(testTrackerConnection).mockReturnValue(new Promise(r => { responder = r }))
+    await montar()
+    await pulsar([...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')[3])
+    await escribir(porPlaceholder('API key de N.O.B.S'), 'otra')
+    await pulsar(boton('Guardar'))
+    expect(porPlaceholder('API key de N.O.B.S').value).toBe('')
+    await act(async () => { responder({ ok: false, service: 'nobs', status: 'invalid_key', message: 'x' }) })
+    await esperar()
+    expect(texto()).not.toContain('✗ API key inválida')
   })
 
   it('corregir la clave guardada y guardarla no devuelve el resultado de la anterior, aunque la máscara sea la misma', async () => {

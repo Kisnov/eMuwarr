@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { testTrackerConnection, type IntegrationTestResult } from '../../../api/integrationTests'
+import { testTrackerConnection } from '../../../api/integrationTests'
+import { usePrueba } from '../../../hooks/usePrueba'
 import { Campo, EstadoSecreto, ResultadoPrueba } from '../Campo'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
 import { alternar, OTROS_TRACKERS, type ConfigForm } from './useConfigForm'
@@ -17,27 +17,8 @@ function ClaveTracker({ id, nombre, configurado, enmascarado, valor, setValor, q
   quitar: boolean
   setQuitar: (f: (q: boolean) => boolean) => void
 }) {
-  const [probando, setProbando] = useState(false)
-  // Con la clave que se probó: si se toca el campo o «Quitar la clave», el resultado se borra (aunque luego se guarde y
-  // el campo quede vacío).
-  const [prueba, setPrueba] = useState<{ firma: string; resultado: IntegrationTestResult } | null>(null)
   const clave = valor.trim()
-  const firma = JSON.stringify([clave, quitar])
-  const [firmaVista, setFirmaVista] = useState(firma)
-  if (firmaVista !== firma) { setFirmaVista(firma); setPrueba(null) }
-
-  async function probar() {
-    setProbando(true)
-    setPrueba(null)
-    try {
-      const r = await testTrackerConnection(id, clave || undefined)
-      setPrueba({ firma, resultado: r })
-    } catch {
-      setPrueba({ firma, resultado: { ok: false, service: id, status: 'connection_error', message: 'Error al contactar con el servidor' } })
-    } finally {
-      setProbando(false)
-    }
-  }
+  const prueba = usePrueba(JSON.stringify([clave, quitar]), id)
 
   return (
     <>
@@ -66,10 +47,11 @@ function ClaveTracker({ id, nombre, configurado, enmascarado, valor, setValor, q
         )}
       </Campo>
       <div className="aj-acciones">
-        <button className="btn btn-secondary btn-sm" onClick={probar} disabled={probando || (!clave && !configurado)} type="button">
-          {probando ? 'Probando…' : 'Probar conexión'}
+        <button className="btn btn-secondary btn-sm" onClick={() => prueba.probar(() => testTrackerConnection(id, clave || undefined))}
+          disabled={prueba.probando || (!clave && !configurado)} type="button">
+          {prueba.probando ? 'Probando…' : 'Probar conexión'}
         </button>
-        <ResultadoPrueba resultado={prueba?.firma === firma ? prueba.resultado : null} />
+        <ResultadoPrueba resultado={prueba.resultado} />
       </div>
     </>
   )
