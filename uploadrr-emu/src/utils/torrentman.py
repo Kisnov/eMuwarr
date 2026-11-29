@@ -639,6 +639,8 @@ def fichero_distinto(torrent_path: Path, contenido: Path, meta: Optional[dict] =
             iguales = fichero.is_file() and fichero.name == info["name"] and fichero.stat().st_size == info["length"]
             if not iguales:
                 return info["name"]
+            if contenido.is_dir() and meta.get("full_dir"):  # TorrentMaker haría el de toda la carpeta
+                return _fichero_de_mas(contenido, {info["name"]}, meta)
             if contenido.is_dir():  # con otro vídeo, TorrentMaker haría el torrent de la carpeta
                 return next((f.name for f in _videos_sueltos(contenido) if f.name != info["name"]), None)
             return None

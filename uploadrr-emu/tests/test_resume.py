@@ -458,6 +458,19 @@ def test_con_full_dir_cualquier_fichero_nuevo_no_coincide(tmp_path):
     assert torrentman.fichero_distinto(tmp_path / "t.torrent", carpeta, meta) == "Peli.srt"
 
 
+def test_con_full_dir_un_fichero_nuevo_junto_al_unico_del_torrent_no_coincide(tmp_path):
+    """El torrent es del vídeo; con full_dir, TorrentMaker haría el de la carpeta, subtítulo incluido."""
+    carpeta = tmp_path / "Peli"
+    carpeta.mkdir()
+    (carpeta / "Peli.mkv").write_bytes(b"x" * 100)
+    _torrent_valido(tmp_path / "t.torrent", carpeta / "Peli.mkv")
+    meta = {"full_dir": True, "is_dir": True, "uuid": "Peli"}
+    assert torrentman.fichero_distinto(tmp_path / "t.torrent", carpeta, meta) is None
+    (carpeta / "Peli.srt").write_text("sub")
+    assert torrentman.fichero_distinto(tmp_path / "t.torrent", carpeta) is None
+    assert torrentman.fichero_distinto(tmp_path / "t.torrent", carpeta, meta) == "Peli.srt"
+
+
 def test_rehash_rehace_aunque_este_marcado(torrents):
     contenido, base, torrent = torrents
     _torrent_valido(torrent, contenido)

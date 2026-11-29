@@ -280,7 +280,7 @@ def test_la_app_solo_deja_subir_los_formatos_que_sube_uploadrr():
     import re
     # get_video descarta lo demás y la subida acaba sin vídeo; torrentman tampoco lo mete en el torrent.
     for fichero, patron in (("videoprocessor.py", r"video_extensions = \{([^}]*)\}"),
-                            ("utils/torrentman.py", r"valid_extensions = \{([^}]*)\}")):
+                            ("utils/torrentman.py", r"_VIDEOS_DEL_TORRENT = \{([^}]*)\}")):
         fuente = (CARPETA_UPLOADRR / "src" / fichero).read_text(encoding="utf-8")
         suyas = ast.literal_eval("{" + re.search(patron, fuente).group(1) + "}")
         assert suyas == set(EXTENSIONES_SUBIBLES), fichero
