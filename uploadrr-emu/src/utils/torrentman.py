@@ -11,7 +11,6 @@ import tempfile
 import time
 from contextlib import ExitStack
 from datetime import datetime
-from fnmatch import fnmatch
 from pathlib import Path
 from typing import Dict, Optional, Tuple, Union
 
@@ -76,19 +75,12 @@ class TorrentMaker:
         """Prepare the path based on metadata conditions."""
         if not meta.get("full_dir") and meta.get("is_dir"):
             os.chdir(path)
-            valid_extensions = {".mkv", ".mp4", ".ts"}
-            files = [f for f in Path(path).iterdir() if f.suffix.lower() in valid_extensions and "sample" not in f.name.lower()]
-            if len(files) == 1:
+            if len(_videos_sueltos(Path(path))) == 1:
                 return meta["filelist"][0]
         return str(path)
 
-    @staticmethod
-    def _get_filters(meta: dict) -> Tuple[list, list]:
-        """Determine include/exclude filters based on metadata."""
-        if any(meta.get(k) for k in ["full_dir", "is_disc", "is_music"]):
-            desc = meta["uuid"] if meta.get("is_dir", False) else Path(meta["uuid"]).stem
-            return ["._*", "description.txt", f"{desc}.txt"], []
-        return ["*.*", "*sample.mkv", "!sample*.*", "._*"], ["*.mkv", "*.mp4", "*.ts"]
+    def _get_filters(self, meta: dict) -> Tuple[list, list]:
+        return _filtros(meta)
 
     def _initialize(self, path: Path, exclude: list, include: list) -> Torrent:
         """Initialize torrent object with basic settings."""
@@ -608,20 +600,29 @@ async def edit_torrent(
         raise
 
 
-# Los vídeos que TorrentMaker mete en el torrent de una carpeta (_get_filters): lo demás (nfo, subtítulos) no cuenta.
+def _filtros(meta: dict) -> Tuple[list, list]:
+    """Determine include/exclude filters based on metadata."""
+    if any(meta.get(k) for k in ["full_dir", "is_disc", "is_music"]):
+        desc = meta["uuid"] if meta.get("is_dir", False) else Path(meta["uuid"]).stem
+        return ["._*", "description.txt", f"{desc}.txt"], []
+    return ["*.*", "*sample.mkv", "!sample*.*", "._*"], ["*.mkv", "*.mp4", "*.ts"]
+
+
 _VIDEOS_DEL_TORRENT = {".mkv", ".mp4", ".ts"}
 
 
+def _videos_sueltos(carpeta: Path) -> list:
+    """Los vídeos con los que TorrentMaker._prepare_path decide si el torrent de la carpeta es solo de su único vídeo."""
+    return sorted(f for f in carpeta.iterdir() if f.suffix.lower() in _VIDEOS_DEL_TORRENT and "sample" not in f.name.lower())
+
+
 def _fichero_de_mas(carpeta: Path, en_torrent: set, meta: dict) -> Optional[str]:
-    """Un fichero de la carpeta que TorrentMaker metería y el torrent no lleva (un capítulo que llegó después), o None.
-    Con full_dir, disco o música entra todo lo que _get_filters no excluye; si no, solo los vídeos."""
-    todo = any(meta.get(k) for k in ("full_dir", "is_disc", "is_music"))
-    excluir = TorrentMaker._get_filters(meta)[0] if todo else ["._*"]
-    for p in sorted(carpeta.rglob("*")):
-        relativo = p.relative_to(carpeta).as_posix()
-        if not p.is_file() or relativo in en_torrent or any(fnmatch(p.name, g) for g in excluir):
-            continue
-        if todo or (p.suffix.lower() in _VIDEOS_DEL_TORRENT and "sample" not in p.name.lower()):
+    """Un fichero que TorrentMaker metería en el torrent de la carpeta (lo que elige torf con sus filtros) y el torrent
+    no lleva, como un capítulo que llegó después, o None."""
+    excluir, incluir = _filtros(meta)
+    for f in Torrent(path=carpeta, exclude_globs=excluir, include_globs=incluir).files:
+        relativo = Path(*Path(f).parts[1:]).as_posix()
+        if relativo not in en_torrent:
             return relativo
     return None
 
@@ -638,7 +639,9 @@ def fichero_distinto(torrent_path: Path, contenido: Path, meta: Optional[dict] =
             iguales = fichero.is_file() and fichero.name == info["name"] and fichero.stat().st_size == info["length"]
             if not iguales:
                 return info["name"]
-            return _fichero_de_mas(contenido, {info["name"]}, meta) if contenido.is_dir() else None
+            if contenido.is_dir():  # con otro vídeo, TorrentMaker haría el torrent de la carpeta
+                return next((f.name for f in _videos_sueltos(contenido) if f.name != info["name"]), None)
+            return None
         if contenido.name != info["name"]:  # la raíz del torrent es parte de la ruta en qBittorrent
             return info["name"]
         for fichero in info["files"]:

@@ -426,12 +426,12 @@ def test_un_capitulo_que_llega_despues_no_reutiliza_el_torrent_del_pack(tmp_path
         (pack / f"Serie.S01E0{n}.mkv").write_bytes(b"x" * 100)
     (pack / "Serie.S01.nfo").write_text("nfo")
     _torrent_valido(tmp_path / "t.torrent", pack)
-    (pack / "Serie.S01.sample.mkv").write_bytes(b"s")  # lo que TorrentMaker deja fuera no cuenta
-    (pack / "._Serie.S01E01.mkv").write_bytes(b"m")
+    (pack / "._Serie.S01E01.mkv").write_bytes(b"m")  # lo que TorrentMaker deja fuera (ocultos, subtítulos) no cuenta
+    (pack / ".DS_Store").write_bytes(b"d")
     (pack / "Serie.S01E01.srt").write_text("sub")
     assert torrentman.fichero_distinto(tmp_path / "t.torrent", pack) is None
-    (pack / "Serie.S01E03.mkv").write_bytes(b"x" * 100)
-    assert torrentman.fichero_distinto(tmp_path / "t.torrent", pack) == "Serie.S01E03.mkv"
+    (pack / "Resampled.S01E03.mkv").write_bytes(b"x" * 100)  # «sample» en el nombre no lo deja fuera: torf lo incluye
+    assert torrentman.fichero_distinto(tmp_path / "t.torrent", pack) == "Resampled.S01E03.mkv"
 
 
 def test_un_segundo_video_junto_al_unico_del_torrent_tampoco_coincide(tmp_path):
@@ -450,8 +450,8 @@ def test_con_full_dir_cualquier_fichero_nuevo_no_coincide(tmp_path):
     (carpeta / "Peli.mkv").write_bytes(b"x" * 100)
     _torrent_valido(tmp_path / "t.torrent", carpeta)
     meta = {"full_dir": True, "is_dir": True, "uuid": "Peli"}
-    (carpeta / "._Peli.mkv").write_bytes(b"m")  # lo que _get_filters excluye no cuenta
-    (carpeta / "Peli.txt").write_text("desc")
+    (carpeta / "._Peli.mkv").write_bytes(b"m")  # los ocultos, que torf deja fuera, no cuentan
+    (carpeta / ".DS_Store").write_bytes(b"d")
     assert torrentman.fichero_distinto(tmp_path / "t.torrent", carpeta, meta) is None
     (carpeta / "Peli.srt").write_text("sub")
     assert torrentman.fichero_distinto(tmp_path / "t.torrent", carpeta) is None  # sin full_dir, solo los vídeos
