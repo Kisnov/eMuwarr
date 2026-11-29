@@ -94,6 +94,9 @@ RETO = '<!DOCTYPE html><html><head><title>Just a moment...</title></head><body><
     ({"Content-Type": "text/html", "CF-Mitigated": "challenge"}, b"<html></html>", cu.RETO),
     ({"Content-Type": "text/html"}, b"<h1>403 Forbidden</h1>", cu.OTRA),
     ({}, b"", cu.OTRA),
+    ({"Content-Type": "application/json"}, RETO.encode(), cu.RETO),  # la cabecera miente: decide el cuerpo
+    ({"Content-Type": "application/json"}, b"<h1>Unauthorized</h1>", cu.OTRA),
+    ({"Content-Type": "application/json"}, b"", cu.JSON),  # sin cuerpo, la cabecera
 ])
 def test_tipo_de_respuesta(cabeceras, cuerpo, tipo):
     assert cu.tipo_de_respuesta(cabeceras, cuerpo) == tipo
