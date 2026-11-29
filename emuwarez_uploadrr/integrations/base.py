@@ -13,10 +13,12 @@ logger = logging.getLogger(__name__)
 
 
 class IntegrationError(RuntimeError):
-    def __init__(self, mensaje: str = "", *, status: Optional[int] = None, retry_after: Optional[str] = None):
+    def __init__(self, mensaje: str = "", *, status: Optional[int] = None, retry_after: Optional[str] = None,
+                 tipo_respuesta: Optional[str] = None):
         super().__init__(mensaje)
         self.status = status  # código HTTP, si la respuesta llegó
         self.retry_after = retry_after  # cabecera Retry-After de esa respuesta, tal cual
+        self.tipo_respuesta = tipo_respuesta  # la de http_cliente.ErrorHTTP: JSON, reto anti-bot u otra
 
 
 def es_lista_de_fichas(data: Any) -> bool:
@@ -205,7 +207,7 @@ def request_json(
         # El cuerpo de error puede repetir la URL pedida, clave incluida.
         raw = _tapar(exc.texto())
         raise IntegrationError(f"HTTP {exc.status} en {safe_url}: {raw[:500]}", status=exc.status,
-                               retry_after=exc.headers.get("retry-after")) from None
+                               retry_after=exc.headers.get("retry-after"), tipo_respuesta=exc.tipo_respuesta) from None
     except http_cliente.ErrorConexion as exc:
         raise IntegrationError(f"No se pudo conectar con {safe_url}: {_tapar(exc.motivo)}") from None
     except json.JSONDecodeError:

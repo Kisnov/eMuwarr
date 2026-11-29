@@ -673,6 +673,29 @@ def test_upload_forbidden_is_only_retried_with_the_key_in_the_url(tracker, emu, 
     assert [q.get("api_token") for q in tracker.calls("POST", UPLOAD)] == [None, [TOKEN]]
 
 
+@pytest.mark.parametrize("cuerpo, cabeceras, mensaje", [
+    ('<!DOCTYPE html><html><head><title>Just a moment...</title></head><body></body></html>', [("Content-Type", "text/html")], "pide una comprobación anti-bot"),
+    (b"<html></html>", [("Content-Type", "text/html"), ("cf-mitigated", "challenge")], "comprobación anti-bot"),
+])
+def test_an_anti_bot_challenge_is_not_retried_with_the_key(tracker, emu, upload_meta, capsys, cuerpo, cabeceras, mensaje):
+    tracker.routes[("POST", UPLOAD)] = lambda q: (403, cuerpo.encode() if isinstance(cuerpo, str) else cuerpo, *cabeceras)
+    assert run(emu.upload(upload_meta)) is False
+    assert len(tracker.calls("POST", UPLOAD)) == 1
+    assert mensaje in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("status, cuerpo, cabeceras, mensaje", [
+    (401, {"message": "Unauthenticated."}, [("Content-Type", "application/json")], "Unauthorized (401): la API key no es válida"),
+    (403, {"message": "Forbidden"}, [("Content-Type", "application/json")], "Forbidden (403): la cuenta no tiene permiso de subida"),
+    (403, b"<h1>403 Forbidden</h1>", [("Content-Type", "text/html")], "Forbidden (403): el tracker ha bloqueado"),
+])
+def test_a_rejected_upload_says_why(tracker, emu, upload_meta, capsys, status, cuerpo, cabeceras, mensaje):
+    tracker.routes[("POST", UPLOAD)] = lambda q: (status, cuerpo, *cabeceras)
+    assert run(emu.upload(upload_meta)) is False
+    assert len(tracker.calls("POST", UPLOAD)) == 2  # la API: se prueba una vez con la clave en la URL
+    assert mensaje in capsys.readouterr().out
+
+
 def test_an_upload_repeated_with_the_key_in_the_url_sends_the_files_again(tracker, emu, upload_meta, signed_torrent):
     tracker.routes[("POST", UPLOAD)] = lambda q: (
         (200, {"success": True, "data": download_url(tracker)}) if q.get("api_token") == [TOKEN] else (401, b""))

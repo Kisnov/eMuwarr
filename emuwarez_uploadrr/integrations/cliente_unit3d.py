@@ -8,7 +8,8 @@ petición y le apuntan cada 429. Ninguna lanza por el código HTTP ni reintenta,
 decide quien llama.
 
 La clave va en `Authorization: Bearer` (la próxima versión de UNIT3D solo acepta esa). Si el tracker responde 401 o 403,
-la petición se repite una sola vez con la clave en la URL (?api_token=), que es como iba antes. Nunca se registra una
+la petición se repite una sola vez con la clave en la URL (?api_token=), que es como iba antes, salvo que la respuesta
+sea la comprobación anti-bot de un proxy (`tipo_de_respuesta`): esa no la salta la clave. Nunca se registra una
 URL entera: por eso los registros de httpx, que apuntan cada petición en INFO con su URL, se quedan en WARNING en cuanto
 se importa este módulo.
 
@@ -25,6 +26,9 @@ from typing import Any, Awaitable, Callable, Dict, Mapping, Optional, Tuple
 
 PARAMETRO_CLAVE = "api_token"
 RECHAZOS_DE_CLAVE = (401, 403)  # con ellos se prueba otra vez con la clave en la URL
+# Lo que trae la página de comprobación anti-bot (Cloudflare y parecidos) con la que un proxy contesta por el tracker.
+_SENALES_DE_RETO = ("just a moment", "checking your browser", "verify you are human", "/cdn-cgi/challenge-platform/")
+JSON, RETO, OTRA = "json", "reto", "otra"
 _PUERTOS = {"http": 80, "https": 443}
 
 for _nombre in ("httpx", "httpcore"):
@@ -90,6 +94,18 @@ def peticion(tracker: Tracker, ruta: str, params: Optional[Mapping[str, Any]] = 
     return url, cabeceras
 
 
+def tipo_de_respuesta(cabeceras: Mapping[str, str], cuerpo: Any) -> str:
+    """JSON si responde la API; RETO si es la comprobación anti-bot de un proxy delante del tracker (no es JSON y trae
+    `cf-mitigated: challenge` o una frase de esa página); OTRA si no (una página de error o de bloqueo, o nada)."""
+    propias = {str(k).lower(): str(v).lower() for k, v in (cabeceras or {}).items()}
+    texto = cuerpo.decode("utf-8", "replace") if isinstance(cuerpo, (bytes, bytearray)) else str(cuerpo or "")
+    if "json" in propias.get("content-type", "") or texto.lstrip()[:1] in ("{", "["):
+        return JSON
+    if propias.get("cf-mitigated") == "challenge" or any(s in texto.lower() for s in _SENALES_DE_RETO):
+        return RETO
+    return OTRA
+
+
 def atributos_torrent(cuerpo: Any) -> Dict[str, Any]:
     """Los atributos de /api/torrents/{id}: en `data.attributes`, en `attributes` o el objeto ya plano.
     ValueError si la respuesta no es un objeto."""
@@ -103,7 +119,8 @@ def atributos_torrent(cuerpo: Any) -> Dict[str, Any]:
 
 class Cliente:
     """Para la app. `enviar(metodo, url, cabeceras, **opciones)` hace la petición y devuelve lo que necesite quien
-    llama; un error HTTP lo lanza con `status` y `retry_after` (como el IntegrationError de la app). `turno(prioridad)`
+    llama; un error HTTP lo lanza con `status`, `retry_after` y `tipo_respuesta` (como el IntegrationError de la app,
+con lo que dé `tipo_de_respuesta`). `turno(prioridad)`
     espera hueco en el limitador y `apuntar_429(retry_after)` pausa a todos los que usan la clave."""
 
     def __init__(self, tracker: Tracker, enviar: Callable[..., Any], *, turno: Callable[[str], Any],
@@ -124,7 +141,7 @@ class Cliente:
                 status = getattr(exc, "status", None)
                 if status == 429:
                     self._apuntar_429(getattr(exc, "retry_after", None))
-                if en_la_url or status not in RECHAZOS_DE_CLAVE:
+                if en_la_url or status not in RECHAZOS_DE_CLAVE or getattr(exc, "tipo_respuesta", None) == RETO:
                     raise
 
 
@@ -148,6 +165,7 @@ class ClienteAsincrono:
             respuesta = await self._cliente.request(metodo, url, headers={**propias, **(cabeceras or {})}, **opciones)
             if respuesta.status_code == 429:
                 self._apuntar_429(respuesta.headers.get("Retry-After"))
-            if respuesta.status_code not in RECHAZOS_DE_CLAVE:
+            if (respuesta.status_code not in RECHAZOS_DE_CLAVE
+                    or tipo_de_respuesta(respuesta.headers, respuesta.content) == RETO):
                 break
         return respuesta

@@ -34,6 +34,8 @@ from typing import Any, Callable, Optional, TypeVar
 
 import httpx
 
+from . import cliente_unit3d
+
 _MAX_REDIRECCIONES = 10  # el max_redirections de urllib
 
 # httpx apunta cada petición en INFO con la URL entera, y la de eMuwarez y TMDb lleva la clave: que no llegue a
@@ -63,6 +65,11 @@ class ErrorHTTP(Exception):
 
     def texto(self, limite: Optional[int] = None) -> str:
         return texto(self.contenido, limite)
+
+    @property
+    def tipo_respuesta(self) -> str:
+        """Si el cuerpo es JSON, la comprobación anti-bot de un proxy u otra cosa (cliente_unit3d.tipo_de_respuesta)."""
+        return cliente_unit3d.tipo_de_respuesta(self.headers, self.contenido)
 
 
 class ErrorConexion(Exception):

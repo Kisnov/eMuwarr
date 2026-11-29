@@ -77,7 +77,7 @@ def test_emu_get_user_de_otro_tracker_dice_su_nombre(monkeypatch):
     monkeypatch.setattr(emu, "request_json", falso)
     with pytest.raises(IntegrationError) as exc:
         emu.emu_get_user("k", "https://nobs.rawsmoke.net", tracker="NOBS", nombre="N.O.B.S")
-    assert str(exc.value).startswith("N.O.B.S ha rechazado")
+    assert str(exc.value).startswith("N.O.B.S no acepta la API key")
 
 
 def test_emu_get_user_rechaza_una_respuesta_sin_usuario(monkeypatch):
