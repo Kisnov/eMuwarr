@@ -28,7 +28,10 @@ class Qbit:
     estados: list = [("stoppedUP", 1)]
     arrancados: list = []
     reanudados: list = []
+    etiquetados: list = []
     ya_estaba = False
+    # Lo que añade torrents_info a cada torrent (content_path, save_path…).
+    extra: dict = {}
 
     def __init__(self, **_kwargs):
         self._consultas = 0
@@ -48,7 +51,7 @@ class Qbit:
             return []
         estado, progreso = Qbit.estados[min(self._consultas, len(Qbit.estados) - 1)]
         self._consultas += 1
-        return [{"hash": torrent_hashes, "state": estado, "progress": progreso}]
+        return [{"hash": torrent_hashes, "state": estado, "progress": progreso, **Qbit.extra}]
 
     def torrents_resume(self, infohash):
         Qbit.reanudados.append(infohash)
@@ -59,6 +62,9 @@ class Qbit:
     def torrents_start(self, torrent_hashes):
         Qbit.arrancados.append(torrent_hashes)
 
+    def torrents_add_tags(self, tags, torrent_hashes):
+        Qbit.etiquetados.append(tags)
+
 
 @pytest.fixture
 def qbit(tmp_path, monkeypatch):
@@ -66,6 +72,8 @@ def qbit(tmp_path, monkeypatch):
     monkeypatch.setattr(Qbit, "anadidos", [])
     monkeypatch.setattr(Qbit, "arrancados", [])
     monkeypatch.setattr(Qbit, "reanudados", [])
+    monkeypatch.setattr(Qbit, "etiquetados", [])
+    monkeypatch.setattr(Qbit, "extra", {})
     monkeypatch.setattr(Qbit, "estados", [("stoppedUP", 1)])
     monkeypatch.setattr(Qbit, "ya_estaba", False)
     monkeypatch.setattr(Qbit, "respuesta", "Ok.")
@@ -79,11 +87,15 @@ def qbit(tmp_path, monkeypatch):
     monkeypatch.setattr(clients.time, "monotonic", lambda: reloj[0])
     cliente = {"qbit_url": "http://127.0.0.1", "qbit_port": 8080, "qbit_user": "u", "qbit_pass": "p"}
 
-    def anadir(meta=None, torrent=None, ruta=None):
+    def anadir(meta=None, torrent=None, ruta=None, conf=None):
         c = clients.Clients(config={"TRACKERS": {}})
-        return asyncio.run(c._add_to_qbittorrent(ruta or tmp_path, tmp_path / "t.torrent", torrent or Torrent(), meta or {},
-                                                 "/l", "/r", cliente, "EMU"))
+        anadir.cliente_info = c.cliente_info
+        resultado = asyncio.run(c._add_to_qbittorrent(ruta or tmp_path, tmp_path / "t.torrent", torrent or Torrent(),
+                                                      meta or {}, "/l", "/r", {**cliente, **(conf or {})}, "EMU"))
+        anadir.cliente_info = c.cliente_info
+        return resultado
 
+    anadir.reloj = reloj
     return anadir
 
 
@@ -237,3 +249,103 @@ def test_con_solo_cliente_no_toca_el_que_aparece_arrancado(qbit, capsys):
     assert qbit({"solo_cliente": 42}) is False
     assert Qbit.arrancados == []
     assert "no está parado (uploading)" in capsys.readouterr().out
+
+
+# --- Lo que hace qBittorrent después de añadirlo (skip_checking) ----------------------------------------------------
+
+@pytest.mark.parametrize(("estado", "motivo"), [("missingFiles", "faltan_ficheros"), ("error", "error_ficheros")])
+def test_si_qbittorrent_no_encuentra_los_ficheros_no_se_da_por_anadido(qbit, capsys, estado, motivo):
+    Qbit.estados = [(estado, 0)]
+    Qbit.extra = {"content_path": "/downloads/Peli.mkv", "save_path": "/downloads/"}
+    assert qbit({}, conf={"qbit_tag": "Subidas"}) is False
+    assert qbit.cliente_info["motivo"] == motivo and qbit.cliente_info["ruta"] == "/downloads/Peli.mkv"
+    out = capsys.readouterr().out
+    assert "Added to:" not in out and "/downloads/Peli.mkv" in out
+    assert Qbit.etiquetados == []  # no se etiqueta lo que no siembra
+
+
+def test_sin_content_path_la_ruta_es_la_de_guardado(qbit):
+    Qbit.estados = [("missingFiles", 0)]
+    Qbit.extra = {"save_path": "/downloads/"}
+    assert qbit() is False and qbit.cliente_info["ruta"] == "/downloads/"
+
+
+def test_un_estado_de_paso_no_es_fallo(qbit, capsys):
+    Qbit.estados = [("checkingResumeData", 1), ("moving", 1), ("metaDL", 0), ("stalledUP", 1)]
+    assert qbit({}, conf={"qbit_tag": "Subidas"}) is True
+    assert "Added to:" in capsys.readouterr().out and Qbit.etiquetados == ["Subidas"]
+
+
+def test_unos_ficheros_que_faltan_se_ven_aunque_tarde_en_decirlo(qbit):
+    # Recién añadido con skip_checking parece que siembra; los ficheros que faltan los marca después.
+    Qbit.estados = [("stalledUP", 1)] * (clients.ESPERA_ESTADO_TRAS_ANADIR - 1) + [("missingFiles", 0)]
+    assert qbit() is False and qbit.cliente_info["motivo"] == "faltan_ficheros"
+
+
+def test_una_subida_buena_espera_solo_unos_segundos(qbit):
+    Qbit.estados = [("stalledUP", 1)]
+    assert qbit() is True
+    assert qbit.reloj[0] == clients.ESPERA_ESTADO_TRAS_ANADIR
+
+
+def test_si_el_torrent_ya_estaba_no_se_vuelve_a_anadir(qbit, capsys):
+    Qbit.ya_estaba = True
+    Qbit.estados = [("stalledUP", 1)]
+    assert qbit() is True
+    assert Qbit.anadidos == [] and Qbit.reanudados == []
+    assert qbit.cliente_info["ya_estaba"] is True
+    out = capsys.readouterr().out
+    assert "ya estaba en qBittorrent" in out and "Added to:" in out
+
+
+def test_si_el_que_ya_estaba_no_tiene_ficheros_tambien_se_dice(qbit):
+    Qbit.ya_estaba = True
+    Qbit.estados = [("missingFiles", 0)]
+    assert qbit() is False
+    assert Qbit.anadidos == [] and qbit.cliente_info["motivo"] == "faltan_ficheros"
+
+
+def _subida(tmp_path, contenido_torrent: bytes, contenido_real: bytes):
+    """(config, meta) de una subida cuyo .torrent se hizo con `contenido_torrent` y en disco hay `contenido_real`."""
+    contenido = tmp_path / "Peli.mkv"
+    contenido.write_bytes(contenido_torrent)
+    (tmp_path / "tmp" / "u").mkdir(parents=True)
+    t = torf.Torrent(path=contenido, private=True)
+    t.generate()
+    t.write(tmp_path / "tmp" / "u" / "[EMU]Peli.torrent")
+    contenido.write_bytes(contenido_real)
+    config = {
+        "DEFAULT": {"default_torrent_client": "qbit"},
+        "TORRENT_CLIENTS": {"qbit": {"torrent_client": "qbit", "qbit_url": "http://127.0.0.1", "qbit_port": 8080,
+                                     "qbit_user": "u", "qbit_pass": "p"}},
+        "TRACKERS": {},
+    }
+    return config, {"base_dir": str(tmp_path), "uuid": "u", "clean_name": "Peli", "path": str(contenido)}
+
+
+def test_un_torrent_que_no_coincide_con_la_subida_no_llega_al_cliente(qbit, tmp_path, capsys):
+    config, meta = _subida(tmp_path, b"x" * 100, b"x" * 90)
+    c = clients.Clients(config=config)
+    assert asyncio.run(c.add_to_client(meta, "EMU")) is False
+    assert c.cliente_info["motivo"] == "no_coincide" and Qbit.anadidos == []
+    assert "no coincide con la subida en Peli.mkv" in capsys.readouterr().out
+
+
+def test_el_evento_dice_el_motivo_y_la_ruta(qbit, tmp_path, monkeypatch):
+    config, meta = _subida(tmp_path, b"x" * 100, b"x" * 100)
+    Qbit.estados = [("missingFiles", 0)]
+    Qbit.extra = {"content_path": "/downloads/Peli.mkv"}
+    emitidos = []
+    monkeypatch.setattr(upload.eventos, "emitir", lambda ev, **campos: emitidos.append((ev, campos)))
+    assert asyncio.run(upload.anadir_al_cliente(clients.Clients(config=config), meta, "EMU")) is False
+    assert ("cliente", {"ok": False, "cliente": "qbit", "ruta": "/downloads/Peli.mkv", "motivo": "faltan_ficheros"}) in emitidos
+
+
+def test_el_evento_dice_si_ya_estaba(qbit, tmp_path, monkeypatch):
+    config, meta = _subida(tmp_path, b"x" * 100, b"x" * 100)
+    Qbit.ya_estaba = True
+    emitidos = []
+    monkeypatch.setattr(upload.eventos, "emitir", lambda ev, **campos: emitidos.append((ev, campos)))
+    assert asyncio.run(upload.anadir_al_cliente(clients.Clients(config=config), meta, "EMU")) is True
+    cliente = next(campos for ev, campos in emitidos if ev == "cliente")
+    assert cliente["ok"] is True and cliente["ya_estaba"] is True and Qbit.anadidos == []

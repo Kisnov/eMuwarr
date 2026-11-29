@@ -28,6 +28,15 @@ QBIT_LOGIN_INCORRECTO = (
 )
 
 
+QBIT_YA_ESTABA = "qBittorrent: el torrent ya estaba (de un intento anterior de esta subida); no se ha vuelto a añadir."
+# Añadido con skip_checking, qBittorrent no lo siembra: la carpeta de subidas no es la misma ruta para él.
+QBIT_SIN_FICHEROS = ("qBittorrent: el torrent está añadido, pero qBittorrent no encuentra los ficheros en «{ruta}». "
+                     "qBittorrent tiene que ver la carpeta de subidas en la misma ruta que eMuwarr; cuando lo corrijas, "
+                     "fuerza una comprobación del torrent en qBittorrent.")
+QBIT_ERROR_FICHEROS = ("qBittorrent: el torrent está añadido, pero qBittorrent da error al leer los ficheros en «{ruta}» "
+                       "(¿permisos?). Revísalo en qBittorrent y fuerza una comprobación del torrent.")
+
+
 QBIT_NO_VISIBLE = (
     "qBittorrent: no se añadió el torrent porque eMuwarez no lo enseña: estará pendiente de moderación (o lo han "
     "retirado). Si está pendiente, vuelve a reenviarlo cuando lo aprueben."
@@ -36,10 +45,14 @@ QBIT_REENVIO_SIN_TORRENT = ("qBittorrent: no se añadió el torrent porque no se
                             "firmado o guardarlo.")
 
 
-def mensaje_qbit_fallo(motivo: str | None, *, reenvio: bool = False, nombre: str = "eMuwarez") -> str:
+def mensaje_qbit_fallo(motivo: str | None, *, reenvio: bool = False, nombre: str = "eMuwarez",
+                       ruta: str | None = None) -> str:
     """Lo que ve el usuario cuando Uploadrr-EMU dice (evento `cliente`, ok:false) por qué el torrent no entró en
     qBittorrent. En un reenvío (`reenvio`) no se ha subido nada: el .torrent se pide al tracker. `nombre`: el del
-    tracker de la subida."""
+    tracker de la subida; `ruta`: donde qBittorrent busca los ficheros, si lo dice el evento."""
+    if motivo in ("faltan_ficheros", "error_ficheros"):
+        texto = (QBIT_SIN_FICHEROS if motivo == "faltan_ficheros" else QBIT_ERROR_FICHEROS).format(ruta=ruta or "?")
+        return texto if reenvio else f"{texto} {subida_completada(nombre)}"
     if motivo == "login":
         return QBIT_LOGIN_INCORRECTO
     if motivo == "no_visible":

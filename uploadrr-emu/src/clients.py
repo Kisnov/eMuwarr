@@ -17,6 +17,7 @@ from deluge_client import DelugeRPCClient
 from torf import Torrent
 
 from src.utils.console import console, log
+from src.utils.torrentman import fichero_distinto
 
 # --solo-cliente: lo que puede tardar qBittorrent en comprobar un pack grande, y sus estados mientras lo hace.
 ESPERA_COMPROBACION = 30 * 60
@@ -24,6 +25,11 @@ ESTADOS_COMPROBANDO = {"checkingUP", "checkingDL", "checkingResumeData", "queued
 # Tras pedir la comprobación, qBittorrent puede tardar un poco en pasar a «checking»: hasta entonces no se decide.
 # Si fue tan rápida que no se vio, vale el progreso: un torrent recién añadido solo llega al 100 % comprobándolo.
 ESPERA_INICIO_COMPROBACION = 10
+# Tras añadir con skip_checking, cuánto se mira el estado: qBittorrent marca después que no encuentra los ficheros.
+# Sin medir en una instalación real (falta saber cuánto tarda); una subida buena espera esto de más.
+ESPERA_ESTADO_TRAS_ANADIR = 5
+# Los únicos estados que son fallo; los demás (comprobando, moviendo, subiendo…) no.
+ESTADOS_SIN_FICHEROS = {"missingFiles": "faltan_ficheros", "error": "error_ficheros"}
 
 
 def _add_aceptado(respuesta) -> bool:
@@ -302,7 +308,7 @@ class Clients:
         """Add a torrent to the specified client. True only if it was added."""
         torrent_path = Path(meta["base_dir"]) / "tmp" / meta["uuid"] / f"[{tracker}]{meta['clean_name']}.torrent"
         log.debug(f"Attempting to add torrent at {torrent_path} to client")
-        self.cliente_info = {"cliente": "ninguno", "motivo": None, "ruta": None}  # lo lee anadir_al_cliente para el evento
+        self.cliente_info = {"cliente": "ninguno", "motivo": None, "ruta": None, "ya_estaba": False}  # lo lee anadir_al_cliente
 
         if meta.get("no_seed", False):
             console.print("[bold red]--no_seed passed; torrent not added to client")
@@ -340,6 +346,12 @@ class Clients:
             "watch": self._add_to_watch_folder,
         }
 
+        # Con otros ficheros, el cliente sembraría (o bajaría encima de la subida) algo que no es el torrent.
+        # --solo-cliente ya lo comprueba antes, con el .torrent recién bajado.
+        if meta.get("solo_cliente") is None and (distinto := fichero_distinto(torrent_path, path)):
+            console.print(f"[red]El torrent no coincide con la subida en {distinto}: no se añade al cliente")
+            self.cliente_info["motivo"] = "no_coincide"
+            return False
         if meta.get("solo_cliente") is not None and client_type != "qbit":
             # Solo con qBittorrent se añade parado y se arranca tras comprobarlo: los demás arrancarían sin más.
             console.print(f"[red]--solo-cliente solo funciona con qBittorrent (este cliente es {client_type})")
@@ -460,6 +472,12 @@ class Clients:
             console.print("[red]--solo-cliente: el torrent ya está en qBittorrent; no se toca")
             self.cliente_info["motivo"] = "ya_estaba"
             return False
+        ya_estaba = not solo_cliente and bool(qbt_client.torrents_info(torrent_hashes=torrent.infohash))
+        if ya_estaba:
+            # Lo dejó un intento anterior de esta subida: no se vuelve a añadir ni se arranca, solo se mira su estado.
+            console.print("[yellow]El torrent ya estaba en qBittorrent: no se vuelve a añadir")
+            self.cliente_info["ya_estaba"] = True
+            return await self._comprobar_tras_anadir(qbt_client, torrent.infohash, path_str, client, meta, tracker)
         auto_management = self._check_auto_management(path_str, client.get("automatic_management_paths", ""))
         respuesta = qbt_client.torrents_add(
             torrent_files=torrent.dump(),
@@ -486,10 +504,31 @@ class Clients:
                 console.print(f"[red]--solo-cliente: el torrent de qBittorrent no está parado ({estado}); no se toca")
                 self.cliente_info["motivo"] = "no_parado"
                 return False
+        if not solo_cliente:
+            return await self._comprobar_tras_anadir(qbt_client, torrent.infohash, path_str, client, meta, tracker)
         self._apply_qbit_tags(qbt_client, torrent.infohash, client, meta, tracker)
-        if solo_cliente and not await self._arrancar_si_completo(qbt_client, torrent.infohash):
+        if not await self._arrancar_si_completo(qbt_client, torrent.infohash):
             self.cliente_info["motivo"] = "no_arrancado"
             return False
+        console.print(f"Added to: {path_str}")
+        self.cliente_info["ruta"] = path_str
+        return True
+
+    async def _comprobar_tras_anadir(self, qbt_client, infohash: str, path_str: str, client: dict, meta: dict,
+                                     tracker: str) -> bool:
+        """Lo añadido con skip_checking: si en ESPERA_ESTADO_TRAS_ANADIR s qBittorrent lo marca sin ficheros o con error,
+        no está sembrando nada (False, con el motivo y la ruta donde los busca); si no, se etiqueta y vale."""
+        for segundo in range(ESPERA_ESTADO_TRAS_ANADIR + 1):
+            if segundo:
+                await asyncio.sleep(1)
+            info = qbt_client.torrents_info(torrent_hashes=infohash)
+            motivo = ESTADOS_SIN_FICHEROS.get(info[0].get("state", "")) if info else None
+            if motivo:
+                ruta = info[0].get("content_path") or info[0].get("save_path") or path_str
+                console.print(f"[red]qBittorrent no puede leer los ficheros del torrent ({info[0]['state']}) en {ruta}")
+                self.cliente_info.update(motivo=motivo, ruta=ruta)
+                return False
+        self._apply_qbit_tags(qbt_client, infohash, client, meta, tracker)
         console.print(f"Added to: {path_str}")
         self.cliente_info["ruta"] = path_str
         return True

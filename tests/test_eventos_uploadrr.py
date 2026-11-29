@@ -78,7 +78,7 @@ def test_las_fases_de_los_eventos_avanzan_en_orden_hasta_qbittorrent(ruta):
 def test_los_pasos_la_ficha_y_qbittorrent_salen_de_los_eventos(ruta):
     estado, efectos = _reproducir(ruta)
     assert [e[1] for e in efectos if e[0] == "paso"] == ["screenshots", "torrent", "tracker"]
-    assert ("qbit_ok",) in efectos and not [e for e in efectos if e[0] == "qbit_fallo"]
+    assert ("qbit_ok", False) in efectos and not [e for e in efectos if e[0] == "qbit_fallo"]
     assert (estado.url, estado.torrent_id) == ("https://emu-warez.com/torrents/42", "42")
 
     veredicto = clasificar_con_eventos(estado, 0)
@@ -180,7 +180,7 @@ def test_aviso_pack_incompleto_dice_lo_mismo_que_el_texto():
 def test_cliente_sin_cliente_configurado_no_es_un_fallo_de_qbittorrent():
     estado = EstadoEventos()
     assert estado.aplicar({"ev": "cliente", "ok": False, "cliente": "ninguno", "motivo": "sin_cliente"}) == []
-    assert estado.aplicar({"ev": "cliente", "ok": False, "cliente": "qbit", "motivo": "login"}) == [("qbit_fallo", "login")]
+    assert estado.aplicar({"ev": "cliente", "ok": False, "cliente": "qbit", "motivo": "login"}) == [("qbit_fallo", "login", None)]
 
 
 # ---------------------------------------------------------------------------
@@ -506,6 +506,18 @@ def test_el_login_de_qbittorrent_fallido_deja_la_subida_hecha_y_la_fase_fallida(
     assert QBIT_LOGIN_INCORRECTO in _mensajes(db_conn, jid)
 
 
+def test_si_qbittorrent_no_encuentra_los_ficheros_lo_dice_con_su_ruta_y_la_fase_falla(
+        db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, guion_uploadrr):
+    guion_uploadrr([*HASTA_EL_POST, SUBIDO_G, fase("cliente", "empieza"), fase("cliente", "fallida"),
+                    ev("cliente", ok=False, cliente="qbit", motivo="faltan_ficheros", ruta="/downloads/Peli.mkv"),
+                    RESULTADO_OK])
+    jid = _lanzar(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path)
+    job = _terminal(db_conn, jid)
+
+    assert job["status"] == "completed" and _fase(job, "qbittorrent_add") == "failed"
+    assert any("no encuentra los ficheros en «/downloads/Peli.mkv»" in m for m in _mensajes(db_conn, jid))
+
+
 def test_linea_rota_basura_y_evento_desconocido_no_estorban(
         db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, guion_uploadrr):
     guion_uploadrr([
@@ -573,3 +585,25 @@ def test_los_avisos_de_qbittorrent_nombran_al_tracker_de_la_subida():
     assert mensaje_qbit_fallo("no_aceptado", nombre="Milnueve").endswith("La subida a Milnueve sí se completó.")
     assert "eMuwarez" not in mensaje_qbit_fallo("sin_torrent", nombre="Milnueve")
     assert "eMuwarez" not in mensaje_qbit_fallo("no_visible", reenvio=True, nombre="Milnueve")
+
+
+def test_cliente_sin_ficheros_lleva_la_ruta_donde_los_busca_qbittorrent():
+    ev = {"ev": "cliente", "ok": False, "cliente": "qbit", "motivo": "faltan_ficheros", "ruta": "/downloads/Peli.mkv"}
+    assert EstadoEventos().aplicar(ev) == [("qbit_fallo", "faltan_ficheros", "/downloads/Peli.mkv")]
+
+
+def test_cliente_que_ya_estaba_cuenta_como_anadido_y_lo_dice():
+    ev = {"ev": "cliente", "ok": True, "cliente": "qbit", "ruta": "/data/subidas/", "ya_estaba": True}
+    assert EstadoEventos().aplicar(ev) == [("qbit_ok", True)]
+
+
+@pytest.mark.parametrize(("motivo", "fragmento"), [
+    ("faltan_ficheros", "no encuentra los ficheros en «/downloads/Peli.mkv»"),
+    ("error_ficheros", "da error al leer los ficheros en «/downloads/Peli.mkv»"),
+])
+def test_el_mensaje_de_ficheros_que_qbittorrent_no_lee_dice_donde_y_que_hacer(motivo, fragmento):
+    from emuwarez_uploadrr.services.upload_execution.comun import mensaje_qbit_fallo
+    texto = mensaje_qbit_fallo(motivo, nombre="N.O.B.S", ruta="/downloads/Peli.mkv")
+    assert fragmento in texto and "fuerza una comprobación" in texto
+    assert texto.endswith("La subida a N.O.B.S sí se completó.")
+    assert "sí se completó" not in mensaje_qbit_fallo(motivo, reenvio=True, ruta="/x")

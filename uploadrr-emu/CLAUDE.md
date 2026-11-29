@@ -72,8 +72,15 @@ or report their errors unless they break an eMuwarez upload.
   saved first, then printed with plain `print(..., flush=True)` as `Step done: screenshots` / `Step done: torrent`
   (also when the step is reused in a `--resume`; nothing is printed for a step that did not run, e.g. a skipped item).
   `screenshots` is marked only if no main screenshot is left without a URL (or none were needed); `torrent` when
-  `BASE.torrent` exists and decodes, or with `nohash`. `BASE.torrent` is reused only if `torrent` is marked and it
-  decodes; otherwise it is deleted and rebuilt. `Torrent URL:` stays the only mark of "uploaded to the tracker".
+  `BASE.torrent` exists and decodes, or with `nohash`. `BASE.torrent` is reused only if `torrent` is marked, it
+  decodes and its files and sizes are those of `PATH` (`fichero_distinto`); otherwise it is deleted and rebuilt.
+  `Torrent URL:` stays the only mark of "uploaded to the tracker".
+- Adding after an upload (not `--solo-cliente`): `add_to_client` first checks the tracker's `.torrent` against `PATH`
+  (`fichero_distinto`; a mismatch is the `cliente` reason `no_coincide` and nothing is added). In qBittorrent a hash that
+  is already there is not added again (`cliente` `ya_estaba: true`); otherwise it goes in with `is_skip_checking`. Then
+  its state is read for `ESPERA_ESTADO_TRAS_ANADIR` s (`src/clients.py`, not measured on a real install yet): `missingFiles`
+  is the reason `faltan_ficheros` and `error` is `error_ficheros`, both with the `ruta` where qBittorrent looks
+  (`content_path`). No other state counts as a failure. A good add waits that long and is then tagged.
 - `--eventos RUTA` (global: after the path, like `-tk`; not in `meta`): appends one JSON object per line (UTF-8, flushed per
   line) to `RUTA`, next to the text lines, which stay unchanged for at least one version. Without it nothing is written. A
   write failure is logged once and never aborts. Every event has `v` (1), `ts` (ISO UTC) and `ev`, and never a secret.

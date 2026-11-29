@@ -606,6 +606,25 @@ async def edit_torrent(
         raise
 
 
+def fichero_distinto(torrent_path: Path, contenido: Path) -> Optional[str]:
+    """El primer fichero del torrent que falta en contenido o tiene otro tamaño (relativo a su raíz), o None."""
+    try:
+        info = Torrent.read(torrent_path, validate=False).metainfo["info"]
+        if "length" in info:  # un solo fichero
+            iguales = contenido.is_file() and contenido.name == info["name"] and contenido.stat().st_size == info["length"]
+            return None if iguales else info["name"]
+        if contenido.name != info["name"]:  # la raíz del torrent es parte de la ruta en qBittorrent
+            return info["name"]
+        for fichero in info["files"]:
+            relativo = Path(*fichero["path"])
+            local = contenido / relativo
+            if not local.is_file() or local.stat().st_size != fichero["length"]:
+                return relativo.as_posix()
+    except Exception as e:
+        return f"el .torrent ({type(e).__name__})"
+    return None
+
+
 def _base_torrent_valido(torrent_path: Path) -> bool:
     """True si BASE.torrent existe y se puede decodificar como un .torrent (con ``info``)."""
     try:
@@ -619,8 +638,9 @@ def _base_torrent_valido(torrent_path: Path) -> bool:
 async def handle_torrent_creation(config: Dict, meta: Dict) -> Dict:
     """Handle torrent file creation or reuse.
 
-    Un BASE.torrent solo se reutiliza si el paso ``torrent`` figura en ``pasos_hechos`` y se decodifica: uno
-    que existe sin marca puede ser un hash a medias (proceso matado) o de ficheros que ya no son los mismos.
+    Un BASE.torrent solo se reutiliza si el paso ``torrent`` figura en ``pasos_hechos``, se decodifica y sus ficheros
+    (nombres y tamaños) son los de ``path``: uno que existe sin marca puede ser un hash a medias (proceso matado), y uno
+    marcado, de ficheros que ya no son los mismos.
     """
     maketorrent = TorrentMaker(config)
     torrent_path = Path(meta["base_dir"]) / "tmp" / meta["uuid"] / "BASE.torrent"
@@ -652,6 +672,9 @@ async def handle_torrent_creation(config: Dict, meta: Dict) -> Dict:
             and "torrent" in meta["pasos_hechos"]
             and _base_torrent_valido(torrent_path)
         )
+        if reutilizable and (distinto := fichero_distinto(torrent_path, path)):
+            log.warning(f"[yellow]BASE.torrent no coincide con la subida en {distinto}[/yellow]")
+            reutilizable = False
         if not reutilizable:
             # Si regenerarlo falla, el meta que se guarda al salir no puede decir que el torrent está hecho.
             pasos = meta.get("pasos_hechos")

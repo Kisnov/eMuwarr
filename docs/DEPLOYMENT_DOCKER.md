@@ -281,7 +281,9 @@ que arreglarlo: mueve la carpeta de subidas al sistema de ficheros de la media o
 ### qBittorrent no siembra
 
 Si el torrent sale en qBittorrent con ficheros que faltan, qBittorrent no ve la carpeta de subidas en la misma ruta
-que este contenedor. Monta en los dos la misma raíz con la misma ruta (sección 2).
+que este contenedor. Monta en los dos la misma raíz con la misma ruta (sección 2). El registro de la subida lo dice
+justo después de subir («qBittorrent no encuentra los ficheros en …», con la ruta donde los busca qBittorrent). Cuando
+lo corrijas, fuerza una comprobación del torrent en qBittorrent.
 
 Si en cambio el asistente dice «qBittorrent no conectado», revisa la URL del WebUI en Configuración: tiene que ser
 alcanzable desde el contenedor, así que usa la IP del host o el nombre del servicio, no `127.0.0.1`.

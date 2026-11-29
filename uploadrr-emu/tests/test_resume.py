@@ -328,6 +328,18 @@ def test_torrent_marcado_y_valido_se_reutiliza_e_imprime_la_marca(torrents, caps
     assert _pasos(capsys) == ["Step done: torrent"]
 
 
+def test_torrent_marcado_de_otros_ficheros_se_rehace(torrents, capsys):
+    """Con --resume, un BASE.torrent que ya no describe los ficheros de la subida no se reutiliza."""
+    contenido, base, torrent = torrents
+    _torrent_valido(torrent, contenido)
+    (contenido / "Peli.mkv").write_bytes(b"x" * 4000)  # el fichero ha cambiado de tamaño desde que se hizo
+
+    _run(torrentman.handle_torrent_creation({}, _meta(contenido, base, resume=True, pasos_hechos=["torrent"])))
+
+    assert TorrentMakerFalso.creados == 1
+    assert "no coincide con la subida en Peli.mkv" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("contenido_roto", [b"", b"esto no es bencode", b"d4:infoe", b"i42e"])
 def test_torrent_marcado_pero_corrupto_se_rehace(torrents, capsys, contenido_roto):
     contenido, base, torrent = torrents
