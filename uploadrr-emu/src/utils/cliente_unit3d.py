@@ -120,7 +120,7 @@ def atributos_torrent(cuerpo: Any) -> Dict[str, Any]:
 class Cliente:
     """Para la app. `enviar(metodo, url, cabeceras, **opciones)` hace la petición y devuelve lo que necesite quien
     llama; un error HTTP lo lanza con `status`, `retry_after` y `tipo_respuesta` (como el IntegrationError de la app,
-con lo que dé `tipo_de_respuesta`). `turno(prioridad)`
+    con lo que dé `tipo_de_respuesta`). `turno(prioridad)`
     espera hueco en el limitador y `apuntar_429(retry_after)` pausa a todos los que usan la clave."""
 
     def __init__(self, tracker: Tracker, enviar: Callable[..., Any], *, turno: Callable[[str], Any],

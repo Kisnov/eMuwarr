@@ -258,6 +258,13 @@ def test_search_rate_limit_that_persists_raises(tracker, emu, meta, sleeps):
     assert len(tracker.requests) == 4 and sleeps == [60, 60, 60]  # un Retry-After con fecha no se interpreta
 
 
+def test_search_behind_an_anti_bot_challenge_says_so_and_is_not_retried(tracker, emu, meta, sleeps):
+    tracker.routes[("GET", SEARCH)] = lambda q: (403, b"<title>Just a moment...</title>", ("Content-Type", "text/html"))
+    with pytest.raises(DupeSearchError, match="HTTP 403; pide una comprobación anti-bot desde esta IP"):
+        run(emu.search_existing(meta))
+    assert len(tracker.requests) == 1 and sleeps == []
+
+
 def test_search_other_errors_are_not_retried(tracker, emu, meta, sleeps):
     tracker.routes[("GET", SEARCH)] = lambda q: (500, b"error")
     with pytest.raises(DupeSearchError, match="HTTP 500"):
@@ -687,7 +694,7 @@ def test_an_anti_bot_challenge_is_not_retried_with_the_key(tracker, emu, upload_
 @pytest.mark.parametrize("status, cuerpo, cabeceras, mensaje", [
     (401, {"message": "Unauthenticated."}, [("Content-Type", "application/json")], "Unauthorized (401): la API key no es válida"),
     (403, {"message": "Forbidden"}, [("Content-Type", "application/json")], "Forbidden (403): la cuenta no tiene permiso de subida"),
-    (403, b"<h1>403 Forbidden</h1>", [("Content-Type", "text/html")], "Forbidden (403): el tracker ha bloqueado"),
+    (403, b"<h1>403 Forbidden</h1>", [("Content-Type", "text/html")], "Forbidden (403) sin respuesta de la API"),
 ])
 def test_a_rejected_upload_says_why(tracker, emu, upload_meta, capsys, status, cuerpo, cabeceras, mensaje):
     tracker.routes[("POST", UPLOAD)] = lambda q: (status, cuerpo, *cabeceras)
