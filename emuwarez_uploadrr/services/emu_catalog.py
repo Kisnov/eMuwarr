@@ -32,7 +32,7 @@ from .upload_states import ACTIVE_JOB_STATUSES
 from .eventos import EVENTO_SYNC_EMPEZADA, EVENTO_SYNC_TERMINADA, publicar
 from .trackers import EMU, TRACKERS, Tracker, tiene_clave
 from .settings import ajuste_de_tracker
-from .emu_format import has_castellano
+from .emu_format import format_hdr, has_castellano
 
 logger = logging.getLogger("emuwarez.emu")
 
@@ -323,6 +323,24 @@ def _match_src_rank(m: dict) -> int:
     return max(_src_rank(m.get("source")), _name_src_rank(m.get("name")))
 
 
+# Las palabras de HDR y Dolby Vision de un nombre (las de Uploadrr-EMU y HLG), también pegadas («HDR10+DV», «2160pDV»).
+_HDR_RE = re.compile(r"(?<![a-z0-9])(?:\d{3,4}[pi])?(hdr10\+|hdr10plus|hdr10|hdr|pq10|hlg|dv|dovi)(?=[^a-z0-9]|$)", re.I)
+
+
+def _hdr_del_nombre(name: Optional[str]) -> set[str]:
+    """{"DV", "HDR"}, uno de los dos o nada (SDR): lo que dice el nombre de un torrent."""
+    return {"DV" if p.lower() in ("dv", "dovi") else "HDR" for p in _HDR_RE.findall(name or "")}
+
+
+def _hdr_de_temporada(eps: list[dict]) -> Optional[str]:
+    """El HDR de la mayoría de los capítulos (format_hdr), SDR incluido: uno en HDR no hace HDR el pack, y un empate
+    cuenta como SDR."""
+    hdrs = [format_hdr(e["dynamic_range"]) or "" for e in eps]
+    cuantos = {h: hdrs.count(h) for h in hdrs}
+    mas = [h for h, n in cuantos.items() if n == max(cuantos.values(), default=0)]
+    return mas[0] or None if len(mas) == 1 else None
+
+
 def _aporta_audio(mine: dict, row: dict) -> bool:
     """Tienes audio en castellano y ese torrent dice expresamente que no (desconocido no cuenta)."""
     return bool(mine.get("has_es")) and row["has_spanish"] == 0
@@ -344,14 +362,20 @@ def grupo_del_nombre(name: Optional[str]) -> Optional[str]:
 
 def _decide(mine: dict, match: dict) -> tuple[Optional[str], Optional[str]]:
     """Tu copia frente a un torrent del catálogo: "mejor", "igual" o "peor", y la dimensión que lo decide. Resolución,
-    luego source, luego códec; solo cuenta lo que se sabe de los dos lados (None si no hay nada que comparar). Un
-    nombre sin source o sin códec, obligatorios en la nomenclatura de los trackers privados, pierde frente a tu copia
-    si ella lo dice."""
+    luego source, luego HDR, luego códec; solo cuenta lo que se sabe de los dos lados (None si no hay nada que comparar).
+    Un nombre sin source o sin códec, obligatorios en la nomenclatura de los trackers privados, pierde frente a tu copia
+    si ella lo dice. Una versión HDR o Dolby Vision mejora la SDR; la SDR frente a una HDR, o un HDR distinto (DV frente
+    a HDR10), queda sin veredicto: se revisa a mano."""
     pares = (("resolucion", _res_rank(mine.get("resolution")), _res_rank(match.get("resolution")), False),
              ("source", _src_rank(mine.get("source")), _match_src_rank(match), not match.get("source")),
              ("codec", _codec_tier(mine.get("codec")), _codec_tier(match.get("codec")), not match.get("codec")))
     comparado = False
     for dim, mio, suyo, falta in pares:
+        if dim == "codec":
+            hdr_mio, hdr_suyo = set((mine.get("hdr") or "").split()), _hdr_del_nombre(match.get("name"))
+            if hdr_mio != hdr_suyo:
+                # Solo mejora frente a la SDR, y sabiendo que lo demás es igual.
+                return ("mejor", "hdr") if comparado and not hdr_suyo else (None, None)
         if mio and not suyo and falta:
             return "mejor", dim
         if mio and suyo:
@@ -367,6 +391,8 @@ def _comparados(mine: dict, rows: list[dict], itype: str) -> list[dict]:
              "codec": r["codec"], "has_spanish": r["has_spanish"], "size": r["size"],
              "release_group": grupo_del_nombre(r["name"]),
              "aporta_audio": _aporta_audio(mine, r),
+             # El pack de la temporada de un capítulo: ya lo tiene.
+             "pack": itype == "episode" and _es_pack(r["name"]),
              # Un capítulo suelto no es el pack de la temporada: no se le compara.
              "veredicto": None if itype == "season" and _parse_episode_number(r["name"]) is not None
              else _decide(mine, r)[0]}
@@ -396,8 +422,8 @@ def _aportes(mine: dict, matches: list[dict], eps: Optional[list[dict]] = None) 
     if "mejor" in veredictos and "igual" not in veredictos and "peor" not in veredictos:
         # La dimensión frente al torrent más parecido: la última en decidir.
         decididos = [(_decide(mine, m)[1], m) for m in matches if m["veredicto"] == "mejor"]
-        dim = max((d for d, _ in decididos), key=("resolucion", "source", "codec").index)
-        detail = mine[{"resolucion": "resolution", "source": "source", "codec": "codec"}[dim]]
+        dim = max((d for d, _ in decididos), key=("resolucion", "source", "hdr", "codec").index)
+        detail = mine[{"resolucion": "resolution", "source": "source", "hdr": "hdr", "codec": "codec"}[dim]]
         sizes = [m["size"] for d, m in decididos if d == "codec" and m["size"]]
         if dim == "codec" and sizes and mine.get("size") and min(sizes) > mine["size"]:
             detail += f" (−{_fmt_size(min(sizes) - mine['size'])})"
@@ -484,15 +510,15 @@ def _compute_and_store_item_status(conn: sqlite3.Connection) -> int:
         updated += 1
 
     # Movies
-    for m in conn.execute("SELECT id, tmdb_id, resolution, source, video_codec, audio_languages, size_bytes "
-                          "FROM library_items WHERE item_type = 'movie'").fetchall():
+    for m in conn.execute("SELECT id, tmdb_id, resolution, source, video_codec, dynamic_range, audio_languages, "
+                          "size_bytes FROM library_items WHERE item_type = 'movie'").fetchall():
         m = dict(m)
         matches = movies.get(str(m["tmdb_id"]), []) if m["tmdb_id"] else []
         if not matches:
             save(m["id"], 0, [])
             continue
         mine = {"resolution": m["resolution"], "source": m["source"],
-                "codec": _norm_codec(m["video_codec"] or "") or m["video_codec"],
+                "codec": _norm_codec(m["video_codec"] or "") or m["video_codec"], "hdr": format_hdr(m["dynamic_range"]),
                 "has_es": _audio_en_castellano(m["audio_languages"]), "size": m["size_bytes"]}
         save(m["id"], 1, _aportes(mine, _comparados(mine, matches, "movie")))
 
@@ -513,14 +539,15 @@ def _compute_and_store_item_status(conn: sqlite3.Connection) -> int:
     for s in seasons:
         s = dict(s)
         eps = [dict(e) for e in conn.execute(
-            "SELECT resolution, source, video_codec, audio_languages, size_bytes, episode_number, local_status "
-            "FROM library_items WHERE parent_id = ? AND item_type = 'episode'", (s["id"],)
+            "SELECT resolution, source, video_codec, dynamic_range, audio_languages, size_bytes, episode_number, "
+            "local_status FROM library_items WHERE parent_id = ? AND item_type = 'episode'", (s["id"],)
         ).fetchall()]
         matches = season_rows(s["tvdb_id"], s["tmdb_id"], s["season_number"]) if s["season_number"] is not None else []
         mine = {
             "resolution": _mode([e["resolution"] for e in eps]),
             "source": _mode([e["source"] for e in eps]),
             "codec": _best_codec([e["video_codec"] for e in eps]),
+            "hdr": _hdr_de_temporada(eps),
             "has_es": _temporada_en_castellano(eps),
             "size": sum(e["size_bytes"] or 0 for e in eps) or None,
         }
@@ -543,7 +570,7 @@ def _compute_and_store_item_status(conn: sqlite3.Connection) -> int:
     # series that only exists as loose episodes still shows "Sí" per capítulo.
     for e in conn.execute(
         "SELECT e.id AS id, e.season_number AS season_number, e.episode_number AS episode_number, "
-        "e.resolution AS resolution, e.source AS source, e.video_codec AS video_codec, "
+        "e.resolution AS resolution, e.source AS source, e.video_codec AS video_codec, e.dynamic_range AS dynamic_range, "
         "e.audio_languages AS audio_languages, e.size_bytes AS size_bytes, sr.tvdb_id AS tvdb_id, "
         "sr.tmdb_id AS tmdb_id "
         "FROM library_items e JOIN library_items se ON e.parent_id = se.id "
@@ -554,14 +581,14 @@ def _compute_and_store_item_status(conn: sqlite3.Connection) -> int:
         matches = []
         if e["season_number"] is not None and e["episode_number"] is not None:
             # The catalog has no episode_number column — parse it from the name (e.g. "…S01E08…") so each
-            # episode can be matched to its torrent.
+            # episode can be matched to its torrent, and to the season pack that holds it.
             matches = [c for c in season_rows(e["tvdb_id"], e["tmdb_id"], e["season_number"])
-                       if _parse_episode_number(c["name"] or "") == e["episode_number"]]
+                       if _parse_episode_number(c["name"] or "") == e["episode_number"] or _es_pack(c["name"])]
         if not matches:
             save(e["id"], 0, [])
             continue
         mine = {"resolution": e["resolution"], "source": e["source"],
-                "codec": _norm_codec(e["video_codec"] or "") or e["video_codec"],
+                "codec": _norm_codec(e["video_codec"] or "") or e["video_codec"], "hdr": format_hdr(e["dynamic_range"]),
                 "has_es": _audio_en_castellano(e["audio_languages"]), "size": e["size_bytes"]}
         save(e["id"], 1, _aportes(mine, _comparados(mine, matches, "episode")))
 
@@ -585,6 +612,15 @@ def _compute_and_store_item_status(conn: sqlite3.Connection) -> int:
 
 
 _SXXEXX_RE = re.compile(r"S\d{1,3}\s*E(\d{1,4})", re.I)
+
+
+# Un capítulo que no lleva SxxExx («Serie S01 Ep 5»): no es el pack de la temporada. «S01-03» sí es un pack (_seasons_in).
+_OTRO_CAPITULO_RE = re.compile(r"\b(?:E|Ep\.?|Episodio|Cap(?:[ií]tulo)?\.?)\s*\d{1,4}\b", re.I)
+
+
+def _es_pack(name: Optional[str]) -> bool:
+    """Si el torrent es una temporada entera (o varias), no un capítulo."""
+    return _parse_episode_number(name or "") is None and not _OTRO_CAPITULO_RE.search(name or "")
 
 
 def _parse_episode_number(name: str) -> Optional[int]:
@@ -646,14 +682,15 @@ def filas_del_catalogo(conn: sqlite3.Connection, item: dict, tracker: Tracker = 
         tvdb, tmdb = _series_ids(conn, item["parent_id"])
         return [r for r in _series_rows(conn, tvdb, tmdb, tracker) if item["season_number"] in _row_seasons(r)]
     if kind == "episode":
-        # Series → temporada → capítulo: el tvdb/tmdb salen de la serie y el capítulo se reconoce por su SxxExx.
+        # Series → temporada → capítulo: el tvdb/tmdb salen de la serie y el capítulo se reconoce por su SxxExx; el pack
+        # de su temporada también cuenta.
         season = conn.execute("SELECT parent_id FROM library_items WHERE id = ?", (item["parent_id"],)).fetchone()
         tvdb, tmdb = _series_ids(conn, season["parent_id"] if season else None)
         season_n, ep_n = item["season_number"], item["episode_number"]
         if season_n is None or ep_n is None:
             return []
         return [r for r in _series_rows(conn, tvdb, tmdb, tracker)
-                if season_n in _row_seasons(r) and _parse_episode_number(r["name"]) == ep_n]
+                if season_n in _row_seasons(r) and (_parse_episode_number(r["name"]) == ep_n or _es_pack(r["name"]))]
     return []
 
 
@@ -692,8 +729,9 @@ def conclusion_duplicados(matches: list[dict], tracker: Tracker = EMU) -> Option
     """La conclusión de «En <tracker> ya hay», de lo que aporta tu copia frente a cada torrent (`veredicto` de
     calidad y `aporta_audio`): `nivel` (duplicado, trump, mixto, peor o sin-comparar), `clase` (el veredicto con que se
     pinta), `texto` y `ya_lo_tiene` (duplicado o peor: el lote lo salta para ese tracker y «Subir también» no lo
-    ofrece). None sin torrents. Audio en castellano que no tiene ninguno es una mejora aunque la calidad no lo sea. No
-    es un permiso: cada tracker tiene sus reglas de trumps y solo ellas deciden si una subida se acepta."""
+    ofrece). None sin torrents. Un capítulo cuya temporada ya está en pack es un duplicado. Audio en castellano que no
+    tiene ninguno es una mejora aunque la calidad no lo sea. No es un permiso: cada tracker tiene sus reglas de trumps y
+    solo ellas deciden si una subida se acepta."""
     if not matches:
         return None
     veredictos = [m["veredicto"] for m in matches]
@@ -705,6 +743,8 @@ def conclusion_duplicados(matches: list[dict], tracker: Tracker = EMU) -> Option
     def dicho(nivel: str, clase: Optional[str], texto: str) -> dict:
         return {"nivel": nivel, "clase": clase, "texto": texto, "ya_lo_tiene": nivel in ("duplicado", "peor")}
 
+    if any(m.get("pack") for m in matches):
+        return dicho("duplicado", "igual", "Ya está el pack de la temporada: un capítulo suelto no se puede subir.")
     if all(m["aporta_audio"] for m in matches):
         aunque = f", aunque tu copia empeora {peor} de lo que hay" if peor else ""
         return dicho("trump", "mejor", f"Aportas audio ESP que no tiene ninguno{aunque}: puede ser un trump. "
@@ -760,17 +800,19 @@ def get_item_comparison(conn: sqlite3.Connection, item_id: int, *,
     if itype == "movie":
         mine = {"resolution": item["resolution"], "source": item["source"],
                 "codec": _norm_codec(item["video_codec"] or "") or item["video_codec"],
+                "hdr": format_hdr(item["dynamic_range"]),
                 "has_es": _audio_en_castellano(item["audio_languages"]), "size": item["size_bytes"],
                 "release_groups": [item["release_group"]] if item["release_group"] else []}
     elif itype == "season":
         eps = [dict(e) for e in conn.execute(
-            "SELECT resolution, source, video_codec, audio_languages, size_bytes, release_group, episode_number, "
-            "local_status FROM library_items WHERE parent_id = ? AND item_type = 'episode'", (item_id,)
+            "SELECT resolution, source, video_codec, dynamic_range, audio_languages, size_bytes, release_group, "
+            "episode_number, local_status FROM library_items WHERE parent_id = ? AND item_type = 'episode'", (item_id,)
         ).fetchall()]
         mine = {
             "resolution": _mode([e["resolution"] for e in eps]),
             "source": _mode([e["source"] for e in eps]),
             "codec": _best_codec([e["video_codec"] for e in eps]),
+            "hdr": _hdr_de_temporada(eps),
             "has_es": _temporada_en_castellano(eps),
             "size": sum(e["size_bytes"] or 0 for e in eps) or None,
             "release_groups": sorted({e["release_group"] for e in eps if e["release_group"]}, key=str.casefold),
@@ -778,6 +820,7 @@ def get_item_comparison(conn: sqlite3.Connection, item_id: int, *,
     elif itype == "episode":
         mine = {"resolution": item["resolution"], "source": item["source"],
                 "codec": _norm_codec(item["video_codec"] or "") or item["video_codec"],
+                "hdr": format_hdr(item["dynamic_range"]),
                 "has_es": _audio_en_castellano(item["audio_languages"]), "size": item["size_bytes"],
                 "release_groups": [item["release_group"]] if item["release_group"] else []}
     else:

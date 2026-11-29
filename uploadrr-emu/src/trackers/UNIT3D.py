@@ -91,6 +91,8 @@ class Unit3d:
 
     # Ids que compiten por el mismo hueco en la búsqueda de duplicados: 1080p y 1080i.
     resolution_groups = [["3", "4"]]
+    # Y las categorías donde puede estar el mismo contenido (la general y la de anime, la de latino…).
+    category_groups: dict = {}
     # Comentario del .torrent firmado que se guarda y se añade al cliente (se ve en qBittorrent).
     comentario_torrent = COMENTARIO_TORRENT
 
@@ -487,8 +489,12 @@ class Unit3d:
         else:
             console.print(f"[yellow]Searching for existing torrents on {self.tracker}...")
 
+        # La ficha de cada uno (`/torrents/<id>`), no `download_link`: ese lleva el rsskey de la cuenta.
+        self.enlaces: Dict[str, Optional[str]] = {}
         for attributes in await self._search(meta):
             dupes[attributes["name"]] = attributes["size"]
+            torrent_id = str(attributes["id"])
+            self.enlaces[attributes["name"]] = f"{self.domain}/torrents/{torrent_id}" if torrent_id.isdecimal() else None
         return dupes
 
     async def _search(self, meta: Dict[str, Any], name: str = "") -> list:
@@ -499,7 +505,8 @@ class Unit3d:
         resolution_id = await self.get_res_id(meta)
         ruta, params = "/api/torrents/filter", {
             "tmdbId": meta.get("tmdb", 0),
-            "categories[]": await self.get_cat_id(meta),
+            "categories[]": list(dict.fromkeys([*self.category_groups.get(meta.get("category"), []),
+                                                 await self.get_cat_id(meta)])),
             "types[]": await self.get_type_id(meta),
             "resolutions[]": next((g for g in self.resolution_groups if resolution_id in g), resolution_id),
             "name": name,
@@ -533,7 +540,7 @@ class Unit3d:
                         # Sin nombre y tamaño no se puede comparar con lo que se va a subir.
                         if not isinstance(attributes["name"], str) or not isinstance(attributes["size"], (int, float)):
                             raise TypeError("resultado sin nombre o tamaño")
-                        items.append(attributes)
+                        items.append({**attributes, "id": entry.get("id")})  # el id va fuera de los atributos
                     # Solo null (o no venir) cierra la paginación; cualquier otro valor tiene que ser una URL.
                     links = body.get("links", {})
                     if links is not None and not isinstance(links, dict):

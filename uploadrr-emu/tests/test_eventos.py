@@ -107,8 +107,25 @@ def test_duplicado_con_eventos(flujo):
     assert flujo.normalizar(salida) == _texto_dorado("subida_emu_duplicado.txt")
     eventos = _revisar(flujo)
     assert _resultado(eventos) == ("duplicado", False)
+    assert eventos[-1]["candidatos"] == [
+        {"nombre": NOMBRE_PELICULA, "tamaño": ruta.stat().st_size, "enlace": f"{flujo.tracker.url}/torrents/1"}]
     assert not _codigos(eventos, "subido")
+    # Los candidatos son del evento: meta.json no los guarda para un --resume.
+    meta = json.loads((flujo.base / "tmp" / f"{PELICULA}.mkv" / "meta.json").read_text(encoding="utf-8"))
+    assert "candidatos_duplicado" not in meta
     comparar_con_golden("subida_emu_duplicado.jsonl", flujo.eventos_normalizados())
+
+
+def test_con_sdc_un_duplicado_se_sube_igualmente(flujo):
+    ruta = flujo.crear_video(PELICULA)
+    flujo.tracker_que_acepta(duplicados=[(NOMBRE_PELICULA, ruta.stat().st_size)])
+
+    codigo, _ = _correr(flujo, ruta, [*ARGV_PELICULA, "-sdc"])
+
+    assert codigo == 0
+    assert _resultado(_revisar(flujo)) == ("subido", True)
+    # Solo la búsqueda por nombre exacto de después de subir (la del .torrent firmado), no la de duplicados.
+    assert all(q.get("name") for q in flujo.tracker.calls("GET", SEARCH))
 
 
 # Caminos que los goldens no recorren

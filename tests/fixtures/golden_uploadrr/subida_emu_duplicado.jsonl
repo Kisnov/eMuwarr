@@ -3,4 +3,4 @@
 {"v": 1, "ts": "1970-01-01T00:00:00.000Z", "ev": "fase", "clave": "analisis", "estado": "hecha"}
 {"v": 1, "ts": "1970-01-01T00:00:00.000Z", "ev": "fase", "clave": "duplicados", "estado": "empieza"}
 {"v": 1, "ts": "1970-01-01T00:00:00.000Z", "ev": "fase", "clave": "duplicados", "estado": "fallida"}
-{"v": 1, "ts": "1970-01-01T00:00:00.000Z", "ev": "resultado", "ok": false, "codigo": "duplicado", "detalle": "Potential duplicate on EMU"}
+{"v": 1, "ts": "1970-01-01T00:00:00.000Z", "ev": "resultado", "ok": false, "codigo": "duplicado", "detalle": "Potential duplicate on EMU", "candidatos": [{"nombre": "Peli de Prueba 2020 1080p WEB-DL DD5.1 H.264-GRP", "tamaño": 4096, "enlace": "https://emu-warez.com/torrents/1"}]}

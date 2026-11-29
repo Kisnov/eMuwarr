@@ -70,7 +70,13 @@
         "ok": {"tipo": "boolean"},
         "codigo": {"tipo": "string", "valores": "codigo_resultado"}
       },
-      "opcionales": {"detalle": {"tipo": "string"}}
+      "opcionales": {
+        "detalle": {"tipo": "string"},
+        "candidatos": {
+          "tipo": "array", "solo_codigo": "duplicado", "max_items": 5,
+          "items": {"nombre": {"tipo": "string"}, "tamaño": {"tipo": "integer"}, "enlace": {"tipo": ["string", "null"]}}
+        }
+      }
     }
   }
 }

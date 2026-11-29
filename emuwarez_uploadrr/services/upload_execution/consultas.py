@@ -164,6 +164,15 @@ def validate_upload_job_start(job_id: int, conn=None) -> dict:
             elif motivo := motivo_formato_no_subible(active_path):
                 errors.append(motivo)
 
+        # Un reintento por CLI arranca aquí sin pasar por la cola: una calidad que ningún tracker acepta también bloquea.
+        # Esa calidad es la del fichero que tiene ahora la biblioteca: si ya no es el preparado, no vale.
+        from ..upload_checks import copia_no_subible_de
+        from ..upload_queue import original_cambiado
+        if original_cambiado(conn, job):
+            errors.append("La biblioteca tiene otro archivo desde que se preparó esta subida: vuelve a crearla.")
+        elif job.get("library_item_id") and (motivo := copia_no_subible_de(conn, job["library_item_id"])[0]):
+            errors.append(motivo)
+
         # Falls back to the bundled runtime's own default the same way
         # get_runtime_settings() always does — it needs no configuration.
         uploadrr_path = get_runtime_settings(conn)["uploadrr_path"]
@@ -323,6 +332,7 @@ def build_uploadrr_execution_command(job: dict, conn=None, *, solo_cliente: str 
                 # La guardó upload_queue._populate_ready con sus normas (reglas_tracker); eMuwarez nunca la lleva.
                 variante=None if tracker_del_trabajo(job).id == trackers.EMU.id else cmd_data.get("variante"),
                 descripcion=descripcion,
+                sin_buscar_duplicados=bool(job.get("subir_igualmente")),
             )
             executable = full_argv[0]
             args = full_argv[1:]
@@ -350,6 +360,7 @@ def build_uploadrr_execution_command(job: dict, conn=None, *, solo_cliente: str 
             "config": config,
             "descripcion": descripcion,
             "descripcion_texto": descripcion_texto if descripcion else None,
+            "subir_igualmente": bool(job.get("subir_igualmente")),
         }
     finally:
         if own:

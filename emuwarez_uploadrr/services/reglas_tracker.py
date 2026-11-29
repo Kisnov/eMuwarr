@@ -19,6 +19,7 @@ la base de datos; si es anime lo dice quien llama, con `es_anime`.
 from __future__ import annotations
 
 import os
+import re
 import sqlite3
 from typing import NamedTuple, Optional
 
@@ -152,6 +153,67 @@ def aviso_no_mkv(ruta: str | None) -> Optional[str]:
             "a MKV (mkvmerge lo hace sin recodificar) y podrás ponerles el idioma a las pistas en el asistente.")
 
 
+_CAM = "una grabación de cine (CAM)"
+_TS = "una grabación de cine con el audio directo (telesync, TS)"
+_TC = "un telecine (TC)"
+_SCR = "un screener (SCR), una copia promocional"
+_WP = "un workprint, un montaje sin terminar"
+# Los tipos de copia que ningún tracker acepta, por su marca (palabra entera, en minúsculas).
+_NO_SUBIBLES = {
+    **dict.fromkeys(("cam", "hdcam", "camrip", "hqcam"), _CAM),
+    **dict.fromkeys(("ts", "hdts", "telesync", "tsrip"), _TS),
+    **dict.fromkeys(("tc", "hdtc", "telecine"), _TC),
+    **dict.fromkeys(("scr", "screener", "dvdscr", "bdscr", "dvdscreener"), _SCR),
+    "workprint": _WP,
+}
+# Lo que avisa en el nombre del archivo: esas mismas marcas, el reescalado y los subtítulos incrustados.
+_AVISOS = {
+    **{m: f"si es {tipo}, ningún tracker acepta ese tipo de copia" for m, tipo in _NO_SUBIBLES.items()},
+    **dict.fromkeys(("upscale", "upscaled", "upscl"), "si es un reescalado, ningún tracker acepta reescalados"),
+    **dict.fromkeys(("hardsub", "hardsubs", "hardcoded", "hc"),
+                    "si lleva los subtítulos incrustados en la imagen, no se pueden quitar: compruébalo antes de subirlo"),
+}
+_SEPARADORES = re.compile(r"[\s._\-\[\]()]+")
+_ANIO = re.compile(r"(?:19|20)\d{2}")
+_CAPITULO = re.compile(r"s\d{1,2}(?:e\d{1,3})+|\d{1,2}x\d{2,3}", re.I)
+# Donde empieza la parte técnica: la resolución y, sin ella, la fuente («Web» también puede ser del título).
+_RESOLUCION = re.compile(r"\d{3,4}[pi]|4k|uhd", re.I)
+_FUENTE = re.compile(r"bluray|bdrip|brrip|bdremux|remux|web|webdl|webrip|hdtv|sdtv|pdtv|dvd|dvdrip|hdrip", re.I)
+
+
+def _parte_tecnica(ruta: str | None) -> list[str]:
+    """Las palabras del nombre del archivo tras el año, la resolución o la fuente, sin extensión ni grupo de release:
+    lo de antes es el título («Cam», «The TS Files»). Con capítulo, tras la primera resolución o fuente que lo siga:
+    lo de en medio es el título del capítulo («Body Cam»)."""
+    nombre = os.path.splitext(os.path.basename(ruta or ""))[0]
+    palabras = [p for p in _SEPARADORES.split(re.sub(r"-[^\s.\-\[\]()]+$", "", nombre)) if p]
+    capitulo = next((i for i, p in enumerate(palabras) if _CAPITULO.fullmatch(p)), None)
+    desde = 0 if capitulo is None else capitulo + 1
+
+    def primera(patron: re.Pattern) -> Optional[int]:
+        return next((i for i, p in enumerate(palabras) if i >= max(desde, 1) and patron.fullmatch(p)), None)
+
+    resolucion = primera(_RESOLUCION)
+    anios = [] if capitulo is not None else [i for i, p in enumerate(palabras[:resolucion]) if i and _ANIO.fullmatch(p)]
+    if anios:
+        return palabras[anios[-1] + 1:]
+    ancla = resolucion if resolucion is not None else primera(_FUENTE)
+    return palabras[ancla + 1:] if ancla is not None else []
+
+
+def copia_no_subible(calidad: str | None, ruta: str | None) -> tuple[Optional[str], Optional[str]]:
+    """(motivo que bloquea, aviso que no); None en cada uno si no hay nada. Bloquea solo la calidad de Radarr/Sonarr:
+    una marca en el nombre puede ser una edición o una captura legítima, así que solo avisa. Ningún tracker acepta
+    CAM/TS/TC, screeners ni reescalados (docs/trackers-ids.md)."""
+    for p in _SEPARADORES.split(calidad or ""):
+        if tipo := _NO_SUBIBLES.get(p.lower()):
+            return f"Radarr/Sonarr lo tienen como {tipo} («{p}»): ningún tracker acepta ese tipo de copia.", None
+    for p in _parte_tecnica(ruta):
+        if frase := _AVISOS.get(p.lower()):
+            return None, f"El nombre del archivo dice «{p}»: {frase}."
+    return None, None
+
+
 def con_idiomas_elegidos(item: dict, *, overrides: dict | None = None, idiomas: dict | None = None) -> dict:
     """`item` con el audio que tendrá su fichero con los idiomas elegidos en «Ver pistas» (`overrides` por id de pista
     o `idiomas` por posición), que es lo que miran las normas. Sin nada elegido, o sin leer sus pistas, tal cual."""
@@ -161,7 +223,8 @@ def con_idiomas_elegidos(item: dict, *, overrides: dict | None = None, idiomas: 
     from .path_mapping import resolve_local_path, ruta_de_lectura
     # El mismo fichero que lee «Ver pistas».
     ruta = ruta_de_lectura(item)
-    pistas = idiomas_de_las_pistas(resolve_local_path(ruta) or ruta, overrides=overrides, idiomas=idiomas)
+    pistas = idiomas_de_las_pistas(resolve_local_path(ruta) or ruta, overrides=overrides, idiomas=idiomas,
+                                   solo_principales=True)
     return {**item, "audio_languages": " / ".join(dict.fromkeys(pistas))} if pistas else item
 
 
@@ -189,7 +252,7 @@ def reglas_para_subir(conn: sqlite3.Connection, item: dict, tracker_id: str, *, 
 
 
 def _motivo_sin_tipo(conn: sqlite3.Connection, item: dict, tracker_id: str) -> Optional[str]:
-    """Si el tracker no tiene el tipo de la copia (N.O.B.S y Milnueve no tienen «SD»), por qué no se sube ahí. El
+    """Si el tracker no tiene el tipo de la copia ni otro que lo sustituya, por qué no se sube ahí. El
     formato, el mismo de la comprobación «tipo»: el de su propuesta de nomenclatura o, sin ella, el que se le deducirá.
     El de un pack sale de su plan: ese se mira al correr el trabajo (upload_queue._paso_nombre)."""
     from .nomenclature import _infer_source_from_item, get_latest_nomenclature_proposal

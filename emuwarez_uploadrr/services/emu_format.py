@@ -27,6 +27,52 @@ LANG_MAP: dict[str, str] = {
     "it": "ITA", "ita": "ITA", "italian": "ITA",
     "pt": "POR", "por": "POR", "portuguese": "POR",
     "ca": "CAT", "cat": "CAT", "catalan": "CAT",
+    # Los demás: un token de tres letras (ISO 639-2/B; euskera EUS y gallego GAL) para sus códigos y su nombre en inglés.
+    "ru": "RUS", "rus": "RUS", "russian": "RUS",
+    "zh": "CHI", "chi": "CHI", "zho": "CHI", "chinese": "CHI",
+    "nl": "DUT", "dut": "DUT", "nld": "DUT", "dutch": "DUT",
+    "sv": "SWE", "swe": "SWE", "swedish": "SWE",
+    "no": "NOR", "nor": "NOR", "nb": "NOR", "nob": "NOR", "nn": "NOR", "nno": "NOR", "norwegian": "NOR",
+    "da": "DAN", "dan": "DAN", "danish": "DAN",
+    "fi": "FIN", "fin": "FIN", "finnish": "FIN",
+    "pl": "POL", "pol": "POL", "polish": "POL",
+    "cs": "CZE", "cze": "CZE", "ces": "CZE", "czech": "CZE",
+    "hu": "HUN", "hun": "HUN", "hungarian": "HUN",
+    "ro": "RUM", "rum": "RUM", "ron": "RUM", "romanian": "RUM",
+    "el": "GRE", "gre": "GRE", "ell": "GRE", "greek": "GRE",
+    "tr": "TUR", "tur": "TUR", "turkish": "TUR",
+    "ar": "ARA", "ara": "ARA", "arabic": "ARA",
+    "he": "HEB", "heb": "HEB", "hebrew": "HEB",
+    "hi": "HIN", "hin": "HIN", "hindi": "HIN",
+    "th": "THA", "tha": "THA", "thai": "THA",
+    "vi": "VIE", "vie": "VIE", "vietnamese": "VIE",
+    "id": "IND", "ind": "IND", "indonesian": "IND",
+    "uk": "UKR", "ukr": "UKR", "ukrainian": "UKR",
+    "bg": "BUL", "bul": "BUL", "bulgarian": "BUL",
+    "hr": "HRV", "hrv": "HRV", "croatian": "HRV",
+    "sr": "SRP", "srp": "SRP", "serbian": "SRP",
+    "sk": "SLO", "slo": "SLO", "slk": "SLO", "slovak": "SLO",
+    "sl": "SLV", "slv": "SLV", "slovenian": "SLV", "slovene": "SLV",
+    "is": "ICE", "ice": "ICE", "isl": "ICE", "icelandic": "ICE",
+    "eu": "EUS", "baq": "EUS", "eus": "EUS", "basque": "EUS",
+    "gl": "GAL", "glg": "GAL", "galician": "GAL",
+    "lv": "LAV", "lav": "LAV", "latvian": "LAV",
+    "lt": "LIT", "lit": "LIT", "lithuanian": "LIT",
+    "et": "EST", "est": "EST", "estonian": "EST",
+    "fa": "PER", "per": "PER", "fas": "PER", "persian": "PER",
+    "ms": "MAY", "may": "MAY", "msa": "MAY", "malay": "MAY",
+    "tl": "TGL", "tgl": "TGL", "tagalog": "TGL", "fil": "FIL", "filipino": "FIL",
+    "ta": "TAM", "tam": "TAM", "tamil": "TAM",
+    "te": "TEL", "tel": "TEL", "telugu": "TEL",
+    "bn": "BEN", "ben": "BEN", "bengali": "BEN",
+    "ur": "URD", "urd": "URD", "urdu": "URD",
+    "mk": "MAC", "mac": "MAC", "mkd": "MAC", "macedonian": "MAC",
+    "bs": "BOS", "bos": "BOS", "bosnian": "BOS",
+    "sq": "ALB", "alb": "ALB", "sqi": "ALB", "albanian": "ALB",
+    "ka": "GEO", "geo": "GEO", "kat": "GEO", "georgian": "GEO",
+    "hy": "ARM", "arm": "ARM", "hye": "ARM", "armenian": "ARM",
+    "ga": "GLE", "gle": "GLE", "irish": "GLE",
+    "cy": "WEL", "wel": "WEL", "cym": "WEL", "welsh": "WEL",
     # El valenciano va aparte del catalán. MediaInfo lo da como
     # "cat-valencia" o "ca-valencia" (BCP-47), que es la única forma de
     # distinguirlo: el código ISO a secas ("cat") es el mismo para los dos.
@@ -188,6 +234,26 @@ _IDIOMA_POR_TITULO = (
     (("catal",), "CAT"),
     (("english", "inglés", "ingles"), "ENG"),
 )
+
+
+# Lo que dice una pista además de su idioma, por la bandera de mkvmerge o por
+# su nombre. Renombrar no puede perderlo: dos castellanos (normal y
+# comentarios, completo y SDH) quedaban con el mismo nombre.
+_CUALIFICADORES = (
+    # «Sin comentarios», «No commentary»: el nombre dice lo contrario.
+    ("flag_commentary", re.compile(r"(?<!\bsin\s)(?<!\bno\s)(?<!\bwithout\s)(?:coment|comment)", re.I), "Comentarios"),
+    ("flag_visual_impaired", re.compile(r"(?i:audio\s*descri|descriptive)|\bAD\b"), "Audiodescripción"),
+    ("flag_hearing_impaired", re.compile(r"\bsdh\b|\bcc\b|hearing|sordos", re.I), "SDH"),
+)
+
+# Audio que nunca es el principal ni un idioma del release.
+SECUNDARIAS = {"Comentarios", "Audiodescripción"}
+
+
+def cualificadores(nombre: Optional[str], banderas: Optional[dict] = None) -> list[str]:
+    """Comentarios, Audiodescripción o SDH de una pista, por su bandera o por su nombre."""
+    return [etiqueta for bandera, patron, etiqueta in _CUALIFICADORES
+            if (banderas or {}).get(bandera) or patron.search(nombre or "")]
 
 
 def _codigo(texto: str) -> str:

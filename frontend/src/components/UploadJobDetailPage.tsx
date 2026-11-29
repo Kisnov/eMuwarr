@@ -460,7 +460,7 @@ export function UploadJobDetailPage({ job, onBack, onStart, onRetry, onCancel, o
   job: UploadJob
   onBack: () => void
   onStart: (job: UploadJob) => void
-  onRetry: (job: UploadJob, desdeElPrincipio?: boolean) => void
+  onRetry: (job: UploadJob, desdeElPrincipio?: boolean, subirIgualmente?: boolean) => void
   onCancel: (jobId: number) => void
   onDelete: (job: UploadJob) => void
   onOpenLibraryItem?: (id: number) => void

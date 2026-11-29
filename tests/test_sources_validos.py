@@ -1,7 +1,7 @@
 """Todo source que se guarde tiene que existir en eMuwarez.
 
 Radarr y Sonarr traducen su nombre de calidad ("Bluray-1080p") a un source
-nuestro, cada uno con su propia función. Ninguna comprobaba que el resultado
+nuestro con la misma función (arr_base). No comprobaba que el resultado
 existiera en el vocabulario del tracker: una película con calidad DVD acababa
 guardada con source "DVD", que en eMuwarez no existe (allí es "SD").
 

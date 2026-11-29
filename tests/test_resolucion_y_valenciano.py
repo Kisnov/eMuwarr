@@ -90,7 +90,7 @@ def test_el_valenciano_llega_al_nombre_del_torrent():
     ("ca-valencia", "VAL"),   # daba "CA-"
     ("pt-br", "POR"),         # daba "PT-"
     ("es-419", "LAT"),        # daba "ES-"
-    ("zh-hans", "ZH"),        # daba "ZH-"
+    ("zh-hans", "CHI"),       # daba "ZH-"
 ])
 def test_un_codigo_regional_no_sale_troceado(codigo, esperado):
     """Lo desconocido se recortaba a tres letras sobre la cadena ENTERA, así

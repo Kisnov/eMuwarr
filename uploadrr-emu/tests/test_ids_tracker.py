@@ -34,9 +34,12 @@ def test_sin_fichero_falla_con_la_ruta(carpeta):
         lambda t: json.dumps({**t, "types": [{"id": 4}]}),
         lambda t: json.dumps({**t, "types": [{"id": 4, "tokens": ["webdl"]}, {"id": 5, "tokens": ["webdl"]}]}),
         lambda t: json.dumps({**t, "defaults": {"categories": 0, "types": 0}}),
-        lambda t: json.dumps({**t, "search": {"resolution_groups": [["3", "4"]]}}),
+        lambda t: json.dumps({**t, "search": {"resolution_groups": [["3", "4"]], "category_groups": {}}}),
+        lambda t: json.dumps({**t, "search": {"resolution_groups": [[3, 4]], "category_groups": {"movie": ["1", "4"]}}}),
+        lambda t: json.dumps({**t, "search": {"resolution_groups": [[3, 4]]}}),
     ],
-    ids=["json-roto", "lista", "version", "sin-seccion", "id-texto", "sin-tokens", "token-repetido", "sin-defecto", "grupo-texto"],
+    ids=["json-roto", "lista", "version", "sin-seccion", "id-texto", "sin-tokens", "token-repetido", "sin-defecto",
+         "grupo-texto", "categoria-texto", "sin-categorias"],
 )
 def test_mal_formada_falla(carpeta, romper):
     (carpeta / "EMU.json").write_text(romper(TABLA), encoding="utf-8")

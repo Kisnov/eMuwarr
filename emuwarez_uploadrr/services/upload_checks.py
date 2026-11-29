@@ -47,8 +47,25 @@ def _set_checks_progress(item_id: int, *, checks: list[dict], done: bool = False
 # con 30 capítulos elegidos, preguntarle 30 veces a eMuwarez si está vivo no
 # aporta nada y multiplica por 30 la espera.
 CONTENT_CHECK_IDS = ("accesible", "season_pack", "idioma_audio", "capitulos_accesibles",
-                     "carpeta_subida", "renameable", "formato", "spanish", "tipo")
+                     "carpeta_subida", "renameable", "formato", "subible", "spanish", "tipo")
 ENVIRONMENT_CHECK_IDS = ("output", "qbittorrent", "imghosts", "emuwarez")
+
+
+def copia_no_subible_de(conn: sqlite3.Connection, item_id: int) -> tuple[Optional[str], Optional[str]]:
+    """reglas_tracker.copia_no_subible de un elemento; de una temporada, el primer capítulo con cada cosa."""
+    from .reglas_tracker import copia_no_subible
+    fila = conn.execute("SELECT item_type, quality, path FROM library_items WHERE id = ?", (item_id,)).fetchone()
+    if not fila:
+        return None, None
+    if fila["item_type"] != "season":
+        return copia_no_subible(fila["quality"], fila["path"])
+    motivo = aviso = None
+    for ep in conn.execute("SELECT episode_number, quality, path FROM library_items WHERE parent_id = ? AND "
+                           "item_type = 'episode' AND path IS NOT NULL ORDER BY episode_number", (item_id,)):
+        m, a = copia_no_subible(ep["quality"], ep["path"])
+        motivo = motivo or (m and f"Capítulo {ep['episode_number']}: {m}")
+        aviso = aviso or (a and f"Capítulo {ep['episode_number']}: {a}")
+    return motivo, aviso
 
 
 def _se_puede_leer(ruta: str | None) -> bool:
@@ -146,6 +163,15 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
                    "No se puede preparar la carpeta de subida", prueba["ok"],
                    f"{RAIZ_SUBIDAS} (enlace {prueba['tipo']})" if prueba["ok"] else prueba["error"] or "")
 
+    # Una calidad de Radarr/Sonarr que ningún tracker acepta bloquea; una marca en el nombre del archivo solo avisa.
+    def subible() -> bool:
+        motivo, aviso = copia_no_subible_de(conn, item_id)
+        if aviso and not motivo:
+            add_skip("subible", "Revisa la copia antes de subirla", aviso)
+            return True
+        return add("subible", "El tipo de copia se puede subir", "Ningún tracker acepta este tipo de copia",
+                   not motivo, motivo or "")
+
     def done(complete: bool = False) -> dict:
         # Skips don't block: only a real failure (red) does. `complete` dice si
         # se llegó al final del grupo pedido — antes se deducía mirando que la
@@ -241,6 +267,8 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         if not add("formato", "El formato de los capítulos se puede subir",
                    "Hay capítulos en un formato que no se sube", not no_subibles, " ".join(no_subibles)):
             return done()
+        if not subible():
+            return done()
 
         # Y que se pueda enlazar en la carpeta de subidas. Es lo que se le
         # entrega a Uploadrr para que el torrent se llame como el release sin
@@ -318,6 +346,8 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         if not add("formato", "El formato del archivo se puede subir", "El formato del archivo no se puede subir",
                    not motivo, motivo or ""):
             return done()
+        if not subible():
+            return done()
 
         # 1c. Idiomas — las normas del tracker (services/reglas_tracker.py). eMuwarez: castellano en el audio o, si
         # no, en los subtítulos; sin MediaInfo leído no se puede confirmar y bloquea.
@@ -346,11 +376,15 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         from .uploadrr_contract import motivo_sin_tipo, tipo_de_subida
         donde = "elígelo en el resumen" if scope == "all" else "elige su Source en el asistente de subida"
         cual = f"Source «{formato}»" if formato else "sin Source"
-        sin_tipo = motivo_sin_tipo(tracker, formato)  # N.O.B.S y Milnueve no tienen «SD»
+        sin_tipo = motivo_sin_tipo(tracker, formato)
         if not tipo_de_subida(formato):
             fallo, mensaje = "No se sabe el tipo de la copia", f"No se sabe el tipo de esta copia ({cual}): {donde}"
         else:
-            fallo, mensaje = f"{obtener(tracker).nombre} no tiene este tipo", sin_tipo or formato
+            destino = obtener(tracker)
+            # N.O.B.S y Milnueve no tienen «SD»: allí va como «Encode», y se dice.
+            suyo = tipo_de_subida(formato, destino.uploadrr)
+            como = f"{formato} (en {destino.nombre} va como «{suyo.capitalize()}»)" if suyo != tipo_de_subida(formato) else formato
+            fallo, mensaje = f"{destino.nombre} no tiene este tipo", sin_tipo or como
         if not add("tipo", "Se sabe el tipo de la copia", fallo, bool(tipo_de_subida(formato)) and not sin_tipo, mensaje):
             return done()
 

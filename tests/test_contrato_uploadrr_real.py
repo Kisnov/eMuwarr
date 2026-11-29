@@ -84,6 +84,16 @@ def test_uploadrr_acepta_el_comando_de_la_app(parser_uploadrr, cambios):
     assert ns.dummy_path == [argv[0]]
 
 
+@pytest.mark.parametrize("tracker, tipo", [("EMU", "sd"), ("NOBS", "encode"), ("MNV", "encode")])
+def test_una_copia_sd_va_con_el_tipo_que_tiene_cada_tracker(parser_uploadrr, tracker, tipo):
+    """«SD» solo existe en eMuwarez: a N.O.B.S y Milnueve un DVDRip va como «Encode», que es un tipo que tienen."""
+    from emuwarez_uploadrr.integrations.emu import tiene_tipo
+    argv = _cmd(resolution="576p", release_format="SD", tracker=tracker)
+    assert argv[argv.index("-t") + 1] == tipo
+    assert tiene_tipo(tracker, tipo)
+    assert _parsear(parser_uploadrr, argv).manual_type == tipo
+
+
 def test_las_banderas_llegan_con_el_nombre_que_lee_uploadrr(parser_uploadrr):
     ns = _parsear(parser_uploadrr, _cmd(category="tv", resolution="480p", season=1, anonimo=True,
                                          personal_release=True, reanudar=True))
@@ -144,6 +154,20 @@ def test_la_descripcion_propia_llega_como_descfile_y_no_como_otro_video(parser_u
         args_uploadrr.enforce_global_only(ns, is_global=True, parser=parser_uploadrr)
         assert ns.descfile == str(descripcion)
     assert _parsear(parser_uploadrr, _cmd()).descfile is None
+
+
+def test_subir_igualmente_llega_como_skip_dupe_check_global(parser_uploadrr, args_uploadrr, tmp_path):
+    archivo = tmp_path / "Peli.2024.1080p.WEB-DL.mkv"
+    archivo.write_bytes(b"x")
+    for cambios in ({}, dict(category="tv", season=1, reanudar=True, eventos=str(tmp_path / "7.jsonl"))):
+        argv = _cmd(prepared_path=str(archivo), sin_buscar_duplicados=True, **cambios)
+        items, globales = args_uploadrr.group_args_by_path(argv)
+        # Es global en Uploadrr-EMU (GLOBAL_ARGS): por ítem, la rechaza con args_invalidos.
+        assert items == [([], str(archivo.resolve()))]
+        ns = parser_uploadrr.parse_args(globales)
+        args_uploadrr.enforce_global_only(ns, is_global=True, parser=parser_uploadrr)
+        assert ns.skip_dupe_check is True
+    assert _parsear(parser_uploadrr, _cmd()).skip_dupe_check is False
 
 
 def _choices(parser: argparse.ArgumentParser, opcion: str) -> set[str]:

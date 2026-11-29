@@ -1142,6 +1142,13 @@ class PasoSubida(BaseModel):
     subpasos: list[SubpasoSubida] = []
 
 
+class CandidatoDuplicado(BaseModel):
+    nombre: str
+    tamaño: int
+    # La ficha del torrent en el tracker, sin claves.
+    enlace: Optional[str] = None
+
+
 class UploadJobDetail(BaseModel):
     # Los grupos de release de lo que se sube (el de la copia, o los de todos los capítulos de una temporada).
     release_groups: list[str] = []
@@ -1246,6 +1253,9 @@ class UploadJobDetail(BaseModel):
     copia_de_job_id: Optional[int] = None
     # La descripción propia que lleva (BBCode), o None.
     descripcion: Optional[str] = None
+    # Si falló por duplicado: los torrents del tracker con los que chocó, el nombre más parecido primero (vacía si
+    # Uploadrr-EMU no los dijo). None si no falló por duplicado.
+    duplicados: Optional[list[CandidatoDuplicado]] = None
     # En eMuwarez, pendiente de que un moderador la apruebe (services/mis_torrents.py, pendiente_de_moderacion).
     pendiente_moderacion: bool = False
     # Read-only snapshots taken at apply time — the nomenclature field

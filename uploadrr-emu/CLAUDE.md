@@ -79,7 +79,8 @@ or report their errors unless they break an eMuwarez upload.
   write failure is logged once and never aborts. Every event has `v` (1), `ts` (ISO UTC) and `ev`, and never a secret.
   Events: `inicio`, `fase` (`clave`, `estado`, `pct`), `paso_hecho`, `subido` (`torrent_id`, `url`), `cliente`, `aviso`
   (`pack_incompleto`), `resultado`. Each item ends with exactly one `resultado` as its last line (`ok`, `codigo`, optional
-  `detalle`); the exit code does not change. No `resultado` at the end means the process died mid-run (a signal, a kill), and
+  `detalle`; a `duplicado` adds `candidatos`, at most 5 `{nombre, tamaño, enlace}` that `dupe_check` counted, best name
+  match first, `enlace` being the `/torrents/<id>` page: never `download_link`, which carries the rsskey); the exit code does not change. No `resultado` at the end means the process died mid-run (a signal, a kill), and
   an `ok: true` may come without a `subido` when the tracker gave no link: `subido`, when present, is authoritative. `subido` is also saved first as `meta["subido"] = {id, url}` (informative: a
   `--resume` inherits it, nothing in this repo acts on it). The schema is `contrato_eventos.json` (the app copies it and
   its presence means `--eventos` is supported); `src/utils/eventos.py` emits, `tests/golden/*.jsonl` and

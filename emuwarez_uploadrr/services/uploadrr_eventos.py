@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from ..database import db_path
+from ..integrations.base import url_sin_claves
 from .trackers import EMU
 from .upload_result_parser import texto_aviso_pack
 
@@ -266,9 +267,29 @@ def mensaje_de_fallo(resultado: dict, nombre: str = EMU.nombre, tk: str = "") ->
     return texto
 
 
+def candidatos_de_duplicado(resultado: dict | None) -> list[dict] | None:
+    """Los torrents del tracker con los que chocó un `resultado` `duplicado` (`candidatos`), sin lo que no se entiende;
+    vacía si no los trae (es opcional). None si no es un duplicado."""
+    if not resultado or resultado.get("codigo") != "duplicado":
+        return None
+    validos = []
+    for c in (resultado.get("candidatos") if isinstance(resultado.get("candidatos"), list) else [])[:5]:
+        if not isinstance(c, dict) or not isinstance(c.get("nombre"), str) or type(c.get("tamaño")) is not int:
+            continue
+        enlace = c.get("enlace")
+        # Solo una ficha http(s), y sin claves aunque el tracker las pusiera en la URL; una URL rota se queda sin enlace.
+        try:
+            enlace = url_sin_claves(enlace) if isinstance(enlace, str) and enlace.startswith(("https://", "http://")) else None
+        except ValueError:
+            enlace = None
+        validos.append({"nombre": c["nombre"], "tamaño": c["tamaño"], "enlace": enlace})
+    return validos
+
+
 def clasificar_con_eventos(estado: EstadoEventos, returncode: int | None, nombre: str = EMU.nombre,
                            tk: str = "") -> dict:
-    """El veredicto de una ejecución con eventos, con las claves de `classify_upload_result` más `torrent_subido`.
+    """El veredicto de una ejecución con eventos, con las claves de `classify_upload_result` más `torrent_subido` y
+    `duplicados` (candidatos_de_duplicado).
 
     `resultado.ok` y el código de salida tienen que estar de acuerdo para que sea una subida buena; en cualquier
     otro caso es fallida y el mensaje dice cuál es el desacuerdo. `subido`, si llegó, se conserva siempre."""
@@ -296,6 +317,7 @@ def clasificar_con_eventos(estado: EstadoEventos, returncode: int | None, nombre
         "error_summary": error,
         "exit_code": returncode,
         "season_pack_warning": estado.aviso_pack,
+        "duplicados": candidatos_de_duplicado(r),
     }
 
 

@@ -98,6 +98,8 @@ def test_un_duplicado_por_eventos_falla_como_duplicado_sin_id(ruta):
     assert veredicto["result_url"] is None and veredicto["torrent_id"] is None
     assert "duplic" in veredicto["error_summary"].lower() and "Potential duplicate on" in veredicto["error_summary"]
     assert ficha_de_estado(estado) == {}
+    # Con qué torrent chocó: su ficha, sin el rsskey de `download_link`.
+    assert [c["enlace"] for c in veredicto["duplicados"]] == ["https://emu-warez.com/torrents/1"]
 
 
 # ---------------------------------------------------------------------------

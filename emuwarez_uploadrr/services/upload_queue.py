@@ -168,6 +168,7 @@ def _insert_and_start_queued_job(
     tracker: str = trackers.POR_DEFECTO,
     copia_de_job_id: int | None = None,
     descripcion: str | None = None,
+    subir_igualmente: bool = False,
 ) -> dict:
     """Shared by queue_upload_for_item() and queue_retry_for_job(): insert a
     fresh 'queued' row for `item` and start its pipeline right away.
@@ -217,6 +218,8 @@ def _insert_and_start_queued_job(
     y torrent reutiliza esta. Con él, la preparación no rehace nada: o es el mismo fichero, o falla (_paso_preparar).
 
     `descripcion` — la descripción propia (BBCode) escrita en el Resumen; Uploadrr-EMU la añade a la que genera.
+
+    `subir_igualmente` — «Subir igualmente» (queue_retry_for_job): Uploadrr-EMU no busca duplicados (`-sdc`).
     """
     motivo = trackers.motivo_para_no_subir(conn, tracker)
     if motivo:
@@ -269,8 +272,8 @@ def _insert_and_start_queued_job(
                 nomenclature_proposal_id, nomenclature_snapshot_json,
                 remux_overrides_json, remux_snapshot_json, season_overrides_json,
                 reutiliza_preparacion, lote_id, anonimo, personal_release, tracker, copia_de_job_id, descripcion,
-                created_at, updated_at
-            ) VALUES (?, ?, ?, ?, 'queued', 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                subir_igualmente, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, 'queued', 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 item["id"], request_item_id, request_title, request_url,
@@ -291,6 +294,7 @@ def _insert_and_start_queued_job(
                 tracker,
                 copia_de_job_id,
                 (descripcion or "").strip() or None,
+                int(subir_igualmente),
                 now_iso, now_iso,
             ),
         )
@@ -445,14 +449,16 @@ def queue_upload_for_item(
             conn.close()
 
 
-def queue_retry_for_job(original_job_id: int, conn=None, *, desde_el_principio: bool = False) -> dict:
+def queue_retry_for_job(original_job_id: int, conn=None, *, desde_el_principio: bool = False,
+                        subir_igualmente: bool = False) -> dict:
     """Re-queue a failed/cancelled job through the same flow a fresh "Subir a
     eMuwarez" click uses — no confirmation token, since this only ever creates a brand new job row
     (the original is never touched, same as the old confirmation-gated retry).
 
     Si la subida original se paró con los ficheros ya preparados (subida_pasos.reanudar_desde),
     el reintento reanuda desde ahí y reutiliza la preparación; con `desde_el_principio` lo
-    rehace todo."""
+    rehace todo. Con `subir_igualmente` («Subir igualmente», solo de una que falló por duplicado) el reintento se lanza
+    sin buscar duplicados; el siguiente reintento de ese vuelve a buscarlos."""
     own = conn is None
     conn = conn or connect()
     try:
@@ -463,6 +469,9 @@ def queue_retry_for_job(original_job_id: int, conn=None, *, desde_el_principio: 
             return {"status": "blocked", "errors": ["Job original no encontrado."], "job": None}
         if original.get("status") not in ("failed", "cancelled"):
             return {"status": "blocked", "errors": ["Solo se puede reintentar un job fallido o cancelado."], "job": None}
+        if subir_igualmente and not original.get("duplicados_json"):
+            return {"status": "blocked", "job": None,
+                    "errors": ["Solo se puede subir igualmente una subida que falló por duplicado."]}
         item_id = original.get("library_item_id")
         if not item_id:
             return {"status": "blocked", "errors": ["El job original no tiene un elemento de biblioteca asociado."], "job": None}
@@ -519,6 +528,7 @@ def queue_retry_for_job(original_job_id: int, conn=None, *, desde_el_principio: 
             tracker=original.get("tracker") or trackers.POR_DEFECTO,
             copia_de_job_id=original.get("copia_de_job_id"),
             descripcion=original.get("descripcion"),
+            subir_igualmente=subir_igualmente,
         )
     finally:
         if own:
@@ -789,6 +799,10 @@ def _check_generic_upload_preconditions(job_id: int, item_id: int, is_season: bo
     The remaining, path-dependent checks (file existence, prepared_path,
     command preview) still run later, unchanged, in _populate_ready()."""
     errors = _season_upload_preconditions(conn, _tracker_del_trabajo(job_id, conn))
+    # También aquí: «Subir también a…», un reintento o una automática no pasan por el asistente.
+    from .upload_checks import copia_no_subible_de
+    if motivo := copia_no_subible_de(conn, item_id)[0]:
+        errors.append(motivo)
     if not is_season:
         # La vigente, no la última guardada: una automática bloqueada con reglas
         # viejas (p. ej. UND, que antes bloqueaba) haría fallar cada intento.
@@ -961,7 +975,7 @@ def _populate_ready(job_id: int, item_id: int, conn, season_overrides: dict | No
         from .mkv_remux import idiomas_de_las_pistas
         from .reglas_tracker import reglas_para_subir
         # Con los idiomas del fichero preparado, que ya lleva los elegidos en «Ver pistas».
-        pistas = idiomas_de_las_pistas(preparado)
+        pistas = idiomas_de_las_pistas(preparado, solo_principales=True)
         if pistas:
             item = {**item, "audio_languages": " / ".join(dict.fromkeys(pistas))}
         reglas = reglas_para_subir(conn, item, tracker)
@@ -1320,6 +1334,27 @@ def _huella_de(ruta: str) -> dict | None:
     except (OSError, TypeError):
         return None
     return {"tamano": st.st_size, "mtime_ns": st.st_mtime_ns, "inodo": st.st_ino}
+
+
+def original_cambiado(conn, job: dict) -> bool:
+    """Si los originales de la biblioteca ya no son los que se prepararon para `job`: uno sustituido (otra huella) o, en
+    un pack, un capítulo de más o de menos. Sin huellas apuntadas (una subida de antes de noviembre de 2026), no se
+    sabe y no cuenta."""
+    from .path_mapping import resolve_local_path
+    try:
+        huellas = json.loads(job.get("huellas_preparacion_json") or "null")
+    except ValueError:
+        return False
+    if not isinstance(huellas, dict) or not job.get("library_item_id"):
+        return False
+    rutas = [r for (r,) in conn.execute(
+        "SELECT path FROM library_items WHERE path IS NOT NULL AND ((id = ? AND item_type != 'season') "
+        "OR (parent_id = ? AND item_type = 'episode'))", (job["library_item_id"], job["library_item_id"]))]
+    actuales = [_huella_de(resolve_local_path(r, conn=conn) or r) for r in rutas]
+    if any(h is None for h in huellas.values()):
+        return True
+    # Con repeticiones: dos capítulos pueden ser el mismo inodo, y sustituir uno no tiene que pasar por igual.
+    return sorted(sorted((h or {}).items()) for h in actuales) != sorted(sorted(h.items()) for h in huellas.values())
 
 
 def _motivo_no_reutilizable(job: dict, destino: str, ficheros: list, is_season: bool, conn) -> tuple[dict | None, str | None]:

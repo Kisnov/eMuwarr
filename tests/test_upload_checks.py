@@ -97,7 +97,7 @@ def test_all_green_when_everything_passes(db_conn, tmp_path, monkeypatch):
     iid = _movie_with_path(db_conn, str(f))
     r = uc.run_upload_checks(db_conn, iid)
     ids = [c["id"] for c in r["checks"]]
-    assert ids == ["accesible", "carpeta_subida", "renameable", "idioma_audio", "formato", "spanish", "tipo",
+    assert ids == ["accesible", "carpeta_subida", "renameable", "idioma_audio", "formato", "subible", "spanish", "tipo",
                    "output", "qbittorrent", "imghosts", "emuwarez"]
     # Un archivo de la biblioteca no se renombra: esa no bloquea.
     assert {c["id"]: c["status"] for c in r["checks"]}["renameable"] == "skip"
@@ -370,14 +370,25 @@ def test_el_source_elegido_en_el_asistente_desbloquea(db_conn, tmp_path):
 
 
 @pytest.mark.parametrize("tracker, nombre", [("nobs", "N.O.B.S"), ("mnv", "Milnueve")])
-def test_un_tipo_que_el_tracker_no_tiene_bloquea(db_conn, tmp_path, tracker, nombre):
+def test_una_copia_sd_pasa_en_un_tracker_sin_ese_tipo_y_dice_como_va(db_conn, tmp_path, tracker, nombre):
     f = tmp_path / "movie.mkv"; f.write_bytes(b"x")
     iid = _movie_with_path(db_conn, str(f), source="SD")
+    assert _tipo(uc.run_upload_checks(db_conn, iid, scope="content"))["message"] == "SD"  # eMuwarez sí lo tiene
+    tipo = _tipo(uc.run_upload_checks(db_conn, iid, scope="content", tracker=tracker))
+    assert (tipo["status"], tipo["message"]) == ("ok", f"SD (en {nombre} va como «Encode»)")
+
+
+@pytest.mark.parametrize("tracker, nombre", [("nobs", "N.O.B.S"), ("mnv", "Milnueve")])
+def test_un_tipo_que_el_tracker_no_tiene_ni_sustituye_bloquea(db_conn, tmp_path, tracker, nombre, monkeypatch):
+    from emuwarez_uploadrr.integrations import emu
+    monkeypatch.setattr(emu, "tiene_tipo", lambda t, tipo: t == "EMU" or tipo != "hdtv")
+    f = tmp_path / "movie.mkv"; f.write_bytes(b"x")
+    iid = _movie_with_path(db_conn, str(f), source="HDTV")
     assert _tipo(uc.run_upload_checks(db_conn, iid, scope="content"))["status"] == "ok"  # eMuwarez sí lo tiene
     r = uc.run_upload_checks(db_conn, iid, scope="content", tracker=tracker)
     assert r["ready"] is False
     assert _tipo(r) == {"id": "tipo", "label": f"{nombre} no tiene este tipo", "status": "fail",
-                        "message": f"{nombre} no tiene el tipo «SD»: esta copia no se puede subir ahí"}
+                        "message": f"{nombre} no tiene el tipo «HDTV»: esta copia no se puede subir ahí"}
     assert _tipo(uc.run_upload_checks(db_conn, iid, scope="content", tracker=tracker,
                                       ajustes={"source": "WEB-DL"}))["status"] == "ok"
 

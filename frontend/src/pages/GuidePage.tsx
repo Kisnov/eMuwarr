@@ -129,7 +129,6 @@ const LANGUAGE_ROWS: [string, string][] = [
   ['V.O. ENG + ESP con códecs iguales', 'DUAL'],
   ['2 o 3 idiomas (ej. ESP+ITA)', 'ESP-ITA'],
   ['4 idiomas o más', 'MULTI'],
-  ['Comentarios del director', 'ENG-COM'],
 ]
 
 const AUDIO_CODEC_ROWS: [string, string][] = [
@@ -189,7 +188,7 @@ const CHANNEL_ROWS: [string, string][] = [
 ]
 
 const EXAMPLES = [
-  'Hora punta 1998 1080p BluRay x264 ESP DD 5.1 ENG DTS ES 5.1 ENG-COM DD 2.0 SUBS-EMUWAREZ',
+  'Hora punta 1998 1080p BluRay x264 ESP DD 5.1 ENG DTS ES 5.1 SUBS-EMUWAREZ',
   'La trama fenicia 2025 1080p MA WEB-DL x264 ESP DD+ 5.1 ENG DD+ Atmos 5.1 SUBS-EMUWAREZ',
   'Brave - Indomable 2012 2160p 4K UHD AV1 MULTI DD 5.1 SUBS - EMUWAREZ',
   'La trama fenicia 2025 2160p 4K UHD MA WEB-DL DV HDR HEVC ESP DD+ 5.1 ENG DD+ Atmos 5.1 SUBS-EMUWAREZ',
@@ -276,6 +275,7 @@ function TechSpecsContent() {
       <TwoColTable head={['MediaInfo', 'Nombre']} rows={HDR_ROWS} />
 
       <h3 className="guia-subtitulo">Idioma de audio</h3>
+      <p className="guia-nota">Las pistas de comentarios y de audiodescripción no salen en el nombre.</p>
       <TwoColTable head={['MediaInfo', 'Nombre']} rows={LANGUAGE_ROWS} />
 
       <h3 className="guia-subtitulo">Códec de audio</h3>
