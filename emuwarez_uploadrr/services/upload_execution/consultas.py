@@ -332,6 +332,7 @@ def build_uploadrr_execution_command(job: dict, conn=None, *, solo_cliente: str 
                 # La guardó upload_queue._populate_ready con sus normas (reglas_tracker); eMuwarez nunca la lleva.
                 variante=None if tracker_del_trabajo(job).id == trackers.EMU.id else cmd_data.get("variante"),
                 descripcion=descripcion,
+                sin_buscar_duplicados=bool(job.get("subir_igualmente")),
             )
             executable = full_argv[0]
             args = full_argv[1:]
@@ -359,6 +360,7 @@ def build_uploadrr_execution_command(job: dict, conn=None, *, solo_cliente: str 
             "config": config,
             "descripcion": descripcion,
             "descripcion_texto": descripcion_texto if descripcion else None,
+            "subir_igualmente": bool(job.get("subir_igualmente")),
         }
     finally:
         if own:

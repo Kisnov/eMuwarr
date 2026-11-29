@@ -78,6 +78,35 @@ def test_un_duplicado_encontrado_no_se_sube(tracker, entorno, capsys):
     assert tracker.calls("POST", UPLOAD) == []
 
 
+def test_un_duplicado_deja_los_candidatos_con_su_ficha_y_sin_clave(tracker, entorno):
+    # Siete que cuentan como duplicado (mismo tamaño ± 30 %) y uno que no (otro tamaño): van cinco, el más parecido primero.
+    parecidos = [item(f"Peli {'x' * n} 1080p WEB-DL", SIZE, download_link=download_url(tracker)) for n in range(1, 8)]
+    for n, entrada in enumerate(parecidos, 10):
+        entrada["id"] = n
+    lejos = {"id": 99, "attributes": {"name": "Peli 1080p WEB-DL", "size": SIZE * 3}}
+    tracker.routes[("GET", SEARCH)] = lambda q: (200, {"data": [*reversed(parecidos), lejos], "links": {"next": None}})
+
+    ok, _ = _comprobar(entorno)
+
+    assert ok == {"EMU": False}
+    candidatos = entorno[0]["candidatos_duplicado"]
+    assert [c["nombre"] for c in candidatos] == [f"Peli {'x' * n} 1080p WEB-DL" for n in range(1, 6)]
+    assert candidatos[0] == {"nombre": "Peli x 1080p WEB-DL", "tamaño": SIZE, "enlace": f"{tracker.url}/torrents/10"}
+    assert not any("rsskey" in c["enlace"] or TOKEN in c["enlace"] for c in candidatos)
+
+
+def test_sin_comprobar_duplicados_no_se_busca_y_se_puede_subir(tracker, entorno, capsys):
+    tracker.routes[("GET", SEARCH)] = lambda q: (200, {"data": [item(NAME, SIZE)], "links": {"next": None}})
+    entorno[0]["skip_dupe_check"] = True  # -sdc: «Subir igualmente» en eMuwarr
+
+    ok, skipped = _comprobar(entorno)
+
+    assert ok == {"EMU": True} and skipped == []
+    assert tracker.calls("GET", SEARCH) == []
+    assert "Skipping dupe check" in capsys.readouterr().out
+    assert "candidatos_duplicado" not in entorno[0]
+
+
 def test_una_busqueda_que_falla_no_se_toma_por_sin_duplicados(tracker, entorno, capsys):
     tracker.routes[("GET", SEARCH)] = lambda q: (500, b"error")
 

@@ -245,6 +245,7 @@ def build_uploadrr_emu_command(
     tracker: str = "EMU",
     variante: Optional[str] = None,
     descripcion: Optional[str] = None,
+    sin_buscar_duplicados: bool = False,
 ) -> list[str]:
     """Build the real Uploadrr-EMU argv. Always a list[str], never a shell string.
 
@@ -280,6 +281,8 @@ def build_uploadrr_emu_command(
     `descripcion` (la ruta del fichero con la descripción propia de la subida) añade `-df <ruta absoluta>`: Uploadrr-EMU
     la pone tras el tráiler y antes de las capturas y la firma.
 
+    `sin_buscar_duplicados` añade `-sdc`: «Subir igualmente» de una subida que falló por duplicado. Es global.
+
     Only accepts prepared_path (or applied_path passed as prepared_path by
     the caller) — there is intentionally no source_path parameter, so the
     original library file can never be passed to this builder by mistake.
@@ -312,6 +315,8 @@ def build_uploadrr_emu_command(
     # solo vídeo por ese fichero y el torrent se llama como él, no como el release.
     if season is not None and season != "" and (episode is None or episode == ""):
         cmd.append("-fd")
+    if sin_buscar_duplicados:
+        cmd.append("-sdc")
     if anonimo:
         cmd.append("-a")
     if personal_release:

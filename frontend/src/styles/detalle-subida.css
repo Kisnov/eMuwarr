@@ -96,6 +96,11 @@ a.btn.dsub-sin-subrayado { text-decoration: none; }
   border: 1px solid color-mix(in srgb, var(--dsub-tono) 28%, transparent);
 }
 .badge.dsub-estado-seeding { font-size: 0.79rem; letter-spacing: 0; }
+/* Los torrents del tracker con los que chocó una subida fallida por duplicado. */
+.dsub-duplicados { margin-top: 10px; font-size: 13.5px; line-height: 1.45; }
+.dsub-duplicados ul { margin: 4px 0 0; padding-left: 18px; }
+.dsub-duplicados li { overflow-wrap: anywhere; }
+.dsub-duplicado-tamano { margin-left: 8px; color: var(--text-secondary); white-space: nowrap; }
 .dsub-acciones { display: flex; flex-wrap: wrap; gap: 8px; }
 .dsub-progreso-global { max-width: 420px; }
 .dsub-datos {

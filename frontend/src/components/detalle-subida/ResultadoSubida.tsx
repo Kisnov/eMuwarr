@@ -3,7 +3,7 @@ import type { SeedingEstado } from '../../hooks/useSeeding'
 import { estadoVisible } from '../../utils/estadoDeSubida'
 import { ChipPendienteModeracion } from '../ChipPendienteModeracion'
 import { opcionesDeReintento } from '../../utils/pasosSubida'
-import { formatDateTimeSeconds } from '../../utils/format'
+import { formatBytes, formatDateTimeSeconds } from '../../utils/format'
 import { formatElapsed } from '../../utils/uploadStatus'
 import { InfoIcon } from '../InfoIcon'
 import { PeticionDeSubida } from '../PeticionDeSubida'
@@ -68,7 +68,7 @@ export function ResultadoSubida({ job, seeding, retryError, pasos, onStart, onRe
   // Los pasos de la subida (el recorrido): van dentro del recuadro, bajo el estado, mientras no esté completada.
   pasos?: React.ReactNode
   onStart: (job: UploadJob) => void
-  onRetry: (job: UploadJob, desdeElPrincipio?: boolean) => void
+  onRetry: (job: UploadJob, desdeElPrincipio?: boolean, subirIgualmente?: boolean) => void
   onCancel: (jobId: number) => void
   onDelete: (job: UploadJob) => void
   onOpenLibraryItem?: (id: number) => void
@@ -86,6 +86,8 @@ export function ResultadoSubida({ job, seeding, retryError, pasos, onStart, onRe
   const sinDatos = terminada ? 'Sin datos' : null
   const globalPct = job.progress?.global_pct ?? 0
   const reintentos = job.retry_count ?? 0
+  const duplicados = job.duplicados
+  const tracker = job.tracker_nombre || 'eMuwarez'
 
   return (
     <section className={`detail-card dsub-resultado dsub-tono-${estado.tono}`} aria-label="Resultado de la subida">
@@ -105,6 +107,19 @@ export function ResultadoSubida({ job, seeding, retryError, pasos, onStart, onRe
             {estado.motivo && <p className="dsub-estado-motivo">{estado.motivo}</p>}
           </div>
           {estado.transcurrido && <p className="dsub-estado-resumen">{estado.transcurrido}</p>}
+          {duplicados && duplicados.length > 0 && (
+            <div className="dsub-duplicados">
+              <p>Coincide con {duplicados.length === 1 ? 'este torrent' : 'estos torrents'} de {tracker}:</p>
+              <ul>
+                {duplicados.map((c, i) => (
+                  <li key={i}>
+                    {c.enlace ? <a className="hover-link" href={c.enlace} target="_blank" rel="noreferrer">{c.nombre}</a> : c.nombre}
+                    <span className="dsub-duplicado-tamano">{formatBytes(c.tamaño)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       </div>
       {enMarcha && (
@@ -131,6 +146,12 @@ export function ResultadoSubida({ job, seeding, retryError, pasos, onStart, onRe
             <RetryButtonIcon /> {o.etiqueta}
           </button>
         ))}
+        {duplicados && (
+          <button className="btn btn-secondary btn-sm" onClick={() => onRetry(job, false, true)}
+            title={`Vuelve a subirla sin buscar duplicados en ${tracker}: solo si no es el mismo torrent que los de arriba`}>
+            <UploadButtonIcon /> Subir igualmente
+          </button>
+        )}
         {job.result_url && (
           <a className="btn btn-primary btn-sm dsub-sin-subrayado" href={job.result_url} target="_blank" rel="noreferrer">
             <ExternalLinkButtonIcon /> Ver en {job.tracker_nombre || 'eMuwarez'}
