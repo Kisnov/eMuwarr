@@ -24,6 +24,7 @@ import sqlite3
 from ..database import rows_to_dicts
 from . import emu_catalog, seeding_qbit, trackers
 from .lotes import MAX_ELEMENTOS_LOTE, nuevo_lote_id
+from .mkv_remux import idiomas_elegidos, idiomas_por_posicion
 from .reglas_tracker import reglas_para_subir
 from .upload_execution.consultas import tracker_del_trabajo
 
@@ -105,9 +106,10 @@ def _motivo_catalogo(conn: sqlite3.Connection, job: dict, tracker_id: str) -> st
     return None
 
 
-def _motivo_reglas(conn: sqlite3.Connection, job: dict, tracker_id: str) -> str | None:
+def _motivo_reglas(conn: sqlite3.Connection, job: dict, tracker_id: str, *, sin_leer: bool = False) -> str | None:
     """Si `tracker_id` no admite lo de `job` por sus normas, por qué: lo mismo que se mira al encolar la copia
-    (upload_queue._insert_and_start_queued_job), sin red."""
+    (upload_queue._insert_and_start_queued_job), sin red. `sin_leer`: con idiomas elegidos en «Ver pistas» las normas
+    releen el vídeo, y entonces no se miran (None): se verá al encolar."""
     item = conn.execute("SELECT * FROM library_items WHERE id = ?", (job["library_item_id"],)).fetchone()
     if not item:
         return None
@@ -118,8 +120,10 @@ def _motivo_reglas(conn: sqlite3.Connection, job: dict, tracker_id: str) -> str 
         except ValueError:
             return {}
 
-    reglas = reglas_para_subir(conn, dict(item), tracker_id, overrides=elegido("remux_overrides_json") or None,
-                               idiomas=elegido("season_overrides_json").get("idiomas"))
+    overrides, idiomas = elegido("remux_overrides_json") or None, elegido("season_overrides_json").get("idiomas")
+    if sin_leer and (idiomas_elegidos(overrides) or idiomas_por_posicion(idiomas)):
+        return None
+    reglas = reglas_para_subir(conn, dict(item), tracker_id, overrides=overrides, idiomas=idiomas)
     return None if reglas.permitido else reglas.motivo
 
 
@@ -134,10 +138,11 @@ _SIN_ACLARAR = ("mixto", "sin-comparar")
 
 
 def _repartir(conn: sqlite3.Connection, job: dict, posibles: list[trackers.Tracker],
-              existentes: dict[tuple[int, str], int]) -> tuple[list[trackers.Tracker], list[dict]]:
+              existentes: dict[tuple[int, str], int], *, sin_leer: bool = False,
+              ) -> tuple[list[trackers.Tracker], list[dict]]:
     """De `posibles`, a cuáles se puede subir también `job`, y una nota `{tracker, tipo, texto}` por cada uno que ya
     lo tiene (`ya_lo_tiene`), que no lo admite por sus normas (`no_admite`) o que tiene algo que la copia no mejora
-    con claridad (`revisar`: ese sí se ofrece)."""
+    con claridad (`revisar`: ese sí se ofrece). `sin_leer`: sin releer ningún vídeo (_motivo_reglas)."""
     libres, notas = [], []
     for t in posibles:
         if _motivo_destino(conn, job, t.id, existentes) is not None:
@@ -146,7 +151,7 @@ def _repartir(conn: sqlite3.Connection, job: dict, posibles: list[trackers.Track
         if conclusion.get("ya_lo_tiene"):
             notas.append({"tracker": t.id, "tipo": "ya_lo_tiene", "texto": emu_catalog.motivo_ya_lo_tiene(t)})
             continue
-        motivo = _motivo_reglas(conn, job, t.id)
+        motivo = _motivo_reglas(conn, job, t.id, sin_leer=sin_leer)
         if motivo:
             notas.append({"tracker": t.id, "tipo": "no_admite", "texto": f"No va a {t.nombre}: {motivo}"})
             continue
@@ -189,7 +194,8 @@ def candidatas(conn: sqlite3.Connection) -> list[dict]:
         if job["library_item_id"] in vistos or _motivo_fuente(job) is not None:
             continue
         vistos.add(job["library_item_id"])
-        libres, notas = _repartir(conn, job, posibles, existentes)
+        # La lista se pide a menudo y son muchas: sin releer vídeos.
+        libres, notas = _repartir(conn, job, posibles, existentes, sin_leer=True)
         if libres:
             salida.append({"job": job, "origen": tracker_del_trabajo(job), "trackers": libres, "notas": notas,
                            "calidad": _calidad(job)})

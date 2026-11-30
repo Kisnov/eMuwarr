@@ -343,6 +343,18 @@ def test_lo_que_un_tracker_no_admite_no_se_ofrece_y_dice_por_que(db_conn, tmp_pa
     assert st.candidatas(db_conn) == []
 
 
+def test_la_lista_no_relee_el_video_de_la_que_lleva_idiomas_elegidos(db_conn, monkeypatch, tmp_path):
+    _clave(db_conn, "nobs")
+    elegidos = {"1": {"new_name": None, "default_after": None, "language": "spa"}}
+    _emu_completada(db_conn, tmp_path, remux_overrides_json=json.dumps(elegidos))
+    leidas = []
+    monkeypatch.setattr("emuwarez_uploadrr.services.mkv_remux.read_tracks_json",
+                        lambda ruta: leidas.append(ruta) or {"ok": False})
+
+    [fila] = st.candidatas(db_conn)
+    assert [t.id for t in fila["trackers"]] == ["nobs"] and leidas == []
+
+
 def test_si_no_esta_claro_que_mejore_lo_que_hay_se_ofrece_para_revisar(db_conn, tmp_path):
     _clave(db_conn, "nobs")
     iid, emu, _ruta = _emu_completada(db_conn, tmp_path)

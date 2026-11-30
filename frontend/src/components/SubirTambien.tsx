@@ -122,6 +122,13 @@ export function SubirTambienModal({ inicial, onClose, onEncolado }: {
     return nuevo
   }
   const subidas = datos?.subidas ?? []
+  // Al cambiar los trackers, lo marcado que pasa a ser de revisar se desmarca: se confirma otra vez a mano.
+  const cambiarTracker = (id: string) => {
+    const nuevos = alternar(trackers, id)
+    const pasanARevisar = subidas.filter(s => !hayQueRevisar(s, trackers) && hayQueRevisar(s, nuevos)).map(s => s.job_id)
+    setTrackers(nuevos)
+    setElegidas(e => new Set([...e].filter(j => !pasanARevisar.includes(j))))
+  }
   const visibles = filtrar(subidas, busca, faltaEn)
   const grupos = agrupar(visibles)
   // Lo que marca «Marcar todas» o la casilla de una serie: lo que revisar se marca una a una.
@@ -211,7 +218,7 @@ export function SubirTambienModal({ inicial, onClose, onEncolado }: {
                 {datos.trackers.map(t => (
                   <label key={t.id}>
                     <input type="checkbox" checked={trackers.has(t.id)} disabled={!!enviando}
-                      onChange={() => setTrackers(c => alternar(c, t.id))} />
+                      onChange={() => cambiarTracker(t.id)} />
                     {' '}{t.nombre}
                   </label>
                 ))}

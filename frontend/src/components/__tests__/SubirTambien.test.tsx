@@ -172,6 +172,22 @@ describe('SubirTambienModal', () => {
     expect(subirTambien).toHaveBeenCalledWith([1, 2], ['emu', 'nobs'])
   })
 
+  it('marcar un tracker desmarca las que con él pasan a ser de revisar', async () => {
+    vi.mocked(getSubirTambien).mockResolvedValue({ trackers: [EMU, NOBS, MNV], subidas: [
+      subida(1, 'Peli A', { trackers: [NOBS, MNV] }),
+      subida(2, 'Peli B', { trackers: [NOBS, MNV], notas: [{ tracker: 'mnv', tipo: 'revisar', texto: 'En Milnueve: no es un trump claro.' }] }),
+    ] })
+    await montar(<SubirTambienModal onClose={() => {}} onEncolado={() => {}} />)
+    await esperar(() => texto().includes('Peli B'))
+    await pulsar(casilla('Milnueve'))
+    await pulsar(marcarTodas())
+    expect([casillaDe('Peli A').checked, casillaDe('Peli B').checked]).toEqual([true, true])
+
+    await pulsar(casilla('Milnueve'))
+
+    expect([casillaDe('Peli A').checked, casillaDe('Peli B').checked]).toEqual([true, false])
+  })
+
   it('las temporadas de una serie van juntas, con una casilla para todas; buscar deja solo lo que coincide', async () => {
     const deSerie = { item_type: 'season', serie_id: 7, serie_titulo: 'La Serie' }
     vi.mocked(getSubirTambien).mockResolvedValue({ trackers: [EMU, NOBS], subidas: [
