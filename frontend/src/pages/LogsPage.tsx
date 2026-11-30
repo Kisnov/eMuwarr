@@ -1,5 +1,5 @@
 import { memo, useState, useEffect, useCallback, useMemo, useRef } from 'react'
-import { getLogs, type LogEntry } from '../api/logs'
+import { getLogs, getNivelDeRegistro, ponerDebug, type LogEntry } from '../api/logs'
 import { EmptyState } from '../components/EmptyState'
 import { useSeccionVisible } from '../context/SeccionVisible'
 import { IconoDocumento } from '../components/Iconos'
@@ -230,6 +230,7 @@ export function LogsPage() {
           <h1 className="page-title">Logs</h1>
           <div className="page-subtitle">Todo lo que hace la aplicación (peticiones HTTP, sincronizaciones, subidas, errores…)</div>
         </div>
+        <NivelDebug />
       </div>
 
       <div className="lg-barra" role="search">
@@ -307,6 +308,49 @@ export function LogsPage() {
           </div>
         )}
       </div>
+    </div>
+  )
+}
+
+// DEBUG desde la web durante una hora, para reproducir un fallo; se relee al volver a Logs y cuando vence.
+function NivelDebug() {
+  const [hasta, setHasta] = useState<string | null | undefined>(undefined)
+  const [error, setError] = useState<string | null>(null)
+  const visible = useSeccionVisible()
+  const leer = useCallback(() => { getNivelDeRegistro().then(n => setHasta(n.debug_hasta), () => setHasta(null)) }, [])
+  useEffect(() => { if (visible) leer() }, [visible, leer])
+  useEffect(() => {
+    if (!hasta) return
+    const t = setTimeout(leer, Math.max(0, new Date(hasta).getTime() - Date.now()) + 1000)
+    return () => clearTimeout(t)
+  }, [hasta, leer])
+
+  async function cambiar(debug: boolean) {
+    setError(null)
+    try {
+      setHasta((await ponerDebug(debug)).debug_hasta)
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  if (hasta === undefined) return null
+  return (
+    <div className="lg-debug">
+      {hasta ? (
+        <>
+          <span className="lg-debug__estado" role="status">
+            DEBUG hasta las {new Date(hasta).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}
+          </span>
+          <button className="btn btn-secondary btn-sm" type="button" onClick={() => cambiar(false)}>Volver a INFO</button>
+        </>
+      ) : (
+        <button className="btn btn-secondary btn-sm" type="button" onClick={() => cambiar(true)}
+                title="Durante una hora el registro guarda también el detalle (DEBUG); después vuelve solo a INFO">
+          DEBUG durante 1 h
+        </button>
+      )}
+      {error && <span className="lg-debug__error" role="alert">{error}</span>}
     </div>
   )
 }

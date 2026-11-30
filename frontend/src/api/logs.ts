@@ -26,3 +26,15 @@ export function getLogs(params: { limit?: number; level?: string; search?: strin
   const q = qs.toString()
   return api.get<LogsResponse>(`/logs${q ? `?${q}` : ''}`)
 }
+
+/** Hasta cuándo (ISO, UTC) está el registro en DEBUG; null es INFO. */
+export interface NivelDeRegistro { debug_hasta: string | null }
+
+export function getNivelDeRegistro(): Promise<NivelDeRegistro> {
+  return api.get<NivelDeRegistro>('/logs/nivel')
+}
+
+// DEBUG una hora y luego INFO solo; `false` vuelve a INFO ya.
+export function ponerDebug(debug: boolean): Promise<NivelDeRegistro> {
+  return api.put<NivelDeRegistro>('/logs/nivel', { debug })
+}

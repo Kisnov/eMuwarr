@@ -1,4 +1,5 @@
 import { api, ApiClientError, clearToken, getToken } from './client'
+import { guardarArchivo } from '../utils/descargar'
 
 export interface MaintenanceStatus {
   ok: boolean
@@ -122,14 +123,7 @@ async function peticionDeArchivo(
 
 export async function downloadBackup(name: string): Promise<void> {
   const resp = await peticionDeArchivo(`/maintenance/backups/${encodeURIComponent(name)}/download`, { method: 'GET' })
-  const url = URL.createObjectURL(await resp.blob())
-  const enlace = document.createElement('a')
-  enlace.href = url
-  enlace.download = name
-  document.body.appendChild(enlace)
-  enlace.click()
-  enlace.remove()
-  URL.revokeObjectURL(url)
+  guardarArchivo(await resp.blob(), name)
 }
 
 export async function uploadBackup(file: File): Promise<{ ok: boolean; name: string; size_bytes: number }> {
@@ -206,4 +200,11 @@ export interface DiagnosticoRuntime {
 // Las comprobaciones de `web doctor`: carpetas, base, Uploadrr-EMU, claves, instancias y herramientas.
 export function getDiagnosticoRuntime(): Promise<DiagnosticoRuntime> {
   return api.get<DiagnosticoRuntime>('/runtime/diagnostics')
+}
+
+// El texto para pegar en un informe de fallo, sin claves; con `jobId`, también el final del registro de esa subida.
+export function getInformeDeFallo(opciones: { jobId?: number; ocultar: boolean }): Promise<string> {
+  const qs = new URLSearchParams({ ocultar: String(opciones.ocultar) })
+  if (opciones.jobId !== undefined) qs.set('job_id', String(opciones.jobId))
+  return api.get<string>(`/runtime/diagnostics/informe?${qs}`)
 }

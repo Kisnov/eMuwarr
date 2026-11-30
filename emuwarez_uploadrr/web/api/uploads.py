@@ -6,6 +6,7 @@ import os
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from fastapi.responses import PlainTextResponse
 
 from ...database import connect, db, init_db
 from ...services.library import content_display_title
@@ -658,6 +659,17 @@ def get_upload_logs(
         limit=limit,
         offset=offset,
     )
+
+
+@router.get("/uploads/{job_id}/logs/descarga", response_class=PlainTextResponse)
+def descargar_registro(job_id: int, ocultar: bool = False, current_user: dict = Depends(require_auth)):
+    """El registro entero como fichero de texto, sin claves; `ocultar` tapa también rutas, release y grupos."""
+    from ...services.informe_de_fallo import registro_de_subida
+    with _get_conn() as conn:
+        texto = registro_de_subida(conn, job_id, ocultar=ocultar)
+    if texto is None:
+        raise HTTPException(status_code=404, detail="Job no encontrado.")
+    return PlainTextResponse(texto, headers={"Content-Disposition": f'attachment; filename="subida-{job_id}.log"'})
 
 
 @router.get("/uploads/{job_id}/artifacts", response_model=UploadArtifactsResponse)

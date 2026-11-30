@@ -10,6 +10,7 @@ from __future__ import annotations
 import itertools
 import logging
 import sys
+import threading
 import time
 from collections import deque
 from logging.handlers import RotatingFileHandler
@@ -162,3 +163,42 @@ def setup_app_logging() -> None:
         logging.getLogger(name).setLevel(logging.WARNING)
 
     _configured = True
+
+
+# DEBUG desde la web, como mucho una hora: encendido sin querer, llenaría el registro para siempre.
+DEBUG_SEGUNDOS = 3600
+_debug: dict = {"hasta": None, "temporizador": None}
+_debug_cerrojo = threading.Lock()
+
+
+def _volver_a_info(temporizador: Optional[threading.Timer] = None) -> None:
+    """`temporizador`: el que vence; si ya no es el vigente (se volvió a encender), no apaga nada. Sin él, apaga ya."""
+    with _debug_cerrojo:
+        if temporizador is not None and temporizador is not _debug["temporizador"]:
+            return
+        if _debug["temporizador"]:
+            _debug["temporizador"].cancel()
+        _debug["hasta"] = None
+        _debug["temporizador"] = None
+        logging.getLogger().setLevel(logging.INFO)
+
+
+def poner_debug(activar: bool) -> Optional[float]:
+    """Enciende DEBUG durante DEBUG_SEGUNDOS (desde ahora, también si ya estaba) o lo apaga. Devuelve hasta cuándo (epoch)."""
+    if not activar:
+        _volver_a_info()
+        return None
+    with _debug_cerrojo:
+        if _debug["temporizador"]:
+            _debug["temporizador"].cancel()
+        temporizador = threading.Timer(DEBUG_SEGUNDOS, lambda: _volver_a_info(temporizador))
+        temporizador.daemon = True
+        temporizador.start()
+        _debug["temporizador"] = temporizador
+        _debug["hasta"] = time.time() + DEBUG_SEGUNDOS
+        logging.getLogger().setLevel(logging.DEBUG)
+        return _debug["hasta"]
+
+
+def debug_hasta() -> Optional[float]:
+    return _debug["hasta"]

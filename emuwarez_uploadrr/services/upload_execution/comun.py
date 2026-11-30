@@ -133,7 +133,7 @@ def redact_secrets(value: str, secrets: list[str]) -> str:
             result = result.replace(secret, "***REDACTED***")
     for pattern in _SECRET_PATTERNS:
         result = pattern.sub(r"\1***REDACTED***", result)
-    return tapar_claves(result)  # además: usuario:clave@ en URLs, cabeceras de autenticación, tokens de Telegram/Discord
+    return tapar_claves(result, *secrets)  # también citadas (%40…), usuario:clave@, cabeceras y tokens de bots
 
 
 def _get_db_conn():
@@ -176,4 +176,45 @@ def _collect_secrets(conn) -> list[str]:
     # Las de los hosts de imágenes también se stagean en el config.yaml del hijo.
     from ..settings import all_settings
     secrets += [v for k, v in all_settings(conn).items() if k.startswith("imghost.key.") and v]
-    return secrets
+    return secrets + _claves_del_config_de_uploadrr(conn)
+
+
+# Una línea `clave: valor` del config.yaml de Uploadrr-EMU; el valor, escalar entre comillas, mapa en línea o sin comillas.
+_LINEA = re.compile(r"""^(\s*)([\w-]+)\s*:\s*('(?:[^']|'')*'|"(?:[^"\\]|\\.)*"|\{.*\}|.*?)\s*(?:\s#.*)?$""")
+_NOMBRE_DE_CLAVE = re.compile(r"api_?key|password|pass_?key|token|secret", re.IGNORECASE)
+# Los ejemplos del config (`EMU_API_KEY`, `FL_Password`, `password`, «found under https://…») no son claves.
+_EJEMPLO = re.compile(r"[A-Za-z]+(?:_[A-Za-z]+)+|password|passkey|username|changeme|.*(?:://|[<>]).*", re.IGNORECASE)
+
+
+def _es_clave(nombre: str, valor, dentro_de_api_keys: bool) -> bool:
+    if isinstance(valor, int) and not isinstance(valor, bool):
+        valor = str(valor)  # `password: 12345678` es un entero para YAML
+    return (isinstance(valor, str) and len(valor) >= 8 and not _EJEMPLO.fullmatch(valor)
+            and (dentro_de_api_keys or bool(_NOMBRE_DE_CLAVE.search(nombre))))
+
+
+def _claves_del_config_de_uploadrr(conn) -> list[str]:
+    from ..uploadrr_config import default_uploadrr_config_path, read_config_lines
+    from ..uploadrr_contract import get_runtime_settings
+    from ..uploadrr_yaml import _leer_escalar, _leer_mapa_en_linea
+    try:
+        lineas = read_config_lines(default_uploadrr_config_path(get_runtime_settings(conn)["uploadrr_path"]))
+    except OSError:
+        return []
+    claves, sangria_api_keys = [], None
+    for linea in lineas:
+        m = _LINEA.match(linea)
+        if not m:
+            continue
+        sangria, nombre, texto = len(m.group(1)), m.group(2), m.group(3)
+        if sangria_api_keys is not None and sangria <= sangria_api_keys:
+            sangria_api_keys = None
+        dentro = sangria_api_keys is not None
+        if texto.startswith("{"):
+            mapa = _leer_mapa_en_linea(texto[1:-1]) or {}
+            claves += [str(v) for k, v in mapa.items() if _es_clave(k, v, dentro or nombre == "API_KEYS")]
+        elif nombre == "API_KEYS" and not texto:
+            sangria_api_keys = sangria
+        elif _es_clave(nombre, valor := _leer_escalar(texto), dentro):
+            claves.append(str(valor))
+    return claves

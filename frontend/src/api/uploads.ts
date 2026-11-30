@@ -1,4 +1,5 @@
 import { api } from './client'
+import { guardarArchivo } from '../utils/descargar'
 import type {
   UploadJob,
   UploadJobLogsResponse,
@@ -437,4 +438,10 @@ export interface UploadChecksProgress {
 // actually completes (the full run is ~30s of real network calls).
 export async function getUploadChecksProgress(itemId: number): Promise<UploadChecksProgress> {
   return api.get<UploadChecksProgress>(`/library/${itemId}/upload/checks/progress`)
+}
+
+// El registro entero de la subida como fichero de texto, sin claves (`ocultar`: tampoco rutas, release ni grupos).
+export async function descargarRegistro(jobId: number, ocultar: boolean): Promise<void> {
+  const texto = await api.get<string>(`/uploads/${jobId}/logs/descarga?ocultar=${ocultar}`)
+  guardarArchivo(new Blob([texto], { type: 'text/plain' }), `subida-${jobId}.log`)
 }

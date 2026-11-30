@@ -5,12 +5,12 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LogEntry } from '../../api/logs'
 
-vi.mock('../../api/logs', () => ({ getLogs: vi.fn() }))
+vi.mock('../../api/logs', () => ({ getLogs: vi.fn(), getNivelDeRegistro: vi.fn(), ponerDebug: vi.fn() }))
 // Sin la sección a la vista no corre el refresco de cada 3 segundos: solo se enciende en las pruebas del refresco.
 const seccion = vi.hoisted(() => ({ visible: false }))
 vi.mock('../../context/SeccionVisible', () => ({ useSeccionVisible: () => seccion.visible }))
 
-import { getLogs } from '../../api/logs'
+import { getLogs, getNivelDeRegistro, ponerDebug } from '../../api/logs'
 import { LogsPage } from '../LogsPage'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -45,6 +45,7 @@ async function tecla(el: HTMLElement, key: string) {
 
 beforeEach(() => {
   vi.mocked(getLogs).mockResolvedValue({ items: structuredClone(LINEAS), count: 3 } as Awaited<ReturnType<typeof getLogs>>)
+  vi.mocked(getNivelDeRegistro).mockResolvedValue({ debug_hasta: null })
   escribirPortapapeles.mockResolvedValue(undefined)
   Object.defineProperty(navigator, 'clipboard', { value: { writeText: escribirPortapapeles }, configurable: true })
 })
@@ -211,5 +212,51 @@ describe('Logs', () => {
       await pasan3Segundos()
       expect(vi.mocked(getLogs).mock.calls[1][0]?.since).toBeUndefined()
     })
+  })
+})
+
+describe('Logs: DEBUG durante una hora', () => {
+  const boton = (t: string) => [...contenedor.querySelectorAll('button')].find(b => b.textContent?.trim() === t)
+  beforeEach(() => { seccion.visible = true })
+
+  it('se enciende, dice hasta cuándo y se puede apagar antes', async () => {
+    vi.mocked(ponerDebug).mockResolvedValueOnce({ debug_hasta: '2026-11-30T10:30:00+00:00' })
+    vi.mocked(ponerDebug).mockResolvedValueOnce({ debug_hasta: null })
+    await montar()
+    await act(async () => { boton('DEBUG durante 1 h')!.click() })
+    await esperar()
+    expect(ponerDebug).toHaveBeenCalledWith(true)
+    const hora = new Date('2026-11-30T10:30:00+00:00').toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
+    expect(contenedor.querySelector('.lg-debug__estado')?.textContent).toBe(`DEBUG hasta las ${hora}`)
+    await act(async () => { boton('Volver a INFO')!.click() })
+    await esperar()
+    expect(ponerDebug).toHaveBeenLastCalledWith(false)
+    expect(boton('DEBUG durante 1 h')).toBeTruthy()
+  })
+
+  it('al abrir la página enseña el DEBUG que ya estaba puesto', async () => {
+    vi.mocked(getNivelDeRegistro).mockResolvedValue({ debug_hasta: '2026-11-30T10:30:00+00:00' })
+    await montar()
+    expect(boton('Volver a INFO')).toBeTruthy()
+  })
+
+  it('cuando vence la hora vuelve a preguntar y enseña INFO', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.mocked(getNivelDeRegistro).mockResolvedValueOnce({ debug_hasta: new Date(Date.now() + 60_000).toISOString() })
+    vi.mocked(getNivelDeRegistro).mockResolvedValue({ debug_hasta: null })
+    await montar()
+    expect(boton('Volver a INFO')).toBeTruthy()
+    await act(async () => { await vi.advanceTimersByTimeAsync(62_000) })
+    expect(boton('DEBUG durante 1 h')).toBeTruthy()
+  })
+
+  it('fuera de la vista no pregunta; al volver a Logs, sí', async () => {
+    seccion.visible = false
+    await montar()
+    expect(getNivelDeRegistro).not.toHaveBeenCalled()
+    seccion.visible = true
+    await act(async () => { raiz.render(<LogsPage />) })
+    await esperar()
+    expect(getNivelDeRegistro).toHaveBeenCalledTimes(1)
   })
 })

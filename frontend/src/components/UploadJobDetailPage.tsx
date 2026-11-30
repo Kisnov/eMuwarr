@@ -21,6 +21,7 @@ import { formatElapsed, formatSecondsHM } from '../utils/uploadStatus'
 import { useRefrescoPorAvisos, AVISOS_SUBIDA, AVISOS_SUBIDA_PROGRESO } from '../hooks/useRefrescoPorAvisos'
 import { IconoDesplegar, IconoTipo } from './Iconos'
 import { Modal } from './Modal'
+import { InformeDeFallo } from './InformeDeFallo'
 import { AvisoTrailerDetalle } from './AvisoTrailer'
 
 // Líneas del registro que se piden al abrir «Actividad», y las que se guardan como mucho en pantalla.
@@ -664,6 +665,7 @@ export function UploadJobDetailPage({ job, onBack, onStart, onRetry, onCancel, o
       {showActividad && (
         <Modal titulo={<>Registro{isRunning ? ' (en directo)' : ''}</>} onClose={() => setShowActividad(false)} className="modal-wide dsub-modal-680">
           <div className="modal-body">
+            <InformeDeFallo jobId={jobId} conDescarga conCopia={job.status === 'failed'} />
             {logsTotal > logs.length && (
               <p className="dsub-log-resumen">
                 Mostrando las últimas {logs.length} de {logsTotal} líneas.
