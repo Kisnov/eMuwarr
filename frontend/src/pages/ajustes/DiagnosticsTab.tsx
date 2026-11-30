@@ -18,7 +18,7 @@ export function DiagnosticsTab({ status, onRefresh }: { status: MaintenanceStatu
         <CabeceraTarjeta
           icono={<IconoAyuda size={18} />}
           titulo="Informe de fallo"
-          descripcion="Para abrir un issue: copia la versión, el contrato de Uploadrr-EMU, las comprobaciones y los trackers activos. Nunca lleva claves."
+          descripcion="Para abrir un issue: copia la versión, el contrato de Uploadrr-EMU, las comprobaciones y los trackers activos, sin las claves que la app conoce. Revísalo antes de publicarlo."
         />
         <InformeDeFallo />
       </div>

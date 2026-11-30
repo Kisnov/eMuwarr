@@ -256,3 +256,35 @@ def test_el_diagnostico_tapa_entera_una_ruta_de_config_con_espacios(conn, tmp_pa
     monkeypatch.setenv("CONFIG_DIR", str(carpeta))
     texto = diagnostico(conn)
     assert "Perez" not in texto and "Juan" not in texto
+
+
+def test_claves_del_config_como_las_lee_yaml_y_sin_los_ejemplos(conn, tmp_path):
+    from emuwarez_uploadrr.services.upload_execution.comun import _collect_secrets
+    config = tmp_path / "Uploadrr" / "data" / "config.yaml"
+    config.write_text(
+        "TRACKERS:\n"
+        "  A:\n    password: 'abc''def1234'\n"            # comilla escapada: la clave es abc'def1234
+        "  B:\n    password: correcthorsebattery\n"       # sin números también
+        "  C:\n    passkey: 12345678\n"                   # un entero para YAML
+        "  EMU:\n    api_key: \"EMU_API_KEY\"\n"           # los ejemplos del config, no
+        "  FL:\n    password: \"password\"\n    PASS_KEY: \"FL_Password\"\n"
+        "  BHDTV:\n    api_key: \"found under https://www.bit-hdtv.com/my.php\"\n"
+        "SCREENS:\n  API_KEYS: {imgbb: 'hostSecret123', ptpimg: null}\n",
+        encoding="utf-8")
+    secretos = _collect_secrets(conn)
+    for clave in ("abc'def1234", "correcthorsebattery", "12345678", "hostSecret123"):
+        assert clave in secretos, clave
+    for ejemplo in ("EMU_API_KEY", "password", "FL_Password", "found under https://www.bit-hdtv.com/my.php"):
+        assert ejemplo not in secretos, ejemplo
+    jid = _subida(conn)
+    append_upload_log(jid, "error", "Credencial rechazada: correcthorsebattery / hostSecret123 / abc'def1234", conn=conn)
+    for texto in (registro_de_subida(conn, jid), diagnostico(conn, job_id=jid)):
+        assert "correcthorsebattery" not in texto and "hostSecret123" not in texto and "abc'def1234" not in texto
+
+
+def test_una_ruta_entre_comillas_se_tapa_entera(conn):
+    jid = _subida(conn)
+    append_upload_log(jid, "error", "Error en '/mnt/Juan Perez/cache/fichero.txt' al leer", conn=conn)
+    texto = registro_de_subida(conn, jid, ocultar=True)
+    assert "Error en '<ruta>' al leer" in texto
+    assert "Perez" not in texto

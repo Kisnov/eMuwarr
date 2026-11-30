@@ -172,10 +172,12 @@ _debug_cerrojo = threading.Lock()
 
 
 def _volver_a_info(temporizador: Optional[threading.Timer] = None) -> None:
-    """`temporizador`: el que vence; si ya no es el vigente (se volvió a encender), no apaga nada."""
+    """`temporizador`: el que vence; si ya no es el vigente (se volvió a encender), no apaga nada. Sin él, apaga ya."""
     with _debug_cerrojo:
         if temporizador is not None and temporizador is not _debug["temporizador"]:
             return
+        if _debug["temporizador"]:
+            _debug["temporizador"].cancel()
         _debug["hasta"] = None
         _debug["temporizador"] = None
         logging.getLogger().setLevel(logging.INFO)
@@ -184,9 +186,6 @@ def _volver_a_info(temporizador: Optional[threading.Timer] = None) -> None:
 def poner_debug(activar: bool) -> Optional[float]:
     """Enciende DEBUG durante DEBUG_SEGUNDOS (desde ahora, también si ya estaba) o lo apaga. Devuelve hasta cuándo (epoch)."""
     if not activar:
-        with _debug_cerrojo:
-            if _debug["temporizador"]:
-                _debug["temporizador"].cancel()
         _volver_a_info()
         return None
     with _debug_cerrojo:

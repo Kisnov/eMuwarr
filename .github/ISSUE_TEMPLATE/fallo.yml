@@ -57,8 +57,8 @@ body:
     attributes:
       label: Diagnóstico
       description: >-
-        «Copiar diagnóstico» en Configuración → Diagnóstico o, si falló una subida, en su registro. No lleva claves y,
-        con «Ocultar» marcado, tampoco rutas, nombre del release ni grupos.
+        «Copiar diagnóstico» en Configuración → Diagnóstico o, si falló una subida, en su registro. Se quitan las claves
+        que la app conoce y, con «Ocultar» marcado, las rutas, el nombre del release y los grupos; revísalo antes de enviarlo.
       render: text
     validations:
       required: true

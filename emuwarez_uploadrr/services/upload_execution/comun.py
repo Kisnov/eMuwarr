@@ -179,15 +179,24 @@ def _collect_secrets(conn) -> list[str]:
     return secrets + _claves_del_config_de_uploadrr(conn)
 
 
-# Claves a mano en el config.yaml de Uploadrr-EMU; solo de 8+ con algún número, para no tapar «EMU_API_KEY» ni `true`.
-_LINEA = re.compile(r"""^(\s*)([\w-]+)\s*:\s*(?:(['"])(.*?)\3|([^#\s]*))""")
+# Una línea `clave: valor` del config.yaml de Uploadrr-EMU; el valor, escalar entre comillas, mapa en línea o sin comillas.
+_LINEA = re.compile(r"""^(\s*)([\w-]+)\s*:\s*('(?:[^']|'')*'|"(?:[^"\\]|\\.)*"|\{.*\}|[^#\s]*)""")
 _NOMBRE_DE_CLAVE = re.compile(r"api_?key|password|pass_?key|token|secret", re.IGNORECASE)
-_VALOR_DE_CLAVE = re.compile(r"(?=.*\d).{8,}")
+# Los ejemplos del config (`EMU_API_KEY`, `FL_Password`, `password`, «found under https://…») no son claves.
+_EJEMPLO = re.compile(r"[A-Za-z]+(?:_[A-Za-z]+)+|password|passkey|username|changeme|.*(?:://|[<>]).*", re.IGNORECASE)
+
+
+def _es_clave(nombre: str, valor, dentro_de_api_keys: bool) -> bool:
+    if isinstance(valor, int) and not isinstance(valor, bool):
+        valor = str(valor)  # `password: 12345678` es un entero para YAML
+    return (isinstance(valor, str) and len(valor) >= 8 and not _EJEMPLO.fullmatch(valor)
+            and (dentro_de_api_keys or bool(_NOMBRE_DE_CLAVE.search(nombre))))
 
 
 def _claves_del_config_de_uploadrr(conn) -> list[str]:
     from ..uploadrr_config import default_uploadrr_config_path, read_config_lines
     from ..uploadrr_contract import get_runtime_settings
+    from ..uploadrr_yaml import _leer_escalar, _leer_mapa_en_linea
     try:
         lineas = read_config_lines(default_uploadrr_config_path(get_runtime_settings(conn)["uploadrr_path"]))
     except OSError:
@@ -197,11 +206,15 @@ def _claves_del_config_de_uploadrr(conn) -> list[str]:
         m = _LINEA.match(linea)
         if not m:
             continue
-        sangria, nombre, valor = len(m.group(1)), m.group(2), m.group(4) if m.group(3) else m.group(5)
+        sangria, nombre, texto = len(m.group(1)), m.group(2), m.group(3)
         if sangria_api_keys is not None and sangria <= sangria_api_keys:
             sangria_api_keys = None
-        if nombre == "API_KEYS" and not valor:
+        dentro = sangria_api_keys is not None
+        if texto.startswith("{"):
+            mapa = _leer_mapa_en_linea(texto[1:-1]) or {}
+            claves += [v for k, v in mapa.items() if _es_clave(k, v, dentro or nombre == "API_KEYS")]
+        elif nombre == "API_KEYS" and not texto:
             sangria_api_keys = sangria
-        elif (sangria_api_keys is not None or _NOMBRE_DE_CLAVE.search(nombre)) and _VALOR_DE_CLAVE.fullmatch(valor):
-            claves.append(valor)
+        elif _es_clave(nombre, valor := _leer_escalar(texto), dentro):
+            claves.append(str(valor))
     return claves
