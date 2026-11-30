@@ -472,6 +472,7 @@ def queue_retry_for_job(original_job_id: int, conn=None, *, desde_el_principio: 
     try:
         from .upload_execution import get_upload_job
         from .upload_execution.comun import mensaje_incierto, resultado_incierto
+        from .upload_execution.consultas import tracker_del_trabajo
 
         original = get_upload_job(original_job_id, conn=conn)
         if not original:
@@ -479,7 +480,7 @@ def queue_retry_for_job(original_job_id: int, conn=None, *, desde_el_principio: 
         if original.get("status") not in ("failed", "cancelled"):
             return {"status": "blocked", "errors": ["Solo se puede reintentar un job fallido o cancelado."], "job": None}
         if resultado_incierto(original) and not confirmar_incierta:
-            return {"status": "blocked", "job": None, "errors": [mensaje_incierto(trackers.obtener(original.get("tracker") or trackers.POR_DEFECTO).nombre)]}
+            return {"status": "blocked", "job": None, "errors": [mensaje_incierto(tracker_del_trabajo(original).nombre)]}
         if subir_igualmente and not original.get("duplicados_json"):
             return {"status": "blocked", "job": None,
                     "errors": ["Solo se puede subir igualmente una subida que falló por duplicado."]}

@@ -463,7 +463,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
         else:
             safe_err = redact_secrets(result["error_summary"] or f"exit code {returncode}", secrets)
             if incierta:
-                safe_err = f"{mensaje_incierto(destino.nombre)}\n{safe_err}"
+                safe_err += f"\n{mensaje_incierto(destino.nombre)}"  # detrás: el freno del lote lee la primera línea
             # Si el torrent llegó a subirse antes de fallar, su ficha sigue siendo útil y su enlace no se borra.
             subido = _ficha(stdout_text)
 
