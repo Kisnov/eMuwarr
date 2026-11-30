@@ -233,3 +233,26 @@ def test_el_temporizador_viejo_no_apaga_el_debug_renovado(nivel_de_siempre):
     nivel_de_siempre._volver_a_info(viejo)  # el viejo vence justo después de renovar
     assert logging.getLogger().level == logging.DEBUG
     assert nivel_de_siempre.debug_hasta() is not None
+
+
+def test_en_un_pack_se_tapan_los_capitulos_y_sus_grupos(conn, tmp_path):
+    pack = tmp_path / "Serie S01 (2024)" / "Serie.S01.1080p.WEB-DL-GRUPO"
+    pack.mkdir(parents=True)
+    (pack / "Serie.S01E01.1080p.WEB-DL-OTRO.mkv").write_bytes(b"")
+    jid = conn.execute(
+        "INSERT INTO upload_jobs (title, path, status, stage, source_path, tracker) VALUES ('Serie', ?, 'failed', 'x', ?, 'emu')",
+        (str(pack), str(pack))).lastrowid
+    conn.commit()
+    append_upload_log(jid, "info", "Preparando Serie.S01E01.1080p.WEB-DL-OTRO", conn=conn)
+    append_upload_log(jid, "info", "Hash de Serie.S01E02.1080p.WEB-DL-TERCERO.mkv", conn=conn)
+    texto = registro_de_subida(conn, jid, ocultar=True)
+    for fuera in ("OTRO", "TERCERO", "GRUPO", "Serie S01 (2024)", "S01E01", "S01E02"):
+        assert fuera not in texto, fuera
+
+
+def test_el_diagnostico_tapa_entera_una_ruta_de_config_con_espacios(conn, tmp_path, monkeypatch):
+    carpeta = tmp_path / "Juan Perez" / "emuwarr"
+    carpeta.mkdir(parents=True)
+    monkeypatch.setenv("CONFIG_DIR", str(carpeta))
+    texto = diagnostico(conn)
+    assert "Perez" not in texto and "Juan" not in texto

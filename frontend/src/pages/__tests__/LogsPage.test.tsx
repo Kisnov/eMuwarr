@@ -217,6 +217,7 @@ describe('Logs', () => {
 
 describe('Logs: DEBUG durante una hora', () => {
   const boton = (t: string) => [...contenedor.querySelectorAll('button')].find(b => b.textContent?.trim() === t)
+  beforeEach(() => { seccion.visible = true })
 
   it('se enciende, dice hasta cuándo y se puede apagar antes', async () => {
     vi.mocked(ponerDebug).mockResolvedValueOnce({ debug_hasta: '2026-11-30T10:30:00+00:00' })
@@ -237,5 +238,25 @@ describe('Logs: DEBUG durante una hora', () => {
     vi.mocked(getNivelDeRegistro).mockResolvedValue({ debug_hasta: '2026-11-30T10:30:00+00:00' })
     await montar()
     expect(boton('Volver a INFO')).toBeTruthy()
+  })
+
+  it('cuando vence la hora vuelve a preguntar y enseña INFO', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.mocked(getNivelDeRegistro).mockResolvedValueOnce({ debug_hasta: new Date(Date.now() + 60_000).toISOString() })
+    vi.mocked(getNivelDeRegistro).mockResolvedValue({ debug_hasta: null })
+    await montar()
+    expect(boton('Volver a INFO')).toBeTruthy()
+    await act(async () => { await vi.advanceTimersByTimeAsync(62_000) })
+    expect(boton('DEBUG durante 1 h')).toBeTruthy()
+  })
+
+  it('fuera de la vista no pregunta; al volver a Logs, sí', async () => {
+    seccion.visible = false
+    await montar()
+    expect(getNivelDeRegistro).not.toHaveBeenCalled()
+    seccion.visible = true
+    await act(async () => { raiz.render(<LogsPage />) })
+    await esperar()
+    expect(getNivelDeRegistro).toHaveBeenCalledTimes(1)
   })
 })

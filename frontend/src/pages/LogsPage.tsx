@@ -312,11 +312,18 @@ export function LogsPage() {
   )
 }
 
-// DEBUG desde la web, una hora: lo que hace falta para reproducir un fallo y adjuntar el registro, sin dejarlo encendido.
+// DEBUG desde la web durante una hora, para reproducir un fallo; se relee al volver a Logs y cuando vence.
 function NivelDebug() {
   const [hasta, setHasta] = useState<string | null | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
-  useEffect(() => { getNivelDeRegistro().then(n => setHasta(n.debug_hasta), () => setHasta(null)) }, [])
+  const visible = useSeccionVisible()
+  const leer = useCallback(() => { getNivelDeRegistro().then(n => setHasta(n.debug_hasta), () => setHasta(null)) }, [])
+  useEffect(() => { if (visible) leer() }, [visible, leer])
+  useEffect(() => {
+    if (!hasta) return
+    const t = setTimeout(leer, Math.max(0, new Date(hasta).getTime() - Date.now()) + 1000)
+    return () => clearTimeout(t)
+  }, [hasta, leer])
 
   async function cambiar(debug: boolean) {
     setError(null)

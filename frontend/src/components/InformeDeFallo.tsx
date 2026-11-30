@@ -3,8 +3,7 @@ import { getInformeDeFallo } from '../api/maintenance'
 import { descargarRegistro } from '../api/uploads'
 import { copiarTexto } from '../utils/portapapeles'
 
-// Lo que se adjunta a un informe de fallo: el diagnóstico para pegar y, en una subida, su registro entero. El servidor
-// quita siempre las claves; «Ocultar» quita también rutas, nombre del release y grupos, para un issue público.
+// Diagnóstico para pegar y registro de una subida; sin claves siempre y, con «Ocultar», sin rutas, release ni grupos.
 export function InformeDeFallo({ jobId, conDescarga = false, conCopia = true }: {
   jobId?: number
   conDescarga?: boolean

@@ -133,7 +133,7 @@ def redact_secrets(value: str, secrets: list[str]) -> str:
             result = result.replace(secret, "***REDACTED***")
     for pattern in _SECRET_PATTERNS:
         result = pattern.sub(r"\1***REDACTED***", result)
-    return tapar_claves(result, *secrets)  # también citadas (%40…); además: usuario:clave@ en URLs, cabeceras de autenticación, tokens de Telegram/Discord
+    return tapar_claves(result, *secrets)  # también citadas (%40…), usuario:clave@, cabeceras y tokens de bots
 
 
 def _get_db_conn():
@@ -179,9 +179,7 @@ def _collect_secrets(conn) -> list[str]:
     return secrets + _claves_del_config_de_uploadrr(conn)
 
 
-# Las claves escritas a mano en el config.yaml de Uploadrr-EMU (las que no vienen de Configuración): `api_key: "…"`,
-# `password:`, `passkey:`… y las de los hosts bajo `API_KEYS:`. Solo valores de 8 o más con algún número: así no se
-# toman por claves los ejemplos («EMU_API_KEY», «password») ni un `true`, que taparían media línea del registro.
+# Claves a mano en el config.yaml de Uploadrr-EMU; solo de 8+ con algún número, para no tapar «EMU_API_KEY» ni `true`.
 _LINEA = re.compile(r"""^(\s*)([\w-]+)\s*:\s*(?:(['"])(.*?)\3|([^#\s]*))""")
 _NOMBRE_DE_CLAVE = re.compile(r"api_?key|password|pass_?key|token|secret", re.IGNORECASE)
 _VALOR_DE_CLAVE = re.compile(r"(?=.*\d).{8,}")
