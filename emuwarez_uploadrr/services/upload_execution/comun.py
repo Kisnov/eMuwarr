@@ -212,7 +212,7 @@ def _claves_del_config_de_uploadrr(conn) -> list[str]:
         dentro = sangria_api_keys is not None
         if texto.startswith("{"):
             mapa = _leer_mapa_en_linea(texto[1:-1]) or {}
-            claves += [v for k, v in mapa.items() if _es_clave(k, v, dentro or nombre == "API_KEYS")]
+            claves += [str(v) for k, v in mapa.items() if _es_clave(k, v, dentro or nombre == "API_KEYS")]
         elif nombre == "API_KEYS" and not texto:
             sangria_api_keys = sangria
         elif _es_clave(nombre, valor := _leer_escalar(texto), dentro):

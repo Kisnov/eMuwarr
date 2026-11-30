@@ -309,3 +309,18 @@ def test_una_clave_sin_comillas_con_espacios_y_un_comentario(conn, tmp_path):
     append_upload_log(jid, "error", "Rechazada: red fox battery", conn=conn)
     for texto in (registro_de_subida(conn, jid), diagnostico(conn, job_id=jid)):
         assert "red fox battery" not in texto
+
+
+def test_un_entero_en_un_mapa_en_linea_entra_como_texto_y_no_rompe_nada(conn, tmp_path):
+    from emuwarez_uploadrr.services.upload_execution.comun import _collect_secrets, redact_secrets
+    config = tmp_path / "Uploadrr" / "data" / "config.yaml"
+    config.write_text("SCREENS:\n  API_KEYS: {imgbb: 12345678, ptpimg: null}\n", encoding="utf-8")
+    secretos = _collect_secrets(conn)
+    assert "12345678" in secretos
+    assert all(isinstance(s, str) for s in secretos)  # el registro en vivo hace len() de cada una
+    assert redact_secrets("clave 12345678", secretos) == "clave ***REDACTED***"
+    jid = _subida(conn)
+    append_upload_log(jid, "error", "imgbb rechaza la clave 12345678", conn=conn)
+    for texto in (registro_de_subida(conn, jid), registro_de_subida(conn, jid, ocultar=True),
+                  diagnostico(conn, job_id=jid), diagnostico(conn, job_id=jid, ocultar=False)):
+        assert "12345678" not in texto
