@@ -1608,6 +1608,8 @@ class SubirTambienBody(BaseModel):
     a su propio tracker)."""
     job_ids: list[int] = Field(min_length=1, max_length=MAX_ELEMENTOS_LOTE)
     trackers: list[str] = Field(min_length=1, max_length=8)
+    # El lote de una petición anterior, para seguir en él: la ventana manda más de un lote en varias peticiones.
+    lote_id: Optional[str] = Field(None, pattern=PATRON_LOTE_ID)
 
 
 class SubirTambienResultado(BaseModel):
@@ -1626,6 +1628,14 @@ class SubirTambienResponse(BaseModel):
     resultados: list[SubirTambienResultado]
 
 
+class SubirTambienNota(BaseModel):
+    tracker: str
+    # "ya_lo_tiene" y "no_admite": por qué no se ofrece. "revisar": se ofrece, pero ya tiene algo que la copia no
+    # mejora con claridad.
+    tipo: str
+    texto: str
+
+
 class SubirTambienCandidata(BaseModel):
     job_id: int
     title: Optional[str] = None
@@ -1634,8 +1644,13 @@ class SubirTambienCandidata(BaseModel):
     finished_at: Optional[str] = None
     origen: TrackerParaSubir  # el tracker donde ya está
     trackers: list[TrackerParaSubir]
-    # Por qué no se ofrecen los que ya lo tienen según su catálogo local.
-    ya_lo_tienen: list[str] = []
+    notas: list[SubirTambienNota] = []
+    # movie, season o episode, y la serie de una temporada o un capítulo: la ventana las agrupa bajo ella.
+    item_type: Optional[str] = None
+    serie_id: Optional[int] = None
+    serie_titulo: Optional[str] = None
+    # «1080p BluRay»: la del nombre con que se subió.
+    calidad: Optional[str] = None
 
 
 class SubirTambienCandidatas(BaseModel):

@@ -1011,11 +1011,76 @@ input.sub-confirmar.sub-confirmar-ok:not([type="checkbox"]):not([type="radio"]):
   padding: 0;
   margin: 12px 0;
 }
-.subir-tambien-lista {
-  list-style: none;
-  margin: 0 0 12px;
-  padding: 0;
-  max-height: calc(var(--vh100) * 0.5);
-  overflow-y: auto;
+/* La ventana de «Subir también»: casi toda la pantalla, con la tabla desplazándose dentro. */
+.modal-panel.modal-wide.st-modal {
+  width: 95%;
+  max-width: 1400px;
 }
-.subir-tambien-lista li { padding: 4px 0; }
+.st-barra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  margin: 12px 0;
+}
+.st-barra .subir-tambien-trackers { margin: 0; margin-right: auto; }
+.st-barra .form-input.st-buscar { width: 220px; }
+.st-barra .form-input.st-filtro { width: auto; }
+.st-tabla-caja {
+  overscroll-behavior: contain;
+  max-height: calc(var(--vh100) * 0.55);
+  overflow: auto;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+.data-table.st-tabla th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-surface);
+}
+.data-table.st-tabla td { vertical-align: top; padding: 8px 10px; }
+.data-table.st-tabla th { padding: 8px 10px; }
+.data-table.st-tabla .st-celda-casilla { width: 32px; }
+.data-table.st-tabla td.st-celda-titulo { min-width: 280px; }
+.data-table.st-tabla .st-celda-fecha { white-space: nowrap; }
+.data-table.st-tabla tr.st-de-serie > td.st-celda-titulo { padding-left: 28px; }
+.data-table.st-tabla tr.st-apagada > td { opacity: 0.5; }
+.st-titulo { font-weight: 600; color: var(--text-primary); }
+.st-nombre { margin-top: 2px; font-size: 12px; color: var(--text-secondary); word-break: break-word; }
+.st-nota { margin-top: 2px; font-size: 12px; color: var(--text-muted); }
+.st-revisar { margin-top: 2px; font-size: 12px; color: var(--color-warning-soft); }
+.st-serie-boton {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.st-resultado { margin: 0 0 12px; padding: 10px 14px; }
+.st-resultado p { margin: 0; }
+.st-saltadas { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; }
+.st-pie { justify-content: flex-end; }
+.st-modal .modal-body > p:first-child { margin-top: 0; }
+/* Con contador: las que se pueden subir también a otro tracker. */
+.btn .st-contador {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: var(--radius-badge);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--overlay-dark) 22%, transparent);
+}
+@media (max-width: 760px) {
+  .data-table.st-tabla th:nth-child(3),
+  .data-table.st-tabla th:nth-child(4), .data-table.st-tabla td:nth-child(4),
+  .data-table.st-tabla .st-celda-fecha { display: none; }
+  .data-table.st-tabla td.st-celda-titulo { min-width: 0; }
+}

@@ -504,6 +504,12 @@ def candidatas_subir_tambien(current_user: dict = Depends(require_auth)):
         filas = subir_tambien.candidatas(conn)
         # Solo de los que se ofrecen en alguna fila.
         avisos = subir_tambien.sin_catalogo(conn, [t for t in destinos if any(t in f["trackers"] for f in filas)])
+        from ...services.library import library_display_fields
+        fichas = library_display_fields({f["job"]["library_item_id"] for f in filas}, conn)
+
+    def ficha(f: dict) -> dict:
+        return fichas.get(f["job"]["library_item_id"]) or {}
+
     return SubirTambienCandidatas(
         trackers=[_tracker_para_subir(t) for t in destinos], avisos=avisos,
         subidas=[SubirTambienCandidata(
@@ -511,7 +517,8 @@ def candidatas_subir_tambien(current_user: dict = Depends(require_auth)):
             nombre=os.path.basename(f["job"]["prepared_path"]), result_url=f["job"].get("result_url"),
             origen=_tracker_para_subir(f["origen"]),
             finished_at=f["job"].get("finished_at"), trackers=[_tracker_para_subir(t) for t in f["trackers"]],
-            ya_lo_tienen=f["ya_lo_tienen"],
+            notas=f["notas"], calidad=f["calidad"], item_type=ficha(f).get("item_type"),
+            serie_id=ficha(f).get("serie_id"), serie_titulo=ficha(f).get("serie_titulo"),
         ) for f in filas],
     )
 
@@ -523,7 +530,8 @@ def encolar_subir_tambien(body: SubirTambienBody, current_user: dict = Depends(r
     se salta con su motivo; si falta algo que haría fallar a todas (la clave del tracker), 422 y nada encolado."""
     with db(_db_path()) as conn:
         try:
-            return SubirTambienResponse(**subir_tambien.subir_tambien(conn, body.job_ids, body.trackers))
+            return SubirTambienResponse(**subir_tambien.subir_tambien(conn, body.job_ids, body.trackers,
+                                                                      body.lote_id))
         except subir_tambien.SubirTambienRechazado as e:
             raise HTTPException(status_code=422, detail=" ".join(e.args[0])) from e
 

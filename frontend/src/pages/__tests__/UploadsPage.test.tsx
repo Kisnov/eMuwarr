@@ -668,12 +668,12 @@ describe('«Subir también a…»', () => {
       </SyncContext.Provider>,
     )
     await esperar(() => document.querySelectorAll('tbody tr').length > 0)
-    expect(boton('Subir también a…')).toBeUndefined()
+    expect(boton('Subir también a otros trackers')).toBeUndefined()
     // A Configuración (la sección se queda montada y oculta), se pone la clave de N.O.B.S y se vuelve.
     await act(async () => { fijarVisible(false) })
     vi.mocked(fetchTrackersParaSubir).mockImplementation(async () => [{ id: 'emu', nombre: 'eMuwarez' }, NOBS])
     await act(async () => { fijarVisible(true) })
-    await esperar(() => boton('Subir también a…'))
+    await esperar(() => boton('Subir también a otros trackers'))
     expect(fetchTrackersParaSubir).toHaveBeenCalledTimes(2)
   })
 

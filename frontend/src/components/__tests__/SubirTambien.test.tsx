@@ -3,11 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../api/uploads', () => ({ getSubirTambien: vi.fn(), subirTambien: vi.fn() }))
 
-import { getSubirTambien, subirTambien } from '../../api/uploads'
+import { getSubirTambien, subirTambien, type SubirTambienCandidata } from '../../api/uploads'
 import type { UploadJob } from '../../types/api'
 import { MAX_ELEMENTOS_LOTE } from '../../utils/lote'
 import { SubirTambienBloque, SubirTambienModal } from '../SubirTambien'
-import { boton, desmontar, esperar, montar, pulsar, texto } from './dom'
+import { boton, desmontar, escribir, esperar, montar, pulsar, texto } from './dom'
 
 const EMU = { id: 'emu', nombre: 'eMuwarez' }
 const NOBS = { id: 'nobs', nombre: 'N.O.B.S' }
@@ -73,80 +73,137 @@ describe('SubirTambienBloque', () => {
   })
 })
 
+const subida = (job_id: number, title: string, extra: Partial<SubirTambienCandidata> = {}): SubirTambienCandidata => ({
+  job_id, title, nombre: `${title}.mkv`, result_url: null, finished_at: null, origen: EMU, trackers: [NOBS], ...extra,
+})
+const casillaDe = (titulo: string) => document.querySelector<HTMLInputElement>(`input[aria-label="Subir también «${titulo}»"]`)!
+const marcarTodas = () => document.querySelector<HTMLInputElement>('input[aria-label="Marcar todas las que se ven"]')!
+const encoladas = (n: number, lote: string | null = '0123456789ab') => ({ lote_id: lote, encolados: n, saltados: 0, resultados: [] })
+
 describe('SubirTambienModal', () => {
-  it('cada subida dice qué tracker ya lo tiene, y arriba, cuál no tiene catálogo', async () => {
+  it('cada subida dice qué tracker ya lo tiene o no lo admite, y arriba, cuál no tiene catálogo', async () => {
     vi.mocked(getSubirTambien).mockResolvedValue({
       trackers: [EMU, NOBS, MNV], avisos: ['Sin catálogo local de Milnueve: no se ha mirado si ya lo tiene.'],
-      subidas: [{ job_id: 1, title: 'Peli A', nombre: 'A.mkv', result_url: null, finished_at: null, origen: EMU,
-        trackers: [MNV], ya_lo_tienen: ['Ya hay uno igual o mejor en N.O.B.S (catálogo local).'] }],
+      subidas: [subida(1, 'Peli A', { trackers: [MNV], calidad: '1080p BluRay', notas: [
+        { tracker: 'nobs', tipo: 'ya_lo_tiene', texto: 'Ya hay uno igual o mejor en N.O.B.S (catálogo local).' },
+        { tracker: 'emu', tipo: 'no_admite', texto: 'No va a eMuwarez: sin castellano.' }] })],
     })
     await montar(<SubirTambienModal onClose={() => {}} onEncolado={() => {}} />)
     await esperar(() => texto().includes('Peli A'))
-    expect(texto()).toContain('falta en Milnueve · Ya hay uno igual o mejor en N.O.B.S (catálogo local).')
-    expect(texto()).toContain('Sin catálogo local de Milnueve')
+    for (const dato of ['1080p BluRay', 'Ya hay uno igual o mejor en N.O.B.S', 'No va a eMuwarez: sin castellano.', 'Sin catálogo local de Milnueve'])
+      expect(texto()).toContain(dato)
   })
 
   it('solo lo elegido a mano: una petición con las subidas y los trackers marcados', async () => {
     vi.mocked(getSubirTambien).mockResolvedValue({
       trackers: [EMU, NOBS, MNV],
-      subidas: [
-        { job_id: 1, title: 'Peli A', nombre: 'A.mkv', result_url: null, finished_at: null, origen: EMU, trackers: [NOBS, MNV] },
-        { job_id: 2, title: 'Peli B', nombre: 'B.mkv', result_url: null, finished_at: null, origen: NOBS, trackers: [EMU, MNV] },
-        { job_id: 3, title: 'Peli C', nombre: 'C.mkv', result_url: null, finished_at: null, origen: EMU, trackers: [NOBS] },
-      ],
+      subidas: [subida(1, 'Peli A', { trackers: [NOBS, MNV] }), subida(2, 'Peli B', { origen: NOBS, trackers: [EMU, MNV] }), subida(3, 'Peli C')],
     })
-    vi.mocked(subirTambien).mockResolvedValue({ lote_id: '0123456789ab', encolados: 3, saltados: 1, resultados: [] })
+    vi.mocked(subirTambien).mockResolvedValue({ lote_id: '0123456789ab', encolados: 3, saltados: 1, resultados: [
+      { job_id: 2, tracker: 'mnv', status: 'blocked', nuevo_job_id: null, motivo: 'No está entero en qBittorrent.' }] })
     const encolado = vi.fn()
     await montar(<SubirTambienModal onClose={() => {}} onEncolado={encolado} />)
     await esperar(() => texto().includes('Peli B'))
-    expect(texto()).toContain('en N.O.B.S · falta en eMuwarez, Milnueve')
     expect(boton('Subir')?.getAttribute('aria-disabled')).toBe('true')
 
-    await pulsar(casilla('Peli A'))
-    await pulsar(casilla('Peli B'))
+    await pulsar(casillaDe('Peli A'))
+    await pulsar(casillaDe('Peli B'))
     await pulsar(boton('Subir 2 subidas'))
 
     expect(subirTambien).toHaveBeenCalledWith([1, 2], ['emu', 'nobs', 'mnv'])
     await esperar(() => encolado.mock.calls.length > 0)
     expect(encolado).toHaveBeenCalledWith('0123456789ab')
+    // El resumen: totales y las saltadas con su motivo y su título.
+    await esperar(() => texto().includes('3 en cola · 1 saltada'))
+    expect(texto()).toContain('No está entero en qBittorrent. (Peli B)')
   })
 
   it('abierto desde una fila: esa subida marcada y solo los trackers donde le falta', async () => {
     vi.mocked(getSubirTambien).mockResolvedValue({
-      trackers: [EMU, NOBS, MNV],
-      subidas: [
-        { job_id: 1, title: 'Peli A', nombre: 'A.mkv', result_url: null, finished_at: null, origen: EMU, trackers: [MNV] },
-        { job_id: 2, title: 'Peli B', nombre: 'B.mkv', result_url: null, finished_at: null, origen: EMU, trackers: [NOBS, MNV] },
-      ],
+      trackers: [EMU, NOBS, MNV], subidas: [subida(1, 'Peli A', { trackers: [MNV] }), subida(2, 'Peli B', { trackers: [NOBS, MNV] })],
     })
-    vi.mocked(subirTambien).mockResolvedValue({ lote_id: null, encolados: 1, saltados: 0, resultados: [] })
+    vi.mocked(subirTambien).mockResolvedValue(encoladas(1, null))
     await montar(<SubirTambienModal inicial={1} onClose={() => {}} onEncolado={() => {}} />)
     await esperar(() => texto().includes('Peli A'))
-    expect(casilla('Peli A')!.checked).toBe(true)
-    expect(casilla('Peli B')!.checked).toBe(false)
+    expect(casillaDe('Peli A').checked).toBe(true)
+    expect(casillaDe('Peli B').checked).toBe(false)
 
     await pulsar(boton('Subir 1 subida'))
 
     expect(subirTambien).toHaveBeenCalledWith([1], ['mnv'])
   })
 
-  it('no deja marcar más subidas que un lote, enseña el tope y deja desmarcar', async () => {
-    const subidas = Array.from({ length: MAX_ELEMENTOS_LOTE + 1 }, (_, i) => (
-      { job_id: i + 1, title: `Peli ${i + 1}.`, nombre: `${i + 1}.mkv`, result_url: null, finished_at: null, origen: EMU,
-        trackers: [NOBS] }))
-    vi.mocked(getSubirTambien).mockResolvedValue({ trackers: [EMU, NOBS], subidas })
-    await montar(<SubirTambienModal onClose={() => {}} onEncolado={() => {}} />)
+  it('«Marcar todas» y más de un lote: se manda en tandas seguidas, todas al mismo lote', async () => {
+    const total = MAX_ELEMENTOS_LOTE * 2 + 5
+    vi.mocked(getSubirTambien).mockResolvedValue({
+      trackers: [EMU, NOBS], subidas: Array.from({ length: total }, (_, i) => subida(i + 1, `Peli ${i + 1}.`)),
+    })
+    vi.mocked(subirTambien).mockImplementation(async ids => encoladas(ids.length))
+    const encolado = vi.fn()
+    await montar(<SubirTambienModal onClose={() => {}} onEncolado={encolado} />)
     await esperar(() => texto().includes('Peli 1.'))
-    expect(texto()).toContain(`máximo ${MAX_ELEMENTOS_LOTE} a la vez`)
-    for (let i = 1; i <= MAX_ELEMENTOS_LOTE; i++) await pulsar(casilla(`Peli ${i}.`))
-    const ultima = casilla(`Peli ${MAX_ELEMENTOS_LOTE + 1}.`)!
-    expect(ultima.disabled).toBe(true)
-    expect(casilla('Peli 1.')!.disabled).toBe(false)  // las marcadas se pueden desmarcar
-    await pulsar(casilla('Peli 1.'))
-    expect(ultima.disabled).toBe(false)
-    await pulsar(ultima)
-    await pulsar(boton(`Subir ${MAX_ELEMENTOS_LOTE} subidas`))
-    expect(vi.mocked(subirTambien).mock.lastCall?.[0]).toHaveLength(MAX_ELEMENTOS_LOTE)
+
+    await pulsar(marcarTodas())
+    expect(texto()).toContain(`se encolan de ${MAX_ELEMENTOS_LOTE} en ${MAX_ELEMENTOS_LOTE}`)
+    await pulsar(boton(`Subir ${total} subidas`))
+
+    await esperar(() => texto().includes(`${total} en cola`))
+    const llamadas = vi.mocked(subirTambien).mock.calls
+    expect(llamadas.map(c => c[0].length)).toEqual([MAX_ELEMENTOS_LOTE, MAX_ELEMENTOS_LOTE, 5])
+    expect(llamadas.map(c => c[2])).toEqual([undefined, '0123456789ab', '0123456789ab'])
+    expect(encolado).toHaveBeenCalledTimes(1)
+  })
+
+  it('la que hay que revisar no entra con «Marcar todas»: se marca a mano', async () => {
+    vi.mocked(getSubirTambien).mockResolvedValue({ trackers: [EMU, NOBS], subidas: [
+      subida(1, 'Peli A'),
+      subida(2, 'Peli B', { notas: [{ tracker: 'nobs', tipo: 'revisar', texto: 'En N.O.B.S: no es un trump claro.' }] }),
+    ] })
+    vi.mocked(subirTambien).mockImplementation(async ids => encoladas(ids.length))
+    await montar(<SubirTambienModal onClose={() => {}} onEncolado={() => {}} />)
+    await esperar(() => texto().includes('Peli B'))
+    expect(texto()).toContain('1 por revisar')
+
+    await pulsar(marcarTodas())
+    expect([casillaDe('Peli A').checked, casillaDe('Peli B').checked]).toEqual([true, false])
+    await pulsar(casillaDe('Peli B'))
+    await pulsar(boton('Subir 2 subidas'))
+
+    expect(subirTambien).toHaveBeenCalledWith([1, 2], ['emu', 'nobs'])
+  })
+
+  it('las temporadas de una serie van juntas, con una casilla para todas; buscar deja solo lo que coincide', async () => {
+    const deSerie = { item_type: 'season', serie_id: 7, serie_titulo: 'La Serie' }
+    vi.mocked(getSubirTambien).mockResolvedValue({ trackers: [EMU, NOBS], subidas: [
+      subida(1, 'La Serie - Temporada 1', deSerie), subida(2, 'Peli suelta'), subida(3, 'La Serie - Temporada 2', deSerie),
+    ] })
+    await montar(<SubirTambienModal onClose={() => {}} onEncolado={() => {}} />)
+    await esperar(() => texto().includes('Peli suelta'))
+    expect(texto()).toContain('0 de 2 marcadas')
+
+    await pulsar(document.querySelector<HTMLInputElement>('input[aria-label="Marcar las de «La Serie»"]')!)
+    expect([1, 3].map(n => casillaDe(`La Serie - Temporada ${n === 1 ? 1 : 2}`).checked)).toEqual([true, true])
+    expect(casillaDe('Peli suelta').checked).toBe(false)
+
+    await escribir(document.querySelector<HTMLInputElement>('input[aria-label="Buscar por título"]')!, 'suelta')
+    expect(texto()).not.toContain('Temporada 1')
+    expect(texto()).toContain('1 a la vista')
+  })
+
+  it('desmarcar un tracker apaga las que solo faltan en él y no las manda', async () => {
+    vi.mocked(getSubirTambien).mockResolvedValue({ trackers: [EMU, NOBS, MNV], subidas: [
+      subida(1, 'Peli A', { trackers: [NOBS] }), subida(2, 'Peli B', { trackers: [MNV] }),
+    ] })
+    vi.mocked(subirTambien).mockImplementation(async ids => encoladas(ids.length, null))
+    await montar(<SubirTambienModal onClose={() => {}} onEncolado={() => {}} />)
+    await esperar(() => texto().includes('Peli B'))
+    await pulsar(marcarTodas())
+    await pulsar(casilla('Milnueve'))
+    expect(casillaDe('Peli B').disabled).toBe(true)
+
+    await pulsar(boton('Subir 1 subida'))
+
+    expect(subirTambien).toHaveBeenCalledWith([1], ['emu', 'nobs'])
   })
 
   it('sin la clave de otro tracker lo dice', async () => {

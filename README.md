@@ -57,7 +57,8 @@ son las de eMuwarez.
   En un lote, el tracker que ya lo tiene igual o mejor se salta para esa subida.
 - **«Subir también a…».** Una subida completada con eMuwarr se sube a otro tracker con clave, desde su detalle o
   eligiendo varias en Subidas, sin preparar ni hashear nada otra vez. Antes comprueba que qBittorrent tiene ese torrent
-  entero.
+  entero. En la ventana se marcan todas de una vez o por serie; dice qué tracker no admite cada una y por qué, y la
+  que no mejora con claridad lo que ese tracker ya tiene se marca a mano.
 - **Cada tracker, lo suyo.** El catálogo, las peticiones, «Tus subidas» y el perfil se leen de cada tracker con su
   clave y su límite de la API. En Subidas y Peticiones, las filas de otro tracker llevan su logo.
 
