@@ -278,6 +278,7 @@ class Unit3d:
 
         # Lo que ya hay con este nombre: si luego hay que buscar la subida, solo cuenta un torrent nuevo.
         previous = await self._links_named(meta, name)
+        eventos.fase("envio", "empieza")  # desde aquí el torrent puede entrar en el tracker aunque no llegue la respuesta
         response, attempts = await self._post_upload(data, torrent_path, nfo_file, extra_files_meta)
 
         raw_url = content = None
@@ -298,6 +299,8 @@ class Unit3d:
             elif response is None:
                 console.print(f"[red]Upload failed: {self.tracker} no ha respondido tras {attempts} intentos")
                 return False
+        else:
+            eventos.fase("envio", "hecha")  # el tracker contestó: lo que diga ya no deja la subida en duda
 
         if raw_url is None:
             if not 200 <= response.status_code < 300:

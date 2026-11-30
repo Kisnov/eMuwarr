@@ -9,7 +9,7 @@
   },
   "valores": {
     "modo": ["subida", "solo_cliente"],
-    "clave": ["analisis", "duplicados", "capturas", "subida_capturas", "torrent", "subida", "cliente"],
+    "clave": ["analisis", "duplicados", "capturas", "subida_capturas", "torrent", "subida", "envio", "cliente"],
     "estado": ["empieza", "avance", "hecha", "fallida"],
     "paso": ["screenshots", "torrent"],
     "motivo": [

@@ -995,6 +995,58 @@ def test_upload_recuperada_emite_subido_una_vez_y_lo_guarda_en_meta(tracker, emu
     assert guardado["subido"] == {"id": 42, "url": f"{emu.domain}/torrents/42"}
 
 
+def _envio(emu, upload_meta, tmp_path):
+    """Sube con --eventos y devuelve (resultado, los estados de la fase `envio`, los nombres de evento en orden)."""
+    from src.utils import eventos
+    fichero = tmp_path / "envio.jsonl"
+    eventos.configurar(str(fichero))
+    try:
+        ok = run(emu.upload(upload_meta))
+    finally:
+        eventos.configurar(None)
+    lineas = [json.loads(x) for x in fichero.read_text(encoding="utf-8").splitlines()]
+    return ok, [e["estado"] for e in lineas if e.get("clave") == "envio"], [e.get("clave", e["ev"]) for e in lineas]
+
+
+def test_el_envio_se_cierra_cuando_el_tracker_contesta_que_si(tracker, emu, upload_meta, signed_torrent, tmp_path):
+    tracker.routes[("POST", UPLOAD)] = lambda q: (200, {"success": True, "data": download_url(tracker)})
+    serve_download(tracker, signed_torrent)
+
+    ok, envio, orden = _envio(emu, upload_meta, tmp_path)
+    assert ok is True and envio == ["empieza", "hecha"]
+    assert orden.index("envio") < orden.index("subido")
+
+
+def test_el_envio_se_cierra_cuando_el_tracker_contesta_que_no(tracker, emu, upload_meta, tmp_path):
+    tracker.routes[("POST", UPLOAD)] = lambda q: (404, {"success": False, "data": {"name": ["The name has already been taken."]}})
+    assert _envio(emu, upload_meta, tmp_path)[:2] == (False, ["empieza", "hecha"])
+
+
+def test_sin_respuesta_del_tracker_el_envio_queda_abierto(tracker, emu, upload_meta, tmp_path):
+    emu.timeout = httpx.Timeout(0.2)
+
+    def upload(query):
+        time.sleep(0.5)
+        return 500, b""
+
+    tracker.routes[("POST", UPLOAD)] = upload
+    assert _envio(emu, upload_meta, tmp_path)[:2] == (False, ["empieza"])
+
+
+def test_ya_existe_tras_un_intento_sin_respuesta_deja_el_envio_abierto(tracker, emu, upload_meta, sleeps, tmp_path):
+    """Entró, pero pendiente de moderación no sale en la búsqueda: no se puede recuperar y queda en duda."""
+    emu.timeout = httpx.Timeout(0.2)
+
+    def upload(query):
+        if len(tracker.calls("POST", UPLOAD)) == 1:
+            time.sleep(0.5)
+            return 200, {"success": True, "data": download_url(tracker)}
+        return 404, {"success": False, "message": "Validation Error.", "data": {"name": ["The name has already been taken."]}}
+
+    tracker.routes[("POST", UPLOAD)] = upload
+    assert _envio(emu, upload_meta, tmp_path)[:2] == (False, ["empieza"])
+
+
 # Límite de peticiones por minuto compartido con la app (src/utils/limitador.py)
 
 
