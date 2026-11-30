@@ -180,7 +180,7 @@ def _collect_secrets(conn) -> list[str]:
 
 
 # Una línea `clave: valor` del config.yaml de Uploadrr-EMU; el valor, escalar entre comillas, mapa en línea o sin comillas.
-_LINEA = re.compile(r"""^(\s*)([\w-]+)\s*:\s*('(?:[^']|'')*'|"(?:[^"\\]|\\.)*"|\{.*\}|[^#\s]*)""")
+_LINEA = re.compile(r"""^(\s*)([\w-]+)\s*:\s*('(?:[^']|'')*'|"(?:[^"\\]|\\.)*"|\{.*\}|.*?)\s*(?:\s#.*)?$""")
 _NOMBRE_DE_CLAVE = re.compile(r"api_?key|password|pass_?key|token|secret", re.IGNORECASE)
 # Los ejemplos del config (`EMU_API_KEY`, `FL_Password`, `password`, «found under https://…») no son claves.
 _EJEMPLO = re.compile(r"[A-Za-z]+(?:_[A-Za-z]+)+|password|passkey|username|changeme|.*(?:://|[<>]).*", re.IGNORECASE)

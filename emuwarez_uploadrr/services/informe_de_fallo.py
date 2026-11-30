@@ -23,7 +23,7 @@ LARGO_MAXIMO_DE_LINEA = 8000
 # Una ruta absoluta fuera de una URL; las de la API (`POST /api/uploads/12/retry`) no dicen nada de quien sube.
 _RUTA = re.compile(r"(?<![\w:/.~-])/(?!api/)[^\s'\"<>|,;)\]]+")
 # Una ruta absoluta entre comillas, entera aunque lleve espacios (`'/mnt/Juan Perez/x'`).
-_RUTA_ENTRE_COMILLAS = re.compile(r"""(['"])/(?!api/)[^'"\n]*\1""")
+_RUTA_ENTRE_COMILLAS = re.compile(r"'/(?!api/)[^'\n]*'|\"/(?!api/)[^\"\n]*\"")
 _EXTENSION = re.compile(r"\.(?:mkv|mp4|avi|m2ts|ts|iso|wmv)$", re.IGNORECASE)
 # Cualquier nombre de vídeo, también el de un capítulo que no es de la subida (sale en el registro sin su ruta).
 _FICHERO_DE_VIDEO = re.compile(r"[^\s/'\"<>]+\.(?:mkv|mp4|avi|m2ts|ts|iso|wmv)\b", re.IGNORECASE)
@@ -70,7 +70,7 @@ def _tapador(conn: sqlite3.Connection, job: Optional[dict], ocultar: bool,
             texto = texto.replace(ruta, "<ruta>")
         for nombre in sorted(nombres, key=len, reverse=True):
             texto = texto.replace(nombre, "<release>")
-        texto = _RUTA_ENTRE_COMILLAS.sub(lambda m: f"{m.group(1)}<ruta>{m.group(1)}", texto)
+        texto = _RUTA_ENTRE_COMILLAS.sub(lambda m: f"{m.group(0)[0]}<ruta>{m.group(0)[0]}", texto)
         texto = _RUTA.sub("<ruta>", _FICHERO_DE_VIDEO.sub("<release>", texto))
         return patron_grupos.sub("<grupo>", texto) if patron_grupos else texto
 

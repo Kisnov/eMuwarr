@@ -288,3 +288,24 @@ def test_una_ruta_entre_comillas_se_tapa_entera(conn):
     texto = registro_de_subida(conn, jid, ocultar=True)
     assert "Error en '<ruta>' al leer" in texto
     assert "Perez" not in texto
+
+
+def test_una_ruta_entre_comillas_con_la_otra_comilla_dentro(conn):
+    jid = _subida(conn)
+    append_upload_log(jid, "error", 'Error en "/mnt/Juan O\'Connor/cache/fichero.txt" al leer', conn=conn)
+    texto = registro_de_subida(conn, jid, ocultar=True)
+    assert 'Error en "<ruta>" al leer' in texto
+    assert "Connor" not in texto
+
+
+def test_una_clave_sin_comillas_con_espacios_y_un_comentario(conn, tmp_path):
+    from emuwarez_uploadrr.services.upload_execution.comun import _collect_secrets
+    config = tmp_path / "Uploadrr" / "data" / "config.yaml"
+    config.write_text("TRACKERS:\n  X:\n    password: red fox battery  # la de X\n    api_key: k3y12345678 # otra\n",
+                      encoding="utf-8")
+    secretos = _collect_secrets(conn)
+    assert "red fox battery" in secretos and "k3y12345678" in secretos
+    jid = _subida(conn)
+    append_upload_log(jid, "error", "Rechazada: red fox battery", conn=conn)
+    for texto in (registro_de_subida(conn, jid), diagnostico(conn, job_id=jid)):
+        assert "red fox battery" not in texto
