@@ -259,3 +259,19 @@ def test_si_reutilizarlas_falla_la_subida_se_lanza_igual(db_conn, tmp_path, monk
             "config": str(tmp_path / "c.yaml")}, [])
 
     assert popen.called and get_upload_job(nobs, conn=db_conn)["status"] == "completed"
+
+
+def test_tras_un_timeout_tambien_se_guardan(db_conn, tmp_path, monkeypatch):
+    uploadrr, ruta, iid, _emu = _peli_subida(db_conn, tmp_path)
+    jid = _trabajo(db_conn, iid, status="ready", prepared_path=str(ruta))
+    monkeypatch.setattr(ejecucion, "preparar_config_de_la_subida", lambda *a: None)
+    monkeypatch.setattr(ejecucion, "_leer_y_esperar", lambda *a, **k: (-9, True, [], []))
+    with patch("subprocess.Popen", return_value=MagicMock(pid=4242)):
+        ejecucion._run_uploadrr_subprocess(jid, {
+            "executable": "/usr/bin/python3", "args": ["/fake/upload.py", "x"], "cwd": str(uploadrr),
+            "command_preview": "python3 upload.py x", "runtime_type": "uploadrr_emu", "source_path": str(ruta),
+            "config": str(tmp_path / "c.yaml"), "timeout": 1}, [])
+
+    assert get_upload_job(jid, conn=db_conn)["stage"] == "timeout"
+    assert db_conn.execute("SELECT COUNT(*) FROM upload_artifacts WHERE upload_job_id = ? AND artifact_type = 'captura'",
+                           (jid,)).fetchone()[0] == 4

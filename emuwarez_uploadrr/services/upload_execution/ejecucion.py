@@ -319,6 +319,12 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
         returncode, timed_out, stdout_lines, stderr_lines = _leer_y_esperar(
             job_id, proc, timeout, secrets, _procesar_linea, seguidor=seguidor)
         por_eventos = estado_ev is not None and estado_ev.inicio is not None
+        # También tras un fallo o un timeout: las que llegaron a alojarse valen para la próxima.
+        if cmd.get("runtime_type") == RUNTIME_EMU:
+            try:
+                capturas_alojadas.guardar(job_id, cwd, cmd["source_path"])
+            except Exception:  # sin ellas, la próxima subida del fichero las rehace: no cambia esta
+                logger.exception("Subida %s: no se pudieron apuntar sus capturas", job_id)
 
         def _ficha(texto: str) -> dict:
             """La ficha del torrent subido: la de `subido`; la impresa si no hay eventos, o si se cortaron a medias
@@ -385,11 +391,6 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                 result["result_url"], result["torrent_id"] = ficha.get("result_url"), ficha.get("result_torrent_id")
         else:
             result = classify_upload_result(stdout_text, stderr_text, returncode)
-        if cmd.get("runtime_type") == RUNTIME_EMU:
-            try:
-                capturas_alojadas.guardar(job_id, cwd, cmd["source_path"])
-            except Exception:  # sin ellas, la próxima subida del fichero las rehace: no cambia esta
-                logger.exception("Subida %s: no se pudieron apuntar sus capturas", job_id)
 
         if result["status"] == "completed":
             # La ficha del torrent: la línea `Torrent URL:` de Uploadrr-EMU, no la primera URL que imprima.
