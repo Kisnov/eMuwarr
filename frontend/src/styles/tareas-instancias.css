@@ -673,3 +673,7 @@
 .lg-copiar {
   touch-action: manipulation;
 }
+
+.lg-debug { display: flex; align-items: center; gap: 10px; margin-left: auto; font-size: 12.5px; }
+.lg-debug__estado { color: var(--color-warning-soft); }
+.lg-debug__error { color: var(--color-error-soft); }

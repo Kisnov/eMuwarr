@@ -133,7 +133,7 @@ def redact_secrets(value: str, secrets: list[str]) -> str:
             result = result.replace(secret, "***REDACTED***")
     for pattern in _SECRET_PATTERNS:
         result = pattern.sub(r"\1***REDACTED***", result)
-    return tapar_claves(result)  # además: usuario:clave@ en URLs, cabeceras de autenticación, tokens de Telegram/Discord
+    return tapar_claves(result, *secrets)  # también citadas (%40…); además: usuario:clave@ en URLs, cabeceras de autenticación, tokens de Telegram/Discord
 
 
 def _get_db_conn():
@@ -176,4 +176,34 @@ def _collect_secrets(conn) -> list[str]:
     # Las de los hosts de imágenes también se stagean en el config.yaml del hijo.
     from ..settings import all_settings
     secrets += [v for k, v in all_settings(conn).items() if k.startswith("imghost.key.") and v]
-    return secrets
+    return secrets + _claves_del_config_de_uploadrr(conn)
+
+
+# Las claves escritas a mano en el config.yaml de Uploadrr-EMU (las que no vienen de Configuración): `api_key: "…"`,
+# `password:`, `passkey:`… y las de los hosts bajo `API_KEYS:`. Solo valores de 8 o más con algún número: así no se
+# toman por claves los ejemplos («EMU_API_KEY», «password») ni un `true`, que taparían media línea del registro.
+_LINEA = re.compile(r"""^(\s*)([\w-]+)\s*:\s*(?:(['"])(.*?)\3|([^#\s]*))""")
+_NOMBRE_DE_CLAVE = re.compile(r"api_?key|password|pass_?key|token|secret", re.IGNORECASE)
+_VALOR_DE_CLAVE = re.compile(r"(?=.*\d).{8,}")
+
+
+def _claves_del_config_de_uploadrr(conn) -> list[str]:
+    from ..uploadrr_config import default_uploadrr_config_path, read_config_lines
+    from ..uploadrr_contract import get_runtime_settings
+    try:
+        lineas = read_config_lines(default_uploadrr_config_path(get_runtime_settings(conn)["uploadrr_path"]))
+    except OSError:
+        return []
+    claves, sangria_api_keys = [], None
+    for linea in lineas:
+        m = _LINEA.match(linea)
+        if not m:
+            continue
+        sangria, nombre, valor = len(m.group(1)), m.group(2), m.group(4) if m.group(3) else m.group(5)
+        if sangria_api_keys is not None and sangria <= sangria_api_keys:
+            sangria_api_keys = None
+        if nombre == "API_KEYS" and not valor:
+            sangria_api_keys = sangria
+        elif (sangria_api_keys is not None or _NOMBRE_DE_CLAVE.search(nombre)) and _VALOR_DE_CLAVE.fullmatch(valor):
+            claves.append(valor)
+    return claves

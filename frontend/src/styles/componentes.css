@@ -446,3 +446,16 @@
   color: var(--text-muted);
   cursor: default;
 }
+
+/* Informe de fallo (Diagnóstico y registro de una subida): ocultar, copiar, descargar y lo que ha pasado. */
+.informe-fallo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+}
+.informe-fallo__ocultar { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); }
+.informe-fallo__estado { color: var(--color-available-soft); }
+.informe-fallo__estado--error { color: var(--color-error-soft); }

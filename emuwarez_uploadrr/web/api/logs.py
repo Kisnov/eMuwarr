@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
 
 from ..dependencies import require_auth
@@ -35,3 +36,28 @@ def logs(
     truncado = len(items) > limit
     items = items[:limit]
     return JSONResponse({"items": items, "count": len(items), "truncated": truncado})
+
+
+class NivelDebug(BaseModel):
+    debug: bool
+
+
+def _estado_debug() -> dict:
+    from datetime import datetime, timezone
+    from ..logging_setup import debug_hasta
+    hasta = debug_hasta()
+    return {"debug_hasta": datetime.fromtimestamp(hasta, timezone.utc).isoformat() if hasta else None}
+
+
+@router.get("/logs/nivel")
+def nivel(current_user: dict = Depends(require_auth)) -> dict:
+    """Si el registro está en DEBUG y hasta cuándo (UTC); null es INFO, el de siempre."""
+    return _estado_debug()
+
+
+@router.put("/logs/nivel")
+def cambiar_nivel(body: NivelDebug, current_user: dict = Depends(require_auth)) -> dict:
+    """`debug: true` pone el registro en DEBUG una hora (las peticiones GET incluidas); `false` vuelve a INFO ya."""
+    from ..logging_setup import poner_debug
+    poner_debug(body.debug)
+    return _estado_debug()

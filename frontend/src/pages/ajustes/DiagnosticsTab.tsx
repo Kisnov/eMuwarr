@@ -1,16 +1,25 @@
 import type { MaintenanceStatus } from '../../api/maintenance'
 import { formatBytes } from '../../utils/format'
 import { VersionCard } from './diagnostico/VersionCard'
+import { InformeDeFallo } from '../../components/InformeDeFallo'
 import { DatabaseActions } from './diagnostico/DatabaseActions'
 import { PathMappingsCard } from './diagnostico/PathMappingsCard'
 import { CabeceraTarjeta } from './CabeceraTarjeta'
-import { IconoBaseDatos, IconoCarpeta } from '../../components/Iconos'
+import { IconoAyuda, IconoBaseDatos, IconoCarpeta } from '../../components/Iconos'
 
 export function DiagnosticsTab({ status, onRefresh }: { status: MaintenanceStatus | null; onRefresh: () => void }) {
   const db = status?.database
   return (
     <div className="aj-col-16">
       <VersionCard />
+      <div className="placeholder-card">
+        <CabeceraTarjeta
+          icono={<IconoAyuda size={18} />}
+          titulo="Informe de fallo"
+          descripcion="Para abrir un issue: copia la versión, el contrato de Uploadrr-EMU, las comprobaciones y los trackers activos. Nunca lleva claves."
+        />
+        <InformeDeFallo />
+      </div>
       <div className="placeholder-card">
         <CabeceraTarjeta icono={<IconoBaseDatos size={18} />} titulo="Base de datos" />
         {!db ? (

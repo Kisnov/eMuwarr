@@ -10,6 +10,35 @@ body:
       placeholder: "1.0.2"
     validations:
       required: true
+  - type: dropdown
+    id: imagen
+    attributes:
+      label: Imagen
+      options:
+        - latest
+        - dev
+        - multitracker
+        - Construida por mí
+    validations:
+      required: true
+  - type: dropdown
+    id: tracker
+    attributes:
+      label: Tracker
+      description: A cuál subías, si el fallo es de una subida
+      options:
+        - Ninguno (no es de una subida)
+        - eMuwarez
+        - N.O.B.S
+        - Milnueve
+    validations:
+      required: true
+  - type: input
+    id: ultima_que_funcionaba
+    attributes:
+      label: Última versión que funcionaba
+      description: Si antes funcionaba
+      placeholder: "2.0.0"
   - type: textarea
     id: pasos
     attributes:
@@ -24,10 +53,22 @@ body:
     validations:
       required: true
   - type: textarea
+    id: diagnostico
+    attributes:
+      label: Diagnóstico
+      description: >-
+        «Copiar diagnóstico» en Configuración → Diagnóstico o, si falló una subida, en su registro. No lleva claves y,
+        con «Ocultar» marcado, tampoco rutas, nombre del release ni grupos.
+      render: text
+    validations:
+      required: true
+  - type: textarea
     id: logs
     attributes:
       label: Logs
-      description: De la página Logs. Revisa que no quede ninguna clave antes de enviarlo.
+      description: >-
+        Si hace falta más: el registro de la subida («Descargar registro») o la página Logs. Para más detalle, en Logs
+        pulsa «DEBUG durante 1 h» y repite el fallo. Revisa lo que pegas antes de enviarlo.
       render: text
   - type: textarea
     id: capturas
