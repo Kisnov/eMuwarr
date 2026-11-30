@@ -278,16 +278,13 @@ class Unit3d:
 
         # Lo que ya hay con este nombre: si luego hay que buscar la subida, solo cuenta un torrent nuevo.
         previous = await self._links_named(meta, name)
-        eventos.fase("envio", "empieza")  # desde aquí el torrent puede entrar en el tracker aunque no llegue la respuesta
-        response, attempts = await self._post_upload(data, torrent_path, nfo_file, extra_files_meta)
+        response, attempts, dudoso = await self._post_upload(data, torrent_path, nfo_file, extra_files_meta)
 
         raw_url = content = None
         # Un intento sin respuesta o con 5xx pudo entrar igualmente: lo busco antes de darlo por fallido. El
         # siguiente intento, en cambio, choca con el nombre ya usado. El tracker reescribe el .torrent y no da un
         # id de la subida, así que solo vale uno nuevo con este nombre, este tamaño y las mismas piezas.
-        dudoso = response is None or response.status_code in RETRY_STATUSES or (
-            attempts > 1 and (response.status_code == 429 or _ya_existe(response)))
-        if dudoso:
+        if response is None or response.status_code in RETRY_STATUSES or (attempts > 1 and (response.status_code == 429 or _ya_existe(response))):
             size = extract_size_from_torrent(meta["base_dir"], meta["uuid"])
             current = await self._links_named(meta, name) if previous is not None and size else None
             new = sorted(link for link, found in current - previous if found == size) if current is not None else []
@@ -302,7 +299,7 @@ class Unit3d:
                 console.print(f"[red]Upload failed: {self.tracker} no ha respondido tras {attempts} intentos")
                 return False
 
-        # `envio hecha`: el tracker contestó y ya no hay duda; con un sí, después de `subido`.
+        # `envio hecha`: el tracker contestó y ningún intento pudo entrar sin saberlo; con un sí, después de `subido`.
         if raw_url is None:
             if not 200 <= response.status_code < 300:
                 if not dudoso:
@@ -317,7 +314,8 @@ class Unit3d:
                 log.error(f"Unexpected response:\n{response.text}")
                 return False
             if not response_json.get("success", False):
-                eventos.fase("envio", "hecha")
+                if response_json.get("success") is False and not dudoso:  # sin `success` no es un no
+                    eventos.fase("envio", "hecha")
                 message = response_json.get("message", "No message provided")
                 console.print(f"[red]Upload failed: {message}[/red]")
                 if "data" in response_json:
@@ -325,6 +323,8 @@ class Unit3d:
                 return False
             raw_url = response_json.get("data")
             if not isinstance(raw_url, str) or not raw_url:
+                if not dudoso:
+                    eventos.fase("envio", "hecha")
                 console.print("[yellow]Torrent upload succeeded, but failed to download the torrent file: no hay enlace[/yellow]")
                 return True
 
@@ -396,10 +396,20 @@ class Unit3d:
             return None, "sin_torrent"
 
     async def _post_upload(self, data, torrent_path, nfo_file, extra_files_meta):
-        """POST de la subida, repetido ante cortes y errores 5xx. Devuelve (respuesta o None, intentos)."""
+        """POST de la subida, repetido ante cortes y errores 5xx. Devuelve (respuesta o None, intentos, si algún intento
+        quedó sin respuesta o con 5xx: pudo entrar sin saberlo; un 429 no, el tracker lo rechazó sin procesar)."""
         attempts = len(UPLOAD_RETRY_DELAYS) + 1
+        dudoso = empezado = False
+
+        async def turno_del_post(prioridad: str) -> None:
+            nonlocal empezado
+            await self._turno(prioridad)
+            if not empezado:  # con el turno conseguido, justo antes del primer envío: desde aquí puede entrar sin respuesta
+                empezado = True
+                eventos.fase("envio", "empieza")
+
         async with httpx.AsyncClient(timeout=self.timeout) as client:
-            cliente = self._cliente(client)
+            cliente = self._cliente(client, turno=turno_del_post)
             for attempt in range(1, attempts + 1):
                 with contextlib.ExitStack() as stack:
                     files = {"torrent": ("torrent.torrent", stack.enter_context(open(torrent_path, "rb")), "application/x-bittorrent")}
@@ -412,8 +422,9 @@ class Unit3d:
                         error = f"HTTP {response.status_code}" if response.status_code in RETRY_STATUSES | {429} else None
                     except httpx.HTTPError as e:
                         response, error = None, type(e).__name__
+                dudoso = dudoso or response is None or response.status_code in RETRY_STATUSES
                 if error is None or attempt == attempts:
-                    return response, attempt
+                    return response, attempt, dudoso
                 delay = UPLOAD_RETRY_DELAYS[attempt - 1]
                 # Un 429 se rechazó sin procesar: es seguro repetirlo, respetando Retry-After.
                 retry_after = response.headers.get("Retry-After", "") if response is not None and response.status_code == 429 else ""
@@ -450,11 +461,12 @@ class Unit3d:
                     await asyncio.sleep(delay)
         return None, error
 
-    def _cliente(self, client: httpx.AsyncClient) -> cliente_unit3d.ClienteAsincrono:
-        """El cliente de la API del tracker (el mismo que usa la app) sobre `client`, con el límite de peticiones."""
+    def _cliente(self, client: httpx.AsyncClient, turno=None) -> cliente_unit3d.ClienteAsincrono:
+        """El cliente de la API del tracker (el mismo que usa la app) sobre `client`, con el límite de peticiones
+        (`turno`: otra espera del hueco, la del POST de la subida)."""
         clave = self.config["TRACKERS"][self.tracker]["api_key"]
         return cliente_unit3d.ClienteAsincrono(
-            cliente_unit3d.Tracker(self.domain, clave, USER_AGENT), client, turno=self._turno,
+            cliente_unit3d.Tracker(self.domain, clave, USER_AGENT), client, turno=turno or self._turno,
             apuntar_429=lambda retry_after: limitador.apuntar_429(self.tracker, clave, retry_after, avisar=_avisar))
 
     async def _turno(self, prioridad: str = "subida") -> None:
