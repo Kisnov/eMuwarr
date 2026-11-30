@@ -29,6 +29,7 @@ from .comun import (  # noqa: F401
     _now,
     _get_setting,
     _collect_secrets,
+    resultado_incierto,
 )
 from .consultas import (  # noqa: F401
     get_upload_job,

@@ -176,6 +176,7 @@ def cmd_upload_modern(args) -> int:
                 start=do_apply,
                 confirmation=confirmation,
                 wait=do_apply,
+                confirmar_incierta=getattr(args, "up_confirmar_incierta", False),
             )
             if dry_run or result.get("action") == "dry_run":
                 print("\n── Retry dry-run ────────────────────")

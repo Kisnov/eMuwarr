@@ -124,7 +124,10 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   next to the DB, emptied before launch and deleted at the end) and `services/uploadrr_eventos.py` follows that JSON Lines file.
   Once an `inicio` event is read, events decide phases, steps, `torrent_subido`, the result and the qBittorrent outcome, and stdout
   is only logged; the exit code must agree (no `resultado`, `ok:false`, or exit ≠ 0 with `ok:true` are all failed jobs;
-  `subido`, when present, is kept and authoritative). Without `inicio` (old Uploadrr-EMU, unwritable path) the text path runs
+  `subido`, when present, is kept and authoritative). `fase` `envio` (`empieza` right before the upload POST, `hecha` once the
+  tracker answered) sets and clears `upload_jobs.post_iniciado_at`: a job that ends with it and no `torrent_subido` has an
+  uncertain result (`comun.resultado_incierto`), its retry needs `confirmar_incierta`, and Cancelar waits `ESPERA_ENVIO` s
+  for the answer first. Without `inicio` (old Uploadrr-EMU, unwritable path) the text path runs
   unchanged. The schema copy is `tests/fixtures/contrato_eventos.json`, with the golden `.jsonl` beside the `.txt` ones;
   `test_transcripcion_dorada_uploadrr.py` compares both with the originals in `uploadrr-emu/` (those rule). Uploadrr-EMU exits 0 only if something was uploaded (any other code is a failed job), and after
   a successful upload prints `Torrent URL: …`. Resuming: Uploadrr-EMU prints `Step done: screenshots` / `Step done: torrent` (plain `print`) and

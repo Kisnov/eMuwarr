@@ -1244,6 +1244,8 @@ class UploadJobDetail(BaseModel):
     reenvio_qbit_estado: Optional[str] = None
     reenvio_qbit_at: Optional[str] = None
     puede_reenviar_qbit: bool = False
+    # Se cortó mientras se enviaba al tracker y no se sabe si entró: reintentarla pide confirmación.
+    resultado_incierto: bool = False
     # «Subir también a…» (services/subir_tambien.py): los trackers a los que se puede subir también esta subida
     # completada con el mismo fichero. Solo lo rellena el detalle (GET /uploads/{id}); en la lista va vacío.
     subir_tambien_a: list[TrackerParaSubir] = []
@@ -1325,6 +1327,7 @@ class UploadRetryRequest(BaseModel):
     dry_run: bool = True
     start: bool = False
     confirmation: Optional[str] = None
+    confirmar_incierta: bool = False
 
 
 class UploadDeleteRequest(BaseModel):

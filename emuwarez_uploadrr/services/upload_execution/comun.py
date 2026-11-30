@@ -69,6 +69,16 @@ def subida_completada(nombre: str = "eMuwarez") -> str:
     return f"La subida a {nombre} sí se completó."
 
 
+def resultado_incierto(job: dict) -> bool:
+    """Si una subida terminada se cortó mientras se enviaba al tracker, sin saber si llegó a entrar."""
+    return job.get("status") in ("failed", "cancelled") and bool(job.get("post_iniciado_at")) and not job.get("torrent_subido")
+
+
+def mensaje_incierto(nombre: str = "eMuwarez") -> str:
+    return (f"Se cortó mientras se enviaba a {nombre}: puede haberse subido; compruébalo en {nombre} antes de reintentar "
+            "(una subida pendiente de moderación no sale en la búsqueda).")
+
+
 # Phase 10F: approximate progress phases surfaced to the UI (string label
 # only). Numeric per-phase percentages are tracked separately in
 # upload_jobs.progress_json — see mark_phase_done/update_phase_progress below

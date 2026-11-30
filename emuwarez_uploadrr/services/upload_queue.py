@@ -457,7 +457,7 @@ def queue_upload_for_item(
 
 
 def queue_retry_for_job(original_job_id: int, conn=None, *, desde_el_principio: bool = False,
-                        subir_igualmente: bool = False) -> dict:
+                        subir_igualmente: bool = False, confirmar_incierta: bool = False) -> dict:
     """Re-queue a failed/cancelled job through the same flow a fresh "Subir a
     eMuwarez" click uses — no confirmation token, since this only ever creates a brand new job row
     (the original is never touched, same as the old confirmation-gated retry).
@@ -465,17 +465,21 @@ def queue_retry_for_job(original_job_id: int, conn=None, *, desde_el_principio: 
     Si la subida original se paró con los ficheros ya preparados (subida_pasos.reanudar_desde),
     el reintento reanuda desde ahí y reutiliza la preparación; con `desde_el_principio` lo
     rehace todo. Con `subir_igualmente` («Subir igualmente», solo de una que falló por duplicado) el reintento se lanza
-    sin buscar duplicados; el siguiente reintento de ese vuelve a buscarlos."""
+    sin buscar duplicados; el siguiente reintento de ese vuelve a buscarlos. Una que se cortó mientras se enviaba al
+    tracker (`resultado_incierto`) solo se reintenta con `confirmar_incierta`: puede que ya esté en el tracker."""
     own = conn is None
     conn = conn or connect()
     try:
         from .upload_execution import get_upload_job
+        from .upload_execution.comun import mensaje_incierto, resultado_incierto
 
         original = get_upload_job(original_job_id, conn=conn)
         if not original:
             return {"status": "blocked", "errors": ["Job original no encontrado."], "job": None}
         if original.get("status") not in ("failed", "cancelled"):
             return {"status": "blocked", "errors": ["Solo se puede reintentar un job fallido o cancelado."], "job": None}
+        if resultado_incierto(original) and not confirmar_incierta:
+            return {"status": "blocked", "job": None, "errors": [mensaje_incierto(trackers.obtener(original.get("tracker") or trackers.POR_DEFECTO).nombre)]}
         if subir_igualmente and not original.get("duplicados_json"):
             return {"status": "blocked", "job": None,
                     "errors": ["Solo se puede subir igualmente una subida que falló por duplicado."]}
@@ -606,20 +610,25 @@ def reconcile_interrupted_jobs(conn=None) -> int:
     conn = conn or connect()
     try:
         rows = conn.execute(
-            "SELECT id, title, torrent_subido, tracker FROM upload_jobs WHERE status IN ({})".format(
+            "SELECT id, title, torrent_subido, tracker, post_iniciado_at FROM upload_jobs WHERE status IN ({})".format(
                 ",".join("?" * len(ACTIVE_JOB_STATUSES))),
             tuple(ACTIVE_JOB_STATUSES),
         ).fetchall()
         parada, parametros_parada = asignacion_etapa_parada()
+        from .upload_execution.comun import mensaje_incierto
         for row in rows:
+            nombre = trackers.obtener(row["tracker"] or trackers.POR_DEFECTO).nombre
+            if row["torrent_subido"]:
+                siguiente = f"El torrent ya está en {nombre}: usa «Reenviar a qBittorrent»."
+            elif row["post_iniciado_at"]:
+                siguiente = mensaje_incierto(nombre)
+            else:
+                siguiente = "Puedes reintentar la subida."
             conn.execute(
                 "UPDATE upload_jobs SET status = 'failed', stage = 'failed', "
                 f"finished_at = ?, updated_at = ?, error_message = ?, {parada} WHERE id = ?",
                 (_now_iso(), _now_iso(),
-                 "Interrumpido al pararse la aplicación. " + (
-                     f"El torrent ya está en {trackers.obtener(row['tracker'] or trackers.POR_DEFECTO).nombre}: "
-                     "usa «Reenviar a qBittorrent»." if row["torrent_subido"]
-                     else "Puedes reintentar la subida."),
+                 "Interrumpido al pararse la aplicación. " + siguiente,
                  *parametros_parada, row["id"]),
             )
             conn.commit()

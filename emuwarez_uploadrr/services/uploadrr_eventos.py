@@ -182,11 +182,13 @@ class EstadoEventos:
         self.cliente: Optional[dict] = None
         self.aviso_pack: Optional[str] = None
         self.resultado: Optional[dict] = None
+        self.enviando = False  # entre `envio empieza` y su `hecha`: el torrent puede estar en el tracker sin saberlo
         self._avisados: set[str] = set()
 
     def aplicar(self, ev: dict) -> list[tuple]:
         """Registra un evento y devuelve lo que la app tiene que hacer con él, en orden:
-        ("fase", clave_cruda, pct) · ("paso", clave) · ("qbit_ok", ya_estaba) · ("qbit_fallo", motivo, ruta)."""
+        ("fase", clave_cruda, pct) · ("paso", clave) · ("qbit_ok", ya_estaba) · ("qbit_fallo", motivo, ruta) ·
+        ("envio", enviando)."""
         nombre = ev.get("ev")
         if nombre == "inicio":
             self.inicio = ev
@@ -195,6 +197,9 @@ class EstadoEventos:
             clave, estado, pct = ev.get("clave"), ev.get("estado"), ev.get("pct")
             if estado == "avance" and clave in _AVANCES:
                 return [("fase", _AVANCES[clave], max(0, min(100, pct)))] if isinstance(pct, int) else []
+            if clave == "envio" and estado in ("empieza", "hecha"):
+                self.enviando = estado == "empieza"
+                return [("envio", self.enviando)]
             if (clave, estado) in _FASES:
                 return [("fase", *_FASES[(clave, estado)])]
             if estado != "fallida":  # una fase fallida la cuenta el resultado, no un avance
