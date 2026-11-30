@@ -335,9 +335,15 @@ export async function startUploadJob(
 // confirmación: solo crea un trabajo nuevo y no toca el original (fallido o cancelado).
 // Por defecto reanuda desde el paso que falló si se puede; `desdeElPrincipio` lo rehace todo.
 // `subirIgualmente`: «Subir igualmente» de una fallida por duplicado, sin buscar duplicados (-sdc).
-export async function retryUploadJobQueued(jobId: number, desdeElPrincipio = false, subirIgualmente = false): Promise<UploadQueueResult> {
-  const consulta = subirIgualmente ? '?subir_igualmente=true' : desdeElPrincipio ? '?desde_el_principio=true' : ''
-  return api.post<UploadQueueResult>(`/uploads/${jobId}/retry-queued${consulta}`, {})
+// `confirmarIncierta`: la de resultado incierto (puede estar ya en el tracker) solo se reintenta con él.
+export async function retryUploadJobQueued(jobId: number, desdeElPrincipio = false, subirIgualmente = false,
+  confirmarIncierta = false): Promise<UploadQueueResult> {
+  const consulta = new URLSearchParams()
+  if (subirIgualmente) consulta.set('subir_igualmente', 'true')
+  else if (desdeElPrincipio) consulta.set('desde_el_principio', 'true')
+  if (confirmarIncierta) consulta.set('confirmar_incierta', 'true')
+  const texto = consulta.toString()
+  return api.post<UploadQueueResult>(`/uploads/${jobId}/retry-queued${texto ? `?${texto}` : ''}`, {})
 }
 
 // El resumen de un lote: cuántos de sus elementos hay en cada estado. 404 si no hay ninguno con ese lote_id.

@@ -426,6 +426,34 @@ describe('las acciones de la lista que fallan', () => {
   })
 })
 
+describe('reintentar una de resultado incierto', () => {
+  const INCIERTA = trabajo({ id: 31, status: 'failed', title: 'Incierta', media_type: 'movie', resultado_incierto: true,
+    tracker_nombre: 'eMuwarez' })
+  beforeEach(() => {
+    vi.mocked(getUploads).mockResolvedValue([INCIERTA])
+    vi.mocked(countUploads).mockResolvedValue(1)
+    vi.mocked(retryUploadJobQueued).mockResolvedValue({ status: 'queued', job: null, errors: [] } as never)
+  })
+  const dialogo = () => document.querySelector('[role="dialog"]')
+
+  it('pregunta antes y no reintenta si se dice que no', async () => {
+    await pagina()
+    await pulsar(filaDe('Incierta').querySelector('button[aria-label="Reintentar"]')!)
+    expect(dialogo()!.textContent).toContain('se cortó mientras se enviaba a eMuwarez')
+    await pulsar(boton('No reintentar'))
+    expect(dialogo()).toBeNull()
+    expect(retryUploadJobQueued).not.toHaveBeenCalled()
+  })
+
+  it('al confirmarlo reintenta con la confirmación', async () => {
+    await pagina()
+    await pulsar(filaDe('Incierta').querySelector('button[aria-label="Reintentar"]')!)
+    await pulsar(boton('Ya lo he comprobado: reintentar'))
+    expect(retryUploadJobQueued).toHaveBeenCalledWith(31, false, false, true)
+    expect(dialogo()).toBeNull()
+  })
+})
+
 describe('el aviso de progreso', () => {
   const avisar = async (tipo: string) => {
     vi.useFakeTimers()

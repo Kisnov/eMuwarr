@@ -710,6 +710,8 @@ export interface UploadJob {
   reenvio_qbit_estado?: 'en_curso' | 'ok' | 'fallido' | null
   reenvio_qbit_at?: string | null
   puede_reenviar_qbit?: boolean
+  // Se cortó mientras se enviaba al tracker y no se sabe si entró: reintentarla pide confirmación.
+  resultado_incierto?: boolean
   // «Subir también a…»: a qué trackers se puede subir también esta subida (solo en el detalle), y en una
   // subida creada así, la de origen cuyo fichero y torrent reutiliza.
   subir_tambien_a?: { id: string; nombre: string }[]
