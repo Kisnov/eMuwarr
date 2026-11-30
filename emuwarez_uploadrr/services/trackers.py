@@ -19,6 +19,7 @@ class Tracker:
     plataforma: str       # "unit3d": habla con integrations/cliente_unit3d.py
     prefijo_ajustes: str  # espacio de nombres de sus ajustes: `emu` → emu.api_key, emu.username…
     uploadrr: str         # su nombre en Uploadrr-EMU: `-tk`, TRACKERS.<uploadrr> y src/trackers/<uploadrr>.py
+    hosts_imagen: tuple[str, ...] = ()  # los `allowed_imghosts` de su clase en Uploadrr-EMU; vacío: cualquiera
 
     def clave(self, nombre: str) -> str:
         """La clave en la tabla `settings` del ajuste `nombre` de este tracker: `api_key` → `emu.api_key`."""

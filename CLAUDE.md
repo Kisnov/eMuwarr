@@ -140,6 +140,11 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   running; `--resume` and `--solo-cliente` then start from nothing and regenerate it, except that a job reusing another
   tracker's preparation whose `BASE.torrent` is gone or not reusable (no `torrent` step in its meta.json) launches with `--base-desde <TK>:<id>` (`consultas.base_desde_para`):
   Uploadrr-EMU builds it from that tracker's torrent (same pieces; `base_no_coincide` / `base_sin_torrent` otherwise).
+  The screenshots survive that too: at the end of every job the app stores the hosted URLs of its `image_list` and the
+  file's fingerprint as `upload_artifacts` (`captura`, `huella_capturas`; `upload_execution/capturas_alojadas.py`), and
+  such a job whose `tmp/<name>` is gone gets them back in a fresh `meta.json` before launch (Uploadrr-EMU skips entries
+  that already have a URL), only for the same fingerprint and hosts in the target's `Tracker.hosts_imagen` (a copy of
+  its `allowed_imghosts`, empty = any); otherwise Uploadrr-EMU makes them again.
   «Subir también a…» (`services/subir_tambien.py`) creates those jobs for a completed upload to any tracker, to any other
   with a key, never its own (`copia_de_job_id`: same file and name or fail, no fingerprints needed for old uploads; a copy
   to eMuwarez gets its language rule at enqueue, since it skips the wizard) after checking qBittorrent has that torrent

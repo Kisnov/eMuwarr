@@ -217,9 +217,10 @@ def test_si_falla_la_compactacion_arranca_igual(conn, monkeypatch, caplog, sente
     assert aviso in caplog.text
 
 
-# raw_json de otras tablas, que esta lista blanca no toca: request_items (claimed_by) y nomenclature_proposals.
+# raw_json de otras tablas, que esta lista blanca no toca: request_items (claimed_by), nomenclature_proposals y
+# upload_artifacts (captura).
 _OTRAS_TABLAS_SQL = re.compile(r"^\$\.claimed_by\b")
-_OTRAS_TABLAS_PY = re.compile(r"json\.loads\((req|proposal)\.get\(\"raw_json\"\)")
+_OTRAS_TABLAS_PY = re.compile(r"json\.loads\((req|proposal|captura)\.get\(\"raw_json\"\)")
 
 
 def _caminos(d: dict, prefijo: str = "$"):

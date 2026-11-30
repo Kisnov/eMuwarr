@@ -1,0 +1,114 @@
+"""Las capturas que una subida dejó alojadas, para que otra del mismo fichero a otro tracker no las rehaga.
+
+Al terminar, cada subida apunta como artefactos (`captura`, una por imagen, y `huella_capturas`) las URL del
+`image_list` de su `tmp/<nombre>/meta.json` y la huella del fichero. Una subida que reutiliza la preparación de
+otra (`--resume`) cuando el mantenimiento ya borró ese `tmp/<nombre>` recibe las de la última que subió ese mismo
+fichero en un meta.json nuevo: Uploadrr-EMU da
+por hechas las capturas que ya tienen URL (`screenshots/manager.py`, `_missing_urls`). Solo con el mismo fichero y con
+hosts que admite el tracker de destino; si no, se rehacen como siempre.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from urllib.parse import urlparse
+
+from ...database import db, rows_to_dicts
+from ..trackers import Tracker
+from .comun import _now
+from .consultas import tracker_del_trabajo
+
+_URLS = ("img_url", "raw_url", "web_url")
+_SUYOS = "artifact_type IN ('captura', 'huella_capturas')"
+
+
+def _meta_json(uploadrr_path: str, prepared_path: str) -> Path:
+    return Path(uploadrr_path) / "tmp" / Path(prepared_path).name / "meta.json"
+
+
+def huellas(prepared_path: str) -> dict | None:
+    """La huella de cada fichero que se sube (el de una película o los de la carpeta de un pack); None si falta uno."""
+    from ..upload_queue import _huella_de
+    ruta = Path(prepared_path)
+    ficheros = sorted(p for p in ruta.iterdir() if p.is_file()) if ruta.is_dir() else [ruta]
+    huellas = {p.name: _huella_de(str(p)) for p in ficheros}
+    return huellas if huellas and None not in huellas.values() else None
+
+
+def admite_host(tracker: Tracker, url: str) -> bool:
+    """Si el tracker acepta imágenes de ese host; la misma regla que `RehostManager._extract_host` de Uploadrr-EMU."""
+    host = urlparse(url).hostname or ""
+    return not tracker.hosts_imagen or any(
+        host == h or host.endswith("." + h) or host == h.split(".")[0] for h in tracker.hosts_imagen)
+
+
+def guardar(job_id: int, uploadrr_path: str, prepared_path: str, al_lanzar: dict | None) -> int:
+    """Apunta las capturas que dejó la subida y la huella de su fichero; devuelve cuántas. Solo si Uploadrr-EMU marcó
+    el paso `screenshots`, todas (también las de cada capítulo de un pack) tienen URL y el fichero sigue siendo el que
+    había al lanzarla (`al_lanzar`, de `huellas`)."""
+    try:
+        meta = json.loads(_meta_json(uploadrr_path, prepared_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return 0
+    lista = meta.get("image_list")
+    if "screenshots" not in (meta.get("pasos_hechos") or []) or not isinstance(lista, dict):
+        return 0
+    # Las principales sin capítulo; las de un pack, con el suyo (SxxEyy).
+    secciones = [(None, lista.get("main") or []), *(lista.get("episodes") or {}).items()]
+    if any(not isinstance(img, dict) or not any(img.get(k) for k in _URLS) for _c, imgs in secciones for img in imgs):
+        return 0
+    if al_lanzar is None or al_lanzar != huellas(prepared_path):
+        return 0
+    filas = [(job_id, "captura", capitulo, img.get("local_file"), url, urlparse(url).hostname, _now(),
+              json.dumps({"capitulo": capitulo, "indice": indice, **{k: img.get(k) or "" for k in _URLS}}))
+             for capitulo, imgs in secciones for indice, img in enumerate(imgs)
+             for url in [img.get("img_url") or img.get("raw_url") or img.get("web_url")]]
+    with db() as conn:
+        conn.execute(f"DELETE FROM upload_artifacts WHERE upload_job_id = ? AND {_SUYOS}", (job_id,))
+        conn.executemany("INSERT INTO upload_artifacts (upload_job_id, artifact_type, name, path, url, value, "
+                         "created_at, raw_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", filas)
+        if filas:
+            conn.execute("INSERT INTO upload_artifacts (upload_job_id, artifact_type, value, created_at) "
+                         "VALUES (?, 'huella_capturas', ?, ?)", (job_id, json.dumps(al_lanzar), _now()))
+    return len(filas)
+
+
+def sembrar(job: dict, uploadrr_path: str) -> str | None:
+    """Si `job` reanuda una preparación (`--resume`) y su `tmp/<nombre>` ya no está, escribe en él un meta.json con
+    las capturas que dejó alojadas la última subida de ese mismo fichero. Devuelve la línea para el registro, o None
+    si no se reutiliza nada (Uploadrr-EMU las hace de nuevo)."""
+    prepared = job.get("prepared_path")
+    if not job.get("reanuda_uploadrr") or not uploadrr_path or not prepared:
+        return None
+    with db() as conn:
+        filas = rows_to_dicts(conn.execute(
+            f"SELECT * FROM upload_artifacts WHERE {_SUYOS} AND upload_job_id = ("
+            "SELECT j.id FROM upload_jobs j JOIN upload_artifacts h ON h.upload_job_id = j.id "
+            "WHERE h.artifact_type = 'huella_capturas' AND j.prepared_path = ? AND j.id != ? "
+            "ORDER BY j.id DESC LIMIT 1) ORDER BY id", (prepared, job.get("id") or 0)).fetchall())
+    huella = next((json.loads(f["value"]) for f in filas if f["artifact_type"] == "huella_capturas"), None)
+    if huella is None or huella != huellas(prepared):
+        return None
+    destino = tracker_del_trabajo(job)
+    lista: dict = {"main": [], "episodes": {}}
+    distintas = set()  # en un pack, las principales también están en su capítulo
+    for captura in filas:
+        if captura["artifact_type"] != "captura":
+            continue
+        datos = json.loads(captura.get("raw_json"))
+        urls = {k: datos.get(k) or "" for k in _URLS}
+        if not all(admite_host(destino, u) for u in urls.values() if u):
+            return None
+        seccion = lista["main"] if datos["capitulo"] is None else lista["episodes"].setdefault(datos["capitulo"], [])
+        seccion.append({**urls, "local_file": captura["path"] or ""})
+        distintas.add(captura["url"])
+    if not lista["main"]:
+        return None
+    meta = _meta_json(uploadrr_path, prepared)
+    try:
+        meta.parent.mkdir(parents=True)  # falla si sigue ahí: Uploadrr-EMU reutiliza lo suyo, como siempre
+        meta.write_text(json.dumps({"image_list": lista}, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        return None
+    return (f"Capturas: se pasan a Uploadrr-EMU las {len(distintas)} que la subida #{filas[0]['upload_job_id']} dejó "
+            "alojadas (su carpeta temporal ya no estaba), para no volver a hacerlas ni a subirlas.")

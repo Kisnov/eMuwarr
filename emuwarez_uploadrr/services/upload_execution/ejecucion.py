@@ -27,7 +27,7 @@ from ..uploadrr_eventos import (
     preparar_fichero,
 )
 from ..uploadrr_progress import parse_uploadrr_progress
-from . import procesos
+from . import capturas_alojadas, procesos
 from .comun import (
     CONFIRMATION_TOKEN,
     ETAPA_ESPERANDO_TURNO,
@@ -126,7 +126,8 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
     descripcion_ruta = cmd.get("descripcion")
     try:
         # El tracker de la subida: sus mensajes lo nombran a él, no a eMuwarez.
-        destino = tracker_del_trabajo(get_upload_job(job_id) or {})
+        job = get_upload_job(job_id) or {}
+        destino = tracker_del_trabajo(job)
 
         def _cancelado() -> None:
             append_upload_log(job_id, "info", "Subida cancelada antes de lanzar Uploadrr; no se lanza.", stream="system")
@@ -181,6 +182,14 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
             eventos_ruta = None  # ni se sigue ni se lee: podría quedar el de un intento anterior
             append_upload_log(job_id, "warning", "No se puede preparar el fichero de eventos de Uploadrr-EMU; "
                               "el resultado se decide por su texto.", stream="system")
+        huellas_al_lanzar = None
+        if cmd.get("runtime_type") == RUNTIME_EMU:
+            try:
+                huellas_al_lanzar = capturas_alojadas.huellas(cmd["source_path"])
+                if aviso := capturas_alojadas.sembrar(job, cwd):
+                    append_upload_log(job_id, "info", aviso, stream="system")
+            except Exception:  # sin ellas Uploadrr-EMU las rehace: no frena la subida
+                logger.exception("Subida %s: no se pudieron reutilizar las capturas alojadas", job_id)
         proc = _lanzar_uploadrr(job_id, [executable] + args, cwd)
 
         if not _avanzar_job(job_id, "running", process_id=proc.pid):
@@ -312,6 +321,12 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
         returncode, timed_out, stdout_lines, stderr_lines = _leer_y_esperar(
             job_id, proc, timeout, secrets, _procesar_linea, seguidor=seguidor)
         por_eventos = estado_ev is not None and estado_ev.inicio is not None
+        # También tras un fallo o un timeout: las que llegaron a alojarse valen para la próxima.
+        if cmd.get("runtime_type") == RUNTIME_EMU:
+            try:
+                capturas_alojadas.guardar(job_id, cwd, cmd["source_path"], huellas_al_lanzar)
+            except Exception:  # sin ellas, la próxima subida del fichero las rehace: no cambia esta
+                logger.exception("Subida %s: no se pudieron apuntar sus capturas", job_id)
 
         def _ficha(texto: str) -> dict:
             """La ficha del torrent subido: la de `subido`; la impresa si no hay eventos, o si se cortaron a medias
