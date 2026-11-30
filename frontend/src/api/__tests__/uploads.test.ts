@@ -109,6 +109,12 @@ describe('«Subir por lotes»', () => {
     expect((await queueLote(elementos)).encolados).toBe(2)
     expect(post).toHaveBeenCalledWith('/uploads/lote', { elementos })
   })
+
+  it('con las marcas del Resumen las manda para todo el lote', async () => {
+    const elementos = [{ item_id: 12, checks: { ready: true, checks: [] } }]
+    await queueLote(elementos, undefined, { anonimo: true, personalRelease: null })
+    expect(post).toHaveBeenCalledWith('/uploads/lote', { elementos, anonimo: true, personal_release: null })
+  })
 })
 
 describe('las comprobaciones previas', () => {

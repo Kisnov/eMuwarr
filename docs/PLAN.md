@@ -217,8 +217,6 @@ tanda van de tres en tres. Queda:
 
 - El título depende del tracker: en eMuwarez, si el archivo no tiene grupo de release, lleva el Tag de Ajustes; en
   los demás trackers va sin Tag. Los ficheros, que se comparten entre trackers, sin Tag (no rompe el cross-seed).
-- «Anónimo» y «Personal release» en la ventana de «Subir por lotes», como en el Resumen del asistente: sin Tag una
-  subida no hereda las marcas de ningún grupo y en un lote hoy no se ve.
 
 ## Por probar en el NAS (`:multitracker`)
 
