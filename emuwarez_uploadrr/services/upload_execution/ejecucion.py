@@ -182,8 +182,12 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
             eventos_ruta = None  # ni se sigue ni se lee: podría quedar el de un intento anterior
             append_upload_log(job_id, "warning", "No se puede preparar el fichero de eventos de Uploadrr-EMU; "
                               "el resultado se decide por su texto.", stream="system")
-        if cmd.get("runtime_type") == RUNTIME_EMU and (aviso := capturas_alojadas.sembrar(job, cwd)):
-            append_upload_log(job_id, "info", aviso, stream="system")
+        if cmd.get("runtime_type") == RUNTIME_EMU:
+            try:
+                if aviso := capturas_alojadas.sembrar(job, cwd):
+                    append_upload_log(job_id, "info", aviso, stream="system")
+            except Exception:  # sin ellas Uploadrr-EMU las rehace: no frena la subida
+                logger.exception("Subida %s: no se pudieron reutilizar las capturas alojadas", job_id)
         proc = _lanzar_uploadrr(job_id, [executable] + args, cwd)
 
         if not _avanzar_job(job_id, "running", process_id=proc.pid):

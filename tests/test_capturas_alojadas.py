@@ -85,6 +85,28 @@ def test_sin_el_paso_screenshots_no_se_guarda_nada(db_conn, tmp_path):
     assert ca.guardar(emu, str(uploadrr), str(ruta)) == 0
 
 
+@pytest.mark.parametrize("episodios", [
+    {"S01E02": [{"local_file": "b.png", "img_url": ""}]},  # un capítulo que no llegó a subirse
+    {"S01E02": ["b.png"]},
+])
+def test_con_una_captura_sin_url_no_se_guarda_nada(db_conn, tmp_path, episodios):
+    uploadrr, ruta, _iid, emu = _peli_subida(db_conn, tmp_path)
+    _meta(uploadrr, ruta, {"main": [_img("a.png")], "episodes": episodios})
+    assert ca.guardar(emu, str(uploadrr), str(ruta)) == 0
+
+
+def test_se_usan_las_de_la_ultima_subida_del_fichero_que_las_guardo(db_conn, tmp_path):
+    """La de eMuwarez es de antes de que se guardaran; la de N.O.B.S sí las tiene: una copia a Milnueve las usa."""
+    uploadrr, ruta, iid, emu = _peli_subida(db_conn, tmp_path)
+    nobs = _trabajo(db_conn, iid, tracker="nobs", status="completed", prepared_path=str(ruta), result_torrent_id="7")
+    ca.guardar(nobs, str(uploadrr), str(ruta))
+    shutil.rmtree(uploadrr / "tmp" / ruta.name)
+
+    aviso = ca.sembrar(_nobs(db_conn, iid, ruta, tracker="mnv", copia_de_job_id=emu), str(uploadrr))
+
+    assert f"la subida #{nobs}" in aviso
+
+
 def test_con_el_tmp_ahi_no_se_toca(db_conn, tmp_path):
     uploadrr, ruta, iid, emu = _peli_subida(db_conn, tmp_path)
     ca.guardar(emu, str(uploadrr), str(ruta))
@@ -215,3 +237,25 @@ def test_la_subida_siembra_antes_de_lanzar_y_guarda_las_suyas_al_acabar(db_conn,
     assert db_conn.execute("SELECT COUNT(*) FROM upload_artifacts WHERE upload_job_id = ? AND artifact_type = 'captura'",
                            (nobs,)).fetchone()[0] == 4
     assert os.path.exists(uploadrr / "tmp" / ruta.name / "meta.json")
+
+
+def test_si_reutilizarlas_falla_la_subida_se_lanza_igual(db_conn, tmp_path, monkeypatch):
+    uploadrr, ruta, iid, _emu = _peli_subida(db_conn, tmp_path)
+    nobs = _nobs(db_conn, iid, ruta)["id"]
+    monkeypatch.setattr(ejecucion, "preparar_config_de_la_subida", lambda *a: None)
+
+    def roto(*_a):
+        raise OSError("disco")
+
+    monkeypatch.setattr(ca, "sembrar", roto)
+    proc = MagicMock(pid=4242, returncode=0)
+    proc.wait.return_value = 0
+    proc.stdout = iter(["Torrent URL: https://nobs.rawsmoke.net/torrents/7\n"])
+    proc.stderr = iter([])
+    with patch("subprocess.Popen", return_value=proc) as popen:
+        ejecucion._run_uploadrr_subprocess(nobs, {
+            "executable": "/usr/bin/python3", "args": ["/fake/upload.py", "x"], "cwd": str(uploadrr),
+            "command_preview": "python3 upload.py x", "runtime_type": "uploadrr_emu", "source_path": str(ruta),
+            "config": str(tmp_path / "c.yaml")}, [])
+
+    assert popen.called and get_upload_job(nobs, conn=db_conn)["status"] == "completed"
