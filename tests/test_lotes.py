@@ -767,6 +767,17 @@ def test_la_api_encola_un_lote(client, auth_headers, db_conn, tmp_path, sin_comp
     assert client.get(f"/api/uploads/lotes/{cuerpo['lote_id']}", headers=auth_headers).json()["total"] == 2
 
 
+def test_la_api_encola_un_lote_con_las_marcas_del_resumen(client, auth_headers, db_conn, tmp_path, sin_comprobaciones):
+    elementos = [_el(_peli(db_conn, tmp_path, "A")), _el(_peli(db_conn, tmp_path, "B"))]
+
+    resp = client.post("/api/uploads/lote", headers=auth_headers,
+                       json={"elementos": elementos, "anonimo": True, "personal_release": False})
+
+    assert resp.status_code == 200, resp.text
+    filas = db_conn.execute("SELECT anonimo, personal_release FROM upload_jobs").fetchall()
+    assert [tuple(f) for f in filas] == [(1, 0), (1, 0)]
+
+
 def test_la_api_valida_el_lote(client, auth_headers, db_conn, tmp_path, monkeypatch):
     assert client.post("/api/uploads/lote", json={"elementos": []}, headers=auth_headers).status_code == 422
     demasiados = [_el(1)] * (lotes.MAX_ELEMENTOS_LOTE + 1)

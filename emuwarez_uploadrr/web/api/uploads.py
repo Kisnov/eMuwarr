@@ -473,8 +473,9 @@ def encolar_lote(body: UploadLoteBody, current_user: dict = Depends(require_auth
     Uploadrr-EMU), 409 y nada encolado."""
     with db(_db_path()) as conn:
         try:
-            return UploadLoteResponse(**lotes.encolar_lote(conn, [e.model_dump() for e in body.elementos],
-                                                           body.trackers))
+            return UploadLoteResponse(**lotes.encolar_lote(
+                conn, [e.model_dump() for e in body.elementos], body.trackers,
+                anonimo=body.anonimo, personal_release=body.personal_release))
         except lotes.LoteRechazado as e:
             raise HTTPException(status_code=409, detail=e.motivos) from e
 

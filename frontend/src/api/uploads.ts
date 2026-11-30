@@ -211,9 +211,12 @@ export interface LoteEncolado {
 // Encola varias subidas como un lote, en este orden (el de la cola). El que no se puede subir se salta con su
 // motivo y el resto sigue. Si falta algo que haría fallar a todos (claves, Uploadrr-EMU), 409 con los motivos en
 // `detail` (una lista) y nada encolado. `trackers`: a cuáles, en orden (una subida por elemento y tracker; las
-// comprobaciones son las del primero). Sin ellos, eMuwarez.
-export async function queueLote(elementos: ElementoLote[], trackers?: string[]): Promise<LoteEncolado> {
-  return api.post<LoteEncolado>('/uploads/lote', { elementos, ...(trackers ? { trackers } : {}) })
+// comprobaciones son las del primero). Sin ellos, eMuwarez. `opciones`: las marcas del Resumen, para todas.
+export async function queueLote(elementos: ElementoLote[], trackers?: string[], opciones?: OpcionesTracker): Promise<LoteEncolado> {
+  return api.post<LoteEncolado>('/uploads/lote', {
+    elementos, ...(trackers ? { trackers } : {}),
+    ...(opciones ? { anonimo: opciones.anonimo, personal_release: opciones.personalRelease } : {}),
+  })
 }
 
 // Un elemento de «Subir todas» del asistente: el de un lote y, si es un pack, lo editado a mano en «Nombre y pistas»

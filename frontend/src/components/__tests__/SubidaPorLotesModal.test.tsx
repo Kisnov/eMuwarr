@@ -300,6 +300,18 @@ describe('lo que se manda y lo que vuelve', () => {
     ])
   })
 
+  it('«Anónimo» y «Personal release» salen a medias y, tocadas, van con el lote', async () => {
+    await abrir([DUNE])
+    await alResumen(1)
+    const marca = (nombre: string) =>
+      [...document.querySelectorAll<HTMLLabelElement>('.asist-marcas label')].find(l => l.textContent === nombre)!.querySelector('input')!
+    expect([marca('Anónimo').indeterminate, marca('Personal release').indeterminate]).toEqual([true, true])
+    await pulsar(marca('Anónimo'))
+    await pulsar(botonSubir())
+    await esperar(() => m(subidas.queueLote).mock.calls.length)
+    expect(m(subidas.queueLote).mock.calls[0].slice(1)).toEqual([undefined, { anonimo: true, personalRelease: null }])
+  })
+
   it('con «Subidas en paralelo» a 0 avisa de que irán todas a la vez', async () => {
     m(fetchSettings).mockResolvedValue({ upload_max_concurrent: 0 } as never)
     await abrir([DUNE, ALIEN])

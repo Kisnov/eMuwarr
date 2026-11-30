@@ -7,7 +7,7 @@
 // un tracker con clave entra lo que admita alguno, no solo eMuwarez (/upload/elegibilidad).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ApiClientError } from '../../api/client'
-import { queueLote, type LoteEncolado } from '../../api/uploads'
+import { queueLote, type LoteEncolado, type OpcionesTracker } from '../../api/uploads'
 import type { LibraryItemResponse } from '../../types/api'
 import { admiten, destinosDeEntradaDeVarios, destinosQueAdmiten, soloA } from '../../utils/elegibilidad'
 import {
@@ -76,6 +76,8 @@ export function SubidaPorLotesModal({ entradas, onClose, onDone, onNavigate }: {
   const [resultado, setResultado] = useState<LoteEncolado | null>(null)
   const [rechazo, setRechazo] = useState<string[] | null>(null)
   const [falloEnvio, setFalloEnvio] = useState<string | null>(null)
+  // «Anónimo» y «Personal release» para todo el lote; null = la del grupo de cada subida.
+  const [marcas, setMarcas] = useState<OpcionesTracker>({ anonimo: null, personalRelease: null })
 
   // Las comprobaciones de cada uno van con las normas del primero de los elegidos que lo admite (sin ninguno, del
   // primero, que dicen por qué), como el servidor; las del entorno, con las del primero.
@@ -167,7 +169,11 @@ export function SubidaPorLotesModal({ entradas, onClose, onDone, onNavigate }: {
     if (elementosLote.length === 0 || elementosLote.some(e => !e.checks)) return
     setFase('processing'); setRechazo(null); setFalloEnvio(null)
     try {
-      const r = await queueLote(elementosLote, ...(trackersParaSubir.length > 1 ? [destinos.map(t => t.id)] : []))
+      const trackers = trackersParaSubir.length > 1 ? destinos.map(t => t.id) : undefined
+      const tocadas = marcas.anonimo !== null || marcas.personalRelease !== null
+      const r = tocadas
+        ? await queueLote(elementosLote, trackers, marcas)
+        : await queueLote(elementosLote, ...(trackers ? [trackers] : []))
       setResultado(r)
       setFase('done')
       if (r.encolados > 0) onDone?.()
@@ -261,6 +267,8 @@ export function SubidaPorLotesModal({ entradas, onClose, onDone, onNavigate }: {
           trackersElegidos={trackersElegidos}
           onElegirTracker={elegirTracker}
           destinoSubida={destinoSubida}
+          marcas={marcas}
+          onMarcar={(cual, si) => setMarcas(m => ({ ...m, [cual]: si }))}
           onIncluir={(id, incluir) => setElegidas(prev => new Map(prev).set(id, incluir))}
           onRepetir={() => { comprobaciones.repetir(); analisis.repetir(); yaHay.olvidar(); setRechazo(null); setFalloEnvio(null) }}
           onVolver={() => { setPaso('contenido'); setRechazo(null); setFalloEnvio(null) }}

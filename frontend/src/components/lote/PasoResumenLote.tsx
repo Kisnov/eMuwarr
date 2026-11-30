@@ -2,7 +2,7 @@
 // que ya hay en cada tracker elegido, con la casilla «Incluir»; debajo, las comprobaciones comunes (una sola vez) y
 // «Subir N».
 // Con otro tracker con clave, arriba se eligen a cuáles.
-import type { TrackerParaSubir, UploadCheck, UploadChecksResult } from '../../api/uploads'
+import type { OpcionesTracker, TrackerParaSubir, UploadCheck, UploadChecksResult } from '../../api/uploads'
 import type { LibraryItemResponse } from '../../types/api'
 import { motivoDelBloqueo } from '../../utils/comprobaciones'
 import { CasillasTrackers, CheckRow } from '../asistente/piezas'
@@ -46,7 +46,8 @@ const CLASE_NIVEL: Record<string, string> = {
 
 export function PasoResumenLote({
   filas, entorno, comprobando, comprobandoIndice, errorComprobando, analizando, paralelo, enviando, rechazo,
-  falloEnvio, trackersParaSubir, trackersElegidos, onElegirTracker, destinoSubida, onIncluir, onRepetir, onVolver, onSubir,
+  falloEnvio, trackersParaSubir, trackersElegidos, onElegirTracker, destinoSubida, marcas, onMarcar, onIncluir, onRepetir,
+  onVolver, onSubir,
 }: {
   filas: readonly FilaResumenLote[]
   entorno: UploadChecksResult | null
@@ -65,6 +66,9 @@ export function PasoResumenLote({
   onElegirTracker: (id: string, si: boolean) => void
   // «eMuwarez y N.O.B.S»; vacío si no hay ninguno elegido.
   destinoSubida: string
+  // «Anónimo» y «Personal release» para todo el lote; null = sin tocar (la del grupo de cada subida).
+  marcas: OpcionesTracker
+  onMarcar: (cual: keyof OpcionesTracker, si: boolean) => void
   onIncluir: (id: number, incluir: boolean) => void
   onRepetir: () => void
   onVolver: () => void
@@ -102,6 +106,25 @@ export function PasoResumenLote({
           </span>
         </div>
       )}
+      {/* Como en el Resumen del asistente: sin tocar sale a medias, y cada subida lleva la de su grupo. */}
+      <div className="lote-marcas">
+        <span className="asist-etiqueta">Marcas</span>
+        <span className="asist-marcas">
+          {([['anonimo', 'Anónimo'], ['personalRelease', 'Personal release']] as const).map(([cual, texto]) => (
+            <label key={cual} className="asist-casilla">
+              <input type="checkbox" checked={!!marcas[cual]} disabled={enviando}
+                ref={el => { if (el) el.indeterminate = marcas[cual] === null }}
+                onChange={e => onMarcar(cual, e.target.checked)} />
+              {texto}
+            </label>
+          ))}
+        </span>
+        <span className="asist-dato-nota">
+          {marcas.anonimo === null && marcas.personalRelease === null
+            ? 'Sin tocarlas, cada subida lleva lo que tenga marcado su grupo en Configuración para su tracker; una sin Tag, ninguna.'
+            : 'Lo que cambies aquí vale para todo el lote; lo que no toques sigue al grupo de cada subida.'}
+        </span>
+      </div>
       <div className="lote-tabla-caja">
         <table className="data-table lote-tabla">
           <thead>

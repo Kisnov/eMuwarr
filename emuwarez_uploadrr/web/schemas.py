@@ -1566,6 +1566,9 @@ class UploadLoteBody(BaseModel):
     elementos: list[UploadLoteElemento] = Field(min_length=1, max_length=MAX_ELEMENTOS_LOTE)
     # A qué trackers, en orden (eMuwarez primero): una subida por elemento y tracker. Las `checks` son las del primero.
     trackers: list[str] = Field(default=["emu"], min_length=1, max_length=8)
+    # Las marcas del Resumen, para todas las subidas del lote. None = la del grupo de cada una.
+    anonimo: Optional[bool] = None
+    personal_release: Optional[bool] = None
 
 
 class UploadTandaElemento(UploadLoteElemento):
