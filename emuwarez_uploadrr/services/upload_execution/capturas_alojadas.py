@@ -92,16 +92,16 @@ def sembrar(job: dict, uploadrr_path: str) -> str | None:
     destino = tracker_del_trabajo(job)
     lista: dict = {"main": [], "episodes": {}}
     distintas = set()  # en un pack, las principales también están en su capítulo
-    for f in filas:
-        if f["artifact_type"] != "captura":
+    for captura in filas:
+        if captura["artifact_type"] != "captura":
             continue
-        datos = json.loads(f["raw_json"])
+        datos = json.loads(captura.get("raw_json"))
         urls = {k: datos.get(k) or "" for k in _URLS}
         if not all(admite_host(destino, u) for u in urls.values() if u):
             return None
         seccion = lista["main"] if datos["capitulo"] is None else lista["episodes"].setdefault(datos["capitulo"], [])
-        seccion.append({**urls, "local_file": f["path"] or ""})
-        distintas.add(f["url"])
+        seccion.append({**urls, "local_file": captura["path"] or ""})
+        distintas.add(captura["url"])
     if not lista["main"]:
         return None
     meta = _meta_json(uploadrr_path, prepared)
