@@ -129,6 +129,21 @@ def _avisar_migracion_sin_copia() -> None:
         logging.getLogger("emuwarez.web").warning("No se pudo avisar de la migración sin copia", exc_info=True)
 
 
+def _avisar_sin_administrador() -> None:
+    try:
+        from emuwarez_uploadrr.database import db
+        from .services.auth_service import admin_exists
+        with db() as conn:
+            if admin_exists(conn):
+                return
+    except Exception:
+        logging.getLogger("emuwarez.web").warning("No se pudo comprobar si hay administrador", exc_info=True)
+        return
+    logging.getLogger("emuwarez.web").warning(
+        "No hay ningún administrador: quien abra la web primero lo crea. Si el puerto se ve desde fuera, "
+        "créalo antes con «python3 emuwarez_uploader.py web create-admin --username admin».")
+
+
 def _detener_procesos() -> None:
     """Uploadrr y mkvmerge van en su propia sesión: al apagar el servidor ya no
     caen con él (antes caían con el Ctrl-C del terminal)."""
@@ -175,6 +190,7 @@ async def _lifespan(app: FastAPI):
     _cerrar_lo_interrumpido()
     _barrer_copias_a_medias()
     _avisar_migracion_sin_copia()
+    _avisar_sin_administrador()
     scheduler_task = None
     # EMUWAREZ_DISABLE_SCHEDULER=1 — escape hatch for scripted Docker
     # smoke/E2E runs that don't want a background scheduler tick firing

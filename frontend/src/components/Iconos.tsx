@@ -147,6 +147,10 @@ export function IconoVersion(props: IconoProps) {
   return <Svg {...props}><circle cx="12" cy="12" r="10" /><path d="m16 12-4-4-4 4M12 16V8" /></Svg>
 }
 
+export function IconoComprobar(props: IconoProps) {
+  return <Svg {...props}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="m9 12 2 2 4-4" /></Svg>
+}
+
 export function IconoCarpeta(props: IconoProps) {
   return <Svg {...props}><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" /></Svg>
 }

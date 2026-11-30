@@ -108,7 +108,16 @@ pegarlo en su filtro.
 
 Para no editar el compose, copia [`.env.example`](../.env.example) a `.env` al lado y ajusta `PUID`, `PGID`, `TZ`,
 `EMUWARR_PORT` y `EMUWARR_TAG`. Un `.env` de antes, con `EMUWAREZ_UPLOADRR_PORT` y `EMUWAREZ_UPLOADRR_TAG`, sigue
-valiendo tal cual; si están los dos nombres, manda el nuevo. Luego:
+valiendo tal cual; si están los dos nombres, manda el nuevo.
+
+Hasta que exista el administrador, quien abra la web primero lo crea. Si el puerto se va a ver desde fuera de tu red,
+créalo antes de arrancar: `run` no publica los puertos, así que nadie llega a la web mientras tanto.
+
+```bash
+docker compose run --rm emuwarr python3 emuwarez_uploader.py web create-admin --username admin
+```
+
+Luego:
 
 ```bash
 docker compose up -d
@@ -127,6 +136,7 @@ git clone https://github.com/Kisnov/eMuwarr.git
 cd eMuwarr
 cp .env.example .env
 docker compose -f docker-compose.example.yml build
+docker compose -f docker-compose.example.yml run --rm emuwarr python3 emuwarez_uploader.py web create-admin --username admin
 docker compose -f docker-compose.example.yml up -d
 ```
 
@@ -150,6 +160,9 @@ Abre `http://<IP-del-servidor>:9494`. El asistente de configuración se abre sol
 7. **Proveedores de vídeo**: el orden de preferencia cuando el contenido está en varias plataformas.
 8. **Imágenes**: dónde se suben las capturas. De entrada va Pixhost, que no necesita key; se puede quitar o cambiar por otro.
 9. **Completar.**
+
+Si creaste el administrador con `run` (sección 4), el asistente sigue tras iniciar sesión con él. Mientras no exista,
+el registro avisa en cada arranque de que quien abra la web primero lo crea.
 
 Todo se puede cambiar después en Configuración. Luego, en el Panel, pulsa ↻ Sincronizar todo (biblioteca,
 catálogo y peticiones); desde Tareas se repiten solas cada cierto tiempo.
@@ -355,8 +368,10 @@ docker exec emuwarr python3 emuwarez_uploader.py web setup-status
 ```
 
 `web doctor` revisa que `/config` sea escribible, la base de datos, el frontend, Uploadrr-EMU, las rutas permitidas,
-las claves de TMDb y eMuwarez, y las instancias de Radarr/Sonarr. En la web, Configuración → Diagnóstico muestra la
-versión, la base de datos y el inventario de `/config`, y Logs, los registros de la app y de cada subida. La CLI
+las claves de TMDb y eMuwarez, las instancias de Radarr/Sonarr y las herramientas (versión de ffmpeg, mediainfo,
+mkvmerge y mkbrr, y si las capturas de Dolby Vision perfil 5 funcionan con libplacebo y Vulkan). En la web,
+Configuración → Diagnóstico muestra la versión, esas mismas comprobaciones, la base de datos y el inventario de
+`/config`, y Logs, los registros de la app y de cada subida. La CLI
 completa está en [`README_CLI_READY.md`](../README_CLI_READY.md).
 
 ## 11. Widget para Homepage

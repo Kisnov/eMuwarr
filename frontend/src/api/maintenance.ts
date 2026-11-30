@@ -188,3 +188,22 @@ export interface VersionInfo {
 export function getVersionInfo(refrescar = false): Promise<VersionInfo> {
   return api.get<VersionInfo>(`/runtime/version${refrescar ? '?refrescar=true' : ''}`)
 }
+
+export interface ComprobacionRuntime {
+  name: string
+  status: 'ok' | 'warning' | 'error' | 'unknown'
+  message: string
+  details: Record<string, unknown>
+}
+
+export interface DiagnosticoRuntime {
+  ok: boolean
+  checks: ComprobacionRuntime[]
+  warnings: string[]
+  errors: string[]
+}
+
+// Las comprobaciones de `web doctor`: carpetas, base, Uploadrr-EMU, claves, instancias y herramientas.
+export function getDiagnosticoRuntime(): Promise<DiagnosticoRuntime> {
+  return api.get<DiagnosticoRuntime>('/runtime/diagnostics')
+}

@@ -215,3 +215,155 @@ def test_allowed_roots_avisa_si_la_carpeta_de_subidas_la_contiene(tmp_path, monk
     assert result["status"] == "warning" and "UPLOADRR_UPLOADS_DIR" in result["message"]
     monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", str(tmp_path / "data" / "uploads"))
     assert rd.check_allowed_roots_setting()["status"] == "ok"
+
+
+# ---------------------------------------------------------------------------
+# Herramientas de la imagen
+# ---------------------------------------------------------------------------
+
+def _herramientas(monkeypatch, instaladas, salidas=None, fallan=()):
+    """`instaladas`: las que encuentra `which`; `salidas`: stdout por (herramienta, primer argumento)."""
+    from emuwarez_uploadrr.services.runtime_diagnostics import proc
+    salidas = salidas or {}
+    llamadas = []
+
+    def run(tool, args, *, timeout):
+        llamadas.append((tool, args, timeout))
+        clave = (tool, args[0] if args else None)
+        if tool in fallan or clave in fallan:
+            return proc.ToolResult(tool=tool, ok=False, returncode=None, duration_s=timeout,
+                                   error=f"{tool} superó el timeout de {timeout:.0f}s")
+        return proc.ToolResult(tool=tool, ok=True, returncode=0, duration_s=0.1, stdout=salidas.get(clave, ""))
+
+    monkeypatch.setattr(proc, "which", lambda tool: f"/usr/bin/{tool}" if tool in instaladas else None)
+    monkeypatch.setattr(proc, "run", run)
+    return llamadas
+
+
+_SALIDAS = {
+    ("ffmpeg", "-version"): "ffmpeg version 7.1.5-0+deb13u1 Copyright (c) 2000-2026\nconfiguration: --prefix=/usr\n",
+    ("mediainfo", "--Version"): "MediaInfo Command line, \nMediaInfoLib - v25.04\n",
+    ("mkvmerge", "--version"): "mkvmerge v92.0 ('Everglow') 64-bit\n",
+    ("mkbrr", "version"): "mkbrr version: 1.27.0\nBuild Time:    2026-10-06T13:21:11Z\n",
+    ("ffmpeg", "-hide_banner"): " ..C libplacebo        N->V       Apply various GPU filters from libplacebo\n",
+}
+
+
+def _por_nombre(result):
+    return {c["name"]: c for c in result["checks"]}
+
+
+def test_herramientas_con_su_version_y_sin_ruta(monkeypatch):
+    from emuwarez_uploadrr.services.runtime_diagnostics import get_runtime_diagnostics
+    _herramientas(monkeypatch, {"ffmpeg", "mediainfo", "mkvmerge", "mkbrr"}, _SALIDAS)
+    checks = _por_nombre(get_runtime_diagnostics())
+    assert checks["herramienta_ffmpeg"]["message"] == "ffmpeg 7.1.5"
+    assert checks["herramienta_mediainfo"]["message"] == "mediainfo 25.04"
+    assert checks["herramienta_mkvmerge"]["message"] == "mkvmerge 92.0"
+    assert checks["herramienta_mkbrr"]["message"] == "mkbrr 1.27.0"
+    assert checks["dolby_vision"]["status"] == "ok"
+    for nombre in ("herramienta_ffmpeg", "herramienta_mediainfo", "herramienta_mkvmerge", "herramienta_mkbrr",
+                   "dolby_vision"):
+        assert checks[nombre]["status"] == "ok"
+        assert "/usr" not in str(checks[nombre])
+
+
+def test_sin_ffmpeg_ni_mediainfo_es_un_error_y_sin_mkbrr_un_aviso(monkeypatch):
+    from emuwarez_uploadrr.services.runtime_diagnostics import get_runtime_diagnostics
+    _herramientas(monkeypatch, {"mkvmerge"}, _SALIDAS)
+    result = get_runtime_diagnostics()
+    checks = _por_nombre(result)
+    assert checks["herramienta_ffmpeg"]["status"] == "error"
+    assert checks["herramienta_mediainfo"]["status"] == "error"
+    assert checks["herramienta_mkbrr"]["status"] == "warning"
+    assert "torf" in checks["herramienta_mkbrr"]["message"]
+    assert "dolby_vision" not in checks  # sin ffmpeg no se prueba
+    assert result["ok"] is False
+    assert "mkbrr no está instalado: el .torrent se crea con torf, más lento" in result["warnings"]
+
+
+def test_una_herramienta_que_no_responde_a_tiempo(monkeypatch):
+    from emuwarez_uploadrr.services.runtime_diagnostics import _TIEMPO_LIMITE, check_herramienta
+    llamadas = _herramientas(monkeypatch, {"mkbrr"}, fallan={"mkbrr"})
+    r = check_herramienta("mkbrr", ("version",), "warning", "el .torrent se crea con torf, más lento")
+    assert r["status"] == "warning"
+    assert r["message"].startswith("mkbrr no responde")
+    assert llamadas == [("mkbrr", ["version"], _TIEMPO_LIMITE)]
+
+
+def test_version_que_no_se_entiende(monkeypatch):
+    from emuwarez_uploadrr.services.runtime_diagnostics import check_herramienta
+    _herramientas(monkeypatch, {"mkbrr"}, {("mkbrr", "version"): "dev build\n"})
+    r = check_herramienta("mkbrr", ("version",), "warning", "x")
+    assert (r["status"], r["message"]) == ("ok", "mkbrr instalado (versión desconocida)")
+
+
+def test_dolby_vision_sin_libplacebo(monkeypatch):
+    from emuwarez_uploadrr.services.runtime_diagnostics import check_dolby_vision
+    llamadas = _herramientas(monkeypatch, {"ffmpeg"}, {("ffmpeg", "-hide_banner"): " ... zscale  V->V\n"})
+    r = check_dolby_vision()
+    assert r["status"] == "warning"
+    assert r["message"].startswith("ffmpeg sin libplacebo")
+    assert len(llamadas) == 1  # sin el filtro no se prueba Vulkan
+
+
+def test_dolby_vision_prueba_vulkan_como_las_capturas(monkeypatch):
+    from emuwarez_uploadrr.services.runtime_diagnostics import _TIEMPO_LIMITE_VULKAN, check_dolby_vision
+    salidas = {("ffmpeg", "-hide_banner"): _SALIDAS[("ffmpeg", "-hide_banner")]}
+
+    llamadas = _herramientas(monkeypatch, {"ffmpeg"}, salidas)
+    assert check_dolby_vision()["status"] == "ok"
+    prueba = llamadas[-1]
+    # La prueba usa lo mismo que las capturas: el dispositivo Vulkan y el filtro libplacebo.
+    assert prueba[1][prueba[1].index("-init_hw_device") + 1] == "vulkan"
+    assert any(a.startswith("libplacebo") for a in prueba[1])
+    assert prueba[2] == _TIEMPO_LIMITE_VULKAN
+
+    from emuwarez_uploadrr.services.runtime_diagnostics import proc
+    original = proc.run
+    monkeypatch.setattr(proc, "run", lambda tool, args, *, timeout: (
+        proc.ToolResult(tool=tool, ok=False, returncode=237, duration_s=0.1, error="No such device")
+        if "-init_hw_device" in args else original(tool, args, timeout=timeout)))
+    r = check_dolby_vision()
+    assert r["status"] == "warning"
+    assert r["message"].startswith("Vulkan no funciona")
+
+
+def test_avisa_al_arrancar_si_no_hay_administrador(isolated_db, caplog):
+    import logging
+    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarez_uploadrr.web.app import _avisar_sin_administrador
+    from emuwarez_uploadrr.web.services.auth_service import create_user
+    conn = connect()
+    init_db(conn)
+    conn.close()
+    with caplog.at_level(logging.WARNING, logger="emuwarez.web"):
+        _avisar_sin_administrador()
+    assert any("No hay ningún administrador" in r.getMessage() and "create-admin" in r.getMessage()
+               for r in caplog.records)
+
+    conn = connect()
+    create_user(conn, "admin", "Secure!Pass1234", role="admin")
+    conn.commit()
+    conn.close()
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="emuwarez.web"):
+        _avisar_sin_administrador()
+    assert not caplog.records
+
+
+def test_ffmpeg_que_no_responde_no_alarga_la_espera_con_vulkan(monkeypatch):
+    from emuwarez_uploadrr.services.runtime_diagnostics import get_runtime_diagnostics
+    llamadas = _herramientas(monkeypatch, {"ffmpeg", "mediainfo", "mkvmerge", "mkbrr"}, _SALIDAS, fallan={"ffmpeg"})
+    checks = _por_nombre(get_runtime_diagnostics())
+    assert checks["herramienta_ffmpeg"]["message"].startswith("ffmpeg no responde")
+    assert "dolby_vision" not in checks
+    assert [a for t, a, _ in llamadas if t == "ffmpeg"] == [["-version"]]
+
+
+def test_dolby_vision_con_ffmpeg_que_no_lista_los_filtros(monkeypatch):
+    from emuwarez_uploadrr.services.runtime_diagnostics import check_dolby_vision
+    _herramientas(monkeypatch, {"ffmpeg"}, fallan={("ffmpeg", "-hide_banner")})
+    r = check_dolby_vision()
+    assert r["status"] == "warning"
+    assert r["message"].startswith("ffmpeg no responde")
