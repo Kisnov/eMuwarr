@@ -231,6 +231,13 @@ services:
 Cada subida en marcha puede ocupar un núcleo y unos 0,8 GB de RAM: si limitas el contenedor (`cpus`, `mem_limit`),
 ajusta también «Subidas en paralelo» en Configuración. En ARM, mejor con 2 GB o más y una subida a la vez.
 
+Si el puerto se va a ver desde fuera de tu red, crea antes el administrador: hasta que exista, quien abra la web
+primero lo crea, y `run` no publica los puertos.
+
+```bash
+docker compose run --rm emuwarr python3 emuwarez_uploader.py web create-admin --username admin
+```
+
 Levántalo:
 
 ```bash
@@ -298,6 +305,7 @@ git clone https://github.com/Kisnov/eMuwarr.git
 cd eMuwarr
 cp .env.example .env
 docker compose -f docker-compose.example.yml build
+docker compose -f docker-compose.example.yml run --rm emuwarr python3 emuwarez_uploader.py web create-admin --username admin
 docker compose -f docker-compose.example.yml up -d
 ```
 
