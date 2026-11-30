@@ -1071,8 +1071,11 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
         <div className="sub-fila">
           {hasLiveJob && <span className="sub-en-vivo"><span aria-hidden="true">●</span> actualizando en vivo</span>}
           {hayOtrosTrackers && (
-            <button type="button" className="btn btn-secondary" onClick={() => setSubirTambien({})}>
-              Subir también a…
+            <button type="button" className={paraSubirTambien.size ? 'btn btn-primary' : 'btn btn-secondary'} onClick={() => setSubirTambien({})}>
+              Subir también a otros trackers
+              {paraSubirTambien.size > 0 && (
+                <span className="st-contador" aria-label={`${paraSubirTambien.size} pendientes`}>{paraSubirTambien.size}</span>
+              )}
             </button>
           )}
         </div>

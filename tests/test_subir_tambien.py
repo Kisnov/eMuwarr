@@ -297,7 +297,8 @@ def test_lo_que_el_catalogo_de_otro_tracker_ya_tiene_no_se_ofrece(db_conn, monke
     ya = "Ya hay uno igual o mejor en N.O.B.S (catálogo local)."
     assert [t.id for t in libres] == ["mnv"]
     assert avisos == [ya, "Sin catálogo local de Milnueve: no se ha mirado si ya lo tiene."]
-    assert [([t.id for t in f["trackers"]], f["ya_lo_tienen"]) for f in st.candidatas(db_conn)] == [(["mnv"], [ya])]
+    assert [([t.id for t in f["trackers"]], f["notas"]) for f in st.candidatas(db_conn)] == [
+        (["mnv"], [{"tracker": "nobs", "tipo": "ya_lo_tiene", "texto": ya}])]
     r = st.subir_tambien(db_conn, [emu], ["nobs", "mnv"])
     assert [(x["tracker"], x["status"], x["motivo"]) for x in r["resultados"]] == [
         ("nobs", "blocked", ya), ("mnv", "queued", None)]
@@ -324,8 +325,48 @@ def test_compara_el_audio_con_que_se_subio(db_conn, tmp_path):
     db_conn.execute("UPDATE library_items SET audio_languages = 'English' WHERE id = ?", (iid,))  # Radarr la cambió
     db_conn.commit()
 
+    # El catálogo no lo frena (aporta el castellano con que se subió); las normas sí, por el audio de ahora.
     from emuwarez_uploadrr.services.upload_execution import get_upload_job
-    assert [t.id for t in st.ofrecidos(db_conn, get_upload_job(emu, conn=db_conn))[0]] == ["nobs"]
+    assert st._motivo_catalogo(db_conn, get_upload_job(emu, conn=db_conn), "nobs") is None
+
+
+def test_lo_que_un_tracker_no_admite_no_se_ofrece_y_dice_por_que(db_conn, tmp_path):
+    _clave(db_conn, "nobs")
+    _clave(db_conn, "mnv")
+    iid, emu, _ruta = _emu_completada(db_conn, tmp_path)
+    db_conn.execute("UPDATE library_items SET audio_languages = 'cat' WHERE id = ?", (iid,))  # película solo en catalán
+    db_conn.commit()
+
+    from emuwarez_uploadrr.services.upload_execution import get_upload_job
+    libres, avisos = st.ofrecidos(db_conn, get_upload_job(emu, conn=db_conn))
+    assert libres == [] and [a.split(":")[0] for a in avisos] == ["No va a N.O.B.S", "No va a Milnueve"]
+    assert st.candidatas(db_conn) == []
+
+
+def test_la_lista_no_relee_el_video_de_la_que_lleva_idiomas_elegidos(db_conn, monkeypatch, tmp_path):
+    _clave(db_conn, "nobs")
+    elegidos = {"1": {"new_name": None, "default_after": None, "language": "spa"}}
+    _emu_completada(db_conn, tmp_path, remux_overrides_json=json.dumps(elegidos))
+    leidas = []
+    monkeypatch.setattr("emuwarez_uploadrr.services.mkv_remux.read_tracks_json",
+                        lambda ruta: leidas.append(ruta) or {"ok": False})
+
+    [fila] = st.candidatas(db_conn)
+    assert [t.id for t in fila["trackers"]] == ["nobs"] and leidas == []
+
+
+def test_si_no_esta_claro_que_mejore_lo_que_hay_se_ofrece_para_revisar(db_conn, tmp_path):
+    _clave(db_conn, "nobs")
+    iid, emu, _ruta = _emu_completada(db_conn, tmp_path)
+    _en_el_catalogo(db_conn, iid, "nobs", "720p")
+    db_conn.execute("INSERT INTO emu_catalog (tracker, category, tmdb_id, resolution, source, name) "
+                    "VALUES ('nobs', 'Películas', '7', '2160p', 'WEB-DL', 'X 2160p WEB-DL')")
+    db_conn.commit()
+
+    [fila] = st.candidatas(db_conn)
+    assert [t.id for t in fila["trackers"]] == ["nobs"]
+    assert fila["notas"] == [{"tracker": "nobs", "tipo": "revisar", "texto":
+                              "En N.O.B.S: Tu copia mejora 1 y empeora 1 de lo que hay: no es un trump claro."}]
 
 
 def test_un_trump_si_se_ofrece(db_conn, tmp_path):
@@ -431,6 +472,19 @@ def test_la_tanda_crea_una_subida_por_elemento_y_tracker(db_conn, monkeypatch, t
         (a[0], "nobs", a[1]), (a[0], "mnv", a[1]), (b[0], "nobs", b[1]), (b[0], "mnv", b[1])]
     assert {f[3] for f in filas} == {r["lote_id"]}
     assert [x["status"] for x in r["resultados"] if x["job_id"] == c[1]] == ["blocked", "blocked"]
+
+
+def test_con_el_lote_de_una_peticion_anterior_sigue_en_el(db_conn, monkeypatch, tmp_path, sin_hilos):
+    _clave(db_conn, "nobs")
+    a, b = _emu_completada(db_conn, tmp_path, "A.mkv"), _emu_completada(db_conn, tmp_path, "B.mkv")
+    _qbit(monkeypatch, db_conn, [_entero(a[2]), _entero(b[2])])
+
+    r = st.subir_tambien(db_conn, [a[1]], ["nobs"], lote_id="0123456789ab")
+    assert r["lote_id"] == "0123456789ab"
+    st.subir_tambien(db_conn, [b[1]], ["nobs"], lote_id=r["lote_id"])
+
+    lotes = db_conn.execute("SELECT lote_id FROM upload_jobs WHERE copia_de_job_id IS NOT NULL").fetchall()
+    assert [f[0] for f in lotes] == ["0123456789ab"] * 2
 
 
 def test_las_candidatas_son_las_completadas_que_faltan_en_otro(db_conn, tmp_path):
@@ -559,6 +613,8 @@ def test_la_api_ofrece_los_trackers_en_el_detalle_y_la_lista(client, auth_header
     datos = client.get("/api/uploads/subir-tambien", headers=auth_headers).json()
     assert datos["trackers"] == [{"id": "mnv", "nombre": "Milnueve"}]  # eMuwarez, sin su clave, no
     assert [(s["job_id"], s["nombre"], s["origen"]["id"]) for s in datos["subidas"]] == [(emu, "Peli.mkv", "emu")]
+    assert (datos["subidas"][0]["item_type"], datos["subidas"][0]["serie_id"], datos["subidas"][0]["notas"]) == (
+        "movie", None, [])
     # Sin su catálogo leído se ofrece igual, con el aviso.
     sin_catalogo = ["Sin catálogo local de Milnueve: no se ha mirado si ya lo tiene."]
     assert datos["avisos"] == sin_catalogo

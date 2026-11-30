@@ -99,8 +99,15 @@ export interface SubirTambienCandidata {
   finished_at: string | null
   origen: TrackerParaSubir
   trackers: TrackerParaSubir[]
-  // Por qué no se ofrecen los que ya lo tienen según su catálogo local.
-  ya_lo_tienen?: string[]
+  // «ya_lo_tiene» y «no_admite»: por qué no se ofrece ese tracker. «revisar»: se ofrece, pero ya tiene algo que esta
+  // no mejora con claridad.
+  notas?: { tracker: string; tipo: 'ya_lo_tiene' | 'no_admite' | 'revisar'; texto: string }[]
+  item_type?: string | null
+  // La serie de una temporada o un capítulo: la ventana las agrupa bajo ella.
+  serie_id?: number | null
+  serie_titulo?: string | null
+  // «1080p BluRay»: la del nombre con que se subió.
+  calidad?: string | null
 }
 
 export interface SubirTambienCandidatas {
@@ -129,8 +136,11 @@ export async function getSubirTambien(): Promise<SubirTambienCandidatas> {
   return api.get<SubirTambienCandidatas>('/uploads/subir-tambien')
 }
 
-export async function subirTambien(jobIds: number[], trackers: string[]): Promise<SubirTambienRespuesta> {
-  return api.post<SubirTambienRespuesta>('/uploads/subir-tambien', { job_ids: jobIds, trackers })
+// `loteId`: el lote de una petición anterior, para seguir en él (más de un lote va en varias peticiones).
+export async function subirTambien(jobIds: number[], trackers: string[], loteId?: string | null): Promise<SubirTambienRespuesta> {
+  return api.post<SubirTambienRespuesta>('/uploads/subir-tambien', {
+    job_ids: jobIds, trackers, ...(loteId ? { lote_id: loteId } : {}),
+  })
 }
 
 // Lo que dicen las normas de idioma de un tracker de un elemento (web/schemas.py::ReglasDeTracker).
