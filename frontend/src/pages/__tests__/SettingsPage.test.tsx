@@ -11,7 +11,7 @@ vi.mock('../../api/settings', () => ({ fetchSettings: vi.fn(), updateSettings: v
 vi.mock('../../api/maintenance', () => ({
   getMaintenanceStatus: vi.fn(), createBackup: vi.fn(), listBackups: vi.fn(), downloadBackup: vi.fn(),
   uploadBackup: vi.fn(), restoreBackup: vi.fn(), runIntegrityCheck: vi.fn(), runVacuum: vi.fn(),
-  getVersionInfo: vi.fn(),
+  getVersionInfo: vi.fn(), getDiagnosticoRuntime: vi.fn(),
 }))
 vi.mock('../../api/integrationTests', () => ({
   testTmdbConnection: vi.fn(), testEmuwarezConnection: vi.fn(), testQbitConnection: vi.fn(), testImghostConnection: vi.fn(),
@@ -28,7 +28,7 @@ vi.mock('../../api/widget', () => ({
 
 import { fetchSettings, updateSettings } from '../../api/settings'
 import {
-  getMaintenanceStatus, listBackups, getVersionInfo, runVacuum, restoreBackup,
+  getMaintenanceStatus, listBackups, getVersionInfo, getDiagnosticoRuntime, runVacuum, restoreBackup,
 } from '../../api/maintenance'
 import { testEmuwarezConnection, testImghostConnection, testQbitConnection, testTrackerConnection } from '../../api/integrationTests'
 import { testDiscordNotification } from '../../api/notifications'
@@ -173,6 +173,7 @@ beforeEach(() => {
   })
   vi.mocked(listBackups).mockResolvedValue({ ok: true, backups: [COPIA], count: 1, backup_dir: '/b' })
   vi.mocked(getVersionInfo).mockResolvedValue({ version: '0.14.0', estado: 'al_dia', ultima: {} })
+  vi.mocked(getDiagnosticoRuntime).mockResolvedValue({ ok: true, checks: [], warnings: [], errors: [] })
   vi.mocked(getMe).mockResolvedValue({ username: 'admin' } as Awaited<ReturnType<typeof getMe>>)
   vi.mocked(getWidgetKeyStatus).mockResolvedValue({ configurada: false })
   vi.mocked(getSessions).mockResolvedValue({

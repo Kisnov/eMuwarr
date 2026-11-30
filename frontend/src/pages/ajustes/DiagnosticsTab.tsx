@@ -1,6 +1,7 @@
 import type { MaintenanceStatus } from '../../api/maintenance'
 import { formatBytes } from '../../utils/format'
 import { VersionCard } from './diagnostico/VersionCard'
+import { ComprobacionesCard } from './diagnostico/ComprobacionesCard'
 import { DatabaseActions } from './diagnostico/DatabaseActions'
 import { PathMappingsCard } from './diagnostico/PathMappingsCard'
 import { CabeceraTarjeta } from './CabeceraTarjeta'
@@ -11,6 +12,7 @@ export function DiagnosticsTab({ status, onRefresh }: { status: MaintenanceStatu
   return (
     <div className="aj-col-16">
       <VersionCard />
+      <ComprobacionesCard />
       <div className="placeholder-card">
         <CabeceraTarjeta icono={<IconoBaseDatos size={18} />} titulo="Base de datos" />
         {!db ? (

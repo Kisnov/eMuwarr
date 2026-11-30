@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import os
+import re
 import sqlite3
 from pathlib import Path
 
 from ..integrations.base import texto_de_error
 from .settings import ajuste_de_tracker
+from .source_engine import proc
 
 
 def _check(name: str, status: str, message: str, details: dict | None = None) -> dict:
@@ -233,8 +235,57 @@ def check_arr_health_configuration() -> dict:
         return _check("arr_health_config", "warning", f"No se pudo verificar configuración ARR: {texto_de_error(exc)}", {})
 
 
+# Lo que pasa si falta cada herramienta, en el orden de la tarjeta. mediainfo y ffmpeg hacen falta para subir.
+_HERRAMIENTAS = (
+    ("ffmpeg", ("-version",), "error", "no se pueden sacar las capturas"),
+    ("mediainfo", ("--Version",), "error", "no se puede leer la información técnica del vídeo"),
+    ("mkvmerge", ("--version",), "warning", "no se pueden corregir las pistas de un MKV"),
+    ("mkbrr", ("version",), "warning", "el .torrent se crea con torf, más lento"),
+)
+_TIEMPO_LIMITE = 5.0
+# Vulkan por CPU tarda en arrancar: un segundo en un equipo normal, más en un NAS ocupado.
+_TIEMPO_LIMITE_VULKAN = 15.0
+_NUMERO_DE_VERSION = re.compile(r"\d+(?:\.\d+)+")
+
+
+def check_herramienta(tool: str, args: tuple[str, ...], si_falta: str, consecuencia: str) -> dict:
+    """Si la herramienta está y responde, con su versión; nunca con su ruta."""
+    nombre = f"herramienta_{tool}"
+    if not proc.which(tool):
+        return _check(nombre, si_falta, f"{tool} no está instalado: {consecuencia}")
+    r = proc.run(tool, list(args), timeout=_TIEMPO_LIMITE)
+    if not r.ok:
+        return _check(nombre, si_falta, f"{tool} no responde: {consecuencia}")
+    version = _NUMERO_DE_VERSION.search(r.stdout or r.stderr)
+    if not version:
+        return _check(nombre, "ok", f"{tool} instalado (versión desconocida)")
+    return _check(nombre, "ok", f"{tool} {version.group(0)}", {"version": version.group(0)})
+
+
+def check_dolby_vision() -> dict:
+    """Las capturas de Dolby Vision perfil 5 pasan por libplacebo sobre Vulkan: se prueba con un fotograma.
+    Solo con un ffmpeg que responde (get_runtime_diagnostics)."""
+    nombre = "dolby_vision"
+    consecuencia = "no se pueden sacar las capturas de un Dolby Vision perfil 5"
+    filtros = proc.run("ffmpeg", ["-hide_banner", "-filters"], timeout=_TIEMPO_LIMITE)
+    if not filtros.ok:
+        return _check(nombre, "warning", f"ffmpeg no responde: {consecuencia}")
+    if "libplacebo" not in filtros.stdout:
+        return _check(nombre, "warning", f"ffmpeg sin libplacebo: {consecuencia}")
+    # Los mismos argumentos que las capturas (-init_hw_device vulkan + libplacebo), sobre un fotograma generado.
+    prueba = proc.run("ffmpeg", [
+        "-hide_banner", "-loglevel", "error", "-init_hw_device", "vulkan",
+        "-f", "lavfi", "-i", "color=c=black:s=64x64", "-frames:v", "1",
+        "-vf", "libplacebo=w=64:h=64", "-f", "null", "-",
+    ], timeout=_TIEMPO_LIMITE_VULKAN)
+    if not prueba.ok:
+        return _check(nombre, "warning", f"Vulkan no funciona con libplacebo: {consecuencia}")
+    return _check(nombre, "ok", "Capturas de Dolby Vision perfil 5: libplacebo y Vulkan funcionan")
+
+
 def get_runtime_diagnostics() -> dict:
     """Ejecuta todos los checks y devuelve diagnóstico completo."""
+    herramientas = [check_herramienta(*h) for h in _HERRAMIENTAS]
     checks = [
         check_environment(),
         check_config_dir(),
@@ -244,7 +295,11 @@ def get_runtime_diagnostics() -> dict:
         check_allowed_roots_setting(),
         check_required_secrets(),
         check_arr_health_configuration(),
+        *herramientas,
     ]
+    # Con ffmpeg sin responder, probar Vulkan solo alargaría la espera.
+    if herramientas[0]["status"] == "ok":
+        checks.append(check_dolby_vision())
     warnings = [c["message"] for c in checks if c["status"] == "warning"]
     errors = [c["message"] for c in checks if c["status"] == "error"]
     ok = len(errors) == 0
