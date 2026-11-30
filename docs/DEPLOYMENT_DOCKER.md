@@ -136,6 +136,7 @@ git clone https://github.com/Kisnov/eMuwarr.git
 cd eMuwarr
 cp .env.example .env
 docker compose -f docker-compose.example.yml build
+docker compose -f docker-compose.example.yml run --rm emuwarr python3 emuwarez_uploader.py web create-admin --username admin
 docker compose -f docker-compose.example.yml up -d
 ```
 
