@@ -1,0 +1,217 @@
+"""«Subir también a…» cuando el mantenimiento ya borró el `tmp/<nombre>` de Uploadrr-EMU: las capturas que dejó
+alojadas la subida de origen se le pasan en un meta.json, si el fichero es el mismo y el tracker admite sus hosts."""
+from __future__ import annotations
+
+import dataclasses
+import json
+import os
+import re
+import shutil
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from emuwarez_uploadrr.services import trackers
+from emuwarez_uploadrr.services.upload_execution import capturas_alojadas as ca
+from emuwarez_uploadrr.services.upload_execution import ejecucion, get_upload_job
+from tests.test_subida_por_tracker import _biblioteca_en_tmp, _logs, _peli, _trabajo, db_conn  # noqa: F401
+
+_FIXTURES_COMPARTIDAS = (db_conn,)
+
+
+def _img(nombre, host="i.ibb.co"):
+    return {"img_url": f"https://{host}/t/{nombre}", "raw_url": f"https://{host}/{nombre}",
+            "web_url": f"https://ibb.co/{nombre}", "local_file": nombre, "ss_time": 1}
+
+
+def _peli_subida(conn, tmp_path, *, host="i.ibb.co", pasos=("screenshots", "torrent")):
+    """Una subida completada a eMuwarez de Peli.mkv cuyo Uploadrr-EMU dejó 4 capturas alojadas en `host`."""
+    uploadrr = tmp_path / "Uploadrr"
+    ruta = tmp_path / "subidas" / "Peli.mkv"
+    ruta.parent.mkdir()
+    ruta.write_bytes(b"x")
+    iid = _peli(conn, str(tmp_path / "orig.mkv"))
+    emu = _trabajo(conn, iid, status="completed", prepared_path=str(ruta), result_torrent_id="42")
+    _meta(uploadrr, ruta, {"main": [_img(f"Peli-{n}.png", host) for n in range(4)], "episodes": {}}, pasos)
+    return uploadrr, ruta, iid, emu
+
+
+def _meta(uploadrr, ruta, image_list, pasos=("screenshots", "torrent")):
+    meta = uploadrr / "tmp" / ruta.name / "meta.json"
+    meta.parent.mkdir(parents=True, exist_ok=True)
+    meta.write_text(json.dumps({"image_list": image_list, "pasos_hechos": list(pasos), "name": "Peli"}), "utf-8")
+    return meta
+
+
+def _sembrado(uploadrr, ruta):
+    return json.loads((uploadrr / "tmp" / ruta.name / "meta.json").read_text("utf-8"))
+
+
+def _nobs(conn, iid, ruta, **extra):
+    datos = {"tracker": "nobs", "prepared_path": str(ruta), "reanuda_uploadrr": 1, **extra}
+    return get_upload_job(_trabajo(conn, iid, **datos), conn=conn)
+
+
+def test_sin_tmp_la_copia_a_otro_tracker_recibe_las_capturas_alojadas(db_conn, tmp_path):
+    uploadrr, ruta, iid, emu = _peli_subida(db_conn, tmp_path)
+    assert ca.guardar(emu, str(uploadrr), str(ruta)) == 4
+    shutil.rmtree(uploadrr / "tmp" / ruta.name)  # el mantenimiento a los 7 días
+
+    aviso = ca.sembrar(_nobs(db_conn, iid, ruta), str(uploadrr))
+
+    assert f"las 4 que la subida #{emu}" in aviso
+    # Solo las capturas: sin `pasos_hechos`, el BASE.torrent sale de --base-desde como hasta ahora.
+    assert _sembrado(uploadrr, ruta) == {"image_list": {"main": [
+        {k: v for k, v in _img(f"Peli-{n}.png").items() if k != "ss_time"} for n in range(4)], "episodes": {}}}
+
+
+def test_lo_guardado_lleva_host_indice_y_capitulo(db_conn, tmp_path):
+    uploadrr, ruta, _iid, emu = _peli_subida(db_conn, tmp_path)
+    ca.guardar(emu, str(uploadrr), str(ruta))
+    ca.guardar(emu, str(uploadrr), str(ruta))  # dos veces, sin repetir
+
+    filas = db_conn.execute("SELECT * FROM upload_artifacts WHERE upload_job_id = ? AND artifact_type = 'captura' "
+                            "ORDER BY id", (emu,)).fetchall()
+    assert [(f["value"], json.loads(f["raw_json"])["indice"], f["name"]) for f in filas] == [
+        ("i.ibb.co", n, None) for n in range(4)]
+    (huella,) = db_conn.execute("SELECT value FROM upload_artifacts WHERE upload_job_id = ? "
+                                "AND artifact_type = 'huella_capturas'", (emu,)).fetchall()
+    assert set(json.loads(huella["value"])) == {"Peli.mkv"}
+
+
+def test_sin_el_paso_screenshots_no_se_guarda_nada(db_conn, tmp_path):
+    uploadrr, ruta, _iid, emu = _peli_subida(db_conn, tmp_path, pasos=("torrent",))
+    assert ca.guardar(emu, str(uploadrr), str(ruta)) == 0
+
+
+def test_con_el_tmp_ahi_no_se_toca(db_conn, tmp_path):
+    uploadrr, ruta, iid, emu = _peli_subida(db_conn, tmp_path)
+    ca.guardar(emu, str(uploadrr), str(ruta))
+    antes = (uploadrr / "tmp" / ruta.name / "meta.json").read_text("utf-8")
+
+    assert ca.sembrar(_nobs(db_conn, iid, ruta), str(uploadrr)) is None
+    assert (uploadrr / "tmp" / ruta.name / "meta.json").read_text("utf-8") == antes
+
+
+def test_otro_fichero_con_el_mismo_nombre_rehace_las_capturas(db_conn, tmp_path):
+    uploadrr, ruta, iid, emu = _peli_subida(db_conn, tmp_path)
+    ca.guardar(emu, str(uploadrr), str(ruta))
+    shutil.rmtree(uploadrr / "tmp" / ruta.name)
+    ruta.unlink()
+    ruta.write_bytes(b"otro")  # otro inodo y otro tamaño: no es el fichero que se capturó
+
+    assert ca.sembrar(_nobs(db_conn, iid, ruta), str(uploadrr)) is None
+    assert not (uploadrr / "tmp" / ruta.name).exists()
+
+
+def test_un_host_que_el_tracker_no_admite_rehace_las_capturas(db_conn, tmp_path, monkeypatch):
+    uploadrr, ruta, iid, emu = _peli_subida(db_conn, tmp_path)
+    ca.guardar(emu, str(uploadrr), str(ruta))
+    shutil.rmtree(uploadrr / "tmp" / ruta.name)
+    monkeypatch.setitem(trackers.TRACKERS, "nobs", dataclasses.replace(trackers.NOBS, hosts_imagen=("ptpimg.me",)))
+
+    assert ca.sembrar(_nobs(db_conn, iid, ruta), str(uploadrr)) is None
+    assert not (uploadrr / "tmp" / ruta.name).exists()
+
+
+@pytest.mark.parametrize("url, admite", [
+    ("https://i.ibb.co/a.png", True), ("https://ibb.co/a", True), ("https://ibb/a", True),
+    ("https://ptpimg.me/a.png", False), ("https://notibb.co/a", False),
+])
+def test_hosts_admitidos(url, admite):
+    assert ca.admite_host(dataclasses.replace(trackers.NOBS, hosts_imagen=("ibb.co",)), url) is admite
+    assert ca.admite_host(trackers.NOBS, url)  # sin lista, cualquiera
+
+
+def test_los_hosts_admitidos_son_los_de_uploadrr_emu():
+    raiz = Path(__file__).resolve().parents[1] / "uploadrr-emu" / "src" / "trackers"
+    for tracker in trackers.TRACKERS.values():
+        texto = (raiz / f"{tracker.uploadrr}.py").read_text("utf-8")
+        lista = re.search(r"allowed_imghosts = \[(.*?)\]", texto).group(1)
+        assert tuple(re.findall(r"[\"']([^\"']+)[\"']", lista)) == tracker.hosts_imagen, tracker.id
+
+
+def test_sin_capturas_guardadas_se_rehacen(db_conn, tmp_path):
+    uploadrr, ruta, iid, _emu = _peli_subida(db_conn, tmp_path)
+    shutil.rmtree(uploadrr / "tmp" / ruta.name)  # una subida de antes de que se apuntaran
+    assert ca.sembrar(_nobs(db_conn, iid, ruta), str(uploadrr)) is None
+
+
+def test_sin_reanudar_no_se_siembra(db_conn, tmp_path):
+    """Sin --resume, Uploadrr-EMU borra su tmp/<nombre> al empezar: el meta.json no llegaría a leerse."""
+    uploadrr, ruta, iid, emu = _peli_subida(db_conn, tmp_path)
+    ca.guardar(emu, str(uploadrr), str(ruta))
+    shutil.rmtree(uploadrr / "tmp" / ruta.name)
+    assert ca.sembrar(_nobs(db_conn, iid, ruta, reanuda_uploadrr=0), str(uploadrr)) is None
+
+
+def test_un_pack_las_recibe_por_capitulo(db_conn, tmp_path):
+    uploadrr = tmp_path / "Uploadrr"
+    pack = tmp_path / "subidas" / "Serie.S01"
+    pack.mkdir(parents=True)
+    for ep in ("S01E01", "S01E02"):
+        (pack / f"Serie.{ep}.mkv").write_bytes(ep.encode())
+    iid = _peli(db_conn, str(tmp_path / "orig"))
+    emu = _trabajo(db_conn, iid, status="completed", prepared_path=str(pack), result_torrent_id="42")
+    principales = [_img(f"Serie-S01E01-{n}.png") for n in range(2)]
+    episodios = {"S01E01": principales, "S01E02": [_img(f"Serie-S01E02-{n}.png") for n in range(2)]}
+    _meta(uploadrr, pack, {"main": principales, "episodes": episodios})
+    ca.guardar(emu, str(uploadrr), str(pack))
+    shutil.rmtree(uploadrr / "tmp" / pack.name)
+
+    aviso = ca.sembrar(_nobs(db_conn, iid, pack), str(uploadrr))
+
+    assert "las 4 que" in aviso  # las principales son las del primer capítulo
+    lista = _sembrado(uploadrr, pack)["image_list"]
+    assert [i["local_file"] for i in lista["main"]] == ["Serie-S01E01-0.png", "Serie-S01E01-1.png"]
+    assert {ep: [i["local_file"] for i in imgs] for ep, imgs in lista["episodes"].items()} == {
+        ep: [i["local_file"] for i in imgs] for ep, imgs in episodios.items()}
+
+
+def test_un_capitulo_cambiado_del_pack_rehace_las_capturas(db_conn, tmp_path):
+    uploadrr = tmp_path / "Uploadrr"
+    pack = tmp_path / "subidas" / "Serie.S01"
+    pack.mkdir(parents=True)
+    (pack / "Serie.S01E01.mkv").write_bytes(b"1")
+    iid = _peli(db_conn, str(tmp_path / "orig"))
+    emu = _trabajo(db_conn, iid, status="completed", prepared_path=str(pack), result_torrent_id="42")
+    _meta(uploadrr, pack, {"main": [_img("a.png")], "episodes": {"S01E01": [_img("a.png")]}})
+    ca.guardar(emu, str(uploadrr), str(pack))
+    shutil.rmtree(uploadrr / "tmp" / pack.name)
+    (pack / "Serie.S01E02.mkv").write_bytes(b"2")  # un capítulo más que cuando se capturó
+
+    assert ca.sembrar(_nobs(db_conn, iid, pack), str(uploadrr)) is None
+
+
+def test_la_subida_siembra_antes_de_lanzar_y_guarda_las_suyas_al_acabar(db_conn, tmp_path, monkeypatch):
+    uploadrr, ruta, iid, emu = _peli_subida(db_conn, tmp_path)
+    ca.guardar(emu, str(uploadrr), str(ruta))
+    shutil.rmtree(uploadrr / "tmp" / ruta.name)
+    nobs = _nobs(db_conn, iid, ruta)["id"]
+    monkeypatch.setattr(ejecucion, "preparar_config_de_la_subida", lambda *a: None)
+    vistas = []
+
+    def lanzar(*_a, **_k):
+        # Lo que hace Uploadrr-EMU con --resume: lee el meta.json, da las capturas por hechas y lo marca.
+        meta = uploadrr / "tmp" / ruta.name / "meta.json"
+        datos = json.loads(meta.read_text("utf-8"))
+        vistas.append(len(datos["image_list"]["main"]))
+        meta.write_text(json.dumps({**datos, "pasos_hechos": ["screenshots"]}), "utf-8")
+        proc = MagicMock(pid=4242, returncode=0)
+        proc.wait.return_value = 0
+        proc.stdout = iter(["Torrent URL: https://nobs.rawsmoke.net/torrents/7\n"])
+        proc.stderr = iter([])
+        return proc
+
+    with patch("subprocess.Popen", side_effect=lanzar):
+        ejecucion._run_uploadrr_subprocess(nobs, {
+            "executable": "/usr/bin/python3", "args": ["/fake/upload.py", "x"], "cwd": str(uploadrr),
+            "command_preview": "python3 upload.py x", "runtime_type": "uploadrr_emu", "source_path": str(ruta),
+            "config": str(tmp_path / "c.yaml")}, [])
+
+    assert vistas == [4]
+    assert any("se pasan a Uploadrr-EMU las 4" in m for m in _logs(db_conn, nobs))
+    assert db_conn.execute("SELECT COUNT(*) FROM upload_artifacts WHERE upload_job_id = ? AND artifact_type = 'captura'",
+                           (nobs,)).fetchone()[0] == 4
+    assert os.path.exists(uploadrr / "tmp" / ruta.name / "meta.json")

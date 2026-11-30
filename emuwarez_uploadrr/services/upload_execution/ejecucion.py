@@ -27,7 +27,7 @@ from ..uploadrr_eventos import (
     preparar_fichero,
 )
 from ..uploadrr_progress import parse_uploadrr_progress
-from . import procesos
+from . import capturas_alojadas, procesos
 from .comun import (
     CONFIRMATION_TOKEN,
     ETAPA_ESPERANDO_TURNO,
@@ -126,7 +126,8 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
     descripcion_ruta = cmd.get("descripcion")
     try:
         # El tracker de la subida: sus mensajes lo nombran a él, no a eMuwarez.
-        destino = tracker_del_trabajo(get_upload_job(job_id) or {})
+        job = get_upload_job(job_id) or {}
+        destino = tracker_del_trabajo(job)
 
         def _cancelado() -> None:
             append_upload_log(job_id, "info", "Subida cancelada antes de lanzar Uploadrr; no se lanza.", stream="system")
@@ -181,6 +182,8 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
             eventos_ruta = None  # ni se sigue ni se lee: podría quedar el de un intento anterior
             append_upload_log(job_id, "warning", "No se puede preparar el fichero de eventos de Uploadrr-EMU; "
                               "el resultado se decide por su texto.", stream="system")
+        if cmd.get("runtime_type") == RUNTIME_EMU and (aviso := capturas_alojadas.sembrar(job, cwd)):
+            append_upload_log(job_id, "info", aviso, stream="system")
         proc = _lanzar_uploadrr(job_id, [executable] + args, cwd)
 
         if not _avanzar_job(job_id, "running", process_id=proc.pid):
@@ -378,6 +381,11 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                 result["result_url"], result["torrent_id"] = ficha.get("result_url"), ficha.get("result_torrent_id")
         else:
             result = classify_upload_result(stdout_text, stderr_text, returncode)
+        if cmd.get("runtime_type") == RUNTIME_EMU:
+            try:
+                capturas_alojadas.guardar(job_id, cwd, cmd["source_path"])
+            except Exception:  # sin ellas, la próxima subida del fichero las rehace: no cambia esta
+                logger.exception("Subida %s: no se pudieron apuntar sus capturas", job_id)
 
         if result["status"] == "completed":
             # La ficha del torrent: la línea `Torrent URL:` de Uploadrr-EMU, no la primera URL que imprima.
