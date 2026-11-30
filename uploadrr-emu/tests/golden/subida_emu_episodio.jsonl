@@ -20,8 +20,8 @@
 {"v": 1, "ts": "1970-01-01T00:00:00.000Z", "ev": "fase", "clave": "torrent", "estado": "hecha"}
 {"v": 1, "ts": "1970-01-01T00:00:00.000Z", "ev": "fase", "clave": "subida", "estado": "empieza"}
 {"v": 1, "ts": "1970-01-01T00:00:00.000Z", "ev": "fase", "clave": "envio", "estado": "empieza"}
-{"v": 1, "ts": "1970-01-01T00:00:00.000Z", "ev": "fase", "clave": "envio", "estado": "hecha"}
 {"v": 1, "ts": "1970-01-01T00:00:00.000Z", "ev": "subido", "torrent_id": 42, "url": "https://emu-warez.com/torrents/42"}
+{"v": 1, "ts": "1970-01-01T00:00:00.000Z", "ev": "fase", "clave": "envio", "estado": "hecha"}
 {"v": 1, "ts": "1970-01-01T00:00:00.000Z", "ev": "fase", "clave": "subida", "estado": "hecha"}
 {"v": 1, "ts": "1970-01-01T00:00:00.000Z", "ev": "fase", "clave": "cliente", "estado": "empieza"}
 {"v": 1, "ts": "1970-01-01T00:00:00.000Z", "ev": "fase", "clave": "cliente", "estado": "hecha"}

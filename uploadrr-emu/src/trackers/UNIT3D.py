@@ -285,7 +285,9 @@ class Unit3d:
         # Un intento sin respuesta o con 5xx pudo entrar igualmente: lo busco antes de darlo por fallido. El
         # siguiente intento, en cambio, choca con el nombre ya usado. El tracker reescribe el .torrent y no da un
         # id de la subida, así que solo vale uno nuevo con este nombre, este tamaño y las mismas piezas.
-        if response is None or response.status_code in RETRY_STATUSES or (attempts > 1 and (response.status_code == 429 or _ya_existe(response))):
+        dudoso = response is None or response.status_code in RETRY_STATUSES or (
+            attempts > 1 and (response.status_code == 429 or _ya_existe(response)))
+        if dudoso:
             size = extract_size_from_torrent(meta["base_dir"], meta["uuid"])
             current = await self._links_named(meta, name) if previous is not None and size else None
             new = sorted(link for link, found in current - previous if found == size) if current is not None else []
@@ -299,11 +301,12 @@ class Unit3d:
             elif response is None:
                 console.print(f"[red]Upload failed: {self.tracker} no ha respondido tras {attempts} intentos")
                 return False
-        else:
-            eventos.fase("envio", "hecha")  # el tracker contestó: lo que diga ya no deja la subida en duda
 
+        # `envio hecha`: el tracker contestó y ya no hay duda; con un sí, después de `subido`.
         if raw_url is None:
             if not 200 <= response.status_code < 300:
+                if not dudoso:
+                    eventos.fase("envio", "hecha")
                 self._print_http_error(response)
                 return False
             try:
@@ -314,6 +317,7 @@ class Unit3d:
                 log.error(f"Unexpected response:\n{response.text}")
                 return False
             if not response_json.get("success", False):
+                eventos.fase("envio", "hecha")
                 message = response_json.get("message", "No message provided")
                 console.print(f"[red]Upload failed: {message}[/red]")
                 if "data" in response_json:
@@ -332,6 +336,7 @@ class Unit3d:
             meta["subido"] = {"id": int(torrent_id.group(1)), "url": url}
             await save_meta(meta, Path(meta["base_dir"]), meta["uuid"])  # antes de anunciarlo: «subido» no existía fuera de stdout
             eventos.emitir("subido", torrent_id=meta["subido"]["id"], url=url)
+            eventos.fase("envio", "hecha")
             print(f"Torrent URL: {url}", flush=True)
         # El tracker firma el .torrent: el que se le da al cliente es el que se descarga aquí,
         # con la misma autenticación que la subida (eMuwarez da 403 sin ella): la pone el cliente.

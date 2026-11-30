@@ -1014,7 +1014,8 @@ def test_el_envio_se_cierra_cuando_el_tracker_contesta_que_si(tracker, emu, uplo
 
     ok, envio, orden = _envio(emu, upload_meta, tmp_path)
     assert ok is True and envio == ["empieza", "hecha"]
-    assert orden.index("envio") < orden.index("subido")
+    # Con un sí se cierra después de `subido`: Cancelar no da por limpia una subida que ya entró.
+    assert orden.index("envio") < orden.index("subido") < len(orden) - 1 - orden[::-1].index("envio")
 
 
 def test_el_envio_se_cierra_cuando_el_tracker_contesta_que_no(tracker, emu, upload_meta, tmp_path):
