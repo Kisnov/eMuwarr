@@ -182,8 +182,10 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
             eventos_ruta = None  # ni se sigue ni se lee: podría quedar el de un intento anterior
             append_upload_log(job_id, "warning", "No se puede preparar el fichero de eventos de Uploadrr-EMU; "
                               "el resultado se decide por su texto.", stream="system")
+        huellas_al_lanzar = None
         if cmd.get("runtime_type") == RUNTIME_EMU:
             try:
+                huellas_al_lanzar = capturas_alojadas.huellas(cmd["source_path"])
                 if aviso := capturas_alojadas.sembrar(job, cwd):
                     append_upload_log(job_id, "info", aviso, stream="system")
             except Exception:  # sin ellas Uploadrr-EMU las rehace: no frena la subida
@@ -322,7 +324,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
         # También tras un fallo o un timeout: las que llegaron a alojarse valen para la próxima.
         if cmd.get("runtime_type") == RUNTIME_EMU:
             try:
-                capturas_alojadas.guardar(job_id, cwd, cmd["source_path"])
+                capturas_alojadas.guardar(job_id, cwd, cmd["source_path"], huellas_al_lanzar)
             except Exception:  # sin ellas, la próxima subida del fichero las rehace: no cambia esta
                 logger.exception("Subida %s: no se pudieron apuntar sus capturas", job_id)
 

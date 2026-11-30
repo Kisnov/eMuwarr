@@ -55,7 +55,7 @@ def _nobs(conn, iid, ruta, **extra):
 
 def test_sin_tmp_la_copia_a_otro_tracker_recibe_las_capturas_alojadas(db_conn, tmp_path):
     uploadrr, ruta, iid, emu = _peli_subida(db_conn, tmp_path)
-    assert ca.guardar(emu, str(uploadrr), str(ruta)) == 4
+    assert ca.guardar(emu, str(uploadrr), str(ruta), ca.huellas(str(ruta))) == 4
     shutil.rmtree(uploadrr / "tmp" / ruta.name)  # el mantenimiento a los 7 días
 
     aviso = ca.sembrar(_nobs(db_conn, iid, ruta), str(uploadrr))
@@ -68,8 +68,8 @@ def test_sin_tmp_la_copia_a_otro_tracker_recibe_las_capturas_alojadas(db_conn, t
 
 def test_lo_guardado_lleva_host_indice_y_capitulo(db_conn, tmp_path):
     uploadrr, ruta, _iid, emu = _peli_subida(db_conn, tmp_path)
-    ca.guardar(emu, str(uploadrr), str(ruta))
-    ca.guardar(emu, str(uploadrr), str(ruta))  # dos veces, sin repetir
+    ca.guardar(emu, str(uploadrr), str(ruta), ca.huellas(str(ruta)))
+    ca.guardar(emu, str(uploadrr), str(ruta), ca.huellas(str(ruta)))  # dos veces, sin repetir
 
     filas = db_conn.execute("SELECT * FROM upload_artifacts WHERE upload_job_id = ? AND artifact_type = 'captura' "
                             "ORDER BY id", (emu,)).fetchall()
@@ -82,7 +82,7 @@ def test_lo_guardado_lleva_host_indice_y_capitulo(db_conn, tmp_path):
 
 def test_sin_el_paso_screenshots_no_se_guarda_nada(db_conn, tmp_path):
     uploadrr, ruta, _iid, emu = _peli_subida(db_conn, tmp_path, pasos=("torrent",))
-    assert ca.guardar(emu, str(uploadrr), str(ruta)) == 0
+    assert ca.guardar(emu, str(uploadrr), str(ruta), ca.huellas(str(ruta))) == 0
 
 
 @pytest.mark.parametrize("episodios", [
@@ -92,14 +92,23 @@ def test_sin_el_paso_screenshots_no_se_guarda_nada(db_conn, tmp_path):
 def test_con_una_captura_sin_url_no_se_guarda_nada(db_conn, tmp_path, episodios):
     uploadrr, ruta, _iid, emu = _peli_subida(db_conn, tmp_path)
     _meta(uploadrr, ruta, {"main": [_img("a.png")], "episodes": episodios})
-    assert ca.guardar(emu, str(uploadrr), str(ruta)) == 0
+    assert ca.guardar(emu, str(uploadrr), str(ruta), ca.huellas(str(ruta))) == 0
+
+
+def test_si_el_fichero_cambia_durante_la_subida_no_se_guardan(db_conn, tmp_path):
+    """Las capturas son del fichero de antes: con la huella del nuevo, otra subida las tomaría por suyas."""
+    uploadrr, ruta, _iid, emu = _peli_subida(db_conn, tmp_path)
+    al_lanzar = ca.huellas(str(ruta))
+    ruta.unlink()
+    ruta.write_bytes(b"otro")
+    assert ca.guardar(emu, str(uploadrr), str(ruta), al_lanzar) == 0
 
 
 def test_se_usan_las_de_la_ultima_subida_del_fichero_que_las_guardo(db_conn, tmp_path):
     """La de eMuwarez es de antes de que se guardaran; la de N.O.B.S sí las tiene: una copia a Milnueve las usa."""
     uploadrr, ruta, iid, emu = _peli_subida(db_conn, tmp_path)
     nobs = _trabajo(db_conn, iid, tracker="nobs", status="completed", prepared_path=str(ruta), result_torrent_id="7")
-    ca.guardar(nobs, str(uploadrr), str(ruta))
+    ca.guardar(nobs, str(uploadrr), str(ruta), ca.huellas(str(ruta)))
     shutil.rmtree(uploadrr / "tmp" / ruta.name)
 
     aviso = ca.sembrar(_nobs(db_conn, iid, ruta, tracker="mnv", copia_de_job_id=emu), str(uploadrr))
@@ -109,7 +118,7 @@ def test_se_usan_las_de_la_ultima_subida_del_fichero_que_las_guardo(db_conn, tmp
 
 def test_con_el_tmp_ahi_no_se_toca(db_conn, tmp_path):
     uploadrr, ruta, iid, emu = _peli_subida(db_conn, tmp_path)
-    ca.guardar(emu, str(uploadrr), str(ruta))
+    ca.guardar(emu, str(uploadrr), str(ruta), ca.huellas(str(ruta)))
     antes = (uploadrr / "tmp" / ruta.name / "meta.json").read_text("utf-8")
 
     assert ca.sembrar(_nobs(db_conn, iid, ruta), str(uploadrr)) is None
@@ -118,7 +127,7 @@ def test_con_el_tmp_ahi_no_se_toca(db_conn, tmp_path):
 
 def test_otro_fichero_con_el_mismo_nombre_rehace_las_capturas(db_conn, tmp_path):
     uploadrr, ruta, iid, emu = _peli_subida(db_conn, tmp_path)
-    ca.guardar(emu, str(uploadrr), str(ruta))
+    ca.guardar(emu, str(uploadrr), str(ruta), ca.huellas(str(ruta)))
     shutil.rmtree(uploadrr / "tmp" / ruta.name)
     ruta.unlink()
     ruta.write_bytes(b"otro")  # otro inodo y otro tamaño: no es el fichero que se capturó
@@ -129,7 +138,7 @@ def test_otro_fichero_con_el_mismo_nombre_rehace_las_capturas(db_conn, tmp_path)
 
 def test_un_host_que_el_tracker_no_admite_rehace_las_capturas(db_conn, tmp_path, monkeypatch):
     uploadrr, ruta, iid, emu = _peli_subida(db_conn, tmp_path)
-    ca.guardar(emu, str(uploadrr), str(ruta))
+    ca.guardar(emu, str(uploadrr), str(ruta), ca.huellas(str(ruta)))
     shutil.rmtree(uploadrr / "tmp" / ruta.name)
     monkeypatch.setitem(trackers.TRACKERS, "nobs", dataclasses.replace(trackers.NOBS, hosts_imagen=("ptpimg.me",)))
 
@@ -163,7 +172,7 @@ def test_sin_capturas_guardadas_se_rehacen(db_conn, tmp_path):
 def test_sin_reanudar_no_se_siembra(db_conn, tmp_path):
     """Sin --resume, Uploadrr-EMU borra su tmp/<nombre> al empezar: el meta.json no llegaría a leerse."""
     uploadrr, ruta, iid, emu = _peli_subida(db_conn, tmp_path)
-    ca.guardar(emu, str(uploadrr), str(ruta))
+    ca.guardar(emu, str(uploadrr), str(ruta), ca.huellas(str(ruta)))
     shutil.rmtree(uploadrr / "tmp" / ruta.name)
     assert ca.sembrar(_nobs(db_conn, iid, ruta, reanuda_uploadrr=0), str(uploadrr)) is None
 
@@ -179,7 +188,7 @@ def test_un_pack_las_recibe_por_capitulo(db_conn, tmp_path):
     principales = [_img(f"Serie-S01E01-{n}.png") for n in range(2)]
     episodios = {"S01E01": principales, "S01E02": [_img(f"Serie-S01E02-{n}.png") for n in range(2)]}
     _meta(uploadrr, pack, {"main": principales, "episodes": episodios})
-    ca.guardar(emu, str(uploadrr), str(pack))
+    ca.guardar(emu, str(uploadrr), str(pack), ca.huellas(str(pack)))
     shutil.rmtree(uploadrr / "tmp" / pack.name)
 
     aviso = ca.sembrar(_nobs(db_conn, iid, pack), str(uploadrr))
@@ -199,7 +208,7 @@ def test_un_capitulo_cambiado_del_pack_rehace_las_capturas(db_conn, tmp_path):
     iid = _peli(db_conn, str(tmp_path / "orig"))
     emu = _trabajo(db_conn, iid, status="completed", prepared_path=str(pack), result_torrent_id="42")
     _meta(uploadrr, pack, {"main": [_img("a.png")], "episodes": {"S01E01": [_img("a.png")]}})
-    ca.guardar(emu, str(uploadrr), str(pack))
+    ca.guardar(emu, str(uploadrr), str(pack), ca.huellas(str(pack)))
     shutil.rmtree(uploadrr / "tmp" / pack.name)
     (pack / "Serie.S01E02.mkv").write_bytes(b"2")  # un capítulo más que cuando se capturó
 
@@ -208,7 +217,7 @@ def test_un_capitulo_cambiado_del_pack_rehace_las_capturas(db_conn, tmp_path):
 
 def test_la_subida_siembra_antes_de_lanzar_y_guarda_las_suyas_al_acabar(db_conn, tmp_path, monkeypatch):
     uploadrr, ruta, iid, emu = _peli_subida(db_conn, tmp_path)
-    ca.guardar(emu, str(uploadrr), str(ruta))
+    ca.guardar(emu, str(uploadrr), str(ruta), ca.huellas(str(ruta)))
     shutil.rmtree(uploadrr / "tmp" / ruta.name)
     nobs = _nobs(db_conn, iid, ruta)["id"]
     monkeypatch.setattr(ejecucion, "preparar_config_de_la_subida", lambda *a: None)

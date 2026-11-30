@@ -26,7 +26,7 @@ def _meta_json(uploadrr_path: str, prepared_path: str) -> Path:
     return Path(uploadrr_path) / "tmp" / Path(prepared_path).name / "meta.json"
 
 
-def _huellas(prepared_path: str) -> dict | None:
+def huellas(prepared_path: str) -> dict | None:
     """La huella de cada fichero que se sube (el de una película o los de la carpeta de un pack); None si falta uno."""
     from ..upload_queue import _huella_de
     ruta = Path(prepared_path)
@@ -42,9 +42,10 @@ def admite_host(tracker: Tracker, url: str) -> bool:
         host == h or host.endswith("." + h) or host == h.split(".")[0] for h in tracker.hosts_imagen)
 
 
-def guardar(job_id: int, uploadrr_path: str, prepared_path: str) -> int:
+def guardar(job_id: int, uploadrr_path: str, prepared_path: str, al_lanzar: dict | None) -> int:
     """Apunta las capturas que dejó la subida y la huella de su fichero; devuelve cuántas. Solo si Uploadrr-EMU marcó
-    el paso `screenshots` y todas, también las de cada capítulo de un pack, tienen URL."""
+    el paso `screenshots`, todas (también las de cada capítulo de un pack) tienen URL y el fichero sigue siendo el que
+    había al lanzarla (`al_lanzar`, de `huellas`)."""
     try:
         meta = json.loads(_meta_json(uploadrr_path, prepared_path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -56,8 +57,7 @@ def guardar(job_id: int, uploadrr_path: str, prepared_path: str) -> int:
     secciones = [(None, lista.get("main") or []), *(lista.get("episodes") or {}).items()]
     if any(not isinstance(img, dict) or not any(img.get(k) for k in _URLS) for _c, imgs in secciones for img in imgs):
         return 0
-    huellas = _huellas(prepared_path)
-    if huellas is None:
+    if al_lanzar is None or al_lanzar != huellas(prepared_path):
         return 0
     filas = [(job_id, "captura", capitulo, img.get("local_file"), url, urlparse(url).hostname, _now(),
               json.dumps({"capitulo": capitulo, "indice": indice, **{k: img.get(k) or "" for k in _URLS}}))
@@ -69,7 +69,7 @@ def guardar(job_id: int, uploadrr_path: str, prepared_path: str) -> int:
                          "created_at, raw_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", filas)
         if filas:
             conn.execute("INSERT INTO upload_artifacts (upload_job_id, artifact_type, value, created_at) "
-                         "VALUES (?, 'huella_capturas', ?, ?)", (job_id, json.dumps(huellas), _now()))
+                         "VALUES (?, 'huella_capturas', ?, ?)", (job_id, json.dumps(al_lanzar), _now()))
     return len(filas)
 
 
@@ -87,7 +87,7 @@ def sembrar(job: dict, uploadrr_path: str) -> str | None:
             "WHERE h.artifact_type = 'huella_capturas' AND j.prepared_path = ? AND j.id != ? "
             "ORDER BY j.id DESC LIMIT 1) ORDER BY id", (prepared, job.get("id") or 0)).fetchall())
     huella = next((json.loads(f["value"]) for f in filas if f["artifact_type"] == "huella_capturas"), None)
-    if huella is None or huella != _huellas(prepared):
+    if huella is None or huella != huellas(prepared):
         return None
     destino = tracker_del_trabajo(job)
     lista: dict = {"main": [], "episodes": {}}
