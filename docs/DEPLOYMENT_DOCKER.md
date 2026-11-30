@@ -108,7 +108,16 @@ pegarlo en su filtro.
 
 Para no editar el compose, copia [`.env.example`](../.env.example) a `.env` al lado y ajusta `PUID`, `PGID`, `TZ`,
 `EMUWARR_PORT` y `EMUWARR_TAG`. Un `.env` de antes, con `EMUWAREZ_UPLOADRR_PORT` y `EMUWAREZ_UPLOADRR_TAG`, sigue
-valiendo tal cual; si están los dos nombres, manda el nuevo. Luego:
+valiendo tal cual; si están los dos nombres, manda el nuevo.
+
+Hasta que exista el administrador, quien abra la web primero lo crea. Si el puerto se va a ver desde fuera de tu red,
+créalo antes de arrancar: `run` no publica los puertos, así que nadie llega a la web mientras tanto.
+
+```bash
+docker compose run --rm emuwarr python3 emuwarez_uploader.py web create-admin --username admin
+```
+
+Luego:
 
 ```bash
 docker compose up -d
@@ -151,9 +160,8 @@ Abre `http://<IP-del-servidor>:9494`. El asistente de configuración se abre sol
 8. **Imágenes**: dónde se suben las capturas. De entrada va Pixhost, que no necesita key; se puede quitar o cambiar por otro.
 9. **Completar.**
 
-Hasta que exista el administrador, quien abra la web primero lo crea, y el registro lo avisa en cada arranque. Si el
-puerto se ve desde fuera de tu red, créalo antes desde el servidor:
-`docker exec -it emuwarr python3 emuwarez_uploader.py web create-admin --username admin`.
+Si creaste el administrador con `run` (sección 4), el asistente sigue tras iniciar sesión con él. Mientras no exista,
+el registro avisa en cada arranque de que quien abra la web primero lo crea.
 
 Todo se puede cambiar después en Configuración. Luego, en el Panel, pulsa ↻ Sincronizar todo (biblioteca,
 catálogo y peticiones); desde Tareas se repiten solas cada cierto tiempo.
