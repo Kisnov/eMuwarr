@@ -39,6 +39,7 @@ from .comun import (
     _get_db_conn,
     _now,
     logger,
+    mensaje_incierto,
     mensaje_qbit_fallo,
     redact_secrets,
     subida_completada,
@@ -289,6 +290,10 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                     progress_state["qbittorrent_add_failed"] = True
                 append_upload_log(job_id, "error", mensaje_qbit_fallo(efecto[1], nombre=destino.nombre, ruta=efecto[2]),
                                   stream="system")
+            elif tipo == "envio":
+                # También si ya se canceló: Cancelar espera a que se borre (ciclo_de_vida._esperar_respuesta_del_tracker).
+                from ..upload_states import escribir_estado
+                escribir_estado(job_id, salvo=(), post_iniciado_at=_now() if efecto[1] else None)
 
         def _procesar_evento(ev: dict) -> None:
             for efecto in estado_ev.aplicar(ev):
@@ -337,11 +342,16 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                 return ficha_de_estado(estado_ev)
             return _ficha_del_torrent(texto)
 
+        # Murió (o lo pararon) a mitad del envío al tracker y sin ficha: no se sabe si entró.
+        incierta = por_eventos and estado_ev.enviando and not estado_ev.url
+
         if timed_out:
             finished_dt = datetime.now(timezone.utc)
             finished_at = finished_dt.isoformat()
             duration_seconds = int((finished_dt - started_dt).total_seconds())
             msg = f"Proceso cancelado por timeout ({timeout}s)."
+            if incierta:
+                msg += " " + mensaje_incierto(destino.nombre)
             subido = _ficha("\n".join(stdout_lines))
             if _finalize_job_status(
                 job_id, "failed",
@@ -452,6 +462,8 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
             _notify_upload_completed(job_id, result["result_url"], aviso=result["season_pack_warning"])
         else:
             safe_err = redact_secrets(result["error_summary"] or f"exit code {returncode}", secrets)
+            if incierta:
+                safe_err += f"\n{mensaje_incierto(destino.nombre)}"  # detrás: el freno del lote lee la primera línea
             # Si el torrent llegó a subirse antes de fallar, su ficha sigue siendo útil y su enlace no se borra.
             subido = _ficha(stdout_text)
 

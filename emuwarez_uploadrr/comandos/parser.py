@@ -170,6 +170,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_up_retry.add_argument("--dry-run", action="store_true", default=True, help="Solo previsualización (por defecto)")
     p_up_retry.add_argument("--apply", action="store_true", dest="up_apply", help="Crear job nuevo y ejecutar")
     p_up_retry.add_argument("--confirm", metavar="TOKEN", dest="up_confirm", help="Token: INICIAR_UPLOADRR")
+    p_up_retry.add_argument("--confirmar-incierta", action="store_true", dest="up_confirmar_incierta",
+                            help="Reintentar aunque se cortara mientras se enviaba (puede estar ya en el tracker)")
 
     p_tasks = sub.add_parser("tasks", help="Tareas ejecutadas")
     tasks_sub = p_tasks.add_subparsers(dest="tasks_command", required=True)

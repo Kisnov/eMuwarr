@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import os
 import signal
+import time
 
-from .comun import CONFIRMATION_TOKEN, DELETE_CONFIRMATION_TOKEN, ETAPA_ESPERANDO_TURNO, _get_db_conn, _now
+from .comun import (CONFIRMATION_TOKEN, DELETE_CONFIRMATION_TOKEN, ETAPA_ESPERANDO_TURNO, _get_db_conn, _now,
+                    mensaje_incierto, resultado_incierto)
 from .concurrencia import _upload_concurrency_gate
-from .consultas import build_uploadrr_execution_command, get_upload_job
+from .consultas import build_uploadrr_execution_command, get_upload_job, tracker_del_trabajo
 from .ejecucion import start_upload_job
 from .estado import _update_job_status
 from .procesos import _PROCESOS, _PROCESOS_LOCK, _detener_proceso, _pid_es_de_este_job
@@ -23,6 +25,7 @@ def retry_upload_job(
     start: bool = False,
     confirmation: str | None = None,
     wait: bool = False,
+    confirmar_incierta: bool = False,
 ) -> dict:
     """Create a new upload_job as a retry of job_id.
 
@@ -93,6 +96,16 @@ def retry_upload_job(
                 "error": "confirmation_required",
                 "job_id": job_id,
                 "message": f'Se requiere confirmación exacta: "{CONFIRMATION_TOKEN}".',
+            }
+
+        if resultado_incierto(original) and not confirmar_incierta:
+            return {
+                "ok": False,
+                "action": "blocked",
+                "dry_run": False,
+                "error": "incierta",
+                "job_id": job_id,
+                "message": mensaje_incierto(tracker_del_trabajo(original).nombre),
             }
 
         from ..upload_queue import trabajo_activo
@@ -265,12 +278,24 @@ def _cancelar(job_id: int, conn=None) -> dict:
                 "job_id": job_id,
             }
 
+        nombre = tracker_del_trabajo(job).nombre
+        if job.get("post_iniciado_at") and not job.get("torrent_subido"):
+            append_upload_log(job_id, "info", f"Se está enviando a {nombre}: se espera su respuesta antes de parar.",
+                              stream="system", conn=conn)
+            job = _esperar_respuesta_del_tracker(job_id, conn)
+            if job.get("status") != "running":
+                return _cancelar(job_id, conn=conn)  # terminó mientras se esperaba: se cancela como lo que es ahora
+        incierta = bool(job.get("post_iniciado_at")) and not job.get("torrent_subido")
+
         # La marca, antes de parar el proceso: si muere primero, su hilo da la subida por fallida y avisa.
         _update_job_status(
             job_id, "cancelled",
             stage="cancelled",
             finished_at=_now(),
+            **({"error_message": mensaje_incierto(nombre)} if incierta else {}),
         )
+        if incierta:
+            append_upload_log(job_id, "warning", mensaje_incierto(nombre), stream="system", conn=conn)
         pid = job.get("process_id")
         cancelled = False
         with _PROCESOS_LOCK:
@@ -322,6 +347,22 @@ def _cancelar(job_id: int, conn=None) -> dict:
     finally:
         if own:
             conn.close()
+
+
+# Lo que espera Cancelar a que el tracker conteste un envío en curso: eMuwarez suele tardar unos segundos.
+ESPERA_ENVIO = 15
+
+
+def _esperar_respuesta_del_tracker(job_id: int, conn) -> dict:
+    """El trabajo cuando el tracker contesta (se borra `post_iniciado_at` o llega `torrent_subido`), deja de estar en
+    marcha o pasan ESPERA_ENVIO segundos."""
+    limite = time.monotonic() + ESPERA_ENVIO
+    while True:
+        job = get_upload_job(job_id, conn=conn) or {}
+        if (job.get("status") != "running" or not job.get("post_iniciado_at") or job.get("torrent_subido")
+                or time.monotonic() >= limite):
+            return job
+        time.sleep(0.25)
 
 
 def retry_chain_ids(job_id: int, conn) -> list[int]:

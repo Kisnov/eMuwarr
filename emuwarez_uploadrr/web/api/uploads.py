@@ -24,6 +24,7 @@ from ...services.upload_execution import (
     compute_progress_phase,
     puede_reenviar_qbit,
     reenviar_a_qbittorrent,
+    resultado_incierto,
 )
 from ...services.subida_pasos import NOMBRES, pasos_de_subida, reanudar_desde, subpasos_que_reutilizaria
 from ...services import lotes, subir_tambien, trackers
@@ -218,6 +219,7 @@ def _job_to_detail(
         reenvio_qbit_estado=j.get("reenvio_qbit_estado"),
         reenvio_qbit_at=j.get("reenvio_qbit_at"),
         puede_reenviar_qbit=puede_reenviar_qbit(j),
+        resultado_incierto=resultado_incierto(j),
         copia_de_job_id=j.get("copia_de_job_id"),
         descripcion=j.get("descripcion"),
         duplicados=json.loads(j["duplicados_json"]) if j.get("duplicados_json") else None,
@@ -746,9 +748,11 @@ def retry_upload(
         dry_run=body.dry_run,
         start=body.start,
         confirmation=body.confirmation,
+        confirmar_incierta=body.confirmar_incierta,
     )
 
-    if result.get("error") in ("confirmation_required", "validation_failed", "blocked", "invalid_status", "not_found"):
+    if result.get("error") in ("confirmation_required", "validation_failed", "blocked", "invalid_status", "not_found",
+                               "incierta"):
         status_code = 404 if result.get("error") == "not_found" else 400
         raise HTTPException(
             status_code=status_code,
@@ -773,13 +777,14 @@ def retry_upload(
 
 @router.post("/uploads/{job_id}/retry-queued", response_model=UploadQueueResponse)
 def retry_upload_queued(job_id: int, desde_el_principio: bool = False, subir_igualmente: bool = False,
-                        current_user: dict = Depends(require_auth)):
+                        confirmar_incierta: bool = False, current_user: dict = Depends(require_auth)):
     """Retry straight into the same queued flow "Subir a eMuwarez" uses — no confirmation token, since it only ever creates a
-    brand new job row (the original failed/cancelled job is never touched). `subir_igualmente`: sin buscar duplicados."""
+    brand new job row (the original failed/cancelled job is never touched). `subir_igualmente`: sin buscar duplicados.
+    `confirmar_incierta`: reintentar una que se cortó mientras se enviaba (puede estar ya en el tracker)."""
     from ...services.upload_queue import queue_retry_for_job
     with _get_conn() as conn:
         result = queue_retry_for_job(job_id, conn=conn, desde_el_principio=desde_el_principio,
-                                     subir_igualmente=subir_igualmente)
+                                     subir_igualmente=subir_igualmente, confirmar_incierta=confirmar_incierta)
 
     job = result.get("job")
     if result.get("status") != "queued":

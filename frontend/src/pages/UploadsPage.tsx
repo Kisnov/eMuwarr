@@ -769,12 +769,16 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   // «Subir a eMuwarez») y no toca el original, fallido o cancelado. Salta a la ficha del
   // trabajo nuevo para ver su progreso en el momento. Los errores se enseñan, no se tragan:
   // un fallo silencioso aquí parecía un botón que no hacía nada.
-  const handleRetryQueued = async (job: UploadJob, desdeElPrincipio = false, subirIgualmente = false) => {
+  // La excepción: una que se cortó mientras se enviaba al tracker puede estar ya en él, y se pregunta antes.
+  const [confirmRetry, setConfirmRetry] = useState<{ job: UploadJob; desdeElPrincipio: boolean; subirIgualmente: boolean } | null>(null)
+  const handleRetryQueued = async (job: UploadJob, desdeElPrincipio = false, subirIgualmente = false, confirmada = false) => {
+    if (job.resultado_incierto && !confirmada) { setConfirmRetry({ job, desdeElPrincipio, subirIgualmente }); return }
+    setConfirmRetry(null)
     const mia = ++ultimaAccion.current
     setRetryError(null)
     setCancelError(null)
     try {
-      const r = await retryUploadJobQueued(job.id!, desdeElPrincipio, subirIgualmente)
+      const r = await retryUploadJobQueued(job.id!, desdeElPrincipio, subirIgualmente, confirmada)
       await load()
       // Si mientras tanto se pulsó otra acción, abrir esta ficha taparía lo que pasó con aquella.
       if (r.job?.id != null && mia === ultimaAccion.current) openUpload(r.job.id)
@@ -1017,6 +1021,29 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
               </button>
               <button className="btn btn-primary" type="button" onClick={() => doCancel(confirmCancel.id!)}>
                 Cancelar la subida
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {confirmRetry && (
+        <Modal titulo="Reintentar una subida que puede estar ya en el tracker" onClose={() => setConfirmRetry(null)} className="sub-modal-520">
+          <div className="modal-body">
+            <p className="sub-t13">
+              <strong>«{confirmRetry.job.title}»</strong> se cortó mientras se enviaba a {confirmRetry.job.tracker_nombre ?? 'eMuwarez'}:
+              puede haberse subido aunque no llegara la respuesta.
+            </p>
+            <p className="sub-muted sub-t13">
+              Compruébalo en {confirmRetry.job.tracker_nombre ?? 'eMuwarez'} antes de reintentar. Una subida pendiente de
+              moderación no sale en la búsqueda, y si cambiaste el nombre el reintento la subiría dos veces.
+            </p>
+            <div className="sub-modal-pie">
+              <button className="btn btn-secondary" type="button" autoFocus onClick={() => setConfirmRetry(null)}>
+                No reintentar
+              </button>
+              <button className="btn btn-primary" type="button"
+                onClick={() => handleRetryQueued(confirmRetry.job, confirmRetry.desdeElPrincipio, confirmRetry.subirIgualmente, true)}>
+                Ya lo he comprobado: reintentar
               </button>
             </div>
           </div>

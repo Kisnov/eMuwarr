@@ -103,7 +103,7 @@ Los argumentos entre corchetes son opcionales.
 | `upload start ID [--dry-run] [--apply] [--confirm TOKEN]` | Iniciar/previsualizar ejecución de Uploadrr. `id`: ID del upload job; `--dry-run`: Solo previsualización (por defecto); `--apply`: Iniciar ejecución real; `--confirm`: Token de confirmación: INICIAR_UPLOADRR |
 | `upload cancel ID` | Cancelar un upload job en ejecución. `id`: ID del upload job |
 | `upload artifacts ID` | Ver artefactos de un upload job. `id`: ID del upload job |
-| `upload retry ID [--dry-run] [--apply] [--confirm TOKEN]` | Reintentar un upload job failed/cancelled. `id`: ID del upload job original; `--dry-run`: Solo previsualización (por defecto); `--apply`: Crear job nuevo y ejecutar; `--confirm`: Token: INICIAR_UPLOADRR |
+| `upload retry ID [--dry-run] [--apply] [--confirm TOKEN] [--confirmar-incierta]` | Reintentar un upload job failed/cancelled. `id`: ID del upload job original; `--dry-run`: Solo previsualización (por defecto); `--apply`: Crear job nuevo y ejecutar; `--confirm`: Token: INICIAR_UPLOADRR; `--confirmar-incierta`: Reintentar aunque se cortara mientras se enviaba (puede estar ya en el tracker) |
 
 ## `tasks` — Tareas ejecutadas
 

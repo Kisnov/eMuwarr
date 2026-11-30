@@ -995,6 +995,114 @@ def test_upload_recuperada_emite_subido_una_vez_y_lo_guarda_en_meta(tracker, emu
     assert guardado["subido"] == {"id": 42, "url": f"{emu.domain}/torrents/42"}
 
 
+def _envio(emu, upload_meta, tmp_path):
+    """Sube con --eventos y devuelve (resultado, los estados de la fase `envio`, los nombres de evento en orden)."""
+    from src.utils import eventos
+    fichero = tmp_path / "envio.jsonl"
+    eventos.configurar(str(fichero))
+    try:
+        ok = run(emu.upload(upload_meta))
+    finally:
+        eventos.configurar(None)
+    lineas = [json.loads(x) for x in fichero.read_text(encoding="utf-8").splitlines()]
+    return ok, [e["estado"] for e in lineas if e.get("clave") == "envio"], [e.get("clave", e["ev"]) for e in lineas]
+
+
+def test_el_envio_se_cierra_cuando_el_tracker_contesta_que_si(tracker, emu, upload_meta, signed_torrent, tmp_path):
+    tracker.routes[("POST", UPLOAD)] = lambda q: (200, {"success": True, "data": download_url(tracker)})
+    serve_download(tracker, signed_torrent)
+
+    ok, envio, orden = _envio(emu, upload_meta, tmp_path)
+    assert ok is True and envio == ["empieza", "hecha"]
+    # Con un sí se cierra después de `subido`: Cancelar no da por limpia una subida que ya entró.
+    assert orden.index("envio") < orden.index("subido") < len(orden) - 1 - orden[::-1].index("envio")
+
+
+def test_el_envio_se_cierra_cuando_el_tracker_contesta_que_no(tracker, emu, upload_meta, tmp_path):
+    tracker.routes[("POST", UPLOAD)] = lambda q: (404, {"success": False, "data": {"name": ["The name has already been taken."]}})
+    assert _envio(emu, upload_meta, tmp_path)[:2] == (False, ["empieza", "hecha"])
+
+
+def test_sin_respuesta_del_tracker_el_envio_queda_abierto(tracker, emu, upload_meta, tmp_path):
+    emu.timeout = httpx.Timeout(0.2)
+
+    def upload(query):
+        time.sleep(0.5)
+        return 500, b""
+
+    tracker.routes[("POST", UPLOAD)] = upload
+    assert _envio(emu, upload_meta, tmp_path)[:2] == (False, ["empieza"])
+
+
+def test_un_rechazo_tras_un_intento_sin_respuesta_deja_el_envio_abierto(tracker, emu, upload_meta, tmp_path):
+    """El 403 no dice nada del primer POST, que pudo entrar."""
+    emu.timeout = httpx.Timeout(0.2)
+
+    def upload(query):
+        if len(tracker.calls("POST", UPLOAD)) == 1:
+            time.sleep(0.5)
+            return 200, {"success": True, "data": download_url(tracker)}
+        return 403, {"success": False, "message": "Forbidden"}
+
+    tracker.routes[("POST", UPLOAD)] = upload
+    assert _envio(emu, upload_meta, tmp_path)[:2] == (False, ["empieza"])
+
+
+def test_un_duplicado_con_200_tras_un_intento_sin_respuesta_deja_el_envio_abierto(tracker, emu, upload_meta, tmp_path):
+    emu.timeout = httpx.Timeout(0.2)
+
+    def upload(query):
+        if len(tracker.calls("POST", UPLOAD)) == 1:
+            time.sleep(0.5)
+            return 200, {"success": True, "data": download_url(tracker)}
+        return 200, {"success": False, "message": "Validation Error.", "data": {"name": ["The name has already been taken."]}}
+
+    tracker.routes[("POST", UPLOAD)] = upload
+    assert _envio(emu, upload_meta, tmp_path)[:2] == (False, ["empieza"])
+
+
+@pytest.mark.parametrize("cuerpo, cerrado", [({}, False), ({"success": True}, True)], ids=["sin-success", "si-sin-enlace"])
+def test_un_200_solo_cierra_el_envio_si_dice_que_si_o_que_no(tracker, emu, upload_meta, tmp_path, capsys, cuerpo, cerrado):
+    tracker.routes[("POST", UPLOAD)] = lambda q: (200, cuerpo)
+    assert _envio(emu, upload_meta, tmp_path)[1] == (["empieza", "hecha"] if cerrado else ["empieza"])
+
+
+def test_un_429_no_deja_duda_porque_el_tracker_no_lo_proceso(tracker, emu, upload_meta, sleeps, tmp_path):
+    answers = iter([(429, b"", ("Retry-After", "1")), (422, {"success": False, "message": "mal"})])
+    tracker.routes[("POST", UPLOAD)] = lambda q: next(answers)
+    assert _envio(emu, upload_meta, tmp_path)[:2] == (False, ["empieza", "hecha"])
+
+
+def test_el_envio_empieza_con_el_turno_ya_conseguido_y_una_sola_vez(tracker, emu, upload_meta, tmp_path, monkeypatch):
+    """Cancelar mientras espera hueco en el límite compartido no deja en duda una subida que no se envió."""
+    fichero, vistos, turno = tmp_path / "envio.jsonl", [], emu._turno
+
+    async def espia(prioridad="subida"):
+        await turno(prioridad)
+        vistos.append(fichero.read_text(encoding="utf-8").count('"envio"') if fichero.exists() else 0)
+
+    monkeypatch.setattr(emu, "_turno", espia)
+    answers = iter([(502, b""), (502, b""), (422, {"success": False, "message": "mal"})])
+    tracker.routes[("POST", UPLOAD)] = lambda q: next(answers)
+
+    assert _envio(emu, upload_meta, tmp_path)[:2] == (False, ["empieza"])  # los 5xx de antes dejan la duda
+    assert vistos == [0, 0, 1, 1]  # la búsqueda previa y el primer POST, sin marca; los dos POST siguientes, sin otra
+
+
+def test_ya_existe_tras_un_intento_sin_respuesta_deja_el_envio_abierto(tracker, emu, upload_meta, sleeps, tmp_path):
+    """Entró, pero pendiente de moderación no sale en la búsqueda: no se puede recuperar y queda en duda."""
+    emu.timeout = httpx.Timeout(0.2)
+
+    def upload(query):
+        if len(tracker.calls("POST", UPLOAD)) == 1:
+            time.sleep(0.5)
+            return 200, {"success": True, "data": download_url(tracker)}
+        return 404, {"success": False, "message": "Validation Error.", "data": {"name": ["The name has already been taken."]}}
+
+    tracker.routes[("POST", UPLOAD)] = upload
+    assert _envio(emu, upload_meta, tmp_path)[:2] == (False, ["empieza"])
+
+
 # Límite de peticiones por minuto compartido con la app (src/utils/limitador.py)
 
 

@@ -268,13 +268,13 @@ def test_subida_preparada_con_la_pasada_cortada_lo_dice(client, auth_headers):
 
 def test_quien_ya_guardo_sus_eventos_de_la_campana_recibe_el_de_subida_preparada(isolated_db):
     """Una selección guardada es una lista cerrada: sin la migración, el aviso nuevo no llegaría nunca a la campana."""
-    from emuwarez_uploadrr.database import SCHEMA_VERSION, connect, init_db, set_state
+    from emuwarez_uploadrr.database import connect, init_db, set_state
     from emuwarez_uploadrr.services.notification_center import channel_events
 
     conn = connect()
     init_db(conn)
     conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('notify.ui.events', 'upload_completed,upload_failed')")
-    set_state(conn, "schema_version", str(SCHEMA_VERSION - 1))
+    set_state(conn, "schema_version", "64")  # la de antes del aviso (esquema 65)
     conn.commit()
     init_db(conn)
     try:
