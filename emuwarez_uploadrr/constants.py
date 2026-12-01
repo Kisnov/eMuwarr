@@ -24,7 +24,9 @@ DEFAULT_UPLOADRR_PATH = os.environ.get("UPLOADRR_PATH", "/opt/Uploadrr")
 # La tabla de idiomas vive en services/emu_format.py (resolve_language): era
 # la segunda copia, y la que contaba un es-MX como castellano.
 SOURCE_PATTERNS = [
-    (re.compile(r"\b(?:bd[ ._-]?remux|bluray[ ._-]?remux)\b", re.I), "BDRemux"),
+    # Cualquier "remux" que no sea de DVD: también "Bluray-1080p Remux" (Sonarr)
+    # y "Remux-2160p" (Radarr), que antes se leían como BluRay o como nada.
+    (re.compile(r"\b(?:bd[ ._-]?)?(?<!dvd[ ._-])remux\b", re.I), "BDRemux"),
     # "Full BluRay" y no "FBD": es el código que usa la aplicación
     # (source_assistant.EMU_SOURCES). El motor de Source sí habla en FBD, pero
     # traduce al salir (source_engine/integration.ENGINE_TO_APP_SOURCE); esta
