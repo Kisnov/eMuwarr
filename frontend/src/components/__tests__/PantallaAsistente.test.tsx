@@ -2439,6 +2439,27 @@ describe('el valor detectado de cada campo', () => {
     expect(linea('Proveedor')).toBeNull()
   })
 
+  it('la sugerencia de TMDb que llega con otro capítulo en pantalla se ofrece al volver', async () => {
+    m(biblioteca.getLibrary).mockResolvedValue({ items: [E1, E2], total: 2 } as never)
+    m(nom.getNomenclatureFields).mockImplementation(async id => respuestaCampos({
+      title: 'Serie', tag: `G${id}`, provider: id === 21 ? undefined : 'AMZN' }) as never)
+    const sugerencia = diferida<Awaited<ReturnType<typeof biblioteca.suggestProvider>>>()
+    m(biblioteca.suggestProvider).mockImplementation(() => sugerencia.promesa)
+    await abrir(TEMPORADA)
+    await pulsar(await esperar(() => tarjeta('Selección de capítulos')))
+    await pulsar(boton('E01'))
+    await pulsar(boton('E02'))
+    await pulsar(boton('Continuar'))
+    await esperar(() => m(biblioteca.suggestProvider).mock.calls.length === 1)
+    await elegirCapitulo(22)
+    await esperar(() => texto().includes('Serie WEB-DL AMZN [G22]'))
+    await act(async () => { sugerencia.resolver({ suggested: 'NF' } as never) })
+    await elegirCapitulo(21)
+    await esperar(() => linea('Proveedor') === 'Detectado: Netflix (NF) · restaurar')
+    await pulsar(restaurar('Proveedor'))
+    expect(campo('Proveedor')!.value).toBe('NF')
+  })
+
   it('en un pack, restaurar el Proveedor deja que lo decida el servidor y no lo manda como elegido', async () => {
     m(biblioteca.getLibrary).mockResolvedValue({ items: [E1, E2], total: 2 } as never)
     m(temporada.previewSeasonPack).mockResolvedValue(plan({
@@ -2460,7 +2481,9 @@ describe('el valor detectado de cada campo', () => {
 
     await pulsar(boton('Continuar'))
     await esperar(() => texto().includes('✓ Todo listo para subir'))
-    expect(m(subidas.runUploadChecks).mock.calls.filter(c => c[1] === 'content').every(c => c[2] === undefined)).toBe(true)
+    const delPack = m(subidas.runUploadChecks).mock.calls.filter(c => c[0] === 20)
+    expect(delPack.length).toBeGreaterThan(0)
+    expect(delPack.every(c => c[2] === undefined)).toBe(true)
     await pulsar(boton('Subir a eMuwarez'))
     await esperar(() => onClose.mock.calls.length > 0)
     expect(m(subidas.queueUpload).mock.calls[0][4]!.provider).toBeUndefined()

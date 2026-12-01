@@ -816,10 +816,11 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       try {
         const res = await suggestProvider(targetId)
         // Como setField('provider', …, false) fuera de una temporada, sin depender de él: se recrea en cada pintado.
-        if (res.suggested && objetivoActual.current === targetId) {
-          // Si mientras tanto se eligió uno a mano, se queda ese.
-          setFields(prev => (prev.provider ? prev : { ...prev, provider: res.suggested }))
+        if (res.suggested) {
+          // Aunque ya se vea otro capítulo: al volver a este, «restaurar» lo ofrece.
           setDetectados(prev => new Map(prev).set(targetId, { ...prev.get(targetId), provider: res.suggested }))
+          // Si mientras tanto se eligió uno a mano, se queda ese.
+          if (objetivoActual.current === targetId) setFields(prev => (prev.provider ? prev : { ...prev, provider: res.suggested }))
         }
       } catch { /* non-blocking — leave "Sin provider" */ }
       finally { setDetectingProvider(false) }
