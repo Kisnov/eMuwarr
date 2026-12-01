@@ -61,7 +61,7 @@ budget.py      — presupuesto de tiempo global compartido
 profile.py     — normaliza las 3 salidas a un esquema canónico (MediaProfile)
 names.py       — etiqueta nombres de pista (commentary/forced/SDH/dub/...)
 transcode.py   — señales de recodificación (encoder, CRF, resize, ...)
-sampling.py    — muestreo acotado del bitstream (ffprobe -read_intervals)
+sampling.py    — muestreo acotado del bitstream (paquetes de ffprobe, sin decodificar)
 evidence.py    — ~15 detectores, cada uno aporta puntos a los 9 candidatos
 scoring.py     — combina evidencias, normaliza, elige ganador, explica
 cache.py       — caché en sqlite (tabla source_engine_cache)
@@ -283,6 +283,9 @@ de presupuesto por defecto sobre almacenamiento local real — hay margen de
 sobra para una señal de muestreo más robusta sin arriesgar el límite de
 tiempo. Sigue siendo opcional y se salta igual en una red lenta.
 
+Desde la 1.8.0 cada ventana son 180 **paquetes**, no frames decodificados
+(ver "Correcciones con archivos reales" abajo).
+
 ## Corrección: el regex de two-pass nunca detectaba nada real, y luego se
 ## descubrió que tampoco importa
 
@@ -422,7 +425,60 @@ CRF/two-pass. Cuando salta, añade una entrada `strong` propia (WEB-DL=-30,
 igual de decisiva que la que ya tenía BDRemux/FBD para cualquier huella),
 sin tocar la calibración deliberadamente débil de la huella "a secas".
 
+## Correcciones con archivos reales (2026-12-01, motor 1.7.0 y 1.8.0)
+
+Revisión del motor contra las herramientas reales y 14 archivos locales (3
+remux UHD de 58-63 GB, 2 BD-Remux 1080p, 2 BDRip x265 y 7 encodes
+x264/x265). PRs #157 y #158.
+
+Lo que leía mal el archivo:
+
+- **Muestreo.** En `-read_intervals` el `%` separa inicio y final, no es un
+  porcentaje: `50.00%+#180` era "segundo 50". Las 5 ventanas caían en los
+  segundos 2, 25, 50, 75 y 95 de cualquier archivo. Ahora se pide el segundo
+  que toca según la duración.
+- **Capítulos.** `mkvmerge -J` da una entrada por edición con `num_entries`;
+  se contaba la lista y en un MKV salía siempre 1. Con varias ediciones
+  cuenta la más larga.
+- **Resolución.** SD y UHD se decidían solo por la altura: un 720p en
+  cinemascope (1280x534) salía como SD. Ahora usa
+  `media_probe.resolution_code`, que mira también la anchura.
+- **SRT.** MediaInfo lo llama `UTF-8` y quedaba como `unknown`.
+- **MP4 fragmentado** se marcaba también cuando ffprobe no había contestado.
+- **Relleno de anchura** de HEVC (1916 → 1920) contaba como redimensionado.
+
+Lo que cambia de fondo:
+
+- **Muestreo por paquetes.** Decodificar 180 frames por ventana no cabía en
+  los 3 s con un remux UHD: las 5 ventanas se agotaban, el análisis quedaba
+  parcial y no se guardaba nunca en caché. Ahora se lee el tamaño y la marca
+  de keyframe de los paquetes, sin decodificar. Medido: remux UHD de 3,3-3,5 s
+  (parcial) a 0,8-1,0 s (completo); el resto, de 1,6-3,9 s a 0,5-1,3 s.
+- **GOP.** Se cuenta con su keyframe, y un GOP que no cabe en la ventana (el
+  keyint 250 de x264) cuenta como mínimo. La evidencia estaba del revés:
+  medido, los BD-Remux y UHD remux tienen GOP de 18-23 frames (el estándar
+  Blu-ray lo limita a ~1 s) y los encodes x264/x265 de 100 a 170. Ahora el
+  GOP corto suma para BDRemux/BluRay/HDTV y el largo resta a BDRemux.
+- **Sin huella de encoder** suma también para BDRemux: ninguno de los 5
+  remux reales la lleva.
+- **Imágenes de disco (.iso)** no pasan por el motor: da por hecho un vídeo
+  suelto y nunca puede decir Full BluRay ni FDVD.
+- **Aviso de Source.** "MediaInfo indica X" solo con certeza alta del motor;
+  con media o baja dice "sugiere".
+
+La predicción no cambió en ninguno de los 14 archivos; cambian el tiempo,
+que el análisis se completa y que los remux UHD suben a certeza media.
+
 ## Cómo seguir calibrando
+
+0. Las señales de muestreo (GOP y variabilidad de bitrate) no han pasado
+   nunca por una calibración: las dos pasadas de 2026-07 partían de un
+   informe de MediaInfo en texto, sin muestreo. Falta correr el motor real
+   sobre la biblioteca y mirar, por source del nombre: el GOP de WEB-DL y
+   HDTV (no había ninguno entre los 14 archivos, y por eso la evidencia de
+   GOP no les suma ni resta), los umbrales de variabilidad (0,12 y 0,35,
+   puestos cuando el muestreo solo leía el primer minuto y medio) y el
+   bpppf separado por códec (HEVC y AVC comparten hoy los mismos rangos).
 
 1. Recolectar (o pedir) archivos con `SD` reales (1 sola muestra en ambas
    pasadas de 2026-07) y repetir el mismo proceso — especialmente para
@@ -458,6 +514,10 @@ sin tocar la calibración deliberadamente débil de la huella "a secas".
 ## Próximas mejoras recomendadas
 
 - Calibración con dataset real (ver arriba).
+- Un encode x264 de bitrate muy alto sin audio sin pérdida ni capítulos
+  (Future Boy Conan, 1440x1080, bpppf 0,37) sale HDTV por 0,3 puntos: HDTV
+  no exige ninguna señal propia (entrelazado, MPEG-2) y su rango de bpppf
+  es el más alto de los que no son remux.
 - Bento4/GPAC para inspección de boxes MP4 cuando el fragmentado/brand no
   sea suficiente.
 - Persistir el resultado completo en `library_items` (hoy solo se cachea
