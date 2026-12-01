@@ -31,13 +31,13 @@ ENGINE_TO_APP_SOURCE: dict[str, str] = {
 }
 
 
-def analyze_for_app(path: str, *, radarr_source: str | None = None, conn=None) -> dict | None:
+def analyze_for_app(path: str, *, conn=None) -> dict | None:
     """Runs the engine and returns its raw result, or None if analysis
     couldn't run at all (missing file, every tool unavailable/failed) —
     callers should fall back to their own simpler heuristic in that case,
     never crash the request over it."""
     try:
-        result = analyze(path, radarr_source=radarr_source, budget_s=DEFAULT_BUDGET_S, conn=conn)
+        result = analyze(path, budget_s=DEFAULT_BUDGET_S, conn=conn)
     except Exception:  # noqa: BLE001 — this is a best-effort refinement, not a hard dependency
         logger.warning("source_engine analysis failed for %s", path, exc_info=True)
         return None

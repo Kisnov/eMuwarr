@@ -27,8 +27,7 @@ from ...integrations.base import texto_de_error
 log = logging.getLogger("emuwarez.source_engine")
 
 
-def analyze(path: str, *, radarr_source: Optional[str] = None,
-            budget_s: float = DEFAULT_BUDGET_S, use_cache: bool = True,
+def analyze(path: str, *, budget_s: float = DEFAULT_BUDGET_S, use_cache: bool = True,
             conn=None) -> dict:
     if use_cache:
         cached = cache.get(path, conn=conn)
@@ -96,7 +95,7 @@ def analyze(path: str, *, radarr_source: Optional[str] = None,
     # --- 4. Bitstream sampling — best-effort, whatever budget remains ------
     sample_result = None
     if budget.remaining() > 0.5:
-        sample_result = sample_bitstream(str(p), fps=video.get("fps"), budget=budget)
+        sample_result = sample_bitstream(str(p), fps=video.get("fps"), duration_s=duration_s, budget=budget)
 
     # --- 5. Evidence + scoring ----------------------------------------------
     all_evidence = evidence.collect_all_evidence(media_profile, transcode_signals, sample_result)

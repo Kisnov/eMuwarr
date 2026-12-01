@@ -1,6 +1,6 @@
 """Multi-tool video source detector (MediaInfo + FFprobe + MKVToolNix).
 
-Public entry point: `analyze(path, radarr_source=None)` — see `engine.analyze`
+Public entry point: `analyze(path)` — see `engine.analyze`
 for the full contract. Everything here is read-only: no file is modified, no
 network call is made, and every subprocess call carries a timeout budget (see
 `proc.py`).

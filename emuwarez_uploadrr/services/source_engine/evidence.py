@@ -20,6 +20,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from ..media_probe import resolution_code
 from .constants import CANDIDATES
 
 STRENGTH_WEIGHT = {"weak": 0.35, "medium": 0.7, "strong": 1.0, "very_strong": 1.35}
@@ -134,17 +135,25 @@ def chapters_signal(profile: dict) -> list[Evidence]:
 # Resolution / scan type (spec sections 12, 15)
 # ---------------------------------------------------------------------------
 
+def _lineas(profile: dict) -> int:
+    """El escalón de resolución de la aplicación (1080, 720, 576…), 0 si no hay
+    dimensiones. Mira también la anchura: un 720p en cinemascope es 1280x534."""
+    codigo = resolution_code(profile["video"].get("width") or 0, profile["video"].get("height") or 0)
+    return int(codigo.rstrip("p")) if codigo else 0
+
+
 def resolution_signal(profile: dict) -> list[Evidence]:
     w, h = profile["video"].get("width") or 0, profile["video"].get("height") or 0
+    lineas = _lineas(profile)
     ev: list[Evidence] = []
-    if h and h <= 576:
+    if lineas and lineas <= 576:
         ev.append(Evidence(
             feature="resolution_sd", value=(w, h),
             contributions=_c(SD=18, HDTV=6, **{"FBD": -10, "FDVD": 5, "BDRemux": -25, "BluRay": -15, "MHD": -20, "WEB-DL": -5}),
             strength="medium", reliability=0.6,
             explanation=f"Resolución SD ({w}x{h}) es compatible con DVD/HDTV de definición estándar; incompatible con un BDRemux/MicroHD real.",
         ))
-    elif h and h >= 2000:
+    elif lineas >= 2160:
         ev.append(Evidence(
             feature="resolution_uhd", value=(w, h),
             contributions=_c(**{"SD": -30, "HDTV": -20, "FDVD": -20}),
@@ -244,7 +253,7 @@ def bluray_compat_flag(profile: dict) -> list[Evidence]:
 #   assumed "old format = low bitrate", which is backwards once normalized.
 #   Rather than guess a corrected number with zero real SD samples to check
 #   it against, SD detection is left entirely to `resolution_signal` (SD
-#   height) and `video_codec_signal` (MPEG-2/DivX/Xvid) below, which don't
+#   height) and `video_codec_signal` (MPEG-2) below, which don't
 #   have this confound.
 #
 # The calibration's main finding for the tiers that DO have real samples:
@@ -358,7 +367,7 @@ def audio_profile_signal(profile: dict) -> list[Evidence]:
             strength="weak", reliability=0.45,
             explanation="E-AC-3/DD+ es habitual en streaming, pero también aparece remultiplexado desde disco: señal débil por sí sola.",
         ))
-    if any(c in lossy_codecs for c in ("mpeg audio", "mp2", "ac-3")) and profile["video"].get("height", 0) and profile["video"]["height"] <= 576:
+    if any(c in lossy_codecs for c in ("mpeg audio", "mp2", "ac-3")) and 0 < _lineas(profile) <= 576:
         ev.append(Evidence(
             feature="broadcast_audio_at_sd", value=True,
             contributions=_c(HDTV=6, SD=6),
@@ -529,10 +538,12 @@ def transcode_signal(profile: dict, signals) -> list[Evidence]:
         # No fingerprint at all is still a fairly strong "untouched" signal —
         # calibration didn't contradict this case (it's rare in the dataset,
         # most files there do carry a libx264/libx265 fingerprint one way
-        # or another), so it keeps its original weight.
+        # or another), so it keeps its original weight. Un remux tampoco la
+        # lleva (comprobado en BD-Remux y UHD remux reales), así que suma
+        # también para BDRemux.
         ev = [Evidence(
             feature="video_transcode_probability", value=round(p, 2),
-            contributions=_c(BDRemux=-15 * p, **{"WEB-DL": 20 * p}, WEBRIP=-10 * p, BluRay=-5 * p, MHD=-5 * p),
+            contributions=_c(BDRemux=20 * p, **{"WEB-DL": 20 * p}, WEBRIP=-10 * p, BluRay=-5 * p, MHD=-5 * p),
             strength="strong", reliability=0.6, explanation=explanation,
         )]
 
@@ -578,19 +589,22 @@ def sampling_signal(sample_result) -> list[Evidence]:
     gop_lengths = [g for w in ok_windows for g in w.gop_lengths]
     if gop_lengths:
         avg_gop = sum(gop_lengths) / len(gop_lengths)
-        if avg_gop >= 100:
+        # El estándar Blu-ray limita el GOP a ~1 s y la emisión de TV usa GOP
+        # parecidos; x264/x265 dejan por defecto hasta 250 frames. Medido en
+        # archivos reales: BD-Remux y UHD remux ~23, encodes x264/x265 100-170.
+        if avg_gop <= 30:
             ev.append(Evidence(
                 feature="sampled_gop_length", value=round(avg_gop, 1),
-                contributions=_c(BDRemux=5, BluRay=3),
+                contributions=_c(BDRemux=5, BluRay=3, HDTV=2),
                 strength="weak", reliability=0.4 * sample_result.coverage,
-                explanation=f"GOP muestreado largo (~{avg_gop:.0f} frames), encaja con un stream de disco sin recomprimir para streaming adaptativo.",
+                explanation=f"GOP muestreado corto (~{avg_gop:.0f} frames, en torno a 1 s), el límite que impone el estándar Blu-ray y habitual también en emisión de TV.",
             ))
-        elif avg_gop <= 60:
+        elif avg_gop >= 100:
             ev.append(Evidence(
                 feature="sampled_gop_length", value=round(avg_gop, 1),
-                contributions=_c(**{"WEB-DL": 3, "WEBRIP": 3, "HDTV": 2}),
-                strength="weak", reliability=0.35 * sample_result.coverage,
-                explanation=f"GOP muestreado corto (~{avg_gop:.0f} frames), típico de un encode pensado para streaming/seek rápido.",
+                contributions=_c(BDRemux=-5, BluRay=2, MHD=2, WEBRIP=2),
+                strength="weak", reliability=0.4 * sample_result.coverage,
+                explanation=f"GOP muestreado largo (~{avg_gop:.0f} frames o más), que un disco Blu-ray no permite: propio de un re-encode con x264/x265.",
             ))
     return ev
 

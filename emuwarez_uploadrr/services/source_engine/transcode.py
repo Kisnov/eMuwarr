@@ -88,11 +88,12 @@ def analyze_transcode_signals(video: dict) -> TranscodeSignals:
     disp_w, disp_h = video.get("width"), video.get("height")
     resize_evidence = False
     if coded_w and disp_w and coded_h and disp_h:
-        # A little slack for the standard 16px macroblock padding on height
-        # (e.g. 1080 -> stored 1088) — anything beyond that is an actual resize.
+        # A little slack for the standard 16px macroblock padding (e.g. 1080 ->
+        # stored 1088; HEVC pads the width too, 1916 -> 1920) — anything beyond
+        # that is an actual resize.
         pad_w = abs(coded_w - disp_w)
         pad_h = abs(coded_h - disp_h)
-        resize_evidence = pad_w > 0 or pad_h > 16
+        resize_evidence = pad_w > 16 or pad_h > 16
 
     crop_evidence = False
     if disp_w and disp_h and disp_h > 0:

@@ -210,7 +210,9 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     if not p.is_file():
         return {"available": False, "message": f"Archivo no accesible desde la app: {path}", "rows": []}
 
-    _engine_on = source_engine_enabled(conn)
+    # Una imagen de disco queda fuera: el motor da por hecho un vídeo suelto y
+    # nunca puede decir Full BluRay ni FDVD, así que avisaría siempre.
+    _engine_on = p.suffix.lower() != ".iso" and source_engine_enabled(conn)
 
     # MediaInfo over a remote (SSHFS/NFS) mount is slow, and the upload wizard
     # reads the same file twice (once to generate the nomenclature, once for
@@ -270,7 +272,7 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     # tools, unreadable file) so this row never goes empty.
     if _engine_on:
         from . import source_engine
-        _engine_result = source_engine.analyze_for_app(str(p), radarr_source=radarr_source)
+        _engine_result = source_engine.analyze_for_app(str(p))
         _engine_source = source_engine.winning_app_source(_engine_result)
     else:
         _engine_result = _engine_source = None

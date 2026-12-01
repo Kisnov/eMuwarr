@@ -69,6 +69,8 @@ export interface SourceEngineResult {
   explanation: { winner: string; winner_vs_runner_up: string }
   tools: Record<string, { available: boolean; version?: string | null; used?: boolean; error?: string | null }>
   engine_version: string
+  // Qué faltó en un análisis a medias (herramienta caída, muestreo incompleto).
+  partial?: string | null
   error?: string
 }
 

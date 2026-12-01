@@ -30,23 +30,23 @@ def ffprobe_format_streams(path: str, *, timeout: float = TOOL_TIMEOUT_S) -> tup
     return result.json(), result
 
 
-def ffprobe_frames_window(
-    path: str, *, start_pct: float, stream_index: int = 0, frame_count: int,
+def ffprobe_packets_window(
+    path: str, *, start_s: float, stream_index: int = 0, packet_count: int,
     timeout: float,
 ) -> tuple[Optional[dict], proc.ToolResult]:
-    """Frame-level info (type/size/keyframe) for a short window starting at
-    `start_pct` of the file's `-read_intervals` position — ffprobe seeks near
-    that point and decodes only `frame_count` frames from there, never the
-    whole stream. `start_pct` is a percentage string understood by ffprobe's
-    `-read_intervals` mini-language (e.g. "25%+#96")."""
-    interval = f"{start_pct:.2f}%+#{frame_count}"
+    """Size and keyframe flag of `packet_count` video packets from second
+    `start_s`. Packets, not frames: nothing is decoded, and decoding 4K HEVC
+    did not fit in the timeout. In `-read_intervals` the "%" separates start
+    from end, it is not a percentage: "1350.00%+#96" is 96 packets from
+    second 1350."""
+    interval = f"{start_s:.2f}%+#{packet_count}"
     result = proc.run(
         "ffprobe",
         [
             "-v", "quiet", "-print_format", "json",
             "-select_streams", f"v:{stream_index}",
             "-read_intervals", interval,
-            "-show_entries", "frame=pict_type,pkt_size,key_frame,pkt_pts_time",
+            "-show_entries", "packet=size,flags",
             path,
         ],
         timeout=timeout,

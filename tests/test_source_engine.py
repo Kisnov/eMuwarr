@@ -4,6 +4,9 @@ coverage lives in test_source_engine_realfiles.py.
 """
 from __future__ import annotations
 
+import json
+
+import pytest
 
 from emuwarez_uploadrr.services.source_engine import profile
 from emuwarez_uploadrr.services.source_engine.constants import CANDIDATES, certainty_label
@@ -54,6 +57,48 @@ def test_subtitle_kind_classification():
     ]}}
     subs = profile.build_subtitle_tracks(mi, None, None)
     assert subs[0]["kind"] == "bitmap"
+    assert subs[1]["kind"] == "text"  # un SRT, que MediaInfo llama "UTF-8"
+
+
+def test_los_capitulos_de_mkvmerge_se_cuentan_por_num_entries():
+    container = profile.build_container(None, None, {"chapters": [{"num_entries": 8}]}, extension="mkv")
+    assert container["chapter_count"] == 8
+    # Con varias ediciones, la más larga: no se suman.
+    dos = profile.build_container(None, None, {"chapters": [{"num_entries": 4}, {"num_entries": 5}]}, extension="mkv")
+    assert dos["chapter_count"] == 5
+
+
+@pytest.mark.parametrize("ancho, alto, esperado", [
+    (1280, 534, []),                    # 720p en cinemascope: no es SD
+    (720, 576, ["resolution_sd"]),
+    (3840, 1600, ["resolution_uhd"]),   # UHD en cinemascope
+    (1920, 1080, []),
+])
+def test_la_resolucion_mira_tambien_la_anchura(ancho, alto, esperado):
+    senales = ev.resolution_signal({"video": {"width": ancho, "height": alto}})
+    assert [e.feature for e in senales] == esperado
+
+
+def test_el_muestreo_pide_segundos_repartidos_por_la_duracion(monkeypatch):
+    from emuwarez_uploadrr.services.source_engine import proc, sampling
+    from emuwarez_uploadrr.services.source_engine.budget import Budget
+    intervalos = []
+
+    def falso(tool, args, *, timeout):
+        intervalos.append(args[args.index("-read_intervals") + 1])
+        return proc.ToolResult(tool=tool, ok=True, returncode=0, duration_s=0.0, stdout='{"packets": []}')
+
+    monkeypatch.setattr(proc, "run", falso)
+    sampling.sample_bitstream("x.mkv", fps=24.0, duration_s=6000.0, budget=Budget(10))
+    assert sorted(intervalos, key=lambda i: float(i.split("%")[0])) == [
+        "120.00%+#180", "1500.00%+#180", "3000.00%+#180", "4500.00%+#180", "5700.00%+#180"]
+
+
+def test_sin_duracion_no_se_muestrea():
+    from emuwarez_uploadrr.services.source_engine import sampling
+    from emuwarez_uploadrr.services.source_engine.budget import Budget
+    resultado = sampling.sample_bitstream("x.mkv", fps=24.0, duration_s=None, budget=Budget(10))
+    assert resultado.coverage == 0.0 and resultado.skipped_reason == "duración desconocida"
 
 
 def test_file_info_bitrate_calculation():
@@ -480,3 +525,66 @@ def test_un_analisis_a_medias_no_se_guarda(tmp_path, monkeypatch):
     result = engine.analyze(str(f), conn=conn)
     assert result["partial"] == "MediaInfo, muestreo al 0 %"
     assert guardados == []
+
+
+def _ventana(monkeypatch, flags: str):
+    """La ventana que sale de unos paquetes: "K" keyframe, "_" el resto."""
+    from emuwarez_uploadrr.services.source_engine import proc, sampling
+    paquetes = [{"size": "1000", "flags": "K__" if f == "K" else "___"} for f in flags]
+    monkeypatch.setattr(proc, "run", lambda tool, args, *, timeout: proc.ToolResult(
+        tool=tool, ok=True, returncode=0, duration_s=0.0, stdout=json.dumps({"packets": paquetes})))
+    return sampling._one_window("x.mkv", 24.0, 50.0, 100.0, 3.0)
+
+
+def test_el_gop_cuenta_su_keyframe_y_descarta_el_resto_corto(monkeypatch):
+    ventana = _ventana(monkeypatch, "K" + "_" * 23 + "K" + "_" * 23 + "K" + "_" * 5)
+    assert ventana.gop_lengths == [24, 24] and ventana.keyframe_count == 3
+    assert ventana.local_bitrate_bps == 1000 * 8 * 24.0
+
+
+def test_un_gop_que_no_cabe_en_la_ventana_cuenta_como_minimo(monkeypatch):
+    assert _ventana(monkeypatch, "K" + "_" * 179).gop_lengths == [180]
+    assert _ventana(monkeypatch, "_" * 180).gop_lengths == [180]
+    # Al final del archivo la ventana viene corta y su resto no cuenta.
+    assert _ventana(monkeypatch, "K" + "_" * 5).gop_lengths == []
+
+
+def _senal_gop(gop: int) -> dict:
+    from emuwarez_uploadrr.services.source_engine.sampling import FrameWindow, SampleResult
+    muestra = SampleResult(windows=[FrameWindow(position_pct=50.0, ok=True, gop_lengths=[gop])],
+                           positions_requested=1, positions_completed=1, coverage=1.0, duration_s=0.0)
+    return next(e for e in ev.sampling_signal(muestra) if e.feature == "sampled_gop_length").contributions
+
+
+def test_el_gop_corto_es_de_disco_y_el_largo_de_reencode():
+    assert _senal_gop(24)["BDRemux"] > 0
+    largo = _senal_gop(160)
+    assert largo["BDRemux"] < 0 < largo["BluRay"]
+    assert not ev.sampling_signal(None)
+
+
+def test_sin_huella_de_encoder_tambien_suma_para_bdremux():
+    senales = transcode.analyze_transcode_signals({"encoder": None, "encoder_settings": None})
+    contribuciones = ev.transcode_signal({}, senales)[0].contributions
+    assert contribuciones["BDRemux"] > 0 and contribuciones["WEB-DL"] > 0
+
+
+def test_un_mp4_no_es_fragmentado_si_ffprobe_no_contesto():
+    assert profile.build_container(None, None, None, extension="mp4")["is_fragmented"] is False
+    assert profile.build_container(None, {"format": {"format_name": "mov"}}, None, extension="mp4")["is_fragmented"] is True
+
+
+def test_mediainfo_indica_solo_con_certeza_alta_del_motor():
+    from emuwarez_uploadrr.services.source_assistant import _mediainfo_confirmado
+    motor = lambda certeza: {"from_mediainfo_bitrate": "BluRay", "mediainfo_reencoded": False,
+                             "engine": {"prediction": {"label": "BluRay", "certainty": certeza}}}
+    assert _mediainfo_confirmado(motor("alto")) is True
+    assert _mediainfo_confirmado(motor("bajo")) is False
+    # Sin el motor sigue la regla de la estimación simple.
+    assert _mediainfo_confirmado({"from_mediainfo_bitrate": "WEB-DL", "mediainfo_reencoded": False}) is True
+
+
+def test_el_relleno_de_anchura_de_hevc_no_es_un_redimensionado():
+    sig = transcode.analyze_transcode_signals(
+        {"width": 1916, "height": 1076, "coded_width": 1920, "coded_height": 1080})
+    assert sig.resize_evidence is False
