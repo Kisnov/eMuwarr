@@ -126,7 +126,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   is only logged; the exit code must agree (no `resultado`, `ok:false`, or exit ≠ 0 with `ok:true` are all failed jobs;
   `subido`, when present, is kept and authoritative). `fase` `envio` (`empieza` right before the upload POST, `hecha` once the
   tracker answered) sets and clears `upload_jobs.post_iniciado_at`: a job that ends with it and no `torrent_subido` has an
-  uncertain result (`comun.resultado_incierto`), its retry and a new upload of that item to that tracker
+  uncertain result (`comun.resultado_incierto`), its retry and a new queued upload of that item to that tracker
   (`queue_upload_for_item` answers `status` "incierta"; a batch skips it) need `confirmar_incierta`, and Cancelar waits `ESPERA_ENVIO` s
   for the answer first. Without `inicio` (old Uploadrr-EMU, unwritable path) the text path runs
   unchanged. The schema copy is `tests/fixtures/contrato_eventos.json`, with the golden `.jsonl` beside the `.txt` ones;
