@@ -68,7 +68,9 @@ def build_container(mediainfo_json: Optional[dict], ffprobe_json: Optional[dict]
 
     chapter_count = len((ffprobe_json or {}).get("chapters") or []) or _i(general.get("MenuCount"), 0) or 0
     if mkvmerge_json is not None:
-        chapter_count = len(mkvmerge_json.get("chapters") or []) or chapter_count
+        # mkvmerge da una entrada por edición, con sus capítulos en num_entries.
+        chapter_count = sum(_i(c.get("num_entries"), 0) or 0
+                            for c in mkvmerge_json.get("chapters") or []) or chapter_count
     attachment_count = len((mkvmerge_json or {}).get("attachments") or []) if mkvmerge_json else _i(general.get("Attachments"), None)
 
     return {
@@ -196,7 +198,8 @@ def build_audio_tracks(mediainfo_json: Optional[dict], ffprobe_json: Optional[di
     return out
 
 
-_SUB_TEXT_CODECS = {"srt", "subrip", "ass", "ssa", "webvtt", "ttml", "text"}
+# "utf-8" es como MediaInfo llama a un SRT (S_TEXT/UTF8).
+_SUB_TEXT_CODECS = {"srt", "subrip", "utf-8", "ass", "ssa", "webvtt", "ttml", "text"}
 _SUB_BITMAP_CODECS = {"pgs", "hdmv pgs", "vobsub", "dvd_subtitle", "dvb_subtitle", "dvbsub"}
 
 

@@ -20,6 +20,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from ..media_probe import resolution_code
 from .constants import CANDIDATES
 
 STRENGTH_WEIGHT = {"weak": 0.35, "medium": 0.7, "strong": 1.0, "very_strong": 1.35}
@@ -134,17 +135,25 @@ def chapters_signal(profile: dict) -> list[Evidence]:
 # Resolution / scan type (spec sections 12, 15)
 # ---------------------------------------------------------------------------
 
+def _lineas(profile: dict) -> int:
+    """El escalón de resolución de la aplicación (1080, 720, 576…), 0 si no hay
+    dimensiones. Mira también la anchura: un 720p en cinemascope es 1280x534."""
+    codigo = resolution_code(profile["video"].get("width") or 0, profile["video"].get("height") or 0)
+    return int(codigo.rstrip("p")) if codigo else 0
+
+
 def resolution_signal(profile: dict) -> list[Evidence]:
     w, h = profile["video"].get("width") or 0, profile["video"].get("height") or 0
+    lineas = _lineas(profile)
     ev: list[Evidence] = []
-    if h and h <= 576:
+    if lineas and lineas <= 576:
         ev.append(Evidence(
             feature="resolution_sd", value=(w, h),
             contributions=_c(SD=18, HDTV=6, **{"FBD": -10, "FDVD": 5, "BDRemux": -25, "BluRay": -15, "MHD": -20, "WEB-DL": -5}),
             strength="medium", reliability=0.6,
             explanation=f"Resolución SD ({w}x{h}) es compatible con DVD/HDTV de definición estándar; incompatible con un BDRemux/MicroHD real.",
         ))
-    elif h and h >= 2000:
+    elif lineas >= 2160:
         ev.append(Evidence(
             feature="resolution_uhd", value=(w, h),
             contributions=_c(**{"SD": -30, "HDTV": -20, "FDVD": -20}),
@@ -358,7 +367,7 @@ def audio_profile_signal(profile: dict) -> list[Evidence]:
             strength="weak", reliability=0.45,
             explanation="E-AC-3/DD+ es habitual en streaming, pero también aparece remultiplexado desde disco: señal débil por sí sola.",
         ))
-    if any(c in lossy_codecs for c in ("mpeg audio", "mp2", "ac-3")) and profile["video"].get("height", 0) and profile["video"]["height"] <= 576:
+    if any(c in lossy_codecs for c in ("mpeg audio", "mp2", "ac-3")) and 0 < _lineas(profile) <= 576:
         ev.append(Evidence(
             feature="broadcast_audio_at_sd", value=True,
             contributions=_c(HDTV=6, SD=6),

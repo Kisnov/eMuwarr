@@ -31,15 +31,15 @@ def ffprobe_format_streams(path: str, *, timeout: float = TOOL_TIMEOUT_S) -> tup
 
 
 def ffprobe_frames_window(
-    path: str, *, start_pct: float, stream_index: int = 0, frame_count: int,
+    path: str, *, start_s: float, stream_index: int = 0, frame_count: int,
     timeout: float,
 ) -> tuple[Optional[dict], proc.ToolResult]:
     """Frame-level info (type/size/keyframe) for a short window starting at
-    `start_pct` of the file's `-read_intervals` position — ffprobe seeks near
-    that point and decodes only `frame_count` frames from there, never the
-    whole stream. `start_pct` is a percentage string understood by ffprobe's
-    `-read_intervals` mini-language (e.g. "25%+#96")."""
-    interval = f"{start_pct:.2f}%+#{frame_count}"
+    second `start_s` — ffprobe seeks near that point and decodes only
+    `frame_count` frames from there, never the whole stream. In
+    `-read_intervals` the "%" separates start from end, it is not a
+    percentage: "1350.00%+#96" is 96 frames from second 1350."""
+    interval = f"{start_s:.2f}%+#{frame_count}"
     result = proc.run(
         "ffprobe",
         [

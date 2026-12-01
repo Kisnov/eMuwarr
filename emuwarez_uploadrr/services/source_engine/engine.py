@@ -96,7 +96,7 @@ def analyze(path: str, *, radarr_source: Optional[str] = None,
     # --- 4. Bitstream sampling — best-effort, whatever budget remains ------
     sample_result = None
     if budget.remaining() > 0.5:
-        sample_result = sample_bitstream(str(p), fps=video.get("fps"), budget=budget)
+        sample_result = sample_bitstream(str(p), fps=video.get("fps"), duration_s=duration_s, budget=budget)
 
     # --- 5. Evidence + scoring ----------------------------------------------
     all_evidence = evidence.collect_all_evidence(media_profile, transcode_signals, sample_result)

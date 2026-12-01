@@ -4,6 +4,7 @@ coverage lives in test_source_engine_realfiles.py.
 """
 from __future__ import annotations
 
+import pytest
 
 from emuwarez_uploadrr.services.source_engine import profile
 from emuwarez_uploadrr.services.source_engine.constants import CANDIDATES, certainty_label
@@ -54,6 +55,45 @@ def test_subtitle_kind_classification():
     ]}}
     subs = profile.build_subtitle_tracks(mi, None, None)
     assert subs[0]["kind"] == "bitmap"
+    assert subs[1]["kind"] == "text"  # un SRT, que MediaInfo llama "UTF-8"
+
+
+def test_los_capitulos_de_mkvmerge_se_cuentan_por_num_entries():
+    container = profile.build_container(None, None, {"chapters": [{"num_entries": 8}]}, extension="mkv")
+    assert container["chapter_count"] == 8
+
+
+@pytest.mark.parametrize("ancho, alto, esperado", [
+    (1280, 534, []),                    # 720p en cinemascope: no es SD
+    (720, 576, ["resolution_sd"]),
+    (3840, 1600, ["resolution_uhd"]),   # UHD en cinemascope
+    (1920, 1080, []),
+])
+def test_la_resolucion_mira_tambien_la_anchura(ancho, alto, esperado):
+    senales = ev.resolution_signal({"video": {"width": ancho, "height": alto}})
+    assert [e.feature for e in senales] == esperado
+
+
+def test_el_muestreo_pide_segundos_repartidos_por_la_duracion(monkeypatch):
+    from emuwarez_uploadrr.services.source_engine import proc, sampling
+    from emuwarez_uploadrr.services.source_engine.budget import Budget
+    intervalos = []
+
+    def falso(tool, args, *, timeout):
+        intervalos.append(args[args.index("-read_intervals") + 1])
+        return proc.ToolResult(tool=tool, ok=True, returncode=0, duration_s=0.0, stdout='{"frames": []}')
+
+    monkeypatch.setattr(proc, "run", falso)
+    sampling.sample_bitstream("x.mkv", fps=24.0, duration_s=6000.0, budget=Budget(10))
+    assert sorted(intervalos, key=lambda i: float(i.split("%")[0])) == [
+        "120.00%+#180", "1500.00%+#180", "3000.00%+#180", "4500.00%+#180", "5700.00%+#180"]
+
+
+def test_sin_duracion_no_se_muestrea():
+    from emuwarez_uploadrr.services.source_engine import sampling
+    from emuwarez_uploadrr.services.source_engine.budget import Budget
+    resultado = sampling.sample_bitstream("x.mkv", fps=24.0, duration_s=None, budget=Budget(10))
+    assert resultado.coverage == 0.0 and resultado.skipped_reason == "duración desconocida"
 
 
 def test_file_info_bitrate_calculation():

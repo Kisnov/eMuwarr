@@ -59,9 +59,9 @@ class SampleResult:
         return any(w.ok for w in self.windows)
 
 
-def _one_window(path: str, fps: float | None, position_pct: float, timeout: float) -> FrameWindow:
+def _one_window(path: str, fps: float | None, position_pct: float, start_s: float, timeout: float) -> FrameWindow:
     data, result = tools.ffprobe_frames_window(
-        path, start_pct=position_pct, frame_count=SAMPLE_FRAMES_PER_WINDOW, timeout=timeout,
+        path, start_s=start_s, frame_count=SAMPLE_FRAMES_PER_WINDOW, timeout=timeout,
     )
     if not result.ok or not data:
         return FrameWindow(position_pct=position_pct, ok=False, error=result.error or "sin datos")
@@ -104,7 +104,7 @@ def _one_window(path: str, fps: float | None, position_pct: float, timeout: floa
     )
 
 
-def sample_bitstream(path: str, *, fps: float | None, budget: Budget) -> SampleResult:
+def sample_bitstream(path: str, *, fps: float | None, duration_s: float | None, budget: Budget) -> SampleResult:
     """Best-effort: tries up to len(SAMPLE_POSITIONS) windows in parallel,
     bounded by both the per-call timeout and the smaller of the remaining
     global budget / MAX_SAMPLING_BUDGET_S. Never raises."""
@@ -115,12 +115,17 @@ def sample_bitstream(path: str, *, fps: float | None, budget: Budget) -> SampleR
         return SampleResult(windows=[], positions_requested=len(SAMPLE_POSITIONS),
                              positions_completed=0, coverage=0.0, duration_s=0.0,
                              skipped_reason="presupuesto de tiempo agotado antes del muestreo")
+    if not duration_s or duration_s <= 0:
+        # Sin duración no se sabe dónde cae cada posición.
+        return SampleResult(windows=[], positions_requested=len(SAMPLE_POSITIONS),
+                             positions_completed=0, coverage=0.0, duration_s=0.0,
+                             skipped_reason="duración desconocida")
 
     per_call_timeout = min(PER_SAMPLE_TIMEOUT_S, sampling_budget)
     windows: list[FrameWindow] = []
     with ThreadPoolExecutor(max_workers=len(SAMPLE_POSITIONS)) as pool:
         futures = {
-            pool.submit(_one_window, path, fps, pct * 100.0, per_call_timeout): pct
+            pool.submit(_one_window, path, fps, pct * 100.0, pct * duration_s, per_call_timeout): pct
             for pct in SAMPLE_POSITIONS
         }
         try:
