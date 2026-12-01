@@ -1,0 +1,65 @@
+// Adónde lleva «Ir a …» en cada comprobación fallida (ids de services/upload_checks.py). Sin entrada, o con null,
+// no se arregla en la app (el fichero, el disco, las variables del contenedor, un tracker que no responde).
+import { useEffect, useState, type RefObject } from 'react'
+import type { UploadCheck } from '../../api/uploads'
+import { CLAVE_IR_A_SECCION } from '../../pages/ajustes/tipos'
+import type { Asistente, PestanaArchivo } from './useAsistente'
+
+export type Arreglo =
+  | { nombre: string; paso: 0 | 1 | 2; pestana?: PestanaArchivo; campo?: string }
+  | { nombre: string; ajustes: string }
+
+// En qué subida está la comprobación: un pack, una tanda de capítulos (sus pistas no se editan), y si hay paso 0.
+export interface Contexto { pack: boolean; tanda: boolean; capitulos: boolean; seleccion: boolean }
+
+// Los campos del paso 1 por el final de su id (useId + «-source»…): PasoArchivo y PasoTemporada los nombran igual.
+const SOURCE = { nombre: 'Source', paso: 1, pestana: 'nomenclatura', campo: '[id$="-source"]' } as const
+
+const ARREGLOS: Record<string, (c: UploadCheck, x: Contexto) => Arreglo | null> = {
+  // De un fichero suelto, el Resumen ofrece el tipo ahí mismo; en una tanda, el Source del elemento.
+  tipo: (_c, x) => x.tanda ? SOURCE : { nombre: 'Tipo', paso: 2, campo: 'select[aria-label="Tipo de la copia"]' },
+  idioma_audio: (c, x) => c.message.includes('«Ninguno»') ? { nombre: 'Otros en Configuración', ajustes: 'otros' }
+    : x.pack ? { nombre: 'Pistas sin idioma', paso: 1, pestana: 'nomenclatura', campo: '[id*="-pista-"]' }
+    : x.capitulos ? null
+    : { nombre: 'Pistas', paso: 1, pestana: 'pistas', campo: 'select[aria-label^="Idioma de la"]' },
+  season_pack: (c, x) => c.message.includes('elige uno en Proveedor')
+    ? { nombre: 'Proveedor', paso: 1, pestana: 'nomenclatura', campo: '[id$="-proveedor"], [id$="-proveedor-pack"]' }
+    : c.message.startsWith('Temporada incompleta') && x.seleccion ? { nombre: 'Contenido', paso: 0 }
+    : null,
+  qbittorrent: () => ({ nombre: 'qBittorrent en Configuración', ajustes: 'qbittorrent' }),
+  imghosts: () => ({ nombre: 'Proveedores de imágenes en Configuración', ajustes: 'proveedores-imagenes' }),
+  // Un timeout o un 5xx es eMuwarez caído: en Configuración no hay nada que cambiar.
+  emuwarez: c => /^(Timeout|Error HTTP 5)/.test(c.message) ? null : { nombre: 'eMuwarez en Configuración', ajustes: 'emuwarez' },
+}
+
+export const arregloDe = (c: UploadCheck, x: Contexto): Arreglo | null =>
+  c.status === 'fail' ? ARREGLOS[c.id]?.(c, x) ?? null : null
+
+// «Ir a …»: cambia de paso (y de elemento, en una tanda) y enfoca el campo, o abre la sección de Configuración. Va en
+// PantallaAsistente tras el efecto que enfoca el paso, para que el campo se quede el foco.
+export function useIrAlArreglo(a: Asistente, hoja: RefObject<HTMLElement | null>) {
+  const [pendiente, setPendiente] = useState<{ paso: 0 | 1 | 2; pestana?: PestanaArchivo; campo?: string; id: number | null; armado: boolean } | null>(null)
+  const { step, targetId, pestana, elegirPestana, loading, episodePrepping, seasonPlanLoading, remuxLoading } = a
+  useEffect(() => {
+    if (!pendiente || step !== pendiente.paso || (pendiente.id != null && targetId !== pendiente.id)) return
+    if (pendiente.pestana && pestana !== pendiente.pestana) { elegirPestana(pendiente.pestana); return }
+    // Un pintado de margen: la carga del elemento nuevo empieza en un efecto y aún no se ve en este.
+    if (!pendiente.armado) { setPendiente({ ...pendiente, armado: true }); return }
+    if (loading || episodePrepping || seasonPlanLoading || (pestana === 'pistas' && remuxLoading)) return
+    const raiz = hoja.current
+    const campo = pendiente.campo ? raiz?.querySelector<HTMLElement>(pendiente.campo) : null
+    // Sin el campo (otro Source, sin pistas que elegir), el panel de la pestaña o el paso, que ya tiene el foco.
+    ;(campo ?? (pendiente.pestana ? raiz?.querySelector<HTMLElement>('[role="tabpanel"]') : null))?.focus()
+    setPendiente(null)
+  }, [pendiente, step, targetId, pestana, elegirPestana, loading, episodePrepping, seasonPlanLoading, remuxLoading, hoja])
+  return (arreglo: Arreglo, id: number | null = null) => {
+    if ('ajustes' in arreglo) {
+      try { sessionStorage.setItem(CLAVE_IR_A_SECCION, arreglo.ajustes) } catch { /* ignore */ }
+      a.onNavigate?.('settings')
+      return
+    }
+    if (id != null && arreglo.paso === 1) a.editarElemento(id)
+    else a.setStep(arreglo.paso)
+    setPendiente({ paso: arreglo.paso, pestana: arreglo.pestana, campo: arreglo.campo, id: arreglo.paso === 1 ? id : null, armado: false })
+  }
+}

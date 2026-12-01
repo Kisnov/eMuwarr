@@ -2354,3 +2354,103 @@ describe('varios trackers con clave: el paso «Contenido» mira las normas de ca
     expect(subidas.fetchElegibilidad).not.toHaveBeenCalled()
   })
 })
+
+describe('cada comprobación fallida lleva a donde se arregla', () => {
+  const fallo = (id: string, label: string, message = '') => ({ id, label, status: 'fail', message })
+  const conFallos = (...checks: ReturnType<typeof fallo>[]) => ({ ready: false, checks: [
+    { id: 'accesible', label: 'El archivo es accesible', status: 'ok', message: '/data/peli.mkv' }, ...checks] })
+  const botonesIrA = () => [...document.querySelectorAll<HTMLButtonElement>('.asist-check-ir')].map(b => b.textContent)
+  const alResumen = async () => {
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    await pulsar(boton('Continuar'))
+  }
+
+  it('una que se arregla en un paso cambia a ese paso, abre su pestaña y enfoca el campo', async () => {
+    m(subidas.runUploadChecks).mockResolvedValueOnce(conFallos(
+      fallo('idioma_audio', 'Hay pistas de audio sin idioma', 'La pista de audio 2 no tiene idioma.')) as never)
+    await alResumen()
+    await pulsar(await esperar(() => boton('Ir a Pistas')))
+    await esperar(() => document.activeElement?.getAttribute('aria-label')?.startsWith('Idioma de la'))
+    expect(pestana('Pistas')!.getAttribute('aria-selected')).toBe('true')
+    expect(document.querySelector('[aria-current="step"]')!.textContent).toContain('Nombre y pistas')
+  })
+
+  it('sin tipo, lleva al selector del tipo del propio Resumen', async () => {
+    m(subidas.runUploadChecks).mockResolvedValueOnce(SIN_TIPO as never)
+    await alResumen()
+    await pulsar(await esperar(() => boton('Ir a Tipo')))
+    await esperar(() => document.activeElement === selectorDeTipo())
+  })
+
+  it('una que se arregla en Configuración lleva a su sección sin cerrar el asistente', async () => {
+    m(subidas.runUploadChecks).mockResolvedValueOnce(conFallos(
+      fallo('qbittorrent', 'qBittorrent no conectado', 'Credenciales incorrectas')) as never)
+    sessionStorage.clear()
+    await alResumen()
+    await pulsar(await esperar(() => boton('Ir a qBittorrent en Configuración')))
+    expect(onNavigate).toHaveBeenCalledWith('settings')
+    expect(sessionStorage.getItem('emuwarez_ajustes_seccion')).toBe('qbittorrent')
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('una que no se arregla en la app no lleva botón', async () => {
+    m(subidas.runUploadChecks).mockResolvedValueOnce({ ready: false, checks: [
+      fallo('accesible', 'El archivo no es accesible', '/data/peli.mkv'),
+    ] } as never)
+    await alResumen()
+    await esperar(() => texto().includes('El archivo no es accesible'))
+    expect(botonesIrA()).toEqual([])
+  })
+
+  it('eMuwarez sin responder no lleva a Configuración; con la clave mal, sí', async () => {
+    m(subidas.runUploadChecks)
+      .mockResolvedValueOnce(conFallos(fallo('emuwarez', 'eMuwarez no disponible', 'Timeout al conectar con eMuwarez')) as never)
+      .mockResolvedValueOnce(conFallos(fallo('emuwarez', 'eMuwarez no disponible', 'API key de eMuwarez no configurada')) as never)
+    await alResumen()
+    await esperar(() => texto().includes('Timeout al conectar'))
+    expect(botonesIrA()).toEqual([])
+    await pulsar(boton('↻ Volver a comprobar'))
+    await esperar(() => boton('Ir a eMuwarez en Configuración'))
+  })
+
+  describe('en una tanda de temporadas', () => {
+    beforeEach(() => {
+      m(biblioteca.getLibrary).mockResolvedValue({ items: [T1, T2], total: 2 } as never)
+      m(subidas.runUploadChecks).mockImplementation(async (id, alcance) => {
+        if (alcance === 'environment') {
+          return { ready: false, checks: [fallo('imghosts', 'Repo de imágenes no disponible', 'Ningún host de imágenes responde')] } as never
+        }
+        return (id === 32
+          ? { ready: false, checks: [fallo('season_pack', 'No se puede preparar el pack de temporada',
+            'Los capítulos vienen de proveedores distintos (AMZN, NF): elige uno en Proveedor.')] }
+          : LISTO) as never
+      })
+    })
+    const alResumenDeLaTanda = async () => {
+      await abrir(SERIE, { preselect: { season: 1 } })
+      await pulsar(await esperar(() => boton('Temporada 2')))
+      await pulsar(boton('Continuar'))
+      await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
+      await pulsar(boton('Continuar'))
+      await esperar(() => texto().includes('Se saltarán.'))
+    }
+
+    it('con varios fallos se ven todos, cada uno con su botón', async () => {
+      await alResumenDeLaTanda()
+      expect(texto()).toContain('Repo de imágenes no disponible')
+      expect(texto()).toContain('elige uno en Proveedor')
+      expect(botonesIrA()).toEqual(['Ir a Proveedores de imágenes en Configuración', 'Ir a Proveedor'])
+      expect(document.querySelector('[aria-label^="Ir a Proveedor de "]')!.getAttribute('aria-label')).toContain('Temporada 2')
+    })
+
+    it('el botón de un elemento elige ese elemento en el paso 1 y enfoca el campo', async () => {
+      await alResumenDeLaTanda()
+      m(temporada.previewSeasonPack).mockClear()
+      await pulsar(document.querySelector<HTMLButtonElement>('[aria-label^="Ir a Proveedor de "]')!)
+      await esperar(() => document.activeElement?.id.endsWith('-proveedor'))
+      expect(temporada.previewSeasonPack).toHaveBeenCalledWith(32, undefined, undefined)
+      expect(filaDeLaTanda('Temporada 2')!.getAttribute('aria-current')).toBeTruthy()
+    })
+  })
+})

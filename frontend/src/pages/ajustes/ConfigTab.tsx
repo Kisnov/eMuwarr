@@ -43,7 +43,8 @@ const normalizar = (t: string) => t.normalize('NFD').replace(/\p{Diacritic}/gu, 
 // (con su nombre accesible, así «Quitar Pixhost» cuenta aunque solo enseñe una ✕).
 const BUSCABLE = 'h2, label, .form-label, .aj-cab__desc, .form-hint, button'
 
-export function ConfigTab() {
+// `seccionPedida`: la sección a la que saltar en cuanto se pinte el formulario (se pidió desde otra pantalla).
+export function ConfigTab({ seccionPedida = null, onSeccionAtendida }: { seccionPedida?: string | null; onSeccionAtendida?: () => void }) {
   const form = useConfigForm()
 
   if (form.loading) return <p className="aj-cargando">Cargando…</p>
@@ -54,10 +55,14 @@ export function ConfigTab() {
       </div>
     )
   }
-  return <ConfigFormulario form={form} />
+  return <ConfigFormulario form={form} seccionPedida={seccionPedida} onSeccionAtendida={onSeccionAtendida} />
 }
 
-function ConfigFormulario({ form }: { form: ConfigForm }) {
+function ConfigFormulario({ form, seccionPedida, onSeccionAtendida }: {
+  form: ConfigForm
+  seccionPedida: string | null
+  onSeccionAtendida?: () => void
+}) {
   const raiz = useRef<HTMLDivElement>(null)
   const [consulta, setConsulta] = useState('')
   // Los ids de las secciones cuyo texto (ver BUSCABLE) contiene la consulta; null sin consulta.
@@ -116,6 +121,15 @@ function ConfigFormulario({ form }: { form: ConfigForm }) {
       setResaltada(id)
     })
   }
+
+  // Sin búsqueda, que podría ocultarla.
+  useEffect(() => {
+    if (!seccionPedida) return
+    setConsulta('')
+    saltar(seccionPedida)
+    onSeccionAtendida?.()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al llegar una petición
+  }, [seccionPedida])
 
   const seccion = (id: string, contenido: ReactNode) => (
     <div
