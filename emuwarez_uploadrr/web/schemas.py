@@ -1461,6 +1461,8 @@ class UploadQueueBody(BaseModel):
     tracker: Optional[str] = None
     # Descripción propia (BBCode) del Resumen: Uploadrr-EMU la añade a la que genera. None o vacía: solo la generada.
     descripcion: Optional[str] = Field(None, max_length=30000)
+    # Subir aunque la última subida a ese tracker sea de resultado incierto (sin él, `status` "incierta").
+    confirmar_incierta: bool = False
 
 
 class TrackerParaSubir(BaseModel):

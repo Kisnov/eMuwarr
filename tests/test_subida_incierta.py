@@ -140,6 +140,71 @@ def test_reintentar_las_fallidas_de_un_lote_salta_la_incierta(db_conn, tmp_path,
 
 
 # ---------------------------------------------------------------------------
+# Volver a subir el mismo contenido como subida nueva
+# ---------------------------------------------------------------------------
+
+def _nuevas(db_conn, iid):
+    return db_conn.execute("SELECT COUNT(*) FROM upload_jobs WHERE library_item_id = ?", (iid,)).fetchone()[0] - 1
+
+
+def test_subir_de_nuevo_tras_una_incierta_pide_confirmacion(db_conn, tmp_path, sin_hilos):
+    iid = _fila(db_conn, _incierta(db_conn, tmp_path))["library_item_id"]
+    r = uq.queue_upload_for_item(iid, conn=db_conn)
+    assert r["status"] == "incierta" and r["job"] is None and INCIERTO in r["errors"][0] and "eMuwarez" in r["errors"][0]
+    assert _nuevas(db_conn, iid) == 0
+
+    assert uq.queue_upload_for_item(iid, conn=db_conn, confirmar_incierta=True)["status"] == "queued"
+    assert _nuevas(db_conn, iid) == 1
+
+
+def test_una_incierta_en_emuwarez_no_frena_otro_tracker(db_conn, tmp_path, sin_hilos):
+    from tests.test_subida_por_tracker import _clave
+    _clave(db_conn, "nobs")
+    iid = _fila(db_conn, _incierta(db_conn, tmp_path))["library_item_id"]
+    assert uq.queue_upload_for_item(iid, tracker="nobs", conn=db_conn)["status"] == "queued"
+
+
+@pytest.mark.parametrize("posterior", [{"status": "completed", "stage": "completed"},
+                                       {"status": "failed", "stage": "failed"}])
+def test_con_una_subida_posterior_no_incierta_no_se_pregunta(db_conn, tmp_path, sin_hilos, posterior):
+    jid = _incierta(db_conn, tmp_path)
+    iid = _fila(db_conn, jid)["library_item_id"]
+    _trabajo(db_conn, iid, retry_of_job_id=jid, **posterior)
+    assert uq.queue_upload_for_item(iid, conn=db_conn)["status"] == "queued"
+
+
+def test_la_api_de_subir_distingue_la_incierta(client, auth_headers, db_conn, tmp_path, sin_hilos):
+    iid = _fila(db_conn, _incierta(db_conn, tmp_path))["library_item_id"]
+    r = client.post(f"/api/library/{iid}/upload/queue", json={}, headers=auth_headers)
+    assert r.status_code == 200 and r.json()["status"] == "incierta" and INCIERTO in r.json()["errors"][0]
+    assert _nuevas(db_conn, iid) == 0
+
+    r = client.post(f"/api/library/{iid}/upload/queue", json={"confirmar_incierta": True}, headers=auth_headers)
+    assert r.json()["status"] == "queued", r.text
+
+
+def test_un_lote_salta_la_incierta_solo_para_su_tracker(db_conn, tmp_path, sin_hilos, monkeypatch):
+    from emuwarez_uploadrr.services import lotes, upload_checks, uploadrr_contract
+    from tests.test_freno_de_lote import LISTO
+    from tests.test_subida_por_tracker import _clave
+    monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path)])
+    monkeypatch.setattr(uq, "_season_upload_preconditions", lambda conn, *_tracker: [])
+    monkeypatch.setattr(upload_checks, "run_upload_checks", lambda conn, item_id, scope="all", **kw: LISTO)
+    _clave(db_conn, "nobs")
+    (tmp_path / "a.mkv").write_bytes(b"x")
+    (tmp_path / "b.mkv").write_bytes(b"x")
+    incierta = _fila(db_conn, _incierta(db_conn, tmp_path))["library_item_id"]
+    otra = _peli(db_conn, str(tmp_path / "b.mkv"))
+
+    r = lotes.encolar_lote(db_conn, [{"item_id": i, "checks": LISTO} for i in (incierta, otra)], ["emu", "nobs"])
+
+    estados = {(x["item_id"], x["tracker"]): (x["status"], x["errors"]) for x in r["resultados"]}
+    assert estados[(incierta, "emu")][0] == "blocked" and INCIERTO in estados[(incierta, "emu")][1][0]
+    assert {k: v[0] for k, v in estados.items() if k != (incierta, "emu")} == {
+        (incierta, "nobs"): "queued", (otra, "emu"): "queued", (otra, "nobs"): "queued"}
+
+
+# ---------------------------------------------------------------------------
 # Cancelar mientras se envía
 # ---------------------------------------------------------------------------
 

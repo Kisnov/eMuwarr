@@ -395,11 +395,14 @@ def queue_upload_for_item(
     personal_release: bool | None = None,
     tracker: str = trackers.POR_DEFECTO,
     descripcion: str | None = None,
+    confirmar_incierta: bool = False,
     conn=None,
 ) -> dict:
     """Encola la subida de un elemento. `lote_id`: la etiqueta de la tanda o lote al que pertenece (no se hereda
     del trabajo anterior del elemento: solo el reintento de un trabajo la conserva). `tracker`: a cuál (eMuwarez si
-    no se dice); para subir a varios, una llamada por tracker, cada una con su `descripcion`."""
+    no se dice); para subir a varios, una llamada por tracker, cada una con su `descripcion`. Si la última subida del
+    elemento a ese tracker es de resultado incierto, devuelve `status` "incierta" sin encolar, salvo con
+    `confirmar_incierta`: puede que ya esté en el tracker."""
     own = conn is None
     conn = conn or connect()
     try:
@@ -409,6 +412,9 @@ def queue_upload_for_item(
             return {"status": "blocked", "errors": ["Item no encontrado."], "job": None}
 
         latest = _find_latest_job_for_item(conn, item_id, tracker)
+        from .upload_execution.comun import mensaje_incierto, resultado_incierto
+        if latest and resultado_incierto(latest) and not confirmar_incierta:
+            return {"status": "incierta", "job": None, "errors": [mensaje_incierto(trackers.obtener(tracker).nombre)]}
         retry_of_job_id = latest["id"] if latest else None
         retry_count = (latest.get("retry_count") or 0) + 1 if latest else 0
 
