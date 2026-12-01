@@ -1,7 +1,7 @@
 {
-  "commit": "3f7b5cba84a542a2b1a768c53adca406797fcb6d",
-  "fecha": "2026-11-29 13:36 UTC",
-  "digest": "sha256:dc0905db79a37b9286ce19d75271ec91f6bc4a7378050a78ca0da462689ba11b",
-  "notas": "Correcciones y mejoras",
-  "version": "2.2.0"
+  "commit": "a076bec8b101fe83bd4d954fdaa35cc91119000c",
+  "fecha": "2026-12-01 09:54 UTC",
+  "digest": "sha256:2ab4d4f94a8b9b533867e28a1fc5c646dc4a88c8b81e14cafe0419c1984d6790",
+  "notas": "Ventana «Subir también» para llevar varias subidas a otros trackers, asistente de subida con la cabecera de la ficha de Biblioteca, capturas reutilizadas al subir a otro tracker y confirmación antes de repetir una subida de resultado incierto.",
+  "version": "2.3.0"
 }
