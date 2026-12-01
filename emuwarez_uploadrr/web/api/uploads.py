@@ -387,7 +387,7 @@ def queue_upload(
             source_override=body.source, provider_override=body.provider, tag_override=body.tag,
             title_override=body.title, idiomas_audio=body.idiomas, lote_id=body.lote_id,
             anonimo=body.anonimo, personal_release=body.personal_release, tracker=tracker,
-            descripcion=body.descripcion,
+            descripcion=body.descripcion, confirmar_incierta=body.confirmar_incierta,
         )
 
     job = result.get("job")

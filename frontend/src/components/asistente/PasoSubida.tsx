@@ -1,6 +1,7 @@
 // Paso Resumen de un solo elemento: lo que se sube, las comprobaciones previas y
 // el botón que encola la subida.
 import { motivoDelBloqueo } from '../../utils/comprobaciones'
+import { ConfirmarIncierta } from '../ConfirmarIncierta'
 import { useTooltip } from '../Tooltip'
 import { CHECK_STEP_ORDER, CHECK_STEP_ORDER_SEASON, CHECK_STEP_PENDING_LABEL } from './constantes'
 import { CheckRow, MarcoPaso } from './piezas'
@@ -10,7 +11,7 @@ import type { Asistente } from './useAsistente'
 export function PasoSubida({ a }: { a: Asistente }) {
   const {
     item, targetIsSeason, checks, checksLoading, checksError, liveChecks, runChecks,
-    uploadMsg, uploading, canUpload, recalculandoIdioma, setStep, doUpload, destinoSubida,
+    uploadMsg, uploading, canUpload, recalculandoIdioma, setStep, doUpload, destinoSubida, incierta, setIncierta,
   } = a
   // Lo que dice el pie: el fallo al encolar, si lo hubo; si no, lo que dijeron las comprobaciones.
   const veredicto = uploadMsg
@@ -34,7 +35,7 @@ export function PasoSubida({ a }: { a: Asistente }) {
         <div role="status" className={`asist-pie-estado ${veredicto.clase}`}>{veredicto.texto}</div>
         <button
           className="btn btn-primary"
-          onClick={doUpload}
+          onClick={() => doUpload()}
           disabled={!canUpload || uploading || checksLoading || recalculandoIdioma}
           {...uploadBtnTip.triggerProps}
         >
@@ -77,6 +78,11 @@ export function PasoSubida({ a }: { a: Asistente }) {
         </p>
       )}
 
+      {incierta && (
+        <ConfirmarIncierta titulo={incierta.titulo} tracker={incierta.nombre} verbo="subir"
+          esperando={!canUpload || uploading || checksLoading || recalculandoIdioma}
+          onNo={() => setIncierta(null)} onSi={() => doUpload(incierta.id)} />
+      )}
     </MarcoPaso>
   )
 }

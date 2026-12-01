@@ -33,6 +33,7 @@ import { useRefrescoPorAvisos, AVISOS_SUBIDA, AVISOS_SUBIDA_PROGRESO } from '../
 import { useAlSalir, useSeccionVisible } from '../context/SeccionVisible'
 import { IconoDesplegar, IconoSubida, IconoTipo } from '../components/Iconos'
 import { Modal } from '../components/Modal'
+import { ConfirmarIncierta } from '../components/ConfirmarIncierta'
 import { BannerLote } from '../components/BannerLote'
 import { SubirTambienModal } from '../components/SubirTambien'
 import { BannerSinTrailer, ChipSinTrailer, faltaTrailer } from '../components/AvisoTrailer'
@@ -1027,27 +1028,9 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
         </Modal>
       )}
       {confirmRetry && (
-        <Modal titulo="Reintentar una subida que puede estar ya en el tracker" onClose={() => setConfirmRetry(null)} className="sub-modal-520">
-          <div className="modal-body">
-            <p className="sub-t13">
-              <strong>«{confirmRetry.job.title}»</strong> se cortó mientras se enviaba a {confirmRetry.job.tracker_nombre ?? 'eMuwarez'}:
-              puede haberse subido aunque no llegara la respuesta.
-            </p>
-            <p className="sub-muted sub-t13">
-              Compruébalo en {confirmRetry.job.tracker_nombre ?? 'eMuwarez'} antes de reintentar. Una subida pendiente de
-              moderación no sale en la búsqueda, y si cambiaste el nombre el reintento la subiría dos veces.
-            </p>
-            <div className="sub-modal-pie">
-              <button className="btn btn-secondary" type="button" autoFocus onClick={() => setConfirmRetry(null)}>
-                No reintentar
-              </button>
-              <button className="btn btn-primary" type="button"
-                onClick={() => handleRetryQueued(confirmRetry.job, confirmRetry.desdeElPrincipio, confirmRetry.subirIgualmente, true)}>
-                Ya lo he comprobado: reintentar
-              </button>
-            </div>
-          </div>
-        </Modal>
+        <ConfirmarIncierta titulo={confirmRetry.job.title} tracker={confirmRetry.job.tracker_nombre ?? 'eMuwarez'}
+          verbo="reintentar" onNo={() => setConfirmRetry(null)}
+          onSi={() => handleRetryQueued(confirmRetry.job, confirmRetry.desdeElPrincipio, confirmRetry.subirIgualmente, true)} />
       )}
       {startJob && <StartModal job={startJob} onClose={() => setStartJob(null)} onDone={() => { setStartJob(null); load() }} />}
       {deleteJob && (

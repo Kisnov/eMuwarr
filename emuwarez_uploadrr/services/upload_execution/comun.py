@@ -74,8 +74,8 @@ def resultado_incierto(job: dict) -> bool:
     return job.get("status") in ("failed", "cancelled") and bool(job.get("post_iniciado_at")) and not job.get("torrent_subido")
 
 
-def mensaje_incierto(nombre: str = "eMuwarez") -> str:
-    return (f"Se cortó mientras se enviaba a {nombre}: puede haberse subido; compruébalo en {nombre} antes de reintentar "
+def mensaje_incierto(nombre: str = "eMuwarez", antes_de: str = "reintentar") -> str:
+    return (f"Se cortó mientras se enviaba a {nombre}: puede haberse subido; compruébalo en {nombre} antes de {antes_de} "
             "(una subida pendiente de moderación no sale en la búsqueda).")
 
 

@@ -244,7 +244,7 @@ describe('película', () => {
     await esperar(() => onClose.mock.calls.length > 0)
     expect(subidas.queueUpload).toHaveBeenCalledWith(
       10, {}, LISTO, { ordered_tracks: PISTAS.ordered_tracks }, undefined, undefined, undefined,
-      { anonimo: null, personalRelease: null }, undefined, '')
+      { anonimo: null, personalRelease: null }, undefined, '', false)
     expect(onDone).toHaveBeenCalled()
     expect(onNavigate).toHaveBeenCalledWith('uploads')
   })
@@ -267,7 +267,7 @@ describe('película', () => {
     await esperar(() => onClose.mock.calls.length > 0)
     expect(subidas.queueUpload).toHaveBeenCalledWith(
       10, {}, LISTO, { ordered_tracks: PISTAS.ordered_tracks }, undefined, undefined, undefined,
-      { anonimo: true, personalRelease: null }, undefined, '')
+      { anonimo: true, personalRelease: null }, undefined, '', false)
   })
 
   it('las casillas siguen las marcas de cada tracker elegido; si no coinciden, cada subida lleva las del suyo', async () => {
@@ -429,6 +429,56 @@ describe('película', () => {
     await pulsar(boton('Subir a N.O.B.S'))
     await esperar(() => onClose.mock.calls.length > 0)
     expect(m(subidas.queueUpload).mock.calls.map(c => c[8])).toEqual([undefined, 'nobs', 'nobs'])
+  })
+
+  describe('si la última subida a un tracker quedó incierta', () => {
+    const INCIERTA = { status: 'incierta', job: null, errors: ['Se cortó mientras se enviaba a N.O.B.S: puede haberse subido.'] }
+    const casilla = (nombre: string) => [...document.querySelectorAll<HTMLLabelElement>('.asist-marcas label')]
+      .find(l => l.textContent?.includes(nombre))!.querySelector('input')!
+    const hastaElDialogo = async (antesDeSubir = () => {}) => {
+      m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+      m(subidas.queueUpload)
+        .mockResolvedValueOnce({ status: 'queued', job: { id: 99 } } as never)
+        .mockResolvedValueOnce(INCIERTA as never)
+      await abrir(PELICULA)
+      await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+      await pulsar(boton('Continuar'))
+      await esperar(() => texto().includes('✓ Todo listo para subir'))
+      await pulsar(casilla('N.O.B.S'))
+      antesDeSubir()
+      await pulsar(boton('Subir a eMuwarez y N.O.B.S'))
+      await esperar(() => dialogoDeArriba()?.textContent?.includes('«Dune» se cortó mientras se enviaba a N.O.B.S'))
+    }
+
+    it('pregunta antes de volver a subir, y con «No» no encola nada más', async () => {
+      await hastaElDialogo()
+      await pulsar(boton('No subir'))
+      expect(document.querySelector('[role="dialog"]')).toBeNull()
+      expect(subidas.queueUpload).toHaveBeenCalledTimes(2)
+      expect(onClose).not.toHaveBeenCalled()
+      expect(texto()).toContain('Ya en cola: eMuwarez')
+    })
+
+    it('con «Ya lo he comprobado» la vuelve a pedir con la confirmación, solo a ese tracker', async () => {
+      await hastaElDialogo()
+      await pulsar(boton('Ya lo he comprobado: subir'))
+      await esperar(() => onClose.mock.calls.length > 0)
+      expect(m(subidas.queueUpload).mock.calls.map(c => [c[8], c[10]])).toEqual(
+        [[undefined, false], ['nobs', false], ['nobs', true]])
+    })
+
+    it('mientras se rehacen las comprobaciones sin eMuwarez, «Ya lo he comprobado» espera', async () => {
+      const comprobacion = diferida<void>()
+      await hastaElDialogo(() => m(subidas.runUploadChecks).mockImplementation(async (_id, alcance) => {
+        await comprobacion.promesa
+        return (alcance === 'environment' ? ENTORNO : LISTO) as never
+      }))
+      expect(boton('Ya lo he comprobado: subir')!.disabled).toBe(true)
+      await act(async () => { comprobacion.resolver() })
+      await esperar(() => !boton('Ya lo he comprobado: subir')!.disabled)
+      await pulsar(boton('Ya lo he comprobado: subir'))
+      await esperar(() => onClose.mock.calls.length > 0)
+    })
   })
 
   it('la descripción del Resumen va a todos los trackers, salvo al que tenga la suya', async () => {
@@ -718,7 +768,7 @@ describe('pack de temporada', () => {
     expect(subidas.queueUpload).toHaveBeenCalledWith(
       20, {}, LISTO, null,
       { source: 'WEB-DL', tag: 'GRP', title: 'Serie', provider: undefined, idiomas: { 1: 'spa' } },
-      undefined, undefined, { anonimo: null, personalRelease: null }, undefined, '')
+      undefined, undefined, { anonimo: null, personalRelease: null }, undefined, '', false)
   })
 
   it('«Ver nombre de todos los capítulos» pide los nombres con lo elegido', async () => {

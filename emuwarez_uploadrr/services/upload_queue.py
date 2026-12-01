@@ -84,6 +84,14 @@ def _find_latest_job_for_item(conn, item_id: int, tracker: str = trackers.POR_DE
     return row_to_dict(row)
 
 
+def _aviso_incierta(latest: dict | None, tracker: str) -> str | None:
+    """El aviso si `latest`, la última subida del elemento a `tracker`, quedó incierta: puede estar ya en el tracker."""
+    from .upload_execution.comun import mensaje_incierto, resultado_incierto
+    if latest and resultado_incierto(latest):
+        return mensaje_incierto(trackers.obtener(tracker).nombre, "volver a subirlo")
+    return None
+
+
 def _condicion_activa() -> tuple[str, tuple]:
     """La condición SQL de un trabajo vivo: en un estado activo, o cancelado con su hilo aún en marcha."""
     with _LOCK:
@@ -169,6 +177,7 @@ def _insert_and_start_queued_job(
     copia_de_job_id: int | None = None,
     descripcion: str | None = None,
     subir_igualmente: bool = False,
+    comprobar_incierta: bool = False,
 ) -> dict:
     """Shared by queue_upload_for_item() and queue_retry_for_job(): insert a
     fresh 'queued' row for `item` and start its pipeline right away.
@@ -220,6 +229,9 @@ def _insert_and_start_queued_job(
     `descripcion` — la descripción propia (BBCode) escrita en el Resumen; Uploadrr-EMU la añade a la que genera.
 
     `subir_igualmente` — «Subir igualmente» (queue_retry_for_job): Uploadrr-EMU no busca duplicados (`-sdc`).
+
+    `comprobar_incierta` — si `retry_of_job_id` quedó incierto, no se crea y devuelve `status` "incierta"
+    (queue_upload_for_item). Se mira dentro de la transacción: pudo acabar así después de leerlo.
     """
     motivo = trackers.motivo_para_no_subir(conn, tracker)
     if motivo:
@@ -253,6 +265,10 @@ def _insert_and_start_queued_job(
                 conn.execute("ROLLBACK")
                 return {"status": "blocked", "job": None, "errors": [
                     f"Ya se reintentó (subida #{hijo[0]}): reintenta el último intento de la cadena."]}
+            if comprobar_incierta and (aviso := _aviso_incierta(row_to_dict(conn.execute(
+                    "SELECT * FROM upload_jobs WHERE id = ?", (retry_of_job_id,)).fetchone()), tracker)):
+                conn.execute("ROLLBACK")
+                return {"status": "incierta", "job": None, "errors": [aviso]}
         activa = trabajo_activo(conn, item["id"], tracker)
         if activa:
             conn.execute("ROLLBACK")
@@ -395,11 +411,14 @@ def queue_upload_for_item(
     personal_release: bool | None = None,
     tracker: str = trackers.POR_DEFECTO,
     descripcion: str | None = None,
+    confirmar_incierta: bool = False,
     conn=None,
 ) -> dict:
     """Encola la subida de un elemento. `lote_id`: la etiqueta de la tanda o lote al que pertenece (no se hereda
     del trabajo anterior del elemento: solo el reintento de un trabajo la conserva). `tracker`: a cuál (eMuwarez si
-    no se dice); para subir a varios, una llamada por tracker, cada una con su `descripcion`."""
+    no se dice); para subir a varios, una llamada por tracker, cada una con su `descripcion`. Si la última subida del
+    elemento a ese tracker es de resultado incierto, devuelve `status` "incierta" sin encolar, salvo con
+    `confirmar_incierta`: puede que ya esté en el tracker."""
     own = conn is None
     conn = conn or connect()
     try:
@@ -450,6 +469,7 @@ def queue_upload_for_item(
             anonimo=anonimo, personal_release=personal_release,
             tracker=tracker,
             descripcion=descripcion,
+            comprobar_incierta=not confirmar_incierta,
         )
     finally:
         if own:
