@@ -173,6 +173,21 @@ def test_con_una_subida_posterior_no_incierta_no_se_pregunta(db_conn, tmp_path, 
     assert uq.queue_upload_for_item(iid, conn=db_conn)["status"] == "queued"
 
 
+def test_si_acaba_incierta_mientras_se_encola_tambien_se_pregunta(db_conn, tmp_path, sin_hilos, monkeypatch):
+    jid = _trabajo(db_conn, _peli(db_conn, str(tmp_path / "a.mkv")), status="running", stage="running",
+                   post_iniciado_at="2026-11-30T10:00:00+00:00")
+    leer = uq._find_latest_job_for_item
+
+    def y_se_corta(conn, item_id, tracker):
+        visto = leer(conn, item_id, tracker)  # aún en marcha al leerlo
+        conn.execute("UPDATE upload_jobs SET status = 'failed', stage = 'failed' WHERE id = ?", (jid,))
+        conn.commit()
+        return visto
+    monkeypatch.setattr(uq, "_find_latest_job_for_item", y_se_corta)
+
+    assert uq.queue_upload_for_item(_fila(db_conn, jid)["library_item_id"], conn=db_conn)["status"] == "incierta"
+
+
 def test_la_api_de_subir_distingue_la_incierta(client, auth_headers, db_conn, tmp_path, sin_hilos):
     iid = _fila(db_conn, _incierta(db_conn, tmp_path))["library_item_id"]
     r = client.post(f"/api/library/{iid}/upload/queue", json={}, headers=auth_headers)

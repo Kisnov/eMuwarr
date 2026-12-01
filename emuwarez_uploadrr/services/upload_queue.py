@@ -177,6 +177,7 @@ def _insert_and_start_queued_job(
     copia_de_job_id: int | None = None,
     descripcion: str | None = None,
     subir_igualmente: bool = False,
+    comprobar_incierta: bool = False,
 ) -> dict:
     """Shared by queue_upload_for_item() and queue_retry_for_job(): insert a
     fresh 'queued' row for `item` and start its pipeline right away.
@@ -228,6 +229,9 @@ def _insert_and_start_queued_job(
     `descripcion` — la descripción propia (BBCode) escrita en el Resumen; Uploadrr-EMU la añade a la que genera.
 
     `subir_igualmente` — «Subir igualmente» (queue_retry_for_job): Uploadrr-EMU no busca duplicados (`-sdc`).
+
+    `comprobar_incierta` — si `retry_of_job_id` quedó incierto, no se crea y devuelve `status` "incierta"
+    (queue_upload_for_item). Se mira dentro de la transacción: pudo acabar así después de leerlo.
     """
     motivo = trackers.motivo_para_no_subir(conn, tracker)
     if motivo:
@@ -261,6 +265,10 @@ def _insert_and_start_queued_job(
                 conn.execute("ROLLBACK")
                 return {"status": "blocked", "job": None, "errors": [
                     f"Ya se reintentó (subida #{hijo[0]}): reintenta el último intento de la cadena."]}
+            if comprobar_incierta and (aviso := _aviso_incierta(row_to_dict(conn.execute(
+                    "SELECT * FROM upload_jobs WHERE id = ?", (retry_of_job_id,)).fetchone()), tracker)):
+                conn.execute("ROLLBACK")
+                return {"status": "incierta", "job": None, "errors": [aviso]}
         activa = trabajo_activo(conn, item["id"], tracker)
         if activa:
             conn.execute("ROLLBACK")
@@ -420,9 +428,6 @@ def queue_upload_for_item(
             return {"status": "blocked", "errors": ["Item no encontrado."], "job": None}
 
         latest = _find_latest_job_for_item(conn, item_id, tracker)
-        aviso = _aviso_incierta(latest, tracker)
-        if aviso and not confirmar_incierta:
-            return {"status": "incierta", "job": None, "errors": [aviso]}
         retry_of_job_id = latest["id"] if latest else None
         retry_count = (latest.get("retry_count") or 0) + 1 if latest else 0
 
@@ -464,6 +469,7 @@ def queue_upload_for_item(
             anonimo=anonimo, personal_release=personal_release,
             tracker=tracker,
             descripcion=descripcion,
+            comprobar_incierta=not confirmar_incierta,
         )
     finally:
         if own:
