@@ -79,8 +79,9 @@ export function PasoSubida({ a }: { a: Asistente }) {
       )}
 
       {incierta && (
-        <ConfirmarIncierta titulo={item.title} tracker={incierta.nombre} verbo="subir" onNo={() => setIncierta(null)}
-          onSi={() => doUpload(incierta.id)} />
+        <ConfirmarIncierta titulo={incierta.titulo} tracker={incierta.nombre} verbo="subir"
+          esperando={!canUpload || uploading || checksLoading || recalculandoIdioma}
+          onNo={() => setIncierta(null)} onSi={() => doUpload(incierta.id)} />
       )}
     </MarcoPaso>
   )

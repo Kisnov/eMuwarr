@@ -435,7 +435,7 @@ describe('película', () => {
     const INCIERTA = { status: 'incierta', job: null, errors: ['Se cortó mientras se enviaba a N.O.B.S: puede haberse subido.'] }
     const casilla = (nombre: string) => [...document.querySelectorAll<HTMLLabelElement>('.asist-marcas label')]
       .find(l => l.textContent?.includes(nombre))!.querySelector('input')!
-    const hastaElDialogo = async () => {
+    const hastaElDialogo = async (antesDeSubir = () => {}) => {
       m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
       m(subidas.queueUpload)
         .mockResolvedValueOnce({ status: 'queued', job: { id: 99 } } as never)
@@ -445,6 +445,7 @@ describe('película', () => {
       await pulsar(boton('Continuar'))
       await esperar(() => texto().includes('✓ Todo listo para subir'))
       await pulsar(casilla('N.O.B.S'))
+      antesDeSubir()
       await pulsar(boton('Subir a eMuwarez y N.O.B.S'))
       await esperar(() => dialogoDeArriba()?.textContent?.includes('«Dune» se cortó mientras se enviaba a N.O.B.S'))
     }
@@ -464,6 +465,19 @@ describe('película', () => {
       await esperar(() => onClose.mock.calls.length > 0)
       expect(m(subidas.queueUpload).mock.calls.map(c => [c[8], c[10]])).toEqual(
         [[undefined, false], ['nobs', false], ['nobs', true]])
+    })
+
+    it('mientras se rehacen las comprobaciones sin eMuwarez, «Ya lo he comprobado» espera', async () => {
+      const comprobacion = diferida<void>()
+      await hastaElDialogo(() => m(subidas.runUploadChecks).mockImplementation(async (_id, alcance) => {
+        await comprobacion.promesa
+        return (alcance === 'environment' ? ENTORNO : LISTO) as never
+      }))
+      expect(boton('Ya lo he comprobado: subir')!.disabled).toBe(true)
+      await act(async () => { comprobacion.resolver() })
+      await esperar(() => !boton('Ya lo he comprobado: subir')!.disabled)
+      await pulsar(boton('Ya lo he comprobado: subir'))
+      await esperar(() => onClose.mock.calls.length > 0)
     })
   })
 
