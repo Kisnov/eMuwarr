@@ -250,6 +250,7 @@
 .asist-check-ir { margin-left: auto; flex-shrink: 0; }
 /* Lo de la pasada anterior mientras se vuelve a comprobar. */
 .asist-anterior { opacity: 0.55; }
+.asist-pie-estado .spinner { display: inline-block; vertical-align: -1px; }
 .asist-check-mensaje {
   font-size: 12px;
   color: var(--text-muted);
