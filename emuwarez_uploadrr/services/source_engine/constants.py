@@ -16,7 +16,7 @@ CANDIDATES: tuple[str, ...] = (
 
 # Bumped whenever scoring rules or the extracted feature set change in a way
 # that could change past results — invalidates the on-disk cache (cache.py).
-ENGINE_VERSION = "1.8.0"
+ENGINE_VERSION = "1.9.0"
 
 # Global wall-clock budget for one full analysis (spec section 5). Individual
 # tool/sampling steps carry their own smaller sub-budgets (see proc.py callers)
@@ -41,9 +41,14 @@ SAMPLE_FRAMES_PER_WINDOW = 180
 # Certainty labels by normalized-score margin (percentage points between
 # winner and runner-up). Purely descriptive — the winner is chosen by raw
 # score regardless of how these are labeled.
+#
+# Medido con 148 archivos de la biblioteca (2026-12): con 8 puntos o más
+# acierta 22 de 23, entre 3 y 8 en torno al 92 %, y por debajo de 3 el 66 %.
+# Los umbrales de antes (40 y 15) no se alcanzaban nunca: el margen más alto
+# visto es 19.
 CERTAINTY_THRESHOLDS = (
-    (40.0, "alto"),
-    (15.0, "medio"),
+    (8.0, "alto"),
+    (3.0, "medio"),
     (0.0, "bajo"),
 )
 

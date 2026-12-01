@@ -63,6 +63,8 @@ const EVIDENCE_LABELS: Record<string, string> = {
   container_format: 'Formato del contenedor',
   fragmented_mp4: 'MP4 fragmentado',
   chapter_count: 'Capítulos',
+  ffmpeg_muxer: 'Contenedor escrito por ffmpeg',
+  integer_frame_rate: 'Fotogramas por segundo enteros',
   resolution_sd: 'Resolución SD',
   resolution_uhd: 'Resolución UHD',
   scan_type: 'Tipo de escaneo',
@@ -83,7 +85,6 @@ const EVIDENCE_LABELS: Record<string, string> = {
   disc_tier_encoder_fingerprint: 'Huella de encoder en un remux/disco',
   fast_effort_preset_signature: 'Perfil de codificación rápido/de bajo esfuerzo',
   screen_capture_probability: 'Probabilidad de captura de pantalla',
-  sampled_bitrate_variability: 'Variabilidad de bitrate (muestreo)',
   sampled_gop_length: 'Duración de GOP (muestreo)',
 }
 

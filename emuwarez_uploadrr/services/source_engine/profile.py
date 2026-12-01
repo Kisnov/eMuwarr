@@ -35,6 +35,12 @@ def _i(x: Any, default: int | None = None) -> Optional[int]:
     return int(v) if v is not None else default
 
 
+def _texto(x: Any) -> Optional[str]:
+    """MediaInfo da un objeto ({"@dt": "binary.base64", ...}) en vez de texto
+    cuando el título de una pista está mal codificado."""
+    return x if isinstance(x, str) else None
+
+
 def _mi_tracks(mediainfo_json: Optional[dict], type_: str) -> list[dict]:
     if not mediainfo_json:
         return []
@@ -169,8 +175,8 @@ def build_audio_tracks(mediainfo_json: Optional[dict], ffprobe_json: Optional[di
         # El nombre comercial es lo que distingue un DTS-HD MA ("DTS") o un TrueHD ("MLP FBA").
         texto = f"{codec or ''} {mi.get('Format_Commercial_IfAny') or ''}".lower()
         extras = (mi.get("Format_AdditionalFeatures") or "").upper().split()
-        title = mkv_props.get("track_name") or ff_tags.get("title") or mi.get("Title")
-        language = mkv_props.get("language") or ff_tags.get("language") or mi.get("Language")
+        title = _texto(mkv_props.get("track_name") or ff_tags.get("title") or mi.get("Title"))
+        language = _texto(mkv_props.get("language") or ff_tags.get("language") or mi.get("Language"))
         default = mkv_props.get("default_track") if mkv_props else bool(ff_disp.get("default"))
         forced = mkv_props.get("forced_track") if mkv_props else bool(ff_disp.get("forced"))
 
@@ -224,8 +230,8 @@ def build_subtitle_tracks(mediainfo_json: Optional[dict], ffprobe_json: Optional
         codec_l = codec.lower()
         kind = "bitmap" if any(k in codec_l for k in _SUB_BITMAP_CODECS) else (
             "text" if any(k in codec_l for k in _SUB_TEXT_CODECS) else "unknown")
-        title = mkv_props.get("track_name") or ff_tags.get("title") or mi.get("Title")
-        language = mkv_props.get("language") or ff_tags.get("language") or mi.get("Language")
+        title = _texto(mkv_props.get("track_name") or ff_tags.get("title") or mi.get("Title"))
+        language = _texto(mkv_props.get("language") or ff_tags.get("language") or mi.get("Language"))
         default = mkv_props.get("default_track") if mkv_props else bool(ff_disp.get("default"))
         forced = mkv_props.get("forced_track") if mkv_props else bool(ff_disp.get("forced"))
         hi = bool(ff_disp.get("hearing_impaired"))

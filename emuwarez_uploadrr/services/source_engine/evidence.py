@@ -112,6 +112,19 @@ def container_fragmentation(profile: dict) -> list[Evidence]:
     )]
 
 
+def ffmpeg_muxer_signal(profile: dict) -> list[Evidence]:
+    """Medido en la biblioteca (2026-12): lleva la marca de ffmpeg (Lavf) el
+    79 % de los WEBRip, el 18 % de los WEB-DL y el 4 % de los BluRay."""
+    if not (profile["container"].get("muxing_application") or "").startswith("Lavf"):
+        return []
+    return [Evidence(
+        feature="ffmpeg_muxer", value=True,
+        contributions=_c(WEBRIP=8, HDTV=3, **{"WEB-DL": -2}, BluRay=-6, BDRemux=-8),
+        strength="medium", reliability=0.6,
+        explanation="El contenedor lo escribió ffmpeg (Lavf): es lo habitual en una captura o un rip web, y raro en un encode o remux de disco, que suelen salir de mkvmerge o MakeMKV.",
+    )]
+
+
 def chapters_signal(profile: dict) -> list[Evidence]:
     n = profile["topology"].get("chapter_count") or 0
     if n >= 6:
@@ -173,6 +186,21 @@ def scan_type_signal(profile: dict) -> list[Evidence]:
             explanation="Vídeo entrelazado es mucho más habitual en emisión de TV que en discos o streaming actuales.",
         )]
     return []
+
+
+def integer_frame_rate_signal(profile: dict) -> list[Evidence]:
+    """Discos y emisión van a 23,976, 25 o 29,97 fps; 24, 30 o 60 exactos son
+    de vídeo nacido o capturado en la web. Medido (2026-12): el 52 % de los
+    WEBRip, el 7 % de los WEB-DL y ningún BluRay de 54."""
+    fps = profile["video"].get("fps") or 0
+    if round(fps) not in (24, 30, 60) or abs(fps - round(fps)) > 0.002:
+        return []
+    return [Evidence(
+        feature="integer_frame_rate", value=round(fps),
+        contributions=_c(WEBRIP=8, BluRay=-6, BDRemux=-8, HDTV=-4),
+        strength="medium", reliability=0.6,
+        explanation=f"{round(fps)} fps exactos: los discos y la emisión de TV van a 23,976, 25 o 29,97; un valor entero es propio de vídeo capturado o nacido en la web.",
+    )]
 
 
 def hdr_dv_signal(profile: dict) -> list[Evidence]:
@@ -278,7 +306,7 @@ def bluray_compat_flag(profile: dict) -> list[Evidence]:
 # — see the note above on FBD/FDVD).
 _BPPF_RANGES = {
     "BDRemux": (0.40, 0.72),      # catalog-calibrated, n=199 (estimated duration — see above)
-    "BluRay": (0.035, 0.188),
+    "BluRay": (0.115, 0.265),     # equivalente AVC, 2026-12 (n=54): p10-p75 = 0.120-0.263
     # Re-calibrated (2026-07) against 28 real MHD + 149 real BluRay catalog
     # movies using ACTUAL TMDb runtimes instead of the flat 110min/24fps
     # assumption above — that assumption inflated bpppf for any movie whose
@@ -290,7 +318,7 @@ _BPPF_RANGES = {
     # artifact of the duration estimate.
     "MHD": (0.065, 0.155),
     "WEB-DL": (0.041, 0.130),
-    "WEBRIP": (0.050, 0.090),     # calibration's WEBRIP p25==p50==p75==0.062; widened slightly, still tight
+    "WEBRIP": (0.034, 0.090),     # 2026-12 (n=29): p25-p75 = 0.034-0.080
     "HDTV": (0.086, 0.239),
 }
 # MHD's calibration samples were small (8 and 25) — give it a gentler
@@ -298,10 +326,19 @@ _BPPF_RANGES = {
 _BPPF_TAIL_OVERRIDE = {"MHD": 0.7}
 
 
+# Lo que rinde cada códec frente a AVC: los rangos de arriba están en bpppf
+# de AVC, y el mismo vídeo en HEVC o AV1 necesita bastante menos. Medido en
+# la biblioteca (2026-12): un WEB-DL en HEVC va a 0,033 de mediana y uno en
+# AVC a 0,112; un BluRay, 0,118 contra 0,207.
+_EFICIENCIA_CODEC = {"hevc": 0.5, "av1": 0.35}
+
+
 def bitrate_normalization_signal(profile: dict) -> list[Evidence]:
     bpppf = profile["normalization"].get("bits_per_pixel_per_frame")
-    if bpppf is None:
+    # En SD no hay rangos (ver arriba): los de HD darían puntos a HDTV/BluRay.
+    if bpppf is None or 0 < _lineas(profile) <= 576:
         return []
+    bpppf /= _EFICIENCIA_CODEC.get((profile["video"].get("codec") or "").lower(), 1.0)
     contrib = _zero()
     for cand, (lo, hi) in _BPPF_RANGES.items():
         contrib[cand] = _range_score(bpppf, lo, hi, peak=14.0, tail=_BPPF_TAIL_OVERRIDE.get(cand, 0.55))
@@ -309,7 +346,7 @@ def bitrate_normalization_signal(profile: dict) -> list[Evidence]:
         feature="bits_per_pixel_per_frame", value=round(bpppf, 4),
         contributions=contrib,
         strength="medium", reliability=0.5,
-        explanation=(f"Bitrate de vídeo normalizado a {bpppf:.3f} bits/píxel/frame, comparado contra el rango "
+        explanation=(f"Bitrate de vídeo normalizado a {bpppf:.3f} bits/píxel/frame (en equivalente AVC), comparado contra el rango "
                      "típico de cada tier a esta resolución y framerate (calibrado con archivos reales), no contra "
                      "un umbral fijo de Mbps. Los rangos se solapan bastante entre tiers, así que esta señal por sí "
                      "sola no decide: se combina con el resto."),
@@ -565,27 +602,7 @@ def sampling_signal(sample_result) -> list[Evidence]:
     if not sample_result or not sample_result.any_ok:
         return []
     ok_windows = [w for w in sample_result.windows if w.ok]
-    bitrates = [w.local_bitrate_bps for w in ok_windows if w.local_bitrate_bps]
     ev: list[Evidence] = []
-    if len(bitrates) >= 2:
-        mean = sum(bitrates) / len(bitrates)
-        variance = sum((b - mean) ** 2 for b in bitrates) / len(bitrates)
-        cv = (variance ** 0.5 / mean) if mean else 0.0
-        if cv > 0.35:
-            ev.append(Evidence(
-                feature="sampled_bitrate_variability", value=round(cv, 2),
-                contributions=_c(BDRemux=6, BluRay=4, **{"WEB-DL": 2}),
-                strength="weak", reliability=0.45 * sample_result.coverage,
-                explanation=f"Variabilidad de bitrate entre muestras alta (CV={cv:.2f}), más propio de un stream VBR sin recomprimir.",
-            ))
-        elif cv < 0.12:
-            ev.append(Evidence(
-                feature="sampled_bitrate_variability", value=round(cv, 2),
-                contributions=_c(**{"WEB-DL": 4, "WEBRIP": 4, "HDTV": 3}),
-                strength="weak", reliability=0.4 * sample_result.coverage,
-                explanation=f"Bitrate muy uniforme entre muestras (CV={cv:.2f}), compatible con un encode a bitrate objetivo (CBR/VBR acotado).",
-            ))
-
     gop_lengths = [g for w in ok_windows for g in w.gop_lengths]
     if gop_lengths:
         avg_gop = sum(gop_lengths) / len(gop_lengths)
@@ -614,9 +631,11 @@ def collect_all_evidence(profile: dict, transcode_signals, sample_result) -> lis
         structural_single_file(profile),
         container_format(profile),
         container_fragmentation(profile),
+        ffmpeg_muxer_signal(profile),
         chapters_signal(profile),
         resolution_signal(profile),
         scan_type_signal(profile),
+        integer_frame_rate_signal(profile),
         hdr_dv_signal(profile),
         video_codec_signal(profile),
         bluray_compat_flag(profile),
