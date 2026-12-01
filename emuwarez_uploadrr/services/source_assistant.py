@@ -164,6 +164,15 @@ def source_values_agree(*values: str | None) -> bool:
     return len(set(known)) <= 1
 
 
+def _mediainfo_confirmado(senales: dict) -> bool:
+    """Si lo que dice MediaInfo se da por seguro («indica») o es una estimación
+    («sugiere»). Con la Internal Source Tool manda su propia certeza."""
+    motor = senales.get("engine")
+    if motor:
+        return (motor.get("prediction") or {}).get("certainty") == "alto"
+    return senales.get("from_mediainfo_bitrate") is not None and not senales.get("mediainfo_reencoded", True)
+
+
 def aviso_source_discrepante(comparacion: dict | None) -> str | None:
     """El aviso del asistente cuando la Internal Source Tool (MediaInfo) apunta
     a otro source que el nombre del archivo o Radarr/Sonarr: qué dice cada lado
@@ -714,7 +723,7 @@ def build_editable_nomenclature_fields(
             # fingerprint → WEB-DL is decisive) or just a bitrate-threshold
             # guess that can't tell a WEB-DL re-encode from a disc re-encode
             # (MicroHD/BluRay-encode) apart.
-            "mediainfo_confirmed": _sig_early.get("from_mediainfo_bitrate") is not None and not _sig_early.get("mediainfo_reencoded", True),
+            "mediainfo_confirmed": _mediainfo_confirmado(_sig_early),
             # Full Internal Source Tool result (9-candidate ranking, evidence,
             # explanation) — None when the engine couldn't run at all, in
             # which case the UI falls back to the plain 3-column comparison.

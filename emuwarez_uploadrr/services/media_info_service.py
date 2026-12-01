@@ -270,7 +270,7 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     # tools, unreadable file) so this row never goes empty.
     if _engine_on:
         from . import source_engine
-        _engine_result = source_engine.analyze_for_app(str(p), radarr_source=radarr_source)
+        _engine_result = source_engine.analyze_for_app(str(p))
         _engine_source = source_engine.winning_app_source(_engine_result)
     else:
         _engine_result = _engine_source = None

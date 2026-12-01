@@ -64,7 +64,8 @@ def build_container(mediainfo_json: Optional[dict], ffprobe_json: Optional[dict]
         # A fragmented MP4 has no single moov-derived duration and ffprobe
         # can't report a bit_rate for the overall format in that case; a
         # cheap, header-only signal (no box walking needed).
-        is_fragmented = fmt_container.get("duration") is None and fmt_container.get("bit_rate") is None
+        # Solo si ffprobe contestó: sin su informe faltan los dos igualmente.
+        is_fragmented = bool(fmt_container) and fmt_container.get("duration") is None and fmt_container.get("bit_rate") is None
 
     chapter_count = len((ffprobe_json or {}).get("chapters") or []) or _i(general.get("MenuCount"), 0) or 0
     if mkvmerge_json is not None:

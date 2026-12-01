@@ -27,8 +27,7 @@ from ...integrations.base import texto_de_error
 log = logging.getLogger("emuwarez.source_engine")
 
 
-def analyze(path: str, *, radarr_source: Optional[str] = None,
-            budget_s: float = DEFAULT_BUDGET_S, use_cache: bool = True,
+def analyze(path: str, *, budget_s: float = DEFAULT_BUDGET_S, use_cache: bool = True,
             conn=None) -> dict:
     if use_cache:
         cached = cache.get(path, conn=conn)

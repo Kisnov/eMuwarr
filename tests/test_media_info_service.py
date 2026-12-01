@@ -350,7 +350,7 @@ def test_un_informe_con_la_herramienta_a_medias_no_se_guarda(tmp_path):
     info = {"media": {"track": [{"@type": "Video", "Format": "AVC", "Width": "1920", "Height": "1080"}]}}
     llamadas = []
 
-    def _analiza(path, radarr_source=None):
+    def _analiza(path):
         llamadas.append(path)
         return {"prediction": {"label": "WEB-DL"}, "partial": "muestreo al 40 %"}
     with (
