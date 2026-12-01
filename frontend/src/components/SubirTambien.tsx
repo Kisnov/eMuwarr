@@ -102,8 +102,9 @@ export function SubirTambienModal({ inicial, onClose, onEncolado }: {
         if (!vigente) return
         setDatos(d)
         if (vez > 0) {
-          // Un refresco: lo marcado mientras tanto se queda, salvo lo que ya no se ofrece.
-          setElegidas(e => new Set([...e].filter(id => d.subidas.some(s => s.job_id === id))))
+          // Un refresco: lo marcado mientras tanto se queda, salvo lo que ya no se ofrece o viene de revisar.
+          setElegidas(e => new Set([...e].filter(id => d.subidas.some(s =>
+            s.job_id === id && !(s.notas ?? []).some(n => n.tipo === 'revisar')))))
           return
         }
         const deLaFila = d.subidas.find(s => s.job_id === inicial)

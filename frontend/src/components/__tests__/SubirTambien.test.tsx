@@ -188,6 +188,25 @@ describe('SubirTambienModal', () => {
     expect([casillaDe('Peli A').checked, casillaDe('Peli B').checked]).toEqual([true, false])
   })
 
+  it('tras una tanda fallida, la que quedó marcada y ahora es de revisar se desmarca', async () => {
+    const total = MAX_ELEMENTOS_LOTE + 2
+    const subidas = Array.from({ length: total }, (_, i) => subida(i + 1, `Peli ${i + 1}.`))
+    const quedan = subidas.slice(MAX_ELEMENTOS_LOTE)
+    vi.mocked(getSubirTambien).mockResolvedValueOnce({ trackers: [EMU, NOBS], subidas }).mockResolvedValue({
+      trackers: [EMU, NOBS],
+      subidas: [quedan[0], { ...quedan[1], notas: [{ tracker: 'nobs', tipo: 'revisar', texto: 'En N.O.B.S: no es un trump claro.' }] }],
+    })
+    vi.mocked(subirTambien).mockImplementationOnce(async ids => encoladas(ids.length)).mockRejectedValue(new Error('sin red'))
+    await montar(<SubirTambienModal onClose={() => {}} onEncolado={() => {}} />)
+    await esperar(() => texto().includes('Peli 1.'))
+    await pulsar(marcarTodas())
+
+    await pulsar(boton(`Subir ${total} subidas`))
+
+    await esperar(() => texto().includes('1 por revisar'))
+    expect(quedan.map(s => casillaDe(s.title ?? '').checked)).toEqual([true, false])
+  })
+
   it('las temporadas de una serie van juntas, con una casilla para todas; buscar deja solo lo que coincide', async () => {
     const deSerie = { item_type: 'season', serie_id: 7, serie_titulo: 'La Serie' }
     vi.mocked(getSubirTambien).mockResolvedValue({ trackers: [EMU, NOBS], subidas: [
