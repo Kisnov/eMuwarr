@@ -152,6 +152,19 @@ def test_un_pack_sin_temporada_no_cubre_una_serie_de_varias(db_conn):
     assert [_en_catalogo(db_conn, t) for t in temporadas] == [0, 0]
 
 
+def test_una_serie_de_carpeta_cuenta_las_temporadas_de_tmdb(db_conn):
+    """Una carpeta solo crea las temporadas con ficheros: con la 2 de 5 en disco, la serie no es de una sola."""
+    import json
+    tmdb = {str(n): {"capitulos": 10} for n in range(6)}
+    serie = _fila(db_conn, "series", "One Piece", tvdb_id="81797", raw_json=json.dumps({"temporadas": tmdb}))
+    temporada = _fila(db_conn, "season", "T2", parent_id=serie, season_number=2)
+    _catalogo(db_conn, "p", "Series", "One Piece Saga Arabasta 1080p HDTV AAC 2.0 x264", tvdb="81797")
+    _compute_and_store_item_status(db_conn)
+    assert _en_catalogo(db_conn, temporada) == 0
+    item = dict(db_conn.execute("SELECT * FROM library_items WHERE id = ?", (temporada,)).fetchone())
+    assert filas_del_catalogo(db_conn, item) == []
+
+
 def test_en_otro_tracker_un_pack_sin_temporada_no_es_la_serie_entera(db_conn):
     """En N.O.B.S «Captain Tsubasa 3» es una parte, no la serie: solo la nomenclatura de eMuwarez lo asegura."""
     from emuwarez_uploadrr.services.trackers import TRACKERS

@@ -143,9 +143,15 @@ def _row_seasons(row: dict, unica: Optional[int] = None) -> list[int]:
 
 
 def _temporada_unica(conn: sqlite3.Connection, series_id: Optional[int]) -> Optional[int]:
-    """La temporada de una serie de la biblioteca que solo tiene una, sin contar los especiales; None si no."""
-    ns = [n for (n,) in conn.execute("SELECT season_number FROM library_items WHERE parent_id = ? "
-                                     "AND item_type = 'season' AND season_number > 0", (series_id,))]
+    """La temporada de una serie de la biblioteca que solo tiene una, sin contar los especiales; None si no. Una serie de
+    carpeta solo tiene filas de las temporadas con ficheros: allí cuentan las de TMDb (`raw_json.temporadas`)."""
+    serie = conn.execute("SELECT raw_json FROM library_items WHERE id = ?", (series_id,)).fetchone()
+    raw = _safe_json(serie["raw_json"]) if serie else []
+    tmdb = raw.get("temporadas") if isinstance(raw, dict) else None
+    ns = ([int(n) for n in tmdb] if isinstance(tmdb, dict) else
+          [n for (n,) in conn.execute("SELECT season_number FROM library_items WHERE parent_id = ? "
+                                      "AND item_type = 'season'", (series_id,))])
+    ns = [n for n in ns if n and n > 0]
     return ns[0] if len(ns) == 1 else None
 
 
@@ -545,11 +551,7 @@ def _compute_and_store_item_status(conn: sqlite3.Connection) -> int:
         "FROM library_items se JOIN library_items sr ON se.parent_id = sr.id "
         "WHERE se.item_type = 'season'"
     ).fetchall()
-    por_serie: dict[int, list[int]] = {}
-    for s in seasons:
-        if (s["season_number"] or 0) > 0:
-            por_serie.setdefault(s["series_id"], []).append(s["season_number"])
-    unicas = {sid: ns[0] for sid, ns in por_serie.items() if len(ns) == 1}  # como _temporada_unica
+    unicas = {sid: _temporada_unica(conn, sid) for sid in {s["series_id"] for s in seasons}}
     # For the series rollup we count real seasons on/off eMuwarez. Specials
     # (season 0/None) are excluded from the count — the tracker rarely carries
     # them, so counting them would flag almost every complete series as partial
