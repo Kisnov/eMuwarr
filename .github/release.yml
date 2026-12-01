@@ -1,4 +1,4 @@
-# Apartados de las notas que genera «Publicar versión» (gh release create --generate-notes).
+# Lo que excluye la lista de PR de la que parte scripts/notas_release.py (los apartados y emoticonas los pone el script).
 changelog:
   exclude:
     labels: [duplicate, invalid, wontfix]

@@ -61,7 +61,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   needs the `CODECOV_TOKEN` secret). On pushes to `dev` CI runs the backend only; `bundle.yml`
   only builds the frontend on each push that touches `frontend/` (~40 s) so PRs have a bundle size to compare against.
 - `imagen-pr.yml` builds `ghcr.io/kisnov/emuwarr:pr-<n>` (amd64) for PRs from this repo's branches; `etiquetas.yml` labels
-  each PR by its branch prefix (`.github/labeler.yml`) and `.github/release.yml` groups the release notes by those labels.
+  each PR by its branch prefix (`.github/labeler.yml`) and `scripts/notas_release.py` writes the release notes: sections with emojis by PR-title prefix (`feat:`, `fix:`…), no `by @author` unless the PR is from someone else; `.github/release.yml` only excludes labels.
 - `descargas.yml` (daily) writes the README's downloads badge, `descargas.json`, to the orphan branch `insignias` (never
   merge or delete it): `scripts/descargas_imagen.py` adds up the downloads of every published version (`X.Y.Z`
   tag) from the package's versions page, since GHCR counts per version and has no API for it; the package's own total
