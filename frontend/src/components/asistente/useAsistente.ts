@@ -327,6 +327,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   const [preparing, setPreparing] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [uploadMsg, setUploadMsg] = useState<string | null>(null)
+  // El tracker cuya última subida de esto quedó incierta: se pregunta antes de volver a subir (ConfirmarIncierta).
+  const [incierta, setIncierta] = useState<{ id: string; nombre: string } | null>(null)
   // Las comprobaciones van con las normas del primero de los elegidos (eMuwarez si está); las de los demás, en `reglas`.
   const trackerPrincipal = destinos[0]?.id ?? 'emu'
   // En una tanda, las de cada uno van con las del primero que lo admite (sin ninguno, del primero, que dicen por qué).
@@ -1118,9 +1120,10 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   // rename, track remux, and the actual Uploadrr start all run server-side
   // afterwards (services/upload_queue.py), against the SAME job the user
   // lands on, with a grace period the user can still cancel from there.
-  const doUpload = async () => {
+  // `confirmada`: el tracker para el que ya se dijo «Ya lo he comprobado».
+  const doUpload = async (confirmada?: string) => {
     if (targetId == null || !canUpload) return
-    setUploading(true); setUploadMsg(null)
+    setUploading(true); setUploadMsg(null); setIncierta(null)
     // Los ya encolados, si uno posterior falla, salen de la elección: reintentar sube solo a los que faltan (volver
     // a eMuwarez lo bloquearía la subida que ya tiene en cola, y el que faltaba no se intentaría).
     const encolados: { id: string; nombre: string }[] = []
@@ -1157,7 +1160,13 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
           // eMuwarez no lo manda: es lo de siempre.
           tracker === 'emu' ? undefined : tracker,
           descripcionDe(tracker),
+          tracker === confirmada,
         )
+        if (r.status === 'incierta') {
+          setUploadMsg(`✗ ${r.errors.join(' ')}${yaEnCola()}`)
+          setIncierta({ id: tracker, nombre })
+          return
+        }
         if (r.status !== 'queued' || !r.job?.id) {
           setUploadMsg(`✗ No se pudo encolar la subida a ${nombre} (estado: ${r.status}). ${(r.errors || []).join(' ')}${yaEnCola()}`)
           return
@@ -1328,6 +1337,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     goToUpload, preparing,
     // Paso 2
     checks, checksLoading, checksError, liveChecks, runChecks, elegirTipo, canUpload, uploading, uploadMsg, doUpload,
+    incierta, setIncierta,
     anonimoMarcado, personalReleaseMarcado, marcasMixtas, elegirAnonimo, elegirPersonalRelease, opcionesTracker,
     trackersParaSubir, trackersElegidos, elegirTracker, destinos, destinoSubida, reglas, reglasDe,
     descripcion, escribirDescripcion, descripcionPorTracker, descripcionPropia, editarDescripcionDe,

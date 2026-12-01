@@ -62,8 +62,11 @@ export async function queueUpload(
   tracker?: string,
   // La descripción propia (BBCode) de esta subida; vacía, solo la que genera Uploadrr-EMU.
   descripcion?: string,
+  // Subir aunque la última subida a ese tracker quedara incierta (sin él, el servidor contesta `status` 'incierta').
+  confirmarIncierta = false,
 ): Promise<UploadQueueResult> {
   return api.post<UploadQueueResult>(`/library/${itemId}/upload/queue`, {
+    ...(confirmarIncierta ? { confirmar_incierta: true } : {}),
     ...(tracker ? { tracker } : {}),
     ...(descripcion?.trim() ? { descripcion } : {}),
     request_item_id: requestItemId ?? null,
