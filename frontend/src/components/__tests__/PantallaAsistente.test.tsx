@@ -2354,3 +2354,172 @@ describe('varios trackers con clave: el paso «Contenido» mira las normas de ca
     expect(subidas.fetchElegibilidad).not.toHaveBeenCalled()
   })
 })
+
+describe('el valor detectado de cada campo', () => {
+  // La línea «Detectado: X · restaurar» bajo el campo, si la hay.
+  const linea = (nombre: string) => campo(nombre)?.closest('.asist-campo')?.querySelector('.asist-detectado')?.textContent ?? null
+  const restaurar = (nombre: string) =>
+    [...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label')?.startsWith(`Restaurar el ${nombre} detectado`))
+
+  it('en una película, cada campo cambiado dice su detectado y «restaurar» lo devuelve', async () => {
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    expect(document.querySelector('.asist-detectado')).toBeNull()
+
+    await elegir(campo('Título'), 'Dune: Part One')
+    expect(linea('Título')).toBe('Detectado: Dune · restaurar')
+    await elegir(campo('Proveedor'), 'NF')
+    expect(linea('Proveedor')).toBe('Detectado: Amazon (AMZN) · restaurar')
+    expect(restaurar('Proveedor')!.getAttribute('aria-label')).toBe('Restaurar el Proveedor detectado: Amazon (AMZN)')
+    await elegir(campo('Tag'), 'OTRO')
+    expect(linea('Tag')).toBe('Detectado: GRP · restaurar')
+    await esperar(() => texto().includes('Dune: Part One WEB-DL NF [OTRO]'))
+
+    for (const nombre of ['Título', 'Proveedor', 'Tag']) {
+      await pulsar(restaurar(nombre))
+      expect(linea(nombre)).toBeNull()
+      // El botón se va: el foco queda en el campo.
+      expect(document.activeElement).toBe(campo(nombre))
+    }
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    expect(document.querySelector('.asist-detectado')).toBeNull()
+
+    await elegir(campo('Source'), 'BluRay')
+    expect(linea('Source')).toBe('Detectado: WEB-DL · restaurar')
+    await pulsar(restaurar('Source'))
+    expect(campo('Source')!.value).toBe('WEB-DL')
+    // El Proveedor se fue con el BluRay, como si se hubiera elegido a mano: vuelve con su propio «restaurar».
+    expect(linea('Proveedor')).toBe('Detectado: Amazon (AMZN) · restaurar')
+    await pulsar(restaurar('Proveedor'))
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('✓ Todo listo para subir'))
+    expect(nom.saveNomenclatureFields).toHaveBeenLastCalledWith(10, expect.objectContaining(
+      { title: 'Dune', source: 'WEB-DL', provider: 'AMZN', tag: 'GRP' }))
+  })
+
+  it('sin proveedor detectado, la línea lo dice y «restaurar» vuelve a «Sin proveedor»', async () => {
+    m(nom.getNomenclatureFields).mockResolvedValue(respuestaCampos({ provider: undefined }) as never)
+    m(biblioteca.suggestProvider).mockResolvedValue({ suggested: null } as never)
+    await abrir(PELICULA)
+    await esperar(() => m(biblioteca.suggestProvider).mock.calls.length === 1)
+    await esperar(() => campo('Proveedor'))
+    expect(linea('Proveedor')).toBeNull()
+    await elegir(campo('Proveedor'), 'NF')
+    expect(linea('Proveedor')).toBe('Detectado: sin proveedor · restaurar')
+    await pulsar(restaurar('Proveedor'))
+    expect(campo('Proveedor')!.value).toBe('')
+  })
+
+  it('el proveedor que sugiere TMDb cuenta como el detectado', async () => {
+    m(nom.getNomenclatureFields).mockResolvedValue(respuestaCampos({ provider: undefined }) as never)
+    m(biblioteca.suggestProvider).mockResolvedValue({ suggested: 'NF' } as never)
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL NF [GRP]'))
+    expect(linea('Proveedor')).toBeNull()
+    await elegir(campo('Proveedor'), 'AMZN')
+    expect(linea('Proveedor')).toBe('Detectado: Netflix (NF) · restaurar')
+  })
+
+  it('en una tanda de capítulos, el proveedor de TMDb sigue siendo el detectado al volver al capítulo', async () => {
+    m(biblioteca.getLibrary).mockResolvedValue({ items: [E1, E2], total: 2 } as never)
+    m(nom.getNomenclatureFields).mockImplementation(async id => respuestaCampos({
+      title: 'Serie', tag: `G${id}`, provider: id === 21 ? undefined : 'AMZN' }) as never)
+    m(biblioteca.suggestProvider).mockResolvedValue({ suggested: 'NF' } as never)
+    await abrir(TEMPORADA)
+    await pulsar(await esperar(() => tarjeta('Selección de capítulos')))
+    await pulsar(boton('E01'))
+    await pulsar(boton('E02'))
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('Serie WEB-DL NF [G21]'))
+    await elegirCapitulo(22)
+    await esperar(() => texto().includes('Serie WEB-DL AMZN [G22]'))
+    await elegirCapitulo(21)
+    await esperar(() => texto().includes('Serie WEB-DL NF [G21]'))
+    expect(linea('Proveedor')).toBeNull()
+  })
+
+  it('la sugerencia de TMDb que llega con otro capítulo en pantalla se ofrece al volver', async () => {
+    m(biblioteca.getLibrary).mockResolvedValue({ items: [E1, E2], total: 2 } as never)
+    m(nom.getNomenclatureFields).mockImplementation(async id => respuestaCampos({
+      title: 'Serie', tag: `G${id}`, provider: id === 21 ? undefined : 'AMZN' }) as never)
+    const sugerencia = diferida<Awaited<ReturnType<typeof biblioteca.suggestProvider>>>()
+    m(biblioteca.suggestProvider).mockImplementation(() => sugerencia.promesa)
+    await abrir(TEMPORADA)
+    await pulsar(await esperar(() => tarjeta('Selección de capítulos')))
+    await pulsar(boton('E01'))
+    await pulsar(boton('E02'))
+    await pulsar(boton('Continuar'))
+    await esperar(() => m(biblioteca.suggestProvider).mock.calls.length === 1)
+    await elegirCapitulo(22)
+    await esperar(() => texto().includes('Serie WEB-DL AMZN [G22]'))
+    await act(async () => { sugerencia.resolver({ suggested: 'NF' } as never) })
+    await elegirCapitulo(21)
+    await esperar(() => linea('Proveedor') === 'Detectado: Netflix (NF) · restaurar')
+    await pulsar(restaurar('Proveedor'))
+    expect(campo('Proveedor')!.value).toBe('NF')
+  })
+
+  it('en un pack, restaurar el Proveedor deja que lo decida el servidor y no lo manda como elegido', async () => {
+    m(biblioteca.getLibrary).mockResolvedValue({ items: [E1, E2], total: 2 } as never)
+    m(temporada.previewSeasonPack).mockResolvedValue(plan({
+      pistas_sin_idioma: [], provider_source_detail: 'detectado en el nombre del archivo del capítulo 1' }))
+    await abrir(TEMPORADA)
+    await pulsar(await esperar(() => tarjeta('Temporada entera')))
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
+    expect(texto()).toContain('Proveedor: AMZN (detectado en el nombre del archivo del capítulo 1)')
+    expect(linea('Proveedor')).toBeNull()
+
+    await elegir(campo('Proveedor'), 'NF')
+    // Una sola línea, con el detectado y para qué vale lo elegido.
+    expect(linea('Proveedor')).toBe('Elegido a mano; se aplica a todos los capítulos. Detectado: Amazon (AMZN) · restaurar')
+    expect(texto()).not.toContain('Proveedor: NF')
+    await pulsar(restaurar('Proveedor'))
+    expect(campo('Proveedor')!.value).toBe('AMZN')
+    expect(texto()).toContain('Proveedor: AMZN (detectado en el nombre del archivo del capítulo 1)')
+
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('✓ Todo listo para subir'))
+    const delPack = m(subidas.runUploadChecks).mock.calls.filter(c => c[0] === 20)
+    expect(delPack.length).toBeGreaterThan(0)
+    expect(delPack.every(c => c[2] === undefined)).toBe(true)
+    await pulsar(boton('Subir a eMuwarez'))
+    await esperar(() => onClose.mock.calls.length > 0)
+    expect(m(subidas.queueUpload).mock.calls[0][4]!.provider).toBeUndefined()
+  })
+
+  it('en una tanda, cada temporada restaura lo suyo, también tras «en todas» y al volver con un Proveedor elegido', async () => {
+    m(biblioteca.getLibrary).mockResolvedValue({ items: [T1, T2], total: 2 } as never)
+    m(temporada.previewSeasonPack).mockImplementation(async (id, proveedor) => plan({
+      source: id === 31 ? 'WEB-DL' : 'BluRay', release_tag: `G${id}`, provider: proveedor ?? 'AMZN', pistas_sin_idioma: [],
+    }) as never)
+    await abrir(SERIE, { preselect: { season: 1 } })
+    await pulsar(await esperar(() => boton('Temporada 2')))
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
+    await elegir(campo('Proveedor'), 'NF')
+    await elegir(campo('Source'), 'BluRay')
+    await elegir(campo('Tag'), 'OTRO')
+    await pulsar(boton('Usar este Source y Tag en todas'))
+    expect(linea('Source')).toBe('Detectado: WEB-DL · restaurar')
+    expect(linea('Tag')).toBe('Detectado: G31 · restaurar')
+
+    await pulsar(filaDeLaTanda('Temporada 2'))
+    await esperar(() => texto().includes('✓ 2 capítulo(s) listos') && campo('Tag')!.value === 'OTRO')
+    // El BluRay es también el suyo; el Tag no.
+    expect(linea('Source')).toBeNull()
+    expect(linea('Tag')).toBe('Detectado: G32 · restaurar')
+    await pulsar(restaurar('Tag'))
+    expect(campo('Tag')!.value).toBe('G32')
+
+    // De vuelta en la primera, el plan llega con el NF elegido: el detectado sigue siendo el de su primera carga.
+    await pulsar(filaDeLaTanda('Temporada 1'))
+    await esperar(() => m(temporada.previewSeasonPack).mock.calls.some(c => c[0] === 31 && c[1] === 'NF'))
+    await esperar(() => linea('Tag') === 'Detectado: G31 · restaurar')
+    // Su BluRay vuelve a WEB-DL, y con él aparece el Proveedor: el NF elegido, con el AMZN de su primera carga.
+    await pulsar(restaurar('Source'))
+    expect(campo('Proveedor')!.value).toBe('NF')
+    expect(linea('Proveedor')).toBe('Elegido a mano; se aplica a todos los capítulos. Detectado: Amazon (AMZN) · restaurar')
+  })
+})
