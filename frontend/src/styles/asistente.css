@@ -20,7 +20,7 @@
 .detail-hero.asist-hero::after { bottom: auto; height: min(100%, 620px); border-radius: inherit; }
 /* El póster y los datos técnicos a un lado, como en la ficha; la hoja del asistente ocupa lo que en ella son las
    tarjetas y la tabla. */
-.asist-ficha { display: flex; gap: 24px; align-items: flex-start; }
+.asist-ficha { display: flex; gap: 24px; align-items: flex-start; container: asist-ficha / inline-size; }
 .asist-ficha > .asist-hoja { flex: 1; min-width: 0; }
 .asist-lado { flex: 0 0 280px; display: flex; flex-direction: column; gap: 16px; }
 /* El alto del póster llega en línea (DetailPoster): aquí sale de su ancho. */
@@ -29,8 +29,9 @@
 .asist-lado .value-chip:not(.linkable) { background: none; border-color: transparent; padding-inline: 0; }
 .asist-lado .detcard-fila { flex-wrap: wrap; row-gap: 4px; }
 .asist-lado .detcard-fila-valor { margin-left: auto; }
-/* Sin sitio para las dos columnas, la ficha se quita: lo que se ha venido a hacer es la subida. */
-@media (max-width: 1180px) {
+/* La ficha solo acompaña si a la hoja le quedan unos 1000 px (lo que mide el sitio, no la ventana: cuenta el menú
+   abierto): sus rejillas de dos columnas están pensadas para ese ancho. Si no, se quita: se ha venido a subir. */
+@container asist-ficha (max-width: 1299px) {
   .asist-lado { display: none; }
 }
 @media (max-width: 768px) {
