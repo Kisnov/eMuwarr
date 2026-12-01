@@ -27,6 +27,7 @@ vi.mock('../../api/seasonPack', () => ({
 }))
 vi.mock('../../api/eventos', () => ({ seguirProgreso: vi.fn(() => () => {}) }))
 vi.mock('../../api/settings', () => ({ fetchSettings: vi.fn() }))
+vi.mock('../../api/instances', () => ({ getInstances: vi.fn(async () => [{ id: 3, type: 'radarr', name: 'Radarr', url: 'http://radarr.lan' }]) }))
 vi.mock('../../api/notifications', () => ({ avisarSubidaPreparada: vi.fn(async () => ({ ok: true, id: 1 })) }))
 // La sección del asistente puede estar oculta (se mira otra): de eso depende que avise por la campana.
 const seccion = vi.hoisted(() => ({ visible: true }))
@@ -1720,6 +1721,12 @@ describe('el marco: una pantalla con el pie de cada paso aparte', () => {
     for (const tarjeta of ['Estado de la biblioteca', 'Información técnica', 'Identificadores externos']) expect(lado.textContent).toContain(tarjeta)
     expect(lado.textContent).toContain('x265')
     expect(fondo.querySelector('.asist-ficha > .asist-hoja .asist-pie')).not.toBeNull()
+  })
+
+  it('el origen de la tarjeta de estado enlaza con su Radarr o Sonarr, como en la ficha', async () => {
+    await abrir(elemento({ instance_type: 'radarr', instance_name: 'Radarr', instance_id: 3, tmdb_id: '438631' }))
+    const enlace = await esperar(() => document.querySelector<HTMLAnchorElement>('.asist-lado a[href^="http://radarr.lan"]'))
+    expect(enlace.getAttribute('href')).toBe('http://radarr.lan/movie/438631')
   })
 
   it('sin fondo, la ficha y la hoja van igual, sin el marco de la imagen', async () => {

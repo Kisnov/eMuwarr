@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from 'react'
+import { useInstancias } from '../../hooks/useInstancias'
 import { registrarEstado } from '../../utils/asistenteSesion'
 import { posterUrl } from '../../utils/libraryItem'
 import { DetailHero, DetailPoster, DetailTitle, DetailTitleText } from '../DetailCard'
@@ -44,6 +45,7 @@ export function PantallaAsistente(props: PropsAsistente) {
   const { cerrarModal, confirmandoCierre, setConfirmandoCierre, onClose, estadoParaLaSesion } = a
   const pasos = pasosDelAsistente(needsSelection)
   const idTitulo = useId()
+  const instancias = useInstancias()
   // Al cambiar de paso el foco pasa al paso nuevo, para que el lector lo anuncie y Tab siga desde arriba.
   const pasoActual = useRef<HTMLLIElement>(null)
   const primerPintado = useRef(true)
@@ -76,7 +78,7 @@ export function PantallaAsistente(props: PropsAsistente) {
           alt={item.title}
           fallbackIcon={<IconoTipo serie={item.item_type !== 'movie'} />}
         />
-        <TarjetaEstado item={item} />
+        <TarjetaEstado item={item} instances={instancias} />
         <TarjetaInfoTecnica item={item} />
         <TarjetaIdentificadores item={item} />
       </aside>
