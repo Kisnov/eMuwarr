@@ -210,7 +210,9 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     if not p.is_file():
         return {"available": False, "message": f"Archivo no accesible desde la app: {path}", "rows": []}
 
-    _engine_on = source_engine_enabled(conn)
+    # Una imagen de disco queda fuera: el motor da por hecho un vídeo suelto y
+    # nunca puede decir Full BluRay ni FDVD, así que avisaría siempre.
+    _engine_on = p.suffix.lower() != ".iso" and source_engine_enabled(conn)
 
     # MediaInfo over a remote (SSHFS/NFS) mount is slow, and the upload wizard
     # reads the same file twice (once to generate the nomenclature, once for

@@ -70,8 +70,8 @@ def build_container(mediainfo_json: Optional[dict], ffprobe_json: Optional[dict]
     chapter_count = len((ffprobe_json or {}).get("chapters") or []) or _i(general.get("MenuCount"), 0) or 0
     if mkvmerge_json is not None:
         # mkvmerge da una entrada por edición, con sus capítulos en num_entries.
-        chapter_count = sum(_i(c.get("num_entries"), 0) or 0
-                            for c in mkvmerge_json.get("chapters") or []) or chapter_count
+        chapter_count = max((_i(c.get("num_entries"), 0) or 0
+                             for c in mkvmerge_json.get("chapters") or []), default=0) or chapter_count
     attachment_count = len((mkvmerge_json or {}).get("attachments") or []) if mkvmerge_json else _i(general.get("Attachments"), None)
 
     return {

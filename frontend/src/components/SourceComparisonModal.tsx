@@ -94,7 +94,7 @@ const EVIDENCE_LABELS: Record<string, string> = {
 // couldn't run (comparison.engine is null) — the plain table above still
 // works standalone in that case.
 function SourceEngineDetail({ result }: { result: SourceEngineResult }) {
-  const { prediction, ranking, evidence, explanation, contradictions, performance } = result
+  const { prediction, ranking, evidence, explanation, contradictions, performance, partial } = result
   const certaintyColor = CERTAINTY_COLOR[prediction.certainty] ?? 'var(--text-accent)'
   const orderedLabels = ranking.map(r => r.label)
 
@@ -109,6 +109,7 @@ function SourceEngineDetail({ result }: { result: SourceEngineResult }) {
           {/* En línea: el color sale del nivel de certeza (valor calculado). */}
           <span>Nivel de evidencia: <strong style={{ color: certaintyColor }}>{prediction.certainty}</strong></span>
           <span>Tiempo de análisis: <strong>{formatNumero(performance.duration_ms / 1000, 1)}s</strong></span>
+          {partial && <span className="comp-contradiccion">Análisis parcial: falta {partial}</span>}
         </div>
         <p className="comp-explicacion">{explanation.winner}</p>
         <p className="comp-explicacion comp-segunda">{explanation.winner_vs_runner_up}</p>

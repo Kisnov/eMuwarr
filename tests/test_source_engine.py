@@ -63,6 +63,9 @@ def test_subtitle_kind_classification():
 def test_los_capitulos_de_mkvmerge_se_cuentan_por_num_entries():
     container = profile.build_container(None, None, {"chapters": [{"num_entries": 8}]}, extension="mkv")
     assert container["chapter_count"] == 8
+    # Con varias ediciones, la más larga: no se suman.
+    dos = profile.build_container(None, None, {"chapters": [{"num_entries": 4}, {"num_entries": 5}]}, extension="mkv")
+    assert dos["chapter_count"] == 5
 
 
 @pytest.mark.parametrize("ancho, alto, esperado", [
@@ -579,3 +582,9 @@ def test_mediainfo_indica_solo_con_certeza_alta_del_motor():
     assert _mediainfo_confirmado(motor("bajo")) is False
     # Sin el motor sigue la regla de la estimación simple.
     assert _mediainfo_confirmado({"from_mediainfo_bitrate": "WEB-DL", "mediainfo_reencoded": False}) is True
+
+
+def test_el_relleno_de_anchura_de_hevc_no_es_un_redimensionado():
+    sig = transcode.analyze_transcode_signals(
+        {"width": 1916, "height": 1076, "coded_width": 1920, "coded_height": 1080})
+    assert sig.resize_evidence is False
