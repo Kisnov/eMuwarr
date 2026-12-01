@@ -110,9 +110,13 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   const [proveedorElegido, setProveedorElegido] = useState<ProveedoresElegidos>(new Map())
   const elegirProveedor = (id: number, valor: string | null) =>
     setProveedorElegido(prev => new Map(prev).set(id, valor))
+  // Lo que detectó la app en cada elemento, sin lo editado: lo que ofrece «restaurar» bajo cada campo.
+  const [detectados, setDetectados] = useState<Map<number, Ajustes & { detalleProveedor?: string | null }>>(new Map())
   // De quién son los campos que hay ahora en `fields`: no se apuntan como
   // ajustes de otro elemento mientras este aún carga.
   const camposDe = useRef<number | null>(null)
+  // Solo cuando `fields` ya es de ese elemento: justo al cambiar de uno a otro aún tiene lo del anterior.
+  const detectado = targetId != null && camposDe.current === targetId ? detectados.get(targetId) : undefined
   // El objetivo vigente: la respuesta lenta de otro elemento no pisa lo que
   // hay en pantalla.
   const objetivoActual = useRef(targetId)
@@ -523,6 +527,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       return
     }
     setError(null)
+    const f = resp.fields || {}
+    setDetectados(prev => new Map(prev).set(id, { source: f.source, provider: f.provider ?? prev.get(id)?.provider ?? null, tag: f.tag ?? null, title: f.title }))
     // Restore this item's own previously-edited values instead of falling back
     // to what the backend auto-detected.
     setFields({
@@ -669,6 +675,14 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       ])
       if (pedido !== planPedido.current) return
       setSeasonPlan(plan)
+      // Con un proveedor pedido el plan trae ese: se queda el de la primera carga (ninguno si hubo conflicto).
+      const sinPedir = proveedorPedido === undefined
+      const conflicto = !!plan.provider_conflict?.length
+      setDetectados(prev => new Map(prev).set(targetId, {
+        source: plan.source, tag: plan.release_tag ?? null, title: plan.series_title,
+        provider: sinPedir ? (conflicto ? undefined : plan.provider ?? null) : prev.get(targetId)?.provider,
+        detalleProveedor: sinPedir ? plan.provider_source_detail : prev.get(targetId)?.detalleProveedor,
+      }))
       setSources(srcResp.sources)
       setProviders(prvResp.providers)
       // Source/Proveedor/Tag now editable (same dropdowns a movie/episode
@@ -804,7 +818,12 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       try {
         const res = await suggestProvider(targetId)
         // Como setField('provider', …, false) fuera de una temporada, sin depender de él: se recrea en cada pintado.
-        if (res.suggested && objetivoActual.current === targetId) setFields(prev => ({ ...prev, provider: res.suggested }))
+        if (res.suggested) {
+          // Aunque ya se vea otro capítulo: al volver a este, «restaurar» lo ofrece.
+          setDetectados(prev => new Map(prev).set(targetId, { ...prev.get(targetId), provider: res.suggested }))
+          // Si mientras tanto se eligió uno a mano, se queda ese.
+          if (objetivoActual.current === targetId) setFields(prev => (prev.provider ? prev : { ...prev, provider: res.suggested }))
+        }
       } catch { /* non-blocking — leave "Sin provider" */ }
       finally { setDetectingProvider(false) }
     }, 500)
@@ -1017,6 +1036,14 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       if (key === 'source' && !targetIsSeason && !PROVIDER_SOURCES.has(value || '')) updated.provider = null
       return updated
     })
+  }
+
+  // «Restaurar» bajo un campo: como elegir el detectado a mano, salvo el Proveedor de un pack, que deja de ir como elegido.
+  const restaurar = (key: 'source' | 'provider' | 'tag' | 'title') => {
+    setField(key, detectado?.[key] ?? null)
+    if (key === 'provider' && targetIsSeason && targetId != null) {
+      setProveedorElegido(prev => { const sin = new Map(prev); sin.delete(targetId); return sin })
+    }
   }
 
   const sourceRequiresProvider = PROVIDER_SOURCES.has(fields.source || '')
@@ -1328,7 +1355,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     // Paso 1
     existingJob, existingJobBlocking, cambiarElemento,
     episodePrepping, episodePrepIndex, loading, error, reintentarNomenclatura,
-    fields, setField, titleOptions, titleWarning, sources, providers, opcionesTag, detectingProvider,
+    fields, setField, detectado, restaurar, titleOptions, titleWarning, sources, providers, opcionesTag, detectingProvider,
     sourceRequiresProvider, sourceWarning, avisoSource, audioWarning, preview,
     sourceComparison, setSourceComparison, showSourceCompare, setShowSourceCompare, showEngineDetail, setShowEngineDetail,
     pestana, elegirPestana, miReport, miLoading, miError, runMediaInfo,

@@ -8,6 +8,7 @@ import { FitText } from '../FitText'
 import { IconoAviso } from '../Iconos'
 import { SourceComparisonModal } from '../SourceComparisonModal'
 import { FIELD_INFO, INTERNAL_TITLE_LABEL } from './constantes'
+import { Detectado } from './Detectado'
 import { ListaTanda } from './ListaTanda'
 import { MediaInfoTable } from './MediaInfoTable'
 import { AvisoSubidaExistente, BotonComparacionSource, CampoTag, DatosDerivados, FieldLabel, GeneratingHint, MarcoPaso, TableLoadingSpinner } from './piezas'
@@ -31,64 +32,76 @@ export function PasoArchivo({ a }: { a: Asistente }) {
   const fieldBox = (
     <>
       <div className="asist-rejilla-campos">
-        <label htmlFor={`${idCampo}-titulo`}><FieldLabel label="Título" info={FIELD_INFO.title} />
-          {/* Spanish by default (it leads title_options), original as the
-              alternative. Falls back to the old read-only input when the
-              backend couldn't offer a choice at all, so the field never
-              silently turns into an empty select. */}
-          {titleOptions.length > 0 ? (
-            <select id={`${idCampo}-titulo`}
-              className="form-input form-select"
-              value={fields.title || ''}
-              onChange={e => setField('title', e.target.value)}
-              disabled={titleOptions.length < 2}
-            >
-              {titleOptions.map(o => (
-                <option key={o.value} value={o.value}>{o.label}: {o.value}</option>
-              ))}
-            </select>
-          ) : (
-            <input id={`${idCampo}-titulo`} className="form-input" value={fields.title || ''} disabled />
-          )}
-          {titleWarning && (
-            <span className="asist-aviso-campo"><IconoAviso /> {titleWarning}</span>
-          )}
-        </label>
-        <label htmlFor={`${idCampo}-source`}><FieldLabel label="Source" info={FIELD_INFO.source} />
-          <div className="asist-fila-source">
-            <select id={`${idCampo}-source`} className="form-input form-select asist-crece" value={fields.source || ''} onChange={e => setField('source', e.target.value)}>
-              <option value="">— Seleccionar —</option>
-              {sources.map(s => <option key={s.code} value={s.code}>{s.label}</option>)}
-            </select>
-            {sourceComparison && (
-              <BotonComparacionSource
-                comparison={sourceComparison}
-                onClick={() => { setShowEngineDetail(false); setShowSourceCompare(v => !v) }}
-              />
-            )}
-          </div>
-          {sourceWarning && (
-            <span className="asist-aviso-campo"><IconoAviso /> {sourceWarning}</span>
-          )}
-          {avisoSource && (
-            <span className="asist-aviso-campo"><IconoAviso /> {avisoSource}</span>
-          )}
-        </label>
-        {sourceRequiresProvider && (
-          <label htmlFor={`${idCampo}-proveedor`}><FieldLabel label="Proveedor" info={FIELD_INFO.provider} />
-            {detectingProvider ? (
-              <div className="form-input asist-detectando">
-                <span className="spinner asist-spinner-12" /> Detectando…
-              </div>
-            ) : (
-              <select id={`${idCampo}-proveedor`} className="form-input form-select" value={fields.provider || ''} onChange={e => setField('provider', e.target.value || null)}>
-                <option value="">— Sin proveedor —</option>
-                {providers.map(p => <option key={p.code} value={p.code}>{p.name} ({p.code})</option>)}
+        <div className="asist-campo">
+          <label htmlFor={`${idCampo}-titulo`}><FieldLabel label="Título" info={FIELD_INFO.title} />
+            {/* Spanish by default (it leads title_options), original as the
+                alternative. Falls back to the old read-only input when the
+                backend couldn't offer a choice at all, so the field never
+                silently turns into an empty select. */}
+            {titleOptions.length > 0 ? (
+              <select id={`${idCampo}-titulo`}
+                className="form-input form-select"
+                value={fields.title || ''}
+                onChange={e => setField('title', e.target.value)}
+                disabled={titleOptions.length < 2}
+              >
+                {titleOptions.map(o => (
+                  <option key={o.value} value={o.value}>{o.label}: {o.value}</option>
+                ))}
               </select>
+            ) : (
+              <input id={`${idCampo}-titulo`} className="form-input" value={fields.title || ''} disabled />
+            )}
+            {titleWarning && (
+              <span className="asist-aviso-campo"><IconoAviso /> {titleWarning}</span>
             )}
           </label>
+          <Detectado a={a} campo="title" />
+        </div>
+        <div className="asist-campo">
+          <label htmlFor={`${idCampo}-source`}><FieldLabel label="Source" info={FIELD_INFO.source} />
+            <div className="asist-fila-source">
+              <select id={`${idCampo}-source`} className="form-input form-select asist-crece" value={fields.source || ''} onChange={e => setField('source', e.target.value)}>
+                <option value="">— Seleccionar —</option>
+                {sources.map(s => <option key={s.code} value={s.code}>{s.label}</option>)}
+              </select>
+              {sourceComparison && (
+                <BotonComparacionSource
+                  comparison={sourceComparison}
+                  onClick={() => { setShowEngineDetail(false); setShowSourceCompare(v => !v) }}
+                />
+              )}
+            </div>
+            {sourceWarning && (
+              <span className="asist-aviso-campo"><IconoAviso /> {sourceWarning}</span>
+            )}
+            {avisoSource && (
+              <span className="asist-aviso-campo"><IconoAviso /> {avisoSource}</span>
+            )}
+          </label>
+          <Detectado a={a} campo="source" />
+        </div>
+        {sourceRequiresProvider && (
+          <div className="asist-campo">
+            <label htmlFor={`${idCampo}-proveedor`}><FieldLabel label="Proveedor" info={FIELD_INFO.provider} />
+              {detectingProvider ? (
+                <div className="form-input asist-detectando">
+                  <span className="spinner asist-spinner-12" /> Detectando…
+                </div>
+              ) : (
+                <select id={`${idCampo}-proveedor`} className="form-input form-select" value={fields.provider || ''} onChange={e => setField('provider', e.target.value || null)}>
+                  <option value="">— Sin proveedor —</option>
+                  {providers.map(p => <option key={p.code} value={p.code}>{p.name} ({p.code})</option>)}
+                </select>
+              )}
+            </label>
+            {!detectingProvider && <Detectado a={a} campo="provider" />}
+          </div>
         )}
-        <CampoTag value={fields.tag} opciones={opcionesTag} onChange={t => setField('tag', t)} />
+        <div className="asist-campo">
+          <CampoTag value={fields.tag} opciones={opcionesTag} onChange={t => setField('tag', t)} />
+          <Detectado a={a} campo="tag" />
+        </div>
       </div>
       {/* Temporada / Episodio tampoco se edita: el nombre del release y el del archivo saldrían de lo que se escribiera. */}
       <DatosDerivados datos={[

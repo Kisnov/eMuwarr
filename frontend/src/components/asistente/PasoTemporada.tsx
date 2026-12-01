@@ -9,6 +9,7 @@ import { IconoAviso } from '../Iconos'
 import { Modal } from '../Modal'
 import { SourceComparisonModal } from '../SourceComparisonModal'
 import { EpisodePicker } from './Capitulos'
+import { Detectado } from './Detectado'
 import { ListaTanda } from './ListaTanda'
 import { FIELD_INFO, INTERNAL_TITLE_LABEL, labelStyle } from './constantes'
 import { MediaInfoTable } from './MediaInfoTable'
@@ -22,7 +23,7 @@ export function PasoTemporada({ a }: { a: Asistente }) {
   const {
     targetId, seasonQueue, needsSelection, existingJob, existingJobBlocking,
     seasonPlan, seasonPlanLoading, seasonPlanError, seasonProgress, loadSeasonPlan, seasonDisplayTitle,
-    fields, setField, sources, providers, opcionesTag, sourceRequiresProvider, avisoSource, audioWarning,
+    fields, setField, detectado, sources, providers, opcionesTag, sourceRequiresProvider, avisoSource, audioWarning,
     sourceComparison, setSourceComparison, showSourceCompare, setShowSourceCompare, showEngineDetail, setShowEngineDetail,
     idiomasPackEnVuelo, idiomasPorTemporada, elegirIdiomaPack, recalculandoIdioma,
     pestana, elegirPestana, detalles,
@@ -51,8 +52,11 @@ export function PasoTemporada({ a }: { a: Asistente }) {
   ))
   const idiomasPackActuales: IdiomasPorPosicion =
     idiomasPackEnVuelo ?? (targetId != null ? idiomasPorTemporada.get(targetId) : undefined) ?? SIN_IDIOMAS
-  const origenProveedor = textoOrigenProveedor(
-    seasonPlan?.provider, seasonPlan?.provider_source_detail, fields.provider)
+  // Elegido a mano lo dice la línea de «restaurar»; sin un detectado (proveedores en conflicto), esta.
+  const origenProveedor = detectado?.provider !== undefined
+    ? (fields.provider === detectado.provider
+        ? textoOrigenProveedor(detectado.provider, detectado.detalleProveedor, fields.provider) : null)
+    : textoOrigenProveedor(seasonPlan?.provider, seasonPlan?.provider_source_detail, fields.provider)
 
   // El idioma de las pistas sin idioma del pack: junto al Audio y, si el plan está bloqueado (puede ser por eso: la
   // norma del castellano cuenta lo elegido), en el error.
@@ -77,50 +81,62 @@ export function PasoTemporada({ a }: { a: Asistente }) {
 
   const seasonFieldBox = (
     <div className="asist-rejilla-campos">
-      <label htmlFor={`${idCampo}-titulo`}><FieldLabel label="Título" info={FIELD_INFO.title} />
-        {seasonTitleOptions.length > 0 ? (
-          <select id={`${idCampo}-titulo`}
-            className="form-input form-select"
-            value={fields.title || seasonPlan?.series_title || ''}
-            onChange={e => setField('title', e.target.value)}
-            disabled={seasonTitleOptions.length < 2}
-          >
-            {seasonTitleOptions.map(o => (
-              <option key={o.value} value={o.value}>{o.label}: {o.value}</option>
-            ))}
-          </select>
-        ) : (
-          <input id={`${idCampo}-titulo`} className="form-input" value={seasonPlan?.series_title || ''} disabled />
-        )}
-      </label>
-      <label htmlFor={`${idCampo}-source`}><FieldLabel label="Source" info={FIELD_INFO.source} />
-        <div className="asist-fila-source">
-          <select id={`${idCampo}-source`} className="form-input form-select asist-crece" value={fields.source || ''} onChange={e => setField('source', e.target.value)}>
-            <option value="">— Seleccionar —</option>
-            {sources.map(s => <option key={s.code} value={s.code}>{s.label}</option>)}
-          </select>
-          {sourceComparison && (
-            <BotonComparacionSource
-              comparison={sourceComparison}
-              representativo
-              onClick={() => { setShowEngineDetail(false); setShowSourceCompare(v => !v) }}
-            />
+      <div className="asist-campo">
+        <label htmlFor={`${idCampo}-titulo`}><FieldLabel label="Título" info={FIELD_INFO.title} />
+          {seasonTitleOptions.length > 0 ? (
+            <select id={`${idCampo}-titulo`}
+              className="form-input form-select"
+              value={fields.title || seasonPlan?.series_title || ''}
+              onChange={e => setField('title', e.target.value)}
+              disabled={seasonTitleOptions.length < 2}
+            >
+              {seasonTitleOptions.map(o => (
+                <option key={o.value} value={o.value}>{o.label}: {o.value}</option>
+              ))}
+            </select>
+          ) : (
+            <input id={`${idCampo}-titulo`} className="form-input" value={seasonPlan?.series_title || ''} disabled />
           )}
-        </div>
-      </label>
+        </label>
+        <Detectado a={a} campo="title" />
+      </div>
+      <div className="asist-campo">
+        <label htmlFor={`${idCampo}-source`}><FieldLabel label="Source" info={FIELD_INFO.source} />
+          <div className="asist-fila-source">
+            <select id={`${idCampo}-source`} className="form-input form-select asist-crece" value={fields.source || ''} onChange={e => setField('source', e.target.value)}>
+              <option value="">— Seleccionar —</option>
+              {sources.map(s => <option key={s.code} value={s.code}>{s.label}</option>)}
+            </select>
+            {sourceComparison && (
+              <BotonComparacionSource
+                comparison={sourceComparison}
+                representativo
+                onClick={() => { setShowEngineDetail(false); setShowSourceCompare(v => !v) }}
+              />
+            )}
+          </div>
+        </label>
+        <Detectado a={a} campo="source" />
+      </div>
       {avisoSource && (
         <p className="text-warning asist-col-completa asist-t12 asist-m0"><IconoAviso /> {avisoSource}</p>
       )}
       {sourceRequiresProvider && (
-        <label htmlFor={`${idCampo}-proveedor`}><FieldLabel label="Proveedor" info={FIELD_INFO.provider} />
-          <select id={`${idCampo}-proveedor`} className="form-input form-select" value={fields.provider || ''} onChange={e => setField('provider', e.target.value || null)}>
-            <option value="">— Sin proveedor —</option>
-            {providers.map(p => <option key={p.code} value={p.code}>{p.name} ({p.code})</option>)}
-          </select>
-          {origenProveedor && <span className="form-hint">{origenProveedor}</span>}
-        </label>
+        <div className="asist-campo">
+          <label htmlFor={`${idCampo}-proveedor`}><FieldLabel label="Proveedor" info={FIELD_INFO.provider} />
+            <select id={`${idCampo}-proveedor`} className="form-input form-select" value={fields.provider || ''} onChange={e => setField('provider', e.target.value || null)}>
+              <option value="">— Sin proveedor —</option>
+              {providers.map(p => <option key={p.code} value={p.code}>{p.name} ({p.code})</option>)}
+            </select>
+            {origenProveedor && <span className="form-hint">{origenProveedor}</span>}
+          </label>
+          <Detectado a={a} campo="provider" antes="Elegido a mano; se aplica a todos los capítulos." />
+        </div>
       )}
-      <CampoTag value={fields.tag} opciones={opcionesTag} onChange={t => setField('tag', t)} />
+      <div className="asist-campo">
+        <CampoTag value={fields.tag} opciones={opcionesTag} onChange={t => setField('tag', t)} />
+        <Detectado a={a} campo="tag" />
+      </div>
       {selectorIdiomas}
     </div>
   )
