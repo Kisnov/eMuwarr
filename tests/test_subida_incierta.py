@@ -204,6 +204,21 @@ def test_un_lote_salta_la_incierta_solo_para_su_tracker(db_conn, tmp_path, sin_h
         (incierta, "nobs"): "queued", (otra, "emu"): "queued", (otra, "nobs"): "queued"}
 
 
+def test_un_lote_que_salta_la_incierta_no_le_cambia_el_nombre(db_conn, tmp_path, sin_hilos, monkeypatch):
+    from emuwarez_uploadrr.services import lotes, upload_checks, uploadrr_contract
+    from tests.test_freno_de_lote import LISTO
+    monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path)])
+    monkeypatch.setattr(uq, "_season_upload_preconditions", lambda conn, *_tracker: [])
+    monkeypatch.setattr(upload_checks, "run_upload_checks", lambda conn, item_id, scope="all", **kw: LISTO)
+    (tmp_path / "a.mkv").write_bytes(b"x")
+    iid = _fila(db_conn, _incierta(db_conn, tmp_path))["library_item_id"]
+
+    r = lotes.encolar_lote(db_conn, [{"item_id": iid, "checks": LISTO, "campos": {"title": "Otro", "tag": "GRUPO"}}])
+
+    assert INCIERTO in r["resultados"][0]["errors"][0] and "antes de volver a subirlo" in r["resultados"][0]["errors"][0]
+    assert db_conn.execute("SELECT COUNT(*) FROM nomenclature_proposals").fetchone()[0] == 0
+
+
 # ---------------------------------------------------------------------------
 # Cancelar mientras se envía
 # ---------------------------------------------------------------------------

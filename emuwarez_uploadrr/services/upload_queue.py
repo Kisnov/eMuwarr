@@ -84,6 +84,14 @@ def _find_latest_job_for_item(conn, item_id: int, tracker: str = trackers.POR_DE
     return row_to_dict(row)
 
 
+def _aviso_incierta(latest: dict | None, tracker: str) -> str | None:
+    """El aviso si `latest`, la última subida del elemento a `tracker`, quedó incierta: puede estar ya en el tracker."""
+    from .upload_execution.comun import mensaje_incierto, resultado_incierto
+    if latest and resultado_incierto(latest):
+        return mensaje_incierto(trackers.obtener(tracker).nombre, "volver a subirlo")
+    return None
+
+
 def _condicion_activa() -> tuple[str, tuple]:
     """La condición SQL de un trabajo vivo: en un estado activo, o cancelado con su hilo aún en marcha."""
     with _LOCK:
@@ -412,9 +420,9 @@ def queue_upload_for_item(
             return {"status": "blocked", "errors": ["Item no encontrado."], "job": None}
 
         latest = _find_latest_job_for_item(conn, item_id, tracker)
-        from .upload_execution.comun import mensaje_incierto, resultado_incierto
-        if latest and resultado_incierto(latest) and not confirmar_incierta:
-            return {"status": "incierta", "job": None, "errors": [mensaje_incierto(trackers.obtener(tracker).nombre)]}
+        aviso = _aviso_incierta(latest, tracker)
+        if aviso and not confirmar_incierta:
+            return {"status": "incierta", "job": None, "errors": [aviso]}
         retry_of_job_id = latest["id"] if latest else None
         retry_count = (latest.get("retry_count") or 0) + 1 if latest else 0
 

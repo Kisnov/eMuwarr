@@ -620,7 +620,7 @@ def _encolar_uno(conn: sqlite3.Connection, el: dict, lote_id: str, vistos: set[i
         return _bloqueado(item_id, tracker_ids, "Ya hay una subida en curso para este contenido.")
 
     # La elegida, para la subida a su tracker; las demás, la abierta del suyo si hay una sola.
-    from .upload_queue import _peticion_de_su_tracker
+    from .upload_queue import _aviso_incierta, _find_latest_job_for_item, _peticion_de_su_tracker
     elegida = el.get("request_item_id")
     peticiones = {t: _peticion_de_su_tracker(conn, elegida, t) or _peticion_de(conn, item_id, t) for t in tracker_ids}
     campos = el.get("campos")
@@ -635,6 +635,9 @@ def _encolar_uno(conn: sqlite3.Connection, el: dict, lote_id: str, vistos: set[i
         # Más los que no lo admiten y los que ya lo tienen (`omitir`): si no queda ninguno, tampoco se escribe nada.
         saltos = {**{t: reglas[t].motivo for t in tracker_ids if t not in admiten},
                   **{t: motivo_ya_lo_tiene(trackers.obtener(t)) for t in el.get("omitir", ()) if t in tracker_ids},
+                  # La última subida a ese tracker quedó incierta: en un lote no se pregunta, se salta.
+                  **{t: aviso for t in tracker_ids
+                     if (aviso := _aviso_incierta(_find_latest_job_for_item(conn, item_id, t), t))},
                   **parados}
         if len(saltos) == len(tracker_ids):
             return _saltados_por_el_freno(item_id, tracker_ids, saltos)
