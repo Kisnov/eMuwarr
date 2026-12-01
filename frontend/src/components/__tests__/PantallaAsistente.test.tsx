@@ -1710,14 +1710,14 @@ describe('los controles de la tabla de pistas tienen nombre para el lector', () 
 
 // El asistente es una pantalla, no un diálogo; el pie de cada paso va aparte del cuerpo para pegarse abajo.
 describe('el marco: una pantalla con el pie de cada paso aparte', () => {
-  it('lleva la cabecera de la ficha de Biblioteca: fondo, póster e «Información técnica» junto a la hoja', async () => {
+  it('lleva la cabecera de la ficha de Biblioteca: fondo, póster y sus tarjetas junto a la hoja', async () => {
     await abrir(elemento({ poster_url: 'https://image.tmdb.org/t/p/original/p.jpg', backdrop_url: 'https://image.tmdb.org/t/p/original/f.jpg', video_codec: 'x265' }))
     await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
     const fondo = document.querySelector<HTMLElement>('.asist-pantalla > .detail-hero.asist-hero')!
     expect(fondo.style.getPropertyValue('--hero-image')).toContain('/f.jpg')
     const lado = fondo.querySelector('.asist-ficha > .asist-lado')!
     expect(lado.querySelector('img')!.getAttribute('src')).toBe('https://image.tmdb.org/t/p/w500/p.jpg')
-    expect(lado.textContent).toContain('Información técnica')
+    for (const tarjeta of ['Estado de la biblioteca', 'Información técnica', 'Identificadores externos']) expect(lado.textContent).toContain(tarjeta)
     expect(lado.textContent).toContain('x265')
     expect(fondo.querySelector('.asist-ficha > .asist-hoja .asist-pie')).not.toBeNull()
   })

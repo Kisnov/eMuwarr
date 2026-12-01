@@ -10,6 +10,7 @@ import { PasoSubida } from './PasoSubida'
 import { PasoSubidaTanda } from './PasoSubidaTanda'
 import { PasoTemporada } from './PasoTemporada'
 import { TarjetaInfoTecnica } from '../TarjetaInfoTecnica'
+import { TarjetaEstado, TarjetaIdentificadores } from '../TarjetasDeLaFicha'
 import { useAsistente, type PropsAsistente } from './useAsistente'
 import { useAvance } from './useAvance'
 
@@ -32,7 +33,7 @@ function pasosDelAsistente(needsSelection: boolean): { paso: 0 | 1 | 2; nombre: 
 // Era una ventana emergente: con una tanda de 30 temporadas no cabía, y mientras calculaba no dejaba usar el resto.
 // Como pantalla se queda montada al cambiar de sección, igual que las demás, y se vuelve a ella desde el menú.
 //
-// Lleva la cabecera de la ficha de Biblioteca (fondo, título, póster e «Información técnica» en el mismo sitio): al
+// Lleva la cabecera de la ficha de Biblioteca (fondo, título, póster y sus tres tarjetas a un lado): al
 // pulsar «Subir» en la ficha, lo que cambia es lo de debajo, no la pantalla.
 //
 // El estado y la lógica están en useAsistente.ts; cada paso se pinta en su propio componente.
@@ -75,7 +76,9 @@ export function PantallaAsistente(props: PropsAsistente) {
           alt={item.title}
           fallbackIcon={<IconoTipo serie={item.item_type !== 'movie'} />}
         />
+        <TarjetaEstado item={item} />
         <TarjetaInfoTecnica item={item} />
+        <TarjetaIdentificadores item={item} />
       </aside>
 
       {/* La hoja: los pasos, el paso y su pie, en una tarjeta como las del resto de la aplicación. */}
