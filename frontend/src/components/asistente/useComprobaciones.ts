@@ -161,8 +161,9 @@ export function useComprobacionesTanda({
     const cortes = new Set<() => void>()
     const sin = <T,>(mapa: ReadonlyMap<number, T>, id: number) => { const m = new Map(mapa); m.delete(id); return m }
     const run = async () => {
-      // Tras una pasada abandonada se queda la de antes, que sí acabó.
-      setBatchAnterior(prev => prev ?? (batchEnvChecks || batchChecksError
+      // Solo una pasada que acabó (con error, o con lo de todos): tras una abandonada se queda la de antes, si la hubo.
+      const acabo = !!batchChecksError || (!!batchEnvChecks && batchQueue.every(id => batchContentChecks.has(id)))
+      setBatchAnterior(prev => prev ?? (acabo
         ? { env: batchEnvChecks, contenido: batchContentChecks, error: batchChecksError } : null))
       setBatchChecksLoading(true)
       setBatchChecksIndex(0)

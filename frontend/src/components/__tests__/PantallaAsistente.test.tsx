@@ -2560,6 +2560,24 @@ describe('cada comprobación fallida lleva a donde se arregla', () => {
     expect(document.activeElement?.getAttribute('aria-label')?.startsWith('Idioma de la')).toBeFalsy()
   })
 
+  it('si la pestaña pedida ya estaba abierta y cargando, elegir otra a mano también abandona el salto', async () => {
+    const lentas = diferida<TrackRemuxPreview>()
+    m(nom.previewTrackRemux).mockReturnValueOnce(lentas.promesa)
+    m(subidas.runUploadChecks).mockResolvedValueOnce(conFallos(
+      fallo('idioma_audio', 'Hay pistas de audio sin idioma', 'La pista de audio 2 no tiene idioma.')) as never)
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    await pulsar(pestana('Pistas'))
+    await pulsar(boton('Continuar'))
+    await pulsar(await esperar(() => boton('Ir a Pistas')))
+    await esperar(() => pestana('Pistas')!.getAttribute('aria-selected') === 'true')
+    await pulsar(pestana('Nomenclatura'))
+    await act(async () => { lentas.resolver(PISTAS) })
+    await act(async () => { await new Promise(r => setTimeout(r, 50)) })
+    expect(pestana('Nomenclatura')!.getAttribute('aria-selected')).toBe('true')
+    expect(document.activeElement?.getAttribute('aria-label')?.startsWith('Idioma de la')).toBeFalsy()
+  })
+
   it('con las pistas en «Ninguno» lleva a Otros y, al volver, vuelve a pedir el plan de pistas', async () => {
     m(subidas.runUploadChecks).mockResolvedValueOnce(conFallos(fallo('idioma_audio', 'Hay pistas de audio sin idioma',
       'La pista 2 no tiene idioma. Con «Renombrar/Ordenar pistas» en «Ninguno» (Configuración) no se puede poner: cámbialo para elegirlo.')) as never)
@@ -2730,5 +2748,25 @@ describe('al volver a comprobar, el resultado anterior se queda atenuado', () =>
     await act(async () => { segunda.resolver(ENTORNO as never) })
     await esperar(() => estado().textContent === '✗ 1 de 2 no se puede subir')
     expect(document.querySelector('.asist-anterior')).toBeNull()
+  })
+
+  it('una tanda: una pasada que se dejó a medias no se enseña como resultado anterior', async () => {
+    m(biblioteca.getLibrary).mockResolvedValue({ items: [T1, T2], total: 2 } as never)
+    const lenta = diferida<Checks>()
+    m(subidas.runUploadChecks).mockImplementation(async (id, alcance) =>
+      (alcance === 'environment' ? ENTORNO : id === 32 ? await lenta.promesa : LISTO) as never)
+    await abrir(SERIE, { preselect: { season: 1 } })
+    await pulsar(await esperar(() => boton('Temporada 2')))
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
+    await pulsar(boton('Continuar'))
+    // El entorno y la primera temporada ya están; la segunda sigue comprobándose.
+    await esperar(() => m(subidas.runUploadChecks).mock.calls.some(c => c[0] === 32))
+    await act(async () => { await new Promise(r => setTimeout(r, 50)) })
+    await pulsar(boton('← Volver'))
+    await pulsar(await esperar(() => boton('Continuar')))
+    await act(async () => { await new Promise(r => setTimeout(r, 50)) })
+    expect(document.querySelector('.asist-anterior')).toBeNull()
+    await act(async () => { lenta.resolver(LISTO as never) })
   })
 })

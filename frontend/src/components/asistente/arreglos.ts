@@ -80,6 +80,8 @@ export function useIrAlArreglo(a: Asistente, hoja: RefObject<HTMLElement | null>
     }
     if (id != null && arreglo.paso === 1) a.editarElemento(id)
     else a.setStep(arreglo.paso)
-    setPendiente({ paso: arreglo.paso, pestana: arreglo.pestana, campo: arreglo.campo, id: arreglo.paso === 1 ? id : null, armado: false })
+    // Si ya está en la pestaña pedida, cuenta como puesta: cambiarla después a mano también abandona el salto.
+    setPendiente({ paso: arreglo.paso, pestana: arreglo.pestana, campo: arreglo.campo, id: arreglo.paso === 1 ? id : null, armado: false,
+      pestanaPuesta: arreglo.pestana === pestana })
   }
 }
