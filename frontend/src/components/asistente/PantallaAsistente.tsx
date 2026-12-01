@@ -1,11 +1,15 @@
 import { useEffect, useId, useRef } from 'react'
 import { registrarEstado } from '../../utils/asistenteSesion'
+import { posterUrl } from '../../utils/libraryItem'
+import { DetailHero, DetailPoster, DetailTitle, DetailTitleText } from '../DetailCard'
+import { IconoTipo } from '../Iconos'
 import { Modal } from '../Modal'
 import { PasoArchivo } from './PasoArchivo'
 import { PasoSeleccion } from './PasoSeleccion'
 import { PasoSubida } from './PasoSubida'
 import { PasoSubidaTanda } from './PasoSubidaTanda'
 import { PasoTemporada } from './PasoTemporada'
+import { TarjetaInfoTecnica } from '../TarjetaInfoTecnica'
 import { useAsistente, type PropsAsistente } from './useAsistente'
 import { useAvance } from './useAvance'
 
@@ -28,6 +32,9 @@ function pasosDelAsistente(needsSelection: boolean): { paso: 0 | 1 | 2; nombre: 
 // Era una ventana emergente: con una tanda de 30 temporadas no cabía, y mientras calculaba no dejaba usar el resto.
 // Como pantalla se queda montada al cambiar de sección, igual que las demás, y se vuelve a ella desde el menú.
 //
+// Lleva la cabecera de la ficha de Biblioteca (fondo, título, póster e «Información técnica» en el mismo sitio): al
+// pulsar «Subir» en la ficha, lo que cambia es lo de debajo, no la pantalla.
+//
 // El estado y la lógica están en useAsistente.ts; cada paso se pinta en su propio componente.
 export function PantallaAsistente(props: PropsAsistente) {
   const a = useAsistente(props)
@@ -48,11 +55,28 @@ export function PantallaAsistente(props: PropsAsistente) {
   suEstado.current = estadoParaLaSesion
   useEffect(() => registrarEstado(() => suEstado.current()), [])
   return (
-    <section className={needsSelection ? 'asist-pantalla asist-pantalla-ancha' : 'asist-pantalla'} aria-labelledby={idTitulo}>
-      <div className="page-header asist-cabecera">
-        <h1 className="page-title asist-titulo" id={idTitulo}>{item.title}</h1>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={cerrarModal}>Cerrar el asistente</button>
+    <section className="asist-pantalla" aria-labelledby={idTitulo}>
+      <DetailHero backdropUrl={item.backdrop_url} className="asist-hero">
+      <div className="bibdet-barra">
+        <div className="bibdet-volver">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={cerrarModal}>Cerrar el asistente</button>
+        </div>
       </div>
+      <div className="bibdet-titulo">
+        <DetailTitle>
+          <h1 className="detcard-h1" id={idTitulo}><DetailTitleText title={item.display_title || item.title} /></h1>
+        </DetailTitle>
+      </div>
+
+      <div className="asist-ficha">
+      <aside className="asist-lado" aria-label="Ficha del contenido">
+        <DetailPoster
+          url={item.poster_url ? posterUrl(item.poster_url, 'w500') : null}
+          alt={item.title}
+          fallbackIcon={<IconoTipo serie={item.item_type !== 'movie'} />}
+        />
+        <TarjetaInfoTecnica item={item} />
+      </aside>
 
       {/* La hoja: los pasos, el paso y su pie, en una tarjeta como las del resto de la aplicación. */}
       <div className="asist-hoja">
@@ -80,6 +104,8 @@ export function PantallaAsistente(props: PropsAsistente) {
       {step === 2 && batchQueue.length > 1 && <PasoSubidaTanda a={a} />}
       {step === 2 && seasonQueue.length <= 1 && episodeQueue.length <= 1 && <PasoSubida a={a} />}
       </div>
+      </div>
+      </DetailHero>
 
       {confirmandoCierre && (
         <Modal titulo="¿Descartar los cambios?" onClose={() => setConfirmandoCierre(false)} className="modal-estrecho">
