@@ -18,6 +18,9 @@ export function useComprobaciones(targetId: number | null, proveedorElegido: Pro
   // calls) is in flight — polled separately so the UI can reveal each one as
   // it actually completes instead of sitting on a static spinner.
   const [liveChecks, setLiveChecks] = useState<UploadCheck[]>([])
+  // Lo que dijo la pasada anterior de este objetivo: se enseña atenuado mientras se vuelve a comprobar.
+  const [anterior, setAnterior] = useState<ResultadoAnterior | null>(null)
+  const ultimo = useRef<ResultadoAnterior & { para: number } | null>(null)
   // La pasada vigente. Una anterior (de este objetivo u otro) que acabe tarde no aplica su resultado ni
   // apaga la carga de la nueva: su «Todo listo» habilitaría «Subir» con lo comprobado para otra cosa.
   const pasada = useRef(0)
@@ -28,6 +31,7 @@ export function useComprobaciones(targetId: number | null, proveedorElegido: Pro
   const runChecks = useCallback(async (ajustes?: AjustesComprobacion) => {
     if (targetId == null) return
     const esta = ++pasada.current
+    setAnterior(ultimo.current?.para === targetId ? ultimo.current : null)
     setChecks(null)
     setChecksError(null)
     setChecksLoading(true)
@@ -55,16 +59,21 @@ export function useComprobaciones(targetId: number | null, proveedorElegido: Pro
       dejarDeSeguir()
       if (esta === pasada.current) {
         // Si entretanto se eligió otra cosa, lo comprobado no es suyo.
-        setChecks(objetivo.current === targetId ? resultado : null)
-        setChecksError(objetivo.current === targetId ? fallo : null)
+        const suyo = objetivo.current === targetId
+        setChecks(suyo ? resultado : null)
+        setChecksError(suyo ? fallo : null)
+        ultimo.current = suyo ? { para: targetId, checks: resultado, error: fallo } : null
+        setAnterior(null)
         setChecksLoading(false)
         setLiveChecks([])
       }
     }
   }, [targetId, proveedorElegido, tracker])
 
-  return { checks, checksLoading, checksError, liveChecks, runChecks }
+  return { checks, checksLoading, checksError, liveChecks, runChecks, anterior }
 }
+
+export interface ResultadoAnterior { checks: UploadChecksResult | null; error: string | null }
 
 // Cuántos elementos de una tanda se comprueban a la vez: cada uno lee sus ficheros con MediaInfo en el servidor, y de
 // uno en uno una tanda larga tarda la suma de todos.
@@ -115,6 +124,8 @@ export function useComprobacionesTanda({
   const [batchChecksError, setBatchChecksError] = useState<string | null>(null)
   // Sube con «Volver a comprobar».
   const [intento, setIntento] = useState(0)
+  // Lo que había al empezar una pasada: se enseña atenuado hasta que acaba.
+  const [batchAnterior, setBatchAnterior] = useState<ResultadoAnteriorTanda | null>(null)
 
   // Contenido + entorno reconstruye exactamente la pasada completa de siempre
   // (fijado por tests/test_upload_checks.py), así que el snapshot que se
@@ -150,6 +161,9 @@ export function useComprobacionesTanda({
     const cortes = new Set<() => void>()
     const sin = <T,>(mapa: ReadonlyMap<number, T>, id: number) => { const m = new Map(mapa); m.delete(id); return m }
     const run = async () => {
+      // Tras una pasada abandonada se queda la de antes, que sí acabó.
+      setBatchAnterior(prev => prev ?? (batchEnvChecks || batchChecksError
+        ? { env: batchEnvChecks, contenido: batchContentChecks, error: batchChecksError } : null))
       setBatchChecksLoading(true)
       setBatchChecksIndex(0)
       setBatchChecksError(null)
@@ -220,7 +234,7 @@ export function useComprobacionesTanda({
       } catch (e: unknown) {
         if (alive) setBatchChecksError(e instanceof Error ? e.message : 'Error comprobando')
       } finally {
-        if (alive) setBatchChecksLoading(false)
+        if (alive) { setBatchChecksLoading(false); setBatchAnterior(null) }
       }
     }
     run()
@@ -233,13 +247,19 @@ export function useComprobacionesTanda({
 
   // Otra selección: lo comprobado para la anterior ya no vale.
   const olvidar = () => {
-    setBatchEnvChecks(null); setBatchContentChecks(new Map()); setBatchViewId(null); setBatchChecksError(null)
+    setBatchEnvChecks(null); setBatchContentChecks(new Map()); setBatchViewId(null); setBatchChecksError(null); setBatchAnterior(null)
     comprobadoCon.current.clear()
   }
 
   return {
     batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex, batchEnCurso, batchProgreso, batchViewId, setBatchViewId,
-    batchChecksError, repetir: () => setIntento(n => n + 1),
+    batchChecksError, batchAnterior, repetir: () => setIntento(n => n + 1),
     mergedChecksFor, olvidar,
   }
+}
+
+export interface ResultadoAnteriorTanda {
+  env: UploadChecksResult | null
+  contenido: ReadonlyMap<number, UploadChecksResult>
+  error: string | null
 }

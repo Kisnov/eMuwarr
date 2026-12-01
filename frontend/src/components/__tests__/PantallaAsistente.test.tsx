@@ -2454,3 +2454,77 @@ describe('cada comprobación fallida lleva a donde se arregla', () => {
     })
   })
 })
+
+describe('al volver a comprobar, el resultado anterior se queda atenuado', () => {
+  const QBIT_CAIDO = { ready: false, checks: [
+    { id: 'qbittorrent', label: 'qBittorrent no conectado', status: 'fail', message: 'Credenciales incorrectas' }] }
+  const estado = () => document.querySelector<HTMLElement>('.asist-pie [role="status"]')!
+  // Lo que oye el lector en la región: sin lo marcado aria-hidden.
+  const oido = (el: Element) => [...el.childNodes].map(n => n instanceof HTMLElement
+    ? (n.getAttribute('aria-hidden') === 'true' ? '' : n.textContent) : n.textContent).join('').trim()
+  type Checks = Awaited<ReturnType<typeof subidas.runUploadChecks>>
+
+  it('la primera vez el veredicto espera vacío, como siempre', async () => {
+    const primera = diferida<Checks>()
+    m(subidas.runUploadChecks).mockReturnValueOnce(primera.promesa)
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    await pulsar(boton('Continuar'))
+    expect(estado().textContent).toBe('')
+    expect(document.querySelector('.asist-anterior')).toBeNull()
+    await act(async () => { primera.resolver(LISTO as never) })
+    await esperar(() => estado().textContent === '✓ Todo listo para subir')
+  })
+
+  it('un fichero suelto: veredicto y lista anteriores atenuados, y el lector oye que se comprueba', async () => {
+    const segunda = diferida<Checks>()
+    m(subidas.runUploadChecks).mockResolvedValueOnce(QBIT_CAIDO as never).mockReturnValueOnce(segunda.promesa)
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    await pulsar(boton('Continuar'))
+    await esperar(() => estado().textContent?.includes('qBittorrent no conectado'))
+    await pulsar(boton('↻ Volver a comprobar'))
+
+    expect(estado().classList).toContain('asist-anterior')
+    expect(estado().textContent).toContain('qBittorrent no conectado')
+    expect(oido(estado())).toBe('Comprobando de nuevo…')
+    const lista = document.querySelector('.asist-tarjeta .asist-anterior')!
+    expect(lista.textContent).toContain('Resultado anterior, se está comprobando de nuevo:')
+    expect(lista.textContent).toContain('Credenciales incorrectas')
+    expect(boton('Ir a qBittorrent en Configuración')!.disabled).toBe(true)
+    expect(boton('Subir a eMuwarez')!.disabled).toBe(true)
+
+    await act(async () => { segunda.resolver(LISTO as never) })
+    await esperar(() => estado().textContent === '✓ Todo listo para subir')
+    expect(document.querySelector('.asist-anterior')).toBeNull()
+    expect(texto()).not.toContain('Credenciales incorrectas')
+  })
+
+  it('una tanda: lo de cada elemento y lo común se quedan atenuados hasta la pasada nueva', async () => {
+    m(biblioteca.getLibrary).mockResolvedValue({ items: [T1, T2], total: 2 } as never)
+    const segunda = diferida<Checks>()
+    let entornos = 0
+    m(subidas.runUploadChecks).mockImplementation(async (id, alcance) => {
+      if (alcance === 'environment') return (++entornos === 1 ? QBIT_CAIDO : await segunda.promesa) as never
+      return (id === 32
+        ? { ready: false, checks: [{ id: 'season_pack', label: 'Pack', status: 'fail', message: 'Falta un capítulo' }] }
+        : LISTO) as never
+    })
+    await abrir(SERIE, { preselect: { season: 1 } })
+    await pulsar(await esperar(() => boton('Temporada 2')))
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
+    await pulsar(boton('Continuar'))
+    await esperar(() => estado().textContent?.includes('qBittorrent no conectado'))
+    await pulsar(boton('↻ Volver a comprobar'))
+
+    await esperar(() => estado().classList.contains('asist-anterior'))
+    expect(oido(estado())).toBe('Comprobando de nuevo…')
+    expect([...document.querySelectorAll('.asist-anterior')].map(e => e.textContent).join(' '))
+      .toMatch(/Credenciales incorrectas[\s\S]*Falta un capítulo/)
+
+    await act(async () => { segunda.resolver(ENTORNO as never) })
+    await esperar(() => estado().textContent === '✗ 1 de 2 no se puede subir')
+    expect(document.querySelector('.asist-anterior')).toBeNull()
+  })
+})
