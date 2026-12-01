@@ -27,6 +27,7 @@ vi.mock('../../api/seasonPack', () => ({
 }))
 vi.mock('../../api/eventos', () => ({ seguirProgreso: vi.fn(() => () => {}) }))
 vi.mock('../../api/settings', () => ({ fetchSettings: vi.fn() }))
+vi.mock('../../api/instances', () => ({ getInstances: vi.fn(async () => [{ id: 3, type: 'radarr', name: 'Radarr', url: 'http://radarr.lan' }]) }))
 vi.mock('../../api/notifications', () => ({ avisarSubidaPreparada: vi.fn(async () => ({ ok: true, id: 1 })) }))
 // La sección del asistente puede estar oculta (se mira otra): de eso depende que avise por la campana.
 const seccion = vi.hoisted(() => ({ visible: true }))
@@ -1760,15 +1761,29 @@ describe('los controles de la tabla de pistas tienen nombre para el lector', () 
 
 // El asistente es una pantalla, no un diálogo; el pie de cada paso va aparte del cuerpo para pegarse abajo.
 describe('el marco: una pantalla con el pie de cada paso aparte', () => {
-  it('una película va en la hoja estrecha; una serie, en la ancha', async () => {
+  it('lleva la cabecera de la ficha de Biblioteca: fondo, póster y sus tarjetas junto a la hoja', async () => {
+    await abrir(elemento({ poster_url: 'https://image.tmdb.org/t/p/original/p.jpg', backdrop_url: 'https://image.tmdb.org/t/p/original/f.jpg', video_codec: 'x265' }))
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    const fondo = document.querySelector<HTMLElement>('.asist-pantalla > .detail-hero.asist-hero')!
+    expect(fondo.style.getPropertyValue('--hero-image')).toContain('/f.jpg')
+    const lado = fondo.querySelector('.asist-ficha > .asist-lado')!
+    expect(lado.querySelector('img')!.getAttribute('src')).toBe('https://image.tmdb.org/t/p/w500/p.jpg')
+    for (const tarjeta of ['Estado de la biblioteca', 'Información técnica', 'Identificadores externos']) expect(lado.textContent).toContain(tarjeta)
+    expect(lado.textContent).toContain('x265')
+    expect(fondo.querySelector('.asist-ficha > .asist-hoja .asist-pie')).not.toBeNull()
+  })
+
+  it('el origen de la tarjeta de estado enlaza con su Radarr o Sonarr, como en la ficha', async () => {
+    await abrir(elemento({ instance_type: 'radarr', instance_name: 'Radarr', instance_id: 3, tmdb_id: '438631' }))
+    const enlace = await esperar(() => document.querySelector<HTMLAnchorElement>('.asist-lado a[href^="http://radarr.lan"]'))
+    expect(enlace.getAttribute('href')).toBe('http://radarr.lan/movie/438631')
+  })
+
+  it('sin fondo, la ficha y la hoja van igual, sin el marco de la imagen', async () => {
     await abrir(PELICULA)
     await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
-    expect(document.querySelector('.asist-pantalla')!.classList.contains('asist-pantalla-ancha')).toBe(false)
-    expect(document.querySelector('.asist-hoja .asist-pie')).not.toBeNull()
-    await desmontar()
-    await abrir(SERIE)
-    await esperar(() => document.querySelector('.asist-pantalla'))
-    expect(document.querySelector('.asist-pantalla')!.classList.contains('asist-pantalla-ancha')).toBe(true)
+    expect(document.querySelector('.detail-hero')).toBeNull()
+    expect(document.querySelector('.asist-pantalla > .asist-ficha > .asist-hoja .asist-pie')).not.toBeNull()
   })
 
   const marco = () => document.querySelector<HTMLElement>('.asist-pantalla')!

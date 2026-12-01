@@ -23,10 +23,12 @@ export const DETAIL_CARD_HEIGHT = 480
 // (Biblioteca/Subidas/Peticiones) so they get it identically. Renders
 // children with no wrapper at all when there's no backdrop, so a page
 // without one is laid out exactly as it always was.
-export function DetailHero({ backdropUrl, children }: { backdropUrl?: string | null; children: React.ReactNode }) {
+export function DetailHero({ backdropUrl, className, children }: {
+  backdropUrl?: string | null; className?: string; children: React.ReactNode
+}) {
   if (!backdropUrl) return <>{children}</>
   return (
-    <div className="detail-hero" style={{ '--hero-image': `url(${JSON.stringify(backdropUrl)})` } as React.CSSProperties}>
+    <div className={className ? `detail-hero ${className}` : 'detail-hero'} style={{ '--hero-image': `url(${JSON.stringify(backdropUrl)})` } as React.CSSProperties}>
       {children}
     </div>
   )
