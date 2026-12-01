@@ -1,12 +1,12 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { guardedLeave } from '../utils/unsavedGuard'
 import { getMaintenanceStatus, type MaintenanceStatus } from '../api/maintenance'
-import { useAlSalir } from '../context/SeccionVisible'
+import { useAlEntrar, useAlSalir } from '../context/SeccionVisible'
 import {
   SettingsMessageContext, SettingsMessageSlot,
   type SettingsMsg, type TonoMensaje, type OpcionesMensaje,
 } from './ajustes/mensajes'
-import type { SaveExpose } from './ajustes/tipos'
+import { CLAVE_IR_A_SECCION, type SaveExpose } from './ajustes/tipos'
 import { ConfigTab } from './ajustes/ConfigTab'
 import { NotificationsTab } from './ajustes/NotificationsTab'
 import { DiagnosticsTab } from './ajustes/DiagnosticsTab'
@@ -25,6 +25,13 @@ export function SettingsPage() {
   // así que sin esto seguirían con cambios y preguntarían al navegar desde cualquier otra sección.
   const [reinicio, setReinicio] = useState(0)
   useAlSalir(() => setReinicio(n => n + 1))
+  // La sección a la que se pidió ir desde otra pantalla (el asistente de subida), en la pestaña Configuración.
+  const [seccionPedida, setSeccionPedida] = useState<string | null>(null)
+  useAlEntrar(() => {
+    let id: string | null = null
+    try { id = sessionStorage.getItem(CLAVE_IR_A_SECCION); sessionStorage.removeItem(CLAVE_IR_A_SECCION) } catch { /* ignore */ }
+    if (id) { setTab('config'); setSeccionPedida(id) }
+  })
 
   const loadStatus = useCallback(async () => {
     try {
@@ -140,7 +147,7 @@ export function SettingsPage() {
           que la pantalla y necesitan poder desplazarse por dentro. */}
       <div className="aj-cuerpo" id="aj-panel" role="tabpanel" aria-labelledby={`aj-pestana-${tab}`} tabIndex={-1}>
         <SettingsMessageContext.Provider key={reinicio} value={showMessage}>
-          {tab === 'config' && <ConfigTab />}
+          {tab === 'config' && <ConfigTab seccionPedida={seccionPedida} onSeccionAtendida={() => setSeccionPedida(null)} />}
           {tab === 'notifications' && <NotificationsTab onExposeSave={setSaveAction} />}
           {tab === 'diagnostics' && <DiagnosticsTab status={status} onRefresh={loadStatus} />}
           {tab === 'backup' && <BackupTab status={status} onRefresh={loadStatus} />}

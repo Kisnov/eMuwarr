@@ -588,6 +588,15 @@ describe('Configuración: índice, buscador, barra de guardado y Avanzado', () =
     expect(enlace('TMDb').getAttribute('aria-current')).toBe('true')
   })
 
+  it('una sección pedida desde otra pantalla (el asistente) se abre en Configuración con el foco', async () => {
+    Element.prototype.scrollIntoView = vi.fn()
+    sessionStorage.setItem('emuwarez_ajustes_seccion', 'qbittorrent')
+    await montar()
+    await act(async () => { await new Promise(r => requestAnimationFrame(() => r(null))) })
+    expect(document.activeElement).toBe(seccion('qbittorrent'))
+    expect(sessionStorage.getItem('emuwarez_ajustes_seccion')).toBeNull()
+  })
+
   it('la sección activa sigue al desplazamiento y la última se activa en cuanto se ve entera', async () => {
     const avisos: ((e: Partial<IntersectionObserverEntry>[]) => void)[] = []
     vi.stubGlobal('IntersectionObserver', class {

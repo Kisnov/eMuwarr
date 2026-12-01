@@ -340,10 +340,12 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   // El plan del pack de la tanda, igual: el de una temporada que solo admite Milnueve, con las de Milnueve.
   const trackerDelPack = esTanda(seleccion) && targetId != null ? trackerDe(targetId) : trackerPrincipal
   const {
-    checks: checksDelServidor, checksLoading, checksError, liveChecks, runChecks: comprobar,
+    checks: checksDelServidor, checksLoading, checksError, liveChecks, runChecks: comprobar, anterior,
   } = useComprobaciones(targetId, proveedorElegido, trackerPrincipal)
   // Sin eMuwarez entre los destinos, que no responda no bloquea la subida a los demás.
   const checks = segunDestinos(checksDelServidor, destinos.some(d => d.id === 'emu'))
+  // La pasada anterior, que se ve atenuada mientras se vuelve a comprobar.
+  const checksAnteriores = anterior && { checks: segunDestinos(anterior.checks, destinos.some(d => d.id === 'emu')), error: anterior.error }
   // Las normas de idioma de cada otro tracker para este elemento (sin red, en el Resumen junto a su casilla).
   const [reglas, setReglas] = useState<Map<string, ReglasDeTracker>>(new Map())
 
@@ -392,7 +394,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   }
   const {
     batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex, batchEnCurso, batchProgreso, batchViewId, setBatchViewId,
-    batchChecksError, repetir: repetirComprobacionesTanda, mergedChecksFor, olvidar: olvidarComprobacionesTanda,
+    batchChecksError, batchAnterior, repetir: repetirComprobacionesTanda, mergedChecksFor, olvidar: olvidarComprobacionesTanda,
   } = useComprobacionesTanda({
     step, batchQueue, batchPhase, proveedorElegido, tracker: trackerPrincipal, trackerDe, sonPacks: !batchIsEpisodes,
     // Un pack da su nombre con lo editado a mano (no los capítulos, que lo calculan useNombresTanda).
@@ -1363,14 +1365,14 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     idiomasPackEnVuelo, idiomasPorTemporada, elegirIdiomaPack, detalles,
     goToUpload, preparing,
     // Paso 2
-    checks, checksLoading, checksError, liveChecks, runChecks, elegirTipo, canUpload, uploading, uploadMsg, doUpload,
+    checks, checksLoading, checksError, liveChecks, checksAnteriores, runChecks, elegirTipo, canUpload, uploading, uploadMsg, doUpload,
     incierta, setIncierta,
     anonimoMarcado, personalReleaseMarcado, marcasMixtas, elegirAnonimo, elegirPersonalRelease, opcionesTracker,
     trackersParaSubir, trackersElegidos, elegirTracker, destinos, destinoSubida, reglas, reglasDe,
     descripcion, escribirDescripcion, descripcionPorTracker, descripcionPropia, editarDescripcionDe,
     batchQueue, batchIsEpisodes, batchItemTitle, batchPhase, batchResults,
     batchViewId, setBatchViewId, batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex, batchEnCurso, batchProgreso,
-    batchChecksError, repetirComprobacionesTanda, uploadAllSeasons, uploadAllEpisodes, nombresTanda,
+    batchChecksError, batchAnterior, repetirComprobacionesTanda, uploadAllSeasons, uploadAllEpisodes, nombresTanda,
     // Cerrar
     cerrarModal, estadoParaLaSesion, confirmandoCierre, setConfirmandoCierre, aplicarATodas, editarElemento,
   }

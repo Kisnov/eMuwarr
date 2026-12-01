@@ -8,3 +8,6 @@ export interface SaveExpose {
   onSave: () => void
   label: string
 }
+
+// La sección de Configuración a la que se pide ir desde otra pantalla (el asistente de subida); SettingsPage la recoge al entrar.
+export const CLAVE_IR_A_SECCION = 'emuwarez_ajustes_seccion'

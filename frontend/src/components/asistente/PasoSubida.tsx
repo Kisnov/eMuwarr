@@ -3,26 +3,32 @@
 import { motivoDelBloqueo } from '../../utils/comprobaciones'
 import { ConfirmarIncierta } from '../ConfirmarIncierta'
 import { useTooltip } from '../Tooltip'
+import { arregloDe, type Arreglo } from './arreglos'
 import { CHECK_STEP_ORDER, CHECK_STEP_ORDER_SEASON, CHECK_STEP_PENDING_LABEL } from './constantes'
-import { CheckRow, MarcoPaso } from './piezas'
+import { BotonArreglo, CheckRow, MarcoPaso, ResultadoAnterior, VeredictoPie } from './piezas'
 import { ResumenSubida } from './ResumenSubida'
 import type { Asistente } from './useAsistente'
 
-export function PasoSubida({ a }: { a: Asistente }) {
+export function PasoSubida({ a, irA }: { a: Asistente; irA: (arreglo: Arreglo) => void }) {
   const {
-    item, targetIsSeason, checks, checksLoading, checksError, liveChecks, runChecks,
+    item, needsSelection, targetIsSeason, checks, checksLoading, checksError, liveChecks, checksAnteriores, runChecks,
     uploadMsg, uploading, canUpload, recalculandoIdioma, setStep, doUpload, destinoSubida, incierta, setIncierta,
   } = a
+  // Volviendo a comprobar, lo de la pasada anterior sigue a la vista, atenuado, hasta que llega lo nuevo.
+  const previo = checksLoading && !uploadMsg ? checksAnteriores : null
+  const vistas = previo ? previo.checks : checksLoading ? null : checks
+  const errorVisto = previo ? previo.error : checksLoading ? null : checksError
   // Lo que dice el pie: el fallo al encolar, si lo hubo; si no, lo que dijeron las comprobaciones.
   const veredicto = uploadMsg
     ? { texto: uploadMsg, clase: uploadMsg.startsWith('✗') ? 'asist-error' : 'asist-ok' }
-    : !checksLoading && checksError
-    ? { texto: `✗ No se pudieron completar las comprobaciones: ${checksError}`, clase: 'asist-error' }
-    : !checksLoading && checks
-    ? checks.ready
+    : errorVisto
+    ? { texto: `✗ No se pudieron completar las comprobaciones: ${errorVisto}`, clase: 'asist-error' }
+    : vistas
+    ? vistas.ready
       ? { texto: '✓ Todo listo para subir', clase: 'asist-ok' }
-      : { texto: `✗ ${motivoDelBloqueo(checks.checks)}`, clase: 'asist-error' }
+      : { texto: `✗ ${motivoDelBloqueo(vistas.checks)}`, clase: 'asist-error' }
     : { texto: '', clase: '' }
+  const contexto = { pack: targetIsSeason, tanda: false, capitulos: false, seleccion: needsSelection }
   const uploadBtnTip = useTooltip(canUpload ? null
     : !checksLoading && checks && !checks.ready ? motivoDelBloqueo(checks.checks)
     : 'Alguna comprobación ha fallado o aún está en curso')
@@ -30,9 +36,8 @@ export function PasoSubida({ a }: { a: Asistente }) {
     <MarcoPaso
       pie={<>
         <button className="btn btn-secondary" onClick={() => setStep(1)} disabled={uploading}>← Volver</button>
-        {/* El veredicto va en el pie, junto al botón que lo obedece: así se ve sin bajar por la lista. La región
-            existe siempre, para que el lector lo anuncie cuando llega (a los ~30 s). */}
-        <div role="status" className={`asist-pie-estado ${veredicto.clase}`}>{veredicto.texto}</div>
+        {/* El veredicto va en el pie, junto al botón que lo obedece: así se ve sin bajar por la lista (llega a los ~30 s). */}
+        <VeredictoPie texto={veredicto.texto} clase={veredicto.clase} anterior={!!previo} />
         <button
           className="btn btn-primary"
           onClick={() => doUpload()}
@@ -52,7 +57,7 @@ export function PasoSubida({ a }: { a: Asistente }) {
           <div className="asist-etiqueta">Comprobaciones previas</div>
           {checksLoading && <span className="spinner asist-spinner-14" />}
         </div>
-        {checksLoading ? (
+        {checksLoading && (
           // Progressive reveal: one line naming whichever check is
           // currently running ("Comprobando si es accesible…"),
           // replacing itself as each one finishes and the next starts —
@@ -62,9 +67,12 @@ export function PasoSubida({ a }: { a: Asistente }) {
           <div className="asist-t12 text-muted">
             {CHECK_STEP_PENDING_LABEL[(targetIsSeason ? CHECK_STEP_ORDER_SEASON : CHECK_STEP_ORDER)[liveChecks.length]] ?? 'Finalizando comprobaciones…'}
           </div>
-        ) : (
-          checks?.checks.map(c => <CheckRow key={c.id} c={c} />)
         )}
+        <ResultadoAnterior anterior={!!previo}>
+          {vistas?.checks.map(c => (
+            <CheckRow key={c.id} c={c} accion={<BotonArreglo arreglo={arregloDe(c, contexto)} disabled={!!previo} onIr={irA} />} />
+          ))}
+        </ResultadoAnterior>
         {!checksLoading && (
           <button className="btn btn-secondary btn-sm asist-mt-12 asist-t12" onClick={() => runChecks()} type="button">
             ↻ Volver a comprobar

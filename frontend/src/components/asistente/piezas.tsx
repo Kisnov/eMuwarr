@@ -8,6 +8,7 @@ import { CheckStatusIcon } from '../DetailCard'
 import { IconoAviso } from '../Iconos'
 import { InfoIcon } from '../InfoIcon'
 import { Tooltip } from '../Tooltip'
+import type { Arreglo } from './arreglos'
 import { FIELD_INFO } from './constantes'
 
 // El marco de cada paso: el cuerpo hace scroll y el pie (Volver, Continuar, Subir) queda siempre a la vista, a
@@ -40,8 +41,8 @@ export function TableLoadingSpinner({ label = 'Cargando…' }: { label?: string 
 }
 
 // One check's icon + label + message — used for the final full list once the
-// run is done.
-export function CheckRow({ c }: { c: UploadCheck }) {
+// run is done. `accion`: el botón que lleva a donde se arregla, a la derecha.
+export function CheckRow({ c, accion }: { c: UploadCheck; accion?: React.ReactNode }) {
   return (
     <div className="asist-check">
       <span className="asist-check-icono"><CheckStatusIcon status={c.status} /></span>
@@ -49,6 +50,47 @@ export function CheckRow({ c }: { c: UploadCheck }) {
         <div className="asist-t13">{c.label}</div>
         {c.message && <div className="asist-check-mensaje">{c.message}</div>}
       </div>
+      {accion}
+    </div>
+  )
+}
+
+// «Ir a …» de una comprobación fallida, si tiene dónde arreglarse; `de`, el elemento de la tanda, para el lector.
+export function BotonArreglo({ arreglo, de, disabled, onIr }: {
+  arreglo: Arreglo | null
+  de?: string
+  disabled?: boolean
+  onIr: (arreglo: Arreglo) => void
+}) {
+  if (!arreglo) return null
+  return (
+    <button type="button" className="btn btn-secondary btn-sm asist-check-ir" disabled={disabled} onClick={() => onIr(arreglo)}
+      aria-label={de ? `Ir a ${arreglo.nombre} de ${de}` : undefined}>
+      Ir a {arreglo.nombre}
+    </button>
+  )
+}
+
+// El veredicto del pie. La región existe siempre, para que el lector lo anuncie cuando llega; volviendo a comprobar
+// (`anterior`), el de antes se ve atenuado y el lector oye solo que se está comprobando.
+export function VeredictoPie({ texto, clase, anterior }: { texto: string; clase: string; anterior: boolean }) {
+  return (
+    <div role="status" className={`asist-pie-estado ${clase}${anterior ? ' asist-anterior' : ''}`}>
+      {anterior
+        ? <><span className="spinner asist-spinner-12" aria-hidden="true" /> <span aria-hidden="true">{texto}</span>
+          <span className="solo-lector">Comprobando de nuevo…</span></>
+        : texto}
+    </div>
+  )
+}
+
+// Lo comprobado en la pasada anterior mientras se repite: atenuado, y el lector sabe que no es lo vigente.
+export function ResultadoAnterior({ anterior, children }: { anterior: boolean; children: React.ReactNode }) {
+  if (!anterior) return <>{children}</>
+  return (
+    <div className="asist-anterior">
+      <span className="solo-lector">Resultado anterior, se está comprobando de nuevo:</span>
+      {children}
     </div>
   )
 }

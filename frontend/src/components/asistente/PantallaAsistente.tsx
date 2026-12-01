@@ -12,6 +12,7 @@ import { PasoSubidaTanda } from './PasoSubidaTanda'
 import { PasoTemporada } from './PasoTemporada'
 import { TarjetaInfoTecnica } from '../TarjetaInfoTecnica'
 import { TarjetaEstado, TarjetaIdentificadores } from '../TarjetasDeLaFicha'
+import { useIrAlArreglo } from './arreglos'
 import { useAsistente, type PropsAsistente } from './useAsistente'
 import { useAvance } from './useAvance'
 
@@ -53,6 +54,9 @@ export function PantallaAsistente(props: PropsAsistente) {
     if (primerPintado.current) { primerPintado.current = false; return }
     pasoActual.current?.focus()
   }, [step])
+  // «Ir a …» de una comprobación: después del efecto de arriba, para que el foco acabe en el campo.
+  const hoja = useRef<HTMLDivElement>(null)
+  const irA = useIrAlArreglo(a, hoja)
   // La sesión pregunta por este asistente al recargar la pestaña y al pulsar «Subir» en otro contenido.
   const suEstado = useRef(estadoParaLaSesion)
   suEstado.current = estadoParaLaSesion
@@ -84,7 +88,7 @@ export function PantallaAsistente(props: PropsAsistente) {
       </aside>
 
       {/* La hoja: los pasos, el paso y su pie, en una tarjeta como las del resto de la aplicación. */}
-      <div className="asist-hoja">
+      <div className="asist-hoja" ref={hoja}>
       <nav aria-label="Pasos de la subida" className="asist-pasos">
         <ol>
           {pasos.map(({ paso, nombre }, i) => {
@@ -106,8 +110,8 @@ export function PantallaAsistente(props: PropsAsistente) {
       {step === 0 && <PasoSeleccion a={a} />}
       {step === 1 && targetIsSeason && <PasoTemporada a={a} />}
       {step === 1 && !targetIsSeason && <PasoArchivo a={a} />}
-      {step === 2 && batchQueue.length > 1 && <PasoSubidaTanda a={a} />}
-      {step === 2 && seasonQueue.length <= 1 && episodeQueue.length <= 1 && <PasoSubida a={a} />}
+      {step === 2 && batchQueue.length > 1 && <PasoSubidaTanda a={a} irA={irA} />}
+      {step === 2 && seasonQueue.length <= 1 && episodeQueue.length <= 1 && <PasoSubida a={a} irA={irA} />}
       </div>
       </div>
       </DetailHero>
