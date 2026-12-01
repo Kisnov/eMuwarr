@@ -155,7 +155,7 @@ export function useComprobacionesTanda({
   useEffect(() => {
     if (step !== 2 || batchQueue.length < minimo || batchPhase !== 'idle') return
     // Todo lo de este tracker sigue valiendo: el error de otro (uno elegido antes) ya no cuenta.
-    if (entornoVale && batchQueue.every(sigueValiendo)) { setBatchChecksError(null); return }
+    if (entornoVale && batchQueue.every(sigueValiendo)) { setBatchChecksError(null); setBatchAnterior(null); return }
     let alive = true
     // El seguimiento de los packs en curso: al abandonar la pasada se cortan ya, sin esperar a su comprobación.
     const cortes = new Set<() => void>()
