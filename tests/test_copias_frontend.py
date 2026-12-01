@@ -296,3 +296,30 @@ def test_los_trackers_que_no_son_emuwarez_coinciden():
         for campo in (f"{tracker}_api_key_configured", f"{tracker}_api_key_masked", f"{tracker}_api_key"):
             assert re.search(rf"\b{campo}\b", api_web), f"web/api/settings.py no tiene {campo}"
             assert re.search(rf"\b{campo}\b", api_frontend), f"api/settings.ts no tiene {campo}"
+
+
+def test_los_arreglos_de_las_comprobaciones_siguen_al_backend():
+    """«Ir a …» del Resumen (components/asistente/arreglos.ts) decide por el id de la comprobación y, en algunas, por
+    un trozo de su mensaje: si el backend cambia el id o la frase, el botón desaparece sin que falle nada más."""
+    fuente = _texto("components/asistente/arreglos.ts")
+    bloque = re.search(r"const ARREGLOS[^{]*\{(.*?)\n\}", fuente, re.S).group(1)
+    ids = set(re.findall(r"^  (\w+):", bloque, re.M))
+    checks = (RAIZ / "emuwarez_uploadrr/services/upload_checks.py").read_text(encoding="utf-8")
+    del_backend = set(re.findall(r'\badd(?:_skip)?\("(\w+)"', checks))
+    assert ids <= del_backend, f"ids que el backend ya no da: {sorted(ids - del_backend)}"
+
+    servicios = RAIZ / "emuwarez_uploadrr"
+    frases = {
+        "«Ninguno»": "services/upload_checks.py",
+        "elige uno en Proveedor": "services/season_pack.py",
+        "Temporada incompleta": "services/season_pack.py",
+        "no configurada": "services/integration_tests.py",
+        "no acepta la API key": "integrations/emu.py",
+    }
+    for frase, fichero in frases.items():
+        assert frase in fuente, f"arreglos.ts ya no mira «{frase}»: quítala de aquí"
+        assert frase in (servicios / fichero).read_text(encoding="utf-8"), f"«{frase}» ya no está en {fichero}"
+
+    secciones = set(re.findall(r"ajustes: '([\w-]+)'", fuente))
+    tarjetas = set(re.findall(r"\{ id: '([\w-]+)'", _texto("pages/ajustes/ConfigTab.tsx")))
+    assert secciones <= tarjetas, f"secciones de Configuración que no existen: {sorted(secciones - tarjetas)}"

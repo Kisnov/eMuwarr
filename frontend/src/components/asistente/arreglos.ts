@@ -24,12 +24,12 @@ const ARREGLOS: Record<string, (c: UploadCheck, x: Contexto) => Arreglo | null> 
     : { nombre: 'Pistas', paso: 1, pestana: 'pistas', campo: 'select[aria-label^="Idioma de la"]' },
   season_pack: (c, x) => c.message.includes('elige uno en Proveedor')
     ? { nombre: 'Proveedor', paso: 1, pestana: 'nomenclatura', campo: '[id$="-proveedor"], [id$="-proveedor-pack"]' }
-    : c.message.startsWith('Temporada incompleta') && x.seleccion ? { nombre: 'Contenido', paso: 0 }
+    : c.message.includes('Temporada incompleta') && x.seleccion ? { nombre: 'Contenido', paso: 0 }
     : null,
   qbittorrent: () => ({ nombre: 'qBittorrent en Configuración', ajustes: 'qbittorrent' }),
   imghosts: () => ({ nombre: 'Proveedores de imágenes en Configuración', ajustes: 'proveedores-imagenes' }),
-  // Un timeout o un 5xx es eMuwarez caído: en Configuración no hay nada que cambiar.
-  emuwarez: c => /^(Timeout|Error HTTP 5)/.test(c.message) ? null : { nombre: 'eMuwarez en Configuración', ajustes: 'emuwarez' },
+  // Solo la clave se arregla en Configuración; caído, lento o bloqueando la IP, no.
+  emuwarez: c => /no configurada|no acepta la API key/.test(c.message) ? { nombre: 'eMuwarez en Configuración', ajustes: 'emuwarez' } : null,
 }
 
 export const arregloDe = (c: UploadCheck, x: Contexto): Arreglo | null =>
@@ -41,7 +41,9 @@ export function useIrAlArreglo(a: Asistente, hoja: RefObject<HTMLElement | null>
   const [pendiente, setPendiente] = useState<{ paso: 0 | 1 | 2; pestana?: PestanaArchivo; campo?: string; id: number | null; armado: boolean } | null>(null)
   const { step, targetId, pestana, elegirPestana, loading, episodePrepping, seasonPlanLoading, remuxLoading } = a
   useEffect(() => {
-    if (!pendiente || step !== pendiente.paso || (pendiente.id != null && targetId !== pendiente.id)) return
+    if (!pendiente) return
+    // Se fue a otro paso u otro elemento antes de llegar: ya no se enfoca nada.
+    if (step !== pendiente.paso || (pendiente.id != null && targetId !== pendiente.id)) { setPendiente(null); return }
     if (pendiente.pestana && pestana !== pendiente.pestana) { elegirPestana(pendiente.pestana); return }
     // Un pintado de margen: la carga del elemento nuevo empieza en un efecto y aún no se ve en este.
     if (!pendiente.armado) { setPendiente({ ...pendiente, armado: true }); return }
