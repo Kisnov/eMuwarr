@@ -131,9 +131,22 @@ def _parse_seasons(name: str) -> list[int]:
     return (_seasons_in(name[year.end():]) if year else []) or _seasons_in(name)
 
 
-def _row_seasons(row: dict) -> list[int]:
-    """Las temporadas de una fila del catálogo: se leen del nombre, y lo guardado (la primera) es el respaldo."""
-    return _parse_seasons(row["name"]) or ([row["season_number"]] if row["season_number"] is not None else [])
+def _row_seasons(row: dict, unica: Optional[int] = None) -> list[int]:
+    """Las temporadas de una fila del catálogo: se leen del nombre, y lo guardado (la primera) es el respaldo. En la
+    nomenclatura de eMuwarez un pack sin temporada es la serie entera: trae `unica`, la temporada de una serie que solo
+    tiene una (en los otros trackers puede ser un arco, unos extras o una parte)."""
+    seasons = _parse_seasons(row["name"]) or ([row["season_number"]] if row["season_number"] is not None else [])
+    if (seasons or unica is None or row["tracker"] != EMU.id or not _es_pack(row["name"])
+            or emu._ESPECIALES.search(row["name"] or "")):
+        return seasons
+    return [unica]
+
+
+def _temporada_unica(conn: sqlite3.Connection, series_id: Optional[int]) -> Optional[int]:
+    """La temporada de una serie de la biblioteca que solo tiene una, sin contar los especiales; None si no."""
+    ns = [n for (n,) in conn.execute("SELECT season_number FROM library_items WHERE parent_id = ? "
+                                     "AND item_type = 'season' AND season_number > 0", (series_id,))]
+    return ns[0] if len(ns) == 1 else None
 
 
 # Las categorías de series de eMuwarez, N.O.B.S y Milnueve (docs/trackers-ids.md); «Anime en Catalan» lleva las dos.
@@ -479,18 +492,21 @@ def _compute_and_store_item_status(conn: sqlite3.Connection) -> int:
     seasons_idx: dict[tuple, list] = {}
     for c in cat:
         if _is_series(c):
-            for n in _row_seasons(c):
+            # None: sin temporada en el nombre, se decide con la temporada única de la serie (season_rows).
+            for n in _row_seasons(c) or [None]:
                 for kind in ("tvdb", "tmdb"):
                     if c[f"{kind}_id"]:
                         seasons_idx.setdefault((kind, c[f"{kind}_id"], n), []).append(c)
         elif c["tmdb_id"]:
             movies.setdefault(c["tmdb_id"], []).append(c)
 
-    def season_rows(tvdb, tmdb, n) -> list[dict]:
+    def season_rows(tvdb, tmdb, n, unica) -> list[dict]:
         found: dict[int, dict] = {}
         for kind, ident in (("tvdb", tvdb), ("tmdb", tmdb)):
             if ident:
-                for c in seasons_idx.get((kind, str(ident), n), []):
+                sin_temporada = [c for c in seasons_idx.get((kind, str(ident), None), [])
+                                 if n == unica and n in _row_seasons(c, unica)]
+                for c in seasons_idx.get((kind, str(ident), n), []) + sin_temporada:
                     found[c["id"]] = c
         return list(found.values())
 
@@ -529,6 +545,11 @@ def _compute_and_store_item_status(conn: sqlite3.Connection) -> int:
         "FROM library_items se JOIN library_items sr ON se.parent_id = sr.id "
         "WHERE se.item_type = 'season'"
     ).fetchall()
+    por_serie: dict[int, list[int]] = {}
+    for s in seasons:
+        if (s["season_number"] or 0) > 0:
+            por_serie.setdefault(s["series_id"], []).append(s["season_number"])
+    unicas = {sid: ns[0] for sid, ns in por_serie.items() if len(ns) == 1}  # como _temporada_unica
     # For the series rollup we count real seasons on/off eMuwarez. Specials
     # (season 0/None) are excluded from the count — the tracker rarely carries
     # them, so counting them would flag almost every complete series as partial
@@ -542,7 +563,8 @@ def _compute_and_store_item_status(conn: sqlite3.Connection) -> int:
             "SELECT resolution, source, video_codec, dynamic_range, audio_languages, size_bytes, episode_number, "
             "local_status FROM library_items WHERE parent_id = ? AND item_type = 'episode'", (s["id"],)
         ).fetchall()]
-        matches = season_rows(s["tvdb_id"], s["tmdb_id"], s["season_number"]) if s["season_number"] is not None else []
+        matches = (season_rows(s["tvdb_id"], s["tmdb_id"], s["season_number"], unicas.get(s["series_id"]))
+                   if s["season_number"] is not None else [])
         mine = {
             "resolution": _mode([e["resolution"] for e in eps]),
             "source": _mode([e["source"] for e in eps]),
@@ -572,7 +594,7 @@ def _compute_and_store_item_status(conn: sqlite3.Connection) -> int:
         "SELECT e.id AS id, e.season_number AS season_number, e.episode_number AS episode_number, "
         "e.resolution AS resolution, e.source AS source, e.video_codec AS video_codec, e.dynamic_range AS dynamic_range, "
         "e.audio_languages AS audio_languages, e.size_bytes AS size_bytes, sr.tvdb_id AS tvdb_id, "
-        "sr.tmdb_id AS tmdb_id "
+        "sr.tmdb_id AS tmdb_id, sr.id AS series_id "
         "FROM library_items e JOIN library_items se ON e.parent_id = se.id "
         "JOIN library_items sr ON se.parent_id = sr.id "
         "WHERE e.item_type = 'episode'"
@@ -582,7 +604,8 @@ def _compute_and_store_item_status(conn: sqlite3.Connection) -> int:
         if e["season_number"] is not None and e["episode_number"] is not None:
             # The catalog has no episode_number column — parse it from the name (e.g. "…S01E08…") so each
             # episode can be matched to its torrent, and to the season pack that holds it.
-            matches = [c for c in season_rows(e["tvdb_id"], e["tmdb_id"], e["season_number"])
+            unica = unicas.get(e["series_id"])
+            matches = [c for c in season_rows(e["tvdb_id"], e["tmdb_id"], e["season_number"], unica)
                        if _parse_episode_number(c["name"] or "") == e["episode_number"] or _es_pack(c["name"])]
         if not matches:
             save(e["id"], 0, [])
@@ -680,17 +703,21 @@ def filas_del_catalogo(conn: sqlite3.Connection, item: dict, tracker: Tracker = 
         if item["season_number"] is None:
             return []
         tvdb, tmdb = _series_ids(conn, item["parent_id"])
-        return [r for r in _series_rows(conn, tvdb, tmdb, tracker) if item["season_number"] in _row_seasons(r)]
+        unica = _temporada_unica(conn, item["parent_id"])
+        return [r for r in _series_rows(conn, tvdb, tmdb, tracker) if item["season_number"] in _row_seasons(r, unica)]
     if kind == "episode":
         # Series → temporada → capítulo: el tvdb/tmdb salen de la serie y el capítulo se reconoce por su SxxExx; el pack
         # de su temporada también cuenta.
         season = conn.execute("SELECT parent_id FROM library_items WHERE id = ?", (item["parent_id"],)).fetchone()
-        tvdb, tmdb = _series_ids(conn, season["parent_id"] if season else None)
+        series_id = season["parent_id"] if season else None
+        tvdb, tmdb = _series_ids(conn, series_id)
         season_n, ep_n = item["season_number"], item["episode_number"]
         if season_n is None or ep_n is None:
             return []
+        unica = _temporada_unica(conn, series_id)
         return [r for r in _series_rows(conn, tvdb, tmdb, tracker)
-                if season_n in _row_seasons(r) and (_parse_episode_number(r["name"]) == ep_n or _es_pack(r["name"]))]
+                if season_n in _row_seasons(r, unica)
+                and (_parse_episode_number(r["name"]) == ep_n or _es_pack(r["name"]))]
     return []
 
 
@@ -715,7 +742,8 @@ def catalogo_cubre(conn: sqlite3.Connection, item_id: int, resolucion: Optional[
     temporadas = [n for (n,) in conn.execute(
         "SELECT season_number FROM library_items WHERE parent_id = ? AND item_type = 'season' "
         "AND season_number IS NOT NULL", (item_id,)) if not (ignorar_especiales and n == 0)]
-    return bool(temporadas) and all(any(n in _row_seasons(r) for r in cumplen) for n in temporadas)
+    unica = _temporada_unica(conn, item_id)
+    return bool(temporadas) and all(any(n in _row_seasons(r, unica) for r in cumplen) for n in temporadas)
 
 
 # --- Per-item comparison detail (for the detail card) ------------------------

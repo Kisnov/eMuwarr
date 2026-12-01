@@ -53,11 +53,12 @@ def test_un_pack_de_varias_temporadas_guarda_la_primera_y_se_lee_entero_del_nomb
 
 # --- Claves ------------------------------------------------------------------
 
-def _catalogo(conn, torrent_id, category, name, tmdb=None, tvdb=None, resolution="1080p", source="WEB-DL"):
+def _catalogo(conn, torrent_id, category, name, tmdb=None, tvdb=None, resolution="1080p", source="WEB-DL",
+              tracker="emu"):
     conn.execute(
-        "INSERT INTO emu_catalog (torrent_id, category, tmdb_id, tvdb_id, season_number, resolution, source, codec, "
-        "has_spanish, size, name) VALUES (?, ?, ?, ?, NULL, ?, ?, NULL, NULL, 1, ?)",
-        (torrent_id, category, tmdb, tvdb, resolution, source, name))
+        "INSERT INTO emu_catalog (tracker, torrent_id, category, tmdb_id, tvdb_id, season_number, resolution, source, "
+        "codec, has_spanish, size, name) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, NULL, NULL, 1, ?)",
+        (tracker, torrent_id, category, tmdb, tvdb, resolution, source, name))
     conn.commit()
 
 
@@ -125,6 +126,48 @@ def test_filas_del_catalogo_y_lo_que_cubre(db_conn):
     assert catalogo_cubre(db_conn, capitulo, "2160p", "Remux") is True
     assert catalogo_cubre(db_conn, capitulo, "1080p", "Encode") is True
     assert catalogo_cubre(db_conn, temporada, "720p", None) is False
+
+
+def test_un_pack_sin_temporada_cubre_la_temporada_de_una_serie_de_una_sola(db_conn):
+    """«Bobobo 2005 1080p … -nchu» es la serie entera: ya trae su única temporada y sus capítulos."""
+    serie = _fila(db_conn, "series", "Bobobo", tvdb_id="79355")
+    especiales = _fila(db_conn, "season", "Especiales", parent_id=serie, season_number=0)
+    temporada = _fila(db_conn, "season", "T1", parent_id=serie, season_number=1)
+    capitulo = _fila(db_conn, "episode", "E5", parent_id=temporada, season_number=1, episode_number=5)
+    _catalogo(db_conn, "p", "Series", "Bobobo 2005 1080p CR WEBRip H.265 MULTI AAC LC 2.0 SUBS-nchu", tvdb="79355")
+    _compute_and_store_item_status(db_conn)
+    assert [_en_catalogo(db_conn, i) for i in (serie, especiales, temporada, capitulo)] == [1, 0, 1, 1]
+    item = lambda i: dict(db_conn.execute("SELECT * FROM library_items WHERE id = ?", (i,)).fetchone())
+    assert [r["torrent_id"] for r in filas_del_catalogo(db_conn, item(temporada))] == ["p"]
+    assert [r["torrent_id"] for r in filas_del_catalogo(db_conn, item(capitulo))] == ["p"]
+    assert catalogo_cubre(db_conn, serie, "1080p", None) is True
+
+
+def test_un_pack_sin_temporada_no_cubre_una_serie_de_varias(db_conn):
+    """«One Piece Saga Arabasta» no lleva temporada y es un arco, no las 23: con varias no se sabe cuáles trae."""
+    serie = _fila(db_conn, "series", "One Piece", tvdb_id="81797")
+    temporadas = [_fila(db_conn, "season", f"T{n}", parent_id=serie, season_number=n) for n in (1, 2)]
+    _catalogo(db_conn, "p", "Series", "One Piece Saga Arabasta 1080p HDTV AAC 2.0 x264", tvdb="81797")
+    _compute_and_store_item_status(db_conn)
+    assert [_en_catalogo(db_conn, t) for t in temporadas] == [0, 0]
+
+
+def test_en_otro_tracker_un_pack_sin_temporada_no_es_la_serie_entera(db_conn):
+    """En N.O.B.S «Captain Tsubasa 3» es una parte, no la serie: solo la nomenclatura de eMuwarez lo asegura."""
+    from emuwarez_uploadrr.services.trackers import TRACKERS
+    serie = _fila(db_conn, "series", "Captain Tsubasa", tvdb_id="70")
+    temporada = _fila(db_conn, "season", "T1", parent_id=serie, season_number=1)
+    _catalogo(db_conn, "c", "Anime TV Shows", "Captain Tsubasa 3 480p BluRay MP3 1.0", tvdb="70", tracker="nobs")
+    item = dict(db_conn.execute("SELECT * FROM library_items WHERE id = ?", (temporada,)).fetchone())
+    assert filas_del_catalogo(db_conn, item, TRACKERS["nobs"]) == []
+
+
+def test_un_pack_de_especiales_sin_temporada_no_es_la_serie_entera(db_conn):
+    serie = _fila(db_conn, "series", "Wild Frank", tvdb_id="281926")
+    temporada = _fila(db_conn, "season", "T1", parent_id=serie, season_number=1)
+    _catalogo(db_conn, "e", "Series", "Wild Frank Specials 1080p MAX WEB-DL H.265", tvdb="281926")
+    _compute_and_store_item_status(db_conn)
+    assert _en_catalogo(db_conn, temporada) == 0
 
 
 # --- Descarga completa --------------------------------------------------------
