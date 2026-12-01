@@ -98,6 +98,9 @@ def test_la_calidad_remux_de_sonarr_y_radarr_en_el_nombre_es_bdremux():
     for nombre in ("Serie (2006) - S01E21 - Titulo [Bluray-1080p Remux][DTS-HD MA 5.1][h264]-GRP.mkv",
                    "Peli (2022) - [Remux-2160p][DTS-HD HRA 7.1][DV HDR10][h265]-GRP.mkv",
                    "Peli.2019.1080p.BluRay.REMUX.AVC.DTS-HD.MA-GRP.mkv",
-                   "Peli 2017 1080p BDRemux x264-GRP.mkv"):
+                   "Peli 2017 1080p BDRemux x264-GRP.mkv",
+                   "Peli.2017.1080p.BluRayRemux.AVC-GRP.mkv", "Peli.2017.1080p.BluRay_Remux.AVC-GRP.mkv",
+                   "Peli 2017 1080p BD_Remux AVC-GRP.mkv"):
         assert _detect_source_by_name(Path(nombre)) == "BDRemux", nombre
     assert _detect_source_by_name(Path("Peli 2001 DVD Remux MPEG-2-GRP.mkv")) == "SD"
+    assert _detect_source_by_name(Path("Peli.2001.DVD_Remux.MPEG-2-GRP.mkv")) != "BDRemux"
