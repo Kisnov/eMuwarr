@@ -112,10 +112,11 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     setProveedorElegido(prev => new Map(prev).set(id, valor))
   // Lo que detectó la app en cada elemento, sin lo editado: lo que ofrece «restaurar» bajo cada campo.
   const [detectados, setDetectados] = useState<Map<number, Ajustes & { detalleProveedor?: string | null }>>(new Map())
-  const detectado = targetId != null ? detectados.get(targetId) : undefined
   // De quién son los campos que hay ahora en `fields`: no se apuntan como
   // ajustes de otro elemento mientras este aún carga.
   const camposDe = useRef<number | null>(null)
+  // Solo cuando `fields` ya es de ese elemento: justo al cambiar de uno a otro aún tiene lo del anterior.
+  const detectado = targetId != null && camposDe.current === targetId ? detectados.get(targetId) : undefined
   // El objetivo vigente: la respuesta lenta de otro elemento no pisa lo que
   // hay en pantalla.
   const objetivoActual = useRef(targetId)
@@ -525,7 +526,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     }
     setError(null)
     const f = resp.fields || {}
-    setDetectados(prev => new Map(prev).set(id, { source: f.source, provider: f.provider ?? null, tag: f.tag ?? null, title: f.title }))
+    setDetectados(prev => new Map(prev).set(id, { source: f.source, provider: f.provider ?? prev.get(id)?.provider ?? null, tag: f.tag ?? null, title: f.title }))
     // Restore this item's own previously-edited values instead of falling back
     // to what the backend auto-detected.
     setFields({
@@ -816,7 +817,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
         const res = await suggestProvider(targetId)
         // Como setField('provider', …, false) fuera de una temporada, sin depender de él: se recrea en cada pintado.
         if (res.suggested && objetivoActual.current === targetId) {
-          setFields(prev => ({ ...prev, provider: res.suggested }))
+          // Si mientras tanto se eligió uno a mano, se queda ese.
+          setFields(prev => (prev.provider ? prev : { ...prev, provider: res.suggested }))
           setDetectados(prev => new Map(prev).set(targetId, { ...prev.get(targetId), provider: res.suggested }))
         }
       } catch { /* non-blocking — leave "Sin provider" */ }

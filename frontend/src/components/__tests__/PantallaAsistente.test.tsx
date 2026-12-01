@@ -2421,6 +2421,24 @@ describe('el valor detectado de cada campo', () => {
     expect(linea('Proveedor')).toBe('Detectado: Netflix (NF) · restaurar')
   })
 
+  it('en una tanda de capítulos, el proveedor de TMDb sigue siendo el detectado al volver al capítulo', async () => {
+    m(biblioteca.getLibrary).mockResolvedValue({ items: [E1, E2], total: 2 } as never)
+    m(nom.getNomenclatureFields).mockImplementation(async id => respuestaCampos({
+      title: 'Serie', tag: `G${id}`, provider: id === 21 ? undefined : 'AMZN' }) as never)
+    m(biblioteca.suggestProvider).mockResolvedValue({ suggested: 'NF' } as never)
+    await abrir(TEMPORADA)
+    await pulsar(await esperar(() => tarjeta('Selección de capítulos')))
+    await pulsar(boton('E01'))
+    await pulsar(boton('E02'))
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('Serie WEB-DL NF [G21]'))
+    await elegirCapitulo(22)
+    await esperar(() => texto().includes('Serie WEB-DL AMZN [G22]'))
+    await elegirCapitulo(21)
+    await esperar(() => texto().includes('Serie WEB-DL NF [G21]'))
+    expect(linea('Proveedor')).toBeNull()
+  })
+
   it('en un pack, restaurar el Proveedor deja que lo decida el servidor y no lo manda como elegido', async () => {
     m(biblioteca.getLibrary).mockResolvedValue({ items: [E1, E2], total: 2 } as never)
     m(temporada.previewSeasonPack).mockResolvedValue(plan({
@@ -2433,9 +2451,9 @@ describe('el valor detectado de cada campo', () => {
     expect(linea('Proveedor')).toBeNull()
 
     await elegir(campo('Proveedor'), 'NF')
-    // Una sola línea: el detectado sustituye a «elegido a mano».
-    expect(linea('Proveedor')).toBe('Detectado: Amazon (AMZN) · restaurar')
-    expect(texto()).not.toContain('elegido a mano')
+    // Una sola línea, con el detectado y para qué vale lo elegido.
+    expect(linea('Proveedor')).toBe('Elegido a mano; se aplica a todos los capítulos. Detectado: Amazon (AMZN) · restaurar')
+    expect(texto()).not.toContain('Proveedor: NF')
     await pulsar(restaurar('Proveedor'))
     expect(campo('Proveedor')!.value).toBe('AMZN')
     expect(texto()).toContain('Proveedor: AMZN (detectado en el nombre del archivo del capítulo 1)')
@@ -2479,6 +2497,6 @@ describe('el valor detectado de cada campo', () => {
     // Su BluRay vuelve a WEB-DL, y con él aparece el Proveedor: el NF elegido, con el AMZN de su primera carga.
     await pulsar(restaurar('Source'))
     expect(campo('Proveedor')!.value).toBe('NF')
-    expect(linea('Proveedor')).toBe('Detectado: Amazon (AMZN) · restaurar')
+    expect(linea('Proveedor')).toBe('Elegido a mano; se aplica a todos los capítulos. Detectado: Amazon (AMZN) · restaurar')
   })
 })

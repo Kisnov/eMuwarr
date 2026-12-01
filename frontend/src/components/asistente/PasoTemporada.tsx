@@ -52,7 +52,7 @@ export function PasoTemporada({ a }: { a: Asistente }) {
   ))
   const idiomasPackActuales: IdiomasPorPosicion =
     idiomasPackEnVuelo ?? (targetId != null ? idiomasPorTemporada.get(targetId) : undefined) ?? SIN_IDIOMAS
-  // Elegido a mano lo dice «Detectado: X · restaurar»; sin un detectado (proveedores en conflicto), esta línea.
+  // Elegido a mano lo dice la línea de «restaurar»; sin un detectado (proveedores en conflicto), esta.
   const origenProveedor = detectado?.provider !== undefined
     ? (fields.provider === detectado.provider
         ? textoOrigenProveedor(detectado.provider, detectado.detalleProveedor, fields.provider) : null)
@@ -130,7 +130,7 @@ export function PasoTemporada({ a }: { a: Asistente }) {
             </select>
             {origenProveedor && <span className="form-hint">{origenProveedor}</span>}
           </label>
-          <Detectado a={a} campo="provider" />
+          <Detectado a={a} campo="provider" antes="Elegido a mano; se aplica a todos los capítulos." />
         </div>
       )}
       <div className="asist-campo">
