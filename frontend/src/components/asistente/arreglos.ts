@@ -1,7 +1,8 @@
 // Adónde lleva «Ir a …» en cada comprobación fallida (ids de services/upload_checks.py). Sin entrada, o con null,
 // no se arregla en la app (el fichero, el disco, las variables del contenedor, un tracker que no responde).
-import { useEffect, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { UploadCheck } from '../../api/uploads'
+import { useSeccionVisible } from '../../context/SeccionVisible'
 import { CLAVE_IR_A_SECCION } from '../../pages/ajustes/tipos'
 import type { Asistente, PestanaArchivo } from './useAsistente'
 
@@ -38,13 +39,29 @@ export const arregloDe = (c: UploadCheck, x: Contexto): Arreglo | null =>
 // «Ir a …»: cambia de paso (y de elemento, en una tanda) y enfoca el campo, o abre la sección de Configuración. Va en
 // PantallaAsistente tras el efecto que enfoca el paso, para que el campo se quede el foco.
 export function useIrAlArreglo(a: Asistente, hoja: RefObject<HTMLElement | null>) {
-  const [pendiente, setPendiente] = useState<{ paso: 0 | 1 | 2; pestana?: PestanaArchivo; campo?: string; id: number | null; armado: boolean } | null>(null)
-  const { step, targetId, pestana, elegirPestana, loading, episodePrepping, seasonPlanLoading, remuxLoading } = a
+  const [pendiente, setPendiente] = useState<{
+    paso: 0 | 1 | 2; pestana?: PestanaArchivo; campo?: string; id: number | null; armado: boolean; pestanaPuesta?: boolean
+  } | null>(null)
+  const { step, targetId, targetIsSeason, pestana, elegirPestana, loading, episodePrepping, seasonPlanLoading, remuxLoading, runTrackRemux } = a
+  // Tras cambiar el modo de las pistas en Configuración, el plan de pistas de un fichero se vuelve a pedir al volver.
+  const seVe = useSeccionVisible()
+  const recargarPistas = useRef(false)
+  useEffect(() => {
+    if (!seVe || !recargarPistas.current) return
+    recargarPistas.current = false
+    if (!targetIsSeason) void runTrackRemux()
+  }, [seVe, targetIsSeason, runTrackRemux])
   useEffect(() => {
     if (!pendiente) return
     // Se fue a otro paso u otro elemento antes de llegar: ya no se enfoca nada.
     if (step !== pendiente.paso || (pendiente.id != null && targetId !== pendiente.id)) { setPendiente(null); return }
-    if (pendiente.pestana && pestana !== pendiente.pestana) { elegirPestana(pendiente.pestana); return }
+    if (pendiente.pestana && pestana !== pendiente.pestana) {
+      // Una vez puesta, si cambia es que se eligió otra a mano: el salto se abandona.
+      if (pendiente.pestanaPuesta) { setPendiente(null); return }
+      elegirPestana(pendiente.pestana)
+      setPendiente({ ...pendiente, pestanaPuesta: true })
+      return
+    }
     // Un pintado de margen: la carga del elemento nuevo empieza en un efecto y aún no se ve en este.
     if (!pendiente.armado) { setPendiente({ ...pendiente, armado: true }); return }
     if (loading || episodePrepping || seasonPlanLoading || (pestana === 'pistas' && remuxLoading)) return
@@ -57,6 +74,7 @@ export function useIrAlArreglo(a: Asistente, hoja: RefObject<HTMLElement | null>
   return (arreglo: Arreglo, id: number | null = null) => {
     if ('ajustes' in arreglo) {
       try { sessionStorage.setItem(CLAVE_IR_A_SECCION, arreglo.ajustes) } catch { /* ignore */ }
+      if (arreglo.ajustes === 'otros') recargarPistas.current = true
       a.onNavigate?.('settings')
       return
     }
