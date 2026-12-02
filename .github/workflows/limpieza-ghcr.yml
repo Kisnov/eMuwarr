@@ -34,6 +34,9 @@ jobs:
           package: emuwarr
           delete-untagged: true
           older-than: 2 days
+          # Las imágenes parciales o fantasma pueden estar etiquetadas: estas no se borran nunca.
+          use-regex: true
+          exclude-tags: '^(latest|dev|multitracker|\d+\.\d+\.\d+|[0-9a-f]{40})$'
           delete-ghost-images: true
           delete-partial-images: true
           validate: true
