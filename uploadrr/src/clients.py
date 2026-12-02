@@ -694,7 +694,7 @@ class Clients:
             return await self.search_qbit_for_torrent(meta, client)
         if client_type == "transmission" and client.get("enable_search"):
             return await self.search_transmission_for_torrent(meta, client)
-        console.print("[bold yellow]No valid .torrent found")
+        console.print("[bold yellow]No previous .torrent to reuse")
         return None
 
     def _validate_torrent_properties(self, torrent: Torrent, torrenthash: str, wrong_file: bool) -> Tuple[bool, str]:

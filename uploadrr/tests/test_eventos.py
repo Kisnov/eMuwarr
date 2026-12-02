@@ -145,6 +145,22 @@ def test_el_tracker_rechaza_la_subida(flujo):
     assert not _codigos(eventos, "subido") and not Qbit.anadidos
 
 
+def test_el_tracker_no_responde(flujo, monkeypatch):
+    flujo.tracker_que_acepta()
+
+    async def sin_respuesta(self, meta):
+        return "no ha respondido"
+
+    monkeypatch.setattr(EMU, "upload", sin_respuesta)
+
+    codigo, salida = _correr(flujo, flujo.crear_video(PELICULA), ARGV_PELICULA)
+
+    assert codigo == 1
+    resultado = _revisar(flujo)[-1]
+    assert _resultado([resultado]) == ("sin_respuesta", False) and "detalle" not in resultado
+    assert "EMU no ha respondido" in salida and "Rejected" not in salida and ": Failed" in salida
+
+
 def test_la_busqueda_de_duplicados_cae(flujo):
     flujo.tracker_que_acepta()
     flujo.tracker.routes[("GET", SEARCH)] = lambda q: (500, b"error")

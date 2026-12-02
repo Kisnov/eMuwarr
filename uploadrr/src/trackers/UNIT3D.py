@@ -155,7 +155,7 @@ class Unit3d:
         """
         return {}
 
-    async def upload(self, meta: Dict[str, Any]) -> bool:
+    async def upload(self, meta: Dict[str, Any]) -> bool | str:
         descgen = DescGenerator(config=self.config, base_dir=meta["base_dir"])
         cat_id = await self.get_cat_id(meta)
         type_id = await self.get_type_id(meta)
@@ -296,8 +296,10 @@ class Unit3d:
             if raw_url:
                 console.print(f"[yellow]{self.tracker}: un intento anterior ya había subido el torrent")
             elif response is None:
-                console.print(f"[red]Upload failed: {self.tracker} no ha respondido tras {attempts} intentos")
-                return False
+                if not dudoso:
+                    eventos.fase("envio", "hecha")
+                console.print(f"[red]Upload failed: {self.tracker} {eventos.SIN_RESPUESTA} tras {attempts} intentos")
+                return eventos.SIN_RESPUESTA
 
         # `envio hecha`: el tracker contestó y ningún intento pudo entrar sin saberlo; con un sí, después de `subido`.
         if raw_url is None:
@@ -397,7 +399,7 @@ class Unit3d:
 
     async def _post_upload(self, data, torrent_path, nfo_file, extra_files_meta):
         """POST de la subida, repetido ante cortes y errores 5xx. Devuelve (respuesta o None, intentos, si algún intento
-        quedó sin respuesta o con 5xx: pudo entrar sin saberlo; un 429 no, el tracker lo rechazó sin procesar)."""
+        quedó sin respuesta tras conectar o con 5xx: pudo entrar sin saberlo; un 429 no, el tracker lo rechazó sin procesar)."""
         attempts = len(UPLOAD_RETRY_DELAYS) + 1
         dudoso = empezado = False
 
@@ -422,7 +424,9 @@ class Unit3d:
                         error = f"HTTP {response.status_code}" if response.status_code in RETRY_STATUSES | {429} else None
                     except httpx.HTTPError as e:
                         response, error = None, type(e).__name__
-                dudoso = dudoso or response is None or response.status_code in RETRY_STATUSES
+                        # Sin llegar a conectar, la petición no salió: no pudo entrar.
+                        sin_conectar = isinstance(e, (httpx.ConnectError, httpx.ConnectTimeout))
+                dudoso = dudoso or (response.status_code in RETRY_STATUSES if response is not None else not sin_conectar)
                 if error is None or attempt == attempts:
                     return response, attempt, dudoso
                 delay = UPLOAD_RETRY_DELAYS[attempt - 1]

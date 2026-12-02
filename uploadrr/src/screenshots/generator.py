@@ -48,7 +48,7 @@ class ScreenshotGenerator:
         """Generate screenshots for the given media, reusing existing ones if valid."""
         pm = ProgressManager.get_instance()
         if pm:
-            pm.update(f"Starting screenshot generation for {meta.get('name', filename)}")
+            pm.update(f"Starting screenshot generation for {meta.get('manual_name') or meta.get('name', filename)}")
 
         self.ffdebug = meta.get("ffdebug", False) or meta.get("deep_debug")
 

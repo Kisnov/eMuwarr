@@ -532,7 +532,7 @@ def test_upload_never_recovers_same_name_and_size_with_other_pieces(tracker, emu
     )
     serve_download(tracker, other_torrent.dump())
 
-    assert run(emu.upload(upload_meta)) is False
+    assert run(emu.upload(upload_meta)) == "no ha respondido"
     assert not saved_torrent(upload_meta).exists()
 
 
@@ -569,7 +569,7 @@ def test_upload_without_answer_and_not_on_tracker_fails(tracker, emu, upload_met
     tracker.routes[("POST", UPLOAD)] = upload
     tracker.routes[("GET", SEARCH)] = lambda q: (200, {"data": [], "links": {"next": None}})
 
-    assert run(emu.upload(upload_meta)) is False
+    assert run(emu.upload(upload_meta)) == "no ha respondido"
     assert len(tracker.calls("POST", UPLOAD)) == 3
 
 
@@ -590,7 +590,7 @@ def test_upload_never_recovers_an_older_torrent_with_the_same_name(tracker, emu,
     tracker.routes[("POST", UPLOAD)] = upload
     tracker.routes[("GET", SEARCH)] = lambda q: (200, {"data": [old], "links": {"next": None}})
 
-    assert run(emu.upload(upload_meta)) is False
+    assert run(emu.upload(upload_meta)) == "no ha respondido"
     assert tracker.calls("GET", "/torrent/download/7.rsskey") == []
 
 
@@ -608,7 +608,7 @@ def test_upload_without_previous_snapshot_is_not_recovered(tracker, emu, upload_
         (500, b"") if not landed else (200, {"data": [item(NAME, SIZE, download_link=download_url(tracker))], "links": {"next": None}})
     )
 
-    assert run(emu.upload(upload_meta)) is False
+    assert run(emu.upload(upload_meta)) == "no ha respondido"
 
 
 def test_upload_never_recovers_a_new_torrent_of_another_size(tracker, emu, upload_meta):
@@ -626,7 +626,7 @@ def test_upload_never_recovers_a_new_torrent_of_another_size(tracker, emu, uploa
         {"data": [item(n, SIZE + 1, download_link=download_url(tracker)) for n in landed[:1]], "links": {"next": None}},
     )
 
-    assert run(emu.upload(upload_meta)) is False
+    assert run(emu.upload(upload_meta)) == "no ha respondido"
 
 
 def test_upload_ok_with_invalid_link_counts_as_uploaded(tracker, emu, upload_meta, capsys):
@@ -1031,7 +1031,16 @@ def test_sin_respuesta_del_tracker_el_envio_queda_abierto(tracker, emu, upload_m
         return 500, b""
 
     tracker.routes[("POST", UPLOAD)] = upload
-    assert _envio(emu, upload_meta, tmp_path)[:2] == (False, ["empieza"])
+    assert _envio(emu, upload_meta, tmp_path)[:2] == ("no ha respondido", ["empieza"])
+
+
+def test_sin_conectar_con_el_tracker_el_envio_se_cierra(tracker, emu, upload_meta, tmp_path, monkeypatch):
+    """Sin conexión la petición no sale: no pudo entrar y no hay nada que comprobar antes de reintentar."""
+    async def sin_conexion(self, request):
+        raise httpx.ConnectTimeout("", request=request)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", sin_conexion)
+    assert _envio(emu, upload_meta, tmp_path)[:2] == ("no ha respondido", ["empieza", "hecha"])
 
 
 def test_un_rechazo_tras_un_intento_sin_respuesta_deja_el_envio_abierto(tracker, emu, upload_meta, tmp_path):

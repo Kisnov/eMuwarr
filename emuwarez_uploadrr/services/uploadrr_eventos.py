@@ -145,6 +145,7 @@ MENSAJES_RESULTADO: dict[str, str] = {
     "duplicado": "Ya hay un torrent igual en eMuwarez (Potential duplicate on EMU)",
     "busqueda_caida": "No se pudo buscar duplicados en eMuwarez (Dupe search failed on EMU)",
     "rechazado": "eMuwarez rechazó la subida",
+    "sin_respuesta": "eMuwarez no ha respondido: estará caído o inaccesible, prueba más tarde",
     "tmdb": "No se encontró en TMDb (TMDb ID not found)",
     "sin_video": "No hay ningún vídeo en la ruta preparada",
     "cliente_fallido": "No se pudo añadir el torrent a qBittorrent",
