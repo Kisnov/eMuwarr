@@ -2,9 +2,10 @@ name: Imagen del PR
 
 # Construye ghcr.io/kisnov/emuwarr:pr-<número> para probar un PR antes de fusionarlo. Solo para ramas de este repo:
 # un PR desde un fork no tiene permiso para subir la imagen. Dependabot tampoco (su token es de solo lectura).
+# Al cerrarse el PR (fusionado o no) borra su :pr-<número>.
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, closed]
     paths-ignore: ["docs/**", "**.md"]
 
 permissions: {}
@@ -15,7 +16,9 @@ concurrency:
 
 jobs:
   imagen:
-    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    if: >-
+      github.event.action != 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -54,3 +57,15 @@ jobs:
             APP_BUILD_DATE=${{ steps.sello.outputs.fecha }}
             APT_UPGRADE_DATE=${{ steps.sello.outputs.dia }}
           cache-from: type=gha
+
+  borrar:
+    if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          package: emuwarr
+          delete-tags: pr-${{ github.event.pull_request.number }}

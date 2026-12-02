@@ -60,7 +60,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   `uploadrr/` it is informational, but its job fails below 55 % total, without the inherited code its `pyproject.toml` omits; the frontend is not measured; the total is informational;
   needs the `CODECOV_TOKEN` secret). On pushes to `dev` CI runs the backend only; `bundle.yml`
   only builds the frontend on each push that touches `frontend/` (~40 s) so PRs have a bundle size to compare against.
-- `imagen-pr.yml` builds `ghcr.io/kisnov/emuwarr:pr-<n>` (amd64) for PRs from this repo's branches; `etiquetas.yml` labels
+- `imagen-pr.yml` builds `ghcr.io/kisnov/emuwarr:pr-<n>` (amd64) for PRs from this repo's branches and deletes it when the PR closes; `limpieza-ghcr.yml` (daily) deletes untagged versions after 2 days and leftover `:pr-<n>` after 14; `etiquetas.yml` labels
   each PR by its branch prefix (`.github/labeler.yml`) and `scripts/notas_release.py` writes the release notes: sections with emojis by PR-title prefix (`feat:`, `fix:`…), no `by @author` unless the PR is from someone else; `.github/release.yml` only excludes labels.
 - `descargas.yml` (daily) writes the README's downloads badge, `descargas.json`, to the orphan branch `insignias` (never
   merge or delete it): `scripts/descargas_imagen.py` adds up the downloads of every published version (`X.Y.Z`
