@@ -5,7 +5,7 @@ import io
 import os
 import re
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple, Union
 
 import bs4
 import httpx
@@ -24,7 +24,7 @@ DOWNLOAD_RETRY_DELAYS = (5, 15, 30)
 SEARCH_RETRY_DELAYS = (60, 60, 60)  # tras un 429 sin Retry-After: la API admite 30 peticiones por minuto
 UPLOAD_429_MAX_WAIT = 60  # tope de la espera pedida por Retry-After en la subida
 # Errores del servidor o de Cloudflare en los que la subida se repite.
-RETRY_STATUSES = {500, 502, 503, 504, 520, 521, 522, 523, 524}
+RETRY_STATUSES = {500, 502, 503, 504, 520, 521, 522, 523, 524, 525, 526}
 MAX_SEARCH_PAGES = 20
 # La versión de eMuwarr la pone la app al lanzarlo (EMUWARR_VERSION).
 USER_AGENT = cliente_unit3d.user_agent(os.environ.get("EMUWARR_VERSION") or "uploadrr")
@@ -155,7 +155,7 @@ class Unit3d:
         """
         return {}
 
-    async def upload(self, meta: Dict[str, Any]) -> bool | str:
+    async def upload(self, meta: Dict[str, Any]) -> Union[bool, str]:
         descgen = DescGenerator(config=self.config, base_dir=meta["base_dir"])
         cat_id = await self.get_cat_id(meta)
         type_id = await self.get_type_id(meta)

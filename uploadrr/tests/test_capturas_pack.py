@@ -215,6 +215,10 @@ class _HostQueFalla:
         self.intentos += 1
         raise self.error
 
+    async def upload_batch(self, client, paths, title=None, adult=False):
+        self.intentos += 1
+        raise self.error
+
 
 @pytest.mark.parametrize(
     ("error", "hay_otro", "intentos"),
@@ -232,3 +236,15 @@ def test_un_host_que_no_contesta_no_se_reintenta(tmp_path, monkeypatch, error, h
 
     assert asyncio.run(subidor._upload_with_retries("imgbb", pendientes, [0, 1], "Serie", hay_otro=hay_otro)) == {}
     assert host.intentos == intentos
+
+
+@pytest.mark.parametrize(("hay_otro", "lotes"), [(True, 1), (False, 3)])
+def test_imgbox_sin_respuesta_tambien_pasa_al_siguiente_host(tmp_path, monkeypatch, hay_otro, lotes):
+    """imgbox sube el lote de una vez: su timeout llega como excepción, no captura a captura."""
+    subidor = ScreenshotUploader({}, tmp_path)
+    host = _HostQueFalla(httpx.ReadTimeout(""))
+    monkeypatch.setattr(subidor, "_load_host", lambda nombre: host)
+    pendientes = [({"local_file": f"{n}.png"}, f"{n}.png") for n in range(2)]
+
+    assert asyncio.run(subidor._upload_with_retries("imgbox", pendientes, [0, 1], "Serie", hay_otro=hay_otro)) == {}
+    assert host.intentos == lotes

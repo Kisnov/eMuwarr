@@ -228,13 +228,15 @@ class ScreenshotUploader:
                             pm.screen_up(1)
                     elif isinstance(r, Exception):
                         log.debug(f"{host_name} upload failed: {r!r}")
-                # Si no contestó a ninguna, reintentar aquí solo añade otro minuto: se pasa al siguiente host.
-                if hay_otro and all(isinstance(r, httpx.TimeoutException) for r in results):
-                    log.warning(f"{host_name} did not answer in time, trying the next host")
-                    break
+                sin_respuesta = all(isinstance(r, httpx.TimeoutException) for r in results)
             except Exception as e:
                 log.error(f"{host_name} retry {attempt + 1}/{max_retries} failed: {e!r}")
                 console.print_exception()
+                sin_respuesta = isinstance(e, httpx.TimeoutException)  # el lote de imgbox falla entero
+            # Si no contestó a ninguna, reintentar aquí solo añade otro minuto: se pasa al siguiente host.
+            if hay_otro and sin_respuesta:
+                log.warning(f"{host_name} did not answer in time, trying the next host")
+                break
             if len(done) < len(pending) and attempt < max_retries - 1:
                 log.warning(f"{len(pending) - len(done)} screenshots missing on {host_name} after attempt {attempt + 1}, retrying")
                 await asyncio.sleep(0.3)
