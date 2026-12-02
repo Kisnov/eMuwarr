@@ -133,7 +133,7 @@ Los argumentos entre corchetes son opcionales.
 | Comando | Qué hace |
 |---|---|
 | `maintenance status` | Estado general: inventario config, BD y backups |
-| `maintenance backup [--include-secrets] [--confirm TOKEN]` | Crear backup comprimido del directorio de configuración. `--include-secrets`: Incluir las claves (sin esto van vacías, y sin el config.yaml ni las cookies de Uploadrr-EMU); `--confirm`: Token de confirmación para incluir secretos: RESTAURAR_CONFIG |
+| `maintenance backup [--include-secrets] [--confirm TOKEN]` | Crear backup comprimido del directorio de configuración. `--include-secrets`: Incluir las claves (sin esto van vacías, y sin el config.yaml ni las cookies de Uploadrr); `--confirm`: Token de confirmación para incluir secretos: RESTAURAR_CONFIG |
 | `maintenance list-backups` | Listar backups existentes |
 | `maintenance restore BACKUP_PATH [--dry-run] [--apply] [--confirm TOKEN]` | Restaurar un backup. `backup_path`: Ruta del archivo .tar.gz a restaurar; `--dry-run`: Solo previsualización (por defecto); `--apply`: Aplicar restauración real; `--confirm`: Token: RESTAURAR_CONFIG |
 | `maintenance db-integrity` | PRAGMA integrity_check (solo lectura) |

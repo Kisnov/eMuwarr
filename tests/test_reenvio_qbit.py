@@ -1,6 +1,6 @@
 """«Reenviar a qBittorrent» (services/upload_execution/reenvio_qbit.py, esquema 55).
 
-Una subida completada cuyo torrent no llegó a qBittorrent (o se borró después) se vuelve a añadir con Uploadrr-EMU
+Una subida completada cuyo torrent no llegó a qBittorrent (o se borró después) se vuelve a añadir con Uploadrr
 `--resume --solo-cliente <id>`, sin crear otra fila y sin tocar su estado. El subproceso va simulado.
 """
 from __future__ import annotations

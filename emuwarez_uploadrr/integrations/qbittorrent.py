@@ -47,7 +47,7 @@ def split_base_url(url: str) -> tuple[str, str]:
     """Inverse of build_base_url: (host_url_without_port, port).
 
     Lives next to build_base_url on purpose. The app stores ONE URL with the
-    port inside it, but Uploadrr-EMU's qBittorrent client wants host and port
+    port inside it, but Uploadrr's qBittorrent client wants host and port
     as two separate config keys, so the split has to happen somewhere — and
     the only sane somewhere is beside the function that joins them, or the two
     drift apart the day one of them learns about IPv6 or a trailing slash.

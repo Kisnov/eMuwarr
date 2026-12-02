@@ -138,7 +138,7 @@ const PHASE_LABEL: Record<string, string> = {
   qbittorrent_add: 'Subiendo a qBittorrent',
   config_staging: 'Preparando configuración',
   // Repliegue genérico cuando no hay ninguna fase "running" detectable (p.ej.
-  // Uploadrr-EMU atascado reintentando en silencio) — deliberadamente NO usa
+  // Uploadrr atascado reintentando en silencio) — deliberadamente NO usa
   // el mismo texto que la fase real "Subida a eMuwarez" (uploading_emu), o
   // parece que el job saltó de fase cuando en realidad no se detectó ninguna.
   running: 'En progreso',

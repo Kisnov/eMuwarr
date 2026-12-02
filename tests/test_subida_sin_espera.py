@@ -3,7 +3,7 @@
 Antes cada subida se quedaba 60 s «En cola» aunque no hubiera nada delante.
 Ahora «En cola» solo existe mientras espera plaza de verdad en "Subidas en
 paralelo", con su puesto, y Cancelar funciona en cada paso: en la cola,
-preparando los ficheros y con Uploadrr-EMU en marcha.
+preparando los ficheros y con Uploadrr en marcha.
 """
 from __future__ import annotations
 

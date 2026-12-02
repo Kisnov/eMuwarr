@@ -1,6 +1,6 @@
 """Tests for CLI 'upload' command group — controlled execution, Phase 10F.
 
-Uses the fake Uploadrr-EMU runner only. Never executes a real installation.
+Uses the fake Uploadrr runner only. Never executes a real installation.
 """
 from __future__ import annotations
 

@@ -91,9 +91,9 @@ def update_phase_progress(job_id: int, stage_key: str, pct: int) -> None:
 
 
 def advance_running_phase(job_id: int, phase_key: str, pct: int) -> None:
-    """Update progress_json as Uploadrr-EMU's own output reports a new
+    """Update progress_json as Uploadrr's own output reports a new
     internal sub-phase (queue -> video processing -> MediaInfo -> ... ->
-    uploading to eMuwarez). Uploadrr-EMU reports these strictly in order.
+    uploading to eMuwarez). Uploadrr reports these strictly in order.
 
     Several raw sub-phases now share one displayed PHASES row (see
     uploadrr_progress.PHASE_KEY_ALIASES) — resolve_display_progress() maps

@@ -1,6 +1,6 @@
 """Límite de peticiones por minuto a la API de un tracker, compartido entre procesos.
 
-La misma API key la usan a la vez el servidor de eMuwarr (sus hilos), su CLI y cada Uploadrr-EMU que lanza. El estado
+La misma API key la usan a la vez el servidor de eMuwarr (sus hilos), su CLI y cada Uploadrr que lanza. El estado
 de cada (tracker, huella de la key) vive en `<dir>/<TRACKER>-<huella16>.json`, que se lee y se reescribe con un
 `flock` exclusivo cogido un instante; se duerme siempre fuera. El núcleo suelta el cerrojo si el proceso muere.
 
@@ -13,7 +13,7 @@ de cada (tracker, huella de la key) vive en `<dir>/<TRACKER>-<huella16>.json`, q
 - Un tracker sin capacidad en CAPACIDAD no se limita.
 
 Este fichero existe dos veces, idéntico: emuwarez_uploadrr/integrations/limitador_compartido.py (la app) y
-uploadrr-emu/src/utils/limitador.py (Uploadrr-EMU, que no importa la app). Solo stdlib y Python 3.9.
+uploadrr/src/utils/limitador.py (Uploadrr, que no importa la app). Solo stdlib y Python 3.9.
 """
 from __future__ import annotations
 

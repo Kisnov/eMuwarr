@@ -4,7 +4,7 @@ mismas piezas, para sembrar los dos torrents desde el mismo fichero sin volver a
 
 Cada destino es un trabajo normal de la cola (upload_queue.queue_copia_a_otro_tracker) que apunta en
 `copia_de_job_id` la subida de origen: reutiliza su preparación y, si su `tmp/<nombre>` ya no tiene un BASE.torrent que
-valga, Uploadrr-EMU lo hace con el torrent de otro tracker (`--base-desde <TK>:<id>`,
+valga, Uploadrr lo hace con el torrent de otro tracker (`--base-desde <TK>:<id>`,
 upload_execution.consultas.base_desde_para). Varias a la vez van como un lote (services/lotes.py) y respetan «Subidas en
 paralelo» como cualquier subida: solo las que elige el usuario, nada en bloque por su cuenta.
 

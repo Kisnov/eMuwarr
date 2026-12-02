@@ -1,7 +1,7 @@
 """Las normas de idioma y de categoría de cada tracker (fase B del plan multitracker, `docs/PLAN.md`).
 
 `reglas_de(tracker, item, anime=...)` dice si un elemento de la biblioteca se puede subir a ese tracker por sus idiomas,
-por qué, y la variante de categoría que le toca. La variante va a Uploadrr-EMU como `--variante` y allí la tabla
+por qué, y la variante de categoría que le toca. La variante va a Uploadrr como `--variante` y allí la tabla
 `data/trackers/<TRACKER>.json` la convierte en el id (token `MOVIE_ANIME`, `TV_LATINO`…); None es la categoría de
 siempre, Películas o Series.
 
@@ -26,7 +26,7 @@ from typing import NamedTuple, Optional
 from .emu_format import _split_languages, has_castellano, solo_sin_dialogo
 from .trackers import EMU, MNV, obtener
 
-# Las que entiende `--variante` de Uploadrr-EMU (uploadrr-emu/src/args.py).
+# Las que entiende `--variante` de Uploadrr (uploadrr/src/args.py).
 VARIANTES = ("anime", "latino", "anime_catalan")
 
 

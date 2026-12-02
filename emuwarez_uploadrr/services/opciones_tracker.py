@@ -6,7 +6,7 @@ las automáticas. En el Resumen del asistente las dos casillas salen con lo que 
 para esa subida; lo elegido a mano se guarda en el trabajo (`upload_jobs.anonimo` / `personal_release`, NULL = lo
 que diga el grupo) y gana a la regla.
 
-Llega a Uploadrr-EMU como `-a` / `-pr` (uploadrr_contract.build_uploadrr_emu_command), que el tracker UNIT3D manda
+Llega a Uploadrr como `-a` / `-pr` (uploadrr_contract.build_uploadrr_emu_command), que el tracker UNIT3D manda
 como `anonymous` / `personal_release`.
 
 Ajustes (JSON con la lista de grupos):

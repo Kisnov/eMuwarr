@@ -18,7 +18,7 @@ alguna acción suelta.
 
 Convierte la biblioteca de Radarr/Sonarr en subidas correctas a eMuwarez sin cambiar los nombres de la biblioteca: sincroniza, cruza con
 las peticiones abiertas y con lo que ya hay en el tracker, genera el nombre con la nomenclatura de eMuwarez, enlaza los
-ficheros en una carpeta de subidas aparte (para seguir sembrando) y lanza la subida con Uploadrr-EMU, que va dentro de la
+ficheros en una carpeta de subidas aparte (para seguir sembrando) y lanza la subida con Uploadrr, que va dentro de la
 imagen. El éxito es subir más y bien (sin rechazos ni duplicados) con menos trabajo manual.
 
 ## Positioning
@@ -43,7 +43,7 @@ catálogo y su límite de API, y trabaja sobre la biblioteca real del NAS sin ca
 - Autoalojado y de un solo proceso: SQLite, un uvicorn, bus de eventos en memoria; sin servicios externos propios. El
   servidor avisa por `/api/eventos` en vez de que la interfaz sondee.
 - Ningún secreto a la vista: las claves de eMuwarez y TMDb nunca salen en logs, respuestas ni pantallas.
-- La API de eMuwarez admite 30 llamadas por minuto, compartidas con Uploadrr-EMU.
+- La API de eMuwarez admite 30 llamadas por minuto, compartidas con Uploadrr.
 
 ## Brand Commitments
 

@@ -1,5 +1,5 @@
 """La descripción propia de una subida (BBCode escrito en el Resumen): se guarda en el trabajo, sigue en sus reintentos y en
-«Subir también a…», y Uploadrr-EMU la recibe como `-df <fichero>`, que la app escribe al lanzar y borra al acabar."""
+«Subir también a…», y Uploadrr la recibe como `-df <fichero>`, que la app escribe al lanzar y borra al acabar."""
 from __future__ import annotations
 
 import pytest

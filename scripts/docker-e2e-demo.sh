@@ -53,7 +53,7 @@ mkdir -p \
 echo "FAKE MKV DEMO — eMuwarr E2E test fixture" \
     > "$E2E_TMPDIR/data/media/movies/Demo Movie (2024)/Demo Movie (2024) WEBDL-1080p.mkv"
 
-# Phase 10F — fake Uploadrr-EMU: never the real fork, never touches eMuwarez.
+# Phase 10F — fake Uploadrr: never the real fork, never touches eMuwarez.
 # Code (upload.py) goes in the :ro mount; data/config.yaml goes in the
 # separate rw mount, mirroring the documented Docker mount strategy.
 #
@@ -61,12 +61,12 @@ echo "FAKE MKV DEMO — eMuwarr E2E test fixture" \
 # uploadrr-mount (the :ro source) before Docker starts — nested bind mounts
 # under a read-only parent fail with "Read-only file system" if the target
 # directory doesn't already exist, since the container can't mkdir it at
-# mount time. A real Uploadrr-EMU checkout already ships these directories;
+# mount time. A real Uploadrr checkout already ships these directories;
 # this fake fixture has to create them explicitly.
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 mkdir -p "$E2E_TMPDIR/uploadrr-mount/data" "$E2E_TMPDIR/uploadrr-mount/tmp"
 cp "$REPO_ROOT/tests/fixtures/fake_uploadrr_emu.py" "$E2E_TMPDIR/uploadrr-mount/upload.py"
-# Con la marca de --config: la app no lanza un Uploadrr-EMU que no la tenga.
+# Con la marca de --config: la app no lanza un Uploadrr que no la tenga.
 cp "$REPO_ROOT/tests/fixtures/contrato_eventos.json" "$E2E_TMPDIR/uploadrr-mount/contrato_eventos.json"
 cat > "$E2E_TMPDIR/uploadrr-data/config.yaml" <<'YAML'
 DEFAULT:
@@ -357,12 +357,12 @@ else
     log_warn "mkv-title preview — respuesta inesperada"
 fi
 
-# ── 14. Phase 10F — controlled Uploadrr-EMU execution (fake runner only) ────
-log_step "14. Phase 10F — Ejecución controlada Uploadrr-EMU (fake runner)"
+# ── 14. Phase 10F — controlled Uploadrr execution (fake runner only) ────
+log_step "14. Phase 10F — Ejecución controlada Uploadrr (fake runner)"
 
 # Configure Uploadrr runtime settings pointing at the fake runner mounted
 # above, then run a real preflight + apply cycle. Never touches a real
-# Uploadrr-EMU installation or eMuwarez.
+# Uploadrr installation or eMuwarez.
 E2E_FAKE_RUN_OUT=$(docker exec -i "$CONTAINER_NAME" python3 - <<'PYEOF' 2>&1
 import time
 from emuwarez_uploadrr.database import connect, init_db, db_path

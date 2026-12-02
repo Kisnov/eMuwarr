@@ -204,7 +204,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_backup = maint_sub.add_parser("backup", help="Crear backup comprimido del directorio de configuración")
     p_backup.add_argument(
         "--include-secrets", action="store_true",
-        help="Incluir las claves (sin esto van vacías, y sin el config.yaml ni las cookies de Uploadrr-EMU)",
+        help="Incluir las claves (sin esto van vacías, y sin el config.yaml ni las cookies de Uploadrr)",
     )
     p_backup.add_argument("--confirm", metavar="TOKEN", dest="confirm", help="Token de confirmación para incluir secretos: RESTAURAR_CONFIG")
 

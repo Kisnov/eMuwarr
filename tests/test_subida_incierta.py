@@ -66,7 +66,7 @@ def test_un_rechazo_que_el_tracker_contesto_no_es_incierto(
 
 def test_sin_respuesta_del_tracker_tras_los_reintentos_es_incierto(
         db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, guion_uploadrr):
-    """Uploadrr-EMU da su resultado, pero el envío no se cerró: el tracker no llegó a contestar."""
+    """Uploadrr da su resultado, pero el envío no se cerró: el tracker no llegó a contestar."""
     guion_uploadrr([*HASTA_EL_POST, ENVIO, fase("subida", "fallida"), RECHAZADO, {"exit": 1}])
     job = _terminal(db_conn, _lanzar(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path))
 

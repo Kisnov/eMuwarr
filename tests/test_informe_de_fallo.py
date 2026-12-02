@@ -14,7 +14,7 @@ from emuwarez_uploadrr.services.upload_execution import append_upload_log
 
 RUTA = "/data/media/peliculas/La Peli (2020)/La.Peli.2020.1080p.WEB-DL.DDP5.1.H.264-GRUPO.mkv"
 CLAVE = "clave8secreta4conocida2"            # la misma en todos los ajustes con clave
-CLAVE_DEL_YAML = "solo9en3el7config0yaml"   # escrita a mano en el config.yaml de Uploadrr-EMU
+CLAVE_DEL_YAML = "solo9en3el7config0yaml"   # escrita a mano en el config.yaml de Uploadrr
 CLAVE_DE_URL = "nunca5guardada1en8ajustes"   # solo aparece en una URL con api_token=
 CLAVE_DE_CABECERA = "cabecera6bearer2secreta"
 
@@ -44,7 +44,7 @@ def _subida(conn, *, status="failed", tracker="nobs") -> int:
         " error_message, created_at, updated_at) VALUES ('La Peli', ?, ?, 'finalizing', ?, ?, ?, 1, ?,"
         " CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
         (RUTA, status, RUTA, "/config/Uploadrr/uploads/La.Peli.2020.1080p.WEB-DL.DDP5.1.H.264-GRUPO.mkv", tracker,
-         f"Uploadrr-EMU terminó con código 1 (clave {CLAVE})"),
+         f"Uploadrr terminó con código 1 (clave {CLAVE})"),
     ).lastrowid
     conn.commit()
     for linea in (
@@ -84,7 +84,7 @@ def test_el_fichero_lleva_la_cabecera_y_todas_las_lineas(conn):
     cabecera = texto.splitlines()[:4]
     assert cabecera[0].startswith("# eMuwarr ")
     assert cabecera[1] == f"# Subida {jid} · N.O.B.S · estado failed · código de salida 1"
-    assert cabecera[2].startswith("# Error: Uploadrr-EMU terminó con código 1")
+    assert cabecera[2].startswith("# Error: Uploadrr terminó con código 1")
     assert cabecera[3] == "# 6 líneas"
     assert "recortado" not in texto
     assert RUTA in texto  # sin ocultar, el fichero es para uno mismo
@@ -118,7 +118,7 @@ def test_el_diagnostico_lleva_version_contrato_comprobaciones_trackers_y_el_fina
         append_upload_log(jid, "info", f"línea {i}", conn=conn)
     texto = diagnostico(conn, job_id=jid)
     assert texto.startswith("eMuwarr ")
-    assert "Uploadrr-EMU: sin contrato de eventos" in texto  # el checkout de la prueba no lo trae
+    assert "Uploadrr: sin contrato de eventos" in texto  # el checkout de la prueba no lo trae
     assert "Trackers: eMuwarez (con clave), N.O.B.S (con clave), Milnueve (con clave)" in texto
     assert "Comprobaciones:" in texto and "config_dir:" in texto
     assert "# Últimas 40 líneas" in texto

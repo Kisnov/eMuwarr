@@ -1,7 +1,7 @@
 #!/bin/sh
-# docker-entrypoint.sh — prepara en /config lo que Uploadrr-EMU necesita guardar.
+# docker-entrypoint.sh — prepara en /config lo que Uploadrr necesita guardar.
 #
-# Uploadrr-EMU va dentro de la imagen, en /opt/Uploadrr (ver Dockerfile), no en un
+# Uploadrr va dentro de la imagen, en /opt/Uploadrr (ver Dockerfile), no en un
 # montaje. Lo que tiene que sobrevivir a recrear el contenedor se guarda en el
 # volumen /config, y la imagen ya trae los enlaces hacia allí:
 #   data/config.yaml, data/cookies/ → /config/Uploadrr/data/

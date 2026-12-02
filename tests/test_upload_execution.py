@@ -83,7 +83,7 @@ def test_validate_un_formato_que_uploadrr_no_sube_es_un_error(db_conn, tmp_path,
     f = tmp_path / nombre
     f.write_bytes(b"x")
     errores = validate_upload_job_start(_insert_job(db_conn, source_path=str(f)), conn=db_conn)["errors"]
-    motivo = "todavía no se pueden subir" if nombre == "movie.iso" else "Uploadrr-EMU solo sube MKV, MP4 y TS"
+    motivo = "todavía no se pueden subir" if nombre == "movie.iso" else "Uploadrr solo sube MKV, MP4 y TS"
     assert any(motivo in e for e in errores)
 
 
@@ -329,7 +329,7 @@ def test_run_subprocess_qbittorrent_bad_login_logs_and_skips_done(db_conn, tmp_p
 
 
 def test_run_subprocess_qbittorrent_unreachable_logs_reason_and_skips_done(db_conn, tmp_path):
-    """qBittorrent sin responder: Uploadrr-EMU deja «Torrent client add failed: …» y antes la red de seguridad
+    """qBittorrent sin responder: Uploadrr deja «Torrent client add failed: …» y antes la red de seguridad
     daba la fase por hecha."""
     src = tmp_path / "movie.mkv"
     src.write_bytes(b"\x00" * 10)
@@ -1064,7 +1064,7 @@ def test_collect_secrets_includes_qbittorrent_password_and_qui(db_conn):
 
 
 def test_collect_secrets_tapa_las_claves_de_nobs_y_milnueve(db_conn):
-    """Fase B: también van en el config.yaml de la subida, así que un error de Uploadrr-EMU puede escribirlas."""
+    """Fase B: también van en el config.yaml de la subida, así que un error de Uploadrr puede escribirlas."""
     from emuwarez_uploadrr.services.settings import set_setting
     from emuwarez_uploadrr.services.upload_execution import _collect_secrets, redact_secrets
     set_setting(db_conn, "nobs.api_key", "clave0de0nobs")
@@ -1078,7 +1078,7 @@ def test_collect_secrets_tapa_la_clave_de_qui_sin_host_y_las_de_imagenes(db_conn
     from emuwarez_uploadrr.services.upload_execution import _collect_secrets, redact_secrets
     set_setting(db_conn, "qbit.qui_proxy_url", "http://qui:7476/proxy/clave0de0qui/")
     set_setting(db_conn, "imghost.key.lensdump", "clave0de0lensdump")
-    # La línea tal cual la escribe Uploadrr-EMU cuando qui no responde.
+    # La línea tal cual la escribe Uploadrr cuando qui no responde.
     linea = ("Torrent client add failed: Failed to connect to qBittorrent. Connection Error: "
              "HTTPConnectionPool(host='qui', port=7476): Max retries exceeded with url: "
              "/proxy/clave0de0qui/api/v2/auth/login {'X-API-Key': 'clave0de0lensdump'}")

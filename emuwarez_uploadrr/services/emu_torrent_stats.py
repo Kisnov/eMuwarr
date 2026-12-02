@@ -1,6 +1,6 @@
 """Las estadísticas que el tracker de una subida da del torrent que subiste: seeders, leechers y veces completado.
 
-La subida guarda la ficha del torrent (`upload_jobs.result_tracker`, la línea `Torrent URL:` de Uploadrr-EMU); de ella
+La subida guarda la ficha del torrent (`upload_jobs.result_tracker`, la línea `Torrent URL:` de Uploadrr); de ella
 sale solo el id numérico (`/torrents/<id>`) y se pide `GET /api/torrents/<id>` al tracker de la subida, con su clave y su
 URL (`Tracker.url`), nunca a la URL que traiga la subida. Una llamada por subida y no por la lista:
 la clave de eMuwarez la comparten Sonarr, Radarr, qui y las subidas con 30 peticiones por minuto, así que solo se pide al

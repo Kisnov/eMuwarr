@@ -66,7 +66,7 @@ def test_emu_get_torrent_pide_api_torrents_id_y_devuelve_los_atributos(monkeypat
 
 
 def test_emu_get_torrent_tambien_lee_el_envoltorio_data(monkeypatch):
-    """Como lo lee Uploadrr-EMU (--solo-cliente): el mismo cliente_unit3d.atributos_torrent."""
+    """Como lo lee Uploadrr (--solo-cliente): el mismo cliente_unit3d.atributos_torrent."""
     monkeypatch.setattr(emu, "request_json", lambda method, url, **kw: {"data": dict(TORRENTE)})
     assert emu.emu_get_torrent("k", 321)["seeders"] == 7
 

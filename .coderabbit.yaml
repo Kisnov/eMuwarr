@@ -50,8 +50,8 @@ reviews:
         - Rutas comparadas por componentes (commonpath / en_carpeta_de_subidas), nunca con startswith.
     - path: "emuwarez_uploadrr/services/{uploadrr_contract,uploadrr_progress,upload_result_parser,uploadrr_config,uploadrr_yaml,upload_execution}.py"
       instructions: |
-        Contrato con Uploadrr-EMU (uploadrr-emu/): argv, claves de config.yaml y líneas de salida se cambian en los dos
-        lados en el mismo PR. Uploadrr-EMU sale con 0 solo si subió algo, y el enlace del torrent sale de la línea `Torrent URL:`.
+        Contrato con Uploadrr (uploadrr/): argv, claves de config.yaml y líneas de salida se cambian en los dos
+        lados en el mismo PR. Uploadrr sale con 0 solo si subió algo, y el enlace del torrent sale de la línea `Torrent URL:`.
         Cada trabajo lleva su config (--config, config_uploadrr/<job>.yaml); el config.yaml del usuario no se escribe.
         Los subprocesos van en su propio grupo
         y se cancelan con killpg.
@@ -64,7 +64,7 @@ reviews:
         Una sola definición de compatible / "lista para subir": resolución y source iguales o mejores que los
         pedidos, petición abierta (las reclamadas por el propio usuario cuentan como abiertas) y la temporada o
         capítulo correctos. season_number 0 sin capítulo es la serie entera salvo que el nombre diga Especiales.
-        La API de eMuwarez admite 30 llamadas por minuto compartidas con Uploadrr-EMU; nada de borrar el catálogo ni
+        La API de eMuwarez admite 30 llamadas por minuto compartidas con Uploadrr; nada de borrar el catálogo ni
         las peticiones con un recorrido incompleto.
     - path: "emuwarez_uploadrr/services/{emu_format,media_info_service,season_pack}.py"
       instructions: |
@@ -76,10 +76,10 @@ reviews:
         test_no_han_aparecido_sondeos_nuevos). Diálogos con components/Modal.tsx. Colores y tamaños con los tokens y
         clases existentes, no estilos en línea nuevos. Las copias de constantes del backend deben coincidir
         (test_copias_frontend.py).
-    - path: "uploadrr-emu/**"
+    - path: "uploadrr/**"
       instructions: |
-        Uploadrr-EMU, el subproceso que hace la subida (derivado de Uploadrr): su propio requirements.txt, sus tests
-        en uploadrr-emu/tests (su conftest corta la red y los subprocesos) y el contrato con la app en
+        Uploadrr, el subproceso que hace la subida (derivado del Uploadrr original): su propio requirements.txt, sus tests
+        en uploadrr/tests (su conftest corta la red y los subprocesos) y el contrato con la app en
         contrato_eventos.json. Solo se mantiene el camino de eMuwarez (EMU): no pidas arreglar los otros trackers.
     - path: "tests/**"
       instructions: |

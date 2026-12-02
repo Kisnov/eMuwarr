@@ -222,12 +222,12 @@ def subida_con_el_mismo_fichero(job: dict, conn) -> dict | None:
 
 
 def base_torrent_de(uploadrr_path: str, prepared_path: str) -> Path:
-    """El BASE.torrent que Uploadrr-EMU deja en su `tmp/<nombre>` (nombre = el del fichero o carpeta que sube)."""
+    """El BASE.torrent que Uploadrr deja en su `tmp/<nombre>` (nombre = el del fichero o carpeta que sube)."""
     return Path(uploadrr_path) / "tmp" / Path(prepared_path).name / "BASE.torrent"
 
 
 def base_reutilizable(uploadrr_path: str, prepared_path: str) -> bool:
-    """Si Uploadrr-EMU reutilizará con --resume el BASE.torrent de `tmp/<nombre>` (torrentman.handle_torrent_creation):
+    """Si Uploadrr reutilizará con --resume el BASE.torrent de `tmp/<nombre>` (torrentman.handle_torrent_creation):
     solo si su meta.json tiene marcado el paso `torrent`, que se marca después de comprobar que el fichero es un .torrent
     válido. Uno sin la marca (un `--base-desde` cortado entre escribirlo y marcarlo, un hash a medias) lo rehace."""
     base = base_torrent_de(uploadrr_path, prepared_path)
@@ -241,7 +241,7 @@ def base_reutilizable(uploadrr_path: str, prepared_path: str) -> bool:
 def base_desde_para(job: dict, conn, uploadrr_path: str) -> str | None:
     """`--base-desde` («EMU:<id>») para una subida que reutiliza la preparación de otra a otro tracker cuando su
     BASE.torrent ya no vale (el mantenimiento borra `tmp/<nombre>` a los pocos días, o quedó sin la marca `torrent`):
-    sin él, Uploadrr-EMU lo volvería a hashear, y otro tamaño de pieza haría un torrent que no se siembra junto al otro.
+    sin él, Uploadrr lo volvería a hashear, y otro tamaño de pieza haría un torrent que no se siembra junto al otro.
     None si no hace falta."""
     if not job.get("reanuda_uploadrr") or not uploadrr_path or not job.get("prepared_path"):
         return None
@@ -260,7 +260,7 @@ def build_uploadrr_execution_command(job: dict, conn=None, *, solo_cliente: str 
     Returns {"executable": str, "args": list[str], "cwd": str, "command_preview": str,
     "timeout": int, "runtime_type": str}. Does NOT include secrets in the returned dict.
 
-    For runtime_type=uploadrr_emu (the default), builds the real Uploadrr-EMU
+    For runtime_type=uploadrr_emu (the default), builds the real Uploadrr
     argv (-tk/-mt/-tmdb/-ua/-c/-res) via uploadrr_contract.py, using only
     prepared_path/applied_path — never the raw job "source_path" field name.
 
@@ -293,7 +293,7 @@ def build_uploadrr_execution_command(job: dict, conn=None, *, solo_cliente: str 
         season = cmd_data.get("season")
         episode = cmd_data.get("episode")
 
-        # Los eventos solo si el checkout de Uploadrr-EMU los admite (trae su contrato); si no, se lanza como siempre.
+        # Los eventos solo si el checkout de Uploadrr los admite (trae su contrato); si no, se lanza como siempre.
         eventos = None
         if runtime["runtime_type"] == RUNTIME_EMU and job.get("id") and admite_eventos(uploadrr_path):
             eventos = str(ruta_eventos(job["id"], reenvio=bool(solo_cliente)))

@@ -1,5 +1,5 @@
 """El límite de peticiones a eMuwarez compartido entre procesos (integrations/limitador_compartido.py): la app, el CLI
-y cada Uploadrr-EMU cuentan en el mismo fichero. Los «otros procesos» son subprocesos de verdad (Hijo, el de las plazas)."""
+y cada Uploadrr cuentan en el mismo fichero. Los «otros procesos» son subprocesos de verdad (Hijo, el de las plazas)."""
 from __future__ import annotations
 
 import hashlib
@@ -18,8 +18,8 @@ from emuwarez_uploadrr.integrations.emu_limitador import Limitador
 from tests.test_plazas_compartidas import RAIZ, Hijo
 
 CLAVE = "CLAVESECRETA123"
-COPIA_UPLOADRR = RAIZ / "uploadrr-emu" / "src" / "utils" / "limitador.py"
-DORADO = RAIZ / "uploadrr-emu" / "tests" / "golden" / "limitador.json"
+COPIA_UPLOADRR = RAIZ / "uploadrr" / "src" / "utils" / "limitador.py"
+DORADO = RAIZ / "uploadrr" / "tests" / "golden" / "limitador.json"
 
 con_fcntl = pytest.mark.skipif(lc.fcntl is None, reason="sin fcntl no hay límite entre procesos")
 
@@ -51,12 +51,12 @@ def _nunca_mas_de(marcas, limite, ventana):
 # --- Las dos copias ---------------------------------------------------------
 
 def test_la_copia_de_uploadrr_es_identica():
-    """Uploadrr-EMU no importa la app: lleva el mismo módulo, byte a byte."""
+    """Uploadrr no importa la app: lleva el mismo módulo, byte a byte."""
     assert COPIA_UPLOADRR.read_bytes() == Path(lc.__file__).read_bytes()
 
 
 def test_el_fichero_dorado_se_lee_igual():
-    # Lo mismo comprueba uploadrr-emu/tests/test_limitador.py con su copia.
+    # Lo mismo comprueba uploadrr/tests/test_limitador.py con su copia.
     marcas, penalizado_hasta = lc.leer(DORADO.read_bytes(), 1060.0)
     assert marcas == [1010.5, 1059.0] and penalizado_hasta == 1100.0
 
@@ -102,7 +102,7 @@ def test_una_pausa_absurda_no_bloquea(directorio):
 
 @pytest.mark.parametrize("tracker", ["NOBS", "MNV"])
 def test_nobs_y_milnueve_tambien_se_limitan(directorio, tracker):
-    """Con el nombre con el que los llama Uploadrr-EMU (`self.tracker`): el hueco que pasa de la capacidad espera."""
+    """Con el nombre con el que los llama Uploadrr (`self.tracker`): el hueco que pasa de la capacidad espera."""
     assert lc.CAPACIDAD[tracker] > 0
     for _ in range(lc.CAPACIDAD[tracker]):
         assert lc.reservar(directorio, tracker, CLAVE, reloj=lambda: 1000.0) == 0
@@ -318,4 +318,4 @@ def test_uploadrr_recibe_el_directorio_del_limitador(monkeypatch, tmp_path):
     finally:
         ejecucion._PROCESOS.pop(987654, None)
     assert lanzados[0]["LIMITADOR_DIR"] == str(tmp_path / "limitador")  # CONFIG_DIR = tmp_path en los tests
-    assert lanzados[0]["EMUWARR_VERSION"] == __version__  # el User-Agent de Uploadrr-EMU
+    assert lanzados[0]["EMUWARR_VERSION"] == __version__  # el User-Agent de Uploadrr

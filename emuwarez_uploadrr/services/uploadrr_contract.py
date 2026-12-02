@@ -1,14 +1,14 @@
-"""Uploadrr-EMU CLI contract — Phase 10E.
+"""Uploadrr CLI contract — Phase 10E.
 
 SAFETY CONTRACT:
 - Never executes anything. Only builds argv lists and validates inputs.
 - Never accepts a source_path — only prepared_path/applied_path.
-- Never puts secrets (API keys) on the command line — Uploadrr-EMU reads
+- Never puts secrets (API keys) on the command line — Uploadrr reads
   them from its own Uploadrr/data/config.yaml, never from CLI args or env.
 - shell=False always — callers must pass the returned list directly to
   subprocess, never join it into a string.
 
-Confirms the real Uploadrr-EMU flag mapping documented in
+Confirms the real Uploadrr flag mapping documented in
 docs/codex_phase_10d_uploadrr_emu_runtime_audit.md and
 docs/codex_phase_10e0_uploadrr_backend_inventory.md:
 
@@ -28,7 +28,7 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-# Uploadrr-EMU is bundled inside the Docker image as an internal dependency
+# Uploadrr is bundled inside the Docker image as an internal dependency
 # (like mediainfo/ffmpeg) — the user configures nothing. These defaults point
 # at the in-image location and interpreter; both can still be overridden by a
 # setting or an env var for local development.
@@ -103,7 +103,7 @@ def path_within_allowed_roots(path: str, allowed_roots: list[str]) -> bool:
     return any(ensure_path_under_base(path, root) for root in allowed_roots if root)
 
 
-# Formato de la nomenclatura → `-t` de Uploadrr-EMU, que si no lo deduce del nombre (y «Charlotte's Web»
+# Formato de la nomenclatura → `-t` de Uploadrr, que si no lo deduce del nombre (y «Charlotte's Web»
 # pasaba por WEB-DL).
 _UPLOADRR_TYPES = {
     "Full BluRay": "disc",
@@ -128,7 +128,7 @@ _SI_EL_TRACKER_NO_LO_TIENE = {"sd": "encode"}
 
 def tipo_de_subida(release_format, tracker: Optional[str] = None) -> Optional[str]:
     """El `-t` de un formato de la nomenclatura; None si eMuwarez no tiene tipo para él. Con `tracker` (su nombre en
-    Uploadrr-EMU: EMU, NOBS, MNV), el tipo con el que va a ese: el suyo o, si no lo tiene, el que lo sustituye allí."""
+    Uploadrr: EMU, NOBS, MNV), el tipo con el que va a ese: el suyo o, si no lo tiene, el que lo sustituye allí."""
     tipo = _UPLOADRR_TYPES.get(str(release_format or "").strip())
     if tipo and tracker:
         from ..integrations.emu import tiene_tipo
@@ -151,7 +151,7 @@ def motivo_sin_tipo(tracker: str, release_format) -> Optional[str]:
     return f"{destino.nombre} no tiene el tipo «{release_format}»: esta copia no se puede subir ahí"
 
 
-# Lo único que Uploadrr-EMU sube (src/videoprocessor.py::get_video): con otro formato acaba sin vídeo que subir.
+# Lo único que Uploadrr sube (src/videoprocessor.py::get_video): con otro formato acaba sin vídeo que subir.
 EXTENSIONES_SUBIBLES = (".mkv", ".mp4", ".ts")
 
 
@@ -162,7 +162,7 @@ def motivo_formato_no_subible(ruta: str | None) -> Optional[str]:
         return None
     if ext == ".iso":
         return "Es un ISO: las imágenes de disco todavía no se pueden subir desde aquí."
-    return (f"Es un {ext.lstrip('.').upper() or 'archivo sin extensión'}: Uploadrr-EMU solo sube MKV, MP4 y TS. "
+    return (f"Es un {ext.lstrip('.').upper() or 'archivo sin extensión'}: Uploadrr solo sube MKV, MP4 y TS. "
             "Conviértelo a MKV antes de subirlo.")
 
 
@@ -207,7 +207,7 @@ def _normalize_resolution(value: str) -> str:
     return "other"
 
 
-# Por debajo de 720p, eMuwarez solo acepta la subida con el aviso de que es temporal: Uploadrr-EMU lo pone arriba de
+# Por debajo de 720p, eMuwarez solo acepta la subida con el aviso de que es temporal: Uploadrr lo pone arriba de
 # la descripción con -avbc (el texto vive allí, en src/utils/descgen.py::AVISO_BAJA_CALIDAD).
 AVISO_BAJA_CALIDAD_FLAG = "-avbc"
 _ALTURA_MINIMA_SIN_AVISO = 720
@@ -247,38 +247,38 @@ def build_uploadrr_emu_command(
     descripcion: Optional[str] = None,
     sin_buscar_duplicados: bool = False,
 ) -> list[str]:
-    """Build the real Uploadrr-EMU argv. Always a list[str], never a shell string.
+    """Build the real Uploadrr argv. Always a list[str], never a shell string.
 
-    `tracker` es su nombre en Uploadrr-EMU (`services.trackers.Tracker.uploadrr`: EMU, NOBS, MNV), el `-tk`. Una
+    `tracker` es su nombre en Uploadrr (`services.trackers.Tracker.uploadrr`: EMU, NOBS, MNV), el `-tk`. Una
     subida va a un solo tracker: cada uno es su propio trabajo.
 
-    `solo_cliente` (el id del torrent en eMuwarez) añade `--resume --solo-cliente <id>`: Uploadrr-EMU no sube nada,
+    `solo_cliente` (el id del torrent en eMuwarez) añade `--resume --solo-cliente <id>`: Uploadrr no sube nada,
     solo baja el .torrent firmado de ese id y lo vuelve a añadir a qBittorrent, que lo comprueba.
 
-    `base_desde` («EMU:<id>», el tracker en Uploadrr-EMU y el id del torrent en él) añade `--resume --base-desde <valor>`:
-    el mismo contenido ya está en ese tracker y en su `tmp/<nombre>` ya no queda un BASE.torrent reutilizable, así que Uploadrr-EMU
+    `base_desde` («EMU:<id>», el tracker en Uploadrr y el id del torrent en él) añade `--resume --base-desde <valor>`:
+    el mismo contenido ya está en ese tracker y en su `tmp/<nombre>` ya no queda un BASE.torrent reutilizable, así que Uploadrr
     lo hace con el torrent de allí (mismas piezas, sin hashear) en vez de crear otro que no se podría sembrar junto.
 
     `release_format` is the nomenclature's source code (WEB-DL, BDRemux…), sent as `-t`.
 
-    `reanudar` añade `--resume`: Uploadrr-EMU conserva y reutiliza lo que dejó hecho en su `tmp/<nombre>` (capturas,
+    `reanudar` añade `--resume`: Uploadrr conserva y reutiliza lo que dejó hecho en su `tmp/<nombre>` (capturas,
     torrent). Sin él lo borra al empezar, para no mezclar un torrent o unas capturas de otra versión del fichero.
 
     `anonimo` / `personal_release` añaden `-a` / `-pr` (services/opciones_tracker.py decide cuándo).
 
-    `eventos` añade `--eventos <ruta absoluta>`: Uploadrr-EMU escribe ahí un evento JSON por línea (uploadrr_eventos.py).
+    `eventos` añade `--eventos <ruta absoluta>`: Uploadrr escribe ahí un evento JSON por línea (uploadrr_eventos.py).
     Es una bandera global: va tras la ruta del vídeo, con las demás.
 
-    `config` añade `--config <ruta absoluta>`: Uploadrr-EMU lee ese config.yaml (el de esta subida) en vez del suyo.
+    `config` añade `--config <ruta absoluta>`: Uploadrr lee ese config.yaml (el de esta subida) en vez del suyo.
     También es global.
 
     Una `resolution` de menos de 720p añade `-avbc` (ver pide_aviso_baja_calidad), solo para eMuwarez: el aviso es
     una norma suya.
 
-    `variante` (la de services/reglas_tracker.py: anime, latino, anime_catalan) añade `--variante <v>`: Uploadrr-EMU
+    `variante` (la de services/reglas_tracker.py: anime, latino, anime_catalan) añade `--variante <v>`: Uploadrr
     elige con ella la categoría del tracker (MOVIE_ANIME…). Sin ella, la de siempre.
 
-    `descripcion` (la ruta del fichero con la descripción propia de la subida) añade `-df <ruta absoluta>`: Uploadrr-EMU
+    `descripcion` (la ruta del fichero con la descripción propia de la subida) añade `-df <ruta absoluta>`: Uploadrr
     la pone tras el tráiler y antes de las capturas y la firma.
 
     `sin_buscar_duplicados` añade `-sdc`: «Subir igualmente» de una subida que falló por duplicado. Es global.
@@ -311,7 +311,7 @@ def build_uploadrr_emu_command(
     release_type = tipo_de_subida(release_format, tracker)
     if release_type:
         cmd += ["-t", release_type]
-    # Un pack es una carpeta: sin -fd, Uploadrr-EMU cambia una carpeta con un
+    # Un pack es una carpeta: sin -fd, Uploadrr cambia una carpeta con un
     # solo vídeo por ese fichero y el torrent se llama como él, no como el release.
     if season is not None and season != "" and (episode is None or episode == ""):
         cmd.append("-fd")
@@ -338,7 +338,7 @@ def build_uploadrr_emu_command(
 
 
 def argv_variante(variante: Optional[str]) -> list[str]:
-    """`--variante <v>` para Uploadrr-EMU, o nada si es la categoría normal. Va con las banderas del ítem, como `-c`."""
+    """`--variante <v>` para Uploadrr, o nada si es la categoría normal. Va con las banderas del ítem, como `-c`."""
     return ["--variante", variante] if variante else []
 
 
@@ -350,7 +350,7 @@ def render_command_preview(command: list[str]) -> str:
 def redact_uploadrr_command(command: list[str], secrets: Optional[list[str]] = None) -> list[str]:
     """Return a redacted copy of an argv list.
 
-    Uploadrr-EMU never receives API keys as CLI args (they live only in its
+    Uploadrr never receives API keys as CLI args (they live only in its
     own config.yaml), so this is a defensive second layer in case a secret
     value ever leaks into an unrelated field (e.g. a torrent_name).
     """
@@ -376,7 +376,7 @@ def validate_uploadrr_emu_contract(
     python_path: str,
     uploadrr_script_path: str,
 ) -> dict:
-    """Validate all preconditions for building/using an Uploadrr-EMU command.
+    """Validate all preconditions for building/using an Uploadrr command.
 
     Never executes anything. Returns {"valid", "errors", "warnings"}.
     """
@@ -384,7 +384,7 @@ def validate_uploadrr_emu_contract(
     warnings: list[str] = []
 
     if not prepared_path:
-        errors.append("No hay una ruta preparada (prepared_path/applied_path) para Uploadrr-EMU.")
+        errors.append("No hay una ruta preparada (prepared_path/applied_path) para Uploadrr.")
     elif not path_within_allowed_roots(prepared_path, allowed_roots):
         errors.append(
             f"La ruta preparada está fuera de los allowed_roots configurados: {prepared_path}"
@@ -397,7 +397,7 @@ def validate_uploadrr_emu_contract(
         warnings.append("No hay tmdb_id asociado; el comando real no incluirá -tmdb.")
 
     if category not in VALID_CATEGORIES:
-        errors.append(f"category inválida para Uploadrr-EMU: {category!r} (debe ser movie|tv).")
+        errors.append(f"category inválida para Uploadrr: {category!r} (debe ser movie|tv).")
 
     if not resolution:
         warnings.append("No hay resolución configurada; el comando real no incluirá -res.")

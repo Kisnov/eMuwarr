@@ -1,6 +1,6 @@
-"""Los eventos JSON Lines de Uploadrr-EMU (`--eventos`): su traducción, el seguimiento del fichero y el camino real.
+"""Los eventos JSON Lines de Uploadrr (`--eventos`): su traducción, el seguimiento del fichero y el camino real.
 
-Las transcripciones `tests/fixtures/golden_uploadrr/*.jsonl` son las que emite Uploadrr-EMU; el resto lanza el
+Las transcripciones `tests/fixtures/golden_uploadrr/*.jsonl` son las que emite Uploadrr; el resto lanza el
 subproceso de verdad (`upload_execution`) contra tests/fixtures/fake_uploadrr_emu.py en modo guion.
 """
 from __future__ import annotations
@@ -411,7 +411,7 @@ def test_el_id_y_la_ficha_son_los_de_subido_no_los_del_texto(
 
 def test_sin_eventos_decide_el_texto_como_siempre(
         db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, guion_uploadrr):
-    """Un Uploadrr-EMU que trae el contrato pero no escribe eventos (fichero sin `inicio`): camino de texto."""
+    """Un Uploadrr que trae el contrato pero no escribe eventos (fichero sin `inicio`): camino de texto."""
     guion_uploadrr([{"out": "Step done: screenshots"}, {"out": "Step done: torrent"}, *TEXTO_BUENO])
     jid = _lanzar(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path)
     job = _terminal(db_conn, jid)
@@ -423,7 +423,7 @@ def test_sin_eventos_decide_el_texto_como_siempre(
 
 def test_sin_contrato_no_se_lanza(
         db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, guion_uploadrr):
-    # Sin el contrato tampoco hay --config: un Uploadrr-EMU así de viejo ya no se lanza (upload_execution/config.py).
+    # Sin el contrato tampoco hay --config: un Uploadrr así de viejo ya no se lanza (upload_execution/config.py).
     guion_uploadrr([{"out": "Step done: screenshots"}, *TEXTO_BUENO])
     jid = _lanzar(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, contrato=False)
     assert _esperar(lambda: get_upload_job(jid, conn=db_conn)["status"] == "failed")  # sin proceso que esperar
@@ -448,7 +448,7 @@ def test_muere_tras_subido_sin_resultado_conserva_el_torrent(
 
 def test_un_reinicio_tras_subido_deja_reenviar_a_qbittorrent(
         db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, guion_uploadrr):
-    """La app se reinicia mientras Uploadrr-EMU espera a qBittorrent: la fila ya tiene el id que pide «Reenviar»."""
+    """La app se reinicia mientras Uploadrr espera a qBittorrent: la fila ya tiene el id que pide «Reenviar»."""
     llegado, senal = tmp_path / "llegado", tmp_path / "sigue"
     guion_uploadrr([*HASTA_EL_POST, SUBIDO_G, {"touch": str(llegado)}, {"wait_for": str(senal)}, RESULTADO_OK])
     jid = _lanzar(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path)

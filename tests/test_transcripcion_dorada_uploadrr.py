@@ -1,8 +1,8 @@
-"""Transcripciones doradas: la salida real de una subida entera de Uploadrr-EMU, reproducida por los parsers de la app.
+"""Transcripciones doradas: la salida real de una subida entera de Uploadrr, reproducida por los parsers de la app.
 
-Cada `tests/fixtures/golden_uploadrr/*.txt` es el stdout capturado de Uploadrr-EMU contra su tracker falso. Las líneas
+Cada `tests/fixtures/golden_uploadrr/*.txt` es el stdout capturado de Uploadrr contra su tracker falso. Las líneas
 pasan por `parse_uploadrr_progress`, `subpaso_de_linea` y `classify_upload_result`, igual que en `upload_execution`.
-Si Uploadrr-EMU cambia una línea, la copia dorada se regenera allí y este test dice qué patrón de la app deja de verla.
+Si Uploadrr cambia una línea, la copia dorada se regenera allí y este test dice qué patrón de la app deja de verla.
 """
 from __future__ import annotations
 
@@ -15,9 +15,9 @@ from emuwarez_uploadrr.services.upload_result_parser import classify_upload_resu
 from emuwarez_uploadrr.services.uploadrr_progress import PHASE_KEY_ALIASES, RUNNING_DISPLAY_ORDER, parse_uploadrr_progress
 
 CARPETA = Path(__file__).parent / "fixtures" / "golden_uploadrr"
-UPLOADRR_EMU = Path(__file__).resolve().parents[1] / "uploadrr-emu"
+UPLOADRR_EMU = Path(__file__).resolve().parents[1] / "uploadrr"
 TRANSCRIPCIONES = sorted(CARPETA.glob("*.txt"))
-# Las de eventos (.jsonl) las prueba test_eventos_uploadrr.py; aquí solo se comprueba que son las de Uploadrr-EMU.
+# Las de eventos (.jsonl) las prueba test_eventos_uploadrr.py; aquí solo se comprueba que son las de Uploadrr.
 COPIAS = TRANSCRIPCIONES + sorted(CARPETA.glob("*.jsonl"))
 # Las que acaban en fallo (duplicado, exit 1) se prueban aparte: no llegan al torrent ni a la subida.
 FALLIDAS = [r for r in TRANSCRIPCIONES if "duplicado" in r.name]
@@ -30,7 +30,7 @@ def _lineas(ruta: Path) -> list[str]:
 
 @pytest.mark.skipif(bool(TRANSCRIPCIONES), reason="ya hay transcripciones")
 def test_hay_transcripciones_doradas():
-    pytest.skip("tests/fixtures/golden_uploadrr/ no tiene ningún .txt todavía (la transcripción real de Uploadrr-EMU)")
+    pytest.skip("tests/fixtures/golden_uploadrr/ no tiene ningún .txt todavía (la transcripción real de Uploadrr)")
 
 
 @pytest.mark.parametrize("ruta", FALLIDAS, ids=lambda r: r.name)
@@ -89,15 +89,15 @@ def test_se_ve_que_qbittorrent_lo_añadio(ruta):
 
 @pytest.mark.parametrize("ruta", COPIAS, ids=lambda r: r.name)
 def test_la_copia_dorada_es_la_de_uploadrr_emu(ruta):
-    """La copia es la misma que Uploadrr-EMU genera y guarda en su `tests/golden/`."""
+    """La copia es la misma que Uploadrr genera y guarda en su `tests/golden/`."""
     original = UPLOADRR_EMU / "tests" / "golden" / ruta.name
     assert ruta.read_bytes().replace(b"\r\n", b"\n") == original.read_bytes().replace(b"\r\n", b"\n"), (
-        f"{ruta.name} difiere de {original}: copia la de Uploadrr-EMU (la suya manda)")
+        f"{ruta.name} difiere de {original}: copia la de Uploadrr (la suya manda)")
 
 
 def test_el_contrato_de_eventos_es_el_de_uploadrr_emu():
-    """`tests/fixtures/contrato_eventos.json` es copia de `contrato_eventos.json` de Uploadrr-EMU (la suya manda)."""
+    """`tests/fixtures/contrato_eventos.json` es copia de `contrato_eventos.json` de Uploadrr (la suya manda)."""
     original = UPLOADRR_EMU / "contrato_eventos.json"
     copia = CARPETA.parent / "contrato_eventos.json"
     assert copia.read_bytes().replace(b"\r\n", b"\n") == original.read_bytes().replace(b"\r\n", b"\n"), (
-        f"{copia.name} difiere de {original}: copia la de Uploadrr-EMU")
+        f"{copia.name} difiere de {original}: copia la de Uploadrr")

@@ -7,17 +7,17 @@ nombre y decide en cuál estaba una subida y cuál toca rehacer.
     nomenclatura   comprobar el fichero y los requisitos, y poner el nombre de eMuwarez
     preparacion    pistas, título interno y enlace en la carpeta de subidas (lo caro)
     verificacion   comprobar de nuevo ya con el fichero final, y lanzar Uploadrr
-    subida         Uploadrr-EMU: capturas, torrent, qBittorrent y el tracker
+    subida         Uploadrr: capturas, torrent, qBittorrent y el tracker
 
 Un reintento crea siempre un trabajo nuevo. Si el anterior se paró cuando ya
 había terminado la preparación de los ficheros, el nuevo puede reutilizarla
 (upload_queue._motivo_no_reutilizable decide si sigue valiendo en disco) y lanza
-Uploadrr-EMU con `--resume`, que reutiliza las capturas y el torrent que dejó
+Uploadrr con `--resume`, que reutiliza las capturas y el torrent que dejó
 hechos. Si se paró antes, o se pide empezar de cero, rehace todo como siempre.
 
-Dentro del paso `subida`, Uploadrr-EMU dice qué va terminando con una línea fija
+Dentro del paso `subida`, Uploadrr dice qué va terminando con una línea fija
 por paso (`Step done: screenshots`, `Step done: torrent`) y la ficha del torrent
-(`Torrent URL:`) cierra la subida al tracker. Es el contrato con Uploadrr-EMU:
+(`Torrent URL:`) cierra la subida al tracker. Es el contrato con Uploadrr:
 se cambia en los dos repositorios a la vez.
 
 No importa nada del paquete: lo usan la cola y la API.
@@ -41,7 +41,7 @@ PASOS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (SUBIDA, "Subir con Uploadrr", ("config_staging", "running", "finalizing")),
 )
 
-# Lo que Uploadrr-EMU va dando por hecho dentro del paso `subida`, en orden: (clave, nombre que ve el usuario).
+# Lo que Uploadrr va dando por hecho dentro del paso `subida`, en orden: (clave, nombre que ve el usuario).
 # `screenshots` y `torrent` los dice él con `Step done: <clave>`; `tracker` es su línea `Torrent URL:`. El nombre de
 # `tracker` es el de eMuwarez; el de una subida a otro tracker lo pone subpasos_de_subida.
 SUBPASOS: tuple[tuple[str, str], ...] = (
@@ -72,7 +72,7 @@ def indice_de_fase(fase: Optional[str]) -> Optional[int]:
 
 
 def subpaso_de_linea(linea: str) -> Optional[str]:
-    """El subpaso (SUBPASOS) que una línea de la salida de Uploadrr-EMU da por terminado, o None."""
+    """El subpaso (SUBPASOS) que una línea de la salida de Uploadrr da por terminado, o None."""
     linea = (linea or "").strip()
     m = _LINEA_PASO_HECHO.match(linea)
     if m:
@@ -96,7 +96,7 @@ def subpasos_de_subida(status: Optional[str], crudo: Optional[str], tracker: str
     tracker de la subida («Subida a N.O.B.S»).
 
     Una subida completada los tiene todos hechos (exit 0 solo si se subió algo). Las demás,
-    los que Uploadrr-EMU dijo que terminó; sin ninguno apuntado (subidas de antes, o que
+    los que Uploadrr dijo que terminó; sin ninguno apuntado (subidas de antes, o que
     no llegaron a lanzarlo) no se enseña nada."""
     hechos = [c for c, _n in SUBPASOS] if status == "completed" else leer_subpasos(crudo)
     if not hechos:
@@ -106,7 +106,7 @@ def subpasos_de_subida(status: Optional[str], crudo: Optional[str], tracker: str
 
 
 def subpasos_que_reutilizaria(status: Optional[str], etapa_parada: Optional[str], crudo: Optional[str]) -> list[str]:
-    """Los nombres de lo que un reintento de esta subida no repetiría dentro de Uploadrr-EMU (capturas, torrent),
+    """Los nombres de lo que un reintento de esta subida no repetiría dentro de Uploadrr (capturas, torrent),
     o [] si el reintento no puede reanudar o no había nada hecho."""
     if reanudar_desde(status, etapa_parada) is None:
         return []
@@ -118,9 +118,9 @@ def subpasos_que_reutilizaria(status: Optional[str], etapa_parada: Optional[str]
 
 
 def uploadrr_puede_reanudar(status: Optional[str], etapa_parada: Optional[str], crudo: Optional[str]) -> bool:
-    """Si el reintento de esta subida puede lanzar Uploadrr-EMU con `--resume`.
+    """Si el reintento de esta subida puede lanzar Uploadrr con `--resume`.
 
-    El `tmp/<nombre>` de Uploadrr-EMU es del último trabajo que lo lanzó. Solo vale para unos ficheros preparados
+    El `tmp/<nombre>` de Uploadrr es del último trabajo que lo lanzó. Solo vale para unos ficheros preparados
     si fue el propio trabajo anterior quien lo lanzó (se paró dentro del paso `subida`): uno que falló antes, en la
     verificación, no lo tocó, y lo que haya ahí es de una preparación más vieja que quizá ya no es esta. Y con la
     ficha ya en eMuwarez no se reanuda nada: chocaría con el duplicado."""

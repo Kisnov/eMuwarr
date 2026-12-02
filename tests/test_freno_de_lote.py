@@ -2,7 +2,7 @@
 con el mismo motivo, las puntas del lote que esperan en la cola no se lanzan.
 
 Los fallos se provocan por el camino real: upload_queue._fail (la preparación) o _finalize_job_status +
-_notify_upload_failed (lo que hace la ejecución de Uploadrr-EMU), que es quien llama al freno.
+_notify_upload_failed (lo que hace la ejecución de Uploadrr), que es quien llama al freno.
 """
 from __future__ import annotations
 
@@ -188,7 +188,7 @@ def test_cinco_fallos_seguidos_paran_lo_que_espera_en_la_cola(db_conn, retiradas
 
 
 def test_el_fallo_de_uploadrr_tambien_cuenta(db_conn, retiradas):
-    """Lo que hace la ejecución al fallar Uploadrr-EMU: escribir el estado y después avisar."""
+    """Lo que hace la ejecución al fallar Uploadrr: escribir el estado y después avisar."""
     marcha, cola = _lote(db_conn, en_marcha=5, en_cola=1)
     for job in marcha:
         _finalize_job_status(job, "failed", stage="failed", finished_at=_ahora(), error_message=SISTEMICO)

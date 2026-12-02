@@ -258,16 +258,16 @@ def auth_headers(admin_token):
 
 @pytest.fixture
 def fake_uploadrr_emu_dir(tmp_path):
-    """A fake Uploadrr-EMU install directory for real-subprocess tests.
+    """A fake Uploadrr install directory for real-subprocess tests.
 
     <dir>/upload.py is a copy of tests/fixtures/fake_uploadrr_emu.py — a
-    test-only CLI that accepts the real Uploadrr-EMU flags, never touches
+    test-only CLI that accepts the real Uploadrr flags, never touches
     the network, and never uploads anything real (see that file's docstring).
     <dir>/data/config.yaml is a minimal placeholder config, the base of each upload's own
     config (Phase 10F), and <dir>/contrato_eventos.json the contract copy that announces
     --config and --eventos (the app does not launch a checkout without it).
 
-    Never points at a real Uploadrr-EMU installation.
+    Never points at a real Uploadrr installation.
     """
     uploadrr_dir = tmp_path / "FakeUploadrrEMU"
     uploadrr_dir.mkdir()
@@ -297,7 +297,7 @@ def fake_uploadrr_python_path():
 
 @pytest.fixture
 def guion_uploadrr(tmp_path, monkeypatch):
-    """Pone el guion del fake Uploadrr-EMU (ver tests/fixtures/fake_uploadrr_emu.py, FAKE_UPLOADRR_SCRIPT)."""
+    """Pone el guion del fake Uploadrr (ver tests/fixtures/fake_uploadrr_emu.py, FAKE_UPLOADRR_SCRIPT)."""
     def poner(pasos: list[dict]) -> None:
         ruta = tmp_path / "guion_uploadrr.json"
         ruta.write_text(json.dumps(pasos), encoding="utf-8")

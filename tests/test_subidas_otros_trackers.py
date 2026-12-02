@@ -91,7 +91,7 @@ def test_el_registro_del_config_nombra_el_tracker_de_la_subida(db_conn, tmp_path
     config.write_text("DEFAULT:\n  tmdb: ''\n", encoding="utf-8")
     jid = _job(db_conn, tracker)
     ue.preparar_config_de_la_subida(jid, str(tmp_path / "Uploadrr"), tmp_path / "subida.yaml")
-    preparado = [m for m in _logs(db_conn, jid) if m.startswith("Config de Uploadrr-EMU preparado")]
+    preparado = [m for m in _logs(db_conn, jid) if m.startswith("Config de Uploadrr preparado")]
     assert len(preparado) == 1 and bloque in preparado[0]
     otros = {"TRACKERS.EMU.api_key", "TRACKERS.NOBS.api_key", "TRACKERS.MNV.api_key"} - {bloque}
     assert not any(o in preparado[0] for o in otros)
@@ -100,7 +100,7 @@ def test_el_registro_del_config_nombra_el_tracker_de_la_subida(db_conn, tmp_path
 # --- 3. el seeding de cada trabajo es el de su propio torrent ----------------------------------------------------
 
 def _de(tracker_host, url, hash):
-    """El torrent que Uploadrr-EMU añade tras subir: mismo fichero y ruta, su anuncio y su comentario."""
+    """El torrent que Uploadrr añade tras subir: mismo fichero y ruta, su anuncio y su comentario."""
     t = torrent(FICHERO, hash=hash, tags="uploadrr")
     t["tracker"] = f"https://{tracker_host}/announce/CLAVE-DE-PASO"
     t["comment"] = f"Torrent descargado de algún sitio.\n{url}"

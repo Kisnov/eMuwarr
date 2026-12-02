@@ -10,7 +10,7 @@ const ETIQUETAS: Record<string, string> = {
   config_dir: 'Carpeta /config',
   database: 'Base de datos',
   frontend_dist: 'Interfaz web',
-  uploadrr_mount: 'Uploadrr-EMU',
+  uploadrr_mount: 'Uploadrr',
   allowed_roots: 'Rutas permitidas',
   required_secrets: 'Claves',
   arr_health_config: 'Radarr y Sonarr',

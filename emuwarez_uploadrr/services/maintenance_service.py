@@ -254,10 +254,10 @@ def podar_avisos_leidos(conn: sqlite3.Connection, dias: int, ahora: Optional[dat
 
 
 def podar_tmp_de_uploadrr(conn: sqlite3.Connection, dias: int, ahora: Optional[datetime] = None) -> int:
-    """Borra de la carpeta tmp de Uploadrr-EMU lo que dejó cada subida (capturas, BASE.torrent, descripción) cuando
+    """Borra de la carpeta tmp de Uploadrr lo que dejó cada subida (capturas, BASE.torrent, descripción) cuando
     nada de ello se toca desde hace `dias` y no es de una subida en marcha. Nadie más lo borraba. Un reintento o un
     reenvío a qBittorrent posterior lo vuelve a generar. Solo carpetas reales dentro de tmp: un enlace no se sigue."""
-    carpeta = get_runtime_settings(conn)["uploadrr_path"]  # sin el ajuste, el Uploadrr-EMU de la imagen
+    carpeta = get_runtime_settings(conn)["uploadrr_path"]  # sin el ajuste, el Uploadrr de la imagen
     corte = (ahora or datetime.now(timezone.utc)).timestamp() - dias * 86400
     en_marcha = {Path(ruta).name for fila in conn.execute(
         f"""SELECT path, prepared_path FROM upload_jobs
@@ -278,7 +278,7 @@ def podar_tmp_de_uploadrr(conn: sqlite3.Connection, dias: int, ahora: Optional[d
                 shutil.rmtree(entrada.path)
                 borradas += 1
         except OSError as exc:
-            logger.warning("No se pudo borrar una carpeta temporal de Uploadrr-EMU: %s", type(exc).__name__)
+            logger.warning("No se pudo borrar una carpeta temporal de Uploadrr: %s", type(exc).__name__)
     return borradas
 
 

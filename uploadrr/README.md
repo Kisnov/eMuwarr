@@ -1,10 +1,10 @@
-# Uploadrr-EMU
+# Uploadrr
 
 ![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
 [![Lint: ruff](https://img.shields.io/badge/lint-ruff-D7FF64?logo=ruff&logoColor=black)](https://docs.astral.sh/ruff/)
 [![Licencia: GPL-3.0](https://img.shields.io/badge/licencia-GPL--3.0-blue)](LICENSE)
 
-Derivado de [Uploadrr](https://codeberg.org/CvT/Uploadrr) y dedicado a subir a **eMuwarez**,
+Antes Uploadrr-EMU. Derivado de [Uploadrr](https://codeberg.org/CvT/Uploadrr) y dedicado a subir a **eMuwarez**,
 un tracker UNIT3D (clave `EMU`). Prepara la subida (mediainfo, capturas, descripción, `.torrent`), busca duplicados,
 sube y añade el torrent firmado a qBittorrent para sembrarlo.
 
@@ -12,10 +12,10 @@ Lo usa **[eMuwarr](../README.md)**, el servicio web autoalojado de este mismo re
 Radarr/Sonarr con eMuwarez y lanza este script sin intervención en cada subida. También se puede usar a mano desde la terminal.
 
 > [!NOTE]
-> Solo se mantiene la ruta de eMuwarez. Los demás trackers, la música y el contenido adulto vienen heredados de
-> Uploadrr y no se revisan ni se prueban.
+> Solo se mantiene la ruta de eMuwarez. Los demás trackers, la música y el contenido adulto vienen heredados del
+> Uploadrr original y no se revisan ni se prueban.
 
-## Qué cambia respecto a Uploadrr
+## Qué cambia respecto al Uploadrr original
 
 - **No sube a ciegas.** Si la búsqueda de duplicados falla (error de red, HTTP distinto de 200, redirección al login,
   respuesta mal formada), no se sube. La búsqueda recorre todas las páginas de resultados y trata 1080p y 1080i como
@@ -43,7 +43,7 @@ Radarr/Sonarr con eMuwarez y lanza este script sin intervención en cada subida.
 
 ```bash
 git clone https://github.com/Kisnov/eMuwarr.git
-cd eMuwarr/uploadrr-emu
+cd eMuwarr/uploadrr
 pip install -r requirements.txt
 ```
 
@@ -93,7 +93,7 @@ Para series, `-c tv` y además `-season S01` (y `-episode E01` si es un episodio
 
 `python upload.py --help` lista todas las opciones.
 
-**Pasos hechos:** al terminar las capturas y el `.torrent`, Uploadrr-EMU lo anota en `tmp/<nombre>/meta.json`
+**Pasos hechos:** al terminar las capturas y el `.torrent`, Uploadrr lo anota en `tmp/<nombre>/meta.json`
 (`pasos_hechos`) e imprime `Step done: screenshots` y `Step done: torrent`. Con `--resume` los pasos ya hechos se
 reutilizan (y se vuelven a imprimir); un `BASE.torrent` sin marca o que no se puede leer se rehace. La marca de
 «subido al tracker» sigue siendo `Torrent URL:`.

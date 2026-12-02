@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-# La línea fija que Uploadrr-EMU imprime al subir (src/trackers/UNIT3D.py): la ficha del torrent en eMuwarez.
+# La línea fija que Uploadrr imprime al subir (src/trackers/UNIT3D.py): la ficha del torrent en eMuwarez.
 TORRENT_URL_PATTERN = re.compile(r"^Torrent URL: (\S+)\s*$", re.MULTILINE)
 TORRENT_ID_IN_URL = re.compile(r"/torrents/(\d+)")
 
@@ -35,7 +35,7 @@ _RESUMEN_DE_PANEL = re.compile(r"^(?:Processed \d+ Unique Uploads|Successful Upl
 
 # Títulos de panel que no dicen nada: el resumen y el cierre genérico que acompaña a la causa real.
 _TITULOS_SIN_MOTIVO = {"Upload Summary", "Pre-upload checks failed"}
-# Lo que Uploadrr-EMU imprime al fallar: el rechazo del tracker y su detalle.
+# Lo que Uploadrr imprime al fallar: el rechazo del tracker y su detalle.
 _MARCAS_DE_RECHAZO = ("Upload failed:", "Error details:")
 _MARCAS_SUELTAS = ("Exact size match",)
 _DESPEDIDA = "see you soon"
@@ -86,7 +86,7 @@ def _motivos(lineas: list[str]) -> list[str]:
 
 
 def build_error_summary(stderr: str, stdout: str, exit_code: int | None) -> str | None:
-    """El motivo del fallo. Uploadrr-EMU acaba siempre con el marco del último panel y «see you soon»: se buscan las
+    """El motivo del fallo. Uploadrr acaba siempre con el marco del último panel y «see you soon»: se buscan las
     líneas que sí lo dicen por sus marcas y, sin ninguna, las últimas que no sean decoración. Redacted text expected."""
     salida = [ln for ln in (stdout or "").splitlines() if ln.strip()]
     errores = [ln for ln in (stderr or "").splitlines() if ln.strip()]
@@ -116,7 +116,7 @@ def texto_aviso_pack(temporada, episodios: list[str]) -> str:
 
 
 def season_pack_warning(text: str) -> str | None:
-    """Aviso en castellano si Uploadrr-EMU (mkbrr) vio un pack de temporada incompleto; None si no."""
+    """Aviso en castellano si Uploadrr (mkbrr) vio un pack de temporada incompleto; None si no."""
     m = SEASON_PACK_PATTERN.search(text or "")
     if not m:
         return None

@@ -3,9 +3,9 @@
 Self-hosted web app: FastAPI + SQLite backend (`emuwarez_uploadrr/`) and React + Vite + TypeScript frontend
 (`frontend/`, served as static files). It syncs Radarr/Sonarr, cross-checks eMuwarez (UNIT3D tracker,
 https://emu-warez.com) requests, renames to eMuwarez nomenclature, links files into an uploads folder and runs
-the upload with Uploadrr-EMU (`uploadrr-emu/`, copied into the image at `/opt/Uploadrr` and run as a subprocess). It
+the upload with Uploadrr (`uploadrr/`, copied into the image at `/opt/Uploadrr` and run as a subprocess). It
 came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that repo is no longer where it changes.
-`uploadrr-emu/CLAUDE.md` has its own rules (only the EMU path is maintained).
+`uploadrr/CLAUDE.md` has its own rules (only the EMU path is maintained).
 
 ## Workflow
 
@@ -41,9 +41,9 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
 - Backend: run the tests in Linux (hardlinks, mediainfo, mkvtoolnix), e.g. `python:3.12-slim` with
   `pip install -c constraints.txt -e ".[web,dev]"`, then `python -m pytest tests -q -p no:cacheprovider` (~5200 tests, ~7 min).
   On Windows, copy the tree into the container (`cp -r /src/. /w/`) rather than running on the bind mount.
-- Uploadrr-EMU: from `uploadrr-emu/`, `pip install -r requirements.txt pytest pytest-cov`, then
+- Uploadrr: from `uploadrr/`, `pip install -r requirements.txt pytest pytest-cov`, then
   `python -m pytest tests -q -p no:cacheprovider` (~580 tests; its `conftest.py` blocks network and subprocesses).
-  The root `pytest` only collects `tests/` (`testpaths`), and the root ruff skips `uploadrr-emu/`: its CI job checks
+  The root `pytest` only collects `tests/` (`testpaths`), and the root ruff skips `uploadrr/`: its CI job checks
   only `E9,F63,F7,F82`, because the inherited code does not pass `F` yet.
 - Frontend: `cd frontend && npm ci && npx tsc --noEmit && npm run lint && npx vitest run && npx vite build`.
 - Architecture guards: `test_una_sola_puerta_a_settings.py` (settings only through `services/settings.py`
@@ -54,10 +54,10 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   `tests/fixtures/mediainfo_informe_esperado.json`. For an intended change, regenerate it with
   `python -m tests.test_media_info_congelado --regenerar` and review the JSON diff.
 - CI (`.github/workflows/ci.yml`) runs pytest, ruff (`--select E9,F`: syntax errors and pyflakes, so no unused imports or variables),
-  the Uploadrr-EMU suite (job `uploadrr-emu`) and the frontend checks on every PR, and from
+  the Uploadrr suite (job `uploadrr`) and the frontend checks on every PR, and from
   `publicar.yml` before a release; it uploads coverage, test results and the frontend bundle size to Codecov
   (`codecov.yml`: the changed `emuwarez_uploadrr/` lines of a PR need 70 % coverage or `codecov/patch` fails; for
-  `uploadrr-emu/` it is informational, but its job fails below 55 % total, without the inherited code its `pyproject.toml` omits; the frontend is not measured; the total is informational;
+  `uploadrr/` it is informational, but its job fails below 55 % total, without the inherited code its `pyproject.toml` omits; the frontend is not measured; the total is informational;
   needs the `CODECOV_TOKEN` secret). On pushes to `dev` CI runs the backend only; `bundle.yml`
   only builds the frontend on each push that touches `frontend/` (~40 s) so PRs have a bundle size to compare against.
 - `imagen-pr.yml` builds `ghcr.io/kisnov/emuwarr:pr-<n>` (amd64) for PRs from this repo's branches; `etiquetas.yml` labels
@@ -99,16 +99,16 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   hold a write transaction across a network call: commit first (`tmdb_titles._resolve_title` does).
 - Upload pipeline: `upload_queue._run_queued_job` → `carpeta_subida` links the files into
   `UPLOADRR_UPLOADS_DIR` (default `/config/Uploadrr/uploads`) → `upload_execution.start_upload_job` →
-  Uploadrr-EMU subprocess. Uploadrr hands that same folder to qBittorrent as the save path, so qBittorrent
+  Uploadrr subprocess. Uploadrr hands that same folder to qBittorrent as the save path, so qBittorrent
   must see it at the same path. `_enlazar` hardlinks and falls back to a symlink across filesystems; keep the
   folder on the media's filesystem (e.g. under `/data`): a symlink only seeds if qBittorrent resolves its target.
-- Contract with Uploadrr-EMU, change both sides in the same PR: argv in `services/uploadrr_contract.py` (`--variante` only for a non-plain category of
+- Contract with Uploadrr, change both sides in the same PR: argv in `services/uploadrr_contract.py` (`--variante` only for a non-plain category of
   `services/reglas_tracker.py`, never for eMuwarez; below 720p it
-  adds `-avbc`, and Uploadrr-EMU puts its `AVISO_BAJA_CALIDAD` notice at the top of the description; a job's own
+  adds `-avbc`, and Uploadrr puts its `AVISO_BAJA_CALIDAD` notice at the top of the description; a job's own
   description (`upload_jobs.descripcion`, typed in the Resumen) goes as `-df config_uploadrr/<job>-descripcion.txt`,
   written before launch and deleted with the job's config; «Subir igualmente» (a retry of a job that failed as `duplicado`,
   whose `candidatos` are kept in `upload_jobs.duplicados_json`) sets `subir_igualmente` and launches with `-sdc`;
-  `test_contrato_uploadrr_real.py` parses the app's argv with the real `uploadrr-emu/src/args.py`);
+  `test_contrato_uploadrr_real.py` parses the app's argv with the real `uploadrr/src/args.py`);
   `config.yaml` keys set by `upload_execution/config.py` with `uploadrr_config.py` / `uploadrr_yaml.py` (among them the stock signature image, replaced by the current one, `AUTO.keep_quiet`, `SCREENS.use_oxipng`/`oxipng_level`, `DEFAULT.always_anon`
   and `TRACKERS.<X>.anon`, all `false`: only the `-a` flag makes an upload anonymous; NOBS/MNV also get `api_key`), on top of the user's
   `config.yaml`, go into the job's own file,
@@ -128,13 +128,13 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   tracker answered) sets and clears `upload_jobs.post_iniciado_at`: a job that ends with it and no `torrent_subido` has an
   uncertain result (`comun.resultado_incierto`), its retry and a new queued upload of that item to that tracker
   (`queue_upload_for_item` answers `status` "incierta"; a batch skips it) need `confirmar_incierta`, and Cancelar waits `ESPERA_ENVIO` s
-  for the answer first. Without `inicio` (old Uploadrr-EMU, unwritable path) the text path runs
+  for the answer first. Without `inicio` (old Uploadrr, unwritable path) the text path runs
   unchanged. The schema copy is `tests/fixtures/contrato_eventos.json`, with the golden `.jsonl` beside the `.txt` ones;
-  `test_transcripcion_dorada_uploadrr.py` compares both with the originals in `uploadrr-emu/` (those rule). Uploadrr-EMU exits 0 only if something was uploaded (any other code is a failed job), and after
-  a successful upload prints `Torrent URL: …`. Resuming: Uploadrr-EMU prints `Step done: screenshots` / `Step done: torrent` (plain `print`) and
+  `test_transcripcion_dorada_uploadrr.py` compares both with the originals in `uploadrr/` (those rule). Uploadrr exits 0 only if something was uploaded (any other code is a failed job), and after
+  a successful upload prints `Torrent URL: …`. Resuming: Uploadrr prints `Step done: screenshots` / `Step done: torrent` (plain `print`) and
   the app stores them (`upload_jobs.pasos_uploadrr_json`, with `Torrent URL:` as `tracker`); a retry that reuses the
-  previous job's prepared files, when that job itself launched Uploadrr-EMU, sets `reanuda_uploadrr` and launches with `--resume` (`subida_pasos.py`). Without
-  `--resume`, Uploadrr-EMU wipes its `tmp/<name>` first, so a re-prepared file never meets a stale `BASE.torrent`.
+  previous job's prepared files, when that job itself launched Uploadrr, sets `reanuda_uploadrr` and launches with `--resume` (`subida_pasos.py`). Without
+  `--resume`, Uploadrr wipes its `tmp/<name>` first, so a re-prepared file never meets a stale `BASE.torrent`.
   One job per tracker: `-tk` comes from `upload_jobs.tracker` (`services/trackers.py`, `uploadrr` field; `-avbc` only for EMU).
   `-a`/`-pr` come from the group's marks in that tracker (`opciones_tracker.py`: eMuwarez's are `upload.tags_*`, another
   tracker's `<prefijo>.tags_*`, which follow eMuwarez's until saved). A
@@ -143,27 +143,27 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   The nightly maintenance deletes a `tmp/<name>` nobody touched for `mantenimiento.dias_tmp` days (7) unless its job is
   running; `--resume` and `--solo-cliente` then start from nothing and regenerate it, except that a job reusing another
   tracker's preparation whose `BASE.torrent` is gone or not reusable (no `torrent` step in its meta.json) launches with `--base-desde <TK>:<id>` (`consultas.base_desde_para`):
-  Uploadrr-EMU builds it from that tracker's torrent (same pieces; `base_no_coincide` / `base_sin_torrent` otherwise).
+  Uploadrr builds it from that tracker's torrent (same pieces; `base_no_coincide` / `base_sin_torrent` otherwise).
   The screenshots survive that too: at the end of every job the app stores the hosted URLs of its `image_list` and the
   file's fingerprint as `upload_artifacts` (`captura`, `huella_capturas`; `upload_execution/capturas_alojadas.py`), and
-  such a job whose `tmp/<name>` is gone gets them back in a fresh `meta.json` before launch (Uploadrr-EMU skips entries
+  such a job whose `tmp/<name>` is gone gets them back in a fresh `meta.json` before launch (Uploadrr skips entries
   that already have a URL), only for the same fingerprint and hosts in the target's `Tracker.hosts_imagen` (a copy of
-  its `allowed_imghosts`, empty = any); otherwise Uploadrr-EMU makes them again.
+  its `allowed_imghosts`, empty = any); otherwise Uploadrr makes them again.
   «Subir también a…» (`services/subir_tambien.py`) creates those jobs for a completed upload to any tracker, to any other
   with a key, never its own (`copia_de_job_id`: same file and name or fail, no fingerprints needed for old uploads; a copy
   to eMuwarez gets its language rule at enqueue, since it skips the wizard) after checking qBittorrent has that torrent
   at 100 % with the uploads-folder file as `content_path` (`seeding_qbit.completo_en_qbit`).
   «Reenviar a qBittorrent» (`upload_execution/reenvio_qbit.py`) launches the same argv plus `--resume --solo-cliente <id>`:
-  Uploadrr-EMU only re-adds that torrent of the `-tk` tracker to qBittorrent, exits 0 only if it was added and never prints `Torrent URL:`.
+  Uploadrr only re-adds that torrent of the `-tk` tracker to qBittorrent, exits 0 only if it was added and never prints `Torrent URL:`.
   After a normal upload, a `cliente` event with reason `faltan_ficheros`/`error_ficheros` (qBittorrent took it but can't read
   the files; `ruta` says where it looks) fails the `qbittorrent_add` phase with `comun.mensaje_qbit_fallo`; the upload itself stays completed.
   eMuwarez hides every new upload until a moderator approves it (up to a day): `/api/torrents/<id>` is a 404 and the
   `uploader=` search leaves it out, so `mis_torrents.pendiente_de_moderacion` flags a completed, non-anonymous upload
   missing from a later «Tus subidas» read, without asking the tracker anything else.
-  The 30-calls-a-minute eMuwarez budget is shared by the server, the CLI and every Uploadrr-EMU: `_lanzar_uploadrr` sets
-  `LIMITADOR_DIR` (`CONFIG_DIR/limitador`), and `integrations/limitador_compartido.py` and `uploadrr-emu/src/utils/limitador.py`
+  The 30-calls-a-minute eMuwarez budget is shared by the server, the CLI and every Uploadrr: `_lanzar_uploadrr` sets
+  `LIMITADOR_DIR` (`CONFIG_DIR/limitador`), and `integrations/limitador_compartido.py` and `uploadrr/src/utils/limitador.py`
   must stay byte-identical (`test_limitador_compartido.py`); without `fcntl` or a usable directory each process counts alone.
-  Each tracker counts in its own file (`tracker` = its Uploadrr-EMU name: `emu.cliente(..., tracker="NOBS")`).
+  Each tracker counts in its own file (`tracker` = its Uploadrr name: `emu.cliente(..., tracker="NOBS")`).
 - The catalog sync (`services/emu_catalog.py`, button and weekly full task) reads eMuwarez and then, one after
   another, every other tracker with a key into `emu_catalog` under its `tracker`, each with its own key and API budget.
   One 1/hour and 1/day throttle covers the whole run; another tracker's failure goes to `error_otros` and doesn't undo
@@ -177,13 +177,13 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   torrent has is an improvement even at equal or worse quality). `emu_aportes` comes from it too (`_aportes`, at each
   catalog or library sync): non-empty only when the conclusion is a trump (or, for a season eMuwarez only has as
   loose episodes, when you have them all: the pack), so «Aportas», the Panel and requests agree with the card.
-- One UNIT3D client: every eMuwarez request, the app's (`emu.cliente`) and Uploadrr-EMU's (`Unit3d._cliente`), goes through
+- One UNIT3D client: every eMuwarez request, the app's (`emu.cliente`) and Uploadrr's (`Unit3d._cliente`), goes through
   `integrations/cliente_unit3d.py`. It builds URL and headers (`User-Agent: emuwarr/<version>`; `_lanzar_uploadrr` passes the
   version as `EMUWARR_VERSION`), sends the key only to the tracker's own origin and takes a slot in the limiter first. The key goes
   as `Authorization: Bearer` (the next UNIT3D only takes that); a 401/403 is retried once, with another slot, as `?api_token=`,
   unless it is a proxy's anti-bot challenge page (`tipo_de_respuesta`): the key can't get past it, and `emu.mensaje_de_rechazo`
   says so instead of blaming the key (401 key, 403 JSON permission or ratio, 403 HTML network block).
-  `uploadrr-emu/src/utils/cliente_unit3d.py` is a byte-identical copy (`test_cliente_unit3d.py`; stdlib only, Python 3.9).
+  `uploadrr/src/utils/cliente_unit3d.py` is a byte-identical copy (`test_cliente_unit3d.py`; stdlib only, Python 3.9).
 - TMDb keys travel in the URL query, and so do eMuwarez's on that retry. Never log or return a raw URL: use
   `integrations.base.url_sin_claves`.
 - Image: `ghcr.io/kisnov/emuwarr`, built only when a version is published. `publicar.yml` ("Publicar
@@ -195,7 +195,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   neutral public note. Every push to `dev` (except docs/`.md`-only) and `solo_prueba=true` build `:dev` from dev's tip only (no tests). The long-lived branch `multitracker` (Gabriel's multi-tracker work, `docs/PLAN.md`; its PRs target it, `dev` is merged into it, never rebased) builds `:multitracker` the same way and can never publish a version; `auto` only sees the one merge of it into `dev`, not its PRs, so publish that merge with `escala=minor`. `ref=<commit|branch|tag>` publishes that commit's version instead (no tests; the version commit and tag go to `release/vX.Y.Z`, to merge into dev afterwards; neither `main` nor `:dev` moves). `scripts/desplegar.sh` is
   the local fallback (no Actions minutes, no tests, amd64 only: a version published with it leaves `:latest` without
   arm64, so prefer `publicar.yml`, which builds amd64 and arm64 via QEMU) and pushes in the same order; `--solo-prueba` pushes only
-  `:dev`. It refuses a commit that is not in GitHub's `dev` (`--fuera-de-dev` to do it on purpose). The image copies `uploadrr-emu/` from the same commit (`.dockerignore` keeps out its tests and any local
+  `:dev`. It refuses a commit that is not in GitHub's `dev` (`--fuera-de-dev` to do it on purpose). The image copies `uploadrr/` from the same commit (`.dockerignore` keeps out its tests and any local
   `config.yaml` or cookies), so a feat/fix PR there counts towards a release like any other.
 - Version manifest: the Diagnóstico card compares the image's `APP_COMMIT` with `latest.json` in this repo's
   orphan branch `version` (never merge or delete it; until 1.4.0 it lived in `Kisnov/uploadrr-version`, now deleted, so those
@@ -204,10 +204,10 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   static JSON with no token, instead of asking GHCR's registry API (anonymous tokens weren't issued).
   `desplegar.sh` publishes it after `docker push` via `scripts/publicar_version.py --repo`; don't edit it by
   hand, run that script. The file is public: keep `--notas` neutral.
-- Image Python deps: `constraints.txt` pins the `web` extra and what it pulls (Uploadrr-EMU pins its own in its
+- Image Python deps: `constraints.txt` pins the `web` extra and what it pulls (Uploadrr pins its own in its
   `requirements.txt`); the Dockerfile and CI install with `-c constraints.txt`. Raising a minimum in the `web` extra
   means updating the pin too (`test_imagen_docker.py` checks they agree); the header of `constraints.txt` says how.
-- Uploadrr-EMU's state in the image: `/opt/Uploadrr/data` is real and refreshes with each image; only `config.yaml`,
+- Uploadrr's state in the image: `/opt/Uploadrr/data` is real and refreshes with each image; only `config.yaml`,
   `cookies/` and `tmp` are symlinks, baked at build into `/config/Uploadrr`. The entrypoint just
   creates the targets, and seeds `config.yaml` from the image's example the first time. Nothing under
   `/opt/Uploadrr` is writable except `data/` (1777), so don't make the entrypoint create links there.

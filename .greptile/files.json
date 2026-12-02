@@ -9,9 +9,9 @@
       "description": "Reglas de revisión del proyecto por ruta (path_instructions); son las mismas para Greptile"
     },
     {
-      "path": "uploadrr-emu/CLAUDE.md",
-      "description": "Reglas de Uploadrr-EMU: solo se mantiene el camino de eMuwarez",
-      "scope": ["uploadrr-emu/**"]
+      "path": "uploadrr/CLAUDE.md",
+      "description": "Reglas de Uploadrr: solo se mantiene el camino de eMuwarez",
+      "scope": ["uploadrr/**"]
     }
   ]
 }

@@ -7,7 +7,7 @@ Safety rules:
 - No eMuwarez request creation.
 - No torrent uploads.
 - test_uploadrr_connection() (Phase 10F) only checks filesystem paths — it
-  never executes Uploadrr-EMU, never reads config.yaml secrets, and never
+  never executes Uploadrr, never reads config.yaml secrets, and never
   spawns a subprocess.
 """
 from __future__ import annotations
@@ -394,8 +394,8 @@ def test_uploadrr_connection(
     if not details["config_yaml_found"]:
         return _ok(
             "uploadrr", status="connected_no_config",
-            message="Ruta y script de Uploadrr-EMU encontrados, pero config.yaml no existe todavía",
+            message="Ruta y script de Uploadrr encontrados, pero config.yaml no existe todavía",
             details=details,
         )
 
-    return _ok("uploadrr", message="Ruta, script y config.yaml de Uploadrr-EMU encontrados", details=details)
+    return _ok("uploadrr", message="Ruta, script y config.yaml de Uploadrr encontrados", details=details)

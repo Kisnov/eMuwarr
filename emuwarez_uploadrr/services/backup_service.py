@@ -47,7 +47,7 @@ _FUERA_DE_LA_COPIA = (
     ("Uploadrr", "uploads"), ("Uploadrr", "tmp"), ("config_uploadrr",), ("limitador",), ("plazas",),
     ("eventos_uploadrr",),
 )
-# Lo que solo va en la copia con secretos. El config.yaml de Uploadrr-EMU (y el
+# Lo que solo va en la copia con secretos. El config.yaml de Uploadrr (y el
 # config.yaml.bak que dejaron las versiones anteriores, también apartado como
 # config.yaml.migrado o si no se pudo migrar) pueden llevar claves de cualquier
 # tracker y con cualquier nombre: taparlas línea a línea no da garantías. Las cookies

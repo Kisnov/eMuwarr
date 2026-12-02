@@ -1,10 +1,10 @@
-"""El argv que arma la app, contra el parser de verdad de Uploadrr-EMU (`uploadrr-emu/src/args.py`).
+"""El argv que arma la app, contra el parser de verdad de Uploadrr (`uploadrr/src/args.py`).
 
-Las dos suites se prueban por separado: si la app pasa una opción que Uploadrr-EMU no conoce (o un valor fuera de
+Las dos suites se prueban por separado: si la app pasa una opción que Uploadrr no conoce (o un valor fuera de
 sus `choices`), upload.py aborta antes de empezar y cada subida falla, sin que ningún test de las dos lo vea.
 Aquí se carga su parser y se le pasan los comandos que de verdad sale de build_uploadrr_emu_command.
 
-Uploadrr-EMU vive en `uploadrr-emu/`, en este mismo repo: es lo que copia el Dockerfile.
+Uploadrr vive en `uploadrr/`, en este mismo repo: es lo que copia el Dockerfile.
 """
 from __future__ import annotations
 
@@ -24,12 +24,12 @@ from emuwarez_uploadrr.services.uploadrr_contract import (
     build_uploadrr_emu_command,
 )
 
-CARPETA_UPLOADRR = Path(__file__).resolve().parents[1] / "uploadrr-emu"
+CARPETA_UPLOADRR = Path(__file__).resolve().parents[1] / "uploadrr"
 
 
 @pytest.fixture(scope="module")
 def args_uploadrr():
-    """El módulo `src/args.py` real de Uploadrr-EMU."""
+    """El módulo `src/args.py` real de Uploadrr."""
     # src/args.py solo trae de su paquete la consola de Rich, que aquí no está instalada: el parser no la usa.
     sustitutos = {
         "src": types.ModuleType("src"),
@@ -53,7 +53,7 @@ def _parsear(parser: argparse.ArgumentParser, argv: list[str]) -> argparse.Names
     try:
         return parser.parse_args(argv)
     except SystemExit:
-        pytest.fail(f"Uploadrr-EMU rechaza este argv (mira el stderr capturado): {argv}")
+        pytest.fail(f"Uploadrr rechaza este argv (mira el stderr capturado): {argv}")
 
 
 def _cmd(**cambios) -> list[str]:
@@ -115,7 +115,7 @@ def test_el_flag_de_eventos_llega_como_global_con_la_ruta_absoluta(parser_upload
     for cambios in ({}, dict(solo_cliente="4242"), dict(category="tv", season=1, anonimo=True, reanudar=True)):
         argv = _cmd(prepared_path=str(archivo), eventos=destino, **cambios)
         items, globales = args_uploadrr.group_args_by_path(argv)
-        # Va con las banderas globales, no con las del ítem: si no, Uploadrr-EMU la rechaza con args_invalidos.
+        # Va con las banderas globales, no con las del ítem: si no, Uploadrr la rechaza con args_invalidos.
         assert items == [([], str(archivo.resolve()))] and "--eventos" in globales
         ns = parser_uploadrr.parse_args(globales)
         args_uploadrr.enforce_global_only(ns, is_global=True, parser=parser_uploadrr)
@@ -162,7 +162,7 @@ def test_subir_igualmente_llega_como_skip_dupe_check_global(parser_uploadrr, arg
     for cambios in ({}, dict(category="tv", season=1, reanudar=True, eventos=str(tmp_path / "7.jsonl"))):
         argv = _cmd(prepared_path=str(archivo), sin_buscar_duplicados=True, **cambios)
         items, globales = args_uploadrr.group_args_by_path(argv)
-        # Es global en Uploadrr-EMU (GLOBAL_ARGS): por ítem, la rechaza con args_invalidos.
+        # Es global en Uploadrr (GLOBAL_ARGS): por ítem, la rechaza con args_invalidos.
         assert items == [([], str(archivo.resolve()))]
         ns = parser_uploadrr.parse_args(globales)
         args_uploadrr.enforce_global_only(ns, is_global=True, parser=parser_uploadrr)
@@ -214,7 +214,7 @@ _BASE = {"manual_name": "Peli.2024.1080p.WEB-DL", "trackers": ["EMU"], "unattend
          ("aviso_baja_calidad", "solo_cliente")),
         (dict(tracker="MNV", solo_cliente="77"),
          {**_BASE, "trackers": ["MNV"], "category": "MOVIE", "resume": True, "solo_cliente": 77}, ("anon",)),
-        # «Subir también a…» sin el BASE.torrent de entonces: Uploadrr-EMU lo hace con el torrent de eMuwarez.
+        # «Subir también a…» sin el BASE.torrent de entonces: Uploadrr lo hace con el torrent de eMuwarez.
         (dict(tracker="NOBS", reanudar=True, base_desde="EMU:4242"),
          {**_BASE, "trackers": ["NOBS"], "category": "MOVIE", "resume": True, "base_desde": "EMU:4242"},
          ("aviso_baja_calidad", "solo_cliente")),
@@ -238,7 +238,7 @@ def test_el_comando_de_la_app_llega_a_la_meta_con_el_tipo_y_valor_que_espera_upl
 
 
 def test_cada_tracker_de_la_app_tiene_su_adaptador_en_uploadrr():
-    """El `-tk` de cada tracker (services/trackers.py) es un fichero de uploadrr-emu/src/trackers/: si no, Uploadrr-EMU
+    """El `-tk` de cada tracker (services/trackers.py) es un fichero de uploadrr/src/trackers/: si no, Uploadrr
     sale con sin_trackers."""
     from emuwarez_uploadrr.services.trackers import TRACKERS
     for tracker in TRACKERS.values():
@@ -246,7 +246,7 @@ def test_cada_tracker_de_la_app_tiene_su_adaptador_en_uploadrr():
 
 
 # La subida a otro tracker de punta a punta: la variante la eligen las normas de la app (reglas_tracker), llega a la
-# meta por el parser real y la tabla del tracker en Uploadrr-EMU (`data/trackers/<TK>.json`, la que lee
+# meta por el parser real y la tabla del tracker en Uploadrr (`data/trackers/<TK>.json`, la que lee
 # Unit3dConTabla.get_cat_id con el token <CATEGORÍA>_<VARIANTE>) la convierte en el id de categoría.
 @pytest.mark.parametrize("tracker, audio, anime, categoria, cat_id", [
     ("nobs", "spa / jpn", True, "movie", 4),     # anime a N.O.B.S: Anime (películas)

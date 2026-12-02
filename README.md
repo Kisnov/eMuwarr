@@ -28,7 +28,7 @@ que pide el tracker, sube el torrent y lo deja sembrando en qBittorrent. Todo de
 2. **Cruza** las tres cosas: qué tienes que no está en el tracker, y qué peticiones puedes cubrir (con su recompensa).
 3. **Prepara** la subida: genera el nombre con la nomenclatura de eMuwarez, revisa las pistas y enlaza los ficheros
    en una carpeta de subidas, sin tocar los nombres de tu biblioteca.
-4. **Sube** con [Uploadrr-EMU](uploadrr-emu/), que va dentro de la imagen: capturas,
+4. **Sube** con [Uploadrr](uploadrr/), que va dentro de la imagen: capturas,
    torrent, subida a cada tracker elegido y alta en qBittorrent, con el progreso en directo.
 
 Se suben ficheros MKV, MP4 y TS. Las imágenes de disco (ISO) todavía no: la comprobación de formato lo dice antes de
@@ -171,7 +171,7 @@ qBittorrent, «Reenviar a qBittorrent» lo vuelve a añadir sin subir nada.
   recompensa primero. La columna Autor está oculta salvo que la actives. Se sincronizan una vez al día, y «Rellenar
   petición» abre la petición con la URL del torrent ya copiada al acabar una subida.
 - **Subidas**: un asistente con pasos (contenido, nombre y pistas, **resumen**) comprueba el contenido, genera el nombre
-  (también para packs de temporada) y lanza Uploadrr-EMU. El resumen enseña lo que se sube (nombre, ficheros,
+  (también para packs de temporada) y lanza Uploadrr. El resumen enseña lo que se sube (nombre, ficheros,
   categoría, petición, pistas y tipo de copia), los trackers a los que va (una subida por tracker) y lo que ya hay
   en cada uno del mismo contenido, con si lo tuyo es mejor, igual o peor, antes de pulsar «Subir». Varias temporadas
   o varios capítulos elegidos en el asistente se suben en tanda, con «Subir todas» o «Subir todos». Opcionalmente renombra y reordena las pistas (cuatro modos; por defecto
@@ -302,7 +302,7 @@ docker compose -f docker-compose.example.yml build
 docker compose -f docker-compose.example.yml up -d
 ```
 
-> Uploadrr-EMU va empaquetado dentro de la imagen: no hay que montar ni configurar nada aparte para él. Su
+> Uploadrr va empaquetado dentro de la imagen: no hay que montar ni configurar nada aparte para él. Su
 > `config.yaml` y sus temporales persisten bajo el volumen `/config`.
 
 Sin minutos de CI, o para probar un commit, construye la imagen en tu equipo, guárdala y cárgala en el servidor, sin
@@ -317,10 +317,10 @@ docker load -i emuwarr-dev.tar.gz && docker compose up -d --pull never
 
 ## Uso sin Docker
 
-Necesita Python 3.12+, Node 26, `mediainfo`, `ffmpeg`, `mkvtoolnix` y las dependencias de Uploadrr-EMU
-(`pip install -r uploadrr-emu/requirements.txt`). Su ruta va en el ajuste `uploadrr.path`, por defecto `/opt/Uploadrr`:
-apúntalo a la carpeta `uploadrr-emu/`. Copia también `uploadrr-emu/data/backup/example_config.yaml` a
-`uploadrr-emu/data/config.yaml`: sin él, la primera subida falla.
+Necesita Python 3.12+, Node 26, `mediainfo`, `ffmpeg`, `mkvtoolnix` y las dependencias de Uploadrr
+(`pip install -r uploadrr/requirements.txt`). Su ruta va en el ajuste `uploadrr.path`, por defecto `/opt/Uploadrr`:
+apúntalo a la carpeta `uploadrr/`. Copia también `uploadrr/data/backup/example_config.yaml` a
+`uploadrr/data/config.yaml`: sin él, la primera subida falla.
 
 ```bash
 pip install -e ".[web]"
@@ -338,15 +338,15 @@ la nomenclatura, subir…): ver [`README_CLI_READY.md`](README_CLI_READY.md).
 pip install -e ".[web,dev]"
 python -m pytest tests -q -p no:cacheprovider
 
-# Uploadrr-EMU, desde su carpeta (su conftest corta la red y los subprocesos)
-(cd uploadrr-emu && pip install -r requirements.txt pytest pytest-cov && python -m pytest tests -q -p no:cacheprovider)
+# Uploadrr, desde su carpeta (su conftest corta la red y los subprocesos)
+(cd uploadrr && pip install -r requirements.txt pytest pytest-cov && python -m pytest tests -q -p no:cacheprovider)
 
 # Frontend
 cd frontend && npm ci && npx tsc --noEmit && npm run lint && npx vitest run && npx vite build
 ```
 
 En cada PR, el CI pasa las reglas graves de `ruff`, los tests del backend con una cobertura mínima del 78 %, los de
-Uploadrr-EMU y `tsc`, `eslint`, `vitest` y `vite build` del frontend. Sube a [Codecov](https://app.codecov.io/gh/Kisnov/eMuwarr) la
+Uploadrr y `tsc`, `eslint`, `vitest` y `vite build` del frontend. Sube a [Codecov](https://app.codecov.io/gh/Kisnov/eMuwarr) la
 cobertura, los resultados de los tests y el tamaño del bundle: las líneas nuevas o cambiadas de `emuwarez_uploadrr/`
 necesitan un 70 % de cobertura. El workflow *Bundle* sube el tamaño del bundle de cada push a `dev` que toca
 `frontend/`, para que los PR tengan con qué compararse. Un PR que solo toca `frontend/`, `docs/` o ficheros `.md`
@@ -355,14 +355,14 @@ limita los tests del backend a los que mencionan el frontend, sin mínimo de cob
 mantenedor publica un comentario nuevo con `@claude` en un issue, en un PR o en el código de un PR (no basta con
 mencionarlo en la descripción).
 
-Dependabot propone cada semana las versiones nuevas de pip (la app y `uploadrr-emu/`), npm, la imagen base del `Dockerfile` y las GitHub
+Dependabot propone cada semana las versiones nuevas de pip (la app y `uploadrr/`), npm, la imagen base del `Dockerfile` y las GitHub
 Actions, cuando llevan 7 días publicadas: las menores y los parches juntos en un PR por ecosistema, y cada versión
 mayor en el suyo. Las de seguridad no esperan esos 7 días: llegan en cuanto un aviso tiene versión corregida.
 *Fusionar Dependabot* fusiona solo los PR de parches y menores (salvo las de paquetes 0.x) cuando pasan todos sus
 checks; los mayores y los de la imagen base esperan a una revisión a mano.
 
 `CLAUDE.md` recoge las reglas de arquitectura y el
-contrato con Uploadrr-EMU (argumentos, claves de `config.yaml` y líneas de salida que se leen): si cambias uno de
+contrato con Uploadrr (argumentos, claves de `config.yaml` y líneas de salida que se leen): si cambias uno de
 los dos lados, cambia el otro en el mismo PR.
 
 ## Documentación
@@ -377,7 +377,7 @@ los dos lados, cambia el otro en el mismo PR.
 
 - Backend: Python (FastAPI) + SQLite.
 - Frontend: React + Vite + TypeScript, servido como estáticos por el backend.
-- Integraciones: Radarr, Sonarr, TMDb, eMuwarez, N.O.B.S y Milnueve (UNIT3D), Uploadrr-EMU, qBittorrent.
+- Integraciones: Radarr, Sonarr, TMDb, eMuwarez, N.O.B.S y Milnueve (UNIT3D), Uploadrr, qBittorrent.
 
 ## Reportar algo
 

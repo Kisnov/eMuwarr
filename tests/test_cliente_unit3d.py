@@ -1,4 +1,4 @@
-"""El cliente de la API de UNIT3D que comparten la app y Uploadrr-EMU (integrations/cliente_unit3d.py)."""
+"""El cliente de la API de UNIT3D que comparten la app y Uploadrr (integrations/cliente_unit3d.py)."""
 from __future__ import annotations
 
 import asyncio
@@ -12,7 +12,7 @@ import pytest
 from emuwarez_uploadrr.integrations import cliente_unit3d as cu
 
 RAIZ = Path(__file__).resolve().parents[1]
-COPIA_UPLOADRR = RAIZ / "uploadrr-emu" / "src" / "utils" / "cliente_unit3d.py"
+COPIA_UPLOADRR = RAIZ / "uploadrr" / "src" / "utils" / "cliente_unit3d.py"
 TRACKER = cu.Tracker(base_url="https://emu.test/", api_key=" CLAVE+/1 \n", user_agent=cu.user_agent("1.2.3"))
 
 
@@ -21,7 +21,7 @@ def _consulta(url: str) -> list[tuple[str, str]]:
 
 
 def test_la_copia_de_uploadrr_es_identica():
-    """Uploadrr-EMU no importa la app: lleva el mismo módulo, byte a byte."""
+    """Uploadrr no importa la app: lleva el mismo módulo, byte a byte."""
     assert COPIA_UPLOADRR.read_bytes() == Path(cu.__file__).read_bytes()
 
 

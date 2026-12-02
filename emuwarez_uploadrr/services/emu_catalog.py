@@ -342,7 +342,7 @@ def _match_src_rank(m: dict) -> int:
     return max(_src_rank(m.get("source")), _name_src_rank(m.get("name")))
 
 
-# Las palabras de HDR y Dolby Vision de un nombre (las de Uploadrr-EMU y HLG), también pegadas («HDR10+DV», «2160pDV»).
+# Las palabras de HDR y Dolby Vision de un nombre (las de Uploadrr y HLG), también pegadas («HDR10+DV», «2160pDV»).
 _HDR_RE = re.compile(r"(?<![a-z0-9])(?:\d{3,4}[pi])?(hdr10\+|hdr10plus|hdr10|hdr|pq10|hlg|dv|dovi)(?=[^a-z0-9]|$)", re.I)
 
 

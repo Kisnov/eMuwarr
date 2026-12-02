@@ -18,8 +18,8 @@ class Tracker:
     url: str              # origen fijo: si el tracker cambia de dominio, se cambia aquí
     plataforma: str       # "unit3d": habla con integrations/cliente_unit3d.py
     prefijo_ajustes: str  # espacio de nombres de sus ajustes: `emu` → emu.api_key, emu.username…
-    uploadrr: str         # su nombre en Uploadrr-EMU: `-tk`, TRACKERS.<uploadrr> y src/trackers/<uploadrr>.py
-    hosts_imagen: tuple[str, ...] = ()  # los `allowed_imghosts` de su clase en Uploadrr-EMU; vacío: cualquiera
+    uploadrr: str         # su nombre en Uploadrr: `-tk`, TRACKERS.<uploadrr> y src/trackers/<uploadrr>.py
+    hosts_imagen: tuple[str, ...] = ()  # los `allowed_imghosts` de su clase en Uploadrr; vacío: cualquiera
 
     def clave(self, nombre: str) -> str:
         """La clave en la tabla `settings` del ajuste `nombre` de este tracker: `api_key` → `emu.api_key`."""
@@ -49,7 +49,7 @@ def obtener(tracker_id: str) -> Tracker:
 
 
 def nombre_de(uploadrr: str) -> str:
-    """El nombre que ve el usuario del tracker con ese nombre en Uploadrr-EMU (EMU, NOBS, MNV); si no se conoce, el
+    """El nombre que ve el usuario del tracker con ese nombre en Uploadrr (EMU, NOBS, MNV); si no se conoce, el
     mismo código."""
     return next((t.nombre for t in TRACKERS.values() if t.uploadrr == uploadrr), uploadrr)
 

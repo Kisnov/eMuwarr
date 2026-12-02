@@ -1,6 +1,6 @@
-"""La tabla de ids de eMuwarez: una sola, `uploadrr-emu/data/trackers/EMU.json`, para la app y Uploadrr-EMU.
+"""La tabla de ids de eMuwarez: una sola, `uploadrr/data/trackers/EMU.json`, para la app y Uploadrr.
 
-Uploadrr-EMU envía con ella los ids de la subida; la app pone con ella el nombre a los ids de las peticiones.
+Uploadrr envía con ella los ids de la subida; la app pone con ella el nombre a los ids de las peticiones.
 """
 from __future__ import annotations
 
@@ -12,12 +12,12 @@ import pytest
 
 from emuwarez_uploadrr.integrations import emu
 
-CARPETA_UPLOADRR = Path(__file__).resolve().parents[1] / "uploadrr-emu"
+CARPETA_UPLOADRR = Path(__file__).resolve().parents[1] / "uploadrr"
 
 
 @pytest.fixture(scope="module")
 def ids_uploadrr():
-    """`src/utils/ids_tracker.py` de Uploadrr-EMU (solo stdlib), el que carga EMU.py."""
+    """`src/utils/ids_tracker.py` de Uploadrr (solo stdlib), el que carga EMU.py."""
     spec = importlib.util.spec_from_file_location("_uploadrr_ids_real", CARPETA_UPLOADRR / "src/utils/ids_tracker.py")
     modulo = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(modulo)
@@ -26,7 +26,7 @@ def ids_uploadrr():
 
 def test_la_app_y_uploadrr_leen_el_mismo_fichero(ids_uploadrr):
     assert emu.RUTA_IDS_EMU.resolve() == ids_uploadrr.ruta_ids("EMU").resolve()
-    tabla = ids_uploadrr.cargar_ids("EMU")  # la que Uploadrr-EMU da por buena
+    tabla = ids_uploadrr.cargar_ids("EMU")  # la que Uploadrr da por buena
     for seccion, etiquetas in (("categories", emu.EMU_CATEGORIAS), ("types", emu.EMU_TIPOS),
                                ("resolutions", emu.EMU_RESOLUCIONES)):
         assert etiquetas == {e["id"]: e["label"] for e in tabla[seccion] if "label" in e}

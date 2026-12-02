@@ -1,5 +1,5 @@
-"""El config de Uploadrr-EMU de cada subida (`--config`), la migración del config.yaml.bak y lo que pasa con un
-Uploadrr-EMU que no lo admite.
+"""El config de Uploadrr de cada subida (`--config`), la migración del config.yaml.bak y lo que pasa con un
+Uploadrr que no lo admite.
 
 Los `.yaml` de `fixtures/config_uploadrr_por_subida/` salieron del staging que había antes del fichero por subida
 (dev 05e505f4) y prueban que el contenido no cambió. Con REGENERAR_CONFIG_DORADA=1 el test del dorado los reescribe
@@ -236,7 +236,7 @@ def db_conn(isolated_db):
 
 
 def _contrato_sin_config(carpeta: Path) -> None:
-    """El contrato de un Uploadrr-EMU anterior a `--config`."""
+    """El contrato de un Uploadrr anterior a `--config`."""
     texto = CONTRATO.read_text(encoding="utf-8").replace('  "config": true,\n', "")
     assert '"config"' not in texto
     (carpeta / "contrato_eventos.json").write_text(texto, encoding="utf-8")
@@ -323,7 +323,7 @@ def test_con_un_uploadrr_que_no_lo_admite_la_subida_falla_sin_lanzarlo(db_conn, 
 
     assert job["error_message"] == str(ue.sin_config_por_subida(str(fake_uploadrr_emu_dir)))
     assert "es anterior a esta versión de eMuwarr" in job["error_message"]
-    assert not copia.exists()  # Uploadrr-EMU no llegó a ejecutarse
+    assert not copia.exists()  # Uploadrr no llegó a ejecutarse
     assert _bytes_de(fake_uploadrr_emu_dir) == usuario  # config.yaml intacto y sin .bak
     assert "config.yaml.bak" not in usuario and not (tmp_path / "config_uploadrr").exists()
 

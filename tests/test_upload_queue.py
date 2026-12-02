@@ -293,7 +293,7 @@ def test_un_capitulo_de_un_pack_en_otro_formato_falla_antes_de_preparar(db_conn,
 def test_run_queued_job_releases_concurrency_slot_on_early_failure(db_conn):
     """"Subidas en paralelo" full serialization: _run_queued_job now takes its
     concurrency slot before any preprocessing (not just around the real
-    Uploadrr-EMU subprocess like before) — a job that fails during that very
+    Uploadrr subprocess like before) — a job that fails during that very
     first integrity check (well before ever reaching start_upload_job) must
     still release it, or every failed queued job would permanently eat one
     slot and eventually deadlock the whole queue."""

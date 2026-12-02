@@ -179,14 +179,14 @@ else
     FAIL=$((FAIL + 1))
 fi
 
-# 7. Uploadrr-EMU bundled as an internal dependency (must be in the image)
+# 7. Uploadrr bundled as an internal dependency (must be in the image)
 echo ""
-echo "Uploadrr-EMU (dependencia interna):"
+echo "Uploadrr (dependencia interna):"
 if docker exec "$CONTAINER_NAME" test -f /opt/Uploadrr/upload.py 2>/dev/null; then
-    log_ok "Uploadrr-EMU está bundleado en /opt/Uploadrr"
+    log_ok "Uploadrr está bundleado en /opt/Uploadrr"
     PASS=$((PASS + 1))
 else
-    log_fail "Uploadrr-EMU NO está en la imagen (/opt/Uploadrr/upload.py falta)"
+    log_fail "Uploadrr NO está en la imagen (/opt/Uploadrr/upload.py falta)"
     FAIL=$((FAIL + 1))
 fi
 

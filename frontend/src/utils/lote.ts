@@ -190,7 +190,7 @@ export function expandirEntradas(
 
 /**
  * Los ids de las filas cuyo nombre final de torrent sale más de una vez en el lote. Dos copias con el mismo nombre
- * irían a la misma carpeta de Uploadrr-EMU y la segunda fallaría, así que se marcan las dos. Sin nombre no cuenta.
+ * irían a la misma carpeta de Uploadrr y la segunda fallaría, así que se marcan las dos. Sin nombre no cuenta.
  */
 export function nombresRepetidos(filas: readonly { id: number; nombre: string | null | undefined }[]): Set<number> {
   const porNombre = new Map<string, number[]>()

@@ -9,7 +9,7 @@ Config is stored in the app settings:
 - imghost.enabled : JSON ordered list of host ids the user enabled.
 - imghost.key.<id>: API key per host (only for needs_key hosts).
 
-URLs mirror the endpoints Uploadrr-EMU's own image uploaders use.
+URLs mirror the endpoints Uploadrr's own image uploaders use.
 """
 from __future__ import annotations
 
@@ -105,7 +105,7 @@ def set_config(conn: sqlite3.Connection, enabled: list[str], keys: Optional[dict
 #
 # Comprobado contra las APIs reales el 2026-08-01. imgbb autentica por el
 # parámetro ?key= (su API v1 no lee ninguna cabecera, ver el arreglo del fork
-# en Uploadrr-EMU 5b5bd47); el resto por la cabecera X-API-Key de Chevereto.
+# en Uploadrr 5b5bd47); el resto por la cabecera X-API-Key de Chevereto.
 _KEY_CHECK: dict[str, dict[str, str]] = {
     "imgbb":     {"url": "https://api.imgbb.com/1/upload", "auth": "query"},
     "lensdump":  {"url": "https://lensdump.com/api/1/upload", "auth": "header"},

@@ -1,7 +1,7 @@
 """Fase B del plan multitracker: una subida por tracker (eMuwarez, N.O.B.S, Milnueve), todas del mismo fichero preparado.
 
-Cada trabajo lleva su tracker (`upload_jobs.tracker`) y lanza Uploadrr-EMU con su `-tk`. La segunda subida del mismo
-contenido espera a que acabe la primera (comparten el fichero y el `tmp/<nombre>` de Uploadrr-EMU), reutiliza su
+Cada trabajo lleva su tracker (`upload_jobs.tracker`) y lanza Uploadrr con su `-tk`. La segunda subida del mismo
+contenido espera a que acabe la primera (comparten el fichero y el `tmp/<nombre>` de Uploadrr), reutiliza su
 preparación y lanza con `--resume` para no borrar capturas ni BASE.torrent.
 """
 from __future__ import annotations
@@ -279,7 +279,7 @@ def test_si_la_espera_falla_la_subida_queda_fallida_sin_tocar_la_plaza(db_conn, 
 
 
 # ---------------------------------------------------------------------------
-# La segunda reutiliza el fichero de la primera y reanuda Uploadrr-EMU
+# La segunda reutiliza el fichero de la primera y reanuda Uploadrr
 # ---------------------------------------------------------------------------
 
 @pytest.fixture

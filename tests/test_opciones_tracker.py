@@ -1,5 +1,5 @@
 """Anónimo y Personal release (services/opciones_tracker.py): por grupo en Configuración, cambiables por subida en el
-Resumen, y hasta Uploadrr-EMU como -a / -pr."""
+Resumen, y hasta Uploadrr como -a / -pr."""
 from __future__ import annotations
 
 import json
@@ -81,7 +81,7 @@ def test_otro_tracker_sigue_las_marcas_de_emuwarez_hasta_tener_las_suyas(db_conn
     assert ot.opciones_de_subida(db_conn, "MiGrupo", tracker="nobs")["anon"] is True
 
 
-# --- El comando de Uploadrr-EMU -----------------------------------------------------------------------------------
+# --- El comando de Uploadrr -----------------------------------------------------------------------------------
 
 def test_el_comando_lleva_a_y_pr_solo_si_toca():
     assert "-a" not in _cmd() and "-pr" not in _cmd()

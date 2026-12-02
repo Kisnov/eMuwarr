@@ -16,7 +16,7 @@ CONFIRMATION_TOKEN = "INICIAR_UPLOADRR"
 DELETE_CONFIRMATION_TOKEN = "BORRAR_SUBIDA"
 # Queda en los logs del job; al escribirla, append_upload_log marca `torrent_subido` para no borrar lo que siembra qBittorrent.
 QBIT_AÑADIDO = "qBittorrent: torrent añadido correctamente."
-# Lo que se le dice al usuario cuando el torrent no entra en qBittorrent (lo dicen igual el texto y los eventos de Uploadrr-EMU).
+# Lo que se le dice al usuario cuando el torrent no entra en qBittorrent (lo dicen igual el texto y los eventos de Uploadrr).
 QBIT_SIN_TORRENT_FIRMADO = (
     "qBittorrent: no se añadió ningún torrent porque no se pudo descargar el .torrent firmado "
     "desde eMuwarez justo después de subir (ver la línea \"Torrent upload succeeded, but failed to...\" más arriba). "
@@ -47,7 +47,7 @@ QBIT_REENVIO_SIN_TORRENT = ("qBittorrent: no se añadió el torrent porque no se
 
 def mensaje_qbit_fallo(motivo: str | None, *, reenvio: bool = False, nombre: str = "eMuwarez",
                        ruta: str | None = None) -> str:
-    """Lo que ve el usuario cuando Uploadrr-EMU dice (evento `cliente`, ok:false) por qué el torrent no entró en
+    """Lo que ve el usuario cuando Uploadrr dice (evento `cliente`, ok:false) por qué el torrent no entró en
     qBittorrent. En un reenvío (`reenvio`) no se ha subido nada: el .torrent se pide al tracker. `nombre`: el del
     tracker de la subida; `ruta`: donde qBittorrent busca los ficheros, si lo dice el evento."""
     if motivo in ("faltan_ficheros", "error_ficheros"):
@@ -173,7 +173,7 @@ def _get_setting(conn, key: str, default=None):
 
 def _collect_secrets(conn) -> list[str]:
     secrets = []
-    # Los dos de qBittorrent también: un error de conexión de Uploadrr-EMU escribe la URL de qui, clave incluida.
+    # Los dos de qBittorrent también: un error de conexión de Uploadrr escribe la URL de qui, clave incluida.
     # Las de los otros trackers (fase B) también se stagean en el config.yaml del hijo.
     for key in (*(t.clave("api_key") for t in TRACKERS.values()), "tmdb.api_key", "qbit.password", "qbit.qui_proxy_url"):
         val = get_setting_canonical(conn, key)
@@ -189,7 +189,7 @@ def _collect_secrets(conn) -> list[str]:
     return secrets + _claves_del_config_de_uploadrr(conn)
 
 
-# Una línea `clave: valor` del config.yaml de Uploadrr-EMU; el valor, escalar entre comillas, mapa en línea o sin comillas.
+# Una línea `clave: valor` del config.yaml de Uploadrr; el valor, escalar entre comillas, mapa en línea o sin comillas.
 _LINEA = re.compile(r"""^(\s*)([\w-]+)\s*:\s*('(?:[^']|'')*'|"(?:[^"\\]|\\.)*"|\{.*\}|.*?)\s*(?:\s#.*)?$""")
 _NOMBRE_DE_CLAVE = re.compile(r"api_?key|password|pass_?key|token|secret", re.IGNORECASE)
 # Los ejemplos del config (`EMU_API_KEY`, `FL_Password`, `password`, «found under https://…») no son claves.

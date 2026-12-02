@@ -1,6 +1,6 @@
 """Tests for tests/fixtures/fake_uploadrr_emu.py — Phase 10F.
 
-Verifies the fake Uploadrr-EMU CLI fixture behaves as a safe, deterministic
+Verifies the fake Uploadrr CLI fixture behaves as a safe, deterministic
 stand-in: accepts the real flag contract, never touches the network, and
 supports simulated failure/slowness for exercising cancel/timeout paths.
 """

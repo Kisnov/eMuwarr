@@ -1,4 +1,4 @@
-"""Arrancar la app con subidas a medias cuando el Uploadrr-EMU del arranque anterior sigue vivo.
+"""Arrancar la app con subidas a medias cuando el Uploadrr del arranque anterior sigue vivo.
 
 Los subprocesos van en su propia sesión: si la app muere de golpe (kill -9, OOM) no caen con ella. Lo que ya cubren
 test_upload_queue / test_subida_por_pasos (un trabajo por estado activo, sin subproceso) no se repite aquí.
@@ -29,7 +29,7 @@ def db_conn(isolated_db):
 
 @pytest.fixture
 def uploadrr_vivo():
-    """Un proceso en su propia sesión, como el Uploadrr-EMU que lanza la app; se mata al acabar."""
+    """Un proceso en su propia sesión, como el Uploadrr que lanza la app; se mata al acabar."""
     procesos = []
 
     def lanzar() -> int:
@@ -77,8 +77,8 @@ def test_si_el_torrent_ya_estaba_en_emuwarez_el_aviso_manda_a_reenviar_a_qbittor
 
 
 @pytest.mark.xfail(strict=True, reason=(
-    "A DECIDIR: al reconciliar, el Uploadrr-EMU del arranque anterior sigue vivo (sesión propia) y la subida se da por "
-    "fallida con «Puedes reintentar»; un reintento lanzaría un segundo Uploadrr-EMU sobre el mismo tmp/ y podría duplicar "
+    "A DECIDIR: al reconciliar, el Uploadrr del arranque anterior sigue vivo (sesión propia) y la subida se da por "
+    "fallida con «Puedes reintentar»; un reintento lanzaría un segundo Uploadrr sobre el mismo tmp/ y podría duplicar "
     "la subida. Nadie mira process_id al arrancar."))
 def test_reconciliar_no_deja_un_uploadrr_huerfano_vivo(db_conn, uploadrr_vivo):
     pid = uploadrr_vivo()

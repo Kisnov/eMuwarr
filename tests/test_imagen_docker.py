@@ -54,15 +54,15 @@ def test_dockerfile_npm_ci_sin_alternativa_y_nada_de_uploadrr_escribible():
 
 
 def test_uploadrr_emu_sale_de_este_repo_y_no_de_un_clon():
-    """La imagen lleva el uploadrr-emu/ del mismo commit: nada de clonarlo ni de pasarle su commit."""
-    assert "COPY uploadrr-emu/ /opt/Uploadrr/" in DOCKERFILE
+    """La imagen lleva el uploadrr/ del mismo commit: nada de clonarlo ni de pasarle su commit."""
+    assert "COPY uploadrr/ /opt/Uploadrr/" in DOCKERFILE
     assert "git clone" not in DOCKERFILE
     for fichero in [*WORKFLOWS.glob("*.yml"), RAIZ / "scripts" / "desplegar.sh"]:
         texto = fichero.read_text(encoding="utf-8")
         assert "UPLOADRR_COMMIT" not in texto and "Uploadrr-EMU.git" not in texto, fichero.name
     # Ni la configuración local de quien construye (claves, cookies) ni los tests entran en la imagen.
     ignorado = (RAIZ / ".dockerignore").read_text(encoding="utf-8").splitlines()
-    for patron in ("uploadrr-emu/data/config.yaml*", "uploadrr-emu/data/cookies/*", "uploadrr-emu/tests/"):
+    for patron in ("uploadrr/data/config.yaml*", "uploadrr/data/cookies/*", "uploadrr/tests/"):
         assert patron in ignorado
 
 
@@ -72,7 +72,7 @@ def test_la_tabla_de_ids_llega_a_la_imagen():
     from fnmatch import fnmatch
 
     ignorado = (RAIZ / ".dockerignore").read_text(encoding="utf-8").splitlines()
-    tabla = "uploadrr-emu/data/trackers/EMU.json"
+    tabla = "uploadrr/data/trackers/EMU.json"
     assert not [p for p in ignorado if p and not p.startswith(("#", "!")) and fnmatch(tabla, p.rstrip("/") + "*")]
     assert "/opt/Uploadrr/data/trackers" not in DOCKERFILE
 
@@ -139,7 +139,7 @@ def test_primer_arranque_crea_el_estado_y_siembra_el_config(tmp_path):
     for carpeta in ("data/cookies", "tmp", "uploads"):
         assert (estado / carpeta).is_dir()
     assert (estado / "data" / "config.yaml").read_text(encoding="utf-8") == "DEFAULT:\n  tmdb: ''\n"
-    # Lo que está en data/ lo ve Uploadrr-EMU a través de los enlaces; lo demás sigue siendo de la imagen.
+    # Lo que está en data/ lo ve Uploadrr a través de los enlaces; lo demás sigue siendo de la imagen.
     assert (uploadrr / "data" / "config.yaml").read_text(encoding="utf-8") == "DEFAULT:\n  tmdb: ''\n"
     assert not (estado / "data" / "services.json").exists()
 

@@ -25,7 +25,7 @@ web = [
     # integrations/http_cliente.py; también la usa el TestClient de los tests (extra dev).
     "httpx>=0.27.0",
     # Lee título, año y SxxEyy del nombre de los ficheros de la carpeta manual; la misma versión que fija
-    # uploadrr-emu/requirements.txt, que se instala en la misma imagen.
+    # uploadrr/requirements.txt, que se instala en la misma imagen.
     "guessit>=4.5.1",
 ]
 dev = [
@@ -46,10 +46,10 @@ version = {attr = "emuwarez_uploadrr.__version__"}
 [tool.setuptools.packages.find]
 include = ["emuwarez_uploadrr*"]
 
-# Los tests de la app. Los de Uploadrr-EMU se pasan desde uploadrr-emu/, con su propio conftest (job uploadrr-emu del CI).
+# Los tests de la app. Los de Uploadrr se pasan desde uploadrr/, con su propio conftest (job uploadrr del CI).
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
-# uploadrr-emu/ tiene sus propias reglas de ruff, en su job del CI.
+# uploadrr/ tiene sus propias reglas de ruff, en su job del CI.
 [tool.ruff]
-extend-exclude = ["uploadrr-emu"]
+extend-exclude = ["uploadrr"]

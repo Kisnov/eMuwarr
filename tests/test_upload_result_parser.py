@@ -8,7 +8,7 @@ from emuwarez_uploadrr.services.upload_result_parser import (
     torrent_id_from_url,
 )
 
-# La salida real de Uploadrr-EMU al subir (src/trackers/UNIT3D.py): la ficha del torrent va en una línea fija.
+# La salida real de Uploadrr al subir (src/trackers/UNIT3D.py): la ficha del torrent va en una línea fija.
 SALIDA_SUBIDA = """\
 Searching for existing torrents on EMU...
 No dupes found
@@ -19,7 +19,7 @@ Torrent uploaded successfully!
 Added to: /data/uploads/Peli
 """
 
-# Con cualquier fallo, Uploadrr-EMU acaba con el resumen y la despedida.
+# Con cualquier fallo, Uploadrr acaba con el resumen y la despedida.
 PIE_DE_FALLO = """\
 ╭───────────────────────── Upload Summary ─────────────────────────╮
 │ Processed 1 Unique Uploads                                       │
@@ -178,7 +178,7 @@ def test_api_token_in_output_not_in_result():
 
 
 # ---------------------------------------------------------------------------
-# Pack de temporada incompleto (aviso de mkbrr que imprime Uploadrr-EMU)
+# Pack de temporada incompleto (aviso de mkbrr que imprime Uploadrr)
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize(

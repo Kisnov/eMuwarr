@@ -78,12 +78,12 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: true
 
-  uploadrr-emu:
+  uploadrr:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
       run:
-        working-directory: uploadrr-emu
+        working-directory: uploadrr
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -92,7 +92,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: uploadrr-emu/requirements.txt
+          cache-dependency-path: uploadrr/requirements.txt
       - run: pip install -r requirements.txt ruff==0.17.3 pytest==9.2.0 pytest-cov==7.1.0
       # Solo lo que rompe en ejecución: el código heredado aún no pasa las reglas de la app (E9,F).
       - run: ruff check --select E9,F63,F7,F82 --output-format github .
@@ -105,9 +105,9 @@ jobs:
         timeout-minutes: 5
         continue-on-error: true
         with:
-          files: uploadrr-emu/coverage.xml
+          files: uploadrr/coverage.xml
           disable_search: true
-          flags: uploadrr-emu
+          flags: uploadrr
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: true
 

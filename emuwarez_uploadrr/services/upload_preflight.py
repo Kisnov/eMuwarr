@@ -78,8 +78,8 @@ def validate_upload_preconditions(library_item: dict, proposal: dict | None = No
                 config_path = default_uploadrr_config_path(uploadrr_path)
                 if not config_path.exists():
                     warnings.append(
-                        f"config.yaml de Uploadrr-EMU no encontrado en {config_path}; "
-                        "Uploadrr-EMU no podrá arrancar."
+                        f"config.yaml de Uploadrr no encontrado en {config_path}; "
+                        "Uploadrr no podrá arrancar."
                     )
 
         errors += errores_de_claves(conn, tracker)
@@ -105,7 +105,7 @@ def errores_de_claves(conn, tracker: str = trackers.POR_DEFECTO) -> list[str]:
 
 
 def formato_de_subida(library_item: dict, proposal: dict | None) -> str | None:
-    """El mismo formato que lleva el nombre del release (`-t` en Uploadrr-EMU)."""
+    """El mismo formato que lleva el nombre del release (`-t` en Uploadrr)."""
     return (proposal or {}).get("source") or library_item.get("release_format") or library_item.get("source")
 
 
@@ -125,7 +125,7 @@ def build_uploadrr_command_preview(
     `variante`: la categoría que le toca en ese tracker (services/reglas_tracker.py, la calcula quien llama), el
     `--variante`. Nunca para eMuwarez. Se guarda con el comando, que es lo que lee la ejecución.
 
-    For runtime_type=uploadrr_emu (the default), builds the real Uploadrr-EMU
+    For runtime_type=uploadrr_emu (the default), builds the real Uploadrr
     argv (-tk/-mt/-tmdb/-ua/-c/-res) via uploadrr_contract.py and validates it
     against the contract (allowed_roots, python_path, script path). The
     result always has can_execute=False / safe_to_execute=False in this
@@ -137,9 +137,9 @@ def build_uploadrr_command_preview(
         runtime = get_runtime_settings(conn)
         runtime_type = runtime["runtime_type"]
 
-        # Uploadrr-EMU's -mt/--manual-title is NOT just a display label — its
+        # Uploadrr's -mt/--manual-title is NOT just a display label — its
         # own argparse help says "Override generated name", and UNIT3D.py
-        # confirms it wins outright over anything Uploadrr-EMU would
+        # confirms it wins outright over anything Uploadrr would
         # otherwise generate (src/trackers/UNIT3D.py: "manual_name > edit_name
         # > meta['name']"). proposed_title is only the bare title ("Chappie"),
         # never meant to stand alone as the whole release name — using it

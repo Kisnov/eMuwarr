@@ -1,5 +1,5 @@
 # El total solo informa (su mínimo lo pone pytest en el CI); las líneas nuevas o cambiadas de emuwarez_uploadrr/ deben
-# llevar tests. En uploadrr-emu/ el parche solo informa. El frontend no se mide.
+# llevar tests. En uploadrr/ el parche solo informa. El frontend no se mide.
 coverage:
   status:
     project:
@@ -9,14 +9,14 @@ coverage:
       default:
         target: 70%
         paths: ["emuwarez_uploadrr/"]
-      uploadrr-emu:
+      uploadrr:
         informational: true
-        paths: ["uploadrr-emu/"]
-# El job uploadrr-emu mide desde su carpeta: src/... es uploadrr-emu/src/...
-# Lo heredado que no se mide se omite en uploadrr-emu/pyproject.toml ([tool.coverage.run]), no aquí.
+        paths: ["uploadrr/"]
+# El job uploadrr mide desde su carpeta: src/... es uploadrr/src/...
+# Lo heredado que no se mide se omite en uploadrr/pyproject.toml ([tool.coverage.run]), no aquí.
 fixes:
-  - "^src/::uploadrr-emu/src/"
-# El backend tarda ~12 min y uploadrr-emu ~2: sin carryforward, mientras falta un informe el total cuenta solo el
+  - "^src/::uploadrr/src/"
+# El backend tarda ~12 min y uploadrr ~2: sin carryforward, mientras falta un informe el total cuenta solo el
 # otro (un 56 % en vez del 80 %). Con él, el flag que aún no ha subido (o que no corre, como el backend en un PR que
 # solo toca el frontend) conserva la cobertura de la base.
 flag_management:

@@ -1,7 +1,7 @@
-"""Los eventos JSON Lines de Uploadrr-EMU (`--eventos RUTA`): detectar si los admite, seguir el fichero y traducirlos.
+"""Los eventos JSON Lines de Uploadrr (`--eventos RUTA`): detectar si los admite, seguir el fichero y traducirlos.
 
 Con eventos, ellos deciden fases, pasos y resultado de la subida; el texto de stdout solo se registra. El esquema es
-`contrato_eventos.json` (la copia de la app en `tests/fixtures/`; la de verdad vive en Uploadrr-EMU).
+`contrato_eventos.json` (la copia de la app en `tests/fixtures/`; la de verdad vive en Uploadrr).
 
 No escribe en la base: `EstadoEventos.aplicar` devuelve lo que hay que escribir y `upload_execution` lo escribe.
 Nada de aquí lanza hacia el trabajo: lo que no se entiende (línea rota, evento o código de una versión más nueva)
@@ -28,7 +28,7 @@ VERSIONES_CONOCIDAS = (1,)
 
 
 def _contrato(carpeta_uploadrr: str | os.PathLike | None) -> dict:
-    """El `contrato_eventos.json` del checkout de Uploadrr-EMU si su versión es una que la app conoce; si no, {}."""
+    """El `contrato_eventos.json` del checkout de Uploadrr si su versión es una que la app conoce; si no, {}."""
     if not carpeta_uploadrr:
         return {}
     try:
@@ -40,7 +40,7 @@ def _contrato(carpeta_uploadrr: str | os.PathLike | None) -> dict:
 
 
 def admite_eventos(carpeta_uploadrr: str | os.PathLike | None) -> bool:
-    """Si el checkout de Uploadrr-EMU trae `contrato_eventos.json` con una versión que la app conoce."""
+    """Si el checkout de Uploadrr trae `contrato_eventos.json` con una versión que la app conoce."""
     return bool(_contrato(carpeta_uploadrr))
 
 
@@ -50,7 +50,7 @@ def admite_config(carpeta_uploadrr: str | os.PathLike | None) -> bool:
 
 
 def ruta_eventos(job_id: int, *, reenvio: bool = False) -> Path:
-    """El fichero de eventos de este trabajo, junto a la base (el proceso de Uploadrr-EMU lo escribe con el mismo usuario).
+    """El fichero de eventos de este trabajo, junto a la base (el proceso de Uploadrr lo escribe con el mismo usuario).
     Un trabajo nuevo por intento; el reenvío a qBittorrent repite el mismo, por eso lleva su propio nombre."""
     return db_path().parent / "eventos_uploadrr" / f"{job_id}{'-reenvio' if reenvio else ''}.jsonl"
 
@@ -62,7 +62,7 @@ def preparar_fichero(ruta: str | os.PathLike) -> bool:
         Path(ruta).write_bytes(b"")
         return True
     except OSError as exc:
-        logger.warning("No se puede preparar el fichero de eventos de Uploadrr-EMU: %s", type(exc).__name__)
+        logger.warning("No se puede preparar el fichero de eventos de Uploadrr: %s", type(exc).__name__)
         return False
 
 
@@ -71,7 +71,7 @@ def borrar_fichero(ruta: str | os.PathLike | None) -> None:
         try:
             Path(ruta).unlink(missing_ok=True)
         except OSError:
-            logger.warning("No se pudo borrar el fichero de eventos de Uploadrr-EMU")
+            logger.warning("No se pudo borrar el fichero de eventos de Uploadrr")
 
 
 def barrer_eventos() -> int:
@@ -91,10 +91,10 @@ def barrer_eventos() -> int:
 
 
 def _una_vez(avisados: set[str], clave: str, texto: str) -> None:
-    """Avisa en el log una sola vez por clave: un Uploadrr-EMU más nuevo repetiría el aviso en cada línea."""
+    """Avisa en el log una sola vez por clave: un Uploadrr más nuevo repetiría el aviso en cada línea."""
     if clave not in avisados:
         avisados.add(clave)
-        logger.warning("Eventos de Uploadrr-EMU: %s", texto)
+        logger.warning("Eventos de Uploadrr: %s", texto)
 
 
 # (fase, estado) de un evento `fase` -> (clave cruda de uploadrr_progress, pct) que ya entiende advance_running_phase.
@@ -125,14 +125,14 @@ MOTIVOS_CLIENTE: dict[str, str] = {
     "no_aceptado": "qBittorrent no aceptó el torrent",
     "no_parado": "no se pudo dejar el torrent parado",
     "no_arrancado": "no se pudo arrancar el torrent",
-    "no_confirmado": "Uploadrr-EMU no pudo confirmar que se añadiera",
+    "no_confirmado": "Uploadrr no pudo confirmar que se añadiera",
     "no_seed": "no hay nada que sembrar",
     "sin_torrent": "no se pudo descargar el .torrent firmado desde eMuwarez",
     "no_visible": "eMuwarez no enseña el torrent: estará pendiente de moderación (o lo han retirado)",
-    "sin_cliente": "Uploadrr-EMU no tiene cliente de torrents configurado",
-    "solo_cliente_no_qbit": "el cliente de Uploadrr-EMU no es qBittorrent",
+    "sin_cliente": "Uploadrr no tiene cliente de torrents configurado",
+    "solo_cliente_no_qbit": "el cliente de Uploadrr no es qBittorrent",
     "cliente_no_soportado": "el cliente de torrents no está soportado",
-    "sin_emu": "Uploadrr-EMU no tiene ese tracker configurado",
+    "sin_emu": "Uploadrr no tiene ese tracker configurado",
     "no_coincide": "el .torrent de eMuwarez no coincide con los ficheros",
     "error": "error al hablar con qBittorrent",
     "faltan_ficheros": "qBittorrent no encuentra los ficheros",
@@ -148,22 +148,22 @@ MENSAJES_RESULTADO: dict[str, str] = {
     "tmdb": "No se encontró en TMDb (TMDb ID not found)",
     "sin_video": "No hay ningún vídeo en la ruta preparada",
     "cliente_fallido": "No se pudo añadir el torrent a qBittorrent",
-    "excepcion": "Error inesperado de Uploadrr-EMU",
+    "excepcion": "Error inesperado de Uploadrr",
     "grupo_prohibido": "Grupo vetado en eMuwarez (Banned group on EMU)",
     "contenido_prohibido": "Contenido vetado en eMuwarez (Banned content on EMU)",
-    "tracker_invalido": "Uploadrr-EMU no reconoce el tracker",
-    "checks_fallidos": "Uploadrr-EMU no pasó las comprobaciones previas",
-    "cancelado": "Uploadrr-EMU canceló la subida",
-    "torrent_viejo": "El .torrent que había en el tmp de Uploadrr-EMU es de otra versión del fichero",
-    "tmp_sucio": "Uploadrr-EMU no pudo limpiar su carpeta tmp",
-    "error_prep": "Falló la preparación de la subida en Uploadrr-EMU",
-    "args_invalidos": "Uploadrr-EMU rechazó los argumentos de la subida",
-    "salida_inesperada": "Uploadrr-EMU salió con error sin explicar por qué",
-    "sin_rutas": "Uploadrr-EMU no recibió ninguna ruta que subir",
-    "sin_trackers": "Uploadrr-EMU no tiene ningún tracker válido",
-    "sin_config": "Uploadrr-EMU no encuentra su config.yaml",
-    "config_invalida": "El config.yaml de Uploadrr-EMU no es válido",
-    "interrumpido": "Uploadrr-EMU fue interrumpido",
+    "tracker_invalido": "Uploadrr no reconoce el tracker",
+    "checks_fallidos": "Uploadrr no pasó las comprobaciones previas",
+    "cancelado": "Uploadrr canceló la subida",
+    "torrent_viejo": "El .torrent que había en el tmp de Uploadrr es de otra versión del fichero",
+    "tmp_sucio": "Uploadrr no pudo limpiar su carpeta tmp",
+    "error_prep": "Falló la preparación de la subida en Uploadrr",
+    "args_invalidos": "Uploadrr rechazó los argumentos de la subida",
+    "salida_inesperada": "Uploadrr salió con error sin explicar por qué",
+    "sin_rutas": "Uploadrr no recibió ninguna ruta que subir",
+    "sin_trackers": "Uploadrr no tiene ningún tracker válido",
+    "sin_config": "Uploadrr no encuentra su config.yaml",
+    "config_invalida": "El config.yaml de Uploadrr no es válido",
+    "interrumpido": "Uploadrr fue interrumpido",
     "tipo_desconocido": "eMuwarez no tiene el tipo de esta copia (Unknown type on EMU)",
     "base_sin_torrent": "No se pudo bajar el torrent del otro tracker para hacer el de esta subida con las mismas piezas",
     "base_no_coincide": "El torrent del otro tracker no coincide con el fichero de la carpeta de subidas: no se sube "
@@ -226,7 +226,7 @@ class EstadoEventos:
             if ev["ok"]:
                 return [("qbit_ok", ev.get("ya_estaba") is True)]
             motivo, ruta = ev.get("motivo"), ev.get("ruta")
-            # Sin cliente configurado Uploadrr-EMU no intentó nada: como con el texto, no cuenta como fallo de qBittorrent.
+            # Sin cliente configurado Uploadrr no intentó nada: como con el texto, no cuenta como fallo de qBittorrent.
             return [] if motivo == "sin_cliente" else [("qbit_fallo", motivo, ruta if isinstance(ruta, str) else None)]
         if nombre == "aviso":
             if ev.get("codigo") == "pack_incompleto" and isinstance(ev.get("datos"), dict):
@@ -263,10 +263,10 @@ def del_tracker(texto: str, nombre: str = EMU.nombre, tk: str = "") -> str:
 
 
 def mensaje_de_fallo(resultado: dict, nombre: str = EMU.nombre, tk: str = "") -> str:
-    """El texto de un `resultado` con ok:false: el de su código y, si Uploadrr-EMU dio `detalle`, ese detalle.
+    """El texto de un `resultado` con ok:false: el de su código y, si Uploadrr dio `detalle`, ese detalle.
     `nombre` y `tk`: los del tracker de la subida (del_tracker)."""
     codigo = resultado.get("codigo")
-    texto = del_tracker(MENSAJES_RESULTADO.get(codigo) or f"Uploadrr-EMU terminó con el resultado «{codigo}»",
+    texto = del_tracker(MENSAJES_RESULTADO.get(codigo) or f"Uploadrr terminó con el resultado «{codigo}»",
                         nombre, tk)
     detalle = resultado.get("detalle")
     if isinstance(detalle, str) and detalle.strip() and detalle.strip() not in texto:
@@ -304,13 +304,13 @@ def clasificar_con_eventos(estado: EstadoEventos, returncode: int | None, nombre
     salida = f"exit code {returncode}"
     if r is None:
         # El proceso murió a mitad (o no pudo decir cómo acabó): sin resultado no se sabe si se subió.
-        error = (f"Uploadrr-EMU terminó con {salida} sin dar un resultado: no se sabe si la subida llegó a hacerse."
+        error = (f"Uploadrr terminó con {salida} sin dar un resultado: no se sabe si la subida llegó a hacerse."
                  if returncode == 0 else
-                 f"Uploadrr-EMU murió a mitad de la subida ({salida}) sin dar un resultado.")
+                 f"Uploadrr murió a mitad de la subida ({salida}) sin dar un resultado.")
     elif r["ok"] and returncode == 0:
         error = None
     elif r["ok"]:
-        error = f"Uploadrr-EMU dijo que la subida fue bien, pero salió con {salida}: se da por fallida."
+        error = f"Uploadrr dijo que la subida fue bien, pero salió con {salida}: se da por fallida."
     else:
         error = mensaje_de_fallo(r, nombre, tk)
         if returncode != 0:
@@ -385,7 +385,7 @@ class SeguidorEventos:
         try:
             self._al_evento(ev)
         except Exception:
-            logger.exception("Eventos de Uploadrr-EMU: no se pudo aplicar el evento %r", ev.get("ev"))
+            logger.exception("Eventos de Uploadrr: no se pudo aplicar el evento %r", ev.get("ev"))
 
 
 __all__ = [

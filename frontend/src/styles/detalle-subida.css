@@ -254,7 +254,7 @@ a.btn.dsub-sin-subrayado { text-decoration: none; }
 }
 
 /* Pasos con nombre de la subida: un recorrido de cuatro paradas. La marca de cada paso lleva símbolo y color, y el
-   nombre dice lo mismo con texto; los subpasos de Uploadrr-EMU cuelgan del paso que los hace. */
+   nombre dice lo mismo con texto; los subpasos de Uploadrr cuelgan del paso que los hace. */
 .dsub-pasos {
   /* Siempre en una sola fila: el hilo de cada paso apunta al anterior, y en una segunda fila apuntaría fuera. */
   display: grid;

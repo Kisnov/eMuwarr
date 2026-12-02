@@ -1,7 +1,7 @@
 {
   "version": 1,
   "tracker": "MNV",
-  "description": "Ids de UNIT3D de Milnueve (tracker.milnueve.cc), de su formulario de subida el 22/11/2026 (docs/trackers-ids.md). Uploadrr-EMU envía el id del token que recibe; una entrada sin tokens solo se etiqueta, nunca se envía. Las de anime, «Anime en Catalan» y las Latino tienen token <categoría>_<variante> (--variante, la elige la app con services/reglas_tracker.py); VHS / Retro y Documentales no se eligen solas.",
+  "description": "Ids de UNIT3D de Milnueve (tracker.milnueve.cc), de su formulario de subida el 22/11/2026 (docs/trackers-ids.md). Uploadrr envía el id del token que recibe; una entrada sin tokens solo se etiqueta, nunca se envía. Las de anime, «Anime en Catalan» y las Latino tienen token <categoría>_<variante> (--variante, la elige la app con services/reglas_tracker.py); VHS / Retro y Documentales no se eligen solas.",
   "categories": [
     {"id": 1, "label": "Películas", "tokens": ["movie"]},
     {"id": 2, "label": "Series", "tokens": ["tv"]},

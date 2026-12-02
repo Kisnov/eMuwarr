@@ -1,8 +1,8 @@
 """El config de cada subida (--config) en una ejecución de verdad — Phase 10F: el config.yaml del usuario no se toca
 y el de la subida, con las claves, no queda en disco pase lo que pase.
 
-Uses the fake Uploadrr-EMU runner only (tests/fixtures/fake_uploadrr_emu.py).
-Never touches a real Uploadrr-EMU install or its real config.yaml.
+Uses the fake Uploadrr runner only (tests/fixtures/fake_uploadrr_emu.py).
+Never touches a real Uploadrr install or its real config.yaml.
 """
 from __future__ import annotations
 
@@ -155,7 +155,7 @@ def test_secrets_never_appear_in_logs_or_preview(db_conn, tmp_path, fake_uploadr
 
 
 def test_no_config_yaml_launches_without_a_job_config(db_conn, tmp_path, fake_uploadrr_python_path):
-    """If Uploadrr-EMU has no data/config.yaml yet, no job config is written and it is
+    """If Uploadrr has no data/config.yaml yet, no job config is written and it is
     launched anyway: like the real one without its config, the fake exits with sin_config."""
     uploadrr_dir = tmp_path / "Uploadrr-no-config"
     uploadrr_dir.mkdir()

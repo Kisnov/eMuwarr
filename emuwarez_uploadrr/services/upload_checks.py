@@ -370,7 +370,7 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         formato = (ajustes or {}).get("source") or (
             formato_de_subida(item, propuesta) if propuesta else _infer_source_from_item(item))
 
-    # Sin tipo, Uploadrr-EMU lo adivina del nombre y eMuwarez puede recibir el tipo 0.
+    # Sin tipo, Uploadrr lo adivina del nombre y eMuwarez puede recibir el tipo 0.
     if scope != "environment":
         from .trackers import obtener
         from .uploadrr_contract import motivo_sin_tipo, tipo_de_subida
@@ -391,7 +391,7 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
     if scope == "content":
         return done(complete=True)
 
-    # 2. Output directory writable — where Uploadrr-EMU stages the .torrent +
+    # 2. Output directory writable — where Uploadrr stages the .torrent +
     # images (torrents/screenshots/descriptions) is <uploadrr_path>/tmp, NOT
     # the top-level uploadrr_path itself: in the documented Docker deployment
     # (docker-compose.yml) the code root is mounted :ro on purpose and only
@@ -413,7 +413,7 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         add_skip("qbittorrent", "qBittorrent sin configurar (se omite)",
                  "Configúralo en Ajustes para sembrar automáticamente tras subir")
     else:
-        # Con qui guardado se prueba qui, que es por donde irá la subida (Uploadrr-EMU lo antepone a la URL directa).
+        # Con qui guardado se prueba qui, que es por donde irá la subida (Uploadrr lo antepone a la URL directa).
         r = test_qbit_connection(conn=conn)
         if not add("qbittorrent", "qBittorrent conectado", "qBittorrent no conectado",
                    bool(r.get("ok")), r.get("message", "")):

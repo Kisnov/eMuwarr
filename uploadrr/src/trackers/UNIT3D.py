@@ -27,7 +27,7 @@ UPLOAD_429_MAX_WAIT = 60  # tope de la espera pedida por Retry-After en la subid
 RETRY_STATUSES = {500, 502, 503, 504, 520, 521, 522, 523, 524}
 MAX_SEARCH_PAGES = 20
 # La versión de eMuwarr la pone la app al lanzarlo (EMUWARR_VERSION).
-USER_AGENT = cliente_unit3d.user_agent(os.environ.get("EMUWARR_VERSION") or "uploadrr-emu")
+USER_AGENT = cliente_unit3d.user_agent(os.environ.get("EMUWARR_VERSION") or "uploadrr")
 COMENTARIO_TORRENT = "Torrent descargado de la comunidad eMuwarez."
 
 
@@ -470,7 +470,7 @@ class Unit3d:
             apuntar_429=lambda retry_after: limitador.apuntar_429(self.tracker, clave, retry_after, avisar=_avisar))
 
     async def _turno(self, prioridad: str = "subida") -> None:
-        """Hueco en el límite de peticiones por minuto que esta key comparte con la app y otros Uploadrr-EMU."""
+        """Hueco en el límite de peticiones por minuto que esta key comparte con la app y otros Uploadrr."""
         await limitador.esperar(self.tracker, self.config["TRACKERS"][self.tracker]["api_key"], prioridad, avisar=_avisar)
 
     async def _links_named(self, meta: Dict[str, Any], name: str) -> Optional[set]:
