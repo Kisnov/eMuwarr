@@ -89,7 +89,7 @@ def test_el_muestreo_pide_segundos_repartidos_por_la_duracion(monkeypatch):
         return proc.ToolResult(tool=tool, ok=True, returncode=0, duration_s=0.0, stdout='{"packets": []}')
 
     monkeypatch.setattr(proc, "run", falso)
-    sampling.sample_bitstream("x.mkv", fps=24.0, duration_s=6000.0, budget=Budget(10))
+    sampling.sample_bitstream("x.mkv", duration_s=6000.0, budget=Budget(10))
     assert sorted(intervalos, key=lambda i: float(i.split("%")[0])) == [
         "120.00%+#180", "1500.00%+#180", "3000.00%+#180", "4500.00%+#180", "5700.00%+#180"]
 
@@ -97,7 +97,7 @@ def test_el_muestreo_pide_segundos_repartidos_por_la_duracion(monkeypatch):
 def test_sin_duracion_no_se_muestrea():
     from emuwarez_uploadrr.services.source_engine import sampling
     from emuwarez_uploadrr.services.source_engine.budget import Budget
-    resultado = sampling.sample_bitstream("x.mkv", fps=24.0, duration_s=None, budget=Budget(10))
+    resultado = sampling.sample_bitstream("x.mkv", duration_s=None, budget=Budget(10))
     assert resultado.coverage == 0.0 and resultado.skipped_reason == "duración desconocida"
 
 
@@ -477,9 +477,9 @@ def test_scoring_margin_shrinks_as_scores_converge():
 
 
 def test_certainty_label_thresholds():
-    assert certainty_label(50) == "alto"
-    assert certainty_label(20) == "medio"
-    assert certainty_label(5) == "bajo"
+    assert certainty_label(10) == "alto"
+    assert certainty_label(5) == "medio"
+    assert certainty_label(2) == "bajo"
 
 
 def test_scoring_deterministic():
@@ -530,16 +530,15 @@ def test_un_analisis_a_medias_no_se_guarda(tmp_path, monkeypatch):
 def _ventana(monkeypatch, flags: str):
     """La ventana que sale de unos paquetes: "K" keyframe, "_" el resto."""
     from emuwarez_uploadrr.services.source_engine import proc, sampling
-    paquetes = [{"size": "1000", "flags": "K__" if f == "K" else "___"} for f in flags]
+    paquetes = [{"flags": "K__" if f == "K" else "___"} for f in flags]
     monkeypatch.setattr(proc, "run", lambda tool, args, *, timeout: proc.ToolResult(
         tool=tool, ok=True, returncode=0, duration_s=0.0, stdout=json.dumps({"packets": paquetes})))
-    return sampling._one_window("x.mkv", 24.0, 50.0, 100.0, 3.0)
+    return sampling._one_window("x.mkv", 50.0, 100.0, 3.0)
 
 
 def test_el_gop_cuenta_su_keyframe_y_descarta_el_resto_corto(monkeypatch):
     ventana = _ventana(monkeypatch, "K" + "_" * 23 + "K" + "_" * 23 + "K" + "_" * 5)
     assert ventana.gop_lengths == [24, 24] and ventana.keyframe_count == 3
-    assert ventana.local_bitrate_bps == 1000 * 8 * 24.0
 
 
 def test_un_gop_que_no_cabe_en_la_ventana_cuenta_como_minimo(monkeypatch):
@@ -588,3 +587,54 @@ def test_el_relleno_de_anchura_de_hevc_no_es_un_redimensionado():
     sig = transcode.analyze_transcode_signals(
         {"width": 1916, "height": 1076, "coded_width": 1920, "coded_height": 1080})
     assert sig.resize_evidence is False
+
+
+def test_un_titulo_de_pista_mal_codificado_no_rompe_el_analisis():
+    """MediaInfo lo da como objeto; names.tag_track_name esperaba texto."""
+    raro = {"@dt": "binary.base64", "#value": "QXVkaW8="}
+    mi = {"media": {"track": [{"@type": "Audio", "Format": "AC-3", "Title": raro, "Language": raro},
+                              {"@type": "Text", "Format": "UTF-8", "Title": raro}]}}
+    audio = profile.build_audio_tracks(mi, None, None)
+    subs = profile.build_subtitle_tracks(mi, None, None)
+    assert audio[0]["title"] is None and audio[0]["language"] is None and subs[0]["title"] is None
+    assert names.tag_all_tracks(audio) == {0: names.tag_track_name(None)}
+
+
+def test_el_bitrate_se_compara_en_equivalente_avc():
+    """Un WEB-DL en HEVC va a la mitad de bitrate que uno en AVC: con los
+    rangos de AVC salía por debajo de todos."""
+    norm = {"bits_per_pixel_per_frame": 0.033, "video_share_of_file": 0.9}
+    hevc = _base_profile(video={"width": 1920, "height": 1080, "codec": "HEVC"}, normalization=norm)
+    avc = _base_profile(video={"width": 1920, "height": 1080, "codec": "AVC"}, normalization=norm)
+    pico = ev.STRENGTH_WEIGHT["medium"] * 0.5 * 14.0
+    assert ev.bitrate_normalization_signal(hevc)[0].effective()["WEB-DL"] == pytest.approx(pico)
+    assert ev.bitrate_normalization_signal(avc)[0].effective()["WEB-DL"] < pico
+
+
+def test_en_sd_el_bitrate_no_puntua():
+    sd = _base_profile(video={"width": 640, "height": 480, "codec": "AVC"},
+                       normalization={"bits_per_pixel_per_frame": 0.15, "video_share_of_file": 0.9})
+    assert ev.bitrate_normalization_signal(sd) == []
+
+
+def test_contenedor_de_ffmpeg_y_fps_enteros_apuntan_a_webrip():
+    lavf = ev.ffmpeg_muxer_signal(_base_profile(container={"format": "Matroska", "muxing_application": "Lavf61.7.100"}))
+    assert lavf[0].contributions["WEBRIP"] > 0 > lavf[0].contributions["BluRay"]
+    assert ev.ffmpeg_muxer_signal(_base_profile(container={"format": "Matroska", "muxing_application": "libebml v1.4.5"})) == []
+    assert ev.integer_frame_rate_signal(_base_profile(video={"fps": 30.0}))[0].contributions["WEBRIP"] > 0
+    for fps in (23.976, 25.0, 29.97, None):
+        assert ev.integer_frame_rate_signal(_base_profile(video={"fps": fps})) == []
+
+
+def test_el_muestreo_solo_aporta_el_gop():
+    from emuwarez_uploadrr.services.source_engine.sampling import FrameWindow, SampleResult
+    muestra = SampleResult(windows=[FrameWindow(position_pct=50.0, ok=True, gop_lengths=[60])],
+                           positions_requested=1, positions_completed=1, coverage=1.0, duration_s=0.0)
+    assert ev.sampling_signal(muestra) == []  # un GOP medio no dice nada, y ya no hay otra señal de muestreo
+
+
+def test_el_muxer_sale_de_ffprobe_si_mediainfo_no_lo_dice():
+    ff = {"format": {"duration": "10", "tags": {"encoder": "Lavf61.7.100"}}}
+    assert profile.build_container(None, ff, None, extension="mp4")["muxing_application"] == "Lavf61.7.100"
+    mi = {"media": {"track": [{"@type": "General", "Encoded_Application": "mkvmerge v80"}]}}
+    assert profile.build_container(mi, ff, None, extension="mkv")["muxing_application"] == "mkvmerge v80"

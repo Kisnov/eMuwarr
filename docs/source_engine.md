@@ -469,16 +469,68 @@ Lo que cambia de fondo:
 La predicción no cambió en ninguno de los 14 archivos; cambian el tiempo,
 que el análisis se completa y que los remux UHD suben a certeza media.
 
+## Calibración con el motor real sobre la biblioteca (2026-12-01, motor 1.9.0)
+
+Primera calibración hecha con el motor entero (muestreo incluido) y no con un
+informe de MediaInfo en texto. Un script de un solo uso tomó de la base de
+datos una muestra por source del nombre, analizó cada archivo en el NAS y
+guardó el perfil completo (JSONL); las reglas se probaron después fuera de
+línea, re-puntuando esos perfiles. Re-puntuar los perfiles guardados da la
+misma predicción que el NAS en 208 de 208, así que el banco de pruebas es fiel.
+
+Muestra: 208 archivos (BluRay 58, HDTV 60, SD 30, WEB-DL 30, WEBRip 30).
+
+**La etiqueta HDTV del nombre no sirve como verdad.** Sonarr pone `HDTV-1080p`
+a lo que no trae source en el nombre: entre los 60 hay anime antiguo, un
+WEB-DL de Disney+ con E-AC-3 5.1 y un BluRay con DTS. HDTV queda fuera de la
+medida y sus rangos no se han tocado. Tampoco es fiable del todo `Bluray`:
+al menos 8 de los 58 son remux reales (sin huella de encoder, audio sin
+pérdida, bpppf de 0,38 a 0,75) y el motor los da como BDRemux.
+
+Cambios, cada uno medido por separado sobre los 148 de etiqueta fiable:
+
+- **Bitrate en equivalente AVC.** HEVC y AV1 compartían rangos con AVC. Un
+  WEB-DL en HEVC va a 0,033 de mediana y en AVC a 0,112. El bpppf se divide
+  por lo que rinde el códec (HEVC 0,5; AV1 0,35) antes de compararlo.
+- **Sin señal de bitrate en SD.** SD no tiene rango, pero los rangos de HD
+  seguían puntuando y daban HDTV o BluRay a un DVDRip. SD pasa de 18 a 27
+  de 30.
+- **Rangos.** BluRay de (0,035, 0,188) a (0,115, 0,265); WEBRIP de
+  (0,050, 0,090) a (0,034, 0,090). WEBRip pasa de 10 a 22 de 30.
+- **Fuera la variabilidad de bitrate.** No separa nada: la tienen "alta" el
+  64 % de los WEB-DL, el 41 % de los BluRay y el 53 % de los SD.
+- **Contenedor escrito por ffmpeg (Lavf)**: 79 % de los WEBRip, 18 % de los
+  WEB-DL, 4 % de los BluRay.
+- **Fotogramas por segundo enteros** (24, 30 o 60 exactos): 52 % de los
+  WEBRip, 7 % de los WEB-DL y ningún BluRay. Con las dos, WEBRip llega a 27
+  de 30.
+- **Certeza.** Los umbrales (40 y 15 puntos) no se alcanzaban nunca: el margen
+  más alto visto es 19 y salía "bajo" en 207 de 208. Ahora 8 y 3: con 8 o más
+  acierta 22 de 23, entre 3 y 8 en torno al 92 %, por debajo el 66 %.
+- Un título de pista mal codificado (MediaInfo lo da como objeto) rompía el
+  análisis con `TypeError`.
+
+Resultado sobre los 148: de 83 aciertos (56 %) a 113 (76 %); contando como
+acierto los remux mal etiquetados, 121 (82 %). WEB-DL baja de 20 a 18 de 30:
+los dos que cambian son WEB-DL con contenedor de ffmpeg que ahora salen WEBRip.
+
+**Comprobación con archivos no vistos.** Las reglas se ajustaron con esos
+148; después se pasaron por otros 150 de la misma biblioteca que no habían
+intervenido (120 de etiqueta fiable): de 59 aciertos (49 %) a 91 (76 %), 97
+(81 %) contando los remux mal etiquetados. Por source: SD de 9 a 28 de 30,
+WEBRip de 10 a 23, BluRay de 16 a 19 (más 6 remux), WEB-DL de 24 a 21. Por
+certeza: alta 17 de 17, media 46 de 50, baja 34 de 53.
+
+El GOP, medido en la primera pasada (117 archivos): ningún WEB-DL de 28 lo
+tiene corto (mínimo 33 frames), lo que respalda que el GOP corto no sume para
+WEB-DL; el largo (100 o más) aparece en todos los sources y discrimina poco.
+
 ## Cómo seguir calibrando
 
-0. Las señales de muestreo (GOP y variabilidad de bitrate) no han pasado
-   nunca por una calibración: las dos pasadas de 2026-07 partían de un
-   informe de MediaInfo en texto, sin muestreo. Falta correr el motor real
-   sobre la biblioteca y mirar, por source del nombre: el GOP de WEB-DL y
-   HDTV (no había ninguno entre los 14 archivos, y por eso la evidencia de
-   GOP no les suma ni resta), los umbrales de variabilidad (0,12 y 0,35,
-   puestos cuando el muestreo solo leía el primer minuto y medio) y el
-   bpppf separado por códec (HEVC y AVC comparten hoy los mismos rangos).
+0. Falta una muestra de HDTV, MHD y BDRemux con etiqueta de fiar: la del
+   nombre no lo es para HDTV (ver arriba) y la biblioteca no tiene ningún
+   MHD ni BDRemux etiquetado. Hasta entonces sus rangos y señales siguen
+   como estaban.
 
 1. Recolectar (o pedir) archivos con `SD` reales (1 sola muestra en ambas
    pasadas de 2026-07) y repetir el mismo proceso — especialmente para
@@ -514,10 +566,9 @@ que el análisis se completa y que los remux UHD suben a certeza media.
 ## Próximas mejoras recomendadas
 
 - Calibración con dataset real (ver arriba).
-- Un encode x264 de bitrate muy alto sin audio sin pérdida ni capítulos
-  (Future Boy Conan, 1440x1080, bpppf 0,37) sale HDTV por 0,3 puntos: HDTV
-  no exige ninguna señal propia (entrelazado, MPEG-2) y su rango de bpppf
-  es el más alto de los que no son remux.
+- A resolución SD el motor dice SD o FDVD, aunque el source real sea otro
+  (un WEB-DL a 480p, un BluRay a 576p): el source SD significa origen DVD,
+  no resolución, y sin el nombre no hay con qué distinguirlos.
 - Bento4/GPAC para inspección de boxes MP4 cuando el fragmentado/brand no
   sea suficiente.
 - Persistir el resultado completo en `library_items` (hoy solo se cachea
