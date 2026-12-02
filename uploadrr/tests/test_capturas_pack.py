@@ -3,12 +3,14 @@
 import asyncio
 from pathlib import Path
 
+import httpx
 import pytest
 
 from src.mediainfo import MediaInfoHandler
 from src.screenshots import manager as man
 from src.screenshots.generator import ScreenshotGenerator
 from src.screenshots.manager import ScreenshotManager
+from src.screenshots.up2host import ScreenshotUploader
 from src.utils.descgen import DescGenerator
 
 
@@ -203,3 +205,23 @@ def test_el_reintento_de_una_captura_no_pisa_las_que_ya_hay(tmp_path, monkeypatc
     asyncio.run(generador._validate_and_retry({}, resultados, "v.mkv", "Serie-S01E13", 1200, "none", 2))
 
     assert salidas == ["Serie-S01E13-4.png"]
+
+
+class _HostQueFalla:
+    def __init__(self, error):
+        self.error, self.intentos = error, 0
+
+    async def upload(self, client, path, title=None, adult=False):
+        self.intentos += 1
+        raise self.error
+
+
+@pytest.mark.parametrize(("error", "intentos"), [(httpx.ReadTimeout(""), 2), (ValueError("imgbb error"), 6)])
+def test_un_host_que_no_contesta_no_se_reintenta(tmp_path, monkeypatch, error, intentos):
+    subidor = ScreenshotUploader({}, tmp_path)
+    host = _HostQueFalla(error)
+    monkeypatch.setattr(subidor, "_load_host", lambda nombre: host)
+    pendientes = [({"local_file": f"{n}.png"}, f"{n}.png") for n in range(2)]
+
+    assert asyncio.run(subidor._upload_with_retries("imgbb", pendientes, [0, 1], "Serie")) == {}
+    assert host.intentos == intentos  # un timeout, una vuelta; otro error, las tres

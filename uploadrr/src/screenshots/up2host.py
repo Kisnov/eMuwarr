@@ -225,6 +225,10 @@ class ScreenshotUploader:
                             pm.screen_up(1)
                     elif isinstance(r, Exception):
                         log.debug(f"{host_name} upload failed: {r!r}")
+                # Si no contestó a ninguna, reintentar aquí solo añade otro minuto: se pasa al siguiente host.
+                if all(isinstance(r, httpx.TimeoutException) for r in results):
+                    log.warning(f"{host_name} did not answer in time, trying the next host")
+                    break
             except Exception as e:
                 log.error(f"{host_name} retry {attempt + 1}/{max_retries} failed: {e!r}")
                 console.print_exception()
