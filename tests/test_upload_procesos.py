@@ -260,7 +260,7 @@ def test_un_job_cancelado_antes_de_arrancar_no_lanza_uploadrr(db_conn, tmp_path)
 
 
 def _cmd_emu(uploadrr_dir, tmp_path):
-    """Un Uploadrr-EMU con su config por subida (--config), como lo monta consultas.py."""
+    """Un Uploadrr con su config por subida (--config), como lo monta consultas.py."""
     return _cmd(uploadrr_dir, runtime_type="uploadrr_emu", config=str(tmp_path / "config_uploadrr" / "1.yaml"))
 
 

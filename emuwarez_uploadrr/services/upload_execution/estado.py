@@ -66,12 +66,12 @@ def _finalize_job_status(job_id: int, desired_status: str, **kwargs) -> bool:
 
 
 def _check_trailer_and_log(job_id: int) -> None:
-    """Best-effort post-upload check: does the description Uploadrr-EMU just
+    """Best-effort post-upload check: does the description Uploadrr just
     sent to eMuwarez actually include a [youtube] trailer tag? Never blocks
     or fails the job either way — just logs to Actividad, and records a
     "trailer_url" artifact when found so _notify_upload_completed() (and the
     job detail page) can tell. See services/trailer_check.py for why reading
-    Uploadrr-EMU's own generated file is a reliable signal, not a guess.
+    Uploadrr's own generated file is a reliable signal, not a guess.
 
     También deja el resultado en `upload_jobs.trailer_estado` ('incluido' o
     'falta'; nada si no se pudo comprobar): es lo que lee Subidas para el aviso

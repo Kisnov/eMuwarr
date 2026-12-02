@@ -813,7 +813,7 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
                   <strong>2. Detectar el proveedor al subir:</strong> si se detecta que el Source es <strong>WEB-DL</strong> sin proveedor, se consulta en TMDb (según la región) y se propone el de mayor prioridad.
                 </div>
                 <div>
-                  <strong>3. La necesita Uploadrr-EMU:</strong> es necesaria para completar los metadatos de la ficha en eMuwarez durante la subida.
+                  <strong>3. La necesita Uploadrr:</strong> es necesaria para completar los metadatos de la ficha en eMuwarez durante la subida.
                 </div>
               </div>
               <div className="wizard-fields">

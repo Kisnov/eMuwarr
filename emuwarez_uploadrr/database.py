@@ -1092,7 +1092,7 @@ def _migrate_upload_jobs_pasos(conn: sqlite3.Connection) -> None:
 
 
 def _migrate_upload_jobs_pasos_uploadrr(conn: sqlite3.Connection) -> None:
-    """Esquema 51: qué pasos dijo Uploadrr-EMU que había terminado (`pasos_uploadrr_json`, las líneas
+    """Esquema 51: qué pasos dijo Uploadrr que había terminado (`pasos_uploadrr_json`, las líneas
     `Step done:` de su salida) y si lanzarlo con `--resume` para que reutilice lo que dejó la subida anterior
     (`reanuda_uploadrr`)."""
     for nombre, definicion in (("pasos_uploadrr_json", "TEXT"), ("reanuda_uploadrr", "INTEGER NOT NULL DEFAULT 0")):
@@ -1144,8 +1144,8 @@ def _migrate_upload_jobs_copia_de(conn: sqlite3.Connection) -> None:
 
 
 def _migrate_upload_jobs_descripcion(conn: sqlite3.Connection) -> None:
-    """Esquema 63: la descripción propia (BBCode) que se escribió en el Resumen para esta subida; Uploadrr-EMU la pone
-    tras el tráiler y antes de las capturas (`-df`). NULL: solo la que genera Uploadrr-EMU."""
+    """Esquema 63: la descripción propia (BBCode) que se escribió en el Resumen para esta subida; Uploadrr la pone
+    tras el tráiler y antes de las capturas (`-df`). NULL: solo la que genera Uploadrr."""
     _anadir_columna(conn, "upload_jobs", "descripcion", "TEXT")
 
 
@@ -1158,7 +1158,7 @@ def _migrate_upload_jobs_duplicados(conn: sqlite3.Connection) -> None:
 
 
 def _migrate_upload_jobs_post_iniciado(conn: sqlite3.Connection) -> None:
-    """Esquema 66: `post_iniciado_at`, cuándo empezó a enviarse la subida al tracker (fase `envio` de Uploadrr-EMU);
+    """Esquema 66: `post_iniciado_at`, cuándo empezó a enviarse la subida al tracker (fase `envio` de Uploadrr);
     vuelve a NULL cuando el tracker contesta. Si el trabajo acaba con ella y sin `torrent_subido`, puede haber entrado."""
     _anadir_columna(conn, "upload_jobs", "post_iniciado_at", "TEXT")
 
@@ -1250,7 +1250,7 @@ def _migrate_upload_jobs_torrent_subido(conn: sqlite3.Connection) -> None:
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_upload_job_logs_job_sequence ON upload_job_logs(upload_job_id, sequence)"
     )
-    # Las de antes, por lo que dejaron escrito (QBIT_AÑADIDO de upload_execution, y la línea fija de Uploadrr-EMU).
+    # Las de antes, por lo que dejaron escrito (QBIT_AÑADIDO de upload_execution, y la línea fija de Uploadrr).
     # Siempre, no solo con la columna nueva: si una pasada cayó entre el ALTER y este UPDATE, la siguiente lo completa.
     conn.execute(
         "UPDATE upload_jobs SET torrent_subido = 1 WHERE torrent_subido = 0 AND id IN ("
@@ -1508,11 +1508,11 @@ def _migrate_settings_phase10a(conn: sqlite3.Connection) -> None:
 
 
 def _migrate_settings_phase10e(conn: sqlite3.Connection) -> None:
-    """Insert default Phase 10E Uploadrr-EMU runtime settings if not already present.
+    """Insert default Phase 10E Uploadrr runtime settings if not already present.
 
     Defaults are conservative and require operator review: python_path
     assumes the Docker image layout (/usr/local/bin/python); host/manual
-    deployments must override it with the path to Uploadrr-EMU's own venv.
+    deployments must override it with the path to Uploadrr's own venv.
     allowed_roots is deliberately NOT seeded here — leaving the row absent
     lets get_allowed_roots() apply its own DEFAULT_ALLOWED_ROOTS ("/data")
     as the single source of truth for that default, rather than duplicating

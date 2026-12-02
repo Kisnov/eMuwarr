@@ -1,7 +1,7 @@
 """eMuwarez API connector.
 
 eMuwarez runs on the UNIT3D platform (https://emu-warez.com). Every request goes out through `cliente`
-(cliente_unit3d, the same client Uploadrr-EMU uses), which also puts the key in the request: `Authorization: Bearer`,
+(cliente_unit3d, the same client Uploadrr uses), which also puts the key in the request: `Authorization: Bearer`,
 or `?api_token=` once if the tracker rejects that.
 """
 from __future__ import annotations
@@ -22,10 +22,10 @@ from ..models import RequestItem
 
 logger = logging.getLogger("emuwarez.emu")
 
-# La tabla de ids de cada tracker es la de Uploadrr-EMU: la de la imagen o, en el repo, la de uploadrr-emu/.
+# La tabla de ids de cada tracker es la de Uploadrr: la de la imagen o, en el repo, la de uploadrr/.
 def _ruta_ids(tracker: str) -> Path:
     candidatas = [Path(c) / "data" / "trackers" / f"{tracker}.json"
-                  for c in (DEFAULT_UPLOADRR_PATH, Path(__file__).resolve().parents[2] / "uploadrr-emu")]
+                  for c in (DEFAULT_UPLOADRR_PATH, Path(__file__).resolve().parents[2] / "uploadrr")]
     return next((r for r in candidatas if r.is_file()), candidatas[0])
 
 
@@ -33,7 +33,7 @@ RUTA_IDS_EMU = _ruta_ids("EMU")
 
 
 def _token(t: str) -> str:
-    """Como los compara Uploadrr-EMU (src/trackers/unit3d_tabla.py)."""
+    """Como los compara Uploadrr (src/trackers/unit3d_tabla.py)."""
     return t.upper().replace("-", "")
 
 
@@ -57,7 +57,7 @@ _ETIQUETAS = _cargar_etiquetas(RUTA_IDS_EMU)
 EMU_CATEGORIAS = (_ETIQUETAS or {}).get("categories", {})
 EMU_TIPOS = (_ETIQUETAS or {}).get("types", {})
 EMU_RESOLUCIONES = (_ETIQUETAS or {}).get("resolutions", {})
-# Las de los otros UNIT3D (N.O.B.S, Milnueve), por su nombre en Uploadrr-EMU.
+# Las de los otros UNIT3D (N.O.B.S, Milnueve), por su nombre en Uploadrr.
 _ETIQUETAS_OTROS = {t: _cargar_etiquetas(_ruta_ids(t), t) for t in ("NOBS", "MNV")}
 
 
@@ -66,7 +66,7 @@ def _etiquetas_de(tracker: str) -> Optional[dict[str, Any]]:
 
 
 def tiene_tipo(tracker: str, tipo: str) -> bool:
-    """Si `tracker` tiene el tipo `tipo` (el `-t` de Uploadrr-EMU); sin su tabla no se sabe, y no se dice que no."""
+    """Si `tracker` tiene el tipo `tipo` (el `-t` de Uploadrr); sin su tabla no se sabe, y no se dice que no."""
     etiquetas = _etiquetas_de(tracker)
     return etiquetas is None or _token(tipo) in etiquetas["tokens_de_tipo"]
 

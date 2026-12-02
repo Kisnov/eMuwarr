@@ -1138,7 +1138,7 @@ class PasoSubida(BaseModel):
     nombre: str
     # hecho | en_curso | fallido | cancelado | pendiente
     estado: str
-    # Solo «Subir con Uploadrr»: lo que Uploadrr-EMU ha dado por terminado (capturas, torrent, subida a eMuwarez).
+    # Solo «Subir con Uploadrr»: lo que Uploadrr ha dado por terminado (capturas, torrent, subida a eMuwarez).
     subpasos: list[SubpasoSubida] = []
 
 
@@ -1192,7 +1192,7 @@ class UploadJobDetail(BaseModel):
     # Desde qué paso reanudaría un reintento (None: empezaría por el principio) y su nombre.
     reintento_desde: Optional[str] = None
     reintento_desde_nombre: Optional[str] = None
-    # Lo que un reintento que reanuda no repetiría dentro de Uploadrr-EMU (capturas, torrent).
+    # Lo que un reintento que reanuda no repetiría dentro de Uploadrr (capturas, torrent).
     reintento_reutiliza: list[str] = []
     # Media type (movie/series/…) from the linked library item, for filtering.
     media_type: Optional[str] = None
@@ -1256,7 +1256,7 @@ class UploadJobDetail(BaseModel):
     # La descripción propia que lleva (BBCode), o None.
     descripcion: Optional[str] = None
     # Si falló por duplicado: los torrents del tracker con los que chocó, el nombre más parecido primero (vacía si
-    # Uploadrr-EMU no los dijo). None si no falló por duplicado.
+    # Uploadrr no los dijo). None si no falló por duplicado.
     duplicados: Optional[list[CandidatoDuplicado]] = None
     # En eMuwarez, pendiente de que un moderador la apruebe (services/mis_torrents.py, pendiente_de_moderacion).
     pendiente_moderacion: bool = False
@@ -1459,7 +1459,7 @@ class UploadQueueBody(BaseModel):
     personal_release: Optional[bool] = None
     # El id del tracker (services/trackers.py). None: eMuwarez. Para subir a varios, una petición por tracker.
     tracker: Optional[str] = None
-    # Descripción propia (BBCode) del Resumen: Uploadrr-EMU la añade a la que genera. None o vacía: solo la generada.
+    # Descripción propia (BBCode) del Resumen: Uploadrr la añade a la que genera. None o vacía: solo la generada.
     descripcion: Optional[str] = Field(None, max_length=30000)
     # Subir aunque la última subida a ese tracker sea de resultado incierto (sin él, `status` "incierta").
     confirmar_incierta: bool = False

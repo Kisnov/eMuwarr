@@ -1,5 +1,5 @@
 """Tests for services/uploadrr_progress.py — the ported parser that reads
-real progress from Uploadrr-EMU's own output (originally in legacy.py), the
+real progress from Uploadrr's own output (originally in legacy.py), the
 mkvmerge --gui-mode parser, and the fixed-weight phase state builder."""
 from __future__ import annotations
 
@@ -123,7 +123,7 @@ def test_parse_uploadrr_progress_screenshots_with_counter():
 
 
 def test_parse_uploadrr_progress_screenshots_upload_real_colon_format():
-    """Regression: Uploadrr-EMU's real output (src/progress.py's
+    """Regression: Uploadrr's real output (src/progress.py's
     ProgressManager.screen_start/screen_up) is "Uploading screenshots: 0/3"
     — WITH a colon — which the parenthesized-count pattern didn't account
     for at all, so this phase was never recognized as running during a real

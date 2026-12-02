@@ -197,7 +197,7 @@ export interface DiagnosticoRuntime {
   errors: string[]
 }
 
-// Las comprobaciones de `web doctor`: carpetas, base, Uploadrr-EMU, claves, instancias y herramientas.
+// Las comprobaciones de `web doctor`: carpetas, base, Uploadrr, claves, instancias y herramientas.
 export function getDiagnosticoRuntime(): Promise<DiagnosticoRuntime> {
   return api.get<DiagnosticoRuntime>('/runtime/diagnostics')
 }

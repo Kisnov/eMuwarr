@@ -1,7 +1,7 @@
-# Uploadrr-EMU
+# Uploadrr
 
-Derived from Uploadrr (via codeberg.org/ccx94/Uploadrr-EMU), used only to upload to eMuwarez, a
-UNIT3D tracker (key `EMU`, https://emu-warez.com). It lives in `uploadrr-emu/` of the eMuwarr repo (brought in from
+Formerly Uploadrr-EMU. Derived from CvT's Uploadrr (via codeberg.org/ccx94/Uploadrr-EMU), used only to upload to eMuwarez, a
+UNIT3D tracker (key `EMU`, https://emu-warez.com). It lives in `uploadrr/` of the eMuwarr repo (brought in from
 `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept). Its one caller is the app in the same repo, whose image
 copies this folder to `/opt/Uploadrr` and runs it unattended as a subprocess:
 
@@ -102,7 +102,7 @@ or report their errors unless they break an eMuwarez upload.
   goes through `src/utils/cliente_unit3d.py` (`Unit3d._cliente`), which builds URL and headers, sends the key only to the
   tracker's own origin and takes a limiter slot before each request. It is a byte-identical copy of the app's
   `integrations/cliente_unit3d.py`: change both together. Its `User-Agent` is `emuwarr/<EMUWARR_VERSION>`; the app sets
-  that variable when it launches this (without it, `emuwarr/uploadrr-emu`).
+  that variable when it launches this (without it, `emuwarr/uploadrr`).
 - The `.torrent` is hashed with mkbrr when it is on `PATH` (the app image installs a pinned one), torf otherwise.
   The mkbrr result must list exactly the files torf would pick, or it is rebuilt with torf. When mkbrr warns of
   an incomplete season pack, `print` writes `Incomplete season pack: season N, missing episodes A, B`.
@@ -129,9 +129,9 @@ or report their errors unless they break an eMuwarez upload.
   runs the dupe search and the upload against a fake UNIT3D tracker on localhost. Anything else: focused scripts in
   Docker (`upload.py` on a test folder, exit code).
 - The redactor rewrites config secrets in all Rich output.
-- The `uploadrr-emu` job of the root `.github/workflows/ci.yml` runs critical ruff rules (`E9,F63,F7,F82`), `compileall`
+- The `uploadrr` job of the root `.github/workflows/ci.yml` runs critical ruff rules (`E9,F63,F7,F82`), `compileall`
   and pytest with coverage on every PR (it fails below 55 %; raise `--cov-fail-under` as tests come in), and uploads it
-  to Codecov (flag `uploadrr-emu`, informational only, root `codecov.yml`). Code off the eMuwarez path (other trackers,
+  to Codecov (flag `uploadrr`, informational only, root `codecov.yml`). Code off the eMuwarez path (other trackers,
   music, adult content, MANUAL, Discord cogs, unused modules) is left out by `[tool.coverage.run] omit` in
   `pyproject.toml`, not by `codecov.yml`. Style is left to CodeRabbit on changed lines.
 

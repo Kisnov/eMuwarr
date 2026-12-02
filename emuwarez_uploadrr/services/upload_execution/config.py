@@ -1,4 +1,4 @@
-"""El config de Uploadrr-EMU de cada subida: un fichero propio (`--config`) hecho a partir del config.yaml del usuario,
+"""El config de Uploadrr de cada subida: un fichero propio (`--config`) hecho a partir del config.yaml del usuario,
 que no se toca."""
 from __future__ import annotations
 
@@ -113,12 +113,12 @@ def _lineas_preparadas(job_id: int, cwd: str) -> list[str] | None:
             lines, _msg = stage_sin_firma(lines)
         changed = True
         # Siempre hay al menos uno (ver arriba): esto es lo que hace que la
-        # preferencia del usuario (p. ej. Pixhost) llegue de verdad a Uploadrr-EMU
+        # preferencia del usuario (p. ej. Pixhost) llegue de verdad a Uploadrr
         # en vez de que use el orden de img_hosts de su propio config.yaml.
         lines, _msg = stage_image_hosts(lines, img_hosts=img_hosts, api_keys=img_api_keys)
         changed = True
         if qbit_configurado(qbit_url, qbit_qui):
-            # Without this, Uploadrr-EMU falls back to whatever
+            # Without this, Uploadrr falls back to whatever
             # DEFAULT.default_torrent_client its own config.yaml ships with
             # (confirmed: "watch", not "qbit") — the job finishes
             # "successfully" but silently never touches qBittorrent's API.
@@ -149,7 +149,7 @@ CARPETA_CONFIGS = "config_uploadrr"
 
 
 def ruta_config(job_id: int, *, reenvio: bool = False) -> Path:
-    """El config de Uploadrr-EMU de este trabajo, junto a la base; el reenvío a qBittorrent repite el trabajo con otro nombre."""
+    """El config de Uploadrr de este trabajo, junto a la base; el reenvío a qBittorrent repite el trabajo con otro nombre."""
     return db_path().parent / CARPETA_CONFIGS / f"{job_id}{'-reenvio' if reenvio else ''}.yaml"
 
 
@@ -174,10 +174,10 @@ def preparar_descripcion_de_la_subida(ruta: str | os.PathLike, texto: str) -> No
 
 
 def sin_config_por_subida(cwd: str) -> ConfigNoPreparada:
-    """Un Uploadrr-EMU que no anuncia `--config` (otro `uploadrr.path`, más viejo): ya no se escribe en su config.yaml."""
+    """Un Uploadrr que no anuncia `--config` (otro `uploadrr.path`, más viejo): ya no se escribe en su config.yaml."""
     return ConfigNoPreparada(
-        f"El Uploadrr-EMU de {cwd} es anterior a esta versión de eMuwarr: no admite el config por subida (--config). "
-        "No se lanza: actualízalo o deja la ruta de Uploadrr-EMU que trae la imagen."
+        f"El Uploadrr de {cwd} es anterior a esta versión de eMuwarr: no admite el config por subida (--config). "
+        "No se lanza: actualízalo o deja la ruta de Uploadrr que trae la imagen."
     )
 
 
@@ -185,7 +185,7 @@ def preparar_config_de_la_subida(job_id: int, cwd: str, ruta: str | os.PathLike)
     """Escribe en `ruta` el config.yaml del usuario con lo de Ajustes; el config.yaml no se toca.
 
     Lleva claves: la carpeta es 0700 y el fichero nace 0600 (O_EXCL: nunca se abre uno que ya estaba). Sin config.yaml
-    no se escribe nada y Uploadrr-EMU sale con `sin_config`, como sin `--config`.
+    no se escribe nada y Uploadrr sale con `sin_config`, como sin `--config`.
     """
     lines = _lineas_preparadas(job_id, cwd)
     if lines is None:
@@ -202,7 +202,7 @@ def preparar_config_de_la_subida(job_id: int, cwd: str, ruta: str | os.PathLike)
         raise _no_preparada(exc) from exc
     append_upload_log(
         job_id, "info",
-        f"Config de Uploadrr-EMU preparado para esta subida (DEFAULT.tmdb / TRACKERS.{_uploadrr_del_trabajo(job_id)}"
+        f"Config de Uploadrr preparado para esta subida (DEFAULT.tmdb / TRACKERS.{_uploadrr_del_trabajo(job_id)}"
         ".api_key / SCREENS.img_hosts / TORRENT_CLIENTS.qbit).",
         stream="system",
     )
@@ -227,7 +227,7 @@ def borrar_config_de_la_subida(ruta: str | os.PathLike | None) -> None:
         try:
             Path(ruta).unlink(missing_ok=True)
         except OSError:
-            logger.warning("No se pudo borrar el config de Uploadrr-EMU de una subida")
+            logger.warning("No se pudo borrar el config de Uploadrr de una subida")
 
 
 def barrer_configs_de_subidas() -> int:
@@ -243,7 +243,7 @@ def barrer_configs_de_subidas() -> int:
             fichero.unlink()
             borrados += 1
         except OSError:
-            logger.warning("No se pudo borrar un config de Uploadrr-EMU de una subida interrumpida")
+            logger.warning("No se pudo borrar un config de Uploadrr de una subida interrumpida")
     return borrados
 
 

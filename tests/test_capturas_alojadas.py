@@ -1,4 +1,4 @@
-"""«Subir también a…» cuando el mantenimiento ya borró el `tmp/<nombre>` de Uploadrr-EMU: las capturas que dejó
+"""«Subir también a…» cuando el mantenimiento ya borró el `tmp/<nombre>` de Uploadrr: las capturas que dejó
 alojadas la subida de origen se le pasan en un meta.json, si el fichero es el mismo y el tracker admite sus hosts."""
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ def _img(nombre, host="i.ibb.co"):
 
 
 def _peli_subida(conn, tmp_path, *, host="i.ibb.co", pasos=("screenshots", "torrent")):
-    """Una subida completada a eMuwarez de Peli.mkv cuyo Uploadrr-EMU dejó 4 capturas alojadas en `host`."""
+    """Una subida completada a eMuwarez de Peli.mkv cuyo Uploadrr dejó 4 capturas alojadas en `host`."""
     uploadrr = tmp_path / "Uploadrr"
     ruta = tmp_path / "subidas" / "Peli.mkv"
     ruta.parent.mkdir()
@@ -156,7 +156,7 @@ def test_hosts_admitidos(url, admite):
 
 
 def test_los_hosts_admitidos_son_los_de_uploadrr_emu():
-    raiz = Path(__file__).resolve().parents[1] / "uploadrr-emu" / "src" / "trackers"
+    raiz = Path(__file__).resolve().parents[1] / "uploadrr" / "src" / "trackers"
     for tracker in trackers.TRACKERS.values():
         texto = (raiz / f"{tracker.uploadrr}.py").read_text("utf-8")
         lista = re.search(r"allowed_imghosts = \[(.*?)\]", texto).group(1)
@@ -170,7 +170,7 @@ def test_sin_capturas_guardadas_se_rehacen(db_conn, tmp_path):
 
 
 def test_sin_reanudar_no_se_siembra(db_conn, tmp_path):
-    """Sin --resume, Uploadrr-EMU borra su tmp/<nombre> al empezar: el meta.json no llegaría a leerse."""
+    """Sin --resume, Uploadrr borra su tmp/<nombre> al empezar: el meta.json no llegaría a leerse."""
     uploadrr, ruta, iid, emu = _peli_subida(db_conn, tmp_path)
     ca.guardar(emu, str(uploadrr), str(ruta), ca.huellas(str(ruta)))
     shutil.rmtree(uploadrr / "tmp" / ruta.name)
@@ -224,7 +224,7 @@ def test_la_subida_siembra_antes_de_lanzar_y_guarda_las_suyas_al_acabar(db_conn,
     vistas = []
 
     def lanzar(*_a, **_k):
-        # Lo que hace Uploadrr-EMU con --resume: lee el meta.json, da las capturas por hechas y lo marca.
+        # Lo que hace Uploadrr con --resume: lee el meta.json, da las capturas por hechas y lo marca.
         meta = uploadrr / "tmp" / ruta.name / "meta.json"
         datos = json.loads(meta.read_text("utf-8"))
         vistas.append(len(datos["image_list"]["main"]))
@@ -242,7 +242,7 @@ def test_la_subida_siembra_antes_de_lanzar_y_guarda_las_suyas_al_acabar(db_conn,
             "config": str(tmp_path / "c.yaml")}, [])
 
     assert vistas == [4]
-    assert any("se pasan a Uploadrr-EMU las 4" in m for m in _logs(db_conn, nobs))
+    assert any("se pasan a Uploadrr las 4" in m for m in _logs(db_conn, nobs))
     assert db_conn.execute("SELECT COUNT(*) FROM upload_artifacts WHERE upload_job_id = ? AND artifact_type = 'captura'",
                            (nobs,)).fetchone()[0] == 4
     assert os.path.exists(uploadrr / "tmp" / ruta.name / "meta.json")

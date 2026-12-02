@@ -614,7 +614,7 @@ export interface UploadProgressState {
 
 // Phase 6A — Upload preflight
 
-// Lo que Uploadrr-EMU ha dado por terminado dentro de «Subir con Uploadrr» (services/subida_pasos.py).
+// Lo que Uploadrr ha dado por terminado dentro de «Subir con Uploadrr» (services/subida_pasos.py).
 export interface SubpasoSubida {
   clave: string
   nombre: string
@@ -642,7 +642,7 @@ export interface UploadJob {
   pasos?: PasoSubida[]
   reintento_desde?: string | null
   reintento_desde_nombre?: string | null
-  // Lo que un reintento que reanuda no repetiría dentro de Uploadrr-EMU (capturas, torrent).
+  // Lo que un reintento que reanuda no repetiría dentro de Uploadrr (capturas, torrent).
   reintento_reutiliza?: string[]
   title?: string
   source_path?: string
@@ -718,10 +718,10 @@ export interface UploadJob {
   // Los que no se ofrecen porque su catálogo local ya lo tiene, y los ofrecidos sin catálogo local.
   subir_tambien_avisos?: string[]
   copia_de_job_id?: number | null
-  // La descripción propia (BBCode) escrita en el Resumen; Uploadrr-EMU la añade a la que genera.
+  // La descripción propia (BBCode) escrita en el Resumen; Uploadrr la añade a la que genera.
   descripcion?: string | null
   // Fallida por duplicado: los torrents del tracker con los que chocó, el nombre más parecido primero.
-  // null si no falló por duplicado; vacía si Uploadrr-EMU no dijo con cuáles.
+  // null si no falló por duplicado; vacía si Uploadrr no dijo con cuáles.
   duplicados?: { nombre: string; tamaño: number; enlace: string | null }[] | null
   // Completada pero eMuwarez aún no la enseña: se deduce de «Tus subidas» (cada 6 h), puede ir con retraso.
   pendiente_moderacion?: boolean

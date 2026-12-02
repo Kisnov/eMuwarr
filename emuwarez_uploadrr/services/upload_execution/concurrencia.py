@@ -18,7 +18,7 @@ from .registro import append_upload_log
 
 
 # "Subidas en paralelo" (Configuración → Otros): caps how many jobs run their
-# actual Uploadrr-EMU subprocess at once — hashing the torrent, generating
+# actual Uploadrr subprocess at once — hashing the torrent, generating
 # and uploading screenshots, transferring to eMuwarez, the genuinely CPU/
 # network-heavy tail — regardless of which entry point queued them (the
 # normal "Subir a eMuwarez" flow, a retry, or the legacy direct-start

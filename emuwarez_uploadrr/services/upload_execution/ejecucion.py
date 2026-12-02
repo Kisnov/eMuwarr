@@ -1,4 +1,4 @@
-"""Ejecución del subproceso de Uploadrr-EMU y arranque de una subida."""
+"""Ejecución del subproceso de Uploadrr y arranque de una subida."""
 from __future__ import annotations
 
 import json
@@ -165,7 +165,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
             )
 
         # Phase 10F: las claves de Ajustes van al config de esta subida (--config); el finally lo borra (éxito, fallo,
-        # timeout o cancelación). Un Uploadrr-EMU que no lo admite no se lanza.
+        # timeout o cancelación). Un Uploadrr que no lo admite no se lanza.
         if cmd.get("runtime_type") == RUNTIME_EMU and os.path.isdir(cwd):
             if not _avanzar_job(job_id, "running", stage="config_staging"):
                 _cancelado()
@@ -181,7 +181,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
 
         if eventos_ruta and not preparar_fichero(eventos_ruta):
             eventos_ruta = None  # ni se sigue ni se lee: podría quedar el de un intento anterior
-            append_upload_log(job_id, "warning", "No se puede preparar el fichero de eventos de Uploadrr-EMU; "
+            append_upload_log(job_id, "warning", "No se puede preparar el fichero de eventos de Uploadrr; "
                               "el resultado se decide por su texto.", stream="system")
         huellas_al_lanzar = None
         if cmd.get("runtime_type") == RUNTIME_EMU:
@@ -189,7 +189,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                 huellas_al_lanzar = capturas_alojadas.huellas(cmd["source_path"])
                 if aviso := capturas_alojadas.sembrar(job, cwd):
                     append_upload_log(job_id, "info", aviso, stream="system")
-            except Exception:  # sin ellas Uploadrr-EMU las rehace: no frena la subida
+            except Exception:  # sin ellas Uploadrr las rehace: no frena la subida
                 logger.exception("Subida %s: no se pudieron reutilizar las capturas alojadas", job_id)
         proc = _lanzar_uploadrr(job_id, [executable] + args, cwd)
 
@@ -253,7 +253,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
         subpasos_hechos: list[str] = leer_subpasos((get_upload_job(job_id) or {}).get("pasos_uploadrr_json"))
 
         def _apuntar_clave(clave: str | None) -> None:
-            """Apunta en el trabajo cada paso que Uploadrr-EMU dice haber terminado: un reintento que reanuda sabe
+            """Apunta en el trabajo cada paso que Uploadrr dice haber terminado: un reintento que reanuda sabe
             así qué no tiene que repetir."""
             with progress_lock:
                 if clave is None or clave in subpasos_hechos:
@@ -405,7 +405,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
             result = classify_upload_result(stdout_text, stderr_text, returncode)
 
         if result["status"] == "completed":
-            # La ficha del torrent: la línea `Torrent URL:` de Uploadrr-EMU, no la primera URL que imprima.
+            # La ficha del torrent: la línea `Torrent URL:` de Uploadrr, no la primera URL que imprima.
             if result["result_url"]:
                 create_upload_artifact(job_id, "uploaded_url", name="URL subida", url=result["result_url"])
             if result["torrent_id"]:
@@ -439,7 +439,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                 mark_phase_failed(job_id, "qbittorrent_add")
                 append_upload_log(
                     job_id, "error",
-                    "qBittorrent: Uploadrr-EMU terminó sin confirmar que el torrent se añadiera. Revisa qBittorrent. "
+                    "qBittorrent: Uploadrr terminó sin confirmar que el torrent se añadiera. Revisa qBittorrent. "
                     f"{subida_completada(destino.nombre)}",
                     stream="system",
                 )
@@ -525,9 +525,9 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
 
 
 def _lanzar_uploadrr(job_id: int, argv: list[str], cwd: str) -> subprocess.Popen:
-    """Lanza Uploadrr-EMU en su propia sesión y lo apunta en _PROCESOS (la subida y el reenvío a qBittorrent)."""
+    """Lanza Uploadrr en su propia sesión y lo apunta en _PROCESOS (la subida y el reenvío a qBittorrent)."""
     env = {k: v for k, v in os.environ.items()}
-    # Uploadrr-EMU cuenta sus peticiones a eMuwarez en el mismo fichero que la app (src/utils/limitador.py).
+    # Uploadrr cuenta sus peticiones a eMuwarez en el mismo fichero que la app (src/utils/limitador.py).
     env["LIMITADOR_DIR"] = str(directorio_compartido())
     env["EMUWARR_VERSION"] = __version__  # su User-Agent con eMuwarez, el mismo que el de la app
 

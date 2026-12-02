@@ -1,4 +1,4 @@
-"""Tests for the Uploadrr-EMU CLI contract (Phase 10E).
+"""Tests for the Uploadrr CLI contract (Phase 10E).
 
 None of these tests execute any subprocess or touch a real Uploadrr/
 installation — they only exercise pure command-building/validation
@@ -334,7 +334,7 @@ def test_season_zero_is_sent():
 
 
 def test_a_season_pack_is_sent_as_a_folder():
-    """Sin -fd, Uploadrr-EMU cambia una carpeta con un solo vídeo por ese
+    """Sin -fd, Uploadrr cambia una carpeta con un solo vídeo por ese
     fichero y el torrent se llama como él, no como el release."""
     assert "-fd" in _build(category="tv", season=1)
     assert "-fd" in _build(category="tv", season=0)  # especiales

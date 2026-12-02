@@ -134,7 +134,7 @@ def registro_de_subida(conn: sqlite3.Connection, job_id: int, *, ocultar: bool =
 
 
 def diagnostico(conn: sqlite3.Connection, *, job_id: Optional[int] = None, ocultar: bool = True) -> Optional[str]:
-    """Versión, contrato de Uploadrr-EMU, comprobaciones, trackers y, con `job_id`, el final de su registro.
+    """Versión, contrato de Uploadrr, comprobaciones, trackers y, con `job_id`, el final de su registro.
     None si se pide una subida que no existe."""
     job = get_upload_job(job_id, conn=conn) if job_id is not None else None
     if job_id is not None and not job:
@@ -147,7 +147,7 @@ def diagnostico(conn: sqlite3.Connection, *, job_id: Optional[int] = None, ocult
     uploadrr = get_runtime_settings(conn)["uploadrr_path"]
     lineas = [
         _version(),
-        "Uploadrr-EMU: " + (("contrato de eventos" + (" y config por subida" if admite_config(uploadrr) else ""))
+        "Uploadrr: " + (("contrato de eventos" + (" y config por subida" if admite_config(uploadrr) else ""))
                             if admite_eventos(uploadrr) else "sin contrato de eventos (versión antigua)"),
         "Trackers: " + ", ".join(f"{t.nombre} ({'con clave' if trackers.tiene_clave(conn, t) else 'sin clave'})"
                                  for t in trackers.TRACKERS.values()),

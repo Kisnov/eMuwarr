@@ -2,7 +2,7 @@
 a N.O.B.S o Milnueve, o al revés).
 
 La subida nueva reutiliza la preparación de la de origen (`copia_de_job_id`) y, si su `tmp/<nombre>` ya no tiene el
-BASE.torrent, lanza Uploadrr-EMU con `--base-desde <TK>:<id>` para hacerlo con el torrent del otro tracker: mismas piezas.
+BASE.torrent, lanza Uploadrr con `--base-desde <TK>:<id>` para hacerlo con el torrent del otro tracker: mismas piezas.
 Antes de encolar se mira que qBittorrent tiene entero el torrent de origen con ese fichero como contenido.
 """
 from __future__ import annotations
@@ -118,7 +118,7 @@ def test_base_desde_solo_cuando_el_base_torrent_ya_no_esta(db_conn, tmp_path):
     "no es json",
 ])
 def test_base_desde_tambien_con_un_base_torrent_sin_la_marca(db_conn, tmp_path, meta):
-    """Uploadrr-EMU no reutiliza un BASE.torrent sin el paso `torrent` en su meta.json: lo borra y, sin --base-desde,
+    """Uploadrr no reutiliza un BASE.torrent sin el paso `torrent` en su meta.json: lo borra y, sin --base-desde,
     lo volvería a hashear (otras piezas que las del torrent de eMuwarez)."""
     from emuwarez_uploadrr.services.settings import set_setting
     uploadrr = tmp_path / "Uploadrr"

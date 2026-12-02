@@ -104,7 +104,7 @@ export function BackupTab({ status, onRefresh }: { status: MaintenanceStatus | n
           descripcion={<>
             Crea un archivo <code>.tar.gz</code> del directorio de configuración, sin las claves: las API keys, la
             contraseña de qBittorrent, el webhook de Discord y el token de Telegram van vacíos, y no entran
-            el <code>config.yaml</code> ni las cookies de Uploadrr-EMU.
+            el <code>config.yaml</code> ni las cookies de Uploadrr.
           </>}
         />
         <button className="btn btn-primary" onClick={handleBackup} disabled={busy}>

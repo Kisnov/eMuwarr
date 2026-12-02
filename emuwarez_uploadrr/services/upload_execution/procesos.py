@@ -1,4 +1,4 @@
-"""Subprocesos de Uploadrr-EMU en marcha: registro, señales y parada ordenada."""
+"""Subprocesos de Uploadrr en marcha: registro, señales y parada ordenada."""
 from __future__ import annotations
 
 import json

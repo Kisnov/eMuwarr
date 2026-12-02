@@ -1,4 +1,4 @@
-"""Lo que la app cambia en el config.yaml de Uploadrr-EMU para cada subida (upload_execution/config.py lo escribe en el
+"""Lo que la app cambia en el config.yaml de Uploadrr para cada subida (upload_execution/config.py lo escribe en el
 fichero de la subida; el config.yaml del usuario no se toca).
 
 Son ediciones por líneas, en memoria, con las funciones puras de services/uploadrr_yaml.py: conservan los comentarios
@@ -41,7 +41,7 @@ SCREENS_API_KEY_HOSTS = tuple(h["id"] for h in IMAGE_HOSTS if h["needs_key"])
 
 
 def default_uploadrr_config_path(uploadrr_dir: str) -> Path:
-    """Return the conventional Uploadrr-EMU config.yaml path under uploadrr_dir/data.
+    """Return the conventional Uploadrr config.yaml path under uploadrr_dir/data.
 
     Pure path arithmetic — does not check existence or touch the filesystem.
     """
@@ -101,7 +101,7 @@ def stage_keep_quiet_off(lines: list[str]) -> tuple[list[str], str]:
     return staged, set_block_key(staged, "AUTO", "keep_quiet", "false")
 
 
-# Las imágenes de las firmas de serie de las descripciones (SIGNATURES en la config de ejemplo de Uploadrr-EMU). Viven en
+# Las imágenes de las firmas de serie de las descripciones (SIGNATURES en la config de ejemplo de Uploadrr). Viven en
 # docs/firma/ y se enlazan fijadas al commit que las añadió: la descripción de un torrent ya subido no cambia nunca, así
 # que su URL tiene que seguir viva aunque el fichero se mueva. Antes estaban en imgbb, que va detrás de Cloudflare, y en
 # España los bloqueos de LaLiga lo tiran en días de partido.
@@ -132,7 +132,7 @@ def stage_sin_firma(lines: list[str]) -> tuple[list[str], str]:
 
 
 def stage_anon_off(lines: list[str]) -> tuple[list[str], str]:
-    """Stage TRACKERS.EMU.anon y DEFAULT.always_anon a false: Uploadrr-EMU los une con `-a` en un OR,
+    """Stage TRACKERS.EMU.anon y DEFAULT.always_anon a false: Uploadrr los une con `-a` en un OR,
     así que solo el flag de la subida decide si es anónima."""
     staged = list(lines)
     set_emu_config(staged, anon=False)
@@ -147,7 +147,7 @@ def stage_image_hosts(
     image_hosts.fallback_order()) and SCREENS.API_KEYS (only the hosts that
     section actually supports, see SCREENS_API_KEY_HOSTS) in memory.
 
-    Without this, Uploadrr-EMU only ever used whatever img_hosts order/keys
+    Without this, Uploadrr only ever used whatever img_hosts order/keys
     already happened to be in its own config.yaml (its own default, imgbox
     first) — the app's own configured preference was never transmitted to
     the real upload subprocess, only used for the pre-flight reachability
@@ -181,7 +181,7 @@ def stage_qbittorrent_config(
     etc. are left untouched) and force DEFAULT.default_torrent_client to
     point at it.
 
-    Without this, Uploadrr-EMU falls back to whatever default_torrent_client
+    Without this, Uploadrr falls back to whatever default_torrent_client
     happens to ship in its own config.yaml — confirmed against the fork's
     bundled example config, that default is "watch" (a watch-folder client),
     NOT "qbit" — so a job could finish "successfully" while never touching
@@ -191,14 +191,14 @@ def stage_qbittorrent_config(
     pre-flight "¿conecta?" ping — never transmitted to the real subprocess."""
     staged = list(lines)
     existing = get_child_inline_mapping(staged, "TORRENT_CLIENTS", QBIT_CLIENT_KEY)
-    # La app guarda UNA url con el puerto dentro; Uploadrr-EMU quiere host y
+    # La app guarda UNA url con el puerto dentro; Uploadrr quiere host y
     # puerto en dos claves (src/clients.py: host=qbit_url, port=qbit_port), así
     # que se separan aquí con la inversa de build_base_url.
     merged = {**existing, "torrent_client": "qbit"}
     if url:
         host, port = split_base_url(url)
         merged.update({"qbit_url": host, "qbit_port": port, "qbit_user": username, "qbit_pass": password})
-    # Con el proxy de qui Uploadrr-EMU habla con qBittorrent por él y no usa lo de arriba.
+    # Con el proxy de qui Uploadrr habla con qBittorrent por él y no usa lo de arriba.
     if (qui_proxy_url or "").strip():
         merged["qui_proxy_url"] = qui_proxy_url.strip()
     else:

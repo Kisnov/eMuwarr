@@ -284,7 +284,7 @@ def test_un_config_que_no_existe_es_sin_config(flujo, monkeypatch):
     assert _resultado(_revisar(flujo)) == ("sin_config", False)
 
 
-# La misma subida a otro tracker: un segundo Uploadrr-EMU con -tk NOBS y --resume sobre el mismo fichero
+# La misma subida a otro tracker: un segundo Uploadrr con -tk NOBS y --resume sobre el mismo fichero
 
 
 def test_la_subida_a_nobs_tras_la_de_emu_reutiliza_capturas_y_torrent(flujo, monkeypatch):

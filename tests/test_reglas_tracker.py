@@ -10,7 +10,7 @@ from emuwarez_uploadrr.services import upload_checks as uc
 from emuwarez_uploadrr.services.reglas_tracker import VARIANTES, Reglas, es_anime, reglas_de
 from emuwarez_uploadrr.services.uploadrr_contract import argv_variante, build_uploadrr_emu_command
 
-TABLAS = Path(__file__).resolve().parents[1] / "uploadrr-emu" / "data" / "trackers"
+TABLAS = Path(__file__).resolve().parents[1] / "uploadrr" / "data" / "trackers"
 
 
 def _item(audio, subs=None):
@@ -66,7 +66,7 @@ def test_matriz_de_idiomas_por_tracker(tracker, audio, subs, anime, esperado):
     assert reglas.motivo
 
 
-# Variante → id de categoría con la tabla de Uploadrr-EMU (token <categoría>_<variante>; la normal, `movie`/`tv`)
+# Variante → id de categoría con la tabla de Uploadrr (token <categoría>_<variante>; la normal, `movie`/`tv`)
 def _id_categoria(tracker: str, categoria: str, variante: str | None) -> int:
     tabla = json.loads((TABLAS / f"{tracker}.json").read_text(encoding="utf-8"))
     ids = {t: e["id"] for e in tabla["categories"] for t in e["tokens"]}

@@ -2,7 +2,7 @@
 
 Covers the runtime_type=uploadrr_emu branch of
 services/upload_preflight.py::build_uploadrr_command_preview — real
-Uploadrr-EMU flags, allowed_roots enforcement, and safe-preflight
+Uploadrr flags, allowed_roots enforcement, and safe-preflight
 guarantees (can_execute is always False in this phase).
 """
 from __future__ import annotations
@@ -74,7 +74,7 @@ def test_command_args_use_real_flags(tmp_path, db_conn):
 
 
 def test_mt_uses_full_proposed_filename_not_bare_title(tmp_path, db_conn):
-    """Regression: -mt is Uploadrr-EMU's --manual-title, which OVERRIDES
+    """Regression: -mt is Uploadrr's --manual-title, which OVERRIDES
     the generated name outright (its own --help says so, and UNIT3D.py
     confirms manual_name wins over anything auto-generated) — it's not just
     a display label. Using proposal["proposed_title"] (the bare title,

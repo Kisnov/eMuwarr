@@ -93,12 +93,12 @@ def test_e2e_script_runs_upload_preflight():
 
 
 # ---------------------------------------------------------------------------
-# docker-e2e-demo.sh — Phase 10F additions (fake Uploadrr-EMU execution)
+# docker-e2e-demo.sh — Phase 10F additions (fake Uploadrr execution)
 # ---------------------------------------------------------------------------
 
 def test_e2e_script_uses_fake_uploadrr_emu_fixture():
     content = E2E_SCRIPT.read_text()
-    assert "fake_uploadrr_emu.py" in content, "E2E must use the Phase 10F fake Uploadrr-EMU fixture"
+    assert "fake_uploadrr_emu.py" in content, "E2E must use the Phase 10F fake Uploadrr fixture"
 
 
 def test_e2e_script_mounts_uploadrr_data_and_tmp_writable():

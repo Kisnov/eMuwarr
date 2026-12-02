@@ -1,4 +1,4 @@
-// El aviso «Sin trailer»: eMuwarez exige un tráiler en cada subida. Uploadrr-EMU lo pone solo cuando TMDb tiene uno
+// El aviso «Sin trailer»: eMuwarez exige un tráiler en cada subida. Uploadrr lo pone solo cuando TMDb tiene uno
 // y, si no, la subida sale sin él y hay que añadirlo a mano editando el torrent. La campana ya lo decía («Requiere
 // Trailer») pero se perdía entre los demás avisos: aquí se ve en la fila, arriba de la lista y en el detalle, hasta
 // que el usuario dice que ya lo puso (upload_jobs.trailer_estado, services/trailer_check.py).

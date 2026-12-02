@@ -2,15 +2,15 @@
 
 `parse_uploadrr_progress` is a literal port of the regex-based parser that
 already lived in `legacy.py` (`parse_uploadrr_progress`, pre-service-layer
-script) — it reads Uploadrr-EMU's own stdout/stderr fragments and identifies
-exactly which of Uploadrr-EMU's own internal phases is running. That parser
+script) — it reads Uploadrr's own stdout/stderr fragments and identifies
+exactly which of Uploadrr's own internal phases is running. That parser
 was never carried over when the upload flow moved into `upload_execution.py`,
 so the modern job detail view had no real progress at all until now.
 
 Unlike legacy.py (which fed everything into a single CLI progress bar), each
 group of related sub-phases gets its own row in PHASES below, in DISPLAY
 order: nomenclature -> remux -> "Inicio de Uploadrr" (this app's own
-integrity/preflight checks, plus Uploadrr-EMU's own queue/video-processing/
+integrity/preflight checks, plus Uploadrr's own queue/video-processing/
 MediaInfo/duplicates output — one continuous "getting ready, then starting"
 phase even though the app-level part runs before nomenclature/remux in real
 execution order) -> screenshots generate+upload -> hashing+torrent creation
@@ -39,7 +39,7 @@ PHASES: list[tuple[str, str, int]] = [
     ("remux", "Reordenación o renombrado de pistas", 15),
     # integrity(5) + preflight(5) + queue_processing(2) + video_processing(2)
     # + mediainfo_export(3) + video_metadata(2) + duplicates(3) = 22. Stays
-    # "running" from before Uploadrr-EMU is even invoked (starts before
+    # "running" from before Uploadrr is even invoked (starts before
     # nomenclature/remux, in real execution order) through to the point its
     # own metadata-processing output finishes — one continuous "getting
     # ready, then actually starting Uploadrr" stretch from the user's point
@@ -55,7 +55,7 @@ PHASE_ORDER = [key for key, _label, _weight in PHASES]
 PHASE_LABELS = {key: label for key, label, _weight in PHASES}
 PHASE_WEIGHTS = {key: weight for key, _label, weight in PHASES}
 
-# The sub-phases Uploadrr-EMU's own subprocess output walks through, in
+# The sub-phases Uploadrr's own subprocess output walks through, in
 # order — everything parse_uploadrr_progress() can identify. These are RAW
 # keys (one per regex trigger) — parse_uploadrr_progress() is unchanged and
 # still reports at this granularity; PHASE_KEY_ALIASES below is what rolls
@@ -74,7 +74,7 @@ RUNNING_SUB_PHASE_ORDER = [
 # the NEXT raw trigger (screenshots_generate) fires, same safety net every
 # other merged phase uses. Note this group's RAW_SUBPHASE_WEIGHTS below only
 # sum to 12, not its full PHASES weight of 22 — the other 10 points are the
-# app-level integrity/preflight work that happens before Uploadrr-EMU is
+# app-level integrity/preflight work that happens before Uploadrr is
 # even invoked, with no raw trigger of its own (see resolve_display_progress
 # — group interpolation is self-contained to its own raw members' total,
 # independent of the displayed phase's overall weight).
@@ -117,7 +117,7 @@ RAW_SUBPHASE_WEIGHTS: dict[str, int] = {
 }
 
 # Deduped, first-appearance order of DISPLAYED (merged) phase keys within
-# the Uploadrr-EMU running window — what advance_running_phase() marks
+# the Uploadrr running window — what advance_running_phase() marks
 # started/done against, instead of the raw per-trigger keys.
 RUNNING_DISPLAY_ORDER: list[str] = []
 for _raw_key in RUNNING_SUB_PHASE_ORDER:
@@ -127,7 +127,7 @@ for _raw_key in RUNNING_SUB_PHASE_ORDER:
 
 
 def resolve_display_progress(raw_key: str, raw_pct: int) -> tuple[str, int]:
-    """Map a raw Uploadrr-EMU sub-phase key + its own 0-100 pct to the
+    """Map a raw Uploadrr sub-phase key + its own 0-100 pct to the
     merged, displayed phase key and an interpolated 0-100 pct within that
     merged phase.
 
@@ -156,11 +156,11 @@ def _strip_ansi(text: str) -> str:
 
 
 def parse_uploadrr_progress(fragment: str) -> Optional[tuple[str, int, Optional[bool]]]:
-    """Parse one line/fragment of Uploadrr-EMU's own output into
+    """Parse one line/fragment of Uploadrr's own output into
     (phase_key, pct_within_phase, ok_state) — phase_key is one of
     RUNNING_SUB_PHASE_ORDER, pct_within_phase is 0-100 within that phase only
     (not the job-wide percentage). Returns None if the fragment doesn't match
-    any known Uploadrr-EMU output pattern."""
+    any known Uploadrr output pattern."""
     clean = _strip_ansi(fragment)
     clean = re.sub(r"\s+", " ", clean).strip()
     if not clean:
@@ -190,7 +190,7 @@ def parse_uploadrr_progress(fragment: str) -> Optional[tuple[str, int, Optional[
     if "No dupes found" in clean:
         return "duplicates", 100, True
 
-    # Uploadrr-EMU imprime «Generating screenshots» sin contador (screenshots/generator.py).
+    # Uploadrr imprime «Generating screenshots» sin contador (screenshots/generator.py).
     if re.search(r"\bGenerating\s+(?:screenshots|screens|images)\b", clean, re.I):
         return "screenshots_generate", 0, None
 

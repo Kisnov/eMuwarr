@@ -80,15 +80,15 @@ def _preparar_configs_de_uploadrr() -> None:
     try:
         from emuwarez_uploadrr.services.upload_execution import barrer_configs_de_subidas, migrar_config_bak
         if barrer_configs_de_subidas():
-            log.warning("Borrados los config de Uploadrr-EMU que dejaron subidas interrumpidas")
+            log.warning("Borrados los config de Uploadrr que dejaron subidas interrumpidas")
     except Exception:
-        log.warning("No se pudieron borrar los config de Uploadrr-EMU de subidas interrumpidas", exc_info=True)
+        log.warning("No se pudieron borrar los config de Uploadrr de subidas interrumpidas", exc_info=True)
     try:
         if migrar_config_bak():
-            log.warning("config.yaml.bak de Uploadrr-EMU migrado: a partir de ahora se edita config.yaml "
+            log.warning("config.yaml.bak de Uploadrr migrado: a partir de ahora se edita config.yaml "
                         "(el .bak queda como config.yaml.migrado)")
     except Exception:
-        log.warning("No se pudo migrar el config.yaml.bak de Uploadrr-EMU", exc_info=True)
+        log.warning("No se pudo migrar el config.yaml.bak de Uploadrr", exc_info=True)
 
 
 def _cerrar_lo_interrumpido() -> None:

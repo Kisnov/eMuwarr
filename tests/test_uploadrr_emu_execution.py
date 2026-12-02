@@ -1,7 +1,7 @@
-"""Tests for controlled Uploadrr-EMU execution — Phase 10F.
+"""Tests for controlled Uploadrr execution — Phase 10F.
 
 Real subprocess execution against tests/fixtures/fake_uploadrr_emu.py only.
-Never executes a real Uploadrr-EMU installation, never touches eMuwarez.
+Never executes a real Uploadrr installation, never touches eMuwarez.
 """
 from __future__ import annotations
 

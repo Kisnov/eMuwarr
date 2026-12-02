@@ -13,7 +13,7 @@ proceso (el threadpool de FastAPI, el planificador, los hilos de subida). Todos 
   130 páginas. Una consulta suelta que tendría que esperar más de `espera_maxima_interactiva` no espera: falla con
   un mensaje claro (solo pasa justo después de un 429).
 - Un 429 pausa a todos los que usan esa clave (`penalizar`), no solo al que lo recibió.
-- El estado se comparte con el CLI y con cada Uploadrr-EMU que se lanza (limitador_compartido.py: un fichero por
+- El estado se comparte con el CLI y con cada Uploadrr que se lanza (limitador_compartido.py: un fichero por
   clave en `directorio_compartido()`, con `flock`). Si el fichero no se puede usar, vale solo dentro del proceso.
 - La espera se calcula con el cerrojo cogido y se duerme fuera, a tramos cortos, volviendo a mirar después de cada
   uno: un 429 que llega mientras tanto alarga la espera de los demás. Nunca se duerme con el cerrojo cogido.
@@ -138,7 +138,7 @@ class Limitador:
 
     def esperar_turno(self, api_key: Optional[str], *, interactiva: bool = False, tracker: str = "EMU") -> float:
         """Espera a que haya hueco para una petición con esta clave y la apunta. Devuelve lo que ha esperado.
-        `tracker` es su nombre en el fichero compartido (EMU, NOBS, MNV): el mismo que usa Uploadrr-EMU.
+        `tracker` es su nombre en el fichero compartido (EMU, NOBS, MNV): el mismo que usa Uploadrr.
 
         Una consulta interactiva que tendría que esperar más de `espera_maxima_interactiva` lanza IntegrationError
         (sin URL ni clave) en vez de esperar; un recorrido largo espera lo que haga falta."""
@@ -178,8 +178,8 @@ class Limitador:
 
 
 def directorio_compartido() -> Path:
-    """Donde está el fichero que comparten la app, el CLI y Uploadrr-EMU: LIMITADOR_DIR o, como las plazas,
-    `CONFIG_DIR/limitador`. Se pasa a Uploadrr-EMU como LIMITADOR_DIR."""
+    """Donde está el fichero que comparten la app, el CLI y Uploadrr: LIMITADOR_DIR o, como las plazas,
+    `CONFIG_DIR/limitador`. Se pasa a Uploadrr como LIMITADOR_DIR."""
     return limitador_compartido.directorio_por_entorno(os.environ) or CONFIG_DIR / "limitador"
 
 

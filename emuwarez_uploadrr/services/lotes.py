@@ -313,7 +313,7 @@ def reintentar_fallidas(conn: sqlite3.Connection, lote_id: str, *, desde_el_prin
 #   seguidos mientras se encolaban los demás, el resto se salta en vez de lanzarse.
 # - La racha es de cada tracker: un lote a varios no para las subidas a uno porque otro esté caído.
 # - Lo dispara _notify_upload_failed (upload_execution/estado.py), por donde pasa todo fallo de una subida: _fail de
-#   la preparación y las cuatro salidas fallidas de Uploadrr-EMU. reconcile_interrupted_jobs, al arrancar, no pasa
+#   la preparación y las cuatro salidas fallidas de Uploadrr. reconcile_interrupted_jobs, al arrancar, no pasa
 #   por ahí, y su motivo tampoco cuenta.
 
 FALLOS_SEGUIDOS_PARA_PARAR = 5
@@ -349,9 +349,9 @@ _MARCAS_DE_LA_APP: tuple[str, ...] = (
     # reconcile_interrupted_jobs: la aplicación se paró; no habla de eMuwarez ni del resto del lote.
     "Interrumpido al pararse la aplicación",
 )
-# Los de Uploadrr-EMU, tal como los imprime (son la primera línea que deja upload_result_parser.build_error_summary):
+# Los de Uploadrr, tal como los imprime (son la primera línea que deja upload_result_parser.build_error_summary):
 # los títulos de panel de sus comprobaciones previas (src/utils/checks.py) y lo que eMuwarez rechaza por el propio
-# torrent. Contrato con Uploadrr-EMU: si cambia el texto allí, cambia aquí.
+# torrent. Contrato con Uploadrr: si cambia el texto allí, cambia aquí.
 _MARCAS_DE_UPLOADRR: tuple[str, ...] = (
     "Potential duplicate on",
     "Exact size match",
@@ -533,7 +533,7 @@ def borrar_lote(conn: sqlite3.Connection, lote_id: str) -> dict:
 
 
 class LoteRechazado(Exception):
-    """El lote entero no se puede encolar (falta una clave, Uploadrr-EMU no está): cada elemento fallaría igual."""
+    """El lote entero no se puede encolar (falta una clave, Uploadrr no está): cada elemento fallaría igual."""
 
     def __init__(self, motivos: list[str]):
         super().__init__("; ".join(motivos))

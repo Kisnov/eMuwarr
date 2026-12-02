@@ -3,7 +3,7 @@
 Al terminar, cada subida apunta como artefactos (`captura`, una por imagen, y `huella_capturas`) las URL del
 `image_list` de su `tmp/<nombre>/meta.json` y la huella del fichero. Una subida que reutiliza la preparación de
 otra (`--resume`) cuando el mantenimiento ya borró ese `tmp/<nombre>` recibe las de la última que subió ese mismo
-fichero en un meta.json nuevo: Uploadrr-EMU da
+fichero en un meta.json nuevo: Uploadrr da
 por hechas las capturas que ya tienen URL (`screenshots/manager.py`, `_missing_urls`). Solo con el mismo fichero y con
 hosts que admite el tracker de destino; si no, se rehacen como siempre.
 """
@@ -36,14 +36,14 @@ def huellas(prepared_path: str) -> dict | None:
 
 
 def admite_host(tracker: Tracker, url: str) -> bool:
-    """Si el tracker acepta imágenes de ese host; la misma regla que `RehostManager._extract_host` de Uploadrr-EMU."""
+    """Si el tracker acepta imágenes de ese host; la misma regla que `RehostManager._extract_host` de Uploadrr."""
     host = urlparse(url).hostname or ""
     return not tracker.hosts_imagen or any(
         host == h or host.endswith("." + h) or host == h.split(".")[0] for h in tracker.hosts_imagen)
 
 
 def guardar(job_id: int, uploadrr_path: str, prepared_path: str, al_lanzar: dict | None) -> int:
-    """Apunta las capturas que dejó la subida y la huella de su fichero; devuelve cuántas. Solo si Uploadrr-EMU marcó
+    """Apunta las capturas que dejó la subida y la huella de su fichero; devuelve cuántas. Solo si Uploadrr marcó
     el paso `screenshots`, todas (también las de cada capítulo de un pack) tienen URL y el fichero sigue siendo el que
     había al lanzarla (`al_lanzar`, de `huellas`)."""
     try:
@@ -76,7 +76,7 @@ def guardar(job_id: int, uploadrr_path: str, prepared_path: str, al_lanzar: dict
 def sembrar(job: dict, uploadrr_path: str) -> str | None:
     """Si `job` reanuda una preparación (`--resume`) y su `tmp/<nombre>` ya no está, escribe en él un meta.json con
     las capturas que dejó alojadas la última subida de ese mismo fichero. Devuelve la línea para el registro, o None
-    si no se reutiliza nada (Uploadrr-EMU las hace de nuevo)."""
+    si no se reutiliza nada (Uploadrr las hace de nuevo)."""
     prepared = job.get("prepared_path")
     if not job.get("reanuda_uploadrr") or not uploadrr_path or not prepared:
         return None
@@ -106,9 +106,9 @@ def sembrar(job: dict, uploadrr_path: str) -> str | None:
         return None
     meta = _meta_json(uploadrr_path, prepared)
     try:
-        meta.parent.mkdir(parents=True)  # falla si sigue ahí: Uploadrr-EMU reutiliza lo suyo, como siempre
+        meta.parent.mkdir(parents=True)  # falla si sigue ahí: Uploadrr reutiliza lo suyo, como siempre
         meta.write_text(json.dumps({"image_list": lista}, ensure_ascii=False), encoding="utf-8")
     except OSError:
         return None
-    return (f"Capturas: se pasan a Uploadrr-EMU las {len(distintas)} que la subida #{filas[0]['upload_job_id']} dejó "
+    return (f"Capturas: se pasan a Uploadrr las {len(distintas)} que la subida #{filas[0]['upload_job_id']} dejó "
             "alojadas (su carpeta temporal ya no estaba), para no volver a hacerlas ni a subirlas.")

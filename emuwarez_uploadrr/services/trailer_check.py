@@ -1,8 +1,8 @@
 """Post-upload trailer check.
 
-Uploadrr-EMU writes its own `[<TRACKER>]DESCRIPTION.txt` (`[EMU]…`, `[NOBS]…`, `[MNV]…`: the job's tracker, its
+Uploadrr writes its own `[<TRACKER>]DESCRIPTION.txt` (`[EMU]…`, `[NOBS]…`, `[MNV]…`: the job's tracker, its
 `Tracker.uploadrr` name) under its `tmp/` dir right
-before uploading, and — confirmed by reading Uploadrr-EMU's own source
+before uploading, and — confirmed by reading Uploadrr's own source
 (src/trackers/UNIT3D.py) — that exact file is read back verbatim and sent as
 the torrent's real description to eMuwarez. So finding a `[youtube]KEY
 [/youtube]` tag in it means the trailer really is on the eMuwarez page, not
@@ -47,14 +47,14 @@ def _instante(desde) -> Optional[float]:
 
 def find_emu_description_file(uploadrr_path: str, candidate_names: list[str],
                               desde=None, tracker: str = "EMU") -> Optional[Path]:
-    """Locate the [EMU]DESCRIPTION.txt Uploadrr-EMU generated for this
+    """Locate the [EMU]DESCRIPTION.txt Uploadrr generated for this
     upload. `candidate_names` are the tmp/ subfolder names most likely to
     match (the applied filename for a single file, the season-pack's own
     eMuwarez title for a pack) — checked first since they're exact and free;
     the mtime-sorted scan of the whole tmp/ tree is the fallback, and it only
     accepts a file written after `desde` (when the job started): otherwise it
     picked up the previous job's description and reported its trailer.
-    `tracker` is the job's tracker as Uploadrr-EMU names it (EMU, NOBS, MNV):
+    `tracker` is the job's tracker as Uploadrr names it (EMU, NOBS, MNV):
     only that tracker's file counts, never another tracker's of the same item."""
     if not uploadrr_path:
         return None

@@ -31,7 +31,7 @@ from .registro import append_upload_log
 from ...integrations.base import texto_de_error
 
 EN_CURSO, OK, FALLIDO = "en_curso", "ok", "fallido"
-# Uploadrr-EMU espera hasta 30 min a que qBittorrent compruebe los ficheros (un pack grande en disco lento): algo más.
+# Uploadrr espera hasta 30 min a que qBittorrent compruebe los ficheros (un pack grande en disco lento): algo más.
 _TIMEOUT = 35 * 60
 
 
@@ -77,7 +77,7 @@ def _escribir_estado(job_id: int, estado: str, *, solo_si_libre: bool = False, c
 
 
 def reenviar_a_qbittorrent(job_id: int, *, conn=None, wait: bool = False) -> dict:
-    """Comprueba que se puede, marca 'en_curso' y lanza Uploadrr-EMU con `--solo-cliente` en un hilo.
+    """Comprueba que se puede, marca 'en_curso' y lanza Uploadrr con `--solo-cliente` en un hilo.
     Devuelve {ok, error, message}. `wait` espera a que termine (tests)."""
     propia = conn is None
     conn = conn or _get_db_conn()
@@ -106,7 +106,7 @@ def reenviar_a_qbittorrent(job_id: int, *, conn=None, wait: bool = False) -> dic
 
 
 def _avisar_de_qbit(job_id: int, line: str, secrets: list[str]) -> None:
-    """Lo que Uploadrr-EMU dice de qBittorrent, en una línea clara del registro."""
+    """Lo que Uploadrr dice de qBittorrent, en una línea clara del registro."""
     try:
         marca = parse_uploadrr_progress(line)
         if not marca or marca[0] != "qbittorrent_add" or marca[2] is None:
@@ -124,7 +124,7 @@ def _avisar_de_qbit(job_id: int, line: str, secrets: list[str]) -> None:
 
 
 def _lanzar(job_id: int, torrent_id: str, cmd: dict, secrets: list[str], destino=EMU) -> tuple[str, str]:
-    """Prepara el config de la subida, lanza Uploadrr-EMU y espera. Devuelve (resultado, línea final del registro).
+    """Prepara el config de la subida, lanza Uploadrr y espera. Devuelve (resultado, línea final del registro).
     `destino`: el tracker de la subida."""
     nombre = destino.nombre
     append_upload_log(job_id, "info", f"Reenvío a qBittorrent: se vuelve a añadir el torrent {torrent_id} de "
@@ -174,7 +174,7 @@ def _lanzar(job_id: int, torrent_id: str, cmd: dict, secrets: list[str], destino
             return OK, "Reenvío a qBittorrent hecho: qBittorrent ha comprobado los ficheros y lo siembra."
         if r is None or r["ok"]:
             motivo = "murió sin dar un resultado" if r is None else "dijo que fue bien pero salió con error"
-            return FALLIDO, (f"Reenvío a qBittorrent fallido (exit code {codigo}): Uploadrr-EMU {motivo}. "
+            return FALLIDO, (f"Reenvío a qBittorrent fallido (exit code {codigo}): Uploadrr {motivo}. "
                              f"La subida a {nombre} sigue igual.")
         return FALLIDO, f"Reenvío a qBittorrent fallido: {mensaje_de_fallo(r, nombre, destino.uploadrr)}. La subida a {nombre} sigue igual."
     if codigo != 0:

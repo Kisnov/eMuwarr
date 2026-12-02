@@ -1,4 +1,4 @@
-"""Los editores de líneas del config.yaml de Uploadrr-EMU y el config que se prepara para cada subida.
+"""Los editores de líneas del config.yaml de Uploadrr y el config que se prepara para cada subida.
 
 Cada test trabaja bajo tmp_path: nada toca una instalación real de Uploadrr/.
 """
@@ -342,7 +342,7 @@ def test_every_host_that_needs_a_key_gets_it_staged():
 
 
 def test_stage_qbittorrent_config_with_qui_only():
-    """Con el proxy de qui no hacen falta url ni credenciales: Uploadrr-EMU habla por qui."""
+    """Con el proxy de qui no hacen falta url ni credenciales: Uploadrr habla por qui."""
     lines = ["DEFAULT:", "  default_torrent_client: watch"]
     staged, _ = stage_qbittorrent_config(lines, qui_proxy_url=" http://qui:7476/proxy/clave ")
     mapping = get_child_inline_mapping(staged, "TORRENT_CLIENTS", QBIT_CLIENT_KEY)
@@ -515,7 +515,7 @@ def test_las_firmas_de_serie_ya_no_estan_en_imgbb():
         assert url.startswith("https://raw.githubusercontent.com/Kisnov/eMuwarr/")
         ruta = REPO_ROOT / url.split("/", 6)[6]
         assert ruta.is_file(), ruta
-    ejemplo = (REPO_ROOT / "uploadrr-emu" / "data" / "backup" / "example_config.yaml").read_text(encoding="utf-8")
+    ejemplo = (REPO_ROOT / "uploadrr" / "data" / "backup" / "example_config.yaml").read_text(encoding="utf-8")
     assert "i.ibb.co" not in ejemplo.split("SIGNATURES:", 1)[1].split("\n\n", 1)[0]
     assert FIRMA_ACTUAL in ejemplo and FIRMA_ANONIMA in ejemplo
 

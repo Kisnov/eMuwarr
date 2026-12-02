@@ -18,12 +18,12 @@ LABEL org.opencontainers.image.description="Upload manager for eMuwarez with Rad
 LABEL org.opencontainers.image.source="https://github.com/Kisnov/eMuwarr"
 
 # System dependencies. mediainfo/ffmpeg/mktorrent are needed by the bundled
-# Uploadrr-EMU (mediainfo also by our own nomenclature); mkvtoolnix (mkvmerge)
+# Uploadrr (mediainfo also by our own nomenclature); mkvtoolnix (mkvmerge)
 # is what our own nomenclature uses to reorder/rename tracks. These same three (mediainfo,
 # ffmpeg's ffprobe, mkvtoolnix's mkvmerge) are also the whole toolset behind
 # services/source_engine (see docs/source_engine.md) — no extra package
 # needed for it.
-# mesa-vulkan-drivers: Vulkan por CPU para el libplacebo de ffmpeg, con el que Uploadrr-EMU saca las capturas de
+# mesa-vulkan-drivers: Vulkan por CPU para el libplacebo de ffmpeg, con el que Uploadrr saca las capturas de
 # un Dolby Vision perfil 5.
 # upgrade: los arreglos de seguridad de Debian que la imagen base de Python aún no trae.
 # APT_UPGRADE_DATE cambia cada día: sin él, la caché de buildx reutiliza esta capa y el upgrade no vuelve a correr.
@@ -32,7 +32,7 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
     mediainfo ffmpeg mktorrent mkvtoolnix mesa-vulkan-drivers \
     && rm -rf /var/lib/apt/lists/*
 
-# mkbrr: Uploadrr-EMU crea el .torrent con él si está en el PATH (si no, con torf).
+# mkbrr: Uploadrr crea el .torrent con él si está en el PATH (si no, con torf).
 # Versión y checksums fijados: al subir MKBRR_VERSION hay que cambiar los dos sha256
 # (mkbrr_<versión>_checksums.txt de la release).
 ARG TARGETARCH
@@ -59,29 +59,29 @@ RUN python -c "import tomllib; print(*tomllib.load(open('pyproject.toml', 'rb'))
     && pip install --no-cache-dir -c constraints.txt -r /tmp/web.txt \
     && rm /tmp/web.txt
 
-# Bundle Uploadrr-EMU as an internal dependency — like mediainfo/ffmpeg, the
+# Bundle Uploadrr as an internal dependency — like mediainfo/ffmpeg, the
 # user configures nothing, and it is NEVER an external bind mount. Installed
 # under /opt (NOT /app, or setuptools' flat-layout discovery would clash with
 # our own package). uploadrr.path defaults to /opt/Uploadrr
-# (services/uploadrr_contract.py). What Uploadrr-EMU writes and must survive a
+# (services/uploadrr_contract.py). What Uploadrr writes and must survive a
 # rebuild/recreate (config.yaml, cookies/ and tmp/) is symlinked into
 # /config/Uploadrr below, so the user mounts nothing beyond the /config volume
 # they already have. The rest of data/ (services.json, tags.json, templates...)
 # stays real in the image: a new image updates it.
 #
-# Uploadrr-EMU vive en este mismo repo (uploadrr-emu/): la imagen lleva el código del mismo commit que la app.
-# Uploadrr-EMU no versiona data/config.yaml: el entrypoint lo crea en /config desde su ejemplo la primera vez.
-# Sus dependencias antes que su código: un cambio en uploadrr-emu/ no las reinstala.
-COPY uploadrr-emu/requirements.txt /tmp/uploadrr-requirements.txt
+# Uploadrr vive en este mismo repo (uploadrr/): la imagen lleva el código del mismo commit que la app.
+# Uploadrr no versiona data/config.yaml: el entrypoint lo crea en /config desde su ejemplo la primera vez.
+# Sus dependencias antes que su código: un cambio en uploadrr/ no las reinstala.
+COPY uploadrr/requirements.txt /tmp/uploadrr-requirements.txt
 RUN pip install --no-cache-dir -r /tmp/uploadrr-requirements.txt && rm /tmp/uploadrr-requirements.txt
-COPY uploadrr-emu/ /opt/Uploadrr/
+COPY uploadrr/ /opt/Uploadrr/
 RUN rm -rf /opt/Uploadrr/data/cookies /opt/Uploadrr/tmp \
     && ln -sf /config/Uploadrr/data/config.yaml /opt/Uploadrr/data/config.yaml \
     && ln -s /config/Uploadrr/data/cookies /opt/Uploadrr/data/cookies \
     && ln -s /config/Uploadrr/tmp /opt/Uploadrr/tmp \
     && chmod -R a+rX /opt/Uploadrr \
     && chmod 1777 /opt/Uploadrr/data
-# Solo data/ admite escritura (el índice de torrents que deja Uploadrr-EMU): el UID
+# Solo data/ admite escritura (el índice de torrents que deja Uploadrr): el UID
 # del contenedor (PUID/PGID, `user:` del compose) no se conoce al construir, y con
 # el bit sticky no puede borrar ni sustituir lo que trae la imagen. El código es de
 # solo lectura. Los destinos de los enlaces los crea docker-entrypoint.sh.

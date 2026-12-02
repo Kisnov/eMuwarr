@@ -18,7 +18,7 @@ LOG_DIR = CONFIG_DIR / "logs"
 
 EMU_BASE_URL = "https://emu-warez.com"
 
-# Uploadrr-EMU en la imagen; el ajuste uploadrr.path lo cambia para subir (services/uploadrr_contract.py).
+# Uploadrr en la imagen; el ajuste uploadrr.path lo cambia para subir (services/uploadrr_contract.py).
 DEFAULT_UPLOADRR_PATH = os.environ.get("UPLOADRR_PATH", "/opt/Uploadrr")
 
 # La tabla de idiomas vive en services/emu_format.py (resolve_language): era

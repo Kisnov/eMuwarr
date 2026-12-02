@@ -1,7 +1,7 @@
 """El cliente de la API de UNIT3D (src/utils/cliente_unit3d.py).
 
 Es una copia exacta del de la app (emuwarez_uploadrr/integrations/cliente_unit3d.py), cuyos tests lo cubren; aquí,
-que sigue siendo Python 3.9 y que se importa desde Uploadrr-EMU."""
+que sigue siendo Python 3.9 y que se importa desde Uploadrr."""
 
 import ast
 from pathlib import Path

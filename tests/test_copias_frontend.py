@@ -242,11 +242,11 @@ def test_las_dos_mitades_de_cada_modo_coinciden():
 def test_las_categorias_de_la_peticion_coinciden():
     """El enlace para crear una petición en eMuwarez lleva el id de categoría
     escrito a mano en utils/peticionEmu.ts, y RequestFormModal.tsx su nombre; la
-    tabla es uploadrr-emu/data/trackers/EMU.json. Se compara cada clave con su id,
+    tabla es uploadrr/data/trackers/EMU.json. Se compara cada clave con su id,
     no solo el conjunto: cambiar movie por tv también tiene que fallar."""
     from emuwarez_uploadrr.services.uploadrr_contract import VALID_CATEGORIES
 
-    tabla = json.loads((RAIZ / "uploadrr-emu/data/trackers/EMU.json").read_text(encoding="utf-8"))["categories"]
+    tabla = json.loads((RAIZ / "uploadrr/data/trackers/EMU.json").read_text(encoding="utf-8"))["categories"]
     m = re.search(r"CATEGORY_IDS[^=]*=\s*\{(.*?)\}", _texto("utils/peticionEmu.ts"), re.S)
     assert m, "no se encontró CATEGORY_IDS"
     ids = {k: int(v) for k, v in re.findall(r"(\w+):\s*'(\d+)'", m.group(1))}

@@ -2,18 +2,18 @@
 #
 # Usa la imagen ya construida en ghcr.io/kisnov/emuwarr, así
 # que "docker compose up -d" no necesita compilar nada (ni el frontend ni
-# clonar Uploadrr-EMU en build time). Para construir la imagen tú mismo a
+# clonar Uploadrr en build time). Para construir la imagen tú mismo a
 # partir del código local, usa docker-compose.example.yml en su lugar.
 #
 # NOTAS IMPORTANTES:
 #
-# 1. Uploadrr-EMU va empaquetado DENTRO de la imagen (/opt/Uploadrr) — no
+# 1. Uploadrr va empaquetado DENTRO de la imagen (/opt/Uploadrr) — no
 #    hay que montar ni configurar nada aparte para él. Lo único que necesita
 #    ser persistente (config.yaml y los temporales de cada subida) vive
 #    automáticamente bajo el propio volumen /config (ver docker-entrypoint.sh).
 #
 # 2. Carpeta de subidas (UPLOADRR_UPLOADS_DIR, abajo):
-#    Lo que se sube se enlaza ahí, y Uploadrr-EMU se la da a qBittorrent
+#    Lo que se sube se enlaza ahí, y Uploadrr se la da a qBittorrent
 #    como ruta de guardado. Tiene que estar en el MISMO sistema de ficheros
 #    que la media de Radarr/Sonarr, y qBittorrent tiene que verla en la misma
 #    ruta que este contenedor. Si no se puede crear un enlace duro (otro
@@ -70,7 +70,7 @@ services:
 
     volumes:
       # Configuración persistente: base de datos SQLite, settings, y el
-      # config.yaml/temporales de Uploadrr-EMU (bajo /config/Uploadrr).
+      # config.yaml/temporales de Uploadrr (bajo /config/Uploadrr).
       - /srv/emuwarr/config:/config
 
       # Raíz de datos compartida: media de Radarr/Sonarr y carpeta de subidas.

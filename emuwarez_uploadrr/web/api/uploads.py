@@ -473,7 +473,7 @@ def count_uploads(
 def encolar_lote(body: UploadLoteBody, current_user: dict = Depends(require_auth)):
     """«Subir por lotes»: encola cada elemento en el orden dado, una subida por tracker, con la misma etiqueta de lote.
     El que no se puede subir (a un tracker) se salta con su motivo; si falta algo que haría fallar a todos (claves,
-    Uploadrr-EMU), 409 y nada encolado."""
+    Uploadrr), 409 y nada encolado."""
     with db(_db_path()) as conn:
         try:
             return UploadLoteResponse(**lotes.encolar_lote(
@@ -623,7 +623,7 @@ def get_upload(job_id: int, current_user: dict = Depends(require_auth)):
 @router.get("/uploads/{job_id}/logs", response_model=UploadJobLogsResponse)
 def get_upload_logs(
     job_id: int,
-    # A season with many episodes (real Uploadrr-EMU output per chapter —
+    # A season with many episodes (real Uploadrr output per chapter —
     # hashing/screenshot progress, per-host retries) easily produces many
     # more than 2000 lines; the old cap silently hid everything before the
     # last 2000, with no way for "Ver Logs" to ever show the full activity.

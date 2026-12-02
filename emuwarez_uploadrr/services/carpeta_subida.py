@@ -26,7 +26,7 @@ CUÁNDO NO SE PUEDE. Un enlace duro exige que las dos rutas estén en el mismo
 sistema de ficheros. Es habitual tener la configuración en un SSD y los medios
 en otro disco, y ahí `os.link` falla con EXDEV. En ese caso se cae a un enlace
 simbólico, que cruza sistemas de ficheros sin copiar, pero no es lo mismo:
-Uploadrr-EMU lo resuelve y un archivo suelto sale con el nombre y la carpeta de
+Uploadrr lo resuelve y un archivo suelto sale con el nombre y la carpeta de
 la biblioteca, y el original no cuenta el enlace (st_nlink), así que no se edita
 en su sitio. La comprobación de la subida lo avisa.
 
@@ -384,7 +384,7 @@ def comprobar_enlace(fichero: str, *, raiz: Optional[str] = None) -> dict:
 
     Devuelve {ok, tipo, error}. `tipo` es "duro" o "simbólico". El segundo
     significa que la carpeta de subidas está en otro disco: se puede subir, pero
-    Uploadrr-EMU resuelve el enlace y un archivo suelto sale con el nombre de la
+    Uploadrr resuelve el enlace y un archivo suelto sale con el nombre de la
     biblioteca, sembrando el original.
     """
     raiz = raiz or RAIZ_SUBIDAS

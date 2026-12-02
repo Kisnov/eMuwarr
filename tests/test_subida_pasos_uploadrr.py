@@ -1,6 +1,6 @@
-"""Los pasos que Uploadrr-EMU da por terminados (`Step done:`) y el reintento que lo reanuda con `--resume`.
+"""Los pasos que Uploadrr da por terminados (`Step done:`) y el reintento que lo reanuda con `--resume`.
 
-Cubre el contrato con Uploadrr-EMU (líneas fijas y flag), que se apunten en el trabajo, lo que el detalle de la subida
+Cubre el contrato con Uploadrr (líneas fijas y flag), que se apunten en el trabajo, lo que el detalle de la subida
 enseña y que solo un reintento con los ficheros de la anterior lance `--resume`.
 """
 from __future__ import annotations
@@ -124,7 +124,7 @@ def test_la_migracion_añade_las_columnas_y_se_puede_repetir(db_conn):
 
 
 # ---------------------------------------------------------------------------
-# La ejecución real contra el Uploadrr-EMU falso
+# La ejecución real contra el Uploadrr falso
 # ---------------------------------------------------------------------------
 
 def _preparar_subida(db_conn, tmp_path, uploadrr_dir, python_path, *, reanuda, pasos=None):
@@ -196,7 +196,7 @@ def test_solo_un_trabajo_que_reanuda_lanza_resume(db_conn, tmp_path, fake_upload
     ("failed", "running", '["screenshots"]', True),
     ("failed", "running", None, True),                  # lo lanzó y no llegó a terminar nada: su tmp es suyo
     ("cancelled", "finalizing", '["screenshots", "torrent"]', True),
-    # Falló antes de lanzar Uploadrr-EMU: su tmp es de una preparación más vieja.
+    # Falló antes de lanzar Uploadrr: su tmp es de una preparación más vieja.
     ("failed", "verificacion_presubida", '["screenshots"]', False),
     ("failed", "preflight", None, False),
     ("failed", "remux", None, False),

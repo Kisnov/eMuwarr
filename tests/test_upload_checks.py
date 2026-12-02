@@ -69,7 +69,7 @@ def test_output_check_falls_back_to_bundled_uploadrr_path(db_conn, tmp_path, mon
     monkeypatch.setattr(ctr, "DEFAULT_UPLOADRR_PATH", str(tmp_path))
     import emuwarez_uploadrr.services.image_hosts as ih
     monkeypatch.setattr(ih, "test_image_host", lambda hid, key=None, **k: {"ok": True})
-    (tmp_path / "tmp").mkdir()  # Uploadrr-EMU stages output under <path>/tmp, not the root
+    (tmp_path / "tmp").mkdir()  # Uploadrr stages output under <path>/tmp, not the root
 
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 2048)
@@ -83,7 +83,7 @@ def test_all_green_when_everything_passes(db_conn, tmp_path, monkeypatch):
     from emuwarez_uploadrr.services.settings import set_setting
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 2048)
-    (tmp_path / "tmp").mkdir()  # Uploadrr-EMU stages output under <path>/tmp, not the root
+    (tmp_path / "tmp").mkdir()  # Uploadrr stages output under <path>/tmp, not the root
     set_setting(db_conn, "qbit.url", "http://localhost:8080")     # so qBittorrent runs
     set_setting(db_conn, "uploadrr.path", str(tmp_path))           # writable output dir
 
@@ -160,7 +160,7 @@ def test_skips_unconfigured_qbit(db_conn, tmp_path, monkeypatch):
     is still ready."""
     from emuwarez_uploadrr.services.settings import set_setting
     f = tmp_path / "movie.mkv"; f.write_bytes(b"x" * 2048)
-    (tmp_path / "tmp").mkdir()  # Uploadrr-EMU stages output under <path>/tmp, not the root
+    (tmp_path / "tmp").mkdir()  # Uploadrr stages output under <path>/tmp, not the root
     set_setting(db_conn, "uploadrr.path", str(tmp_path))
     # qbit.url intentionally not set → qbittorrent skip
     import emuwarez_uploadrr.services.integration_tests as it
@@ -178,7 +178,7 @@ def test_skips_unconfigured_qbit(db_conn, tmp_path, monkeypatch):
 def test_stops_at_qbit_before_emuwarez(db_conn, tmp_path, monkeypatch):
     from emuwarez_uploadrr.services.settings import set_setting
     f = tmp_path / "m.mkv"; f.write_bytes(b"x" * 2048)
-    (tmp_path / "tmp").mkdir()  # Uploadrr-EMU stages output under <path>/tmp, not the root
+    (tmp_path / "tmp").mkdir()  # Uploadrr stages output under <path>/tmp, not the root
     set_setting(db_conn, "qbit.url", "http://localhost:8080")   # configured → qbit runs
     set_setting(db_conn, "uploadrr.path", str(tmp_path))
     import emuwarez_uploadrr.services.integration_tests as it
@@ -441,7 +441,7 @@ def test_solo_se_sube_lo_que_sube_uploadrr(db_conn, tmp_path, nombre, estado):
     if nombre == "movie.iso":
         assert formato["message"] == "Es un ISO: las imágenes de disco todavía no se pueden subir desde aquí."
     elif estado == "fail":
-        assert formato["message"].startswith(f"Es un {f.suffix[1:].upper()}: Uploadrr-EMU solo sube MKV, MP4 y TS.")
+        assert formato["message"].startswith(f"Es un {f.suffix[1:].upper()}: Uploadrr solo sube MKV, MP4 y TS.")
 
 
 def test_un_pack_con_un_capitulo_en_otro_formato_no_se_sube(db_conn, tmp_path, monkeypatch):
@@ -460,11 +460,11 @@ def test_un_pack_con_un_capitulo_en_otro_formato_no_se_sube(db_conn, tmp_path, m
     r = uc.run_upload_checks(db_conn, iid, scope="content")
     formato = next(c for c in r["checks"] if c["id"] == "formato")
     assert formato["status"] == "fail" and r["ready"] is False
-    assert formato["message"].startswith("Capítulo 2: Es un AVI: Uploadrr-EMU solo sube MKV, MP4 y TS.")
+    assert formato["message"].startswith("Capítulo 2: Es un AVI: Uploadrr solo sube MKV, MP4 y TS.")
 
 
 def test_un_enlace_simbolico_en_la_carpeta_de_subidas_avisa_sin_bloquear(db_conn, tmp_path, monkeypatch):
-    """Carpeta de subidas en otro disco: el enlace sale simbólico y Uploadrr-EMU lo resuelve (nombre de la biblioteca)."""
+    """Carpeta de subidas en otro disco: el enlace sale simbólico y Uploadrr lo resuelve (nombre de la biblioteca)."""
     import os
     from emuwarez_uploadrr.services import carpeta_subida
 

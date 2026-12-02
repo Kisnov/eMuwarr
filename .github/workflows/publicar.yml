@@ -90,7 +90,7 @@ jobs:
             echo "accion=prueba" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # PR fusionados desde el último commit que cambió la versión (también los de uploadrr-emu/): el merge
+          # PR fusionados desde el último commit que cambió la versión (también los de uploadrr/): el merge
           # de una rama feat/ o fix/, o el commit feat:/fix: de un squash o un rebase.
           feat='Merge pull request #[0-9]+ from [^/]+/feat/|feat(\([^)]*\))?!?: '
           fix='Merge pull request #[0-9]+ from [^/]+/fix/|fix(\([^)]*\))?!?: '

@@ -35,7 +35,7 @@ def conn(isolated_db):
 
 @pytest.fixture
 def tmp_uploadrr(conn, tmp_path):
-    """La carpeta tmp de Uploadrr-EMU, con `uploadrr.path` apuntando a su carpeta."""
+    """La carpeta tmp de Uploadrr, con `uploadrr.path` apuntando a su carpeta."""
     carpeta = tmp_path / "Uploadrr"
     (carpeta / "tmp").mkdir(parents=True)
     set_setting(conn, "uploadrr.path", str(carpeta))

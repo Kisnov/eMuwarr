@@ -1,9 +1,9 @@
-"""Cliente de la API de un tracker UNIT3D (eMuwarez), el mismo para la app y para Uploadrr-EMU.
+"""Cliente de la API de un tracker UNIT3D (eMuwarez), el mismo para la app y para Uploadrr.
 
 El núcleo es puro: `peticion` monta la URL y las cabeceras de cada llamada (la clave, el User-Agent) y solo deja que
 la clave vaya a un enlace del propio tracker; `atributos_torrent` lee /api/torrents/{id}, con o sin el envoltorio
 `data`. Encima, dos fachadas que hacen lo mismo con él: `Cliente` (síncrono, la app: envía con la función que se le
-pasa) y `ClienteAsincrono` (Uploadrr-EMU, sobre un httpx.AsyncClient). Las dos piden turno al limitador antes de cada
+pasa) y `ClienteAsincrono` (Uploadrr, sobre un httpx.AsyncClient). Las dos piden turno al limitador antes de cada
 petición y le apuntan cada 429. Ninguna lanza por el código HTTP ni reintenta, salvo una vez por la clave: eso lo
 decide quien llama.
 
@@ -14,7 +14,7 @@ URL entera: por eso los registros de httpx, que apuntan cada petición en INFO c
 se importa este módulo.
 
 Este fichero existe dos veces, idéntico: emuwarez_uploadrr/integrations/cliente_unit3d.py (la app) y
-uploadrr-emu/src/utils/cliente_unit3d.py (Uploadrr-EMU, que no importa la app). Solo stdlib (en la app nada más
+uploadrr/src/utils/cliente_unit3d.py (Uploadrr, que no importa la app). Solo stdlib (en la app nada más
 importa httpx que http_cliente) y Python 3.9.
 """
 from __future__ import annotations
@@ -151,7 +151,7 @@ class Cliente:
 
 
 class ClienteAsincrono:
-    """Para Uploadrr-EMU, sobre el httpx.AsyncClient que se le pasa: devuelve su respuesta, sea cual sea el código.
+    """Para Uploadrr, sobre el httpx.AsyncClient que se le pasa: devuelve su respuesta, sea cual sea el código.
     `turno(prioridad)` es una corrutina."""
 
     def __init__(self, tracker: Tracker, cliente: Any, *, turno: Callable[[str], Awaitable[Any]],

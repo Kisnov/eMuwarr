@@ -29,15 +29,15 @@ descripción y el cliente.
 - **Todo esto va en la rama `multitracker`**, no en `dev`: sus PR van contra ella, `dev` se fusiona en ella de vez en
   cuando (nunca rebase) y solo llega a `dev` cuando esté completo. Cada push construye `ghcr.io/kisnov/emuwarr:multitracker`
   para el NAS de Gabriel; `latest` y `dev` no cambian.
-- **No se borran los trackers que no son EMU de `uploadrr-emu/src/trackers/`**: son la base de los adaptadores (allí ya
+- **No se borran los trackers que no son EMU de `uploadrr/src/trackers/`**: son la base de los adaptadores (allí ya
   están SP seedpool, RF reelflix, DARK darkpeers, OE onlyencodes, LT lat-team, TTR torrenteros, YU yu-scene,
   IHD infinityhd, RTF retroflix, TL TorrentLeech, HDT hd-torrents y `UNIT3D_TEMPLATE`).
 - **La base ya está en `dev`** (#25, #27, #33, #34): una sola tabla de ids, un solo cliente UNIT3D (`cliente_unit3d.py`),
-  el limitador de llamadas compartido entre la app y Uploadrr-EMU, y un config de Uploadrr-EMU por subida.
+  el limitador de llamadas compartido entre la app y Uploadrr, y un config de Uploadrr por subida.
 - **Por orden:**
   1. **Fase A:** el tracker pasa a ser un dato. Base de datos (cada subida, petición, catálogo y estadística lleva su
      tracker), ajustes por tracker (clave, usuario, grupos, anónimo), cola y Panel. Las URL de los tres son fijas, en
-     `services/trackers.py` y la clase de Uploadrr-EMU: una errata no puede mandar la clave a otro sitio. eMuwarez
+     `services/trackers.py` y la clase de Uploadrr: una errata no puede mandar la clave a otro sitio. eMuwarez
      queda como el primer adaptador, sin cambiar lo que ve hoy quien solo usa eMuwarez.
      - Ya está la base (esquema 63): `services/trackers.py` con eMuwarez (`emu`) y la columna `tracker` en las
        subidas, peticiones, catálogo, «Tus subidas» y el historial del perfil; las claves de peticiones, «Tus subidas»
@@ -48,7 +48,7 @@ descripción y el cliente.
        eMuwarez: quien solo usa eMuwarez no ve nada nuevo.
      - Ya está el catálogo por tracker: cada sincronización (el botón y la completa semanal) lee eMuwarez y luego,
        de uno en uno, cada otro tracker con clave, con su clave y su cupo de la API (el limitador cuenta cada tracker en
-       su fichero, el mismo que usa Uploadrr-EMU). El Resumen del asistente dice lo que ya hay en cada tracker elegido.
+       su fichero, el mismo que usa Uploadrr). El Resumen del asistente dice lo que ya hay en cada tracker elegido.
        Las columnas de la biblioteca (`emu_in_catalog`/`emu_aportes`) siguen siendo de eMuwarez. Falta probar en el
        NAS la primera lectura de N.O.B.S y Milnueve: los nombres de sus categorías de series
        (`emu_catalog._CATEGORIAS_SERIE`) salen de sus formularios, no de lo que devuelve su API.
@@ -81,7 +81,7 @@ descripción y el cliente.
      - **Un solo fichero para los tres trackers, con cross-seed.** El mismo enlace de la carpeta de subidas, con el mismo
        nombre, para eMuwarez, NOBS y Milnueve: nada de un enlace ni un nombre por tracker. Así los tres torrents tienen
        los mismos ficheros (mismo `info.name`, mismos tamaños, mismo tamaño de pieza) y quien descargue de uno puede hacer
-       cross-seed en los otros. Encaja con lo que ya hace Uploadrr-EMU: crea un `BASE.torrent` genérico (sin anuncio,
+       cross-seed en los otros. Encaja con lo que ya hace Uploadrr: crea un `BASE.torrent` genérico (sin anuncio,
        `source` Uploadrr), lo sube a cada UNIT3D, descarga el torrent que devuelve cada tracker (con su anuncio y su
        `source`: otro infohash, mismos datos; NOBS pide justo eso, que se use su torrent) y lo añade a qBittorrent con la
        misma ruta. Cada tracker añadido no vuelve a hashear el fichero (un `BASE.torrent` para todos) ni ocupa disco.
@@ -97,21 +97,21 @@ descripción y el cliente.
        la configuración del encode si es un encode y el tráiler en películas); en NOBS el tipo sale del MediaInfo, no del
        nombre (un WEB-DL que pasó por Tdarr/HandBrake/ffmpeg es WEBRip), y puede no coincidir con el que se usó en
        eMuwarez.
-     - Ya está: los adaptadores de Uploadrr-EMU (`-tk NOBS` / `-tk MNV`), sus claves en Configuración y la subida desde
+     - Ya está: los adaptadores de Uploadrr (`-tk NOBS` / `-tk MNV`), sus claves en Configuración y la subida desde
        el Resumen del asistente: se eligen los trackers con clave y sale un trabajo por
        tracker (`upload_jobs.tracker`), con el mismo nombre y el mismo fichero. El segundo espera a que acabe el primero,
-       reutiliza su preparación y lanza Uploadrr-EMU con `--resume` (mismo BASE.torrent: mismas piezas). «Reenviar a
+       reutiliza su preparación y lanza Uploadrr con `--resume` (mismo BASE.torrent: mismas piezas). «Reenviar a
        qBittorrent» pide el torrent al tracker de la subida.
      - Ya está (PR 4): «Subir también a…» una subida completada con eMuwarr a cualquier otro tracker con clave (las ~50
        de eMuwarez a N.O.B.S y Milnueve, o de uno de ellos a eMuwarez), desde el detalle de una subida o, varias elegidas
        a mano, desde Subidas (un trabajo por subida y tracker, en un lote). Mismo fichero y mismo nombre; si el
-       `tmp/<nombre>` ya no tiene el BASE.torrent, Uploadrr-EMU lo hace con el torrent del otro tracker
+       `tmp/<nombre>` ya no tiene el BASE.torrent, Uploadrr lo hace con el torrent del otro tracker
        (`--base-desde <TK>:<id>`): mismas piezas, sin hashear. Antes, qBittorrent tiene que tener ese torrent entero con
        el fichero como contenido. Las subidas a mano quedan fuera.
      - Ya están sus normas de idioma y categoría (`services/reglas_tracker.py::reglas_de`): eMuwarez como siempre;
        N.O.B.S admite castellano, latino o VOSE, y Milnueve además el catalán. El anime (instancia marcada de anime o
        con id de MyAnimeList) va a sus categorías de anime; en Milnueve, sin castellano, el anime con catalán va a
-       «Anime en Catalan» y lo que tiene latino a las Latino. Llega a Uploadrr-EMU como `--variante`, que la tabla
+       «Anime en Catalan» y lo que tiene latino a las Latino. Llega a Uploadrr como `--variante`, que la tabla
        del tracker convierte en el id. VHS/Retro y Documentales no se eligen solas. La subida por tracker ya las usa:
        las comprobaciones van con las del primer tracker elegido, el Resumen dice las de cada otro, un pack las mira
        capítulo a capítulo, lo que un tracker no admite no se encola para él y su trabajo lanza con su `--variante`.
@@ -122,7 +122,7 @@ descripción y el cliente.
        datos).
      - Queda: probar en el NAS un lote y una tanda con lo que solo admite Milnueve (una temporada de anime solo en
        catalán y una en castellano, a eMuwarez y Milnueve).
-  3. Después, los internacionales que ya tienen código en `uploadrr-emu/`, solo para contenido con el audio en inglés y
+  3. Después, los internacionales que ya tienen código en `uploadrr/`, solo para contenido con el audio en inglés y
      donde haya permiso.
      - Con 20 trackers o más, el Panel no puede enseñarlos todos: elegir qué trackers salen en el Panel (`Cuentas`
        ya recibe la lista a pintar). El resto, en Estadísticas, en tarjetas con más información; al abrir una, el
@@ -166,16 +166,16 @@ descripción y el cliente.
   NOBS y Milnueve están en `docs/trackers-ids.md`), una nomenclatura por tracker (para NOBS y Milnueve vale la de
   eMuwarez; el fichero es el mismo para todos, ver la fase B), y si la app cambia de nombre (hoy «eMuwarr» es de eMuwarez).
 - **Por probar en el NAS:** «Subir también a…» de una subida cuyo `tmp/<nombre>` ya se borró reutiliza las capturas
-  alojadas (el registro dice «Capturas: se pasan a Uploadrr-EMU…» y la descripción en el tracker lleva las mismas URL),
+  alojadas (el registro dice «Capturas: se pasan a Uploadrr…» y la descripción en el tracker lleva las mismas URL),
   también con un pack.
 
 ## Por hacer: subir imágenes de disco (ISO)
 
-Los trackers UNIT3D admiten un ISO, pero desde la app todavía no se puede subir: Uploadrr-EMU solo reconoce un disco
+Los trackers UNIT3D admiten un ISO, pero desde la app todavía no se puede subir: Uploadrr solo reconoce un disco
 como carpeta (`BDMV`, `VIDEO_TS`, `HVDVD_TS`) y, como fichero suelto, solo MKV, MP4 y TS. La comprobación «formato» lo
 para antes de preparar nada. Para hacerlo falta ver:
 
-- qué tipo y qué ids piden eMuwarez, N.O.B.S y Milnueve para un disco (`uploadrr-emu/data/trackers/*.json`,
+- qué tipo y qué ids piden eMuwarez, N.O.B.S y Milnueve para un disco (`uploadrr/data/trackers/*.json`,
   `docs/trackers-ids.md`);
 - de dónde salen el MediaInfo (o el BDInfo) y las capturas de un `.iso`, que no se abre como un vídeo;
 - cómo se llama el release, y qué hace la app con sus pistas, que no puede etiquetar;
@@ -187,10 +187,10 @@ Hoy el tráiler solo sale de TMDb (en castellano, luego en otros idiomas, el ori
 la subida va sin él y el aviso «Falta el trailer» manda a editarla a mano en el tracker.
 
 - **Aprobado: un campo en el Resumen.** Cuando no se ha encontrado ninguno, pegar el enlace de YouTube y que vaya a la
-  descripción. Uploadrr-EMU ya tiene `--trailer` (`uploadrr-emu/src/args.py`); falta el campo, el argv
+  descripción. Uploadrr ya tiene `--trailer` (`uploadrr/src/args.py`); falta el campo, el argv
   (`services/uploadrr_contract.py`) y validar que es un enlace de YouTube.
-- **Aprobado: AniList para el anime.** Su API da el tráiler de cada título, sin clave, y Uploadrr-EMU ya le pregunta
-  para casar el anime (`uploadrr-emu/src/databases/anilist.py`): pedir también `trailer { id site }` y usarlo cuando
+- **Aprobado: AniList para el anime.** Su API da el tráiler de cada título, sin clave, y Uploadrr ya le pregunta
+  para casar el anime (`uploadrr/src/databases/anilist.py`): pedir también `trailer { id site }` y usarlo cuando
   TMDb no tiene. Antes, ver cuántos títulos antiguos lo tienen.
 - **Por decidir: buscar en YouTube.** Es donde más resultados habría, pero pide una clave de la API de YouTube
   (gratuita, con un cupo diario que da para unas cien búsquedas) y el primer resultado puede ser un vídeo de un fan o
@@ -222,12 +222,12 @@ tanda van de tres en tres. Queda:
 - La carpeta manual: escanear una carpeta real con WEB-DL de películas y de series, identificar en TMDb (una a
   una y las sugeridas de una vez) y subir una película y un pack de temporada.
 - El límite de «Subidas en paralelo» compartido entre la CLI y el servidor (`flock` sobre `CONFIG_DIR/plazas`).
-- El límite de peticiones a eMuwarez compartido entre el servidor, la CLI y cada Uploadrr-EMU (`flock` sobre
+- El límite de peticiones a eMuwarez compartido entre el servidor, la CLI y cada Uploadrr (`flock` sobre
   `CONFIG_DIR/limitador`): con un catálogo largo en marcha y dos subidas a la vez no debería llegar ningún 429, y una
   espera larga sale en el registro de la subida («límite de peticiones por minuto de la API; espera de N s»). Si el
   registro de la subida o `app.log` dicen que el límite compartido «no está disponible», `flock` no funciona en ese volumen.
 - El campo y el enlace de qBittorrent.
-- La subida por lotes: un duplicado real en Uploadrr-EMU, 50 hilos en el NAS y la rejilla con 200 seleccionadas.
+- La subida por lotes: un duplicado real en Uploadrr, 50 hilos en el NAS y la rejilla con 200 seleccionadas.
 - «Reenviar a qBittorrent».
 - Las estadísticas del tracker por subida: los nombres de los atributos son los de UNIT3D y no se han probado contra
   el eMuwarez real.

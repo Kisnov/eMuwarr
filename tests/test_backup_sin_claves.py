@@ -127,7 +127,7 @@ def test_la_copia_normal_no_lleva_los_ficheros_con_claves_de_uploadrr(cfg):
 
 
 def test_ni_las_configuraciones_antiguas_de_uploadrr(cfg):
-    """Uploadrr-EMU aún reconoce config.py (y su .gitignore deja fuera también
+    """Uploadrr aún reconoce config.py (y su .gitignore deja fuera también
     config.json y backup/old_config*): quien se trajo una, se trajo sus claves."""
     data = cfg / "Uploadrr" / "data"
     (data / "backup").mkdir()

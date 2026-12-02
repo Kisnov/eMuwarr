@@ -423,16 +423,16 @@ def test_el_reintento_reutiliza_la_preparacion_que_sigue_valiendo(db_conn, pipel
     assert json.loads(fila["huellas_preparacion_json"]) == json.loads(_huellas({"Peli.2024.mkv": pipeline.origen}))
     assert fila["prepared_path"] == str(pipeline.destino)
     assert any(f"Se reutiliza la preparación de la subida #{anterior}" in m for m in _logs(db_conn, nuevo))
-    # Con los ficheros de la anterior, Uploadrr-EMU también reanuda (`--resume`).
+    # Con los ficheros de la anterior, Uploadrr también reanuda (`--resume`).
     assert _reanuda(db_conn, nuevo) == 1
 
 
 @pytest.mark.parametrize("extra", [
-    # Falló en la verificación, sin lanzar Uploadrr-EMU: su tmp es de una preparación más vieja.
+    # Falló en la verificación, sin lanzar Uploadrr: su tmp es de una preparación más vieja.
     {"etapa_parada": "verificacion_presubida"},
     # La ficha ya estaba en eMuwarez.
     {"pasos_uploadrr_json": json.dumps(["screenshots", "torrent", "tracker"])},
-    # Falló al preparar su config, antes de lanzar Uploadrr-EMU: su tmp es de otra preparación.
+    # Falló al preparar su config, antes de lanzar Uploadrr: su tmp es de otra preparación.
     {"etapa_parada": "config_staging", "process_id": None},
 ])
 def test_el_reintento_reutiliza_los_ficheros_pero_uploadrr_no_reanuda(db_conn, pipeline, extra):
@@ -442,7 +442,7 @@ def test_el_reintento_reutiliza_los_ficheros_pero_uploadrr_no_reanuda(db_conn, p
     uq._run_queued_job(nuevo)
 
     assert pipeline.preparados == []                 # la preparación sí se reutiliza
-    assert _reanuda(db_conn, nuevo) == 0             # pero Uploadrr-EMU empieza de cero
+    assert _reanuda(db_conn, nuevo) == 0             # pero Uploadrr empieza de cero
     assert db_conn.execute("SELECT pasos_uploadrr_json FROM upload_jobs WHERE id = ?", (nuevo,)).fetchone()[0] is None
 
 
@@ -471,7 +471,7 @@ def test_el_reintento_prepara_de_nuevo_si_el_original_ha_cambiado(db_conn, pipel
 
     assert pipeline.preparados == [str(pipeline.destino)]
     assert any("No se reutiliza la preparación anterior" in m and "ha cambiado" in m for m in _logs(db_conn, nuevo))
-    # Ficheros rehechos: el torrent y las capturas de la anterior no valen, Uploadrr-EMU empieza de cero.
+    # Ficheros rehechos: el torrent y las capturas de la anterior no valen, Uploadrr empieza de cero.
     assert _reanuda(db_conn, nuevo) == 0
 
 

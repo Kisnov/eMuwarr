@@ -118,7 +118,7 @@ ESPERA_ENTRE_TRACKERS_S = 3.0
 def _anterior_en_curso(conn, job_id: int) -> dict | None:
     """La subida del mismo contenido, creada antes que esta, que sigue viva (normalmente la de otro tracker).
 
-    Las dos comparten el fichero de la carpeta de subidas y el `tmp/<nombre>` de Uploadrr-EMU (capturas, BASE.torrent):
+    Las dos comparten el fichero de la carpeta de subidas y el `tmp/<nombre>` de Uploadrr (capturas, BASE.torrent):
     a la vez se pisarían. Por eso una espera a la otra; la más antigua va primero."""
     # Con su hilo vivo cuenta en cualquier estado: entre 'ready' y 'running' (el arranque de Uploadrr) no es activa.
     with _LOCK:
@@ -226,9 +226,9 @@ def _insert_and_start_queued_job(
     `copia_de_job_id` — «Subir también a…» (services/subir_tambien.py): la subida completada a otro tracker cuyo fichero
     y torrent reutiliza esta. Con él, la preparación no rehace nada: o es el mismo fichero, o falla (_paso_preparar).
 
-    `descripcion` — la descripción propia (BBCode) escrita en el Resumen; Uploadrr-EMU la añade a la que genera.
+    `descripcion` — la descripción propia (BBCode) escrita en el Resumen; Uploadrr la añade a la que genera.
 
-    `subir_igualmente` — «Subir igualmente» (queue_retry_for_job): Uploadrr-EMU no busca duplicados (`-sdc`).
+    `subir_igualmente` — «Subir igualmente» (queue_retry_for_job): Uploadrr no busca duplicados (`-sdc`).
 
     `comprobar_incierta` — si `retry_of_job_id` quedó incierto, no se crea y devuelve `status` "incierta"
     (queue_upload_for_item). Se mira dentro de la transacción: pudo acabar así después de leerlo.
@@ -1418,7 +1418,7 @@ def _motivo_preparacion_cambiada(anterior: dict, destino: str, ficheros: list, i
 
     `sin_huellas_vale`: una subida de antes de que se apuntaran las huellas (noviembre de 2026) vale igual si su
     fichero sigue ahí. Solo para «Subir también a…», que ya comprobó en qBittorrent que ese fichero es el que siembra
-    entero, y donde Uploadrr-EMU compara el torrent del otro tracker con él antes de subir nada."""
+    entero, y donde Uploadrr compara el torrent del otro tracker con él antes de subir nada."""
     if anterior.get("prepared_path") != destino:
         return "el nombre o el sitio en la carpeta de subidas ha cambiado"
     if not anterior.get("remux_snapshot_json") and not sin_huellas_vale:
@@ -1475,7 +1475,7 @@ def _preparada_para_otro_tracker(conn, ruta: str, t: "_Trabajo") -> dict | None:
 
 
 def _reutilizar_de_otro_tracker(t: "_Trabajo", otra: dict) -> bool:
-    """Reutiliza lo que dejó preparado la subida a otro tracker (`otra`) y lanza Uploadrr-EMU con `--resume`: las
+    """Reutiliza lo que dejó preparado la subida a otro tracker (`otra`) y lanza Uploadrr con `--resume`: las
     capturas y el BASE.torrent de su `tmp/<nombre>` valen para este tracker también (si ya no está, se hace con el torrent
     de la otra: upload_execution.consultas.base_desde_para). Si lo preparado ya no vale, falla: rehacerlo rompería el
     torrent que siembra la otra."""
@@ -1761,7 +1761,7 @@ def _paso_preparar(t: _Trabajo) -> bool:
             append_upload_log(job_id, "info", f"No se reutiliza la preparación anterior: {motivo_no}. Se prepara de nuevo.",
                               stream="system", conn=conn)
         else:
-            # Con los ficheros de la anterior, Uploadrr-EMU también reanuda (`--resume`): reutiliza las capturas y el
+            # Con los ficheros de la anterior, Uploadrr también reanuda (`--resume`): reutiliza las capturas y el
             # torrent que dejó hechos, pero solo si fue la anterior quien lo lanzó (subida_pasos.uploadrr_puede_reanudar).
             # Con ficheros rehechos o un tmp de otra preparación, empieza de cero.
             # Sin `process_id` la anterior no llegó a lanzarlo (falló preparando su config, p. ej.).
@@ -1933,7 +1933,7 @@ PASOS: tuple[Paso, ...] = (
     Paso("nombre", stage="nomenclature", fase="nomenclature", correr=_paso_nombre),
     Paso("preparar", stage="remux", fase="remux", correr=_paso_preparar, despues=_tras_preparar),
     # «Inicio de Uploadrr» no se cierra aquí: abarca también el procesado de
-    # metadatos del propio Uploadrr-EMU (uploadrr_progress.PHASE_KEY_ALIASES),
+    # metadatos del propio Uploadrr (uploadrr_progress.PHASE_KEY_ALIASES),
     # y advance_running_phase() la cierra cuando llega su siguiente salida real
     # (screenshots_generate), como cualquier otra fase agrupada.
     Paso("iniciar", stage="verificacion_presubida", fase="verificacion_presubida",
@@ -1948,7 +1948,7 @@ def _run_queued_job(job_id: int) -> None:
 
     # Full serialization of "Subidas en paralelo": a queued job takes its
     # concurrency slot HERE, before any preprocessing (verificación
-    # pre-subida/nomenclatura/remux) — not just around the heavy Uploadrr-EMU
+    # pre-subida/nomenclatura/remux) — not just around the heavy Uploadrr
     # subprocess like before. Ownership transfers to that subprocess's own
     # thread once it's actually spawned (_paso_iniciar sets
     # puerta_traspasada right after start_upload_job succeeds, and

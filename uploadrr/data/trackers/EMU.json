@@ -1,7 +1,7 @@
 {
   "version": 1,
   "tracker": "EMU",
-  "description": "Ids de UNIT3D de eMuwarez. Uploadrr-EMU envía el id del token que recibe (-c, -t, -res o lo que deduce); la app pone la etiqueta a los ids de las peticiones. Una entrada sin tokens solo se etiqueta, nunca se envía.",
+  "description": "Ids de UNIT3D de eMuwarez. Uploadrr envía el id del token que recibe (-c, -t, -res o lo que deduce); la app pone la etiqueta a los ids de las peticiones. Una entrada sin tokens solo se etiqueta, nunca se envía.",
   "categories": [
     {"id": 1, "label": "Películas", "tokens": ["movie"]},
     {"id": 2, "label": "Series", "tokens": ["tv"]},

@@ -1,4 +1,4 @@
-"""El límite de peticiones por minuto que Uploadrr-EMU comparte con la app (src/utils/limitador.py).
+"""El límite de peticiones por minuto que Uploadrr comparte con la app (src/utils/limitador.py).
 
 El módulo es una copia exacta del de la app (emuwarez_uploadrr/integrations/limitador_compartido.py, cuyos tests
 cubren los procesos); aquí, el formato del fichero, el modo sin directorio y el fallo abierto."""

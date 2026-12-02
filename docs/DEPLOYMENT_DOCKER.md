@@ -19,7 +19,7 @@ Es lo único delicado del despliegue. El contenedor trabaja con tres:
 
 | En el contenedor | En el host (ejemplo) | Qué hay |
 |---|---|---|
-| `/config` | `/srv/emuwarr/config` | Base de datos SQLite, ajustes, backups (`/config/backups`) y el estado de Uploadrr-EMU (`/config/Uploadrr`). |
+| `/config` | `/srv/emuwarr/config` | Base de datos SQLite, ajustes, backups (`/config/backups`) y el estado de Uploadrr (`/config/Uploadrr`). |
 | `/data` | `/srv/data` | Raíz común: la media de Radarr/Sonarr (`/data/media`) y la carpeta de subidas. |
 | `/data/uploads/emu` | `/srv/data/uploads/emu` | Carpeta de subidas, la que indica `UPLOADRR_UPLOADS_DIR`. |
 
@@ -29,7 +29,7 @@ Es lo único delicado del despliegue. El contenedor trabaja con tres:
 2. Lo enlaza en la carpeta de subidas. Una película o un capítulo suelto va directamente en la raíz; un pack de
    temporada, en una carpeta con el nombre del release y un enlace por capítulo, para que el torrent se llame como
    el release sin tocar la carpeta de Sonarr.
-3. Uploadrr-EMU crea el torrent desde ahí, lo sube a eMuwarez y se lo pasa a qBittorrent con esa carpeta como ruta
+3. Uploadrr crea el torrent desde ahí, lo sube a eMuwarez y se lo pasa a qBittorrent con esa carpeta como ruta
    de guardado. qBittorrent siembra desde la carpeta de subidas.
 
 El enlace es **duro** siempre que se puede: otro nombre para los mismos datos, que no ocupa disco. Si no se puede,
@@ -41,7 +41,7 @@ la app crea uno **simbólico**. Pasa en estos casos:
   (`fs.protected_hardlinks`, también `EPERM`).
 - El fichero ha llegado a su límite de enlaces (`EMLINK`).
 
-Un enlace simbólico no es lo mismo: Uploadrr-EMU lo resuelve, así que una película o un capítulo suelto se sube con
+Un enlace simbólico no es lo mismo: Uploadrr lo resuelve, así que una película o un capítulo suelto se sube con
 el nombre del fichero de la biblioteca y qBittorrent siembra el original (tiene que ver la biblioteca en la misma
 ruta), y las pistas y el título interno no se editan. La comprobación de la subida lo avisa.
 
@@ -56,7 +56,7 @@ De ahí salen las reglas:
 - **Si Radarr/Sonarr ven la media en otra ruta** que este contenedor, añade una regla en Configuración →
   Diagnóstico → *Mapeo de rutas (biblioteca remota)*. Traduce la ruta que reportan a la ruta donde la app alcanza
   el fichero, y se aplica al leer el MediaInfo, al verificar y al subir.
-- **Rutas permitidas.** La app comprueba que lo que entrega a Uploadrr-EMU está dentro de Configuración → *Acceso a
+- **Rutas permitidas.** La app comprueba que lo que entrega a Uploadrr está dentro de Configuración → *Acceso a
   la biblioteca* → *Rutas permitidas*, que por defecto es `/data`. Si montas la raíz de datos en otra ruta,
   ponla ahí.
 
@@ -130,7 +130,7 @@ docker compose -f docker-compose.example.yml build
 docker compose -f docker-compose.example.yml up -d
 ```
 
-Uploadrr-EMU sale de la carpeta `uploadrr-emu/` del mismo código: la imagen lleva siempre la versión que va con la app.
+Uploadrr sale de la carpeta `uploadrr/` del mismo código: la imagen lleva siempre la versión que va con la app.
 
 ## 5. Primer arranque
 
@@ -145,7 +145,7 @@ Abre `http://<IP-del-servidor>:9494`. El asistente de configuración se abre sol
    él, `localhost` es el propio contenedor, no el host. «Probar conexión» también avisa si las carpetas raíz de la
    instancia no se ven desde aquí (sección 2).
 5. **TMDb**: API key y región. Es obligatoria: traduce los títulos de las series, detecta el proveedor de los
-   WEB-DL y la necesita Uploadrr-EMU para la ficha.
+   WEB-DL y la necesita Uploadrr para la ficha.
 6. **qBittorrent**: URL del WebUI, tag, usuario y contraseña. Se puede omitir.
 7. **Proveedores de vídeo**: el orden de preferencia cuando el contenido está en varias plataformas.
 8. **Imágenes**: dónde se suben las capturas. De entrada va Pixhost, que no necesita key; se puede quitar o cambiar por otro.
@@ -155,10 +155,10 @@ Todo se puede cambiar después en Configuración. Luego, en el Panel, pulsa ↻ 
 catálogo y peticiones); desde Tareas se repiten solas cada cierto tiempo.
 
 Para subir algo, pulsa **Subir** en la Biblioteca. El asistente comprueba el fichero (que se pueda leer y enlazar en
-la carpeta de subidas), el directorio de salida de Uploadrr-EMU, qBittorrent, el host de imágenes y
+la carpeta de subidas), el directorio de salida de Uploadrr, qBittorrent, el host de imágenes y
 eMuwarez (si es el destino); después genera el nombre y lanza la subida. El progreso y los logs están en Subidas.
 
-## 6. Uploadrr-EMU
+## 6. Uploadrr
 
 Va dentro de la imagen, en `/opt/Uploadrr`: no hay nada que montar ni configurar. Lo que guarda y tiene que
 sobrevivir a recrear el contenedor está en `/config/Uploadrr`: `config.yaml` y `cookies/` en
@@ -179,7 +179,7 @@ Las versiones anteriores escribían las claves en `config.yaml` y guardaban el d
 primera vez que arranca esta versión, si hay un `.bak` distinto de `config.yaml`, el `.bak` pasa a ser `config.yaml`
 (así no se pierde lo que editaste en él) y después se aparta como `config.yaml.migrado`, que puedes borrar.
 
-Un Uploadrr-EMU anterior a esta versión (otra ruta en `uploadrr.path`) no admite el config por subida: la subida
+Un Uploadrr anterior a esta versión (otra ruta en `uploadrr.path`) no admite el config por subida: la subida
 falla con un aviso para que lo actualices, en vez de escribir en su `config.yaml`.
 
 ## 7. Actualizar
@@ -198,7 +198,7 @@ repite los dos comandos de [Construir la imagen tú mismo](#construir-la-imagen-
 ## 8. Backup
 
 En Configuración → Backup, «Crear backup ahora» genera un `.tar.gz` de `/config` en `/config/backups`, sin la
-carpeta de subidas por defecto (`/config/Uploadrr/uploads`) ni los temporales de Uploadrr-EMU. La de
+carpeta de subidas por defecto (`/config/Uploadrr/uploads`) ni los temporales de Uploadrr. La de
 `UPLOADRR_UPLOADS_DIR` (`/data/uploads/emu`) está fuera de `/config`, así que tampoco entra: son enlaces, y para
 seguir sembrando tras restaurar en otro disco hay que respaldarla aparte. En la misma pestaña se restaura. Como el
 backup queda dentro de `/config`, bájalo con «Descargar» y guárdalo en otro disco; para restaurar en otra
@@ -216,7 +216,7 @@ automáticas llevan también las claves y se llaman `…_with_secrets.tar.gz`.
 La tarea «Mantenimiento» (04:00) borra del historial de tareas lo de más de 90 días, deja en las últimas 200 líneas
 el registro de las subidas terminadas sin fallo de hace más de 30 días (el de las fallidas se conserva entero),
 borra los avisos leídos de más de 30 días y optimiza la base. También borra las capturas y demás temporales que
-Uploadrr-EMU deja de cada subida (`/config/Uploadrr/tmp`) cuando llevan 7 días sin tocarse: reintentar o reenviar a
+Uploadrr deja de cada subida (`/config/Uploadrr/tmp`) cuando llevan 7 días sin tocarse: reintentar o reenviar a
 qBittorrent una subida más antigua los vuelve a generar. Los días se cambian en la propia tarea. No toca las subidas
 ni nada que enlacen.
 
@@ -354,7 +354,7 @@ docker exec emuwarr python3 emuwarez_uploader.py web doctor
 docker exec emuwarr python3 emuwarez_uploader.py web setup-status
 ```
 
-`web doctor` revisa que `/config` sea escribible, la base de datos, el frontend, Uploadrr-EMU, las rutas permitidas,
+`web doctor` revisa que `/config` sea escribible, la base de datos, el frontend, Uploadrr, las rutas permitidas,
 las claves de TMDb y eMuwarez, las instancias de Radarr/Sonarr y las herramientas (versión de ffmpeg, mediainfo,
 mkvmerge y mkbrr, y si las capturas de Dolby Vision perfil 5 funcionan con libplacebo y Vulkan). En la web,
 Configuración → Diagnóstico muestra la versión, esas mismas comprobaciones, la base de datos y el inventario de

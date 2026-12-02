@@ -4,7 +4,7 @@ se han bajado esta semana.
 Una pasada pide a cada tracker `/api/torrents/filter?uploader=<tu usuario allí>` de 100 en 100 (una llamada por cada 100
 subidas, como un recorrido largo del limitador, con el cupo de ese tracker) cada 6 horas, con la tarea «Leer tus subidas
 en eMuwarez». No corre con una subida en
-marcha, como el catálogo: Uploadrr-EMU gasta llamadas de la misma clave y no pasa por el limitador. eMuwarez guarda
+marcha, como el catálogo: Uploadrr gasta llamadas de la misma clave y no pasa por el limitador. eMuwarez guarda
 cada consulta unos minutos, así que pedirla más a menudo no daría cifras más frescas.
 
 UNIT3D no da las subidas anónimas al buscar por usuario, así que no salen. Tampoco las que siguen pendientes de

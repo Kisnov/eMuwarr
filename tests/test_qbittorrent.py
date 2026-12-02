@@ -254,7 +254,7 @@ def test_split_base_url(url, host, port):
 
 
 def test_split_and_build_are_inverses():
-    """Uploadrr-EMU quiere host y puerto separados, la app guarda una sola url:
+    """Uploadrr quiere host y puerto separados, la app guarda una sola url:
     partir y volver a juntar no puede cambiar a dónde se llama."""
     from emuwarez_uploadrr.integrations.qbittorrent import build_base_url, split_base_url
     for url in ("http://192.168.0.136:8082", "https://qbit.midominio.com:9443", "http://[::1]:8080"):

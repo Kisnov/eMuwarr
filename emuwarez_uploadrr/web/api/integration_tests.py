@@ -149,7 +149,7 @@ def test_uploadrr(
     body: TestUploadrrRequest,
     current_user: dict = Depends(require_auth),
 ) -> IntegrationTestResult:
-    """Check Uploadrr-EMU runtime paths (filesystem only). Never executes Uploadrr."""
+    """Check Uploadrr runtime paths (filesystem only). Never executes Uploadrr."""
     from emuwarez_uploadrr.services.integration_tests import test_uploadrr_connection
     with _get_conn() as conn:
         result = test_uploadrr_connection(

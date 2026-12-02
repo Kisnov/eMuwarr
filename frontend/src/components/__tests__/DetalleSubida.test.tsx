@@ -214,7 +214,7 @@ describe('detalle de una subida que no terminó bien', () => {
   it('«Ver registro» abre «Registro», con las líneas de error marcadas', async () => {
     vi.mocked(getUploadJobLogs).mockResolvedValueOnce({ job_id: 9, total: 2, limit: 0, offset: 0, logs: [
       { upload_job_id: 9, level: 'info', message: 'Empezando', stream: 'system', created_at: hora(0), sequence: 1 },
-      { upload_job_id: 9, level: 'error', message: 'Uploadrr-EMU salió con código 1', stream: 'stderr', created_at: hora(5), sequence: 2 },
+      { upload_job_id: 9, level: 'error', message: 'Uploadrr salió con código 1', stream: 'stderr', created_at: hora(5), sequence: 2 },
     ] })
     await montar(pagina(fallida))
     await pulsar(boton('Ver registro'))
@@ -222,7 +222,7 @@ describe('detalle de una subida que no terminó bien', () => {
     expect(dialogo!.textContent).toContain('Registro')
     expect(dialogo!.textContent).not.toContain('Actividad')
     const error = await esperar(() => document.querySelector('pre.dsub-log .dsub-log-error'))
-    expect(error!.textContent).toContain('Uploadrr-EMU salió con código 1')
+    expect(error!.textContent).toContain('Uploadrr salió con código 1')
     expect(document.querySelector('pre.dsub-log')!.textContent).toContain('Empezando')
   })
 

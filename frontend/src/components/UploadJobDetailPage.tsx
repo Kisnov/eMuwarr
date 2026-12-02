@@ -313,7 +313,7 @@ const PHASE_STATUS_TEXT: Record<string, string> = {
 
 // Fixed pipeline stages (mirrors services/uploadrr_progress.py's PHASES) —
 // shown as an all-pending shell before the job has any real progress_json
-// yet. Uploadrr-EMU's own internal phases (queue -> ... -> uploading to
+// yet. Uploadrr's own internal phases (queue -> ... -> uploading to
 // eMuwarez) are each their own row, not collapsed into one "Subiendo" bucket.
 const DEFAULT_PHASES: UploadProgressPhase[] = [
   { key: 'nomenclature', label: 'Aplicación de nomenclatura', status: 'pending', pct: 0 },
@@ -354,7 +354,7 @@ function ProgressCell({ pct, bold }: { pct: number; bold?: boolean }) {
 }
 
 // Los pasos con nombre de la subida y cuál se paró (los manda el servidor: services/subida_pasos.py). Es un recorrido de
-// verdad (cada paso sigue al anterior), así que lleva su número; los subpasos de Uploadrr-EMU cuelgan del paso que los hace.
+// verdad (cada paso sigue al anterior), así que lleva su número; los subpasos de Uploadrr cuelgan del paso que los hace.
 function PasosDeSubida({ pasos, parada }: { pasos: PasoSubida[]; parada: boolean }) {
   // Parada (fallida o cancelada) sin ningún paso marcado: el servidor no sabe dónde se paró, y cuatro «Pendiente»
   // parecían una subida que no había empezado.

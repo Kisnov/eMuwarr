@@ -143,7 +143,7 @@ def test_la_ruta_de_la_comparacion_valida_el_tracker(client, auth_headers):
 
 @pytest.mark.skipif(lc.fcntl is None, reason="sin fcntl no hay límite entre procesos")
 def test_las_peticiones_a_otro_tracker_cuentan_en_su_fichero(tmp_path):
-    """El mismo fichero que usa Uploadrr-EMU al subir a N.O.B.S con esa clave."""
+    """El mismo fichero que usa Uploadrr al subir a N.O.B.S con esa clave."""
     directorio = tmp_path / "limitador"
     Limitador(directorio=lambda: directorio).esperar_turno("KEY-NOBS", tracker="NOBS")
     assert len(json.loads(lc.ruta(directorio, "NOBS", "KEY-NOBS").read_text())["marcas"]) == 1

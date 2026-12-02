@@ -1,8 +1,8 @@
 """La salud del seeding de cada subida completada, leída de qBittorrent. Solo lectura.
 
-CÓMO SE CASA UNA SUBIDA CON SU TORRENT. La aplicación no guarda el info-hash: Uploadrr-EMU no lo imprime, y sacarlo
+CÓMO SE CASA UNA SUBIDA CON SU TORRENT. La aplicación no guarda el info-hash: Uploadrr no lo imprime, y sacarlo
 pediría una columna nueva y leer el .torrent (que vive en su `tmp`, que se limpia). Lo que sí sabe es la ruta que le
-entregó (`upload_jobs.prepared_path`, dentro de `UPLOADRR_UPLOADS_DIR`), y Uploadrr-EMU se la pasa a qBittorrent como
+entregó (`upload_jobs.prepared_path`, dentro de `UPLOADRR_UPLOADS_DIR`), y Uploadrr se la pasa a qBittorrent como
 ruta de guardado, así que el torrent acaba con `content_path` igual a esa ruta. En orden de fiabilidad:
 
 1. `content_path` == ruta de la subida.
@@ -13,7 +13,7 @@ ruta de guardado, así que el torrent acaba con `content_path` igual a esa ruta.
 
 Con varios trackers el mismo fichero lo siembran varios torrents (eMuwarez, N.O.B.S, Milnueve: misma ruta, otro
 info-hash). Cada subida se queda con el de su tracker (`upload_jobs.tracker`): el que anuncia a su dominio o lleva su
-URL en el comentario que le pone Uploadrr-EMU («Torrent descargado de …» + la URL del torrent), y entre esos el que
+URL en el comentario que le pone Uploadrr («Torrent descargado de …» + la URL del torrent), y entre esos el que
 lleva la URL de esa subida (`result_url`). Un torrent que se sabe de otro tracker no cuenta; uno del que qBittorrent
 no dice nada (sin anuncio que funcione ni comentario) sí, como antes.
 

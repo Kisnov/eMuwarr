@@ -1,7 +1,7 @@
-"""La costura con Uploadrr-EMU en los casos que el fake de flujo fijo no puede simular.
+"""La costura con Uploadrr en los casos que el fake de flujo fijo no puede simular.
 
 Cada test lanza el subproceso de verdad (`upload_execution`) contra tests/fixtures/fake_uploadrr_emu.py en modo guion,
-con líneas copiadas literales del Uploadrr-EMU real, y comprueba el estado del trabajo, los pasos guardados y lo que se le dice al usuario.
+con líneas copiadas literales del Uploadrr real, y comprueba el estado del trabajo, los pasos guardados y lo que se le dice al usuario.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from emuwarez_uploadrr.services.upload_execution import (
 )
 from emuwarez_uploadrr.services.upload_queue import reconcile_interrupted_jobs
 
-# Líneas del Uploadrr-EMU real (UNIT3D.py, checks.py, meta.py, upload.py, clients.py).
+# Líneas del Uploadrr real (UNIT3D.py, checks.py, meta.py, upload.py, clients.py).
 BUSCA = "Searching for existing torrents on EMU..."
 SIN_DUPES = "No dupes found"
 CAPTURAS = "Step done: screenshots"
@@ -88,7 +88,7 @@ def test_muere_entre_el_post_y_torrent_url(db_conn, tmp_path, fake_uploadrr_emu_
     assert (job["status"], job["stage"], job["exit_code"]) == ("failed", "failed", 137)
     # Sin `Torrent URL:` la app no sabe si el torrent llegó al tracker: no inventa ni ficha ni id.
     assert not job["result_url"] and not job["result_torrent_id"] and not job["torrent_subido"]
-    # Lo que Uploadrr-EMU sí dio por terminado antes del POST se conserva para el reintento.
+    # Lo que Uploadrr sí dio por terminado antes del POST se conserva para el reintento.
     assert sp.leer_subpasos(job["pasos_uploadrr_json"]) == ["screenshots", "torrent"]
     assert "Exit code: 137" in job["error_message"] and "Killed" in job["error_message"]
     assert [t for e, t, _b in _avisos(db_conn) if e == "upload_failed"], "el usuario no recibió el aviso de subida fallida"
@@ -131,7 +131,7 @@ def test_colgado_sin_salida_lo_corta_el_timeout(
 
 def test_colgado_tras_el_post_con_la_ficha_ya_impresa_conserva_la_ficha(
         db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, guion_uploadrr, monkeypatch):
-    """Uploadrr-EMU imprimió `Torrent URL:` y se colgó (qBittorrent): el torrent ya está en eMuwarez."""
+    """Uploadrr imprimió `Torrent URL:` y se colgó (qBittorrent): el torrent ya está en eMuwarez."""
     guion_uploadrr([*HASTA_EL_POST, {"out": URL}, {"hang": True}])
     real = consultas.get_runtime_settings
     monkeypatch.setattr(consultas, "get_runtime_settings", lambda conn: {**real(conn), "timeout": 4})
@@ -147,7 +147,7 @@ def test_colgado_tras_el_post_con_la_ficha_ya_impresa_conserva_la_ficha(
 
 def test_un_reinicio_tras_la_ficha_impresa_deja_reenviar_a_qbittorrent(
         db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, guion_uploadrr):
-    """La app se reinicia mientras Uploadrr-EMU espera a qBittorrent: la fila ya tiene el id que pide «Reenviar»."""
+    """La app se reinicia mientras Uploadrr espera a qBittorrent: la fila ya tiene el id que pide «Reenviar»."""
     llegado, senal = tmp_path / "llegado", tmp_path / "sigue"
     guion_uploadrr([*HASTA_EL_POST, {"out": URL}, {"touch": str(llegado)}, {"wait_for": str(senal)}, {"out": EXITO}])
     jid = _lanzar(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path)

@@ -1,4 +1,4 @@
-"""Editor por líneas del `data/config.yaml` de Uploadrr-EMU.
+"""Editor por líneas del `data/config.yaml` de Uploadrr.
 
 Estas funciones NO tocan el disco: reciben y devuelven `lines: list[str]`, la
 lista de líneas ya leída. Quien lee y escribe el fichero es quien las llama
@@ -266,10 +266,10 @@ def set_emu_config(lines: list[str], api_key: Optional[str] = None, anon: Option
 def set_tracker_config(
     lines: list[str], tracker: str, api_key: Optional[str] = None, anon: Optional[bool] = None
 ) -> str:
-    """TRACKERS.<tracker>.api_key / anon (tracker como lo nombra Uploadrr-EMU: EMU, NOBS, MNV).
+    """TRACKERS.<tracker>.api_key / anon (tracker como lo nombra Uploadrr: EMU, NOBS, MNV).
 
     ValueError si el bloque tiene otra forma (en una línea, otra sangría): escribir ahí dejaría un YAML que dice otra
-    cosa, p. ej. un `anon` repetido del que Uploadrr-EMU lee el último."""
+    cosa, p. ej. un `anon` repetido del que Uploadrr lee el último."""
     no_se_entiende = ValueError(
         f"No se entiende la forma de TRACKERS.{tracker} del config.yaml: tiene que ir como en el de ejemplo, "
         f"«{tracker}:» con dos espacios delante y sus claves debajo, con cuatro")

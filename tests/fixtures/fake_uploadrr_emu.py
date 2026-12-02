@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Fake Uploadrr-EMU CLI for Phase 10F controlled-execution testing.
+"""Fake Uploadrr CLI for Phase 10F controlled-execution testing.
 
-TEST-ONLY. Accepts the real Uploadrr-EMU flag contract (-tk/-mt/-tmdb/-ua/
+TEST-ONLY. Accepts the real Uploadrr flag contract (-tk/-mt/-tmdb/-ua/
 -c/-res/-season/-episode/--resume) so it can be invoked with the exact argv built by
 emuwarez_uploadrr/services/uploadrr_contract.py::build_uploadrr_emu_command.
 
 Safety:
 - Never connects to eMuwarez or any network host (no urllib/requests/socket).
-- Never reads real API keys or Uploadrr-EMU's config.yaml.
+- Never reads real API keys or Uploadrr's config.yaml.
 - Never creates a real torrent or uploads anything.
 - Only prints deterministic log lines to stdout/stderr and returns an exit code.
 
@@ -18,9 +18,9 @@ Failure/slowness simulation (for exercising cancel/timeout/failed paths):
   FAKE_UPLOADRR_SLEEP=N       same as --fake-sleep (env fallback)
   FAKE_UPLOADRR_FAIL_EARLY=1  exit 1 before any `Step done:` line
   FAKE_UPLOADRR_LINES=N       print N more stdout lines (enough to fill the pipe)
-  --eventos F                 (como el Uploadrr-EMU real) escribe en F los eventos JSON Lines del contrato; el flujo fijo
+  --eventos F                 (como el Uploadrr real) escribe en F los eventos JSON Lines del contrato; el flujo fijo
                               emite la secuencia real de una subida buena (o `resultado` de fallo con --fake-fail)
-  --config F                  (como el Uploadrr-EMU real) lee ese config en vez de data/config.yaml; si no existe sale con 1
+  --config F                  (como el Uploadrr real) lee ese config en vez de data/config.yaml; si no existe sale con 1
                               y `resultado` sin_config
   FAKE_UPLOADRR_CONFIG_COPIA=F  escribe en F un JSON con el contenido y los permisos del config de --config, para el test
   FAKE_UPLOADRR_DESCRIPCION_COPIA=F  copia en F el fichero de -df (la descripción propia), para el test
@@ -53,7 +53,7 @@ import time
 
 
 def _escribir_evento(ruta: str | None, evento: dict | None = None, *, crudo: str | None = None) -> None:
-    """Añade una línea de evento al fichero de --eventos (si lo hay), como hace el Uploadrr-EMU real."""
+    """Añade una línea de evento al fichero de --eventos (si lo hay), como hace el Uploadrr real."""
     if not ruta:
         return
     with open(ruta, "a", encoding="utf-8", newline="\n") as f:
@@ -172,12 +172,12 @@ def main(argv: list[str] | None = None) -> int:
     fase("analisis", "hecha")
     fase("duplicados", "empieza")
 
-    # Las líneas son las del Uploadrr-EMU real, copiadas literales: src/trackers/UNIT3D.py, src/utils/checks.py,
+    # Las líneas son las del Uploadrr real, copiadas literales: src/trackers/UNIT3D.py, src/utils/checks.py,
     # src/utils/meta.py (Step done), src/utils/upload.py, src/clients.py.
     emit("Searching for existing torrents on EMU...")
     emit("No dupes found")
     fase("duplicados", "hecha")
-    # Las líneas fijas con que el Uploadrr-EMU real (upload.py) dice que ha terminado un paso.
+    # Las líneas fijas con que el Uploadrr real (upload.py) dice que ha terminado un paso.
     fase("capturas", "empieza")
     fase("subida_capturas", "empieza")
     fase("subida_capturas", "hecha")
@@ -199,7 +199,7 @@ def main(argv: list[str] | None = None) -> int:
         ev("resultado", ok=False, codigo="rechazado", detalle="EMU Rejected Upload")
         return 1
 
-    # La línea fija que imprime el Uploadrr-EMU real (src/trackers/UNIT3D.py), antes del aviso de éxito.
+    # La línea fija que imprime el Uploadrr real (src/trackers/UNIT3D.py), antes del aviso de éxito.
     print("Torrent URL: https://fake-emu.invalid.test/torrents/999999", flush=True)
     ev("subido", torrent_id=999999, url="https://fake-emu.invalid.test/torrents/999999")
     emit("Torrent uploaded successfully!")
