@@ -154,13 +154,15 @@ class ScreenshotUploader:
         # Las que fallan en un host se reintentan ahí y luego en el siguiente; las que ya subieron no se repiten.
         uploaded = {}
         # Un host que no subió nada en un lote pasa al final en los siguientes: sus timeouts no se repiten en cada capítulo.
-        for host in sorted(viable_hosts, key=lambda h: h in self.failed_hosts):
+        hosts = sorted(viable_hosts, key=lambda h: h in self.failed_hosts)
+        for n, host in enumerate(hosts):
             missing = [i for i in range(len(pending)) if i not in uploaded]
             if not missing:
                 break
             done = {}
             try:
-                done = await self._upload_with_retries(host, [pending[i] for i in missing], missing, label, adult=adult)
+                done = await self._upload_with_retries(host, [pending[i] for i in missing], missing, label, adult=adult,
+                                                       hay_otro=n < len(hosts) - 1)
             except Exception as e:
                 console.print_exception()
                 last_exc = e
@@ -181,8 +183,9 @@ class ScreenshotUploader:
             log.warning(f"Only {len(uploaded)}/{len(pending)} screenshots uploaded for {label}")
         return [uploaded[i] for i in sorted(uploaded)]
 
-    async def _upload_with_retries(self, host_name, pending, indexes, title, adult=False, max_retries=3):
-        """Sube a un host las capturas pendientes; devuelve {índice: resultado} de las que han subido."""
+    async def _upload_with_retries(self, host_name, pending, indexes, title, adult=False, max_retries=3, hay_otro=False):
+        """Sube a un host las capturas pendientes; devuelve {índice: resultado} de las que han subido.
+        `hay_otro`: queda otro host al que pasar si este no contesta."""
         pm = ProgressManager.get_instance()
         host = self._load_host(host_name)
         if not host:
@@ -226,7 +229,7 @@ class ScreenshotUploader:
                     elif isinstance(r, Exception):
                         log.debug(f"{host_name} upload failed: {r!r}")
                 # Si no contestó a ninguna, reintentar aquí solo añade otro minuto: se pasa al siguiente host.
-                if all(isinstance(r, httpx.TimeoutException) for r in results):
+                if hay_otro and all(isinstance(r, httpx.TimeoutException) for r in results):
                     log.warning(f"{host_name} did not answer in time, trying the next host")
                     break
             except Exception as e:

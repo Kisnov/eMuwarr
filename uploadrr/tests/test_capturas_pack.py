@@ -216,12 +216,19 @@ class _HostQueFalla:
         raise self.error
 
 
-@pytest.mark.parametrize(("error", "intentos"), [(httpx.ReadTimeout(""), 2), (ValueError("imgbb error"), 6)])
-def test_un_host_que_no_contesta_no_se_reintenta(tmp_path, monkeypatch, error, intentos):
+@pytest.mark.parametrize(
+    ("error", "hay_otro", "intentos"),
+    [
+        (httpx.ReadTimeout(""), True, 2),  # no contesta: una vuelta y al siguiente host
+        (httpx.ReadTimeout(""), False, 6),  # el último host se reintenta igual: no hay otro
+        (ValueError("imgbb error"), True, 6),  # contesta con un error: las tres vueltas
+    ],
+)
+def test_un_host_que_no_contesta_no_se_reintenta(tmp_path, monkeypatch, error, hay_otro, intentos):
     subidor = ScreenshotUploader({}, tmp_path)
     host = _HostQueFalla(error)
     monkeypatch.setattr(subidor, "_load_host", lambda nombre: host)
     pendientes = [({"local_file": f"{n}.png"}, f"{n}.png") for n in range(2)]
 
-    assert asyncio.run(subidor._upload_with_retries("imgbb", pendientes, [0, 1], "Serie")) == {}
-    assert host.intentos == intentos  # un timeout, una vuelta; otro error, las tres
+    assert asyncio.run(subidor._upload_with_retries("imgbb", pendientes, [0, 1], "Serie", hay_otro=hay_otro)) == {}
+    assert host.intentos == intentos
