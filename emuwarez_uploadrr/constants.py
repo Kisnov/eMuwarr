@@ -26,7 +26,9 @@ DEFAULT_UPLOADRR_PATH = os.environ.get("UPLOADRR_PATH", "/opt/Uploadrr")
 SOURCE_PATTERNS = [
     # Cualquier "remux" que no sea de DVD: también "Bluray-1080p Remux" (Sonarr)
     # y "Remux-2160p" (Radarr), que antes se leían como BluRay o como nada.
-    (re.compile(r"\b(?:(?:bd|blu[ ._-]?ray)[ ._-]?)?(?<!dvd[ ._-])remux\b", re.I), "BDRemux"),
+    # Tras "remux" vale también el guion bajo ("BluRay_Remux_2160p"), que \b no ve.
+    # Un "DVD" en cualquier punto anterior lo descarta ("DVD.576p.Remux" es SD).
+    (re.compile(r"^(?!.*\bdvd.*remux).*?\b(?:(?:bd|blu[ ._-]?ray)[ ._-]?)?remux(?![a-z0-9])", re.I), "BDRemux"),
     # "Full BluRay" y no "FBD": es el código que usa la aplicación
     # (source_assistant.EMU_SOURCES). El motor de Source sí habla en FBD, pero
     # traduce al salir (source_engine/integration.ENGINE_TO_APP_SOURCE); esta

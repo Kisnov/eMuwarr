@@ -82,7 +82,9 @@ def build_container(mediainfo_json: Optional[dict], ffprobe_json: Optional[dict]
 
     return {
         "format": general.get("Format") or fmt_container.get("format_long_name") or (mkvmerge_json or {}).get("container", {}).get("type"),
-        "muxing_application": general.get("Encoded_Application") or (mkvmerge_json or {}).get("container", {}).get("properties", {}).get("muxing_application"),
+        "muxing_application": (general.get("Encoded_Application")
+                               or (mkvmerge_json or {}).get("container", {}).get("properties", {}).get("muxing_application")
+                               or tags.get("encoder")),
         "writing_application": general.get("Encoded_Library") or (mkvmerge_json or {}).get("container", {}).get("properties", {}).get("writing_application"),
         "is_fragmented": is_fragmented,
         "major_brand": major_brand,

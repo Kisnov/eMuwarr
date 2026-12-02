@@ -631,3 +631,10 @@ def test_el_muestreo_solo_aporta_el_gop():
     muestra = SampleResult(windows=[FrameWindow(position_pct=50.0, ok=True, gop_lengths=[60])],
                            positions_requested=1, positions_completed=1, coverage=1.0, duration_s=0.0)
     assert ev.sampling_signal(muestra) == []  # un GOP medio no dice nada, y ya no hay otra señal de muestreo
+
+
+def test_el_muxer_sale_de_ffprobe_si_mediainfo_no_lo_dice():
+    ff = {"format": {"duration": "10", "tags": {"encoder": "Lavf61.7.100"}}}
+    assert profile.build_container(None, ff, None, extension="mp4")["muxing_application"] == "Lavf61.7.100"
+    mi = {"media": {"track": [{"@type": "General", "Encoded_Application": "mkvmerge v80"}]}}
+    assert profile.build_container(mi, ff, None, extension="mkv")["muxing_application"] == "mkvmerge v80"
