@@ -90,8 +90,10 @@ or report their errors unless they break an eMuwarez upload.
   match first, `enlace` being the `/torrents/<id>` page: never `download_link`, which carries the rsskey); the exit code does not change. No `resultado` at the end means the process died mid-run (a signal, a kill), and
   an `ok: true` may come without a `subido` when the tracker gave no link: `subido`, when present, is authoritative. `subido` is also saved first as `meta["subido"] = {id, url}` (informative: a
   `--resume` inherits it, nothing in this repo acts on it). `fase` `envio` `empieza` goes right before the upload POST
-  and `hecha` once the tracker answered for good; without that `hecha` (no answer, a 5xx, «already taken» on a later
-  attempt, a kill) the torrent may be in the tracker, and the app marks the job as uncertain. The schema is `contrato_eventos.json` (the app copies it and
+  and `hecha` once the tracker answered for good, or when no attempt managed to connect; without that `hecha` (no answer
+  after connecting, a 5xx, «already taken» on a later attempt, a kill) the torrent may be in the tracker, and the app marks
+  the job as uncertain. A tracker that never answered, or only with 502-504/52x, ends in `resultado` `sin_respuesta`
+  (no `detalle`), not `rechazado`. The schema is `contrato_eventos.json` (the app copies it and
   its presence means `--eventos` is supported); `src/utils/eventos.py` emits, `tests/golden/*.jsonl` and
   `tests/test_eventos.py` pin it. A new event, field or code goes into the schema, the goldens and the app together.
 - Rate limit: before each eMuwarez request (`src/trackers/UNIT3D.py`) `src/utils/limitador.py` waits for a slot in the

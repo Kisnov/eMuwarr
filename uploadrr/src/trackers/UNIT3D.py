@@ -284,7 +284,8 @@ class Unit3d:
         # Un intento sin respuesta o con 5xx pudo entrar igualmente: lo busco antes de darlo por fallido. El
         # siguiente intento, en cambio, choca con el nombre ya usado. El tracker reescribe el .torrent y no da un
         # id de la subida, así que solo vale uno nuevo con este nombre, este tamaño y las mismas piezas.
-        if response is None or response.status_code in RETRY_STATUSES or (attempts > 1 and (response.status_code == 429 or _ya_existe(response))):
+        if (response is None and dudoso) or (response is not None and (response.status_code in RETRY_STATUSES or (
+                attempts > 1 and (response.status_code == 429 or _ya_existe(response))))):
             size = extract_size_from_torrent(meta["base_dir"], meta["uuid"])
             current = await self._links_named(meta, name) if previous is not None and size else None
             new = sorted(link for link, found in current - previous if found == size) if current is not None else []
@@ -295,11 +296,14 @@ class Unit3d:
                     break
             if raw_url:
                 console.print(f"[yellow]{self.tracker}: un intento anterior ya había subido el torrent")
-            elif response is None:
-                if not dudoso:
-                    eventos.fase("envio", "hecha")
-                console.print(f"[red]Upload failed: {self.tracker} {eventos.SIN_RESPUESTA} tras {attempts} intentos")
-                return eventos.SIN_RESPUESTA
+
+        # Sin respuesta, o con la de un tracker caído (502-504, 52x de Cloudflare): no es un rechazo.
+        if raw_url is None and (response is None or response.status_code in RETRY_STATUSES - {500}):
+            if not dudoso:
+                eventos.fase("envio", "hecha")
+            http = f" (HTTP {response.status_code})" if response is not None else ""
+            console.print(f"[red]Upload failed: {self.tracker} {eventos.SIN_RESPUESTA} tras {attempts} intentos{http}")
+            return eventos.SIN_RESPUESTA
 
         # `envio hecha`: el tracker contestó y ningún intento pudo entrar sin saberlo; con un sí, después de `subido`.
         if raw_url is None:
