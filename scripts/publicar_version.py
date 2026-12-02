@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -44,7 +45,8 @@ _PALABRAS_DELICADAS = (
 def revisar_nota(nota: str) -> list[str]:
     """Las palabras delicadas que aparecen en la nota, si las hay."""
     bajo = nota.lower()
-    return [p for p in _PALABRAS_DELICADAS if p in bajo]
+    # Desde el principio de una palabra: «rce» no está en «Source» ni en «certeza».
+    return [p for p in _PALABRAS_DELICADAS if re.search(r"\b" + re.escape(p), bajo)]
 
 
 def _git(*args: str) -> str:
