@@ -121,3 +121,60 @@ Resumen de sus guías (las pasó Gabriel el 22/11; NOBS: [Normas](https://nobs.r
 - **Torrent:** NOBS pide usar el torrent que devuelve el tracker (con su entropía), no el propio, y no distribuirlo
   fuera. Milnueve: ningún requisito sobre el fichero; el nombre del `.torrent` con puntos es solo una convención.
 - **Seeding:** los dos con H&R de 96 h en 14 días (a partir del 50 % descargado); NOBS, ratio mínimo 0,4.
+
+## Lat-Team (03/12/2026)
+
+[lat-team.com](https://lat-team.com), UNIT3D. **Ids sin comprobar contra el formulario**: la cuenta de Gabriel no puede
+subir ahora (`/torrents/create` da 403), así que salen de los filtros de búsqueda de `/torrents`. Cuando el staff
+reactive las subidas hay que releerlos de `/torrents/create` (opciones de `category_id`, `type_id`, `resolution_id`) y
+corregir `uploadrr/data/trackers/LT.json` si algo no coincide. Normas leídas de sus wikis «Reglas de Subida» y «Titulo
+Torrent».
+
+### Categorías
+
+| Id | Nombre | Token |
+|---:|---|---|
+| 1 | Peliculas | movie |
+| 2 | TV Series | tv |
+| 5 | Anime | movie_anime, tv_anime |
+| 8 | Telenovelas | — |
+| 20 | Asiáticas / Turcas | — |
+| 3 | Musica | — |
+| 9 | Conciertos | — |
+| 16 | Eventos Deportivos | — |
+| 22 | Playlists / Others | — |
+| 17 | Categ PROHIBIDA | — |
+| 12 | XXX | — |
+| 18 | E-Books | — |
+| 11 | Audiolibros | — |
+| 4 | Juegos | — |
+| 24 | Cursos | — |
+| 29 | Revistas / Periódicos | — |
+| 30 | Comics / Manga | — |
+
+El anime es una sola categoría (5) para películas y series. Las telenovelas (8) y las asiáticas/turcas (20) no se eligen
+solas.
+
+### Tipos y resoluciones
+
+Tipos 1-6 como NOBS y Milnueve (Full Disc, Remux, Encode, WEB-DL, WEBRip, HDTV), sin tipo SD. Resoluciones: 1 4320p,
+2 2160p, 3 1080p (también 1440p), 4 1080i, 5 720p, 6 576p (también 576i: no tiene id propio, como en eMuwarez), 7 540p,
+8 480p, 9 480i, 10 Other, 11 No Res (solo etiqueta).
+
+### Normas que afectan a eMuwarr
+
+- **Nombre:** título en inglés de TMDb para producciones extranjeras y en español para las de habla hispana, sin AKA,
+  año sin paréntesis, orden de scene (`Leave the World Behind 2023 1080p NF WEB-DL DD+ 5.1 Atmos DV HDR H.265-Kitsune`).
+  `[SUBS]` antes del grupo si el único español son subtítulos; `[CAST]` si el doblaje es castellano (no si el idioma
+  original es el castellano); sin marca, lleva doblaje latino. Lo pone la clase `LT` de Uploadrr (`naming: uploadrr`, sin
+  `-mt`) a partir del MediaInfo.
+- **Idioma:** toda subida lleva el audio original y el doblaje latino; sin latino, subtítulos en español (`[SUBS]`).
+  Solo castellano (`[CAST]`) únicamente cuando no existe el doblaje latino. Lo original en español pasa solo. Las reglas
+  de eMuwarr son `latin` (`services/reglas_tracker.py`): sin idioma original conocido bloquea; sin el audio original
+  bloquea; el castellano sin latino ni subtítulos pasa con un aviso, porque la app no sabe si existe el doblaje latino.
+  El audio en castellano no cuenta como trump en Lat-Team.
+- **Calidad:** una temporada por torrent, sin colecciones, sin recodificaciones, 60 fps, HDRip ni reescalados; bitrate
+  mínimo de un encode 4000 kbps en 1080p y 10000 kbps en 2160p (salvo SD, anime, series de TV…); al menos 3 capturas;
+  grupos prohibidos EVO, BTM y ZAX.
+- **Lo que eMuwarr aún no comprueba:** los 60 fps, los mínimos de bitrate, las recodificaciones y el «no subir CAST ni
+  solo subtítulos si existe una versión latina».
