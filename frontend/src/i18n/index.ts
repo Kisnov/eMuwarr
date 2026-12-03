@@ -55,7 +55,9 @@ export function tj(es: string, parts: Record<string, ReactNode>): ReactNode[] {
 
 /** Caches the server's language. True when it differs from the one in use: the page has to reload. */
 export function adoptLanguage(value: string | null | undefined): boolean {
-  const next: Language = value === 'en' ? 'en' : 'es'
+  // A missing or unknown value says nothing about the setting: keep the cached one.
+  if (value !== 'es' && value !== 'en') return false
+  const next: Language = value
   if (next === current) return false
   try {
     localStorage.setItem(STORAGE_KEY, next)

@@ -36,7 +36,9 @@ function calls(file: string, src: string): Call[] {
   return found
 }
 
-const ALL = Object.entries(SOURCES).flatMap(([file, src]) => calls(file, src))
+// Comment lines are left out, so a commented-out t('…') doesn't count as a use.
+const code = (src: string) => src.split('\n').filter(l => !/^\s*(\/\/|\/?\*)/.test(l)).join('\n')
+const ALL = Object.entries(SOURCES).flatMap(([file, src]) => calls(file, code(src)))
 
 describe('English dictionary', () => {
   it('every t() and tj() takes a string literal', () => {
@@ -101,6 +103,7 @@ describe('t()', () => {
     const { adoptLanguage } = await import('..')
     expect(adoptLanguage('es')).toBe(false)
     expect(adoptLanguage(undefined)).toBe(false)
+    expect(adoptLanguage('fr')).toBe(false)
     expect(adoptLanguage('en')).toBe(true)
     expect(localStorage.getItem('emuwarr.language')).toBe('en')
   })
