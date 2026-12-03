@@ -328,7 +328,7 @@ const DEFAULT_PHASES: UploadProgressPhase[] = [
 
 // English phase labels by key; Spanish keeps the label the backend sends (DEFAULT_PHASES is read by
 // tests/test_copias_frontend.py).
-const FASE_TEXTO: Record<string, string> = {
+const PHASE_TEXT: Record<string, string> = {
   nomenclature: t('Aplicación de nomenclatura'),
   remux: t('Reordenación o renombrado de pistas'),
   verificacion_presubida: t('Inicio de Uploadrr'),
@@ -337,7 +337,7 @@ const FASE_TEXTO: Record<string, string> = {
   uploading_emu: t('Subida a eMuwarez'),
   qbittorrent_add: t('Subida a qBittorrent'),
 }
-const etiquetaFase = (p: UploadProgressPhase) => language() === 'en' ? (FASE_TEXTO[p.key] ?? p.label) : p.label
+const phaseText = (p: UploadProgressPhase) => language() === 'en' ? (PHASE_TEXT[p.key] ?? p.label) : p.label
 
 // Not a live per-second ticker — matches formatElapsed's convention
 // elsewhere on this page: recomputed from Date.now() on every render (i.e.
@@ -432,7 +432,7 @@ function PhasesSection({ phases, globalPct, job }: { phases: UploadProgressPhase
             return (
             <tr key={p.key}>
               <td className="dsub-muted dsub-num">{i + 1}</td>
-              <td>{p.key === 'uploading_emu' && job.tracker_nombre ? t('Subida a {tracker}', { tracker: job.tracker_nombre }) : etiquetaFase(p)}</td>
+              <td>{p.key === 'uploading_emu' && job.tracker_nombre ? t('Subida a {tracker}', { tracker: job.tracker_nombre }) : phaseText(p)}</td>
               <td>
                 <span
                   className={`${PHASE_STATUS_BADGE[status] || 'badge status-unknown'} dsub-badge-chico`}
