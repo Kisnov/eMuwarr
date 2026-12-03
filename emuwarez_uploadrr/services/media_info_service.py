@@ -18,7 +18,7 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Optional
 
-from . import emu_format, transient_failures, media_probe
+from . import emu_format, media_probe, transient_failures
 from ..integrations.base import texto_de_error
 
 
