@@ -82,6 +82,7 @@ describe('t()', () => {
     expect(locale()).toBe('es-ES')
     expect(t('Hola {nombre}', { nombre: 'Ana' })).toBe('Hola Ana')
     expect(t('Hola {nombre}')).toBe('Hola {nombre}')
+    expect(t('Subida|estado')).toBe('Subida')
   })
 
   it('tj() puts elements in the sentence', async () => {

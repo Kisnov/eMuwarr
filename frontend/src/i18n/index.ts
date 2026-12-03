@@ -39,8 +39,11 @@ export function locale(): string {
   return current === 'en' ? 'en-GB' : 'es-ES'
 }
 
+// A key may end in `|context` when one Spanish word needs two English ones (`t('Subida|estado')`); Spanish drops it.
+const CONTEXT = /\|[a-z]+$/
+
 export function t(es: string, vars?: Record<string, string | number>): string {
-  const text = current === 'en' ? (EN[es] ?? es) : es
+  const text = (current === 'en' && EN[es]) || es.replace(CONTEXT, '')
   if (!vars) return text
   return text.replace(/\{(\w+)\}/g, (m, name: string) => (name in vars ? String(vars[name]) : m))
 }
