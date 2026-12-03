@@ -252,7 +252,7 @@ def test_las_categorias_de_la_peticion_coinciden():
     ids = {k: int(v) for k, v in re.findall(r"(\w+):\s*'(\d+)'", m.group(1))}
     m = re.search(r"CATEGORY_LABELS[^=]*=\s*\{(.*?)\}", _texto("components/RequestFormModal.tsx"), re.S)
     assert m, "no se encontró CATEGORY_LABELS"
-    nombres = dict(re.findall(r"(\w+):\s*'([^']+)'", m.group(1)))
+    nombres = dict(re.findall(r"(\w+):\s*(?:t\()?'([^']+)'", m.group(1)))
     # Cada clave del frontend, con el id de la entrada de su nombre; las que la app pasa con -c, con el de su token.
     assert ids == {k: next(e["id"] for e in tabla if e.get("label") == nombre) for k, nombre in nombres.items()}
     assert all(ids[c] == next(e["id"] for e in tabla if c in e["tokens"]) for c in VALID_CATEGORIES)
