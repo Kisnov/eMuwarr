@@ -26,7 +26,7 @@ RATES_WINDOW_DAYS = 7
 _POWER = {"": 0, "K": 1, "M": 2, "G": 3, "T": 4, "P": 5}
 _SIZE = re.compile(r"^\s*(-?\d[\d,]*(?:\.\d+)?)\s*([KMGTP]?)i?B\s*$", re.I)
 _COLUMNS = ("ratio", "subido_bytes", "bajado_bytes", "bonus", "buffer_bytes", "seeding", "leeching",
-             "hit_and_runs", "grupo")
+            "hit_and_runs", "grupo")
 
 
 def bytes_from_text(text: Any) -> Optional[int]:
@@ -55,16 +55,16 @@ def _int(value: Any) -> Optional[int]:
 
 
 def save_snapshot(conn: sqlite3.Connection, data: dict[str, Any], now: Optional[datetime] = None, *,
-                        tracker: Tracker = EMU) -> None:
+                  tracker: Tracker = EMU) -> None:
     """Escribe la instantánea de hoy de `tracker` con el perfil recién leído y poda lo que pase de la retención.
     No hace commit (lo hace quien guarda el perfil) y nunca lanza: el historial no puede romper la lectura."""
     try:
         now = now or datetime.now()
         group = data.get("group")
         values = (_number(data.get("ratio")), bytes_from_text(data.get("uploaded")),
-                   bytes_from_text(data.get("downloaded")), _number(data.get("seedbonus")),
-                   bytes_from_text(data.get("buffer")), _int(data.get("seeding")), _int(data.get("leeching")),
-                   _int(data.get("hit_and_runs")), str(group) if group else None)
+                  bytes_from_text(data.get("downloaded")), _number(data.get("seedbonus")),
+                  bytes_from_text(data.get("buffer")), _int(data.get("seeding")), _int(data.get("leeching")),
+                  _int(data.get("hit_and_runs")), str(group) if group else None)
         user = data.get("username") or None
         names = ", ".join(_COLUMNS)
         conn.execute(
@@ -86,7 +86,7 @@ def save_snapshot(conn: sqlite3.Connection, data: dict[str, Any], now: Optional[
 
 
 def account_series(conn: sqlite3.Connection, days: int, now: Optional[datetime] = None, *,
-                 tracker: Tracker = EMU) -> list[dict[str, Any]]:
+                   tracker: Tracker = EMU) -> list[dict[str, Any]]:
     """Las instantáneas de `tracker` de los últimos `dias` días (hoy incluido), de la más antigua a la más reciente."""
     since = ((now or datetime.now()) - timedelta(days=days - 1)).strftime("%Y-%m-%d")
     rows = conn.execute(

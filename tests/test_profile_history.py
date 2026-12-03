@@ -180,7 +180,7 @@ def test_series_ordered_and_only_the_requested_window(conn):
 
 def _instantanea(conn, atras_horas: float, subido_gib: float, bonus: float):
     save_snapshot(conn, {**USUARIO, "uploaded": f"{subido_gib} GiB", "seedbonus": str(bonus)},
-                        AHORA - timedelta(hours=atras_horas))
+                  AHORA - timedelta(hours=atras_horas))
 
 
 def test_rates_with_no_snapshots_or_just_one(conn):

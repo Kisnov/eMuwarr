@@ -29,7 +29,7 @@ def tmdb_error(conn: sqlite3.Connection) -> str | None:
         if saved.get("huella") != fingerprint or _expired(saved):
             r = test_tmdb_connection(conn=conn)
             saved = {"huella": fingerprint, "probado_at": datetime.now(timezone.utc).isoformat(),
-                        "error": None if r["ok"] else r["message"]}
+                     "error": None if r["ok"] else r["message"]}
             set_json_state(conn, STATE_KEY, saved)
             conn.commit()
     return saved["error"]
