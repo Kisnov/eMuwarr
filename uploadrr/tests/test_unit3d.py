@@ -1043,10 +1043,18 @@ def test_sin_conectar_con_el_tracker_el_envio_se_cierra(tracker, emu, upload_met
     assert _envio(emu, upload_meta, tmp_path)[:2] == ("no ha respondido", ["empieza", "hecha"])
 
 
-@pytest.mark.parametrize(("status", "resultado"), [(503, "no ha respondido"), (525, "no ha respondido"), (500, False)])
-def test_un_tracker_caido_no_rechaza_la_subida(tracker, emu, upload_meta, tmp_path, status, resultado):
-    """Un 503 hasta el último intento es un tracker caído; un 500 puede ser de esta subida y sigue siendo un fallo suyo."""
-    tracker.routes[("POST", UPLOAD)] = lambda q: (status, b"error")
+@pytest.mark.parametrize(
+    ("estados", "resultado"),
+    [
+        ((503, 503, 503), "no ha respondido"),
+        ((525, 525, 525), "no ha respondido"),
+        ((500, 500, 500), False),
+        ((500, 503, 503), False),  # el 500 del primer intento cuenta aunque el último sea un 503
+    ],
+)
+def test_un_tracker_caido_no_rechaza_la_subida(tracker, emu, upload_meta, tmp_path, estados, resultado):
+    """Solo 503/52x en todos los intentos es un tracker caído; un 500 puede ser de esta subida y sigue siendo un fallo suyo."""
+    tracker.routes[("POST", UPLOAD)] = lambda q: (estados[len(tracker.calls("POST", UPLOAD)) - 1], b"error")
     assert _envio(emu, upload_meta, tmp_path)[:2] == (resultado, ["empieza"])
 
 

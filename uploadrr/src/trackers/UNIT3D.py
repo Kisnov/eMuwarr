@@ -25,6 +25,7 @@ SEARCH_RETRY_DELAYS = (60, 60, 60)  # tras un 429 sin Retry-After: la API admite
 UPLOAD_429_MAX_WAIT = 60  # tope de la espera pedida por Retry-After en la subida
 # Errores del servidor o de Cloudflare en los que la subida se repite.
 RETRY_STATUSES = {500, 502, 503, 504, 520, 521, 522, 523, 524, 525, 526}
+CAIDO_STATUSES = RETRY_STATUSES - {500}  # los de un tracker caído; un 500 puede ser de esta subida
 MAX_SEARCH_PAGES = 20
 # La versión de eMuwarr la pone la app al lanzarlo (EMUWARR_VERSION).
 USER_AGENT = cliente_unit3d.user_agent(os.environ.get("EMUWARR_VERSION") or "uploadrr")
@@ -278,7 +279,7 @@ class Unit3d:
 
         # Lo que ya hay con este nombre: si luego hay que buscar la subida, solo cuenta un torrent nuevo.
         previous = await self._links_named(meta, name)
-        response, attempts, dudoso = await self._post_upload(data, torrent_path, nfo_file, extra_files_meta)
+        response, attempts, dudoso, caido = await self._post_upload(data, torrent_path, nfo_file, extra_files_meta)
 
         raw_url = content = None
         # Un intento sin respuesta o con 5xx pudo entrar igualmente: lo busco antes de darlo por fallido. El
@@ -297,8 +298,8 @@ class Unit3d:
             if raw_url:
                 console.print(f"[yellow]{self.tracker}: un intento anterior ya había subido el torrent")
 
-        # Sin respuesta, o con la de un tracker caído (502-504, 52x de Cloudflare): no es un rechazo.
-        if raw_url is None and (response is None or response.status_code in RETRY_STATUSES - {500}):
+        # Ningún intento con respuesta, o solo con la de un tracker caído (502-504, 52x de Cloudflare): no es un rechazo.
+        if raw_url is None and caido:
             if not dudoso:
                 eventos.fase("envio", "hecha")
             http = f" (HTTP {response.status_code})" if response is not None else ""
@@ -403,9 +404,11 @@ class Unit3d:
 
     async def _post_upload(self, data, torrent_path, nfo_file, extra_files_meta):
         """POST de la subida, repetido ante cortes y errores 5xx. Devuelve (respuesta o None, intentos, si algún intento
-        quedó sin respuesta tras conectar o con 5xx: pudo entrar sin saberlo; un 429 no, el tracker lo rechazó sin procesar)."""
+        quedó sin respuesta tras conectar o con 5xx: pudo entrar sin saberlo; un 429 no, el tracker lo rechazó sin procesar;
+        si todos quedaron sin respuesta o con CAIDO_STATUSES)."""
         attempts = len(UPLOAD_RETRY_DELAYS) + 1
         dudoso = empezado = False
+        caido = True
 
         async def turno_del_post(prioridad: str) -> None:
             nonlocal empezado
@@ -431,8 +434,9 @@ class Unit3d:
                         # Sin llegar a conectar, la petición no salió: no pudo entrar.
                         sin_conectar = isinstance(e, (httpx.ConnectError, httpx.ConnectTimeout))
                 dudoso = dudoso or (response.status_code in RETRY_STATUSES if response is not None else not sin_conectar)
+                caido = caido and (response is None or response.status_code in CAIDO_STATUSES)
                 if error is None or attempt == attempts:
-                    return response, attempt, dudoso
+                    return response, attempt, dudoso, caido
                 delay = UPLOAD_RETRY_DELAYS[attempt - 1]
                 # Un 429 se rechazó sin procesar: es seguro repetirlo, respetando Retry-After.
                 retry_after = response.headers.get("Retry-After", "") if response is not None and response.status_code == 429 else ""
