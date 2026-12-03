@@ -4,13 +4,12 @@ import type { TrackerParaSubir } from '../api/uploads'
 import type { MiTorrent, MisTorrents } from '../types/api'
 import { formatDate, formatNumero, SIN_DATO, timeAgo } from '../utils/format'
 import { StatCard } from './StatCard'
-import { t } from '../i18n'
 
 const ORDENES = {
-  completados: { texto: t('Más completadas'), comparar: (a: MiTorrent, b: MiTorrent) => (b.completados ?? 0) - (a.completados ?? 0) },
-  semana: { texto: t('Más completadas esta semana'), comparar: (a: MiTorrent, b: MiTorrent) => (b.completados_semana ?? -1) - (a.completados_semana ?? -1) },
-  seeders: { texto: t('Menos seeders'), comparar: (a: MiTorrent, b: MiTorrent) => (a.seeders ?? 0) - (b.seeders ?? 0) },
-  recientes: { texto: t('Más recientes'), comparar: (a: MiTorrent, b: MiTorrent) => (b.subido_at ?? '').localeCompare(a.subido_at ?? '') },
+  completados: { texto: 'Más completadas', comparar: (a: MiTorrent, b: MiTorrent) => (b.completados ?? 0) - (a.completados ?? 0) },
+  semana: { texto: 'Más completadas esta semana', comparar: (a: MiTorrent, b: MiTorrent) => (b.completados_semana ?? -1) - (a.completados_semana ?? -1) },
+  seeders: { texto: 'Menos seeders', comparar: (a: MiTorrent, b: MiTorrent) => (a.seeders ?? 0) - (b.seeders ?? 0) },
+  recientes: { texto: 'Más recientes', comparar: (a: MiTorrent, b: MiTorrent) => (b.subido_at ?? '').localeCompare(a.subido_at ?? '') },
 } as const
 type Orden = keyof typeof ORDENES
 
@@ -39,47 +38,47 @@ export function MisSubidasEmu({ visible, tracker = EMU }: { visible: boolean; tr
 
   const aviso = fallo && (
     <p className="est-nota est-aviso" role="status">
-      {datos ? t('No se pudieron cargar tus subidas en {name}; se enseñan las de la última vez.', { name: nombre }) : t('No se pudieron cargar tus subidas en {name}.', { name: nombre })}{' '}
-      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setIntento(n => n + 1)}>{t('Reintentar')}</button>
+      No se pudieron cargar tus subidas en {nombre}{datos ? '; se enseñan las de la última vez' : ''}.{' '}
+      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setIntento(n => n + 1)}>Reintentar</button>
     </p>
   )
   if (!datos) return aviso || null
-  const tot = datos.totales
+  const t = datos.totales
   return (
     <section aria-labelledby={titulo}>
-      <h2 className="est-grupo-titulo" id={titulo}>{t('Tus subidas en {name}', { name: nombre })}</h2>
+      <h2 className="est-grupo-titulo" id={titulo}>Tus subidas en {nombre}</h2>
       {aviso}
       {datos.leido_at === null ? (
-        <p className="est-nota">{t('Aún no se han leído: lo hace la tarea «Leer tus subidas», y en Tareas se puede ejecutar ahora.')}</p>
+        <p className="est-nota">Aún no se han leído: lo hace la tarea «Leer tus subidas», y en Tareas se puede ejecutar ahora.</p>
       ) : (
         <>
-          <div className="stat-cards-row" role="group" aria-label={t('Totales de tus subidas en {name}', { name: nombre })}>
-            <StatCard label={t('Subidas')} value={formatNumero(tot.subidas)} />
-            <StatCard label={t('Completadas')} value={formatNumero(tot.completados)} info={t('Veces que alguien ha terminado de bajar alguna de tus subidas.')} />
-            <StatCard label={t('Completadas esta semana')} value={cifra(tot.completados_semana)}
-              info={t('En los 7 días anteriores a la última lectura. Sale a partir de una semana de lecturas: antes, solo cuentan las subidas de esa semana.')} />
-            <StatCard label={t('Seeders')} value={formatNumero(tot.seeders)} info={t('La suma de los seeders de todas tus subidas.')} />
-            <StatCard label={t('Sin seeders')} value={formatNumero(tot.sin_seeders)} accentColor={tot.sin_seeders ? 'var(--color-warning)' : undefined}
-              info={t('Subidas que nadie siembra ahora mismo: si las tienes, vuelve a sembrarlas.')} />
+          <div className="stat-cards-row" role="group" aria-label={`Totales de tus subidas en ${nombre}`}>
+            <StatCard label="Subidas" value={formatNumero(t.subidas)} />
+            <StatCard label="Completadas" value={formatNumero(t.completados)} info="Veces que alguien ha terminado de bajar alguna de tus subidas." />
+            <StatCard label="Completadas esta semana" value={cifra(t.completados_semana)}
+              info="En los 7 días anteriores a la última lectura. Sale a partir de una semana de lecturas: antes, solo cuentan las subidas de esa semana." />
+            <StatCard label="Seeders" value={formatNumero(t.seeders)} info="La suma de los seeders de todas tus subidas." />
+            <StatCard label="Sin seeders" value={formatNumero(t.sin_seeders)} accentColor={t.sin_seeders ? 'var(--color-warning)' : undefined}
+              info="Subidas que nadie siembra ahora mismo: si las tienes, vuelve a sembrarlas." />
           </div>
           <div className="est-subidas-cab">
             <p className="est-nota">
-              {t('Leídas {time}. Las subidas anónimas no salen: {name} no las da al buscar por usuario.', { time: timeAgo(datos.leido_at), name: nombre })}
+              Leídas {timeAgo(datos.leido_at)}. Las subidas anónimas no salen: {nombre} no las da al buscar por usuario.
             </p>
-            <select className="form-input form-select est-subidas-orden" aria-label={t('Orden de tus subidas')} value={orden}
+            <select className="form-input form-select est-subidas-orden" aria-label="Orden de tus subidas" value={orden}
               onChange={e => setOrden(e.target.value as Orden)}>
               {Object.entries(ORDENES).map(([valor, o]) => <option key={valor} value={valor}>{o.texto}</option>)}
             </select>
           </div>
           {filas.length === 0 ? (
-            <p className="est-nota">{t('No hay ninguna subida tuya en {name} que no sea anónima.', { name: nombre })}</p>
+            <p className="est-nota">No hay ninguna subida tuya en {nombre} que no sea anónima.</p>
           ) : (
-            <div className="est-tabla est-tabla-marco" tabIndex={0} role="region" aria-label={t('Tus subidas en {name}', { name: nombre })}>
+            <div className="est-tabla est-tabla-marco" tabIndex={0} role="region" aria-label={`Tus subidas en ${nombre}`}>
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th scope="col">{t('Torrent')}</th><th scope="col">{t('Seeders')}</th><th scope="col">{t('Leechers')}</th>
-                    <th scope="col">{t('Completadas')}</th><th scope="col">{t('Esta semana')}</th><th scope="col">{t('Subido')}</th>
+                    <th scope="col">Torrent</th><th scope="col">Seeders</th><th scope="col">Leechers</th>
+                    <th scope="col">Completadas</th><th scope="col">Esta semana</th><th scope="col">Subido</th>
                   </tr>
                 </thead>
                 <tbody>

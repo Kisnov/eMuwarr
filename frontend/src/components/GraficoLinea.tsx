@@ -4,7 +4,6 @@ import {
   type PuntoSerie,
 } from '../utils/graficos'
 import { formatNumero } from '../utils/format'
-import { t } from '../i18n'
 
 export interface SerieGrafico {
   nombre: string
@@ -108,17 +107,17 @@ export function GraficoLinea({ titulo, series, formato, desdeCero = false, ancho
   const lectura = (s: SerieGrafico) => {
     if (dia) {
       const v = valorEn(s, dia.dia)
-      return { texto: v === null ? t('sin dato') : formato(v), delta: null as string | null }
+      return { texto: v === null ? 'sin dato' : formato(v), delta: null as string | null }
     }
     const u = ultimoDe(s)
-    return { texto: u ? formato(u.valor as number) : t('sin datos'), delta: textoVariacion(s.puntos, formato) }
+    return { texto: u ? formato(u.valor as number) : 'sin datos', delta: textoVariacion(s.puntos, formato) }
   }
   const sub = dia ? formatDia(dia.dia) : (() => {
     const u = series.map(ultimoDe).filter(Boolean).map(p => p!.dia).sort().pop()
-    return u ? t('Último dato: {date}', { date: formatDia(u) }) : ''
+    return u ? `Último dato: ${formatDia(u)}` : ''
   })()
   // Lo que anuncia un lector de pantalla al recorrer con las flechas.
-  const anuncio = dia ? t('{date}: {values}.', { date: formatDia(dia.dia), values: series.map(s => `${s.nombre} ${lectura(s).texto}`).join(', ') }) : ''
+  const anuncio = dia ? `${formatDia(dia.dia)}: ${series.map(s => `${s.nombre} ${lectura(s).texto}`).join(', ')}.` : ''
 
   return (
     <figure className={`est-grafico${ocupaFila ? ' est-grafico-ancho' : ''}`}>
@@ -142,29 +141,29 @@ export function GraficoLinea({ titulo, series, formato, desdeCero = false, ancho
         </ul>
       )}
       {!hayDatos ? (
-        <p className="est-sin-datos">{t('Sin datos de esto en este rango.')}</p>
+        <p className="est-sin-datos">Sin datos de esto en este rango.</p>
       ) : (
         <div
           ref={ref} className="est-plot" tabIndex={0} role="group"
-          aria-label={t('{title}. Con las flechas izquierda y derecha se recorre día a día.', { title: titulo })}
+          aria-label={`${titulo}. Con las flechas izquierda y derecha se recorre día a día.`}
           onKeyDown={alTeclado} onBlur={() => setActivo(null)}
         >
           <svg
             ref={svgRef} className="est-svg" width={ancho} height={ALTO} viewBox={`0 0 ${ancho} ${ALTO}`}
-            role="img" aria-label={t('{title}. {summary}', { title: titulo, summary: resumen })}
+            role="img" aria-label={`${titulo}. ${resumen}`}
             onPointerMove={alPuntero} onPointerDown={alPuntero} onPointerLeave={() => setActivo(null)}
           >
             <title>{titulo}</title>
-            {trazado.ticksY.map(tk => (
-              <g key={tk.valor}>
-                <line className="est-rejilla" x1={izquierda} x2={ancho - derecha} y1={tk.y} y2={tk.y} />
-                <text className="est-eje" x={izquierda - 8} y={tk.y} textAnchor="end" dominantBaseline="middle">{formato(tk.valor)}</text>
+            {trazado.ticksY.map(t => (
+              <g key={t.valor}>
+                <line className="est-rejilla" x1={izquierda} x2={ancho - derecha} y1={t.y} y2={t.y} />
+                <text className="est-eje" x={izquierda - 8} y={t.y} textAnchor="end" dominantBaseline="middle">{formato(t.valor)}</text>
               </g>
             ))}
-            {trazado.ticksX.map((tk, i) => (
-              <text key={tk.dia} className="est-eje" x={tk.x} y={ALTO - abajo + 18}
+            {trazado.ticksX.map((t, i) => (
+              <text key={t.dia} className="est-eje" x={t.x} y={ALTO - abajo + 18}
                 textAnchor={i === 0 && trazado.ticksX.length > 1 ? 'start' : i === trazado.ticksX.length - 1 && i > 0 ? 'end' : 'middle'}>
-                {formatDia(tk.dia, true)}
+                {formatDia(t.dia, true)}
               </text>
             ))}
             <line className="est-base" x1={izquierda} x2={ancho - derecha} y1={ALTO - abajo} y2={ALTO - abajo} />

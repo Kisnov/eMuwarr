@@ -1,5 +1,4 @@
 // Cálculos de los gráficos de línea de Estadísticas: del dato al trazo SVG, sin librerías de gráficos.
-import { t } from '../i18n'
 
 export interface PuntoSerie {
   dia: string            // YYYY-MM-DD
@@ -55,7 +54,7 @@ export function nivelesY(series: PuntoSerie[][], desdeCero = false): number[] {
 // El margen izquierdo que necesitan las cifras del eje Y (a 12 px, cifras tabulares de ~7,2 px; el resto, más
 // estrechas), con un mínimo: «2.169.010» no cabía en el fijo y se cortaba la primera cifra.
 export function margenIzquierdo(etiquetas: string[], minimo: number): number {
-  const ancho = Math.max(0, ...etiquetas.map(e => [...e].reduce((n, c) => n + (/\d/.test(c) ? 7.2 : 4.5), 0)))
+  const ancho = Math.max(0, ...etiquetas.map(t => [...t].reduce((n, c) => n + (/\d/.test(c) ? 7.2 : 4.5), 0)))
   return Math.max(minimo, Math.ceil(ancho) + 12)
 }
 
@@ -113,23 +112,21 @@ export function trazar(series: PuntoSerie[][], medidas: Medidas, desdeCero = fal
 /** El resumen que lee un lector de pantalla en lugar del dibujo (la tabla de abajo trae todos los datos). */
 export function describirSerie(nombre: string, serie: PuntoSerie[], formato: (n: number) => string): string {
   const con = serie.filter((p): p is PuntoSerie & { valor: number } => p.valor !== null)
-  if (con.length === 0) return t('{name}: sin datos en este rango.', { name: nombre })
+  if (con.length === 0) return `${nombre}: sin datos en este rango.`
   const primero = con[0]
   const ultimo = con[con.length - 1]
   const valores = con.map(p => p.valor)
-  const dias = con.length === 1 ? t('{n} día con datos', { n: 1 }) : t('{n} días con datos', { n: con.length })
-  if (con.length === 1) return t('{name}: {value} el {date}; {days}.', { name: nombre, value: formato(ultimo.valor), date: formatDia(ultimo.dia), days: dias })
-  return t('{name}: de {from} el {fromDate} a {to} el {toDate}; mínimo {min}, máximo {max}; {days}.', {
-    name: nombre, from: formato(primero.valor), fromDate: formatDia(primero.dia), to: formato(ultimo.valor),
-    toDate: formatDia(ultimo.dia), min: formato(Math.min(...valores)), max: formato(Math.max(...valores)), days: dias,
-  })
+  const dias = `${con.length} ${con.length === 1 ? 'día' : 'días'} con datos`
+  if (con.length === 1) return `${nombre}: ${formato(ultimo.valor)} el ${formatDia(ultimo.dia)}; ${dias}.`
+  return `${nombre}: de ${formato(primero.valor)} el ${formatDia(primero.dia)} a ${formato(ultimo.valor)} el ${formatDia(ultimo.dia)}; `
+    + `mínimo ${formato(Math.min(...valores))}, máximo ${formato(Math.max(...valores))}; ${dias}.`
 }
 
 /** Los días de un trazado (los de todas sus series, sin repetir y en orden) con su posición X: lo que se recorre con el
  * ratón o con las flechas. */
-export function diasDelTrazado(trazado: Trazado): { dia: string; x: number }[] {
+export function diasDelTrazado(t: Trazado): { dia: string; x: number }[] {
   const por = new Map<string, number>()
-  for (const l of trazado.lineas) for (const p of l.puntos) por.set(p.dia, p.x)
+  for (const l of t.lineas) for (const p of l.puntos) por.set(p.dia, p.x)
   return [...por.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([dia, x]) => ({ dia, x }))
 }
 
