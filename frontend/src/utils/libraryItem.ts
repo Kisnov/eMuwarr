@@ -1,5 +1,6 @@
 import type { LibraryItemResponse, InstanceSafeResponse } from '../types/api'
 import { t } from '../i18n'
+import { getLocalStatusName } from './status'
 
 // Episode title in the Biblioteca LIST/tree view: just "NombreSerie - SxEx",
 // never the per-episode title (Sonarr's own episode titles can be very
@@ -79,7 +80,7 @@ export function isSeasonReady(item: LibraryItemResponse): boolean {
 // /upload/elegibilidad). Entonces decide eso y no la regla de eMuwarez; sin él, la de siempre.
 export function episodeNotReadyReason(item: LibraryItemResponse, admiten?: readonly string[]): string | null {
   if (item.local_status !== 'Disponible' && item.local_status !== 'Subido') {
-    return t('No se puede subir: el capítulo está "{status}", no lo tienes en disco.', { status: item.local_status })
+    return t('No se puede subir: el capítulo está "{status}", no lo tienes en disco.', { status: getLocalStatusName(item.local_status) })
   }
   if (admiten) {
     return admiten.length ? null : t('No se puede subir: ningún tracker con clave admite sus idiomas.')
