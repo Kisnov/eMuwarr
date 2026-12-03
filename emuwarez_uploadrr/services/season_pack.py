@@ -647,7 +647,9 @@ def variante_del_pack(episode_entries: list[dict], tracker: str, *, anime: bool 
                     vistos.append(parte)
         return "/".join(vistos)
 
-    juntos = {"audio_languages": union("audio_languages"), "subtitle_languages": union("subtitle_languages")}
+    juntos = {"audio_languages": union("audio_languages"), "subtitle_languages": union("subtitle_languages"),
+              # One series, one original language: the English-speaking trackers' rule reads it.
+              "original_language": episode_entries[0]["episode"].get("original_language")}
     return reglas_de(tracker, juntos, anime=anime).variante
 
 

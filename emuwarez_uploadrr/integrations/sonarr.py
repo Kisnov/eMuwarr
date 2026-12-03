@@ -257,6 +257,7 @@ def series_to_library_item(
         # de título original, pero el `title` que manda ya es el bueno para la
         # opción "Inglés" del desplegable de Título.
         english_title=series.get("englishTitle"),
+        original_language=(series.get("originalLanguage") or {}).get("name"),
         instance_id=instance_id,
         instance_type="sonarr",
         instance_name=instance_name,
@@ -333,6 +334,7 @@ def season_to_library_item(
         # de título original, pero el `title` que manda ya es el bueno para la
         # opción "Inglés" del desplegable de Título.
         english_title=series.get("englishTitle"),
+        original_language=(series.get("originalLanguage") or {}).get("name"),
         instance_id=instance_id,
         instance_type="sonarr",
         instance_name=instance_name,
@@ -404,6 +406,7 @@ def episode_to_library_item(
         # de título original, pero el `title` que manda ya es el bueno para la
         # opción "Inglés" del desplegable de Título.
         english_title=series.get("englishTitle"),
+        original_language=(series.get("originalLanguage") or {}).get("name"),
         instance_id=instance_id,
         instance_type="sonarr",
         instance_name=instance_name,

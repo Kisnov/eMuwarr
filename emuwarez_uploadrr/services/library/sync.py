@@ -96,7 +96,7 @@ def upsert_library_item(
     )
     data["last_seen_at"] = seen_at
     columns = [
-        "item_type", "title", "year", "original_title", "english_title", "instance_id", "instance_type",
+        "item_type", "title", "year", "original_title", "english_title", "original_language", "instance_id", "instance_type",
         "instance_name", "external_id", "tmdb_id", "imdb_id", "tvdb_id", "tvmaze_id", "title_slug",
         "season_number", "episode_number", "parent_id", "path",
         "quality", "resolution", "source", "release_group", "video_codec", "audio_codec", "audio_languages",
@@ -114,6 +114,7 @@ def upsert_library_item(
             year = excluded.year,
             original_title = excluded.original_title,
             english_title = excluded.english_title,
+            original_language = excluded.original_language,
             instance_type = excluded.instance_type,
             instance_name = excluded.instance_name,
             tmdb_id = excluded.tmdb_id,

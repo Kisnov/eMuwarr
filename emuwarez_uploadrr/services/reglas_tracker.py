@@ -5,12 +5,17 @@ por qué, y la variante de categoría que le toca. La variante va a Uploadrr com
 `data/trackers/<TRACKER>.json` la convierte en el id (token `MOVIE_ANIME`, `TV_LATINO`…); None es la categoría de
 siempre, Películas o Series.
 
-- eMuwarez: la regla de siempre, castellano en el audio o, si no, en los subtítulos. Nunca lleva variante.
-- N.O.B.S: castellano o latino en el audio, o subtítulos en español (VOSE). El anime va a sus categorías de anime.
-- Milnueve: lo mismo y además el catalán (o valenciano) en el audio, sin exigir el castellano. Sin audio en castellano,
-  el anime con catalán va a «Anime en Catalan» y lo que tiene latino a sus categorías Latino. VHS/Retro y Documentales
-  no se eligen solas. En una película el catalán no cuenta: «Anime en Catalan» es una categoría de series (pide
-  temporada y capítulo) y por ahora las películas solo en catalán no se suben.
+The rules are data of each tracker (`Tracker.language_rules` and its flags in services/trackers.py):
+
+- eMuwarez (`emu`): la regla de siempre, castellano en el audio o, si no, en los subtítulos. Nunca lleva variante.
+- Spanish-speaking (`spanish`, N.O.B.S): castellano o latino en el audio, o subtítulos en español (VOSE). El anime va a
+  sus categorías de anime.
+- With `accepts_catalan` (Milnueve): además el catalán (o valenciano) en el audio, sin exigir el castellano. Sin audio
+  en castellano, el anime con catalán va a «Anime en Catalan» y, with `latino_category`, lo que tiene latino a sus
+  categorías Latino. VHS/Retro y Documentales no se eligen solas. En una película el catalán no cuenta: «Anime en
+  Catalan» es una categoría de series (pide temporada y capítulo) y por ahora las películas solo en catalán no se suben.
+- English-speaking (`english`): the original language is English and the file keeps that English audio (a dub into
+  English is not enough). Castilian or any other track may come along.
 
 El castellano se pide en las dos guías cuando existe el doblaje, pero la app no puede saber si existe: no bloquea por
 eso. Lo que no tiene diálogo (todo el audio en `zxx`, como Flow) no tiene nada que doblar y pasa en todos. Pura: no lee
@@ -23,8 +28,8 @@ import re
 import sqlite3
 from typing import NamedTuple, Optional
 
-from .emu_format import _split_languages, has_castellano, solo_sin_dialogo
-from .trackers import EMU, MNV, obtener
+from .emu_format import _split_languages, format_language, has_castellano, solo_sin_dialogo
+from .trackers import EMU, EMU_RULES, ENGLISH_RULES, obtener
 
 # Las que entiende `--variante` de Uploadrr (uploadrr/src/args.py).
 VARIANTES = ("anime", "latino", "anime_catalan")
@@ -88,7 +93,7 @@ def _reglas_otro(tracker, item: dict, anime: bool) -> Reglas:
     sub_langs = item.get("subtitle_languages")
     audio = _split_languages(audio_langs)
     subs = _split_languages(sub_langs)
-    acepta_catalan = tracker.id == MNV.id
+    acepta_catalan = tracker.accepts_catalan
     castellano = "ESP" in audio
     latino = "LAT" in audio
     en_catalan = acepta_catalan and ("CAT" in audio or "VAL" in audio)
@@ -116,13 +121,32 @@ def _reglas_otro(tracker, item: dict, anime: bool) -> Reglas:
         motivo = f"Sin audio en español ({_short_langs(audio_langs)}), pero subtítulos en español (VOSE)."
 
     variante = "anime" if anime else None
-    if acepta_catalan and not castellano:
-        # Las categorías por idioma de Milnueve ganan a las de anime: allí el latino va aparte también en el anime.
+    if not castellano:
+        # Categories by language win over the anime ones: there Latino goes apart in anime too.
         if anime and catalan:
             variante = "anime_catalan"
-        elif latino:
+        elif latino and tracker.latino_category:
             variante = "latino"
     return Reglas(True, motivo, variante)
+
+
+def _english_rules(tracker, item: dict, anime: bool) -> Reglas:
+    audio_langs = item.get("audio_languages")
+    original = item.get("original_language")
+    if not format_language(original or ""):
+        # Unknown blocks, as with the audio: rows synced before this was stored get it at the next library sync.
+        return Reglas(False, (
+            f"{tracker.nombre} pide el audio original en inglés y no se sabe el idioma original: sincroniza la "
+            "biblioteca para leerlo de Radarr/Sonarr."), None)
+    if format_language(original) != "ENG":
+        return Reglas(False, (
+            f"{tracker.nombre} solo admite contenido con el audio original en inglés, y el idioma original es "
+            f"{original}."), None)
+    if "ENG" not in _split_languages(audio_langs):
+        return Reglas(False, (
+            f"{tracker.nombre} pide el audio original en inglés, y el audio ({_short_langs(audio_langs)}) no lo "
+            "lleva."), None)
+    return Reglas(True, "Audio original en inglés.", "anime" if anime else None)
 
 
 def reglas_de(tracker_id: str, item: dict, *, anime: bool = False) -> Reglas:
@@ -131,8 +155,10 @@ def reglas_de(tracker_id: str, item: dict, *, anime: bool = False) -> Reglas:
     tracker = obtener(tracker_id)
     if solo_sin_dialogo(item.get("audio_languages")):
         return Reglas(True, "Sin diálogo (zxx): no hay nada que doblar.", "anime" if anime else None)
-    if tracker.id == EMU.id:
+    if tracker.language_rules == EMU_RULES:
         return _reglas_emu(item)
+    if tracker.language_rules == ENGLISH_RULES:
+        return _english_rules(tracker, item, anime)
     return _reglas_otro(tracker, item, anime)
 
 

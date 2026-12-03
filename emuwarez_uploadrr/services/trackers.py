@@ -20,19 +20,25 @@ class Tracker:
     prefijo_ajustes: str  # espacio de nombres de sus ajustes: `emu` → emu.api_key, emu.username…
     uploadrr: str         # su nombre en Uploadrr: `-tk`, TRACKERS.<uploadrr> y src/trackers/<uploadrr>.py
     hosts_imagen: tuple[str, ...] = ()  # los `allowed_imghosts` de su clase en Uploadrr; vacío: cualquiera
+    # Which language rules apply (services/reglas_tracker.py): EMU_RULES, SPANISH_RULES or ENGLISH_RULES.
+    language_rules: str = "spanish"
+    accepts_catalan: bool = False  # Catalan (or Valencian) audio is enough, without Castilian
+    latino_category: bool = False  # Latin American Spanish without Castilian goes to its own categories (`latino`)
 
     def clave(self, nombre: str) -> str:
         """La clave en la tabla `settings` del ajuste `nombre` de este tracker: `api_key` → `emu.api_key`."""
         return f"{self.prefijo_ajustes}.{nombre}"
 
 
+EMU_RULES, SPANISH_RULES, ENGLISH_RULES = "emu", "spanish", "english"
+
 EMU = Tracker(id="emu", nombre="eMuwarez", url=EMU_BASE_URL, plataforma="unit3d", prefijo_ajustes="emu",
-              uploadrr="EMU")
+              uploadrr="EMU", language_rules=EMU_RULES)
 # Fase B: dos UNIT3D más, con la clave en sus propios ajustes. Se sube a ellos solo si se elige a mano (y con su clave).
 NOBS = Tracker(id="nobs", nombre="N.O.B.S", url="https://nobs.rawsmoke.net", plataforma="unit3d",
                prefijo_ajustes="nobs", uploadrr="NOBS")
 MNV = Tracker(id="mnv", nombre="Milnueve", url="https://tracker.milnueve.cc", plataforma="unit3d",
-              prefijo_ajustes="mnv", uploadrr="MNV")
+              prefijo_ajustes="mnv", uploadrr="MNV", accepts_catalan=True, latino_category=True)
 
 TRACKERS: dict[str, Tracker] = {t.id: t for t in (EMU, NOBS, MNV)}
 
@@ -76,5 +82,5 @@ def motivo_para_no_subir(conn, tracker_id: str) -> str | None:
     return None
 
 
-__all__ = ["Tracker", "EMU", "NOBS", "MNV", "TRACKERS", "POR_DEFECTO", "obtener", "tiene_clave", "para_subir",
+__all__ = ["Tracker", "EMU_RULES", "SPANISH_RULES", "ENGLISH_RULES", "EMU", "NOBS", "MNV", "TRACKERS", "POR_DEFECTO", "obtener", "tiene_clave", "para_subir",
            "motivo_para_no_subir"]
