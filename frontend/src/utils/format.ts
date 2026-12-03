@@ -1,5 +1,5 @@
 // Formatting utilities
-import { locale } from '../i18n'
+import { locale, t } from '../i18n'
 
 // Lo que se enseña en una celda o un campo sin dato: la raya, en toda la app.
 export const SIN_DATO = '—'
@@ -71,22 +71,22 @@ export function formatDateTimeSeconds(dateStr: string | null | undefined): strin
   }
 }
 
-// Relative "hace X" label in Spanish (for the requests table).
+// Relative "hace X" label (for the requests table).
 export function timeAgo(dateStr: string | null | undefined): string {
   if (!dateStr) return SIN_DATO
   try {
     const secs = Math.max(0, Math.floor((Date.now() - parseServerDate(dateStr).getTime()) / 1000))
-    if (secs < 60) return 'hace segundos'
+    if (secs < 60) return t('hace segundos')
     const mins = Math.floor(secs / 60)
-    if (mins < 60) return `hace ${mins} min`
+    if (mins < 60) return t('hace {n} min', { n: mins })
     const hours = Math.floor(mins / 60)
-    if (hours < 24) return `hace ${hours} h`
+    if (hours < 24) return t('hace {n} h', { n: hours })
     const days = Math.floor(hours / 24)
-    if (days < 30) return `hace ${days} día${days === 1 ? '' : 's'}`
+    if (days < 30) return days === 1 ? t('hace 1 día') : t('hace {n} días', { n: days })
     const months = Math.floor(days / 30)
-    if (months < 12) return `hace ${months} mes${months === 1 ? '' : 'es'}`
+    if (months < 12) return months === 1 ? t('hace 1 mes') : t('hace {n} meses', { n: months })
     const years = Math.floor(days / 365)
-    return `hace ${years} año${years === 1 ? '' : 's'}`
+    return years === 1 ? t('hace 1 año') : t('hace {n} años', { n: years })
   } catch {
     return dateStr
   }
@@ -94,10 +94,10 @@ export function timeAgo(dateStr: string | null | undefined): string {
 
 export function formatItemType(type: string): string {
   const map: Record<string, string> = {
-    movie: 'Película',
-    series: 'Serie',
-    season: 'Temporada',
-    episode: 'Episodio',
+    movie: t('Película'),
+    series: t('Serie'),
+    season: t('Temporada'),
+    episode: t('Episodio'),
   }
   return map[type] ?? type
 }

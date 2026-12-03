@@ -41,8 +41,6 @@ export const shell: Record<string, string> = {
   '(se abre en otra pestaña)': '(opens in a new tab)',
   // Notification bell
   'ahora mismo': 'just now',
-  'hace {n} min': '{n} min ago',
-  'hace {n} h': '{n} h ago',
   'hace {n} d': '{n} d ago',
   'Borrar notificación': 'Delete notification',
   'Notificaciones': 'Notifications',

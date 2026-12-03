@@ -22,6 +22,7 @@
  * vigila tests/test_copias_frontend.py, que es lo que evita que Configuración
  * ofrezca un valor que el servidor rechace con un 422.
  */
+import { t } from '../i18n'
 
 export type ModoPistas =
   | 'reordenar_y_renombrar'
@@ -33,10 +34,10 @@ export const MODO_PISTAS_POR_DEFECTO: ModoPistas = 'solo_renombrar'
 
 /** Lo que ofrece el desplegable de Configuración, en este orden. */
 export const MODOS_PISTAS: { value: ModoPistas; label: string }[] = [
-  { value: 'reordenar_y_renombrar', label: 'Reordenar y renombrar' },
-  { value: 'solo_renombrar', label: 'Solo renombrar' },
-  { value: 'solo_reordenar', label: 'Solo reordenar' },
-  { value: 'ninguno', label: 'Ninguno' },
+  { value: 'reordenar_y_renombrar', label: t('Reordenar y renombrar') },
+  { value: 'solo_renombrar', label: t('Solo renombrar') },
+  { value: 'solo_reordenar', label: t('Solo reordenar') },
+  { value: 'ninguno', label: t('Ninguno') },
 ]
 
 export function reordena(modo: ModoPistas): boolean {
@@ -65,19 +66,19 @@ export function tocaElFichero(modo: ModoPistas): boolean {
  */
 export const AVISO_MODO_PISTAS: Record<ModoPistas, { texto: string; tono: 'info' | 'aviso' | 'alto' }> = {
   reordenar_y_renombrar: {
-    texto: 'Las pistas se reordenarán y se renombrarán',
+    texto: t('Las pistas se reordenarán y se renombrarán'),
     tono: 'info',
   },
   solo_renombrar: {
-    texto: 'Solo se renombrarán las pistas. El orden se queda como está (Configuración)',
+    texto: t('Solo se renombrarán las pistas. El orden se queda como está (Configuración)'),
     tono: 'aviso',
   },
   solo_reordenar: {
-    texto: 'Solo se reordenarán las pistas. Los nombres se quedan como están (Configuración)',
+    texto: t('Solo se reordenarán las pistas. Los nombres se quedan como están (Configuración)'),
     tono: 'aviso',
   },
   ninguno: {
-    texto: 'Las pistas no se tocan: ni el orden ni los nombres (Configuración)',
+    texto: t('Las pistas no se tocan: ni el orden ni los nombres (Configuración)'),
     tono: 'alto',
   },
 }
