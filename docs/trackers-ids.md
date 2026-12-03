@@ -140,3 +140,24 @@ inglés; el castellano puede ir además) y `naming=NAMING_UPLOADRR` (sin `-mt`).
   lista de grupos prohibidos.
 - **Lo que hace eMuwarr:** solo películas, regla del inglés y el nombre de Uploadrr. **Lo que no:** una pista de vídeo,
   subtítulos ingleses, reescalados, boxsets ni la descripción en inglés (a mano).
+
+## InfinityHD (IHD)
+
+[infinityhd.net](https://infinityhd.net), leído de su `/torrents/create` y de sus normas (páginas/4) el 03/12/2026.
+Tabla: `uploadrr/data/trackers/IHD.json`. Mismas reglas de idioma y nombre que ReelFliX.
+
+- **Categorías:** 1 Movies (`movie`), 2 TV (`tv`), 3 Anime (`tv_anime`), 4 Anime Movie (`movie_anime`), 5 Music (sin
+  token). `--variante anime` elige 3 y 4 por la tabla.
+- **Tipos:** 1 Full Disc, 2 Remux, 3 Encode, 4 WEB-DL, 5 WEBRip, 6 HDTV (7 FLAC, solo etiqueta).
+- **Resoluciones:** solo 1 4320p, 2 2160p, 3 1080p (+ 1440p), 4 1080i y 10 Other. Duplicados: resoluciones [3, 4],
+  películas [1, 4], series [2, 3].
+- **Normas:** solo 1080i/1080p o más (720p y SD prohibidos: `min_resolution=1080`); sin ficheros extra; nada de grupos
+  prohibidos ni que publiquen sobre todo en trackers públicos; audio principal en el idioma original y subtítulos
+  ingleses en lo no inglés; encodes con CRF o multipaso y barras negras recortadas; audio principal de 1080p sin pérdida
+  o DD+/DD/DTS/DTS-HD HRA/AAC/Opus, sin FLAC/AAC multicanal por encima de 2.0 ni OGG; temporadas en emisión capítulo a
+  capítulo hasta 72 h después del final; multitemporada solo de cajas retail; nombres Scene/P2P devueltos al original;
+  estándares de título en su web (no leídos).
+- **Nombre:** el de Uploadrr con la etiqueta de idioma como la escribe InfinityHD: `DUAL` → `Dual-Audio`, `MULTI` →
+  `Multi` (`IHD.edit_name`).
+- **Lo que hace eMuwarr:** mínimo 1080, regla del inglés y el nombre. **Lo que no:** grupos prohibidos, ficheros extra,
+  códecs y canales de audio, subtítulos ingleses, CRF/multipaso, ni las reglas de series en emisión o cajas.

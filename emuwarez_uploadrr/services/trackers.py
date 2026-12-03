@@ -53,7 +53,9 @@ TRACKERS: dict[str, Tracker] = {t.id: t for t in (EMU, NOBS, MNV)}
 # English-speaking UNIT3D trackers: an English original with its English audio (ENGLISH_RULES), named by Uploadrr.
 RF = Tracker(id="rf", nombre="ReelFliX", url="https://reelflix.cc", plataforma="unit3d", prefijo_ajustes="rf",
              uploadrr="RF", movies_only=True, language_rules=ENGLISH_RULES, naming=NAMING_UPLOADRR)
-TRACKERS.update({t.id: t for t in (RF,)})
+IHD = Tracker(id="ihd", nombre="InfinityHD", url="https://infinityhd.net", plataforma="unit3d", prefijo_ajustes="ihd",
+              uploadrr="IHD", min_resolution=1080, language_rules=ENGLISH_RULES, naming=NAMING_UPLOADRR)
+TRACKERS.update({t.id: t for t in (RF, IHD)})
 
 # El de las filas de antes de que hubiera varios, y el de toda llamada que aún no dice cuál.
 POR_DEFECTO = EMU.id
@@ -97,4 +99,4 @@ def motivo_para_no_subir(conn, tracker_id: str) -> str | None:
 
 __all__ = ["Tracker", "EMU_RULES", "SPANISH_RULES", "ENGLISH_RULES", "NAMING_EMU", "NAMING_UPLOADRR", "EMU", "NOBS", "MNV", "TRACKERS", "POR_DEFECTO", "obtener", "tiene_clave", "para_subir",
            "motivo_para_no_subir"]
-__all__ += ["RF"]
+__all__ += ["RF", "IHD"]
