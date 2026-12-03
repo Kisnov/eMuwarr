@@ -14,29 +14,29 @@ from datetime import datetime, timedelta, timezone
 from ..database import get_json_state, get_setting_canonical, set_json_state
 from .integration_tests import test_tmdb_connection
 
-ESTADO = "tmdb.salud"
-DURACION = timedelta(hours=1)
+STATE_KEY = "tmdb.salud"
+TTL = timedelta(hours=1)
 
 # Con el Panel abierto en varias pestañas, solo una prueba TMDb: las demás esperan y se llevan lo que guarde.
-_PROBANDO = threading.Lock()
+_PROBING = threading.Lock()
 
 
-def error_tmdb(conn: sqlite3.Connection) -> str | None:
+def tmdb_error(conn: sqlite3.Connection) -> str | None:
     """El fallo de la última prueba de TMDb, o None si respondió."""
-    huella = hashlib.sha256((get_setting_canonical(conn, "tmdb.api_key") or "").strip().encode()).hexdigest()
-    with _PROBANDO:
-        guardado = get_json_state(conn, ESTADO) or {}
-        if guardado.get("huella") != huella or _caducado(guardado):
+    fingerprint = hashlib.sha256((get_setting_canonical(conn, "tmdb.api_key") or "").strip().encode()).hexdigest()
+    with _PROBING:
+        saved = get_json_state(conn, STATE_KEY) or {}
+        if saved.get("huella") != fingerprint or _expired(saved):
             r = test_tmdb_connection(conn=conn)
-            guardado = {"huella": huella, "probado_at": datetime.now(timezone.utc).isoformat(),
+            saved = {"huella": fingerprint, "probado_at": datetime.now(timezone.utc).isoformat(),
                         "error": None if r["ok"] else r["message"]}
-            set_json_state(conn, ESTADO, guardado)
+            set_json_state(conn, STATE_KEY, saved)
             conn.commit()
-    return guardado["error"]
+    return saved["error"]
 
 
-def _caducado(guardado: dict) -> bool:
+def _expired(saved: dict) -> bool:
     try:
-        return datetime.now(timezone.utc) - datetime.fromisoformat(guardado["probado_at"]) >= DURACION
+        return datetime.now(timezone.utc) - datetime.fromisoformat(saved["probado_at"]) >= TTL
     except (KeyError, TypeError, ValueError):
         return True

@@ -18,118 +18,118 @@ from .trackers import EMU, Tracker
 
 logger = logging.getLogger(__name__)
 
-RETENCION_DIAS = 730
-MAX_DIAS = 730
+RETENTION_DAYS = 730
+MAX_DAYS = 730
 # Los ritmos salen de la última semana: lo bastante reciente para que cuente lo que haces ahora.
-VENTANA_RITMOS_DIAS = 7
+RATES_WINDOW_DAYS = 7
 
-_POTENCIA = {"": 0, "K": 1, "M": 2, "G": 3, "T": 4, "P": 5}
-_TAMANO = re.compile(r"^\s*(-?\d[\d,]*(?:\.\d+)?)\s*([KMGTP]?)i?B\s*$", re.I)
-_COLUMNAS = ("ratio", "subido_bytes", "bajado_bytes", "bonus", "buffer_bytes", "seeding", "leeching",
+_POWER = {"": 0, "K": 1, "M": 2, "G": 3, "T": 4, "P": 5}
+_SIZE = re.compile(r"^\s*(-?\d[\d,]*(?:\.\d+)?)\s*([KMGTP]?)i?B\s*$", re.I)
+_COLUMNS = ("ratio", "subido_bytes", "bajado_bytes", "bonus", "buffer_bytes", "seeding", "leeching",
              "hit_and_runs", "grupo")
 
 
-def bytes_de_texto(texto: Any) -> Optional[int]:
+def bytes_from_text(text: Any) -> Optional[int]:
     """«1.2 TiB» (como lo escribe UNIT3D; el buffer puede ser negativo) a bytes; None si no es un tamaño.
     Un número ya son bytes: así lo devuelve la próxima versión de UNIT3D."""
-    if isinstance(texto, (int, float)) and not isinstance(texto, bool):
-        return round(texto)
-    m = _TAMANO.match(texto) if isinstance(texto, str) else None
+    if isinstance(text, (int, float)) and not isinstance(text, bool):
+        return round(text)
+    m = _SIZE.match(text) if isinstance(text, str) else None
     if not m:
         return None
-    return round(float(m.group(1).replace(",", "")) * 1024 ** _POTENCIA[m.group(2).upper()])
+    return round(float(m.group(1).replace(",", "")) * 1024 ** _POWER[m.group(2).upper()])
 
 
-def _numero(valor: Any) -> Optional[float]:
+def _number(value: Any) -> Optional[float]:
     """«4.1» o «12345.50» a número; None si no lo es (el ratio puede ser «∞»)."""
     try:
-        n = float(str(valor).replace(",", ""))
+        n = float(str(value).replace(",", ""))
     except ValueError:
         return None
     return n if n == n and abs(n) != float("inf") else None
 
 
-def _entero(valor: Any) -> Optional[int]:
-    n = _numero(valor)
+def _int(value: Any) -> Optional[int]:
+    n = _number(value)
     return None if n is None else round(n)
 
 
-def guardar_instantanea(conn: sqlite3.Connection, datos: dict[str, Any], ahora: Optional[datetime] = None, *,
+def save_snapshot(conn: sqlite3.Connection, data: dict[str, Any], now: Optional[datetime] = None, *,
                         tracker: Tracker = EMU) -> None:
     """Escribe la instantánea de hoy de `tracker` con el perfil recién leído y poda lo que pase de la retención.
     No hace commit (lo hace quien guarda el perfil) y nunca lanza: el historial no puede romper la lectura."""
     try:
-        ahora = ahora or datetime.now()
-        grupo = datos.get("group")
-        valores = (_numero(datos.get("ratio")), bytes_de_texto(datos.get("uploaded")),
-                   bytes_de_texto(datos.get("downloaded")), _numero(datos.get("seedbonus")),
-                   bytes_de_texto(datos.get("buffer")), _entero(datos.get("seeding")), _entero(datos.get("leeching")),
-                   _entero(datos.get("hit_and_runs")), str(grupo) if grupo else None)
-        usuario = datos.get("username") or None
-        nombres = ", ".join(_COLUMNAS)
+        now = now or datetime.now()
+        group = data.get("group")
+        values = (_number(data.get("ratio")), bytes_from_text(data.get("uploaded")),
+                   bytes_from_text(data.get("downloaded")), _number(data.get("seedbonus")),
+                   bytes_from_text(data.get("buffer")), _int(data.get("seeding")), _int(data.get("leeching")),
+                   _int(data.get("hit_and_runs")), str(group) if group else None)
+        user = data.get("username") or None
+        names = ", ".join(_COLUMNS)
         conn.execute(
-            f"""INSERT INTO perfil_historial (tracker, dia, {nombres}, usuario, actualizado_at)
-                VALUES ({", ".join("?" * (len(_COLUMNAS) + 4))})
-                ON CONFLICT(tracker, dia) DO UPDATE SET {", ".join(f"{c} = excluded.{c}" for c in _COLUMNAS)},
+            f"""INSERT INTO perfil_historial (tracker, dia, {names}, usuario, actualizado_at)
+                VALUES ({", ".join("?" * (len(_COLUMNS) + 4))})
+                ON CONFLICT(tracker, dia) DO UPDATE SET {", ".join(f"{c} = excluded.{c}" for c in _COLUMNS)},
                     usuario = excluded.usuario, actualizado_at = excluded.actualizado_at""",
-            (tracker.id, ahora.strftime("%Y-%m-%d"), *valores, usuario, ahora.isoformat(timespec="seconds")),
+            (tracker.id, now.strftime("%Y-%m-%d"), *values, user, now.isoformat(timespec="seconds")),
         )
         # El historial es de una cuenta: si el perfil es de otro usuario (otra clave), lo anterior no se mezcla. Va
         # después de escribir la de hoy: si esa falla, no se ha borrado nada.
-        if usuario:
+        if user:
             conn.execute("DELETE FROM perfil_historial WHERE tracker = ? AND usuario IS NOT NULL AND usuario != ?",
-                         (tracker.id, usuario))
+                         (tracker.id, user))
         conn.execute("DELETE FROM perfil_historial WHERE tracker = ? AND dia < ?",
-                     (tracker.id, (ahora - timedelta(days=RETENCION_DIAS)).strftime("%Y-%m-%d")))
+                     (tracker.id, (now - timedelta(days=RETENTION_DAYS)).strftime("%Y-%m-%d")))
     except Exception:
         logger.warning("No se pudo guardar la instantánea de la cuenta", exc_info=True)
 
 
-def serie_cuenta(conn: sqlite3.Connection, dias: int, ahora: Optional[datetime] = None, *,
+def account_series(conn: sqlite3.Connection, days: int, now: Optional[datetime] = None, *,
                  tracker: Tracker = EMU) -> list[dict[str, Any]]:
     """Las instantáneas de `tracker` de los últimos `dias` días (hoy incluido), de la más antigua a la más reciente."""
-    desde = ((ahora or datetime.now()) - timedelta(days=dias - 1)).strftime("%Y-%m-%d")
-    filas = conn.execute(
-        f"SELECT dia, {', '.join(_COLUMNAS)} FROM perfil_historial WHERE tracker = ? AND dia >= ? ORDER BY dia",
-        (tracker.id, desde))
-    return [dict(f) for f in filas]
+    since = ((now or datetime.now()) - timedelta(days=days - 1)).strftime("%Y-%m-%d")
+    rows = conn.execute(
+        f"SELECT dia, {', '.join(_COLUMNS)} FROM perfil_historial WHERE tracker = ? AND dia >= ? ORDER BY dia",
+        (tracker.id, since))
+    return [dict(f) for f in rows]
 
 
-def ritmos_cuenta(conn: sqlite3.Connection, ahora: Optional[datetime] = None, *,
+def account_rates(conn: sqlite3.Connection, now: Optional[datetime] = None, *,
                   tracker: Tracker = EMU) -> dict[str, Any]:
     """Cuánto sube tu cuenta al día (subido, bajado) y cuánto bonus ganas por hora, de las instantáneas de la última
     semana. Cada tramo entre dos instantáneas seguidas da un ritmo, y se toma la mediana: un tramo con una compra en la
     tienda de bonus (el bonus baja y el subido salta) no tuerce la cifra. En el bonus no cuentan los tramos en los que
     bajó, que son gasto y no lo que ganas. None donde no hay al menos un tramo."""
-    desde = ((ahora or datetime.now()) - timedelta(days=VENTANA_RITMOS_DIAS)).strftime("%Y-%m-%d")
-    filas = [dict(f) for f in conn.execute(
+    since = ((now or datetime.now()) - timedelta(days=RATES_WINDOW_DAYS)).strftime("%Y-%m-%d")
+    rows = [dict(f) for f in conn.execute(
         """SELECT actualizado_at, subido_bytes, bajado_bytes, bonus
-           FROM perfil_historial WHERE tracker = ? AND dia >= ? ORDER BY dia""", (tracker.id, desde))]
+           FROM perfil_historial WHERE tracker = ? AND dia >= ? ORDER BY dia""", (tracker.id, since))]
 
-    def por_hora(campo: str, solo_subidas: bool = False) -> Optional[float]:
-        tramos = []
-        for antes, despues in zip(filas, filas[1:]):
+    def per_hour(field: str, uploads_only: bool = False) -> Optional[float]:
+        spans = []
+        for before, after in zip(rows, rows[1:]):
             try:
-                horas = (datetime.fromisoformat(despues["actualizado_at"])
-                         - datetime.fromisoformat(antes["actualizado_at"])).total_seconds() / 3600
+                hours = (datetime.fromisoformat(after["actualizado_at"])
+                         - datetime.fromisoformat(before["actualizado_at"])).total_seconds() / 3600
             except (TypeError, ValueError):
                 continue
-            if horas < 1 or antes[campo] is None or despues[campo] is None:
+            if hours < 1 or before[field] is None or after[field] is None:
                 continue
-            cambio = despues[campo] - antes[campo]
-            if solo_subidas and cambio < 0:
+            change = after[field] - before[field]
+            if uploads_only and change < 0:
                 continue
-            tramos.append(cambio / horas)
-        return median(tramos) if tramos else None
+            spans.append(change / hours)
+        return median(spans) if spans else None
 
-    def al_dia(campo: str) -> Optional[int]:
-        ritmo = por_hora(campo)
-        return None if ritmo is None else round(ritmo * 24)
+    def per_day(field: str) -> Optional[int]:
+        rate = per_hour(field)
+        return None if rate is None else round(rate * 24)
 
-    bonus = por_hora("bonus", solo_subidas=True)
+    bonus = per_hour("bonus", uploads_only=True)
     return {
-        "dias": VENTANA_RITMOS_DIAS,
-        "subido_dia": al_dia("subido_bytes"),
-        "bajado_dia": al_dia("bajado_bytes"),
+        "dias": RATES_WINDOW_DAYS,
+        "subido_dia": per_day("subido_bytes"),
+        "bajado_dia": per_day("bajado_bytes"),
         "bonus_hora": None if bonus is None else round(bonus, 2),
     }

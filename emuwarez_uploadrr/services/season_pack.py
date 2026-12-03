@@ -879,7 +879,7 @@ def build_season_pack_plan(
             plan = _plan_guardado(clave, huella)
             if plan is not None:
                 return plan
-            fallos = transient_failures.cuenta()
+            fallos = transient_failures.count()
             plan = _calcular_plan(
                 season_id, conn, turno, source_override=source_override, provider_override=provider_override,
                 tag_override=tag_override, title_override=title_override, idiomas_audio=idiomas_audio,
@@ -887,7 +887,7 @@ def build_season_pack_plan(
             if plan["status"] != "cancelled":
                 despues = _huella_del_plan(season_id, conn)
                 # Si algo ha cambiado mientras se calculaba, el plan puede mezclar lo de antes y lo de después.
-                if despues[0] == huella[0] and transient_failures.cuenta() == fallos:
+                if despues[0] == huella[0] and transient_failures.count() == fallos:
                     _guardar_plan(clave, despues, plan)
             return plan
         finally:

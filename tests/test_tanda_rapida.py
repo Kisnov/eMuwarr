@@ -145,20 +145,20 @@ def test_un_fallo_de_tmdb_o_no_tener_clave_no_se_guarda_como_sin_plataformas(tmd
     from emuwarez_uploadrr.services import transient_failures
     from emuwarez_uploadrr.services import source_assistant as sa
     real = tmdb.request_json
-    antes = transient_failures.cuenta()
+    antes = transient_failures.count()
 
     def _caido(metodo, url, **k):
         raise OSError("sin red")
     monkeypatch.setattr(tmdb, "request_json", _caido)
     assert sa.get_tmdb_available_providers(9, "tv") == []
-    assert transient_failures.cuenta() == antes + 1
+    assert transient_failures.count() == antes + 1
     monkeypatch.setattr(tmdb, "request_json", real)
     assert sa.get_tmdb_available_providers(9, "tv") == ["NF"]
 
     # Sin clave no se pregunta ni cuenta como fallo, y al ponerla se pregunta.
     monkeypatch.setattr(tmdb, "_get_tmdb_api_key", lambda conn=None: None)
     assert sa.get_tmdb_available_providers(10, "tv") == []
-    assert transient_failures.cuenta() == antes + 1 and len(tmdb_simulado) == 1
+    assert transient_failures.count() == antes + 1 and len(tmdb_simulado) == 1
     monkeypatch.setattr(tmdb, "_get_tmdb_api_key", lambda conn=None: "clave")
     assert sa.get_tmdb_available_providers(10, "tv") == ["NF"]
 

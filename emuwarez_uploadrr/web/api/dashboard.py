@@ -35,10 +35,10 @@ def dashboard_summary(current_user: dict = Depends(require_auth)) -> DashboardSu
         from emuwarez_uploadrr.services.upload_queue import dashboard_upload_counters
         summary.update(dashboard_upload_counters(conn))
 
-        from emuwarez_uploadrr.services.instance_watch import instancias_caidas
-        summary["instancias_caidas"] = instancias_caidas(conn)
-        from emuwarez_uploadrr.services.tmdb_health import error_tmdb
-        summary["tmdb_error"] = error_tmdb(conn)
+        from emuwarez_uploadrr.services.instance_watch import down_instances
+        summary["instancias_caidas"] = down_instances(conn)
+        from emuwarez_uploadrr.services.tmdb_health import tmdb_error
+        summary["tmdb_error"] = tmdb_error(conn)
 
         # Phase 8A: diagnostic counts
         try:
@@ -91,17 +91,17 @@ def dashboard_recommendations(
 @router.get("/emu-perfil", response_model=EmuPerfilResponse)
 def dashboard_emu_perfil(current_user: dict = Depends(require_auth)) -> EmuPerfilResponse:
     """Tu cuenta de eMuwarez y la de cada otro tracker con clave; se vuelven a leer como mucho una vez por hora."""
-    from emuwarez_uploadrr.services.emu_profile import perfiles
+    from emuwarez_uploadrr.services.emu_profile import profiles
     with _get_conn() as conn:
-        return EmuPerfilResponse(**perfiles(conn))
+        return EmuPerfilResponse(**profiles(conn))
 
 
 @router.post("/emu-perfil/actualizar", response_model=EmuPerfilResponse)
 def dashboard_emu_perfil_actualizar(current_user: dict = Depends(require_auth)) -> EmuPerfilResponse:
     """«Actualizar»: las vuelve a leer si la última vez fue hace más de un minuto."""
-    from emuwarez_uploadrr.services.emu_profile import perfiles
+    from emuwarez_uploadrr.services.emu_profile import profiles
     with _get_conn() as conn:
-        return EmuPerfilResponse(**perfiles(conn, actualizar=True))
+        return EmuPerfilResponse(**profiles(conn, refresh=True))
 
 
 @router.get("/library-activity", response_model=LibraryListResponse)

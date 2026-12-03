@@ -550,7 +550,7 @@ def test_no_se_renombra_un_capitulo_del_pack_que_sembraba_una_subida_borrada(ent
 def test_con_la_carpeta_de_subidas_abarcando_la_biblioteca_no_se_renombra_ni_se_prepara(entorno, mkv_base, monkeypatch):
     """UPLOADRR_UPLOADS_DIR=/data: todo el original de Radarr contaba como «en la carpeta de subidas» y se renombraba."""
     from emuwarez_uploadrr.services import carpeta_subida
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", str(entorno["tmp"]))     # la ruta permitida entera
+    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", str(entorno["tmp"]))     # the whole allowed root
     _modo(entorno, "ninguno")
     peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
 
@@ -796,7 +796,7 @@ def test_con_enlace_simbolico_el_original_que_siembra_otra_subida_no_se_edita(en
     nombre, lo editaba en su sitio mientras la primera lo sembraba a través del enlace."""
     from emuwarez_uploadrr.services import carpeta_subida
     monkeypatch.setattr(carpeta_subida, "_enlazar", _simbolico)
-    monkeypatch.setattr(carpeta_subida, "clonar", _reflink("no"))     # entre discos no hay reflink
+    monkeypatch.setattr(carpeta_subida, "clonar", _reflink("no"))     # no reflink across disks
     _modo(entorno, "solo_renombrar")
     peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
     conn = entorno["conn"]
@@ -919,7 +919,7 @@ def test_sin_poder_probar_el_enlace_el_original_no_se_edita(entorno, mkv_base, m
     from emuwarez_uploadrr.services import carpeta_subida
     fichero = entorno["tmp"] / "no-es-carpeta"
     fichero.write_text("x")
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", str(fichero / "uploads"))   # no se puede crear
+    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", str(fichero / "uploads"))   # can't be created
     _modo(entorno, "solo_renombrar")
     peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
     assert peli["f"].stat().st_nlink == 1

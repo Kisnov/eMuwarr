@@ -329,7 +329,7 @@ def _get_tmdb_available_providers_raw(tmdb_id: int, media_type: str, region: str
     try:
         return _proveedores_de_tmdb(tmdb_id, media_type, region)
     except Exception:
-        transient_failures.anotar()
+        transient_failures.record()
         return []
 
 

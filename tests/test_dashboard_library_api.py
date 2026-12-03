@@ -340,7 +340,7 @@ def test_dashboard_summary_lleva_las_instancias_caidas_y_la_proxima_sincronizaci
     assert resp.json()["instancias_caidas"] == []
     assert resp.json()["next_sync_at"] is None or isinstance(resp.json()["next_sync_at"], str)
 
-    with patch.object(vig, "instancias_caidas", return_value=[
+    with patch.object(vig, "down_instances", return_value=[
             {"id": 1, "nombre": "Radarr up", "tipo": "radarr", "ultima_sincronizacion": "2026-11-02T10:00:00+00:00"}]):
         caidas = client.get("/api/dashboard/summary", headers=auth_headers).json()["instancias_caidas"]
     assert caidas == [{"id": 1, "nombre": "Radarr up", "tipo": "radarr",

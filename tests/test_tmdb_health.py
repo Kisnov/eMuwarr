@@ -7,7 +7,7 @@ import pytest
 
 from emuwarez_uploadrr.database import connect, db_path, get_json_state, init_db, set_json_state
 from emuwarez_uploadrr.services import tmdb_health
-from emuwarez_uploadrr.services.tmdb_health import ESTADO, error_tmdb
+from emuwarez_uploadrr.services.tmdb_health import STATE_KEY, tmdb_error
 from emuwarez_uploadrr.services.settings import set_setting
 
 
@@ -35,39 +35,39 @@ def pruebas(monkeypatch):
     return hechas, resultado
 
 
-def test_con_la_clave_rechazada_da_el_motivo_y_no_vuelve_a_probar_en_una_hora(conn, pruebas):
+def test_rejected_key_gives_reason_and_does_not_retry_for_an_hour(conn, pruebas):
     hechas, _ = pruebas
-    assert error_tmdb(conn) == "API key de TMDb inválida o no autorizada"
-    assert error_tmdb(conn) == "API key de TMDb inválida o no autorizada"
+    assert tmdb_error(conn) == "API key de TMDb inválida o no autorizada"
+    assert tmdb_error(conn) == "API key de TMDb inválida o no autorizada"
     assert len(hechas) == 1
 
 
-def test_si_responde_no_hay_error(conn, pruebas):
+def test_if_it_responds_there_is_no_error(conn, pruebas):
     _, resultado = pruebas
     resultado.update(ok=True, message="Conexión correcta")
-    assert error_tmdb(conn) is None
+    assert tmdb_error(conn) is None
 
 
-def test_pasada_la_hora_vuelve_a_probar(conn, pruebas):
+def test_after_the_hour_it_tries_again(conn, pruebas):
     hechas, resultado = pruebas
-    error_tmdb(conn)
-    viejo = get_json_state(conn, ESTADO)
+    tmdb_error(conn)
+    viejo = get_json_state(conn, STATE_KEY)
     viejo["probado_at"] = (datetime.now(timezone.utc) - timedelta(hours=1, minutes=1)).isoformat()
-    set_json_state(conn, ESTADO, viejo)
+    set_json_state(conn, STATE_KEY, viejo)
     resultado.update(ok=True, message="Conexión correcta")
-    assert error_tmdb(conn) is None
+    assert tmdb_error(conn) is None
     assert len(hechas) == 2
 
 
-def test_una_clave_nueva_se_prueba_en_seguida(conn, pruebas):
+def test_new_key_is_tried_right_away(conn, pruebas):
     hechas, resultado = pruebas
-    error_tmdb(conn)
+    tmdb_error(conn)
     set_setting(conn, "tmdb.api_key", "otra")
     resultado.update(ok=True, message="Conexión correcta")
-    assert error_tmdb(conn) is None
+    assert tmdb_error(conn) is None
     assert len(hechas) == 2
 
 
-def test_el_resumen_del_panel_lleva_el_error_de_tmdb(client, auth_headers, pruebas):
+def test_panel_summary_carries_the_tmdb_error(client, auth_headers, pruebas):
     resumen = client.get("/api/dashboard/summary", headers=auth_headers).json()
     assert resumen["tmdb_error"] == "API key de TMDb inválida o no autorizada"

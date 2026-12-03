@@ -28,7 +28,7 @@ from ...services.upload_execution import (
 )
 from ...services.subida_pasos import NOMBRES, pasos_de_subida, reanudar_desde, subpasos_que_reutilizaria
 from ...services import lotes, subir_tambien, trackers
-from ...services.my_torrents import lectura_para_moderacion, pendiente_de_moderacion
+from ...services.my_torrents import reading_for_moderation, pending_moderation
 from ...services.lotes import PATRON_LOTE_ID, contar_por_lote
 from ...services.trailer_check import marcar_trailer_a_mano
 from ...services.upload_queue import get_queue_positions
@@ -430,14 +430,14 @@ def get_uploads(
         fichas = library_display_fields({j.get("library_item_id") for j in jobs}, conn)
         # El «Lote · N» de cada fila, en una sola consulta para toda la página.
         lotes = contar_por_lote(conn, (j.get("lote_id") for j in jobs))
-        lectura = lectura_para_moderacion(conn)
+        lectura = reading_for_moderation(conn)
     return [
         _con_ficha(
             j, fichas.get(j.get("library_item_id")),
             queue_position=queue_positions.get(j.get("id"), (None, None))[0],
             queue_total=queue_positions.get(j.get("id"), (None, None))[1],
             lote_total=lotes.get(j.get("lote_id")),
-            pendiente_moderacion=pendiente_de_moderacion(j, lectura),
+            pendiente_moderacion=pending_moderation(j, lectura),
         )
         for j in jobs
     ]
@@ -611,7 +611,7 @@ def get_upload(job_id: int, current_user: dict = Depends(require_auth)):
         row = library_display_fields_one(job["library_item_id"], conn) if job.get("library_item_id") else None
         display_title = content_display_title(conn, row) if row else None
         lote_total = contar_por_lote(conn, [job["lote_id"]]).get(job["lote_id"]) if job.get("lote_id") else None
-        pendiente = pendiente_de_moderacion(job, lectura_para_moderacion(conn))
+        pendiente = pending_moderation(job, reading_for_moderation(conn))
         ofrecidos, avisos = subir_tambien.ofrecidos(conn, job)
     detalle = _con_ficha(job, row, display_title=display_title, queue_position=queue_position, queue_total=queue_total,
                          lote_total=lote_total, pendiente_moderacion=pendiente)
