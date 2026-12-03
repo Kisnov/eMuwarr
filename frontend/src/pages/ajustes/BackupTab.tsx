@@ -9,12 +9,13 @@ import {
   type BackupInfo,
 } from '../../api/maintenance'
 import { formatBytes, formatDate } from '../../utils/format'
+import { t, tj } from '../../i18n'
 import { useSettingsMessage } from './mensajes'
 import { CabeceraTarjeta } from './CabeceraTarjeta'
 import { IconoArchivo, IconoGuardar, IconoRestaurar } from '../../components/Iconos'
 
 const TIPO_COPIA: Record<BackupInfo['tipo'], string> = {
-  manual: 'Manual', automatica: 'Automática', antes_de_restaurar: 'Antes de restaurar', subida: 'Subida',
+  manual: t('Manual'), automatica: t('Automática'), antes_de_restaurar: t('Antes de restaurar'), subida: t('Subida'),
 }
 
 export function BackupTab({ status, onRefresh }: { status: MaintenanceStatus | null; onRefresh: () => void }) {
@@ -41,7 +42,7 @@ export function BackupTab({ status, onRefresh }: { status: MaintenanceStatus | n
     setBusy(true)
     try {
       const r = await createBackup()
-      showMessage(r.ok, r.ok ? `✓ Backup creado: ${r.archive_name} (${formatBytes(r.size_bytes)})` : `✗ ${r.error}`)
+      showMessage(r.ok, r.ok ? t('✓ Backup creado: {name} ({size})', { name: r.archive_name ?? '', size: formatBytes(r.size_bytes) }) : `✗ ${r.error}`)
       if (r.ok) { loadBackups(); onRefresh() }
     } catch (e: unknown) {
       showMessage(false, `✗ ${e instanceof Error ? e.message : String(e)}`)
@@ -63,7 +64,7 @@ export function BackupTab({ status, onRefresh }: { status: MaintenanceStatus | n
     setBusy(true)
     try {
       const r = await uploadBackup(file)
-      showMessage(true, `✓ Backup subido: ${r.name} (${formatBytes(r.size_bytes)}). Ya puedes elegirlo para restaurar`)
+      showMessage(true, t('✓ Backup subido: {name} ({size}). Ya puedes elegirlo para restaurar', { name: r.name, size: formatBytes(r.size_bytes) }))
       loadBackups()
       onRefresh()
     } catch (e: unknown) {
@@ -75,9 +76,9 @@ export function BackupTab({ status, onRefresh }: { status: MaintenanceStatus | n
   }
 
   async function handleRestore(dry: boolean) {
-    if (!restoreName) { showMessage(false, 'Elige un backup'); return }
+    if (!restoreName) { showMessage(false, t('Elige un backup')); return }
     if (!dry && restoreConfirm !== 'RESTAURAR_CONFIG') {
-      showMessage(false, 'Escribe RESTAURAR_CONFIG para confirmar'); return
+      showMessage(false, t('Escribe RESTAURAR_CONFIG para confirmar')); return
     }
     setBusy(true)
     try {
@@ -100,31 +101,29 @@ export function BackupTab({ status, onRefresh }: { status: MaintenanceStatus | n
       <div className="placeholder-card">
         <CabeceraTarjeta
           icono={<IconoGuardar size={18} />}
-          titulo="Crear backup"
-          descripcion={<>
-            Crea un archivo <code>.tar.gz</code> del directorio de configuración, sin las claves: las API keys, la
-            contraseña de qBittorrent, el webhook de Discord y el token de Telegram van vacíos, y no entran
-            el <code>config.yaml</code> ni las cookies de Uploadrr.
-          </>}
+          titulo={t('Crear backup')}
+          descripcion={tj('Crea un archivo {ext} del directorio de configuración, sin las claves: las API keys, la contraseña de qBittorrent, el webhook de Discord y el token de Telegram van vacíos, y no entran el {config} ni las cookies de Uploadrr.', {
+            ext: <code>.tar.gz</code>,
+            config: <code>config.yaml</code>,
+          })}
         />
         <button className="btn btn-primary" onClick={handleBackup} disabled={busy}>
-          {busy ? 'Creando…' : 'Crear backup ahora'}
+          {busy ? t('Creando…') : t('Crear backup ahora')}
         </button>
       </div>
 
       <div className="placeholder-card">
-        <CabeceraTarjeta icono={<IconoArchivo size={18} />} titulo={`Backups existentes (${status?.backups_count ?? backups.length})`} />
+        <CabeceraTarjeta icono={<IconoArchivo size={18} />} titulo={t('Backups existentes ({n})', { n: status?.backups_count ?? backups.length })} />
         {backupDir && (
           <p className="aj-sec-12 aj-m-0-10">
-            Ubicación: <code>{backupDir}</code>
+            {tj('Ubicación: {dir}', { dir: <code>{backupDir}</code> })}
           </p>
         )}
         <p className="aj-sec-12 aj-m-0-10">
-          Las automáticas las crea la tarea Copia de seguridad (en Tareas) y se guardan las últimas; las manuales y
-          las que subas no se borran solas.
+          {t('Las automáticas las crea la tarea Copia de seguridad (en Tareas) y se guardan las últimas; las manuales y las que subas no se borran solas.')}
         </p>
         {backups.length === 0 ? (
-          <p className="aj-sec-13">No hay backups.</p>
+          <p className="aj-sec-13">{t('No hay backups.')}</p>
         ) : (
           // En una caja estrecha (tableta, móvil) Tipo, Tamaño y Fecha pasan a una segunda línea bajo el nombre, que se
           // parte, y «Descargar» sigue a la vista (`.aj-backups` en ajustes.css).
@@ -132,16 +131,16 @@ export function BackupTab({ status, onRefresh }: { status: MaintenanceStatus | n
             <table className="aj-tabla aj-fs-12">
               <thead>
                 <tr>
-                  <th className="aj-th">Nombre</th>
-                  {['Tipo', 'Tamaño', 'Fecha'].map(h => (
+                  <th className="aj-th">{t('Nombre')}</th>
+                  {[t('Tipo'), t('Tamaño'), t('Fecha')].map(h => (
                     <th key={h} className="aj-th aj-backups__col">{h}</th>
                   ))}
-                  <th className="aj-th"><span className="solo-lector">Acciones</span></th>
+                  <th className="aj-th"><span className="solo-lector">{t('Acciones')}</span></th>
                 </tr>
               </thead>
               <tbody>
                 {backups.map(b => {
-                  const tipo = `${TIPO_COPIA[b.tipo]}${b.con_claves ? ' · con claves' : b.con_claves === null ? ' · puede llevar claves' : ''}`
+                  const tipo = `${TIPO_COPIA[b.tipo]}${b.con_claves ? t(' · con claves') : b.con_claves === null ? t(' · puede llevar claves') : ''}`
                   return (
                   <tr key={b.path} className="aj-fila-borde">
                     <td className="aj-td-5">
@@ -152,7 +151,7 @@ export function BackupTab({ status, onRefresh }: { status: MaintenanceStatus | n
                     <td className="aj-td-5 aj-backups__col">{formatBytes(b.size_bytes)}</td>
                     <td className="aj-td-5 aj-backups__col">{formatDate(b.created_at)}</td>
                     <td className="aj-td-5 aj-der">
-                      <button className="btn btn-secondary btn-sm" onClick={() => handleDownload(b)} aria-label={`Descargar ${b.name}`}>Descargar</button>
+                      <button className="btn btn-secondary btn-sm" onClick={() => handleDownload(b)} aria-label={t('Descargar {name}', { name: b.name })}>{t('Descargar')}</button>
                     </td>
                   </tr>
                   )
@@ -170,7 +169,7 @@ export function BackupTab({ status, onRefresh }: { status: MaintenanceStatus | n
             onChange={e => handleUpload(e.target.files?.[0])}
           />
           <button className="btn btn-secondary" onClick={() => subirRef.current?.click()} disabled={busy}>
-            {busy ? 'Trabajando…' : 'Subir un backup…'}
+            {busy ? t('Trabajando…') : t('Subir un backup…')}
           </button>
         </div>
       </div>
@@ -178,35 +177,34 @@ export function BackupTab({ status, onRefresh }: { status: MaintenanceStatus | n
       <div className="placeholder-card">
         <CabeceraTarjeta
           icono={<IconoRestaurar size={18} />}
-          titulo="Restaurar backup"
-          descripcion={<>
-            Elige uno de los backups existentes en <code>{backupDir || '…'}</code>. Las claves que el backup no
-            lleve se quedan como las tienes ahora.
-          </>}
+          titulo={t('Restaurar backup')}
+          descripcion={tj('Elige uno de los backups existentes en {dir}. Las claves que el backup no lleve se quedan como las tienes ahora.', {
+            dir: <code>{backupDir || '…'}</code>,
+          })}
         />
         <select
-          aria-label="Backup que restaurar"
+          aria-label={t('Backup que restaurar')}
           className="form-input form-select aj-w-100 aj-mb-8"
           value={restoreName}
           onChange={e => setRestoreName(e.target.value)}
         >
-          <option value="">Selecciona un backup…</option>
+          <option value="">{t('Selecciona un backup…')}</option>
           {backups.map(b => (
             <option key={b.path} value={b.name}>{b.name} ({formatBytes(b.size_bytes)})</option>
           ))}
         </select>
         <input
           type="text"
-          aria-label="Confirmación de la restauración"
+          aria-label={t('Confirmación de la restauración')}
           autoComplete="off"
-          placeholder="Confirmación: RESTAURAR_CONFIG (solo para restauración real)"
+          placeholder={t('Confirmación: RESTAURAR_CONFIG (solo para restauración real)')}
           value={restoreConfirm}
           onChange={e => setRestoreConfirm(e.target.value)}
           className="form-input aj-campo-ancho aj-mb-10"
         />
         <div className="aj-flex-8">
-          <button className="btn btn-secondary" onClick={() => handleRestore(true)} disabled={busy}>Previsualizar</button>
-          <button className="btn btn-danger" onClick={() => handleRestore(false)} disabled={busy}>Restaurar</button>
+          <button className="btn btn-secondary" onClick={() => handleRestore(true)} disabled={busy}>{t('Previsualizar')}</button>
+          <button className="btn btn-danger" onClick={() => handleRestore(false)} disabled={busy}>{t('Restaurar')}</button>
         </div>
       </div>
     </div>
