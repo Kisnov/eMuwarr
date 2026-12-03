@@ -243,7 +243,7 @@ export const uploads: Record<string, string> = {
   'El nombre del archivo de la biblioteca no se cambia.': 'The name of the library file is not changed.',
   'Escribe {token} para confirmar:': 'Type {token} to confirm:',
   'Dry-run': 'Dry run',
-  'Iniciando{dots}': 'Starting{dots}',
+  'Iniciando…': 'Starting…',
   'Creada: {date}': 'Created: {date}',
   'Finalizada: {date}': 'Finished: {date}',
   'Progreso global de la subida': 'Overall upload progress',

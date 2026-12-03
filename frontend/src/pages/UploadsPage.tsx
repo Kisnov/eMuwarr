@@ -141,7 +141,7 @@ function StartModal({ job, onClose, onDone }: { job: UploadJob; onClose: () => v
       </div>
       <div className="detail-panel__actions sub-modal-acciones">
         <button className="btn btn-secondary" onClick={handleDryRun} disabled={loading}>{t('Dry-run')}</button>
-        <button className="btn btn-primary" onClick={handleStart} disabled={confirm !== CONFIRMATION_TOKEN || loading}>{loading ? t('Iniciando{dots}', { dots: '…' }) : t('Iniciar subida')}</button>
+        <button className="btn btn-primary" onClick={handleStart} disabled={confirm !== CONFIRMATION_TOKEN || loading}>{loading ? t('Iniciando…') : t('Iniciar subida')}</button>
         <button className="btn btn-secondary" onClick={onClose}>{t('Cerrar')}</button>
       </div>
     </Modal>
