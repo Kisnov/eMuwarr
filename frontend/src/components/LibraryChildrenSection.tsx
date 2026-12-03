@@ -4,6 +4,7 @@ import { SyncContext } from '../context/SyncContext'
 import type { LibraryItemResponse, InstanceSafeResponse } from '../types/api'
 import { LibraryTreeRow, type LibraryActionKind } from './LibraryTreeRow'
 import { useTooltip } from './Tooltip'
+import { t } from '../i18n'
 
 // Direct children (seasons of a series, or episodes of a season) shown below an
 // item's detail panel — reuses LibraryTreeRow unchanged, just seeded with the
@@ -51,11 +52,11 @@ export function LibraryChildrenSection({ parentId, childType, title, instances, 
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo cuando algo invalida la lista
   }, [lastInvalidatedAt])
 
-  const emptyLabel = childType === 'season' ? 'Sin temporadas' : 'Sin capítulos'
+  const emptyLabel = childType === 'season' ? t('Sin temporadas') : t('Sin capítulos')
 
   const ampliarTip = useTooltip(
     onAlternarFicha
-      ? (fichaPlegada ? 'Volver a mostrar la ficha' : 'Plegar la ficha para agrandar la tabla')
+      ? (fichaPlegada ? t('Volver a mostrar la ficha') : t('Plegar la ficha para agrandar la tabla'))
       : null)
 
   return (
@@ -73,7 +74,7 @@ export function LibraryChildrenSection({ parentId, childType, title, instances, 
             className="tree-expander"
             onClick={onAlternarFicha}
             aria-expanded={!fichaPlegada}
-            aria-label={fichaPlegada ? 'Volver a mostrar la ficha' : 'Plegar la ficha para agrandar la tabla'}
+            aria-label={fichaPlegada ? t('Volver a mostrar la ficha') : t('Plegar la ficha para agrandar la tabla')}
             {...ampliarTip.triggerProps}
           >
             {fichaPlegada ? '▼' : '▲'}
@@ -82,7 +83,7 @@ export function LibraryChildrenSection({ parentId, childType, title, instances, 
         )}
       </div>
       {loading ? (
-        <div className="hijos-aviso">Cargando…</div>
+        <div className="hijos-aviso">{t('Cargando…')}</div>
       ) : children.length === 0 ? (
         <div className="hijos-aviso">{emptyLabel}</div>
       ) : (
@@ -94,18 +95,18 @@ export function LibraryChildrenSection({ parentId, childType, title, instances, 
             <table className="data-table bib-tabla">
               <thead>
                 <tr>
-                  <th className="hijos-col-titulo">Título</th>
-                  <th>Origen</th>
-                  <th>Estado</th>
-                  <th>Petición</th>
-                  <th>Resolución</th>
-                  <th>Proveedor</th>
-                  <th>Source</th>
-                  <th>Grupo</th>
-                  <th>Español</th>
+                  <th className="hijos-col-titulo">{t('Título')}</th>
+                  <th>{t('Origen')}</th>
+                  <th>{t('Estado')}</th>
+                  <th>{t('Petición')}</th>
+                  <th>{t('Resolución')}</th>
+                  <th>{t('Proveedor')}</th>
+                  <th>{t('Source')}</th>
+                  <th>{t('Grupo')}</th>
+                  <th>{t('Español')}</th>
                   <th>eMuwarez</th>
-                  <th>Tamaño</th>
-                  <th className="col-actions">Acciones</th>
+                  <th>{t('Tamaño')}</th>
+                  <th className="col-actions">{t('Acciones')}</th>
                 </tr>
               </thead>
               <tbody>

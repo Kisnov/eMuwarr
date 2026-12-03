@@ -1,5 +1,6 @@
 import type { LibraryItemResponse } from '../types/api'
 import { Tooltip } from './Tooltip'
+import { t } from '../i18n'
 
 // La chapa «Por identificar» de una fila de carpeta manual sin ficha de TMDb: abre el diálogo que la confirma.
 export function ChipPorIdentificar({ item, onIdentificar, className }: {
@@ -9,8 +10,8 @@ export function ChipPorIdentificar({ item, onIdentificar, className }: {
 }) {
   const s = item.sugerencia_tmdb
   const ayuda = s
-    ? `¿Es ${s.titulo}${s.anio ? ` (${s.anio})` : ''}? Confírmalo para poder subirlo.`
-    : 'Busca su ficha en TMDb y confírmala para poder subirlo.'
+    ? t('¿Es {title}? Confírmalo para poder subirlo.', { title: `${s.titulo}${s.anio ? ` (${s.anio})` : ''}` })
+    : t('Busca su ficha en TMDb y confírmala para poder subirlo.')
   return (
     <Tooltip content={ayuda}>
       <button
@@ -18,7 +19,7 @@ export function ChipPorIdentificar({ item, onIdentificar, className }: {
         className={`badge status-pending bib-chip-identificar${className ? ` ${className}` : ''}`}
         onClick={e => { e.stopPropagation(); onIdentificar(item) }}
       >
-        Por identificar
+        {t('Por identificar')}
       </button>
     </Tooltip>
   )

@@ -7,6 +7,7 @@ import { IconoTipo } from './Iconos'
 import { CasillaLote } from './lote/CasillaLote'
 import { razonNoMarcable, seleccionableEnLote } from '../utils/lote'
 import { ChipPorIdentificar } from './ChipPorIdentificar'
+import { t } from '../i18n'
 
 // Bigger, Overseerr/Jellyseerr-style poster card for the "Pósters grandes"
 // view — additive alongside the existing small grid, not a replacement.
@@ -52,7 +53,7 @@ export const LargePosterCard = memo(function LargePosterCard({ item, onSelect, p
           </div>
         )}
         {/* El botón de verdad que abre la ficha: se llega con el teclado y el lector dice qué es. */}
-        <button type="button" className="poster-grande-abrir" aria-label={`Abrir la ficha de ${item.year ? `${item.title} (${item.year})` : item.title}`} />
+        <button type="button" className="poster-grande-abrir" aria-label={t('Abrir la ficha de {title}', { title: item.year ? `${item.title} (${item.year})` : item.title })} />
         {onToggle && seleccionableEnLote(item) && (
           <CasillaLote item={item} seleccionado={seleccionado} bloqueada={loteLleno} motivo={razonNoMarcable(item, variosTrackers)} onAlternar={onToggle} className="lote-casilla-poster" />
         )}
