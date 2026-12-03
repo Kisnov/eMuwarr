@@ -12,6 +12,7 @@ import { NotificationsTab } from './ajustes/NotificationsTab'
 import { DiagnosticsTab } from './ajustes/DiagnosticsTab'
 import { BackupTab } from './ajustes/BackupTab'
 import { BarraGuardado } from './ajustes/config/BarraGuardado'
+import { t } from '../i18n'
 
 type Tab = 'config' | 'notifications' | 'diagnostics' | 'backup'
 
@@ -69,9 +70,9 @@ export function SettingsPage() {
   const msg = msgPasajero ?? msgPermanente
 
   const tabs: { key: Tab; label: string }[] = [
-    { key: 'config', label: 'Configuración' },
-    { key: 'notifications', label: 'Notificaciones' },
-    { key: 'diagnostics', label: 'Diagnóstico' },
+    { key: 'config', label: t('Configuración') },
+    { key: 'notifications', label: t('Notificaciones') },
+    { key: 'diagnostics', label: t('Diagnóstico') },
     { key: 'backup', label: 'Backup' },
   ]
   const listaPestanas = useRef<HTMLDivElement>(null)
@@ -113,32 +114,32 @@ export function SettingsPage() {
     <div className="aj-marco" data-tour="settings-content">
       <div className="page-header aj-no-encoge">
         <div>
-          <h1 className="page-title">Configuración</h1>
-          <div className="page-subtitle">Ajustes, diagnóstico y backup</div>
+          <h1 className="page-title">{t('Configuración')}</h1>
+          <div className="page-subtitle">{t('Ajustes, diagnóstico y backup')}</div>
         </div>
       </div>
 
       <div className="aj-tabs">
-        <div className="aj-tabs__lista" role="tablist" aria-label="Secciones de Configuración" ref={listaPestanas} onKeyDown={alTeclearPestana}>
-          {tabs.map(t => (
+        <div className="aj-tabs__lista" role="tablist" aria-label={t('Secciones de Configuración')} ref={listaPestanas} onKeyDown={alTeclearPestana}>
+          {tabs.map(tb => (
             <button
-              key={t.key}
-              id={`aj-pestana-${t.key}`}
+              key={tb.key}
+              id={`aj-pestana-${tb.key}`}
               type="button"
               role="tab"
-              aria-selected={tab === t.key}
+              aria-selected={tab === tb.key}
               aria-controls="aj-panel"
-              tabIndex={tab === t.key ? 0 : -1}
-              className={`aj-tab${tab === t.key ? ' active' : ''}`}
-              onClick={() => elegirPestana(t.key)}
+              tabIndex={tab === tb.key ? 0 : -1}
+              className={`aj-tab${tab === tb.key ? ' active' : ''}`}
+              onClick={() => elegirPestana(tb.key)}
             >
-              {t.label}
+              {tb.label}
             </button>
           ))}
         </div>
         <SettingsMessageSlot
           msg={msg ?? (loadError
-            ? { text: `No se pudo cargar el estado de mantenimiento: ${loadError}`, tono: 'error' }
+            ? { text: t('No se pudo cargar el estado de mantenimiento: {error}', { error: loadError }), tono: 'error' }
             : null)}
         />
       </div>
@@ -156,7 +157,7 @@ export function SettingsPage() {
 
       {saveAction && (saveAction.dirty || saveAction.saving) && (
         <BarraGuardado
-          resumen="Cambios sin guardar"
+          resumen={t('Cambios sin guardar')}
           etiqueta={saveAction.label}
           guardando={saveAction.saving}
           deshabilitado={saveAction.deshabilitado}

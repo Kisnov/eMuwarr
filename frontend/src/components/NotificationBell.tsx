@@ -15,7 +15,7 @@ import { IconoPelicula } from './Iconos'
 import { guardedLeave } from '../utils/unsavedGuard'
 import { accionesOptimistas } from '../utils/accionesOptimistas'
 import { CLAVE_ABRIR_LOTE, EVENTO_ABRIR_LOTE, EVENTO_LOTE_TERMINADO, loteDeNotificacion } from '../utils/lote'
-import { locale } from '../i18n'
+import { locale, t } from '../i18n'
 
 const POLL_MS = 30000
 
@@ -145,12 +145,12 @@ function relativeTime(iso: string): string {
   if (Number.isNaN(then)) return ''
   const diff = Math.max(0, Date.now() - then)
   const min = Math.floor(diff / 60000)
-  if (min < 1) return 'ahora mismo'
-  if (min < 60) return `hace ${min} min`
+  if (min < 1) return t('ahora mismo')
+  if (min < 60) return t('hace {n} min', { n: min })
   const h = Math.floor(min / 60)
-  if (h < 24) return `hace ${h} h`
+  if (h < 24) return t('hace {n} h', { n: h })
   const d = Math.floor(h / 24)
-  if (d < 7) return `hace ${d} d`
+  if (d < 7) return t('hace {n} d', { n: d })
   return new Date(iso).toLocaleDateString(locale(), { day: '2-digit', month: '2-digit', year: 'numeric' })
 }
 
@@ -230,12 +230,12 @@ function isNotificationClickable(n: NotificationItem): boolean {
 }
 
 function DeleteNotificationButton({ onClick }: { onClick: () => void }) {
-  const { triggerProps, tooltipNode } = useTooltip('Borrar notificación')
+  const { triggerProps, tooltipNode } = useTooltip(t('Borrar notificación'))
   return (
     <button
       type="button"
       className="notif-item-delete"
-      aria-label="Borrar notificación"
+      aria-label={t('Borrar notificación')}
       onClick={onClick}
       {...triggerProps}
     >
@@ -254,7 +254,7 @@ export function NotificationBell() {
   const [confirmandoBorrado, setConfirmandoBorrado] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const botonRef = useRef<HTMLButtonElement>(null)
-  const bellTip = useTooltip('Notificaciones')
+  const bellTip = useTooltip(t('Notificaciones'))
 
   // Marcar y borrar se ven al momento y la lista se reconcilia con el servidor
   // después; las reglas (qué consulta vale, el tope de 15 s por acción) están en
@@ -276,8 +276,8 @@ export function NotificationBell() {
 
   useEffect(() => {
     if (!confirmandoBorrado) return
-    const t = setTimeout(() => setConfirmandoBorrado(false), 4000)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => setConfirmandoBorrado(false), 4000)
+    return () => clearTimeout(timer)
   }, [confirmandoBorrado])
 
   // Close on outside click / Escape.
@@ -348,7 +348,7 @@ export function NotificationBell() {
       <button
         ref={botonRef}
         className="topbar-btn"
-        aria-label={unread > 0 ? `Notificaciones (${unread} sin leer)` : 'Notificaciones'}
+        aria-label={unread > 0 ? t('Notificaciones ({n} sin leer)', { n: unread }) : t('Notificaciones')}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={toggle}
@@ -363,12 +363,12 @@ export function NotificationBell() {
       </button>
 
       {open && (
-        <div className="notif-dropdown" role="dialog" aria-label="Notificaciones">
+        <div className="notif-dropdown" role="dialog" aria-label={t('Notificaciones')}>
           <div className="notif-dropdown-header">
-            <span className="notif-dropdown-title">Notificaciones</span>
+            <span className="notif-dropdown-title">{t('Notificaciones')}</span>
             <span className="menores-notif-acciones">
               {unread > 0 && (
-                <button className="notif-markall" onClick={handleMarkAll}>Marcar todo como leído</button>
+                <button className="notif-markall" onClick={handleMarkAll}>{t('Marcar todo como leído')}</button>
               )}
               {items.length > 0 && (
                 <button
@@ -380,22 +380,22 @@ export function NotificationBell() {
                     handleDeleteAll()
                   }}
                 >
-                  {confirmandoBorrado ? '¿Seguro? Borrar todo' : 'Borrar todo'}
+                  {confirmandoBorrado ? t('¿Seguro? Borrar todo') : t('Borrar todo')}
                 </button>
               )}
               {/* Región viva siempre presente (una que aparece ya con texto no se anuncia). La confirmación no se desarma al
                   perder el foco: con lector de pantalla o en Safari/iOS el foco se mueve solo; caduca a los 4 s o al cerrar. */}
               <span className="solo-lector" role="status">
-                {confirmandoBorrado ? 'Pulsa de nuevo para borrar todas las notificaciones.' : ''}
+                {confirmandoBorrado ? t('Pulsa de nuevo para borrar todas las notificaciones.') : ''}
               </span>
             </span>
           </div>
           <div className="notif-list">
             {loading && items.length === 0 && (
-              <div className="notif-empty">Cargando…</div>
+              <div className="notif-empty">{t('Cargando…')}</div>
             )}
             {!loading && items.length === 0 && (
-              <div className="notif-empty">No tienes notificaciones todavía.</div>
+              <div className="notif-empty">{t('No tienes notificaciones todavía.')}</div>
             )}
             {items.map(n => (
               <div key={n.id} className={`notif-item ${n.read ? 'read' : 'unread'} ${isNotificationClickable(n) ? 'clickable' : ''}`}>

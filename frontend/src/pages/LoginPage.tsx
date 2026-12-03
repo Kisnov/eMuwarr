@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { login } from '../api/auth'
 import { ApiClientError } from '../api/client'
 import { ServiceIcon } from '../components/ServiceIcon'
+import { t } from '../i18n'
 
 interface LoginPageProps {
   onSuccess: () => void
@@ -23,7 +24,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
     // El botón no se apaga con los campos vacíos (parecería roto): se dice qué falta y el foco va al primero vacío.
     if (!username.trim() || !password) {
       const falta = !username.trim() ? usuarioRef : claveRef
-      setError(!username.trim() ? 'Escribe tu usuario.' : 'Escribe tu contraseña.')
+      setError(!username.trim() ? t('Escribe tu usuario.') : t('Escribe tu contraseña.'))
       setInvalido(!username.trim() ? 'usuario' : 'clave')
       falta.current?.focus()
       return
@@ -41,22 +42,20 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
       console.error('Fallo al iniciar sesión:', err)
       if (err instanceof ApiClientError) {
         if (err.status === 401) {
-          setError('Credenciales incorrectas. Revisa usuario y contraseña.')
+          setError(t('Credenciales incorrectas. Revisa usuario y contraseña.'))
           setInvalido('ambos')
         } else if (err.status === 429) {
           setError(err.message)
         } else if (err.status === 0) {
           // status 0 = the request never reached the server (see client.ts).
-          setError(
-            'No se pudo conectar con el servidor. Comprueba que el backend está arrancado y, '
-            + 'si la aplicación va detrás de un proxy o de Cloudflare, que /api no se esté '
-            + 'redirigiendo a otro dominio. El motivo exacto está en la consola del navegador.',
-          )
+          setError(t(
+            'No se pudo conectar con el servidor. Comprueba que el backend está arrancado y, si la aplicación va detrás de un proxy o de Cloudflare, que /api no se esté redirigiendo a otro dominio. El motivo exacto está en la consola del navegador.',
+          ))
         } else {
-          setError(`${err.message} (HTTP ${err.status})`)
+          setError(t('{message} (HTTP {status})', { message: err.message, status: err.status }))
         }
       } else {
-        setError('Error inesperado. Inténtalo de nuevo. El detalle está en la consola del navegador.')
+        setError(t('Error inesperado. Inténtalo de nuevo. El detalle está en la consola del navegador.'))
       }
     } finally {
       setLoading(false)
@@ -69,11 +68,11 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
         <div className="login-logo">
           <ServiceIcon type="emu" size={40} />
           <h1 className="login-title login-titulo-mt" translate="no">eMuwarr</h1>
-          <div className="login-sub">Inicia sesión para continuar</div>
+          <div className="login-sub">{t('Inicia sesión para continuar')}</div>
         </div>
         <form onSubmit={handleSubmit} className="login-fields" autoComplete="on" noValidate>
           <div className="form-group">
-            <label className="form-label" htmlFor="username">Usuario</label>
+            <label className="form-label" htmlFor="username">{t('Usuario')}</label>
             <input
               id="username"
               ref={usuarioRef}
@@ -91,7 +90,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
             />
           </div>
           <div className="form-group">
-            <label className="form-label" htmlFor="password">Contraseña</label>
+            <label className="form-label" htmlFor="password">{t('Contraseña')}</label>
             <input
               id="password"
               ref={claveRef}
@@ -106,7 +105,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
             />
           </div>
           <label className="checkbox-label">
-            <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} disabled={loading} /> Recordarme
+            <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} disabled={loading} /> {t('Recordarme')}
           </label>
           {error && <div className="alert alert-error" role="alert" id="login-error">{error}</div>}
           <button
@@ -115,7 +114,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
             disabled={loading}
             aria-busy={loading}
           >
-            {loading ? <><span className="spinner login-spinner" /> Iniciando…</> : 'Iniciar sesión'}
+            {loading ? <><span className="spinner login-spinner" /> {t('Iniciando…')}</> : t('Iniciar sesión')}
           </button>
         </form>
       </div>

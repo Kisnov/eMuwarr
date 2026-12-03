@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useTooltip } from './Tooltip'
 import { IconoCerrar } from './Iconos'
 import { destinoAlCerrar, siguienteFoco } from '../utils/foco'
+import { t } from '../i18n'
 
 const ENFOCABLES = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
@@ -28,7 +29,7 @@ export function Modal({ titulo, onClose, className, style, tituloStyle, children
 }) {
   const panel = useRef<HTMLDivElement>(null)
   const idTitulo = useId()
-  const cerrarTip = useTooltip('Cerrar')
+  const cerrarTip = useTooltip(t('Cerrar'))
   // El listener se pone una vez al abrir; con esto llama siempre al onClose
   // del último render aunque quien llama pase una función nueva cada vez.
   const cerrar = useRef(onClose)
@@ -94,7 +95,7 @@ export function Modal({ titulo, onClose, className, style, tituloStyle, children
       >
         <div className="modal-header">
           <h2 className="modal-title" id={idTitulo} style={tituloStyle}>{titulo}</h2>
-          <button type="button" className="modal-close" aria-label="Cerrar" aria-keyshortcuts="Escape" onClick={onClose} {...cerrarTip.triggerProps}>
+          <button type="button" className="modal-close" aria-label={t('Cerrar')} aria-keyshortcuts="Escape" onClick={onClose} {...cerrarTip.triggerProps}>
             <IconoCerrar />{cerrarTip.tooltipNode}
           </button>
         </div>

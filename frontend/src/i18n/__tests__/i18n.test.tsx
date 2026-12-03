@@ -55,9 +55,10 @@ describe('English dictionary', () => {
     expect(stale).toEqual([])
   })
 
-  it('a key lives in one area file only', () => {
-    const seen = Object.values(EN_PARTS).flatMap(Object.keys)
-    expect(seen.filter((k, i) => seen.indexOf(k) !== i)).toEqual([])
+  it('a key shared by two areas has the same English in both', () => {
+    const first: Record<string, string> = {}
+    const clashes = Object.values(EN_PARTS).flatMap(Object.entries).filter(([es, en]) => (first[es] ??= en) !== en)
+    expect(clashes).toEqual([])
   })
 
   it('English keeps the same placeholders', () => {
