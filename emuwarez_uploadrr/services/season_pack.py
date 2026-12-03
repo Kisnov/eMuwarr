@@ -1025,6 +1025,9 @@ def build_season_pack_plan(
             nuevo = to_filesystem_name(f"-{release_tag}") if release_tag else ""
             if viejo and viejo != nuevo and proposed_filename.endswith(viejo):
                 proposed_filename = f"{proposed_filename[:-len(viejo)]}{nuevo}"
+            elif not viejo and nuevo and proposal.get("proposed_filename") and not proposed_filename.endswith(nuevo):
+                # Propuesta guardada sin tag (con «Subir sin grupo» activo): el capítulo lleva el del pack.
+                proposed_filename = f"{proposed_filename}{nuevo}"
             ext = ""
             if source_path and os.path.isfile(source_path):
                 ext = os.path.splitext(source_path)[1]

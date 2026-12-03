@@ -42,8 +42,12 @@ _CAMPOS_HUELLA = ("size_bytes", "resolution", "quality", "source", "release_grou
 _VERSION_REGLAS = 5
 
 
-def _huella(item: dict) -> list:
-    return [_VERSION_REGLAS, *(item.get(c) for c in _CAMPOS_HUELLA)]
+def _huella(item: dict, conn=None) -> list:
+    """Lo que, si cambia, invalida una propuesta automática guardada. «Subir sin grupo» solo entra con el ajuste activo:
+    las propuestas guardadas antes siguen valiendo hasta que se active."""
+    from .settings import leer_ajuste
+    base = [_VERSION_REGLAS, *(item.get(c) for c in _CAMPOS_HUELLA)]
+    return [*base, "sin_grupo"] if conn is not None and leer_ajuste(conn, "upload_sin_grupo") else base
 
 
 def aviso_pistas_sin_idioma(posiciones: list[int], ruta: str | None) -> str:
@@ -456,7 +460,7 @@ def build_nomenclature_proposal(
             # La editada a mano se respeta; la automática, solo si el fichero
             # sigue siendo el mismo (Radarr/Sonarr no lo ha cambiado).
             if existing and existing.get("status") not in (STATUS_EXPIRED,) and (
-                    existing.get("fields_json") or _huella_guardada(existing) == _huella(item)):
+                    existing.get("fields_json") or _huella_guardada(existing) == _huella(item, conn)):
                 return existing
 
         if not item:
@@ -649,7 +653,7 @@ def build_nomenclature_proposal(
             "warnings_json": json.dumps(warnings, ensure_ascii=False),
             "errors_json": json.dumps(errors, ensure_ascii=False),
             # dynamic_range no tiene columna y el pack lo necesita para su título.
-            "raw_json": json.dumps({"item_id": item_id, "title": title, "huella": _huella(item),
+            "raw_json": json.dumps({"item_id": item_id, "title": title, "huella": _huella(item, conn),
                                     "dynamic_range": dynamic_range}, ensure_ascii=False),
         }
         return save_nomenclature_proposal(proposal, conn=conn) if guardar else proposal

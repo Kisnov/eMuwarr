@@ -145,3 +145,46 @@ def test_un_pack_de_grupos_mezclados_sin_grupo_no_deja_un_guion(isolated_db, tmp
     for e in plan["episodes"]:
         assert not e["proposed_filename"].endswith("-"), e["proposed_filename"]
         assert "Loco87" not in e["proposed_filename"] and "Okeda" not in e["proposed_filename"]
+
+
+def test_activar_sin_grupo_invalida_la_propuesta_automatica_guardada(isolated_db, tmp_path):
+    from emuwarez_uploadrr.services.nomenclature import build_nomenclature_proposal
+    from emuwarez_uploadrr.services.settings import escribir_ajuste
+    conn = _open(isolated_db)
+    f = tmp_path / "Peli.2024.1080p.WEB-DL.mkv"
+    f.write_bytes(b"video")
+    conn.execute(
+        """INSERT INTO library_items (item_type, title, year, local_status, request_status, nomenclature_status,
+               path, quality, subtitle_languages, updated_at)
+           VALUES ('movie', 'Peli', 2024, 'Disponible', 'Sin petición', 'No adaptada', ?, 'WEBDL-1080p', 'spa',
+                   CURRENT_TIMESTAMP)""", (str(f),))
+    conn.commit()
+    iid = conn.execute("SELECT id FROM library_items").fetchone()[0]
+    antes = build_nomenclature_proposal(iid, conn=conn)
+    assert antes["release_tag"] == "EMUWAREZ"
+    escribir_ajuste(conn, "upload_sin_grupo", True)
+    conn.commit()
+    despues = build_nomenclature_proposal(iid, conn=conn)
+    assert not despues["release_tag"]
+    assert not despues["proposed_torrent_name"].endswith("EMUWAREZ")
+
+
+def test_un_capitulo_guardado_sin_tag_recibe_el_del_pack(isolated_db, tmp_path):
+    from emuwarez_uploadrr.services.settings import escribir_ajuste
+    conn = _open(isolated_db)
+    escribir_ajuste(conn, "upload_sin_grupo", True)
+    season_id = _pack(conn, tmp_path, [None, None])
+    # Las propuestas de los capítulos se guardan sin tag, con el ajuste activo.
+    plan = build_season_pack_plan(season_id, conn=conn)
+    assert plan["status"] == "valid", plan["errors"]
+    for e in plan["episodes"]:
+        conn.execute("UPDATE nomenclature_proposals SET fields_json = NULL WHERE library_item_id = ?",
+                     (e["episode_id"],))
+    conn.commit()
+    escribir_ajuste(conn, "upload_sin_grupo", False)
+    conn.commit()
+    plan = build_season_pack_plan(season_id, conn=conn)
+    assert plan["status"] == "valid", plan["errors"]
+    assert plan["release_tag"] == "EMUWAREZ"
+    assert plan["season_pack_title"].endswith("-EMUWAREZ")
+    assert all(e["proposed_filename"].endswith("-EMUWAREZ") for e in plan["episodes"])
