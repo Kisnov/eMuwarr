@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from 'react'
 import { useInstancias } from '../../hooks/useInstancias'
+import { t } from '../../i18n'
 import { registrarEstado } from '../../utils/asistenteSesion'
 import { posterUrl } from '../../utils/libraryItem'
 import { DetailHero, DetailPoster, DetailTitle, DetailTitleText } from '../DetailCard'
@@ -19,9 +20,9 @@ import { useAvance } from './useAvance'
 // Los pasos que de verdad tiene cada camino: «Contenido» solo existe al abrir una serie o una temporada.
 function pasosDelAsistente(needsSelection: boolean): { paso: 0 | 1 | 2; nombre: string }[] {
   return [
-    ...(needsSelection ? [{ paso: 0 as const, nombre: 'Contenido' }] : []),
-    { paso: 1, nombre: 'Nombre y pistas' },
-    { paso: 2, nombre: 'Resumen' },
+    ...(needsSelection ? [{ paso: 0 as const, nombre: t('Contenido') }] : []),
+    { paso: 1, nombre: t('Nombre y pistas') },
+    { paso: 2, nombre: t('Resumen') },
   ]
 }
 
@@ -66,7 +67,7 @@ export function PantallaAsistente(props: PropsAsistente) {
       <DetailHero backdropUrl={item.backdrop_url} className="asist-hero">
       <div className="bibdet-barra">
         <div className="bibdet-volver">
-          <button type="button" className="btn btn-ghost btn-sm" onClick={cerrarModal}>Cerrar el asistente</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={cerrarModal}>{t('Cerrar el asistente')}</button>
         </div>
       </div>
       <div className="bibdet-titulo">
@@ -76,7 +77,7 @@ export function PantallaAsistente(props: PropsAsistente) {
       </div>
 
       <div className="asist-ficha">
-      <aside className="asist-lado" aria-label="Ficha del contenido">
+      <aside className="asist-lado" aria-label={t('Ficha del contenido')}>
         <DetailPoster
           url={item.poster_url ? posterUrl(item.poster_url, 'w500') : null}
           alt={item.title}
@@ -89,7 +90,7 @@ export function PantallaAsistente(props: PropsAsistente) {
 
       {/* La hoja: los pasos, el paso y su pie, en una tarjeta como las del resto de la aplicación. */}
       <div className="asist-hoja" ref={hoja}>
-      <nav aria-label="Pasos de la subida" className="asist-pasos">
+      <nav aria-label={t('Pasos de la subida')} className="asist-pasos">
         <ol>
           {pasos.map(({ paso, nombre }, i) => {
             const estado = paso < step ? 'hecho' : paso === step ? 'actual' : 'pendiente'
@@ -100,7 +101,7 @@ export function PantallaAsistente(props: PropsAsistente) {
                 ref={estado === 'actual' ? pasoActual : undefined} tabIndex={estado === 'actual' ? -1 : undefined}
               >
                 {estado === 'hecho' && <span aria-hidden="true">✓ </span>}{i + 1} · {nombre}
-                {estado === 'hecho' && <span className="solo-lector"> (hecho)</span>}
+                {estado === 'hecho' && <span className="solo-lector"> {t('(hecho)')}</span>}
               </li>
             )
           })}
@@ -117,14 +118,14 @@ export function PantallaAsistente(props: PropsAsistente) {
       </DetailHero>
 
       {confirmandoCierre && (
-        <Modal titulo="¿Descartar los cambios?" onClose={() => setConfirmandoCierre(false)} className="modal-estrecho">
+        <Modal titulo={t('¿Descartar los cambios?')} onClose={() => setConfirmandoCierre(false)} className="modal-estrecho">
           <div className="modal-body">
             <p className="text-muted">
-              Has cambiado datos de la subida y todavía no se ha encolado. Si cierras ahora se perderán los cambios sin guardar; la nomenclatura que ya guardaste al pasar de paso se queda como está.
+              {t('Has cambiado datos de la subida y todavía no se ha encolado. Si cierras ahora se perderán los cambios sin guardar; la nomenclatura que ya guardaste al pasar de paso se queda como está.')}
             </p>
             <div className="modal-actions">
-              <button className="btn btn-secondary" type="button" onClick={() => setConfirmandoCierre(false)}>Seguir editando</button>
-              <button className="btn btn-danger" type="button" onClick={onClose}>Cerrar y descartar</button>
+              <button className="btn btn-secondary" type="button" onClick={() => setConfirmandoCierre(false)}>{t('Seguir editando')}</button>
+              <button className="btn btn-danger" type="button" onClick={onClose}>{t('Cerrar y descartar')}</button>
             </div>
           </div>
         </Modal>

@@ -1,6 +1,7 @@
 // Todo el estado y la lógica del asistente de subida; los pasos (Paso*.tsx)
 // solo pintan lo que esto les da.
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { t } from '../../i18n'
 import type { EmuSource, EmuProvider, NomenclatureFields, FieldsPreviewResult, TrackRemuxPreview, TrackRemuxOverride, SourceComparison } from '../../api/nomenclature'
 import {
   getEmuSources,
@@ -378,7 +379,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
           }
         }
       } catch (e: unknown) {
-        setSelError(e instanceof Error ? e.message : 'Error cargando temporadas')
+        setSelError(e instanceof Error ? e.message : t('Error cargando temporadas'))
       }
     }
     load()
@@ -459,12 +460,12 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   const confirmSeasonWhole = () => elegirSeleccion(seleccionUnica(item.id, true))
 
   const confirmEpisodeSelection = () => {
-    if (episodeSelected.size === 0) { setSelError('Selecciona al menos un capítulo'); return }
+    if (episodeSelected.size === 0) { setSelError(t('Selecciona al menos un capítulo')); return }
     elegirSeleccion(seleccionCapitulos(episodes.filter(ep => episodeSelected.has(ep.id)).map(ep => ep.id)))
   }
 
   const confirmMultiSelection = () => {
-    if (multiSelected.size === 0) { setSelError('Selecciona al menos una temporada'); return }
+    if (multiSelected.size === 0) { setSelError(t('Selecciona al menos una temporada')); return }
     elegirSeleccion(seleccionTemporadas(seasons.filter(s => multiSelected.has(s.id)).map(s => s.id)))
   }
 
@@ -521,7 +522,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   ) => {
     camposDe.current = id
     if (resp.blocked) {
-      setError(resp.error || 'No se puede generar la nomenclatura.')
+      setError(resp.error || t('No se puede generar la nomenclatura.'))
       setFields({})
       setInitialTag('')
       return
@@ -561,7 +562,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       setProviders(prvResp.providers)
       applyFieldsResponse(fieldsResp, ajustesPorId.get(id), id)
     } catch (e: unknown) {
-      if (objetivoActual.current === id) setError(e instanceof Error ? e.message : 'Error cargando la nomenclatura')
+      if (objetivoActual.current === id) setError(e instanceof Error ? e.message : t('Error cargando la nomenclatura'))
     } finally {
       if (objetivoActual.current === id) setLoading(false)
     }
@@ -606,7 +607,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
             cache.set(episodeQueue[i], {
               fields: {}, torrent_name: '', internal_mkv_title: '',
               blocked: true,
-              error: e instanceof Error ? e.message : 'Error generando la nomenclatura',
+              error: e instanceof Error ? e.message : t('Error generando la nomenclatura'),
             })
           }
         }
@@ -615,7 +616,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
         const first = cache.get(episodeQueue[0])
         if (first) applyFieldsResponse(first, ajustesPorId.get(episodeQueue[0]), episodeQueue[0])
       } catch (e: unknown) {
-        if (alive) setError(e instanceof Error ? e.message : 'Error cargando la nomenclatura')
+        if (alive) setError(e instanceof Error ? e.message : t('Error cargando la nomenclatura'))
       } finally {
         if (alive) setEpisodePrepping(false)
       }
@@ -725,7 +726,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     } catch (e: unknown) {
       if (pedido !== planPedido.current) return
       setSeasonPlan(null)
-      setSeasonPlanError(e instanceof Error ? e.message : 'Error preparando la temporada')
+      setSeasonPlanError(e instanceof Error ? e.message : t('Error preparando la temporada'))
     } finally {
       dejarDeSeguirPlan()
       if (pedido === planPedido.current) {
@@ -812,7 +813,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     if (!PROVIDER_SOURCES.has(fields.source || '')) return
     if (fields.provider) return                       // already have one
     if (detectedTargetRef.current === targetId) return // already tried this item
-    const t = setTimeout(async () => {
+    const timer = setTimeout(async () => {
       detectedTargetRef.current = targetId            // lock before the call
       setDetectingProvider(true)
       try {
@@ -827,7 +828,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       } catch { /* non-blocking — leave "Sin provider" */ }
       finally { setDetectingProvider(false) }
     }, 500)
-    return () => clearTimeout(t)
+    return () => clearTimeout(timer)
   }, [targetId, targetIsSeason, loading, fields.source, fields.provider])
 
   const runMediaInfo = async () => {
@@ -838,7 +839,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       const r = await getMediaInfoReport(id)
       if (objetivoActual.current === id) setMiReport(r)
     } catch (e: unknown) {
-      if (objetivoActual.current === id) setMiError(e instanceof Error ? e.message : 'Error ejecutando MediaInfo')
+      if (objetivoActual.current === id) setMiError(e instanceof Error ? e.message : t('Error ejecutando MediaInfo'))
     } finally {
       if (objetivoActual.current === id) setMiLoading(false)
     }
@@ -854,7 +855,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     } catch (e: unknown) {
       if (objetivoActual.current === id) {
         setRemuxPreview(null)
-        setRemuxError(e instanceof Error ? e.message : 'Error calculando el remux de pistas')
+        setRemuxError(e instanceof Error ? e.message : t('Error calculando el remux de pistas'))
       }
     } finally {
       if (objetivoActual.current === id) setRemuxLoading(false)
@@ -925,7 +926,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       }
       edicionesActuales.current = revertidas
       setRemuxEdits(revertidas)
-      setAudioWarning('No se pudo recalcular el nombre con ese idioma; la pista sigue sin idioma. Vuelve a elegirlo.')
+      setAudioWarning(t('No se pudo recalcular el nombre con ese idioma; la pista sigue sin idioma. Vuelve a elegirlo.'))
     } finally {
       // Solo la última elección apaga la espera; una anterior que acabe antes no la quita.
       if (version === versionIdioma.current) setRecalculandoIdioma(false)
@@ -960,7 +961,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       if (seasonPlan?.status !== 'valid') void loadSeasonPlan(undefined, idiomasDelServidor(r.idiomas_audio))
     } catch {
       if (objetivoActual.current !== id || version !== versionIdioma.current) return
-      setAudioWarning('No se pudo recalcular el nombre con ese idioma; se queda lo que había. Vuelve a elegirlo.')
+      setAudioWarning(t('No se pudo recalcular el nombre con ese idioma; se queda lo que había. Vuelve a elegirlo.'))
     } finally {
       // Solo la última elección apaga la espera y suelta lo que estaba en vuelo
       // (si falló, el selector vuelve a lo confirmado).
@@ -977,13 +978,13 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     if (targetId == null || !Object.keys(fields).length) return
     // Una respuesta lenta de lo editado antes no pisa la de ahora.
     let vigente = true
-    const t = setTimeout(async () => {
+    const timer = setTimeout(async () => {
       try {
         const r = await previewNomenclatureFields(targetId, fields, false)
         if (vigente) setPreview(r)
       } catch { /* non-blocking */ }
     }, 400)
-    return () => { vigente = false; clearTimeout(t) }
+    return () => { vigente = false; clearTimeout(timer) }
   }, [targetId, targetIsSeason, fields])
 
   // Season target: same debounced live recompute, but cheap (no disk/DB
@@ -995,7 +996,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     // '' = recalculando o sin título: nunca se enseña el de antes de editar.
     let vigente = true
     setSeasonTitlePreview('')
-    const t = setTimeout(async () => {
+    const timer = setTimeout(async () => {
       try {
         const r = await previewSeasonPackFields(targetId, {
           title: fields.title, year: fields.year ? Number(fields.year) : null,
@@ -1017,7 +1018,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
         if (vigente) setSeasonTitlePreview(r.torrent_name)
       } catch { /* non-blocking */ }
     }, 400)
-    return () => { vigente = false; clearTimeout(t) }
+    return () => { vigente = false; clearTimeout(timer) }
   }, [targetId, targetIsSeason, fields, seasonPlan?.season_number, seasonPlan?.custom])
 
   const setField = (key: string, value: string | null, deUsuario = true) => {
@@ -1080,7 +1081,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   // Lo que dice el grupo en cada tracker elegido; null si no coinciden (entonces cada subida lleva la del suyo).
   const marcaDelGrupo = (cual: 'anonimos' | 'personal_release') => {
     const deEmu = cual === 'anonimos' ? gruposAnonimos : gruposPersonalRelease
-    const valores = new Set(trackersElegidos.map(t => enGrupo(marcasPorTracker[t]?.[cual] ?? deEmu)))
+    const valores = new Set(trackersElegidos.map(id => enGrupo(marcasPorTracker[id]?.[cual] ?? deEmu)))
     return valores.size > 1 ? null : valores.size ? [...valores][0] : enGrupo(deEmu)
   }
   const anonimoDelGrupo = marcaDelGrupo('anonimos')
@@ -1120,7 +1121,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   // Las de los otros trackers para este elemento: se piden al llegar al paso 2 de una subida suelta, y otra vez al
   // cambiar el tipo en el Resumen (N.O.B.S y Milnueve no tienen todos los de eMuwarez).
   const [tipoGuardado, setTipoGuardado] = useState(0)
-  const otrosTrackers = trackersParaSubir.filter(t => t.id !== 'emu').map(t => t.id).join(',')
+  const otrosTrackers = trackersParaSubir.filter(d => d.id !== 'emu').map(d => d.id).join(',')
   useEffect(() => {
     setReglas(new Map())
     if (step !== 2 || targetId == null || esTanda(seleccion) || !otrosTrackers) return
@@ -1144,7 +1145,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
 
   // Cada otro tracker elegido tiene que admitirlo por sus normas de idioma.
   const canUpload = !!checks?.ready && destinos.length > 0
-    && destinos.every(t => t.id === 'emu' || reglas.get(t.id)?.permitido === true)
+    && destinos.every(d => d.id === 'emu' || reglas.get(d.id)?.permitido === true)
   // Queues the upload and hands off to Subidas immediately — nomenclature
   // rename, track remux, and the actual Uploadrr start all run server-side
   // afterwards (services/upload_queue.py), against the SAME job the user
@@ -1158,12 +1159,12 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     const encolados: { id: string; nombre: string }[] = []
     const yaEnCola = () => {
       if (!encolados.length) return ''
-      setTrackersElegidos(t => t.filter(x => !encolados.some(e => e.id === x)))
+      setTrackersElegidos(prev => prev.filter(x => !encolados.some(e => e.id === x)))
       // Si queda un solo destino con descripción propia, pasa a ser la común: con uno solo es la que se enseña y se sube.
       const quedan = destinos.filter(d => !encolados.some(e => e.id === d.id))
       const propia = quedan.length === 1 ? descripcionPorTracker[quedan[0].id] : undefined
       if (propia !== undefined) { setDescripcion(propia); descripcionPropia(quedan[0].id, false) }
-      return ` Ya en cola: ${encolados.map(e => e.nombre).join(', ')}; «Subir» reintenta solo lo que falta.`
+      return ` ${t('Ya en cola: {list}; «Subir» reintenta solo lo que falta.', { list: encolados.map(e => e.nombre).join(', ') })}`
     }
     // Como en la tanda: una petición de otra temporada o capítulo no queda enlazada.
     const fila = [item, ...seasons, ...episodes].find(x => x.id === targetId)
@@ -1197,7 +1198,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
           return
         }
         if (r.status !== 'queued' || !r.job?.id) {
-          setUploadMsg(`✗ No se pudo encolar la subida a ${nombre} (estado: ${r.status}). ${(r.errors || []).join(' ')}${yaEnCola()}`)
+          setUploadMsg(`✗ ${t('No se pudo encolar la subida a {tracker} (estado: {status}).', { tracker: nombre, status: r.status })} ${(r.errors || []).join(' ')}${yaEnCola()}`)
           return
         }
         encolados.push({ id: tracker, nombre })
@@ -1206,7 +1207,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       onNavigate?.('uploads')
       onClose()
     } catch (e: unknown) {
-      setUploadMsg(`✗ ${e instanceof Error ? e.message : 'Error encolando la subida'}${yaEnCola()}`)
+      setUploadMsg(`✗ ${e instanceof Error ? e.message : t('Error encolando la subida')}${yaEnCola()}`)
     } finally {
       setUploading(false)
     }
@@ -1227,7 +1228,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
         // llegó: si llegó, el servidor las encola igual.
         const motivo = e instanceof ApiClientError && e.status >= 400
           ? motivosDelRechazo(e).join(' ')
-          : `${(e instanceof Error ? e.message : 'Error inesperado').replace(/\.$/, '')}. Mira en Subidas si se han encolado antes de repetirlo.`
+          : t('{error}. Mira en Subidas si se han encolado antes de repetirlo.', { error: (e instanceof Error ? e.message : t('Error inesperado')).replace(/\.$/, '') })
         for (const el of elementos) fallos.set(el.item_id, motivo)
       }
     }
@@ -1241,7 +1242,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
         const titulo = destinos.length > 1 && nombre ? `${title} (${nombre})` : title
         results.push(r.status === 'queued'
           ? { seasonId: id, title: titulo, status: 'queued' }
-          : { seasonId: id, title: titulo, status: 'failed', reason: r.errors.join(' ') || 'No se pudo encolar' })
+          : { seasonId: id, title: titulo, status: 'failed', reason: r.errors.join(' ') || t('No se pudo encolar') })
       }
     }
     setBatchResults(results)
@@ -1249,7 +1250,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   }
 
   const motivoDe = (checks: UploadChecksResult) =>
-    checks.checks.find(c => c.status === 'fail')?.message || 'Alguna comprobación falló'
+    checks.checks.find(c => c.status === 'fail')?.message || t('Alguna comprobación falló')
 
   // Varias temporadas: cada una con lo editado a mano (la que está en `fields` y las ya repasadas en la lista). La que
   // no pasa sus comprobaciones se salta con su motivo y el resto sigue.
@@ -1283,12 +1284,12 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
           ...ajustesDeTemporada(overridesMap.get(seasonId), proveedorElegido, seasonId, idiomasPorTemporada.get(seasonId)),
         })
       } catch (e: unknown) {
-        fallos.set(seasonId, e instanceof Error ? e.message : 'Error inesperado')
+        fallos.set(seasonId, e instanceof Error ? e.message : t('Error inesperado'))
       }
     }
     await encolarTanda(seasonQueue, id => {
       const s = seasons.find(x => x.id === id)
-      return s?.title || `Temporada ${s?.season_number ?? id}`
+      return s?.title || t('Temporada {n}', { n: s?.season_number ?? id })
     }, elementos, fallos)
   }
 
@@ -1315,9 +1316,9 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
         const ov = overridesMap.get(episodeId)
         const current = episodeFieldsById.get(episodeId) ?? (ov ? await getNomenclatureFields(episodeId) : undefined)
         // Sin nomenclatura no hay nombre que subir, aunque sus comprobaciones pasen.
-        if (current?.blocked) { fallos.set(episodeId, current.error || 'No se puede generar la nomenclatura.'); continue }
+        if (current?.blocked) { fallos.set(episodeId, current.error || t('No se puede generar la nomenclatura.')); continue }
         // Ni sin el nombre que el Resumen no pudo calcular: su fila ya dice que no se subirá.
-        if (nombresTanda.get(episodeId) === null) { fallos.set(episodeId, 'No se pudo calcular su nombre.'); continue }
+        if (nombresTanda.get(episodeId) === null) { fallos.set(episodeId, t('No se pudo calcular su nombre.')); continue }
         // Igual que las temporadas: se reutiliza lo comprobado al entrar en
         // el paso 2 en vez de repetir las 4 de entorno por cada capítulo.
         const checks = mergedChecksFor(episodeId) ?? await runUploadChecks(episodeId, undefined, undefined, undefined, trackerDe(episodeId))
@@ -1333,12 +1334,12 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
           } } : {}),
         })
       } catch (e: unknown) {
-        fallos.set(episodeId, e instanceof Error ? e.message : 'Error inesperado')
+        fallos.set(episodeId, e instanceof Error ? e.message : t('Error inesperado'))
       }
     }
     await encolarTanda(episodeQueue, id => {
       const ep = episodes.find(x => x.id === id)
-      return ep ? listDisplayTitle(ep) : `Capítulo ${id}`
+      return ep ? listDisplayTitle(ep) : t('Capítulo {n}', { n: id })
     }, elementos, fallos)
   }
 

@@ -1,4 +1,5 @@
 import type { MediaInfoReport } from '../../api/library'
+import { t } from '../../i18n'
 import { IconoAviso } from '../Iconos'
 import { InfoIcon } from '../InfoIcon'
 import { Tooltip } from '../Tooltip'
@@ -28,7 +29,7 @@ export function MediaInfoTable({ report, onSourceToolClick }: {
         </colgroup>
         <thead>
           <tr>
-            <th className="asist-th">Campo</th>
+            <th className="asist-th">{t('Campo')}</th>
             <th className="asist-th">MediaInfo</th>
             <th className="asist-th">eMuwarez</th>
           </tr>
@@ -46,7 +47,7 @@ export function MediaInfoTable({ report, onSourceToolClick }: {
                 </td>
                 <td className="asist-celda-mi asist-mono text-muted asist-romper">
                   {isSourceRow && onSourceToolClick ? (
-                    <Tooltip content="Ver comparación del source">
+                    <Tooltip content={t('Ver comparación del source')}>
                       <button type="button" className="source-bitrate-link" onClick={onSourceToolClick}>
                         {r.mediainfo}
                       </button>

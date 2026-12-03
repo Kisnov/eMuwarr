@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { InfoIcon } from '../InfoIcon'
 
 // Los sources que llevan proveedor (el campo Proveedor solo sale con ellos).
@@ -22,27 +23,27 @@ export const labelStyle: React.CSSProperties = {
 export const CHECK_STEP_ORDER = ['renameable', 'output', 'qbittorrent', 'imghosts', 'emuwarez']
 export const CHECK_STEP_ORDER_SEASON = ['season_pack', 'output', 'qbittorrent', 'imghosts', 'emuwarez']
 export const CHECK_STEP_PENDING_LABEL: Record<string, string> = {
-  renameable: 'Comprobando si se puede renombrar…',
-  season_pack: 'Comprobando el pack de temporada…',
-  output: 'Comprobando el directorio de salida…',
-  qbittorrent: 'Comprobando la conexión con qBittorrent…',
-  imghosts: 'Comprobando el repositorio de imágenes…',
-  emuwarez: 'Comprobando la conexión con eMuwarez…',
+  renameable: t('Comprobando si se puede renombrar…'),
+  season_pack: t('Comprobando el pack de temporada…'),
+  output: t('Comprobando el directorio de salida…'),
+  qbittorrent: t('Comprobando la conexión con qBittorrent…'),
+  imghosts: t('Comprobando el repositorio de imágenes…'),
+  emuwarez: t('Comprobando la conexión con eMuwarez…'),
 }
 
 // Where each nomenclature field comes from (shown in the "?" tooltips).
 export const FIELD_INFO = {
-  title: 'Viene de Radarr/Sonarr y se traduce al español con TMDb.',
-  year: 'Viene de Radarr/Sonarr. En una serie, el año en que empezó la temporada (lo pide eMuwarez), no el de la serie.',
-  season_episode: 'Temporada/episodio del release (SxxExx).',
-  resolution: 'Viene de Radarr/Sonarr. El botón «Ver MediaInfo» muestra la del archivo real.',
-  source: 'Prioridad: 1) nombre del archivo, 2) Radarr/Sonarr, 3) estimado con MediaInfo por bitrate (tamaño/duración) si ninguno de los dos anteriores da un source válido.',
-  provider: 'Sale del nombre del archivo. Si no lo trae y el source es WEB-DL, se sugiere con TMDb (suscripción antes que alquiler, según tu prioridad).',
-  video_codec: 'Se lee con MediaInfo del archivo real.',
-  audio: 'Se lee con MediaInfo del archivo real (por pista).',
-  subs: 'Se genera con MediaInfo del archivo real: «SUBS» si tiene pistas de subtítulos.',
-  tag: 'Por defecto, el grupo de release del archivo (columna Grupo de Biblioteca); si no lo tiene, el de Ajustes. En un pack, el de más capítulos, y solo cambia el nombre del pack. Puedes elegir otro de los guardados o «Sin Tag».',
-  idioma_pista_pack: 'Esta pista de audio no trae idioma, así que el nombre del pack no la incluye. El idioma que elijas vale para todos los capítulos: entra en el nombre del pack, en el de cada capítulo y se escribe en la pista al subir. Sin elegirlo no se puede subir; «Sin diálogo (zxx)» si la pista no tiene diálogo.',
+  title: t('Viene de Radarr/Sonarr y se traduce al español con TMDb.'),
+  year: t('Viene de Radarr/Sonarr. En una serie, el año en que empezó la temporada (lo pide eMuwarez), no el de la serie.'),
+  season_episode: t('Temporada/episodio del release (SxxExx).'),
+  resolution: t('Viene de Radarr/Sonarr. El botón «Ver MediaInfo» muestra la del archivo real.'),
+  source: t('Prioridad: 1) nombre del archivo, 2) Radarr/Sonarr, 3) estimado con MediaInfo por bitrate (tamaño/duración) si ninguno de los dos anteriores da un source válido.'),
+  provider: t('Sale del nombre del archivo. Si no lo trae y el source es WEB-DL, se sugiere con TMDb (suscripción antes que alquiler, según tu prioridad).'),
+  video_codec: t('Se lee con MediaInfo del archivo real.'),
+  audio: t('Se lee con MediaInfo del archivo real (por pista).'),
+  subs: t('Se genera con MediaInfo del archivo real: «SUBS» si tiene pistas de subtítulos.'),
+  tag: t('Por defecto, el grupo de release del archivo (columna Grupo de Biblioteca); si no lo tiene, el de Ajustes. En un pack, el de más capítulos, y solo cambia el nombre del pack. Puedes elegir otro de los guardados o «Sin Tag».'),
+  idioma_pista_pack: t('Esta pista de audio no trae idioma, así que el nombre del pack no la incluye. El idioma que elijas vale para todos los capítulos: entra en el nombre del pack, en el de cada capítulo y se escribe en la pista al subir. Sin elegirlo no se puede subir; «Sin diálogo (zxx)» si la pista no tiene diálogo.'),
 }
 
 // Same value as the torrent name, just also used as the .mkv container's own
@@ -50,7 +51,7 @@ export const FIELD_INFO = {
 // preview, season episode accordion, step 2 confirmation).
 export const INTERNAL_TITLE_LABEL = (
   <span className="asist-fila-info">
-    Título del archivo
-    <InfoIcon text="Es el nombre del torrent sin acentos y con puntos: también es el título interno, el que se graba dentro del propio contenedor .mkv." />
+    {t('Título del archivo')}
+    <InfoIcon text={t('Es el nombre del torrent sin acentos y con puntos: también es el título interno, el que se graba dentro del propio contenedor .mkv.')} />
   </span>
 )

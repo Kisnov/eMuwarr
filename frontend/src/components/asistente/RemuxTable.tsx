@@ -1,8 +1,9 @@
 import type { TrackRemuxOverride, TrackRemuxPreview, TrackRemuxTrack } from '../../api/nomenclature'
+import { t } from '../../i18n'
 import { AVISO_MODO_PISTAS, normalizarModo } from '../../utils/modoPistas'
 import { IconoAviso } from '../Iconos'
 
-const TRACK_TYPE_LABEL: Record<string, string> = { video: 'Vídeo', audio: 'Audio', subtitles: 'Subs' }
+const TRACK_TYPE_LABEL: Record<string, string> = { video: t('Vídeo'), audio: t('Audio'), subtitles: t('Subs') }
 
 // Fuses a remux plan's base tracks with the user's manual edits — same
 // merge RemuxTable renders inline, extracted so doUpload() can send the
@@ -12,13 +13,13 @@ export function mergeRemuxTracks(
   plan: TrackRemuxPreview,
   edits?: Record<number, TrackRemuxOverride>,
 ): TrackRemuxTrack[] {
-  return (plan.ordered_tracks ?? []).map(t => {
-    const edit = edits?.[t.id]
-    if (!edit) return t
+  return (plan.ordered_tracks ?? []).map(tr => {
+    const edit = edits?.[tr.id]
+    if (!edit) return tr
     return {
-      ...t,
-      new_name: edit.new_name ?? t.new_name,
-      default_after: edit.default_after ?? t.default_after,
+      ...tr,
+      new_name: edit.new_name ?? tr.new_name,
+      default_after: edit.default_after ?? tr.default_after,
     }
   })
 }
@@ -85,64 +86,64 @@ export function RemuxTable({ plan, editable, nameEditable, edits, onEdit, onIdio
             </colgroup>
             <thead>
               <tr>
-                <th className="asist-th">Tipo</th>
-                <th className="asist-th">Idioma</th>
-                <th className="asist-th">Nombre actual</th>
-                <th className="asist-th">Nombre nuevo</th>
-                <th className="asist-th">Predet.</th>
+                <th className="asist-th">{t('Tipo')}</th>
+                <th className="asist-th">{t('Idioma')}</th>
+                <th className="asist-th">{t('Nombre actual')}</th>
+                <th className="asist-th">{t('Nombre nuevo')}</th>
+                <th className="asist-th">{t('Predet.')}</th>
               </tr>
             </thead>
             <tbody>
-              {mergeRemuxTracks(plan, edits).map((t, i) => {
+              {mergeRemuxTracks(plan, edits).map((tr, i) => {
                 // Lo que oye el lector en los controles de la fila: sin esto solo diría «editar texto».
-                const pista = `pista ${i + 1} (${TRACK_TYPE_LABEL[t.type] ?? t.type})`
-                const effectiveName = t.new_name
-                const effectiveDefault = t.default_after
+                const pista = t('pista {n} ({type})', { n: i + 1, type: TRACK_TYPE_LABEL[tr.type] ?? tr.type })
+                const effectiveName = tr.new_name
+                const effectiveDefault = tr.default_after
                 return (
-                  <tr key={t.id} className="asist-fila">
-                    <td className="asist-celda-pista text-muted asist-sin-salto">{TRACK_TYPE_LABEL[t.type] ?? t.type}</td>
+                  <tr key={tr.id} className="asist-fila">
+                    <td className="asist-celda-pista text-muted asist-sin-salto">{TRACK_TYPE_LABEL[tr.type] ?? tr.type}</td>
                     {/* El BCP-47 cuando lo hay: es lo único que distingue el
                         valenciano del catalán ("cat" vs "ca-valencia") y el
                         latino del castellano. Enseñando solo `language`, esta
                         columna decía "cat" para una pista en valenciano. */}
                     <td className="asist-celda-pista asist-mono asist-color-secundario">
-                      {t.sin_idioma && onIdioma && plan.idiomas_elegibles?.length ? (
+                      {tr.sin_idioma && onIdioma && plan.idiomas_elegibles?.length ? (
                         <select
                           className="form-input form-select asist-input-chico"
-                          aria-label={`Idioma de la ${pista}`}
-                          value={edits?.[t.id]?.language ?? t.language_after ?? ''}
-                          onChange={e => onIdioma(t.id, e.target.value)}
+                          aria-label={t('Idioma de la {pista}', { pista })}
+                          value={edits?.[tr.id]?.language ?? tr.language_after ?? ''}
+                          onChange={e => onIdioma(tr.id, e.target.value)}
                         >
-                          <option value="">— Sin idioma (und): falta el dato —</option>
+                          <option value="">{t('— Sin idioma (und): falta el dato —')}</option>
                           {plan.idiomas_elegibles.map(o => <option key={o.code} value={o.code}>{o.label}</option>)}
                         </select>
-                      ) : (t.language_ietf || t.language || '—')}
+                      ) : (tr.language_ietf || tr.language || '—')}
                     </td>
-                    <td className="asist-celda-pista text-muted asist-romper">{t.current_name || '—'}</td>
+                    <td className="asist-celda-pista text-muted asist-romper">{tr.current_name || '—'}</td>
                     <td className="asist-celda-pista-campo">
                       {(nameEditable ?? editable) ? (
                         <input
                           className="form-input asist-input-chico"
-                          name={`pista-${t.id}-nombre`}
-                          aria-label={`Nombre nuevo de la ${pista}`}
+                          name={`pista-${tr.id}-nombre`}
+                          aria-label={t('Nombre nuevo de la {pista}', { pista })}
                           autoComplete="off"
                           spellCheck={false}
                           value={effectiveName}
-                          onChange={e => onEdit?.(t.id, { new_name: e.target.value })}
+                          onChange={e => onEdit?.(tr.id, { new_name: e.target.value })}
                         />
                       ) : (
                         <span className="asist-mono-12">{effectiveName}</span>
                       )}
                     </td>
                     <td className="asist-celda-pista asist-centrado">
-                      {t.type === 'video' ? (
+                      {tr.type === 'video' ? (
                         <span className="text-muted">—</span>
                       ) : editable ? (
                         <input
                           type="checkbox"
-                          aria-label={`Predeterminada: ${pista}`}
+                          aria-label={t('Predeterminada: {pista}', { pista })}
                           checked={effectiveDefault}
-                          onChange={e => onEdit?.(t.id, { default_after: e.target.checked })}
+                          onChange={e => onEdit?.(tr.id, { default_after: e.target.checked })}
                         />
                       ) : (
                         <span>{effectiveDefault ? '✓' : '—'}</span>

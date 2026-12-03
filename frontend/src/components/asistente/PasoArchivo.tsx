@@ -1,6 +1,7 @@
 // Paso 1 de una película o un capítulo (uno o varios): los campos de la
 // nomenclatura con la vista previa del nombre, y MediaInfo y pistas del archivo.
 import { useId } from 'react'
+import { t } from '../../i18n'
 import { esTanda } from '../../utils/seleccionSubida'
 import { listDisplayTitle } from '../../utils/libraryItem'
 import { normalizarModo, renombra, tocaElFichero } from '../../utils/modoPistas'
@@ -33,7 +34,7 @@ export function PasoArchivo({ a }: { a: Asistente }) {
     <>
       <div className="asist-rejilla-campos">
         <div className="asist-campo">
-          <label htmlFor={`${idCampo}-titulo`}><FieldLabel label="Título" info={FIELD_INFO.title} />
+          <label htmlFor={`${idCampo}-titulo`}><FieldLabel label={t('Título')} info={FIELD_INFO.title} />
             {/* Spanish by default (it leads title_options), original as the
                 alternative. Falls back to the old read-only input when the
                 backend couldn't offer a choice at all, so the field never
@@ -62,7 +63,7 @@ export function PasoArchivo({ a }: { a: Asistente }) {
           <label htmlFor={`${idCampo}-source`}><FieldLabel label="Source" info={FIELD_INFO.source} />
             <div className="asist-fila-source">
               <select id={`${idCampo}-source`} className="form-input form-select asist-crece" value={fields.source || ''} onChange={e => setField('source', e.target.value)}>
-                <option value="">— Seleccionar —</option>
+                <option value="">{t('— Seleccionar —')}</option>
                 {sources.map(s => <option key={s.code} value={s.code}>{s.label}</option>)}
               </select>
               {sourceComparison && (
@@ -83,14 +84,14 @@ export function PasoArchivo({ a }: { a: Asistente }) {
         </div>
         {sourceRequiresProvider && (
           <div className="asist-campo">
-            <label htmlFor={`${idCampo}-proveedor`}><FieldLabel label="Proveedor" info={FIELD_INFO.provider} />
+            <label htmlFor={`${idCampo}-proveedor`}><FieldLabel label={t('Proveedor')} info={FIELD_INFO.provider} />
               {detectingProvider ? (
                 <div className="form-input asist-detectando">
-                  <span className="spinner asist-spinner-12" /> Detectando…
+                  <span className="spinner asist-spinner-12" /> {t('Detectando…')}
                 </div>
               ) : (
                 <select id={`${idCampo}-proveedor`} className="form-input form-select" value={fields.provider || ''} onChange={e => setField('provider', e.target.value || null)}>
-                  <option value="">— Sin proveedor —</option>
+                  <option value="">{t('— Sin proveedor —')}</option>
                   {providers.map(p => <option key={p.code} value={p.code}>{p.name} ({p.code})</option>)}
                 </select>
               )}
@@ -99,19 +100,19 @@ export function PasoArchivo({ a }: { a: Asistente }) {
           </div>
         )}
         <div className="asist-campo">
-          <CampoTag value={fields.tag} opciones={opcionesTag} onChange={t => setField('tag', t)} />
+          <CampoTag value={fields.tag} opciones={opcionesTag} onChange={v => setField('tag', v)} />
           <Detectado a={a} campo="tag" />
         </div>
       </div>
       {/* Temporada / Episodio tampoco se edita: el nombre del release y el del archivo saldrían de lo que se escribiera. */}
       <DatosDerivados datos={[
-        { etiqueta: 'Año', info: FIELD_INFO.year, valor: fields.year },
+        { etiqueta: t('Año'), info: FIELD_INFO.year, valor: fields.year },
         ...(fields.season_episode != null
-          ? [{ etiqueta: 'Temporada / Episodio', info: FIELD_INFO.season_episode, valor: fields.season_episode }] : []),
-        { etiqueta: 'Resolución', info: FIELD_INFO.resolution, valor: fields.resolution },
-        { etiqueta: 'Códec de vídeo', info: FIELD_INFO.video_codec, valor: fields.video_codec },
-        { etiqueta: 'Audio', info: FIELD_INFO.audio, valor: fields.audio_summary, avisos: [audioWarning] },
-        { etiqueta: 'Subtítulos', info: FIELD_INFO.subs, valor: fields.subs },
+          ? [{ etiqueta: t('Temporada / Episodio'), info: FIELD_INFO.season_episode, valor: fields.season_episode }] : []),
+        { etiqueta: t('Resolución'), info: FIELD_INFO.resolution, valor: fields.resolution },
+        { etiqueta: t('Códec de vídeo'), info: FIELD_INFO.video_codec, valor: fields.video_codec },
+        { etiqueta: t('Audio'), info: FIELD_INFO.audio, valor: fields.audio_summary, avisos: [audioWarning] },
+        { etiqueta: t('Subtítulos'), info: FIELD_INFO.subs, valor: fields.subs },
       ]} />
       <div className="asist-mt-16">
         <div className="asist-etiqueta">{INTERNAL_TITLE_LABEL}</div>
@@ -122,10 +123,10 @@ export function PasoArchivo({ a }: { a: Asistente }) {
 
 
   // Las pistas de audio sin idioma esperan una elección: la pestaña lo dice sin abrirla.
-  const sinIdioma = (remuxPreview?.ordered_tracks ?? []).filter(t => t.type === 'audio' && t.sin_idioma && !remuxEdits[t.id]?.language).length
+  const sinIdioma = (remuxPreview?.ordered_tracks ?? []).filter(p => p.type === 'audio' && p.sin_idioma && !remuxEdits[p.id]?.language).length
   const pestanas: Pestana<PestanaArchivo>[] = [
-    { id: 'nomenclatura', etiqueta: 'Nomenclatura' },
-    { id: 'pistas', etiqueta: 'Pistas', aviso: sinIdioma > 0 ? `${sinIdioma} sin idioma` : undefined },
+    { id: 'nomenclatura', etiqueta: t('Nomenclatura') },
+    { id: 'pistas', etiqueta: t('Pistas'), aviso: sinIdioma > 0 ? t('{n} sin idioma', { n: sinIdioma }) : undefined },
     { id: 'mediainfo', etiqueta: 'MediaInfo' },
   ]
   const listo = !loading && !error && !episodePrepping
@@ -135,19 +136,19 @@ export function PasoArchivo({ a }: { a: Asistente }) {
     <MarcoPaso
       pie={<>
         {needsSelection
-          ? <button className="btn btn-secondary" type="button" onClick={() => setStep(0)}>Volver a la selección</button>
+          ? <button className="btn btn-secondary" type="button" onClick={() => setStep(0)}>{t('Volver a la selección')}</button>
           : <span />}
         <button className="btn btn-primary" type="button" onClick={goToUpload} disabled={!listo || preparing || recalculandoIdioma || !preview || existingJobBlocking}>
-          {preparing ? 'Preparando…' : 'Continuar'}
+          {preparing ? t('Preparando…') : t('Continuar')}
         </button>
       </>}
     >
       <div className={episodeQueue.length > 1 ? 'asist-tanda' : undefined}>
       {episodeQueue.length > 1 && (
         <aside className="detail-card asist-panel asist-tanda-lista">
-          <h3 className="asist-panel-titulo">{episodeQueue.length} capítulos</h3>
+          <h3 className="asist-panel-titulo">{t('{n} capítulos', { n: episodeQueue.length })}</h3>
           <ListaTanda
-            etiqueta="Capítulos de la tanda" ids={episodeQueue} actual={targetId} titulo={batchItemTitle}
+            etiqueta={t('Capítulos de la tanda')} ids={episodeQueue} actual={targetId} titulo={batchItemTitle}
             onElegir={cambiarElemento} deshabilitada={episodePrepping}
           />
         </aside>
@@ -157,9 +158,9 @@ export function PasoArchivo({ a }: { a: Asistente }) {
       {episodePrepping && (
         <div className="asist-espera">
           <span className="spinner asist-spinner-28" />
-          <div className="asist-espera-titulo">Generando Nomenclatura para eMuwarez…</div>
+          <div className="asist-espera-titulo">{t('Generando Nomenclatura para eMuwarez…')}</div>
           <div className="asist-t125 text-muted">
-            Capítulo {Math.min(episodePrepIndex + 1, episodeQueue.length)} de {episodeQueue.length}
+            {t('Capítulo {n} de {total}', { n: Math.min(episodePrepIndex + 1, episodeQueue.length), total: episodeQueue.length })}
             {(() => {
               const ep = episodes.find(x => x.id === episodeQueue[episodePrepIndex])
               return ep ? `: ${listDisplayTitle(ep)}` : ''
@@ -170,7 +171,7 @@ export function PasoArchivo({ a }: { a: Asistente }) {
       {loading && !episodePrepping && (
         <div className="asist-espera">
           <span className="spinner asist-spinner-28" />
-          <div className="asist-espera-titulo">Generando Nomenclatura para eMuwarez…</div>
+          <div className="asist-espera-titulo">{t('Generando Nomenclatura para eMuwarez…')}</div>
         </div>
       )}
       {error && !loading && !episodePrepping && (
@@ -180,27 +181,26 @@ export function PasoArchivo({ a }: { a: Asistente }) {
             {/* La causa de casi siempre: el contenedor no ve los medios en la ruta que da Radarr/Sonarr. */}
             {/no accesible/i.test(error) && (
               <p className="asist-alerta-pista">
-                Comprueba que la carpeta de medios está montada en el contenedor en la misma ruta que en Radarr/Sonarr.
+                {t('Comprueba que la carpeta de medios está montada en el contenedor en la misma ruta que en Radarr/Sonarr.')}
               </p>
             )}
           </div>
-          <button className="btn btn-secondary btn-sm" type="button" onClick={reintentarNomenclatura}>↻ Reintentar</button>
+          <button className="btn btn-secondary btn-sm" type="button" onClick={reintentarNomenclatura}>{t('↻ Reintentar')}</button>
         </div>
       )}
       {listo && (
         <>
           {/* El nombre que saldrá, a la vista en las tres pestañas: lo que se cambie en cualquiera lo mueve. */}
           <div className="detail-card asist-tarjeta">
-            <div className="asist-etiqueta">Nombre final del torrent (eMuwarez)</div>
+            <div className="asist-etiqueta">{t('Nombre final del torrent (eMuwarez)')}</div>
             {preview?.torrent_name ? <div translate="no"><FitText min={11} text={preview.torrent_name} /></div> : <GeneratingHint />}
           </div>
 
-          <Pestanas nombre="Detalle del archivo" pestanas={pestanas} activa={pestana} onCambiar={elegirPestana}>
+          <Pestanas nombre={t('Detalle del archivo')} pestanas={pestanas} activa={pestana} onCambiar={elegirPestana}>
             {pestana === 'nomenclatura' && (
               <>
                 <p className="text-muted asist-t12 asist-mt-0 asist-mb-12">
-                  El título y el año vienen de Radarr/Sonarr, el Source y el Proveedor del nombre del archivo, y el resto
-                  se lee con MediaInfo del archivo real. Puedes ajustar los campos editables.
+                  {t('El título y el año vienen de Radarr/Sonarr, el Source y el Proveedor del nombre del archivo, y el resto se lee con MediaInfo del archivo real. Puedes ajustar los campos editables.')}
                 </p>
                 {fieldBox}
               </>
@@ -211,11 +211,11 @@ export function PasoArchivo({ a }: { a: Asistente }) {
                 <div className="asist-fila-titulo-pestana">
                   <AvisoModoPistas plan={remuxPreview} />
                 </div>
-                {remuxLoading && !remuxPreview && <TableLoadingSpinner label="Cargando pistas del archivo…" />}
+                {remuxLoading && !remuxPreview && <TableLoadingSpinner label={t('Cargando pistas del archivo…')} />}
                 {remuxError && !remuxLoading && (
                   <>
                     <p className="text-error asist-t12 asist-mt-0 asist-mb-10" role="alert"><IconoAviso /> {remuxError}</p>
-                    <button className="btn btn-secondary btn-sm" type="button" onClick={runTrackRemux}>↻ Reintentar</button>
+                    <button className="btn btn-secondary btn-sm" type="button" onClick={runTrackRemux}>{t('↻ Reintentar')}</button>
                   </>
                 )}
                 {/* Editable solo si el modo renombra: sin eso la
@@ -230,7 +230,7 @@ export function PasoArchivo({ a }: { a: Asistente }) {
                         enseñan las pistas pero no se pueden tocar. */}
                     {enTanda && (
                       <p className="text-muted asist-t12 asist-mt-0">
-                        Al subir varios capítulos a la vez se aplican los nombres automáticos. Para cambiarlos, sube el capítulo suelto.
+                        {t('Al subir varios capítulos a la vez se aplican los nombres automáticos. Para cambiarlos, sube el capítulo suelto.')}
                       </p>
                     )}
                     <RemuxTable
@@ -249,11 +249,11 @@ export function PasoArchivo({ a }: { a: Asistente }) {
 
             {pestana === 'mediainfo' && (
               <>
-                {miLoading && !miReport && <TableLoadingSpinner label="Cargando MediaInfo…" />}
+                {miLoading && !miReport && <TableLoadingSpinner label={t('Cargando MediaInfo…')} />}
                 {miError && !miLoading && (
                   <>
                     <p className="text-error asist-t12 asist-mt-0 asist-mb-10" role="alert"><IconoAviso /> {miError}</p>
-                    <button className="btn btn-secondary btn-sm" type="button" onClick={runMediaInfo}>↻ Reintentar</button>
+                    <button className="btn btn-secondary btn-sm" type="button" onClick={runMediaInfo}>{t('↻ Reintentar')}</button>
                   </>
                 )}
                 {miReport && (

@@ -1,4 +1,5 @@
 import { useTooltip } from '../Tooltip'
+import { t } from '../../i18n'
 
 // library_items.title for an episode is built (integrations/sonarr.py's
 // episode_to_library_item) as "{Serie} SxxExx - {título del capítulo}" —
@@ -27,7 +28,7 @@ export function EpisodePicker<T extends { episode_id: number; display_title?: st
     <div className="asist-selector-fila">
       <select
         className="form-input form-select asist-select-auto"
-        aria-label="Capítulo"
+        aria-label={t('Capítulo')}
         value={currentId} onChange={e => onChange(Number(e.target.value))}
       >
         {episodes.map(ep => (

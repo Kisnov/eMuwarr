@@ -1,6 +1,7 @@
 // Paso 0: qué se sube. De una serie, qué temporadas; de una temporada, el pack
 // entero o una selección de capítulos.
 import { useId } from 'react'
+import { t, tj } from '../../i18n'
 import type { LibraryItemResponse } from '../../types/api'
 import { episodeNotReadyReason, seasonNotReadyReason } from '../../utils/libraryItem'
 import { admiten, resumenDeCapitulos, resumenPorTracker } from '../../utils/elegibilidad'
@@ -63,21 +64,21 @@ export function PasoSeleccion({ a }: { a: Asistente }) {
         {([
           {
             key: 'whole' as const,
-            title: 'Temporada entera',
+            title: t('Temporada entera'),
             body: reglasPack
-              ? 'Un único release con todos los capítulos. Exige tenerlos todos, que coincidan en HDR/DV y que el tracker admita los idiomas de todos.'
-              : 'Un único release con todos los capítulos. Exige tenerlos todos, que coincidan en HDR/DV y que todos tengan audio en castellano o, si está en otro idioma, al menos subtítulos en castellano.',
+              ? t('Un único release con todos los capítulos. Exige tenerlos todos, que coincidan en HDR/DV y que el tracker admita los idiomas de todos.')
+              : t('Un único release con todos los capítulos. Exige tenerlos todos, que coincidan en HDR/DV y que todos tengan audio en castellano o, si está en otro idioma, al menos subtítulos en castellano.'),
             reason: seasonPackReason,
             trackers: reglasPack ? resumenPorTracker(reglasPack) : null,
           },
           {
             key: 'episodes' as const,
-            title: 'Selección de capítulos',
+            title: t('Selección de capítulos'),
             body: reglasPack
-              ? 'Cada capítulo se sube por separado, con su propia nomenclatura, así que pueden diferir en resolución, códec o audio. Cada uno sigue necesitando idiomas que admita el tracker.'
-              : 'Cada capítulo se sube por separado, con su propia nomenclatura, así que pueden diferir en resolución, códec o audio. Cada uno sigue necesitando audio en castellano o, si está en otro idioma, al menos subtítulos en castellano.',
+              ? t('Cada capítulo se sube por separado, con su propia nomenclatura, así que pueden diferir en resolución, códec o audio. Cada uno sigue necesitando idiomas que admita el tracker.')
+              : t('Cada capítulo se sube por separado, con su propia nomenclatura, así que pueden diferir en resolución, códec o audio. Cada uno sigue necesitando audio en castellano o, si está en otro idioma, al menos subtítulos en castellano.'),
             reason: eligibleEpisodes.length === 0
-              ? 'Ningún capítulo de esta temporada cumple las condiciones de subida.'
+              ? t('Ningún capítulo de esta temporada cumple las condiciones de subida.')
               : null,
             trackers: reglasPack && reglasCapitulos.length ? resumenDeCapitulos(reglasCapitulos) : null,
           },
@@ -119,10 +120,10 @@ export function PasoSeleccion({ a }: { a: Asistente }) {
           <div className="asist-fila-entre asist-mb-10">
             <label className="asist-casilla asist-t125 asist-clic">
               <input type="checkbox" checked={allEligibleSelected} onChange={toggleAllEpisodes} />
-              Seleccionar todos ({eligibleEpisodes.length})
+              {t('Seleccionar todos ({n})', { n: eligibleEpisodes.length })}
             </label>
             <span className="asist-t12 text-muted">
-              {episodeSelected.size} seleccionado(s)
+              {t('{n} seleccionado(s)', { n: episodeSelected.size })}
             </span>
           </div>
           <div className="asist-rejilla-tarjetas">
@@ -148,13 +149,13 @@ export function PasoSeleccion({ a }: { a: Asistente }) {
                     {ep.episode_number != null ? `E${String(ep.episode_number).padStart(2, '0')}` : ep.title}
                   </span>
                   {onEmu && (
-                    <span className="asist-aviso-chip"><IconoAviso /> ya en eMuwarez</span>
+                    <span className="asist-aviso-chip"><IconoAviso /> {t('ya en eMuwarez')}</span>
                   )}
                 </button>
               )
-              const yaEnEmu = onEmu ? 'Ya existe en eMuwarez. Puedes subirlo igualmente (por ejemplo, una versión mejor).' : null
+              const yaEnEmu = onEmu ? t('Ya existe en eMuwarez. Puedes subirlo igualmente (por ejemplo, una versión mejor).') : null
               const quienes = loAdmiten?.length
-                ? `Lo ${loAdmiten.length > 1 ? 'admiten' : 'admite'}: ${loAdmiten.join(', ')}.`
+                ? (loAdmiten.length > 1 ? t('Lo admiten: {list}.', { list: loAdmiten.join(', ') }) : t('Lo admite: {list}.', { list: loAdmiten.join(', ') }))
                 : null
               const tip = reason ?? ([quienes, yaEnEmu].filter(Boolean).join(' ') || null)
               return tip
@@ -177,7 +178,7 @@ export function PasoSeleccion({ a }: { a: Asistente }) {
   const seasonCardLabel = (s: LibraryItemResponse) => {
     const prefix = `${item.title} - `
     if (s.title?.startsWith(prefix)) return s.title.slice(prefix.length)
-    return s.season_number === 0 ? 'Especiales' : `Temporada ${s.season_number}`
+    return s.season_number === 0 ? t('Especiales') : t('Temporada {n}', { n: s.season_number ?? '' })
   }
   const multiSeasonChecklist = (
     <div>
@@ -188,7 +189,7 @@ export function PasoSeleccion({ a }: { a: Asistente }) {
           checked={selectableSeasons.length > 0 && multiSelected.size === selectableSeasons.length}
           onChange={e => setMultiSelected(e.target.checked ? new Set(selectableSeasons.map(s => s.id)) : new Set())}
         />
-        Seleccionar todas
+        {t('Seleccionar todas')}
       </label>
       <div className="asist-rejilla-tarjetas asist-rejilla-alta">
         {seasons.map(s => {
@@ -218,8 +219,7 @@ export function PasoSeleccion({ a }: { a: Asistente }) {
       </div>
       {seasons.length > 0 && selectableSeasons.length === 0 && (
         <p className="text-muted asist-t12 asist-mt-10">
-          Ninguna temporada se puede subir entera. Para subir capítulos sueltos, abre la ficha de la temporada y pulsa
-          «Subir».
+          {t('Ninguna temporada se puede subir entera. Para subir capítulos sueltos, abre la ficha de la temporada y pulsa «Subir».')}
         </p>
       )}
     </div>
@@ -241,13 +241,13 @@ export function PasoSeleccion({ a }: { a: Asistente }) {
             : seasonUploadMode === 'episodes' ? confirmEpisodeSelection : confirmSeasonWhole
           }
           type="button"
-        >Continuar</button>
+        >{t('Continuar')}</button>
       }
     >
       <p className="text-muted asist-t12 asist-mb-12">
         {allowMultiSeason
-          ? <>Elige qué temporada(s) de <strong>{item.title}</strong> subir.</>
-          : <>Elige cómo subir <strong>{item.title}</strong>.</>}
+          ? <>{tj('Elige qué temporada(s) de {title} subir.', { title: <strong>{item.title}</strong> })}</>
+          : <>{tj('Elige cómo subir {title}.', { title: <strong>{item.title}</strong> })}</>}
       </p>
       {allowMultiSeason ? multiSeasonChecklist : seasonModeSelection}
       {selError && <p className="text-error asist-mt-10" role="alert">{selError}</p>}

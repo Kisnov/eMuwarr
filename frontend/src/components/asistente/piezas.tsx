@@ -1,5 +1,6 @@
 // Piezas pequeñas que comparten los pasos del asistente.
 import { useId } from 'react'
+import { t } from '../../i18n'
 import type { SourceComparison } from '../../api/nomenclature'
 import type { TrackerParaSubir, UploadCheck } from '../../api/uploads'
 import type { UploadJob } from '../../types/api'
@@ -31,7 +32,7 @@ export function MarcoPaso({ pie, finPie, children }: {
 // Shown in place of a table whose data isn't loaded yet, so a slow fetch (e.g.
 // mkvmerge/MediaInfo reading a real file over a remote mount) never looks like
 // the UI has frozen — always show a spinner instead of a blank area.
-export function TableLoadingSpinner({ label = 'Cargando…' }: { label?: string }) {
+export function TableLoadingSpinner({ label = t('Cargando…') }: { label?: string }) {
   return (
     <div className="asist-cargando">
       <span className="spinner asist-spinner-24" />
@@ -65,8 +66,8 @@ export function BotonArreglo({ arreglo, de, disabled, onIr }: {
   if (!arreglo) return null
   return (
     <button type="button" className="btn btn-secondary btn-sm asist-check-ir" disabled={disabled} onClick={() => onIr(arreglo)}
-      aria-label={de ? `Ir a ${arreglo.nombre} de ${de}` : undefined}>
-      Ir a {arreglo.nombre}
+      aria-label={de ? t('Ir a {name} de {item}', { name: arreglo.nombre, item: de }) : undefined}>
+      {t('Ir a {name}', { name: arreglo.nombre })}
     </button>
   )
 }
@@ -78,7 +79,7 @@ export function VeredictoPie({ texto, clase, anterior }: { texto: string; clase:
     <div role="status" className={`asist-pie-estado ${clase}${anterior ? ' asist-anterior' : ''}`}>
       {anterior
         ? <><span className="spinner asist-spinner-12" aria-hidden="true" /> <span aria-hidden="true">{texto}</span>
-          <span className="solo-lector">Comprobando de nuevo…</span></>
+          <span className="solo-lector">{t('Comprobando de nuevo…')}</span></>
         : texto}
     </div>
   )
@@ -89,7 +90,7 @@ export function ResultadoAnterior({ anterior, children }: { anterior: boolean; c
   if (!anterior) return <>{children}</>
   return (
     <div className="asist-anterior">
-      <span className="solo-lector">Resultado anterior, se está comprobando de nuevo:</span>
+      <span className="solo-lector">{t('Resultado anterior, se está comprobando de nuevo:')}</span>
       {children}
     </div>
   )
@@ -135,7 +136,7 @@ export function DatosDerivados({ datos }: { datos: DatoDerivado[] }) {
 export function GeneratingHint() {
   return (
     <span className="asist-generando">
-      <span className="spinner asist-spinner-12" /> Generando…
+      <span className="spinner asist-spinner-12" /> {t('Generando…')}
     </span>
   )
 }
@@ -148,15 +149,15 @@ export function BotonComparacionSource({ comparison, representativo, onClick }: 
   representativo?: boolean
   onClick: () => void
 }) {
-  const deQuien = representativo ? ' (capítulo representativo)' : ''
+  const deQuien = representativo ? t(' (capítulo representativo)') : ''
   return (
     <Tooltip content={comparison.agree
-      ? `Nombre, Radarr/Sonarr y MediaInfo coinciden en el source${deQuien}. Clic para ver el detalle.`
-      : `El source no coincide entre el nombre del archivo, Radarr/Sonarr y MediaInfo${deQuien}. Clic para comparar.`}>
+      ? t('Nombre, Radarr/Sonarr y MediaInfo coinciden en el source{who}. Clic para ver el detalle.', { who: deQuien })
+      : t('El source no coincide entre el nombre del archivo, Radarr/Sonarr y MediaInfo{who}. Clic para comparar.', { who: deQuien })}>
       <button
         type="button"
         onClick={onClick}
-        aria-label="Comparar el source: nombre del archivo, Radarr/Sonarr y MediaInfo"
+        aria-label={t('Comparar el source: nombre del archivo, Radarr/Sonarr y MediaInfo')}
         className="asist-boton-source"
       >
         <span
@@ -183,8 +184,8 @@ export function AvisoSubidaExistente({ job, bloquea }: { job: UploadJob | null; 
     <div className={bloquea ? 'asist-aviso-existente asist-aviso-bloquea' : 'asist-aviso-existente'}>
       <span>
         {bloquea
-          ? `Ya hay una subida en curso para este contenido (${statusLabel(job.status)}). Espera a que termine o cancélala antes de continuar.`
-          : `Ya existe este contenido (${statusLabel(job.status)}) en Subidas. Si continúas, esta nueva subida se encadenará a su historial.`}
+          ? t('Ya hay una subida en curso para este contenido ({status}). Espera a que termine o cancélala antes de continuar.', { status: statusLabel(job.status) })
+          : t('Ya existe este contenido ({status}) en Subidas. Si continúas, esta nueva subida se encadenará a su historial.', { status: statusLabel(job.status) })}
       </span>
     </div>
   )
@@ -200,9 +201,9 @@ export function CampoTag({ value, opciones, onChange }: {
   return (
     <label htmlFor={`${idCampo}-tag`}><FieldLabel label="Tag" info={FIELD_INFO.tag} />
       <select id={`${idCampo}-tag`} className="form-input form-select" value={value || ''} onChange={e => onChange(e.target.value)}>
-        <option value="">Sin Tag</option>
-        {opciones.map(t => (
-          <option key={t} value={t}>{t}</option>
+        <option value="">{t('Sin Tag')}</option>
+        {opciones.map(o => (
+          <option key={o} value={o}>{o}</option>
         ))}
       </select>
     </label>
@@ -218,11 +219,11 @@ export function CasillasTrackers({ trackers, elegidos, onElegir, disabled }: {
 }) {
   return (
     <span className="asist-marcas">
-      {trackers.map(t => (
-        <label key={t.id} className="asist-casilla">
-          <input type="checkbox" checked={elegidos.includes(t.id)} disabled={disabled}
-            onChange={e => onElegir(t.id, e.target.checked)} />
-          {t.nombre}
+      {trackers.map(tr => (
+        <label key={tr.id} className="asist-casilla">
+          <input type="checkbox" checked={elegidos.includes(tr.id)} disabled={disabled}
+            onChange={e => onElegir(tr.id, e.target.checked)} />
+          {tr.nombre}
         </label>
       ))}
     </span>
