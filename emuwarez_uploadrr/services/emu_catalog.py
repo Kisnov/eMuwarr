@@ -30,7 +30,7 @@ from ..integrations.base import IntegrationError, texto_de_error
 from .tasks import start_task, finish_task
 from .upload_states import ACTIVE_JOB_STATUSES
 from .eventos import EVENTO_SYNC_EMPEZADA, EVENTO_SYNC_TERMINADA, publicar
-from .trackers import EMU, ENGLISH_RULES, TRACKERS, Tracker, tiene_clave
+from .trackers import EMU, EMU_RULES, SPANISH_RULES, TRACKERS, Tracker, tiene_clave
 from .settings import ajuste_de_tracker
 from .emu_format import format_hdr, has_castellano
 
@@ -775,8 +775,8 @@ def conclusion_duplicados(matches: list[dict], tracker: Tracker = EMU) -> Option
 
     if any(m.get("pack") for m in matches):
         return dicho("duplicado", "igual", "Ya está el pack de la temporada: un capítulo suelto no se puede subir.")
-    # Castilian audio is no improvement on an English-speaking tracker.
-    if tracker.language_rules != ENGLISH_RULES and all(m["aporta_audio"] for m in matches):
+    # Castilian audio is an improvement only where Castilian is what the tracker asks for (not English or Latin ones).
+    if tracker.language_rules in (EMU_RULES, SPANISH_RULES) and all(m["aporta_audio"] for m in matches):
         aunque = f", aunque tu copia empeora {peor} de lo que hay" if peor else ""
         return dicho("trump", "mejor", f"Aportas audio ESP que no tiene ninguno{aunque}: puede ser un trump. "
                                        "Revisa las reglas de trumps antes de subir.")

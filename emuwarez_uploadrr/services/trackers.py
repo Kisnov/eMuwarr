@@ -20,7 +20,7 @@ class Tracker:
     prefijo_ajustes: str  # espacio de nombres de sus ajustes: `emu` → emu.api_key, emu.username…
     uploadrr: str         # su nombre en Uploadrr: `-tk`, TRACKERS.<uploadrr> y src/trackers/<uploadrr>.py
     hosts_imagen: tuple[str, ...] = ()  # los `allowed_imghosts` de su clase en Uploadrr; vacío: cualquiera
-    # Which language rules apply (services/reglas_tracker.py): EMU_RULES, SPANISH_RULES or ENGLISH_RULES.
+    # Which language rules apply (services/reglas_tracker.py): EMU_RULES, SPANISH_RULES, ENGLISH_RULES or LATIN_RULES.
     language_rules: str = "spanish"
     accepts_catalan: bool = False  # Catalan (or Valencian) audio is enough, without Castilian
     latino_category: bool = False  # Latin American Spanish without Castilian goes to its own categories (`latino`)
@@ -33,7 +33,7 @@ class Tracker:
         return f"{self.prefijo_ajustes}.{nombre}"
 
 
-EMU_RULES, SPANISH_RULES, ENGLISH_RULES = "emu", "spanish", "english"
+EMU_RULES, SPANISH_RULES, ENGLISH_RULES, LATIN_RULES = "emu", "spanish", "english", "latin"
 NAMING_EMU, NAMING_UPLOADRR = "emu", "uploadrr"
 
 EMU = Tracker(id="emu", nombre="eMuwarez", url=EMU_BASE_URL, plataforma="unit3d", prefijo_ajustes="emu",
@@ -44,7 +44,10 @@ NOBS = Tracker(id="nobs", nombre="N.O.B.S", url="https://nobs.rawsmoke.net", pla
 MNV = Tracker(id="mnv", nombre="Milnueve", url="https://tracker.milnueve.cc", plataforma="unit3d",
               prefijo_ajustes="mnv", uploadrr="MNV", accepts_catalan=True, latino_category=True)
 
-TRACKERS: dict[str, Tracker] = {t.id: t for t in (EMU, NOBS, MNV)}
+LT = Tracker(id="lt", nombre="Lat-Team", url="https://lat-team.com", plataforma="unit3d", prefijo_ajustes="lt",
+             uploadrr="LT", language_rules=LATIN_RULES, naming=NAMING_UPLOADRR)
+
+TRACKERS: dict[str, Tracker] = {t.id: t for t in (EMU, NOBS, MNV, LT)}
 
 # El de las filas de antes de que hubiera varios, y el de toda llamada que aún no dice cuál.
 POR_DEFECTO = EMU.id
@@ -86,5 +89,5 @@ def motivo_para_no_subir(conn, tracker_id: str) -> str | None:
     return None
 
 
-__all__ = ["Tracker", "EMU_RULES", "SPANISH_RULES", "ENGLISH_RULES", "NAMING_EMU", "NAMING_UPLOADRR", "EMU", "NOBS", "MNV", "TRACKERS", "POR_DEFECTO", "obtener", "tiene_clave", "para_subir",
+__all__ = ["Tracker", "EMU_RULES", "SPANISH_RULES", "ENGLISH_RULES", "LATIN_RULES", "NAMING_EMU", "NAMING_UPLOADRR", "EMU", "NOBS", "MNV", "LT", "TRACKERS", "POR_DEFECTO", "obtener", "tiene_clave", "para_subir",
            "motivo_para_no_subir"]

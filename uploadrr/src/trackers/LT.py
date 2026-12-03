@@ -1,61 +1,69 @@
 from typing import Any, Dict
 
-from src.trackers.UNIT3D import Unit3d
+from src.trackers.unit3d_tabla import Unit3dConTabla
+
+_COMMENTARY = ("comment", "director", "review")
+# Spanish as MediaInfo writes it: the bare language, or a regional variant.
+_LATINO_REGIONS = ("419", "mx", "ar", "co", "cl", "pe", "ve", "uy", "ec", "bo", "py", "cr", "pa", "do", "gt", "hn",
+                   "ni", "sv", "pr", "cu", "us")
 
 
-class LT(Unit3d):
+def _is_spanish(track: Dict[str, Any]) -> bool:
+    lang = str(track.get("Language", "")).lower()
+    title = str(track.get("Title", "")).lower()
+    return (lang.split("-")[0] in ("es", "spa") or lang in ("spanish", "castilian")
+            or str(track.get("Language_String2", "")).lower() == "spanish" or "spanish" in title
+            or "latino" in title or "castellano" in title)
+
+
+def _is_latino(track: Dict[str, Any]) -> bool:
+    lang = str(track.get("Language", "")).lower()
+    title = str(track.get("Title", "")).lower()
+    region = lang.split("-", 1)[1] if "-" in lang else ""
+    return "latino" in title or "latin" in title or region in _LATINO_REGIONS
+
+
+def _is_castilian(track: Dict[str, Any]) -> bool:
+    return _is_spanish(track) and not _is_latino(track)
+
+
+class LT(Unit3dConTabla):
+    """Lat-Team. Ids de data/trackers/LT.json. Its name is Uploadrr's, with [SUBS] or [CAST] before the group tag."""
+
     tracker = "LT"
     source_flag = 'Lat-Team "Poder Latino"'
     domain = "https://lat-team.com"
+    comentario_torrent = "Torrent descargado de Lat-Team."
     allowed_imghosts = []
-    banned_groups = [""]
+    banned_groups = ["EVO", "BTM", "ZAX"]
 
-    async def get_cat_id(self, meta: Dict[str, Any]) -> str:
-        category_name = meta["category"]
-        anime = meta.get("anime", False)
-        overview = meta.get("overview", "")
-        keywords = meta.get("keywords", "")
-        keyword_list = [k.strip() for k in keywords.lower().split(",")]
-        category_id = {"MOVIE": "1", "TV": "2"}.get(category_name, "0")
-        if category_name == "TV":
-            if anime:
-                category_id = "5"
-            elif "telenovela" in overview.lower() or "telenovela" in keyword_list:
-                category_id = "8"
+    def language_tag(self, meta: Dict[str, Any]) -> str:
+        """" [SUBS]" when Spanish is only subtitles, " [CAST]" when the dub is Castilian, "" for a Latino dub, a
+        Spanish original or no Spanish at all (Lat-Team's «Titulo Torrent» wiki)."""
+        if str(meta.get("original_language", "")).lower() in ("es", "spa"):
+            return ""
+        tracks = (meta.get("mediainfo") or {}).get("media", {}).get("track", [])
+        audio = [t for t in tracks if str(t.get("StreamKind_String", t.get("@type", ""))).lower() == "audio"
+                 and not any(w in str(t.get("Title", "")).lower() for w in _COMMENTARY)]
+        text = [t for t in tracks if str(t.get("StreamKind_String", t.get("@type", ""))).lower() in ("text", "subtitle")]
+        if any(_is_latino(t) for t in audio):
+            return ""
+        if any(_is_castilian(t) for t in audio):
+            return " [CAST]"
+        if any(_is_spanish(t) for t in text):
+            return " [SUBS]"
+        return ""
+
+    def edit_name(self, meta: Dict[str, Any]) -> str:
+        name = meta["name"]
+        aka = meta.get("aka", "")
+        if aka:
+            name = name.replace(aka, "").replace("  ", " ")
+        tag = "" if meta.get("no_tag") else meta.get("tag", "")
+        marca = self.language_tag(meta)
+        if marca:
+            if tag and name.endswith(tag):
+                name = name[:-len(tag)] + marca + tag
             else:
-                category_id = "2"
-        return category_id
-
-    def get_subs_or_cast(self, meta: Dict[str, Any]) -> str:
-        media_info = meta.get("mediainfo")
-        is_disc = meta.get("is_disc", False)
-        imdb_info = meta.get("imdb_info", {})
-
-        if is_disc:
-            if is_disc == "BDMV":
-                disc = meta["discs"][0]
-                subtitles = disc["bdinfo"].get("subtitles", [])
-                if "spanish" in [s.lower() for s in subtitles]:
-                    return " [SUBS]"
-            return ""
-        else:
-            if not media_info or "media" not in media_info:
-                return ""
-            audio_tracks = [track for track in media_info["media"]["track"] if track.get("StreamKind_String", "").lower() == "audio"]
-            text_tracks = [track for track in media_info["media"]["track"] if track.get("StreamKind_String", "").lower() == "text"]
-            for track in audio_tracks:
-                lang = track.get("Language", "")
-                lang_string2 = track.get("Language_String2", "").lower()
-                title = track.get("Title", "").lower()
-                if not any(title.find(word) != -1 for word in ["comment", "director", "review"]):
-                    if lang.lower() in ("es", "spa", "spanish") or lang_string2 == "spanish" or "spanish" in title:
-                        return " [LATINO]"
-            for track in text_tracks:
-                lang = track.get("Language", "")
-                lang_string2 = track.get("Language_String2", "").lower()
-                title = track.get("Title", "").lower()
-                if lang.lower() in ("es", "spa", "spanish") or lang_string2 == "spanish" or "spanish" in title:
-                    return " [SUBS]"
-            if imdb_info.get("language", "").lower() in ("spanish", "es", "spa"):
-                return " [LATINO]"
-            return ""
+                name += marca
+        return name.strip()[:255]

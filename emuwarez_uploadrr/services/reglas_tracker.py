@@ -16,6 +16,9 @@ The rules are data of each tracker (`Tracker.language_rules` and its flags in se
   Catalan» es una categoría de series (pide temporada y capítulo) y por ahora las películas solo en catalán no se suben.
 - English-speaking (`english`): the original language is English and the file keeps that English audio (a dub into
   English is not enough). Castilian or any other track may come along.
+- Latin (`latin`, Lat-Team): the original-language audio plus the Latino dub. Without a Latino dub, Spanish subtitles
+  (the name gets [SUBS]) or, only when no Latino dub exists, a Castilian dub ([CAST]); the app cannot know that, so it
+  warns in the reason. A Spanish-language original passes on its own.
 
 El castellano se pide en las dos guías cuando existe el doblaje, pero la app no puede saber si existe: no bloquea por
 eso. Lo que no tiene diálogo (todo el audio en `zxx`, como Flow) no tiene nada que doblar y pasa en todos. Pura: no lee
@@ -29,7 +32,7 @@ import sqlite3
 from typing import NamedTuple, Optional
 
 from .emu_format import _split_languages, format_language, has_castellano, solo_sin_dialogo
-from .trackers import EMU, EMU_RULES, ENGLISH_RULES, obtener
+from .trackers import EMU, EMU_RULES, ENGLISH_RULES, LATIN_RULES, obtener
 
 # Las que entiende `--variante` de Uploadrr (uploadrr/src/args.py).
 VARIANTES = ("anime", "latino", "anime_catalan")
@@ -151,6 +154,39 @@ def _english_rules(tracker, item: dict, anime: bool) -> Reglas:
     return Reglas(True, "Audio original en inglés.", "anime" if anime else None)
 
 
+def _latin_rules(tracker, item: dict, anime: bool) -> Reglas:
+    audio_langs = item.get("audio_languages")
+    sub_langs = item.get("subtitle_languages")
+    original = item.get("original_language")
+    variante = "anime" if anime else None
+    code = format_language(original or "")
+    if code in (None, "UNK"):
+        # Unknown blocks, as with the audio. Radarr/Sonarr give it at each library sync; a folder instance never does.
+        return Reglas(False, (
+            f"{tracker.nombre} pide el audio original y no se sabe el idioma original de esta ficha "
+            "(lo da Radarr/Sonarr al sincronizar la biblioteca)."), None)
+    audio = _split_languages(audio_langs)
+    if code in ("ESP", "LAT"):
+        return Reglas(True, "Producción en español.", variante)
+    if code not in audio:
+        return Reglas(False, (
+            f"{tracker.nombre} pide el audio original ({original}), y el audio ({_short_langs(audio_langs)}) no lo "
+            "lleva."), None)
+    if "LAT" in audio:
+        return Reglas(True, "Audio original y doblaje latino.", variante)
+    subs = _split_languages(sub_langs)
+    if "ESP" in subs or "LAT" in subs:
+        return Reglas(True, "Audio original sin doblaje latino, con subtítulos en español: va con [SUBS].", variante)
+    if "ESP" in audio:
+        return Reglas(True, (
+            "Audio original con doblaje en castellano y sin latino: va con [CAST], y Lat-Team solo lo acepta si no "
+            "existe el doblaje latino (la app no puede saberlo)."), variante)
+    return Reglas(False, (
+        f"{tracker.nombre} pide el doblaje latino o, si no, subtítulos en español: el audio "
+        f"({_short_langs(audio_langs)}) no lo lleva y los subtítulos ({_short_langs(sub_langs)}) no están en español."
+    ), None)
+
+
 def reglas_de(tracker_id: str, item: dict, *, anime: bool = False) -> Reglas:
     """Si `item` (una fila de library_items, con sus `audio_languages` / `subtitle_languages`) se puede subir a ese
     tracker, por qué, y su variante de categoría. Un tracker desconocido es un ValueError (trackers.obtener)."""
@@ -162,6 +198,8 @@ def reglas_de(tracker_id: str, item: dict, *, anime: bool = False) -> Reglas:
         return _reglas_emu(item)
     if tracker.language_rules == ENGLISH_RULES:
         return _english_rules(tracker, item, anime)
+    if tracker.language_rules == LATIN_RULES:
+        return _latin_rules(tracker, item, anime)
     return _reglas_otro(tracker, item, anime)
 
 
