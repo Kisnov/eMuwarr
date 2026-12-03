@@ -17,7 +17,9 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
 - Docs-only changes and very simple fixes go straight to `dev` as a commit, no PR. Everything else: branch and
   PR. Group related changes: no PR per one-line fix. Open PRs as non-draft so CodeRabbit reviews them; its standing
   rules per path live in `.coderabbit.yaml`. Greptile (on trial until 2026-12-06) reviews each PR once, when it opens;
-  `.greptile/` points it at this file and `.coderabbit.yaml`, so the rules live in one place.
+  `.greptile/` points it at this file and `.coderabbit.yaml`, so the rules live in one place. Sourcery reviews each
+  PR when it opens and after each push (up to five), within a weekly budget; it reads this file and `SOURCERY.md`,
+  which points it at `.coderabbit.yaml`. Its settings live in its dashboard; reply to its threads like CodeRabbit's.
 - UI text is in Spanish (the users are Spanish speakers), and so are the README and docs. Code comments and commits
   may be in Spanish or English; most of the code is in Spanish, so Spanish keeps it consistent, but don't translate
   existing comments just to change their language. Conventional Commits with a one-line summary of the user-visible
