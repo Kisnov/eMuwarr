@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 # Reglas fijas del proyecto para las revisiones: lo que hasta ahora CodeRabbit solo aprendía de las respuestas.
-language: es-ES
+language: en-US
 tone_instructions: "Directo y breve. Prioriza fallos reales (comportamiento, pérdida de datos, seguridad) sobre estilo. No pidas comentarios largos ni guardas para casos imposibles."
 
 reviews:
@@ -20,8 +20,9 @@ reviews:
   path_instructions:
     - path: "**/*"
       instructions: |
-        - Textos de la interfaz en castellano (los usuarios hablan castellano). Comentarios de código y commits en
-          castellano o en inglés: no pidas traducirlos. Comentarios de una línea.
+        - Textos de la interfaz y títulos de PR en castellano (los usuarios hablan castellano). El código nuevo, sus
+          comentarios y los commits van en inglés; no pidas traducir lo que ya está en castellano (se renombra por
+          áreas, en PR aparte). Comentarios de una línea.
         - Un solo proceso de uvicorn: el bus de eventos (services/eventos.py) vive en memoria. `eventos.publicar` se
           llama desde el sitio que escribe el dato y nunca lanza.
         - Los ajustes solo se leen y escriben a través de services/settings.py o database.py; services/ no importa

@@ -17,8 +17,10 @@ fallo de seguridad no va en un issue: sigue [`SECURITY.md`](SECURITY.md). No peg
 
 ## Commits
 
-[Conventional Commits](https://www.conventionalcommits.org/es/) en una línea, en castellano, contando lo que cambia
-para quien usa la aplicación: `fix: la subida usa el enlace de la carpeta de subidas`. Un cambio por PR.
+[Conventional Commits](https://www.conventionalcommits.org/es/) en una línea, en inglés, contando lo que cambia
+para quien usa la aplicación: `fix: upload uses the uploads-folder link`. El título del PR va en castellano, porque
+sale tal cual en las notas de la versión. El código nuevo, sus comentarios y la descripción del PR, en inglés; la
+interfaz, en castellano. Un cambio por PR.
 
 ## Antes de abrir el PR
 

@@ -14,8 +14,8 @@ or report their errors unless they break an eMuwarez upload.
 
 ## Workflow
 
-- The eMuwarr workflow applies (root `CLAUDE.md`): base `dev`, branch and PR, Conventional Commits with a Spanish
-  summary. A change here and the app side of it go in the same PR.
+- The eMuwarr workflow applies (root `CLAUDE.md`): base `dev`, branch and PR, Conventional Commits in English,
+  PR titles in Spanish (they become the release notes). A change here and the app side of it go in the same PR.
 - Not in a GitHub fork network: nothing syncs from upstream. Pull a change from Codeberg only on purpose,
   by hand, and credit it in the commit.
 
