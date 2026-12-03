@@ -305,6 +305,12 @@ class Unit3d:
             http = f" (HTTP {response.status_code})" if response is not None else ""
             console.print(f"[red]Upload failed: {self.tracker} {eventos.SIN_RESPUESTA} tras {attempts} intentos{http}")
             return eventos.SIN_RESPUESTA
+        # Sin respuesta al último intento tras un 500 o un 429 en otro: un fallo de la subida, no un tracker caído.
+        if raw_url is None and response is None:
+            if not dudoso:
+                eventos.fase("envio", "hecha")
+            console.print(f"[red]Upload failed: {self.tracker} {eventos.SIN_RESPUESTA} al último de {attempts} intentos")
+            return False
 
         # `envio hecha`: el tracker contestó y ningún intento pudo entrar sin saberlo; con un sí, después de `subido`.
         if raw_url is None:

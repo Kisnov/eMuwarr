@@ -1058,6 +1058,19 @@ def test_un_tracker_caido_no_rechaza_la_subida(tracker, emu, upload_meta, tmp_pa
     assert _envio(emu, upload_meta, tmp_path)[:2] == (resultado, ["empieza"])
 
 
+def test_un_500_y_luego_sin_respuesta_es_un_fallo_de_la_subida(tracker, emu, upload_meta, tmp_path):
+    """Sin respuesta al último intento tras un 500: ni tracker caído ni un error al leer la respuesta que no hay."""
+    emu.timeout = httpx.Timeout(0.2)
+
+    def upload(query):
+        if len(tracker.calls("POST", UPLOAD)) > 1:
+            time.sleep(0.5)
+        return 500, b"error"
+
+    tracker.routes[("POST", UPLOAD)] = upload
+    assert _envio(emu, upload_meta, tmp_path)[:2] == (False, ["empieza"])
+
+
 def test_un_rechazo_tras_un_intento_sin_respuesta_deja_el_envio_abierto(tracker, emu, upload_meta, tmp_path):
     """El 403 no dice nada del primer POST, que pudo entrar."""
     emu.timeout = httpx.Timeout(0.2)
