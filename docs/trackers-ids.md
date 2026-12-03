@@ -121,3 +121,33 @@ Resumen de sus guías (las pasó Gabriel el 22/11; NOBS: [Normas](https://nobs.r
 - **Torrent:** NOBS pide usar el torrent que devuelve el tracker (con su entropía), no el propio, y no distribuirlo
   fuera. Milnueve: ningún requisito sobre el fichero; el nombre del `.torrent` con puntos es solo una convención.
 - **Seeding:** los dos con H&R de 96 h en 14 días (a partir del 50 % descargado); NOBS, ratio mínimo 0,4.
+
+# DarkPeers (DARK)
+
+Leído el 03/12/2026 de su formulario `/torrents/create` y de sus normas (`pages/1` §4, `pages/9`). UNIT3D; fila
+`dark` de `services/trackers.py`, `uploadrr/data/trackers/DARK.json`, clase `uploadrr/src/trackers/DARK.py`
+(`source_flag` «DarkPeers»). Reglas de idioma inglesas (`ENGLISH_RULES`) y nombre de Uploadrr (sin `-mt`): se sube a
+mano, con la clave puesta.
+
+| Categoría | Id | Token |
+|---|---:|---|
+| Movies (movie) | 1 | `movie` |
+| TV (tv) | 2 | `tv` |
+| Music, Games, Software, Assorted, Books | 3, 4, 5, 7, 8 | — |
+
+Tipos: 1 Full Disc (`disc`), 2 Remux, 3 Encode, 4 WEB-DL, 5 WEBRip, 6 HDTV (como NOBS); 7 MP3, 8 FLAC, 9 Windows,
+10 Console, 11 MAC, 14 Linux, 15 AudioBooks, 17 Comics, 18 eBooks solo con etiqueta (no se suben). Resoluciones: las
+mismas que NOBS (576i y 480i con id propio, sin 540p). Búsqueda de duplicados: resolución [[3, 4]], movie [1], tv [2].
+
+Normas del tracker:
+
+- Los releases conservan el nombre original; renombrarlos (re-tag) es motivo de ban.
+- Películas y series con audio en inglés o nórdico, o el original; sin él, subtítulos en inglés o nórdico.
+- Nada de trackers públicos ni de sitios DDL; entre 3 y 6 capturas; sin subtítulos incrustados; solo temporadas
+  sueltas o episodios.
+- Grupos prohibidos (`pages/9`), 70 en `Tracker.banned_groups`.
+
+Qué hace eMuwarr: aplica la regla de idioma inglesa, rechaza los grupos prohibidos (`reglas_tracker._motivo_del_tracker`)
+y los formatos sin tipo, y nombra con el de Uploadrr. Qué no: las excepciones de grupo (EVO vale solo para WEB-DL, y
+las remuxes automáticas de HDT) quedan fuera de la lista, así que esos dos se dejan pasar; tampoco mira las capturas, el
+nombre original del release ni los subtítulos incrustados. La guía de nombres (`wikis/13`) no se ha leído.

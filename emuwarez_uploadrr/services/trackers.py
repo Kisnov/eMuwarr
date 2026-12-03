@@ -48,7 +48,22 @@ NOBS = Tracker(id="nobs", nombre="N.O.B.S", url="https://nobs.rawsmoke.net", pla
 MNV = Tracker(id="mnv", nombre="Milnueve", url="https://tracker.milnueve.cc", plataforma="unit3d",
               prefijo_ajustes="mnv", uploadrr="MNV", accepts_catalan=True, latino_category=True)
 
-TRACKERS: dict[str, Tracker] = {t.id: t for t in (EMU, NOBS, MNV)}
+# English-speaking trackers (language_rules english, Uploadrr's own naming). Groups from its rules (pages/9); EVO (allowed for
+# WEB-DL only) and HDT (automated remuxes) are left out: the exceptions are not modelled.
+DARK = Tracker(id="dark", nombre="DarkPeers", url="https://darkpeers.org", plataforma="unit3d",
+               prefijo_ajustes="dark", uploadrr="DARK", language_rules=ENGLISH_RULES, naming=NAMING_UPLOADRR,
+               banned_groups=(
+    "ARCADE", "aXXo", "BANDOLEROS", "BlackTV", "BONE", "BRrip", "CM8", "CrEwSaDe", "CTFOH", "dAV1nci",
+    "DNL", "eranger2", "FaNGDiNG0", "FGT", "FiSTER", "flower", "GalaxyTV", "Goki", "H4XO", "HD2DVD",
+    "HDTime", "HorribleSubs", "iHYTECH", "ION10", "iPlanet", "KiNGDOM", "LAMA", "MeGusta", "mHD", "mSD",
+    "NaNi", "NhaNc3", "nHD", "nikt0", "nSD", "OFT", "PiTBULL", "PRODJi", "PSA", "RARBG", "Rifftrax",
+    "ROCKETRACCOON", "RTBYTES", "SANTi", "SARTRE", "SasukeducK", "SEEDSTER", "ShAaNiG", "SHOWTiME",
+    "Sicario", "STUTTERSHIT", "Subsplease", "SyncUp", "TAoE", "TGALAXY", "TGx", "TORRENTGALAXY", "ToVaR",
+    "Trix", "TSP", "TSPxL", "TWA", "TWASERiES", "ViSION", "VXT", "WAF", "WKS", "X0r", "XDMovies", "YIFY",
+    "YTS",
+               ))
+
+TRACKERS: dict[str, Tracker] = {t.id: t for t in (EMU, NOBS, MNV, DARK)}
 
 # El de las filas de antes de que hubiera varios, y el de toda llamada que aún no dice cuál.
 POR_DEFECTO = EMU.id
@@ -90,5 +105,5 @@ def motivo_para_no_subir(conn, tracker_id: str) -> str | None:
     return None
 
 
-__all__ = ["Tracker", "EMU_RULES", "SPANISH_RULES", "ENGLISH_RULES", "NAMING_EMU", "NAMING_UPLOADRR", "EMU", "NOBS", "MNV", "TRACKERS", "POR_DEFECTO", "obtener", "tiene_clave", "para_subir",
+__all__ = ["Tracker", "EMU_RULES", "SPANISH_RULES", "ENGLISH_RULES", "NAMING_EMU", "NAMING_UPLOADRR", "EMU", "NOBS", "MNV", "DARK", "TRACKERS", "POR_DEFECTO", "obtener", "tiene_clave", "para_subir",
            "motivo_para_no_subir"]
