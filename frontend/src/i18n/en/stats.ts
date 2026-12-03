@@ -158,4 +158,5 @@ export const stats: Record<string, string> = {
   '{name}: de {from} el {fromDate} a {to} el {toDate}; mínimo {min}, máximo {max}; {days}.': '{name}: from {from} on {fromDate} to {to} on {toDate}; minimum {min}, maximum {max}; {days}.',
   'Sin datos de qBittorrent': 'No qBittorrent data',
   '{label} · ratio {ratio}': '{label} · ratio {ratio}',
+  'Abrir en qBittorrent': 'Open in qBittorrent',
 }

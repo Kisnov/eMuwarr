@@ -46,7 +46,7 @@ function AccionesQbit({ job, url }: { job: UploadJob; url: string }) {
   return (
     <>
       <a className="btn btn-secondary btn-sm dsub-sin-subrayado" href={url} target="_blank" rel="noopener noreferrer">
-        <ExternalLinkButtonIcon /> Abrir en qBittorrent
+        <ExternalLinkButtonIcon /> {t('Abrir en qBittorrent')}
       </a>
       {nombre && (
         <button type="button" className="btn btn-secondary btn-sm" aria-live="polite" title={t('Copia el nombre del torrent para buscarlo en qBittorrent')}

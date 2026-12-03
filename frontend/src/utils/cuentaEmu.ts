@@ -1,4 +1,5 @@
 import { EMU_URL } from '../constants/emu'
+import { language } from '../i18n'
 
 // Las páginas de tu cuenta en eMuwarez, u otro UNIT3D en `base` (rutas de UNIT3D). Mensajes y
 // notificaciones no están en la API: de ellos solo se puede dar el enlace.
@@ -17,7 +18,7 @@ export function ratioBajo(ratio: string | null): boolean {
   return ratio != null && Number(ratio) < 1
 }
 
-// UNIT3D escribe "1.23 TiB" y "4.1"; en la app la coma es el decimal.
+// UNIT3D escribe "1.23 TiB" y "4.1"; en la app la coma es el decimal. English keeps the point.
 export function decimalEs(valor: string): string {
-  return valor.replace(/(\d)\.(\d)/, '$1,$2')
+  return language() === 'en' ? valor : valor.replace(/(\d)\.(\d)/, '$1,$2')
 }
