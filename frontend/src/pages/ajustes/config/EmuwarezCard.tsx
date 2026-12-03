@@ -5,13 +5,13 @@ import { ServiceIcon } from '../../../components/ServiceIcon'
 import { IconoCerrar } from '../../../components/Iconos'
 import { InfoIcon } from '../../../components/InfoIcon'
 import { emuTestCooldownSeconds } from '../../../utils/integrationResult'
-import { Campo, EstadoSecreto, ResultadoPrueba } from '../Campo'
+import { Campo, EstadoSecreto, Interruptor, ResultadoPrueba } from '../Campo'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
 import { alternar, type ConfigForm } from './useConfigForm'
 
 export function EmuwarezCard({ form }: { form: ConfigForm }) {
   const {
-    settings, newEmuKey, setNewEmuKey, emuUsername, setEmuUsername, tags, setTags, nuevoTag, setNuevoTag, borrador,
+    settings, newEmuKey, setNewEmuKey, emuUsername, setEmuUsername, tags, setTags, sinGrupo, setSinGrupo, nuevoTag, setNuevoTag, borrador,
     gruposPR, setGruposPR, gruposAnon, setGruposAnon,
   } = form
   const [testingEmu, setTestingEmu] = useState(false)
@@ -129,6 +129,7 @@ export function EmuwarezCard({ form }: { form: ConfigForm }) {
                 placeholder="Añadir otro grupo" />
               <button type="button" className="btn btn-secondary btn-sm" onClick={anadirTag} disabled={!nuevoTag.trim()}>Añadir</button>
             </div>
+            <Interruptor etiqueta="Subir sin grupo si el archivo no tiene release group" info={<InfoIcon text="Cuando los archivos no traen un grupo de release, se suben sin tag en vez de con el primer grupo de la lista. Un tag elegido a mano en el asistente se respeta. Desactivado, se usa el grupo por defecto." />} marcado={sinGrupo} onCambio={setSinGrupo} />
           </>
         )}
       </Campo>

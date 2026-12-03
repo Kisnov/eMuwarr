@@ -353,10 +353,19 @@ def _get_release_tag(conn=None) -> str:
 
 def tag_por_defecto(grupos, conn=None) -> str:
     """El grupo de release que comparten los archivos (la columna Grupo de
-    Biblioteca) o, si no tienen uno solo, el tag de Ajustes."""
+    Biblioteca) o, si no tienen uno solo, el tag de Ajustes (o ninguno, con «Subir sin grupo»)."""
     distintos = {(g or "").strip() for g in grupos}
     if len(distintos) == 1 and "" not in distintos:
         return distintos.pop()
+    from .settings import leer_ajuste
+    own = conn is None
+    _conn = conn or connect()
+    try:
+        if leer_ajuste(_conn, "upload_sin_grupo"):
+            return ""
+    finally:
+        if own:
+            _conn.close()
     return _get_release_tag(conn=conn)
 
 

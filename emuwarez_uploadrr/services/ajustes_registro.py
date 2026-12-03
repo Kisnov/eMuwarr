@@ -83,6 +83,7 @@ MODOS_AVISO_LOTE = (AVISO_LOTE_POR_SUBIDA, AVISO_LOTE_POR_LOTE)
 _REGISTRO: tuple[Ajuste, ...] = (
     # Subida
     Ajuste("default_release_tag", "default_release_tag", STR, "EMUWAREZ"),
+    Ajuste("upload_sin_grupo", "upload.sin_grupo", BOOL, False),
     Ajuste("tmdb_watch_region", "tmdb_watch_region", STR, "ES"),
     Ajuste("tmdb_localize_series_titles", "tmdb.localize_series_titles", BOOL, True),
     Ajuste("emu_username", "emu.username", STR),

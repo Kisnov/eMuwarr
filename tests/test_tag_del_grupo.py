@@ -112,3 +112,24 @@ def test_el_asistente_propone_el_grupo_de_la_pelicula(client, auth_headers, tmp_
         resp = client.get(f"/api/library/{item_id}/nomenclature/fields", headers=auth_headers)
     assert resp.status_code == 200, resp.text
     assert resp.json()["fields"]["tag"] == "FLUX"
+
+
+def test_subir_sin_grupo_no_pone_el_tag_de_ajustes(isolated_db):
+    from emuwarez_uploadrr.services.settings import escribir_ajuste
+    conn = _open(isolated_db)
+    escribir_ajuste(conn, "upload_sin_grupo", True)
+    assert tag_por_defecto([None], conn=conn) == ""
+    assert tag_por_defecto(["Loco87", "Okeda"], conn=conn) == ""
+    # Un grupo real se respeta.
+    assert tag_por_defecto(["Loco87", "Loco87"], conn=conn) == "Loco87"
+
+
+def test_un_pack_sin_grupo_va_sin_tag_si_se_pide(isolated_db, tmp_path):
+    from emuwarez_uploadrr.services.settings import escribir_ajuste
+    conn = _open(isolated_db)
+    escribir_ajuste(conn, "upload_sin_grupo", True)
+    plan = build_season_pack_plan(_pack(conn, tmp_path, [None, None]), conn=conn)
+    assert plan["status"] == "valid", plan["errors"]
+    assert not plan["release_tag"]
+    assert "EMUWAREZ" not in plan["season_pack_title"]
+    assert not any("EMUWAREZ" in e["proposed_filename"] for e in plan["episodes"])
