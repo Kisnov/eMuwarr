@@ -1,6 +1,7 @@
 import type { RequestSyncStatusResponse } from '../types/api'
 import { Tooltip } from './Tooltip'
 import { RetryButtonIcon } from './DetailCard'
+import { locale } from '../i18n'
 
 // Shared by RequestsPage and the Dashboard's "Peticiones eMuwarez" sync
 // button — both surface the same 1h eMuwarez request-sync throttle
@@ -26,7 +27,7 @@ export function SyncInfo({ syncStatus, onSync, syncing, blocked = false, label =
     <div className="sync-info">
       {last_sync_at && (
         <span className="sync-info__last">
-          Última sync: {new Date(last_sync_at).toLocaleString('es-ES')}
+          Última sync: {new Date(last_sync_at).toLocaleString(locale())}
         </span>
       )}
       {!can_sync && (

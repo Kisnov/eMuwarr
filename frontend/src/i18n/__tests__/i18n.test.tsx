@@ -1,0 +1,106 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { EN_PARTS } from '../en'
+
+const SOURCES = import.meta.glob<string>(['../../**/*.{ts,tsx}', '!../../**/__tests__/**', '!../../i18n/**'], {
+  query: '?raw', import: 'default', eager: true,
+})
+
+type Call = { file: string; key: string | null }
+
+function unescape(s: string): string {
+  return s.replace(/\\(u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|.)/g, (_, e: string) => {
+    if (e.startsWith('u')) return String.fromCodePoint(parseInt(e.replace(/[u{}]/g, ''), 16))
+    return ({ n: '\n', t: '\t' } as Record<string, string>)[e] ?? e
+  })
+}
+
+// Every `t(` / `tj(` call; `key` is null when the first argument is not a plain string literal.
+function calls(file: string, src: string): Call[] {
+  const found: Call[] = []
+  const re = /(?<![\w.$])tj?\(\s*/g
+  for (let m = re.exec(src); m; m = re.exec(src)) {
+    let i = m.index + m[0].length
+    const quote = src[i]
+    let key: string | null = null
+    if (quote === "'" || quote === '"' || quote === '`') {
+      let j = i + 1
+      while (j < src.length && src[j] !== quote) j += src[j] === '\\' ? 2 : 1
+      const raw = src.slice(i + 1, j)
+      i = j + 1
+      while (/\s/.test(src[i])) i++
+      if ((src[i] === ',' || src[i] === ')') && !(quote === '`' && raw.includes('${'))) key = unescape(raw)
+    }
+    found.push({ file, key })
+  }
+  return found
+}
+
+const ALL = Object.entries(SOURCES).flatMap(([file, src]) => calls(file, src))
+
+describe('English dictionary', () => {
+  it('every t() and tj() takes a string literal', () => {
+    expect(ALL.filter(c => c.key === null).map(c => c.file)).toEqual([])
+  })
+
+  it('every key has an English entry', () => {
+    const en = Object.assign({}, ...Object.values(EN_PARTS)) as Record<string, string>
+    const missing = [...new Set(ALL.map(c => c.key!).filter(k => !(k in en)))]
+    expect(missing).toEqual([])
+  })
+
+  it('every entry is still used', () => {
+    const used = new Set(ALL.map(c => c.key))
+    const stale = Object.values(EN_PARTS).flatMap(Object.keys).filter(k => !used.has(k))
+    expect(stale).toEqual([])
+  })
+
+  it('a key lives in one area file only', () => {
+    const seen = Object.values(EN_PARTS).flatMap(Object.keys)
+    expect(seen.filter((k, i) => seen.indexOf(k) !== i)).toEqual([])
+  })
+
+  it('English keeps the same placeholders', () => {
+    const names = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join()
+    const wrong = Object.values(EN_PARTS).flatMap(Object.entries).filter(([es, en]) => names(es) !== names(en))
+    expect(wrong).toEqual([])
+  })
+})
+
+describe('t()', () => {
+  afterEach(() => {
+    localStorage.clear()
+    vi.resetModules()
+  })
+
+  it('Spanish by default: the key itself, with placeholders filled', async () => {
+    const { t, language, locale } = await import('..')
+    expect(language()).toBe('es')
+    expect(locale()).toBe('es-ES')
+    expect(t('Hola {nombre}', { nombre: 'Ana' })).toBe('Hola Ana')
+    expect(t('Hola {nombre}')).toBe('Hola {nombre}')
+  })
+
+  it('tj() puts elements in the sentence', async () => {
+    const { tj } = await import('..')
+    const { renderToStaticMarkup } = await import('react-dom/server')
+    expect(renderToStaticMarkup(tj('Pulsa {boton} y sigue', { boton: <b>Guardar</b> }))).toBe('Pulsa <b>Guardar</b> y sigue')
+  })
+
+  it('English from the cached setting, falling back to Spanish', async () => {
+    localStorage.setItem('emuwarr.language', 'en')
+    const { t, locale } = await import('..')
+    const [es, en] = Object.entries(Object.assign({}, ...Object.values(EN_PARTS)) as Record<string, string>)[0]
+    expect(t(es)).toBe(en)
+    expect(t('Sin traducir')).toBe('Sin traducir')
+    expect(locale()).toBe('en-GB')
+  })
+
+  it('a different server language asks for a reload once', async () => {
+    const { adoptLanguage } = await import('..')
+    expect(adoptLanguage('es')).toBe(false)
+    expect(adoptLanguage(undefined)).toBe(false)
+    expect(adoptLanguage('en')).toBe(true)
+    expect(localStorage.getItem('emuwarr.language')).toBe('en')
+  })
+})

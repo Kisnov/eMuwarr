@@ -6,6 +6,7 @@ import { isValidHttpUrl, isValidPublicUrl } from '../../../utils/validation'
 import { MODO_PISTAS_POR_DEFECTO, normalizarModo, type ModoPistas } from '../../../utils/modoPistas'
 import { useSettingsMessageAdapter } from '../mensajes'
 import { enfocarPrimerError } from '../Campo'
+import { adoptLanguage, language, type Language } from '../../../i18n'
 
 // El estado del formulario de la pestaña Configuración, compartido por todas sus tarjetas: se carga, se
 // compara con lo cargado para saber cuántos campos han cambiado y se guarda de una vez desde la barra de
@@ -15,13 +16,13 @@ import { enfocarPrimerError } from '../Campo'
 function configSignature(v: {
   tags: string[]; gruposPR: string[]; gruposAnon: string[]; providerOrder: string[]; region: string
   emuUsername: string; ignoreSpecials: boolean; sourceEngine: boolean; addLogo: boolean; capturasPorCapitulo: boolean; plantillaDescripcion: string; modoDePistas: ModoPistas; sinCopiasReflink: boolean; sincronizarAlVolver: boolean
-  recentLimit: number; uploadMaxConcurrent: number; qbitUrl: string; qbitPublicUrl: string; qbitTag: string; qbitUser: string
+  recentLimit: number; uiLanguage: Language; uploadMaxConcurrent: number; qbitUrl: string; qbitPublicUrl: string; qbitTag: string; qbitUser: string
   imgEnabled: string[]; allowedRoots: string; marcasTrackers: Record<string, MarcasTracker>
   newKey?: string; newEmuKey?: string; newNobsKey?: string; newMnvKey?: string; quitarNobs?: boolean; quitarMnv?: boolean; qbitPass?: string; qbitQui?: string; quitarQui?: boolean; quitarQbitPass?: boolean
 }): Record<string, string> {
   const campos: Record<string, unknown> = {
     tags: v.tags, gruposPR: v.gruposPR, gruposAnon: v.gruposAnon, providerOrder: v.providerOrder, region: v.region, emuUsername: v.emuUsername,
-    ignoreSpecials: v.ignoreSpecials, sourceEngine: v.sourceEngine, addLogo: v.addLogo, capturasPorCapitulo: v.capturasPorCapitulo, plantillaDescripcion: v.plantillaDescripcion, modoDePistas: v.modoDePistas, sinCopiasReflink: v.sinCopiasReflink, sincronizarAlVolver: v.sincronizarAlVolver, recentLimit: v.recentLimit, uploadMaxConcurrent: v.uploadMaxConcurrent, qbitUrl: v.qbitUrl, qbitPublicUrl: v.qbitPublicUrl, qbitTag: v.qbitTag, qbitUser: v.qbitUser, imgEnabled: v.imgEnabled, allowedRoots: v.allowedRoots, marcasTrackers: v.marcasTrackers,
+    ignoreSpecials: v.ignoreSpecials, sourceEngine: v.sourceEngine, addLogo: v.addLogo, capturasPorCapitulo: v.capturasPorCapitulo, plantillaDescripcion: v.plantillaDescripcion, modoDePistas: v.modoDePistas, sinCopiasReflink: v.sinCopiasReflink, sincronizarAlVolver: v.sincronizarAlVolver, recentLimit: v.recentLimit, uiLanguage: v.uiLanguage, uploadMaxConcurrent: v.uploadMaxConcurrent, qbitUrl: v.qbitUrl, qbitPublicUrl: v.qbitPublicUrl, qbitTag: v.qbitTag, qbitUser: v.qbitUser, imgEnabled: v.imgEnabled, allowedRoots: v.allowedRoots, marcasTrackers: v.marcasTrackers,
     newKey: v.newKey ?? '', newEmuKey: v.newEmuKey ?? '', newNobsKey: v.newNobsKey ?? '', newMnvKey: v.newMnvKey ?? '', quitarNobs: v.quitarNobs ?? false, quitarMnv: v.quitarMnv ?? false, qbitPass: v.qbitPass ?? '', qbitQui: v.qbitQui ?? '', quitarQui: v.quitarQui ?? false, quitarQbitPass: v.quitarQbitPass ?? false,
   }
   return Object.fromEntries(Object.entries(campos).map(([k, x]) => [k, JSON.stringify(x)]))
@@ -104,6 +105,7 @@ export function useConfigForm() {
   // Sincronizar una instancia en cuanto vuelve a responder: activado por defecto.
   const [sincronizarAlVolver, setSincronizarAlVolver] = useState(true)
   const [recentLimit, setRecentLimit] = useState(100)
+  const [uiLanguage, setUiLanguage] = useState<Language>(language)
   const [uploadMaxConcurrent, setUploadMaxConcurrent] = useState(1)
   const [qbitUrl, setQbitUrl] = useState('')
   // Cómo abre el usuario la WebUI en su navegador (opcional): solo sirve para el enlace «Abrir en qBittorrent».
@@ -136,7 +138,7 @@ export function useConfigForm() {
   }]))
   const currentSig = configSignature({
     tags: tagsAGuardar, gruposPR: prAGuardar, gruposAnon: anonAGuardar, providerOrder, region, emuUsername,
-    ignoreSpecials, sourceEngine, addLogo, capturasPorCapitulo, plantillaDescripcion, modoDePistas, sinCopiasReflink, sincronizarAlVolver, recentLimit, uploadMaxConcurrent, qbitUrl, qbitPublicUrl, qbitTag, qbitUser, imgEnabled, allowedRoots, marcasTrackers: marcasAGuardar,
+    ignoreSpecials, sourceEngine, addLogo, capturasPorCapitulo, plantillaDescripcion, modoDePistas, sinCopiasReflink, sincronizarAlVolver, recentLimit, uiLanguage, uploadMaxConcurrent, qbitUrl, qbitPublicUrl, qbitTag, qbitUser, imgEnabled, allowedRoots, marcasTrackers: marcasAGuardar,
     newKey, newEmuKey, newNobsKey, newMnvKey, quitarNobs, quitarMnv, qbitPass, qbitQui, quitarQui, quitarQbitPass,
   })
   const cambios = baseline ? contarCambios(baseline, currentSig) : 0
@@ -172,6 +174,7 @@ export function useConfigForm() {
         setSinCopiasReflink(s.remux_no_reflink_copies ?? false)
         setSincronizarAlVolver(s.sincronizar_al_volver_instancia ?? true)
         setRecentLimit(s.recent_activity_limit ?? 100)
+        setUiLanguage(s.ui_language === 'en' ? 'en' : 'es')
         setUploadMaxConcurrent(s.upload_max_concurrent ?? 1)
         setQbitUrl(s.qbit_url ?? '')
         setQbitPublicUrl(s.qbit_public_url ?? '')
@@ -187,6 +190,7 @@ export function useConfigForm() {
           emuUsername: s.emu_username ?? '',
           ignoreSpecials: s.series_ignore_specials ?? true, sourceEngine: s.source_engine_enabled ?? false, addLogo: s.emu_add_logo ?? true, capturasPorCapitulo: s.emu_per_episode_screens ?? false, plantillaDescripcion: s.descripcion_plantilla ?? '', modoDePistas: normalizarModo(s.remux_track_mode), sinCopiasReflink: s.remux_no_reflink_copies ?? false, sincronizarAlVolver: s.sincronizar_al_volver_instancia ?? true,
           recentLimit: s.recent_activity_limit ?? 100,
+          uiLanguage: s.ui_language === 'en' ? 'en' : 'es',
           uploadMaxConcurrent: s.upload_max_concurrent ?? 1,
           qbitUrl: s.qbit_url ?? '', qbitPublicUrl: s.qbit_public_url ?? '', qbitTag: s.qbit_tag ?? '', qbitUser: s.qbit_username ?? '',
           imgEnabled: s.image_hosts_enabled ?? [],
@@ -262,6 +266,7 @@ export function useConfigForm() {
         remux_no_reflink_copies: sinCopiasReflink,
         sincronizar_al_volver_instancia: sincronizarAlVolver,
         recent_activity_limit: recentLimit,
+        ui_language: uiLanguage,
         upload_max_concurrent: uploadMaxConcurrent,
         qbit_url: qbitUrl.trim(),
         qbit_public_url: qbitPublicUrl.trim(),
@@ -302,6 +307,7 @@ export function useConfigForm() {
       setEmuUsername(updated.emu_username ?? '')
       setIgnoreSpecials(updated.series_ignore_specials ?? true)
       setRecentLimit(updated.recent_activity_limit ?? 100)
+      setUiLanguage(updated.ui_language === 'en' ? 'en' : 'es')
       setUploadMaxConcurrent(updated.upload_max_concurrent ?? 1)
       setQbitUrl(updated.qbit_url ?? '')
       setQbitPublicUrl(updated.qbit_public_url ?? '')
@@ -327,12 +333,15 @@ export function useConfigForm() {
         emuUsername: updated.emu_username ?? '',
         ignoreSpecials: updated.series_ignore_specials ?? true, sourceEngine: updated.source_engine_enabled ?? false, addLogo: updated.emu_add_logo ?? true, capturasPorCapitulo: updated.emu_per_episode_screens ?? false, plantillaDescripcion: updated.descripcion_plantilla ?? '', modoDePistas: normalizarModo(updated.remux_track_mode), sinCopiasReflink: updated.remux_no_reflink_copies ?? false, sincronizarAlVolver: updated.sincronizar_al_volver_instancia ?? true,
         recentLimit: updated.recent_activity_limit ?? 100,
+        uiLanguage: updated.ui_language === 'en' ? 'en' : 'es',
         uploadMaxConcurrent: updated.upload_max_concurrent ?? 1,
         qbitUrl: updated.qbit_url ?? '', qbitPublicUrl: updated.qbit_public_url ?? '', qbitTag: updated.qbit_tag ?? '', qbitUser: updated.qbit_username ?? '',
         imgEnabled: updated.image_hosts_enabled ?? [],
         allowedRoots: (updated.uploadrr_allowed_roots ?? []).join(', '),
         marcasTrackers: marcasTrackersDe(updated, updated.upload_tags?.length ? updated.upload_tags : [updated.default_release_tag]),
       }))
+      // A new language needs a reload: module-level texts were built in the old one.
+      if (adoptLanguage(updated.ui_language)) window.location.reload()
       setMsg({ ok: true, text: '✓ Configuración guardada' })
     } catch (e: unknown) {
       setMsg({ ok: false, text: `✗ ${e instanceof Error ? e.message : String(e)}` })
@@ -349,7 +358,7 @@ export function useConfigForm() {
     ignoreSpecials, setIgnoreSpecials, sourceEngine, setSourceEngine, addLogo, setAddLogo,
     capturasPorCapitulo, setCapturasPorCapitulo, plantillaDescripcion, setPlantillaDescripcion, modoDePistas, setModoDePistas,
     sinCopiasReflink, setSinCopiasReflink, sincronizarAlVolver, setSincronizarAlVolver, recentLimit, setRecentLimit,
-    uploadMaxConcurrent, setUploadMaxConcurrent,
+    uiLanguage, setUiLanguage, uploadMaxConcurrent, setUploadMaxConcurrent,
     qbitUrl, setQbitUrl, qbitPublicUrl, setQbitPublicUrl, qbitTag, setQbitTag, qbitUser, setQbitUser, qbitPass, setQbitPass,
     quitarQbitPass, setQuitarQbitPass, qbitQui, setQbitQui, quitarQui, setQuitarQui,
     imgEnabled, setImgEnabled, allowedRoots, setAllowedRoots,

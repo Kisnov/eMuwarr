@@ -6,6 +6,7 @@ import type { AporteRecomendacion, DashboardRecommendationItem } from '../api/da
 import type { DashboardSummaryResponse, UploadJob } from '../types/api'
 import { estadoCastellano } from './castellano'
 import { formatBytes, formatItemType, parseServerDate, timeAgo } from './format'
+import { locale } from '../i18n'
 
 const REC_GRUPO_PETICION = 1
 const REC_GRUPO_UNICO = 2
@@ -132,7 +133,7 @@ export function avisosDeAtencion(
   return avisos
 }
 
-const hora = (d: Date) => d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
+const hora = (d: Date) => d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
 
 /** «Última sincronización hace 12 min · próxima a las 11:25». */
 export function lineaSincronizacion(ultima: string | null, proxima: string | null, ahora = new Date()): string {
@@ -143,7 +144,7 @@ export function lineaSincronizacion(ultima: string | null, proxima: string | nul
     if (cuando <= ahora) partes.push('próxima en breve')
     else if (cuando.toDateString() === ahora.toDateString()) partes.push(`próxima a las ${hora(cuando)}`)
     else if (cuando.toDateString() === manana.toDateString()) partes.push(`próxima mañana a las ${hora(cuando)}`)
-    else partes.push(`próxima el ${cuando.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' })} a las ${hora(cuando)}`)
+    else partes.push(`próxima el ${cuando.toLocaleDateString(locale(), { day: '2-digit', month: '2-digit' })} a las ${hora(cuando)}`)
   }
   return partes.join(' · ')
 }

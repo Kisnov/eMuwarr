@@ -54,6 +54,7 @@ import { useSeleccionLote } from '../hooks/useSeleccionLote'
 import { entradaDePeticion, peticionSeleccionableEnLote, type EntradaLote } from '../utils/lote'
 import { desplazarAlContenedor } from '../utils/desplazar'
 import type { PreseleccionDePeticion } from '../components/asistente/useAsistente'
+import { locale } from '../i18n'
 
 // Fallback for "Consultar en eMuwarez" while we don't have the exact
 // per-request URL yet — points at the general requests listing instead of
@@ -486,7 +487,7 @@ function RequestDetailPage({ item, readiness, instances, onBack, onShowCandidate
               </FieldRow>
               {item.created_at && (
                 <FieldRow label="Creada">
-                  <ValueChip><ValueIcon><CalendarValueIcon /></ValueIcon><span className="txt">{new Date(item.created_at).toLocaleDateString('es-ES')}</span></ValueChip>
+                  <ValueChip><ValueIcon><CalendarValueIcon /></ValueIcon><span className="txt">{new Date(item.created_at).toLocaleDateString(locale())}</span></ValueChip>
                 </FieldRow>
               )}
             </Card>

@@ -1,6 +1,7 @@
 import { useSync, useSyncProgress } from '../context/SyncContext'
 import { ServiceIcon } from './ServiceIcon'
 import { useTooltip } from './Tooltip'
+import { locale } from '../i18n'
 
 // "1m 20s" / "45s" for the eMuwarez ETA.
 function fmtEta(s: number): string {
@@ -40,9 +41,9 @@ export function SyncProgressBanner() {
               detail={libProgress.error ?? [
                 libProgress.instance,
                 libProgress.total
-                  ? `${libProgress.imported.toLocaleString('es-ES')}/${libProgress.total.toLocaleString('es-ES')}`
-                  : `${libProgress.imported.toLocaleString('es-ES')} elementos`,
-                libProgress.missing ? `${libProgress.missing.toLocaleString('es-ES')} no disponibles` : null,
+                  ? `${libProgress.imported.toLocaleString(locale())}/${libProgress.total.toLocaleString(locale())}`
+                  : `${libProgress.imported.toLocaleString(locale())} elementos`,
+                libProgress.missing ? `${libProgress.missing.toLocaleString(locale())} no disponibles` : null,
               ].filter(Boolean).join('; ')}
               percent={!libProgress.error && libProgress.total ? Math.min(100, Math.round((libProgress.imported / libProgress.total) * 100)) : null}
               bar

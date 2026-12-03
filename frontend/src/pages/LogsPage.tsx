@@ -6,6 +6,7 @@ import { IconoDocumento } from '../components/Iconos'
 import {
   clavesDeLineas, reutilizarLineas, sumarLineasNuevas, textoDeLinea, trocearPorBusqueda, diaDeLinea, horaDeLinea,
 } from '../utils/logs'
+import { locale } from '../i18n'
 
 const LEVELS = ['', 'DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL']
 const NIVEL_CLASE: Record<string, string> = {
@@ -340,7 +341,7 @@ function NivelDebug() {
       {hasta ? (
         <>
           <span className="lg-debug__estado" role="status">
-            DEBUG hasta las {new Date(hasta).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}
+            DEBUG hasta las {new Date(hasta).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}
           </span>
           <button className="btn btn-secondary btn-sm" type="button" onClick={() => cambiar(false)}>Volver a INFO</button>
         </>

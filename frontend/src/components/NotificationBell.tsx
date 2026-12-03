@@ -15,6 +15,7 @@ import { IconoPelicula } from './Iconos'
 import { guardedLeave } from '../utils/unsavedGuard'
 import { accionesOptimistas } from '../utils/accionesOptimistas'
 import { CLAVE_ABRIR_LOTE, EVENTO_ABRIR_LOTE, EVENTO_LOTE_TERMINADO, loteDeNotificacion } from '../utils/lote'
+import { locale } from '../i18n'
 
 const POLL_MS = 30000
 
@@ -150,7 +151,7 @@ function relativeTime(iso: string): string {
   if (h < 24) return `hace ${h} h`
   const d = Math.floor(h / 24)
   if (d < 7) return `hace ${d} d`
-  return new Date(iso).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' })
+  return new Date(iso).toLocaleDateString(locale(), { day: '2-digit', month: '2-digit', year: 'numeric' })
 }
 
 // `alLlegar` corre solo si se sale de verdad: con cambios sin guardar en Configuración se pregunta antes,

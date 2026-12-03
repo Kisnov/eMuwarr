@@ -1,15 +1,16 @@
 // Formatting utilities
+import { locale } from '../i18n'
 
 // Lo que se enseña en una celda o un campo sin dato: la raya, en toda la app.
 export const SIN_DATO = '—'
 
-// Cifras al estilo es-ES: punto para los miles y coma para los decimales
+// Figures in the interface language (i18n locale()); es-ES: punto para los miles y coma para los decimales
 // ("51.718", "19,6"). Antes cada sitio lo hacía a su manera y en una misma
 // pantalla el punto valía de decimal ("19.6 GB") y de miles ("27.338").
 // Como manda la norma es-ES, un número de cuatro cifras no se agrupa ("9631").
 export function formatNumero(n: number | null | undefined, decimales = 0): string {
   if (n === null || n === undefined || Number.isNaN(n)) return SIN_DATO
-  return n.toLocaleString('es-ES', { minimumFractionDigits: decimales, maximumFractionDigits: decimales })
+  return n.toLocaleString(locale(), { minimumFractionDigits: decimales, maximumFractionDigits: decimales })
 }
 
 export function formatBytes(bytes: number | null | undefined): string {
@@ -38,7 +39,7 @@ export function parseServerDate(dateStr: string): Date {
 export function formatDate(dateStr: string | null | undefined): string {
   if (!dateStr) return SIN_DATO
   try {
-    return parseServerDate(dateStr).toLocaleString('es-ES', {
+    return parseServerDate(dateStr).toLocaleString(locale(), {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
@@ -57,7 +58,7 @@ export function formatDate(dateStr: string | null | undefined): string {
 export function formatDateTimeSeconds(dateStr: string | null | undefined): string {
   if (!dateStr) return SIN_DATO
   try {
-    return parseServerDate(dateStr).toLocaleString('es-ES', {
+    return parseServerDate(dateStr).toLocaleString(locale(), {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',

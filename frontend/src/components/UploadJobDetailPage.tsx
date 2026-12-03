@@ -23,6 +23,7 @@ import { IconoDesplegar, IconoTipo } from './Iconos'
 import { Modal } from './Modal'
 import { InformeDeFallo } from './InformeDeFallo'
 import { AvisoTrailerDetalle } from './AvisoTrailer'
+import { locale } from '../i18n'
 
 // Líneas del registro que se piden al abrir «Actividad», y las que se guardan como mucho en pantalla.
 const LINEAS_INICIALES = 2000
@@ -677,7 +678,7 @@ export function UploadJobDetailPage({ job, onBack, onStart, onRetry, onCancel, o
                 // string (the old approach) showed the UTC hour verbatim,
                 // disagreeing with Creado/Finalizado above (which DO convert
                 // to the browser's local time via parseServerDate).
-                const ts = parseServerDate(log.created_at).toLocaleTimeString('es-ES', {
+                const ts = parseServerDate(log.created_at).toLocaleTimeString(locale(), {
                   hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
                 })
                 const linea = `[${ts}] ${log.message}\n`
