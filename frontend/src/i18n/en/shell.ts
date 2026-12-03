@@ -90,7 +90,7 @@ export const shell: Record<string, string> = {
   'Usuario': 'Username',
   'Contraseña': 'Password',
   'Recordarme': 'Remember me',
-  'Iniciando…': 'Signing in…',
+  'Iniciando…|sesion': 'Signing in…',
   'Iniciar sesión': 'Sign in',
   // Settings page
   'Diagnóstico': 'Diagnostics',
