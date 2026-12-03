@@ -1,0 +1,5 @@
+# Bulk renames to English (behaviour-free). Use: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Account and stats services: modules, then identifiers
+9cb6c5f4155a6acf0b3c0d7e20caab1901fc7c61
+08086b7ad00c76d1f93beeaf2a3d5adda3d79f60
