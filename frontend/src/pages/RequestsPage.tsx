@@ -159,7 +159,7 @@ function noReq(v: string | null): string {
   return isAny(v) ? t('Cualquiera') : (v as string)
 }
 
-// El valor de la faceta, que se manda al servidor al filtrar y por eso no se traduce; la etiqueta sí.
+// The facet value goes to the server when filtering, so it stays Spanish; only its label is translated.
 const valorPedido = (v: string | null) => (isAny(v) ? 'Cualquiera' : (v as string))
 const etiquetaPedido = (v: string) => (v === 'Cualquiera' ? t('Cualquiera') : v)
 
