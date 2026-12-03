@@ -122,7 +122,7 @@ Resumen de sus guías (las pasó Gabriel el 22/11; NOBS: [Normas](https://nobs.r
   fuera. Milnueve: ningún requisito sobre el fichero; el nombre del `.torrent` con puntos es solo una convención.
 - **Seeding:** los dos con H&R de 96 h en 14 días (a partir del 50 % descargado); NOBS, ratio mínimo 0,4.
 
-# DarkPeers (DARK)
+## DarkPeers (DARK)
 
 Leído el 03/12/2026 de su formulario `/torrents/create` y de sus normas (`pages/1` §4, `pages/9`). UNIT3D; fila
 `dark` de `services/trackers.py`, `uploadrr/data/trackers/DARK.json`, clase `uploadrr/src/trackers/DARK.py`
@@ -152,7 +152,7 @@ y los formatos sin tipo, y nombra con el de Uploadrr. Qué no: las excepciones d
 las remuxes automáticas de HDT) quedan fuera de la lista, así que esos dos se dejan pasar; tampoco mira las capturas, el
 nombre original del release ni los subtítulos incrustados. La guía de nombres (`wikis/13`) no se ha leído.
 
-# OnlyEncodes+ (OE)
+## OnlyEncodes+ (OE)
 
 Leído el 03/12/2026 de su formulario `/torrents/create` y de sus normas (`wikis/2`). UNIT3D; fila `oe` de
 `services/trackers.py`, `uploadrr/data/trackers/OE.json`, clase `uploadrr/src/trackers/OE.py` (`source_flag` «OE»).
@@ -185,3 +185,43 @@ el contenido re-etiquetado está prohibido; grupos prohibidos en `wikis/1`.
 Qué hace eMuwarr: la regla de idioma inglesa, el tipo por códec, el rechazo de WEBRip y HDTV, y solo ofrece los
 alojadores de capturas permitidos (`hosts_imagen`, todos menos PixHost). Qué no: la lista de grupos prohibidos (`wikis/1`
 no se ha leído: `banned_groups` va vacío), el grupo obligatorio de los encodes ni el mínimo de capturas.
+
+## ReelFliX (RF)
+
+[reelflix.cc](https://reelflix.cc), leído de su `/torrents/create` y de sus normas (páginas/5) el 03/12/2026. Tabla:
+`uploadrr/data/trackers/RF.json`. Tracker en inglés: `language_rules=ENGLISH_RULES` (original en inglés con su audio en
+inglés; el castellano puede ir además) y `naming=NAMING_UPLOADRR` (sin `-mt`).
+
+- **Categorías:** solo 1 Movie (`movie`). No hay series: `movies_only=True`, y eMuwarr no deja crear una subida de
+  temporada o capítulo.
+- **Tipos:** 43 Full Disc (`disc`), 40 Remux, 41 Encode, 42 WEB-DL (`webdl`, `web-dl`), 45 WEBRip, 35 HDTV.
+- **Resoluciones:** 1 4320p, 2 2160p, 3 1080p (+ 1440p), 4 1080i, 5 720p, 6 576p, 7 576i, 11 540p, 8 480p, 9 480i,
+  10 Other. Duplicados: resoluciones [3, 4], categoría movie [1].
+- **Normas:** no se altera el nombre de fichero ni de carpeta del release original, y los retags y renombrados están
+  prohibidos (Gabriel sube releases propios); una película por subida, y los boxsets solo de un disco intacto; una sola
+  pista de vídeo; subtítulos ingleses blandos en las no inglesas; reescalados solo si nunca salió en HD; subtítulos
+  incrustados son «trumpables»; descripción en inglés; elementos del título según su «Title Naming Convention». No tiene
+  lista de grupos prohibidos.
+- **Lo que hace eMuwarr:** solo películas, regla del inglés y el nombre de Uploadrr. **Lo que no:** una pista de vídeo,
+  subtítulos ingleses, reescalados, boxsets ni la descripción en inglés (a mano).
+
+## InfinityHD (IHD)
+
+[infinityhd.net](https://infinityhd.net), leído de su `/torrents/create` y de sus normas (páginas/4) el 03/12/2026.
+Tabla: `uploadrr/data/trackers/IHD.json`. Mismas reglas de idioma y nombre que ReelFliX.
+
+- **Categorías:** 1 Movies (`movie`), 2 TV (`tv`), 3 Anime (`tv_anime`), 4 Anime Movie (`movie_anime`), 5 Music (sin
+  token). `--variante anime` elige 3 y 4 por la tabla.
+- **Tipos:** 1 Full Disc, 2 Remux, 3 Encode, 4 WEB-DL, 5 WEBRip, 6 HDTV (7 FLAC, solo etiqueta).
+- **Resoluciones:** solo 1 4320p, 2 2160p, 3 1080p (+ 1440p), 4 1080i y 10 Other. Duplicados: resoluciones [3, 4],
+  películas [1, 4], series [2, 3].
+- **Normas:** solo 1080i/1080p o más (720p y SD prohibidos: `min_resolution=1080`); sin ficheros extra; nada de grupos
+  prohibidos ni que publiquen sobre todo en trackers públicos; audio principal en el idioma original y subtítulos
+  ingleses en lo no inglés; encodes con CRF o multipaso y barras negras recortadas; audio principal de 1080p sin pérdida
+  o DD+/DD/DTS/DTS-HD HRA/AAC/Opus, sin FLAC/AAC multicanal por encima de 2.0 ni OGG; temporadas en emisión capítulo a
+  capítulo hasta 72 h después del final; multitemporada solo de cajas retail; nombres Scene/P2P devueltos al original;
+  estándares de título en su web (no leídos).
+- **Nombre:** el de Uploadrr con la etiqueta de idioma como la escribe InfinityHD: `DUAL` → `Dual-Audio`, `MULTI` →
+  `Multi` (`IHD.edit_name`).
+- **Lo que hace eMuwarr:** mínimo 1080, regla del inglés y el nombre. **Lo que no:** grupos prohibidos, ficheros extra,
+  códecs y canales de audio, subtítulos ingleses, CRF/multipaso, ni las reglas de series en emisión o cajas.
