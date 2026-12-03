@@ -40,6 +40,7 @@ import { BannerSinTrailer, ChipSinTrailer, faltaTrailer } from '../components/Av
 import { FilasVirtuales } from '../components/FilasVirtuales'
 import { UMBRAL_VIRTUAL } from '../utils/ventana'
 import { agruparPorSerie, estadosDeSerie, filasDeLista, type BloqueSerie, type FilaDeLista } from '../utils/subidasPorSerie'
+import { t, tj } from '../i18n'
 
 // Backend-real gates — mirror cancel_upload_job()/queue_retry_for_job() in
 // services/upload_execution.py / upload_queue.py exactly, so the button is
@@ -103,8 +104,8 @@ function StartModal({ job, onClose, onDone }: { job: UploadJob; onClose: () => v
     setLoading(true); setError(null); setMessage(null)
     try {
       const r = await startUploadJob(jobId, { dry_run: true, start: false, confirmation: null })
-      setMessage(r.command_preview ? `Comando previsto:\n${r.command_preview}` : r.message || 'Dry-run completado.')
-    } catch (e: unknown) { setError(e instanceof Error ? e.message : 'Error.') }
+      setMessage(r.command_preview ? t('Comando previsto:\n{command}', { command: r.command_preview }) : r.message || t('Dry-run completado.'))
+    } catch (e: unknown) { setError(e instanceof Error ? e.message : t('Error.')) }
     finally { setLoading(false) }
   }
 
@@ -113,25 +114,25 @@ function StartModal({ job, onClose, onDone }: { job: UploadJob; onClose: () => v
     setLoading(true); setError(null); setMessage(null)
     try {
       const r = await startUploadJob(jobId, { dry_run: false, start: true, confirmation: CONFIRMATION_TOKEN })
-      setMessage(r.message || 'Uploadrr iniciado.')
+      setMessage(r.message || t('Uploadrr iniciado.'))
       onDone()
-    } catch (e: unknown) { setError(e instanceof Error ? e.message : 'Error al iniciar.') }
+    } catch (e: unknown) { setError(e instanceof Error ? e.message : t('Error al iniciar.')) }
     finally { setLoading(false) }
   }
 
   return (
-    <Modal titulo={<>Iniciar Uploadrr: job {jobId}</>} onClose={onClose} className="sub-modal-560">
+    <Modal titulo={<>{t('Iniciar Uploadrr: job {id}', { id: jobId })}</>} onClose={onClose} className="sub-modal-560">
       <div className="modal-body">
         <p className="sub-mb-8"><strong>{job.title || '—'}</strong></p>
         <div className="sub-aviso">
           <ul className="sub-aviso-lista">
-            <li>Esta acción puede publicar/subir contenido al tracker.</li>
-            <li>No se crearán peticiones automáticamente.</li>
-            <li>El nombre del archivo de la biblioteca no se cambia.</li>
+            <li>{t('Esta acción puede publicar/subir contenido al tracker.')}</li>
+            <li>{t('No se crearán peticiones automáticamente.')}</li>
+            <li>{t('El nombre del archivo de la biblioteca no se cambia.')}</li>
           </ul>
         </div>
         <label className="sub-etiqueta">
-          Escribe <strong>{CONFIRMATION_TOKEN}</strong> para confirmar:
+          {tj('Escribe {token} para confirmar:', { token: <strong>{CONFIRMATION_TOKEN}</strong> })}
         </label>
         <input type="text" value={confirm} onChange={e => setConfirm(e.target.value)} placeholder={CONFIRMATION_TOKEN}
           className={`sub-confirmar${confirm === CONFIRMATION_TOKEN ? ' sub-confirmar-ok' : ''}`} />
@@ -139,9 +140,9 @@ function StartModal({ job, onClose, onDone }: { job: UploadJob; onClose: () => v
         {error && <p className="error-text sub-mt-8">{error}</p>}
       </div>
       <div className="detail-panel__actions sub-modal-acciones">
-        <button className="btn btn-secondary" onClick={handleDryRun} disabled={loading}>Dry-run</button>
-        <button className="btn btn-primary" onClick={handleStart} disabled={confirm !== CONFIRMATION_TOKEN || loading}>{loading ? 'Iniciando…' : 'Iniciar subida'}</button>
-        <button className="btn btn-secondary" onClick={onClose}>Cerrar</button>
+        <button className="btn btn-secondary" onClick={handleDryRun} disabled={loading}>{t('Dry-run')}</button>
+        <button className="btn btn-primary" onClick={handleStart} disabled={confirm !== CONFIRMATION_TOKEN || loading}>{loading ? t('Iniciando{dots}', { dots: '…' }) : t('Iniciar subida')}</button>
+        <button className="btn btn-secondary" onClick={onClose}>{t('Cerrar')}</button>
       </div>
     </Modal>
   )
@@ -152,8 +153,8 @@ function StartModal({ job, onClose, onDone }: { job: UploadJob; onClose: () => v
 // tabla se desbordaba a 1280 px y el título se quedaba en 70 px.
 function FechaDeFila({ job }: { job: UploadJob }) {
   const exactas = [
-    job.created_at ? `Creada: ${formatDateTimeSeconds(job.created_at)}` : null,
-    job.finished_at ? `Finalizada: ${formatDateTimeSeconds(job.finished_at)}` : null,
+    job.created_at ? t('Creada: {date}', { date: formatDateTimeSeconds(job.created_at) }) : null,
+    job.finished_at ? t('Finalizada: {date}', { date: formatDateTimeSeconds(job.finished_at) }) : null,
   ].filter(Boolean).join(' · ')
   const { triggerProps, tooltipNode } = useTooltip(exactas || null)
   const valor = job.finished_at ?? job.created_at
@@ -182,11 +183,11 @@ function EstadoDeFila({ job }: { job: UploadJob }) {
     <div className="sub-estado">
       <span className={parpadea ? `${clase} badge-blink` : clase}>{statusLabel(job.status)}</span>
       {job.status === 'completed' && job.pendiente_moderacion && <ChipPendienteModeracion />}
-      {job.status === 'staging' && <span className="sub-estado-pie">Generando nomenclatura</span>}
+      {job.status === 'staging' && <span className="sub-estado-pie">{t('Generando nomenclatura')}</span>}
       {job.status === 'queued' && <span className="sub-estado-pie">{queuedWaitText(job)}</span>}
       {viva && (
         <>
-          <div className="sub-barra" role="progressbar" aria-label="Progreso global de la subida" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+          <div className="sub-barra" role="progressbar" aria-label={t('Progreso global de la subida')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
             {/* Valor calculado: la fracción de la subida que va hecha. */}
             <div className="sub-barra-relleno" style={{ transform: `scaleX(${pct / 100})` }} />
           </div>
@@ -196,7 +197,7 @@ function EstadoDeFila({ job }: { job: UploadJob }) {
         </>
       )}
       {!viva && job.duration_seconds != null && (job.status === 'completed' || job.status === 'failed' || job.status === 'cancelled') && (
-        <span className="sub-estado-pie">{job.status === 'completed' ? 'en' : 'tras'} {formatSecondsHM(job.duration_seconds)}</span>
+        <span className="sub-estado-pie">{job.status === 'completed' ? t('en {time}', { time: formatSecondsHM(job.duration_seconds) }) : t('tras {time}', { time: formatSecondsHM(job.duration_seconds) })}</span>
       )}
       {motivo && <span className="sub-estado-error" title={job.error_message ?? undefined}>{motivo}</span>}
     </div>
@@ -256,17 +257,17 @@ const JobRow = memo(function JobRow({ job, instances, seeding, onOpen, indent, e
   // Un intento anterior de una cadena ya se reintentó: el servidor solo acepta reintentar el último.
   const canRetry = !indent && RETRYABLE_STATUSES.has(job.status)
   const deepLink = buildDeepLink(job, instances)
-  const { triggerProps: emuTip, tooltipNode: emuTooltip } = useTooltip(job.result_url ? `Ver en ${job.tracker_nombre || 'eMuwarez'}` : null)
-  const { triggerProps: originTip, tooltipNode: originTooltip } = useTooltip(deepLink ? `Abrir en ${job.instance_name ?? job.instance_type}` : null)
+  const { triggerProps: emuTip, tooltipNode: emuTooltip } = useTooltip(job.result_url ? t('Ver en {tracker}', { tracker: job.tracker_nombre || 'eMuwarez' }) : null)
+  const { triggerProps: originTip, tooltipNode: originTooltip } = useTooltip(deepLink ? t('Abrir en {name}', { name: job.instance_name ?? job.instance_type ?? '' }) : null)
   const hayCadena = !!intentosAnteriores && !!onToggleCadena
-  const retryToggleTip = useTooltip(hayCadena ? (desplegada ? 'Ocultar intentos anteriores' : 'Ver intentos anteriores') : null)
+  const retryToggleTip = useTooltip(hayCadena ? (desplegada ? t('Ocultar intentos anteriores') : t('Ver intentos anteriores')) : null)
   const abrir = () => onOpen(job.id!)
   // El chip del lote: solo si el lote tiene más de un elemento (uno que se quedó en uno no agrupa nada), y no en los
   // intentos anteriores, que van debajo de la fila que ya lo lleva.
   const loteId = !indent && job.lote_id && (job.lote_total ?? 0) > 1 ? job.lote_id : null
-  const loteTip = useTooltip(loteId ? 'Ver solo las subidas de este lote' : null)
+  const loteTip = useTooltip(loteId ? t('Ver solo las subidas de este lote') : null)
   const otra = enGrupo === 'otra'
-  const trackersTip = useTooltip(otrosTrackers ? (trackersAbiertos ? 'Ocultar las subidas a los otros trackers' : 'Ver las subidas a los otros trackers') : null)
+  const trackersTip = useTooltip(otrosTrackers ? (trackersAbiertos ? t('Ocultar las subidas a los otros trackers') : t('Ver las subidas a los otros trackers')) : null)
   return (
     // Por debajo de 760 px la fila es una tarjeta (subidas.css): título y la acción que toca, el estado, y en gris
     // tipo · origen · fecha y los chips. Las clases sub-col-* y sub-meta dicen qué va en cada línea.
@@ -292,8 +293,8 @@ const JobRow = memo(function JobRow({ job, instances, seeding, onOpen, indent, e
           <div className="sub-titulo-texto">
             {indent && <span className="sub-muted sub-no-encoge">↳</span>}
             <HoverTitle as="span" className={otra ? 'lib-title-link sub-titulo sub-tracker-chip' : 'lib-title-link sub-titulo'}
-              href={`/uploads/${job.id}`} onClick={abrir} tip="Ver progreso / detalle"
-              aria-label={otra ? `${job.title} en ${job.tracker_nombre}` : undefined}>
+              href={`/uploads/${job.id}`} onClick={abrir} tip={t('Ver progreso / detalle')}
+              aria-label={otra ? t('{title} en {tracker}', { title: job.title ?? '', tracker: job.tracker_nombre ?? '' }) : undefined}>
               {otra ? <LogoTracker tracker={job.tracker} nombre={job.tracker_nombre ?? ''} size={14} conNombre /> : job.title || '—'}
             </HoverTitle>
             {!otra && job.year ? <span className="sub-muted sub-t11 sub-no-encoge sub-anio">({job.year})</span> : null}
@@ -303,7 +304,7 @@ const JobRow = memo(function JobRow({ job, instances, seeding, onOpen, indent, e
             {/* En la primera de un grupo, su tracker abre su detalle, como el de las otras filas. */}
             {enGrupo === 'primera' ? (
               <HoverTitle as="span" className="lib-title-link sub-tracker-chip" href={`/uploads/${job.id}`} onClick={abrir}
-                tip="Ver progreso / detalle" aria-label={`${job.title} en ${job.tracker_nombre}`}>
+                tip={t('Ver progreso / detalle')} aria-label={t('{title} en {tracker}', { title: job.title ?? '', tracker: job.tracker_nombre ?? '' })}>
                 <LogoTracker tracker={job.tracker} nombre={job.tracker_nombre ?? ''} size={14} conNombre />
               </HoverTitle>
             ) : !otra && <ChipTracker tracker={job.tracker} nombre={job.tracker_nombre} />}
@@ -327,7 +328,7 @@ const JobRow = memo(function JobRow({ job, instances, seeding, onOpen, indent, e
                 onClick={e => { e.stopPropagation(); onFiltrarLote(loteId) }}
                 {...loteTip.triggerProps}
               >
-                Lote · {job.lote_total}
+                {t('Lote · {n}', { n: job.lote_total ?? 0 })}
                 {loteTip.tooltipNode}
               </button>
             )}
@@ -336,7 +337,7 @@ const JobRow = memo(function JobRow({ job, instances, seeding, onOpen, indent, e
                 type="button"
                 className="sub-reintentos-chip sub-toggle-reintentos"
                 aria-expanded={desplegada}
-                aria-label={intentosAnteriores === 1 ? '1 intento anterior' : `${intentosAnteriores} intentos anteriores`}
+                aria-label={intentosAnteriores === 1 ? t('1 intento anterior') : t('{n} intentos anteriores', { n: intentosAnteriores })}
                 onClick={() => onToggleCadena(job.id!)}
                 {...retryToggleTip.triggerProps}
               >
@@ -346,14 +347,14 @@ const JobRow = memo(function JobRow({ job, instances, seeding, onOpen, indent, e
               </button>
             )}
             {!hayCadena && !indent && (job.retry_count ?? 0) > 0 && (
-              <span className="sub-reintentos-chip" title="Intentos anteriores">
+              <span className="sub-reintentos-chip" title={t('Intentos anteriores')}>
                 <RetryButtonIcon /> {job.retry_count}
               </span>
             )}
             {!indent && faltaTrailer(job) && <ChipSinTrailer job={job} onAbrir={abrir} />}
             {job.result_url && (
               <a className="hover-link sub-enlace-emu" href={job.result_url} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}
-                aria-label={`Ver en ${job.tracker_nombre || 'eMuwarez'}`} {...emuTip}>
+                aria-label={t('Ver en {tracker}', { tracker: job.tracker_nombre || 'eMuwarez' })} {...emuTip}>
                 <ExternalLinkButtonIcon />
                 {emuTooltip}
               </a>
@@ -392,17 +393,17 @@ const JobRow = memo(function JobRow({ job, instances, seeding, onOpen, indent, e
         <div className="sub-acciones-fila">
           <RellenarPeticion job={job} compacto />
           {subirTambienId != null && onSubirTambien && (
-            <AccionDeFila etiqueta="Subir también a otro tracker" onClick={() => onSubirTambien(subirTambienId)}><IconoSubida size={14} /></AccionDeFila>
+            <AccionDeFila etiqueta={t('Subir también a otro tracker')} onClick={() => onSubirTambien(subirTambienId)}><IconoSubida size={14} /></AccionDeFila>
           )}
           {canRetry && (
-            <AccionDeFila etiqueta="Reintentar" onClick={() => onRetry(job)}><RetryButtonIcon /></AccionDeFila>
+            <AccionDeFila etiqueta={t('Reintentar')} onClick={() => onRetry(job)}><RetryButtonIcon /></AccionDeFila>
           )}
           {canCancel && (
-            <AccionDeFila etiqueta="Cancelar" tono="peligro" onClick={() => onCancel(job.id!)}><CancelButtonIcon /></AccionDeFila>
+            <AccionDeFila etiqueta={t('Cancelar')} tono="peligro" onClick={() => onCancel(job.id!)}><CancelButtonIcon /></AccionDeFila>
           )}
           {canDelete && (
             <AccionDeFila
-              etiqueta={(job.retry_count ?? 0) > 0 ? 'Borrar, con todos sus intentos' : 'Borrar'}
+              etiqueta={(job.retry_count ?? 0) > 0 ? t('Borrar, con todos sus intentos') : t('Borrar')}
               tono="peligro"
               clase="sub-accion-borrar"
               onClick={() => onDelete(job)}
@@ -429,7 +430,7 @@ function FilaSerie({ bloque, abierta, onToggle }: { bloque: BloqueSerie; abierta
               : <span className="sub-poster-icono"><IconoTipo serie /></span>}
           </span>
           <span className="sub-titulo">{bloque.titulo}</span>
-          <span className="sub-muted sub-t12 sub-no-encoge">{bloque.elementos.flat().length} subidas</span>
+          <span className="sub-muted sub-t12 sub-no-encoge">{t('{n} subidas', { n: bloque.elementos.flat().length })}</span>
           <span className="sub-serie-estados">
             {estados.map(([estado, n]) => (
               <span key={estado} className={STATUS_CLASS[estado] || 'badge req-unknown'}>{n} · {statusLabel(estado)}</span>
@@ -480,7 +481,7 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   useEffect(() => {
     if (!subidasALaVista) return
     let vigente = true
-    fetchTrackersParaSubir().then(t => { if (vigente) setHayOtrosTrackers(t.some(x => x.id !== 'emu')) }, () => {})
+    fetchTrackersParaSubir().then(lista => { if (vigente) setHayOtrosTrackers(lista.some(x => x.id !== 'emu')) }, () => {})
     return () => { vigente = false }
   }, [subidasALaVista])
   // Las subidas que llevan el botón de la fila: se vuelve a preguntar cuando aparece, desaparece o cambia de estado
@@ -586,7 +587,7 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
         setError(null)
       }
     } catch {
-      if (!opts?.silent) setError('Error al cargar los trabajos de subida.')
+      if (!opts?.silent) setError(t('Error al cargar los trabajos de subida.'))
     }
     finally {
       cargasEnVuelo.current--
@@ -759,8 +760,8 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
       await cancelUploadJob(jobId)
     } catch (e: unknown) {
       if (mia !== ultimaAccion.current) return
-      const motivo = e instanceof Error ? e.message : 'error desconocido'
-      setCancelError(titulo ? `No se pudo cancelar «${titulo}»: ${motivo}` : `No se pudo cancelar la subida: ${motivo}`)
+      const motivo = e instanceof Error ? e.message : t('error desconocido')
+      setCancelError(titulo ? t('No se pudo cancelar «{title}»: {reason}', { title: titulo, reason: motivo }) : t('No se pudo cancelar la subida: {reason}', { reason: motivo }))
       return
     }
     await load()
@@ -785,7 +786,7 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
       if (r.job?.id != null && mia === ultimaAccion.current) openUpload(r.job.id)
     } catch (e: unknown) {
       if (mia !== ultimaAccion.current) return
-      setRetryError(e instanceof Error ? e.message : 'No se pudo reintentar la subida.')
+      setRetryError(e instanceof Error ? e.message : t('No se pudo reintentar la subida.'))
     }
   }
 
@@ -1001,27 +1002,26 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   const modals = (
     <>
       {confirmCancel && (
-        <Modal titulo="Cancelar una subida que se está preparando" onClose={() => setConfirmCancel(null)} className="sub-modal-520">
+        <Modal titulo={t('Cancelar una subida que se está preparando')} onClose={() => setConfirmCancel(null)} className="sub-modal-520">
           <div className="modal-body">
             <p className="sub-t13">
-              <strong>«{confirmCancel.title}»</strong> está preparando ficheros: puede estar renombrando
-              o reordenando pistas. Eso no se puede interrumpir a mitad sin dejar un archivo a medias.
+              {tj('{title} está preparando ficheros: puede estar renombrando o reordenando pistas. Eso no se puede interrumpir a mitad sin dejar un archivo a medias.',
+                { title: <strong>«{confirmCancel.title}»</strong> })}
             </p>
             <p className="sub-t13">
-              Se marcará como <strong>cancelada</strong> y se detendrá al terminar el paso en curso, no
-              al instante. Si el proceso ya no existe (por ejemplo, porque se paró la aplicación), queda
-              cancelada directamente.
+              {tj('Se marcará como {cancelled} y se detendrá al terminar el paso en curso, no al instante. Si el proceso ya no existe (por ejemplo, porque se paró la aplicación), queda cancelada directamente.',
+                { cancelled: <strong>{t('cancelada')}</strong> })}
             </p>
             <p className="sub-muted sub-t13">
-              En ambos casos podrás <strong>reintentarla</strong> después. Revisa el archivo antes de
-              hacerlo, por si quedó algo a medio renombrar.
+              {tj('En ambos casos podrás {retry} después. Revisa el archivo antes de hacerlo, por si quedó algo a medio renombrar.',
+                { retry: <strong>{t('reintentarla')}</strong> })}
             </p>
             <div className="sub-modal-pie">
               <button className="btn btn-secondary" type="button" onClick={() => setConfirmCancel(null)}>
-                Dejarla seguir
+                {t('Dejarla seguir')}
               </button>
               <button className="btn btn-primary" type="button" onClick={() => doCancel(confirmCancel.id!)}>
-                Cancelar la subida
+                {t('Cancelar la subida')}
               </button>
             </div>
           </div>
@@ -1073,18 +1073,18 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
 
       <div className="page-header sub-no-encoge">
         <div>
-          <h1 className="page-title">Subidas</h1>
+          <h1 className="page-title">{t('Subidas')}</h1>
           <div className="page-subtitle">
-            {subidasVisibles} subidas{grupos.length < subidasVisibles ? ` de ${grupos.length} ${grupos.length === 1 ? 'elemento' : 'elementos'}` : ''}{total != null && jobs.length < total ? ` · ${jobs.length} de ${total} cargadas` : ''}
+            {t('{n} subidas', { n: subidasVisibles })}{grupos.length < subidasVisibles ? (grupos.length === 1 ? t(' de {n} elemento', { n: grupos.length }) : t(' de {n} elementos', { n: grupos.length })) : ''}{total != null && jobs.length < total ? t(' · {n} de {total} cargadas', { n: jobs.length, total }) : ''}
           </div>
         </div>
         <div className="sub-fila">
-          {hasLiveJob && <span className="sub-en-vivo"><span aria-hidden="true">●</span> actualizando en vivo</span>}
+          {hasLiveJob && <span className="sub-en-vivo"><span aria-hidden="true">●</span> {t('actualizando en vivo')}</span>}
           {hayOtrosTrackers && (
             <button type="button" className={paraSubirTambien.size ? 'btn btn-primary' : 'btn btn-secondary'} onClick={() => setSubirTambien({})}>
-              Subir también a otros trackers
+              {t('Subir también a otros trackers')}
               {paraSubirTambien.size > 0 && (
-                <span className="st-contador" aria-label={`${paraSubirTambien.size} pendientes`}>{paraSubirTambien.size}</span>
+                <span className="st-contador" aria-label={t('{n} pendientes', { n: paraSubirTambien.size })}>{paraSubirTambien.size}</span>
               )}
             </button>
           )}
@@ -1099,18 +1099,18 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
         <input
           className="form-input sub-buscar"
           type="search"
-          aria-label="Buscar subidas por título"
+          aria-label={t('Buscar subidas por título')}
           autoComplete="off"
-          placeholder="Buscar título…"
+          placeholder={t('Buscar título…')}
           value={search}
           onChange={e => setSearch(e.target.value)}
         />
-        <select className="form-input form-select sub-orden" aria-label="Ordenar subidas" value={sortBy} onChange={e => setSortBy(e.target.value)}>
-          <option value="created_desc">Orden: Reciente primero</option>
-          <option value="created_asc">Orden: Antiguo primero</option>
-          <option value="title">Orden: Título (A-Z)</option>
-          <option value="status">Orden: Estado</option>
-          <option value="duration_desc">Orden: Duración</option>
+        <select className="form-input form-select sub-orden" aria-label={t('Ordenar subidas')} value={sortBy} onChange={e => setSortBy(e.target.value)}>
+          <option value="created_desc">{t('Orden: Reciente primero')}</option>
+          <option value="created_asc">{t('Orden: Antiguo primero')}</option>
+          <option value="title">{t('Orden: Título (A-Z)')}</option>
+          <option value="status">{t('Orden: Estado')}</option>
+          <option value="duration_desc">{t('Orden: Duración')}</option>
         </select>
       </div>
 
@@ -1130,62 +1130,62 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
       )}
 
       {/* Ver RequestsPage: solo bloquea si no hay nada que enseñar todavía. */}
-      {loading && jobs.length === 0 && !filtrando ? <LoadingState label="Cargando Subidas…" /> : error ? <ErrorState message={error} onRetry={load}
-        extra={loteFiltro ? <button className="btn btn-secondary btn-sm" onClick={() => setLoteFiltro(null)}>Quitar filtro del lote</button> : undefined} /> : jobs.length === 0 && !filtrando ? (
+      {loading && jobs.length === 0 && !filtrando ? <LoadingState label={t('Cargando Subidas…')} /> : error ? <ErrorState message={error} onRetry={load}
+        extra={loteFiltro ? <button className="btn btn-secondary btn-sm" onClick={() => setLoteFiltro(null)}>{t('Quitar filtro del lote')}</button> : undefined} /> : jobs.length === 0 && !filtrando ? (
         <EmptyState
           icon={<IconoSubida />}
-          title="Sin subidas"
-          body="Sube algo desde Biblioteca o desde una petición lista."
-          action={onNavigate && <button className="btn btn-primary btn-sm" onClick={() => onNavigate('library')}>Ir a Biblioteca</button>}
+          title={t('Sin subidas')}
+          body={t('Sube algo desde Biblioteca o desde una petición lista.')}
+          action={onNavigate && <button className="btn btn-primary btn-sm" onClick={() => onNavigate('library')}>{t('Ir a Biblioteca')}</button>}
         />
       ) : (
         <div className="activity-section sub-seccion">
           {(retryError || cancelError) && (
             <div className="sub-error-accion" role="alert">
               <span>{retryError ?? cancelError}</span>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setRetryError(null); setCancelError(null) }}>Cerrar</button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setRetryError(null); setCancelError(null) }}>{t('Cerrar')}</button>
             </div>
           )}
           <div className="sub-scroll" ref={scrollRef}>
             <table className="data-table">
               <thead ref={theadRef}>
                 <tr>
-                  <th className="sub-th-titulo">Título</th>
-                  <th className="sub-sec"><HeaderFilter label="Tipo" value={typeFilter} onChange={setTypeFilter} options={[
-                    { value: '', label: 'Todos' }, { value: 'movie', label: 'Película' }, { value: 'series', label: 'Serie' }, { value: 'season', label: 'Temporada' }, { value: 'episode', label: 'Episodio' },
+                  <th className="sub-th-titulo">{t('Título')}</th>
+                  <th className="sub-sec"><HeaderFilter label={t('Tipo')} value={typeFilter} onChange={setTypeFilter} options={[
+                    { value: '', label: t('Todos') }, { value: 'movie', label: t('Película') }, { value: 'series', label: t('Serie') }, { value: 'season', label: t('Temporada') }, { value: 'episode', label: t('Episodio') },
                   ]} /></th>
-                  <th className="sub-sec">Origen</th>
-                  <th className="col-prioridad-baja">Grupo</th>
-                  <th className="col-prioridad-baja">Petición</th>
-                  <th><HeaderFilter label="Estado" value={statusFilter} onChange={setStatusFilter} options={[
-                    { value: '', label: 'Todos' }, ...STATUS_OPTIONS.filter(Boolean).map(s => ({ value: s, label: statusLabel(s) })),
+                  <th className="sub-sec">{t('Origen')}</th>
+                  <th className="col-prioridad-baja">{t('Grupo')}</th>
+                  <th className="col-prioridad-baja">{t('Petición')}</th>
+                  <th><HeaderFilter label={t('Estado')} value={statusFilter} onChange={setStatusFilter} options={[
+                    { value: '', label: t('Todos') }, ...STATUS_OPTIONS.filter(Boolean).map(s => ({ value: s, label: statusLabel(s) })),
                   ]} /></th>
                   <th className="sub-sec sub-col-seeding">Seeding</th>
-                  <th className="sub-sec">Fecha</th>
-                  <th className="col-actions sub-th-acciones">Acciones</th>
+                  <th className="sub-sec">{t('Fecha')}</th>
+                  <th className="col-actions sub-th-acciones">{t('Acciones')}</th>
                 </tr>
               </thead>
               {grupos.length === 0 && loteVacio && (
                 <FilaVacia
                   columnas={COLUMNAS}
                   icon={<IconoSubida />}
-                  title="Este lote ya no tiene subidas"
-                  body="Se borraron todas las que lo formaban."
-                  action={<button className="btn btn-primary btn-sm" onClick={() => setLoteFiltro(null)}>Quitar filtro del lote</button>}
+                  title={t('Este lote ya no tiene subidas')}
+                  body={t('Se borraron todas las que lo formaban.')}
+                  action={<button className="btn btn-primary btn-sm" onClick={() => setLoteFiltro(null)}>{t('Quitar filtro del lote')}</button>}
                 />
               )}
               {grupos.length === 0 && filtrando && !loteVacio && (
                 <FilaVacia
                   columnas={COLUMNAS}
                   icon={<IconoSubida />}
-                  title="Sin resultados"
+                  title={t('Sin resultados')}
                   body={hayMas
-                    ? 'No hay subidas cargadas que coincidan con los filtros. Quedan más sin cargar.'
-                    : 'No hay subidas que coincidan con los filtros.'}
+                    ? t('No hay subidas cargadas que coincidan con los filtros. Quedan más sin cargar.')
+                    : t('No hay subidas que coincidan con los filtros.')}
                   action={
                     <div className="sub-vacio-acciones">
-                      <button className="btn btn-primary btn-sm" onClick={quitarFiltros}>Quitar filtros</button>
-                      {hayMas && <button className="btn btn-secondary btn-sm" onClick={cargarMas}>Cargar más</button>}
+                      <button className="btn btn-primary btn-sm" onClick={quitarFiltros}>{t('Quitar filtros')}</button>
+                      {hayMas && <button className="btn btn-secondary btn-sm" onClick={cargarMas}>{t('Cargar más')}</button>}
                     </div>
                   }
                 />
@@ -1210,9 +1210,9 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
           {hayMas && (
             <div className="sub-mas">
               <span className="sub-muted sub-t12">
-                {total != null ? `${jobs.length} de ${total} subidas cargadas` : `${jobs.length} subidas cargadas`}
+                {total != null ? t('{n} de {total} subidas cargadas', { n: jobs.length, total }) : t('{n} subidas cargadas', { n: jobs.length })}
               </span>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={cargarMas}>Cargar más</button>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={cargarMas}>{t('Cargar más')}</button>
             </div>
           )}
         </div>

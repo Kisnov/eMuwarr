@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import type { UploadJob } from '../types/api'
 import { parseServerDate } from './format'
+import { t } from '../i18n'
 
 // Shared between UploadsPage's table and UploadJobDetailPage — a single
 // source of truth for Estado's label/color mapping and phase/countdown math,
 // so the list and the detail page never drift.
 
 export const UPLOAD_TYPE_LABEL: Record<string, string> = {
-  movie: 'Película', series: 'Serie', season: 'Temporada', episode: 'Episodio',
+  movie: t('Película'), series: t('Serie'), season: t('Temporada'), episode: t('Episodio'),
 }
 
 // Same semantic palette as the Progreso badge: azul=en cola/en curso
@@ -28,28 +29,28 @@ export const STATUS_CLASS: Record<string, string> = {
 }
 
 export const STATUS_LABEL: Record<string, string> = {
-  ready: 'Listo',
-  preflight: 'Verificación',
-  config_staging: 'Configurando',
-  blocked: 'Bloqueado',
-  draft: 'Borrador',
+  ready: t('Listo'),
+  preflight: t('Verificación'),
+  config_staging: t('Configurando'),
+  blocked: t('Bloqueado'),
+  draft: t('Borrador'),
   // El valor por defecto de un trabajo recién creado (models.py), antes de que pase a la cola.
-  pending: 'Pendiente',
+  pending: t('Pendiente'),
   // Subida "Automático": el servidor está generando nomenclatura/remux/
   // comprobaciones antes de que el job pueda pasar a "En cola" de verdad.
-  staging: 'Preparando',
-  queued: 'En cola',
+  staging: t('Preparando'),
+  queued: t('En cola'),
   // "Preparando" ya no es un estado propio de cara al usuario para el flujo
   // manual — en cuanto deja de estar en cola (empieza a comprobar
   // integridad/renombrar/remuxear) se muestra como "Subiendo", mismo texto
   // que el estado 'running' real — el detalle de qué está haciendo vive en
   // Progreso. (No confundir con el 'staging' de arriba, que sí es un estado
   // propio, previo a la cola.)
-  preparing: 'Subiendo',
-  running: 'Subiendo',
-  completed: 'Completado',
-  failed: 'Fallido',
-  cancelled: 'Cancelado',
+  preparing: t('Subiendo'),
+  running: t('Subiendo'),
+  completed: t('Completado'),
+  failed: t('Fallido'),
+  cancelled: t('Cancelado'),
 }
 
 export function statusLabel(status: string): string {
@@ -122,31 +123,31 @@ export function puntasPorTracker(jobs: UploadJob[]): Map<string, UploadJob> {
 
 // Human labels for the computed progress_phase (the coarse string, not the %).
 const PHASE_LABEL: Record<string, string> = {
-  staging: 'Generando nomenclatura',
-  queued: 'En cola',
+  staging: t('Generando nomenclatura'),
+  queued: t('En cola'),
   // Las siete fases que publica el backend (services/uploadrr_progress.py,
   // PHASES). Sin una de ellas aquí, phaseLabel() devolvería su clave interna
   // cruda ("hash_torrent") — y eso pasa justo cuando no hay progreso legible,
   // o sea con un trabajo atascado, que es el peor momento para enseñar jerga.
   // Lo vigila tests/test_copias_frontend.py.
-  verificacion_presubida: 'Inicio de Uploadrr',
-  nomenclature: 'Aplicando nomenclatura',
-  remux: 'Reordenando/renombrando pistas',
-  screenshots: 'Generando y subiendo capturas',
-  hash_torrent: 'Calculando el hash del torrent',
-  uploading_emu: 'Subiendo a eMuwarez',
-  qbittorrent_add: 'Subiendo a qBittorrent',
-  config_staging: 'Preparando configuración',
+  verificacion_presubida: t('Inicio de Uploadrr'),
+  nomenclature: t('Aplicando nomenclatura'),
+  remux: t('Reordenando/renombrando pistas'),
+  screenshots: t('Generando y subiendo capturas'),
+  hash_torrent: t('Calculando el hash del torrent'),
+  uploading_emu: t('Subiendo a eMuwarez'),
+  qbittorrent_add: t('Subiendo a qBittorrent'),
+  config_staging: t('Preparando configuración'),
   // Repliegue genérico cuando no hay ninguna fase "running" detectable (p.ej.
   // Uploadrr atascado reintentando en silencio) — deliberadamente NO usa
   // el mismo texto que la fase real "Subida a eMuwarez" (uploading_emu), o
   // parece que el job saltó de fase cuando en realidad no se detectó ninguna.
-  running: 'En progreso',
-  finalizing: 'Finalizando',
-  succeeded: 'Completado',
-  failed: 'Fallido',
-  timeout: 'Tiempo agotado',
-  cancelled: 'Cancelado',
+  running: t('En progreso'),
+  finalizing: t('Finalizando'),
+  succeeded: t('Completado'),
+  failed: t('Fallido'),
+  timeout: t('Tiempo agotado'),
+  cancelled: t('Cancelado'),
 }
 
 // `job`: la subida de la fase; si va a otro tracker, «Subiendo a N.O.B.S» en vez de «Subiendo a eMuwarez».
@@ -168,13 +169,13 @@ export function conSuTracker(texto: string, job?: Pick<UploadJob, 'tracker' | 't
 // a narrow column/panel, so none of these run longer than the previous
 // longest phase label ("Reordenando/renombrando pistas", 31 chars).
 const PROGRESS_ACTION_LABEL: Record<string, string> = {
-  verificacion_presubida: 'Iniciando Uploadrr',
-  nomenclature: 'Aplicando nomenclatura',
-  remux: 'Reordenando/renombrando pistas',
-  screenshots: 'Generando/subiendo capturas',
-  hash_torrent: 'Calculando hash del torrent',
-  uploading_emu: 'Subiendo a eMuwarez',
-  qbittorrent_add: 'Subiendo a qBittorrent',
+  verificacion_presubida: t('Iniciando Uploadrr'),
+  nomenclature: t('Aplicando nomenclatura'),
+  remux: t('Reordenando/renombrando pistas'),
+  screenshots: t('Generando/subiendo capturas'),
+  hash_torrent: t('Calculando hash del torrent'),
+  uploading_emu: t('Subiendo a eMuwarez'),
+  qbittorrent_add: t('Subiendo a qBittorrent'),
 }
 
 // <60s → "Ns"; <60min → "Mm Ss"; else → "Hh Mm" — Progreso/Duración show
@@ -251,8 +252,8 @@ export function formatElapsed(job: UploadJob): string {
 // y la pantalla recarga: aquí no hay reloj.
 export function queuedWaitText(job: UploadJob): string {
   const { queue_position: pos, queue_total: total } = job
-  if (pos == null) return 'Esperando turno'
-  return total != null && total > 1 ? `Puesto ${pos} de ${total}` : 'Siguiente en entrar'
+  if (pos == null) return t('Esperando turno')
+  return total != null && total > 1 ? t('Puesto {pos} de {total}', { pos, total }) : t('Siguiente en entrar')
 }
 
 // Forces a re-render every `intervalMs` while `active` — keeps live elapsed
@@ -261,7 +262,7 @@ export function useTicker(active: boolean, intervalMs = 1000) {
   const [, setTick] = useState(0)
   useEffect(() => {
     if (!active) return
-    const t = setInterval(() => setTick(n => n + 1), intervalMs)
-    return () => clearInterval(t)
+    const id = setInterval(() => setTick(n => n + 1), intervalMs)
+    return () => clearInterval(id)
   }, [active, intervalMs])
 }

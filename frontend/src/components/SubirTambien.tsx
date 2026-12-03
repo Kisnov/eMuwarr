@@ -5,6 +5,7 @@ import {
 import type { UploadJob } from '../types/api'
 import { IconoDesplegar } from './Iconos'
 import { Modal } from './Modal'
+import { t } from '../i18n'
 import { formatDate } from '../utils/format'
 import { MAX_ELEMENTOS_LOTE } from '../utils/lote'
 import { agrupar, enTandas, filtrar, hayQueRevisar, leFaltaEn, saltadasPorMotivo, sumar } from '../utils/subirTambien'
@@ -12,17 +13,16 @@ import { agrupar, enTandas, filtrar, hayQueRevisar, leFaltaEn, saltadasPorMotivo
 // «Subir también a…» (services/subir_tambien.py): lo que ya está en un tracker se sube a otro con el mismo fichero de la
 // carpeta de subidas, el mismo nombre y las mismas piezas. Antes de encolar, el servidor mira en qBittorrent que el
 // torrent de origen está entero desde ese fichero.
-export const ayudaSubirTambien = (origen: string) => `Con el mismo fichero, el mismo nombre y las mismas piezas que en ${origen}: `
-  + 'no se prepara ni se hashea de nuevo, y qBittorrent siembra los dos torrents desde el mismo fichero.'
+export const ayudaSubirTambien = (origen: string) => t('Con el mismo fichero, el mismo nombre y las mismas piezas que en {source}: no se prepara ni se hashea de nuevo, y qBittorrent siembra los dos torrents desde el mismo fichero.', { source: origen })
 
 const error = (e: unknown, porDefecto: string) => (e instanceof Error && e.message ? e.message : porDefecto)
 
 function textoResultado(r: SubirTambienRespuesta, nombres: Record<string, string>): string[] {
   return r.resultados.map(x => {
-    const t = nombres[x.tracker] ?? x.tracker
+    const tracker = nombres[x.tracker] ?? x.tracker
     return x.status === 'queued'
-      ? `Subida #${x.nuevo_job_id} a ${t} en cola.`
-      : `No se sube #${x.job_id} a ${t}: ${x.motivo ?? 'no se pudo encolar'}`
+      ? t('Subida #{id} a {tracker} en cola.', { id: x.nuevo_job_id ?? '', tracker })
+      : t('No se sube #{id} a {tracker}: {reason}', { id: x.job_id, tracker, reason: x.motivo ?? t('no se pudo encolar') })
   })
 }
 
@@ -34,7 +34,7 @@ export function SubirTambienBloque({ job, onEncolado }: { job: UploadJob; onEnco
   const [mensajes, setMensajes] = useState<string[]>([])
   useEffect(() => { setMensajes([]); setEnviando(null) }, [job.id])
   if (destinos.length === 0 && avisos.length === 0 && mensajes.length === 0) return null
-  const nombres = Object.fromEntries(destinos.map(t => [t.id, t.nombre]))
+  const nombres = Object.fromEntries(destinos.map(d => [d.id, d.nombre]))
   const subir = async (tracker: string) => {
     setEnviando(tracker)
     try {
@@ -42,21 +42,21 @@ export function SubirTambienBloque({ job, onEncolado }: { job: UploadJob; onEnco
       setMensajes(textoResultado(r, nombres))
       if (r.encolados) onEncolado?.()
     } catch (e) {
-      setMensajes([error(e, 'No se pudo encolar la subida.')])
+      setMensajes([error(e, t('No se pudo encolar la subida.'))])
     } finally {
       setEnviando(null)
     }
   }
   return (
     <div className="dsub-panel" data-testid="subir-tambien">
-      <h2 className="dsub-panel-titulo">Subir también a otros trackers</h2>
+      <h2 className="dsub-panel-titulo">{t('Subir también a otros trackers')}</h2>
       <div className="detail-card dsub-caja">
         <p className="sub-muted sub-t12" id={`subir-tambien-${job.id}`}>{ayudaSubirTambien(job.tracker_nombre || 'eMuwarez')}</p>
         <div className="sub-fila">
-          {destinos.map(t => (
-            <button key={t.id} type="button" className="btn btn-secondary btn-sm" aria-describedby={`subir-tambien-${job.id}`}
-              aria-disabled={enviando !== null} onClick={() => { if (enviando === null) subir(t.id) }}>
-              {enviando === t.id ? 'Encolando…' : `Subir también a ${t.nombre}`}
+          {destinos.map(d => (
+            <button key={d.id} type="button" className="btn btn-secondary btn-sm" aria-describedby={`subir-tambien-${job.id}`}
+              aria-disabled={enviando !== null} onClick={() => { if (enviando === null) subir(d.id) }}>
+              {enviando === d.id ? t('Encolando…') : t('Subir también a {tracker}', { tracker: d.nombre })}
             </button>
           ))}
         </div>
@@ -109,9 +109,9 @@ export function SubirTambienModal({ inicial, onClose, onEncolado }: {
         }
         const deLaFila = d.subidas.find(s => s.job_id === inicial)
         if (!deLaFila) setElegidas(new Set())  // ya no se ofrece: no queda marcada sin casilla
-        setTrackers(new Set((deLaFila?.trackers ?? d.trackers).map(t => t.id)))
+        setTrackers(new Set((deLaFila?.trackers ?? d.trackers).map(x => x.id)))
       },
-      e => { if (vigente && vez === 0) setFallo(error(e, 'No se pudieron cargar las subidas.')) },
+      e => { if (vigente && vez === 0) setFallo(error(e, t('No se pudieron cargar las subidas.'))) },
     )
     return () => { vigente = false }
   }, [inicial, vez])
@@ -161,7 +161,7 @@ export function SubirTambienModal({ inicial, onClose, onEncolado }: {
         mandadas.push(...tanda)
       }
     } catch (e) {
-      setFalloEnvio(error(e, 'No se pudo encolar.'))
+      setFalloEnvio(error(e, t('No se pudo encolar.')))
     } finally {
       setEnviando(null)
     }
@@ -182,20 +182,20 @@ export function SubirTambienModal({ inicial, onClose, onEncolado }: {
       <tr key={s.job_id} className={[deSerie && 'st-de-serie', !falta && 'st-apagada'].filter(Boolean).join(' ') || undefined}>
         <td className="st-celda-casilla">
           <input type="checkbox" checked={elegidas.has(s.job_id) && falta} disabled={!falta || !!enviando}
-            aria-label={`Subir también «${s.title || s.nombre}»`}
+            aria-label={t('Subir también «{title}»', { title: s.title || s.nombre })}
             onChange={() => setElegidas(c => alternar(c, s.job_id))} />
         </td>
         <td className="st-celda-titulo">
           <div className="st-titulo">{s.title || s.nombre}</div>
           <div className="st-nombre">{s.nombre} · #{s.job_id}</div>
-          {revisar && <div className="st-revisar">⚠ Revísala antes de marcarla: no está claro que mejore lo que ya hay.</div>}
+          {revisar && <div className="st-revisar">{t('⚠ Revísala antes de marcarla: no está claro que mejore lo que ya hay.')}</div>}
           {(s.notas ?? []).map(n => (
             <div key={`${n.tracker}:${n.tipo}`} className={n.tipo === 'revisar' ? 'st-revisar' : 'st-nota'}>{n.texto}</div>
           ))}
         </td>
         <td className="st-celda-fecha">{s.calidad ?? '—'}</td>
         <td>{s.origen.nombre}</td>
-        <td>{s.trackers.map(t => t.nombre).join(', ')}</td>
+        <td>{s.trackers.map(x => x.nombre).join(', ')}</td>
         <td className="st-celda-fecha">{s.finished_at ? formatDate(s.finished_at) : '—'}</td>
       </tr>
     )
@@ -203,32 +203,32 @@ export function SubirTambienModal({ inicial, onClose, onEncolado }: {
   const saltadas = resultado ? saltadasPorMotivo(resultado) : []
 
   return (
-    <Modal titulo="Subir también a otros trackers" onClose={() => { if (!enviando) onClose() }} className="modal-wide st-modal">
+    <Modal titulo={t('Subir también a otros trackers')} onClose={() => { if (!enviando) onClose() }} className="modal-wide st-modal">
       <div className="modal-body">
-      <p className="sub-muted sub-t12">{ayudaSubirTambien('el tracker donde ya está')} Elige las subidas: se suben de pocas en pocas, según «Subidas en paralelo».</p>
-      {fallo ? <p role="alert">{fallo}</p> : !datos ? <p className="sub-muted">Cargando…</p>
+      <p className="sub-muted sub-t12">{ayudaSubirTambien(t('el tracker donde ya está'))} {t('Elige las subidas: se suben de pocas en pocas, según «Subidas en paralelo».')}</p>
+      {fallo ? <p role="alert">{fallo}</p> : !datos ? <p className="sub-muted">{t('Cargando…')}</p>
         : datos.trackers.length === 0 ? (
-          <p>Pon la clave de N.O.B.S o de Milnueve en Configuración → Otros trackers para subir también a ellos.</p>
+          <p>{t('Pon la clave de N.O.B.S o de Milnueve en Configuración → Otros trackers para subir también a ellos.')}</p>
         ) : subidas.length === 0 ? (
-          <p>No hay subidas completadas que falten en otro tracker.</p>
+          <p>{t('No hay subidas completadas que falten en otro tracker.')}</p>
         ) : (
           <>
             <div className="st-barra">
               <fieldset className="subir-tambien-trackers">
-                <legend>Subir a</legend>
-                {datos.trackers.map(t => (
-                  <label key={t.id}>
-                    <input type="checkbox" checked={trackers.has(t.id)} disabled={!!enviando}
-                      onChange={() => cambiarTracker(t.id)} />
-                    {' '}{t.nombre}
+                <legend>{t('Subir a')}</legend>
+                {datos.trackers.map(x => (
+                  <label key={x.id}>
+                    <input type="checkbox" checked={trackers.has(x.id)} disabled={!!enviando}
+                      onChange={() => cambiarTracker(x.id)} />
+                    {' '}{x.nombre}
                   </label>
                 ))}
               </fieldset>
-              <input className="form-input st-buscar" type="search" aria-label="Buscar por título" autoComplete="off"
-                placeholder="Buscar…" value={busca} onChange={e => setBusca(e.target.value)} />
-              <select className="form-input st-filtro" aria-label="Las que faltan en" value={faltaEn} onChange={e => setFaltaEn(e.target.value)}>
-                <option value="">Faltan en cualquiera</option>
-                {datos.trackers.map(t => <option key={t.id} value={t.id}>Faltan en {t.nombre}</option>)}
+              <input className="form-input st-buscar" type="search" aria-label={t('Buscar por título')} autoComplete="off"
+                placeholder={t('Buscar…')} value={busca} onChange={e => setBusca(e.target.value)} />
+              <select className="form-input st-filtro" aria-label={t('Las que faltan en')} value={faltaEn} onChange={e => setFaltaEn(e.target.value)}>
+                <option value="">{t('Faltan en cualquiera')}</option>
+                {datos.trackers.map(x => <option key={x.id} value={x.id}>{t('Faltan en {tracker}', { tracker: x.nombre })}</option>)}
               </select>
             </div>
             {datos.avisos?.map(a => <p key={a} className="sub-muted sub-t12">{a}</p>)}
@@ -237,14 +237,14 @@ export function SubirTambienModal({ inicial, onClose, onEncolado }: {
                 <thead>
                   <tr>
                     <th className="st-celda-casilla">
-                      <input type="checkbox" aria-label="Marcar todas las que se ven" disabled={!!enviando || deUnaVez(visibles).length === 0}
+                      <input type="checkbox" aria-label={t('Marcar todas las que se ven')} disabled={!!enviando || deUnaVez(visibles).length === 0}
                         checked={todasMarcadas(visibles)} onChange={e => marcar(visibles, e.target.checked)} />
                     </th>
-                    <th>Contenido</th><th>Calidad</th><th>Está en</th><th>Falta en</th><th className="st-celda-fecha">Subida</th>
+                    <th>{t('Contenido')}</th><th>{t('Calidad')}</th><th>{t('Está en')}</th><th>{t('Falta en')}</th><th className="st-celda-fecha">{t('Subida')}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {grupos.length === 0 && <tr><td colSpan={6} className="sub-muted">Ninguna con ese filtro.</td></tr>}
+                  {grupos.length === 0 && <tr><td colSpan={6} className="sub-muted">{t('Ninguna con ese filtro.')}</td></tr>}
                   {grupos.flatMap(g => {
                     if (!g.serie) return [fila(g.subidas[0], false)]
                     const { id, titulo } = g.serie
@@ -252,7 +252,7 @@ export function SubirTambienModal({ inicial, onClose, onEncolado }: {
                     return [
                       <tr key={`serie-${id}`} className="st-serie">
                         <td className="st-celda-casilla">
-                          <input type="checkbox" aria-label={`Marcar las de «${titulo}»`} disabled={!!enviando || deUnaVez(g.subidas).length === 0}
+                          <input type="checkbox" aria-label={t('Marcar las de «{title}»', { title: titulo })} disabled={!!enviando || deUnaVez(g.subidas).length === 0}
                             checked={todasMarcadas(g.subidas)} onChange={e => marcar(g.subidas, e.target.checked)} />
                         </td>
                         <td colSpan={5}>
@@ -260,7 +260,7 @@ export function SubirTambienModal({ inicial, onClose, onEncolado }: {
                             <IconoDesplegar abierto={abierta} size={12} />
                             <span className="st-titulo">{titulo}</span>
                             <span className="sub-muted sub-t12">
-                              {g.subidas.filter(s => elegidas.has(s.job_id)).length} de {g.subidas.length} marcadas
+                              {t('{n} de {total} marcadas', { n: g.subidas.filter(s => elegidas.has(s.job_id)).length, total: g.subidas.length })}
                             </span>
                           </button>
                         </td>
@@ -272,20 +272,20 @@ export function SubirTambienModal({ inicial, onClose, onEncolado }: {
               </table>
             </div>
             <p className="sub-muted sub-t12" role="status">
-              {aMandar.length} de {subidas.length} marcadas
-              {visibles.length < subidas.length ? ` · ${visibles.length} a la vista` : ''}
-              {porRevisar > 0 ? ` · ${porRevisar} por revisar, que se marcan una a una` : ''}
-              {aMandar.length > MAX_ELEMENTOS_LOTE ? ` · se encolan de ${MAX_ELEMENTOS_LOTE} en ${MAX_ELEMENTOS_LOTE}, en un solo lote` : ''}
+              {t('{n} de {total} marcadas', { n: aMandar.length, total: subidas.length })}
+              {visibles.length < subidas.length ? t(' · {n} a la vista', { n: visibles.length }) : ''}
+              {porRevisar > 0 ? t(' · {n} por revisar, que se marcan una a una', { n: porRevisar }) : ''}
+              {aMandar.length > MAX_ELEMENTOS_LOTE ? t(' · se encolan de {n} en {m}, en un solo lote', { n: MAX_ELEMENTOS_LOTE, m: MAX_ELEMENTOS_LOTE }) : ''}
             </p>
           </>
         )}
       <div aria-live="polite" data-testid="subir-tambien-resultado">
-        {enviando && <p className="sub-t12">Encolando… {enviando.hechas} de {enviando.total}</p>}
+        {enviando && <p className="sub-t12">{t('Encolando… {done} de {total}', { done: enviando.hechas, total: enviando.total })}</p>}
         {falloEnvio && <p className="sub-t12 st-revisar" role="alert">✗ {falloEnvio}</p>}
         {resultado && (
           <div className="detail-card st-resultado">
             <p className="st-titulo">
-              {resultado.encolados} en cola{resultado.saltados ? ` · ${resultado.saltados} ${resultado.saltados === 1 ? 'saltada' : 'saltadas'}` : ''}
+              {t('{n} en cola', { n: resultado.encolados })}{resultado.saltados ? (resultado.saltados === 1 ? t(' · {n} saltada', { n: resultado.saltados }) : t(' · {n} saltadas', { n: resultado.saltados })) : ''}
             </p>
             {saltadas.length > 0 && (
               <ul className="st-saltadas">
@@ -300,9 +300,9 @@ export function SubirTambienModal({ inicial, onClose, onEncolado }: {
         )}
       </div>
       <div className="sub-fila st-pie">
-        <button type="button" className="btn btn-secondary" aria-disabled={!!enviando} onClick={() => { if (!enviando) onClose() }}>Cerrar</button>
+        <button type="button" className="btn btn-secondary" aria-disabled={!!enviando} onClick={() => { if (!enviando) onClose() }}>{t('Cerrar')}</button>
         <button type="button" className="btn btn-primary" aria-disabled={!puede} onClick={enviar}>
-          {enviando ? 'Encolando…' : aMandar.length ? `Subir ${aMandar.length} ${aMandar.length === 1 ? 'subida' : 'subidas'}` : 'Subir'}
+          {enviando ? t('Encolando…') : aMandar.length ? (aMandar.length === 1 ? t('Subir {n} subida', { n: aMandar.length }) : t('Subir {n} subidas', { n: aMandar.length })) : t('Subir')}
         </button>
       </div>
       </div>
