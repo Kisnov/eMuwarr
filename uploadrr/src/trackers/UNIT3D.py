@@ -5,7 +5,7 @@ import io
 import os
 import re
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple, Union
 
 import bs4
 import httpx
@@ -24,7 +24,8 @@ DOWNLOAD_RETRY_DELAYS = (5, 15, 30)
 SEARCH_RETRY_DELAYS = (60, 60, 60)  # tras un 429 sin Retry-After: la API admite 30 peticiones por minuto
 UPLOAD_429_MAX_WAIT = 60  # tope de la espera pedida por Retry-After en la subida
 # Errores del servidor o de Cloudflare en los que la subida se repite.
-RETRY_STATUSES = {500, 502, 503, 504, 520, 521, 522, 523, 524}
+RETRY_STATUSES = {500, 502, 503, 504, 520, 521, 522, 523, 524, 525, 526}
+CAIDO_STATUSES = RETRY_STATUSES - {500}  # los de un tracker caído; un 500 puede ser de esta subida
 MAX_SEARCH_PAGES = 20
 # La versión de eMuwarr la pone la app al lanzarlo (EMUWARR_VERSION).
 USER_AGENT = cliente_unit3d.user_agent(os.environ.get("EMUWARR_VERSION") or "uploadrr")
@@ -155,7 +156,7 @@ class Unit3d:
         """
         return {}
 
-    async def upload(self, meta: Dict[str, Any]) -> bool:
+    async def upload(self, meta: Dict[str, Any]) -> Union[bool, str]:
         descgen = DescGenerator(config=self.config, base_dir=meta["base_dir"])
         cat_id = await self.get_cat_id(meta)
         type_id = await self.get_type_id(meta)
@@ -278,13 +279,14 @@ class Unit3d:
 
         # Lo que ya hay con este nombre: si luego hay que buscar la subida, solo cuenta un torrent nuevo.
         previous = await self._links_named(meta, name)
-        response, attempts, dudoso = await self._post_upload(data, torrent_path, nfo_file, extra_files_meta)
+        response, attempts, dudoso, caido = await self._post_upload(data, torrent_path, nfo_file, extra_files_meta)
 
         raw_url = content = None
         # Un intento sin respuesta o con 5xx pudo entrar igualmente: lo busco antes de darlo por fallido. El
         # siguiente intento, en cambio, choca con el nombre ya usado. El tracker reescribe el .torrent y no da un
         # id de la subida, así que solo vale uno nuevo con este nombre, este tamaño y las mismas piezas.
-        if response is None or response.status_code in RETRY_STATUSES or (attempts > 1 and (response.status_code == 429 or _ya_existe(response))):
+        if (response is None and dudoso) or (response is not None and (response.status_code in RETRY_STATUSES or (
+                attempts > 1 and (response.status_code == 429 or _ya_existe(response))))):
             size = extract_size_from_torrent(meta["base_dir"], meta["uuid"])
             current = await self._links_named(meta, name) if previous is not None and size else None
             new = sorted(link for link, found in current - previous if found == size) if current is not None else []
@@ -295,9 +297,20 @@ class Unit3d:
                     break
             if raw_url:
                 console.print(f"[yellow]{self.tracker}: un intento anterior ya había subido el torrent")
-            elif response is None:
-                console.print(f"[red]Upload failed: {self.tracker} no ha respondido tras {attempts} intentos")
-                return False
+
+        # Ningún intento con respuesta, o solo con la de un tracker caído (502-504, 52x de Cloudflare): no es un rechazo.
+        if raw_url is None and caido:
+            if not dudoso:
+                eventos.fase("envio", "hecha")
+            http = f" (HTTP {response.status_code})" if response is not None else ""
+            console.print(f"[red]Upload failed: {self.tracker} {eventos.SIN_RESPUESTA} tras {attempts} intentos{http}")
+            return eventos.SIN_RESPUESTA
+        # Sin respuesta al último intento tras un 500 o un 429 en otro: un fallo de la subida, no un tracker caído.
+        if raw_url is None and response is None:
+            if not dudoso:
+                eventos.fase("envio", "hecha")
+            console.print(f"[red]Upload failed: {self.tracker} {eventos.SIN_RESPUESTA} al último de {attempts} intentos")
+            return False
 
         # `envio hecha`: el tracker contestó y ningún intento pudo entrar sin saberlo; con un sí, después de `subido`.
         if raw_url is None:
@@ -397,9 +410,11 @@ class Unit3d:
 
     async def _post_upload(self, data, torrent_path, nfo_file, extra_files_meta):
         """POST de la subida, repetido ante cortes y errores 5xx. Devuelve (respuesta o None, intentos, si algún intento
-        quedó sin respuesta o con 5xx: pudo entrar sin saberlo; un 429 no, el tracker lo rechazó sin procesar)."""
+        quedó sin respuesta tras conectar o con 5xx: pudo entrar sin saberlo; un 429 no, el tracker lo rechazó sin procesar;
+        si todos quedaron sin respuesta o con CAIDO_STATUSES)."""
         attempts = len(UPLOAD_RETRY_DELAYS) + 1
         dudoso = empezado = False
+        caido = True
 
         async def turno_del_post(prioridad: str) -> None:
             nonlocal empezado
@@ -422,9 +437,12 @@ class Unit3d:
                         error = f"HTTP {response.status_code}" if response.status_code in RETRY_STATUSES | {429} else None
                     except httpx.HTTPError as e:
                         response, error = None, type(e).__name__
-                dudoso = dudoso or response is None or response.status_code in RETRY_STATUSES
+                        # Sin llegar a conectar, la petición no salió: no pudo entrar.
+                        sin_conectar = isinstance(e, (httpx.ConnectError, httpx.ConnectTimeout))
+                dudoso = dudoso or (response.status_code in RETRY_STATUSES if response is not None else not sin_conectar)
+                caido = caido and (response is None or response.status_code in CAIDO_STATUSES)
                 if error is None or attempt == attempts:
-                    return response, attempt, dudoso
+                    return response, attempt, dudoso, caido
                 delay = UPLOAD_RETRY_DELAYS[attempt - 1]
                 # Un 429 se rechazó sin procesar: es seguro repetirlo, respetando Retry-After.
                 retry_after = response.headers.get("Retry-After", "") if response is not None and response.status_code == 429 else ""

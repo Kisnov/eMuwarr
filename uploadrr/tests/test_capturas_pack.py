@@ -3,12 +3,14 @@
 import asyncio
 from pathlib import Path
 
+import httpx
 import pytest
 
 from src.mediainfo import MediaInfoHandler
 from src.screenshots import manager as man
 from src.screenshots.generator import ScreenshotGenerator
 from src.screenshots.manager import ScreenshotManager
+from src.screenshots.up2host import ScreenshotUploader
 from src.utils.descgen import DescGenerator
 
 
@@ -203,3 +205,46 @@ def test_el_reintento_de_una_captura_no_pisa_las_que_ya_hay(tmp_path, monkeypatc
     asyncio.run(generador._validate_and_retry({}, resultados, "v.mkv", "Serie-S01E13", 1200, "none", 2))
 
     assert salidas == ["Serie-S01E13-4.png"]
+
+
+class _HostQueFalla:
+    def __init__(self, error):
+        self.error, self.intentos = error, 0
+
+    async def upload(self, client, path, title=None, adult=False):
+        self.intentos += 1
+        raise self.error
+
+    async def upload_batch(self, client, paths, title=None, adult=False):
+        self.intentos += 1
+        raise self.error
+
+
+@pytest.mark.parametrize(
+    ("error", "hay_otro", "intentos"),
+    [
+        (httpx.ReadTimeout(""), True, 2),  # no contesta: una vuelta y al siguiente host
+        (httpx.ReadTimeout(""), False, 6),  # el último host se reintenta igual: no hay otro
+        (ValueError("imgbb error"), True, 6),  # contesta con un error: las tres vueltas
+    ],
+)
+def test_un_host_que_no_contesta_no_se_reintenta(tmp_path, monkeypatch, error, hay_otro, intentos):
+    subidor = ScreenshotUploader({}, tmp_path)
+    host = _HostQueFalla(error)
+    monkeypatch.setattr(subidor, "_load_host", lambda nombre: host)
+    pendientes = [({"local_file": f"{n}.png"}, f"{n}.png") for n in range(2)]
+
+    assert asyncio.run(subidor._upload_with_retries("imgbb", pendientes, [0, 1], "Serie", hay_otro=hay_otro)) == {}
+    assert host.intentos == intentos
+
+
+@pytest.mark.parametrize(("hay_otro", "lotes"), [(True, 1), (False, 3)])
+def test_imgbox_sin_respuesta_tambien_pasa_al_siguiente_host(tmp_path, monkeypatch, hay_otro, lotes):
+    """imgbox sube el lote de una vez: su timeout llega como excepción, no captura a captura."""
+    subidor = ScreenshotUploader({}, tmp_path)
+    host = _HostQueFalla(httpx.ReadTimeout(""))
+    monkeypatch.setattr(subidor, "_load_host", lambda nombre: host)
+    pendientes = [({"local_file": f"{n}.png"}, f"{n}.png") for n in range(2)]
+
+    assert asyncio.run(subidor._upload_with_retries("imgbox", pendientes, [0, 1], "Serie", hay_otro=hay_otro)) == {}
+    assert host.intentos == lotes

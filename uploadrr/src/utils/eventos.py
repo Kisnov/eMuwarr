@@ -10,6 +10,8 @@ from typing import Any, List, Optional
 from src.utils.console import log
 
 VERSION = 1
+# Lo que devuelve la subida a un tracker que no contestó a ningún intento (resultado `sin_respuesta`).
+SIN_RESPUESTA = "no ha respondido"
 
 _ruta: Optional[str] = None
 _avisado = False  # el fallo de escritura se registra una sola vez

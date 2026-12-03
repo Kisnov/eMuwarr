@@ -347,9 +347,14 @@ class Uploadrr:
                 successful += int(success)
                 skipped += int(not success)
                 motivo = next((m for p, m in reversed(skipped_details) if p == path), "")
-                eventos.resultado(success, "subido" if success else "rechazado", None if success else motivo)
+                if success:
+                    eventos.resultado(True, "subido")
+                elif motivo.endswith(eventos.SIN_RESPUESTA):
+                    eventos.resultado(False, "sin_respuesta")
+                else:
+                    eventos.resultado(False, "rechazado", motivo)
 
-                progress.update(f"Processing {item_name}: {'Uploaded' if success else 'Skipped'}")
+                progress.update(f"Processing {item_name}: {'Uploaded' if success else 'Failed'}")
 
         except KeyboardInterrupt:
             progress.update("Cancelling...")

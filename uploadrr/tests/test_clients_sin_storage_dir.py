@@ -89,7 +89,7 @@ def test_sin_torrent_storage_dir_y_sin_busqueda_no_hay_torrent_que_reutilizar(me
     assert _buscar(_config(), meta) is None
 
     salida = capsys.readouterr().out
-    assert "No valid .torrent found" in salida
+    assert "No previous .torrent to reuse" in salida
     assert "Invalid torrent_storage_dir" not in salida  # la clave falta: no es una ruta mal puesta
 
 
@@ -129,7 +129,7 @@ def test_la_ruta_relativa_se_resuelve_contra_el_cwd(meta, capsys, monkeypatch, t
     (cwd / "BT_backup").mkdir()
     assert _buscar(config, meta) is None
     salida = capsys.readouterr().out
-    assert "Invalid torrent_storage_dir" not in salida and "No valid .torrent found" in salida
+    assert "Invalid torrent_storage_dir" not in salida and "No previous .torrent to reuse" in salida
 
 
 def test_un_hash_de_meta_sin_dir_no_peta_y_no_se_reutiliza(meta, monkeypatch):

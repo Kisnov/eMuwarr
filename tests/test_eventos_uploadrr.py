@@ -579,6 +579,16 @@ def test_el_fallo_de_una_subida_a_otro_tracker_nombra_a_ese_tracker():
     assert mensaje_de_fallo({"ok": False, "codigo": "duplicado"}) == "Ya hay un torrent igual en eMuwarez (Potential duplicate on EMU)"
 
 
+def test_un_tracker_que_no_responde_no_se_da_por_rechazo():
+    """Caído no es «rechazó la subida», y cuenta para el freno del lote: las siguientes también fallarían."""
+    from emuwarez_uploadrr.services import lotes
+    from emuwarez_uploadrr.services.uploadrr_eventos import mensaje_de_fallo
+    mensaje = mensaje_de_fallo({"ok": False, "codigo": "sin_respuesta"})
+    assert mensaje.startswith("eMuwarez no ha respondido") and "rechaz" not in mensaje
+    assert lotes.motivo_de_fallo(mensaje) == mensaje
+    assert mensaje_de_fallo({"ok": False, "codigo": "sin_respuesta"}, "N.O.B.S", "NOBS").startswith("N.O.B.S no ha respondido")
+
+
 def test_los_avisos_de_qbittorrent_nombran_al_tracker_de_la_subida():
     from emuwarez_uploadrr.services.upload_execution.comun import mensaje_qbit_fallo
     assert mensaje_qbit_fallo("no_aceptado").endswith("La subida a eMuwarez sí se completó.")

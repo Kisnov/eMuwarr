@@ -22,7 +22,7 @@ No dupes found
 Unattended mode: Skipping confirmation for 
 /tmp/emu-00000000/biblioteca/Peli.de.Prueba.2020.1080p.WEB-DL.DD5.1.H.264-GRP.mk
 v
-Starting screenshot generation for Peli de Prueba 2020 1080p WEB-DL DUAL AAC 5.1
+Starting screenshot generation for Peli de Prueba 2020 1080p WEB-DL DD5.1 
 H.264-GRP
 Generating screenshots
 Screenshot generation complete
@@ -35,7 +35,7 @@ Uploading screenshots: 5/6
 Uploading screenshots: 6/6
 All screenshots uploaded
 Step done: screenshots
-No valid .torrent found
+No previous .torrent to reuse
 Creating .torrent with piece size 256KiB...
 Starting torf hashing...
 Hashing with torf: 100.0% (1/1 pieces)
