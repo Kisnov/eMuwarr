@@ -326,7 +326,8 @@ const DEFAULT_PHASES: UploadProgressPhase[] = [
   { key: 'qbittorrent_add', label: 'Subida a qBittorrent', status: 'pending', pct: 0 },
 ]
 
-// Los textos de DEFAULT_PHASES en el idioma de la interfaz (ese literal lo lee tests/test_copias_frontend.py).
+// English phase labels by key; Spanish keeps the label the backend sends (DEFAULT_PHASES is read by
+// tests/test_copias_frontend.py).
 const FASE_TEXTO: Record<string, string> = {
   nomenclature: t('Aplicación de nomenclatura'),
   remux: t('Reordenación o renombrado de pistas'),
