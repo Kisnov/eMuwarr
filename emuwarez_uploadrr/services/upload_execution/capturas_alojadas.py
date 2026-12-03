@@ -39,7 +39,8 @@ def admite_host(tracker: Tracker, url: str) -> bool:
     """Si el tracker acepta imágenes de ese host; la misma regla que `RehostManager._extract_host` de Uploadrr."""
     host = urlparse(url).hostname or ""
     return not tracker.hosts_imagen or any(
-        host == h or host.endswith("." + h) or host == h.split(".")[0] for h in tracker.hosts_imagen)
+        host == h or host.endswith("." + h) or host == h.split(".")[0] or h in host.split(".")
+        for h in tracker.hosts_imagen)
 
 
 def guardar(job_id: int, uploadrr_path: str, prepared_path: str, al_lanzar: dict | None) -> int:

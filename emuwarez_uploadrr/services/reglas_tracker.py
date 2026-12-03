@@ -29,6 +29,7 @@ import sqlite3
 from typing import NamedTuple, Optional
 
 from .emu_format import _split_languages, format_language, has_castellano, solo_sin_dialogo
+from ..models import LocalStatus
 from .trackers import EMU, EMU_RULES, ENGLISH_RULES, obtener
 
 # Las que entiende `--variante` de Uploadrr (uploadrr/src/args.py).
@@ -271,10 +272,15 @@ def reglas_para_subir(conn: sqlite3.Connection, item: dict, tracker_id: str, *, 
     """`reglas_de` para una subida de verdad: dice si es anime, y una temporada se mira capítulo a capítulo
     (season_pack.reglas_del_pack), con la variante del pack entero. Con los idiomas elegidos en «Ver pistas»
     (con_idiomas_elegidos; un pack, por posición en `idiomas`)."""
-    if motivo := _motivo_del_tracker(obtener(tracker_id), item):
+    tracker = obtener(tracker_id)
+    if motivo := motivo_del_tracker(tracker, item):
         return Reglas(False, motivo, None)
     if item.get("item_type") == "season":
-        from .season_pack import reglas_del_pack
+        from .season_pack import _get_season_episodes, reglas_del_pack
+        # The pack's own group and resolution are a rollup: each available episode answers for itself.
+        for ep in _get_season_episodes(item["id"], conn=conn):
+            if ep.get("local_status") == LocalStatus.AVAILABLE.value and (motivo := motivo_del_tracker(tracker, ep)):
+                return Reglas(False, f"{ep.get('title') or 'Un capítulo'}: {motivo}", None)
         return reglas_del_pack(item, tracker_id, conn, idiomas=idiomas)
     item = con_idiomas_elegidos(item, overrides=overrides, idiomas=idiomas)
     reglas = reglas_de(tracker_id, item, anime=obtener(tracker_id).id != EMU.id and es_anime(conn, item))
@@ -285,7 +291,7 @@ def reglas_para_subir(conn: sqlite3.Connection, item: dict, tracker_id: str, *, 
 _ALTURA = re.compile(r"(\d{3,4})[pi]", re.I)
 
 
-def _motivo_del_tracker(tracker, item: dict) -> Optional[str]:
+def motivo_del_tracker(tracker, item: dict) -> Optional[str]:
     """Why `tracker` refuses this item whatever its languages (its group, a series where it only takes films, a
     resolution below its minimum); None if it doesn't. An unknown group or resolution is not a reason."""
     if tracker.movies_only and item.get("item_type") != "movie":

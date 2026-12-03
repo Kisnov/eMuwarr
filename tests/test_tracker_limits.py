@@ -47,3 +47,21 @@ def test_a_high_or_unknown_resolution_is_no_reason(conn, resolution):
 
 def test_the_other_trackers_refuse_none_of_it(conn):
     assert reglas_para_subir(conn, _movie(release_group="YIFY", resolution="480p"), "nobs").permitido
+
+
+def test_a_pack_is_refused_for_an_episode_the_tracker_refuses(conn, monkeypatch):
+    from emuwarez_uploadrr.services import season_pack
+    loose = dataclasses.replace(STRICT, id="loose", movies_only=False)
+    monkeypatch.setitem(trackers.TRACKERS, loose.id, loose)
+    episodios = [{"title": "S01E01", "local_status": "Disponible", "release_group": "FLUX", "resolution": "1080p"},
+                 {"title": "S01E02", "local_status": "Disponible", "release_group": "RARBG", "resolution": "1080p"}]
+    monkeypatch.setattr(season_pack, "_get_season_episodes", lambda *_a, **_k: episodios)
+    reglas = reglas_para_subir(conn, {"id": 1, "item_type": "season"}, "loose")
+    assert reglas == (False, "S01E02: Estricto no admite releases del grupo RARBG.", None)
+
+
+def test_an_image_host_id_matches_its_domain():
+    from emuwarez_uploadrr.services.upload_execution.capturas_alojadas import admite_host
+    oe = trackers.obtener("oe")
+    assert admite_host(oe, "https://lensdump.com/i/abc.png") and admite_host(oe, "https://images2.imgbox.com/x.png")
+    assert not admite_host(oe, "https://img1.pixhost.to/images/x.png")

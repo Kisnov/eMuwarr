@@ -62,11 +62,26 @@ _DARK_BANNED = (
 )
 DARK = Tracker(id="dark", nombre="DarkPeers", url="https://darkpeers.org", plataforma="unit3d", prefijo_ajustes="dark",
                uploadrr="DARK", language_rules=ENGLISH_RULES, naming=NAMING_UPLOADRR, banned_groups=_DARK_BANNED)
-# OnlyEncodes+: no WEBRip or HDTV type, and its guide forbids Imgur, Postimg and PixHost. Its banned groups (wikis/1)
-# were not read, so none is listed.
+# OnlyEncodes+'s banned groups for every type, as Uploadrr's class listed them (2025-08-29); EVO, banned only for some
+# types, is left out. No WEBRip or HDTV type, and its guide forbids Imgur, Postimg and PixHost.
+_OE_BANNED = (
+    "0neshot", "3LT0N", "4K4U", "4yEo", "$andra", "[Oj]", "AFG", "AkihitoSubs", "Alcaide_Kira", "AniHLS",
+    "Anime Time", "AnimeRG", "AniURL", "AOC", "AR", "AROMA", "ASW", "aXXo", "BakedFish", "BiTOR", "BRrip", "bonkai",
+    "Cleo", "CM8", "C4K", "CrEwSaDe", "core", "d3g", "DDR", "DE3PM", "DeadFish", "DeeJayAhmed", "DNL", "ELiTE",
+    "EMBER", "eSc", "EZTV", "FaNGDiNG0", "FGT", "fenix", "FUM", "FRDS", "FROZEN", "GalaxyTV", "GalaxyRG",
+    "GalaxyRG265", "GERMini", "Grym", "GrymLegacy", "HAiKU", "HD2DVD", "HDTime", "Hi10", "HiQVE", "ION10", "iPlanet",
+    "INFINITY", "JacobSwaggedUp", "JIVE", "Judas", "KiNGDOM", "LAMA", "Leffe", "LiGaS", "LOAD", "LycanHD", "MeGusta",
+    "MezRips", "mHD", "Mr.Deadpool", "mSD", "NemDiggers", "neoHEVC", "NeXus", "NhaNc3", "nHD", "nikt0", "nSD",
+    "NOIVTC", "pahe.in", "PlaySD", "playXD", "PRODJi", "ProRes", "project-gxs", "PSA", "QaS", "Ranger", "RAPiDCOWS",
+    "RARBG", "Raze", "RCDiVX", "RDN", "Reaktor", "REsuRRecTioN", "RMTeam", "ROBOTS", "rubix", "SANTi", "SHUTTERSHIT",
+    "SM737", "SpaceFish", "SPASM", "SSA", "TBS", "Telly", "Tenrai-Sensei", "TERMiNAL", "TGx", "TM", "topaz", "ToVaR",
+    "TSP", "TSPxL", "UnKn0wn", "URANiME", "UTR", "VipapkSudios", "ViSION", "WAF", "Wardevil", "x0r", "xRed", "XS",
+    "YAWNTiC", "YAWNiX", "YakuboEncodes", "YIFY", "YTS", "YuiSubs", "ZKBL", "ZmN", "ZMNT",
+)
 OE = Tracker(id="oe", nombre="OnlyEncodes+", url="https://onlyencodes.cc", plataforma="unit3d", prefijo_ajustes="oe",
              uploadrr="OE", language_rules=ENGLISH_RULES, naming=NAMING_UPLOADRR,
-             hosts_imagen=("imgbox", "fastpic", "imgbb", "lensdump", "ptscreens", "onlyimage", "imghost"))
+             hosts_imagen=("imgbox", "fastpic", "imgbb", "lensdump", "ptscreens", "onlyimage", "imghost"),
+             banned_groups=_OE_BANNED)
 RF = Tracker(id="rf", nombre="ReelFliX", url="https://reelflix.cc", plataforma="unit3d", prefijo_ajustes="rf",
              uploadrr="RF", language_rules=ENGLISH_RULES, naming=NAMING_UPLOADRR, movies_only=True)
 IHD = Tracker(id="ihd", nombre="InfinityHD", url="https://infinityhd.net", plataforma="unit3d", prefijo_ajustes="ihd",

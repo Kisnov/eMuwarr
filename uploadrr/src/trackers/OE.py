@@ -16,7 +16,8 @@ class OE(Unit3dConTabla):
     banned_groups = [""]
 
     async def get_type_id(self, meta: Dict[str, Any]) -> str:
-        """An ENCODE goes to x264 (15) for AVC, AV1 (14) for AV1 and x265 (10) otherwise; the rest by its token."""
+        """An ENCODE goes to x265 (10) for HEVC, x264 (15) for AVC, AV1 (14) for AV1 and Other/Unknown (16) for any
+        other codec; the rest by its token."""
         if meta["type"] != "ENCODE":
             return await super().get_type_id(meta)
         codec = str(meta.get("video_codec") or "").upper().replace(".", "").replace("-", "")
@@ -24,4 +25,6 @@ class OE(Unit3dConTabla):
             return "15"
         if codec == "AV1":
             return "14"
-        return self.type_ids["ENCODE"]
+        if codec in ("HEVC", "H265", "X265"):
+            return self.type_ids["ENCODE"]
+        return "16"  # Other/Unknown: never an x265 type for another codec

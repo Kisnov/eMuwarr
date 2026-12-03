@@ -63,7 +63,8 @@ def test_the_id_table_loads(tracker):
 
 @pytest.mark.parametrize("tracker", TRACKERS.values(), ids=lambda t: t.id)
 def test_the_frontend_has_its_logo(tracker):
-    assert (ROOT / "frontend" / "src" / "assets" / "trackers" / f"{tracker.id}.png").is_file()
+    logo = ROOT / "frontend" / "src" / "assets" / "trackers" / f"{tracker.id}.png"
+    assert logo.read_bytes()[:8] == bytes.fromhex("89504e470d0a1a0a"), f"{logo.name} is not a PNG"
 
 
 def test_the_base_classes_ask_nothing_either():

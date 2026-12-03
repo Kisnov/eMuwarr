@@ -11,8 +11,8 @@ def _type_id(type_, codec=None):
     return asyncio.run(oe.get_type_id({"type": type_, "video_codec": codec}))
 
 
-@pytest.mark.parametrize("codec, type_id", [("HEVC", "10"), ("AVC", "15"), ("x264", "15"), ("H.264", "15"),
-                                            ("AV1", "14"), (None, "10"), ("VP9", "10")])
+@pytest.mark.parametrize("codec, type_id", [("HEVC", "10"), ("x265", "10"), ("H.265", "10"), ("AVC", "15"),
+                                            ("x264", "15"), ("H.264", "15"), ("AV1", "14"), (None, "16"), ("VP9", "16")])
 def test_an_encode_goes_by_its_codec(codec, type_id):
     assert _type_id("ENCODE", codec) == type_id
 

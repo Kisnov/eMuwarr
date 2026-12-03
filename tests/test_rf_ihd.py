@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 
 import pytest
@@ -99,16 +98,3 @@ def test_the_id_tables():
     assert _tokens(ihd, "types") == {"disc": 1, "remux": 2, "encode": 3, "webdl": 4, "web-dl": 4, "webrip": 5, "hdtv": 6}
     assert set(_tokens(ihd, "resolutions")) == {"4320p", "2160p", "1080p", "1440p", "1080i", "other"}
     assert rf["search"]["category_groups"]["movie"] == [1] and ihd["search"]["category_groups"]["tv"] == [2, 3]
-
-
-def test_the_classes_follow_the_table_and_ask_nothing():
-    for name in ("RF", "IHD"):
-        source = (UPLOADRR / "src" / "trackers" / f"{name}.py").read_text(encoding="utf-8")
-        assert "class %s(Unit3dConTabla)" % name in source
-        assert "get_type_id" not in source and "get_cat_id" not in source
-        assert not re.search(r"console\.print|Confirm\.ask|input\(", source)
-
-
-def test_the_logos_are_there():
-    logos = Path(__file__).resolve().parents[1] / "frontend" / "src" / "assets" / "trackers"
-    assert (logos / "rf.png").is_file() and (logos / "ihd.png").is_file()
