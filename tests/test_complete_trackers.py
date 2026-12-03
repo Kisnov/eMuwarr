@@ -16,56 +16,56 @@ import pytest
 
 from emuwarez_uploadrr.services.trackers import TRACKERS
 
-RAIZ = Path(__file__).resolve().parents[1]
-UPLOADRR = RAIZ / "uploadrr"
+ROOT = Path(__file__).resolve().parents[1]
+UPLOADRR = ROOT / "uploadrr"
 # What Uploadrr's other trackers use to ask; under the app it would hang or fail the upload.
-PREGUNTAS = re.compile(r"Confirm\.ask|Prompt\.ask|console\.input|\binput\(")
+PROMPTS = re.compile(r"Confirm\.ask|Prompt\.ask|console\.input|\binput\(")
 
 
-def _ids_tracker():
+def _id_tables():
     spec = importlib.util.spec_from_file_location("_ids_tracker", UPLOADRR / "src" / "utils" / "ids_tracker.py")
-    modulo = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(modulo)
-    return modulo
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
-def _clase(fuente: str, nombre: str) -> ast.ClassDef:
-    clase = next((n for n in ast.parse(fuente).body if isinstance(n, ast.ClassDef) and n.name == nombre), None)
-    assert clase, f"no class {nombre}"
-    return clase
+def _class_node(source: str, name: str) -> ast.ClassDef:
+    node = next((n for n in ast.parse(source).body if isinstance(n, ast.ClassDef) and n.name == name), None)
+    assert node, f"no class {name}"
+    return node
 
 
-def _atributos(clase: ast.ClassDef) -> dict:
-    return {t.id: ast.literal_eval(n.value) for n in clase.body if isinstance(n, ast.Assign)
+def _attributes(node: ast.ClassDef) -> dict:
+    return {t.id: ast.literal_eval(n.value) for n in node.body if isinstance(n, ast.Assign)
             for t in n.targets if isinstance(t, ast.Name) and t.id in ("tracker", "domain", "allowed_imghosts")}
 
 
 @pytest.mark.parametrize("tracker", TRACKERS.values(), ids=lambda t: t.id)
 def test_the_uploadrr_class_matches_the_row_and_asks_nothing(tracker):
-    fuente = (UPLOADRR / "src" / "trackers" / f"{tracker.uploadrr}.py").read_text(encoding="utf-8")
-    clase = _clase(fuente, tracker.uploadrr)
-    assert [b.id for b in clase.bases if isinstance(b, ast.Name)] == ["Unit3dConTabla"]
-    attrs = _atributos(clase)
+    source = (UPLOADRR / "src" / "trackers" / f"{tracker.uploadrr}.py").read_text(encoding="utf-8")
+    node = _class_node(source, tracker.uploadrr)
+    assert [b.id for b in node.bases if isinstance(b, ast.Name)] == ["Unit3dConTabla"]
+    attrs = _attributes(node)
     assert attrs["tracker"] == tracker.uploadrr
     assert attrs["domain"].rstrip("/") == tracker.url.rstrip("/")
     assert tuple(h for h in attrs.get("allowed_imghosts", ()) if h) == tracker.hosts_imagen
-    assert not PREGUNTAS.search(fuente), f"{tracker.uploadrr}.py asks on the console"
+    assert not PROMPTS.search(source), f"{tracker.uploadrr}.py asks on the console"
 
 
 @pytest.mark.parametrize("tracker", TRACKERS.values(), ids=lambda t: t.id)
 def test_the_id_table_loads(tracker):
-    tabla = _ids_tracker().cargar_ids(tracker.uploadrr)
-    assert tabla["tracker"] == tracker.uploadrr
+    table = _id_tables().cargar_ids(tracker.uploadrr)
+    assert table["tracker"] == tracker.uploadrr
     # Films and series always have somewhere to go.
-    tokens = {t for e in tabla["categories"] for t in e["tokens"]}
+    tokens = {t for e in table["categories"] for t in e["tokens"]}
     assert {"movie", "tv"} <= tokens
 
 
 @pytest.mark.parametrize("tracker", TRACKERS.values(), ids=lambda t: t.id)
 def test_the_frontend_has_its_logo(tracker):
-    assert (RAIZ / "frontend" / "src" / "assets" / "trackers" / f"{tracker.id}.png").is_file()
+    assert (ROOT / "frontend" / "src" / "assets" / "trackers" / f"{tracker.id}.png").is_file()
 
 
 def test_the_base_classes_ask_nothing_either():
-    for nombre in ("UNIT3D.py", "unit3d_tabla.py"):
-        assert not PREGUNTAS.search((UPLOADRR / "src" / "trackers" / nombre).read_text(encoding="utf-8")), nombre
+    for name in ("UNIT3D.py", "unit3d_tabla.py"):
+        assert not PROMPTS.search((UPLOADRR / "src" / "trackers" / name).read_text(encoding="utf-8")), name

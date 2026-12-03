@@ -95,16 +95,16 @@ function MarcasTracker({ id, nombre, form }: { id: string; nombre: string; form:
 
 export function OtrosTrackersCard({ form }: { form: ConfigForm }) {
   const { settings, trackerKeys, setTrackerKeys, clearTrackerKeys, setClearTrackerKeys } = form
-  const otros = settings?.other_trackers ?? []
-  const nombres = otros.map(t => t.nombre)
-  const lista = nombres.length > 1 ? `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}` : nombres[0]
+  const others = settings?.other_trackers ?? []
+  const names = others.map(t => t.nombre)
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}` : names[0] ?? 'otros trackers'
   return (
     <div className="placeholder-card">
       <CabeceraTarjeta
         titulo="Otros trackers"
-        descripcion={`Para subir también a ${lista}, con el mismo fichero que en eMuwarez. Con su clave puesta, el Resumen del asistente y el de «Subir por lotes» dejan elegirlos (una subida por tracker).`}
+        descripcion={`Para subir también a ${list}, con el mismo fichero que en eMuwarez. Con su clave puesta, el Resumen del asistente y el de «Subir por lotes» dejan elegirlos (una subida por tracker).`}
       />
-      {otros.map(({ id, nombre, configured, masked }) => (
+      {others.map(({ id, nombre, configured, masked }) => (
         <fieldset key={id} className="aj-grupo-eventos">
           <legend className="aj-titulo-grupo"><LogoTracker tracker={id} nombre={nombre} size={18} conNombre /></legend>
           <ClaveTracker id={id} nombre={nombre} configurado={configured} enmascarado={masked}

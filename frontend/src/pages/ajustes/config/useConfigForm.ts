@@ -22,13 +22,13 @@ function configSignature(v: {
   const campos: Record<string, unknown> = {
     tags: v.tags, gruposPR: v.gruposPR, gruposAnon: v.gruposAnon, providerOrder: v.providerOrder, region: v.region, emuUsername: v.emuUsername,
     ignoreSpecials: v.ignoreSpecials, sourceEngine: v.sourceEngine, addLogo: v.addLogo, capturasPorCapitulo: v.capturasPorCapitulo, plantillaDescripcion: v.plantillaDescripcion, modoDePistas: v.modoDePistas, sinCopiasReflink: v.sinCopiasReflink, sincronizarAlVolver: v.sincronizarAlVolver, recentLimit: v.recentLimit, uploadMaxConcurrent: v.uploadMaxConcurrent, qbitUrl: v.qbitUrl, qbitPublicUrl: v.qbitPublicUrl, qbitTag: v.qbitTag, qbitUser: v.qbitUser, imgEnabled: v.imgEnabled, allowedRoots: v.allowedRoots, marcasTrackers: v.marcasTrackers,
-    newKey: v.newKey ?? '', newEmuKey: v.newEmuKey ?? '', trackerKeys: soloPuestos(v.trackerKeys), clearTrackerKeys: soloPuestos(v.clearTrackerKeys), qbitPass: v.qbitPass ?? '', qbitQui: v.qbitQui ?? '', quitarQui: v.quitarQui ?? false, quitarQbitPass: v.quitarQbitPass ?? false,
+    newKey: v.newKey ?? '', newEmuKey: v.newEmuKey ?? '', trackerKeys: onlySet(v.trackerKeys), clearTrackerKeys: onlySet(v.clearTrackerKeys), qbitPass: v.qbitPass ?? '', qbitQui: v.qbitQui ?? '', quitarQui: v.quitarQui ?? false, quitarQbitPass: v.quitarQbitPass ?? false,
   }
   return Object.fromEntries(Object.entries(campos).map(([k, x]) => [k, JSON.stringify(x)]))
 }
 
 // Without the empty keys and the unticked removals: typing a key and deleting it again changes nothing.
-const soloPuestos = <T,>(x: Record<string, T> = {}) => Object.fromEntries(Object.entries(x).filter(([, v]) => v))
+const onlySet = <T,>(x: Record<string, T> = {}) => Object.fromEntries(Object.entries(x).filter(([, v]) => v))
 
 const ERROR_URL_QBIT = 'La URL de qBittorrent debe empezar por http:// o https:// e incluir un host válido'
 const ERROR_URL_PUBLICA = 'La URL pública debe empezar por http:// o https://, incluir un host válido y no llevar usuario ni contraseña'
@@ -269,12 +269,12 @@ export function useConfigForm() {
       }
       if (newKey.trim()) payload.tmdb_api_key = newKey.trim()
       if (newEmuKey.trim()) payload.emu_api_key = newEmuKey.trim()
-      const claves = Object.fromEntries(Object.entries(trackerKeys).map(([id, k]) => [id, k.trim()]).filter(([, k]) => k))
-      if (Object.keys(claves).length) payload.tracker_api_keys = claves
+      const keys = Object.fromEntries(Object.entries(trackerKeys).map(([id, k]) => [id, k.trim()]).filter(([, k]) => k))
+      if (Object.keys(keys).length) payload.tracker_api_keys = keys
       const quitar: string[] = []
       if (qbitPass.trim()) payload.qbit_password = qbitPass.trim()
       else if (quitarQbitPass) quitar.push('qbit_password')
-      for (const [id, q] of Object.entries(clearTrackerKeys)) if (q && !claves[id]) quitar.push(`${id}_api_key`)
+      for (const [id, q] of Object.entries(clearTrackerKeys)) if (q && !keys[id]) quitar.push(`${id}_api_key`)
       if (quitar.length) payload.clear = quitar
       if (quitarQui) payload.qbit_qui_proxy_clear = true
       else if (qbitQui.trim()) payload.qbit_qui_proxy_url = qbitQui.trim()

@@ -173,7 +173,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   `accepts_catalan`/`latino_category`, read by `services/reglas_tracker.py`; `naming`: eMuwarez's name as `-mt`, or
   `uploadrr`, no `-mt`, so Uploadrr's class names it), its `uploadrr/data/trackers/<X>.json` (ids read from its
   `/torrents/create` form, never guessed; a row in `docs/trackers-ids.md`), a `Unit3dConTabla` class with no console
-  questions, and its logo in `frontend/src/assets/trackers/<id>.png`. `tests/test_trackers_completos.py` fails when one is
+  questions, and its logo in `frontend/src/assets/trackers/<id>.png`. `tests/test_complete_trackers.py` fails when one is
   missing. Everything else follows: its key in Settings (`ajustes_registro` generates it; GET `/settings` lists
   `other_trackers`, PUT takes `tracker_api_keys`), its id labels (`emu._etiquetas_de`), its series categories (labels whose
   tokens are all `tv*`) and its rate limit (`limitador_compartido.DEFAULT_CAPACITY` unless `CAPACIDAD` lists it). The

@@ -133,15 +133,17 @@ def _reglas_otro(tracker, item: dict, anime: bool) -> Reglas:
 def _english_rules(tracker, item: dict, anime: bool) -> Reglas:
     audio_langs = item.get("audio_languages")
     original = item.get("original_language")
-    if not format_language(original or ""):
-        # Unknown blocks, as with the audio: rows synced before this was stored get it at the next library sync.
+    if format_language(original or "") in (None, "UNK"):
+        # Unknown blocks, as with the audio. Radarr/Sonarr give it at each library sync; a folder instance never does.
         return Reglas(False, (
-            f"{tracker.nombre} pide el audio original en inglés y no se sabe el idioma original: sincroniza la "
-            "biblioteca para leerlo de Radarr/Sonarr."), None)
+            f"{tracker.nombre} pide el audio original en inglés y no se sabe el idioma original de esta ficha "
+            "(lo da Radarr/Sonarr al sincronizar la biblioteca)."), None)
     if format_language(original) != "ENG":
         return Reglas(False, (
             f"{tracker.nombre} solo admite contenido con el audio original en inglés, y el idioma original es "
             f"{original}."), None)
+    if solo_sin_dialogo(audio_langs):
+        return Reglas(True, "Sin diálogo (zxx), y el idioma original es el inglés.", "anime" if anime else None)
     if "ENG" not in _split_languages(audio_langs):
         return Reglas(False, (
             f"{tracker.nombre} pide el audio original en inglés, y el audio ({_short_langs(audio_langs)}) no lo "
@@ -153,7 +155,8 @@ def reglas_de(tracker_id: str, item: dict, *, anime: bool = False) -> Reglas:
     """Si `item` (una fila de library_items, con sus `audio_languages` / `subtitle_languages`) se puede subir a ese
     tracker, por qué, y su variante de categoría. Un tracker desconocido es un ValueError (trackers.obtener)."""
     tracker = obtener(tracker_id)
-    if solo_sin_dialogo(item.get("audio_languages")):
+    # An English-speaking tracker still asks for an English original (_english_rules).
+    if solo_sin_dialogo(item.get("audio_languages")) and tracker.language_rules != ENGLISH_RULES:
         return Reglas(True, "Sin diálogo (zxx): no hay nada que doblar.", "anime" if anime else None)
     if tracker.language_rules == EMU_RULES:
         return _reglas_emu(item)

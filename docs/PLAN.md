@@ -127,7 +127,7 @@ descripción y el cliente.
      - Ya está la base (fase 0): un tracker UNIT3D nuevo es una fila de `services/trackers.py` (con sus normas de
        idioma y su nombre), su `uploadrr/data/trackers/<X>.json`, su clase `Unit3dConTabla`, su logo y una fila en
        `docs/trackers-ids.md`; Configuración, el limitador, las etiquetas y las categorías de series salen de ahí, y
-       `tests/test_trackers_completos.py` falla si falta algo. Los internacionales: idioma original inglés con su
+       `tests/test_complete_trackers.py` falla si falta algo. Los internacionales: idioma original inglés con su
        audio en inglés (el castellano puede ir también; el idioma original sale de Radarr/Sonarr en cada
        sincronización), y el nombre que hace Uploadrr (sin `-mt`).
      - Queda: Lat-Team y Torrenteros, y luego DarkPeers, OnlyEncodes+, seedpool, ReelFliX e InfinityHD (los que

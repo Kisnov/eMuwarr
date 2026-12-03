@@ -39,11 +39,24 @@ def test_anime_keeps_its_variant():
     (_item("jpn / eng", original="Japanese"), "el idioma original es Japanese"),
     (_item("spa", subs="eng"), "el audio (spa) no lo lleva"),
     (_item("eng", original=None), "no se sabe el idioma original"),
-    (_item("eng", original="Unknown"), "el idioma original es Unknown"),
+    (_item("eng", original="Unknown"), "no se sabe el idioma original"),
 ])
 def test_blocked(item, motivo):
     reglas = reglas_de("eng", item)
     assert not reglas.permitido and motivo in reglas.motivo and reglas.motivo.startswith("Inglés")
+
+
+def test_no_dialogue_still_needs_an_english_original():
+    assert reglas_de("eng", _item("zxx")).permitido
+    assert not reglas_de("eng", _item("zxx", original="French")).permitido
+    assert reglas_de("nobs", _item("zxx", original="French")).permitido
+
+
+def test_castilian_audio_is_no_trump_on_an_english_tracker():
+    from emuwarez_uploadrr.services.emu_catalog import conclusion_duplicados
+    hay = [{"veredicto": "igual", "aporta_audio": True}]
+    assert conclusion_duplicados(hay, trackers.NOBS)["nivel"] == "trump"
+    assert conclusion_duplicados(hay, ENG)["nivel"] != "trump"
 
 
 def test_the_spanish_trackers_ignore_the_original_language():

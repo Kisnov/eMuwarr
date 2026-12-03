@@ -241,14 +241,6 @@ def test_el_comando_de_la_app_llega_a_la_meta_con_el_tipo_y_valor_que_espera_upl
         assert not meta.get(clave), (clave, meta.get(clave))
 
 
-def test_cada_tracker_de_la_app_tiene_su_adaptador_en_uploadrr():
-    """El `-tk` de cada tracker (services/trackers.py) es un fichero de uploadrr/src/trackers/: si no, Uploadrr
-    sale con sin_trackers."""
-    from emuwarez_uploadrr.services.trackers import TRACKERS
-    for tracker in TRACKERS.values():
-        assert (CARPETA_UPLOADRR / "src" / "trackers" / f"{tracker.uploadrr}.py").is_file(), tracker.uploadrr
-
-
 # La subida a otro tracker de punta a punta: la variante la eligen las normas de la app (reglas_tracker), llega a la
 # meta por el parser real y la tabla del tracker en Uploadrr (`data/trackers/<TK>.json`, la que lee
 # Unit3dConTabla.get_cat_id con el token <CATEGORÍA>_<VARIANTE>) la convierte en el id de categoría.
