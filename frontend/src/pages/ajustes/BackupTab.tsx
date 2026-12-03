@@ -15,7 +15,7 @@ import { CabeceraTarjeta } from './CabeceraTarjeta'
 import { IconoArchivo, IconoGuardar, IconoRestaurar } from '../../components/Iconos'
 
 const TIPO_COPIA: Record<BackupInfo['tipo'], string> = {
-  manual: t('Manual'), automatica: t('Automática'), antes_de_restaurar: t('Antes de restaurar'), subida: t('Subida'),
+  manual: t('Manual'), automatica: t('Automática'), antes_de_restaurar: t('Antes de restaurar'), subida: t('Subida|copia'),
 }
 
 export function BackupTab({ status, onRefresh }: { status: MaintenanceStatus | null; onRefresh: () => void }) {

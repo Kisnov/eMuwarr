@@ -122,4 +122,5 @@ export const settingsTabs: Record<string, string> = {
   'nobs milnueve clave api key tracker': 'nobs milnueve key api tracker',
   'clave token': 'key token',
   'usuario contrasena password': 'user username password',
+  'Subida|copia': 'Uploaded',
 }
