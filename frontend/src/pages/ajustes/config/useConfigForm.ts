@@ -6,7 +6,7 @@ import { isValidHttpUrl, isValidPublicUrl } from '../../../utils/validation'
 import { MODO_PISTAS_POR_DEFECTO, normalizarModo, type ModoPistas } from '../../../utils/modoPistas'
 import { useSettingsMessageAdapter } from '../mensajes'
 import { enfocarPrimerError } from '../Campo'
-import { adoptLanguage, language, type Language } from '../../../i18n'
+import { adoptLanguage, language, t, type Language } from '../../../i18n'
 
 // El estado del formulario de la pestaña Configuración, compartido por todas sus tarjetas: se carga, se
 // compara con lo cargado para saber cuántos campos han cambiado y se guarda de una vez desde la barra de
@@ -28,13 +28,13 @@ function configSignature(v: {
   return Object.fromEntries(Object.entries(campos).map(([k, x]) => [k, JSON.stringify(x)]))
 }
 
-const ERROR_URL_QBIT = 'La URL de qBittorrent debe empezar por http:// o https:// e incluir un host válido'
-const ERROR_URL_PUBLICA = 'La URL pública debe empezar por http:// o https://, incluir un host válido y no llevar usuario ni contraseña'
-const ERROR_URL_QUI = 'La URL del proxy de qui debe empezar por http:// o https:// e incluir un host válido'
+const ERROR_URL_QBIT = t('La URL de qBittorrent debe empezar por http:// o https:// e incluir un host válido')
+const ERROR_URL_PUBLICA = t('La URL pública debe empezar por http:// o https://, incluir un host válido y no llevar usuario ni contraseña')
+const ERROR_URL_QUI = t('La URL del proxy de qui debe empezar por http:// o https:// e incluir un host válido')
 
 // Los grupos de `tags` marcados en `marcados`, con su escritura actual: el backend compara sin distinguir mayúsculas.
 export const marcadosEn = (marcados: string[], tags: string[]) =>
-  tags.filter(t => marcados.some(g => g.trim().toLowerCase() === t.trim().toLowerCase()))
+  tags.filter(tag => marcados.some(g => g.trim().toLowerCase() === tag.trim().toLowerCase()))
 
 // Las marcas guardadas de los grupos que existen, igual que las compara el formulario (ver prAGuardar).
 function marcasDe(s: SettingsData, cual: 'pr' | 'anon'): string[] {
@@ -144,7 +144,7 @@ export function useConfigForm() {
   const cambios = baseline ? contarCambios(baseline, currentSig) : 0
   // Validación en el sitio: un campo con una URL mal escrita lo dice al salir de él o al intentar guardar.
   const [tocados, setTocados] = useState<ReadonlySet<'qbitUrl' | 'qbitQui' | 'qbitPublicUrl'>>(new Set())
-  const marcarTocado = (campo: 'qbitUrl' | 'qbitQui' | 'qbitPublicUrl') => setTocados(t => (t.has(campo) ? t : new Set(t).add(campo)))
+  const marcarTocado = (campo: 'qbitUrl' | 'qbitQui' | 'qbitPublicUrl') => setTocados(prev => (prev.has(campo) ? prev : new Set(prev).add(campo)))
   const errores = {
     qbitUrl: tocados.has('qbitUrl') && qbitUrl.trim() && !isValidHttpUrl(qbitUrl) ? ERROR_URL_QBIT : null,
     qbitPublicUrl: tocados.has('qbitPublicUrl') && qbitPublicUrl.trim() && !isValidPublicUrl(qbitPublicUrl) ? ERROR_URL_PUBLICA : null,
@@ -202,7 +202,7 @@ export function useConfigForm() {
         if (!activo) return
         // Una carga anterior buena no se queda: Guardar enviaría valores que ya no son los del servidor.
         setSettings(null)
-        setErrorCarga((e instanceof Error ? e.message : String(e)) || 'error desconocido')
+        setErrorCarga((e instanceof Error ? e.message : String(e)) || t('error desconocido'))
       })
       .finally(() => { if (activo) setLoading(false) })
     // Una lectura que llega tarde no pisa a la más reciente.
@@ -342,7 +342,7 @@ export function useConfigForm() {
       }))
       // A new language needs a reload: module-level texts were built in the old one.
       if (adoptLanguage(updated.ui_language)) window.location.reload()
-      setMsg({ ok: true, text: '✓ Configuración guardada' })
+      setMsg({ ok: true, text: t('✓ Configuración guardada') })
     } catch (e: unknown) {
       setMsg({ ok: false, text: `✗ ${e instanceof Error ? e.message : String(e)}` })
     } finally {
