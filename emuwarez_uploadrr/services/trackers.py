@@ -24,6 +24,9 @@ class Tracker:
     language_rules: str = "spanish"
     accepts_catalan: bool = False  # Catalan (or Valencian) audio is enough, without Castilian
     latino_category: bool = False  # Latin American Spanish without Castilian goes to its own categories (`latino`)
+    # The upload's name on the tracker: NAMING_EMU, eMuwarez's (sent as `-mt`), or NAMING_UPLOADRR, the one Uploadrr
+    # makes (its tracker class's `edit_name`, or the standard English name). The uploads-folder file keeps eMuwarez's.
+    naming: str = "emu"
 
     def clave(self, nombre: str) -> str:
         """La clave en la tabla `settings` del ajuste `nombre` de este tracker: `api_key` → `emu.api_key`."""
@@ -31,6 +34,7 @@ class Tracker:
 
 
 EMU_RULES, SPANISH_RULES, ENGLISH_RULES = "emu", "spanish", "english"
+NAMING_EMU, NAMING_UPLOADRR = "emu", "uploadrr"
 
 EMU = Tracker(id="emu", nombre="eMuwarez", url=EMU_BASE_URL, plataforma="unit3d", prefijo_ajustes="emu",
               uploadrr="EMU", language_rules=EMU_RULES)
@@ -82,5 +86,5 @@ def motivo_para_no_subir(conn, tracker_id: str) -> str | None:
     return None
 
 
-__all__ = ["Tracker", "EMU_RULES", "SPANISH_RULES", "ENGLISH_RULES", "EMU", "NOBS", "MNV", "TRACKERS", "POR_DEFECTO", "obtener", "tiene_clave", "para_subir",
+__all__ = ["Tracker", "EMU_RULES", "SPANISH_RULES", "ENGLISH_RULES", "NAMING_EMU", "NAMING_UPLOADRR", "EMU", "NOBS", "MNV", "TRACKERS", "POR_DEFECTO", "obtener", "tiene_clave", "para_subir",
            "motivo_para_no_subir"]
