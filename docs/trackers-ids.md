@@ -121,3 +121,22 @@ Resumen de sus guías (las pasó Gabriel el 22/11; NOBS: [Normas](https://nobs.r
 - **Torrent:** NOBS pide usar el torrent que devuelve el tracker (con su entropía), no el propio, y no distribuirlo
   fuera. Milnueve: ningún requisito sobre el fichero; el nombre del `.torrent` con puntos es solo una convención.
 - **Seeding:** los dos con H&R de 96 h en 14 días (a partir del 50 % descargado); NOBS, ratio mínimo 0,4.
+
+## ReelFliX (RF)
+
+[reelflix.cc](https://reelflix.cc), leído de su `/torrents/create` y de sus normas (páginas/5) el 03/12/2026. Tabla:
+`uploadrr/data/trackers/RF.json`. Tracker en inglés: `language_rules=ENGLISH_RULES` (original en inglés con su audio en
+inglés; el castellano puede ir además) y `naming=NAMING_UPLOADRR` (sin `-mt`).
+
+- **Categorías:** solo 1 Movie (`movie`). No hay series: `movies_only=True`, y eMuwarr no deja crear una subida de
+  temporada o capítulo.
+- **Tipos:** 43 Full Disc (`disc`), 40 Remux, 41 Encode, 42 WEB-DL (`webdl`, `web-dl`), 45 WEBRip, 35 HDTV.
+- **Resoluciones:** 1 4320p, 2 2160p, 3 1080p (+ 1440p), 4 1080i, 5 720p, 6 576p, 7 576i, 11 540p, 8 480p, 9 480i,
+  10 Other. Duplicados: resoluciones [3, 4], categoría movie [1].
+- **Normas:** no se altera el nombre de fichero ni de carpeta del release original, y los retags y renombrados están
+  prohibidos (Gabriel sube releases propios); una película por subida, y los boxsets solo de un disco intacto; una sola
+  pista de vídeo; subtítulos ingleses blandos en las no inglesas; reescalados solo si nunca salió en HD; subtítulos
+  incrustados son «trumpables»; descripción en inglés; elementos del título según su «Title Naming Convention». No tiene
+  lista de grupos prohibidos.
+- **Lo que hace eMuwarr:** solo películas, regla del inglés y el nombre de Uploadrr. **Lo que no:** una pista de vídeo,
+  subtítulos ingleses, reescalados, boxsets ni la descripción en inglés (a mano).
