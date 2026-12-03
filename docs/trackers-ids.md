@@ -121,3 +121,41 @@ Resumen de sus guías (las pasó Gabriel el 22/11; NOBS: [Normas](https://nobs.r
 - **Torrent:** NOBS pide usar el torrent que devuelve el tracker (con su entropía), no el propio, y no distribuirlo
   fuera. Milnueve: ningún requisito sobre el fichero; el nombre del `.torrent` con puntos es solo una convención.
 - **Seeding:** los dos con H&R de 96 h en 14 días (a partir del 50 % descargado); NOBS, ratio mínimo 0,4.
+
+## Torrenteros (03/12/2026)
+
+Ids leídos de su formulario [/torrents/create](https://torrenteros.org/torrents/create) el 03/12/2026. Datos en
+`uploadrr/data/trackers/TTR.json`.
+
+| Id | Categoría | Token |
+|---|---|---|
+| 1 | Movies | `movie` |
+| 2 | TV | `tv` |
+| 3 | Musica | (ninguno: eMuwarr no sube música) |
+| 4 | Conciertos | (ninguno) |
+
+No tiene categorías de anime: con `--variante anime` la tabla cae a Movies/TV.
+
+| Id | Tipo |
+|---|---|
+| 1 | Full Disc |
+| 2 | Remux |
+| 3 | Encode |
+| 4 | WEB-DL |
+| 5 | WEBRip |
+| 6 | HDTV |
+
+Sin tipo SD. Las resoluciones son las de UNIT3D de serie, iguales a las de NOBS: 1 4320p, 2 2160p, 3 1080p, 4 1080i,
+5 720p, 6 576p, 7 576i, 8 480p, 9 480i, 10 Other.
+
+Normas ([Reglas](https://torrenteros.org/pages/1) y [Guía para subir](https://torrenteros.org/pages/4)):
+
+- **Audio:** el idioma (Cast/Lat) debe constar en el nombre o en el MediaInfo; se distinguen castellano y latino. La
+  VOSE no se menciona: eMuwarr exige audio castellano o latino (decidido el 03/12), sin subtítulos como alternativa.
+- **Título:** el de TMDb, «preferentemente» en inglés para producciones extranjeras y en español para las españolas.
+  eMuwarr envía el nombre de eMuwarez (decidido el 03/12): dice el idioma, y el título inglés solo es preferente.
+- **Estructura:** películas una a una y series por temporada, sin colecciones. No se admite XXX.
+- **MediaInfo:** en inglés.
+- **Duplicados:** es duplicado el contenido idéntico; conviven las versiones con una diferencia real de calidad,
+  resolución, formato, fuente o idioma.
+- **Moderación y seeding:** las subidas esperan la aprobación del staff; quien sube siembra 170 h o hasta 3 seeders.

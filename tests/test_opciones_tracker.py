@@ -168,13 +168,13 @@ def test_ajustes_ida_y_vuelta(client, auth_headers):
 
 def test_ajustes_de_los_otros_trackers(client, auth_headers):
     s = client.get("/api/settings", headers=auth_headers).json()
-    assert s["marcas_por_tracker"] == {"nobs": None, "mnv": None}
+    assert s["marcas_por_tracker"] == {"nobs": None, "mnv": None, "ttr": None}
 
     r = client.put("/api/settings", json={
         "marcas_por_tracker": {"nobs": {"personal_release": [], "anonimos": ["A"]}},
     }, headers=auth_headers)
     assert r.status_code == 200, r.text
-    assert r.json()["marcas_por_tracker"] == {"nobs": {"personal_release": [], "anonimos": ["A"]}, "mnv": None}
+    assert r.json()["marcas_por_tracker"] == {"nobs": {"personal_release": [], "anonimos": ["A"]}, "mnv": None, "ttr": None}
 
     r = client.put("/api/settings", json={"marcas_por_tracker": {"nobs": None}}, headers=auth_headers)
     assert r.json()["marcas_por_tracker"]["nobs"] is None
