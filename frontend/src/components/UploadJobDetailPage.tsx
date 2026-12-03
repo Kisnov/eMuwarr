@@ -23,7 +23,7 @@ import { IconoDesplegar, IconoTipo } from './Iconos'
 import { Modal } from './Modal'
 import { InformeDeFallo } from './InformeDeFallo'
 import { AvisoTrailerDetalle } from './AvisoTrailer'
-import { locale, t } from '../i18n'
+import { language, locale, t } from '../i18n'
 
 // Líneas del registro que se piden al abrir «Actividad», y las que se guardan como mucho en pantalla.
 const LINEAS_INICIALES = 2000
@@ -326,8 +326,7 @@ const DEFAULT_PHASES: UploadProgressPhase[] = [
   { key: 'qbittorrent_add', label: 'Subida a qBittorrent', status: 'pending', pct: 0 },
 ]
 
-// Phase labels by key, so the backend's Spanish labels show in the interface language too (DEFAULT_PHASES stays a
-// literal copy of the backend's PHASES: tests/test_copias_frontend.py).
+// Los textos de DEFAULT_PHASES en el idioma de la interfaz (ese literal lo lee tests/test_copias_frontend.py).
 const FASE_TEXTO: Record<string, string> = {
   nomenclature: t('Aplicación de nomenclatura'),
   remux: t('Reordenación o renombrado de pistas'),
@@ -337,7 +336,7 @@ const FASE_TEXTO: Record<string, string> = {
   uploading_emu: t('Subida a eMuwarez'),
   qbittorrent_add: t('Subida a qBittorrent'),
 }
-const etiquetaFase = (p: UploadProgressPhase) => FASE_TEXTO[p.key] ?? p.label
+const etiquetaFase = (p: UploadProgressPhase) => language() === 'en' ? (FASE_TEXTO[p.key] ?? p.label) : p.label
 
 // Not a live per-second ticker — matches formatElapsed's convention
 // elsewhere on this page: recomputed from Date.now() on every render (i.e.
