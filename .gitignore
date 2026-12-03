@@ -23,6 +23,10 @@ logs/
 
 # Project local generated data
 data/
+# ...but Uploadrr's id tables are code: a new tracker adds its data/trackers/<X>.json.
+!/uploadrr/data/
+/uploadrr/data/*
+!/uploadrr/data/trackers/
 tmp/
 .cache/
 
@@ -31,9 +35,6 @@ tmp/
 Thumbs.db
 .idea/
 .vscode/
-
-# External runtime dependency — do NOT track, mount as volume or external repo
-Uploadrr/
 
 # Frontend
 node_modules/
