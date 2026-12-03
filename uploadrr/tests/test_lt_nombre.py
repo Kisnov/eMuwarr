@@ -89,3 +89,20 @@ def test_the_name_fits_255_characters():
 
 def test_no_mediainfo_is_no_tag():
     assert _name(_meta(mediainfo=None)) == f"{BASE}-NTb"
+
+
+def test_a_long_name_keeps_its_mark_and_group():
+    name = _name(_meta([{"Language": "en"}], [{"Language": "es"}], name="A" * 300 + "-NTb"))
+    assert len(name) == 255 and name.endswith(" [SUBS]-NTb")
+
+
+def test_a_spanish_commentary_is_not_a_dub():
+    audio = [{"Language": "en"}, {"Language": "es", "Title": "Comentario"}]
+    assert _name(_meta(audio)) == f"{BASE}-NTb"
+
+
+@pytest.mark.parametrize("extra", [{"tmdb_original_language": "es"}, {"original": "Spanish"}])
+def test_a_spanish_original_from_tmdb_or_imdb_has_no_tag(extra):
+    meta = _meta([{"Language": "es"}], **({"original": extra["original"]} if "original" in extra else {}))
+    meta.update({k: v for k, v in extra.items() if k != "original"})
+    assert _name(meta) == f"{BASE}-NTb"

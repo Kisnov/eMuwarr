@@ -20,6 +20,7 @@ class Tracker:
     prefijo_ajustes: str  # espacio de nombres de sus ajustes: `emu` → emu.api_key, emu.username…
     uploadrr: str         # su nombre en Uploadrr: `-tk`, TRACKERS.<uploadrr> y src/trackers/<uploadrr>.py
     hosts_imagen: tuple[str, ...] = ()  # los `allowed_imghosts` de su clase en Uploadrr; vacío: cualquiera
+    banned_groups: tuple[str, ...] = ()  # release groups it refuses (reglas_tracker.reglas_para_subir blocks them)
     # Which language rules apply (services/reglas_tracker.py): EMU_RULES, SPANISH_RULES, ENGLISH_RULES or LATIN_RULES.
     language_rules: str = "spanish"
     accepts_catalan: bool = False  # Catalan (or Valencian) audio is enough, without Castilian
@@ -45,7 +46,8 @@ MNV = Tracker(id="mnv", nombre="Milnueve", url="https://tracker.milnueve.cc", pl
               prefijo_ajustes="mnv", uploadrr="MNV", accepts_catalan=True, latino_category=True)
 
 LT = Tracker(id="lt", nombre="Lat-Team", url="https://lat-team.com", plataforma="unit3d", prefijo_ajustes="lt",
-             uploadrr="LT", language_rules=LATIN_RULES, naming=NAMING_UPLOADRR)
+             uploadrr="LT", language_rules=LATIN_RULES, naming=NAMING_UPLOADRR,
+             banned_groups=("EVO", "BTM", "ZAX"))
 
 TRACKERS: dict[str, Tracker] = {t.id: t for t in (EMU, NOBS, MNV, LT)}
 

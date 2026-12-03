@@ -167,20 +167,26 @@ def _latin_rules(tracker, item: dict, anime: bool) -> Reglas:
             "(lo da Radarr/Sonarr al sincronizar la biblioteca)."), None)
     audio = _split_languages(audio_langs)
     if code in ("ESP", "LAT"):
-        return Reglas(True, "Producción en español.", variante)
+        # Its original audio is Spanish: without it, a dub alone doesn't pass.
+        if "ESP" in audio or "LAT" in audio:
+            return Reglas(True, "Producción en español.", variante)
+        return Reglas(False, (
+            f"{tracker.nombre} pide el audio original (en español), y el audio ({_short_langs(audio_langs)}) no lo "
+            "lleva."), None)
     if code not in audio:
         return Reglas(False, (
             f"{tracker.nombre} pide el audio original ({original}), y el audio ({_short_langs(audio_langs)}) no lo "
             "lleva."), None)
     if "LAT" in audio:
         return Reglas(True, "Audio original y doblaje latino.", variante)
-    subs = _split_languages(sub_langs)
-    if "ESP" in subs or "LAT" in subs:
-        return Reglas(True, "Audio original sin doblaje latino, con subtítulos en español: va con [SUBS].", variante)
+    # A Castilian dub is [CAST] even with Spanish subtitles: [SUBS] means no Spanish dub at all.
     if "ESP" in audio:
         return Reglas(True, (
             "Audio original con doblaje en castellano y sin latino: va con [CAST], y Lat-Team solo lo acepta si no "
             "existe el doblaje latino (la app no puede saberlo)."), variante)
+    subs = _split_languages(sub_langs)
+    if "ESP" in subs or "LAT" in subs:
+        return Reglas(True, "Audio original sin doblaje latino, con subtítulos en español: va con [SUBS].", variante)
     return Reglas(False, (
         f"{tracker.nombre} pide el doblaje latino o, si no, subtítulos en español: el audio "
         f"({_short_langs(audio_langs)}) no lo lleva y los subtítulos ({_short_langs(sub_langs)}) no están en español."
@@ -313,7 +319,11 @@ def reglas_para_subir(conn: sqlite3.Connection, item: dict, tracker_id: str, *, 
         from .season_pack import reglas_del_pack
         return reglas_del_pack(item, tracker_id, conn, idiomas=idiomas)
     item = con_idiomas_elegidos(item, overrides=overrides, idiomas=idiomas)
-    reglas = reglas_de(tracker_id, item, anime=obtener(tracker_id).id != EMU.id and es_anime(conn, item))
+    tracker = obtener(tracker_id)
+    reglas = reglas_de(tracker_id, item, anime=tracker.id != EMU.id and es_anime(conn, item))
+    grupo = (item.get("release_group") or "").strip()
+    if reglas.permitido and grupo.upper() in {g.upper() for g in tracker.banned_groups}:
+        return Reglas(False, f"{tracker.nombre} no admite releases del grupo {grupo}.", None)
     sin_tipo = _motivo_sin_tipo(conn, item, tracker_id) if reglas.permitido else None
     return Reglas(False, sin_tipo, None) if sin_tipo else reglas
 

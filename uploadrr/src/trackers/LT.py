@@ -2,7 +2,7 @@ from typing import Any, Dict
 
 from src.trackers.unit3d_tabla import Unit3dConTabla
 
-_COMMENTARY = ("comment", "director", "review")
+_COMMENTARY = ("comment", "comentario", "director", "review")
 # Spanish as MediaInfo writes it: the bare language, or a regional variant.
 _LATINO_REGIONS = ("419", "mx", "ar", "co", "cl", "pe", "ve", "uy", "ec", "bo", "py", "cr", "pa", "do", "gt", "hn",
                    "ni", "sv", "pr", "cu", "us")
@@ -36,12 +36,14 @@ class LT(Unit3dConTabla):
     domain = "https://lat-team.com"
     comentario_torrent = "Torrent descargado de Lat-Team."
     allowed_imghosts = []
-    banned_groups = ["EVO", "BTM", "ZAX"]
+    banned_groups = [""]  # EVO, BTM and ZAX are refused by the app (services/trackers.py), which knows the group
 
     def language_tag(self, meta: Dict[str, Any]) -> str:
         """" [SUBS]" when Spanish is only subtitles, " [CAST]" when the dub is Castilian, "" for a Latino dub, a
         Spanish original or no Spanish at all (Lat-Team's «Titulo Torrent» wiki)."""
-        if str(meta.get("original_language", "")).lower() in ("es", "spa"):
+        # TMDb's ISO code first: `original_language` may be IMDb's language name ("Spanish").
+        original = str(meta.get("tmdb_original_language") or meta.get("original_language") or "").lower()
+        if original in ("es", "spa", "spanish"):
             return ""
         tracks = (meta.get("mediainfo") or {}).get("media", {}).get("track", [])
         audio = [t for t in tracks if str(t.get("StreamKind_String", t.get("@type", ""))).lower() == "audio"
@@ -61,10 +63,9 @@ class LT(Unit3dConTabla):
         if aka:
             name = name.replace(aka, "").replace("  ", " ")
         tag = "" if meta.get("no_tag") else meta.get("tag", "")
-        marca = self.language_tag(meta)
-        if marca:
-            if tag and name.endswith(tag):
-                name = name[:-len(tag)] + marca + tag
-            else:
-                name += marca
-        return name.strip()[:255]
+        name = name.strip()
+        suffix = tag if tag and name.endswith(tag) else ""
+        base = name[:-len(suffix)] if suffix else name
+        # Cut the title end, never the [SUBS]/[CAST] mark or the group tag.
+        suffix = self.language_tag(meta) + suffix
+        return base[:255 - len(suffix)].rstrip() + suffix

@@ -33,11 +33,26 @@ def test_a_castilian_dub_passes_with_a_cast_warning():
     assert reglas.permitido and "[CAST]" in reglas.motivo and "no existe el doblaje latino" in reglas.motivo
 
 
-def test_subs_win_over_cast():
-    assert "[SUBS]" in reglas_de("lt", _item("eng / spa", subs="spa")).motivo
+def test_a_castilian_dub_is_cast_even_with_spanish_subtitles():
+    assert "[CAST]" in reglas_de("lt", _item("eng / spa", subs="spa")).motivo
 
 
-@pytest.mark.parametrize("original, audio", [("Spanish", "spa"), ("Spanish", "lat"), ("Spanish", "eng")])
+def test_a_spanish_original_needs_its_spanish_audio():
+    assert not reglas_de("lt", _item("eng", original="Spanish")).permitido
+
+
+def test_a_banned_group_is_refused(isolated_db):
+    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarez_uploadrr.services.reglas_tracker import reglas_para_subir
+    with connect(str(isolated_db / "e.db")) as conn:
+        init_db(conn)
+        item = {**_item("eng / es-419"), "release_group": "evo", "item_type": "movie"}
+        reglas = reglas_para_subir(conn, item, "lt")
+        assert reglas == (False, "Lat-Team no admite releases del grupo evo.", None)
+        assert reglas_para_subir(conn, item, "nobs").motivo != reglas.motivo
+
+
+@pytest.mark.parametrize("original, audio", [("Spanish", "spa"), ("Spanish", "es-419 / eng")])
 def test_a_spanish_original_passes_on_its_own(original, audio):
     assert reglas_de("lt", _item(audio, original=original)) == (True, "Producción en español.", None)
 
