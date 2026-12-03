@@ -1022,7 +1022,7 @@ def build_season_pack_plan(
             # traiga otro (grupos mezclados): reconstruirla la sobrescribiría.
             # El nombre de archivo lleva "-tag" ya pasado por to_filesystem_name.
             viejo = to_filesystem_name(f"-{proposal.get('release_tag')}") if proposal.get("release_tag") else ""
-            nuevo = to_filesystem_name(f"-{release_tag}")
+            nuevo = to_filesystem_name(f"-{release_tag}") if release_tag else ""
             if viejo and viejo != nuevo and proposed_filename.endswith(viejo):
                 proposed_filename = f"{proposed_filename[:-len(viejo)]}{nuevo}"
             ext = ""

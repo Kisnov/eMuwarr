@@ -133,3 +133,15 @@ def test_un_pack_sin_grupo_va_sin_tag_si_se_pide(isolated_db, tmp_path):
     assert not plan["release_tag"]
     assert "EMUWAREZ" not in plan["season_pack_title"]
     assert not any("EMUWAREZ" in e["proposed_filename"] for e in plan["episodes"])
+
+
+def test_un_pack_de_grupos_mezclados_sin_grupo_no_deja_un_guion(isolated_db, tmp_path):
+    from emuwarez_uploadrr.services.settings import escribir_ajuste
+    conn = _open(isolated_db)
+    escribir_ajuste(conn, "upload_sin_grupo", True)
+    plan = build_season_pack_plan(_pack(conn, tmp_path, ["Loco87", "Okeda"]), conn=conn)
+    assert plan["status"] == "valid", plan["errors"]
+    assert not plan["release_tag"]
+    for e in plan["episodes"]:
+        assert not e["proposed_filename"].endswith("-"), e["proposed_filename"]
+        assert "Loco87" not in e["proposed_filename"] and "Okeda" not in e["proposed_filename"]
