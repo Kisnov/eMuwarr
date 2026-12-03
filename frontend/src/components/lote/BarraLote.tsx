@@ -1,4 +1,3 @@
-import { t } from '../../i18n'
 import { formatNumero } from '../../utils/format'
 import { MAX_ELEMENTOS_LOTE } from '../../utils/lote'
 
@@ -9,8 +8,8 @@ import { MAX_ELEMENTOS_LOTE } from '../../utils/lote'
  * propio texto («Subir seleccionadas (N)»).
  */
 export function BarraLote({
-  total, ocultas = 0, onSubir, onLimpiar, vacia = t('Marca las películas, series o temporadas que quieras subir juntas'),
-  textoSubir = t('Subir por lotes'), className,
+  total, ocultas = 0, onSubir, onLimpiar, vacia = 'Marca las películas, series o temporadas que quieras subir juntas',
+  textoSubir = 'Subir por lotes', className,
 }: {
   total: number
   ocultas?: number
@@ -22,20 +21,20 @@ export function BarraLote({
   className?: string
 }) {
   return (
-    <div className={className ? `lote-barra ${className}` : 'lote-barra'} role="region" aria-label={t('Selección para subir por lotes')}>
+    <div className={className ? `lote-barra ${className}` : 'lote-barra'} role="region" aria-label="Selección para subir por lotes">
       <span className="lote-barra-cuenta" role="status">
         {total === 0
           ? vacia
-          : total === 1 ? t('{n} seleccionada', { n: formatNumero(total) }) : t('{n} seleccionadas', { n: formatNumero(total) })}
-        {ocultas > 0 && <span className="text-muted"> {ocultas === 1 ? t('({n} oculta por el filtro)', { n: formatNumero(ocultas) }) : t('({n} ocultas por el filtro)', { n: formatNumero(ocultas) })}</span>}
-        {total >= MAX_ELEMENTOS_LOTE && <span className="lote-aviso"> {t('· tope de {max} por lote', { max: MAX_ELEMENTOS_LOTE })}</span>}
+          : `${formatNumero(total)} ${total === 1 ? 'seleccionada' : 'seleccionadas'}`}
+        {ocultas > 0 && <span className="text-muted"> ({formatNumero(ocultas)} {ocultas === 1 ? 'oculta' : 'ocultas'} por el filtro)</span>}
+        {total >= MAX_ELEMENTOS_LOTE && <span className="lote-aviso"> · tope de {MAX_ELEMENTOS_LOTE} por lote</span>}
       </span>
       <div className="lote-barra-botones">
         <button type="button" className="btn btn-primary btn-sm" onClick={onSubir} disabled={total === 0}>
           {textoSubir}
         </button>
         <button type="button" className="btn btn-secondary btn-sm" onClick={onLimpiar} disabled={total === 0}>
-          {t('Limpiar')}
+          Limpiar
         </button>
       </div>
     </div>

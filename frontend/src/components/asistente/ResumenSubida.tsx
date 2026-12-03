@@ -2,7 +2,6 @@
 // última ocasión de ver una categoría, una pista o un duplicado equivocados, y sirve igual para una película, un pack
 // y una tanda de temporadas o capítulos.
 import { useId } from 'react'
-import { t } from "../../i18n"
 import { soloA } from '../../utils/elegibilidad'
 import { timeAgo } from '../../utils/format'
 import { peticionCubre } from '../../utils/seleccionSubida'
@@ -14,9 +13,7 @@ import { mergeRemuxTracks } from './RemuxTable'
 import type { Asistente } from './useAsistente'
 import { useResumen } from './useResumen'
 
-const ALCANCE: Record<string, string> = { movie: t('esta película'), season: t('esta temporada'), episode: t('este capítulo') }
-
-const VEREDICTO = { mejor: t('mejor'), igual: t('igual'), peor: t('peor') }
+const ALCANCE: Record<string, string> = { movie: 'esta película', season: 'esta temporada', episode: 'este capítulo' }
 
 // `junto`: lo que va al lado de «Lo que se sube» en una tanda (las comprobaciones del elemento elegido en la lista).
 export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactNode }) {
@@ -30,7 +27,7 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
     descripcion, escribirDescripcion, descripcionPorTracker, descripcionPropia, editarDescripcionDe,
   } = a
   const esTanda = batchQueue.length > 1
-  const destinosElegidos = trackersParaSubir.filter(d => trackersElegidos.includes(d.id))
+  const destinosElegidos = trackersParaSubir.filter(t => trackersElegidos.includes(t.id))
   // Si eMuwarez no lo admite (sus normas de idioma), se dice junto a su casilla: sale desmarcada de entrada.
   const emuNoLoAdmite = esTanda ? undefined : reglasDe(targetId)?.find(r => r.tracker === 'emu' && !r.permitido)
   const ids = esTanda ? batchQueue : targetId != null ? [targetId] : []
@@ -51,14 +48,14 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
     ids, trackers: destinos, requestId, cubiertos,
     // Un fichero o un pack: lo que irá en el nombre; una tanda lleva el de cada elemento.
     tuya: esTanda ? undefined : { resolution: fields.resolution, source: fields.source },
-    alcance: esTanda ? null : ALCANCE[tipo] ?? t('este contenido'),
+    alcance: esTanda ? null : ALCANCE[tipo] ?? 'este contenido',
   })
 
   // Pistas: con un fichero suelto, las del plan y lo editado a mano; en un pack o una tanda, el ajuste.
   const pistasDelFichero = !esTanda && !targetIsSeason && remuxPreview
   const aMano = Object.keys(remuxEdits).length
   const cambian = pistasDelFichero
-    ? mergeRemuxTracks(remuxPreview, remuxEdits).filter(p => p.changed || remuxEdits[p.id]).length
+    ? mergeRemuxTracks(remuxPreview, remuxEdits).filter(t => t.changed || remuxEdits[t.id]).length
     : null
   const modo = pistasDelFichero ? remuxPreview.track_mode : modoPistasAjuste
   const enlace = tipoDeEnlace(esTanda ? [...batchContentChecks.values()].flatMap(c => c.checks) : checks?.checks)
@@ -76,11 +73,11 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
   // la pasada se cortó, que se quedó sin comprobar.
   const esperaDeLaTanda = (id: number): string | undefined => {
     if (batchIsEpisodes) return undefined
-    if (!batchChecksLoading) return batchChecksError ? t('Sin comprobar') : undefined
-    if (!batchEnCurso.has(id)) return t('En cola')
+    if (!batchChecksLoading) return batchChecksError ? 'Sin comprobar' : undefined
+    if (!batchEnCurso.has(id)) return 'En cola'
     const va = batchProgreso.get(id)
     return va && va.total > 0
-      ? t('Calculando el nombre… capítulo {n} de {total}', { n: Math.min(va.done + 1, va.total), total: va.total })
+      ? `Calculando el nombre… capítulo ${Math.min(va.done + 1, va.total)} de ${va.total}`
       : undefined
   }
   // Sin un tipo que eMuwarez conozca no se sube (la comprobación «tipo»): aquí se elige, con el Source.
@@ -89,54 +86,55 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
   const idDatos = useId()
   const datos = (
     <dl className="asist-datos">
-      <dt>{t('Ficheros')}</dt>
+      <dt>Ficheros</dt>
       <dd>{textoFicheros({
         esPack: targetIsSeason && !esTanda, capitulosEnPack: seasonPlan?.episodes.length,
         elementos: esTanda ? batchQueue.length : 1, capitulos: batchIsEpisodes,
         bytes: filas.reduce((suma, f) => suma + (f?.size_bytes ?? 0), 0) || null,
       })}</dd>
-      <dt>{t('Categoría')}</dt>
+      <dt>Categoría</dt>
       <dd>{textoCategoria(tipo !== 'movie', esTanda ? null : fields.source, esTanda ? null : fields.resolution)}</dd>
       {tipoDesconocido && (
         <>
-          <dt>{t('Tipo')}</dt>
+          <dt>Tipo</dt>
           <dd className="asist-aviso-dato">
-            <select className="form-input form-select" aria-label={t('Tipo de la copia')} value="" disabled={uploading}
+            <select className="form-input form-select" aria-label="Tipo de la copia" value="" disabled={uploading}
               onChange={e => elegirTipo(e.target.value)}>
-              <option value="" disabled>{t('No se sabe: elige el Source…')}</option>
+              <option value="" disabled>No se sabe: elige el Source…</option>
               {sources.map(s => <option key={s.code} value={s.code}>{s.label}</option>)}
             </select>
-            <span className="asist-dato-nota">{t('El tipo de eMuwarez sale del Source, que también va en el nombre.')}</span>
+            <span className="asist-dato-nota">El tipo de eMuwarez sale del Source, que también va en el nombre.</span>
           </dd>
         </>
       )}
       {/* Solo con otro tracker con clave. Cambiar el primero rehace las comprobaciones de la tanda: no mientras se hacen. */}
       {trackersParaSubir.length > 1 && (
         <>
-          <dt>{t('Trackers')}</dt>
+          <dt>Trackers</dt>
           <dd>
             <CasillasTrackers trackers={trackersParaSubir} elegidos={trackersElegidos} onElegir={elegirTracker}
               disabled={uploading || (esTanda && batchChecksLoading)} />
             {emuNoLoAdmite && (
-              <span className="asist-dato-nota asist-aviso-dato">{t('eMuwarez: ✗ no lo admite. {motivo}', { motivo: emuNoLoAdmite.motivo })}</span>
+              <span className="asist-dato-nota asist-aviso-dato">eMuwarez: ✗ no lo admite. {emuNoLoAdmite.motivo}</span>
             )}
             {/* Las normas de idioma de cada otro tracker (las de eMuwarez van en las comprobaciones). */}
             {esTanda ? (
               <span className="asist-dato-nota">
-                {t('Las comprobaciones de cada uno son las del primero que lo admite; lo que otro no admita se salta solo para él.')}
+                Las comprobaciones de cada uno son las del primero que lo admite; lo que otro no admita se salta solo
+                para él.
               </span>
-            ) : trackersParaSubir.filter(d => d.id !== 'emu').map(d => {
-              const r = reglas.get(d.id)
+            ) : trackersParaSubir.filter(t => t.id !== 'emu').map(t => {
+              const r = reglas.get(t.id)
               return (
-                <span key={d.id} className={`asist-dato-nota${r && !r.permitido ? ' asist-aviso-dato' : ''}`}>
-                  {d.nombre}: {r ? `${r.permitido ? '✓' : '✗'} ${r.motivo}` : t('comprobando sus normas de idioma…')}
+                <span key={t.id} className={`asist-dato-nota${r && !r.permitido ? ' asist-aviso-dato' : ''}`}>
+                  {t.nombre}: {r ? `${r.permitido ? '✓' : '✗'} ${r.motivo}` : 'comprobando sus normas de idioma…'}
                 </span>
               )
             })}
             <span className="asist-dato-nota">
               {trackersElegidos.length === 0
-                ? t('Elige al menos uno.')
-                : t('Una subida por tracker, una detrás de otra, con el mismo fichero y el mismo nombre.')}
+                ? 'Elige al menos uno.'
+                : 'Una subida por tracker, una detrás de otra, con el mismo fichero y el mismo nombre.'}
             </span>
           </dd>
         </>
@@ -144,64 +142,63 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
       {/* Una subida suelta: la tanda no lleva descripción propia. */}
       {!esTanda && (
         <>
-          <dt>{t('Descripción')}</dt>
+          <dt>Descripción</dt>
           <dd>
             <textarea className="form-input asist-descripcion" rows={4} value={descripcion} disabled={uploading}
-              maxLength={30000} aria-label={t('Descripción propia (BBCode)')} placeholder={t('[b]Notas del encode[/b]…')}
+              maxLength={30000} aria-label="Descripción propia (BBCode)" placeholder="[b]Notas del encode[/b]…"
               onChange={e => escribirDescripcion(e.target.value)} />
             <span className="asist-dato-nota">
-              {destinosElegidos.length > 1
-                ? t('BBCode opcional: va tras el tráiler y antes de las capturas y la firma, la misma en todos los trackers.')
-                : t('BBCode opcional: va tras el tráiler y antes de las capturas y la firma.')}
+              BBCode opcional: va tras el tráiler y antes de las capturas y la firma
+              {destinosElegidos.length > 1 ? ', la misma en todos los trackers.' : '.'}
             </span>
-            {destinosElegidos.length > 1 && destinosElegidos.map(d => (
-              <span key={d.id} className="asist-descripcion-tracker">
+            {destinosElegidos.length > 1 && destinosElegidos.map(t => (
+              <span key={t.id} className="asist-descripcion-tracker">
                 <label className="asist-casilla">
-                  <input type="checkbox" checked={d.id in descripcionPorTracker} disabled={uploading}
-                    onChange={e => descripcionPropia(d.id, e.target.checked)} />
-                  {t('Otra para {tracker}', { tracker: d.nombre })}
+                  <input type="checkbox" checked={t.id in descripcionPorTracker} disabled={uploading}
+                    onChange={e => descripcionPropia(t.id, e.target.checked)} />
+                  Otra para {t.nombre}
                 </label>
-                {d.id in descripcionPorTracker && (
-                  <textarea className="form-input asist-descripcion" rows={4} value={descripcionPorTracker[d.id]}
-                    disabled={uploading} maxLength={30000} aria-label={t('Descripción para {tracker}', { tracker: d.nombre })}
-                    onChange={e => editarDescripcionDe(d.id, e.target.value)} />
+                {t.id in descripcionPorTracker && (
+                  <textarea className="form-input asist-descripcion" rows={4} value={descripcionPorTracker[t.id]}
+                    disabled={uploading} maxLength={30000} aria-label={`Descripción para ${t.nombre}`}
+                    onChange={e => editarDescripcionDe(t.id, e.target.value)} />
                 )}
               </span>
             ))}
           </dd>
         </>
       )}
-      <dt>{t('Petición')}</dt>
+      <dt>Petición</dt>
       <dd className={peticion?.aviso ? 'asist-aviso-dato' : undefined}>{peticion?.texto ?? '…'}</dd>
-      <dt>{t('Pistas')}</dt>
+      <dt>Pistas</dt>
       <dd>{textoPistas(modo, cambian, pistasDelFichero ? aMano : 0)}</dd>
-      <dt>{t('Copia')}</dt>
+      <dt>Copia</dt>
       <dd>
         {copia.texto}
         {copia.nota && <span className="asist-dato-nota">{copia.nota}</span>}
       </dd>
-      <dt>{t('Marcas')}</dt>
+      <dt>Marcas</dt>
       <dd>
         <span className="asist-marcas">
           <label className="asist-casilla">
             <input type="checkbox" checked={anonimoMarcado} disabled={uploading}
               ref={el => { if (el) el.indeterminate = opcionesTracker.anonimo === null && marcasMixtas.anonimo }}
               onChange={e => elegirAnonimo(e.target.checked)} />
-            {t('Anónimo')}
+            Anónimo
           </label>
           <label className="asist-casilla">
             <input type="checkbox" checked={personalReleaseMarcado} disabled={uploading}
               ref={el => { if (el) el.indeterminate = opcionesTracker.personalRelease === null && marcasMixtas.personalRelease }}
               onChange={e => elegirPersonalRelease(e.target.checked)} />
-            {t('Personal release')}
+            Personal release
           </label>
         </span>
         <span className="asist-dato-nota">
           {!esTanda && !marcasMixtas.anonimo && !marcasMixtas.personalRelease
-            ? t('De entrada, lo que tenga marcado el grupo en Configuración; aquí cambia solo esta subida.')
+            ? 'De entrada, lo que tenga marcado el grupo en Configuración; aquí cambia solo esta subida.'
             : opcionesTracker.anonimo === null && opcionesTracker.personalRelease === null
-            ? t('Sin tocarlas, cada subida lleva lo que tenga marcado su grupo en Configuración para su tracker.')
-            : t('Lo que cambies aquí vale para todas estas subidas; lo que no toques sigue al grupo de cada una.')}
+            ? 'Sin tocarlas, cada subida lleva lo que tenga marcado su grupo en Configuración para su tracker.'
+            : 'Lo que cambies aquí vale para todas estas subidas; lo que no toques sigue al grupo de cada una.'}
         </span>
       </dd>
     </dl>
@@ -209,7 +206,7 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
   const yaHay = (
     // Uno por tracker elegido, uno debajo de otro.
     <div className="asist-resumen-yahay">
-      {destinos.map(d => <PanelYaHay key={d.id} tracker={d.nombre} yaHay={yaHayEn(d.id)} />)}
+      {destinos.map(t => <PanelYaHay key={t.id} tracker={t.nombre} yaHay={yaHayEn(t.id)} />)}
     </div>
   )
   if (esTanda) {
@@ -217,19 +214,19 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
     return (
       <div className="asist-resumen asist-resumen-tanda">
         <section className="detail-card asist-panel" aria-labelledby={idTitulo}>
-          <h3 className="asist-panel-titulo" id={idTitulo}>{t('Lo que se sube')}</h3>
+          <h3 className="asist-panel-titulo" id={idTitulo}>Lo que se sube</h3>
           {/* Una fila por elemento; la elegida es de la que se enseñan las comprobaciones, al lado. */}
           <div className="asist-tabla-caja">
             {/* Los roles van escritos: en estrecho las filas se apilan con CSS y el navegador dejaría de verla como tabla. */}
             <table role="table" className="asist-tabla asist-tabla-tanda">
               <caption className="solo-lector">
-                {batchIsEpisodes ? t('Capítulos de la tanda, con el nombre de su torrent') : t('Temporadas de la tanda, con el nombre de su torrent')}
+                {batchIsEpisodes ? 'Capítulos de la tanda' : 'Temporadas de la tanda'}, con el nombre de su torrent
               </caption>
               <thead role="rowgroup">
                 <tr role="row">
-                  <th role="columnheader" className="asist-th asist-th-estado" scope="col"><span className="solo-lector">{t('Estado')}</span></th>
-                  <th role="columnheader" className="asist-th" scope="col">{batchIsEpisodes ? t('Capítulo') : t('Temporada')}</th>
-                  <th role="columnheader" className="asist-th" scope="col">{t('Nombre del torrent')}</th>
+                  <th role="columnheader" className="asist-th asist-th-estado" scope="col"><span className="solo-lector">Estado</span></th>
+                  <th role="columnheader" className="asist-th" scope="col">{batchIsEpisodes ? 'Capítulo' : 'Temporada'}</th>
+                  <th role="columnheader" className="asist-th" scope="col">Nombre del torrent</th>
                 </tr>
               </thead>
               <tbody role="rowgroup">
@@ -249,7 +246,7 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
                     >
                       <td role="cell" className={`asist-celda-tanda asist-celda-estado asist-estado-${estado}`}>
                         <b aria-hidden="true">{estado === 'ok' ? '✓' : estado === 'mal' ? '✗' : '…'}</b>
-                        <b className="solo-lector">{estado === 'ok' ? t('Lista') : estado === 'mal' ? t('No se subirá') : t('Sin comprobar aún')}</b>
+                        <b className="solo-lector">{estado === 'ok' ? 'Lista' : estado === 'mal' ? 'No se subirá' : 'Sin comprobar aún'}</b>
                       </td>
                       <td role="cell" className="asist-celda-tanda">
                         <button type="button" className="asist-lista-boton" aria-current={id === elegida ? 'true' : undefined}>
@@ -259,8 +256,8 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
                       <td role="cell" className="asist-celda-tanda">
                         <NombreDeLaTanda nombre={nombreSuyo} espera={esperaDeLaTanda(id)} />
                         {/* Con nombre pero sin pasar sus comprobaciones: se salta, y aquí se ve cuál es. */}
-                        {seSalta && nombreSuyo && <span className="asist-lista-nombre asist-lista-bloqueo">{t('✗ No se subirá')}</span>}
-                        {solo && <span className="asist-dato-nota asist-aviso-dato">{t('Solo a {tracker}', { tracker: solo })}</span>}
+                        {seSalta && nombreSuyo && <span className="asist-lista-nombre asist-lista-bloqueo">✗ No se subirá</span>}
+                        {solo && <span className="asist-dato-nota asist-aviso-dato">Solo a {solo}</span>}
                       </td>
                     </tr>
                   )
@@ -272,7 +269,7 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
         <div className="asist-resumen-lado">
           {junto}
           <section className="detail-card asist-panel" aria-labelledby={idDatos}>
-            <h3 className="asist-panel-titulo" id={idDatos}>{t('Datos de la subida')}</h3>
+            <h3 className="asist-panel-titulo" id={idDatos}>Datos de la subida</h3>
             {datos}
           </section>
           {yaHay}
@@ -283,7 +280,7 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
   return (
     <div className="asist-resumen">
       <section className="detail-card asist-panel" aria-labelledby={idTitulo}>
-        <h3 className="asist-panel-titulo" id={idTitulo}>{t('Lo que se sube')}</h3>
+        <h3 className="asist-panel-titulo" id={idTitulo}>Lo que se sube</h3>
         <p className="asist-nombre-torrent" translate="no">{nombre || '—'}</p>
         {datos}
       </section>
@@ -297,11 +294,11 @@ function PanelYaHay({ tracker, yaHay }: { tracker: string; yaHay: YaHay }) {
   const id = useId()
   return (
     <section className="detail-card asist-panel" aria-labelledby={id}>
-      <h3 className="asist-panel-titulo" id={id}>{t('En {tracker} ya hay', { tracker })}</h3>
+      <h3 className="asist-panel-titulo" id={id}>En {tracker} ya hay</h3>
       <YaHayEn tracker={tracker} yaHay={yaHay} />
       {yaHay.estado === 'listo' && (
         <p className="asist-nota-catalogo">
-          {t('Del catálogo local, sincronizado {when}. No cuenta como permiso: revisa las reglas de trumps.', { when: timeAgo(yaHay.sincronizado) })}
+          Del catálogo local, sincronizado {timeAgo(yaHay.sincronizado)}. No cuenta como permiso: revisa las reglas de trumps.
         </p>
       )}
     </section>
@@ -310,22 +307,22 @@ function PanelYaHay({ tracker, yaHay }: { tracker: string; yaHay: YaHay }) {
 
 // El nombre del torrent de un elemento de la tanda, bajo su título.
 export function NombreDeLaTanda({ nombre, espera }: { nombre: string | null | undefined; espera?: string }) {
-  if (nombre === undefined) return <span className="asist-lista-nombre asist-lista-espera">{espera ?? t('Calculando el nombre…')}</span>
-  if (nombre === null) return <span className="asist-lista-nombre asist-aviso-dato">{t('Sin nombre: este elemento no se podrá subir')}</span>
+  if (nombre === undefined) return <span className="asist-lista-nombre asist-lista-espera">{espera ?? 'Calculando el nombre…'}</span>
+  if (nombre === null) return <span className="asist-lista-nombre asist-aviso-dato">Sin nombre: este elemento no se podrá subir</span>
   return <span className="asist-lista-nombre" translate="no">{nombre}</span>
 }
 
 function YaHayEn({ tracker, yaHay }: { tracker: string; yaHay: YaHay }) {
   if (yaHay.estado === 'cargando') {
-    return <p className="asist-t12 text-muted"><span className="spinner asist-spinner-12" /> {t('Mirando el catálogo local…')}</p>
+    return <p className="asist-t12 text-muted"><span className="spinner asist-spinner-12" /> Mirando el catálogo local…</p>
   }
-  if (yaHay.estado === 'error') return <p className="asist-t13">{t('No se pudo leer el catálogo local.')}</p>
+  if (yaHay.estado === 'error') return <p className="asist-t13">No se pudo leer el catálogo local.</p>
   if (yaHay.estado === 'sin-catalogo') {
     return (
       <p className="asist-t13">
         {tracker === 'eMuwarez'
-          ? t('Sin catálogo local: sincroniza con eMuwarez para saber si ya está.')
-          : t('Sin catálogo local de {tracker}: se lee al sincronizar el de eMuwarez.', { tracker })}
+          ? 'Sin catálogo local: sincroniza con eMuwarez para saber si ya está.'
+          : `Sin catálogo local de ${tracker}: se lee al sincronizar el de eMuwarez.`}
       </p>
     )
   }
@@ -333,7 +330,7 @@ function YaHayEn({ tracker, yaHay }: { tracker: string; yaHay: YaHay }) {
   return (
     <>
       {filas.length === 0 ? (
-        <p className="asist-t13">{t('Nada de esto está en {tracker} todavía.', { tracker })}</p>
+        <p className="asist-t13">Nada de esto está en {tracker} todavía.</p>
       ) : (
         <>
         {conclusion && (
@@ -344,12 +341,12 @@ function YaHayEn({ tracker, yaHay }: { tracker: string; yaHay: YaHay }) {
         )}
         <div className="asist-tabla-caja asist-tabla-caja-yahay">
           <table className="asist-tabla asist-tabla-yahay">
-            <caption className="solo-lector">{t('Torrents de {tracker} del mismo contenido', { tracker })}</caption>
+            <caption className="solo-lector">Torrents de {tracker} del mismo contenido</caption>
             <thead>
               <tr>
-                <th className="asist-th" scope="col">{t('Torrent')}</th>
-                <th className="asist-th" scope="col">{t('Calidad')}</th>
-                <th className="asist-th" scope="col">{t('Lo tuyo')}</th>
+                <th className="asist-th" scope="col">Torrent</th>
+                <th className="asist-th" scope="col">Calidad</th>
+                <th className="asist-th" scope="col">Lo tuyo</th>
               </tr>
             </thead>
             <tbody>
@@ -360,7 +357,7 @@ function YaHayEn({ tracker, yaHay }: { tracker: string; yaHay: YaHay }) {
         </>
       )}
       {total > 1 && sinNada > 0 && (
-        <p className="asist-t12 text-muted asist-mt-10">{t('{n} de {total} no están en {tracker}.', { n: sinNada, total, tracker })}</p>
+        <p className="asist-t12 text-muted asist-mt-10">{sinNada} de {total} no están en {tracker}.</p>
       )}
     </>
   )
@@ -372,7 +369,7 @@ function FilaDuplicado({ f }: { f: FilaYaHay }) {
       <td className="asist-celda-yahay asist-romper">{f.nombre}</td>
       <td className="asist-celda-yahay asist-sin-salto">{f.calidad || '—'}</td>
       <td className={`asist-celda-yahay asist-veredicto${f.veredicto ? ` asist-veredicto-${f.veredicto}` : ''}`}>
-        {f.veredicto ? VEREDICTO[f.veredicto] : '—'}
+        {f.veredicto ?? '—'}
       </td>
     </tr>
   )

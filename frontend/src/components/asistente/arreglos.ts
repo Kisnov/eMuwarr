@@ -1,7 +1,6 @@
 // Adónde lleva «Ir a …» en cada comprobación fallida (ids de services/upload_checks.py). Sin entrada, o con null,
 // no se arregla en la app (el fichero, el disco, las variables del contenedor, un tracker que no responde).
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { t } from '../../i18n'
 import type { UploadCheck } from '../../api/uploads'
 import { useSeccionVisible } from '../../context/SeccionVisible'
 import { CLAVE_IR_A_SECCION } from '../../pages/ajustes/tipos'
@@ -19,19 +18,19 @@ const SOURCE = { nombre: 'Source', paso: 1, pestana: 'nomenclatura', campo: '[id
 
 const ARREGLOS: Record<string, (c: UploadCheck, x: Contexto) => Arreglo | null> = {
   // De un fichero suelto, el Resumen ofrece el tipo ahí mismo; en una tanda, el Source del elemento.
-  tipo: (_c, x) => x.tanda ? SOURCE : { nombre: t('Tipo'), paso: 2, campo: `select[aria-label="${t('Tipo de la copia')}"]` },
-  idioma_audio: (c, x) => c.message.includes('«Ninguno»') ? { nombre: t('Otros en Configuración'), ajustes: 'otros' }
-    : x.pack ? { nombre: t('Pistas sin idioma'), paso: 1, pestana: 'nomenclatura', campo: '[id*="-pista-"]' }
+  tipo: (_c, x) => x.tanda ? SOURCE : { nombre: 'Tipo', paso: 2, campo: 'select[aria-label="Tipo de la copia"]' },
+  idioma_audio: (c, x) => c.message.includes('«Ninguno»') ? { nombre: 'Otros en Configuración', ajustes: 'otros' }
+    : x.pack ? { nombre: 'Pistas sin idioma', paso: 1, pestana: 'nomenclatura', campo: '[id*="-pista-"]' }
     : x.capitulos ? null
-    : { nombre: t('Pistas'), paso: 1, pestana: 'pistas', campo: `select[aria-label^="${t('Idioma de la {pista}', { pista: '' })}"]` },
+    : { nombre: 'Pistas', paso: 1, pestana: 'pistas', campo: 'select[aria-label^="Idioma de la"]' },
   season_pack: (c, x) => c.message.includes('elige uno en Proveedor')
-    ? { nombre: t('Proveedor'), paso: 1, pestana: 'nomenclatura', campo: '[id$="-proveedor"], [id$="-proveedor-pack"]' }
-    : c.message.includes('Temporada incompleta') && x.seleccion ? { nombre: t('Contenido'), paso: 0 }
+    ? { nombre: 'Proveedor', paso: 1, pestana: 'nomenclatura', campo: '[id$="-proveedor"], [id$="-proveedor-pack"]' }
+    : c.message.includes('Temporada incompleta') && x.seleccion ? { nombre: 'Contenido', paso: 0 }
     : null,
-  qbittorrent: () => ({ nombre: t('qBittorrent en Configuración'), ajustes: 'qbittorrent' }),
-  imghosts: () => ({ nombre: t('Proveedores de imágenes en Configuración'), ajustes: 'proveedores-imagenes' }),
+  qbittorrent: () => ({ nombre: 'qBittorrent en Configuración', ajustes: 'qbittorrent' }),
+  imghosts: () => ({ nombre: 'Proveedores de imágenes en Configuración', ajustes: 'proveedores-imagenes' }),
   // Solo la clave se arregla en Configuración; caído, lento o bloqueando la IP, no.
-  emuwarez: c => /no configurada|no acepta la API key/.test(c.message) ? { nombre: t('eMuwarez en Configuración'), ajustes: 'emuwarez' } : null,
+  emuwarez: c => /no configurada|no acepta la API key/.test(c.message) ? { nombre: 'eMuwarez en Configuración', ajustes: 'emuwarez' } : null,
 }
 
 export const arregloDe = (c: UploadCheck, x: Contexto): Arreglo | null =>

@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react'
 import { getEmuComparisons, getLibraryItem } from '../../api/library'
 import { getRequestDetail } from '../../api/requests'
 import type { TrackerParaSubir } from '../../api/uploads'
-import { t } from '../../i18n'
 import { resumirComparaciones, textoPeticion, type PeticionResumen, type YaHay } from '../../utils/resumenSubida'
 
 export function useResumen({ ids, trackers, tuya, requestId, cubiertos, alcance }: {
@@ -21,15 +20,15 @@ export function useResumen({ ids, trackers, tuya, requestId, cubiertos, alcance 
   const [yaHay, setYaHay] = useState<ReadonlyMap<string, YaHay>>(() => new Map())
   const [peticion, setPeticion] = useState<PeticionResumen | null>(null)
   const clave = ids.join(',')
-  const claveTrackers = trackers.map(tr => tr.id).join(',')
+  const claveTrackers = trackers.map(t => t.id).join(',')
 
   useEffect(() => {
     if (ids.length === 0) return
     let vivo = true
     setYaHay(new Map())
-    Promise.all(trackers.map(tr => getEmuComparisons(ids, tuya, tr.id).catch(() => null)))
+    Promise.all(trackers.map(t => getEmuComparisons(ids, tuya, t.id).catch(() => null)))
       .then(porTracker => {
-        if (vivo) setYaHay(new Map(trackers.map((tr, i) => [tr.id, resumirComparaciones(porTracker[i])])))
+        if (vivo) setYaHay(new Map(trackers.map((t, i) => [t.id, resumirComparaciones(porTracker[i])])))
       })
     return () => { vivo = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- se pide al entrar en el paso o cambiar lo que se sube, no con cada pintado
@@ -40,7 +39,7 @@ export function useResumen({ ids, trackers, tuya, requestId, cubiertos, alcance 
     let vivo = true
     setPeticion(null)
     const pedir = async (): Promise<PeticionResumen> => {
-      const sinAlcance = alcance ?? t('estos elementos')
+      const sinAlcance = alcance ?? 'estos elementos'
       if (requestId != null && cubiertos > 0) {
         const r = await getRequestDetail(requestId).catch(() => null)
         return textoPeticion({
@@ -49,9 +48,9 @@ export function useResumen({ ids, trackers, tuya, requestId, cubiertos, alcance 
         })
       }
       // Una tanda no mira la ficha de cada elemento: dice solo que no enlaza ninguna.
-      if (alcance == null) return { texto: t('Ninguna enlazada'), aviso: false }
+      if (alcance == null) return { texto: 'Ninguna enlazada', aviso: false }
       const ficha = await getLibraryItem(ids[0]).catch(() => null)
-      if (!ficha) return { texto: t('No se pudo comprobar si hay una abierta'), aviso: false }
+      if (!ficha) return { texto: 'No se pudo comprobar si hay una abierta', aviso: false }
       return textoPeticion({ enlazada: null, sinEnlazar: ficha.peticion?.title ?? null, alcance })
     }
     pedir().then(p => { if (vivo) setPeticion(p) })

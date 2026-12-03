@@ -3,7 +3,6 @@
 // casilla que marcar, con su motivo. Con más de un tracker con clave, en vez del castellano, que lo admita alguno. Desde el Panel cada fila dice qué petición cubre y, si cubre varias (dos
 // peticiones sobre el mismo elemento), deja elegir cuál se enlaza: el servidor solo enlaza una por subida.
 import type { ReglasConNombre } from '../../api/uploads'
-import { t } from '../../i18n'
 import type { LibraryItemResponse } from '../../types/api'
 import { admiten, resumenPorTracker } from '../../utils/elegibilidad'
 import { formatNumero } from '../../utils/format'
@@ -13,7 +12,7 @@ import { IconoAviso } from '../Iconos'
 
 const calidad = (item: LibraryItemResponse) => [item.resolution, item.source].filter(Boolean).join(' ')
 
-const TIPO: Record<string, string> = { movie: t('Película'), season: t('Temporada'), episode: t('Capítulo') }
+const TIPO: Record<string, string> = { movie: 'Película', season: 'Temporada', episode: 'Capítulo' }
 
 const NINGUNA: readonly number[] = []
 const SIN_ELEGIBILIDAD: ReadonlyMap<number, readonly ReglasConNombre[]> = new Map()
@@ -60,7 +59,8 @@ export function PasoContenidoLote({
     return (
       <div className="modal-body">
         <p className="lote-cargando" role="status">
-          <span className="spinner asist-spinner-14" /> {t('Cargando las temporadas de las series marcadas ({n} de {total})…', { n: formatNumero(Math.min(expandiendo.hechas + 1, expandiendo.series)), total: formatNumero(expandiendo.series) })}
+          <span className="spinner asist-spinner-14" /> Cargando las temporadas de las series marcadas
+          ({formatNumero(Math.min(expandiendo.hechas + 1, expandiendo.series))} de {formatNumero(expandiendo.series)})…
         </p>
       </div>
     )
@@ -68,7 +68,8 @@ export function PasoContenidoLote({
   return (
     <div className="modal-body">
       <p className="lote-intro text-muted">
-        {t('Se subirán en este orden, con el nombre que genere la nomenclatura para cada una; una serie, como el pack de cada temporada. Para cambiar un nombre, elegir pistas o subir capítulos sueltos, súbela suelta.')}
+        Se subirán en este orden, con el nombre que genere la nomenclatura para cada una; una serie, como el pack de
+        cada temporada. Para cambiar un nombre, elegir pistas o subir capítulos sueltos, súbela suelta.
       </p>
       {avisos.length > 0 && (
         <ul className="lote-motivos lote-avisos-expansion">{avisos.map(a => <li key={a}>{a}</li>)}</ul>
@@ -95,15 +96,15 @@ export function PasoContenidoLote({
               </label>
               <span className="lote-fila-tipo">{TIPO[item.item_type] ?? item.item_type}</span>
               <span className="lote-fila-calidad">{calidad(item)}</span>
-              {suyas.length === 1 && <span className="lote-fila-peticion">{t('Petición #{n}', { n: suyas[0] })}</span>}
+              {suyas.length === 1 && <span className="lote-fila-peticion">Petición #{suyas[0]}</span>}
               {suyas.length > 1 && (
                 <select
                   className="form-input form-select lote-fila-peticion-elegir"
-                  aria-label={t('Petición que se enlaza con «{title}»', { title: listDisplayTitle(item) })}
+                  aria-label={`Petición que se enlaza con «${listDisplayTitle(item)}»`}
                   value={enlazada}
                   onChange={e => onElegirPeticion?.(item.id, Number(e.target.value))}
                 >
-                  {suyas.map(p => <option key={p} value={p}>{t('Petición #{n}', { n: p })}</option>)}
+                  {suyas.map(p => <option key={p} value={p}>Petición #{p}</option>)}
                 </select>
               )}
               {motivo && <span className="lote-motivo"><IconoAviso /> {motivo}</span>}
@@ -113,18 +114,16 @@ export function PasoContenidoLote({
         })}
       </ul>
       <p className="lote-total" role="status">
-        {elementos.length === 1
-          ? t('{n} de {total} marcada · máximo {max} por lote', { n: formatNumero(n), total: formatNumero(elementos.length), max: MAX_ELEMENTOS_LOTE })
-          : t('{n} de {total} marcadas · máximo {max} por lote', { n: formatNumero(n), total: formatNumero(elementos.length), max: MAX_ELEMENTOS_LOTE })}
+        {formatNumero(n)} de {formatNumero(elementos.length)} {elementos.length === 1 ? 'marcada' : 'marcadas'} · máximo {MAX_ELEMENTOS_LOTE} por lote
       </p>
       <div className="asist-pie asist-pie-fin">
         {comprobandoIdiomas && (
           <span className="text-muted asist-t12" role="status">
-            <span className="spinner asist-spinner-14" /> {t('Mirando qué admite cada tracker…')}
+            <span className="spinner asist-spinner-14" /> Mirando qué admite cada tracker…
           </span>
         )}
         <button className="btn btn-primary" type="button" onClick={onContinuar} disabled={n === 0 || comprobandoIdiomas}>
-          {t('Continuar ({n})', { n })}
+          Continuar ({n})
         </button>
       </div>
     </div>

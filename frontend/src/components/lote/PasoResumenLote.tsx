@@ -3,7 +3,6 @@
 // «Subir N».
 // Con otro tracker con clave, arriba se eligen a cuáles.
 import type { OpcionesTracker, TrackerParaSubir, UploadCheck, UploadChecksResult } from '../../api/uploads'
-import { t, tj } from '../../i18n'
 import type { LibraryItemResponse } from '../../types/api'
 import { motivoDelBloqueo } from '../../utils/comprobaciones'
 import { CasillasTrackers, CheckRow } from '../asistente/piezas'
@@ -35,7 +34,7 @@ export interface FilaResumenLote {
 // del pack). Con solo el mensaje la columna enseñaba una ruta en rojo sin decir qué le pasaba.
 export const primerFallo = (c: UploadChecksResult | undefined): string => {
   const fallo = c?.checks.find((x: UploadCheck) => x.status === 'fail')
-  if (!fallo) return t('Alguna comprobación falló')
+  if (!fallo) return 'Alguna comprobación falló'
   const { label, message } = fallo
   if (!message || message === label) return label
   return label ? `${label}: ${message}` : message
@@ -90,28 +89,28 @@ export function PasoResumenLote({
     <div className="modal-body">
       {/* Lo que va a pasar con el lote, de un vistazo y sin tener que leer la tabla fila a fila. */}
       <div className="lote-cifras">
-        <span className={`lote-cifra${incluidas > 0 ? ' lote-cifra-bien' : ''}`}>{incluidas === 1 ? tj('{n} se subirá', { n: <strong>{incluidas}</strong> }) : tj('{n} se subirán', { n: <strong>{incluidas}</strong> })}</span>
-        {salta > 0 && <span className="lote-cifra lote-cifra-mal">{salta === 1 ? tj('{n} se saltará', { n: <strong>{salta}</strong> }) : tj('{n} se saltarán', { n: <strong>{salta}</strong> })}</span>}
-        {porComprobar > 0 && <span className="lote-cifra">{tj('{n} por comprobar', { n: <strong>{porComprobar}</strong> })}</span>}
+        <span className={`lote-cifra${incluidas > 0 ? ' lote-cifra-bien' : ''}`}><strong>{incluidas}</strong> {incluidas === 1 ? 'se subirá' : 'se subirán'}</span>
+        {salta > 0 && <span className="lote-cifra lote-cifra-mal"><strong>{salta}</strong> {salta === 1 ? 'se saltará' : 'se saltarán'}</span>}
+        {porComprobar > 0 && <span className="lote-cifra"><strong>{porComprobar}</strong> por comprobar</span>}
       </div>
       {/* Cambiar el primero rehace las comprobaciones (son sus normas): no mientras se hacen. */}
       {trackersParaSubir.length > 1 && (
         <div className="lote-trackers">
-          <span className="asist-etiqueta">{t('Trackers')}</span>
+          <span className="asist-etiqueta">Trackers</span>
           <CasillasTrackers trackers={trackersParaSubir} elegidos={trackersElegidos} onElegir={onElegirTracker}
             disabled={comprobando || enviando} />
           <span className="asist-dato-nota">
             {!destinoSubida
-              ? t('Elige al menos uno.')
-              : t('Una subida por elemento y tracker, una detrás de otra, con el mismo fichero y el mismo nombre. Las comprobaciones de cada uno son las del primero que lo admite.')}
+              ? 'Elige al menos uno.'
+              : 'Una subida por elemento y tracker, una detrás de otra, con el mismo fichero y el mismo nombre. Las comprobaciones de cada uno son las del primero que lo admite.'}
           </span>
         </div>
       )}
       {/* Como en el Resumen del asistente: sin tocar sale a medias, y cada subida lleva la de su grupo. */}
       <div className="lote-marcas">
-        <span className="asist-etiqueta">{t('Marcas')}</span>
+        <span className="asist-etiqueta">Marcas</span>
         <span className="asist-marcas">
-          {([['anonimo', t('Anónimo')], ['personalRelease', t('Personal release')]] as const).map(([cual, texto]) => (
+          {([['anonimo', 'Anónimo'], ['personalRelease', 'Personal release']] as const).map(([cual, texto]) => (
             <label key={cual} className="asist-casilla">
               <input type="checkbox" checked={!!marcas[cual]} disabled={enviando}
                 ref={el => { if (el) el.indeterminate = marcas[cual] === null }}
@@ -122,14 +121,14 @@ export function PasoResumenLote({
         </span>
         <span className="asist-dato-nota">
           {marcas.anonimo === null && marcas.personalRelease === null
-            ? t('Sin tocarlas, cada subida lleva lo que tenga marcado su grupo en Configuración para su tracker; una sin Tag, ninguna.')
-            : t('Lo que cambies aquí vale para todo el lote; lo que no toques sigue al grupo de cada subida.')}
+            ? 'Sin tocarlas, cada subida lleva lo que tenga marcado su grupo en Configuración para su tracker; una sin Tag, ninguna.'
+            : 'Lo que cambies aquí vale para todo el lote; lo que no toques sigue al grupo de cada subida.'}
         </span>
       </div>
       <div className="lote-tabla-caja">
         <table className="data-table lote-tabla">
           <thead>
-            <tr><th>{t('Contenido')}</th><th>{t('Comprobación')}</th><th>{t('En {tracker}', { tracker: destinoSubida || 'eMuwarez' })}</th><th>{t('Incluir')}</th></tr>
+            <tr><th>Contenido</th><th>Comprobación</th><th>En {destinoSubida || 'eMuwarez'}</th><th>Incluir</th></tr>
           </thead>
           <tbody>
             {filas.map(f => {
@@ -142,23 +141,23 @@ export function PasoResumenLote({
                   <td className="lote-celda-titulo">
                     <div className="lote-titulo">{titulo}</div>
                     <div className={f.nombre === null ? 'lote-nombre lote-nombre-vacio' : 'lote-nombre'}>
-                      {f.nombre === undefined ? t('Calculando el nombre…') : f.nombre ?? '—'}
+                      {f.nombre === undefined ? 'Calculando el nombre…' : f.nombre ?? '—'}
                     </div>
                     {a?.avisos.map(aviso => <div key={aviso} className="lote-aviso">⚠ {aviso}</div>)}
-                    {!f.salto && f.soloA && <div className="lote-aviso">{t('⚠ Solo a {tracker}', { tracker: f.soloA })}</div>}
-                    {!f.salto && f.noLoAdmiten.map(m => <div key={m} className="lote-aviso">{t('⚠ No va a {tracker}', { tracker: m })}</div>)}
+                    {!f.salto && f.soloA && <div className="lote-aviso">⚠ Solo a {f.soloA}</div>}
+                    {!f.salto && f.noLoAdmiten.map(m => <div key={m} className="lote-aviso">⚠ No va a {m}</div>)}
                     {f.salto && f.contenido?.ready !== false && <div className="lote-error">✗ {f.salto}</div>}
                   </td>
                   <td>
                     {!f.contenido
-                      ? <span className="text-muted">{errorComprobando ? t('Sin comprobar') : t('Comprobando…')}</span>
+                      ? <span className="text-muted">{errorComprobando ? 'Sin comprobar' : 'Comprobando…'}</span>
                       : f.contenido.ready
-                        ? <span className="asist-ok">{t('✓ Lista')}</span>
+                        ? <span className="asist-ok">✓ Lista</span>
                         : <span className="asist-error">✗ {f.salto ?? primerFallo(f.contenido)}</span>}
                   </td>
                   {/* Con varios trackers, una línea por tracker con su nombre delante. */}
                   <td className={['lote-celda-emu', una?.en?.nivel && CLASE_NIVEL[una.en.nivel]].filter(Boolean).join(' ')}
-                    data-etiqueta={una ? t('En {tracker}: ', { tracker: una.tracker }) : undefined}>
+                    data-etiqueta={una ? `En ${una.tracker}: ` : undefined}>
                     {!a ? '…' : f.yaHay.length === 0 ? '—' : una ? una.en?.texto ?? '…' : f.yaHay.map(({ tracker, en }) => (
                       <div key={tracker} className={en?.nivel ? CLASE_NIVEL[en.nivel] : undefined}>{tracker}: {en?.texto ?? '…'}</div>
                     ))}
@@ -170,12 +169,12 @@ export function PasoResumenLote({
                         checked={f.incluida}
                         disabled={!!f.salto || f.pendiente || enviando}
                         onChange={() => onIncluir(f.item.id, !f.incluida)}
-                        aria-label={t('Incluir «{title}»', { title: titulo })}
+                        aria-label={`Incluir «${titulo}»`}
                       />
                     </label>
                     {f.salto
-                      ? <div className="lote-salta">{t('Se saltará')}</div>
-                      : a?.sinIdioma && !f.incluida && <div className="lote-nota">{t('Súbela suelta para elegir el idioma')}</div>}
+                      ? <div className="lote-salta">Se saltará</div>
+                      : a?.sinIdioma && !f.incluida && <div className="lote-nota">Súbela suelta para elegir el idioma</div>}
                   </td>
                 </tr>
               )
@@ -186,60 +185,60 @@ export function PasoResumenLote({
 
       <div className="detail-card asist-tarjeta asist-mt-12">
         <div className="asist-fila-titulo">
-          <div className="asist-etiqueta">{t('Comunes a todo el lote')}</div>
+          <div className="asist-etiqueta">Comunes a todo el lote</div>
           {(comprobando || analizando) && <span className="spinner asist-spinner-14" />}
         </div>
         {entorno
           ? entorno.checks.map(c => <CheckRow key={c.id} c={c} />)
-          : !errorComprobando && <div className="asist-t12 text-muted">{t('Comprobando…')}</div>}
+          : !errorComprobando && <div className="asist-t12 text-muted">Comprobando…</div>}
         {comprobando && entorno && (
-          <div className="asist-t12 text-muted">{t('Comprobando {n} de {total}…', { n: Math.min(comprobandoIndice + 1, total), total })}</div>
+          <div className="asist-t12 text-muted">Comprobando {Math.min(comprobandoIndice + 1, total)} de {total}…</div>
         )}
         {/* La región existe siempre: así el lector anuncia el veredicto cuando llega. */}
         <div role="status">
           {resumen && !analizando && (
             <div className={!errorComprobando && envReady && incluidas > 0 ? 'asist-mt-14 asist-negrita asist-ok' : 'asist-mt-14 asist-negrita asist-error'}>
               {errorComprobando
-                ? t('✗ No se pudieron completar las comprobaciones: {error}', { error: errorComprobando })
+                ? `✗ No se pudieron completar las comprobaciones: ${errorComprobando}`
                 : !envReady
                 ? `✗ ${motivoDelBloqueo(entorno?.checks)}`
                 : incluidas === 0
-                ? t('✗ No queda nada marcado para subir')
-                : t('✓ Se subirán {n} de {total}', { n: incluidas, total })}
+                ? '✗ No queda nada marcado para subir'
+                : `✓ Se subirán ${incluidas} de ${total}`}
             </div>
           )}
         </div>
         {resumen && !analizando && (!!errorComprobando || !envReady || fallidas > 0) && (
           <button className="btn btn-secondary btn-sm asist-mt-12 asist-t12" onClick={onRepetir} type="button" disabled={enviando}>
-            {t('↻ Volver a comprobar')}
+            ↻ Volver a comprobar
           </button>
         )}
       </div>
 
       {paralelo === 0 ? (
         <p className="lote-paralelo lote-paralelo-aviso">
-          {t('⚠ Sin límite: se lanzarán las {n} a la vez. Puedes ponerle un tope en Configuración → Otros, «Máximo de subidas en paralelo».', { n: incluidas })}
+          ⚠ Sin límite: se lanzarán las {incluidas} a la vez. Puedes ponerle un tope en Configuración → Otros, «Máximo de subidas en paralelo».
         </p>
       ) : (
         <p className="lote-paralelo">
           {paralelo != null
-            ? t('Se subirán de {a} en {b} según «Máximo de subidas en paralelo» (ahora: {c}), en el orden de la lista.', { a: paralelo, b: paralelo, c: paralelo })
-            : t('Se subirán en el orden de la lista, según «Máximo de subidas en paralelo».')}
+            ? `Se subirán de ${paralelo} en ${paralelo} según «Máximo de subidas en paralelo» (ahora: ${paralelo}), en el orden de la lista.`
+            : 'Se subirán en el orden de la lista, según «Máximo de subidas en paralelo».'}
         </p>
       )}
 
       {rechazo && (
         <div className="detail-card asist-tarjeta asist-mt-12" role="alert">
-          <p className="asist-bloqueo">{t('✗ No se ha encolado nada:')}</p>
+          <p className="asist-bloqueo">✗ No se ha encolado nada:</p>
           <ul className="lote-motivos">{rechazo.map(m => <li key={m}>{m}</li>)}</ul>
         </div>
       )}
-      {falloEnvio && <p className="asist-bloqueo" role="alert">{t('✗ No se pudo encolar el lote: {error}', { error: falloEnvio })}</p>}
+      {falloEnvio && <p className="asist-bloqueo" role="alert">✗ No se pudo encolar el lote: {falloEnvio}</p>}
 
       <div className="asist-pie">
-        <button className="btn btn-secondary" onClick={onVolver} type="button" disabled={enviando}>{t('← Volver')}</button>
+        <button className="btn btn-secondary" onClick={onVolver} type="button" disabled={enviando}>← Volver</button>
         <button className="btn btn-primary" onClick={onSubir} type="button" disabled={!puedeSubir}>
-          {enviando ? t('Encolando…') : `${t('Subir ({n})', { n: incluidas })}${trackersParaSubir.length > 1 && destinoSubida ? ` ${t('a {tracker}', { tracker: destinoSubida })}` : ''}`}
+          {enviando ? 'Encolando…' : `Subir (${incluidas})${trackersParaSubir.length > 1 && destinoSubida ? ` a ${destinoSubida}` : ''}`}
         </button>
       </div>
     </div>

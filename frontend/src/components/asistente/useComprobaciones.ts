@@ -1,7 +1,6 @@
 // Las comprobaciones previas del paso 2: las de un solo elemento, y las de una
 // tanda (varias temporadas o capítulos).
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { t } from '../../i18n'
 import {
   runUploadChecks, getUploadChecksProgress, type AjustesComprobacion, type UploadChecksResult, type UploadCheck,
 } from '../../api/uploads'
@@ -55,7 +54,7 @@ export function useComprobaciones(targetId: number | null, proveedorElegido: Pro
         ? await runUploadChecks(targetId, undefined, proveedor, ajustes)
         : await runUploadChecks(targetId, undefined, proveedor)
     }
-    catch (e: unknown) { fallo = e instanceof Error ? e.message : t('Error comprobando') }
+    catch (e: unknown) { fallo = e instanceof Error ? e.message : 'Error comprobando' }
     finally {
       dejarDeSeguir()
       if (esta === pasada.current) {
@@ -234,7 +233,7 @@ export function useComprobacionesTanda({
         if (fallo) throw (fallo as { error: unknown }).error
         if (alive) setBatchViewId(prev => prev ?? batchQueue[0])
       } catch (e: unknown) {
-        if (alive) setBatchChecksError(e instanceof Error ? e.message : t('Error comprobando'))
+        if (alive) setBatchChecksError(e instanceof Error ? e.message : 'Error comprobando')
       } finally {
         if (alive) { setBatchChecksLoading(false); setBatchAnterior(null) }
       }
