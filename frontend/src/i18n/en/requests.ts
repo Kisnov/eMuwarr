@@ -61,7 +61,7 @@ export const requests: Record<string, string> = {
   'Falta la nomenclatura': 'Naming is missing',
   'Incompleta': 'Incomplete',
   'No cumple lo pedido': 'Does not meet the request',
-  'Sin castellano': 'No Castilian audio',
+  'Sin castellano': 'No Castilian Spanish',
   'Descargando': 'Downloading',
   'Sin importar aún': 'Not imported yet',
   'Error al importar': 'Import error',
