@@ -114,7 +114,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
             disabled={loading}
             aria-busy={loading}
           >
-            {loading ? <><span className="spinner login-spinner" /> {t('Iniciando…')}</> : t('Iniciar sesión')}
+            {loading ? <><span className="spinner login-spinner" /> {t('Iniciando…|sesion')}</> : t('Iniciar sesión')}
           </button>
         </form>
       </div>
