@@ -196,7 +196,7 @@ def test_los_modos_de_pistas_coinciden():
     fuente = _texto("utils/modoPistas.ts")
     m = re.search(r"MODOS_PISTAS[^=]*=\s*\[(.*?)\n\]", fuente, re.S)
     assert m, "no se encontró MODOS_PISTAS en el frontend"
-    delante = dict(re.findall(r"value:\s*'([^']+)',\s*label:\s*'([^']+)'", m.group(1)))
+    delante = dict(re.findall(r"value:\s*'([^']+)',\s*label:\s*(?:t\()?'([^']+)'", m.group(1)))
 
     assert delante == ETIQUETAS_MODO_PISTAS, (
         "los valores o las etiquetas de los modos de pistas no coinciden "
