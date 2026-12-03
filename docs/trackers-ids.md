@@ -151,3 +151,37 @@ Qué hace eMuwarr: aplica la regla de idioma inglesa, rechaza los grupos prohibi
 y los formatos sin tipo, y nombra con el de Uploadrr. Qué no: las excepciones de grupo (EVO vale solo para WEB-DL, y
 las remuxes automáticas de HDT) quedan fuera de la lista, así que esos dos se dejan pasar; tampoco mira las capturas, el
 nombre original del release ni los subtítulos incrustados. La guía de nombres (`wikis/13`) no se ha leído.
+
+# OnlyEncodes+ (OE)
+
+Leído el 03/12/2026 de su formulario `/torrents/create` y de sus normas (`wikis/2`). UNIT3D; fila `oe` de
+`services/trackers.py`, `uploadrr/data/trackers/OE.json`, clase `uploadrr/src/trackers/OE.py` (`source_flag` «OE»).
+Reglas de idioma inglesas (`ENGLISH_RULES`) y nombre de Uploadrr (sin `-mt`).
+
+| Categoría | Id | Token |
+|---|---:|---|
+| Movie | 1 | `movie` |
+| TV Show | 2 | `tv` |
+
+| Tipo | Id | Token |
+|---|---:|---|
+| x265 Encode | 10 | `encode` |
+| AV1 Encode | 14 | — |
+| x264 Encode | 15 | — |
+| Other/Unknown | 16 | — |
+| Full Disks | 19 | `disc` |
+| Remux | 20 | `remux` |
+| WEB-DL | 21 | `webdl`, `web-dl` |
+
+El tipo de un encode lo elige `OE.get_type_id` por el códec de vídeo: AVC (x264) al 15, AV1 al 14 y el resto, al 10; el
+token `encode` del 10 solo sirve para que la app sepa que OE admite encodes. No hay WEBRip ni HDTV: esas copias se
+rechazan antes de subir (`uploadrr_contract.motivo_sin_tipo`). Resoluciones: las mismas que NOBS. Búsqueda de
+duplicados: resolución [[3, 4]], movie [1], tv [2].
+
+Normas del tracker: los encodes llevan grupo o tag personal (NOGRP solo con permiso del staff); al menos 3 capturas,
+nunca en Imgur, Postimg ni PixHost; el contenido que no es inglés necesita subtítulos en inglés o doblaje al inglés;
+el contenido re-etiquetado está prohibido; grupos prohibidos en `wikis/1`.
+
+Qué hace eMuwarr: la regla de idioma inglesa, el tipo por códec, el rechazo de WEBRip y HDTV, y solo ofrece los
+alojadores de capturas permitidos (`hosts_imagen`, todos menos PixHost). Qué no: la lista de grupos prohibidos (`wikis/1`
+no se ha leído: `banned_groups` va vacío), el grupo obligatorio de los encodes ni el mínimo de capturas.

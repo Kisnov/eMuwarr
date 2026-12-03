@@ -63,7 +63,13 @@ DARK = Tracker(id="dark", nombre="DarkPeers", url="https://darkpeers.org", plata
     "YTS",
                ))
 
-TRACKERS: dict[str, Tracker] = {t.id: t for t in (EMU, NOBS, MNV, DARK)}
+# OnlyEncodes+: no WEBRip or HDTV type, and its guide forbids Imgur, Postimg and PixHost. Its banned groups (wikis/1)
+# were not read, so none is listed.
+OE = Tracker(id="oe", nombre="OnlyEncodes+", url="https://onlyencodes.cc", plataforma="unit3d",
+             prefijo_ajustes="oe", uploadrr="OE", language_rules=ENGLISH_RULES, naming=NAMING_UPLOADRR,
+             hosts_imagen=('imgbox', 'fastpic', 'imgbb', 'lensdump', 'ptscreens', 'onlyimage', 'imghost'))
+
+TRACKERS: dict[str, Tracker] = {t.id: t for t in (EMU, NOBS, MNV, DARK, OE)}
 
 # El de las filas de antes de que hubiera varios, y el de toda llamada que aún no dice cuál.
 POR_DEFECTO = EMU.id
@@ -105,5 +111,5 @@ def motivo_para_no_subir(conn, tracker_id: str) -> str | None:
     return None
 
 
-__all__ = ["Tracker", "EMU_RULES", "SPANISH_RULES", "ENGLISH_RULES", "NAMING_EMU", "NAMING_UPLOADRR", "EMU", "NOBS", "MNV", "DARK", "TRACKERS", "POR_DEFECTO", "obtener", "tiene_clave", "para_subir",
+__all__ = ["Tracker", "EMU_RULES", "SPANISH_RULES", "ENGLISH_RULES", "NAMING_EMU", "NAMING_UPLOADRR", "EMU", "NOBS", "MNV", "DARK", "OE", "TRACKERS", "POR_DEFECTO", "obtener", "tiene_clave", "para_subir",
            "motivo_para_no_subir"]
