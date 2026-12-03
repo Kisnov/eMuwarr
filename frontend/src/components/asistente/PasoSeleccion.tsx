@@ -173,13 +173,9 @@ export function PasoSeleccion({ a }: { a: Asistente }) {
   // bloquea las demás): las que no, salen en gris con el motivo de seasonNotReadyReason.
   // Con más de un tracker, la que admite alguno (reglasDe); solo con eMuwarez, su regla.
   const selectableSeasons = seasons.filter(s => !seasonNotReadyReason(s, admitenEste(s)))
-  // The series' own name is redundant here (already the wizard's title) —
-  // just the season part, e.g. "Temporada 1"/"Especiales".
-  const seasonCardLabel = (s: LibraryItemResponse) => {
-    const prefix = `${item.title} - `
-    if (s.title?.startsWith(prefix)) return s.title.slice(prefix.length)
-    return s.season_number === 0 ? t('Especiales') : t('Temporada {n}', { n: s.season_number ?? '' })
-  }
+  // Just the season part (the series is already the wizard's title), as the backend names it: «Temporada N» / «Especiales».
+  const seasonCardLabel = (s: LibraryItemResponse) =>
+    s.season_number === 0 ? t('Especiales') : t('Temporada {n}', { n: s.season_number ?? '' })
   const multiSeasonChecklist = (
     <div>
       <label className="asist-casilla asist-t13 asist-mb-10">
