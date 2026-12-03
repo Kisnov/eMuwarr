@@ -1,4 +1,5 @@
 // Base API client with auth token support
+import { t } from '../i18n'
 
 const TOKEN_KEY = 'emuwarez_uploadrr_token'
 const BASE_URL = '/api'
@@ -125,7 +126,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     })
   } catch (err) {
     throw new ApiClientError(
-      'No se pudo conectar con el servidor: la petición no llegó a completarse.',
+      t('No se pudo conectar con el servidor: la petición no llegó a completarse.'),
       0,
       err,
     )
@@ -134,7 +135,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   if (resp.status === 401) {
     clearToken()
     unauthorizedHandler?.()
-    throw new ApiClientError('No autorizado', 401, null)
+    throw new ApiClientError(t('No autorizado'), 401, null)
   }
 
   // Reading the body can fail too, and for the same kind of reason: a proxy
@@ -147,7 +148,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     data = ct.includes('application/json') ? await resp.json() : await resp.text()
   } catch (err) {
     throw new ApiClientError(
-      `El servidor respondió con algo que no se pudo leer (HTTP ${resp.status}).`,
+      t('El servidor respondió con algo que no se pudo leer (HTTP {status}).', { status: resp.status }),
       resp.status,
       err,
     )
