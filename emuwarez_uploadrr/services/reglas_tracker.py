@@ -271,6 +271,8 @@ def reglas_para_subir(conn: sqlite3.Connection, item: dict, tracker_id: str, *, 
     """`reglas_de` para una subida de verdad: dice si es anime, y una temporada se mira capítulo a capítulo
     (season_pack.reglas_del_pack), con la variante del pack entero. Con los idiomas elegidos en «Ver pistas»
     (con_idiomas_elegidos; un pack, por posición en `idiomas`)."""
+    if motivo := _motivo_del_tracker(obtener(tracker_id), item):
+        return Reglas(False, motivo, None)
     if item.get("item_type") == "season":
         from .season_pack import reglas_del_pack
         return reglas_del_pack(item, tracker_id, conn, idiomas=idiomas)
@@ -278,6 +280,23 @@ def reglas_para_subir(conn: sqlite3.Connection, item: dict, tracker_id: str, *, 
     reglas = reglas_de(tracker_id, item, anime=obtener(tracker_id).id != EMU.id and es_anime(conn, item))
     sin_tipo = _motivo_sin_tipo(conn, item, tracker_id) if reglas.permitido else None
     return Reglas(False, sin_tipo, None) if sin_tipo else reglas
+
+
+_ALTURA = re.compile(r"(\d{3,4})[pi]", re.I)
+
+
+def _motivo_del_tracker(tracker, item: dict) -> Optional[str]:
+    """Why `tracker` refuses this item whatever its languages (its group, a series where it only takes films, a
+    resolution below its minimum); None if it doesn't. An unknown group or resolution is not a reason."""
+    if tracker.movies_only and item.get("item_type") != "movie":
+        return f"{tracker.nombre} solo admite películas."
+    grupo = (item.get("release_group") or "").strip()
+    if grupo and grupo.upper() in {g.upper() for g in tracker.banned_groups}:
+        return f"{tracker.nombre} no admite releases del grupo {grupo}."
+    altura = _ALTURA.search(str(item.get("resolution") or ""))
+    if tracker.min_resolution and altura and int(altura.group(1)) < tracker.min_resolution:
+        return f"{tracker.nombre} solo admite {tracker.min_resolution}p o más, y esta copia es {item['resolution']}."
+    return None
 
 
 def _motivo_sin_tipo(conn: sqlite3.Connection, item: dict, tracker_id: str) -> Optional[str]:
