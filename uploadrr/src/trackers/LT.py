@@ -20,7 +20,8 @@ def _is_latino(track: Dict[str, Any]) -> bool:
     lang = str(track.get("Language", "")).lower()
     title = str(track.get("Title", "")).lower()
     region = lang.split("-", 1)[1] if "-" in lang else ""
-    return "latino" in title or "latin" in title or region in _LATINO_REGIONS
+    # Spanish first: an English track tagged en-US is not a Latino dub.
+    return _is_spanish(track) and ("latino" in title or "latin" in title or region in _LATINO_REGIONS)
 
 
 def _is_castilian(track: Dict[str, Any]) -> bool:
@@ -28,7 +29,7 @@ def _is_castilian(track: Dict[str, Any]) -> bool:
 
 
 class LT(Unit3dConTabla):
-    """Lat-Team. Ids de data/trackers/LT.json. Its name is Uploadrr's, with [SUBS] or [CAST] before the group tag."""
+    """Lat-Team. Ids from data/trackers/LT.json. Its name is Uploadrr's, with [SUBS] or [CAST] before the group tag."""
 
     tracker = "LT"
     source_flag = 'Lat-Team "Poder Latino"'

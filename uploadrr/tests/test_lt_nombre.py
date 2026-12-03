@@ -53,6 +53,11 @@ def test_spanish_subtitles_only_get_subs():
     assert _name(_meta([{"Language": "en"}], [{"Language": "es-419"}])) == f"{BASE} [SUBS]-NTb"
 
 
+def test_a_regional_english_track_is_not_a_latino_dub():
+    assert _name(_meta([{"Language": "en-US"}], [{"Language": "es"}])) == f"{BASE} [SUBS]-NTb"
+    assert _name(_meta([{"Language": "en-US"}, {"Language": "es"}])) == f"{BASE} [CAST]-NTb"
+
+
 def test_commentary_audio_does_not_count():
     audio = [{"Language": "en"}, {"Language": "es", "Title": "Comentarios del director"}]
     assert _name(_meta(audio)) == f"{BASE}-NTb"
