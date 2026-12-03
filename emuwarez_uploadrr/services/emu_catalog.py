@@ -155,8 +155,8 @@ def _temporada_unica(conn: sqlite3.Connection, series_id: Optional[int]) -> Opti
     return ns[0] if len(ns) == 1 else None
 
 
-# Las categorías de series de eMuwarez, N.O.B.S y Milnueve (docs/trackers-ids.md); «Anime en Catalan» lleva las dos.
-_CATEGORIAS_SERIE = frozenset({"Series", "TV", "Anime TV Shows", "Series Anime", "Series latino"})
+# Every tracker's series categories, from its id table (Milnueve's «Anime en Catalan» takes both, so it is not one).
+_CATEGORIAS_SERIE = emu.categorias_de_serie(t.uploadrr for t in TRACKERS.values())
 
 
 def _is_series(row: dict) -> bool:

@@ -45,7 +45,10 @@ def _cargar_etiquetas(ruta: Path, nombre: str = "eMuwarez") -> Optional[dict[str
         etiquetas = {s: {e["id"]: e["label"] for e in tabla[s] if "label" in e}
                      for s in ("categories", "types", "resolutions")}
         return {**etiquetas, "subibles": {e["id"]: e.get("label") for e in tabla["categories"] if e.get("tokens")},
-                "tokens_de_tipo": {_token(t) for e in tabla["types"] for t in e.get("tokens", ())}}
+                "tokens_de_tipo": {_token(t) for e in tabla["types"] for t in e.get("tokens", ())},
+                # Series categories: every token is a tv one (a category that also takes films is not one).
+                "series": {e["label"] for e in tabla["categories"]
+                           if "label" in e and e.get("tokens") and all(t.startswith("tv") for t in e["tokens"])}}
     except (OSError, ValueError, KeyError, TypeError) as exc:
         logger.warning("No se puede leer la tabla de ids de %s (%s): las peticiones llevarán el id, no el nombre",
                        nombre, exc)
@@ -57,12 +60,21 @@ _ETIQUETAS = _cargar_etiquetas(RUTA_IDS_EMU)
 EMU_CATEGORIAS = (_ETIQUETAS or {}).get("categories", {})
 EMU_TIPOS = (_ETIQUETAS or {}).get("types", {})
 EMU_RESOLUCIONES = (_ETIQUETAS or {}).get("resolutions", {})
-# Las de los otros UNIT3D (N.O.B.S, Milnueve), por su nombre en Uploadrr.
-_ETIQUETAS_OTROS = {t: _cargar_etiquetas(_ruta_ids(t), t) for t in ("NOBS", "MNV")}
+# The other UNIT3D trackers' tables, by their Uploadrr name, read the first time they are needed.
+_ETIQUETAS_OTROS: dict[str, Optional[dict[str, Any]]] = {}
 
 
 def _etiquetas_de(tracker: str) -> Optional[dict[str, Any]]:
-    return _ETIQUETAS if tracker == "EMU" else _ETIQUETAS_OTROS[tracker]
+    if tracker == "EMU":
+        return _ETIQUETAS
+    if tracker not in _ETIQUETAS_OTROS:
+        _ETIQUETAS_OTROS[tracker] = _cargar_etiquetas(_ruta_ids(tracker), tracker)
+    return _ETIQUETAS_OTROS[tracker]
+
+
+def categorias_de_serie(trackers: Iterable[str]) -> frozenset[str]:
+    """The labels of the series categories of these trackers (Uploadrr names), from their id tables."""
+    return frozenset().union(*((_etiquetas_de(t) or {}).get("series", ()) for t in trackers))
 
 
 def tiene_tipo(tracker: str, tipo: str) -> bool:

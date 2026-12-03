@@ -103,15 +103,18 @@ def test_una_pausa_absurda_no_bloquea(directorio):
 @pytest.mark.parametrize("tracker", ["NOBS", "MNV"])
 def test_nobs_y_milnueve_tambien_se_limitan(directorio, tracker):
     """Con el nombre con el que los llama Uploadrr (`self.tracker`): el hueco que pasa de la capacidad espera."""
-    assert lc.CAPACIDAD[tracker] > 0
-    for _ in range(lc.CAPACIDAD[tracker]):
+    assert lc.capacity(tracker) > 0
+    for _ in range(lc.capacity(tracker)):
         assert lc.reservar(directorio, tracker, CLAVE, reloj=lambda: 1000.0) == 0
     assert lc.reservar(directorio, tracker, CLAVE, reloj=lambda: 1000.0) > 0
 
 
-def test_un_tracker_sin_capacidad_no_se_limita(directorio):
-    assert lc.reservar(directorio, "BLU", CLAVE) == 0 and lc.penalizar(directorio, "BLU", CLAVE) == 0
-    assert not directorio.exists()
+def test_a_tracker_without_its_own_entry_gets_the_default_capacity(directorio):
+    """A new tracker needs no entry here: it is limited like the rest."""
+    assert "LT" not in lc.CAPACIDAD and lc.capacity("LT") == lc.DEFAULT_CAPACITY
+    for _ in range(lc.DEFAULT_CAPACITY):
+        assert lc.reservar(directorio, "LT", CLAVE, reloj=lambda: 1000.0) == 0
+    assert lc.reservar(directorio, "LT", CLAVE, reloj=lambda: 1000.0) > 0
 
 
 @pytest.mark.parametrize("valor, segundos", [("7", 8.0), (" 0 ", 1.0), (None, 60.0), ("", 60.0),
