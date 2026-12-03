@@ -1153,8 +1153,8 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
             <h1 className="page-title">{t('Peticiones')}</h1>
             <div className="page-subtitle">
               {!isUnfiltered && totalSinFiltro != null
-                ? t('{n} de {total} peticiones', { n: total, total: totalSinFiltro })
-                : total > 0 ? t('{n} peticiones', { n: total }) : t('Peticiones activas cruzadas con tu biblioteca local')}
+                ? (totalSinFiltro === 1 ? t('{n} de 1 petición', { n: total }) : t('{n} de {total} peticiones', { n: total, total: totalSinFiltro }))
+                : total === 1 ? t('1 petición') : total > 0 ? t('{n} peticiones', { n: total }) : t('Peticiones activas cruzadas con tu biblioteca local')}
             </div>
           </div>
           <div className="pet-fila">

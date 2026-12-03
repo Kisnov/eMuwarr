@@ -167,4 +167,6 @@ export const requests: Record<string, string> = {
   'Marca las peticiones listas que quieras subir juntas': 'Tick the ready requests you want to upload together',
   'Subir seleccionadas ({n})': 'Upload selected ({n})',
   'Candidatos locales': 'Local candidates',
+  '1 petición': '1 request',
+  '{n} de 1 petición': '{n} of 1 request',
 }
