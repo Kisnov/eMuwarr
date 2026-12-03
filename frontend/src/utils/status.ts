@@ -115,7 +115,7 @@ const READINESS_STATUS_LABELS: Record<string, string> = {
   pending_approval: t('Pendiente de aprobación'),
   filled: t('Ya llena en eMuwarez'),
   already_exists: t('Ya existe en eMuwarez'),
-  uploaded: t('Subida'),
+  uploaded: t('Subida|estado'),
 }
 
 const READINESS_ACTION_LABELS: Record<string, string> = {
