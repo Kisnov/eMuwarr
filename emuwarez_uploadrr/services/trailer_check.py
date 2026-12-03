@@ -54,7 +54,7 @@ def find_emu_description_file(uploadrr_path: str, candidate_names: list[str],
     the mtime-sorted scan of the whole tmp/ tree is the fallback, and it only
     accepts a file written after `desde` (when the job started): otherwise it
     picked up the previous job's description and reported its trailer.
-    `tracker` is the job's tracker as Uploadrr names it (EMU, NOBS, MNV):
+    `tracker` is the job's tracker as Uploadrr names it (EMU, NOBS…):
     only that tracker's file counts, never another tracker's of the same item."""
     if not uploadrr_path:
         return None

@@ -5,7 +5,7 @@ Self-hosted web app: FastAPI + SQLite backend (`emuwarez_uploadrr/`) and React +
 https://emu-warez.com) requests, renames to eMuwarez nomenclature, links files into an uploads folder and runs
 the upload with Uploadrr (`uploadrr/`, copied into the image at `/opt/Uploadrr` and run as a subprocess). It
 came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that repo is no longer where it changes.
-`uploadrr/CLAUDE.md` has its own rules (only the EMU path is maintained).
+`uploadrr/CLAUDE.md` has its own rules (only the trackers in `services/trackers.py` are maintained).
 
 ## Workflow
 

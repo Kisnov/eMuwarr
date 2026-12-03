@@ -10,7 +10,8 @@ copies this folder to `/opt/Uploadrr` and runs it unattended as a subprocess:
 with stdin closed and `HOME=/` when the container has no user. A tracker the app sets to Uploadrr's naming gets no
 `-mt`: the name is its class's `edit_name` (`Unit3d.upload`: `manual_name` > `edit_name` > `meta["name"]`).
 
-Only the EMU path matters. The other trackers (BLU, ACM, AITHER, PTP…) are inherited code: don't fix, review
+Only the trackers the app uploads to matter: EMU and the `Unit3dConTabla` classes of the trackers in the app's
+`services/trackers.py`. The other trackers (BLU, ACM, AITHER, PTP…) are inherited code: don't fix, review
 or report their errors unless they break an eMuwarez upload.
 
 ## Workflow

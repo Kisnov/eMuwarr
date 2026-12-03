@@ -128,7 +128,7 @@ _SI_EL_TRACKER_NO_LO_TIENE = {"sd": "encode"}
 
 def tipo_de_subida(release_format, tracker: Optional[str] = None) -> Optional[str]:
     """El `-t` de un formato de la nomenclatura; None si eMuwarez no tiene tipo para él. Con `tracker` (su nombre en
-    Uploadrr: EMU, NOBS, MNV), el tipo con el que va a ese: el suyo o, si no lo tiene, el que lo sustituye allí."""
+    Uploadrr: EMU, NOBS…), el tipo con el que va a ese: el suyo o, si no lo tiene, el que lo sustituye allí."""
     tipo = _UPLOADRR_TYPES.get(str(release_format or "").strip())
     if tipo and tracker:
         from ..integrations.emu import tiene_tipo
@@ -249,7 +249,7 @@ def build_uploadrr_emu_command(
 ) -> list[str]:
     """Build the real Uploadrr argv. Always a list[str], never a shell string.
 
-    `tracker` es su nombre en Uploadrr (`services.trackers.Tracker.uploadrr`: EMU, NOBS, MNV), el `-tk`. Una
+    `tracker` es su nombre en Uploadrr (`services.trackers.Tracker.uploadrr`: EMU, NOBS…), el `-tk`. Una
     subida va a un solo tracker: cada uno es su propio trabajo.
 
     `solo_cliente` (el id del torrent en eMuwarez) añade `--resume --solo-cliente <id>`: Uploadrr no sube nada,

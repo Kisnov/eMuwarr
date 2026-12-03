@@ -63,7 +63,7 @@ def obtener(tracker_id: str) -> Tracker:
 
 
 def nombre_de(uploadrr: str) -> str:
-    """El nombre que ve el usuario del tracker con ese nombre en Uploadrr (EMU, NOBS, MNV); si no se conoce, el
+    """El nombre que ve el usuario del tracker con ese nombre en Uploadrr (EMU, NOBS…); si no se conoce, el
     mismo código."""
     return next((t.nombre for t in TRACKERS.values() if t.uploadrr == uploadrr), uploadrr)
 

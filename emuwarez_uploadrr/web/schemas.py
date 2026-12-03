@@ -1690,7 +1690,7 @@ class TestEmuwarezRequest(BaseModel):
 
 
 class TestTrackerRequest(BaseModel):
-    tracker: str  # id de services/trackers.py: emu, nobs, mnv
+    tracker: str  # id de services/trackers.py (emu, nobs…)
     api_key: Optional[str] = None
 
 
