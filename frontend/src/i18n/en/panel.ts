@@ -1,5 +1,6 @@
 // Dashboard, Stats and the eMuwarez account widgets.
 export const panel: Record<string, string> = {
+  'Iniciando…': 'Starting…',
   // pages/DashboardPage.tsx
   'No se pudieron cargar los datos del Panel': 'Could not load the Dashboard data',
   'No se pudieron cargar las peticiones y recomendaciones. Se vuelve a intentar sola cada 15 segundos.': 'Could not load requests and recommendations. It retries by itself every 15 seconds.',
@@ -275,7 +276,7 @@ export const panel: Record<string, string> = {
   'Resolución {detail}': 'Resolution {detail}',
   'Source {detail}': 'Source {detail}',
   'Códec {detail}': 'Codec {detail}',
-  'Castellano': 'Castilian',
+  'Castellano': 'Castilian Spanish',
   'castellano': 'Castilian',
   'castellano (audio)': 'Castilian (audio)',
   'castellano (subs)': 'Castilian (subs)',

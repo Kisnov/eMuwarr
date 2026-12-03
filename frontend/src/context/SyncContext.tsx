@@ -203,7 +203,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     libBusy.current = true
     setLibSyncing(true)
     hideMessage()
-    setLibProgress({ active: true, done: false, phase: 'Iniciando…', imported: 0, missing: 0, total: 0, instance: '', instance_type: '', error: null })
+    setLibProgress({ active: true, done: false, phase: t('Iniciando…'), imported: 0, missing: 0, total: 0, instance: '', instance_type: '', error: null })
     apiStartLibrarySync(true)
       .then(() => followLibrary())
       .catch(() => {
@@ -243,7 +243,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     catalogBusy.current = true
     setCatalogSyncing(true)
     hideMessage()
-    setCatalogProgress({ active: true, done: false, phase: 'Iniciando…', torrents: 0, items: 0, page: 0, total_pages: null, eta_seconds: null, error: null })
+    setCatalogProgress({ active: true, done: false, phase: t('Iniciando…'), torrents: 0, items: 0, page: 0, total_pages: null, eta_seconds: null, error: null })
     emuSync(mode)
       .then(() => followCatalog())
       .catch((e: unknown) => {
@@ -285,7 +285,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     requestsBusy.current = true
     setRequestsSyncing(true)
     hideMessage()
-    setRequestsProgress({ active: true, done: false, phase: 'Iniciando…', page: 0, total_pages: null, imported: 0, message: '', error: null })
+    setRequestsProgress({ active: true, done: false, phase: t('Iniciando…'), page: 0, total_pages: null, imported: 0, message: '', error: null })
     const terminar = () => {
       setRequestsProgress(null)
       setRequestsSyncing(false)
