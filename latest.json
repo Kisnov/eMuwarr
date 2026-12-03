@@ -1,7 +1,7 @@
 {
-  "commit": "eaba8c5032ffda63bb210134ce1d0edf79d79889",
-  "fecha": "2026-12-02 10:42 UTC",
-  "digest": "sha256:032da78bc4bf0c6ef40b416e256e6fbb3b0d3adafe270264a25ae328e96dac41",
-  "notas": "La Internal Source Tool acierta más WEBRip y SD, y su nivel de certeza es más fiable. Cada comprobación fallida del asistente lleva a donde se arregla. Uploadrr-EMU pasa a llamarse Uploadrr: ya no sube solo a eMuwarez.",
-  "version": "2.5.0"
+  "commit": "981902bfc26b8ce731b856b0d4a8d639da669a92",
+  "fecha": "2026-12-03 18:58 UTC",
+  "digest": "sha256:59d3d6fd0678d20201b64d136aab00555f77978851362857104a0b00f445ef59",
+  "notas": "Correcciones y mejoras",
+  "version": "2.5.1"
 }
