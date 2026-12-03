@@ -47,7 +47,7 @@ EVENT_TYPES: dict[str, str] = {
     "version_available": "Versión nueva disponible",
     # El asistente terminó de comprobar una subida mientras se miraba otra sección (avisar_subida_preparada).
     "upload_prepared": "Subida preparada en el asistente",
-    # services/avisos_cuenta.py: lo que cambia en tu cuenta de eMuwarez entre una lectura del perfil y la siguiente.
+    # services/account_alerts.py: lo que cambia en tu cuenta de eMuwarez entre una lectura del perfil y la siguiente.
     "cuenta_hr_nuevo": "H&R nuevo en eMuwarez",
     "cuenta_grupo_cambia": "Cambio de grupo en eMuwarez",
     "cuenta_buffer_negativo": "Buffer negativo en eMuwarez",

@@ -11,7 +11,7 @@ import sqlite3
 from typing import Any, Optional
 
 from .notification_center import emit
-from .perfil_historial import bytes_de_texto
+from .profile_history import bytes_de_texto
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +33,7 @@ def _entero(valor: Any) -> Optional[int]:
 
 
 def avisar_cambios(conn: sqlite3.Connection, antes: Optional[dict[str, Any]], ahora: dict[str, Any]) -> None:
-    """Compara dos lecturas del perfil (CAMPOS de emu_perfil) y avisa de lo que ha cambiado a peor o de grupo.
+    """Compara dos lecturas del perfil (CAMPOS de emu_profile) y avisa de lo que ha cambiado a peor o de grupo.
     Sin lectura anterior, o si es de otra cuenta, no hay con qué comparar. Nunca lanza: un aviso no puede romper la
     lectura del perfil."""
     if not antes or antes.get("username") != ahora.get("username"):

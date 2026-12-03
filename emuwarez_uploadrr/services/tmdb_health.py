@@ -1,7 +1,7 @@
 """Si TMDb responde, para «Necesita atención» del Panel.
 
 Uploadrr necesita TMDb para subir: con la clave caducada el Panel decía «Todo en orden» y la subida fallaba
-después. Se prueba como mucho una vez por hora, como el perfil de eMuwarez (services/emu_perfil.py), y al cambiar la
+después. Se prueba como mucho una vez por hora, como el perfil de eMuwarez (services/emu_profile.py), y al cambiar la
 clave en la siguiente carga del Panel.
 """
 from __future__ import annotations

@@ -28,7 +28,7 @@ from ...services.upload_execution import (
 )
 from ...services.subida_pasos import NOMBRES, pasos_de_subida, reanudar_desde, subpasos_que_reutilizaria
 from ...services import lotes, subir_tambien, trackers
-from ...services.mis_torrents import lectura_para_moderacion, pendiente_de_moderacion
+from ...services.my_torrents import lectura_para_moderacion, pendiente_de_moderacion
 from ...services.lotes import PATRON_LOTE_ID, contar_por_lote
 from ...services.trailer_check import marcar_trailer_a_mano
 from ...services.upload_queue import get_queue_positions

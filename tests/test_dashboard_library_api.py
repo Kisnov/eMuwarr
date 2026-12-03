@@ -334,7 +334,7 @@ def test_dashboard_recommendations_llevan_grupo_de_release_e_idiomas_de_la_copia
 
 
 def test_dashboard_summary_lleva_las_instancias_caidas_y_la_proxima_sincronizacion(client, auth_headers):
-    from emuwarez_uploadrr.services import vigilancia_instancias as vig
+    from emuwarez_uploadrr.services import instance_watch as vig
     resp = client.get("/api/dashboard/summary", headers=auth_headers)
     assert resp.status_code == 200
     assert resp.json()["instancias_caidas"] == []

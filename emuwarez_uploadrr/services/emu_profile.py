@@ -17,8 +17,8 @@ from typing import Any
 from ..database import get_json_state, set_json_state
 from ..integrations.base import IntegrationError, texto_de_error
 from ..integrations.emu import emu_get_user
-from .avisos_cuenta import avisar_cambios
-from .perfil_historial import guardar_instantanea
+from .account_alerts import avisar_cambios
+from .profile_history import guardar_instantanea
 from .settings import set_setting
 from .trackers import EMU, TRACKERS, Tracker, tiene_clave
 from .settings import ajuste_de_tracker

@@ -10,8 +10,8 @@ import pytest
 from emuwarez_uploadrr.database import connect, db_path, get_json_state, init_db, set_json_state
 from emuwarez_uploadrr.integrations import emu
 from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.services import emu_perfil
-from emuwarez_uploadrr.services.emu_perfil import PERFIL_STATE_KEY, perfil_emu
+from emuwarez_uploadrr.services import emu_profile
+from emuwarez_uploadrr.services.emu_profile import PERFIL_STATE_KEY, perfil_emu
 from emuwarez_uploadrr.services.settings import get_setting_canonical, set_setting
 
 # Lo que devuelve UNIT3D (app/Http/Resources/UserResource.php).
@@ -40,7 +40,7 @@ def llamadas(monkeypatch):
         hechas.append(api_key)
         return dict(USUARIO)
 
-    monkeypatch.setattr(emu_perfil, "emu_get_user", falso)
+    monkeypatch.setattr(emu_profile, "emu_get_user", falso)
     return hechas
 
 
@@ -128,7 +128,7 @@ def test_un_fallo_deja_el_ultimo_perfil_y_no_se_reintenta_hasta_la_hora(conn, ll
         fallos.append(api_key)
         raise IntegrationError("eMuwarez ha rechazado la API key (¿ratio por debajo de 1?)", status=401)
 
-    monkeypatch.setattr(emu_perfil, "emu_get_user", falla)
+    monkeypatch.setattr(emu_profile, "emu_get_user", falla)
     perfil = perfil_emu(conn)
     assert perfil["error"].startswith("eMuwarez ha rechazado")
     assert perfil["ratio"] == "4.1"
@@ -148,21 +148,21 @@ def test_rellena_el_usuario_de_ajustes_solo_si_esta_vacio(conn, llamadas):
 
 def test_con_la_clave_de_otra_cuenta_el_usuario_de_ajustes_pasa_a_ser_el_suyo(conn, monkeypatch):
     cuenta = {"username": "Kisnov"}
-    monkeypatch.setattr(emu_perfil, "emu_get_user", lambda api_key, base_url=None, **kw: {**USUARIO, **cuenta})
+    monkeypatch.setattr(emu_profile, "emu_get_user", lambda api_key, base_url=None, **kw: {**USUARIO, **cuenta})
     perfil_emu(conn)
     assert get_setting_canonical(conn, "emu.username") == "Kisnov"
 
     def falla(api_key, base_url=None, **kw):
         raise IntegrationError("eMuwarez no responde")
 
-    monkeypatch.setattr(emu_perfil, "emu_get_user", falla)
+    monkeypatch.setattr(emu_profile, "emu_get_user", falla)
     set_setting(conn, "emu.api_key", "de-otra-cuenta")
     conn.commit()
     perfil_emu(conn)  # la primera lectura con la clave nueva falla: el nombre de la anterior ya no vale
     assert not get_setting_canonical(conn, "emu.username")
 
     cuenta["username"] = "OtraCuenta"
-    monkeypatch.setattr(emu_perfil, "emu_get_user", lambda api_key, base_url=None, **kw: {**USUARIO, **cuenta})
+    monkeypatch.setattr(emu_profile, "emu_get_user", lambda api_key, base_url=None, **kw: {**USUARIO, **cuenta})
     _intento_hace(conn, timedelta(hours=1))
     perfil_emu(conn)
     assert get_setting_canonical(conn, "emu.username") == "OtraCuenta"
@@ -178,7 +178,7 @@ def test_dos_pestanas_a_la_vez_hacen_una_sola_llamada(conn, monkeypatch):
         seguir.wait(5)
         return dict(USUARIO)
 
-    monkeypatch.setattr(emu_perfil, "emu_get_user", lenta)
+    monkeypatch.setattr(emu_profile, "emu_get_user", lenta)
     resultados = {}
 
     def pestana(nombre):
@@ -211,7 +211,7 @@ def test_otra_clave_no_ensena_el_perfil_de_la_anterior(conn, llamadas, monkeypat
     def falla(api_key, base_url=None, **kw):
         raise IntegrationError("eMuwarez ha rechazado la API key (¿ratio por debajo de 1?)", status=401)
 
-    monkeypatch.setattr(emu_perfil, "emu_get_user", falla)
+    monkeypatch.setattr(emu_profile, "emu_get_user", falla)
     set_setting(conn, "emu.api_key", "otra")
     conn.commit()
     perfil = perfil_emu(conn)
@@ -230,7 +230,7 @@ def test_endpoint(client, auth_headers, conn, llamadas):
 # ---- otros trackers ----
 
 def test_solo_con_emuwarez_no_hay_otros(conn, llamadas):
-    perfil = emu_perfil.perfiles(conn)
+    perfil = emu_profile.perfiles(conn)
     assert perfil["otros"] == [] and (perfil["tracker"], perfil["nombre"]) == ("emu", "eMuwarez")
 
 
@@ -246,8 +246,8 @@ def test_cada_tracker_con_clave_se_lee_con_lo_suyo_y_su_fallo_es_suyo(conn, monk
             raise IntegrationError("Milnueve no responde")
         return {**USUARIO, "username": f"Kisnov-{kw['tracker']}"}
 
-    monkeypatch.setattr(emu_perfil, "emu_get_user", falso)
-    perfil = emu_perfil.perfiles(conn)
+    monkeypatch.setattr(emu_profile, "emu_get_user", falso)
+    perfil = emu_profile.perfiles(conn)
     assert pedidos == [("clave", "https://emu-warez.com", "EMU"), ("clave-nobs", "https://nobs.rawsmoke.net", "NOBS"),
                        ("clave-mnv", "https://tracker.milnueve.cc", "MNV")]
     nobs, mnv = perfil["otros"]
@@ -266,8 +266,8 @@ def test_el_usuario_de_otro_tracker_sigue_a_su_clave(conn, monkeypatch):
     set_setting(conn, "nobs.api_key", "clave-nobs")
     set_setting(conn, "nobs.username", "CuentaVieja")
     conn.commit()
-    monkeypatch.setattr(emu_perfil, "emu_get_user", lambda *_a, **kw: {**USUARIO, "username": f"Kisnov-{kw['tracker']}"})
-    emu_perfil.perfiles(conn)
+    monkeypatch.setattr(emu_profile, "emu_get_user", lambda *_a, **kw: {**USUARIO, "username": f"Kisnov-{kw['tracker']}"})
+    emu_profile.perfiles(conn)
     assert get_setting_canonical(conn, "nobs.username") == "Kisnov-NOBS"
 
 

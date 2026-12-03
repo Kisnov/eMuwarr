@@ -6,9 +6,9 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from emuwarez_uploadrr.database import connect, db_path, get_json_state, init_db, set_json_state
-from emuwarez_uploadrr.services import avisos_cuenta, emu_perfil
-from emuwarez_uploadrr.services.avisos_cuenta import avisar_cambios
-from emuwarez_uploadrr.services.emu_perfil import perfil_emu
+from emuwarez_uploadrr.services import account_alerts, emu_profile
+from emuwarez_uploadrr.services.account_alerts import avisar_cambios
+from emuwarez_uploadrr.services.emu_profile import perfil_emu
 from emuwarez_uploadrr.services.notification_center import EVENT_TYPES
 from emuwarez_uploadrr.services.settings import set_setting
 
@@ -32,8 +32,8 @@ def _avisos(conn):
 
 
 def test_los_eventos_estan_en_el_catalogo():
-    for evento in (avisos_cuenta.EVENTO_HR, avisos_cuenta.EVENTO_GRUPO, avisos_cuenta.EVENTO_BUFFER,
-                   avisos_cuenta.EVENTO_SEEDING):
+    for evento in (account_alerts.EVENTO_HR, account_alerts.EVENTO_GRUPO, account_alerts.EVENTO_BUFFER,
+                   account_alerts.EVENTO_SEEDING):
         assert evento in EVENT_TYPES
 
 
@@ -97,7 +97,7 @@ def test_un_fallo_al_avisar_no_lanza(conn, monkeypatch, caplog):
     def falla(*a, **k):
         raise RuntimeError("campana rota")
 
-    monkeypatch.setattr(avisos_cuenta, "emit", falla)
+    monkeypatch.setattr(account_alerts, "emit", falla)
     avisar_cambios(conn, PERFIL, {**PERFIL, "hit_and_runs": 2})
     assert "No se pudieron comprobar los avisos" in caplog.text
 
@@ -106,13 +106,13 @@ def test_la_lectura_del_perfil_avisa_comparando_con_la_anterior(conn, monkeypatc
     set_setting(conn, "emu.api_key", "clave")
     conn.commit()
     lecturas = iter([dict(PERFIL), {**PERFIL, "hit_and_runs": 2}])
-    monkeypatch.setattr(emu_perfil, "emu_get_user", lambda api_key, base_url=None, **kw: next(lecturas))
+    monkeypatch.setattr(emu_profile, "emu_get_user", lambda api_key, base_url=None, **kw: next(lecturas))
     perfil_emu(conn)
     assert _avisos(conn) == []          # la primera lectura no tiene con qué comparar
     # Una hora después, la siguiente lectura trae un H&R más.
-    guardado = get_json_state(conn, emu_perfil.PERFIL_STATE_KEY)
+    guardado = get_json_state(conn, emu_profile.PERFIL_STATE_KEY)
     guardado["intento_at"] = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
-    set_json_state(conn, emu_perfil.PERFIL_STATE_KEY, guardado)
+    set_json_state(conn, emu_profile.PERFIL_STATE_KEY, guardado)
     conn.commit()
     perfil_emu(conn)
     assert [a[0] for a in _avisos(conn)] == ["cuenta_hr_nuevo"]
@@ -124,23 +124,23 @@ def test_los_avisos_salen_despues_de_guardar_la_lectura_y_quedan_guardados(conn,
     set_setting(conn, "emu.api_key", "clave")
     conn.commit()
     lecturas = iter([dict(PERFIL), {**PERFIL, "hit_and_runs": 2}])
-    monkeypatch.setattr(emu_perfil, "emu_get_user", lambda api_key, base_url=None, **kw: next(lecturas))
+    monkeypatch.setattr(emu_profile, "emu_get_user", lambda api_key, base_url=None, **kw: next(lecturas))
     perfil_emu(conn)
-    guardado = get_json_state(conn, emu_perfil.PERFIL_STATE_KEY)
+    guardado = get_json_state(conn, emu_profile.PERFIL_STATE_KEY)
     guardado["intento_at"] = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
-    set_json_state(conn, emu_perfil.PERFIL_STATE_KEY, guardado)
+    set_json_state(conn, emu_profile.PERFIL_STATE_KEY, guardado)
     conn.commit()
 
     vista_al_avisar = []
-    emitir = avisos_cuenta.emit
+    emitir = account_alerts.emit
 
     def emit_que_mira(c, *a, **k):
         otra = connect(db_path())
-        vista_al_avisar.append(get_json_state(otra, emu_perfil.PERFIL_STATE_KEY)["perfil"]["hit_and_runs"])
+        vista_al_avisar.append(get_json_state(otra, emu_profile.PERFIL_STATE_KEY)["perfil"]["hit_and_runs"])
         otra.close()
         return emitir(c, *a, **k)
 
-    monkeypatch.setattr(avisos_cuenta, "emit", emit_que_mira)
+    monkeypatch.setattr(account_alerts, "emit", emit_que_mira)
     perfil_emu(conn)
     assert vista_al_avisar == [2]
     otra = connect(db_path())

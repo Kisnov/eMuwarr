@@ -410,7 +410,7 @@ def test_los_pasos_dicen_a_que_tracker_se_sube():
 def test_la_moderacion_de_una_subida_sale_de_la_lectura_de_su_tracker():
     from datetime import datetime, timedelta, timezone
 
-    from emuwarez_uploadrr.services.mis_torrents import pendiente_de_moderacion
+    from emuwarez_uploadrr.services.my_torrents import pendiente_de_moderacion
     ayer = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
     lectura = (datetime.now(timezone.utc), frozenset())
     job = {"status": "completed", "result_torrent_id": "7", "finished_at": ayer, "anonimo": 0}

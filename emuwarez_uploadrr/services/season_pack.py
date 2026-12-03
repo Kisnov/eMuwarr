@@ -38,7 +38,7 @@ from typing import Any, Optional
 
 from ..database import connect, row_to_dict
 from ..models import LocalStatus
-from . import fallos_pasajeros
+from . import transient_failures
 from .mkv_remux import opciones_de_idioma
 from .mkv_title import to_filesystem_name
 from .nomenclature import (
@@ -759,7 +759,7 @@ def _decidir_proveedor_pack(episodios: list[dict], provider_override: str | None
 # (tamaño y fecha), las propuestas guardadas de los capítulos y los ajustes. Con otra huella se calcula de nuevo, así
 # que no hay que acordarse de invalidarlo al guardar un ajuste o editar una propuesta. Lo que la huella no ve (lo que
 # cambie en TMDb, si están mediainfo o mkvmerge) lo cubre la caducidad, y un plan calculado mientras TMDb o la
-# herramienta de Source fallaban no se guarda (services/fallos_pasajeros.py): pedirlo otra vez lo vuelve a intentar.
+# herramienta de Source fallaban no se guarda (services/transient_failures.py): pedirlo otra vez lo vuelve a intentar.
 _PLANES: OrderedDict[tuple, tuple[float, tuple, dict]] = OrderedDict()
 _PLANES_MAX = 256
 _PLANES_SEGUNDOS = 900
@@ -879,7 +879,7 @@ def build_season_pack_plan(
             plan = _plan_guardado(clave, huella)
             if plan is not None:
                 return plan
-            fallos = fallos_pasajeros.cuenta()
+            fallos = transient_failures.cuenta()
             plan = _calcular_plan(
                 season_id, conn, turno, source_override=source_override, provider_override=provider_override,
                 tag_override=tag_override, title_override=title_override, idiomas_audio=idiomas_audio,
@@ -887,7 +887,7 @@ def build_season_pack_plan(
             if plan["status"] != "cancelled":
                 despues = _huella_del_plan(season_id, conn)
                 # Si algo ha cambiado mientras se calculaba, el plan puede mezclar lo de antes y lo de después.
-                if despues[0] == huella[0] and fallos_pasajeros.cuenta() == fallos:
+                if despues[0] == huella[0] and transient_failures.cuenta() == fallos:
                     _guardar_plan(clave, despues, plan)
             return plan
         finally:

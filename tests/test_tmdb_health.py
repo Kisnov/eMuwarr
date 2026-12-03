@@ -6,8 +6,8 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from emuwarez_uploadrr.database import connect, db_path, get_json_state, init_db, set_json_state
-from emuwarez_uploadrr.services import salud_tmdb
-from emuwarez_uploadrr.services.salud_tmdb import ESTADO, error_tmdb
+from emuwarez_uploadrr.services import tmdb_health
+from emuwarez_uploadrr.services.tmdb_health import ESTADO, error_tmdb
 from emuwarez_uploadrr.services.settings import set_setting
 
 
@@ -31,7 +31,7 @@ def pruebas(monkeypatch):
         hechas.append(1)
         return resultado
 
-    monkeypatch.setattr(salud_tmdb, "test_tmdb_connection", falsa)
+    monkeypatch.setattr(tmdb_health, "test_tmdb_connection", falsa)
     return hechas, resultado
 
 

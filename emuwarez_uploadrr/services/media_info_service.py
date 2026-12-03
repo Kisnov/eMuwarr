@@ -18,7 +18,7 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Optional
 
-from . import emu_format, fallos_pasajeros, media_probe
+from . import emu_format, transient_failures, media_probe
 from ..integrations.base import texto_de_error
 
 
@@ -234,7 +234,7 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
         info = media_probe.run_mediainfo_json(p)
     except Exception as exc:  # noqa: BLE001
         # Puede ser pasajero (un tiempo de espera agotado): lo calculado sin este informe no se guarda.
-        fallos_pasajeros.anotar()
+        transient_failures.anotar()
         return {"available": False, "message": f"MediaInfo falló: {texto_de_error(exc)}", "rows": []}
 
     video = media_probe.first_track(info, "Video")
@@ -455,7 +455,7 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     # A medias no se guarda: la próxima lectura vuelve a pasar la herramienta.
     _incompleto = _engine_on and (_engine_result is None or bool(_engine_result.get("partial")))
     if _incompleto:
-        fallos_pasajeros.anotar()
+        transient_failures.anotar()
     if cache_key is not None and not _incompleto:
         _guardar_informe((str(p), radarr_source, cache_key[-1]), cache_key, report)
     return report

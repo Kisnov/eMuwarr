@@ -15,7 +15,7 @@ from typing import Callable, Optional
 
 from ..database import get_setting_canonical, get_state, set_state
 from ..integrations import tmdb
-from . import fallos_pasajeros
+from . import transient_failures
 from .settings import leer_ajuste
 
 # Un título que TMDb no tenía se vuelve a preguntar al cabo de 30 días: puede
@@ -75,7 +75,7 @@ def _resolve_title(
         # Cache hit — a NULL cached title means TMDb had nothing, use fallback.
         return row["title"] or fallback
     if _tmdb_en_pausa(conn):
-        fallos_pasajeros.anotar()
+        transient_failures.anotar()
         return fallback
 
     # Nada a medio escribir mientras se espera a TMDb (hasta 25 s): cualquier otra escritura esperaría el bloqueo.
@@ -88,7 +88,7 @@ def _resolve_title(
         if getattr(exc, "status", None) != 404:
             # Sin clave no es un fallo: es lo que hay hasta que se ponga una.
             if tmdb_configured(conn):
-                fallos_pasajeros.anotar()
+                transient_failures.anotar()
             _anotar_respuesta(conn, fallo=tmdb_configured(conn))
             return fallback
         _anotar_respuesta(conn, fallo=False)  # un 404 es una respuesta: corta la racha de fallos

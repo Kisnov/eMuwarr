@@ -7,10 +7,10 @@ import pytest
 
 from emuwarez_uploadrr.database import SCHEMA_VERSION, connect, db_path, get_state, init_db, set_state
 from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.services import emu_perfil
-from emuwarez_uploadrr.services.emu_perfil import perfil_emu
+from emuwarez_uploadrr.services import emu_profile
+from emuwarez_uploadrr.services.emu_profile import perfil_emu
 from emuwarez_uploadrr.services import scheduler
-from emuwarez_uploadrr.services.perfil_historial import (
+from emuwarez_uploadrr.services.profile_history import (
     RETENCION_DIAS, bytes_de_texto, guardar_instantanea, ritmos_cuenta, serie_cuenta,
 )
 from emuwarez_uploadrr.services.settings import get_setting_canonical, set_setting
@@ -241,7 +241,7 @@ def test_tarea_sin_clave_se_salta(conn):
 def test_tarea_lee_el_perfil_y_guarda_el_dia(conn, monkeypatch):
     _con_clave(conn)
     llamadas = []
-    monkeypatch.setattr(emu_perfil, "emu_get_user", lambda api_key, base_url=None, **kw: llamadas.append(1) or dict(USUARIO))
+    monkeypatch.setattr(emu_profile, "emu_get_user", lambda api_key, base_url=None, **kw: llamadas.append(1) or dict(USUARIO))
     r = scheduler.run_scheduled_task(conn, scheduler.TASK_EMU_CUENTA)
     assert r["status"] == "completed" and "4.1" in r["summary"]
     assert len(_filas(conn)) == 1
@@ -256,7 +256,7 @@ def test_tarea_con_fallo_de_emuwarez_queda_fallida(conn, monkeypatch):
     def falla(api_key, base_url=None, **kw):
         raise IntegrationError("sin red")
 
-    monkeypatch.setattr(emu_perfil, "emu_get_user", falla)
+    monkeypatch.setattr(emu_profile, "emu_get_user", falla)
     assert scheduler.run_scheduled_task(conn, scheduler.TASK_EMU_CUENTA)["status"] == "failed"
 
 
@@ -274,7 +274,7 @@ def _con_clave(conn):
 
 def test_leer_el_perfil_guarda_la_instantanea(conn, monkeypatch):
     _con_clave(conn)
-    monkeypatch.setattr(emu_perfil, "emu_get_user", lambda api_key, base_url=None, **kw: dict(USUARIO))
+    monkeypatch.setattr(emu_profile, "emu_get_user", lambda api_key, base_url=None, **kw: dict(USUARIO))
     perfil_emu(conn)
     filas = _filas(conn)
     assert len(filas) == 1 and filas[0][1] == 4.1
@@ -286,14 +286,14 @@ def test_un_fallo_de_emuwarez_no_guarda_nada(conn, monkeypatch):
     def falla(api_key, base_url=None, **kw):
         raise IntegrationError("sin red")
 
-    monkeypatch.setattr(emu_perfil, "emu_get_user", falla)
+    monkeypatch.setattr(emu_profile, "emu_get_user", falla)
     perfil_emu(conn)
     assert _filas(conn) == []
 
 
 def test_si_el_historial_falla_el_perfil_se_guarda_igual(conn, monkeypatch):
     _con_clave(conn)
-    monkeypatch.setattr(emu_perfil, "emu_get_user", lambda api_key, base_url=None, **kw: dict(USUARIO))
+    monkeypatch.setattr(emu_profile, "emu_get_user", lambda api_key, base_url=None, **kw: dict(USUARIO))
     conn.execute("DROP TABLE perfil_historial")
     assert perfil_emu(conn)["ratio"] == "4.1"
 
@@ -360,7 +360,7 @@ def test_tarea_lee_cada_tracker_con_clave(conn, monkeypatch):
             raise IntegrationError("sin red")
         return dict(USUARIO)
 
-    monkeypatch.setattr(emu_perfil, "emu_get_user", falso)
+    monkeypatch.setattr(emu_profile, "emu_get_user", falso)
     r = scheduler.run_scheduled_task(conn, scheduler.TASK_EMU_CUENTA)
     assert r["status"] == "failed" and r["summary"] == "eMuwarez: Ratio 4.1 · bonus 12345.50 · N.O.B.S: sin red"
     assert len(_filas(conn)) == 1

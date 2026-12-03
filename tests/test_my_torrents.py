@@ -11,8 +11,8 @@ import pytest
 from emuwarez_uploadrr.database import SCHEMA_VERSION, connect, db_path, get_state, init_db, set_state
 from emuwarez_uploadrr.integrations import emu
 from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.services import mis_torrents, scheduler
-from emuwarez_uploadrr.services.mis_torrents import resumen, sincronizar
+from emuwarez_uploadrr.services import my_torrents, scheduler
+from emuwarez_uploadrr.services.my_torrents import resumen, sincronizar
 from emuwarez_uploadrr.services.settings import set_setting
 from emuwarez_uploadrr.services.trackers import TRACKERS
 
@@ -48,7 +48,7 @@ def tracker(monkeypatch):
             raise estado["torrents"]
         return estado["torrents"]
 
-    monkeypatch.setattr(mis_torrents, "emu_fetch_all_torrents", leer)
+    monkeypatch.setattr(my_torrents, "emu_fetch_all_torrents", leer)
     return estado
 
 
@@ -117,7 +117,7 @@ def test_lo_completado_en_la_semana(conn, tracker):
 
 def test_la_foto_del_dia_se_sobrescribe_y_se_poda_la_antigua(conn, tracker):
     tracker["torrents"] = [_torrent(1, 10)]
-    sincronizar(conn, AHORA - timedelta(days=mis_torrents.RETENCION_DIAS + 1))
+    sincronizar(conn, AHORA - timedelta(days=my_torrents.RETENCION_DIAS + 1))
     sincronizar(conn, AHORA.replace(hour=6))
     tracker["torrents"] = [_torrent(1, 12)]
     sincronizar(conn, AHORA)
@@ -202,7 +202,7 @@ def test_una_subida_de_justo_despues_del_corte_cuenta_en_su_dia_local(conn, trac
 def test_al_llegar_al_tope_no_se_guarda_y_queda_la_lectura_anterior(conn, tracker):
     tracker["torrents"] = [_torrent(1, 10)]
     sincronizar(conn, AHORA - timedelta(days=1))
-    tracker["torrents"] = [_torrent(i, 1) for i in range(1, mis_torrents.MAX_PAGINAS * mis_torrents.POR_PAGINA + 1)]
+    tracker["torrents"] = [_torrent(i, 1) for i in range(1, my_torrents.MAX_PAGINAS * my_torrents.POR_PAGINA + 1)]
     estado, texto = sincronizar(conn, AHORA)
     assert estado == "failed" and "no se guarda" in texto
     assert [t["torrent_id"] for t in resumen(conn)["torrents"]] == [1]
@@ -216,7 +216,7 @@ def test_si_falla_al_escribir_se_deshace_entera(conn, tracker, monkeypatch):
     def falla(*a, **k):
         raise sqlite3.OperationalError("disco lleno")
 
-    monkeypatch.setattr(mis_torrents, "set_json_state", falla)
+    monkeypatch.setattr(my_torrents, "set_json_state", falla)
     estado, texto = sincronizar(conn, AHORA)
     assert estado == "failed" and "disco lleno" in texto  # el fallo de este tracker no corta a los demás
     conn.commit()   # lo que haría después el planificador: no debe confirmar nada a medias
@@ -224,11 +224,11 @@ def test_si_falla_al_escribir_se_deshace_entera(conn, tracker, monkeypatch):
 
 
 def test_con_otra_lectura_en_marcha_espera(conn, tracker):
-    assert mis_torrents._LEYENDO.acquire(blocking=False)
+    assert my_torrents._LEYENDO.acquire(blocking=False)
     try:
         assert sincronizar(conn, AHORA)[0] == "busy"
     finally:
-        mis_torrents._LEYENDO.release()
+        my_torrents._LEYENDO.release()
     assert tracker["pedido"] is None
 
 
@@ -282,27 +282,27 @@ def _subida(torrent_id=18532, *, terminada="2026-11-19T10:22:17+00:00", estado="
     ({**_subida(), "finished_at": None}, False),
 ], ids=["pendiente", "aprobada", "despues-de-leer", "anonima", "fallida", "sin-id", "sin-fecha"])
 def test_pendiente_de_moderacion(subida, pendiente):
-    assert mis_torrents.pendiente_de_moderacion(subida, {"emu": (LEIDA, frozenset({18434}))}) is pendiente
+    assert my_torrents.pendiente_de_moderacion(subida, {"emu": (LEIDA, frozenset({18434}))}) is pendiente
 
 
 def test_sin_lectura_nada_esta_pendiente():
-    assert mis_torrents.pendiente_de_moderacion(_subida(), {}) is False
+    assert my_torrents.pendiente_de_moderacion(_subida(), {}) is False
 
 
 def test_un_titulo_con_menos_a_no_la_hace_anonima():
     comando = 'upload.py "/x/Peli -a 2020.mkv" -tk EMU -mt "Peli -a 2020"'
-    assert mis_torrents.pendiente_de_moderacion(_subida(comando=comando), {"emu": (LEIDA, frozenset())}) is True
+    assert my_torrents.pendiente_de_moderacion(_subida(comando=comando), {"emu": (LEIDA, frozenset())}) is True
 
 
 def test_la_lectura_para_moderacion_es_la_de_tu_usuario(conn, tracker):
-    assert mis_torrents.lectura_para_moderacion(conn) == {}
+    assert my_torrents.lectura_para_moderacion(conn) == {}
     tracker["torrents"] = [_torrent(18434, 3)]
     sincronizar(conn, AHORA)
-    leido_at, ids = mis_torrents.lectura_para_moderacion(conn)["emu"]
+    leido_at, ids = my_torrents.lectura_para_moderacion(conn)["emu"]
     assert ids == {18434} and leido_at.tzinfo is not None
     set_setting(conn, "emu.username", "Otro")
     conn.commit()
-    assert mis_torrents.lectura_para_moderacion(conn) == {}
+    assert my_torrents.lectura_para_moderacion(conn) == {}
 
 
 def test_la_lista_de_subidas_marca_la_pendiente(client, auth_headers, conn, tracker):
@@ -329,7 +329,7 @@ def test_una_lectura_corta_frente_al_total_del_tracker_no_se_guarda(conn, tracke
         kwargs["progress"](1, 4, 25, 100)  # el tracker dice 100 y solo han llegado 25
         return [_torrent(i, 1) for i in range(1, 26)]
 
-    monkeypatch.setattr(mis_torrents, "emu_fetch_all_torrents", cortada)
+    monkeypatch.setattr(my_torrents, "emu_fetch_all_torrents", cortada)
     assert sincronizar(conn, AHORA) == ("failed", "La lectura está incompleta (25 de 100 subidas): se conserva la anterior")
     assert resumen(conn)["totales"]["subidas"] == 100
 
@@ -337,7 +337,7 @@ def test_una_lectura_corta_frente_al_total_del_tracker_no_se_guarda(conn, tracke
 def test_una_pagina_vacia_con_subidas_en_el_total_no_borra_la_lista(conn, tracker, monkeypatch):
     tracker["torrents"] = [_torrent(i, 1) for i in range(1, 11)]
     sincronizar(conn, AHORA - timedelta(days=1))
-    monkeypatch.setattr(mis_torrents, "emu_fetch_all_torrents", emu.emu_fetch_all_torrents)
+    monkeypatch.setattr(my_torrents, "emu_fetch_all_torrents", emu.emu_fetch_all_torrents)
     monkeypatch.setattr(emu, "request_json", lambda method, url, **kw: {"data": [], "meta": {"total": 10}})
     assert sincronizar(conn, AHORA)[0] == "failed"
     assert resumen(conn)["totales"]["subidas"] == 10
@@ -351,7 +351,7 @@ def test_las_filas_que_no_se_pueden_guardar_no_cuentan_para_el_total(conn, track
         kwargs["progress"](1, 1, 100, 100)
         return [_torrent(i, 1) for i in range(1, 81)] + [{"id": str(i), "attributes": {}} for i in range(81, 101)]
 
-    monkeypatch.setattr(mis_torrents, "emu_fetch_all_torrents", con_filas_rotas)
+    monkeypatch.setattr(my_torrents, "emu_fetch_all_torrents", con_filas_rotas)
     assert sincronizar(conn, AHORA) == ("failed", "La lectura está incompleta (80 de 100 subidas): se conserva la anterior")
     assert resumen(conn)["totales"]["subidas"] == 100
 
@@ -361,7 +361,7 @@ def test_una_subida_nueva_mientras_se_pagina_no_tumba_la_lectura(conn, tracker, 
         kwargs["progress"](2, 2, 40, 41)
         return [_torrent(i, 1) for i in range(1, 41)]
 
-    monkeypatch.setattr(mis_torrents, "emu_fetch_all_torrents", con_una_de_mas)
+    monkeypatch.setattr(my_torrents, "emu_fetch_all_torrents", con_una_de_mas)
     assert sincronizar(conn, AHORA)[0] == "completed"
 
 
@@ -383,7 +383,7 @@ def varios(conn, monkeypatch):
             raise estado[kwargs["tracker"]]
         return estado[kwargs["tracker"]]
 
-    monkeypatch.setattr(mis_torrents, "emu_fetch_all_torrents", leer)
+    monkeypatch.setattr(my_torrents, "emu_fetch_all_torrents", leer)
     return estado
 
 
@@ -426,7 +426,7 @@ def test_un_tracker_sin_usuario_se_salta(conn, varios):
 
 def test_la_lectura_para_moderacion_es_por_tracker(conn, varios):
     sincronizar(conn, AHORA)
-    lecturas = mis_torrents.lectura_para_moderacion(conn)
+    lecturas = my_torrents.lectura_para_moderacion(conn)
     assert {t: ids for t, (_, ids) in lecturas.items()} == {"emu": {1}, "nobs": {1, 2}, "mnv": {9}}
 
 

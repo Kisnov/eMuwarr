@@ -28,7 +28,7 @@ def estadisticas_cuenta(
 ) -> EstadisticasCuentaResponse:
     """Una instantánea por día de tu cuenta en `tracker`, de la más antigua a la más reciente, y los ritmos de la última
     semana."""
-    from emuwarez_uploadrr.services.perfil_historial import ritmos_cuenta, serie_cuenta
+    from emuwarez_uploadrr.services.profile_history import ritmos_cuenta, serie_cuenta
     return EstadisticasCuentaResponse(dias=dias, puntos=serie_cuenta(conn, dias, tracker=tracker),
                                       ritmos=ritmos_cuenta(conn, tracker=tracker))
 
@@ -39,7 +39,7 @@ def estadisticas_objetivos(
     conn: sqlite3.Connection = Depends(get_db),
 ) -> ObjetivosCuenta:
     """Tu fecha de alta en eMuwarez y tus objetivos."""
-    from emuwarez_uploadrr.services.objetivos_cuenta import leer
+    from emuwarez_uploadrr.services.account_goals import leer
     return ObjetivosCuenta(**leer(conn))
 
 
@@ -50,7 +50,7 @@ def guardar_objetivos(
     conn: sqlite3.Connection = Depends(get_db),
 ) -> ObjetivosCuenta:
     """Sustituye tu fecha de alta y tus objetivos por los que llegan."""
-    from emuwarez_uploadrr.services.objetivos_cuenta import guardar
+    from emuwarez_uploadrr.services.account_goals import guardar
     return ObjetivosCuenta(**guardar(conn, body.fecha_alta, [o.model_dump() for o in body.objetivos]))
 
 
@@ -61,5 +61,5 @@ def estadisticas_mis_subidas(
     conn: sqlite3.Connection = Depends(get_db),
 ) -> MisTorrentsResponse:
     """Tus subidas en `tracker` de la última lectura (la tarea «Leer tus subidas»), sin llamar al tracker."""
-    from emuwarez_uploadrr.services.mis_torrents import resumen
+    from emuwarez_uploadrr.services.my_torrents import resumen
     return MisTorrentsResponse(**resumen(conn, tracker))

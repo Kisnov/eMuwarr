@@ -129,7 +129,7 @@ def _logs(client, auth_headers, task_key):
 
 
 def test_leer_tus_subidas_deja_su_ejecucion_en_ver_logs(client, auth_headers):
-    with patch("emuwarez_uploadrr.services.mis_torrents.sincronizar", return_value=("completed", "85 subidas, 0 sin seeders")):
+    with patch("emuwarez_uploadrr.services.my_torrents.sincronizar", return_value=("completed", "85 subidas, 0 sin seeders")):
         client.post("/api/tasks/scheduled/leer-mis-subidas-emu/run", headers=auth_headers)
     datos = _logs(client, auth_headers, "leer-mis-subidas-emu")
     assert [(r["status"], r["summary"]) for r in datos["logs"]] == [("completed", "85 subidas, 0 sin seeders")]
@@ -137,7 +137,7 @@ def test_leer_tus_subidas_deja_su_ejecucion_en_ver_logs(client, auth_headers):
 
 
 def test_con_una_subida_en_marcha_no_se_apunta_cada_intento(client, auth_headers):
-    with patch("emuwarez_uploadrr.services.mis_torrents.sincronizar", return_value=("busy", "Hay una subida en marcha")):
+    with patch("emuwarez_uploadrr.services.my_torrents.sincronizar", return_value=("busy", "Hay una subida en marcha")):
         client.post("/api/tasks/scheduled/leer-mis-subidas-emu/run", headers=auth_headers)
     assert _logs(client, auth_headers, "leer-mis-subidas-emu")["logs"] == []
 
@@ -157,7 +157,7 @@ def test_la_descarga_completa_del_catalogo_ensena_las_lecturas_del_catalogo(clie
 def test_las_tareas_sin_historial_ensenan_su_ultima_ejecucion(client, auth_headers):
     antes = _logs(client, auth_headers, "vigilar-instancias")
     assert antes == {"task_key": "vigilar-instancias", "logs": [], "sin_historial": True}
-    with patch("emuwarez_uploadrr.services.vigilancia_instancias.vigilar_instancias",
+    with patch("emuwarez_uploadrr.services.instance_watch.vigilar_instancias",
                return_value=("completed", "2 instancias responden")):
         client.post("/api/tasks/scheduled/vigilar-instancias/run", headers=auth_headers)
     datos = _logs(client, auth_headers, "vigilar-instancias")

@@ -35,9 +35,9 @@ def dashboard_summary(current_user: dict = Depends(require_auth)) -> DashboardSu
         from emuwarez_uploadrr.services.upload_queue import dashboard_upload_counters
         summary.update(dashboard_upload_counters(conn))
 
-        from emuwarez_uploadrr.services.vigilancia_instancias import instancias_caidas
+        from emuwarez_uploadrr.services.instance_watch import instancias_caidas
         summary["instancias_caidas"] = instancias_caidas(conn)
-        from emuwarez_uploadrr.services.salud_tmdb import error_tmdb
+        from emuwarez_uploadrr.services.tmdb_health import error_tmdb
         summary["tmdb_error"] = error_tmdb(conn)
 
         # Phase 8A: diagnostic counts
@@ -91,7 +91,7 @@ def dashboard_recommendations(
 @router.get("/emu-perfil", response_model=EmuPerfilResponse)
 def dashboard_emu_perfil(current_user: dict = Depends(require_auth)) -> EmuPerfilResponse:
     """Tu cuenta de eMuwarez y la de cada otro tracker con clave; se vuelven a leer como mucho una vez por hora."""
-    from emuwarez_uploadrr.services.emu_perfil import perfiles
+    from emuwarez_uploadrr.services.emu_profile import perfiles
     with _get_conn() as conn:
         return EmuPerfilResponse(**perfiles(conn))
 
@@ -99,7 +99,7 @@ def dashboard_emu_perfil(current_user: dict = Depends(require_auth)) -> EmuPerfi
 @router.post("/emu-perfil/actualizar", response_model=EmuPerfilResponse)
 def dashboard_emu_perfil_actualizar(current_user: dict = Depends(require_auth)) -> EmuPerfilResponse:
     """«Actualizar»: las vuelve a leer si la última vez fue hace más de un minuto."""
-    from emuwarez_uploadrr.services.emu_perfil import perfiles
+    from emuwarez_uploadrr.services.emu_profile import perfiles
     with _get_conn() as conn:
         return EmuPerfilResponse(**perfiles(conn, actualizar=True))
 
