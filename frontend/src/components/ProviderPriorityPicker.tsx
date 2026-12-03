@@ -5,6 +5,7 @@ import { SortableList, DragHandleIcon } from './SortableList'
 import { useTooltip, HoverTitle } from './Tooltip'
 import { IconoCerrar, IconoPelicula } from './Iconos'
 import { Modal } from './Modal'
+import { t } from '../i18n'
 
 export interface ProviderOption {
   code: string
@@ -16,7 +17,7 @@ export interface ProviderOption {
 // known — except in the setup wizard, where the picker is just a preview of
 // the same list Configuración has, not meant to send you off-app mid-setup.
 function ProviderIcon({ domain, size = 16, link = true }: { domain?: string | null; size?: number; link?: boolean }) {
-  const { triggerProps, tooltipNode } = useTooltip(domain && link ? `Abrir ${domain}` : null)
+  const { triggerProps, tooltipNode } = useTooltip(domain && link ? t('Abrir {name}', { name: domain }) : null)
   const icon = <Favicon domain={domain} size={size} fallback={<span className="provprio-sin-icono"><IconoPelicula /></span>} />
   if (!domain || !link) return icon
   return (
@@ -29,7 +30,7 @@ function ProviderIcon({ domain, size = 16, link = true }: { domain?: string | nu
       className="provprio-enlace"
       {...triggerProps}
       aria-describedby={undefined}
-      aria-label={`Abrir ${domain}`}
+      aria-label={t('Abrir {name}', { name: domain })}
     >
       {icon}
       {tooltipNode}
@@ -41,12 +42,12 @@ function ProviderIcon({ domain, size = 16, link = true }: { domain?: string | nu
 // call is legal — renderRow is a plain callback invoked once per row, not a
 // separate component instance.
 function RemoveProviderButton({ onClick, nombre }: { onClick: () => void; nombre: string }) {
-  const { triggerProps, tooltipNode } = useTooltip('Quitar')
+  const { triggerProps, tooltipNode } = useTooltip(t('Quitar'))
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={`Quitar ${nombre}`}
+      aria-label={t('Quitar {name}', { name: nombre })}
       className="provprio-quitar"
       {...triggerProps}
     >
@@ -104,7 +105,7 @@ export function ProviderPriorityPicker({ order, onChange, linkIcons = true }: Pr
     <div className="provider-card__body">
       {order.length === 0 && (
         <p className="provprio-aviso">
-          Ningún proveedor activado: se añadirán por orden de prioridad.
+          {t('Ningún proveedor activado: se añadirán por orden de prioridad.')}
         </p>
       )}
       {order.length > 0 && (
@@ -116,7 +117,7 @@ export function ProviderPriorityPicker({ order, onChange, linkIcons = true }: Pr
                 <span className="provprio-numero">{idx + 1}</span>
                 <HoverTitle
                   as="span"
-                  tip="Arrastra para reordenar, o usa las flechas del teclado"
+                  tip={t('Arrastra para reordenar, o usa las flechas del teclado')}
                   {...handleProps}
                   className="drag-handle provprio-asa"
                   style={handleProps.style}
@@ -138,16 +139,16 @@ export function ProviderPriorityPicker({ order, onChange, linkIcons = true }: Pr
       )}
       {available.length > 0 && (
         <button className="btn btn-secondary btn-sm provider-card__add-btn" type="button" onClick={() => setShowAdd(true)}>
-          + Añadir proveedor ({available.length})
+          {t('+ Añadir proveedor ({n})', { n: available.length })}
         </button>
       )}
     </div>
 
       {showAdd && (
-        <Modal titulo="Añadir proveedor de vídeo" onClose={() => setShowAdd(false)} className="provprio-modal">
+        <Modal titulo={t('Añadir proveedor de vídeo')} onClose={() => setShowAdd(false)} className="provprio-modal">
           <div className="modal-body">
             {available.length === 0 ? (
-              <p className="provprio-todos">Ya están todos añadidos.</p>
+              <p className="provprio-todos">{t('Ya están todos añadidos.')}</p>
             ) : (
               <div className="provprio-rejilla">
                 {available.map(opt => (

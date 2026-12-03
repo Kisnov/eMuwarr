@@ -7,6 +7,7 @@ import type { ApiClientError } from '../api/client'
 import type { DashboardRecommendationItem } from '../api/dashboard'
 import type { LibraryItemResponse, RequestItemResponse } from '../types/api'
 import { seasonNotReadyReason } from './libraryItem'
+import { t } from '../i18n'
 
 // Copia de services/lotes.py::MAX_ELEMENTOS_LOTE: test_copias_frontend.py vigila que coincidan.
 export const MAX_ELEMENTOS_LOTE = 50
@@ -38,8 +39,8 @@ export const MODO_AVISO_LOTE_POR_DEFECTO: ModoAvisoLote = 'por_subida'
 
 /** Lo que ofrece el desplegable de Ajustes → Notificaciones, en este orden. */
 export const MODOS_AVISO_LOTE: { value: ModoAvisoLote; label: string }[] = [
-  { value: 'por_subida', label: 'Una por subida' },
-  { value: 'por_lote', label: 'Una por lote' },
+  { value: 'por_subida', label: t('Una por subida') },
+  { value: 'por_lote', label: t('Una por lote') },
 ]
 
 // El tipo de notificación del aviso del lote (services/notification_center.py::EVENT_TYPES) y los que sustituye.
@@ -77,7 +78,7 @@ export function seleccionableEnLote(item: LibraryItemResponse): boolean {
 }
 
 // Una fila de carpeta manual sin ficha de TMDb confirmada (a cualquier nivel): ni se marca ni se sube.
-export const RAZON_POR_IDENTIFICAR = 'Identifica la ficha en TMDb antes de subirla.'
+export const RAZON_POR_IDENTIFICAR = t('Identifica la ficha en TMDb antes de subirla.')
 
 /**
  * Por qué un elemento no puede entrar en un lote, o null si puede. Una temporada, si no se puede subir como pack
@@ -88,23 +89,23 @@ export const RAZON_POR_IDENTIFICAR = 'Identifica la ficha en TMDb antes de subir
  */
 export function razonNoSubible(item: LibraryItemResponse, admiten?: readonly string[]): string | null {
   if (item.por_identificar) return RAZON_POR_IDENTIFICAR
-  if (item.item_type === 'series') return 'Una serie se sube por temporadas.'
+  if (item.item_type === 'series') return t('Una serie se sube por temporadas.')
   if (item.item_type === 'season') return seasonNotReadyReason(item, admiten)
   const esCapitulo = item.item_type === 'episode'
-  if (item.item_type !== 'movie' && !esCapitulo) return 'Esto no se sube por lotes.'
+  if (item.item_type !== 'movie' && !esCapitulo) return t('Esto no se sube por lotes.')
   if (item.local_status !== 'Disponible' && item.local_status !== 'Subido') {
-    const estado = item.local_status || 'sin estado'
+    const estado = item.local_status || t('sin estado')
     // «No la tienes en disco» solo es verdad con Faltante: una que está «Subiendo» sí está en disco.
     if (item.local_status === 'Faltante') {
-      return esCapitulo ? 'El capítulo está «Faltante»: no lo tienes en disco.' : 'La película está «Faltante»: no la tienes en disco.'
+      return esCapitulo ? t('El capítulo está «Faltante»: no lo tienes en disco.') : t('La película está «Faltante»: no la tienes en disco.')
     }
     return esCapitulo
-      ? `El capítulo está «${estado}»: ahora no se puede subir.`
-      : `La película está «${estado}»: ahora no se puede subir.`
+      ? t('El capítulo está «{status}»: ahora no se puede subir.', { status: estado })
+      : t('La película está «{status}»: ahora no se puede subir.', { status: estado })
   }
-  if (admiten) return admiten.length ? null : 'Ningún tracker con clave admite sus idiomas.'
-  if (item.has_spanish_ok == null) return 'No se han podido leer sus pistas: no se puede confirmar que tenga castellano.'
-  if (item.has_spanish_ok !== 1) return 'No tiene castellano ni en el audio ni en los subtítulos.'
+  if (admiten) return admiten.length ? null : t('Ningún tracker con clave admite sus idiomas.')
+  if (item.has_spanish_ok == null) return t('No se han podido leer sus pistas: no se puede confirmar que tenga castellano.')
+  if (item.has_spanish_ok !== 1) return t('No tiene castellano ni en el audio ni en los subtítulos.')
   return null
 }
 
@@ -171,18 +172,18 @@ export function expandirEntradas(
     const episode = alcance?.episode ?? null
     if (episode != null && item.item_type !== 'episode') {
       const codigo = `S${String(season ?? 0).padStart(2, '0')}E${String(episode).padStart(2, '0')}`
-      avisos.push(`«${item.title}»: la petición es del capítulo ${codigo}, que no está en la biblioteca.`)
+      avisos.push(t('«{title}»: la petición es del capítulo {code}, que no está en la biblioteca.', { title: item.title, code: codigo }))
       continue
     }
     if (item.item_type !== 'series') { poner(item, requestId); continue }
     const cargadas = temporadasDe.get(item.id)
     const temporadas = [...(cargadas ?? [])]
-      .filter(t => season == null || t.season_number === season)
+      .filter(x => season == null || x.season_number === season)
       .sort((a, b) => (a.season_number ?? Number.MAX_SAFE_INTEGER) - (b.season_number ?? Number.MAX_SAFE_INTEGER))
     if (cargadas && cargadas.length > 0 && season != null && temporadas.length === 0) {
-      avisos.push(`«${item.title}»: la temporada ${season} no está en la biblioteca.`)
+      avisos.push(t('«{title}»: la temporada {n} no está en la biblioteca.', { title: item.title, n: season }))
     }
-    for (const t of temporadas) poner(t, requestId)
+    for (const temporada of temporadas) poner(temporada, requestId)
   }
   // Dos peticiones sobre lo mismo que falta darían el mismo aviso dos veces.
   return { elementos, peticiones, avisos: [...new Set(avisos)] }

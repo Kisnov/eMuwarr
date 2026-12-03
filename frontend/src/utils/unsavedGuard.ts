@@ -5,6 +5,7 @@
 // La confirmación es un modal: el anfitrión (AppShell) registra con `setLeavePrompt` quien lo abre, y
 // `guardedLeave(proceed)` ejecuta `proceed` al momento si no hay cambios, o abre el modal y lo ejecuta al confirmar.
 import { useEffect, useRef } from 'react'
+import { t } from '../i18n'
 
 let opener: ((proceed: () => void) => void) | null = null
 const registro = new Map<string, () => boolean>()
@@ -38,7 +39,7 @@ export function guardedLeave(proceed: () => void): void {
   }
   if (opener) {
     opener(proceed)
-  } else if (window.confirm('Tienes cambios sin guardar. ¿Salir y descartarlos?')) {
+  } else if (window.confirm(t('Tienes cambios sin guardar. ¿Salir y descartarlos?'))) {
     proceed()
   }
 }
