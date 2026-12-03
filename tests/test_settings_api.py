@@ -337,23 +337,23 @@ def test_clear_quita_cada_secreto(client, auth_headers):
 
 def test_las_claves_de_nobs_y_milnueve_se_guardan_sin_probarlas_y_se_pueden_quitar(client, auth_headers):
     """Fase B: opcionales, sin prueba en vivo al guardar (no hay ningún mock de conexión aquí)."""
-    def estado(data):
-        return {t["id"]: (t["configured"], t["masked"]) for t in data["other_trackers"]}
+    def estado(data):  # only these two: any tracker added later has no key here
+        return {t["id"]: (t["configured"], t["masked"]) for t in data["other_trackers"] if t["id"] in ("nobs", "mnv")}
 
     data = client.put("/api/settings", json={"tracker_api_keys": {
         "nobs": " clave-de-nobs-1234 ", "mnv": "clave-de-mnv-5678",
     }}, headers=auth_headers).json()
-    assert estado(data) == {"nobs": (True, "clav…1234"), "mnv": (True, "clav…5678"), "ttr": (False, None)}
+    assert estado(data) == {"nobs": (True, "clav…1234"), "mnv": (True, "clav…5678")}
     assert [(t["nombre"], t["url"]) for t in data["other_trackers"]][0] == ("N.O.B.S", "https://nobs.rawsmoke.net")
     assert "clave-de-nobs-1234" not in str(data) and "clave-de-mnv-5678" not in str(data)
 
     # Vacía deja la que hay.
     data = client.put("/api/settings", json={"tracker_api_keys": {"nobs": "", "mnv": "  "}},
                       headers=auth_headers).json()
-    assert estado(data) == {"nobs": (True, "clav…1234"), "mnv": (True, "clav…5678"), "ttr": (False, None)}
+    assert estado(data) == {"nobs": (True, "clav…1234"), "mnv": (True, "clav…5678")}
 
     data = client.put("/api/settings", json={"clear": ["nobs_api_key", "mnv_api_key"]}, headers=auth_headers).json()
-    assert estado(data) == {"nobs": (False, None), "mnv": (False, None), "ttr": (False, None)}
+    assert estado(data) == {"nobs": (False, None), "mnv": (False, None)}
 
 
 def test_a_key_for_an_unknown_tracker_is_refused(client, auth_headers):
