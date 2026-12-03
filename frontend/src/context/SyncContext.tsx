@@ -16,6 +16,7 @@ import type { RequestSyncStatusResponse } from '../types/api'
 import { formatNumero } from '../utils/format'
 import { ApiClientError } from '../api/client'
 import { pasosDeSincronizarTodo, type PasoSincronizacion } from '../utils/sincronizarTodo'
+import { t } from '../i18n'
 
 // Global sync state, shared by every page (Dashboard / Biblioteca / Peticiones).
 // The pages are unmounted when you switch tabs, so if this state lived inside a
@@ -183,8 +184,8 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
         setLibProgress(p)
         if (p.done || !p.active) {
           showMessage(p.error
-            ? `Error durante la sincronización: ${p.error}`
-            : `Sincronizado: ${formatNumero(p.imported)} elementos; ${formatNumero(p.missing)} no disponibles`, !!p.error)
+            ? t('Error durante la sincronización: {error}', { error: p.error })
+            : t('Sincronizado: {imported} elementos; {missing} no disponibles', { imported: formatNumero(p.imported), missing: formatNumero(p.missing) }), !!p.error)
           invalidarTodo()
           break
         }
@@ -206,7 +207,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     apiStartLibrarySync(true)
       .then(() => followLibrary())
       .catch(() => {
-        showMessage('Error durante la sincronización', true)
+        showMessage(t('Error durante la sincronización'), true)
         setLibProgress(null)
         setLibSyncing(false)
         libBusy.current = false
@@ -222,8 +223,8 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
         if (p.done || !p.active) {
           const otros = p.error_otros ? `. ${p.error_otros}` : ''
           showMessage((p.error
-            ? `Error al sincronizar eMuwarez: ${p.error}`
-            : `Catálogo eMuwarez: ${p.torrents} torrents, ${p.items} elementos comparados`) + otros, !!(p.error || otros))
+            ? t('Error al sincronizar eMuwarez: {error}', { error: p.error })
+            : t('Catálogo eMuwarez: {torrents} torrents, {items} elementos comparados', { torrents: p.torrents, items: p.items })) + otros, !!(p.error || otros))
           invalidarTodo()
           break
         }
@@ -247,7 +248,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       .then(() => followCatalog())
       .catch((e: unknown) => {
         // El límite de 1 por hora (429) no es un fallo: «Sincronizar todo» sigue con lo demás.
-        showMessage(e instanceof Error ? e.message : 'Error al sincronizar con eMuwarez', !(e instanceof ApiClientError && e.status === 429))
+        showMessage(e instanceof Error ? e.message : t('Error al sincronizar con eMuwarez'), !(e instanceof ApiClientError && e.status === 429))
         setCatalogProgress(null)
         setCatalogSyncing(false)
         catalogBusy.current = false
@@ -263,7 +264,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
         setRequestsProgress(p)
         if (p.done || !p.active) {
           const otros = p.error_otros ? ` ${p.error_otros}` : ''
-          const texto = p.error ? `Error al sincronizar las peticiones: ${p.error}` : p.message || 'Peticiones sincronizadas'
+          const texto = p.error ? t('Error al sincronizar las peticiones: {error}', { error: p.error }) : p.message || t('Peticiones sincronizadas')
           showMessage((otros && !/[.!?]$/.test(texto) ? `${texto}.` : texto) + otros,
             !!(p.error || otros))
           invalidarTodo()
@@ -300,7 +301,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       })
       // Un fallo de verdad: el mensaje del servidor (el detail del 502).
       .catch((e: unknown) => {
-        showMessage(e instanceof Error ? e.message : 'Error al sincronizar las peticiones', true)
+        showMessage(e instanceof Error ? e.message : t('Error al sincronizar las peticiones'), true)
         terminar()
       })
   }, [followRequests, refreshRequestsStatus, hideMessage, showMessage])

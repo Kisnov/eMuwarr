@@ -1,5 +1,6 @@
 import { esClicNormal, useTooltip } from './Tooltip'
 import { formatNumero } from '../utils/format'
+import { t } from '../i18n'
 
 interface StatCardProps {
   label: string
@@ -36,7 +37,7 @@ export function StatCard({ label, value, children, accentColor, info, icon, href
   )
   if (href && onIr) {
     return (
-      <a href={href} className="stat-card stat-card-enlace" aria-label={`${label}: ${cifra}`} {...triggerProps}
+      <a href={href} className="stat-card stat-card-enlace" aria-label={t('{label}: {value}', { label, value: cifra })} {...triggerProps}
         onClick={e => { if (!esClicNormal(e)) return; e.preventDefault(); onIr() }}>
         {contenido}
       </a>
@@ -46,7 +47,7 @@ export function StatCard({ label, value, children, accentColor, info, icon, href
     <div
       className={`stat-card${info != null ? ' stat-card-ayuda' : ''}`}
       // Con explicación, la tarjeta se alcanza con Tab para poder leerla, y es un grupo con nombre «etiqueta: cifra».
-      {...(info != null ? { ...triggerProps, tabIndex: 0, role: 'group', 'aria-label': `${label}: ${cifra}` } : {})}
+      {...(info != null ? { ...triggerProps, tabIndex: 0, role: 'group', 'aria-label': t('{label}: {value}', { label, value: cifra }) } : {})}
     >
       {contenido}
     </div>

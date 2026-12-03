@@ -1,7 +1,8 @@
 import type { SeedingItem, SeedingResponse } from '../api/seeding'
 import { formatBytes, formatNumero } from './format'
+import { t } from '../i18n'
 
-export const SIN_DATOS_QBIT = 'Sin datos de qBittorrent'
+export const SIN_DATOS_QBIT = t('Sin datos de qBittorrent')
 
 // Color por estado: solo acompaña al texto, que siempre se enseña.
 const CLASE: Record<string, string> = {
@@ -26,7 +27,7 @@ export function seedingDe(datos: SeedingResponse | null, jobId: number | undefin
 }
 
 export function resumenSeeding(i: SeedingItem): string {
-  return i.ratio == null ? i.etiqueta : `${i.etiqueta} · ratio ${formatNumero(i.ratio, 2)}`
+  return i.ratio == null ? i.etiqueta : t('{label} · ratio {ratio}', { label: i.etiqueta, ratio: formatNumero(i.ratio, 2) })
 }
 
 // formatBytes enseña la raya con 0 bytes; aquí 0 es un dato y la raya es no saberlo.

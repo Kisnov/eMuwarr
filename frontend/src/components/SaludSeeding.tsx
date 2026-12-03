@@ -8,6 +8,7 @@ import { ExternalLinkButtonIcon } from './DetailCard'
 import { useTooltip } from './Tooltip'
 import { SIN_DATOS_QBIT, claseSeeding, resumenSeeding, seedingDe, textoSubido } from '../utils/seeding'
 import { noLlegoAQbit } from '../utils/estadoDeSubida'
+import { t } from '../i18n'
 
 // La completada tiene su torrent sembrando; la que falló con el torrent ya en eMuwarez se puede reenviar.
 const tieneTorrent = (job: UploadJob) => job.status === 'completed' || !!job.puede_reenviar_qbit
@@ -15,7 +16,7 @@ const tieneTorrent = (job: UploadJob) => job.status === 'completed' || !!job.pue
 // La columna «Seeding» de la lista de Subidas.
 export function SeedingCelda({ job, seeding }: { job: UploadJob; seeding: SeedingEstado }) {
   if (!tieneTorrent(job)) return <span className="sub-muted">—</span>
-  if (seeding.cargando && !seeding.datos) return <span className="sub-muted sub-t11">Cargando…</span>
+  if (seeding.cargando && !seeding.datos) return <span className="sub-muted sub-t11">{t('Cargando…')}</span>
   if (!seeding.datos?.disponible) return <SinDatosQbit />
   const i = seedingDe(seeding.datos, job.id)
   if (!i) return <span className="sub-muted">—</span>
@@ -48,9 +49,9 @@ function AccionesQbit({ job, url }: { job: UploadJob; url: string }) {
         <ExternalLinkButtonIcon /> Abrir en qBittorrent
       </a>
       {nombre && (
-        <button type="button" className="btn btn-secondary btn-sm" aria-live="polite" title="Copia el nombre del torrent para buscarlo en qBittorrent"
+        <button type="button" className="btn btn-secondary btn-sm" aria-live="polite" title={t('Copia el nombre del torrent para buscarlo en qBittorrent')}
           onClick={async () => setCopia((await copiarTexto(nombre)) ? 'ok' : 'error')}>
-          {copia === 'ok' ? 'Nombre copiado' : copia === 'error' ? 'No se pudo copiar' : 'Copiar nombre'}
+          {copia === 'ok' ? t('Nombre copiado') : copia === 'error' ? t('No se pudo copiar') : t('Copiar nombre')}
         </button>
       )}
     </>
@@ -58,8 +59,7 @@ function AccionesQbit({ job, url }: { job: UploadJob; url: string }) {
 }
 
 // El tracker de la subida: «Reenviar a qBittorrent» pide el torrent al suyo (N.O.B.S, Milnueve…), no a eMuwarez.
-const ayudaReenvio = (tracker: string) => `Ya está en ${tracker}, pero qBittorrent no lo tiene. Vuelve a añadir el `
-  + `torrent de ${tracker} sin subir nada; qBittorrent comprueba los ficheros antes de sembrar.`
+const ayudaReenvio = (tracker: string) => t('Ya está en {tracker}, pero qBittorrent no lo tiene. Vuelve a añadir el torrent de {tracker} sin subir nada; qBittorrent comprueba los ficheros antes de sembrar.', { tracker })
 
 // El bloque completo del detalle de una subida. Pide los datos al entrar (la caché del servidor evita machacar
 // a qBittorrent) y «Actualizar» se salta esa caché.
@@ -100,13 +100,13 @@ export function SeedingBloque({ job, seeding, onVerRegistro, onReenviado }: {
       onReenviado?.()
     } catch (e) {
       setEnviando(false)
-      setErrorEnvio(e instanceof Error ? e.message : 'No se pudo reenviar a qBittorrent.')
+      setErrorEnvio(e instanceof Error ? e.message : t('No se pudo reenviar a qBittorrent.'))
     }
   }
   return (
     <div className="dsub-panel" data-testid="seeding-bloque">
       <h2 className="dsub-panel-titulo">
-        Seeding en qBittorrent
+        {t('Seeding en qBittorrent')}
         {cargando && <span className="spinner dsub-spinner-13" />}
       </h2>
       <div className="detail-card dsub-caja seeding-caja">
@@ -114,30 +114,28 @@ export function SeedingBloque({ job, seeding, onVerRegistro, onReenviado }: {
           <div className="seeding-sin-datos">
             <strong>{SIN_DATOS_QBIT}</strong>
             <span className="sub-muted sub-t12">
-              {datos?.mensaje ?? (cargando ? 'Consultando…' : 'No se pudo consultar. Esto no afecta a la subida.')}
+              {datos?.mensaje ?? (cargando ? t('Consultando…') : t('No se pudo consultar. Esto no afecta a la subida.'))}
             </span>
           </div>
         ) : !i ? (
           <div className="seeding-sin-datos">
-            <span className={claseSeeding('no_encontrado')}>No se encuentra</span>
+            <span className={claseSeeding('no_encontrado')}>{t('No se encuentra')}</span>
             <span className="sub-muted sub-t12">
-              No hay un torrent único en qBittorrent que corresponda a esta subida
-              (puede haberse borrado, estar en otra ruta o haber varios iguales).
+              {t('No hay un torrent único en qBittorrent que corresponda a esta subida (puede haberse borrado, estar en otra ruta o haber varios iguales).')}
             </span>
           </div>
         ) : (
           <dl className="seeding-datos">
-            <div><dt>Estado</dt><dd><span className={claseSeeding(i.estado)}>{i.etiqueta}</span></dd></div>
-            <div><dt>Ratio</dt><dd>{formatNumero(i.ratio, 2)}</dd></div>
-            <div><dt>Subido</dt><dd>{textoSubido(i)}</dd></div>
-            <div><dt>Progreso</dt><dd>{i.progreso != null ? `${formatNumero(i.progreso * 100, 1)} %` : '—'}</dd></div>
-            <div><dt>Seeds / peers</dt><dd>{formatNumero(i.seeds)} / {formatNumero(i.peers)}</dd></div>
+            <div><dt>{t('Estado')}</dt><dd><span className={claseSeeding(i.estado)}>{i.etiqueta}</span></dd></div>
+            <div><dt>{t('Ratio')}</dt><dd>{formatNumero(i.ratio, 2)}</dd></div>
+            <div><dt>{t('Subido')}</dt><dd>{textoSubido(i)}</dd></div>
+            <div><dt>{t('Progreso')}</dt><dd>{i.progreso != null ? `${formatNumero(i.progreso * 100, 1)} %` : '—'}</dd></div>
+            <div><dt>{t('Seeds / peers')}</dt><dd>{formatNumero(i.seeds)} / {formatNumero(i.peers)}</dd></div>
           </dl>
         )}
         {i?.estado === 'faltan_ficheros' && (
           <p className="seeding-aviso">
-            qBittorrent no encuentra todos los ficheros de este torrent: comprueba que la carpeta de subidas
-            sigue en su sitio y que qBittorrent la ve en la misma ruta.
+            {t('qBittorrent no encuentra todos los ficheros de este torrent: comprueba que la carpeta de subidas sigue en su sitio y que qBittorrent la ve en la misma ruta.')}
           </p>
         )}
         {(ofrecerReenvio || reenviando) && <p className="seeding-reenvio" id={idAyuda}>{ayudaReenvio(job.tracker_nombre || 'eMuwarez')}</p>}
@@ -146,30 +144,31 @@ export function SeedingBloque({ job, seeding, onVerRegistro, onReenviado }: {
             <span className="seeding-reenvio-error">{errorEnvio}</span>
           ) : estadoReenvio === 'ok' ? (
             <span className="seeding-reenvio-ok">
-              Reenviado a qBittorrent{job.reenvio_qbit_at ? ` el ${formatDateTimeSeconds(job.reenvio_qbit_at)}` : ''}: qBittorrent
-              comprobó los ficheros y lo siembra.
+              {job.reenvio_qbit_at
+                ? t('Reenviado a qBittorrent el {date}: qBittorrent comprobó los ficheros y lo siembra.', { date: formatDateTimeSeconds(job.reenvio_qbit_at) })
+                : t('Reenviado a qBittorrent: qBittorrent comprobó los ficheros y lo siembra.')}
             </span>
           ) : estadoReenvio === 'fallido' && ofrecerReenvio ? (
             <>
-              <span className="seeding-reenvio-error">El último reenvío a qBittorrent falló.</span>
-              {onVerRegistro && <button type="button" className="btn btn-ghost btn-sm" onClick={onVerRegistro}>Ver registro</button>}
+              <span className="seeding-reenvio-error">{t('El último reenvío a qBittorrent falló.')}</span>
+              {onVerRegistro && <button type="button" className="btn btn-ghost btn-sm" onClick={onVerRegistro}>{t('Ver registro')}</button>}
             </>
           ) : null}
         </p>
         <div className="seeding-pie">
           <span className="sub-muted sub-t11">
-            {datos?.actualizado ? `Leído ${formatDateTimeSeconds(datos.actualizado)}` : ''}
+            {datos?.actualizado ? t('Leído {date}', { date: formatDateTimeSeconds(datos.actualizado) }) : ''}
           </span>
           <div className="seeding-acciones">
             {datos?.url_publica && <AccionesQbit job={job} url={datos.url_publica} />}
             {(ofrecerReenvio || reenviando) && (
               <button type="button" className="btn btn-secondary btn-sm" disabled={reenviando} aria-describedby={idAyuda}
                 onClick={reenviar}>
-                {reenviando ? 'Reenviando…' : 'Reenviar a qBittorrent'}
+                {reenviando ? t('Reenviando…') : t('Reenviar a qBittorrent')}
               </button>
             )}
             <button type="button" className="btn btn-secondary btn-sm" disabled={cargando} onClick={() => cargar(true)}>
-              Actualizar
+              {t('Actualizar')}
             </button>
           </div>
         </div>
