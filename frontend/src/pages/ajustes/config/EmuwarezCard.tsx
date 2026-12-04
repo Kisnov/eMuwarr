@@ -6,6 +6,7 @@ import { InfoIcon } from '../../../components/InfoIcon'
 import { Campo, EstadoSecreto, ResultadoPrueba } from '../Campo'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
 import { alternar, type ConfigForm } from './useConfigForm'
+import { t } from '../../../i18n'
 
 export function EmuwarezCard({ form }: { form: ConfigForm }) {
   const {
@@ -17,8 +18,8 @@ export function EmuwarezCard({ form }: { form: ConfigForm }) {
 
 
   function anadirTag() {
-    const t = nuevoTag.trim()
-    if (t && !tags.includes(t)) setTags([...tags, t])
+    const tag = nuevoTag.trim()
+    if (tag && !tags.includes(tag)) setTags([...tags, tag])
     setNuevoTag('')
   }
 
@@ -30,9 +31,9 @@ export function EmuwarezCard({ form }: { form: ConfigForm }) {
         lateral={<EstadoSecreto configurado={settings?.emu_api_key_configured} enmascarado={settings?.emu_api_key_masked} />}
       />
       <Campo
-        etiqueta={settings?.emu_api_key_configured ? 'Nueva API key' : 'API key'}
-        nota={settings?.emu_api_key_configured ? 'dejar vacío para mantener la actual' : undefined}
-        ayuda="Usada para leer el catálogo y las peticiones de eMuwarez."
+        etiqueta={settings?.emu_api_key_configured ? t('Nueva API key') : 'API key'}
+        nota={settings?.emu_api_key_configured ? t('dejar vacío para mantener la actual') : undefined}
+        ayuda={t('Usada para leer el catálogo y las peticiones de eMuwarez.')}
       >
         {c => (
           <input
@@ -41,7 +42,7 @@ export function EmuwarezCard({ form }: { form: ConfigForm }) {
             className="form-input"
             value={newEmuKey}
             onChange={e => setNewEmuKey(e.target.value)}
-            placeholder="API key de eMuwarez"
+            placeholder={t('API key de eMuwarez')}
             autoComplete="new-password"
           />
         )}
@@ -53,13 +54,13 @@ export function EmuwarezCard({ form }: { form: ConfigForm }) {
           disabled={prueba.probando}
           type="button"
         >
-          {prueba.probando ? 'Probando…' : 'Probar conexión'}
+          {prueba.probando ? t('Probando…') : t('Probar conexión')}
         </button>
         <ResultadoPrueba resultado={prueba.resultado} />
       </div>
       <Campo
-        etiqueta="Mi usuario de eMuwarez"
-        info={<InfoIcon text="Tu nombre de usuario en eMuwarez. Se usa para reconocer cuáles de todas las peticiones descargadas las has creado tú, y así poder mostrártelas en 'Mis peticiones'." />}
+        etiqueta={t('Mi usuario de eMuwarez')}
+        info={<InfoIcon text={t('Tu nombre de usuario en eMuwarez. Se usa para reconocer cuáles de todas las peticiones descargadas las has creado tú, y así poder mostrártelas en \'Mis peticiones\'.')} />}
       >
         {c => (
           <input
@@ -67,37 +68,37 @@ export function EmuwarezCard({ form }: { form: ConfigForm }) {
             className="form-input"
             value={emuUsername}
             onChange={e => setEmuUsername(e.target.value)}
-            placeholder="Tu nombre de usuario en eMuwarez"
+            placeholder={t('Tu nombre de usuario en eMuwarez')}
           />
         )}
       </Campo>
       <Campo
-        etiqueta="Grupos de subida"
-        info={<InfoIcon text="El tag que va tras el último «-» en el nombre del torrent (tu grupo/usuario). El primero es el que sale por defecto al subir; los demás se eligen en el asistente. Marca «Personal release» o «Anónimo» en un grupo y sus subidas irán así a eMuwarez (y a los otros trackers que no tengan marcas propias); en el Resumen de cada subida se puede cambiar solo para ella." />}
+        etiqueta={t('Grupos de subida')}
+        info={<InfoIcon text={t('El tag que va tras el último «-» en el nombre del torrent (tu grupo/usuario). El primero es el que sale por defecto al subir; los demás se eligen en el asistente. Marca «Personal release» o «Anónimo» en un grupo y sus subidas irán así a eMuwarez (y a los otros trackers que no tengan marcas propias); en el Resumen de cada subida se puede cambiar solo para ella.')} />}
       >
         {c => (
           <>
-            <ul className="aj-grupos" aria-label="Grupos guardados">
-              {tags.map((t, i) => (
-                <li key={t} className="aj-grupos__fila">
-                  <span className="aj-grupos__nombre">{t}</span>
+            <ul className="aj-grupos" aria-label={t('Grupos guardados')}>
+              {tags.map((tag, i) => (
+                <li key={tag} className="aj-grupos__fila">
+                  <span className="aj-grupos__nombre">{tag}</span>
                   <label className="aj-grupos__marca">
-                    <input type="checkbox" checked={gruposPR.includes(t)}
-                      onChange={e => setGruposPR(alternar(gruposPR, t, e.target.checked))} />
-                    Personal release
+                    <input type="checkbox" checked={gruposPR.includes(tag)}
+                      onChange={e => setGruposPR(alternar(gruposPR, tag, e.target.checked))} />
+                    {t('Personal release')}
                   </label>
                   <label className="aj-grupos__marca">
-                    <input type="checkbox" checked={gruposAnon.includes(t)}
-                      onChange={e => setGruposAnon(alternar(gruposAnon, t, e.target.checked))} />
-                    Anónimo
+                    <input type="checkbox" checked={gruposAnon.includes(tag)}
+                      onChange={e => setGruposAnon(alternar(gruposAnon, tag, e.target.checked))} />
+                    {t('Anónimo')}
                   </label>
                   {i === 0
-                    ? <span className="badge status-available">por defecto</span>
-                    : <button type="button" className="btn-icon" title="Usar por defecto" aria-label={`Usar ${t} por defecto`}
-                        onClick={() => setTags([t, ...tags.filter(x => x !== t)])}>☆</button>}
+                    ? <span className="badge status-available">{t('por defecto')}</span>
+                    : <button type="button" className="btn-icon" title={t('Usar por defecto')} aria-label={t('Usar {tag} por defecto', { tag })}
+                        onClick={() => setTags([tag, ...tags.filter(x => x !== tag)])}>☆</button>}
                   {tags.length > 1 && (
-                    <button type="button" className="btn-icon" aria-label={`Quitar ${t}`}
-                      onClick={() => { setTags(tags.filter(x => x !== t)); if (borrador === t) setNuevoTag('') }}><IconoCerrar size={14} /></button>
+                    <button type="button" className="btn-icon" aria-label={t('Quitar {tag}', { tag })}
+                      onClick={() => { setTags(tags.filter(x => x !== tag)); if (borrador === tag) setNuevoTag('') }}><IconoCerrar size={14} /></button>
                   )}
                 </li>
               ))}
@@ -105,8 +106,8 @@ export function EmuwarezCard({ form }: { form: ConfigForm }) {
             <div className="aj-fila-campo">
               <input {...c} className="form-input" value={nuevoTag} onChange={e => setNuevoTag(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); anadirTag() } }}
-                placeholder="Añadir otro grupo" />
-              <button type="button" className="btn btn-secondary btn-sm" onClick={anadirTag} disabled={!nuevoTag.trim()}>Añadir</button>
+                placeholder={t('Añadir otro grupo')} />
+              <button type="button" className="btn btn-secondary btn-sm" onClick={anadirTag} disabled={!nuevoTag.trim()}>{t('Añadir')}</button>
             </div>
           </>
         )}
