@@ -40,10 +40,10 @@ logger = logging.getLogger("emuwarez.upload")
 # one of these is in flight, it has to wait or be told to view the existing
 # one instead.
 from .ajustes_registro import AJUSTES as _AJUSTES
-from .upload_steps import (SUBPASOS_REUTILIZABLES, leer_subpasos, reanudar_desde, subpasos_que_reutilizaria,
-                           uploadrr_puede_reanudar)
+from .upload_steps import (REUSABLE_SUBSTEPS, read_substeps, resume_from, substeps_it_would_reuse,
+                           uploadrr_can_resume)
 from .upload_states import ACTIVE_JOB_STATUSES, asignacion_etapa_parada, escribir_estado  # noqa: E402
-from .events import EVENTO_SUBIDA_ESTADO, publicar
+from .events import EVENT_UPLOAD_STATUS, publish
 from . import trackers
 
 # Remux overrides the user edited in the wizard's "Ver Pistas" card are
@@ -327,7 +327,7 @@ def _insert_and_start_queued_job(
     # que solo cubre los UPDATE: crear es un INSERT y no pasa por ella. Sin
     # esto, pulsar Subir te llevaba a la tabla de Subidas y no aparecía nada
     # hasta recargar la página, porque nadie decía que la subida existía.
-    publicar(EVENTO_SUBIDA_ESTADO, {"job_id": job_id, "status": "queued", "stage": "queued"})
+    publish(EVENT_UPLOAD_STATUS, {"job_id": job_id, "status": "queued", "stage": "queued"})
 
     _lanzar_trabajo(job_id)
 
@@ -482,7 +482,7 @@ def queue_retry_for_job(original_job_id: int, conn=None, *, desde_el_principio: 
     eMuwarez" click uses — no confirmation token, since this only ever creates a brand new job row
     (the original is never touched, same as the old confirmation-gated retry).
 
-    Si la subida original se paró con los ficheros ya preparados (upload_steps.reanudar_desde),
+    Si la subida original se paró con los ficheros ya preparados (upload_steps.resume_from),
     el reintento reanuda desde ahí y reutiliza la preparación; con `desde_el_principio` lo
     rehace todo. Con `subir_igualmente` («Subir igualmente», solo de una que falló por duplicado) el reintento se lanza
     sin buscar duplicados; el siguiente reintento de ese vuelve a buscarlos. Una que se cortó mientras se enviaba al
@@ -550,7 +550,7 @@ def queue_retry_for_job(original_job_id: int, conn=None, *, desde_el_principio: 
             checks=_load_json("checks_snapshot_json"),
             season_overrides=_load_json("season_overrides_json"),
             reutiliza_preparacion=(not desde_el_principio
-                                   and reanudar_desde(original.get("status"), original.get("etapa_parada")) is not None),
+                                   and resume_from(original.get("status"), original.get("etapa_parada")) is not None),
             # El reintento sigue en el mismo lote (el camino heredado retry_upload_job no lo hereda a propósito:
             # crea filas 'ready' que no cuentan como activas).
             lote_id=original.get("lote_id"),
@@ -1398,7 +1398,7 @@ def _motivo_no_reutilizable(job: dict, destino: str, ficheros: list, is_season: 
     """(subida anterior, None) si la preparación de los ficheros que dejó la subida de la que
     este trabajo es reintento sigue valiendo; (None, motivo) si no.
 
-    Vale si: la anterior se paró con la preparación hecha (upload_steps.reanudar_desde), la
+    Vale si: la anterior se paró con la preparación hecha (upload_steps.resume_from), la
     preparó en este mismo sitio de la carpeta de subidas, y lo que debía haber en él sigue
     ahí. Cualquier duda es un «no»: rehacer es lo de siempre, reutilizar mal es subir otra cosa."""
     from .upload_execution import get_upload_job
@@ -1406,7 +1406,7 @@ def _motivo_no_reutilizable(job: dict, destino: str, ficheros: list, is_season: 
     anterior = get_upload_job(anterior_id, conn=conn) if anterior_id else None
     if not anterior:
         return None, "la subida anterior ya no existe"
-    if reanudar_desde(anterior.get("status"), anterior.get("etapa_parada")) is None:
+    if resume_from(anterior.get("status"), anterior.get("etapa_parada")) is None:
         return None, "la subida anterior no llegó a terminar la preparación de los ficheros"
     motivo = _motivo_preparacion_cambiada(anterior, destino, ficheros, is_season)
     return (None, motivo) if motivo else (anterior, None)
@@ -1489,7 +1489,7 @@ def _reutilizar_de_otro_tracker(t: "_Trabajo", otra: dict) -> bool:
                       f"({nombre_otro}), pero {motivo}: no se rehace para no romper ese torrent.")
         return False
     # El tracker de la otra no se hereda: aquí se sube a este. Capturas y torrent, sí.
-    pasos = json.dumps([p for p in leer_subpasos(otra.get("pasos_uploadrr_json")) if p in SUBPASOS_REUTILIZABLES])
+    pasos = json.dumps([p for p in read_substeps(otra.get("pasos_uploadrr_json")) if p in REUSABLE_SUBSTEPS])
     conn.execute("UPDATE upload_jobs SET remux_snapshot_json = ?, huellas_preparacion_json = ?, "
                  "reanuda_uploadrr = 1, pasos_uploadrr_json = ? WHERE id = ?",
                  (otra["remux_snapshot_json"], otra["huellas_preparacion_json"], pasos, job_id))
@@ -1762,10 +1762,10 @@ def _paso_preparar(t: _Trabajo) -> bool:
                               stream="system", conn=conn)
         else:
             # Con los ficheros de la anterior, Uploadrr también reanuda (`--resume`): reutiliza las capturas y el
-            # torrent que dejó hechos, pero solo si fue la anterior quien lo lanzó (upload_steps.uploadrr_puede_reanudar).
+            # torrent que dejó hechos, pero solo si fue la anterior quien lo lanzó (upload_steps.uploadrr_can_resume).
             # Con ficheros rehechos o un tmp de otra preparación, empieza de cero.
             # Sin `process_id` la anterior no llegó a lanzarlo (falló preparando su config, p. ej.).
-            reanuda = anterior.get("process_id") is not None and uploadrr_puede_reanudar(
+            reanuda = anterior.get("process_id") is not None and uploadrr_can_resume(
                 anterior.get("status"), anterior.get("etapa_parada"), anterior.get("pasos_uploadrr_json"))
             # Si reanuda, hereda los pasos que dejó hechos: un fallo antes del primer `Step done` no debe borrarlos.
             pasos = anterior.get("pasos_uploadrr_json") if reanuda else None
@@ -1775,8 +1775,8 @@ def _paso_preparar(t: _Trabajo) -> bool:
                           job_id))
             conn.commit()
             update_phase_progress(job_id, "remux", 100)
-            aprovecha = subpasos_que_reutilizaria(anterior.get("status"), anterior.get("etapa_parada"),
-                                                  anterior.get("pasos_uploadrr_json"))
+            aprovecha = substeps_it_would_reuse(anterior.get("status"), anterior.get("etapa_parada"),
+                                                anterior.get("pasos_uploadrr_json"))
             append_upload_log(
                 job_id, "info",
                 f"Se reutiliza la preparación de la subida #{anterior['id']}: «{os.path.basename(t.destino_uploadrr)}» "

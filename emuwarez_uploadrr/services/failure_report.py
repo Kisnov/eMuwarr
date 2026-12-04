@@ -14,67 +14,67 @@ from .runtime_diagnostics import get_runtime_diagnostics
 from .upload_execution.comun import _collect_secrets, redact_secrets
 from .upload_execution.consultas import get_upload_job
 from .uploadrr_contract import get_runtime_settings
-from .uploadrr_events import admite_config, admite_eventos
+from .uploadrr_events import supports_config, supports_events
 from .version_info import version_local
 
-LINEAS_DEL_FINAL = 40
+TAIL_LINES = 40
 # append_upload_log guarda como mucho 8000 caracteres por línea: una de ese largo llegó cortada.
-LARGO_MAXIMO_DE_LINEA = 8000
+MAX_LINE_LENGTH = 8000
 # Una ruta absoluta fuera de una URL; las de la API (`POST /api/uploads/12/retry`) no dicen nada de quien sube.
-_RUTA = re.compile(r"(?<![\w:/.~-])/(?!api/)[^\s'\"<>|,;)\]]+")
+_PATH = re.compile(r"(?<![\w:/.~-])/(?!api/)[^\s'\"<>|,;)\]]+")
 # Una ruta absoluta entre comillas, entera aunque lleve espacios (`'/mnt/Juan Perez/x'`).
-_RUTA_ENTRE_COMILLAS = re.compile(r"'/(?!api/)[^'\n]*'|\"/(?!api/)[^\"\n]*\"")
+_QUOTED_PATH = re.compile(r"'/(?!api/)[^'\n]*'|\"/(?!api/)[^\"\n]*\"")
 _EXTENSION = re.compile(r"\.(?:mkv|mp4|avi|m2ts|ts|iso|wmv)$", re.IGNORECASE)
 # Cualquier nombre de vídeo, también el de un capítulo que no es de la subida (sale en el registro sin su ruta).
-_FICHERO_DE_VIDEO = re.compile(r"[^\s/'\"<>]+\.(?:mkv|mp4|avi|m2ts|ts|iso|wmv)\b", re.IGNORECASE)
-_SIMBOLO = {"ok": "✓", "warning": "⚠", "error": "✗"}
+_VIDEO_FILE = re.compile(r"[^\s/'\"<>]+\.(?:mkv|mp4|avi|m2ts|ts|iso|wmv)\b", re.IGNORECASE)
+_SYMBOL = {"ok": "✓", "warning": "⚠", "error": "✗"}
 
 
-def _nombres_de_la_subida(job: Optional[dict]) -> tuple[set[str], set[str], set[str]]:
+def _upload_names(job: Optional[dict]) -> tuple[set[str], set[str], set[str]]:
     """Rutas, nombres (con y sin extensión) y grupos de la subida y, en un pack, de cada fichero de su carpeta."""
-    rutas: set[str] = set()
-    nombres: set[str] = set()
-    for ruta in (job or {}).get("source_path"), (job or {}).get("prepared_path"), (job or {}).get("path"):
-        if not ruta:
+    paths: set[str] = set()
+    names: set[str] = set()
+    for path in (job or {}).get("source_path"), (job or {}).get("prepared_path"), (job or {}).get("path"):
+        if not path:
             continue
-        p = Path(str(ruta))
-        rutas |= {str(p), str(p.parent)}
-        nombres.add(p.name)
+        p = Path(str(path))
+        paths |= {str(p), str(p.parent)}
+        names.add(p.name)
         if p.is_dir():
-            nombres |= {f.name for f in p.rglob("*") if f.is_file()}
-    nombres |= {_EXTENSION.sub("", n) for n in nombres}
-    grupos = {m.group(1) for n in nombres if (m := re.search(r"-([A-Za-z0-9]+)$", _EXTENSION.sub("", n)))}
-    return {r for r in rutas if r not in ("/", ".")}, {n for n in nombres if len(n) > 3}, grupos
+            names |= {f.name for f in p.rglob("*") if f.is_file()}
+    names |= {_EXTENSION.sub("", n) for n in names}
+    groups = {m.group(1) for n in names if (m := re.search(r"-([A-Za-z0-9]+)$", _EXTENSION.sub("", n)))}
+    return {r for r in paths if r not in ("/", ".")}, {n for n in names if len(n) > 3}, groups
 
 
-def _tapador(conn: sqlite3.Connection, job: Optional[dict], ocultar: bool,
-             rutas_extra: Iterable[str] = ()) -> Callable[[str], str]:
+def _redactor(conn: sqlite3.Connection, job: Optional[dict], hide: bool,
+              extra_paths: Iterable[str] = ()) -> Callable[[str], str]:
     """Lo que se aplica a cada texto antes de que salga: las claves siempre; con `ocultar`, lo que identifica al que sube."""
-    secretos = _collect_secrets(conn)
-    # Las rutas conocidas enteras primero: con espacios (`La Peli (2020)/`), `_RUTA` se pararía a medias.
-    rutas, nombres, grupos_del_release = _nombres_de_la_subida(job)
-    rutas |= {r for r in rutas_extra if r not in ("/", ".")}
+    secret_values = _collect_secrets(conn)
+    # Las rutas conocidas enteras primero: con espacios (`La Peli (2020)/`), `_PATH` se pararía a medias.
+    paths, names, release_groups = _upload_names(job)
+    paths |= {r for r in extra_paths if r not in ("/", ".")}
     try:
-        grupos = [g for g in json.loads(get_setting_canonical(conn, "upload_tags") or "[]") if str(g).strip()]
+        groups = [g for g in json.loads(get_setting_canonical(conn, "upload_tags") or "[]") if str(g).strip()]
     except ValueError:
-        grupos = []
-    grupos += sorted(grupos_del_release)
-    patron_grupos = (re.compile(r"(?<![A-Za-z0-9])(?:" + "|".join(re.escape(str(g).strip()) for g in grupos)
-                                + r")(?![A-Za-z0-9])", re.IGNORECASE) if grupos else None)
+        groups = []
+    groups += sorted(release_groups)
+    groups_pattern = (re.compile(r"(?<![A-Za-z0-9])(?:" + "|".join(re.escape(str(g).strip()) for g in groups)
+                                 + r")(?![A-Za-z0-9])", re.IGNORECASE) if groups else None)
 
-    def tapar(texto: str) -> str:
-        texto = redact_secrets(texto or "", secretos)
-        if not ocultar:
-            return texto
-        for ruta in sorted(rutas, key=len, reverse=True):
-            texto = texto.replace(ruta, "<ruta>")
-        for nombre in sorted(nombres, key=len, reverse=True):
-            texto = texto.replace(nombre, "<release>")
-        texto = _RUTA_ENTRE_COMILLAS.sub(lambda m: f"{m.group(0)[0]}<ruta>{m.group(0)[0]}", texto)
-        texto = _RUTA.sub("<ruta>", _FICHERO_DE_VIDEO.sub("<release>", texto))
-        return patron_grupos.sub("<grupo>", texto) if patron_grupos else texto
+    def redact(text: str) -> str:
+        text = redact_secrets(text or "", secret_values)
+        if not hide:
+            return text
+        for path in sorted(paths, key=len, reverse=True):
+            text = text.replace(path, "<ruta>")
+        for name in sorted(names, key=len, reverse=True):
+            text = text.replace(name, "<release>")
+        text = _QUOTED_PATH.sub(lambda m: f"{m.group(0)[0]}<ruta>{m.group(0)[0]}", text)
+        text = _PATH.sub("<ruta>", _VIDEO_FILE.sub("<release>", text))
+        return groups_pattern.sub("<grupo>", text) if groups_pattern else text
 
-    return tapar
+    return redact
 
 
 def _version() -> str:
@@ -82,58 +82,58 @@ def _version() -> str:
     return f"eMuwarr {v['version']} (commit {v['commit_corto'] or 'sin sellar'})"
 
 
-def _lineas(conn: sqlite3.Connection, job_id: int, ultimas: Optional[int] = None) -> list[sqlite3.Row]:
-    if ultimas is None:
+def _lines(conn: sqlite3.Connection, job_id: int, last: Optional[int] = None) -> list[sqlite3.Row]:
+    if last is None:
         return conn.execute(
             "SELECT sequence, created_at, level, stream, message FROM upload_job_logs WHERE upload_job_id = ? "
             "ORDER BY sequence, id", (job_id,)).fetchall()
-    filas = conn.execute(
+    rows = conn.execute(
         "SELECT sequence, created_at, level, stream, message FROM upload_job_logs WHERE upload_job_id = ? "
-        "ORDER BY sequence DESC, id DESC LIMIT ?", (job_id, ultimas)).fetchall()
-    return filas[::-1]
+        "ORDER BY sequence DESC, id DESC LIMIT ?", (job_id, last)).fetchall()
+    return rows[::-1]
 
 
-def _cabecera(conn: sqlite3.Connection, job: dict, tapar: Callable[[str], str], ocultar: bool) -> list[str]:
+def _header(conn: sqlite3.Connection, job: dict, redact: Callable[[str], str], hide: bool) -> list[str]:
     tracker = trackers.TRACKERS.get(job.get("tracker") or trackers.POR_DEFECTO)
-    salida = job.get("exit_code")
-    cabecera = [
+    output = job.get("exit_code")
+    header = [
         f"# {_version()}",
         f"# Subida {job['id']} · {tracker.nombre if tracker else job.get('tracker')} · estado {job.get('status')}"
-        + (f" · código de salida {salida}" if salida is not None else ""),
+        + (f" · código de salida {output}" if output is not None else ""),
     ]
     if job.get("error_message"):
-        cabecera.append(f"# Error: {tapar(job['error_message'])}")
-    primera = conn.execute("SELECT MIN(sequence) FROM upload_job_logs WHERE upload_job_id = ?", (job["id"],)).fetchone()[0]
+        header.append(f"# Error: {redact(job['error_message'])}")
+    first = conn.execute("SELECT MIN(sequence) FROM upload_job_logs WHERE upload_job_id = ?", (job["id"],)).fetchone()[0]
     # La limpieza nocturna deja solo las últimas líneas de las subidas terminadas sin fallo.
-    if primera and primera > 1:
-        cabecera.append(f"# Registro recortado: faltan las {primera - 1} primeras líneas")
-    cortadas = conn.execute(
+    if first and first > 1:
+        header.append(f"# Registro recortado: faltan las {first - 1} primeras líneas")
+    truncated = conn.execute(
         "SELECT COUNT(*) FROM upload_job_logs WHERE upload_job_id = ? AND length(message) >= ?",
-        (job["id"], LARGO_MAXIMO_DE_LINEA)).fetchone()[0]
-    if cortadas:
-        cabecera.append(f"# {cortadas} línea(s) cortadas a {LARGO_MAXIMO_DE_LINEA} caracteres")
-    if ocultar:
-        cabecera.append("# Rutas, nombre del release y grupos ocultos")
-    return cabecera
+        (job["id"], MAX_LINE_LENGTH)).fetchone()[0]
+    if truncated:
+        header.append(f"# {truncated} línea(s) cortadas a {MAX_LINE_LENGTH} caracteres")
+    if hide:
+        header.append("# Rutas, nombre del release y grupos ocultos")
+    return header
 
 
-def _formato(fila: sqlite3.Row, tapar: Callable[[str], str]) -> str:
-    return f"{fila['created_at']} {fila['level'].upper():<7} [{fila['stream']}] {tapar(fila['message'])}"
+def _format(row: sqlite3.Row, redact: Callable[[str], str]) -> str:
+    return f"{row['created_at']} {row['level'].upper():<7} [{row['stream']}] {redact(row['message'])}"
 
 
-def registro_de_subida(conn: sqlite3.Connection, job_id: int, *, ocultar: bool = False) -> Optional[str]:
+def upload_log(conn: sqlite3.Connection, job_id: int, *, hide: bool = False) -> Optional[str]:
     """El registro entero de una subida como texto, con su cabecera; None si la subida no existe."""
     job = get_upload_job(job_id, conn=conn)
     if not job:
         return None
-    tapar = _tapador(conn, job, ocultar)
-    filas = _lineas(conn, job_id)
-    lineas = _cabecera(conn, job, tapar, ocultar) + [f"# {len(filas)} líneas", ""]
-    lineas += [_formato(f, tapar) for f in filas]
-    return "\n".join(lineas) + "\n"
+    redact = _redactor(conn, job, hide)
+    rows = _lines(conn, job_id)
+    lines = _header(conn, job, redact, hide) + [f"# {len(rows)} líneas", ""]
+    lines += [_format(f, redact) for f in rows]
+    return "\n".join(lines) + "\n"
 
 
-def diagnostico(conn: sqlite3.Connection, *, job_id: Optional[int] = None, ocultar: bool = True) -> Optional[str]:
+def diagnostics(conn: sqlite3.Connection, *, job_id: Optional[int] = None, hide: bool = True) -> Optional[str]:
     """Versión, contrato de Uploadrr, comprobaciones, trackers y, con `job_id`, el final de su registro.
     None si se pide una subida que no existe."""
     job = get_upload_job(job_id, conn=conn) if job_id is not None else None
@@ -141,23 +141,23 @@ def diagnostico(conn: sqlite3.Connection, *, job_id: Optional[int] = None, ocult
         return None
     checks = get_runtime_diagnostics()["checks"]
     # Las rutas que nombran las comprobaciones (CONFIG_DIR, la base, las raíces…), enteras aunque lleven espacios.
-    rutas = [r for c in checks for v in c["details"].values() for r in (v if isinstance(v, list) else [v])
+    paths = [r for c in checks for v in c["details"].values() for r in (v if isinstance(v, list) else [v])
              if isinstance(r, str) and r.startswith("/")]
-    tapar = _tapador(conn, job, ocultar, rutas)
+    redact = _redactor(conn, job, hide, paths)
     uploadrr = get_runtime_settings(conn)["uploadrr_path"]
-    lineas = [
+    lines = [
         _version(),
-        "Uploadrr: " + (("contrato de eventos" + (" y config por subida" if admite_config(uploadrr) else ""))
-                            if admite_eventos(uploadrr) else "sin contrato de eventos (versión antigua)"),
+        "Uploadrr: " + (("contrato de eventos" + (" y config por subida" if supports_config(uploadrr) else ""))
+                            if supports_events(uploadrr) else "sin contrato de eventos (versión antigua)"),
         "Trackers: " + ", ".join(f"{t.nombre} ({'con clave' if trackers.tiene_clave(conn, t) else 'sin clave'})"
                                  for t in trackers.TRACKERS.values()),
         "",
         "Comprobaciones:",
     ]
-    lineas += [f"{_SIMBOLO.get(c['status'], '?')} {c['name']}: {tapar(c['message'])}"
-               for c in checks]
+    lines += [f"{_SYMBOL.get(c['status'], '?')} {c['name']}: {redact(c['message'])}"
+              for c in checks]
     if job:
-        filas = _lineas(conn, job["id"], LINEAS_DEL_FINAL)
-        lineas += ["", *_cabecera(conn, job, tapar, ocultar), f"# Últimas {len(filas)} líneas", ""]
-        lineas += [_formato(f, tapar) for f in filas]
-    return "\n".join(lineas) + "\n"
+        rows = _lines(conn, job["id"], TAIL_LINES)
+        lines += ["", *_header(conn, job, redact, hide), f"# Últimas {len(rows)} líneas", ""]
+        lines += [_format(f, redact) for f in rows]
+    return "\n".join(lines) + "\n"

@@ -39,7 +39,7 @@ def test_un_duplicado_llega_a_la_fase_de_duplicados_y_no_pasa_de_ahi(ruta):
     claves = {r[0] for r in map(parse_uploadrr_progress, lineas) if r}
     assert "duplicates" in claves
     assert not claves & {"torrent_create", "uploading_emu", "qbittorrent_add"}, sorted(claves)
-    assert [p for p in map(sp.subpaso_de_linea, lineas) if p] == []
+    assert [p for p in map(sp.substep_from_line, lineas) if p] == []
 
     resultado = classify_upload_result(chr(10).join(lineas), "", 1)
     assert resultado["status"] == "failed"
@@ -72,7 +72,7 @@ def test_las_fases_avanzan_en_orden_y_llegan_a_la_creacion_del_torrent(ruta):
 @pytest.mark.parametrize("ruta", EXITOSAS, ids=lambda r: r.name)
 def test_los_pasos_y_la_ficha_se_reconocen(ruta):
     lineas = _lineas(ruta)
-    pasos = [p for p in (sp.subpaso_de_linea(ln) for ln in lineas) if p]
+    pasos = [p for p in (sp.substep_from_line(ln) for ln in lineas) if p]
     assert pasos == ["screenshots", "torrent", "tracker"]
 
     resultado = classify_upload_result("\n".join(lineas), "", 0)

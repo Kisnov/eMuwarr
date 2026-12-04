@@ -14,14 +14,14 @@ from emuwarez_uploadrr.services import events
 
 @pytest.fixture(autouse=True)
 def _limpio():
-    events.olvidar_todos()
+    events.forget_all()
     yield
-    events.olvidar_todos()
+    events.forget_all()
 
 
 def _espiar(monkeypatch, modulo) -> list:
     avisos: list = []
-    monkeypatch.setattr(modulo, "publicar",
+    monkeypatch.setattr(modulo, "publish",
                         lambda tipo, datos=None: avisos.append((tipo, datos)) or 0)
     return avisos
 

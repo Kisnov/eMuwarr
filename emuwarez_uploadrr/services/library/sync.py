@@ -16,7 +16,7 @@ from ...integrations.base import IntegrationError, texto_de_error
 from ...models import InstanceConfig, LibraryItem, LocalStatus, MediaKind
 from ..instances import get_instance, list_instances
 from ..tasks import start_task, finish_task
-from ..events import EVENTO_SYNC_EMPEZADA, EVENTO_SYNC_TERMINADA, publicar
+from ..events import EVENT_SYNC_STARTED, EVENT_SYNC_FINISHED, publish
 
 from .castellano import recompute_spanish_flags
 from .valores import olvidar_valores_de_filtro
@@ -825,7 +825,7 @@ def _lib_sync_guard() -> Iterator[None]:
     # arriba tiene que aparecer al EMPEZAR, y hasta ahora eso se descubría con
     # un sondeo cada 8 segundos por si la había lanzado otra pestaña o una
     # tarea programada.
-    publicar(EVENTO_SYNC_EMPEZADA, {"que": "biblioteca"})
+    publish(EVENT_SYNC_STARTED, {"que": "biblioteca"})
     try:
         yield
     except Exception as exc:  # noqa: BLE001 — surfaced to the progress card
@@ -839,7 +839,7 @@ def _lib_sync_guard() -> Iterator[None]:
         # Aquí termina TODA sincronización de biblioteca, la arranque quien la
         # arranque (el botón, la tarea programada o el asistente de setup), así
         # que es el único sitio donde hace falta avisar.
-        publicar(EVENTO_SYNC_TERMINADA, {"que": "biblioteca"})
+        publish(EVENT_SYNC_FINISHED, {"que": "biblioteca"})
 
 
 @contextmanager

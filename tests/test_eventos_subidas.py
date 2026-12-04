@@ -16,9 +16,9 @@ from emuwarez_uploadrr.services import events, upload_states
 
 @pytest.fixture(autouse=True)
 def _limpio():
-    events.olvidar_todos()
+    events.forget_all()
     yield
-    events.olvidar_todos()
+    events.forget_all()
 
 
 @pytest.fixture
@@ -36,7 +36,7 @@ def trabajo(isolated_db):
 
 def _espiar(monkeypatch, modulo=upload_states) -> list:
     avisos: list = []
-    monkeypatch.setattr(modulo, "publicar",
+    monkeypatch.setattr(modulo, "publish",
                         lambda tipo, datos=None: avisos.append((tipo, datos)) or 0)
     return avisos
 
@@ -79,7 +79,7 @@ def test_avisar_no_puede_romper_una_escritura_de_estado(trabajo, monkeypatch):
     def _revienta(*a, **k):
         raise RuntimeError("el bus está roto")
 
-    monkeypatch.setattr(upload_states, "publicar", _revienta)
+    monkeypatch.setattr(upload_states, "publish", _revienta)
     with pytest.raises(RuntimeError):
         upload_states.escribir_estado(trabajo, salvo=(), status="completed")
 
@@ -97,8 +97,8 @@ def test_el_registro_avisa_agrupado(trabajo, monkeypatch):
     from emuwarez_uploadrr.services.upload_execution import registro
 
     avisos: list = []
-    monkeypatch.setattr(registro, "publicar_agrupado",
-                        lambda clave, tipo, datos=None, cada=1.0: avisos.append((clave, tipo, datos)))
+    monkeypatch.setattr(registro, "publish_throttled",
+                        lambda clave, tipo, datos=None, every=1.0: avisos.append((clave, tipo, datos)))
 
     for i in range(20):
         upload_execution.append_upload_log(trabajo, "info", f"línea {i}")
@@ -116,14 +116,14 @@ def test_el_registro_de_verdad_se_agrupa(trabajo):
 
     async def escenario():
         from emuwarez_uploadrr.services import upload_execution
-        sus = events.suscribir()
+        sus = events.subscribe()
         try:
             for i in range(20):
                 upload_execution.append_upload_log(trabajo, "info", f"línea {i}")
             await asyncio.sleep(0)
-            assert sus.cola.qsize() == 1
+            assert sus.queue.qsize() == 1
         finally:
-            events.desuscribir(sus)
+            events.unsubscribe(sus)
 
     asyncio.run(escenario())
 
@@ -139,7 +139,7 @@ def test_crear_un_trabajo_avisa(client, monkeypatch):
     from emuwarez_uploadrr.services import upload_queue
 
     avisos: list = []
-    monkeypatch.setattr(upload_queue, "publicar",
+    monkeypatch.setattr(upload_queue, "publish",
                         lambda tipo, datos=None: avisos.append((tipo, datos)) or 0)
     # El hilo arrancaría la subida de verdad.
     monkeypatch.setattr(upload_queue, "_lanzar_trabajo", lambda job_id: None)
@@ -174,7 +174,7 @@ def test_cerrar_una_fase_avisa_con_la_fase_ya_escrita(trabajo, monkeypatch):
         return 0
 
     from emuwarez_uploadrr.services.upload_execution import progreso
-    monkeypatch.setattr(progreso, "publicar", espia)
+    monkeypatch.setattr(progreso, "publish", espia)
     ue.mark_phase_done(trabajo, "uploading_emu")
     ue.mark_phase_failed(trabajo, "qbittorrent_add")
 
@@ -197,7 +197,7 @@ def test_borrar_una_subida_avisa_despues_de_borrarla(trabajo, monkeypatch):
         vistos.append((tipo, datos["job_id"], existe))
         return 0
 
-    monkeypatch.setattr(ciclo_de_vida, "publicar", espia)
+    monkeypatch.setattr(ciclo_de_vida, "publish", espia)
     assert delete_upload_job(trabajo, confirmation=DELETE_CONFIRMATION_TOKEN)["ok"] is True
     assert vistos == [("subida-estado", trabajo, False)]
 

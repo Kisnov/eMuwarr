@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from ...database import connect, get_setting_canonical, init_db
 from ..trackers import TRACKERS
 from ...integrations.base import tapar_claves
-from ..uploadrr_events import MOTIVOS_CLIENTE, del_tracker
+from ..uploadrr_events import CLIENT_REASONS, for_tracker
 
 
 logger = logging.getLogger("emuwarez.upload")
@@ -57,10 +57,10 @@ def mensaje_qbit_fallo(motivo: str | None, *, reenvio: bool = False, nombre: str
     if motivo == "login":
         return QBIT_LOGIN_INCORRECTO
     if motivo == "no_visible":
-        return del_tracker(QBIT_NO_VISIBLE, nombre)
+        return for_tracker(QBIT_NO_VISIBLE, nombre)
     if motivo == "sin_torrent":
-        return del_tracker(QBIT_REENVIO_SIN_TORRENT if reenvio else QBIT_SIN_TORRENT_FIRMADO, nombre)
-    texto = del_tracker(MOTIVOS_CLIENTE.get(motivo or "") or f"motivo «{motivo}»", nombre)
+        return for_tracker(QBIT_REENVIO_SIN_TORRENT if reenvio else QBIT_SIN_TORRENT_FIRMADO, nombre)
+    texto = for_tracker(CLIENT_REASONS.get(motivo or "") or f"motivo «{motivo}»", nombre)
     return f"qBittorrent: falló al añadir o etiquetar el torrent ({texto}). Revisa qBittorrent. {subida_completada(nombre)}"
 
 

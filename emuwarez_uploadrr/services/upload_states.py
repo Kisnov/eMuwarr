@@ -23,7 +23,7 @@ from datetime import datetime, timezone
 from typing import Iterable, Optional
 
 from ..database import connect
-from .events import EVENTO_SUBIDA_ESTADO, publicar
+from .events import EVENT_UPLOAD_STATUS, publish
 
 # Los estados que la interfaz enseña como una subida de verdad.
 VISIBLE_STATUSES: frozenset[str] = frozenset({
@@ -151,7 +151,7 @@ def escribir_estado(
     # exactamente lo mismo. Este es el único sitio desde el que se escribe el
     # estado de una subida, así que basta con ponerlo aquí.
     if escribio:
-        publicar(EVENTO_SUBIDA_ESTADO, {"job_id": job_id, "status": status, "stage": stage})
+        publish(EVENT_UPLOAD_STATUS, {"job_id": job_id, "status": status, "stage": stage})
     return escribio
 
 

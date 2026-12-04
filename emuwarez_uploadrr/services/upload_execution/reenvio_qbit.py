@@ -14,12 +14,12 @@ import os
 import threading
 
 from .. import seeding_qbit
-from ..events import EVENTO_SUBIDA_ESTADO, publicar
+from ..events import EVENT_UPLOAD_STATUS, publish
 from ..upload_states import RETRYABLE_STATUSES
 from ..trackers import EMU
 from ..uploadrr_contract import RUNTIME_EMU, get_runtime_settings
 from ..uploadrr_events import (
-    EstadoEventos, SeguidorEventos, borrar_fichero, mensaje_de_fallo, preparar_fichero,
+    EventState, EventFollower, delete_file, failure_message, prepare_file,
 )
 from ..uploadrr_progress import parse_uploadrr_progress
 from .comun import QBIT_AÑADIDO, _collect_secrets, _get_db_conn, _now, logger, mensaje_qbit_fallo, redact_secrets
@@ -72,7 +72,7 @@ def _escribir_estado(job_id: int, estado: str, *, solo_si_libre: bool = False, c
         if propia:
             conn.close()
     if cur.rowcount:
-        publicar(EVENTO_SUBIDA_ESTADO, {"job_id": job_id})
+        publish(EVENT_UPLOAD_STATUS, {"job_id": job_id})
     return cur.rowcount > 0
 
 
@@ -134,11 +134,11 @@ def _lanzar(job_id: int, torrent_id: str, cmd: dict, secrets: list[str], destino
     cwd = cmd.get("cwd") or "."
     proc = None
     eventos_ruta = cmd.get("eventos")
-    estado = EstadoEventos() if eventos_ruta else None
-    seguidor = SeguidorEventos(eventos_ruta, lambda ev: _con_evento(ev)) if eventos_ruta else None
+    estado = EventState() if eventos_ruta else None
+    seguidor = EventFollower(eventos_ruta, lambda ev: _con_evento(ev)) if eventos_ruta else None
 
     def _con_evento(ev: dict) -> None:
-        for efecto in estado.aplicar(ev):
+        for efecto in estado.apply(ev):
             if efecto[0] == "qbit_ok":
                 append_upload_log(job_id, "info", QBIT_AÑADIDO, stream="system")
             elif efecto[0] == "qbit_fallo":
@@ -147,9 +147,9 @@ def _lanzar(job_id: int, torrent_id: str, cmd: dict, secrets: list[str], destino
 
     def _con_linea(linea: str) -> None:
         # Con eventos el texto solo se registra (ver _run_uploadrr_subprocess_body).
-        if estado is not None and estado.inicio is None:
-            seguidor.leer()
-        if estado is None or estado.inicio is None:
+        if estado is not None and estado.start is None:
+            seguidor.read()
+        if estado is None or estado.start is None:
             _avisar_de_qbit(job_id, linea, secrets)
 
     try:
@@ -157,7 +157,7 @@ def _lanzar(job_id: int, torrent_id: str, cmd: dict, secrets: list[str], destino
             if not cmd.get("config"):
                 raise sin_config_por_subida(cwd)
             preparar_config_de_la_subida(job_id, cwd, cmd["config"])
-        if eventos_ruta and not preparar_fichero(eventos_ruta):
+        if eventos_ruta and not prepare_file(eventos_ruta):
             estado = seguidor = None  # sin fichero limpio, por texto
         proc = _lanzar_uploadrr(job_id, [cmd["executable"]] + cmd["args"], cwd)
         codigo, sin_tiempo, _out, _err = _leer_y_esperar(
@@ -165,18 +165,18 @@ def _lanzar(job_id: int, torrent_id: str, cmd: dict, secrets: list[str], destino
     finally:
         _soltar_proceso(job_id, proc)
         borrar_config_de_la_subida(cmd.get("config"))
-        borrar_fichero(eventos_ruta)
+        delete_file(eventos_ruta)
     if sin_tiempo:
         return FALLIDO, f"Reenvío a qBittorrent fallido: no terminó en {_TIMEOUT} s."
-    if estado is not None and estado.inicio is not None:
-        r = estado.resultado
+    if estado is not None and estado.start is not None:
+        r = estado.result
         if r is not None and r["ok"] and codigo == 0:
             return OK, "Reenvío a qBittorrent hecho: qBittorrent ha comprobado los ficheros y lo siembra."
         if r is None or r["ok"]:
             motivo = "murió sin dar un resultado" if r is None else "dijo que fue bien pero salió con error"
             return FALLIDO, (f"Reenvío a qBittorrent fallido (exit code {codigo}): Uploadrr {motivo}. "
                              f"La subida a {nombre} sigue igual.")
-        return FALLIDO, f"Reenvío a qBittorrent fallido: {mensaje_de_fallo(r, nombre, destino.uploadrr)}. La subida a {nombre} sigue igual."
+        return FALLIDO, f"Reenvío a qBittorrent fallido: {failure_message(r, nombre, destino.uploadrr)}. La subida a {nombre} sigue igual."
     if codigo != 0:
         return FALLIDO, f"Reenvío a qBittorrent fallido (exit code {codigo}). La subida a {nombre} sigue igual."
     return OK, "Reenvío a qBittorrent hecho: qBittorrent ha comprobado los ficheros y lo siembra."

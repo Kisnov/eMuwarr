@@ -103,8 +103,8 @@ def _cerrar_lo_interrumpido() -> None:
     except Exception:
         log.warning("No se pudieron cerrar las tareas interrumpidas", exc_info=True)
     try:
-        from emuwarez_uploadrr.services.uploadrr_events import barrer_eventos
-        barrer_eventos()
+        from emuwarez_uploadrr.services.uploadrr_events import sweep_event_files
+        sweep_event_files()
     except Exception:
         log.warning("No se pudieron borrar los ficheros de eventos de subidas interrumpidas", exc_info=True)
 

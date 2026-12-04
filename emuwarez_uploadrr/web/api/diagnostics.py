@@ -26,10 +26,10 @@ def informe_de_fallo(
 ) -> str:
     """El diagnóstico para pegar en un informe de fallo; con `job_id`, también el final del registro de esa subida."""
     from emuwarez_uploadrr.database import db
-    from emuwarez_uploadrr.services.failure_report import diagnostico
+    from emuwarez_uploadrr.services.failure_report import diagnostics
     from ..runtime import _db_path
     with db(_db_path()) as conn:
-        texto = diagnostico(conn, job_id=job_id, ocultar=ocultar)
+        texto = diagnostics(conn, job_id=job_id, hide=ocultar)
     if texto is None:
         raise HTTPException(status_code=404, detail="Job no encontrado.")
     return texto

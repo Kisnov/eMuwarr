@@ -23,7 +23,7 @@ reviews:
         - Textos de la interfaz y títulos de PR en castellano (los usuarios hablan castellano). El código nuevo, sus
           comentarios y los commits van en inglés; no pidas traducir lo que ya está en castellano (se renombra por
           áreas, en PR aparte). Comentarios de una línea.
-        - Un solo proceso de uvicorn: el bus de eventos (services/eventos.py) vive en memoria. `eventos.publicar` se
+        - Un solo proceso de uvicorn: el bus de eventos (services/events.py) vive en memoria. `events.publish` se
           llama desde el sitio que escribe el dato y nunca lanza.
         - Los ajustes solo se leen y escriben a través de services/settings.py o database.py; services/ no importa
           nada de web/; web/ no habla SQL.

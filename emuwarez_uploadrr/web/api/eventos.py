@@ -51,7 +51,7 @@ async def eventos(request: Request, _: dict = Depends(require_auth)) -> Streamin
     """Deja la conexión abierta y va mandando los avisos según ocurren."""
 
     async def flujo() -> AsyncIterator[str]:
-        sus = bus.suscribir()
+        sus = bus.subscribe()
         try:
             # Un primer latido inmediato: hasta que no llega algo, `fetch` no
             # resuelve, y el cliente no sabría si el canal está vivo o colgado.
@@ -63,7 +63,7 @@ async def eventos(request: Request, _: dict = Depends(require_auth)) -> Streamin
                 if await request.is_disconnected():
                     break
                 try:
-                    aviso = await asyncio.wait_for(sus.cola.get(), timeout=_LATIDO_S)
+                    aviso = await asyncio.wait_for(sus.queue.get(), timeout=_LATIDO_S)
                 except asyncio.TimeoutError:
                     yield ": latido\n\n"
                     continue
@@ -75,7 +75,7 @@ async def eventos(request: Request, _: dict = Depends(require_auth)) -> Streamin
             # traza cada vez; y desde luego no puede tumbar nada más.
             logger.debug("se cortó un cliente de /api/eventos", exc_info=True)
         finally:
-            bus.desuscribir(sus)
+            bus.unsubscribe(sus)
 
     return StreamingResponse(
         flujo(),

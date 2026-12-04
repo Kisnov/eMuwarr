@@ -28,111 +28,111 @@ import json
 import re
 from typing import Optional
 
-NOMENCLATURA = "nomenclatura"
-PREPARACION = "preparacion"
-VERIFICACION = "verificacion"
-SUBIDA = "subida"
+NOMENCLATURE = "nomenclatura"
+PREPARATION = "preparacion"
+VERIFICATION = "verificacion"
+UPLOAD = "subida"
 
 # (clave, nombre que ve el usuario, fases del pipeline que cubre), en orden.
-PASOS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
-    (NOMENCLATURA, "Comprobar y poner el nombre", ("nomenclature",)),
-    (PREPARACION, "Preparar los ficheros", ("remux",)),
-    (VERIFICACION, "Verificar antes de subir", ("verificacion_presubida", "preflight")),
-    (SUBIDA, "Subir con Uploadrr", ("config_staging", "running", "finalizing")),
+STEPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    (NOMENCLATURE, "Comprobar y poner el nombre", ("nomenclature",)),
+    (PREPARATION, "Preparar los ficheros", ("remux",)),
+    (VERIFICATION, "Verificar antes de subir", ("verificacion_presubida", "preflight")),
+    (UPLOAD, "Subir con Uploadrr", ("config_staging", "running", "finalizing")),
 )
 
 # Lo que Uploadrr va dando por hecho dentro del paso `subida`, en orden: (clave, nombre que ve el usuario).
 # `screenshots` y `torrent` los dice él con `Step done: <clave>`; `tracker` es su línea `Torrent URL:`. El nombre de
 # `tracker` es el de eMuwarez; el de una subida a otro tracker lo pone subpasos_de_subida.
-SUBPASOS: tuple[tuple[str, str], ...] = (
+SUBSTEPS: tuple[tuple[str, str], ...] = (
     ("screenshots", "Capturas"),
     ("torrent", "Torrent"),
     ("tracker", "Subida a eMuwarez"),
 )
-SUBPASOS_NOMBRES = dict(SUBPASOS)
+SUBSTEP_NAMES = dict(SUBSTEPS)
 # Los que un reintento puede reutilizar: el tracker no (volver a subir sería un duplicado).
-SUBPASOS_REUTILIZABLES = ("screenshots", "torrent")
+REUSABLE_SUBSTEPS = ("screenshots", "torrent")
 
-_LINEA_PASO_HECHO = re.compile(r"^Step done: (screenshots|torrent)\s*$")
-_LINEA_FICHA = re.compile(r"^Torrent URL: \S+\s*$")
+_STEP_DONE_LINE = re.compile(r"^Step done: (screenshots|torrent)\s*$")
+_TORRENT_URL_LINE = re.compile(r"^Torrent URL: \S+\s*$")
 
-CLAVES = tuple(clave for clave, _n, _f in PASOS)
-NOMBRES = {clave: nombre for clave, nombre, _f in PASOS}
+KEYS = tuple(key for key, _n, _f in STEPS)
+NAMES = {key: name for key, name, _f in STEPS}
 
 # Estados de cada paso que enseña la interfaz.
-HECHO, EN_CURSO, FALLIDO, CANCELADO, PENDIENTE = "hecho", "en_curso", "fallido", "cancelado", "pendiente"
+DONE, IN_PROGRESS, FAILED, CANCELLED, PENDING = "hecho", "en_curso", "fallido", "cancelado", "pendiente"
 
 
-def indice_de_fase(fase: Optional[str]) -> Optional[int]:
+def phase_index(phase: Optional[str]) -> Optional[int]:
     """El paso (su posición en PASOS) al que pertenece una fase del pipeline, o None."""
-    for i, (_c, _n, fases) in enumerate(PASOS):
-        if fase in fases:
+    for i, (_c, _n, phases) in enumerate(STEPS):
+        if phase in phases:
             return i
     return None
 
 
-def subpaso_de_linea(linea: str) -> Optional[str]:
+def substep_from_line(line: str) -> Optional[str]:
     """El subpaso (SUBPASOS) que una línea de la salida de Uploadrr da por terminado, o None."""
-    linea = (linea or "").strip()
-    m = _LINEA_PASO_HECHO.match(linea)
+    line = (line or "").strip()
+    m = _STEP_DONE_LINE.match(line)
     if m:
         return m.group(1)
-    return "tracker" if _LINEA_FICHA.match(linea) else None
+    return "tracker" if _TORRENT_URL_LINE.match(line) else None
 
 
-def leer_subpasos(crudo: Optional[str]) -> list[str]:
+def read_substeps(raw: Optional[str]) -> list[str]:
     """Los subpasos hechos que guarda `upload_jobs.pasos_uploadrr_json`, en el orden de SUBPASOS; [] si no hay o está roto."""
     try:
-        valor = json.loads(crudo or "[]")
+        value = json.loads(raw or "[]")
     except ValueError:
         return []
-    if not isinstance(valor, list):
+    if not isinstance(value, list):
         return []
-    return [clave for clave, _n in SUBPASOS if clave in valor]
+    return [key for key, _n in SUBSTEPS if key in value]
 
 
-def subpasos_de_subida(status: Optional[str], crudo: Optional[str], tracker: str = "eMuwarez") -> list[dict]:
+def upload_substeps(status: Optional[str], raw: Optional[str], tracker: str = "eMuwarez") -> list[dict]:
     """Los subpasos de «Subir con Uploadrr» con su estado, o [] si no hay nada que enseñar. `tracker`: el nombre del
     tracker de la subida («Subida a N.O.B.S»).
 
     Una subida completada los tiene todos hechos (exit 0 solo si se subió algo). Las demás,
     los que Uploadrr dijo que terminó; sin ninguno apuntado (subidas de antes, o que
     no llegaron a lanzarlo) no se enseña nada."""
-    hechos = [c for c, _n in SUBPASOS] if status == "completed" else leer_subpasos(crudo)
-    if not hechos:
+    done_steps = [c for c, _n in SUBSTEPS] if status == "completed" else read_substeps(raw)
+    if not done_steps:
         return []
-    return [{"clave": c, "nombre": f"Subida a {tracker}" if c == "tracker" else n, "hecho": c in hechos}
-            for c, n in SUBPASOS]
+    return [{"clave": c, "nombre": f"Subida a {tracker}" if c == "tracker" else n, "hecho": c in done_steps}
+            for c, n in SUBSTEPS]
 
 
-def subpasos_que_reutilizaria(status: Optional[str], etapa_parada: Optional[str], crudo: Optional[str]) -> list[str]:
+def substeps_it_would_reuse(status: Optional[str], stopped_stage: Optional[str], raw: Optional[str]) -> list[str]:
     """Los nombres de lo que un reintento de esta subida no repetiría dentro de Uploadrr (capturas, torrent),
     o [] si el reintento no puede reanudar o no había nada hecho."""
-    if reanudar_desde(status, etapa_parada) is None:
+    if resume_from(status, stopped_stage) is None:
         return []
-    hechos = leer_subpasos(crudo)
+    done_steps = read_substeps(raw)
     # Con la ficha ya en eMuwarez no se reanuda nada: reintentar chocaría con el duplicado.
-    if "tracker" in hechos:
+    if "tracker" in done_steps:
         return []
-    return [SUBPASOS_NOMBRES[c] for c in SUBPASOS_REUTILIZABLES if c in hechos]
+    return [SUBSTEP_NAMES[c] for c in REUSABLE_SUBSTEPS if c in done_steps]
 
 
-def uploadrr_puede_reanudar(status: Optional[str], etapa_parada: Optional[str], crudo: Optional[str]) -> bool:
+def uploadrr_can_resume(status: Optional[str], stopped_stage: Optional[str], raw: Optional[str]) -> bool:
     """Si el reintento de esta subida puede lanzar Uploadrr con `--resume`.
 
     El `tmp/<nombre>` de Uploadrr es del último trabajo que lo lanzó. Solo vale para unos ficheros preparados
     si fue el propio trabajo anterior quien lo lanzó (se paró dentro del paso `subida`): uno que falló antes, en la
     verificación, no lo tocó, y lo que haya ahí es de una preparación más vieja que quizá ya no es esta. Y con la
     ficha ya en eMuwarez no se reanuda nada: chocaría con el duplicado."""
-    if reanudar_desde(status, etapa_parada) is None:
+    if resume_from(status, stopped_stage) is None:
         return False
-    if indice_de_fase(etapa_parada) != CLAVES.index(SUBIDA):
+    if phase_index(stopped_stage) != KEYS.index(UPLOAD):
         return False
-    return "tracker" not in leer_subpasos(crudo)
+    return "tracker" not in read_substeps(raw)
 
 
-def pasos_de_subida(status: Optional[str], stage: Optional[str], etapa_parada: Optional[str],
-                    pasos_uploadrr: Optional[str] = None, tracker: str = "eMuwarez") -> list[dict]:
+def steps_for_upload(status: Optional[str], stage: Optional[str], stopped_stage: Optional[str],
+                     uploadrr_steps: Optional[str] = None, tracker: str = "eMuwarez") -> list[dict]:
     """La lista de pasos con su estado, para enseñar en el detalle de una subida.
 
     - completada: todos hechos.
@@ -142,33 +142,33 @@ def pasos_de_subida(status: Optional[str], stage: Optional[str], etapa_parada: O
     - en marcha: según la fase actual.
     """
     if status == "completed":
-        posicion, estado_actual = len(PASOS), None
+        position, current_state = len(STEPS), None
     elif status in ("failed", "cancelled"):
-        i = indice_de_fase(etapa_parada)
-        posicion, estado_actual = (i if i is not None else -1), (FALLIDO if status == "failed" else CANCELADO)
+        i = phase_index(stopped_stage)
+        position, current_state = (i if i is not None else -1), (FAILED if status == "failed" else CANCELLED)
     # `ready` es el trabajo en la verificación previa: _populate_ready lo deja así justo antes de lanzar Uploadrr.
     elif status in ("ready", "staging", "preparing", "running"):
-        i = indice_de_fase(stage)
-        posicion, estado_actual = (i if i is not None else -1), EN_CURSO
+        i = phase_index(stage)
+        position, current_state = (i if i is not None else -1), IN_PROGRESS
     else:
-        posicion, estado_actual = -1, None
+        position, current_state = -1, None
 
-    pasos = []
-    for i, (clave, nombre, _f) in enumerate(PASOS):
-        if i < posicion:
-            estado = HECHO
-        elif i == posicion and estado_actual:
-            estado = estado_actual
+    steps = []
+    for i, (key, name, _f) in enumerate(STEPS):
+        if i < position:
+            state = DONE
+        elif i == position and current_state:
+            state = current_state
         else:
-            estado = PENDIENTE
-        paso = {"clave": clave, "nombre": nombre, "estado": estado}
-        if clave == SUBIDA:
-            paso["subpasos"] = subpasos_de_subida(status, pasos_uploadrr, tracker)
-        pasos.append(paso)
-    return pasos
+            state = PENDING
+        step = {"clave": key, "nombre": name, "estado": state}
+        if key == UPLOAD:
+            step["subpasos"] = upload_substeps(status, uploadrr_steps, tracker)
+        steps.append(step)
+    return steps
 
 
-def reanudar_desde(status: Optional[str], etapa_parada: Optional[str]) -> Optional[str]:
+def resume_from(status: Optional[str], stopped_stage: Optional[str]) -> Optional[str]:
     """Desde qué paso reintentaría una subida fallida o cancelada, o None si no se puede
     reanudar (volvería a empezar por el principio).
 
@@ -177,16 +177,16 @@ def reanudar_desde(status: Optional[str], etapa_parada: Optional[str]) -> Option
     """
     if status not in ("failed", "cancelled"):
         return None
-    i = indice_de_fase(etapa_parada)
-    if i is not None and i > CLAVES.index(PREPARACION):
-        return VERIFICACION
+    i = phase_index(stopped_stage)
+    if i is not None and i > KEYS.index(PREPARATION):
+        return VERIFICATION
     return None
 
 
 __all__ = [
-    "PASOS", "CLAVES", "NOMBRES", "NOMENCLATURA", "PREPARACION", "VERIFICACION", "SUBIDA",
-    "HECHO", "EN_CURSO", "FALLIDO", "CANCELADO", "PENDIENTE",
-    "SUBPASOS", "SUBPASOS_NOMBRES", "SUBPASOS_REUTILIZABLES",
-    "indice_de_fase", "pasos_de_subida", "reanudar_desde",
-    "uploadrr_puede_reanudar", "subpaso_de_linea", "leer_subpasos", "subpasos_de_subida", "subpasos_que_reutilizaria",
+    "STEPS", "KEYS", "NAMES", "NOMENCLATURE", "PREPARATION", "VERIFICATION", "UPLOAD",
+    "DONE", "IN_PROGRESS", "FAILED", "CANCELLED", "PENDING",
+    "SUBSTEPS", "SUBSTEP_NAMES", "REUSABLE_SUBSTEPS",
+    "phase_index", "steps_for_upload", "resume_from",
+    "uploadrr_can_resume", "substep_from_line", "read_substeps", "upload_substeps", "substeps_it_would_reuse",
 ]

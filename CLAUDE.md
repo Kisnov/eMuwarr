@@ -80,7 +80,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   another container the app can't tag it, so an MP4/AVI/TS… only warns to convert it to MKV and an ISO passes. `zxx` is a
   deliberate «no dialogue» tag, valid on every tracker and left out of the release name. Never group the two
   (`emu_format._SIN_IDIOMA` vs `SIN_DIALOGO`).
-- Push events: call `eventos.publicar` from the one place that writes the data, not from its callers; it
+- Push events: call `events.publish` from the one place that writes the data, not from its callers; it
   must never raise. The server stays a single process (no extra uvicorn workers): the event bus is in memory.
   A new `setInterval` in the frontend fails `test_no_han_aparecido_sondeos_nuevos` unless it is listed in
   `SONDEOS_ESPERADOS` or `RELOJES`: push from the server instead of polling. It only sees `setInterval(`, so a

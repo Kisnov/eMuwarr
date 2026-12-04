@@ -23,12 +23,12 @@ def _argv(**kw):
 # El contrato: flag y líneas
 # ---------------------------------------------------------------------------
 
-def test_sin_reanudar_no_hay_resume():
+def test_without_resuming_there_is_no_resume():
     assert "--resume" not in _argv()
     assert "--resume" not in _argv(reanudar=False)
 
 
-def test_reanudar_añade_resume():
+def test_resuming_adds_resume():
     assert _argv(reanudar=True)[-1] == "--resume"
 
 
@@ -44,8 +44,8 @@ def test_reanudar_añade_resume():
     ("Torrent URL: ", None),
     ("", None),
 ])
-def test_que_linea_da_un_paso_por_hecho(linea, esperado):
-    assert sp.subpaso_de_linea(linea) == esperado
+def test_which_line_marks_a_step_done(linea, esperado):
+    assert sp.substep_from_line(linea) == esperado
 
 
 # ---------------------------------------------------------------------------
@@ -57,24 +57,24 @@ def test_que_linea_da_un_paso_por_hecho(linea, esperado):
     ('["torrent", "screenshots"]', ["screenshots", "torrent"]),     # siempre en el orden de la subida
     ('["torrent", "raro"]', ["torrent"]),
 ])
-def test_leer_subpasos_aguanta_cualquier_cosa(crudo, esperado):
-    assert sp.leer_subpasos(crudo) == esperado
+def test_reading_substeps_tolerates_anything(crudo, esperado):
+    assert sp.read_substeps(crudo) == esperado
 
 
-def test_los_subpasos_solo_cuelgan_del_paso_de_subir():
-    pasos = {p["clave"]: p for p in sp.pasos_de_subida("failed", "running", "running", '["screenshots"]')}
+def test_substeps_only_hang_off_the_upload_step():
+    pasos = {p["clave"]: p for p in sp.steps_for_upload("failed", "running", "running", '["screenshots"]')}
     assert [(s["clave"], s["hecho"]) for s in pasos["subida"]["subpasos"]] == [
         ("screenshots", True), ("torrent", False), ("tracker", False)]
     assert all("subpasos" not in pasos[c] for c in ("nomenclatura", "preparacion", "verificacion"))
 
 
-def test_sin_nada_apuntado_no_se_enseña_ningun_subpaso():
-    assert sp.subpasos_de_subida("failed", None) == []
-    assert sp.subpasos_de_subida("running", "[]") == []
+def test_with_nothing_recorded_no_substep_is_shown():
+    assert sp.upload_substeps("failed", None) == []
+    assert sp.upload_substeps("running", "[]") == []
 
 
-def test_una_subida_completada_tiene_todos_los_subpasos_hechos_aunque_no_se_apuntaran():
-    assert [s["hecho"] for s in sp.subpasos_de_subida("completed", None)] == [True, True, True]
+def test_completed_upload_has_all_substeps_done_even_if_not_recorded():
+    assert [s["hecho"] for s in sp.upload_substeps("completed", None)] == [True, True, True]
 
 
 @pytest.mark.parametrize("status, parada, crudo, esperado", [
@@ -89,8 +89,8 @@ def test_una_subida_completada_tiene_todos_los_subpasos_hechos_aunque_no_se_apun
     ("failed", "remux", '["screenshots"]', []),
     ("running", "running", '["screenshots"]', []),
 ])
-def test_lo_que_un_reintento_no_repetiria(status, parada, crudo, esperado):
-    assert sp.subpasos_que_reutilizaria(status, parada, crudo) == esperado
+def test_what_a_retry_would_not_repeat(status, parada, crudo, esperado):
+    assert sp.substeps_it_would_reuse(status, parada, crudo) == esperado
 
 
 # ---------------------------------------------------------------------------
@@ -106,7 +106,7 @@ def db_conn(isolated_db):
     conn.close()
 
 
-def test_la_migracion_añade_las_columnas_y_se_puede_repetir(db_conn):
+def test_migration_adds_columns_and_is_repeatable(db_conn):
     from emuwarez_uploadrr.database import _migrate_upload_jobs_pasos_uploadrr
     columnas = lambda: {f[1] for f in db_conn.execute("PRAGMA table_info(upload_jobs)")}  # noqa: E731
     db_conn.execute("ALTER TABLE upload_jobs DROP COLUMN pasos_uploadrr_json")
@@ -162,16 +162,16 @@ def _logs(db_conn, jid):
     return [f["message"] for f in db_conn.execute("SELECT message FROM upload_job_logs WHERE upload_job_id = ?", (jid,))]
 
 
-def test_se_apuntan_los_pasos_que_uploadrr_va_terminando(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path):
+def test_steps_uploadrr_finishes_are_recorded(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path):
     jid = _preparar_subida(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, reanuda=0)
 
     job = _correr(db_conn, jid)
 
     assert job["status"] == "completed"
-    assert sp.leer_subpasos(job["pasos_uploadrr_json"]) == ["screenshots", "torrent", "tracker"]
+    assert sp.read_substeps(job["pasos_uploadrr_json"]) == ["screenshots", "torrent", "tracker"]
 
 
-def test_una_subida_fallida_conserva_los_pasos_que_termino(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, monkeypatch):
+def test_failed_upload_keeps_the_steps_it_finished(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, monkeypatch):
     monkeypatch.setenv("FAKE_UPLOADRR_FAIL", "1")
     jid = _preparar_subida(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, reanuda=0)
 
@@ -179,11 +179,11 @@ def test_una_subida_fallida_conserva_los_pasos_que_termino(db_conn, tmp_path, fa
 
     assert job["status"] == "failed"
     # Fallo simulado tras capturas y torrent y antes de subir al tracker.
-    assert sp.leer_subpasos(job["pasos_uploadrr_json"]) == ["screenshots", "torrent"]
-    assert sp.subpasos_que_reutilizaria(job["status"], job["etapa_parada"], job["pasos_uploadrr_json"]) == ["Capturas", "Torrent"]
+    assert sp.read_substeps(job["pasos_uploadrr_json"]) == ["screenshots", "torrent"]
+    assert sp.substeps_it_would_reuse(job["status"], job["etapa_parada"], job["pasos_uploadrr_json"]) == ["Capturas", "Torrent"]
 
 
-def test_solo_un_trabajo_que_reanuda_lanza_resume(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path):
+def test_only_a_resuming_job_launches_resume(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path):
     jid = _preparar_subida(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, reanuda=1)
 
     job = _correr(db_conn, jid)
@@ -204,11 +204,11 @@ def test_solo_un_trabajo_que_reanuda_lanza_resume(db_conn, tmp_path, fake_upload
     ("failed", "running", '["screenshots", "torrent", "tracker"]', False),
     ("running", "running", None, False),
 ])
-def test_cuando_uploadrr_puede_reanudar(status, parada, crudo, esperado):
-    assert sp.uploadrr_puede_reanudar(status, parada, crudo) is esperado
+def test_when_uploadrr_can_resume(status, parada, crudo, esperado):
+    assert sp.uploadrr_can_resume(status, parada, crudo) is esperado
 
 
-def test_un_trabajo_que_reanuda_conserva_los_pasos_heredados_si_falla_antes_de_terminar_ninguno(
+def test_resuming_job_keeps_inherited_steps_if_it_fails_before_finishing_any(
         db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, monkeypatch):
     monkeypatch.setenv("FAKE_UPLOADRR_FAIL_EARLY", "1")
     jid = _preparar_subida(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, reanuda=1,
@@ -217,13 +217,13 @@ def test_un_trabajo_que_reanuda_conserva_los_pasos_heredados_si_falla_antes_de_t
     job = _correr(db_conn, jid)
 
     assert job["status"] == "failed"
-    assert sp.leer_subpasos(job["pasos_uploadrr_json"]) == ["screenshots", "torrent"]
+    assert sp.read_substeps(job["pasos_uploadrr_json"]) == ["screenshots", "torrent"]
 
 
-def test_un_trabajo_que_no_reanuda_no_hereda_nada(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, monkeypatch):
+def test_non_resuming_job_inherits_nothing(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, monkeypatch):
     monkeypatch.setenv("FAKE_UPLOADRR_FAIL_EARLY", "1")
     jid = _preparar_subida(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, reanuda=0)
 
     job = _correr(db_conn, jid)
 
-    assert job["status"] == "failed" and sp.leer_subpasos(job["pasos_uploadrr_json"]) == []
+    assert job["status"] == "failed" and sp.read_substeps(job["pasos_uploadrr_json"]) == []

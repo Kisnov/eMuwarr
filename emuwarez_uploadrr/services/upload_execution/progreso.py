@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 
-from ..events import EVENTO_SUBIDA_PROGRESO, publicar, publicar_agrupado
+from ..events import EVENT_UPLOAD_PROGRESS, publish, publish_throttled
 from ..uploadrr_progress import (
     RUNNING_DISPLAY_ORDER,
     RUNNING_SUB_PHASE_ORDER,
@@ -65,7 +65,7 @@ def mark_phase_done(job_id: int, stage_key: str) -> None:
     new_state = build_phase_state(list(completed))
     _write_progress_json(job_id, with_phase_timestamps(new_state, state.get("phases")))
     # Sin agrupar: es el último cambio de la fase, y el aviso de estado del job puede haber salido antes.
-    publicar(EVENTO_SUBIDA_PROGRESO, {"job_id": job_id, "phase": stage_key})
+    publish(EVENT_UPLOAD_PROGRESS, {"job_id": job_id, "phase": stage_key})
 
 
 def mark_phase_failed(job_id: int, stage_key: str) -> None:
@@ -76,7 +76,7 @@ def mark_phase_failed(job_id: int, stage_key: str) -> None:
             p["status"] = "failed"
             p["finished_at"] = p.get("finished_at") or _now()
     _write_progress_json(job_id, state)
-    publicar(EVENTO_SUBIDA_PROGRESO, {"job_id": job_id, "phase": stage_key})
+    publish(EVENT_UPLOAD_PROGRESS, {"job_id": job_id, "phase": stage_key})
 
 
 def update_phase_progress(job_id: int, stage_key: str, pct: int) -> None:
@@ -121,6 +121,6 @@ def advance_running_phase(job_id: int, phase_key: str, pct: int) -> None:
     # porque el proceso reporta a mucha más resolución de la que un ojo
     # distingue, y recargar la tabla de subidas veinte veces por segundo sería
     # más caro que el sondeo de 2,5 s que esto viene a sustituir.
-    publicar_agrupado(f"progreso-{job_id}", EVENTO_SUBIDA_PROGRESO,
+    publish_throttled(f"progreso-{job_id}", EVENT_UPLOAD_PROGRESS,
                       {"job_id": job_id, "phase": display_key, "pct": display_pct},
-                      cada=0.5)
+                      every=0.5)

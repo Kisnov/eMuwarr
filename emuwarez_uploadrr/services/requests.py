@@ -21,7 +21,7 @@ from ..integrations.base import IntegrationError, texto_de_error
 from ..models import RequestItem, TaskStatus
 from .library import content_display_title, grupos_de_release
 from .request_readiness import _biblioteca, refresh_request_readiness
-from .events import EVENTO_SYNC_EMPEZADA, EVENTO_SYNC_TERMINADA, publicar
+from .events import EVENT_SYNC_STARTED, EVENT_SYNC_FINISHED, publish
 from .tasks import start_task, finish_task
 from .tmdb_titles import tmdb_configured
 from .trackers import EMU, TRACKERS, Tracker, tiene_clave
@@ -227,7 +227,7 @@ def _sincronizar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
     arranque (el botón, la tarea programada o el CLI)."""
     _set_progress(active=True, done=False, phase="Iniciando…", page=0, total_pages=None, imported=0, message="",
                   error=None, error_otros=None)
-    publicar(EVENTO_SYNC_EMPEZADA, {"que": "peticiones"})
+    publish(EVENT_SYNC_STARTED, {"que": "peticiones"})
     try:
         result = _importar_peticiones(conn)
         _set_progress(message=resumen_de_sincronizacion(result), imported=int(result.get("imported", 0)))
@@ -237,7 +237,7 @@ def _sincronizar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
         raise
     finally:
         _set_progress(active=False, done=True)
-        publicar(EVENTO_SYNC_TERMINADA, {"que": "peticiones"})
+        publish(EVENT_SYNC_FINISHED, {"que": "peticiones"})
 
 
 def resumen_de_sincronizacion(result: dict) -> str:

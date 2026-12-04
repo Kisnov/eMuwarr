@@ -22,9 +22,9 @@ from emuwarez_uploadrr.web.api import eventos as endpoint
 
 @pytest.fixture(autouse=True)
 def _sin_suscriptores():
-    events.olvidar_todos()
+    events.forget_all()
     yield
-    events.olvidar_todos()
+    events.forget_all()
 
 
 class _PeticionFalsa:
@@ -85,7 +85,7 @@ def test_lo_publicado_sale_por_el_canal():
         peticion = _PeticionFalsa()
         flujo = await _abrir(peticion)
         await _siguiente(flujo)                         # el latido de bienvenida
-        events.publicar(events.EVENTO_SYNC_TERMINADA, {"que": "biblioteca"})
+        events.publish(events.EVENT_SYNC_FINISHED, {"que": "biblioteca"})
         trozo = await _siguiente(flujo)
         assert trozo.startswith("data: ")
         assert trozo.endswith("\n\n")                   # el fin de mensaje de SSE
@@ -117,11 +117,11 @@ def test_al_irse_el_cliente_se_suelta_su_sitio(monkeypatch):
     async def escenario():
         flujo = await _abrir(_PeticionFalsa(cortes=1))
         await _siguiente(flujo)
-        assert events.cuantos_escuchan() == 1
+        assert events.listener_count() == 1
         with pytest.raises(StopAsyncIteration):         # el flujo se cierra solo
             while True:
                 await _siguiente(flujo)
-        assert events.cuantos_escuchan() == 0
+        assert events.listener_count() == 0
 
     asyncio.run(escenario())
 
@@ -131,9 +131,9 @@ def test_cerrar_el_flujo_tambien_suelta_el_sitio():
     async def escenario():
         flujo = await _abrir(_PeticionFalsa())
         await _siguiente(flujo)
-        assert events.cuantos_escuchan() == 1
+        assert events.listener_count() == 1
         await flujo.aclose()
-        assert events.cuantos_escuchan() == 0
+        assert events.listener_count() == 0
 
     asyncio.run(escenario())
 
@@ -148,7 +148,7 @@ def test_al_terminar_una_sync_de_biblioteca_se_avisa(monkeypatch):
     from emuwarez_uploadrr.services import library
 
     avisos: list[tuple] = []
-    monkeypatch.setattr(library.sync, "publicar",
+    monkeypatch.setattr(library.sync, "publish",
                         lambda tipo, datos=None: avisos.append((tipo, datos)) or 0)
 
     with library._lib_sync_guard():
@@ -166,7 +166,7 @@ def test_se_avisa_tambien_cuando_la_sync_falla(monkeypatch):
     from emuwarez_uploadrr.services import library
 
     avisos: list[tuple] = []
-    monkeypatch.setattr(library.sync, "publicar",
+    monkeypatch.setattr(library.sync, "publish",
                         lambda tipo, datos=None: avisos.append((tipo, datos)) or 0)
 
     with pytest.raises(RuntimeError):
@@ -192,8 +192,8 @@ def test_avisar_no_puede_tumbar_una_sincronizacion():
         def bucle(self):
             raise RuntimeError("esto no debería tumbar nada")
 
-    events._suscriptores = [_SuscriptorRoto()]
+    events._subscribers = [_SuscriptorRoto()]
     try:
-        assert events.publicar(events.EVENTO_SYNC_TERMINADA) == 0
+        assert events.publish(events.EVENT_SYNC_FINISHED) == 0
     finally:
-        events.olvidar_todos()
+        events.forget_all()

@@ -30,7 +30,7 @@ from typing import Callable, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ..integrations.base import texto_de_error
-from .events import EVENTO_TAREA, publicar
+from .events import EVENT_TASK, publish
 
 TASK_LIBRARY_SYNC = "sync-library"
 TASK_EMU_SYNC = "sync-emu-requests"
@@ -518,7 +518,7 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
     conn.commit()
     # "Últimas tareas ejecutadas" sondeaba cada 30 segundos. Aquí termina toda
     # tarea, la lance el reloj o el botón de Ejecutar ahora.
-    publicar(EVENTO_TAREA, {"task_key": task_key, "status": status})
+    publish(EVENT_TASK, {"task_key": task_key, "status": status})
     return {"task_key": task_key, "status": status, "summary": summary, "next_run_at": next_run_at}
 
 

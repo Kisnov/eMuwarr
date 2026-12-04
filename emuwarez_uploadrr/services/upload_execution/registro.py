@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 
 from ...database import rows_to_dicts
-from ..events import EVENTO_SUBIDA_LOG, publicar_agrupado
+from ..events import EVENT_UPLOAD_LOG, publish_throttled
 from ..upload_result_parser import extract_torrent_url, torrent_id_from_url
 from .comun import QBIT_AÑADIDO, _get_db_conn, _now
 
@@ -20,7 +20,7 @@ def _avisar_de_log(job_id: int) -> None:
     Agrupar aquí es seguro porque el aviso no lleva estado: el que sí sale trae
     consigo todo lo que se perdieron los que no salieron.
     """
-    publicar_agrupado(f"log-{job_id}", EVENTO_SUBIDA_LOG, {"job_id": job_id}, cada=1.0)
+    publish_throttled(f"log-{job_id}", EVENT_UPLOAD_LOG, {"job_id": job_id}, every=1.0)
 
 
 def _ficha_del_torrent(stdout_text: str) -> dict:

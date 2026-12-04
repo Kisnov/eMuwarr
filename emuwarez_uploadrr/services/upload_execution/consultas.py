@@ -8,7 +8,7 @@ from typing import Any
 
 from ...database import get_setting_canonical, row_to_dict, rows_to_dicts
 from ..upload_states import PREPARATORY_STATUSES
-from ..uploadrr_events import admite_config, admite_eventos, ruta_eventos
+from ..uploadrr_events import supports_config, supports_events, events_path
 from ..uploadrr_contract import (
     RUNTIME_EMU,
     build_uploadrr_emu_command,
@@ -295,11 +295,11 @@ def build_uploadrr_execution_command(job: dict, conn=None, *, solo_cliente: str 
 
         # Los eventos solo si el checkout de Uploadrr los admite (trae su contrato); si no, se lanza como siempre.
         eventos = None
-        if runtime["runtime_type"] == RUNTIME_EMU and job.get("id") and admite_eventos(uploadrr_path):
-            eventos = str(ruta_eventos(job["id"], reenvio=bool(solo_cliente)))
+        if runtime["runtime_type"] == RUNTIME_EMU and job.get("id") and supports_events(uploadrr_path):
+            eventos = str(events_path(job["id"], resend=bool(solo_cliente)))
         # Igual el config de esta subida: sin `--config` se prepara el config.yaml compartido (config.py).
         config = None
-        if runtime["runtime_type"] == RUNTIME_EMU and job.get("id") and admite_config(uploadrr_path):
+        if runtime["runtime_type"] == RUNTIME_EMU and job.get("id") and supports_config(uploadrr_path):
             config = str(ruta_config(job["id"], reenvio=bool(solo_cliente)))
         # La descripción propia: el reenvío a qBittorrent no sube nada, no la necesita.
         descripcion_texto = None if solo_cliente else (job.get("descripcion") or "").strip() or None
