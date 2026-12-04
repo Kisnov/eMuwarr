@@ -102,7 +102,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
 - SQLite settings live in `connect()`: WAL, `synchronous = NORMAL`, a 64 MB `journal_size_limit` and `secure_delete = FAST`
   (the image's Debian `libsqlite3` is built with `SECURE_DELETE`, which zero-fills every freed page into the WAL). Never
   hold a write transaction across a network call: commit first (`tmdb_titles._resolve_title` does).
-- Upload pipeline: `upload_queue._run_queued_job` → `carpeta_subida` links the files into
+- Upload pipeline: `upload_queue._run_queued_job` → `upload_folder` links the files into
   `UPLOADRR_UPLOADS_DIR` (default `/config/Uploadrr/uploads`) → `upload_execution.start_upload_job` →
   Uploadrr subprocess. Uploadrr hands that same folder to qBittorrent as the save path, so qBittorrent
   must see it at the same path. `_enlazar` hardlinks and falls back to a symlink across filesystems; keep the
@@ -154,7 +154,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   such a job whose `tmp/<name>` is gone gets them back in a fresh `meta.json` before launch (Uploadrr skips entries
   that already have a URL), only for the same fingerprint and hosts in the target's `Tracker.hosts_imagen` (a copy of
   its `allowed_imghosts`, empty = any); otherwise Uploadrr makes them again.
-  «Subir también a…» (`services/subir_tambien.py`) creates those jobs for a completed upload to any tracker, to any other
+  «Subir también a…» (`services/also_upload.py`) creates those jobs for a completed upload to any tracker, to any other
   with a key, never its own (`copia_de_job_id`: same file and name or fail, no fingerprints needed for old uploads; a copy
   to eMuwarez gets its language rule at enqueue, since it skips the wizard) after checking qBittorrent has that torrent
   at 100 % with the uploads-folder file as `content_path` (`seeding_qbit.completo_en_qbit`).

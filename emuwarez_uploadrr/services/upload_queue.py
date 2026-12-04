@@ -215,7 +215,7 @@ def _insert_and_start_queued_job(
     `request_title`/`request_url` — la petición que cubre la subida, copiada
     tal cual estaba al encolar (ver _foto_de_la_peticion).
 
-    `lote_id` — la etiqueta del lote o tanda a la que pertenece (ver services/lotes.py); None si es suelta.
+    `lote_id` — la etiqueta del lote o tanda a la que pertenece (ver services/batches.py); None si es suelta.
 
     `anonimo`/`personal_release` — lo elegido a mano en el Resumen del asistente; None deja que lo decidan los
     grupos de Configuración cuando el trabajo quede listo (_marcar_lista).
@@ -223,7 +223,7 @@ def _insert_and_start_queued_job(
     `tracker` — el id del tracker (services/trackers.py) al que va: un trabajo por tracker. Uno en marcha del mismo
     contenido a OTRO tracker no lo impide: este espera a que acabe (_esperar_a_la_anterior) y reutiliza su preparación.
 
-    `copia_de_job_id` — «Subir también a…» (services/subir_tambien.py): la subida completada a otro tracker cuyo fichero
+    `copia_de_job_id` — «Subir también a…» (services/also_upload.py): la subida completada a otro tracker cuyo fichero
     y torrent reutiliza esta. Con él, la preparación no rehace nada: o es el mismo fichero, o falla (_paso_preparar).
 
     `descripcion` — la descripción propia (BBCode) escrita en el Resumen; Uploadrr la añade a la que genera.
@@ -571,7 +571,7 @@ def queue_copia_a_otro_tracker(conn, fuente: dict, tracker: str, *, lote_id: str
     """«Subir también a…»: encola la subida a `tracker` de lo que `fuente` (una subida completada a otro tracker) ya
     sembró, con su mismo fichero de la carpeta de subidas. Fija la propuesta de nombre y los ajustes del pack de
     `fuente` para que salga el mismo nombre; si aun así saliera otro, la preparación falla (_paso_preparar).
-    services/subir_tambien.py comprueba antes que se puede."""
+    services/also_upload.py comprueba antes que se puede."""
     item = row_to_dict(conn.execute("SELECT * FROM library_items WHERE id = ?",
                                     (fuente.get("library_item_id"),)).fetchone())
     if not item:
@@ -1153,27 +1153,27 @@ def _renombrar_si_esta_en_subidas(job_id: int, item_id: int, origen: str | None,
     """Renombra en su sitio un archivo que ya está en la carpeta de subidas (los de
     la biblioteca, nunca). Devuelve la ruta con la que seguir, o None si falló
     (el trabajo ya queda fallido)."""
-    from .carpeta_subida import ENLACES, abarca_la_biblioteca, dentro_de, en_carpeta_de_subidas
+    from .upload_folder import LINKS_LOCK, covers_library, is_within, in_uploads_folder
     from .nomenclature import renombrar_en_subidas
     from .upload_execution import append_upload_log
     from .uploadrr_contract import get_allowed_roots
     from ..database import get_json_state
     from .upload_execution.ciclo_de_vida import ENLACES_SEMBRADOS_SIN_FILA
-    if not origen or not en_carpeta_de_subidas(origen):
+    if not origen or not in_uploads_folder(origen):
         return origen
     # Con la carpeta de subidas abarcando la biblioteca, «en la carpeta de subidas» puede ser el original.
-    amplia = abarca_la_biblioteca(get_allowed_roots(conn))
+    amplia = covers_library(get_allowed_roots(conn))
     if amplia:
         _fail(job_id, amplia)
         return None
     if os.path.basename(origen) == nombre:
         return origen
     destino = os.path.join(os.path.dirname(origen), nombre)
-    with ENLACES:
+    with LINKS_LOCK:
         # Si otra subida siembra desde ahí, renombrarlo le quita el fichero a qBittorrent.
         otra = _subida_que_lo_usa(conn, origen, job_id)
         # O una ya borrada cuyo enlace otra subida compartía (enlaces_sembrados_sin_fila), suelto o su pack.
-        borrada = otra is None and any(dentro_de(origen, ruta) for ruta in
+        borrada = otra is None and any(is_within(origen, ruta) for ruta in
                                        get_json_state(conn, ENLACES_SEMBRADOS_SIN_FILA) or [])
         r = None if otra is not None or borrada else renombrar_en_subidas(item_id, origen, destino, conn=conn, **kw)
     if r is None:
@@ -1220,8 +1220,8 @@ def _destino_sin_dueno(conn, destino: str, job_id: int, origenes: list[str]) -> 
 
 def _motivo_para_no_tocar(origen: str, conn) -> str | None:
     """None si se puede escribir en el original; si no, por qué no."""
-    from .carpeta_subida import motivo_para_no_editar
-    motivo = motivo_para_no_editar(origen, conn)
+    from .upload_folder import reason_not_to_edit
+    motivo = reason_not_to_edit(origen, conn)
     if motivo:
         return motivo
     if not (os.access(origen, os.W_OK) and os.access(os.path.dirname(origen), os.W_OK)):
@@ -1247,7 +1247,7 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
     Devuelve {metodo, original_editado, pistas (ordered_tracks o None), omitida}.
     Lanza NoSePudoPreparar si falla la edición de las pistas del original.
     """
-    from .carpeta_subida import NoSePudoPreparar, clonar, enlace_simple
+    from .upload_folder import CouldNotPrepare, clone, plain_link
     from .mkv_remux import (apply_remux, build_remux_plan, idiomas_elegidos, toca_el_fichero,
                             REMUX_CONFIRMATION_TOKEN)
     from .mkv_title import (apply_internal_title_update, preview_internal_title_update,
@@ -1271,7 +1271,7 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
 
     def fin(hecho: list[str], editado: bool, pistas, omitida, metodo: str | None = None) -> dict:
         if metodo is None:
-            metodo = "sin enlace: ya está en la carpeta de subidas" if en_su_sitio else enlace_simple(origen, destino)
+            metodo = "sin enlace: ya está en la carpeta de subidas" if en_su_sitio else plain_link(origen, destino)
         hecho = [*hecho, metodo] if metodo != "reflink" else hecho
         if not editado:
             hecho.append("el original no se ha tocado")
@@ -1301,8 +1301,8 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
         r = apply_remux(item_id, apply=True, dry_run=False, confirmation=REMUX_CONFIRMATION_TOKEN,
                         overrides=overrides, conn=conn, on_progress=on_progress, ruta=origen)
         if r.get("status") != "applied":
-            raise NoSePudoPreparar(f"«{nombre}»: no se pudieron reordenar/renombrar las pistas: "
-                                   + ("; ".join(r.get("errors") or []) or r.get("status") or ""))
+            raise CouldNotPrepare(f"«{nombre}»: no se pudieron reordenar/renombrar las pistas: "
+                                  + ("; ".join(r.get("errors") or []) or r.get("status") or ""))
         editado = bool(r.get("escrito"))
         pistas = r.get("ordered_tracks") or pistas
         pistas_en_copia = False
@@ -1340,7 +1340,7 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
         return sin_copia(f"el original {motivo}, y el ajuste «No hacer nunca copias reflink» está activado",
                          "sin reflink por el ajuste")
     try:
-        clonar(origen, destino)
+        clone(origen, destino)
     except OSError as e:
         return sin_copia(f"sin reflink en este sistema de ficheros ({e.strerror or e})", "sin reflink")
 
@@ -1692,7 +1692,7 @@ def _paso_preparar(t: _Trabajo) -> bool:
     un pack, además, torf nombra el torrent con la carpeta."""
     from .upload_execution import append_upload_log, update_phase_progress
     from .mkv_remux import modo_pistas, toca_el_fichero
-    from .carpeta_subida import ENLACES, RAIZ_SUBIDAS, preparar_carpeta_de_pack, preparar_fichero_suelto
+    from .upload_folder import LINKS_LOCK, UPLOADS_ROOT, prepare_pack_folder, prepare_single_file
     from .nomenclature import marcar_nombre_aplicado
 
     job_id, conn, ficheros, is_season = t.job_id, t.conn, t.ficheros, t.is_season
@@ -1711,9 +1711,9 @@ def _paso_preparar(t: _Trabajo) -> bool:
     if is_season:
         from .season_pack import _sanitize_pack_folder_name
         carpeta_pack = _sanitize_pack_folder_name(t.plan_pack.get("season_pack_title") or "")
-        t.destino_uploadrr = os.path.join(RAIZ_SUBIDAS, carpeta_pack)
+        t.destino_uploadrr = os.path.join(UPLOADS_ROOT, carpeta_pack)
     else:
-        t.destino_uploadrr = os.path.join(RAIZ_SUBIDAS, ficheros[0][2])
+        t.destino_uploadrr = os.path.join(UPLOADS_ROOT, ficheros[0][2])
     copia_de = t.job.get("copia_de_job_id")
     if copia_de:
         # «Subir también a…»: el fichero y el nombre de la subida de origen, aunque la nomenclatura haya cambiado luego.
@@ -1729,7 +1729,7 @@ def _paso_preparar(t: _Trabajo) -> bool:
                          (fuente["nomenclature_snapshot_json"], job_id))
             conn.commit()
     # La ruta se apunta ANTES de crearla: así un borrado de otra subida la ve en uso.
-    with ENLACES:
+    with LINKS_LOCK:
         otra = _subida_que_lo_usa(conn, t.destino_uploadrr, job_id)
         # La misma subida a otro tracker: se comparte su fichero en vez de rehacerlo.
         de_otro_tracker = _preparada_para_otro_tracker(conn, t.destino_uploadrr, t) if otra is not None else None
@@ -1785,7 +1785,7 @@ def _paso_preparar(t: _Trabajo) -> bool:
                 stream="system", conn=conn,
             )
             if sin_dueno:  # reutilizarlo sin rehacerlo sí vale: ahora es de esta subida
-                with ENLACES:
+                with LINKS_LOCK:
                     conn.execute("UPDATE upload_jobs SET prepared_path = ?, updated_at = ? WHERE id = ?",
                                  (t.destino_uploadrr, _now_iso(), job_id))
                     conn.commit()
@@ -1796,7 +1796,7 @@ def _paso_preparar(t: _Trabajo) -> bool:
     if sin_dueno:
         _fail(job_id, f"«{os.path.basename(t.destino_uploadrr)}» ya existe en la carpeta de subidas y puede estar "
                       "sembrándose (de una subida que se borró de la lista, por ejemplo): no se rehace para no romper "
-                      f"ese torrent. Si qBittorrent ya no lo siembra, bórralo a mano de {RAIZ_SUBIDAS} y vuelve a "
+                      f"ese torrent. Si qBittorrent ya no lo siembra, bórralo a mano de {UPLOADS_ROOT} y vuelve a "
                       "intentarlo; si lo siembra, no se puede preparar otra subida de este contenido mientras siga ahí.")
         return False
 
@@ -1820,11 +1820,11 @@ def _paso_preparar(t: _Trabajo) -> bool:
         return r["metodo"]
 
     if is_season:
-        preparada = preparar_carpeta_de_pack(carpeta_pack, [(f, n) for _i, f, n in ficheros],
-                                             preparar=preparar)
+        preparada = prepare_pack_folder(carpeta_pack, [(f, n) for _i, f, n in ficheros],
+                                        prepare=preparar)
         t.que = f"{preparada.get('cuantos', 0)} capítulo(s)"
     else:
-        preparada = preparar_fichero_suelto(ficheros[0][1], ficheros[0][2], preparar=preparar)
+        preparada = prepare_single_file(ficheros[0][1], ficheros[0][2], prepare=preparar)
         t.que = "el archivo"
     if preparada["status"] != "ready":
         _fail(job_id, "No se pudo preparar la subida en la carpeta de subidas: "

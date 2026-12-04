@@ -179,8 +179,8 @@ async def _lifespan(app: FastAPI):
     # así existe antes de la primera subida en vez de aparecer a mitad, y la
     # comprobación del asistente puede probar el enlace sin crearla ella.
     try:
-        from emuwarez_uploadrr.services.carpeta_subida import asegurar_raiz
-        asegurar_raiz()
+        from emuwarez_uploadrr.services.upload_folder import ensure_root
+        ensure_root()
     except Exception:
         logging.getLogger("emuwarez.web").warning(
             "No se pudo preparar la carpeta de subidas", exc_info=True)

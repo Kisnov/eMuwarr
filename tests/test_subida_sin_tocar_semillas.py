@@ -102,10 +102,10 @@ def _mkv_info(p) -> dict:
 @pytest.fixture
 def entorno(isolated_db, tmp_path, monkeypatch):
     from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services import carpeta_subida, uploadrr_contract
+    from emuwarez_uploadrr.services import upload_folder, uploadrr_contract
     from emuwarez_uploadrr.services.settings import set_setting
 
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", str(tmp_path / "uploads"))
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path)])
     (tmp_path / "U").mkdir()
     (tmp_path / "U" / "upload.py").write_text("")
@@ -124,13 +124,13 @@ def _modo(entorno, modo: str) -> None:
 
 
 def _reflink(como: str):
-    """Sustituto de carpeta_subida.clonar: "copia" hace de reflink (inodo
+    """Sustituto de upload_folder.clone: "copia" hace de reflink (inodo
     propio, mismos bytes) y "no" falla como en ext4/tmpfs."""
-    def clonar(origen, destino):
+    def clone(origen, destino):
         if como == "no":
             raise OSError(errno.EOPNOTSUPP, "Operation not supported")
         shutil.copyfile(origen, destino)
-    return clonar
+    return clone
 
 
 def _pelicula(entorno, mkv_base, *, carpeta: Path, nombre="Peli (2024) WEBDL-1080p.mkv", semilla=True):
@@ -200,8 +200,8 @@ def _subir(entorno, item_id: int, proposal_id: int | None = None, **columnas) ->
 # ---------------------------------------------------------------------------
 
 def test_compartido_con_reflink_edita_solo_la_copia(entorno, mkv_base, monkeypatch):
-    from emuwarez_uploadrr.services import carpeta_subida
-    monkeypatch.setattr(carpeta_subida, "clonar", _reflink("copia"))
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "clone", _reflink("copia"))
     _modo(entorno, "solo_renombrar")
     peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
     antes = _sha(peli["f"])
@@ -226,8 +226,8 @@ def test_compartido_con_reflink_edita_solo_la_copia(entorno, mkv_base, monkeypat
 
 
 def test_compartido_sin_reflink_se_enlaza_tal_cual_y_lo_dice(entorno, mkv_base, monkeypatch):
-    from emuwarez_uploadrr.services import carpeta_subida
-    monkeypatch.setattr(carpeta_subida, "clonar", _reflink("no"))
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "clone", _reflink("no"))
     _modo(entorno, "solo_renombrar")
     peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
     antes = _sha(peli["f"])
@@ -251,10 +251,10 @@ def _sin_copias_reflink(entorno, activado: bool) -> None:
 
 def test_con_el_ajuste_apagado_se_sigue_copiando_por_reflink(entorno, mkv_base, monkeypatch):
     """Escrito a "false" es lo mismo que sin escribir: la copia por reflink de siempre."""
-    from emuwarez_uploadrr.services import carpeta_subida
+    from emuwarez_uploadrr.services import upload_folder
     clones = []
     copia = _reflink("copia")
-    monkeypatch.setattr(carpeta_subida, "clonar", lambda o, d: (clones.append(d), copia(o, d)))
+    monkeypatch.setattr(upload_folder, "clone", lambda o, d: (clones.append(d), copia(o, d)))
     _modo(entorno, "solo_renombrar")
     _sin_copias_reflink(entorno, False)
     peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
@@ -273,9 +273,9 @@ def test_con_el_ajuste_apagado_se_sigue_copiando_por_reflink(entorno, mkv_base, 
 def test_con_el_ajuste_encendido_nunca_se_copia_y_se_enlaza_tal_cual(entorno, mkv_base, monkeypatch):
     """Aunque el reflink funcione, el ajuste lo prohíbe: se omiten las ediciones,
     va un enlace duro y el aviso dice que es por el ajuste."""
-    from emuwarez_uploadrr.services import carpeta_subida
+    from emuwarez_uploadrr.services import upload_folder
     clones = []
-    monkeypatch.setattr(carpeta_subida, "clonar", lambda o, d: clones.append(d))
+    monkeypatch.setattr(upload_folder, "clone", lambda o, d: clones.append(d))
     _modo(entorno, "solo_renombrar")
     _sin_copias_reflink(entorno, True)
     peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
@@ -298,8 +298,8 @@ def test_con_el_ajuste_encendido_nunca_se_copia_y_se_enlaza_tal_cual(entorno, mk
 
 def test_con_el_ajuste_encendido_lo_no_compartido_se_edita_en_su_sitio(entorno, mkv_base, monkeypatch):
     """El ajuste solo quita la copia: un archivo con un solo enlace se edita como siempre."""
-    from emuwarez_uploadrr.services import carpeta_subida
-    monkeypatch.setattr(carpeta_subida, "clonar", _reflink("copia"))
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "clone", _reflink("copia"))
     _modo(entorno, "solo_renombrar")
     _sin_copias_reflink(entorno, True)
     peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
@@ -316,12 +316,12 @@ def test_con_el_ajuste_encendido_lo_no_compartido_se_edita_en_su_sitio(entorno, 
 def test_compartido_con_reflink_de_verdad_o_sin_el(entorno, mkv_base):
     """Sin sustitutos: en btrfs/XFS sale una copia por reflink; en el overlay o
     tmpfs del contenedor, un enlace duro con el aviso. El original, igual siempre."""
-    from emuwarez_uploadrr.services.carpeta_subida import clonar
+    from emuwarez_uploadrr.services.upload_folder import clone
     _modo(entorno, "solo_renombrar")
     peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
     antes = _sha(peli["f"])
     try:
-        clonar(str(peli["f"]), str(entorno["tmp"] / "prueba.mkv"))
+        clone(str(peli["f"]), str(entorno["tmp"] / "prueba.mkv"))
         hay_reflink = True
     except OSError:
         hay_reflink = False
@@ -343,8 +343,8 @@ def test_compartido_con_reflink_de_verdad_o_sin_el(entorno, mkv_base):
 def test_compartido_no_se_reordena(entorno, mkv_base, monkeypatch):
     """Reordenar reescribe el fichero entero: ni en el original compartido ni
     con una copia completa."""
-    from emuwarez_uploadrr.services import carpeta_subida
-    monkeypatch.setattr(carpeta_subida, "clonar", _reflink("copia"))
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "clone", _reflink("copia"))
     _modo(entorno, "reordenar_y_renombrar")
     peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
     antes = _sha(peli["f"])
@@ -361,8 +361,8 @@ def test_compartido_no_se_reordena(entorno, mkv_base, monkeypatch):
 
 
 def test_si_falla_la_edicion_de_la_copia_se_borra_y_se_enlaza(entorno, mkv_base, monkeypatch):
-    from emuwarez_uploadrr.services import carpeta_subida, mkv_title
-    monkeypatch.setattr(carpeta_subida, "clonar", _reflink("copia"))
+    from emuwarez_uploadrr.services import upload_folder, mkv_title
+    monkeypatch.setattr(upload_folder, "clone", _reflink("copia"))
     monkeypatch.setattr(mkv_title, "apply_internal_title_update",
                         lambda *a, **k: {"status": "error", "errors": ["Error: disco lleno"]})
     _modo(entorno, "solo_renombrar")
@@ -385,8 +385,8 @@ def test_si_falla_la_edicion_de_la_copia_se_borra_y_se_enlaza(entorno, mkv_base,
 def test_sin_compartir_pistas_y_titulo_en_el_original_y_un_enlace_duro(entorno, mkv_base, monkeypatch):
     """Con un solo enlace todo se edita en el sitio (Jellyfin no lee el título) y
     a subidas va un enlace duro: no hace falta copia. El nombre no cambia."""
-    from emuwarez_uploadrr.services import carpeta_subida
-    monkeypatch.setattr(carpeta_subida, "clonar", _reflink("no"))
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "clone", _reflink("no"))
     _modo(entorno, "solo_renombrar")
     peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
     inodo = peli["f"].stat().st_ino
@@ -408,8 +408,8 @@ def test_sin_compartir_pistas_y_titulo_en_el_original_y_un_enlace_duro(entorno, 
 
 
 def test_sin_compartir_se_reordena_y_se_barren_los_restos(entorno, mkv_base, monkeypatch):
-    from emuwarez_uploadrr.services import carpeta_subida
-    monkeypatch.setattr(carpeta_subida, "clonar", _reflink("copia"))
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "clone", _reflink("copia"))
     _modo(entorno, "reordenar_y_renombrar")
     peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
     carpeta = peli["f"].parent
@@ -467,8 +467,8 @@ def test_ninguno_no_toca_ni_las_pistas_ni_el_titulo(entorno, mkv_base):
 
 
 def test_reintentar_no_suma_enlaces_ni_copias(entorno, mkv_base, monkeypatch):
-    from emuwarez_uploadrr.services import carpeta_subida
-    monkeypatch.setattr(carpeta_subida, "clonar", _reflink("no"))
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "clone", _reflink("no"))
     _modo(entorno, "solo_renombrar")
     peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
     antes = _sha(peli["f"])
@@ -485,9 +485,9 @@ def test_reintentar_no_suma_enlaces_ni_copias(entorno, mkv_base, monkeypatch):
 
 
 def test_borrar_la_subida_solo_quita_lo_de_la_carpeta_de_subidas(entorno, mkv_base, monkeypatch):
-    from emuwarez_uploadrr.services import carpeta_subida
+    from emuwarez_uploadrr.services import upload_folder
     from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
-    monkeypatch.setattr(carpeta_subida, "clonar", _reflink("copia"))
+    monkeypatch.setattr(upload_folder, "clone", _reflink("copia"))
     _modo(entorno, "solo_renombrar")
     peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
     antes = _sha(peli["f"])
@@ -506,8 +506,8 @@ def test_borrar_la_subida_solo_quita_lo_de_la_carpeta_de_subidas(entorno, mkv_ba
 # ---------------------------------------------------------------------------
 
 def test_en_la_carpeta_de_subidas_se_renombra_y_se_titula_en_su_sitio(entorno, mkv_base, monkeypatch):
-    from emuwarez_uploadrr.services import carpeta_subida
-    monkeypatch.setattr(carpeta_subida, "clonar", _reflink("no"))
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "clone", _reflink("no"))
     _modo(entorno, "solo_renombrar")
     peli = _pelicula(entorno, mkv_base, carpeta=entorno["uploads"] / "Peli (2024)", semilla=False)
     inodo = peli["f"].stat().st_ino
@@ -531,9 +531,9 @@ def test_no_se_renombra_un_capitulo_del_pack_que_sembraba_una_subida_borrada(ent
                                                                             apuntada):
     """Sin fila, el rastro es enlaces_sembrados_sin_fila (la borrada lo compartía con otra subida)."""
     from emuwarez_uploadrr.database import set_json_state
-    from emuwarez_uploadrr.services import carpeta_subida
+    from emuwarez_uploadrr.services import upload_folder
     from emuwarez_uploadrr.services.upload_execution.ciclo_de_vida import ENLACES_SEMBRADOS_SIN_FILA
-    monkeypatch.setattr(carpeta_subida, "clonar", _reflink("no"))
+    monkeypatch.setattr(upload_folder, "clone", _reflink("no"))
     _modo(entorno, "ninguno")
     pack = entorno["uploads"] / "Serie S01 2020 1080p WEB-DL"
     peli = _pelicula(entorno, mkv_base, carpeta=pack, nombre="Serie.S01E01.mkv", semilla=False)
@@ -549,8 +549,8 @@ def test_no_se_renombra_un_capitulo_del_pack_que_sembraba_una_subida_borrada(ent
 
 def test_con_la_carpeta_de_subidas_abarcando_la_biblioteca_no_se_renombra_ni_se_prepara(entorno, mkv_base, monkeypatch):
     """UPLOADRR_UPLOADS_DIR=/data: todo el original de Radarr contaba como «en la carpeta de subidas» y se renombraba."""
-    from emuwarez_uploadrr.services import carpeta_subida
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", str(entorno["tmp"]))     # the whole allowed root
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(entorno["tmp"]))     # the whole allowed root
     _modo(entorno, "ninguno")
     peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
 
@@ -564,8 +564,8 @@ def test_con_la_carpeta_de_subidas_abarcando_la_biblioteca_no_se_renombra_ni_se_
 
 def test_no_se_renombra_un_capitulo_de_un_pack_que_siembra_otra_subida(entorno, mkv_base, monkeypatch):
     """La subida del pack apunta a su carpeta, no al fichero: renombrarlo se lo quitaba al torrent del pack."""
-    from emuwarez_uploadrr.services import carpeta_subida
-    monkeypatch.setattr(carpeta_subida, "clonar", _reflink("no"))
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "clone", _reflink("no"))
     _modo(entorno, "ninguno")
     pack = entorno["uploads"] / "Serie S01 2020 1080p WEB-DL"
     peli = _pelicula(entorno, mkv_base, carpeta=pack, nombre="Serie.S01E01.mkv", semilla=False)
@@ -623,9 +623,9 @@ def _temporada(entorno, mkv_base) -> dict:
 @pytest.mark.parametrize("reflink", ["copia", "no"])
 def test_un_pack_de_la_biblioteca_va_a_su_carpeta_con_los_nombres_de_emuwarez(entorno, mkv_base, monkeypatch,
                                                                               reflink):
-    from emuwarez_uploadrr.services import carpeta_subida
+    from emuwarez_uploadrr.services import upload_folder
     from emuwarez_uploadrr.services.season_pack import _sanitize_pack_folder_name, build_season_pack_plan
-    monkeypatch.setattr(carpeta_subida, "clonar", _reflink(reflink))
+    monkeypatch.setattr(upload_folder, "clone", _reflink(reflink))
     _modo(entorno, "solo_renombrar")
     pack = _temporada(entorno, mkv_base)
 
@@ -660,8 +660,8 @@ def test_un_pack_de_la_biblioteca_va_a_su_carpeta_con_los_nombres_de_emuwarez(en
 
 def test_tras_borrar_el_pack_completado_no_se_rehace_su_carpeta(entorno, mkv_base, monkeypatch):
     """La carpeta del pack entera se borraba (rmtree) y se rehacía, con el torrent viejo aún sembrando de ella."""
-    from emuwarez_uploadrr.services import carpeta_subida
-    monkeypatch.setattr(carpeta_subida, "clonar", _reflink("no"))
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "clone", _reflink("no"))
     _modo(entorno, "ninguno")
     pack = _temporada(entorno, mkv_base)
     primera = _subir(entorno, pack["id"])
@@ -705,10 +705,10 @@ def test_el_reintento_de_la_fallida_que_compartia_el_fichero_de_una_borrada(ento
     """A eMuwarez completada (borrada de la lista) y a N.O.B.S fallida con el mismo fichero: queda en
     enlaces_sembrados_sin_fila. Reintentar la de N.O.B.S reutilizando lo preparado vale; rehacerlo, no."""
     from emuwarez_uploadrr.database import get_json_state
-    from emuwarez_uploadrr.services import carpeta_subida
+    from emuwarez_uploadrr.services import upload_folder
     from emuwarez_uploadrr.services.settings import set_setting
     from emuwarez_uploadrr.services.upload_execution.ciclo_de_vida import ENLACES_SEMBRADOS_SIN_FILA
-    monkeypatch.setattr(carpeta_subida, "clonar", _reflink("no"))
+    monkeypatch.setattr(upload_folder, "clone", _reflink("no"))
     _modo(entorno, "ninguno")
     conn = entorno["conn"]
     set_setting(conn, "nobs.api_key", "c")
@@ -742,8 +742,8 @@ def test_el_reintento_de_la_fallida_que_compartia_el_fichero_de_una_borrada(ento
 
 def test_un_reintento_tras_un_fallo_rehace_lo_que_dejo_su_intento(entorno, mkv_base, monkeypatch):
     """Lo que dejó una subida fallida con su fila sí se rehace: es suyo y nadie lo siembra."""
-    from emuwarez_uploadrr.services import carpeta_subida
-    monkeypatch.setattr(carpeta_subida, "clonar", _reflink("no"))
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "clone", _reflink("no"))
     _modo(entorno, "ninguno")
     pack = _temporada(entorno, mkv_base)
     primera = _subir(entorno, pack["id"])
@@ -760,9 +760,9 @@ def test_no_se_rehace_el_enlace_que_siembra_otra_subida(entorno, mkv_base, monke
     """Quitar ese enlace dejaba el original con un solo enlace: se editaba en el
     sitio y se volvía a enlazar con el mismo nombre, y el torrent sembrado leía
     otros bytes."""
-    from emuwarez_uploadrr.services import carpeta_subida
+    from emuwarez_uploadrr.services import upload_folder
     from emuwarez_uploadrr.services.upload_execution import QBIT_AÑADIDO, append_upload_log
-    monkeypatch.setattr(carpeta_subida, "clonar", _reflink("no"))
+    monkeypatch.setattr(upload_folder, "clone", _reflink("no"))
     _modo(entorno, "ninguno")
     peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
     primera = _subir(entorno, peli["id"], peli["proposal_id"])
@@ -786,7 +786,7 @@ def test_no_se_rehace_el_enlace_que_siembra_otra_subida(entorno, mkv_base, monke
 
 
 def _simbolico(origen, destino):
-    """carpeta_subida._enlazar con la carpeta de subidas en otro disco: EXDEV y un enlace simbólico de verdad."""
+    """upload_folder._link con la carpeta de subidas en otro disco: EXDEV y un enlace simbólico de verdad."""
     os.symlink(origen, destino)
     return "simbólico"
 
@@ -794,9 +794,9 @@ def _simbolico(origen, destino):
 def test_con_enlace_simbolico_el_original_que_siembra_otra_subida_no_se_edita(entorno, mkv_base, monkeypatch):
     """Un enlace simbólico no suma a st_nlink: el original parecía no compartido y la segunda subida, con otro
     nombre, lo editaba en su sitio mientras la primera lo sembraba a través del enlace."""
-    from emuwarez_uploadrr.services import carpeta_subida
-    monkeypatch.setattr(carpeta_subida, "_enlazar", _simbolico)
-    monkeypatch.setattr(carpeta_subida, "clonar", _reflink("no"))     # no reflink across disks
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "_link", _simbolico)
+    monkeypatch.setattr(upload_folder, "clone", _reflink("no"))     # no reflink across disks
     _modo(entorno, "solo_renombrar")
     peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
     conn = entorno["conn"]
@@ -826,8 +826,8 @@ def _borrar(entorno, job_id: int) -> None:
 def test_tras_borrar_la_subida_completada_no_se_rehace_el_fichero_que_aun_siembra(entorno, mkv_base, monkeypatch):
     """Borrar la fila deja el enlace (qBittorrent lo siembra) sin nadie que lo explique: una subida nueva lo borraba,
     editaba el original, que ya volvía a tener un solo enlace, y lo enlazaba otra vez."""
-    from emuwarez_uploadrr.services import carpeta_subida
-    monkeypatch.setattr(carpeta_subida, "clonar", _reflink("no"))
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "clone", _reflink("no"))
     _modo(entorno, "ninguno")
     peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
     primera = _subir(entorno, peli["id"], peli["proposal_id"])
@@ -900,11 +900,11 @@ def test_una_ruta_registrada_que_no_se_puede_consultar_veta_la_edicion(entorno, 
 
 def test_un_capitulo_del_pack_sembrado_sin_fila_se_reconoce_por_componentes(entorno):
     """«uploads/./Pack/E01» es del pack «uploads/Pack»; «uploads/Pack2/E01», no."""
-    from emuwarez_uploadrr.services.carpeta_subida import dentro_de
+    from emuwarez_uploadrr.services.upload_folder import is_within
     raiz = str(entorno["uploads"])
-    assert dentro_de(f"{raiz}/./Pack/E01.mkv", f"{raiz}/Pack")
-    assert dentro_de(f"{raiz}/Pack", f"{raiz}/Pack/")
-    assert not dentro_de(f"{raiz}/Pack2/E01.mkv", f"{raiz}/Pack")
+    assert is_within(f"{raiz}/./Pack/E01.mkv", f"{raiz}/Pack")
+    assert is_within(f"{raiz}/Pack", f"{raiz}/Pack/")
+    assert not is_within(f"{raiz}/Pack2/E01.mkv", f"{raiz}/Pack")
     conn = entorno["conn"]
     conn.execute("INSERT INTO upload_jobs (library_item_id, status, stage, title, path, source_path, prepared_path, "
                  "created_at, updated_at) VALUES (NULL, 'completed', 'completed', 'X', '', '', ?, 'x', 'x')",
@@ -916,10 +916,10 @@ def test_un_capitulo_del_pack_sembrado_sin_fila_se_reconoce_por_componentes(ento
 
 def test_sin_poder_probar_el_enlace_el_original_no_se_edita(entorno, mkv_base, monkeypatch):
     """Con la carpeta de subidas sin poder crearse no se sabe si un enlace simbólico de antes lo siembra."""
-    from emuwarez_uploadrr.services import carpeta_subida
+    from emuwarez_uploadrr.services import upload_folder
     fichero = entorno["tmp"] / "no-es-carpeta"
     fichero.write_text("x")
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", str(fichero / "uploads"))   # can't be created
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(fichero / "uploads"))   # can't be created
     _modo(entorno, "solo_renombrar")
     peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
     assert peli["f"].stat().st_nlink == 1
@@ -976,8 +976,8 @@ def test_un_archivo_que_no_es_mkv_se_enlaza_sin_tocar(entorno, mkv_base, monkeyp
 
 
 def test_sin_poder_leer_las_pistas_no_se_tocan(entorno, mkv_base, monkeypatch):
-    from emuwarez_uploadrr.services import carpeta_subida, mkv_remux
-    monkeypatch.setattr(carpeta_subida, "clonar", _reflink("no"))
+    from emuwarez_uploadrr.services import upload_folder, mkv_remux
+    monkeypatch.setattr(upload_folder, "clone", _reflink("no"))
     monkeypatch.setattr(mkv_remux, "check_mkvmerge_available", lambda: {"available": False, "path": None})
     _modo(entorno, "solo_renombrar")
     peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
@@ -1005,8 +1005,8 @@ def test_si_falla_la_edicion_del_original_la_subida_falla(entorno, mkv_base, mon
 
 
 def test_si_fallan_las_pistas_de_la_copia_se_borra_y_se_enlaza(entorno, mkv_base, monkeypatch):
-    from emuwarez_uploadrr.services import carpeta_subida, mkv_remux
-    monkeypatch.setattr(carpeta_subida, "clonar", _reflink("copia"))
+    from emuwarez_uploadrr.services import upload_folder, mkv_remux
+    monkeypatch.setattr(upload_folder, "clone", _reflink("copia"))
     monkeypatch.setattr(mkv_remux, "apply_remux", lambda *a, **k: {"status": "error", "errors": ["boom"]})
     _modo(entorno, "solo_renombrar")
     peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
@@ -1023,8 +1023,8 @@ def test_si_fallan_las_pistas_de_la_copia_se_borra_y_se_enlaza(entorno, mkv_base
 
 def test_ya_en_su_sitio_y_compartido_no_se_copia_encima(entorno, mkv_base, monkeypatch):
     """En la raíz de subidas y con su nombre final: no hay dónde poner una copia."""
-    from emuwarez_uploadrr.services import carpeta_subida
-    monkeypatch.setattr(carpeta_subida, "clonar", _reflink("copia"))
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "clone", _reflink("copia"))
     _modo(entorno, "solo_renombrar")
     peli = _pelicula(entorno, mkv_base, carpeta=entorno["uploads"], nombre=f"{PROPUESTO}.mkv")
     antes = _sha(peli["f"])

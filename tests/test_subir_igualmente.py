@@ -11,7 +11,7 @@ from emuwarez_uploadrr.services.upload_execution import build_uploadrr_execution
 from emuwarez_uploadrr.services.uploadrr_events import duplicate_candidates
 from tests.test_uploadrr_events import INICIO_G, _crear_job, _lanzar, _mensajes, _poner_ajustes, _terminal, ev, fase
 from tests.test_subida_por_tracker import _fila, _peli, _trabajo, db_conn  # noqa: F401 (fixture)
-from tests.test_subir_tambien import sin_hilos  # noqa: F401 (fixture)
+from tests.test_also_upload import sin_hilos  # noqa: F401 (fixture)
 
 _FIXTURES_COMPARTIDAS = (db_conn, sin_hilos)
 
