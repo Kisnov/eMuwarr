@@ -26,7 +26,7 @@ SCREENS:
 TRACKERS:
   default_trackers: EMU
   BLU:
-    useAPI: false
+    useAPI: true
     api_key: BLU_FALSA
   EMU:
     api_key: 'EMU_NUEVA'
