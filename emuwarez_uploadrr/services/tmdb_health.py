@@ -12,6 +12,7 @@ import threading
 from datetime import datetime, timedelta, timezone
 
 from ..database import get_json_state, get_setting_canonical, set_json_state
+from ..i18n import language
 from .integration_tests import test_tmdb_connection
 
 STATE_KEY = "tmdb.salud"
@@ -23,7 +24,9 @@ _PROBING = threading.Lock()
 
 def tmdb_error(conn: sqlite3.Connection) -> str | None:
     """El fallo de la última prueba de TMDb, o None si respondió."""
-    fingerprint = hashlib.sha256((get_setting_canonical(conn, "tmdb.api_key") or "").strip().encode()).hexdigest()
+    # The saved message is in the language it was probed in, so a language change probes again.
+    key = (get_setting_canonical(conn, "tmdb.api_key") or "").strip()
+    fingerprint = hashlib.sha256(f"{language()}:{key}".encode()).hexdigest()
     with _PROBING:
         saved = get_json_state(conn, STATE_KEY) or {}
         if saved.get("huella") != fingerprint or _expired(saved):

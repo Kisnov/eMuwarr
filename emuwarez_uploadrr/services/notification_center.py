@@ -15,6 +15,7 @@ import logging
 import sqlite3
 from typing import Optional
 
+from ..i18n import N_, t
 from .settings import get_setting_canonical, get_setting_raw, leer_ajuste
 from .notifications import send_discord, send_telegram
 from .events import EVENT_NOTIFICATION, publish
@@ -22,8 +23,8 @@ from .events import EVENT_NOTIFICATION, publish
 _log = logging.getLogger("emuwarez.notifications")
 
 # --- Event catalog -----------------------------------------------------------
-# code -> human label (shown in the Settings checkbox matrix and used as the
-# default enabled set).
+# code -> human label (shown in the Settings checkbox matrix and used as the default enabled set). Spanish here,
+# marked with N_(): web/api/settings.py translates it when it sends the list.
 #
 # La matriz de Ajustes se pinta con lo que devuelve esta tabla
 # (`notify_event_types` en la respuesta de ajustes), así que añadir un evento
@@ -35,23 +36,23 @@ _log = logging.getLogger("emuwarez.notifications")
 # dejó de existir cuando los tipos pasaron a venir del backend, y el
 # comentario mandaba mantener algo que no se puede encontrar.)
 EVENT_TYPES: dict[str, str] = {
-    "request_published": "Petición publicada",
-    "upload_completed": "Subida completada",
-    "upload_failed": "Subida fallida",
+    "request_published": N_("Petición publicada"),
+    "upload_completed": N_("Subida completada"),
+    "upload_failed": N_("Subida fallida"),
     # Solo con «Una por lote» (Ajustes → Notificaciones): sustituye a las dos de arriba en las subidas de un lote.
-    "upload_batch_done": "Lote de subidas terminado",
-    "request_match_found": "Contenido compatible",
-    "request_new_ready": "Petición nueva lista para subir",
-    "content_missing_new": "Contenido nuevo faltante",
-    "content_unique_changed": "Nuevo contenido único",
-    "version_available": "Versión nueva disponible",
+    "upload_batch_done": N_("Lote de subidas terminado"),
+    "request_match_found": N_("Contenido compatible"),
+    "request_new_ready": N_("Petición nueva lista para subir"),
+    "content_missing_new": N_("Contenido nuevo faltante"),
+    "content_unique_changed": N_("Nuevo contenido único"),
+    "version_available": N_("Versión nueva disponible"),
     # El asistente terminó de comprobar una subida mientras se miraba otra sección (avisar_subida_preparada).
-    "upload_prepared": "Subida preparada en el asistente",
+    "upload_prepared": N_("Subida preparada en el asistente"),
     # services/account_alerts.py: lo que cambia en tu cuenta de eMuwarez entre una lectura del perfil y la siguiente.
-    "cuenta_hr_nuevo": "H&R nuevo en eMuwarez",
-    "cuenta_grupo_cambia": "Cambio de grupo en eMuwarez",
-    "cuenta_buffer_negativo": "Buffer negativo en eMuwarez",
-    "cuenta_seeding_baja": "Bajón de seeding en eMuwarez",
+    "cuenta_hr_nuevo": N_("H&R nuevo en eMuwarez"),
+    "cuenta_grupo_cambia": N_("Cambio de grupo en eMuwarez"),
+    "cuenta_buffer_negativo": N_("Buffer negativo en eMuwarez"),
+    "cuenta_seeding_baja": N_("Bajón de seeding en eMuwarez"),
 }
 
 # Eventos que NO se mandan a Discord/Telegram salvo que se pidan a mano.
@@ -260,21 +261,23 @@ def avisar_subida_preparada(
     resultado que contar."""
     if incompleta:
         return emit(
-            conn, "upload_prepared", "Subida sin comprobar",
-            "No se pudieron completar las comprobaciones: vuelve al asistente para repetirlas.",
+            conn, "upload_prepared", t("Subida sin comprobar"),
+            t("No se pudieron completar las comprobaciones: vuelve al asistente para repetirlas."),
             link=f"/subir/{item_id}", level="warning", content_title=titulo,
         )
     listas = total - bloqueadas
     if total == 1:
-        cuerpo = "Ya se puede subir." if listas else "No se puede subir: revisa sus comprobaciones."
+        cuerpo = t("Ya se puede subir.") if listas else t("No se puede subir: revisa sus comprobaciones.")
     elif not listas:
-        cuerpo = f"Ninguna de las {total} se puede subir: revisa sus comprobaciones."
+        cuerpo = t("Ninguna de las {total} se puede subir: revisa sus comprobaciones.", total=total)
     else:
-        cuerpo = f"{listas} de {total} listas para subir."
-        if bloqueadas:
-            cuerpo += f" {bloqueadas} no se {'puede' if bloqueadas == 1 else 'pueden'} subir."
+        cuerpo = t("{listas} de {total} listas para subir.", listas=listas, total=total)
+        if bloqueadas == 1:
+            cuerpo += " " + t("1 no se puede subir.")
+        elif bloqueadas:
+            cuerpo += " " + t("{bloqueadas} no se pueden subir.", bloqueadas=bloqueadas)
     return emit(
-        conn, "upload_prepared", "Subida preparada" if listas else "Subida bloqueada", cuerpo,
+        conn, "upload_prepared", t("Subida preparada") if listas else t("Subida bloqueada"), cuerpo,
         link=f"/subir/{item_id}", level="info" if listas else "warning", content_title=titulo,
     )
 
