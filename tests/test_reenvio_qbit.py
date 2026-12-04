@@ -233,7 +233,7 @@ def test_reenvio_bien(db_conn, tmp_path, uploadrr, avisos, monkeypatch):
     assert QBIT_AÑADIDO in mensajes
     assert mensajes[-1].startswith("Reenvío a qBittorrent hecho")
     assert not any(CLAVE_EMU in m for m in mensajes)
-    assert avisos.count((eventos.EVENTO_SUBIDA_ESTADO, {"job_id": jid})) == 2   # en_curso y ok
+    assert avisos.count((eventos.EVENTO_SUBIDA_ESTADO, {"job_id": jid})) == 2   # en_curso and ok
 
 
 def test_reenvio_fallido_no_toca_la_subida(db_conn, tmp_path, uploadrr, avisos):

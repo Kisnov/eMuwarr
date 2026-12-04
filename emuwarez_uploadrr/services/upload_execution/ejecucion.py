@@ -307,7 +307,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
             # versión sin eventos, un fichero que no se puede escribir) el texto decide como siempre.
             if estado_ev is not None:
                 if estado_ev.inicio is None:
-                    seguidor.leer()  # el evento puede estar ya escrito sin que el seguidor lo haya leído aún
+                    seguidor.leer()  # the event may already be written but not yet read by the follower
                 if estado_ev.inicio is not None:
                     return
             try:

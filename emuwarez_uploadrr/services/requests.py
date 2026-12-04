@@ -15,7 +15,7 @@ from typing import Optional, Sequence
 from ..database import borrar_peticiones, get_json_state, get_state, set_state
 from .settings import leer_ajuste
 from . import cli_config, emu_catalog
-from .emu_perfil import PERFIL_STATE_KEY
+from .emu_profile import PROFILE_STATE_KEY
 from ..integrations import emu, tmdb
 from ..integrations.base import IntegrationError, texto_de_error
 from ..models import RequestItem, TaskStatus
@@ -698,9 +698,9 @@ def _mi_usuario_params(mi_usuario: dict[str, str]) -> list[str]:
 
 
 def mi_usuario_emu(conn: sqlite3.Connection) -> Optional[str]:
-    """Tu usuario de eMuwarez sin llamar a la API: el del perfil guardado (emu_perfil) y, si aún no hay, el de
+    """Tu usuario de eMuwarez sin llamar a la API: el del perfil guardado (emu_profile) y, si aún no hay, el de
     Ajustes. Sirve para saber si una petición reclamada la has reclamado tú."""
-    perfil = (get_json_state(conn, PERFIL_STATE_KEY) or {}).get("perfil") or {}
+    perfil = (get_json_state(conn, PROFILE_STATE_KEY) or {}).get("perfil") or {}
     return perfil.get("username") or ajuste_de_tracker(conn, "username") or None
 
 

@@ -163,7 +163,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   After a normal upload, a `cliente` event with reason `faltan_ficheros`/`error_ficheros` (qBittorrent took it but can't read
   the files; `ruta` says where it looks) fails the `qbittorrent_add` phase with `comun.mensaje_qbit_fallo`; the upload itself stays completed.
   eMuwarez hides every new upload until a moderator approves it (up to a day): `/api/torrents/<id>` is a 404 and the
-  `uploader=` search leaves it out, so `mis_torrents.pendiente_de_moderacion` flags a completed, non-anonymous upload
+  `uploader=` search leaves it out, so `my_torrents.pending_moderation` flags a completed, non-anonymous upload
   missing from a later «Tus subidas» read, without asking the tracker anything else.
   The 30-calls-a-minute eMuwarez budget is shared by the server, the CLI and every Uploadrr: `_lanzar_uploadrr` sets
   `LIMITADOR_DIR` (`CONFIG_DIR/limitador`), and `integrations/limitador_compartido.py` and `uploadrr/src/utils/limitador.py`

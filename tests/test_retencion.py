@@ -231,7 +231,7 @@ def test_al_arrancar_las_tareas_que_seguian_corriendo_quedan_como_fallidas(conn)
 
 
 def test_al_arrancar_se_borran_los_eventos_de_subidas_que_murieron(conn):
-    assert uploadrr_eventos.barrer_eventos() == 0  # sin carpeta todavía
+    assert uploadrr_eventos.barrer_eventos() == 0  # no folder yet
     carpeta = db_path().parent / "eventos_uploadrr"
     carpeta.mkdir()
     (carpeta / "12.jsonl").write_text("{}\n")

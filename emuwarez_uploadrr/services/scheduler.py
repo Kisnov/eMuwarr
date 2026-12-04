@@ -301,15 +301,15 @@ def _run_emu_catalog_full(conn: sqlite3.Connection) -> tuple[str, str]:
 
 def _run_instance_watch(conn: sqlite3.Connection) -> tuple[str, str]:
     # Sin fila en task_runs: cada 5 minutos llenaría «Últimas tareas ejecutadas».
-    from .vigilancia_instancias import vigilar_instancias
-    return vigilar_instancias(conn)
+    from .instance_watch import watch_instances
+    return watch_instances(conn)
 
 
 def _run_emu_cuenta(conn: sqlite3.Connection) -> tuple[str, str]:
     # Sin fila en task_runs, como vigilar-instancias: cada hora llenaría «Últimas tareas ejecutadas».
     # eMuwarez y luego cada otro tracker con clave: el fallo de uno no para a los demás.
-    from .emu_perfil import perfiles
-    perfil = perfiles(conn)
+    from .emu_profile import profiles
+    perfil = profiles(conn)
     todos = [p for p in (perfil, *perfil["otros"]) if p["configured"]]
     if not todos:
         return "skipped", "Sin API key de eMuwarez en Configuración"
@@ -320,8 +320,8 @@ def _run_emu_cuenta(conn: sqlite3.Connection) -> tuple[str, str]:
 
 
 def _run_emu_mis_subidas(conn: sqlite3.Connection) -> tuple[str, str]:
-    from .mis_torrents import sincronizar
-    return _con_registro(conn, TASK_EMU_MIS_SUBIDAS, lambda: sincronizar(conn))
+    from .my_torrents import sync
+    return _con_registro(conn, TASK_EMU_MIS_SUBIDAS, lambda: sync(conn))
 
 
 # Clave donde se recuerda de qué versión ya se avisó, para no repetir el aviso

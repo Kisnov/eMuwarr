@@ -8,16 +8,16 @@ from __future__ import annotations
 
 import threading
 
-_cerrojo = threading.Lock()
-_cuenta = 0
+_lock = threading.Lock()
+_count = 0
 
 
-def anotar() -> None:
-    global _cuenta
-    with _cerrojo:
-        _cuenta += 1
+def record() -> None:
+    global _count
+    with _lock:
+        _count += 1
 
 
-def cuenta() -> int:
-    with _cerrojo:
-        return _cuenta
+def count() -> int:
+    with _lock:
+        return _count
