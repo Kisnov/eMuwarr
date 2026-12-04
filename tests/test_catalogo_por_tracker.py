@@ -108,7 +108,7 @@ def _esperar_fin(plazo=5.0):
 
 @pytest.fixture
 def progreso_limpio(monkeypatch):
-    monkeypatch.setattr(ec, "publicar", lambda *a, **kw: None)
+    monkeypatch.setattr(ec, "publish", lambda *a, **kw: None)
     ec._set_progress(active=False, done=False, error=None, phase="")
     yield
     ec._set_progress(active=False, done=False, error=None, phase="")

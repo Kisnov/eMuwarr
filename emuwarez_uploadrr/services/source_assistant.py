@@ -12,7 +12,7 @@ import time
 from typing import Any
 
 from ..database import connect
-from . import fallos_pasajeros
+from . import transient_failures
 
 # --- Official EMU sources ---
 # Matches references/nomenclatura-emuwarez.md's "Formato (Source)" table.
@@ -329,7 +329,7 @@ def _get_tmdb_available_providers_raw(tmdb_id: int, media_type: str, region: str
     try:
         return _proveedores_de_tmdb(tmdb_id, media_type, region)
     except Exception:
-        fallos_pasajeros.anotar()
+        transient_failures.record()
         return []
 
 

@@ -16,8 +16,8 @@ from emuwarez_uploadrr.services.upload_execution import (
 )
 from emuwarez_uploadrr.services.upload_execution import ciclo_de_vida
 from emuwarez_uploadrr.services.upload_queue import reconcile_interrupted_jobs
-from emuwarez_uploadrr.services.uploadrr_eventos import EstadoEventos, ruta_eventos
-from tests.test_eventos_uploadrr import HASTA_EL_POST, _esperar, _lanzar, _mensajes, _terminal, db_conn, ev, fase  # noqa: F401
+from emuwarez_uploadrr.services.uploadrr_events import EventState, events_path
+from tests.test_uploadrr_events import HASTA_EL_POST, _esperar, _lanzar, _mensajes, _terminal, db_conn, ev, fase  # noqa: F401
 from tests.test_subida_por_tracker import _fila, _peli, _trabajo
 from tests.test_subir_tambien import sin_hilos  # noqa: F401 (fixture)
 
@@ -30,11 +30,11 @@ INCIERTO = "puede haberse subido"
 
 
 def test_los_eventos_abren_y_cierran_el_envio():
-    estado = EstadoEventos()
-    assert estado.aplicar({"ev": "fase", "clave": "envio", "estado": "empieza"}) == [("envio", True)]
-    assert estado.enviando
-    assert estado.aplicar({"ev": "fase", "clave": "envio", "estado": "hecha"}) == [("envio", False)]
-    assert not estado.enviando
+    estado = EventState()
+    assert estado.apply({"ev": "fase", "clave": "envio", "estado": "empieza"}) == [("envio", True)]
+    assert estado.sending
+    assert estado.apply({"ev": "fase", "clave": "envio", "estado": "hecha"}) == [("envio", False)]
+    assert not estado.sending
 
 
 # ---------------------------------------------------------------------------
@@ -240,7 +240,7 @@ def test_un_lote_que_salta_la_incierta_no_le_cambia_el_nombre(db_conn, tmp_path,
 
 def _cancelada(db_conn, jid):
     assert _esperar(lambda: get_upload_job(jid, conn=db_conn)["status"] == "cancelled"
-                    and not ruta_eventos(jid).exists())
+                    and not events_path(jid).exists())
     return get_upload_job(jid, conn=db_conn)
 
 

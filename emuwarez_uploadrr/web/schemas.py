@@ -1187,7 +1187,7 @@ class UploadJobDetail(BaseModel):
     runtime_type: Optional[str] = None
     command_preview: Optional[str] = None
     progress_phase: Optional[str] = None
-    # Los pasos con nombre de la subida y cuál de ellos se paró (services/subida_pasos.py).
+    # Los pasos con nombre de la subida y cuál de ellos se paró (services/upload_steps.py).
     pasos: list[PasoSubida] = []
     # Desde qué paso reanudaría un reintento (None: empezaría por el principio) y su nombre.
     reintento_desde: Optional[str] = None
@@ -1258,7 +1258,7 @@ class UploadJobDetail(BaseModel):
     # Si falló por duplicado: los torrents del tracker con los que chocó, el nombre más parecido primero (vacía si
     # Uploadrr no los dijo). None si no falló por duplicado.
     duplicados: Optional[list[CandidatoDuplicado]] = None
-    # En eMuwarez, pendiente de que un moderador la apruebe (services/mis_torrents.py, pendiente_de_moderacion).
+    # En eMuwarez, pendiente de que un moderador la apruebe (services/my_torrents.py, pending_moderation).
     pendiente_moderacion: bool = False
     # Read-only snapshots taken at apply time — the nomenclature field
     # breakdown and the applied remux track plan, neither of which survive

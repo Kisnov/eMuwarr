@@ -1,7 +1,7 @@
 """Transcripciones doradas: la salida real de una subida entera de Uploadrr, reproducida por los parsers de la app.
 
 Cada `tests/fixtures/golden_uploadrr/*.txt` es el stdout capturado de Uploadrr contra su tracker falso. Las líneas
-pasan por `parse_uploadrr_progress`, `subpaso_de_linea` y `classify_upload_result`, igual que en `upload_execution`.
+pasan por `parse_uploadrr_progress`, `substep_from_line` y `classify_upload_result`, igual que en `upload_execution`.
 Si Uploadrr cambia una línea, la copia dorada se regenera allí y este test dice qué patrón de la app deja de verla.
 """
 from __future__ import annotations
@@ -10,14 +10,14 @@ from pathlib import Path
 
 import pytest
 
-from emuwarez_uploadrr.services import subida_pasos as sp
+from emuwarez_uploadrr.services import upload_steps as sp
 from emuwarez_uploadrr.services.upload_result_parser import classify_upload_result
 from emuwarez_uploadrr.services.uploadrr_progress import PHASE_KEY_ALIASES, RUNNING_DISPLAY_ORDER, parse_uploadrr_progress
 
 CARPETA = Path(__file__).parent / "fixtures" / "golden_uploadrr"
 UPLOADRR_EMU = Path(__file__).resolve().parents[1] / "uploadrr"
 TRANSCRIPCIONES = sorted(CARPETA.glob("*.txt"))
-# Las de eventos (.jsonl) las prueba test_eventos_uploadrr.py; aquí solo se comprueba que son las de Uploadrr.
+# Las de eventos (.jsonl) las prueba test_uploadrr_events.py; aquí solo se comprueba que son las de Uploadrr.
 COPIAS = TRANSCRIPCIONES + sorted(CARPETA.glob("*.jsonl"))
 # Las que acaban en fallo (duplicado, exit 1) se prueban aparte: no llegan al torrent ni a la subida.
 FALLIDAS = [r for r in TRANSCRIPCIONES if "duplicado" in r.name]
@@ -39,7 +39,7 @@ def test_un_duplicado_llega_a_la_fase_de_duplicados_y_no_pasa_de_ahi(ruta):
     claves = {r[0] for r in map(parse_uploadrr_progress, lineas) if r}
     assert "duplicates" in claves
     assert not claves & {"torrent_create", "uploading_emu", "qbittorrent_add"}, sorted(claves)
-    assert [p for p in map(sp.subpaso_de_linea, lineas) if p] == []
+    assert [p for p in map(sp.substep_from_line, lineas) if p] == []
 
     resultado = classify_upload_result(chr(10).join(lineas), "", 1)
     assert resultado["status"] == "failed"
@@ -72,7 +72,7 @@ def test_las_fases_avanzan_en_orden_y_llegan_a_la_creacion_del_torrent(ruta):
 @pytest.mark.parametrize("ruta", EXITOSAS, ids=lambda r: r.name)
 def test_los_pasos_y_la_ficha_se_reconocen(ruta):
     lineas = _lineas(ruta)
-    pasos = [p for p in (sp.subpaso_de_linea(ln) for ln in lineas) if p]
+    pasos = [p for p in (sp.substep_from_line(ln) for ln in lineas) if p]
     assert pasos == ["screenshots", "torrent", "tracker"]
 
     resultado = classify_upload_result("\n".join(lineas), "", 0)
