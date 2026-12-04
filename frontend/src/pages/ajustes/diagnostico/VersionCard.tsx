@@ -4,6 +4,7 @@ import { HoverTitle } from '../../../components/Tooltip'
 import { IconoVersion } from '../../../components/Iconos'
 import { useSettingsMessage } from '../mensajes'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
+import { t } from '../../../i18n'
 
 export function VersionCard() {
   const [info, setInfo] = useState<VersionInfo | null>(null)
@@ -22,12 +23,12 @@ export function VersionCard() {
       // comprobación se hizo, así que se comporta como los demás y desaparece
       // a los cinco segundos; dejarlo fijo era ruido en todas las pestañas.
       if (datos.estado === 'hay_novedad') {
-        mensaje(false, `Hay una versión más nueva${datos.ultima.version ? `: v${datos.ultima.version}` : ''}`,
+        mensaje(false, datos.ultima.version ? t('Hay una versión más nueva: v{version}', { version: datos.ultima.version }) : t('Hay una versión más nueva'),
                 { tono: 'aviso', permanente: true })
       } else if (datos.estado === 'al_dia') {
-        mensaje(true, 'Estás en la última versión publicada', { borrarPermanente: true })
+        mensaje(true, t('Estás en la última versión publicada'), { borrarPermanente: true })
       } else {
-        mensaje(false, datos.motivo || 'No se ha podido comprobar si hay una versión más nueva',
+        mensaje(false, datos.motivo || t('No se ha podido comprobar si hay una versión más nueva'),
                 { tono: 'aviso', permanente: true })
       }
     } catch (e: unknown) {
@@ -58,33 +59,33 @@ export function VersionCard() {
     <div className="placeholder-card">
       <CabeceraTarjeta
         icono={<IconoVersion size={18} />}
-        titulo="Versión"
+        titulo={t('Versión')}
         lateral={(
           <button className="btn btn-secondary btn-sm" type="button"
                   onClick={() => cargar(true)} disabled={comprobando}>
-            {comprobando ? 'Comprobando…' : 'Comprobar ahora'}
+            {comprobando ? t('Comprobando…') : t('Comprobar ahora')}
           </button>
         )}
       />
-      {!info && <p className="aj-sec-13">Cargando…</p>}
+      {!info && <p className="aj-sec-13">{t('Cargando…')}</p>}
       {info && (
         <>
           <table className="aj-tabla aj-fs-13">
             <tbody>
-              {fila('Versión', info.version)}
+              {fila(t('Versión'), info.version)}
               {fila('Commit', info.commit_corto
                 ? <HoverTitle tip={info.commit!}><code className="aj-fs-12">{info.commit_corto}</code></HoverTitle>
-                : <span className="aj-muted">sin sellar</span>)}
-              {fila('Construida', info.construida || <span className="aj-muted">—</span>)}
+                : <span className="aj-muted">{t('sin sellar')}</span>)}
+              {fila(t('Construida'), info.construida || <span className="aj-muted">—</span>)}
               {fila('Digest', digest(info.digest))}
-              {info.estado === 'hay_novedad' && fila('Última publicada',
+              {info.estado === 'hay_novedad' && fila(t('Última publicada'),
                 <>
                   {info.ultima.commit_corto
                     ? <HoverTitle tip={info.ultima.commit!}><code className="aj-fs-12">{info.ultima.commit_corto}</code></HoverTitle>
                     : '—'}
                   {info.ultima.publicada ? <span className="aj-muted"> · {info.ultima.publicada}</span> : null}
                 </>)}
-              {info.estado === 'hay_novedad' && fila('Digest publicado', digest(info.ultima.digest))}
+              {info.estado === 'hay_novedad' && fila(t('Digest publicado'), digest(info.ultima.digest))}
             </tbody>
           </table>
         </>

@@ -6,11 +6,12 @@ import { IconoCerrar, IconoRutas } from '../../../components/Iconos'
 import { useSettingsMessageAdapter } from '../mensajes'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
 import { ErrorDeCarga } from '../ErrorDeCarga'
+import { t } from '../../../i18n'
 
 function RemoveMappingRuleButton({ onClick, disabled }: { onClick: () => void; disabled: boolean }) {
-  const { triggerProps, tooltipNode } = useTooltip('Quitar regla')
+  const { triggerProps, tooltipNode } = useTooltip(t('Quitar regla'))
   return (
-    <button className="btn btn-ghost btn-sm" type="button" onClick={onClick} disabled={disabled} aria-label="Quitar regla" {...triggerProps}><IconoCerrar size={14} />{tooltipNode}</button>
+    <button className="btn btn-ghost btn-sm" type="button" onClick={onClick} disabled={disabled} aria-label={t('Quitar regla')} {...triggerProps}><IconoCerrar size={14} />{tooltipNode}</button>
   )
 }
 
@@ -35,7 +36,7 @@ export function PathMappingsCard() {
         setMappings(m)
         setBaseline(JSON.stringify(m))
       })
-      .catch((e: unknown) => setErrorCarga((e instanceof Error ? e.message : String(e)) || 'error desconocido'))
+      .catch((e: unknown) => setErrorCarga((e instanceof Error ? e.message : String(e)) || t('error desconocido')))
       .finally(() => setLoading(false))
   }, [intento])
 
@@ -57,7 +58,7 @@ export function PathMappingsCard() {
       const m = updated.path_mappings ?? []
       setMappings(m)
       setBaseline(JSON.stringify(m))
-      setMsg({ ok: true, text: '✓ Mapeo de rutas guardado' })
+      setMsg({ ok: true, text: t('✓ Mapeo de rutas guardado') })
     } catch (e: unknown) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) })
     } finally {
@@ -69,32 +70,32 @@ export function PathMappingsCard() {
     <div className="placeholder-card">
       <CabeceraTarjeta
         icono={<IconoRutas size={18} />}
-        titulo="Mapeo de rutas (biblioteca remota)"
-        descripcion="Traduce la ruta que reporta Radarr/Sonarr a la ruta donde la app alcanza el archivo (monta la biblioteca por SSHFS/NFS/SMB donde quieras). Se aplica al leer MediaInfo, verificar y subir. Sin reglas, no cambia nada."
+        titulo={t('Mapeo de rutas (biblioteca remota)')}
+        descripcion={t('Traduce la ruta que reporta Radarr/Sonarr a la ruta donde la app alcanza el archivo (monta la biblioteca por SSHFS/NFS/SMB donde quieras). Se aplica al leer MediaInfo, verificar y subir. Sin reglas, no cambia nada.')}
       />
       {loading ? (
-        <p className="aj-muted-13">Cargando…</p>
+        <p className="aj-muted-13">{t('Cargando…')}</p>
       ) : errorCarga ? (
-        <ErrorDeCarga mensaje={`No se pudieron cargar las reglas: ${errorCarga}`} onReintentar={reintentar} />
+        <ErrorDeCarga mensaje={t('No se pudieron cargar las reglas: {error}', { error: errorCarga })} onReintentar={reintentar} />
       ) : (
         <>
           <div className="aj-col-8">
             {mappings.length === 0 && (
-              <span className="form-hint">No hay reglas. Añade una para acceder a una biblioteca remota.</span>
+              <span className="form-hint">{t('No hay reglas. Añade una para acceder a una biblioteca remota.')}</span>
             )}
             {mappings.map((m, i) => (
               <div key={i} className="aj-flex-c-8 aj-wrap">
                 <input
                   className="form-input aj-campo-ruta"
-                  aria-label={`Regla ${i + 1}: ruta de Radarr/Sonarr`}
-                  value={m.from} disabled={saving} placeholder="Ruta de Radarr/Sonarr: /data/media"
+                  aria-label={t('Regla {n}: ruta de Radarr/Sonarr', { n: i + 1 })}
+                  value={m.from} disabled={saving} placeholder={t('Ruta de Radarr/Sonarr: /data/media')}
                   onChange={e => setMappings(p => p.map((x, j) => j === i ? { ...x, from: e.target.value } : x))}
                 />
                 <span className="aj-muted" aria-hidden>→</span>
                 <input
                   className="form-input aj-campo-ruta"
-                  aria-label={`Regla ${i + 1}: ruta local`}
-                  value={m.to} disabled={saving} placeholder="Ruta local: /home/alvaro/mnt/emu-media"
+                  aria-label={t('Regla {n}: ruta local', { n: i + 1 })}
+                  value={m.to} disabled={saving} placeholder={t('Ruta local: /home/alvaro/mnt/emu-media')}
                   onChange={e => setMappings(p => p.map((x, j) => j === i ? { ...x, to: e.target.value } : x))}
                 />
                 <RemoveMappingRuleButton disabled={saving} onClick={() => setMappings(p => p.filter((_, j) => j !== i))} />
@@ -103,9 +104,9 @@ export function PathMappingsCard() {
           </div>
           <div className="aj-flex-c-12 aj-mt-10">
             <button className="btn btn-secondary btn-sm" type="button" disabled={saving}
-              onClick={() => setMappings(p => [...p, { from: '', to: '' }])}>+ Añadir regla</button>
+              onClick={() => setMappings(p => [...p, { from: '', to: '' }])}>{t('+ Añadir regla')}</button>
             <button className="btn btn-primary btn-sm" type="button" onClick={handleSave} disabled={saving || !dirty}>
-              {saving ? 'Guardando…' : 'Guardar cambios'}
+              {saving ? t('Guardando…') : t('Guardar cambios')}
             </button>
           </div>
         </>

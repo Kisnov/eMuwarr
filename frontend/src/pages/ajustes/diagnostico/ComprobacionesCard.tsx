@@ -3,17 +3,18 @@ import { getDiagnosticoRuntime, type DiagnosticoRuntime } from '../../../api/mai
 import { IconoComprobar } from '../../../components/Iconos'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
 import { ErrorDeCarga } from '../ErrorDeCarga'
+import { t } from '../../../i18n'
 
 // Nombre de cada comprobación de runtime_diagnostics.py; una nueva sin entrada sale con su nombre interno.
 const ETIQUETAS: Record<string, string> = {
-  environment: 'Entorno',
-  config_dir: 'Carpeta /config',
-  database: 'Base de datos',
-  frontend_dist: 'Interfaz web',
+  environment: t('Entorno'),
+  config_dir: t('Carpeta /config'),
+  database: t('Base de datos'),
+  frontend_dist: t('Interfaz web'),
   uploadrr_mount: 'Uploadrr',
-  allowed_roots: 'Rutas permitidas',
-  required_secrets: 'Claves',
-  arr_health_config: 'Radarr y Sonarr',
+  allowed_roots: t('Rutas permitidas'),
+  required_secrets: t('Claves'),
+  arr_health_config: t('Radarr y Sonarr'),
   herramienta_ffmpeg: 'ffmpeg',
   herramienta_mediainfo: 'mediainfo',
   herramienta_mkvmerge: 'mkvmerge',
@@ -35,7 +36,7 @@ export function ComprobacionesCard() {
     try {
       setDatos(await getDiagnosticoRuntime())
     } catch (e: unknown) {
-      setError((e instanceof Error ? e.message : String(e)) || 'error desconocido')
+      setError((e instanceof Error ? e.message : String(e)) || t('error desconocido'))
     } finally {
       setComprobando(false)
     }
@@ -47,18 +48,18 @@ export function ComprobacionesCard() {
     <div className="placeholder-card">
       <CabeceraTarjeta
         icono={<IconoComprobar size={18} />}
-        titulo="Comprobaciones"
-        descripcion="Lo mismo que «web doctor»: carpetas, base de datos, claves, instancias y las herramientas de la imagen."
+        titulo={t('Comprobaciones')}
+        descripcion={t('Lo mismo que «web doctor»: carpetas, base de datos, claves, instancias y las herramientas de la imagen.')}
         lateral={(
           <button className="btn btn-secondary btn-sm" type="button" onClick={cargar} disabled={comprobando}>
-            {comprobando ? 'Comprobando…' : 'Volver a comprobar'}
+            {comprobando ? t('Comprobando…') : t('Volver a comprobar')}
           </button>
         )}
       />
       {error ? (
-        <ErrorDeCarga mensaje={`No se pudieron hacer las comprobaciones: ${error}`} onReintentar={cargar} />
+        <ErrorDeCarga mensaje={t('No se pudieron hacer las comprobaciones: {error}', { error })} onReintentar={cargar} />
       ) : !datos ? (
-        <p className="aj-sec-13">Comprobando…</p>
+        <p className="aj-sec-13">{t('Comprobando…')}</p>
       ) : (
         <table className="aj-tabla aj-fs-13">
           <tbody>
