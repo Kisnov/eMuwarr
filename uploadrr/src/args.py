@@ -299,7 +299,7 @@ def build_parser(config: Dict[str, Any]) -> argparse.ArgumentParser:
         "--trackers",
         nargs="*",
         default=config.get("TRACKERS", {}).get("default_trackers", ["MANUAL"]),
-        help="Trackers to upload to (e.g., blu bhd)",
+        help="Trackers to upload to (e.g., EMU NOBS)",
     )
     parser.add_argument(
         "-aid",
