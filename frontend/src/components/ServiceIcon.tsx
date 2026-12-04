@@ -10,6 +10,8 @@
 // reads fine on dark as-is (light ring + navy + cyan). Neither needs a
 // background chip behind it.
 
+import { t } from '../i18n'
+
 interface ServiceIconProps {
   type: 'radarr' | 'sonarr' | 'carpeta' | 'emu' | 'uploadrr' | 'discord' | 'telegram' | 'qbittorrent' | 'imghost' | 'tmdb'
   size?: number
@@ -66,7 +68,7 @@ export function ServiceIcon({ type, size = 16 }: ServiceIconProps) {
   if (type === 'carpeta') {
     // Carpeta manual: sin marca propia, la carpeta del mismo trazo que los iconos de línea, en el color del texto.
     return (
-      <svg width={s} height={s} viewBox="0 0 24 24" fill="none" aria-label="Carpeta manual">
+      <svg width={s} height={s} viewBox="0 0 24 24" fill="none" aria-label={t('Carpeta manual')}>
         <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" fill="currentColor" fillOpacity="0.12" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" />
       </svg>
     )

@@ -1,5 +1,6 @@
 import type { Ajustes } from './seleccionSubida'
 import { idiomasParaServidor, type IdiomasPorPosicion } from './idiomasPack'
+import { t } from '../i18n'
 
 /**
  * De dónde sale el proveedor de un pack de temporada, para enseñarlo bajo el
@@ -14,8 +15,8 @@ export function textoOrigenProveedor(
 ): string | null {
   if (!actual) return null
   // Cambiado en el desplegable: ya no es lo que detectó el servidor.
-  if (actual !== propuesto) return `Proveedor: ${actual} (elegido a mano; se aplica a todos los capítulos)`
-  return detalle ? `Proveedor: ${actual} (${detalle})` : null
+  if (actual !== propuesto) return t('Proveedor: {provider} (elegido a mano; se aplica a todos los capítulos)', { provider: actual })
+  return detalle ? t('Proveedor: {provider} ({detail})', { provider: actual, detail: detalle }) : null
 }
 
 // "Sin proveedor" elegido a mano, tal como lo entiende el servidor
