@@ -135,8 +135,8 @@ Only the trackers the app uploads to live here: EMU and the `Unit3dConTabla` cla
 - The redactor rewrites config secrets in all Rich output.
 - The `uploadrr` job of the root `.github/workflows/ci.yml` runs critical ruff rules (`E9,F63,F7,F82`), `compileall`
   and pytest with coverage on every PR (it fails below 55 %; raise `--cov-fail-under` as tests come in), and uploads it
-  to Codecov (flag `uploadrr`, informational only, root `codecov.yml`). Code off the upload path (music, adult
-  content) is left out by `[tool.coverage.run] omit` in
+  to Codecov (flag `uploadrr`, informational only, root `codecov.yml`). Code off the upload path (music) is left
+  out by `[tool.coverage.run] omit` in
   `pyproject.toml`, not by `codecov.yml`. Style is left to CodeRabbit on changed lines.
 
 ## Secrets and auth

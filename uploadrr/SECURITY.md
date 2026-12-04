@@ -18,8 +18,7 @@ quita las claves antes.
 ## Qué cuenta
 
 Los trackers a los que sube [eMuwarr](https://github.com/Kisnov/eMuwarr), los que tienen tabla en `data/trackers/`.
-Lo demás heredado del Uploadrr original (la música, el contenido adulto) no se revisa salvo que el fallo afecte a una
-subida.
+Lo demás heredado del Uploadrr original (la música) no se revisa salvo que el fallo afecte a una subida.
 
 Por ejemplo:
 
