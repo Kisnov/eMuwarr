@@ -1,4 +1,4 @@
-"""El freno del lote: tras FALLOS_SEGUIDOS_PARA_PARAR fallos seguidos
+"""El freno del lote: tras FAILURES_IN_A_ROW_TO_STOP fallos seguidos
 con el mismo motivo, las puntas del lote que esperan en la cola no se lanzan.
 
 Los fallos se provocan por el camino real: upload_queue._fail (la preparación) o _finalize_job_status +
@@ -488,7 +488,7 @@ def test_brake_never_raises(db_conn, monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# encolar_lote: si el lote se para mientras se encola, el resto no se crea
+# enqueue_batch: si el lote se para mientras se encola, el resto no se crea
 # ---------------------------------------------------------------------------
 
 LISTO = {"checks": [{"id": "accesible", "label": "El archivo es accesible", "status": "ok", "message": ""}],

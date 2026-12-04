@@ -1497,7 +1497,7 @@ class ElegibilidadSubida(BaseModel):
 
 
 class LoteResumen(BaseModel):
-    """Cuántos elementos de un lote hay en cada estado (services/lotes.resumen_de_lote)."""
+    """Cuántos elementos de un lote hay en cada estado (services/batches.batch_summary)."""
     lote_id: str
     total: int
     en_cola: int
@@ -1540,7 +1540,7 @@ class LoteAccionResponse(BaseModel):
 
 
 class LoteBorrarResponse(BaseModel):
-    """«Borrar lote» (services/lotes.borrar_lote)."""
+    """«Borrar lote» (services/batches.delete_batch)."""
     # Elementos del lote borrados, y cuántas filas eran contando sus reintentos.
     borradas: int = 0
     intentos: int = 0
@@ -1551,7 +1551,7 @@ class LoteBorrarResponse(BaseModel):
 
 
 class UploadLoteElemento(BaseModel):
-    """Un elemento de «Subir por lotes» (services/lotes.encolar_lote)."""
+    """Un elemento de «Subir por lotes» (services/batches.enqueue_batch)."""
     item_id: int
     # La petición que cubre (desde el Panel). Sin ella (desde Biblioteca), el servidor enlaza la abierta del elemento si
     # hay una sola (services/requests.peticion_que_enlazar).

@@ -68,8 +68,8 @@ UPLOADS_ROOT = os.environ.get("UPLOADRR_UPLOADS_DIR", "/config/Uploadrr/uploads"
 # Crear un enlace y guardarlo en prepared_path, o comprobar que nadie lo usa y
 # borrarlo, va de uno en uno: un borrado no se lleva el enlace de otra subida.
 LINKS_LOCK = threading.Lock()
-# El enlace de prueba (comprobar_enlace) lleva el mismo nombre en todos los hilos y suma un enlace al original mientras
-# existe: de uno en uno, y quien cuenta enlaces (motivo_para_no_editar) no ve el de otro.
+# El enlace de prueba (check_link) lleva el mismo nombre en todos los hilos y suma un enlace al original mientras
+# existe: de uno en uno, y quien cuenta enlaces (reason_not_to_edit) no ve el de otro.
 _PROBING = threading.RLock()
 
 

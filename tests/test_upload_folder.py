@@ -516,7 +516,7 @@ def test_absolute_name_deletes_nothing_outside(biblioteca, tmp_path):
 
 @pytest.mark.parametrize("sufijo", ["/", "/.", "/x/..", "/x/../"])
 def test_uploads_folder_itself_is_not_inside_and_is_not_deleted(biblioteca, sufijo):
-    """Con barra final, «/.» o «x/..» el padre era la raíz y borrar_de_subidas hacía rmtree de todo."""
+    """Con barra final, «/.» o «x/..» el padre era la raíz y delete_from_uploads hacía rmtree de todo."""
     from emuwarez_uploadrr.services.upload_folder import in_uploads_folder
     raiz = biblioteca["uploads"]
     prepare_single_file(biblioteca["ficheros"][0], root=raiz)

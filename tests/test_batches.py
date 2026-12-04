@@ -519,7 +519,7 @@ def test_two_simultaneous_retries_do_not_leave_two_heads(db_conn, tmp_path):
     assert batches.count_by_batch(db_conn, [LOTE]) == {LOTE: 1}
 
 # ---------------------------------------------------------------------------
-# PR 3: POST /uploads/lote (encolar_lote)
+# PR 3: POST /uploads/lote (enqueue_batch)
 # ---------------------------------------------------------------------------
 
 LISTO = {"checks": [{"id": "accesible", "label": "El archivo es accesible", "status": "ok", "message": ""}],

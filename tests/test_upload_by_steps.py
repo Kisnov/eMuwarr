@@ -500,7 +500,7 @@ def test_retry_from_the_start_always_prepares(db_conn, pipeline):
     anterior = _anterior(db_conn, iid, pipeline.destino)
     nuevo = _reintento(db_conn, anterior, desde_el_principio=True)["id"]
 
-    pipeline.destino.unlink()      # preparar_fichero_suelto rehace lo que dejó un intento anterior
+    pipeline.destino.unlink()      # prepare_single_file rehace lo que dejó un intento anterior
     uq._run_queued_job(nuevo)
 
     assert pipeline.preparados == [str(pipeline.destino)]

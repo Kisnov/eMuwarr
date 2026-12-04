@@ -83,7 +83,7 @@ def batch_summary(conn: sqlite3.Connection, batch_id: str) -> dict | None:
         "terminado": queued + running == 0,
         "puede_cancelar": queued + running > 0,
         "puede_reintentar": retryable > 0,
-        # El freno (frenar_si_fallo_sistemico): su motivo y cuántas puntas paró sin empezar. Cuentan en `canceladas`.
+        # El freno (brake_if_systemic_failure): su motivo y cuántas puntas paró sin empezar. Cuentan en `canceladas`.
         "parado": stops[0].get("error_message") if stops else None,
         "paradas": len(stops),
     }
@@ -297,19 +297,19 @@ def retry_failed(conn: sqlite3.Connection, batch_id: str, *, from_start: bool = 
 #
 # Un fallo sistémico (eMuwarez caído, qBittorrent mal, una clave que ya no vale) haría fallar el resto del lote uno
 # tras otro, con un aviso por subida. Cuando una punta del lote acaba `failed`, se miran las puntas ya terminadas por
-# orden de fin (finished_at, y el id para desempatar): si los FALLOS_SEGUIDOS_PARA_PARAR últimos fallos que cuentan
+# orden de fin (finished_at, y el id para desempatar): si los FAILURES_IN_A_ROW_TO_STOP últimos fallos que cuentan
 # tienen el mismo motivo y al lote le quedan puntas en cola, esas no se lanzan. Las que se preparan o suben siguen.
 #
-# - Un fallo «por elemento» (MARCAS_DE_FALLO_POR_ELEMENTO) no dice nada del resto: ni cuenta ni corta la racha. Una
+# - Un fallo «por elemento» (PER_ITEM_FAILURE_MARKERS) no dice nada del resto: ni cuenta ni corta la racha. Una
 #   completada la corta. Las canceladas (también las que para el freno) se saltan.
-# - Las paradas quedan `cancelled` con stage ETAPA_LOTE_PARADO y el motivo en error_message: no llegaron a empezar
+# - Las paradas quedan `cancelled` con stage STAGE_BATCH_STOPPED y el motivo en error_message: no llegaron a empezar
 #   (como las de «Cancelar pendientes»), «Reintentar fallidas» ya relanza las canceladas, la racha ya se las salta y
 #   no salen como «Subida fallida» en «Necesita atención» del Panel.
 # - Decide uno solo: decidir y cancelar las de la cola van bajo _FRENO, un candado del proceso. Otro fallo que se
 #   evalúe a la vez espera y ya no encuentra nada en cola, así que no para dos veces ni avisa dos veces. Una que no se
 #   pudo cancelar sigue en cola y el siguiente fallo la vuelve a mirar. Un reintento es una fila nueva: si la racha
 #   vuelve, el lote se puede parar otra vez.
-# - encolar_lote mira la racha antes de crear cada trabajo, bajo el mismo candado: si los primeros ya han fallado
+# - enqueue_batch mira la racha antes de crear cada trabajo, bajo el mismo candado: si los primeros ya han fallado
 #   seguidos mientras se encolaban los demás, el resto se salta en vez de lanzarse.
 # - La racha es de cada tracker: un lote a varios no para las subidas a uno porque otro esté caído.
 # - Lo dispara _notify_upload_failed (upload_execution/estado.py), por donde pasa todo fallo de una subida: _fail de
@@ -319,7 +319,7 @@ def retry_failed(conn: sqlite3.Connection, batch_id: str, *, from_start: bool = 
 FAILURES_IN_A_ROW_TO_STOP = 5
 # La fase de las puntas que para el freno (status 'cancelled'): así se distinguen de una cancelación a mano.
 STAGE_BATCH_STOPPED = "lote_parado"
-# Serializa el freno entero (decidir → cancelar las de la cola → sacarlas de la puerta) y, en encolar_lote, «mirar la
+# Serializa el freno entero (decidir → cancelar las de la cola → sacarlas de la puerta) y, en enqueue_batch, «mirar la
 # racha + crear el trabajo». Vale porque el servidor es un solo proceso (CLAUDE.md: sin más workers de uvicorn).
 # Reentrante: un fallo síncrono dentro de queue_upload_for_item que llegue al freno desde el mismo hilo no se bloquea.
 _BRAKE = threading.RLock()
@@ -398,7 +398,7 @@ def _stopped_by_brake(heads: list[dict]) -> list[dict]:
 
 
 def _failure_streak(heads: list[dict]) -> str | None:
-    """El motivo si los últimos FALLOS_SEGUIDOS_PARA_PARAR fallos que cuentan, por orden de fin, lo comparten y
+    """El motivo si los últimos FAILURES_IN_A_ROW_TO_STOP fallos que cuentan, por orden de fin, lo comparten y
     ninguna completada los corta. None si no."""
     finished = sorted((p for p in heads if p.get("status") in ("completed", "failed")),
                       key=lambda p: (p.get("finished_at") or "", p["id"]))

@@ -142,7 +142,7 @@ def _split(conn: sqlite3.Connection, job: dict, possible: list[trackers.Tracker]
               ) -> tuple[list[trackers.Tracker], list[dict]]:
     """De `posibles`, a cuáles se puede subir también `job`, y una nota `{tracker, tipo, texto}` por cada uno que ya
     lo tiene (`ya_lo_tiene`), que no lo admite por sus normas (`no_admite`) o que tiene algo que la copia no mejora
-    con claridad (`revisar`: ese sí se ofrece). `sin_leer`: sin releer ningún vídeo (_motivo_reglas)."""
+    con claridad (`revisar`: ese sí se ofrece). `sin_leer`: sin releer ningún vídeo (_rules_reason)."""
     free, notes = [], []
     for t in possible:
         if _target_reason(conn, job, t.id, existing) is not None:
