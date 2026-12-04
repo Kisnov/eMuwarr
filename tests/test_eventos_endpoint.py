@@ -1,6 +1,6 @@
 """GET /api/eventos, el canal abierto, y quién publica en él.
 
-El bus por dentro está en test_eventos.py. Aquí, las dos cosas que solo se ven
+El bus por dentro está en test_events.py. Aquí, las dos cosas que solo se ven
 desde fuera: que el canal esté protegido igual que el resto de la API, y que
 una sincronización que termina avise de verdad, que es todo el sentido de la
 fase 1.
@@ -16,15 +16,15 @@ import asyncio
 
 import pytest
 
-from emuwarez_uploadrr.services import eventos
+from emuwarez_uploadrr.services import events
 from emuwarez_uploadrr.web.api import eventos as endpoint
 
 
 @pytest.fixture(autouse=True)
 def _sin_suscriptores():
-    eventos.olvidar_todos()
+    events.olvidar_todos()
     yield
-    eventos.olvidar_todos()
+    events.olvidar_todos()
 
 
 class _PeticionFalsa:
@@ -85,7 +85,7 @@ def test_lo_publicado_sale_por_el_canal():
         peticion = _PeticionFalsa()
         flujo = await _abrir(peticion)
         await _siguiente(flujo)                         # el latido de bienvenida
-        eventos.publicar(eventos.EVENTO_SYNC_TERMINADA, {"que": "biblioteca"})
+        events.publicar(events.EVENTO_SYNC_TERMINADA, {"que": "biblioteca"})
         trozo = await _siguiente(flujo)
         assert trozo.startswith("data: ")
         assert trozo.endswith("\n\n")                   # el fin de mensaje de SSE
@@ -117,11 +117,11 @@ def test_al_irse_el_cliente_se_suelta_su_sitio(monkeypatch):
     async def escenario():
         flujo = await _abrir(_PeticionFalsa(cortes=1))
         await _siguiente(flujo)
-        assert eventos.cuantos_escuchan() == 1
+        assert events.cuantos_escuchan() == 1
         with pytest.raises(StopAsyncIteration):         # el flujo se cierra solo
             while True:
                 await _siguiente(flujo)
-        assert eventos.cuantos_escuchan() == 0
+        assert events.cuantos_escuchan() == 0
 
     asyncio.run(escenario())
 
@@ -131,9 +131,9 @@ def test_cerrar_el_flujo_tambien_suelta_el_sitio():
     async def escenario():
         flujo = await _abrir(_PeticionFalsa())
         await _siguiente(flujo)
-        assert eventos.cuantos_escuchan() == 1
+        assert events.cuantos_escuchan() == 1
         await flujo.aclose()
-        assert eventos.cuantos_escuchan() == 0
+        assert events.cuantos_escuchan() == 0
 
     asyncio.run(escenario())
 
@@ -192,8 +192,8 @@ def test_avisar_no_puede_tumbar_una_sincronizacion():
         def bucle(self):
             raise RuntimeError("esto no debería tumbar nada")
 
-    eventos._suscriptores = [_SuscriptorRoto()]
+    events._suscriptores = [_SuscriptorRoto()]
     try:
-        assert eventos.publicar(eventos.EVENTO_SYNC_TERMINADA) == 0
+        assert events.publicar(events.EVENTO_SYNC_TERMINADA) == 0
     finally:
-        eventos.olvidar_todos()
+        events.olvidar_todos()

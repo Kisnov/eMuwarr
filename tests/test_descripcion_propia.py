@@ -8,7 +8,7 @@ from emuwarez_uploadrr.services import subir_tambien as st
 from emuwarez_uploadrr.services import upload_queue as uq
 from emuwarez_uploadrr.services.upload_execution import build_uploadrr_execution_command, get_upload_job
 from emuwarez_uploadrr.services.upload_execution import config as ue
-from tests.test_eventos_uploadrr import _crear_job, _lanzar, _poner_ajustes, _terminal
+from tests.test_uploadrr_events import _crear_job, _lanzar, _poner_ajustes, _terminal
 from tests.test_subida_por_tracker import _clave, _fila, _peli, _trabajo, db_conn  # noqa: F401 (fixture)
 from tests.test_subir_tambien import _emu_completada, _entero, _pistas_con_idioma, _qbit, sin_hilos  # noqa: F401 (fixture)
 
@@ -81,7 +81,7 @@ def test_la_subida_lanza_con_su_descripcion_y_la_borra(db_conn, tmp_path, monkey
                                                         fake_uploadrr_python_path):
     copia = tmp_path / "descripcion_leida.txt"
     monkeypatch.setenv("FAKE_UPLOADRR_DESCRIPCION_COPIA", str(copia))
-    monkeypatch.setattr("tests.test_eventos_uploadrr._crear_job", _con_descripcion(_crear_job))
+    monkeypatch.setattr("tests.test_uploadrr_events._crear_job", _con_descripcion(_crear_job))
 
     jid = _lanzar(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path)
     job = _terminal(db_conn, jid)

@@ -16,7 +16,7 @@ from ...integrations.base import IntegrationError, texto_de_error
 from ...models import InstanceConfig, LibraryItem, LocalStatus, MediaKind
 from ..instances import get_instance, list_instances
 from ..tasks import start_task, finish_task
-from ..eventos import EVENTO_SYNC_EMPEZADA, EVENTO_SYNC_TERMINADA, publicar
+from ..events import EVENTO_SYNC_EMPEZADA, EVENTO_SYNC_TERMINADA, publicar
 
 from .castellano import recompute_spanish_flags
 from .valores import olvidar_valores_de_filtro

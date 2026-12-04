@@ -13,7 +13,7 @@ from .ejecucion import start_upload_job
 from .estado import _update_job_status
 from .procesos import _PROCESOS, _PROCESOS_LOCK, _detener_proceso, _pid_es_de_este_job
 from .registro import append_upload_log
-from ..eventos import EVENTO_SUBIDA_ESTADO, publicar
+from ..events import EVENTO_SUBIDA_ESTADO, publicar
 from ..trackers import POR_DEFECTO
 from ...integrations.base import texto_de_error
 

@@ -11,7 +11,7 @@ import json
 import pytest
 
 from emuwarez_uploadrr.database import _migrate_upload_jobs_trailer_estado, connect, db_path, init_db
-from emuwarez_uploadrr.services import eventos
+from emuwarez_uploadrr.services import events
 from emuwarez_uploadrr.services.trailer_check import (
     TRAILER_A_MANO,
     TRAILER_FALTA,
@@ -78,7 +78,7 @@ def test_con_trailer_queda_incluido_con_su_enlace(db_conn, tmp_path, avisos):
     fila = db_conn.execute("SELECT trailer_estado, trailer_url FROM upload_jobs WHERE id = ?", (jid,)).fetchone()
     assert tuple(fila) == (TRAILER_INCLUIDO, "https://www.youtube.com/watch?v=xyz987")
     # La interfaz se entera: el aviso de 'completed' salió antes de la comprobación.
-    assert (eventos.EVENTO_SUBIDA_ESTADO, {"job_id": jid, "status": None, "stage": None}) in avisos
+    assert (events.EVENTO_SUBIDA_ESTADO, {"job_id": jid, "status": None, "stage": None}) in avisos
 
 
 def test_sin_trailer_queda_en_falta_y_avisa_a_la_interfaz(db_conn, tmp_path, avisos):

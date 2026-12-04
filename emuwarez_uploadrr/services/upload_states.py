@@ -23,7 +23,7 @@ from datetime import datetime, timezone
 from typing import Iterable, Optional
 
 from ..database import connect
-from .eventos import EVENTO_SUBIDA_ESTADO, publicar
+from .events import EVENTO_SUBIDA_ESTADO, publicar
 
 # Los estados que la interfaz enseña como una subida de verdad.
 VISIBLE_STATUSES: frozenset[str] = frozenset({
@@ -63,7 +63,7 @@ DELETABLE_STATUSES: frozenset[str] = TERMINAL_STATUSES
 
 
 # Las fases en que puede pararse una subida y que cuentan como «el paso que falló»
-# (ver subida_pasos.py). Una subida que se cancela o falla estando en otra (en
+# (ver upload_steps.py). Una subida que se cancela o falla estando en otra (en
 # cola, ya terminada) no tiene paso al que volver.
 ETAPAS_DE_PARADA: tuple[str, ...] = (
     "nomenclature", "remux", "verificacion_presubida", "preflight", "config_staging", "running", "finalizing")

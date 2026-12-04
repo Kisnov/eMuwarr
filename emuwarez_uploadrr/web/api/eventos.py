@@ -26,7 +26,7 @@ from typing import AsyncIterator
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 
-from ...services import eventos as bus
+from ...services import events as bus
 from ..dependencies import require_auth
 
 logger = logging.getLogger(__name__)

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 
-from ..eventos import EVENTO_SUBIDA_PROGRESO, publicar, publicar_agrupado
+from ..events import EVENTO_SUBIDA_PROGRESO, publicar, publicar_agrupado
 from ..uploadrr_progress import (
     RUNNING_DISPLAY_ORDER,
     RUNNING_SUB_PHASE_ORDER,

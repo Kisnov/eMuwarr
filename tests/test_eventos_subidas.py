@@ -11,14 +11,14 @@ from __future__ import annotations
 import pytest
 
 from emuwarez_uploadrr.database import connect, db_path, init_db
-from emuwarez_uploadrr.services import eventos, upload_states
+from emuwarez_uploadrr.services import events, upload_states
 
 
 @pytest.fixture(autouse=True)
 def _limpio():
-    eventos.olvidar_todos()
+    events.olvidar_todos()
     yield
-    eventos.olvidar_todos()
+    events.olvidar_todos()
 
 
 @pytest.fixture
@@ -75,7 +75,7 @@ def test_un_trabajo_que_no_existe_no_avisa(trabajo, monkeypatch):
 def test_avisar_no_puede_romper_una_escritura_de_estado(trabajo, monkeypatch):
     """La misma garantía que en la fase 1, y aquí importa más: si esto lanzara,
     una subida podría quedarse sin marcar como completada con el trabajo hecho.
-    `publicar` traga con todo (ver services/eventos.py)."""
+    `publicar` traga con todo (ver services/events.py)."""
     def _revienta(*a, **k):
         raise RuntimeError("el bus está roto")
 
@@ -116,14 +116,14 @@ def test_el_registro_de_verdad_se_agrupa(trabajo):
 
     async def escenario():
         from emuwarez_uploadrr.services import upload_execution
-        sus = eventos.suscribir()
+        sus = events.suscribir()
         try:
             for i in range(20):
                 upload_execution.append_upload_log(trabajo, "info", f"línea {i}")
             await asyncio.sleep(0)
             assert sus.cola.qsize() == 1
         finally:
-            eventos.desuscribir(sus)
+            events.desuscribir(sus)
 
     asyncio.run(escenario())
 

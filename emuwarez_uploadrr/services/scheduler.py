@@ -30,7 +30,7 @@ from typing import Callable, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ..integrations.base import texto_de_error
-from .eventos import EVENTO_TAREA, publicar
+from .events import EVENTO_TAREA, publicar
 
 TASK_LIBRARY_SYNC = "sync-library"
 TASK_EMU_SYNC = "sync-emu-requests"

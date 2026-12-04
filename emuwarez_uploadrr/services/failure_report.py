@@ -14,7 +14,7 @@ from .runtime_diagnostics import get_runtime_diagnostics
 from .upload_execution.comun import _collect_secrets, redact_secrets
 from .upload_execution.consultas import get_upload_job
 from .uploadrr_contract import get_runtime_settings
-from .uploadrr_eventos import admite_config, admite_eventos
+from .uploadrr_events import admite_config, admite_eventos
 from .version_info import version_local
 
 LINEAS_DEL_FINAL = 40

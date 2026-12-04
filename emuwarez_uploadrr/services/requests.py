@@ -21,7 +21,7 @@ from ..integrations.base import IntegrationError, texto_de_error
 from ..models import RequestItem, TaskStatus
 from .library import content_display_title, grupos_de_release
 from .request_readiness import _biblioteca, refresh_request_readiness
-from .eventos import EVENTO_SYNC_EMPEZADA, EVENTO_SYNC_TERMINADA, publicar
+from .events import EVENTO_SYNC_EMPEZADA, EVENTO_SYNC_TERMINADA, publicar
 from .tasks import start_task, finish_task
 from .tmdb_titles import tmdb_configured
 from .trackers import EMU, TRACKERS, Tracker, tiene_clave

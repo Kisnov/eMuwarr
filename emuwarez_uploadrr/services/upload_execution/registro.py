@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 
 from ...database import rows_to_dicts
-from ..eventos import EVENTO_SUBIDA_LOG, publicar_agrupado
+from ..events import EVENTO_SUBIDA_LOG, publicar_agrupado
 from ..upload_result_parser import extract_torrent_url, torrent_id_from_url
 from .comun import QBIT_AÑADIDO, _get_db_conn, _now
 

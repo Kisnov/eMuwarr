@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from ...database import connect, get_setting_canonical, init_db
 from ..trackers import TRACKERS
 from ...integrations.base import tapar_claves
-from ..uploadrr_eventos import MOTIVOS_CLIENTE, del_tracker
+from ..uploadrr_events import MOTIVOS_CLIENTE, del_tracker
 
 
 logger = logging.getLogger("emuwarez.upload")

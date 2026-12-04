@@ -14,11 +14,11 @@ import os
 import threading
 
 from .. import seeding_qbit
-from ..eventos import EVENTO_SUBIDA_ESTADO, publicar
+from ..events import EVENTO_SUBIDA_ESTADO, publicar
 from ..upload_states import RETRYABLE_STATUSES
 from ..trackers import EMU
 from ..uploadrr_contract import RUNTIME_EMU, get_runtime_settings
-from ..uploadrr_eventos import (
+from ..uploadrr_events import (
     EstadoEventos, SeguidorEventos, borrar_fichero, mensaje_de_fallo, preparar_fichero,
 )
 from ..uploadrr_progress import parse_uploadrr_progress

@@ -26,7 +26,7 @@ from ...services.upload_execution import (
     reenviar_a_qbittorrent,
     resultado_incierto,
 )
-from ...services.subida_pasos import NOMBRES, pasos_de_subida, reanudar_desde, subpasos_que_reutilizaria
+from ...services.upload_steps import NOMBRES, pasos_de_subida, reanudar_desde, subpasos_que_reutilizaria
 from ...services import lotes, subir_tambien, trackers
 from ...services.my_torrents import reading_for_moderation, pending_moderation
 from ...services.lotes import PATRON_LOTE_ID, contar_por_lote
@@ -666,7 +666,7 @@ def get_upload_logs(
 @router.get("/uploads/{job_id}/logs/descarga", response_class=PlainTextResponse)
 def descargar_registro(job_id: int, ocultar: bool = False, current_user: dict = Depends(require_auth)):
     """El registro entero como fichero de texto, sin claves; `ocultar` tapa también rutas, release y grupos."""
-    from ...services.informe_de_fallo import registro_de_subida
+    from ...services.failure_report import registro_de_subida
     with _get_conn() as conn:
         texto = registro_de_subida(conn, job_id, ocultar=ocultar)
     if texto is None:

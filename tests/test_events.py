@@ -17,54 +17,54 @@ import re
 
 import pytest
 
-from emuwarez_uploadrr.services import eventos
+from emuwarez_uploadrr.services import events
 
 
 @pytest.fixture(autouse=True)
 def _sin_suscriptores():
-    eventos.olvidar_todos()
+    events.olvidar_todos()
     yield
-    eventos.olvidar_todos()
+    events.olvidar_todos()
 
 
 def test_publicar_sin_nadie_escuchando_no_lanza():
     """El caso normal: nadie tiene la aplicación abierta y hay una tarea
     programada sincronizando. No puede pasar nada."""
-    assert eventos.publicar(eventos.EVENTO_SYNC_TERMINADA) == 0
+    assert events.publicar(events.EVENTO_SYNC_TERMINADA) == 0
 
 
 def test_un_suscriptor_recibe_lo_publicado():
     async def escenario():
-        sus = eventos.suscribir()
+        sus = events.suscribir()
         try:
-            eventos.publicar(eventos.EVENTO_SYNC_TERMINADA, {"que": "biblioteca"})
+            events.publicar(events.EVENTO_SYNC_TERMINADA, {"que": "biblioteca"})
             aviso = await asyncio.wait_for(sus.cola.get(), timeout=2)
             assert aviso == {"tipo": "sync-terminada", "que": "biblioteca"}
         finally:
-            eventos.desuscribir(sus)
+            events.desuscribir(sus)
 
     asyncio.run(escenario())
 
 
 def test_lo_reciben_todas_las_pestanas_abiertas():
     async def escenario():
-        unos = [eventos.suscribir() for _ in range(3)]
+        unos = [events.suscribir() for _ in range(3)]
         try:
-            assert eventos.publicar(eventos.EVENTO_SYNC_TERMINADA) == 3
+            assert events.publicar(events.EVENTO_SYNC_TERMINADA) == 3
             for sus in unos:
                 assert (await asyncio.wait_for(sus.cola.get(), timeout=2))["tipo"] == "sync-terminada"
         finally:
             for sus in unos:
-                eventos.desuscribir(sus)
+                events.desuscribir(sus)
 
     asyncio.run(escenario())
 
 
 def test_desuscribir_deja_de_recibir():
     async def escenario():
-        sus = eventos.suscribir()
-        eventos.desuscribir(sus)
-        assert eventos.publicar(eventos.EVENTO_SYNC_TERMINADA) == 0
+        sus = events.suscribir()
+        events.desuscribir(sus)
+        assert events.publicar(events.EVENTO_SYNC_TERMINADA) == 0
         assert sus.cola.empty()
 
     asyncio.run(escenario())
@@ -74,10 +74,10 @@ def test_desuscribir_dos_veces_no_lanza():
     """Pasa de verdad: el `finally` del endpoint corre aunque el cliente ya se
     hubiera ido por otro camino."""
     async def escenario():
-        sus = eventos.suscribir()
-        eventos.desuscribir(sus)
-        eventos.desuscribir(sus)
-        assert eventos.cuantos_escuchan() == 0
+        sus = events.suscribir()
+        events.desuscribir(sus)
+        events.desuscribir(sus)
+        assert events.cuantos_escuchan() == 0
 
     asyncio.run(escenario())
 
@@ -86,20 +86,20 @@ def test_un_cliente_atascado_no_crece_sin_limite():
     """Un navegador que no lee (portátil suspendido, pestaña congelada) no
     puede hacer que la memoria del servidor suba sin tope."""
     async def escenario():
-        sus = eventos.suscribir()
+        sus = events.suscribir()
         try:
-            for i in range(eventos._MAX_EN_COLA * 3):
-                eventos.publicar(eventos.EVENTO_SYNC_TERMINADA, {"n": i})
+            for i in range(events._MAX_EN_COLA * 3):
+                events.publicar(events.EVENTO_SYNC_TERMINADA, {"n": i})
             await asyncio.sleep(0)          # que corran los call_soon
-            assert sus.cola.qsize() <= eventos._MAX_EN_COLA
+            assert sus.cola.qsize() <= events._MAX_EN_COLA
             # Y lo que queda es lo ÚLTIMO, no lo primero: un "recarga" viejo no
             # vale nada cuando hay otro más reciente detrás.
             ultimo = None
             while not sus.cola.empty():
                 ultimo = sus.cola.get_nowait()
-            assert ultimo["n"] == eventos._MAX_EN_COLA * 3 - 1
+            assert ultimo["n"] == events._MAX_EN_COLA * 3 - 1
         finally:
-            eventos.desuscribir(sus)
+            events.desuscribir(sus)
 
     asyncio.run(escenario())
 
@@ -110,16 +110,16 @@ def test_publicar_desde_otro_hilo_llega():
     import threading
 
     async def escenario():
-        sus = eventos.suscribir()
+        sus = events.suscribir()
         try:
             hilo = threading.Thread(
-                target=lambda: eventos.publicar(eventos.EVENTO_SYNC_TERMINADA, {"que": "biblioteca"}))
+                target=lambda: events.publicar(events.EVENTO_SYNC_TERMINADA, {"que": "biblioteca"}))
             hilo.start()
             hilo.join()
             aviso = await asyncio.wait_for(sus.cola.get(), timeout=2)
             assert aviso["que"] == "biblioteca"
         finally:
-            eventos.desuscribir(sus)
+            events.desuscribir(sus)
 
     asyncio.run(escenario())
 
@@ -133,19 +133,19 @@ def test_un_bucle_muerto_no_rompe_a_los_vivos():
     bucle_muerto.close()
 
     async def escenario():
-        vivo = eventos.suscribir()
+        vivo = events.suscribir()
         try:
-            assert eventos.publicar(eventos.EVENTO_SYNC_TERMINADA) == 1
+            assert events.publicar(events.EVENTO_SYNC_TERMINADA) == 1
             assert (await asyncio.wait_for(vivo.cola.get(), timeout=2))["tipo"] == "sync-terminada"
         finally:
-            eventos.desuscribir(vivo)
-            eventos.desuscribir(zombi)
+            events.desuscribir(vivo)
+            events.desuscribir(zombi)
 
     asyncio.run(escenario())
 
 
 async def _suscribir():
-    return eventos.suscribir()
+    return events.suscribir()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -211,7 +211,7 @@ class _Reloj:
 
 def test_el_primero_sale_siempre():
     reloj = _Reloj()
-    assert eventos.publicar_agrupado("log-1", "subida-log", cada=1.0, reloj=reloj) is True
+    assert events.publicar_agrupado("log-1", "subida-log", cada=1.0, reloj=reloj) is True
 
 
 def test_lo_que_viene_pegado_detras_no_sale():
@@ -219,24 +219,24 @@ def test_lo_que_viene_pegado_detras_no_sale():
     por línea convertiría el canal en una tubería de logs y saldría más caro
     que el sondeo que viene a sustituir."""
     reloj = _Reloj()
-    eventos.publicar_agrupado("log-1", "subida-log", cada=1.0, reloj=reloj)
+    events.publicar_agrupado("log-1", "subida-log", cada=1.0, reloj=reloj)
     for _ in range(500):
         reloj.avanzar(0.001)
-        assert eventos.publicar_agrupado("log-1", "subida-log", cada=1.0, reloj=reloj) is False
+        assert events.publicar_agrupado("log-1", "subida-log", cada=1.0, reloj=reloj) is False
 
 
 def test_pasado_el_rato_vuelve_a_salir():
     reloj = _Reloj()
-    eventos.publicar_agrupado("log-1", "subida-log", cada=1.0, reloj=reloj)
+    events.publicar_agrupado("log-1", "subida-log", cada=1.0, reloj=reloj)
     reloj.avanzar(1.0)
-    assert eventos.publicar_agrupado("log-1", "subida-log", cada=1.0, reloj=reloj) is True
+    assert events.publicar_agrupado("log-1", "subida-log", cada=1.0, reloj=reloj) is True
 
 
 def test_cada_subida_lleva_su_propia_cuenta():
     """Dos subidas a la vez no pueden taparse la una a la otra."""
     reloj = _Reloj()
-    assert eventos.publicar_agrupado("log-1", "subida-log", cada=1.0, reloj=reloj) is True
-    assert eventos.publicar_agrupado("log-2", "subida-log", cada=1.0, reloj=reloj) is True
+    assert events.publicar_agrupado("log-1", "subida-log", cada=1.0, reloj=reloj) is True
+    assert events.publicar_agrupado("log-2", "subida-log", cada=1.0, reloj=reloj) is True
 
 
 def test_el_que_sale_trae_lo_que_se_perdieron_los_que_no():
@@ -244,17 +244,17 @@ def test_el_que_sale_trae_lo_que_se_perdieron_los_que_no():
     'vuelve a pedirlo'. El que sale vale por todos los que no salieron."""
     async def escenario():
         reloj = _Reloj()
-        sus = eventos.suscribir()
+        sus = events.suscribir()
         try:
             for i in range(50):
                 reloj.avanzar(0.01)
-                eventos.publicar_agrupado("progreso-7", eventos.EVENTO_SUBIDA_PROGRESO,
+                events.publicar_agrupado("progreso-7", events.EVENTO_SUBIDA_PROGRESO,
                                           {"job_id": 7, "pct": i}, cada=1.0, reloj=reloj)
             await asyncio.sleep(0)
             # Uno solo, el primero; los 49 siguientes se agruparon en él. Y la
             # interfaz, al recargar, verá el 49 igualmente.
             assert sus.cola.qsize() == 1
         finally:
-            eventos.desuscribir(sus)
+            events.desuscribir(sus)
 
     asyncio.run(escenario())

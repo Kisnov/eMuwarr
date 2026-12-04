@@ -16,8 +16,8 @@ from emuwarez_uploadrr.services.upload_execution import (
 )
 from emuwarez_uploadrr.services.upload_execution import ciclo_de_vida
 from emuwarez_uploadrr.services.upload_queue import reconcile_interrupted_jobs
-from emuwarez_uploadrr.services.uploadrr_eventos import EstadoEventos, ruta_eventos
-from tests.test_eventos_uploadrr import HASTA_EL_POST, _esperar, _lanzar, _mensajes, _terminal, db_conn, ev, fase  # noqa: F401
+from emuwarez_uploadrr.services.uploadrr_events import EstadoEventos, ruta_eventos
+from tests.test_uploadrr_events import HASTA_EL_POST, _esperar, _lanzar, _mensajes, _terminal, db_conn, ev, fase  # noqa: F401
 from tests.test_subida_por_tracker import _fila, _peli, _trabajo
 from tests.test_subir_tambien import sin_hilos  # noqa: F401 (fixture)
 

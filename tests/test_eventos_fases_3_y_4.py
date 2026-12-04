@@ -9,14 +9,14 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.services import eventos
+from emuwarez_uploadrr.services import events
 
 
 @pytest.fixture(autouse=True)
 def _limpio():
-    eventos.olvidar_todos()
+    events.olvidar_todos()
     yield
-    eventos.olvidar_todos()
+    events.olvidar_todos()
 
 
 def _espiar(monkeypatch, modulo) -> list:

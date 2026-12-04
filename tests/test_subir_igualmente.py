@@ -8,8 +8,8 @@ import pytest
 
 from emuwarez_uploadrr.services import upload_queue as uq
 from emuwarez_uploadrr.services.upload_execution import build_uploadrr_execution_command, get_upload_job
-from emuwarez_uploadrr.services.uploadrr_eventos import candidatos_de_duplicado
-from tests.test_eventos_uploadrr import INICIO_G, _crear_job, _lanzar, _mensajes, _poner_ajustes, _terminal, ev, fase
+from emuwarez_uploadrr.services.uploadrr_events import candidatos_de_duplicado
+from tests.test_uploadrr_events import INICIO_G, _crear_job, _lanzar, _mensajes, _poner_ajustes, _terminal, ev, fase
 from tests.test_subida_por_tracker import _fila, _peli, _trabajo, db_conn  # noqa: F401 (fixture)
 from tests.test_subir_tambien import sin_hilos  # noqa: F401 (fixture)
 
@@ -110,7 +110,7 @@ def test_la_subida_forzada_lo_dice_en_el_registro(db_conn, tmp_path, monkeypatch
         conn.execute("UPDATE upload_jobs SET subir_igualmente = 1 WHERE id = ?", (jid,))
         conn.commit()
         return jid
-    monkeypatch.setattr("tests.test_eventos_uploadrr._crear_job", _crear)
+    monkeypatch.setattr("tests.test_uploadrr_events._crear_job", _crear)
 
     jid = _lanzar(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path)
     assert _terminal(db_conn, jid)["status"] == "completed"

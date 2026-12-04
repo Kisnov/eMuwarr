@@ -10,7 +10,7 @@ import time
 
 import pytest
 
-from emuwarez_uploadrr.services import subida_pasos as sp
+from emuwarez_uploadrr.services import upload_steps as sp
 from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_command
 
 

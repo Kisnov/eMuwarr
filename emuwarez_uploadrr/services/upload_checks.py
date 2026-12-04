@@ -21,7 +21,7 @@ from typing import Optional
 _CHECKS_LOCK = threading.Lock()
 _CHECKS_PROGRESS: dict[int, dict] = {}
 
-from .eventos import EVENTO_COMPROBACIONES, publicar
+from .events import EVENTO_COMPROBACIONES, publicar
 from .trackers import POR_DEFECTO
 
 

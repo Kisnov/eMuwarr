@@ -17,7 +17,7 @@ from typing import Optional
 
 from .settings import get_setting_canonical, get_setting_raw, leer_ajuste
 from .notifications import send_discord, send_telegram
-from .eventos import EVENTO_NOTIFICACION, publicar
+from .events import EVENTO_NOTIFICACION, publicar
 
 _log = logging.getLogger("emuwarez.notifications")
 

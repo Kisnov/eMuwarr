@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from emuwarez_uploadrr.database import connect, db_path, init_db
-from emuwarez_uploadrr.services import subida_pasos as sp
+from emuwarez_uploadrr.services import upload_steps as sp
 from emuwarez_uploadrr.services.upload_execution import (
     CONFIRMATION_TOKEN,
     build_uploadrr_execution_command,
@@ -26,7 +26,7 @@ from emuwarez_uploadrr.services.upload_execution import (
 from emuwarez_uploadrr.services.upload_execution.comun import QBIT_LOGIN_INCORRECTO
 from emuwarez_uploadrr.services.upload_queue import reconcile_interrupted_jobs
 from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_command
-from emuwarez_uploadrr.services.uploadrr_eventos import (
+from emuwarez_uploadrr.services.uploadrr_events import (
     EstadoEventos,
     SeguidorEventos,
     admite_eventos,
@@ -159,13 +159,13 @@ def test_los_fallos_por_elemento_siguen_siendo_fallos_por_elemento_para_los_lote
 
 
 def test_cada_codigo_de_resultado_del_contrato_tiene_mensaje():
-    from emuwarez_uploadrr.services.uploadrr_eventos import MENSAJES_RESULTADO
+    from emuwarez_uploadrr.services.uploadrr_events import MENSAJES_RESULTADO
     codigos = json.loads(CONTRATO.read_text(encoding="utf-8"))["valores"]["codigo_resultado"]
     assert sorted(set(codigos) - set(MENSAJES_RESULTADO) - {"subido", "cliente_ok"}) == []
 
 
 def test_cada_motivo_de_cliente_del_contrato_tiene_mensaje():
-    from emuwarez_uploadrr.services.uploadrr_eventos import MOTIVOS_CLIENTE
+    from emuwarez_uploadrr.services.uploadrr_events import MOTIVOS_CLIENTE
     assert sorted(set(json.loads(CONTRATO.read_text(encoding="utf-8"))["valores"]["motivo"]) - set(MOTIVOS_CLIENTE)) == []
 
 
@@ -571,7 +571,7 @@ def test_el_seguidor_corre_a_la_vez_que_el_proceso(
 def test_el_fallo_de_una_subida_a_otro_tracker_nombra_a_ese_tracker():
     """Un duplicado en N.O.B.S no dice «en eMuwarez», y el fragmento que buscan los frenos del lote sigue ahí."""
     from emuwarez_uploadrr.services import lotes
-    from emuwarez_uploadrr.services.uploadrr_eventos import mensaje_de_fallo
+    from emuwarez_uploadrr.services.uploadrr_events import mensaje_de_fallo
     duplicado = {"ok": False, "codigo": "duplicado", "detalle": "Potential duplicate on NOBS"}
     assert mensaje_de_fallo(duplicado, "N.O.B.S", "NOBS") == "Ya hay un torrent igual en N.O.B.S (Potential duplicate on NOBS)"
     assert lotes.motivo_de_fallo(mensaje_de_fallo(duplicado, "N.O.B.S", "NOBS")) is None
@@ -582,7 +582,7 @@ def test_el_fallo_de_una_subida_a_otro_tracker_nombra_a_ese_tracker():
 def test_un_tracker_que_no_responde_no_se_da_por_rechazo():
     """Caído no es «rechazó la subida», y cuenta para el freno del lote: las siguientes también fallarían."""
     from emuwarez_uploadrr.services import lotes
-    from emuwarez_uploadrr.services.uploadrr_eventos import mensaje_de_fallo
+    from emuwarez_uploadrr.services.uploadrr_events import mensaje_de_fallo
     mensaje = mensaje_de_fallo({"ok": False, "codigo": "sin_respuesta"})
     assert mensaje.startswith("eMuwarez no ha respondido") and "rechaz" not in mensaje
     assert lotes.motivo_de_fallo(mensaje) == mensaje

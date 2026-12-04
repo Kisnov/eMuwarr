@@ -1,6 +1,6 @@
 """Subida por pasos con nombre, y reintento que reanuda desde el paso que falló.
 
-Cubre: el vocabulario de pasos (services/subida_pasos.py), que se apunte dónde se
+Cubre: el vocabulario de pasos (services/upload_steps.py), que se apunte dónde se
 paró una subida (upload_states.escribir_estado), que un reintento decida si reanuda
 (upload_queue.queue_retry_for_job) y que el pipeline reutilice la preparación de la
 subida anterior solo cuando sigue valiendo en disco.
@@ -11,7 +11,7 @@ import json
 import os
 import pytest
 
-from emuwarez_uploadrr.services import subida_pasos as sp
+from emuwarez_uploadrr.services import upload_steps as sp
 from emuwarez_uploadrr.services import upload_queue as uq
 from emuwarez_uploadrr.services.upload_states import escribir_estado
 

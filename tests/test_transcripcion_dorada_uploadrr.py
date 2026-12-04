@@ -10,14 +10,14 @@ from pathlib import Path
 
 import pytest
 
-from emuwarez_uploadrr.services import subida_pasos as sp
+from emuwarez_uploadrr.services import upload_steps as sp
 from emuwarez_uploadrr.services.upload_result_parser import classify_upload_result
 from emuwarez_uploadrr.services.uploadrr_progress import PHASE_KEY_ALIASES, RUNNING_DISPLAY_ORDER, parse_uploadrr_progress
 
 CARPETA = Path(__file__).parent / "fixtures" / "golden_uploadrr"
 UPLOADRR_EMU = Path(__file__).resolve().parents[1] / "uploadrr"
 TRANSCRIPCIONES = sorted(CARPETA.glob("*.txt"))
-# Las de eventos (.jsonl) las prueba test_eventos_uploadrr.py; aquí solo se comprueba que son las de Uploadrr.
+# Las de eventos (.jsonl) las prueba test_uploadrr_events.py; aquí solo se comprueba que son las de Uploadrr.
 COPIAS = TRANSCRIPCIONES + sorted(CARPETA.glob("*.jsonl"))
 # Las que acaban en fallo (duplicado, exit 1) se prueban aparte: no llegan al torrent ni a la subida.
 FALLIDAS = [r for r in TRANSCRIPCIONES if "duplicado" in r.name]

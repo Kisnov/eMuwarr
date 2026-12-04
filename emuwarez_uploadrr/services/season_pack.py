@@ -55,7 +55,7 @@ from .nomenclature import (
 _PLAN_LOCK = threading.Lock()
 _PLAN_PROGRESS: dict[int, dict] = {}
 
-from .eventos import EVENTO_PLAN_TEMPORADA, publicar
+from .events import EVENTO_PLAN_TEMPORADA, publicar
 # Cuántas veces se ha pedido abandonar el plan de cada temporada (the user
 # closed the wizard). Building a plan runs build_nomenclature_proposal once per
 # episode, which is real work — without this the server kept churning through a

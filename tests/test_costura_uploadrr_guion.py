@@ -12,7 +12,7 @@ import psutil
 import pytest
 
 from emuwarez_uploadrr.database import connect, db_path, init_db
-from emuwarez_uploadrr.services import subida_pasos as sp
+from emuwarez_uploadrr.services import upload_steps as sp
 from emuwarez_uploadrr.services.upload_execution import (
     CONFIRMATION_TOKEN,
     consultas,

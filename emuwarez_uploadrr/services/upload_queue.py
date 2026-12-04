@@ -40,10 +40,10 @@ logger = logging.getLogger("emuwarez.upload")
 # one of these is in flight, it has to wait or be told to view the existing
 # one instead.
 from .ajustes_registro import AJUSTES as _AJUSTES
-from .subida_pasos import (SUBPASOS_REUTILIZABLES, leer_subpasos, reanudar_desde, subpasos_que_reutilizaria,
+from .upload_steps import (SUBPASOS_REUTILIZABLES, leer_subpasos, reanudar_desde, subpasos_que_reutilizaria,
                            uploadrr_puede_reanudar)
 from .upload_states import ACTIVE_JOB_STATUSES, asignacion_etapa_parada, escribir_estado  # noqa: E402
-from .eventos import EVENTO_SUBIDA_ESTADO, publicar
+from .events import EVENTO_SUBIDA_ESTADO, publicar
 from . import trackers
 
 # Remux overrides the user edited in the wizard's "Ver Pistas" card are
@@ -482,7 +482,7 @@ def queue_retry_for_job(original_job_id: int, conn=None, *, desde_el_principio: 
     eMuwarez" click uses — no confirmation token, since this only ever creates a brand new job row
     (the original is never touched, same as the old confirmation-gated retry).
 
-    Si la subida original se paró con los ficheros ya preparados (subida_pasos.reanudar_desde),
+    Si la subida original se paró con los ficheros ya preparados (upload_steps.reanudar_desde),
     el reintento reanuda desde ahí y reutiliza la preparación; con `desde_el_principio` lo
     rehace todo. Con `subir_igualmente` («Subir igualmente», solo de una que falló por duplicado) el reintento se lanza
     sin buscar duplicados; el siguiente reintento de ese vuelve a buscarlos. Una que se cortó mientras se enviaba al
@@ -1398,7 +1398,7 @@ def _motivo_no_reutilizable(job: dict, destino: str, ficheros: list, is_season: 
     """(subida anterior, None) si la preparación de los ficheros que dejó la subida de la que
     este trabajo es reintento sigue valiendo; (None, motivo) si no.
 
-    Vale si: la anterior se paró con la preparación hecha (subida_pasos.reanudar_desde), la
+    Vale si: la anterior se paró con la preparación hecha (upload_steps.reanudar_desde), la
     preparó en este mismo sitio de la carpeta de subidas, y lo que debía haber en él sigue
     ahí. Cualquier duda es un «no»: rehacer es lo de siempre, reutilizar mal es subir otra cosa."""
     from .upload_execution import get_upload_job
@@ -1762,7 +1762,7 @@ def _paso_preparar(t: _Trabajo) -> bool:
                               stream="system", conn=conn)
         else:
             # Con los ficheros de la anterior, Uploadrr también reanuda (`--resume`): reutiliza las capturas y el
-            # torrent que dejó hechos, pero solo si fue la anterior quien lo lanzó (subida_pasos.uploadrr_puede_reanudar).
+            # torrent que dejó hechos, pero solo si fue la anterior quien lo lanzó (upload_steps.uploadrr_puede_reanudar).
             # Con ficheros rehechos o un tmp de otra preparación, empieza de cero.
             # Sin `process_id` la anterior no llegó a lanzarlo (falló preparando su config, p. ej.).
             reanuda = anterior.get("process_id") is not None and uploadrr_puede_reanudar(

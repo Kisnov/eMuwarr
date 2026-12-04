@@ -18,9 +18,9 @@ from emuwarez_uploadrr.services.image_hosts import set_config
 from emuwarez_uploadrr.services.settings import set_setting
 from emuwarez_uploadrr.services.upload_execution import build_uploadrr_execution_command, get_upload_job
 from emuwarez_uploadrr.services.upload_execution import config as ue
-from emuwarez_uploadrr.services.uploadrr_eventos import admite_config, ruta_eventos
+from emuwarez_uploadrr.services.uploadrr_events import admite_config, ruta_eventos
 from emuwarez_uploadrr.web.app import _preparar_configs_de_uploadrr
-from tests.test_eventos_uploadrr import CONTRATO, _crear_job, _esperar, _lanzar, _poner_ajustes, _terminal
+from tests.test_uploadrr_events import CONTRATO, _crear_job, _esperar, _lanzar, _poner_ajustes, _terminal
 
 DORADOS = Path(__file__).parent / "fixtures" / "config_uploadrr_por_subida"
 

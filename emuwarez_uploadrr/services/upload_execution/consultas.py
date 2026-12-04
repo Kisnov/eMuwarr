@@ -8,7 +8,7 @@ from typing import Any
 
 from ...database import get_setting_canonical, row_to_dict, rows_to_dicts
 from ..upload_states import PREPARATORY_STATUSES
-from ..uploadrr_eventos import admite_config, admite_eventos, ruta_eventos
+from ..uploadrr_events import admite_config, admite_eventos, ruta_eventos
 from ..uploadrr_contract import (
     RUNTIME_EMU,
     build_uploadrr_emu_command,

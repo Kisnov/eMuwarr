@@ -9,7 +9,7 @@ a `uvicorn.run()` sin `workers`, o sea un único proceso web. Con varios proceso
 un aviso publicado en uno no llegaría a los clientes conectados al otro, y haría
 falta algo por fuera (Redis o similar). Si algún día se pasa a varios workers,
 ESTE módulo es el que hay que cambiar, y no se enterará solo: lo vigila
-tests/test_eventos.py.
+tests/test_events.py.
 
 Las subidas corren en otro proceso (`subprocess.Popen`), pero eso no rompe nada
 aquí: el proceso web es quien lee su salida línea a línea y la parsea, así que

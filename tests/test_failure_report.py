@@ -8,7 +8,7 @@ import logging
 import pytest
 
 from emuwarez_uploadrr.database import connect, db_path, init_db
-from emuwarez_uploadrr.services.informe_de_fallo import diagnostico, registro_de_subida
+from emuwarez_uploadrr.services.failure_report import diagnostico, registro_de_subida
 from emuwarez_uploadrr.services.settings import set_setting
 from emuwarez_uploadrr.services.upload_execution import append_upload_log
 

@@ -14,10 +14,10 @@ from ... import __version__
 from ...database import get_setting_canonical
 from ...integrations.emu_limitador import directorio_compartido
 from ...integrations.qbittorrent import qbit_configurado
-from ..subida_pasos import leer_subpasos, subpaso_de_linea
+from ..upload_steps import leer_subpasos, subpaso_de_linea
 from ..upload_result_parser import build_error_summary, classify_upload_result
 from ..uploadrr_contract import RUNTIME_EMU, get_runtime_settings
-from ..uploadrr_eventos import (
+from ..uploadrr_events import (
     EstadoEventos,
     SeguidorEventos,
     borrar_fichero,
