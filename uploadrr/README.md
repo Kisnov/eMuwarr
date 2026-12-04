@@ -12,8 +12,8 @@ Lo usa **[eMuwarr](../README.md)**, el servicio web autoalojado de este mismo re
 Radarr/Sonarr con eMuwarez y lanza este script sin intervención en cada subida. También se puede usar a mano desde la terminal.
 
 > [!NOTE]
-> Solo se mantienen los trackers a los que sube eMuwarr, los que tienen tabla en `data/trackers/`. Las consultas a
-> PTP, BLU y HDB, la música y el contenido adulto vienen heredados del Uploadrr original y no se revisan ni se prueban.
+> Solo se mantienen los trackers a los que sube eMuwarr, los que tienen tabla en `data/trackers/`. La música y el
+> contenido adulto vienen heredados del Uploadrr original y no se revisan ni se prueban.
 
 ## Qué cambia respecto al Uploadrr original
 
