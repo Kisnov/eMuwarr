@@ -163,6 +163,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   // dropdown always offers it as an option alongside the "EMUWAREZ" fallback,
   // even after the user picks the other one.
   const [initialTag, setInitialTag] = useState('')
+  // El archivo salió sin grupo (ajuste «Subir sin grupo»): «Sin grupo» sigue entre las opciones del Tag.
+  const [puedeSinGrupo, setPuedeSinGrupo] = useState(false)
   // Los grupos de subida guardados en Configuración, para el desplegable de Tag.
   const [gruposDeSubida, setGruposDeSubida] = useState<string[]>([])
   // El ajuste de pistas de Configuración: el Resumen lo dice en un pack y en una tanda, que no cargan las pistas.
@@ -237,7 +239,10 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   }
   // La propia de un tracker solo cuenta mientras se ve: con un solo destino, el Resumen enseña solo la común.
   const descripcionDe = (id: string) => (destinos.length > 1 ? descripcionPorTracker[id] : undefined) ?? descripcion
-  const opcionesTag = Array.from(new Set([fields.tag, initialTag, ...(gruposDeSubida.length ? gruposDeSubida : ['EMUWAREZ'])].filter(Boolean))) as string[]
+  const opcionesTag = Array.from(new Set([
+    ...(puedeSinGrupo ? [''] : []),
+    ...[fields.tag, initialTag, ...(gruposDeSubida.length ? gruposDeSubida : ['EMUWAREZ'])].filter(Boolean),
+  ])) as string[]
   const [titleWarning, setTitleWarning] = useState<string | null>(null)
   const [titleOptions, setTitleOptions] = useState<{ value: string; kind: string; label: string }[]>([])
   const [sourceWarning, setSourceWarning] = useState<string | null>(null)
@@ -524,6 +529,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       setError(resp.error || 'No se puede generar la nomenclatura.')
       setFields({})
       setInitialTag('')
+      setPuedeSinGrupo(false)
       return
     }
     setError(null)
@@ -539,6 +545,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       ...(sharedTitle ? { title: sharedTitle } : saved?.title ? { title: saved.title } : {}),
     })
     setInitialTag(saved?.tag || resp.fields?.tag || 'EMUWAREZ')
+    setPuedeSinGrupo(!(saved?.tag || resp.fields?.tag))
     setTitleWarning(resp.title_warning ?? null)
     setTitleOptions(resp.title_options ?? [])
     setSourceWarning(resp.source_warning ?? null)
@@ -711,6 +718,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
         tag: saved?.tag ?? plan.release_tag ?? undefined,
       })
       setInitialTag(saved?.tag || plan.release_tag || 'EMUWAREZ')
+      setPuedeSinGrupo(!(saved?.tag || plan.release_tag))
       setSourceComparison(plan.source_comparison ?? null)
       setSourceMismatch(plan.source_mismatch_warning ?? null)
       setAudioWarning(null)

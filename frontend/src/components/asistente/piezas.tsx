@@ -202,7 +202,7 @@ export function CampoTag({ value, opciones, onChange }: {
       <select id={`${idCampo}-tag`} className="form-input form-select" value={value || ''} onChange={e => onChange(e.target.value)}>
         <option value="">Sin Tag</option>
         {opciones.map(t => (
-          <option key={t} value={t}>{t}</option>
+          <option key={t} value={t}>{t || 'Sin grupo'}</option>
         ))}
       </select>
     </label>
