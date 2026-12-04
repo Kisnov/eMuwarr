@@ -277,18 +277,19 @@ def reglas_para_subir(conn: sqlite3.Connection, item: dict, tracker_id: str, *, 
     (con_idiomas_elegidos; un pack, por posición en `idiomas`)."""
     tracker = obtener(tracker_id)
     propuesta = _propuesta(conn, item)
-    if motivo := motivo_del_tracker(tracker, _como_sale(item, propuesta)):
+    temporada = item.get("item_type") == "season"
+    # A pack's resolution is a rollup: each episode answers for its own file below.
+    if motivo := motivo_del_tracker(tracker, {**_como_sale(item, propuesta), **({"resolution": None} if temporada else {})}):
         return Reglas(False, motivo, None)
-    if item.get("item_type") == "season":
+    if temporada:
         from .season_pack import _get_season_episodes, reglas_del_pack
-        # The pack's own group and resolution are a rollup: each available episode answers for itself, with the
-        # pack's group when its proposal sets one (the whole pack goes out with it). Episodes have no proposal here:
-        # the library's resolution, and the pack plan checks the one read from each file (_limites_del_tracker).
+        # Each available episode as its own proposal read it, with the pack's group when the pack's proposal sets one
+        # (the whole pack goes out with it).
         tag = propuesta.get("release_tag")
         grupo = {"release_group": tag} if tag is not None else {}
         for ep in _get_season_episodes(item["id"], conn=conn):
             if ep.get("local_status") == LocalStatus.AVAILABLE.value and (
-                    motivo := motivo_del_tracker(tracker, {**ep, **grupo})):
+                    motivo := motivo_del_tracker(tracker, {**_como_sale(ep, _propuesta(conn, ep)), **grupo})):
                 return Reglas(False, f"{ep.get('title') or 'Un capítulo'}: {motivo}", None)
         return reglas_del_pack(item, tracker_id, conn, idiomas=idiomas)
     item = con_idiomas_elegidos(item, overrides=overrides, idiomas=idiomas)

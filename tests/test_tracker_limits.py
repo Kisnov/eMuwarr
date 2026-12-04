@@ -98,6 +98,23 @@ def test_the_resolution_is_the_one_read_from_the_file(conn, monkeypatch, en_bibl
     assert reglas.permitido is permitido
 
 
+@pytest.mark.parametrize("en_biblioteca, en_el_fichero, permitido", [
+    ("720p", "1080p", True), ("1080p", "720p", False), ("720p", None, False)])
+def test_a_pack_is_queued_by_each_episodes_file_resolution(conn, monkeypatch, en_biblioteca, en_el_fichero, permitido):
+    """The pack's rollup says nothing: each episode's own proposal (what MediaInfo read), else the library's."""
+    from emuwarez_uploadrr.services import nomenclature, season_pack
+    loose = dataclasses.replace(STRICT, id="loose", movies_only=False)
+    monkeypatch.setitem(trackers.TRACKERS, loose.id, loose)
+    episodios = [{"id": n, "title": f"S01E0{n}", "item_type": "episode", "local_status": "Disponible",
+                  "release_group": "FLUX", "resolution": "1080p" if n == 1 else en_biblioteca} for n in (1, 2)]
+    monkeypatch.setattr(season_pack, "_get_season_episodes", lambda *_a, **_k: episodios)
+    monkeypatch.setattr(season_pack, "reglas_del_pack", lambda *_a, **_k: (True, "ok", None))
+    monkeypatch.setattr(nomenclature, "get_latest_nomenclature_proposal", lambda item_id, **_k: (
+        {"resolution": en_el_fichero} if item_id == 2 else None))
+    reglas = reglas_para_subir(conn, {"id": 9, "item_type": "season", "resolution": en_biblioteca}, "loose")
+    assert reglas[0] is permitido
+
+
 def _capitulo(n, grupo, en_biblioteca, en_el_fichero):
     return {"episode": {"episode_number": n, "release_group": grupo, "resolution": en_biblioteca},
             "proposal": {"resolution": en_el_fichero}}
