@@ -53,7 +53,7 @@ def preview_season_pack(
     provider: str | None = Query(None),
     # {"2": "spa"}: el idioma elegido para la pista de audio 2 de todos los capítulos.
     idiomas: str | None = Query(None),
-    # El tracker de cuyas normas de idioma es el plan (emu, nobs, mnv); sin él, eMuwarez.
+    # El tracker de cuyas normas de idioma es el plan (emu, nobs…); sin él, eMuwarez.
     tracker: str | None = Query(None),
     current_user: dict = Depends(require_auth),
 ):

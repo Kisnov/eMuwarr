@@ -10,7 +10,7 @@ import type { TrackRemuxPreview, SourceComparison } from './nomenclature'
 // (utils/idiomasPack.ts); vale para todos los capítulos.
 export function previewSeasonPack(
   seasonId: number, provider?: string, idiomas?: Record<number, string>,
-  // Las normas de idioma de qué tracker (nobs, mnv); sin él, eMuwarez.
+  // Las normas de idioma de qué tracker (nobs, mnv…); sin él, eMuwarez.
   tracker?: string,
 ): Promise<SeasonPackPlanResponse> {
   const qs = new URLSearchParams()

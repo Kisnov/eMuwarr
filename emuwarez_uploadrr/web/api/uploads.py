@@ -263,7 +263,7 @@ def upload_checks(
     `idiomas`, un JSON {"2": "spa"}): así el `nombre` que devuelve es el que saldrá. Sin ellos, todo igual. Un fichero
     suelto, solo `idiomas`: los elegidos en «Ver pistas», que cuentan para sus pistas sin idioma y sus normas.
 
-    `tracker` (emu, nobs, mnv): de quién son las normas de idioma (la comprobación «spanish» y la de cada capítulo de
+    `tracker` (emu, nobs…): de quién son las normas de idioma (la comprobación «spanish» y la de cada capítulo de
     un pack). Sin él, eMuwarez; uno desconocido es un 422."""
     from emuwarez_uploadrr.services.upload_checks import run_upload_checks
     tracker = _tracker_valido(tracker)

@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "tracker": "TTR",
+  "description": "UNIT3D ids of Torrenteros (torrenteros.org), read from its /torrents/create upload form on 2026-12-03 (docs/trackers-ids.md). Uploadrr sends the id of the token it receives; an entry without tokens is only a label and is never sent. It has no anime categories: with --variante anime the table falls back to Movies/TV. Only the video types are listed, no SD.",
+  "categories": [
+    {"id": 1, "label": "Movies", "tokens": ["movie"]},
+    {"id": 2, "label": "TV", "tokens": ["tv"]},
+    {"id": 3, "label": "Musica", "tokens": []},
+    {"id": 4, "label": "Conciertos", "tokens": []}
+  ],
+  "types": [
+    {"id": 1, "label": "Full Disc", "tokens": ["disc"]},
+    {"id": 2, "label": "Remux", "tokens": ["remux"]},
+    {"id": 3, "label": "Encode", "tokens": ["encode"]},
+    {"id": 4, "label": "WEB-DL", "tokens": ["webdl", "web-dl"]},
+    {"id": 5, "label": "WEBRip", "tokens": ["webrip"]},
+    {"id": 6, "label": "HDTV", "tokens": ["hdtv"]}
+  ],
+  "resolutions": [
+    {"id": 1, "label": "4320p", "tokens": ["4320p"]},
+    {"id": 2, "label": "2160p", "tokens": ["2160p"]},
+    {"id": 3, "label": "1080p", "tokens": ["1080p", "1440p"]},
+    {"id": 4, "label": "1080i", "tokens": ["1080i"]},
+    {"id": 5, "label": "720p", "tokens": ["720p"]},
+    {"id": 6, "label": "576p", "tokens": ["576p"]},
+    {"id": 7, "label": "576i", "tokens": ["576i"]},
+    {"id": 8, "label": "480p", "tokens": ["480p"]},
+    {"id": 9, "label": "480i", "tokens": ["480i"]},
+    {"id": 10, "label": "Other", "tokens": ["other"]}
+  ],
+  "defaults": {"categories": 0, "types": 0, "resolutions": 10},
+  "search": {"resolution_groups": [[3, 4]], "category_groups": {"movie": [1], "tv": [2]}}
+}

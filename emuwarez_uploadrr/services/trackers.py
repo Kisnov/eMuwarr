@@ -28,6 +28,7 @@ class Tracker:
     language_rules: str = "spanish"
     accepts_catalan: bool = False  # Catalan (or Valencian) audio is enough, without Castilian
     latino_category: bool = False  # Latin American Spanish without Castilian goes to its own categories (`latino`)
+    accepts_vose: bool = True  # Spanish subtitles alone are enough; False: Castilian or Latino audio is required
     # The upload's name on the tracker: NAMING_EMU, eMuwarez's (sent as `-mt`), or NAMING_UPLOADRR, the one Uploadrr
     # makes (its tracker class's `edit_name`, or the standard English name). The uploads-folder file keeps eMuwarez's.
     naming: str = "emu"
@@ -47,6 +48,9 @@ NOBS = Tracker(id="nobs", nombre="N.O.B.S", url="https://nobs.rawsmoke.net", pla
                prefijo_ajustes="nobs", uploadrr="NOBS")
 MNV = Tracker(id="mnv", nombre="Milnueve", url="https://tracker.milnueve.cc", plataforma="unit3d",
               prefijo_ajustes="mnv", uploadrr="MNV", accepts_catalan=True, latino_category=True)
+
+TTR = Tracker(id="ttr", nombre="Torrenteros", url="https://torrenteros.org", plataforma="unit3d",
+              prefijo_ajustes="ttr", uploadrr="TTR", accepts_vose=False)
 
 # English-speaking trackers: an English original with its English audio (ENGLISH_RULES), named by Uploadrr.
 # DarkPeers' banned groups (its pages/9). EVO (allowed for WEB-DL only) and HDT (automated remuxes) are left out: the
@@ -87,7 +91,7 @@ RF = Tracker(id="rf", nombre="ReelFliX", url="https://reelflix.cc", plataforma="
 IHD = Tracker(id="ihd", nombre="InfinityHD", url="https://infinityhd.net", plataforma="unit3d", prefijo_ajustes="ihd",
               uploadrr="IHD", language_rules=ENGLISH_RULES, naming=NAMING_UPLOADRR, min_resolution=1080)
 
-TRACKERS: dict[str, Tracker] = {t.id: t for t in (EMU, NOBS, MNV, DARK, OE, RF, IHD)}
+TRACKERS: dict[str, Tracker] = {t.id: t for t in (EMU, NOBS, MNV, TTR, DARK, OE, RF, IHD)}
 
 # El de las filas de antes de que hubiera varios, y el de toda llamada que aún no dice cuál.
 POR_DEFECTO = EMU.id
@@ -102,7 +106,7 @@ def obtener(tracker_id: str) -> Tracker:
 
 
 def nombre_de(uploadrr: str) -> str:
-    """El nombre que ve el usuario del tracker con ese nombre en Uploadrr (EMU, NOBS, MNV); si no se conoce, el
+    """El nombre que ve el usuario del tracker con ese nombre en Uploadrr (EMU, NOBS…); si no se conoce, el
     mismo código."""
     return next((t.nombre for t in TRACKERS.values() if t.uploadrr == uploadrr), uploadrr)
 
@@ -129,5 +133,5 @@ def motivo_para_no_subir(conn, tracker_id: str) -> str | None:
     return None
 
 
-__all__ = ["Tracker", "EMU_RULES", "SPANISH_RULES", "ENGLISH_RULES", "NAMING_EMU", "NAMING_UPLOADRR", "EMU", "NOBS", "MNV", "DARK", "OE", "RF", "IHD", "TRACKERS", "POR_DEFECTO", "obtener", "tiene_clave", "para_subir",
+__all__ = ["Tracker", "EMU_RULES", "SPANISH_RULES", "ENGLISH_RULES", "NAMING_EMU", "NAMING_UPLOADRR", "EMU", "NOBS", "MNV", "TTR", "DARK", "OE", "RF", "IHD", "TRACKERS", "POR_DEFECTO", "obtener", "tiene_clave", "para_subir",
            "motivo_para_no_subir"]

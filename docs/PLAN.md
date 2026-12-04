@@ -130,6 +130,7 @@ descripción y el cliente.
        `tests/test_complete_trackers.py` falla si falta algo. Los internacionales: idioma original inglés con su
        audio en inglés (el castellano puede ir también; el idioma original sale de Radarr/Sonarr en cada
        sincronización), y el nombre que hace Uploadrr (sin `-mt`).
+     - Torrenteros hecho (03/12). Queda Lat-Team, que espera a que reabra las subidas.
      - Internacionales hechos (03/12): DarkPeers, OnlyEncodes+, ReelFliX e InfinityHD, con sus grupos vetados, «solo
        películas» (ReelFliX) y mínimo de 1080 (InfinityHD) como datos del tracker. Son releases propios de Gabriel:
        el nombre lo pone él según la nomenclatura de cada uno. seedpool queda fuera: su cuenta no puede subir (403).
