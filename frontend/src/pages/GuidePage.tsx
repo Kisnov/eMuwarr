@@ -540,7 +540,8 @@ function UploadConditionsContent() {
         la condición ya se cumple y los subtítulos no se piden. Si el audio no está en castellano,
         entonces hacen falta subtítulos en castellano. El latino (<code>es-419</code>) es un idioma
         distinto y no vale como castellano. N.O.B.S acepta castellano o latino en el audio, o subtítulos
-        en español; Milnueve acepta además catalán en el audio.
+        en español; Milnueve acepta además catalán en el audio. Lat-Team pide el audio original y el doblaje latino
+        (sin él, subtítulos en español, con [SUBS], o el castellano, con [CAST], si el latino no existe).
       </p>
       <div className="guia-desborde-x">
         <table className="data-table guia-tabla">

@@ -106,3 +106,8 @@ def test_a_spanish_original_from_tmdb_or_imdb_has_no_tag(extra):
     meta = _meta([{"Language": "es"}], **({"original": extra["original"]} if "original" in extra else {}))
     meta.update({k: v for k, v in extra.items() if k != "original"})
     assert _name(meta) == f"{BASE}-NTb"
+
+
+def test_latin_must_be_a_word_of_the_title():
+    audio = [{"Language": "en"}, {"Language": "es", "Title": "Castellano Platinum"}]
+    assert _name(_meta(audio)) == f"{BASE} [CAST]-NTb"

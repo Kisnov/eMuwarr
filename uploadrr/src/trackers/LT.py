@@ -1,8 +1,10 @@
+import re
 from typing import Any, Dict
 
 from src.trackers.unit3d_tabla import Unit3dConTabla
 
 _COMMENTARY = ("comment", "comentario", "director", "review")
+_LATINO_WORDS = {"latino", "latin", "latam", "latinoamericano"}
 # Spanish as MediaInfo writes it: the bare language, or a regional variant.
 _LATINO_REGIONS = ("419", "mx", "ar", "co", "cl", "pe", "ve", "uy", "ec", "bo", "py", "cr", "pa", "do", "gt", "hn",
                    "ni", "sv", "pr", "cu", "us")
@@ -21,7 +23,8 @@ def _is_latino(track: Dict[str, Any]) -> bool:
     title = str(track.get("Title", "")).lower()
     region = lang.split("-", 1)[1] if "-" in lang else ""
     # Spanish first: an English track tagged en-US is not a Latino dub.
-    return _is_spanish(track) and ("latino" in title or "latin" in title or region in _LATINO_REGIONS)
+    return _is_spanish(track) and (bool(_LATINO_WORDS.intersection(re.findall(r"[a-z]+", title)))
+                                   or region in _LATINO_REGIONS)
 
 
 def _is_castilian(track: Dict[str, Any]) -> bool:
