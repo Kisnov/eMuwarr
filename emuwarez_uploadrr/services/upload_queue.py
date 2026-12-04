@@ -243,8 +243,9 @@ def _insert_and_start_queued_job(
         # en una copia de otro tracker y en el reintento de un fichero suelto, que no pasan por el asistente (y el
         # fichero pudo cambiar desde la subida original).
         from .reglas_tracker import reglas_para_subir
-        reglas = reglas_para_subir(conn, item, tracker, overrides=remux_overrides,
-                                   idiomas=(season_overrides or {}).get("idiomas"))
+        del_pack = season_overrides or {}
+        reglas = reglas_para_subir(conn, item, tracker, overrides=remux_overrides, idiomas=del_pack.get("idiomas"),
+                                   tag=del_pack.get("tag"))
         if not reglas.permitido:
             return {"status": "blocked", "errors": [reglas.motivo], "job": None}
     now_iso = _now_iso()

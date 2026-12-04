@@ -253,6 +253,21 @@ def test_un_pack_que_el_tracker_no_admite_se_bloquea_en_el_plan(db_conn, tmp_pat
     assert build_season_pack_plan(temporada, conn=db_conn, tracker="nobs", tag_override=tag)["status"] == "valid"
 
 
+def test_la_cola_de_un_pack_cuenta_el_tag_elegido(db_conn, tmp_path, monkeypatch):
+    import dataclasses
+    estricto = dataclasses.replace(trackers.NOBS, id="estricto", nombre="Estricto", prefijo_ajustes="estricto",
+                                   banned_groups=("RARBG",))
+    monkeypatch.setitem(trackers.TRACKERS, estricto.id, estricto)
+    monkeypatch.setattr(trackers, "motivo_para_no_subir", lambda *_a: None)  # its key
+    temporada = _temporada(db_conn, tmp_path, ["spa", "spa"])
+    db_conn.execute("UPDATE library_items SET release_group = 'RARBG' WHERE episode_number = 2")
+    db_conn.commit()
+    r = uq.queue_upload_for_item(temporada, tracker="estricto", conn=db_conn)
+    assert r["status"] == "blocked" and "grupo RARBG" in r["errors"][0], r
+    r = uq.queue_upload_for_item(temporada, tracker="estricto", tag_override="MIOS", conn=db_conn)
+    assert not any("grupo" in e for e in r.get("errors") or []), r
+
+
 def _anime_solo_en_catalan(conn, tmp_path):
     """Una temporada de anime (id de MyAnimeList, como la deja la sincronización en serie, temporada y capítulos) con
     el audio solo en catalán y japonés, sin subtítulos: Detective Conan T1 en el NAS de Gabriel."""

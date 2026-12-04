@@ -53,11 +53,17 @@ def test_a_pack_is_refused_for_an_episode_the_tracker_refuses(conn, monkeypatch)
     from emuwarez_uploadrr.services import season_pack
     loose = dataclasses.replace(STRICT, id="loose", movies_only=False)
     monkeypatch.setitem(trackers.TRACKERS, loose.id, loose)
-    episodios = [{"title": "S01E01", "local_status": "Disponible", "release_group": "FLUX", "resolution": "1080p"},
-                 {"title": "S01E02", "local_status": "Disponible", "release_group": "RARBG", "resolution": "1080p"}]
+    episodios = [{"episode_number": n, "local_status": "Disponible", "release_group": grupo, "resolution": res}
+                 for n, grupo, res in ((1, "FLUX", "1080p"), (2, "RARBG", "1080p"), (3, "FLUX", "720p"))]
     monkeypatch.setattr(season_pack, "_get_season_episodes", lambda *_a, **_k: episodios)
     reglas = reglas_para_subir(conn, {"id": 1, "item_type": "season"}, "loose")
-    assert reglas == (False, "S01E02: Estricto no admite releases del grupo RARBG.", None)
+    assert reglas == (False, "Capítulo 2: Estricto no admite releases del grupo RARBG. Capítulo 3: Estricto solo "
+                             "admite 1080p o más, y esta copia es 720p.", None)
+    # The tag chosen for the pack (season_overrides), whichever group its episodes have.
+    reglas = reglas_para_subir(conn, {"id": 1, "item_type": "season"}, "loose", tag="FLUX")
+    assert reglas == (False, "Capítulo 3: Estricto solo admite 1080p o más, y esta copia es 720p.", None)
+    reglas = reglas_para_subir(conn, {"id": 1, "item_type": "season"}, "loose", tag="RARBG")
+    assert reglas == (False, "Capítulos 1-3: Estricto no admite releases del grupo RARBG.", None)
 
 
 def test_an_image_host_id_matches_its_domain():
@@ -105,7 +111,7 @@ def test_a_pack_is_queued_by_each_episodes_file_resolution(conn, monkeypatch, en
     from emuwarez_uploadrr.services import nomenclature, season_pack
     loose = dataclasses.replace(STRICT, id="loose", movies_only=False)
     monkeypatch.setitem(trackers.TRACKERS, loose.id, loose)
-    episodios = [{"id": n, "title": f"S01E0{n}", "item_type": "episode", "local_status": "Disponible",
+    episodios = [{"id": n, "episode_number": n, "item_type": "episode", "local_status": "Disponible",
                   "release_group": "FLUX", "resolution": "1080p" if n == 1 else en_biblioteca} for n in (1, 2)]
     monkeypatch.setattr(season_pack, "_get_season_episodes", lambda *_a, **_k: episodios)
     monkeypatch.setattr(season_pack, "reglas_del_pack", lambda *_a, **_k: (True, "ok", None))

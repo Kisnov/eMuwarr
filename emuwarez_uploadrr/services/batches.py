@@ -604,7 +604,8 @@ def _enqueue_one(conn: sqlite3.Connection, entry: dict, batch_id: str, seen: set
     if not checks.get("ready"):
         return _blocked(item_id, tracker_ids, _first_failure(checks))
     item = get_library_item(conn, item_id)
-    rules = {t: reglas_para_subir(conn, item, t, idiomas=entry.get("idiomas")) for t in tracker_ids}
+    rules = {t: reglas_para_subir(conn, item, t, idiomas=entry.get("idiomas"), tag=entry.get("tag"))
+             for t in tracker_ids}
     accepting = [t for t in tracker_ids if rules[t].permitido] or tracker_ids[:1]
     if kind != "season":
         # El castellano de una película o un capítulo no se vuelve a mirar al correr el trabajo (solo los packs):

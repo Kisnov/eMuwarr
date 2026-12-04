@@ -271,27 +271,28 @@ def es_anime(conn: sqlite3.Connection, item: dict) -> bool:
 
 
 def reglas_para_subir(conn: sqlite3.Connection, item: dict, tracker_id: str, *, overrides: dict | None = None,
-                      idiomas: dict | None = None) -> Reglas:
+                      idiomas: dict | None = None, tag: str | None = None) -> Reglas:
     """`reglas_de` para una subida de verdad: dice si es anime, y una temporada se mira capítulo a capítulo
     (season_pack.reglas_del_pack), con la variante del pack entero. Con los idiomas elegidos en «Ver pistas»
-    (con_idiomas_elegidos; un pack, por posición en `idiomas`)."""
-    tracker = obtener(tracker_id)
+    (con_idiomas_elegidos; un pack, por posición en `idiomas`). `tag`: the one chosen for a pack in the wizard or a
+    batch (`season_overrides`), which its saved proposal doesn't have."""
     propuesta = _propuesta(conn, item)
-    temporada = item.get("item_type") == "season"
-    # A pack's resolution is a rollup: each episode answers for its own file below.
-    if motivo := motivo_del_tracker(tracker, {**_como_sale(item, propuesta), **({"resolution": None} if temporada else {})}):
-        return Reglas(False, motivo, None)
-    if temporada:
-        from .season_pack import _get_season_episodes, reglas_del_pack
-        # Each available episode as its own proposal read it, with the pack's group when the pack's proposal sets one
-        # (the whole pack goes out with it).
-        tag = propuesta.get("release_tag")
-        grupo = {"release_group": tag} if tag is not None else {}
-        for ep in _get_season_episodes(item["id"], conn=conn):
-            if ep.get("local_status") == LocalStatus.AVAILABLE.value and (
-                    motivo := motivo_del_tracker(tracker, {**_como_sale(ep, _propuesta(conn, ep)), **grupo})):
-                return Reglas(False, f"{ep.get('title') or 'Un capítulo'}: {motivo}", None)
+    if tag is not None:
+        propuesta = {**propuesta, "release_tag": tag}
+    if item.get("item_type") == "season":
+        if motivo := motivo_del_tracker(obtener(tracker_id), {"item_type": "season"}):  # films only
+            return Reglas(False, motivo, None)
+        from .season_pack import _get_season_episodes, _limites_del_tracker, reglas_del_pack
+        # The pack plan's own check: each available episode with its saved proposal (the resolution read from its
+        # file) and the pack's tag when one is chosen (the whole pack goes out with it), every episode it refuses.
+        capitulos = [{"episode": ep, "proposal": _propuesta(conn, ep)}
+                     for ep in _get_season_episodes(item["id"], conn=conn)
+                     if ep.get("local_status") == LocalStatus.AVAILABLE.value]
+        if errores := _limites_del_tracker(capitulos, tracker_id, propuesta.get("release_tag")):
+            return Reglas(False, " ".join(errores), None)
         return reglas_del_pack(item, tracker_id, conn, idiomas=idiomas)
+    if motivo := motivo_del_tracker(obtener(tracker_id), _como_sale(item, propuesta)):
+        return Reglas(False, motivo, None)
     item = con_idiomas_elegidos(item, overrides=overrides, idiomas=idiomas)
     reglas = reglas_de(tracker_id, item, anime=obtener(tracker_id).id != EMU.id and es_anime(conn, item))
     sin_tipo = _motivo_sin_tipo(conn, item, tracker_id) if reglas.permitido else None
