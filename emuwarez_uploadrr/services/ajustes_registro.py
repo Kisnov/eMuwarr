@@ -23,6 +23,8 @@ from dataclasses import dataclass
 from typing import Any, Optional
 from urllib.parse import urlsplit
 
+from .. import i18n
+from ..i18n import N_
 from .mkv_remux import MODO_PISTAS_POR_DEFECTO, MODOS_PISTAS
 from .trackers import EMU, TRACKERS
 from .uploadrr_contract import DEFAULT_TIMEOUT_SECONDS, RUNTIME_EMU, RUNTIME_GENERIC
@@ -62,7 +64,7 @@ class Ajuste:
     # The API key of another tracker (its id): the API lists them in `other_trackers` / `tracker_api_keys` instead of
     # a field each.
     tracker: str = ""
-    # Texto del error cuando un PUT trae un valor que no vale. {valor} y
+    # Texto del error cuando un PUT trae un valor que no vale, marcado con N_(). {valor} y
     # {opciones} se sustituyen. Vacío: el genérico de `error_de`.
     mensaje: str = ""
 
@@ -125,7 +127,7 @@ _REGISTRO: tuple[Ajuste, ...] = (
            opciones=(RUNTIME_EMU, RUNTIME_GENERIC),
            # uploadrr_contract y upload_preflight lo leen tal cual.
            filtra_al_leer=False,
-           mensaje="uploadrr_runtime_type inválido: '{valor}'. Debe ser uno de: {opciones}"),
+           mensaje=N_("uploadrr_runtime_type inválido: '{valor}'. Debe ser uno de: {opciones}")),
     Ajuste("uploadrr_python_path", "uploadrr.python_path", STR),
     # uploadrr_contract lo lee sin mirar el mínimo; el mínimo es para el PUT.
     Ajuste("uploadrr_timeout", "uploadrr.timeout", INT, DEFAULT_TIMEOUT_SECONDS, minimo=1),
@@ -160,7 +162,7 @@ assert all(a.tipo in TIPOS for a in _REGISTRO)
 CLAVES_SECRETAS: frozenset[str] = frozenset(a.clave for a in _REGISTRO if a.tipo == SECRET)
 
 
-ERROR_URL_PUBLICA_QBIT = (
+ERROR_URL_PUBLICA_QBIT = N_(
     "La URL pública de qBittorrent debe empezar por http:// o https://, incluir un host válido y no llevar "
     "usuario ni contraseña"
 )
@@ -178,11 +180,11 @@ def error_de_url_publica(valor: Optional[str]) -> Optional[str]:
         partes = urlsplit(texto)
         partes.port  # leerlo lanza ValueError si el puerto no es un número
     except ValueError:
-        return ERROR_URL_PUBLICA_QBIT
+        return i18n.t(ERROR_URL_PUBLICA_QBIT)
     if partes.scheme not in ("http", "https") or not partes.hostname or any(c.isspace() for c in texto):
-        return ERROR_URL_PUBLICA_QBIT
+        return i18n.t(ERROR_URL_PUBLICA_QBIT)
     if partes.username is not None or partes.password is not None or "@" in partes.netloc:
-        return ERROR_URL_PUBLICA_QBIT
+        return i18n.t(ERROR_URL_PUBLICA_QBIT)
     return None
 
 
@@ -230,10 +232,11 @@ def error_de(ajuste: Ajuste, valor: Any) -> Optional[str]:
         return None
     if ajuste.mensaje:
         opciones = ", ".join(sorted(str(o) for o in ajuste.opciones))
-        return ajuste.mensaje.format(valor=valor, opciones=opciones)
+        return i18n.t(ajuste.mensaje, valor=valor, opciones=opciones)
     if bajo:
         if ajuste.minimo == 1:
-            return f"{ajuste.campo} debe ser un entero positivo"
-        return f"{ajuste.campo} debe ser un entero mayor o igual que {ajuste.minimo}"
+            return i18n.t("{campo} debe ser un entero positivo", campo=ajuste.campo)
+        return i18n.t("{campo} debe ser un entero mayor o igual que {minimo}", campo=ajuste.campo,
+                      minimo=ajuste.minimo)
     opciones = ajuste.opciones if ajuste.tipo == INT else list(ajuste.opciones)
-    return f"{ajuste.campo} debe ser uno de {opciones}"
+    return i18n.t("{campo} debe ser uno de {opciones}", campo=ajuste.campo, opciones=opciones)

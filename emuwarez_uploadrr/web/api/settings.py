@@ -17,6 +17,7 @@ logger = logging.getLogger("emuwarez.settings")
 from pydantic import BaseModel, Field, field_validator
 
 from ..dependencies import require_auth
+from ... import i18n
 from ...i18n import set_language
 from ..runtime import _db_path
 from ...services.settings import escribir_ajuste, estado_secreto, leer_ajuste, set_setting
@@ -223,7 +224,7 @@ class SettingsUpdateRequest(BaseModel):
         # Empty clears the config; otherwise require a real http(s) URL (like
         # Radarr/Sonarr instances).
         if v and not re.match(r"^https?://[^\s/]+", v):
-            raise ValueError("La URL de qBittorrent debe empezar por http:// o https:// e incluir un host válido")
+            raise ValueError(i18n.t("La URL de qBittorrent debe empezar por http:// o https:// e incluir un host válido"))
         return v
 
 
@@ -381,24 +382,24 @@ def update_settings(
     if body.default_release_tag is not None:
         tag = body.default_release_tag.strip()
         if not tag:
-            errors.append("default_release_tag no puede estar vacío")
+            errors.append(i18n.t("default_release_tag no puede estar vacío"))
         elif any(c in tag for c in "/\\"):
-            errors.append("default_release_tag no puede tener / ni \\")
+            errors.append(i18n.t("default_release_tag no puede tener / ni \\"))
 
     if body.upload_tags is not None:
         if not all(t.strip() for t in body.upload_tags):
-            errors.append("upload_tags no puede tener tags vacíos")
+            errors.append(i18n.t("upload_tags no puede tener tags vacíos"))
         # El tag acaba en el nombre del fichero: con una barra sería otra carpeta.
         if any(c in t for t in body.upload_tags for c in "/\\"):
-            errors.append("upload_tags no puede tener / ni \\")
+            errors.append(i18n.t("upload_tags no puede tener / ni \\"))
 
     if body.provider_priority_order is not None:
         codes = [c.strip() for c in body.provider_priority_order]
         invalid = [c for c in codes if c not in _VALID_PROVIDER_CODES]
         if invalid:
-            errors.append(f"Códigos de provider inválidos: {', '.join(invalid)}")
+            errors.append(i18n.t("Códigos de provider inválidos: {codigos}", codigos=", ".join(invalid)))
         if len(codes) != len(set(codes)):
-            errors.append("provider_priority_order contiene duplicados")
+            errors.append(i18n.t("provider_priority_order contiene duplicados"))
 
     # Los valores que admite cada ajuste del registro (opciones, mínimo).
     for campo, ajuste in AJUSTES.items():
@@ -419,23 +420,25 @@ def update_settings(
 
     sin_marcas = set(body.marcas_por_tracker or ()) - (set(TRACKERS) - {EMU.id})
     if sin_marcas:
-        errors.append(f"marcas_por_tracker: trackers desconocidos: {', '.join(sorted(sin_marcas))}")
+        errors.append(i18n.t("marcas_por_tracker: trackers desconocidos: {trackers}",
+                             trackers=", ".join(sorted(sin_marcas))))
 
     # TMDb y eMuwarez son integraciones obligatorias: si se manda el campo,
     # no puede quedar vacío (borrar la key sin poner una nueva no está permitido).
     if body.tmdb_api_key is not None and not body.tmdb_api_key.strip():
-        errors.append("La API key de TMDb es obligatoria: no se puede guardar vacía")
+        errors.append(i18n.t("La API key de TMDb es obligatoria: no se puede guardar vacía"))
 
     if body.emu_api_key is not None and not body.emu_api_key.strip():
-        errors.append("La API key de eMuwarez es obligatoria: no se puede guardar vacía")
+        errors.append(i18n.t("La API key de eMuwarez es obligatoria: no se puede guardar vacía"))
 
     sin_clave = set(body.tracker_api_keys or ()) - (set(TRACKERS) - {EMU.id})
     if sin_clave:
-        errors.append(f"tracker_api_keys: trackers desconocidos: {', '.join(sorted(sin_clave))}")
+        errors.append(i18n.t("tracker_api_keys: trackers desconocidos: {trackers}",
+                             trackers=", ".join(sorted(sin_clave))))
 
     desconocidos = [n for n in body.clear or [] if _ajuste_a_borrar(n) is None]
     if desconocidos:
-        errors.append(f"No se puede quitar: {', '.join(desconocidos)}")
+        errors.append(i18n.t("No se puede quitar: {nombres}", nombres=", ".join(desconocidos)))
 
     if errors:
         raise HTTPException(
@@ -452,7 +455,7 @@ def update_settings(
         if tmdb_candidate:
             result = test_tmdb_connection(api_key=tmdb_candidate, conn=conn)
             if not result.get("ok"):
-                key_errors.append(f"API key de TMDb inválida: {result.get('message')}")
+                key_errors.append(i18n.t("API key de TMDb inválida: {motivo}", motivo=result.get("message")))
 
         emu_candidate = body.emu_api_key.strip() if body.emu_api_key else None
         if emu_candidate:
@@ -460,7 +463,7 @@ def update_settings(
             # "Probar conexión" button — it must not collide with its throttle.
             result = test_emuwarez_connection(api_key=emu_candidate, conn=conn, enforce_rate_limit=False)
             if not result.get("ok"):
-                key_errors.append(f"No se ha guardado la API key de eMuwarez: {result.get('message')}")
+                key_errors.append(i18n.t("No se ha guardado la API key de eMuwarez: {motivo}", motivo=result.get("message")))
 
         if key_errors:
             raise HTTPException(

@@ -14,6 +14,7 @@ import sqlite3
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
+from ...i18n import t
 from ...integrations.base import texto_de_error
 from ..dependencies import ERRORES_DE_BASE, base_no_disponible, get_db, require_auth
 from ..runtime import _db_path
@@ -67,14 +68,14 @@ def setup_admin(body: CreateAdminRequest) -> OkResponse:
         if admin_exists(conn):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Ya existe un usuario administrador. Inicia sesión para continuar el setup.",
+                detail=t("Ya existe un usuario administrador. Inicia sesión para continuar el setup."),
             )
         try:
             _setup_admin(conn, body.username, body.password)
             conn.commit()
         except SetupError as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
-    return OkResponse(message=f"Usuario administrador '{body.username}' creado correctamente")
+    return OkResponse(message=t("Usuario administrador '{usuario}' creado correctamente", usuario=body.username))
 
 
 
@@ -95,7 +96,7 @@ def setup_tmdb(
             conn.commit()
         except SetupError as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=texto_de_error(exc, body.api_key))
-    return OkResponse(message="API key de TMDb guardada correctamente")
+    return OkResponse(message=t("API key de TMDb guardada correctamente"))
 
 
 # ---------------------------------------------------------------------------
@@ -111,7 +112,7 @@ def setup_qbit(
     with _get_conn() as conn:
         _setup_qbit(conn, body.url, body.username, body.password, body.tag)
         conn.commit()
-    return OkResponse(message="Configuración de qBittorrent guardada correctamente")
+    return OkResponse(message=t("Configuración de qBittorrent guardada correctamente"))
 
 
 @router.post("/setup/providers", response_model=OkResponse)
@@ -121,7 +122,7 @@ def setup_providers(current_user: dict = Depends(require_auth)) -> OkResponse:
     with _get_conn() as conn:
         _setup_providers(conn)
         conn.commit()
-    return OkResponse(message="Paso de proveedores guardado correctamente")
+    return OkResponse(message=t("Paso de proveedores guardado correctamente"))
 
 
 @router.post("/setup/imghosts", response_model=OkResponse)
@@ -133,7 +134,7 @@ def setup_imghosts(
     with _get_conn() as conn:
         _setup_imghosts(conn, body.enabled, body.keys)
         conn.commit()
-    return OkResponse(message="Proveedores de imágenes guardados correctamente")
+    return OkResponse(message=t("Proveedores de imágenes guardados correctamente"))
 
 
 # ---------------------------------------------------------------------------
@@ -152,7 +153,7 @@ def setup_emu(
             conn.commit()
         except SetupError as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=texto_de_error(exc, body.api_key))
-    return OkResponse(message="Configuración de eMuwarez guardada correctamente")
+    return OkResponse(message=t("Configuración de eMuwarez guardada correctamente"))
 
 
 # ---------------------------------------------------------------------------
@@ -180,7 +181,8 @@ def setup_instances(
         except Exception as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=texto_de_error(exc, body.api_key))
     return OkResponse(
-        message=f"Instancia {body.type.capitalize()} '{body.name}' añadida con ID {instance_id}"
+        message=t("Instancia {tipo} '{nombre}' añadida con ID {id}", tipo=body.type.capitalize(), nombre=body.name,
+                  id=instance_id)
     )
 
 
@@ -199,4 +201,4 @@ def setup_complete(
             conn.commit()
         except SetupError as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
-    return OkResponse(message="Setup completado. La aplicación está lista para usar.")
+    return OkResponse(message=t("Setup completado. La aplicación está lista para usar."))

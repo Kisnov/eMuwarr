@@ -16,8 +16,9 @@ from typing import Any
 
 from . import http_cliente
 from .base import texto_de_error
+from ..i18n import N_, t
 
-BAD_LOGIN_ERROR = (
+BAD_LOGIN_ERROR = N_(
     "Usuario o contraseña de qBittorrent incorrectos, o el puerto de la URL no "
     "coincide con el puerto en el que escucha su WebUI"
 )
@@ -87,12 +88,13 @@ def _iniciar_sesion(base: str, sesion: Any, username: str, password: str, timeou
             # qBittorrent 5.x answers 401 both for wrong credentials and for a
             # rejected Host header (which happens when the port in the URL is
             # not the port the WebUI itself listens on, e.g. a Docker port map).
-            return {"ok": False, "error": BAD_LOGIN_ERROR}
+            return {"ok": False, "error": t(BAD_LOGIN_ERROR)}
         if exc.status == 403:
-            return {"ok": False, "error": "qBittorrent rechazó la petición (403). ¿WebUI/host bien?"}
-        return {"ok": False, "error": f"HTTP {exc.status} desde qBittorrent"}
+            return {"ok": False, "error": t("qBittorrent rechazó la petición (403). ¿WebUI/host bien?")}
+        return {"ok": False, "error": t("HTTP {status} desde qBittorrent", status=exc.status)}
     except Exception as exc:  # noqa: BLE001 — timeouts, DNS, connection refused…
-        return {"ok": False, "error": f"No se pudo conectar con qBittorrent: {texto_de_error(exc, password)}"}
+        return {"ok": False, "error": t("No se pudo conectar con qBittorrent: {motivo}",
+                                        motivo=texto_de_error(exc, password))}
 
     body = http_cliente.texto(resp.content).strip()
     cookie = resp.headers.get("Set-Cookie", "")
@@ -102,8 +104,9 @@ def _iniciar_sesion(base: str, sesion: Any, username: str, password: str, timeou
     if body == "Ok." or _has_session_cookie(cookie) or resp.status_code == 204:
         return {"ok": True}
     if body == "Fails.":
-        return {"ok": False, "error": BAD_LOGIN_ERROR}
-    return {"ok": False, "error": f"Respuesta inesperada de qBittorrent: {body[:60] or '(vacía)'}"}
+        return {"ok": False, "error": t(BAD_LOGIN_ERROR)}
+    return {"ok": False, "error": t("Respuesta inesperada de qBittorrent: {cuerpo}",
+                                    cuerpo=body[:60] or t("(vacía)"))}
 
 
 def qbit_test_connection(url: str, port: str | int | None, username: str, password: str,
@@ -112,7 +115,7 @@ def qbit_test_connection(url: str, port: str | int | None, username: str, passwo
     Returns {ok, version?, error?}. Never raises."""
     base = build_base_url(url, port)
     if not base:
-        return {"ok": False, "error": "URL de qBittorrent vacía"}
+        return {"ok": False, "error": t("URL de qBittorrent vacía")}
 
     # Una sesión propia: la cookie del inicio de sesión viaja sola en la petición de la versión.
     with http_cliente.sesion() as sesion:
@@ -142,22 +145,23 @@ def qbit_listar_torrents(url: str, port: str | int | None, username: str, passwo
     try:
         base = build_base_url(url, port)
     except ValueError:  # un puerto que no es un número, como en «http://qbit:bad»
-        raise ErrorQbit("La URL de qBittorrent no es válida") from None
+        raise ErrorQbit(t("La URL de qBittorrent no es válida")) from None
     if not base:
-        raise ErrorQbit("qBittorrent no está configurado")
+        raise ErrorQbit(t("qBittorrent no está configurado"))
     with http_cliente.sesion() as sesion:
         login = _iniciar_sesion(base, sesion, username, password, timeout)
         if not login["ok"]:
-            raise ErrorQbit("Usuario o contraseña de qBittorrent incorrectos" if login["error"] == BAD_LOGIN_ERROR
-                            else "No se pudo conectar con qBittorrent", credenciales=login["error"] == BAD_LOGIN_ERROR)
+            credenciales = login["error"] == t(BAD_LOGIN_ERROR)
+            raise ErrorQbit(t("Usuario o contraseña de qBittorrent incorrectos") if credenciales
+                            else t("No se pudo conectar con qBittorrent"), credenciales=credenciales)
         try:
             resp = http_cliente.pedir("GET", f"{base}/api/v2/torrents/info", cabeceras={"Referer": base},
                                       timeout=timeout, en_sesion=sesion, limite=_MAX_BYTES_TORRENTS)
             datos = json.loads(http_cliente.texto(resp.content))
         except Exception:  # noqa: BLE001 — red, HTTP 4xx/5xx o un cuerpo que no es JSON
-            raise ErrorQbit("qBittorrent no devolvió la lista de torrents") from None
+            raise ErrorQbit(t("qBittorrent no devolvió la lista de torrents")) from None
     if not isinstance(datos, list):
-        raise ErrorQbit("qBittorrent no devolvió la lista de torrents")
+        raise ErrorQbit(t("qBittorrent no devolvió la lista de torrents"))
     return [t for t in datos if isinstance(t, dict)]
 
 

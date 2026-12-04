@@ -31,7 +31,7 @@ const ARREGLOS: Record<string, (c: UploadCheck, x: Contexto) => Arreglo | null> 
   qbittorrent: () => ({ nombre: t('qBittorrent en Configuración'), ajustes: 'qbittorrent' }),
   imghosts: () => ({ nombre: t('Proveedores de imágenes en Configuración'), ajustes: 'proveedores-imagenes' }),
   // Solo la clave se arregla en Configuración; caído, lento o bloqueando la IP, no.
-  emuwarez: c => /no configurada|no acepta la API key/.test(c.message) ? { nombre: t('eMuwarez en Configuración'), ajustes: 'emuwarez' } : null,
+  emuwarez: c => /no configurada|no acepta la API key|not configured|does not accept the API key/.test(c.message) ? { nombre: t('eMuwarez en Configuración'), ajustes: 'emuwarez' } : null,
 }
 
 export const arregloDe = (c: UploadCheck, x: Contexto): Arreglo | null =>

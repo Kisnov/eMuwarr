@@ -5,6 +5,7 @@ Uses the HTTP helper from base.py (request_json, over httpx).
 from __future__ import annotations
 
 from .base import build_url, request_json, IntegrationError
+from ..i18n import t
 
 _TMDB_BASE = "https://api.themoviedb.org/3"
 
@@ -28,7 +29,7 @@ def get_movie_watch_providers(tmdb_id: int, *, region: str = "ES", api_key: str 
     """Fetch /movie/{id}/watch/providers from TMDb. Returns full response dict."""
     _key = api_key or _get_tmdb_api_key(conn)
     if not _key:
-        raise IntegrationError("TMDb API key no configurada")
+        raise IntegrationError(t("TMDb API key no configurada"))
     url = f"{_TMDB_BASE}/movie/{tmdb_id}/watch/providers?api_key={_key}"
     return request_json("GET", url)
 
@@ -37,7 +38,7 @@ def get_tv_watch_providers(tmdb_id: int, *, region: str = "ES", api_key: str | N
     """Fetch /tv/{id}/watch/providers from TMDb."""
     _key = api_key or _get_tmdb_api_key(conn)
     if not _key:
-        raise IntegrationError("TMDb API key no configurada")
+        raise IntegrationError(t("TMDb API key no configurada"))
     url = f"{_TMDB_BASE}/tv/{tmdb_id}/watch/providers?api_key={_key}"
     return request_json("GET", url)
 
@@ -47,7 +48,7 @@ def get_tv_title(tmdb_id: int, *, language: str = "es-ES", api_key: str | None =
     localized `name`, falling back to `original_name`; None if unavailable."""
     _key = api_key or _get_tmdb_api_key(conn)
     if not _key:
-        raise IntegrationError("TMDb API key no configurada")
+        raise IntegrationError(t("TMDb API key no configurada"))
     url = f"{_TMDB_BASE}/tv/{tmdb_id}?api_key={_key}&language={language}"
     data = request_json("GET", url)
     if not isinstance(data, dict):
@@ -61,7 +62,7 @@ def get_movie_title(tmdb_id: int, *, language: str = "es-ES", api_key: str | Non
     localized `title`, falling back to `original_title`; None if unavailable."""
     _key = api_key or _get_tmdb_api_key(conn)
     if not _key:
-        raise IntegrationError("TMDb API key no configurada")
+        raise IntegrationError(t("TMDb API key no configurada"))
     url = f"{_TMDB_BASE}/movie/{tmdb_id}?api_key={_key}&language={language}"
     data = request_json("GET", url)
     if not isinstance(data, dict):
@@ -76,7 +77,7 @@ def get_images(kind: str, tmdb_id: str, *, language: str = "es-ES", api_key: str
     idioma si TMDb lo tiene."""
     _key = api_key or _get_tmdb_api_key(conn)
     if not _key:
-        raise IntegrationError("TMDb API key no configurada")
+        raise IntegrationError(t("TMDb API key no configurada"))
     data = request_json("GET", f"{_TMDB_BASE}/{kind}/{tmdb_id}?api_key={_key}&language={language}")
     if not isinstance(data, dict):
         return None, None
@@ -89,7 +90,7 @@ def find_images_by_imdb(imdb_id: str, *, language: str = "es-ES", api_key: str |
     cuál es (los documentales), porque TMDb numera aparte películas y series."""
     _key = api_key or _get_tmdb_api_key(conn)
     if not _key:
-        raise IntegrationError("TMDb API key no configurada")
+        raise IntegrationError(t("TMDb API key no configurada"))
     data = request_json(
         "GET", f"{_TMDB_BASE}/find/{imdb_id}?api_key={_key}&external_source=imdb_id&language={language}")
     for key in ("movie_results", "tv_results"):
@@ -105,7 +106,7 @@ def search(kind: str, query: str, *, year: int | None = None, language: str = "e
     se da (el de estreno o el del primer episodio)."""
     _key = api_key or _get_tmdb_api_key(conn)
     if not _key:
-        raise IntegrationError("TMDb API key no configurada")
+        raise IntegrationError(t("TMDb API key no configurada"))
     anio = "year" if kind == "movie" else "first_air_date_year"
     data = request_json("GET", build_url(_TMDB_BASE, f"search/{kind}",
                                          {"api_key": _key, "query": query, "language": language, anio: year}))
@@ -118,11 +119,11 @@ def get_details(kind: str, tmdb_id: int | str, *, language: str = "es-ES", api_k
     """/movie/{id} o /tv/{id} con sus `external_ids` (imdb_id, tvdb_id) en la misma llamada."""
     _key = api_key or _get_tmdb_api_key(conn)
     if not _key:
-        raise IntegrationError("TMDb API key no configurada")
+        raise IntegrationError(t("TMDb API key no configurada"))
     data = request_json("GET", build_url(_TMDB_BASE, f"{kind}/{tmdb_id}",
                                          {"api_key": _key, "language": language, "append_to_response": "external_ids"}))
     if not isinstance(data, dict) or not data.get("id"):
-        raise IntegrationError(f"TMDb no tiene la ficha {kind}/{tmdb_id}")
+        raise IntegrationError(t("TMDb no tiene la ficha {kind}/{id}", kind=kind, id=tmdb_id))
     return data
 
 
