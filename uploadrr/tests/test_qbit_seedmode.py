@@ -10,40 +10,40 @@ import pytest
 import qbittorrentapi
 
 
-def _datos_enviados(monkeypatch, version_api, **kwargs):
-    cliente = qbittorrentapi.Client(host="http://qbit.invalido", port=1)
-    enviados = {}
+def _sent_data(monkeypatch, api_version, **kwargs):
+    client = qbittorrentapi.Client(host="http://qbit.invalido", port=1)
+    sent = {}
 
-    def post(**llamada):
-        enviados.update(llamada["data"])
+    def post(**call):
+        sent.update(call["data"])
 
-        class Respuesta:
+        class Response:
             text = "Ok."
 
             @staticmethod
             def json():
-                raise json.JSONDecodeError("sin json", "", 0)
+                raise json.JSONDecodeError("no json", "", 0)
 
-        return Respuesta()
+        return Response()
 
-    monkeypatch.setattr(cliente, "app_web_api_version", lambda: version_api)
-    monkeypatch.setattr(cliente, "_post", post)
-    cliente.torrents_add(torrent_files=b"d4:infod4:name1:xee", **kwargs)
-    return enviados
-
-
-@pytest.mark.parametrize("version_api", ["2.11.4", "2.15.0", "2.16.0"])
-def test_skip_checking_va_con_los_dos_nombres(monkeypatch, version_api):
-    datos = _datos_enviados(monkeypatch, version_api, is_skip_checking=True)
-
-    assert datos["skip_checking"] == (None, True)
-    assert datos["seedMode"] == (None, True)
+    monkeypatch.setattr(client, "app_web_api_version", lambda: api_version)
+    monkeypatch.setattr(client, "_post", post)
+    client.torrents_add(torrent_files=b"d4:infod4:name1:xee", **kwargs)
+    return sent
 
 
-@pytest.mark.parametrize("version_api", ["2.11.4", "2.16.0"])
-def test_solo_cliente_no_se_salta_la_comprobacion(monkeypatch, version_api):
-    datos = _datos_enviados(monkeypatch, version_api, is_skip_checking=False, is_stopped=True)
+@pytest.mark.parametrize("api_version", ["2.11.4", "2.15.0", "2.16.0"])
+def test_skip_checking_goes_under_both_names(monkeypatch, api_version):
+    data = _sent_data(monkeypatch, api_version, is_skip_checking=True)
 
-    assert datos["skip_checking"] == (None, False)
-    assert datos["seedMode"] == (None, False)
-    assert datos["stopped"] == (None, True)
+    assert data["skip_checking"] == (None, True)
+    assert data["seedMode"] == (None, True)
+
+
+@pytest.mark.parametrize("api_version", ["2.11.4", "2.16.0"])
+def test_solo_cliente_does_not_skip_the_check(monkeypatch, api_version):
+    data = _sent_data(monkeypatch, api_version, is_skip_checking=False, is_stopped=True)
+
+    assert data["skip_checking"] == (None, False)
+    assert data["seedMode"] == (None, False)
+    assert data["stopped"] == (None, True)

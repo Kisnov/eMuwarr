@@ -385,7 +385,7 @@ class VideoProcessor:
             )
             if not meta.get("imdb_id"):
                 meta["imdb_id"] = await self.IMDb.search_imdb(meta["filename"], meta["search_year"])
-            meta = await self.IMDb.descartar_episodio(meta)
+            meta = await self.IMDb.drop_episode_id(meta)
             if not meta.get("imdb_info") and int(meta["imdb_id"]) != 0:
                 meta["imdb_info"] = await self.IMDb.get_imdb_info(meta["imdb_id"], meta)
         if meta["xxx"]:
