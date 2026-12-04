@@ -65,6 +65,17 @@ def test_an_image_host_id_matches_its_domain():
     oe = trackers.obtener("oe")
     assert admite_host(oe, "https://lensdump.com/i/abc.png") and admite_host(oe, "https://images2.imgbox.com/x.png")
     assert not admite_host(oe, "https://img1.pixhost.to/images/x.png")
+    assert admite_host(oe, "https://i.ibb.co/x.png") and not admite_host(oe, "https://lensdump.example.net/x.png")
+
+
+def test_the_image_host_domains_are_uploadrrs():
+    import ast
+    from pathlib import Path
+    from emuwarez_uploadrr.services.upload_execution.capturas_alojadas import IMGHOST_DOMAINS
+    fuente = Path(__file__).resolve().parents[1] / "uploadrr" / "src" / "screenshots" / "rehoster.py"
+    asignacion = next(n for n in ast.parse(fuente.read_text(encoding="utf-8")).body
+                      if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "IMGHOST_DOMAINS")
+    assert ast.literal_eval(asignacion.value) == IMGHOST_DOMAINS
 
 
 @pytest.mark.parametrize("tag, permitido", [("MIOS", True), ("RARBG", False), ("", True), (None, False)])

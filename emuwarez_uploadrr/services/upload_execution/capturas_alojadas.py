@@ -18,6 +18,13 @@ from ..trackers import Tracker
 from .comun import _now
 from .consultas import tracker_del_trabajo
 
+# Copia de IMGHOST_DOMAINS de Uploadrr (uploadrr/src/screenshots/rehoster.py): el dominio de las imágenes de cada id.
+IMGHOST_DOMAINS = {
+    "imgbox": "imgbox.com", "fastpic": "fastpic.org", "imgbb": "ibb.co", "lensdump": "lensdump.com",
+    "ptscreens": "ptscreens.com", "onlyimage": "onlyimage.org", "imghost": "imghost.dev", "pixhost": "pixhost.to",
+    "ptpimg": "ptpimg.me",
+}
+
 _URLS = ("img_url", "raw_url", "web_url")
 _SUYOS = "artifact_type IN ('captura', 'huella_capturas')"
 
@@ -39,7 +46,7 @@ def admite_host(tracker: Tracker, url: str) -> bool:
     """Si el tracker acepta imágenes de ese host; la misma regla que `RehostManager._extract_host` de Uploadrr."""
     host = urlparse(url).hostname or ""
     return not tracker.hosts_imagen or any(
-        host == h or host.endswith("." + h) or host == h.split(".")[0] or h in host.split(".")
+        host == (d := IMGHOST_DOMAINS.get(h, h)) or host.endswith("." + d) or host == h.split(".")[0]
         for h in tracker.hosts_imagen)
 
 
