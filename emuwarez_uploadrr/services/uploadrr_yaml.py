@@ -266,7 +266,7 @@ def set_emu_config(lines: list[str], api_key: Optional[str] = None, anon: Option
 def set_tracker_config(
     lines: list[str], tracker: str, api_key: Optional[str] = None, anon: Optional[bool] = None
 ) -> str:
-    """TRACKERS.<tracker>.api_key / anon (tracker como lo nombra Uploadrr: EMU, NOBS, MNV).
+    """TRACKERS.<tracker>.api_key / anon (tracker como lo nombra Uploadrr: EMU, NOBS…).
 
     ValueError si el bloque tiene otra forma (en una línea, otra sangría): escribir ahí dejaría un YAML que dice otra
     cosa, p. ej. un `anon` repetido del que Uploadrr lee el último."""

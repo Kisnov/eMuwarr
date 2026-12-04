@@ -130,7 +130,7 @@ descripción y el cliente.
        `tests/test_complete_trackers.py` falla si falta algo. Los internacionales: idioma original inglés con su
        audio en inglés (el castellano puede ir también; el idioma original sale de Radarr/Sonarr en cada
        sincronización), y el nombre que hace Uploadrr (sin `-mt`).
-     - Queda: Lat-Team y Torrenteros, y luego DarkPeers, OnlyEncodes+, seedpool, ReelFliX e InfinityHD (los que
+     - Torrenteros hecho (03/12). Queda: Lat-Team, y luego DarkPeers, OnlyEncodes+, seedpool, ReelFliX e InfinityHD (los que
        tienen cuenta), con sus ids leídos del formulario y sus normas.
      - Por decidir: el fichero de la carpeta de subidas con nombre inglés para todos los trackers (hoy lleva la
        nomenclatura de eMuwarez; los trackers hispanos solo piden el nombre del torrent en castellano). La app tendría

@@ -489,7 +489,7 @@ const OTHER_CONDITION_ROWS: OtherRow[] = [
   {
     applies: t('Cualquiera'), condition: t('eMuwarez no responde (si subes a eMuwarez)'),
     verdict: 'blocked', verdictLabel: t('Bloquea'),
-    why: t('Es el destino de la subida. Suele ser la API key mal puesta o el tracker caído. La conexión con N.O.B.S y Milnueve no se comprueba antes: un fallo suyo se ve al subir.'),
+    why: t('Es el destino de la subida. Suele ser la API key mal puesta o el tracker caído. La conexión con los otros trackers no se comprueba antes: un fallo suyo se ve al subir.'),
   },
   {
     applies: t('Cualquiera'), condition: t('El repositorio de imágenes no responde'),
@@ -517,7 +517,7 @@ function UploadConditionsContent() {
     <>
       <h3 className="guia-h4">{t('Castellano (eMuwarez)')}</h3>
       <p className="guia-texto guia-texto-inicio">
-        {tj('eMuwarez exige castellano, pero no importa por dónde venga. Si el audio está en castellano, la condición ya se cumple y los subtítulos no se piden. Si el audio no está en castellano, entonces hacen falta subtítulos en castellano. El latino ({codigo}) es un idioma distinto y no vale como castellano. N.O.B.S acepta castellano o latino en el audio, o subtítulos en español; Milnueve acepta además catalán en el audio.', { codigo: <code>es-419</code> })}
+        {tj('eMuwarez exige castellano, pero no importa por dónde venga. Si el audio está en castellano, la condición ya se cumple y los subtítulos no se piden. Si el audio no está en castellano, entonces hacen falta subtítulos en castellano. El latino ({codigo}) es un idioma distinto y no vale como castellano. N.O.B.S acepta castellano o latino en el audio, o subtítulos en español; Milnueve acepta además catalán en el audio; Torrenteros pide castellano o latino en el audio (los subtítulos solos no valen).', { codigo: <code>es-419</code> })}
       </p>
       <div className="guia-desborde-x">
         <table className="data-table guia-tabla">

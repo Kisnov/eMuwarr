@@ -58,7 +58,7 @@ export async function queueUpload(
   // Anónimo / Personal release cambiados a mano en el Resumen. Sin ellos (null), lo que digan los grupos de
   // Configuración para el tag de la subida.
   opciones?: OpcionesTracker,
-  // El id del tracker (emu, nobs, mnv). Sin él, eMuwarez. Una subida por tracker: para varios, una llamada por cada uno.
+  // El id del tracker (emu, nobs…). Sin él, eMuwarez. Una subida por tracker: para varios, una llamada por cada uno.
   tracker?: string,
   // La descripción propia (BBCode) de esta subida; vacía, solo la que genera Uploadrr.
   descripcion?: string,
@@ -421,7 +421,7 @@ export async function runUploadChecks(
   // Temporada: lo editado a mano en el asistente (Source, Tag, Título e idiomas de las pistas sin idioma), para que el
   // `nombre` del pack sea el que saldrá. Un fichero suelto, los idiomas de «Ver pistas». Sin nada, no viaja nada.
   ajustes?: AjustesComprobacion,
-  // De quién son las normas de idioma (emu, nobs, mnv). Sin él, eMuwarez.
+  // De quién son las normas de idioma (emu, nobs…). Sin él, eMuwarez.
   tracker?: string,
 ): Promise<UploadChecksResult> {
   const qs = new URLSearchParams()

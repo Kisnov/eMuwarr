@@ -22,7 +22,7 @@ export function testEmuwarezConnection(params: {
   return api.post<IntegrationTestResult>('/integrations/test/emuwarez', params)
 }
 
-// La clave escrita (sin guardar) o, sin ella, la guardada de ese tracker (emu, nobs, mnv).
+// La clave escrita (sin guardar) o, sin ella, la guardada de ese tracker (emu, nobs…).
 export function testTrackerConnection(tracker: string, api_key?: string): Promise<IntegrationTestResult> {
   return api.post<IntegrationTestResult>('/integrations/test/tracker', { tracker, api_key })
 }

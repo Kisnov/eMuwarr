@@ -99,7 +99,7 @@ def _reglas_otro(tracker, item: dict, anime: bool) -> Reglas:
     en_catalan = acepta_catalan and ("CAT" in audio or "VAL" in audio)
     # En una película el catalán no cuenta (ver arriba).
     catalan = en_catalan and item.get("item_type") != "movie"
-    vose = "ESP" in subs or "LAT" in subs
+    vose = tracker.accepts_vose and ("ESP" in subs or "LAT" in subs)
 
     if en_catalan and not (castellano or latino or catalan or vose):
         return Reglas(False, (
@@ -107,6 +107,9 @@ def _reglas_otro(tracker, item: dict, anime: bool) -> Reglas:
             "es de series."), None)
     if not (castellano or latino or catalan or vose):
         idiomas = "castellano, latino ni catalán" if acepta_catalan else "castellano ni latino"
+        if not tracker.accepts_vose:
+            return Reglas(False, (
+                f"{tracker.nombre} no lo admite: el audio ({_short_langs(audio_langs)}) no está en {idiomas}."), None)
         return Reglas(False, (
             f"{tracker.nombre} no lo admite: el audio ({_short_langs(audio_langs)}) no está en {idiomas}, "
             f"y los subtítulos ({_short_langs(sub_langs)}) no están en español."), None)
