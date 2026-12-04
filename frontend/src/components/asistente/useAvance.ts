@@ -1,6 +1,7 @@
 // Cómo va la subida que se prepara en el asistente, para fuera de su pantalla: una frase corta para el menú y, si las
 // comprobaciones terminan mientras se mira otra sección, un aviso en la campana.
 import { useEffect, useRef } from 'react'
+import { t } from '../../i18n'
 import { avisarSubidaPreparada } from '../../api/notifications'
 import { useSeccionVisible } from '../../context/SeccionVisible'
 import type { Asistente } from './useAsistente'
@@ -18,37 +19,37 @@ export function avanceDe(a: Asistente): Avance | null {
   if (step !== 2) return null
   if (batchQueue.length > 1) {
     const total = batchQueue.length
-    if (batchPhase === 'processing') return { texto: 'encolando' }
+    if (batchPhase === 'processing') return { texto: t('encolando') }
     if (batchPhase === 'done') {
       // Acabar el recorrido no es haber encolado: cada elemento pudo fallar por su cuenta.
       const encoladas = a.batchResults.filter(r => r.status === 'queued').length
-      return { texto: encoladas === a.batchResults.length ? 'encolada'
-        : encoladas === 0 ? 'no se encoló nada' : `${encoladas} de ${a.batchResults.length} encoladas` }
+      return { texto: encoladas === a.batchResults.length ? t('encolada')
+        : encoladas === 0 ? t('no se encoló nada') : t('{n} de {total} encoladas', { n: encoladas, total: a.batchResults.length }) }
     }
-    if (a.batchChecksError) return { texto: 'no se pudo comprobar', resultado: { total, bloqueadas: 0, incompleta: true } }
+    if (a.batchChecksError) return { texto: t('no se pudo comprobar'), resultado: { total, bloqueadas: 0, incompleta: true } }
     // Por dónde va la pasada, no cuántos resultados hay: al repetirla quedan los de antes hasta que se rehacen.
-    if (a.batchChecksLoading) return { texto: `comprobando ${Math.min(a.batchChecksIndex + 1, total)} de ${total}`, comprobando: true }
-    if (!a.batchEnvChecks || !batchQueue.every(id => a.batchContentChecks.has(id))) return { texto: 'comprobando', comprobando: true }
+    if (a.batchChecksLoading) return { texto: t('comprobando {n} de {total}', { n: Math.min(a.batchChecksIndex + 1, total), total }), comprobando: true }
+    if (!a.batchEnvChecks || !batchQueue.every(id => a.batchContentChecks.has(id))) return { texto: t('comprobando'), comprobando: true }
     // Sin el entorno (qBittorrent, eMuwarez, la carpeta de salida) no se sube ninguna.
     const bloqueadas = a.batchEnvChecks.ready
       ? batchQueue.filter(id => a.batchContentChecks.get(id)?.ready === false).length : total
     // «Subir todas» también pide un tracker elegido: sin él no está lista, y no hay nada que anunciar.
-    if (bloqueadas < total && !a.destinoSubida) return { texto: 'falta elegir tracker' }
-    const texto = bloqueadas === 0 ? 'lista para subir'
-      : bloqueadas === total ? 'no se puede subir'
-      : `${bloqueadas} de ${total} no se ${bloqueadas === 1 ? 'puede' : 'pueden'} subir`
+    if (bloqueadas < total && !a.destinoSubida) return { texto: t('falta elegir tracker') }
+    const texto = bloqueadas === 0 ? t('lista para subir')
+      : bloqueadas === total ? t('no se puede subir')
+      : bloqueadas === 1 ? t('{n} de {total} no se puede subir', { n: bloqueadas, total }) : t('{n} de {total} no se pueden subir', { n: bloqueadas, total })
     return { texto, resultado: { total, bloqueadas } }
   }
-  if (a.uploading) return { texto: 'encolando' }
-  if (a.checksLoading) return { texto: 'comprobando', comprobando: true }
-  if (a.checksError) return { texto: 'no se pudo comprobar', resultado: { total: 1, bloqueadas: 0, incompleta: true } }
+  if (a.uploading) return { texto: t('encolando') }
+  if (a.checksLoading) return { texto: t('comprobando'), comprobando: true }
+  if (a.checksError) return { texto: t('no se pudo comprobar'), resultado: { total: 1, bloqueadas: 0, incompleta: true } }
   if (!a.checks) return null
-  if (!a.checks.ready) return { texto: 'no se puede subir', resultado: { total: 1, bloqueadas: 1 } }
-  if (a.canUpload) return { texto: 'lista para subir', resultado: { total: 1, bloqueadas: 0 } }
+  if (!a.checks.ready) return { texto: t('no se puede subir'), resultado: { total: 1, bloqueadas: 1 } }
+  if (a.canUpload) return { texto: t('lista para subir'), resultado: { total: 1, bloqueadas: 0 } }
   // Las comprobaciones pasan, pero «Subir» pide además un tracker elegido que lo admita por sus normas. Mientras las
   // de alguno no han llegado aún, se sigue comprobando; con ellas, no se puede subir hasta revisar los trackers.
-  if (a.destinos.some(t => t.id !== 'emu' && !a.reglas.has(t.id))) return { texto: 'comprobando', comprobando: true }
-  return { texto: 'revisa los trackers', resultado: { total: 1, bloqueadas: 1 } }
+  if (a.destinos.some(d => d.id !== 'emu' && !a.reglas.has(d.id))) return { texto: t('comprobando'), comprobando: true }
+  return { texto: t('revisa los trackers'), resultado: { total: 1, bloqueadas: 1 } }
 }
 
 export function useAvance(a: Asistente, onAvance?: (avance: string | null) => void) {

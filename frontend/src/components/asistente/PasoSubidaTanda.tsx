@@ -3,6 +3,7 @@
 // con su resultado. La lista de «Lo que se sube» los enseña todos y elige de cuál
 // se ven las comprobaciones, que van a su lado.
 import type { UploadCheck } from '../../api/uploads'
+import { t } from '../../i18n'
 import { motivoDelBloqueo } from '../../utils/comprobaciones'
 import { arregloDe, type Arreglo } from './arreglos'
 import { BotonArreglo, CheckRow, MarcoPaso, ResultadoAnterior, VeredictoPie } from './piezas'
@@ -42,13 +43,14 @@ export function PasoSubidaTanda({ a, irA }: { a: Asistente; irA: (arreglo: Arreg
   const todoBien = !verError && vistos.length === 0 && verEnv?.ready === true
   // El veredicto va en el pie, junto al botón que lo obedece.
   const veredicto = !resumen && !previo ? ''
-    : verError ? `✗ No se pudieron completar las comprobaciones: ${verError}`
+    : verError ? t('✗ No se pudieron completar las comprobaciones: {error}', { error: verError })
     : verEnv?.ready !== true ? `✗ ${motivoDelBloqueo(verEnv?.checks)}`
-    : vistos.length === 0 ? `✓ Todo listo: ${batchQueue.length} ${batchIsEpisodes ? 'capítulos' : 'temporadas'}`
-    : `✗ ${vistos.length} de ${batchQueue.length} no se ${vistos.length === 1 ? 'puede' : 'pueden'} subir`
+    : vistos.length === 0 ? (batchIsEpisodes ? t('✓ Todo listo: {n} capítulos', { n: batchQueue.length }) : t('✓ Todo listo: {n} temporadas', { n: batchQueue.length }))
+    : vistos.length === 1 ? t('✗ {n} de {total} no se puede subir', { n: vistos.length, total: batchQueue.length })
+    : t('✗ {n} de {total} no se pueden subir', { n: vistos.length, total: batchQueue.length })
   const pie = batchPhase === 'idle' ? (
     <>
-      <button className="btn btn-secondary" onClick={() => setStep(1)} type="button">← Volver</button>
+      <button className="btn btn-secondary" onClick={() => setStep(1)} type="button">{t('← Volver')}</button>
       <VeredictoPie texto={veredicto} clase={veredicto ? (todoBien ? 'asist-ok' : 'asist-error') : ''} anterior={!!previo} />
       <button
         className="btn btn-primary"
@@ -56,39 +58,43 @@ export function PasoSubidaTanda({ a, irA }: { a: Asistente; irA: (arreglo: Arreg
         disabled={batchChecksLoading || recalculandoIdioma || !!batchChecksError || !completas || !envReady || blocked.length === batchQueue.length || !destinoSubida}
         type="button"
       >
-        {batchIsEpisodes ? 'Subir todos' : 'Subir todas'}{trackersParaSubir.length > 1 && destinoSubida ? ` a ${destinoSubida}` : ''}
+        {batchIsEpisodes ? t('Subir todos') : t('Subir todas')}{trackersParaSubir.length > 1 && destinoSubida ? ` ${t('a {tracker}', { tracker: destinoSubida })}` : ''}
       </button>
     </>
   ) : batchPhase === 'done' ? (
     <button className="btn btn-primary" onClick={() => { onDone?.(); onNavigate?.('uploads'); onClose() }} type="button">
-      Ir a Subidas
+      {t('Ir a Subidas')}
     </button>
   ) : undefined
   return (
     <MarcoPaso pie={pie} finPie={batchPhase === 'done'}>
       {batchPhase === 'idle' && (() => {
         const contentChecks = verContenido.get(viewId)
+        const nActual = Math.min(batchChecksIndex + 1, batchQueue.length)
+        const comprobandoN = batchIsEpisodes
+          ? t('Comprobando capítulo {n} de {total}…', { n: nActual, total: batchQueue.length })
+          : t('Comprobando temporada {n} de {total}…', { n: nActual, total: batchQueue.length })
         return (
           <>
             <ResumenSubida a={a} junto={
             <section className="detail-card asist-panel" aria-labelledby="asist-comprobaciones-de">
               <div className="asist-fila-titulo">
-                <h3 className="asist-panel-titulo" id="asist-comprobaciones-de">Comprobaciones de {batchItemTitle(viewId)}</h3>
+                <h3 className="asist-panel-titulo" id="asist-comprobaciones-de">{t('Comprobaciones de {title}', { title: batchItemTitle(viewId) })}</h3>
                 {batchChecksLoading
                   ? <span className="spinner asist-spinner-14" />
                   : (
                     <button
-                      type="button" className="btn btn-secondary btn-sm" aria-label={`Editar ${batchItemTitle(viewId)}`}
+                      type="button" className="btn btn-secondary btn-sm" aria-label={t('Editar {title}', { title: batchItemTitle(viewId) })}
                       onClick={() => editarElemento(viewId)}
                     >
-                      Editar
+                      {t('Editar')}
                     </button>
                   )}
               </div>
 
               {previo && (
                 <div className="asist-t12 text-muted">
-                  Comprobando {batchIsEpisodes ? 'capítulo' : 'temporada'} {Math.min(batchChecksIndex + 1, batchQueue.length)} de {batchQueue.length}…
+                  {comprobandoN}
                 </div>
               )}
               <ResultadoAnterior anterior={!!previo}>
@@ -96,14 +102,14 @@ export function PasoSubidaTanda({ a, irA }: { a: Asistente; irA: (arreglo: Arreg
                 {contentChecks
                   ? contentChecks.checks.map(filaDe(viewId))
                   : !verError && !previo && <div className="asist-t12 text-muted">
-                      Comprobando {batchIsEpisodes ? 'capítulo' : 'temporada'} {Math.min(batchChecksIndex + 1, batchQueue.length)} de {batchQueue.length}…
+                      {comprobandoN}
                     </div>}
 
                 {/* Y las compartidas, hechas una sola vez para la tanda. */}
                 {verEnv && (
                   <>
                     <div className="asist-etiqueta asist-mt-14 asist-mb-8">
-                      Comunes a {batchIsEpisodes ? 'todos los capítulos' : 'todas las temporadas'}
+                      {batchIsEpisodes ? t('Comunes a todos los capítulos') : t('Comunes a todas las temporadas')}
                     </div>
                     {verEnv.checks.map(filaDe(null))}
                   </>
@@ -113,7 +119,7 @@ export function PasoSubidaTanda({ a, irA }: { a: Asistente; irA: (arreglo: Arreg
               {/* Repite solo lo que falló o no llegó; lo elegido y editado se queda. */}
               {resumen && (!!batchChecksError || !envReady || blocked.length > 0) && (
                 <button className="btn btn-secondary btn-sm asist-mt-12 asist-t12" onClick={repetirComprobacionesTanda} type="button">
-                  ↻ Volver a comprobar
+                  {t('↻ Volver a comprobar')}
                 </button>
               )}
             </section>
@@ -127,13 +133,13 @@ export function PasoSubidaTanda({ a, irA }: { a: Asistente; irA: (arreglo: Arreg
                     const fallo = verContenido.get(id)?.checks.find(c => c.status === 'fail')
                     return (
                       <div key={id} className="asist-bloqueo-fila">
-                        <p className="asist-bloqueo">✗ {batchItemTitle(id)}: {fallo?.message || 'Alguna comprobación falló'}</p>
+                        <p className="asist-bloqueo">✗ {batchItemTitle(id)}: {fallo?.message || t('Alguna comprobación falló')}</p>
                         {fallo && <BotonArreglo arreglo={arregloDe(fallo, contexto)} de={batchItemTitle(id)} disabled={!!previo} onIr={r => irA(r, id)} />}
                       </div>
                     )
                   })}
                   <p className="asist-nota-saltan">
-                    Se saltarán. El resto se subirá igualmente.
+                    {t('Se saltarán. El resto se subirá igualmente.')}
                   </p>
                 </ResultadoAnterior>
               </div>
@@ -146,14 +152,18 @@ export function PasoSubidaTanda({ a, irA }: { a: Asistente; irA: (arreglo: Arreg
         <div className="asist-espera asist-espera-corta">
           <span className="spinner asist-spinner-28" />
           <div className="asist-negrita asist-t14">
-            Encolando {batchQueue.length} {batchIsEpisodes ? 'capítulos' : 'temporadas'}…
+            {batchIsEpisodes ? t('Encolando {n} capítulos…', { n: batchQueue.length }) : t('Encolando {n} temporadas…', { n: batchQueue.length })}
           </div>
         </div>
       )}
       {batchPhase === 'done' && (
         <>
           <div className="asist-resultado-titulo">
-            {batchResults.filter(r => r.status === 'queued').length} de {batchResults.length} {trackersElegidos.length > 1 ? 'subida(s) encolada(s)' : batchIsEpisodes ? 'capítulo(s) encolado(s)' : 'temporada(s) encolada(s)'}
+            {(() => {
+              const vars = { n: batchResults.filter(r => r.status === 'queued').length, total: batchResults.length }
+              return trackersElegidos.length > 1 ? t('{n} de {total} subida(s) encolada(s)', vars)
+                : batchIsEpisodes ? t('{n} de {total} capítulo(s) encolado(s)', vars) : t('{n} de {total} temporada(s) encolada(s)', vars)
+            })()}
           </div>
           {batchResults.some(r => r.status === 'failed') && (
             <div className="detail-card asist-tarjeta asist-mb-14">

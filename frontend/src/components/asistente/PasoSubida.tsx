@@ -1,5 +1,6 @@
 // Paso Resumen de un solo elemento: lo que se sube, las comprobaciones previas y
 // el botón que encola la subida.
+import { t, tj } from '../../i18n'
 import { motivoDelBloqueo } from '../../utils/comprobaciones'
 import { ConfirmarIncierta } from '../ConfirmarIncierta'
 import { useTooltip } from '../Tooltip'
@@ -22,20 +23,20 @@ export function PasoSubida({ a, irA }: { a: Asistente; irA: (arreglo: Arreglo) =
   const veredicto = uploadMsg
     ? { texto: uploadMsg, clase: uploadMsg.startsWith('✗') ? 'asist-error' : 'asist-ok' }
     : errorVisto
-    ? { texto: `✗ No se pudieron completar las comprobaciones: ${errorVisto}`, clase: 'asist-error' }
+    ? { texto: t('✗ No se pudieron completar las comprobaciones: {error}', { error: errorVisto }), clase: 'asist-error' }
     : vistas
     ? vistas.ready
-      ? { texto: '✓ Todo listo para subir', clase: 'asist-ok' }
+      ? { texto: t('✓ Todo listo para subir'), clase: 'asist-ok' }
       : { texto: `✗ ${motivoDelBloqueo(vistas.checks)}`, clase: 'asist-error' }
     : { texto: '', clase: '' }
   const contexto = { pack: targetIsSeason, tanda: false, capitulos: false, seleccion: needsSelection }
   const uploadBtnTip = useTooltip(canUpload ? null
     : !checksLoading && checks && !checks.ready ? motivoDelBloqueo(checks.checks)
-    : 'Alguna comprobación ha fallado o aún está en curso')
+    : t('Alguna comprobación ha fallado o aún está en curso'))
   return (
     <MarcoPaso
       pie={<>
-        <button className="btn btn-secondary" onClick={() => setStep(1)} disabled={uploading}>← Volver</button>
+        <button className="btn btn-secondary" onClick={() => setStep(1)} disabled={uploading}>{t('← Volver')}</button>
         {/* El veredicto va en el pie, junto al botón que lo obedece: así se ve sin bajar por la lista (llega a los ~30 s). */}
         <VeredictoPie texto={veredicto.texto} clase={veredicto.clase} anterior={!!previo} />
         <button
@@ -44,7 +45,7 @@ export function PasoSubida({ a, irA }: { a: Asistente; irA: (arreglo: Arreglo) =
           disabled={!canUpload || uploading || checksLoading || recalculandoIdioma}
           {...uploadBtnTip.triggerProps}
         >
-          {uploading ? 'Subiendo…' : destinoSubida ? `Subir a ${destinoSubida}` : 'Subir'}
+          {uploading ? t('Subiendo…') : destinoSubida ? t('Subir a {tracker}', { tracker: destinoSubida }) : t('Subir')}
           {uploadBtnTip.tooltipNode}
         </button>
       </>}
@@ -54,7 +55,7 @@ export function PasoSubida({ a, irA }: { a: Asistente; irA: (arreglo: Arreglo) =
       {/* Pre-upload checks card */}
       <div className="detail-card asist-tarjeta asist-mt-14">
         <div className="asist-fila-titulo">
-          <div className="asist-etiqueta">Comprobaciones previas</div>
+          <div className="asist-etiqueta">{t('Comprobaciones previas')}</div>
           {checksLoading && <span className="spinner asist-spinner-14" />}
         </div>
         {checksLoading && (
@@ -65,7 +66,7 @@ export function PasoSubida({ a, irA }: { a: Asistente; irA: (arreglo: Arreglo) =
           // calls, ~30s). liveChecks only holds COMPLETED checks, so
           // its length is the index of the one in flight right now.
           <div className="asist-t12 text-muted">
-            {CHECK_STEP_PENDING_LABEL[(targetIsSeason ? CHECK_STEP_ORDER_SEASON : CHECK_STEP_ORDER)[liveChecks.length]] ?? 'Finalizando comprobaciones…'}
+            {CHECK_STEP_PENDING_LABEL[(targetIsSeason ? CHECK_STEP_ORDER_SEASON : CHECK_STEP_ORDER)[liveChecks.length]] ?? t('Finalizando comprobaciones…')}
           </div>
         )}
         <ResultadoAnterior anterior={!!previo}>
@@ -75,14 +76,16 @@ export function PasoSubida({ a, irA }: { a: Asistente; irA: (arreglo: Arreglo) =
         </ResultadoAnterior>
         {!checksLoading && (
           <button className="btn btn-secondary btn-sm asist-mt-12 asist-t12" onClick={() => runChecks()} type="button">
-            ↻ Volver a comprobar
+            {t('↻ Volver a comprobar')}
           </button>
         )}
       </div>
 
       {checks?.ready && (
         <p className="asist-mt-12 asist-t13">
-          ¿Seguro que quieres subir <strong>«{item.title}»</strong> a {destinoSubida || 'eMuwarez'}? Se iniciará la subida real.
+          {tj('¿Seguro que quieres subir {title} a {tracker}? Se iniciará la subida real.', {
+            title: <strong>{t('«{title}»', { title: item.title })}</strong>, tracker: destinoSubida || 'eMuwarez',
+          })}
         </p>
       )}
 
