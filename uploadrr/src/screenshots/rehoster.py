@@ -142,7 +142,8 @@ class RehostManager:
             return urlparse(url).hostname or ""
         hostname = urlparse(url).hostname or ""
         for wl in whitelist:
-            if hostname == wl or hostname.endswith("." + wl) or hostname == wl.split(".")[0]:
+            # A host id ("lensdump") also matches its domain ("lensdump.com", "i.lensdump.com").
+            if hostname == wl or hostname.endswith("." + wl) or hostname == wl.split(".")[0] or wl in hostname.split("."):
                 return wl
         return ""
 

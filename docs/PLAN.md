@@ -134,6 +134,10 @@ descripción y el cliente.
        subidas para releer los ids de `/torrents/create` y hacer una subida real.
      - Queda: Torrenteros, y luego DarkPeers, OnlyEncodes+, seedpool, ReelFliX e InfinityHD (los que
        tienen cuenta), con sus ids leídos del formulario y sus normas.
+     - Internacionales hechos (03/12): DarkPeers, OnlyEncodes+, ReelFliX e InfinityHD, con sus grupos vetados, «solo
+       películas» (ReelFliX) y mínimo de 1080 (InfinityHD) como datos del tracker. Son releases propios de Gabriel:
+       el nombre lo pone él según la nomenclatura de cada uno. seedpool queda fuera: su cuenta no puede subir (403).
+       Queda: probarlos en el NAS; comparar los grupos vetados de OnlyEncodes+ con su wikis/1 y leer los de InfinityHD.
      - Por decidir: el fichero de la carpeta de subidas con nombre inglés para todos los trackers (hoy lleva la
        nomenclatura de eMuwarez; los trackers hispanos solo piden el nombre del torrent en castellano). La app tendría
        que generar ese nombre antes de lanzar Uploadrr.
