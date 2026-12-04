@@ -33,7 +33,6 @@ REQUIRED_MODULES = [
     "psutil",
     "pymediainfo",
     "pyimgbox",
-    "pyotp",
     "qbittorrentapi",
     "requests",
     "rich",

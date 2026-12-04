@@ -10,9 +10,10 @@ copies this folder to `/opt/Uploadrr` and runs it unattended as a subprocess:
 with stdin closed and `HOME=/` when the container has no user. A tracker the app sets to Uploadrr's naming gets no
 `-mt`: the name is its class's `edit_name` (`Unit3d.upload`: `manual_name` > `edit_name` > `meta["name"]`).
 
-Only the trackers the app uploads to matter: EMU and the `Unit3dConTabla` classes of the trackers in the app's
-`services/trackers.py`. The other trackers (BLU, ACM, AITHER, PTP…) are inherited code: don't fix, review
-or report their errors unless they break an eMuwarez upload.
+Only the trackers the app uploads to live here: EMU and the `Unit3dConTabla` classes of the trackers in the app's
+`services/trackers.py`. The inherited ones were removed in December 2026. A new tracker is added from scratch (since
+#172: a row in the table, its JSON, a class and a logo), not revived from git history. AITHER, BLU, HDB and PTP stay
+only because shared code still imports them (`src/metascraper.py`, `src/utils/descgen.py`): don't fix or extend them.
 
 ## Workflow
 
@@ -135,8 +136,8 @@ or report their errors unless they break an eMuwarez upload.
 - The redactor rewrites config secrets in all Rich output.
 - The `uploadrr` job of the root `.github/workflows/ci.yml` runs critical ruff rules (`E9,F63,F7,F82`), `compileall`
   and pytest with coverage on every PR (it fails below 55 %; raise `--cov-fail-under` as tests come in), and uploads it
-  to Codecov (flag `uploadrr`, informational only, root `codecov.yml`). Code off the eMuwarez path (other trackers,
-  music, adult content, MANUAL, Discord cogs, unused modules) is left out by `[tool.coverage.run] omit` in
+  to Codecov (flag `uploadrr`, informational only, root `codecov.yml`). Code off the upload path (AITHER, BLU, HDB,
+  PTP, music, adult content, MANUAL) is left out by `[tool.coverage.run] omit` in
   `pyproject.toml`, not by `codecov.yml`. Style is left to CodeRabbit on changed lines.
 
 ## Secrets and auth
