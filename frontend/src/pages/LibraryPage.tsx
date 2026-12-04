@@ -3,7 +3,7 @@ import {
   getLibrary, TOP_LEVEL_PARENT_FILTER, getLibraryFilterOptions, getLibraryItem, identificarSugeridas, type LibraryFilterOptions,
 } from '../api/library'
 import { Tooltip } from '../components/Tooltip'
-import { getLocalStatusInfo } from '../utils/status'
+import { getLocalStatusInfo, getRequestStatusName } from '../utils/status'
 import { useSync } from '../context/SyncContext'
 import { EmuSyncButton } from '../components/EmuSyncButton'
 import { useInstancias } from '../hooks/useInstancias'
@@ -39,6 +39,7 @@ import { SubidaPorLotesModal } from '../components/lote/SubidaPorLotesModal'
 import { useSeleccionLote } from '../hooks/useSeleccionLote'
 import { razonNoMarcable, seleccionableEnLote, type EntradaLote } from '../utils/lote'
 import { useDestinos } from '../components/asistente/useDestinos'
+import { t } from '../i18n'
 import {
   cargarVistas, conVista, persistirVistas, sinVista, ORDEN_POR_DEFECTO, type FiltrosDeVista, type VistaGuardada,
 } from '../utils/vistasBiblioteca'
@@ -50,10 +51,10 @@ const LOAD_LIMIT = 20000  // show everything in one container (no pagination); b
 // Spanish display label for each real item_type value the Tipo filter offers
 // (only values that actually occur — see filterOptions.types).
 const TYPE_LABELS: Record<string, string> = {
-  movie: 'Película', series: 'Serie', season: 'Temporada', episode: 'Episodio',
+  movie: t('Película'), series: t('Serie'), season: t('Temporada'), episode: t('Episodio'),
 }
 // Lo que precede al nombre de cada instancia en el filtro Origen.
-const ORIGEN_LABELS: Record<string, string> = { radarr: 'Radarr', sonarr: 'Sonarr', carpeta: 'Carpeta' }
+const ORIGEN_LABELS: Record<string, string> = { radarr: 'Radarr', sonarr: 'Sonarr', carpeta: t('Carpeta') }
 
 const VIEW_MODE_STORAGE_KEY = 'emuwarez_uploadrr_library_view'
 
@@ -126,7 +127,7 @@ const PosterCard = memo(function PosterCard({ item, onSelect, priority, seleccio
         )}
         {/* El botón de verdad es el que abre la ficha: con teclado se llega a él y el lector dice qué es. El nombre
             sale al pasar el ratón o al enfocar (y siempre en una pantalla táctil). */}
-        <button type="button" className="bib-tarjeta-abrir" aria-label={`Abrir la ficha de ${nombre}`}>
+        <button type="button" className="bib-tarjeta-abrir" aria-label={t('Abrir la ficha de {title}', { title: nombre })}>
           <span className="bib-tarjeta-pie">
             <span className="bib-tarjeta-titulo">{item.title}</span>
             <span className="bib-tarjeta-anio">{[formatItemType(item.item_type), item.year].filter(Boolean).join(' · ')}</span>
@@ -313,8 +314,8 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   // initial load, when the browser is still busiest).
   const [debouncedSearch, setDebouncedSearch] = useState('')
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(search), 350)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => setDebouncedSearch(search), 350)
+    return () => clearTimeout(timer)
   }, [search])
   const [filterType, setFilterType] = useState<string[]>(NINGUNO)
   const [filterStatus, setFilterStatus] = useState<string[]>(NINGUNO)
@@ -415,7 +416,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
       const result = await consulta(offset)
       if (esta === ultimaCarga.current) { setError(null); startTransition(() => setData(result)) }
     } catch {
-      if (esta === ultimaCarga.current && !silencioso) setError('Error al cargar la biblioteca')
+      if (esta === ultimaCarga.current && !silencioso) setError(t('Error al cargar la biblioteca'))
     } finally {
       if (esta === ultimaCarga.current) {
         cargando.current = false
@@ -591,8 +592,8 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   const [aviso, setAviso] = useState<{ texto: string; error: boolean } | null>(null)
   useEffect(() => {
     if (!aviso) return
-    const t = setTimeout(() => setAviso(null), 6000)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => setAviso(null), 6000)
+    return () => clearTimeout(timer)
   }, [aviso])
   const [confirmandoSugeridas, setConfirmandoSugeridas] = useState(false)
   async function confirmarSugeridas() {
@@ -605,7 +606,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
       loadRef.current()
       contarPorIdentificar()
     } catch (e) {
-      setAviso({ texto: e instanceof Error && e.message ? e.message : 'No se pudieron confirmar las sugeridas', error: true })
+      setAviso({ texto: e instanceof Error && e.message ? e.message : t('No se pudieron confirmar las sugeridas'), error: true })
     } finally {
       setConfirmandoSugeridas(false)
     }
@@ -739,40 +740,40 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
       {/* El tipo va bajo el título (no es columna): su filtro se queda con el nombre de la columna. */}
       <th className="bib-col-titulo">
         <div className="bib-cab-titulo">
-          <span className="bib-cab-nombre">Título</span>
-          <HeaderFilter label="Tipo" value={filterType} onChange={v => { setFilterType(v); setOffset(0) }} options={[
-            { value: '', label: 'Todos' }, ...(filterOptions?.types ?? []).map(t => ({ value: t, label: TYPE_LABELS[t] ?? t })),
+          <span className="bib-cab-nombre">{t('Título')}</span>
+          <HeaderFilter label={t('Tipo')} value={filterType} onChange={v => { setFilterType(v); setOffset(0) }} options={[
+            { value: '', label: t('Todos') }, ...(filterOptions?.types ?? []).map(tipo => ({ value: tipo, label: TYPE_LABELS[tipo] ?? tipo })),
           ]} />
         </div>
       </th>
-      <th><HeaderFilter label="Origen" value={filterInstanceId} onChange={v => { setFilterInstanceId(v); setOffset(0) }} options={[
-        { value: '', label: 'Todos' },
+      <th><HeaderFilter label={t('Origen')} value={filterInstanceId} onChange={v => { setFilterInstanceId(v); setOffset(0) }} options={[
+        { value: '', label: t('Todos') },
         ...(filterOptions?.instances ?? []).map(inst => ({ value: String(inst.id), label: `${ORIGEN_LABELS[inst.type] ?? inst.type}: ${inst.name.length > 15 ? inst.name.slice(0, 15) + '…' : inst.name}` })),
       ]} /></th>
-      <th><HeaderFilter label="Estado" value={filterStatus} onChange={v => { setFilterStatus(v); setOffset(0) }} options={[
-        { value: '', label: 'Todos' },
+      <th><HeaderFilter label={t('Estado')} value={filterStatus} onChange={v => { setFilterStatus(v); setOffset(0) }} options={[
+        { value: '', label: t('Todos') },
         // Through the same label map the badges use, or the filter
         // would offer "Error de importación" for a column showing
         // "Importación".
         ...(filterOptions?.statuses ?? []).map(s => ({ value: s, label: getLocalStatusInfo(s).label })),
       ]} /></th>
-      <th><HeaderFilter label="Petición" value={filterRequest} onChange={v => { setFilterRequest(v); setOffset(0) }} options={[
-        { value: '', label: 'Todas' }, ...(filterOptions?.request_statuses ?? []).map(s => ({ value: s, label: s })),
+      <th><HeaderFilter label={t('Petición')} value={filterRequest} onChange={v => { setFilterRequest(v); setOffset(0) }} options={[
+        { value: '', label: t('Todas') }, ...(filterOptions?.request_statuses ?? []).map(s => ({ value: s, label: getRequestStatusName(s) })),
       ]} /></th>
-      <th><HeaderFilter label="Resolución" value={searchQuality} onChange={setSearchQuality} ocultable options={[
-        { value: '', label: 'Todas' }, ...qualityOptions.map(q => ({ value: q, label: q })),
+      <th><HeaderFilter label={t('Resolución')} value={searchQuality} onChange={setSearchQuality} ocultable options={[
+        { value: '', label: t('Todas') }, ...qualityOptions.map(q => ({ value: q, label: q })),
       ]} /></th>
-      <th><HeaderFilter label="Proveedor" value={searchProvider} onChange={setSearchProvider} ocultable options={[
-        { value: '', label: 'Todos' }, ...providerOptions.map(p => ({ value: p, label: p })),
+      <th><HeaderFilter label={t('Proveedor')} value={searchProvider} onChange={setSearchProvider} ocultable options={[
+        { value: '', label: t('Todos') }, ...providerOptions.map(p => ({ value: p, label: p })),
       ]} /></th>
-      <th><HeaderFilter label="Source" value={searchSource} onChange={setSearchSource} ocultable options={[
-        { value: '', label: 'Todos' }, ...sourceOptions.map(s => ({ value: s, label: s })),
+      <th><HeaderFilter label={t('Source')} value={searchSource} onChange={setSearchSource} ocultable options={[
+        { value: '', label: t('Todos') }, ...sourceOptions.map(s => ({ value: s, label: s })),
       ]} /></th>
-      <th><HeaderFilter label="Grupo" value={searchGroup} onChange={setSearchGroup} ocultable options={[
-        { value: '', label: 'Todos' }, ...groupOptions.map(g => ({ value: g, label: g })),
+      <th><HeaderFilter label={t('Grupo')} value={searchGroup} onChange={setSearchGroup} ocultable options={[
+        { value: '', label: t('Todos') }, ...groupOptions.map(g => ({ value: g, label: g })),
       ]} /></th>
-      <th><HeaderFilter label="Español" value={filterSpanish} onChange={v => { setFilterSpanish(v); setOffset(0) }} options={[
-        { value: '', label: 'Todos' },
+      <th><HeaderFilter label={t('Español')} value={filterSpanish} onChange={v => { setFilterSpanish(v); setOffset(0) }} options={[
+        { value: '', label: t('Todos') },
         // Las etiquetas salen de la misma tabla que pinta la celda
         // (utils/castellano), para que el desplegable no pueda
         // ofrecer un nombre que la columna no usa.
@@ -782,44 +783,44 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
         })),
       ]} /></th>
       <th><HeaderFilter label="eMuwarez" value={filterEmu} onChange={v => { setFilterEmu(v); setOffset(0) }} options={[
-        { value: '', label: 'Todos' }, ...(filterOptions?.emu_states ?? []).map(s => ({ value: s, label: s === 'present' ? 'Sí' : 'No' })),
+        { value: '', label: t('Todos') }, ...(filterOptions?.emu_states ?? []).map(s => ({ value: s, label: s === 'present' ? t('Sí') : t('No') })),
       ]} /></th>
-      <HeaderSort label="Tamaño" desc="size_desc" asc="size_asc" sortBy={sortBy} onSort={v => { setSortBy(v); setOffset(0) }} />
-      <th className="col-actions">Acciones</th>
+      <HeaderSort label={t('Tamaño')} desc="size_desc" asc="size_asc" sortBy={sortBy} onSort={v => { setSortBy(v); setOffset(0) }} />
+      <th className="col-actions">{t('Acciones')}</th>
     </tr>
   )
 
   const sinResultados = {
-    title: 'Sin resultados',
-    body: 'Nada de la biblioteca cumple estos filtros.',
-    action: <button className="btn btn-primary btn-sm" onClick={quitarFiltros}>Quitar filtros</button>,
+    title: t('Sin resultados'),
+    body: t('Nada de la biblioteca cumple estos filtros.'),
+    action: <button className="btn btn-primary btn-sm" onClick={quitarFiltros}>{t('Quitar filtros')}</button>,
   }
 
   return (
     <div data-tour="library-content" className="bib-pagina">
       <div className="page-header">
         <div>
-          <h1 className="page-title">Biblioteca</h1>
+          <h1 className="page-title">{t('Biblioteca')}</h1>
           <div className="page-subtitle">
             {/* Cuenta ARCHIVOS (películas + capítulos que tienes), no filas de la
                 tabla: enseñando las filas, una serie con 90 capítulos contaba 1.
                 Por eso no cambia al filtrar — la pregunta es "cuánto tengo". */}
             {/* Mientras carga no se sabe cuántos hay: "Sin elementos" mentía. */}
             {archivos > 0
-              ? `${formatNumero(archivos)} archivos sincronizados`
-              : loading && !data ? 'Contando archivos…' : 'Sin elementos'}
+              ? t('{n} archivos sincronizados', { n: formatNumero(archivos) })
+              : loading && !data ? t('Contando archivos…') : t('Sin elementos')}
           </div>
         </div>
         <div className="bib-acciones">
-          <Tooltip content="Consulta tus instancias de Radarr/Sonarr y actualiza la biblioteca local (títulos, rutas, estado en disco y nomenclatura).">
+          <Tooltip content={t('Consulta tus instancias de Radarr/Sonarr y actualiza la biblioteca local (títulos, rutas, estado en disco y nomenclatura).')}>
             <button
               className={`btn btn-sm ${libSyncing ? 'btn-primary' : 'btn-secondary'}`}
               onClick={startLibrarySync}
               disabled={isAnySyncing}
             >
               {libSyncing
-                ? <><span className="spinner bib-spinner" /> Sincronizando…</>
-                : '↻ Sincronizar biblioteca'}
+                ? <><span className="spinner bib-spinner" /> {t('Sincronizando…')}</>
+                : t('↻ Sincronizar biblioteca')}
             </button>
           </Tooltip>
           <EmuSyncButton />
@@ -832,49 +833,49 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
           type="search"
           name="buscar"
           autoComplete="off"
-          aria-label="Buscar título"
+          aria-label={t('Buscar título')}
           className="form-input bib-buscar"
-          placeholder="Buscar título…"
+          placeholder={t('Buscar título…')}
           value={search}
           onChange={e => { setSearch(e.target.value); if (!e.target.value) { setOffset(0) } }}
           onKeyDown={e => e.key === 'Enter' && applyFilters()}
         />
-        <select className="form-input form-select bib-orden" aria-label="Orden" value={sortBy} onChange={e => { setSortBy(e.target.value); setOffset(0) }}>
-          <option value="title_asc">Orden: Título (A-Z)</option>
-          <option value="title_desc">Orden: Título (Z-A)</option>
-          <option value="updated_desc">Orden: RR (Reciente)</option>
-          <option value="year_desc">Orden: Año (Nuevo)</option>
-          <option value="year_asc">Orden: Año (Antiguo)</option>
-          <option value="size_desc">Orden: Tamaño (Más)</option>
-          <option value="size_asc">Orden: Tamaño (Menos)</option>
+        <select className="form-input form-select bib-orden" aria-label={t('Orden')} value={sortBy} onChange={e => { setSortBy(e.target.value); setOffset(0) }}>
+          <option value="title_asc">{t('Orden: Título (A-Z)')}</option>
+          <option value="title_desc">{t('Orden: Título (Z-A)')}</option>
+          <option value="updated_desc">{t('Orden: RR (Reciente)')}</option>
+          <option value="year_desc">{t('Orden: Año (Nuevo)')}</option>
+          <option value="year_asc">{t('Orden: Año (Antiguo)')}</option>
+          <option value="size_desc">{t('Orden: Tamaño (Más)')}</option>
+          <option value="size_asc">{t('Orden: Tamaño (Menos)')}</option>
         </select>
         <VistasGuardadas vistas={vistas} actual={filtrosDeAhora} onAplicar={aplicarVista} onGuardar={guardarVista} onQuitar={quitarVista} />
-        <Tooltip content="Marca películas, series o temporadas para subirlas de una vez">
+        <Tooltip content={t('Marca películas, series o temporadas para subirlas de una vez')}>
           <button
             type="button"
             className={`btn btn-secondary btn-sm${modoSeleccion ? ' lote-boton-activo' : ''}`}
             onClick={alternarModoSeleccion}
             aria-pressed={modoSeleccion}
           >
-            Seleccionar
+            {t('Seleccionar')}
           </button>
         </Tooltip>
         {hayCarpeta && (totalPorIdentificar > 0 || porIdentificar) && (
-          <Tooltip content="Lo de tus carpetas manuales que falta confirmar en TMDb: hasta entonces no se puede subir">
+          <Tooltip content={t('Lo de tus carpetas manuales que falta confirmar en TMDb: hasta entonces no se puede subir')}>
             <button
               type="button"
               className={`btn btn-secondary btn-sm${porIdentificar ? ' lote-boton-activo' : ''}`}
               onClick={() => { setPorIdentificar(v => !v); setOffset(0) }}
               aria-pressed={porIdentificar}
             >
-              Por identificar <span className="badge status-pending">{formatNumero(totalPorIdentificar)}</span>
+              {t('Por identificar')} <span className="badge status-pending">{formatNumero(totalPorIdentificar)}</span>
             </button>
           </Tooltip>
         )}
         {porIdentificar && items.some(i => i.sugerencia_tmdb) && (
-          <Tooltip content="Acepta la ficha que el escaneo encontró en TMDb en cada una que la tenga; las demás siguen por identificar">
+          <Tooltip content={t('Acepta la ficha que el escaneo encontró en TMDb en cada una que la tenga; las demás siguen por identificar')}>
             <button type="button" className="btn btn-primary btn-sm" onClick={confirmarSugeridas} disabled={confirmandoSugeridas}>
-              {confirmandoSugeridas ? 'Confirmando…' : 'Confirmar las sugeridas'}
+              {confirmandoSugeridas ? t('Confirmando…') : t('Confirmar las sugeridas')}
             </button>
           </Tooltip>
         )}
@@ -882,16 +883,16 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
         {/* La tabla apagada sola no decía que estuviera cargando. */}
         {tarda && (
           <span role="status" className="bib-cargando">
-            <span className="spinner bib-spinner" /> Cargando…
+            <span className="spinner bib-spinner" /> {t('Cargando…')}
           </span>
         )}
         {data && resumenResultados && <span className="text-muted">{resumenResultados}</span>}
         {data && hayMas && (
           <button className="btn btn-secondary btn-sm" onClick={cargarMas} disabled={cargandoMas || loading || isPending}>
-            {cargandoMas ? 'Cargando…' : 'Cargar más'}
+            {cargandoMas ? t('Cargando…') : t('Cargar más')}
           </button>
         )}
-        {fallaMas && <span className="text-muted">No se pudieron cargar más filas</span>}
+        {fallaMas && <span className="text-muted">{t('No se pudieron cargar más filas')}</span>}
         <SelectorDeVista modo={viewMode} onCambiar={setViewMode} />
       </div>
 
@@ -915,8 +916,8 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
       ) : items.length === 0 && !filtrando ? (
         <EmptyState
           icon={<IconoLibros />}
-          title="Biblioteca vacía"
-          body="Añade instancias Radarr/Sonarr o una carpeta manual en la sección Instancias y sincroniza para ver el contenido aquí."
+          title={t('Biblioteca vacía')}
+          body={t('Añade instancias Radarr/Sonarr o una carpeta manual en la sección Instancias y sincroniza para ver el contenido aquí.')}
         />
       ) : items.length === 0 && viewMode !== 'list' ? (
         <EmptyState icon={<IconoLibros />} {...sinResultados} />

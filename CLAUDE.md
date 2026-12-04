@@ -20,8 +20,11 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   `.greptile/` points it at this file and `.coderabbit.yaml`, so the rules live in one place. Sourcery reviews each
   PR when it opens and after each push (up to five), within a weekly budget; it reads this file and `SOURCERY.md`,
   which points it at `.coderabbit.yaml`. Its settings live in its dashboard; reply to its threads like CodeRabbit's.
-- UI text, the README and user docs stay in Spanish (the users are Spanish speakers), and so do PR titles:
-  `scripts/notas_release.py` turns them into the release notes. Everything else is moving to English (decided
+- The UI is Spanish by default (the users come from Spanish trackers) with an English translation, chosen per install
+  in Ajustes (`ui_language`). A new UI string goes through `t()`/`tj()` (`frontend/src/i18n/`) with its English entry
+  in `i18n/en/<area>.ts`, keyed by the Spanish text; `i18n.test.tsx` fails on a missing or unused entry. The README
+  and user docs are Spanish-first, and PR titles stay Spanish: `scripts/notas_release.py` turns them into the release
+  notes. Everything else is moving to English (decided
   2026-12-03): new code, identifiers, comments, commit messages, PR bodies and internal docs are written in English.
   Existing Spanish names are renamed area by area, each in its own PR that changes no behaviour, never as a side change.
   Names that are stored or sent (tables and columns, settings keys, API routes, event names, the Uploadrr contract)
@@ -80,7 +83,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   another container the app can't tag it, so an MP4/AVI/TS… only warns to convert it to MKV and an ISO passes. `zxx` is a
   deliberate «no dialogue» tag, valid on every tracker and left out of the release name. Never group the two
   (`emu_format._SIN_IDIOMA` vs `SIN_DIALOGO`).
-- Push events: call `eventos.publicar` from the one place that writes the data, not from its callers; it
+- Push events: call `events.publish` from the one place that writes the data, not from its callers; it
   must never raise. The server stays a single process (no extra uvicorn workers): the event bus is in memory.
   A new `setInterval` in the frontend fails `test_no_han_aparecido_sondeos_nuevos` unless it is listed in
   `SONDEOS_ESPERADOS` or `RELOJES`: push from the server instead of polling. It only sees `setInterval(`, so a
@@ -102,7 +105,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
 - SQLite settings live in `connect()`: WAL, `synchronous = NORMAL`, a 64 MB `journal_size_limit` and `secure_delete = FAST`
   (the image's Debian `libsqlite3` is built with `SECURE_DELETE`, which zero-fills every freed page into the WAL). Never
   hold a write transaction across a network call: commit first (`tmdb_titles._resolve_title` does).
-- Upload pipeline: `upload_queue._run_queued_job` → `carpeta_subida` links the files into
+- Upload pipeline: `upload_queue._run_queued_job` → `upload_folder` links the files into
   `UPLOADRR_UPLOADS_DIR` (default `/config/Uploadrr/uploads`) → `upload_execution.start_upload_job` →
   Uploadrr subprocess. Uploadrr hands that same folder to qBittorrent as the save path, so qBittorrent
   must see it at the same path. `_enlazar` hardlinks and falls back to a symlink across filesystems; keep the
@@ -126,7 +129,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   progress and result parsing in `uploadrr_progress.py` / `upload_result_parser.py` match its output lines
   verbatim, but they are now the fallback (one version, then they go): when the checkout has `contrato_eventos.json` (version 1) the
   app launches with `--eventos <absolute path>` (a global flag, after the media path; the file is `eventos_uploadrr/<job>.jsonl`
-  next to the DB, emptied before launch and deleted at the end) and `services/uploadrr_eventos.py` follows that JSON Lines file.
+  next to the DB, emptied before launch and deleted at the end) and `services/uploadrr_events.py` follows that JSON Lines file.
   Once an `inicio` event is read, events decide phases, steps, `torrent_subido`, the result and the qBittorrent outcome, and stdout
   is only logged; the exit code must agree (no `resultado`, `ok:false`, or exit ≠ 0 with `ok:true` are all failed jobs;
   `subido`, when present, is kept and authoritative). `fase` `envio` (`empieza` right before the upload POST, `hecha` once the
@@ -138,7 +141,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   `test_transcripcion_dorada_uploadrr.py` compares both with the originals in `uploadrr/` (those rule). Uploadrr exits 0 only if something was uploaded (any other code is a failed job), and after
   a successful upload prints `Torrent URL: …`. Resuming: Uploadrr prints `Step done: screenshots` / `Step done: torrent` (plain `print`) and
   the app stores them (`upload_jobs.pasos_uploadrr_json`, with `Torrent URL:` as `tracker`); a retry that reuses the
-  previous job's prepared files, when that job itself launched Uploadrr, sets `reanuda_uploadrr` and launches with `--resume` (`subida_pasos.py`). Without
+  previous job's prepared files, when that job itself launched Uploadrr, sets `reanuda_uploadrr` and launches with `--resume` (`upload_steps.py`). Without
   `--resume`, Uploadrr wipes its `tmp/<name>` first, so a re-prepared file never meets a stale `BASE.torrent`.
   One job per tracker: `-tk` comes from `upload_jobs.tracker` (`services/trackers.py`, `uploadrr` field; `-avbc` only for EMU).
   `-a`/`-pr` come from the group's marks in that tracker (`opciones_tracker.py`: eMuwarez's are `upload.tags_*`, another
@@ -154,7 +157,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   such a job whose `tmp/<name>` is gone gets them back in a fresh `meta.json` before launch (Uploadrr skips entries
   that already have a URL), only for the same fingerprint and hosts in the target's `Tracker.hosts_imagen` (a copy of
   its `allowed_imghosts`, empty = any); otherwise Uploadrr makes them again.
-  «Subir también a…» (`services/subir_tambien.py`) creates those jobs for a completed upload to any tracker, to any other
+  «Subir también a…» (`services/also_upload.py`) creates those jobs for a completed upload to any tracker, to any other
   with a key, never its own (`copia_de_job_id`: same file and name or fail, no fingerprints needed for old uploads; a copy
   to eMuwarez gets its language rule at enqueue, since it skips the wizard) after checking qBittorrent has that torrent
   at 100 % with the uploads-folder file as `content_path` (`seeding_qbit.completo_en_qbit`).
@@ -163,12 +166,21 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   After a normal upload, a `cliente` event with reason `faltan_ficheros`/`error_ficheros` (qBittorrent took it but can't read
   the files; `ruta` says where it looks) fails the `qbittorrent_add` phase with `comun.mensaje_qbit_fallo`; the upload itself stays completed.
   eMuwarez hides every new upload until a moderator approves it (up to a day): `/api/torrents/<id>` is a 404 and the
-  `uploader=` search leaves it out, so `mis_torrents.pendiente_de_moderacion` flags a completed, non-anonymous upload
+  `uploader=` search leaves it out, so `my_torrents.pending_moderation` flags a completed, non-anonymous upload
   missing from a later «Tus subidas» read, without asking the tracker anything else.
   The 30-calls-a-minute eMuwarez budget is shared by the server, the CLI and every Uploadrr: `_lanzar_uploadrr` sets
   `LIMITADOR_DIR` (`CONFIG_DIR/limitador`), and `integrations/limitador_compartido.py` and `uploadrr/src/utils/limitador.py`
   must stay byte-identical (`test_limitador_compartido.py`); without `fcntl` or a usable directory each process counts alone.
   Each tracker counts in its own file (`tracker` = its Uploadrr name: `emu.cliente(..., tracker="NOBS")`).
+- Adding a UNIT3D tracker: a `Tracker` row in `services/trackers.py` (`language_rules` emu/spanish/english plus
+  `accepts_catalan`/`latino_category`, read by `services/reglas_tracker.py`; `naming`: eMuwarez's name as `-mt`, or
+  `uploadrr`, no `-mt`, so Uploadrr's class names it), its `uploadrr/data/trackers/<X>.json` (ids read from its
+  `/torrents/create` form, never guessed; a row in `docs/trackers-ids.md`), a `Unit3dConTabla` class with no console
+  questions, and its logo in `frontend/src/assets/trackers/<id>.png`. `tests/test_complete_trackers.py` fails when one is
+  missing. Everything else follows: its key in Settings (`ajustes_registro` generates it; GET `/settings` lists
+  `other_trackers`, PUT takes `tracker_api_keys`), its id labels (`emu._etiquetas_de`), its series categories (labels whose
+  tokens are all `tv*`) and its rate limit (`limitador_compartido.DEFAULT_CAPACITY` unless `CAPACIDAD` lists it). The
+  English rule needs `library_items.original_language` (from Radarr/Sonarr; NULL, so blocked, until the next sync).
 - The catalog sync (`services/emu_catalog.py`, button and weekly full task) reads eMuwarez and then, one after
   another, every other tracker with a key into `emu_catalog` under its `tracker`, each with its own key and API budget.
   One 1/hour and 1/day throttle covers the whole run; another tracker's failure goes to `error_otros` and doesn't undo

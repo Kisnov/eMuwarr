@@ -3,6 +3,7 @@ import type { LibraryActionKind } from './LibraryTreeRow'
 import { Tooltip } from './Tooltip'
 import { UploadButtonIcon, RequestButtonIcon } from './DetailCard'
 import { RAZON_POR_IDENTIFICAR } from '../utils/lote'
+import { t } from '../i18n'
 
 // Single source of truth for the per-item action buttons, shared by the detail
 // page and the tree. Both [Subir] and [Petición] are always shown; when the item is
@@ -42,27 +43,27 @@ export function LibraryActionButtons({ item, onAction, title, soloIcono = false 
   return (
     <>
       {porIdentificar && !soloIcono && (
-        <Tooltip content="Busca su ficha en TMDb y confírmala para poder subirlo.">
-          <button className="btn btn-primary btn-sm" onClick={() => onAction('identificar', item)}>Identificar</button>
+        <Tooltip content={t('Busca su ficha en TMDb y confírmala para poder subirlo.')}>
+          <button className="btn btn-primary btn-sm" onClick={() => onAction('identificar', item)}>{t('Identificar')}</button>
         </Tooltip>
       )}
       <Tooltip content={missing
-        ? 'No se puede subir: contenido faltante (no lo tienes en disco).'
-        : porIdentificar ? `No se puede subir: ${RAZON_POR_IDENTIFICAR}`
-        : (title ?? 'Prepara y sube este contenido a eMuwarez (nomenclatura, comprobaciones y subida).')}>
+        ? t('No se puede subir: contenido faltante (no lo tienes en disco).')
+        : porIdentificar ? t('No se puede subir: {reason}', { reason: RAZON_POR_IDENTIFICAR })
+        : (title ?? t('Prepara y sube este contenido a eMuwarez (nomenclatura, comprobaciones y subida).'))}>
         <button
           className={claseSubir}
           onClick={() => onAction('upload', item)}
           disabled={missing || porIdentificar}
-          aria-label="Subir"
+          aria-label={t('Subir')}
         >
-          <UploadButtonIcon />{soloIcono ? null : ' Subir'}
+          <UploadButtonIcon />{soloIcono ? null : ` ${t('Subir')}`}
         </button>
       </Tooltip>
-      <Tooltip content="Crea una petición de este contenido en eMuwarez.">
+      <Tooltip content={t('Crea una petición de este contenido en eMuwarez.')}>
         <button className={`btn btn-secondary btn-sm${soloIcono ? ' btn-icon-only' : ''}`}
-                onClick={() => onAction('request', item)} aria-label="Petición">
-          <RequestButtonIcon />{soloIcono ? null : ' Petición'}
+                onClick={() => onAction('request', item)} aria-label={t('Petición')}>
+          <RequestButtonIcon />{soloIcono ? null : ` ${t('Petición')}`}
         </button>
       </Tooltip>
     </>

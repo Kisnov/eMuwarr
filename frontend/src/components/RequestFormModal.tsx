@@ -4,6 +4,7 @@ import { episodeListLabel } from '../utils/libraryItem'
 import { Favicon, domainOf } from './Favicon'
 import { Modal } from './Modal'
 import { urlCrearPeticion } from '../utils/peticionEmu'
+import { t } from '../i18n'
 
 // Vista previa de la petición en eMuwarez, sacada del elemento de la
 // biblioteca. La API de UNIT3D no permite crear peticiones, así que el botón
@@ -11,9 +12,9 @@ import { urlCrearPeticion } from '../utils/peticionEmu'
 // pestaña y la petición se envía desde allí, con la sesión del navegador.
 // Tipo, resolución, temporada, episodio, descripción y recompensa se completan
 // en ese formulario: /requests/create no los acepta por la URL.
-const CATEGORY_LABELS: Record<string, string> = { movie: 'Películas', tv: 'Series', doc: 'Documentales' }
+const CATEGORY_LABELS: Record<string, string> = { movie: t('Películas'), tv: t('Series'), doc: t('Documentales') }
 const SCOPE_LABELS: Record<'all' | 'season' | 'episode', string> = {
-  all: 'Todas las temporadas', season: 'Una temporada', episode: 'Un episodio',
+  all: t('Todas las temporadas'), season: t('Una temporada'), episode: t('Un episodio'),
 }
 
 const onlyDigits = (v: string) => v.replace(/\D+/g, '')
@@ -75,17 +76,17 @@ export function RequestFormModal({ item, onClose }: Props) {
   const createUrl = urlCrearPeticion({ category, title, imdb: imdbId, tmdb: tmdbId, tvdb: tvdbId, mal: malId })
 
   return (
-    <Modal titulo="Nueva petición en eMuwarez" onClose={onClose} className="modal-wide reqform-modal">
+    <Modal titulo={t('Nueva petición en eMuwarez')} onClose={onClose} className="modal-wide reqform-modal">
       <div className="modal-body">
         <div className="reqform-rejilla">
-          <ReadOnlyField label="Título" value={title} gridColumn="1 / -1" />
-          <ReadOnlyField label="Categoría" value={CATEGORY_LABELS[category] ?? category} gridColumn={isSeries ? undefined : '1 / -1'} />
-          {isSeries && <ReadOnlyField label="Alcance de la petición" value={SCOPE_LABELS[scope]} />}
+          <ReadOnlyField label={t('Título')} value={title} gridColumn="1 / -1" />
+          <ReadOnlyField label={t('Categoría')} value={CATEGORY_LABELS[category] ?? category} gridColumn={isSeries ? undefined : '1 / -1'} />
+          {isSeries && <ReadOnlyField label={t('Alcance de la petición')} value={SCOPE_LABELS[scope]} />}
 
           {isSeries && (
             <>
-              {scope !== 'all' && <ReadOnlyField label="Nº de temporada" value={season} />}
-              {scope === 'episode' && <ReadOnlyField label="Nº de episodio" value={episode} />}
+              {scope !== 'all' && <ReadOnlyField label={t('Nº de temporada')} value={season} />}
+              {scope === 'episode' && <ReadOnlyField label={t('Nº de episodio')} value={episode} />}
             </>
           )}
         </div>
@@ -101,13 +102,15 @@ export function RequestFormModal({ item, onClose }: Props) {
         </div>
 
         <p className="text-muted reqform-nota">
-          Se abre el formulario de eMuwarez rellenado con estos datos. Allí completas tipo, resolución{scope !== 'all' && ', temporada, episodio'}, descripción y recompensa, y envías la petición.
+          {scope !== 'all'
+            ? t('Se abre el formulario de eMuwarez rellenado con estos datos. Allí completas tipo, resolución, temporada, episodio, descripción y recompensa, y envías la petición.')
+            : t('Se abre el formulario de eMuwarez rellenado con estos datos. Allí completas tipo, resolución, descripción y recompensa, y envías la petición.')}
         </p>
 
         <div className="reqform-botones">
-          <button className="btn btn-secondary" onClick={onClose}>Cancelar</button>
+          <button className="btn btn-secondary" onClick={onClose}>{t('Cancelar')}</button>
           <a href={createUrl} target="_blank" rel="noreferrer" onClick={onClose} className="btn btn-primary reqform-abrir">
-            Abrir en eMuwarez
+            {t('Abrir en eMuwarez')}
           </a>
         </div>
       </div>
@@ -130,7 +133,7 @@ function ReadOnlyField({ label, value, gridColumn }: { label: string; value: str
 
 function IdRow({ label, value, href }: { label: string; value: string; href?: string | null }) {
   const canVerify = !!href
-  const verifyTip = useTooltip(canVerify ? 'Verificar: abrir la ficha en su web' : 'Este campo no tiene un valor disponible')
+  const verifyTip = useTooltip(canVerify ? t('Verificar: abrir la ficha en su web') : t('Este campo no tiene un valor disponible'))
   return (
     <div>
       <span className="reqform-id-etiqueta">{label}</span>

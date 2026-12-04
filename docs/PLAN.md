@@ -124,6 +124,17 @@ descripción y el cliente.
        catalán y una en castellano, a eMuwarez y Milnueve).
   3. Después, los internacionales que ya tienen código en `uploadrr/`, solo para contenido con el audio en inglés y
      donde haya permiso.
+     - Ya está la base (fase 0): un tracker UNIT3D nuevo es una fila de `services/trackers.py` (con sus normas de
+       idioma y su nombre), su `uploadrr/data/trackers/<X>.json`, su clase `Unit3dConTabla`, su logo y una fila en
+       `docs/trackers-ids.md`; Configuración, el limitador, las etiquetas y las categorías de series salen de ahí, y
+       `tests/test_complete_trackers.py` falla si falta algo. Los internacionales: idioma original inglés con su
+       audio en inglés (el castellano puede ir también; el idioma original sale de Radarr/Sonarr en cada
+       sincronización), y el nombre que hace Uploadrr (sin `-mt`).
+     - Queda: Lat-Team y Torrenteros, y luego DarkPeers, OnlyEncodes+, seedpool, ReelFliX e InfinityHD (los que
+       tienen cuenta), con sus ids leídos del formulario y sus normas.
+     - Por decidir: el fichero de la carpeta de subidas con nombre inglés para todos los trackers (hoy lleva la
+       nomenclatura de eMuwarez; los trackers hispanos solo piden el nombre del torrent en castellano). La app tendría
+       que generar ese nombre antes de lanzar Uploadrr.
      - Con 20 trackers o más, el Panel no puede enseñarlos todos: elegir qué trackers salen en el Panel (`Cuentas`
        ya recibe la lista a pintar). El resto, en Estadísticas, en tarjetas con más información; al abrir una, el
        detalle completo de ese tracker: todas sus estadísticas y las subidas hechas a él, con póster.
@@ -158,9 +169,7 @@ descripción y el cliente.
     ([Groups](https://wiki.nekobt.to/info/groups/)).
   - **Encaje con eMuwarr:** peor que los UNIT3D: solo la parte de anime de la biblioteca, una nomenclatura propia, un
     .torrent público aparte y campos que eMuwarr hoy no conoce (nivel de subtítulos, MTL/OTL, grupos con roles).
-- **Por resolver en la fase A:** de dónde salen los ids de cada tracker (su formulario de subida o el staff; los de
-  NOBS y Milnueve están en `docs/trackers-ids.md`), una nomenclatura por tracker (para NOBS y Milnueve vale la de
-  eMuwarez; el fichero es el mismo para todos, ver la fase B), y si la app cambia de nombre (hoy «eMuwarr» es de eMuwarez).
+- **Por decidir:** si la app cambia de nombre (hoy «eMuwarr» es de eMuwarez).
 - **Por probar en el NAS:** «Subir también a…» de una subida cuyo `tmp/<nombre>` ya se borró reutiliza las capturas
   alojadas (el registro dice «Capturas: se pasan a Uploadrr…» y la descripción en el tracker lleva las mismas URL),
   también con un pack.

@@ -1,0 +1,412 @@
+"""Lo que se le entrega a Uploadrr para subir: enlaces dentro de /config/Uploadrr/uploads.
+
+EL PROBLEMA. `torf` toma el nombre del torrent del nombre de la carpeta, y ese
+nombre es la carpeta que recibe QUIEN SE DESCARGUE el release. Entregando la
+carpeta de Sonarr tal cual, el torrent se llama "Season 1" — la ficha de
+eMuwarez sí sale bien, porque el nombre se le pasa aparte con -mt, pero quien
+lo baje se encuentra una carpeta "Season 1" en su disco.
+
+LO QUE SE HACÍA ANTES, y por qué se quita: renombrar la carpeta de Sonarr al
+título del release. Funcionaba, pero tocaba la biblioteca del usuario — y
+Sonarr es quien gestiona esa carpeta. Además dejaba rutas guardadas apuntando
+a un sitio que ya no existía, y de ahí salían nombres calculados con datos de
+Radarr/Sonarr en vez de con el fichero.
+
+LO QUE SE HACE AHORA. Una carpeta aparte, con el nombre del release, dentro de
+/config/Uploadrr/uploads, y dentro ENLACES DUROS a los ficheros reales:
+
+    …/Sherlock Hound/Season 1/cap1.mkv        ← intacto, de Sonarr
+    /config/Uploadrr/uploads/Sherlock Hound S01 …/Sherlock.Hound.S01E01….mkv   ← enlace duro
+
+Un enlace duro es otro nombre para los MISMOS datos: no ocupa disco, no copia
+nada, y borrar uno de los dos no toca al otro. Uploadrr recibe la carpeta
+nueva, el torrent se llama como debe, y la biblioteca no se toca.
+
+CUÁNDO NO SE PUEDE. Un enlace duro exige que las dos rutas estén en el mismo
+sistema de ficheros. Es habitual tener la configuración en un SSD y los medios
+en otro disco, y ahí `os.link` falla con EXDEV. En ese caso se cae a un enlace
+simbólico, que cruza sistemas de ficheros sin copiar, pero no es lo mismo:
+Uploadrr lo resuelve y un archivo suelto sale con el nombre y la carpeta de
+la biblioteca, y el original no cuenta el enlace (st_nlink), así que no se edita
+en su sitio. La comprobación de la subida lo avisa.
+
+TODO PASA POR AQUÍ, no solo los packs, y el nombre de eMuwarez se pone AQUÍ:
+el fichero de la biblioteca conserva el nombre de Radarr/Sonarr (Jellyfin lo
+lee así) y el enlace de uploads lleva el del release. torf nombra el torrent
+con el nombre del fichero o de la carpeta, así que es lo que recibe quien lo baje.
+
+CUANDO HAY QUE EDITAR (nombres de pistas, título interno): un enlace duro es el
+MISMO fichero, y escribir en él cambia también el torrent que ya sembrabas.
+Entonces se usa una copia por reflink (`clone`): un inodo nuevo que comparte
+los datos en disco hasta que se escribe en él, y solo copia lo que cambia.
+
+Un fichero suelto se enlaza DIRECTAMENTE en uploads, nunca dentro de una
+carpeta propia: metido en una, torf haría un torrent de varios ficheros con esa
+carpeta dentro, y eso cambia el release (comprobado: singlefile vs multifile).
+
+LO QUE NO HACE: borrarlo solo. Mientras siembres, esos enlaces son de donde
+qBittorrent lee. Se borra al borrar la subida, no antes.
+"""
+from __future__ import annotations
+
+import errno
+import logging
+import os
+import shutil
+import stat
+import threading
+from typing import Callable, Iterable, Optional
+
+from ..integrations.base import texto_de_error
+
+logger = logging.getLogger(__name__)
+
+# Dentro de /config, que es el volumen que el usuario ya monta: no hay nada
+# nuevo que configurar, y sobrevive a reconstruir la imagen.
+UPLOADS_ROOT = os.environ.get("UPLOADRR_UPLOADS_DIR", "/config/Uploadrr/uploads")
+
+# Crear un enlace y guardarlo en prepared_path, o comprobar que nadie lo usa y
+# borrarlo, va de uno en uno: un borrado no se lleva el enlace de otra subida.
+LINKS_LOCK = threading.Lock()
+# El enlace de prueba (check_link) lleva el mismo nombre en todos los hilos y suma un enlace al original mientras
+# existe: de uno en uno, y quien cuenta enlaces (reason_not_to_edit) no ve el de otro.
+_PROBING = threading.RLock()
+
+
+def _link(source: str, target: str) -> str:
+    """Enlace duro si se puede, simbólico si no. Devuelve cuál se usó."""
+    try:
+        os.link(source, target)
+        return "duro"
+    except OSError as e:
+        if e.errno not in (errno.EXDEV, errno.EPERM, errno.EMLINK):
+            raise
+        # EXDEV: distinto sistema de ficheros. EPERM: algunos montajes (CIFS,
+        # ciertos NFS) no permiten enlaces duros aunque no crucen nada.
+        os.symlink(source, target)
+        return "simbólico"
+
+
+# El ioctl de Linux que usa `cp --reflink=always`.
+_FICLONE = 0x40049409
+
+
+def clone(source: str, target: str) -> None:
+    """Copia por reflink: inodo propio, mismos datos en disco hasta que se edita.
+
+    Lanza OSError si el sistema de ficheros no lo admite (ext4, tmpfs, otro
+    disco): nunca cae a una copia entera."""
+    try:
+        import fcntl
+    except ImportError:
+        raise OSError(errno.EOPNOTSUPP, "reflink no disponible en este sistema") from None
+    with open(source, "rb") as src:
+        dst = open(target, "xb")
+        try:
+            with dst:
+                fcntl.ioctl(dst.fileno(), _FICLONE, src.fileno())
+        except BaseException:
+            os.unlink(target)
+            raise
+
+
+def plain_link(source: str, target: str) -> str:
+    """Lo que se hace con un fichero que no hay que editar."""
+    return f"enlace {_link(source, target)}"
+
+
+def _bare_name(name: str) -> bool:
+    """Un nombre sin carpetas: con "/" o ".." el enlace (y el borrado previo)
+    caería fuera de la carpeta de subidas."""
+    return bool(name) and name not in (".", "..") and os.path.basename(name) == name
+
+
+class CouldNotPrepare(Exception):
+    """Un fichero no se pudo dejar en la carpeta de subidas; el mensaje dice por qué."""
+
+
+def prepare_pack_folder(
+    release_name: str,
+    files: Iterable[tuple[str, str]],
+    *,
+    root: Optional[str] = None,
+    prepare: Callable[[str, str], str] = plain_link,
+) -> dict:
+    """Deja lista la carpeta que se le pasa a Uploadrr y devuelve qué pasó.
+
+    `nombre_release` es el título del pack, ya saneado como nombre de carpeta.
+    `ficheros` son pares (ruta LOCAL del capítulo, nombre que lleva en el pack).
+    `preparar(origen, destino)` pone cada uno y devuelve cómo lo hizo.
+
+    Si la carpeta existe de antes (un reintento), se rehace: así no queda un
+    capítulo viejo de una tanda anterior, ni un enlace propio que cuente como
+    si otro compartiera el fichero.
+    """
+    root = root or UPLOADS_ROOT
+    # Sin esto, un título vacío daba la propia raíz y se borraba entera.
+    if not release_name.strip(" .") or os.path.basename(release_name) != release_name:
+        return {"status": "blocked", "carpeta": None,
+                "errors": [f"El título del pack no vale como carpeta: «{release_name}»"]}
+    target = os.path.join(root, release_name)
+
+    files = [(f, n) for f, n in files if f]
+    if not files:
+        return {"status": "blocked", "carpeta": None,
+                "errors": ["No hay ficheros que enlazar."]}
+
+    missing = [f for f, _ in files if not os.path.isfile(f)]
+    if missing:
+        return {"status": "blocked", "carpeta": None,
+                "errors": [f"No existe: {f}" for f in missing]}
+    bad = [n for _, n in files if not _bare_name(n)]
+    if bad:
+        return {"status": "blocked", "carpeta": None,
+                "errors": [f"Nombre de capítulo no válido: «{n}»" for n in bad]}
+
+    try:
+        if os.path.isdir(target):
+            # Solo si es nuestra: nunca se borra algo que no hayamos creado.
+            if in_uploads_folder(target, root=root):
+                shutil.rmtree(target)
+            else:
+                return {"status": "blocked", "carpeta": None,
+                        "errors": [f"La carpeta de destino no está bajo {root}: {target}"]}
+        os.makedirs(target, exist_ok=True)
+    except OSError as e:
+        return {"status": "blocked", "carpeta": None,
+                "errors": [f"No se pudo preparar {target}: {texto_de_error(e)}"]}
+
+    methods: set[str] = set()
+    try:
+        for source, name in files:
+            methods.add(prepare(source, os.path.join(target, name)))
+    except (OSError, CouldNotPrepare) as e:
+        shutil.rmtree(target, ignore_errors=True)
+        return {"status": "blocked", "carpeta": None,
+                "errors": [texto_de_error(e) if isinstance(e, CouldNotPrepare)
+                           else f"No se pudieron enlazar los capítulos: {texto_de_error(e)}"]}
+
+    return {"status": "ready", "carpeta": target, "errors": [],
+            "metodos": sorted(methods), "cuantos": len(files)}
+
+
+def prepare_single_file(
+    file: str,
+    name: Optional[str] = None,
+    *,
+    root: Optional[str] = None,
+    prepare: Callable[[str, str], str] = plain_link,
+) -> dict:
+    """Pone UN fichero (película o capítulo) en la carpeta de subidas.
+
+    Directamente en la raíz, sin carpeta propia: dentro de una, torf haría un
+    torrent de varios ficheros con esa carpeta dentro y el release dejaría de
+    ser un fichero suelto.
+
+    `nombre` es el de eMuwarez, que es lo que torf usa para nombrar el torrent;
+    sin él se conserva el del fichero.
+    """
+    root = root or UPLOADS_ROOT
+    if not file or not os.path.isfile(file):
+        return {"status": "blocked", "ruta": None,
+                "errors": [f"No existe: {file or '(sin ruta)'}"]}
+    if name is not None and not _bare_name(name):
+        return {"status": "blocked", "ruta": None, "errors": [f"Nombre no válido: «{name}»"]}
+    if not ensure_root(root):
+        return {"status": "blocked", "ruta": None,
+                "errors": [f"No se pudo crear la carpeta de subidas: {root}"]}
+
+    target = os.path.join(root, name or os.path.basename(file))
+    try:
+        # Lo que dejó un intento anterior: se rehace, y así tampoco cuenta como
+        # otro enlace del mismo fichero. Salvo que sea el propio fichero.
+        if os.path.lexists(target) and os.path.abspath(target) != os.path.abspath(file):
+            os.unlink(target)
+        method = prepare(file, target)
+    except (OSError, CouldNotPrepare) as e:
+        return {"status": "blocked", "ruta": None,
+                "errors": [texto_de_error(e) if isinstance(e, CouldNotPrepare)
+                           else f"No se pudo enlazar en {root}: {texto_de_error(e)}"]}
+
+    return {"status": "ready", "ruta": target, "errors": [],
+            "metodos": [method], "cuantos": 1}
+
+
+def in_uploads_folder(path: str, *, root: Optional[str] = None) -> bool:
+    """Si la ruta está en la carpeta de subidas, aunque sea un enlace simbólico
+    que apunta a la biblioteca.
+
+    Mira el realpath del PADRE, no el de la ruta: resolver el enlace la dejaría
+    fuera de la raíz.
+    """
+    root = root or UPLOADS_ROOT
+    # La propia carpeta de subidas («uploads/», «uploads/.», «uploads/x/..») no está dentro de sí misma.
+    if os.path.basename(os.path.normpath(path)) in ("", ".", "..") or os.path.realpath(path) == os.path.realpath(root):
+        return False
+    parent, root = os.path.realpath(os.path.dirname(path)), os.path.realpath(root)
+    # Por componentes: con startswith, /data/uploads-old pasaba por /data/uploads.
+    return os.path.commonpath((parent, root)) == root
+
+
+def is_within(path: str, folder: str) -> bool:
+    """Si `ruta` es `carpeta` o está dentro, por componentes y sin resolver enlaces: «/x/./P/E01» está en «/x/P» y
+    «/x/P2/E01», no."""
+    path, folder = os.path.abspath(path), os.path.abspath(folder)
+    return os.path.commonpath((path, folder)) == folder
+
+
+def covers_library(roots: Iterable[str], *, root: Optional[str] = None) -> Optional[str]:
+    """Por qué no vale la carpeta de subidas si es una ruta permitida (allowed_roots) o la contiene: los archivos de la
+    biblioteca contarían como «en la carpeta de subidas» y se renombrarían. None si no."""
+    root = root or UPLOADS_ROOT
+    real = os.path.realpath(root)
+    inside = next((r for r in roots if r and os.path.commonpath((os.path.realpath(r), real)) == real), None)
+    if inside is None:
+        return None
+    return (f"La carpeta de subidas ({root}) es o contiene la ruta permitida {inside}, donde está la biblioteca: sus "
+            "archivos se tomarían por enlaces de subida y se renombrarían. Pon UPLOADRR_UPLOADS_DIR en una carpeta "
+            "propia, p. ej. /data/uploads/emu.")
+
+
+def delete_from_uploads(path: Optional[str], *, root: Optional[str] = None) -> bool:
+    """Borra de la carpeta de subidas, sea una carpeta de pack o un fichero
+    suelto. Solo borra ENLACES: lo de verdad sigue en la biblioteca.
+
+    Nunca toca nada fuera de la carpeta de subidas — `prepared_path` puede
+    apuntar a la biblioteca en subidas viejas, anteriores a que todo pasara por
+    aquí, y borrar una subida no puede llevarse el fichero del usuario.
+    """
+    root = root or UPLOADS_ROOT
+    if not path or not os.path.lexists(path):
+        return False
+    if not in_uploads_folder(path, root=root):
+        logger.warning("No se borra %s: está fuera de %s", path, root)
+        return False
+    try:
+        if os.path.isdir(path) and not os.path.islink(path):
+            shutil.rmtree(path)
+        else:
+            os.unlink(path)
+        return True
+    except OSError:
+        logger.warning("No se pudo borrar de la carpeta de subidas: %s", path, exc_info=True)
+        return False
+
+
+def delete_pack_folder(folder: Optional[str], *, root: Optional[str] = None) -> bool:
+    """Borra la carpeta de enlaces. Solo borra enlaces: los ficheros de verdad
+    siguen donde estaban, que es la gracia de todo esto.
+
+    Devuelve True si borró algo. No lanza: se llama al limpiar una subida y un
+    fallo aquí no puede tumbar esa limpieza.
+    """
+    root = root or UPLOADS_ROOT
+    if not folder or not os.path.isdir(folder):
+        return False
+    # Nunca fuera de lo nuestro, por si esta ruta llegara de un sitio raro.
+    if not in_uploads_folder(folder, root=root):
+        logger.warning("No se borra %s: está fuera de %s", folder, root)
+        return False
+    try:
+        shutil.rmtree(folder)
+        return True
+    except OSError:
+        logger.warning("No se pudo borrar la carpeta de subida %s", folder, exc_info=True)
+        return False
+
+
+def ensure_root(root: Optional[str] = None) -> bool:
+    """Deja la carpeta de subidas creada y lista. Se llama al arrancar, para
+    que exista antes de la primera subida en vez de aparecer a mitad."""
+    root = root or UPLOADS_ROOT
+    try:
+        os.makedirs(root, exist_ok=True)
+        return True
+    except OSError:
+        logger.warning("No se pudo crear la carpeta de subidas %s", root, exc_info=True)
+        return False
+
+
+def _seeded_through_symlink(file: str, conn) -> Optional[str]:
+    """Por qué no se edita `fichero` si una subida que siembra (o la de un enlace sembrado sin fila) apunta a él con
+    un enlace simbólico: el fichero suelto que es su `prepared_path`, o un capítulo de la carpeta del pack. También si
+    no se pudo mirar una de esas rutas (una que ya no existe no siembra nada). None si no."""
+    from ..database import db, get_json_state
+    from .upload_execution.ciclo_de_vida import ENLACES_SEMBRADOS_SIN_FILA
+    if conn is None:
+        with db() as own:
+            return _seeded_through_symlink(file, own)
+    real = os.path.realpath(file)
+    paths = {f["prepared_path"] for f in conn.execute(
+        "SELECT prepared_path FROM upload_jobs WHERE prepared_path IS NOT NULL "
+        "AND (status NOT IN ('cancelled', 'failed') OR torrent_subido = 1)")}
+    paths |= set(get_json_state(conn, ENLACES_SEMBRADOS_SIN_FILA) or [])
+    doubtful = None
+    for path in paths:
+        try:
+            links = [e.path for e in os.scandir(path)] if stat.S_ISDIR(os.lstat(path).st_mode) else [path]
+        except FileNotFoundError:
+            continue
+        except OSError as e:
+            doubtful = doubtful or f"no se pudo mirar si {path} lo siembra con un enlace simbólico ({texto_de_error(e)})"
+            continue
+        if any(os.path.islink(e) and os.path.realpath(e) == real for e in links):
+            return "lo siembra una subida a través de un enlace simbólico"
+    return doubtful
+
+
+def reason_not_to_edit(file: str, conn) -> Optional[str]:
+    """Por qué no se edita `fichero` en su sitio (un torrent puede sembrarlo), o None.
+
+    Un enlace simbólico de la carpeta de subidas no suma a `st_nlink`: con la carpeta en otro disco, el original
+    parece no compartido aunque otra subida lo siembre a través de él. Sin poder probar el enlace no se sabe, y no se
+    edita; y un simbólico de una subida de cuando la carpeta estaba en otro disco tampoco lo dice la prueba de hoy."""
+    with _PROBING:  # another thread's probe link doesn't count as a hard link
+        links = os.stat(file).st_nlink
+        if links > 1:
+            return f"lo comparten {links} enlaces duros (un torrent que siembra o una subida anterior)"
+        probe = check_link(file)
+    if not probe["ok"]:
+        return f"no se puede comprobar el enlace en la carpeta de subidas ({probe['error']})"
+    if probe["tipo"] == "simbólico":
+        return ("se enlaza con un enlace simbólico (la carpeta de subidas está en otro disco), que no cuenta como "
+                "enlace: puede sembrarlo un torrent")
+    return _seeded_through_symlink(file, conn)
+
+
+def check_link(file: str, *, root: Optional[str] = None) -> dict:
+    """Si se puede enlazar ESE fichero dentro de la carpeta de subidas.
+
+    Se comprueba haciéndolo de verdad y deshaciéndolo, no deduciéndolo de los
+    números de dispositivo: hay montajes (CIFS, algunos NFS) donde los dos
+    lados dan el mismo `st_dev` y aun así `os.link` falla con EPERM. Cuesta
+    microsegundos y no puede equivocarse.
+
+    Devuelve {ok, tipo, error}. `tipo` es "duro" o "simbólico". El segundo
+    significa que la carpeta de subidas está en otro disco: se puede subir, pero
+    Uploadrr resuelve el enlace y un archivo suelto sale con el nombre de la
+    biblioteca, sembrando el original.
+    """
+    root = root or UPLOADS_ROOT
+    if not ensure_root(root):
+        return {"ok": False, "tipo": None,
+                "error": f"No se pudo crear la carpeta de subidas: {root}"}
+    if not file or not os.path.isfile(file):
+        return {"ok": False, "tipo": None,
+                "error": f"No existe el archivo con el que probar: {file or '(sin ruta)'}"}
+
+    probe = os.path.join(root, f".prueba-enlace-{os.getpid()}")
+    with _PROBING:
+        try:
+            if os.path.lexists(probe):
+                os.unlink(probe)
+            kind = _link(file, probe)
+            return {"ok": True, "tipo": kind, "error": None}
+        except OSError as e:
+            return {"ok": False, "tipo": None, "error": f"{root}: {texto_de_error(e)}"}
+        finally:
+            try:
+                if os.path.lexists(probe):
+                    os.unlink(probe)
+            except OSError:
+                pass

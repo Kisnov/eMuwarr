@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { IntegrationTestResult } from '../api/integrationTests'
+import { t } from '../i18n'
 
 /**
  * El resultado de un «Probar conexión» de lo que resume `firma` (los valores que se prueban). Cualquier cambio de la
@@ -20,7 +21,7 @@ export function usePrueba(firma: string, servicio: string) {
     try {
       poner(await peticion())
     } catch {
-      poner({ ok: false, service: servicio, status: 'connection_error', message: 'Error al contactar con el servidor' })
+      poner({ ok: false, service: servicio, status: 'connection_error', message: t('Error al contactar con el servidor') })
     } finally {
       setProbando(false)
     }

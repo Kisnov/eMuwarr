@@ -14,6 +14,7 @@ import { CommandPalette } from './CommandPalette'
 import { esAtajoDePaleta } from '../utils/paleta'
 import { asistenteConCambios, recuperarAsistente, SECCION_ASISTENTE } from '../utils/asistenteSesion'
 import { ConfirmarOtraSubida } from './ConfirmarOtraSubida'
+import { t } from '../i18n'
 
 // The very first time the app is ready to use (right after finishing setup,
 // or on any later reload before it's been seen), the guided tour launches on
@@ -60,18 +61,18 @@ interface AppShellProps {
 }
 
 const PAGE_TITLE: Record<string, string> = {
-  dashboard:  'Panel',
-  library:    'Biblioteca',
-  requests:   'Peticiones',
-  uploads:    'Subidas',
-  stats:      'Estadísticas',
-  guide:      'Guía',
-  tasks:      'Tareas',
-  instances:  'Instancias',
+  dashboard:  t('Panel'),
+  library:    t('Biblioteca'),
+  requests:   t('Peticiones'),
+  uploads:    t('Subidas'),
+  stats:      t('Estadísticas'),
+  guide:      t('Guía'),
+  tasks:      t('Tareas'),
+  instances:  t('Instancias'),
   logs:       'Logs',
-  settings:   'Configuración',
+  settings:   t('Configuración'),
   // El asistente de subida: sin entrada fija en el menú, se llega con «Subir».
-  [SECCION_ASISTENTE]: 'Subir',
+  [SECCION_ASISTENTE]: t('Subir'),
 }
 
 function unaPagina(page: string, onNavigate: (p: string) => void) {
@@ -321,7 +322,7 @@ export function AppShell({ user, onLogout }: AppShellProps) {
     <div className="app-shell hud-app">
       {/* Primer tabulador de la página: salta la barra lateral y la cabecera. Es un botón, no un enlace: no navega a ningún sitio. */}
       <button type="button" className="saltar-contenido" onClick={() => contenedor.current?.focus()}>
-        Saltar al contenido
+        {t('Saltar al contenido')}
       </button>
       <UnsavedChangesModal />
       <ConfirmarOtraSubida />

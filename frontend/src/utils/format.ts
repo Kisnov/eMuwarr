@@ -1,15 +1,16 @@
 // Formatting utilities
+import { locale, t } from '../i18n'
 
 // Lo que se enseña en una celda o un campo sin dato: la raya, en toda la app.
 export const SIN_DATO = '—'
 
-// Cifras al estilo es-ES: punto para los miles y coma para los decimales
+// Figures follow the interface language (i18n locale()). es-ES: punto para los miles y coma para los decimales
 // ("51.718", "19,6"). Antes cada sitio lo hacía a su manera y en una misma
 // pantalla el punto valía de decimal ("19.6 GB") y de miles ("27.338").
 // Como manda la norma es-ES, un número de cuatro cifras no se agrupa ("9631").
 export function formatNumero(n: number | null | undefined, decimales = 0): string {
   if (n === null || n === undefined || Number.isNaN(n)) return SIN_DATO
-  return n.toLocaleString('es-ES', { minimumFractionDigits: decimales, maximumFractionDigits: decimales })
+  return n.toLocaleString(locale(), { minimumFractionDigits: decimales, maximumFractionDigits: decimales })
 }
 
 export function formatBytes(bytes: number | null | undefined): string {
@@ -38,7 +39,7 @@ export function parseServerDate(dateStr: string): Date {
 export function formatDate(dateStr: string | null | undefined): string {
   if (!dateStr) return SIN_DATO
   try {
-    return parseServerDate(dateStr).toLocaleString('es-ES', {
+    return parseServerDate(dateStr).toLocaleString(locale(), {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
@@ -57,7 +58,7 @@ export function formatDate(dateStr: string | null | undefined): string {
 export function formatDateTimeSeconds(dateStr: string | null | undefined): string {
   if (!dateStr) return SIN_DATO
   try {
-    return parseServerDate(dateStr).toLocaleString('es-ES', {
+    return parseServerDate(dateStr).toLocaleString(locale(), {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
@@ -70,22 +71,22 @@ export function formatDateTimeSeconds(dateStr: string | null | undefined): strin
   }
 }
 
-// Relative "hace X" label in Spanish (for the requests table).
+// Relative "hace X" label (for the requests table).
 export function timeAgo(dateStr: string | null | undefined): string {
   if (!dateStr) return SIN_DATO
   try {
     const secs = Math.max(0, Math.floor((Date.now() - parseServerDate(dateStr).getTime()) / 1000))
-    if (secs < 60) return 'hace segundos'
+    if (secs < 60) return t('hace segundos')
     const mins = Math.floor(secs / 60)
-    if (mins < 60) return `hace ${mins} min`
+    if (mins < 60) return t('hace {n} min', { n: mins })
     const hours = Math.floor(mins / 60)
-    if (hours < 24) return `hace ${hours} h`
+    if (hours < 24) return t('hace {n} h', { n: hours })
     const days = Math.floor(hours / 24)
-    if (days < 30) return `hace ${days} día${days === 1 ? '' : 's'}`
+    if (days < 30) return days === 1 ? t('hace 1 día') : t('hace {n} días', { n: days })
     const months = Math.floor(days / 30)
-    if (months < 12) return `hace ${months} mes${months === 1 ? '' : 'es'}`
+    if (months < 12) return months === 1 ? t('hace 1 mes') : t('hace {n} meses', { n: months })
     const years = Math.floor(days / 365)
-    return `hace ${years} año${years === 1 ? '' : 's'}`
+    return years === 1 ? t('hace 1 año') : t('hace {n} años', { n: years })
   } catch {
     return dateStr
   }
@@ -93,10 +94,10 @@ export function timeAgo(dateStr: string | null | undefined): string {
 
 export function formatItemType(type: string): string {
   const map: Record<string, string> = {
-    movie: 'Película',
-    series: 'Serie',
-    season: 'Temporada',
-    episode: 'Episodio',
+    movie: t('Película'),
+    series: t('Serie'),
+    season: t('Temporada'),
+    episode: t('Episodio'),
   }
   return map[type] ?? type
 }

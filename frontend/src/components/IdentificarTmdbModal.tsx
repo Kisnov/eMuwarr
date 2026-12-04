@@ -6,6 +6,7 @@ import { FichaPoster } from './FichaPoster'
 import { IconoTipo } from './Iconos'
 import { Campo } from '../pages/ajustes/Campo'
 import { idVerifyUrl, leerIdTmdb, posterUrl } from '../utils/libraryItem'
+import { t } from '../i18n'
 
 const fallo = (e: unknown, porDefecto: string) => (e instanceof Error && e.message ? e.message : porDefecto)
 
@@ -45,7 +46,7 @@ export function IdentificarTmdbModal({ item, onClose, onDone }: {
         setAnio(r.anio ? String(r.anio) : '')
       }
     } catch (e) {
-      if (esta === ultima.current) setError(fallo(e, 'No se pudo buscar en TMDb.'))
+      if (esta === ultima.current) setError(fallo(e, t('No se pudo buscar en TMDb.')))
     } finally {
       if (esta === ultima.current) setBuscando(false)
     }
@@ -59,8 +60,8 @@ export function IdentificarTmdbModal({ item, onClose, onDone }: {
     const q = consulta.trim()
     const a = anio.trim()
     const sig = {
-      consulta: q ? undefined : 'Escribe qué buscar.',
-      anio: !a || /^\d{4}$/.test(a) ? undefined : 'El año, con cuatro cifras (o vacío).',
+      consulta: q ? undefined : t('Escribe qué buscar.'),
+      anio: !a || /^\d{4}$/.test(a) ? undefined : t('El año, con cuatro cifras (o vacío).'),
     }
     setErrores(sig)
     if (sig.consulta || sig.anio) return
@@ -72,10 +73,10 @@ export function IdentificarTmdbModal({ item, onClose, onDone }: {
     setError(null)
     try {
       const r = await identificarTmdb(item.id, tmdbId, tipoFicha)
-      if (!r.ok) { setError(r.message || 'No se pudo confirmar la ficha.'); setGuardando(null); return }
+      if (!r.ok) { setError(r.message || t('No se pudo confirmar la ficha.')); setGuardando(null); return }
       onDone(r.message)
     } catch (e) {
-      setError(fallo(e, 'No se pudo confirmar la ficha.'))
+      setError(fallo(e, t('No se pudo confirmar la ficha.')))
       setGuardando(null)
     }
   }
@@ -83,7 +84,7 @@ export function IdentificarTmdbModal({ item, onClose, onDone }: {
   function usarId(e: React.FormEvent) {
     e.preventDefault()
     const leido = leerIdTmdb(idPegado)
-    setErrores(p => ({ ...p, id: leido ? undefined : 'Pega el número o la dirección de la ficha (themoviedb.org/movie/… o /tv/…).' }))
+    setErrores(p => ({ ...p, id: leido ? undefined : t('Pega el número o la dirección de la ficha (themoviedb.org/movie/… o /tv/…).') }))
     if (leido) void confirmar(leido.id, leido.tipo ?? tipo)
   }
 
@@ -94,54 +95,55 @@ export function IdentificarTmdbModal({ item, onClose, onDone }: {
   const deSerie = item.item_type === 'season' || item.item_type === 'episode'
 
   return (
-    <Modal titulo="Identificar en TMDb" onClose={() => { if (!ocupado) onClose() }} className="modal-wide bib-ident-modal">
+    <Modal titulo={t('Identificar en TMDb')} onClose={() => { if (!ocupado) onClose() }} className="modal-wide bib-ident-modal">
       <div className="modal-body">
         <p className="bib-ident-de">
           <span translate="no">«{item.title}»</span>
-          {deSerie && ' La ficha se aplica a toda la serie.'}
+          {deSerie && ` ${t('La ficha se aplica a toda la serie.')}`}
         </p>
 
         {sugerencia && (
           <div className="bib-ident-sugerencia">
             <FichaPoster url={posterUrl(sugerencia.poster_url, 'w154')} alt="" fallbackIcon={<IconoTipo serie={sugerencia.tipo === 'tv'} />} />
             <div className="bib-ident-texto">
-              <p className="bib-ident-pregunta">¿Es {sugerencia.titulo}{sugerencia.anio ? ` (${sugerencia.anio})` : ''}?</p>
-              <p className="bib-ident-nota">El escaneo la encontró en TMDb por el nombre del fichero.</p>
+              <p className="bib-ident-pregunta">{t('¿Es {title}?', { title: `${sugerencia.titulo}${sugerencia.anio ? ` (${sugerencia.anio})` : ''}` })}</p>
+              <p className="bib-ident-nota">{t('El escaneo la encontró en TMDb por el nombre del fichero.')}</p>
             </div>
             <button type="button" className="btn btn-primary btn-sm" onClick={() => confirmar(sugerencia.tmdb_id, sugerencia.tipo)} disabled={ocupado}>
-              {guardando === sugerencia.tmdb_id ? 'Guardando…' : 'Sí, es esta'}
+              {guardando === sugerencia.tmdb_id ? t('Guardando…') : t('Sí, es esta')}
             </button>
           </div>
         )}
 
         <form className="bib-ident-busqueda" onSubmit={buscar} noValidate>
-          <Campo etiqueta="Tipo">
+          <Campo etiqueta={t('Tipo')}>
             {c => (
               <select {...c} className="form-input form-select" value={tipo} onChange={e => setTipo(e.target.value as TipoTmdb)}>
-                <option value="movie">Película</option>
-                <option value="tv">Serie</option>
+                <option value="movie">{t('Película')}</option>
+                <option value="tv">{t('Serie')}</option>
               </select>
             )}
           </Campo>
-          <Campo etiqueta="Título" error={errores.consulta}>
+          <Campo etiqueta={t('Título')} error={errores.consulta}>
             {c => <input {...c} type="search" className="form-input" value={consulta} onChange={e => setConsulta(e.target.value)} autoComplete="off" spellCheck={false} />}
           </Campo>
-          <Campo etiqueta="Año" nota="opcional" error={errores.anio}>
+          <Campo etiqueta={t('Año')} nota={t('opcional')} error={errores.anio}>
             {c => <input {...c} className="form-input bib-ident-anio-campo" inputMode="numeric" maxLength={4} value={anio} onChange={e => setAnio(e.target.value)} autoComplete="off" />}
           </Campo>
-          <button type="submit" className="btn btn-secondary" disabled={ocupado}>Buscar</button>
+          <button type="submit" className="btn btn-secondary" disabled={ocupado}>{t('Buscar')}</button>
         </form>
 
         {error && <p className="bib-ident-error" role="alert">{error}</p>}
         {buscando ? (
-          <p className="bib-ident-estado" role="status">Buscando en TMDb…</p>
+          <p className="bib-ident-estado" role="status">{t('Buscando en TMDb…')}</p>
         ) : resultado && resultado.candidatos.length === 0 ? (
           <p className="bib-ident-estado" role="status">
-            TMDb no devuelve nada para «{resultado.consulta}»{resultado.anio ? ` de ${resultado.anio}` : ''}. Prueba con otro título, sin el año
-            o con el otro tipo.
+            {resultado.anio
+              ? t('TMDb no devuelve nada para «{query}» de {year}. Prueba con otro título, sin el año o con el otro tipo.', { query: resultado.consulta, year: resultado.anio })
+              : t('TMDb no devuelve nada para «{query}». Prueba con otro título, sin el año o con el otro tipo.', { query: resultado.consulta })}
           </p>
         ) : resultado && (
-          <ul className="bib-ident-lista" aria-label="Resultados de TMDb">
+          <ul className="bib-ident-lista" aria-label={t('Resultados de TMDb')}>
             {resultado.candidatos.map(c => {
               const nombre = `${c.titulo}${c.anio ? ` (${c.anio})` : ''}`
               return (
@@ -157,8 +159,8 @@ export function IdentificarTmdbModal({ item, onClose, onDone }: {
                     )}
                     {c.resumen && <p className="bib-ident-resumen">{c.resumen}</p>}
                   </div>
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => confirmar(c.tmdb_id, tipoDeLista)} disabled={ocupado} aria-label={`Es esta: ${nombre}`}>
-                    {guardando === c.tmdb_id ? 'Guardando…' : 'Es esta'}
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => confirmar(c.tmdb_id, tipoDeLista)} disabled={ocupado} aria-label={t('Es esta: {name}', { name: nombre })}>
+                    {guardando === c.tmdb_id ? t('Guardando…') : t('Es esta')}
                   </button>
                 </li>
               )
@@ -167,18 +169,18 @@ export function IdentificarTmdbModal({ item, onClose, onDone }: {
         )}
 
         <form className="bib-ident-id" onSubmit={usarId} noValidate>
-          <Campo etiqueta="Id o enlace de TMDb" error={errores.id} ayuda="Si no sale en la lista: el número o la dirección de su ficha en themoviedb.org.">
+          <Campo etiqueta={t('Id o enlace de TMDb')} error={errores.id} ayuda={t('Si no sale en la lista: el número o la dirección de su ficha en themoviedb.org.')}>
             {c => (
               <div className="bib-ident-id-fila">
                 <input {...c} className="form-input bib-ident-id-campo" placeholder="https://www.themoviedb.org/movie/603" value={idPegado} onChange={e => setIdPegado(e.target.value)} autoComplete="off" spellCheck={false} translate="no" />
-                <button type="submit" className="btn btn-secondary" disabled={ocupado}>Usar este id</button>
+                <button type="submit" className="btn btn-secondary" disabled={ocupado}>{t('Usar este id')}</button>
               </div>
             )}
           </Campo>
         </form>
 
         <div className="modal-actions bib-ident-pie">
-          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={ocupado}>Cancelar</button>
+          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={ocupado}>{t('Cancelar')}</button>
         </div>
       </div>
     </Modal>

@@ -6,6 +6,7 @@ import { isValidHttpUrl, isValidPublicUrl } from '../../../utils/validation'
 import { MODO_PISTAS_POR_DEFECTO, normalizarModo, type ModoPistas } from '../../../utils/modoPistas'
 import { useSettingsMessageAdapter } from '../mensajes'
 import { enfocarPrimerError } from '../Campo'
+import { adoptLanguage, language, t, type Language } from '../../../i18n'
 
 // El estado del formulario de la pestaña Configuración, compartido por todas sus tarjetas: se carga, se
 // compara con lo cargado para saber cuántos campos han cambiado y se guarda de una vez desde la barra de
@@ -15,25 +16,31 @@ import { enfocarPrimerError } from '../Campo'
 function configSignature(v: {
   tags: string[]; gruposPR: string[]; gruposAnon: string[]; providerOrder: string[]; region: string
   emuUsername: string; ignoreSpecials: boolean; sourceEngine: boolean; addLogo: boolean; sinGrupo: boolean; capturasPorCapitulo: boolean; plantillaDescripcion: string; modoDePistas: ModoPistas; sinCopiasReflink: boolean; sincronizarAlVolver: boolean
-  recentLimit: number; uploadMaxConcurrent: number; qbitUrl: string; qbitPublicUrl: string; qbitTag: string; qbitUser: string
+  recentLimit: number; uiLanguage: Language; uploadMaxConcurrent: number; qbitUrl: string; qbitPublicUrl: string; qbitTag: string; qbitUser: string
   imgEnabled: string[]; allowedRoots: string; marcasTrackers: Record<string, MarcasTracker>
-  newKey?: string; newEmuKey?: string; newNobsKey?: string; newMnvKey?: string; quitarNobs?: boolean; quitarMnv?: boolean; qbitPass?: string; qbitQui?: string; quitarQui?: boolean; quitarQbitPass?: boolean
+  newKey?: string; newEmuKey?: string; trackerKeys?: Record<string, string>; clearTrackerKeys?: Record<string, boolean>; qbitPass?: string; qbitQui?: string; quitarQui?: boolean; quitarQbitPass?: boolean
 }): Record<string, string> {
   const campos: Record<string, unknown> = {
     tags: v.tags, gruposPR: v.gruposPR, gruposAnon: v.gruposAnon, providerOrder: v.providerOrder, region: v.region, emuUsername: v.emuUsername,
-    ignoreSpecials: v.ignoreSpecials, sourceEngine: v.sourceEngine, addLogo: v.addLogo, sinGrupo: v.sinGrupo, capturasPorCapitulo: v.capturasPorCapitulo, plantillaDescripcion: v.plantillaDescripcion, modoDePistas: v.modoDePistas, sinCopiasReflink: v.sinCopiasReflink, sincronizarAlVolver: v.sincronizarAlVolver, recentLimit: v.recentLimit, uploadMaxConcurrent: v.uploadMaxConcurrent, qbitUrl: v.qbitUrl, qbitPublicUrl: v.qbitPublicUrl, qbitTag: v.qbitTag, qbitUser: v.qbitUser, imgEnabled: v.imgEnabled, allowedRoots: v.allowedRoots, marcasTrackers: v.marcasTrackers,
-    newKey: v.newKey ?? '', newEmuKey: v.newEmuKey ?? '', newNobsKey: v.newNobsKey ?? '', newMnvKey: v.newMnvKey ?? '', quitarNobs: v.quitarNobs ?? false, quitarMnv: v.quitarMnv ?? false, qbitPass: v.qbitPass ?? '', qbitQui: v.qbitQui ?? '', quitarQui: v.quitarQui ?? false, quitarQbitPass: v.quitarQbitPass ?? false,
+    ignoreSpecials: v.ignoreSpecials, sourceEngine: v.sourceEngine, addLogo: v.addLogo, sinGrupo: v.sinGrupo, capturasPorCapitulo: v.capturasPorCapitulo, plantillaDescripcion: v.plantillaDescripcion, modoDePistas: v.modoDePistas, sinCopiasReflink: v.sinCopiasReflink, sincronizarAlVolver: v.sincronizarAlVolver, recentLimit: v.recentLimit, uiLanguage: v.uiLanguage, uploadMaxConcurrent: v.uploadMaxConcurrent, qbitUrl: v.qbitUrl, qbitPublicUrl: v.qbitPublicUrl, qbitTag: v.qbitTag, qbitUser: v.qbitUser, imgEnabled: v.imgEnabled, allowedRoots: v.allowedRoots, marcasTrackers: v.marcasTrackers,
+    newKey: v.newKey ?? '', newEmuKey: v.newEmuKey ?? '', qbitPass: v.qbitPass ?? '', qbitQui: v.qbitQui ?? '', quitarQui: v.quitarQui ?? false, quitarQbitPass: v.quitarQbitPass ?? false,
+    // One field per tracker key and per removal, so two keys typed count as two changes.
+    ...Object.fromEntries(Object.entries(onlySet(v.trackerKeys)).map(([id, k]) => [`trackerKey:${id}`, k])),
+    ...Object.fromEntries(Object.entries(onlySet(v.clearTrackerKeys)).map(([id, q]) => [`clearTrackerKey:${id}`, q])),
   }
   return Object.fromEntries(Object.entries(campos).map(([k, x]) => [k, JSON.stringify(x)]))
 }
 
-const ERROR_URL_QBIT = 'La URL de qBittorrent debe empezar por http:// o https:// e incluir un host válido'
-const ERROR_URL_PUBLICA = 'La URL pública debe empezar por http:// o https://, incluir un host válido y no llevar usuario ni contraseña'
-const ERROR_URL_QUI = 'La URL del proxy de qui debe empezar por http:// o https:// e incluir un host válido'
+// Without the empty keys and the unticked removals: typing a key and deleting it again changes nothing.
+const onlySet = <T,>(x: Record<string, T> = {}) => Object.fromEntries(Object.entries(x).filter(([, v]) => v))
+
+const ERROR_URL_QBIT = t('La URL de qBittorrent debe empezar por http:// o https:// e incluir un host válido')
+const ERROR_URL_PUBLICA = t('La URL pública debe empezar por http:// o https://, incluir un host válido y no llevar usuario ni contraseña')
+const ERROR_URL_QUI = t('La URL del proxy de qui debe empezar por http:// o https:// e incluir un host válido')
 
 // Los grupos de `tags` marcados en `marcados`, con su escritura actual: el backend compara sin distinguir mayúsculas.
 export const marcadosEn = (marcados: string[], tags: string[]) =>
-  tags.filter(t => marcados.some(g => g.trim().toLowerCase() === t.trim().toLowerCase()))
+  tags.filter(tag => marcados.some(g => g.trim().toLowerCase() === tag.trim().toLowerCase()))
 
 // Las marcas guardadas de los grupos que existen, igual que las compara el formulario (ver prAGuardar).
 function marcasDe(s: SettingsData, cual: 'pr' | 'anon'): string[] {
@@ -45,12 +52,9 @@ function marcasDe(s: SettingsData, cual: 'pr' | 'anon'): string[] {
 // Marca o desmarca un grupo en una lista de marcas.
 export const alternar = (lista: string[], tag: string, si: boolean) => (si ? [...lista.filter(g => g !== tag), tag] : lista.filter(g => g !== tag))
 
-// Los trackers que no son eMuwarez, con el nombre que ve el usuario.
-export const OTROS_TRACKERS = [{ id: 'nobs', nombre: 'N.O.B.S' }, { id: 'mnv', nombre: 'Milnueve' }] as const
-
 // Las marcas de cada otro tracker, solo de los grupos que existen (como marcasDe).
 function marcasTrackersDe(s: SettingsData, tags: string[]): Record<string, MarcasTracker> {
-  return Object.fromEntries(OTROS_TRACKERS.map(({ id }) => {
+  return Object.fromEntries((s.other_trackers ?? []).map(({ id }) => {
     const m = s.marcas_por_tracker?.[id]
     return [id, m ? { personal_release: marcadosEn(m.personal_release, tags), anonimos: marcadosEn(m.anonimos, tags) } : null]
   }))
@@ -82,11 +86,9 @@ export function useConfigForm() {
   const [region, setRegion] = useState('')
   const [newKey, setNewKey] = useState('')
   const [newEmuKey, setNewEmuKey] = useState('')
-  // Las claves de NOBS y Milnueve: como las demás, no se cargan; quitar una se pide aparte.
-  const [newNobsKey, setNewNobsKey] = useState('')
-  const [newMnvKey, setNewMnvKey] = useState('')
-  const [quitarNobs, setQuitarNobs] = useState(false)
-  const [quitarMnv, setQuitarMnv] = useState(false)
+  // The other trackers' keys, by id: like the rest they are not loaded; removing one is asked apart.
+  const [trackerKeys, setTrackerKeys] = useState<Record<string, string>>({})
+  const [clearTrackerKeys, setClearTrackerKeys] = useState<Record<string, boolean>>({})
   const [emuUsername, setEmuUsername] = useState('')
   const [ignoreSpecials, setIgnoreSpecials] = useState(true)
   // Internal Source Tool: apagada por defecto, sigue en desarrollo.
@@ -106,6 +108,7 @@ export function useConfigForm() {
   // Sincronizar una instancia en cuanto vuelve a responder: activado por defecto.
   const [sincronizarAlVolver, setSincronizarAlVolver] = useState(true)
   const [recentLimit, setRecentLimit] = useState(100)
+  const [uiLanguage, setUiLanguage] = useState<Language>(language)
   const [uploadMaxConcurrent, setUploadMaxConcurrent] = useState(1)
   const [qbitUrl, setQbitUrl] = useState('')
   // Cómo abre el usuario la WebUI en su navegador (opcional): solo sirve para el enlace «Abrir en qBittorrent».
@@ -138,13 +141,13 @@ export function useConfigForm() {
   }]))
   const currentSig = configSignature({
     tags: tagsAGuardar, gruposPR: prAGuardar, gruposAnon: anonAGuardar, providerOrder, region, emuUsername,
-    ignoreSpecials, sourceEngine, addLogo, sinGrupo, capturasPorCapitulo, plantillaDescripcion, modoDePistas, sinCopiasReflink, sincronizarAlVolver, recentLimit, uploadMaxConcurrent, qbitUrl, qbitPublicUrl, qbitTag, qbitUser, imgEnabled, allowedRoots, marcasTrackers: marcasAGuardar,
-    newKey, newEmuKey, newNobsKey, newMnvKey, quitarNobs, quitarMnv, qbitPass, qbitQui, quitarQui, quitarQbitPass,
+    ignoreSpecials, sourceEngine, addLogo, sinGrupo, capturasPorCapitulo, plantillaDescripcion, modoDePistas, sinCopiasReflink, sincronizarAlVolver, recentLimit, uiLanguage, uploadMaxConcurrent, qbitUrl, qbitPublicUrl, qbitTag, qbitUser, imgEnabled, allowedRoots, marcasTrackers: marcasAGuardar,
+    newKey, newEmuKey, trackerKeys, clearTrackerKeys, qbitPass, qbitQui, quitarQui, quitarQbitPass,
   })
   const cambios = baseline ? contarCambios(baseline, currentSig) : 0
   // Validación en el sitio: un campo con una URL mal escrita lo dice al salir de él o al intentar guardar.
   const [tocados, setTocados] = useState<ReadonlySet<'qbitUrl' | 'qbitQui' | 'qbitPublicUrl'>>(new Set())
-  const marcarTocado = (campo: 'qbitUrl' | 'qbitQui' | 'qbitPublicUrl') => setTocados(t => (t.has(campo) ? t : new Set(t).add(campo)))
+  const marcarTocado = (campo: 'qbitUrl' | 'qbitQui' | 'qbitPublicUrl') => setTocados(prev => (prev.has(campo) ? prev : new Set(prev).add(campo)))
   const errores = {
     qbitUrl: tocados.has('qbitUrl') && qbitUrl.trim() && !isValidHttpUrl(qbitUrl) ? ERROR_URL_QBIT : null,
     qbitPublicUrl: tocados.has('qbitPublicUrl') && qbitPublicUrl.trim() && !isValidPublicUrl(qbitPublicUrl) ? ERROR_URL_PUBLICA : null,
@@ -175,6 +178,7 @@ export function useConfigForm() {
         setSinCopiasReflink(s.remux_no_reflink_copies ?? false)
         setSincronizarAlVolver(s.sincronizar_al_volver_instancia ?? true)
         setRecentLimit(s.recent_activity_limit ?? 100)
+        setUiLanguage(s.ui_language === 'en' ? 'en' : 'es')
         setUploadMaxConcurrent(s.upload_max_concurrent ?? 1)
         setQbitUrl(s.qbit_url ?? '')
         setQbitPublicUrl(s.qbit_public_url ?? '')
@@ -190,6 +194,7 @@ export function useConfigForm() {
           emuUsername: s.emu_username ?? '',
           ignoreSpecials: s.series_ignore_specials ?? true, sourceEngine: s.source_engine_enabled ?? false, addLogo: s.emu_add_logo ?? true, sinGrupo: s.upload_sin_grupo ?? false, capturasPorCapitulo: s.emu_per_episode_screens ?? false, plantillaDescripcion: s.descripcion_plantilla ?? '', modoDePistas: normalizarModo(s.remux_track_mode), sinCopiasReflink: s.remux_no_reflink_copies ?? false, sincronizarAlVolver: s.sincronizar_al_volver_instancia ?? true,
           recentLimit: s.recent_activity_limit ?? 100,
+          uiLanguage: s.ui_language === 'en' ? 'en' : 'es',
           uploadMaxConcurrent: s.upload_max_concurrent ?? 1,
           qbitUrl: s.qbit_url ?? '', qbitPublicUrl: s.qbit_public_url ?? '', qbitTag: s.qbit_tag ?? '', qbitUser: s.qbit_username ?? '',
           imgEnabled: s.image_hosts_enabled ?? [],
@@ -201,7 +206,7 @@ export function useConfigForm() {
         if (!activo) return
         // Una carga anterior buena no se queda: Guardar enviaría valores que ya no son los del servidor.
         setSettings(null)
-        setErrorCarga((e instanceof Error ? e.message : String(e)) || 'error desconocido')
+        setErrorCarga((e instanceof Error ? e.message : String(e)) || t('error desconocido'))
       })
       .finally(() => { if (activo) setLoading(false) })
     // Una lectura que llega tarde no pisa a la más reciente.
@@ -214,10 +219,8 @@ export function useConfigForm() {
     setNuevoTag('')
     setNewKey('')
     setNewEmuKey('')
-    setNewNobsKey('')
-    setNewMnvKey('')
-    setQuitarNobs(false)
-    setQuitarMnv(false)
+    setTrackerKeys({})
+    setClearTrackerKeys({})
     setQbitPass('')
     setQuitarQbitPass(false)
     setQbitQui('')
@@ -266,6 +269,7 @@ export function useConfigForm() {
         remux_no_reflink_copies: sinCopiasReflink,
         sincronizar_al_volver_instancia: sincronizarAlVolver,
         recent_activity_limit: recentLimit,
+        ui_language: uiLanguage,
         upload_max_concurrent: uploadMaxConcurrent,
         qbit_url: qbitUrl.trim(),
         qbit_public_url: qbitPublicUrl.trim(),
@@ -277,22 +281,21 @@ export function useConfigForm() {
       }
       if (newKey.trim()) payload.tmdb_api_key = newKey.trim()
       if (newEmuKey.trim()) payload.emu_api_key = newEmuKey.trim()
-      if (newNobsKey.trim()) payload.nobs_api_key = newNobsKey.trim()
-      if (newMnvKey.trim()) payload.mnv_api_key = newMnvKey.trim()
+      const keys = Object.fromEntries(Object.entries(trackerKeys).map(([id, k]) => [id, k.trim()]).filter(([, k]) => k))
+      if (Object.keys(keys).length) payload.tracker_api_keys = keys
       const quitar: string[] = []
       if (qbitPass.trim()) payload.qbit_password = qbitPass.trim()
       else if (quitarQbitPass) quitar.push('qbit_password')
-      if (!newNobsKey.trim() && quitarNobs) quitar.push('nobs_api_key')
-      if (!newMnvKey.trim() && quitarMnv) quitar.push('mnv_api_key')
+      for (const [id, q] of Object.entries(clearTrackerKeys)) if (q && !keys[id]) quitar.push(`${id}_api_key`)
       if (quitar.length) payload.clear = quitar
       if (quitarQui) payload.qbit_qui_proxy_clear = true
       else if (qbitQui.trim()) payload.qbit_qui_proxy_url = qbitQui.trim()
       // Las API keys de imágenes ya NO viajan aquí: cada una se guarda desde
       // su propia tarjeta, en el momento, sin depender del Guardar global.
       const updated = await updateSettings(payload)
-      // Con otra clave (o sin la de N.O.B.S o Milnueve), el servidor descarta el perfil guardado y lo pide ya: el
+      // Con otra clave (o sin la de otro tracker), el servidor descarta el perfil guardado y lo pide ya: el
       // Panel no espera a la hora.
-      if (payload.emu_api_key || payload.nobs_api_key || payload.mnv_api_key || quitar.some(k => k.endsWith('_api_key'))) {
+      if (payload.emu_api_key || payload.tracker_api_keys || quitar.some(k => k.endsWith('_api_key'))) {
         actualizarPerfilEmu().catch(() => { /* lo intenta la próxima lectura */ })
       }
       setSettings(updated)
@@ -306,6 +309,7 @@ export function useConfigForm() {
       setEmuUsername(updated.emu_username ?? '')
       setIgnoreSpecials(updated.series_ignore_specials ?? true)
       setRecentLimit(updated.recent_activity_limit ?? 100)
+      setUiLanguage(updated.ui_language === 'en' ? 'en' : 'es')
       setUploadMaxConcurrent(updated.upload_max_concurrent ?? 1)
       setQbitUrl(updated.qbit_url ?? '')
       setQbitPublicUrl(updated.qbit_public_url ?? '')
@@ -318,10 +322,8 @@ export function useConfigForm() {
       setImgEnabled(updated.image_hosts_enabled ?? [])
       setNewKey('')
       setNewEmuKey('')
-      setNewNobsKey('')
-      setNewMnvKey('')
-      setQuitarNobs(false)
-      setQuitarMnv(false)
+      setTrackerKeys({})
+      setClearTrackerKeys({})
       setAllowedRoots((updated.uploadrr_allowed_roots ?? []).join(', '))
       setMarcasTrackers(marcasTrackersDe(updated, updated.upload_tags?.length ? updated.upload_tags : [updated.default_release_tag]))
       setBaseline(configSignature({
@@ -331,13 +333,16 @@ export function useConfigForm() {
         emuUsername: updated.emu_username ?? '',
         ignoreSpecials: updated.series_ignore_specials ?? true, sourceEngine: updated.source_engine_enabled ?? false, addLogo: updated.emu_add_logo ?? true, sinGrupo: updated.upload_sin_grupo ?? false, capturasPorCapitulo: updated.emu_per_episode_screens ?? false, plantillaDescripcion: updated.descripcion_plantilla ?? '', modoDePistas: normalizarModo(updated.remux_track_mode), sinCopiasReflink: updated.remux_no_reflink_copies ?? false, sincronizarAlVolver: updated.sincronizar_al_volver_instancia ?? true,
         recentLimit: updated.recent_activity_limit ?? 100,
+        uiLanguage: updated.ui_language === 'en' ? 'en' : 'es',
         uploadMaxConcurrent: updated.upload_max_concurrent ?? 1,
         qbitUrl: updated.qbit_url ?? '', qbitPublicUrl: updated.qbit_public_url ?? '', qbitTag: updated.qbit_tag ?? '', qbitUser: updated.qbit_username ?? '',
         imgEnabled: updated.image_hosts_enabled ?? [],
         allowedRoots: (updated.uploadrr_allowed_roots ?? []).join(', '),
         marcasTrackers: marcasTrackersDe(updated, updated.upload_tags?.length ? updated.upload_tags : [updated.default_release_tag]),
       }))
-      setMsg({ ok: true, text: '✓ Configuración guardada' })
+      // A new language needs a reload: module-level texts were built in the old one.
+      if (adoptLanguage(updated.ui_language)) window.location.reload()
+      setMsg({ ok: true, text: t('✓ Configuración guardada') })
     } catch (e: unknown) {
       setMsg({ ok: false, text: `✗ ${e instanceof Error ? e.message : String(e)}` })
     } finally {
@@ -349,11 +354,11 @@ export function useConfigForm() {
     tags, setTags, nuevoTag, setNuevoTag, borrador, gruposPR, setGruposPR, gruposAnon, setGruposAnon,
     providerOrder, setProviderOrder, region, setRegion,
     newKey, setNewKey, newEmuKey, setNewEmuKey, emuUsername, setEmuUsername,
-    newNobsKey, setNewNobsKey, newMnvKey, setNewMnvKey, quitarNobs, setQuitarNobs, quitarMnv, setQuitarMnv,
+    trackerKeys, setTrackerKeys, clearTrackerKeys, setClearTrackerKeys,
     ignoreSpecials, setIgnoreSpecials, sourceEngine, setSourceEngine, addLogo, setAddLogo, sinGrupo, setSinGrupo,
     capturasPorCapitulo, setCapturasPorCapitulo, plantillaDescripcion, setPlantillaDescripcion, modoDePistas, setModoDePistas,
     sinCopiasReflink, setSinCopiasReflink, sincronizarAlVolver, setSincronizarAlVolver, recentLimit, setRecentLimit,
-    uploadMaxConcurrent, setUploadMaxConcurrent,
+    uiLanguage, setUiLanguage, uploadMaxConcurrent, setUploadMaxConcurrent,
     qbitUrl, setQbitUrl, qbitPublicUrl, setQbitPublicUrl, qbitTag, setQbitTag, qbitUser, setQbitUser, qbitPass, setQbitPass,
     quitarQbitPass, setQuitarQbitPass, qbitQui, setQbitQui, quitarQui, setQuitarQui,
     imgEnabled, setImgEnabled, allowedRoots, setAllowedRoots,

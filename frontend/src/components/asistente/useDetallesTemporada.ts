@@ -1,6 +1,7 @@
 // Pack de temporada: lo que se pide capítulo a capítulo al abrir «Ver nombre de
 // todos los capítulos», «Ver MediaInfo» y «Ver Pistas».
 import { useCallback, useEffect, useState, type MutableRefObject } from 'react'
+import { t } from '../../i18n'
 import type { NomenclatureFields } from '../../api/nomenclature'
 import {
   getSeasonEpisodeNames, getSeasonEpisodeMediaInfo, getSeasonEpisodeRemuxPreview,
@@ -79,7 +80,7 @@ export function useDetallesTemporada({
       if (objetivoActual.current === id) setSeasonMi(r.episodes)
     }
     catch (e: unknown) {
-      if (objetivoActual.current === id) { setSeasonMi(null); setSeasonMiError(e instanceof Error ? e.message : 'Error cargando MediaInfo') }
+      if (objetivoActual.current === id) { setSeasonMi(null); setSeasonMiError(e instanceof Error ? e.message : t('Error cargando MediaInfo')) }
     }
     finally { if (objetivoActual.current === id) setSeasonMiLoading(false) }
   }, [targetId, objetivoActual])
@@ -95,7 +96,7 @@ export function useDetallesTemporada({
       if (vigente()) setSeasonRemux(r.episodes)
     }
     catch (e: unknown) {
-      if (vigente()) { setSeasonRemux(null); setSeasonRemuxError(e instanceof Error ? e.message : 'Error calculando el remux') }
+      if (vigente()) { setSeasonRemux(null); setSeasonRemuxError(e instanceof Error ? e.message : t('Error calculando el remux')) }
     }
     finally { if (vigente()) setSeasonRemuxLoading(false) }
   }, [targetId, idiomasPorTemporada, objetivoActual, versionDatosPack])

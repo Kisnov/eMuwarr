@@ -6,6 +6,7 @@ import { useTooltip } from './Tooltip'
 import { formatNumero, SIN_DATO } from '../utils/format'
 import { requestDisplayTitle } from '../utils/peticiones'
 import { getRequestStatusInfo } from '../utils/status'
+import { t, tj } from '../i18n'
 
 // El valor de la fila «Petición» de la ficha de Biblioteca: el estado guardado
 // y, si hay petición, quién la pidió, la recompensa, un enlace a su ficha en
@@ -28,7 +29,7 @@ export function alcanceDePeticion(p: Pick<PeticionDeLaFicha, 'req_scope' | 'req_
   if (p.req_scope === 'episode' && p.req_episode != null) {
     return `S${String(p.req_season).padStart(2, '0')}E${String(p.req_episode).padStart(2, '0')}`
   }
-  return `Temporada ${p.req_season}`
+  return t('Temporada {n}', { n: p.req_season })
 }
 
 function tituloDe(p: PeticionDeLaFicha): string {
@@ -36,11 +37,11 @@ function tituloDe(p: PeticionDeLaFicha): string {
 }
 
 function EnlaceEmu({ p }: { p: PeticionDeLaFicha }) {
-  const tip = useTooltip(p.url ? 'Abrir la petición en su tracker' : null)
+  const tip = useTooltip(p.url ? t('Abrir la petición en su tracker') : null)
   if (!p.url) return null
   return (
     <a className="hover-link bibdet-pet-emu" href={p.url} target="_blank" rel="noreferrer"
-      aria-label={`Abrir la petición en su tracker: ${tituloDe(p)}`} {...tip.triggerProps}>
+      aria-label={t('Abrir la petición en su tracker: {title}', { title: tituloDe(p) })} {...tip.triggerProps}>
       <Favicon domain={domainOf(p.url) || EMU_DOMINIO} size={16} radius={3} fallback={<span aria-hidden="true">↗</span>} />
       {tip.tooltipNode}
     </a>
@@ -52,7 +53,7 @@ function VerPeticion({ p, onAbrir, children }: {
   onAbrir: (id: number) => void
   children: React.ReactNode
 }) {
-  const tip = useTooltip(`Ver petición: ${tituloDe(p)}`)
+  const tip = useTooltip(t('Ver petición: {title}', { title: tituloDe(p) }))
   return (
     <button type="button" className="hover-link bibdet-pet-ver" onClick={() => onAbrir(p.id)} {...tip.triggerProps}>
       {children}{tip.tooltipNode}
@@ -64,7 +65,7 @@ function Autor({ p }: { p: PeticionDeLaFicha }) {
   if (!p.author) return null
   return (
     <span className="bibdet-pet-autor">
-      de <span className={p.is_mine ? 'bibdet-pet-mio' : undefined}>{p.author}{p.is_mine ? ' (Yo)' : ''}</span>
+      {tj('de {author}', { author: <span className={p.is_mine ? 'bibdet-pet-mio' : undefined}>{p.author}{p.is_mine ? ` ${t('(Yo)')}` : ''}</span> })}
     </span>
   )
 }
@@ -79,16 +80,16 @@ function Datos({ p, onAbrir }: { p: PeticionDeLaFicha; onAbrir?: (id: number) =>
           <Autor p={p} />
           {p.points != null && (
             <span className="bibdet-pet-puntos">
-              <span className="solo-lector">Recompensa: </span>
+              <span className="solo-lector">{t('Recompensa: ')}</span>
               <PlainValue icon={<PointsValueIcon />}>{formatNumero(p.points)}</PlainValue>
-              <span className="solo-lector"> puntos</span>
+              <span className="solo-lector">{t(' puntos')}</span>
             </span>
           )}
         </span>
       )}
       {(onAbrir || p.url) && (
         <span className="bibdet-pet-grupo bibdet-pet-enlaces">
-          {onAbrir && <VerPeticion p={p} onAbrir={onAbrir}>Ver petición</VerPeticion>}
+          {onAbrir && <VerPeticion p={p} onAbrir={onAbrir}>{t('Ver petición')}</VerPeticion>}
           <EnlaceEmu p={p} />
         </span>
       )}
@@ -112,7 +113,7 @@ export function CampoPeticion({ itemType, requestStatus, peticion, onAbrirPetici
   return (
     <span className="bibdet-pet">
       <span className="bibdet-pet-linea">
-        {heredada && <span className="bibdet-pet-nota">Petición de la {heredada}</span>}
+        {heredada && <span className="bibdet-pet-nota">{heredada === 'serie' ? t('Petición de la serie') : t('Petición de la temporada')}</span>}
         {alcance && <span className="bibdet-pet-nota">{alcance}</span>}
         <StatusBadge status={heredada ? (peticion.estado ?? requestStatus) : requestStatus} type="request" />
       </span>
@@ -136,11 +137,11 @@ export function PeticionesDebajo({ itemType, debajo, onAbrirPeticion }: {
   return (
     <div className="bibdet-pet-debajo">
       <span className="detcard-fila-etiqueta">
-        {itemType === 'series' ? 'Peticiones de sus temporadas' : 'Peticiones de sus capítulos'}
+        {itemType === 'series' ? t('Peticiones de sus temporadas') : t('Peticiones de sus capítulos')}
       </span>
       <ul className="bibdet-pet-lista">
         {visibles.map(p => {
-          const alcance = alcanceDePeticion(p) ?? 'Toda la serie'
+          const alcance = alcanceDePeticion(p) ?? t('Toda la serie')
           return (
             <li key={p.id}>
               {onAbrirPeticion ? <VerPeticion p={p} onAbrir={onAbrirPeticion}>{alcance}</VerPeticion> : <span>{alcance}</span>}
@@ -150,7 +151,7 @@ export function PeticionesDebajo({ itemType, debajo, onAbrirPeticion }: {
         })}
       </ul>
       {otras.length > visibles.length && (
-        <span className="bibdet-pet-nota">y {formatNumero(otras.length - visibles.length)} más</span>
+        <span className="bibdet-pet-nota">{t('y {n} más', { n: formatNumero(otras.length - visibles.length) })}</span>
       )}
     </div>
   )

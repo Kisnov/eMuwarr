@@ -1,0 +1,109 @@
+"""Tu cuenta de eMuwarez, para el Panel y la barra superior, y la de cada otro tracker con clave, para el Panel.
+
+Sale de GET /api/user y se guarda una hora: la clave la comparten Sonarr,
+Radarr, qui, autobrr y las subidas, con 30 llamadas por minuto entre todos.
+Mensajes y notificaciones no están en la API (solo en la web, con sesión), así
+que de ellos la interfaz solo pone el enlace.
+"""
+from __future__ import annotations
+
+import hashlib
+import logging
+import sqlite3
+import threading
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from ..database import get_json_state, set_json_state
+from ..integrations.base import IntegrationError, texto_de_error
+from ..integrations.emu import emu_get_user
+from .account_alerts import notify_changes
+from .profile_history import save_snapshot
+from .settings import set_setting
+from .trackers import EMU, TRACKERS, Tracker, tiene_clave
+from .settings import ajuste_de_tracker
+
+logger = logging.getLogger(__name__)
+
+PROFILE_STATE_KEY = "emu.perfil"  # eMuwarez's; another tracker's is `<id>.perfil`
+TTL = timedelta(hours=1)
+# «Actualizar» a mano, como mucho una vez por minuto, igual que «Probar conexión».
+REFRESH_WAIT = timedelta(minutes=1)
+FIELDS = ("username", "group", "uploaded", "downloaded", "ratio", "buffer",
+          "seeding", "leeching", "seedbonus", "hit_and_runs")
+
+# Con el Panel abierto en varias pestañas, solo una va a eMuwarez: las demás esperan y se llevan lo que guarde.
+_FETCHING = threading.Lock()
+
+
+def profiles(conn: sqlite3.Connection, *, refresh: bool = False) -> dict[str, Any]:
+    """El perfil de eMuwarez con los de los demás trackers con clave en `otros`, de uno en uno."""
+    emu = get_profile(conn, refresh=refresh)
+    return {**emu, "otros": [get_profile(conn, refresh=refresh, tracker=t)
+                             for t in TRACKERS.values() if t is not EMU and tiene_clave(conn, t)]}
+
+
+def get_profile(conn: sqlite3.Connection, *, refresh: bool = False, tracker: Tracker = EMU) -> dict[str, Any]:
+    """El perfil guardado de `tracker`; antes lo vuelve a pedir si el último intento tiene más de una hora
+    (o de un minuto, con `actualizar`). Un fallo se guarda en `error` junto al último perfil bueno."""
+    key = (ajuste_de_tracker(conn, "api_key", tracker.id) or "").strip()
+    saved: dict[str, Any] = {}
+    if key:
+        with _FETCHING:
+            saved = get_json_state(conn, f"{tracker.id}.perfil") or {}
+            if saved.get("huella") != _fingerprint(key):
+                if saved.get("huella"):
+                    # El usuario de Ajustes era el de la clave anterior: se vacía y lo rellena la nueva cuenta.
+                    set_setting(conn, tracker.clave("username"), "")
+                    conn.commit()  # antes de pedir el perfil: la escritura no espera a la red
+                saved = {}  # it was for another key: fetch it now with the new one
+            if _expired(saved, REFRESH_WAIT if refresh else TTL):
+                saved = _fetch(conn, key, saved, tracker)
+    profile = saved.get("perfil") or {}
+    return {
+        "configured": bool(key),
+        "tracker": tracker.id,
+        "nombre": tracker.nombre,
+        "url": tracker.url,
+        **{field: profile.get(field) for field in FIELDS},
+        # Sin perfil todavía, el usuario de Ajustes basta para los enlaces.
+        "username": profile.get("username") or ajuste_de_tracker(conn, "username", tracker.id) or None,
+        "updated_at": saved.get("leido_at"),
+        "error": saved.get("error"),
+    }
+
+
+def _expired(saved: dict[str, Any], ttl: timedelta) -> bool:
+    try:
+        return datetime.now(timezone.utc) - datetime.fromisoformat(saved["intento_at"]) >= ttl
+    except (KeyError, TypeError, ValueError):
+        return True
+
+
+def _fingerprint(key: str) -> str:
+    return hashlib.sha256(key.encode()).hexdigest()
+
+
+def _fetch(conn: sqlite3.Connection, key: str, saved: dict[str, Any], tracker: Tracker) -> dict[str, Any]:
+    new = {**saved, "intento_at": datetime.now(timezone.utc).isoformat(), "huella": _fingerprint(key)}
+    changes = None
+    try:
+        data = emu_get_user(key, tracker.url, tracker=tracker.uploadrr, nombre=tracker.nombre)
+    except IntegrationError as exc:
+        logger.warning("No se pudo leer el perfil de %s: %s", tracker.nombre, texto_de_error(exc))
+        new["error"] = texto_de_error(exc)
+    else:
+        new.update(perfil={field: data.get(field) for field in FIELDS}, leido_at=new["intento_at"], error=None)
+        # «Mis peticiones» y «Tus subidas» cuentan por este nombre: si no está en Ajustes, se pone el de la cuenta. El de
+        # los otros no se edita en Ajustes: sigue siempre a su clave.
+        if tracker is not EMU or not ajuste_de_tracker(conn, "username", tracker.id):
+            set_setting(conn, tracker.clave("username"), str(data["username"]))
+        save_snapshot(conn, data, tracker=tracker)
+        # Los avisos de la cuenta son los de eMuwarez.
+        changes = (saved.get("perfil"), new["perfil"]) if tracker is EMU else None
+    set_json_state(conn, f"{tracker.id}.perfil", new)
+    conn.commit()
+    # Después del commit: cada aviso confirma el suyo, y Discord/Telegram no se esperan con la transacción abierta.
+    if changes:
+        notify_changes(conn, *changes)
+    return new

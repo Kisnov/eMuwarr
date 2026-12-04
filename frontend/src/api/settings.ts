@@ -7,6 +7,14 @@ export type UploadrrRuntimeType = 'uploadrr_emu' | 'uploadrr_generic'
 // Las marcas de los grupos en otro tracker; null: las de eMuwarez.
 export type MarcasTracker = { personal_release: string[]; anonimos: string[] } | null
 
+export interface OtherTracker {
+  id: string
+  nombre: string
+  url: string
+  configured: boolean
+  masked: string | null
+}
+
 export interface SettingsData {
   default_release_tag: string
   upload_tags?: string[]
@@ -37,11 +45,8 @@ export interface SettingsData {
   tmdb_api_key_masked: string | null
   emu_api_key_configured: boolean
   emu_api_key_masked: string | null
-  // Otros trackers (fase B del plan multitracker): opcionales.
-  nobs_api_key_configured: boolean
-  nobs_api_key_masked: string | null
-  mnv_api_key_configured: boolean
-  mnv_api_key_masked: string | null
+  // Every tracker but eMuwarez (services/trackers.py), with the state of its optional API key.
+  other_trackers: OtherTracker[]
   marcas_por_tracker?: Record<string, MarcasTracker>
   emu_username: string | null
   uploadrr_path: string | null
@@ -65,6 +70,7 @@ export interface SettingsData {
   series_ignore_specials: boolean
   sincronizar_al_volver_instancia: boolean
   recent_activity_limit: number
+  ui_language: string
   upload_max_concurrent: number
   path_mappings: { from: string; to: string }[]
 }
@@ -98,8 +104,8 @@ export interface SettingsUpdatePayload {
   image_host_keys?: Record<string, string>
   tmdb_api_key?: string
   emu_api_key?: string
-  nobs_api_key?: string
-  mnv_api_key?: string
+  // {tracker id: API key}; an empty one leaves the saved key (removing it is `clear: ['<id>_api_key']`).
+  tracker_api_keys?: Record<string, string>
   marcas_por_tracker?: Record<string, MarcasTracker>
   emu_username?: string
   uploadrr_path?: string
@@ -120,6 +126,7 @@ export interface SettingsUpdatePayload {
   series_ignore_specials?: boolean
   sincronizar_al_volver_instancia?: boolean
   recent_activity_limit?: number
+  ui_language?: string
   upload_max_concurrent?: number
   path_mappings?: { from: string; to: string }[]
 }

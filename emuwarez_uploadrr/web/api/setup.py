@@ -44,13 +44,15 @@ def _get_conn():
 
 @router.get("/setup/status", response_model=SetupStatusResponse)
 def setup_status(conn: sqlite3.Connection = Depends(get_db)) -> SetupStatusResponse:
+    from ...services.settings import leer_ajuste
     from ..services.setup_service import get_setup_state, next_step
     try:
         state = get_setup_state(conn)
+        language = leer_ajuste(conn, "ui_language")
     except ERRORES_DE_BASE:
         # Un error de la base no es «aún no hay admin»: eso mandaría al asistente de primer arranque.
         raise base_no_disponible("setup/status")
-    return SetupStatusResponse(**state, next_step=next_step(state))
+    return SetupStatusResponse(**state, next_step=next_step(state), language=language)
 
 
 # ---------------------------------------------------------------------------

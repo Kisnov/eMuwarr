@@ -50,7 +50,7 @@ def sync_falsa(monkeypatch):
 @pytest.fixture
 def eventos(monkeypatch):
     vistos: list[str] = []
-    monkeypatch.setattr(ec, "publicar", lambda evento, datos=None: vistos.append(evento))
+    monkeypatch.setattr(ec, "publish", lambda evento, datos=None: vistos.append(evento))
     return vistos
 
 
@@ -93,14 +93,14 @@ def test_arranca_en_segundo_plano_deja_progreso_y_avisa_al_empezar_y_al_acabar(i
     assert _esperar(lambda: sync_falsa.llamadas)
     progreso = ec.get_sync_progress()
     assert (progreso["active"], progreso["done"], progreso["error"]) == (True, False, None)
-    assert eventos == [ec.EVENTO_SYNC_EMPEZADA]
+    assert eventos == [ec.EVENT_SYNC_STARTED]
 
     sync_falsa.soltar.set()
     assert _esperar(_terminada)
     progreso = ec.get_sync_progress()
     assert (progreso["active"], progreso["error"]) == (False, None)
     assert _esperar(lambda: len(eventos) == 2)  # el aviso de fin va justo detrás de marcar el progreso
-    assert eventos == [ec.EVENTO_SYNC_EMPEZADA, ec.EVENTO_SYNC_TERMINADA]
+    assert eventos == [ec.EVENT_SYNC_STARTED, ec.EVENT_SYNC_FINISHED]
     assert sync_falsa.llamadas == [{"force": True, "mode": "incremental"}]  # el limitador ya se anotó al empezar
 
 
@@ -128,7 +128,7 @@ def test_force_con_una_en_marcha_no_lanza_otra(isolated_db, sync_falsa, eventos)
     sync_falsa.soltar.set()
     assert _esperar(_terminada)
     assert len(sync_falsa.llamadas) == 1
-    assert eventos.count(ec.EVENTO_SYNC_EMPEZADA) == 1
+    assert eventos.count(ec.EVENT_SYNC_STARTED) == 1
 
 
 def test_la_completa_anota_las_dos_marcas_y_pasa_el_modo(isolated_db, sync_falsa, eventos):
@@ -150,7 +150,7 @@ def test_si_la_descarga_falla_el_error_sale_en_el_progreso_y_el_limitador_se_res
     progreso = ec.get_sync_progress()
     assert progreso["active"] is False and "eMuwarez no responde" in progreso["error"] and progreso["phase"] == "Error"
     assert _estado(ec.SYNC_STATE_KEY) == anterior, "un fallo no debe dejarte sin poder reintentar durante una hora"
-    assert _esperar(lambda: eventos[-1:] == [ec.EVENTO_SYNC_TERMINADA])
+    assert _esperar(lambda: eventos[-1:] == [ec.EVENT_SYNC_FINISHED])
 
 
 def test_si_falla_la_completa_se_restauran_las_dos_marcas(isolated_db, sync_falsa, eventos):

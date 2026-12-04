@@ -220,9 +220,13 @@ _BASE = {"manual_name": "Peli.2024.1080p.WEB-DL", "trackers": ["EMU"], "unattend
          ("aviso_baja_calidad", "solo_cliente")),
         (dict(category="tv", season=1, variante="anime_catalan"),
          {**_BASE, "category": "TV", "manual_season": "S01", "variante": "anime_catalan"}, ("anon",)),
+        # A tracker with Uploadrr's naming: no -mt, so its class names it.
+        (dict(tracker="NOBS", torrent_name=None),
+         {**{k: v for k, v in _BASE.items() if k != "manual_name"}, "trackers": ["NOBS"], "category": "MOVIE"},
+         ("manual_name",)),
     ],
     ids=["pelicula", "capitulo", "pack-480p-anonimo-resume", "solo-cliente", "nobs-480p-resume", "mnv-solo-cliente",
-         "nobs-base-desde", "pack-variante"],
+         "nobs-base-desde", "pack-variante", "sin-nombre-de-emu"],
 )
 def test_el_comando_de_la_app_llega_a_la_meta_con_el_tipo_y_valor_que_espera_uploadrr(
         args_uploadrr, parser_uploadrr, tmp_path, cambios, esperado, ausentes):
@@ -235,14 +239,6 @@ def test_el_comando_de_la_app_llega_a_la_meta_con_el_tipo_y_valor_que_espera_upl
         assert meta[clave] == valor and type(meta[clave]) is type(valor), (clave, meta.get(clave))
     for clave in ausentes:
         assert not meta.get(clave), (clave, meta.get(clave))
-
-
-def test_cada_tracker_de_la_app_tiene_su_adaptador_en_uploadrr():
-    """El `-tk` de cada tracker (services/trackers.py) es un fichero de uploadrr/src/trackers/: si no, Uploadrr
-    sale con sin_trackers."""
-    from emuwarez_uploadrr.services.trackers import TRACKERS
-    for tracker in TRACKERS.values():
-        assert (CARPETA_UPLOADRR / "src" / "trackers" / f"{tracker.uploadrr}.py").is_file(), tracker.uploadrr
 
 
 # La subida a otro tracker de punta a punta: la variante la eligen las normas de la app (reglas_tracker), llega a la

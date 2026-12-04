@@ -7,6 +7,7 @@
 // un tracker con clave entra lo que admita alguno, no solo eMuwarez (/upload/elegibilidad).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ApiClientError } from '../../api/client'
+import { t } from '../../i18n'
 import { queueLote, type LoteEncolado, type OpcionesTracker } from '../../api/uploads'
 import type { LibraryItemResponse } from '../../types/api'
 import { admiten, destinosDeEntradaDeVarios, destinosQueAdmiten, soloA } from '../../utils/elegibilidad'
@@ -28,7 +29,7 @@ const SIN_ELECCION: ProveedoresElegidos = new Map()
 // El check del pack falla así cuando sus capítulos traen proveedores distintos: elegir uno es cosa del asistente.
 const CONFLICTO_PROVEEDOR = /proveedores distintos/i
 
-const PASOS = [{ paso: 'contenido', nombre: 'Contenido' }, { paso: 'resumen', nombre: 'Resumen' }] as const
+const PASOS = [{ paso: 'contenido', nombre: t('Contenido') }, { paso: 'resumen', nombre: t('Resumen') }] as const
 type Paso = (typeof PASOS)[number]['paso']
 
 export function SubidaPorLotesModal({ entradas, onClose, onDone, onNavigate }: {
@@ -65,8 +66,8 @@ export function SubidaPorLotesModal({ entradas, onClose, onDone, onNavigate }: {
   // El tracker de la petición de cada uno, si sigue teniendo clave.
   const trackerDePeticion = new Map(copia.map(e => [e.requestId, e.tracker] as const))
   const trackerPedido = (id: number) => {
-    const t = trackerDePeticion.get(peticionDe(id))
-    return trackersParaSubir.some(x => x.id === t) ? t : undefined
+    const tr = trackerDePeticion.get(peticionDe(id))
+    return trackersParaSubir.some(x => x.id === tr) ? tr : undefined
   }
   const enCola = elementos.filter(e => marcadas.has(e.id) && !razon(e))
   const cola = enCola.map(e => e.id)
@@ -89,7 +90,7 @@ export function SubidaPorLotesModal({ entradas, onClose, onDone, onNavigate }: {
   })
   const analisis = useAnalisisLote({ activo: paso === 'resumen' && fase === 'idle', elementos: enCola })
   const yaHay = useYaHayLote({ activo: paso === 'resumen' && fase === 'idle', analisis: analisis.analisis, trackers: destinos })
-  const nombreTracker = (id: string) => trackersParaSubir.find(t => t.id === id)?.nombre ?? id
+  const nombreTracker = (id: string) => trackersParaSubir.find(tr => tr.id === id)?.nombre ?? id
   const paralelo = useSubidasEnParalelo()
 
   // Otra selección en el paso 1: lo comprobado y lo elegido para la anterior ya no vale.
@@ -126,29 +127,29 @@ export function SubidaPorLotesModal({ entradas, onClose, onDone, onNavigate }: {
       : analizado
     const fallo = contenido?.ready === false ? primerFallo(contenido) : null
     const salto = fallo
-      ? (item.item_type === 'season' && CONFLICTO_PROVEEDOR.test(fallo) ? `${fallo} Súbela suelta para elegirlo.` : fallo)
-      : a?.bloqueo ?? (repetidos.has(id) ? 'Otro elemento del lote saldría con el mismo nombre.' : null)
-    const enTrackers = destinos.map(t => ({ ...t, en: yaHay.get(`${t.id}:${id}`) }))
-    const pendiente = !contenido || !a || (!a.bloqueo && enTrackers.some(t => !t.en))
+      ? (item.item_type === 'season' && CONFLICTO_PROVEEDOR.test(fallo) ? t('{error} Súbela suelta para elegirlo.', { error: fallo }) : fallo)
+      : a?.bloqueo ?? (repetidos.has(id) ? t('Otro elemento del lote saldría con el mismo nombre.') : null)
+    const enTrackers = destinos.map(tr => ({ ...tr, en: yaHay.get(`${tr.id}:${id}`) }))
+    const pendiente = !contenido || !a || (!a.bloqueo && enTrackers.some(tr => !tr.en))
     const reglas = elegibilidad.get(id)
     // De los que lo admiten, los que ya lo tienen igual o mejor se saltan; si son todos, llega desmarcada (marcada a
     // mano, va a todos).
     const van = destinosQueAdmiten(destinos, reglas)
-    const yaLoTienen = enTrackers.filter(t => t.en?.yaLoTiene && van.some(v => v.id === t.id))
-    const todos = yaLoTienen.length > 0 && van.every(t => yaLoTienen.some(y => y.id === t.id))
+    const yaLoTienen = enTrackers.filter(tr => tr.en?.yaLoTiene && van.some(v => v.id === tr.id))
+    const todos = yaLoTienen.length > 0 && van.every(tr => yaLoTienen.some(y => y.id === tr.id))
     const omitir = todos ? [] : yaLoTienen
     const porDefecto = !!a && !a.sinIdioma && !todos
     // Los elegidos que no lo admiten o ya lo tienen: se salta solo para ellos.
     const noLoAdmiten = [
-      ...destinos.flatMap(t => {
-        const r = reglas?.find(x => x.tracker === t.id)
-        return r && !r.permitido ? [`${t.nombre}: ${r.motivo}`] : []
+      ...destinos.flatMap(tr => {
+        const r = reglas?.find(x => x.tracker === tr.id)
+        return r && !r.permitido ? [`${tr.nombre}: ${r.motivo}`] : []
       }),
-      ...omitir.map(t => `${t.nombre}: ya hay uno igual o mejor`),
+      ...omitir.map(tr => t('{tracker}: ya hay uno igual o mejor', { tracker: tr.nombre })),
     ]
     return {
       item, contenido, analisis: a, nombre: nombreDe(item), salto, pendiente, noLoAdmiten, soloA: soloA(destinos, reglas),
-      yaHay: a?.bloqueo ? [] : enTrackers.map(t => ({ tracker: t.nombre, en: t.en })), omitir: omitir.map(t => t.id),
+      yaHay: a?.bloqueo ? [] : enTrackers.map(tr => ({ tracker: tr.nombre, en: tr.en })), omitir: omitir.map(tr => tr.id),
       incluida: !pendiente && !salto && (elegidas.get(id) ?? porDefecto),
     }
   })
@@ -169,7 +170,7 @@ export function SubidaPorLotesModal({ entradas, onClose, onDone, onNavigate }: {
     if (elementosLote.length === 0 || elementosLote.some(e => !e.checks)) return
     setFase('processing'); setRechazo(null); setFalloEnvio(null)
     try {
-      const trackers = trackersParaSubir.length > 1 ? destinos.map(t => t.id) : undefined
+      const trackers = trackersParaSubir.length > 1 ? destinos.map(tr => tr.id) : undefined
       const tocadas = marcas.anonimo !== null || marcas.personalRelease !== null
       const r = tocadas
         ? await queueLote(elementosLote, trackers, marcas)
@@ -179,7 +180,7 @@ export function SubidaPorLotesModal({ entradas, onClose, onDone, onNavigate }: {
       if (r.encolados > 0) onDone?.()
     } catch (e: unknown) {
       if (e instanceof ApiClientError && e.status === 409) setRechazo(motivosDelRechazo(e))
-      else setFalloEnvio(e instanceof Error ? e.message : 'Error desconocido')
+      else setFalloEnvio(e instanceof Error ? e.message : t('Error desconocido'))
       setFase('idle')
     }
   }
@@ -210,8 +211,8 @@ export function SubidaPorLotesModal({ entradas, onClose, onDone, onNavigate }: {
   const varios = new Set(resultado?.resultados.map(r => r.tracker)).size > 1
   const titulo = (id: number) => elementos.find(e => e.id === id)?.title ?? `#${id}`
   return (
-    <Modal titulo="Subir por lotes" onClose={cerrar} className="modal-wide asist-modal-ancho">
-      <nav aria-label="Pasos de la subida por lotes" className="asist-pasos">
+    <Modal titulo={t('Subir por lotes')} onClose={cerrar} className="modal-wide asist-modal-ancho">
+      <nav aria-label={t('Pasos de la subida por lotes')} className="asist-pasos">
         <ol>
           {PASOS.map(({ paso: p, nombre }, i) => {
             const estado = i < indiceActual ? 'hecho' : i === indiceActual ? 'actual' : 'pendiente'
@@ -222,7 +223,7 @@ export function SubidaPorLotesModal({ entradas, onClose, onDone, onNavigate }: {
                 ref={estado === 'actual' ? pasoActual : undefined} tabIndex={estado === 'actual' ? -1 : undefined}
               >
                 {estado === 'hecho' && <span aria-hidden="true">✓ </span>}{i + 1} · {nombre}
-                {estado === 'hecho' && <span className="solo-lector"> (hecho)</span>}
+                {estado === 'hecho' && <span className="solo-lector"> {t('(hecho)')}</span>}
               </li>
             )
           })}
@@ -279,25 +280,27 @@ export function SubidaPorLotesModal({ entradas, onClose, onDone, onNavigate }: {
       {fase === 'done' && resultado && (
         <div className="modal-body">
           <div className="asist-resultado-titulo" role="status">
-            {resultado.encolados} de {resultado.resultados.length} {resultado.resultados.length === 1 ? 'encolada' : 'encoladas'}
+            {resultado.resultados.length === 1
+              ? t('{n} de {total} encolada', { n: resultado.encolados, total: resultado.resultados.length })
+              : t('{n} de {total} encoladas', { n: resultado.encolados, total: resultado.resultados.length })}
           </div>
           {resultado.saltados > 0 && (
             <div className="detail-card asist-tarjeta asist-mb-14">
               {resultado.resultados.filter(r => r.status !== 'queued').map(r => (
                 <p key={`${r.item_id}:${r.tracker}`} className="asist-bloqueo">
-                  ✗ {titulo(r.item_id)}{varios ? ` (${nombreTracker(r.tracker)})` : ''}: {r.errors.join(' ') || 'No se pudo encolar.'}
+                  ✗ {titulo(r.item_id)}{varios ? ` (${nombreTracker(r.tracker)})` : ''}: {r.errors.join(' ') || t('No se pudo encolar.')}
                 </p>
               ))}
               <p className="asist-nota-saltan">
-                {resultado.encolados > 0 ? 'Se han saltado. El resto ya está en la cola.' : 'No se ha encolado ninguna.'}
+                {resultado.encolados > 0 ? t('Se han saltado. El resto ya está en la cola.') : t('No se ha encolado ninguna.')}
               </p>
             </div>
           )}
           <div className="asist-fila-centro">
             {resultado.lote_id ? (
-              <button className="btn btn-primary" type="button" onClick={verLote}>Ver el lote en Subidas</button>
+              <button className="btn btn-primary" type="button" onClick={verLote}>{t('Ver el lote en Subidas')}</button>
             ) : (
-              <button className="btn btn-secondary" type="button" onClick={onClose}>Cerrar</button>
+              <button className="btn btn-secondary" type="button" onClick={onClose}>{t('Cerrar')}</button>
             )}
           </div>
         </div>

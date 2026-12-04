@@ -1,5 +1,6 @@
 import { Favicon, domainOf } from './Favicon'
 import { useTooltip } from './Tooltip'
+import { t } from '../i18n'
 
 // An external ID value (TMDb/IMDb/TVDB/MAL) with the service's real favicon in
 // front, which acts as the button that opens its public page (and grows a touch
@@ -7,7 +8,7 @@ import { useTooltip } from './Tooltip'
 // and the library detail page so the ID fields look and behave the same.
 export function ExternalIdLink({ id, href, label }: { id: string; href: string | null; label: string }) {
   const domain = domainOf(href)
-  const { triggerProps, tooltipNode } = useTooltip(href ? `Ver en ${label}` : null)
+  const { triggerProps, tooltipNode } = useTooltip(href ? t('Ver en {site}', { site: label }) : null)
   const inner = (
     <>
       <Favicon domain={domain} size={16} radius={3} fallback={<span className="menores-flecha">↗</span>} />

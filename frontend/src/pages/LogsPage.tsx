@@ -6,6 +6,7 @@ import { IconoDocumento } from '../components/Iconos'
 import {
   clavesDeLineas, reutilizarLineas, sumarLineasNuevas, textoDeLinea, trocearPorBusqueda, diaDeLinea, horaDeLinea,
 } from '../utils/logs'
+import { locale, t } from '../i18n'
 
 const LEVELS = ['', 'DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL']
 const NIVEL_CLASE: Record<string, string> = {
@@ -42,17 +43,17 @@ const Linea = memo(function Linea({ linea, id, abierta, enfocable, busqueda, onA
         aria-keyshortcuts="C"
         onClick={() => onAlternar(id)}
         onFocus={() => onEnfocar(id)}
-        title={abierta ? 'Recoger la línea' : 'Ver la línea entera'}
+        title={abierta ? t('Recoger la línea') : t('Ver la línea entera')}
       >
         <span className="lg-hora" title={linea.time}>{horaDeLinea(linea)}</span>
         <span className="lg-nivel">{linea.level}</span>
         <span className="lg-origen" title={linea.logger}>{linea.logger}</span>
         <span className="lg-mensaje">
-          {trocearPorBusqueda(linea.message, busqueda).map((t, i) =>
-            t.coincide ? <mark key={i} className="lg-coincidencia">{t.texto}</mark> : t.texto)}
+          {trocearPorBusqueda(linea.message, busqueda).map((x, i) =>
+            x.coincide ? <mark key={i} className="lg-coincidencia">{x.texto}</mark> : x.texto)}
         </span>
       </button>
-      <button type="button" className="lg-copiar" tabIndex={-1} onClick={() => onCopiar(linea)} aria-label={`Copiar la línea de las ${horaDeLinea(linea)}`} title="Copiar la línea">
+      <button type="button" className="lg-copiar" tabIndex={-1} onClick={() => onCopiar(linea)} aria-label={t('Copiar la línea de las {time}', { time: horaDeLinea(linea) })} title={t('Copiar la línea')}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden>
           <rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" />
         </svg>
@@ -121,7 +122,7 @@ export function LogsPage() {
       setItems(sig)
       setError(null)
     } catch {
-      if (esta === ultimaCarga.current) setError('No se pudieron cargar los logs')
+      if (esta === ultimaCarga.current) setError(t('No se pudieron cargar los logs'))
     } finally {
       if (esta === ultimaCarga.current) {
         enCurso.current = false
@@ -136,8 +137,8 @@ export function LogsPage() {
   const primeraBusqueda = useRef(true)
   useEffect(() => {
     if (primeraBusqueda.current) { primeraBusqueda.current = false; return }
-    const t = window.setTimeout(() => { setBuscado(search); void load() }, 350)
-    return () => window.clearTimeout(t)
+    const id = window.setTimeout(() => { setBuscado(search); void load() }, 350)
+    return () => window.clearTimeout(id)
   }, [search, load])
 
   // Auto-refresh every 3s while enabled.
@@ -147,8 +148,8 @@ export function LogsPage() {
   const logsALaVista = useSeccionVisible()
   useEffect(() => {
     if (!auto || !logsALaVista) return
-    const t = setInterval(() => { if (!enCurso.current) void load(false) }, 3000)
-    return () => clearInterval(t)
+    const id = setInterval(() => { if (!enCurso.current) void load(false) }, 3000)
+    return () => clearInterval(id)
   }, [auto, load, logsALaVista])
 
   useEffect(() => () => { if (avisoCopiado.current) window.clearTimeout(avisoCopiado.current) }, [])
@@ -228,7 +229,7 @@ export function LogsPage() {
       <div className="page-header lg-cabecera">
         <div>
           <h1 className="page-title">Logs</h1>
-          <div className="page-subtitle">Todo lo que hace la aplicación (peticiones HTTP, sincronizaciones, subidas, errores…)</div>
+          <div className="page-subtitle">{t('Todo lo que hace la aplicación (peticiones HTTP, sincronizaciones, subidas, errores…)')}</div>
         </div>
         <NivelDebug />
       </div>
@@ -238,8 +239,8 @@ export function LogsPage() {
           <input
             type="search"
             className="form-input"
-            placeholder="Buscar en los logs…"
-            aria-label="Buscar en los logs"
+            placeholder={t('Buscar en los logs…')}
+            aria-label={t('Buscar en los logs')}
             value={search}
             onChange={e => setSearch(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') { setBuscado(search); void load() } }}
@@ -247,51 +248,51 @@ export function LogsPage() {
             spellCheck={false}
           />
         </div>
-        <select className="form-input form-select lg-nivel-filtro" aria-label="Nivel mínimo" value={level} onChange={e => setLevel(e.target.value)}>
-          {LEVELS.map(l => <option key={l} value={l}>{l ? `Nivel: ${l}+` : 'Nivel: Todos'}</option>)}
+        <select className="form-input form-select lg-nivel-filtro" aria-label={t('Nivel mínimo')} value={level} onChange={e => setLevel(e.target.value)}>
+          {LEVELS.map(l => <option key={l} value={l}>{l ? t('Nivel: {level}+', { level: l }) : t('Nivel: Todos')}</option>)}
         </select>
-        <button className="btn btn-secondary btn-sm" onClick={() => void load()}>Refrescar</button>
+        <button className="btn btn-secondary btn-sm" onClick={() => void load()}>{t('Refrescar')}</button>
         <label className="checkbox-label lg-auto">
-          <input type="checkbox" checked={auto} onChange={e => setAuto(e.target.checked)} /> Auto (3s)
+          <input type="checkbox" checked={auto} onChange={e => setAuto(e.target.checked)} /> {t('Auto (3s)')}
         </label>
         <label className="checkbox-label lg-auto">
-          <input type="checkbox" checked={todasAbiertas} onChange={e => { setTodasAbiertas(e.target.checked); setAbiertas(new Set()) }} /> Líneas enteras
+          <input type="checkbox" checked={todasAbiertas} onChange={e => { setTodasAbiertas(e.target.checked); setAbiertas(new Set()) }} /> {t('Líneas enteras')}
         </label>
         <div className="lg-barra__fin">
           <span className="lg-contador" role="status">
-            {copiado === 'linea' ? 'Línea copiada' : items.length === 1 ? '1 línea' : `${items.length} líneas`}
+            {copiado === 'linea' ? t('Línea copiada') : items.length === 1 ? t('1 línea') : t('{n} líneas', { n: items.length })}
           </span>
           <button
             className="btn btn-secondary btn-sm"
             onClick={() => copiarTexto(items.map(textoDeLinea).join('\n'), 'todas')}
             disabled={items.length === 0}
           >
-            {copiado === 'todas' ? 'Copiado' : 'Copiar todo'}
+            {copiado === 'todas' ? t('Copiado') : t('Copiar todo')}
           </button>
         </div>
       </div>
       {copiado === 'error' && (
-        <p className="lg-aviso-copia" role="alert">No se pudo copiar: selecciona el texto y cópialo a mano.</p>
+        <p className="lg-aviso-copia" role="alert">{t('No se pudo copiar: selecciona el texto y cópialo a mano.')}</p>
       )}
 
       <div className="activity-section lg-caja">
         {loading ? (
-          <div className="lg-aviso">Cargando…</div>
+          <div className="lg-aviso">{t('Cargando…')}</div>
         ) : error && items.length === 0 ? (
           <div className="lg-aviso lg-aviso--error" role="alert">
             {error}{' '}
-            <button className="btn btn-secondary btn-sm" onClick={() => { setLoading(true); void load() }}>Reintentar</button>
+            <button className="btn btn-secondary btn-sm" onClick={() => { setLoading(true); void load() }}>{t('Reintentar')}</button>
           </div>
         ) : items.length === 0 ? (
           <EmptyState
             icon={<IconoDocumento />}
-            title={hayFiltros ? 'Ninguna línea coincide' : 'Sin logs'}
-            body={hayFiltros ? 'Prueba con otra búsqueda o con un nivel más bajo.' : 'Todavía no hay entradas en el registro.'}
-            action={hayFiltros ? <button className="btn btn-secondary btn-sm" onClick={quitarFiltros}>Quitar filtros</button> : undefined}
+            title={hayFiltros ? t('Ninguna línea coincide') : t('Sin logs')}
+            body={hayFiltros ? t('Prueba con otra búsqueda o con un nivel más bajo.') : t('Todavía no hay entradas en el registro.')}
+            action={hayFiltros ? <button className="btn btn-secondary btn-sm" onClick={quitarFiltros}>{t('Quitar filtros')}</button> : undefined}
           />
         ) : (
-          <div ref={listaRef} className="lg-lista" role="region" aria-label="Líneas del registro (flechas para moverse, C copia la línea)" onKeyDown={alTeclearLista}>
-            {error && <div className="lg-aviso lg-aviso--error" role="alert">{error}: se enseña la última lectura.</div>}
+          <div ref={listaRef} className="lg-lista" role="region" aria-label={t('Líneas del registro (flechas para moverse, C copia la línea)')} onKeyDown={alTeclearLista}>
+            {error && <div className="lg-aviso lg-aviso--error" role="alert">{t('{error}: se enseña la última lectura.', { error })}</div>}
             {filas.map(f => f.tipo === 'dia'
               ? <div key={`dia-${f.dia}`} className="lg-dia">{f.dia}</div>
               : <Linea
@@ -321,8 +322,8 @@ function NivelDebug() {
   useEffect(() => { if (visible) leer() }, [visible, leer])
   useEffect(() => {
     if (!hasta) return
-    const t = setTimeout(leer, Math.max(0, new Date(hasta).getTime() - Date.now()) + 1000)
-    return () => clearTimeout(t)
+    const id = setTimeout(leer, Math.max(0, new Date(hasta).getTime() - Date.now()) + 1000)
+    return () => clearTimeout(id)
   }, [hasta, leer])
 
   async function cambiar(debug: boolean) {
@@ -340,14 +341,14 @@ function NivelDebug() {
       {hasta ? (
         <>
           <span className="lg-debug__estado" role="status">
-            DEBUG hasta las {new Date(hasta).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}
+            {t('DEBUG hasta las {time}', { time: new Date(hasta).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) })}
           </span>
-          <button className="btn btn-secondary btn-sm" type="button" onClick={() => cambiar(false)}>Volver a INFO</button>
+          <button className="btn btn-secondary btn-sm" type="button" onClick={() => cambiar(false)}>{t('Volver a INFO')}</button>
         </>
       ) : (
         <button className="btn btn-secondary btn-sm" type="button" onClick={() => cambiar(true)}
-                title="Durante una hora el registro guarda también el detalle (DEBUG); después vuelve solo a INFO">
-          DEBUG durante 1 h
+                title={t('Durante una hora el registro guarda también el detalle (DEBUG); después vuelve solo a INFO')}>
+          {t('DEBUG durante 1 h')}
         </button>
       )}
       {error && <span className="lg-debug__error" role="alert">{error}</span>}

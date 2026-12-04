@@ -10,6 +10,7 @@ import { formatDate } from '../utils/format'
 import { useRefrescoPorAvisos } from '../hooks/useRefrescoPorAvisos'
 import { IconoAviso } from '../components/Iconos'
 import { Modal } from '../components/Modal'
+import { t, tj } from '../i18n'
 import {
   tonoDeEstado, etiquetaDeEstado, cuentaAtras, duracion, etiquetaIntervalo, type TonoTarea,
 } from '../utils/tareas'
@@ -22,10 +23,10 @@ const MS_CONFIRMACION = 3000
 // Adónde ir a arreglar lo que hace fallar cada tarea (task_key del backend, services/scheduler.py). Sin entrada, la
 // tarea solo enseña su error.
 const DONDE_SE_ARREGLA: Record<string, { pagina: string; texto: string }> = {
-  'sync-emu-requests': { pagina: 'settings', texto: 'Revisar eMuwarez en Configuración' },
-  'leer-cuenta-emu': { pagina: 'settings', texto: 'Revisar eMuwarez en Configuración' },
-  'sync-library': { pagina: 'instances', texto: 'Revisar las instancias' },
-  'vigilar-instancias': { pagina: 'instances', texto: 'Revisar las instancias' },
+  'sync-emu-requests': { pagina: 'settings', texto: t('Revisar eMuwarez en Configuración') },
+  'leer-cuenta-emu': { pagina: 'settings', texto: t('Revisar eMuwarez en Configuración') },
+  'sync-library': { pagina: 'instances', texto: t('Revisar las instancias') },
+  'vigilar-instancias': { pagina: 'instances', texto: t('Revisar las instancias') },
 }
 
 // true unos segundos tras llamar a `avisar()`: la confirmación de algo que se ha guardado sin pulsar «Guardar».
@@ -33,8 +34,8 @@ function useConfirmacion() {
   const [visible, setVisible] = useState(false)
   useEffect(() => {
     if (!visible) return
-    const t = window.setTimeout(() => setVisible(false), MS_CONFIRMACION)
-    return () => window.clearTimeout(t)
+    const id = window.setTimeout(() => setVisible(false), MS_CONFIRMACION)
+    return () => window.clearTimeout(id)
   }, [visible])
   return [visible, () => setVisible(true), () => setVisible(false)] as const
 }
@@ -70,7 +71,7 @@ function EstadoTarea({ estado, desactivada = false }: { estado: string | null; d
   return (
     <span className={`tareas-estado tareas-estado--${tono}`}>
       <span className="tareas-estado__punto" aria-hidden />
-      {desactivada ? 'Desactivada' : etiquetaDeEstado(estado)}
+      {desactivada ? t('Desactivada') : etiquetaDeEstado(estado)}
     </span>
   )
 }
@@ -89,26 +90,26 @@ function LogsModal({ taskKey, taskName, onClose }: { taskKey: string; taskName: 
       setLogs(r.logs)
       setSinHistorial(!!r.sin_historial)
     } catch (e: unknown) {
-      setError(e instanceof Error && e.message ? e.message : 'No se pudo leer el historial')
+      setError(e instanceof Error && e.message ? e.message : t('No se pudo leer el historial'))
     } finally { setLoading(false) }
   }, [taskKey])
 
   useEffect(() => { load() }, [load])
 
   return (
-    <Modal titulo={<>Logs: {taskName}</>} onClose={onClose} className="tareas-modal-logs">
+    <Modal titulo={<>{t('Logs: {name}', { name: taskName })}</>} onClose={onClose} className="tareas-modal-logs">
       <div className="modal-body tareas-logs-cuerpo">
         {sinHistorial && (
-          <p className="tareas-logs-aviso">Esta tarea corre tan a menudo que no guarda historial: aquí sale su última ejecución.</p>
+          <p className="tareas-logs-aviso">{t('Esta tarea corre tan a menudo que no guarda historial: aquí sale su última ejecución.')}</p>
         )}
-        {loading && logs.length === 0 ? <p className="tareas-logs-aviso">Cargando…</p> : error ? (
+        {loading && logs.length === 0 ? <p className="tareas-logs-aviso">{t('Cargando…')}</p> : error ? (
           <p className="tareas-logs-aviso tareas-error-linea" role="alert"><IconoAviso />{error}</p>
         ) : logs.length === 0 ? (
-          <p className="tareas-logs-aviso">Sin ejecuciones registradas todavía.</p>
+          <p className="tareas-logs-aviso">{t('Sin ejecuciones registradas todavía.')}</p>
         ) : (
           <table className="data-table">
             <thead>
-              <tr><th>Estado</th><th>Iniciada</th><th>Duración</th><th>Resumen</th></tr>
+              <tr><th>{t('Estado')}</th><th>{t('Iniciada')}</th><th>{t('Duración')}</th><th>{t('Resumen')}</th></tr>
             </thead>
             <tbody>
               {logs.map(log => (
@@ -128,8 +129,8 @@ function LogsModal({ taskKey, taskName, onClose }: { taskKey: string; taskName: 
         )}
       </div>
       <div className="detail-panel__actions tareas-logs-acciones">
-        <button className="btn btn-secondary" onClick={load} disabled={loading}>Actualizar</button>
-        <button className="btn btn-secondary tareas-a-la-derecha" onClick={onClose}>Cerrar</button>
+        <button className="btn btn-secondary" onClick={load} disabled={loading}>{t('Actualizar')}</button>
+        <button className="btn btn-secondary tareas-a-la-derecha" onClick={onClose}>{t('Cerrar')}</button>
       </div>
     </Modal>
   )
@@ -154,7 +155,7 @@ function OpcionDeTarea({ taskKey, opcion, onChanged }: {
       onChanged()
     } catch (e: unknown) {
       setTexto(String(opcion.valor))
-      setError(e instanceof Error && e.message ? e.message : 'Error al guardar la opción')
+      setError(e instanceof Error && e.message ? e.message : t('Error al guardar la opción'))
     }
   }
 
@@ -163,7 +164,7 @@ function OpcionDeTarea({ taskKey, opcion, onChanged }: {
     if (texto === '' || n === opcion.valor) { setTexto(String(opcion.valor)); setError(null); return }
     if (!Number.isInteger(n) || n < opcion.minimo || n > opcion.maximo) {
       setTexto(String(opcion.valor))
-      setError(`Tiene que ser un número entero entre ${opcion.minimo} y ${opcion.maximo}.`)
+      setError(t('Tiene que ser un número entero entre {min} y {max}.', { min: opcion.minimo, max: opcion.maximo }))
       return
     }
     await enviar(n)
@@ -177,7 +178,7 @@ function OpcionDeTarea({ taskKey, opcion, onChanged }: {
         </label>
         {opcion.nota && <span className="form-hint">{opcion.nota}</span>}
         {error && <span className="form-error" role="alert">{error}</span>}
-        <span className="tareas-guardado" role="status">{guardado ? '✓ Guardado' : ''}</span>
+        <span className="tareas-guardado" role="status">{guardado ? t('✓ Guardado') : ''}</span>
       </div>
     )
   }
@@ -201,9 +202,9 @@ function OpcionDeTarea({ taskKey, opcion, onChanged }: {
         aria-describedby={`${id}-ayuda`}
       />
       <span id={`${id}-ayuda`} className={error ? 'form-error' : 'form-hint'} role={error ? 'alert' : undefined}>
-        {error ?? `De ${opcion.minimo} a ${opcion.maximo}`}
+        {error ?? t('De {min} a {max}', { min: opcion.minimo, max: opcion.maximo })}
       </span>
-      <span className="tareas-guardado" role="status">{guardado ? '✓ Guardado' : ''}</span>
+      <span className="tareas-guardado" role="status">{guardado ? t('✓ Guardado') : ''}</span>
       {opcion.nota && <span className="form-hint">{opcion.nota}</span>}
     </div>
   )
@@ -239,7 +240,7 @@ function TaskCard({ task, onChanged, onNavigate }: { task: ScheduledTask; onChan
       setIntervalValue(task.interval_minutes)
       setHoraFija(task.run_at !== null)
       setHora(task.run_at ?? HORA_POR_DEFECTO)
-      setMsg({ ok: false, text: e instanceof Error && e.message ? e.message : 'Error al guardar el horario' })
+      setMsg({ ok: false, text: e instanceof Error && e.message ? e.message : t('Error al guardar el horario') })
     } finally {
       setSaving(false)
     }
@@ -268,7 +269,7 @@ function TaskCard({ task, onChanged, onNavigate }: { task: ScheduledTask; onChan
       setMsg({ ok: r.status !== 'failed', text: r.summary })
       onChanged()
     } catch (e: unknown) {
-      setMsg({ ok: false, text: e instanceof Error && e.message ? e.message : 'Error al ejecutar la tarea' })
+      setMsg({ ok: false, text: e instanceof Error && e.message ? e.message : t('Error al ejecutar la tarea') })
     } finally {
       setRunning(false)
     }
@@ -294,12 +295,12 @@ function TaskCard({ task, onChanged, onNavigate }: { task: ScheduledTask; onChan
 
       <dl className="tareas-datos">
         <div>
-          <dt>Última ejecución</dt>
+          <dt>{t('Última ejecución')}</dt>
           <dd>{formatDate(task.last_run_at)}</dd>
         </div>
         <div>
-          <dt>Próxima ejecución</dt>
-          <dd>{task.enabled ? <CuentaAtras objetivo={task.next_run_at} /> : 'Desactivada'}</dd>
+          <dt>{t('Próxima ejecución')}</dt>
+          <dd>{task.enabled ? <CuentaAtras objetivo={task.next_run_at} /> : t('Desactivada')}</dd>
         </div>
       </dl>
 
@@ -318,7 +319,7 @@ function TaskCard({ task, onChanged, onNavigate }: { task: ScheduledTask; onChan
 
       <div className="tareas-rejilla-160">
         <div className="form-group tareas-sin-margen">
-          <label className="form-label" htmlFor={`${base}-modo`}>Cuándo</label>
+          <label className="form-label" htmlFor={`${base}-modo`}>{t('Cuándo')}</label>
           <select
             id={`${base}-modo`}
             className="form-input form-select"
@@ -326,14 +327,14 @@ function TaskCard({ task, onChanged, onNavigate }: { task: ScheduledTask; onChan
             onChange={e => handleModoChange(e.target.value === 'hora')}
             disabled={saving}
           >
-            <option value="intervalo">Cada cierto tiempo</option>
-            <option value="hora">A una hora fija</option>
+            <option value="intervalo">{t('Cada cierto tiempo')}</option>
+            <option value="hora">{t('A una hora fija')}</option>
           </select>
         </div>
 
         {horaFija ? (
           <div className="form-group tareas-sin-margen">
-            <label className="form-label" htmlFor={`${base}-hora`}>Hora</label>
+            <label className="form-label" htmlFor={`${base}-hora`}>{t('Hora')}</label>
             <input
               id={`${base}-hora`}
               className="form-input"
@@ -343,11 +344,11 @@ function TaskCard({ task, onChanged, onNavigate }: { task: ScheduledTask; onChan
               onChange={e => setHora(e.target.value)}
               onBlur={handleHoraBlur}
             />
-            <span className="form-hint">Cada día, hora de {task.timezone}</span>
+            <span className="form-hint">{t('Cada día, hora de {timezone}', { timezone: task.timezone })}</span>
           </div>
         ) : (
           <div className="form-group tareas-sin-margen">
-            <label className="form-label" htmlFor={`${base}-intervalo`}>Intervalo</label>
+            <label className="form-label" htmlFor={`${base}-intervalo`}>{t('Intervalo')}</label>
             <select
               id={`${base}-intervalo`}
               className="form-input form-select"
@@ -359,7 +360,7 @@ function TaskCard({ task, onChanged, onNavigate }: { task: ScheduledTask; onChan
                 <option key={m} value={m}>{etiquetaIntervalo(m)}</option>
               ))}
             </select>
-            <span className="form-hint">Mínimo: {etiquetaIntervalo(task.min_interval_minutes)}</span>
+            <span className="form-hint">{t('Mínimo: {interval}', { interval: etiquetaIntervalo(task.min_interval_minutes) })}</span>
           </div>
         )}
       </div>
@@ -379,15 +380,15 @@ function TaskCard({ task, onChanged, onNavigate }: { task: ScheduledTask; onChan
       <div className="tareas-acciones">
         {task.manual_allowed ? (
           <button className="btn btn-secondary btn-sm" onClick={handleRunNow} disabled={running}>
-            {running ? 'Ejecutando…' : 'Ejecutar ahora'}
+            {running ? t('Ejecutando…') : t('Ejecutar ahora')}
           </button>
         ) : (
           <span className="tareas-sin-manual">
-            Sin refresco manual (para no saturar el servicio). Próxima automática: <CuentaAtras objetivo={task.next_run_at} />
+            {tj('Sin refresco manual (para no saturar el servicio). Próxima automática: {time}', { time: <CuentaAtras objetivo={task.next_run_at} /> })}
           </span>
         )}
-        <button className="btn btn-secondary btn-sm" onClick={() => setLogsOpen(true)}>Ver logs</button>
-        <span className="tareas-guardado" role="status">{horarioGuardado ? '✓ Horario guardado' : ''}</span>
+        <button className="btn btn-secondary btn-sm" onClick={() => setLogsOpen(true)}>{t('Ver logs')}</button>
+        <span className="tareas-guardado" role="status">{horarioGuardado ? t('✓ Horario guardado') : ''}</span>
       </div>
     </article>
   )
@@ -395,14 +396,14 @@ function TaskCard({ task, onChanged, onNavigate }: { task: ScheduledTask; onChan
 
 // Cuántas tareas hay en cada estado que merezca una línea arriba: lo que falló y lo que corre ahora.
 function ResumenTareas({ tasks }: { tasks: ScheduledTask[] }) {
-  const activas = tasks.filter(t => t.enabled)
-  const falladas = activas.filter(t => t.last_status === 'failed').length
-  const enCurso = activas.filter(t => t.last_status === 'running').length
+  const activas = tasks.filter(x => x.enabled)
+  const falladas = activas.filter(x => x.last_status === 'failed').length
+  const enCurso = activas.filter(x => x.last_status === 'running').length
   if (falladas === 0 && enCurso === 0) return null
   return (
     <p className="tareas-resumen-pagina" role="status">
-      {enCurso > 0 && <span className="tareas-estado tareas-estado--curso"><span className="tareas-estado__punto" aria-hidden />{enCurso === 1 ? '1 en curso' : `${enCurso} en curso`}</span>}
-      {falladas > 0 && <span className="tareas-estado tareas-estado--error"><span className="tareas-estado__punto" aria-hidden />{falladas === 1 ? '1 con error' : `${falladas} con error`}</span>}
+      {enCurso > 0 && <span className="tareas-estado tareas-estado--curso"><span className="tareas-estado__punto" aria-hidden />{enCurso === 1 ? t('1 en curso') : t('{n} en curso', { n: enCurso })}</span>}
+      {falladas > 0 && <span className="tareas-estado tareas-estado--error"><span className="tareas-estado__punto" aria-hidden />{falladas === 1 ? t('1 con error') : t('{n} con error', { n: falladas })}</span>}
     </p>
   )
 }
@@ -419,7 +420,7 @@ export function TasksPage({ onNavigate }: { onNavigate?: (page: string) => void 
       setTasks(await getScheduledTasks())
       setError(null)
     } catch {
-      if (!silencioso) setError('Error al cargar las tareas automáticas')
+      if (!silencioso) setError(t('Error al cargar las tareas automáticas'))
     } finally {
       setLoading(false)
     }
@@ -439,15 +440,15 @@ export function TasksPage({ onNavigate }: { onNavigate?: (page: string) => void 
     <div>
       <div className="page-header">
         <div>
-          <h1 className="page-title">Tareas</h1>
-          <div className="page-subtitle">Tareas automáticas de sincronización</div>
+          <h1 className="page-title">{t('Tareas')}</h1>
+          <div className="page-subtitle">{t('Tareas automáticas de sincronización')}</div>
         </div>
         {!loading && !error && <ResumenTareas tasks={tasks} />}
       </div>
 
-      {loading ? <LoadingState label="Cargando tareas…" /> : error ? <ErrorState message={error} onRetry={() => load()} /> : (
+      {loading ? <LoadingState label={t('Cargando tareas…')} /> : error ? <ErrorState message={error} onRetry={() => load()} /> : (
         tasks.length === 0 ? (
-          <EmptyState title="Sin tareas programadas" body="Las tareas aparecen aquí cuando el servidor las registra al arrancar." />
+          <EmptyState title={t('Sin tareas programadas')} body={t('Las tareas aparecen aquí cuando el servidor las registra al arrancar.')} />
         ) : <div data-tour="tasks-content" className="tareas-lista">
           {tasks.map(task => (
             <TaskCard key={task.task_key} task={task} onChanged={load} onNavigate={onNavigate} />

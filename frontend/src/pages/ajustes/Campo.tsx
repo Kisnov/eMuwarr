@@ -3,6 +3,7 @@ import type { IntegrationTestResult } from '../../api/integrationTests'
 import { testResultLabel } from '../../utils/integrationResult'
 import { IconoAviso } from '../../components/Iconos'
 import { desplazarAlContenedor } from '../../utils/desplazar'
+import { t } from '../../i18n'
 
 // Lo que el control de dentro tiene que llevar para quedar ligado a su etiqueta, su ayuda y su error.
 export interface PropsDeControl {
@@ -74,12 +75,12 @@ export function EstadoSecreto({ configurado, enmascarado, genero = 'f' }: {
   enmascarado?: string | null
   genero?: 'f' | 'm'
 }) {
-  const si = genero === 'f' ? 'Configurada' : 'Configurado'
+  const si = genero === 'f' ? t('Configurada') : t('Configurado')
   return (
     <span className="aj-estado-secreto">
       <span className={`aj-estado aj-estado--${configurado ? 'ok' : 'falta'}`}>
         <span className="aj-estado__punto" aria-hidden />
-        {configurado ? si : 'Sin configurar'}
+        {configurado ? si : t('Sin configurar')}
       </span>
       {configurado && enmascarado && <code className="aj-code-mascara">{enmascarado}</code>}
     </span>

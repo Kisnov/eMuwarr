@@ -54,6 +54,7 @@ import { useSeleccionLote } from '../hooks/useSeleccionLote'
 import { entradaDePeticion, peticionSeleccionableEnLote, type EntradaLote } from '../utils/lote'
 import { desplazarAlContenedor } from '../utils/desplazar'
 import type { PreseleccionDePeticion } from '../components/asistente/useAsistente'
+import { locale, t } from '../i18n'
 
 // Fallback for "Consultar en eMuwarez" while we don't have the exact
 // per-request URL yet — points at the general requests listing instead of
@@ -79,9 +80,9 @@ export function contentKind(category: string | null): ContentKind {
 
 function tipoOf(category: string | null): { icon: React.ReactNode; label: string } {
   switch (contentKind(category)) {
-    case 'series': return { icon: <IconoSerie />, label: 'Serie' }
-    case 'doc': return { icon: <IconoDocumental />, label: 'Documental' }
-    case 'movie': return { icon: <IconoPelicula />, label: 'Película' }
+    case 'series': return { icon: <IconoSerie />, label: t('Serie') }
+    case 'doc': return { icon: <IconoDocumental />, label: t('Documental') }
+    case 'movie': return { icon: <IconoPelicula />, label: t('Película') }
     // Something we don't recognise: show it verbatim rather than guessing.
     default: return { icon: <IconoPelicula />, label: category || '—' }
   }
@@ -91,7 +92,7 @@ function RequestPoster({ url, category, size = 'sm' }: { url: string | null; cat
   const dims = size === 'lg'
     ? { width: 120, height: 180, radius: 8, font: 44 }
     : { width: 28, height: 42, radius: 4, font: 14 }
-  const t = tipoOf(category)
+  const tipo = tipoOf(category)
   return (
     <div className="poster-thumb pet-poster" style={{ width: dims.width, height: dims.height, borderRadius: dims.radius }}>
       {url ? (
@@ -104,7 +105,7 @@ function RequestPoster({ url, category, size = 'sm' }: { url: string | null; cat
           onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
         />
       ) : (
-        <span className="pet-poster-icono" style={{ fontSize: dims.font }}>{t.icon}</span>
+        <span className="pet-poster-icono" style={{ fontSize: dims.font }}>{tipo.icon}</span>
       )}
     </div>
   )
@@ -115,12 +116,12 @@ function RequestPoster({ url, category, size = 'sm' }: { url: string | null; cat
 const ORDEN_POR_GRUPOS = 'grupos'
 
 const SORT_OPTIONS = [
-  { value: ORDEN_POR_GRUPOS, label: 'Orden: Por estado y recompensa' },
-  { value: 'created_desc', label: 'Orden: Más recientes' },
-  { value: 'created_asc', label: 'Orden: Más antiguas' },
-  { value: 'title', label: 'Orden: Título (A-Z)' },
-  { value: 'points_desc', label: 'Orden: Más puntos' },
-  { value: 'points_asc', label: 'Orden: Menos puntos' },
+  { value: ORDEN_POR_GRUPOS, label: t('Orden: Por estado y recompensa') },
+  { value: 'created_desc', label: t('Orden: Más recientes') },
+  { value: 'created_asc', label: t('Orden: Más antiguas') },
+  { value: 'title', label: t('Orden: Título (A-Z)') },
+  { value: 'points_desc', label: t('Orden: Más puntos') },
+  { value: 'points_asc', label: t('Orden: Menos puntos') },
 ]
 
 const fmtNum = (n: number | null | undefined) => formatNumero(n)
@@ -146,7 +147,7 @@ const CommentsIcon = () => (
 // Author cell — your own requests (author === emu.username) show in green + "(Yo)".
 function AuthorCell({ author, isMine }: { author: string | null; isMine: boolean }) {
   if (!author) return <span className="pet-muted">—</span>
-  if (isMine) return <span className="pet-mio">{author} (Yo)</span>
+  if (isMine) return <span className="pet-mio">{author} {t('(Yo)')}</span>
   return <span>{author}</span>
 }
 
@@ -155,8 +156,12 @@ const isAny = (v: string | null | undefined) =>
   !v || ['any', 'cualquiera', 'todos', 'all'].includes(v.trim().toLowerCase())
 
 function noReq(v: string | null): string {
-  return isAny(v) ? 'Cualquiera' : (v as string)
+  return isAny(v) ? t('Cualquiera') : (v as string)
 }
+
+// The facet value goes to the server when filtering, so it stays Spanish; only its label is translated.
+const valorPedido = (v: string | null) => (isAny(v) ? 'Cualquiera' : (v as string))
+const etiquetaPedido = (v: string) => (v === 'Cualquiera' ? t('Cualquiera') : v)
 
 // Resolución/Source pedidos — same mini-tarjeta as the dedicated detail page
 // (ValueChip + field icon), swapping in AnyValueIcon (∞) instead of the
@@ -236,7 +241,7 @@ function OriginCell({ item, instances, size = 13, alwaysChip = true }: {
     title_slug: item.title_slug,
   }, instances)
   const label = item.instance_name ?? item.instance_type ?? ''
-  const { triggerProps, tooltipNode } = useTooltip(deepLink ? `Abrir en ${label}` : null)
+  const { triggerProps, tooltipNode } = useTooltip(deepLink ? t('Abrir en {label}', { label }) : null)
   if (!item.instance_type) return <span className="pet-muted">—</span>
   const inner = deepLink
     ? <a className="hover-link" href={deepLink} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} {...triggerProps}><ServiceLabel type={item.instance_type} label={label} size={size} />{tooltipNode}</a>
@@ -273,18 +278,18 @@ function CandidatesPanel({ requestId }: { requestId: number }) {
 
   return (
     <div className="modal-body">
-      {loading ? <LoadingState label="Cargando candidatos…" /> : candidates.length === 0 ? (
-        <div className="empty-inline">Sin candidatos en biblioteca. Ejecuta “Recalcular readiness”.</div>
+      {loading ? <LoadingState label={t('Cargando candidatos…')} /> : candidates.length === 0 ? (
+        <div className="empty-inline">{t('Sin candidatos en biblioteca. Ejecuta “Recalcular readiness”.')}</div>
       ) : (
         <div className="pet-cand-lista">
           {candidates.map(c => (
             <div key={c.id} className="detail-card pet-cand">
-              <div className="pet-cand-titulo">#{c.candidate_rank}: {c.lib_title || `Lib #${c.library_item_id}`}</div>
+              <div className="pet-cand-titulo">#{c.candidate_rank}: {c.lib_title || t('Lib #{id}', { id: c.library_item_id })}</div>
               <div className="pet-cand-datos">
-                <span>Compat: <strong>{c.compatibility_score?.toFixed(0) ?? '—'}</strong></span>
-                <span>Readiness: <strong>{c.readiness_score?.toFixed(0) ?? '—'}</strong></span>
-                <span>Estado: {c.local_status || '—'}</span>
-                <span>Resolución: {c.resolution || '—'}</span>
+                <span>{t('Compat:')} <strong>{c.compatibility_score?.toFixed(0) ?? '—'}</strong></span>
+                <span>{t('Readiness:')} <strong>{c.readiness_score?.toFixed(0) ?? '—'}</strong></span>
+                <span>{t('Estado:')} {c.local_status || '—'}</span>
+                <span>{t('Resolución:')} {c.resolution || '—'}</span>
               </div>
               {c.blockers.length > 0 && (
                 <div className="pet-cand-bloq">
@@ -334,12 +339,12 @@ function VeredictoPeticion({ item, estado, preparacion }: {
   const motivo = motivoDeLaPreparacion({ readiness_status: preparacion?.status ?? item.readiness_status ?? null })
   const quien = getReclamadaInfo(item.reclamada_por)
   return (
-    <section className={`detail-card pet-veredicto pet-tono-${grupo}`} aria-label="Qué se puede hacer con esta petición">
+    <section className={`detail-card pet-veredicto pet-tono-${grupo}`} aria-label={t('Qué se puede hacer con esta petición')}>
       <span className="pet-veredicto-simbolo" aria-hidden="true">{VEREDICTO_SIMBOLO[grupo]}</span>
       <div className="pet-veredicto-texto">
         <p className="pet-veredicto-titulo">
           {info.titulo}
-          <InfoIcon text="Aunque salga «Compatible», revisa la petición: el audio y el códec no se pueden comparar del todo (suelen indicarse en la descripción del torrent), y si pide la serie completa puede que no quiera la temporada especial." />
+          <InfoIcon text={t('Aunque salga «Compatible», revisa la petición: el audio y el códec no se pueden comparar del todo (suelen indicarse en la descripción del torrent), y si pide la serie completa puede que no quiera la temporada especial.')} />
         </p>
         <p className="pet-veredicto-ayuda">{info.ayuda}</p>
         <div className="pet-veredicto-estado">
@@ -349,9 +354,9 @@ function VeredictoPeticion({ item, estado, preparacion }: {
         </div>
       </div>
       <div className="pet-veredicto-premio">
-        <span className="pet-veredicto-premio-etiqueta">Recompensa</span>
+        <span className="pet-veredicto-premio-etiqueta">{t('Recompensa')}</span>
         <span className="pet-veredicto-premio-valor">
-          {item.points != null ? <><IconoPuntos />{fmtNum(item.points)}</> : <span className="pet-muted">Sin puntos</span>}
+          {item.points != null ? <><IconoPuntos />{fmtNum(item.points)}</> : <span className="pet-muted">{t('Sin puntos')}</span>}
         </span>
       </div>
     </section>
@@ -375,7 +380,7 @@ function RequestDetailPage({ item, readiness, instances, onBack, onShowCandidate
   // What a link out of this request should open: the season's own row for a
   // season request, the matched row otherwise.
   const libraryTargetId = m?.library_target_id ?? libId
-  const t = tipoOf(item.category)
+  const tipo = tipoOf(item.category)
   // External IDs: prefer the request's own, fall back to the matched library
   // item. TVDB only ever comes from the library item (Radarr/Sonarr); MAL
   // comes from eMuwarez on the request side, or from the library item's own
@@ -388,15 +393,15 @@ function RequestDetailPage({ item, readiness, instances, onBack, onShowCandidate
   const tvdbId = item.tvdb_id || m?.local_tvdb_id || null
   const malId = item.mal_id || m?.local_mal_id || null
   const hasSeason = item.req_scope === 'season' || item.req_scope === 'episode'
-  const temporadaLabel = hasSeason ? String(item.req_season ?? '?') : 'Todas'
+  const temporadaLabel = hasSeason ? String(item.req_season ?? '?') : t('Todas')
   const tracker = item.tracker_nombre ?? 'eMuwarez'
   const consultarTip = useTooltip(item.url
-    ? `Abrir la petición en ${tracker} (reclamarla, marcarla como llena, ver el ID del torrent…)`
-    : `Todavía no tenemos la URL exacta de esta petición: abre el listado general de peticiones en ${tracker}`)
+    ? t('Abrir la petición en {tracker} (reclamarla, marcarla como llena, ver el ID del torrent…)', { tracker })
+    : t('Todavía no tenemos la URL exacta de esta petición: abre el listado general de peticiones en {tracker}', { tracker }))
   // Sin el contenido en la biblioteca el botón no hace nada, y el motivo va escrito a su lado: en un tooltip no llegaba
   // ni al dedo ni a un botón deshabilitado, que no recibe el ratón.
   const subirTip = useTooltip(libraryTargetId
-    ? `Subir el contenido de tu biblioteca a ${tracker} (mismo asistente que en Biblioteca)`
+    ? t('Subir el contenido de tu biblioteca a {tracker} (mismo asistente que en Biblioteca)', { tracker })
     : null)
   const reqNameTip = useTooltip(m?.content_name || null)
   const libNameTip = useTooltip(m?.content_name || baseName(m?.local_path ?? null) || m?.library_title || null)
@@ -405,10 +410,10 @@ function RequestDetailPage({ item, readiness, instances, onBack, onShowCandidate
       <DetailHero backdropUrl={item.backdrop_url}>
       <div className="pet-barra">
         <div className="pet-grupo">
-          <button className="btn btn-ghost btn-sm btn-volver" onClick={onBack}>Volver a Peticiones</button>
+          <button className="btn btn-ghost btn-sm btn-volver" onClick={onBack}>{t('Volver a Peticiones')}</button>
         </div>
         <div className="pet-grupo pet-no-encoge">
-          {!libraryTargetId && <span className="pet-motivo-apagado" id="pet-motivo-subir">No tienes este contenido en tu biblioteca</span>}
+          {!libraryTargetId && <span className="pet-motivo-apagado" id="pet-motivo-subir">{t('No tienes este contenido en tu biblioteca')}</span>}
           {/* Secundario: la acción principal de la ficha es «Subir a eMuwarez», y solo ella brilla. */}
           <a
             className="btn btn-secondary btn-sm pet-sin-subrayado"
@@ -417,7 +422,7 @@ function RequestDetailPage({ item, readiness, instances, onBack, onShowCandidate
             rel="noreferrer"
             {...consultarTip.triggerProps}
           >
-            <ExternalLinkButtonIcon /> Consultar en {tracker}
+            <ExternalLinkButtonIcon /> {t('Consultar en {tracker}', { tracker })}
             {consultarTip.tooltipNode}
           </a>
           <button
@@ -438,7 +443,7 @@ function RequestDetailPage({ item, readiness, instances, onBack, onShowCandidate
             {...subirTip.triggerProps}
             aria-describedby={libraryTargetId ? subirTip.triggerProps['aria-describedby'] : 'pet-motivo-subir'}
           >
-            <UploadButtonIcon /> Subir a {tracker}
+            <UploadButtonIcon /> {t('Subir a {tracker}', { tracker })}
             {subirTip.tooltipNode}
           </button>
         </div>
@@ -457,7 +462,7 @@ function RequestDetailPage({ item, readiness, instances, onBack, onShowCandidate
                 className="lib-title-link"
                 href={`/library/${libraryTargetId}`}
                 onClick={() => onOpenLibraryItem(libraryTargetId)}
-                tip="Ver en la biblioteca"
+                tip={t('Ver en la biblioteca')}
               >
                 <DetailTitleText title={item.display_title || requestDisplayTitle(item)} />
               </HoverTitle>
@@ -469,59 +474,59 @@ function RequestDetailPage({ item, readiness, instances, onBack, onShowCandidate
       </div>
 
       <div className="pet-ficha">
-        <FichaPoster url={item.poster_url ? posterUrl(item.poster_url, 'w500') : null} alt={item.title} fallbackIcon={t.icon} />
+        <FichaPoster url={item.poster_url ? posterUrl(item.poster_url, 'w500') : null} alt={item.title} fallbackIcon={tipo.icon} />
 
         <div className="pet-ficha-col">
           <VeredictoPeticion item={item} estado={effectiveStatus} preparacion={readiness} />
           <div className="pet-ficha-grid">
-            <Card title="La petición" icon={<StatusCardIcon />}>
-              <FieldRow label="Tipo">
-                <ValueChip><ValueIcon><TypeValueIcon /></ValueIcon><span className="txt">{t.label}</span></ValueChip>
+            <Card title={t('La petición')} icon={<StatusCardIcon />}>
+              <FieldRow label={t('Tipo')}>
+                <ValueChip><ValueIcon><TypeValueIcon /></ValueIcon><span className="txt">{tipo.label}</span></ValueChip>
               </FieldRow>
-              <FieldRow label="Origen">
+              <FieldRow label={t('Origen')}>
                 <OriginCell item={item} instances={instances} size={15} />
               </FieldRow>
-              <FieldRow label="Autor">
+              <FieldRow label={t('Autor')}>
                 <ValueChip><ValueIcon><AuthorValueIcon /></ValueIcon><span className="txt"><AuthorCell author={item.author} isMine={item.is_mine} /></span></ValueChip>
               </FieldRow>
               {item.created_at && (
-                <FieldRow label="Creada">
-                  <ValueChip><ValueIcon><CalendarValueIcon /></ValueIcon><span className="txt">{new Date(item.created_at).toLocaleDateString('es-ES')}</span></ValueChip>
+                <FieldRow label={t('Creada')}>
+                  <ValueChip><ValueIcon><CalendarValueIcon /></ValueIcon><span className="txt">{new Date(item.created_at).toLocaleDateString(locale())}</span></ValueChip>
                 </FieldRow>
               )}
             </Card>
 
-            <Card title="Lo que piden" icon={<RequestCardIcon />}>
+            <Card title={t('Lo que piden')} icon={<RequestCardIcon />}>
               {isSeriesLike && (
-                <FieldRow label="Temporada">
+                <FieldRow label={t('Temporada')}>
                   <ValueChip><ValueIcon><SeasonValueIcon /></ValueIcon><span className="txt">{temporadaLabel}</span></ValueChip>
                 </FieldRow>
               )}
               {isSeriesLike && (
-                <FieldRow label="Capítulo">
-                  <ValueChip><ValueIcon><EpisodeValueIcon /></ValueIcon><span className="txt">{item.req_scope === 'episode' ? (item.req_episode ?? '?') : 'Todos'}</span></ValueChip>
+                <FieldRow label={t('Capítulo')}>
+                  <ValueChip><ValueIcon><EpisodeValueIcon /></ValueIcon><span className="txt">{item.req_scope === 'episode' ? (item.req_episode ?? '?') : t('Todos')}</span></ValueChip>
                 </FieldRow>
               )}
-              <FieldRow label="Resolución pedida">
+              <FieldRow label={t('Resolución pedida')}>
                 <SpecValueChip value={item.requested_resolution} icon={ResolutionValueIcon} />
               </FieldRow>
-              <FieldRow label="Source pedido">
+              <FieldRow label={t('Source pedido')}>
                 <SpecValueChip value={item.requested_source} icon={SourceValueIcon} />
               </FieldRow>
               {/* eMuwarez no da votos ni comentarios: sin dato, sin fila. */}
               {item.votes != null && (
-                <FieldRow label="Votos">
+                <FieldRow label={t('Votos')}>
                   <ValueChip><ValueIcon><ThumbsUpValueIcon /></ValueIcon><span className="txt">{item.votes}</span></ValueChip>
                 </FieldRow>
               )}
               {item.comments != null && (
-                <FieldRow label="Comentarios">
+                <FieldRow label={t('Comentarios')}>
                   <ValueChip><ValueIcon><CommentValueIcon /></ValueIcon><span className="txt">{item.comments}</span></ValueChip>
                 </FieldRow>
               )}
             </Card>
 
-            <Card title="Identificadores externos" icon={<ExternalIdsCardIcon />}>
+            <Card title={t('Identificadores externos')} icon={<ExternalIdsCardIcon />}>
               <IdField label="TMDb" id={tmdbId} href={idVerifyUrl('tmdb', tmdbId, isTv)} />
               <IdField label="IMDb" id={imdbId} href={idVerifyUrl('imdb', imdbId, isTv)} />
               <IdField label="TVDB" id={tvdbId} href={idVerifyUrl('tvdb', tvdbId, isTv)} />
@@ -539,26 +544,26 @@ function RequestDetailPage({ item, readiness, instances, onBack, onShowCandidate
 
       <div className="pet-comparar">
         <div className="pet-comparar-titulo">
-          Petición vs. tu biblioteca
+          {t('Petición vs. tu biblioteca')}
         </div>
         <div className="detail-card pet-comparar-card">
           {!m ? (
-            <span className="pet-sin-coincidencia">Sin coincidencia en tu biblioteca local, no tienes este contenido importado en tus instancias de Radarr o Sonarr.</span>
+            <span className="pet-sin-coincidencia">{t('Sin coincidencia en tu biblioteca local, no tienes este contenido importado en tus instancias de Radarr o Sonarr.')}</span>
           ) : (
             <>
               <div className="pet-scroll-x">
                 <table className="data-table pet-tabla-comparar">
                   <thead>
                     <tr>
-                      <th>Contenido</th><th>Título</th><th>Resolución</th><th>Source</th><th>Grupo</th>
-                      <th><span className="pet-th-flex">Códec <InfoIcon text="El códec no se puede comparar de forma fiable: en eMuwarez suele indicarse en la descripción del torrent, no en los campos." /></span></th>
-                      <th><span className="pet-th-flex">Idiomas <InfoIcon text="El audio/idiomas no se pueden comparar de forma fiable: suelen indicarse en la descripción del torrent." /></span></th>
-                      <th>Tamaño</th>
+                      <th>{t('Contenido')}</th><th>{t('Título')}</th><th>{t('Resolución')}</th><th>{t('Source')}</th><th>{t('Grupo')}</th>
+                      <th><span className="pet-th-flex">{t('Códec')} <InfoIcon text={t('El códec no se puede comparar de forma fiable: en eMuwarez suele indicarse en la descripción del torrent, no en los campos.')} /></span></th>
+                      <th><span className="pet-th-flex">{t('Idiomas')} <InfoIcon text={t('El audio/idiomas no se pueden comparar de forma fiable: suelen indicarse en la descripción del torrent.')} /></span></th>
+                      <th>{t('Tamaño')}</th>
                     </tr>
                   </thead>
                   <tbody>
                     <tr>
-                      <td className="pet-negrita pet-nowrap">Petición</td>
+                      <td className="pet-negrita pet-nowrap">{t('Petición')}</td>
                       <td className="pet-nombre" {...reqNameTip.triggerProps}>
                         <ValueChip>
                           <ValueIcon><LibraryButtonIcon /></ValueIcon>
@@ -574,11 +579,11 @@ function RequestDetailPage({ item, readiness, instances, onBack, onShowCandidate
                       <td className="pet-muted">—</td>
                     </tr>
                     <tr className="pet-fila-lib">
-                      <td className="pet-negrita pet-nowrap">Tu biblioteca</td>
+                      <td className="pet-negrita pet-nowrap">{t('Tu biblioteca')}</td>
                       <td className="pet-nombre" {...libNameTip.triggerProps}>
                         {libId
                           ? (
-                            <ValueChip as="button" linkable onClick={() => libraryTargetId && onOpenLibraryItem?.(libraryTargetId)} title="Ver ficha del contenido">
+                            <ValueChip as="button" linkable onClick={() => libraryTargetId && onOpenLibraryItem?.(libraryTargetId)} title={t('Ver ficha del contenido')}>
                               <ValueIcon><LibraryButtonIcon /></ValueIcon>
                               <span className="txt">{m.content_name || baseName(m.local_path) || m.library_title || '—'}</span>
                             </ValueChip>
@@ -609,8 +614,7 @@ function RequestDetailPage({ item, readiness, instances, onBack, onShowCandidate
                     saying so, the table reads as a contradiction. */}
                 {m.local_status === 'Faltante' && (
                   <p className="pet-aviso">
-                    Este contenido está con el estado de Faltante en tu biblioteca local, así que
-                    no es posible hacer la comparación.
+                    {t('Este contenido está con el estado de Faltante en tu biblioteca local, así que no es posible hacer la comparación.')}
                   </p>
                 )}
               </div>
@@ -621,22 +625,22 @@ function RequestDetailPage({ item, readiness, instances, onBack, onShowCandidate
 
       {readiness && (
         <details className="cmp-readiness pet-preparacion">
-          <summary>Preparación de subida (avanzado)</summary>
+          <summary>{t('Preparación de subida (avanzado)')}</summary>
           <div className="pet-mt-8">
-            <div className="detail-row"><span>Estado</span><ReadinessBadge status={readiness.status} tracker={tracker} /></div>
-            <div className="detail-row"><span>Acción</span><span className="pet-accion">{readiness.recommended_action ? getReadinessActionLabel(readiness.recommended_action) : '—'}</span></div>
-            <div className="detail-row"><span>Compat. score</span><span>{readiness.compatibility_score?.toFixed(0) ?? '—'}/100</span></div>
-            <div className="detail-row"><span>Readiness score</span><span>{readiness.upload_readiness_score?.toFixed(0) ?? '—'}/100</span></div>
+            <div className="detail-row"><span>{t('Estado')}</span><ReadinessBadge status={readiness.status} tracker={tracker} /></div>
+            <div className="detail-row"><span>{t('Acción')}</span><span className="pet-accion">{readiness.recommended_action ? getReadinessActionLabel(readiness.recommended_action) : '—'}</span></div>
+            <div className="detail-row"><span>{t('Compat. score')}</span><span>{readiness.compatibility_score?.toFixed(0) ?? '—'}/100</span></div>
+            <div className="detail-row"><span>{t('Readiness score')}</span><span>{readiness.upload_readiness_score?.toFixed(0) ?? '—'}/100</span></div>
             {readiness.blockers.length > 0 && (
               <div className="pet-mt-8">
-                <div className="pet-bloq-titulo">Bloqueadores</div>
+                <div className="pet-bloq-titulo">{t('Bloqueadores')}</div>
                 {readiness.blockers.map((b, i) => (
                   <div key={i} className="pet-bloq"><IconoBloqueado /> {b}</div>
                 ))}
               </div>
             )}
             <div className="pet-mt-8">
-              <button className="btn btn-ghost btn-sm" onClick={onShowCandidates}>Ver candidatos</button>
+              <button className="btn btn-ghost btn-sm" onClick={onShowCandidates}>{t('Ver candidatos')}</button>
             </div>
           </div>
         </details>
@@ -674,8 +678,8 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   // box (LibraryPage.tsx) — searching here used to require pressing Enter.
   const [debouncedSearch, setDebouncedSearch] = useState('')
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(search), 350)
-    return () => clearTimeout(t)
+    const espera = setTimeout(() => setDebouncedSearch(search), 350)
+    return () => clearTimeout(espera)
   }, [search])
   // Las columnas admiten varios valores, como en Biblioteca: lista vacía = sin filtro.
   const [statusFilter, setStatusFilter] = useState<string[]>(NINGUNO)
@@ -749,8 +753,8 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
       requestAnimationFrame(() => requestAnimationFrame(llevar))
     })
   }
-  const votesHeaderTip = useTooltip('Votos (otros usuarios que la quieren)')
-  const commentsHeaderTip = useTooltip('Comentarios')
+  const votesHeaderTip = useTooltip(t('Votos (otros usuarios que la quieren)'))
+  const commentsHeaderTip = useTooltip(t('Comentarios'))
 
   // «Subir»: el mismo asistente que en Biblioteca, sobre el elemento de la biblioteca que casa con la petición y con
   // su alcance (temporada / capítulo) ya elegido.
@@ -767,8 +771,8 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
     return {
       categories: uniq(list.map(i => i.category)),
       // Sin nada pedido la celda dice «Cualquiera», y por eso se filtra.
-      resolutions: uniq(list.map(i => noReq(i.requested_resolution))),
-      sources: uniq(list.map(i => noReq(i.requested_source))),
+      resolutions: uniq(list.map(i => valorPedido(i.requested_resolution))),
+      sources: uniq(list.map(i => valorPedido(i.requested_source))),
       authors: uniq(list.map(i => i.author)),
       // Null reads as "no library match", which the filter knows by name —
       // don't let uniq() drop it or that state stays unfilterable.
@@ -823,7 +827,7 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
         setTotalSinFiltro(res.total)
       }
     } catch (e: unknown) {
-      if (esta === ultimaCarga.current && !callar) setError(e instanceof Error ? e.message : 'Error cargando peticiones')
+      if (esta === ultimaCarga.current && !callar) setError(e instanceof Error ? e.message : t('Error cargando peticiones'))
     } finally {
       if (esta === ultimaCarga.current) setLoading(false)
     }
@@ -989,8 +993,8 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
       })
       if (perdidas.length > 0) {
         setErrorLote(perdidas.length === 1
-          ? `No se pudo abrir ${perdidas[0]}: puede que ya no esté en la biblioteca tras la última sincronización.`
-          : `No se pudieron abrir ${perdidas.join(', ')}: puede que ya no estén en la biblioteca tras la última sincronización.`)
+          ? t('No se pudo abrir {title}: puede que ya no esté en la biblioteca tras la última sincronización.', { title: perdidas[0] })
+          : t('No se pudieron abrir {titles}: puede que ya no estén en la biblioteca tras la última sincronización.', { titles: perdidas.join(', ') }))
       }
       if (entradas.length > 0) setLoteAbierto(entradas)
     } finally {
@@ -1080,7 +1084,7 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
               className="lib-title-link"
               href={`/requests/${item.id}`}
               onClick={e => { e.stopPropagation(); handleRowClick(item.id) }}
-              tip="Abrir ficha"
+              tip={t('Abrir ficha')}
             >
               <DetailTitleText title={requestDisplayTitle(item)} />
             </HoverTitle>
@@ -1130,7 +1134,7 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
     <div data-tour="requests-content" className="pet-pagina">
       {selectedId !== null ? (
         (detailLoading || !detail) ? (
-          <div className="pet-cargando"><LoadingState label="Cargando petición…" /></div>
+          <div className="pet-cargando"><LoadingState label={t('Cargando petición…')} /></div>
         ) : (
           <RequestDetailPage
             instances={instances}
@@ -1146,11 +1150,11 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
       <>
         <div className="page-header">
           <div>
-            <h1 className="page-title">Peticiones</h1>
+            <h1 className="page-title">{t('Peticiones')}</h1>
             <div className="page-subtitle">
               {!isUnfiltered && totalSinFiltro != null
-                ? `${total} de ${totalSinFiltro} peticiones`
-                : total > 0 ? `${total} peticiones` : 'Peticiones activas cruzadas con tu biblioteca local'}
+                ? (totalSinFiltro === 1 ? t('{n} de 1 petición', { n: total }) : t('{n} de {total} peticiones', { n: total, total: totalSinFiltro }))
+                : total === 1 ? t('1 petición') : total > 0 ? t('{n} peticiones', { n: total }) : t('Peticiones activas cruzadas con tu biblioteca local')}
             </div>
           </div>
           <div className="pet-fila">
@@ -1159,8 +1163,8 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
               onSync={startRequestsSync}
               syncing={requestsSyncing}
               blocked={isAnySyncing && !requestsSyncing}
-              label="Sincronizar peticiones"
-              title="Descarga de eMuwarez las peticiones activas y las cruza con tu biblioteca local para ver cuáles puedes cubrir. Limitado a una vez por hora."
+              label={t('Sincronizar peticiones')}
+              title={t('Descarga de eMuwarez las peticiones activas y las cruza con tu biblioteca local para ver cuáles puedes cubrir. Limitado a una vez por hora.')}
             />
           </div>
         </div>
@@ -1169,25 +1173,25 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
           <input
             className="form-input pet-buscar"
             type="search"
-            aria-label="Buscar peticiones por título"
+            aria-label={t('Buscar peticiones por título')}
             autoComplete="off"
-            placeholder="Buscar por título…"
+            placeholder={t('Buscar por título…')}
             value={search}
             onChange={e => setSearch(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && loadItems(0)}
           />
-          <select className="form-input form-select pet-orden" aria-label="Ordenar peticiones" value={sortBy} onChange={e => setSortBy(e.target.value)}>
+          <select className="form-input form-select pet-orden" aria-label={t('Ordenar peticiones')} value={sortBy} onChange={e => setSortBy(e.target.value)}>
             {SORT_OPTIONS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
           </select>
           {(haySeleccionables || modoSeleccion) && (
-            <Tooltip content="Marca varias peticiones listas para subirlas de una vez">
+            <Tooltip content={t('Marca varias peticiones listas para subirlas de una vez')}>
               <button
                 type="button"
                 className={`btn btn-secondary btn-sm pet-seleccionar${modoSeleccion ? ' lote-boton-activo' : ''}`}
                 onClick={alternarModoSeleccion}
                 aria-pressed={modoSeleccion}
               >
-                Seleccionar
+                {t('Seleccionar')}
               </button>
             </Tooltip>
           )}
@@ -1198,19 +1202,19 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
             "Cargando…" para volver medio segundo después es un parpadeo, y
             encima te deja sin la referencia de lo que estabas mirando. */}
         {loading && items.length === 0 && isUnfiltered ? (
-          <LoadingState label="Cargando peticiones…" />
+          <LoadingState label={t('Cargando peticiones…')} />
         ) : error ? (
           <ErrorState message={error} onRetry={() => loadItems()} />
         ) : displayItems.length === 0 && isUnfiltered ? (
           <EmptyState
-            title="Sin peticiones"
-            body="Sincroniza las peticiones de eMuwarez para verlas aquí."
-            action={<button className="btn btn-primary btn-sm" onClick={() => startRequestsSync(false)} disabled={isAnySyncing}>Sincronizar peticiones</button>}
+            title={t('Sin peticiones')}
+            body={t('Sincroniza las peticiones de eMuwarez para verlas aquí.')}
+            action={<button className="btn btn-primary btn-sm" onClick={() => startRequestsSync(false)} disabled={isAnySyncing}>{t('Sincronizar peticiones')}</button>}
           />
         ) : (
           <>
           {agrupada && gruposVisibles.length > 0 && (
-          <nav className="pet-resumen" aria-label="Grupos de peticiones">
+          <nav className="pet-resumen" aria-label={t('Grupos de peticiones')}>
             {gruposVisibles.map(g => (
               <button key={g.id} type="button" className={`pet-resumen-chip pet-resumen-${g.id}`} onClick={() => irAlGrupo(g.id)}>
                 <span className="pet-punto" aria-hidden="true" />
@@ -1226,42 +1230,42 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
               <table className="data-table pet-tabla">
                 <thead ref={theadRef}>
                   <tr>
-                    <th className="pet-col-titulo">Título</th>
-                    <th className="pet-tipo"><HeaderFilter label="Tipo" value={categoryFilter} onChange={setCategoryFilter} options={[
+                    <th className="pet-col-titulo">{t('Título')}</th>
+                    <th className="pet-tipo"><HeaderFilter label={t('Tipo')} value={categoryFilter} onChange={setCategoryFilter} options={[
                       // Same label the Tipo column shows, or the filter would
                       // offer "TV" for a column that says "Serie".
-                      { value: '', label: 'Todos' }, ...facets.categories.map(c => ({ value: c, label: tipoOf(c).label })),
+                      { value: '', label: t('Todos') }, ...facets.categories.map(c => ({ value: c, label: tipoOf(c).label })),
                     ]} /></th>
-                    <th className="pet-sec pet-col-origen"><HeaderFilter label="Origen" value={instanceFilter} onChange={setInstanceFilter} options={[
-                      { value: '', label: 'Todos' }, ...facets.instances,
+                    <th className="pet-sec pet-col-origen"><HeaderFilter label={t('Origen')} value={instanceFilter} onChange={setInstanceFilter} options={[
+                      { value: '', label: t('Todos') }, ...facets.instances,
                     ]} /></th>
-                    <th><HeaderFilter label="Compatibilidad" value={statusFilter} onChange={setStatusFilter} options={[
+                    <th><HeaderFilter label={t('Compatibilidad')} value={statusFilter} onChange={setStatusFilter} options={[
                       // Labels, not raw values, or the filter would offer
                       // "No disponible" for a column that says "Faltante".
-                      { value: '', label: 'Todas' }, ...facets.statuses.map(s => ({ value: s, label: getRequestStatusInfo(s).label })),
+                      { value: '', label: t('Todas') }, ...facets.statuses.map(s => ({ value: s, label: getRequestStatusInfo(s).label })),
                     ]} /></th>
-                    <th className="pet-sec pet-col-autor"><HeaderFilter label="Autor" value={authorFilter} onChange={setAuthorFilter} options={[
-                      { value: '', label: 'Todos' }, ...facets.authors.map(a => ({ value: a, label: a })),
+                    <th className="pet-sec pet-col-autor"><HeaderFilter label={t('Autor')} value={authorFilter} onChange={setAuthorFilter} options={[
+                      { value: '', label: t('Todos') }, ...facets.authors.map(a => ({ value: a, label: a })),
                     ]} /></th>
-                    <th className="pet-sec"><HeaderFilter label="Resolución" value={resolutionFilter} onChange={setResolutionFilter} options={[
-                      { value: '', label: 'Todas' }, ...facets.resolutions.map(r => ({ value: r, label: r })),
+                    <th className="pet-sec"><HeaderFilter label={t('Resolución')} value={resolutionFilter} onChange={setResolutionFilter} options={[
+                      { value: '', label: t('Todas') }, ...facets.resolutions.map(r => ({ value: r, label: etiquetaPedido(r) })),
                     ]} /></th>
-                    <th className="pet-sec"><HeaderFilter label="Source" value={sourceFilter} onChange={setSourceFilter} options={[
-                      { value: '', label: 'Todos' }, ...facets.sources.map(s => ({ value: s, label: s })),
+                    <th className="pet-sec"><HeaderFilter label={t('Source')} value={sourceFilter} onChange={setSourceFilter} options={[
+                      { value: '', label: t('Todos') }, ...facets.sources.map(s => ({ value: s, label: etiquetaPedido(s) })),
                     ]} /></th>
                     {/* Solo un icono: el nombre, para el lector de pantalla. */}
-                    {hayVotos && <th className="pet-centro pet-sec pet-col-votos" {...votesHeaderTip.triggerProps}><VotesIcon /><span className="solo-lector">Votos</span>{votesHeaderTip.tooltipNode}</th>}
-                    {hayComentarios && <th className="pet-centro pet-sec pet-col-votos" {...commentsHeaderTip.triggerProps}><CommentsIcon /><span className="solo-lector">Comentarios</span>{commentsHeaderTip.tooltipNode}</th>}
-                    <HeaderSort label={<IconoPuntos />} nombre="Puntos / recompensa" desc="points_desc" asc="points_asc" sortBy={sortBy} onSort={setSortBy} align="center" />
-                    <HeaderSort label="Creada" desc="created_desc" asc="created_asc" sortBy={sortBy} onSort={setSortBy} />
+                    {hayVotos && <th className="pet-centro pet-sec pet-col-votos" {...votesHeaderTip.triggerProps}><VotesIcon /><span className="solo-lector">{t('Votos')}</span>{votesHeaderTip.tooltipNode}</th>}
+                    {hayComentarios && <th className="pet-centro pet-sec pet-col-votos" {...commentsHeaderTip.triggerProps}><CommentsIcon /><span className="solo-lector">{t('Comentarios')}</span>{commentsHeaderTip.tooltipNode}</th>}
+                    <HeaderSort label={<IconoPuntos />} nombre={t('Puntos / recompensa')} desc="points_desc" asc="points_asc" sortBy={sortBy} onSort={setSortBy} align="center" />
+                    <HeaderSort label={t('Creada')} desc="created_desc" asc="created_asc" sortBy={sortBy} onSort={setSortBy} />
                   </tr>
                 </thead>
                 {displayItems.length === 0 && (
                   <FilaVacia
                     columnas={columnas}
-                    title="Sin peticiones"
-                    body="No hay peticiones que coincidan con los filtros."
-                    action={<button className="btn btn-primary btn-sm" onClick={quitarFiltros}>Quitar filtros</button>}
+                    title={t('Sin peticiones')}
+                    body={t('No hay peticiones que coincidan con los filtros.')}
+                    action={<button className="btn btn-primary btn-sm" onClick={quitarFiltros}>{t('Quitar filtros')}</button>}
                   />
                 )}
                 {virtual ? (
@@ -1290,9 +1294,9 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
 
             {totalPages > 1 && (
               <div className="pagination pet-paginacion">
-                <button className="btn btn-secondary btn-sm" disabled={offset === 0} onClick={() => loadItems(offset - PAGE_SIZE)}>Anterior</button>
+                <button className="btn btn-secondary btn-sm" disabled={offset === 0} onClick={() => loadItems(offset - PAGE_SIZE)}>{t('Anterior')}</button>
                 <span className="pet-paginacion-n">{currentPage} / {totalPages}</span>
-                <button className="btn btn-secondary btn-sm" disabled={offset + PAGE_SIZE >= total} onClick={() => loadItems(offset + PAGE_SIZE)}>Siguiente</button>
+                <button className="btn btn-secondary btn-sm" disabled={offset + PAGE_SIZE >= total} onClick={() => loadItems(offset + PAGE_SIZE)}>{t('Siguiente')}</button>
               </div>
             )}
           </div>
@@ -1305,8 +1309,8 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
             <BarraLote
               total={totalSeleccion}
               ocultas={ocultasPorFiltro}
-              vacia="Marca las peticiones listas que quieras subir juntas"
-              textoSubir={`Subir seleccionadas (${totalSeleccion})`}
+              vacia={t('Marca las peticiones listas que quieras subir juntas')}
+              textoSubir={t('Subir seleccionadas ({n})', { n: totalSeleccion })}
               onSubir={subirSeleccionadas}
               onLimpiar={limpiarLote}
             />
@@ -1316,7 +1320,7 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
       )}
 
       {showCandidates && selectedId !== null && (
-        <Modal titulo="Candidatos locales" onClose={() => setShowCandidates(false)} className="pet-modal-candidatos">
+        <Modal titulo={t('Candidatos locales')} onClose={() => setShowCandidates(false)} className="pet-modal-candidatos">
           <CandidatesPanel requestId={selectedId} />
         </Modal>
       )}

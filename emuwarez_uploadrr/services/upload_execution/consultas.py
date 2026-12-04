@@ -8,7 +8,7 @@ from typing import Any
 
 from ...database import get_setting_canonical, row_to_dict, rows_to_dicts
 from ..upload_states import PREPARATORY_STATUSES
-from ..uploadrr_eventos import admite_config, admite_eventos, ruta_eventos
+from ..uploadrr_events import supports_config, supports_events, events_path
 from ..uploadrr_contract import (
     RUNTIME_EMU,
     build_uploadrr_emu_command,
@@ -76,7 +76,7 @@ def _upload_jobs_where(filters: dict) -> tuple[str, list[Any]]:
     lote_id = filters.get("lote_id")
     if lote_id:
         # Solo la punta de cada cadena: un elemento del lote es su último intento, así que la lista, el «N de M»
-        # y el resumen del lote cuentan lo mismo (services/lotes.py usa la misma condición).
+        # y el resumen del lote cuentan lo mismo (services/batches.py usa la misma condición).
         conditions.append(f"lote_id = ? AND {CONDICION_PUNTA}")
         params.append(lote_id)
 
@@ -145,11 +145,11 @@ def validate_upload_job_start(job_id: int, conn=None) -> dict:
         if not active_path:
             errors.append("No hay ruta de archivo registrada en el job.")
         else:
-            from ..carpeta_subida import en_carpeta_de_subidas
+            from ..upload_folder import in_uploads_folder
             p = Path(active_path)
             if not p.exists():
                 errors.append(f"El archivo no existe en disco: {active_path}")
-            elif p.is_symlink() and not en_carpeta_de_subidas(active_path):
+            elif p.is_symlink() and not in_uploads_folder(active_path):
                 # Los de la carpeta de subidas sí valen: con /config y /data en
                 # montajes distintos no cabe un enlace duro y se hace simbólico.
                 errors.append(f"El archivo es un symlink y no puede usarse: {active_path}")
@@ -295,11 +295,11 @@ def build_uploadrr_execution_command(job: dict, conn=None, *, solo_cliente: str 
 
         # Los eventos solo si el checkout de Uploadrr los admite (trae su contrato); si no, se lanza como siempre.
         eventos = None
-        if runtime["runtime_type"] == RUNTIME_EMU and job.get("id") and admite_eventos(uploadrr_path):
-            eventos = str(ruta_eventos(job["id"], reenvio=bool(solo_cliente)))
+        if runtime["runtime_type"] == RUNTIME_EMU and job.get("id") and supports_events(uploadrr_path):
+            eventos = str(events_path(job["id"], resend=bool(solo_cliente)))
         # Igual el config de esta subida: sin `--config` se prepara el config.yaml compartido (config.py).
         config = None
-        if runtime["runtime_type"] == RUNTIME_EMU and job.get("id") and admite_config(uploadrr_path):
+        if runtime["runtime_type"] == RUNTIME_EMU and job.get("id") and supports_config(uploadrr_path):
             config = str(ruta_config(job["id"], reenvio=bool(solo_cliente)))
         # La descripción propia: el reenvío a qBittorrent no sube nada, no la necesita.
         descripcion_texto = None if solo_cliente else (job.get("descripcion") or "").strip() or None
@@ -313,7 +313,7 @@ def build_uploadrr_execution_command(job: dict, conn=None, *, solo_cliente: str 
                 python_path=python_path,
                 uploadrr_script_path=script,
                 prepared_path=active_path,
-                torrent_name=title,
+                torrent_name=title if tracker_del_trabajo(job).naming == trackers.NAMING_EMU else None,
                 tmdb_id=tmdb_id,
                 category=category,
                 resolution=resolution,

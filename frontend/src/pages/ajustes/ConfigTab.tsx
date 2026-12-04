@@ -17,27 +17,29 @@ import { ProveedoresImagenesCard } from './config/ProveedoresImagenesCard'
 import { BibliotecaCard } from './config/BibliotecaCard'
 import { OtrosCard } from './config/OtrosCard'
 import { desplazarAlContenedor } from '../../utils/desplazar'
+import { t } from '../../i18n'
 
 // Lo que falta por configurar y lo que más se toca va primero: eMuwarez y TMDb son imprescindibles y, sin clave, salían
 // por debajo de la primera pantalla, detrás de Cuenta y Sesiones. `palabras` son términos que el buscador también acepta
 // aunque no salgan escritos en la tarjeta (sinónimos o lo que solo aparece dentro de un modal).
 const TARJETAS: { id: string; titulo: string; palabras?: string; tarjeta: (form: ConfigForm) => ReactNode }[] = [
-  { id: 'emuwarez', titulo: 'eMuwarez', palabras: 'clave api key token tracker usuario', tarjeta: form => <EmuwarezCard form={form} /> },
-  { id: 'tmdb', titulo: 'TMDb', palabras: 'clave api key token pais', tarjeta: form => <TmdbCard form={form} /> },
-  { id: 'qbittorrent', titulo: 'qBittorrent', palabras: 'cliente torrent seeding qui', tarjeta: form => <QbitCard form={form} /> },
-  { id: 'proveedores-video', titulo: 'Proveedores de vídeo', palabras: 'plataformas streaming source', tarjeta: form => <ProveedoresVideoCard form={form} /> },
-  { id: 'proveedores-imagenes', titulo: 'Proveedores de imágenes', palabras: 'capturas screenshots clave api key imgbox imgbb ptpimg pixhost', tarjeta: form => <ProveedoresImagenesCard form={form} /> },
-  { id: 'otros-trackers', titulo: 'Otros trackers', palabras: 'nobs milnueve clave api key tracker', tarjeta: form => <OtrosTrackersCard form={form} /> },
-  { id: 'otros', titulo: 'Otros', tarjeta: form => <OtrosCard form={form} /> },
-  { id: 'widget', titulo: 'Widget para Homepage', palabras: 'clave token', tarjeta: () => <WidgetCard /> },
-  { id: 'cuenta', titulo: 'Cuenta', palabras: 'usuario contrasena password', tarjeta: () => <AccountCard /> },
-  { id: 'sesiones', titulo: 'Sesiones abiertas', tarjeta: () => <SessionsCard /> },
+  { id: 'emuwarez', titulo: 'eMuwarez', palabras: t('clave api key token tracker usuario'), tarjeta: form => <EmuwarezCard form={form} /> },
+  { id: 'tmdb', titulo: 'TMDb', palabras: t('clave api key token pais'), tarjeta: form => <TmdbCard form={form} /> },
+  { id: 'qbittorrent', titulo: 'qBittorrent', palabras: t('cliente torrent seeding qui'), tarjeta: form => <QbitCard form={form} /> },
+  { id: 'proveedores-video', titulo: t('Proveedores de vídeo'), palabras: t('plataformas streaming source'), tarjeta: form => <ProveedoresVideoCard form={form} /> },
+  { id: 'proveedores-imagenes', titulo: t('Proveedores de imágenes'), palabras: t('capturas screenshots clave api key imgbox imgbb ptpimg pixhost'), tarjeta: form => <ProveedoresImagenesCard form={form} /> },
+  { id: 'otros-trackers', titulo: t('Otros trackers'), palabras: t('clave api key tracker'), tarjeta: form => <OtrosTrackersCard form={form} /> },
+  { id: 'otros', titulo: t('Otros'), tarjeta: form => <OtrosCard form={form} /> },
+  { id: 'widget', titulo: t('Widget para Homepage'), palabras: t('clave token'), tarjeta: () => <WidgetCard /> },
+  { id: 'cuenta', titulo: t('Cuenta'), palabras: t('usuario contrasena password'), tarjeta: () => <AccountCard /> },
+  { id: 'sesiones', titulo: t('Sesiones abiertas'), tarjeta: () => <SessionsCard /> },
 ]
-const AVANZADO = { id: 'avanzado', titulo: 'Avanzado' }
+const AVANZADO = { id: 'avanzado', titulo: t('Avanzado') }
 const ENTRADAS: { id: string; titulo: string; palabras?: string }[] = [...TARJETAS.map(({ id, titulo, palabras }) => ({ id, titulo, palabras })), AVANZADO]
 const IDS = ENTRADAS.map(e => e.id)
 
-const normalizar = (t: string) => t.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim()
+// Without dots either: «nobs» finds N.O.B.S.
+const normalizar = (texto: string) => texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/\./g, '').toLowerCase().trim()
 
 // Lo que el buscador lee de cada tarjeta: título, etiquetas, la línea que dice para qué sirve, las ayudas y los botones
 // (con su nombre accesible, así «Quitar Pixhost» cuenta aunque solo enseñe una ✕).
@@ -47,11 +49,11 @@ const BUSCABLE = 'h2, label, .form-label, .aj-cab__desc, .form-hint, button'
 export function ConfigTab({ seccionPedida = null, onSeccionAtendida }: { seccionPedida?: string | null; onSeccionAtendida?: () => void }) {
   const form = useConfigForm()
 
-  if (form.loading) return <p className="aj-cargando">Cargando…</p>
+  if (form.loading) return <p className="aj-cargando">{t('Cargando…')}</p>
   if (form.errorCarga) {
     return (
       <div className="aj-cargando">
-        <ErrorDeCarga mensaje={`No se pudo cargar la configuración: ${form.errorCarga}`} onReintentar={form.reintentar} />
+        <ErrorDeCarga mensaje={t('No se pudo cargar la configuración: {error}', { error: form.errorCarga })} onReintentar={form.reintentar} />
       </div>
     )
   }
@@ -101,8 +103,8 @@ function ConfigFormulario({ form, seccionPedida, onSeccionAtendida }: {
 
   useEffect(() => {
     if (!resaltada) return
-    const t = window.setTimeout(() => setResaltada(null), 1600)
-    return () => window.clearTimeout(t)
+    const timer = window.setTimeout(() => setResaltada(null), 1600)
+    return () => window.clearTimeout(timer)
   }, [resaltada])
 
   const visible = (id: string) => coinciden === null || coinciden.has(id)
@@ -156,8 +158,7 @@ function ConfigFormulario({ form, seccionPedida, onSeccionAtendida }: {
       <div className="aj-config__contenido">
         {coinciden?.size === 0 && (
           <p role="status" className="form-hint aj-config__vacio">
-            Ninguna sección coincide con «{consulta.trim()}». Las notificaciones (Discord, Telegram), el diagnóstico y
-            los backups están en sus pestañas.
+            {t('Ninguna sección coincide con «{query}». Las notificaciones (Discord, Telegram), el diagnóstico y los backups están en sus pestañas.', { query: consulta.trim() })}
           </p>
         )}
         {/* Nueve tarjetas en cuatro columnas de ancho: cada una con el alto que
@@ -165,7 +166,7 @@ function ConfigFormulario({ form, seccionPedida, onSeccionAtendida }: {
             página entera se desplaza si no caben todas, no cada tarjeta por
             separado. */}
         <div className="settings-config-grid">
-          {TARJETAS.map(t => seccion(t.id, t.tarjeta(form)))}
+          {TARJETAS.map(c => seccion(c.id, c.tarjeta(form)))}
         </div>
         {seccion(AVANZADO.id, (
           <SeccionAvanzado
@@ -178,7 +179,7 @@ function ConfigFormulario({ form, seccionPedida, onSeccionAtendida }: {
       </div>
       {(form.cambios > 0 || form.saving) && (
         <BarraGuardado
-          resumen={form.cambios === 1 ? '1 campo ha cambiado' : `${form.cambios} campos han cambiado`}
+          resumen={form.cambios === 1 ? t('1 campo ha cambiado') : t('{n} campos han cambiado', { n: form.cambios })}
           guardando={form.saving}
           onGuardar={form.handleSave}
           onDescartar={form.descartar}

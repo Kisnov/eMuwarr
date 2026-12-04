@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { medir, type RectoSinEscalar } from '../utils/uiScale'
+import { t } from '../i18n'
 import { moverConTecla } from '../utils/reordenar'
 import { IconoDesplegar } from './Iconos'
 
@@ -170,7 +171,7 @@ export function SortableList({ ids, onChange, renderRow, gap = 6, etiqueta = id 
         const mover = (tecla: string) => {
           const nueva = moverConTecla(ids, id, tecla)
           if (!nueva) return
-          setAnuncio(`${etiqueta(id)}: posición ${nueva.indexOf(id) + 1} de ${nueva.length}`)
+          setAnuncio(t('{name}: posición {n} de {total}', { name: etiqueta(id), n: nueva.indexOf(id) + 1, total: nueva.length }))
           onChange(nueva)
         }
         const handleProps: DragHandleProps = {
@@ -184,18 +185,18 @@ export function SortableList({ ids, onChange, renderRow, gap = 6, etiqueta = id 
           },
           tabIndex: 0,
           role: 'button',
-          'aria-label': `Reordenar ${etiqueta(id)}`,
+          'aria-label': t('Reordenar {name}', { name: etiqueta(id) }),
           'data-asa': id,
           style: { cursor: 'grab', userSelect: 'none' },
         }
         const botones = (
           <span className="sortable-mover">
             <button type="button" className="sortable-mover__btn" data-mover="subir"
-              aria-label={`Subir ${etiqueta(id)}`} disabled={index === 0}
+              aria-label={t('Subir {name}', { name: etiqueta(id) })} disabled={index === 0}
               onClick={() => { enfocar.current = { id, selector: '[data-mover="subir"]', otro: '[data-mover="bajar"]' }; mover('ArrowUp') }}
             ><IconoDesplegar abierto={false} size={16} style={{ transform: 'rotate(-90deg)' }} /></button>
             <button type="button" className="sortable-mover__btn" data-mover="bajar"
-              aria-label={`Bajar ${etiqueta(id)}`} disabled={index === ids.length - 1}
+              aria-label={t('Bajar {name}', { name: etiqueta(id) })} disabled={index === ids.length - 1}
               onClick={() => { enfocar.current = { id, selector: '[data-mover="bajar"]', otro: '[data-mover="subir"]' }; mover('ArrowDown') }}
             ><IconoDesplegar abierto size={16} /></button>
           </span>

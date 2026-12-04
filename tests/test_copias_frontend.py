@@ -196,7 +196,7 @@ def test_los_modos_de_pistas_coinciden():
     fuente = _texto("utils/modoPistas.ts")
     m = re.search(r"MODOS_PISTAS[^=]*=\s*\[(.*?)\n\]", fuente, re.S)
     assert m, "no se encontró MODOS_PISTAS en el frontend"
-    delante = dict(re.findall(r"value:\s*'([^']+)',\s*label:\s*'([^']+)'", m.group(1)))
+    delante = dict(re.findall(r"value:\s*'([^']+)',\s*label:\s*(?:t\()?'([^']+)'", m.group(1)))
 
     assert delante == ETIQUETAS_MODO_PISTAS, (
         "los valores o las etiquetas de los modos de pistas no coinciden "
@@ -252,7 +252,7 @@ def test_las_categorias_de_la_peticion_coinciden():
     ids = {k: int(v) for k, v in re.findall(r"(\w+):\s*'(\d+)'", m.group(1))}
     m = re.search(r"CATEGORY_LABELS[^=]*=\s*\{(.*?)\}", _texto("components/RequestFormModal.tsx"), re.S)
     assert m, "no se encontró CATEGORY_LABELS"
-    nombres = dict(re.findall(r"(\w+):\s*'([^']+)'", m.group(1)))
+    nombres = dict(re.findall(r"(\w+):\s*(?:t\()?'([^']+)'", m.group(1)))
     # Cada clave del frontend, con el id de la entrada de su nombre; las que la app pasa con -c, con el de su token.
     assert ids == {k: next(e["id"] for e in tabla if e.get("label") == nombre) for k, nombre in nombres.items()}
     assert all(ids[c] == next(e["id"] for e in tabla if c in e["tokens"]) for c in VALID_CATEGORIES)
@@ -272,30 +272,26 @@ def test_los_dominios_de_proveedor_coinciden():
 
 
 def test_el_tope_de_un_lote_coincide():
-    """utils/lote.ts repite cuántos elementos admite un lote (services/lotes.py)."""
-    from emuwarez_uploadrr.services.lotes import MAX_ELEMENTOS_LOTE
+    """utils/lote.ts repite cuántos elementos admite un lote (services/batches.py)."""
+    from emuwarez_uploadrr.services.batches import MAX_BATCH_ITEMS
 
     m = re.search(r"MAX_ELEMENTOS_LOTE\s*=\s*(\d+)", _texto("utils/lote.ts"))
     assert m, "no se encontró MAX_ELEMENTOS_LOTE en utils/lote.ts"
-    assert int(m.group(1)) == MAX_ELEMENTOS_LOTE
+    assert int(m.group(1)) == MAX_BATCH_ITEMS
 
 
-def test_los_trackers_que_no_son_emuwarez_coinciden():
-    """La lista de trackers vive en services/trackers.py; el frontend y los ajustes de la web la copian a mano. Al
-    añadir uno, aquí falla lo que falta por tocar."""
+def test_the_frontend_takes_the_other_trackers_from_the_settings_api():
+    """The list lives in services/trackers.py and reaches the frontend through GET /settings (`other_trackers`): no
+    copy of it, and no field per tracker, in the web API or the frontend."""
     from emuwarez_uploadrr.services.trackers import EMU, TRACKERS
-    otros = {t.id: t.nombre for t in TRACKERS.values() if t is not EMU}
-
-    lista = re.search(r"OTROS_TRACKERS = \[(.*?)\] as const", _texto("pages/ajustes/config/useConfigForm.ts"), re.S)
-    assert lista, "useConfigForm.ts ya no declara OTROS_TRACKERS"
-    assert dict(re.findall(r"id: '([^']+)', nombre: '([^']+)'", lista.group(1))) == otros
-
     api_web = (RAIZ / "emuwarez_uploadrr/web/api/settings.py").read_text("utf-8")
     api_frontend = _texto("api/settings.ts")
-    for tracker in otros:
-        for campo in (f"{tracker}_api_key_configured", f"{tracker}_api_key_masked", f"{tracker}_api_key"):
-            assert re.search(rf"\b{campo}\b", api_web), f"web/api/settings.py no tiene {campo}"
-            assert re.search(rf"\b{campo}\b", api_frontend), f"api/settings.ts no tiene {campo}"
+    for texto in (api_web, api_frontend):
+        assert "other_trackers" in texto and "tracker_api_keys" in texto
+    assert "OTROS_TRACKERS" not in _texto("pages/ajustes/config/useConfigForm.ts")
+    for tracker in (t.id for t in TRACKERS.values() if t is not EMU):
+        for texto in (api_web, api_frontend):
+            assert not re.search(rf"\b{tracker}_api_key_(configured|masked)\b", texto), tracker
 
 
 def test_los_arreglos_de_las_comprobaciones_siguen_al_backend():

@@ -1,4 +1,5 @@
 import { formatNumero } from './format'
+import { t } from '../i18n'
 
 /**
  * Biblioteca pide las filas de 20.000 en 20.000. Con una biblioteca grande una
@@ -9,9 +10,9 @@ import { formatNumero } from './format'
 
 /** Lo que dice la barra de filtros sobre cuántas filas hay, o null si no hace falta decir nada. */
 export function textoDeResultados(mostradas: number, total: number, filtrando: boolean): string | null {
-  if (total > mostradas) return `Mostrando ${formatNumero(mostradas)} de ${formatNumero(total)}`
+  if (total > mostradas) return t('Mostrando {shown} de {total}', { shown: formatNumero(mostradas), total: formatNumero(total) })
   if (!filtrando) return null
-  return total === 1 ? '1 resultado' : `${formatNumero(total)} resultados`
+  return total === 1 ? t('1 resultado') : t('{n} resultados', { n: formatNumero(total) })
 }
 
 export function hayMasQueCargar(mostradas: number, total: number): boolean {

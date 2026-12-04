@@ -2,6 +2,7 @@
 // con el nombre del torrent, el idioma de las pistas sin idioma, y MediaInfo,
 // pistas y nombres de cada capítulo.
 import { useId, useState } from 'react'
+import { t } from '../../i18n'
 import { textoOrigenProveedor } from '../../utils/origenProveedor'
 import { etiquetaPistaSinIdioma, SIN_IDIOMAS, type IdiomasPorPosicion } from '../../utils/idiomasPack'
 import { FitText, FitTextPair } from '../FitText'
@@ -11,7 +12,7 @@ import { SourceComparisonModal } from '../SourceComparisonModal'
 import { EpisodePicker } from './Capitulos'
 import { Detectado } from './Detectado'
 import { ListaTanda } from './ListaTanda'
-import { FIELD_INFO, INTERNAL_TITLE_LABEL, labelStyle } from './constantes'
+import { FIELD_INFO, INTERNAL_TITLE_LABEL, TITLE_KIND_LABEL, labelStyle } from './constantes'
 import { MediaInfoTable } from './MediaInfoTable'
 import { AvisoSubidaExistente, BotonComparacionSource, CampoTag, DatosDerivados, FieldLabel, GeneratingHint, MarcoPaso, TableLoadingSpinner } from './piezas'
 import { Pestanas, type Pestana } from './Pestanas'
@@ -70,19 +71,19 @@ export function PasoTemporada({ a }: { a: Asistente }) {
             value={idiomasPackActuales[p.posicion] ?? ''}
             onChange={e => elegirIdiomaPack(p.posicion, e.target.value)}
           >
-            <option value="">— Sin idioma (und): falta el dato —</option>
+            <option value="">{t('— Sin idioma (und): falta el dato —')}</option>
             {(seasonPlan?.idiomas_elegibles ?? []).map(o => <option key={o.code} value={o.code}>{o.label}</option>)}
           </select>
         </label>
       ))}
-      {recalculandoIdioma && <span className="form-hint"><span className="spinner asist-spinner-10" /> Recalculando el nombre del pack…</span>}
+      {recalculandoIdioma && <span className="form-hint"><span className="spinner asist-spinner-10" /> {t('Recalculando el nombre del pack…')}</span>}
     </div>
   )
 
   const seasonFieldBox = (
     <div className="asist-rejilla-campos">
       <div className="asist-campo">
-        <label htmlFor={`${idCampo}-titulo`}><FieldLabel label="Título" info={FIELD_INFO.title} />
+        <label htmlFor={`${idCampo}-titulo`}><FieldLabel label={t('Título')} info={FIELD_INFO.title} />
           {seasonTitleOptions.length > 0 ? (
             <select id={`${idCampo}-titulo`}
               className="form-input form-select"
@@ -91,7 +92,7 @@ export function PasoTemporada({ a }: { a: Asistente }) {
               disabled={seasonTitleOptions.length < 2}
             >
               {seasonTitleOptions.map(o => (
-                <option key={o.value} value={o.value}>{o.label}: {o.value}</option>
+                <option key={o.value} value={o.value}>{TITLE_KIND_LABEL[o.kind] ?? o.label}: {o.value}</option>
               ))}
             </select>
           ) : (
@@ -104,7 +105,7 @@ export function PasoTemporada({ a }: { a: Asistente }) {
         <label htmlFor={`${idCampo}-source`}><FieldLabel label="Source" info={FIELD_INFO.source} />
           <div className="asist-fila-source">
             <select id={`${idCampo}-source`} className="form-input form-select asist-crece" value={fields.source || ''} onChange={e => setField('source', e.target.value)}>
-              <option value="">— Seleccionar —</option>
+              <option value="">{t('— Seleccionar —')}</option>
               {sources.map(s => <option key={s.code} value={s.code}>{s.label}</option>)}
             </select>
             {sourceComparison && (
@@ -123,18 +124,18 @@ export function PasoTemporada({ a }: { a: Asistente }) {
       )}
       {sourceRequiresProvider && (
         <div className="asist-campo">
-          <label htmlFor={`${idCampo}-proveedor`}><FieldLabel label="Proveedor" info={FIELD_INFO.provider} />
+          <label htmlFor={`${idCampo}-proveedor`}><FieldLabel label={t('Proveedor')} info={FIELD_INFO.provider} />
             <select id={`${idCampo}-proveedor`} className="form-input form-select" value={fields.provider || ''} onChange={e => setField('provider', e.target.value || null)}>
-              <option value="">— Sin proveedor —</option>
+              <option value="">{t('— Sin proveedor —')}</option>
               {providers.map(p => <option key={p.code} value={p.code}>{p.name} ({p.code})</option>)}
             </select>
             {origenProveedor && <span className="form-hint">{origenProveedor}</span>}
           </label>
-          <Detectado a={a} campo="provider" antes="Elegido a mano; se aplica a todos los capítulos." />
+          <Detectado a={a} campo="provider" antes={t('Elegido a mano; se aplica a todos los capítulos.')} />
         </div>
       )}
       <div className="asist-campo">
-        <CampoTag value={fields.tag} opciones={opcionesTag} onChange={t => setField('tag', t)} />
+        <CampoTag value={fields.tag} opciones={opcionesTag} onChange={v => setField('tag', v)} />
         <Detectado a={a} campo="tag" />
       </div>
       {selectorIdiomas}
@@ -142,33 +143,33 @@ export function PasoTemporada({ a }: { a: Asistente }) {
   )
   const seasonDerivados = (
     <DatosDerivados datos={[
-      { etiqueta: 'Año', info: FIELD_INFO.year, valor: seasonPlan?.year },
-      { etiqueta: 'Resolución', info: FIELD_INFO.resolution, valor: seasonPlan?.resolution },
-      { etiqueta: 'Códec de vídeo', info: FIELD_INFO.video_codec, valor: seasonPlan?.video_codec },
-      { etiqueta: 'Audio', info: FIELD_INFO.audio, valor: fields.audio_summary ?? seasonPlan?.audio_summary,
+      { etiqueta: t('Año'), info: FIELD_INFO.year, valor: seasonPlan?.year },
+      { etiqueta: t('Resolución'), info: FIELD_INFO.resolution, valor: seasonPlan?.resolution },
+      { etiqueta: t('Códec de vídeo'), info: FIELD_INFO.video_codec, valor: seasonPlan?.video_codec },
+      { etiqueta: t('Audio'), info: FIELD_INFO.audio, valor: fields.audio_summary ?? seasonPlan?.audio_summary,
         avisos: [seasonPlan?.audio_warning, audioWarning] },
-      { etiqueta: 'Subtítulos', info: FIELD_INFO.subs, valor: seasonPlan?.subtitle_summary },
+      { etiqueta: t('Subtítulos'), info: FIELD_INFO.subs, valor: seasonPlan?.subtitle_summary },
     ]} />
   )
 
   // El resumen del pack (la tarjeta del nombre va sobre las pestañas): cuántos capítulos y el nombre de cada uno.
   const resumenPack = seasonPlan?.status === 'valid' && (
     <div className="asist-resumen-temporada">
-      <span>✓ {seasonPlan.episodes.length} capítulo(s) listos, coherentes entre sí</span>
+      <span>{t('✓ {n} capítulo(s) listos, coherentes entre sí', { n: seasonPlan.episodes.length })}</span>
       <button
         className="btn btn-secondary btn-sm"
         type="button"
         onClick={() => { setShowSeasonNamesCard(true); setSeasonNamesEpisodeId(null); if (!seasonNames && !seasonNamesLoading) loadSeasonNames() }}
       >
-        Ver nombre de todos los capítulos
+        {t('Ver nombre de todos los capítulos')}
       </button>
     </div>
   )
 
   const sinIdioma = seasonPlan?.pistas_sin_idioma?.length ?? 0
   const pestanas: Pestana<PestanaArchivo>[] = [
-    { id: 'nomenclatura', etiqueta: 'Nomenclatura' },
-    { id: 'pistas', etiqueta: 'Pistas', aviso: sinIdioma > 0 ? `${sinIdioma} sin idioma` : undefined },
+    { id: 'nomenclatura', etiqueta: t('Nomenclatura') },
+    { id: 'pistas', etiqueta: t('Pistas'), aviso: sinIdioma > 0 ? t('{n} sin idioma', { n: sinIdioma }) : undefined },
     { id: 'mediainfo', etiqueta: 'MediaInfo' },
   ]
   const listo = !seasonPlanLoading && !seasonPlanError && !!seasonPlan
@@ -177,31 +178,31 @@ export function PasoTemporada({ a }: { a: Asistente }) {
     <MarcoPaso
       pie={<>
         {needsSelection
-          ? <button className="btn btn-secondary" type="button" onClick={() => setStep(0)}>Volver a la selección</button>
+          ? <button className="btn btn-secondary" type="button" onClick={() => setStep(0)}>{t('Volver a la selección')}</button>
           : <span />}
         <button className="btn btn-primary" type="button" onClick={goToUpload} disabled={!listo || preparing || recalculandoIdioma || seasonPlan?.status !== 'valid' || existingJobBlocking}>
-          {preparing ? 'Preparando…' : 'Continuar'}
+          {preparing ? t('Preparando…') : t('Continuar')}
         </button>
       </>}
     >
       <div className={seasonQueue.length > 1 ? 'asist-tanda' : undefined}>
       {seasonQueue.length > 1 && (
         <aside className="detail-card asist-panel asist-tanda-lista">
-          <h3 className="asist-panel-titulo">{seasonQueue.length} temporadas</h3>
+          <h3 className="asist-panel-titulo">{t('{n} temporadas', { n: seasonQueue.length })}</h3>
           <button
             className="btn btn-secondary btn-sm asist-tanda-aplicar" type="button"
             disabled={!seasonPlan || seasonPlanLoading || aplicadoCon === claveAplicar}
             onClick={() => { aplicarATodas(); setAplicadoCon(claveAplicar) }}
           >
-            Usar este Source y Tag en todas
+            {t('Usar este Source y Tag en todas')}
           </button>
           <p className="asist-dato-nota" role="status">
             {aplicadoCon === claveAplicar
-              ? `Aplicado a las ${seasonQueue.length} temporadas.`
-              : 'El Source y el Tag de la temporada elegida pasan a las demás; cada una conserva su Proveedor.'}
+              ? t('Aplicado a las {n} temporadas.', { n: seasonQueue.length })
+              : t('El Source y el Tag de la temporada elegida pasan a las demás; cada una conserva su Proveedor.')}
           </p>
           <ListaTanda
-            etiqueta="Temporadas de la tanda" ids={seasonQueue} actual={targetId} titulo={batchItemTitle}
+            etiqueta={t('Temporadas de la tanda')} ids={seasonQueue} actual={targetId} titulo={batchItemTitle}
             onElegir={id => { setAplicadoCon(null); cambiarElemento(id) }} deshabilitada={seasonPlanLoading}
           />
         </aside>
@@ -213,8 +214,8 @@ export function PasoTemporada({ a }: { a: Asistente }) {
           <span className="spinner asist-spinner-28" />
           <div className="asist-espera-titulo">
             {seasonProgress.total > 0
-              ? `Generando Nomenclatura para eMuwarez… (${seasonProgress.done} de ${seasonProgress.total} capítulos)`
-              : 'Generando Nomenclatura para eMuwarez…'}
+              ? t('Generando Nomenclatura para eMuwarez… ({done} de {total} capítulos)', { done: seasonProgress.done, total: seasonProgress.total })
+              : t('Generando Nomenclatura para eMuwarez…')}
           </div>
           {seasonProgress.current_title && (
             <div className="asist-t12 text-muted">{seasonProgress.current_title}</div>
@@ -228,32 +229,29 @@ export function PasoTemporada({ a }: { a: Asistente }) {
           {selectorIdiomas}
           {(seasonPlan?.provider_conflict?.length ?? 0) > 0 && (
             // El error pide elegir un proveedor: el selector tiene que estar aquí.
-            <label htmlFor={`${idCampo}-proveedor-pack`} className="asist-bloque asist-mb-10"><FieldLabel label="Proveedor" info={FIELD_INFO.provider} />
+            <label htmlFor={`${idCampo}-proveedor-pack`} className="asist-bloque asist-mb-10"><FieldLabel label={t('Proveedor')} info={FIELD_INFO.provider} />
               <select id={`${idCampo}-proveedor-pack`} className="form-input form-select" value="" onChange={e => { if (e.target.value) loadSeasonPlan(e.target.value) }}>
-                <option value="">— Elegir proveedor para todo el pack —</option>
+                <option value="">{t('— Elegir proveedor para todo el pack —')}</option>
                 {providers.map(p => <option key={p.code} value={p.code}>{p.name} ({p.code})</option>)}
               </select>
             </label>
           )}
-          <button className="btn btn-secondary btn-sm" type="button" onClick={() => loadSeasonPlan()}>↻ Reintentar</button>
+          <button className="btn btn-secondary btn-sm" type="button" onClick={() => loadSeasonPlan()}>{t('↻ Reintentar')}</button>
         </div>
       )}
       {listo && (
         <>
           {/* El nombre del pack, a la vista en las tres pestañas. */}
           <div className="detail-card asist-tarjeta">
-            <div className="asist-etiqueta">Nombre final del torrent (eMuwarez)</div>
+            <div className="asist-etiqueta">{t('Nombre final del torrent (eMuwarez)')}</div>
             {seasonDisplayTitle ? <div translate="no"><FitText min={11} text={seasonDisplayTitle} /></div> : <GeneratingHint />}
           </div>
 
-          <Pestanas nombre="Detalle de los capítulos" pestanas={pestanas} activa={pestana} onCambiar={elegirPestana}>
+          <Pestanas nombre={t('Detalle de los capítulos')} pestanas={pestanas} activa={pestana} onCambiar={elegirPestana}>
             {pestana === 'nomenclatura' && (
               <>
                 <p className="text-muted asist-t12 asist-mt-0 asist-mb-12">
-                  Se sube como un único pack de temporada. Si los capítulos difieren en códec de vídeo,
-                  resolución o source, se avisa y el nombre lleva el de más capítulos.
-                  Source y Tag solo cambian el nombre del pack: cada capítulo conserva su source y su grupo (sin
-                  grupo, va sin Tag). El Proveedor se aplica también a todos los capítulos.
+                  {t('Se sube como un único pack de temporada. Si los capítulos difieren en códec de vídeo, resolución o source, se avisa y el nombre lleva el de más capítulos. Source y Tag solo cambian el nombre del pack: cada capítulo conserva su source y su grupo (sin grupo, va sin Tag). El Proveedor se aplica también a todos los capítulos.')}
                 </p>
                 {seasonFieldBox}
                 {seasonDerivados}
@@ -267,11 +265,11 @@ export function PasoTemporada({ a }: { a: Asistente }) {
                 <div className="asist-fila-titulo-pestana">
                   <AvisoModoPistas plan={seasonRemux?.[0]?.plan} />
                 </div>
-                {seasonRemuxLoading && !seasonRemux && <TableLoadingSpinner label="Calculando las pistas de cada capítulo…" />}
+                {seasonRemuxLoading && !seasonRemux && <TableLoadingSpinner label={t('Calculando las pistas de cada capítulo…')} />}
                 {seasonRemuxError && !seasonRemuxLoading && (
                   <>
                     <p className="text-error asist-t12 asist-mt-0 asist-mb-10">✗ {seasonRemuxError}</p>
-                    <button className="btn btn-secondary btn-sm" type="button" onClick={loadSeasonRemux}>↻ Reintentar</button>
+                    <button className="btn btn-secondary btn-sm" type="button" onClick={loadSeasonRemux}>{t('↻ Reintentar')}</button>
                   </>
                 )}
                 {seasonRemux && seasonRemux.length > 0 && (() => {
@@ -288,11 +286,11 @@ export function PasoTemporada({ a }: { a: Asistente }) {
 
             {pestana === 'mediainfo' && (
               <>
-                {seasonMiLoading && !seasonMi && <TableLoadingSpinner label="Leyendo MediaInfo de cada capítulo…" />}
+                {seasonMiLoading && !seasonMi && <TableLoadingSpinner label={t('Leyendo MediaInfo de cada capítulo…')} />}
                 {seasonMiError && !seasonMiLoading && (
                   <>
                     <p className="text-error asist-t12 asist-mt-0 asist-mb-10">✗ {seasonMiError}</p>
-                    <button className="btn btn-secondary btn-sm" type="button" onClick={loadSeasonMi}>↻ Reintentar</button>
+                    <button className="btn btn-secondary btn-sm" type="button" onClick={loadSeasonMi}>{t('↻ Reintentar')}</button>
                   </>
                 )}
                 {seasonMi && seasonMi.length > 0 && (() => {
@@ -330,9 +328,9 @@ export function PasoTemporada({ a }: { a: Asistente }) {
       )}
 
       {showSeasonNamesCard && (
-        <Modal titulo="Nombre de todos los capítulos" onClose={() => setShowSeasonNamesCard(false)} className="modal-wide asist-modal-ancho">
+        <Modal titulo={t('Nombre de todos los capítulos')} onClose={() => setShowSeasonNamesCard(false)} className="modal-wide asist-modal-ancho">
           <div className="modal-body">
-            {seasonNamesLoading && !seasonNames && <TableLoadingSpinner label="Generando el nombre de cada capítulo…" />}
+            {seasonNamesLoading && !seasonNames && <TableLoadingSpinner label={t('Generando el nombre de cada capítulo…')} />}
             {seasonNames && seasonNames.length > 0 && (() => {
               const current = seasonNames.find(e => e.episode_id === seasonNamesEpisodeId) ?? seasonNames[0]
               return (
@@ -341,7 +339,7 @@ export function PasoTemporada({ a }: { a: Asistente }) {
                     <div className="asist-selector-fila">
                       <select
                         className="form-input form-select asist-select-auto"
-                        aria-label="Capítulo"
+                        aria-label={t('Capítulo')}
                         value={current.episode_id}
                         onChange={e => setSeasonNamesEpisodeId(Number(e.target.value))}
                       >
@@ -357,7 +355,7 @@ export function PasoTemporada({ a }: { a: Asistente }) {
                     <FitTextPair
                       min={11}
                       items={[
-                        { label: 'Nombre del torrent', text: current.torrent_name || '—', labelStyle },
+                        { label: t('Nombre del torrent'), text: current.torrent_name || '—', labelStyle },
                         { label: INTERNAL_TITLE_LABEL, text: current.internal_mkv_title || '—', labelStyle },
                       ]}
                     />

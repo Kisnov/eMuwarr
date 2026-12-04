@@ -6,6 +6,7 @@ import type { AporteRecomendacion, DashboardRecommendationItem } from '../api/da
 import type { DashboardSummaryResponse, UploadJob } from '../types/api'
 import { estadoCastellano } from './castellano'
 import { formatBytes, formatItemType, parseServerDate, timeAgo } from './format'
+import { locale, t } from '../i18n'
 
 const REC_GRUPO_PETICION = 1
 const REC_GRUPO_UNICO = 2
@@ -40,10 +41,10 @@ export function repartirRecomendaciones(items: DashboardRecommendationItem[]): R
 /** «Resolución 2160p», «Códec HEVC (−1,2 GB)», «Castellano»: lo que tu copia aporta, dicho en una frase corta. */
 export function textoDeAporte(a: AporteRecomendacion): string {
   switch (a.dim) {
-    case 'resolucion': return `Resolución ${a.detail}`
-    case 'source': return `Source ${a.detail}`
-    case 'codec': return `Códec ${a.detail}`
-    case 'idioma': return 'Castellano'
+    case 'resolucion': return t('Resolución {detail}', { detail: a.detail })
+    case 'source': return t('Source {detail}', { detail: a.detail })
+    case 'codec': return t('Códec {detail}', { detail: a.detail })
+    case 'idioma': return t('Castellano')
     default: return a.detail
   }
 }
@@ -51,7 +52,7 @@ export function textoDeAporte(a: AporteRecomendacion): string {
 /** «Película · 1080p WEB-DL · castellano · 6,0 GB»: lo que se sabe, sin rayas donde no se sabe. */
 export function lineaDeEspecificaciones(item: DashboardRecommendationItem): string {
   const castellano = {
-    ambos: 'castellano', audio: 'castellano (audio)', subs: 'castellano (subs)', no: '', desconocido: '',
+    ambos: t('castellano'), audio: t('castellano (audio)'), subs: t('castellano (subs)'), no: '', desconocido: '',
   }[estadoCastellano(item)]
   return [
     formatItemType(item.item_type),
@@ -90,7 +91,7 @@ export type AvisoHoy =
 // «hace 26 h» en vez de «hace 1 día» hasta los tres días: con una instancia apagada, un día más o menos importa.
 function hace(iso: string): string {
   const horas = (Date.now() - parseServerDate(iso).getTime()) / 3_600_000
-  return horas >= 24 && horas < 72 ? `hace ${Math.floor(horas)} h` : timeAgo(iso)
+  return horas >= 24 && horas < 72 ? t('hace {n} h', { n: Math.floor(horas) }) : timeAgo(iso)
 }
 
 const primeraLinea = (texto: string) => {
@@ -106,44 +107,49 @@ export function avisosDeAtencion(
 ): AvisoHoy[] {
   const avisos: AvisoHoy[] = [
     ...servicios.map((s): AvisoHoy => ({
-      tipo: 'servicio', clave: `servicio-${s.nombre}`, titulo: `${s.nombre} da error`, detalle: primeraLinea(s.error),
+      tipo: 'servicio', clave: `servicio-${s.nombre}`, titulo: t('{name} da error', { name: s.nombre }), detalle: primeraLinea(s.error),
     })),
     ...instancias.map((i): AvisoHoy => ({
       tipo: 'instancia', clave: `instancia-${i.id}`,
-      titulo: `${i.nombre} no responde`,
-      detalle: (i.ultima_sincronizacion ? `Biblioteca de ${hace(i.ultima_sincronizacion)}` : 'Biblioteca sin sincronizar')
-        + ' · se sincroniza sola al volver',
+      titulo: t('{name} no responde', { name: i.nombre }),
+      detalle: t('{estado} · se sincroniza sola al volver', {
+        estado: i.ultima_sincronizacion ? t('Biblioteca de {time}', { time: hace(i.ultima_sincronizacion) }) : t('Biblioteca sin sincronizar'),
+      }),
     })),
   ]
   for (const j of fallidas.slice(0, FALLIDAS_MAX)) {
     avisos.push({
       tipo: 'subida', clave: `subida-${j.id}`, jobId: j.id!,
-      titulo: `Subida fallida${j.tracker && j.tracker !== 'emu' ? ` a ${j.tracker_nombre}` : ''} · ${j.title ?? `#${j.id}`}`,
-      detalle: primeraLinea(j.error_message ?? '') || 'Sin motivo guardado',
+      titulo: j.tracker && j.tracker !== 'emu'
+        ? t('Subida fallida a {tracker} · {title}', { tracker: j.tracker_nombre ?? '', title: j.title ?? `#${j.id}` })
+        : t('Subida fallida · {title}', { title: j.title ?? `#${j.id}` }),
+      detalle: primeraLinea(j.error_message ?? '') || t('Sin motivo guardado'),
     })
   }
   if (fallidas.length > FALLIDAS_MAX) {
     const resto = fallidas.length - FALLIDAS_MAX
-    avisos.push({ tipo: 'mas', clave: 'mas', titulo: `y ${resto} ${resto === 1 ? 'subida fallida más' : 'subidas fallidas más'}`, detalle: null })
+    avisos.push({ tipo: 'mas', clave: 'mas', titulo: resto === 1 ? t('y {n} subida fallida más', { n: resto }) : t('y {n} subidas fallidas más', { n: resto }), detalle: null })
   }
   if (versionNueva) {
-    avisos.push({ tipo: 'version', clave: 'version', titulo: `Versión nueva ${versionNueva} publicada`, detalle: null })
+    avisos.push({ tipo: 'version', clave: 'version', titulo: t('Versión nueva {version} publicada', { version: versionNueva }), detalle: null })
   }
   return avisos
 }
 
-const hora = (d: Date) => d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
+const hora = (d: Date) => d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
 
 /** «Última sincronización hace 12 min · próxima a las 11:25». */
 export function lineaSincronizacion(ultima: string | null, proxima: string | null, ahora = new Date()): string {
-  const partes = [ultima ? `Última sincronización ${timeAgo(ultima)}` : 'Aún no se ha sincronizado']
+  const partes = [ultima ? t('Última sincronización {time}', { time: timeAgo(ultima) }) : t('Aún no se ha sincronizado')]
   if (proxima) {
     const cuando = parseServerDate(proxima)
     const manana = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() + 1)
-    if (cuando <= ahora) partes.push('próxima en breve')
-    else if (cuando.toDateString() === ahora.toDateString()) partes.push(`próxima a las ${hora(cuando)}`)
-    else if (cuando.toDateString() === manana.toDateString()) partes.push(`próxima mañana a las ${hora(cuando)}`)
-    else partes.push(`próxima el ${cuando.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' })} a las ${hora(cuando)}`)
+    if (cuando <= ahora) partes.push(t('próxima en breve'))
+    else if (cuando.toDateString() === ahora.toDateString()) partes.push(t('próxima a las {time}', { time: hora(cuando) }))
+    else if (cuando.toDateString() === manana.toDateString()) partes.push(t('próxima mañana a las {time}', { time: hora(cuando) }))
+    else partes.push(t('próxima el {date} a las {time}', {
+      date: cuando.toLocaleDateString(locale(), { day: '2-digit', month: '2-digit' }), time: hora(cuando),
+    }))
   }
   return partes.join(' · ')
 }

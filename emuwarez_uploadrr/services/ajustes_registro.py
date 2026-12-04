@@ -24,6 +24,7 @@ from typing import Any, Optional
 from urllib.parse import urlsplit
 
 from .mkv_remux import MODO_PISTAS_POR_DEFECTO, MODOS_PISTAS
+from .trackers import EMU, TRACKERS
 from .uploadrr_contract import DEFAULT_TIMEOUT_SECONDS, RUNTIME_EMU, RUNTIME_GENERIC
 
 BOOL = "bool"
@@ -58,6 +59,9 @@ class Ajuste:
     campo_estado: str = ""
     enmascara: bool = True
     borrable: bool = False
+    # The API key of another tracker (its id): the API lists them in `other_trackers` / `tracker_api_keys` instead of
+    # a field each.
+    tracker: str = ""
     # Texto del error cuando un PUT trae un valor que no vale. {valor} y
     # {opciones} se sustituyen. Vacío: el genérico de `error_de`.
     mensaje: str = ""
@@ -79,6 +83,9 @@ AVISO_LOTE_POR_SUBIDA = "por_subida"
 AVISO_LOTE_POR_LOTE = "por_lote"
 MODOS_AVISO_LOTE = (AVISO_LOTE_POR_SUBIDA, AVISO_LOTE_POR_LOTE)
 
+# Interface languages; Spanish is the default. Copy in frontend/src/i18n/index.ts.
+UI_LANGUAGES = ("es", "en")
+
 
 _REGISTRO: tuple[Ajuste, ...] = (
     # Subida
@@ -96,9 +103,10 @@ _REGISTRO: tuple[Ajuste, ...] = (
     # antes de guardar, y eso lo sigue haciendo el endpoint.
     Ajuste("tmdb_api_key", "tmdb.api_key", SECRET, campo_estado="tmdb_api_key"),
     Ajuste("emu_api_key", "emu.api_key", SECRET, campo_estado="emu_api_key"),
-    # Otros trackers (fase B): opcionales, se pueden quitar y no se validan al guardar.
-    Ajuste("nobs_api_key", "nobs.api_key", SECRET, campo_estado="nobs_api_key", borrable=True),
-    Ajuste("mnv_api_key", "mnv.api_key", SECRET, campo_estado="mnv_api_key", borrable=True),
+    # Otros trackers (fase B): opcionales, se pueden quitar y no se validan al guardar. One per tracker in
+    # services/trackers.py.
+    *(Ajuste(f"{t.id}_api_key", t.clave("api_key"), SECRET, campo_estado=f"{t.id}_api_key", borrable=True,
+             tracker=t.id) for t in TRACKERS.values() if t is not EMU),
     # qBittorrent
     Ajuste("qbit_url", "qbit.url", STR),
     Ajuste("qbit_tag", "qbit.tag", STR),
@@ -140,6 +148,7 @@ _REGISTRO: tuple[Ajuste, ...] = (
     Ajuste("remux_track_mode", "remux.track_mode", CHOICE, MODO_PISTAS_POR_DEFECTO, opciones=MODOS_PISTAS),
     Ajuste("remux_no_reflink_copies", "remux.no_reflink_copies", BOOL, False),
     Ajuste("recent_activity_limit", "dashboard.recent_activity_limit", INT, 100, opciones=RECENT_ACTIVITY_CHOICES),
+    Ajuste("ui_language", "ui.language", CHOICE, "es", opciones=UI_LANGUAGES),
 )
 
 AJUSTES: dict[str, Ajuste] = {a.campo: a for a in _REGISTRO}

@@ -1,3 +1,5 @@
+import { t } from '../../i18n'
+
 /**
  * La casilla para marcar un elemento para «Subir por lotes»: en Biblioteca, en la fila de la lista y en las
  * tarjetas de póster; en el Panel, en las filas de «Listo para subir»; en Peticiones, en la celda Título de las que
@@ -18,7 +20,7 @@ export function CasillaLote<T extends { title: string | null }>({
   className?: string
 }) {
   const apagada = !seleccionado && (bloqueada || !!motivo)
-  const explicacion = seleccionado ? undefined : motivo ? `No se puede subir: ${motivo}` : bloqueada ? 'El lote ya está lleno' : undefined
+  const explicacion = seleccionado ? undefined : motivo ? t('No se puede subir: {motivo}', { motivo }) : bloqueada ? t('El lote ya está lleno') : undefined
   return (
     <label
       className={className ? `checkbox-label lote-casilla ${className}` : 'checkbox-label lote-casilla'}
@@ -32,7 +34,7 @@ export function CasillaLote<T extends { title: string | null }>({
         disabled={apagada}
         onChange={() => onAlternar(item)}
         aria-description={explicacion}
-        aria-label={`Seleccionar «${titulo ?? item.title ?? ''}»`}
+        aria-label={t('Seleccionar «{title}»', { title: titulo ?? item.title ?? '' })}
       />
     </label>
   )

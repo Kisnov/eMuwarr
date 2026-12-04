@@ -2,8 +2,9 @@ import { testTrackerConnection } from '../../../api/integrationTests'
 import { usePrueba } from '../../../hooks/usePrueba'
 import { Campo, EstadoSecreto, ResultadoPrueba } from '../Campo'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
-import { alternar, OTROS_TRACKERS, type ConfigForm } from './useConfigForm'
+import { alternar, type ConfigForm } from './useConfigForm'
 import { LogoTracker } from '../../../components/LogoTracker'
+import { t } from '../../../i18n'
 
 // Las claves de los otros trackers (fase B del plan multitracker). Opcionales: sin clave no se sube a ese tracker.
 // No se prueban al guardar; «Probar conexión» prueba la escrita sin guardarla (o la guardada, si no hay otra).
@@ -23,8 +24,8 @@ function ClaveTracker({ id, nombre, configurado, enmascarado, valor, setValor, q
   return (
     <>
       <Campo
-        etiqueta={`API key de ${nombre}`}
-        nota={configurado ? 'dejar vacío para mantener la actual' : undefined}
+        etiqueta={t('API key de {name}', { name: nombre })}
+        nota={configurado ? t('dejar vacío para mantener la actual') : undefined}
         ayuda={<EstadoSecreto configurado={configurado} enmascarado={enmascarado} />}
       >
         {c => (
@@ -35,12 +36,12 @@ function ClaveTracker({ id, nombre, configurado, enmascarado, valor, setValor, q
               className="form-input"
               value={valor}
               onChange={e => { setValor(e.target.value); setQuitar(() => false) }}
-              placeholder={quitar ? 'Se quitará al guardar' : `API key de ${nombre}`}
+              placeholder={quitar ? t('Se quitará al guardar') : t('API key de {name}', { name: nombre })}
               autoComplete="new-password"
             />
             {configurado && !valor && (
               <button type="button" className="btn btn-secondary btn-sm aj-self-start" onClick={() => setQuitar(q => !q)}>
-                {quitar ? 'No quitarla' : 'Quitar la clave'}
+                {quitar ? t('No quitarla') : t('Quitar la clave')}
               </button>
             )}
           </>
@@ -49,7 +50,7 @@ function ClaveTracker({ id, nombre, configurado, enmascarado, valor, setValor, q
       <div className="aj-acciones">
         <button className="btn btn-secondary btn-sm" onClick={() => prueba.probar(() => testTrackerConnection(id, clave || undefined))}
           disabled={prueba.probando || (!clave && !configurado)} type="button">
-          {prueba.probando ? 'Probando…' : 'Probar conexión'}
+          {prueba.probando ? t('Probando…') : t('Probar conexión')}
         </button>
         <ResultadoPrueba resultado={prueba.resultado} />
       </div>
@@ -61,29 +62,29 @@ function ClaveTracker({ id, nombre, configurado, enmascarado, valor, setValor, q
 function MarcasTracker({ id, nombre, form }: { id: string; nombre: string; form: ConfigForm }) {
   const { tags, gruposPR, gruposAnon, marcasTrackers, setMarcasTrackers } = form
   const marcas = marcasTrackers[id] ?? null
-  const poner = (m: typeof marcas) => setMarcasTrackers(t => ({ ...t, [id]: m }))
+  const poner = (m: typeof marcas) => setMarcasTrackers(prev => ({ ...prev, [id]: m }))
   return (
     <div className="form-group aj-campo">
-      <span className="form-label aj-campo__etiqueta">Marcas de los grupos</span>
+      <span className="form-label aj-campo__etiqueta">{t('Marcas de los grupos')}</span>
       <label className="checkbox-label aj-fs-13">
         <input type="checkbox" checked={!marcas}
           onChange={e => poner(e.target.checked ? null : { personal_release: gruposPR, anonimos: gruposAnon })} />
-        Las mismas que en eMuwarez
+        {t('Las mismas que en eMuwarez')}
       </label>
       {marcas && (
-        <ul className="aj-grupos" aria-label={`Marcas de los grupos en ${nombre}`}>
-          {tags.map(t => (
-            <li key={t} className="aj-grupos__fila">
-              <span className="aj-grupos__nombre">{t}</span>
+        <ul className="aj-grupos" aria-label={t('Marcas de los grupos en {name}', { name: nombre })}>
+          {tags.map(tag => (
+            <li key={tag} className="aj-grupos__fila">
+              <span className="aj-grupos__nombre">{tag}</span>
               <label className="aj-grupos__marca">
-                <input type="checkbox" checked={marcas.personal_release.includes(t)}
-                  onChange={e => poner({ ...marcas, personal_release: alternar(marcas.personal_release, t, e.target.checked) })} />
-                Personal release
+                <input type="checkbox" checked={marcas.personal_release.includes(tag)}
+                  onChange={e => poner({ ...marcas, personal_release: alternar(marcas.personal_release, tag, e.target.checked) })} />
+                {t('Personal release')}
               </label>
               <label className="aj-grupos__marca">
-                <input type="checkbox" checked={marcas.anonimos.includes(t)}
-                  onChange={e => poner({ ...marcas, anonimos: alternar(marcas.anonimos, t, e.target.checked) })} />
-                Anónimo
+                <input type="checkbox" checked={marcas.anonimos.includes(tag)}
+                  onChange={e => poner({ ...marcas, anonimos: alternar(marcas.anonimos, tag, e.target.checked) })} />
+                {t('Anónimo')}
               </label>
             </li>
           ))}
@@ -94,25 +95,22 @@ function MarcasTracker({ id, nombre, form }: { id: string; nombre: string; form:
 }
 
 export function OtrosTrackersCard({ form }: { form: ConfigForm }) {
-  const {
-    settings, newNobsKey, setNewNobsKey, newMnvKey, setNewMnvKey, quitarNobs, setQuitarNobs, quitarMnv, setQuitarMnv,
-  } = form
-  const claves = {
-    nobs: { configurado: settings?.nobs_api_key_configured, enmascarado: settings?.nobs_api_key_masked, valor: newNobsKey,
-      setValor: setNewNobsKey, quitar: quitarNobs, setQuitar: setQuitarNobs },
-    mnv: { configurado: settings?.mnv_api_key_configured, enmascarado: settings?.mnv_api_key_masked, valor: newMnvKey,
-      setValor: setNewMnvKey, quitar: quitarMnv, setQuitar: setQuitarMnv },
-  }
+  const { settings, trackerKeys, setTrackerKeys, clearTrackerKeys, setClearTrackerKeys } = form
+  const others = settings?.other_trackers ?? []
+  const names = others.map(o => o.nombre)
+  const list = names.length > 1 ? t('{list} y {last}', { list: names.slice(0, -1).join(', '), last: names[names.length - 1] }) : names[0] ?? t('otros trackers')
   return (
     <div className="placeholder-card">
       <CabeceraTarjeta
-        titulo="Otros trackers"
-        descripcion="Para subir también a N.O.B.S y a Milnueve, con el mismo fichero que en eMuwarez. Con su clave puesta, el Resumen del asistente y el de «Subir por lotes» dejan elegirlos (una subida por tracker)."
+        titulo={t('Otros trackers')}
+        descripcion={t('Para subir también a {trackers}, con el mismo fichero que en eMuwarez. Con su clave puesta, el Resumen del asistente y el de «Subir por lotes» dejan elegirlos (una subida por tracker).', { trackers: list })}
       />
-      {OTROS_TRACKERS.map(({ id, nombre }) => (
+      {others.map(({ id, nombre, configured, masked }) => (
         <fieldset key={id} className="aj-grupo-eventos">
           <legend className="aj-titulo-grupo"><LogoTracker tracker={id} nombre={nombre} size={18} conNombre /></legend>
-          <ClaveTracker id={id} nombre={nombre} {...claves[id]} />
+          <ClaveTracker id={id} nombre={nombre} configurado={configured} enmascarado={masked}
+            valor={trackerKeys[id] ?? ''} setValor={v => setTrackerKeys(k => ({ ...k, [id]: v }))}
+            quitar={!!clearTrackerKeys[id]} setQuitar={f => setClearTrackerKeys(q => ({ ...q, [id]: f(!!q[id]) }))} />
           <MarcasTracker id={id} nombre={nombre} form={form} />
         </fieldset>
       ))}

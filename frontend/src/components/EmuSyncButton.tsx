@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useSync } from '../context/SyncContext'
 import { Tooltip } from './Tooltip'
 import { Modal } from './Modal'
+import { t } from '../i18n'
 
 function fmtWait(seconds: number): string {
   const m = Math.ceil(seconds / 60)
@@ -19,7 +20,7 @@ function fmtWait(seconds: number): string {
 //    deleted on the tracker (the incremental pass can't detect deletions).
 // Backed by the global SyncContext, so it stays disabled while a sync runs on
 // any tab. Used in the Dashboard and the Biblioteca header.
-export function EmuSyncButton({ label = 'Sincronizar eMuwarez' }: { label?: string }) {
+export function EmuSyncButton({ label = t('Sincronizar eMuwarez') }: { label?: string }) {
   const { catalogSyncing, catalogStatus, startCatalogSync, isAnySyncing } = useSync()
   const [open, setOpen] = useState(false)
 
@@ -30,32 +31,32 @@ export function EmuSyncButton({ label = 'Sincronizar eMuwarez' }: { label?: stri
 
   return (
     <>
-      <Tooltip content="Sincroniza el catálogo de eMuwarez para comparar con tu biblioteca (elige rápido o completo).">
+      <Tooltip content={t('Sincroniza el catálogo de eMuwarez para comparar con tu biblioteca (elige rápido o completo).')}>
         {/* Sincronizar no es lo que se viene a hacer en Biblioteca: secundario, y el brillo solo mientras trabaja. */}
         <button className={`btn btn-sm ${catalogSyncing ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setOpen(true)} disabled={isAnySyncing}>
           {catalogSyncing
-            ? <><span className="spinner emusync-spinner" /> Comparando…</>
+            ? <><span className="spinner emusync-spinner" /> {t('Comparando…')}</>
             : `↻ ${label}`}
         </button>
       </Tooltip>
 
       {open && (
-        <Modal titulo="Sincronizar eMuwarez" onClose={() => setOpen(false)} className="emusync-modal">
+        <Modal titulo={t('Sincronizar eMuwarez')} onClose={() => setOpen(false)} className="emusync-modal">
           <div className="modal-body emusync-cuerpo">
             <SyncOption
               icon="↻"
-              title="Solo nuevos"
-              desc="Trae solo los torrents subidos a eMuwarez desde la última vez. Rápido."
-              cadence="1 vez/hora"
+              title={t('Solo nuevos')}
+              desc={t('Trae solo los torrents subidos a eMuwarez desde la última vez. Rápido.')}
+              cadence={t('1 vez/hora')}
               wait={incWait}
               blocked={isAnySyncing}
               onClick={() => pick('incremental')}
             />
             <SyncOption
               icon="⇅"
-              title="Completo"
-              desc="Re-descarga todo el catálogo y quita los torrents borrados del tracker. Lento (varios minutos)."
-              cadence="1 vez/día"
+              title={t('Completo')}
+              desc={t('Re-descarga todo el catálogo y quita los torrents borrados del tracker. Lento (varios minutos).')}
+              cadence={t('1 vez/día')}
               wait={fullWait}
               blocked={isAnySyncing}
               onClick={() => pick('full')}
@@ -81,7 +82,7 @@ function SyncOption({ icon, title, desc, cadence, wait, blocked: externallyBlock
       <div className="emusync-opcion-cabecera">
         <span className="emusync-opcion-titulo">{icon} {title}</span>
         <span className="emusync-opcion-cadencia">
-          {wait > 0 ? `Disponible en ${fmtWait(wait)}` : blocked ? 'Otra sincronización en curso' : cadence}
+          {wait > 0 ? t('Disponible en {time}', { time: fmtWait(wait) }) : blocked ? t('Otra sincronización en curso') : cadence}
         </span>
       </div>
       <div className="emusync-opcion-desc">{desc}</div>

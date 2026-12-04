@@ -70,10 +70,10 @@ const AJUSTES: SettingsData = {
   tmdb_api_key_masked: 'tmdb****1234',
   emu_api_key_configured: true,
   emu_api_key_masked: 'emu****5678',
-  nobs_api_key_configured: true,
-  nobs_api_key_masked: 'nobs…1234',
-  mnv_api_key_configured: false,
-  mnv_api_key_masked: null,
+  other_trackers: [
+    { id: 'nobs', nombre: 'N.O.B.S', url: 'https://nobs.rawsmoke.net', configured: true, masked: 'nobs…1234' },
+    { id: 'mnv', nombre: 'Milnueve', url: 'https://tracker.milnueve.cc', configured: false, masked: null },
+  ],
   marcas_por_tracker: { nobs: null, mnv: { personal_release: ['OTRO'], anonimos: [] } },
   emu_username: 'gabriel',
   uploadrr_path: null,
@@ -97,6 +97,7 @@ const AJUSTES: SettingsData = {
   series_ignore_specials: true,
   sincronizar_al_volver_instancia: true,
   recent_activity_limit: 100,
+  ui_language: 'es',
   upload_max_concurrent: 1,
   path_mappings: [],
 }
@@ -243,7 +244,7 @@ describe('Configuración: pestaña de ajustes', () => {
       upload_max_concurrent: 1,
     })
     // sin escribir una clave nueva no viaja ninguna
-    for (const k of ['tmdb_api_key', 'emu_api_key', 'nobs_api_key', 'mnv_api_key', 'qbit_password', 'qbit_qui_proxy_url', 'clear']) {
+    for (const k of ['tmdb_api_key', 'emu_api_key', 'tracker_api_keys', 'qbit_password', 'qbit_qui_proxy_url', 'clear']) {
       expect(payload).not.toHaveProperty(k)
     }
     expect(texto()).toContain('✓ Configuración guardada')
@@ -285,11 +286,20 @@ describe('Configuración: pestaña de ajustes', () => {
     expect(hayCambios()).toBe(true)
     await pulsar(boton('Guardar'))
     const payload = vi.mocked(updateSettings).mock.calls[0][0]
-    expect(payload.nobs_api_key).toBe('nobs-nueva')
-    expect(payload).not.toHaveProperty('mnv_api_key')
+    expect(payload.tracker_api_keys).toEqual({ nobs: 'nobs-nueva' })
     expect(payload).not.toHaveProperty('clear')
     expect(porPlaceholder('API key de N.O.B.S').value).toBe('')
     expect(hayCambios()).toBe(false)
+  })
+
+  it('a tracker the server adds gets its key field and travels by its id', async () => {
+    vi.mocked(fetchSettings).mockResolvedValue({ ...structuredClone(AJUSTES), other_trackers: [...AJUSTES.other_trackers,
+      { id: 'lt', nombre: 'Lat-Team', url: 'https://lat-team.com', configured: false, masked: null }] } as SettingsData)
+    await montar()
+    expect(texto()).toContain('Para subir también a N.O.B.S, Milnueve y Lat-Team')
+    await escribir(porPlaceholder('API key de Lat-Team'), 'clave-lt')
+    await pulsar(boton('Guardar'))
+    expect(vi.mocked(updateSettings).mock.calls[0][0].tracker_api_keys).toEqual({ lt: 'clave-lt' })
   })
 
   it('las marcas de un tracker siguen a eMuwarez hasta marcarlas aparte', async () => {
@@ -317,7 +327,7 @@ describe('Configuración: pestaña de ajustes', () => {
     await pulsar(boton('Guardar'))
     const payload = vi.mocked(updateSettings).mock.calls[0][0]
     expect(payload.clear).toEqual(['nobs_api_key'])
-    expect(payload).not.toHaveProperty('nobs_api_key')
+    expect(payload).not.toHaveProperty('tracker_api_keys')
   })
 
   it('una URL de qBittorrent inválida no se guarda', async () => {
@@ -433,7 +443,8 @@ describe('Configuración: pestaña de ajustes', () => {
     await pulsar([...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')[3])
     expect(texto()).toContain('Lectura correcta')
     vi.mocked(updateSettings).mockImplementationOnce(async p => ({
-      ...structuredClone(AJUSTES), ...p, clear: undefined, nobs_api_key_masked: 'nobs…9999',
+      ...structuredClone(AJUSTES), ...p, clear: undefined,
+      other_trackers: AJUSTES.other_trackers.map(t => (t.id === 'nobs' ? { ...t, masked: 'nobs…9999' } : t)),
     } as unknown as SettingsData))
     await escribir(porPlaceholder('API key de N.O.B.S'), 'otra')
     await pulsar(boton('Guardar'))
@@ -693,6 +704,15 @@ describe('Configuración: índice, buscador, barra de guardado y Avanzado', () =
     await escribir(campo('URL del WebUI'), 'http://qbit:8080')
     expect(cambios()).toBeUndefined()
     expect(() => boton('Guardar')).toThrow()
+  })
+
+  it('each tracker key counts as its own change', async () => {
+    await montar()
+    await escribir(porPlaceholder('API key de N.O.B.S'), 'a')
+    await escribir(porPlaceholder('API key de Milnueve'), 'b')
+    expect(cambios()).toBe('2 campos han cambiado')
+    await escribir(porPlaceholder('API key de Milnueve'), '')
+    expect(cambios()).toBe('1 campo ha cambiado')
   })
 
   it('guardar desde la barra envía el formulario y la barra desaparece; no hay un segundo botón en la cabecera', async () => {
