@@ -93,13 +93,13 @@ def test_the_group_is_the_one_the_upload_goes_out_with(conn, monkeypatch, tag, p
     assert reglas.permitido is permitido
 
 
-@pytest.mark.parametrize("fijada, pendiente, permitido", [
-    ({"release_tag": "RARBG"}, None, False), ({"release_tag": "MIOS"}, None, True), (None, "RARBG", False),
-    ({"release_tag": "RARBG"}, "MIOS", True)])
-def test_the_group_is_the_proposal_the_job_applies(conn, monkeypatch, fijada, pendiente, permitido):
-    """A retry's pinned proposal, not the latest (FLUX here); a batch's pending tag over both."""
+@pytest.mark.parametrize("reciente, fijada, pendiente, permitido", [
+    ("FLUX", {"release_tag": "RARBG"}, None, False), ("RARBG", {"release_tag": "FLUX"}, None, True),
+    ("FLUX", None, "RARBG", False), ("FLUX", {"release_tag": "RARBG"}, "MIOS", True), ("RARBG", None, None, False)])
+def test_the_group_is_the_proposal_the_job_applies(conn, monkeypatch, reciente, fijada, pendiente, permitido):
+    """A retry's pinned proposal, not the latest; a batch's pending tag over both."""
     from emuwarez_uploadrr.services import nomenclature
-    monkeypatch.setattr(nomenclature, "get_latest_nomenclature_proposal", lambda *_a, **_k: {"release_tag": "FLUX"})
+    monkeypatch.setattr(nomenclature, "get_latest_nomenclature_proposal", lambda *_a, **_k: {"release_tag": reciente})
     reglas = reglas_para_subir(conn, _movie(id=7), "strict", propuesta=fijada, tag=pendiente)
     assert reglas.permitido is permitido
 
