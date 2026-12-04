@@ -4,7 +4,7 @@ from .base import BaseImageHost
 
 
 class PIXHOST(BaseImageHost):
-    async def upload(self, client, image_path, title=None, adult=False):
+    async def upload(self, client, image_path, title=None):
         async with aiofiles.open(image_path, "rb") as f:
             data = await f.read()
 
@@ -25,7 +25,7 @@ class PIXHOST(BaseImageHost):
             }
         raise ValueError(f"pixhost upload failed: {result.get('error', 'Unknown error')}")
 
-    async def upload_batch(self, client, image_paths, title=None, adult=False):
+    async def upload_batch(self, client, image_paths, title=None):
         import asyncio
 
         from src.utils.console import log
@@ -34,7 +34,7 @@ class PIXHOST(BaseImageHost):
         results = []
         for i in range(0, len(image_paths), max_concurrent):
             batch = image_paths[i : i + max_concurrent]
-            tasks = [self.upload(client, path, title, adult) for path in batch]
+            tasks = [self.upload(client, path, title) for path in batch]
             for f in asyncio.as_completed(tasks):
                 try:
                     result = await f

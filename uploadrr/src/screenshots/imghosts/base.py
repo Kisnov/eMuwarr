@@ -11,12 +11,12 @@ class BaseImageHost(ABC):
         self.api_key_name = None
 
     @abstractmethod
-    async def upload(self, client, image_path, title=None, adult=False):
+    async def upload(self, client, image_path, title=None):
         """Upload an image and return a dict with img_url, raw_url, and web_url."""
         pass
 
     @abstractmethod
-    async def upload_batch(self, client, image_paths, title=None, adult=False):
+    async def upload_batch(self, client, image_paths, title=None):
         """Upload a batch of images and return a list of dicts with img_url, raw_url, and web_url."""
         pass
 

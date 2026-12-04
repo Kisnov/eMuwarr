@@ -446,7 +446,7 @@ class Clients:
         """Add torrent to qBittorrent with corrected tag application."""
         path_str = self._adjust_path(save_path, local_path, remote_path)
         if save_path.is_dir() and (
-            (meta.get("category") in {"Anime", "MOVIE", "TV", "XXX"} and len(meta.get("video_files", [])) > 1)
+            (meta.get("category") in {"Anime", "MOVIE", "TV"} and len(meta.get("video_files", [])) > 1)
             or meta.get("category") == "MUSIC"
             and len(meta.get("music_files", [])) > 1
             # Un torrent de carpeta cuya raíz ya es PATH (p. ej. un vídeo y un subtítulo) va en la carpeta de encima.
@@ -581,7 +581,7 @@ class Clients:
         """Add torrent to Transmission."""
         path_str = self._adjust_path(save_path, local_path, remote_path)
         if save_path.is_dir() and (
-            (meta.get("category") in {"Anime", "MOVIE", "TV", "XXX"} and len(meta.get("video_files", [])) > 1)
+            (meta.get("category") in {"Anime", "MOVIE", "TV"} and len(meta.get("video_files", [])) > 1)
             or meta.get("category") == "MUSIC"
         ):
             path_str = str(Path(path_str).parent)

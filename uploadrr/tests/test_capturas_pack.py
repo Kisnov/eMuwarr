@@ -53,7 +53,7 @@ def _generar(tmp_path, monkeypatch, per_episode, filelist):
         return [(f"{filename}-{n}.png", n) for n in range(num_screens)]
 
     monkeypatch.setattr(generador, "_generate_file", generar_falso)
-    resultado = asyncio.run(generador._generate_tv_pack_screenshots({"filelist": filelist}, "Serie", "u", 6, 0))
+    resultado = asyncio.run(generador._generate_tv_pack_screenshots({"filelist": filelist}, "Serie", "u", 6))
     return resultado, capturados
 
 
@@ -211,11 +211,11 @@ class _HostQueFalla:
     def __init__(self, error):
         self.error, self.intentos = error, 0
 
-    async def upload(self, client, path, title=None, adult=False):
+    async def upload(self, client, path, title=None):
         self.intentos += 1
         raise self.error
 
-    async def upload_batch(self, client, paths, title=None, adult=False):
+    async def upload_batch(self, client, paths, title=None):
         self.intentos += 1
         raise self.error
 

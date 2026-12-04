@@ -164,17 +164,10 @@ class Unit3d:
 
         await descgen.edit_desc(meta, self.tracker)
         # region_id = await common.unit3d_region_ids(meta.get("region")) # TODO TEST THIS
-        xanon = (
-            1
-            if (self.config["TRACKERS"][self.tracker].get("xanon", False) or self.config.get("ADULT", {}).get("always_anon", False))
-            and meta.get("xxx")
-            else 0
-        )
         anon = (
             1
             if (meta.get("anon", 0) or self.config["TRACKERS"][self.tracker].get("anon", False))
             or self.config["DEFAULT"].get("always_anon", False)
-            or xanon
             else 0
         )
         modq = 1 if meta.get("modq", False) or self.config["TRACKERS"][self.tracker].get("modq", False) else 0
@@ -203,13 +196,6 @@ class Unit3d:
                 name = result
         name = name or meta["name"]
 
-        performers = meta.get("porndb", {}).get("performers", "") or ""
-        tags = meta.get("porndb", {}).get("tags", "") or ""
-
-        if performers and tags:
-            adult_keywords = f"{performers}, {tags}"
-        else:
-            adult_keywords = performers or tags
         keywords = meta["keywords"]
 
         if meta["category"] in ["TV", "MOVIE"]:  # safety for now due to music/sports issue
@@ -234,7 +220,7 @@ class Unit3d:
             "anonymous": anon,
             "stream": meta["stream"],
             "sd": meta["sd"],
-            "keywords": keywords or adult_keywords,
+            "keywords": keywords or "",
             "personal_release": int(meta.get("personalrelease", False)),
             "internal": 0,
             "featured": 0,
