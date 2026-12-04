@@ -604,8 +604,9 @@ def _enqueue_one(conn: sqlite3.Connection, entry: dict, batch_id: str, seen: set
     if not checks.get("ready"):
         return _blocked(item_id, tracker_ids, _first_failure(checks))
     item = get_library_item(conn, item_id)
-    rules = {t: reglas_para_subir(conn, item, t, idiomas=entry.get("idiomas"), tag=entry.get("tag"))
-             for t in tracker_ids}
+    # The tag that will go out: a pack's from the wizard, a file's from its `campos` (saved below, only if not skipped).
+    tag = entry.get("tag") if kind == "season" else (entry.get("campos") or {}).get("tag")
+    rules = {t: reglas_para_subir(conn, item, t, idiomas=entry.get("idiomas"), tag=tag) for t in tracker_ids}
     accepting = [t for t in tracker_ids if rules[t].permitido] or tracker_ids[:1]
     if kind != "season":
         # El castellano de una película o un capítulo no se vuelve a mirar al correr el trabajo (solo los packs):
@@ -614,7 +615,8 @@ def _enqueue_one(conn: sqlite3.Connection, entry: dict, batch_id: str, seen: set
         # se escribe más abajo): el de la propuesta vigente puede ser otro.
         source = (entry.get("campos") or {}).get("source")
         content = run_upload_checks(conn, item_id, scope="content", tracker=accepting[0],
-                                    ajustes={"source": source} if source else None)
+                                    ajustes={**({"source": source} if source else {}),
+                                             **({"tag": tag} if tag is not None else {})} or None)
         if not content.get("ready"):
             return _blocked(item_id, tracker_ids, _first_failure(content))
     if trabajo_activo(conn, item_id):

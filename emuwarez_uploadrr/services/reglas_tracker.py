@@ -271,12 +271,14 @@ def es_anime(conn: sqlite3.Connection, item: dict) -> bool:
 
 
 def reglas_para_subir(conn: sqlite3.Connection, item: dict, tracker_id: str, *, overrides: dict | None = None,
-                      idiomas: dict | None = None, tag: str | None = None) -> Reglas:
+                      idiomas: dict | None = None, tag: str | None = None,
+                      propuesta: dict | None = None) -> Reglas:
     """`reglas_de` para una subida de verdad: dice si es anime, y una temporada se mira capítulo a capítulo
     (season_pack.reglas_del_pack), con la variante del pack entero. Con los idiomas elegidos en «Ver pistas»
-    (con_idiomas_elegidos; un pack, por posición en `idiomas`). `tag`: the one chosen for a pack in the wizard or a
-    batch (`season_overrides`), which its saved proposal doesn't have."""
-    propuesta = _propuesta(conn, item)
+    (con_idiomas_elegidos; un pack, por posición en `idiomas`). `propuesta`: the one the job will apply (a retry's pinned
+    proposal), instead of the latest. `tag`: one chosen but not saved yet (a pack's in the wizard or a batch, a file's
+    pending `campos` in a batch)."""
+    propuesta = propuesta if propuesta is not None else _propuesta(conn, item)
     if tag is not None:
         propuesta = {**propuesta, "release_tag": tag}
     if item.get("item_type") == "season":
