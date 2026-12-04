@@ -103,8 +103,8 @@ def _cerrar_lo_interrumpido() -> None:
     except Exception:
         log.warning("No se pudieron cerrar las tareas interrumpidas", exc_info=True)
     try:
-        from emuwarez_uploadrr.services.uploadrr_eventos import barrer_eventos
-        barrer_eventos()
+        from emuwarez_uploadrr.services.uploadrr_events import sweep_event_files
+        sweep_event_files()
     except Exception:
         log.warning("No se pudieron borrar los ficheros de eventos de subidas interrumpidas", exc_info=True)
 
@@ -179,8 +179,8 @@ async def _lifespan(app: FastAPI):
     # así existe antes de la primera subida en vez de aparecer a mitad, y la
     # comprobación del asistente puede probar el enlace sin crearla ella.
     try:
-        from emuwarez_uploadrr.services.carpeta_subida import asegurar_raiz
-        asegurar_raiz()
+        from emuwarez_uploadrr.services.upload_folder import ensure_root
+        ensure_root()
     except Exception:
         logging.getLogger("emuwarez.web").warning(
             "No se pudo preparar la carpeta de subidas", exc_info=True)

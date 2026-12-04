@@ -11,17 +11,17 @@ from typing import Any
 
 from ..database import get_json_state, set_json_state
 
-ESTADO = "estadisticas.objetivos"
+STATE_KEY = "estadisticas.objetivos"
 
 
-def leer(conn: sqlite3.Connection) -> dict[str, Any]:
-    guardado = get_json_state(conn, ESTADO) or {}
-    return {"fecha_alta": guardado.get("fecha_alta"), "objetivos": guardado.get("objetivos") or []}
+def read(conn: sqlite3.Connection) -> dict[str, Any]:
+    saved = get_json_state(conn, STATE_KEY) or {}
+    return {"fecha_alta": saved.get("fecha_alta"), "objetivos": saved.get("objetivos") or []}
 
 
-def guardar(conn: sqlite3.Connection, fecha_alta: str | None, objetivos: list[dict[str, Any]]) -> dict[str, Any]:
+def save(conn: sqlite3.Connection, join_date: str | None, goals: list[dict[str, Any]]) -> dict[str, Any]:
     """Guarda y devuelve lo que se ha escrito (no lo vuelve a leer: otra petición podría haber escrito entre medias)."""
-    datos = {"fecha_alta": fecha_alta, "objetivos": objetivos}
-    set_json_state(conn, ESTADO, datos)
+    data = {"fecha_alta": join_date, "objetivos": goals}
+    set_json_state(conn, STATE_KEY, data)
     conn.commit()
-    return datos
+    return data

@@ -9,19 +9,19 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.services import eventos
+from emuwarez_uploadrr.services import events
 
 
 @pytest.fixture(autouse=True)
 def _limpio():
-    eventos.olvidar_todos()
+    events.forget_all()
     yield
-    eventos.olvidar_todos()
+    events.forget_all()
 
 
 def _espiar(monkeypatch, modulo) -> list:
     avisos: list = []
-    monkeypatch.setattr(modulo, "publicar",
+    monkeypatch.setattr(modulo, "publish",
                         lambda tipo, datos=None: avisos.append((tipo, datos)) or 0)
     return avisos
 
@@ -222,6 +222,6 @@ def test_no_han_aparecido_sondeos_nuevos():
     assert not inesperados, (
         f"Sondeos nuevos sin declarar: {sorted(inesperados)}.\n"
         "Si de verdad hace falta preguntar cada pocos segundos, añádelo a "
-        "SONDEOS_ESPERADOS con el motivo. Si no, mira services/eventos.py: "
+        "SONDEOS_ESPERADOS con el motivo. Si no, mira services/events.py: "
         "seguramente el servidor pueda avisar."
     )

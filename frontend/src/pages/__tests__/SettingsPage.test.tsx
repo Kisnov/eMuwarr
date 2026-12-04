@@ -704,6 +704,15 @@ describe('Configuración: índice, buscador, barra de guardado y Avanzado', () =
     expect(() => boton('Guardar')).toThrow()
   })
 
+  it('each tracker key counts as its own change', async () => {
+    await montar()
+    await escribir(porPlaceholder('API key de N.O.B.S'), 'a')
+    await escribir(porPlaceholder('API key de Milnueve'), 'b')
+    expect(cambios()).toBe('2 campos han cambiado')
+    await escribir(porPlaceholder('API key de Milnueve'), '')
+    expect(cambios()).toBe('1 campo ha cambiado')
+  })
+
   it('guardar desde la barra envía el formulario y la barra desaparece; no hay un segundo botón en la cabecera', async () => {
     await montar()
     await escribir(campo('Tag'), 'Nuevo')

@@ -48,7 +48,7 @@ def _cargar_etiquetas(ruta: Path, nombre: str = "eMuwarez") -> Optional[dict[str
                 "tokens_de_tipo": {_token(t) for e in tabla["types"] for t in e.get("tokens", ())},
                 # Series categories: every token is a tv one (a category that also takes films is not one).
                 "series": {e["label"] for e in tabla["categories"]
-                           if "label" in e and e.get("tokens") and all(t.startswith("tv") for t in e["tokens"])}}
+                           if "label" in e and e.get("tokens") and all(t.lower().startswith("tv") for t in e["tokens"])}}
     except (OSError, ValueError, KeyError, TypeError) as exc:
         logger.warning("No se puede leer la tabla de ids de %s (%s): las peticiones llevarán el id, no el nombre",
                        nombre, exc)

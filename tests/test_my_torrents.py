@@ -11,8 +11,8 @@ import pytest
 from emuwarez_uploadrr.database import SCHEMA_VERSION, connect, db_path, get_state, init_db, set_state
 from emuwarez_uploadrr.integrations import emu
 from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.services import mis_torrents, scheduler
-from emuwarez_uploadrr.services.mis_torrents import resumen, sincronizar
+from emuwarez_uploadrr.services import my_torrents, scheduler
+from emuwarez_uploadrr.services.my_torrents import summary, sync
 from emuwarez_uploadrr.services.settings import set_setting
 from emuwarez_uploadrr.services.trackers import TRACKERS
 
@@ -48,11 +48,11 @@ def tracker(monkeypatch):
             raise estado["torrents"]
         return estado["torrents"]
 
-    monkeypatch.setattr(mis_torrents, "emu_fetch_all_torrents", leer)
+    monkeypatch.setattr(my_torrents, "emu_fetch_all_torrents", leer)
     return estado
 
 
-def test_esquema_57_trae_las_tablas(conn):
+def test_schema_57_has_the_tables(conn):
     assert get_state(conn, "schema_version") == str(SCHEMA_VERSION)
     for tabla in ("emu_mis_torrents", "emu_mis_torrents_dia"):
         assert conn.execute("SELECT name FROM sqlite_master WHERE name = ?", (tabla,)).fetchone()
@@ -63,7 +63,7 @@ def test_esquema_57_trae_las_tablas(conn):
     assert conn.execute("SELECT name FROM sqlite_master WHERE name = 'emu_mis_torrents'").fetchone()
 
 
-def test_el_filtro_por_usuario_va_en_la_url(monkeypatch):
+def test_user_filter_goes_in_the_url(monkeypatch):
     urls = []
     monkeypatch.setattr(emu, "request_json", lambda method, url, **kw: urls.append(url) or {"data": []})
     emu.emu_fetch_all_torrents("clave", uploader="Kisnov")
@@ -71,19 +71,19 @@ def test_el_filtro_por_usuario_va_en_la_url(monkeypatch):
     assert "uploader=Kisnov" in urls[0] and "uploader" not in urls[1]
 
 
-def test_un_torrent_repetido_entre_paginas_no_tumba_la_lectura(conn, tracker):
+def test_torrent_repeated_across_pages_does_not_break_reading(conn, tracker):
     """Una subida nueva mientras se pagina desplaza la lista y repite un id: la clave primaria abortaba todo."""
     tracker["torrents"] = [_torrent(1, 40), _torrent(2, 3), _torrent(1, 41)]
-    assert sincronizar(conn, AHORA)[0] == "completed"
+    assert sync(conn, AHORA)[0] == "completed"
     assert [tuple(f) for f in conn.execute("SELECT torrent_id, completados FROM emu_mis_torrents ORDER BY 1")] == [
         (1, 41), (2, 3)]
 
 
-def test_lee_por_tu_usuario_y_guarda_la_lista(conn, tracker):
+def test_reads_by_your_user_and_stores_the_list(conn, tracker):
     tracker["torrents"] = [_torrent(1, 40), _torrent(2, 3, seeders=0, freeleech="50%", double_upload=True)]
-    assert sincronizar(conn, AHORA) == ("completed", "2 subidas, 1 sin seeders")
+    assert sync(conn, AHORA) == ("completed", "2 subidas, 1 sin seeders")
     assert tracker["pedido"]["uploader"] == "Kisnov"
-    r = resumen(conn)
+    r = summary(conn)
     assert [t["torrent_id"] for t in r["torrents"]] == [1, 2]          # las más completadas primero
     assert r["torrents"][1]["freeleech"] == "50%" and r["torrents"][1]["doble_subida"] is True
     assert r["torrents"][0]["freeleech"] is None
@@ -92,64 +92,64 @@ def test_lee_por_tu_usuario_y_guarda_la_lista(conn, tracker):
     assert r["leido_at"] == AHORA.astimezone().isoformat(timespec="seconds")
 
 
-def test_lo_que_ya_no_sale_se_ha_borrado_del_tracker(conn, tracker):
+def test_what_no_longer_appears_was_deleted_from_tracker(conn, tracker):
     tracker["torrents"] = [_torrent(1, 40), _torrent(2, 3)]
-    sincronizar(conn, AHORA - timedelta(days=1))
+    sync(conn, AHORA - timedelta(days=1))
     tracker["torrents"] = [_torrent(1, 41)]
-    sincronizar(conn, AHORA)
-    assert [t["torrent_id"] for t in resumen(conn)["torrents"]] == [1]
+    sync(conn, AHORA)
+    assert [t["torrent_id"] for t in summary(conn)["torrents"]] == [1]
     assert conn.execute("SELECT COUNT(*) FROM emu_mis_torrents_dia WHERE torrent_id = 2").fetchone()[0] == 0
 
 
-def test_lo_completado_en_la_semana(conn, tracker):
+def test_completed_in_the_week(conn, tracker):
     tracker["torrents"] = [_torrent(1, 10), _torrent(2, 5)]
-    sincronizar(conn, AHORA - timedelta(days=7))
+    sync(conn, AHORA - timedelta(days=7))
     tracker["torrents"] = [_torrent(1, 15), _torrent(2, 5)]
-    sincronizar(conn, AHORA - timedelta(days=3))
+    sync(conn, AHORA - timedelta(days=3))
     tracker["torrents"] = [_torrent(1, 25), _torrent(2, 7), _torrent(3, 4, subido="2026-11-16T09:00:00Z"),
                            _torrent(4, 9)]
-    sincronizar(conn, AHORA)
-    por_id = {t["torrent_id"]: t["completados_semana"] for t in resumen(conn)["torrents"]}
+    sync(conn, AHORA)
+    por_id = {t["torrent_id"]: t["completados_semana"] for t in summary(conn)["torrents"]}
     # 1 y 2 contra la foto de hace 7 días; 3 se subió esta semana (cuenta entero); 4 no tiene foto de entonces.
     assert por_id == {1: 15, 2: 2, 3: 4, 4: None}
-    assert resumen(conn)["totales"]["completados_semana"] == 21
+    assert summary(conn)["totales"]["completados_semana"] == 21
 
 
-def test_la_foto_del_dia_se_sobrescribe_y_se_poda_la_antigua(conn, tracker):
+def test_daily_snapshot_is_overwritten_and_old_one_pruned(conn, tracker):
     tracker["torrents"] = [_torrent(1, 10)]
-    sincronizar(conn, AHORA - timedelta(days=mis_torrents.RETENCION_DIAS + 1))
-    sincronizar(conn, AHORA.replace(hour=6))
+    sync(conn, AHORA - timedelta(days=my_torrents.RETENTION_DAYS + 1))
+    sync(conn, AHORA.replace(hour=6))
     tracker["torrents"] = [_torrent(1, 12)]
-    sincronizar(conn, AHORA)
+    sync(conn, AHORA)
     filas = conn.execute("SELECT dia, completados FROM emu_mis_torrents_dia").fetchall()
     assert [tuple(f) for f in filas] == [(AHORA.strftime("%Y-%m-%d"), 12)]
 
 
 @pytest.mark.parametrize("ajuste, motivo", [("emu.api_key", "Sin API key"), ("emu.username", "usuario")])
-def test_sin_clave_o_sin_usuario_se_salta(conn, tracker, ajuste, motivo):
+def test_without_key_or_user_it_is_skipped(conn, tracker, ajuste, motivo):
     set_setting(conn, ajuste, "")
     conn.commit()
-    estado, resumen_ = sincronizar(conn, AHORA)
+    estado, resumen_ = sync(conn, AHORA)
     assert estado == "skipped" and motivo in resumen_
     assert tracker["pedido"] is None
 
 
-def test_con_una_subida_en_marcha_espera(conn, tracker, monkeypatch):
+def test_waits_while_an_upload_is_running(conn, tracker, monkeypatch):
     from emuwarez_uploadrr.services import emu_catalog
     monkeypatch.setattr(emu_catalog, "motivo_subida_en_marcha", lambda c: "Hay una subida en marcha")
-    assert sincronizar(conn, AHORA)[0] == "busy"
+    assert sync(conn, AHORA)[0] == "busy"
     assert tracker["pedido"] is None
 
 
-def test_un_fallo_de_emuwarez_no_toca_lo_guardado(conn, tracker):
+def test_emuwarez_failure_leaves_stored_data_alone(conn, tracker):
     tracker["torrents"] = [_torrent(1, 10)]
-    sincronizar(conn, AHORA - timedelta(days=1))
+    sync(conn, AHORA - timedelta(days=1))
     tracker["torrents"] = IntegrationError("sin red")
-    assert sincronizar(conn, AHORA) == ("failed", "sin red")
-    assert len(resumen(conn)["torrents"]) == 1
+    assert sync(conn, AHORA) == ("failed", "sin red")
+    assert len(summary(conn)["torrents"]) == 1
 
 
-def test_la_tarea_cada_seis_horas(conn, tracker):
+def test_task_runs_every_six_hours(conn, tracker):
     tarea = scheduler.get_scheduled_task(conn, scheduler.TASK_EMU_MIS_SUBIDAS)
     assert (tarea["interval_minutes"], tarea["min_interval_minutes"]) == (360, 180)
     tracker["torrents"] = [_torrent(1, 10)]
@@ -161,23 +161,23 @@ def test_endpoint(client, auth_headers, conn, tracker):
     vacio = client.get("/api/estadisticas/mis-subidas", headers=auth_headers).json()
     assert vacio["leido_at"] is None and vacio["torrents"] == [] and vacio["totales"]["subidas"] == 0
     tracker["torrents"] = [_torrent(1, 10)]
-    sincronizar(conn)
+    sync(conn)
     cuerpo = client.get("/api/estadisticas/mis-subidas", headers=auth_headers).json()
     assert cuerpo["torrents"][0]["nombre"] == "Torrent 1" and cuerpo["torrents"][0]["completados"] == 10
 
 
-def test_la_semana_se_cuenta_hasta_la_ultima_lectura_y_sin_fotos_mas_viejas(conn, tracker):
+def test_week_counts_up_to_last_reading_and_without_older_snapshots(conn, tracker):
     tracker["torrents"] = [_torrent(1, 10)]
-    sincronizar(conn, AHORA - timedelta(days=9))       # anterior al corte: no vale como base
+    sync(conn, AHORA - timedelta(days=9))       # before the cutoff: not valid as a baseline
     tracker["torrents"] = [_torrent(1, 30)]
-    sincronizar(conn, AHORA)
-    assert resumen(conn)["torrents"][0]["completados_semana"] is None
+    sync(conn, AHORA)
+    assert summary(conn)["torrents"][0]["completados_semana"] is None
     # Abrir Estadísticas otro día sin leer de nuevo no mueve el corte: va con la fecha de la lectura.
     conn.execute("INSERT INTO emu_mis_torrents_dia (dia, torrent_id, seeders, leechers, completados) "
                  "VALUES (?, 1, 5, 0, 12)",
                  ((AHORA - timedelta(days=7)).strftime("%Y-%m-%d"),))
     conn.commit()
-    assert resumen(conn)["torrents"][0]["completados_semana"] == 18
+    assert summary(conn)["torrents"][0]["completados_semana"] == 18
 
 
 @pytest.fixture
@@ -190,76 +190,76 @@ def madrid(monkeypatch):
     time.tzset()
 
 
-def test_una_subida_de_justo_despues_del_corte_cuenta_en_su_dia_local(conn, tracker, madrid):
+def test_upload_just_after_cutoff_counts_on_its_local_day(conn, tracker, madrid):
     corte = AHORA - timedelta(days=7)
     # Medianoche local del día siguiente al corte, escrita en UTC: su prefijo puede ser aún el día del corte.
     subido = (corte + timedelta(days=1)).replace(hour=0, minute=30).astimezone().astimezone(timezone.utc)
     tracker["torrents"] = [_torrent(1, 6, subido=subido.strftime("%Y-%m-%dT%H:%M:%S.000000Z"))]
-    sincronizar(conn, AHORA)
-    assert resumen(conn)["torrents"][0]["completados_semana"] == 6
+    sync(conn, AHORA)
+    assert summary(conn)["torrents"][0]["completados_semana"] == 6
 
 
-def test_al_llegar_al_tope_no_se_guarda_y_queda_la_lectura_anterior(conn, tracker):
+def test_hitting_the_cap_stores_nothing_and_keeps_previous_reading(conn, tracker):
     tracker["torrents"] = [_torrent(1, 10)]
-    sincronizar(conn, AHORA - timedelta(days=1))
-    tracker["torrents"] = [_torrent(i, 1) for i in range(1, mis_torrents.MAX_PAGINAS * mis_torrents.POR_PAGINA + 1)]
-    estado, texto = sincronizar(conn, AHORA)
+    sync(conn, AHORA - timedelta(days=1))
+    tracker["torrents"] = [_torrent(i, 1) for i in range(1, my_torrents.MAX_PAGES * my_torrents.PER_PAGE + 1)]
+    estado, texto = sync(conn, AHORA)
     assert estado == "failed" and "no se guarda" in texto
-    assert [t["torrent_id"] for t in resumen(conn)["torrents"]] == [1]
+    assert [t["torrent_id"] for t in summary(conn)["torrents"]] == [1]
 
 
-def test_si_falla_al_escribir_se_deshace_entera(conn, tracker, monkeypatch):
+def test_if_writing_fails_it_rolls_back_entirely(conn, tracker, monkeypatch):
     tracker["torrents"] = [_torrent(1, 10), _torrent(2, 5)]
-    sincronizar(conn, AHORA - timedelta(days=1))
+    sync(conn, AHORA - timedelta(days=1))
     tracker["torrents"] = [_torrent(3, 1)]
 
     def falla(*a, **k):
         raise sqlite3.OperationalError("disco lleno")
 
-    monkeypatch.setattr(mis_torrents, "set_json_state", falla)
-    estado, texto = sincronizar(conn, AHORA)
+    monkeypatch.setattr(my_torrents, "set_json_state", falla)
+    estado, texto = sync(conn, AHORA)
     assert estado == "failed" and "disco lleno" in texto  # el fallo de este tracker no corta a los demás
     conn.commit()   # lo que haría después el planificador: no debe confirmar nada a medias
-    assert [t["torrent_id"] for t in resumen(conn)["torrents"]] == [1, 2]
+    assert [t["torrent_id"] for t in summary(conn)["torrents"]] == [1, 2]
 
 
-def test_con_otra_lectura_en_marcha_espera(conn, tracker):
-    assert mis_torrents._LEYENDO.acquire(blocking=False)
+def test_waits_while_another_reading_is_running(conn, tracker):
+    assert my_torrents._READING.acquire(blocking=False)
     try:
-        assert sincronizar(conn, AHORA)[0] == "busy"
+        assert sync(conn, AHORA)[0] == "busy"
     finally:
-        mis_torrents._LEYENDO.release()
+        my_torrents._READING.release()
     assert tracker["pedido"] is None
 
 
-def test_la_lectura_de_otro_usuario_no_se_ensena(conn, tracker):
+def test_another_users_reading_is_not_shown(conn, tracker):
     tracker["torrents"] = [_torrent(1, 10)]
-    sincronizar(conn, AHORA)
+    sync(conn, AHORA)
     set_setting(conn, "emu.username", "Otro")
     conn.commit()
-    r = resumen(conn)
+    r = summary(conn)
     assert r["leido_at"] is None and r["torrents"] == [] and r["totales"]["subidas"] == 0
 
 
-def test_sin_cifra_de_seeders_no_cuenta_como_sin_seeders(conn, tracker):
+def test_missing_seeders_figure_does_not_count_as_no_seeders(conn, tracker):
     tracker["torrents"] = [_torrent(1, 10, seeders=None), _torrent(2, 3, seeders=0)]
-    assert sincronizar(conn, AHORA) == ("completed", "2 subidas, 1 sin seeders")
-    assert resumen(conn)["totales"]["sin_seeders"] == 1
+    assert sync(conn, AHORA) == ("completed", "2 subidas, 1 sin seeders")
+    assert summary(conn)["totales"]["sin_seeders"] == 1
 
 
-def test_una_pagina_sin_lista_no_es_el_final(monkeypatch):
+def test_page_without_list_is_not_the_end(monkeypatch):
     paginas = iter([{"data": [_torrent(i, 1) for i in range(100)]}, {"message": "Server Error"}])
     monkeypatch.setattr(emu, "request_json", lambda method, url, **kw: next(paginas))
     with pytest.raises(IntegrationError, match="página 2"):
         emu.emu_fetch_all_torrents("clave", uploader="Kisnov")
 
 
-def test_una_subida_del_mismo_dia_del_corte_sin_foto_cuenta_entera(conn, tracker):
+def test_upload_on_cutoff_day_without_snapshot_counts_whole(conn, tracker):
     corte = AHORA - timedelta(days=7)
     tracker["torrents"] = [_torrent(1, 4, subido=corte.replace(hour=12).astimezone(timezone.utc).strftime(
         "%Y-%m-%dT%H:%M:%S.000000Z"))]
-    sincronizar(conn, AHORA)
-    assert resumen(conn)["torrents"][0]["completados_semana"] == 4
+    sync(conn, AHORA)
+    assert summary(conn)["torrents"][0]["completados_semana"] == 4
 
 
 # --- Pendientes de moderación: lo que no sale en la lectura ----------------------------------------------------------
@@ -281,31 +281,31 @@ def _subida(torrent_id=18532, *, terminada="2026-11-19T10:22:17+00:00", estado="
     ({**_subida(), "result_torrent_id": None}, False),
     ({**_subida(), "finished_at": None}, False),
 ], ids=["pendiente", "aprobada", "despues-de-leer", "anonima", "fallida", "sin-id", "sin-fecha"])
-def test_pendiente_de_moderacion(subida, pendiente):
-    assert mis_torrents.pendiente_de_moderacion(subida, {"emu": (LEIDA, frozenset({18434}))}) is pendiente
+def test_pending_moderation(subida, pendiente):
+    assert my_torrents.pending_moderation(subida, {"emu": (LEIDA, frozenset({18434}))}) is pendiente
 
 
-def test_sin_lectura_nada_esta_pendiente():
-    assert mis_torrents.pendiente_de_moderacion(_subida(), {}) is False
+def test_without_reading_nothing_is_pending():
+    assert my_torrents.pending_moderation(_subida(), {}) is False
 
 
-def test_un_titulo_con_menos_a_no_la_hace_anonima():
+def test_title_with_minus_a_does_not_make_it_anonymous():
     comando = 'upload.py "/x/Peli -a 2020.mkv" -tk EMU -mt "Peli -a 2020"'
-    assert mis_torrents.pendiente_de_moderacion(_subida(comando=comando), {"emu": (LEIDA, frozenset())}) is True
+    assert my_torrents.pending_moderation(_subida(comando=comando), {"emu": (LEIDA, frozenset())}) is True
 
 
-def test_la_lectura_para_moderacion_es_la_de_tu_usuario(conn, tracker):
-    assert mis_torrents.lectura_para_moderacion(conn) == {}
+def test_moderation_reading_is_for_your_user(conn, tracker):
+    assert my_torrents.reading_for_moderation(conn) == {}
     tracker["torrents"] = [_torrent(18434, 3)]
-    sincronizar(conn, AHORA)
-    leido_at, ids = mis_torrents.lectura_para_moderacion(conn)["emu"]
+    sync(conn, AHORA)
+    leido_at, ids = my_torrents.reading_for_moderation(conn)["emu"]
     assert ids == {18434} and leido_at.tzinfo is not None
     set_setting(conn, "emu.username", "Otro")
     conn.commit()
-    assert mis_torrents.lectura_para_moderacion(conn) == {}
+    assert my_torrents.reading_for_moderation(conn) == {}
 
 
-def test_la_lista_de_subidas_marca_la_pendiente(client, auth_headers, conn, tracker):
+def test_upload_list_flags_the_pending_one(client, auth_headers, conn, tracker):
     tracker["torrents"] = [_torrent(18434, 3)]
     filas = []
     for torrent_id in (18434, 18532):
@@ -315,54 +315,54 @@ def test_la_lista_de_subidas_marca_la_pendiente(client, auth_headers, conn, trac
             (f"https://emu-warez.com/torrents/{torrent_id}", str(torrent_id), "2026-01-01T10:00:00+00:00"))
         filas.append(cur.lastrowid)
     conn.commit()
-    sincronizar(conn)
+    sync(conn)
     lista = {j["id"]: j["pendiente_moderacion"] for j in client.get("/api/uploads", headers=auth_headers).json()}
     assert lista == {filas[0]: False, filas[1]: True}
     assert client.get(f"/api/uploads/{filas[1]}", headers=auth_headers).json()["pendiente_moderacion"] is True
 
 
-def test_una_lectura_corta_frente_al_total_del_tracker_no_se_guarda(conn, tracker, monkeypatch):
+def test_reading_short_of_tracker_total_is_not_stored(conn, tracker, monkeypatch):
     tracker["torrents"] = [_torrent(i, 1) for i in range(1, 101)]
-    sincronizar(conn, AHORA - timedelta(days=1))
+    sync(conn, AHORA - timedelta(days=1))
 
     def cortada(api_key, base_url=None, **kwargs):
         kwargs["progress"](1, 4, 25, 100)  # el tracker dice 100 y solo han llegado 25
         return [_torrent(i, 1) for i in range(1, 26)]
 
-    monkeypatch.setattr(mis_torrents, "emu_fetch_all_torrents", cortada)
-    assert sincronizar(conn, AHORA) == ("failed", "La lectura está incompleta (25 de 100 subidas): se conserva la anterior")
-    assert resumen(conn)["totales"]["subidas"] == 100
+    monkeypatch.setattr(my_torrents, "emu_fetch_all_torrents", cortada)
+    assert sync(conn, AHORA) == ("failed", "La lectura está incompleta (25 de 100 subidas): se conserva la anterior")
+    assert summary(conn)["totales"]["subidas"] == 100
 
 
-def test_una_pagina_vacia_con_subidas_en_el_total_no_borra_la_lista(conn, tracker, monkeypatch):
+def test_empty_page_with_uploads_in_total_does_not_delete_the_list(conn, tracker, monkeypatch):
     tracker["torrents"] = [_torrent(i, 1) for i in range(1, 11)]
-    sincronizar(conn, AHORA - timedelta(days=1))
-    monkeypatch.setattr(mis_torrents, "emu_fetch_all_torrents", emu.emu_fetch_all_torrents)
+    sync(conn, AHORA - timedelta(days=1))
+    monkeypatch.setattr(my_torrents, "emu_fetch_all_torrents", emu.emu_fetch_all_torrents)
     monkeypatch.setattr(emu, "request_json", lambda method, url, **kw: {"data": [], "meta": {"total": 10}})
-    assert sincronizar(conn, AHORA)[0] == "failed"
-    assert resumen(conn)["totales"]["subidas"] == 10
+    assert sync(conn, AHORA)[0] == "failed"
+    assert summary(conn)["totales"]["subidas"] == 10
 
 
-def test_las_filas_que_no_se_pueden_guardar_no_cuentan_para_el_total(conn, tracker, monkeypatch):
+def test_rows_that_cannot_be_stored_do_not_count_toward_total(conn, tracker, monkeypatch):
     tracker["torrents"] = [_torrent(i, 1) for i in range(1, 101)]
-    sincronizar(conn, AHORA - timedelta(days=1))
+    sync(conn, AHORA - timedelta(days=1))
 
     def con_filas_rotas(api_key, base_url=None, **kwargs):
         kwargs["progress"](1, 1, 100, 100)
         return [_torrent(i, 1) for i in range(1, 81)] + [{"id": str(i), "attributes": {}} for i in range(81, 101)]
 
-    monkeypatch.setattr(mis_torrents, "emu_fetch_all_torrents", con_filas_rotas)
-    assert sincronizar(conn, AHORA) == ("failed", "La lectura está incompleta (80 de 100 subidas): se conserva la anterior")
-    assert resumen(conn)["totales"]["subidas"] == 100
+    monkeypatch.setattr(my_torrents, "emu_fetch_all_torrents", con_filas_rotas)
+    assert sync(conn, AHORA) == ("failed", "La lectura está incompleta (80 de 100 subidas): se conserva la anterior")
+    assert summary(conn)["totales"]["subidas"] == 100
 
 
-def test_una_subida_nueva_mientras_se_pagina_no_tumba_la_lectura(conn, tracker, monkeypatch):
+def test_new_upload_while_paging_does_not_break_reading(conn, tracker, monkeypatch):
     def con_una_de_mas(api_key, base_url=None, **kwargs):
         kwargs["progress"](2, 2, 40, 41)
         return [_torrent(i, 1) for i in range(1, 41)]
 
-    monkeypatch.setattr(mis_torrents, "emu_fetch_all_torrents", con_una_de_mas)
-    assert sincronizar(conn, AHORA)[0] == "completed"
+    monkeypatch.setattr(my_torrents, "emu_fetch_all_torrents", con_una_de_mas)
+    assert sync(conn, AHORA)[0] == "completed"
 
 
 # --- Varios trackers: cada uno con su clave, su URL y su cupo ----------------------------------------------------------
@@ -383,55 +383,55 @@ def varios(conn, monkeypatch):
             raise estado[kwargs["tracker"]]
         return estado[kwargs["tracker"]]
 
-    monkeypatch.setattr(mis_torrents, "emu_fetch_all_torrents", leer)
+    monkeypatch.setattr(my_torrents, "emu_fetch_all_torrents", leer)
     return estado
 
 
-def test_lee_cada_tracker_con_clave_con_lo_suyo(conn, varios):
-    assert sincronizar(conn, AHORA) == ("completed", "eMuwarez: 1 subidas, 0 sin seeders · N.O.B.S: 2 subidas, "
+def test_reads_each_tracker_with_a_key_with_its_own_data(conn, varios):
+    assert sync(conn, AHORA) == ("completed", "eMuwarez: 1 subidas, 0 sin seeders · N.O.B.S: 2 subidas, "
                                                      "1 sin seeders · Milnueve: 1 subidas, 0 sin seeders")
     assert varios["pedidos"] == [("clave", "https://emu-warez.com", "EMU", "Kisnov"),
                                  ("clave-nobs", "https://nobs.rawsmoke.net", "NOBS", "Kisnov"),
                                  ("clave-mnv", "https://tracker.milnueve.cc", "MNV", "Kisnov")]
-    nobs = resumen(conn, TRACKERS["nobs"])
+    nobs = summary(conn, TRACKERS["nobs"])
     assert nobs["url"] == "https://nobs.rawsmoke.net" and nobs["totales"]["subidas"] == 2
-    assert [f["torrent_id"] for f in resumen(conn)["torrents"]] == [1] and resumen(conn)["totales"]["completados"] == 10
+    assert [f["torrent_id"] for f in summary(conn)["torrents"]] == [1] and summary(conn)["totales"]["completados"] == 10
 
 
-def test_el_fallo_de_un_tracker_no_para_a_los_demas_ni_borra_lo_suyo(conn, varios):
-    sincronizar(conn, AHORA)
+def test_one_trackers_failure_does_not_stop_others_or_delete_its_data(conn, varios):
+    sync(conn, AHORA)
     varios["NOBS"] = IntegrationError("N.O.B.S no responde")
     varios["MNV"] = [_torrent(9, 5)]
-    estado, texto = sincronizar(conn, AHORA + timedelta(hours=6))
+    estado, texto = sync(conn, AHORA + timedelta(hours=6))
     assert estado == "failed" and "N.O.B.S: N.O.B.S no responde" in texto and "Milnueve: 1 subidas" in texto
-    assert resumen(conn, TRACKERS["nobs"])["totales"]["subidas"] == 2
-    assert resumen(conn, TRACKERS["mnv"])["torrents"][0]["completados"] == 5
+    assert summary(conn, TRACKERS["nobs"])["totales"]["subidas"] == 2
+    assert summary(conn, TRACKERS["mnv"])["torrents"][0]["completados"] == 5
 
 
-def test_una_respuesta_rara_de_un_tracker_no_deja_sin_leer_a_los_siguientes(conn, varios):
+def test_odd_response_from_a_tracker_does_not_leave_later_ones_unread(conn, varios):
     varios["NOBS"] = ["no es un torrent"]
-    estado, texto = sincronizar(conn, AHORA)
+    estado, texto = sync(conn, AHORA)
     assert estado == "failed" and "N.O.B.S: No se pudieron leer tus subidas: error inesperado" in texto
     assert "Milnueve: 1 subidas" in texto
-    assert resumen(conn, TRACKERS["mnv"])["totales"]["subidas"] == 1
+    assert summary(conn, TRACKERS["mnv"])["totales"]["subidas"] == 1
 
 
-def test_un_tracker_sin_usuario_se_salta(conn, varios):
+def test_tracker_without_user_is_skipped(conn, varios):
     set_setting(conn, "mnv.username", "")
     conn.commit()
-    estado, texto = sincronizar(conn, AHORA)
+    estado, texto = sync(conn, AHORA)
     assert estado == "completed" and "Milnueve: Aún no se sabe tu usuario de Milnueve" in texto
     assert [p[2] for p in varios["pedidos"]] == ["EMU", "NOBS"]
 
 
-def test_la_lectura_para_moderacion_es_por_tracker(conn, varios):
-    sincronizar(conn, AHORA)
-    lecturas = mis_torrents.lectura_para_moderacion(conn)
+def test_moderation_reading_is_per_tracker(conn, varios):
+    sync(conn, AHORA)
+    lecturas = my_torrents.reading_for_moderation(conn)
     assert {t: ids for t, (_, ids) in lecturas.items()} == {"emu": {1}, "nobs": {1, 2}, "mnv": {9}}
 
 
-def test_el_endpoint_da_las_de_cada_tracker(client, auth_headers, conn, varios):
-    sincronizar(conn)
+def test_endpoint_returns_each_trackers_own(client, auth_headers, conn, varios):
+    sync(conn)
     cuerpo = client.get("/api/estadisticas/mis-subidas?tracker=nobs", headers=auth_headers).json()
     assert cuerpo["url"] == "https://nobs.rawsmoke.net" and cuerpo["totales"]["subidas"] == 2
     assert client.get("/api/estadisticas/mis-subidas", headers=auth_headers).json()["url"] == "https://emu-warez.com"

@@ -29,7 +29,7 @@ from ..integrations import emu
 from ..integrations.base import IntegrationError, texto_de_error
 from .tasks import start_task, finish_task
 from .upload_states import ACTIVE_JOB_STATUSES
-from .eventos import EVENTO_SYNC_EMPEZADA, EVENTO_SYNC_TERMINADA, publicar
+from .events import EVENT_SYNC_STARTED, EVENT_SYNC_FINISHED, publish
 from .trackers import EMU, ENGLISH_RULES, TRACKERS, Tracker, tiene_clave
 from .settings import ajuste_de_tracker
 from .emu_format import format_hdr, has_castellano
@@ -978,7 +978,7 @@ def start_emu_sync_background(force: bool = False, mode: str = "incremental") ->
         conn.close()
     _set_progress(active=True, done=False, error=None, error_otros=None, phase="Iniciando…", torrents=0, items=0,
                   page=0, total_pages=None, eta_seconds=None)
-    publicar(EVENTO_SYNC_EMPEZADA, {"que": "catalogo"})
+    publish(EVENT_SYNC_STARTED, {"que": "catalogo"})
 
     def _run() -> None:
         c = connect(db_path())
@@ -1013,7 +1013,7 @@ def start_emu_sync_background(force: bool = False, mode: str = "incremental") ->
             # El aviso del final cuenta los torrents de eMuwarez, no los del último tracker.
             _set_progress(active=False, done=True, torrents=torrents_emu)
             # Aquí termina la sincronización del catálogo, salga bien o mal.
-            publicar(EVENTO_SYNC_TERMINADA, {"que": "catalogo"})
+            publish(EVENT_SYNC_FINISHED, {"que": "catalogo"})
 
     threading.Thread(target=_run, daemon=True).start()
     return {"status": "started"}
