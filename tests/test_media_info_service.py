@@ -478,3 +478,28 @@ def test_un_fichero_que_cambia_se_vuelve_a_leer(isolated_db, tmp_path, monkeypat
     f.write_bytes(b"xx")
     svc.build_mediainfo_report(str(f))
     assert len(leidos) == 2
+
+
+def _resolucion_del_informe(tmp_path, nombre: str, video: dict) -> str | None:
+    f = tmp_path / nombre
+    f.write_bytes(b"x" * 100)
+    info = {"media": {"track": [{"@type": "Video", "Format": "AVC", "Width": "1920", "Height": "1080", **video}]}}
+    with (
+        patch.object(svc, "mediainfo_available", return_value=True),
+        patch.object(svc, "source_engine_enabled", return_value=False),
+        patch.object(svc.media_probe, "run_mediainfo_json", return_value=info),
+    ):
+        return svc.build_mediainfo_report(str(f))["resolution"]
+
+
+def test_un_1080_entrelazado_es_1080i(tmp_path):
+    """Es lo que va en `-res`: con 1080p, un tracker que separa 1080i (InfinityHD) lo recibía como 1080p."""
+    assert _resolucion_del_informe(tmp_path, "Concierto.1080i.BluRay.mkv",
+                                   {"ScanType": "MBAFF", "FrameRate": "25.000"}) == "1080i"
+    assert _resolucion_del_informe(tmp_path, "Peli.1080p.BluRay.mkv", {"ScanType": "Progressive"}) == "1080p"
+
+
+def test_un_web_a_25_fps_marcado_como_entrelazado_sigue_siendo_1080p(tmp_path):
+    """El fallo conocido de MediaInfo que Uploadrr ya corrige (uploadrr/src/mediainfo.py::get_resolution)."""
+    assert _resolucion_del_informe(tmp_path, "Serie.S01E01.1080p.WEB-DL.mkv",
+                                   {"ScanType": "MBAFF", "FrameRate": "25.000"}) == "1080p"

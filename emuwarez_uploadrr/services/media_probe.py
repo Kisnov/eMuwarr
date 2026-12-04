@@ -76,14 +76,19 @@ def resolution_code(width: int, height: int) -> Optional[str]:
     return None
 
 
-def video_resolution_code(video: dict[str, Any]) -> Optional[str]:
-    """resolution_code de la pista de vídeo de MediaInfo."""
+def video_resolution_code(video: dict[str, Any], nombre: str = "") -> Optional[str]:
+    """resolution_code de la pista de vídeo de MediaInfo, con 1080i para un 1080 entrelazado (los trackers lo separan).
+    Un WEB a 25 fps marcado como entrelazado es un fallo conocido de MediaInfo: sigue siendo 1080p, como en Uploadrr."""
     def number(value: Any) -> int:
         match = re.search(r"\d+", str(value or "0"))
         return int(match.group()) if match else 0
 
-    return resolution_code(number(video.get("Width") or video.get("Stored_Width")),
-                           number(video.get("Height") or video.get("Stored_Height")))
+    codigo = resolution_code(number(video.get("Width") or video.get("Stored_Width")),
+                             number(video.get("Height") or video.get("Stored_Height")))
+    entrelazado = (video.get("ScanType") or "Progressive") != "Progressive"
+    if codigo == "1080p" and entrelazado and not (video.get("FrameRate") == "25.000" and "WEB" in nombre.upper()):
+        return "1080i"
+    return codigo
 
 
 def _detect_source_by_name(path: Path) -> Optional[str]:
