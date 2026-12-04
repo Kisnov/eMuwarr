@@ -15,8 +15,6 @@ def normalize_trackers(meta: Dict) -> List[str]:
     if isinstance(trackers, list):
         trackers = ",".join(trackers)
     trackers = [t.strip().upper() for t in trackers.split(",")]
-    if meta.get("manual", False):
-        trackers.insert(0, "MANUAL")
     return trackers
 
 
