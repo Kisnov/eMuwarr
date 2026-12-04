@@ -43,7 +43,7 @@ STEPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
 
 # Lo que Uploadrr va dando por hecho dentro del paso `subida`, en orden: (clave, nombre que ve el usuario).
 # `screenshots` y `torrent` los dice él con `Step done: <clave>`; `tracker` es su línea `Torrent URL:`. El nombre de
-# `tracker` es el de eMuwarez; el de una subida a otro tracker lo pone subpasos_de_subida.
+# `tracker` es el de eMuwarez; el de una subida a otro tracker lo pone upload_substeps.
 SUBSTEPS: tuple[tuple[str, str], ...] = (
     ("screenshots", "Capturas"),
     ("torrent", "Torrent"),

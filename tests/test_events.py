@@ -166,7 +166,7 @@ def test_still_served_with_a_single_process():
     llamada = re.search(r"uvicorn\.run\((.*?)\n    \)", fuente, re.S)
     assert llamada, "no encuentro la llamada a uvicorn.run en comandos/web.py"
     assert "workers" not in llamada.group(1), (
-        "comandos/web.py ahora arranca uvicorn con varios workers, y services/eventos.py "
+        "comandos/web.py ahora arranca uvicorn con varios workers, y services/events.py "
         "es un bus EN MEMORIA: los avisos publicados en un proceso no llegan a "
         "los clientes conectados a otro. Saca el bus fuera antes de esto."
     )

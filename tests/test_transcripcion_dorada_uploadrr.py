@@ -1,7 +1,7 @@
 """Transcripciones doradas: la salida real de una subida entera de Uploadrr, reproducida por los parsers de la app.
 
 Cada `tests/fixtures/golden_uploadrr/*.txt` es el stdout capturado de Uploadrr contra su tracker falso. Las líneas
-pasan por `parse_uploadrr_progress`, `subpaso_de_linea` y `classify_upload_result`, igual que en `upload_execution`.
+pasan por `parse_uploadrr_progress`, `substep_from_line` y `classify_upload_result`, igual que en `upload_execution`.
 Si Uploadrr cambia una línea, la copia dorada se regenera allí y este test dice qué patrón de la app deja de verla.
 """
 from __future__ import annotations

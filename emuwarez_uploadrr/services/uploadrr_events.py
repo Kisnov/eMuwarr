@@ -265,7 +265,7 @@ def for_tracker(text: str, name: str = EMU.nombre, tk: str = "") -> str:
 
 def failure_message(result: dict, name: str = EMU.nombre, tk: str = "") -> str:
     """El texto de un `resultado` con ok:false: el de su código y, si Uploadrr dio `detalle`, ese detalle.
-    `nombre` y `tk`: los del tracker de la subida (del_tracker)."""
+    `nombre` y `tk`: los del tracker de la subida (for_tracker)."""
     code = result.get("codigo")
     text = for_tracker(RESULT_MESSAGES.get(code) or f"Uploadrr terminó con el resultado «{code}»",
                        name, tk)
@@ -297,7 +297,7 @@ def duplicate_candidates(result: dict | None) -> list[dict] | None:
 def classify_with_events(state: EventState, returncode: int | None, name: str = EMU.nombre,
                          tk: str = "") -> dict:
     """El veredicto de una ejecución con eventos, con las claves de `classify_upload_result` más `torrent_subido` y
-    `duplicados` (candidatos_de_duplicado).
+    `duplicados` (duplicate_candidates).
 
     `resultado.ok` y el código de salida tienen que estar de acuerdo para que sea una subida buena; en cualquier
     otro caso es fallida y el mensaje dice cuál es el desacuerdo. `subido`, si llegó, se conserva siempre."""
