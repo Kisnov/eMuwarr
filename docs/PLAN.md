@@ -29,9 +29,9 @@ descripción y el cliente.
 - **Todo esto va en la rama `multitracker`**, no en `dev`: sus PR van contra ella, `dev` se fusiona en ella de vez en
   cuando (nunca rebase) y solo llega a `dev` cuando esté completo. Cada push construye `ghcr.io/kisnov/emuwarr:multitracker`
   para el NAS de Gabriel; `latest` y `dev` no cambian.
-- **No se borran los trackers que no son EMU de `uploadrr/src/trackers/`**: son la base de los adaptadores (allí ya
-  están SP seedpool, RF reelflix, DARK darkpeers, OE onlyencodes, LT lat-team, TTR torrenteros, YU yu-scene,
-  IHD infinityhd, RTF retroflix, TL TorrentLeech, HDT hd-torrents y `UNIT3D_TEMPLATE`).
+- **Los trackers heredados de `uploadrr/src/trackers/` se borran** (decidido el 04/12; sustituye a la decisión del 18/11):
+  desde #172 un UNIT3D nuevo es una fila, una tabla, una clase y un logo, y sus ids hay que leerlos de su formulario de
+  subida igualmente. Un tracker nuevo se añade desde cero; el código viejo queda en el historial de git.
 - **La base ya está en `dev`** (#25, #27, #33, #34): una sola tabla de ids, un solo cliente UNIT3D (`cliente_unit3d.py`),
   el limitador de llamadas compartido entre la app y Uploadrr, y un config de Uploadrr por subida.
 - **Por orden:**
