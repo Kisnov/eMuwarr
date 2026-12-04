@@ -17,7 +17,7 @@ import time
 import psutil
 
 from ..constants import CONFIG_DIR
-from . import carpeta_subida
+from . import upload_folder
 
 _cpu_name_cache: str | None = None
 
@@ -343,8 +343,8 @@ def _ruta_disco(conn) -> str:
     """Carpeta que mide el medidor de disco: la de subidas, donde van los
     enlaces, las copias y los remux, no la raíz del contenedor ni la biblioteca.
     Si todavía no existe, la ruta de siempre (la de la biblioteca)."""
-    if os.path.isdir(carpeta_subida.RAIZ_SUBIDAS):
-        return carpeta_subida.RAIZ_SUBIDAS
+    if os.path.isdir(upload_folder.RAIZ_SUBIDAS):
+        return upload_folder.RAIZ_SUBIDAS
     return _library_disk_path(conn)
 
 

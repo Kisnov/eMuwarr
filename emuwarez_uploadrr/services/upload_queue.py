@@ -215,7 +215,7 @@ def _insert_and_start_queued_job(
     `request_title`/`request_url` — la petición que cubre la subida, copiada
     tal cual estaba al encolar (ver _foto_de_la_peticion).
 
-    `lote_id` — la etiqueta del lote o tanda a la que pertenece (ver services/lotes.py); None si es suelta.
+    `lote_id` — la etiqueta del lote o tanda a la que pertenece (ver services/batches.py); None si es suelta.
 
     `anonimo`/`personal_release` — lo elegido a mano en el Resumen del asistente; None deja que lo decidan los
     grupos de Configuración cuando el trabajo quede listo (_marcar_lista).
@@ -223,7 +223,7 @@ def _insert_and_start_queued_job(
     `tracker` — el id del tracker (services/trackers.py) al que va: un trabajo por tracker. Uno en marcha del mismo
     contenido a OTRO tracker no lo impide: este espera a que acabe (_esperar_a_la_anterior) y reutiliza su preparación.
 
-    `copia_de_job_id` — «Subir también a…» (services/subir_tambien.py): la subida completada a otro tracker cuyo fichero
+    `copia_de_job_id` — «Subir también a…» (services/also_upload.py): la subida completada a otro tracker cuyo fichero
     y torrent reutiliza esta. Con él, la preparación no rehace nada: o es el mismo fichero, o falla (_paso_preparar).
 
     `descripcion` — la descripción propia (BBCode) escrita en el Resumen; Uploadrr la añade a la que genera.
@@ -571,7 +571,7 @@ def queue_copia_a_otro_tracker(conn, fuente: dict, tracker: str, *, lote_id: str
     """«Subir también a…»: encola la subida a `tracker` de lo que `fuente` (una subida completada a otro tracker) ya
     sembró, con su mismo fichero de la carpeta de subidas. Fija la propuesta de nombre y los ajustes del pack de
     `fuente` para que salga el mismo nombre; si aun así saliera otro, la preparación falla (_paso_preparar).
-    services/subir_tambien.py comprueba antes que se puede."""
+    services/also_upload.py comprueba antes que se puede."""
     item = row_to_dict(conn.execute("SELECT * FROM library_items WHERE id = ?",
                                     (fuente.get("library_item_id"),)).fetchone())
     if not item:
@@ -1153,7 +1153,7 @@ def _renombrar_si_esta_en_subidas(job_id: int, item_id: int, origen: str | None,
     """Renombra en su sitio un archivo que ya está en la carpeta de subidas (los de
     la biblioteca, nunca). Devuelve la ruta con la que seguir, o None si falló
     (el trabajo ya queda fallido)."""
-    from .carpeta_subida import ENLACES, abarca_la_biblioteca, dentro_de, en_carpeta_de_subidas
+    from .upload_folder import ENLACES, abarca_la_biblioteca, dentro_de, en_carpeta_de_subidas
     from .nomenclature import renombrar_en_subidas
     from .upload_execution import append_upload_log
     from .uploadrr_contract import get_allowed_roots
@@ -1220,7 +1220,7 @@ def _destino_sin_dueno(conn, destino: str, job_id: int, origenes: list[str]) -> 
 
 def _motivo_para_no_tocar(origen: str, conn) -> str | None:
     """None si se puede escribir en el original; si no, por qué no."""
-    from .carpeta_subida import motivo_para_no_editar
+    from .upload_folder import motivo_para_no_editar
     motivo = motivo_para_no_editar(origen, conn)
     if motivo:
         return motivo
@@ -1247,7 +1247,7 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
     Devuelve {metodo, original_editado, pistas (ordered_tracks o None), omitida}.
     Lanza NoSePudoPreparar si falla la edición de las pistas del original.
     """
-    from .carpeta_subida import NoSePudoPreparar, clonar, enlace_simple
+    from .upload_folder import NoSePudoPreparar, clonar, enlace_simple
     from .mkv_remux import (apply_remux, build_remux_plan, idiomas_elegidos, toca_el_fichero,
                             REMUX_CONFIRMATION_TOKEN)
     from .mkv_title import (apply_internal_title_update, preview_internal_title_update,
@@ -1692,7 +1692,7 @@ def _paso_preparar(t: _Trabajo) -> bool:
     un pack, además, torf nombra el torrent con la carpeta."""
     from .upload_execution import append_upload_log, update_phase_progress
     from .mkv_remux import modo_pistas, toca_el_fichero
-    from .carpeta_subida import ENLACES, RAIZ_SUBIDAS, preparar_carpeta_de_pack, preparar_fichero_suelto
+    from .upload_folder import ENLACES, RAIZ_SUBIDAS, preparar_carpeta_de_pack, preparar_fichero_suelto
     from .nomenclature import marcar_nombre_aplicado
 
     job_id, conn, ficheros, is_season = t.job_id, t.conn, t.ficheros, t.is_season

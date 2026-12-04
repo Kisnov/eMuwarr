@@ -12,8 +12,8 @@ def _carpeta_de_subidas_aislada(tmp_path, monkeypatch):
     uploads, que solo existe dentro del contenedor. Se apunta a un temporal
     para que los tests no dependan de eso — y sigan probando lo que importa,
     que es que el enlace se pueda hacer."""
-    from emuwarez_uploadrr.services import carpeta_subida
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", str(tmp_path / "uploads"))
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", str(tmp_path / "uploads"))
 
 
 @pytest.fixture
@@ -466,12 +466,12 @@ def test_un_pack_con_un_capitulo_en_otro_formato_no_se_sube(db_conn, tmp_path, m
 def test_un_enlace_simbolico_en_la_carpeta_de_subidas_avisa_sin_bloquear(db_conn, tmp_path, monkeypatch):
     """Carpeta de subidas en otro disco: el enlace sale simbólico y Uploadrr lo resuelve (nombre de la biblioteca)."""
     import os
-    from emuwarez_uploadrr.services import carpeta_subida
+    from emuwarez_uploadrr.services import upload_folder
 
     def simbolico(origen, destino):
         os.symlink(origen, destino)
         return "simbólico"
-    monkeypatch.setattr(carpeta_subida, "_enlazar", simbolico)
+    monkeypatch.setattr(upload_folder, "_enlazar", simbolico)
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 2048)
     iid = _movie_with_path(db_conn, str(f))
@@ -487,8 +487,8 @@ def test_un_enlace_simbolico_en_la_carpeta_de_subidas_avisa_sin_bloquear(db_conn
 
 def test_la_carpeta_de_subidas_que_abarca_la_biblioteca_bloquea(db_conn, tmp_path, monkeypatch):
     """Con UPLOADRR_UPLOADS_DIR igual a la ruta permitida, el original se tomaría por un enlace y se renombraría."""
-    from emuwarez_uploadrr.services import carpeta_subida, uploadrr_contract
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", str(tmp_path))
+    from emuwarez_uploadrr.services import upload_folder, uploadrr_contract
+    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", str(tmp_path))
     monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path)])
     (tmp_path / "media").mkdir()
     f = tmp_path / "media" / "movie.mkv"

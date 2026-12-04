@@ -10,7 +10,7 @@ import threading
 
 import pytest
 
-from emuwarez_uploadrr.services import lotes
+from emuwarez_uploadrr.services import batches
 from emuwarez_uploadrr.services import notification_center
 from emuwarez_uploadrr.services.upload_execution import (
     _notify_upload_completed,
@@ -105,7 +105,7 @@ def test_por_subida_cada_trabajo_del_lote_avisa_y_el_lote_no(db_conn):
     _terminar(db_conn, b, "failed")
 
     assert [n["event_type"] for n in _avisos(db_conn)] == ["upload_completed", "upload_failed"]
-    assert not lotes.avisar_si_lote_terminado(LOTE)
+    assert not batches.avisar_si_lote_terminado(LOTE)
     assert not _avisos(db_conn, "upload_batch_done")
 
 
@@ -114,7 +114,7 @@ def test_por_subida_cancelar_el_lote_no_avisa(db_conn, monkeypatch):
     monkeypatch.setattr(upload_queue, "retirar_de_la_cola", lambda job_id: None)
     _trabajo(db_conn, status="completed")
     _trabajo(db_conn, status="queued")
-    lotes.cancelar_lote(db_conn, LOTE)
+    batches.cancelar_lote(db_conn, LOTE)
     assert _avisos(db_conn) == []
 
 
@@ -145,7 +145,7 @@ def test_por_lote_calla_las_del_lote_y_avisa_una_vez_al_terminar_la_ultima(db_co
     assert format(aviso["entity_id"], "012x") == LOTE
 
     # Llamarlo otra vez (otra notificación tardía del mismo lote) no repite.
-    assert not lotes.avisar_si_lote_terminado(LOTE)
+    assert not batches.avisar_si_lote_terminado(LOTE)
     _notify_upload_failed(b, "otra vez")
     assert len(_avisos(db_conn)) == 1
 
@@ -180,7 +180,7 @@ def test_el_nivel_del_aviso_sigue_al_resultado(db_conn):
         lote = f"{i:012x}"
         for e in estados:
             _trabajo(db_conn, status=e, lote_id=lote)
-        assert lotes.avisar_si_lote_terminado(lote)
+        assert batches.avisar_si_lote_terminado(lote)
         aviso = _avisos(db_conn, "upload_batch_done")[-1]
         assert (aviso["level"], aviso["body"].split("\n")[0]) == (nivel, cuerpo)
 
@@ -189,7 +189,7 @@ def test_los_titulos_de_las_fallidas_se_cortan(db_conn):
     _modo(db_conn, "por_lote")
     for i in range(7):
         _trabajo(db_conn, status="failed", titulo=f"T{i}")
-    assert lotes.avisar_si_lote_terminado(LOTE)
+    assert batches.avisar_si_lote_terminado(LOTE)
     cuerpo = _avisos(db_conn)[0]["body"]
     assert "Fallidas: «T0», «T1», «T2», «T3», «T4» y 2 más." in cuerpo
 
@@ -224,7 +224,7 @@ def test_cancelar_pendientes_cuando_ya_no_queda_nada_mas_avisa(db_conn, monkeypa
     _trabajo(db_conn, status="queued")
     _trabajo(db_conn, status="queued")
 
-    assert lotes.cancelar_lote(db_conn, LOTE)["canceladas"] == 2
+    assert batches.cancelar_lote(db_conn, LOTE)["canceladas"] == 2
     avisos = _avisos(db_conn)
     assert [n["event_type"] for n in avisos] == ["upload_batch_done"]
     assert avisos[0]["body"].startswith("3 subidas, 1 completada, 0 fallidas, 2 canceladas.")
@@ -237,7 +237,7 @@ def test_cancelar_pendientes_con_una_subiendo_espera_a_que_termine(db_conn, monk
     subiendo = _trabajo(db_conn, status="running")
     _trabajo(db_conn, status="queued")
 
-    lotes.cancelar_lote(db_conn, LOTE)
+    batches.cancelar_lote(db_conn, LOTE)
     assert _avisos(db_conn) == []
     _terminar(db_conn, subiendo, "completed")
     avisos = _avisos(db_conn)
@@ -274,9 +274,9 @@ def test_un_fallo_al_avisar_no_lanza(db_conn, monkeypatch):
     def roto(*a, **kw):
         raise RuntimeError("campana rota")
     monkeypatch.setattr(notification_center, "emit", roto)
-    assert lotes.avisar_si_lote_terminado(LOTE) is False
-    assert lotes.avisar_si_lote_terminado("no es un lote") is False
-    assert lotes.avisar_si_lote_terminado(None) is False
+    assert batches.avisar_si_lote_terminado(LOTE) is False
+    assert batches.avisar_si_lote_terminado("no es un lote") is False
+    assert batches.avisar_si_lote_terminado(None) is False
 
 
 # ---------------------------------------------------------------------------
@@ -325,7 +325,7 @@ def test_muchas_llamadas_a_la_vez_sobre_un_lote_terminado_avisan_una_vez(db_conn
 
     def avisar() -> None:
         salida.wait(timeout=5)
-        resultados.append(lotes.avisar_si_lote_terminado(LOTE))
+        resultados.append(batches.avisar_si_lote_terminado(LOTE))
 
     hilos = [threading.Thread(target=avisar) for _ in range(8)]
     for h in hilos:

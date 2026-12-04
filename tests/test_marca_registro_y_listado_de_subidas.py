@@ -70,10 +70,10 @@ def _enlace(tmp_path):
 
 def test_borrar_un_fallo_interrumpido_tras_subir_deja_el_enlace(db_conn, tmp_path, monkeypatch):
     """Cortado por el tiempo o por un reinicio entre subir el torrent y leer «Added to:»: qBittorrent ya lo siembra."""
-    from emuwarez_uploadrr.services import carpeta_subida
+    from emuwarez_uploadrr.services import upload_folder
 
     raiz, enlace = _enlace(tmp_path)
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", raiz)
+    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", raiz)
     fallida = _job(db_conn, "failed", prepared_path=enlace)
     append_upload_log(fallida, "info", "Torrent URL: https://emu-warez.com/torrents/7", stream="stdout", conn=db_conn)
 
@@ -82,10 +82,10 @@ def test_borrar_un_fallo_interrumpido_tras_subir_deja_el_enlace(db_conn, tmp_pat
 
 
 def test_borrar_un_fallo_que_no_llego_a_subir_quita_el_enlace(db_conn, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import carpeta_subida
+    from emuwarez_uploadrr.services import upload_folder
 
     raiz, enlace = _enlace(tmp_path)
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", raiz)
+    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", raiz)
     fallida = _job(db_conn, "failed", prepared_path=enlace)
     append_upload_log(fallida, "info", "[pixhost] https://t.pixhost.to/a.jpg", stream="stdout", conn=db_conn)
 

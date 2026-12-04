@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from emuwarez_uploadrr.services import lotes
+from emuwarez_uploadrr.services import batches
 from emuwarez_uploadrr.services import upload_queue as uq
 from emuwarez_uploadrr.services.upload_execution import _finalize_job_status, _notify_upload_failed
 
@@ -120,7 +120,7 @@ def _lote(conn, *, en_marcha: int, en_cola: int, lote_id: str = LOTE) -> tuple[l
     None,
 ])
 def test_los_fallos_por_elemento_no_tienen_motivo_de_lote(mensaje):
-    assert lotes.motivo_de_fallo(mensaje) is None
+    assert batches.motivo_de_fallo(mensaje) is None
 
 
 @pytest.mark.parametrize("mensaje, motivo", [
@@ -134,14 +134,14 @@ def test_los_fallos_por_elemento_no_tienen_motivo_de_lote(mensaje):
      "API key de TMDb no configurada.; Hay errores en la propuesta de nomenclatura que bloquean la subida."),
 ])
 def test_los_fallos_sistemicos_se_comparan_por_su_primera_linea(mensaje, motivo):
-    assert lotes.motivo_de_fallo(mensaje) == motivo
+    assert batches.motivo_de_fallo(mensaje) == motivo
 
 
 def test_las_marcas_de_la_app_siguen_en_los_mensajes_que_escribe():
     """Si un mensaje de la preparación cambia y su marca no, ese fallo pasaría a contar para el freno."""
-    servicios = Path(lotes.__file__).parent
+    servicios = Path(batches.__file__).parent
     codigo = "\n".join(p.read_text(encoding="utf-8") for p in servicios.rglob("*.py") if p.name != "lotes.py")
-    for marca in lotes._MARCAS_DE_LA_APP:
+    for marca in batches._MARCAS_DE_LA_APP:
         assert marca in codigo, f"«{marca}» ya no aparece en ningún mensaje de services/"
 
 
@@ -162,7 +162,7 @@ def test_cinco_fallos_seguidos_paran_lo_que_espera_en_la_cola(db_conn, retiradas
 
     for job in cola:
         fila = _fila(db_conn, job)
-        assert (fila["status"], fila["stage"], fila["error_message"]) == ("cancelled", lotes.ETAPA_LOTE_PARADO, PARADO)
+        assert (fila["status"], fila["stage"], fila["error_message"]) == ("cancelled", batches.ETAPA_LOTE_PARADO, PARADO)
         assert fila["finished_at"]
     assert _fila(db_conn, preparando)["status"] == "preparing", "lo que ya se prepara sigue"
     # Fuera de la puerta, y cada una ya cancelada en la base al sacarla.
@@ -178,7 +178,7 @@ def test_cinco_fallos_seguidos_paran_lo_que_espera_en_la_cola(db_conn, retiradas
                               f"Lote {LOTE}.")
     assert not any(a["entity_type"] == "upload_job" and a["entity_id"] in cola for a in avisos)
 
-    resumen = lotes.resumen_de_lote(db_conn, LOTE)
+    resumen = batches.resumen_de_lote(db_conn, LOTE)
     assert (resumen["parado"], resumen["paradas"], resumen["canceladas"], resumen["en_cola"]) == (PARADO, 3, 3, 0)
     assert resumen["puede_reintentar"]
 
@@ -275,7 +275,7 @@ def test_una_suelta_o_de_otro_lote_no_cuenta(db_conn, retiradas):
 
 def test_una_que_arranco_entre_la_decision_y_la_escritura_sigue(db_conn, retiradas, monkeypatch):
     marcha, cola = _lote(db_conn, en_marcha=5, en_cola=3)
-    decidir = lotes._decidir_parada
+    decidir = batches._decidir_parada
 
     def y_arranca_una(conn, lote_id, job_id):
         decision = decidir(conn, lote_id, job_id)
@@ -284,7 +284,7 @@ def test_una_que_arranco_entre_la_decision_y_la_escritura_sigue(db_conn, retirad
                             (cola[0],))
             db_conn.commit()
         return decision
-    monkeypatch.setattr(lotes, "_decidir_parada", y_arranca_una)
+    monkeypatch.setattr(batches, "_decidir_parada", y_arranca_una)
 
     for job in marcha:
         uq._fail(job, SISTEMICO)
@@ -333,11 +333,11 @@ def test_una_segunda_evaluacion_ya_no_encuentra_nada_que_parar(db_conn, retirada
                         (SISTEMICO, _ahora(), job))
     db_conn.commit()
 
-    assert lotes._decidir_parada(db_conn, LOTE, marcha[-1]) == (MOTIVO, cola)
-    assert lotes.frenar_si_fallo_sistemico(marcha[-1]) == 2
+    assert batches._decidir_parada(db_conn, LOTE, marcha[-1]) == (MOTIVO, cola)
+    assert batches.frenar_si_fallo_sistemico(marcha[-1]) == 2
     # Lo que se evalúe después (o esperaba el candado) ve las de la cola ya canceladas: ni para ni avisa otra vez.
-    assert lotes._decidir_parada(db_conn, LOTE, marcha[-2]) is None
-    assert lotes.frenar_si_fallo_sistemico(marcha[-2]) == 0
+    assert batches._decidir_parada(db_conn, LOTE, marcha[-2]) is None
+    assert batches.frenar_si_fallo_sistemico(marcha[-2]) == 0
     assert len(_avisos(db_conn, "Lote parado")) == 1
     assert db_conn.execute("SELECT COUNT(*) FROM app_state WHERE key LIKE 'lote_frenado:%'").fetchone()[0] == 0
 
@@ -349,7 +349,7 @@ def test_si_cancelar_una_falla_las_demas_se_paran_y_esa_se_para_despues(db_conn,
     rota = {cola[1]}
 
     def escribir_a_veces(job_id, **kw):
-        if job_id in rota and kw.get("stage") == lotes.ETAPA_LOTE_PARADO:
+        if job_id in rota and kw.get("stage") == batches.ETAPA_LOTE_PARADO:
             raise RuntimeError("database is locked")
         return escribir(job_id, **kw)
     monkeypatch.setattr(upload_states, "escribir_estado", escribir_a_veces)
@@ -437,13 +437,13 @@ def test_reintentar_fallidas_relanza_las_paradas_y_el_freno_vuelve_a_valer(db_co
         uq._fail(job, SISTEMICO)
     assert _estados(db_conn, ids[5:]) == ["cancelled"] * 2
 
-    hecho = lotes.reintentar_fallidas(db_conn, LOTE)
+    hecho = batches.reintentar_fallidas(db_conn, LOTE)
 
     assert (hecho["reintentadas"], hecho["saltadas"]) == (7, [])
     nuevas = [dict(f) for f in db_conn.execute(
         "SELECT id, retry_of_job_id, lote_id, status FROM upload_jobs WHERE retry_of_job_id IS NOT NULL ORDER BY id")]
     assert [(n["retry_of_job_id"], n["lote_id"], n["status"]) for n in nuevas] == [(j, LOTE, "queued") for j in ids]
-    resumen = lotes.resumen_de_lote(db_conn, LOTE)
+    resumen = batches.resumen_de_lote(db_conn, LOTE)
     assert (resumen["en_cola"], resumen["parado"], resumen["paradas"]) == (7, None, 0)
 
     # Los reintentos son puntas nuevas: si la racha vuelve, el lote se para otra vez.
@@ -466,7 +466,7 @@ def test_reiniciar_la_aplicacion_no_frena(db_conn, retiradas):
     assert all(re.match("Interrumpido", f["error_message"]) for f in filas)
     assert _avisos(db_conn, "Lote parado") == []
     assert retiradas == []
-    assert lotes.resumen_de_lote(db_conn, LOTE)["parado"] is None
+    assert batches.resumen_de_lote(db_conn, LOTE)["parado"] is None
     assert _fila(db_conn, corriendo)["status"] == "failed"
 
 
@@ -481,10 +481,10 @@ def test_la_api_del_lote_dice_si_se_paro(client, auth_headers, db_conn, retirada
 def test_el_freno_nunca_lanza(db_conn, monkeypatch):
     def roto(*a, **kw):
         raise RuntimeError("base rota")
-    monkeypatch.setattr(lotes, "_decidir_parada", roto)
+    monkeypatch.setattr(batches, "_decidir_parada", roto)
     _trabajo(db_conn, status="failed")
-    assert lotes.frenar_si_fallo_sistemico(1) == 0
-    assert lotes.frenar_si_fallo_sistemico(999) == 0
+    assert batches.frenar_si_fallo_sistemico(1) == 0
+    assert batches.frenar_si_fallo_sistemico(999) == 0
 
 
 # ---------------------------------------------------------------------------
@@ -511,7 +511,7 @@ def test_si_los_primeros_fallan_mientras_se_encola_el_resto_se_salta(db_conn, tm
     monkeypatch.setattr(uq, "queue_upload_for_item", encolar_y_fallar)
     items = [_peli(db_conn, tmp_path, t) for t in "ABCDEFG"]
 
-    r = lotes.encolar_lote(db_conn, [{"item_id": i, "checks": LISTO} for i in items])
+    r = batches.encolar_lote(db_conn, [{"item_id": i, "checks": LISTO} for i in items])
 
     assert [x["status"] for x in r["resultados"]] == ["queued"] * 5 + ["blocked"] * 2
     assert all(x["errors"] == [PARADO] and x["job_id"] is None for x in r["resultados"][5:])
@@ -525,7 +525,7 @@ def test_sin_racha_encolar_lote_no_se_salta_nada(db_conn, tmp_path, monkeypatch)
     monkeypatch.setattr(uq, "_season_upload_preconditions", lambda conn, *_tracker: [])
     monkeypatch.setattr(upload_checks, "run_upload_checks", lambda conn, item_id, scope="all", **kw: LISTO)
     items = [_peli(db_conn, tmp_path, t) for t in "ABC"]
-    r = lotes.encolar_lote(db_conn, [{"item_id": i, "checks": LISTO} for i in items])
+    r = batches.encolar_lote(db_conn, [{"item_id": i, "checks": LISTO} for i in items])
     assert (r["encolados"], r["saltados"]) == (3, 0)
 
 
@@ -548,7 +548,7 @@ def test_si_un_tracker_se_para_mientras_se_encola_los_demas_siguen(db_conn, tmp_
     db_conn.execute("UPDATE library_items SET audio_languages = 'spa'")
     db_conn.commit()
 
-    r = lotes.encolar_lote(db_conn, [{"item_id": i, "checks": LISTO} for i in items], ["emu", "nobs"])
+    r = batches.encolar_lote(db_conn, [{"item_id": i, "checks": LISTO} for i in items], ["emu", "nobs"])
 
     ultimo = [(x["tracker"], x["status"], x["errors"]) for x in r["resultados"] if x["item_id"] == items[-1]]
     assert ultimo == [("emu", "queued", []), ("nobs", "blocked", [PARADO])]
@@ -576,7 +576,7 @@ def _lote_a_dos_trackers(db_conn, tmp_path, monkeypatch, despues_de_encolar):
     items = [_peli(db_conn, tmp_path, t) for t in "ABCDEFG"]
     db_conn.execute("UPDATE library_items SET audio_languages = 'spa'")
     db_conn.commit()
-    r = lotes.encolar_lote(db_conn, [{"item_id": i, "checks": LISTO} for i in items], ["emu", "nobs"])
+    r = batches.encolar_lote(db_conn, [{"item_id": i, "checks": LISTO} for i in items], ["emu", "nobs"])
     return items, r
 
 

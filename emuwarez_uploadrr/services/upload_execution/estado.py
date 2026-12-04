@@ -134,7 +134,7 @@ def _avisa_su_lote(conn, job: dict | None) -> bool:
     """Si el aviso de este trabajo lo da su lote («Una por lote» en Ajustes →
     Notificaciones). Entonces no se avisa de la subida y, si era la última
     del lote, sale el resumen. Se llama después de escribir el estado final."""
-    from ..lotes import avisar_si_lote_terminado, aviso_va_en_el_lote
+    from ..batches import avisar_si_lote_terminado, aviso_va_en_el_lote
     if not aviso_va_en_el_lote(conn, job):
         return False
     avisar_si_lote_terminado(job["lote_id"])
@@ -145,7 +145,7 @@ def _notify_upload_completed(job_id: int, result_url: str | None, aviso: str | N
     """Emit a 'subida completada' notification. Best-effort: never lets a
     notification failure affect the upload result. `aviso` se añade al texto
     (p. ej. un pack de temporada incompleto). Con «Una por lote», una subida
-    de un lote no avisa sola: avisa el lote cuando termina (services/lotes.py)."""
+    de un lote no avisa sola: avisa el lote cuando termina (services/batches.py)."""
     try:
         from ..notification_center import emit
         conn = _get_db_conn()
@@ -196,7 +196,7 @@ def _notify_upload_failed(job_id: int, error_message: str | None, result_url: st
     se lanzan (lotes.frenar_si_fallo_sistemico, que nunca lanza). Va después
     del aviso de la subida, así «Lote parado» queda por encima en la campana."""
     _avisar_subida_fallida(job_id, error_message, result_url)
-    from ..lotes import frenar_si_fallo_sistemico
+    from ..batches import frenar_si_fallo_sistemico
     frenar_si_fallo_sistemico(job_id)
 
 

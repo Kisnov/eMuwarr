@@ -34,8 +34,8 @@ def test_ensure_path_under_base_sibling(tmp_path):
 @pytest.fixture
 def subidas(tmp_path, monkeypatch):
     """tmp_path hace de carpeta de subidas: lo único que se puede renombrar."""
-    from emuwarez_uploadrr.services import carpeta_subida
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", str(tmp_path))
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", str(tmp_path))
     return tmp_path
 
 
@@ -86,10 +86,10 @@ def test_a_traversal_in_the_destination_is_refused(tmp_path, subidas):
 
 def test_un_archivo_de_la_biblioteca_no_se_renombra(tmp_path, monkeypatch):
     """Jellyfin lee la biblioteca con los nombres de Radarr/Sonarr."""
-    from emuwarez_uploadrr.services import carpeta_subida
+    from emuwarez_uploadrr.services import upload_folder
     from emuwarez_uploadrr.services.filesystem_apply import (SOLO_EN_SUBIDAS, apply_rename_plan,
                                                              build_safe_rename_plan)
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", str(tmp_path / "uploads"))
+    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", str(tmp_path / "uploads"))
     origen = tmp_path / "media" / "Peli (2020).mkv"
     origen.parent.mkdir(parents=True)
     origen.write_bytes(b"video")

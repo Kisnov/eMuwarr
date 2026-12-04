@@ -5,7 +5,7 @@ import re
 from typing import Any, Dict, Literal, Optional
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from ..services.lotes import MAX_ELEMENTOS_LOTE, MAX_ELEMENTOS_TANDA, PATRON_LOTE_ID
+from ..services.batches import MAX_ELEMENTOS_LOTE, MAX_ELEMENTOS_TANDA, PATRON_LOTE_ID
 
 
 # ---------------------------------------------------------------------------
@@ -1232,7 +1232,7 @@ class UploadJobDetail(BaseModel):
     # (upload_queue.get_queue_positions). None si no está esperando.
     queue_position: Optional[int] = None
     queue_total: Optional[int] = None
-    # El lote o tanda al que pertenece y cuántos elementos tiene (services/lotes.py). None si es suelta.
+    # El lote o tanda al que pertenece y cuántos elementos tiene (services/batches.py). None si es suelta.
     lote_id: Optional[str] = None
     lote_total: Optional[int] = None
     # La comprobación del tráiler al terminar (services/trailer_check.py): 'incluido', 'falta' (eMuwarez lo exige:
@@ -1246,7 +1246,7 @@ class UploadJobDetail(BaseModel):
     puede_reenviar_qbit: bool = False
     # Se cortó mientras se enviaba al tracker y no se sabe si entró: reintentarla pide confirmación.
     resultado_incierto: bool = False
-    # «Subir también a…» (services/subir_tambien.py): los trackers a los que se puede subir también esta subida
+    # «Subir también a…» (services/also_upload.py): los trackers a los que se puede subir también esta subida
     # completada con el mismo fichero. Solo lo rellena el detalle (GET /uploads/{id}); en la lista va vacío.
     subir_tambien_a: list[TrackerParaSubir] = []
     # Los que no se ofrecen porque su catálogo local ya lo tiene, y los ofrecidos sin catálogo local.

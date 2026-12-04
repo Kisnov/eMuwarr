@@ -39,7 +39,7 @@ reviews:
     - path: "emuwarez_uploadrr/integrations/{radarr,sonarr,arr_base,base}.py"
       instructions: |
         Un listado que falla, viene cortado o con forma rara se trata como error, nunca como lista vacía.
-    - path: "emuwarez_uploadrr/services/{upload_queue,carpeta_subida,mkv_remux,mkv_title,filesystem_apply,season_pack,nomenclature}.py"
+    - path: "emuwarez_uploadrr/services/{upload_queue,upload_folder,mkv_remux,mkv_title,filesystem_apply,season_pack,nomenclature}.py"
       instructions: |
         Los ficheros de la biblioteca suelen compartir inodo con torrents que se siembran:
         - Nunca se renombra un fichero fuera de UPLOADRR_UPLOADS_DIR (la biblioteca de Jellyfin usa los nombres de

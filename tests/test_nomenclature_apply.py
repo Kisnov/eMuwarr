@@ -20,8 +20,8 @@ from emuwarez_uploadrr.services.nomenclature import (
 @pytest.fixture(autouse=True)
 def _tmp_es_la_carpeta_de_subidas(tmp_path, monkeypatch):
     """Solo se renombra lo que está en la carpeta de subidas: aquí, tmp_path."""
-    from emuwarez_uploadrr.services import carpeta_subida
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", str(tmp_path))
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", str(tmp_path))
 
 
 # ---------------------------------------------------------------------------
@@ -361,9 +361,9 @@ def test_apply_plan_falls_back_when_mediainfo_unavailable(isolated_db, tmp_path)
 # ---------------------------------------------------------------------------
 
 def test_a_library_file_is_never_renamed(isolated_db, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import carpeta_subida
+    from emuwarez_uploadrr.services import upload_folder
     from emuwarez_uploadrr.services.filesystem_apply import SOLO_EN_SUBIDAS
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", str(tmp_path / "uploads"))
+    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", str(tmp_path / "uploads"))
     media = tmp_path / "media"
     media.mkdir()
     src = media / "Test Film (2021).mkv"
@@ -386,8 +386,8 @@ def test_a_library_file_is_never_renamed(isolated_db, tmp_path, monkeypatch):
 
 def test_con_la_carpeta_de_subidas_abarcando_la_biblioteca_no_se_renombra(isolated_db, tmp_path, monkeypatch):
     """UPLOADRR_UPLOADS_DIR igual a la ruta permitida: el original de la biblioteca quedaba «en la carpeta de subidas»."""
-    from emuwarez_uploadrr.services import carpeta_subida, uploadrr_contract
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", str(tmp_path))
+    from emuwarez_uploadrr.services import upload_folder, uploadrr_contract
+    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", str(tmp_path))
     monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path)])
     media = tmp_path / "media"
     media.mkdir()
@@ -408,8 +408,8 @@ def test_an_old_uploads_link_in_prepared_path_is_not_renamed(isolated_db, tmp_pa
     """Una fila de la biblioteca con prepared_path apuntando a un enlace viejo de
     la carpeta de subidas: ni se renombra ese enlace ni `path` cambia."""
     import os
-    from emuwarez_uploadrr.services import carpeta_subida
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", str(tmp_path / "uploads"))
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", str(tmp_path / "uploads"))
     (tmp_path / "media").mkdir()
     (tmp_path / "uploads").mkdir()
     src = tmp_path / "media" / "Test Film (2021).mkv"

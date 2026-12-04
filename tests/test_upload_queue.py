@@ -938,7 +938,7 @@ def _correr_cola_hasta_el_inicio(db_conn, tmp_path, monkeypatch, *, enlace_duro=
     import errno
     import os
 
-    from emuwarez_uploadrr.services import carpeta_subida as cs
+    from emuwarez_uploadrr.services import upload_folder as cs
     from emuwarez_uploadrr.services.settings import set_setting
 
     lib = tmp_path / "lib"

@@ -1,4 +1,4 @@
-"""«Subir también a…» (services/subir_tambien.py): lo que ya está en un tracker, a otro con el mismo fichero (de eMuwarez
+"""«Subir también a…» (services/also_upload.py): lo que ya está en un tracker, a otro con el mismo fichero (de eMuwarez
 a N.O.B.S o Milnueve, o al revés).
 
 La subida nueva reutiliza la preparación de la de origen (`copia_de_job_id`) y, si su `tmp/<nombre>` ya no tiene el
@@ -13,7 +13,7 @@ import time
 
 import pytest
 
-from emuwarez_uploadrr.services import seeding_qbit, subir_tambien as st
+from emuwarez_uploadrr.services import seeding_qbit, also_upload as st
 from emuwarez_uploadrr.services import upload_queue as uq
 from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_command
 from tests.test_subida_por_tracker import (  # noqa: F401 (fixtures)

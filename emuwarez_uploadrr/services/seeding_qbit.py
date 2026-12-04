@@ -43,7 +43,7 @@ from ..integrations import http_cliente
 from ..integrations.base import texto_de_error
 from ..integrations.qbittorrent import ErrorQbit, qbit_listar_torrents
 from .ajustes_registro import error_de_url_publica
-from .carpeta_subida import RAIZ_SUBIDAS
+from .upload_folder import RAIZ_SUBIDAS
 from .settings import get_setting_canonical
 from .trackers import EMU, POR_DEFECTO, TRACKERS
 

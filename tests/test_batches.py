@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.services import lotes
+from emuwarez_uploadrr.services import batches
 from emuwarez_uploadrr.services import upload_queue as uq
 from emuwarez_uploadrr.services.upload_execution import count_upload_jobs, list_upload_jobs
 
@@ -141,8 +141,8 @@ def test_contar_por_lote_cuenta_elementos_no_intentos(db_conn, tmp_path):
     _fallar(db_conn, a)
     uq.queue_retry_for_job(a, conn=db_conn)
 
-    assert lotes.contar_por_lote(db_conn, [LOTE, OTRO, None]) == {LOTE: 2, OTRO: 1}
-    assert lotes.contar_por_lote(db_conn, []) == {}
+    assert batches.contar_por_lote(db_conn, [LOTE, OTRO, None]) == {LOTE: 2, OTRO: 1}
+    assert batches.contar_por_lote(db_conn, []) == {}
 
 
 def test_un_elemento_subido_despues_fuera_del_lote_sale_de_el(db_conn, tmp_path):
@@ -152,7 +152,7 @@ def test_un_elemento_subido_despues_fuera_del_lote_sale_de_el(db_conn, tmp_path)
     _fallar(db_conn, job)
     uq.queue_upload_for_item(item, conn=db_conn)
 
-    assert lotes.contar_por_lote(db_conn, [LOTE]) == {LOTE: 1}
+    assert batches.contar_por_lote(db_conn, [LOTE]) == {LOTE: 1}
 
 
 def test_el_filtro_por_lote_devuelve_y_cuenta_solo_las_puntas(db_conn, tmp_path):
@@ -171,12 +171,12 @@ def test_el_filtro_por_lote_devuelve_y_cuenta_solo_las_puntas(db_conn, tmp_path)
 
 
 def test_nuevo_lote_id_tiene_el_formato_del_patron():
-    valor = lotes.nuevo_lote_id()
-    assert lotes.lote_id_valido(valor)
-    assert valor != lotes.nuevo_lote_id()
-    assert not lotes.lote_id_valido("0123456789AB")
-    assert not lotes.lote_id_valido("123")
-    assert not lotes.lote_id_valido(None)
+    valor = batches.nuevo_lote_id()
+    assert batches.lote_id_valido(valor)
+    assert valor != batches.nuevo_lote_id()
+    assert not batches.lote_id_valido("0123456789AB")
+    assert not batches.lote_id_valido("123")
+    assert not batches.lote_id_valido(None)
 
 
 # ---------------------------------------------------------------------------
@@ -237,12 +237,12 @@ def test_resumen_de_lote_cuenta_cada_estado_sobre_las_puntas(db_conn, tmp_path):
     _fallar(db_conn, ids[4])
     uq.queue_retry_for_job(ids[4], conn=db_conn)  # vuelve a la cola: el fallido deja de ser punta
 
-    resumen = lotes.resumen_de_lote(db_conn, LOTE)
+    resumen = batches.resumen_de_lote(db_conn, LOTE)
 
     assert {k: resumen[k] for k in ("total", "en_cola", "en_marcha", "completadas", "fallidas", "canceladas")} == {
         "total": 5, "en_cola": 2, "en_marcha": 1, "completadas": 1, "fallidas": 0, "canceladas": 1}
     assert (resumen["terminado"], resumen["puede_cancelar"], resumen["puede_reintentar"]) == (False, True, True)
-    assert lotes.resumen_de_lote(db_conn, OTRO) is None
+    assert batches.resumen_de_lote(db_conn, OTRO) is None
 
 
 def test_cancelar_pendientes_deja_en_paz_lo_que_ya_esta_en_marcha(db_conn, tmp_path, monkeypatch):
@@ -257,7 +257,7 @@ def test_cancelar_pendientes_deja_en_paz_lo_que_ya_esta_en_marcha(db_conn, tmp_p
         retiradas.append((job_id, [_estado(db_conn, j) for j in pendientes]))
     monkeypatch.setattr(upload_queue, "retirar_de_la_cola", retirar)
 
-    hecho = lotes.cancelar_lote(db_conn, LOTE)
+    hecho = batches.cancelar_lote(db_conn, LOTE)
 
     assert hecho == {"canceladas": 2, "intactas": 0}
     assert [_estado(db_conn, j) for j in pendientes] == ["cancelled", "cancelled"]
@@ -268,11 +268,11 @@ def test_cancelar_pendientes_deja_en_paz_lo_que_ya_esta_en_marcha(db_conn, tmp_p
 def test_cancelar_pendientes_no_toca_una_que_arranco_entre_medias(db_conn, tmp_path, monkeypatch):
     """La lista se leyó con la subida en cola, pero cuando se escribe ya se está preparando: no es pendiente."""
     job = _encolar(db_conn, _peli(db_conn, tmp_path))
-    foto = lotes._puntas(db_conn, LOTE)
+    foto = batches._puntas(db_conn, LOTE)
     _poner(db_conn, job, "preparing")
-    monkeypatch.setattr(lotes, "_puntas", lambda conn, lote_id: foto)
+    monkeypatch.setattr(batches, "_puntas", lambda conn, lote_id: foto)
 
-    assert lotes.cancelar_lote(db_conn, LOTE) == {"canceladas": 0, "intactas": 1}
+    assert batches.cancelar_lote(db_conn, LOTE) == {"canceladas": 0, "intactas": 1}
     assert _estado(db_conn, job) == "preparing"
 
 
@@ -283,7 +283,7 @@ def test_cancelar_todo_para_tambien_lo_que_se_prepara(db_conn, tmp_path):
     _poner(db_conn, preparando, "preparing")
     _poner(db_conn, hecha, "completed")
 
-    hecho = lotes.cancelar_lote(db_conn, LOTE, solo_pendientes=False)
+    hecho = batches.cancelar_lote(db_conn, LOTE, solo_pendientes=False)
 
     assert hecho == {"canceladas": 2, "intactas": 0}
     assert (_estado(db_conn, preparando), _estado(db_conn, pendiente), _estado(db_conn, hecha)) == (
@@ -298,13 +298,13 @@ def test_reintentar_fallidas_reencola_en_orden_y_sigue_en_el_lote(db_conn, tmp_p
     _poner(db_conn, hecha, "completed")
     _poner(db_conn, cancelada, "cancelled")
 
-    hecho = lotes.reintentar_fallidas(db_conn, LOTE)
+    hecho = batches.reintentar_fallidas(db_conn, LOTE)
 
     assert (hecho["reintentadas"], hecho["saltadas"]) == (2, [])
     nuevas = db_conn.execute(
         "SELECT retry_of_job_id, lote_id FROM upload_jobs WHERE retry_of_job_id IS NOT NULL ORDER BY id").fetchall()
     assert [tuple(f) for f in nuevas] == [(fallida, LOTE), (cancelada, LOTE)]
-    assert lotes.resumen_de_lote(db_conn, LOTE)["en_cola"] == 2
+    assert batches.resumen_de_lote(db_conn, LOTE)["en_cola"] == 2
 
 
 def test_reintentar_fallidas_salta_la_que_ya_no_se_puede_reintentar(db_conn, tmp_path):
@@ -313,7 +313,7 @@ def test_reintentar_fallidas_salta_la_que_ya_no_se_puede_reintentar(db_conn, tmp
     db_conn.execute("DELETE FROM library_items")
     db_conn.commit()
 
-    hecho = lotes.reintentar_fallidas(db_conn, LOTE)
+    hecho = batches.reintentar_fallidas(db_conn, LOTE)
 
     assert hecho["reintentadas"] == 0
     assert [s["job_id"] for s in hecho["saltadas"]] == [job]
@@ -326,7 +326,7 @@ def test_reintentar_fallidas_salta_la_que_ya_no_tiene_castellano(db_conn, tmp_pa
     db_conn.execute("UPDATE library_items SET audio_languages = 'eng'")  # Radarr cambió el fichero
     db_conn.commit()
 
-    hecho = lotes.reintentar_fallidas(db_conn, LOTE)
+    hecho = batches.reintentar_fallidas(db_conn, LOTE)
 
     assert hecho["reintentadas"] == 0
     assert hecho["saltadas"][0]["errors"] == ["Ni el audio (eng) ni los subtítulos (sin detectar) están en castellano."]
@@ -344,7 +344,7 @@ def test_solo_se_reintenta_la_punta_de_la_cadena(db_conn, tmp_path):
     assert otra_vez["status"] == "blocked"
     assert f"#{reintento}" in otra_vez["errors"][0]
     assert uq.queue_retry_for_job(reintento, conn=db_conn)["status"] == "queued"
-    assert lotes.contar_por_lote(db_conn, [LOTE]) == {LOTE: 1}
+    assert batches.contar_por_lote(db_conn, [LOTE]) == {LOTE: 1}
 
 
 def _existe(conn, job_id: int) -> bool:
@@ -373,7 +373,7 @@ def test_borrar_lote_borra_las_terminadas_con_su_cadena_y_deja_las_en_curso(db_c
                     "VALUES (?, 'info', 'x', CURRENT_TIMESTAMP)", (fallida,))
     db_conn.commit()
 
-    hecho = lotes.borrar_lote(db_conn, LOTE)
+    hecho = batches.borrar_lote(db_conn, LOTE)
 
     assert hecho == {"borradas": 3, "intentos": 5, "en_curso": 2}
     for job in (suelta, completada, fallida, reintento, cancelada):
@@ -381,7 +381,7 @@ def test_borrar_lote_borra_las_terminadas_con_su_cadena_y_deja_las_en_curso(db_c
     assert (_estado(db_conn, en_cola), _estado(db_conn, subiendo), _estado(db_conn, de_otro_lote)) == (
         "queued", "running", "completed")
     assert db_conn.execute("SELECT COUNT(*) FROM upload_job_logs WHERE upload_job_id = ?", (fallida,)).fetchone()[0] == 0
-    resumen = lotes.resumen_de_lote(db_conn, LOTE)
+    resumen = batches.resumen_de_lote(db_conn, LOTE)
     assert (resumen["total"], resumen["en_cola"], resumen["en_marcha"]) == (2, 1, 1)
 
 
@@ -400,20 +400,20 @@ def test_borrar_lote_usa_el_mismo_borrado_que_una_fila_suelta(db_conn, tmp_path,
     _poner(db_conn, a, "completed")
     _fallar(db_conn, b)
 
-    assert lotes.borrar_lote(db_conn, LOTE) == {"borradas": 2, "intentos": 2, "en_curso": 0}
+    assert batches.borrar_lote(db_conn, LOTE) == {"borradas": 2, "intentos": 2, "en_curso": 0}
     assert llamadas == [(a, upload_execution.DELETE_CONFIRMATION_TOKEN), (b, upload_execution.DELETE_CONFIRMATION_TOKEN)]
-    assert lotes.resumen_de_lote(db_conn, LOTE) is None
+    assert batches.resumen_de_lote(db_conn, LOTE) is None
 
 
 def test_borrar_lote_no_toca_una_que_volvio_a_la_cola_entre_medias(db_conn, tmp_path, monkeypatch):
     """Se leyó fallida, pero antes de borrarla alguien la reintentó: su cadena tiene un intento vivo y se queda."""
     job = _encolar(db_conn, _peli(db_conn, tmp_path))
     _fallar(db_conn, job)
-    foto = lotes._puntas(db_conn, LOTE)
+    foto = batches._puntas(db_conn, LOTE)
     reintento = uq.queue_retry_for_job(job, conn=db_conn)["job"]["id"]
-    monkeypatch.setattr(lotes, "_puntas", lambda conn, lote_id: foto)
+    monkeypatch.setattr(batches, "_puntas", lambda conn, lote_id: foto)
 
-    assert lotes.borrar_lote(db_conn, LOTE) == {"borradas": 0, "intentos": 0, "en_curso": 1}
+    assert batches.borrar_lote(db_conn, LOTE) == {"borradas": 0, "intentos": 0, "en_curso": 1}
     assert _existe(db_conn, job) and _estado(db_conn, reintento) == "queued"
 
 
@@ -422,7 +422,7 @@ def test_borrar_lote_cuenta_en_curso_una_cancelada_que_aun_termina_su_paso(db_co
     _poner(db_conn, job, "cancelled")
     monkeypatch.setattr(uq, "_EN_CURSO", {job})
 
-    assert lotes.borrar_lote(db_conn, LOTE) == {"borradas": 0, "intentos": 0, "en_curso": 1}
+    assert batches.borrar_lote(db_conn, LOTE) == {"borradas": 0, "intentos": 0, "en_curso": 1}
     assert _existe(db_conn, job)
 
 
@@ -494,11 +494,11 @@ def test_cancelar_todo_para_tambien_la_que_arranco_entre_medias(db_conn, tmp_pat
     """Con «parar también las que están en marcha», una que estaba en cola al leer y ya se prepara al escribir
     también se para (por cancel_upload_job), no se queda contada como intacta."""
     job = _encolar(db_conn, _peli(db_conn, tmp_path))
-    foto = lotes._puntas(db_conn, LOTE)
+    foto = batches._puntas(db_conn, LOTE)
     _poner(db_conn, job, "preparing")
-    monkeypatch.setattr(lotes, "_puntas", lambda conn, lote_id: foto)
+    monkeypatch.setattr(batches, "_puntas", lambda conn, lote_id: foto)
 
-    assert lotes.cancelar_lote(db_conn, LOTE, solo_pendientes=False) == {"canceladas": 1, "intactas": 0}
+    assert batches.cancelar_lote(db_conn, LOTE, solo_pendientes=False) == {"canceladas": 1, "intactas": 0}
     assert _estado(db_conn, job) == "cancelled"
 
 
@@ -516,7 +516,7 @@ def test_dos_reintentos_a_la_vez_no_dejan_dos_puntas(db_conn, tmp_path):
 
     assert segundo["status"] == "blocked"
     assert f"#{primero}" in segundo["errors"][0]
-    assert lotes.contar_por_lote(db_conn, [LOTE]) == {LOTE: 1}
+    assert batches.contar_por_lote(db_conn, [LOTE]) == {LOTE: 1}
 
 # ---------------------------------------------------------------------------
 # PR 3: POST /uploads/lote (encolar_lote)
@@ -555,10 +555,10 @@ def _el(item_id: int, **extra) -> dict:
 def test_encolar_lote_en_el_orden_dado_con_una_sola_etiqueta(db_conn, tmp_path, sin_comprobaciones):
     a, b, c = (_peli(db_conn, tmp_path, t) for t in "ABC")
 
-    r = lotes.encolar_lote(db_conn, [_el(c), _el(a), _el(b)])
+    r = batches.encolar_lote(db_conn, [_el(c), _el(a), _el(b)])
 
     assert (r["encolados"], r["saltados"]) == (3, 0)
-    assert lotes.lote_id_valido(r["lote_id"])
+    assert batches.lote_id_valido(r["lote_id"])
     filas = db_conn.execute("SELECT library_item_id, lote_id FROM upload_jobs ORDER BY id").fetchall()
     assert [tuple(f) for f in filas] == [(c, r["lote_id"]), (a, r["lote_id"]), (b, r["lote_id"])]
     assert [x["job_id"] for x in r["resultados"]] == [f[0] for f in db_conn.execute(
@@ -588,7 +588,7 @@ def test_encolar_lote_salta_cada_elemento_que_no_vale_sin_tumbar_el_resto(db_con
         return original(item_id, **kw)
     monkeypatch.setattr(upload_queue, "queue_upload_for_item", queue)
 
-    r = lotes.encolar_lote(db_conn, [
+    r = batches.encolar_lote(db_conn, [
         _el(bueno), _el(bueno), _el(999999), _el(serie), _el(temporada), _el(capitulo), _el(sin_castellano),
         {"item_id": sin_comprobar, "checks": {"checks": [], "ready": False}}, _el(activo), _el(revienta),
     ])
@@ -611,14 +611,14 @@ def test_encolar_lote_salta_cada_elemento_que_no_vale_sin_tumbar_el_resto(db_con
 
 def test_ninguno_encolado_no_deja_lote(db_conn, tmp_path, sin_comprobaciones):
     serie = _item(db_conn, "series", "Serie")
-    r = lotes.encolar_lote(db_conn, [_el(serie)])
+    r = batches.encolar_lote(db_conn, [_el(serie)])
     assert (r["lote_id"], r["encolados"]) == (None, 0)
 
 
 def test_doble_clic_salta_todos_la_segunda_vez(db_conn, tmp_path, sin_comprobaciones):
     elementos = [_el(_peli(db_conn, tmp_path, t)) for t in "AB"]
-    assert lotes.encolar_lote(db_conn, elementos)["encolados"] == 2
-    segundo = lotes.encolar_lote(db_conn, elementos)
+    assert batches.encolar_lote(db_conn, elementos)["encolados"] == 2
+    segundo = batches.encolar_lote(db_conn, elementos)
     assert (segundo["lote_id"], segundo["encolados"]) == (None, 0)
 
 
@@ -626,17 +626,17 @@ def test_falta_una_clave_rechaza_el_lote_entero(db_conn, tmp_path, monkeypatch):
     from emuwarez_uploadrr.services import upload_queue
     monkeypatch.setattr(upload_queue, "_season_upload_preconditions",
                         lambda conn, *_tracker: ["API key de TMDb no configurada."])
-    with pytest.raises(lotes.LoteRechazado) as e:
-        lotes.encolar_lote(db_conn, [_el(_peli(db_conn, tmp_path))])
+    with pytest.raises(batches.LoteRechazado) as e:
+        batches.encolar_lote(db_conn, [_el(_peli(db_conn, tmp_path))])
     assert e.value.motivos == ["API key de TMDb no configurada."]
     assert db_conn.execute("SELECT COUNT(*) FROM upload_jobs").fetchone()[0] == 0
 
 
 def test_el_tope_del_lote(db_conn):
     with pytest.raises(ValueError):
-        lotes.encolar_lote(db_conn, [])
+        batches.encolar_lote(db_conn, [])
     with pytest.raises(ValueError):
-        lotes.encolar_lote(db_conn, [_el(1)] * (lotes.MAX_ELEMENTOS_LOTE + 1))
+        batches.encolar_lote(db_conn, [_el(1)] * (batches.MAX_ELEMENTOS_LOTE + 1))
 
 
 def test_cada_elemento_lleva_su_peticion_sus_comprobaciones_y_el_proveedor_solo_en_packs(
@@ -648,7 +648,7 @@ def test_cada_elemento_lleva_su_peticion_sus_comprobaciones_y_el_proveedor_solo_
     peli = _peli(db_conn, tmp_path)
     temporada = _item(db_conn, "season", "T1", parent_id=_item(db_conn, "series", "S"))
 
-    lotes.encolar_lote(db_conn, [_el(peli, request_item_id=7, provider="AMZN"), _el(temporada, provider="")])
+    batches.encolar_lote(db_conn, [_el(peli, request_item_id=7, provider="AMZN"), _el(temporada, provider="")])
 
     (p, kw_p), (t, kw_t) = llamadas
     assert (p, kw_p["request_item_id"], kw_p["checks"], kw_p["provider_override"]) == (peli, 7, LISTO, None)
@@ -682,7 +682,7 @@ def test_desde_biblioteca_enlaza_la_peticion_abierta_de_cada_elemento(db_conn, t
     _peticion_compatible(db_conn, "2", ambigua)
     _peticion_compatible(db_conn, "3", ambigua)
 
-    r = lotes.encolar_lote(db_conn, [_el(con_peticion), _el(sin_peticion), _el(ambigua)])
+    r = batches.encolar_lote(db_conn, [_el(con_peticion), _el(sin_peticion), _el(ambigua)])
 
     a, b, c = (x["job_id"] for x in r["resultados"])
     assert _peticion_del_trabajo(db_conn, a) == (rid, "Petición 1")
@@ -695,7 +695,7 @@ def test_la_peticion_elegida_en_el_panel_gana(db_conn, tmp_path, sin_comprobacio
     _peticion_compatible(db_conn, "1", peli)
     elegida = _peticion_compatible(db_conn, "2", _peli(db_conn, tmp_path, "Otra"))
 
-    job = lotes.encolar_lote(db_conn, [_el(peli, request_item_id=elegida)])["resultados"][0]["job_id"]
+    job = batches.encolar_lote(db_conn, [_el(peli, request_item_id=elegida)])["resultados"][0]["job_id"]
 
     assert _peticion_del_trabajo(db_conn, job) == (elegida, "Petición 2")
 
@@ -713,7 +713,7 @@ def test_cada_subida_enlaza_la_peticion_de_su_tracker(db_conn, tmp_path, sin_com
     c_emu_pet = _peticion_compatible(db_conn, "3", en_los_dos)
     c_nobs_pet = _peticion_compatible(db_conn, "3", en_los_dos, "nobs")
 
-    r = lotes.encolar_lote(db_conn, [_el(peli), _el(solo_nobs, request_item_id=la_suya),
+    r = batches.encolar_lote(db_conn, [_el(peli), _el(solo_nobs, request_item_id=la_suya),
                                      _el(en_los_dos, request_item_id=c_nobs_pet)], ["emu", "nobs"])
 
     a_emu, a_nobs, b_emu, b_nobs, c_emu, c_nobs = (x["job_id"] for x in r["resultados"])
@@ -732,7 +732,7 @@ def test_si_falla_buscar_la_peticion_se_sube_igual_sin_ella(db_conn, tmp_path, s
     monkeypatch.setattr(reqs, "peticion_que_enlazar", rota)
     peli = _peli(db_conn, tmp_path)
 
-    r = lotes.encolar_lote(db_conn, [_el(peli)])
+    r = batches.encolar_lote(db_conn, [_el(peli)])
 
     assert r["encolados"] == 1
     assert _peticion_del_trabajo(db_conn, r["resultados"][0]["job_id"]) == (None, None)
@@ -751,7 +751,7 @@ def test_campos_se_guardan_como_save_fields_y_no_si_el_elemento_se_salta(db_conn
     activa = _peli(db_conn, tmp_path, "B")
     _encolar(db_conn, activa, lote_id=None)
 
-    lotes.encolar_lote(db_conn, [_el(peli, campos=campos), _el(activa, campos=campos)])
+    batches.encolar_lote(db_conn, [_el(peli, campos=campos), _el(activa, campos=campos)])
 
     assert guardados == [(peli, campos, {"torrent_name": "X"})]
 
@@ -780,7 +780,7 @@ def test_la_api_encola_un_lote_con_las_marcas_del_resumen(client, auth_headers, 
 
 def test_la_api_valida_el_lote(client, auth_headers, db_conn, tmp_path, monkeypatch):
     assert client.post("/api/uploads/lote", json={"elementos": []}, headers=auth_headers).status_code == 422
-    demasiados = [_el(1)] * (lotes.MAX_ELEMENTOS_LOTE + 1)
+    demasiados = [_el(1)] * (batches.MAX_ELEMENTOS_LOTE + 1)
     assert client.post("/api/uploads/lote", json={"elementos": demasiados}, headers=auth_headers).status_code == 422
     assert client.post("/api/uploads/lote", json={"elementos": [{"item_id": 1}]},
                        headers=auth_headers).status_code == 422  # sin comprobaciones
@@ -812,14 +812,14 @@ def test_un_lote_a_varios_trackers_crea_una_subida_por_elemento_y_tracker(db_con
     _clave(db_conn, "nobs")
     a, b = (_con_castellano(db_conn, _peli(db_conn, tmp_path, t)) for t in "AB")
 
-    r = lotes.encolar_lote(db_conn, [_el(a), _el(b)], ["emu", "nobs"])
+    r = batches.encolar_lote(db_conn, [_el(a), _el(b)], ["emu", "nobs"])
 
     assert (r["encolados"], r["saltados"]) == (4, 0)
     filas = db_conn.execute("SELECT library_item_id, tracker, lote_id FROM upload_jobs ORDER BY id").fetchall()
     assert [tuple(f) for f in filas] == [(a, "emu", r["lote_id"]), (a, "nobs", r["lote_id"]),
                                          (b, "emu", r["lote_id"]), (b, "nobs", r["lote_id"])]
     assert [(x["item_id"], x["tracker"]) for x in r["resultados"]] == [(a, "emu"), (a, "nobs"), (b, "emu"), (b, "nobs")]
-    assert lotes.contar_por_lote(db_conn, [r["lote_id"]]) == {r["lote_id"]: 4}
+    assert batches.contar_por_lote(db_conn, [r["lote_id"]]) == {r["lote_id"]: 4}
 
 
 def test_lo_que_un_tracker_no_admite_se_salta_solo_para_ese(db_conn, tmp_path, sin_comprobaciones):
@@ -827,7 +827,7 @@ def test_lo_que_un_tracker_no_admite_se_salta_solo_para_ese(db_conn, tmp_path, s
     admitida = _con_castellano(db_conn, _peli(db_conn, tmp_path, "A"))
     sin_idiomas = _peli(db_conn, tmp_path, "B", audio=None)
 
-    r = lotes.encolar_lote(db_conn, [_el(admitida), _el(sin_idiomas)], ["emu", "nobs"])
+    r = batches.encolar_lote(db_conn, [_el(admitida), _el(sin_idiomas)], ["emu", "nobs"])
 
     estados = [(x["item_id"], x["tracker"], x["status"]) for x in r["resultados"]]
     assert estados == [(admitida, "emu", "queued"), (admitida, "nobs", "queued"),
@@ -840,7 +840,7 @@ def test_lo_que_un_tracker_ya_tiene_se_salta_solo_para_ese(db_conn, tmp_path, si
     _clave(db_conn, "nobs")
     peli = _con_castellano(db_conn, _peli(db_conn, tmp_path))
 
-    r = lotes.encolar_lote(db_conn, [_el(peli, omitir=["emu"])], ["emu", "nobs"])
+    r = batches.encolar_lote(db_conn, [_el(peli, omitir=["emu"])], ["emu", "nobs"])
 
     assert [(x["tracker"], x["status"]) for x in r["resultados"]] == [("emu", "blocked"), ("nobs", "queued")]
     assert r["resultados"][0]["errors"] == ["Ya hay uno igual o mejor en eMuwarez (catálogo local)."]
@@ -853,7 +853,7 @@ def test_lo_que_ya_tienen_todos_no_escribe_nada(db_conn, tmp_path, sin_comprobac
     _clave(db_conn, "nobs")
     peli = _con_castellano(db_conn, _peli(db_conn, tmp_path))
 
-    r = lotes.encolar_lote(db_conn, [_el(peli, campos={"title": "X"}, omitir=["emu", "nobs"])], ["emu", "nobs"])
+    r = batches.encolar_lote(db_conn, [_el(peli, campos={"title": "X"}, omitir=["emu", "nobs"])], ["emu", "nobs"])
 
     assert [(x["tracker"], x["status"]) for x in r["resultados"]] == [("emu", "blocked"), ("nobs", "blocked")]
     assert r["lote_id"] is None
@@ -865,7 +865,7 @@ def test_si_el_unico_que_lo_admite_ya_lo_tiene_no_escribe_nada(db_conn, tmp_path
     _clave(db_conn, "nobs")
     sin_idiomas = _peli(db_conn, tmp_path, audio=None)  # eMuwarez la admite y N.O.B.S no
 
-    r = lotes.encolar_lote(db_conn, [_el(sin_idiomas, campos={"title": "X"}, omitir=["emu"])], ["emu", "nobs"])
+    r = batches.encolar_lote(db_conn, [_el(sin_idiomas, campos={"title": "X"}, omitir=["emu"])], ["emu", "nobs"])
 
     assert [(x["tracker"], x["status"]) for x in r["resultados"]] == [("emu", "blocked"), ("nobs", "blocked")]
     assert r["resultados"][1]["errors"][0].startswith("N.O.B.S no lo admite")
@@ -876,7 +876,7 @@ def test_lo_que_se_salta_por_el_elemento_se_salta_para_cada_tracker(db_conn, tmp
     _clave(db_conn, "nobs")
     serie = _item(db_conn, "series", "Serie")
 
-    r = lotes.encolar_lote(db_conn, [_el(serie)], ["emu", "nobs"])
+    r = batches.encolar_lote(db_conn, [_el(serie)], ["emu", "nobs"])
 
     assert [(x["tracker"], x["errors"]) for x in r["resultados"]] == [
         ("emu", ["Elige sus temporadas."]), ("nobs", ["Elige sus temporadas."])]
@@ -894,7 +894,7 @@ def test_el_contenido_se_comprueba_con_las_normas_del_primer_tracker(db_conn, tm
     _clave(db_conn, "nobs")
     peli = _con_castellano(db_conn, _peli(db_conn, tmp_path))
 
-    r = lotes.encolar_lote(db_conn, [_el(peli)], ["nobs"])
+    r = batches.encolar_lote(db_conn, [_el(peli)], ["nobs"])
 
     assert trackers_mirados == ["nobs"]
     assert [(x["tracker"], x["status"]) for x in r["resultados"]] == [("nobs", "queued")]
@@ -920,7 +920,7 @@ def test_las_comprobaciones_van_con_el_primero_que_lo_admite(db_conn, tmp_path, 
     db_conn.execute("UPDATE library_items SET audio_languages = ? WHERE id = ?", (audio, peli))
     db_conn.commit()
 
-    r = lotes.encolar_lote(db_conn, [_el(peli)], ["emu", "mnv"])
+    r = batches.encolar_lote(db_conn, [_el(peli)], ["emu", "mnv"])
 
     assert trackers_mirados == [mirado]
     assert [(x["tracker"], x["status"]) for x in r["resultados"]] == estados
@@ -929,8 +929,8 @@ def test_las_comprobaciones_van_con_el_primero_que_lo_admite(db_conn, tmp_path, 
 
 
 def test_un_tracker_sin_clave_rechaza_el_lote_entero(db_conn, tmp_path, sin_comprobaciones):
-    with pytest.raises(lotes.LoteRechazado) as e:
-        lotes.encolar_lote(db_conn, [_el(_peli(db_conn, tmp_path))], ["emu", "nobs"])
+    with pytest.raises(batches.LoteRechazado) as e:
+        batches.encolar_lote(db_conn, [_el(_peli(db_conn, tmp_path))], ["emu", "nobs"])
     assert e.value.motivos == ["Falta la clave de API de N.O.B.S: ponla en Configuración → Otros trackers."]
     assert db_conn.execute("SELECT COUNT(*) FROM upload_jobs").fetchone()[0] == 0
 
@@ -953,7 +953,7 @@ def test_eMuwarez_va_primero_aunque_llegue_despues(db_conn, tmp_path, sin_compro
     _clave(db_conn, "nobs")
     peli = _con_castellano(db_conn, _peli(db_conn, tmp_path))
 
-    r = lotes.encolar_lote(db_conn, [_el(peli)], ["nobs", "emu"])
+    r = batches.encolar_lote(db_conn, [_el(peli)], ["nobs", "emu"])
 
     assert [x["tracker"] for x in r["resultados"]] == ["emu", "nobs"]
 
@@ -971,11 +971,11 @@ def test_si_falla_encolar_a_un_tracker_lo_de_los_anteriores_sigue_encolado(db_co
         return original(item_id, **kw)
     monkeypatch.setattr(upload_queue, "queue_upload_for_item", queue)
 
-    r = lotes.encolar_lote(db_conn, [_el(peli)], ["emu", "nobs"])
+    r = batches.encolar_lote(db_conn, [_el(peli)], ["emu", "nobs"])
 
     assert [(x["tracker"], x["status"]) for x in r["resultados"]] == [("emu", "queued"), ("nobs", "blocked")]
     assert r["resultados"][1]["errors"] == ["Error inesperado al encolarlo; mira el registro."]
-    assert lotes.lote_id_valido(r["lote_id"])
+    assert batches.lote_id_valido(r["lote_id"])
 
 
 # ---------------------------------------------------------------------------
@@ -994,7 +994,7 @@ def test_una_tanda_lleva_lo_editado_de_cada_pack_y_las_marcas_del_resumen(db_con
     peli = _peli(db_conn, tmp_path)
     temporada = _item(db_conn, "season", "T1", parent_id=_item(db_conn, "series", "S"))
 
-    lotes.encolar_lote(
+    batches.encolar_lote(
         db_conn,
         [_el(temporada, source="WEB-DL", tag="GRP", title="Serie", idiomas={"2": "spa"}), _el(peli, source="BDRip")],
         anonimo=True, personal_release=False, descripcion="[b]Hola[/b]")
@@ -1023,13 +1023,13 @@ def test_el_contenido_se_comprueba_con_el_source_que_se_va_a_guardar(db_conn, tm
                         lambda item_id, campos, preview, conn=None: None)
     a, b = _peli(db_conn, tmp_path, "A"), _peli(db_conn, tmp_path, "B")
 
-    lotes.encolar_lote(db_conn, [_el(a, campos={"title": "A", "source": "BDRip"}), _el(b)])
+    batches.encolar_lote(db_conn, [_el(a, campos={"title": "A", "source": "BDRip"}), _el(b)])
 
     assert mirados == [{"source": "BDRip"}, None]
 
 
 def test_un_lote_no_cambia_las_marcas_ni_la_descripcion(db_conn, tmp_path, sin_comprobaciones):
-    r = lotes.encolar_lote(db_conn, [_el(_peli(db_conn, tmp_path))])
+    r = batches.encolar_lote(db_conn, [_el(_peli(db_conn, tmp_path))])
 
     fila = db_conn.execute("SELECT anonimo, personal_release, descripcion FROM upload_jobs WHERE id = ?",
                            (r["resultados"][0]["job_id"],)).fetchone()
@@ -1038,7 +1038,7 @@ def test_un_lote_no_cambia_las_marcas_ni_la_descripcion(db_conn, tmp_path, sin_c
 
 def test_la_api_encola_una_tanda_mayor_que_un_lote_con_sus_marcas(client, auth_headers, db_conn, tmp_path,
                                                                  sin_comprobaciones):
-    elementos = [_el(_peli(db_conn, tmp_path, f"P{i}")) for i in range(lotes.MAX_ELEMENTOS_LOTE + 1)]
+    elementos = [_el(_peli(db_conn, tmp_path, f"P{i}")) for i in range(batches.MAX_ELEMENTOS_LOTE + 1)]
 
     resp = client.post("/api/uploads/tanda", headers=auth_headers,
                        json={"elementos": elementos, "anonimo": True, "descripcion": "Texto"})
@@ -1053,7 +1053,7 @@ def test_la_api_encola_una_tanda_mayor_que_un_lote_con_sus_marcas(client, auth_h
 def test_la_api_valida_la_tanda(client, auth_headers, db_conn, tmp_path, monkeypatch):
     assert client.post("/api/uploads/tanda", json={"elementos": [_el(1)]}).status_code == 401
     assert client.post("/api/uploads/tanda", json={"elementos": []}, headers=auth_headers).status_code == 422
-    demasiados = [_el(1)] * (lotes.MAX_ELEMENTOS_TANDA + 1)
+    demasiados = [_el(1)] * (batches.MAX_ELEMENTOS_TANDA + 1)
     assert client.post("/api/uploads/tanda", json={"elementos": demasiados}, headers=auth_headers).status_code == 422
 
     from emuwarez_uploadrr.services import upload_queue

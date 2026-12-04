@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .carpeta_subida import en_carpeta_de_subidas
+from .upload_folder import en_carpeta_de_subidas
 from ..integrations.base import texto_de_error
 
 SOLO_EN_SUBIDAS = ("Los archivos de la biblioteca no se renombran: conservan el nombre de "

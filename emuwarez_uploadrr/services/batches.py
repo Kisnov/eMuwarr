@@ -330,7 +330,7 @@ _MAX_MOTIVO = 200
 # una clave que falta con la nomenclatura bloqueada sí cuenta). No hay una categoría guardada del fallo: es el texto.
 #
 # Los nuestros: los que escribe la preparación (upload_queue._fail, a veces con lo que devuelven upload_preflight y
-# season_pack). test_freno_de_lote.py comprueba que cada uno sigue apareciendo en el código: si cambias el mensaje,
+# season_pack). test_batch_brake.py comprueba que cada uno sigue apareciendo en el código: si cambias el mensaje,
 # cambia la marca.
 _MARCAS_DE_LA_APP: tuple[str, ...] = (
     "no tiene un elemento de biblioteca asociado",

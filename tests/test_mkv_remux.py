@@ -964,14 +964,14 @@ def test_apply_refuses_a_file_shared_by_a_hardlink(tmp_path):
 
 def test_apply_refuses_a_file_seeded_through_a_symlink_of_the_uploads_folder(tmp_path, monkeypatch):
     """Con la carpeta de subidas en otro disco el enlace es simbólico y no suma a st_nlink: tampoco se escribe."""
-    from emuwarez_uploadrr.services import carpeta_subida
+    from emuwarez_uploadrr.services import upload_folder
     from emuwarez_uploadrr.services.mkv_remux import apply_remux, REMUX_CONFIRMATION_TOKEN
 
     def simbolico(origen, destino):
         os.symlink(origen, destino)
         return "simbólico"
-    monkeypatch.setattr(carpeta_subida, "_enlazar", simbolico)
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", str(tmp_path / "uploads"))
+    monkeypatch.setattr(upload_folder, "_enlazar", simbolico)
+    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", str(tmp_path / "uploads"))
     mkv_file = tmp_path / "Film.2024.mkv"
     mkv_file.write_bytes(b"contenido original")
     conn = _make_conn(tmp_path)

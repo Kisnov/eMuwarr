@@ -76,7 +76,7 @@ def _upload_jobs_where(filters: dict) -> tuple[str, list[Any]]:
     lote_id = filters.get("lote_id")
     if lote_id:
         # Solo la punta de cada cadena: un elemento del lote es su último intento, así que la lista, el «N de M»
-        # y el resumen del lote cuentan lo mismo (services/lotes.py usa la misma condición).
+        # y el resumen del lote cuentan lo mismo (services/batches.py usa la misma condición).
         conditions.append(f"lote_id = ? AND {CONDICION_PUNTA}")
         params.append(lote_id)
 
@@ -145,7 +145,7 @@ def validate_upload_job_start(job_id: int, conn=None) -> dict:
         if not active_path:
             errors.append("No hay ruta de archivo registrada en el job.")
         else:
-            from ..carpeta_subida import en_carpeta_de_subidas
+            from ..upload_folder import en_carpeta_de_subidas
             p = Path(active_path)
             if not p.exists():
                 errors.append(f"El archivo no existe en disco: {active_path}")

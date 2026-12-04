@@ -194,7 +194,7 @@ def cancel_upload_job(job_id: int, conn=None) -> dict:
     avisa de la subida; pero si era lo último que quedaba de un lote, con «Una por lote» sale el aviso del lote."""
     resultado = _cancelar(job_id, conn)
     if resultado.get("ok"):
-        from ..lotes import avisar_si_termina_su_lote
+        from ..batches import avisar_si_termina_su_lote
         avisar_si_termina_su_lote(job_id)
     return resultado
 
@@ -503,7 +503,7 @@ def delete_upload_job(job_id: int, confirmation: str | None = None, conn=None) -
 
         # Las carpetas de enlaces de los packs, antes de perder sus rutas. Solo
         # borra enlaces: los ficheros de verdad siguen en la carpeta de Sonarr,
-        # que es la gracia de todo esto (ver services/carpeta_subida.py). Y
+        # que es la gracia de todo esto (ver services/upload_folder.py). Y
         # solo si la ruta está dentro de la carpeta de subidas, así que un
         # prepared_path que apunte a la biblioteca no se toca.
         #
@@ -512,8 +512,8 @@ def delete_upload_job(job_id: int, confirmation: str | None = None, conn=None) -
         # lo dice `torrent_subido`) o todavía viva (se está preparando o
         # subiendo), sea de esta cadena o de otra: los intentos fallidos suelen
         # apuntar al mismo enlace.
-        from .. import carpeta_subida
-        from ..carpeta_subida import ENLACES, borrar_de_subidas
+        from .. import upload_folder
+        from ..upload_folder import ENLACES, borrar_de_subidas
         from ...database import get_json_state, set_json_state
         marcas = ",".join("?" * len(chain))
         filas = conn.execute(
@@ -541,7 +541,7 @@ def delete_upload_job(job_id: int, confirmation: str | None = None, conn=None) -
             # Los que ya no están en disco (se borró el torrent con sus datos) dejan de apuntarse; con la carpeta de
             # subidas fuera de alcance, o sin poder mirar, no se sabe, y se quedan.
             ahora = sin_fila | compartidas
-            if os.path.isdir(carpeta_subida.RAIZ_SUBIDAS):
+            if os.path.isdir(upload_folder.RAIZ_SUBIDAS):
                 ahora = {r for r in ahora if not _ya_no_esta(r)}
             if ahora != sin_fila:
                 set_json_state(conn, ENLACES_SEMBRADOS_SIN_FILA, sorted(ahora))

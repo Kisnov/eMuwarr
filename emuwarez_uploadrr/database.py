@@ -1138,7 +1138,7 @@ def _migrate_upload_jobs_reenvio_qbit(conn: sqlite3.Connection) -> None:
 
 
 def _migrate_upload_jobs_copia_de(conn: sqlite3.Connection) -> None:
-    """Esquema 61: «Subir también a…» (services/subir_tambien.py). `copia_de_job_id` es la subida completada a otro
+    """Esquema 61: «Subir también a…» (services/also_upload.py). `copia_de_job_id` es la subida completada a otro
     tracker cuyo fichero y torrent reutiliza esta (mismo nombre, mismas piezas); NULL en las demás."""
     _anadir_columna(conn, "upload_jobs", "copia_de_job_id", "INTEGER")
 

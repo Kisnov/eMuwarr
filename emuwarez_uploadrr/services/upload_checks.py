@@ -144,10 +144,10 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         checks.append({"id": cid, "label": label, "status": "skip", "message": message})
         _set_checks_progress(item_id, checks=checks)
 
-    # Si se puede enlazar `ruta` en la carpeta de subidas (carpeta_subida.comprobar_enlace). Un enlace simbólico no
+    # Si se puede enlazar `ruta` en la carpeta de subidas (upload_folder.comprobar_enlace). Un enlace simbólico no
     # bloquea, pero avisa: la carpeta de subidas está en otro disco que la biblioteca.
     def carpeta_subida(prueba: dict, ruta: str | None) -> bool:
-        from .carpeta_subida import RAIZ_SUBIDAS, abarca_la_biblioteca, en_carpeta_de_subidas
+        from .upload_folder import RAIZ_SUBIDAS, abarca_la_biblioteca, en_carpeta_de_subidas
         from .uploadrr_contract import get_allowed_roots
         amplia = ruta and en_carpeta_de_subidas(ruta) and abarca_la_biblioteca(get_allowed_roots(conn))
         if amplia:
@@ -272,11 +272,11 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
 
         # Y que se pueda enlazar en la carpeta de subidas. Es lo que se le
         # entrega a Uploadrr para que el torrent se llame como el release sin
-        # tocar la carpeta de Sonarr (ver services/carpeta_subida.py). Se
+        # tocar la carpeta de Sonarr (ver services/upload_folder.py). Se
         # prueba haciendo un enlace de verdad y deshaciéndolo, no mirando
         # números de dispositivo: hay montajes donde coinciden y el enlace
         # falla igual.
-        from .carpeta_subida import comprobar_enlace
+        from .upload_folder import comprobar_enlace
         muestra = next((ep.get("source_path") for ep in plan.get("episodes", [])
                         if ep.get("source_path")), None)
         prueba = comprobar_enlace(muestra) if muestra else {
@@ -305,14 +305,14 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         # 0b. Y que se pueda enlazar en la carpeta de subidas, igual que un
         # pack: desde 2026-08-04 TODO lo que se sube se enlaza ahí, no solo los
         # packs, para que la biblioteca no aparezca en ninguna ruta de subida.
-        from .carpeta_subida import comprobar_enlace
+        from .upload_folder import comprobar_enlace
         prueba = comprobar_enlace(local_path)
         if not carpeta_subida(prueba, local_path):
             return done()
 
         # 1. Renameable — write permission on the file's directory. Solo cuenta
         # en la carpeta de subidas: un archivo de la biblioteca no se renombra.
-        from .carpeta_subida import en_carpeta_de_subidas
+        from .upload_folder import en_carpeta_de_subidas
         parent = os.path.dirname(local_path) if local_path else ""
         if not en_carpeta_de_subidas(local_path):
             add_skip("renameable", "No se renombra",

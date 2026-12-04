@@ -285,11 +285,11 @@ def test_si_la_espera_falla_la_subida_queda_fallida_sin_tocar_la_plaza(db_conn, 
 @pytest.fixture
 def pipeline(db_conn, tmp_path, monkeypatch, ficheros_de_mentira):
     """_run_queued_job de una película hasta el arranque de Uploadrr, que no se lanza."""
-    from emuwarez_uploadrr.services import carpeta_subida, nomenclature, upload_execution
+    from emuwarez_uploadrr.services import upload_folder, nomenclature, upload_execution
 
     subidas = tmp_path / "subidas"
     subidas.mkdir()
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", str(subidas))
+    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", str(subidas))
     monkeypatch.setattr(uq, "_check_generic_upload_preconditions", lambda *a, **k: True)
     monkeypatch.setattr(uq, "_populate_ready", lambda *a, **k: True)
     monkeypatch.setattr(uq, "_renombrar_si_esta_en_subidas", lambda _j, _i, origen, *a, **k: origen)

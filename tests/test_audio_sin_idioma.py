@@ -122,8 +122,8 @@ def test_con_idiomas_elegidos_cambia_el_audio_que_miran_las_normas(pistas):
 
 @pytest.fixture(autouse=True)
 def _carpeta_de_subidas_aislada(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import carpeta_subida
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", str(tmp_path / "uploads"))
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", str(tmp_path / "uploads"))
 
 
 @pytest.fixture

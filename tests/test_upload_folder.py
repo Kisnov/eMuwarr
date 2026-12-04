@@ -14,7 +14,7 @@ import os
 
 import pytest
 
-from emuwarez_uploadrr.services.carpeta_subida import (asegurar_raiz, borrar_carpeta_de_pack,
+from emuwarez_uploadrr.services.upload_folder import (asegurar_raiz, borrar_carpeta_de_pack,
                                                        borrar_de_subidas, clonar, comprobar_enlace,
                                                        preparar_carpeta_de_pack,
                                                        preparar_fichero_suelto)
@@ -223,10 +223,10 @@ def test_borrar_una_subida_completada_deja_lo_que_siembra_qbittorrent(biblioteca
     """El enlace de una subida completada es de donde siembra qBittorrent. El
     intento fallido de antes apunta al mismo enlace y tampoco puede llevárselo."""
     from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services import carpeta_subida
+    from emuwarez_uploadrr.services import upload_folder
     from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
 
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", biblioteca["uploads"])
+    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", biblioteca["uploads"])
     enlace = preparar_fichero_suelto(biblioteca["ficheros"][0], raiz=biblioteca["uploads"])["ruta"]
     conn = connect()
     init_db(conn)
@@ -240,10 +240,10 @@ def test_borrar_una_subida_completada_deja_lo_que_siembra_qbittorrent(biblioteca
 
 def test_borrar_una_subida_fallida_quita_su_enlace(biblioteca, monkeypatch, isolated_db):
     from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services import carpeta_subida
+    from emuwarez_uploadrr.services import upload_folder
     from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
 
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", biblioteca["uploads"])
+    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", biblioteca["uploads"])
     enlace = preparar_fichero_suelto(biblioteca["ficheros"][0], raiz=biblioteca["uploads"])["ruta"]
     conn = connect()
     init_db(conn)
@@ -257,11 +257,11 @@ def test_borrar_una_subida_fallida_quita_su_enlace(biblioteca, monkeypatch, isol
 
 def test_borrar_una_subida_cancelada_con_el_torrent_ya_en_qbittorrent_deja_el_enlace(biblioteca, monkeypatch, isolated_db):
     from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services import carpeta_subida
+    from emuwarez_uploadrr.services import upload_folder
     from emuwarez_uploadrr.services.upload_execution import (
         DELETE_CONFIRMATION_TOKEN, QBIT_AÑADIDO, append_upload_log, delete_upload_job)
 
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", biblioteca["uploads"])
+    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", biblioteca["uploads"])
     enlace = preparar_fichero_suelto(biblioteca["ficheros"][0], raiz=biblioteca["uploads"])["ruta"]
     conn = connect()
     init_db(conn)
@@ -277,10 +277,10 @@ def test_borrar_una_subida_cancelada_con_el_torrent_ya_en_qbittorrent_deja_el_en
 
 def test_un_symlink_fuera_de_la_carpeta_de_subidas_no_vale_para_subir(biblioteca, monkeypatch, isolated_db, tmp_path):
     from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services import carpeta_subida
+    from emuwarez_uploadrr.services import upload_folder
     from emuwarez_uploadrr.services.upload_execution import validate_upload_job_start
 
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", biblioteca["uploads"])
+    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", biblioteca["uploads"])
     fuera = tmp_path / "otro.mkv"
     os.symlink(biblioteca["ficheros"][0], fuera)
     conn = connect()
@@ -293,7 +293,7 @@ def test_un_symlink_fuera_de_la_carpeta_de_subidas_no_vale_para_subir(biblioteca
 
 
 def test_una_carpeta_hermana_no_cuenta_como_la_de_subidas(tmp_path):
-    from emuwarez_uploadrr.services.carpeta_subida import en_carpeta_de_subidas
+    from emuwarez_uploadrr.services.upload_folder import en_carpeta_de_subidas
     (tmp_path / "uploads").mkdir()
     (tmp_path / "uploads-old").mkdir()
     assert en_carpeta_de_subidas(str(tmp_path / "uploads" / "x.mkv"), raiz=str(tmp_path / "uploads"))
@@ -303,10 +303,10 @@ def test_una_carpeta_hermana_no_cuenta_como_la_de_subidas(tmp_path):
 def test_borrar_no_quita_el_enlace_que_siembra_otra_subida(biblioteca, monkeypatch, isolated_db):
     """Otra cadena completada que apunta al mismo enlace tampoco puede perderlo."""
     from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services import carpeta_subida
+    from emuwarez_uploadrr.services import upload_folder
     from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
 
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", biblioteca["uploads"])
+    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", biblioteca["uploads"])
     enlace = preparar_fichero_suelto(biblioteca["ficheros"][0], raiz=biblioteca["uploads"])["ruta"]
     conn = connect()
     init_db(conn)
@@ -321,10 +321,10 @@ def test_borrar_no_quita_el_enlace_que_siembra_otra_subida(biblioteca, monkeypat
 def test_borrar_la_completada_y_luego_la_fallida_de_otro_tracker_deja_el_enlace(biblioteca, monkeypatch, isolated_db):
     """El orden de «Borrar lote»: la completada (id menor) y después la fallida que reutilizó su fichero."""
     from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services import carpeta_subida
+    from emuwarez_uploadrr.services import upload_folder
     from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
 
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", biblioteca["uploads"])
+    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", biblioteca["uploads"])
     enlace = preparar_fichero_suelto(biblioteca["ficheros"][0], raiz=biblioteca["uploads"])["ruta"]
     conn = connect()
     init_db(conn)
@@ -343,11 +343,11 @@ def test_borrar_la_completada_y_luego_la_fallida_de_otro_tracker_deja_el_enlace(
 
 def test_un_enlace_sembrado_que_ya_no_esta_en_disco_deja_de_apuntarse(biblioteca, monkeypatch, isolated_db):
     from emuwarez_uploadrr.database import connect, get_json_state, init_db
-    from emuwarez_uploadrr.services import carpeta_subida
+    from emuwarez_uploadrr.services import upload_folder
     from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
     from emuwarez_uploadrr.services.upload_execution.ciclo_de_vida import ENLACES_SEMBRADOS_SIN_FILA
 
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", biblioteca["uploads"])
+    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", biblioteca["uploads"])
     enlace = preparar_fichero_suelto(biblioteca["ficheros"][0], raiz=biblioteca["uploads"])["ruta"]
     conn = connect()
     init_db(conn)
@@ -361,13 +361,13 @@ def test_un_enlace_sembrado_que_ya_no_esta_en_disco_deja_de_apuntarse(biblioteca
         assert delete_upload_job(job, confirmation=DELETE_CONFIRMATION_TOKEN, conn=conn)["ok"]
     assert get_json_state(conn, ENLACES_SEMBRADOS_SIN_FILA) == [enlace]
     # Con la carpeta de subidas fuera de alcance (un montaje caído) no se da por borrado.
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", biblioteca["uploads"] + "-caida")
+    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", biblioteca["uploads"] + "-caida")
     otra = _subida(conn, "completed", enlace)
     _subida(conn, "failed", enlace)
     conn.commit()
     assert delete_upload_job(otra, confirmation=DELETE_CONFIRMATION_TOKEN, conn=conn)["ok"]
     assert get_json_state(conn, ENLACES_SEMBRADOS_SIN_FILA) == [enlace]
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", biblioteca["uploads"])
+    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", biblioteca["uploads"])
     # Tampoco si la carpeta está pero no deja mirar dentro (permisos).
     from emuwarez_uploadrr.services.upload_execution import ciclo_de_vida
 
@@ -386,10 +386,10 @@ def test_un_enlace_sembrado_que_ya_no_esta_en_disco_deja_de_apuntarse(biblioteca
 
 def test_borrar_no_quita_el_enlace_de_una_subida_en_marcha(biblioteca, monkeypatch, isolated_db):
     from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services import carpeta_subida
+    from emuwarez_uploadrr.services import upload_folder
     from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
 
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", biblioteca["uploads"])
+    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", biblioteca["uploads"])
     enlace = preparar_fichero_suelto(biblioteca["ficheros"][0], raiz=biblioteca["uploads"])["ruta"]
     conn = connect()
     init_db(conn)
@@ -438,7 +438,7 @@ def test_borrar_no_toca_una_carpeta_hermana_con_el_mismo_prefijo(tmp_path):
 
 
 def test_un_fallo_al_preparar_un_capitulo_no_deja_la_carpeta_a_medias(biblioteca):
-    from emuwarez_uploadrr.services.carpeta_subida import NoSePudoPreparar, enlace_simple
+    from emuwarez_uploadrr.services.upload_folder import NoSePudoPreparar, enlace_simple
     llamadas = []
 
     def preparar(origen, destino):
@@ -517,7 +517,7 @@ def test_un_nombre_absoluto_no_borra_nada_fuera(biblioteca, tmp_path):
 @pytest.mark.parametrize("sufijo", ["/", "/.", "/x/..", "/x/../"])
 def test_la_propia_carpeta_de_subidas_no_cuenta_como_dentro_ni_se_borra(biblioteca, sufijo):
     """Con barra final, «/.» o «x/..» el padre era la raíz y borrar_de_subidas hacía rmtree de todo."""
-    from emuwarez_uploadrr.services.carpeta_subida import en_carpeta_de_subidas
+    from emuwarez_uploadrr.services.upload_folder import en_carpeta_de_subidas
     raiz = biblioteca["uploads"]
     preparar_fichero_suelto(biblioteca["ficheros"][0], raiz=raiz)
     assert not en_carpeta_de_subidas(raiz + sufijo, raiz=raiz)

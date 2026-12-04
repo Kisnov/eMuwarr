@@ -33,7 +33,7 @@ _FICHA = ("tmdb_id", "imdb_id", "tvdb_id", "title", "original_title", "english_t
 
 
 def ruta_de_carpeta(ruta: str) -> str:
-    from ..carpeta_subida import RAIZ_SUBIDAS
+    from ..upload_folder import RAIZ_SUBIDAS
     ruta = (ruta or "").strip()
     if not ruta.startswith("/"):
         raise ValueError("La ruta de la carpeta debe ser absoluta (empieza por /)")
@@ -50,7 +50,7 @@ def _no_se_puede_leer(exc: OSError) -> None:
 
 
 def _videos(raiz: str) -> list[str]:
-    from ..carpeta_subida import RAIZ_SUBIDAS
+    from ..upload_folder import RAIZ_SUBIDAS
     subidas = os.path.realpath(RAIZ_SUBIDAS)
     encontrados = []
     for carpeta, subcarpetas, ficheros in os.walk(raiz, onerror=_no_se_puede_leer):
