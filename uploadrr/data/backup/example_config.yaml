@@ -18,7 +18,6 @@ ADULT:
   API_KEYS:
     porndb: null
     ptscreens:  null
-    hamster: null
     imghost: null 
   always_anon: true # makes all adult uploads anon
   use_phash: true
@@ -26,11 +25,10 @@ ADULT:
 SCREENS:
   API_KEYS:
     imgbb: null
-    ptpimg: null
     lensdump: null
     ptscreens: null
     onlyimage: null
-  img_hosts: [imgbox, ptpimg, ptscreens, onlyimage, hamster, imghost, imgbb, lensdump, pixhost, fastpic] # order dictates prefrence!
+  img_hosts: [imgbox, ptscreens, onlyimage, imghost, imgbb, lensdump, pixhost, fastpic] # order dictates prefrence!
   screen_count: 6
   per_episode: 3 # for tv will take x screens for every episode put them in spoiler (0: only the first episode)
   img_size: 500
