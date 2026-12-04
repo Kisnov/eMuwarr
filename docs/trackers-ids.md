@@ -183,8 +183,8 @@ nunca en Imgur, Postimg ni PixHost; el contenido que no es inglés necesita subt
 el contenido re-etiquetado está prohibido; grupos prohibidos en `wikis/1`.
 
 Qué hace eMuwarr: la regla de idioma inglesa, el tipo por códec, el rechazo de WEBRip y HDTV, y solo ofrece los
-alojadores de capturas permitidos (`hosts_imagen`, todos menos PixHost). Qué no: la lista de grupos prohibidos (`wikis/1`
-no se ha leído: `banned_groups` va vacío), el grupo obligatorio de los encodes ni el mínimo de capturas.
+alojadores de capturas permitidos (`hosts_imagen`, todos menos PixHost). Qué no: el grupo obligatorio de los encodes ni el mínimo de capturas. Los grupos
+prohibidos (`banned_groups`) son los que listaba la clase de Uploadrr (2025-08-29), sin EVO (prohibido solo en algunos tipos); falta compararlos con `wikis/1`.
 
 ## ReelFliX (RF)
 

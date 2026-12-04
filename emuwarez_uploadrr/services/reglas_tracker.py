@@ -273,19 +273,35 @@ def reglas_para_subir(conn: sqlite3.Connection, item: dict, tracker_id: str, *, 
     (season_pack.reglas_del_pack), con la variante del pack entero. Con los idiomas elegidos en «Ver pistas»
     (con_idiomas_elegidos; un pack, por posición en `idiomas`)."""
     tracker = obtener(tracker_id)
-    if motivo := motivo_del_tracker(tracker, item):
+    con_grupo = con_grupo_de_subida(conn, item)
+    if motivo := motivo_del_tracker(tracker, con_grupo):
         return Reglas(False, motivo, None)
     if item.get("item_type") == "season":
         from .season_pack import _get_season_episodes, reglas_del_pack
-        # The pack's own group and resolution are a rollup: each available episode answers for itself.
+        # The pack's own group and resolution are a rollup: each available episode answers for itself, with the
+        # pack's group when its proposal sets one (the whole pack goes out with it).
+        grupo = {"release_group": con_grupo["release_group"]} if con_grupo is not item else {}
         for ep in _get_season_episodes(item["id"], conn=conn):
-            if ep.get("local_status") == LocalStatus.AVAILABLE.value and (motivo := motivo_del_tracker(tracker, ep)):
+            if ep.get("local_status") == LocalStatus.AVAILABLE.value and (
+                    motivo := motivo_del_tracker(tracker, {**ep, **grupo})):
                 return Reglas(False, f"{ep.get('title') or 'Un capítulo'}: {motivo}", None)
         return reglas_del_pack(item, tracker_id, conn, idiomas=idiomas)
     item = con_idiomas_elegidos(item, overrides=overrides, idiomas=idiomas)
     reglas = reglas_de(tracker_id, item, anime=obtener(tracker_id).id != EMU.id and es_anime(conn, item))
     sin_tipo = _motivo_sin_tipo(conn, item, tracker_id) if reglas.permitido else None
     return Reglas(False, sin_tipo, None) if sin_tipo else reglas
+
+
+def con_grupo_de_subida(conn: sqlite3.Connection, item: dict) -> dict:
+    """`item` with the group its upload goes out with: its nomenclature proposal's tag when there is one (the wizard
+    may change it; "" is «Sin tag»), else the file's own `release_group`."""
+    if not item.get("id"):
+        return item
+    from .nomenclature import get_latest_nomenclature_proposal
+    propuesta = get_latest_nomenclature_proposal(item["id"], conn=conn)
+    if propuesta and propuesta.get("release_tag") is not None:
+        return {**item, "release_group": propuesta["release_tag"]}
+    return item
 
 
 _ALTURA = re.compile(r"(\d{3,4})[pi]", re.I)

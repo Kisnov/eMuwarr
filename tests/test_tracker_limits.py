@@ -65,3 +65,12 @@ def test_an_image_host_id_matches_its_domain():
     oe = trackers.obtener("oe")
     assert admite_host(oe, "https://lensdump.com/i/abc.png") and admite_host(oe, "https://images2.imgbox.com/x.png")
     assert not admite_host(oe, "https://img1.pixhost.to/images/x.png")
+
+
+@pytest.mark.parametrize("tag, permitido", [("MIOS", True), ("RARBG", False), ("", True), (None, False)])
+def test_the_group_is_the_one_the_upload_goes_out_with(conn, monkeypatch, tag, permitido):
+    """The wizard may change the tag: the proposal's counts; without a proposal tag, the file's group."""
+    from emuwarez_uploadrr.services import nomenclature
+    monkeypatch.setattr(nomenclature, "get_latest_nomenclature_proposal", lambda *_a, **_k: {"release_tag": tag})
+    reglas = reglas_para_subir(conn, _movie(id=7, release_group="RARBG"), "strict")
+    assert reglas.permitido is permitido

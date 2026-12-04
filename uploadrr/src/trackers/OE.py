@@ -5,8 +5,8 @@ from src.trackers.unit3d_tabla import Unit3dConTabla
 
 class OE(Unit3dConTabla):
     """OnlyEncodes+. Ids from data/trackers/OE.json (its upload form, docs/trackers-ids.md). It has no WEBRip or HDTV
-    type (the app refuses those copies) and three encode types, chosen by the video codec. Its banned groups are not
-    modelled: the app does not check them."""
+    type (the app refuses those copies) and three encode types, chosen by the video codec. The app refuses its banned
+    groups (Tracker.banned_groups), so none is listed here."""
 
     tracker = "OE"
     source_flag = "OE"
