@@ -13,7 +13,7 @@ import tarfile
 import tempfile
 import threading
 import zlib
-from contextlib import closing
+from contextlib import closing, suppress
 from pathlib import Path
 
 from ..database import (
@@ -642,9 +642,6 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
             # Una copia de un esquema anterior se migra aquí, una vez, y no desde cada petición que llegue después.
             preparar_base(config_dir / _DB_NAME)
             _cerrar_subidas_de_la_copia()
-            # The restored database may carry another language; it isn't written through set_setting.
-            with closing(connect(config_dir / _DB_NAME)) as conn:
-                set_language(leer_ajuste(conn, "ui_language"))
     except Exception as exc:
         logger.exception("La restauración de %s no se completó", path.name)
         # Con la base ya colocada, sus subidas en marcha impedirían restaurar la copia que lo deshace.
@@ -653,6 +650,11 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
         if previa:
             error += f". Lo que había antes está en {previa['archive_name']}: restáurala para deshacerlo"
         return {"ok": False, "dry_run": False, "error": error}
+    finally:
+        # Whichever database is live now, restored or not, may carry another language; set_setting didn't write it.
+        if (config_dir / _DB_NAME).exists():
+            with suppress(sqlite3.Error), closing(connect(config_dir / _DB_NAME)) as conn:
+                set_language(leer_ajuste(conn, "ui_language"))
 
     message = f"Restauración completada: {len(members)} archivos"
     if conservadas:

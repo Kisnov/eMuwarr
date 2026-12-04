@@ -20,12 +20,16 @@ def _keys() -> tuple[set[str], list[str]]:
         if i18n.__file__ and Path(i18n.__file__).parent in path.parents:
             continue
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ("t", "N_")):
+            if not isinstance(node, ast.Call):
+                continue
+            # `t(...)` and `i18n.t(...)` alike.
+            name = getattr(node.func, "id", None) or getattr(node.func, "attr", None)
+            if name not in ("t", "N_"):
                 continue
             arg = node.args[0] if node.args else None
             if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
                 keys.add(arg.value)
-            elif node.func.id == "N_":
+            elif name == "N_":
                 not_literal.append(f"{path.name}:{node.lineno}")
     return keys, not_literal
 
