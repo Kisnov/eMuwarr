@@ -23,7 +23,7 @@ export const setup: Record<string, string> = {
   'Gestiona y sincroniza tus bibliotecas de Radarr y Sonarr': 'Manages and syncs your Radarr and Sonarr libraries',
   'Prepara y sube contenido siguiendo la nomenclatura de eMuwarez': 'Prepares and uploads content following eMuwarez’s naming rules',
   'Reordena y renombra las pistas de vídeo, audio y subtítulos adecuadamente': 'Reorders and renames the video, audio and subtitle tracks properly',
-  'Cualquier subida se puede ejecutar en paralelo': 'Any upload can run in parallel',
+  'Cualquier subida se puede ejecutar en paralelo': 'Uploads can run in parallel',
   'Muestra el contenido único que aún no está en eMuwarez': 'Shows the unique content that is not on eMuwarez yet',
   'Se conecta con eMuwarez para listar las peticiones actuales': 'Connects to eMuwarez to list the current requests',
   'Recomienda subir contenido compatible con una petición existente': 'Recommends uploading content that matches an existing request',
