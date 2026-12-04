@@ -508,7 +508,7 @@ const OTHER_CONDITION_ROWS: OtherRow[] = [
   {
     applies: 'Cualquiera', condition: 'eMuwarez no responde (si subes a eMuwarez)',
     verdict: 'blocked', verdictLabel: 'Bloquea',
-    why: 'Es el destino de la subida. Suele ser la API key mal puesta o el tracker caído. La conexión con N.O.B.S y Milnueve no se comprueba antes: un fallo suyo se ve al subir.',
+    why: 'Es el destino de la subida. Suele ser la API key mal puesta o el tracker caído. La conexión con los otros trackers no se comprueba antes: un fallo suyo se ve al subir.',
   },
   {
     applies: 'Cualquiera', condition: 'El repositorio de imágenes no responde',
@@ -540,7 +540,8 @@ function UploadConditionsContent() {
         la condición ya se cumple y los subtítulos no se piden. Si el audio no está en castellano,
         entonces hacen falta subtítulos en castellano. El latino (<code>es-419</code>) es un idioma
         distinto y no vale como castellano. N.O.B.S acepta castellano o latino en el audio, o subtítulos
-        en español; Milnueve acepta además catalán en el audio.
+        en español; Milnueve acepta además catalán en el audio; Torrenteros pide castellano o latino en el
+        audio (los subtítulos solos no valen).
       </p>
       <div className="guia-desborde-x">
         <table className="data-table guia-tabla">
