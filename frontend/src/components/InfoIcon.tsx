@@ -1,4 +1,5 @@
 import { Tooltip } from './Tooltip'
+import { t } from '../i18n'
 
 // Small "?" info badge next to a field label. Hovering shows an app-styled
 // tooltip (not the native browser box) explaining where the field comes from.
@@ -11,7 +12,7 @@ export function InfoIcon({ text, size = 13 }: { text: React.ReactNode; size?: nu
     <Tooltip content={text}>
       <button
         type="button"
-        aria-label="Más información"
+        aria-label={t('Más información')}
         data-ayuda=""
         className="menores-info"
         style={{ width: size, height: size, fontSize: size - 4 }}

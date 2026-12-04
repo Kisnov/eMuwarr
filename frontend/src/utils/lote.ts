@@ -7,6 +7,7 @@ import type { ApiClientError } from '../api/client'
 import type { DashboardRecommendationItem } from '../api/dashboard'
 import type { LibraryItemResponse, RequestItemResponse } from '../types/api'
 import { seasonNotReadyReason } from './libraryItem'
+import { getLocalStatusName } from './status'
 import { t } from '../i18n'
 
 // Copia de services/lotes.py::MAX_ELEMENTOS_LOTE: test_copias_frontend.py vigila que coincidan.
@@ -100,8 +101,8 @@ export function razonNoSubible(item: LibraryItemResponse, admiten?: readonly str
       return esCapitulo ? t('El capítulo está «Faltante»: no lo tienes en disco.') : t('La película está «Faltante»: no la tienes en disco.')
     }
     return esCapitulo
-      ? t('El capítulo está «{status}»: ahora no se puede subir.', { status: estado })
-      : t('La película está «{status}»: ahora no se puede subir.', { status: estado })
+      ? t('El capítulo está «{status}»: ahora no se puede subir.', { status: getLocalStatusName(estado) })
+      : t('La película está «{status}»: ahora no se puede subir.', { status: getLocalStatusName(estado) })
   }
   if (admiten) return admiten.length ? null : t('Ningún tracker con clave admite sus idiomas.')
   if (item.has_spanish_ok == null) return t('No se han podido leer sus pistas: no se puede confirmar que tenga castellano.')
