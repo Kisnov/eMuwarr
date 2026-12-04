@@ -4,7 +4,10 @@ from typing import Dict, Optional, Tuple
 import langcodes
 from imdbinfo import get_movie, search_title
 
-from src.utils.console import log
+from src.utils.console import console, log
+
+# IMDb title types that are one episode of something, never the title of a film.
+EPISODE_KINDS = ("tvEpisode", "podcastEpisode")
 
 
 class IMDbHandler:
@@ -65,16 +68,47 @@ class IMDbHandler:
         }
 
     async def search_imdb(self, filename: str, search_year: int) -> str:
-        """Search IMDb for a movie by filename and year."""
+        """Search IMDb for a movie by filename and year; an episode is never a match."""
         try:
             results = search_title(filename)
             for movie in results.titles:
+                if getattr(movie, "kind", None) in EPISODE_KINDS:
+                    continue
                 if movie.title and filename.lower() in movie.title.lower() and movie.year == search_year:
                     return movie.id
             return "0"
         except Exception as e:
             log.error(f"IMDb search failed for {filename} ({search_year}): {str(e)}")
             return "0"
+
+    async def es_episodio(self, imdb_id: str) -> bool:
+        """True when IMDb says the title is a TV episode. A lookup that fails says False: this check never blocks an upload."""
+        try:
+            info = get_movie(str(imdb_id).replace("tt", ""))
+        except Exception as e:
+            log.error(f"IMDb lookup of {imdb_id} to check its type failed: {str(e)}")
+            return False
+        return getattr(info, "kind", None) in EPISODE_KINDS
+
+    async def descartar_episodio(self, meta: Dict) -> Dict:
+        """For a film, drop an IMDb id that is a TV episode (a wrong TMDb or TVmaze link, or a bad search hit).
+
+        The id is cleared and one search that skips episodes takes its place. Series keep theirs.
+        """
+        if meta.get("category") != "MOVIE":
+            return meta
+        imdb_id = str(meta.get("imdb_id") or "0").replace("tt", "")
+        if not imdb_id.isdigit() or int(imdb_id) == 0 or not await self.es_episodio(imdb_id):
+            return meta
+        console.print(f"[yellow]La coincidencia de IMDb (tt{imdb_id}) es un episodio de TV y se ignora para esta película")
+        meta["imdb_id"] = "0"
+        meta["imdb"] = ""
+        meta.pop("imdb_info", None)
+        otro = await self.search_imdb(meta.get("filename", ""), meta.get("search_year"))
+        if otro != "0" and otro != imdb_id:
+            meta["imdb_id"] = otro
+            meta["imdb"] = f"tt{otro}"
+        return meta
 
     async def find_aka(self, imdb_id: str) -> Tuple[str, Optional[str]]:
         """Fetch IMDb AKA and original language."""
