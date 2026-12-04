@@ -22,7 +22,6 @@ from typing import Any, Optional
 
 from ..database import CANONICAL_SETTING_ALIASES
 from ..database import get_setting_canonical as _get_setting_canonical
-from ..i18n import set_language
 from .ajustes_registro import AJUSTES, CLAVES_SECRETAS, a_texto, desde_texto
 from .trackers import POR_DEFECTO
 from .trackers import obtener as obtener_tracker
@@ -80,8 +79,6 @@ def set_setting(conn: sqlite3.Connection, key: str, value: str) -> None:
         """,
         (key, value, _is_secret(key)),
     )
-    if key == AJUSTES["ui_language"].clave:
-        set_language(value)
 
 
 def get_setting_canonical(conn: sqlite3.Connection, key: str, default: Optional[str] = None) -> Optional[str]:

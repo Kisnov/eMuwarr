@@ -17,6 +17,7 @@ logger = logging.getLogger("emuwarez.settings")
 from pydantic import BaseModel, Field, field_validator
 
 from ..dependencies import require_auth
+from ...i18n import set_language
 from ..runtime import _db_path
 from ...services.settings import escribir_ajuste, estado_secreto, leer_ajuste, set_setting
 from ...services.ajustes_registro import AJUSTES, SECRET, error_de, error_de_url_publica
@@ -528,6 +529,9 @@ def update_settings(
                         json.dumps(_clean_path_mappings(body.path_mappings), ensure_ascii=False))
 
         conn.commit()
+        # After the commit: a failed save keeps the old language.
+        if body.ui_language is not None:
+            set_language(body.ui_language)
         # Log WHICH settings changed (names only — never values, some are secrets).
         changed = sorted(body.model_dump(exclude_none=True).keys())
         if changed:

@@ -213,11 +213,11 @@ def get_sync_status(conn: sqlite3.Connection) -> dict:
 def _index_catalog(torrents: list[dict]) -> list[dict]:
     """Flatten raw torrent objects into catalog rows."""
     rows: list[dict] = []
-    for t in torrents:
-        a = t.get("attributes", {})
+    for torrent in torrents:
+        a = torrent.get("attributes", {})
         name = a.get("name") or ""
         rows.append({
-            "torrent_id": str(t.get("id") or ""),
+            "torrent_id": str(torrent.get("id") or ""),
             "category": a.get("category"),
             "tmdb_id": str(a["tmdb_id"]) if a.get("tmdb_id") else None,
             "tvdb_id": str(a["tvdb_id"]) if a.get("tvdb_id") else None,
