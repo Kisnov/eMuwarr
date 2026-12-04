@@ -144,24 +144,24 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         checks.append({"id": cid, "label": label, "status": "skip", "message": message})
         _set_checks_progress(item_id, checks=checks)
 
-    # Si se puede enlazar `ruta` en la carpeta de subidas (upload_folder.comprobar_enlace). Un enlace simbólico no
+    # Si se puede enlazar `ruta` en la carpeta de subidas (upload_folder.check_link). Un enlace simbólico no
     # bloquea, pero avisa: la carpeta de subidas está en otro disco que la biblioteca.
     def carpeta_subida(prueba: dict, ruta: str | None) -> bool:
-        from .upload_folder import RAIZ_SUBIDAS, abarca_la_biblioteca, en_carpeta_de_subidas
+        from .upload_folder import UPLOADS_ROOT, covers_library, in_uploads_folder
         from .uploadrr_contract import get_allowed_roots
-        amplia = ruta and en_carpeta_de_subidas(ruta) and abarca_la_biblioteca(get_allowed_roots(conn))
+        amplia = ruta and in_uploads_folder(ruta) and covers_library(get_allowed_roots(conn))
         if amplia:
             return add("carpeta_subida", "Se puede preparar la carpeta de subida",
                        "No se puede preparar la carpeta de subida", False, amplia)
         if prueba["tipo"] == "simbólico":
             add_skip("carpeta_subida", "La carpeta de subidas está en otro disco",
-                     f"{RAIZ_SUBIDAS} (enlace simbólico): está en otro disco que la biblioteca. Un archivo suelto se "
+                     f"{UPLOADS_ROOT} (enlace simbólico): está en otro disco que la biblioteca. Un archivo suelto se "
                      "subiría con el nombre de la biblioteca y qBittorrent sembraría el original, y las pistas y el "
                      "título interno no se editan. Pon UPLOADRR_UPLOADS_DIR en el mismo disco que la biblioteca.")
             return True
         return add("carpeta_subida", "Se puede preparar la carpeta de subida",
                    "No se puede preparar la carpeta de subida", prueba["ok"],
-                   f"{RAIZ_SUBIDAS} (enlace {prueba['tipo']})" if prueba["ok"] else prueba["error"] or "")
+                   f"{UPLOADS_ROOT} (enlace {prueba['tipo']})" if prueba["ok"] else prueba["error"] or "")
 
     # Una calidad de Radarr/Sonarr que ningún tracker acepta bloquea; una marca en el nombre del archivo solo avisa.
     def subible() -> bool:
@@ -276,10 +276,10 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         # prueba haciendo un enlace de verdad y deshaciéndolo, no mirando
         # números de dispositivo: hay montajes donde coinciden y el enlace
         # falla igual.
-        from .upload_folder import comprobar_enlace
+        from .upload_folder import check_link
         muestra = next((ep.get("source_path") for ep in plan.get("episodes", [])
                         if ep.get("source_path")), None)
-        prueba = comprobar_enlace(muestra) if muestra else {
+        prueba = check_link(muestra) if muestra else {
             "ok": False, "tipo": None, "error": "El pack no tiene ningún capítulo con ruta."}
         if not carpeta_subida(prueba, muestra):
             return done()
@@ -305,16 +305,16 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         # 0b. Y que se pueda enlazar en la carpeta de subidas, igual que un
         # pack: desde 2026-08-04 TODO lo que se sube se enlaza ahí, no solo los
         # packs, para que la biblioteca no aparezca en ninguna ruta de subida.
-        from .upload_folder import comprobar_enlace
-        prueba = comprobar_enlace(local_path)
+        from .upload_folder import check_link
+        prueba = check_link(local_path)
         if not carpeta_subida(prueba, local_path):
             return done()
 
         # 1. Renameable — write permission on the file's directory. Solo cuenta
         # en la carpeta de subidas: un archivo de la biblioteca no se renombra.
-        from .upload_folder import en_carpeta_de_subidas
+        from .upload_folder import in_uploads_folder
         parent = os.path.dirname(local_path) if local_path else ""
-        if not en_carpeta_de_subidas(local_path):
+        if not in_uploads_folder(local_path):
             add_skip("renameable", "No se renombra",
                      "El archivo de la biblioteca conserva su nombre: el de eMuwarez lo lleva su enlace.")
         elif not add("renameable", "Se puede renombrar", "No se puede renombrar",

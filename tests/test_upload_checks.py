@@ -13,7 +13,7 @@ def _carpeta_de_subidas_aislada(tmp_path, monkeypatch):
     para que los tests no dependan de eso — y sigan probando lo que importa,
     que es que el enlace se pueda hacer."""
     from emuwarez_uploadrr.services import upload_folder
-    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", str(tmp_path / "uploads"))
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
 
 
 @pytest.fixture
@@ -471,7 +471,7 @@ def test_un_enlace_simbolico_en_la_carpeta_de_subidas_avisa_sin_bloquear(db_conn
     def simbolico(origen, destino):
         os.symlink(origen, destino)
         return "simbólico"
-    monkeypatch.setattr(upload_folder, "_enlazar", simbolico)
+    monkeypatch.setattr(upload_folder, "_link", simbolico)
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 2048)
     iid = _movie_with_path(db_conn, str(f))
@@ -488,7 +488,7 @@ def test_un_enlace_simbolico_en_la_carpeta_de_subidas_avisa_sin_bloquear(db_conn
 def test_la_carpeta_de_subidas_que_abarca_la_biblioteca_bloquea(db_conn, tmp_path, monkeypatch):
     """Con UPLOADRR_UPLOADS_DIR igual a la ruta permitida, el original se tomaría por un enlace y se renombraría."""
     from emuwarez_uploadrr.services import upload_folder, uploadrr_contract
-    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", str(tmp_path))
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path))
     monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path)])
     (tmp_path / "media").mkdir()
     f = tmp_path / "media" / "movie.mkv"

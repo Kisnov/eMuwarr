@@ -210,10 +210,10 @@ def test_allowed_roots_avisa_si_la_carpeta_de_subidas_la_contiene(tmp_path, monk
     importlib.reload(rd)
     monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path / "data")])
     (tmp_path / "data").mkdir()
-    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", str(tmp_path))
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path))
     result = rd.check_allowed_roots_setting()
     assert result["status"] == "warning" and "UPLOADRR_UPLOADS_DIR" in result["message"]
-    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", str(tmp_path / "data" / "uploads"))
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "data" / "uploads"))
     assert rd.check_allowed_roots_setting()["status"] == "ok"
 
 

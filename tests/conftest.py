@@ -206,7 +206,7 @@ def _carpeta_de_subidas_de_la_prueba(tmp_path, monkeypatch):
     no se edita ningún original: cada prueba tiene la suya, en su temporal (las que la necesitan en otro sitio la
     cambian ellas)."""
     from emuwarez_uploadrr.services import upload_folder
-    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", str(tmp_path / "uploads"))
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
 
 
 @pytest.fixture(autouse=True)

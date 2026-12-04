@@ -48,7 +48,7 @@ def test_library_disk_path_falls_back_when_empty(isolated_db):
 def test_disco_mide_la_carpeta_de_subidas(isolated_db, tmp_path):
     from emuwarez_uploadrr.database import connect, init_db, db_path
     from emuwarez_uploadrr.services import upload_folder
-    with patch.object(upload_folder, "RAIZ_SUBIDAS", str(tmp_path)),          patch.object(system_stats, "_library_disk_path", side_effect=AssertionError("no debe mirar la biblioteca")),          patch("shutil.disk_usage", return_value=SimpleNamespace(total=1000 * 1024**3, used=250 * 1024**3, free=750 * 1024**3)) as du:
+    with patch.object(upload_folder, "UPLOADS_ROOT", str(tmp_path)),          patch.object(system_stats, "_library_disk_path", side_effect=AssertionError("no debe mirar la biblioteca")),          patch("shutil.disk_usage", return_value=SimpleNamespace(total=1000 * 1024**3, used=250 * 1024**3, free=750 * 1024**3)) as du:
         with connect(db_path()) as conn:
             init_db(conn)
             stats = system_stats.get_system_stats(conn)
@@ -61,7 +61,7 @@ def test_disco_mide_la_carpeta_de_subidas(isolated_db, tmp_path):
 def test_disco_cae_a_la_ruta_de_antes_si_no_existe_la_carpeta_de_subidas(isolated_db, tmp_path):
     from emuwarez_uploadrr.database import connect, init_db, db_path
     from emuwarez_uploadrr.services import upload_folder
-    with patch.object(upload_folder, "RAIZ_SUBIDAS", str(tmp_path / "no-existe")),          patch.object(system_stats, "_library_disk_path", return_value=str(tmp_path)):
+    with patch.object(upload_folder, "UPLOADS_ROOT", str(tmp_path / "no-existe")),          patch.object(system_stats, "_library_disk_path", return_value=str(tmp_path)):
         with connect(db_path()) as conn:
             init_db(conn)
             stats = system_stats.get_system_stats(conn)
@@ -72,7 +72,7 @@ def test_disco_cae_a_la_ruta_de_antes_si_no_existe_la_carpeta_de_subidas(isolate
 def test_disco_si_falla_la_medida_no_rompe_el_estado(isolated_db, tmp_path):
     from emuwarez_uploadrr.database import connect, init_db, db_path
     from emuwarez_uploadrr.services import upload_folder
-    with patch.object(upload_folder, "RAIZ_SUBIDAS", str(tmp_path)),          patch("shutil.disk_usage", side_effect=OSError("sin acceso")):
+    with patch.object(upload_folder, "UPLOADS_ROOT", str(tmp_path)),          patch("shutil.disk_usage", side_effect=OSError("sin acceso")):
         with connect(db_path()) as conn:
             init_db(conn)
             stats = system_stats.get_system_stats(conn)

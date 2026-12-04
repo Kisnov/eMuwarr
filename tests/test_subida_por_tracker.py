@@ -289,7 +289,7 @@ def pipeline(db_conn, tmp_path, monkeypatch, ficheros_de_mentira):
 
     subidas = tmp_path / "subidas"
     subidas.mkdir()
-    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", str(subidas))
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(subidas))
     monkeypatch.setattr(uq, "_check_generic_upload_preconditions", lambda *a, **k: True)
     monkeypatch.setattr(uq, "_populate_ready", lambda *a, **k: True)
     monkeypatch.setattr(uq, "_renombrar_si_esta_en_subidas", lambda _j, _i, origen, *a, **k: origen)

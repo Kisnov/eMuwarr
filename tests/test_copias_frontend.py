@@ -273,11 +273,11 @@ def test_los_dominios_de_proveedor_coinciden():
 
 def test_el_tope_de_un_lote_coincide():
     """utils/lote.ts repite cuántos elementos admite un lote (services/batches.py)."""
-    from emuwarez_uploadrr.services.batches import MAX_ELEMENTOS_LOTE
+    from emuwarez_uploadrr.services.batches import MAX_BATCH_ITEMS
 
     m = re.search(r"MAX_ELEMENTOS_LOTE\s*=\s*(\d+)", _texto("utils/lote.ts"))
     assert m, "no se encontró MAX_ELEMENTOS_LOTE en utils/lote.ts"
-    assert int(m.group(1)) == MAX_ELEMENTOS_LOTE
+    assert int(m.group(1)) == MAX_BATCH_ITEMS
 
 
 def test_los_trackers_que_no_son_emuwarez_coinciden():

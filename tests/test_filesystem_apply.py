@@ -35,7 +35,7 @@ def test_ensure_path_under_base_sibling(tmp_path):
 def subidas(tmp_path, monkeypatch):
     """tmp_path hace de carpeta de subidas: lo único que se puede renombrar."""
     from emuwarez_uploadrr.services import upload_folder
-    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", str(tmp_path))
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path))
     return tmp_path
 
 
@@ -89,7 +89,7 @@ def test_un_archivo_de_la_biblioteca_no_se_renombra(tmp_path, monkeypatch):
     from emuwarez_uploadrr.services import upload_folder
     from emuwarez_uploadrr.services.filesystem_apply import (SOLO_EN_SUBIDAS, apply_rename_plan,
                                                              build_safe_rename_plan)
-    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", str(tmp_path / "uploads"))
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     origen = tmp_path / "media" / "Peli (2020).mkv"
     origen.parent.mkdir(parents=True)
     origen.write_bytes(b"video")

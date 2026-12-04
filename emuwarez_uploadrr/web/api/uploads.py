@@ -29,7 +29,7 @@ from ...services.upload_execution import (
 from ...services.upload_steps import NAMES, steps_for_upload, resume_from, substeps_it_would_reuse
 from ...services import batches, also_upload, trackers
 from ...services.my_torrents import reading_for_moderation, pending_moderation
-from ...services.batches import PATRON_LOTE_ID, contar_por_lote
+from ...services.batches import BATCH_ID_PATTERN, count_by_batch
 from ...services.trailer_check import marcar_trailer_a_mano
 from ...services.upload_queue import get_queue_positions
 from ..dependencies import require_auth
@@ -407,7 +407,7 @@ def get_uploads(
     search: str | None = Query(default=None),
     library_item_id: int | None = Query(default=None),
     request_item_id: int | None = Query(default=None),
-    lote_id: str | None = Query(default=None, pattern=PATRON_LOTE_ID),
+    lote_id: str | None = Query(default=None, pattern=BATCH_ID_PATTERN),
     sin_trailer: bool = Query(default=False),
     current_user: dict = Depends(require_auth),
 ):
@@ -429,7 +429,7 @@ def get_uploads(
         from ...services.library import library_display_fields
         fichas = library_display_fields({j.get("library_item_id") for j in jobs}, conn)
         # El «Lote · N» de cada fila, en una sola consulta para toda la página.
-        batches = contar_por_lote(conn, (j.get("lote_id") for j in jobs))
+        batches = count_by_batch(conn, (j.get("lote_id") for j in jobs))
         lectura = reading_for_moderation(conn)
     return [
         _con_ficha(
@@ -451,7 +451,7 @@ def count_uploads(
     search: str | None = Query(default=None),
     library_item_id: int | None = Query(default=None),
     request_item_id: int | None = Query(default=None),
-    lote_id: str | None = Query(default=None, pattern=PATRON_LOTE_ID),
+    lote_id: str | None = Query(default=None, pattern=BATCH_ID_PATTERN),
     sin_trailer: bool = Query(default=False),
     current_user: dict = Depends(require_auth),
 ) -> dict:
@@ -476,11 +476,11 @@ def encolar_lote(body: UploadLoteBody, current_user: dict = Depends(require_auth
     Uploadrr), 409 y nada encolado."""
     with db(_db_path()) as conn:
         try:
-            return UploadLoteResponse(**batches.encolar_lote(
+            return UploadLoteResponse(**batches.enqueue_batch(
                 conn, [e.model_dump() for e in body.elementos], body.trackers,
-                anonimo=body.anonimo, personal_release=body.personal_release))
-        except batches.LoteRechazado as e:
-            raise HTTPException(status_code=409, detail=e.motivos) from e
+                anonymous=body.anonimo, personal_release=body.personal_release))
+        except batches.BatchRejected as e:
+            raise HTTPException(status_code=409, detail=e.reasons) from e
 
 
 @router.post("/uploads/tanda", response_model=UploadLoteResponse)
@@ -489,11 +489,11 @@ def encolar_tanda(body: UploadTandaBody, current_user: dict = Depends(require_au
     Resumen. Va entera en una petición: una vez recibida se encola aunque se cierre o recargue la pestaña."""
     with db(_db_path()) as conn:
         try:
-            return UploadLoteResponse(**batches.encolar_lote(
-                conn, [e.model_dump() for e in body.elementos], body.trackers, maximo=batches.MAX_ELEMENTOS_TANDA,
-                anonimo=body.anonimo, personal_release=body.personal_release, descripcion=body.descripcion))
-        except batches.LoteRechazado as e:
-            raise HTTPException(status_code=409, detail=e.motivos) from e
+            return UploadLoteResponse(**batches.enqueue_batch(
+                conn, [e.model_dump() for e in body.elementos], body.trackers, maximum=batches.MAX_RUN_ITEMS,
+                anonymous=body.anonimo, personal_release=body.personal_release, description=body.descripcion))
+        except batches.BatchRejected as e:
+            raise HTTPException(status_code=409, detail=e.reasons) from e
 
 
 def _tracker_para_subir(t: trackers.Tracker) -> TrackerParaSubir:
@@ -504,10 +504,10 @@ def _tracker_para_subir(t: trackers.Tracker) -> TrackerParaSubir:
 def candidatas_subir_tambien(current_user: dict = Depends(require_auth)):
     """«Subir también a…»: las subidas completadas que se pueden subir también a otro tracker, y a cuáles."""
     with _get_conn() as conn:
-        destinos = also_upload.destinos(conn)
-        filas = also_upload.candidatas(conn)
+        destinos = also_upload.targets(conn)
+        filas = also_upload.candidates(conn)
         # Solo de los que se ofrecen en alguna fila.
-        avisos = also_upload.sin_catalogo(conn, [t for t in destinos if any(t in f["trackers"] for f in filas)])
+        avisos = also_upload.without_catalog(conn, [t for t in destinos if any(t in f["trackers"] for f in filas)])
         from ...services.library import library_display_fields
         fichas = library_display_fields({f["job"]["library_item_id"] for f in filas}, conn)
 
@@ -534,21 +534,21 @@ def encolar_subir_tambien(body: SubirTambienBody, current_user: dict = Depends(r
     se salta con su motivo; si falta algo que haría fallar a todas (la clave del tracker), 422 y nada encolado."""
     with db(_db_path()) as conn:
         try:
-            return SubirTambienResponse(**also_upload.subir_tambien(conn, body.job_ids, body.trackers,
+            return SubirTambienResponse(**also_upload.also_upload(conn, body.job_ids, body.trackers,
                                                                       body.lote_id))
-        except also_upload.SubirTambienRechazado as e:
+        except also_upload.AlsoUploadRejected as e:
             raise HTTPException(status_code=422, detail=" ".join(e.args[0])) from e
 
 
 def _resumen_o_404(conn, lote_id: str) -> LoteResumen:
-    resumen = batches.resumen_de_lote(conn, lote_id)
+    resumen = batches.batch_summary(conn, lote_id)
     if resumen is None:
         raise HTTPException(status_code=404, detail="Lote no encontrado.")
     return LoteResumen(**resumen)
 
 
 @router.get("/uploads/lotes/{lote_id}", response_model=LoteResumen)
-def get_lote(lote_id: str = Path(pattern=PATRON_LOTE_ID), current_user: dict = Depends(require_auth)):
+def get_lote(lote_id: str = Path(pattern=BATCH_ID_PATTERN), current_user: dict = Depends(require_auth)):
     """Cuántos elementos del lote hay en cada estado. Solo lee la base local."""
     with db(_db_path()) as conn:
         return _resumen_o_404(conn, lote_id)
@@ -557,33 +557,33 @@ def get_lote(lote_id: str = Path(pattern=PATRON_LOTE_ID), current_user: dict = D
 @router.post("/uploads/lotes/{lote_id}/cancelar", response_model=LoteAccionResponse)
 def cancelar_lote(
     body: LoteCancelarBody,
-    lote_id: str = Path(pattern=PATRON_LOTE_ID),
+    lote_id: str = Path(pattern=BATCH_ID_PATTERN),
     current_user: dict = Depends(require_auth),
 ):
     """Cancela las que esperan en la cola (y, con solo_pendientes=false, también las que ya están en marcha)."""
     with db(_db_path()) as conn:
         _resumen_o_404(conn, lote_id)
-        hecho = batches.cancelar_lote(conn, lote_id, solo_pendientes=body.solo_pendientes)
+        hecho = batches.cancel_batch(conn, lote_id, pending_only=body.solo_pendientes)
         return LoteAccionResponse(**hecho, resumen=_resumen_o_404(conn, lote_id))
 
 
 @router.post("/uploads/lotes/{lote_id}/reintentar", response_model=LoteAccionResponse)
 def reintentar_lote(
     body: LoteReintentarBody,
-    lote_id: str = Path(pattern=PATRON_LOTE_ID),
+    lote_id: str = Path(pattern=BATCH_ID_PATTERN),
     current_user: dict = Depends(require_auth),
 ):
     """Reencola cada elemento fallido o cancelado del lote, en su orden."""
     with db(_db_path()) as conn:
         _resumen_o_404(conn, lote_id)
-        hecho = batches.reintentar_fallidas(conn, lote_id, desde_el_principio=body.desde_el_principio)
+        hecho = batches.retry_failed(conn, lote_id, from_start=body.desde_el_principio)
         return LoteAccionResponse(**hecho, resumen=_resumen_o_404(conn, lote_id))
 
 
 @router.post("/uploads/lotes/{lote_id}/borrar", response_model=LoteBorrarResponse)
 def borrar_lote(
     body: UploadDeleteRequest,
-    lote_id: str = Path(pattern=PATRON_LOTE_ID),
+    lote_id: str = Path(pattern=BATCH_ID_PATTERN),
     current_user: dict = Depends(require_auth),
 ):
     """«Borrar lote»: borra cada elemento terminado del lote como «Borrar» en una fila suelta (con su cadena de
@@ -595,8 +595,8 @@ def borrar_lote(
         )
     with db(_db_path()) as conn:
         _resumen_o_404(conn, lote_id)
-        hecho = batches.borrar_lote(conn, lote_id)
-        resumen = batches.resumen_de_lote(conn, lote_id)
+        hecho = batches.delete_batch(conn, lote_id)
+        resumen = batches.batch_summary(conn, lote_id)
         return LoteBorrarResponse(**hecho, resumen=LoteResumen(**resumen) if resumen else None)
 
 
@@ -610,9 +610,9 @@ def get_upload(job_id: int, current_user: dict = Depends(require_auth)):
         from ...services.library import library_display_fields_one
         row = library_display_fields_one(job["library_item_id"], conn) if job.get("library_item_id") else None
         display_title = content_display_title(conn, row) if row else None
-        lote_total = contar_por_lote(conn, [job["lote_id"]]).get(job["lote_id"]) if job.get("lote_id") else None
+        lote_total = count_by_batch(conn, [job["lote_id"]]).get(job["lote_id"]) if job.get("lote_id") else None
         pendiente = pending_moderation(job, reading_for_moderation(conn))
-        ofrecidos, avisos = also_upload.ofrecidos(conn, job)
+        ofrecidos, avisos = also_upload.offered(conn, job)
     detalle = _con_ficha(job, row, display_title=display_title, queue_position=queue_position, queue_total=queue_total,
                          lote_total=lote_total, pendiente_moderacion=pendiente)
     detalle.subir_tambien_a = [TrackerParaSubir(id=t.id, nombre=t.nombre) for t in ofrecidos]

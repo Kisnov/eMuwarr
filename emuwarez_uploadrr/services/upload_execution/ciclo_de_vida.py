@@ -194,8 +194,8 @@ def cancel_upload_job(job_id: int, conn=None) -> dict:
     avisa de la subida; pero si era lo último que quedaba de un lote, con «Una por lote» sale el aviso del lote."""
     resultado = _cancelar(job_id, conn)
     if resultado.get("ok"):
-        from ..batches import avisar_si_termina_su_lote
-        avisar_si_termina_su_lote(job_id)
+        from ..batches import notify_if_its_batch_finishes
+        notify_if_its_batch_finishes(job_id)
     return resultado
 
 
@@ -513,12 +513,12 @@ def delete_upload_job(job_id: int, confirmation: str | None = None, conn=None) -
         # subiendo), sea de esta cadena o de otra: los intentos fallidos suelen
         # apuntar al mismo enlace.
         from .. import upload_folder
-        from ..upload_folder import ENLACES, borrar_de_subidas
+        from ..upload_folder import LINKS_LOCK, delete_from_uploads
         from ...database import get_json_state, set_json_state
         marcas = ",".join("?" * len(chain))
         filas = conn.execute(
             f"SELECT prepared_path, status, torrent_subido FROM upload_jobs WHERE id IN ({marcas})", chain).fetchall()
-        with ENLACES:
+        with LINKS_LOCK:
             # Más los que sembraba una subida ya borrada y otra subida aún apuntaba (la misma, a otro tracker):
             # qBittorrent sigue sembrando de ahí aunque la fila que lo decía ya no esté.
             sin_fila = set(get_json_state(conn, ENLACES_SEMBRADOS_SIN_FILA) or [])
@@ -531,7 +531,7 @@ def delete_upload_job(job_id: int, confirmation: str | None = None, conn=None) -
                 propio = ruta and conn.execute(
                     "SELECT 1 FROM library_items WHERE path = ? OR prepared_path = ? LIMIT 1", (ruta, ruta)).fetchone()
                 if ruta not in en_uso and not propio:
-                    borrar_de_subidas(ruta)
+                    delete_from_uploads(ruta)
             sembradas = [f["prepared_path"] for f in filas
                          if f["prepared_path"] and (f["status"] == "completed" or f["torrent_subido"])]
             compartidas = {f["prepared_path"] for f in conn.execute(
@@ -541,7 +541,7 @@ def delete_upload_job(job_id: int, confirmation: str | None = None, conn=None) -
             # Los que ya no están en disco (se borró el torrent con sus datos) dejan de apuntarse; con la carpeta de
             # subidas fuera de alcance, o sin poder mirar, no se sabe, y se quedan.
             ahora = sin_fila | compartidas
-            if os.path.isdir(upload_folder.RAIZ_SUBIDAS):
+            if os.path.isdir(upload_folder.UPLOADS_ROOT):
                 ahora = {r for r in ahora if not _ya_no_esta(r)}
             if ahora != sin_fila:
                 set_json_state(conn, ENLACES_SEMBRADOS_SIN_FILA, sorted(ahora))

@@ -945,7 +945,7 @@ def _correr_cola_hasta_el_inicio(db_conn, tmp_path, monkeypatch, *, enlace_duro=
     lib.mkdir()
     f = lib / "Movie.2024.mkv"
     f.write_bytes(b"x" * 100)
-    monkeypatch.setattr(cs, "RAIZ_SUBIDAS", str(tmp_path / "uploads"))
+    monkeypatch.setattr(cs, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     if not enlace_duro:
         def sin_enlace_duro(*a, **k):
             raise OSError(errno.EXDEV, "Invalid cross-device link")

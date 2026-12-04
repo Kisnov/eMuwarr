@@ -351,7 +351,7 @@ def test_el_escaneo_no_ve_enlaces_rotos_ficheros_de_mac_ni_la_carpeta_de_subidas
     subidas = carpeta_dir / "subidas"
     subidas.mkdir()
     (subidas / "Oppenheimer.2023.1080p.WEB-DL.H.264-GRUPO.mkv").write_bytes(b"x")
-    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", str(subidas))
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(subidas))
     _escanear(conn, instancia)
     assert set(_filas(conn, instancia)) == {f"peli:{PELI}", "serie:shogun:2024:1080p", "season:shogun:2024:1080p:1",
                                             *(f"episode:{c}" for c in CAPITULOS)}
@@ -363,7 +363,7 @@ def test_la_carpeta_de_subidas_no_vale_como_carpeta_manual_pero_una_de_dentro_si
     from emuwarez_uploadrr.services import upload_folder
     subidas = tmp_path / "uploads"
     (subidas / "Up").mkdir(parents=True)
-    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", str(subidas))
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(subidas))
     for ruta in (str(subidas), str(subidas) + "/", str(subidas / "Up" / "..")):
         resultado = carpeta.probar_carpeta(ruta, conn)
         assert resultado["ok"] is False and "carpeta de subidas" in resultado["error"]

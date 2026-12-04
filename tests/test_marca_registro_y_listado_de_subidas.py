@@ -73,7 +73,7 @@ def test_borrar_un_fallo_interrumpido_tras_subir_deja_el_enlace(db_conn, tmp_pat
     from emuwarez_uploadrr.services import upload_folder
 
     raiz, enlace = _enlace(tmp_path)
-    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", raiz)
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", raiz)
     fallida = _job(db_conn, "failed", prepared_path=enlace)
     append_upload_log(fallida, "info", "Torrent URL: https://emu-warez.com/torrents/7", stream="stdout", conn=db_conn)
 
@@ -85,7 +85,7 @@ def test_borrar_un_fallo_que_no_llego_a_subir_quita_el_enlace(db_conn, tmp_path,
     from emuwarez_uploadrr.services import upload_folder
 
     raiz, enlace = _enlace(tmp_path)
-    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", raiz)
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", raiz)
     fallida = _job(db_conn, "failed", prepared_path=enlace)
     append_upload_log(fallida, "info", "[pixhost] https://t.pixhost.to/a.jpg", stream="stdout", conn=db_conn)
 

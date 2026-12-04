@@ -970,8 +970,8 @@ def test_apply_refuses_a_file_seeded_through_a_symlink_of_the_uploads_folder(tmp
     def simbolico(origen, destino):
         os.symlink(origen, destino)
         return "simbólico"
-    monkeypatch.setattr(upload_folder, "_enlazar", simbolico)
-    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", str(tmp_path / "uploads"))
+    monkeypatch.setattr(upload_folder, "_link", simbolico)
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     mkv_file = tmp_path / "Film.2024.mkv"
     mkv_file.write_bytes(b"contenido original")
     conn = _make_conn(tmp_path)

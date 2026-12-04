@@ -21,9 +21,9 @@ def _biblioteca_en_tmp(tmp_path, monkeypatch):
     from emuwarez_uploadrr.services import upload_folder, uploadrr_contract
     monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path)])
     # La carpeta de subidas de serie (/config/Uploadrr/uploads) no se puede escribir en CI: sin esto la comprobación
-    # «upload_folder» falla antes que la de idiomas.
+    # «carpeta_subida» falla antes que la de idiomas.
     (tmp_path / "uploads").mkdir()
-    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", str(tmp_path / "uploads"))
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
 
 
 @pytest.fixture

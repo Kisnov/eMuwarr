@@ -135,7 +135,7 @@ def test_reintentar_las_fallidas_de_un_lote_salta_la_incierta(db_conn, tmp_path,
     from emuwarez_uploadrr.services import batches
     jid = _trabajo(db_conn, _peli(db_conn, str(tmp_path / "a.mkv")), status="failed", stage="failed",
                    post_iniciado_at="2026-11-30T10:00:00+00:00", lote_id="0123456789ab")
-    r = batches.reintentar_fallidas(db_conn, "0123456789ab")
+    r = batches.retry_failed(db_conn, "0123456789ab")
     assert r["reintentadas"] == 0 and r["saltadas"][0]["job_id"] == jid
 
 
@@ -211,7 +211,7 @@ def test_un_lote_salta_la_incierta_solo_para_su_tracker(db_conn, tmp_path, sin_h
     incierta = _fila(db_conn, _incierta(db_conn, tmp_path))["library_item_id"]
     otra = _peli(db_conn, str(tmp_path / "b.mkv"))
 
-    r = batches.encolar_lote(db_conn, [{"item_id": i, "checks": LISTO} for i in (incierta, otra)], ["emu", "nobs"])
+    r = batches.enqueue_batch(db_conn, [{"item_id": i, "checks": LISTO} for i in (incierta, otra)], ["emu", "nobs"])
 
     estados = {(x["item_id"], x["tracker"]): (x["status"], x["errors"]) for x in r["resultados"]}
     assert estados[(incierta, "emu")][0] == "blocked" and INCIERTO in estados[(incierta, "emu")][1][0]
@@ -228,7 +228,7 @@ def test_un_lote_que_salta_la_incierta_no_le_cambia_el_nombre(db_conn, tmp_path,
     (tmp_path / "a.mkv").write_bytes(b"x")
     iid = _fila(db_conn, _incierta(db_conn, tmp_path))["library_item_id"]
 
-    r = batches.encolar_lote(db_conn, [{"item_id": iid, "checks": LISTO, "campos": {"title": "Otro", "tag": "GRUPO"}}])
+    r = batches.enqueue_batch(db_conn, [{"item_id": iid, "checks": LISTO, "campos": {"title": "Otro", "tag": "GRUPO"}}])
 
     assert INCIERTO in r["resultados"][0]["errors"][0] and "antes de volver a subirlo" in r["resultados"][0]["errors"][0]
     assert db_conn.execute("SELECT COUNT(*) FROM nomenclature_proposals").fetchone()[0] == 0

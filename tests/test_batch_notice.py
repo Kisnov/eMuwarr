@@ -71,7 +71,7 @@ def _terminar(conn, job_id: int, estado: str) -> None:
 # El ajuste
 # ---------------------------------------------------------------------------
 
-def test_el_ajuste_va_por_subida_de_fabrica_y_se_guarda(client, auth_headers):
+def test_setting_defaults_to_per_upload_and_is_stored(client, auth_headers):
     assert client.get("/api/settings", headers=auth_headers).json()["notify_lote_modo"] == "por_subida"
 
     resp = client.put("/api/settings", json={"notify_lote_modo": "por_lote"}, headers=auth_headers)
@@ -84,7 +84,7 @@ def test_el_ajuste_va_por_subida_de_fabrica_y_se_guarda(client, auth_headers):
     assert client.get("/api/settings", headers=auth_headers).json()["notify_lote_modo"] == "por_lote"
 
 
-def test_el_tipo_nuevo_sale_en_la_matriz_de_cada_canal(client, auth_headers):
+def test_new_type_appears_in_each_channels_matrix(client, auth_headers):
     datos = client.get("/api/settings", headers=auth_headers).json()
     assert {"code": "upload_batch_done", "label": "Lote de subidas terminado"} in datos["notify_event_types"]
     # Sin configurar, todos los canales lo reciben, como el resto.
@@ -99,22 +99,22 @@ def test_el_tipo_nuevo_sale_en_la_matriz_de_cada_canal(client, auth_headers):
 # «Una por subida»: como siempre
 # ---------------------------------------------------------------------------
 
-def test_por_subida_cada_trabajo_del_lote_avisa_y_el_lote_no(db_conn):
+def test_per_upload_each_batch_job_alerts_and_the_batch_does_not(db_conn):
     a, b = _trabajo(db_conn, titulo="A"), _trabajo(db_conn, titulo="B")
     _terminar(db_conn, a, "completed")
     _terminar(db_conn, b, "failed")
 
     assert [n["event_type"] for n in _avisos(db_conn)] == ["upload_completed", "upload_failed"]
-    assert not batches.avisar_si_lote_terminado(LOTE)
+    assert not batches.notify_if_batch_finished(LOTE)
     assert not _avisos(db_conn, "upload_batch_done")
 
 
-def test_por_subida_cancelar_el_lote_no_avisa(db_conn, monkeypatch):
+def test_per_upload_cancelling_the_batch_does_not_alert(db_conn, monkeypatch):
     from emuwarez_uploadrr.services import upload_queue
     monkeypatch.setattr(upload_queue, "retirar_de_la_cola", lambda job_id: None)
     _trabajo(db_conn, status="completed")
     _trabajo(db_conn, status="queued")
-    batches.cancelar_lote(db_conn, LOTE)
+    batches.cancel_batch(db_conn, LOTE)
     assert _avisos(db_conn) == []
 
 
@@ -122,7 +122,7 @@ def test_por_subida_cancelar_el_lote_no_avisa(db_conn, monkeypatch):
 # «Una por lote»
 # ---------------------------------------------------------------------------
 
-def test_por_lote_calla_las_del_lote_y_avisa_una_vez_al_terminar_la_ultima(db_conn):
+def test_per_batch_silences_batch_jobs_and_alerts_once_when_last_finishes(db_conn):
     _modo(db_conn, "por_lote")
     a, b, c = (_trabajo(db_conn, titulo=t) for t in ("A", "B", "C"))
 
@@ -145,12 +145,12 @@ def test_por_lote_calla_las_del_lote_y_avisa_una_vez_al_terminar_la_ultima(db_co
     assert format(aviso["entity_id"], "012x") == LOTE
 
     # Llamarlo otra vez (otra notificación tardía del mismo lote) no repite.
-    assert not batches.avisar_si_lote_terminado(LOTE)
+    assert not batches.notify_if_batch_finished(LOTE)
     _notify_upload_failed(b, "otra vez")
     assert len(_avisos(db_conn)) == 1
 
 
-def test_por_lote_las_sueltas_avisan_como_siempre(db_conn):
+def test_per_batch_standalone_ones_alert_as_usual(db_conn):
     _modo(db_conn, "por_lote")
     suelta = _trabajo(db_conn, lote_id=None, titulo="Suelta")
     otra = _trabajo(db_conn, lote_id=None, titulo="Otra")
@@ -160,7 +160,7 @@ def test_por_lote_las_sueltas_avisan_como_siempre(db_conn):
         ("upload_completed", suelta), ("upload_failed", otra)]
 
 
-def test_por_lote_un_lote_que_se_quedo_en_uno_avisa_como_una_suelta(db_conn):
+def test_per_batch_a_batch_left_with_one_alerts_like_a_standalone(db_conn):
     """Subidas solo agrupa un lote de más de un elemento; uno solo avisa como una suelta, con su póster y su enlace."""
     _modo(db_conn, "por_lote")
     solo = _trabajo(db_conn)
@@ -168,7 +168,7 @@ def test_por_lote_un_lote_que_se_quedo_en_uno_avisa_como_una_suelta(db_conn):
     assert [n["event_type"] for n in _avisos(db_conn)] == ["upload_completed"]
 
 
-def test_el_nivel_del_aviso_sigue_al_resultado(db_conn):
+def test_alert_level_follows_the_result(db_conn):
     _modo(db_conn, "por_lote")
     casos = [
         (("completed", "completed"), "success", "2 subidas, 2 completadas, 0 fallidas, 0 canceladas."),
@@ -180,21 +180,21 @@ def test_el_nivel_del_aviso_sigue_al_resultado(db_conn):
         lote = f"{i:012x}"
         for e in estados:
             _trabajo(db_conn, status=e, lote_id=lote)
-        assert batches.avisar_si_lote_terminado(lote)
+        assert batches.notify_if_batch_finished(lote)
         aviso = _avisos(db_conn, "upload_batch_done")[-1]
         assert (aviso["level"], aviso["body"].split("\n")[0]) == (nivel, cuerpo)
 
 
-def test_los_titulos_de_las_fallidas_se_cortan(db_conn):
+def test_failed_titles_are_truncated(db_conn):
     _modo(db_conn, "por_lote")
     for i in range(7):
         _trabajo(db_conn, status="failed", titulo=f"T{i}")
-    assert batches.avisar_si_lote_terminado(LOTE)
+    assert batches.notify_if_batch_finished(LOTE)
     cuerpo = _avisos(db_conn)[0]["body"]
     assert "Fallidas: «T0», «T1», «T2», «T3», «T4» y 2 más." in cuerpo
 
 
-def test_reintentar_las_fallidas_vuelve_a_avisar_y_cuenta_cada_elemento_una_vez(db_conn):
+def test_retrying_failed_alerts_again_and_counts_each_item_once(db_conn):
     _modo(db_conn, "por_lote")
     a, b, c = (_trabajo(db_conn, titulo=t) for t in ("A", "B", "C"))
     _terminar(db_conn, a, "completed")
@@ -216,7 +216,7 @@ def test_reintentar_las_fallidas_vuelve_a_avisar_y_cuenta_cada_elemento_una_vez(
     assert not _avisos(db_conn, "upload_completed") and not _avisos(db_conn, "upload_failed")
 
 
-def test_cancelar_pendientes_cuando_ya_no_queda_nada_mas_avisa(db_conn, monkeypatch):
+def test_cancel_pending_alerts_when_nothing_else_is_left(db_conn, monkeypatch):
     from emuwarez_uploadrr.services import upload_queue
     monkeypatch.setattr(upload_queue, "retirar_de_la_cola", lambda job_id: None)
     _modo(db_conn, "por_lote")
@@ -224,20 +224,20 @@ def test_cancelar_pendientes_cuando_ya_no_queda_nada_mas_avisa(db_conn, monkeypa
     _trabajo(db_conn, status="queued")
     _trabajo(db_conn, status="queued")
 
-    assert batches.cancelar_lote(db_conn, LOTE)["canceladas"] == 2
+    assert batches.cancel_batch(db_conn, LOTE)["canceladas"] == 2
     avisos = _avisos(db_conn)
     assert [n["event_type"] for n in avisos] == ["upload_batch_done"]
     assert avisos[0]["body"].startswith("3 subidas, 1 completada, 0 fallidas, 2 canceladas.")
 
 
-def test_cancelar_pendientes_con_una_subiendo_espera_a_que_termine(db_conn, monkeypatch):
+def test_cancel_pending_with_one_uploading_waits_for_it_to_finish(db_conn, monkeypatch):
     from emuwarez_uploadrr.services import upload_queue
     monkeypatch.setattr(upload_queue, "retirar_de_la_cola", lambda job_id: None)
     _modo(db_conn, "por_lote")
     subiendo = _trabajo(db_conn, status="running")
     _trabajo(db_conn, status="queued")
 
-    batches.cancelar_lote(db_conn, LOTE)
+    batches.cancel_batch(db_conn, LOTE)
     assert _avisos(db_conn) == []
     _terminar(db_conn, subiendo, "completed")
     avisos = _avisos(db_conn)
@@ -245,7 +245,7 @@ def test_cancelar_pendientes_con_una_subiendo_espera_a_que_termine(db_conn, monk
     assert avisos[0]["body"].startswith("2 subidas, 1 completada, 0 fallidas, 1 cancelada.")
 
 
-def test_cancelar_la_ultima_del_lote_desde_su_fila_avisa_del_lote(db_conn, monkeypatch):
+def test_cancelling_last_of_batch_from_its_row_alerts_for_the_batch(db_conn, monkeypatch):
     from emuwarez_uploadrr.services import upload_queue
     monkeypatch.setattr(upload_queue, "retirar_de_la_cola", lambda job_id: None)
     _modo(db_conn, "por_lote")
@@ -256,7 +256,7 @@ def test_cancelar_la_ultima_del_lote_desde_su_fila_avisa_del_lote(db_conn, monke
     assert [n["event_type"] for n in _avisos(db_conn)] == ["upload_batch_done"]
 
 
-def test_reiniciar_no_avisa(db_conn):
+def test_restart_does_not_alert(db_conn):
     from emuwarez_uploadrr.services.upload_queue import reconcile_interrupted_jobs
     _modo(db_conn, "por_lote")
     _trabajo(db_conn, status="completed")
@@ -266,7 +266,7 @@ def test_reiniciar_no_avisa(db_conn):
     assert _avisos(db_conn) == []
 
 
-def test_un_fallo_al_avisar_no_lanza(db_conn, monkeypatch):
+def test_failure_while_alerting_does_not_raise(db_conn, monkeypatch):
     _modo(db_conn, "por_lote")
     _trabajo(db_conn, status="completed")
     _trabajo(db_conn, status="completed")
@@ -274,9 +274,9 @@ def test_un_fallo_al_avisar_no_lanza(db_conn, monkeypatch):
     def roto(*a, **kw):
         raise RuntimeError("campana rota")
     monkeypatch.setattr(notification_center, "emit", roto)
-    assert batches.avisar_si_lote_terminado(LOTE) is False
-    assert batches.avisar_si_lote_terminado("no es un lote") is False
-    assert batches.avisar_si_lote_terminado(None) is False
+    assert batches.notify_if_batch_finished(LOTE) is False
+    assert batches.notify_if_batch_finished("no es un lote") is False
+    assert batches.notify_if_batch_finished(None) is False
 
 
 # ---------------------------------------------------------------------------
@@ -284,7 +284,7 @@ def test_un_fallo_al_avisar_no_lanza(db_conn, monkeypatch):
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("ronda", range(5))
-def test_dos_que_terminan_a_la_vez_dan_un_solo_aviso(db_conn, ronda):
+def test_two_finishing_together_give_a_single_alert(db_conn, ronda):
     _modo(db_conn, "por_lote")
     lote = f"{ronda + 1:012x}"
     trabajos = [_trabajo(db_conn, lote_id=lote, titulo=f"T{i}") for i in range(4)]
@@ -316,7 +316,7 @@ def test_dos_que_terminan_a_la_vez_dan_un_solo_aviso(db_conn, ronda):
     assert avisos[0]["body"].startswith("4 subidas, 2 completadas, 2 fallidas, 0 canceladas.")
 
 
-def test_muchas_llamadas_a_la_vez_sobre_un_lote_terminado_avisan_una_vez(db_conn):
+def test_many_simultaneous_calls_on_a_finished_batch_alert_once(db_conn):
     _modo(db_conn, "por_lote")
     for _ in range(3):
         _trabajo(db_conn, status="completed")
@@ -325,7 +325,7 @@ def test_muchas_llamadas_a_la_vez_sobre_un_lote_terminado_avisan_una_vez(db_conn
 
     def avisar() -> None:
         salida.wait(timeout=5)
-        resultados.append(batches.avisar_si_lote_terminado(LOTE))
+        resultados.append(batches.notify_if_batch_finished(LOTE))
 
     hilos = [threading.Thread(target=avisar) for _ in range(8)]
     for h in hilos:
@@ -354,7 +354,7 @@ def _discord(conn, eventos: str | None) -> None:
     ("upload_completed,upload_batch_done", True),
     ("upload_completed,upload_failed", False),       # desmarcado
 ])
-def test_el_aviso_del_lote_respeta_los_eventos_de_cada_canal(db_conn, monkeypatch, eventos, enviado):
+def test_batch_alert_respects_each_channels_events(db_conn, monkeypatch, eventos, enviado):
     enviados: list[str] = []
     monkeypatch.setattr(notification_center, "send_discord",
                         lambda url, mensaje, poster_url=None: enviados.append(mensaje) or {"ok": True})

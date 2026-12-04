@@ -140,7 +140,7 @@ CLIENT_REASONS: dict[str, str] = {
 }
 
 # Qué dice la app de cada `resultado.codigo` de un fallo. Los fragmentos en inglés son los que ya buscan los frenos del
-# lote (`lotes.MARCAS_DE_FALLO_POR_ELEMENTO`): un duplicado o un grupo vetado siguen siendo fallo de ese ítem.
+# lote (`batches.PER_ITEM_FAILURE_MARKERS`): un duplicado o un grupo vetado siguen siendo fallo de ese ítem.
 RESULT_MESSAGES: dict[str, str] = {
     "duplicado": "Ya hay un torrent igual en eMuwarez (Potential duplicate on EMU)",
     "busqueda_caida": "No se pudo buscar duplicados en eMuwarez (Dupe search failed on EMU)",

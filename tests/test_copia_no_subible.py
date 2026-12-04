@@ -13,7 +13,7 @@ from emuwarez_uploadrr.services.reglas_tracker import copia_no_subible
 @pytest.fixture(autouse=True)
 def _carpeta_de_subidas_aislada(tmp_path, monkeypatch):
     from emuwarez_uploadrr.services import upload_folder
-    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", str(tmp_path / "uploads"))
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
 
 
 @pytest.fixture

@@ -18,74 +18,74 @@ from . import trackers
 from .upload_execution.consultas import CONDICION_PUNTA
 
 # Copia vigilada en el frontend (frontend/src/utils/lote.ts, test_copias_frontend.py).
-MAX_ELEMENTOS_LOTE = 50
+MAX_BATCH_ITEMS = 50
 # Una tanda del asistente no tiene ese tope: son los capítulos o temporadas de una serie, elegidos uno a uno.
-MAX_ELEMENTOS_TANDA = 2000
+MAX_RUN_ITEMS = 2000
 # 12 hexadecimales en minúscula: lo genera el servidor o, en las tandas del asistente, el navegador.
-PATRON_LOTE_ID = r"^[0-9a-f]{12}$"
-_LOTE_ID = re.compile(PATRON_LOTE_ID)
+BATCH_ID_PATTERN = r"^[0-9a-f]{12}$"
+_BATCH_ID = re.compile(BATCH_ID_PATTERN)
 # Lo que se sube por lotes: una serie se elige por temporadas.
-TIPOS_DE_LOTE = ("movie", "season", "episode")
+BATCH_KINDS = ("movie", "season", "episode")
 
 logger = logging.getLogger("emuwarez.upload")
 
 
-def nuevo_lote_id() -> str:
+def new_batch_id() -> str:
     return secrets.token_hex(6)
 
 
-def lote_id_valido(valor: object) -> bool:
-    return isinstance(valor, str) and bool(_LOTE_ID.match(valor))
+def is_valid_batch_id(value: object) -> bool:
+    return isinstance(value, str) and bool(_BATCH_ID.match(value))
 
 
-def contar_por_lote(conn: sqlite3.Connection, lote_ids: Iterable[str]) -> dict[str, int]:
+def count_by_batch(conn: sqlite3.Connection, batch_ids: Iterable[str]) -> dict[str, int]:
     """Cuántos elementos (puntas de cadena) tiene cada lote, en una sola consulta. Solo BD local."""
-    ids = sorted({i for i in lote_ids if i})
+    ids = sorted({i for i in batch_ids if i})
     if not ids:
         return {}
-    filas = conn.execute(
+    rows = conn.execute(
         f"SELECT lote_id, COUNT(*) FROM upload_jobs WHERE lote_id IN ({','.join('?' * len(ids))}) "
         f"AND {CONDICION_PUNTA} GROUP BY lote_id",
         ids,
     ).fetchall()
-    return {fila[0]: fila[1] for fila in filas}
+    return {row[0]: row[1] for row in rows}
 
 
-def _puntas(conn: sqlite3.Connection, lote_id: str) -> list[dict]:
+def _heads(conn: sqlite3.Connection, batch_id: str) -> list[dict]:
     """Los elementos del lote: la punta de cada cadena que lleva su etiqueta, en orden de id (el de la cola)."""
     from ..database import rows_to_dicts
     return rows_to_dicts(conn.execute(
-        f"SELECT * FROM upload_jobs WHERE lote_id = ? AND {CONDICION_PUNTA} ORDER BY id", (lote_id,),
+        f"SELECT * FROM upload_jobs WHERE lote_id = ? AND {CONDICION_PUNTA} ORDER BY id", (batch_id,),
     ).fetchall())
 
 
-def resumen_de_lote(conn: sqlite3.Connection, lote_id: str) -> dict | None:
+def batch_summary(conn: sqlite3.Connection, batch_id: str) -> dict | None:
     """Cuántos elementos del lote hay en cada estado y qué se puede hacer con él. None si no hay ninguno.
     Solo BD local: nunca llama a eMuwarez ni a qBittorrent."""
     from .upload_states import ACTIVE_JOB_STATUSES, RETRYABLE_STATUSES
-    puntas = _puntas(conn, lote_id)
-    if not puntas:
+    heads = _heads(conn, batch_id)
+    if not heads:
         return None
-    estados = [p.get("status") for p in puntas]
-    en_cola = estados.count("queued")
-    en_marcha = sum(1 for e in estados if e in ACTIVE_JOB_STATUSES and e != "queued")
-    reintentables = sum(1 for e in estados if e in RETRYABLE_STATUSES)
-    paradas = _paradas_por_el_freno(puntas)
+    states = [p.get("status") for p in heads]
+    queued = states.count("queued")
+    running = sum(1 for e in states if e in ACTIVE_JOB_STATUSES and e != "queued")
+    retryable = sum(1 for e in states if e in RETRYABLE_STATUSES)
+    stops = _stopped_by_brake(heads)
     return {
-        "lote_id": lote_id,
-        "total": len(puntas),
-        "en_cola": en_cola,
-        "en_marcha": en_marcha,
-        "completadas": estados.count("completed"),
-        "fallidas": estados.count("failed"),
-        "canceladas": estados.count("cancelled"),
-        "creado": min((p.get("created_at") or "") for p in puntas) or None,
-        "terminado": en_cola + en_marcha == 0,
-        "puede_cancelar": en_cola + en_marcha > 0,
-        "puede_reintentar": reintentables > 0,
+        "lote_id": batch_id,
+        "total": len(heads),
+        "en_cola": queued,
+        "en_marcha": running,
+        "completadas": states.count("completed"),
+        "fallidas": states.count("failed"),
+        "canceladas": states.count("cancelled"),
+        "creado": min((p.get("created_at") or "") for p in heads) or None,
+        "terminado": queued + running == 0,
+        "puede_cancelar": queued + running > 0,
+        "puede_reintentar": retryable > 0,
         # El freno (frenar_si_fallo_sistemico): su motivo y cuántas puntas paró sin empezar. Cuentan en `canceladas`.
-        "parado": paradas[0].get("error_message") if paradas else None,
-        "paradas": len(paradas),
+        "parado": stops[0].get("error_message") if stops else None,
+        "paradas": len(stops),
     }
 
 
@@ -104,132 +104,132 @@ def resumen_de_lote(conn: sqlite3.Connection, lote_id: str) -> dict | None:
 # lote vuelve a avisar, con el resumen del lote entero. Reiniciar la aplicación no avisa: reconcile_interrupted_jobs
 # marca los trabajos como fallidos sin pasar por aquí.
 
-_CLAVE_LOTE_AVISADO = "lote_avisado:"
+_BATCH_NOTIFIED_KEY = "lote_avisado:"
 # Cuántos títulos de fallidas caben en el aviso; el resto se cuenta.
-_MAX_TITULOS_FALLIDAS = 5
+_MAX_FAILED_TITLES = 5
 
 
-def avisa_por_lote(conn: sqlite3.Connection) -> bool:
+def notifies_per_batch(conn: sqlite3.Connection) -> bool:
     """Si Ajustes → Notificaciones dice «Una por lote»."""
     from .ajustes_registro import AVISO_LOTE_POR_LOTE
     from .settings import leer_ajuste
     return leer_ajuste(conn, "notify_lote_modo") == AVISO_LOTE_POR_LOTE
 
 
-def aviso_va_en_el_lote(conn: sqlite3.Connection, job: dict | None) -> bool:
+def notice_goes_in_batch(conn: sqlite3.Connection, job: dict | None) -> bool:
     """Si el aviso de fin de este trabajo lo sustituye el resumen de su lote: es de un lote de más de un elemento y
     el ajuste dice «Una por lote». Una subida suelta (sin lote) avisa siempre como siempre."""
-    lote_id = (job or {}).get("lote_id")
-    if not lote_id or not avisa_por_lote(conn):
+    batch_id = (job or {}).get("lote_id")
+    if not batch_id or not notifies_per_batch(conn):
         return False
-    return contar_por_lote(conn, [lote_id]).get(lote_id, 0) > 1
+    return count_by_batch(conn, [batch_id]).get(batch_id, 0) > 1
 
 
-def _apuntar_si_terminado(conn: sqlite3.Connection, lote_id: str) -> list[dict] | None:
+def _record_if_finished(conn: sqlite3.Connection, batch_id: str) -> list[dict] | None:
     """Las puntas del lote si acaba de terminar y nadie ha avisado de él con estas mismas puntas; apunta su firma en
     la misma transacción. None si no toca avisar."""
     from ..database import get_state, set_state
     from .upload_states import TERMINAL_STATUSES
 
-    previo = conn.isolation_level
+    previous = conn.isolation_level
     conn.isolation_level = None
     try:
         conn.execute("BEGIN IMMEDIATE")
         try:
-            puntas = _puntas(conn, lote_id)
-            firma = ",".join(str(p["id"]) for p in puntas)
-            clave = _CLAVE_LOTE_AVISADO + lote_id
-            if (len(puntas) <= 1 or any(p.get("status") not in TERMINAL_STATUSES for p in puntas)
-                    or get_state(conn, clave) == firma):
+            heads = _heads(conn, batch_id)
+            signature = ",".join(str(p["id"]) for p in heads)
+            key = _BATCH_NOTIFIED_KEY + batch_id
+            if (len(heads) <= 1 or any(p.get("status") not in TERMINAL_STATUSES for p in heads)
+                    or get_state(conn, key) == signature):
                 conn.execute("ROLLBACK")
                 return None
-            set_state(conn, clave, firma)
+            set_state(conn, key, signature)
             conn.execute("COMMIT")
-            return puntas
+            return heads
         except BaseException:
             if conn.in_transaction:
                 conn.execute("ROLLBACK")
             raise
     finally:
-        conn.isolation_level = previo
+        conn.isolation_level = previous
 
 
-def _contar(n: int, singular: str, plural: str) -> str:
+def _count(n: int, singular: str, plural: str) -> str:
     return f"{n} {singular if n == 1 else plural}"
 
 
-def _emitir_resumen(conn: sqlite3.Connection, lote_id: str, puntas: list[dict]) -> None:
+def _emit_summary(conn: sqlite3.Connection, batch_id: str, heads: list[dict]) -> None:
     from .notification_center import emit
 
-    estados = [p.get("status") for p in puntas]
-    completadas, fallidas, canceladas = (estados.count(e) for e in ("completed", "failed", "cancelled"))
-    cuerpo = (f"{_contar(len(puntas), 'subida', 'subidas')}, {_contar(completadas, 'completada', 'completadas')}, "
-              f"{_contar(fallidas, 'fallida', 'fallidas')}, {_contar(canceladas, 'cancelada', 'canceladas')}.")
-    paradas = _paradas_por_el_freno(puntas)
-    if paradas:
+    states = [p.get("status") for p in heads]
+    completed, failed, cancelled = (states.count(e) for e in ("completed", "failed", "cancelled"))
+    body = (f"{_count(len(heads), 'subida', 'subidas')}, {_count(completed, 'completada', 'completadas')}, "
+            f"{_count(failed, 'fallida', 'fallidas')}, {_count(cancelled, 'cancelada', 'canceladas')}.")
+    stops = _stopped_by_brake(heads)
+    if stops:
         # El lote terminó porque lo paró el freno: lo dice el resumen, que con «Una por lote» es el único aviso.
-        cuerpo += "\n" + _frase_de_parada(paradas[0].get("error_message") or "", len(paradas))
-    titulos = [f"«{p.get('title') or 'Subida'}»" for p in puntas if p.get("status") == "failed"]
-    if titulos:
-        resto = len(titulos) - _MAX_TITULOS_FALLIDAS
-        cuerpo += ("\nFallidas: " + ", ".join(titulos[:_MAX_TITULOS_FALLIDAS])
-                   + (f" y {resto} más" if resto > 0 else "") + ".")
-    cuerpo += f"\nLote {lote_id}."
-    if completadas == len(puntas):
-        nivel = "success"
-    elif fallidas and not completadas:
-        nivel = "error"
-    elif fallidas or (canceladas and completadas):
-        nivel = "warning"
+        body += "\n" + _stop_sentence(stops[0].get("error_message") or "", len(stops))
+    titles = [f"«{p.get('title') or 'Subida'}»" for p in heads if p.get("status") == "failed"]
+    if titles:
+        rest = len(titles) - _MAX_FAILED_TITLES
+        body += ("\nFallidas: " + ", ".join(titles[:_MAX_FAILED_TITLES])
+                 + (f" y {rest} más" if rest > 0 else "") + ".")
+    body += f"\nLote {batch_id}."
+    if completed == len(heads):
+        level = "success"
+    elif failed and not completed:
+        level = "error"
+    elif failed or (cancelled and completed):
+        level = "warning"
     else:
-        nivel = "info"
+        level = "info"
     # La campana abre Subidas filtrada por el lote: el lote_id (12 hexadecimales) cabe entero en entity_id, que es un
     # entero (48 bits, por debajo de los 53 que un número de JavaScript guarda sin perder nada).
-    emit(conn, "upload_batch_done", "Lote terminado", cuerpo, level=nivel,
-         entity_type="upload_lote", entity_id=int(lote_id, 16))
+    emit(conn, "upload_batch_done", "Lote terminado", body, level=level,
+         entity_type="upload_lote", entity_id=int(batch_id, 16))
 
 
-def avisar_si_lote_terminado(lote_id: str | None) -> bool:
+def notify_if_batch_finished(batch_id: str | None) -> bool:
     """Con «Una por lote», si el lote acaba de terminar (ninguna punta en cola, preparándose ni subiendo), emite su
     único aviso. Lo llama quien acaba de dejar una punta del lote en un estado final (terminar, fallar, cancelar),
     DESPUÉS de escribirlo. Se puede llamar de más: solo avisa una vez por juego de puntas. Nunca lanza.
     True si ha avisado."""
-    if not lote_id_valido(lote_id):
+    if not is_valid_batch_id(batch_id):
         return False
     try:
         from ..database import connect
         conn = connect()
         try:
-            if not avisa_por_lote(conn):
+            if not notifies_per_batch(conn):
                 return False
-            puntas = _apuntar_si_terminado(conn, lote_id)
-            if puntas is None:
+            heads = _record_if_finished(conn, batch_id)
+            if heads is None:
                 return False
-            _emitir_resumen(conn, lote_id, puntas)
+            _emit_summary(conn, batch_id, heads)
             return True
         finally:
             conn.close()
     except Exception:
-        logging.getLogger("emuwarez.notifications").exception("No se pudo emitir el aviso del lote %s", lote_id)
+        logging.getLogger("emuwarez.notifications").exception("No se pudo emitir el aviso del lote %s", batch_id)
         return False
 
 
-def avisar_si_termina_su_lote(job_id: int) -> bool:
+def notify_if_its_batch_finishes(job_id: int) -> bool:
     """avisar_si_lote_terminado para el lote del trabajo `job_id`, si es de uno. Nunca lanza."""
     try:
         from ..database import connect
         conn = connect()
         try:
-            fila = conn.execute("SELECT lote_id FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()
+            row = conn.execute("SELECT lote_id FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()
         finally:
             conn.close()
     except Exception:
         logging.getLogger("emuwarez.notifications").exception("No se pudo leer el lote de la subida %s", job_id)
         return False
-    return avisar_si_lote_terminado(fila["lote_id"] if fila else None)
+    return notify_if_batch_finished(row["lote_id"] if row else None)
 
 
-def cancelar_lote(conn: sqlite3.Connection, lote_id: str, *, solo_pendientes: bool = True) -> dict:
+def cancel_batch(conn: sqlite3.Connection, batch_id: str, *, pending_only: bool = True) -> dict:
     """Cancela lo que queda del lote. Primero los que esperan en la cola, todos de una vez y antes de sacarlos de la
     puerta: así ninguno toma la plaza que deja otro. Un trabajo que ya había arrancado entre la lectura y la
     escritura no se toca (cancel_upload_job lo cancelaría como lo que es ahora, y eso ya no es «pendiente»).
@@ -238,59 +238,59 @@ def cancelar_lote(conn: sqlite3.Connection, lote_id: str, *, solo_pendientes: bo
     from .upload_queue import retirar_de_la_cola
     from .upload_states import ACTIVE_JOB_STATUSES, escribir_estado
 
-    ahora = datetime.now(timezone.utc).isoformat()
-    puntas = _puntas(conn, lote_id)
-    canceladas: list[int] = []
-    intactas = 0
-    for job in puntas:
+    now = datetime.now(timezone.utc).isoformat()
+    heads = _heads(conn, batch_id)
+    cancelled: list[int] = []
+    untouched = 0
+    for job in heads:
         if job.get("status") != "queued":
             continue
-        if escribir_estado(job["id"], desde={"queued"}, status="cancelled", stage="cancelled", finished_at=ahora,
+        if escribir_estado(job["id"], desde={"queued"}, status="cancelled", stage="cancelled", finished_at=now,
                            conn=conn):
-            canceladas.append(job["id"])
+            cancelled.append(job["id"])
         else:
-            intactas += 1
-    for job_id in canceladas:
+            untouched += 1
+    for job_id in cancelled:
         retirar_de_la_cola(job_id)
         append_upload_log(job_id, "info", "Subida cancelada con el resto del lote mientras esperaba turno.",
                           stream="system")
 
-    if not solo_pendientes:
+    if not pending_only:
         # Las que ya estaban en marcha y también las que arrancaron entre la lectura y la escritura de arriba.
-        intactas = 0
-        hechas = set(canceladas)
-        for job in puntas:
-            if job["id"] in hechas or job.get("status") not in ACTIVE_JOB_STATUSES:
+        untouched = 0
+        done = set(cancelled)
+        for job in heads:
+            if job["id"] in done or job.get("status") not in ACTIVE_JOB_STATUSES:
                 continue
             # cancel_upload_job relee el estado: una que acaba de terminar ya no se toca.
             if cancel_upload_job(job["id"], conn=conn).get("ok"):
-                canceladas.append(job["id"])
+                cancelled.append(job["id"])
             else:
-                intactas += 1
-    if canceladas:
+                untouched += 1
+    if cancelled:
         # Si con esto no queda nada en marcha, el lote ha terminado (también si se ha cancelado entero).
-        avisar_si_lote_terminado(lote_id)
-    return {"canceladas": len(canceladas), "intactas": intactas}
+        notify_if_batch_finished(batch_id)
+    return {"canceladas": len(cancelled), "intactas": untouched}
 
 
-def reintentar_fallidas(conn: sqlite3.Connection, lote_id: str, *, desde_el_principio: bool = False) -> dict:
+def retry_failed(conn: sqlite3.Connection, batch_id: str, *, from_start: bool = False) -> dict:
     """Reencola, en el orden del lote, cada elemento fallido o cancelado (también los que paró el freno, que quedan
     cancelados). El reintento sigue en el lote. Uno que ya tiene otra subida en marcha se salta con su motivo."""
     from .upload_queue import queue_retry_for_job
     from .upload_states import RETRYABLE_STATUSES
 
-    encoladas: list[int] = []
-    saltadas: list[dict] = []
-    for job in _puntas(conn, lote_id):
+    enqueued: list[int] = []
+    skipped: list[dict] = []
+    for job in _heads(conn, batch_id):
         if job.get("status") not in RETRYABLE_STATUSES:
             continue
-        resultado = queue_retry_for_job(job["id"], conn=conn, desde_el_principio=desde_el_principio)
-        if resultado.get("status") == "queued" and resultado.get("job"):
-            encoladas.append(resultado["job"]["id"])
+        result = queue_retry_for_job(job["id"], conn=conn, desde_el_principio=from_start)
+        if result.get("status") == "queued" and result.get("job"):
+            enqueued.append(result["job"]["id"])
         else:
-            saltadas.append({"job_id": job["id"], "title": job.get("title"),
-                             "errors": resultado.get("errors") or ["No se pudo reintentar."]})
-    return {"reintentadas": len(encoladas), "saltadas": saltadas}
+            skipped.append({"job_id": job["id"], "title": job.get("title"),
+                            "errors": result.get("errors") or ["No se pudo reintentar."]})
+    return {"reintentadas": len(enqueued), "saltadas": skipped}
 
 
 # ── El freno del lote ───────────────────────────────────────────────
@@ -316,14 +316,14 @@ def reintentar_fallidas(conn: sqlite3.Connection, lote_id: str, *, desde_el_prin
 #   la preparación y las cuatro salidas fallidas de Uploadrr. reconcile_interrupted_jobs, al arrancar, no pasa
 #   por ahí, y su motivo tampoco cuenta.
 
-FALLOS_SEGUIDOS_PARA_PARAR = 5
+FAILURES_IN_A_ROW_TO_STOP = 5
 # La fase de las puntas que para el freno (status 'cancelled'): así se distinguen de una cancelación a mano.
-ETAPA_LOTE_PARADO = "lote_parado"
+STAGE_BATCH_STOPPED = "lote_parado"
 # Serializa el freno entero (decidir → cancelar las de la cola → sacarlas de la puerta) y, en encolar_lote, «mirar la
 # racha + crear el trabajo». Vale porque el servidor es un solo proceso (CLAUDE.md: sin más workers de uvicorn).
 # Reentrante: un fallo síncrono dentro de queue_upload_for_item que llegue al freno desde el mismo hilo no se bloquea.
-_FRENO = threading.RLock()
-_MAX_MOTIVO = 200
+_BRAKE = threading.RLock()
+_MAX_REASON = 200
 
 # Fallos que solo dicen algo del propio elemento. Se buscan sin distinguir mayúsculas en la primera línea de
 # error_message; un mensaje que junta varios motivos con «; » solo es «por elemento» si lo son todos (el que junta
@@ -332,7 +332,7 @@ _MAX_MOTIVO = 200
 # Los nuestros: los que escribe la preparación (upload_queue._fail, a veces con lo que devuelven upload_preflight y
 # season_pack). test_batch_brake.py comprueba que cada uno sigue apareciendo en el código: si cambias el mensaje,
 # cambia la marca.
-_MARCAS_DE_LA_APP: tuple[str, ...] = (
+_APP_MARKERS: tuple[str, ...] = (
     "no tiene un elemento de biblioteca asociado",
     "ya no existe en la biblioteca",
     "El ítem no está disponible localmente",
@@ -352,7 +352,7 @@ _MARCAS_DE_LA_APP: tuple[str, ...] = (
 # Los de Uploadrr, tal como los imprime (son la primera línea que deja upload_result_parser.build_error_summary):
 # los títulos de panel de sus comprobaciones previas (src/utils/checks.py) y lo que eMuwarez rechaza por el propio
 # torrent. Contrato con Uploadrr: si cambia el texto allí, cambia aquí.
-_MARCAS_DE_UPLOADRR: tuple[str, ...] = (
+_UPLOADRR_MARKERS: tuple[str, ...] = (
     "Potential duplicate on",
     "Exact size match",
     "Banned group on",
@@ -362,77 +362,77 @@ _MARCAS_DE_UPLOADRR: tuple[str, ...] = (
     "has already been taken",  # el nombre ya está en eMuwarez
     "trump",  # eMuwarez rechaza una copia peor que la que ya tiene
 )
-MARCAS_DE_FALLO_POR_ELEMENTO: tuple[str, ...] = _MARCAS_DE_LA_APP + _MARCAS_DE_UPLOADRR
-_MARCAS_PLEGADAS = tuple(m.casefold() for m in MARCAS_DE_FALLO_POR_ELEMENTO)
+PER_ITEM_FAILURE_MARKERS: tuple[str, ...] = _APP_MARKERS + _UPLOADRR_MARKERS
+_FOLDED_MARKERS = tuple(m.casefold() for m in PER_ITEM_FAILURE_MARKERS)
 
 
-def motivo_de_fallo(error_message: str | None) -> str | None:
+def failure_reason(error_message: str | None) -> str | None:
     """El motivo con el que se comparan los fallos del lote: la primera línea no vacía de error_message, recortada.
     None si es un fallo por elemento (no cuenta para el freno) o no hay motivo."""
-    primera = next((linea.strip() for linea in (error_message or "").splitlines() if linea.strip()), "")
-    if not primera:
+    first = next((line.strip() for line in (error_message or "").splitlines() if line.strip()), "")
+    if not first:
         return None
-    partes = [p.strip().casefold() for p in primera.split("; ") if p.strip()]
-    if all(any(m in parte for m in _MARCAS_PLEGADAS) for parte in partes):
+    parts = [p.strip().casefold() for p in first.split("; ") if p.strip()]
+    if all(any(m in part for m in _FOLDED_MARKERS) for part in parts):
         return None
-    return primera[:_MAX_MOTIVO]
+    return first[:_MAX_REASON]
 
 
-def texto_de_parada(motivo: str) -> str:
+def stop_text(reason: str) -> str:
     """El error_message de cada punta que para el freno."""
-    return f"Lote parado: {FALLOS_SEGUIDOS_PARA_PARAR} fallos seguidos por «{motivo}»"
+    return f"Lote parado: {FAILURES_IN_A_ROW_TO_STOP} fallos seguidos por «{reason}»"
 
 
-def _frase_de_parada(texto: str, paradas: int) -> str:
+def _stop_sentence(text: str, stops: int) -> str:
     """La línea del aviso (y del resumen del lote) que dice que se paró, cuántas no empezaron y cómo relanzarlas."""
-    return (f"{texto}. " + (f"{paradas} subida no llegó a empezar; «Reintentar fallidas» la relanza." if paradas == 1
-                            else f"{paradas} subidas no llegaron a empezar; «Reintentar fallidas» las relanza."))
+    return (f"{text}. " + (f"{stops} subida no llegó a empezar; «Reintentar fallidas» la relanza." if stops == 1
+                           else f"{stops} subidas no llegaron a empezar; «Reintentar fallidas» las relanza."))
 
 
-def _del_tracker(puntas: list[dict], tracker: str) -> list[dict]:
-    return [p for p in puntas if (p.get("tracker") or trackers.POR_DEFECTO) == tracker]
+def _for_tracker(heads: list[dict], tracker: str) -> list[dict]:
+    return [p for p in heads if (p.get("tracker") or trackers.POR_DEFECTO) == tracker]
 
 
-def _paradas_por_el_freno(puntas: list[dict]) -> list[dict]:
-    return [p for p in puntas if p.get("status") == "cancelled" and p.get("stage") == ETAPA_LOTE_PARADO]
+def _stopped_by_brake(heads: list[dict]) -> list[dict]:
+    return [p for p in heads if p.get("status") == "cancelled" and p.get("stage") == STAGE_BATCH_STOPPED]
 
 
-def _racha_de_fallos(puntas: list[dict]) -> str | None:
+def _failure_streak(heads: list[dict]) -> str | None:
     """El motivo si los últimos FALLOS_SEGUIDOS_PARA_PARAR fallos que cuentan, por orden de fin, lo comparten y
     ninguna completada los corta. None si no."""
-    terminadas = sorted((p for p in puntas if p.get("status") in ("completed", "failed")),
-                        key=lambda p: (p.get("finished_at") or "", p["id"]))
-    motivos: list[str] = []
-    for p in reversed(terminadas):
+    finished = sorted((p for p in heads if p.get("status") in ("completed", "failed")),
+                      key=lambda p: (p.get("finished_at") or "", p["id"]))
+    reasons: list[str] = []
+    for p in reversed(finished):
         if p.get("status") == "completed":
             break
-        motivo = motivo_de_fallo(p.get("error_message"))
-        if motivo is None:
+        reason = failure_reason(p.get("error_message"))
+        if reason is None:
             continue
-        motivos.append(motivo)
-        if len(motivos) == FALLOS_SEGUIDOS_PARA_PARAR:
+        reasons.append(reason)
+        if len(reasons) == FAILURES_IN_A_ROW_TO_STOP:
             break
-    if len(motivos) == FALLOS_SEGUIDOS_PARA_PARAR and len(set(motivos)) == 1:
-        return motivos[0]
+    if len(reasons) == FAILURES_IN_A_ROW_TO_STOP and len(set(reasons)) == 1:
+        return reasons[0]
     return None
 
 
-def _decidir_parada(conn: sqlite3.Connection, lote_id: str, job_id: int) -> tuple[str, list[int]] | None:
+def _decide_stop(conn: sqlite3.Connection, batch_id: str, job_id: int) -> tuple[str, list[int]] | None:
     """(motivo, ids de las puntas en cola que hay que parar) si el fallo de `job_id` completa la racha. None si no
     toca parar. Se llama bajo _FRENO."""
-    todas = _puntas(conn, lote_id)
-    propio = next((p for p in todas if p["id"] == job_id), None)
-    puntas = _del_tracker(todas, propio.get("tracker") or trackers.POR_DEFECTO) if propio else todas
-    pendientes = [p["id"] for p in puntas if p.get("status") == "queued"]
+    all_heads = _heads(conn, batch_id)
+    own = next((p for p in all_heads if p["id"] == job_id), None)
+    heads = _for_tracker(all_heads, own.get("tracker") or trackers.POR_DEFECTO) if own else all_heads
+    pending = [p["id"] for p in heads if p.get("status") == "queued"]
     # El fallo que dispara tiene que contar: uno por elemento no cambia la racha.
-    if (len(puntas) <= 1 or not propio or propio.get("status") != "failed" or not pendientes
-            or motivo_de_fallo(propio.get("error_message")) is None):
+    if (len(heads) <= 1 or not own or own.get("status") != "failed" or not pending
+            or failure_reason(own.get("error_message")) is None):
         return None
-    motivo = _racha_de_fallos(puntas)
-    return (motivo, pendientes) if motivo else None
+    reason = _failure_streak(heads)
+    return (reason, pending) if reason else None
 
 
-def _parar_pendientes(conn: sqlite3.Connection, pendientes: list[int], motivo: str) -> list[int]:
+def _stop_pending(conn: sqlite3.Connection, pending: list[int], reason: str) -> list[int]:
     """Como «Cancelar pendientes»: todas de una vez y antes de sacarlas de la puerta, así ninguna toma la plaza que
     deja otra. Una que arrancó entre la decisión y la escritura sigue su curso; una cuya escritura falla sigue en
     cola (el siguiente fallo la vuelve a mirar) y no para a las demás. Se llama bajo _FRENO."""
@@ -440,67 +440,67 @@ def _parar_pendientes(conn: sqlite3.Connection, pendientes: list[int], motivo: s
     from .upload_queue import retirar_de_la_cola
     from .upload_states import escribir_estado
 
-    ahora = datetime.now(timezone.utc).isoformat()
-    texto = texto_de_parada(motivo)
-    paradas: list[int] = []
-    for job_id in pendientes:
+    now = datetime.now(timezone.utc).isoformat()
+    text = stop_text(reason)
+    stops: list[int] = []
+    for job_id in pending:
         try:
-            if escribir_estado(job_id, desde={"queued"}, status="cancelled", stage=ETAPA_LOTE_PARADO,
-                               finished_at=ahora, error_message=texto, conn=conn):
-                paradas.append(job_id)
+            if escribir_estado(job_id, desde={"queued"}, status="cancelled", stage=STAGE_BATCH_STOPPED,
+                               finished_at=now, error_message=text, conn=conn):
+                stops.append(job_id)
         except Exception:
             logger.exception("Freno del lote: no se pudo parar la subida %s; sigue en cola", job_id)
-    for job_id in paradas:
+    for job_id in stops:
         try:
             retirar_de_la_cola(job_id)
             append_upload_log(job_id, "warning",
-                              f"{texto}. No llegó a empezar: «Reintentar fallidas» en el lote la relanza.",
+                              f"{text}. No llegó a empezar: «Reintentar fallidas» en el lote la relanza.",
                               stream="system")
         except Exception:
             logger.exception("Freno del lote: no se pudo sacar de la cola la subida %s", job_id)
-    return paradas
+    return stops
 
 
-def _avisar_parada(conn: sqlite3.Connection, lote_id: str, motivo: str, paradas: int) -> None:
+def _notify_stop(conn: sqlite3.Connection, batch_id: str, reason: str, stops: int) -> None:
     """Un solo aviso. Con «Una por lote», la parada hace terminar el lote (o terminará con la última en marcha) y lo
     cuenta su resumen. Con «Una por subida», un aviso «Lote parado» del tipo de las subidas fallidas: lo reciben los
     canales que reciben esas, y abre Subidas filtrada por el lote. Las paradas no avisan una a una."""
     from .notification_center import emit
 
-    if avisa_por_lote(conn):
-        avisar_si_lote_terminado(lote_id)
+    if notifies_per_batch(conn):
+        notify_if_batch_finished(batch_id)
         return
     emit(conn, "upload_failed", "Lote parado",
-         _frase_de_parada(texto_de_parada(motivo), paradas) + f"\nLote {lote_id}.",
-         level="error", entity_type="upload_lote", entity_id=int(lote_id, 16))
+         _stop_sentence(stop_text(reason), stops) + f"\nLote {batch_id}.",
+         level="error", entity_type="upload_lote", entity_id=int(batch_id, 16))
 
 
-def frenar_si_fallo_sistemico(job_id: int) -> int:
+def brake_if_systemic_failure(job_id: int) -> int:
     """El freno del lote, tras escribir el `failed` de `job_id` (ver arriba). Devuelve cuántas puntas en cola ha
     parado. Nunca lanza."""
     try:
         from ..database import connect
         conn = connect()
         try:
-            fila = conn.execute("SELECT lote_id FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()
-            lote_id = fila["lote_id"] if fila else None
-            if not lote_id_valido(lote_id):
+            row = conn.execute("SELECT lote_id FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()
+            batch_id = row["lote_id"] if row else None
+            if not is_valid_batch_id(batch_id):
                 return 0
-            with _FRENO:
-                decision = _decidir_parada(conn, lote_id, job_id)
+            with _BRAKE:
+                decision = _decide_stop(conn, batch_id, job_id)
                 if decision is None:
                     return 0
-                motivo, pendientes = decision
-                paradas = _parar_pendientes(conn, pendientes, motivo)
+                reason, pending = decision
+                stops = _stop_pending(conn, pending, reason)
             logger.warning("Lote %s parado tras %d fallos seguidos por «%s»: %d subida(s) en cola no se lanzan",
-                           lote_id, FALLOS_SEGUIDOS_PARA_PARAR, motivo, len(paradas))
-            if paradas:
+                           batch_id, FAILURES_IN_A_ROW_TO_STOP, reason, len(stops))
+            if stops:
                 try:
-                    _avisar_parada(conn, lote_id, motivo, len(paradas))
+                    _notify_stop(conn, batch_id, reason, len(stops))
                 except Exception:
                     logging.getLogger("emuwarez.notifications").exception(
-                        "No se pudo avisar de la parada del lote %s", lote_id)
-            return len(paradas)
+                        "No se pudo avisar de la parada del lote %s", batch_id)
+            return len(stops)
         finally:
             conn.close()
     except Exception:
@@ -508,7 +508,7 @@ def frenar_si_fallo_sistemico(job_id: int) -> int:
         return 0
 
 
-def borrar_lote(conn: sqlite3.Connection, lote_id: str) -> dict:
+def delete_batch(conn: sqlite3.Connection, batch_id: str) -> dict:
     """«Borrar lote»: borra cada elemento terminado del lote (completado, fallido o cancelado) por el mismo camino que
     «Borrar» en una fila suelta (delete_upload_job), así que se va la cadena de intentos entera del elemento, también
     los de otros lotes o sueltos (D5), y sus enlaces en la carpeta de subidas si nadie más los usa. Los que siguen en
@@ -516,47 +516,47 @@ def borrar_lote(conn: sqlite3.Connection, lote_id: str) -> dict:
     from .upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
     from .upload_states import ACTIVE_JOB_STATUSES
 
-    borradas = intentos = en_curso = 0
-    for job in _puntas(conn, lote_id):
+    deleted = attempts = in_progress = 0
+    for job in _heads(conn, batch_id):
         if job.get("status") in ACTIVE_JOB_STATUSES:
-            en_curso += 1
+            in_progress += 1
             continue
-        resultado = delete_upload_job(job["id"], confirmation=DELETE_CONFIRMATION_TOKEN, conn=conn)
-        if resultado.get("ok"):
-            borradas += 1
-            intentos += len(resultado.get("deleted_job_ids") or [])
-        elif resultado.get("error") == "invalid_status":
+        result = delete_upload_job(job["id"], confirmation=DELETE_CONFIRMATION_TOKEN, conn=conn)
+        if result.get("ok"):
+            deleted += 1
+            attempts += len(result.get("deleted_job_ids") or [])
+        elif result.get("error") == "invalid_status":
             # Algún intento de su cadena volvió a la cola entre la lectura y el borrado: se deja, como en una suelta.
-            en_curso += 1
+            in_progress += 1
         # not_found: otra cadena ya se la llevó (o un borrado a la vez); no queda nada que contar.
-    return {"borradas": borradas, "intentos": intentos, "en_curso": en_curso}
+    return {"borradas": deleted, "intentos": attempts, "en_curso": in_progress}
 
 
-class LoteRechazado(Exception):
+class BatchRejected(Exception):
     """El lote entero no se puede encolar (falta una clave, Uploadrr no está): cada elemento fallaría igual."""
 
-    def __init__(self, motivos: list[str]):
-        super().__init__("; ".join(motivos))
-        self.motivos = motivos
+    def __init__(self, reasons: list[str]):
+        super().__init__("; ".join(reasons))
+        self.reasons = reasons
 
 
-_ERROR_INESPERADO = "Error inesperado al encolarlo; mira el registro."
+_UNEXPECTED_ERROR = "Error inesperado al encolarlo; mira el registro."
 
 
-def _bloqueado(item_id: int, tracker_ids: list[str], *motivos: str) -> list[dict]:
+def _blocked(item_id: int, tracker_ids: list[str], *reasons: str) -> list[dict]:
     """El elemento se salta, con el mismo motivo, para cada tracker de `tracker_ids`."""
-    return [{"item_id": item_id, "tracker": t, "status": "blocked", "job_id": None, "errors": list(motivos)}
+    return [{"item_id": item_id, "tracker": t, "status": "blocked", "job_id": None, "errors": list(reasons)}
             for t in tracker_ids]
 
 
-def _primer_fallo(comprobaciones: dict) -> str:
-    for c in comprobaciones.get("checks") or []:
+def _first_failure(check_results: dict) -> str:
+    for c in check_results.get("checks") or []:
         if c.get("status") == "fail":
             return f"{c.get('label')}: {c.get('message')}" if c.get("message") else str(c.get("label"))
     return "No pasó las comprobaciones previas."
 
 
-def _peticion_de(conn: sqlite3.Connection, item_id: int, tracker: str) -> int | None:
+def _request_for(conn: sqlite3.Connection, item_id: int, tracker: str) -> int | None:
     """Sin petición elegida (un lote desde Biblioteca): la abierta de ese tracker que cubre el elemento, si hay una
     sola. Enlazarla es un extra: si falla la búsqueda, el elemento se sube igual, sin petición."""
     from .requests import peticion_que_enlazar
@@ -567,13 +567,13 @@ def _peticion_de(conn: sqlite3.Connection, item_id: int, tracker: str) -> int | 
         return None
 
 
-def _saltados_por_el_freno(item_id: int, tracker_ids: list[str], parados: dict[str, str]) -> list[dict]:
+def _skipped_by_brake(item_id: int, tracker_ids: list[str], stopped: dict[str, str]) -> list[dict]:
     """El elemento, saltado para cada tracker con el texto de su propia parada."""
-    return [r for t in tracker_ids for r in _bloqueado(item_id, [t], parados[t])]
+    return [r for t in tracker_ids for r in _blocked(item_id, [t], stopped[t])]
 
 
-def _encolar_uno(conn: sqlite3.Connection, el: dict, lote_id: str, vistos: set[int], temporadas: set[int],
-                 tracker_ids: list[str], parados: dict[str, str], comunes: dict) -> list[dict]:
+def _enqueue_one(conn: sqlite3.Connection, entry: dict, batch_id: str, seen: set[int], seasons: set[int],
+                 tracker_ids: list[str], stopped: dict[str, str], common: dict) -> list[dict]:
     """Un elemento del lote, un trabajo por tracker. Todo lo que puede saltarlo va antes de escribir nada: guardar
     `campos` caduca la propuesta vigente del elemento, y hacerlo para uno que luego se salta cambiaría el nombre de su
     subida en marcha. Las comprobaciones van con las normas del primer tracker que lo admite (sin ninguno, del primero,
@@ -587,97 +587,97 @@ def _encolar_uno(conn: sqlite3.Connection, el: dict, lote_id: str, vistos: set[i
     from .upload_checks import run_upload_checks
     from .upload_queue import queue_upload_for_item, trabajo_activo
 
-    item_id = int(el["item_id"])
-    if item_id in vistos:
-        return _bloqueado(item_id, tracker_ids, "Repetido en el lote.")
-    vistos.add(item_id)
-    fila = conn.execute("SELECT id, item_type, parent_id FROM library_items WHERE id = ?", (item_id,)).fetchone()
-    if not fila:
-        return _bloqueado(item_id, tracker_ids, "El elemento ya no está en la biblioteca.")
-    tipo = fila["item_type"]
-    if tipo not in TIPOS_DE_LOTE:
-        return _bloqueado(item_id, tracker_ids,
-                          "Elige sus temporadas." if tipo == "series" else f"No se sube por lotes ({tipo}).")
-    if tipo == "episode" and fila["parent_id"] in temporadas:
-        return _bloqueado(item_id, tracker_ids, "Su temporada ya va en el lote.")
-    checks = el.get("checks") or {}
+    item_id = int(entry["item_id"])
+    if item_id in seen:
+        return _blocked(item_id, tracker_ids, "Repetido en el lote.")
+    seen.add(item_id)
+    row = conn.execute("SELECT id, item_type, parent_id FROM library_items WHERE id = ?", (item_id,)).fetchone()
+    if not row:
+        return _blocked(item_id, tracker_ids, "El elemento ya no está en la biblioteca.")
+    kind = row["item_type"]
+    if kind not in BATCH_KINDS:
+        return _blocked(item_id, tracker_ids,
+                        "Elige sus temporadas." if kind == "series" else f"No se sube por lotes ({kind}).")
+    if kind == "episode" and row["parent_id"] in seasons:
+        return _blocked(item_id, tracker_ids, "Su temporada ya va en el lote.")
+    checks = entry.get("checks") or {}
     if not checks.get("ready"):
-        return _bloqueado(item_id, tracker_ids, _primer_fallo(checks))
+        return _blocked(item_id, tracker_ids, _first_failure(checks))
     item = get_library_item(conn, item_id)
-    reglas = {t: reglas_para_subir(conn, item, t, idiomas=el.get("idiomas")) for t in tracker_ids}
-    admiten = [t for t in tracker_ids if reglas[t].permitido] or tracker_ids[:1]
-    if tipo != "season":
+    rules = {t: reglas_para_subir(conn, item, t, idiomas=entry.get("idiomas")) for t in tracker_ids}
+    accepting = [t for t in tracker_ids if rules[t].permitido] or tracker_ids[:1]
+    if kind != "season":
         # El castellano de una película o un capítulo no se vuelve a mirar al correr el trabajo (solo los packs):
         # no basta con lo que dice el navegador. Es barato: abrir el fichero y leer columnas. Con las normas del
         # primero que lo admite, como las comprobaciones del navegador, y con el Source que se va a guardar (`campos`
         # se escribe más abajo): el de la propuesta vigente puede ser otro.
-        source = (el.get("campos") or {}).get("source")
-        contenido = run_upload_checks(conn, item_id, scope="content", tracker=admiten[0],
-                                      ajustes={"source": source} if source else None)
-        if not contenido.get("ready"):
-            return _bloqueado(item_id, tracker_ids, _primer_fallo(contenido))
+        source = (entry.get("campos") or {}).get("source")
+        content = run_upload_checks(conn, item_id, scope="content", tracker=accepting[0],
+                                    ajustes={"source": source} if source else None)
+        if not content.get("ready"):
+            return _blocked(item_id, tracker_ids, _first_failure(content))
     if trabajo_activo(conn, item_id):
-        return _bloqueado(item_id, tracker_ids, "Ya hay una subida en curso para este contenido.")
+        return _blocked(item_id, tracker_ids, "Ya hay una subida en curso para este contenido.")
 
     # La elegida, para la subida a su tracker; las demás, la abierta del suyo si hay una sola.
     from .upload_queue import _aviso_incierta, _find_latest_job_for_item, _peticion_de_su_tracker
-    elegida = el.get("request_item_id")
-    peticiones = {t: _peticion_de_su_tracker(conn, elegida, t) or _peticion_de(conn, item_id, t) for t in tracker_ids}
-    campos = el.get("campos")
+    chosen = entry.get("request_item_id")
+    open_requests = {t: _peticion_de_su_tracker(conn, chosen, t) or _request_for(conn, item_id, t) for t in tracker_ids}
+    fields = entry.get("campos")
     # «¿Ya está parado el lote?» y crear el trabajo, sin que el freno se cuele entre medias (ver _FRENO). Antes de
     # escribir nada: un elemento que se salta no cambia su propuesta de nomenclatura.
-    with _FRENO:
-        puntas = _puntas(conn, lote_id)
+    with _BRAKE:
+        heads = _heads(conn, batch_id)
         for t in tracker_ids:
-            if t not in parados and (motivo := _racha_de_fallos(_del_tracker(puntas, t))):
-                parados[t] = texto_de_parada(motivo)
-                logger.warning("Lote %s: %s en %s; no se encola el resto para él", lote_id, parados[t], t)
+            if t not in stopped and (reason := _failure_streak(_for_tracker(heads, t))):
+                stopped[t] = stop_text(reason)
+                logger.warning("Lote %s: %s en %s; no se encola el resto para él", batch_id, stopped[t], t)
         # Más los que no lo admiten y los que ya lo tienen (`omitir`): si no queda ninguno, tampoco se escribe nada.
-        saltos = {**{t: reglas[t].motivo for t in tracker_ids if t not in admiten},
-                  **{t: motivo_ya_lo_tiene(trackers.obtener(t)) for t in el.get("omitir", ()) if t in tracker_ids},
+        skips = {**{t: rules[t].motivo for t in tracker_ids if t not in accepting},
+                 **{t: motivo_ya_lo_tiene(trackers.obtener(t)) for t in entry.get("omitir", ()) if t in tracker_ids},
                   # La última subida a ese tracker quedó incierta: en un lote no se pregunta, se salta.
-                  **{t: aviso for t in tracker_ids
-                     if (aviso := _aviso_incierta(_find_latest_job_for_item(conn, item_id, t), t))},
-                  **parados}
-        if len(saltos) == len(tracker_ids):
-            return _saltados_por_el_freno(item_id, tracker_ids, saltos)
-        if campos and tipo != "season":
-            preview = update_nomenclature_fields_preview(item_id, campos, conn=conn)
-            save_manual_nomenclature_fields(item_id, campos, preview, conn=conn)
-        resultados: list[dict] = []
+                 **{t: notice for t in tracker_ids
+                     if (notice := _aviso_incierta(_find_latest_job_for_item(conn, item_id, t), t))},
+                 **stopped}
+        if len(skips) == len(tracker_ids):
+            return _skipped_by_brake(item_id, tracker_ids, skips)
+        if fields and kind != "season":
+            preview = update_nomenclature_fields_preview(item_id, fields, conn=conn)
+            save_manual_nomenclature_fields(item_id, fields, preview, conn=conn)
+        results: list[dict] = []
         # En el orden dado: cada uno espera al anterior del mismo contenido y reutiliza su preparación.
         for tracker in tracker_ids:
-            if tracker in saltos:
-                resultados += _bloqueado(item_id, [tracker], saltos[tracker])
+            if tracker in skips:
+                results += _blocked(item_id, [tracker], skips[tracker])
                 continue
             try:
-                resultado = queue_upload_for_item(
-                    item_id, request_item_id=peticiones[tracker], checks=checks,
+                result = queue_upload_for_item(
+                    item_id, request_item_id=open_requests[tracker], checks=checks,
                     # El proveedor solo cuenta en un pack; el de una película va dentro de `campos`.
-                    provider_override=el.get("provider") if tipo == "season" else None,
+                    provider_override=entry.get("provider") if kind == "season" else None,
                     # Lo editado a mano de un pack en el asistente; un fichero suelto lo lleva en `campos`.
-                    **({"source_override": el.get("source"), "tag_override": el.get("tag"),
-                        "title_override": el.get("title"), "idiomas_audio": el.get("idiomas")}
-                       if tipo == "season" else {}),
-                    lote_id=lote_id, tracker=tracker, conn=conn, **comunes,
+                    **({"source_override": entry.get("source"), "tag_override": entry.get("tag"),
+                        "title_override": entry.get("title"), "idiomas_audio": entry.get("idiomas")}
+                       if kind == "season" else {}),
+                    lote_id=batch_id, tracker=tracker, conn=conn, **common,
                 )
             except Exception:
                 # Las de los trackers anteriores ya están en la cola: solo esta se da por saltada.
-                logger.exception("Lote %s: no se pudo encolar el elemento %s a %s", lote_id, item_id, tracker)
-                resultado = {"errors": [_ERROR_INESPERADO]}
-            job = resultado.get("job") or {}
-            if resultado.get("status") != "queued":
-                resultados += _bloqueado(item_id, [tracker], *(resultado.get("errors") or ["No se pudo encolar."]))
+                logger.exception("Lote %s: no se pudo encolar el elemento %s a %s", batch_id, item_id, tracker)
+                result = {"errors": [_UNEXPECTED_ERROR]}
+            job = result.get("job") or {}
+            if result.get("status") != "queued":
+                results += _blocked(item_id, [tracker], *(result.get("errors") or ["No se pudo encolar."]))
             else:
-                resultados.append({"item_id": item_id, "tracker": tracker, "status": "queued", "job_id": job.get("id"),
-                                   "errors": []})
-    return resultados
+                results.append({"item_id": item_id, "tracker": tracker, "status": "queued", "job_id": job.get("id"),
+                                "errors": []})
+    return results
 
 
-def encolar_lote(conn: sqlite3.Connection, elementos: list[dict],
-                 tracker_ids: Iterable[str] = (trackers.POR_DEFECTO,), *, maximo: int = MAX_ELEMENTOS_LOTE,
-                 anonimo: bool | None = None, personal_release: bool | None = None,
-                 descripcion: str | None = None) -> dict:
+def enqueue_batch(conn: sqlite3.Connection, entries: list[dict],
+                  tracker_ids: Iterable[str] = (trackers.POR_DEFECTO,), *, maximum: int = MAX_BATCH_ITEMS,
+                  anonymous: bool | None = None, personal_release: bool | None = None,
+                  description: str | None = None) -> dict:
     """Encola varias subidas como un lote, en el orden dado (el de la cola), una por elemento y tracker de
     `tracker_ids` (eMuwarez primero y los demás en su orden; `checks` son las comprobaciones con las normas del
     primero que admite el elemento). Cada elemento es `{item_id, request_item_id?, checks, campos?, provider?, omitir?}`:
@@ -695,39 +695,39 @@ def encolar_lote(conn: sqlite3.Connection, elementos: list[dict],
     `personal_release`) y su `descripcion`."""
     from .upload_queue import _season_upload_preconditions
 
-    if not 1 <= len(elementos) <= maximo:
-        raise ValueError(f"Un lote lleva entre 1 y {maximo} elementos.")
-    comunes = {"anonimo": anonimo, "personal_release": personal_release, "descripcion": descripcion}
+    if not 1 <= len(entries) <= maximum:
+        raise ValueError(f"Un lote lleva entre 1 y {maximum} elementos.")
+    common = {"anonimo": anonymous, "personal_release": personal_release, "descripcion": description}
     # eMuwarez primero, como en el Resumen.
     tracker_ids = sorted(dict.fromkeys(tracker_ids), key=lambda t: t != trackers.POR_DEFECTO)
     # Lo que haría fallar a todos en segundos, mirado una vez por tracker antes de crear nada.
-    motivos: list[str] = []
+    reasons: list[str] = []
     for tracker in tracker_ids:
-        motivo = trackers.motivo_para_no_subir(conn, tracker)
-        motivos += [motivo] if motivo else _season_upload_preconditions(conn, tracker)
-    if motivos:
-        raise LoteRechazado(list(dict.fromkeys(motivos)))
+        reason = trackers.motivo_para_no_subir(conn, tracker)
+        reasons += [reason] if reason else _season_upload_preconditions(conn, tracker)
+    if reasons:
+        raise BatchRejected(list(dict.fromkeys(reasons)))
 
-    ids = sorted({int(e["item_id"]) for e in elementos})
-    temporadas = {fila[0] for fila in conn.execute(
+    ids = sorted({int(e["item_id"]) for e in entries})
+    seasons = {row[0] for row in conn.execute(
         f"SELECT id FROM library_items WHERE item_type = 'season' AND id IN ({','.join('?' * len(ids))})", ids)}
-    lote_id = nuevo_lote_id()
-    vistos: set[int] = set()
-    resultados: list[dict] = []
-    parados: dict[str, str] = {}
-    for el in elementos:
-        if len(parados) == len(tracker_ids):
+    batch_id = new_batch_id()
+    seen: set[int] = set()
+    results: list[dict] = []
+    stopped: dict[str, str] = {}
+    for entry in entries:
+        if len(stopped) == len(tracker_ids):
             # El freno ya saltó en todos: el resto no se crea (ni se lanza), con el motivo de cada parada.
-            resultados += _saltados_por_el_freno(int(el["item_id"]), tracker_ids, parados)
+            results += _skipped_by_brake(int(entry["item_id"]), tracker_ids, stopped)
             continue
         try:
-            resultado = _encolar_uno(conn, el, lote_id, vistos, temporadas, tracker_ids, parados, comunes)
+            result = _enqueue_one(conn, entry, batch_id, seen, seasons, tracker_ids, stopped, common)
             conn.commit()
         except Exception:
-            logger.exception("Lote %s: no se pudo encolar el elemento %s", lote_id, el.get("item_id"))
+            logger.exception("Lote %s: no se pudo encolar el elemento %s", batch_id, entry.get("item_id"))
             conn.rollback()
-            resultado = _bloqueado(int(el["item_id"]), tracker_ids, _ERROR_INESPERADO)
-        resultados += resultado
-    encolados = sum(1 for r in resultados if r["status"] == "queued")
-    return {"lote_id": lote_id if encolados else None, "encolados": encolados,
-            "saltados": len(resultados) - encolados, "resultados": resultados}
+            result = _blocked(int(entry["item_id"]), tracker_ids, _UNEXPECTED_ERROR)
+        results += result
+    enqueued_jobs = sum(1 for r in results if r["status"] == "queued")
+    return {"lote_id": batch_id if enqueued_jobs else None, "encolados": enqueued_jobs,
+            "saltados": len(results) - enqueued_jobs, "resultados": results}

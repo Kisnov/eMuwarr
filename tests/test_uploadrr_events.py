@@ -150,12 +150,12 @@ def test_failure_after_uploaded_keeps_the_sheet():
     ("tipo_desconocido", "Unknown type on"),
 ])
 def test_per_item_failures_stay_per_item_for_batches(codigo, marca):
-    """lotes.motivo_de_fallo decide por estas marcas si un fallo frena el lote entero: no pueden perderse."""
-    from emuwarez_uploadrr.services.batches import motivo_de_fallo
+    """batches.failure_reason decide por estas marcas si un fallo frena el lote entero: no pueden perderse."""
+    from emuwarez_uploadrr.services.batches import failure_reason
     veredicto = classify_with_events(_estado(INICIO, {"ev": "resultado", "ok": False, "codigo": codigo}), 1)
     assert marca in veredicto["error_summary"]
     if codigo != "busqueda_caida":
-        assert motivo_de_fallo(veredicto["error_summary"]) is None
+        assert failure_reason(veredicto["error_summary"]) is None
 
 
 def test_every_contract_result_code_has_a_message():
@@ -574,7 +574,7 @@ def test_failure_of_upload_to_other_tracker_names_that_tracker():
     from emuwarez_uploadrr.services.uploadrr_events import failure_message
     duplicado = {"ok": False, "codigo": "duplicado", "detalle": "Potential duplicate on NOBS"}
     assert failure_message(duplicado, "N.O.B.S", "NOBS") == "Ya hay un torrent igual en N.O.B.S (Potential duplicate on NOBS)"
-    assert batches.motivo_de_fallo(failure_message(duplicado, "N.O.B.S", "NOBS")) is None
+    assert batches.failure_reason(failure_message(duplicado, "N.O.B.S", "NOBS")) is None
     # Con eMuwarez, lo de siempre.
     assert failure_message({"ok": False, "codigo": "duplicado"}) == "Ya hay un torrent igual en eMuwarez (Potential duplicate on EMU)"
 
@@ -585,7 +585,7 @@ def test_unresponsive_tracker_is_not_treated_as_rejection():
     from emuwarez_uploadrr.services.uploadrr_events import failure_message
     mensaje = failure_message({"ok": False, "codigo": "sin_respuesta"})
     assert mensaje.startswith("eMuwarez no ha respondido") and "rechaz" not in mensaje
-    assert batches.motivo_de_fallo(mensaje) == mensaje
+    assert batches.failure_reason(mensaje) == mensaje
     assert failure_message({"ok": False, "codigo": "sin_respuesta"}, "N.O.B.S", "NOBS").startswith("N.O.B.S no ha respondido")
 
 

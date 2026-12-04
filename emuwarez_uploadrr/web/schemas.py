@@ -5,7 +5,7 @@ import re
 from typing import Any, Dict, Literal, Optional
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from ..services.batches import MAX_ELEMENTOS_LOTE, MAX_ELEMENTOS_TANDA, PATRON_LOTE_ID
+from ..services.batches import MAX_BATCH_ITEMS, MAX_RUN_ITEMS, BATCH_ID_PATTERN
 
 
 # ---------------------------------------------------------------------------
@@ -1452,7 +1452,7 @@ class UploadQueueBody(BaseModel):
     idiomas: Optional[Dict[str, str]] = None
     # La tanda del asistente a la que pertenece esta subida (12 hex que genera el
     # navegador); Subidas la agrupa como lote. None en una subida suelta.
-    lote_id: Optional[str] = Field(None, pattern=PATRON_LOTE_ID)
+    lote_id: Optional[str] = Field(None, pattern=BATCH_ID_PATTERN)
     # Las casillas Anónimo / Personal release del Resumen, si el usuario las cambió. None: lo que digan los grupos
     # de Configuración para el tag de esta subida (services/opciones_tracker.py).
     anonimo: Optional[bool] = None
@@ -1568,7 +1568,7 @@ class UploadLoteElemento(BaseModel):
 
 
 class UploadLoteBody(BaseModel):
-    elementos: list[UploadLoteElemento] = Field(min_length=1, max_length=MAX_ELEMENTOS_LOTE)
+    elementos: list[UploadLoteElemento] = Field(min_length=1, max_length=MAX_BATCH_ITEMS)
     # A qué trackers, en orden (eMuwarez primero): una subida por elemento y tracker. Las `checks` son las del primero.
     trackers: list[str] = Field(default=["emu"], min_length=1, max_length=8)
     # Las marcas del Resumen, para todas las subidas del lote. None = la del grupo de cada una.
@@ -1587,7 +1587,7 @@ class UploadTandaElemento(UploadLoteElemento):
 
 class UploadTandaBody(BaseModel):
     """«Subir todas» del asistente: la tanda entera en una petición, para que encolarla no dependa del navegador."""
-    elementos: list[UploadTandaElemento] = Field(min_length=1, max_length=MAX_ELEMENTOS_TANDA)
+    elementos: list[UploadTandaElemento] = Field(min_length=1, max_length=MAX_RUN_ITEMS)
     trackers: list[str] = Field(default=["emu"], min_length=1, max_length=8)
     # Las marcas del Resumen y la descripción propia, para todas las subidas de la tanda (como en UploadQueueBody).
     anonimo: Optional[bool] = None
@@ -1614,10 +1614,10 @@ class UploadLoteResponse(BaseModel):
 class SubirTambienBody(BaseModel):
     """«Subir también a…»: las subidas completadas y los trackers a los que subirlas (una subida por cada par, salvo
     a su propio tracker)."""
-    job_ids: list[int] = Field(min_length=1, max_length=MAX_ELEMENTOS_LOTE)
+    job_ids: list[int] = Field(min_length=1, max_length=MAX_BATCH_ITEMS)
     trackers: list[str] = Field(min_length=1, max_length=8)
     # El lote de una petición anterior, para seguir en él: la ventana manda más de un lote en varias peticiones.
-    lote_id: Optional[str] = Field(None, pattern=PATRON_LOTE_ID)
+    lote_id: Optional[str] = Field(None, pattern=BATCH_ID_PATTERN)
 
 
 class SubirTambienResultado(BaseModel):

@@ -183,7 +183,7 @@ def test_mkvpropedit_uses_shell_false(tmp_path):
 
 def _titulo_en(tmp_path, monkeypatch, fichero, *, rc=0, stdout="", ruta=None):
     from emuwarez_uploadrr.services import upload_folder
-    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", str(tmp_path / "uploads"))
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     conn = _make_conn(tmp_path)
     item_id = _insert_library_item(conn, title="Film", prepared_path=str(fichero))
     _insert_proposal(conn, item_id, "Film 2024 1080p BluRay - EMUWAREZ")
@@ -224,8 +224,8 @@ def test_no_retitula_uno_de_la_biblioteca_con_la_carpeta_de_subidas_en_otro_disc
     def simbolico(origen, destino):
         os.symlink(origen, destino)
         return "simbólico"
-    monkeypatch.setattr(upload_folder, "_enlazar", simbolico)
-    monkeypatch.setattr(upload_folder, "RAIZ_SUBIDAS", str(tmp_path / "uploads"))
+    monkeypatch.setattr(upload_folder, "_link", simbolico)
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     (tmp_path / "media").mkdir()
     peli = tmp_path / "media" / "Film (2024).mkv"
     peli.write_bytes(b"fake mkv")

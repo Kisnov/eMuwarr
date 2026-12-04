@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .upload_folder import en_carpeta_de_subidas
+from .upload_folder import in_uploads_folder
 from ..integrations.base import texto_de_error
 
 SOLO_EN_SUBIDAS = ("Los archivos de la biblioteca no se renombran: conservan el nombre de "
@@ -60,7 +60,7 @@ def build_safe_rename_plan(source_path: str, destination_path: str) -> dict[str,
     elif src.suffix.lower() not in VIDEO_EXTENSIONS:
         warnings.append(f"El archivo origen no parece un vídeo ({src.suffix}). Continuando con precaución.")
 
-    if source_path and not en_carpeta_de_subidas(source_path):
+    if source_path and not in_uploads_folder(source_path):
         errors.append(SOLO_EN_SUBIDAS)
     if not destination_path:
         errors.append("destination_path no proporcionado.")
@@ -99,7 +99,7 @@ def _destino_seguro(src: str | None, dst: str | None) -> str | None:
     garantía."""
     if not src or not dst:
         return "Faltan las rutas de origen o destino."
-    if not en_carpeta_de_subidas(src):
+    if not in_uploads_folder(src):
         return SOLO_EN_SUBIDAS
     origen, destino = Path(src), Path(dst)
     if ".." in destino.parts:

@@ -56,7 +56,7 @@ def test_subir_tambien_copia_la_de_emuwarez(db_conn, monkeypatch, tmp_path, sin_
     _iid, emu, ruta = _emu_completada(db_conn, tmp_path, descripcion=TEXTO)
     _qbit(monkeypatch, db_conn, [_entero(ruta)])
 
-    r = st.subir_tambien(db_conn, [emu], ["nobs", "mnv"])
+    r = st.also_upload(db_conn, [emu], ["nobs", "mnv"])
 
     assert r["encolados"] == 2
     assert [_fila(db_conn, x["nuevo_job_id"])["descripcion"] for x in r["resultados"]] == [TEXTO, TEXTO]

@@ -833,7 +833,7 @@ def build_nomenclature_apply_plan(
     el nombre de Radarr/Sonarr y el de eMuwarez lo lleva su enlace; solo uno que
     ya está en la carpeta de subidas (`renombrable`) se renombra en su sitio,
     a `destination_path`."""
-    from .upload_folder import en_carpeta_de_subidas
+    from .upload_folder import in_uploads_folder
     from .path_mapping import ruta_de_lectura
     import os as _os
 
@@ -900,8 +900,8 @@ def build_nomenclature_apply_plan(
         # Un prepared_path en la carpeta de subidas con `path` fuera es un enlace
         # viejo de una subida, no el archivo: se parte del de Radarr/Sonarr.
         biblioteca = resolve_local_path(item.get("path"), conn=conn) or item.get("path")
-        if (source_path and biblioteca and en_carpeta_de_subidas(source_path)
-                and not en_carpeta_de_subidas(biblioteca)):
+        if (source_path and biblioteca and in_uploads_folder(source_path)
+                and not in_uploads_folder(biblioteca)):
             source_path = biblioteca
         if not source_path:
             return {
@@ -918,9 +918,9 @@ def build_nomenclature_apply_plan(
             or "archivo"
         )
         nombre = proposed_filename + _os.path.splitext(source_path)[1]
-        from .upload_folder import abarca_la_biblioteca
+        from .upload_folder import covers_library
         from .uploadrr_contract import get_allowed_roots
-        renombrable = en_carpeta_de_subidas(source_path) and not abarca_la_biblioteca(get_allowed_roots(conn))
+        renombrable = in_uploads_folder(source_path) and not covers_library(get_allowed_roots(conn))
         # `path` se guarda en el convenio de Radarr/Sonarr: tras renombrar, la misma carpeta.
         raw_source = item.get("path")
         return {
