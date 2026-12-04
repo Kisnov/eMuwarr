@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
+from .. import i18n
 from ..database import connect, row_to_dict, rows_to_dicts
 from ..integrations.base import texto_de_error
 
@@ -148,8 +149,9 @@ def _esperar_a_la_anterior(job_id: int) -> bool:
                 return True
             if not avisada:
                 nombre = trackers.obtener(anterior.get("tracker") or trackers.POR_DEFECTO).nombre
-                append_upload_log(job_id, "info", f"Espera a que termine la subida #{anterior['id']} ({nombre}): "
-                                  "las dos usan el mismo fichero preparado.", stream="system", conn=conn)
+                append_upload_log(job_id, "info", i18n.t("Espera a que termine la subida #{job_id} ({tracker}): las dos "
+                                                         "usan el mismo fichero preparado.", job_id=anterior["id"],
+                                                         tracker=nombre), stream="system", conn=conn)
                 avisada = True
         finally:
             conn.close()
@@ -264,7 +266,8 @@ def _insert_and_start_queued_job(
             if hijo:
                 conn.execute("ROLLBACK")
                 return {"status": "blocked", "job": None, "errors": [
-                    f"Ya se reintentó (subida #{hijo[0]}): reintenta el último intento de la cadena."]}
+                    i18n.t("Ya se reintentó (subida #{job_id}): reintenta el último intento de la cadena.",
+                           job_id=hijo[0])]}
             if comprobar_incierta and (aviso := _aviso_incierta(row_to_dict(conn.execute(
                     "SELECT * FROM upload_jobs WHERE id = ?", (retry_of_job_id,)).fetchone()), tracker)):
                 conn.execute("ROLLBACK")
@@ -275,8 +278,8 @@ def _insert_and_start_queued_job(
             cancelada = activa.get("status") == "cancelled"
             return {
                 "status": "blocked",
-                "errors": ["La subida cancelada aún está terminando el paso en curso; reintenta en un momento."
-                           if cancelada else "Ya hay una subida en curso para este contenido."],
+                "errors": [i18n.t("La subida cancelada aún está terminando el paso en curso; reintenta en un momento.")
+                           if cancelada else i18n.t("Ya hay una subida en curso para este contenido.")],
                 "job": activa,
             }
         cursor = conn.execute(
@@ -346,7 +349,7 @@ def _lanzar_trabajo(job_id: int) -> None:
         # Sin hilo (el sistema no da más) nadie la recogería: no puede quedarse «En cola» ni contar como viva.
         with _LOCK:
             _EN_CURSO.discard(job_id)
-        _fail(job_id, "No se pudo arrancar la subida: el sistema no admite más hilos. Reinténtala.")
+        _fail(job_id, i18n.t("No se pudo arrancar la subida: el sistema no admite más hilos. Reinténtala."))
         raise
 
 
@@ -425,7 +428,7 @@ def queue_upload_for_item(
         row = conn.execute("SELECT * FROM library_items WHERE id = ?", (item_id,)).fetchone()
         item = row_to_dict(row)
         if not item:
-            return {"status": "blocked", "errors": ["Item no encontrado."], "job": None}
+            return {"status": "blocked", "errors": [i18n.t("Item no encontrado.")], "job": None}
 
         latest = _find_latest_job_for_item(conn, item_id, tracker)
         retry_of_job_id = latest["id"] if latest else None
@@ -496,17 +499,17 @@ def queue_retry_for_job(original_job_id: int, conn=None, *, desde_el_principio: 
 
         original = get_upload_job(original_job_id, conn=conn)
         if not original:
-            return {"status": "blocked", "errors": ["Job original no encontrado."], "job": None}
+            return {"status": "blocked", "errors": [i18n.t("Job original no encontrado.")], "job": None}
         if original.get("status") not in ("failed", "cancelled"):
-            return {"status": "blocked", "errors": ["Solo se puede reintentar un job fallido o cancelado."], "job": None}
+            return {"status": "blocked", "errors": [i18n.t("Solo se puede reintentar un job fallido o cancelado.")], "job": None}
         if resultado_incierto(original) and not confirmar_incierta:
             return {"status": "blocked", "job": None, "errors": [mensaje_incierto(tracker_del_trabajo(original).nombre)]}
         if subir_igualmente and not original.get("duplicados_json"):
             return {"status": "blocked", "job": None,
-                    "errors": ["Solo se puede subir igualmente una subida que falló por duplicado."]}
+                    "errors": [i18n.t("Solo se puede subir igualmente una subida que falló por duplicado.")]}
         item_id = original.get("library_item_id")
         if not item_id:
-            return {"status": "blocked", "errors": ["El job original no tiene un elemento de biblioteca asociado."], "job": None}
+            return {"status": "blocked", "errors": [i18n.t("El job original no tiene un elemento de biblioteca asociado.")], "job": None}
         # Solo la punta de la cadena: reintentar un intento anterior abría una segunda punta para el mismo
         # elemento (y, si la punta ya estaba completada, volvía a subir lo ya subido).
         siguiente = conn.execute("SELECT id FROM upload_jobs WHERE retry_of_job_id = ? ORDER BY id DESC LIMIT 1",
@@ -515,14 +518,15 @@ def queue_retry_for_job(original_job_id: int, conn=None, *, desde_el_principio: 
             activa = trabajo_activo(conn, item_id)
             if activa:  # doble clic en «Reintentar»: el primero ya está en marcha
                 return {"status": "blocked", "job": activa,
-                        "errors": ["Ya hay una subida en curso para este contenido."]}
+                        "errors": [i18n.t("Ya hay una subida en curso para este contenido.")]}
             return {"status": "blocked", "job": get_upload_job(siguiente[0], conn=conn), "errors": [
-                f"Ya se reintentó (subida #{siguiente[0]}): reintenta el último intento de la cadena."]}
+                i18n.t("Ya se reintentó (subida #{job_id}): reintenta el último intento de la cadena.",
+                       job_id=siguiente[0])]}
 
         row = conn.execute("SELECT * FROM library_items WHERE id = ?", (item_id,)).fetchone()
         item = row_to_dict(row)
         if not item:
-            return {"status": "blocked", "errors": ["El elemento ya no existe en la biblioteca."], "job": None}
+            return {"status": "blocked", "errors": [i18n.t("El elemento ya no existe en la biblioteca.")], "job": None}
 
         # Carry forward the original job's manual choices, if it had any.
         # nomenclature_proposal_id is only ever set for a MANUAL upload
@@ -575,16 +579,17 @@ def queue_copia_a_otro_tracker(conn, fuente: dict, tracker: str, *, lote_id: str
     item = row_to_dict(conn.execute("SELECT * FROM library_items WHERE id = ?",
                                     (fuente.get("library_item_id"),)).fetchone())
     if not item:
-        return {"status": "blocked", "errors": ["El elemento ya no existe en la biblioteca."], "job": None}
+        return {"status": "blocked", "errors": [i18n.t("El elemento ya no existe en la biblioteca.")], "job": None}
     # Una subida de antes de exigir idioma en cada pista: su archivo siembra, y retocarlo rompería ese torrent.
     sin_idioma = _sin_idioma_preparado(fuente.get("prepared_path"))
     if sin_idioma:
         return {"status": "blocked", "job": None, "errors": [
-            f"{_no_se_lee(sin_idioma[0])} Es el archivo que siembra la subida #{fuente['id']}: no se sube a otro "
-            "tracker." if sin_idioma[1] is None else
-            f"«{os.path.basename(sin_idioma[0])}»: la pista de audio {', '.join(map(str, sin_idioma[1]))} no tiene "
-            f"idioma (und) en el archivo que siembra la subida #{fuente['id']}, y retocarlo rompería ese torrent: no "
-            "se sube a otro tracker."]}
+            i18n.t("{reason} Es el archivo que siembra la subida #{job_id}: no se sube a otro tracker.",
+                   reason=_no_se_lee(sin_idioma[0]), job_id=fuente["id"]) if sin_idioma[1] is None else
+            i18n.t("«{file}»: la pista de audio {tracks} no tiene idioma (und) en el archivo que siembra la subida "
+                   "#{job_id}, y retocarlo rompería ese torrent: no se sube a otro tracker.",
+                   file=os.path.basename(sin_idioma[0]), tracks=", ".join(map(str, sin_idioma[1])),
+                   job_id=fuente["id"])]}
 
     def _json(columna: str):
         try:
@@ -640,16 +645,16 @@ def reconcile_interrupted_jobs(conn=None) -> int:
         for row in rows:
             nombre = trackers.obtener(row["tracker"] or trackers.POR_DEFECTO).nombre
             if row["torrent_subido"]:
-                siguiente = f"El torrent ya está en {nombre}: usa «Reenviar a qBittorrent»."
+                siguiente = i18n.t("El torrent ya está en {tracker}: usa «Reenviar a qBittorrent».", tracker=nombre)
             elif row["post_iniciado_at"]:
                 siguiente = mensaje_incierto(nombre)
             else:
-                siguiente = "Puedes reintentar la subida."
+                siguiente = i18n.t("Puedes reintentar la subida.")
             conn.execute(
                 "UPDATE upload_jobs SET status = 'failed', stage = 'failed', "
                 f"finished_at = ?, updated_at = ?, error_message = ?, {parada} WHERE id = ?",
                 (_now_iso(), _now_iso(),
-                 "Interrumpido al pararse la aplicación. " + siguiente,
+                 i18n.t("Interrumpido al pararse la aplicación. {next}", next=siguiente),
                  *parametros_parada, row["id"]),
             )
             conn.commit()
@@ -657,9 +662,9 @@ def reconcile_interrupted_jobs(conn=None) -> int:
                 from .upload_execution import append_upload_log
                 append_upload_log(
                     row["id"], "error",
-                    "La aplicación se detuvo mientras esta subida estaba en marcha. "
-                    "Marcada como fallida para poder reintentarla. Revisa el archivo antes: "
-                    "pudo quedarse a medio renombrar.",
+                    i18n.t("La aplicación se detuvo mientras esta subida estaba en marcha. "
+                           "Marcada como fallida para poder reintentarla. Revisa el archivo antes: "
+                           "pudo quedarse a medio renombrar."),
                     stream="system",
                 )
             except Exception:
@@ -674,8 +679,8 @@ def reconcile_interrupted_jobs(conn=None) -> int:
         for row in reenvios:
             try:
                 from .upload_execution import append_upload_log
-                append_upload_log(row["id"], "error", "La aplicación se detuvo durante el reenvío a qBittorrent; "
-                                  "queda como fallido.", stream="system")
+                append_upload_log(row["id"], "error", i18n.t("La aplicación se detuvo durante el reenvío a "
+                                                             "qBittorrent; queda como fallido."), stream="system")
             except Exception:
                 logger.warning("No se pudo registrar el log del job %s", row["id"], exc_info=True)
         return len(rows)
@@ -760,7 +765,7 @@ def _fail(job_id: int, message: str) -> None:
             # Ya estaba cancelado: se deja constancia en su registro, porque el
             # error ocurrió de verdad y explica por qué se paró donde se paró.
             append_upload_log(job_id, "warning",
-                              f"Error posterior a la cancelación: {message}",
+                              i18n.t("Error posterior a la cancelación: {error}", error=message),
                               stream="system", conn=conn)
             return
         append_upload_log(job_id, "error", message, stream="system", conn=conn)
@@ -816,9 +821,9 @@ def _season_upload_preconditions(conn, tracker: str = trackers.POR_DEFECTO) -> l
     errors: list[str] = []
     uploadrr_path = get_setting_canonical(conn, "uploadrr.path") or DEFAULT_UPLOADRR_PATH
     if not uploadrr_path:
-        errors.append("Ruta de Uploadrr no configurada (uploadrr.path).")
+        errors.append(i18n.t("Ruta de Uploadrr no configurada (uploadrr.path)."))
     elif not os.path.exists(uploadrr_path):
-        errors.append(f"Ruta de Uploadrr no existe: {uploadrr_path}")
+        errors.append(i18n.t("Ruta de Uploadrr no existe: {path}", path=uploadrr_path))
     from .upload_preflight import errores_de_claves
     return errors + errores_de_claves(conn, tracker)
 
@@ -863,7 +868,7 @@ def _check_generic_upload_preconditions(job_id: int, item_id: int, is_season: bo
             )
             conn.commit()
         if proposal and proposal.get("status") == "blocked":
-            errors.append("Hay errores en la propuesta de nomenclatura que bloquean la subida.")
+            errors.append(i18n.t("Hay errores en la propuesta de nomenclatura que bloquean la subida."))
     if errors:
         _fail(job_id, "; ".join(errors))
         return False
@@ -923,8 +928,8 @@ def _sin_idioma_preparado(ruta: str | None) -> tuple[str, list[int] | None] | No
 def _no_se_lee(fichero: str) -> str:
     """Por qué no se sube un MKV cuyas pistas no se leen, con lo que dice mkvmerge."""
     from .mkv_remux import read_tracks_json
-    return (f"«{os.path.basename(fichero)}»: no se pudo comprobar el idioma de las pistas "
-            f"({read_tracks_json(fichero).get('error')}).")
+    return i18n.t("«{file}»: no se pudo comprobar el idioma de las pistas ({error}).",
+                  file=os.path.basename(fichero), error=read_tracks_json(fichero).get("error"))
 
 
 def _populate_ready(job_id: int, item_id: int, conn, season_overrides: dict | None = None) -> bool:
@@ -937,7 +942,7 @@ def _populate_ready(job_id: int, item_id: int, conn, season_overrides: dict | No
     row = conn.execute("SELECT * FROM library_items WHERE id = ?", (item_id,)).fetchone()
     item = row_to_dict(row)
     if not item:
-        _fail(job_id, "El elemento ya no existe en la biblioteca.")
+        _fail(job_id, i18n.t("El elemento ya no existe en la biblioteca."))
         return False
     tracker = _tracker_del_trabajo(job_id, conn)
     preparado = conn.execute("SELECT prepared_path FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()[0]
@@ -946,14 +951,15 @@ def _populate_ready(job_id: int, item_id: int, conn, season_overrides: dict | No
     aviso = aviso_no_mkv(preparado) if preparado and os.path.isfile(preparado) else None
     if aviso and audio_sin_idioma(item.get("audio_languages")):
         from .upload_execution import append_upload_log
-        append_upload_log(job_id, "warning", f"Una pista de audio no tiene idioma (und). {aviso}", stream="system",
-                          conn=conn)
+        append_upload_log(job_id, "warning", i18n.t("Una pista de audio no tiene idioma (und). {notice}", notice=aviso),
+                          stream="system", conn=conn)
     sin_idioma = _sin_idioma_preparado(preparado)
     if sin_idioma:
         from .reglas_tracker import motivo_audio_sin_idioma
         _fail(job_id, _no_se_lee(sin_idioma[0]) if sin_idioma[1] is None else (
-            f"«{os.path.basename(sin_idioma[0])}»: {motivo_audio_sin_idioma(sin_idioma[1])} Si ya lo elegiste, no se "
-            "pudo escribir en el archivo preparado: mira el registro de la preparación."))
+            i18n.t("«{file}»: {reason} Si ya lo elegiste, no se pudo escribir en el archivo preparado: mira el "
+                   "registro de la preparación.", file=os.path.basename(sin_idioma[0]),
+                   reason=motivo_audio_sin_idioma(sin_idioma[1]))))
         return False
 
     if item.get("item_type") == "season":
@@ -1116,34 +1122,39 @@ def _check_season_integrity(job_id: int, season_id: int, conn) -> bool:
     episodes = _get_season_episodes(season_id, conn=conn)
     available = [e for e in episodes if e.get("local_status") == LocalStatus.AVAILABLE.value]
     if not available:
-        _fail(job_id, "La temporada no tiene ningún episodio disponible.")
+        _fail(job_id, i18n.t("La temporada no tiene ningún episodio disponible."))
         return False
     total = len(available)
     for idx, ep in enumerate(available):
-        label = f"capítulo {ep.get('episode_number')}"
+        episodio = ep.get("episode_number")
         append_upload_log(
-            job_id, "info", f"Comprobando integridad: {label} ({idx + 1}/{total})…",
+            job_id, "info", i18n.t("Comprobando integridad: capítulo {episode} ({n}/{total})…", episode=episodio,
+                                   n=idx + 1, total=total),
             stream="system", conn=conn,
         )
         ep_path = resolve_local_path(ep.get("path"), conn=conn) or ep.get("path")
         if not ep_path or not os.path.isfile(ep_path):
-            _fail(job_id, f"El archivo del {label} no es accesible: {ep_path or ep.get('path') or '(sin ruta)'}")
+            _fail(job_id, i18n.t("El archivo del capítulo {episode} no es accesible: {path}", episode=episodio,
+                                 path=ep_path or ep.get("path") or i18n.t("(sin ruta)")))
             return False
         if _fuera_de_raices(ep_path, conn):
-            _fail(job_id, f"El archivo del {label} está fuera de los allowed_roots configurados: {ep_path}")
+            _fail(job_id, i18n.t("El archivo del capítulo {episode} está fuera de los allowed_roots configurados: "
+                                 "{path}", episode=episodio, path=ep_path))
             return False
         if motivo := motivo_formato_no_subible(ep_path):
-            _fail(job_id, f"Capítulo {ep.get('episode_number')}: {motivo}")
+            _fail(job_id, i18n.t("Capítulo {episode}: {reason}", episode=episodio, reason=motivo))
             return False
         if mediainfo_available():
             info = read_media_info_summary(ep_path)
             if not info:
-                _fail(job_id, f"MediaInfo no pudo leer el archivo del {label} (posible corrupción).")
+                _fail(job_id, i18n.t("MediaInfo no pudo leer el archivo del capítulo {episode} (posible corrupción).",
+                                     episode=episodio))
                 return False
         if ep_path.lower().endswith(".mkv") and check_mkvmerge_available().get("available"):
             tracks = read_tracks_json(ep_path)
             if not tracks.get("ok"):
-                _fail(job_id, f"mkvtoolnix no pudo leer el archivo del {label}: {tracks.get('error') or 'error desconocido'}")
+                _fail(job_id, i18n.t("mkvtoolnix no pudo leer el archivo del capítulo {episode}: {error}", episode=episodio,
+                                     error=tracks.get("error") or i18n.t("error desconocido")))
                 return False
     return True
 
@@ -1177,17 +1188,18 @@ def _renombrar_si_esta_en_subidas(job_id: int, item_id: int, origen: str | None,
                                        get_json_state(conn, ENLACES_SEMBRADOS_SIN_FILA) or [])
         r = None if otra is not None or borrada else renombrar_en_subidas(item_id, origen, destino, conn=conn, **kw)
     if r is None:
-        quien = f"la subida #{otra}" if otra is not None else "una subida borrada de la lista"
-        append_upload_log(job_id, "info", f"No se renombra «{os.path.basename(origen)}»: {quien} "
-                                          "siembra desde ahí. Se enlaza con el nombre de eMuwarez.",
-                          stream="system", conn=conn)
+        texto = (i18n.t("No se renombra «{file}»: la subida #{job_id} siembra desde ahí. Se enlaza con el nombre de "
+                        "eMuwarez.", file=os.path.basename(origen), job_id=otra) if otra is not None else
+                 i18n.t("No se renombra «{file}»: una subida borrada de la lista siembra desde ahí. Se enlaza con el "
+                        "nombre de eMuwarez.", file=os.path.basename(origen)))
+        append_upload_log(job_id, "info", texto, stream="system", conn=conn)
         return origen
     if r.get("status") != "applied":
-        _fail(job_id, "No se pudo aplicar la nomenclatura: "
-                      + ("; ".join(r.get("errors") or []) or r.get("message") or r.get("status") or ""))
+        _fail(job_id, i18n.t("No se pudo aplicar la nomenclatura: {reason}",
+                             reason="; ".join(r.get("errors") or []) or r.get("message") or r.get("status") or ""))
         return None
     renombrados.append(destino)
-    append_upload_log(job_id, "info", f"Renombrado en la carpeta de subidas: «{nombre}».",
+    append_upload_log(job_id, "info", i18n.t("Renombrado en la carpeta de subidas: «{name}».", name=nombre),
                       stream="system", conn=conn)
     return destino
 
@@ -1225,7 +1237,7 @@ def _motivo_para_no_tocar(origen: str, conn) -> str | None:
     if motivo:
         return motivo
     if not (os.access(origen, os.W_OK) and os.access(os.path.dirname(origen), os.W_OK)):
-        return "no se puede escribir en él"
+        return i18n.t("no se puede escribir en él")
     return None
 
 
@@ -1261,7 +1273,8 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
     en_su_sitio = os.path.abspath(origen) == os.path.abspath(destino)
 
     def log(level: str, texto: str) -> None:
-        append_upload_log(job_id, level, f"«{nombre}»: {texto}", stream="system", conn=conn)
+        append_upload_log(job_id, level, i18n.t("«{file}»: {text}", file=nombre, text=texto), stream="system",
+                          conn=conn)
 
     def titulo(ruta: str) -> str | None:
         r = apply_internal_title_update(item_id, apply=True, dry_run=False,
@@ -1271,17 +1284,17 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
 
     def fin(hecho: list[str], editado: bool, pistas, omitida, metodo: str | None = None) -> dict:
         if metodo is None:
-            metodo = "sin enlace: ya está en la carpeta de subidas" if en_su_sitio else plain_link(origen, destino)
+            metodo = i18n.t("sin enlace: ya está en la carpeta de subidas") if en_su_sitio else plain_link(origen, destino)
         hecho = [*hecho, metodo] if metodo != "reflink" else hecho
         if not editado:
-            hecho.append("el original no se ha tocado")
+            hecho.append(i18n.t("el original no se ha tocado"))
         log("info", "; ".join(hecho) + ".")
         return {"metodo": metodo, "original_editado": editado, "pistas": pistas, "omitida": omitida}
 
     if not toca_el_fichero(modo):
-        return fin([], False, None, "Ninguno")
+        return fin([], False, None, i18n.t("Ninguno"))
     if not origen.lower().endswith(".mkv"):
-        return fin([], False, None, "no es MKV")
+        return fin([], False, None, i18n.t("no es MKV"))
 
     motivo = _motivo_para_no_tocar(origen, conn)
     # Con el idioma elegido para una pista sin idioma: si solo cambia eso, también hay que escribirlo.
@@ -1289,10 +1302,11 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
                             idiomas=idiomas_elegidos(overrides))
     omitida = None
     if plan.get("status") == "blocked":
-        omitida = "no se leyeron las pistas"
-        log("warning", f"no se tocan las pistas: {'; '.join(plan.get('errors') or [])}")
+        omitida = i18n.t("no se leyeron las pistas")
+        log("warning", i18n.t("no se tocan las pistas: {errors}", errors="; ".join(plan.get("errors") or [])))
     if plan.get("reorden_omitido"):
-        log("warning", f"no se reordenan las pistas: el original {motivo}, y reordenar lo reescribe entero.")
+        log("warning", i18n.t("no se reordenan las pistas: el original {reason}, y reordenar lo reescribe entero.",
+                              reason=motivo))
     pistas = plan.get("ordered_tracks") or None
     pistas_en_copia = plan.get("status") == "ready"
 
@@ -1301,13 +1315,14 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
         r = apply_remux(item_id, apply=True, dry_run=False, confirmation=REMUX_CONFIRMATION_TOKEN,
                         overrides=overrides, conn=conn, on_progress=on_progress, ruta=origen)
         if r.get("status") != "applied":
-            raise CouldNotPrepare(f"«{nombre}»: no se pudieron reordenar/renombrar las pistas: "
-                                  + ("; ".join(r.get("errors") or []) or r.get("status") or ""))
+            raise CouldNotPrepare(i18n.t("«{file}»: no se pudieron reordenar/renombrar las pistas: {reason}",
+                                         file=nombre,
+                                         reason="; ".join(r.get("errors") or []) or r.get("status") or ""))
         editado = bool(r.get("escrito"))
         pistas = r.get("ordered_tracks") or pistas
         pistas_en_copia = False
         if editado:
-            hecho.append("pistas editadas en el original, que no comparte nadie")
+            hecho.append(i18n.t("pistas editadas en el original, que no comparte nadie"))
 
     # Con el nombre de eMuwarez de `destino`, no con el de la biblioteca.
     deseado = preview_internal_title_update(
@@ -1316,33 +1331,34 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
     if titulo_en_copia and motivo is None:
         fallo = titulo(origen)
         if fallo:
-            log("warning", f"no se pudo poner el título interno: {fallo}")
+            log("warning", i18n.t("no se pudo poner el título interno: {error}", error=fallo))
         else:
             editado = True
-            hecho.append("título interno puesto en el archivo, que no comparte nadie")
+            hecho.append(i18n.t("título interno puesto en el archivo, que no comparte nadie"))
         titulo_en_copia = False
 
-    en_copia = [q for q, falta in (("los nombres de las pistas", pistas_en_copia),
-                                   ("el título interno", titulo_en_copia)) if falta]
+    en_copia = [q for q, falta in ((i18n.t("los nombres de las pistas"), pistas_en_copia),
+                                   (i18n.t("el título interno"), titulo_en_copia)) if falta]
     if not en_copia:
         return fin(hecho, editado, pistas, omitida)
 
     def sin_copia(por_que: str, corto: str) -> dict:
-        log("warning", f"{por_que}: se omite {' y '.join(en_copia)}.")
+        log("warning", i18n.t("{reason}: se omite {what}.", reason=por_que, what=i18n.t(" y ").join(en_copia)))
         # Si las pistas iban en la copia y no llegan, la tabla no puede prometerlas.
         return fin(hecho, editado, None if pistas_en_copia else pistas,
                    corto if pistas_en_copia else omitida)
 
     if en_su_sitio:
-        return sin_copia("no cabe una copia donde ya está el archivo", "sin copia")
+        return sin_copia(i18n.t("no cabe una copia donde ya está el archivo"), i18n.t("sin copia"))
     from .settings import leer_ajuste
     if leer_ajuste(conn, "remux_no_reflink_copies"):
-        return sin_copia(f"el original {motivo}, y el ajuste «No hacer nunca copias reflink» está activado",
-                         "sin reflink por el ajuste")
+        return sin_copia(i18n.t("el original {reason}, y el ajuste «No hacer nunca copias reflink» está activado",
+                                reason=motivo), i18n.t("sin reflink por el ajuste"))
     try:
         clone(origen, destino)
     except OSError as e:
-        return sin_copia(f"sin reflink en este sistema de ficheros ({e.strerror or e})", "sin reflink")
+        return sin_copia(i18n.t("sin reflink en este sistema de ficheros ({error})", error=e.strerror or e),
+                         i18n.t("sin reflink"))
 
     fallo = None
     if pistas_en_copia:
@@ -1357,8 +1373,10 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
         fallo = titulo(destino)
     if fallo:
         os.unlink(destino)
-        return sin_copia(f"falló la edición de la copia ({fallo}) y se borra", "falló la edición")
-    return fin([*hecho, f"copia por reflink con {' y '.join(en_copia)}"], editado, pistas, omitida,
+        return sin_copia(i18n.t("falló la edición de la copia ({error}) y se borra", error=fallo),
+                         i18n.t("falló la edición"))
+    return fin([*hecho, i18n.t("copia por reflink con {what}", what=i18n.t(" y ").join(en_copia))], editado, pistas,
+               omitida,
                metodo="reflink")
 
 
@@ -1405,9 +1423,9 @@ def _motivo_no_reutilizable(job: dict, destino: str, ficheros: list, is_season: 
     anterior_id = job.get("retry_of_job_id")
     anterior = get_upload_job(anterior_id, conn=conn) if anterior_id else None
     if not anterior:
-        return None, "la subida anterior ya no existe"
+        return None, i18n.t("la subida anterior ya no existe")
     if resume_from(anterior.get("status"), anterior.get("etapa_parada")) is None:
-        return None, "la subida anterior no llegó a terminar la preparación de los ficheros"
+        return None, i18n.t("la subida anterior no llegó a terminar la preparación de los ficheros")
     motivo = _motivo_preparacion_cambiada(anterior, destino, ficheros, is_season)
     return (None, motivo) if motivo else (anterior, None)
 
@@ -1420,25 +1438,25 @@ def _motivo_preparacion_cambiada(anterior: dict, destino: str, ficheros: list, i
     fichero sigue ahí. Solo para «Subir también a…», que ya comprobó en qBittorrent que ese fichero es el que siembra
     entero, y donde Uploadrr compara el torrent del otro tracker con él antes de subir nada."""
     if anterior.get("prepared_path") != destino:
-        return "el nombre o el sitio en la carpeta de subidas ha cambiado"
+        return i18n.t("el nombre o el sitio en la carpeta de subidas ha cambiado")
     if not anterior.get("remux_snapshot_json") and not sin_huellas_vale:
-        return "no quedó apuntado qué pistas se prepararon"
+        return i18n.t("no quedó apuntado qué pistas se prepararon")
     # El nombre no basta: si la biblioteca sustituyó el original, lo preparado es del anterior.
     try:
         huellas = json.loads(anterior.get("huellas_preparacion_json") or "null")
     except ValueError:
         huellas = None
     if not isinstance(huellas, dict) and not sin_huellas_vale:
-        return "no quedó apuntada la huella de los originales con que se preparó"
+        return i18n.t("no quedó apuntada la huella de los originales con que se preparó")
     for _i, origen, nombre in ficheros if isinstance(huellas, dict) else ():
         if huellas.get(nombre) is None or huellas.get(nombre) != _huella_de(origen):
-            return f"el original de «{nombre}» ha cambiado desde que se preparó"
+            return i18n.t("el original de «{name}» ha cambiado desde que se preparó", name=nombre)
     if is_season:
         faltan = [n for _i, _f, n in ficheros if not os.path.isfile(os.path.join(destino, n))]
         if not os.path.isdir(destino) or faltan:
-            return "faltan ficheros en la carpeta del pack"
+            return i18n.t("faltan ficheros en la carpeta del pack")
     elif not os.path.isfile(destino):
-        return "el fichero ya no está en la carpeta de subidas"
+        return i18n.t("el fichero ya no está en la carpeta de subidas")
     return None
 
 
@@ -1485,8 +1503,9 @@ def _reutilizar_de_otro_tracker(t: "_Trabajo", otra: dict) -> bool:
     motivo = _motivo_preparacion_cambiada(otra, t.destino_uploadrr, t.ficheros, t.is_season,
                                           sin_huellas_vale=bool(t.job.get("copia_de_job_id")))
     if motivo:
-        _fail(job_id, f"«{os.path.basename(t.destino_uploadrr)}» ya está preparado para la subida #{otra['id']} "
-                      f"({nombre_otro}), pero {motivo}: no se rehace para no romper ese torrent.")
+        _fail(job_id, i18n.t("«{file}» ya está preparado para la subida #{job_id} ({tracker}), pero {reason}: no se "
+                             "rehace para no romper ese torrent.", file=os.path.basename(t.destino_uploadrr),
+                             job_id=otra["id"], tracker=nombre_otro, reason=motivo))
         return False
     # El tracker de la otra no se hereda: aquí se sube a este. Capturas y torrent, sí.
     pasos = json.dumps([p for p in read_substeps(otra.get("pasos_uploadrr_json")) if p in REUSABLE_SUBSTEPS])
@@ -1496,12 +1515,13 @@ def _reutilizar_de_otro_tracker(t: "_Trabajo", otra: dict) -> bool:
     conn.commit()
     update_phase_progress(job_id, "remux", 100)
     append_upload_log(job_id, "info",
-                      f"Se reutiliza la preparación de la subida #{otra['id']} ({nombre_otro}): "
-                      f"«{os.path.basename(t.destino_uploadrr)}» es el mismo fichero, así que el torrent tendrá las "
-                      "mismas piezas. Uploadrr reutilizará sus capturas y su torrent si siguen ahí.",
+                      i18n.t("Se reutiliza la preparación de la subida #{job_id} ({tracker}): «{file}» es el mismo "
+                             "fichero, así que el torrent tendrá las mismas piezas. Uploadrr reutilizará sus "
+                             "capturas y su torrent si siguen ahí.", job_id=otra["id"], tracker=nombre_otro,
+                             file=os.path.basename(t.destino_uploadrr)),
                       stream="system", conn=conn)
-    t.preparada = {"status": "ready", "metodos": ["reutilizada"]}
-    t.que = f"{len(t.ficheros)} capítulo(s)" if t.is_season else "el archivo"
+    t.preparada = {"status": "ready", "metodos": [i18n.t("reutilizada")]}
+    t.que = i18n.t("{n} capítulo(s)", n=len(t.ficheros)) if t.is_season else i18n.t("el archivo")
     return True
 
 
@@ -1539,11 +1559,11 @@ def _cargar_trabajo(job_id: int, conn) -> _Trabajo | None:
         return None  # cancelada justo al tocarle plaza, o el job ya no existe
     item_id = job.get("library_item_id")
     if not item_id:
-        _fail(job_id, "El job no tiene un elemento de biblioteca asociado.")
+        _fail(job_id, i18n.t("El job no tiene un elemento de biblioteca asociado."))
         return None
     item = row_to_dict(conn.execute("SELECT * FROM library_items WHERE id = ?", (item_id,)).fetchone())
     if not item:
-        _fail(job_id, "El elemento ya no existe en la biblioteca.")
+        _fail(job_id, i18n.t("El elemento ya no existe en la biblioteca."))
         return None
     return _Trabajo(
         job_id=job_id, conn=conn, job=job, item=item, item_id=item_id,
@@ -1566,7 +1586,7 @@ def _paso_comprobar(t: _Trabajo) -> bool:
     from .uploadrr_contract import motivo_formato_no_subible
 
     job_id, conn = t.job_id, t.conn
-    append_upload_log(job_id, "info", "Comprobando integridad del archivo…", stream="system", conn=conn)
+    append_upload_log(job_id, "info", i18n.t("Comprobando integridad del archivo…"), stream="system", conn=conn)
     if t.is_season:
         if not _check_season_integrity(job_id, t.item_id, conn=conn):
             return False
@@ -1575,10 +1595,11 @@ def _paso_comprobar(t: _Trabajo) -> bool:
         candidate_path = ruta_de_lectura(t.item)
         local_path = resolve_local_path(candidate_path) or candidate_path
         if not local_path or not os.path.isfile(local_path):
-            _fail(job_id, f"El archivo no es accesible: {local_path or candidate_path or '(sin ruta)'}")
+            _fail(job_id, i18n.t("El archivo no es accesible: {path}",
+                                 path=local_path or candidate_path or i18n.t("(sin ruta)")))
             return False
         if _fuera_de_raices(local_path, conn):
-            _fail(job_id, f"El archivo está fuera de los allowed_roots configurados: {local_path}")
+            _fail(job_id, i18n.t("El archivo está fuera de los allowed_roots configurados: {path}", path=local_path))
             return False
         if motivo := motivo_formato_no_subible(local_path):
             _fail(job_id, motivo)
@@ -1586,15 +1607,17 @@ def _paso_comprobar(t: _Trabajo) -> bool:
         if mediainfo_available():
             info = read_media_info_summary(local_path)
             if not info:
-                _fail(job_id, "MediaInfo no pudo leer el fichero (posible corrupción).")
+                _fail(job_id, i18n.t("MediaInfo no pudo leer el fichero (posible corrupción)."))
                 return False
         if local_path.lower().endswith(".mkv") and check_mkvmerge_available().get("available"):
             tracks = read_tracks_json(local_path)
             if not tracks.get("ok"):
-                _fail(job_id, f"mkvtoolnix no pudo leer el fichero: {tracks.get('error') or 'error desconocido'}")
+                _fail(job_id, i18n.t("mkvtoolnix no pudo leer el fichero: {error}",
+                                     error=tracks.get("error") or i18n.t("error desconocido")))
                 return False
 
-    append_upload_log(job_id, "info", "Comprobando configuración y requisitos previos…", stream="system", conn=conn)
+    append_upload_log(job_id, "info", i18n.t("Comprobando configuración y requisitos previos…"), stream="system",
+                      conn=conn)
     return _check_generic_upload_preconditions(job_id, t.item_id, t.is_season, conn=conn)
 
 
@@ -1615,7 +1638,7 @@ def _paso_nombre(t: _Trabajo) -> bool:
     from .nomenclature import build_nomenclature_apply_plan
 
     job_id, conn = t.job_id, t.conn
-    append_upload_log(job_id, "info", "Aplicando nomenclatura…", stream="system", conn=conn)
+    append_upload_log(job_id, "info", i18n.t("Aplicando nomenclatura…"), stream="system", conn=conn)
     if t.is_season:
         from .season_pack import build_season_pack_plan
         try:
@@ -1623,11 +1646,12 @@ def _paso_nombre(t: _Trabajo) -> bool:
                 t.item_id, conn=conn, cancelable=False,
                 **_ajustes_de_pack(t.season_overrides, t.job.get("tracker") or trackers.POR_DEFECTO))
         except Exception as exc:
-            _fail(job_id, f"Error aplicando la nomenclatura del pack de temporada: {texto_de_error(exc)}")
+            _fail(job_id, i18n.t("Error aplicando la nomenclatura del pack de temporada: {error}",
+                                 error=texto_de_error(exc)))
             return False
         if plan_pack.get("status") != "valid":
-            reason = "; ".join(plan_pack.get("errors") or []) or "estado desconocido"
-            _fail(job_id, f"No se pudo aplicar la nomenclatura del pack de temporada: {reason}")
+            reason = "; ".join(plan_pack.get("errors") or []) or i18n.t("estado desconocido")
+            _fail(job_id, i18n.t("No se pudo aplicar la nomenclatura del pack de temporada: {reason}", reason=reason))
             return False
         if _sin_tipo_en_su_tracker(t, plan_pack.get("source")):
             return False
@@ -1664,11 +1688,11 @@ def _paso_nombre(t: _Trabajo) -> bool:
         plan_nombre = build_nomenclature_apply_plan(
             t.item_id, proposal_id=t.job.get("nomenclature_proposal_id"), conn=conn)
     except Exception as exc:
-        _fail(job_id, f"Error aplicando la nomenclatura: {texto_de_error(exc)}")
+        _fail(job_id, i18n.t("Error aplicando la nomenclatura: {error}", error=texto_de_error(exc)))
         return False
     if plan_nombre.get("status") != "ready":
-        reason = "; ".join(plan_nombre.get("errors") or []) or "estado desconocido"
-        _fail(job_id, f"No se pudo aplicar la nomenclatura: {reason}")
+        reason = "; ".join(plan_nombre.get("errors") or []) or i18n.t("estado desconocido")
+        _fail(job_id, i18n.t("No se pudo aplicar la nomenclatura: {reason}", reason=reason))
         return False
     from .upload_preflight import formato_de_subida
     if _sin_tipo_en_su_tracker(t, formato_de_subida(t.item, plan_nombre.get("proposal"))):
@@ -1700,12 +1724,12 @@ def _paso_preparar(t: _Trabajo) -> bool:
     if not toca_el_fichero(modo_de_pistas):
         append_upload_log(
             job_id, "info",
-            "Renombrar/Ordenar pistas está en Ninguno: no se tocan las pistas ni el título interno.",
+            i18n.t("Renombrar/Ordenar pistas está en Ninguno: no se tocan las pistas ni el título interno."),
             stream="system", conn=conn,
         )
     fuera = next((f for _i, f, _n in ficheros if f and _fuera_de_raices(f, conn)), None)
     if fuera:
-        _fail(job_id, f"El archivo está fuera de los allowed_roots configurados: {fuera}")
+        _fail(job_id, i18n.t("El archivo está fuera de los allowed_roots configurados: {path}", path=fuera))
         return False
 
     if is_season:
@@ -1720,7 +1744,8 @@ def _paso_preparar(t: _Trabajo) -> bool:
         from .upload_execution import get_upload_job
         fuente = get_upload_job(copia_de, conn=conn)
         if not fuente or not fuente.get("prepared_path"):
-            _fail(job_id, f"La subida #{copia_de} ya no tiene fichero en la carpeta de subidas: no hay qué subir también.")
+            _fail(job_id, i18n.t("La subida #{job_id} ya no tiene fichero en la carpeta de subidas: no hay qué subir "
+                                 "también.", job_id=copia_de))
             return False
         t.destino_uploadrr = fuente["prepared_path"]
         t.ficheros = ficheros = _con_nombres_de_la_fuente(t.destino_uploadrr, ficheros, is_season)
@@ -1743,14 +1768,15 @@ def _paso_preparar(t: _Trabajo) -> bool:
     if de_otro_tracker is not None:
         return _reutilizar_de_otro_tracker(t, de_otro_tracker)
     if copia_de and otra is None:
-        _fail(job_id, f"«{os.path.basename(t.destino_uploadrr)}» ya no lo siembra la subida #{copia_de}: «Subir "
-                      "también a…» solo reutiliza un fichero que sigue en la carpeta de subidas.")
+        _fail(job_id, i18n.t("«{file}» ya no lo siembra la subida #{job_id}: «Subir también a…» solo reutiliza un "
+                             "fichero que sigue en la carpeta de subidas.",
+                             file=os.path.basename(t.destino_uploadrr), job_id=copia_de))
         return False
     if otra is not None:
-        _fail(job_id, f"«{os.path.basename(t.destino_uploadrr)}» es de la subida #{otra}, que lo siembra "
-                      "o lo tiene en qBittorrent: no se rehace para no romper ese torrent. "
-                      f"Abre la subida #{otra} para ver su estado: si ya está en su tracker, "
-                      "no hace falta volver a subirlo.")
+        _fail(job_id, i18n.t("«{file}» es de la subida #{job_id}, que lo siembra o lo tiene en qBittorrent: no se "
+                             "rehace para no romper ese torrent. Abre la subida #{job_id} para ver su estado: si ya "
+                             "está en su tracker, no hace falta volver a subirlo.",
+                             file=os.path.basename(t.destino_uploadrr), job_id=otra))
         return False
 
     # Un reintento que reanuda reutiliza los ficheros que dejó preparados la subida anterior (lo caro:
@@ -1758,8 +1784,8 @@ def _paso_preparar(t: _Trabajo) -> bool:
     if t.job.get("reutiliza_preparacion"):
         anterior, motivo_no = _motivo_no_reutilizable(t.job, t.destino_uploadrr, ficheros, is_season, conn)
         if anterior is None:
-            append_upload_log(job_id, "info", f"No se reutiliza la preparación anterior: {motivo_no}. Se prepara de nuevo.",
-                              stream="system", conn=conn)
+            append_upload_log(job_id, "info", i18n.t("No se reutiliza la preparación anterior: {reason}. Se prepara de "
+                                                     "nuevo.", reason=motivo_no), stream="system", conn=conn)
         else:
             # Con los ficheros de la anterior, Uploadrr también reanuda (`--resume`): reutiliza las capturas y el
             # torrent que dejó hechos, pero solo si fue la anterior quien lo lanzó (upload_steps.uploadrr_can_resume).
@@ -1779,9 +1805,10 @@ def _paso_preparar(t: _Trabajo) -> bool:
                                                 anterior.get("pasos_uploadrr_json"))
             append_upload_log(
                 job_id, "info",
-                f"Se reutiliza la preparación de la subida #{anterior['id']}: «{os.path.basename(t.destino_uploadrr)}» "
-                "ya está lista en la carpeta de subidas."
-                + (f" Uploadrr no repetirá: {', '.join(n.lower() for n in aprovecha)}." if aprovecha else ""),
+                i18n.t("Se reutiliza la preparación de la subida #{job_id}: «{file}» ya está lista en la carpeta de "
+                       "subidas.", job_id=anterior["id"], file=os.path.basename(t.destino_uploadrr))
+                + (i18n.t(" Uploadrr no repetirá: {steps}.", steps=", ".join(n.lower() for n in aprovecha))
+                   if aprovecha else ""),
                 stream="system", conn=conn,
             )
             if sin_dueno:  # reutilizarlo sin rehacerlo sí vale: ahora es de esta subida
@@ -1789,15 +1816,16 @@ def _paso_preparar(t: _Trabajo) -> bool:
                     conn.execute("UPDATE upload_jobs SET prepared_path = ?, updated_at = ? WHERE id = ?",
                                  (t.destino_uploadrr, _now_iso(), job_id))
                     conn.commit()
-            t.preparada = {"status": "ready", "metodos": ["reutilizada"]}
-            t.que = f"{len(ficheros)} capítulo(s)" if is_season else "el archivo"
+            t.preparada = {"status": "ready", "metodos": [i18n.t("reutilizada")]}
+            t.que = i18n.t("{n} capítulo(s)", n=len(ficheros)) if is_season else i18n.t("el archivo")
             return True
 
     if sin_dueno:
-        _fail(job_id, f"«{os.path.basename(t.destino_uploadrr)}» ya existe en la carpeta de subidas y puede estar "
-                      "sembrándose (de una subida que se borró de la lista, por ejemplo): no se rehace para no romper "
-                      f"ese torrent. Si qBittorrent ya no lo siembra, bórralo a mano de {UPLOADS_ROOT} y vuelve a "
-                      "intentarlo; si lo siembra, no se puede preparar otra subida de este contenido mientras siga ahí.")
+        _fail(job_id, i18n.t("«{file}» ya existe en la carpeta de subidas y puede estar sembrándose (de una subida "
+                             "que se borró de la lista, por ejemplo): no se rehace para no romper ese torrent. Si "
+                             "qBittorrent ya no lo siembra, bórralo a mano de {folder} y vuelve a intentarlo; si lo "
+                             "siembra, no se puede preparar otra subida de este contenido mientras siga ahí.",
+                             file=os.path.basename(t.destino_uploadrr), folder=UPLOADS_ROOT))
         return False
 
     por_nombre = {n: i for i, _f, n in ficheros}
@@ -1822,13 +1850,13 @@ def _paso_preparar(t: _Trabajo) -> bool:
     if is_season:
         preparada = prepare_pack_folder(carpeta_pack, [(f, n) for _i, f, n in ficheros],
                                         prepare=preparar)
-        t.que = f"{preparada.get('cuantos', 0)} capítulo(s)"
+        t.que = i18n.t("{n} capítulo(s)", n=preparada.get("cuantos", 0))
     else:
         preparada = prepare_single_file(ficheros[0][1], ficheros[0][2], prepare=preparar)
-        t.que = "el archivo"
+        t.que = i18n.t("el archivo")
     if preparada["status"] != "ready":
-        _fail(job_id, "No se pudo preparar la subida en la carpeta de subidas: "
-                      + "; ".join(preparada["errors"]))
+        _fail(job_id, i18n.t("No se pudo preparar la subida en la carpeta de subidas: {errors}",
+                             errors="; ".join(preparada["errors"])))
         return False
     t.preparada = preparada
 
@@ -1840,7 +1868,7 @@ def _paso_preparar(t: _Trabajo) -> bool:
     def foto(r: dict) -> dict:
         return {"omitida": r["omitida"]} if r["omitida"] else {"ordered_tracks": r["pistas"] or []}
     if not toca_el_fichero(modo_de_pistas):
-        _write_snapshot(job_id, "remux_snapshot_json", {"omitida": "Ninguno"}, conn=conn)
+        _write_snapshot(job_id, "remux_snapshot_json", {"omitida": i18n.t("Ninguno")}, conn=conn)
     elif is_season:
         episodios = {ep["episode_id"]: ep for ep in t.plan_pack.get("episodes", [])}
         _write_snapshot(job_id, "remux_snapshot_json", {"episodes": [
@@ -1867,10 +1895,10 @@ def _tras_preparar(t: _Trabajo) -> None:
     editados = sum(1 for r in t.resultados if r["original_editado"])
     append_upload_log(
         t.job_id, "info",
-        f"Preparado para subir: {t.que} en «{os.path.basename(t.destino_uploadrr)}» "
-        f"({', '.join(t.preparada['metodos'])}). "
-        + (f"Se editaron {editados} original(es) que no compartía nadie."
-           if editados else "Los originales no se han tocado."),
+        i18n.t("Preparado para subir: {what} en «{file}» ({methods}).", what=t.que,
+               file=os.path.basename(t.destino_uploadrr), methods=", ".join(t.preparada["metodos"]))
+        + " " + (i18n.t("Se editaron {n} original(es) que no compartía nadie.", n=editados)
+                 if editados else i18n.t("Los originales no se han tocado.")),
         stream="system", conn=t.conn,
     )
     # Radarr/Sonarr solo tiene algo que releer si se renombró o se escribió en el original.
@@ -1888,14 +1916,14 @@ def _paso_iniciar(t: _Trabajo) -> bool:
     from .upload_execution import append_upload_log, start_upload_job
     from .upload_execution import CONFIRMATION_TOKEN as START_TOKEN
 
-    append_upload_log(t.job_id, "info", "Preparando la subida…", stream="system", conn=t.conn)
+    append_upload_log(t.job_id, "info", i18n.t("Preparando la subida…"), stream="system", conn=t.conn)
     if not _populate_ready(t.job_id, t.item_id, conn=t.conn, season_overrides=t.season_overrides):
         return False  # _populate_ready ya apuntó el motivo
     result = start_upload_job(t.job_id, dry_run=False, start=True, confirmation=START_TOKEN, conn=t.conn,
                               pre_gated=True)
     if result.get("error"):
         _fail(t.job_id, result.get("message") or "; ".join(result.get("errors") or [])
-              or "No se pudo iniciar la subida.")
+              or i18n.t("No se pudo iniciar la subida."))
         return False
     t.puerta_traspasada = True
     return True
@@ -1964,7 +1992,7 @@ def _run_queued_job(job_id: int) -> None:
         # Fuera del try de abajo: sin esto la fila se quedaba en 'queued' sin hilo y las siguientes del mismo
         # contenido la esperaban para siempre. Aún no tiene plaza, así que no hay nada que liberar.
         logger.exception("Job %s: excepción esperando a la subida anterior", job_id)
-        _fail(job_id, f"Error inesperado: {texto_de_error(exc)}")
+        _fail(job_id, i18n.t("Error inesperado: {error}", error=texto_de_error(exc)))
         return
     if not _upload_concurrency_gate.acquire(job_id):
         return  # cancelada mientras esperaba turno: no ocupa plaza
@@ -1977,7 +2005,7 @@ def _run_queued_job(job_id: int) -> None:
             return
         for i, paso in enumerate(PASOS):
             if not _mark(job_id, stage=paso.stage, **({"started_at": _now_iso()} if i == 0 else {})):
-                append_upload_log(job_id, "info", "Subida cancelada; se detiene la preparación.",
+                append_upload_log(job_id, "info", i18n.t("Subida cancelada; se detiene la preparación."),
                                   stream="system", conn=conn)
                 return
             if paso.fase:
@@ -1999,7 +2027,7 @@ def _run_queued_job(job_id: int) -> None:
         # safety net _run_uploadrr_subprocess() already has; this was the
         # one orchestrator missing it.
         logger.exception("Job %s: excepción inesperada en _run_queued_job", job_id)
-        _fail(job_id, f"Error inesperado: {texto_de_error(exc)}")
+        _fail(job_id, i18n.t("Error inesperado: {error}", error=texto_de_error(exc)))
     finally:
         conn.close()
         if not (trabajo and trabajo.puerta_traspasada):

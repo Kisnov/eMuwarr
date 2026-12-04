@@ -146,3 +146,20 @@ def test_the_upload_steps_in_english():
     assert [s["nombre"] for s in steps] == [
         "Check and set the name", "Prepare the files", "Verify before uploading", "Upload with Uploadrr"]
     assert [s["nombre"] for s in steps[-1]["subpasos"]] == ["Screenshots", "Torrent", "Upload to N.O.B.S"]
+
+
+def test_the_batch_brake_markers_match_the_english_messages():
+    """A per-item failure written in English must still skip the brake: wherever a Spanish key has the marker, its
+    English has the English marker."""
+    from emuwarez_uploadrr.services.batches import _APP_MARKERS
+    for es, en in _APP_MARKERS:
+        for key, english in EN.items():
+            if es.casefold() in key.casefold():
+                assert en.casefold() in english.casefold(), f"«{key}» → «{english}» lacks «{en}»"
+
+
+def test_an_english_preparation_failure_still_counts_per_item():
+    from emuwarez_uploadrr.services.batches import failure_reason
+    set_language("en")
+    assert failure_reason(i18n.t("El elemento ya no existe en la biblioteca.")) is None
+    assert failure_reason(i18n.t("Interrumpido al pararse la aplicación. {next}", next=i18n.t("Puedes reintentar la subida."))) is None

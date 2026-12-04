@@ -57,6 +57,7 @@ import stat
 import threading
 from typing import Callable, Iterable, Optional
 
+from ..i18n import t
 from ..integrations.base import texto_de_error
 
 logger = logging.getLogger(__name__)
@@ -112,7 +113,7 @@ def clone(source: str, target: str) -> None:
 
 def plain_link(source: str, target: str) -> str:
     """Lo que se hace con un fichero que no hay que editar."""
-    return f"enlace {_link(source, target)}"
+    return t("enlace duro") if _link(source, target) == "duro" else t("enlace simbólico")
 
 
 def _bare_name(name: str) -> bool:
@@ -174,7 +175,7 @@ def prepare_pack_folder(
         os.makedirs(target, exist_ok=True)
     except OSError as e:
         return {"status": "blocked", "carpeta": None,
-                "errors": [f"No se pudo preparar {target}: {texto_de_error(e)}"]}
+                "errors": [t("No se pudo preparar {path}: {error}", path=target, error=texto_de_error(e))]}
 
     methods: set[str] = set()
     try:
@@ -184,7 +185,7 @@ def prepare_pack_folder(
         shutil.rmtree(target, ignore_errors=True)
         return {"status": "blocked", "carpeta": None,
                 "errors": [texto_de_error(e) if isinstance(e, CouldNotPrepare)
-                           else f"No se pudieron enlazar los capítulos: {texto_de_error(e)}"]}
+                           else t("No se pudieron enlazar los capítulos: {error}", error=texto_de_error(e))]}
 
     return {"status": "ready", "carpeta": target, "errors": [],
             "metodos": sorted(methods), "cuantos": len(files)}
@@ -226,7 +227,7 @@ def prepare_single_file(
     except (OSError, CouldNotPrepare) as e:
         return {"status": "blocked", "ruta": None,
                 "errors": [texto_de_error(e) if isinstance(e, CouldNotPrepare)
-                           else f"No se pudo enlazar en {root}: {texto_de_error(e)}"]}
+                           else t("No se pudo enlazar en {path}: {error}", path=root, error=texto_de_error(e))]}
 
     return {"status": "ready", "ruta": target, "errors": [],
             "metodos": [method], "cuantos": 1}
