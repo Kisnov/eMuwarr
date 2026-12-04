@@ -129,6 +129,7 @@ def test_an_english_duplicate_still_stops_only_its_own_item():
     message = failure_message({"codigo": "duplicado"}, "N.O.B.S", "NOBS")
     assert message == "There is already a matching torrent on N.O.B.S (Potential duplicate on NOBS)"
     assert failure_reason(message) is None
+    assert failure_reason(failure_message({"codigo": "sin_respuesta"}, "N.O.B.S", "NOBS")) is not None
 
 
 def test_the_english_qbittorrent_line_still_marks_the_torrent_as_sent():
@@ -136,6 +137,7 @@ def test_the_english_qbittorrent_line_still_marks_the_torrent_as_sent():
     from emuwarez_uploadrr.services.upload_execution.registro import _marca_torrent_subido
     set_language("en")
     assert _marca_torrent_subido("qBittorrent: torrent added successfully.")
+    assert not _marca_torrent_subido("qBittorrent: adding the torrent failed (wrong credentials).")
     assert t(QBIT_AÑADIDO) == "qBittorrent: torrent added successfully."
 
 
