@@ -30,7 +30,7 @@ from ..integrations.base import IntegrationError, texto_de_error
 from .tasks import start_task, finish_task
 from .upload_states import ACTIVE_JOB_STATUSES
 from .events import EVENT_SYNC_STARTED, EVENT_SYNC_FINISHED, publish
-from .trackers import EMU, TRACKERS, Tracker, tiene_clave
+from .trackers import EMU, ENGLISH_RULES, TRACKERS, Tracker, tiene_clave
 from .settings import ajuste_de_tracker
 from .emu_format import format_hdr, has_castellano
 
@@ -155,8 +155,8 @@ def _temporada_unica(conn: sqlite3.Connection, series_id: Optional[int]) -> Opti
     return ns[0] if len(ns) == 1 else None
 
 
-# Las categorías de series de eMuwarez, N.O.B.S y Milnueve (docs/trackers-ids.md); «Anime en Catalan» lleva las dos.
-_CATEGORIAS_SERIE = frozenset({"Series", "TV", "Anime TV Shows", "Series Anime", "Series latino"})
+# Every tracker's series categories, from its id table (Milnueve's «Anime en Catalan» takes both, so it is not one).
+_CATEGORIAS_SERIE = emu.categorias_de_serie(t.uploadrr for t in TRACKERS.values())
 
 
 def _is_series(row: dict) -> bool:
@@ -775,7 +775,8 @@ def conclusion_duplicados(matches: list[dict], tracker: Tracker = EMU) -> Option
 
     if any(m.get("pack") for m in matches):
         return dicho("duplicado", "igual", "Ya está el pack de la temporada: un capítulo suelto no se puede subir.")
-    if all(m["aporta_audio"] for m in matches):
+    # Castilian audio is no improvement on an English-speaking tracker.
+    if tracker.language_rules != ENGLISH_RULES and all(m["aporta_audio"] for m in matches):
         aunque = f", aunque tu copia empeora {peor} de lo que hay" if peor else ""
         return dicho("trump", "mejor", f"Aportas audio ESP que no tiene ninguno{aunque}: puede ser un trump. "
                                        "Revisa las reglas de trumps antes de subir.")

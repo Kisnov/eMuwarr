@@ -208,7 +208,7 @@ export function SubirTambienModal({ inicial, onClose, onEncolado }: {
       <p className="sub-muted sub-t12">{ayudaSubirTambien('el tracker donde ya está')} Elige las subidas: se suben de pocas en pocas, según «Subidas en paralelo».</p>
       {fallo ? <p role="alert">{fallo}</p> : !datos ? <p className="sub-muted">Cargando…</p>
         : datos.trackers.length === 0 ? (
-          <p>Pon la clave de N.O.B.S o de Milnueve en Configuración → Otros trackers para subir también a ellos.</p>
+          <p>Pon la clave de otro tracker en Configuración → Otros trackers para subir también a él.</p>
         ) : subidas.length === 0 ? (
           <p>No hay subidas completadas que falten en otro tracker.</p>
         ) : (

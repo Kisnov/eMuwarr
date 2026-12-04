@@ -313,7 +313,7 @@ def build_uploadrr_execution_command(job: dict, conn=None, *, solo_cliente: str 
                 python_path=python_path,
                 uploadrr_script_path=script,
                 prepared_path=active_path,
-                torrent_name=title,
+                torrent_name=title if tracker_del_trabajo(job).naming == trackers.NAMING_EMU else None,
                 tmdb_id=tmdb_id,
                 category=category,
                 resolution=resolution,

@@ -235,6 +235,7 @@ def movie_to_library_item(
         # japonés, y la opción "Inglés" pide el inglés. Lo resuelve la
         # sincronización contra TMDb (ver services/library.py).
         english_title=movie.get("englishTitle"),
+        original_language=(movie.get("originalLanguage") or {}).get("name"),
         instance_id=instance_id,
         instance_type="radarr",
         instance_name=instance_name,

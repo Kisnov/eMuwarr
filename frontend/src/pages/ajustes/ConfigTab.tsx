@@ -27,7 +27,7 @@ const TARJETAS: { id: string; titulo: string; palabras?: string; tarjeta: (form:
   { id: 'qbittorrent', titulo: 'qBittorrent', palabras: 'cliente torrent seeding qui', tarjeta: form => <QbitCard form={form} /> },
   { id: 'proveedores-video', titulo: 'Proveedores de vídeo', palabras: 'plataformas streaming source', tarjeta: form => <ProveedoresVideoCard form={form} /> },
   { id: 'proveedores-imagenes', titulo: 'Proveedores de imágenes', palabras: 'capturas screenshots clave api key imgbox imgbb ptpimg pixhost', tarjeta: form => <ProveedoresImagenesCard form={form} /> },
-  { id: 'otros-trackers', titulo: 'Otros trackers', palabras: 'nobs milnueve clave api key tracker', tarjeta: form => <OtrosTrackersCard form={form} /> },
+  { id: 'otros-trackers', titulo: 'Otros trackers', palabras: 'clave api key tracker', tarjeta: form => <OtrosTrackersCard form={form} /> },
   { id: 'otros', titulo: 'Otros', tarjeta: form => <OtrosCard form={form} /> },
   { id: 'widget', titulo: 'Widget para Homepage', palabras: 'clave token', tarjeta: () => <WidgetCard /> },
   { id: 'cuenta', titulo: 'Cuenta', palabras: 'usuario contrasena password', tarjeta: () => <AccountCard /> },
@@ -37,7 +37,8 @@ const AVANZADO = { id: 'avanzado', titulo: 'Avanzado' }
 const ENTRADAS: { id: string; titulo: string; palabras?: string }[] = [...TARJETAS.map(({ id, titulo, palabras }) => ({ id, titulo, palabras })), AVANZADO]
 const IDS = ENTRADAS.map(e => e.id)
 
-const normalizar = (t: string) => t.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim()
+// Without dots either: «nobs» finds N.O.B.S.
+const normalizar = (t: string) => t.normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/\./g, '').toLowerCase().trim()
 
 // Lo que el buscador lee de cada tarjeta: título, etiquetas, la línea que dice para qué sirve, las ayudas y los botones
 // (con su nombre accesible, así «Quitar Pixhost» cuenta aunque solo enseñe una ✕).

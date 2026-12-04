@@ -228,7 +228,7 @@ def build_uploadrr_emu_command(
     python_path: str,
     uploadrr_script_path: str,
     prepared_path: str,
-    torrent_name: str,
+    torrent_name: Optional[str],
     tmdb_id: Optional[int | str] = None,
     category: str,
     resolution: str = "",
@@ -261,6 +261,9 @@ def build_uploadrr_emu_command(
 
     `release_format` is the nomenclature's source code (WEB-DL, BDRemux…), sent as `-t`.
 
+    Without `torrent_name` there is no `-mt`: a tracker with Uploadrr's naming (trackers.NAMING_UPLOADRR) gets the
+    name its class's `edit_name` makes, or Uploadrr's standard one.
+
     `reanudar` añade `--resume`: Uploadrr conserva y reutiliza lo que dejó hecho en su `tmp/<nombre>` (capturas,
     torrent). Sin él lo borra al empezar, para no mezclar un torrent o unas capturas de otra versión del fichero.
 
@@ -292,8 +295,9 @@ def build_uploadrr_emu_command(
         uploadrr_script_path,
         prepared_path,
         "-tk", tracker,
-        "-mt", torrent_name,
     ]
+    if torrent_name:
+        cmd += ["-mt", torrent_name]
     if tmdb_id:
         cmd += ["-tmdb", str(tmdb_id)]
     cmd += ["-ua", "-c", "tv" if category == "tv" else "movie"]

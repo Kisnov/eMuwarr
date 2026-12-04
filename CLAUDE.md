@@ -169,6 +169,15 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   `LIMITADOR_DIR` (`CONFIG_DIR/limitador`), and `integrations/limitador_compartido.py` and `uploadrr/src/utils/limitador.py`
   must stay byte-identical (`test_limitador_compartido.py`); without `fcntl` or a usable directory each process counts alone.
   Each tracker counts in its own file (`tracker` = its Uploadrr name: `emu.cliente(..., tracker="NOBS")`).
+- Adding a UNIT3D tracker: a `Tracker` row in `services/trackers.py` (`language_rules` emu/spanish/english plus
+  `accepts_catalan`/`latino_category`, read by `services/reglas_tracker.py`; `naming`: eMuwarez's name as `-mt`, or
+  `uploadrr`, no `-mt`, so Uploadrr's class names it), its `uploadrr/data/trackers/<X>.json` (ids read from its
+  `/torrents/create` form, never guessed; a row in `docs/trackers-ids.md`), a `Unit3dConTabla` class with no console
+  questions, and its logo in `frontend/src/assets/trackers/<id>.png`. `tests/test_complete_trackers.py` fails when one is
+  missing. Everything else follows: its key in Settings (`ajustes_registro` generates it; GET `/settings` lists
+  `other_trackers`, PUT takes `tracker_api_keys`), its id labels (`emu._etiquetas_de`), its series categories (labels whose
+  tokens are all `tv*`) and its rate limit (`limitador_compartido.DEFAULT_CAPACITY` unless `CAPACIDAD` lists it). The
+  English rule needs `library_items.original_language` (from Radarr/Sonarr; NULL, so blocked, until the next sync).
 - The catalog sync (`services/emu_catalog.py`, button and weekly full task) reads eMuwarez and then, one after
   another, every other tracker with a key into `emu_catalog` under its `tracker`, each with its own key and API budget.
   One 1/hour and 1/day throttle covers the whole run; another tracker's failure goes to `error_otros` and doesn't undo
