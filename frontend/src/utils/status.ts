@@ -1,4 +1,5 @@
 // Status label and color mappings
+import { t } from '../i18n'
 
 export interface StatusInfo {
   label: string
@@ -152,6 +153,26 @@ export function getReadinessActionLabel(action: string): string {
 
 export function getLocalStatusInfo(status: string): StatusInfo {
   return LOCAL_STATUS_MAP[status] ?? { label: status, color: '#6b7280', cssClass: 'status-unknown' }
+}
+
+// The raw status as written by the backend, translated (unlike the badge label, 'Error de importación' stays whole).
+const LOCAL_STATUS_NAMES: Record<string, string> = {
+  'Disponible': t('Disponible'),
+  'Parcial': t('Parcial'),
+  'Faltante': t('Faltante'),
+  'En cola': t('En cola'),
+  'Descargando': t('Descargando'),
+  'Pendiente de importar': t('Pendiente de importar'),
+  'Error de importación': t('Error de importación'),
+  'Error de búsqueda': t('Error de búsqueda'),
+  'Subiendo': t('Subiendo'),
+  'Subido': t('Subido'),
+  'Error': t('Error'),
+  'Desconocido': t('Desconocido'),
+}
+
+export function getLocalStatusName(status: string): string {
+  return LOCAL_STATUS_NAMES[status] ?? status
 }
 
 export function getRequestStatusInfo(status: string): StatusInfo {

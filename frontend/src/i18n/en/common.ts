@@ -55,4 +55,18 @@ export const common: Record<string, string> = {
   'Australia': 'Australia',
   'Japón': 'Japan',
   'Corea del Sur': 'South Korea',
+  // utils/status.ts: getLocalStatusName
+  'Disponible': 'Available',
+  'Parcial': 'Partial',
+  'Faltante': 'Missing',
+  'En cola': 'Queued',
+  'Descargando': 'Downloading',
+  'Pendiente de importar': 'Pending import',
+  'Error de importación': 'Import error',
+  'Error de búsqueda': 'Search error',
+  'Subiendo': 'Uploading',
+  'Subido': 'Uploaded',
+  'Desconocido': 'Unknown',
+  // components/InfoIcon.tsx
+  'Más información': 'More information',
 }
