@@ -23,7 +23,7 @@ import { IconoDesplegar, IconoTipo } from './Iconos'
 import { Modal } from './Modal'
 import { InformeDeFallo } from './InformeDeFallo'
 import { AvisoTrailerDetalle } from './AvisoTrailer'
-import { locale } from '../i18n'
+import { language, locale, t } from '../i18n'
 
 // Líneas del registro que se piden al abrir «Actividad», y las que se guardan como mucho en pantalla.
 const LINEAS_INICIALES = 2000
@@ -68,7 +68,7 @@ function Panel({ title, live, loading, help, collapsible, defaultExpanded = fals
         ) : title}
         {help && <InfoIcon text={help} />}
         {loading && <span className="spinner dsub-spinner-13" />}
-        {live && <span className="dsub-en-directo">(en directo)</span>}
+        {live && <span className="dsub-en-directo">{t('(en directo)')}</span>}
       </h2>
       {open && (
         <div
@@ -82,23 +82,23 @@ function Panel({ title, live, loading, help, collapsible, defaultExpanded = fals
 }
 
 const NOMENCLATURE_FIELD_ROWS: { key: string; label: string; hideFor?: string[] }[] = [
-  { key: 'proposed_title', label: 'Título propuesto' },
-  { key: 'series_title', label: 'Serie', hideFor: ['movie'] },
-  { key: 'year', label: 'Año' },
-  { key: 'season_number', label: 'Temporada', hideFor: ['movie'] },
-  { key: 'resolution', label: 'Resolución' },
+  { key: 'proposed_title', label: t('Título propuesto') },
+  { key: 'series_title', label: t('Serie'), hideFor: ['movie'] },
+  { key: 'year', label: t('Año') },
+  { key: 'season_number', label: t('Temporada'), hideFor: ['movie'] },
+  { key: 'resolution', label: t('Resolución') },
   { key: 'source', label: 'Source' },
-  { key: 'provider_final', label: 'Proveedor' },
-  { key: 'video_codec', label: 'Códec de vídeo' },
-  { key: 'audio_summary', label: 'Audio' },
-  { key: 'subtitle_summary', label: 'Subtítulos' },
+  { key: 'provider_final', label: t('Proveedor') },
+  { key: 'video_codec', label: t('Códec de vídeo') },
+  { key: 'audio_summary', label: t('Audio') },
+  { key: 'subtitle_summary', label: t('Subtítulos') },
   { key: 'release_tag', label: 'Tag' },
 ]
 
 // Same label/tooltip UploadWizardModal's INTERNAL_TITLE_LABEL uses — kept in
 // sync manually since this page and the wizard don't share a components file.
-const INTERNAL_TITLE_LABEL_TEXT = 'Título del archivo'
-const INTERNAL_TITLE_TOOLTIP = 'Es el nombre del torrent sin acentos y con puntos: también es el título interno, el que se graba dentro del propio contenedor .mkv.'
+const INTERNAL_TITLE_LABEL_TEXT = t('Título del archivo')
+const INTERNAL_TITLE_TOOLTIP = t('Es el nombre del torrent sin acentos y con puntos: también es el título interno, el que se graba dentro del propio contenedor .mkv.')
 
 function GeneratingSpinner({ text }: { text: string }) {
   return (
@@ -111,7 +111,7 @@ function GeneratingSpinner({ text }: { text: string }) {
 
 function NomenclatureSection({ snapshot, mediaType, isStaging }: { snapshot: UploadJob['nomenclature_snapshot']; mediaType?: string | null; isStaging?: boolean }) {
   if (!snapshot && isStaging) {
-    return <GeneratingSpinner text="Generando nomenclatura para eMuwarez…" />
+    return <GeneratingSpinner text={t('Generando nomenclatura para eMuwarez…')} />
   }
   const data = (snapshot ?? {}) as Record<string, unknown>
   const name = snapshot?.proposed_torrent_name || snapshot?.proposed_filename || snapshot?.proposed_title || null
@@ -123,7 +123,7 @@ function NomenclatureSection({ snapshot, mediaType, isStaging }: { snapshot: Upl
       <div className="dsub-scroll-x">
         <table className="data-table dsub-tabla">
           <thead>
-            <tr><th>Campo</th><th>Valor</th></tr>
+            <tr><th>{t('Campo')}</th><th>{t('Valor')}</th></tr>
           </thead>
           <tbody>
             {rows.map(r => {
@@ -141,7 +141,7 @@ function NomenclatureSection({ snapshot, mediaType, isStaging }: { snapshot: Upl
       <div className="dsub-bloques">
         <div>
           <div className="dsub-etiqueta">
-            Nombre del torrent
+            {t('Nombre del torrent')}
           </div>
           <div className="dsub-valor-mono">{name || '—'}</div>
         </div>
@@ -157,7 +157,7 @@ function NomenclatureSection({ snapshot, mediaType, isStaging }: { snapshot: Upl
   )
 }
 
-const REMUX_COLUMNS = ['Tipo', 'Idioma', 'Nombre actual', 'Nombre nuevo', 'Predet.']
+const REMUX_COLUMNS = [t('Tipo'), t('Idioma'), t('Nombre actual'), t('Nombre nuevo'), t('Predet.')]
 
 // Placeholder rows shown before the real remux plan exists — the exact track
 // COUNT isn't knowable ahead of time (a file might have 3 audio tracks or
@@ -165,7 +165,7 @@ const REMUX_COLUMNS = ['Tipo', 'Idioma', 'Nombre actual', 'Nombre nuevo', 'Prede
 // of track, so one representative row per kind still gives a real preview of
 // the table's shape instead of just an empty message.
 const REMUX_TEMPLATE_ROWS: { type: string }[] = [
-  { type: 'Vídeo' }, { type: 'Audio' }, { type: 'Subs' },
+  { type: t('Vídeo') }, { type: t('Audio') }, { type: t('Subs') },
 ]
 
 function EmptyRemuxShell() {
@@ -195,9 +195,9 @@ function EmptyRemuxShell() {
 
 function RemuxSection({ snapshot, isStaging }: { snapshot: UploadJob['remux_snapshot']; isStaging?: boolean }) {
   const [expanded, setExpanded] = useState<Record<number, boolean>>({})
-  if (snapshot?.omitida) return <p className="form-hint">No se han tocado las pistas ({snapshot.omitida}).</p>
+  if (snapshot?.omitida) return <p className="form-hint">{t('No se han tocado las pistas ({reason}).', { reason: snapshot.omitida })}</p>
   if (!snapshot || (!snapshot.ordered_tracks?.length && !snapshot.episodes?.length)) {
-    if (isStaging) return <GeneratingSpinner text="Generando reordenación de pistas…" />
+    if (isStaging) return <GeneratingSpinner text={t('Generando reordenación de pistas…')} />
     return <EmptyRemuxShell />
   }
   if (snapshot.episodes?.length) {
@@ -212,7 +212,7 @@ function RemuxSection({ snapshot, isStaging }: { snapshot: UploadJob['remux_snap
             onToggle={() => setExpanded(e => ({ ...e, [ep.episode_id]: !e[ep.episode_id] }))}
           >
             {ep.omitida
-              ? <p className="form-hint">No se han tocado las pistas ({ep.omitida}).</p>
+              ? <p className="form-hint">{t('No se han tocado las pistas ({reason}).', { reason: ep.omitida })}</p>
               : <RemuxTable plan={{ status: 'applied', ordered_tracks: ep.ordered_tracks ?? [], errors: [], warnings: [] }} editable={false} />}
           </EpisodeAccordionRow>
         ))}
@@ -226,19 +226,19 @@ function RemuxSection({ snapshot, isStaging }: { snapshot: UploadJob['remux_snap
 // ids exactly (renameable for a single file, season_pack for a season pack,
 // then output/qbittorrent/imghosts/emuwarez shared by both).
 const CHECK_TOPICS: { id: string; label: string }[] = [
-  { id: 'renameable', label: 'Renombrado' },
-  { id: 'season_pack', label: 'Pack de temporada' },
-  { id: 'output', label: 'Directorio de salida' },
+  { id: 'renameable', label: t('Renombrado') },
+  { id: 'season_pack', label: t('Pack de temporada') },
+  { id: 'output', label: t('Directorio de salida') },
   { id: 'qbittorrent', label: 'qBittorrent' },
-  { id: 'imghosts', label: 'Repositorio de imágenes' },
-  { id: 'emuwarez', label: 'Conexión con eMuwarez' },
+  { id: 'imghosts', label: t('Repositorio de imágenes') },
+  { id: 'emuwarez', label: t('Conexión con eMuwarez') },
 ]
 
 function checkTopicsFor(mediaType?: string | null): { id: string; label: string }[] {
   const isSeason = mediaType === 'season'
-  return CHECK_TOPICS.filter(t => {
-    if (t.id === 'renameable') return !isSeason
-    if (t.id === 'season_pack') return isSeason
+  return CHECK_TOPICS.filter(x => {
+    if (x.id === 'renameable') return !isSeason
+    if (x.id === 'season_pack') return isSeason
     return true
   })
 }
@@ -248,7 +248,7 @@ const CHECK_STATUS_BADGE: Record<string, string> = {
   fail: 'badge status-error',
   skip: 'badge status-unknown',
 }
-const CHECK_STATUS_TEXT: Record<string, string> = { ok: 'OK', fail: 'Error', skip: 'Omitida' }
+const CHECK_STATUS_TEXT: Record<string, string> = { ok: t('OK'), fail: t('Error'), skip: t('Omitida') }
 
 function ChecksSection({ snapshot, mediaType, isActive }: {
   snapshot: UploadJob['checks_snapshot']
@@ -260,20 +260,20 @@ function ChecksSection({ snapshot, mediaType, isActive }: {
 
   if (!snapshot && isActive) {
     return (
-      <GeneratingSpinner text="Esperando a la nomenclatura de eMuwarez…" />
+      <GeneratingSpinner text={t('Esperando a la nomenclatura de eMuwarez…')} />
     )
   }
 
   return (
     <div className="dsub-scroll-x">
       <table className="data-table dsub-tabla">
-        <thead><tr><th>Comprobación</th><th>Estado</th><th>Detalle</th></tr></thead>
+        <thead><tr><th>{t('Comprobación')}</th><th>{t('Estado')}</th><th>{t('Detalle')}</th></tr></thead>
         <tbody>
-          {topics.map(t => {
-            const c = byId.get(t.id)
+          {topics.map(x => {
+            const c = byId.get(x.id)
             return (
-              <tr key={t.id}>
-                <td>{t.label}</td>
+              <tr key={x.id}>
+                <td>{x.label}</td>
                 <td>
                   {c ? (
                     <span
@@ -282,7 +282,7 @@ function ChecksSection({ snapshot, mediaType, isActive }: {
                       {CHECK_STATUS_TEXT[c.status] || c.status}
                     </span>
                   ) : (
-                    <span className="badge status-unknown dsub-badge-chico">Pendiente</span>
+                    <span className="badge status-unknown dsub-badge-chico">{t('Pendiente')}</span>
                   )}
                 </td>
                 <td className="dsub-muted">
@@ -305,11 +305,11 @@ const PHASE_STATUS_BADGE: Record<string, string> = {
   cancelled: 'badge status-unknown',
 }
 const PHASE_STATUS_TEXT: Record<string, string> = {
-  done: 'Completada',
-  running: 'En curso',
-  pending: 'Pendiente',
-  failed: 'Fallida',
-  cancelled: 'Cancelada',
+  done: t('Completada'),
+  running: t('En curso'),
+  pending: t('Pendiente'),
+  failed: t('Fallida'),
+  cancelled: t('Cancelada'),
 }
 
 // Fixed pipeline stages (mirrors services/uploadrr_progress.py's PHASES) —
@@ -325,6 +325,19 @@ const DEFAULT_PHASES: UploadProgressPhase[] = [
   { key: 'uploading_emu', label: 'Subida a eMuwarez', status: 'pending', pct: 0 },
   { key: 'qbittorrent_add', label: 'Subida a qBittorrent', status: 'pending', pct: 0 },
 ]
+
+// English phase labels by key; Spanish keeps the label the backend sends (DEFAULT_PHASES is read by
+// tests/test_copias_frontend.py).
+const PHASE_TEXT: Record<string, string> = {
+  nomenclature: t('Aplicación de nomenclatura'),
+  remux: t('Reordenación o renombrado de pistas'),
+  verificacion_presubida: t('Inicio de Uploadrr'),
+  screenshots: t('Generación y subida de capturas'),
+  hash_torrent: t('Cálculo de hash del torrent'),
+  uploading_emu: t('Subida a eMuwarez'),
+  qbittorrent_add: t('Subida a qBittorrent'),
+}
+const phaseText = (p: UploadProgressPhase) => language() === 'en' ? (PHASE_TEXT[p.key] ?? p.label) : p.label
 
 // Not a live per-second ticker — matches formatElapsed's convention
 // elsewhere on this page: recomputed from Date.now() on every render (i.e.
@@ -360,14 +373,14 @@ function PasosDeSubida({ pasos, parada }: { pasos: PasoSubida[]; parada: boolean
   // Parada (fallida o cancelada) sin ningún paso marcado: el servidor no sabe dónde se paró, y cuatro «Pendiente»
   // parecían una subida que no había empezado.
   if (parada && pasoDondeSeParo(pasos) == null) {
-    return <p className="dsub-pasos-sin-dato">No consta en qué paso se paró.</p>
+    return <p className="dsub-pasos-sin-dato">{t('No consta en qué paso se paró.')}</p>
   }
   return (
-    <ol aria-label="Pasos de la subida" className="dsub-pasos">
+    <ol aria-label={t('Pasos de la subida')} className="dsub-pasos">
       {pasos.map((p, i) => {
         const e = estadoDePaso(p)
         return (
-          <li key={p.clave} title={e.texto} aria-label={`${p.nombre}: ${e.texto}`} className={`dsub-paso dsub-paso-${e.clave}`}>
+          <li key={p.clave} title={e.texto} aria-label={t('{name}: {status}', { name: p.nombre, status: e.texto })} className={`dsub-paso dsub-paso-${e.clave}`}>
             <span className="dsub-paso-marca" aria-hidden="true">{e.simbolo}</span>
             <span className="dsub-paso-nombre">{i + 1}. {p.nombre}</span>
             {p.subpasos && p.subpasos.length > 0 && (
@@ -406,8 +419,8 @@ function PhasesSection({ phases, globalPct, job }: { phases: UploadProgressPhase
         </colgroup>
         <thead>
           <tr>
-            <th>#</th><th>Fase</th><th>Estado</th><th>Progreso</th>
-            <th>Creado</th><th>Finalizado</th><th>Duración</th>
+            <th>#</th><th>{t('Fase')}</th><th>{t('Estado')}</th><th>{t('Progreso')}</th>
+            <th>{t('Creado')}</th><th>{t('Finalizado')}</th><th>{t('Duración')}</th>
           </tr>
         </thead>
         <tbody>
@@ -419,7 +432,7 @@ function PhasesSection({ phases, globalPct, job }: { phases: UploadProgressPhase
             return (
             <tr key={p.key}>
               <td className="dsub-muted dsub-num">{i + 1}</td>
-              <td>{p.key === 'uploading_emu' && job.tracker_nombre ? `Subida a ${job.tracker_nombre}` : p.label}</td>
+              <td>{p.key === 'uploading_emu' && job.tracker_nombre ? t('Subida a {tracker}', { tracker: job.tracker_nombre }) : phaseText(p)}</td>
               <td>
                 <span
                   className={`${PHASE_STATUS_BADGE[status] || 'badge status-unknown'} dsub-badge-chico`}
@@ -446,7 +459,7 @@ function PhasesSection({ phases, globalPct, job }: { phases: UploadProgressPhase
               componen. */}
           <tr className="sticky-footer-row dsub-total">
             <td />
-            <td className="dsub-b700" colSpan={2}>Progreso global</td>
+            <td className="dsub-b700" colSpan={2}>{t('Progreso global')}</td>
             <td><ProgressCell pct={globalPct} bold /></td>
             <td className="dsub-fecha dsub-b700">{formatDate(job.started_at ?? job.created_at ?? null)}</td>
             <td className="dsub-fecha dsub-b700">{job.finished_at ? formatDate(job.finished_at) : '—'}</td>
@@ -569,15 +582,15 @@ export function UploadJobDetailPage({ job, onBack, onStart, onRetry, onCancel, o
       <div className="dsub-cabecera">
       <DetailHero backdropUrl={job.backdrop_url}>
       <div className="dsub-barra-sup">
-        <button className="btn btn-ghost btn-sm btn-volver" onClick={onBack}>Volver a Subidas</button>
-        {job.tracker && job.tracker !== 'emu' && <span className="dsub-lote">Subida a {job.tracker_nombre}</span>}
+        <button className="btn btn-ghost btn-sm btn-volver" onClick={onBack}>{t('Volver a Subidas')}</button>
+        {job.tracker && job.tracker !== 'emu' && <span className="dsub-lote">{t('Subida a {tracker}', { tracker: job.tracker_nombre ?? '' })}</span>}
         {loteId && (
           <span className="dsub-lote">
-            Parte de un lote de {job.lote_total}
+            {t('Parte de un lote de {n}', { n: job.lote_total ?? 0 })}
             {onVerLote && (
               <>
                 {' · '}
-                <button type="button" className="dsub-lote-ver" onClick={() => onVerLote(loteId)}>Ver el lote</button>
+                <button type="button" className="dsub-lote-ver" onClick={() => onVerLote(loteId)}>{t('Ver el lote')}</button>
               </>
             )}
           </span>
@@ -586,13 +599,13 @@ export function UploadJobDetailPage({ job, onBack, onStart, onRetry, onCancel, o
 
       <div className="dsub-titulo-caja">
         <DetailTitle>
-          <h1 className="dsub-h1"><DetailTitleText title={job.display_title || job.title || `Subida #${jobId}`} /></h1>
-          {isRunning && <span className="sub-en-vivo"><span aria-hidden="true">●</span> en vivo</span>}
+          <h1 className="dsub-h1"><DetailTitleText title={job.display_title || job.title || t('Subida #{id}', { id: jobId })} /></h1>
+          {isRunning && <span className="sub-en-vivo"><span aria-hidden="true">●</span> {t('en vivo')}</span>}
         </DetailTitle>
       </div>
 
       <div className="dsub-cuerpo">
-        <FichaPoster url={job.poster_url ? posterUrl(job.poster_url, 'w500') : null} alt={job.title || `Subida #${jobId}`} fallbackIcon={mediaIcon} />
+        <FichaPoster url={job.poster_url ? posterUrl(job.poster_url, 'w500') : null} alt={job.title || t('Subida #{id}', { id: jobId })} fallbackIcon={mediaIcon} />
 
         <div className="dsub-columna">
           {completada && <AvisoTrailerDetalle job={job} onCambiado={() => onTrailerCambiado?.()} />}
@@ -615,28 +628,28 @@ export function UploadJobDetailPage({ job, onBack, onStart, onRetry, onCancel, o
       </div>
       {completada && <SubirTambienBloque job={job} onEncolado={onReenviado} />}
       {job.descripcion && (
-        <Panel title="Descripción propia" collapsible>
+        <Panel title={t('Descripción propia')} collapsible>
           <pre className="dsub-descripcion">{job.descripcion}</pre>
         </Panel>
       )}
 
       {completada ? (
         // Terminada, las fases ya no son la noticia: quedan a un clic.
-        <Panel title="Ver todas las fases" collapsible>
+        <Panel title={t('Ver todas las fases')} collapsible>
           {pasosDeSubida}
           {fases}
         </Panel>
       ) : (
         <Panel
-          title="Progreso de la subida" loading={progressIsActive} fill
-          help="Cada fase por la que pasa la subida (comprobación de integridad, nomenclatura, remux, subida a eMuwarez…), con su estado, cuándo empezó y terminó, y el porcentaje global de la subida completa."
+          title={t('Progreso de la subida')} loading={progressIsActive} fill
+          help={t('Cada fase por la que pasa la subida (comprobación de integridad, nomenclatura, remux, subida a eMuwarez…), con su estado, cuándo empezó y terminó, y el porcentaje global de la subida completa.')}
         >
-          {isStaging ? <GeneratingSpinner text="Esperando a que termine la verificación previa…" /> : fases}
+          {isStaging ? <GeneratingSpinner text={t('Esperando a que termine la verificación previa…')} /> : fases}
         </Panel>
       )}
 
       {showNomenclatura && (
-        <Modal titulo="Nomenclatura" onClose={() => setShowNomenclatura(false)} className="modal-wide dsub-modal-720">
+        <Modal titulo={t('Nomenclatura')} onClose={() => setShowNomenclatura(false)} className="modal-wide dsub-modal-720">
           <div className="modal-body">
             <NomenclatureSection snapshot={job.nomenclature_snapshot} mediaType={job.media_type} isStaging={isStaging} />
           </div>
@@ -644,7 +657,7 @@ export function UploadJobDetailPage({ job, onBack, onStart, onRetry, onCancel, o
       )}
 
       {showRemux && (
-        <Modal titulo="Reordenación/Renombrado" onClose={() => setShowRemux(false)} className="modal-wide dsub-modal-780">
+        <Modal titulo={t('Reordenación/Renombrado')} onClose={() => setShowRemux(false)} className="modal-wide dsub-modal-780">
           <div className="modal-body">
             <RemuxSection snapshot={job.remux_snapshot} isStaging={isStaging} />
           </div>
@@ -652,7 +665,7 @@ export function UploadJobDetailPage({ job, onBack, onStart, onRetry, onCancel, o
       )}
 
       {showChecks && (
-        <Modal titulo="Verificación pre-subida" onClose={() => setShowChecks(false)} className="modal-wide dsub-modal-720">
+        <Modal titulo={t('Verificación pre-subida')} onClose={() => setShowChecks(false)} className="modal-wide dsub-modal-720">
           <div className="modal-body">
             <ChecksSection
               snapshot={job.checks_snapshot}
@@ -664,16 +677,16 @@ export function UploadJobDetailPage({ job, onBack, onStart, onRetry, onCancel, o
       )}
 
       {showActividad && (
-        <Modal titulo={<>Registro{isRunning ? ' (en directo)' : ''}</>} onClose={() => setShowActividad(false)} className="modal-wide dsub-modal-680">
+        <Modal titulo={<>{t('Registro')}{isRunning ? t(' (en directo)') : ''}</>} onClose={() => setShowActividad(false)} className="modal-wide dsub-modal-680">
           <div className="modal-body">
             <InformeDeFallo jobId={jobId} conDescarga conCopia={job.status === 'failed'} />
             {logsTotal > logs.length && (
               <p className="dsub-log-resumen">
-                Mostrando las últimas {logs.length} de {logsTotal} líneas.
+                {t('Mostrando las últimas {n} de {total} líneas.', { n: logs.length, total: logsTotal })}
               </p>
             )}
             <pre ref={logsBoxRef} className="dsub-log">
-              {loadingLogs ? 'Cargando…' : logs.length === 0 ? 'Sin actividad registrada todavía.' : logs.map((log, i) => {
+              {loadingLogs ? t('Cargando…') : logs.length === 0 ? t('Sin actividad registrada todavía.') : logs.map((log, i) => {
                 // created_at is stored/sent in UTC — naively slicing the raw
                 // string (the old approach) showed the UTC hour verbatim,
                 // disagreeing with Creado/Finalizado above (which DO convert

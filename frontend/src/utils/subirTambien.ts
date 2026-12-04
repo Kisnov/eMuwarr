@@ -1,8 +1,9 @@
 // La ventana de «Subir también a…»: qué se ve, qué se marca de una vez y cómo se manda.
 import type { SubirTambienCandidata, SubirTambienRespuesta } from '../api/uploads'
+import { t } from '../i18n'
 
 // A alguno de los trackers marcados le falta.
-export const leFaltaEn = (s: SubirTambienCandidata, trackers: ReadonlySet<string>) => s.trackers.some(t => trackers.has(t.id))
+export const leFaltaEn = (s: SubirTambienCandidata, trackers: ReadonlySet<string>) => s.trackers.some(x => trackers.has(x.id))
 
 // Alguno de los trackers marcados ya tiene algo que esta no mejora con claridad: no se marca con «Marcar todas».
 export const hayQueRevisar = (s: SubirTambienCandidata, trackers: ReadonlySet<string>) =>
@@ -11,7 +12,7 @@ export const hayQueRevisar = (s: SubirTambienCandidata, trackers: ReadonlySet<st
 export function filtrar(subidas: readonly SubirTambienCandidata[], texto: string, faltaEn: string): SubirTambienCandidata[] {
   const busca = texto.trim().toLowerCase()
   return subidas.filter(s =>
-    (!faltaEn || s.trackers.some(t => t.id === faltaEn))
+    (!faltaEn || s.trackers.some(x => x.id === faltaEn))
     && (!busca || [s.title, s.nombre, s.serie_titulo].some(v => v?.toLowerCase().includes(busca))))
 }
 
@@ -31,7 +32,7 @@ export function agrupar(subidas: readonly SubirTambienCandidata[]): GrupoSubirTa
     if (deSerie.length < 2) return [{ serie: null, subidas: [s] }]
     if (hechas.has(s.serie_id!)) return []
     hechas.add(s.serie_id!)
-    return [{ serie: { id: s.serie_id!, titulo: s.serie_titulo || 'Serie' }, subidas: deSerie }]
+    return [{ serie: { id: s.serie_id!, titulo: s.serie_titulo || t('Serie') }, subidas: deSerie }]
   })
 }
 
@@ -49,7 +50,7 @@ export function saltadasPorMotivo(r: SubirTambienRespuesta): [string, number[]][
   const porMotivo = new Map<string, number[]>()
   for (const x of r.resultados) {
     if (x.status === 'queued') continue
-    const motivo = x.motivo ?? 'No se pudo encolar.'
+    const motivo = x.motivo ?? t('No se pudo encolar.')
     porMotivo.set(motivo, [...(porMotivo.get(motivo) ?? []), x.job_id])
   }
   return [...porMotivo.entries()]
