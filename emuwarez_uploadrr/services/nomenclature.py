@@ -39,8 +39,8 @@ _CAMPOS_HUELLA = ("size_bytes", "resolution", "quality", "source", "release_grou
 # avisa en vez de bloquear y el nombre sale sin ella. 4: un capítulo lleva el
 # año de estreno de su temporada, no el de la serie (anio_de_temporada). 5: una pista zxx (sin diálogo) tiene idioma:
 # no avisa y, si es todo el audio, su códec entra en el nombre sin idioma. 6: un pack ya no guarda su Source y su
-# Tag en la propuesta de cada capítulo.
-_VERSION_REGLAS = 6
+# Tag en la propuesta de cada capítulo. 7: an interlaced 1080 is 1080i.
+_VERSION_REGLAS = 7
 
 
 def _huella(item: dict, conn=None) -> list:
