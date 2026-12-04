@@ -102,9 +102,7 @@ async def load_existing_meta(base_dir: Path, path: str, new_meta: Dict) -> Dict:
         "manual_season", "manual_source", "manual_type", "mbid_manual", "no_aka", "no_dub", "no_seed", "no_season", "no_tag",  "no_year",
         "nohash", "path", "personalrelease", "qbit_cat", "qbit_tag", "randomized", "rehash",
         "region", "resolution", "resume", "screens", "season", "skip_dupe_check", "skip_imghost_upload", "solo_cliente", "tag", "torrent_creation",
-        "trackers", "tmdb_manual", "unattended", "variante", "webdv",
-        # XXX keys
-         "jav", "pack", "pdb_manual", "user_cover", "user_banner", "user_trailer", "xmovies", "xscene", "xxx"
+        "trackers", "tmdb_manual", "unattended", "user_cover", "variante", "webdv",
     ]
     # fmt: on
     my_meta = {
@@ -174,7 +172,7 @@ async def edit_meta(
         base_dir = Path(meta["base_dir"])
         new_meta = await load_existing_meta(base_dir, meta["path"], new_meta)
 
-        reprocess_keys = ["tmdb_manual", "imdb", "mbid", "discogs", "pdb_manual"]
+        reprocess_keys = ["tmdb_manual", "imdb", "mbid", "discogs"]
         if any(key in edit_meta_dict for key in reprocess_keys):
             new_meta = await prep.gather_prep(meta=new_meta, mode="cli")
 

@@ -52,7 +52,7 @@ class ScreenshotManager:
     async def _handle_music(self, meta: Dict, tracker_whitelists: Dict[str, List[str]]) -> Dict:
         """Handle music-specific cover and proof uploads"""
         log.debug("Handling music content")
-        meta.setdefault("image_list", {"main": [], "episodes": {}, "contact_sheets": {}})
+        meta.setdefault("image_list", {"main": [], "episodes": {}})
         image_list = meta["image_list"]
         needs_upload = False
 
@@ -104,7 +104,7 @@ class ScreenshotManager:
 
     async def _handle_video_content(self, meta: Dict, tracker_whitelists: Dict[str, List[str]], task_widget=None) -> Dict:
         """Handle existing movie/TV functionality"""
-        meta.setdefault("image_list", {"main": [], "episodes": {}, "contact_sheets": {}})
+        meta.setdefault("image_list", {"main": [], "episodes": {}})
         image_list = meta["image_list"]
         if isinstance(image_list, list):  # backwards compatibility
             image_list = {"main": image_list, "episodes": {}}
@@ -146,84 +146,6 @@ class ScreenshotManager:
                     existing_files = list(tmp_dir.glob(f"{ep_filename}-*.png"))
                     if len(existing_files) < per_episode:
                         need_generation = True
-
-        # --- Check Contact Sheet --- #
-        contact_cfg = self.config["SCREENS"].get("contact_sheet", {})
-        if meta.get("xxx") and not contact_cfg.get("skip", False):
-            contact_section = image_list.get("contact_sheets", {})
-
-            if self._missing_urls(contact_section):
-                need_upload = True
-                contact_file = tmp_dir / "contact_sheet.png"
-                if not contact_file.exists():
-                    need_generation = True
-
-        # --- Handle XXX: user_cover and user_banner --- #
-        if meta.get("xxx"):
-            log.debug("Handling XXX content: checking user_cover and user_banner")
-            xxx_images = {"main": [], "episodes": {}, "contact_sheets": {}}
-
-            def needs_xxx_upload(field_key, current_url_key):
-                local_path = meta.get(field_key)
-                current_url = meta.get(current_url_key)
-
-                if not local_path or not Path(local_path).exists():
-                    return False
-
-                if self._is_valid_url(current_url):
-                    if tracker_whitelists:
-                        whitelist_hosts = set.union(*[set(wl) for wl in tracker_whitelists.values()])
-                        host = RehostManager._extract_host(current_url, whitelist_hosts)
-                        if host:
-                            return False
-                    else:
-                        return False
-                return True
-
-            # LDU cover only works with jpg (temp measure until they update API)
-            cover_path = tmp_dir / "cover.jpg"
-            if "LDU" in meta["trackers"] and not meta.get("cover_url"):
-                if cover_path.exists():
-                    xxx_images["main"].append({"local_file": str(cover_path.name), "type": "user_cover"})
-
-            # Check user_cover
-            if needs_xxx_upload("user_cover", "cover_url"):
-                xxx_images["main"].append({"local_file": meta["user_cover"], "type": "user_cover"})
-
-            # Check user_banner
-            if needs_xxx_upload("user_banner", "banner_url"):
-                xxx_images["main"].append({"local_file": meta["user_banner"], "type": "user_banner"})
-
-            if needs_xxx_upload("trailer", "trailer_url"):
-                xxx_images["main"].append({"local_file": str(Path(meta["trailer"]).name), "type": "trailer"})
-
-            # Upload XXX images if needed
-            if xxx_images["main"] and not meta.get("skip_imghost_upload", False):
-                log.debug(">>> UPLOADING XXX USER IMAGES")
-                viable_hosts = RehostManager._get_viable_hosts(self.config, meta, tracker_whitelists)
-                uploaded = await self.uploader.upload_screenshots(meta, xxx_images, viable_hosts, tracker_whitelists)
-
-                # Merge into main image_list and update meta
-                image_list["main"].extend(uploaded.get("main", []))
-                for img in uploaded.get("main", []):
-                    local_file = img.get("local_file", "")
-                    img_url = img.get("raw_url")
-                    if local_file == meta.get("user_cover") or local_file == str(cover_path.name):
-                        meta["cover_url"] = img_url
-                    elif local_file == meta.get("user_banner"):
-                        meta["banner_url"] = img_url
-                    elif local_file == meta.get("trailer"):
-                        meta["trailer_url"] = img_url
-
-                # Ensure no duplicates in main
-                seen = set()
-                deduped_main = []
-                for img in image_list["main"]:
-                    key = img.get("local_file") or img.get("raw_url")
-                    if key and key not in seen:
-                        seen.add(key)
-                        deduped_main.append(img)
-                image_list["main"] = deduped_main
 
         log.debug(f"Need Generation = {need_generation} \n Need Upload = {need_upload}")
 
@@ -298,28 +220,6 @@ class ScreenshotManager:
 
                         image_list["episodes"][ep_name] = new_ep[:per_episode]
 
-            # --- Populate Contact if needed --- #
-            contact_cfg = self.config["SCREENS"].get("contact_sheet", {})
-            if meta.get("xxx") and not contact_cfg.get("skip", False):
-                contact_section = image_list.get("contact_sheets", [])
-                if self._missing_urls(contact_section):
-                    contact_file = tmp_dir / "contact_sheet.png"
-                    # Check if a valid entry already exists
-                    valid_contact = [
-                        entry
-                        for entry in contact_section
-                        if isinstance(entry, dict)
-                        and "local_file" in entry
-                        and entry["local_file"] == "contact_sheet.png"
-                        and {"img_url", "raw_url", "web_url"}.intersection(entry.keys())
-                    ]
-                    if not valid_contact and contact_file.exists() and contact_file.stat().st_size > 1000:
-                        # Add only if missing and file exists
-                        image_list["contact_sheets"] = [{"local_file": "contact_sheet.png"}]
-                    else:
-                        # Preserve valid or keep empty if no file
-                        image_list["contact_sheets"] = valid_contact
-
         # --- GENERATE --- #
         if need_generation:
             log.debug(">>> GENERATING SCREENSHOTS")
@@ -351,27 +251,14 @@ class ScreenshotManager:
                 non_compliant_section(lst) for lst in image_list["episodes"].values()
             )
 
-            # Check cover/banner URLs
-            urls_to_check = []
-            if meta.get("cover_url"):
-                urls_to_check.append(meta["cover_url"])
-            if meta.get("banner_url"):
-                urls_to_check.append(meta["banner_url"])
-            if meta.get("trailer_url"):
-                urls_to_check.append(meta["trailer_url"])
-
-            urls_non_compliant = any(
-                not RehostManager._extract_host(url, whitelist_hosts) for url in urls_to_check if self._is_valid_url(url)
-            )
-
-            if screens_non_compliant or urls_non_compliant:
+            if screens_non_compliant:
                 log.debug(">>> REHOSTER CALLED")
                 await self.rehoster.ensure_compliance(meta, tracker_whitelists)
         return meta
 
     async def _prepare_music_images(self, meta: Dict) -> Dict:
         """Prepare music images (covers and proofs) for upload"""
-        music_images = {"main": [], "episodes": {}, "contact_sheets": []}
+        music_images = {"main": [], "episodes": {}}
 
         # Add front cover if needed
         if meta.get("user_cover") and Path(meta["user_cover"]).exists() and not self._is_valid_url(meta.get("album_cover")):

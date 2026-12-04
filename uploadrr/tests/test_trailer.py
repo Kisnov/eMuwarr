@@ -1,5 +1,4 @@
-"""Tráiler: el de TMDb (pegado del fork, castellano primero y también en series)
-y el WebP de adulto de src/utils/trailer.py, con ffmpeg simulado."""
+"""Tráiler: el de TMDb (pegado del fork, castellano primero y también en series)."""
 from __future__ import annotations
 
 import asyncio
@@ -8,7 +7,6 @@ from pathlib import Path
 import pytest
 
 from src.databases.tmdb import TMDbHandler
-from src.utils import trailer
 from src.utils.descgen import DescControl, DescGenerator
 
 
@@ -195,61 +193,3 @@ def test_los_trackers_que_no_lo_admiten_no_lo_llevan(fichero, tracker):
 
 def test_el_marcador_de_la_descripcion_puede_quitarlo(fichero):
     assert _escribir(fichero, categoria="MOVIE", control=DescControl(include_trailer=False)) == ""
-
-
-# --- WebP de adulto (src/utils/trailer.py) ---------------------------------
-
-def _ffmpeg_falso(monkeypatch, respuestas):
-    """Cada llamada a ffmpeg/ffprobe devuelve la siguiente respuesta (código, stdout, stderr)."""
-    llamadas = []
-
-    async def falso(cmd, desc):
-        llamadas.append(cmd)
-        return respuestas.pop(0)
-
-    monkeypatch.setattr(trailer, "_run_ffmpeg", falso)
-    return llamadas
-
-
-def test_webp_recorta_y_limita_el_ancho(monkeypatch, tmp_path):
-    llamadas = _ffmpeg_falso(monkeypatch, [(0, "", "x crop=1920:800:0:140 y"), (0, "", "")])
-    salida = asyncio.run(trailer.trailer_to_webp(Path("v.mp4"), tmp_path, {}))
-    assert salida == str(tmp_path / "trailer.webp")
-    vf = llamadas[-1][llamadas[-1].index("-vf") + 1]
-    # 1920x800 limitado a 800 de ancho y redondeado a par: 800x332.
-    assert vf == "crop=1920:800:0:140,scale=800:332,fps=20"
-
-
-def test_webp_sin_recorte_usa_la_resolucion_original(monkeypatch, tmp_path):
-    llamadas = _ffmpeg_falso(monkeypatch, [(0, "640x361\n", ""), (0, "", "")])
-    config = {"ADULT": {"trailer": {"crop": False, "fps": 12}}}
-    asyncio.run(trailer.trailer_to_webp(Path("v.mp4"), tmp_path, config))
-    vf = llamadas[-1][llamadas[-1].index("-vf") + 1]
-    assert vf == "scale=640:360,fps=12"
-
-
-def test_webp_sin_resolucion_aborta(monkeypatch, tmp_path):
-    _ffmpeg_falso(monkeypatch, [(1, "", "fallo"), (1, "", "")])
-    assert asyncio.run(trailer.trailer_to_webp(Path("v.mp4"), tmp_path, {})) is None
-
-
-def test_un_video_corto_se_convierte_entero(monkeypatch, tmp_path):
-    llamadas = _ffmpeg_falso(monkeypatch, [(0, "30.0\n", ""), (0, "", "crop=640:360:0:0"), (0, "", "")])
-    asyncio.run(trailer.create_trailer(Path("v.mp4"), tmp_path, {}))
-    # Duración, cropdetect y codificación: ningún trozo cortado.
-    assert not any("-t" in c for c in llamadas)
-
-
-def test_un_video_largo_junta_cuatro_trozos_lejos_de_los_creditos(monkeypatch, tmp_path):
-    respuestas = [(0, "600.0\n", "")] + [(0, "", "")] * 4 + [(0, "", ""), (0, "", "crop=640:360:0:0"), (0, "", "")]
-    llamadas = _ffmpeg_falso(monkeypatch, respuestas)
-    salida = asyncio.run(trailer.create_trailer(Path("v.mp4"), tmp_path, {}))
-    assert salida == str(tmp_path / "trailer.webp")
-    inicios = sorted(float(c[c.index("-ss") + 1]) for c in llamadas if "-t" in c)
-    assert len(inicios) == 4
-    assert inicios[0] >= 20 and inicios[-1] <= 600 - 25
-    assert all(b - a >= 6 for a, b in zip(inicios, inicios[1:]))
-
-
-def test_descargar_sin_url_no_hace_nada():
-    assert asyncio.run(trailer.download_trailer(None, "", Path("x.mp4"))) is None

@@ -63,7 +63,7 @@ async def pre_upload_checks(
                 skipped_details.append((path, f"Dupe search failed on {tracker}"))
                 tracker_upload_ok[tracker] = False
                 continue
-            if not meta.get("is_music", False) and not meta["xxx"]:
+            if not meta.get("is_music", False):
                 dupes = await common.filter_dupes(dupes, meta)
             meta, skipped = await dupe_check(dupes, meta, config, skipped_details, path, getattr(tracker_instance, "enlaces", None))
             if skipped:
@@ -125,8 +125,7 @@ async def dupe_check(
     def es_duplicado(name: str, size) -> bool:
         if not isinstance(size, (int, float)) or size <= 0:
             return False
-        parecido = meta["xxx"] or similitud(name) >= similarity_threshold
-        return meta_size == size or (parecido and abs(meta_size - size) <= size_tolerance * meta_size)
+        return meta_size == size or (similitud(name) >= similarity_threshold and abs(meta_size - size) <= size_tolerance * meta_size)
 
     duplicados = [(name, size) for name, size in dupes.items() if es_duplicado(name, size)]
     candidatos = [

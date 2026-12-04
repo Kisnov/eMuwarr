@@ -24,7 +24,7 @@ def test_el_tipo_manual_llega_en_mayusculas(tipo, type_id, tmp_path, monkeypatch
     procesador = vp.VideoProcessor({"DEFAULT": {}, "TRACKERS": {}}, MediaInfoHandler({}, str(tmp_path)), tmp_path)
     video = Path("/d/Peli 2020 1080p.mkv")
     monkeypatch.setattr(procesador, "get_video", lambda *_args: (video, [video]))
-    meta = {"manual_type": tipo, "manual_year": 0, "is_disc": None, "path": str(video), "uuid": "u", "xxx": False,
+    meta = {"manual_type": tipo, "manual_year": 0, "is_disc": None, "path": str(video), "uuid": "u",
             "category": "MOVIE", "edit": True}
 
     meta = asyncio.run(procesador._process_disc_type(meta, video))

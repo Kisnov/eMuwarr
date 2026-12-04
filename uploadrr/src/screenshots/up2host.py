@@ -57,44 +57,29 @@ class ScreenshotUploader:
                     per_episode = self.config["SCREENS"].get("per_episode", 3)
                     for ep_screens in screens["episodes"].values():
                         total_to_upload += min(len(ep_screens), per_episode)
-                if "contact_sheets" in screens:
-                    contact_images = (
-                        screens["contact_sheets"] if isinstance(screens["contact_sheets"], list) else [screens["contact_sheets"]]
-                    )
-                    total_to_upload += len(contact_images)
                 pm.screen_start(total_to_upload)
 
-            result = {"main": [], "episodes": {}, "contact_sheets": []}
+            result = {"main": [], "episodes": {}}
 
             for section, images in screens.items():
-                if section == "contact_sheets" and images:
-                    images = [
-                        {"local_file": img} if isinstance(img, str) else img
-                        for img in (images if isinstance(images, list) else [images])
-                    ]
-
                 if section == "main":
                     max_images = len(screens) if meta.get("is_music", False) else meta.get("screens", 3)
-                    uploaded = await self._upload_batch(meta, images, viable_hosts, meta["name"], max_images, meta["xxx"])
+                    uploaded = await self._upload_batch(meta, images, viable_hosts, meta["name"], max_images)
                     result["main"] = uploaded
 
                 elif section == "episodes":
                     per_episode = self.config["SCREENS"].get("per_episode", 3)
                     for ep_name, ep_screens in images.items():
                         uploaded = await self._upload_batch(
-                            meta, ep_screens, viable_hosts, f"{ep_name} - {meta['name']}", per_episode, meta["xxx"]
+                            meta, ep_screens, viable_hosts, f"{ep_name} - {meta['name']}", per_episode
                         )
                         result["episodes"][ep_name] = uploaded
-
-                elif section == "contact_sheets":
-                    uploaded = await self._upload_batch(meta, images, viable_hosts, f"CS - {meta['name']}", len(images), meta["xxx"])
-                    result["contact_sheets"] = uploaded
 
             if pm:
                 pm.screen_done()
             return result
 
-    async def _upload_batch(self, meta, images, viable_hosts, label, max_images, adult=False):
+    async def _upload_batch(self, meta, images, viable_hosts, label, max_images):
         # Ensure images is a list of dicts
         images = [{"local_file": img} if isinstance(img, str) else img for img in (images if isinstance(images, list) else [images])]
         if not images:
@@ -119,37 +104,13 @@ class ScreenshotUploader:
             ]
 
         if not pending:
-            if "CS -" not in label:
-                log.warning(f"No valid image paths found for {label}")
+            log.warning(f"No valid image paths found for {label}")
             return []
 
         last_exc = None
         NO_API_KEY_HOSTS = {"imgbox", "pixhost", "fastpic"}
-        if adult:
-            adult_cfg = self.config.get("ADULT", {})
-            adult_keys = adult_cfg.get("API_KEYS", {})
-            adult_host_only = adult_cfg.get("adult_host_only", True)
-            imgbox_only = adult_cfg.get("imgbox_only", False)
-
-            # Build allowed hosts
-            allowed = set()
-            for host in viable_hosts:
-                if host in adult_keys:
-                    allowed.add(host)
-                elif not adult_host_only:
-                    if host in self.config["SCREENS"]["API_KEYS"] or host in NO_API_KEY_HOSTS:
-                        allowed.add(host)
-                elif imgbox_only and host == "imgbox":
-                    allowed.add(host)
-
-            viable_hosts = [h for h in viable_hosts if h in allowed]
-
-            if not viable_hosts:
-                log.warning(f"No viable adult hosts found for {label}")
-                return []
-        else:
-            screen_keys = self.config["SCREENS"]["API_KEYS"]
-            viable_hosts = [h for h in viable_hosts if h in screen_keys or h in NO_API_KEY_HOSTS]
+        screen_keys = self.config["SCREENS"]["API_KEYS"]
+        viable_hosts = [h for h in viable_hosts if h in screen_keys or h in NO_API_KEY_HOSTS]
 
         # Las que fallan en un host se reintentan ahí y luego en el siguiente; las que ya subieron no se repiten.
         uploaded = {}
@@ -161,7 +122,7 @@ class ScreenshotUploader:
                 break
             done = {}
             try:
-                done = await self._upload_with_retries(host, [pending[i] for i in missing], missing, label, adult=adult,
+                done = await self._upload_with_retries(host, [pending[i] for i in missing], missing, label,
                                                        hay_otro=n < len(hosts) - 1)
             except Exception as e:
                 console.print_exception()
@@ -183,13 +144,13 @@ class ScreenshotUploader:
             log.warning(f"Only {len(uploaded)}/{len(pending)} screenshots uploaded for {label}")
         return [uploaded[i] for i in sorted(uploaded)]
 
-    async def _upload_with_retries(self, host_name, pending, indexes, title, adult=False, max_retries=3, hay_otro=False):
+    async def _upload_with_retries(self, host_name, pending, indexes, title, max_retries=3, hay_otro=False):
         """Sube a un host las capturas pendientes; devuelve {índice: resultado} de las que han subido.
         `hay_otro`: queda otro host al que pasar si este no contesta."""
         pm = ProgressManager.get_instance()
         host = self._load_host(host_name)
         if not host:
-            log.error(f"[Uploader] Skipping upload: could not load host '{host_name}' (adult={adult})")
+            log.error(f"[Uploader] Skipping upload: could not load host '{host_name}'")
             return {}
 
         done = {}
@@ -202,7 +163,7 @@ class ScreenshotUploader:
                 if host_name == "imgbox":
                     # imgbox solo devuelve las que suben, con el nombre del fichero.
                     by_name = {
-                        Path(r["local_file"]).name: r for r in await host.upload_batch(self.client, paths, title=title, adult=adult)
+                        Path(r["local_file"]).name: r for r in await host.upload_batch(self.client, paths, title=title)
                     }
                     results = [by_name.get(Path(p).name) for p in paths]
                 else:
@@ -211,7 +172,7 @@ class ScreenshotUploader:
 
                     async def one(path):
                         async with limit:
-                            return await host.upload(self.client, path, title=title, adult=adult)
+                            return await host.upload(self.client, path, title=title)
 
                     results = await asyncio.gather(*(one(p) for p in paths), return_exceptions=True)
                 for n, r in zip(todo, results):

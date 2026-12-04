@@ -20,37 +20,19 @@ class CheveretoTemplate(BaseImageHost):
         # key" (code 100) for every upload no matter how valid the key is.
         self.key_in_query = key_in_query
 
-    async def upload(self, client, image_path, title=None, adult=False):
+    async def upload(self, client, image_path, title=None):
         """Upload an image to Chevereto and return a dict with img_url, raw_url, and web_url."""
-        if adult:
-            adult_cfg = self.config.get("ADULT", {})
-            adult_keys = adult_cfg.get("API_KEYS", {})
-            adult_host_only = adult_cfg.get("adult_host_only", True)
-
-            if self.host in adult_keys:
-                api_key = adult_keys[self.host]
-            elif not adult_host_only and self.host in self.config["SCREENS"]["API_KEYS"]:
-                api_key = self.config["SCREENS"]["API_KEYS"][self.host]
-
-            elif adult_cfg.get("imgbox_only", False) and self.host == "imgbox":
-                api_key = self.config["SCREENS"]["API_KEYS"].get("imgbox")
-            else:
-                raise KeyError(f"Host '{self.host}' not allowed for adult upload")
-        else:
-            api_key = self.config["SCREENS"]["API_KEYS"].get(self.host)
-            if not api_key:
-                raise KeyError(f"API key for '{self.host}' not found in SCREENS")
-
+        api_key = self.config["SCREENS"]["API_KEYS"].get(self.host)
         if not api_key:
-            raise KeyError(f"API key for '{self.host}' missing")
+            raise KeyError(f"API key for '{self.host}' not found in SCREENS")
 
-        log.debug(f"Using API key for {self.host} (adult={adult})")
+        log.debug(f"Using API key for {self.host}")
         try:
             async with aiofiles.open(image_path, "rb") as f:
                 img = await f.read()
 
             headers = {"X-API-Key": api_key}
-            data = {"image": base64.b64encode(img).decode("utf8"), "nsfw": "1" if adult else "0"}
+            data = {"image": base64.b64encode(img).decode("utf8"), "nsfw": "0"}
             if title:
                 data["title"] = title
 
@@ -85,13 +67,13 @@ class CheveretoTemplate(BaseImageHost):
             log.error(f"[{self.host}] Failed to upload {image_path}: {repr(e)}")
             raise
 
-    async def upload_batch(self, client, image_paths, title=None, adult=False):
+    async def upload_batch(self, client, image_paths, title=None):
         """Upload multiple images and return a list of results."""
         max_concurrent = 6  # Higher numbers lead to server side connection drops before we can read url
         results = []
         for i in range(0, len(image_paths), max_concurrent):
             batch = image_paths[i : i + max_concurrent]
-            tasks = [self.upload(client, path, title, adult) for path in batch]
+            tasks = [self.upload(client, path, title) for path in batch]
             for f in asyncio.as_completed(tasks):
                 try:
                     result = await f
