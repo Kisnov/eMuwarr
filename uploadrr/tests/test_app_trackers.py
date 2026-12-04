@@ -39,3 +39,4 @@ def test_an_image_host_id_matches_its_domain():
     assert RehostManager._extract_host("https://img1.pixhost.to/a.png", {"lensdump", "imgbox"}) == ""
     assert RehostManager._extract_host("https://i.ibb.co/a.png", {"imgbb"}) == "imgbb"
     assert RehostManager._extract_host("https://lensdump.example.net/a.png", {"lensdump"}) == ""
+    assert RehostManager._extract_host("https://lensdump/a.png", {"lensdump"}) == ""

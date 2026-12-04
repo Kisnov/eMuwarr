@@ -151,7 +151,7 @@ class RehostManager:
         hostname = urlparse(url).hostname or ""
         for wl in whitelist:
             domain = IMGHOST_DOMAINS.get(wl, wl)
-            if hostname == domain or hostname.endswith("." + domain) or hostname == wl.split(".")[0]:
+            if hostname == domain or hostname.endswith("." + domain):
                 return wl
         return ""
 

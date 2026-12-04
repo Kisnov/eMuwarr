@@ -46,7 +46,7 @@ def admite_host(tracker: Tracker, url: str) -> bool:
     """Si el tracker acepta imágenes de ese host; la misma regla que `RehostManager._extract_host` de Uploadrr."""
     host = urlparse(url).hostname or ""
     return not tracker.hosts_imagen or any(
-        host == (d := IMGHOST_DOMAINS.get(h, h)) or host.endswith("." + d) or host == h.split(".")[0]
+        host == (d := IMGHOST_DOMAINS.get(h, h)) or host.endswith("." + d)
         for h in tracker.hosts_imagen)
 
 
