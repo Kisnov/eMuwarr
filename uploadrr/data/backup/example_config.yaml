@@ -54,7 +54,6 @@ AUTO:
   size_tolerance: 1
   dupe_similarity: 80
   always_aid: true
-  trusted_uploaders: [GME, Roronoa_Zoro, x64] # Add-in trusted uploaders here or change to "USE_ALL" (if everyones trusted, this is for api description snatching)
 
 TRACKERS:
   default_trackers: "EMU"
@@ -65,29 +64,12 @@ TRACKERS:
   ###    modq: true# !! this can be added, but beware not all trackers support
   ###    xanon: true# <== if you want anon only for xxx
 
-  AITHER:
-    api_key: "ATHER_API_KEY"
-    anon: false
-    modq: false
-
-  BLU:
-    useAPI: false
-    api_key: "BLU_API_KEY"
-    anon: false
-    modq: false
-
   DARK:
     api_key: "DARK_API_KEY"
     anon: false
 
   EMU:
     api_key: "EMU_API_KEY"
-    anon: false
-
-  HDB:
-    username: "HDB_Username"
-    PASS_KEY: "HDB_PASSKEY"
-    useAPI: false
     anon: false
 
   IHD:
@@ -103,15 +85,6 @@ TRACKERS:
   OE:
     api_key: "OE_API_KEY"
     anon: false
-
-  PTP:
-    PID: "Custom_Announce_URL"
-    useAPI: false
-    add_web_source_to_desc: true
-    ApiUser: "PTP_API_USER"
-    ApiKey: "PTP_API_KEY"
-    username: ""
-    password: ""
 
   RF:
     api_key: "RF_API_KEY"

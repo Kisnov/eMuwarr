@@ -204,7 +204,6 @@ def config_de_prueba() -> dict:
         tmdb="clave-tmdb", torrent_creation="torf", default_torrent_client="qbit", add_trailer=False, add_logo=False, screens=2
     )
     config["TRACKERS"]["EMU"]["api_key"] = TOKEN
-    config["TRACKERS"]["BLU"]["useAPI"] = False
     config["SCREENS"].update(img_hosts=["imgbb"], API_KEYS={"imgbb": "clave-imgbb"}, per_episode=0)
     config["TORRENT_CLIENTS"] = {
         "qbit": {

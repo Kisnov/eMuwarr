@@ -114,10 +114,6 @@ async def handle_special_tracker(
         )
         return success
 
-    elif tracker in ["THR", "PTP"]:
-        console.print(f"Apologies, {tracker} hasn't been implemented yet.")
-        return False
-
     return False
 
 

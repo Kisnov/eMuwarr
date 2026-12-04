@@ -79,7 +79,7 @@ class DescControl:
 class DescGenerator:
     """
     Utility for generating descriptions based on metadata.
-    Handles various sources like PTP, BLU, templates, NFO, links, and custom files.
+    Handles templates, NFO, links, and custom files.
     Also handles formatting for specific trackers.
     """
 
@@ -109,7 +109,6 @@ class DescGenerator:
         nfo_file = meta.get("nfo_file", None)
         description_path = self.base_dir / "tmp" / f"{meta['uuid']}" / "DESCRIPTION.txt"
         descfile_content = ""
-        custom_desc_written = False
 
         if self.pm:
             self.pm.update("Generating description...")
@@ -117,50 +116,6 @@ class DescGenerator:
         description_path.parent.mkdir(parents=True, exist_ok=True)
 
         async with aiofiles.open(description_path, "w", newline="", encoding="utf-8") as description:
-            # Sin descripción propia (-d, -df, -pb) se prueba la de PTP o la de BLU.
-            if (desclink, meta.get("descfile", None), meta["desc"]) == (None, None, None):
-                # desc_source = None
-                # if meta.get("ptp_manual") is not None:
-                #     desc_source.append("PTP")
-                # if meta.get("blu_manual") is not None:
-                #     desc_source.append("BLU")
-                # desc_source = desc_source[0] if len(desc_source) == 1 else None
-
-                # Try PTP description via API
-                if (
-                    meta.get("ptp") and str(self.config["TRACKERS"].get("PTP", {}).get("useAPI")).lower() == "true"
-                    # and desc_source in ["PTP", None]
-                ):
-                    from src.trackers.PTP import PTP
-
-                    ptp = PTP(config=self.config)
-                    ptp_desc = await ptp.get_ptp_description(meta["ptp"], meta["is_disc"])
-                    if ptp_desc.strip():
-                        await description.write(ptp_desc)
-                        await description.write("\n")
-                        meta["description"] = "PTP"
-                        custom_desc_written = True
-
-                # Try BLU description
-                if not custom_desc_written and meta.get("blu_desc", "").strip():
-                    trusted_uploaders = self.config["AUTO"].get("trusted_uploader", [])
-
-                    if trusted_uploaders:
-                        uploader = meta.get("blu_data").get("uploader")
-                        if uploader in trusted_uploaders or uploader == "USE_ALL":
-                            use_blu_desc = True
-                        else:
-                            use_blu_desc = False
-                            log.debug(f"BLU uploader '{uploader}' not in trusted list: {trusted_uploaders}")
-
-                        if use_blu_desc:
-                            blu_desc = meta["blu_desc"].strip()
-                            if blu_desc:
-                                await description.write("# USE: as-is")
-                                await description.write(blu_desc)
-                                meta["description"] = "BLU"
-                                custom_desc_written = True
-
             # Try Jinja2 template
             if meta.get("desc_template"):
                 from jinja2 import Template
@@ -173,7 +128,6 @@ class DescGenerator:
                         if template_desc.strip():
                             await description.write(template_desc)
                             await description.write("\n")
-                            custom_desc_written = True
 
             # Add NFO file if requested
             if meta["nfo"] and nfo_file:
@@ -185,7 +139,6 @@ class DescGenerator:
                     await description.write(nfo_content)
                     await description.write("[/code]\n")
                     meta["description"] = "CUSTOM"
-                    custom_desc_written = True
 
             if desclink:
                 parsed = urllib.parse.urlparse(desclink.replace("/raw/", "/"))
@@ -203,7 +156,6 @@ class DescGenerator:
                 await description.write(response.text)
                 await description.write("\n")
                 meta["description"] = "CUSTOM"
-                custom_desc_written = True
 
             # Auto-desc from local file
             if auto_desc:
@@ -238,14 +190,12 @@ class DescGenerator:
                     marker = "" if has_marker else "# USE: full\n"
                     await description.write("\n" + marker + descfile_content + "\n")
                     meta["description"] = "CUSTOM"
-                    custom_desc_written = True
 
             # Manual desc
             desc = meta.get("desc")
             if desc and desc != descfile_content:
                 await description.write("\n" + desc + "\n")
                 meta["description"] = "CUSTOM"
-                custom_desc_written = True
 
             # External descfile
             descfile_path = meta.get("descfile")
@@ -256,7 +206,6 @@ class DescGenerator:
                         descfile_text = await f.read()
                     await description.write("\n" + descfile_text + "\n")
                     meta["description"] = "CUSTOM"
-                    custom_desc_written = True
 
         if self.pm:
             self.pm.update("Description generation complete")
@@ -300,7 +249,6 @@ class DescGenerator:
             if (
                 not control.as_is
                 and (control.include_trailer or control.include_logo)
-                and (meta.get("description") not in ("BLU", "PTP"))
             ):
                 await self._write_media_elements(descfile, meta, tracker, control)
 

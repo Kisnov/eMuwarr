@@ -3,7 +3,6 @@ from pathlib import Path
 from typing import Dict
 
 from src.mediainfo import MediaInfoHandler
-from src.metascraper import MetaScraper
 from src.musicprocessor import MusicProcessor
 from src.name import NameGenerator
 from src.progress import ProgressManager
@@ -61,9 +60,6 @@ class Prep:
             video_prep = VideoProcessor(self.config, self.mihandle, self.base_dir)
             meta = await video_prep.process_video(meta)
             meta = await self.desc_generator.gen_desc(meta)
-
-        integrator = MetaScraper(self.config, pm=ProgressManager.get_instance())
-        meta = await integrator.integrate(meta)
 
         # Create Name
         if not meta.get("is_sports"):

@@ -159,10 +159,6 @@ def test_los_valores_por_defecto_salen_de_la_config():
         (["-edition", "Director's", "Cut"], "manual_edition", "Director's Cut"),
         (["-k", "drama", "crimen"], "keywords", "drama,crimen"),
         (["-ih", "PixHost"], "imghost", "pixhost"),
-        (["-ptp", "https://passthepopcorn.me/torrents.php?id=1&torrentid=99"], "ptp", "99"),
-        (["-blu", "https://blutopia.cc/torrents/12345/"], "blu", "12345"),
-        (["-hdb", "https://hdbits.org/details.php?id=7"], "hdb", "7"),
-        (["-hdb", "7"], "hdb", "7"),
         (["-daily", "2024-05-01"], "manual_date", datetime.date(2024, 5, 1)),
     ],
 )
