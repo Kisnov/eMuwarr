@@ -357,6 +357,19 @@ def test_upload_ok_downloads_signed_torrent(tracker, emu, upload_meta, signed_to
     assert len(tracker.calls("POST", UPLOAD)) == 1
 
 
+def test_without_a_manual_name_the_tracker_class_names_the_upload(tracker, emu, upload_meta, signed_torrent):
+    """The app sends no -mt to a tracker that keeps Uploadrr's naming: the name is its class's `edit_name`."""
+    tracker.routes[("POST", UPLOAD)] = lambda q: (200, {"success": True, "data": download_url(tracker)})
+    serve_download(tracker, signed_torrent)
+    meta = {**upload_meta, "manual_name": None, "name": "Heat 1995 1080p BluRay DTS x264-GRP", "title": "Heat",
+            "original_language": "en", "resolution": "1080p", "type": "ENCODE"}
+
+    assert run(emu.upload(meta)) is True
+
+    (fields, _files), = tracker.bodies
+    assert fields["name"] == emu.edit_name(meta) == "Heat 1995 1080p BluRay DTS x264-GRP"
+
+
 def test_upload_sends_the_form_fields_of_a_movie(tracker, emu, upload_meta, signed_torrent):
     tracker.routes[("POST", UPLOAD)] = lambda q: (200, {"success": True, "data": download_url(tracker)})
     serve_download(tracker, signed_torrent)
