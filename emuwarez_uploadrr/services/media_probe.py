@@ -78,7 +78,8 @@ def resolution_code(width: int, height: int) -> Optional[str]:
 
 def video_resolution_code(video: dict[str, Any], nombre: str = "") -> Optional[str]:
     """resolution_code de la pista de vídeo de MediaInfo, con 1080i para un 1080 entrelazado (los trackers lo separan).
-    Un WEB a 25 fps marcado como entrelazado es un fallo conocido de MediaInfo: sigue siendo 1080p, como en Uploadrr."""
+    Un WEB a 25 fps marcado así es un fallo conocido de MediaInfo y sigue siendo 1080p, como en Uploadrr; un HDTV no, que en
+    Europa es 1080i50 de verdad. `nombre`: el del fichero y su carpeta (la de un pack dice el source)."""
     def number(value: Any) -> int:
         match = re.search(r"\d+", str(value or "0"))
         return int(match.group()) if match else 0

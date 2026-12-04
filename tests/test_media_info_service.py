@@ -481,7 +481,8 @@ def test_un_fichero_que_cambia_se_vuelve_a_leer(isolated_db, tmp_path, monkeypat
 
 
 def _resolucion_del_informe(tmp_path, nombre: str, video: dict) -> str | None:
-    f = tmp_path / nombre
+    f = tmp_path / "medios" / nombre   # el nombre del tmp_path lleva el del test, que puede decir «web»
+    f.parent.mkdir(parents=True, exist_ok=True)
     f.write_bytes(b"x" * 100)
     info = {"media": {"track": [{"@type": "Video", "Format": "AVC", "Width": "1920", "Height": "1080", **video}]}}
     with (
@@ -502,4 +503,7 @@ def test_un_1080_entrelazado_es_1080i(tmp_path):
 def test_un_web_a_25_fps_marcado_como_entrelazado_sigue_siendo_1080p(tmp_path):
     """El fallo conocido de MediaInfo que Uploadrr ya corrige (uploadrr/src/mediainfo.py::get_resolution)."""
     assert _resolucion_del_informe(tmp_path, "Serie.S01E01.1080p.WEB-DL.mkv",
+                                   {"ScanType": "MBAFF", "FrameRate": "25.000"}) == "1080p"
+    # En un pack el source lo dice la carpeta.
+    assert _resolucion_del_informe(tmp_path, "Serie.S01.1080p.WEB-DL-GRP/Serie.S01E01.mkv",
                                    {"ScanType": "MBAFF", "FrameRate": "25.000"}) == "1080p"

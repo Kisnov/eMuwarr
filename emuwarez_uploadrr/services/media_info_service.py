@@ -170,7 +170,7 @@ def read_resolution(path: str) -> Optional[str]:
     except Exception:
         logger.warning("MediaInfo falló para %s", path, exc_info=True)
         return None
-    return media_probe.video_resolution_code(video, Path(path).name) if video else None
+    return media_probe.video_resolution_code(video, f"{Path(path).parent.name} {Path(path).name}") if video else None
 
 
 def build_mediainfo_report(path: str, radarr_source: str | None = None,
@@ -247,7 +247,7 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     # Resolution
     w = video.get("Width") or video.get("Stored_Width")
     h = video.get("Height") or video.get("Stored_Height")
-    resolution = media_probe.video_resolution_code(video, p.name) if video else None
+    resolution = media_probe.video_resolution_code(video, f"{p.parent.name} {p.name}") if video else None
     add("Resolución", f"{w}x{h}" if w and h else None, emu_format.format_resolution(resolution))
     # Source: MediaInfo doesn't literally report a "source" field.
     # - "MediaInfo" column: always the bitrate/audio tool's own estimate,
