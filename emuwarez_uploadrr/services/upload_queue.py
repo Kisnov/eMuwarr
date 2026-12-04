@@ -88,7 +88,7 @@ def _aviso_incierta(latest: dict | None, tracker: str) -> str | None:
     """El aviso si `latest`, la última subida del elemento a `tracker`, quedó incierta: puede estar ya en el tracker."""
     from .upload_execution.comun import mensaje_incierto, resultado_incierto
     if latest and resultado_incierto(latest):
-        return mensaje_incierto(trackers.obtener(tracker).nombre, "volver a subirlo")
+        return mensaje_incierto(trackers.obtener(tracker).nombre, volver_a_subir=True)
     return None
 
 

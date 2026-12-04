@@ -12,6 +12,7 @@ from typing import Callable
 
 from ... import __version__
 from ...database import get_setting_canonical
+from ...i18n import t
 from ...integrations.emu_limitador import directorio_compartido
 from ...integrations.qbittorrent import qbit_configurado
 from ..upload_steps import read_substeps, substep_from_line
@@ -91,7 +92,7 @@ def _run_uploadrr_subprocess(job_id: int, cmd: dict, secrets: list[str], *, pre_
     """
     if not pre_gated and not _upload_concurrency_gate.acquire(
             job_id, cancelada=lambda: _esta_cancelado(job_id)):
-        append_upload_log(job_id, "info", "Subida cancelada mientras esperaba turno; no se lanza.", stream="system")
+        append_upload_log(job_id, "info", t("Subida cancelada mientras esperaba turno; no se lanza."), stream="system")
         return
     try:
         _run_uploadrr_subprocess_body(job_id, cmd, secrets)
@@ -131,7 +132,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
         destino = tracker_del_trabajo(job)
 
         def _cancelado() -> None:
-            append_upload_log(job_id, "info", "Subida cancelada antes de lanzar Uploadrr; no se lanza.", stream="system")
+            append_upload_log(job_id, "info", t("Subida cancelada antes de lanzar Uploadrr; no se lanza."), stream="system")
 
         # Cancelar puede llegar en cualquier momento: cada escritura de estado
         # lo respeta, y si ya está cancelado no se lanza nada.
@@ -145,7 +146,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
         ):
             _cancelado()
             return
-        append_upload_log(job_id, "info", "Iniciando proceso Uploadrr…", stream="system")
+        append_upload_log(job_id, "info", t("Iniciando proceso Uploadrr…"), stream="system")
         append_upload_log(
             job_id,
             "info",
@@ -153,8 +154,8 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
             stream="system",
         )
         if cmd.get("subir_igualmente"):
-            append_upload_log(job_id, "warning", f"Sin buscar duplicados en {destino.nombre} (-sdc): lo pidió el usuario "
-                              "con «Subir igualmente».", stream="system")
+            append_upload_log(job_id, "warning", t("Sin buscar duplicados en {tracker} (-sdc): lo pidió el usuario "
+                                                   "con «Subir igualmente».", tracker=destino.nombre), stream="system")
 
         # Save prepared file artifact if applicable
         if cmd.get("using_prepared_path") and cmd.get("source_path"):
@@ -181,8 +182,8 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
 
         if eventos_ruta and not prepare_file(eventos_ruta):
             eventos_ruta = None  # ni se sigue ni se lee: podría quedar el de un intento anterior
-            append_upload_log(job_id, "warning", "No se puede preparar el fichero de eventos de Uploadrr; "
-                              "el resultado se decide por su texto.", stream="system")
+            append_upload_log(job_id, "warning", t("No se puede preparar el fichero de eventos de Uploadrr; "
+                                                   "el resultado se decide por su texto."), stream="system")
         huellas_al_lanzar = None
         if cmd.get("runtime_type") == RUNTIME_EMU:
             try:
@@ -195,7 +196,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
 
         if not _avanzar_job(job_id, "running", process_id=proc.pid):
             # Cancelar llegó entre medias y no vio el proceso: se detiene aquí.
-            append_upload_log(job_id, "info", "Subida cancelada al arrancar; se detiene Uploadrr.", stream="system")
+            append_upload_log(job_id, "info", t("Subida cancelada al arrancar; se detiene Uploadrr."), stream="system")
             _detener_proceso(proc)
         append_upload_log(job_id, "info", f"PID: {proc.pid}", stream="system")
 
@@ -228,7 +229,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
             # already captured above — otherwise this only shows up as one
             # more anonymous line among hundreds in Ver Logs.
             if phase_key == "qbittorrent_add" and ok_state is True:
-                append_upload_log(job_id, "info", QBIT_AÑADIDO, stream="system")
+                append_upload_log(job_id, "info", t(QBIT_AÑADIDO), stream="system")
             elif phase_key == "qbittorrent_add" and ok_state is False:
                 if "Torrent upload succeeded, but failed to" in line:
                     # UNIT3D.py's re-download-after-upload step 403'd (or
@@ -236,18 +237,18 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                     # gets written, so add_to_client() has nothing to add.
                     # Not a qBittorrent problem at all; the eMuwarez upload
                     # itself did succeed.
-                    append_upload_log(job_id, "error", for_tracker(QBIT_SIN_TORRENT_FIRMADO, destino.nombre),
+                    append_upload_log(job_id, "error", for_tracker(t(QBIT_SIN_TORRENT_FIRMADO), destino.nombre),
                                       stream="system")
                 elif "Torrent client add failed:" in line:
                     motivo = redact_secrets(line.split("Torrent client add failed:", 1)[1].strip(), secrets)
                     append_upload_log(
                         job_id, "error",
-                        f"qBittorrent: falló al añadir o etiquetar el torrent ({motivo}). Revisa qBittorrent. "
-                        f"{subida_completada(destino.nombre)}",
+                        t("qBittorrent: falló al añadir o etiquetar el torrent ({reason}). Revisa qBittorrent. {done}",
+                          reason=motivo, done=subida_completada(destino.nombre)),
                         stream="system",
                     )
                 else:
-                    append_upload_log(job_id, "error", QBIT_LOGIN_INCORRECTO, stream="system")
+                    append_upload_log(job_id, "error", t(QBIT_LOGIN_INCORRECTO), stream="system")
 
         # Un trabajo que reanuda parte de los pasos que dejó hechos el anterior (queue: _paso_preparar).
         subpasos_hechos: list[str] = read_substeps((get_upload_job(job_id) or {}).get("pasos_uploadrr_json"))
@@ -283,8 +284,8 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                     progress_state["qbittorrent_add_failed"] = False
                     progress_state["qbittorrent_added"] = True
                 if efecto[1]:
-                    append_upload_log(job_id, "info", QBIT_YA_ESTABA, stream="system")
-                append_upload_log(job_id, "info", QBIT_AÑADIDO, stream="system")
+                    append_upload_log(job_id, "info", t(QBIT_YA_ESTABA), stream="system")
+                append_upload_log(job_id, "info", t(QBIT_AÑADIDO), stream="system")
             elif tipo == "qbit_fallo":
                 with progress_lock:
                     progress_state["qbittorrent_add_failed"] = True
@@ -349,7 +350,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
             finished_dt = datetime.now(timezone.utc)
             finished_at = finished_dt.isoformat()
             duration_seconds = int((finished_dt - started_dt).total_seconds())
-            msg = f"Proceso cancelado por timeout ({timeout}s)."
+            msg = t("Proceso cancelado por timeout ({seconds}s).", seconds=timeout)
             if incierta:
                 msg += " " + mensaje_incierto(destino.nombre)
             subido = _ficha("\n".join(stdout_lines))
@@ -439,15 +440,15 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                 mark_phase_failed(job_id, "qbittorrent_add")
                 append_upload_log(
                     job_id, "error",
-                    "qBittorrent: Uploadrr terminó sin confirmar que el torrent se añadiera. Revisa qBittorrent. "
-                    f"{subida_completada(destino.nombre)}",
+                    t("qBittorrent: Uploadrr terminó sin confirmar que el torrent se añadiera. Revisa qBittorrent. "
+                      "{done}", done=subida_completada(destino.nombre)),
                     stream="system",
                 )
             else:
                 mark_phase_done(job_id, "qbittorrent_add")
             append_upload_log(
                 job_id, "info",
-                f"Proceso finalizado correctamente (exit code 0). Duración: {duration_seconds}s",
+                t("Proceso finalizado correctamente (exit code 0). Duración: {seconds}s", seconds=duration_seconds),
                 stream="system",
             )
             logger.info("Subida completada (job %s) en %ss%s", job_id, duration_seconds,
@@ -484,7 +485,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                 return  # cancelada por el usuario: ni «fallida» ni aviso
             append_upload_log(
                 job_id, "error",
-                f"Proceso fallido (exit code {returncode}). Duración: {duration_seconds}s",
+                t("Proceso fallido (exit code {code}). Duración: {seconds}s", code=returncode, seconds=duration_seconds),
                 stream="system",
             )
             logger.warning("Subida fallida (job %s, exit %s): %s", job_id, returncode, safe_err[:300])
@@ -492,7 +493,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
 
     except FileNotFoundError as exc:
         finished_at = _now()
-        msg = f"Ejecutable no encontrado: {texto_de_error(exc)}"
+        msg = t("Ejecutable no encontrado: {error}", error=texto_de_error(exc))
         _finalize_job_status(
             job_id, "failed",
             stage="failed",
@@ -513,7 +514,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
             error_message=msg[:2000],
             last_error_at=finished_at,
         )
-        append_upload_log(job_id, "error", msg if isinstance(exc, ConfigNoPreparada) else f"Excepción inesperada: {msg}",
+        append_upload_log(job_id, "error", msg if isinstance(exc, ConfigNoPreparada) else t("Excepción inesperada: {error}", error=msg),
                           stream="system")
         logger.error("Subida fallida (job %s): excepción inesperada: %s", job_id, msg)
         _notify_upload_failed(job_id, msg)
@@ -614,8 +615,8 @@ def _leer_y_esperar(
         parar_eventos.set()  # el hilo del seguidor no se queda sondeando para siempre
         raise
     limite = time.monotonic() + _GRACIA_LECTORES
-    for t in (t_out, t_err):
-        t.join(timeout=max(0, limite - time.monotonic()))
+    for lector in (t_out, t_err):
+        lector.join(timeout=max(0, limite - time.monotonic()))
     if t_out.is_alive() or t_err.is_alive():
         _senalar_grupo(proc, signal.SIGKILL)  # lo que quede vivo en el grupo
         t_out.join(timeout=5)
@@ -678,7 +679,7 @@ def start_upload_job(
                 "warnings": validation["warnings"],
                 "command_preview": cmd.get("command_preview"),
                 "using_prepared_path": cmd.get("using_prepared_path"),
-                "message": "Dry-run: no se ha ejecutado Uploadrr.",
+                "message": t("Dry-run: no se ha ejecutado Uploadrr."),
                 "error": None,
             }
 
@@ -689,7 +690,7 @@ def start_upload_job(
                 "status": "blocked",
                 "stage": None,
                 "dry_run": False,
-                "errors": ["Se requiere start=true para iniciar la ejecución."],
+                "errors": [t("Se requiere start=true para iniciar la ejecución.")],
                 "warnings": [],
                 "command_preview": None,
                 "message": None,
@@ -703,7 +704,7 @@ def start_upload_job(
                 "status": "blocked",
                 "stage": None,
                 "dry_run": False,
-                "errors": [f'Se requiere confirmación exacta: "{CONFIRMATION_TOKEN}".'],
+                "errors": [t('Se requiere confirmación exacta: "{token}".', token=CONFIRMATION_TOKEN)],
                 "warnings": [],
                 "command_preview": None,
                 "message": None,
@@ -733,8 +734,8 @@ def start_upload_job(
                 "stage": None,
                 "dry_run": False,
                 "errors": [
-                    f"Ejecución controlada solo soportada para runtime_type={RUNTIME_EMU} "
-                    f"(actual: {runtime['runtime_type']})."
+                    t("Ejecución controlada solo soportada para runtime_type={runtime} (actual: {current}).",
+                      runtime=RUNTIME_EMU, current=runtime["runtime_type"])
                 ],
                 "warnings": [],
                 "command_preview": None,
@@ -751,20 +752,20 @@ def start_upload_job(
             # proceso) la encuentre desde el primer momento.
             from ..upload_states import escribir_estado
             escribir_estado(job_id, desde={"ready"}, stage=ETAPA_ESPERANDO_TURNO, conn=conn)
-        t = threading.Thread(
+        hilo = threading.Thread(
             target=_run_uploadrr_subprocess,
             args=(job_id, cmd, secrets),
             kwargs={"pre_gated": pre_gated},
             daemon=True,
         )
-        t.start()
+        hilo.start()
         logger.info("Subida iniciada (job %s): «%s»", job_id,
                     (job or {}).get("title") or (job or {}).get("torrent_name") or "?")
 
         final = {"status": "running", "stage": "running"}
         if wait:
             try:
-                t.join()
+                hilo.join()
             except KeyboardInterrupt:
                 # Uploadrr tiene su propia sesión y ya no recibe el Ctrl-C del terminal.
                 with _PROCESOS_LOCK:
@@ -784,7 +785,8 @@ def start_upload_job(
             "warnings": validation.get("warnings", []),
             "command_preview": redact_secrets(cmd.get("command_preview", ""), secrets),
             "using_prepared_path": cmd.get("using_prepared_path"),
-            "message": "Uploadrr ha terminado." if wait else "Uploadrr iniciado en background. Consulta los logs para el progreso.",
+            "message": t("Uploadrr ha terminado.") if wait
+            else t("Uploadrr iniciado en background. Consulta los logs para el progreso."),
             "error": None,
         }
     finally:

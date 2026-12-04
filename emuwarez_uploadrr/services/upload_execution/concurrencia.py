@@ -6,6 +6,7 @@ import time
 from typing import Callable
 
 from ...database import get_setting_canonical
+from ...i18n import t
 from ..ajustes_registro import (
     UPLOAD_MAX_CONCURRENT_CHOICES,
     UPLOAD_MAX_CONCURRENT_DEFAULT,
@@ -165,7 +166,7 @@ class _UploadConcurrencyGate:
                     try:
                         append_upload_log(
                             job_id, "info",
-                            f"Esperando turno para empezar la subida real: {activas} en curso, límite {limit}.",
+                            t("Esperando turno para empezar la subida real: {active} en curso, límite {limit}.", active=activas, limit=limit),
                             stream="system",
                         )
                     except Exception:

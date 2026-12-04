@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import re
 
+from ..i18n import t
+
 # La línea fija que Uploadrr imprime al subir (src/trackers/UNIT3D.py): la ficha del torrent en eMuwarez.
 TORRENT_URL_PATTERN = re.compile(r"^Torrent URL: (\S+)\s*$", re.MULTILINE)
 TORRENT_ID_IN_URL = re.compile(r"/torrents/(\d+)")
@@ -106,17 +108,17 @@ SEASON_PACK_PATTERN = re.compile(r"^Incomplete season pack: season (\d+|\?)(?:, 
 
 
 def texto_aviso_pack(temporada, episodios: list[str]) -> str:
-    """El aviso en castellano de un pack de temporada incompleto (`temporada` es un número o «?»)."""
-    aviso = f"Pack de temporada posiblemente incompleto (temporada {temporada})"
+    """El aviso, en el idioma de la interfaz, de un pack de temporada incompleto (`temporada` es un número o «?»)."""
+    aviso = t("Pack de temporada posiblemente incompleto (temporada {season})", season=temporada)
     if len(episodios) == 1:
-        aviso += f": falta el episodio {episodios[0]}"
+        aviso += t(": falta el episodio {episode}", episode=episodios[0])
     elif episodios:
-        aviso += f": faltan los episodios {', '.join(episodios[:-1])} y {episodios[-1]}"
+        aviso += t(": faltan los episodios {episodes} y {last}", episodes=", ".join(episodios[:-1]), last=episodios[-1])
     return aviso + "."
 
 
 def season_pack_warning(text: str) -> str | None:
-    """Aviso en castellano si Uploadrr (mkbrr) vio un pack de temporada incompleto; None si no."""
+    """Aviso, en el idioma de la interfaz, si Uploadrr (mkbrr) vio un pack de temporada incompleto; None si no."""
     m = SEASON_PACK_PATTERN.search(text or "")
     if not m:
         return None
