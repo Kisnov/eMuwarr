@@ -138,7 +138,7 @@ class Limitador:
 
     def esperar_turno(self, api_key: Optional[str], *, interactiva: bool = False, tracker: str = "EMU") -> float:
         """Espera a que haya hueco para una petición con esta clave y la apunta. Devuelve lo que ha esperado.
-        `tracker` es su nombre en el fichero compartido (EMU, NOBS, MNV): el mismo que usa Uploadrr.
+        `tracker` es su nombre en el fichero compartido (EMU, NOBS…): el mismo que usa Uploadrr.
 
         Una consulta interactiva que tendría que esperar más de `espera_maxima_interactiva` lanza IntegrationError
         (sin URL ni clave) en vez de esperar; un recorrido largo espera lo que haga falta."""

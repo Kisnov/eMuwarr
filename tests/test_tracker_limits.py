@@ -74,3 +74,30 @@ def test_the_group_is_the_one_the_upload_goes_out_with(conn, monkeypatch, tag, p
     monkeypatch.setattr(nomenclature, "get_latest_nomenclature_proposal", lambda *_a, **_k: {"release_tag": tag})
     reglas = reglas_para_subir(conn, _movie(id=7, release_group="RARBG"), "strict")
     assert reglas.permitido is permitido
+
+
+def _capitulo(n, grupo, en_biblioteca, en_el_fichero):
+    return {"episode": {"episode_number": n, "release_group": grupo, "resolution": en_biblioteca},
+            "proposal": {"resolution": en_el_fichero}}
+
+
+def test_a_pack_episode_is_judged_by_the_resolution_read_from_its_file(conn, monkeypatch):
+    from emuwarez_uploadrr.services.season_pack import _limites_del_tracker
+    loose = dataclasses.replace(STRICT, id="loose", movies_only=False)
+    monkeypatch.setitem(trackers.TRACKERS, loose.id, loose)
+    capitulos = [_capitulo(1, "FLUX", "1080p", "720p"), _capitulo(2, "FLUX", "720p", "1080p")]
+    assert _limites_del_tracker(capitulos, "loose", None) == [
+        "Capítulo 1: Estricto solo admite 1080p o más, y esta copia es 720p."]
+
+
+@pytest.mark.parametrize("tag, errores", [
+    (None, ["Capítulo 2: Estricto no admite releases del grupo RARBG."]),   # each episode's own group
+    ("", []),                                                               # «Sin tag»: the pack goes out without one
+    ("YIFY", ["Capítulos 1, 2: Estricto no admite releases del grupo YIFY."]),
+])
+def test_a_pack_episode_is_judged_by_the_chosen_tag_or_its_own_group(conn, monkeypatch, tag, errores):
+    from emuwarez_uploadrr.services.season_pack import _limites_del_tracker
+    loose = dataclasses.replace(STRICT, id="loose", movies_only=False)
+    monkeypatch.setitem(trackers.TRACKERS, loose.id, loose)
+    capitulos = [_capitulo(1, "FLUX", "1080p", "1080p"), _capitulo(2, "RARBG", "1080p", "1080p")]
+    assert _limites_del_tracker(capitulos, "loose", tag) == errores

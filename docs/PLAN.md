@@ -130,10 +130,9 @@ descripción y el cliente.
        `tests/test_complete_trackers.py` falla si falta algo. Los internacionales: idioma original inglés con su
        audio en inglés (el castellano puede ir también; el idioma original sale de Radarr/Sonarr en cada
        sincronización), y el nombre que hace Uploadrr (sin `-mt`).
+     - Torrenteros hecho (03/12).
      - Lat-Team está preparado (`LT`, reglas `latin`, ids de los filtros de búsqueda): falta que el staff reactive sus
        subidas para releer los ids de `/torrents/create` y hacer una subida real.
-     - Queda: Torrenteros, y luego DarkPeers, OnlyEncodes+, seedpool, ReelFliX e InfinityHD (los que
-       tienen cuenta), con sus ids leídos del formulario y sus normas.
      - Internacionales hechos (03/12): DarkPeers, OnlyEncodes+, ReelFliX e InfinityHD, con sus grupos vetados, «solo
        películas» (ReelFliX) y mínimo de 1080 (InfinityHD) como datos del tracker. Son releases propios de Gabriel:
        el nombre lo pone él según la nomenclatura de cada uno. seedpool queda fuera: su cuenta no puede subir (403).

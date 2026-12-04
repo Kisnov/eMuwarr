@@ -191,7 +191,7 @@ def emu_fetch_all_pages(
     api_key: str, base_url: str | None = None, progress=None, tracker: str = "EMU", nombre: str = "eMuwarez",
 ) -> tuple[list[dict[str, Any]], Optional[int]]:
     """Recorre las peticiones abiertas página a página, al ritmo del limitador compartido (emu_limitador), con el cupo
-    de `tracker` (EMU, NOBS, MNV); `nombre` es el que sale en los errores.
+    de `tracker` (EMU, NOBS…); `nombre` es el que sale en los errores.
 
     Devuelve (filas, total). `total` es el meta.total del tracker, o None si no
     vino o cambió durante el recorrido: entonces no se puede dar por completo.
@@ -297,7 +297,7 @@ def emu_fetch_all_torrents(
     página, el recorrido completo sigue sin él (su orden por defecto) en vez de dejar la sincronización sin
     funcionar; el incremental falla, porque sin orden no puede fiarse de dónde parar.
 
-    El ritmo lo pone el limitador compartido (emu_limitador), con el cupo de `tracker` (EMU, NOBS, MNV).
+    El ritmo lo pone el limitador compartido (emu_limitador), con el cupo de `tracker` (EMU, NOBS…).
 
     `progress(page, total_pages, items_so_far, total_items)` is called after each
     page (total_pages/total_items from the API `meta`, or None if absent)."""
