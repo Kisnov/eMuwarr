@@ -861,6 +861,7 @@ class VideoProcessor:
                         response = requests.post(
                             "https://thexem.info/map/single",
                             params={"id": str(meta["tvdb_id"]), "origin": "tvdb", "absolute": str(episode_int)},
+                            timeout=60,
                         ).json()
                         if response["result"] != "failure":
                             season_int = int(response["data"]["scene"]["season"])
