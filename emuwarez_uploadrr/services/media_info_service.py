@@ -223,7 +223,7 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
         st = p.stat()
         # `_engine_on` entra en la clave: sin él, apagar la herramienta no se
         # notaría hasta que el fichero cambiase de tamaño o de fecha.
-        # El informe lleva texto traducido: cada idioma de la interfaz tiene su entrada.
+        # The report holds translated text: each interface language has its own entry.
         _elegidos, _idioma = tuple(sorted((idiomas_audio or {}).items())), language()
         cache_key = (str(p), int(st.st_mtime), int(st.st_size), radarr_source, _engine_on, _elegidos, _idioma)
         _clave = (str(p), radarr_source, _elegidos, _idioma)
@@ -460,6 +460,7 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     _incompleto = _engine_on and (_engine_result is None or bool(_engine_result.get("partial")))
     if _incompleto:
         transient_failures.record()
-    if cache_key is not None and not _incompleto:
+    # Not stored if the language changed while it was being built: it could mix two languages.
+    if cache_key is not None and not _incompleto and language() == _idioma:
         _guardar_informe(_clave, cache_key, report)
     return report

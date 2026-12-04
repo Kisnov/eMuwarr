@@ -100,3 +100,18 @@ def test_the_nomenclature_reads_the_rows_in_english_too(tmp_path):
     conn.close()
     assert es["video_codec"] == "x264" and es["subtitle_summary"] == "SUBS"
     assert (en["video_codec"], en["subtitle_summary"]) == (es["video_codec"], es["subtitle_summary"])
+
+
+def test_a_report_built_while_the_language_changes_is_not_cached(tmp_path):
+    f = _file(tmp_path)
+    svc._REPORT_CACHE.clear()
+    real = svc.media_probe.run_mediainfo_json
+
+    def switch(path):
+        set_language("en")
+        return real.__wrapped__(path) if hasattr(real, "__wrapped__") else _INFO
+
+    with patch.object(svc, "mediainfo_available", return_value=True), \
+         patch.object(svc.media_probe, "run_mediainfo_json", side_effect=switch):
+        svc.build_mediainfo_report(str(f))
+    assert len(svc._REPORT_CACHE) == 0
