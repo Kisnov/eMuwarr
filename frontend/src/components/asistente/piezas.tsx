@@ -159,7 +159,7 @@ export function CampoTag({ value, opciones, onChange }: {
     <label htmlFor={`${idCampo}-tag`}><FieldLabel label="Tag" info={FIELD_INFO.tag} />
       <select id={`${idCampo}-tag`} className="form-input form-select" value={value || ''} onChange={e => onChange(e.target.value)}>
         {opciones.map(t => (
-          <option key={t} value={t}>{t}</option>
+          <option key={t} value={t}>{t || 'Sin grupo'}</option>
         ))}
       </select>
     </label>

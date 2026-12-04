@@ -49,6 +49,7 @@ const AJUSTES: SettingsData = {
   qbit_public_url: null,
   source_engine_enabled: false,
   emu_add_logo: true,
+  upload_sin_grupo: false,
   emu_per_episode_screens: false,
   descripcion_plantilla: null,
   remux_track_mode: 'solo_renombrar',
