@@ -76,6 +76,17 @@ def test_the_group_is_the_one_the_upload_goes_out_with(conn, monkeypatch, tag, p
     assert reglas.permitido is permitido
 
 
+@pytest.mark.parametrize("en_biblioteca, en_el_fichero, permitido", [
+    ("720p", "1080p", True), ("1080p", "720p", False), ("720p", None, False)])
+def test_the_resolution_is_the_one_read_from_the_file(conn, monkeypatch, en_biblioteca, en_el_fichero, permitido):
+    """The proposal's resolution is what MediaInfo read; without one, the library's."""
+    from emuwarez_uploadrr.services import nomenclature
+    monkeypatch.setattr(nomenclature, "get_latest_nomenclature_proposal",
+                        lambda *_a, **_k: {"release_tag": None, "resolution": en_el_fichero})
+    reglas = reglas_para_subir(conn, _movie(id=7, resolution=en_biblioteca), "strict")
+    assert reglas.permitido is permitido
+
+
 def _capitulo(n, grupo, en_biblioteca, en_el_fichero):
     return {"episode": {"episode_number": n, "release_group": grupo, "resolution": en_biblioteca},
             "proposal": {"resolution": en_el_fichero}}

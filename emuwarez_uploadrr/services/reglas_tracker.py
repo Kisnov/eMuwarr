@@ -276,14 +276,16 @@ def reglas_para_subir(conn: sqlite3.Connection, item: dict, tracker_id: str, *, 
     (season_pack.reglas_del_pack), con la variante del pack entero. Con los idiomas elegidos en «Ver pistas»
     (con_idiomas_elegidos; un pack, por posición en `idiomas`)."""
     tracker = obtener(tracker_id)
-    con_grupo = con_grupo_de_subida(conn, item)
-    if motivo := motivo_del_tracker(tracker, con_grupo):
+    propuesta = _propuesta(conn, item)
+    if motivo := motivo_del_tracker(tracker, _como_sale(item, propuesta)):
         return Reglas(False, motivo, None)
     if item.get("item_type") == "season":
         from .season_pack import _get_season_episodes, reglas_del_pack
         # The pack's own group and resolution are a rollup: each available episode answers for itself, with the
-        # pack's group when its proposal sets one (the whole pack goes out with it).
-        grupo = {"release_group": con_grupo["release_group"]} if con_grupo is not item else {}
+        # pack's group when its proposal sets one (the whole pack goes out with it). Episodes have no proposal here:
+        # the library's resolution, and the pack plan checks the one read from each file (_limites_del_tracker).
+        tag = propuesta.get("release_tag")
+        grupo = {"release_group": tag} if tag is not None else {}
         for ep in _get_season_episodes(item["id"], conn=conn):
             if ep.get("local_status") == LocalStatus.AVAILABLE.value and (
                     motivo := motivo_del_tracker(tracker, {**ep, **grupo})):
@@ -295,16 +297,24 @@ def reglas_para_subir(conn: sqlite3.Connection, item: dict, tracker_id: str, *, 
     return Reglas(False, sin_tipo, None) if sin_tipo else reglas
 
 
-def con_grupo_de_subida(conn: sqlite3.Connection, item: dict) -> dict:
-    """`item` with the group its upload goes out with: its nomenclature proposal's tag when there is one (the wizard
-    may change it; "" is «Sin tag»), else the file's own `release_group`."""
+def _propuesta(conn: sqlite3.Connection, item: dict) -> dict:
     if not item.get("id"):
-        return item
+        return {}
     from .nomenclature import get_latest_nomenclature_proposal
-    propuesta = get_latest_nomenclature_proposal(item["id"], conn=conn)
-    if propuesta and propuesta.get("release_tag") is not None:
-        return {**item, "release_group": propuesta["release_tag"]}
-    return item
+    return get_latest_nomenclature_proposal(item["id"], conn=conn) or {}
+
+
+def _como_sale(item: dict, propuesta: dict) -> dict:
+    """`item` as its upload goes out: the proposal's tag as its group when there is one (the wizard may change it; ""
+    is «Sin tag»), else the file's own `release_group`; the resolution the proposal read from the file, else the
+    library's."""
+    cambios = {"release_group": propuesta.get("release_tag"), "resolution": propuesta.get("resolution") or None}
+    return {**item, **{k: v for k, v in cambios.items() if v is not None}}
+
+
+def como_se_sube(conn: sqlite3.Connection, item: dict) -> dict:
+    """`_como_sale` with the item's latest nomenclature proposal."""
+    return _como_sale(item, _propuesta(conn, item))
 
 
 _ALTURA = re.compile(r"(\d{3,4})[pi]", re.I)

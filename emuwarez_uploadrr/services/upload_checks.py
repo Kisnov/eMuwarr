@@ -351,11 +351,11 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
 
         # 1c. Idiomas — las normas del tracker (services/reglas_tracker.py). eMuwarez: castellano en el audio o, si
         # no, en los subtítulos; sin MediaInfo leído no se puede confirmar y bloquea.
-        from .reglas_tracker import Reglas, con_grupo_de_subida, es_anime, motivo_del_tracker, reglas_de
+        from .reglas_tracker import Reglas, como_se_sube, es_anime, motivo_del_tracker, reglas_de
         from .trackers import EMU, obtener
         reglas = reglas_de(tracker, item, anime=tracker != EMU.id and es_anime(conn, item))
         # Its group, series or resolution limits (banned group, films only, 1080 minimum) show up here too.
-        if reglas.permitido and (motivo := motivo_del_tracker(obtener(tracker), con_grupo_de_subida(conn, item))):
+        if reglas.permitido and (motivo := motivo_del_tracker(obtener(tracker), como_se_sube(conn, item))):
             reglas = Reglas(False, motivo, None)
         if tracker == EMU.id:
             etiquetas = ("Tiene castellano", "No tiene castellano")
