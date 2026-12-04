@@ -5,7 +5,7 @@ import re
 from typing import Any, Dict, Literal, Optional
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from ..services.lotes import MAX_ELEMENTOS_LOTE, MAX_ELEMENTOS_TANDA, PATRON_LOTE_ID
+from ..services.batches import MAX_BATCH_ITEMS, MAX_RUN_ITEMS, BATCH_ID_PATTERN
 
 
 # ---------------------------------------------------------------------------
@@ -1189,7 +1189,7 @@ class UploadJobDetail(BaseModel):
     runtime_type: Optional[str] = None
     command_preview: Optional[str] = None
     progress_phase: Optional[str] = None
-    # Los pasos con nombre de la subida y cuál de ellos se paró (services/subida_pasos.py).
+    # Los pasos con nombre de la subida y cuál de ellos se paró (services/upload_steps.py).
     pasos: list[PasoSubida] = []
     # Desde qué paso reanudaría un reintento (None: empezaría por el principio) y su nombre.
     reintento_desde: Optional[str] = None
@@ -1234,7 +1234,7 @@ class UploadJobDetail(BaseModel):
     # (upload_queue.get_queue_positions). None si no está esperando.
     queue_position: Optional[int] = None
     queue_total: Optional[int] = None
-    # El lote o tanda al que pertenece y cuántos elementos tiene (services/lotes.py). None si es suelta.
+    # El lote o tanda al que pertenece y cuántos elementos tiene (services/batches.py). None si es suelta.
     lote_id: Optional[str] = None
     lote_total: Optional[int] = None
     # La comprobación del tráiler al terminar (services/trailer_check.py): 'incluido', 'falta' (eMuwarez lo exige:
@@ -1248,7 +1248,7 @@ class UploadJobDetail(BaseModel):
     puede_reenviar_qbit: bool = False
     # Se cortó mientras se enviaba al tracker y no se sabe si entró: reintentarla pide confirmación.
     resultado_incierto: bool = False
-    # «Subir también a…» (services/subir_tambien.py): los trackers a los que se puede subir también esta subida
+    # «Subir también a…» (services/also_upload.py): los trackers a los que se puede subir también esta subida
     # completada con el mismo fichero. Solo lo rellena el detalle (GET /uploads/{id}); en la lista va vacío.
     subir_tambien_a: list[TrackerParaSubir] = []
     # Los que no se ofrecen porque su catálogo local ya lo tiene, y los ofrecidos sin catálogo local.
@@ -1260,7 +1260,7 @@ class UploadJobDetail(BaseModel):
     # Si falló por duplicado: los torrents del tracker con los que chocó, el nombre más parecido primero (vacía si
     # Uploadrr no los dijo). None si no falló por duplicado.
     duplicados: Optional[list[CandidatoDuplicado]] = None
-    # En eMuwarez, pendiente de que un moderador la apruebe (services/mis_torrents.py, pendiente_de_moderacion).
+    # En eMuwarez, pendiente de que un moderador la apruebe (services/my_torrents.py, pending_moderation).
     pendiente_moderacion: bool = False
     # Read-only snapshots taken at apply time — the nomenclature field
     # breakdown and the applied remux track plan, neither of which survive
@@ -1454,7 +1454,7 @@ class UploadQueueBody(BaseModel):
     idiomas: Optional[Dict[str, str]] = None
     # La tanda del asistente a la que pertenece esta subida (12 hex que genera el
     # navegador); Subidas la agrupa como lote. None en una subida suelta.
-    lote_id: Optional[str] = Field(None, pattern=PATRON_LOTE_ID)
+    lote_id: Optional[str] = Field(None, pattern=BATCH_ID_PATTERN)
     # Las casillas Anónimo / Personal release del Resumen, si el usuario las cambió. None: lo que digan los grupos
     # de Configuración para el tag de esta subida (services/opciones_tracker.py).
     anonimo: Optional[bool] = None
@@ -1499,7 +1499,7 @@ class ElegibilidadSubida(BaseModel):
 
 
 class LoteResumen(BaseModel):
-    """Cuántos elementos de un lote hay en cada estado (services/lotes.resumen_de_lote)."""
+    """Cuántos elementos de un lote hay en cada estado (services/batches.batch_summary)."""
     lote_id: str
     total: int
     en_cola: int
@@ -1542,7 +1542,7 @@ class LoteAccionResponse(BaseModel):
 
 
 class LoteBorrarResponse(BaseModel):
-    """«Borrar lote» (services/lotes.borrar_lote)."""
+    """«Borrar lote» (services/batches.delete_batch)."""
     # Elementos del lote borrados, y cuántas filas eran contando sus reintentos.
     borradas: int = 0
     intentos: int = 0
@@ -1553,7 +1553,7 @@ class LoteBorrarResponse(BaseModel):
 
 
 class UploadLoteElemento(BaseModel):
-    """Un elemento de «Subir por lotes» (services/lotes.encolar_lote)."""
+    """Un elemento de «Subir por lotes» (services/batches.enqueue_batch)."""
     item_id: int
     # La petición que cubre (desde el Panel). Sin ella (desde Biblioteca), el servidor enlaza la abierta del elemento si
     # hay una sola (services/requests.peticion_que_enlazar).
@@ -1570,7 +1570,7 @@ class UploadLoteElemento(BaseModel):
 
 
 class UploadLoteBody(BaseModel):
-    elementos: list[UploadLoteElemento] = Field(min_length=1, max_length=MAX_ELEMENTOS_LOTE)
+    elementos: list[UploadLoteElemento] = Field(min_length=1, max_length=MAX_BATCH_ITEMS)
     # A qué trackers, en orden (eMuwarez primero): una subida por elemento y tracker. Las `checks` son las del primero.
     trackers: list[str] = Field(default=["emu"], min_length=1, max_length=8)
     # Las marcas del Resumen, para todas las subidas del lote. None = la del grupo de cada una.
@@ -1589,7 +1589,7 @@ class UploadTandaElemento(UploadLoteElemento):
 
 class UploadTandaBody(BaseModel):
     """«Subir todas» del asistente: la tanda entera en una petición, para que encolarla no dependa del navegador."""
-    elementos: list[UploadTandaElemento] = Field(min_length=1, max_length=MAX_ELEMENTOS_TANDA)
+    elementos: list[UploadTandaElemento] = Field(min_length=1, max_length=MAX_RUN_ITEMS)
     trackers: list[str] = Field(default=["emu"], min_length=1, max_length=8)
     # Las marcas del Resumen y la descripción propia, para todas las subidas de la tanda (como en UploadQueueBody).
     anonimo: Optional[bool] = None
@@ -1616,10 +1616,10 @@ class UploadLoteResponse(BaseModel):
 class SubirTambienBody(BaseModel):
     """«Subir también a…»: las subidas completadas y los trackers a los que subirlas (una subida por cada par, salvo
     a su propio tracker)."""
-    job_ids: list[int] = Field(min_length=1, max_length=MAX_ELEMENTOS_LOTE)
+    job_ids: list[int] = Field(min_length=1, max_length=MAX_BATCH_ITEMS)
     trackers: list[str] = Field(min_length=1, max_length=8)
     # El lote de una petición anterior, para seguir en él: la ventana manda más de un lote en varias peticiones.
-    lote_id: Optional[str] = Field(None, pattern=PATRON_LOTE_ID)
+    lote_id: Optional[str] = Field(None, pattern=BATCH_ID_PATTERN)
 
 
 class SubirTambienResultado(BaseModel):

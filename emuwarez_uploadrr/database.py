@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 DB_FILE = CONFIG_DIR / "emuwarez_uploadrr.db"
 
-SCHEMA_VERSION = 66
+SCHEMA_VERSION = 67
 
 # Fase A del plan multitracker: el tracker de las filas de antes de que hubiera varios. Es `services.trackers.POR_DEFECTO`
 # (aquí en literal para que la base no importe servicios; test_tracker_en_la_base.py comprueba que coinciden).
@@ -1138,7 +1138,7 @@ def _migrate_upload_jobs_reenvio_qbit(conn: sqlite3.Connection) -> None:
 
 
 def _migrate_upload_jobs_copia_de(conn: sqlite3.Connection) -> None:
-    """Esquema 61: «Subir también a…» (services/subir_tambien.py). `copia_de_job_id` es la subida completada a otro
+    """Esquema 61: «Subir también a…» (services/also_upload.py). `copia_de_job_id` es la subida completada a otro
     tracker cuyo fichero y torrent reutiliza esta (mismo nombre, mismas piezas); NULL en las demás."""
     _anadir_columna(conn, "upload_jobs", "copia_de_job_id", "INTEGER")
 
@@ -1163,6 +1163,12 @@ def _migrate_upload_jobs_post_iniciado(conn: sqlite3.Connection) -> None:
     _anadir_columna(conn, "upload_jobs", "post_iniciado_at", "TEXT")
 
 
+def _migrate_library_items_original_language(conn: sqlite3.Connection) -> None:
+    """Schema 67: `original_language` of each library item, from Radarr/Sonarr. Rows synced before stay NULL until the
+    next library sync."""
+    _anadir_columna(conn, "library_items", "original_language", "TEXT")
+
+
 def _migrate_perfil_historial_completo(conn: sqlite3.Connection) -> None:
     """Esquema 56: el historial de la cuenta guarda también buffer, seeding, leeching, H&R y grupo, que ya trae la
     misma lectura de /api/user. Las filas de antes se quedan con esas columnas a NULL."""
@@ -1173,7 +1179,7 @@ def _migrate_perfil_historial_completo(conn: sqlite3.Connection) -> None:
 
 
 def _migrate_mis_torrents(conn: sqlite3.Connection) -> None:
-    """Esquema 57: tus subidas en eMuwarez (services/mis_torrents.py). `emu_mis_torrents` es la última lectura y
+    """Esquema 57: tus subidas en eMuwarez (services/my_torrents.py). `emu_mis_torrents` es la última lectura y
     `emu_mis_torrents_dia` una foto al día de cada torrent, para saber cuánto se ha bajado en la última semana."""
     conn.execute("""
         CREATE TABLE IF NOT EXISTS emu_mis_torrents (
@@ -1955,6 +1961,7 @@ def init_db(conn: Optional[sqlite3.Connection] = None) -> None:
         if desde < 65:
             _migrate_ui_recibe_aviso_de_subida_preparada(conn)
         _migrate_upload_jobs_post_iniciado(conn)
+        _migrate_library_items_original_language(conn)
         set_state(conn, "schema_version", str(SCHEMA_VERSION))
         if sin_copia:
             set_state(conn, "migracion_sin_copia", str(version))  # backup_service.avisar_migracion_sin_copia

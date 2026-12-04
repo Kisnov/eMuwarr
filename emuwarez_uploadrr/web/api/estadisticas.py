@@ -28,9 +28,9 @@ def estadisticas_cuenta(
 ) -> EstadisticasCuentaResponse:
     """Una instantánea por día de tu cuenta en `tracker`, de la más antigua a la más reciente, y los ritmos de la última
     semana."""
-    from emuwarez_uploadrr.services.perfil_historial import ritmos_cuenta, serie_cuenta
-    return EstadisticasCuentaResponse(dias=dias, puntos=serie_cuenta(conn, dias, tracker=tracker),
-                                      ritmos=ritmos_cuenta(conn, tracker=tracker))
+    from emuwarez_uploadrr.services.profile_history import account_rates, account_series
+    return EstadisticasCuentaResponse(dias=dias, puntos=account_series(conn, dias, tracker=tracker),
+                                      ritmos=account_rates(conn, tracker=tracker))
 
 
 @router.get("/objetivos", response_model=ObjetivosCuenta)
@@ -39,8 +39,8 @@ def estadisticas_objetivos(
     conn: sqlite3.Connection = Depends(get_db),
 ) -> ObjetivosCuenta:
     """Tu fecha de alta en eMuwarez y tus objetivos."""
-    from emuwarez_uploadrr.services.objetivos_cuenta import leer
-    return ObjetivosCuenta(**leer(conn))
+    from emuwarez_uploadrr.services.account_goals import read
+    return ObjetivosCuenta(**read(conn))
 
 
 @router.put("/objetivos", response_model=ObjetivosCuenta)
@@ -50,8 +50,8 @@ def guardar_objetivos(
     conn: sqlite3.Connection = Depends(get_db),
 ) -> ObjetivosCuenta:
     """Sustituye tu fecha de alta y tus objetivos por los que llegan."""
-    from emuwarez_uploadrr.services.objetivos_cuenta import guardar
-    return ObjetivosCuenta(**guardar(conn, body.fecha_alta, [o.model_dump() for o in body.objetivos]))
+    from emuwarez_uploadrr.services.account_goals import save
+    return ObjetivosCuenta(**save(conn, body.fecha_alta, [o.model_dump() for o in body.objetivos]))
 
 
 @router.get("/mis-subidas", response_model=MisTorrentsResponse)
@@ -61,5 +61,5 @@ def estadisticas_mis_subidas(
     conn: sqlite3.Connection = Depends(get_db),
 ) -> MisTorrentsResponse:
     """Tus subidas en `tracker` de la última lectura (la tarea «Leer tus subidas»), sin llamar al tracker."""
-    from emuwarez_uploadrr.services.mis_torrents import resumen
-    return MisTorrentsResponse(**resumen(conn, tracker))
+    from emuwarez_uploadrr.services.my_torrents import summary
+    return MisTorrentsResponse(**summary(conn, tracker))

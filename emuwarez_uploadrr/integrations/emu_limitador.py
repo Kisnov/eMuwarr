@@ -36,7 +36,7 @@ from ..constants import CONFIG_DIR
 
 logger = logging.getLogger("emuwarez.emu")
 
-EMU_LIMITE_POR_MINUTO = limitador_compartido.CAPACIDAD["EMU"]  # eMuwarez deja 30; dos de margen
+EMU_LIMITE_POR_MINUTO = limitador_compartido.capacity("EMU")  # eMuwarez deja 30; dos de margen
 EMU_VENTANA = limitador_compartido.VENTANA
 EMU_RESERVA_INTERACTIVA = limitador_compartido.RESERVA  # los recorridos largos se quedan en 20 por minuto
 EMU_ESPERA_MAXIMA_INTERACTIVA = 15.0
@@ -123,7 +123,7 @@ class Limitador:
 
     def _reservar(self, huella: str, api_key: Optional[str], interactiva: bool, tracker: str) -> float:
         espera = self._compartido(lambda d: limitador_compartido.reservar(
-            d, tracker, api_key, self._prioridad(interactiva), capacidad=self.capacidad,
+            d, tracker, api_key, self._prioridad(interactiva),
             reserva=self.reserva_interactiva, ventana=self.ventana, reloj=self._reloj))
         if espera is not None:
             return espera

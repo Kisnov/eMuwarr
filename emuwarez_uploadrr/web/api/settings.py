@@ -43,6 +43,8 @@ router = APIRouter(tags=["settings"])
 FUERA_DEL_REGISTRO: frozenset[str] = frozenset({
     "upload_tags", "upload_tags_personal_release", "upload_tags_anonimos", "marcas_por_tracker", "provider_priority_order", "uploadrr_allowed_roots", "path_mappings",
     "image_hosts_available", "image_hosts_enabled", "image_host_keys_configured", "image_host_keys",
+    # The other trackers' API keys (ajustes_registro, `tracker`): a list in the GET, a dict in the PUT.
+    "other_trackers", "tracker_api_keys",
     "notify_event_types", "notify_ui_events", "notify_discord_events", "notify_telegram_events",
     # Calculado: hay host de qBittorrent o proxy de qui.
     "qbit_configured",
@@ -79,10 +81,8 @@ class SettingsResponse(BaseModel):
     emu_api_key_configured: bool = False
     emu_api_key_masked: Optional[str] = None
     # Otros trackers (fase B del plan multitracker): opcionales.
-    nobs_api_key_configured: bool = False
-    nobs_api_key_masked: Optional[str] = None
-    mnv_api_key_configured: bool = False
-    mnv_api_key_masked: Optional[str] = None
+    # Every tracker but eMuwarez, in services/trackers.py order: [{id, nombre, url, configured, masked}].
+    other_trackers: list[dict] = []
     # Las marcas de los grupos en cada otro tracker ({id: {personal_release, anonimos}}); None: las de eMuwarez.
     marcas_por_tracker: dict[str, Optional[MarcasTracker]] = {}
     # qBittorrent (torrent client used by Uploadrr)
@@ -162,8 +162,8 @@ class SettingsUpdateRequest(BaseModel):
     tmdb_api_key: Optional[str] = None
     # Phase 11A
     emu_api_key: Optional[str] = None
-    nobs_api_key: Optional[str] = None
-    mnv_api_key: Optional[str] = None
+    # {tracker id: API key} of the other trackers; empty leaves the saved one (removing it is `clear`).
+    tracker_api_keys: Optional[dict[str, str]] = None
     # Los trackers que llegan cambian sus marcas; None: vuelven a las de eMuwarez.
     marcas_por_tracker: Optional[dict[str, Optional[MarcasTracker]]] = None
     # qBittorrent
@@ -302,8 +302,14 @@ def _build_response(conn) -> SettingsResponse:
     # Los del registro: los sencillos ya convertidos y con su valor por
     # defecto; de cada secreto, si está puesto y (si se enseña) enmascarado.
     simples: dict = {}
+    other_trackers: list[dict] = []
     for campo, ajuste in AJUSTES.items():
-        if ajuste.tipo == SECRET:
+        if ajuste.tracker:
+            puesto, enmascarado = estado_secreto(conn, campo)
+            tracker = TRACKERS[ajuste.tracker]
+            other_trackers.append({"id": tracker.id, "nombre": tracker.nombre, "url": tracker.url,
+                                   "configured": puesto, "masked": enmascarado})
+        elif ajuste.tipo == SECRET:
             puesto, enmascarado = estado_secreto(conn, campo)
             simples[f"{ajuste.campo_estado}_configured"] = puesto
             if ajuste.enmascara:
@@ -337,6 +343,7 @@ def _build_response(conn) -> SettingsResponse:
 
     return SettingsResponse(
         **simples,
+        other_trackers=other_trackers,
         upload_tags=_read_upload_tags(conn),
         upload_tags_personal_release=grupos_personal_release(conn),
         upload_tags_anonimos=grupos_anonimos(conn),
@@ -392,8 +399,10 @@ def update_settings(
 
     # Los valores que admite cada ajuste del registro (opciones, mínimo).
     for campo, ajuste in AJUSTES.items():
+        if ajuste.tipo == SECRET:
+            continue
         valor = getattr(body, campo)
-        if valor is not None and ajuste.tipo != SECRET:
+        if valor is not None:
             error = error_de(ajuste, valor)
             if error:
                 errors.append(error)
@@ -416,6 +425,10 @@ def update_settings(
 
     if body.emu_api_key is not None and not body.emu_api_key.strip():
         errors.append("La API key de eMuwarez es obligatoria: no se puede guardar vacía")
+
+    sin_clave = set(body.tracker_api_keys or ()) - (set(TRACKERS) - {EMU.id})
+    if sin_clave:
+        errors.append(f"tracker_api_keys: trackers desconocidos: {', '.join(sorted(sin_clave))}")
 
     desconocidos = [n for n in body.clear or [] if _ajuste_a_borrar(n) is None]
     if desconocidos:
@@ -459,7 +472,7 @@ def update_settings(
         # Los del registro, ya validados. Un secreto vacío deja el que haya
         # (quitarlo es `clear`); los de TMDb y eMuwarez ni llegan aquí vacíos.
         for campo, ajuste in AJUSTES.items():
-            valor = getattr(body, campo)
+            valor = (body.tracker_api_keys or {}).get(ajuste.tracker) if ajuste.tracker else getattr(body, campo)
             if valor is None or (ajuste.tipo == SECRET and not valor.strip()):
                 continue
             escribir_ajuste(conn, campo, valor)
