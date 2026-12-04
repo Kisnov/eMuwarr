@@ -2,6 +2,8 @@
 // temporada, por posición de la pista entre las de audio (desde 1), la misma
 // que usa el servidor (season_pack.py / mkv_remux.idiomas_por_posicion). Una
 // elección por posición vale para todos los capítulos del pack.
+import { t } from '../i18n'
+
 export type IdiomasPorPosicion = Readonly<Record<number, string>>
 
 export const SIN_IDIOMAS: IdiomasPorPosicion = {}
@@ -25,8 +27,8 @@ export function idiomasDePistas(
   ediciones: Readonly<Record<number, { language?: string }>>,
 ): Record<number, string> | undefined {
   const idiomas: Record<number, string> = {}
-  const audio = (pistas ?? []).filter(t => t.type === 'audio')
-  audio.forEach((t, i) => { const c = ediciones[t.id]?.language; if (c) idiomas[i + 1] = c })
+  const audio = (pistas ?? []).filter(p => p.type === 'audio')
+  audio.forEach((p, i) => { const c = ediciones[p.id]?.language; if (c) idiomas[i + 1] = c })
   return idiomasParaServidor(idiomas)
 }
 
@@ -47,7 +49,7 @@ export function idiomasDelServidor(crudo: Readonly<Record<string, unknown>> | nu
 export function etiquetaPistaSinIdioma(posicion: number, pista: string | null | undefined, capitulos: readonly (number | null)[]): string {
   const numeros = capitulos.filter((c): c is number => c != null)
   const donde = numeros.length === 0 ? ''
-    : numeros.length === 1 ? `, capítulo ${numeros[0]}`
-    : `, capítulos ${numeros.slice(0, -1).join(', ')} y ${numeros[numeros.length - 1]}`
-  return `Pista de audio ${posicion}${pista ? ` (${pista})` : ''}${donde}`
+    : numeros.length === 1 ? t(', capítulo {n}', { n: numeros[0] })
+    : t(', capítulos {list} y {last}', { list: numeros.slice(0, -1).join(', '), last: numeros[numeros.length - 1] })
+  return `${pista ? t('Pista de audio {n} ({track})', { n: posicion, track: pista }) : t('Pista de audio {n}', { n: posicion })}${donde}`
 }

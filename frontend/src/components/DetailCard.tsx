@@ -1,5 +1,6 @@
 import { InfoIcon } from './InfoIcon'
 import { useTooltip } from './Tooltip'
+import { t } from '../i18n'
 
 // Shared building blocks for the "dedicated detail page" visual style
 // (Radarr/Sonarr-style: back button, compact header with fixed-size poster,
@@ -178,7 +179,7 @@ export function CheckStatusIcon({ status }: { status: 'ok' | 'fail' | 'skip' }) 
   const color = status === 'ok' ? 'var(--color-available)' : status === 'skip' ? 'var(--color-warning)' : 'var(--color-error)'
   return (
     <svg viewBox="0 0 24 24" width={16} height={16}
-      role="img" aria-label={status === 'ok' ? 'Correcto' : status === 'skip' ? 'Omitido' : 'Falla'}
+      role="img" aria-label={status === 'ok' ? t('Correcto') : status === 'skip' ? t('Omitido') : t('Falla')}
       className="detcard-check" style={{ color, filter: `drop-shadow(0 0 4px ${color})` }}>
       <circle cx="12" cy="12" r="9.5" fill="none" stroke="rgba(56,189,255,.18)" strokeWidth="2" />
       <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" strokeWidth="2" />
