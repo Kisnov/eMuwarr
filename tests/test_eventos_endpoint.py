@@ -189,7 +189,7 @@ def test_avisar_no_puede_tumbar_una_sincronizacion():
         id = 1
 
         @property
-        def bucle(self):
+        def loop(self):
             raise RuntimeError("esto no debería tumbar nada")
 
     events._subscribers = [_SuscriptorRoto()]
