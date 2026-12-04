@@ -224,9 +224,10 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
         # `_engine_on` entra en la clave: sin él, apagar la herramienta no se
         # notaría hasta que el fichero cambiase de tamaño o de fecha.
         # El informe lleva texto traducido: cada idioma de la interfaz tiene su entrada.
-        cache_key = (str(p), int(st.st_mtime), int(st.st_size), radarr_source, _engine_on,
-                     tuple(sorted((idiomas_audio or {}).items())), language())
-        cached = _informe_guardado((str(p), radarr_source, cache_key[-2], cache_key[-1]), cache_key)
+        _elegidos, _idioma = tuple(sorted((idiomas_audio or {}).items())), language()
+        cache_key = (str(p), int(st.st_mtime), int(st.st_size), radarr_source, _engine_on, _elegidos, _idioma)
+        _clave = (str(p), radarr_source, _elegidos, _idioma)
+        cached = _informe_guardado(_clave, cache_key)
         if cached is not None:
             return cached
     except OSError:
@@ -460,5 +461,5 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     if _incompleto:
         transient_failures.record()
     if cache_key is not None and not _incompleto:
-        _guardar_informe((str(p), radarr_source, cache_key[-2], cache_key[-1]), cache_key, report)
+        _guardar_informe(_clave, cache_key, report)
     return report
