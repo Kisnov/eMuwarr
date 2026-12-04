@@ -14,17 +14,17 @@ from ... import __version__
 from ...database import get_setting_canonical
 from ...integrations.emu_limitador import directorio_compartido
 from ...integrations.qbittorrent import qbit_configurado
-from ..subida_pasos import leer_subpasos, subpaso_de_linea
+from ..upload_steps import read_substeps, substep_from_line
 from ..upload_result_parser import build_error_summary, classify_upload_result
 from ..uploadrr_contract import RUNTIME_EMU, get_runtime_settings
-from ..uploadrr_eventos import (
-    EstadoEventos,
-    SeguidorEventos,
-    borrar_fichero,
-    clasificar_con_eventos,
-    del_tracker,
-    ficha_de_estado,
-    preparar_fichero,
+from ..uploadrr_events import (
+    EventState,
+    EventFollower,
+    delete_file,
+    classify_with_events,
+    for_tracker,
+    state_record,
+    prepare_file,
 )
 from ..uploadrr_progress import parse_uploadrr_progress
 from . import capturas_alojadas, procesos
@@ -179,7 +179,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
             _cancelado()
             return
 
-        if eventos_ruta and not preparar_fichero(eventos_ruta):
+        if eventos_ruta and not prepare_file(eventos_ruta):
             eventos_ruta = None  # ni se sigue ni se lee: podría quedar el de un intento anterior
             append_upload_log(job_id, "warning", "No se puede preparar el fichero de eventos de Uploadrr; "
                               "el resultado se decide por su texto.", stream="system")
@@ -236,7 +236,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                     # gets written, so add_to_client() has nothing to add.
                     # Not a qBittorrent problem at all; the eMuwarez upload
                     # itself did succeed.
-                    append_upload_log(job_id, "error", del_tracker(QBIT_SIN_TORRENT_FIRMADO, destino.nombre),
+                    append_upload_log(job_id, "error", for_tracker(QBIT_SIN_TORRENT_FIRMADO, destino.nombre),
                                       stream="system")
                 elif "Torrent client add failed:" in line:
                     motivo = redact_secrets(line.split("Torrent client add failed:", 1)[1].strip(), secrets)
@@ -250,7 +250,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                     append_upload_log(job_id, "error", QBIT_LOGIN_INCORRECTO, stream="system")
 
         # Un trabajo que reanuda parte de los pasos que dejó hechos el anterior (queue: _paso_preparar).
-        subpasos_hechos: list[str] = leer_subpasos((get_upload_job(job_id) or {}).get("pasos_uploadrr_json"))
+        subpasos_hechos: list[str] = read_substeps((get_upload_job(job_id) or {}).get("pasos_uploadrr_json"))
 
         def _apuntar_clave(clave: str | None) -> None:
             """Apunta en el trabajo cada paso que Uploadrr dice haber terminado: un reintento que reanuda sabe
@@ -264,13 +264,13 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
 
         def _apuntar_subpaso(line: str) -> None:
             """El paso que la línea (`Step done:`, `Torrent URL:`) da por terminado."""
-            _apuntar_clave(subpaso_de_linea(line))
+            _apuntar_clave(substep_from_line(line))
 
-        estado_ev = EstadoEventos() if eventos_ruta else None
-        seguidor = SeguidorEventos(eventos_ruta, lambda ev: _procesar_evento(ev)) if eventos_ruta else None
+        estado_ev = EventState() if eventos_ruta else None
+        seguidor = EventFollower(eventos_ruta, lambda ev: _procesar_evento(ev)) if eventos_ruta else None
 
         def _hacer(efecto: tuple) -> None:
-            """Escribe lo que dice un evento (ver EstadoEventos.aplicar)."""
+            """Escribe lo que dice un evento (ver EventState.apply)."""
             tipo = efecto[0]
             if tipo == "fase":
                 advance_running_phase(job_id, efecto[1], efecto[2])
@@ -296,7 +296,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                 escribir_estado(job_id, salvo=(), post_iniciado_at=_now() if efecto[1] else None)
 
         def _procesar_evento(ev: dict) -> None:
-            for efecto in estado_ev.aplicar(ev):
+            for efecto in estado_ev.apply(ev):
                 try:
                     _hacer(efecto)
                 except Exception:
@@ -306,9 +306,9 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
             # Con eventos mandan ellos y el texto solo se registra; hasta que llega `inicio` (o si nunca llega: una
             # versión sin eventos, un fichero que no se puede escribir) el texto decide como siempre.
             if estado_ev is not None:
-                if estado_ev.inicio is None:
-                    seguidor.leer()  # el evento puede estar ya escrito sin que el seguidor lo haya leído aún
-                if estado_ev.inicio is not None:
+                if estado_ev.start is None:
+                    seguidor.read()  # the event may already be written but not yet read by the follower
+                if estado_ev.start is not None:
                     return
             try:
                 # La línea sin redactar: un secreto que coincida con una palabra de las marcas las rompería.
@@ -325,7 +325,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
 
         returncode, timed_out, stdout_lines, stderr_lines = _leer_y_esperar(
             job_id, proc, timeout, secrets, _procesar_linea, seguidor=seguidor)
-        por_eventos = estado_ev is not None and estado_ev.inicio is not None
+        por_eventos = estado_ev is not None and estado_ev.start is not None
         # También tras un fallo o un timeout: las que llegaron a alojarse valen para la próxima.
         if cmd.get("runtime_type") == RUNTIME_EMU:
             try:
@@ -338,12 +338,12 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
             (sin `resultado`, o con uno bueno sin `subido`). Un `resultado` fallido sin `subido` manda sobre el texto."""
             if not por_eventos:
                 return _ficha_del_torrent(texto)
-            if estado_ev.url or (estado_ev.resultado is not None and not estado_ev.resultado.get("ok")):
-                return ficha_de_estado(estado_ev)
+            if estado_ev.url or (estado_ev.result is not None and not estado_ev.result.get("ok")):
+                return state_record(estado_ev)
             return _ficha_del_torrent(texto)
 
         # Murió (o lo pararon) a mitad del envío al tracker y sin ficha: no se sabe si entró.
-        incierta = por_eventos and estado_ev.enviando and not estado_ev.url
+        incierta = por_eventos and estado_ev.sending and not estado_ev.url
 
         if timed_out:
             finished_dt = datetime.now(timezone.utc)
@@ -393,8 +393,8 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
         stderr_text = "\n".join(stderr_lines)
 
         if por_eventos:
-            result = clasificar_con_eventos(estado_ev, returncode, destino.nombre, destino.uploadrr)
-            if (estado_ev.resultado or {}).get("codigo") == "rechazado" and result["status"] == "failed":
+            result = classify_with_events(estado_ev, returncode, destino.nombre, destino.uploadrr)
+            if (estado_ev.result or {}).get("codigo") == "rechazado" and result["status"] == "failed":
                 # El motivo del rechazo (lo que dijo el tracker) solo está en el texto, y los frenos del lote lo leen.
                 result["error_summary"] = (build_error_summary(stderr_text, stdout_text, returncode)
                                            or result["error_summary"])
@@ -520,8 +520,8 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
     finally:
         _soltar_proceso(job_id, proc)
         borrar_config_de_la_subida(config_ruta)
-        borrar_fichero(descripcion_ruta)
-        borrar_fichero(eventos_ruta)
+        delete_file(descripcion_ruta)
+        delete_file(eventos_ruta)
 
 
 def _lanzar_uploadrr(job_id: int, argv: list[str], cwd: str) -> subprocess.Popen:
@@ -560,7 +560,7 @@ def _leer_y_esperar(
     timeout: int | None,
     secrets: list[str],
     procesar: Callable[[str], None],
-    seguidor: SeguidorEventos | None = None,
+    seguidor: EventFollower | None = None,
 ) -> tuple[int, bool, list[str], list[str]]:
     """Registra en el job cada línea redactada, pasa la cruda a `procesar` (que no debe lanzar) y espera a que salga.
     Con `seguidor`, mientras tanto va leyendo el fichero de eventos, y al salir hace su última lectura.
@@ -597,7 +597,7 @@ def _leer_y_esperar(
     parar_eventos = threading.Event()
     t_eventos = None
     if seguidor is not None:
-        t_eventos = threading.Thread(target=seguidor.seguir, args=(parar_eventos,), daemon=True)
+        t_eventos = threading.Thread(target=seguidor.follow, args=(parar_eventos,), daemon=True)
         t_eventos.start()
     # El resultado lo decide el código de salida, no el fin de las tuberías:
     # un hijo de Uploadrr (mkbrr, ffmpeg…) que las herede las mantiene
@@ -623,7 +623,7 @@ def _leer_y_esperar(
     if seguidor is not None:
         parar_eventos.set()
         t_eventos.join(timeout=5)
-        seguidor.terminar()
+        seguidor.finish()
     return returncode, timed_out, stdout_lines, stderr_lines
 
 

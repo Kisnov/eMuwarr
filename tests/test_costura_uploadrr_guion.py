@@ -12,7 +12,7 @@ import psutil
 import pytest
 
 from emuwarez_uploadrr.database import connect, db_path, init_db
-from emuwarez_uploadrr.services import subida_pasos as sp
+from emuwarez_uploadrr.services import upload_steps as sp
 from emuwarez_uploadrr.services.upload_execution import (
     CONFIRMATION_TOKEN,
     consultas,
@@ -75,7 +75,7 @@ def _avisos(db_conn):
 
 
 def _estados_de_pasos(job):
-    pasos = sp.pasos_de_subida(job["status"], job["stage"], job.get("etapa_parada"), job.get("pasos_uploadrr_json"))
+    pasos = sp.steps_for_upload(job["status"], job["stage"], job.get("etapa_parada"), job.get("pasos_uploadrr_json"))
     return {p["clave"]: p["estado"] for p in pasos}
 
 
@@ -89,7 +89,7 @@ def test_muere_entre_el_post_y_torrent_url(db_conn, tmp_path, fake_uploadrr_emu_
     # Sin `Torrent URL:` la app no sabe si el torrent llegó al tracker: no inventa ni ficha ni id.
     assert not job["result_url"] and not job["result_torrent_id"] and not job["torrent_subido"]
     # Lo que Uploadrr sí dio por terminado antes del POST se conserva para el reintento.
-    assert sp.leer_subpasos(job["pasos_uploadrr_json"]) == ["screenshots", "torrent"]
+    assert sp.read_substeps(job["pasos_uploadrr_json"]) == ["screenshots", "torrent"]
     assert "Exit code: 137" in job["error_message"] and "Killed" in job["error_message"]
     assert [t for e, t, _b in _avisos(db_conn) if e == "upload_failed"], "el usuario no recibió el aviso de subida fallida"
     assert _estados_de_pasos(job)["subida"] == "fallido"
@@ -123,7 +123,7 @@ def test_colgado_sin_salida_lo_corta_el_timeout(
     assert (job["status"], job["stage"]) == ("failed", "timeout")
     assert "timeout" in job["error_message"].lower()
     assert not job["result_url"] and not job["torrent_subido"]
-    assert sp.leer_subpasos(job["pasos_uploadrr_json"]) == []
+    assert sp.read_substeps(job["pasos_uploadrr_json"]) == []
     assert [b for e, _t, b in _avisos(db_conn) if e == "upload_failed" and "timeout" in b.lower()]
     if pid:
         assert not psutil.pid_exists(pid) or psutil.Process(pid).status() == psutil.STATUS_ZOMBIE
@@ -142,7 +142,7 @@ def test_colgado_tras_el_post_con_la_ficha_ya_impresa_conserva_la_ficha(
     assert (job["status"], job["stage"]) == ("failed", "timeout")
     assert job["result_url"] == "https://fake-emu.invalid.test/torrents/4242"
     assert job["result_torrent_id"] == "4242" and job["torrent_subido"] == 1
-    assert sp.leer_subpasos(job["pasos_uploadrr_json"]) == ["screenshots", "torrent", "tracker"]
+    assert sp.read_substeps(job["pasos_uploadrr_json"]) == ["screenshots", "torrent", "tracker"]
 
 
 def test_un_reinicio_tras_la_ficha_impresa_deja_reenviar_a_qbittorrent(
@@ -179,7 +179,7 @@ def test_salida_cortada_antes_de_la_url_y_exit_1(db_conn, tmp_path, fake_uploadr
 
     assert (job["status"], job["exit_code"]) == ("failed", 1)
     assert not job["result_url"] and not job["torrent_subido"]
-    assert sp.leer_subpasos(job["pasos_uploadrr_json"]) == ["screenshots", "torrent"]
+    assert sp.read_substeps(job["pasos_uploadrr_json"]) == ["screenshots", "torrent"]
 
 
 @pytest.mark.xfail(strict=True, reason="BUG: una línea `Torrent URL:` cortada a medias (sin salto de línea) con salida no cero se da por "
@@ -204,5 +204,5 @@ def test_salida_cortada_tras_la_ficha_y_exit_0_es_una_subida_buena(
 
     assert (job["status"], job["exit_code"]) == ("completed", 0)
     assert job["result_torrent_id"] == "4242"
-    assert sp.leer_subpasos(job["pasos_uploadrr_json"]) == ["screenshots", "torrent", "tracker"]
+    assert sp.read_substeps(job["pasos_uploadrr_json"]) == ["screenshots", "torrent", "tracker"]
     assert _estados_de_pasos(job) and set(_estados_de_pasos(job).values()) == {"hecho"}

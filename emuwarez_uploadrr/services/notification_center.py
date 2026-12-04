@@ -17,7 +17,7 @@ from typing import Optional
 
 from .settings import get_setting_canonical, get_setting_raw, leer_ajuste
 from .notifications import send_discord, send_telegram
-from .eventos import EVENTO_NOTIFICACION, publicar
+from .events import EVENT_NOTIFICATION, publish
 
 _log = logging.getLogger("emuwarez.notifications")
 
@@ -47,7 +47,7 @@ EVENT_TYPES: dict[str, str] = {
     "version_available": "Versión nueva disponible",
     # El asistente terminó de comprobar una subida mientras se miraba otra sección (avisar_subida_preparada).
     "upload_prepared": "Subida preparada en el asistente",
-    # services/avisos_cuenta.py: lo que cambia en tu cuenta de eMuwarez entre una lectura del perfil y la siguiente.
+    # services/account_alerts.py: lo que cambia en tu cuenta de eMuwarez entre una lectura del perfil y la siguiente.
     "cuenta_hr_nuevo": "H&R nuevo en eMuwarez",
     "cuenta_grupo_cambia": "Cambio de grupo en eMuwarez",
     "cuenta_buffer_negativo": "Buffer negativo en eMuwarez",
@@ -243,7 +243,7 @@ def emit(
         # La campana sondeaba cada 30 segundos, así que una notificación podía
         # tardar medio minuto en aparecer. Solo se avisa si de verdad se
         # guardó: si el canal UI está desactivado no hay nada que enseñar.
-        publicar(EVENTO_NOTIFICACION, {"event_type": event_type, "level": level})
+        publish(EVENT_NOTIFICATION, {"event_type": event_type, "level": level})
     # Discord/Telegram fan-out is independent of the bell (each has its own
     # enabled flag + event selection).
     if dispatch:

@@ -26,111 +26,111 @@ from .settings import leer_ajuste
 logger = logging.getLogger("emuwarez.vigilancia")
 
 # Cada comprobación es una llamada barata: si no contesta en esto, la instancia no responde.
-PLAZO_COMPROBACION = 5
+CHECK_TIMEOUT = 5
 # Una instancia que se enciende y se apaga sin parar no sincroniza más de una vez en este tiempo.
-ENFRIAMIENTO = timedelta(minutes=15)
+COOLDOWN = timedelta(minutes=15)
 
 # Id de instancia -> si respondía en la última mirada. Sin entrada: aún no se ha mirado.
-_respondia: dict[int, bool] = {}
+_was_responding: dict[int, bool] = {}
 # Id de instancia -> cuándo se lanzó su última sincronización por haber vuelto.
-_sincronizada: dict[int, datetime] = {}
+_synced_at: dict[int, datetime] = {}
 # Id de instancia -> (si respondió, cuándo se miró) en la última mirada. Es lo que enseña el Panel, aparte de
-# `_respondia`, que da por caída a la que respondía pero tenía otra sincronización en marcha.
-_mirada: dict[int, tuple[bool, datetime]] = {}
+# `_was_responding`, que da por caída a la que respondía pero tenía otra sincronización en marcha.
+_last_look: dict[int, tuple[bool, datetime]] = {}
 # Una mirada más vieja que tres vueltas de la tarea ya no dice cómo está la instancia (tarea apagada o parada).
-VIGENCIA_MIRADA_VUELTAS = 3
+LOOK_VALID_ROUNDS = 3
 
 
-def _ahora() -> datetime:
+def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _responde(instance: InstanceConfig) -> bool:
+def _responds(instance: InstanceConfig) -> bool:
     """La misma llamada que la prueba de conexión de Radarr y Sonarr. Un fallo, sea cual sea (conexión rechazada,
     plazo, 5xx, clave mala), es que no responde."""
     try:
-        arr_request("GET", join_api_path(instance.url, "system/status"), instance.api_key, timeout=PLAZO_COMPROBACION)
+        arr_request("GET", join_api_path(instance.url, "system/status"), instance.api_key, timeout=CHECK_TIMEOUT)
     except Exception:  # noqa: BLE001 — una URL mal formada tampoco responde y no puede cortar la vigilancia de las demás
         return False
     return True
 
 
-def vigilar_instancias(conn: sqlite3.Connection) -> tuple[str, str]:
+def watch_instances(conn: sqlite3.Connection) -> tuple[str, str]:
     """Mira cada instancia activa y sincroniza la que acaba de volver. Devuelve (estado, resumen) de la tarea."""
     from .library import SincronizacionParcial, SyncAlreadyRunning, sync_instance_con_candado
 
     if not leer_ajuste(conn, "sincronizar_al_volver_instancia"):
         return "skipped", "Desactivado en Configuración"
-    instancias = list_instances(conn, enabled_only=True, solo_arr=True)
+    instances = list_instances(conn, enabled_only=True, solo_arr=True)
     # Una instancia que se desactiva o se borra y vuelve después empieza de cero: su primera mirada no sincroniza.
-    for id_ in set(_respondia) - {i.id for i in instancias}:
-        del _respondia[id_]
-    for id_ in set(_mirada) - {i.id for i in instancias}:
-        del _mirada[id_]
+    for id_ in set(_was_responding) - {i.id for i in instances}:
+        del _was_responding[id_]
+    for id_ in set(_last_look) - {i.id for i in instances}:
+        del _last_look[id_]
 
-    sincronizadas: list[str] = []
-    fallos: list[str] = []
-    caidas = 0
-    for instancia in instancias:
-        responde = _responde(instancia)
-        _mirada[instancia.id] = (responde, _ahora())
-        habia_caido = _respondia.get(instancia.id) is False
-        _respondia[instancia.id] = responde
-        if not responde:
-            caidas += 1
+    synced: list[str] = []
+    failures: list[str] = []
+    down = 0
+    for inst in instances:
+        responds = _responds(inst)
+        _last_look[inst.id] = (responds, _now())
+        was_down = _was_responding.get(inst.id) is False
+        _was_responding[inst.id] = responds
+        if not responds:
+            down += 1
             continue
-        if not habia_caido:
+        if not was_down:
             continue
-        ultima = _sincronizada.get(instancia.id)
-        if ultima is not None and _ahora() - ultima < ENFRIAMIENTO:
+        last = _synced_at.get(inst.id)
+        if last is not None and _now() - last < COOLDOWN:
             continue
-        logger.info("%s «%s» vuelve a responder: se sincroniza", instancia.type.capitalize(), instancia.name)
+        logger.info("%s «%s» vuelve a responder: se sincroniza", inst.type.capitalize(), inst.name)
         try:
-            sync_instance_con_candado(conn, instancia.id)
+            sync_instance_con_candado(conn, inst.id)
         except SyncAlreadyRunning:
             # Con otra sincronización en marcha no se lanza otra; sigue como caída para volver a intentarlo.
-            _respondia[instancia.id] = False
+            _was_responding[inst.id] = False
             continue
         except SincronizacionParcial:
-            sincronizadas.append(instancia.name)  # lo demás sí se sincronizó
+            synced.append(inst.name)  # the rest did sync
         except Exception as exc:  # noqa: BLE001 — se cuenta en el resumen; la tarea periódica lo reintenta
-            fallos.append(f"{instancia.name}: {texto_de_error(exc, instancia.api_key)}")
-            logger.warning("No se pudo sincronizar «%s» al volver: %s", instancia.name,
-                           texto_de_error(exc, instancia.api_key))
+            failures.append(f"{inst.name}: {texto_de_error(exc, inst.api_key)}")
+            logger.warning("No se pudo sincronizar «%s» al volver: %s", inst.name,
+                           texto_de_error(exc, inst.api_key))
         else:
-            sincronizadas.append(instancia.name)
-        _sincronizada[instancia.id] = _ahora()
+            synced.append(inst.name)
+        _synced_at[inst.id] = _now()
 
-    n = len(instancias)
-    resumen = f"{n} {'instancia comprobada' if n == 1 else 'instancias comprobadas'}, {caidas} sin responder"
-    if sincronizadas:
-        resumen += "; sincronizada al volver: " + ", ".join(sincronizadas)
-    if fallos:
-        return "failed", resumen + "; error: " + "; ".join(fallos)
-    return "completed", resumen
+    n = len(instances)
+    summary = f"{n} {'instancia comprobada' if n == 1 else 'instancias comprobadas'}, {down} sin responder"
+    if synced:
+        summary += "; sincronizada al volver: " + ", ".join(synced)
+    if failures:
+        return "failed", summary + "; error: " + "; ".join(failures)
+    return "completed", summary
 
 
-def instancias_caidas(conn: sqlite3.Connection) -> list[dict]:
+def down_instances(conn: sqlite3.Connection) -> list[dict]:
     """Las instancias activas que no respondían en la última mirada de la vigilancia, con cuándo se sincronizó por
     última vez su biblioteca. Solo cuenta lo visto hace poco: sin vigilancia (apagada en Configuración, o la tarea
     parada) no se sabe cómo están y no se afirma nada."""
     if not leer_ajuste(conn, "sincronizar_al_volver_instancia"):
         return []
     from .scheduler import TASK_INSTANCE_WATCH, get_scheduled_task
-    tarea = get_scheduled_task(conn, TASK_INSTANCE_WATCH)
-    if not tarea["enabled"]:
+    task = get_scheduled_task(conn, TASK_INSTANCE_WATCH)
+    if not task["enabled"]:
         return []
-    vigencia = timedelta(minutes=tarea["interval_minutes"] * VIGENCIA_MIRADA_VUELTAS)
-    caidas = []
-    for instancia in list_instances(conn, enabled_only=True, solo_arr=True):
-        mirada = _mirada.get(instancia.id)
-        if mirada is None or mirada[0] or _ahora() - mirada[1] > vigencia:
+    validity = timedelta(minutes=task["interval_minutes"] * LOOK_VALID_ROUNDS)
+    down = []
+    for inst in list_instances(conn, enabled_only=True, solo_arr=True):
+        look = _last_look.get(inst.id)
+        if look is None or look[0] or _now() - look[1] > validity:
             continue
-        visto = conn.execute(
-            "SELECT MAX(last_seen_at) AS ultima FROM library_items WHERE instance_id = ?", (instancia.id,),
+        seen_at = conn.execute(
+            "SELECT MAX(last_seen_at) AS ultima FROM library_items WHERE instance_id = ?", (inst.id,),
         ).fetchone()
-        caidas.append({
-            "id": instancia.id, "nombre": instancia.name, "tipo": instancia.type,
-            "ultima_sincronizacion": visto["ultima"],
+        down.append({
+            "id": inst.id, "nombre": inst.name, "tipo": inst.type,
+            "ultima_sincronizacion": seen_at["ultima"],
         })
-    return caidas
+    return down

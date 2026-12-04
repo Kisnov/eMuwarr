@@ -1,7 +1,7 @@
 """La copia de configuración no se lleva lo que se está subiendo.
 
 En /config/Uploadrr/uploads viven los enlaces de lo que se sube y se siembra
-(services/carpeta_subida.py). Con enlaces SIMBÓLICOS entrarían como enlaces
+(services/upload_folder.py). Con enlaces SIMBÓLICOS entrarían como enlaces
 rotos, inútiles; con enlaces DUROS —que es lo que se usa cuando /config y los
 medios comparten sistema de ficheros— tar no los distingue de un fichero normal
 y metería cada película ENTERA en la copia.

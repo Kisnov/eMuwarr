@@ -15,13 +15,13 @@ from typing import Optional, Sequence
 from ..database import borrar_peticiones, get_json_state, get_state, set_state
 from .settings import leer_ajuste
 from . import cli_config, emu_catalog
-from .emu_perfil import PERFIL_STATE_KEY
+from .emu_profile import PROFILE_STATE_KEY
 from ..integrations import emu, tmdb
 from ..integrations.base import IntegrationError, texto_de_error
 from ..models import RequestItem, TaskStatus
 from .library import content_display_title, grupos_de_release
 from .request_readiness import _biblioteca, refresh_request_readiness
-from .eventos import EVENTO_SYNC_EMPEZADA, EVENTO_SYNC_TERMINADA, publicar
+from .events import EVENT_SYNC_STARTED, EVENT_SYNC_FINISHED, publish
 from .tasks import start_task, finish_task
 from .tmdb_titles import tmdb_configured
 from .trackers import EMU, TRACKERS, Tracker, tiene_clave
@@ -227,7 +227,7 @@ def _sincronizar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
     arranque (el botón, la tarea programada o el CLI)."""
     _set_progress(active=True, done=False, phase="Iniciando…", page=0, total_pages=None, imported=0, message="",
                   error=None, error_otros=None)
-    publicar(EVENTO_SYNC_EMPEZADA, {"que": "peticiones"})
+    publish(EVENT_SYNC_STARTED, {"que": "peticiones"})
     try:
         result = _importar_peticiones(conn)
         _set_progress(message=resumen_de_sincronizacion(result), imported=int(result.get("imported", 0)))
@@ -237,7 +237,7 @@ def _sincronizar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
         raise
     finally:
         _set_progress(active=False, done=True)
-        publicar(EVENTO_SYNC_TERMINADA, {"que": "peticiones"})
+        publish(EVENT_SYNC_FINISHED, {"que": "peticiones"})
 
 
 def resumen_de_sincronizacion(result: dict) -> str:
@@ -698,9 +698,9 @@ def _mi_usuario_params(mi_usuario: dict[str, str]) -> list[str]:
 
 
 def mi_usuario_emu(conn: sqlite3.Connection) -> Optional[str]:
-    """Tu usuario de eMuwarez sin llamar a la API: el del perfil guardado (emu_perfil) y, si aún no hay, el de
+    """Tu usuario de eMuwarez sin llamar a la API: el del perfil guardado (emu_profile) y, si aún no hay, el de
     Ajustes. Sirve para saber si una petición reclamada la has reclamado tú."""
-    perfil = (get_json_state(conn, PERFIL_STATE_KEY) or {}).get("perfil") or {}
+    perfil = (get_json_state(conn, PROFILE_STATE_KEY) or {}).get("perfil") or {}
     return perfil.get("username") or ajuste_de_tracker(conn, "username") or None
 
 

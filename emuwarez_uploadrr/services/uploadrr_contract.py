@@ -269,7 +269,7 @@ def build_uploadrr_emu_command(
 
     `anonimo` / `personal_release` añaden `-a` / `-pr` (services/opciones_tracker.py decide cuándo).
 
-    `eventos` añade `--eventos <ruta absoluta>`: Uploadrr escribe ahí un evento JSON por línea (uploadrr_eventos.py).
+    `eventos` añade `--eventos <ruta absoluta>`: Uploadrr escribe ahí un evento JSON por línea (uploadrr_events.py).
     Es una bandera global: va tras la ruta del vídeo, con las demás.
 
     `config` añade `--config <ruta absoluta>`: Uploadrr lee ese config.yaml (el de esta subida) en vez del suyo.

@@ -33,14 +33,14 @@ _FICHA = ("tmdb_id", "imdb_id", "tvdb_id", "title", "original_title", "english_t
 
 
 def ruta_de_carpeta(ruta: str) -> str:
-    from ..carpeta_subida import RAIZ_SUBIDAS
+    from ..upload_folder import UPLOADS_ROOT
     ruta = (ruta or "").strip()
     if not ruta.startswith("/"):
         raise ValueError("La ruta de la carpeta debe ser absoluta (empieza por /)")
     ruta = os.path.normpath(ruta)
     # Sus enlaces saldrían como elementos de la biblioteca; una carpeta de dentro sí vale.
-    if os.path.realpath(ruta) == os.path.realpath(RAIZ_SUBIDAS):
-        raise ValueError(f"La carpeta manual no puede ser la carpeta de subidas ({RAIZ_SUBIDAS})")
+    if os.path.realpath(ruta) == os.path.realpath(UPLOADS_ROOT):
+        raise ValueError(f"La carpeta manual no puede ser la carpeta de subidas ({UPLOADS_ROOT})")
     return ruta
 
 
@@ -50,8 +50,8 @@ def _no_se_puede_leer(exc: OSError) -> None:
 
 
 def _videos(raiz: str) -> list[str]:
-    from ..carpeta_subida import RAIZ_SUBIDAS
-    subidas = os.path.realpath(RAIZ_SUBIDAS)
+    from ..upload_folder import UPLOADS_ROOT
+    subidas = os.path.realpath(UPLOADS_ROOT)
     encontrados = []
     for carpeta, subcarpetas, ficheros in os.walk(raiz, onerror=_no_se_puede_leer):
         # La carpeta de subidas no: sus enlaces son copias de lo que ya está en la biblioteca.

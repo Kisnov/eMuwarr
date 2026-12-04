@@ -8,7 +8,7 @@ import logging
 import pytest
 
 from emuwarez_uploadrr.database import connect, db_path, init_db
-from emuwarez_uploadrr.services.informe_de_fallo import diagnostico, registro_de_subida
+from emuwarez_uploadrr.services.failure_report import diagnostics, upload_log
 from emuwarez_uploadrr.services.settings import set_setting
 from emuwarez_uploadrr.services.upload_execution import append_upload_log
 
@@ -64,23 +64,23 @@ def _sin_claves(texto: str) -> None:
         assert clave not in texto, clave
 
 
-def test_ninguna_clave_sale_ni_en_el_fichero_ni_en_el_diagnostico(conn):
+def test_no_key_appears_in_file_or_diagnostic(conn):
     jid = _subida(conn)
     for texto in (
-        registro_de_subida(conn, jid),
-        registro_de_subida(conn, jid, ocultar=True),
-        diagnostico(conn, job_id=jid),
-        diagnostico(conn, job_id=jid, ocultar=False),
-        diagnostico(conn),
+        upload_log(conn, jid),
+        upload_log(conn, jid, hide=True),
+        diagnostics(conn, job_id=jid),
+        diagnostics(conn, job_id=jid, hide=False),
+        diagnostics(conn),
     ):
         _sin_claves(texto)
     # Lo que no es una clave sigue ahí: el ejemplo del config.yaml no se toma por una.
-    assert "Torrent URL: https://nobs.rawsmoke.net/torrents/7" in registro_de_subida(conn, jid)
+    assert "Torrent URL: https://nobs.rawsmoke.net/torrents/7" in upload_log(conn, jid)
 
 
-def test_el_fichero_lleva_la_cabecera_y_todas_las_lineas(conn):
+def test_file_has_the_header_and_all_lines(conn):
     jid = _subida(conn)
-    texto = registro_de_subida(conn, jid)
+    texto = upload_log(conn, jid)
     cabecera = texto.splitlines()[:4]
     assert cabecera[0].startswith("# eMuwarr ")
     assert cabecera[1] == f"# Subida {jid} · N.O.B.S · estado failed · código de salida 1"
@@ -90,9 +90,9 @@ def test_el_fichero_lleva_la_cabecera_y_todas_las_lineas(conn):
     assert RUTA in texto  # sin ocultar, el fichero es para uno mismo
 
 
-def test_ocultar_tapa_rutas_release_y_grupo_pero_no_las_urls(conn):
+def test_hiding_redacts_paths_release_and_group_but_not_urls(conn):
     jid = _subida(conn)
-    for texto in (registro_de_subida(conn, jid, ocultar=True), diagnostico(conn, job_id=jid)):
+    for texto in (upload_log(conn, jid, hide=True), diagnostics(conn, job_id=jid)):
         assert "GRUPO" not in texto
         assert "WEB-DL.DDP5.1" not in texto  # el nombre del fichero que se sube
         assert "La.Peli.2020.1080p.BluRay-<grupo> ya está" in texto  # otro release, con el grupo tapado
@@ -102,21 +102,21 @@ def test_ocultar_tapa_rutas_release_y_grupo_pero_no_las_urls(conn):
         assert "# Rutas, nombre del release y grupos ocultos" in texto
 
 
-def test_dice_si_al_registro_le_faltan_lineas(conn):
+def test_says_if_the_log_is_missing_lines(conn):
     jid = _subida(conn, status="completed")
     append_upload_log(jid, "info", "x" * 9000, conn=conn)
     conn.execute("DELETE FROM upload_job_logs WHERE upload_job_id = ? AND sequence <= 2", (jid,))
     conn.commit()
-    texto = registro_de_subida(conn, jid)
+    texto = upload_log(conn, jid)
     assert "# Registro recortado: faltan las 2 primeras líneas" in texto
     assert "# 1 línea(s) cortadas a 8000 caracteres" in texto
 
 
-def test_el_diagnostico_lleva_version_contrato_comprobaciones_trackers_y_el_final(conn):
+def test_diagnostic_has_version_contract_checks_trackers_and_the_end(conn):
     jid = _subida(conn)
     for i in range(60):
         append_upload_log(jid, "info", f"línea {i}", conn=conn)
-    texto = diagnostico(conn, job_id=jid)
+    texto = diagnostics(conn, job_id=jid)
     assert texto.startswith("eMuwarr ")
     assert "Uploadrr: sin contrato de eventos" in texto  # el checkout de la prueba no lo trae
     assert "Trackers: eMuwarez (con clave), N.O.B.S (con clave), Milnueve (con clave)" in texto
@@ -125,16 +125,16 @@ def test_el_diagnostico_lleva_version_contrato_comprobaciones_trackers_y_el_fina
     assert "línea 59" in texto and "línea 19" not in texto
 
 
-def test_subida_que_no_existe(conn):
-    assert registro_de_subida(conn, 999) is None
-    assert diagnostico(conn, job_id=999) is None
+def test_upload_that_does_not_exist(conn):
+    assert upload_log(conn, 999) is None
+    assert diagnostics(conn, job_id=999) is None
 
 
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
 
-def test_descarga_del_registro(client, auth_headers, conn):
+def test_log_download(client, auth_headers, conn):
     jid = _subida(conn)
     r = client.get(f"/api/uploads/{jid}/logs/descarga", headers=auth_headers)
     assert r.status_code == 200
@@ -148,7 +148,7 @@ def test_descarga_del_registro(client, auth_headers, conn):
     assert client.get(f"/api/uploads/{jid}/logs/descarga").status_code == 401
 
 
-def test_informe_para_copiar(client, auth_headers, conn):
+def test_report_to_copy(client, auth_headers, conn):
     jid = _subida(conn)
     r = client.get(f"/api/runtime/diagnostics/informe?job_id={jid}", headers=auth_headers)
     assert r.status_code == 200
@@ -173,7 +173,7 @@ def nivel_de_siempre():
     raiz.setLevel(antes)
 
 
-def test_debug_una_hora_y_vuelve_a_info(client, auth_headers, nivel_de_siempre):
+def test_debug_for_an_hour_then_back_to_info(client, auth_headers, nivel_de_siempre):
     assert client.get("/api/logs/nivel", headers=auth_headers).json() == {"debug_hasta": None}
     r = client.put("/api/logs/nivel", json={"debug": True}, headers=auth_headers)
     assert r.status_code == 200 and r.json()["debug_hasta"]
@@ -187,7 +187,7 @@ def test_debug_una_hora_y_vuelve_a_info(client, auth_headers, nivel_de_siempre):
     assert client.get("/api/logs/nivel", headers=auth_headers).json() == {"debug_hasta": None}
 
 
-def test_apagar_debug_a_mano_y_volver_a_encender_reinicia_la_hora(client, auth_headers, nivel_de_siempre):
+def test_turning_debug_off_manually_and_on_again_restarts_the_hour(client, auth_headers, nivel_de_siempre):
     client.put("/api/logs/nivel", json={"debug": True}, headers=auth_headers)
     primero = nivel_de_siempre._debug["temporizador"]
     client.put("/api/logs/nivel", json={"debug": True}, headers=auth_headers)
@@ -198,16 +198,16 @@ def test_apagar_debug_a_mano_y_volver_a_encender_reinicia_la_hora(client, auth_h
     assert client.put("/api/logs/nivel", json={"debug": True}).status_code == 401
 
 
-def test_una_clave_citada_en_una_url_tampoco_sale(conn):
+def test_key_quoted_in_a_url_does_not_appear_either(conn):
     set_setting(conn, "qbit.password", "p@ss/w0rd!x+y")
     conn.commit()
     jid = _subida(conn)
     append_upload_log(jid, "error", "qui rechaza /proxy/p%40ss%2Fw0rd%21x%2By/api/v2", conn=conn)
-    texto = registro_de_subida(conn, jid)
+    texto = upload_log(conn, jid)
     assert "w0rd" not in texto
 
 
-def test_una_clave_entre_comillas_del_config_se_toma_entera(conn, tmp_path):
+def test_quoted_config_key_is_taken_whole(conn, tmp_path):
     from emuwarez_uploadrr.services.upload_execution.comun import _collect_secrets
     config = tmp_path / "Uploadrr" / "data" / "config.yaml"
     config.write_text('TRACKERS:\n  FL:\n    password: "con espacio 12345 #y"\n    token_refresh: true\n', encoding="utf-8")
@@ -215,18 +215,18 @@ def test_una_clave_entre_comillas_del_config_se_toma_entera(conn, tmp_path):
     assert "true" not in _collect_secrets(conn)
 
 
-def test_el_grupo_del_propio_release_se_tapa_aunque_no_este_en_configuracion(conn):
+def test_releases_own_group_is_redacted_even_if_not_in_config(conn):
     set_setting(conn, "upload_tags", "[]")
     conn.commit()
     jid = _subida(conn)
     append_upload_log(jid, "info", "Capítulo: Show.S01E02.1080p-GRUPO.mkv", conn=conn)
     append_upload_log(jid, "info", "POST /api/uploads/12/retry 500", conn=conn)
-    texto = registro_de_subida(conn, jid, ocultar=True)
+    texto = upload_log(conn, jid, hide=True)
     assert "GRUPO" not in texto
     assert "POST /api/uploads/12/retry 500" in texto  # las rutas de la API no dicen nada de quien sube
 
 
-def test_el_temporizador_viejo_no_apaga_el_debug_renovado(nivel_de_siempre):
+def test_old_timer_does_not_turn_off_renewed_debug(nivel_de_siempre):
     nivel_de_siempre.poner_debug(True)
     viejo = nivel_de_siempre._debug["temporizador"]
     nivel_de_siempre.poner_debug(True)
@@ -235,7 +235,7 @@ def test_el_temporizador_viejo_no_apaga_el_debug_renovado(nivel_de_siempre):
     assert nivel_de_siempre.debug_hasta() is not None
 
 
-def test_en_un_pack_se_tapan_los_capitulos_y_sus_grupos(conn, tmp_path):
+def test_in_a_pack_episodes_and_their_groups_are_redacted(conn, tmp_path):
     pack = tmp_path / "Serie S01 (2024)" / "Serie.S01.1080p.WEB-DL-GRUPO"
     pack.mkdir(parents=True)
     (pack / "Serie.S01E01.1080p.WEB-DL-OTRO.mkv").write_bytes(b"")
@@ -245,20 +245,20 @@ def test_en_un_pack_se_tapan_los_capitulos_y_sus_grupos(conn, tmp_path):
     conn.commit()
     append_upload_log(jid, "info", "Preparando Serie.S01E01.1080p.WEB-DL-OTRO", conn=conn)
     append_upload_log(jid, "info", "Hash de Serie.S01E02.1080p.WEB-DL-TERCERO.mkv", conn=conn)
-    texto = registro_de_subida(conn, jid, ocultar=True)
+    texto = upload_log(conn, jid, hide=True)
     for fuera in ("OTRO", "TERCERO", "GRUPO", "Serie S01 (2024)", "S01E01", "S01E02"):
         assert fuera not in texto, fuera
 
 
-def test_el_diagnostico_tapa_entera_una_ruta_de_config_con_espacios(conn, tmp_path, monkeypatch):
+def test_diagnostic_redacts_whole_config_path_with_spaces(conn, tmp_path, monkeypatch):
     carpeta = tmp_path / "Juan Perez" / "emuwarr"
     carpeta.mkdir(parents=True)
     monkeypatch.setenv("CONFIG_DIR", str(carpeta))
-    texto = diagnostico(conn)
+    texto = diagnostics(conn)
     assert "Perez" not in texto and "Juan" not in texto
 
 
-def test_claves_del_config_como_las_lee_yaml_y_sin_los_ejemplos(conn, tmp_path):
+def test_config_keys_as_yaml_reads_them_and_without_the_examples(conn, tmp_path):
     from emuwarez_uploadrr.services.upload_execution.comun import _collect_secrets
     config = tmp_path / "Uploadrr" / "data" / "config.yaml"
     config.write_text(
@@ -278,27 +278,27 @@ def test_claves_del_config_como_las_lee_yaml_y_sin_los_ejemplos(conn, tmp_path):
         assert ejemplo not in secretos, ejemplo
     jid = _subida(conn)
     append_upload_log(jid, "error", "Credencial rechazada: correcthorsebattery / hostSecret123 / abc'def1234", conn=conn)
-    for texto in (registro_de_subida(conn, jid), diagnostico(conn, job_id=jid)):
+    for texto in (upload_log(conn, jid), diagnostics(conn, job_id=jid)):
         assert "correcthorsebattery" not in texto and "hostSecret123" not in texto and "abc'def1234" not in texto
 
 
-def test_una_ruta_entre_comillas_se_tapa_entera(conn):
+def test_quoted_path_is_redacted_whole(conn):
     jid = _subida(conn)
     append_upload_log(jid, "error", "Error en '/mnt/Juan Perez/cache/fichero.txt' al leer", conn=conn)
-    texto = registro_de_subida(conn, jid, ocultar=True)
+    texto = upload_log(conn, jid, hide=True)
     assert "Error en '<ruta>' al leer" in texto
     assert "Perez" not in texto
 
 
-def test_una_ruta_entre_comillas_con_la_otra_comilla_dentro(conn):
+def test_quoted_path_with_the_other_quote_inside(conn):
     jid = _subida(conn)
     append_upload_log(jid, "error", 'Error en "/mnt/Juan O\'Connor/cache/fichero.txt" al leer', conn=conn)
-    texto = registro_de_subida(conn, jid, ocultar=True)
+    texto = upload_log(conn, jid, hide=True)
     assert 'Error en "<ruta>" al leer' in texto
     assert "Connor" not in texto
 
 
-def test_una_clave_sin_comillas_con_espacios_y_un_comentario(conn, tmp_path):
+def test_unquoted_key_with_spaces_and_a_comment(conn, tmp_path):
     from emuwarez_uploadrr.services.upload_execution.comun import _collect_secrets
     config = tmp_path / "Uploadrr" / "data" / "config.yaml"
     config.write_text("TRACKERS:\n  X:\n    password: red fox battery  # la de X\n    api_key: k3y12345678 # otra\n",
@@ -307,11 +307,11 @@ def test_una_clave_sin_comillas_con_espacios_y_un_comentario(conn, tmp_path):
     assert "red fox battery" in secretos and "k3y12345678" in secretos
     jid = _subida(conn)
     append_upload_log(jid, "error", "Rechazada: red fox battery", conn=conn)
-    for texto in (registro_de_subida(conn, jid), diagnostico(conn, job_id=jid)):
+    for texto in (upload_log(conn, jid), diagnostics(conn, job_id=jid)):
         assert "red fox battery" not in texto
 
 
-def test_un_entero_en_un_mapa_en_linea_entra_como_texto_y_no_rompe_nada(conn, tmp_path):
+def test_integer_in_an_inline_map_is_read_as_text_and_breaks_nothing(conn, tmp_path):
     from emuwarez_uploadrr.services.upload_execution.comun import _collect_secrets, redact_secrets
     config = tmp_path / "Uploadrr" / "data" / "config.yaml"
     config.write_text("SCREENS:\n  API_KEYS: {imgbb: 12345678, ptpimg: null}\n", encoding="utf-8")
@@ -321,6 +321,6 @@ def test_un_entero_en_un_mapa_en_linea_entra_como_texto_y_no_rompe_nada(conn, tm
     assert redact_secrets("clave 12345678", secretos) == "clave ***REDACTED***"
     jid = _subida(conn)
     append_upload_log(jid, "error", "imgbb rechaza la clave 12345678", conn=conn)
-    for texto in (registro_de_subida(conn, jid), registro_de_subida(conn, jid, ocultar=True),
-                  diagnostico(conn, job_id=jid), diagnostico(conn, job_id=jid, ocultar=False)):
+    for texto in (upload_log(conn, jid), upload_log(conn, jid, hide=True),
+                  diagnostics(conn, job_id=jid), diagnostics(conn, job_id=jid, hide=False)):
         assert "12345678" not in texto

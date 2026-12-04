@@ -194,7 +194,7 @@ def test_lo_que_se_escribe_hoy_va_a_emuwarez():
     from datetime import datetime
 
     from emuwarez_uploadrr.models import RequestItem
-    from emuwarez_uploadrr.services import perfil_historial, requests
+    from emuwarez_uploadrr.services import profile_history, requests
 
     with db() as conn:
         # Una petición de otro tracker con el mismo id, creada antes: el upsert no la toca ni devuelve su id.
@@ -204,16 +204,16 @@ def test_lo_que_se_escribe_hoy_va_a_emuwarez():
         assert primera == segunda != otra
         assert [tuple(f) for f in conn.execute("SELECT tracker, emu_id, title FROM request_items ORDER BY id")] == [
             ("nobs", "1", "Ajena"), ("emu", "1", "Una, corregida")]
-        perfil_historial.guardar_instantanea(conn, {"ratio": 2, "username": "yo"}, datetime(2026, 11, 22, 10))
-        perfil_historial.guardar_instantanea(conn, {"ratio": 3, "username": "yo"}, datetime(2026, 11, 22, 11))
+        profile_history.save_snapshot(conn, {"ratio": 2, "username": "yo"}, datetime(2026, 11, 22, 10))
+        profile_history.save_snapshot(conn, {"ratio": 3, "username": "yo"}, datetime(2026, 11, 22, 11))
         assert [tuple(f) for f in conn.execute("SELECT tracker, dia, ratio FROM perfil_historial")] == [
             ("emu", "2026-11-22", 3.0)]
         # El historial de otro tracker no lo borra el cambio de usuario de eMuwarez.
         conn.execute("INSERT INTO perfil_historial (tracker, dia, usuario, actualizado_at) "
                      "VALUES ('nobs', '2026-11-22', 'otro', 'x')")
-        perfil_historial.guardar_instantanea(conn, {"ratio": 1, "username": "yo2"}, datetime(2026, 11, 22, 12))
+        profile_history.save_snapshot(conn, {"ratio": 1, "username": "yo2"}, datetime(2026, 11, 22, 12))
         assert conn.execute("SELECT COUNT(*) FROM perfil_historial WHERE tracker = 'nobs'").fetchone()[0] == 1
-        assert [f["dia"] for f in perfil_historial.serie_cuenta(conn, 7, datetime(2026, 11, 22, 13))] == [
+        assert [f["dia"] for f in profile_history.account_series(conn, 7, datetime(2026, 11, 22, 13))] == [
             "2026-11-22"]
 
 

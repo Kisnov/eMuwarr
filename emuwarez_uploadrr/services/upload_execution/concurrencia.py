@@ -11,7 +11,7 @@ from ..ajustes_registro import (
     UPLOAD_MAX_CONCURRENT_DEFAULT,
     UPLOAD_MAX_CONCURRENT_SETTING_KEY,
 )
-from ..eventos import EVENTO_SUBIDA_ESTADO, publicar
+from ..events import EVENT_UPLOAD_STATUS, publish
 from . import plazas_compartidas
 from .comun import _get_db_conn, logger
 from .registro import append_upload_log
@@ -161,7 +161,7 @@ class _UploadConcurrencyGate:
                 if not announced:
                     announced = True
                     # Ahora sí espera de verdad: la interfaz pasa a enseñar su puesto.
-                    publicar(EVENTO_SUBIDA_ESTADO, {"job_id": job_id, "status": "queued", "stage": "queued"})
+                    publish(EVENT_UPLOAD_STATUS, {"job_id": job_id, "status": "queued", "stage": "queued"})
                     try:
                         append_upload_log(
                             job_id, "info",
@@ -185,7 +185,7 @@ class _UploadConcurrencyGate:
                 self._liberaciones += 1
                 self._cond.notify_all()
             if announced:
-                publicar(EVENTO_SUBIDA_ESTADO, {"job_id": job_id})
+                publish(EVENT_UPLOAD_STATUS, {"job_id": job_id})
 
     def release(self) -> None:
         with self._cond:
