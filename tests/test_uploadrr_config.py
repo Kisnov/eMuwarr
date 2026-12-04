@@ -186,33 +186,6 @@ def test_stage_qbittorrent_config_treats_an_unreadable_storage_dir_as_missing(mo
     assert llamadas
 
 
-def test_stage_blu_api_off_turns_off_the_blutopia_lookup():
-    """Con useAPI activado el fork pregunta a Blutopia por el nombre de cada
-    fichero ("Failed to search: HTTP 400" con la clave de ejemplo)."""
-    from emuwarez_uploadrr.services.uploadrr_config import stage_blu_api_off
-    lines = [
-        "TRACKERS:",
-        "  BLU:",
-        "    useAPI: true",
-        "    api_key: \"BLU_API_KEY\"",
-        "  EMU:",
-        "    useAPI: true",
-    ]
-    staged, message = stage_blu_api_off(lines)
-    assert staged[2] == "    useAPI: false"
-    # El resto, incluido el useAPI de otro tracker, no se toca.
-    assert staged[3:] == lines[3:]
-    assert message == "TRACKERS.BLU.useAPI actualizado"
-
-
-def test_stage_blu_api_off_leaves_a_config_without_blu_alone():
-    from emuwarez_uploadrr.services.uploadrr_config import stage_blu_api_off
-    lines = ["TRACKERS:", "  EMU:", "    useAPI: true"]
-    staged, message = stage_blu_api_off(lines)
-    assert staged == lines
-    assert message == "TRACKERS.BLU sin cambios"
-
-
 def test_get_child_inline_mapping_returns_empty_when_absent():
     assert get_child_inline_mapping([], "TORRENT_CLIENTS", "qbit") == {}
 

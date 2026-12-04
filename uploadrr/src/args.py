@@ -1,7 +1,6 @@
 import argparse
 import datetime
 import re
-import urllib.parse
 import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -142,13 +141,6 @@ def normalize_args(ns: argparse.Namespace) -> Dict[str, Any]:
         meta["tmdb_manual"] = parse_tmdb_id(val, meta.get("category"))
         # NOTE: returns (category, id) — handled in apply_special_logic
 
-    if meta.get("ptp"):
-        meta["ptp"] = _parse_tracker_id(meta["ptp"][0], "ptp", "torrentid") if meta["ptp"] else ""
-    if meta.get("blu"):
-        meta["blu"] = _parse_blu_id(meta["blu"][0]) if meta["blu"] else ""
-    if meta.get("hdb"):
-        meta["hdb"] = _parse_tracker_id(meta["hdb"][0], "hdb", "id") if meta["hdb"] else ""
-
     if meta.get("trackers"):
         # trackers: str or list[str] → always list
         t = meta["trackers"]
@@ -261,28 +253,6 @@ def parse_tmdb_id(id_str: str, fallback_category: Optional[str] = None) -> Tuple
         return fallback_category or "", id_str
 
 
-def _parse_tracker_id(url_or_id: str, tracker: str, query_param: str) -> str:
-    if url_or_id.startswith("http"):
-        try:
-            parsed = urllib.parse.urlparse(url_or_id)
-            qs = urllib.parse.parse_qs(parsed.query)
-            if query_param in qs:
-                return qs[query_param][0]
-        except Exception as e:
-            console.print(f"[red]⚠️ Failed to parse {tracker} ID from URL: {url_or_id} → {e}")
-    return url_or_id
-
-
-def _parse_blu_id(url_or_id: str) -> str:
-    if url_or_id.startswith("http"):
-        try:
-            path = urllib.parse.urlparse(url_or_id).path.rstrip("/")
-            return path.split("/")[-1]
-        except Exception as e:
-            console.print(f"[red]⚠️ Failed to parse BLU ID from URL: {url_or_id} → {e}")
-    return url_or_id
-
-
 # =============================================================================
 # 🛠️ Parser Construction
 # =============================================================================
@@ -329,7 +299,7 @@ def build_parser(config: Dict[str, Any]) -> argparse.ArgumentParser:
         "--trackers",
         nargs="*",
         default=config.get("TRACKERS", {}).get("default_trackers", ["MANUAL"]),
-        help="Trackers to upload to (e.g., blu bhd)",
+        help="Trackers to upload to (e.g., EMU NOBS)",
     )
     parser.add_argument(
         "-aid",
@@ -450,9 +420,6 @@ def build_parser(config: Dict[str, Any]) -> argparse.ArgumentParser:
     parser.add_argument("-df", "--descfile", help="Local description file")
 
     # --- Other ---
-    parser.add_argument("-ptp", "--ptp", nargs="*", help="PTP torrent ID or URL")
-    parser.add_argument("-blu", "--blu", nargs="*", help="BLU torrent ID or URL")
-    parser.add_argument("-hdb", "--hdb", nargs="*", help="HDB torrent ID or URL")
     parser.add_argument("-th", "--torrenthash", nargs="*", help="Reuse existing torrent hash")
     parser.add_argument(
         "-sc", "--solo-cliente", dest="solo_cliente", type=int, help="Torrent id already uploaded to the -tk tracker: only re-add it to the client"

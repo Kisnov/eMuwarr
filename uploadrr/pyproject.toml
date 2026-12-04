@@ -18,15 +18,10 @@ testpaths = ["tests"]
 pythonpath = ["."]
 
 # Lo heredado de Uploadrr que no se mantiene (README: «Solo se mantienen los trackers a los que sube eMuwarr») no
-# cuenta en la cobertura: las consultas a PTP, BLU y HDB, música, contenido adulto, la subida MANUAL y lo que nadie importa.
+# cuenta en la cobertura: música, contenido adulto y la subida MANUAL.
 # El informe que va a Codecov ya sale sin ellos, y el mínimo del CI (--cov-fail-under) se mide sobre el mismo conjunto.
 [tool.coverage.run]
 omit = [
-    "src/trackers/AITHER.py",
-    "src/trackers/BLU.py",
-    "src/trackers/HDB.py",
-    "src/trackers/PTP.py",
-    "src/metascraper.py",
     "src/musicprocessor.py",
     "src/databases/musicbrainz.py",
     "src/databases/discogs.py",

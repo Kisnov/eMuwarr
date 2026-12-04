@@ -85,7 +85,7 @@ reviews:
         Uploadrr, el subproceso que hace la subida (derivado del Uploadrr original): su propio requirements.txt, sus tests
         en uploadrr/tests (su conftest corta la red y los subprocesos) y el contrato con la app en
         contrato_eventos.json. Solo se mantienen los trackers con tabla en uploadrr/data/trackers/: no pidas arreglar lo
-        demás heredado (las consultas a PTP, BLU y HDB, la música, el contenido adulto).
+        demás heredado (la música, el contenido adulto).
     - path: "tests/**"
       instructions: |
         Las pruebas corren en Linux (Docker) y sin red. Cada arreglo de un fallo lleva una prueba que falla sin él.

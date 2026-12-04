@@ -7,13 +7,11 @@ y lo que la app no gestiona del config del usuario.
 from __future__ import annotations
 
 import os
-import re
 import stat
 from pathlib import Path
 from typing import Optional
 
 from .uploadrr_yaml import (
-    find_child_block,
     get_child_inline_mapping,
     set_block_key,
     set_child_inline_mapping,
@@ -227,26 +225,6 @@ def stage_qbittorrent_config(
     return staged, f"{msg1}; {msg2}"
 
 
-def stage_blu_api_off(lines: list[str]) -> tuple[list[str], str]:
-    """Pone TRACKERS.BLU.useAPI a false si el bloque BLU existe.
-
-    Con useAPI activado, el fork (src/metascraper.py → BLU.api_match) pregunta
-    a la API de Blutopia por el nombre de cada fichero antes de subir. Aquí
-    solo se sube a eMuwarez, así que eso no aporta nada: con la clave de
-    ejemplo Blutopia contesta "Failed to search: HTTP 400", y aun así se
-    entera del nombre de todo lo que subes. Sin bloque BLU el fork ya no
-    pregunta, así que entonces no se toca nada."""
-    staged = list(lines)
-    start, end = find_child_block(staged, "TRACKERS", "BLU", indent=2)
-    if start < 0:
-        return staged, "TRACKERS.BLU sin cambios"
-    for i in range(start + 1, end):
-        if re.match(r"^\s{4}useAPI\s*:", staged[i]):
-            staged[i] = "    useAPI: false"
-            return staged, "TRACKERS.BLU.useAPI actualizado"
-    return staged, "TRACKERS.BLU sin cambios"
-
-
 def stage_emu_config(
     lines: list[str], *, api_key: Optional[str] = None, anon: Optional[bool] = None
 ) -> tuple[list[str], str]:
@@ -277,7 +255,6 @@ __all__ = [
     "stage_keep_quiet_off",
     "stage_oxipng_on",
     "stage_per_episode_screens",
-    "stage_blu_api_off",
     "stage_image_hosts",
     "stage_qbittorrent_config",
     "QBIT_CLIENT_KEY",

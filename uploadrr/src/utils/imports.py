@@ -38,7 +38,6 @@ REQUIRED_MODULES = [
     "rich",
     "tinytag",
     "torf",
-    "unidecode",
     "yaml",
 ]
 

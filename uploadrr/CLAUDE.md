@@ -12,8 +12,7 @@ with stdin closed and `HOME=/` when the container has no user. A tracker the app
 
 Only the trackers the app uploads to live here: EMU and the `Unit3dConTabla` classes of the trackers in the app's
 `services/trackers.py`. The inherited ones were removed in December 2026. A new tracker is added from scratch (since
-#172: a row in the table, its JSON, a class and a logo), not revived from git history. AITHER, BLU, HDB and PTP stay
-only because shared code still imports them (`src/metascraper.py`, `src/utils/descgen.py`): don't fix or extend them.
+#172: a row in the table, its JSON, a class and a logo), not revived from git history.
 
 ## Workflow
 
@@ -118,7 +117,7 @@ only because shared code still imports them (`src/metascraper.py`, `src/utils/de
 - `config.yaml` keys the app writes into that per-job file (it no longer launches a checkout without `--config`): `DEFAULT.tmdb`,
   `DEFAULT.add_logo`, `DEFAULT.always_anon`, `TRACKERS.EMU.anon` and `AUTO.keep_quiet` (all three forced to `false`: only `-a` makes an upload
   anonymous, and the app needs the console output), `TRACKERS.EMU.api_key`, `TRACKERS.<NOBS|MNV>.api_key` / `anon` (`false`),
-  `TRACKERS.BLU.useAPI` (forced to `false`), `SCREENS.img_hosts`,
+  `SCREENS.img_hosts`,
   `SCREENS.API_KEYS`, `SCREENS.per_episode` (`0`, only the first episode of a pack, unless the app is set to screenshot
   every episode), `SCREENS.use_oxipng` (`true`) and `SCREENS.oxipng_level` (`2`; lossless PNG optimisation, falls back to ffmpeg when `pyoxipng` is missing), `TORRENT_CLIENTS.qbit.*`. When `torrent_storage_dir` doesn't exist (it resolves against this
   repo's cwd), the app drops it from `TORRENT_CLIENTS.qbit` and sets `enable_search: False`.
@@ -136,8 +135,8 @@ only because shared code still imports them (`src/metascraper.py`, `src/utils/de
 - The redactor rewrites config secrets in all Rich output.
 - The `uploadrr` job of the root `.github/workflows/ci.yml` runs critical ruff rules (`E9,F63,F7,F82`), `compileall`
   and pytest with coverage on every PR (it fails below 55 %; raise `--cov-fail-under` as tests come in), and uploads it
-  to Codecov (flag `uploadrr`, informational only, root `codecov.yml`). Code off the upload path (AITHER, BLU, HDB,
-  PTP, music, adult content, MANUAL) is left out by `[tool.coverage.run] omit` in
+  to Codecov (flag `uploadrr`, informational only, root `codecov.yml`). Code off the upload path (music, adult
+  content, MANUAL) is left out by `[tool.coverage.run] omit` in
   `pyproject.toml`, not by `codecov.yml`. Style is left to CodeRabbit on changed lines.
 
 ## Secrets and auth

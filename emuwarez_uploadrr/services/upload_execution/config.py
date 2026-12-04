@@ -17,7 +17,6 @@ from ..uploadrr_config import (
     default_uploadrr_config_path,
     read_config_lines,
     stage_add_logo,
-    stage_blu_api_off,
     stage_emu_config,
     stage_image_hosts,
     stage_firma_actual,
@@ -104,7 +103,6 @@ def _lineas_preparadas(job_id: int, cwd: str) -> list[str] | None:
             lines, _msg = stage_tracker_config(lines, tracker, api_key=clave)
         lines, _msg = stage_add_logo(lines, add_logo)
         lines, _msg = stage_per_episode_screens(lines, per_episode_screens)
-        lines, _msg = stage_blu_api_off(lines)
         lines, _msg = stage_keep_quiet_off(lines)
         lines, _msg = stage_oxipng_on(lines)
         lines, _msg = stage_anon_off(lines)
