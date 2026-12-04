@@ -12,6 +12,7 @@ import { IconoSubida } from '../Iconos'
 import { HoverTitle } from '../Tooltip'
 import { Carril } from './Carril'
 import { Cartel } from './Cartel'
+import { t } from '../../i18n'
 
 // Una fila de «En curso» o de «Recientes»: entera es un enlace al
 // detalle de la subida en Subidas. Lleva su propio reloj para que el tiempo corra sin repintar el Panel entero cada segundo.
@@ -35,12 +36,12 @@ function FilaSubida({ job, yendose = false, onOpen }: {
     // poco. Las que se despiden van al final de la lista, así
     // que al desaparecer no mueven de sitio a las de arriba.
     // En línea solo la duración, que es una constante del código.
-    <HoverTitle className={`upload-row${yendose ? ' panel-fila-saliendo' : ''}`} tip="Ver detalle de la subida" href={`/uploads/${job.id}`} onClick={() => onOpen(job.id!)}
+    <HoverTitle className={`upload-row${yendose ? ' panel-fila-saliendo' : ''}`} tip={t('Ver detalle de la subida')} href={`/uploads/${job.id}`} onClick={() => onOpen(job.id!)}
       style={{ transition: `opacity ${DESVANECER_MS}ms ease-out` }}>
       <Cartel url={job.poster_url} serie={job.media_type === 'series' || job.media_type === 'episode'} />
       <div className="panel-fila-texto">
         <div className="panel-fila-titulo">
-          <span className="upload-row-title">{job.title ?? `Subida #${job.id}`}</span>
+          <span className="upload-row-title">{job.title ?? t('Subida #{id}', { id: job.id ?? '' })}</span>
           {(totalElapsedText || terminada) && (
             <span className="panel-fila-tiempo">
               {totalElapsedText ?? timeAgo(job.finished_at ?? job.updated_at)}
@@ -62,7 +63,7 @@ function FilaSubida({ job, yendose = false, onOpen }: {
               </span>
             )}
             {terminada && job.duration_seconds != null && (
-              <span className="panel-fila-duracion">en {formatSecondsHM(job.duration_seconds)}</span>
+              <span className="panel-fila-duracion">{t('en {time}', { time: formatSecondsHM(job.duration_seconds) })}</span>
             )}
           </div>
           {/* Una fallida dice por qué en su propia fila (la primera línea del motivo), sin abrir el detalle. */}
@@ -91,7 +92,7 @@ export function notaEnCurso(filas: { job: UploadJob }[]): string | undefined {
   const vivas = filas.filter(f => ACTIVE_JOB_STATUSES.has(f.job.status))
   const enCola = vivas.filter(f => f.job.status === 'queued').length
   const subiendo = vivas.length - enCola
-  return [subiendo && `${subiendo} subiendo`, enCola && `${enCola} en cola`].filter(Boolean).join(' · ') || undefined
+  return [subiendo && t('{n} subiendo', { n: subiendo }), enCola && t('{n} en cola', { n: enCola })].filter(Boolean).join(' · ') || undefined
 }
 
 // Cuántas filas vivas enseña «En curso» como mucho: una tanda de diez capítulos llenaba el carril de filas en cola.
@@ -112,7 +113,7 @@ export function recortarEnCurso<T extends { job: UploadJob; yendose: boolean }>(
 // «+4 en cola», o «+4 más» si entre las que no caben hay alguna trabajando (sin límite de subidas en paralelo).
 function textoOcultas(ocultas: { job: UploadJob }[]): string {
   const todasEnCola = ocultas.every(f => f.job.status === 'queued')
-  return `+${ocultas.length} ${todasEnCola ? 'en cola' : 'más'}`
+  return todasEnCola ? t('+{n} en cola', { n: ocultas.length }) : t('+{n} más', { n: ocultas.length })
 }
 
 // «En curso»: las subidas vivas con su fase y su progreso y las que acaban de terminar, hasta que se van; debajo,
@@ -126,26 +127,26 @@ export function CarrilEnCurso({ filas, recientes, onOpen, onVerTodas }: {
   const idRecientes = useId()
   const { visibles, ocultas } = recortarEnCurso(filas)
   return (
-    <Carril titulo="En curso" nota={notaEnCurso(filas)} tour="dashboard-running">
+    <Carril titulo={t('En curso')} nota={notaEnCurso(filas)} tour="dashboard-running">
       {filas.length === 0 && recientes.length === 0 && (
         <EmptyState
           icon={<IconoSubida />}
-          title="Sin subidas en curso"
-          body="Sube algo de «Listo para subir» o desde Biblioteca y lo verás aquí con su progreso."
+          title={t('Sin subidas en curso')}
+          body={t('Sube algo de «Listo para subir» o desde Biblioteca y lo verás aquí con su progreso.')}
         />
       )}
-      {filas.length === 0 && recientes.length > 0 && <p className="panel-sin-curso">Sin subidas en curso</p>}
+      {filas.length === 0 && recientes.length > 0 && <p className="panel-sin-curso">{t('Sin subidas en curso')}</p>}
       {visibles.map(({ job, yendose }) => <FilaSubida key={job.id} job={job} yendose={yendose} onOpen={onOpen} />)}
       {ocultas.length > 0 && (
         <p className="panel-en-curso-mas">
           {textoOcultas(ocultas)}
           {' · '}
-          <HoverTitle as="span" className="hover-link" href="/uploads" onClick={onVerTodas} tip="Abrir Subidas">Ver todas las subidas</HoverTitle>
+          <HoverTitle as="span" className="hover-link" href="/uploads" onClick={onVerTodas} tip={t('Abrir Subidas')}>{t('Ver todas las subidas')}</HoverTitle>
         </p>
       )}
       {recientes.length > 0 && (
         <>
-          <h3 className="upload-panel-group panel-recientes-titulo" id={idRecientes}>Recientes</h3>
+          <h3 className="upload-panel-group panel-recientes-titulo" id={idRecientes}>{t('Recientes')}</h3>
           <ul className="panel-lista" aria-labelledby={idRecientes}>
             {recientes.map(job => <li key={job.id}><FilaSubida job={job} onOpen={onOpen} /></li>)}
           </ul>
@@ -154,7 +155,7 @@ export function CarrilEnCurso({ filas, recientes, onOpen, onVerTodas }: {
       {/* Con la línea «+N en cola» ya hay un enlace a Subidas: no se repite al pie. */}
       {ocultas.length === 0 && (
         <div className="panel-pie">
-          <HoverTitle as="span" className="hover-link" href="/uploads" onClick={onVerTodas} tip="Abrir Subidas">Ver todas las subidas</HoverTitle>
+          <HoverTitle as="span" className="hover-link" href="/uploads" onClick={onVerTodas} tip={t('Abrir Subidas')}>{t('Ver todas las subidas')}</HoverTitle>
         </div>
       )}
     </Carril>

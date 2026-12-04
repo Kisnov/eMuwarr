@@ -26,14 +26,16 @@ import './styles/paginas.css'
 import { App } from './App'
 import { LimiteDeErrores } from './components/LimiteDeErrores'
 import { iniciarEscaladoUi } from './utils/uiScale'
+import { language, t } from './i18n'
 
 // Antes del primer render: así el primer pintado ya sale al tamaño bueno, sin
 // el salto de ver la interfaz a escala 1 y encogerse un instante después.
 iniciarEscaladoUi()
+document.documentElement.lang = language()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <LimiteDeErrores donde="la aplicación">
+    <LimiteDeErrores donde={t('la aplicación')}>
       <App />
     </LimiteDeErrores>
   </StrictMode>,

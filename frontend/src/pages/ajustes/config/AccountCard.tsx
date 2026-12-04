@@ -5,6 +5,7 @@ import { IconoUsuario } from '../../../components/Iconos'
 import { useSettingsMessageAdapter } from '../mensajes'
 import { Campo } from '../Campo'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
+import { t } from '../../../i18n'
 
 // Self-contained: its own "Guardar" instead of joining ConfigTab's shared
 // save button — changing credentials always needs the current password
@@ -32,8 +33,8 @@ export function AccountCard() {
   async function handleSave() {
     setMsg(null)
     setErrorClave(null)
-    if (!currentPassword) { setErrorClave('Introduce tu contraseña actual para confirmar el cambio.'); return }
-    if (!dirty) { setMsg({ ok: false, text: 'No hay ningún cambio que guardar.' }); return }
+    if (!currentPassword) { setErrorClave(t('Introduce tu contraseña actual para confirmar el cambio.')); return }
+    if (!dirty) { setMsg({ ok: false, text: t('No hay ningún cambio que guardar.') }); return }
     setSaving(true)
     try {
       const resp = await changeCredentials({
@@ -45,7 +46,7 @@ export function AccountCard() {
       setNewUsername('')
       setNewPassword('')
       setCurrentPassword('')
-      setMsg({ ok: true, text: '✓ Credenciales actualizadas correctamente.' })
+      setMsg({ ok: true, text: t('✓ Credenciales actualizadas correctamente.') })
     } catch (e: unknown) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) })
     } finally {
@@ -57,32 +58,32 @@ export function AccountCard() {
     <div className="placeholder-card">
       <CabeceraTarjeta
         icono={<IconoUsuario size={18} />}
-        titulo="Cuenta"
-        descripcion="Cambia el usuario y/o la contraseña con la que inicias sesión en esta aplicación."
+        titulo={t('Cuenta')}
+        descripcion={t('Cambia el usuario y/o la contraseña con la que inicias sesión en esta aplicación.')}
       />
       <Campo
-        etiqueta="Usuario actual"
+        etiqueta={t('Usuario actual')}
         ayuda={errorUsuario ? (
           <>
-            No se pudo leer el usuario actual.{' '}
-            <button type="button" className="btn btn-secondary btn-sm" onClick={cargarUsuario}>Reintentar</button>
+            {t('No se pudo leer el usuario actual.')}{' '}
+            <button type="button" className="btn btn-secondary btn-sm" onClick={cargarUsuario}>{t('Reintentar')}</button>
           </>
         ) : undefined}
       >
         {c => <input {...c} className="form-input" value={username || (errorUsuario ? '' : '…')} disabled />}
       </Campo>
-      <Campo etiqueta="Nuevo usuario" nota="dejar vacío para no cambiarlo">
+      <Campo etiqueta={t('Nuevo usuario')} nota={t('dejar vacío para no cambiarlo')}>
         {c => <input {...c} className="form-input" value={newUsername} onChange={e => setNewUsername(e.target.value)} autoComplete="off" />}
       </Campo>
-      <Campo etiqueta="Nueva contraseña" nota="dejar vacío para no cambiarla">
-        {c => <input {...c} type="password" className="form-input" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="Nueva contraseña" autoComplete="new-password" />}
+      <Campo etiqueta={t('Nueva contraseña')} nota={t('dejar vacío para no cambiarla')}>
+        {c => <input {...c} type="password" className="form-input" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder={t('Nueva contraseña')} autoComplete="new-password" />}
       </Campo>
-      <Campo etiqueta="Contraseña actual" nota="obligatoria para confirmar" error={errorClave}>
-        {c => <input {...c} type="password" className="form-input" value={currentPassword} onChange={e => { setCurrentPassword(e.target.value); setErrorClave(null) }} placeholder="Tu contraseña actual" autoComplete="current-password" />}
+      <Campo etiqueta={t('Contraseña actual')} nota={t('obligatoria para confirmar')} error={errorClave}>
+        {c => <input {...c} type="password" className="form-input" value={currentPassword} onChange={e => { setCurrentPassword(e.target.value); setErrorClave(null) }} placeholder={t('Tu contraseña actual')} autoComplete="current-password" />}
       </Campo>
       <div className="aj-acciones">
         <button className="btn btn-primary btn-sm" type="button" onClick={handleSave} disabled={saving || !dirty}>
-          {saving ? 'Guardando…' : 'Guardar cambios'}
+          {saving ? t('Guardando…') : t('Guardar cambios')}
         </button>
       </div>
     </div>

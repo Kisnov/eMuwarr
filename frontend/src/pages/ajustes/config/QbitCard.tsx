@@ -3,6 +3,7 @@ import { testQbitConnection } from '../../../api/integrationTests'
 import { usePrueba } from '../../../hooks/usePrueba'
 import { ServiceIcon } from '../../../components/ServiceIcon'
 import { useTooltip } from '../../../components/Tooltip'
+import { t, tj } from '../../../i18n'
 import { Campo, ResultadoPrueba } from '../Campo'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
 import type { ConfigForm } from './useConfigForm'
@@ -13,7 +14,7 @@ export function QbitCard({ form }: { form: ConfigForm }) {
   const prueba = usePrueba(
     JSON.stringify([qbitUrl.trim(), qbitUser.trim(), qbitPass.trim(), quitarQbitPass, quitarQui, qbitQui.trim()]), 'qbittorrent')
   const [showQbitUser, setShowQbitUser] = useState(false)
-  const qbitUserEyeTip = useTooltip(showQbitUser ? 'Ocultar usuario' : 'Mostrar usuario')
+  const qbitUserEyeTip = useTooltip(showQbitUser ? t('Ocultar usuario') : t('Mostrar usuario'))
 
   function handleTestQbit() {
     return prueba.probar(() => testQbitConnection({
@@ -30,21 +31,21 @@ export function QbitCard({ form }: { form: ConfigForm }) {
         icono={<ServiceIcon type="qbittorrent" size={18} />}
         titulo="qBittorrent"
       />
-      <Campo etiqueta="URL del WebUI" error={errores.qbitUrl}>
+      <Campo etiqueta={t('URL del WebUI')} error={errores.qbitUrl}>
         {c => <input {...c} className="form-input" value={qbitUrl} onChange={e => setQbitUrl(e.target.value)} onBlur={() => marcarTocado('qbitUrl')} placeholder="http://127.0.0.1" inputMode="url" autoComplete="off" spellCheck={false} />}
       </Campo>
       <Campo
-        etiqueta="URL pública del WebUI"
-        nota="opcional"
-        ayuda="Cómo abres qBittorrent en tu navegador, si no es la URL de arriba (puede ser el nombre de un contenedor). Activa «Abrir en qBittorrent» en las subidas completadas."
+        etiqueta={t('URL pública del WebUI')}
+        nota={t('opcional')}
+        ayuda={t('Cómo abres qBittorrent en tu navegador, si no es la URL de arriba (puede ser el nombre de un contenedor). Activa «Abrir en qBittorrent» en las subidas completadas.')}
         error={errores.qbitPublicUrl}
       >
-        {c => <input {...c} className="form-input" value={qbitPublicUrl} onChange={e => setQbitPublicUrl(e.target.value)} onBlur={() => marcarTocado('qbitPublicUrl')} placeholder="https://qbittorrent.midominio.es" inputMode="url" autoComplete="off" spellCheck={false} />}
+        {c => <input {...c} className="form-input" value={qbitPublicUrl} onChange={e => setQbitPublicUrl(e.target.value)} onBlur={() => marcarTocado('qbitPublicUrl')} placeholder={t('https://qbittorrent.midominio.es')} inputMode="url" autoComplete="off" spellCheck={false} />}
       </Campo>
-      <Campo etiqueta="Tag">
-        {c => <input {...c} className="form-input" value={qbitTag} onChange={e => setQbitTag(e.target.value)} placeholder="Subidas" autoComplete="off" />}
+      <Campo etiqueta={t('Tag')}>
+        {c => <input {...c} className="form-input" value={qbitTag} onChange={e => setQbitTag(e.target.value)} placeholder={t('Subidas')} autoComplete="off" />}
       </Campo>
-      <Campo etiqueta="Usuario">
+      <Campo etiqueta={t('Usuario')}>
         {c => (
           <div className="aj-con-ojo">
             <input
@@ -59,7 +60,7 @@ export function QbitCard({ form }: { form: ConfigForm }) {
             <button
               type="button"
               onClick={() => setShowQbitUser(s => !s)}
-              aria-label={showQbitUser ? 'Ocultar usuario' : 'Mostrar usuario'}
+              aria-label={showQbitUser ? t('Ocultar usuario') : t('Mostrar usuario')}
               aria-pressed={showQbitUser}
               className="aj-ojo"
               {...qbitUserEyeTip.triggerProps}
@@ -80,21 +81,21 @@ export function QbitCard({ form }: { form: ConfigForm }) {
           </div>
         )}
       </Campo>
-      <Campo etiqueta="Contraseña" nota="dejar vacío para mantener la actual">
+      <Campo etiqueta={t('Contraseña')} nota={t('dejar vacío para mantener la actual')}>
         {c => (
           <>
-            <input {...c} type="password" className="form-input" value={qbitPass} onChange={e => { setQbitPass(e.target.value); setQuitarQbitPass(false) }} placeholder={quitarQbitPass ? 'Se quitará al guardar' : settings?.qbit_password_configured ? '••••••••' : 'Contraseña del WebUI'} autoComplete="new-password" />
+            <input {...c} type="password" className="form-input" value={qbitPass} onChange={e => { setQbitPass(e.target.value); setQuitarQbitPass(false) }} placeholder={quitarQbitPass ? t('Se quitará al guardar') : settings?.qbit_password_configured ? '••••••••' : t('Contraseña del WebUI')} autoComplete="new-password" />
             {settings?.qbit_password_configured && !qbitPass && (
               <button type="button" className="btn btn-secondary btn-sm aj-self-start" onClick={() => setQuitarQbitPass(q => !q)}>
-                {quitarQbitPass ? 'No quitarla' : 'Quitar la contraseña'}
+                {quitarQbitPass ? t('No quitarla') : t('Quitar la contraseña')}
               </button>
             )}
           </>
         )}
       </Campo>
       <Campo
-        etiqueta={<>Proxy de <a href="https://getqui.com/docs/features/reverse-proxy" target="_blank" rel="noreferrer">qui</a></>}
-        nota="opcional; con él no hacen falta usuario ni contraseña"
+        etiqueta={tj('Proxy de {qui}', { qui: <a href="https://getqui.com/docs/features/reverse-proxy" target="_blank" rel="noreferrer">qui</a> })}
+        nota={t('opcional; con él no hacen falta usuario ni contraseña')}
         error={errores.qbitQui}
       >
         {c => (
@@ -106,12 +107,12 @@ export function QbitCard({ form }: { form: ConfigForm }) {
               value={qbitQui}
               onChange={e => { setQbitQui(e.target.value); setQuitarQui(false) }}
               onBlur={() => marcarTocado('qbitQui')}
-              placeholder={quitarQui ? 'Se quitará al guardar' : settings?.qbit_qui_configured ? '••••••••' : 'http://qui:7476/proxy/<clave>'}
+              placeholder={quitarQui ? t('Se quitará al guardar') : settings?.qbit_qui_configured ? '••••••••' : t('http://qui:7476/proxy/<clave>')}
               autoComplete="off"
             />
             {settings?.qbit_qui_configured && !qbitQui && (
               <button type="button" className="btn btn-secondary btn-sm aj-self-start" onClick={() => setQuitarQui(q => !q)}>
-                {quitarQui ? 'No quitarlo' : 'Quitar el proxy de qui'}
+                {quitarQui ? t('No quitarlo') : t('Quitar el proxy de qui')}
               </button>
             )}
           </>
@@ -119,7 +120,7 @@ export function QbitCard({ form }: { form: ConfigForm }) {
       </Campo>
       <div className="aj-acciones">
         <button className="btn btn-secondary btn-sm" onClick={handleTestQbit} disabled={prueba.probando} type="button">
-          {prueba.probando ? 'Probando…' : 'Probar conexión'}
+          {prueba.probando ? t('Probando…') : t('Probar conexión')}
         </button>
         <ResultadoPrueba resultado={prueba.resultado} />
       </div>

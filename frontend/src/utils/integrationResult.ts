@@ -1,4 +1,5 @@
 import type { IntegrationTestResult } from '../api/integrationTests'
+import { t } from '../i18n'
 
 // Single source of truth for turning a "Probar conexión" result into a
 // label (its colour now comes from ResultadoPrueba's classes). Used to live duplicated (and drifting — e.g. only some
@@ -6,15 +7,15 @@ import type { IntegrationTestResult } from '../api/integrationTests'
 // InstancesPage; now shared so every "Probar conexión" button in the app
 // reads the same status the same way.
 const STATUS_LABELS: Record<string, string> = {
-  not_configured: '⚠ Sin configurar',
-  invalid_key: '✗ API key inválida',
-  invalid_kind: '✗ Tipo inválido',
-  invalid_url: '✗ URL inválida',
-  timeout: '✗ Timeout',
-  not_found: '✗ No encontrado',
-  connection_error: '✗ Error de conexión',
-  rate_limited: '⏳ Demasiadas pruebas',
-  unexpected_error: '✗ Error inesperado',
+  not_configured: t('⚠ Sin configurar'),
+  invalid_key: t('✗ API key inválida'),
+  invalid_kind: t('✗ Tipo inválido'),
+  invalid_url: t('✗ URL inválida'),
+  timeout: t('✗ Timeout'),
+  not_found: t('✗ No encontrado'),
+  connection_error: t('✗ Error de conexión'),
+  rate_limited: t('⏳ Demasiadas pruebas'),
+  unexpected_error: t('✗ Error inesperado'),
 }
 
 export function testResultLabel(result: IntegrationTestResult): string {
@@ -23,7 +24,7 @@ export function testResultLabel(result: IntegrationTestResult): string {
   if (result.ok) {
     const version = result.details?.version
     const username = result.details?.username
-    let label = '✓ Conectado'
+    let label = t('✓ Conectado')
     if (version) label += ` (v${version})`
     if (username) label += ` — ${username}`
     return label

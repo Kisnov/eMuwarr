@@ -1,6 +1,7 @@
 import { useRef, useLayoutEffect, useState } from 'react'
 import { useTooltip } from './Tooltip'
 import { medir } from '../utils/uiScale'
+import { t } from '../i18n'
 
 // Binary-searches the LARGEST font size in [min,max] that makes `el`'s own
 // text content fit on one line within `el`'s current width — mutates
@@ -224,9 +225,9 @@ function SizeControls({ value, auto, onChange }: {
   auto: number
   onChange: (updater: (s: number | null) => number | null) => void
 }) {
-  const decTip = useTooltip('Reducir tamaño de letra')
-  const incTip = useTooltip('Aumentar tamaño de letra')
-  const resetTip = useTooltip('Volver al ajuste automático')
+  const decTip = useTooltip(t('Reducir tamaño de letra'))
+  const incTip = useTooltip(t('Aumentar tamaño de letra'))
+  const resetTip = useTooltip(t('Volver al ajuste automático'))
   return (
     <div className="menores-fit-controles">
       <button
@@ -245,7 +246,7 @@ function SizeControls({ value, auto, onChange }: {
         <button type="button" onClick={() => onChange(() => null)} style={debugBtnStyle} {...resetTip.triggerProps}>↺{resetTip.tooltipNode}</button>
       )}
       <span className="menores-fit-valor">
-        {value != null ? `${value}px (manual)` : `${auto.toFixed(1)}px (auto)`}
+        {value != null ? t('{size}px (manual)', { size: value }) : t('{size}px (auto)', { size: auto.toFixed(1) })}
       </span>
     </div>
   )

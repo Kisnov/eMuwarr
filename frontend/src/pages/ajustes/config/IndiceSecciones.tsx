@@ -1,3 +1,5 @@
+import { t } from '../../../i18n'
+
 export interface EntradaIndice { id: string; titulo: string }
 
 // Salto a cada tarjeta de Configuración, con un buscador que filtra las tarjetas.
@@ -15,11 +17,11 @@ export function IndiceSecciones({ entradas, activa, consulta, onConsulta, onSalt
         className="form-input aj-indice__buscar"
         value={consulta}
         onChange={e => onConsulta(e.target.value)}
-        placeholder="Buscar ajuste"
-        aria-label="Buscar en Configuración"
+        placeholder={t('Buscar ajuste')}
+        aria-label={t('Buscar en Configuración')}
         autoComplete="off"
       />
-      <nav aria-label="Secciones de Configuración">
+      <nav aria-label={t('Secciones de Configuración')}>
         <ul className="aj-indice__lista">
           {entradas.map(e => (
             <li key={e.id}>

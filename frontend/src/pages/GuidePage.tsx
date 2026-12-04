@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CheckStatusIcon } from '../components/DetailCard'
 import { desplazarAlContenedor } from '../utils/desplazar'
+import { t, tj } from '../i18n'
 
 function Mono({ children }: { children: React.ReactNode }) {
   return (
@@ -23,55 +24,55 @@ function Mono({ children }: { children: React.ReactNode }) {
 // media_info_service.py.
 const FIELD_SOURCES: { field: string; example: string; source: string }[] = [
   {
-    field: 'Título',
+    field: t('Título'),
     example: 'La trama fenicia',
-    source: 'Radarr/Sonarr (título original) → siempre se traduce al español vía TMDb (idioma configurado, por defecto es-ES). Para series/temporadas/episodios, el título es el de la SERIE (no el de la temporada). Si falla TMDb (sin API key o sin tmdb_id), se usa el título de Radarr/Sonarr tal cual.',
+    source: t('Radarr/Sonarr (título original) → siempre se traduce al español vía TMDb (idioma configurado, por defecto es-ES). Para series/temporadas/episodios, el título es el de la SERIE (no el de la temporada). Si falla TMDb (sin API key o sin tmdb_id), se usa el título de Radarr/Sonarr tal cual.'),
   },
-  { field: 'Año', example: '2025', source: 'Directo de Radarr/Sonarr' },
+  { field: t('Año'), example: '2025', source: t('Directo de Radarr/Sonarr') },
   {
-    field: 'Temporada/Episodio (SxxExx)',
+    field: t('Temporada/Episodio (SxxExx)'),
     example: 'S01E01',
-    source: 'Números de temporada/episodio de Sonarr, formateados como SxxExx. Solo aparece para series/temporadas/episodios.',
+    source: t('Números de temporada/episodio de Sonarr, formateados como SxxExx. Solo aparece para series/temporadas/episodios.'),
   },
   {
-    field: 'Resolución',
+    field: t('Resolución'),
     example: '2160p 4K UHD',
-    source: 'Resolución real del fichero según MediaInfo, normalizada a la nomenclatura eMuwarez (ver tabla técnica abajo). Si no se puede leer, el perfil de calidad de Radarr/Sonarr ("quality.name").',
+    source: t('Resolución real del fichero según MediaInfo, normalizada a la nomenclatura eMuwarez (ver tabla técnica abajo). Si no se puede leer, el perfil de calidad de Radarr/Sonarr ("quality.name").'),
   },
   {
-    field: 'Proveedor',
+    field: t('Proveedor'),
     example: 'AMZN',
-    source: 'Solo se busca cuando el Source es WEB-DL. 1º se busca el código en el propio nombre del archivo (AMZN, MA, DSNP, HMAX…). Si no aparece, en el asistente de subida se consulta TMDb (proveedores de streaming disponibles en tu región) y se elige según tu orden de prioridad configurado. Opcional: si no se encuentra por ningún lado, se omite.',
+    source: t('Solo se busca cuando el Source es WEB-DL. 1º se busca el código en el propio nombre del archivo (AMZN, MA, DSNP, HMAX…). Si no aparece, en el asistente de subida se consulta TMDb (proveedores de streaming disponibles en tu región) y se elige según tu orden de prioridad configurado. Opcional: si no se encuentra por ningún lado, se omite.'),
   },
   {
     field: 'Source',
     example: 'WEB-DL',
-    source: 'Perfil de calidad de Radarr/Sonarr. Si falta o no es válido, el asistente de subida lo estima leyendo el archivo real con la Internal Source Tool (MediaInfo + FFprobe + MKVToolNix); se avisa cuando el valor viene estimado.',
+    source: t('Perfil de calidad de Radarr/Sonarr. Si falta o no es válido, el asistente de subida lo estima leyendo el archivo real con la Internal Source Tool (MediaInfo + FFprobe + MKVToolNix); se avisa cuando el valor viene estimado.'),
   },
   {
     field: 'DV / HDR',
     example: 'DV HDR',
-    source: 'MediaInfo del archivo real (campos HDR_Format / Format_Profile) cuando el archivo es accesible; si no, el dato que ya trae Radarr/Sonarr de su propio análisis.',
+    source: t('MediaInfo del archivo real (campos HDR_Format / Format_Profile) cuando el archivo es accesible; si no, el dato que ya trae Radarr/Sonarr de su propio análisis.'),
   },
   {
-    field: 'Códec de vídeo',
+    field: t('Códec de vídeo'),
     example: 'HEVC',
-    source: 'MediaInfo del archivo real (distingue AVC/HEVC del genérico H264/H265 frente a x264/x265 del encoder) cuando el archivo es accesible; si no, el códec que ya trae Radarr/Sonarr.',
+    source: t('MediaInfo del archivo real (distingue AVC/HEVC del genérico H264/H265 frente a x264/x265 del encoder) cuando el archivo es accesible; si no, el códec que ya trae Radarr/Sonarr.'),
   },
   {
-    field: 'Audio (idioma + códec + canales)',
+    field: t('Audio (idioma + códec + canales)'),
     example: 'ESP DD+ Atmos 5.1',
-    source: 'MediaInfo del archivo real, pista a pista (idioma, códec y canales de cada pista de audio); aplica las reglas DUAL/MULTI/ESP-ENG según cuántos idiomas haya. Si el archivo no es accesible, se usa el resumen agregado que ya trae Radarr/Sonarr (sin distinguir pistas).',
+    source: t('MediaInfo del archivo real, pista a pista (idioma, códec y canales de cada pista de audio); aplica las reglas DUAL/MULTI/ESP-ENG según cuántos idiomas haya. Si el archivo no es accesible, se usa el resumen agregado que ya trae Radarr/Sonarr (sin distinguir pistas).'),
   },
   {
-    field: 'Subtítulos (SUBS)',
+    field: t('Subtítulos (SUBS)'),
     example: 'SUBS',
-    source: 'MediaInfo del archivo real: aparece "SUBS" si hay alguna pista de subtítulos, sin más lógica de idioma o cantidad.',
+    source: t('MediaInfo del archivo real: aparece "SUBS" si hay alguna pista de subtítulos, sin más lógica de idioma o cantidad.'),
   },
   {
-    field: 'Tag / Grupo',
+    field: t('Tag / Grupo'),
     example: 'EMUWAREZ',
-    source: 'El grupo de release del archivo, el que Radarr/Sonarr leen del nombre (columna Grupo de Biblioteca). Si el archivo no tiene grupo, el tag de subida de Ajustes, y sin ninguno configurado, "EMUWAREZ". En un pack, el nombre lleva el grupo de más capítulos (sin Tag si lo que más hay son capítulos sin grupo) y cada capítulo el suyo; el que no tiene grupo va sin Tag. En el asistente se puede cambiar por cualquiera de los guardados o por «Sin Tag».',
+    source: t('El grupo de release del archivo, el que Radarr/Sonarr leen del nombre (columna Grupo de Biblioteca). Si el archivo no tiene grupo, el tag de subida de Ajustes, y sin ninguno configurado, "EMUWAREZ". En un pack, el nombre lleva el grupo de más capítulos (sin Tag si lo que más hay son capítulos sin grupo) y cada capítulo el suyo; el que no tiene grupo va sin Tag. En el asistente se puede cambiar por cualquiera de los guardados o por «Sin Tag».'),
   },
 ]
 
@@ -90,11 +91,11 @@ const SOURCE_ROWS: [string, string][] = [
   ['Full DVD', 'FDVD'],
   ['BD Remux', 'BDRemux'],
   ['BD Rip', 'BluRay'],
-  ['Micro HD', 'MHD o BluRay'],
+  ['Micro HD', t('MHD o BluRay')],
   ['Web DL', 'WEB-DL'],
   ['Web Rip', 'WEBRIP'],
   ['HDTV', 'HDTV'],
-  ['DVD', 'SD (si no se sabe el formato del vídeo, se omite)'],
+  ['DVD', t('SD (si no se sabe el formato del vídeo, se omite)')],
 ]
 
 const VIDEO_CODEC_ROWS: [string, string][] = [
@@ -117,18 +118,18 @@ const HDR_ROWS: [string, string][] = [
 ]
 
 const LANGUAGE_ROWS: [string, string][] = [
-  ['Castellano', 'ESP'],
-  ['Latino', 'LAT'],
-  ['Inglés', 'ENG'],
-  ['Francés', 'FRA'],
-  ['Alemán', 'GER'],
-  ['Japonés', 'JPN'],
-  ['Coreano', 'KOR'],
-  ['Solo V.O.', 'V.O. ENG'],
-  ['V.O. sin doblaje ESP pero con subs ESP', 'VOSE ENG'],
-  ['V.O. ENG + ESP con códecs iguales', 'DUAL'],
-  ['2 o 3 idiomas (ej. ESP+ITA)', 'ESP-ITA'],
-  ['4 idiomas o más', 'MULTI'],
+  [t('Castellano'), 'ESP'],
+  [t('Latino'), 'LAT'],
+  [t('Inglés'), 'ENG'],
+  [t('Francés'), 'FRA'],
+  [t('Alemán'), 'GER'],
+  [t('Japonés'), 'JPN'],
+  [t('Coreano'), 'KOR'],
+  [t('Solo V.O.'), 'V.O. ENG'],
+  [t('V.O. sin doblaje ESP pero con subs ESP'), 'VOSE ENG'],
+  [t('V.O. ENG + ESP con códecs iguales'), 'DUAL'],
+  [t('2 o 3 idiomas (ej. ESP+ITA)'), 'ESP-ITA'],
+  [t('4 idiomas o más'), 'MULTI'],
 ]
 
 const AUDIO_CODEC_ROWS: [string, string][] = [
@@ -159,32 +160,32 @@ const AUDIO_CODEC_ROWS: [string, string][] = [
 // copia es inevitable, pero si tocas una TIENES que tocar la otra: esta tabla
 // documenta lo que hace aquella, y una guía que miente es peor que ninguna.
 const AUDIO_QUALITY_ROWS: [string, string][] = [
-  ['PCM', 'Sin comprimir'],
-  ['MLP', 'Sin pérdida'],
-  ['TrueHD', 'Sin pérdida'],
-  ['DTS-HD MA', 'Sin pérdida'],
-  ['FLAC', 'Sin pérdida'],
-  ['ALAC', 'Sin pérdida'],
-  ['DTS:X', 'Objetos, con pérdida'],
-  ['DTS-HD HRA', 'Alta resolución, con pérdida'],
-  ['DD+', 'Con pérdida'],
-  ['DTS', 'Con pérdida'],
-  ['DD', 'Con pérdida'],
-  ['AAC LC / AAC HE / AAC LD / AAC', 'Con pérdida'],
-  ['OPUS', 'Con pérdida'],
-  ['MP3', 'Con pérdida'],
+  ['PCM', t('Sin comprimir')],
+  ['MLP', t('Sin pérdida')],
+  ['TrueHD', t('Sin pérdida')],
+  ['DTS-HD MA', t('Sin pérdida')],
+  ['FLAC', t('Sin pérdida')],
+  ['ALAC', t('Sin pérdida')],
+  ['DTS:X', t('Objetos, con pérdida')],
+  ['DTS-HD HRA', t('Alta resolución, con pérdida')],
+  ['DD+', t('Con pérdida')],
+  ['DTS', t('Con pérdida')],
+  ['DD', t('Con pérdida')],
+  ['AAC LC / AAC HE / AAC LD / AAC', t('Con pérdida')],
+  ['OPUS', t('Con pérdida')],
+  ['MP3', t('Con pérdida')],
 ]
 
 const CHANNEL_ROWS: [string, string][] = [
-  ['Mudo', 'Mudo'],
-  ['Un canal', 'Mono'],
-  ['Dos canales', '2.0'],
-  ['Tres canales', '3.0'],
-  ['Cuatro canales', '3.1'],
-  ['Cinco canales', '5.0'],
-  ['Seis canales', '5.1'],
-  ['Siete canales', '6.1'],
-  ['Ocho canales', '7.1'],
+  [t('Mudo'), 'Mudo'],
+  [t('Un canal'), 'Mono'],
+  [t('Dos canales'), '2.0'],
+  [t('Tres canales'), '3.0'],
+  [t('Cuatro canales'), '3.1'],
+  [t('Cinco canales'), '5.0'],
+  [t('Seis canales'), '5.1'],
+  [t('Siete canales'), '6.1'],
+  [t('Ocho canales'), '7.1'],
 ]
 
 const EXAMPLES = [
@@ -217,15 +218,15 @@ function FormulaContent() {
   return (
     <>
       <p className="guia-texto guia-texto-inicio">
-        Cada elemento se identifica entre corchetes, que se omiten en el nombre real del fichero y en el título del aporte.
-        El proveedor (cuando se conoce) va entre la resolución y el source.
+        {t('Cada elemento se identifica entre corchetes, que se omiten en el nombre real del fichero y en el título del aporte. El proveedor (cuando se conoce) va entre la resolución y el source.')}
       </p>
       <Mono>
-{`[Título] [Año] [Resolución] [Proveedor] [Source] [DV/HDR] [Códec vídeo] [Audio: idioma+códec+canales] [SUBS] - [Grupo/Uploader]`}
+{t('[Título] [Año] [Resolución] [Proveedor] [Source] [DV/HDR] [Códec vídeo] [Audio: idioma+códec+canales] [SUBS] - [Grupo/Uploader]')}
       </Mono>
       <p className="guia-texto guia-texto-tras-bloque">
-        Para series de TV, la temporada/episodio (<code>S01</code> o <code>S01E03</code>) se añade justo antes del año.
-        Para el nombre del archivo <code>.mkv</code> se usa el mismo esquema cambiando los espacios por puntos.
+        {tj('Para series de TV, la temporada/episodio ({s01} o {s01e03}) se añade justo antes del año. Para el nombre del archivo {mkv} se usa el mismo esquema cambiando los espacios por puntos.', {
+          s01: <code>S01</code>, s01e03: <code>S01E03</code>, mkv: <code>.mkv</code>,
+        })}
       </p>
     </>
   )
@@ -235,7 +236,7 @@ function FieldSourcesContent() {
   return (
     <div className="guia-desborde-x">
       <table className="data-table guia-tabla">
-        <thead><tr><th>Campo</th><th>Ejemplo</th><th>De dónde lo obtiene la aplicación</th></tr></thead>
+        <thead><tr><th>{t('Campo')}</th><th>{t('Ejemplo')}</th><th>{t('De dónde lo obtiene la aplicación')}</th></tr></thead>
         <tbody>
           {FIELD_SOURCES.map(f => (
             <tr key={f.field}>
@@ -254,64 +255,63 @@ function TechSpecsContent() {
   return (
     <>
       <p className="guia-texto guia-texto-inicio">
-        Tablas oficiales del tracker. La aplicación aplica estas mismas equivalencias al leer MediaInfo del archivo real
-        (o el dato de Radarr/Sonarr cuando el archivo no es accesible).
+        {t('Tablas oficiales del tracker. La aplicación aplica estas mismas equivalencias al leer MediaInfo del archivo real (o el dato de Radarr/Sonarr cuando el archivo no es accesible).')}
       </p>
 
-      <h3 className="guia-subtitulo">Resolución</h3>
-      <TwoColTable head={['MediaInfo', 'Nombre']} rows={RESOLUTION_ROWS} />
+      <h3 className="guia-subtitulo">{t('Resolución')}</h3>
+      <TwoColTable head={['MediaInfo', t('Nombre')]} rows={RESOLUTION_ROWS} />
 
-      <h3 className="guia-subtitulo">Formato (Source)</h3>
-      <TwoColTable head={['MediaInfo', 'Nombre']} rows={SOURCE_ROWS} />
+      <h3 className="guia-subtitulo">{t('Formato (Source)')}</h3>
+      <TwoColTable head={['MediaInfo', t('Nombre')]} rows={SOURCE_ROWS} />
 
-      <h3 className="guia-subtitulo">Códec de vídeo</h3>
+      <h3 className="guia-subtitulo">{t('Códec de vídeo')}</h3>
       <p className="guia-nota">
-        Ojo: H264→AVC y x264→x264 son distintos (códec genérico vs. encoder concreto). Igual con H265→HEVC vs. x265→x265.
+        {t('Ojo: H264→AVC y x264→x264 son distintos (códec genérico vs. encoder concreto). Igual con H265→HEVC vs. x265→x265.')}
       </p>
-      <TwoColTable head={['MediaInfo', 'Nombre']} rows={VIDEO_CODEC_ROWS} />
+      <TwoColTable head={['MediaInfo', t('Nombre')]} rows={VIDEO_CODEC_ROWS} />
 
-      <h3 className="guia-subtitulo">Dolby Vision / HDR</h3>
-      <p className="guia-nota">Se coloca delante del códec de vídeo.</p>
-      <TwoColTable head={['MediaInfo', 'Nombre']} rows={HDR_ROWS} />
+      <h3 className="guia-subtitulo">{t('Dolby Vision / HDR')}</h3>
+      <p className="guia-nota">{t('Se coloca delante del códec de vídeo.')}</p>
+      <TwoColTable head={['MediaInfo', t('Nombre')]} rows={HDR_ROWS} />
 
-      <h3 className="guia-subtitulo">Idioma de audio</h3>
-      <p className="guia-nota">Las pistas de comentarios y de audiodescripción no salen en el nombre.</p>
-      <TwoColTable head={['MediaInfo', 'Nombre']} rows={LANGUAGE_ROWS} />
+      <h3 className="guia-subtitulo">{t('Idioma de audio')}</h3>
+      <p className="guia-nota">{t('Las pistas de comentarios y de audiodescripción no salen en el nombre.')}</p>
+      <TwoColTable head={['MediaInfo', t('Nombre')]} rows={LANGUAGE_ROWS} />
 
-      <h3 className="guia-subtitulo">Códec de audio</h3>
-      <TwoColTable head={['MediaInfo', 'Nombre']} rows={AUDIO_CODEC_ROWS} />
+      <h3 className="guia-subtitulo">{t('Códec de audio')}</h3>
+      <TwoColTable head={['MediaInfo', t('Nombre')]} rows={AUDIO_CODEC_ROWS} />
 
-      <h3 className="guia-subtitulo">Prioridad de audio</h3>
+      <h3 className="guia-subtitulo">{t('Prioridad de audio')}</h3>
       <p className="guia-nota">
-        Cuando un mismo idioma viene en varias pistas, el nombre se queda con una sola: la de mejor calidad.
-        El nombre dice qué vas a oír, no cuántas pistas trae el archivo. La ficha técnica sí las sigue
-        mostrando todas.
+        {t('Cuando un mismo idioma viene en varias pistas, el nombre se queda con una sola: la de mejor calidad. El nombre dice qué vas a oír, no cuántas pistas trae el archivo. La ficha técnica sí las sigue mostrando todas.')}
       </p>
-      <TwoColTable head={['Códec', 'Tipo']} rows={AUDIO_QUALITY_ROWS} />
+      <TwoColTable head={[t('Códec'), t('Tipo')]} rows={AUDIO_QUALITY_ROWS} />
       <div className="guia-ejemplos-audio">
         <div>
-          Dos pistas japonesas, TrueHD y DD:
+          {t('Dos pistas japonesas, TrueHD y DD:')}
           <br /><Mono>JPN TrueHD 5.1 JPN DD 5.1</Mono> → <Mono>JPN TrueHD 5.1</Mono>
         </div>
         <div>
-          Mismo códec y distintos canales, gana el que más tiene:
+          {t('Mismo códec y distintos canales, gana el que más tiene:')}
           <br /><Mono>ESP DD 5.1 ESP DD 2.0</Mono> → <Mono>ESP DD 5.1</Mono>
         </div>
         <div>
-          Atmos desempata dentro del mismo códec, porque es una capa por encima y no un códec aparte:
+          {t('Atmos desempata dentro del mismo códec, porque es una capa por encima y no un códec aparte:')}
           <br /><Mono>ENG DD+ 5.1 ENG DD+ Atmos 5.1</Mono> → <Mono>ENG DD+ Atmos 5.1</Mono>
         </div>
         <div>
-          Idiomas distintos no se tocan, y si comparten códec y canales se juntan:
+          {t('Idiomas distintos no se tocan, y si comparten códec y canales se juntan:')}
           <br /><Mono>ESP TrueHD 5.1 CAT TrueHD 5.1</Mono> → <Mono>ESP-CAT TrueHD 5.1</Mono>
         </div>
       </div>
 
-      <h3 className="guia-subtitulo">Canales de audio</h3>
-      <TwoColTable head={['MediaInfo', 'Nombre']} rows={CHANNEL_ROWS} />
+      <h3 className="guia-subtitulo">{t('Canales de audio')}</h3>
+      <TwoColTable head={['MediaInfo', t('Nombre')]} rows={CHANNEL_ROWS} />
 
       <p className="guia-texto guia-texto-pie">
-        <strong>Subtítulos:</strong> cualquier pista de subtítulos, en cualquier idioma, se indica simplemente como <code>SUBS</code>.
+        {tj('{etiqueta} cualquier pista de subtítulos, en cualquier idioma, se indica simplemente como {subs}.', {
+          etiqueta: <strong>{t('Subtítulos:')}</strong>, subs: <code>SUBS</code>,
+        })}
       </p>
     </>
   )
@@ -328,11 +328,11 @@ function ExamplesContent() {
 function RulesContent() {
   return (
     <ul className="guia-lista guia-lista-reglas">
-      <li>El título siempre va en Castellano (o como se haya publicado oficialmente en España).</li>
-      <li>El proveedor nunca es obligatorio en WEB-DL: si no se sabe, se omite en vez de arriesgarse a poner uno incorrecto.</li>
-      <li>Los paréntesis y corchetes <code>( ) [ ] {'{'} {'}'}</code> se eliminan del nombre del archivo y del título interno del .mkv (el título del aporte/torrent sí los conserva).</li>
-      <li>No se usan caracteres que den problemas en el sistema de archivos: <code>: / ? *</code>, etc., y se sustituyen espacios por puntos en el nombre del fichero.</li>
-      <li>El grupo/uploader (lo que va tras el último guion) no afecta a si el resto del nombre es correcto o no.</li>
+      <li>{t('El título siempre va en Castellano (o como se haya publicado oficialmente en España).')}</li>
+      <li>{t('El proveedor nunca es obligatorio en WEB-DL: si no se sabe, se omite en vez de arriesgarse a poner uno incorrecto.')}</li>
+      <li>{tj('Los paréntesis y corchetes {signos} se eliminan del nombre del archivo y del título interno del .mkv (el título del aporte/torrent sí los conserva).', { signos: <code>( ) [ ] {'{'} {'}'}</code> })}</li>
+      <li>{tj('No se usan caracteres que den problemas en el sistema de archivos: {signos}, etc., y se sustituyen espacios por puntos en el nombre del fichero.', { signos: <code>: / ? *</code> })}</li>
+      <li>{t('El grupo/uploader (lo que va tras el último guion) no afecta a si el resto del nombre es correcto o no.')}</li>
     </ul>
   )
 }
@@ -344,9 +344,9 @@ function RulesContent() {
 type Verdict = 'ok' | 'blocked' | 'warn'
 
 const VERDICT_LABEL: Record<Verdict, string> = {
-  ok: 'Válida',
-  blocked: 'Bloqueada',
-  warn: 'No bloquea',
+  ok: t('Válida'),
+  blocked: t('Bloqueada'),
+  warn: t('No bloquea'),
 }
 
 // Same three colours and the same icon the pre-upload checks use
@@ -369,80 +369,61 @@ interface SpanishRow {
 
 const SPANISH_ROWS: SpanishRow[] = [
   {
-    kind: 'Temporada', audio: 'spa en todos', subs: 'ninguno', verdict: 'ok',
-    why: 'Está doblada, así que el audio ya cumple la condición él solo. Una temporada doblada no necesita ninguna pista de subtítulos, ni siquiera una.',
+    kind: t('Temporada'), audio: t('spa en todos'), subs: t('ninguno'), verdict: 'ok',
+    why: t('Está doblada, así que el audio ya cumple la condición él solo. Una temporada doblada no necesita ninguna pista de subtítulos, ni siquiera una.'),
   },
   {
-    kind: 'Temporada', audio: 'eng en todos', subs: 'cap. 1-4 spa / eng, cap. 5-8 spa', verdict: 'ok',
-    why: 'Como no está doblada, cada capítulo tiene que traer castellano en sus subtítulos, y los ocho lo traen. Que unos lleven además inglés y otros no da igual: los subtítulos no tienen que ser iguales entre capítulos.',
+    kind: t('Temporada'), audio: t('eng en todos'), subs: t('cap. 1-4 spa / eng, cap. 5-8 spa'), verdict: 'ok',
+    why: t('Como no está doblada, cada capítulo tiene que traer castellano en sus subtítulos, y los ocho lo traen. Que unos lleven además inglés y otros no da igual: los subtítulos no tienen que ser iguales entre capítulos.'),
   },
   {
-    kind: 'Temporada', audio: 'eng en todos', subs: 'todos spa salvo el cap. 6, con eng', verdict: 'blocked',
-    why: (
-      <>
-        El capítulo 6 no está doblado y tampoco trae subtítulos en castellano, así que incumple él
-        solo y tumba el pack entero. El aviso lo señala por número:{' '}
-        <em>«El capítulo 6 no tiene castellano ni en el audio (eng) ni en los subtítulos (eng)»</em>.
-        Arreglando ese capítulo, la temporada pasa.
-      </>
+    kind: t('Temporada'), audio: t('eng en todos'), subs: t('todos spa salvo el cap. 6, con eng'), verdict: 'blocked',
+    why: tj(
+      'El capítulo 6 no está doblado y tampoco trae subtítulos en castellano, así que incumple él solo y tumba el pack entero. El aviso lo señala por número: {aviso}. Arreglando ese capítulo, la temporada pasa.',
+      { aviso: <em>«El capítulo 6 no tiene castellano ni en el audio (eng) ni en los subtítulos (eng)»</em> },
     ),
   },
   {
-    kind: 'Temporada', audio: 'cap. 1 spa, cap. 2 eng', subs: 'todos spa', verdict: 'ok',
-    why: (
-      <>
-        Todos los capítulos tienen castellano, uno doblado y otro subtitulado, y eso basta. Que los
-        audios no coincidan ya <strong>no bloquea</strong>: los idiomas se suman en el nombre del
-        pack (<code>DUAL</code> aquí), porque el pack contiene los dos y anunciarlos los dos es
-        exacto.
-      </>
+    kind: t('Temporada'), audio: t('cap. 1 spa, cap. 2 eng'), subs: t('todos spa'), verdict: 'ok',
+    why: tj(
+      'Todos los capítulos tienen castellano, uno doblado y otro subtitulado, y eso basta. Que los audios no coincidan ya {nobloquea}: los idiomas se suman en el nombre del pack ({dual} aquí), porque el pack contiene los dos y anunciarlos los dos es exacto.',
+      { nobloquea: <strong>{t('no bloquea')}</strong>, dual: <code>DUAL</code> },
     ),
   },
   {
-    kind: 'Capítulo suelto', audio: 'eng', subs: 'spa', verdict: 'ok', verdictLabel: 'Válido',
-    why: 'No está doblado, pero trae subtítulos en castellano, que es exactamente la alternativa que acepta el tracker.',
+    kind: t('Capítulo suelto'), audio: 'eng', subs: 'spa', verdict: 'ok', verdictLabel: t('Válido'),
+    why: t('No está doblado, pero trae subtítulos en castellano, que es exactamente la alternativa que acepta el tracker.'),
   },
   {
-    kind: 'Capítulo suelto', audio: 'es-419', subs: 'sin detectar', verdict: 'blocked',
-    verdictLabel: 'Bloqueado',
-    why: (
-      <>
-        El audio es latino, que no cuenta como castellano, así que todo depende de los subtítulos. Y
-        ahí no hay dato: puede ser que el archivo <strong>no tenga</strong> pistas de subtítulos, o
-        que <strong>las tenga dañadas</strong> y MediaInfo no consiga leerlas, en cuyo caso el
-        archivo necesitaría una reparación (remux). Sin ese dato no se puede afirmar que cumpla,
-        aunque podría estar cumpliendo.
-      </>
+    kind: t('Capítulo suelto'), audio: 'es-419', subs: t('sin detectar'), verdict: 'blocked',
+    verdictLabel: t('Bloqueado'),
+    why: tj(
+      'El audio es latino, que no cuenta como castellano, así que todo depende de los subtítulos. Y ahí no hay dato: puede ser que el archivo {notenga} pistas de subtítulos, o que {danadas} y MediaInfo no consiga leerlas, en cuyo caso el archivo necesitaría una reparación (remux). Sin ese dato no se puede afirmar que cumpla, aunque podría estar cumpliendo.',
+      { notenga: <strong>{t('no tenga')}</strong>, danadas: <strong>{t('las tenga dañadas')}</strong> },
     ),
   },
   {
-    kind: 'Película', audio: 'spa / eng', subs: 'ninguno', verdict: 'ok',
-    why: 'Trae pista de audio en castellano, aunque también traiga inglés. Con que exista una basta, y entonces los subtítulos no se piden.',
+    kind: t('Película'), audio: 'spa / eng', subs: t('ninguno'), verdict: 'ok',
+    why: t('Trae pista de audio en castellano, aunque también traiga inglés. Con que exista una basta, y entonces los subtítulos no se piden.'),
   },
   {
-    kind: 'Película', audio: 'eng', subs: 'eng', verdict: 'blocked',
-    why: 'Ni doblada ni subtitulada al castellano: no cumple por ninguna de las dos vías. Necesita que le añadas una pista de subtítulos en castellano, o una de audio.',
+    kind: t('Película'), audio: 'eng', subs: 'eng', verdict: 'blocked',
+    why: t('Ni doblada ni subtitulada al castellano: no cumple por ninguna de las dos vías. Necesita que le añadas una pista de subtítulos en castellano, o una de audio.'),
   },
   {
-    kind: 'Película', audio: 'spa / und', subs: 'cualquiera', verdict: 'blocked', verdictLabel: 'Bloqueado',
-    why: 'Una pista sin idioma (und o vacía) es un dato que falta: en un MKV, hasta que le pongas el suyo en «Ver pistas» no se sube, y se escribe en la pista al preparar la subida. Un MP4 o un TS solo avisa de convertirlo a MKV; los demás (AVI, M2TS…) no se suben: Uploadrr solo sube MKV, MP4 y TS. Un ISO (imagen de disco) todavía no se puede subir.',
+    kind: t('Película'), audio: 'spa / und', subs: t('cualquiera'), verdict: 'blocked', verdictLabel: t('Bloqueado'),
+    why: t('Una pista sin idioma (und o vacía) es un dato que falta: en un MKV, hasta que le pongas el suyo en «Ver pistas» no se sube, y se escribe en la pista al preparar la subida. Un MP4 o un TS solo avisa de convertirlo a MKV; los demás (AVI, M2TS…) no se suben: Uploadrr solo sube MKV, MP4 y TS. Un ISO (imagen de disco) todavía no se puede subir.'),
   },
   {
-    kind: 'Película', audio: 'zxx', subs: 'ninguno', verdict: 'ok',
-    why: 'zxx no es «sin idioma»: es una pista etiquetada a propósito sin diálogo (Flow, 2024). No hay nada que doblar, así que vale en todos los trackers, y el nombre lleva su códec sin idioma.',
+    kind: t('Película'), audio: 'zxx', subs: t('ninguno'), verdict: 'ok',
+    why: t('zxx no es «sin idioma»: es una pista etiquetada a propósito sin diálogo (Flow, 2024). No hay nada que doblar, así que vale en todos los trackers, y el nombre lleva su códec sin idioma.'),
   },
   {
-    kind: 'Película o capítulo', audio: 'sin detectar', subs: 'cualquiera', verdict: 'blocked',
-    verdictLabel: 'Bloqueado',
-    why: (
-      <>
-        Que no se detecte el audio es raro y casi siempre apunta a un problema del archivo:
-        prácticamente todo vídeo trae al menos una pista de audio, así que si no aparece suele ser
-        porque <strong>las pistas están dañadas</strong> o el contenedor está mal formado y MediaInfo
-        no puede leerlo. Ese archivo necesita reparación (un remux) antes de subirse. También puede
-        ocurrir que simplemente nunca se haya leído su MediaInfo todavía: en ese caso se resuelve
-        leyéndolo desde la propia ficha.
-      </>
+    kind: t('Película o capítulo'), audio: t('sin detectar'), subs: t('cualquiera'), verdict: 'blocked',
+    verdictLabel: t('Bloqueado'),
+    why: tj(
+      'Que no se detecte el audio es raro y casi siempre apunta a un problema del archivo: prácticamente todo vídeo trae al menos una pista de audio, así que si no aparece suele ser porque {danadas} o el contenedor está mal formado y MediaInfo no puede leerlo. Ese archivo necesita reparación (un remux) antes de subirse. También puede ocurrir que simplemente nunca se haya leído su MediaInfo todavía: en ese caso se resuelve leyéndolo desde la propia ficha.',
+      { danadas: <strong>{t('las pistas están dañadas')}</strong> },
     ),
   },
 ]
@@ -457,68 +438,68 @@ interface OtherRow {
 
 const OTHER_CONDITION_ROWS: OtherRow[] = [
   {
-    applies: 'Pack de temporada', condition: 'Falta algún capítulo por descargar',
-    verdict: 'blocked', verdictLabel: 'Bloquea',
-    why: 'Un pack de temporada es un único release que contiene la temporada completa. Con huecos, quien se lo descargue no recibe lo que el nombre promete.',
+    applies: t('Pack de temporada'), condition: t('Falta algún capítulo por descargar'),
+    verdict: 'blocked', verdictLabel: t('Bloquea'),
+    why: t('Un pack de temporada es un único release que contiene la temporada completa. Con huecos, quien se lo descargue no recibe lo que el nombre promete.'),
   },
   {
-    applies: 'Pack de temporada', condition: 'Los capítulos están en carpetas distintas',
-    verdict: 'blocked', verdictLabel: 'Bloquea',
-    why: 'El pack se arma sobre la carpeta que los capítulos ya comparten, con un enlace por capítulo. No se mueven archivos de sitio, así que si están repartidos no hay carpeta que usar. Muévelos a una común.',
+    applies: t('Pack de temporada'), condition: t('Los capítulos están en carpetas distintas'),
+    verdict: 'blocked', verdictLabel: t('Bloquea'),
+    why: t('El pack se arma sobre la carpeta que los capítulos ya comparten, con un enlace por capítulo. No se mueven archivos de sitio, así que si están repartidos no hay carpeta que usar. Muévelos a una común.'),
   },
   {
-    applies: 'Pack de temporada',
-    condition: 'Los capítulos no coinciden en códec de vídeo',
-    verdict: 'warn', verdictLabel: 'No bloquea',
-    why: 'Lo recomendable es que coincidan, pero no está prohibido. El asistente avisa de qué capítulos tienen cada uno y el nombre del pack lleva el de más capítulos (si empatan, el del primero); tú decides si lo subes.',
+    applies: t('Pack de temporada'),
+    condition: t('Los capítulos no coinciden en códec de vídeo'),
+    verdict: 'warn', verdictLabel: t('No bloquea'),
+    why: t('Lo recomendable es que coincidan, pero no está prohibido. El asistente avisa de qué capítulos tienen cada uno y el nombre del pack lleva el de más capítulos (si empatan, el del primero); tú decides si lo subes.'),
   },
   {
-    applies: 'Pack de temporada',
-    condition: 'Unos capítulos son HDR o DV y otros no',
-    verdict: 'blocked', verdictLabel: 'Bloquea',
-    why: 'El nombre del pack lo dice una sola vez, y un pack no puede ser HDR y SDR a la vez. Sus capítulos sí se pueden subir uno a uno.',
+    applies: t('Pack de temporada'),
+    condition: t('Unos capítulos son HDR o DV y otros no'),
+    verdict: 'blocked', verdictLabel: t('Bloquea'),
+    why: t('El nombre del pack lo dice una sola vez, y un pack no puede ser HDR y SDR a la vez. Sus capítulos sí se pueden subir uno a uno.'),
   },
   {
-    applies: 'Pack de temporada',
-    condition: 'Los capítulos no coinciden en resolución',
-    verdict: 'warn', verdictLabel: 'No bloquea',
-    why: 'Pasa en DVD, con capítulos a 480p y otros a 540p. El asistente avisa de qué capítulos tienen cada una y el nombre del pack lleva la de más capítulos (si empatan, la del primero); tú decides si lo subes.',
+    applies: t('Pack de temporada'),
+    condition: t('Los capítulos no coinciden en resolución'),
+    verdict: 'warn', verdictLabel: t('No bloquea'),
+    why: t('Pasa en DVD, con capítulos a 480p y otros a 540p. El asistente avisa de qué capítulos tienen cada una y el nombre del pack lleva la de más capítulos (si empatan, la del primero); tú decides si lo subes.'),
   },
   {
-    applies: 'Pack de temporada',
-    condition: 'Los capítulos no coinciden en source, códec de audio, idiomas de audio o subtítulos',
-    verdict: 'warn', verdictLabel: 'No bloquea',
-    why: 'Se resuelve en el nombre en vez de rechazar el pack: los audios se suman (ver «El audio de un pack: cuándo aparece CUSTOM») y con el source el asistente avisa y propone el de más capítulos, que puedes cambiar en Source.',
+    applies: t('Pack de temporada'),
+    condition: t('Los capítulos no coinciden en source, códec de audio, idiomas de audio o subtítulos'),
+    verdict: 'warn', verdictLabel: t('No bloquea'),
+    why: t('Se resuelve en el nombre en vez de rechazar el pack: los audios se suman (ver «El audio de un pack: cuándo aparece CUSTOM») y con el source el asistente avisa y propone el de más capítulos, que puedes cambiar en Source.'),
   },
   {
-    applies: 'Cualquiera', condition: 'El contenido está Faltante',
-    verdict: 'blocked', verdictLabel: 'Ni se puede intentar',
-    why: 'El botón Subir aparece deshabilitado: no tienes el archivo en disco, así que no hay nada que subir.',
+    applies: t('Cualquiera'), condition: t('El contenido está Faltante'),
+    verdict: 'blocked', verdictLabel: t('Ni se puede intentar'),
+    why: t('El botón Subir aparece deshabilitado: no tienes el archivo en disco, así que no hay nada que subir.'),
   },
   {
-    applies: 'Cualquiera', condition: 'La carpeta de la biblioteca no permite escritura',
-    verdict: 'warn', verdictLabel: 'No bloquea',
-    why: 'El archivo de la biblioteca conserva su nombre: el de eMuwarez lo lleva su enlace. Sin permiso de escritura no se editan las pistas ni el título de un MKV de la biblioteca (se usa una copia o se omite).',
+    applies: t('Cualquiera'), condition: t('La carpeta de la biblioteca no permite escritura'),
+    verdict: 'warn', verdictLabel: t('No bloquea'),
+    why: t('El archivo de la biblioteca conserva su nombre: el de eMuwarez lo lleva su enlace. Sin permiso de escritura no se editan las pistas ni el título de un MKV de la biblioteca (se usa una copia o se omite).'),
   },
   {
-    applies: 'Cualquiera', condition: 'El directorio de salida de Uploadrr no permite escritura',
-    verdict: 'blocked', verdictLabel: 'Bloquea',
-    why: 'Es donde se generan el .torrent, las capturas y la descripción antes de enviarlos. Sin poder escribir ahí no hay nada que subir.',
+    applies: t('Cualquiera'), condition: t('El directorio de salida de Uploadrr no permite escritura'),
+    verdict: 'blocked', verdictLabel: t('Bloquea'),
+    why: t('Es donde se generan el .torrent, las capturas y la descripción antes de enviarlos. Sin poder escribir ahí no hay nada que subir.'),
   },
   {
-    applies: 'Cualquiera', condition: 'eMuwarez no responde (si subes a eMuwarez)',
-    verdict: 'blocked', verdictLabel: 'Bloquea',
-    why: 'Es el destino de la subida. Suele ser la API key mal puesta o el tracker caído. La conexión con los otros trackers no se comprueba antes: un fallo suyo se ve al subir.',
+    applies: t('Cualquiera'), condition: t('eMuwarez no responde (si subes a eMuwarez)'),
+    verdict: 'blocked', verdictLabel: t('Bloquea'),
+    why: t('Es el destino de la subida. Suele ser la API key mal puesta o el tracker caído. La conexión con los otros trackers no se comprueba antes: un fallo suyo se ve al subir.'),
   },
   {
-    applies: 'Cualquiera', condition: 'El repositorio de imágenes no responde',
-    verdict: 'blocked', verdictLabel: 'Bloquea',
-    why: 'Las capturas son obligatorias en la publicación, y se suben a ese repositorio antes de crear el torrent.',
+    applies: t('Cualquiera'), condition: t('El repositorio de imágenes no responde'),
+    verdict: 'blocked', verdictLabel: t('Bloquea'),
+    why: t('Las capturas son obligatorias en la publicación, y se suben a ese repositorio antes de crear el torrent.'),
   },
   {
-    applies: 'Cualquiera', condition: 'qBittorrent sin configurar',
-    verdict: 'warn', verdictLabel: 'No bloquea',
-    why: 'La subida se completa igual. Lo único que pierdes es que el .torrent se añada solo a la cola al terminar; tendrías que añadirlo a mano para sembrar.',
+    applies: t('Cualquiera'), condition: t('qBittorrent sin configurar'),
+    verdict: 'warn', verdictLabel: t('No bloquea'),
+    why: t('La subida se completa igual. Lo único que pierdes es que el .torrent se añada solo a la cola al terminar; tendrías que añadirlo a mano para sembrar.'),
   },
 ]
 
@@ -534,20 +515,15 @@ function VerdictCell({ verdict, label }: { verdict: Verdict; label?: string }) {
 function UploadConditionsContent() {
   return (
     <>
-      <h3 className="guia-h4">Castellano (eMuwarez)</h3>
+      <h3 className="guia-h4">{t('Castellano (eMuwarez)')}</h3>
       <p className="guia-texto guia-texto-inicio">
-        eMuwarez exige castellano, pero no importa por dónde venga. Si el audio está en castellano,
-        la condición ya se cumple y los subtítulos no se piden. Si el audio no está en castellano,
-        entonces hacen falta subtítulos en castellano. El latino (<code>es-419</code>) es un idioma
-        distinto y no vale como castellano. N.O.B.S acepta castellano o latino en el audio, o subtítulos
-        en español; Milnueve acepta además catalán en el audio; Torrenteros pide castellano o latino en el
-        audio (los subtítulos solos no valen).
+        {tj('eMuwarez exige castellano, pero no importa por dónde venga. Si el audio está en castellano, la condición ya se cumple y los subtítulos no se piden. Si el audio no está en castellano, entonces hacen falta subtítulos en castellano. El latino ({codigo}) es un idioma distinto y no vale como castellano. N.O.B.S acepta castellano o latino en el audio, o subtítulos en español; Milnueve acepta además catalán en el audio; Torrenteros pide castellano o latino en el audio (los subtítulos solos no valen).', { codigo: <code>es-419</code> })}
       </p>
       <div className="guia-desborde-x">
         <table className="data-table guia-tabla">
           <thead>
             <tr>
-              <th>Tipo</th><th>Audio</th><th>Subtítulos</th><th>Resultado</th><th>Por qué</th>
+              <th>{t('Tipo')}</th><th>Audio</th><th>{t('Subtítulos')}</th><th>{t('Resultado')}</th><th>{t('Por qué')}</th>
             </tr>
           </thead>
           <tbody>
@@ -564,18 +540,16 @@ function UploadConditionsContent() {
         </table>
       </div>
       <p className="guia-texto">
-        <strong>Cuando no hay datos, se bloquea.</strong> Un archivo cuyas pistas no se han podido
-        leer no se puede dar por bueno: «no lo hemos mirado» o «no se ha podido leer» no es prueba de
-        que cumpla. Si el dato falta de forma persistente después de leer el MediaInfo, sospecha del
-        archivo, no de la comprobación. Esto no afecta al contenido doblado, porque a ese le basta
-        con el audio.
+        {tj('{titulo} Un archivo cuyas pistas no se han podido leer no se puede dar por bueno: «no lo hemos mirado» o «no se ha podido leer» no es prueba de que cumpla. Si el dato falta de forma persistente después de leer el MediaInfo, sospecha del archivo, no de la comprobación. Esto no afecta al contenido doblado, porque a ese le basta con el audio.', {
+          titulo: <strong>{t('Cuando no hay datos, se bloquea.')}</strong>,
+        })}
       </p>
 
-      <h3 className="guia-h4 guia-h4-sep">Otras condiciones que bloquean</h3>
+      <h3 className="guia-h4 guia-h4-sep">{t('Otras condiciones que bloquean')}</h3>
       <div className="guia-desborde-x">
         <table className="data-table guia-tabla">
           <thead>
-            <tr><th>Aplica a</th><th>Condición</th><th>Resultado</th><th>Por qué</th></tr>
+            <tr><th>{t('Aplica a')}</th><th>{t('Condición')}</th><th>{t('Resultado')}</th><th>{t('Por qué')}</th></tr>
           </thead>
           <tbody>
             {OTHER_CONDITION_ROWS.map((r, i) => (
@@ -590,55 +564,54 @@ function UploadConditionsContent() {
         </table>
       </div>
 
-      <h3 className="guia-h4 guia-h4-sep">El audio de un pack: cuándo aparece CUSTOM</h3>
+      <h3 className="guia-h4 guia-h4-sep">{t('El audio de un pack: cuándo aparece CUSTOM')}</h3>
       <p className="guia-texto guia-texto-inicio">
-        El nombre de un pack solo puede anunciar una pista que <strong>tengan todos los
-        capítulos</strong>. Esa es toda la regla, y de ahí sale el resto:
+        {tj('El nombre de un pack solo puede anunciar una pista que {todos}. Esa es toda la regla, y de ahí sale el resto:', {
+          todos: <strong>{t('tengan todos los capítulos')}</strong>,
+        })}
       </p>
       <ul className="guia-lista">
         <li>
-          Un idioma que en todos los capítulos viene con la misma pista se anuncia tal cual.
-          Si dentro de cada capítulo ese idioma trae además una pista peor, se nombra la mejor:
-          no es mentira, todos la tienen.
+          {t('Un idioma que en todos los capítulos viene con la misma pista se anuncia tal cual. Si dentro de cada capítulo ese idioma trae además una pista peor, se nombra la mejor: no es mentira, todos la tienen.')}
         </li>
         <li>
-          Un idioma cuya pista <strong>cambia</strong> de un capítulo a otro no se puede resumir en
-          una sola. Anunciar la mejor mentiría sobre los capítulos que solo traen la peor, así que
-          se listan <strong>todas sus variantes</strong> y el nombre se marca <code>CUSTOM</code>.
+          {tj('Un idioma cuya pista {cambia} de un capítulo a otro no se puede resumir en una sola. Anunciar la mejor mentiría sobre los capítulos que solo traen la peor, así que se listan {variantes} y el nombre se marca {custom}.', {
+            cambia: <strong>{t('cambia')}</strong>, variantes: <strong>{t('todas sus variantes')}</strong>, custom: <code>CUSTOM</code>,
+          })}
         </li>
         <li>
-          Un idioma que solo está en <strong>algunos</strong> capítulos es el mismo caso: falta en
-          los demás, así que también marca <code>CUSTOM</code>.
+          {tj('Un idioma que solo está en {algunos} capítulos es el mismo caso: falta en los demás, así que también marca {custom}.', {
+            algunos: <strong>{t('algunos')}</strong>, custom: <code>CUSTOM</code>,
+          })}
         </li>
       </ul>
       <p className="guia-texto">
-        Los canales cuentan como parte de la pista: 5.1 en unos capítulos y 2.0 en otros ya es
-        CUSTOM, porque quien se baje el pack no recibe 5.1 en todos. Y <code>CUSTOM</code> es
-        <strong> solo por el audio</strong>: un source o un proveedor mezclados no lo activan. Va justo antes del proveedor
-        (<code>… 1080p CUSTOM BluRay x264 …</code>), como en el resto del catálogo de eMuwarez.
+        {tj('Los canales cuentan como parte de la pista: 5.1 en unos capítulos y 2.0 en otros ya es CUSTOM, porque quien se baje el pack no recibe 5.1 en todos. Y {custom} es {soloaudio}: un source o un proveedor mezclados no lo activan. Va justo antes del proveedor ({ejemplo}), como en el resto del catálogo de eMuwarez.', {
+          custom: <code>CUSTOM</code>, soloaudio: <strong>{t('solo por el audio')}</strong>, ejemplo: <code>… 1080p CUSTOM BluRay x264 …</code>,
+        })}
       </p>
       <div className="guia-desborde-x">
         <table className="data-table guia-tabla">
           <thead>
-            <tr><th>Los capítulos traen</th><th>El pack se llama</th><th>Por qué</th></tr>
+            <tr><th>{t('Los capítulos traen')}</th><th>{t('El pack se llama')}</th><th>{t('Por qué')}</th></tr>
           </thead>
           <tbody>
             {([
-              ['Todos: ENG TrueHD Atmos 7.1 + ESP DD+ 5.1',
+              [t('Todos: ENG TrueHD Atmos 7.1 + ESP DD+ 5.1'),
                'ENG TrueHD Atmos 7.1 ESP DD+ 5.1',
-               'Nadie se queda fuera: las dos pistas están en los diez capítulos.'],
-              ['5 con ENG DD+ Atmos 5.1 y 5 con ENG DD+ 5.1 (ESP y JPN iguales)',
+               t('Nadie se queda fuera: las dos pistas están en los diez capítulos.')],
+              [t('5 con ENG DD+ Atmos 5.1 y 5 con ENG DD+ 5.1 (ESP y JPN iguales)'),
                'CUSTOM … ENG DD+ Atmos 5.1 ENG-ESP-JPN DD+ 5.1',
-               'El Atmos solo está en la mitad. Se anuncian las dos versiones del inglés y CUSTOM avisa de que no todos los capítulos son iguales.'],
-              ['Todos con ESP, el JPN solo en 4 capítulos',
+               t('El Atmos solo está en la mitad. Se anuncian las dos versiones del inglés y CUSTOM avisa de que no todos los capítulos son iguales.')],
+              [t('Todos con ESP, el JPN solo en 4 capítulos'),
                'CUSTOM … ESP DD+ 5.1 JPN FLAC 2.0',
-               'El japonés se anuncia porque está, y CUSTOM avisa de que no está en todos.'],
-              ['ESP DD+ 5.1 en unos, ESP DD+ 2.0 en otros',
+               t('El japonés se anuncia porque está, y CUSTOM avisa de que no está en todos.')],
+              [t('ESP DD+ 5.1 en unos, ESP DD+ 2.0 en otros'),
                'CUSTOM … ESP-ENG DD+ 5.1 ESP DD+ 2.0',
-               'Mismo códec, distintos canales: sigue siendo otra pista.'],
-              ['Todos: ESP DD 5.1 + ENG DD 5.1',
+               t('Mismo códec, distintos canales: sigue siendo otra pista.')],
+              [t('Todos: ESP DD 5.1 + ENG DD 5.1'),
                'DUAL DD 5.1',
-               'Sin CUSTOM, DUAL y MULTI siguen valiendo: ahí sí es verdad que todos los capítulos traen esos idiomas.'],
+               t('Sin CUSTOM, DUAL y MULTI siguen valiendo: ahí sí es verdad que todos los capítulos traen esos idiomas.')],
             ] as [string, string, string][]).map(([tienen, nombre, why], i) => (
               <tr key={i}>
                 <td>{tienen}</td>
@@ -650,38 +623,36 @@ function UploadConditionsContent() {
         </table>
       </div>
       <p className="guia-texto">
-        Ojo con la última fila: <code>DUAL</code> y <code>MULTI</code> son atajos que prometen que
-        el release trae esos idiomas. En un pack CUSTOM un mismo idioma puede salir en dos sitios,
-        así que ahí no se usan: los idiomas se escriben uno a uno.
+        {tj('Ojo con la última fila: {dual} y {multi} son atajos que prometen que el release trae esos idiomas. En un pack CUSTOM un mismo idioma puede salir en dos sitios, así que ahí no se usan: los idiomas se escriben uno a uno.', {
+          dual: <code>DUAL</code>, multi: <code>MULTI</code>,
+        })}
       </p>
 
-      <h3 className="guia-h4 guia-h4-sep">Una temporada con datos mezclados</h3>
+      <h3 className="guia-h4 guia-h4-sep">{t('Una temporada con datos mezclados')}</h3>
       <p className="guia-texto guia-texto-inicio">
-        Como el source, los códecs y los idiomas ya no tienen que coincidir, una temporada
-        puede tener <strong>varios valores</strong> en esos campos. La ficha te los enseña todos
-        (<code>WEB-DL, BluRay</code>) en vez de dejarlos en blanco. Pero al cruzarla con una
-        petición, un campo mezclado se comporta como <strong>«no lo sé»</strong>: no puede
-        prometerse. Solo deja de importar si la petición no restringe ese campo.
+        {tj('Como el source, los códecs y los idiomas ya no tienen que coincidir, una temporada puede tener {varios} en esos campos. La ficha te los enseña todos ({ejemplo}) en vez de dejarlos en blanco. Pero al cruzarla con una petición, un campo mezclado se comporta como {nose}: no puede prometerse. Solo deja de importar si la petición no restringe ese campo.', {
+          varios: <strong>{t('varios valores')}</strong>, ejemplo: <code>WEB-DL, BluRay</code>, nose: <strong>{t('«no lo sé»')}</strong>,
+        })}
       </p>
       <div className="guia-desborde-x">
         <table className="data-table guia-tabla">
           <thead>
-            <tr><th>La petición pide</th><th>Tu temporada tiene</th><th>Resultado</th><th>Por qué</th></tr>
+            <tr><th>{t('La petición pide')}</th><th>{t('Tu temporada tiene')}</th><th>{t('Resultado')}</th><th>{t('Por qué')}</th></tr>
           </thead>
           <tbody>
             {([
-              ['1080p · WEB-DL', '1080p · WEB-DL en todos', 'ok', 'Coincidencia perfecta.'],
-              ['1080p · cualquier source', '1080p · WEB-DL, BluRay', 'ok', 'La petición no restringe el source, así que la mezcla da igual.'],
-              ['1080p · WEB-DL', '1080p · WEB-DL, BluRay', 'warn', 'No puedes prometer WEB-DL: la mitad de los capítulos no lo son.'],
-              ['720p · cualquier source', '1080p en todos', 'ok', 'La comparación es «iguala o mejora», y 1080p supera lo pedido.'],
-              ['1080p · WEB-DL', '1080p, 720p mezclado', 'warn', 'No puedes prometer una resolución que no tienen todos.'],
-              ['Sin resolución · cualquier source', '1080p, 720p mezclado', 'ok', 'La comparación no tiene nada que exigir, y una resolución mezclada no bloquea el pack: solo avisa al subirlo.'],
-              ['2160p · BluRay', '1080p · WEB-DL', 'blocked', 'Fallan los dos campos.'],
+              ['1080p · WEB-DL', t('1080p · WEB-DL en todos'), 'ok', t('Coincidencia perfecta.')],
+              [t('1080p · cualquier source'), '1080p · WEB-DL, BluRay', 'ok', t('La petición no restringe el source, así que la mezcla da igual.')],
+              ['1080p · WEB-DL', '1080p · WEB-DL, BluRay', 'warn', t('No puedes prometer WEB-DL: la mitad de los capítulos no lo son.')],
+              [t('720p · cualquier source'), t('1080p en todos'), 'ok', t('La comparación es «iguala o mejora», y 1080p supera lo pedido.')],
+              ['1080p · WEB-DL', t('1080p, 720p mezclado'), 'warn', t('No puedes prometer una resolución que no tienen todos.')],
+              [t('Sin resolución · cualquier source'), t('1080p, 720p mezclado'), 'ok', t('La comparación no tiene nada que exigir, y una resolución mezclada no bloquea el pack: solo avisa al subirlo.')],
+              ['2160p · BluRay', '1080p · WEB-DL', 'blocked', t('Fallan los dos campos.')],
             ] as [string, string, Verdict, string][]).map(([pide, tengo, verdict, why], i) => (
               <tr key={i}>
                 <td className="guia-mono">{pide}</td>
                 <td className="guia-mono">{tengo}</td>
-                <td><VerdictCell verdict={verdict} label={verdict === 'ok' ? 'Compatible' : verdict === 'warn' ? 'Parcial' : 'No compatible'} /></td>
+                <td><VerdictCell verdict={verdict} label={verdict === 'ok' ? t('Compatible') : verdict === 'warn' ? t('Parcial') : t('No compatible')} /></td>
                 <td>{why}</td>
               </tr>
             ))}
@@ -689,10 +660,9 @@ function UploadConditionsContent() {
         </table>
       </div>
       <p className="guia-texto">
-        <strong>Ojo con la penúltima fila.</strong> Si la petición no pide resolución, la comparación
-        no tiene nada que exigir y saldría Compatible aunque la temporada esté descuadrada. Como ese
-        pack no se puede armar, se baja a Parcial y se explica el motivo: prometer algo que la subida
-        va a rechazar es peor que no prometerlo.
+        {tj('{ojo} Si la petición no pide resolución, la comparación no tiene nada que exigir y saldría Compatible aunque la temporada esté descuadrada. Como ese pack no se puede armar, se baja a Parcial y se explica el motivo: prometer algo que la subida va a rechazar es peor que no prometerlo.', {
+          ojo: <strong>{t('Ojo con la penúltima fila.')}</strong>,
+        })}
       </p>
     </>
   )
@@ -706,12 +676,12 @@ interface GuideSection {
 }
 
 const SECTIONS: GuideSection[] = [
-  { id: 'formula', label: 'Fórmula del nombre', title: 'Fórmula del nombre', render: FormulaContent },
-  { id: 'fields', label: 'Campos y de dónde los obtiene la aplicación', title: 'Campos y de dónde los obtiene la aplicación', render: FieldSourcesContent },
-  { id: 'tech', label: 'Especificaciones técnicas (MediaInfo → Nombre)', title: 'Especificaciones técnicas (MediaInfo → Nombre)', render: TechSpecsContent },
-  { id: 'examples', label: 'Ejemplos completos', title: 'Ejemplos completos', render: ExamplesContent },
-  { id: 'rules', label: 'Reglas de nombrado de archivo', title: 'Reglas de nombrado de archivo', render: RulesContent },
-  { id: 'upload', label: 'Condiciones de subida', title: 'Condiciones de subida', render: UploadConditionsContent },
+  { id: 'formula', label: t('Fórmula del nombre'), title: t('Fórmula del nombre'), render: FormulaContent },
+  { id: 'fields', label: t('Campos y de dónde los obtiene la aplicación'), title: t('Campos y de dónde los obtiene la aplicación'), render: FieldSourcesContent },
+  { id: 'tech', label: t('Especificaciones técnicas (MediaInfo → Nombre)'), title: t('Especificaciones técnicas (MediaInfo → Nombre)'), render: TechSpecsContent },
+  { id: 'examples', label: t('Ejemplos completos'), title: t('Ejemplos completos'), render: ExamplesContent },
+  { id: 'rules', label: t('Reglas de nombrado de archivo'), title: t('Reglas de nombrado de archivo'), render: RulesContent },
+  { id: 'upload', label: t('Condiciones de subida'), title: t('Condiciones de subida'), render: UploadConditionsContent },
 ]
 
 // Los subtítulos de la sección abierta, para saltar a ellos: se leen del propio contenido, así que no hay que
@@ -787,9 +757,9 @@ export function GuidePage() {
     <div data-tour="guide-content" className="guia-pagina">
       <div className="page-header guia-cabecera">
         <div>
-          <h1 className="page-title">Guía</h1>
+          <h1 className="page-title">{t('Guía')}</h1>
           <p className="guia-resumen">
-            Nomenclatura oficial de eMuwarez y de dónde obtiene la aplicación cada dato para construirla.
+            {t('Nomenclatura oficial de eMuwarez y de dónde obtiene la aplicación cada dato para construirla.')}
           </p>
         </div>
       </div>
@@ -800,7 +770,7 @@ export function GuidePage() {
         <div
           className="guia-pestanas"
           role="tablist"
-          aria-label="Secciones de la guía"
+          aria-label={t('Secciones de la guía')}
           aria-orientation="vertical"
           ref={listaPestanas}
           onKeyDown={alTeclear}
@@ -832,13 +802,13 @@ export function GuidePage() {
         <div className="detail-card guia-panel" id="guia-panel" role="tabpanel" aria-labelledby={`guia-pestana-${openId}`}>
           <h2 className="guia-panel-titulo">{openSection.title}</h2>
           {subtitulos.length >= 3 && (
-            <nav className="guia-saltos" aria-label="En esta sección">
-              {subtitulos.map(t => (
-                <button key={t.id} type="button" className="guia-salto" onClick={() => saltarA(t.id)}>{t.texto}</button>
+            <nav className="guia-saltos" aria-label={t('En esta sección')}>
+              {subtitulos.map(sub => (
+                <button key={sub.id} type="button" className="guia-salto" onClick={() => saltarA(sub.id)}>{sub.texto}</button>
               ))}
             </nav>
           )}
-          <div className="guia-panel-cuerpo" ref={cuerpo} tabIndex={0} aria-label={`Contenido de «${openSection.title}»`}>
+          <div className="guia-panel-cuerpo" ref={cuerpo} tabIndex={0} aria-label={t('Contenido de «{title}»', { title: openSection.title })}>
             {openSection.render()}
           </div>
         </div>

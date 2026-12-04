@@ -7,6 +7,7 @@ import { DatabaseActions } from './diagnostico/DatabaseActions'
 import { PathMappingsCard } from './diagnostico/PathMappingsCard'
 import { CabeceraTarjeta } from './CabeceraTarjeta'
 import { IconoAyuda, IconoBaseDatos, IconoCarpeta } from '../../components/Iconos'
+import { t, tj } from '../../i18n'
 
 export function DiagnosticsTab({ status, onRefresh }: { status: MaintenanceStatus | null; onRefresh: () => void }) {
   const db = status?.database
@@ -17,32 +18,32 @@ export function DiagnosticsTab({ status, onRefresh }: { status: MaintenanceStatu
       <div className="placeholder-card">
         <CabeceraTarjeta
           icono={<IconoAyuda size={18} />}
-          titulo="Informe de fallo"
-          descripcion="Para abrir un issue: copia la versión, el contrato de Uploadrr, las comprobaciones y los trackers activos, sin las claves que la app conoce. Revísalo antes de publicarlo."
+          titulo={t('Informe de fallo')}
+          descripcion={t('Para abrir un issue: copia la versión, el contrato de Uploadrr, las comprobaciones y los trackers activos, sin las claves que la app conoce. Revísalo antes de publicarlo.')}
         />
         <InformeDeFallo />
       </div>
       <div className="placeholder-card">
-        <CabeceraTarjeta icono={<IconoBaseDatos size={18} />} titulo="Base de datos" />
+        <CabeceraTarjeta icono={<IconoBaseDatos size={18} />} titulo={t('Base de datos')} />
         {!db ? (
-          <p className="aj-sec-13">Cargando…</p>
+          <p className="aj-sec-13">{t('Cargando…')}</p>
         ) : !db.ok ? (
           <p className="aj-err-13">✗ {db.error}</p>
         ) : (
           <table className="aj-tabla aj-fs-13">
             <tbody>
               {[
-                ['Ruta', db.db_path],
-                ['Tamaño', formatBytes(db.size_bytes)],
-                ['Páginas', db.page_count],
-                ['Páginas libres', db.freelist_count],
-                ['Fragmentación', `${db.fragmentation_pct ?? 0} %`],
+                [t('Ruta'), db.db_path],
+                [t('Tamaño'), formatBytes(db.size_bytes)],
+                [t('Páginas'), db.page_count],
+                [t('Páginas libres'), db.freelist_count],
+                [t('Fragmentación'), `${db.fragmentation_pct ?? 0} %`],
               ].map(([k, v]) => (
                 <tr key={String(k)} className="aj-fila-borde">
                   {/* El mismo ancho de etiqueta que la tabla de Versión, para que los valores casen en columna. */}
                   <td className="aj-td-etq-150">{k}</td>
                   {/* La ruta es un dato que se copia: en mono, y partida donde haga falta en vez de salirse. */}
-                  <td className="aj-td-6">{k === 'Ruta' ? <span className="aj-ruta">{String(v ?? '—')}</span> : String(v ?? '—')}</td>
+                  <td className="aj-td-6">{k === t('Ruta') ? <span className="aj-ruta">{String(v ?? '—')}</span> : String(v ?? '—')}</td>
                 </tr>
               ))}
             </tbody>
@@ -51,15 +52,15 @@ export function DiagnosticsTab({ status, onRefresh }: { status: MaintenanceStatu
         <DatabaseActions onRefresh={onRefresh} />
       </div>
       <div className="placeholder-card">
-        <CabeceraTarjeta icono={<IconoCarpeta size={18} />} titulo="Inventario de configuración" />
+        <CabeceraTarjeta icono={<IconoCarpeta size={18} />} titulo={t('Inventario de configuración')} />
         {!status ? (
-          <p className="aj-sec-13">Cargando…</p>
+          <p className="aj-sec-13">{t('Cargando…')}</p>
         ) : (
           <>
             <p className="aj-fs-13 aj-m-0-8">
-              Directorio: <code>{status.config_inventory.config_dir}</code><br />
-              Archivos: {status.config_inventory.files.length} &nbsp;·&nbsp;
-              Tamaño: {formatBytes(status.config_inventory.total_size_bytes)}
+              {tj('Directorio: {dir}', { dir: <code>{status.config_inventory.config_dir}</code> })}<br />
+              {t('Archivos: {n}', { n: status.config_inventory.files.length })} &nbsp;·&nbsp;
+              {t('Tamaño: {size}', { size: formatBytes(status.config_inventory.total_size_bytes) })}
             </p>
           </>
         )}

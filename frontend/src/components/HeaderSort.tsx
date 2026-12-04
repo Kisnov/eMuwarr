@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { IconoOrden } from './Iconos'
+import { t } from '../i18n'
 
 // Cabecera que ordena la tabla por su columna, con el mismo aspecto que los
 // filtros (HeaderFilter). El primer clic pone arriba lo mayor —o lo más
@@ -23,7 +24,7 @@ export function HeaderSort({ label, nombre, desc, asc, sortBy, onSort, align }: 
         type="button"
         className={`hf-trigger${sentido ? ' active' : ''}`}
         onClick={() => onSort(sentido === 'desc' ? asc : desc)}
-        title={sentido === 'desc' ? 'Ordenar de menor a mayor' : 'Ordenar de mayor a menor'}
+        title={sentido === 'desc' ? t('Ordenar de menor a mayor') : t('Ordenar de mayor a menor')}
         aria-label={nombre}
         style={{ color, justifyContent: align }}
       >

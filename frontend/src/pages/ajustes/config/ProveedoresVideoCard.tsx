@@ -2,6 +2,7 @@ import { PistaReordenar } from '../../../components/SortableList'
 import { ProviderPriorityPicker } from '../../../components/ProviderPriorityPicker'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
 import type { ConfigForm } from './useConfigForm'
+import { t, tj } from '../../../i18n'
 
 export function ProveedoresVideoCard({ form }: { form: ConfigForm }) {
   const { providerOrder, setProviderOrder } = form
@@ -15,11 +16,13 @@ export function ProveedoresVideoCard({ form }: { form: ConfigForm }) {
             <path d="M10 9.2v5.6l4.5-2.8z" fill="currentColor" />
           </svg>
         )}
-        titulo="Proveedores de vídeo"
-        descripcion={<>Se usa para elegir automáticamente el proveedor cuando TMDb devuelve varios. <PistaReordenar raton="Arrastra para reordenar, o usa las flechas desde el asa de cada fila." dedo="Reordénalos con las flechas de cada fila." /> El icono de cada uno enlaza a su web oficial.</>}
+        titulo={t('Proveedores de vídeo')}
+        descripcion={tj('Se usa para elegir automáticamente el proveedor cuando TMDb devuelve varios. {hint} El icono de cada uno enlaza a su web oficial.', {
+          hint: <PistaReordenar raton={t('Arrastra para reordenar, o usa las flechas desde el asa de cada fila.')} dedo={t('Reordénalos con las flechas de cada fila.')} />,
+        })}
       />
       <div className="form-group">
-        <span className="form-label">Prioridad de proveedores</span>
+        <span className="form-label">{t('Prioridad de proveedores')}</span>
         <ProviderPriorityPicker order={providerOrder} onChange={setProviderOrder} />
       </div>
     </div>

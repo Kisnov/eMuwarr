@@ -14,6 +14,7 @@ import { estadoDeInstancia, validarInstancia as validar, type CaidaDeInstancia, 
 import { useRefrescoPorAvisos } from '../hooks/useRefrescoPorAvisos'
 import { IconoEnchufe } from '../components/Iconos'
 import { Campo, ResultadoPrueba, enfocarPrimerError } from './ajustes/Campo'
+import { t } from '../i18n'
 
 type InstanceKind = TipoDeInstancia
 
@@ -46,7 +47,7 @@ function editFormFrom(inst: InstanceSafeResponse): EditForm {
 // Lo que se enseña bajo una instancia tras probarla o sincronizarla.
 interface Resultado { tono: 'ok' | 'error' | 'aviso' | 'neutro'; texto: string }
 
-const NOTA_RUTA = 'En el mismo disco que la carpeta de subidas (enlaces duros) y dentro de las rutas permitidas de Configuración.'
+const NOTA_RUTA = t('En el mismo disco que la carpeta de subidas (enlaces duros) y dentro de las rutas permitidas de Configuración.')
 
 // Pregunta antes de borrar: es lo único de esta pantalla que no se deshace.
 function ConfirmarEliminar({ instancia, onCancelar, onConfirmar }: {
@@ -63,16 +64,16 @@ function ConfirmarEliminar({ instancia, onCancelar, onConfirmar }: {
     if (fallo) { setError(fallo); setBorrando(false) }
   }
   return (
-    <Modal titulo={<>Eliminar «{instancia.name}»</>} onClose={() => { if (!borrando) onCancelar() }} className="inst-modal-borrar">
+    <Modal titulo={<>{t('Eliminar «{name}»', { name: instancia.name })}</>} onClose={() => { if (!borrando) onCancelar() }} className="inst-modal-borrar">
       <div className="modal-body">
         <p className="inst-modal-texto">
-          Su contenido sincronizado se quitará de la biblioteca. Las subidas se quedan en el historial.
+          {t('Su contenido sincronizado se quitará de la biblioteca. Las subidas se quedan en el historial.')}
         </p>
         {error && <p className="inst-modal-error" role="alert">{error}</p>}
         <div className="inst-modal-acciones">
-          <button className="btn btn-secondary" type="button" onClick={onCancelar} disabled={borrando} autoFocus>Cancelar</button>
+          <button className="btn btn-secondary" type="button" onClick={onCancelar} disabled={borrando} autoFocus>{t('Cancelar')}</button>
           <button className="btn btn-danger" type="button" onClick={confirmar} disabled={borrando}>
-            {borrando ? 'Eliminando…' : 'Eliminar instancia'}
+            {borrando ? t('Eliminando…') : t('Eliminar instancia')}
           </button>
         </div>
       </div>
@@ -118,7 +119,7 @@ export function InstancesPage() {
       setError(null)
     } catch {
       // Una recarga en segundo plano que falla deja la lista que ya había, sin tapar las tarjetas con un error.
-      if (!silencioso) setError('Error al cargar las instancias')
+      if (!silencioso) setError(t('Error al cargar las instancias'))
     } finally {
       setLoading(false)
     }
@@ -187,7 +188,7 @@ export function InstancesPage() {
       await load(true)
       void cargarSalud()
     } catch (err) {
-      setAddError(err instanceof ApiClientError ? err.message : 'Error al añadir instancia')
+      setAddError(err instanceof ApiClientError ? err.message : t('Error al añadir instancia'))
     } finally {
       setAdding(false)
     }
@@ -195,7 +196,7 @@ export function InstancesPage() {
 
   async function handleAddTest() {
     if (!form.url.trim() || !form.api_key.trim()) {
-      setAddTestResult({ ok: false, service: form.type, status: 'not_configured', message: 'Introduce URL y API key antes de probar' })
+      setAddTestResult({ ok: false, service: form.type, status: 'not_configured', message: t('Introduce URL y API key antes de probar') })
       return
     }
     setAddTesting(true)
@@ -204,7 +205,7 @@ export function InstancesPage() {
       const r = await testArrConnection({ kind: form.type, base_url: form.url.trim(), api_key: form.api_key.trim() })
       setAddTestResult(r)
     } catch {
-      setAddTestResult({ ok: false, service: form.type, status: 'connection_error', message: 'Error al contactar con el servidor' })
+      setAddTestResult({ ok: false, service: form.type, status: 'connection_error', message: t('Error al contactar con el servidor') })
     } finally {
       setAddTesting(false)
     }
@@ -212,7 +213,7 @@ export function InstancesPage() {
 
   async function handleTest(inst: InstanceSafeResponse) {
     setTestingId(inst.id)
-    setTestResults(p => ({ ...p, [inst.id]: { tono: 'neutro', texto: 'Probando…' } }))
+    setTestResults(p => ({ ...p, [inst.id]: { tono: 'neutro', texto: t('Probando…') } }))
     try {
       const res = await testInstance(inst.id)
       const extra = res.username ? ` (${res.username})` : ''
@@ -220,14 +221,14 @@ export function InstancesPage() {
       setTestResults(p => ({
         ...p,
         [inst.id]: res.ok && carpeta && res.warning
-          ? { tono: 'aviso', texto: `${res.message || 'Se puede leer'}. ${res.warning}.` }
+          ? { tono: 'aviso', texto: `${res.message || t('Se puede leer')}. ${res.warning}.` }
           : res.ok
-          ? { tono: 'ok', texto: carpeta ? res.message || 'Se puede leer' : `Responde: v${res.version ?? '?'}${extra}` }
-          : { tono: 'error', texto: carpeta ? res.error ?? 'No se puede leer' : `No responde: ${res.error ?? 'error desconocido'}` },
+          ? { tono: 'ok', texto: carpeta ? res.message || t('Se puede leer') : t('Responde: v{version}{extra}', { version: res.version ?? '?', extra }) }
+          : { tono: 'error', texto: carpeta ? res.error ?? t('No se puede leer') : t('No responde: {error}', { error: res.error ?? t('error desconocido') }) },
       }))
       void load(true)
     } catch {
-      setTestResults(p => ({ ...p, [inst.id]: { tono: 'error', texto: 'No se pudo contactar con el servidor' } }))
+      setTestResults(p => ({ ...p, [inst.id]: { tono: 'error', texto: t('No se pudo contactar con el servidor') } }))
     } finally {
       setTestingId(null)
     }
@@ -237,16 +238,16 @@ export function InstancesPage() {
     const id = inst.id
     const carpeta = inst.type === 'carpeta'
     setSyncingId(id)
-    setSyncResults(p => ({ ...p, [id]: { tono: 'neutro', texto: carpeta ? 'Escaneando…' : 'Sincronizando…' } }))
+    setSyncResults(p => ({ ...p, [id]: { tono: 'neutro', texto: carpeta ? t('Escaneando…') : t('Sincronizando…') } }))
     try {
       const res = await syncInstance(id)
       // El servidor dice también cuántas quedan por identificar en TMDb.
       const texto = carpeta
-        ? res.message || `Escaneada: ${res.imported} elementos`
-        : `Sincronizada: ${res.imported} elementos, ${res.missing} faltantes`
+        ? res.message || t('Escaneada: {n} elementos', { n: res.imported })
+        : t('Sincronizada: {n} elementos, {missing} faltantes', { n: res.imported, missing: res.missing })
       setSyncResults(p => ({ ...p, [id]: { tono: 'ok', texto } }))
     } catch (e: unknown) {
-      setSyncResults(p => ({ ...p, [id]: { tono: 'error', texto: e instanceof Error && e.message ? e.message : 'Error de sincronización' } }))
+      setSyncResults(p => ({ ...p, [id]: { tono: 'error', texto: e instanceof Error && e.message ? e.message : t('Error de sincronización') } }))
     } finally {
       setSyncingId(null)
     }
@@ -261,7 +262,7 @@ export function InstancesPage() {
       void cargarSalud()
       return null
     } catch (e: unknown) {
-      return e instanceof Error && e.message ? e.message : 'No se pudo eliminar la instancia'
+      return e instanceof Error && e.message ? e.message : t('No se pudo eliminar la instancia')
     }
   }
 
@@ -312,7 +313,7 @@ export function InstancesPage() {
       await load(true)
       void cargarSalud()
     } catch (err) {
-      setEditError(err instanceof ApiClientError ? err.message : 'Error al guardar los cambios')
+      setEditError(err instanceof ApiClientError ? err.message : t('Error al guardar los cambios'))
     } finally {
       setEditSaving(false)
     }
@@ -331,7 +332,7 @@ export function InstancesPage() {
         : await testInstance(inst.id).then(r2 => ({ ok: r2.ok, service: inst.type, status: r2.ok ? 'connected' : 'connection_error', message: r2.error ?? 'OK', details: { version: r2.version, username: r2.username } } as IntegrationTestResult))
       setEditTestResult(r)
     } catch {
-      setEditTestResult({ ok: false, service: inst.type, status: 'connection_error', message: 'Error al contactar con el servidor' })
+      setEditTestResult({ ok: false, service: inst.type, status: 'connection_error', message: t('Error al contactar con el servidor') })
     } finally {
       setEditTesting(false)
     }
@@ -343,14 +344,14 @@ export function InstancesPage() {
     <div data-tour="instances-content" className="inst-pagina">
       <div className="page-header">
         <div>
-          <h1 className="page-title">Instancias</h1>
-          <div className="page-subtitle">Gestiona tus instancias Radarr y Sonarr y tus carpetas manuales</div>
+          <h1 className="page-title">{t('Instancias')}</h1>
+          <div className="page-subtitle">{t('Gestiona tus instancias Radarr y Sonarr y tus carpetas manuales')}</div>
         </div>
         <div className="inst-cabecera-acciones">
           {sinResponder > 0 && (
             <span className="inst-estado inst-estado--error" role="status">
               <span className="inst-estado__punto" aria-hidden />
-              {sinResponder === 1 ? '1 sin responder' : `${sinResponder} sin responder`}
+              {sinResponder === 1 ? t('1 sin responder') : t('{n} sin responder', { n: sinResponder })}
             </span>
           )}
           {/* Siempre dice lo mismo: con el formulario abierto se desactiva, y «Cancelar» está junto a «Añadir». Con una
@@ -363,7 +364,7 @@ export function InstancesPage() {
             onClick={abrirAlta}
             disabled={showAdd || editingId !== null}
           >
-            + Añadir instancia
+            {t('+ Añadir instancia')}
           </button>
         </div>
       </div>
@@ -371,23 +372,23 @@ export function InstancesPage() {
       {/* Add form */}
       {showAdd && (
         <div className="card inst-nueva" id="inst-nueva">
-          <h2 className="inst-nueva-titulo">Nueva instancia</h2>
+          <h2 className="inst-nueva-titulo">{t('Nueva instancia')}</h2>
           <form onSubmit={handleAdd} noValidate>
             <div className="inst-rejilla-200">
-              <Campo etiqueta="Tipo">
+              <Campo etiqueta={t('Tipo')}>
                 {c => (
                   <select {...c} className="form-input form-select" value={form.type} onChange={e => cambiarTipo(e.target.value as InstanceKind)}>
                     <option value="radarr">Radarr</option>
                     <option value="sonarr">Sonarr</option>
-                    <option value="carpeta">Carpeta manual</option>
+                    <option value="carpeta">{t('Carpeta manual')}</option>
                   </select>
                 )}
               </Campo>
-              <Campo etiqueta="Nombre" nota="máx. 15" error={addErrores.name}>
-                {c => <input {...c} className="form-input" placeholder={form.type === 'sonarr' ? 'Sonarr principal' : altaCarpeta ? 'Manual' : 'Radarr principal'} value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} maxLength={15} autoComplete="off" />}
+              <Campo etiqueta={t('Nombre')} nota={t('máx. 15')} error={addErrores.name}>
+                {c => <input {...c} className="form-input" placeholder={form.type === 'sonarr' ? t('Sonarr principal') : altaCarpeta ? t('Manual') : t('Radarr principal')} value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} maxLength={15} autoComplete="off" />}
               </Campo>
               {altaCarpeta ? (
-                <Campo etiqueta="Ruta de la carpeta" error={addErrores.url} ayuda={NOTA_RUTA}>
+                <Campo etiqueta={t('Ruta de la carpeta')} error={addErrores.url} ayuda={NOTA_RUTA}>
                   {c => <input {...c} className="form-input inst-ruta" placeholder="/data/torrents/manual" value={form.url} onChange={e => setForm(p => ({ ...p, url: e.target.value }))} autoComplete="off" spellCheck={false} translate="no" />}
                 </Campo>
               ) : (
@@ -410,15 +411,15 @@ export function InstancesPage() {
             {addError && <div className="alert alert-error inst-error" role="alert">{addError}</div>}
             <div className="inst-botones">
               <button type="submit" className="btn btn-primary btn-sm" disabled={adding}>
-                {adding ? (altaCarpeta ? 'Comprobando carpeta…' : 'Probando conexión…') : 'Añadir'}
+                {adding ? (altaCarpeta ? t('Comprobando carpeta…') : t('Probando conexión…')) : t('Añadir')}
               </button>
               {/* Una carpeta se comprueba al añadirla: no hay prueba de una ruta sin guardar. */}
               {!altaCarpeta && (
                 <button type="button" className="btn btn-secondary btn-sm" onClick={handleAddTest} disabled={addTesting}>
-                  {addTesting ? 'Probando…' : 'Probar conexión'}
+                  {addTesting ? t('Probando…') : t('Probar conexión')}
                 </button>
               )}
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => cerrarAlta()} disabled={adding}>Cancelar</button>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => cerrarAlta()} disabled={adding}>{t('Cancelar')}</button>
               <ResultadoPrueba resultado={addTestResult} />
             </div>
           </form>
@@ -427,15 +428,15 @@ export function InstancesPage() {
 
       {/* List */}
       {loading ? (
-        <LoadingState label="Cargando instancias…" />
+        <LoadingState label={t('Cargando instancias…')} />
       ) : error ? (
         <ErrorState message={error} onRetry={() => load()} />
       ) : instances.length === 0 ? (
         <EmptyState
           icon={<IconoEnchufe />}
-          title="Sin instancias configuradas"
-          body="Añade una instancia Radarr o Sonarr, o una carpeta manual, para empezar."
-          action={<button className="btn btn-primary btn-sm" onClick={abrirAlta}>+ Añadir instancia</button>}
+          title={t('Sin instancias configuradas')}
+          body={t('Añade una instancia Radarr o Sonarr, o una carpeta manual, para empezar.')}
+          action={<button className="btn btn-primary btn-sm" onClick={abrirAlta}>{t('+ Añadir instancia')}</button>}
         />
       ) : (
         <ul className="inst-lista">
@@ -451,14 +452,14 @@ export function InstancesPage() {
                     {/* Qué instancia se edita: los campos solos no lo decían. */}
                     <h2 className="inst-titulo inst-titulo-edicion">
                       <ServiceIcon type={inst.type as InstanceKind} size={20} />
-                      Editar «{inst.name}»
+                      {t('Editar «{name}»', { name: inst.name })}
                     </h2>
                     <div className="inst-rejilla-180">
-                      <Campo etiqueta="Nombre" nota="máx. 15" error={editErrores.name}>
+                      <Campo etiqueta={t('Nombre')} nota={t('máx. 15')} error={editErrores.name}>
                         {c => <input {...c} className="form-input" value={editForm.name} onChange={e => setEditForm(p => p && ({ ...p, name: e.target.value }))} maxLength={15} autoComplete="off" />}
                       </Campo>
                       {esCarpeta ? (
-                        <Campo etiqueta="Ruta de la carpeta" error={editErrores.url} ayuda={NOTA_RUTA}>
+                        <Campo etiqueta={t('Ruta de la carpeta')} error={editErrores.url} ayuda={NOTA_RUTA}>
                           {c => <input {...c} className="form-input inst-ruta" value={editForm.url} onChange={e => setEditForm(p => p && ({ ...p, url: e.target.value }))} autoComplete="off" spellCheck={false} translate="no" />}
                         </Campo>
                       ) : (
@@ -466,7 +467,7 @@ export function InstancesPage() {
                           <Campo etiqueta="URL" error={editErrores.url}>
                             {c => <input {...c} className="form-input" inputMode="url" value={editForm.url} onChange={e => setEditForm(p => p && ({ ...p, url: e.target.value }))} autoComplete="off" spellCheck={false} />}
                           </Campo>
-                          <Campo etiqueta="API key" nota="vacío = mantener">
+                          <Campo etiqueta="API key" nota={t('vacío = mantener')}>
                             {c => <input {...c} type="password" className="form-input" placeholder={inst.api_key_masked} value={editForm.api_key} onChange={e => setEditForm(p => p && ({ ...p, api_key: e.target.value }))} autoComplete="new-password" />}
                           </Campo>
                         </>
@@ -479,20 +480,20 @@ export function InstancesPage() {
                           <label className="checkbox-label"><input type="checkbox" checked={editForm.is_anime} onChange={e => setEditForm(p => p && ({ ...p, is_anime: e.target.checked }))} /> Anime</label>
                         </>
                       )}
-                      <label className="checkbox-label"><input type="checkbox" checked={editForm.enabled} onChange={e => setEditForm(p => p && ({ ...p, enabled: e.target.checked }))} /> Activada</label>
+                      <label className="checkbox-label"><input type="checkbox" checked={editForm.enabled} onChange={e => setEditForm(p => p && ({ ...p, enabled: e.target.checked }))} /> {t('Activada')}</label>
                     </div>
                     {editError && <div className="alert alert-error inst-error inst-error-edicion" role="alert">{editError}</div>}
                     <div className="inst-botones">
                       <button className="btn btn-primary btn-sm" onClick={() => handleUpdate(inst)} disabled={editSaving}>
-                        {editSaving ? 'Guardando…' : 'Guardar cambios'}
+                        {editSaving ? t('Guardando…') : t('Guardar cambios')}
                       </button>
                       {/* La ruta se comprueba al guardar, y luego con «Comprobar carpeta» en la tarjeta. */}
                       {!esCarpeta && (
                         <button className="btn btn-secondary btn-sm" onClick={() => handleEditTest(inst)} disabled={editTesting}>
-                          {editTesting ? 'Probando…' : 'Probar conexión'}
+                          {editTesting ? t('Probando…') : t('Probar conexión')}
                         </button>
                       )}
-                      <button className="btn btn-secondary btn-sm" onClick={cancelEdit}>Cancelar</button>
+                      <button className="btn btn-secondary btn-sm" onClick={cancelEdit}>{t('Cancelar')}</button>
                       <ResultadoPrueba resultado={editTestResult} />
                     </div>
                   </div>
@@ -514,7 +515,7 @@ export function InstancesPage() {
                         {/* Tres datos sueltos: cada uno en su hueco, no cosidos con puntos. */}
                         <dl className="inst-datos">
                           {!esCarpeta && <div><dt>API key</dt><dd>{inst.api_key_masked}</dd></div>}
-                          <div><dt>Añadida</dt><dd>{formatDate(inst.created_at)}</dd></div>
+                          <div><dt>{t('Añadida')}</dt><dd>{formatDate(inst.created_at)}</dd></div>
                           {estado.detalle && <div><dt>{estado.detalle.titulo}</dt><dd>{estado.detalle.valor}</dd></div>}
                         </dl>
                         {(prueba || sync) && (
@@ -532,8 +533,8 @@ export function InstancesPage() {
                         onClick={() => handleTest(inst)}
                       >
                         {testingId === inst.id
-                          ? (esCarpeta ? 'Comprobando…' : 'Probando…')
-                          : (esCarpeta ? 'Comprobar carpeta' : 'Probar conexión')}
+                          ? (esCarpeta ? t('Comprobando…') : t('Probando…'))
+                          : (esCarpeta ? t('Comprobar carpeta') : t('Probar conexión'))}
                       </button>
                       <button
                         className="btn btn-secondary btn-sm"
@@ -541,14 +542,14 @@ export function InstancesPage() {
                         onClick={() => handleSync(inst)}
                       >
                         {syncingId === inst.id
-                          ? (esCarpeta ? 'Escaneando…' : 'Sincronizando…')
-                          : (esCarpeta ? 'Escanear' : 'Sincronizar')}
+                          ? (esCarpeta ? t('Escaneando…') : t('Sincronizando…'))
+                          : (esCarpeta ? t('Escanear') : t('Sincronizar'))}
                       </button>
-                      <button className="btn btn-secondary btn-sm" onClick={() => startEdit(inst)} aria-label={`Editar ${inst.name}`} data-editar={inst.id}>
-                        Editar
+                      <button className="btn btn-secondary btn-sm" onClick={() => startEdit(inst)} aria-label={t('Editar {name}', { name: inst.name })} data-editar={inst.id}>
+                        {t('Editar')}
                       </button>
-                      <button className="btn btn-danger btn-sm" onClick={() => setAEliminar(inst)} aria-label={`Eliminar ${inst.name}`}>
-                        Eliminar
+                      <button className="btn btn-danger btn-sm" onClick={() => setAEliminar(inst)} aria-label={t('Eliminar {name}', { name: inst.name })}>
+                        {t('Eliminar')}
                       </button>
                     </div>
                   </>

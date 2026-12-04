@@ -3,6 +3,8 @@
  * fuera del componente para poder probarlas sin navegador.
  */
 
+import { t } from '../i18n'
+
 export interface OpcionFiltro { value: string; label: string }
 
 /**
@@ -35,7 +37,7 @@ export function resumenFiltro(elegidos: readonly string[], opciones: readonly Op
     .sort((a, b) => (orden.get(sinMarca(a)) ?? Infinity) - (orden.get(sinMarca(b)) ?? Infinity))
     .map(v => {
       const nombre = opciones.find(o => o.value === sinMarca(v))?.label ?? sinMarca(v)
-      return sinMarca(v) === v ? nombre : `sin ${nombre}`
+      return sinMarca(v) === v ? nombre : t('sin {name}', { name: nombre })
     })
     .join(', ')
 }

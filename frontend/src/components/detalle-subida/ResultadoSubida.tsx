@@ -6,6 +6,7 @@ import { opcionesDeReintento } from '../../utils/pasosSubida'
 import { formatBytes, formatDateTimeSeconds } from '../../utils/format'
 import { formatElapsed } from '../../utils/uploadStatus'
 import { InfoIcon } from '../InfoIcon'
+import { t } from '../../i18n'
 import { PeticionDeSubida } from '../PeticionDeSubida'
 import { RellenarPeticion } from '../RellenarPeticion'
 import { ExternalIdLink } from '../ExternalIdLink'
@@ -18,9 +19,9 @@ import {
 
 export type Consulta = 'nomenclatura' | 'remux' | 'checks' | 'registro'
 
-const AYUDA_NOMENCLATURA = 'Los campos que componen el nombre final del torrent, del archivo y de su título interno.'
-const AYUDA_PISTAS = 'Antes de subir se hace un remux para reordenar las pistas de audio y subtítulos y ponerles el nombre adecuado, siguiendo la prioridad de idioma: Español (Castellano) → Català → Inglés → el resto.'
-const AYUDA_VERIFICACION = 'Las comprobaciones que se hacen antes de subir: que el archivo se pueda enlazar, que el directorio de salida sea escribible, y que qBittorrent, el repositorio de imágenes y eMuwarez (si subes a eMuwarez) estén disponibles. La conexión con los otros trackers no se comprueba antes: un fallo suyo se ve al subir. Si alguna falla (no las que se omiten), la subida no continúa.'
+const AYUDA_NOMENCLATURA = t('Los campos que componen el nombre final del torrent, del archivo y de su título interno.')
+const AYUDA_PISTAS = t('Antes de subir se hace un remux para reordenar las pistas de audio y subtítulos y ponerles el nombre adecuado, siguiendo la prioridad de idioma: Español (Castellano) → Català → Inglés → el resto.')
+const AYUDA_VERIFICACION = t('Las comprobaciones que se hacen antes de subir: que el archivo se pueda enlazar, que el directorio de salida sea escribible, y que qBittorrent, el repositorio de imágenes y eMuwarez (si subes a eMuwarez) estén disponibles. La conexión con los otros trackers no se comprueba antes: un fallo suyo se ve al subir. Si alguna falla (no las que se omiten), la subida no continúa.')
 
 function Dato({ etiqueta, ayuda, children }: { etiqueta: string; ayuda?: string; children: React.ReactNode }) {
   return (
@@ -54,7 +55,7 @@ function ConsultaDato({ hayDatos, texto, sinDatos, titulo, espera, alerta = fals
   return (
     <ValueChip as="button" linkable onClick={onAbrir} title={titulo}>
       {espera && <Espera />}
-      <span className={alerta ? 'txt dsub-dato-alerta' : 'txt'}>{hayDatos ? texto : 'Pendiente'}</span>
+      <span className={alerta ? 'txt dsub-dato-alerta' : 'txt'}>{hayDatos ? texto : t('Pendiente')}</span>
     </ValueChip>
   )
 }
@@ -83,14 +84,14 @@ export function ResultadoSubida({ job, seeding, retryError, pasos, onStart, onRe
   const checksListos = job.checks_snapshot?.ready
   const checksFallan = job.checks_snapshot != null && checksListos === false
   const terminada = ['completed', 'failed', 'cancelled'].includes(job.status)
-  const sinDatos = terminada ? 'Sin datos' : null
+  const sinDatos = terminada ? t('Sin datos') : null
   const globalPct = job.progress?.global_pct ?? 0
   const reintentos = job.retry_count ?? 0
   const duplicados = job.duplicados
   const tracker = job.tracker_nombre || 'eMuwarez'
 
   return (
-    <section className={`detail-card dsub-resultado dsub-tono-${estado.tono}`} aria-label="Resultado de la subida">
+    <section className={`detail-card dsub-resultado dsub-tono-${estado.tono}`} aria-label={t('Resultado de la subida')}>
       {retryError && <div className="dsub-error-reintento" role="alert">{retryError}</div>}
 
       {/* El estado se anuncia solo cuando cambia (un aviso del servidor lo pasa de «Subiendo» a «Completado»). */}
@@ -109,7 +110,7 @@ export function ResultadoSubida({ job, seeding, retryError, pasos, onStart, onRe
           {estado.transcurrido && <p className="dsub-estado-resumen">{estado.transcurrido}</p>}
           {duplicados && duplicados.length > 0 && (
             <div className="dsub-duplicados">
-              <p>Coincide con {duplicados.length === 1 ? 'este torrent' : 'estos torrents'} de {tracker}:</p>
+              <p>{duplicados.length === 1 ? t('Coincide con este torrent de {tracker}:', { tracker }) : t('Coincide con estos torrents de {tracker}:', { tracker })}</p>
               <ul>
                 {duplicados.map((c, i) => (
                   <li key={i}>
@@ -123,7 +124,7 @@ export function ResultadoSubida({ job, seeding, retryError, pasos, onStart, onRe
         </div>
       </div>
       {enMarcha && (
-        <div className="dsub-progreso dsub-progreso-global" role="img" aria-label={`Progreso global: ${globalPct} %`}>
+        <div className="dsub-progreso dsub-progreso-global" role="img" aria-label={t('Progreso global: {pct} %', { pct: globalPct })}>
           <span className="dsub-progreso-pct dsub-progreso-pct-negrita">{globalPct}%</span>
           <div className="sync-chip-bar dsub-barra">
             <div className="sync-chip-bar-fill" style={{ transform: `scaleX(${globalPct / 100})` }} />
@@ -135,81 +136,81 @@ export function ResultadoSubida({ job, seeding, retryError, pasos, onStart, onRe
 
       <div className="dsub-acciones">
         {job.status === 'ready' && (
-          <button className="btn btn-primary btn-sm" onClick={() => onStart(job)}><UploadButtonIcon /> Iniciar subida</button>
+          <button className="btn btn-primary btn-sm" onClick={() => onStart(job)}><UploadButtonIcon /> {t('Iniciar subida')}</button>
         )}
         {['failed', 'cancelled'].includes(job.status) && opcionesDeReintento(job).map((o, i) => (
           <button key={o.etiqueta} className={`btn ${i === 0 ? 'btn-primary' : 'btn-secondary'} btn-sm`}
             onClick={() => onRetry(job, o.desdeElPrincipio)}
             title={o.desdeElPrincipio && i > 0
-              ? 'Vuelve a preparar los ficheros y a empezar Uploadrr, en vez de reutilizar lo que ya estaba hecho'
+              ? t('Vuelve a preparar los ficheros y a empezar Uploadrr, en vez de reutilizar lo que ya estaba hecho')
               : o.ayuda}>
             <RetryButtonIcon /> {o.etiqueta}
           </button>
         ))}
         {duplicados && (
           <button className="btn btn-secondary btn-sm" onClick={() => onRetry(job, false, true)}
-            title={`Vuelve a subirla sin buscar duplicados en ${tracker}: solo si no es el mismo torrent que los de arriba`}>
-            <UploadButtonIcon /> Subir igualmente
+            title={t('Vuelve a subirla sin buscar duplicados en {tracker}: solo si no es el mismo torrent que los de arriba', { tracker })}>
+            <UploadButtonIcon /> {t('Subir igualmente')}
           </button>
         )}
         {job.result_url && (
           <a className="btn btn-primary btn-sm dsub-sin-subrayado" href={job.result_url} target="_blank" rel="noreferrer">
-            <ExternalLinkButtonIcon /> Ver en {job.tracker_nombre || 'eMuwarez'}
+            <ExternalLinkButtonIcon /> {t('Ver en {tracker}', { tracker: job.tracker_nombre || 'eMuwarez' })}
           </a>
         )}
         <RellenarPeticion job={job} />
         {job.library_item_id != null && (
-          <button className="btn btn-secondary btn-sm" onClick={() => onOpenLibraryItem?.(job.library_item_id!)}><LibraryButtonIcon /> Ver en Biblioteca</button>
+          <button className="btn btn-secondary btn-sm" onClick={() => onOpenLibraryItem?.(job.library_item_id!)}><LibraryButtonIcon /> {t('Ver en Biblioteca')}</button>
         )}
-        <button className="btn btn-secondary btn-sm" onClick={() => onConsulta('registro')}><LogsValueIcon /> Ver registro</button>
-        {puedeCancelar && <button className="btn btn-danger btn-sm" onClick={() => onCancel(jobId)}><CancelButtonIcon /> Cancelar</button>}
-        {puedeBorrar && <button className="btn btn-danger btn-sm" onClick={() => onDelete(job)}><DeleteButtonIcon /> Borrar</button>}
+        <button className="btn btn-secondary btn-sm" onClick={() => onConsulta('registro')}><LogsValueIcon /> {t('Ver registro')}</button>
+        {puedeCancelar && <button className="btn btn-danger btn-sm" onClick={() => onCancel(jobId)}><CancelButtonIcon /> {t('Cancelar')}</button>}
+        {puedeBorrar && <button className="btn btn-danger btn-sm" onClick={() => onDelete(job)}><DeleteButtonIcon /> {t('Borrar')}</button>}
       </div>
 
       <dl className="dsub-datos">
         {terminada && job.finished_at && (
-          <Dato etiqueta={job.status === 'completed' ? 'Terminado' : job.status === 'failed' ? 'Falló' : 'Cancelada'}>
+          <Dato etiqueta={job.status === 'completed' ? t('Terminado') : job.status === 'failed' ? t('Falló') : t('Cancelada')}>
             {formatDateTimeSeconds(job.finished_at)}
           </Dato>
         )}
-        <Dato etiqueta="Duración">{formatElapsed(job)}</Dato>
-        <Dato etiqueta="Creada">{formatDateTimeSeconds(job.created_at ?? null)}</Dato>
-        <Dato etiqueta="Origen">
+        <Dato etiqueta={t('Duración')}>{formatElapsed(job)}</Dato>
+        <Dato etiqueta={t('Creada')}>{formatDateTimeSeconds(job.created_at ?? null)}</Dato>
+        <Dato etiqueta={t('Origen')}>
           {job.instance_type
             ? <ValueChip><ServiceLabel type={job.instance_type} label={job.instance_name ?? job.instance_type} size={15} /></ValueChip>
             : '—'}
         </Dato>
-        <Dato etiqueta="Petición"><PeticionDeSubida job={job} /></Dato>
+        <Dato etiqueta={t('Petición')}><PeticionDeSubida job={job} /></Dato>
         {job.result_url && (
-          <Dato etiqueta="Torrent" ayuda={`La ficha del torrent en ${job.tracker_nombre || 'eMuwarez'}, con su número.`}>
+          <Dato etiqueta={t('Torrent')} ayuda={t('La ficha del torrent en {tracker}, con su número.', { tracker: job.tracker_nombre || 'eMuwarez' })}>
             <ValueChip linkable>
-              <ExternalIdLink id={job.result_torrent_id ? `#${job.result_torrent_id}` : 'Ver torrent'} href={job.result_url} label={job.tracker_nombre || 'eMuwarez'} />
+              <ExternalIdLink id={job.result_torrent_id ? `#${job.result_torrent_id}` : t('Ver torrent')} href={job.result_url} label={job.tracker_nombre || 'eMuwarez'} />
             </ValueChip>
           </Dato>
         )}
         {job.nomenclature_snapshot?.release_tag && (
-          <Dato etiqueta="Grupo" ayuda="El grupo que lleva el nombre del torrent: el del archivo o, si no tiene uno solo, el de Ajustes.">
+          <Dato etiqueta={t('Grupo')} ayuda={t('El grupo que lleva el nombre del torrent: el del archivo o, si no tiene uno solo, el de Ajustes.')}>
             <GruposDeRelease grupos={[job.nomenclature_snapshot.release_tag]} />
           </Dato>
         )}
-        {reintentos > 0 && <Dato etiqueta="Reintentos">x{reintentos}</Dato>}
+        {reintentos > 0 && <Dato etiqueta={t('Reintentos')}>x{reintentos}</Dato>}
       </dl>
 
       {/* Lo que se hizo con los ficheros: cada consulta abre su detalle. */}
       <dl className="dsub-datos dsub-consultas">
-        <Dato etiqueta="Nomenclatura" ayuda={AYUDA_NOMENCLATURA}>
-          <ConsultaDato hayDatos={!!job.nomenclature_snapshot} texto="Ver" sinDatos={sinDatos} titulo="Ver nomenclatura"
+        <Dato etiqueta={t('Nomenclatura')} ayuda={AYUDA_NOMENCLATURA}>
+          <ConsultaDato hayDatos={!!job.nomenclature_snapshot} texto={t('Ver')} sinDatos={sinDatos} titulo={t('Ver nomenclatura')}
             espera={preparando && job.stage === 'nomenclature'} onAbrir={() => onConsulta('nomenclatura')} />
         </Dato>
-        <Dato etiqueta="Pistas" ayuda={AYUDA_PISTAS}>
+        <Dato etiqueta={t('Pistas')} ayuda={AYUDA_PISTAS}>
           <ConsultaDato hayDatos={!!job.remux_snapshot}
-            texto={job.remux_snapshot?.omitida ? `Omitidas (${job.remux_snapshot.omitida})` : 'Ver'}
-            sinDatos={sinDatos} titulo="Ver reordenación de pistas"
+            texto={job.remux_snapshot?.omitida ? t('Omitidas ({reason})', { reason: job.remux_snapshot.omitida }) : t('Ver')}
+            sinDatos={sinDatos} titulo={t('Ver reordenación de pistas')}
             espera={preparando && job.stage === 'remux'} onAbrir={() => onConsulta('remux')} />
         </Dato>
-        <Dato etiqueta="Verificación" ayuda={AYUDA_VERIFICACION}>
-          <ConsultaDato hayDatos={!!job.checks_snapshot} texto={checksListos ? 'OK' : 'Error'} sinDatos={sinDatos}
-            titulo="Ver verificación pre-subida" espera={preparando && job.stage === 'checks'} alerta={checksFallan}
+        <Dato etiqueta={t('Verificación')} ayuda={AYUDA_VERIFICACION}>
+          <ConsultaDato hayDatos={!!job.checks_snapshot} texto={checksListos ? t('OK') : t('Error')} sinDatos={sinDatos}
+            titulo={t('Ver verificación pre-subida')} espera={preparando && job.stage === 'checks'} alerta={checksFallan}
             onAbrir={() => onConsulta('checks')} />
         </Dato>
       </dl>

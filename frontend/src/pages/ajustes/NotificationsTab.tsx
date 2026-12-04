@@ -10,6 +10,7 @@ import { useSettingsMessageAdapter } from './mensajes'
 import { Campo, EstadoSecreto, Interruptor } from './Campo'
 import { CabeceraTarjeta } from './CabeceraTarjeta'
 import type { SaveExpose } from './tipos'
+import { t, tj } from '../../i18n'
 
 // Per-channel checkbox list: which event types this channel forwards.
 function EventPicker({ title, eventTypes, selected, disabled, onToggle }: {
@@ -95,7 +96,7 @@ export function NotificationsTab({ onExposeSave }: { onExposeSave: (a: SaveExpos
   saveRef.current = () => { void handleSave() }
   const stableSave = useRef(() => saveRef.current()).current
   useEffect(() => {
-    onExposeSave({ dirty, saving, onSave: stableSave, label: 'Guardar notificaciones' })
+    onExposeSave({ dirty, saving, onSave: stableSave, label: t('Guardar notificaciones') })
   }, [dirty, saving, onExposeSave, stableSave])
   useEffect(() => () => onExposeSave(null), [onExposeSave])
 
@@ -120,7 +121,7 @@ export function NotificationsTab({ onExposeSave }: { onExposeSave: (a: SaveExpos
           loteModo: s.notify_lote_modo ?? MODO_AVISO_LOTE_POR_DEFECTO,
         }))
       })
-      .catch(() => setMsg({ ok: false, text: 'Error cargando configuración' }))
+      .catch(() => setMsg({ ok: false, text: t('Error cargando configuración') }))
       .finally(() => setLoading(false))
   }, [setMsg])
 
@@ -173,7 +174,7 @@ export function NotificationsTab({ onExposeSave }: { onExposeSave: (a: SaveExpos
         telegramEvents: updated.notify_telegram_events ?? [],
         loteModo: updated.notify_lote_modo ?? MODO_AVISO_LOTE_POR_DEFECTO,
       }))
-      setMsg({ ok: true, text: '✓ Notificaciones guardadas' })
+      setMsg({ ok: true, text: t('✓ Notificaciones guardadas') })
     } catch (e: unknown) {
       setMsg({ ok: false, text: `✗ ${e instanceof Error ? e.message : String(e)}` })
     } finally {
@@ -188,7 +189,7 @@ export function NotificationsTab({ onExposeSave }: { onExposeSave: (a: SaveExpos
       if (discordWebhook.trim()) params.webhook_url = discordWebhook.trim()
       anunciarResultado(await testDiscordNotification(params))
     } catch {
-      anunciarResultado({ ok: false, service: 'discord', status: 'connection_error', message: 'Error al contactar con el servidor' })
+      anunciarResultado({ ok: false, service: 'discord', status: 'connection_error', message: t('Error al contactar con el servidor') })
     } finally {
       setTestingDiscord(false)
     }
@@ -202,7 +203,7 @@ export function NotificationsTab({ onExposeSave }: { onExposeSave: (a: SaveExpos
       if (telegramChatId.trim()) params.chat_id = telegramChatId.trim()
       anunciarResultado(await testTelegramNotification(params))
     } catch {
-      anunciarResultado({ ok: false, service: 'telegram', status: 'connection_error', message: 'Error al contactar con el servidor' })
+      anunciarResultado({ ok: false, service: 'telegram', status: 'connection_error', message: t('Error al contactar con el servidor') })
     } finally {
       setTestingTelegram(false)
     }
@@ -211,11 +212,11 @@ export function NotificationsTab({ onExposeSave }: { onExposeSave: (a: SaveExpos
   // El resultado de la prueba va al hueco de la fila de pestañas, como el
   // resto de mensajes de esta pantalla, en vez de aparecer junto al botón.
   const textoResultado = (result: IntegrationTestResult): string =>
-    result.ok ? 'Notificación de prueba enviada'
-      : result.status === 'not_configured' ? 'Sin configurar'
-      : result.status === 'invalid_key' ? 'Credenciales inválidas'
-      : result.status === 'invalid_chat_id' ? 'Chat ID inválido'
-      : result.status === 'timeout' ? 'Se agotó el tiempo de espera'
+    result.ok ? t('Notificación de prueba enviada')
+      : result.status === 'not_configured' ? t('Sin configurar')
+      : result.status === 'invalid_key' ? t('Credenciales inválidas')
+      : result.status === 'invalid_chat_id' ? t('Chat ID inválido')
+      : result.status === 'timeout' ? t('Se agotó el tiempo de espera')
       : result.message
 
   const anunciarResultado = useCallback((result: IntegrationTestResult | null) => {
@@ -226,7 +227,7 @@ export function NotificationsTab({ onExposeSave }: { onExposeSave: (a: SaveExpos
     })
   }, [setMsg])
 
-  if (loading) return <p className="aj-cargando">Cargando…</p>
+  if (loading) return <p className="aj-cargando">{t('Cargando…')}</p>
 
   const estadoWebhook = settings?.notify_discord_webhook_configured
   const estadoToken = settings?.notify_telegram_bot_token_configured
@@ -237,12 +238,12 @@ export function NotificationsTab({ onExposeSave }: { onExposeSave: (a: SaveExpos
       <div className="placeholder-card">
         <CabeceraTarjeta
           icono={<ServiceIcon type="emu" size={20} />}
-          titulo="Notificaciones UI"
-          descripcion="Avisos dentro de la propia app (icono de la campana en la barra superior)."
+          titulo={t('Notificaciones UI')}
+          descripcion={t('Avisos dentro de la propia app (icono de la campana en la barra superior).')}
         />
-        <Interruptor etiqueta="Mostrar avisos en la campana" marcado={uiEnabled} onCambio={setUiEnabled} />
+        <Interruptor etiqueta={t('Mostrar avisos en la campana')} marcado={uiEnabled} onCambio={setUiEnabled} />
         <EventPicker
-          title="Qué mostrar en la campana"
+          title={t('Qué mostrar en la campana')}
           eventTypes={eventTypes}
           selected={uiEvents}
           disabled={!uiEnabled}
@@ -256,11 +257,11 @@ export function NotificationsTab({ onExposeSave }: { onExposeSave: (a: SaveExpos
           titulo="Discord"
           lateral={<EstadoSecreto configurado={estadoWebhook} genero="m" />}
         />
-        <Interruptor etiqueta="Activar notificaciones por Discord" marcado={discordEnabled} onCambio={setDiscordEnabled} />
+        <Interruptor etiqueta={t('Activar notificaciones por Discord')} marcado={discordEnabled} onCambio={setDiscordEnabled} />
         <Campo
           etiqueta="Webhook URL"
-          nota={estadoWebhook ? 'dejar vacío para mantener el actual' : undefined}
-          ayuda={estadoWebhook && settings?.notify_discord_webhook_masked ? <>Guardado: <code>{settings.notify_discord_webhook_masked}</code></> : undefined}
+          nota={estadoWebhook ? t('dejar vacío para mantener el actual') : undefined}
+          ayuda={estadoWebhook && settings?.notify_discord_webhook_masked ? tj('Guardado: {value}', { value: <code>{settings.notify_discord_webhook_masked}</code> }) : undefined}
         >
           {c => (
             <>
@@ -270,12 +271,12 @@ export function NotificationsTab({ onExposeSave }: { onExposeSave: (a: SaveExpos
                 className="form-input"
                 value={discordWebhook}
                 onChange={e => { setDiscordWebhook(e.target.value); setQuitarDiscord(false) }}
-                placeholder={quitarDiscord ? 'Se quitará al guardar' : 'https://discord.com/api/webhooks/…'}
+                placeholder={quitarDiscord ? t('Se quitará al guardar') : 'https://discord.com/api/webhooks/…'}
                 autoComplete="new-password"
               />
               {estadoWebhook && !discordWebhook && (
                 <button type="button" className="btn btn-secondary btn-sm aj-self-start" onClick={() => setQuitarDiscord(q => !q)}>
-                  {quitarDiscord ? 'No quitarlo' : 'Quitar el webhook'}
+                  {quitarDiscord ? t('No quitarlo') : t('Quitar el webhook')}
                 </button>
               )}
             </>
@@ -283,11 +284,11 @@ export function NotificationsTab({ onExposeSave }: { onExposeSave: (a: SaveExpos
         </Campo>
         <div className="aj-acciones">
           <button className="btn btn-secondary btn-sm" onClick={handleTestDiscord} disabled={testingDiscord} type="button">
-            {testingDiscord ? 'Enviando…' : 'Probar notificación'}
+            {testingDiscord ? t('Enviando…') : t('Probar notificación')}
           </button>
         </div>
         <EventPicker
-          title="Qué notificar por Discord"
+          title={t('Qué notificar por Discord')}
           eventTypes={eventTypes}
           selected={discordEvents}
           disabled={!discordEnabled}
@@ -301,11 +302,11 @@ export function NotificationsTab({ onExposeSave }: { onExposeSave: (a: SaveExpos
           titulo="Telegram"
           lateral={<EstadoSecreto configurado={estadoToken} genero="m" />}
         />
-        <Interruptor etiqueta="Activar notificaciones por Telegram" marcado={telegramEnabled} onCambio={setTelegramEnabled} />
+        <Interruptor etiqueta={t('Activar notificaciones por Telegram')} marcado={telegramEnabled} onCambio={setTelegramEnabled} />
         <Campo
           etiqueta="Bot token"
-          nota={estadoToken ? 'dejar vacío para mantener el actual' : undefined}
-          ayuda={estadoToken && settings?.notify_telegram_bot_token_masked ? <>Guardado: <code>{settings.notify_telegram_bot_token_masked}</code></> : undefined}
+          nota={estadoToken ? t('dejar vacío para mantener el actual') : undefined}
+          ayuda={estadoToken && settings?.notify_telegram_bot_token_masked ? tj('Guardado: {value}', { value: <code>{settings.notify_telegram_bot_token_masked}</code> }) : undefined}
         >
           {c => (
             <>
@@ -315,12 +316,12 @@ export function NotificationsTab({ onExposeSave }: { onExposeSave: (a: SaveExpos
                 className="form-input"
                 value={telegramToken}
                 onChange={e => { setTelegramToken(e.target.value); setQuitarTelegram(false) }}
-                placeholder={quitarTelegram ? 'Se quitará al guardar' : '123456:ABC-DEF…'}
+                placeholder={quitarTelegram ? t('Se quitará al guardar') : '123456:ABC-DEF…'}
                 autoComplete="new-password"
               />
               {estadoToken && !telegramToken && (
                 <button type="button" className="btn btn-secondary btn-sm aj-self-start" onClick={() => setQuitarTelegram(q => !q)}>
-                  {quitarTelegram ? 'No quitarlo' : 'Quitar el token'}
+                  {quitarTelegram ? t('No quitarlo') : t('Quitar el token')}
                 </button>
               )}
             </>
@@ -331,11 +332,11 @@ export function NotificationsTab({ onExposeSave }: { onExposeSave: (a: SaveExpos
         </Campo>
         <div className="aj-acciones">
           <button className="btn btn-secondary btn-sm" onClick={handleTestTelegram} disabled={testingTelegram} type="button">
-            {testingTelegram ? 'Enviando…' : 'Probar notificación'}
+            {testingTelegram ? t('Enviando…') : t('Probar notificación')}
           </button>
         </div>
         <EventPicker
-          title="Qué notificar por Telegram"
+          title={t('Qué notificar por Telegram')}
           eventTypes={eventTypes}
           selected={telegramEvents}
           disabled={!telegramEnabled}
@@ -350,15 +351,15 @@ export function NotificationsTab({ onExposeSave }: { onExposeSave: (a: SaveExpos
               <path d="M12 3 3 7.5l9 4.5 9-4.5L12 3z" /><path d="m3 12 9 4.5 9-4.5" /><path d="m3 16.5 9 4.5 9-4.5" />
             </svg>
           )}
-          titulo="Subidas por lotes"
+          titulo={t('Subidas por lotes')}
         />
         <Campo
           id="aviso-lote"
-          etiqueta="Notificaciones de un lote"
-          info={<InfoIcon text="Cómo avisan las subidas lanzadas juntas (un lote o una tanda del asistente). Una por subida: cada una avisa al completarse o fallar, como una suelta. Una por lote: no avisa ninguna por separado y, cuando termina la última, llega un solo aviso con el resumen (cuántas se completaron, fallaron o se cancelaron). Si luego reintentas las fallidas, al terminar los reintentos llega otro resumen. Las subidas sueltas avisan siempre una a una." />}
+          etiqueta={t('Notificaciones de un lote')}
+          info={<InfoIcon text={t('Cómo avisan las subidas lanzadas juntas (un lote o una tanda del asistente). Una por subida: cada una avisa al completarse o fallar, como una suelta. Una por lote: no avisa ninguna por separado y, cuando termina la última, llega un solo aviso con el resumen (cuántas se completaron, fallaron o se cancelaron). Si luego reintentas las fallidas, al terminar los reintentos llega otro resumen. Las subidas sueltas avisan siempre una a una.')} />}
           ayuda={loteModo === 'por_lote'
-            ? 'El aviso del lote sale por los canales que tengan marcado «Lote de subidas terminado».'
-            : 'Cada subida de un lote avisa por su cuenta, con «Subida completada» o «Subida fallida».'}
+            ? t('El aviso del lote sale por los canales que tengan marcado «Lote de subidas terminado».')
+            : t('Cada subida de un lote avisa por su cuenta, con «Subida completada» o «Subida fallida».')}
         >
           {c => (
             <select {...c} className="form-input form-select" value={loteModo}

@@ -20,8 +20,11 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   `.greptile/` points it at this file and `.coderabbit.yaml`, so the rules live in one place. Sourcery reviews each
   PR when it opens and after each push (up to five), within a weekly budget; it reads this file and `SOURCERY.md`,
   which points it at `.coderabbit.yaml`. Its settings live in its dashboard; reply to its threads like CodeRabbit's.
-- UI text, the README and user docs stay in Spanish (the users are Spanish speakers), and so do PR titles:
-  `scripts/notas_release.py` turns them into the release notes. Everything else is moving to English (decided
+- The UI is Spanish by default (the users come from Spanish trackers) with an English translation, chosen per install
+  in Ajustes (`ui_language`). A new UI string goes through `t()`/`tj()` (`frontend/src/i18n/`) with its English entry
+  in `i18n/en/<area>.ts`, keyed by the Spanish text; `i18n.test.tsx` fails on a missing or unused entry. The README
+  and user docs are Spanish-first, and PR titles stay Spanish: `scripts/notas_release.py` turns them into the release
+  notes. Everything else is moving to English (decided
   2026-12-03): new code, identifiers, comments, commit messages, PR bodies and internal docs are written in English.
   Existing Spanish names are renamed area by area, each in its own PR that changes no behaviour, never as a side change.
   Names that are stored or sent (tables and columns, settings keys, API routes, event names, the Uploadrr contract)

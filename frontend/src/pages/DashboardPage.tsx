@@ -31,6 +31,7 @@ import {
 } from '../utils/hoy'
 import { useAlSalir, useSeccionVisible } from '../context/SeccionVisible'
 import { abrirAsistente, useAlEncolarSubida } from '../utils/asistenteSesion'
+import { t } from '../i18n'
 
 // La versión publicada se mira como mucho una vez por hora (el servidor tampoco pregunta más a menudo).
 const VERSION_CADA_MS = 3_600_000
@@ -214,10 +215,10 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
     if (seq !== datosSeq.current) return
     if (s.status === 'fulfilled') setSummary(s.value)
     else {
-      setDataError('No se pudieron cargar los datos del Panel')
+      setDataError(t('No se pudieron cargar los datos del Panel'))
     }
     if (la.status === 'fulfilled') { setRecommendations(la.value.items); setRecsError(null) }
-    else setRecsError('No se pudieron cargar las peticiones y recomendaciones. Se vuelve a intentar sola cada 15 segundos.')
+    else setRecsError(t('No se pudieron cargar las peticiones y recomendaciones. Se vuelve a intentar sola cada 15 segundos.'))
     setLoadingData(false)
 
     if (Date.now() - versionMirada.current > VERSION_CADA_MS) {
@@ -250,12 +251,12 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
   useEffect(() => {
     if (!panelALaVista) return
     let vivo = true
-    let t: ReturnType<typeof setTimeout>
+    let reloj: ReturnType<typeof setTimeout>
     const vuelta = async () => {
-      try { await loadData() } finally { if (vivo) t = setTimeout(vuelta, 15000) }
+      try { await loadData() } finally { if (vivo) reloj = setTimeout(vuelta, 15000) }
     }
-    t = setTimeout(vuelta, 15000)
-    return () => { vivo = false; clearTimeout(t) }
+    reloj = setTimeout(vuelta, 15000)
+    return () => { vivo = false; clearTimeout(reloj) }
   }, [loadData, panelALaVista])
 
   const hasLiveUpload = activeUploads.length > 0
@@ -267,8 +268,8 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
   // dice «Necesita atención» y la hora de la última sincronización. Solo escucha: el sondeo de arriba ya es la red.
   useEffect(() => suscribirse('tarea-terminada', () => { void loadData() }), [loadData])
 
-  if (loadingData && !summary) return <LoadingState label="Cargando Panel…" />
-  if (!summary) return <ErrorState message={dataError ?? 'No se pudieron cargar los datos del Panel'} onRetry={loadData} />
+  if (loadingData && !summary) return <LoadingState label={t('Cargando Panel…')} />
+  if (!summary) return <ErrorState message={dataError ?? t('No se pudieron cargar los datos del Panel')} onRetry={loadData} />
 
   const s = summary
   const reparto = repartirRecomendaciones(recommendations)
@@ -305,7 +306,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
         })
       }
     } catch {
-      setErrorAccion('No se pudo abrir ese contenido: puede que ya no esté en la biblioteca tras la última sincronización.')
+      setErrorAccion(t('No se pudo abrir ese contenido: puede que ya no esté en la biblioteca tras la última sincronización.'))
     } finally {
       abriendo.current = false
     }
@@ -341,12 +342,12 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
       const perdidas: string[] = []
       resultados.forEach((r, i) => {
         if (r.status === 'fulfilled') entradas.push(entradaDelPanel(filas[i], r.value))
-        else perdidas.push(`«${filas[i].content_name}»`)
+        else perdidas.push(t('«{name}»', { name: filas[i].content_name }))
       })
       if (perdidas.length > 0) {
         setErrorAccion(perdidas.length === 1
-          ? `No se pudo abrir ${perdidas[0]}: puede que ya no esté en la biblioteca tras la última sincronización.`
-          : `No se pudieron abrir ${perdidas.join(', ')}: puede que ya no estén en la biblioteca tras la última sincronización.`)
+          ? t('No se pudo abrir {name}: puede que ya no esté en la biblioteca tras la última sincronización.', { name: perdidas[0] })
+          : t('No se pudieron abrir {names}: puede que ya no estén en la biblioteca tras la última sincronización.', { names: perdidas.join(', ') }))
       }
       if (entradas.length > 0) setLoteAbierto(entradas)
     } finally {
@@ -383,7 +384,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
 
     <div className="panel-pagina">
       <div className="page-header panel-cabecera">
-        <h1 className="page-title">Panel</h1>
+        <h1 className="page-title">{t('Panel')}</h1>
         <CuentaEmu />
         <div className="panel-sincronizar">
           <SyncCard />

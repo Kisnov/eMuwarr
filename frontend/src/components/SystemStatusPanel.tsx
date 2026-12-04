@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { getSystemStats, type SystemStats } from '../api/system'
 import { formatBytes } from '../utils/format'
 import { Tooltip, useTooltip } from './Tooltip'
+import { t } from '../i18n'
 
 const POLL_MS = 4000
 
@@ -21,7 +22,7 @@ function porcentaje(valor: number | null | undefined): string | null {
 function Medida({ nombre, valor, detalle }: { nombre: string; valor: string | null; detalle: React.ReactNode }) {
   const { triggerProps, tooltipNode } = useTooltip(detalle)
   return (
-    <li className="sys-med" tabIndex={0} aria-label={`${nombre} ${valor ?? 'sin datos'}`} {...triggerProps}>
+    <li className="sys-med" tabIndex={0} aria-label={`${nombre} ${valor ?? t('sin datos')}`} {...triggerProps}>
       <span className="sys-med-nombre">{nombre}</span> <span className="sys-med-valor">{valor ?? '—'}</span>
       {tooltipNode}
     </li>
@@ -34,8 +35,8 @@ function Medida({ nombre, valor, detalle }: { nombre: string; valor: string | nu
 function NetRow({ down, up, collapsed }: { down: number; up: number; collapsed: boolean }) {
   const { triggerProps, tooltipNode } = useTooltip(collapsed ? (
     <>
-      <div>Velocidad de bajada: {formatBytes(down)}/s</div>
-      <div>Velocidad de subida: {formatBytes(up)}/s</div>
+      <div>{t('Velocidad de bajada: {speed}', { speed: `${formatBytes(down)}/s` })}</div>
+      <div>{t('Velocidad de subida: {speed}', { speed: `${formatBytes(up)}/s` })}</div>
     </>
   ) : null)
   if (collapsed) {
@@ -51,10 +52,10 @@ function NetRow({ down, up, collapsed }: { down: number; up: number; collapsed: 
   }
   return (
     <div className="sys-net-row">
-      <Tooltip content="Velocidad de bajada">
+      <Tooltip content={t('Velocidad de bajada')}>
         <span className="sys-net-item"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 5v14M6 13l6 6 6-6" /></svg>{formatBytes(down)}/s</span>
       </Tooltip>
-      <Tooltip content="Velocidad de subida">
+      <Tooltip content={t('Velocidad de subida')}>
         <span className="sys-net-item"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 19V5M6 11l6-6 6 6" /></svg>{formatBytes(up)}/s</span>
       </Tooltip>
     </div>
@@ -66,17 +67,17 @@ export function ResumenSistema({ stats, collapsed = false }: { stats: SystemStat
   const discoLeible = stats.disk_total_gb > 0
   return (
     <div data-tour="sidebar-gauges" className={`sys-status${collapsed ? ' collapsed' : ''}`}>
-      <ul className="sys-med-lista" aria-label="Uso de recursos">
+      <ul className="sys-med-lista" aria-label={t('Uso de recursos')}>
         <Medida nombre="CPU" valor={porcentaje(stats.cpu_percent)} detalle={stats.cpu_name || null} />
         <Medida nombre="RAM" valor={porcentaje(stats.ram_percent)}
           detalle={`${formatGb(stats.ram_used_gb)} / ${formatGb(stats.ram_total_gb)}`} />
-        <Medida nombre="Disco" valor={discoLeible ? porcentaje(stats.disk_percent) : null}
+        <Medida nombre={t('Disco')} valor={discoLeible ? porcentaje(stats.disk_percent) : null}
           detalle={discoLeible ? (
             <>
               <div>{formatGb(stats.disk_used_gb)} / {formatGb(stats.disk_total_gb)}</div>
               <div>{stats.disk_path}</div>
             </>
-          ) : 'No se pudo medir el disco'} />
+          ) : t('No se pudo medir el disco')} />
         {stats.gpu && <Medida nombre="GPU" valor={porcentaje(stats.gpu.percent)} detalle={stats.gpu.name} />}
         {stats.gpu && <Medida nombre="VRAM" valor={porcentaje(stats.gpu.vram_percent)}
           detalle={`${formatGb(stats.gpu.vram_used_gb)} / ${formatGb(stats.gpu.vram_total_gb)}`} />}

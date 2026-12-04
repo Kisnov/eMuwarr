@@ -3,6 +3,7 @@ import { StatusBadge } from './StatusBadge'
 import { CampoPeticion, PeticionesDebajo } from './CampoPeticion'
 import { EmuFieldChip } from './EmuComparisonSection'
 import { formatDate, formatItemType } from '../utils/format'
+import { t } from '../i18n'
 import { buildDeepLink, idVerifyUrl } from '../utils/libraryItem'
 import { ExternalIdLink } from './ExternalIdLink'
 import { ServiceLabel } from './ServiceIcon'
@@ -30,13 +31,13 @@ export function TarjetaEstado({ item, instances = [], onOpenRequest, conEmu = fa
   // used: series is a rollup (drill into seasons instead), episodes roll
   // into their season — only movie/season/episode have a real comparison.
   const isEmuComparable = item.item_type === 'movie' || item.item_type === 'season' || item.item_type === 'episode'
-  const originTip = useTooltip(deepLink ? `Abrir en ${item.instance_name ?? item.instance_type}` : null)
+  const originTip = useTooltip(deepLink ? t('Abrir en {name}', { name: item.instance_name ?? item.instance_type ?? '' }) : null)
   return (
-    <Card title="Estado de la biblioteca" icon={<StatusCardIcon />} {...TARJETA}>
-      <FieldRow label="Tipo">
+    <Card title={t('Estado de la biblioteca')} icon={<StatusCardIcon />} {...TARJETA}>
+      <FieldRow label={t('Tipo')}>
         <ValueChip><ValueIcon><TypeValueIcon /></ValueIcon><span className="txt">{formatItemType(item.item_type)}</span></ValueChip>
       </FieldRow>
-      <FieldRow label="Origen">
+      <FieldRow label={t('Origen')}>
         {item.instance_type
           ? (
             <ValueChip linkable>
@@ -47,8 +48,8 @@ export function TarjetaEstado({ item, instances = [], onOpenRequest, conEmu = fa
           )
           : <span className="muted">—</span>}
       </FieldRow>
-      <FieldRow label="Estado"><StatusBadge status={item.local_status} type="local" /></FieldRow>
-      <FieldRow label="Petición">
+      <FieldRow label={t('Estado')}><StatusBadge status={item.local_status} type="local" /></FieldRow>
+      <FieldRow label={t('Petición')}>
         <CampoPeticion itemType={item.item_type} requestStatus={item.request_status} peticion={item.peticion}
           onAbrirPeticion={onOpenRequest} />
       </FieldRow>
@@ -58,10 +59,10 @@ export function TarjetaEstado({ item, instances = [], onOpenRequest, conEmu = fa
           <EmuFieldChip itemId={item.id} />
         </FieldRow>
       )}
-      <FieldRow label="Ruta">
+      <FieldRow label={t('Ruta')}>
         <span className="bibdet-ruta" translate="no">{item.prepared_path || item.path || '—'}</span>
       </FieldRow>
-      <FieldRow label="Actualizado">
+      <FieldRow label={t('Actualizado')}>
         <ValueChip><ValueIcon><CalendarValueIcon /></ValueIcon><span className="txt">{formatDate(item.updated_at)}</span></ValueChip>
       </FieldRow>
     </Card>
@@ -71,7 +72,7 @@ export function TarjetaEstado({ item, instances = [], onOpenRequest, conEmu = fa
 export function TarjetaIdentificadores({ item }: { item: LibraryItemResponse }) {
   const isTv = item.item_type !== 'movie'
   return (
-    <Card title="Identificadores externos" icon={<ExternalIdsCardIcon />} {...TARJETA}>
+    <Card title={t('Identificadores externos')} icon={<ExternalIdsCardIcon />} {...TARJETA}>
       <FieldRow label="TMDb">
         {item.tmdb_id ? <ValueChip linkable={Boolean(idVerifyUrl('tmdb', item.tmdb_id, isTv))}><ExternalIdLink id={item.tmdb_id} href={idVerifyUrl('tmdb', item.tmdb_id, isTv)} label="TMDb" /></ValueChip> : <span className="muted">—</span>}
       </FieldRow>

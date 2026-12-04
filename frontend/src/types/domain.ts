@@ -1,4 +1,5 @@
 // Domain types and constants for the UI
+import { t } from '../i18n'
 
 // Sidebar navigation items
 export interface NavItem {
@@ -8,16 +9,16 @@ export interface NavItem {
 }
 
 export const NAV_ITEMS: NavItem[] = [
-  { id: 'dashboard', label: 'Panel', icon: 'grid' },
-  { id: 'library', label: 'Biblioteca', icon: 'library' },
-  { id: 'requests', label: 'Peticiones', icon: 'requests' },
-  { id: 'uploads', label: 'Subidas', icon: 'uploads' },
-  { id: 'stats', label: 'Estadísticas', icon: 'stats' },
-  { id: 'guide', label: 'Guía', icon: 'guide' },
-  { id: 'tasks', label: 'Tareas', icon: 'tasks' },
-  { id: 'instances', label: 'Instancias', icon: 'instances' },
+  { id: 'dashboard', label: t('Panel'), icon: 'grid' },
+  { id: 'library', label: t('Biblioteca'), icon: 'library' },
+  { id: 'requests', label: t('Peticiones'), icon: 'requests' },
+  { id: 'uploads', label: t('Subidas'), icon: 'uploads' },
+  { id: 'stats', label: t('Estadísticas'), icon: 'stats' },
+  { id: 'guide', label: t('Guía'), icon: 'guide' },
+  { id: 'tasks', label: t('Tareas'), icon: 'tasks' },
+  { id: 'instances', label: t('Instancias'), icon: 'instances' },
   { id: 'logs', label: 'Logs', icon: 'logs' },
-  { id: 'settings', label: 'Configuración', icon: 'settings' },
+  { id: 'settings', label: t('Configuración'), icon: 'settings' },
 ]
 
 // Setup wizard step IDs (order: welcome -> admin -> emu ->
@@ -30,13 +31,13 @@ export const SETUP_STEPS = [
 export type SetupStep = (typeof SETUP_STEPS)[number]
 
 export const SETUP_STEP_LABELS: Record<SetupStep, string> = {
-  welcome: 'Bienvenida',
-  admin: 'Crear admin',
+  welcome: t('Bienvenida'),
+  admin: t('Crear admin'),
   emu: 'eMuwarez',
-  instances: 'Instancias',
+  instances: t('Instancias'),
   tmdb: 'TMDb',
   qbit: 'qBittorrent',
-  providers: 'Proveedores de vídeo',
-  imagehosts: 'Imágenes',
-  complete: 'Completar',
+  providers: t('Proveedores de vídeo'),
+  imagehosts: t('Imágenes'),
+  complete: t('Completar'),
 }

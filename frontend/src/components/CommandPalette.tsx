@@ -4,6 +4,7 @@ import { getLibrary, TOP_LEVEL_PARENT_FILTER } from '../api/library'
 import type { LibraryItemResponse } from '../types/api'
 import { formatItemType } from '../utils/format'
 import { filtrarSecciones, moverSeleccion, type Seccion } from '../utils/paleta'
+import { t } from '../i18n'
 
 const MIN_LETRAS_BIBLIOTECA = 2
 const MAX_RESULTADOS_BIBLIOTECA = 8
@@ -40,13 +41,13 @@ export function CommandPalette({ secciones, onSeccion, onElemento, onClose }: {
     setElementos([])   // Intro no puede abrir un resultado de la consulta anterior
     setBuscando(true)
     let vigente = true
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       getLibrary({ search: q, parent_id: TOP_LEVEL_PARENT_FILTER, limit: MAX_RESULTADOS_BIBLIOTECA })
         .then(r => { if (vigente) setElementos(r.items) })
         .catch(() => { if (vigente) setElementos([]) })
         .finally(() => { if (vigente) setBuscando(false) })
     }, ESPERA_BUSQUEDA_MS)
-    return () => { vigente = false; clearTimeout(t) }
+    return () => { vigente = false; clearTimeout(timer) }
   }, [consulta])
 
   const opciones: Opcion[] = [
@@ -77,7 +78,7 @@ export function CommandPalette({ secciones, onSeccion, onElemento, onClose }: {
   }
 
   return (
-    <Modal titulo="Buscar" onClose={onClose} className="paleta-modal">
+    <Modal titulo={t('Buscar')} onClose={onClose} className="paleta-modal">
       <input
         className="form-input paleta-entrada"
         type="text"
@@ -86,8 +87,8 @@ export function CommandPalette({ secciones, onSeccion, onElemento, onClose }: {
         spellCheck={false}
         enterKeyHint="go"
         value={consulta}
-        placeholder="Sección o título de la Biblioteca…"
-        aria-label="Buscar"
+        placeholder={t('Sección o título de la Biblioteca…')}
+        aria-label={t('Buscar')}
         role="combobox"
         aria-expanded="true"
         aria-controls="paleta-lista"
@@ -109,7 +110,7 @@ export function CommandPalette({ secciones, onSeccion, onElemento, onClose }: {
             {o.tipo === 'seccion' ? (
               <>
                 <span className="paleta-titulo">{o.seccion.titulo}</span>
-                <span className="paleta-etiqueta">Sección</span>
+                <span className="paleta-etiqueta">{t('Sección')}</span>
               </>
             ) : (
               <>
@@ -121,12 +122,12 @@ export function CommandPalette({ secciones, onSeccion, onElemento, onClose }: {
         ))}
         {opciones.length === 0 && (
           <li className="paleta-vacio" role="presentation">
-            {buscando ? 'Buscando…' : `Nada que coincida con «${consulta.trim()}».`}
+            {buscando ? t('Buscando…') : t('Nada que coincida con «{query}».', { query: consulta.trim() })}
           </li>
         )}
-        {opciones.length > 0 && buscando && <li className="paleta-vacio" role="presentation">Buscando en la Biblioteca…</li>}
+        {opciones.length > 0 && buscando && <li className="paleta-vacio" role="presentation">{t('Buscando en la Biblioteca…')}</li>}
       </ul>
-      <p className="paleta-ayuda">↑ ↓ para moverte · Intro para abrir · Esc para cerrar</p>
+      <p className="paleta-ayuda">{t('↑ ↓ para moverte · Intro para abrir · Esc para cerrar')}</p>
     </Modal>
   )
 }

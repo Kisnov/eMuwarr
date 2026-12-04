@@ -1,4 +1,5 @@
 import type { ReglasConNombre, TrackerParaSubir } from '../api/uploads'
+import { t } from '../i18n'
 
 // Lo que el asistente hace con /upload/elegibilidad (services/reglas_tracker.py::elegibilidad): qué trackers con clave
 // admiten un pack o un capítulo por sus normas de idioma, y cómo decirlo en una línea.
@@ -48,7 +49,7 @@ export function resumenPorTracker(reglas: readonly ReglasConNombre[]): string {
   const ordenadas = [...reglas.filter(r => r.permitido), ...reglas.filter(r => !r.permitido)]
   return ordenadas.map(r => {
     if (r.permitido) return `${r.nombre} ✓${r.variante && CATEGORIA[r.variante] ? ` (${CATEGORIA[r.variante]})` : ''}`
-    return `${r.nombre} ✗${r.tracker === 'emu' ? ' sin castellano' : ''}`
+    return `${r.nombre} ✗${r.tracker === 'emu' ? ` ${t('sin castellano')}` : ''}`
   }).join(' · ')
 }
 
@@ -56,11 +57,11 @@ export function resumenPorTracker(reglas: readonly ReglasConNombre[]): string {
 export function resumenDeCapitulos(porCapitulo: readonly (readonly ReglasConNombre[])[]): string {
   const total = porCapitulo.length
   const trackers = porCapitulo[0] ?? []
-  const cuenta = trackers.map(t => ({
-    t, n: porCapitulo.filter(c => c.some(r => r.tracker === t.tracker && r.permitido)).length,
+  const cuenta = trackers.map(x => ({
+    x, n: porCapitulo.filter(c => c.some(r => r.tracker === x.tracker && r.permitido)).length,
   }))
   const ordenadas = [...cuenta.filter(c => c.n > 0), ...cuenta.filter(c => c.n === 0)]
-  return ordenadas.map(({ t, n }) => n > 0
-    ? `${t.nombre} ✓ ${n} de ${total}`
-    : `${t.nombre} ✗${t.tracker === 'emu' ? ' sin castellano' : ''}`).join(' · ')
+  return ordenadas.map(({ x, n }) => n > 0
+    ? `${x.nombre} ✓ ${t('{n} de {total}', { n, total })}`
+    : `${x.nombre} ✗${x.tracker === 'emu' ? ` ${t('sin castellano')}` : ''}`).join(' · ')
 }

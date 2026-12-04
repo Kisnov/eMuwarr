@@ -3,20 +3,21 @@ import { getWidgetKeyStatus, generateWidgetKey, removeWidgetKey } from '../../..
 import { useAlEntrar } from '../../../context/SeccionVisible'
 import { Modal } from '../../../components/Modal'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
+import { t, tj } from '../../../i18n'
 
 // Lo que se confirma antes de tocar una clave que ya está puesta.
 type Confirmacion = 'regenerar' | 'quitar'
 
 const TEXTO_CONFIRMACION: Record<Confirmacion, { titulo: string; texto: string; boton: string }> = {
   regenerar: {
-    titulo: 'Regenerar la clave del widget',
-    texto: 'Homepage dejará de ver el widget hasta que pongas la clave nueva en su services.yaml.',
-    boton: 'Regenerar clave',
+    titulo: t('Regenerar la clave del widget'),
+    texto: t('Homepage dejará de ver el widget hasta que pongas la clave nueva en su services.yaml.'),
+    boton: t('Regenerar clave'),
   },
   quitar: {
-    titulo: 'Quitar la clave del widget',
-    texto: 'El widget dejará de responder hasta que generes otra clave.',
-    boton: 'Quitar clave',
+    titulo: t('Quitar la clave del widget'),
+    texto: t('El widget dejará de responder hasta que generes otra clave.'),
+    boton: t('Quitar clave'),
   },
 }
 
@@ -72,10 +73,10 @@ export function WidgetCard() {
   async function copiar() {
     try {
       await navigator.clipboard.writeText(nueva ?? '')
-      setMsg({ ok: true, text: '✓ Clave copiada.' })
+      setMsg({ ok: true, text: t('✓ Clave copiada.') })
     } catch {
       // El portapapeles solo existe en https o en localhost.
-      setMsg({ ok: false, text: 'No se pudo copiar: selecciónala y cópiala a mano.' })
+      setMsg({ ok: false, text: t('No se pudo copiar: selecciónala y cópiala a mano.') })
     }
   }
 
@@ -88,44 +89,43 @@ export function WidgetCard() {
             <rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" />
           </svg>
         )}
-        titulo="Widget para Homepage"
-        descripcion={<>
-          Una clave de solo lectura para el widget «customapi» de Homepage: solo abre <code>/api/widget</code> y
-          enseña unos contadores. La configuración de Homepage está en la guía de despliegue.
-        </>}
+        titulo={t('Widget para Homepage')}
+        descripcion={tj('Una clave de solo lectura para el widget «customapi» de Homepage: solo abre {path} y enseña unos contadores. La configuración de Homepage está en la guía de despliegue.', {
+          path: <code>/api/widget</code>,
+        })}
         lateral={configurada === null ? undefined : (
           <span className={`aj-estado aj-estado--${configurada ? 'ok' : 'falta'}`}>
             <span className="aj-estado__punto" aria-hidden />
-            {configurada ? 'Clave puesta' : 'Sin clave'}
+            {configurada ? t('Clave puesta') : t('Sin clave')}
           </span>
         )}
       />
       {configurada === null ? (
         errorCarga ? (
           <p className="form-hint">
-            No se pudo cargar el estado de la clave.{' '}
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => { void cargar() }}>Reintentar</button>
+            {t('No se pudo cargar el estado de la clave.')}{' '}
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => { void cargar() }}>{t('Reintentar')}</button>
           </p>
         ) : (
-          <p className="form-hint">Cargando…</p>
+          <p className="form-hint">{t('Cargando…')}</p>
         )
       ) : (
         <>
           {nueva && (
             <div className="widget-clave">
-              <input className="form-input widget-clave__valor" readOnly value={nueva} aria-label="Clave del widget"
+              <input className="form-input widget-clave__valor" readOnly value={nueva} aria-label={t('Clave del widget')}
                 onFocus={e => e.currentTarget.select()} />
-              <button className="btn btn-secondary btn-sm" type="button" onClick={copiar}>Copiar</button>
-              <p className="form-hint">Guárdala ahora: no se vuelve a mostrar.</p>
+              <button className="btn btn-secondary btn-sm" type="button" onClick={copiar}>{t('Copiar')}</button>
+              <p className="form-hint">{t('Guárdala ahora: no se vuelve a mostrar.')}</p>
             </div>
           )}
           <div className="widget-botones">
             <button className="btn btn-secondary btn-sm" type="button" disabled={ocupado}
               onClick={() => { if (configurada) setConfirmando('regenerar'); else void generar() }}>
-              {configurada ? 'Regenerar clave' : 'Generar clave'}
+              {configurada ? t('Regenerar clave') : t('Generar clave')}
             </button>
             {configurada && (
-              <button className="btn btn-secondary btn-sm" type="button" onClick={() => setConfirmando('quitar')} disabled={ocupado}>Quitar clave</button>
+              <button className="btn btn-secondary btn-sm" type="button" onClick={() => setConfirmando('quitar')} disabled={ocupado}>{t('Quitar clave')}</button>
             )}
           </div>
           {msg && (
@@ -139,7 +139,7 @@ export function WidgetCard() {
             <p className="menores-sin-guardar-texto">{TEXTO_CONFIRMACION[confirmando].texto}</p>
             <div className="menores-sin-guardar-acciones">
               {/* La acción segura lleva el foco: Intro sin mirar no deja a Homepage sin widget. */}
-              <button type="button" className="btn btn-secondary" onClick={() => setConfirmando(null)} autoFocus>Cancelar</button>
+              <button type="button" className="btn btn-secondary" onClick={() => setConfirmando(null)} autoFocus>{t('Cancelar')}</button>
               <button type="button" className="btn btn-danger" onClick={confirmar}>{TEXTO_CONFIRMACION[confirmando].boton}</button>
             </div>
           </div>

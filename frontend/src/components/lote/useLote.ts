@@ -7,6 +7,7 @@ import { getEmuComparisons, getLibrary, suggestProvider, type NivelDuplicado } f
 import { getNomenclatureFields, previewNomenclatureFields, type NomenclatureFields } from '../../api/nomenclature'
 import { fetchSettings } from '../../api/settings'
 import { fetchElegibilidad, type ReglasConNombre, type TrackerParaSubir } from '../../api/uploads'
+import { t } from '../../i18n'
 import type { LibraryItemResponse } from '../../types/api'
 import { expandirEntradas, type EntradaLote } from '../../utils/lote'
 import { resumirComparaciones } from '../../utils/resumenSubida'
@@ -34,13 +35,13 @@ export interface YaHayEnTracker { nivel: NivelDuplicado | null; texto: string; y
 const mensaje = (e: unknown, defecto: string) => (e instanceof Error && e.message ? e.message : defecto)
 
 function textoSinConclusion(estado: 'error' | 'sin-catalogo' | 'listo' | 'cargando', tracker: string): string {
-  if (estado === 'error') return 'No se pudo consultar el catálogo local.'
+  if (estado === 'error') return t('No se pudo consultar el catálogo local.')
   if (estado === 'sin-catalogo') {
     return tracker === 'eMuwarez'
-      ? 'Sin catálogo de eMuwarez: sincronízalo para comparar.'
-      : `Sin catálogo local de ${tracker}: se lee al sincronizar el de eMuwarez.`
+      ? t('Sin catálogo de eMuwarez: sincronízalo para comparar.')
+      : t('Sin catálogo local de {tracker}: se lee al sincronizar el de eMuwarez.', { tracker })
   }
-  return `No hay nada igual en ${tracker}.`
+  return t('No hay nada igual en {tracker}.', { tracker })
 }
 
 /** Una película, paso a paso. No lanza: lo que falla queda dicho en el resultado. */
@@ -50,13 +51,13 @@ export async function analizarPelicula(id: number): Promise<AnalisisElemento> {
     r = await getNomenclatureFields(id)
   } catch (e) {
     return {
-      nombre: null, bloqueo: `No se pudo calcular el nombre: ${mensaje(e, 'error desconocido')}`, avisos: [],
+      nombre: null, bloqueo: t('No se pudo calcular el nombre: {error}', { error: mensaje(e, t('error desconocido')) }), avisos: [],
       sinIdioma: false, campos: null,
     }
   }
   if (r.blocked) {
     return {
-      nombre: null, bloqueo: r.error || 'La nomenclatura está bloqueada.', avisos: [], sinIdioma: false,
+      nombre: null, bloqueo: r.error || t('La nomenclatura está bloqueada.'), avisos: [], sinIdioma: false,
       campos: null,
     }
   }
@@ -72,7 +73,7 @@ export async function analizarPelicula(id: number): Promise<AnalisisElemento> {
       campos = { ...r.fields, provider: sugerido }
       nombre = await previewNomenclatureFields(id, campos, false).then(p => p.torrent_name || nombre).catch(() => nombre)
     } else {
-      avisos.push('WEB-DL sin proveedor: el nombre irá sin él.')
+      avisos.push(t('WEB-DL sin proveedor: el nombre irá sin él.'))
     }
   }
 
@@ -150,16 +151,16 @@ export function useYaHayLote({ activo, analisis, trackers }: {
   const [yaHay, setYaHay] = useState<ReadonlyMap<string, YaHayEnTracker>>(() => new Map())
   const pedidos = useRef(new Set<string>())
   const vuelta = useRef(0)
-  const claveTrackers = trackers.map(t => t.id).join(',')
+  const claveTrackers = trackers.map(tr => tr.id).join(',')
   useEffect(() => {
     if (!activo) return
-    for (const t of trackers) {
+    for (const tr of trackers) {
       for (const [id, a] of analisis) {
-        const clave = `${t.id}:${id}`
+        const clave = `${tr.id}:${id}`
         if (a.bloqueo || pedidos.current.has(clave)) continue
         pedidos.current.add(clave)
         const v = vuelta.current
-        enTracker(id, a.tuya, t).then(r => { if (v === vuelta.current) setYaHay(m => new Map(m).set(clave, r)) })
+        enTracker(id, a.tuya, tr).then(r => { if (v === vuelta.current) setYaHay(m => new Map(m).set(clave, r)) })
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- se pide al cambiar lo que se mira, no con cada pintado
@@ -251,10 +252,10 @@ export function useExpansionLote(entradas: readonly EntradaLote[]): ExpansionLot
           const r = await getLibrary({ parent_id: serie.id, type: 'season', limit: 500 })
           if (!vivo) return
           temporadas.set(serie.id, r.items)
-          if (r.items.length === 0) avisos.push(`«${serie.title}» no tiene temporadas en la biblioteca.`)
+          if (r.items.length === 0) avisos.push(t('«{title}» no tiene temporadas en la biblioteca.', { title: serie.title }))
         } catch (e: unknown) {
           if (!vivo) return
-          avisos.push(`No se pudieron cargar las temporadas de «${serie.title}»: ${mensaje(e, 'error desconocido')}`)
+          avisos.push(t('No se pudieron cargar las temporadas de «{title}»: {error}', { title: serie.title, error: mensaje(e, t('error desconocido')) }))
         }
         setHechas(n => n + 1)
       }
