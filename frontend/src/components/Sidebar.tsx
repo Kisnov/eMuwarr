@@ -8,6 +8,7 @@ import { IconoAyuda, IconoCerrar, IconoDesplegar } from './Iconos'
 import type { CurrentUserResponse } from '../types/api'
 import { irAlAsistente, SECCION_ASISTENTE, useSesionAsistente } from '../utils/asistenteSesion'
 import { guardedLeave } from '../utils/unsavedGuard'
+import { t } from '../i18n'
 
 interface SidebarProps {
   active: string
@@ -159,7 +160,7 @@ export function Sidebar({ active, onNavigate, movil = false, abierta = false, on
   const { sesion, avance } = useSesionAsistente()
   const nav = useRef<HTMLElement>(null)
   const { triggerProps: logoTip, tooltipNode: logoTooltip } =
-    useTooltip(movil ? null : collapsed ? 'Expandir menú' : 'Contraer menú')
+    useTooltip(movil ? null : collapsed ? t('Expandir menú') : t('Contraer menú'))
 
   // Al abrir el cajón el foco pasa a la sección actual.
   useEffect(() => {
@@ -179,7 +180,7 @@ export function Sidebar({ active, onNavigate, movil = false, abierta = false, on
         className="sidebar-logo"
         onClick={movil ? onCerrar : toggleCollapsed}
         aria-expanded={movil ? undefined : !collapsed}
-        aria-label={movil ? 'Cerrar menú' : collapsed ? 'Expandir menú' : 'Contraer menú'}
+        aria-label={movil ? t('Cerrar menú') : collapsed ? t('Expandir menú') : t('Contraer menú')}
         {...logoTip}
       >
         <ServiceIcon type="emu" size={28} />
@@ -189,7 +190,7 @@ export function Sidebar({ active, onNavigate, movil = false, abierta = false, on
         {movil && <span className="sidebar-cerrar"><IconoCerrar size={18} /></span>}
         {logoTooltip}
       </button>
-      <nav className="sidebar-nav" ref={nav} aria-label="Secciones">
+      <nav className="sidebar-nav" ref={nav} aria-label={t('Secciones')}>
         {NAV_ITEMS.map((item) => (
           <NavItemRow
             key={item.id}
@@ -202,7 +203,7 @@ export function Sidebar({ active, onNavigate, movil = false, abierta = false, on
         {/* Solo mientras hay una subida a medias en el asistente: es el camino de vuelta a ella. */}
         {sesion && (
           <NavItemRow
-            item={{ id: SECCION_ASISTENTE, label: avance ? `Subida: ${avance}` : 'Subida en preparación', icon: SECCION_ASISTENTE }}
+            item={{ id: SECCION_ASISTENTE, label: avance ? t('Subida: {progress}', { progress: avance }) : t('Subida en preparación'), icon: SECCION_ASISTENTE }}
             active={active === SECCION_ASISTENTE}
             collapsed={collapsed}
             onNavigate={() => { guardedLeave(irAlAsistente); if (movil) onCerrar?.() }}
@@ -210,7 +211,7 @@ export function Sidebar({ active, onNavigate, movil = false, abierta = false, on
         )}
         {movil && onTour && (
           <button type="button" className="nav-item" onClick={onTour}>
-            <span className="nav-item-icon"><IconoAyuda size={18} /></span>Ver el tour guiado
+            <span className="nav-item-icon"><IconoAyuda size={18} /></span>{t('Ver el tour guiado')}
           </button>
         )}
       </nav>

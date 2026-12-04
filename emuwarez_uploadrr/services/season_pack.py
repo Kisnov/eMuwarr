@@ -631,6 +631,20 @@ def es_anime_el_pack(season: dict, conn) -> bool:
     return bool(serie and es_anime(conn, serie))
 
 
+def _limites_del_tracker(episode_entries: list[dict], tracker: str, release_tag: str | None) -> list[str]:
+    """What `tracker` refuses in this pack whatever its languages (reglas_tracker.motivo_del_tracker): the group it goes
+    out with, a series where it only takes films, episodes below its minimum resolution. One line per reason."""
+    from .reglas_tracker import motivo_del_tracker
+    from .trackers import obtener
+    destino = obtener(tracker)
+    por_motivo: dict[str, list] = {}
+    for entry in episode_entries:
+        ep = entry["episode"]
+        if motivo := motivo_del_tracker(destino, {**ep, "item_type": "season", "release_group": release_tag}):
+            por_motivo.setdefault(motivo, []).append(ep.get("episode_number"))
+    return [f"{'Capítulo' if len(n) == 1 else 'Capítulos'} {_numeros(n)}: {motivo}" for motivo, n in por_motivo.items()]
+
+
 def variante_del_pack(episode_entries: list[dict], tracker: str, *, anime: bool = False) -> Optional[str]:
     """La variante de categoría (`--variante`) del pack en `tracker`: la de sus capítulos juntos, con los idiomas de
     todos (un capítulo con castellano basta para que el pack no vaya a Latino). eMuwarez nunca lleva."""
@@ -1066,6 +1080,7 @@ def _calcular_plan(
         anime = tracker != "emu" and es_anime_el_pack(season, conn)
         con_idiomas = _con_idiomas(episode_entries, idiomas_audio)
         errors.extend(_spanish_errors(con_idiomas, tracker, anime=anime))
+        errors.extend(_limites_del_tracker(episode_entries, tracker, release_tag))
         # Se suman a los avisos de la decisión del proveedor, no los sustituyen.
         aviso_fuente = _fuente_del_pack(episode_entries)[1]
         if aviso_fuente and source_override:

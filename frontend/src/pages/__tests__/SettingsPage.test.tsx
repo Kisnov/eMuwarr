@@ -96,6 +96,7 @@ const AJUSTES: SettingsData = {
   series_ignore_specials: true,
   sincronizar_al_volver_instancia: true,
   recent_activity_limit: 100,
+  ui_language: 'es',
   upload_max_concurrent: 1,
   path_mappings: [],
 }

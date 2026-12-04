@@ -69,6 +69,7 @@ export interface SettingsData {
   series_ignore_specials: boolean
   sincronizar_al_volver_instancia: boolean
   recent_activity_limit: number
+  ui_language: string
   upload_max_concurrent: number
   path_mappings: { from: string; to: string }[]
 }
@@ -123,6 +124,7 @@ export interface SettingsUpdatePayload {
   series_ignore_specials?: boolean
   sincronizar_al_volver_instancia?: boolean
   recent_activity_limit?: number
+  ui_language?: string
   upload_max_concurrent?: number
   path_mappings?: { from: string; to: string }[]
 }

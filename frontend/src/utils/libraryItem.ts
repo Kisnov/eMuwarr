@@ -1,4 +1,6 @@
 import type { LibraryItemResponse, InstanceSafeResponse } from '../types/api'
+import { t } from '../i18n'
+import { getLocalStatusName } from './status'
 
 // Episode title in the Biblioteca LIST/tree view: just "NombreSerie - SxEx",
 // never the per-episode title (Sonarr's own episode titles can be very
@@ -43,7 +45,7 @@ export function listDisplayTitle(item: LibraryItemResponse): string {
 export function tituloEnFicha(item: LibraryItemResponse): string {
   if (item.item_type === 'season') {
     // Del número, no del título: una serie puede llevar « - » en su nombre («Serie - Otro - Temporada 2»).
-    if (item.season_number != null) return item.season_number === 0 ? 'Especiales' : `Temporada ${item.season_number}`
+    if (item.season_number != null) return item.season_number === 0 ? t('Especiales') : t('Temporada {n}', { n: item.season_number })
     const idx = item.title.lastIndexOf(' - ')
     if (idx !== -1) return item.title.slice(idx + 3)
   }
@@ -78,15 +80,15 @@ export function isSeasonReady(item: LibraryItemResponse): boolean {
 // /upload/elegibilidad). Entonces decide eso y no la regla de eMuwarez; sin él, la de siempre.
 export function episodeNotReadyReason(item: LibraryItemResponse, admiten?: readonly string[]): string | null {
   if (item.local_status !== 'Disponible' && item.local_status !== 'Subido') {
-    return `No se puede subir: el capítulo está "${item.local_status}", no lo tienes en disco.`
+    return t('No se puede subir: el capítulo está "{status}", no lo tienes en disco.', { status: getLocalStatusName(item.local_status) })
   }
   if (admiten) {
-    return admiten.length ? null : 'No se puede subir: ningún tracker con clave admite sus idiomas.'
+    return admiten.length ? null : t('No se puede subir: ningún tracker con clave admite sus idiomas.')
   }
   if (item.has_spanish_ok !== 1) {
     return item.has_spanish_ok === 0
-      ? 'No se puede subir: no tiene castellano ni en el audio ni en los subtítulos.'
-      : 'No se puede subir: no se han podido leer sus pistas, así que no se puede confirmar que tenga castellano.'
+      ? t('No se puede subir: no tiene castellano ni en el audio ni en los subtítulos.')
+      : t('No se puede subir: no se han podido leer sus pistas, así que no se puede confirmar que tenga castellano.')
   }
   return null
 }
@@ -106,13 +108,13 @@ export function episodeNotReadyReason(item: LibraryItemResponse, admiten?: reado
 export function seasonNotReadyReason(item: LibraryItemResponse, admiten?: readonly string[]): string | null {
   if (item.item_type !== 'season') return null
   if (item.local_status !== 'Disponible') {
-    return 'Temporada incompleta: no todos los capítulos están Disponibles.'
+    return t('Temporada incompleta: no todos los capítulos están Disponibles.')
   }
   if (admiten) {
-    return admiten.length ? null : 'Ningún tracker con clave admite los idiomas de todos los capítulos de esta temporada.'
+    return admiten.length ? null : t('Ningún tracker con clave admite los idiomas de todos los capítulos de esta temporada.')
   }
   if (seasonMissingSpanish(item)) {
-    return 'Algún capítulo de esta temporada no tiene castellano ni en el audio ni en los subtítulos. eMuwarez lo exige en todos para aceptar el pack.'
+    return t('Algún capítulo de esta temporada no tiene castellano ni en el audio ni en los subtítulos. eMuwarez lo exige en todos para aceptar el pack.')
   }
   return null
 }
@@ -170,8 +172,8 @@ export function idVerifyUrl(kind: 'tmdb' | 'imdb' | 'tvdb' | 'tvmaze' | 'mal', i
 // Al revés que idVerifyUrl('tmdb'): el id de un número pegado o de la dirección de una ficha de themoviedb.org, y su
 // tipo si la dirección lo dice. null si no es ninguna de las dos cosas.
 export function leerIdTmdb(texto: string): { id: string; tipo?: 'movie' | 'tv' } | null {
-  const t = texto.trim()
-  if (/^\d+$/.test(t)) return { id: t }
-  const m = t.match(/themoviedb\.org\/(movie|tv)\/(\d+)/i)
+  const s = texto.trim()
+  if (/^\d+$/.test(s)) return { id: s }
+  const m = s.match(/themoviedb\.org\/(movie|tv)\/(\d+)/i)
   return m ? { id: m[2], tipo: m[1].toLowerCase() as 'movie' | 'tv' } : null
 }

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { setLeavePrompt } from '../utils/unsavedGuard'
 import { Modal } from './Modal'
+import { t } from '../i18n'
 
 // Card-styled confirmation shown when the user tries to leave a form with
 // unsaved changes. Rendered once (in AppShell); it registers itself as the
@@ -23,15 +24,15 @@ export function UnsavedChangesModal() {
   }
 
   return (
-    <Modal titulo="Cambios sin guardar" onClose={cancel} className="modal-estrecho">
+    <Modal titulo={t('Cambios sin guardar')} onClose={cancel} className="modal-estrecho">
       <div className="modal-body">
         <p className="menores-sin-guardar-texto">
-          Tienes cambios sin guardar en Configuración. Si sales ahora se perderán.
+          {t('Tienes cambios sin guardar en Configuración. Si sales ahora se perderán.')}
         </p>
         <div className="menores-sin-guardar-acciones">
           {/* La acción segura lleva el foco: Intro sin mirar no tira el trabajo. */}
-          <button type="button" className="btn btn-secondary" onClick={cancel} autoFocus>Seguir editando</button>
-          <button type="button" className="btn btn-danger" onClick={confirm}>Salir sin guardar</button>
+          <button type="button" className="btn btn-secondary" onClick={cancel} autoFocus>{t('Seguir editando')}</button>
+          <button type="button" className="btn btn-danger" onClick={confirm}>{t('Salir sin guardar')}</button>
         </div>
       </div>
     </Modal>

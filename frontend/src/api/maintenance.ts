@@ -1,5 +1,6 @@
 import { api, ApiClientError, clearToken, getToken } from './client'
 import { guardarArchivo } from '../utils/descargar'
+import { t } from '../i18n'
 
 export interface MaintenanceStatus {
   ok: boolean
@@ -104,11 +105,11 @@ async function peticionDeArchivo(
   try {
     resp = await fetch(`/api${path}`, { method: init.method, body: init.body, headers })
   } catch (err) {
-    throw new ApiClientError('No se pudo conectar con el servidor: la petición no llegó a completarse.', 0, err)
+    throw new ApiClientError(t('No se pudo conectar con el servidor: la petición no llegó a completarse.'), 0, err)
   }
   if (resp.status === 401) {
     clearToken()
-    throw new ApiClientError('No autorizado', 401, null)
+    throw new ApiClientError(t('No autorizado'), 401, null)
   }
   if (!resp.ok) {
     let detalle = resp.statusText

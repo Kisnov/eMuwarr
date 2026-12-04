@@ -7,6 +7,7 @@ import { esperaDelIntento } from './api/eventos'
 import type { SetupStatusResponse, CurrentUserResponse } from './types/api'
 import { AppShell } from './components/AppShell'
 import { LoadingState } from './components/LoadingState'
+import { adoptLanguage, t } from './i18n'
 
 // El acceso y el asistente de configuración solo se ven sin sesión o la primera vez: van en su propio chunk, fuera del
 // que se carga en cada arranque.
@@ -72,6 +73,8 @@ export function App() {
     }
     try {
       const status = await getSetupStatus()
+      // Changed on another device: reload so every text, even module-level ones, comes out in the new language.
+      if (adoptLanguage(status.language)) { window.location.reload(); return }
       setSetupStatus(status)
 
       // No admin yet → setup wizard (admin step)
@@ -158,11 +161,11 @@ export function App() {
   }, [state])
 
   if (state === 'loading') {
-    return <LoadingState label="Conectando con el servidor…" />
+    return <LoadingState label={t('Conectando con el servidor…')} />
   }
 
   if (state === 'reconectando') {
-    return <LoadingState label="No se puede conectar con el servidor. Reintentando…" />
+    return <LoadingState label={t('No se puede conectar con el servidor. Reintentando…')} />
   }
 
   if (state === 'setup' && setupStatus) {

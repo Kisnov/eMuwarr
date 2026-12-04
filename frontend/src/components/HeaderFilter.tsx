@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useLayoutEffect, useId } from 'react'
 import { createPortal } from 'react-dom'
 import { useTooltip } from './Tooltip'
 import { medir, anchoVentana, altoVentana } from '../utils/uiScale'
+import { t } from '../i18n'
 import { resumenFiltro, siguienteSeleccion, siguienteExclusion, opcionesQueCoinciden, EXCLUIDO } from '../utils/filtroColumna'
 
 export interface FilterOption { value: string; label: string }
@@ -38,8 +39,8 @@ function FilterOptionButton({ option, selected, oculta, multiple, onClick, onOcu
             className={`hf-ocultar${oculta ? ' on' : ''}`}
             onClick={onOcultar}
             aria-pressed={oculta}
-            aria-label={`Ocultar ${option.label}`}
-            title={oculta ? 'Dejar de ocultar' : 'Ocultar'}
+            aria-label={t('Ocultar {name}', { name: option.label })}
+            title={oculta ? t('Dejar de ocultar') : t('Ocultar')}
           >⊘</button>
         )}
       </div>
@@ -93,7 +94,7 @@ export function HeaderFilter<T extends string | string[]>({ label, value, option
   const buscador = options.length > 10
   const visibles = opcionesQueCoinciden(options, texto)
   const { triggerProps: caretTip, tooltipNode: caretTooltip } = useTooltip(
-    active ? `Filtrado: ${resumen}` : multiple ? 'Filtrar (puedes marcar varios)' : 'Filtrar',
+    active ? t('Filtrado: {summary}', { summary: resumen }) : multiple ? t('Filtrar (puedes marcar varios)') : t('Filtrar'),
   )
   const cerrar = (devolverFoco: boolean) => {
     setOpen(false)
@@ -113,8 +114,8 @@ export function HeaderFilter<T extends string | string[]>({ label, value, option
   useEffect(() => {
     if (!open) return
     const onDoc = (e: PointerEvent) => {
-      const t = e.target as Node
-      if (menuRef.current?.contains(t) || btnRef.current?.contains(t)) return
+      const nodo = e.target as Node
+      if (menuRef.current?.contains(nodo) || btnRef.current?.contains(nodo)) return
       setOpen(false)
     }
     // Escape devuelve el foco a la cabecera: si no, quien usa el teclado se
@@ -172,7 +173,7 @@ export function HeaderFilter<T extends string | string[]>({ label, value, option
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        aria-label={active ? `Filtrar ${label} (filtrado: ${resumen})` : `Filtrar ${label}`}
+        aria-label={active ? t('Filtrar {column} (filtrado: {summary})', { column: label, summary: resumen }) : t('Filtrar {column}', { column: label })}
         style={{ color: active ? accent : undefined }}
         {...caretTip}
       >
@@ -188,7 +189,7 @@ export function HeaderFilter<T extends string | string[]>({ label, value, option
           ref={menuRef}
           id={menuId}
           role="dialog"
-          aria-label={`Filtrar ${label}`}
+          aria-label={t('Filtrar {column}', { column: label })}
           onClick={e => e.stopPropagation()}
           className="menores-filtro-panel"
           style={{ top: pos.top, left: pos.left }}
@@ -199,19 +200,19 @@ export function HeaderFilter<T extends string | string[]>({ label, value, option
               name="buscar-valor"
               autoComplete="off"
               className="form-input hf-search"
-              placeholder="Buscar…"
-              aria-label={`Buscar en ${label}`}
+              placeholder={t('Buscar…')}
+              aria-label={t('Buscar en {column}', { column: label })}
               value={texto}
               onChange={e => setTexto(e.target.value)}
             />
           )}
-          {multiple && <div className="hf-hint">{ocultable ? 'Marca uno o varios · ⊘ oculta' : 'Marca uno o varios'}</div>}
+          {multiple && <div className="hf-hint">{ocultable ? t('Marca uno o varios · ⊘ oculta') : t('Marca uno o varios')}</div>}
           {visibles.map(o => (
             <FilterOptionButton
               key={o.value || '__all__'}
               // En selección múltiple la opción '' no elige «Todos»: desmarca
               // lo marcado. Llamarla «Todos» al lado de casillas confundía.
-              option={multiple && o.value === '' ? { ...o, label: 'Desmarcar todo' } : o}
+              option={multiple && o.value === '' ? { ...o, label: t('Desmarcar todo') } : o}
               // «Desmarcar todo» no es una opción elegida: sin nada marcado se apaga en vez de salir resaltada.
               selected={o.value === '' ? !multiple && !active : elegidos.includes(o.value)}
               disabled={multiple && o.value === '' && !active}
@@ -223,7 +224,7 @@ export function HeaderFilter<T extends string | string[]>({ label, value, option
               onClick={() => elegir(o.value)}
             />
           ))}
-          {texto.trim() && visibles.every(o => o.value === '') && <div className="hf-hint hf-empty">Sin coincidencias</div>}
+          {texto.trim() && visibles.every(o => o.value === '') && <div className="hf-hint hf-empty">{t('Sin coincidencias')}</div>}
         </div>,
         document.body,
       )}

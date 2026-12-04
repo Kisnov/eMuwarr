@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { IconoAviso } from './Iconos'
+import { t } from '../i18n'
 interface ErrorStateProps {
   title?: string
   message: string
@@ -8,7 +9,7 @@ interface ErrorStateProps {
   extra?: ReactNode
 }
 
-export function ErrorState({ title = 'Error', message, onRetry, extra }: ErrorStateProps) {
+export function ErrorState({ title = t('Error'), message, onRetry, extra }: ErrorStateProps) {
   return (
     <div className="empty-state" role="alert">
       <div className="empty-state-icon"><IconoAviso /></div>
@@ -16,13 +17,13 @@ export function ErrorState({ title = 'Error', message, onRetry, extra }: ErrorSt
       <div className="empty-state-body">{message}</div>
       {onRetry && !extra && (
         <button className="btn btn-secondary btn-sm" onClick={onRetry}>
-          Reintentar
+          {t('Reintentar')}
         </button>
       )}
       {onRetry && extra && (
         <div className="sub-vacio-acciones">
           <button className="btn btn-secondary btn-sm" onClick={onRetry}>
-            Reintentar
+            {t('Reintentar')}
           </button>
           {extra}
         </div>

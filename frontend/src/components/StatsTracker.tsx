@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { getTrackerStats, type TrackerStats } from '../api/trackerStats'
 import type { UploadJob } from '../types/api'
 import { formatDateTimeSeconds, formatNumero } from '../utils/format'
+import { t } from '../i18n'
 
 // Solo la subida completada que llegó a su tracker tiene ficha (`result_tracker`) de la que pedir sus contadores.
 const tieneFicha = (job: UploadJob) => job.status === 'completed' && !!job.result_tracker
@@ -37,32 +38,32 @@ export function StatsTrackerBloque({ job }: { job: UploadJob }) {
   return (
     <div className="dsub-panel" data-testid="stats-tracker">
       <h2 className="dsub-panel-titulo">
-        En {nombre}
+        {t('En {name}', { name: nombre })}
         {cargando && <span className="spinner dsub-spinner-13" />}
       </h2>
       <div className="detail-card dsub-caja seeding-caja">
         {sinDatos ? (
           <div className="seeding-sin-datos">
-            <strong>{datos?.pendiente_moderacion ? 'Pendiente de moderación' : `Sin datos de ${nombre}`}</strong>
+            <strong>{datos?.pendiente_moderacion ? t('Pendiente de moderación') : t('Sin datos de {name}', { name: nombre })}</strong>
             <span className="sub-muted sub-t12">
-              {datos?.mensaje ?? (cargando ? 'Consultando…' : 'No se pudo consultar. Esto no afecta a la subida.')}
+              {datos?.mensaje ?? (cargando ? t('Consultando…') : t('No se pudo consultar. Esto no afecta a la subida.'))}
             </span>
           </div>
         ) : (
           <dl className="seeding-datos">
-            <div><dt>Seeders</dt><dd>{formatNumero(datos.seeders)}</dd></div>
-            <div><dt>Leechers</dt><dd>{formatNumero(datos.leechers)}</dd></div>
-            <div><dt>Completado</dt><dd>{formatNumero(datos.completadas)} {datos.completadas === 1 ? 'vez' : 'veces'}</dd></div>
+            <div><dt>{t('Seeders')}</dt><dd>{formatNumero(datos.seeders)}</dd></div>
+            <div><dt>{t('Leechers')}</dt><dd>{formatNumero(datos.leechers)}</dd></div>
+            <div><dt>{t('Completado')}</dt><dd>{datos.completadas === 1 ? t('{n} vez', { n: formatNumero(datos.completadas) }) : t('{n} veces', { n: formatNumero(datos.completadas) })}</dd></div>
             {datos.freeleech && <div><dt>Freeleech</dt><dd>{datos.freeleech}</dd></div>}
-            {datos.doble_subida && <div><dt>Subida</dt><dd>Doble</dd></div>}
+            {datos.doble_subida && <div><dt>{t('Subida')}</dt><dd>{t('Doble')}</dd></div>}
           </dl>
         )}
         <div className="seeding-pie">
           <span className="sub-muted sub-t11">
-            {datos?.actualizado ? `Leído ${formatDateTimeSeconds(datos.actualizado)}` : ''}
+            {datos?.actualizado ? t('Leído {date}', { date: formatDateTimeSeconds(datos.actualizado) }) : ''}
           </span>
           <button type="button" className="btn btn-secondary btn-sm" disabled={cargando} onClick={() => cargar(true)}>
-            Actualizar
+            {t('Actualizar')}
           </button>
         </div>
       </div>

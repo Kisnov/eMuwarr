@@ -11,6 +11,7 @@ import { tapar, usePerfilEmu } from '../context/PerfilEmuContext'
 import { enlacesCuentaEmu } from '../utils/cuentaEmu'
 import { BotonMenu } from './BotonMenu'
 import type { useMenuMovil } from '../hooks/useMenuMovil'
+import { t } from '../i18n'
 
 interface TopbarProps {
   user: CurrentUserResponse | null
@@ -28,12 +29,12 @@ function textoDelAtajo(): string {
 export function Topbar({ user, pageTitle, onLogout, onBuscar, menu }: TopbarProps) {
   const { start: startTour } = useTour()
   const { perfil, ocultarNombre: hideName, setOcultarNombre: setHideName } = usePerfilEmu()
-  const tourTip = useTooltip('Ver el tour guiado')
-  const buscarTip = useTooltip('Buscar secciones y títulos de la Biblioteca')
-  const eyeTip = useTooltip(hideName ? 'Mostrar usuario' : 'Ocultar usuario')
-  const logoutTip = useTooltip('Cerrar sesión')
-  const mensajesTip = useTooltip('Mensajes en eMuwarez')
-  const notificacionesTip = useTooltip('Notificaciones en eMuwarez')
+  const tourTip = useTooltip(t('Ver el tour guiado'))
+  const buscarTip = useTooltip(t('Buscar secciones y títulos de la Biblioteca'))
+  const eyeTip = useTooltip(hideName ? t('Mostrar usuario') : t('Ocultar usuario'))
+  const logoutTip = useTooltip(t('Cerrar sesión'))
+  const mensajesTip = useTooltip(t('Mensajes en eMuwarez'))
+  const notificacionesTip = useTooltip(t('Notificaciones en eMuwarez'))
   const cuentaEmu = perfil?.username ? enlacesCuentaEmu(perfil.username) : null
 
   return (
@@ -56,7 +57,7 @@ export function Topbar({ user, pageTitle, onLogout, onBuscar, menu }: TopbarProp
         <button
           type="button"
           className="topbar-btn topbar-buscar"
-          aria-label="Buscar"
+          aria-label={t('Buscar')}
           aria-haspopup="dialog"
           aria-keyshortcuts="Control+K Meta+K"
           onClick={onBuscar}
@@ -70,7 +71,7 @@ export function Topbar({ user, pageTitle, onLogout, onBuscar, menu }: TopbarProp
         <button
           type="button"
           className="topbar-btn topbar-tour"
-          aria-label="Ver el tour guiado"
+          aria-label={t('Ver el tour guiado')}
           onClick={() => startTour(pasosDelTour(menu.movil))}
           {...tourTip.triggerProps}
         >
@@ -80,15 +81,15 @@ export function Topbar({ user, pageTitle, onLogout, onBuscar, menu }: TopbarProp
         {/* Mensajes y notificaciones de eMuwarez, con su logo delante para no confundirlos con la campana de la app
             (en el móvil están en el cajón) */}
         {cuentaEmu && (
-          <div className="topbar-emu" role="group" aria-label="Tu cuenta en eMuwarez">
+          <div className="topbar-emu" role="group" aria-label={t('Tu cuenta en eMuwarez')}>
             <LogoTracker tracker="emu" nombre="eMuwarez" size={18} />
             <a className="topbar-emu-enlace" href={cuentaEmu.mensajes} target="_blank" rel="noreferrer"
-              aria-label="Mensajes en eMuwarez (se abre en otra pestaña)" {...mensajesTip.triggerProps}>
+              aria-label={t('Mensajes en eMuwarez (se abre en otra pestaña)')} {...mensajesTip.triggerProps}>
               <IconoCorreo size={16} />
               {mensajesTip.tooltipNode}
             </a>
             <a className="topbar-emu-enlace" href={cuentaEmu.notificaciones} target="_blank" rel="noreferrer"
-              aria-label="Notificaciones en eMuwarez (se abre en otra pestaña)" {...notificacionesTip.triggerProps}>
+              aria-label={t('Notificaciones en eMuwarez (se abre en otra pestaña)')} {...notificacionesTip.triggerProps}>
               <IconoCampana size={16} />
               {notificacionesTip.tooltipNode}
             </a>
@@ -107,7 +108,7 @@ export function Topbar({ user, pageTitle, onLogout, onBuscar, menu }: TopbarProp
               type="button"
               className="topbar-eye"
               onClick={() => setHideName(h => !h)}
-              aria-label={hideName ? 'Mostrar usuario' : 'Ocultar usuario'}
+              aria-label={hideName ? t('Mostrar usuario') : t('Ocultar usuario')}
               {...eyeTip.triggerProps}
             >
               <IconoOjo tachado={hideName} size={15} />
@@ -116,7 +117,7 @@ export function Topbar({ user, pageTitle, onLogout, onBuscar, menu }: TopbarProp
           </div>
         )}
         {/* Logout (en el móvil, en el cajón) */}
-        <button type="button" className="topbar-btn topbar-salir" onClick={() => cerrarSesion(onLogout)} aria-label="Cerrar sesión" {...logoutTip.triggerProps}>
+        <button type="button" className="topbar-btn topbar-salir" onClick={() => cerrarSesion(onLogout)} aria-label={t('Cerrar sesión')} {...logoutTip.triggerProps}>
           <IconoSalir size={16} />
           {logoutTip.tooltipNode}
         </button>

@@ -1,4 +1,5 @@
 import type { RequestItemResponse } from '../types/api'
+import { t } from '../i18n'
 
 // El título de una petición en una lista: el mismo en Peticiones y en el carril
 // «Peticiones listas para subir» del Panel.
@@ -18,7 +19,7 @@ export function requestDisplayTitle(item: Pick<RequestItemResponse,
   const base = item.title || ''
   const year = item.library_year ? ` (${item.library_year})` : ''
   if (item.req_scope === 'season' && item.req_season != null && !/temporada\s*\d+\s*$/i.test(base)) {
-    return `${base}${year} - Temporada ${item.req_season}`
+    return `${base}${year} - ${t('Temporada {n}', { n: item.req_season })}`
   }
   if (item.req_scope === 'episode' && item.req_season != null && item.req_episode != null && !/S\d{1,2}E\d{1,3}\s*$/i.test(base)) {
     const code = `S${String(item.req_season).padStart(2, '0')}E${String(item.req_episode).padStart(2, '0')}`
@@ -31,10 +32,10 @@ export function requestDisplayTitle(item: Pick<RequestItemResponse,
 export type GrupoPeticion = 'lista' | 'parcial' | 'sin_copia' | 'cerrada'
 
 export const GRUPOS_PETICION: { id: GrupoPeticion; titulo: string; ayuda: string }[] = [
-  { id: 'lista', titulo: 'Lista para subir', ayuda: 'Tienes el contenido y cumple lo pedido' },
-  { id: 'parcial', titulo: 'Parcial', ayuda: 'Tienes algo, pero aún no se puede subir' },
-  { id: 'sin_copia', titulo: 'No la tienes', ayuda: 'Sin copia en tu biblioteca' },
-  { id: 'cerrada', titulo: 'Cerradas', ayuda: 'Reclamada por otro, ya llena o ya subida' },
+  { id: 'lista', titulo: t('Lista para subir'), ayuda: t('Tienes el contenido y cumple lo pedido') },
+  { id: 'parcial', titulo: t('Parcial'), ayuda: t('Tienes algo, pero aún no se puede subir') },
+  { id: 'sin_copia', titulo: t('No la tienes'), ayuda: t('Sin copia en tu biblioteca') },
+  { id: 'cerrada', titulo: t('Cerradas'), ayuda: t('Reclamada por otro, ya llena o ya subida') },
 ]
 
 // request_readiness.status (services/request_readiness.py) → grupo.
@@ -119,14 +120,14 @@ export function elementosDeLista<T>(
 // que el grupo y la compatibilidad no dicen ya («Lista para subir» y «Sin copia» se explican solos). La ficha da el
 // texto entero de la preparación. Sin preflight_needed: al subir, el asistente prepara el fichero él solo.
 const MOTIVOS_CORTOS: Record<string, string> = {
-  needs_nomenclature: 'Falta la nomenclatura',
-  partially_available: 'Incompleta',
-  spec_mismatch: 'No cumple lo pedido',
-  no_castellano: 'Sin castellano',
-  downloading: 'Descargando',
-  pending_import: 'Sin importar aún',
-  import_error: 'Error al importar',
-  file_missing: 'Falta el archivo',
+  needs_nomenclature: t('Falta la nomenclatura'),
+  partially_available: t('Incompleta'),
+  spec_mismatch: t('No cumple lo pedido'),
+  no_castellano: t('Sin castellano'),
+  downloading: t('Descargando'),
+  pending_import: t('Sin importar aún'),
+  import_error: t('Error al importar'),
+  file_missing: t('Falta el archivo'),
 }
 
 export function motivoDeLaPreparacion(item: Pick<RequestItemResponse, 'readiness_status'>): string | null {

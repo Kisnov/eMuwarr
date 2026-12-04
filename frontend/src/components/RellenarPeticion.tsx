@@ -5,6 +5,7 @@ import { copiarTexto } from '../utils/portapapeles'
 import { ExternalLinkButtonIcon } from './DetailCard'
 import { Modal } from './Modal'
 import { useTooltip } from './Tooltip'
+import { t } from '../i18n'
 
 // Tras subir algo que cubría una petición: copia la URL del torrent y abre la petición de eMuwarez, para pulsar
 // «Fill» y pegarla. eMuwarez no tiene API para rellenarla desde aquí. Si el navegador no deja copiar, se enseña la
@@ -13,7 +14,7 @@ import { useTooltip } from './Tooltip'
 export function RellenarPeticion({ job, compacto }: { job: UploadJob; compacto?: boolean }) {
   const [copiada, setCopiada] = useState(false)
   const [aMano, setAMano] = useState(false)
-  const { triggerProps, tooltipNode } = useTooltip('Copia la URL del torrent y abre la petición para pegarla en «Fill»')
+  const { triggerProps, tooltipNode } = useTooltip(t('Copia la URL del torrent y abre la petición para pegarla en «Fill»'))
   const torrent = job.result_url
   const peticion = job.request_url
   if (job.status !== 'completed' || !torrent || !peticion) return null
@@ -32,13 +33,13 @@ export function RellenarPeticion({ job, compacto }: { job: UploadJob; compacto?:
   return (
     <>
       {compacto ? (
-        <button type="button" className="sub-accion sub-accion-primaria" aria-label={copiada ? 'URL copiada' : 'Rellenar petición'} onClick={rellenar} {...triggerProps}>
+        <button type="button" className="sub-accion sub-accion-primaria" aria-label={copiada ? t('URL copiada') : t('Rellenar petición')} onClick={rellenar} {...triggerProps}>
           <ExternalLinkButtonIcon />
           {tooltipNode}
         </button>
       ) : (
         <button type="button" className="btn btn-primary btn-sm" onClick={rellenar} {...triggerProps}>
-          <ExternalLinkButtonIcon /> {copiada ? 'URL copiada' : 'Rellenar petición'}
+          <ExternalLinkButtonIcon /> {copiada ? t('URL copiada') : t('Rellenar petición')}
           {tooltipNode}
         </button>
       )}
@@ -51,26 +52,26 @@ export function RellenarPeticion({ job, compacto }: { job: UploadJob; compacto?:
 function CopiarAMano({ url, peticion, copiadaYa, onClose }: { url: string; peticion: string; copiadaYa: boolean; onClose: () => void }) {
   const [copiada, setCopiada] = useState(copiadaYa)
   return (
-    <Modal titulo={copiadaYa ? 'Abre la petición' : 'Copia la URL del torrent'} onClose={onClose} className="modal-estrecho">
+    <Modal titulo={copiadaYa ? t('Abre la petición') : t('Copia la URL del torrent')} onClose={onClose} className="modal-estrecho">
       <div className="modal-body">
         <p className="rellenar-texto">
           {copiadaYa
-            ? 'La URL del torrent ya está copiada, pero el navegador ha bloqueado la pestaña. Abre la petición y pégala con «Fill».'
-            : 'El navegador no me deja copiarla solo (suele pasar al abrir la app por http). Cópiala a mano y pégala en la petición, con «Fill».'}
+            ? t('La URL del torrent ya está copiada, pero el navegador ha bloqueado la pestaña. Abre la petición y pégala con «Fill».')
+            : t('El navegador no me deja copiarla solo (suele pasar al abrir la app por http). Cópiala a mano y pégala en la petición, con «Fill».')}
         </p>
         <input
           className="rellenar-url"
           readOnly
           autoFocus
           value={url}
-          aria-label="URL del torrent"
+          aria-label={t('URL del torrent')}
           onFocus={e => e.currentTarget.select()}
         />
         <div className="modal-actions">
           <button type="button" className="btn btn-primary btn-sm" onClick={async () => setCopiada(await copiarTexto(url))}>
-            {copiada ? 'Copiada' : 'Copiar'}
+            {copiada ? t('Copiada') : t('Copiar')}
           </button>
-          <a className="btn btn-secondary btn-sm" href={peticion} target="_blank" rel="noreferrer">Abrir la petición</a>
+          <a className="btn btn-secondary btn-sm" href={peticion} target="_blank" rel="noreferrer">{t('Abrir la petición')}</a>
         </div>
       </div>
     </Modal>

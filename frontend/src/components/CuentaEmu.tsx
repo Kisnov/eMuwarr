@@ -7,10 +7,11 @@ import { formatNumero, timeAgo } from '../utils/format'
 import { IconoAviso, IconoSubida } from './Iconos'
 import { LogoTracker } from './LogoTracker'
 import { Tooltip } from './Tooltip'
+import { t } from '../i18n'
 
-const AVISO_RATIO = 'Con ratio por debajo de 1, eMuwarez desactiva la API key: la app deja de poder sincronizar y subir.'
-const OTRA_PESTANA = <span className="solo-lector"> (se abre en otra pestaña)</span>
-const ETIQUETAS = ['Ratio', 'Subido', 'Bajado', 'Buffer', 'Sembrando', 'Descargando', 'BON', 'H&R'] as const
+const AVISO_RATIO = t('Con ratio por debajo de 1, eMuwarez desactiva la API key: la app deja de poder sincronizar y subir.')
+const OTRA_PESTANA = <span className="solo-lector">{' '}{t('(se abre en otra pestaña)')}</span>
+const ETIQUETAS = [t('Ratio'), t('Subido'), t('Bajado'), t('Buffer'), t('Sembrando'), t('Descargando'), t('BON'), t('H&R')]
 
 // Sin usuario aún (la primera lectura ha fallado) se enseña al menos el error.
 const seEnsena = (perfil: EmuPerfil) => !!(perfil.username || perfil.error)
@@ -69,23 +70,25 @@ function useCuenta(perfil: EmuPerfil, alturaLogo: 20 | 24) {
     <a className="cuenta-emu-usuario hover-link" href={enlaces.perfil} target="_blank" rel="noreferrer">
       <LogoTracker tracker={perfil.tracker} nombre={nombre} size={alturaLogo} />
       <span className="cuenta-emu-nombre">{ocultarNombre ? tapar(enlaces.usuario) : enlaces.usuario}</span>
-      <span className="solo-lector"> (tu perfil en {nombre}, se abre en otra pestaña)</span>
+      <span className="solo-lector">{' '}{t('(tu perfil en {name}, se abre en otra pestaña)', { name: nombre })}</span>
     </a>
   ) : <span className="cuenta-emu-usuario"><LogoTracker tracker={perfil.tracker} nombre={nombre} size={alturaLogo} /></span>
 
   const acciones = (
     <div className="cuenta-emu-acciones">
       {enlaces && (
-        <Tooltip content={`Mis subidas en ${nombre}`}>
+        <Tooltip content={t('Mis subidas en {name}', { name: nombre })}>
           <a className="cuenta-emu-enlace hover-link" href={enlaces.subidas} target="_blank" rel="noreferrer">
-            <IconoSubida /> <span className="cuenta-emu-enlace-texto">Mis subidas</span>{OTRA_PESTANA}
+            <IconoSubida /> <span className="cuenta-emu-enlace-texto">{t('Mis subidas')}</span>{OTRA_PESTANA}
           </a>
         </Tooltip>
       )}
       {perfil.configured && (
-        <Tooltip content={`${perfil.updated_at ? `Leído de ${nombre} ${timeAgo(perfil.updated_at)}` : `Aún sin leer de ${nombre}`}. Se vuelve a leer solo cada hora.`}>
+        <Tooltip content={t('{estado}. Se vuelve a leer solo cada hora.', {
+          estado: perfil.updated_at ? t('Leído de {name} {time}', { name: nombre, time: timeAgo(perfil.updated_at) }) : t('Aún sin leer de {name}', { name: nombre }),
+        })}>
           <button type="button" className="btn btn-ghost btn-sm" onClick={pulsar}
-            disabled={actualizando || espera.active} aria-label={`Actualizar tu cuenta de ${nombre}`}>
+            disabled={actualizando || espera.active} aria-label={t('Actualizar tu cuenta de {name}', { name: nombre })}>
             {actualizando ? <span className="spinner emusync-spinner" /> : '↻'}
           </button>
         </Tooltip>
@@ -110,7 +113,7 @@ function CuentasEnTarjetas({ cuentas }: { cuentas: EmuPerfil[] }) {
 function Tarjeta({ perfil }: { perfil: EmuPerfil }) {
   const c = useCuenta(perfil, 24)
   return (
-    <section className="cuenta-emu cuenta-tarjeta" aria-label={`Tu cuenta en ${c.nombre}`}>
+    <section className="cuenta-emu cuenta-tarjeta" aria-label={t('Tu cuenta en {name}', { name: c.nombre })}>
       <div className="cuenta-tarjeta-cuerpo">
         <div className="cuenta-tarjeta-cabecera">{c.usuario}{c.rol}</div>
         {c.acciones}
@@ -132,12 +135,12 @@ function CuentasEnTabla({ cuentas }: { cuentas: EmuPerfil[] }) {
   return (
     <div className="cuentas cuentas-tabla-caja">
       <table className="cuentas-tabla">
-        <caption className="solo-lector">Tus cuentas en los trackers</caption>
+        <caption className="solo-lector">{t('Tus cuentas en los trackers')}</caption>
         <thead>
           <tr>
-            <th scope="col" className="cuentas-tabla-cuenta">Cuenta</th>
+            <th scope="col" className="cuentas-tabla-cuenta">{t('Cuenta')}</th>
             {ETIQUETAS.map(e => <th key={e} scope="col">{e}</th>)}
-            <th scope="col"><span className="solo-lector">Acciones</span></th>
+            <th scope="col"><span className="solo-lector">{t('Acciones')}</span></th>
           </tr>
         </thead>
         <tbody>
@@ -151,7 +154,7 @@ function CuentasEnTabla({ cuentas }: { cuentas: EmuPerfil[] }) {
 function Fila({ perfil }: { perfil: EmuPerfil }) {
   const c = useCuenta(perfil, 20)
   return (
-    <tr className="cuenta-emu" aria-label={`Tu cuenta en ${c.nombre}`}>
+    <tr className="cuenta-emu" aria-label={t('Tu cuenta en {name}', { name: c.nombre })}>
       <th scope="row" className="cuentas-tabla-cuenta">
         <div className="cuentas-tabla-quien">{c.usuario}{c.rol}</div>
         {c.cifras && c.error}

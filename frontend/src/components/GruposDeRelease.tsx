@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { ValueChip, ValueIcon, PlainValue, ReleaseGroupValueIcon } from './DetailCard'
 
 // Con más de estos, la ficha junta los grupos en «Varios» para no llenar la fila.
@@ -14,13 +15,13 @@ export function GruposDeRelease({ grupos, junto = false, plano = false }: { grup
   if (grupos.length === 0) return <span className="muted">—</span>
   // `plano`: para una tabla, donde una ficha con borde parece un botón (ver PlainValue).
   if (plano) {
-    const texto = grupos.length > (junto ? 1 : GRUPOS_MAX_EN_FICHA) ? `Varios (${grupos.length})` : grupos.join(', ')
+    const texto = grupos.length > (junto ? 1 : GRUPOS_MAX_EN_FICHA) ? t('Varios ({n})', { n: grupos.length }) : grupos.join(', ')
     return <span title={grupos.length > 1 ? grupos.join(', ') : undefined}><PlainValue icon={<ReleaseGroupValueIcon />}>{texto}</PlainValue></span>
   }
   if (grupos.length > (junto ? 1 : GRUPOS_MAX_EN_FICHA)) {
     return (
       <ValueChip title={grupos.join(', ')}>
-        <ValueIcon><ReleaseGroupValueIcon /></ValueIcon><span className="txt">Varios ({grupos.length})</span>
+        <ValueIcon><ReleaseGroupValueIcon /></ValueIcon><span className="txt">{t('Varios ({n})', { n: grupos.length })}</span>
       </ValueChip>
     )
   }

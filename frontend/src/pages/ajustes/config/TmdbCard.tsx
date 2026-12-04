@@ -5,6 +5,7 @@ import { REGION_OPTIONS } from '../../../constants/regionLanguage'
 import { Campo, EstadoSecreto, ResultadoPrueba } from '../Campo'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
 import type { ConfigForm } from './useConfigForm'
+import { t } from '../../../i18n'
 
 export function TmdbCard({ form }: { form: ConfigForm }) {
   const { settings, newKey, setNewKey, region, setRegion } = form
@@ -21,7 +22,7 @@ export function TmdbCard({ form }: { form: ConfigForm }) {
       const r = await testTmdbConnection(params)
       setTmdbTestResult(r)
     } catch {
-      setTmdbTestResult({ ok: false, service: 'tmdb', status: 'connection_error', message: 'Error al contactar con el servidor' })
+      setTmdbTestResult({ ok: false, service: 'tmdb', status: 'connection_error', message: t('Error al contactar con el servidor') })
     } finally {
       setTestingTmdb(false)
     }
@@ -35,9 +36,9 @@ export function TmdbCard({ form }: { form: ConfigForm }) {
         lateral={<EstadoSecreto configurado={settings?.tmdb_api_key_configured} enmascarado={settings?.tmdb_api_key_masked} />}
       />
       <Campo
-        etiqueta={settings?.tmdb_api_key_configured ? 'Nueva API key' : 'API key'}
-        nota={settings?.tmdb_api_key_configured ? 'dejar vacío para mantener la actual' : undefined}
-        ayuda="Usada para marcar proveedores disponibles en TMDb y para traducir los títulos de las series al español (eMuwarez exige el título siempre en español)."
+        etiqueta={settings?.tmdb_api_key_configured ? t('Nueva API key') : 'API key'}
+        nota={settings?.tmdb_api_key_configured ? t('dejar vacío para mantener la actual') : undefined}
+        ayuda={t('Usada para marcar proveedores disponibles en TMDb y para traducir los títulos de las series al español (eMuwarez exige el título siempre en español).')}
       >
         {c => (
           <input
@@ -46,7 +47,7 @@ export function TmdbCard({ form }: { form: ConfigForm }) {
             className="form-input"
             value={newKey}
             onChange={e => setNewKey(e.target.value)}
-            placeholder="API key de TMDb"
+            placeholder={t('API key de TMDb')}
             autoComplete="new-password"
           />
         )}
@@ -58,11 +59,11 @@ export function TmdbCard({ form }: { form: ConfigForm }) {
           disabled={testingTmdb}
           type="button"
         >
-          {testingTmdb ? 'Probando…' : 'Probar conexión'}
+          {testingTmdb ? t('Probando…') : t('Probar conexión')}
         </button>
         <ResultadoPrueba resultado={tmdbTestResult} />
       </div>
-      <Campo etiqueta="Región" ayuda="País para filtrar proveedores.">
+      <Campo etiqueta={t('Región')} ayuda={t('País para filtrar proveedores.')}>
         {c => (
           <select {...c} className="form-input form-select" value={region} onChange={e => setRegion(e.target.value)}>
             {REGION_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label} ({o.value})</option>)}

@@ -7,6 +7,7 @@ import { marcarTrailerAMano } from '../api/uploads'
 import type { UploadJob } from '../types/api'
 import { IconoAviso } from './Iconos'
 import { useTooltip } from './Tooltip'
+import { t, tj } from '../i18n'
 
 const TORRENT_EN_EMU = /^(https?:\/\/[^/]+\/torrents\/\d+)\/?$/
 
@@ -24,14 +25,14 @@ type DeSuTracker = Pick<UploadJob, 'tracker' | 'tracker_nombre'>
 const nombreDe = (job: DeSuTracker) => job.tracker_nombre || 'eMuwarez'
 
 const explicacion = (job: DeSuTracker) => !job.tracker || job.tracker === 'emu'
-  ? 'eMuwarez exige un tráiler y TMDb no tiene ninguno para este contenido, así que la subida salió sin él.'
-  : `TMDb no tiene ningún tráiler para este contenido, así que la subida a ${nombreDe(job)} salió sin él.`
+  ? t('eMuwarez exige un tráiler y TMDb no tiene ninguno para este contenido, así que la subida salió sin él.')
+  : t('TMDb no tiene ningún tráiler para este contenido, así que la subida a {tracker} salió sin él.', { tracker: nombreDe(job) })
 
 /** La chapa de la fila: abre la edición del torrent en su tracker (o el detalle, si no se sabe su enlace). */
 export function ChipSinTrailer({ job, onAbrir }: { job: UploadJob; onAbrir: () => void }) {
   const editar = urlEditarEnEmu(job.result_url)
-  const tip = useTooltip(<>{explicacion(job)} {editar ? `Pulsa para editar el torrent en ${nombreDe(job)} y añadirlo.` : 'Pulsa para ver qué hacer.'}</>)
-  const contenido = <><IconoAviso size={12} /> Sin trailer{tip.tooltipNode}</>
+  const tip = useTooltip(<>{explicacion(job)} {editar ? t('Pulsa para editar el torrent en {tracker} y añadirlo.', { tracker: nombreDe(job) }) : t('Pulsa para ver qué hacer.')}</>)
+  const contenido = <><IconoAviso size={12} /> {t('Sin trailer')}{tip.tooltipNode}</>
   return editar ? (
     <a className="sub-trailer-chip" href={editar} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} {...tip.triggerProps}>
       {contenido}
@@ -55,15 +56,14 @@ export function BannerSinTrailer({ total, filtrando, onFiltrar }: {
       <span className="sub-trailer-banner-icono"><IconoAviso size={26} /></span>
       <div className="sub-trailer-banner-texto">
         <strong className="sub-trailer-banner-titulo">
-          {total === 1 ? '1 subida sin trailer' : `${total} subidas sin trailer`}
+          {total === 1 ? t('1 subida sin trailer') : t('{n} subidas sin trailer', { n: total })}
         </strong>
         <span>
-          eMuwarez exige un tráiler en cada subida y TMDb no tenía ninguno. Añádelo a mano editando el torrent
-          (pulsa en «Sin trailer» de la fila) y márcalo como añadido en su detalle.
+          {t('eMuwarez exige un tráiler en cada subida y TMDb no tenía ninguno. Añádelo a mano editando el torrent (pulsa en «Sin trailer» de la fila) y márcalo como añadido en su detalle.')}
         </span>
       </div>
       <button type="button" className="btn btn-sm sub-trailer-banner-boton" onClick={() => onFiltrar(!filtrando)}>
-        {filtrando ? 'Ver todas' : total === 1 ? 'Ver cuál' : 'Ver solo estas'}
+        {filtrando ? t('Ver todas') : total === 1 ? t('Ver cuál') : t('Ver solo estas')}
       </button>
     </div>
   )
@@ -83,7 +83,7 @@ export function AvisoTrailerDetalle({ job, onCambiado }: { job: UploadJob; onCam
       await marcarTrailerAMano(job.id!, puesto)
       onCambiado()
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'No se pudo guardar.')
+      setError(e instanceof Error ? e.message : t('No se pudo guardar.'))
     } finally {
       setEnviando(false)
     }
@@ -92,8 +92,8 @@ export function AvisoTrailerDetalle({ job, onCambiado }: { job: UploadJob; onCam
   if (estado === 'a_mano') {
     return (
       <p className="dsub-trailer-a-mano">
-        Tráiler añadido a mano.{' '}
-        <button type="button" className="dsub-lote-ver" onClick={() => marcar(false)} disabled={enviando}>Deshacer</button>
+        {t('Tráiler añadido a mano.')}{' '}
+        <button type="button" className="dsub-lote-ver" onClick={() => marcar(false)} disabled={enviando}>{t('Deshacer')}</button>
         {error && <span className="error-text"> {error}</span>}
       </p>
     )
@@ -102,17 +102,16 @@ export function AvisoTrailerDetalle({ job, onCambiado }: { job: UploadJob; onCam
     <div className="dsub-trailer-aviso" role="alert">
       <span className="dsub-trailer-aviso-icono"><IconoAviso size={30} /></span>
       <div className="dsub-trailer-aviso-texto">
-        <strong className="dsub-trailer-aviso-titulo">Falta el trailer</strong>
+        <strong className="dsub-trailer-aviso-titulo">{t('Falta el trailer')}</strong>
         <span>
-          {explicacion(job)} Edita el torrent en {nombreDe(job)} y pon el tráiler de YouTube en la descripción
-          (<code>[youtube]ID[/youtube]</code>).
+          {explicacion(job)} {tj('Edita el torrent en {tracker} y pon el tráiler de YouTube en la descripción ({code}).', { tracker: nombreDe(job), code: <code>[youtube]ID[/youtube]</code> })}
         </span>
         <div className="dsub-trailer-aviso-acciones">
           {editar && (
-            <a className="btn btn-primary btn-sm" href={editar} target="_blank" rel="noreferrer">Editar en {nombreDe(job)}</a>
+            <a className="btn btn-primary btn-sm" href={editar} target="_blank" rel="noreferrer">{t('Editar en {tracker}', { tracker: nombreDe(job) })}</a>
           )}
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => marcar(true)} disabled={enviando}>
-            {enviando ? 'Guardando…' : 'Ya lo he añadido'}
+            {enviando ? t('Guardando…') : t('Ya lo he añadido')}
           </button>
         </div>
         {error && <span className="error-text">{error}</span>}

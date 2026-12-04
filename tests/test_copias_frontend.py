@@ -196,7 +196,7 @@ def test_los_modos_de_pistas_coinciden():
     fuente = _texto("utils/modoPistas.ts")
     m = re.search(r"MODOS_PISTAS[^=]*=\s*\[(.*?)\n\]", fuente, re.S)
     assert m, "no se encontró MODOS_PISTAS en el frontend"
-    delante = dict(re.findall(r"value:\s*'([^']+)',\s*label:\s*'([^']+)'", m.group(1)))
+    delante = dict(re.findall(r"value:\s*'([^']+)',\s*label:\s*(?:t\()?'([^']+)'", m.group(1)))
 
     assert delante == ETIQUETAS_MODO_PISTAS, (
         "los valores o las etiquetas de los modos de pistas no coinciden "
@@ -252,7 +252,7 @@ def test_las_categorias_de_la_peticion_coinciden():
     ids = {k: int(v) for k, v in re.findall(r"(\w+):\s*'(\d+)'", m.group(1))}
     m = re.search(r"CATEGORY_LABELS[^=]*=\s*\{(.*?)\}", _texto("components/RequestFormModal.tsx"), re.S)
     assert m, "no se encontró CATEGORY_LABELS"
-    nombres = dict(re.findall(r"(\w+):\s*'([^']+)'", m.group(1)))
+    nombres = dict(re.findall(r"(\w+):\s*(?:t\()?'([^']+)'", m.group(1)))
     # Cada clave del frontend, con el id de la entrada de su nombre; las que la app pasa con -c, con el de su token.
     assert ids == {k: next(e["id"] for e in tabla if e.get("label") == nombre) for k, nombre in nombres.items()}
     assert all(ids[c] == next(e["id"] for e in tabla if c in e["tokens"]) for c in VALID_CATEGORIES)

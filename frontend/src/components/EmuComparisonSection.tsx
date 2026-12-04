@@ -11,6 +11,7 @@ import {
 import { ServiceIcon } from './ServiceIcon'
 import { Modal } from './Modal'
 import { GruposDeRelease } from './GruposDeRelease'
+import { t } from '../i18n'
 
 // Three-state summary shown in the "eMuwarez" field chip (Información
 // técnica card) — collapses EmuComparison's several branches (not in
@@ -27,7 +28,7 @@ function summarize(data: EmuComparison | null): EmuFieldStatus | null {
   return 'si'
 }
 
-const STATUS_LABEL: Record<EmuFieldStatus, string> = { si: 'Sí', no: 'No', aportas: 'Aportas' }
+const STATUS_LABEL: Record<EmuFieldStatus, string> = { si: t('Sí'), no: t('No'), aportas: t('Aportas') }
 
 // The "eMuwarez" field in Información técnica — fetches the comparison
 // itself (same call EmuComparisonContent's data comes from) and shows a
@@ -63,14 +64,14 @@ export function EmuFieldChip({ itemId }: { itemId: number }) {
 
   return (
     <>
-      <ValueChip as="button" linkable blink={blink} onClick={() => setShowModal(true)} title="Ver comparación con eMuwarez">
+      <ValueChip as="button" linkable blink={blink} onClick={() => setShowModal(true)} title={t('Ver comparación con eMuwarez')}>
         <span className="brand-icon comp-icono-marca">
           <ServiceIcon type="emu" size={15} />
         </span>
         <span className="txt">{STATUS_LABEL[status]}</span>
       </ValueChip>
       {showModal && createPortal(
-        <Modal titulo="Comparación con eMuwarez" onClose={() => setShowModal(false)} className="modal-wide comp-modal-emu">
+        <Modal titulo={t('Comparación con eMuwarez')} onClose={() => setShowModal(false)} className="modal-wide comp-modal-emu">
           <div className="modal-body">
             <EmuComparisonContent data={data} />
           </div>
@@ -114,7 +115,7 @@ export function EmuComparisonContent({ data }: { data: EmuComparison | null }) {
   if (!data || !data.available) {
     return (
       <span className="comp-mensaje">
-        {data?.message ?? 'Sincroniza con eMuwarez para ver la comparación.'}
+        {data?.message ?? t('Sincroniza con eMuwarez para ver la comparación.')}
       </span>
     )
   }
@@ -124,18 +125,17 @@ export function EmuComparisonContent({ data }: { data: EmuComparison | null }) {
       <div className="comp-veredicto">
         {!hasLocal ? (
           notInCatalog ? (
-            <span className="comp-veredicto-txt comp-secundario">No lo tienes descargado y no está en eMuwarez todavía</span>
+            <span className="comp-veredicto-txt comp-secundario">{t('No lo tienes descargado y no está en eMuwarez todavía')}</span>
           ) : (
-            <span className="comp-veredicto-txt comp-acento">Está en eMuwarez, pero aún no lo tienes descargado</span>
+            <span className="comp-veredicto-txt comp-acento">{t('Está en eMuwarez, pero aún no lo tienes descargado')}</span>
           )
         ) : notInCatalog ? (
-          <span className="comp-veredicto-txt comp-disponible">No está en eMuwarez · Contenido único</span>
+          <span className="comp-veredicto-txt comp-disponible">{t('No está en eMuwarez · Contenido único')}</span>
         ) : data.only_episodes ? (
           <span className="comp-veredicto-txt comp-pendiente">
-            Los capítulos ya están en eMuwarez (sueltos), no hay season pack{' '}
             {data.have_all_episodes
-              ? '· tienes todos, podrías aportar el pack de temporada.'
-              : '(podrías aportar el pack si tienes todos).'}
+              ? t('Los capítulos ya están en eMuwarez (sueltos), no hay season pack · tienes todos, podrías aportar el pack de temporada.')
+              : t('Los capítulos ya están en eMuwarez (sueltos), no hay season pack (podrías aportar el pack si tienes todos).')}
           </span>
         ) : (
           // Lo que concluye el servidor y, si es una mejora, en qué.
@@ -153,27 +153,27 @@ export function EmuComparisonContent({ data }: { data: EmuComparison | null }) {
           <table className="data-table comp-tabla">
             <thead>
               <tr>
-                <th>Contenido</th>
-                <th>Resolución</th>
-                <th>Source</th>
-                <th>Grupo</th>
-                <th>Códec</th>
-                <th><span className="comp-th-icono">Español <InfoIcon text="El idioma español se deduce del nombre del torrent; «?» = desconocido." /></span></th>
-                <th>Tamaño</th>
-                <th><span className="comp-th-icono">Nombre del Torrent <InfoIcon text="Si todos los campos coinciden con algún candidato, se presupone que tu copia proviene de eMuwarez." /></span></th>
+                <th>{t('Contenido')}</th>
+                <th>{t('Resolución')}</th>
+                <th>{t('Source')}</th>
+                <th>{t('Grupo')}</th>
+                <th>{t('Códec')}</th>
+                <th><span className="comp-th-icono">{t('Español')} <InfoIcon text={t('El idioma español se deduce del nombre del torrent; «?» = desconocido.')} /></span></th>
+                <th>{t('Tamaño')}</th>
+                <th><span className="comp-th-icono">{t('Nombre del Torrent')} <InfoIcon text={t('Si todos los campos coinciden con algún candidato, se presupone que tu copia proviene de eMuwarez.')} /></span></th>
               </tr>
             </thead>
             <tbody>
               {mine && hasLocal && (
                 <tr className="comp-fila-tuya">
-                  <td className="comp-tuya">Tu copia</td>
+                  <td className="comp-tuya">{t('Tu copia')}</td>
                   <td className="comp-nowrap"><TechChip icon={ResolutionValueIcon} value={mine.resolution} /></td>
                   <td className="comp-nowrap"><TechChip icon={SourceValueIcon} value={mine.source} /></td>
                   <td className="comp-nowrap">
                     {mine.release_groups?.length ? <GruposDeRelease grupos={mine.release_groups} junto /> : <span className="detcard-atenuado">—</span>}
                   </td>
                   <td className="comp-nowrap"><TechChip icon={VideoCodecValueIcon} value={mine.codec} /></td>
-                  <td className="comp-nowrap"><TechChip icon={LanguageValueIcon} value={mine.has_es ? 'Sí' : null} /></td>
+                  <td className="comp-nowrap"><TechChip icon={LanguageValueIcon} value={mine.has_es ? t('Sí') : null} /></td>
                   <td className="comp-nowrap"><TechChip icon={SizeValueIcon} value={formatBytes(mine.size)} /></td>
                   {matchedCandidate ? (
                     <td
@@ -197,7 +197,7 @@ export function EmuComparisonContent({ data }: { data: EmuComparison | null }) {
                     {m.release_group ? <GruposDeRelease grupos={[m.release_group]} junto /> : <span className="detcard-atenuado">—</span>}
                   </td>
                   <td className="comp-nowrap"><TechChip icon={VideoCodecValueIcon} value={m.codec} /></td>
-                  <td className="comp-nowrap"><TechChip icon={LanguageValueIcon} value={m.has_spanish === 1 ? 'Sí' : m.has_spanish === 0 ? 'No' : '?'} /></td>
+                  <td className="comp-nowrap"><TechChip icon={LanguageValueIcon} value={m.has_spanish === 1 ? t('Sí') : m.has_spanish === 0 ? t('No') : '?'} /></td>
                   <td className="comp-nowrap"><TechChip icon={SizeValueIcon} value={formatBytes(m.size)} /></td>
                   <TorrentNameCell name={m.name} />
                 </tr>

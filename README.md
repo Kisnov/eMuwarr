@@ -1,5 +1,7 @@
 # eMuwarr
 
+[English](README.en.md) · **Español**
+
 [![CI](https://github.com/Kisnov/eMuwarr/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/Kisnov/eMuwarr/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/Kisnov/eMuwarr/actions/workflows/github-code-scanning/codeql/badge.svg?branch=dev)](https://github.com/Kisnov/eMuwarr/security/code-scanning)
 [![Cobertura](https://codecov.io/gh/Kisnov/eMuwarr/branch/dev/graph/badge.svg)](https://app.codecov.io/gh/Kisnov/eMuwarr/tree/dev)
@@ -12,7 +14,8 @@
 
 Aplicación web autoalojada para subir a **eMuwarez**, y también a **N.O.B.S** y
 **Milnueve**, lo que ya tienes en **Radarr** y **Sonarr** o en una carpeta. Te dice qué puedes subir, pone el nombre
-que pide el tracker, sube el torrent y lo deja sembrando en qBittorrent. Todo desde el navegador.
+que pide el tracker, sube el torrent y lo deja sembrando en qBittorrent. Todo desde el navegador, en castellano o en
+inglés (Configuración → Otros → Idioma).
 
 ![Panel](docs/capturas/panel.webp)
 
@@ -147,7 +150,7 @@ qBittorrent, «Reenviar a qBittorrent» lo vuelve a añadir sin subir nada.
 - **Instancias**: tus Radarr y Sonarr, y tus carpetas manuales.
 - **Logs**: registros de la aplicación y de cada subida, con los secretos tapados.
 - **Configuración**: claves (las de N.O.B.S y Milnueve, en Otros trackers), qBittorrent, proveedores de imágenes, notificaciones (Discord, Telegram, webhook), un
-  widget para [Homepage](https://gethomepage.dev), diagnóstico y copias de seguridad.
+  widget para [Homepage](https://gethomepage.dev), el idioma de la interfaz, diagnóstico y copias de seguridad.
 - **Ctrl+K** abre una paleta para saltar a una sección o a un título. En pantallas estrechas el menú es un cajón.
 
 <details>
@@ -354,6 +357,9 @@ limita los tests del backend a los que mencionan el frontend, sin mínimo de cob
 [zizmor](https://docs.zizmor.sh) revisa los workflows y `dependabot.yml`. El workflow *Claude* responde cuando el
 mantenedor publica un comentario nuevo con `@claude` en un issue, en un PR o en el código de un PR (no basta con
 mencionarlo en la descripción).
+
+Los textos de la interfaz se escriben en castellano dentro de `t()` (`frontend/src/i18n/`), con su versión en inglés en
+`frontend/src/i18n/en/<área>.ts`; un test falla si falta una o si sobra.
 
 Dependabot propone cada semana las versiones nuevas de pip (la app y `uploadrr/`), npm, la imagen base del `Dockerfile` y las GitHub
 Actions, cuando llevan 7 días publicadas: las menores y los parches juntos en un PR por ecosistema, y cada versión

@@ -234,6 +234,24 @@ def test_el_pack_a_milnueve_llega_al_argv_con_su_variante(db_conn, tmp_path, mon
 # Elegibilidad: el paso «Contenido» del asistente mira cada tracker con clave
 # ---------------------------------------------------------------------------
 
+@pytest.mark.parametrize("cambio, tag, motivo", [
+    ({"banned_groups": ("RARBG",)}, "rarbg", "Capítulos 1, 2: Estricto no admite releases del grupo rarbg."),
+    ({"movies_only": True}, None, "Capítulos 1, 2: Estricto solo admite películas."),
+    ({"min_resolution": 1080}, None, "Capítulo 2: Estricto solo admite 1080p o más, y esta copia es 720p."),
+])
+def test_un_pack_que_el_tracker_no_admite_se_bloquea_en_el_plan(db_conn, tmp_path, monkeypatch, cambio, tag, motivo):
+    import dataclasses
+    estricto = dataclasses.replace(trackers.NOBS, id="estricto", nombre="Estricto", prefijo_ajustes="estricto", **cambio)
+    monkeypatch.setitem(trackers.TRACKERS, estricto.id, estricto)
+    temporada = _temporada(db_conn, tmp_path, ["spa", "spa"])
+    db_conn.execute("UPDATE library_items SET resolution = CASE episode_number WHEN 2 THEN '720p' ELSE '1080p' END "
+                    "WHERE item_type = 'episode'")
+    db_conn.commit()
+    plan = build_season_pack_plan(temporada, conn=db_conn, tracker="estricto", tag_override=tag)
+    assert plan["status"] == "blocked" and motivo in plan["errors"], plan["errors"]
+    assert build_season_pack_plan(temporada, conn=db_conn, tracker="nobs", tag_override=tag)["status"] == "valid"
+
+
 def _anime_solo_en_catalan(conn, tmp_path):
     """Una temporada de anime (id de MyAnimeList, como la deja la sincronización en serie, temporada y capítulos) con
     el audio solo en catalán y japonés, sin subtítulos: Detective Conan T1 en el NAS de Gabriel."""

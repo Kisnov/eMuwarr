@@ -83,6 +83,9 @@ AVISO_LOTE_POR_SUBIDA = "por_subida"
 AVISO_LOTE_POR_LOTE = "por_lote"
 MODOS_AVISO_LOTE = (AVISO_LOTE_POR_SUBIDA, AVISO_LOTE_POR_LOTE)
 
+# Interface languages; Spanish is the default. Copy in frontend/src/i18n/index.ts.
+UI_LANGUAGES = ("es", "en")
+
 
 _REGISTRO: tuple[Ajuste, ...] = (
     # Subida
@@ -144,6 +147,7 @@ _REGISTRO: tuple[Ajuste, ...] = (
     Ajuste("remux_track_mode", "remux.track_mode", CHOICE, MODO_PISTAS_POR_DEFECTO, opciones=MODOS_PISTAS),
     Ajuste("remux_no_reflink_copies", "remux.no_reflink_copies", BOOL, False),
     Ajuste("recent_activity_limit", "dashboard.recent_activity_limit", INT, 100, opciones=RECENT_ACTIVITY_CHOICES),
+    Ajuste("ui_language", "ui.language", CHOICE, "es", opciones=UI_LANGUAGES),
 )
 
 AJUSTES: dict[str, Ajuste] = {a.campo: a for a in _REGISTRO}

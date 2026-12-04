@@ -3,6 +3,7 @@ import {
   setupAdmin, setupTmdb, setupEmu, setupInstance,
   setupQbit, setupProviders, setupImghosts, setupComplete,
 } from '../api/setup'
+import { t, tj } from '../i18n'
 import { login } from '../api/auth'
 import { startLibrarySync } from '../api/library'
 import { fetchSettings, updateSettings } from '../api/settings'
@@ -27,11 +28,11 @@ import { Campo, ResultadoPrueba, enfocarPrimerError } from './ajustes/Campo'
 // Mirrors validate_password_strength() in web/security.py exactly (same
 // regexes) so the checklist never drifts from what the backend enforces.
 const PASSWORD_RULES: { label: string; test: (p: string) => boolean }[] = [
-  { label: 'Al menos 12 caracteres', test: p => p.length >= 12 },
-  { label: 'Una letra minúscula', test: p => /[a-z]/.test(p) },
-  { label: 'Una letra mayúscula', test: p => /[A-Z]/.test(p) },
-  { label: 'Un número', test: p => /\d/.test(p) },
-  { label: 'Un símbolo (no alfanumérico)', test: p => /[^a-zA-Z0-9]/.test(p) },
+  { label: t('Al menos 12 caracteres'), test: p => p.length >= 12 },
+  { label: t('Una letra minúscula'), test: p => /[a-z]/.test(p) },
+  { label: t('Una letra mayúscula'), test: p => /[A-Z]/.test(p) },
+  { label: t('Un número'), test: p => /\d/.test(p) },
+  { label: t('Un símbolo (no alfanumérico)'), test: p => /[^a-zA-Z0-9]/.test(p) },
 ]
 
 function PasswordChecklist({ password }: { password: string }) {
@@ -64,7 +65,7 @@ function CampoClave({ id, value, onChange, placeholder }: {
       <input id={id} className="form-input setup-pr-ojo" type={visible ? 'text' : 'password'} value={value}
         onChange={e => onChange(e.target.value)} placeholder={placeholder} autoComplete="off" spellCheck={false} />
       <button type="button" className="setup-ojo" onClick={() => setVisible(v => !v)}
-        aria-label={visible ? 'Ocultar la key' : 'Mostrar la key'} aria-pressed={visible}>
+        aria-label={visible ? t('Ocultar la key') : t('Mostrar la key')} aria-pressed={visible}>
         <IconoOjo tachado={visible} size={16} />
       </button>
     </div>
@@ -73,7 +74,7 @@ function CampoClave({ id, value, onChange, placeholder }: {
 
 // Volver al paso anterior sin perder lo escrito: lo guardado se vuelve a guardar al continuar.
 function BotonAtras({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
-  return <button type="button" className="btn btn-secondary" onClick={onClick} disabled={disabled}>Atrás</button>
+  return <button type="button" className="btn btn-secondary" onClick={onClick} disabled={disabled}>{t('Atrás')}</button>
 }
 
 interface SetupWizardProps {
@@ -189,11 +190,11 @@ function StepsBar({ current, steps }: { current: string; steps: readonly string[
     <div
       className="wizard-steps-bar"
       role="progressbar"
-      aria-label="Progreso del asistente"
+      aria-label={t('Progreso del asistente')}
       aria-valuemin={1}
       aria-valuemax={steps.length}
       aria-valuenow={currentIdx + 1}
-      aria-valuetext={`Paso ${currentIdx + 1} de ${steps.length}: ${SETUP_STEP_LABELS[current as SetupStep]}`}
+      aria-valuetext={t('Paso {n} de {total}: {label}', { n: currentIdx + 1, total: steps.length, label: SETUP_STEP_LABELS[current as SetupStep] })}
     >
       {steps.map((s, i) => (
         <HoverTitle
@@ -250,7 +251,7 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
         username: qbitUser.trim() || undefined, password: qbitPass.trim() || undefined,
       }))
     } catch {
-      setQbitTestResult({ ok: false, service: 'qbittorrent', status: 'connection_error', message: 'Error al contactar con el servidor' })
+      setQbitTestResult({ ok: false, service: 'qbittorrent', status: 'connection_error', message: t('Error al contactar con el servidor') })
     } finally { setQbitTesting(false) }
   }
 
@@ -304,7 +305,7 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
       const r = await testImghostConnection(hostId, imgKeys[hostId]?.trim() || undefined)
       setImgTest(p => ({ ...p, [hostId]: r }))
     } catch {
-      setImgTest(p => ({ ...p, [hostId]: { ok: false, service: 'imghost', status: 'connection_error', message: 'Error' } }))
+      setImgTest(p => ({ ...p, [hostId]: { ok: false, service: 'imghost', status: 'connection_error', message: t('Error') } }))
     } finally { setImgTesting(null) }
   }
 
@@ -342,7 +343,7 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
       try {
         await fn()
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Error inesperado')
+        setError(err instanceof Error ? err.message : t('Error inesperado'))
       } finally {
         setLoading(false)
       }
@@ -356,7 +357,7 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
       const r = await testTmdbConnection({ api_key: tmdbKey || undefined, region: tmdbRegion || undefined })
       setTmdbTestResult(r)
     } catch {
-      setTmdbTestResult({ ok: false, service: 'tmdb', status: 'connection_error', message: 'Error al contactar con el servidor' })
+      setTmdbTestResult({ ok: false, service: 'tmdb', status: 'connection_error', message: t('Error al contactar con el servidor') })
     } finally {
       setTmdbTesting(false)
     }
@@ -369,7 +370,7 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
       const r = await testEmuwarezConnection({ api_key: emuKey || undefined })
       setEmuTestResult(r)
     } catch {
-      setEmuTestResult({ ok: false, service: 'emuwarez', status: 'connection_error', message: 'Error al contactar con el servidor' })
+      setEmuTestResult({ ok: false, service: 'emuwarez', status: 'connection_error', message: t('Error al contactar con el servidor') })
     } finally {
       setEmuTesting(false)
     }
@@ -377,7 +378,7 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
 
   async function handleTestInst() {
     if (!instDraft.url?.trim() || !instDraft.api_key?.trim()) {
-      setInstTestResult({ ok: false, service: 'arr', status: 'not_configured', message: 'Introduce URL y API key antes de probar' })
+      setInstTestResult({ ok: false, service: 'arr', status: 'not_configured', message: t('Introduce URL y API key antes de probar') })
       return
     }
     setInstTesting(true)
@@ -390,14 +391,14 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
       })
       setInstTestResult(r)
     } catch {
-      setInstTestResult({ ok: false, service: instDraft.type ?? 'arr', status: 'connection_error', message: 'Error al contactar con el servidor' })
+      setInstTestResult({ ok: false, service: instDraft.type ?? 'arr', status: 'connection_error', message: t('Error al contactar con el servidor') })
     } finally {
       setInstTesting(false)
     }
   }
 
   const handleAdmin = wrap(async () => {
-    if (adminPass !== adminPass2) throw new Error('Las contraseñas no coinciden')
+    if (adminPass !== adminPass2) throw new Error(t('Las contraseñas no coinciden'))
     await setupAdmin(adminUser.trim(), adminPass)
     // Auto-login after admin creation
     await login(adminUser.trim(), adminPass)
@@ -443,12 +444,12 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
         api_key: instDraft.api_key!.trim(),
       })
     } catch {
-      result = { ok: false, service: instDraft.type ?? 'arr', status: 'connection_error', message: 'Error al contactar con el servidor' }
+      result = { ok: false, service: instDraft.type ?? 'arr', status: 'connection_error', message: t('Error al contactar con el servidor') }
     }
     setInstTestResult(result)
     setInstTesting(false)
     if (!result.ok) {
-      setInstError(result.message || 'No se pudo conectar con la instancia.')
+      setInstError(result.message || t('No se pudo conectar con la instancia.'))
       return
     }
     setInstances(prev => [...prev, {
@@ -489,7 +490,7 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
     // Opcional: sin URL no se configura nada, pero el servidor apunta igual
     // que el paso está hecho, para retomar después de él al recargar.
     if (qbitUrl.trim() && !isValidHttpUrl(qbitUrl)) {
-      throw new Error('La URL de qBittorrent debe empezar por http:// o https:// e incluir un host válido')
+      throw new Error(t('La URL de qBittorrent debe empezar por http:// o https:// e incluir un host válido'))
     }
     await setupQbit(qbitUrl.trim(), qbitUser.trim(), qbitPass, qbitTag.trim())
     setStep('providers')
@@ -551,7 +552,7 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
         <div className="wizard-logo">
           <ServiceIcon type="emu" size={40} />
           <h1 className="wizard-logo-title setup-mt-8" translate="no">eMuwarr</h1>
-          <div className="wizard-logo-sub">Asistente de configuración inicial</div>
+          <div className="wizard-logo-sub">{t('Asistente de configuración inicial')}</div>
         </div>
 
         <StepsBar current={step} steps={SETUP_STEPS} />
@@ -561,7 +562,7 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
             <StepTitleIcon step={step} />
             <span>
               {SETUP_STEP_LABELS[step]}
-              <span className="setup-paso-de"> · paso {stepIdx + 1} de {SETUP_STEPS.length}</span>
+              <span className="setup-paso-de">{t(' · paso {n} de {total}', { n: stepIdx + 1, total: SETUP_STEPS.length })}</span>
             </span>
           </h2>
 
@@ -569,22 +570,22 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
           {step === 'welcome' && (
             <>
               <div className="wizard-step-desc setup-mb-12">
-                eMuwarr es una aplicación que:
+                {t('eMuwarr es una aplicación que:')}
               </div>
               <div className="wizard-feature-grid">
-                <FeatureCard icon={FEATURE_ICONS.sync} text="Gestiona y sincroniza tus bibliotecas de Radarr y Sonarr" />
-                <FeatureCard icon={FEATURE_ICONS.upload} text="Prepara y sube contenido siguiendo la nomenclatura de eMuwarez" />
-                <FeatureCard icon={FEATURE_ICONS.audio} text="Reordena y renombra las pistas de vídeo, audio y subtítulos adecuadamente" />
-                <FeatureCard icon={FEATURE_ICONS.parallel} text="Cualquier subida se puede ejecutar en paralelo" />
-                <FeatureCard icon={FEATURE_ICONS.unique} text="Muestra el contenido único que aún no está en eMuwarez" />
-                <FeatureCard icon={FEATURE_ICONS.requests} text="Se conecta con eMuwarez para listar las peticiones actuales" />
-                <FeatureCard icon={FEATURE_ICONS.recommendUpload} text="Recomienda subir contenido compatible con una petición existente" />
-                <FeatureCard icon={FEATURE_ICONS.recommendRequest} text="Te recomienda crear una petición si tienes contenido faltante nuevo" />
+                <FeatureCard icon={FEATURE_ICONS.sync} text={t('Gestiona y sincroniza tus bibliotecas de Radarr y Sonarr')} />
+                <FeatureCard icon={FEATURE_ICONS.upload} text={t('Prepara y sube contenido siguiendo la nomenclatura de eMuwarez')} />
+                <FeatureCard icon={FEATURE_ICONS.audio} text={t('Reordena y renombra las pistas de vídeo, audio y subtítulos adecuadamente')} />
+                <FeatureCard icon={FEATURE_ICONS.parallel} text={t('Cualquier subida se puede ejecutar en paralelo')} />
+                <FeatureCard icon={FEATURE_ICONS.unique} text={t('Muestra el contenido único que aún no está en eMuwarez')} />
+                <FeatureCard icon={FEATURE_ICONS.requests} text={t('Se conecta con eMuwarez para listar las peticiones actuales')} />
+                <FeatureCard icon={FEATURE_ICONS.recommendUpload} text={t('Recomienda subir contenido compatible con una petición existente')} />
+                <FeatureCard icon={FEATURE_ICONS.recommendRequest} text={t('Te recomienda crear una petición si tienes contenido faltante nuevo')} />
               </div>
               <div className="wizard-actions">
                 <span />
                 <button className="btn btn-primary" onClick={() => setStep('admin')}>
-                  Empezar
+                  {t('Empezar')}
                 </button>
               </div>
             </>
@@ -594,26 +595,25 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
           {step === 'admin' && (
             <>
               <div className="wizard-step-desc">
-                Crea la cuenta de administrador local. La contraseña debe tener al menos 12 caracteres,
-                una mayúscula, una minúscula, un número y un símbolo.
+                {t('Crea la cuenta de administrador local. La contraseña debe tener al menos 12 caracteres, una mayúscula, una minúscula, un número y un símbolo.')}
               </div>
-              {adminCreated && <div className="alert alert-success setup-mb-14">Admin creado. Iniciando sesión…</div>}
+              {adminCreated && <div className="alert alert-success setup-mb-14">{t('Admin creado. Iniciando sesión…')}</div>}
               <div className="wizard-fields">
                 <div className="form-group">
-                  <label htmlFor="setup-campo-1" className="form-label">Usuario</label>
+                  <label htmlFor="setup-campo-1" className="form-label">{t('Usuario')}</label>
                   <input id="setup-campo-1" className="form-input" placeholder="admin" autoComplete="username" autoCapitalize="none" spellCheck={false} value={adminUser} onChange={e => setAdminUser(e.target.value)} />
                 </div>
                 <div className="form-group">
-                  <label htmlFor="setup-campo-2" className="form-label">Contraseña</label>
-                  <input id="setup-campo-2" className="form-input" type="password" placeholder="Mínimo 12 caracteres" autoComplete="new-password" value={adminPass} onChange={e => setAdminPass(e.target.value)} />
+                  <label htmlFor="setup-campo-2" className="form-label">{t('Contraseña')}</label>
+                  <input id="setup-campo-2" className="form-input" type="password" placeholder={t('Mínimo 12 caracteres')} autoComplete="new-password" value={adminPass} onChange={e => setAdminPass(e.target.value)} />
                   <PasswordChecklist password={adminPass} />
                 </div>
                 <div className="form-group">
-                  <label htmlFor="setup-campo-3" className="form-label">Confirmar contraseña</label>
-                  <input id="setup-campo-3" className="form-input" type="password" placeholder="Repite la contraseña" autoComplete="new-password" value={adminPass2} onChange={e => setAdminPass2(e.target.value)} />
+                  <label htmlFor="setup-campo-3" className="form-label">{t('Confirmar contraseña')}</label>
+                  <input id="setup-campo-3" className="form-input" type="password" placeholder={t('Repite la contraseña')} autoComplete="new-password" value={adminPass2} onChange={e => setAdminPass2(e.target.value)} />
                   {adminPass2 && (
                     <span className={adminPass === adminPass2 ? 'setup-coinciden setup-coinciden-ok' : 'setup-coinciden'}>
-                      {adminPass === adminPass2 ? '✓ Las contraseñas coinciden' : '✗ Las contraseñas no coinciden'}
+                      {adminPass === adminPass2 ? t('✓ Las contraseñas coinciden') : t('✗ Las contraseñas no coinciden')}
                     </span>
                   )}
                 </div>
@@ -622,7 +622,7 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
               <div className="wizard-actions">
                 <span />
                 <button className="btn btn-primary" onClick={handleAdmin} disabled={loading || !adminUser || !adminPasswordValid || adminPass !== adminPass2}>
-                  {loading ? 'Creando…' : 'Crear admin'}
+                  {loading ? t('Creando…') : t('Crear admin')}
                 </button>
               </div>
             </>
@@ -631,36 +631,36 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
           {/* EMU step */}
           {step === 'emu' && (
             <>
-              <div className="wizard-step-desc">Credenciales de eMuwarez.</div>
+              <div className="wizard-step-desc">{t('Credenciales de eMuwarez.')}</div>
               <div className="wizard-fields">
                 <div className="form-group">
                   <label htmlFor="setup-campo-4" className="form-label setup-label-enlace">
-                    API key eMuwarez
+                    {t('API key eMuwarez')}
                     <a
                       href={EMU_URL}
                       target="_blank" rel="noreferrer" className="hover-link setup-enlace-icono"
-                      title="Abrir eMuwarez"
+                      title={t('Abrir eMuwarez')}
                     >
                       <ExternalLinkButtonIcon />
                     </a>
                   </label>
-                  <CampoClave id="setup-campo-4" value={emuKey} onChange={v => { setEmuKey(v); setEmuTestResult(null) }} placeholder="Tu API key de eMuwarez" />
+                  <CampoClave id="setup-campo-4" value={emuKey} onChange={v => { setEmuKey(v); setEmuTestResult(null) }} placeholder={t('Tu API key de eMuwarez')} />
                 </div>
                 <div className="form-group">
-                  <label htmlFor="setup-campo-5" className="form-label">Mi usuario de eMuwarez</label>
-                  <input id="setup-campo-5" className="form-input" autoComplete="off" spellCheck={false} value={emuUsername} onChange={e => setEmuUsername(e.target.value)} placeholder="Tu nombre de usuario en eMuwarez" />
-                  <span className="form-hint">Se usa para reconocer cuáles de todas las peticiones descargadas las has creado tú.</span>
+                  <label htmlFor="setup-campo-5" className="form-label">{t('Mi usuario de eMuwarez')}</label>
+                  <input id="setup-campo-5" className="form-input" autoComplete="off" spellCheck={false} value={emuUsername} onChange={e => setEmuUsername(e.target.value)} placeholder={t('Tu nombre de usuario en eMuwarez')} />
+                  <span className="form-hint">{t('Se usa para reconocer cuáles de todas las peticiones descargadas las has creado tú.')}</span>
                 </div>
                 <div className="form-group">
-                  <label htmlFor="setup-campo-6" className="form-label">Tag del grupo de subida</label>
+                  <label htmlFor="setup-campo-6" className="form-label">{t('Tag del grupo de subida')}</label>
                   <input id="setup-campo-6" className="form-input" autoComplete="off" autoCapitalize="characters" spellCheck={false} value={nomTag} onChange={e => setNomTag(e.target.value)} placeholder="EMUWAREZ" />
-                  <span className="form-hint">El tag que va tras el último «-» en el nombre del torrent (tu grupo/usuario).</span>
+                  <span className="form-hint">{t('El tag que va tras el último «-» en el nombre del torrent (tu grupo/usuario).')}</span>
                 </div>
               </div>
               {error && <div role="alert" className="alert alert-error setup-mt-14">{error}</div>}
               <div className="setup-fila-prueba">
                 <button className="btn btn-secondary btn-sm" onClick={handleTestEmu} disabled={emuTesting || loading} type="button">
-                  {emuTesting ? 'Probando…' : 'Probar conexión'}
+                  {emuTesting ? t('Probando…') : t('Probar conexión')}
                 </button>
                 <ResultadoPrueba resultado={emuTestResult} />
               </div>
@@ -668,18 +668,17 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
                   key vacía tampoco lo es: el resultado ya dice «Sin configurar» en ámbar. */}
               {!emuCanContinue && (emuTestResult?.ok === false && emuTestResult.status !== 'not_configured' ? (
                 <div role="alert" className="alert alert-error setup-mt-10">
-                  La key no ha pasado la prueba. Sin una key de eMuwarez válida no se puede continuar: revísala y
-                  vuelve a pulsar «Probar conexión».
+                  {t('La key no ha pasado la prueba. Sin una key de eMuwarez válida no se puede continuar: revísala y vuelve a pulsar «Probar conexión».')}
                 </div>
               ) : (
                 <p className="form-hint setup-mt-10">
-                  Pulsa «Probar conexión»: hace falta una key de eMuwarez válida para seguir.
+                  {t('Pulsa «Probar conexión»: hace falta una key de eMuwarez válida para seguir.')}
                 </p>
               ))}
               <div className="wizard-actions">
                 <span />
                 <button className="btn btn-primary" onClick={handleEmu} disabled={loading || !emuCanContinue}>
-                  {loading ? 'Guardando…' : 'Continuar'}
+                  {loading ? t('Guardando…') : t('Continuar')}
                 </button>
               </div>
             </>
@@ -688,7 +687,7 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
           {/* Instances step */}
           {step === 'instances' && (
             <>
-              <div className="wizard-step-desc">Añade tus instancias Radarr y/o Sonarr.</div>
+              <div className="wizard-step-desc">{t('Añade tus instancias Radarr y/o Sonarr.')}</div>
               {instances.length > 0 && (
                 <div className="setup-mb-14">
                   {instances.map(inst => (
@@ -703,7 +702,7 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
-                        aria-label={`Quitar ${inst.name}`}
+                        aria-label={t('Quitar {name}', { name: inst.name })}
                         onClick={() => setInstances(prev => prev.filter(i => i.id !== inst.id))}
                       ><IconoCerrar size={14} /></button>
                     </div>
@@ -712,29 +711,29 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
               )}
               <div className="wizard-fields setup-caja">
                 <div className="setup-caja-titulo">
-                  Añadir instancia
+                  {t('Añadir instancia')}
                 </div>
-                <div className="setup-dos-col setup-mb-12" role="radiogroup" aria-label="Tipo de instancia">
-                  {(['radarr', 'sonarr'] as const).map(t => (
+                <div className="setup-dos-col setup-mb-12" role="radiogroup" aria-label={t('Tipo de instancia')}>
+                  {(['radarr', 'sonarr'] as const).map(kind => (
                     <button
-                      key={t}
+                      key={kind}
                       type="button"
                       role="radio"
-                      aria-checked={instDraft.type === t}
-                      onClick={() => setInstDraft(p => ({ ...p, type: t }))}
-                      className={instDraft.type === t ? 'setup-tipo setup-tipo-activo' : 'setup-tipo'}
+                      aria-checked={instDraft.type === kind}
+                      onClick={() => setInstDraft(p => ({ ...p, type: kind }))}
+                      className={instDraft.type === kind ? 'setup-tipo setup-tipo-activo' : 'setup-tipo'}
                     >
-                      <ServiceIcon type={t} size={24} />
+                      <ServiceIcon type={kind} size={24} />
                       <span>
-                        <span className="setup-tipo-nombre">{t === 'radarr' ? 'Radarr' : 'Sonarr'}</span>
-                        <span className="setup-tipo-sub">{t === 'radarr' ? 'Películas' : 'Series'}</span>
+                        <span className="setup-tipo-nombre">{kind === 'radarr' ? 'Radarr' : 'Sonarr'}</span>
+                        <span className="setup-tipo-sub">{kind === 'radarr' ? t('Películas') : t('Series')}</span>
                       </span>
                     </button>
                   ))}
                 </div>
                 <div className="setup-dos-col">
-                  <Campo id="setup-campo-7" etiqueta="Nombre" error={instErrores.name}>
-                    {c => <input {...c} className="form-input" autoComplete="off" placeholder={instDraft.type === 'sonarr' ? 'Sonarr principal' : 'Radarr principal'} value={instDraft.name ?? ''} onChange={e => setInstDraft(p => ({ ...p, name: e.target.value }))} />}
+                  <Campo id="setup-campo-7" etiqueta={t('Nombre')} error={instErrores.name}>
+                    {c => <input {...c} className="form-input" autoComplete="off" placeholder={instDraft.type === 'sonarr' ? t('Sonarr principal') : t('Radarr principal')} value={instDraft.name ?? ''} onChange={e => setInstDraft(p => ({ ...p, name: e.target.value }))} />}
                   </Campo>
                   <Campo id="setup-campo-8" etiqueta="URL" error={instErrores.url}>
                     {c => <input {...c} className="form-input" type="url" inputMode="url" autoComplete="off" spellCheck={false} placeholder={instDraft.type === 'sonarr' ? 'http://192.168.1.100:8989' : 'http://192.168.1.100:7878'} value={instDraft.url ?? ''} onChange={e => setInstDraft(p => ({ ...p, url: e.target.value }))} />}
@@ -754,18 +753,16 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
                 {instError && <div role="alert" className="form-error setup-mt-8">{instError}</div>}
                 <div className="setup-fila-acciones">
                   <button className="btn btn-secondary btn-sm" onClick={addInstance} disabled={instTesting} type="button">
-                    {instTesting ? 'Comprobando…' : '+ Añadir instancia'}
+                    {instTesting ? t('Comprobando…') : t('+ Añadir instancia')}
                   </button>
                   <button className="btn btn-secondary btn-sm" onClick={handleTestInst} disabled={instTesting} type="button">
-                    {instTesting ? 'Probando…' : 'Probar conexión'}
+                    {instTesting ? t('Probando…') : t('Probar conexión')}
                   </button>
                   <ResultadoPrueba resultado={instTestResult} />
                 </div>
                 {instTestResult?.ok && instTestResult.details?.content_visible === false && (
                   <div role="alert" className="alert alert-error setup-mt-10">
-                    <IconoAviso /> La conexión funciona, pero eMuwarr <strong>no puede ver el contenido</strong> de
-                    esta instancia: sus carpetas raíz no están accesibles desde aquí (probablemente el volumen de
-                    medios no está montado igual que en Radarr/Sonarr).
+                    <IconoAviso /> {tj('La conexión funciona, pero eMuwarr {bold} de esta instancia: sus carpetas raíz no están accesibles desde aquí (probablemente el volumen de medios no está montado igual que en Radarr/Sonarr).', { bold: <strong>{t('no puede ver el contenido')}</strong> })}
                     {Array.isArray(instTestResult.details?.root_folders) && (
                       <ul className="setup-raices">
                         {(instTestResult.details.root_folders as { path: string; exists: boolean }[]).map((r, i) => (
@@ -775,9 +772,9 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
                         ))}
                       </ul>
                     )}
-                    <div className="setup-mt-6">Sin acceso a los ficheros no se podrá leer el mediainfo ni subir.</div>
+                    <div className="setup-mt-6">{t('Sin acceso a los ficheros no se podrá leer el mediainfo ni subir.')}</div>
                     <label className="checkbox-label setup-bloque">
-                      <input type="checkbox" checked={instPathAckSkip} onChange={e => setInstPathAckSkip(e.target.checked)} /> Entiendo, continuar igualmente
+                      <input type="checkbox" checked={instPathAckSkip} onChange={e => setInstPathAckSkip(e.target.checked)} /> {t('Entiendo, continuar igualmente')}
                     </label>
                   </div>
                 )}
@@ -785,17 +782,16 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
               {error && <div role="alert" className="alert alert-error setup-mt-14">{error}</div>}
               {!hayInstancias && (
                 <div className="alert alert-warning setup-mt-10">
-                  Todavía no has añadido ninguna instancia. Si continúas sin añadir ninguna, la biblioteca
-                  no tendrá contenido que cruzar hasta que la corrijas más tarde en Configuración.
+                  {t('Todavía no has añadido ninguna instancia. Si continúas sin añadir ninguna, la biblioteca no tendrá contenido que cruzar hasta que la corrijas más tarde en Configuración.')}
                   <label className="checkbox-label setup-bloque">
-                    <input type="checkbox" checked={instAckSkip} onChange={e => setInstAckSkip(e.target.checked)} /> Entiendo, continuar sin añadir instancias
+                    <input type="checkbox" checked={instAckSkip} onChange={e => setInstAckSkip(e.target.checked)} /> {t('Entiendo, continuar sin añadir instancias')}
                   </label>
                 </div>
               )}
               <div className="wizard-actions">
                 {atras}
                 <button className="btn btn-primary" onClick={handleInstances} disabled={loading || !instancesCanContinue}>
-                  {loading ? 'Guardando…' : 'Continuar'}
+                  {loading ? t('Guardando…') : t('Continuar')}
                 </button>
               </div>
             </>
@@ -804,69 +800,68 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
           {/* TMDb step */}
           {step === 'tmdb' && (
             <>
-              <div className="wizard-step-desc">Los títulos y pósters vienen de Radarr/Sonarr, no de aquí. La API key de TMDb se usa para tres cosas concretas:</div>
+              <div className="wizard-step-desc">{t('Los títulos y pósters vienen de Radarr/Sonarr, no de aquí. La API key de TMDb se usa para tres cosas concretas:')}</div>
               <div className="alert setup-nota">
                 <div className="setup-mb-6">
-                  <strong>1. Traducir títulos de series al español:</strong> según la guía de eMuwarez, si el título existe en español debe usarse en español. Sonarr toma los títulos de TVDB, a menudo en inglés («Los Serrano» → «The Serrano»); con la key se traducen, como ya hace Radarr con las películas.
+                  {tj('{title} según la guía de eMuwarez, si el título existe en español debe usarse en español. Sonarr toma los títulos de TVDB, a menudo en inglés («Los Serrano» → «The Serrano»); con la key se traducen, como ya hace Radarr con las películas.', { title: <strong>{t('1. Traducir títulos de series al español:')}</strong> })}
                 </div>
                 <div className="setup-mb-6">
-                  <strong>2. Detectar el proveedor al subir:</strong> si se detecta que el Source es <strong>WEB-DL</strong> sin proveedor, se consulta en TMDb (según la región) y se propone el de mayor prioridad.
+                  {tj('{title} si se detecta que el Source es {source} sin proveedor, se consulta en TMDb (según la región) y se propone el de mayor prioridad.', { title: <strong>{t('2. Detectar el proveedor al subir:')}</strong>, source: <strong>WEB-DL</strong> })}
                 </div>
                 <div>
-                  <strong>3. La necesita Uploadrr:</strong> es necesaria para completar los metadatos de la ficha en eMuwarez durante la subida.
+                  {tj('{title} es necesaria para completar los metadatos de la ficha en eMuwarez durante la subida.', { title: <strong>{t('3. La necesita Uploadrr:')}</strong> })}
                 </div>
               </div>
               <div className="wizard-fields">
                 <div className="form-group">
                   <label htmlFor="setup-campo-10" className="form-label setup-label-enlace">
-                    API key TMDb
+                    {t('API key TMDb')}
                     <a
                       href="https://www.themoviedb.org/settings/api"
                       target="_blank" rel="noreferrer" className="hover-link setup-enlace-icono"
-                      title="Abrir la página de API de TMDb"
+                      title={t('Abrir la página de API de TMDb')}
                     >
                       <ExternalLinkButtonIcon />
                     </a>
                   </label>
-                  <CampoClave id="setup-campo-10" value={tmdbKey} onChange={v => { setTmdbKey(v); setTmdbTestResult(null) }} placeholder="API key de TMDb" />
+                  <CampoClave id="setup-campo-10" value={tmdbKey} onChange={v => { setTmdbKey(v); setTmdbTestResult(null) }} placeholder={t('API key de TMDb')} />
                   <div className="setup-enlace-fila">
                     <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer" className="hover-link setup-t115">
-                      Cómo obtener una API key en TMDb
+                      {t('Cómo obtener una API key en TMDb')}
                     </a>
-                    <InfoIcon text="1. Crea una cuenta gratuita en themoviedb.org. 2. Ve a Configuración → API (el enlace de arriba). 3. Solicita una key de tipo 'Developer' rellenando el formulario (uso personal/no comercial). 4. Copia la 'Clave de API (v3 auth)' y pégala aquí." />
+                    <InfoIcon text={t("1. Crea una cuenta gratuita en themoviedb.org. 2. Ve a Configuración → API (el enlace de arriba). 3. Solicita una key de tipo 'Developer' rellenando el formulario (uso personal/no comercial). 4. Copia la 'Clave de API (v3 auth)' y pégala aquí.")} />
                   </div>
                 </div>
                 <div className="form-group">
-                  <label htmlFor="setup-campo-11" className="form-label">Región</label>
+                  <label htmlFor="setup-campo-11" className="form-label">{t('Región')}</label>
                   <select id="setup-campo-11" className="form-input form-select" value={tmdbRegion} onChange={e => setTmdbRegion(e.target.value)}>
                     {REGION_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label} ({o.value})</option>)}
                   </select>
                   <div className="setup-pie setup-muted">
-                    Región usada para detectar en qué plataforma (proveedor) está disponible cada título.
+                    {t('Región usada para detectar en qué plataforma (proveedor) está disponible cada título.')}
                   </div>
                 </div>
               </div>
               {error && <div role="alert" className="alert alert-error setup-mt-14">{error}</div>}
               <div className="setup-fila-prueba">
                 <button className="btn btn-secondary btn-sm" onClick={handleTestTmdb} disabled={tmdbTesting || loading} type="button">
-                  {tmdbTesting ? 'Probando…' : 'Probar conexión'}
+                  {tmdbTesting ? t('Probando…') : t('Probar conexión')}
                 </button>
                 <ResultadoPrueba resultado={tmdbTestResult} />
               </div>
               {!tmdbCanContinue && (tmdbTestResult?.ok === false && tmdbTestResult.status !== 'not_configured' ? (
                 <div role="alert" className="alert alert-error setup-mt-10">
-                  La key no ha pasado la prueba. TMDb es obligatorio, así que este paso no se puede saltar: revísala
-                  y vuelve a pulsar «Probar conexión».
+                  {t('La key no ha pasado la prueba. TMDb es obligatorio, así que este paso no se puede saltar: revísala y vuelve a pulsar «Probar conexión».')}
                 </div>
               ) : (
                 <p className="form-hint setup-mt-10">
-                  Pulsa «Probar conexión»: hace falta una key de TMDb válida para seguir. Este paso no se puede saltar.
+                  {t('Pulsa «Probar conexión»: hace falta una key de TMDb válida para seguir. Este paso no se puede saltar.')}
                 </p>
               ))}
               <div className="wizard-actions">
                 {atras}
                 <button className="btn btn-primary" onClick={handleTmdb} disabled={loading || !tmdbCanContinue}>
-                  {loading ? 'Guardando…' : 'Continuar'}
+                  {loading ? t('Guardando…') : t('Continuar')}
                 </button>
               </div>
             </>
@@ -876,43 +871,42 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
           {step === 'qbit' && (
             <>
               <div className="wizard-step-desc">
-                Cliente qBittorrent que usará Uploadrr para añadir el .torrent tras subir.
+                {t('Cliente qBittorrent que usará Uploadrr para añadir el .torrent tras subir.')}
               </div>
               <div className="wizard-fields">
                 <div className="form-group">
-                  <label htmlFor="setup-campo-12" className="form-label">URL del WebUI</label>
+                  <label htmlFor="setup-campo-12" className="form-label">{t('URL del WebUI')}</label>
                   <input id="setup-campo-12" className="form-input" type="url" inputMode="url" autoComplete="off" spellCheck={false} value={qbitUrl} onChange={e => setQbitUrl(e.target.value)} placeholder="http://127.0.0.1:8080" />
                 </div>
                 <div className="form-group">
-                  <label htmlFor="setup-campo-13" className="form-label">Tag</label>
-                  <input id="setup-campo-13" className="form-input" autoComplete="off" spellCheck={false} value={qbitTag} onChange={e => setQbitTag(e.target.value)} placeholder="Subidas" />
+                  <label htmlFor="setup-campo-13" className="form-label">{t('Tag')}</label>
+                  <input id="setup-campo-13" className="form-input" autoComplete="off" spellCheck={false} value={qbitTag} onChange={e => setQbitTag(e.target.value)} placeholder={t('Subidas')} />
                 </div>
                 <div className="form-group">
-                  <label htmlFor="setup-campo-14" className="form-label">Usuario</label>
+                  <label htmlFor="setup-campo-14" className="form-label">{t('Usuario')}</label>
                   <input id="setup-campo-14" className="form-input" value={qbitUser} onChange={e => setQbitUser(e.target.value)} placeholder="admin" autoComplete="off" autoCapitalize="none" spellCheck={false} />
                 </div>
                 <div className="form-group">
-                  <label htmlFor="setup-campo-15" className="form-label">Contraseña</label>
-                  <input id="setup-campo-15" type="password" className="form-input" value={qbitPass} onChange={e => setQbitPass(e.target.value)} placeholder="Contraseña del WebUI" autoComplete="new-password" />
+                  <label htmlFor="setup-campo-15" className="form-label">{t('Contraseña')}</label>
+                  <input id="setup-campo-15" type="password" className="form-input" value={qbitPass} onChange={e => setQbitPass(e.target.value)} placeholder={t('Contraseña del WebUI')} autoComplete="new-password" />
                 </div>
               </div>
               {error && <div role="alert" className="alert alert-error setup-mt-14">{error}</div>}
               <div className="setup-fila-prueba">
                 <button className="btn btn-secondary btn-sm" onClick={handleTestQbit} disabled={qbitTesting || loading || !qbitUrl.trim()} type="button">
-                  {qbitTesting ? 'Probando…' : 'Probar conexión'}
+                  {qbitTesting ? t('Probando…') : t('Probar conexión')}
                 </button>
                 <ResultadoPrueba resultado={qbitTestResult} />
               </div>
               {!qbitUrl.trim() && (
                 <div className="alert alert-warning setup-mt-10">
-                  Sin qBittorrent configurado, los torrents no se añadirán automáticamente a su cola tras
-                  subir: tendrás que hacerlo a mano. Podrás configurarlo más tarde en Configuración.
+                  {t('Sin qBittorrent configurado, los torrents no se añadirán automáticamente a su cola tras subir: tendrás que hacerlo a mano. Podrás configurarlo más tarde en Configuración.')}
                 </div>
               )}
               <div className="wizard-actions">
                 {atras}
                 <button className="btn btn-primary" onClick={handleQbit} disabled={loading}>
-                  {loading ? 'Guardando…' : qbitUrl.trim() ? 'Continuar' : 'Omitir'}
+                  {loading ? t('Guardando…') : qbitUrl.trim() ? t('Continuar') : t('Omitir')}
                 </button>
               </div>
             </>
@@ -922,17 +916,16 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
           {step === 'providers' && (
             <>
               <div className="wizard-step-desc">
-                Cuando el mismo contenido está disponible en varias plataformas de streaming (Amazon,
-                Netflix, Disney+...), esta prioridad decide cuál recomendar automáticamente para la subida.{' '}
-                <PistaReordenar raton="Arrastra para reordenar (o usa las flechas desde el asa de cada fila):" dedo="Reordena con las flechas de cada fila:" /> los de arriba tienen preferencia. Cada proveedor tiene su propio
-                icono para reconocerlo de un vistazo.
+                {tj('Cuando el mismo contenido está disponible en varias plataformas de streaming (Amazon, Netflix, Disney+...), esta prioridad decide cuál recomendar automáticamente para la subida. {hint} los de arriba tienen preferencia. Cada proveedor tiene su propio icono para reconocerlo de un vistazo.', {
+                  hint: <PistaReordenar raton={t('Arrastra para reordenar (o usa las flechas desde el asa de cada fila):')} dedo={t('Reordena con las flechas de cada fila:')} />,
+                })}
               </div>
               <ProviderPriorityPicker order={nomProviderOrder} onChange={handleNomProviderOrderChange} linkIcons={false} />
               {error && <div role="alert" className="alert alert-error setup-mt-14">{error}</div>}
               <div className="wizard-actions">
                 {atras}
                 <button className="btn btn-primary" onClick={handleProviders} disabled={loading}>
-                  {loading ? 'Guardando…' : 'Continuar'}
+                  {loading ? t('Guardando…') : t('Continuar')}
                 </button>
               </div>
             </>
@@ -945,14 +938,14 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
             const fila = (id: string, asa?: DragHandleProps, botones?: React.ReactNode) => {
               const h = imgAvailable.find(x => x.id === id); if (!h) return null
               const enabled = imgEnabled.includes(h.id)
-              const t = imgTest[h.id]
+              const prueba = imgTest[h.id]
               return (
                 <div className="setup-host">
                   <div className="setup-host-fila">
                     {asa ? (
                       <HoverTitle
                         as="span"
-                        tip="Arrastra para reordenar, o usa las flechas del teclado"
+                        tip={t('Arrastra para reordenar, o usa las flechas del teclado')}
                         {...asa}
                         className="drag-handle setup-asa"
                         style={asa.style}
@@ -961,7 +954,7 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
                     {botones}
                     {/* Casilla, icono y nombre en una etiqueta: tocar el nombre marca la casilla. */}
                     <label className="setup-host-etiqueta">
-                      <input type="checkbox" aria-label={`Usar ${h.label}`} checked={enabled}
+                      <input type="checkbox" aria-label={t('Usar {name}', { name: h.label })} checked={enabled}
                         onChange={() => setImgEnabled(p => p.includes(h.id) ? p.filter(x => x !== h.id) : [h.id, ...p])} />
                       <Favicon domain={domainOf(h.url)} size={14} background="var(--overlay-light)" fallback={<ServiceIcon type="imghost" size={14} />} />
                       <span className="setup-t13">{h.label}</span>
@@ -970,23 +963,26 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
                     {enabled && (
                       <button className="btn btn-secondary btn-sm setup-probar"
                         onClick={() => handleTestImghost(h.id)} disabled={imgTesting === h.id} type="button">
-                        {imgTesting === h.id ? 'Probando…' : 'Probar'}
+                        {imgTesting === h.id ? t('Probando…') : t('Probar')}
                       </button>
                     )}
                   </div>
                   {h.needs_key && enabled && (
                     <input type="password" className="form-input setup-mt-6" autoComplete="new-password"
                       value={imgKeys[h.id] ?? ''} onChange={e => setImgKeys(p => ({ ...p, [h.id]: e.target.value }))}
-                      placeholder={`API key de ${h.label}`} />
+                      placeholder={t('API key de {name}', { name: h.label })} />
                   )}
-                  {t && <div className="setup-pie"><ResultadoPrueba resultado={t} /></div>}
+                  {prueba && <div className="setup-pie"><ResultadoPrueba resultado={prueba} /></div>}
                 </div>
               )
             }
             return (
             <>
               <div className="wizard-step-desc">
-                Dónde suben las capturas que acompañan al torrent. Se prueban en este orden: <PistaReordenar raton="arrastra los activos para reordenarlos, o usa las flechas desde su asa." dedo="reordena los activos con las flechas de cada fila." /> De entrada va <strong>Pixhost</strong>, que no pide key; puedes quitarlo o añadir otros.
+                {tj('Dónde suben las capturas que acompañan al torrent. Se prueban en este orden: {hint} De entrada va {host}, que no pide key; puedes quitarlo o añadir otros.', {
+                  hint: <PistaReordenar raton={t('arrastra los activos para reordenarlos, o usa las flechas desde su asa.')} dedo={t('reordena los activos con las flechas de cada fila.')} />,
+                  host: <strong>Pixhost</strong>,
+                })}
               </div>
               <div className="wizard-fields setup-gap-8">
                 <SortableList etiqueta={id => imgAvailable.find(h => h.id === id)?.label ?? id} ids={activos} onChange={setImgEnabled} gap={8}
@@ -995,21 +991,21 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
               </div>
               {imgCarga === 'lista' && activos.length === 0 && (
                 <div role="status" className="alert alert-warning setup-mt-10">
-                  Sin proveedores: añade al menos uno o las subidas no podrán arrancar.
+                  {t('Sin proveedores: añade al menos uno o las subidas no podrán arrancar.')}
                 </div>
               )}
-              {imgCarga === 'cargando' && <p className="setup-t13 text-muted" role="status">Cargando los proveedores…</p>}
+              {imgCarga === 'cargando' && <p className="setup-t13 text-muted" role="status">{t('Cargando los proveedores…')}</p>}
               {imgCarga === 'error' && (
                 <div role="alert" className="alert alert-error setup-mt-14">
-                  No se pudieron cargar los proveedores de imágenes.{' '}
-                  <button className="btn btn-secondary btn-sm" type="button" onClick={() => setImgIntento(n => n + 1)}>Reintentar</button>
+                  {t('No se pudieron cargar los proveedores de imágenes.')}{' '}
+                  <button className="btn btn-secondary btn-sm" type="button" onClick={() => setImgIntento(n => n + 1)}>{t('Reintentar')}</button>
                 </div>
               )}
               {error && <div role="alert" className="alert alert-error setup-mt-14">{error}</div>}
               <div className="wizard-actions">
                 {atras}
                 <button className="btn btn-primary" onClick={handleImghosts} disabled={loading || imgCarga !== 'lista'}>
-                  {loading ? 'Guardando…' : 'Continuar'}
+                  {loading ? t('Guardando…') : t('Continuar')}
                 </button>
               </div>
             </>
@@ -1020,18 +1016,16 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
           {step === 'complete' && (
             <>
               <div className="wizard-step-desc">
-                Haz clic en Completar para inicializar la aplicación y entrar al dashboard.
+                {t('Haz clic en Completar para inicializar la aplicación y entrar al dashboard.')}
               </div>
               <div className="alert alert-info">
-                Cualquier paso que hayas saltado (Instancias, qBittorrent, proveedores…) se puede configurar más tarde
-                desde Configuración. Si has añadido instancias Radarr/Sonarr, la primera sincronización se
-                ejecutará desde el dashboard.
+                {t('Cualquier paso que hayas saltado (Instancias, qBittorrent, proveedores…) se puede configurar más tarde desde Configuración. Si has añadido instancias Radarr/Sonarr, la primera sincronización se ejecutará desde el dashboard.')}
               </div>
               {error && <div role="alert" className="alert alert-error setup-mt-14">{error}</div>}
               <div className="wizard-actions">
                 {atras}
                 <button className="btn btn-primary" onClick={handleComplete} disabled={loading}>
-                  {loading ? 'Inicializando…' : 'Completar setup'}
+                  {loading ? t('Inicializando…') : t('Completar setup')}
                 </button>
               </div>
             </>
