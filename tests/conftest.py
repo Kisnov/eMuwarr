@@ -92,6 +92,16 @@ def _sin_manifiesto_de_version(monkeypatch):
     monkeypatch.setattr(version_info, "URL_MANIFIESTO", "http://127.0.0.1:9/latest.json")
 
 
+@pytest.fixture(autouse=True)
+def _en_castellano():
+    """The backend language is per process: a test that switches to English must not leak it into the next one."""
+    from emuwarez_uploadrr.i18n import set_language
+
+    set_language("es")
+    yield
+    set_language("es")
+
+
 class RelojFalso:
     """Reloj para el limitador de eMuwarez: dormir no espera, adelanta el reloj y lo apunta en `dormidas`."""
 

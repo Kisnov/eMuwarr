@@ -4,6 +4,8 @@ from __future__ import annotations
 import sqlite3
 from typing import Optional
 
+from ..i18n import t
+
 
 def start_task(conn: sqlite3.Connection, name: str, summary: Optional[str] = None) -> int:
     cur = conn.execute(
@@ -31,7 +33,7 @@ def cerrar_tareas_interrumpidas(conn: sqlite3.Connection) -> int:
     siempre (el mantenimiento conserva la última de cada nombre)."""
     n = conn.execute(
         "UPDATE task_runs SET status = 'failed', finished_at = CURRENT_TIMESTAMP, "
-        "summary = 'Interrumpida al reiniciarse la aplicación' WHERE status = 'running'").rowcount
+        "summary = ? WHERE status = 'running'", (t("Interrumpida al reiniciarse la aplicación"),)).rowcount
     conn.commit()
     return n
 

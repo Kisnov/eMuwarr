@@ -1,0 +1,118 @@
+"""The backend's English dictionary (emuwarez_uploadrr/i18n): every key used has an entry and every entry is used."""
+from __future__ import annotations
+
+import ast
+import re
+from pathlib import Path
+
+from emuwarez_uploadrr import i18n
+from emuwarez_uploadrr.i18n import N_, set_language, t
+from emuwarez_uploadrr.i18n.en import EN, EN_PARTS
+
+PACKAGE = Path(i18n.__file__).parent.parent
+
+
+def _keys() -> tuple[set[str], list[str]]:
+    """The literal keys of every `t()`/`N_()` call, and where an `N_()` takes something else."""
+    keys: set[str] = set()
+    not_literal: list[str] = []
+    for path in PACKAGE.rglob("*.py"):
+        if i18n.__file__ and Path(i18n.__file__).parent in path.parents:
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ("t", "N_")):
+                continue
+            arg = node.args[0] if node.args else None
+            if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                keys.add(arg.value)
+            elif node.func.id == "N_":
+                not_literal.append(f"{path.name}:{node.lineno}")
+    return keys, not_literal
+
+
+KEYS, NOT_LITERAL = _keys()
+
+
+def test_n_takes_a_string_literal():
+    assert NOT_LITERAL == []
+
+
+def test_every_key_has_an_english_entry():
+    assert sorted(KEYS - EN.keys()) == []
+
+
+def test_every_entry_is_still_used():
+    assert sorted(EN.keys() - KEYS) == []
+
+
+def test_a_key_shared_by_two_areas_has_the_same_english():
+    first: dict[str, str] = {}
+    clashes = [es for part in EN_PARTS.values() for es, en in part.items() if first.setdefault(es, en) != en]
+    assert clashes == []
+
+
+def test_english_keeps_the_same_placeholders():
+    def names(s: str) -> list[str]:
+        return sorted(re.findall(r"\{\w+\}", s))
+
+    assert [es for es, en in EN.items() if names(es) != names(en)] == []
+
+
+def test_spanish_by_default_with_placeholders_filled():
+    assert t("Hola {nombre}", nombre="Ana") == "Hola Ana"
+    assert t("Hola {nombre}") == "Hola {nombre}"
+    assert t("Subida|estado") == "Subida"
+    assert N_("Subida") == "Subida"
+
+
+def test_english_falls_back_to_spanish_and_unknown_means_spanish():
+    es, en = next(iter(EN.items()))
+    set_language("en")
+    assert t(es) == en
+    assert t("Sin traducir") == "Sin traducir"
+    set_language("fr")
+    assert t(es) == _spanish(es)
+
+
+def _spanish(es: str) -> str:
+    return re.sub(r"\|[a-z]+$", "", es)
+
+
+def test_saving_the_setting_switches_the_backend(client, auth_headers):
+    es, en = next(iter(EN.items()))
+    client.put("/api/settings", json={"ui_language": "en"}, headers=auth_headers)
+    assert t(es) == en
+    client.put("/api/settings", json={"ui_language": "es"}, headers=auth_headers)
+    assert t(es) == _spanish(es)
+
+
+def test_the_tasks_page_in_english(client, auth_headers):
+    client.put("/api/settings", json={"ui_language": "en"}, headers=auth_headers)
+    tasks = {task["task_key"]: task for task in client.get("/api/tasks/scheduled", headers=auth_headers).json()}
+    assert tasks["mantenimiento"]["name"] == "Maintenance"
+    assert tasks["backup-config"]["opciones"][0]["etiqueta"] == "Automatic backups kept"
+    resp = client.put("/api/tasks/scheduled/nope", json={"interval_minutes": 60}, headers=auth_headers)
+    assert (resp.status_code, resp.json()["detail"]) == (404, "Unknown task: nope")
+
+
+def test_restoring_a_backup_takes_its_language(isolated_db, tmp_path):
+    from emuwarez_uploadrr.database import db, preparar_base
+    from emuwarez_uploadrr.i18n import language
+    from emuwarez_uploadrr.services.backup_service import (
+        RESTORE_CONFIRMATION,
+        create_config_backup,
+        restore_config_backup,
+    )
+    from emuwarez_uploadrr.services.settings import escribir_ajuste
+
+    preparar_base()
+    with db() as conn:
+        escribir_ajuste(conn, "ui_language", "en")
+        conn.commit()
+    copia = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
+    with db() as conn:
+        escribir_ajuste(conn, "ui_language", "es")
+        conn.commit()
+
+    assert restore_config_backup(copia, dry_run=False, apply=True, confirmation=RESTORE_CONFIRMATION)["ok"]
+    assert language() == "en"

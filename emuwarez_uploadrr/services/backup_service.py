@@ -13,13 +13,15 @@ import tarfile
 import tempfile
 import threading
 import zlib
+from contextlib import closing
 from pathlib import Path
 
 from ..database import (
-    CANONICAL_SETTING_ALIASES, SCHEMA_VERSION, _version_guardada, get_state, olvidar_esquema, preparar_base,
+    CANONICAL_SETTING_ALIASES, SCHEMA_VERSION, _version_guardada, connect, get_state, olvidar_esquema, preparar_base,
 )
 from ..integrations.base import texto_de_error
-from .settings import all_settings, es_secreto, get_setting_canonical, set_setting
+from ..i18n import set_language
+from .settings import all_settings, es_secreto, get_setting_canonical, leer_ajuste, set_setting
 
 logger = logging.getLogger(__name__)
 
@@ -640,6 +642,9 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
             # Una copia de un esquema anterior se migra aquí, una vez, y no desde cada petición que llegue después.
             preparar_base(config_dir / _DB_NAME)
             _cerrar_subidas_de_la_copia()
+            # The restored database may carry another language; it isn't written through set_setting.
+            with closing(connect(config_dir / _DB_NAME)) as conn:
+                set_language(leer_ajuste(conn, "ui_language"))
     except Exception as exc:
         logger.exception("La restauración de %s no se completó", path.name)
         # Con la base ya colocada, sus subidas en marcha impedirían restaurar la copia que lo deshace.

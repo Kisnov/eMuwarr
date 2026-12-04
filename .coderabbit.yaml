@@ -21,7 +21,8 @@ reviews:
     - path: "**/*"
       instructions: |
         - Textos de la interfaz y títulos de PR en castellano (los usuarios hablan castellano); la interfaz tiene además
-          traducción al inglés (frontend/src/i18n). El código nuevo, sus
+          traducción al inglés (frontend/src/i18n, y emuwarez_uploadrr/i18n para el texto que manda el backend; los
+          registros del servidor y la CLI siguen en castellano). El código nuevo, sus
           comentarios y los commits van en inglés; no pidas traducir lo que ya está en castellano (se renombra por
           áreas, en PR aparte). Comentarios de una línea.
         - Un solo proceso de uvicorn: el bus de eventos (services/events.py) vive en memoria. `events.publish` se

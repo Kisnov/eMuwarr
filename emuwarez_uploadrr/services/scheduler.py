@@ -29,6 +29,7 @@ from datetime import datetime, time, timedelta, timezone, tzinfo
 from typing import Callable, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from ..i18n import N_, language, t
 from ..integrations.base import texto_de_error
 from .events import EVENT_TASK, publish
 
@@ -46,56 +47,56 @@ TASK_EMU_MIS_SUBIDAS = "leer-mis-subidas-emu"
 DEFAULT_TASKS: list[tuple[str, str, str, int, int, int, Optional[str]]] = [
     (
         TASK_LIBRARY_SYNC,
-        "Sincronizar bibliotecas",
-        "Sincroniza las bibliotecas desde las instancias Radarr/Sonarr configuradas.",
+        N_("Sincronizar bibliotecas"),
+        N_("Sincroniza las bibliotecas desde las instancias Radarr/Sonarr configuradas."),
         30, 15, 1, None,
     ),
     (
         TASK_EMU_SYNC,
-        "Sincronizar peticiones",
-        "Descarga las peticiones abiertas de eMuwarez y de cada otro tracker con clave, y las cruza con tu biblioteca. Una vez al día, para gastar pocas llamadas de la API.",
+        N_("Sincronizar peticiones"),
+        N_("Descarga las peticiones abiertas de eMuwarez y de cada otro tracker con clave, y las cruza con tu biblioteca. Una vez al día, para gastar pocas llamadas de la API."),
         1440, 60, 1, None,
     ),
     (
         TASK_EMU_CATALOG_FULL,
-        "Sincronizar catálogo (completo)",
-        "Vuelve a descargar todo el catálogo de eMuwarez y de cada otro tracker con clave, lo único que detecta los torrents borrados del tracker. Una vez por semana, para gastar pocas llamadas de la API.",
+        N_("Sincronizar catálogo (completo)"),
+        N_("Vuelve a descargar todo el catálogo de eMuwarez y de cada otro tracker con clave, lo único que detecta los torrents borrados del tracker. Una vez por semana, para gastar pocas llamadas de la API."),
         10080, 1440, 1, None,
     ),
     (
         TASK_INSTANCE_WATCH,
-        "Vigilar instancias",
-        "Comprueba cada pocos minutos si Radarr y Sonarr responden y sincroniza la instancia que vuelve tras estar apagada.",
+        N_("Vigilar instancias"),
+        N_("Comprueba cada pocos minutos si Radarr y Sonarr responden y sincroniza la instancia que vuelve tras estar apagada."),
         5, 5, 1, None,
     ),
     (
         TASK_EMU_CUENTA,
-        "Leer tu cuenta",
-        "Lee tu perfil de eMuwarez y de cada otro tracker con clave (una llamada a la API por tracker) para que Estadísticas tenga el dato de cada día aunque no abras la interfaz. Si el Panel ya lo leyó hace menos de una hora, no vuelve a llamar.",
+        N_("Leer tu cuenta"),
+        N_("Lee tu perfil de eMuwarez y de cada otro tracker con clave (una llamada a la API por tracker) para que Estadísticas tenga el dato de cada día aunque no abras la interfaz. Si el Panel ya lo leyó hace menos de una hora, no vuelve a llamar."),
         60, 60, 1, None,
     ),
     (
         TASK_EMU_MIS_SUBIDAS,
-        "Leer tus subidas",
-        "Lee los seeders, leechers y veces completada de tus subidas en eMuwarez y en cada otro tracker con clave, para Estadísticas: una llamada a la API por cada 100 subidas. No corre con una subida en marcha.",
+        N_("Leer tus subidas"),
+        N_("Lee los seeders, leechers y veces completada de tus subidas en eMuwarez y en cada otro tracker con clave, para Estadísticas: una llamada a la API por cada 100 subidas. No corre con una subida en marcha."),
         360, 180, 1, None,
     ),
     (
         TASK_CHECK_VERSION,
-        "Comprobar versión",
-        "Consulta si hay una imagen más nueva publicada y avisa una sola vez por versión.",
+        N_("Comprobar versión"),
+        N_("Consulta si hay una imagen más nueva publicada y avisa una sola vez por versión."),
         60, 60, 1, None,
     ),
     (
         TASK_BACKUP,
-        "Copia de seguridad",
-        "Guarda una copia de la configuración y la base de datos (sin claves, salvo que lo actives aquí) y retira las automáticas más antiguas. Las manuales y las subidas no se tocan.",
+        N_("Copia de seguridad"),
+        N_("Guarda una copia de la configuración y la base de datos (sin claves, salvo que lo actives aquí) y retira las automáticas más antiguas. Las manuales y las subidas no se tocan."),
         1440, 60, 1, "03:30",
     ),
     (
         TASK_MAINTENANCE,
-        "Mantenimiento",
-        "Limpia lo antiguo (historial de tareas, registro de subidas ya terminadas, avisos leídos, capturas y temporales de subidas) y optimiza la base de datos. No toca las subidas ni lo que enlazan.",
+        N_("Mantenimiento"),
+        N_("Limpia lo antiguo (historial de tareas, registro de subidas ya terminadas, avisos leídos, capturas y temporales de subidas) y optimiza la base de datos. No toca las subidas ni lo que enlazan."),
         1440, 60, 1, "04:00",
     ),
 ]
@@ -108,6 +109,14 @@ OPCIONES_DE_TAREA: dict[str, tuple[str, ...]] = {
         "mantenimiento.lineas_registro", "mantenimiento.dias_avisos", "mantenimiento.dias_tmp",
     ),
 }
+
+
+class UnknownTask(ValueError):
+    """No scheduled task has that key (the API answers 404)."""
+
+    def __init__(self, task_key: str):
+        super().__init__(t("Tarea desconocida: {task}", task=task_key))
+
 
 _HORA_FIJA = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 
@@ -197,22 +206,20 @@ def set_task_schedule(
     """Con `run_at` (HH:MM) la tarea corre cada día a esa hora; sin ella, cada `interval_minutes`."""
     task = get_scheduled_task(conn, task_key)
     if not task:
-        raise ValueError(f"Tarea desconocida: {task_key}")
+        raise UnknownTask(task_key)
     ahora = _now()
     if run_at:
         if not _HORA_FIJA.match(run_at):
-            raise ValueError("La hora debe tener el formato HH:MM (de 00:00 a 23:59)")
+            raise ValueError(t("La hora debe tener el formato HH:MM (de 00:00 a 23:59)"))
         conn.execute(
             "UPDATE scheduled_tasks SET run_at = ?, next_run_at = ?, updated_at = CURRENT_TIMESTAMP WHERE task_key = ?",
             (run_at, siguiente_a_hora_fija(run_at, ahora).isoformat(), task_key),
         )
     else:
         if interval_minutes is None:
-            raise ValueError("Indica un intervalo o una hora fija")
+            raise ValueError(t("Indica un intervalo o una hora fija"))
         if interval_minutes < task["min_interval_minutes"]:
-            raise ValueError(
-                f"El intervalo mínimo para esta tarea es {task['min_interval_minutes']} minutos"
-            )
+            raise ValueError(t("El intervalo mínimo para esta tarea es {n} minutos", n=task["min_interval_minutes"]))
         proxima = task["next_run_at"]
         if task["run_at"]:
             # Venía de hora fija: su próxima ejecución era la de la hora, y ya no vale.
@@ -239,10 +246,10 @@ def opciones_de_tarea(conn: sqlite3.Connection, task_key: str) -> list[dict]:
 def set_task_options(conn: sqlite3.Connection, task_key: str, valores: dict[str, int]) -> list[dict]:
     from .maintenance_service import guardar_opciones
     if not get_scheduled_task(conn, task_key):
-        raise ValueError(f"Tarea desconocida: {task_key}")
+        raise UnknownTask(task_key)
     ajenas = [k for k in valores if k not in OPCIONES_DE_TAREA.get(task_key, ())]
     if ajenas:
-        raise ValueError(f"Esta tarea no tiene la opción: {ajenas[0]}")
+        raise ValueError(t("Esta tarea no tiene la opción: {option}", option=ajenas[0]))
     guardar_opciones(conn, valores)
     return opciones_de_tarea(conn, task_key)
 
@@ -257,33 +264,36 @@ def _run_library_sync(conn: sqlite3.Connection) -> tuple[str, str]:
         # same task) is already in flight — sharing one active/done lifecycle
         # (see _lib_sync_guard) means they can't run concurrently. Skipping
         # this tick is harmless: the next one picks it up in min_interval_minutes.
-        return "skipped", "Ya hay una sincronización de biblioteca en marcha"
-    summary = f"{result['imported']} elementos importados, {result['missing']} no disponibles"
+        return "skipped", t("Ya hay una sincronización de biblioteca en marcha")
+    summary = t("{imported} elementos importados, {missing} no disponibles",
+                imported=result["imported"], missing=result["missing"])
     if result.get("errors"):
         n = len(result["errors"])
-        summary += f" ({n} {'instancia' if n == 1 else 'instancias'} con error)"
+        summary += " " + (t("(1 instancia con error)") if n == 1 else t("({n} instancias con error)", n=n))
     return result.get("status", "completed"), summary
 
 
 def _tamano_legible(n_bytes: int) -> str:
-    """El tamaño como lo enseña la interfaz (formatBytes del frontend): unidad adaptada y coma decimal, «37,2 KB»."""
+    """The size as the interface shows it (the frontend's formatBytes): «37,2 KB» in Spanish, «37.2 KB» in English."""
     valor = float(n_bytes)
     unidades = ["B", "KB", "MB", "GB", "TB"]
     i = 0
     while valor >= 1024 and i < len(unidades) - 1:
         valor /= 1024
         i += 1
-    return f"{valor:.1f}".replace(".", ",") + f"\u00a0{unidades[i]}"
+    numero = f"{valor:.1f}"
+    return (numero if language() == "en" else numero.replace(".", ",")) + f"\u00a0{unidades[i]}"
 
 
 def _run_emu_sync(conn: sqlite3.Connection) -> tuple[str, str]:
     from .requests import sync_emu_requests
     result = sync_emu_requests(conn, force=False)
     if result.get("status") == "throttled":
-        return "skipped", f"Esperando {result.get('wait_seconds', 0)}s (mínimo 1 hora entre sincronizaciones)"
+        return "skipped", t("Esperando {s}s (mínimo 1 hora entre sincronizaciones)", s=result.get("wait_seconds", 0))
     if result.get("status") == "busy":
         return "busy", str(result["message"])
-    return "completed", f"{result.get('imported', 0)} peticiones importadas, {result.get('matched', 0)} cruces"
+    return "completed", t("{imported} peticiones importadas, {matched} cruces",
+                          imported=result.get("imported", 0), matched=result.get("matched", 0))
 
 
 def _run_emu_catalog_full(conn: sqlite3.Connection) -> tuple[str, str]:
@@ -291,12 +301,12 @@ def _run_emu_catalog_full(conn: sqlite3.Connection) -> tuple[str, str]:
     result = start_emu_sync_background(mode="full")
     # Con otra del catálogo en marcha no lanza nada (el botón se engancha a esa): la completa espera.
     if result.get("ya_en_marcha"):
-        return "busy", "Ya hay una sincronización del catálogo en marcha"
+        return "busy", t("Ya hay una sincronización del catálogo en marcha")
     if result.get("status") == "throttled":
-        return "skipped", f"Esperando {result.get('wait_seconds', 0)}s (mínimo 1 día entre descargas completas)"
+        return "skipped", t("Esperando {s}s (mínimo 1 día entre descargas completas)", s=result.get("wait_seconds", 0))
     if result.get("status") == "busy":
         return "busy", str(result["message"])
-    return "completed", "Descarga completa del catálogo lanzada en segundo plano"
+    return "completed", t("Descarga completa del catálogo lanzada en segundo plano")
 
 
 def _run_instance_watch(conn: sqlite3.Connection) -> tuple[str, str]:
@@ -312,7 +322,7 @@ def _run_emu_cuenta(conn: sqlite3.Connection) -> tuple[str, str]:
     perfil = profiles(conn)
     todos = [p for p in (perfil, *perfil["otros"]) if p["configured"]]
     if not todos:
-        return "skipped", "Sin API key de eMuwarez en Configuración"
+        return "skipped", t("Sin API key de eMuwarez en Configuración")
     textos = [p["error"] or f"Ratio {p['ratio']} · bonus {p['seedbonus']}" for p in todos]
     if len(todos) > 1:
         textos = [f"{p['nombre']}: {texto}" for p, texto in zip(todos, textos)]
@@ -343,7 +353,7 @@ def _run_check_version(conn: sqlite3.Connection) -> tuple[str, str]:
     un commit distinto del ya avisado."""
     from .tasks import finish_task, start_task
 
-    run_id = start_task(conn, TASK_CHECK_VERSION, "Comprobando versión…")
+    run_id = start_task(conn, TASK_CHECK_VERSION, t("Comprobando versión…"))
     try:
         estado, resumen = _comprobar_version(conn)
     except Exception as exc:
@@ -362,26 +372,26 @@ def _comprobar_version(conn: sqlite3.Connection) -> tuple[str, str]:
     if r["estado"] == "desconocido":
         # No es un fallo de la tarea: es que no se pudo comparar (sin
         # manifiesto, sin sellar, o la red). Se registra tal cual.
-        return "skipped", r.get("motivo") or "No se pudo comprobar la versión."
+        return "skipped", r.get("motivo") or t("No se pudo comprobar la versión.")
 
     if r["estado"] == "al_dia":
-        return "completed", f"Al día ({r.get('commit_corto') or r['version']})"
+        return "completed", t("Al día ({version})", version=r.get("commit_corto") or r["version"])
 
     ultimo = (r.get("ultima") or {}).get("commit")
     ya_avisado = get_state(conn, _ESTADO_ULTIMO_AVISO)
     if ya_avisado == ultimo:
-        return "completed", "Hay una versión más nueva (ya avisado)"
+        return "completed", t("Hay una versión más nueva (ya avisado)")
 
     from .notification_center import emit
     version = (r.get("ultima") or {}).get("version") or r.get("version")
     emit(
         conn, "version_available",
-        f"Hay una versión más nueva: v{version}",
+        t("Hay una versión más nueva: v{version}", version=version),
         level="warning",
     )
     set_state(conn, _ESTADO_ULTIMO_AVISO, ultimo or "")
     conn.commit()
-    return "completed", "Hay una versión más nueva: avisado"
+    return "completed", t("Hay una versión más nueva: avisado")
 
 
 def _con_registro(conn: sqlite3.Connection, task_key: str, trabajo: Callable[[], tuple[str, str]]) -> tuple[str, str]:
@@ -389,7 +399,7 @@ def _con_registro(conn: sqlite3.Connection, task_key: str, trabajo: Callable[[],
     marcha: se reintenta cada minuto) no se apunta."""
     from .tasks import discard_task, finish_task, start_task
 
-    run_id = start_task(conn, task_key, "En marcha…")
+    run_id = start_task(conn, task_key, t("En marcha…"))
     try:
         estado, resumen = trabajo()
     except Exception as exc:
@@ -415,7 +425,7 @@ def historial_de_tarea(conn: sqlite3.Connection, task_key: str, limit: int = 20)
 
     task = get_scheduled_task(conn, task_key)
     if not task:
-        raise ValueError(f"Tarea desconocida: {task_key}")
+        raise UnknownTask(task_key)
     if task_key not in SIN_HISTORIAL:
         return {"logs": list_tasks_by_name(conn, NOMBRE_EN_TASK_RUNS.get(task_key, task_key), limit=limit),
                 "sin_historial": False}
@@ -437,12 +447,12 @@ def _run_backup(conn: sqlite3.Connection) -> tuple[str, str]:
         )
         if not r["ok"]:
             return "failed", r["error"]
-        resumen = f"Copia {r['archive_name']} ({_tamano_legible(r['size_bytes'])})"
+        resumen = t("Copia {name} ({size})", name=r["archive_name"], size=_tamano_legible(r["size_bytes"]))
         if r["include_secrets"]:
-            resumen += " con claves"
+            resumen += t(" con claves")
         if r["retiradas"]:
             n = len(r["retiradas"])
-            resumen += f"; {n} {'automática antigua retirada' if n == 1 else 'automáticas antiguas retiradas'}"
+            resumen += t("; 1 automática antigua retirada") if n == 1 else t("; {n} automáticas antiguas retiradas", n=n)
         return "completed", resumen
 
     try:
@@ -458,7 +468,7 @@ def _run_backup(conn: sqlite3.Connection) -> tuple[str, str]:
 def _avisar_copia_fallida(conn: sqlite3.Connection, motivo: str) -> None:
     from .notification_center import emit
     # Fuera de EVENT_TYPES a propósito: la campana la guarda aunque el usuario haya cerrado su lista de eventos.
-    emit(conn, "backup_failed", "La copia de seguridad programada ha fallado", motivo, level="error")
+    emit(conn, "backup_failed", t("La copia de seguridad programada ha fallado"), motivo, level="error")
 
 
 def _run_maintenance(conn: sqlite3.Connection) -> tuple[str, str]:
@@ -488,13 +498,13 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
     task_key, or a manual run attempted against a manual_allowed=0 task)."""
     task = get_scheduled_task(conn, task_key)
     if not task:
-        raise ValueError(f"Tarea desconocida: {task_key}")
+        raise UnknownTask(task_key)
     if manual and not task["manual_allowed"]:
-        raise ValueError("Esta tarea no admite ejecución manual, para no saturar el servicio.")
+        raise ValueError(t("Esta tarea no admite ejecución manual, para no saturar el servicio."))
 
     executor = _EXECUTORS.get(task_key)
     if executor is None:
-        raise ValueError(f"Sin ejecutor registrado para: {task_key}")
+        raise ValueError(t("Sin ejecutor registrado para: {task}", task=task_key))
 
     try:
         status, summary = executor(conn)
