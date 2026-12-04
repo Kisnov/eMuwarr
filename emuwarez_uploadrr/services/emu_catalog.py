@@ -24,6 +24,7 @@ import threading
 from typing import Optional
 
 from ..database import get_state, set_state, get_json_state, set_json_state
+from ..i18n import t
 from .settings import leer_ajuste
 from ..integrations import emu
 from ..integrations.base import IntegrationError, texto_de_error
@@ -212,11 +213,11 @@ def get_sync_status(conn: sqlite3.Connection) -> dict:
 def _index_catalog(torrents: list[dict]) -> list[dict]:
     """Flatten raw torrent objects into catalog rows."""
     rows: list[dict] = []
-    for t in torrents:
-        a = t.get("attributes", {})
+    for torrent in torrents:
+        a = torrent.get("attributes", {})
         name = a.get("name") or ""
         rows.append({
-            "torrent_id": str(t.get("id") or ""),
+            "torrent_id": str(torrent.get("id") or ""),
             "category": a.get("category"),
             "tmdb_id": str(a["tmdb_id"]) if a.get("tmdb_id") else None,
             "tvdb_id": str(a["tvdb_id"]) if a.get("tvdb_id") else None,
@@ -941,7 +942,7 @@ def motivo_subida_en_marcha(conn: sqlite3.Connection) -> Optional[str]:
     if conn.execute(
         f"SELECT 1 FROM upload_jobs WHERE status IN ({','.join('?' * len(en_marcha))}) LIMIT 1", en_marcha
     ).fetchone():
-        return "Hay una subida en marcha; vuelve a probar cuando termine."
+        return t("Hay una subida en marcha; vuelve a probar cuando termine.")
     return None
 
 
@@ -1065,7 +1066,8 @@ def sync_emu_catalog(conn: sqlite3.Connection, *, force: bool = False, mode: str
         return {"status": "throttled", "wait_seconds": wait, "torrents": 0, "items": 0}
 
     nombre = tracker.nombre
-    task_id = start_task(conn, "sync-emu-catalog", f"Sincronizando catálogo {nombre} ({'completo' if mode == 'full' else 'nuevo'})")
+    task_id = start_task(conn, "sync-emu-catalog", t("Sincronizando catálogo {name} (completo)", name=nombre)
+                         if mode == "full" else t("Sincronizando catálogo {name} (nuevo)", name=nombre))
     try:
         api_key = ajuste_de_tracker(conn, "api_key", tracker.id)
         if not api_key:
@@ -1157,9 +1159,10 @@ def sync_emu_catalog(conn: sqlite3.Connection, *, force: bool = False, mode: str
                 set_state(conn, FULL_SYNC_STATE_KEY, now_iso)
             _notify_if_unique_content_changed(conn)
         conn.commit()
-        summary = f"{len(rows)} torrents {'nuevos' if incremental else 'descargados'}, {total_now} en catálogo"
+        summary = (t("{n} torrents nuevos, {total} en catálogo", n=len(rows), total=total_now) if incremental
+                   else t("{n} torrents descargados, {total} en catálogo", n=len(rows), total=total_now))
         if tracker is EMU:
-            summary += f", {items} elementos comparados"
+            summary += t(", {n} elementos comparados", n=items)
         finish_task(conn, task_id, "completed", summary)
         logger.info("Sincronización de %s terminada (%s): %s", nombre, "incremental" if incremental else "completo",
                     summary)

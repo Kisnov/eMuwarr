@@ -13,6 +13,7 @@ from .settings import get_setting_canonical, set_setting
 from .source_engine.constants import ENGINE_VERSION
 from .upload_states import ACTIVE_JOB_STATUSES
 from .uploadrr_contract import get_runtime_settings
+from ..i18n import N_, t
 from ..integrations.base import error_inesperado, texto_de_error
 
 logger = logging.getLogger(__name__)
@@ -153,18 +154,18 @@ _DIAS_SESIONES = 90  # una sesión no vive más (auth_service.SESION_MAXIMA_DIAS
 
 # clave de ajuste -> (etiqueta, por defecto, mínimo, máximo, nota). Con rango 0-1 es un interruptor.
 OPCIONES: dict[str, tuple[str, int, int, int, str]] = {
-    "mantenimiento.dias_tareas": ("Historial de tareas: conservar (días)", 90, 7, 3650, ""),
-    "mantenimiento.dias_registros": ("Registro de subidas terminadas: recortar pasados (días)", 30, 1, 3650, ""),
-    "mantenimiento.lineas_registro": ("Registro recortado: líneas que se dejan", 200, 20, 100000, ""),
-    "mantenimiento.dias_avisos": ("Avisos leídos: conservar (días)", 30, 1, 3650, ""),
+    "mantenimiento.dias_tareas": (N_("Historial de tareas: conservar (días)"), 90, 7, 3650, ""),
+    "mantenimiento.dias_registros": (N_("Registro de subidas terminadas: recortar pasados (días)"), 30, 1, 3650, ""),
+    "mantenimiento.lineas_registro": (N_("Registro recortado: líneas que se dejan"), 200, 20, 100000, ""),
+    "mantenimiento.dias_avisos": (N_("Avisos leídos: conservar (días)"), 30, 1, 3650, ""),
     "mantenimiento.dias_tmp": (
-        "Capturas y temporales de cada subida: borrar pasados (días)", 7, 1, 3650,
-        "Reintentar o reenviar a qBittorrent una subida más antigua los vuelve a generar.",
+        N_("Capturas y temporales de cada subida: borrar pasados (días)"), 7, 1, 3650,
+        N_("Reintentar o reenviar a qBittorrent una subida más antigua los vuelve a generar."),
     ),
-    "copias.conservar": ("Copias automáticas que se guardan", 7, 1, 365, ""),
+    "copias.conservar": (N_("Copias automáticas que se guardan"), 7, 1, 365, ""),
     "copias.incluir_claves": (
-        "Incluir las claves en las copias automáticas", 0, 0, 1,
-        "Quien pueda leer la carpeta de backups verá las claves (los archivos son solo legibles por su dueño).",
+        N_("Incluir las claves en las copias automáticas"), 0, 0, 1,
+        N_("Quien pueda leer la carpeta de backups verá las claves (los archivos son solo legibles por su dueño)."),
     ),
 }
 
@@ -180,8 +181,8 @@ def valor_opcion(conn: sqlite3.Connection, clave: str) -> int:
 
 def leer_opciones(conn: sqlite3.Connection, claves: Iterable[str]) -> list[dict]:
     return [
-        {"clave": c, "etiqueta": OPCIONES[c][0], "valor": valor_opcion(conn, c), "minimo": OPCIONES[c][2],
-         "maximo": OPCIONES[c][3], "nota": OPCIONES[c][4]}
+        {"clave": c, "etiqueta": t(OPCIONES[c][0]), "valor": valor_opcion(conn, c), "minimo": OPCIONES[c][2],
+         "maximo": OPCIONES[c][3], "nota": OPCIONES[c][4] and t(OPCIONES[c][4])}
         for c in claves
     ]
 
@@ -190,10 +191,10 @@ def guardar_opciones(conn: sqlite3.Connection, valores: dict[str, int]) -> None:
     """Todo o nada: si una opción no vale, no se guarda ninguna."""
     for clave, valor in valores.items():
         if clave not in OPCIONES:
-            raise ValueError(f"Opción desconocida: {clave}")
+            raise ValueError(t("Opción desconocida: {option}", option=clave))
         etiqueta, _, minimo, maximo, _ = OPCIONES[clave]
         if isinstance(valor, bool) or not isinstance(valor, int) or not minimo <= valor <= maximo:
-            raise ValueError(f"{etiqueta}: tiene que estar entre {minimo} y {maximo}")
+            raise ValueError(t("{label}: tiene que estar entre {min} y {max}", label=t(etiqueta), min=minimo, max=maximo))
     for clave, valor in valores.items():
         set_setting(conn, clave, str(valor))
     conn.commit()
@@ -355,28 +356,28 @@ def ejecutar_mantenimiento(conn: sqlite3.Connection, ahora: Optional[datetime] =
         "mantenimiento.dias_tareas", "mantenimiento.dias_registros",
         "mantenimiento.lineas_registro", "mantenimiento.dias_avisos", "mantenimiento.dias_tmp"))
     pasos = (
-        ("ejecuciones de tareas", lambda: podar_tareas(conn, dias_tareas, ahora)),
-        ("líneas de registro de subidas", lambda: recortar_registros_de_subidas(conn, dias_registros, lineas, ahora)),
-        ("avisos leídos", lambda: podar_avisos_leidos(conn, dias_avisos, ahora)),
-        ("carpetas temporales de subidas", lambda: podar_tmp_de_uploadrr(conn, dias_tmp, ahora)),
-        ("propuestas de nombre caducadas", lambda: podar_propuestas_caducadas(conn, ahora)),
-        ("restos sin uso", lambda: podar_restos(conn, ahora)),
-        ("temporales de remux abandonados", lambda: podar_remux_abandonados(conn, ahora)),
+        (N_("ejecuciones de tareas"), lambda: podar_tareas(conn, dias_tareas, ahora)),
+        (N_("líneas de registro de subidas"), lambda: recortar_registros_de_subidas(conn, dias_registros, lineas, ahora)),
+        (N_("avisos leídos"), lambda: podar_avisos_leidos(conn, dias_avisos, ahora)),
+        (N_("carpetas temporales de subidas"), lambda: podar_tmp_de_uploadrr(conn, dias_tmp, ahora)),
+        (N_("propuestas de nombre caducadas"), lambda: podar_propuestas_caducadas(conn, ahora)),
+        (N_("restos sin uso"), lambda: podar_restos(conn, ahora)),
+        (N_("temporales de remux abandonados"), lambda: podar_remux_abandonados(conn, ahora)),
     )
     borrados: list[str] = []
     fallos: list[str] = []
     for nombre, paso in pasos:
         try:
-            borrados.append(f"{paso()} {nombre}")
+            borrados.append(f"{paso()} {t(nombre)}")
         except sqlite3.Error as exc:
             conn.rollback()
-            fallos.append(f"{nombre}: {texto_de_error(exc)}")
-    resumen = "Borradas " + ", ".join(borrados) if borrados else "No se ha borrado nada"
+            fallos.append(f"{t(nombre)}: {texto_de_error(exc)}")
+    resumen = t("Borradas {list}", list=", ".join(borrados)) if borrados else t("No se ha borrado nada")
     try:
         if not optimizar_base(conn):
-            resumen += ". WAL pendiente de vaciar: hay lecturas en curso"
+            resumen += t(". WAL pendiente de vaciar: hay lecturas en curso")
     except sqlite3.Error as exc:
-        fallos.append(f"optimizar: {texto_de_error(exc)}")
+        fallos.append(f"{t('optimizar')}: {texto_de_error(exc)}")
     if fallos:
-        return "failed", f"{resumen}. Fallos: " + "; ".join(fallos)
+        return "failed", t("{summary}. Fallos: {failures}", summary=resumen, failures="; ".join(fallos))
     return "completed", resumen

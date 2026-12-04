@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from typing import Iterator, Optional
 
 from ...database import borrar_biblioteca, get_state, set_state
+from ...i18n import t
 from ...integrations import radarr, sonarr
 from ...integrations.base import IntegrationError, texto_de_error
 from ...models import InstanceConfig, LibraryItem, LocalStatus, MediaKind
@@ -928,7 +929,7 @@ def sync_instance_con_candado(conn: sqlite3.Connection, instance_id: int) -> Opt
 
 
 def sync_all(conn: sqlite3.Connection, *, include_episodes: bool = False) -> dict:
-    task_id = start_task(conn, "sync-library", "Sincronizando Radarr/Sonarr")
+    task_id = start_task(conn, "sync-library", t("Sincronizando Radarr/Sonarr"))
     total = 0
     missing = 0
     grand_total = 0  # total items expected (all instances), for the progress bar
@@ -977,11 +978,11 @@ def sync_all(conn: sqlite3.Connection, *, include_episodes: bool = False) -> dic
                 logger.warning("Error sincronizando %s «%s»: %s", instance.type, instance.name,
                                texto_de_error(exc, instance.api_key))
         recompute_after_sync(conn)
-        summary =f"{total} elementos sincronizados; {missing} no disponibles"
+        summary = t("{total} elementos sincronizados; {missing} no disponibles", total=total, missing=missing)
         # Con todas caídas no se ha leído nada: «completada» diría al Panel que la biblioteca está al día.
         estado = "failed" if errors and not sincronizadas else "completed"
         if estado == "failed":
-            summary = f"No se pudo leer ninguna instancia ({len(errors)} con error)"
+            summary = t("No se pudo leer ninguna instancia ({n} con error)", n=len(errors))
             _set_lib_progress(error="; ".join(errors)[:300], phase="Error")
         finish_task(conn, task_id, estado, summary, "\n".join(details))
         logger.info("Sincronización de biblioteca terminada: %d elementos, %d no disponibles%s",

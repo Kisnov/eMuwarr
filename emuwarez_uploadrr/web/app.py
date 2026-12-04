@@ -91,6 +91,18 @@ def _preparar_configs_de_uploadrr() -> None:
         log.warning("No se pudo migrar el config.yaml.bak de Uploadrr", exc_info=True)
 
 
+def _cargar_idioma() -> None:
+    """The language the backend writes its text in, before anything at startup writes some."""
+    try:
+        from emuwarez_uploadrr.database import db
+        from emuwarez_uploadrr.i18n import set_language
+        from emuwarez_uploadrr.services.settings import leer_ajuste
+        with db() as conn:
+            set_language(leer_ajuste(conn, "ui_language"))
+    except Exception:
+        logging.getLogger("emuwarez.web").warning("No se pudo leer el idioma de la interfaz", exc_info=True)
+
+
 def _cerrar_lo_interrumpido() -> None:
     """Las tareas que seguían «running» y los ficheros de eventos de subidas que murieron con la aplicación."""
     log = logging.getLogger("emuwarez.web")
@@ -175,6 +187,7 @@ def _preparar_base() -> None:
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
     _preparar_base()
+    _cargar_idioma()
     # La carpeta donde se preparan los packs para subir, creada de entrada:
     # así existe antes de la primera subida en vez de aparecer a mitad, y la
     # comprobación del asistente puede probar el enlace sin crearla ella.

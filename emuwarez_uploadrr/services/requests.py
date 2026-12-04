@@ -13,6 +13,7 @@ import urllib.parse
 from typing import Optional, Sequence
 
 from ..database import borrar_peticiones, get_json_state, get_state, set_state
+from ..i18n import t
 from .settings import leer_ajuste
 from . import cli_config, emu_catalog
 from .emu_profile import PROFILE_STATE_KEY
@@ -176,7 +177,7 @@ _CRUZANDO = threading.Lock()
 def _motivo_ocupado(conn: sqlite3.Connection) -> Optional[str]:
     """Por qué ahora no toca sincronizar: el catálogo y las subidas gastan las mismas 30 llamadas por minuto de la clave."""
     if emu_catalog.get_sync_progress().get("active"):
-        return "Se está sincronizando el catálogo de eMuwarez; vuelve a probar cuando termine."
+        return t("Se está sincronizando el catálogo de eMuwarez; vuelve a probar cuando termine.")
     return emu_catalog.motivo_subida_en_marcha(conn)
 
 
@@ -194,7 +195,7 @@ def sync_emu_requests(
     if not allowed:
         return {"status": "throttled", "wait_seconds": wait, "imported": 0, "matched": 0}
     if not _SYNC_EN_CURSO.acquire(blocking=False):
-        return {"status": "busy", "message": "Ya hay una sincronización de peticiones en marcha."}
+        return {"status": "busy", "message": t("Ya hay una sincronización de peticiones en marcha.")}
     try:
         motivo = _motivo_ocupado(conn)
         if motivo:
@@ -257,7 +258,7 @@ def start_requests_sync_background(force: bool = False) -> dict:
     if not _SYNC_EN_CURSO.acquire(blocking=False):
         if get_request_sync_progress()["active"]:
             return {"status": "started"}  # ya hay una: se sigue esa
-        return {"status": "busy", "message": "Ya hay una sincronización de peticiones en marcha."}
+        return {"status": "busy", "message": t("Ya hay una sincronización de peticiones en marcha.")}
 
     def _run() -> None:
         c = connect(db_path())
@@ -299,10 +300,10 @@ def start_requests_sync_background(force: bool = False) -> dict:
 
 
 def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
-    task_id = start_task(conn, "sync-emu-requests", "Sincronizando peticiones EMU")
+    task_id = start_task(conn, "sync-emu-requests", t("Sincronizando peticiones EMU"))
     api_key = _resolve_emu_api_key(conn)
     if not api_key:
-        finish_task(conn, task_id, TaskStatus.FAILED.value, "No hay API key de eMuwarez configurada")
+        finish_task(conn, task_id, TaskStatus.FAILED.value, t("No hay API key de eMuwarez configurada"))
         raise IntegrationError("No hay API key de eMuwarez configurada")
 
     # Record the throttle at START (not at the end), so a slow fetch or a page
@@ -325,10 +326,10 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
         # Las de un tracker cuya clave se ha quitado ya no se pueden refrescar: se borran.
         sin_clave = [t for t in TRACKERS.values() if t is not EMU and t not in otros]
         removed_sin_clave = sum(borrar_peticiones(conn, "tracker = ?", (t.id,)) for t in sin_clave)
-        for t in sin_clave:
+        for quitado in sin_clave:
             # Sin base: al volver a poner la clave, sus peticiones no son nuevas y no se avisa de todas.
-            if get_state(conn, emu_catalog._clave(SYNC_COMPLETA_KEY, t)) == "1":
-                set_state(conn, emu_catalog._clave(SYNC_COMPLETA_KEY, t), "")
+            if get_state(conn, emu_catalog._clave(SYNC_COMPLETA_KEY, quitado)) == "1":
+                set_state(conn, emu_catalog._clave(SYNC_COMPLETA_KEY, quitado), "")
         conn.commit()  # el fallo de un tracker que sí tiene clave no la deshace
         error_emu = None
         try:
@@ -372,13 +373,13 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
         # eMuwarez falló pero los demás se leyeron: la sincronización falla como siempre, sin perder lo de los demás.
         if error_emu is not None:
             raise error_emu
-        summary = f"{imported} peticiones importadas, {matched} cruces"
+        summary = t("{imported} peticiones importadas, {matched} cruces", imported=imported, matched=matched)
         if removed:
-            summary += f", {removed} retiradas"
+            summary += t(", {n} retiradas", n=removed)
         if sin_preparar is None:
-            summary += ", preparación sin calcular (ver el log)"
+            summary += t(", preparación sin calcular (ver el log)")
         elif sin_preparar:
-            summary += f", {sin_preparar} sin preparación (ver el log)"
+            summary += t(", {n} sin preparación (ver el log)", n=sin_preparar)
         if fallos:
             summary += f". {'; '.join(fallos)}"
         finish_task(conn, task_id, TaskStatus.COMPLETED.value, summary)

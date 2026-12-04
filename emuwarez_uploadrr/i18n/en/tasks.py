@@ -1,0 +1,113 @@
+"""services/scheduler.py, tasks.py and maintenance_service.py: the Tasks page (names, options, run summaries)."""
+
+tasks: dict[str, str] = {
+    "Sincronizar bibliotecas": "Sync libraries",
+    "Sincroniza las bibliotecas desde las instancias Radarr/Sonarr configuradas.":
+        "Syncs the libraries from the configured Radarr/Sonarr instances.",
+    "Sincronizar peticiones": "Sync requests",
+    "Descarga las peticiones abiertas de eMuwarez y de cada otro tracker con clave, y las cruza con tu biblioteca. Una vez al día, para gastar pocas llamadas de la API.":
+        "Downloads the open requests from eMuwarez and from every other tracker with a key, and matches them against "
+        "your library. Once a day, to use few API calls.",
+    "Sincronizar catálogo (completo)": "Sync catalogue (full)",
+    "Vuelve a descargar todo el catálogo de eMuwarez y de cada otro tracker con clave, lo único que detecta los torrents borrados del tracker. Una vez por semana, para gastar pocas llamadas de la API.":
+        "Downloads the whole catalogue of eMuwarez and of every other tracker with a key again, the only thing that "
+        "detects torrents deleted from the tracker. Once a week, to use few API calls.",
+    "Vigilar instancias": "Watch instances",
+    "Comprueba cada pocos minutos si Radarr y Sonarr responden y sincroniza la instancia que vuelve tras estar apagada.":
+        "Checks every few minutes whether Radarr and Sonarr respond, and syncs an instance that comes back after "
+        "being down.",
+    "Leer tu cuenta": "Read your account",
+    "Lee tu perfil de eMuwarez y de cada otro tracker con clave (una llamada a la API por tracker) para que Estadísticas tenga el dato de cada día aunque no abras la interfaz. Si el Panel ya lo leyó hace menos de una hora, no vuelve a llamar.":
+        "Reads your profile on eMuwarez and on every other tracker with a key (one API call per tracker) so Stats has "
+        "each day's figures even if you don't open the interface. If the Dashboard read it less than an hour ago, it "
+        "doesn't call again.",
+    "Leer tus subidas": "Read your uploads",
+    "Lee los seeders, leechers y veces completada de tus subidas en eMuwarez y en cada otro tracker con clave, para Estadísticas: una llamada a la API por cada 100 subidas. No corre con una subida en marcha.":
+        "Reads the seeders, leechers and times completed of your uploads on eMuwarez and on every other tracker with "
+        "a key, for Stats: one API call per 100 uploads. It doesn't run while an upload is in progress.",
+    "Comprobar versión": "Check version",
+    "Consulta si hay una imagen más nueva publicada y avisa una sola vez por versión.":
+        "Checks whether a newer image has been published and notifies only once per version.",
+    "Copia de seguridad": "Backup",
+    "Guarda una copia de la configuración y la base de datos (sin claves, salvo que lo actives aquí) y retira las automáticas más antiguas. Las manuales y las subidas no se tocan.":
+        "Saves a copy of the settings and the database (without keys, unless you turn that on here) and removes the "
+        "oldest automatic ones. Manual backups and uploads are not touched.",
+    "Mantenimiento": "Maintenance",
+    "Limpia lo antiguo (historial de tareas, registro de subidas ya terminadas, avisos leídos, capturas y temporales de subidas) y optimiza la base de datos. No toca las subidas ni lo que enlazan.":
+        "Cleans up old data (task history, logs of finished uploads, read notices, screenshots and upload temporary "
+        "files) and optimises the database. It doesn't touch the uploads or what they link to.",
+    "Tarea desconocida: {task}": "Unknown task: {task}",
+    "La hora debe tener el formato HH:MM (de 00:00 a 23:59)": "The time must be in HH:MM format (from 00:00 to 23:59)",
+    "Indica un intervalo o una hora fija": "Set an interval or a fixed time",
+    "El intervalo mínimo para esta tarea es {n} minutos": "The minimum interval for this task is {n} minutes",
+    "Esta tarea no tiene la opción: {option}": "This task has no option: {option}",
+    "Esta tarea no admite ejecución manual, para no saturar el servicio.":
+        "This task can't be run manually, so as not to overload the service.",
+    "Sin ejecutor registrado para: {task}": "No runner registered for: {task}",
+    "Interrumpida al reiniciarse la aplicación": "Interrupted when the application restarted",
+    "En marcha…": "Running…",
+    "Ya hay una sincronización de biblioteca en marcha": "A library sync is already running",
+    "{imported} elementos importados, {missing} no disponibles": "{imported} items imported, {missing} not available",
+    "(1 instancia con error)": "(1 instance with an error)",
+    "({n} instancias con error)": "({n} instances with an error)",
+    "Esperando {s}s (mínimo 1 hora entre sincronizaciones)": "Waiting {s}s (at least 1 hour between syncs)",
+    "{imported} peticiones importadas, {matched} cruces": "{imported} requests imported, {matched} matches",
+    "Ya hay una sincronización del catálogo en marcha": "A catalogue sync is already running",
+    "Esperando {s}s (mínimo 1 día entre descargas completas)": "Waiting {s}s (at least 1 day between full downloads)",
+    "Descarga completa del catálogo lanzada en segundo plano": "Full catalogue download started in the background",
+    "Sin API key de eMuwarez en Configuración": "No eMuwarez API key in Settings",
+    "Comprobando versión…": "Checking version…",
+    "No se pudo comprobar la versión.": "Could not check the version.",
+    "Al día ({version})": "Up to date ({version})",
+    "Hay una versión más nueva (ya avisado)": "A newer version is available (already notified)",
+    "Hay una versión más nueva: v{version}": "A newer version is available: v{version}",
+    "Hay una versión más nueva: avisado": "A newer version is available: notified",
+    "Copia {name} ({size})": "Backup {name} ({size})",
+    " con claves": " with keys",
+    "; 1 automática antigua retirada": "; 1 old automatic backup removed",
+    "; {n} automáticas antiguas retiradas": "; {n} old automatic backups removed",
+    "La copia de seguridad programada ha fallado": "The scheduled backup failed",
+    "Historial de tareas: conservar (días)": "Task history: keep (days)",
+    "Registro de subidas terminadas: recortar pasados (días)": "Log of finished uploads: trim after (days)",
+    "Registro recortado: líneas que se dejan": "Trimmed log: lines kept",
+    "Avisos leídos: conservar (días)": "Read notices: keep (days)",
+    "Capturas y temporales de cada subida: borrar pasados (días)":
+        "Screenshots and temporary files of each upload: delete after (days)",
+    "Reintentar o reenviar a qBittorrent una subida más antigua los vuelve a generar.":
+        "Retrying an older upload or resending it to qBittorrent generates them again.",
+    "Copias automáticas que se guardan": "Automatic backups kept",
+    "Incluir las claves en las copias automáticas": "Include the keys in automatic backups",
+    "Quien pueda leer la carpeta de backups verá las claves (los archivos son solo legibles por su dueño).":
+        "Anyone who can read the backups folder will see the keys (the files are readable only by their owner).",
+    "Opción desconocida: {option}": "Unknown option: {option}",
+    "{label}: tiene que estar entre {min} y {max}": "{label}: must be between {min} and {max}",
+    "ejecuciones de tareas": "task runs",
+    "líneas de registro de subidas": "upload log lines",
+    "avisos leídos": "read notices",
+    "carpetas temporales de subidas": "upload temporary folders",
+    "propuestas de nombre caducadas": "expired name proposals",
+    "restos sin uso": "unused leftovers",
+    "temporales de remux abandonados": "abandoned remux temporary files",
+    "Borradas {list}": "Deleted {list}",
+    "No se ha borrado nada": "Nothing was deleted",
+    ". WAL pendiente de vaciar: hay lecturas en curso": ". WAL not emptied yet: reads in progress",
+    "optimizar": "optimise",
+    "{summary}. Fallos: {failures}": "{summary}. Failures: {failures}",
+    "Sincronizando Radarr/Sonarr": "Syncing Radarr/Sonarr",
+    "{total} elementos sincronizados; {missing} no disponibles": "{total} items synced; {missing} not available",
+    "No se pudo leer ninguna instancia ({n} con error)": "Could not read any instance ({n} with an error)",
+    "Sincronizando peticiones EMU": "Syncing EMU requests",
+    "No hay API key de eMuwarez configurada": "No eMuwarez API key configured",
+    ", {n} retiradas": ", {n} removed",
+    ", preparación sin calcular (ver el log)": ", readiness not calculated (see the log)",
+    ", {n} sin preparación (ver el log)": ", {n} without readiness (see the log)",
+    "Ya hay una sincronización de peticiones en marcha.": "A requests sync is already running.",
+    "Se está sincronizando el catálogo de eMuwarez; vuelve a probar cuando termine.":
+        "The eMuwarez catalogue is syncing; try again when it finishes.",
+    "Hay una subida en marcha; vuelve a probar cuando termine.": "An upload is in progress; try again when it finishes.",
+    "Sincronizando catálogo {name} (completo)": "Syncing {name} catalogue (full)",
+    "Sincronizando catálogo {name} (nuevo)": "Syncing {name} catalogue (new)",
+    "{n} torrents nuevos, {total} en catálogo": "{n} new torrents, {total} in the catalogue",
+    "{n} torrents descargados, {total} en catálogo": "{n} torrents downloaded, {total} in the catalogue",
+    ", {n} elementos comparados": ", {n} items compared",
+}

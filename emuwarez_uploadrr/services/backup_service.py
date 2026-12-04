@@ -13,13 +13,15 @@ import tarfile
 import tempfile
 import threading
 import zlib
+from contextlib import closing, suppress
 from pathlib import Path
 
 from ..database import (
-    CANONICAL_SETTING_ALIASES, SCHEMA_VERSION, _version_guardada, get_state, olvidar_esquema, preparar_base,
+    CANONICAL_SETTING_ALIASES, SCHEMA_VERSION, _version_guardada, connect, get_state, olvidar_esquema, preparar_base,
 )
 from ..integrations.base import texto_de_error
-from .settings import all_settings, es_secreto, get_setting_canonical, set_setting
+from ..i18n import set_language
+from .settings import all_settings, es_secreto, get_setting_canonical, leer_ajuste, set_setting
 
 logger = logging.getLogger(__name__)
 
@@ -648,6 +650,11 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
         if previa:
             error += f". Lo que había antes está en {previa['archive_name']}: restáurala para deshacerlo"
         return {"ok": False, "dry_run": False, "error": error}
+    finally:
+        # Whichever database is live now, restored or not, may carry another language; set_setting didn't write it.
+        if (config_dir / _DB_NAME).exists():
+            with suppress(sqlite3.Error), closing(connect(config_dir / _DB_NAME)) as conn:
+                set_language(leer_ajuste(conn, "ui_language"))
 
     message = f"Restauración completada: {len(members)} archivos"
     if conservadas:

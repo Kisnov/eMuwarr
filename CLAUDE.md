@@ -22,7 +22,10 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   which points it at `.coderabbit.yaml`. Its settings live in its dashboard; reply to its threads like CodeRabbit's.
 - The UI is Spanish by default (the users come from Spanish trackers) with an English translation, chosen per install
   in Ajustes (`ui_language`). A new UI string goes through `t()`/`tj()` (`frontend/src/i18n/`) with its English entry
-  in `i18n/en/<area>.ts`, keyed by the Spanish text; `i18n.test.tsx` fails on a missing or unused entry. The README
+  in `i18n/en/<area>.ts`, keyed by the Spanish text; `i18n.test.tsx` fails on a missing or unused entry. Text the
+  backend sends to the UI does the same with `t()` from `emuwarez_uploadrr/i18n/` (a fixed catalog marked with `N_()`,
+  entries in `i18n/en/<area>.py`, checked by `tests/test_i18n.py`); it is translated when written, so stored text
+  keeps its language. Server log lines and the CLI stay Spanish. The README
   and user docs are Spanish-first, and PR titles stay Spanish: `scripts/notas_release.py` turns them into the release
   notes. Everything else is moving to English (decided
   2026-12-03): new code, identifiers, comments, commit messages, PR bodies and internal docs are written in English.

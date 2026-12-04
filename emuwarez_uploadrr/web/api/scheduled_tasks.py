@@ -24,6 +24,7 @@ from ..schemas import (
     UpdateScheduledTaskRequest,
     UpdateTaskOptionsRequest,
 )
+from ...i18n import t
 from ...integrations.base import texto_de_error
 
 router = APIRouter(prefix="/tasks/scheduled", tags=["tasks"])
@@ -40,8 +41,8 @@ def _to_response(task: dict, opciones: list[dict]) -> ScheduledTaskResponse:
     from emuwarez_uploadrr.services.scheduler import nombre_zona_horaria
     return ScheduledTaskResponse(
         task_key=task["task_key"],
-        name=task["name"],
-        description=task["description"],
+        name=t(task["name"]),
+        description=t(task["description"]),
         interval_minutes=task["interval_minutes"],
         min_interval_minutes=task["min_interval_minutes"],
         run_at=task.get("run_at"),
@@ -60,7 +61,7 @@ def _to_response(task: dict, opciones: list[dict]) -> ScheduledTaskResponse:
 def list_scheduled_tasks(current_user: dict = Depends(require_auth)) -> list[ScheduledTaskResponse]:
     from emuwarez_uploadrr.services.scheduler import list_scheduled_tasks as _list, opciones_de_tarea
     with _get_conn() as conn:
-        return [_to_response(t, opciones_de_tarea(conn, t["task_key"])) for t in _list(conn)]
+        return [_to_response(task, opciones_de_tarea(conn, task["task_key"])) for task in _list(conn)]
 
 
 @router.put("/{task_key}", response_model=ScheduledTaskResponse)
@@ -69,14 +70,12 @@ def update_scheduled_task(
     body: UpdateScheduledTaskRequest,
     current_user: dict = Depends(require_auth),
 ) -> ScheduledTaskResponse:
-    from emuwarez_uploadrr.services.scheduler import opciones_de_tarea, set_task_schedule
+    from emuwarez_uploadrr.services.scheduler import UnknownTask, opciones_de_tarea, set_task_schedule
     with _get_conn() as conn:
         try:
             task = set_task_schedule(conn, task_key, interval_minutes=body.interval_minutes, run_at=body.run_at)
         except ValueError as exc:
-            texto = texto_de_error(exc)
-            code = 404 if "desconocida" in texto.lower() else 422
-            raise HTTPException(status_code=code, detail=texto)
+            raise HTTPException(status_code=404 if isinstance(exc, UnknownTask) else 422, detail=texto_de_error(exc))
         return _to_response(task, opciones_de_tarea(conn, task_key))
 
 
@@ -86,14 +85,12 @@ def update_scheduled_task_options(
     body: UpdateTaskOptionsRequest,
     current_user: dict = Depends(require_auth),
 ) -> ScheduledTaskResponse:
-    from emuwarez_uploadrr.services.scheduler import get_scheduled_task, set_task_options
+    from emuwarez_uploadrr.services.scheduler import UnknownTask, get_scheduled_task, set_task_options
     with _get_conn() as conn:
         try:
             opciones = set_task_options(conn, task_key, body.valores)
         except ValueError as exc:
-            texto = texto_de_error(exc)
-            code = 404 if "desconocida" in texto.lower() else 422
-            raise HTTPException(status_code=code, detail=texto)
+            raise HTTPException(status_code=404 if isinstance(exc, UnknownTask) else 422, detail=texto_de_error(exc))
         return _to_response(get_scheduled_task(conn, task_key), opciones)
 
 
@@ -102,14 +99,13 @@ def run_scheduled_task_now(
     task_key: str,
     current_user: dict = Depends(require_auth),
 ) -> RunScheduledTaskResponse:
-    from emuwarez_uploadrr.services.scheduler import run_scheduled_task
+    from emuwarez_uploadrr.services.scheduler import UnknownTask, run_scheduled_task
     with _get_conn() as conn:
         try:
             result = run_scheduled_task(conn, task_key, manual=True)
         except ValueError as exc:
-            texto = texto_de_error(exc)
-            code = status.HTTP_404_NOT_FOUND if "desconocida" in texto.lower() else status.HTTP_400_BAD_REQUEST
-            raise HTTPException(status_code=code, detail=texto)
+            code = status.HTTP_404_NOT_FOUND if isinstance(exc, UnknownTask) else status.HTTP_400_BAD_REQUEST
+            raise HTTPException(status_code=code, detail=texto_de_error(exc))
     return RunScheduledTaskResponse(**result)
 
 
@@ -123,6 +119,6 @@ def get_scheduled_task_logs(
     with _get_conn() as conn:
         try:
             historial = historial_de_tarea(conn, task_key, limit=limit)
-        except ValueError:
-            raise HTTPException(status_code=404, detail=f"Tarea desconocida: {task_key}") from None
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=texto_de_error(exc)) from None
     return TaskRunLogsResponse(task_key=task_key, **historial)
