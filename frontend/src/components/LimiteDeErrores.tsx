@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { ErrorState } from './ErrorState'
 import { esErrorDeCarga, pagina } from '../utils/lazyConReintento'
+import { t } from '../i18n'
 
 interface Props {
   children: ReactNode
@@ -43,8 +44,8 @@ export class LimiteDeErrores extends Component<Props, Estado> {
     if (!this.state.fallo) return this.props.children
     return (
       <ErrorState
-        title={`Algo ha fallado en ${this.props.donde ?? 'esta página'}`}
-        message="Se ha producido un error al mostrarla. El resto de la aplicación sigue funcionando. Si se repite, recarga la página (F5) y avisa de lo que estabas haciendo."
+        title={t('Algo ha fallado en {where}', { where: this.props.donde ?? t('esta página') })}
+        message={t('Se ha producido un error al mostrarla. El resto de la aplicación sigue funcionando. Si se repite, recarga la página (F5) y avisa de lo que estabas haciendo.')}
         onRetry={this.reintentar}
       />
     )

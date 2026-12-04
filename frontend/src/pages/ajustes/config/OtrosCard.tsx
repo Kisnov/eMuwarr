@@ -5,11 +5,12 @@ import { Modal } from '../../../components/Modal'
 import { TAMANOS, TAMANO_POR_DEFECTO, tamanoUi, guardarTamano } from '../../../utils/uiScale'
 import { MODOS_PISTAS, normalizarModo } from '../../../utils/modoPistas'
 import { Campo, Interruptor } from '../Campo'
+import { LANGUAGES, t, type Language } from '../../../i18n'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
 import type { ConfigForm } from './useConfigForm'
 
 export function OtrosCard({ form }: { form: ConfigForm }) {
-  const { modoDePistas, setModoDePistas, sinCopiasReflink, setSinCopiasReflink, sincronizarAlVolver, setSincronizarAlVolver, sourceEngine, setSourceEngine, addLogo, setAddLogo, capturasPorCapitulo, setCapturasPorCapitulo, plantillaDescripcion, setPlantillaDescripcion, uploadMaxConcurrent, setUploadMaxConcurrent, ignoreSpecials, setIgnoreSpecials, recentLimit, setRecentLimit } = form
+  const { modoDePistas, setModoDePistas, sinCopiasReflink, setSinCopiasReflink, sincronizarAlVolver, setSincronizarAlVolver, sourceEngine, setSourceEngine, addLogo, setAddLogo, capturasPorCapitulo, setCapturasPorCapitulo, plantillaDescripcion, setPlantillaDescripcion, uploadMaxConcurrent, setUploadMaxConcurrent, ignoreSpecials, setIgnoreSpecials, recentLimit, setRecentLimit, uiLanguage, setUiLanguage } = form
   // Tamaño de interfaz. Arranca de lo que ya está aplicado (utils/uiScale lo
   // puso al cargar la página desde localStorage), no de un valor por defecto:
   // si no, el desplegable diría 100% mientras la interfaz está al 130%.
@@ -157,6 +158,13 @@ export function OtrosCard({ form }: { form: ConfigForm }) {
             </select>
           )}
         </Campo>
+        <Campo etiqueta={t('Idioma')} info={<InfoIcon text={t('El idioma de la interfaz en esta instalación. Al guardar, la página se recarga en el nuevo idioma.')} />}>
+          {c => (
+            <select {...c} className="form-input form-select" value={uiLanguage} onChange={e => setUiLanguage(e.target.value as Language)}>
+              {LANGUAGES.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
+            </select>
+          )}
+        </Campo>
       </section>
 
       {/* El único ajuste de esta pestaña que NO se guarda con el botón: es de este navegador, no de la instalación, y se
@@ -167,8 +175,8 @@ export function OtrosCard({ form }: { form: ConfigForm }) {
           {c => (
             <select {...c} className="form-input form-select" value={tamanoInterfaz}
                     onChange={e => setTamanoInterfaz(guardarTamano(Number(e.target.value)))}>
-              {TAMANOS.map(t => (
-                <option key={t} value={t}>{t}%{t === TAMANO_POR_DEFECTO ? ' (por defecto)' : ''}</option>
+              {TAMANOS.map(n => (
+                <option key={n} value={n}>{n}%{n === TAMANO_POR_DEFECTO ? ' (por defecto)' : ''}</option>
               ))}
             </select>
           )}

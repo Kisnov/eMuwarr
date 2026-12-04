@@ -1,5 +1,6 @@
 // Objetivos de tu cuenta de eMuwarez: cuánto te falta y cuándo llegas al ritmo de la última semana. Sin React.
 import type { PuntoCuenta, RitmosCuenta } from '../types/api'
+import { locale } from '../i18n'
 
 export type TipoObjetivo = 'subido' | 'ratio' | 'bonus' | 'seeding' | 'antiguedad'
 
@@ -133,4 +134,4 @@ export function textoPlazo(dias: number): string {
   return `≈ ${formatAnos(dias / 365.25)} años`
 }
 
-const formatAnos = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 1 })
+const formatAnos = (n: number) => n.toLocaleString(locale(), { maximumFractionDigits: 1 })

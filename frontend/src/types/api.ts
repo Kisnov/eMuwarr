@@ -8,6 +8,7 @@ export interface SetupStatusResponse {
   radarr_instances: number
   sonarr_instances: number
   next_step: string | null
+  language?: string
 }
 
 export interface LoginResponse {

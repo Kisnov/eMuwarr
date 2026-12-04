@@ -46,6 +46,8 @@ class SetupStatusResponse(BaseModel):
     radarr_instances: int
     sonarr_instances: int
     next_step: Optional[str] = None
+    # Public so the login and setup screens already use it.
+    language: str = "es"
 
 
 # ---------------------------------------------------------------------------
