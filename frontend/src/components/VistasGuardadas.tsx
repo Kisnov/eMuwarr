@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { t } from '../i18n'
 import {
   MAX_NOMBRE_VISTA, hayAlgoQueGuardar, mismosFiltros, type FiltrosDeVista, type VistaGuardada,
 } from '../utils/vistasBiblioteca'
@@ -28,10 +29,10 @@ export function VistasGuardadas({ vistas, actual, onAplicar, onGuardar, onQuitar
         const activa = mismosFiltros(v.filtros, actual)
         return (
           <span key={v.id} className={`bib-vista${activa ? ' activa' : ''}`}>
-            <button type="button" className="bib-vista-nombre" aria-pressed={activa} title={`Volver a la vista «${v.nombre}»`} onClick={() => onAplicar(v)}>
+            <button type="button" className="bib-vista-nombre" aria-pressed={activa} title={t('Volver a la vista «{name}»', { name: v.nombre })} onClick={() => onAplicar(v)}>
               {v.nombre}
             </button>
-            <button type="button" className="bib-vista-quitar" aria-label={`Quitar la vista «${v.nombre}»`} title="Quitar la vista" onClick={() => onQuitar(v)}>
+            <button type="button" className="bib-vista-quitar" aria-label={t('Quitar la vista «{name}»', { name: v.nombre })} title={t('Quitar la vista')} onClick={() => onQuitar(v)}>
               ×
             </button>
           </span>
@@ -43,20 +44,20 @@ export function VistasGuardadas({ vistas, actual, onAplicar, onGuardar, onQuitar
             className="form-input bib-vista-nombre-campo"
             name="nombre-vista"
             autoComplete="off"
-            placeholder="Ej.: Sin subir en 1080p…"
-            aria-label="Nombre de la vista"
+            placeholder={t('Ej.: Sin subir en 1080p…')}
+            aria-label={t('Nombre de la vista')}
             maxLength={MAX_NOMBRE_VISTA}
             value={nombre}
             autoFocus
             onChange={e => setNombre(e.target.value)}
             onKeyDown={e => { if (e.key === 'Escape') cerrar() }}
           />
-          <button type="submit" className="btn btn-primary btn-sm" disabled={!nombre.trim()}>Guardar</button>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={cerrar}>Cancelar</button>
+          <button type="submit" className="btn btn-primary btn-sm" disabled={!nombre.trim()}>{t('Guardar')}</button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={cerrar}>{t('Cancelar')}</button>
         </form>
       ) : hayAlgoQueGuardar(actual) && !yaGuardada && (
-        <button type="button" className="btn btn-secondary btn-sm" title="Guarda los filtros, la búsqueda y el orden de ahora" onClick={() => setPoniendoNombre(true)}>
-          + Guardar vista
+        <button type="button" className="btn btn-secondary btn-sm" title={t('Guarda los filtros, la búsqueda y el orden de ahora')} onClick={() => setPoniendoNombre(true)}>
+          {t('+ Guardar vista')}
         </button>
       )}
     </>

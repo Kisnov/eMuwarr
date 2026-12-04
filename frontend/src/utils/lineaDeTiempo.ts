@@ -1,20 +1,21 @@
 import type { UploadJob } from '../types/api'
 import { parseServerDate } from './format'
+import { t } from '../i18n'
 
 // Nombre corto de cada fase (las claves son las de PHASES en services/uploadrr_progress.py).
 // Lo vigila tests/test_copias_frontend.py.
 export const NOMBRE_CORTO_FASE: Record<string, string> = {
-  nomenclature: 'Nomenclatura',
-  remux: 'Pistas',
-  verificacion_presubida: 'Inicio de Uploadrr',
-  screenshots: 'Capturas',
-  hash_torrent: 'Hash del torrent',
-  uploading_emu: 'Subida a eMuwarez',
+  nomenclature: t('Nomenclatura'),
+  remux: t('Pistas'),
+  verificacion_presubida: t('Inicio de Uploadrr'),
+  screenshots: t('Capturas'),
+  hash_torrent: t('Hash del torrent'),
+  uploading_emu: t('Subida a eMuwarez'),
   qbittorrent_add: 'qBittorrent',
 }
 
 const TEXTO_ESTADO: Record<string, string> = {
-  done: 'completada', running: 'en curso', pending: 'pendiente', failed: 'fallida', cancelled: 'cancelada',
+  done: t('completada'), running: t('en curso'), pending: t('pendiente'), failed: t('fallida'), cancelled: t('cancelada'),
 }
 
 // Segundos entre dos marcas del servidor, o null si la fase no tiene hora de inicio. Sin fin propio se
@@ -46,7 +47,7 @@ export function lineaDeTiempo(job: UploadJob): LineaDeTiempo {
   // Una fase que se quedó «en curso» cuando la subida paró no sigue contando: acaba donde acabó la subida.
   const respaldo = job.finished_at ?? null
   const medidas = fases.map(p => {
-    if (p.key === 'remux' && job.remux_snapshot?.omitida) return { p, segundos: null, estado: 'omitida' }
+    if (p.key === 'remux' && job.remux_snapshot?.omitida) return { p, segundos: null, estado: t('omitida') }
     const segundos = segundosDeFase(p.started_at, p.finished_at, respaldo)
     return { p, segundos, estado: TEXTO_ESTADO[p.status] ?? p.status }
   })

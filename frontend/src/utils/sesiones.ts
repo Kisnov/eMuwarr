@@ -1,6 +1,8 @@
+import { t } from '../i18n'
+
 // «Chrome en Windows» a partir de un user-agent; si no se reconoce nada, el texto tal cual, recortado.
 export function descripcionDeSesion(ua: string | null | undefined): string {
-  if (!ua) return 'Navegador desconocido'
+  if (!ua) return t('Navegador desconocido')
   const navegador = /Edg(?:A|iOS)?\//.test(ua) ? 'Edge'
     : /OPR\/|Opera/.test(ua) ? 'Opera'
     : /Firefox\//.test(ua) ? 'Firefox'
@@ -15,5 +17,6 @@ export function descripcionDeSesion(ua: string | null | undefined): string {
     : /Linux|X11/.test(ua) ? 'Linux'
     : null
   if (!navegador && !sistema) return ua.slice(0, 60)
-  return `${navegador ?? 'Navegador'}${sistema ? ` en ${sistema}` : ''}`
+  const nombre = navegador ?? t('Navegador')
+  return sistema ? t('{browser} en {system}', { browser: nombre, system: sistema }) : nombre
 }

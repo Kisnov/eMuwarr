@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { AvisoHoy } from '../../utils/hoy'
 import { HoverTitle } from '../Tooltip'
+import { t } from '../../i18n'
 
 const PUNTO: Record<AvisoHoy['tipo'], string> = {
   servicio: 'panel-punto-mala',
@@ -24,8 +25,8 @@ export function BandaAtencion({ avisos, onVerSubida, onVerSubidas, onVerAjustes 
 
   if (avisos.length === 0) {
     return (
-      <section className="panel-atencion panel-atencion-vacia" aria-label="Necesita atención" aria-live="polite" data-tour="dashboard-attention">
-        Todo en orden
+      <section className="panel-atencion panel-atencion-vacia" aria-label={t('Necesita atención')} aria-live="polite" data-tour="dashboard-attention">
+        {t('Todo en orden')}
       </section>
     )
   }
@@ -33,12 +34,12 @@ export function BandaAtencion({ avisos, onVerSubida, onVerSubidas, onVerAjustes 
   const vistos = todos ? avisos : avisos.slice(0, VISIBLES)
   const ocultos = avisos.length - vistos.length
   return (
-    <section className="panel-atencion" aria-label="Necesita atención" aria-live="polite" data-tour="dashboard-attention">
+    <section className="panel-atencion" aria-label={t('Necesita atención')} aria-live="polite" data-tour="dashboard-attention">
       <div className="panel-atencion-cabecera">
-        <h2 className="panel-atencion-titulo">Necesita atención <span className="panel-atencion-cuenta">{avisos.length}</span></h2>
+        <h2 className="panel-atencion-titulo">{t('Necesita atención')} <span className="panel-atencion-cuenta">{avisos.length}</span></h2>
         {(ocultos > 0 || todos) && (
-          <button type="button" className="btn btn-ghost btn-sm panel-atencion-mas" onClick={() => setTodos(t => !t)}>
-            {todos ? 'Ver menos' : `y ${ocultos} más`}
+          <button type="button" className="btn btn-ghost btn-sm panel-atencion-mas" onClick={() => setTodos(v => !v)}>
+            {todos ? t('Ver menos') : t('y {n} más', { n: ocultos })}
           </button>
         )}
       </div>
@@ -52,16 +53,16 @@ export function BandaAtencion({ avisos, onVerSubida, onVerSubidas, onVerAjustes 
               {a.detalle && <div className="panel-aviso-detalle" title={a.detalle}>{a.detalle}</div>}
             </div>
             {a.tipo === 'subida' && (
-              <HoverTitle as="span" className="hover-link panel-aviso-accion" href={`/uploads/${a.jobId}`} onClick={() => onVerSubida(a.jobId)} tip="Abrir la subida y ver por qué falló">Ver motivo</HoverTitle>
+              <HoverTitle as="span" className="hover-link panel-aviso-accion" href={`/uploads/${a.jobId}`} onClick={() => onVerSubida(a.jobId)} tip={t('Abrir la subida y ver por qué falló')}>{t('Ver motivo')}</HoverTitle>
             )}
             {a.tipo === 'mas' && (
-              <HoverTitle as="span" className="hover-link panel-aviso-accion" href="/uploads" onClick={onVerSubidas} tip="Abrir Subidas">Ver todas</HoverTitle>
+              <HoverTitle as="span" className="hover-link panel-aviso-accion" href="/uploads" onClick={onVerSubidas} tip={t('Abrir Subidas')}>{t('Ver todas')}</HoverTitle>
             )}
             {a.tipo === 'servicio' && (
-              <HoverTitle as="span" className="hover-link panel-aviso-accion" href="/settings" onClick={onVerAjustes} tip="Abrir Configuración para revisar la API key">Revisar</HoverTitle>
+              <HoverTitle as="span" className="hover-link panel-aviso-accion" href="/settings" onClick={onVerAjustes} tip={t('Abrir Configuración para revisar la API key')}>{t('Revisar')}</HoverTitle>
             )}
             {a.tipo === 'version' && (
-              <HoverTitle as="span" className="hover-link panel-aviso-accion" href="/settings" onClick={onVerAjustes} tip="Abrir Configuración">Ver</HoverTitle>
+              <HoverTitle as="span" className="hover-link panel-aviso-accion" href="/settings" onClick={onVerAjustes} tip={t('Abrir Configuración')}>{t('Ver')}</HoverTitle>
             )}
           </li>
         ))}

@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTour } from '../context/TourContext'
 import { medir, anchoVentana, altoVentana, type RectoSinEscalar } from '../utils/uiScale'
 import { siguienteFoco } from '../utils/foco'
+import { t } from '../i18n'
 
 const ENFOCABLES = 'button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
 
@@ -199,15 +200,15 @@ export function TourOverlay({ activePage, navigate }: TourOverlayProps) {
           <div className="tour-bubble-desc">{step.description}</div>
         </div>
         <div className="tour-bubble-footer">
-          <span className="tour-bubble-counter">Paso {stepIndex + 1} de {steps.length}</span>
+          <span className="tour-bubble-counter">{t('Paso {n} de {total}', { n: stepIndex + 1, total: steps.length })}</span>
           <div className="tour-bubble-actions">
             {/* Cerrar no destruye nada: fantasma, no rojo. Atrás, secundario. Solo Siguiente es principal. */}
-            <button className="btn btn-ghost btn-sm" onClick={close}>Cerrar</button>
+            <button className="btn btn-ghost btn-sm" onClick={close}>{t('Cerrar')}</button>
             {stepIndex > 0 && (
-              <button className="btn btn-secondary btn-sm" onClick={prev}>Atrás</button>
+              <button className="btn btn-secondary btn-sm" onClick={prev}>{t('Atrás')}</button>
             )}
             <button className="btn btn-primary btn-sm" onClick={next}>
-              {isLast ? 'Finalizar' : 'Siguiente'}
+              {isLast ? t('Finalizar') : t('Siguiente')}
             </button>
           </div>
         </div>

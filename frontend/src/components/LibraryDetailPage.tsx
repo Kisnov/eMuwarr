@@ -10,6 +10,7 @@ import { TarjetaInfoTecnica } from './TarjetaInfoTecnica'
 import { TarjetaEstado, TarjetaIdentificadores } from './TarjetasDeLaFicha'
 import { IconoTipo } from './Iconos'
 import { useCoincide } from '../hooks/useCoincide'
+import { t } from '../i18n'
 
 // Full dedicated detail page (Radarr/Sonarr-style) — replaces the old small
 // modal and the large card. Rendered in place of the library list, with a
@@ -90,12 +91,12 @@ export function LibraryDetailPage({ item, instances, onBack, onSelect, onAction,
       <DetailHero backdropUrl={item.backdrop_url}>
       <div className="bibdet-barra">
         <div className="bibdet-volver">
-          <button className="btn btn-ghost btn-sm" onClick={onBack}>Volver a la biblioteca</button>
+          <button className="btn btn-ghost btn-sm" onClick={onBack}>{t('Volver a la biblioteca')}</button>
           {parentSeason && (
-            <button className="btn btn-ghost btn-sm" onClick={() => onSelect(parentSeason)}>Volver a la temporada</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => onSelect(parentSeason)}>{t('Volver a la temporada')}</button>
           )}
           {parentSeries && (
-            <button className="btn btn-ghost btn-sm" onClick={() => onSelect(parentSeries)}>Volver a la serie</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => onSelect(parentSeries)}>{t('Volver a la serie')}</button>
           )}
         </div>
       </div>
@@ -107,7 +108,7 @@ export function LibraryDetailPage({ item, instances, onBack, onSelect, onAction,
           <LibraryActionButtons
             item={item}
             onAction={onAction}
-            title={isRollup ? 'Ver season pack' : undefined}
+            title={isRollup ? t('Ver season pack') : undefined}
           />
         </div>
       </div>
@@ -138,12 +139,12 @@ export function LibraryDetailPage({ item, instances, onBack, onSelect, onAction,
       </div>
 
       {item.item_type === 'series' && (
-        <LibraryChildrenSection parentId={item.id} childType="season" title="Temporadas" instances={instances} onSelect={onSelect} onAction={onAction}
+        <LibraryChildrenSection parentId={item.id} childType="season" title={t('Temporadas')} instances={instances} onSelect={onSelect} onAction={onAction}
           fichaPlegada={fichaPlegada} onAlternarFicha={() => setFichaPlegada(v => !v)} />
       )}
 
       {item.item_type === 'season' && (
-        <LibraryChildrenSection parentId={item.id} childType="episode" title="Capítulos" instances={instances} onSelect={onSelect} onAction={onAction}
+        <LibraryChildrenSection parentId={item.id} childType="episode" title={t('Capítulos')} instances={instances} onSelect={onSelect} onAction={onAction}
           fichaPlegada={fichaPlegada} onAlternarFicha={() => setFichaPlegada(v => !v)} />
       )}
 

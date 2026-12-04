@@ -15,6 +15,7 @@ import { IconoDesplegar, IconoTipo } from './Iconos'
 import { CasillaLote } from './lote/CasillaLote'
 import { ChipPorIdentificar } from './ChipPorIdentificar'
 import { razonNoMarcable, seleccionableEnLote } from '../utils/lote'
+import { t } from '../i18n'
 
 const NESTED_PAGE_SIZE = 25
 // Seasons per series — well under the API's max limit=500 (a season list
@@ -109,9 +110,9 @@ export const LibraryTreeRow = memo(function LibraryTreeRow({ item, depth, instan
   // Solo vale la última petición de hijos: pulsar «Siguiente» varias veces seguidas lanza varias.
   const ultimaCargaHijos = useRef(0)
   const deepLink = buildDeepLink(item, instances)
-  const { triggerProps: titleTip, tooltipNode: titleTooltip } = useTooltip('Abrir ficha')
-  const { triggerProps: originTip, tooltipNode: originTooltip } = useTooltip(deepLink ? `Abrir en ${item.instance_name ?? item.instance_type}` : null)
-  const { triggerProps: expandTip, tooltipNode: expandTooltip } = useTooltip(expanded ? 'Ocultar' : 'Desplegar')
+  const { triggerProps: titleTip, tooltipNode: titleTooltip } = useTooltip(t('Abrir ficha'))
+  const { triggerProps: originTip, tooltipNode: originTooltip } = useTooltip(deepLink ? t('Abrir en {name}', { name: item.instance_name ?? item.instance_type ?? '' }) : null)
+  const { triggerProps: expandTip, tooltipNode: expandTooltip } = useTooltip(expanded ? t('Ocultar') : t('Desplegar'))
 
   // Desmontada desplegada (un filtro la ha quitado de la lista): que la lista
   // deje de tenerla por abierta, o la seguiría pintando fuera de la vista.
@@ -212,7 +213,7 @@ export const LibraryTreeRow = memo(function LibraryTreeRow({ item, depth, instan
                 type="button"
                 className="tree-expander"
                 onClick={e => { e.stopPropagation(); toggle() }}
-                aria-label={expanded ? 'Ocultar' : 'Desplegar'}
+                aria-label={expanded ? t('Ocultar') : t('Desplegar')}
                 {...expandTip}
               >
                 <IconoDesplegar abierto={expanded} size={12} />
@@ -292,10 +293,10 @@ export const LibraryTreeRow = memo(function LibraryTreeRow({ item, depth, instan
             ? (item.peticion_heredada
               // Sin petición propia pero cubierta por la de su serie o temporada (la ficha la enseña). El filtro
               // sigue siendo el estado guardado: por eso es texto atenuado y no una insignia.
-              ? <span className="bib-guion" title={`Sin petición propia: la cubre la petición de la ${item.peticion_heredada}`}>
-                  de la {item.peticion_heredada}
+              ? <span className="bib-guion" title={item.peticion_heredada === 'serie' ? t('Sin petición propia: la cubre la petición de la serie') : t('Sin petición propia: la cubre la petición de la temporada')}>
+                  {item.peticion_heredada === 'serie' ? t('de la serie') : t('de la temporada')}
                 </span>
-              : <span className="bib-guion" role="img" aria-label="Sin petición" title="Sin petición">—</span>)
+              : <span className="bib-guion" role="img" aria-label={t('Sin petición')} title={t('Sin petición')}>—</span>)
             : <StatusBadge status={item.request_status} type="request" />}
         </td>
         <td className="bib-nowrap">
@@ -336,16 +337,16 @@ export const LibraryTreeRow = memo(function LibraryTreeRow({ item, depth, instan
       {expanded && loadingChildren && (
         <tr>
           <td colSpan={colSpan} className="bib-aviso">
-            Cargando…
+            {t('Cargando…')}
           </td>
         </tr>
       )}
       {expanded && !loadingChildren && errorHijos && (
         <tr>
           <td colSpan={colSpan} className="bib-aviso" style={{ paddingLeft: indent + 20 }}>
-            No se pudo cargar{' '}
+            {t('No se pudo cargar')}{' '}
             <button type="button" className="btn btn-secondary btn-sm" onClick={e => { e.stopPropagation(); loadChildren(childOffset) }}>
-              Reintentar
+              {t('Reintentar')}
             </button>
           </td>
         </tr>
@@ -353,7 +354,7 @@ export const LibraryTreeRow = memo(function LibraryTreeRow({ item, depth, instan
       {expanded && !loadingChildren && !errorHijos && children.length === 0 && (
         <tr>
           <td colSpan={colSpan} className="bib-aviso" style={{ paddingLeft: indent + 20 }}>
-            Sin {childType === 'season' ? 'temporadas' : 'episodios'}
+            {childType === 'season' ? t('Sin temporadas') : t('Sin episodios')}
           </td>
         </tr>
       )}
@@ -382,7 +383,7 @@ export const LibraryTreeRow = memo(function LibraryTreeRow({ item, depth, instan
                 disabled={childOffset === 0}
                 onClick={() => loadChildren(Math.max(0, childOffset - NESTED_PAGE_SIZE))}
               >
-                Anterior
+                {t('Anterior')}
               </button>
               <span className="bib-paginacion-cuenta">
                 {Math.floor(childOffset / NESTED_PAGE_SIZE) + 1} / {Math.ceil(childTotal / NESTED_PAGE_SIZE)}
@@ -392,7 +393,7 @@ export const LibraryTreeRow = memo(function LibraryTreeRow({ item, depth, instan
                 disabled={childOffset + NESTED_PAGE_SIZE >= childTotal}
                 onClick={() => loadChildren(childOffset + NESTED_PAGE_SIZE)}
               >
-                Siguiente
+                {t('Siguiente')}
               </button>
             </div>
           </td>

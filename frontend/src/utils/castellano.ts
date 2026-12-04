@@ -20,6 +20,8 @@
  * lo que uno miraría para decidir si vuelve a descargarlo.
  */
 
+import { t } from '../i18n'
+
 export type EstadoCastellano = 'ambos' | 'audio' | 'subs' | 'no' | 'desconocido'
 
 export interface ConCastellano {
@@ -43,17 +45,17 @@ export function estadoCastellano(item: ConCastellano): EstadoCastellano {
  *  de la aplicación: cumple, pero no del todo. */
 export const CASTELLANO_INFO: Record<Exclude<EstadoCastellano, 'desconocido'>,
                                     { label: string; cssClass: string }> = {
-  ambos: { label: 'Ambos', cssClass: 'status-available' },
-  audio: { label: 'Audio', cssClass: 'status-partial' },
-  subs:  { label: 'Subs',  cssClass: 'status-partial' },
-  no:    { label: 'No',    cssClass: 'status-missing' },
+  ambos: { label: t('Ambos'), cssClass: 'status-available' },
+  audio: { label: t('Audio'), cssClass: 'status-partial' },
+  subs:  { label: t('Subs'),  cssClass: 'status-partial' },
+  no:    { label: t('No'),    cssClass: 'status-missing' },
 }
 
 /** Lo que ofrece el desplegable de la columna, en este orden. */
 export const CASTELLANO_OPCIONES: { value: EstadoCastellano; label: string }[] = [
-  { value: 'ambos', label: 'Ambos' },
-  { value: 'audio', label: 'Audio' },
-  { value: 'subs', label: 'Subs' },
-  { value: 'no', label: 'No' },
+  { value: 'ambos', label: t('Ambos') },
+  { value: 'audio', label: t('Audio') },
+  { value: 'subs', label: t('Subs') },
+  { value: 'no', label: t('No') },
   { value: 'desconocido', label: '—' },
 ]

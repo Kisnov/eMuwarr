@@ -3,6 +3,7 @@ import { tapar, usePerfilEmu } from '../context/PerfilEmuContext'
 import { enlacesCuentaEmu } from '../utils/cuentaEmu'
 import { cerrarSesion } from '../utils/cerrarSesion'
 import { IconoCampana, IconoCorreo, IconoOjo, IconoSalir, IconoUsuario } from './Iconos'
+import { t } from '../i18n'
 
 // Lo que en escritorio vive en la cabecera (usuario, enlaces a eMuwarez, cerrar sesión) y en el móvil no cabe en ella:
 // va al pie del cajón del menú.
@@ -20,7 +21,7 @@ export function CuentaDelCajon({ user, onLogout }: { user: CurrentUserResponse |
             type="button"
             className="cajon-ojo"
             onClick={() => setOcultarNombre(o => !o)}
-            aria-label={ocultarNombre ? 'Mostrar usuario' : 'Ocultar usuario'}
+            aria-label={ocultarNombre ? t('Mostrar usuario') : t('Ocultar usuario')}
           >
             <IconoOjo tachado={ocultarNombre} size={16} />
           </button>
@@ -29,15 +30,15 @@ export function CuentaDelCajon({ user, onLogout }: { user: CurrentUserResponse |
       {enlaces && (
         <>
           <a className="nav-item cajon-enlace" href={enlaces.mensajes} target="_blank" rel="noreferrer">
-            <IconoCorreo size={18} /> Mensajes en eMuwarez<span className="solo-lector"> (se abre en otra pestaña)</span>
+            <IconoCorreo size={18} /> {t('Mensajes en eMuwarez')}<span className="solo-lector"> {t('(se abre en otra pestaña)')}</span>
           </a>
           <a className="nav-item cajon-enlace" href={enlaces.notificaciones} target="_blank" rel="noreferrer">
-            <IconoCampana size={18} /> Notificaciones en eMuwarez<span className="solo-lector"> (se abre en otra pestaña)</span>
+            <IconoCampana size={18} /> {t('Notificaciones en eMuwarez')}<span className="solo-lector"> {t('(se abre en otra pestaña)')}</span>
           </a>
         </>
       )}
       <button type="button" className="nav-item cajon-salir" onClick={() => cerrarSesion(onLogout)}>
-        <IconoSalir size={18} /> Cerrar sesión
+        <IconoSalir size={18} /> {t('Cerrar sesión')}
       </button>
     </div>
   )

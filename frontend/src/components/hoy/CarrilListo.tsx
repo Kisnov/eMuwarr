@@ -11,6 +11,7 @@ import { CasillaLote } from '../lote/CasillaLote'
 import { HoverTitle, Tooltip } from '../Tooltip'
 import { Carril } from './Carril'
 import { Cartel } from './Cartel'
+import { t } from '../../i18n'
 
 const esSerie = (item: DashboardRecommendationItem) => ['series', 'season', 'episode'].includes(item.item_type)
 
@@ -52,13 +53,13 @@ function Fila({ item, extra, verPeticion, accion, onVerFicha, seleccion }: {
       )}
       <Cartel url={item.poster_url} serie={esSerie(item)} />
       <div className="panel-item-texto">
-        <HoverTitle className="hover-link panel-item-titulo" href={`/library/${item.id}`} onClick={() => onVerFicha(item)} tip="Ver ficha del contenido">
+        <HoverTitle className="hover-link panel-item-titulo" href={`/library/${item.id}`} onClick={() => onVerFicha(item)} tip={t('Ver ficha del contenido')}>
           <DetailTitleText title={item.content_name} />
         </HoverTitle>
         <div className="panel-item-spec">{spec}</div>
         {(item.rec_aportes ?? []).length > 0 && (
           <div className="panel-item-aportes">
-            <span className="solo-lector">Tu copia aporta: </span>
+            <span className="solo-lector">{t('Tu copia aporta: ')}</span>
             {(item.rec_aportes ?? []).map((a, i) => <span key={i} className="panel-aporte">{textoDeAporte(a)}</span>)}
           </div>
         )}
@@ -67,25 +68,25 @@ function Fila({ item, extra, verPeticion, accion, onVerFicha, seleccion }: {
             {grupo && (
               <span className="panel-rg" title={grupo}>
                 <span className="vicon"><ReleaseGroupValueIcon /></span>
-                <span className="solo-lector">Grupo de release: </span><span className="panel-rg-texto">{grupo}</span>
+                <span className="solo-lector">{t('Grupo de release: ')}</span><span className="panel-rg-texto">{grupo}</span>
               </span>
             )}
             {audio.length > 0 && (
-              <span className="panel-idiomas" title={`Audio: ${audio.join(', ')}`}>
-                <PlainValue icon={<LanguageValueIcon />}><span className="solo-lector">Audio: </span>{audio.join(', ')}</PlainValue>
+              <span className="panel-idiomas" title={t('Audio: {list}', { list: audio.join(', ') })}>
+                <PlainValue icon={<LanguageValueIcon />}><span className="solo-lector">{t('Audio: ')}</span>{audio.join(', ')}</PlainValue>
               </span>
             )}
             {subs.length > 0 && (
-              <span className="panel-idiomas" title={`Subtítulos: ${subs.join(', ')}`}>
-                <PlainValue icon={<SubtitleValueIcon />}><span className="solo-lector">Subtítulos: </span>{subs.join(', ')}</PlainValue>
+              <span className="panel-idiomas" title={t('Subtítulos: {list}', { list: subs.join(', ') })}>
+                <PlainValue icon={<SubtitleValueIcon />}><span className="solo-lector">{t('Subtítulos: ')}</span>{subs.join(', ')}</PlainValue>
               </span>
             )}
-            {verPeticion && <HoverTitle as="span" className="hover-link panel-item-ver" href={`/requests/${item.rec_request_id}`} onClick={verPeticion} tip="Abrir la petición en Peticiones">Ver petición</HoverTitle>}
+            {verPeticion && <HoverTitle as="span" className="hover-link panel-item-ver" href={`/requests/${item.rec_request_id}`} onClick={verPeticion} tip={t('Abrir la petición en Peticiones')}>{t('Ver petición')}</HoverTitle>}
           </div>
         )}
       </div>
       <div className="panel-item-accion">
-        {recompensa !== null && <PlainValue icon={<IconoPuntos />}><span className="solo-lector">Recompensa: </span>{recompensa}</PlainValue>}
+        {recompensa !== null && <PlainValue icon={<IconoPuntos />}><span className="solo-lector">{t('Recompensa: ')}</span>{recompensa}</PlainValue>}
         {accion}
       </div>
     </li>
@@ -109,30 +110,30 @@ export function CarrilListo({ recomendaciones, error, onReintentar, onSubir, onV
   const { peticiones, unicos, faltantes, mejoras } = recomendaciones
   const otros = unicos.length + faltantes.length + mejoras.length
   const nota = peticiones.length
-    ? `${peticiones.length} ${peticiones.length === 1 ? 'petición' : 'peticiones'} · por recompensa`
+    ? (peticiones.length === 1 ? t('{n} petición · por recompensa', { n: 1 }) : t('{n} peticiones · por recompensa', { n: peticiones.length }))
     : undefined
   const seleccionables = peticiones.length + unicos.length + mejoras.length
 
   return (
     <Carril
-      titulo="Listo para subir" nota={nota} tour="dashboard-ready" encoge
+      titulo={t('Listo para subir')} nota={nota} tour="dashboard-ready" encoge
       accion={seleccion && (seleccionables > 0 || seleccion.activa) && (
-        <Tooltip content="Marca varias para subirlas de una vez">
+        <Tooltip content={t('Marca varias para subirlas de una vez')}>
           <button
             type="button"
             className={`btn btn-secondary btn-sm${seleccion.activa ? ' lote-boton-activo' : ''}`}
             onClick={seleccion.onAlternarModo}
             aria-pressed={seleccion.activa}
           >
-            Seleccionar
+            {t('Seleccionar')}
           </button>
         </Tooltip>
       )}
       pie={seleccion?.activa && (
         <BarraLote
           className="lote-barra-carril" total={seleccion.total}
-          vacia="Marca lo que quieras subir de una vez"
-          textoSubir={`Subir seleccionadas (${seleccion.total})`}
+          vacia={t('Marca lo que quieras subir de una vez')}
+          textoSubir={t('Subir seleccionadas ({n})', { n: seleccion.total })}
           onSubir={seleccion.onSubir} onLimpiar={seleccion.onLimpiar}
         />
       )}
@@ -140,11 +141,11 @@ export function CarrilListo({ recomendaciones, error, onReintentar, onSubir, onV
       {/* Un fallo se dice siempre. Sin nada que enseñar ocupa el carril; con recomendaciones de una carga anterior,
           es un aviso discreto encima y la lista se queda (puede estar desactualizada). */}
       {error && (peticiones.length === 0 && otros === 0 ? (
-        <ErrorState title="No se pudo cargar" message={error} onRetry={onReintentar} />
+        <ErrorState title={t('No se pudo cargar')} message={error} onRetry={onReintentar} />
       ) : (
         <div className="panel-aviso-carga" role="status">
           <span>{error}</span>
-          {onReintentar && <button type="button" className="btn btn-secondary btn-sm" onClick={onReintentar}>Reintentar</button>}
+          {onReintentar && <button type="button" className="btn btn-secondary btn-sm" onClick={onReintentar}>{t('Reintentar')}</button>}
         </div>
       ))}
       {peticiones.length === 0 ? (
@@ -152,8 +153,8 @@ export function CarrilListo({ recomendaciones, error, onReintentar, onSubir, onV
         !error && (
           <EmptyState
             icon={<IconoEstrella />}
-            title="Ninguna petición lista"
-            body="Cuando una petición de eMuwarez coincida con algo de tu biblioteca, aparecerá aquí con lo que paga."
+            title={t('Ninguna petición lista')}
+            body={t('Cuando una petición de eMuwarez coincida con algo de tu biblioteca, aparecerá aquí con lo que paga.')}
           />
         )
       ) : (
@@ -162,48 +163,48 @@ export function CarrilListo({ recomendaciones, error, onReintentar, onSubir, onV
           {peticiones.map((item, i) => (
             <Fila key={item.rec_request_id ?? item.id} item={item} onVerFicha={onVerFicha} seleccion={seleccion}
               verPeticion={item.rec_request_id != null ? () => onVerPeticion(item) : undefined}
-              accion={<button type="button" className={`btn ${i === 0 ? 'btn-primary' : 'btn-secondary'} btn-sm`} onClick={() => onSubir(item)}>Subir</button>} />
+              accion={<button type="button" className={`btn ${i === 0 ? 'btn-primary' : 'btn-secondary'} btn-sm`} onClick={() => onSubir(item)}>{t('Subir')}</button>} />
           ))}
         </ul>
       )}
       {/* Con una o dos peticiones el carril encoge al contenido: esta línea dice que no es que falte algo por cargar. */}
       {peticiones.length > 0 && peticiones.length < 3 && (
-        <p className="panel-carril-nada-mas">Nada más listo por ahora</p>
+        <p className="panel-carril-nada-mas">{t('Nada más listo por ahora')}</p>
       )}
 
       {otros > 0 && (
         <details className="panel-mas">
-          <summary>Otras ideas (sin petición)</summary>
+          <summary>{t('Otras ideas (sin petición)')}</summary>
           {unicos.length > 0 && (
             <>
-              <div className="upload-panel-group">Contenido único que puedes subir</div>
+              <div className="upload-panel-group">{t('Contenido único que puedes subir')}</div>
               <ul className="panel-lista">
                 {unicos.map(item => (
                   <Fila key={item.id} item={item} onVerFicha={onVerFicha} seleccion={seleccion}
-                    accion={<button type="button" className="btn btn-secondary btn-sm" onClick={() => onSubirUnico(item)}>Subir</button>} />
+                    accion={<button type="button" className="btn btn-secondary btn-sm" onClick={() => onSubirUnico(item)}>{t('Subir')}</button>} />
                 ))}
               </ul>
             </>
           )}
           {mejoras.length > 0 && (
             <>
-              <div className="upload-panel-group">Mejoras posibles: ya está en eMuwarez, pero tu copia aporta</div>
+              <div className="upload-panel-group">{t('Mejoras posibles: ya está en eMuwarez, pero tu copia aporta')}</div>
               <ul className="panel-lista">
                 {mejoras.map(item => (
                   <Fila key={item.id} item={item} onVerFicha={onVerFicha} seleccion={seleccion}
-                    accion={<button type="button" className="btn btn-secondary btn-sm" onClick={() => onSubirUnico(item)}>Subir</button>} />
+                    accion={<button type="button" className="btn btn-secondary btn-sm" onClick={() => onSubirUnico(item)}>{t('Subir')}</button>} />
                 ))}
               </ul>
             </>
           )}
           {faltantes.length > 0 && (
             <>
-              <div className="upload-panel-group">Faltantes que podrías pedir a eMuwarez</div>
+              <div className="upload-panel-group">{t('Faltantes que podrías pedir a eMuwarez')}</div>
               <ul className="panel-lista">
                 {faltantes.map(item => (
-                  <Fila key={`${item.id}-${item.season_number ?? ''}`} item={item} extra={item.missing_count ? `faltan ${item.missing_count}` : undefined}
+                  <Fila key={`${item.id}-${item.season_number ?? ''}`} item={item} extra={item.missing_count ? t('faltan {n}', { n: item.missing_count }) : undefined}
                     onVerFicha={onVerFicha}
-                    accion={<button type="button" className="btn btn-secondary btn-sm" onClick={() => onPedir(item)}>Pedir</button>} />
+                    accion={<button type="button" className="btn btn-secondary btn-sm" onClick={() => onPedir(item)}>{t('Pedir')}</button>} />
                 ))}
               </ul>
             </>

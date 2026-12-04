@@ -1,5 +1,6 @@
 import type { LibraryItemResponse } from '../types/api'
 import { formatItemType } from '../utils/format'
+import { t } from '../i18n'
 import { GruposDeRelease, gruposDeRelease } from './GruposDeRelease'
 
 /** Lo que dice la línea bajo el título, en orden: lo que ninguna columna filtra (tipo, códec e idiomas del audio). */
@@ -12,7 +13,7 @@ export function GrupoDeLaFila({ item }: { item: LibraryItemResponse }) {
   const grupos = gruposDeRelease(item)
   return grupos.length > 0
     ? <GruposDeRelease grupos={grupos} junto plano />
-    : <span className="bib-rg-ninguno">sin grupo</span>
+    : <span className="bib-rg-ninguno">{t('sin grupo')}</span>
 }
 
 /** Una línea bajo el título con lo que no se filtra. */

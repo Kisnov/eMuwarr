@@ -143,6 +143,7 @@ class SettingsResponse(BaseModel):
     remux_no_reflink_copies: bool = False
     recent_activity_limit: int = AJUSTES["recent_activity_limit"].defecto
     upload_max_concurrent: int = AJUSTES["upload_max_concurrent"].defecto
+    ui_language: str = AJUSTES["ui_language"].defecto
     # Remote path mappings: [{"from": "/data/media", "to": "/mnt/emu-media"}]
     path_mappings: list[dict] = []
 
@@ -207,6 +208,7 @@ class SettingsUpdateRequest(BaseModel):
     remux_no_reflink_copies: Optional[bool] = None
     recent_activity_limit: Optional[int] = None
     upload_max_concurrent: Optional[int] = None
+    ui_language: Optional[str] = None
     path_mappings: Optional[list[dict]] = None
 
     @field_validator("qbit_url", "qbit_qui_proxy_url")

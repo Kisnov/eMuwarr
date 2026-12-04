@@ -20,7 +20,8 @@ reviews:
   path_instructions:
     - path: "**/*"
       instructions: |
-        - Textos de la interfaz y títulos de PR en castellano (los usuarios hablan castellano). El código nuevo, sus
+        - Textos de la interfaz y títulos de PR en castellano (los usuarios hablan castellano); la interfaz tiene además
+          traducción al inglés (frontend/src/i18n). El código nuevo, sus
           comentarios y los commits van en inglés; no pidas traducir lo que ya está en castellano (se renombra por
           áreas, en PR aparte). Comentarios de una línea.
         - Un solo proceso de uvicorn: el bus de eventos (services/events.py) vive en memoria. `events.publish` se
@@ -73,7 +74,8 @@ reviews:
         LAT); no se duplica la lógica.
     - path: "frontend/src/**"
       instructions: |
-        Textos de la interfaz en castellano. Nada de `setInterval` nuevos (el servidor avisa por /api/eventos; lo vigila
+        Textos de la interfaz en castellano, siempre con `t()`/`tj()` de src/i18n y su entrada en inglés en
+        src/i18n/en/<área>.ts (la clave es el texto en castellano). Nada de `setInterval` nuevos (el servidor avisa por /api/eventos; lo vigila
         test_no_han_aparecido_sondeos_nuevos). Diálogos con components/Modal.tsx. Colores y tamaños con los tokens y
         clases existentes, no estilos en línea nuevos. Las copias de constantes del backend deben coincidir
         (test_copias_frontend.py).
