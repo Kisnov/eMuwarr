@@ -19,6 +19,7 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+from ..i18n import N_, t
 from ..models import LocalStatus
 from .compatibility import (
     classify_request_match,
@@ -58,17 +59,17 @@ def _compute_upload_readiness_score(lib: dict) -> tuple[float, list[str]]:
     local_status = lib.get("local_status") or ""
     if local_status == "Disponible":
         score += 20
-        reasons.append("disponible")
+        reasons.append(t("disponible"))
 
     file_exists = lib.get("file_exists")
     if file_exists is True or file_exists == 1:
         score += 20
-        reasons.append("archivo en disco")
+        reasons.append(t("archivo en disco"))
 
     queue_status = lib.get("arr_queue_status") or ""
     if queue_status not in ("import_error",):
         score += 15
-        reasons.append("sin bloqueo de cola")
+        reasons.append(t("sin bloqueo de cola"))
 
     history_status = lib.get("arr_history_status") or ""
     history_event = lib.get("arr_history_event_type") or ""
@@ -76,17 +77,17 @@ def _compute_upload_readiness_score(lib: dict) -> tuple[float, list[str]]:
     has_history_error = history_status == "error" or "Fail" in history_event or bool(history_error)
     if not has_history_error:
         score += 15
-        reasons.append("sin error historial")
+        reasons.append(t("sin error historial"))
 
     nomenclature = lib.get("nomenclature_status") or ""
     prepared_path = lib.get("prepared_path")
     if nomenclature in ("Correcta", "correct") or prepared_path:
         score += 15
-        reasons.append("nomenclatura ok")
+        reasons.append(t("nomenclatura ok"))
 
     if prepared_path:
         score += 15
-        reasons.append("preflight listo")
+        reasons.append(t("preflight listo"))
 
     return round(min(100.0, score), 1), reasons
 
@@ -119,13 +120,13 @@ _STATUS_RANK: dict[str, int] = {
 }
 
 # Por qué una petición que no está abierta para ti no es «lista para subir». La reclamada por ti no está aquí:
-# esa sí se puede subir. Si no se sabe quién la reclamó, se trata como de otro. `{}` es el tracker de la petición.
+# esa sí se puede subir. Si no se sabe quién la reclamó, se trata como de otro. `{tracker}` es el tracker de la petición.
 _ESTADO_EMU_BLOQUEA = {
-    ("Reclamado", "otro"): ("claimed", "petición reclamada por otro usuario en {}"),
+    ("Reclamado", "otro"): ("claimed", N_("petición reclamada por otro usuario en {tracker}")),
     ("Reclamado", "desconocido"): (
-        "claimed_unknown", "petición reclamada en {}; no se sabe por quién y se trata como de otro"),
-    ("Pendiente", None): ("pending_approval", "petición pendiente de aprobación en {}"),
-    ("Llena", None): ("filled", "petición ya llena en {}"),
+        "claimed_unknown", N_("petición reclamada en {tracker}; no se sabe por quién y se trata como de otro")),
+    ("Pendiente", None): ("pending_approval", N_("petición pendiente de aprobación en {tracker}")),
+    ("Llena", None): ("filled", N_("petición ya llena en {tracker}")),
 }
 
 
@@ -150,7 +151,7 @@ def _evaluate_readiness(
         return {
             "status": "no_local_match",
             "action": "review_arr",
-            "blockers": ["sin candidato local"],
+            "blockers": [t("sin candidato local")],
             "reasons": reasons,
         }
 
@@ -177,15 +178,15 @@ def _evaluate_readiness(
     if estado:
         quien = reclamada_por(req, mi_usuario) if estado == "Reclamado" else None
         status, motivo = _ESTADO_EMU_BLOQUEA[(estado, quien)]
-        return {"status": status, "action": "none", "blockers": [motivo.format(tracker)], "reasons": reasons}
+        return {"status": status, "action": "none", "blockers": [t(motivo, tracker=tracker)], "reasons": reasons}
     if reclamada_por(req, mi_usuario) == "ti":
-        reasons.append("petición reclamada por ti")
+        reasons.append(t("petición reclamada por ti"))
 
     # Ya está en el tracker y tu copia no aporta nada (ni resolución, ni fuente, ni idioma): sería un duplicado.
     # Pero una petición está abierta porque falta SU variante: si el tracker no la tiene, no es un duplicado.
     if (lib.get("emu_in_catalog") == 1 and not json.loads(lib.get("emu_aportes") or "[]")
             and variante_en_emuwarez):
-        blockers.append(f"ya existe en {tracker}")
+        blockers.append(t("ya existe en {tracker}", tracker=tracker))
         return {"status": "already_exists", "action": "ignore_already_exists", "blockers": blockers, "reasons": reasons}
 
     # Queue states
@@ -194,27 +195,27 @@ def _evaluate_readiness(
     if queue_status == "queued":
         return {"status": "downloading", "action": "wait_download", "blockers": [], "reasons": reasons}
     if queue_status == "pending_import":
-        blockers.append("pendiente de importación ARR")
+        blockers.append(t("pendiente de importación ARR"))
         return {"status": "pending_import", "action": "review_arr", "blockers": blockers, "reasons": reasons}
     if queue_status == "import_error":
-        blockers.append("error de importación ARR")
+        blockers.append(t("error de importación ARR"))
         return {"status": "import_error", "action": "review_arr", "blockers": blockers, "reasons": reasons}
 
     # File missing
     if local_status == "Disponible" and (file_exists is False or file_exists == 0):
-        blockers.append("archivo no encontrado en disco")
+        blockers.append(t("archivo no encontrado en disco"))
         return {"status": "file_missing", "action": "verify_file", "blockers": blockers, "reasons": reasons}
 
     # History error + not available
     if has_history_error and local_status != "Disponible":
-        blockers.append(f"error historial ARR: {history_error or history_event}")
+        blockers.append(t("error historial ARR: {error}", error=history_error or history_event))
         return {"status": "import_error", "action": "review_arr", "blockers": blockers, "reasons": reasons}
 
     # Partially available (some but not all children present, series/season
     # rollup only) — distinct from a true no-match: a real local candidate
     # exists, it's just incomplete.
     if local_status == LocalStatus.PARTIAL.value:
-        blockers.append("serie/temporada parcialmente disponible")
+        blockers.append(t("serie/temporada parcialmente disponible"))
         return {"status": "partially_available", "action": "review_arr", "blockers": blockers, "reasons": reasons}
 
     # Not locally available
@@ -223,20 +224,20 @@ def _evaluate_readiness(
 
     # Available from here — file must exist or be unverified
     if file_exists is False or file_exists == 0:
-        blockers.append("archivo no encontrado en disco")
+        blockers.append(t("archivo no encontrado en disco"))
         return {"status": "file_missing", "action": "verify_file", "blockers": blockers, "reasons": reasons}
 
     # La copia tiene que cumplir lo pedido (igual o mejor): una de 1080p WEB-DL no atiende un 2160p Remux.
     if cls and (cls["resolution_match"] is False or cls["source_match"] is False):
-        faltan = [n for n, ok in (("resolución", cls["resolution_match"]), ("fuente", cls["source_match"])) if ok is False]
-        blockers.append(f"la copia no cumple lo pedido ({', '.join(faltan)})")
+        faltan = [n for n, ok in ((t("resolución"), cls["resolution_match"]), (t("fuente"), cls["source_match"])) if ok is False]
+        blockers.append(t("la copia no cumple lo pedido ({faltan})", faltan=", ".join(faltan)))
         return {"status": "spec_mismatch", "action": "review_arr", "blockers": blockers, "reasons": reasons}
 
     # eMuwarez es un tracker español: solo admite contenido con castellano, en el audio o, si no, en los subtítulos
     # (la misma regla que la comprobación «Tiene castellano» de la subida y las cifras de la biblioteca). Solo bloquea
     # lo confirmado sin castellano en ninguno de los dos; si aún no se ha leído, lo decide la comprobación previa.
     if lib.get("has_spanish_ok") == 0:
-        blockers.append(lib.get("motivo_idioma") or "sin castellano: ni el audio ni los subtítulos están en castellano")
+        blockers.append(lib.get("motivo_idioma") or t("sin castellano: ni el audio ni los subtítulos están en castellano"))
         return {"status": "no_castellano", "action": "review_arr", "blockers": blockers, "reasons": reasons}
 
     # Nomenclature
@@ -405,7 +406,7 @@ def evaluate_request_readiness(
         "SELECT * FROM request_items WHERE id = ?", (request_item_id,)
     ).fetchone()
     if not req_row:
-        return {"ok": False, "error": f"Request {request_item_id} no encontrada"}
+        return {"ok": False, "error": t("Petición {id} no encontrada", id=request_item_id)}
     req = dict(req_row)
 
     candidates = build_request_candidates(request_item_id, conn, library)
@@ -427,8 +428,8 @@ def evaluate_request_readiness(
         action = "review_arr"
         compat_score = 0.0
         readiness_score = 0.0
-        blockers = ["sin candidato local"]
-        reasons = ["sin candidato local en biblioteca"]
+        blockers = [t("sin candidato local")]
+        reasons = [t("sin candidato local en biblioteca")]
 
     candidate_summary = [
         {

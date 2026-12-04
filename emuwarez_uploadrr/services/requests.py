@@ -226,7 +226,7 @@ def _set_progress(**kw) -> None:
 def _sincronizar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
     """Una sincronización, con su progreso y sus avisos: es el único sitio donde corre, la arranque quien la
     arranque (el botón, la tarea programada o el CLI)."""
-    _set_progress(active=True, done=False, phase="Iniciando…", page=0, total_pages=None, imported=0, message="",
+    _set_progress(active=True, done=False, phase=t("Iniciando…"), page=0, total_pages=None, imported=0, message="",
                   error=None, error_otros=None)
     publish(EVENT_SYNC_STARTED, {"que": "peticiones"})
     try:
@@ -234,7 +234,7 @@ def _sincronizar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
         _set_progress(message=resumen_de_sincronizacion(result), imported=int(result.get("imported", 0)))
         return result
     except Exception as exc:  # noqa: BLE001 — se enseña en la barra y se vuelve a lanzar
-        _set_progress(error=texto_de_error(exc), phase="Error")
+        _set_progress(error=texto_de_error(exc), phase=t("Error"))
         raise
     finally:
         _set_progress(active=False, done=True)
@@ -242,8 +242,9 @@ def _sincronizar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
 
 
 def resumen_de_sincronizacion(result: dict) -> str:
-    texto = f"{result.get('imported', 0)} peticiones importadas, {result.get('matched', 0)} cruces actualizados."
-    return texto + (f" {result['removed']} retiradas." if result.get("removed") else "")
+    texto = t("{imported} peticiones importadas, {matched} cruces actualizados.",
+              imported=result.get("imported", 0), matched=result.get("matched", 0))
+    return texto + (t(" {n} retiradas.", n=result["removed"]) if result.get("removed") else "")
 
 
 def start_requests_sync_background(force: bool = False) -> dict:
@@ -282,9 +283,9 @@ def start_requests_sync_background(force: bool = False) -> dict:
         if motivo:
             return {"status": "busy", "message": motivo}
         if not _resolve_emu_api_key(conn):
-            raise IntegrationError("No hay API key de eMuwarez configurada")
+            raise IntegrationError(t("No hay API key de eMuwarez configurada"))
         # Activa antes de que el hilo arranque: la interfaz la sigue desde que esta respuesta llega.
-        _set_progress(active=True, done=False, phase="Iniciando…", page=0, total_pages=None, imported=0, message="",
+        _set_progress(active=True, done=False, phase=t("Iniciando…"), page=0, total_pages=None, imported=0, message="",
                       error=None, error_otros=None)
         try:
             threading.Thread(target=_run, daemon=True).start()
@@ -304,7 +305,7 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
     api_key = _resolve_emu_api_key(conn)
     if not api_key:
         finish_task(conn, task_id, TaskStatus.FAILED.value, t("No hay API key de eMuwarez configurada"))
-        raise IntegrationError("No hay API key de eMuwarez configurada")
+        raise IntegrationError(t("No hay API key de eMuwarez configurada"))
 
     # Record the throttle at START (not at the end), so a slow fetch or a page
     # refresh mid-sync can't relaunch it. Restored if the sync fails, so a
@@ -354,17 +355,17 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
         _set_progress(error_otros="; ".join(fallos) or None)
         set_state(conn, SYNC_STATE_KEY, _utcnow().isoformat())
         conn.commit()
-        _set_progress(phase="Cruzando con tu biblioteca…")
+        _set_progress(phase=t("Cruzando con tu biblioteca…"))
         with _CRUZANDO:
             matched, compatibles_nuevas = _cruzar_todas(conn)
             # La preparación no se calcula sola: sin esto el detalle de cada petición nueva daba 404.
-            _set_progress(phase="Calculando qué está listo para subir…")
+            _set_progress(phase=t("Calculando qué está listo para subir…"))
             sin_preparar = _preparar_peticiones(conn)
         _notify_new_compatible_matches(conn, compatibles_nuevas)
         if sin_preparar is not None:
             _avisar_peticiones_nuevas_listas(conn)
         # Igual que la preparación: unos pósters que no llegan no tumban la sincronización.
-        _set_progress(phase="Trayendo los pósters…")
+        _set_progress(phase=t("Trayendo los pósters…"))
         try:
             rellenar_posters(conn)
         except Exception:
@@ -405,14 +406,14 @@ def _leer_peticiones_de(conn: sqlite3.Connection, tracker: Tracker, api_key: str
     # Sin un recorrido previo completo (la primera vez, o tras uno cortado) todo lo que llega ya estaba ahí: no se avisa.
     conocidas = ({r[0] for r in conn.execute("SELECT emu_id FROM request_items WHERE tracker = ?", (tracker.id,))}
                  if get_state(conn, emu_catalog._clave(SYNC_COMPLETA_KEY, tracker)) == "1" else None)
-    _set_progress(phase="Descargando peticiones…" if tracker is EMU else f"Descargando peticiones de {nombre}…",
+    _set_progress(phase=t("Descargando peticiones…") if tracker is EMU else t("Descargando peticiones de {nombre}…", nombre=nombre),
                   page=0, total_pages=None)
     url = tracker.url
     raw_items, total = emu.emu_fetch_all_pages(
         api_key, url, progress=lambda pagina, ultima, filas: _set_progress(page=pagina, total_pages=ultima, imported=filas),
         tracker=tracker.uploadrr, nombre=nombre)
     items = emu.normalize_requests(raw_items, tracker.uploadrr, url)
-    _set_progress(phase="Guardando peticiones…", imported=len(items))
+    _set_progress(phase=t("Guardando peticiones…"), imported=len(items))
     sync_at = _utcnow().isoformat()
     for item in items:
         upsert_request(conn, item, seen_at=sync_at, commit=False, tracker=tracker)
@@ -475,10 +476,11 @@ def _avisar_peticiones_nuevas_listas(conn: sqlite3.Connection) -> None:
         primeros = ", ".join(f"«{t.replace('@', '@' + chr(0x200b))}»" + (f" ({otro})" if otro else "")
                              for t, otro in titulos[:_MAX_TITULOS_EN_EL_AVISO])
         resto = len(titulos) - _MAX_TITULOS_EN_EL_AVISO
-        cuerpo = (f"Hay una petición nueva que ya puedes rellenar: {primeros}." if len(titulos) == 1 else
-                  f"Hay {len(titulos)} peticiones nuevas que ya puedes rellenar: {primeros}"
-                  + (f" y {resto} más." if resto > 0 else "."))
-        emit(conn, "request_new_ready", "Peticiones nuevas listas para subir", cuerpo, link="/requests", level="info")
+        cuerpo = (t("Hay una petición nueva que ya puedes rellenar: {primeros}.", primeros=primeros)
+                  if len(titulos) == 1 else
+                  t("Hay {n} peticiones nuevas que ya puedes rellenar: {primeros}", n=len(titulos), primeros=primeros)
+                  + (t(" y {resto} más.", resto=resto) if resto > 0 else "."))
+        emit(conn, "request_new_ready", t("Peticiones nuevas listas para subir"), cuerpo, link="/requests", level="info")
     except Exception:
         conn.rollback()
         logging.getLogger("emuwarez.notifications").exception(
@@ -598,8 +600,8 @@ def _pack_blocked_reason(conn: sqlite3.Connection, matched_item: dict, req: dict
             season["has_spanish_ok"] = 1
     if season.get("has_spanish_ok") == 1:
         return None
-    return ("La temporada no puede subirse como pack: algún capítulo no tiene castellano. "
-            "Sus capítulos sí se pueden subir uno a uno.")
+    return t("La temporada no puede subirse como pack: algún capítulo no tiene castellano. "
+             "Sus capítulos sí se pueden subir uno a uno.")
 
 
 def _scoped_library_id(conn: sqlite3.Connection, matched_item: dict, req: dict) -> int:
@@ -893,8 +895,8 @@ def _notify_new_compatible_matches(conn: sqlite3.Connection, new_ids: set[int]) 
         if len(new_ids) > _MAX_AVISOS_SUELTOS:
             emit(
                 conn, "request_match_found",
-                "Contenido compatible",
-                f"Tienes contenido compatible con {len(new_ids)} peticiones.",
+                t("Contenido compatible"),
+                t("Tienes contenido compatible con {n} peticiones.", n=len(new_ids)),
                 link="/requests",
                 level="info",
             )
@@ -904,7 +906,7 @@ def _notify_new_compatible_matches(conn: sqlite3.Connection, new_ids: set[int]) 
                 "SELECT title, url, tracker, req_scope, req_season, req_episode"
                 " FROM request_items WHERE id = ?", (rid,)
             ).fetchone()
-            title = (row["title"] if row else None) or f"Petición #{rid}"
+            title = (row["title"] if row else None) or t("Petición #{rid}", rid=rid)
             otro = _otro_tracker(row["tracker"]) if row else ""
             # request_items has neither a poster of its own nor a title that
             # says WHICH season or episode was asked for — both come from the
@@ -930,8 +932,9 @@ def _notify_new_compatible_matches(conn: sqlite3.Connection, new_ids: set[int]) 
                 ) or title
             emit(
                 conn, "request_match_found",
-                "Contenido compatible",
-                f"Tienes contenido compatible con esta petición{f' de {otro}' if otro else ''}.",
+                t("Contenido compatible"),
+                (t("Tienes contenido compatible con esta petición de {otro}.", otro=otro) if otro
+                 else t("Tienes contenido compatible con esta petición.")),
                 link=(row["url"] if row and row["url"] else "/requests"),
                 level="info",
                 entity_type="request_item",
