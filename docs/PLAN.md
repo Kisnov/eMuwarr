@@ -169,10 +169,6 @@ descripción y el cliente.
     ([Groups](https://wiki.nekobt.to/info/groups/)).
   - **Encaje con eMuwarr:** peor que los UNIT3D: solo la parte de anime de la biblioteca, una nomenclatura propia, un
     .torrent público aparte y campos que eMuwarr hoy no conoce (nivel de subtítulos, MTL/OTL, grupos con roles).
-- **Esperando permiso:** Torrentland (torrentland.li): su API es solo para staff y uploaders (con el rango), y Gabriel aún
-  no lo tiene; con él iría por API como N.O.B.S y Milnueve. Rellenar su formulario desde el navegador está permitido (no
-  toca la API), pero se descarta: frágil y distinto del resto. HDZero (hdzero.org, permiso improbable). Los dos son UNIT3D
-  (`/api/torrents/filter` anónimo → 401 JSON, comprobado el 18/11).
 - **Por decidir:** si la app cambia de nombre (hoy «eMuwarr» es de eMuwarez).
 - **Por probar en el NAS:** «Subir también a…» de una subida cuyo `tmp/<nombre>` ya se borró reutiliza las capturas
   alojadas (el registro dice «Capturas: se pasan a Uploadrr…» y la descripción en el tracker lleva las mismas URL),
@@ -221,11 +217,6 @@ tanda van de tres en tres. Queda:
 - La tabla de una tanda con el Source y el Tag editables en cada fila, si hace falta: hoy se edita la temporada
   elegida y «Usar este Source y Tag en todas» lleva lo suyo a las demás.
 
-## Por hacer: Tag y título por tracker (decidido el 27/11)
-
-- El título depende del tracker: en eMuwarez, si el archivo no tiene grupo de release, lleva el Tag de Ajustes; en
-  los demás trackers va sin Tag. Los ficheros, que se comparten entre trackers, sin Tag (no rompe el cross-seed).
-
 ## Por probar en el NAS (`:multitracker`)
 
 - La carpeta manual: escanear una carpeta real con WEB-DL de películas y de series, identificar en TMDb (una a
@@ -257,6 +248,7 @@ Todo lo de interfaz se ha comprobado en Chromium (con emulación táctil), no en
 
 ## Descartado (para no volver a proponerlo)
 
+- Torrentland y HDZero: sin permiso para usar su API, ni se espera.
 - Una etiqueta de qBittorrent por tracker: qBittorrent ya filtra por tracker (el dominio del anuncio), y con la
   etiqueta general basta.
 - Que el filtro «Petición» de Biblioteca cuente la petición heredada: una serie pedida entera se sube en season

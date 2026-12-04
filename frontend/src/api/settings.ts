@@ -29,6 +29,7 @@ export interface SettingsData {
   qbit_public_url: string | null
   source_engine_enabled: boolean
   emu_add_logo: boolean
+  upload_sin_grupo: boolean
   emu_per_episode_screens: boolean
   descripcion_plantilla: string | null
   remux_track_mode: ModoPistas
@@ -90,6 +91,7 @@ export interface SettingsUpdatePayload {
   qbit_public_url?: string
   source_engine_enabled?: boolean
   emu_add_logo?: boolean
+  upload_sin_grupo?: boolean
   emu_per_episode_screens?: boolean
   descripcion_plantilla?: string
   remux_track_mode?: ModoPistas

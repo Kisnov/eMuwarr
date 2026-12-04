@@ -62,6 +62,8 @@ export const settings: Record<string, string> = {
   'Grupos de subida': 'Upload groups',
   'El tag que va tras el último «-» en el nombre del torrent (tu grupo/usuario). El primero es el que sale por defecto al subir; los demás se eligen en el asistente. Marca «Personal release» o «Anónimo» en un grupo y sus subidas irán así a eMuwarez (y a los otros trackers que no tengan marcas propias); en el Resumen de cada subida se puede cambiar solo para ella.': 'The tag after the last “-” in the torrent name (your group/username). The first one is the default when uploading; the others are chosen in the upload wizard. Tick “Personal release” or “Anonymous” on a group and its uploads will go to eMuwarez that way (and to the other trackers that have no marks of their own); in each upload’s Summary it can be changed for that upload only.',
   'Grupos guardados': 'Saved groups',
+  'Subir sin grupo si el archivo no tiene release group': 'Upload without a group if the file has no release group',
+  'Cuando los archivos no traen un grupo de release, se suben sin tag en vez de con el primer grupo de la lista. Un tag elegido a mano en el asistente se respeta. Desactivado, se usa el grupo por defecto.': 'When files come without a release group, they are uploaded with no tag instead of the first group in the list. A tag chosen by hand in the wizard is respected. When off, the default group is used.',
   'Personal release': 'Personal release',
   'Anónimo': 'Anonymous',
   'por defecto': 'default',
