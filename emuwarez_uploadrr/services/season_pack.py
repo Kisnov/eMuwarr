@@ -38,7 +38,7 @@ from typing import Any, Optional
 
 from ..database import connect, row_to_dict
 from ..models import LocalStatus
-from . import fallos_pasajeros
+from . import transient_failures
 from .mkv_remux import opciones_de_idioma
 from .mkv_title import to_filesystem_name
 from .nomenclature import (
@@ -55,7 +55,7 @@ from .nomenclature import (
 _PLAN_LOCK = threading.Lock()
 _PLAN_PROGRESS: dict[int, dict] = {}
 
-from .eventos import EVENTO_PLAN_TEMPORADA, publicar
+from .events import EVENT_SEASON_PLAN, publish
 # Cuántas veces se ha pedido abandonar el plan de cada temporada (the user
 # closed the wizard). Building a plan runs build_nomenclature_proposal once per
 # episode, which is real work — without this the server kept churning through a
@@ -99,8 +99,8 @@ def _set_season_plan_progress(season_id: int, *, done: int, total: int, current_
     # "3/12 capítulos" con el título del que va, y agrupar se saltaría nombres.
     # Cada capítulo cuesta bastante (se le lee la pista de audio), así que la
     # frecuencia la marca el trabajo real, no un bucle.
-    publicar(EVENTO_PLAN_TEMPORADA,
-             {"season_id": season_id, "done": done, "total": total})
+    publish(EVENT_SEASON_PLAN,
+            {"season_id": season_id, "done": done, "total": total})
 
 
 def _get_season_row(season_id: int, conn) -> Optional[dict]:
@@ -761,7 +761,7 @@ def _decidir_proveedor_pack(episodios: list[dict], provider_override: str | None
 # (tamaño y fecha), las propuestas guardadas de los capítulos y los ajustes. Con otra huella se calcula de nuevo, así
 # que no hay que acordarse de invalidarlo al guardar un ajuste o editar una propuesta. Lo que la huella no ve (lo que
 # cambie en TMDb, si están mediainfo o mkvmerge) lo cubre la caducidad, y un plan calculado mientras TMDb o la
-# herramienta de Source fallaban no se guarda (services/fallos_pasajeros.py): pedirlo otra vez lo vuelve a intentar.
+# herramienta de Source fallaban no se guarda (services/transient_failures.py): pedirlo otra vez lo vuelve a intentar.
 _PLANES: OrderedDict[tuple, tuple[float, tuple, dict]] = OrderedDict()
 _PLANES_MAX = 256
 _PLANES_SEGUNDOS = 900
@@ -881,7 +881,7 @@ def build_season_pack_plan(
             plan = _plan_guardado(clave, huella)
             if plan is not None:
                 return plan
-            fallos = fallos_pasajeros.cuenta()
+            fallos = transient_failures.count()
             plan = _calcular_plan(
                 season_id, conn, turno, source_override=source_override, provider_override=provider_override,
                 tag_override=tag_override, title_override=title_override, idiomas_audio=idiomas_audio,
@@ -889,7 +889,7 @@ def build_season_pack_plan(
             if plan["status"] != "cancelled":
                 despues = _huella_del_plan(season_id, conn)
                 # Si algo ha cambiado mientras se calculaba, el plan puede mezclar lo de antes y lo de después.
-                if despues[0] == huella[0] and fallos_pasajeros.cuenta() == fallos:
+                if despues[0] == huella[0] and transient_failures.count() == fallos:
                     _guardar_plan(clave, despues, plan)
             return plan
         finally:

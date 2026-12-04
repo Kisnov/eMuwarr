@@ -205,8 +205,8 @@ def _carpeta_de_subidas_de_la_prueba(tmp_path, monkeypatch):
     """La carpeta de subidas de serie (/config/Uploadrr/uploads) no se puede crear en CI, y sin poder probar el enlace
     no se edita ningún original: cada prueba tiene la suya, en su temporal (las que la necesitan en otro sitio la
     cambian ellas)."""
-    from emuwarez_uploadrr.services import carpeta_subida
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", str(tmp_path / "uploads"))
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
 
 
 @pytest.fixture(autouse=True)

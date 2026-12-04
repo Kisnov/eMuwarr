@@ -22,7 +22,10 @@ function configSignature(v: {
   const campos: Record<string, unknown> = {
     tags: v.tags, gruposPR: v.gruposPR, gruposAnon: v.gruposAnon, providerOrder: v.providerOrder, region: v.region, emuUsername: v.emuUsername,
     ignoreSpecials: v.ignoreSpecials, sourceEngine: v.sourceEngine, addLogo: v.addLogo, capturasPorCapitulo: v.capturasPorCapitulo, plantillaDescripcion: v.plantillaDescripcion, modoDePistas: v.modoDePistas, sinCopiasReflink: v.sinCopiasReflink, sincronizarAlVolver: v.sincronizarAlVolver, recentLimit: v.recentLimit, uploadMaxConcurrent: v.uploadMaxConcurrent, qbitUrl: v.qbitUrl, qbitPublicUrl: v.qbitPublicUrl, qbitTag: v.qbitTag, qbitUser: v.qbitUser, imgEnabled: v.imgEnabled, allowedRoots: v.allowedRoots, marcasTrackers: v.marcasTrackers,
-    newKey: v.newKey ?? '', newEmuKey: v.newEmuKey ?? '', trackerKeys: onlySet(v.trackerKeys), clearTrackerKeys: onlySet(v.clearTrackerKeys), qbitPass: v.qbitPass ?? '', qbitQui: v.qbitQui ?? '', quitarQui: v.quitarQui ?? false, quitarQbitPass: v.quitarQbitPass ?? false,
+    newKey: v.newKey ?? '', newEmuKey: v.newEmuKey ?? '', qbitPass: v.qbitPass ?? '', qbitQui: v.qbitQui ?? '', quitarQui: v.quitarQui ?? false, quitarQbitPass: v.quitarQbitPass ?? false,
+    // One field per tracker key and per removal, so two keys typed count as two changes.
+    ...Object.fromEntries(Object.entries(onlySet(v.trackerKeys)).map(([id, k]) => [`trackerKey:${id}`, k])),
+    ...Object.fromEntries(Object.entries(onlySet(v.clearTrackerKeys)).map(([id, q]) => [`clearTrackerKey:${id}`, q])),
   }
   return Object.fromEntries(Object.entries(campos).map(([k, x]) => [k, JSON.stringify(x)]))
 }

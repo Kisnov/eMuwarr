@@ -16,7 +16,7 @@ ESTADO="/config/Uploadrr"
 mkdir -p "$ESTADO/data/cookies" "$ESTADO/tmp"
 # Donde se preparan los packs de temporada para subir: una carpeta con el
 # nombre del release y enlaces a los capítulos, para que el torrent se llame
-# como debe sin tocar la carpeta de Sonarr (services/carpeta_subida.py).
+# como debe sin tocar la carpeta de Sonarr (services/upload_folder.py).
 mkdir -p "$ESTADO/uploads"
 
 # Primera vez con este /config: el config.yaml sale del ejemplo de la imagen. Un

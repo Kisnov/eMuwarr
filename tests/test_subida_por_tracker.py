@@ -285,11 +285,11 @@ def test_si_la_espera_falla_la_subida_queda_fallida_sin_tocar_la_plaza(db_conn, 
 @pytest.fixture
 def pipeline(db_conn, tmp_path, monkeypatch, ficheros_de_mentira):
     """_run_queued_job de una película hasta el arranque de Uploadrr, que no se lanza."""
-    from emuwarez_uploadrr.services import carpeta_subida, nomenclature, upload_execution
+    from emuwarez_uploadrr.services import upload_folder, nomenclature, upload_execution
 
     subidas = tmp_path / "subidas"
     subidas.mkdir()
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", str(subidas))
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(subidas))
     monkeypatch.setattr(uq, "_check_generic_upload_preconditions", lambda *a, **k: True)
     monkeypatch.setattr(uq, "_populate_ready", lambda *a, **k: True)
     monkeypatch.setattr(uq, "_renombrar_si_esta_en_subidas", lambda _j, _i, origen, *a, **k: origen)
@@ -400,20 +400,20 @@ def test_la_misma_subida_al_mismo_tracker_sigue_bloqueada(db_conn, pipeline):
 # ---------------------------------------------------------------------------
 
 def test_los_pasos_dicen_a_que_tracker_se_sube():
-    from emuwarez_uploadrr.services.subida_pasos import pasos_de_subida
-    (subida,) = [p for p in pasos_de_subida("completed", "completed", None, None, "N.O.B.S") if p["clave"] == "subida"]
+    from emuwarez_uploadrr.services.upload_steps import steps_for_upload
+    (subida,) = [p for p in steps_for_upload("completed", "completed", None, None, "N.O.B.S") if p["clave"] == "subida"]
     assert subida["subpasos"][-1]["nombre"] == "Subida a N.O.B.S"
-    (subida,) = [p for p in pasos_de_subida("completed", "completed", None) if p["clave"] == "subida"]
+    (subida,) = [p for p in steps_for_upload("completed", "completed", None) if p["clave"] == "subida"]
     assert subida["subpasos"][-1]["nombre"] == "Subida a eMuwarez"
 
 
 def test_la_moderacion_de_una_subida_sale_de_la_lectura_de_su_tracker():
     from datetime import datetime, timedelta, timezone
 
-    from emuwarez_uploadrr.services.mis_torrents import pendiente_de_moderacion
+    from emuwarez_uploadrr.services.my_torrents import pending_moderation
     ayer = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
     lectura = (datetime.now(timezone.utc), frozenset())
     job = {"status": "completed", "result_torrent_id": "7", "finished_at": ayer, "anonimo": 0}
-    assert pendiente_de_moderacion({**job, "tracker": "emu"}, {"emu": lectura}) is True
-    assert pendiente_de_moderacion({**job, "tracker": "nobs"}, {"emu": lectura}) is False
-    assert pendiente_de_moderacion({**job, "tracker": "nobs"}, {"nobs": lectura}) is True
+    assert pending_moderation({**job, "tracker": "emu"}, {"emu": lectura}) is True
+    assert pending_moderation({**job, "tracker": "nobs"}, {"emu": lectura}) is False
+    assert pending_moderation({**job, "tracker": "nobs"}, {"nobs": lectura}) is True

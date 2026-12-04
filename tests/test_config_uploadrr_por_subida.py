@@ -18,9 +18,9 @@ from emuwarez_uploadrr.services.image_hosts import set_config
 from emuwarez_uploadrr.services.settings import set_setting
 from emuwarez_uploadrr.services.upload_execution import build_uploadrr_execution_command, get_upload_job
 from emuwarez_uploadrr.services.upload_execution import config as ue
-from emuwarez_uploadrr.services.uploadrr_eventos import admite_config, ruta_eventos
+from emuwarez_uploadrr.services.uploadrr_events import supports_config, events_path
 from emuwarez_uploadrr.web.app import _preparar_configs_de_uploadrr
-from tests.test_eventos_uploadrr import CONTRATO, _crear_job, _esperar, _lanzar, _poner_ajustes, _terminal
+from tests.test_uploadrr_events import CONTRATO, _crear_job, _esperar, _lanzar, _poner_ajustes, _terminal
 
 DORADOS = Path(__file__).parent / "fixtures" / "config_uploadrr_por_subida"
 
@@ -250,7 +250,7 @@ def _contrato_sin_config(carpeta: Path) -> None:
 def test_admite_config_solo_con_la_marca_del_contrato(tmp_path, contenido, admite):
     if contenido is not None:
         (tmp_path / "contrato_eventos.json").write_text(contenido, encoding="utf-8")
-    assert admite_config(tmp_path) is admite
+    assert supports_config(tmp_path) is admite
 
 
 def test_el_comando_lleva_config_solo_si_uploadrr_lo_admite(db_conn, tmp_path, fake_uploadrr_emu_dir,
@@ -288,7 +288,7 @@ def test_la_subida_lanza_con_su_config_y_lo_borra(db_conn, tmp_path, monkeypatch
     leido = json.loads(copia.read_text(encoding="utf-8"))
     if os.name != "nt":
         assert (leido["modo"], leido["modo_carpeta"]) == (0o600, 0o700)
-    assert not ue.ruta_config(jid).exists() and not ruta_eventos(jid).exists()
+    assert not ue.ruta_config(jid).exists() and not events_path(jid).exists()
     assert _bytes_de(fake_uploadrr_emu_dir) == usuario
     # Lo que leyó es lo que prepara preparar_config_de_la_subida con estos ajustes.
     esperado = tmp_path / "esperado.yaml"
