@@ -1,7 +1,7 @@
 """Lo guardado no se queda atrás de lo que hay: el cruce con las peticiones tras cada sincronización de biblioteca,
 qué petición se lleva una fila que casa con varias y un catálogo de eMuwarez sin torrents repetidos.
 
-Bloque 5 del análisis de la base de 2026-11-19 (INT-1, INT-2, INT-3). INT-4 está en test_mis_torrents.py e INT-5 en
+Bloque 5 del análisis de la base de 2026-11-19 (INT-1, INT-2, INT-3). INT-4 está en test_my_torrents.py e INT-5 en
 test_library_sync.py.
 """
 from __future__ import annotations

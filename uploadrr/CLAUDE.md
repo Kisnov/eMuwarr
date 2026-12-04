@@ -7,7 +7,8 @@ copies this folder to `/opt/Uploadrr` and runs it unattended as a subprocess:
 
 `python upload.py PATH -tk EMU -mt NAME -tmdb ID -ua -c movie -res RES` (series: `-c tv`, plus `-season SXX -episode EXX`)
 
-with stdin closed and `HOME=/` when the container has no user.
+with stdin closed and `HOME=/` when the container has no user. A tracker the app sets to Uploadrr's naming gets no
+`-mt`: the name is its class's `edit_name` (`Unit3d.upload`: `manual_name` > `edit_name` > `meta["name"]`).
 
 Only the EMU path matters. The other trackers (BLU, ACM, AITHER, PTP…) are inherited code: don't fix, review
 or report their errors unless they break an eMuwarez upload.

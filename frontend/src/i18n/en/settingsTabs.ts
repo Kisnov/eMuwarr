@@ -119,7 +119,7 @@ export const settingsTabs: Record<string, string> = {
   'cliente torrent seeding qui': 'client torrent seeding qui',
   'plataformas streaming source': 'platforms streaming source',
   'capturas screenshots clave api key imgbox imgbb ptpimg pixhost': 'screenshots captures key api imgbox imgbb ptpimg pixhost',
-  'nobs milnueve clave api key tracker': 'nobs milnueve key api tracker',
+  'clave api key tracker': 'key api tracker',
   'clave token': 'key token',
   'usuario contrasena password': 'user username password',
   'Subida|copia': 'Uploaded',

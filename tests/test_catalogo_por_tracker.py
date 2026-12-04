@@ -108,7 +108,7 @@ def _esperar_fin(plazo=5.0):
 
 @pytest.fixture
 def progreso_limpio(monkeypatch):
-    monkeypatch.setattr(ec, "publicar", lambda *a, **kw: None)
+    monkeypatch.setattr(ec, "publish", lambda *a, **kw: None)
     ec._set_progress(active=False, done=False, error=None, phase="")
     yield
     ec._set_progress(active=False, done=False, error=None, phase="")
@@ -154,3 +154,15 @@ def test_las_categorias_de_series_de_los_otros_trackers_son_de_series():
     """N.O.B.S llama «TV» a las series: un pack sin temporada en el nombre no es una película con el mismo tmdb."""
     fila = {"category": "TV", "name": "Chernobyl (2019) 1080p WEB-DL", "season_number": None}
     assert ec._is_series(fila) and not ec._is_series({**fila, "category": "Movies"})
+
+
+def test_series_categories_take_tokens_in_any_case(tmp_path, monkeypatch):
+    """Uploadrr upper-cases the tokens, so the app must not depend on their case either."""
+    import json
+    from emuwarez_uploadrr.integrations import emu
+    tabla = {"categories": [{"id": 2, "label": "Shows", "tokens": ["TV"]}, {"id": 3, "label": "Mixta", "tokens": ["TV_ANIME", "movie"]}],
+             "types": [], "resolutions": []}
+    (tmp_path / "X.json").write_text(json.dumps(tabla), encoding="utf-8")
+    monkeypatch.setattr(emu, "_ruta_ids", lambda t: tmp_path / f"{t}.json")
+    monkeypatch.delitem(emu._ETIQUETAS_OTROS, "X", raising=False)
+    assert emu.categorias_de_serie(["X"]) == {"Shows"}

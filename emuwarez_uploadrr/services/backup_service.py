@@ -230,7 +230,7 @@ def create_config_backup(
     # "backups": no meter copias dentro de copias.
     #
     # "Uploadrr/uploads": ahí viven los enlaces de lo que se está subiendo o
-    # sembrando (services/carpeta_subida.py). Con enlaces SIMBÓLICOS entrarían
+    # sembrando (services/upload_folder.py). Con enlaces SIMBÓLICOS entrarían
     # como enlaces rotos, inútiles; con enlaces DUROS —que es lo que se usa
     # cuando /config y los medios comparten sistema de ficheros— tar no los
     # distingue de un fichero normal y metería CADA PELÍCULA ENTERA en la copia

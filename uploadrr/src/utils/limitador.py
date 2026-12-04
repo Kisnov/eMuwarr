@@ -10,7 +10,7 @@ de cada (tracker, huella de la key) vive en `<dir>/<TRACKER>-<huella16>.json`, q
   cuenta como vacío.
 - Ventana deslizante. `subida` e `interactiva` pueden llenar la capacidad; `recorrido` (catálogo, peticiones) se
   queda en `capacidad - reserva`, así una subida no espera a un catálogo de 130 páginas.
-- Un tracker sin capacidad en CAPACIDAD no se limita.
+- Every tracker is limited: to DEFAULT_CAPACITY, or to its own entry in CAPACIDAD.
 
 Este fichero existe dos veces, idéntico: emuwarez_uploadrr/integrations/limitador_compartido.py (la app) y
 uploadrr/src/utils/limitador.py (Uploadrr, que no importa la app). Solo stdlib y Python 3.9.
@@ -32,9 +32,11 @@ except ImportError:  # Windows: no hay límite entre procesos
     fcntl = None  # type: ignore[assignment]
 
 VENTANA = 60.0
-# eMuwarez deja 30 por minuto; dos de margen para otras apps con la misma key. NOBS y Milnueve no publican el suyo:
-# el mismo que eMuwarez hasta que lo digan (pendiente de preguntar).
-CAPACIDAD = {"EMU": 28, "NOBS": 28, "MNV": 28}
+# eMuwarez allows 30 a minute; two spare for other apps with the same key. The other trackers don't publish theirs:
+# the same as eMuwarez until they say otherwise.
+DEFAULT_CAPACITY = 28
+# A tracker whose limit is not the default one, by its Uploadrr name.
+CAPACIDAD: dict = {}
 RESERVA = 8  # huecos que los recorridos largos no pueden usar
 ESPERA_429 = 60.0  # tras un 429 sin Retry-After: una ventana entera
 PENALIZACION_MAXIMA = 600.0  # un Retry-After mayor, o una pausa más lejana en el fichero, no se cree
@@ -66,6 +68,10 @@ def huella(clave: Optional[str]) -> str:
 
 def ruta(directorio: Path, tracker: str, clave: Optional[str]) -> Path:
     return Path(directorio) / f"{tracker}-{huella(clave)[:16]}.json"
+
+
+def capacity(tracker: str) -> int:
+    return CAPACIDAD.get(tracker, DEFAULT_CAPACITY)
 
 
 def limite(prioridad: str, capacidad: int, reserva: int = RESERVA) -> int:
@@ -152,9 +158,7 @@ def reservar(directorio: Path, tracker: str, clave: Optional[str], prioridad: st
              capacidad: Optional[int] = None, reserva: int = RESERVA, ventana: float = VENTANA,
              reloj: Callable[[], float] = time.time) -> float:
     """Apunta una petición si cabe y devuelve 0; si no, devuelve lo que falta sin apuntar nada. Lanza NoDisponible."""
-    capacidad = CAPACIDAD.get(tracker) if capacidad is None else capacidad
-    if capacidad is None:
-        return 0.0
+    capacidad = capacity(tracker) if capacidad is None else capacidad
     with _cerrojo(directorio, tracker, clave) as fd:
         ahora = reloj()
         marcas, penalizado_hasta = _leer_fd(fd, ahora, ventana)
@@ -169,8 +173,6 @@ def penalizar(directorio: Path, tracker: str, clave: Optional[str], segundos: fl
               ventana: float = VENTANA, reloj: Callable[[], float] = time.time) -> float:
     """Un 429: nadie usa esta key en este tracker hasta dentro de `segundos`. Devuelve hasta cuándo (epoch).
     Lanza NoDisponible."""
-    if tracker not in CAPACIDAD:
-        return 0.0
     with _cerrojo(directorio, tracker, clave) as fd:
         ahora = reloj()
         marcas, penalizado_hasta = _leer_fd(fd, ahora, ventana)
@@ -191,7 +193,7 @@ async def esperar(tracker: str, clave: Optional[str], prioridad: str = "subida",
     """Espera con asyncio.sleep a que haya hueco y apunta la petición; devuelve lo esperado. Sin directorio en el
     entorno no hace nada; si el fichero no sirve, deja pasar y avisa una vez por proceso."""
     directorio = directorio_por_entorno()
-    if directorio is None or tracker not in CAPACIDAD:
+    if directorio is None:
         return 0.0
     espera_maxima = ESPERA_MAXIMA_SUBIDA if espera_maxima is None else espera_maxima
     inicio = time.monotonic()

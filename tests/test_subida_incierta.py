@@ -16,10 +16,10 @@ from emuwarez_uploadrr.services.upload_execution import (
 )
 from emuwarez_uploadrr.services.upload_execution import ciclo_de_vida
 from emuwarez_uploadrr.services.upload_queue import reconcile_interrupted_jobs
-from emuwarez_uploadrr.services.uploadrr_eventos import EstadoEventos, ruta_eventos
-from tests.test_eventos_uploadrr import HASTA_EL_POST, _esperar, _lanzar, _mensajes, _terminal, db_conn, ev, fase  # noqa: F401
+from emuwarez_uploadrr.services.uploadrr_events import EventState, events_path
+from tests.test_uploadrr_events import HASTA_EL_POST, _esperar, _lanzar, _mensajes, _terminal, db_conn, ev, fase  # noqa: F401
 from tests.test_subida_por_tracker import _fila, _peli, _trabajo
-from tests.test_subir_tambien import sin_hilos  # noqa: F401 (fixture)
+from tests.test_also_upload import sin_hilos  # noqa: F401 (fixture)
 
 _FIXTURES_COMPARTIDAS = (db_conn, sin_hilos)
 
@@ -30,11 +30,11 @@ INCIERTO = "puede haberse subido"
 
 
 def test_los_eventos_abren_y_cierran_el_envio():
-    estado = EstadoEventos()
-    assert estado.aplicar({"ev": "fase", "clave": "envio", "estado": "empieza"}) == [("envio", True)]
-    assert estado.enviando
-    assert estado.aplicar({"ev": "fase", "clave": "envio", "estado": "hecha"}) == [("envio", False)]
-    assert not estado.enviando
+    estado = EventState()
+    assert estado.apply({"ev": "fase", "clave": "envio", "estado": "empieza"}) == [("envio", True)]
+    assert estado.sending
+    assert estado.apply({"ev": "fase", "clave": "envio", "estado": "hecha"}) == [("envio", False)]
+    assert not estado.sending
 
 
 # ---------------------------------------------------------------------------
@@ -132,10 +132,10 @@ def test_el_reintento_directo_tambien_pide_confirmacion(db_conn, tmp_path):
 
 
 def test_reintentar_las_fallidas_de_un_lote_salta_la_incierta(db_conn, tmp_path, sin_hilos):
-    from emuwarez_uploadrr.services import lotes
+    from emuwarez_uploadrr.services import batches
     jid = _trabajo(db_conn, _peli(db_conn, str(tmp_path / "a.mkv")), status="failed", stage="failed",
                    post_iniciado_at="2026-11-30T10:00:00+00:00", lote_id="0123456789ab")
-    r = lotes.reintentar_fallidas(db_conn, "0123456789ab")
+    r = batches.retry_failed(db_conn, "0123456789ab")
     assert r["reintentadas"] == 0 and r["saltadas"][0]["job_id"] == jid
 
 
@@ -199,8 +199,8 @@ def test_la_api_de_subir_distingue_la_incierta(client, auth_headers, db_conn, tm
 
 
 def test_un_lote_salta_la_incierta_solo_para_su_tracker(db_conn, tmp_path, sin_hilos, monkeypatch):
-    from emuwarez_uploadrr.services import lotes, upload_checks, uploadrr_contract
-    from tests.test_freno_de_lote import LISTO
+    from emuwarez_uploadrr.services import batches, upload_checks, uploadrr_contract
+    from tests.test_batch_brake import LISTO
     from tests.test_subida_por_tracker import _clave
     monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path)])
     monkeypatch.setattr(uq, "_season_upload_preconditions", lambda conn, *_tracker: [])
@@ -211,7 +211,7 @@ def test_un_lote_salta_la_incierta_solo_para_su_tracker(db_conn, tmp_path, sin_h
     incierta = _fila(db_conn, _incierta(db_conn, tmp_path))["library_item_id"]
     otra = _peli(db_conn, str(tmp_path / "b.mkv"))
 
-    r = lotes.encolar_lote(db_conn, [{"item_id": i, "checks": LISTO} for i in (incierta, otra)], ["emu", "nobs"])
+    r = batches.enqueue_batch(db_conn, [{"item_id": i, "checks": LISTO} for i in (incierta, otra)], ["emu", "nobs"])
 
     estados = {(x["item_id"], x["tracker"]): (x["status"], x["errors"]) for x in r["resultados"]}
     assert estados[(incierta, "emu")][0] == "blocked" and INCIERTO in estados[(incierta, "emu")][1][0]
@@ -220,15 +220,15 @@ def test_un_lote_salta_la_incierta_solo_para_su_tracker(db_conn, tmp_path, sin_h
 
 
 def test_un_lote_que_salta_la_incierta_no_le_cambia_el_nombre(db_conn, tmp_path, sin_hilos, monkeypatch):
-    from emuwarez_uploadrr.services import lotes, upload_checks, uploadrr_contract
-    from tests.test_freno_de_lote import LISTO
+    from emuwarez_uploadrr.services import batches, upload_checks, uploadrr_contract
+    from tests.test_batch_brake import LISTO
     monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path)])
     monkeypatch.setattr(uq, "_season_upload_preconditions", lambda conn, *_tracker: [])
     monkeypatch.setattr(upload_checks, "run_upload_checks", lambda conn, item_id, scope="all", **kw: LISTO)
     (tmp_path / "a.mkv").write_bytes(b"x")
     iid = _fila(db_conn, _incierta(db_conn, tmp_path))["library_item_id"]
 
-    r = lotes.encolar_lote(db_conn, [{"item_id": iid, "checks": LISTO, "campos": {"title": "Otro", "tag": "GRUPO"}}])
+    r = batches.enqueue_batch(db_conn, [{"item_id": iid, "checks": LISTO, "campos": {"title": "Otro", "tag": "GRUPO"}}])
 
     assert INCIERTO in r["resultados"][0]["errors"][0] and "antes de volver a subirlo" in r["resultados"][0]["errors"][0]
     assert db_conn.execute("SELECT COUNT(*) FROM nomenclature_proposals").fetchone()[0] == 0
@@ -240,7 +240,7 @@ def test_un_lote_que_salta_la_incierta_no_le_cambia_el_nombre(db_conn, tmp_path,
 
 def _cancelada(db_conn, jid):
     assert _esperar(lambda: get_upload_job(jid, conn=db_conn)["status"] == "cancelled"
-                    and not ruta_eventos(jid).exists())
+                    and not events_path(jid).exists())
     return get_upload_job(jid, conn=db_conn)
 
 
