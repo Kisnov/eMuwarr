@@ -1,7 +1,7 @@
 import { useSync, useSyncProgress } from '../context/SyncContext'
 import { ServiceIcon } from './ServiceIcon'
 import { useTooltip } from './Tooltip'
-import { locale } from '../i18n'
+import { locale, t } from '../i18n'
 
 // "1m 20s" / "45s" for the eMuwarez ETA.
 function fmtEta(s: number): string {
@@ -37,13 +37,13 @@ export function SyncProgressBanner() {
               error={libProgress.error}
               icon={(libProgress.instance_type === 'radarr' || libProgress.instance_type === 'sonarr')
                 ? <ServiceIcon type={libProgress.instance_type} size={13} /> : null}
-              label="Biblioteca"
+              label={t('Biblioteca')}
               detail={libProgress.error ?? [
                 libProgress.instance,
                 libProgress.total
                   ? `${libProgress.imported.toLocaleString(locale())}/${libProgress.total.toLocaleString(locale())}`
-                  : `${libProgress.imported.toLocaleString(locale())} elementos`,
-                libProgress.missing ? `${libProgress.missing.toLocaleString(locale())} no disponibles` : null,
+                  : t('{n} elementos', { n: libProgress.imported.toLocaleString(locale()) }),
+                libProgress.missing ? t('{n} no disponibles', { n: libProgress.missing.toLocaleString(locale()) }) : null,
               ].filter(Boolean).join('; ')}
               percent={!libProgress.error && libProgress.total ? Math.min(100, Math.round((libProgress.imported / libProgress.total) * 100)) : null}
               bar
@@ -57,14 +57,14 @@ export function SyncProgressBanner() {
               label="eMuwarez"
               detail={catalogProgress.error ?? [
                 catalogProgress.total_pages
-                  ? `pág. ${catalogProgress.page}/${catalogProgress.total_pages}`
+                  ? t('pág. {page}/{total}', { page: catalogProgress.page, total: catalogProgress.total_pages })
                   // Total pages isn't known yet (still waiting on page 1's own
                   // response) — the torrent count is real progress too, and
                   // showing it beats a bar that looks frozen with no text at all.
                   // Before even that (still on the pre-flight check, or between
                   // phases), fall back to the phase label itself — so the chip
                   // never shows literally nothing while something is happening.
-                  : catalogProgress.torrents ? `${catalogProgress.torrents} torrents` : catalogProgress.phase || null,
+                  : catalogProgress.torrents ? t('{n} torrents', { n: catalogProgress.torrents }) : catalogProgress.phase || null,
                 catalogProgress.eta_seconds != null ? `~${fmtEta(catalogProgress.eta_seconds)}` : null,
               ].filter(Boolean).join('; ')}
               percent={!catalogProgress.error && catalogProgress.total_pages
@@ -77,12 +77,12 @@ export function SyncProgressBanner() {
             <SyncChip
               error={null}
               icon={<ServiceIcon type="emu" size={13} />}
-              label="Peticiones"
+              label={t('Peticiones')}
               // Mientras baja las páginas, la página; después, lo que está haciendo (cruzar, preparar, pósters).
               detail={requestsProgress
                 ? (requestsProgress.phase.startsWith('Descargando') && requestsProgress.total_pages
-                  ? `pág. ${requestsProgress.page}/${requestsProgress.total_pages}` : requestsProgress.phase)
-                : 'Sincronizando…'}
+                  ? t('pág. {page}/{total}', { page: requestsProgress.page, total: requestsProgress.total_pages }) : requestsProgress.phase)
+                : t('Sincronizando…')}
               percent={requestsProgress?.total_pages
                 ? Math.min(100, Math.round((requestsProgress.page / requestsProgress.total_pages) * 100)) : 0}
               bar
