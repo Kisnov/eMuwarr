@@ -149,4 +149,6 @@ export const wizard: Record<string, string> = {
   'Capítulo {n}': 'Episode {n}',
   'Error cargando MediaInfo': 'Error loading MediaInfo',
   'Error calculando el remux': 'Error calculating the remux',
+  'Español': 'Spanish',
+  'Inglés': 'English',
 }

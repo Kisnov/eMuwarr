@@ -32,6 +32,9 @@ export const CHECK_STEP_PENDING_LABEL: Record<string, string> = {
 }
 
 // Where each nomenclature field comes from (shown in the "?" tooltips).
+// The backend labels the title options in Spanish; the interface names them by kind.
+export const TITLE_KIND_LABEL: Record<string, string> = { spanish: t('Español'), english: t('Inglés') }
+
 export const FIELD_INFO = {
   title: t('Viene de Radarr/Sonarr y se traduce al español con TMDb.'),
   year: t('Viene de Radarr/Sonarr. En una serie, el año en que empezó la temporada (lo pide eMuwarez), no el de la serie.'),

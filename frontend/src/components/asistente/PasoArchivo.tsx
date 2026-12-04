@@ -8,7 +8,7 @@ import { normalizarModo, renombra, tocaElFichero } from '../../utils/modoPistas'
 import { FitText } from '../FitText'
 import { IconoAviso } from '../Iconos'
 import { SourceComparisonModal } from '../SourceComparisonModal'
-import { FIELD_INFO, INTERNAL_TITLE_LABEL } from './constantes'
+import { FIELD_INFO, INTERNAL_TITLE_LABEL, TITLE_KIND_LABEL } from './constantes'
 import { Detectado } from './Detectado'
 import { ListaTanda } from './ListaTanda'
 import { MediaInfoTable } from './MediaInfoTable'
@@ -47,7 +47,7 @@ export function PasoArchivo({ a }: { a: Asistente }) {
                 disabled={titleOptions.length < 2}
               >
                 {titleOptions.map(o => (
-                  <option key={o.value} value={o.value}>{o.label}: {o.value}</option>
+                  <option key={o.value} value={o.value}>{TITLE_KIND_LABEL[o.kind] ?? o.label}: {o.value}</option>
                 ))}
               </select>
             ) : (

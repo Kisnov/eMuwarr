@@ -12,7 +12,7 @@ import { SourceComparisonModal } from '../SourceComparisonModal'
 import { EpisodePicker } from './Capitulos'
 import { Detectado } from './Detectado'
 import { ListaTanda } from './ListaTanda'
-import { FIELD_INFO, INTERNAL_TITLE_LABEL, labelStyle } from './constantes'
+import { FIELD_INFO, INTERNAL_TITLE_LABEL, TITLE_KIND_LABEL, labelStyle } from './constantes'
 import { MediaInfoTable } from './MediaInfoTable'
 import { AvisoSubidaExistente, BotonComparacionSource, CampoTag, DatosDerivados, FieldLabel, GeneratingHint, MarcoPaso, TableLoadingSpinner } from './piezas'
 import { Pestanas, type Pestana } from './Pestanas'
@@ -92,7 +92,7 @@ export function PasoTemporada({ a }: { a: Asistente }) {
               disabled={seasonTitleOptions.length < 2}
             >
               {seasonTitleOptions.map(o => (
-                <option key={o.value} value={o.value}>{o.label}: {o.value}</option>
+                <option key={o.value} value={o.value}>{TITLE_KIND_LABEL[o.kind] ?? o.label}: {o.value}</option>
               ))}
             </select>
           ) : (
