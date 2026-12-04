@@ -55,7 +55,7 @@ from .nomenclature import (
 _PLAN_LOCK = threading.Lock()
 _PLAN_PROGRESS: dict[int, dict] = {}
 
-from .eventos import EVENTO_PLAN_TEMPORADA, publicar
+from .events import EVENT_SEASON_PLAN, publish
 # Cuántas veces se ha pedido abandonar el plan de cada temporada (the user
 # closed the wizard). Building a plan runs build_nomenclature_proposal once per
 # episode, which is real work — without this the server kept churning through a
@@ -99,8 +99,8 @@ def _set_season_plan_progress(season_id: int, *, done: int, total: int, current_
     # "3/12 capítulos" con el título del que va, y agrupar se saltaría nombres.
     # Cada capítulo cuesta bastante (se le lee la pista de audio), así que la
     # frecuencia la marca el trabajo real, no un bucle.
-    publicar(EVENTO_PLAN_TEMPORADA,
-             {"season_id": season_id, "done": done, "total": total})
+    publish(EVENT_SEASON_PLAN,
+            {"season_id": season_id, "done": done, "total": total})
 
 
 def _get_season_row(season_id: int, conn) -> Optional[dict]:

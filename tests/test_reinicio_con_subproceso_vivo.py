@@ -1,7 +1,7 @@
 """Arrancar la app con subidas a medias cuando el Uploadrr del arranque anterior sigue vivo.
 
 Los subprocesos van en su propia sesión: si la app muere de golpe (kill -9, OOM) no caen con ella. Lo que ya cubren
-test_upload_queue / test_subida_por_pasos (un trabajo por estado activo, sin subproceso) no se repite aquí.
+test_upload_queue / test_upload_by_steps (un trabajo por estado activo, sin subproceso) no se repite aquí.
 """
 from __future__ import annotations
 

@@ -13,7 +13,7 @@ import pytest
 from emuwarez_uploadrr.database import connect, db_path, init_db, set_state
 from emuwarez_uploadrr.services import maintenance_service as mant
 from emuwarez_uploadrr.services import uploadrr_contract
-from emuwarez_uploadrr.services import uploadrr_eventos
+from emuwarez_uploadrr.services import uploadrr_events
 from emuwarez_uploadrr.services.settings import set_setting
 from emuwarez_uploadrr.services.source_engine.constants import ENGINE_VERSION
 from emuwarez_uploadrr.services.tasks import cerrar_tareas_interrumpidas
@@ -231,13 +231,13 @@ def test_al_arrancar_las_tareas_que_seguian_corriendo_quedan_como_fallidas(conn)
 
 
 def test_al_arrancar_se_borran_los_eventos_de_subidas_que_murieron(conn):
-    assert uploadrr_eventos.barrer_eventos() == 0  # no folder yet
+    assert uploadrr_events.sweep_event_files() == 0  # no folder yet
     carpeta = db_path().parent / "eventos_uploadrr"
     carpeta.mkdir()
     (carpeta / "12.jsonl").write_text("{}\n")
     (carpeta / "12-reenvio.jsonl").write_text("{}\n")
 
-    assert uploadrr_eventos.barrer_eventos() == 2
+    assert uploadrr_events.sweep_event_files() == 2
     assert list(carpeta.iterdir()) == []
 
 

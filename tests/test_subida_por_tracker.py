@@ -400,10 +400,10 @@ def test_la_misma_subida_al_mismo_tracker_sigue_bloqueada(db_conn, pipeline):
 # ---------------------------------------------------------------------------
 
 def test_los_pasos_dicen_a_que_tracker_se_sube():
-    from emuwarez_uploadrr.services.subida_pasos import pasos_de_subida
-    (subida,) = [p for p in pasos_de_subida("completed", "completed", None, None, "N.O.B.S") if p["clave"] == "subida"]
+    from emuwarez_uploadrr.services.upload_steps import steps_for_upload
+    (subida,) = [p for p in steps_for_upload("completed", "completed", None, None, "N.O.B.S") if p["clave"] == "subida"]
     assert subida["subpasos"][-1]["nombre"] == "Subida a N.O.B.S"
-    (subida,) = [p for p in pasos_de_subida("completed", "completed", None) if p["clave"] == "subida"]
+    (subida,) = [p for p in steps_for_upload("completed", "completed", None) if p["clave"] == "subida"]
     assert subida["subpasos"][-1]["nombre"] == "Subida a eMuwarez"
 
 

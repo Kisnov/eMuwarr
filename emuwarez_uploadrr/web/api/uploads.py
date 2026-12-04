@@ -26,7 +26,7 @@ from ...services.upload_execution import (
     reenviar_a_qbittorrent,
     resultado_incierto,
 )
-from ...services.subida_pasos import NOMBRES, pasos_de_subida, reanudar_desde, subpasos_que_reutilizaria
+from ...services.upload_steps import NAMES, steps_for_upload, resume_from, substeps_it_would_reuse
 from ...services import lotes, subir_tambien, trackers
 from ...services.my_torrents import reading_for_moderation, pending_moderation
 from ...services.lotes import PATRON_LOTE_ID, contar_por_lote
@@ -205,11 +205,11 @@ def _job_to_detail(
         progress_phase=compute_progress_phase(j.get("status", ""), j.get("stage")),
         tracker=tracker.id,
         tracker_nombre=tracker.nombre,
-        pasos=pasos_de_subida(j.get("status"), j.get("stage"), j.get("etapa_parada"), j.get("pasos_uploadrr_json"),
-                              tracker.nombre),
-        reintento_reutiliza=subpasos_que_reutilizaria(j.get("status"), j.get("etapa_parada"), j.get("pasos_uploadrr_json")),
+        pasos=steps_for_upload(j.get("status"), j.get("stage"), j.get("etapa_parada"), j.get("pasos_uploadrr_json"),
+                               tracker.nombre),
+        reintento_reutiliza=substeps_it_would_reuse(j.get("status"), j.get("etapa_parada"), j.get("pasos_uploadrr_json")),
         reintento_desde=_reintento_desde(j),
-        reintento_desde_nombre=NOMBRES.get(_reintento_desde(j) or ""),
+        reintento_desde_nombre=NAMES.get(_reintento_desde(j) or ""),
         queue_position=queue_position,
         queue_total=queue_total,
         lote_id=j.get("lote_id"),
@@ -232,7 +232,7 @@ def _job_to_detail(
 
 
 def _reintento_desde(j: dict) -> Optional[str]:
-    return reanudar_desde(j.get("status"), j.get("etapa_parada"))
+    return resume_from(j.get("status"), j.get("etapa_parada"))
 
 
 @router.post("/library/{item_id}/upload/checks")
@@ -666,9 +666,9 @@ def get_upload_logs(
 @router.get("/uploads/{job_id}/logs/descarga", response_class=PlainTextResponse)
 def descargar_registro(job_id: int, ocultar: bool = False, current_user: dict = Depends(require_auth)):
     """El registro entero como fichero de texto, sin claves; `ocultar` tapa también rutas, release y grupos."""
-    from ...services.informe_de_fallo import registro_de_subida
+    from ...services.failure_report import upload_log
     with _get_conn() as conn:
-        texto = registro_de_subida(conn, job_id, ocultar=ocultar)
+        texto = upload_log(conn, job_id, hide=ocultar)
     if texto is None:
         raise HTTPException(status_code=404, detail="Job no encontrado.")
     return PlainTextResponse(texto, headers={"Content-Disposition": f'attachment; filename="subida-{job_id}.log"'})

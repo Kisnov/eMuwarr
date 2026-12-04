@@ -21,7 +21,7 @@ from typing import Optional
 _CHECKS_LOCK = threading.Lock()
 _CHECKS_PROGRESS: dict[int, dict] = {}
 
-from .eventos import EVENTO_COMPROBACIONES, publicar
+from .events import EVENT_CHECKS, publish
 from .trackers import POR_DEFECTO
 
 
@@ -36,7 +36,7 @@ def _set_checks_progress(item_id: int, *, checks: list[dict], done: bool = False
     # Único escritor del progreso, así que basta con avisar aquí. Sin agrupar:
     # cada comprobación tarda lo suyo (hay llamadas a eMuwarez, a qBittorrent,
     # al disco), así que esto no sale a chorro — son unas pocas por elemento.
-    publicar(EVENTO_COMPROBACIONES, {"item_id": item_id, "done": done})
+    publish(EVENT_CHECKS, {"item_id": item_id, "done": done})
 
 
 # Las comprobaciones se parten en dos grupos porque no todas dependen de lo

@@ -1187,7 +1187,7 @@ class UploadJobDetail(BaseModel):
     runtime_type: Optional[str] = None
     command_preview: Optional[str] = None
     progress_phase: Optional[str] = None
-    # Los pasos con nombre de la subida y cuál de ellos se paró (services/subida_pasos.py).
+    # Los pasos con nombre de la subida y cuál de ellos se paró (services/upload_steps.py).
     pasos: list[PasoSubida] = []
     # Desde qué paso reanudaría un reintento (None: empezaría por el principio) y su nombre.
     reintento_desde: Optional[str] = None

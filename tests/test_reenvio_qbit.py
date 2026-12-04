@@ -14,7 +14,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from emuwarez_uploadrr.database import _migrate_upload_jobs_reenvio_qbit, connect, db_path, init_db
-from emuwarez_uploadrr.services import eventos, seeding_qbit
+from emuwarez_uploadrr.services import events, seeding_qbit
 from emuwarez_uploadrr.services.upload_execution import (
     DELETE_CONFIRMATION_TOKEN,
     QBIT_AÑADIDO,
@@ -61,7 +61,7 @@ def uploadrr(db_conn, tmp_path):
 @pytest.fixture
 def avisos(monkeypatch):
     publicados: list[tuple[str, dict]] = []
-    monkeypatch.setattr(reenvio_qbit, "publicar", lambda tipo, datos=None: publicados.append((tipo, datos or {})) or 1)
+    monkeypatch.setattr(reenvio_qbit, "publish", lambda tipo, datos=None: publicados.append((tipo, datos or {})) or 1)
     return publicados
 
 
@@ -233,7 +233,7 @@ def test_reenvio_bien(db_conn, tmp_path, uploadrr, avisos, monkeypatch):
     assert QBIT_AÑADIDO in mensajes
     assert mensajes[-1].startswith("Reenvío a qBittorrent hecho")
     assert not any(CLAVE_EMU in m for m in mensajes)
-    assert avisos.count((eventos.EVENTO_SUBIDA_ESTADO, {"job_id": jid})) == 2   # en_curso and ok
+    assert avisos.count((events.EVENT_UPLOAD_STATUS, {"job_id": jid})) == 2   # en_curso and ok
 
 
 def test_reenvio_fallido_no_toca_la_subida(db_conn, tmp_path, uploadrr, avisos):

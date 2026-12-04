@@ -110,7 +110,7 @@ def test_sin_nada_en_marcha_la_subida_sale_de_la_cola_al_momento(
 
 def test_sin_nada_en_marcha_no_hay_puesto_ni_aviso_de_espera(db_conn, puerta, monkeypatch):
     avisos = []
-    monkeypatch.setattr(concurrencia, "publicar", lambda tipo, datos=None: avisos.append(datos) or 0)
+    monkeypatch.setattr(concurrencia, "publish", lambda tipo, datos=None: avisos.append(datos) or 0)
     jid = _fila_en_cola(db_conn)
 
     inicio = time.monotonic()
@@ -127,7 +127,7 @@ def test_sin_nada_en_marcha_no_hay_puesto_ni_aviso_de_espera(db_conn, puerta, mo
 
 def test_el_puesto_en_la_cola_sigue_el_orden_de_entrada(db_conn, puerta, monkeypatch):
     avisos = []
-    monkeypatch.setattr(concurrencia, "publicar", lambda tipo, datos=None: avisos.append((tipo, datos)) or 0)
+    monkeypatch.setattr(concurrencia, "publish", lambda tipo, datos=None: avisos.append((tipo, datos)) or 0)
     ocupa, a, b = _fila_en_cola(db_conn), _fila_en_cola(db_conn), _fila_en_cola(db_conn)
     assert puerta.acquire(ocupa)
 
