@@ -80,8 +80,6 @@ TRACKERS:
     api_key: "LT_API_KEY"
     anon: false
 
-  MANUAL:
-
   OE:
     api_key: "OE_API_KEY"
     anon: false

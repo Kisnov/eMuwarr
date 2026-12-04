@@ -298,7 +298,7 @@ def build_parser(config: Dict[str, Any]) -> argparse.ArgumentParser:
         "-tk",
         "--trackers",
         nargs="*",
-        default=config.get("TRACKERS", {}).get("default_trackers", ["MANUAL"]),
+        default=config.get("TRACKERS", {}).get("default_trackers", ["EMU"]),
         help="Trackers to upload to (e.g., EMU NOBS)",
     )
     parser.add_argument(
@@ -379,7 +379,6 @@ def build_parser(config: Dict[str, Any]) -> argparse.ArgumentParser:
         ("-dr", "--draft", "draft", "Send to drafts (BHD)"),
         ("-ffdebug", "--ffdebug", "ffdebug", "Show ffmpeg debug during screenshots"),
         ("-hc", "--hardcoded-subs", "hardcoded_subs", "Contains hardcoded subtitles"),
-        ("-m", "--manual", "manual", "Manual mode (returns DDL links)"),
         ("-modq", "--mod-queue", "modq", "Opt into Mod Queue"),
         ("-nfo", "--nfo", "nfo", "Use .nfo file for description"),
         ("-nh", "--nohash", "nohash", "Skip hashing"),

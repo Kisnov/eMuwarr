@@ -145,7 +145,7 @@ class Uploadrr:
         # =====================================================================
         trackers = normalize_trackers(global_meta)
         tracker_registry = load_trackers(trackers, self.config)
-        if not any(t in tracker_registry or t == "MANUAL" for t in trackers):
+        if not any(t in tracker_registry for t in trackers):
             console.print(f"[bold red]❌ No valid trackers: {', '.join(trackers)}[/bold red]")
             eventos.resultado(False, "sin_trackers")
             sys.exit(1)

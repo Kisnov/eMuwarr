@@ -22,7 +22,7 @@ def load_trackers(tracker_names: List[str], config: Dict) -> Dict:
     src_dir = Path(__file__).resolve().parent.parent
     tracker_dir = src_dir / "trackers"
     tracker_registry = {}
-    for tracker in set(t.strip().upper() for t in tracker_names if t.strip() and t != "MANUAL"):
+    for tracker in set(t.strip().upper() for t in tracker_names if t.strip()):
         module_name = f"src.trackers.{tracker}"
         tracker_file = tracker_dir / f"{tracker}.py"
         if not tracker_file.exists():

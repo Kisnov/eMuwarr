@@ -26,14 +26,12 @@ async def pre_upload_checks(
         console.print("[yellow]Skipping dupe check..")
 
     for tracker in trackers:
-        if tracker not in tracker_registry and tracker != "MANUAL":
+        if tracker not in tracker_registry:
             skipped_details.append((path, f"No such tracker: {tracker}"))
             tracker_upload_ok[tracker] = False
             continue
 
-        tracker_instance = tracker_registry[tracker]["class"](config=config) if tracker != "MANUAL" else None
-        if tracker == "MANUAL":
-            continue
+        tracker_instance = tracker_registry[tracker]["class"](config=config)
 
         if hasattr(tracker_instance, "banned_groups") and check_banned_group(
             tracker, tracker_instance.banned_groups, meta, skipped_details, path
