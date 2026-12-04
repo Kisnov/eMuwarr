@@ -7,6 +7,7 @@ import stat
 from pathlib import Path
 
 from ...database import db_path, get_setting_canonical
+from ...i18n import t
 from ...integrations.base import texto_de_error
 from ...integrations.qbittorrent import qbit_configurado
 from ..settings import leer_ajuste
@@ -50,7 +51,7 @@ def _lineas_preparadas(job_id: int, cwd: str) -> list[str] | None:
     if not config_path.exists():
         append_upload_log(
             job_id, "warning",
-            f"config.yaml no encontrado en {config_path}; no se prepara el config de la subida.",
+            t("config.yaml no encontrado en {path}; no se prepara el config de la subida.", path=config_path),
             stream="system",
         )
         return None
@@ -87,7 +88,7 @@ def _lineas_preparadas(job_id: int, cwd: str) -> list[str] | None:
         # La comprobación previa ya lo para, pero la lista puede cambiar entre ella y el lanzamiento: sin esto,
         # Uploadrr tiraría de los proveedores de su config.yaml, que el usuario quitó.
         raise ConfigNoPreparada(
-            "No hay ningún proveedor de imágenes en Configuración. No se lanza la subida: añade uno y reinténtala."
+            t("No hay ningún proveedor de imágenes en Configuración. No se lanza la subida: añade uno y reinténtala.")
         )
 
     try:
@@ -128,7 +129,7 @@ def _lineas_preparadas(job_id: int, cwd: str) -> list[str] | None:
         if not changed:
             append_upload_log(
                 job_id, "warning",
-                "Sin tmdb.api_key/emu.api_key configuradas; config.yaml no se modifica.",
+                t("Sin tmdb.api_key/emu.api_key configuradas; config.yaml no se modifica."),
                 stream="system",
             )
             return None
@@ -139,7 +140,8 @@ def _lineas_preparadas(job_id: int, cwd: str) -> list[str] | None:
 
 def _no_preparada(exc: Exception) -> ConfigNoPreparada:
     return ConfigNoPreparada(
-        f"No se pudo preparar el config.yaml de Uploadrr ({texto_de_error(exc)}). No se lanza la subida: con el config sin preparar fallaría."
+        t("No se pudo preparar el config.yaml de Uploadrr ({error}). No se lanza la subida: con el config sin preparar "
+          "fallaría.", error=texto_de_error(exc))
     )
 
 
@@ -167,15 +169,16 @@ def preparar_descripcion_de_la_subida(ruta: str | os.PathLike, texto: str) -> No
             destino.write(texto.encode("utf-8"))
     except OSError as exc:
         raise ConfigNoPreparada(
-            f"No se pudo preparar la descripción de la subida ({texto_de_error(exc)}). No se lanza: saldría sin ella."
+            t("No se pudo preparar la descripción de la subida ({error}). No se lanza: saldría sin ella.",
+              error=texto_de_error(exc))
         ) from exc
 
 
 def sin_config_por_subida(cwd: str) -> ConfigNoPreparada:
     """Un Uploadrr que no anuncia `--config` (otro `uploadrr.path`, más viejo): ya no se escribe en su config.yaml."""
     return ConfigNoPreparada(
-        f"El Uploadrr de {cwd} es anterior a esta versión de eMuwarr: no admite el config por subida (--config). "
-        "No se lanza: actualízalo o deja la ruta de Uploadrr que trae la imagen."
+        t("El Uploadrr de {path} es anterior a esta versión de eMuwarr: no admite el config por subida (--config). "
+          "No se lanza: actualízalo o deja la ruta de Uploadrr que trae la imagen.", path=cwd)
     )
 
 
@@ -200,8 +203,8 @@ def preparar_config_de_la_subida(job_id: int, cwd: str, ruta: str | os.PathLike)
         raise _no_preparada(exc) from exc
     append_upload_log(
         job_id, "info",
-        f"Config de Uploadrr preparado para esta subida (DEFAULT.tmdb / TRACKERS.{_uploadrr_del_trabajo(job_id)}"
-        ".api_key / SCREENS.img_hosts / TORRENT_CLIENTS.qbit).",
+        t("Config de Uploadrr preparado para esta subida (DEFAULT.tmdb / TRACKERS.{tracker}.api_key / "
+          "SCREENS.img_hosts / TORRENT_CLIENTS.qbit).", tracker=_uploadrr_del_trabajo(job_id)),
         stream="system",
     )
 

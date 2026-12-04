@@ -14,6 +14,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from ...database import db, rows_to_dicts
+from ...i18n import t
 from ..trackers import Tracker
 from .comun import _now
 from .consultas import tracker_del_trabajo
@@ -110,5 +111,5 @@ def sembrar(job: dict, uploadrr_path: str) -> str | None:
         meta.write_text(json.dumps({"image_list": lista}, ensure_ascii=False), encoding="utf-8")
     except OSError:
         return None
-    return (f"Capturas: se pasan a Uploadrr las {len(distintas)} que la subida #{filas[0]['upload_job_id']} dejó "
-            "alojadas (su carpeta temporal ya no estaba), para no volver a hacerlas ni a subirlas.")
+    return t("Capturas: se pasan a Uploadrr las {n} que la subida #{job_id} dejó alojadas (su carpeta temporal ya no "
+             "estaba), para no volver a hacerlas ni a subirlas.", n=len(distintas), job_id=filas[0]["upload_job_id"])

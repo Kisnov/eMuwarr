@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from ..database import db_path
+from ..i18n import N_, t
 from ..integrations.base import url_sin_claves
 from .trackers import EMU
 from .upload_result_parser import texto_aviso_pack
@@ -120,55 +121,55 @@ _STEPS = ("screenshots", "torrent")
 
 # Por qué no entró en qBittorrent (`cliente ok:false motivo:`), en una frase para el usuario.
 CLIENT_REASONS: dict[str, str] = {
-    "login": "credenciales incorrectas",
-    "ya_estaba": "el torrent ya estaba en qBittorrent",
-    "no_aceptado": "qBittorrent no aceptó el torrent",
-    "no_parado": "no se pudo dejar el torrent parado",
-    "no_arrancado": "no se pudo arrancar el torrent",
-    "no_confirmado": "Uploadrr no pudo confirmar que se añadiera",
-    "no_seed": "no hay nada que sembrar",
-    "sin_torrent": "no se pudo descargar el .torrent firmado desde eMuwarez",
-    "no_visible": "eMuwarez no enseña el torrent: estará pendiente de moderación (o lo han retirado)",
-    "sin_cliente": "Uploadrr no tiene cliente de torrents configurado",
-    "solo_cliente_no_qbit": "el cliente de Uploadrr no es qBittorrent",
-    "cliente_no_soportado": "el cliente de torrents no está soportado",
-    "sin_emu": "Uploadrr no tiene ese tracker configurado",
-    "no_coincide": "el .torrent de eMuwarez no coincide con los ficheros",
-    "error": "error al hablar con qBittorrent",
-    "faltan_ficheros": "qBittorrent no encuentra los ficheros",
-    "error_ficheros": "qBittorrent da error al leer los ficheros",
+    "login": N_("credenciales incorrectas"),
+    "ya_estaba": N_("el torrent ya estaba en qBittorrent"),
+    "no_aceptado": N_("qBittorrent no aceptó el torrent"),
+    "no_parado": N_("no se pudo dejar el torrent parado"),
+    "no_arrancado": N_("no se pudo arrancar el torrent"),
+    "no_confirmado": N_("Uploadrr no pudo confirmar que se añadiera"),
+    "no_seed": N_("no hay nada que sembrar"),
+    "sin_torrent": N_("no se pudo descargar el .torrent firmado desde eMuwarez"),
+    "no_visible": N_("eMuwarez no enseña el torrent: estará pendiente de moderación (o lo han retirado)"),
+    "sin_cliente": N_("Uploadrr no tiene cliente de torrents configurado"),
+    "solo_cliente_no_qbit": N_("el cliente de Uploadrr no es qBittorrent"),
+    "cliente_no_soportado": N_("el cliente de torrents no está soportado"),
+    "sin_emu": N_("Uploadrr no tiene ese tracker configurado"),
+    "no_coincide": N_("el .torrent de eMuwarez no coincide con los ficheros"),
+    "error": N_("error al hablar con qBittorrent"),
+    "faltan_ficheros": N_("qBittorrent no encuentra los ficheros"),
+    "error_ficheros": N_("qBittorrent da error al leer los ficheros"),
 }
 
 # Qué dice la app de cada `resultado.codigo` de un fallo. Los fragmentos en inglés son los que ya buscan los frenos del
 # lote (`batches.PER_ITEM_FAILURE_MARKERS`): un duplicado o un grupo vetado siguen siendo fallo de ese ítem.
 RESULT_MESSAGES: dict[str, str] = {
-    "duplicado": "Ya hay un torrent igual en eMuwarez (Potential duplicate on EMU)",
-    "busqueda_caida": "No se pudo buscar duplicados en eMuwarez (Dupe search failed on EMU)",
-    "rechazado": "eMuwarez rechazó la subida",
-    "sin_respuesta": "eMuwarez no ha respondido: estará caído o inaccesible, prueba más tarde",
-    "tmdb": "No se encontró en TMDb (TMDb ID not found)",
-    "sin_video": "No hay ningún vídeo en la ruta preparada",
-    "cliente_fallido": "No se pudo añadir el torrent a qBittorrent",
-    "excepcion": "Error inesperado de Uploadrr",
-    "grupo_prohibido": "Grupo vetado en eMuwarez (Banned group on EMU)",
-    "contenido_prohibido": "Contenido vetado en eMuwarez (Banned content on EMU)",
-    "tracker_invalido": "Uploadrr no reconoce el tracker",
-    "checks_fallidos": "Uploadrr no pasó las comprobaciones previas",
-    "cancelado": "Uploadrr canceló la subida",
-    "torrent_viejo": "El .torrent que había en el tmp de Uploadrr es de otra versión del fichero",
-    "tmp_sucio": "Uploadrr no pudo limpiar su carpeta tmp",
-    "error_prep": "Falló la preparación de la subida en Uploadrr",
-    "args_invalidos": "Uploadrr rechazó los argumentos de la subida",
-    "salida_inesperada": "Uploadrr salió con error sin explicar por qué",
-    "sin_rutas": "Uploadrr no recibió ninguna ruta que subir",
-    "sin_trackers": "Uploadrr no tiene ningún tracker válido",
-    "sin_config": "Uploadrr no encuentra su config.yaml",
-    "config_invalida": "El config.yaml de Uploadrr no es válido",
-    "interrumpido": "Uploadrr fue interrumpido",
-    "tipo_desconocido": "eMuwarez no tiene el tipo de esta copia (Unknown type on EMU)",
-    "base_sin_torrent": "No se pudo bajar el torrent del otro tracker para hacer el de esta subida con las mismas piezas",
-    "base_no_coincide": "El torrent del otro tracker no coincide con el fichero de la carpeta de subidas: no se sube "
-                        "para no crear un torrent que no se pueda sembrar junto al otro",
+    "duplicado": N_("Ya hay un torrent igual en eMuwarez (Potential duplicate on EMU)"),
+    "busqueda_caida": N_("No se pudo buscar duplicados en eMuwarez (Dupe search failed on EMU)"),
+    "rechazado": N_("eMuwarez rechazó la subida"),
+    "sin_respuesta": N_("eMuwarez no ha respondido: estará caído o inaccesible, prueba más tarde"),
+    "tmdb": N_("No se encontró en TMDb (TMDb ID not found)"),
+    "sin_video": N_("No hay ningún vídeo en la ruta preparada"),
+    "cliente_fallido": N_("No se pudo añadir el torrent a qBittorrent"),
+    "excepcion": N_("Error inesperado de Uploadrr"),
+    "grupo_prohibido": N_("Grupo vetado en eMuwarez (Banned group on EMU)"),
+    "contenido_prohibido": N_("Contenido vetado en eMuwarez (Banned content on EMU)"),
+    "tracker_invalido": N_("Uploadrr no reconoce el tracker"),
+    "checks_fallidos": N_("Uploadrr no pasó las comprobaciones previas"),
+    "cancelado": N_("Uploadrr canceló la subida"),
+    "torrent_viejo": N_("El .torrent que había en el tmp de Uploadrr es de otra versión del fichero"),
+    "tmp_sucio": N_("Uploadrr no pudo limpiar su carpeta tmp"),
+    "error_prep": N_("Falló la preparación de la subida en Uploadrr"),
+    "args_invalidos": N_("Uploadrr rechazó los argumentos de la subida"),
+    "salida_inesperada": N_("Uploadrr salió con error sin explicar por qué"),
+    "sin_rutas": N_("Uploadrr no recibió ninguna ruta que subir"),
+    "sin_trackers": N_("Uploadrr no tiene ningún tracker válido"),
+    "sin_config": N_("Uploadrr no encuentra su config.yaml"),
+    "config_invalida": N_("El config.yaml de Uploadrr no es válido"),
+    "interrumpido": N_("Uploadrr fue interrumpido"),
+    "tipo_desconocido": N_("eMuwarez no tiene el tipo de esta copia (Unknown type on EMU)"),
+    "base_sin_torrent": N_("No se pudo bajar el torrent del otro tracker para hacer el de esta subida con las mismas piezas"),
+    "base_no_coincide": N_("El torrent del otro tracker no coincide con el fichero de la carpeta de subidas: no se sube "
+                           "para no crear un torrent que no se pueda sembrar junto al otro"),
 }
 
 
@@ -267,8 +268,8 @@ def failure_message(result: dict, name: str = EMU.nombre, tk: str = "") -> str:
     """El texto de un `resultado` con ok:false: el de su código y, si Uploadrr dio `detalle`, ese detalle.
     `nombre` y `tk`: los del tracker de la subida (for_tracker)."""
     code = result.get("codigo")
-    text = for_tracker(RESULT_MESSAGES.get(code) or f"Uploadrr terminó con el resultado «{code}»",
-                       name, tk)
+    text = for_tracker(t(RESULT_MESSAGES[code]) if code in RESULT_MESSAGES
+                       else t("Uploadrr terminó con el resultado «{code}»", code=code), name, tk)
     detail = result.get("detalle")
     if isinstance(detail, str) and detail.strip() and detail.strip() not in text:
         text += f": {detail.strip()}"
@@ -305,19 +306,20 @@ def classify_with_events(state: EventState, returncode: int | None, name: str = 
     output = f"exit code {returncode}"
     if r is None:
         # El proceso murió a mitad (o no pudo decir cómo acabó): sin resultado no se sabe si se subió.
-        error = (f"Uploadrr terminó con {output} sin dar un resultado: no se sabe si la subida llegó a hacerse."
+        error = (t("Uploadrr terminó con {output} sin dar un resultado: no se sabe si la subida llegó a hacerse.",
+                   output=output)
                  if returncode == 0 else
-                 f"Uploadrr murió a mitad de la subida ({output}) sin dar un resultado.")
+                 t("Uploadrr murió a mitad de la subida ({output}) sin dar un resultado.", output=output))
     elif r["ok"] and returncode == 0:
         error = None
     elif r["ok"]:
-        error = f"Uploadrr dijo que la subida fue bien, pero salió con {output}: se da por fallida."
+        error = t("Uploadrr dijo que la subida fue bien, pero salió con {output}: se da por fallida.", output=output)
     else:
         error = failure_message(r, name, tk)
         if returncode != 0:
             error += f"\nExit code: {returncode}"
     if error and state.url:
-        error += f" El torrent sí llegó a subirse a {name}."
+        error += t(" El torrent sí llegó a subirse a {name}.", name=name)
     return {
         "status": "failed" if error else "completed",
         "result_url": state.url,
