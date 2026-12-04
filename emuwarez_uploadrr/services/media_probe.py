@@ -76,20 +76,21 @@ def resolution_code(width: int, height: int) -> Optional[str]:
     return None
 
 
-def video_resolution_code(video: dict[str, Any], nombre: str = "") -> Optional[str]:
-    """resolution_code de la pista de vídeo de MediaInfo, con 1080i para un 1080 entrelazado (los trackers lo separan).
-    Un WEB a 25 fps marcado así es un fallo conocido de MediaInfo y sigue siendo 1080p, como en Uploadrr; un HDTV no, que en
-    Europa es 1080i50 de verdad. `nombre`: el del fichero y su carpeta (la de un pack dice el source)."""
+def video_resolution_code(video: dict[str, Any], path: Optional[Path] = None) -> Optional[str]:
+    """resolution_code of a MediaInfo video track, with 1080i for an interlaced 1080 (trackers file it apart).
+    A WEB release at 25 fps marked interlaced is a known MediaInfo false positive and stays 1080p, as in Uploadrr;
+    HDTV is not exempted, since a European 1080i50 broadcast really is interlaced. `path` gives the source by name."""
     def number(value: Any) -> int:
         match = re.search(r"\d+", str(value or "0"))
         return int(match.group()) if match else 0
 
-    codigo = resolution_code(number(video.get("Width") or video.get("Stored_Width")),
-                             number(video.get("Height") or video.get("Stored_Height")))
-    entrelazado = (video.get("ScanType") or "Progressive") != "Progressive"
-    if codigo == "1080p" and entrelazado and not (video.get("FrameRate") == "25.000" and "WEB" in nombre.upper()):
+    code = resolution_code(number(video.get("Width") or video.get("Stored_Width")),
+                           number(video.get("Height") or video.get("Stored_Height")))
+    interlaced = (video.get("ScanType") or "Progressive") != "Progressive"
+    web_25 = video.get("FrameRate") == "25.000" and path and _detect_source_by_name(path) in ("WEB-DL", "WEBRip")
+    if code == "1080p" and interlaced and not web_25:
         return "1080i"
-    return codigo
+    return code
 
 
 def _detect_source_by_name(path: Path) -> Optional[str]:
