@@ -244,7 +244,8 @@ def test_un_pack_que_el_tracker_no_admite_se_bloquea_en_el_plan(db_conn, tmp_pat
     estricto = dataclasses.replace(trackers.NOBS, id="estricto", nombre="Estricto", prefijo_ajustes="estricto", **cambio)
     monkeypatch.setitem(trackers.TRACKERS, estricto.id, estricto)
     temporada = _temporada(db_conn, tmp_path, ["spa", "spa"])
-    db_conn.execute("UPDATE library_items SET resolution = CASE episode_number WHEN 2 THEN '720p' ELSE '1080p' END "
+    db_conn.execute("UPDATE library_items SET resolution = CASE episode_number WHEN 2 THEN '720p' ELSE '1080p' END, "
+                    "quality = CASE episode_number WHEN 2 THEN 'WEBDL-720p' ELSE 'WEBDL-1080p' END "
                     "WHERE item_type = 'episode'")
     db_conn.commit()
     plan = build_season_pack_plan(temporada, conn=db_conn, tracker="estricto", tag_override=tag)
