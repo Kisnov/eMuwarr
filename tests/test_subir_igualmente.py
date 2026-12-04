@@ -8,10 +8,10 @@ import pytest
 
 from emuwarez_uploadrr.services import upload_queue as uq
 from emuwarez_uploadrr.services.upload_execution import build_uploadrr_execution_command, get_upload_job
-from emuwarez_uploadrr.services.uploadrr_eventos import candidatos_de_duplicado
-from tests.test_eventos_uploadrr import INICIO_G, _crear_job, _lanzar, _mensajes, _poner_ajustes, _terminal, ev, fase
+from emuwarez_uploadrr.services.uploadrr_events import duplicate_candidates
+from tests.test_uploadrr_events import INICIO_G, _crear_job, _lanzar, _mensajes, _poner_ajustes, _terminal, ev, fase
 from tests.test_subida_por_tracker import _fila, _peli, _trabajo, db_conn  # noqa: F401 (fixture)
-from tests.test_subir_tambien import sin_hilos  # noqa: F401 (fixture)
+from tests.test_also_upload import sin_hilos  # noqa: F401 (fixture)
 
 _FIXTURES_COMPARTIDAS = (db_conn, sin_hilos)
 
@@ -31,14 +31,14 @@ DUPLICADO = {"ok": False, "codigo": "duplicado", "detalle": "Potential duplicate
     ([CANDIDATO] * 7, [CANDIDATO] * 5),
 ])
 def test_los_candidatos_del_duplicado(candidatos, esperados):
-    assert candidatos_de_duplicado({**DUPLICADO, "candidatos": candidatos}) == esperados
+    assert duplicate_candidates({**DUPLICADO, "candidatos": candidatos}) == esperados
 
 
 def test_solo_un_duplicado_trae_candidatos():
-    assert candidatos_de_duplicado({"ok": False, "codigo": "rechazado", "candidatos": [CANDIDATO]}) is None
-    assert candidatos_de_duplicado(None) is None
+    assert duplicate_candidates({"ok": False, "codigo": "rechazado", "candidatos": [CANDIDATO]}) is None
+    assert duplicate_candidates(None) is None
     # `candidatos` es opcional: un duplicado sin ellos sigue siéndolo.
-    assert candidatos_de_duplicado(DUPLICADO) == []
+    assert duplicate_candidates(DUPLICADO) == []
 
 
 def test_un_duplicado_guarda_sus_candidatos_y_la_api_los_da(
@@ -110,7 +110,7 @@ def test_la_subida_forzada_lo_dice_en_el_registro(db_conn, tmp_path, monkeypatch
         conn.execute("UPDATE upload_jobs SET subir_igualmente = 1 WHERE id = ?", (jid,))
         conn.commit()
         return jid
-    monkeypatch.setattr("tests.test_eventos_uploadrr._crear_job", _crear)
+    monkeypatch.setattr("tests.test_uploadrr_events._crear_job", _crear)
 
     jid = _lanzar(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path)
     assert _terminal(db_conn, jid)["status"] == "completed"

@@ -22,6 +22,8 @@ def _campos_del_api() -> tuple[set[str], set[str]]:
 def _del_registro_en_respuesta() -> set[str]:
     campos = set()
     for a in AJUSTES.values():
+        if a.tracker:  # other_trackers
+            continue
         if a.tipo == SECRET:
             campos.add(f"{a.campo_estado}_configured")
             if a.enmascara:
@@ -37,9 +39,10 @@ def test_cada_campo_del_api_sale_del_registro_o_esta_apartado():
     del_registro = _del_registro_en_respuesta()
 
     assert del_registro <= respuesta, f"faltan en SettingsResponse: {sorted(del_registro - respuesta)}"
-    assert set(AJUSTES) <= peticion, f"faltan en SettingsUpdateRequest: {sorted(set(AJUSTES) - peticion)}"
+    simples = {c for c, a in AJUSTES.items() if not a.tracker}  # the trackers' keys go in tracker_api_keys
+    assert simples <= peticion, f"faltan en SettingsUpdateRequest: {sorted(simples - peticion)}"
 
-    sueltos = (respuesta - del_registro) | (peticion - set(AJUSTES))
+    sueltos = (respuesta - del_registro) | (peticion - simples)
     assert sueltos == FUERA_DEL_REGISTRO, (
         f"\nsin registrar ni apartar: {sorted(sueltos - FUERA_DEL_REGISTRO)}"
         f"\napartados que ya no existen: {sorted(FUERA_DEL_REGISTRO - sueltos)}"
@@ -78,6 +81,9 @@ def test_los_secretos_son_los_de_siempre():
         # Fase B: las de los otros trackers (fuera de la copia sin claves, tapadas en los registros).
         "nobs.api_key", "mnv.api_key",
     }
+    # And the key of every tracker added later.
+    from emuwarez_uploadrr.services.trackers import TRACKERS
+    antes |= {t.clave("api_key") for t in TRACKERS.values()}
     for clave in antes | {"imghost.key.imgbb"}:
         assert es_secreto(clave), clave
     for a in AJUSTES.values():
@@ -135,7 +141,10 @@ def test_el_get_de_fabrica_da_los_valores_por_defecto(client, auth_headers):
     # defecto del registro: si alguien la vacía, el GET da None, como antes.
     assert datos.pop("uploadrr_python_path") == "/usr/local/bin/python"
     assert AJUSTES["uploadrr_python_path"].defecto is None
+    assert datos["other_trackers"] and not any(t["configured"] or t["masked"] for t in datos["other_trackers"])
     for campo, a in AJUSTES.items():
+        if a.tracker:
+            continue
         if a.tipo == SECRET:
             assert datos[f"{a.campo_estado}_configured"] is False, campo
             if a.enmascara:

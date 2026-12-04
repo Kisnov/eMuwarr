@@ -16,7 +16,7 @@ from ...integrations.base import IntegrationError, texto_de_error
 from ...models import InstanceConfig, LibraryItem, LocalStatus, MediaKind
 from ..instances import get_instance, list_instances
 from ..tasks import start_task, finish_task
-from ..eventos import EVENTO_SYNC_EMPEZADA, EVENTO_SYNC_TERMINADA, publicar
+from ..events import EVENT_SYNC_STARTED, EVENT_SYNC_FINISHED, publish
 
 from .castellano import recompute_spanish_flags
 from .valores import olvidar_valores_de_filtro
@@ -96,7 +96,7 @@ def upsert_library_item(
     )
     data["last_seen_at"] = seen_at
     columns = [
-        "item_type", "title", "year", "original_title", "english_title", "instance_id", "instance_type",
+        "item_type", "title", "year", "original_title", "english_title", "original_language", "instance_id", "instance_type",
         "instance_name", "external_id", "tmdb_id", "imdb_id", "tvdb_id", "tvmaze_id", "title_slug",
         "season_number", "episode_number", "parent_id", "path",
         "quality", "resolution", "source", "release_group", "video_codec", "audio_codec", "audio_languages",
@@ -114,6 +114,7 @@ def upsert_library_item(
             year = excluded.year,
             original_title = excluded.original_title,
             english_title = excluded.english_title,
+            original_language = excluded.original_language,
             instance_type = excluded.instance_type,
             instance_name = excluded.instance_name,
             tmdb_id = excluded.tmdb_id,
@@ -825,7 +826,7 @@ def _lib_sync_guard() -> Iterator[None]:
     # arriba tiene que aparecer al EMPEZAR, y hasta ahora eso se descubría con
     # un sondeo cada 8 segundos por si la había lanzado otra pestaña o una
     # tarea programada.
-    publicar(EVENTO_SYNC_EMPEZADA, {"que": "biblioteca"})
+    publish(EVENT_SYNC_STARTED, {"que": "biblioteca"})
     try:
         yield
     except Exception as exc:  # noqa: BLE001 — surfaced to the progress card
@@ -839,7 +840,7 @@ def _lib_sync_guard() -> Iterator[None]:
         # Aquí termina TODA sincronización de biblioteca, la arranque quien la
         # arranque (el botón, la tarea programada o el asistente de setup), así
         # que es el único sitio donde hace falta avisar.
-        publicar(EVENTO_SYNC_TERMINADA, {"que": "biblioteca"})
+        publish(EVENT_SYNC_FINISHED, {"que": "biblioteca"})
 
 
 @contextmanager

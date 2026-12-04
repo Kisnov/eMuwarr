@@ -43,7 +43,7 @@ from ..integrations import http_cliente
 from ..integrations.base import texto_de_error
 from ..integrations.qbittorrent import ErrorQbit, qbit_listar_torrents
 from .ajustes_registro import error_de_url_publica
-from .carpeta_subida import RAIZ_SUBIDAS
+from .upload_folder import UPLOADS_ROOT
 from .settings import get_setting_canonical
 from .trackers import EMU, POR_DEFECTO, TRACKERS
 
@@ -263,7 +263,7 @@ def _indices(torrents: list[dict[str, Any]]) -> dict[str, dict[str, list[dict[st
 
 
 def casar(ruta: Optional[str], indices: dict[str, dict[str, list[dict[str, Any]]]], etiqueta: str,
-          raiz: str = RAIZ_SUBIDAS, *, tracker: str = POR_DEFECTO,
+          raiz: str = UPLOADS_ROOT, *, tracker: str = POR_DEFECTO,
           result_url: Optional[str] = None) -> tuple[Optional[dict[str, Any]], str]:
     """(torrent, cómo se casó: 'ruta' | 'nombre' | ''). Sin torrent si no hay ninguno o el casamiento es ambiguo.
     `tracker` y `result_url` son los de la subida: escogen su torrent entre los de otros trackers (ver arriba)."""

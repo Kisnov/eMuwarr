@@ -203,7 +203,7 @@ def build_uploadrr_command_preview(
                 python_path=python_path,
                 uploadrr_script_path=script_path,
                 prepared_path=active_path,
-                torrent_name=title,
+                torrent_name=title if trackers.obtener(tracker).naming == trackers.NAMING_EMU else None,
                 tmdb_id=tmdb_id,
                 category=category,
                 resolution=resolution,

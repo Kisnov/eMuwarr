@@ -2,7 +2,7 @@ import { testTrackerConnection } from '../../../api/integrationTests'
 import { usePrueba } from '../../../hooks/usePrueba'
 import { Campo, EstadoSecreto, ResultadoPrueba } from '../Campo'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
-import { alternar, OTROS_TRACKERS, type ConfigForm } from './useConfigForm'
+import { alternar, type ConfigForm } from './useConfigForm'
 import { LogoTracker } from '../../../components/LogoTracker'
 
 // Las claves de los otros trackers (fase B del plan multitracker). Opcionales: sin clave no se sube a ese tracker.
@@ -94,25 +94,22 @@ function MarcasTracker({ id, nombre, form }: { id: string; nombre: string; form:
 }
 
 export function OtrosTrackersCard({ form }: { form: ConfigForm }) {
-  const {
-    settings, newNobsKey, setNewNobsKey, newMnvKey, setNewMnvKey, quitarNobs, setQuitarNobs, quitarMnv, setQuitarMnv,
-  } = form
-  const claves = {
-    nobs: { configurado: settings?.nobs_api_key_configured, enmascarado: settings?.nobs_api_key_masked, valor: newNobsKey,
-      setValor: setNewNobsKey, quitar: quitarNobs, setQuitar: setQuitarNobs },
-    mnv: { configurado: settings?.mnv_api_key_configured, enmascarado: settings?.mnv_api_key_masked, valor: newMnvKey,
-      setValor: setNewMnvKey, quitar: quitarMnv, setQuitar: setQuitarMnv },
-  }
+  const { settings, trackerKeys, setTrackerKeys, clearTrackerKeys, setClearTrackerKeys } = form
+  const others = settings?.other_trackers ?? []
+  const names = others.map(t => t.nombre)
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}` : names[0] ?? 'otros trackers'
   return (
     <div className="placeholder-card">
       <CabeceraTarjeta
         titulo="Otros trackers"
-        descripcion="Para subir también a N.O.B.S y a Milnueve, con el mismo fichero que en eMuwarez. Con su clave puesta, el Resumen del asistente y el de «Subir por lotes» dejan elegirlos (una subida por tracker)."
+        descripcion={`Para subir también a ${list}, con el mismo fichero que en eMuwarez. Con su clave puesta, el Resumen del asistente y el de «Subir por lotes» dejan elegirlos (una subida por tracker).`}
       />
-      {OTROS_TRACKERS.map(({ id, nombre }) => (
+      {others.map(({ id, nombre, configured, masked }) => (
         <fieldset key={id} className="aj-grupo-eventos">
           <legend className="aj-titulo-grupo"><LogoTracker tracker={id} nombre={nombre} size={18} conNombre /></legend>
-          <ClaveTracker id={id} nombre={nombre} {...claves[id]} />
+          <ClaveTracker id={id} nombre={nombre} configurado={configured} enmascarado={masked}
+            valor={trackerKeys[id] ?? ''} setValor={v => setTrackerKeys(k => ({ ...k, [id]: v }))}
+            quitar={!!clearTrackerKeys[id]} setQuitar={f => setClearTrackerKeys(q => ({ ...q, [id]: f(!!q[id]) }))} />
           <MarcasTracker id={id} nombre={nombre} form={form} />
         </fieldset>
       ))}

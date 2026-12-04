@@ -345,13 +345,13 @@ def test_probar_carpeta_con_una_subcarpeta_que_no_se_puede_leer(conn, carpeta_di
 
 def test_el_escaneo_no_ve_enlaces_rotos_ficheros_de_mac_ni_la_carpeta_de_subidas(
         conn, instancia, carpeta_dir, monkeypatch, lecturas, busquedas):
-    from emuwarez_uploadrr.services import carpeta_subida
+    from emuwarez_uploadrr.services import upload_folder
     (carpeta_dir / f"._{PELI}").write_bytes(b"x")
     (carpeta_dir / "Roto.2020.1080p.WEB-DL.H.264-GRUPO.mkv").symlink_to(carpeta_dir / "no-existe.mkv")
     subidas = carpeta_dir / "subidas"
     subidas.mkdir()
     (subidas / "Oppenheimer.2023.1080p.WEB-DL.H.264-GRUPO.mkv").write_bytes(b"x")
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", str(subidas))
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(subidas))
     _escanear(conn, instancia)
     assert set(_filas(conn, instancia)) == {f"peli:{PELI}", "serie:shogun:2024:1080p", "season:shogun:2024:1080p:1",
                                             *(f"episode:{c}" for c in CAPITULOS)}
@@ -360,10 +360,10 @@ def test_el_escaneo_no_ve_enlaces_rotos_ficheros_de_mac_ni_la_carpeta_de_subidas
 
 def test_la_carpeta_de_subidas_no_vale_como_carpeta_manual_pero_una_de_dentro_si(conn, tmp_path, monkeypatch):
     """Sus enlaces saldrían como elementos y renombrar uno se lo quitaba al torrent que lo siembra."""
-    from emuwarez_uploadrr.services import carpeta_subida
+    from emuwarez_uploadrr.services import upload_folder
     subidas = tmp_path / "uploads"
     (subidas / "Up").mkdir(parents=True)
-    monkeypatch.setattr(carpeta_subida, "RAIZ_SUBIDAS", str(subidas))
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(subidas))
     for ruta in (str(subidas), str(subidas) + "/", str(subidas / "Up" / "..")):
         resultado = carpeta.probar_carpeta(ruta, conn)
         assert resultado["ok"] is False and "carpeta de subidas" in resultado["error"]

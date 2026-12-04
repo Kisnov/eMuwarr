@@ -36,7 +36,7 @@ def progreso_limpio():
 @pytest.fixture
 def avisos(monkeypatch):
     publicados = []
-    monkeypatch.setattr(reqs, "publicar", lambda tipo, datos=None: publicados.append((tipo, datos)))
+    monkeypatch.setattr(reqs, "publish", lambda tipo, datos=None: publicados.append((tipo, datos)))
     return publicados
 
 

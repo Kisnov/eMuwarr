@@ -5,7 +5,7 @@ import { Modal } from '../../../components/Modal'
 import { TAMANOS, TAMANO_POR_DEFECTO, tamanoUi, guardarTamano } from '../../../utils/uiScale'
 import { MODOS_PISTAS, normalizarModo } from '../../../utils/modoPistas'
 import { Campo, Interruptor } from '../Campo'
-import { LANGUAGES, type Language } from '../../../i18n'
+import { LANGUAGES, t, type Language } from '../../../i18n'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
 import type { ConfigForm } from './useConfigForm'
 
@@ -158,7 +158,7 @@ export function OtrosCard({ form }: { form: ConfigForm }) {
             </select>
           )}
         </Campo>
-        <Campo etiqueta="Idioma" info={<InfoIcon text="El idioma de la interfaz en esta instalación. Al guardar, la página se recarga en el nuevo idioma." />}>
+        <Campo etiqueta={t('Idioma')} info={<InfoIcon text={t('El idioma de la interfaz en esta instalación. Al guardar, la página se recarga en el nuevo idioma.')} />}>
           {c => (
             <select {...c} className="form-input form-select" value={uiLanguage} onChange={e => setUiLanguage(e.target.value as Language)}>
               {LANGUAGES.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
