@@ -142,7 +142,7 @@ descripción y el cliente.
   grupos, en open beta y en pie (≈ 9.500 usuarios y 47.000 torrents). Iría después de la fase B, con adaptador propio:
   - **No es UNIT3D:** `/api/torrents/filter` da un 404 HTML; tiene su propia API JSON en `https://nekobt.to/api/v1`
     ([documentación](https://wiki.nekobt.to/technical-details/json/)) y Torznab (`/api/torznab/api`). No sirven ni
-    `cliente_unit3d.py` ni `UNIT3D_TEMPLATE`: hace falta un cliente nuevo, con su propio límite de llamadas (no es
+    `cliente_unit3d.py` ni `Unit3dConTabla`: hace falta un cliente nuevo, con su propio límite de llamadas (no es
     público; un 429 trae `retry_after`).
   - **Autenticación:** una clave de API generada en los ajustes de la cuenta, enviada como cookie `ssid` con la clave
     como valor ([API Keys](https://wiki.nekobt.to/technical-details/api-keys/)). Usar la cookie de la sesión en vez de

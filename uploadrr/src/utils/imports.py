@@ -37,7 +37,6 @@ REQUIRED_MODULES = [
     "requests",
     "rich",
     "tinytag",
-    "tmdbsimple",
     "torf",
     "unidecode",
     "yaml",
