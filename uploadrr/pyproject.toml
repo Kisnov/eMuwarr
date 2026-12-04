@@ -18,7 +18,7 @@ testpaths = ["tests"]
 pythonpath = ["."]
 
 # Lo heredado de Uploadrr que no se mantiene (README: «Solo se mantienen los trackers a los que sube eMuwarr») no
-# cuenta en la cobertura: música, contenido adulto y la subida MANUAL.
+# cuenta en la cobertura: música y contenido adulto.
 # El informe que va a Codecov ya sale sin ellos, y el mínimo del CI (--cov-fail-under) se mide sobre el mismo conjunto.
 [tool.coverage.run]
 omit = [
@@ -28,7 +28,6 @@ omit = [
     "src/databases/deezer.py",
     "src/databases/porndb.py",
     "src/utils/phash.py",
-    "src/manual.py",
 ]
 
 [tool.ruff]
