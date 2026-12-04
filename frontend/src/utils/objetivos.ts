@@ -1,6 +1,6 @@
 // Objetivos de tu cuenta de eMuwarez: cuánto te falta y cuándo llegas al ritmo de la última semana. Sin React.
 import type { PuntoCuenta, RitmosCuenta } from '../types/api'
-import { locale } from '../i18n'
+import { locale, t } from '../i18n'
 
 export type TipoObjetivo = 'subido' | 'ratio' | 'bonus' | 'seeding' | 'antiguedad'
 
@@ -15,11 +15,11 @@ export interface ObjetivosCuenta {
 }
 
 export const TIPOS: Record<TipoObjetivo, { nombre: string; unidad: string }> = {
-  subido: { nombre: 'Subido', unidad: 'TB' },
-  ratio: { nombre: 'Ratio', unidad: '' },
-  bonus: { nombre: 'Bonus', unidad: 'puntos' },
-  seeding: { nombre: 'Seeding', unidad: 'torrents' },
-  antiguedad: { nombre: 'Antigüedad', unidad: 'meses' },
+  subido: { nombre: t('Subido'), unidad: 'TB' },
+  ratio: { nombre: t('Ratio'), unidad: '' },
+  bonus: { nombre: t('Bonus'), unidad: t('puntos') },
+  seeding: { nombre: t('Seeding'), unidad: t('torrents') },
+  antiguedad: { nombre: t('Antigüedad'), unidad: t('meses') },
 }
 
 const TB = 1024 ** 4
@@ -63,11 +63,11 @@ export function antiguedadTexto(fecha: string, hoy: Date): string {
   const semanas = Math.floor((diaN(hoy) - diaN(aniversario(alta, meses))) / 7)
   const partes: string[] = []
   const anos = Math.floor(meses / 12)
-  if (anos) partes.push(`${anos} ${anos === 1 ? 'año' : 'años'}`)
-  if (meses % 12) partes.push(`${meses % 12} ${meses % 12 === 1 ? 'mes' : 'meses'}`)
-  if (semanas) partes.push(`${semanas} ${semanas === 1 ? 'semana' : 'semanas'}`)
-  if (partes.length === 0) return 'menos de una semana'
-  return partes.length === 1 ? partes[0] : `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}`
+  if (anos) partes.push(anos === 1 ? t('{n} año', { n: anos }) : t('{n} años', { n: anos }))
+  if (meses % 12) partes.push(meses % 12 === 1 ? t('{n} mes', { n: 1 }) : t('{n} meses', { n: meses % 12 }))
+  if (semanas) partes.push(semanas === 1 ? t('{n} semana', { n: 1 }) : t('{n} semanas', { n: semanas }))
+  if (partes.length === 0) return t('menos de una semana')
+  return partes.length === 1 ? partes[0] : t('{list} y {last}', { list: partes.slice(0, -1).join(', '), last: partes[partes.length - 1] })
 }
 
 export interface Progreso {
@@ -128,10 +128,10 @@ export function progreso(o: Objetivo, ultimo: PuntoCuenta | undefined, r: Ritmos
 export function textoPlazo(dias: number): string {
   if (dias < 60) {
     const n = Math.max(1, Math.round(dias))
-    return `≈ ${n} ${n === 1 ? 'día' : 'días'}`
+    return n === 1 ? t('≈ {n} día', { n }) : t('≈ {n} días', { n })
   }
-  if (dias < 730) return `≈ ${Math.round(dias / DIAS_MES)} meses`
-  return `≈ ${formatAnos(dias / 365.25)} años`
+  if (dias < 730) return t('≈ {n} meses', { n: Math.round(dias / DIAS_MES) })
+  return t('≈ {n} años', { n: formatAnos(dias / 365.25) })
 }
 
 const formatAnos = (n: number) => n.toLocaleString(locale(), { maximumFractionDigits: 1 })

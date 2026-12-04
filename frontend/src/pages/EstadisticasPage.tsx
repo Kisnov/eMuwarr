@@ -15,6 +15,7 @@ import { useSeccionVisible } from '../context/SeccionVisible'
 import type { DashboardSummaryResponse, PuntoCuenta, RitmosCuenta } from '../types/api'
 import { formatBytes, formatNumero, SIN_DATO } from '../utils/format'
 import { formatDia, type PuntoSerie } from '../utils/graficos'
+import { t } from '../i18n'
 
 const RANGOS = [30, 90, 365]
 // La proyección del ratio: a cuántos días vista.
@@ -48,19 +49,21 @@ function ratioProyectado(ultimo: PuntoCuenta | undefined, r: RitmosCuenta): numb
 function TarjetasDeRitmo({ puntos, ritmos, nombre }: { puntos: PuntoCuenta[]; ritmos: RitmosCuenta; nombre: string }) {
   const ultimo = puntos[puntos.length - 1]
   const proyectado = ratioProyectado(ultimo, ritmos)
-  const semana = `De las lecturas de los últimos ${ritmos.dias} días: la mediana de lo que cambia entre una y la siguiente.`
+  const semana = t('De las lecturas de los últimos {n} días: la mediana de lo que cambia entre una y la siguiente.', { n: ritmos.dias })
   return (
     <>
-      <h2 className="est-grupo-titulo" id="est-grupo-ritmo">Tu cuenta, a este ritmo</h2>
+      <h2 className="est-grupo-titulo" id="est-grupo-ritmo">{t('Tu cuenta, a este ritmo')}</h2>
       <div className="stat-cards-row" role="group" aria-labelledby="est-grupo-ritmo">
-        <StatCard icon={ICON_GRUPO} label="Grupo" value={ultimo?.grupo ?? SIN_DATO}
-          info={`Tu grupo en ${nombre} en la última lectura${ultimo?.grupo ? `: ${ultimo.grupo}` : ''}. Si cambia, se ve en la tabla de abajo.`} />
-        <StatCard icon={ICON_UPLOADS} label="Subido al día" value={celda(ritmos.subido_dia, bytes)} info={semana} />
-        <StatCard icon={ICON_DESCARGA} label="Bajado al día" value={celda(ritmos.bajado_dia, bytes)} info={semana} />
-        <StatCard icon={ICON_BONUS} label="Bonus por hora" value={celda(ritmos.bonus_hora, n => formatNumero(n, 1))}
-          info={`Estimado con lo que sube tu bonus entre lectura y lectura; los tramos en los que gastas no cuentan. ${nombre} no da la cifra exacta por la API. ${semana}`} />
-        <StatCard icon={ICON_RATIO} label={`Ratio en ${DIAS_PROYECCION} días`} value={celda(proyectado, ratio)}
-          info={`El ratio que tendrías dentro de ${DIAS_PROYECCION} días si subes y bajas al ritmo de la última semana.`} />
+        <StatCard icon={ICON_GRUPO} label={t('Grupo')} value={ultimo?.grupo ?? SIN_DATO}
+          info={ultimo?.grupo
+            ? t('Tu grupo en {name} en la última lectura: {group}. Si cambia, se ve en la tabla de abajo.', { name: nombre, group: ultimo.grupo })
+            : t('Tu grupo en {name} en la última lectura. Si cambia, se ve en la tabla de abajo.', { name: nombre })} />
+        <StatCard icon={ICON_UPLOADS} label={t('Subido al día')} value={celda(ritmos.subido_dia, bytes)} info={semana} />
+        <StatCard icon={ICON_DESCARGA} label={t('Bajado al día')} value={celda(ritmos.bajado_dia, bytes)} info={semana} />
+        <StatCard icon={ICON_BONUS} label={t('Bonus por hora')} value={celda(ritmos.bonus_hora, n => formatNumero(n, 1))}
+          info={t('Estimado con lo que sube tu bonus entre lectura y lectura; los tramos en los que gastas no cuentan. {name} no da la cifra exacta por la API. {week}', { name: nombre, week: semana })} />
+        <StatCard icon={ICON_RATIO} label={t('Ratio en {n} días', { n: DIAS_PROYECCION })} value={celda(proyectado, ratio)}
+          info={t('El ratio que tendrías dentro de {n} días si subes y bajas al ritmo de la última semana.', { n: DIAS_PROYECCION })} />
       </div>
     </>
   )
@@ -103,11 +106,11 @@ export function EstadisticasPage() {
   useEffect(() => {
     if (!seVe) return
     let vigente = true
-    fetchTrackersParaSubir().then(t => {
+    fetchTrackersParaSubir().then(lista => {
       if (!vigente) return
-      setTrackers(t)
+      setTrackers(lista)
       // El elegido ya no tiene clave: vuelve a eMuwarez (sin selector no se podría cambiar).
-      setTracker(actual => (t.some(x => x.id === actual.id) ? actual : EMU))
+      setTracker(actual => (lista.some(x => x.id === actual.id) ? actual : EMU))
     }, () => { /* sin lista: solo eMuwarez */ })
     return () => { vigente = false }
   }, [seVe])
@@ -115,10 +118,10 @@ export function EstadisticasPage() {
   useEffect(() => {
     if (!seVe) return
     let vigente = true
-    const t = tracker.id
-    getEstadisticasCuenta(dias, t).then(
-      r => { if (vigente) setResultado({ dias, tracker: t, puntos: r.puntos, ritmos: r.ritmos, error: null }) },
-      () => { if (vigente) setResultado({ dias, tracker: t, puntos: null, ritmos: null, error: 'No se pudo cargar la evolución de tu cuenta.' }) },
+    const idTracker = tracker.id
+    getEstadisticasCuenta(dias, idTracker).then(
+      r => { if (vigente) setResultado({ dias, tracker: idTracker, puntos: r.puntos, ritmos: r.ritmos, error: null }) },
+      () => { if (vigente) setResultado({ dias, tracker: idTracker, puntos: null, ritmos: null, error: t('No se pudo cargar la evolución de tu cuenta.') }) },
     )
     return () => { vigente = false }
   }, [seVe, dias, intento, tracker.id])
@@ -130,7 +133,7 @@ export function EstadisticasPage() {
   const puntos = resultado?.puntos ?? []
   const diasMostrados = resultado?.dias ?? dias
   // Lo que se ve es del tracker de las cifras que hay, no del recién elegido mientras llegan las suyas.
-  const mostrado = trackers.find(t => t.id === resultado?.tracker) ?? tracker
+  const mostrado = trackers.find(x => x.id === resultado?.tracker) ?? tracker
   // Sin hover (una pantalla táctil) el gráfico se lee con el dedo, no con el ratón.
   const [tactil] = useState(() => window.matchMedia?.('(hover: none)').matches ?? false)
 
@@ -138,23 +141,23 @@ export function EstadisticasPage() {
     <div className="est-pagina" data-tour="stats-content">
       <div className="page-header">
         <div>
-          <h1 className="page-title">Estadísticas</h1>
-          <div className="page-subtitle">Tu biblioteca y tus peticiones, y cómo evoluciona tu cuenta de eMuwarez: una instantánea al día, que se guarda sola al leer tu perfil.</div>
+          <h1 className="page-title">{t('Estadísticas')}</h1>
+          <div className="page-subtitle">{t('Tu biblioteca y tus peticiones, y cómo evoluciona tu cuenta de eMuwarez: una instantánea al día, que se guarda sola al leer tu perfil.')}</div>
         </div>
-        <div className="est-rangos" role="group" aria-label="Rango de días">
+        <div className="est-rangos" role="group" aria-label={t('Rango de días')}>
           {RANGOS.map(r => (
             <button key={r} type="button" className={`btn btn-sm ${r === dias ? 'btn-primary' : 'btn-secondary'}`}
               aria-pressed={r === dias} onClick={() => setDias(r)}>
-              {r} días
+              {t('{n} días', { n: r })}
             </button>
           ))}
         </div>
         {trackers.length > 1 && (
-          <div className="est-rangos" role="group" aria-label="Tracker de la evolución">
-            {trackers.map(t => (
-              <button key={t.id} type="button" className={`btn btn-sm ${t.id === tracker.id ? 'btn-primary' : 'btn-secondary'}`}
-                aria-pressed={t.id === tracker.id} onClick={() => setTracker(t)}>
-                {t.nombre}
+          <div className="est-rangos" role="group" aria-label={t('Tracker de la evolución')}>
+            {trackers.map(x => (
+              <button key={x.id} type="button" className={`btn btn-sm ${x.id === tracker.id ? 'btn-primary' : 'btn-secondary'}`}
+                aria-pressed={x.id === tracker.id} onClick={() => setTracker(x)}>
+                {x.nombre}
               </button>
             ))}
           </div>
@@ -166,13 +169,13 @@ export function EstadisticasPage() {
       <TarjetasDelPanel resumen={resumen} />
       {resumenFallo && (
         <p className="est-nota est-aviso" role="status">
-          No se pudieron cargar las cifras de la biblioteca y las peticiones{resumen ? '; se enseñan las de la última vez' : ''}.{' '}
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setIntentoResumen(n => n + 1)}>Reintentar</button>
+          {resumen ? t('No se pudieron cargar las cifras de la biblioteca y las peticiones; se enseñan las de la última vez.') : t('No se pudieron cargar las cifras de la biblioteca y las peticiones.')}{' '}
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setIntentoResumen(n => n + 1)}>{t('Reintentar')}</button>
         </p>
       )}
 
       {sinMostrar ? (
-        <LoadingState label="Cargando estadísticas…" />
+        <LoadingState label={t('Cargando estadísticas…')} />
       ) : resultado.error || puntos.length === 0 ? (
         // Sin instantáneas los objetivos se pueden poner igual (la fecha de alta, las metas): el progreso llegará con ellas.
         <>
@@ -180,8 +183,8 @@ export function EstadisticasPage() {
             <ErrorState message={resultado.error} onRetry={() => { setResultado(null); setIntento(n => n + 1) }} />
           ) : (
             <EmptyState
-              title="Todavía no hay datos"
-              body={`Se empieza a guardar hoy: la primera instantánea sale en cuanto la tarea «Leer tu cuenta» lea tu perfil de ${tracker.nombre} (hace falta su API key en Configuración).`}
+              title={t('Todavía no hay datos')}
+              body={t('Se empieza a guardar hoy: la primera instantánea sale en cuanto la tarea «Leer tu cuenta» lea tu perfil de {name} (hace falta su API key en Configuración).', { name: tracker.nombre })}
             />
           )}
           {tracker.id === 'emu' && <ObjetivosCuenta visible={seVe} ultimo={undefined} ritmos={null} />}
@@ -194,50 +197,52 @@ export function EstadisticasPage() {
           {/* Los H&R casi nunca cambian y lo normal es 0: un aviso cuando hay alguno, no un gráfico. */}
           {(puntos[puntos.length - 1]?.hit_and_runs ?? 0) > 0 && (
             <p className="est-nota est-aviso" role="status">
-              <IconoAviso /> Tienes {formatNumero(puntos[puntos.length - 1].hit_and_runs!)} H&amp;R en {mostrado.nombre}: siembra esos
-              torrents hasta cumplir el tiempo mínimo antes de que se acumulen.
+              <IconoAviso /> {t('Tienes {n} H&R en {name}: siembra esos torrents hasta cumplir el tiempo mínimo antes de que se acumulen.', { n: formatNumero(puntos[puntos.length - 1].hit_and_runs!), name: mostrado.nombre })}
             </p>
           )}
           {puntos.length === 1 ? (
-            <p className="est-nota" role="status">Solo hay un día guardado: la línea aparecerá a partir de mañana.</p>
+            <p className="est-nota" role="status">{t('Solo hay un día guardado: la línea aparecerá a partir de mañana.')}</p>
           ) : (
             <p className="est-nota">
-              {puntos.length} de los últimos {diasMostrados} días tienen instantánea. {tactil
-                ? 'Toca o desliza el dedo por un gráfico para ver cada día.'
-                : 'Pasa el ratón por un gráfico, o enfócalo y usa las flechas, para ver cada día.'}
+              {t('{n} de los últimos {days} días tienen instantánea. {hint}', {
+                n: puntos.length, days: diasMostrados,
+                hint: tactil
+                  ? t('Toca o desliza el dedo por un gráfico para ver cada día.')
+                  : t('Pasa el ratón por un gráfico, o enfócalo y usa las flechas, para ver cada día.'),
+              })}
             </p>
           )}
           <div className="est-rejilla-graficos">
-            <GraficoLinea titulo="Subido y bajado" formato={bytes} ancho
+            <GraficoLinea titulo={t('Subido y bajado')} formato={bytes} ancho
               series={[
-                { nombre: 'Subido', clase: 'est-serie-subido', puntos: serie(puntos, 'subido_bytes') },
-                { nombre: 'Bajado', clase: 'est-serie-bajado', puntos: serie(puntos, 'bajado_bytes') },
+                { nombre: t('Subido'), clase: 'est-serie-subido', puntos: serie(puntos, 'subido_bytes') },
+                { nombre: t('Bajado'), clase: 'est-serie-bajado', puntos: serie(puntos, 'bajado_bytes') },
               ]} />
-            <GraficoLinea titulo="Ratio" formato={ratio}
-              series={[{ nombre: 'Ratio', clase: 'est-serie-ratio', puntos: serie(puntos, 'ratio') }]} />
-            <GraficoLinea titulo="Bonus" formato={entero}
-              series={[{ nombre: 'Bonus', clase: 'est-serie-bonus', puntos: serie(puntos, 'bonus') }]} />
-            <GraficoLinea titulo="Buffer" formato={bytes}
-              series={[{ nombre: 'Buffer', clase: 'est-serie-buffer', puntos: serie(puntos, 'buffer_bytes') }]} />
-            <GraficoLinea titulo="Seeding y leeching" formato={entero}
+            <GraficoLinea titulo={t('Ratio')} formato={ratio}
+              series={[{ nombre: t('Ratio'), clase: 'est-serie-ratio', puntos: serie(puntos, 'ratio') }]} />
+            <GraficoLinea titulo={t('Bonus')} formato={entero}
+              series={[{ nombre: t('Bonus'), clase: 'est-serie-bonus', puntos: serie(puntos, 'bonus') }]} />
+            <GraficoLinea titulo={t('Buffer')} formato={bytes}
+              series={[{ nombre: t('Buffer'), clase: 'est-serie-buffer', puntos: serie(puntos, 'buffer_bytes') }]} />
+            <GraficoLinea titulo={t('Seeding y leeching')} formato={entero}
               series={[
-                { nombre: 'Seeding', clase: 'est-serie-seeding', puntos: serie(puntos, 'seeding') },
-                { nombre: 'Leeching', clase: 'est-serie-leeching', puntos: serie(puntos, 'leeching') },
+                { nombre: t('Seeding'), clase: 'est-serie-seeding', puntos: serie(puntos, 'seeding') },
+                { nombre: t('Leeching'), clase: 'est-serie-leeching', puntos: serie(puntos, 'leeching') },
               ]} />
           </div>
 
           <details className="est-tabla">
-            <summary>Ver los datos en una tabla ({puntos.length} {puntos.length === 1 ? 'día' : 'días'})</summary>
+            <summary>{puntos.length === 1 ? t('Ver los datos en una tabla ({n} día)', { n: 1 }) : t('Ver los datos en una tabla ({n} días)', { n: puntos.length })}</summary>
             {/* Con 365 filas la tabla se desplaza por dentro; con el foco en ella, se recorre con las flechas. */}
-            <div className="est-tabla-marco" tabIndex={0} role="region" aria-label="Tabla de instantáneas diarias">
+            <div className="est-tabla-marco" tabIndex={0} role="region" aria-label={t('Tabla de instantáneas diarias')}>
             <table className="data-table">
-              <caption className="solo-lector">Instantáneas diarias de tu cuenta, de la más reciente a la más antigua</caption>
+              <caption className="solo-lector">{t('Instantáneas diarias de tu cuenta, de la más reciente a la más antigua')}</caption>
               <thead>
                 <tr>
-                  <th scope="col">Día</th><th scope="col">Ratio</th><th scope="col">Subido</th>
-                  <th scope="col">Bajado</th><th scope="col">Bonus</th><th scope="col">Buffer</th>
-                  <th scope="col">Seeding</th><th scope="col">Leeching</th><th scope="col">H&amp;R</th>
-                  <th scope="col">Grupo</th>
+                  <th scope="col">{t('Día')}</th><th scope="col">{t('Ratio')}</th><th scope="col">{t('Subido')}</th>
+                  <th scope="col">{t('Bajado')}</th><th scope="col">{t('Bonus')}</th><th scope="col">{t('Buffer')}</th>
+                  <th scope="col">{t('Seeding')}</th><th scope="col">{t('Leeching')}</th><th scope="col">{t('H&R')}</th>
+                  <th scope="col">{t('Grupo')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -262,7 +267,7 @@ export function EstadisticasPage() {
         </div>
       )}
 
-      {trackers.map(t => <MisSubidasEmu key={t.id} visible={seVe} tracker={t} />)}
+      {trackers.map(x => <MisSubidasEmu key={x.id} visible={seVe} tracker={x} />)}
     </div>
   )
 }
