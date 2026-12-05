@@ -30,4 +30,23 @@ def test_the_unexpected_error_reason_in_english_and_the_log_in_spanish(caplog):
     assert text == "Could not compact the database: unexpected error (the details are in the logs)"
     assert "No se pudo compactar la base" in caplog.text
     # A reason with no English entry stays as it was.
-    assert error_inesperado(RuntimeError("boom"), "algo raro").startswith("algo raro: unexpected error")
+    assert error_inesperado(RuntimeError("boom"), "algo raro") == "algo raro: unexpected error (the details are in the logs)"
+
+
+def test_reading_your_uploads_logs_the_reason_in_spanish(caplog, monkeypatch):
+    from emuwarez_uploadrr.services import my_torrents
+
+    def falla(*_args):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(my_torrents, "_sync", falla)
+    set_language("en")
+
+    class Conn:
+        def rollback(self):
+            pass
+
+    with caplog.at_level(logging.ERROR):
+        state, text = my_torrents._read(Conn(), None, None)
+    assert (state, text) == ("failed", "Could not read your uploads: unexpected error (the details are in the logs)")
+    assert "No se pudieron leer tus subidas" in caplog.text
