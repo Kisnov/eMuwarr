@@ -4,6 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 
 from ...database import db
+from ...i18n import t
 from ...services.emu_torrent_stats import estadisticas_de_la_subida
 from ..dependencies import require_auth
 from ..runtime import _db_path
@@ -19,5 +20,5 @@ def estadisticas_del_tracker(job_id: int, refresh: bool = False, current_user: d
     with db(_db_path()) as conn:
         datos = estadisticas_de_la_subida(conn, job_id, refrescar=refresh)
     if not datos["aplica"]:
-        raise HTTPException(status_code=404, detail="Esta subida no tiene ficha en eMuwarez")
+        raise HTTPException(status_code=404, detail=t("Esta subida no tiene ficha en eMuwarez"))
     return datos

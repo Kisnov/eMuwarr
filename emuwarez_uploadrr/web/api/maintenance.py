@@ -6,6 +6,7 @@ import asyncio
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 
+from ...i18n import t
 from ..dependencies import require_auth
 from ..schemas import (
     BackupRequest,
@@ -60,7 +61,7 @@ def download_backup(name: str, current_user: dict = Depends(require_auth)) -> Fi
     from emuwarez_uploadrr.services.backup_service import resolver_copia
     ruta = resolver_copia(name)
     if ruta is None:
-        raise HTTPException(status_code=404, detail="No hay ningún backup con ese nombre")
+        raise HTTPException(status_code=404, detail=t("No hay ningún backup con ese nombre"))
     return FileResponse(ruta, media_type="application/gzip", filename=ruta.name)
 
 
@@ -71,7 +72,7 @@ async def upload_backup(request: Request, current_user: dict = Depends(require_a
     from emuwarez_uploadrr.services.backup_service import LIMITE_SUBIDA_BYTES, CopiaSubida
     declarado = request.headers.get("content-length", "")
     if declarado.isdigit() and int(declarado) > LIMITE_SUBIDA_BYTES:
-        raise HTTPException(status_code=413, detail=f"El archivo pasa de {LIMITE_SUBIDA_BYTES // 1024 ** 2} MB")
+        raise HTTPException(status_code=413, detail=t("El archivo pasa de {mb} MB", mb=LIMITE_SUBIDA_BYTES // 1024 ** 2))
     subida = CopiaSubida()
     try:
         async for trozo in request.stream():
@@ -92,7 +93,7 @@ def restore_backup(
     from emuwarez_uploadrr.services.backup_service import resolver_copia, restore_config_backup
     ruta = resolver_copia(body.backup_name)
     if ruta is None:
-        return {"ok": False, "dry_run": body.dry_run, "error": f"Backup no encontrado: {body.backup_name}"}
+        return {"ok": False, "dry_run": body.dry_run, "error": t("Backup no encontrado: {name}", name=body.backup_name)}
     return restore_config_backup(
         str(ruta),
         dry_run=body.dry_run,

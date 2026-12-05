@@ -9,6 +9,7 @@ from typing import Annotated, Iterator, Optional
 from fastapi import Depends, Header, HTTPException, status
 
 from emuwarez_uploadrr.database import BaseMasNuevaError, db
+from ..i18n import t
 from .runtime import _db_path
 
 logger = logging.getLogger(__name__)
@@ -24,7 +25,7 @@ def base_no_disponible(donde: str) -> HTTPException:
     logger.exception("%s: la base de datos falló", donde)
     return HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-        detail="La base de datos no responde. Inténtalo de nuevo en unos segundos.",
+        detail=t("La base de datos no responde. Inténtalo de nuevo en unos segundos."),
         headers={"Retry-After": "5"},
     )
 
@@ -57,7 +58,7 @@ def require_auth(
     if not token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Autenticación requerida. Incluye el token en Authorization: Bearer <token>",
+            detail=t("Autenticación requerida. Incluye el token en Authorization: Bearer <token>"),
             headers={"WWW-Authenticate": "Bearer"},
         )
     from .services.auth_service import get_user_by_token
@@ -71,7 +72,7 @@ def require_auth(
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token inválido o expirado",
+            detail=t("Token inválido o expirado"),
             headers={"WWW-Authenticate": "Bearer"},
         )
     return user
@@ -90,7 +91,7 @@ def require_widget_key(
         if not clave_configurada(conn):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="El widget no está activado. Genera su clave en Configuración.",
+                detail=t("El widget no está activado. Genera su clave en Configuración."),
             )
         valida = clave_valida(conn, (x_api_key or "").strip() or _resolve_token(authorization))
     except ERRORES_DE_BASE:
@@ -98,6 +99,6 @@ def require_widget_key(
     if not valida:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Clave del widget ausente o no válida. Envíala en X-Api-Key o en Authorization: Bearer.",
+            detail=t("Clave del widget ausente o no válida. Envíala en X-Api-Key o en Authorization: Bearer."),
             headers={"WWW-Authenticate": "Bearer"},
         )

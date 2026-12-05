@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 from ..integrations.base import IntegrationError, texto_de_error
+from ..i18n import N_, t
 from ..integrations.emu import emu_get_torrent
 from .settings import ajuste_de_tracker
 from .trackers import obtener
@@ -28,8 +29,8 @@ logger = logging.getLogger(__name__)
 TTL_CACHE = 300.0       # segundos que vale una lectura buena
 TTL_FALLO = 30.0        # y una fallida
 _FICHA = re.compile(r"/torrents/(\d+)(?:[/?#]|$)")
-MENSAJE_SIN_APROBAR = ("{} aún no enseña este torrent: estará pendiente de moderación (o lo han retirado). "
-                       "Las cifras salen cuando lo aprueben.")
+MENSAJE_SIN_APROBAR = N_("{nombre} aún no enseña este torrent: estará pendiente de moderación (o lo han retirado). "
+                         "Las cifras salen cuando lo aprueben.")
 
 _lock = threading.Lock()
 _cache: dict[tuple[str, str, int], tuple[float, dict[str, Any]]] = {}
@@ -71,7 +72,7 @@ def estadisticas_de_la_subida(conn: sqlite3.Connection, job_id: int, *, refresca
     tracker = obtener(fila["tracker"])
     clave = (ajuste_de_tracker(conn, "api_key", tracker.id) or "").strip()
     if not clave:
-        return {**base, "mensaje": f"Falta la API key de {tracker.nombre} en Configuración."}
+        return {**base, "mensaje": t("Falta la API key de {nombre} en Configuración.", nombre=tracker.nombre)}
     base["configurado"] = True
     huella = hashlib.sha256(clave.encode()).hexdigest()
     llave = (tracker.id, huella, torrent_id)  # la misma clave puede valer en dos trackers
@@ -79,22 +80,28 @@ def estadisticas_de_la_subida(conn: sqlite3.Connection, job_id: int, *, refresca
     with _lock:
         guardado = _cache.get(llave)
         if guardado and not refrescar and ahora - guardado[0] < (TTL_CACHE if guardado[1].get("disponible") else TTL_FALLO):
-            return {**base, **guardado[1]}
+            return {**base, **_con_mensaje(guardado[1], tracker.nombre)}
     try:
         atributos = emu_get_torrent(clave, torrent_id, tracker.url, tracker=tracker.uploadrr, nombre=tracker.nombre)
         resultado = {"disponible": True, "actualizado": datetime.now(timezone.utc).isoformat(), **_resumir(atributos)}
     except IntegrationError as exc:
         if exc.status == 404:
             # Lo normal: aún no la ha aprobado un moderador, y hasta entonces el tracker no la enseña.
-            resultado = {"disponible": False, "pendiente_moderacion": True,
-                         "mensaje": MENSAJE_SIN_APROBAR.format(tracker.nombre)}
+            resultado = {"disponible": False, "pendiente_moderacion": True}
         else:
             logger.warning("No se pudieron leer las estadísticas del torrent %s en %s: %s", torrent_id, tracker.nombre,
                            texto_de_error(exc))
             resultado = {"disponible": False, "mensaje": texto_de_error(exc)}
     with _lock:
         _cache[llave] = (time.monotonic(), resultado)
-    return {**base, **resultado}
+    return {**base, **_con_mensaje(resultado, tracker.nombre)}
+
+
+def _con_mensaje(resultado: dict[str, Any], nombre: str) -> dict[str, Any]:
+    # Translated on read: a cached entry outlives a language switch.
+    if resultado.get("pendiente_moderacion"):
+        return {**resultado, "mensaje": t(MENSAJE_SIN_APROBAR, nombre=nombre)}
+    return resultado
 
 
 def olvidar_cache() -> None:

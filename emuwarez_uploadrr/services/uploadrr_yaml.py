@@ -20,6 +20,8 @@ import json
 import re
 from typing import Any, Optional
 
+from ..i18n import t
+
 
 def clean_optional_secret(value: Optional[str]) -> Optional[str]:
     if value is None:
@@ -270,9 +272,9 @@ def set_tracker_config(
 
     ValueError si el bloque tiene otra forma (en una línea, otra sangría): escribir ahí dejaría un YAML que dice otra
     cosa, p. ej. un `anon` repetido del que Uploadrr lee el último."""
-    no_se_entiende = ValueError(
-        f"No se entiende la forma de TRACKERS.{tracker} del config.yaml: tiene que ir como en el de ejemplo, "
-        f"«{tracker}:» con dos espacios delante y sus claves debajo, con cuatro")
+    no_se_entiende = ValueError(t(
+        "No se entiende la forma de TRACKERS.{tracker} del config.yaml: tiene que ir como en el de ejemplo, "
+        "«{tracker}:» con dos espacios delante y sus claves debajo, con cuatro", tracker=tracker))
     if any(re.match(r"^TRACKERS\s*:\s*[^\s#]", line) for line in lines):
         raise no_se_entiende
     trackers_start, trackers_end = find_top_block(lines, "TRACKERS")

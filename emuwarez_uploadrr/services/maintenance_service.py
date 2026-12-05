@@ -37,7 +37,7 @@ def get_database_maintenance_status() -> dict:
     """Returns DB size, page count and freelist (read-only)."""
     db = _get_db_path()
     if not db.exists():
-        return {"ok": False, "error": f"BD no encontrada: {db}"}
+        return {"ok": False, "error": t("BD no encontrada: {db}", db=db)}
     try:
         conn = sqlite3.connect(str(db))
         page_size = conn.execute("PRAGMA page_size").fetchone()[0]
@@ -55,14 +55,14 @@ def get_database_maintenance_status() -> dict:
             "fragmentation_pct": round(freelist / page_count * 100, 1) if page_count else 0,
         }
     except Exception as exc:
-        return {"ok": False, "error": error_inesperado(exc, "No se pudo leer el estado de la base")}
+        return {"ok": False, "error": error_inesperado(exc, N_("No se pudo leer el estado de la base"))}
 
 
 def run_database_integrity_check() -> dict:
     """Runs PRAGMA integrity_check — read-only, no confirmation needed."""
     db = _get_db_path()
     if not db.exists():
-        return {"ok": False, "error": f"BD no encontrada: {db}"}
+        return {"ok": False, "error": t("BD no encontrada: {db}", db=db)}
     try:
         conn = sqlite3.connect(str(db))
         rows = conn.execute("PRAGMA integrity_check").fetchall()
@@ -73,10 +73,10 @@ def run_database_integrity_check() -> dict:
             "ok": passed,
             "db_path": str(db),
             "result": results,
-            "message": "Integridad OK" if passed else f"Problemas encontrados: {results}",
+            "message": t("Integridad OK") if passed else t("Problemas encontrados: {results}", results=results),
         }
     except Exception as exc:
-        return {"ok": False, "error": error_inesperado(exc, "No se pudo comprobar la integridad de la base")}
+        return {"ok": False, "error": error_inesperado(exc, N_("No se pudo comprobar la integridad de la base"))}
 
 
 def run_database_vacuum(
@@ -94,12 +94,12 @@ def run_database_vacuum(
         return {
             "ok": False,
             "dry_run": dry_run,
-            "error": f"Confirmación requerida: pasa confirmation='{VACUUM_CONFIRMATION}'",
+            "error": t("Confirmación requerida: pasa confirmation='{confirmation}'", confirmation=VACUUM_CONFIRMATION),
         }
 
     db = _get_db_path()
     if not db.exists():
-        return {"ok": False, "dry_run": dry_run, "error": f"BD no encontrada: {db}"}
+        return {"ok": False, "dry_run": dry_run, "error": t("BD no encontrada: {db}", db=db)}
 
     before = _size_on_disk(db)
 
@@ -117,7 +117,8 @@ def run_database_vacuum(
             "freelist_count": freelist_count,
             "page_size": page_size,
             "estimated_bytes_freeable": estimated_bytes_freeable,
-            "message": f"Previsualización — ~{estimated_bytes_freeable:,} bytes liberables ({freelist_count:,} páginas libres). VACUUM no ejecutado.",
+            "message": t("Previsualización — ~{bytes} bytes liberables ({pages} páginas libres). VACUUM no ejecutado.",
+                         bytes=f"{estimated_bytes_freeable:,}", pages=f"{freelist_count:,}"),
         }
 
     try:
@@ -127,7 +128,7 @@ def run_database_vacuum(
         busy = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0]
         conn.close()
     except Exception as exc:
-        return {"ok": False, "dry_run": False, "error": error_inesperado(exc, "No se pudo compactar la base")}
+        return {"ok": False, "dry_run": False, "error": error_inesperado(exc, N_("No se pudo compactar la base"))}
 
     after = _size_on_disk(db)
     saved = before - after
@@ -140,8 +141,9 @@ def run_database_vacuum(
         "size_bytes_after": after,
         "bytes_saved": saved,
         "message": (
-            "VACUUM completado, pero una lectura en curso no ha dejado liberar el espacio. Vuelve a ejecutarlo en un momento"
-            if busy else f"VACUUM completado. Liberados {saved:,} bytes"
+            t("VACUUM completado, pero una lectura en curso no ha dejado liberar el espacio. Vuelve a ejecutarlo en un "
+              "momento")
+            if busy else t("VACUUM completado. Liberados {bytes} bytes", bytes=f"{saved:,}")
         ),
     }
 

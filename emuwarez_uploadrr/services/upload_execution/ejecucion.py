@@ -539,7 +539,7 @@ def _lanzar_uploadrr(job_id: int, argv: list[str], cwd: str) -> subprocess.Popen
     with _PROCESOS_LOCK:
         # La bandera vive en procesos (la pone detener_procesos_en_marcha): se lee por el módulo, no por copia.
         if procesos._apagando:
-            raise RuntimeError("El servidor se está apagando; no se lanza Uploadrr.")
+            raise RuntimeError(t("El servidor se está apagando; no se lanza Uploadrr."))
         proc = subprocess.Popen(
             argv,
             stdout=subprocess.PIPE,

@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from ..constants import EMU_BASE_URL
+from ..i18n import t
 
 
 @dataclass(frozen=True)
@@ -131,9 +132,9 @@ def motivo_para_no_subir(conn, tracker_id: str) -> str | None:
     """None si se puede crear una subida a ese tracker; si no, por qué (para el usuario)."""
     tracker = TRACKERS.get(tracker_id)
     if tracker is None:
-        return f"Tracker desconocido: {tracker_id!r}."
+        return t("Tracker desconocido: {tracker}.", tracker=repr(tracker_id))
     if tracker is not EMU and not tiene_clave(conn, tracker):
-        return f"Falta la clave de API de {tracker.nombre}: ponla en Configuración → Otros trackers."
+        return t("Falta la clave de API de {nombre}: ponla en Configuración → Otros trackers.", nombre=tracker.nombre)
     return None
 
 

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from ...i18n import t
 from ..dependencies import require_auth
 from ..runtime import _db_path
 from ..schemas import (
@@ -79,7 +80,7 @@ def test_tracker(
     from emuwarez_uploadrr.services.integration_tests import test_emuwarez_connection
     from emuwarez_uploadrr.services.trackers import TRACKERS
     if body.tracker not in TRACKERS:
-        raise HTTPException(status_code=422, detail=f"Tracker desconocido: {body.tracker}")
+        raise HTTPException(status_code=422, detail=t("Tracker desconocido: {tracker}", tracker=body.tracker))
     with _get_conn() as conn:
         result = test_emuwarez_connection(api_key=body.api_key or None, conn=conn, tracker=body.tracker)
     return IntegrationTestResult(**result)
@@ -132,9 +133,9 @@ def test_arr(
         return IntegrationTestResult(**result)
 
     if not body.kind or body.kind not in _VALID_ARR_KINDS:
-        raise HTTPException(status_code=422, detail="kind debe ser 'radarr' o 'sonarr'")
+        raise HTTPException(status_code=422, detail=t("kind debe ser 'radarr' o 'sonarr'"))
     if not body.base_url or not body.api_key:
-        raise HTTPException(status_code=422, detail="base_url y api_key son obligatorios si no se especifica instance_id")
+        raise HTTPException(status_code=422, detail=t("base_url y api_key son obligatorios si no se especifica instance_id"))
 
     result = test_arr_connection(
         kind=body.kind,
