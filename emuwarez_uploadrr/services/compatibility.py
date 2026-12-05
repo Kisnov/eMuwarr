@@ -16,6 +16,7 @@ import re
 import unicodedata
 from typing import Optional
 
+from ..i18n import t
 from .trackers import EMU
 
 # Pixel height ranks — higher is better
@@ -373,23 +374,23 @@ def classify_request_match(
 
     reasons: list[str] = []
     if id_match:
-        reasons.append("Coincidencia por ID (TMDb/IMDb)")
+        reasons.append(t("Coincidencia por ID (TMDb/IMDb)"))
     elif title_match:
-        reasons.append("Coincidencia por título")
+        reasons.append(t("Coincidencia por título"))
 
     if res_match is None:
-        reasons.append("Sin restricción de resolución")
+        reasons.append(t("Sin restricción de resolución"))
     elif res_match:
-        reasons.append(f"Resolución satisface: local={local_res or 'N/D'} ≥ pedido={req_res or 'N/D'}")
+        reasons.append(t("Resolución satisface: local={local} ≥ pedido={pedido}", local=local_res or t("N/D"), pedido=req_res or t("N/D")))
     else:
-        reasons.append(f"Resolución no satisface: local={local_res or 'N/D'} < pedido={req_res or 'N/D'}")
+        reasons.append(t("Resolución no satisface: local={local} < pedido={pedido}", local=local_res or t("N/D"), pedido=req_res or t("N/D")))
 
     if src_match is None:
-        reasons.append("Sin restricción de source")
+        reasons.append(t("Sin restricción de source"))
     elif src_match:
-        reasons.append(f"Source satisface: local={local_src or 'N/D'} ≥ pedido={req_src or 'N/D'}")
+        reasons.append(t("Source satisface: local={local} ≥ pedido={pedido}", local=local_src or t("N/D"), pedido=req_src or t("N/D")))
     else:
-        reasons.append(f"Source no satisface: local={local_src or 'N/D'} < pedido={req_src or 'N/D'}")
+        reasons.append(t("Source no satisface: local={local} < pedido={pedido}", local=local_src or t("N/D"), pedido=req_src or t("N/D")))
 
     # eMuwarez request states that override the library-compatibility verdict:
     # if the request is claimed/pending/filled on the tracker, that status wins
