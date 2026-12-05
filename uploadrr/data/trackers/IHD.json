@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "tracker": "IHD",
+  "description": "Ids de UNIT3D de InfinityHD (infinityhd.net), de su formulario de subida el 03/12/2026 (docs/trackers-ids.md). Uploadrr envía el id del token que recibe; una entrada sin tokens solo se etiqueta. Las de anime tienen token <categoría>_anime (--variante anime, la elige la app). Solo tiene resoluciones desde 1080i.",
+  "categories": [
+    {"id": 1, "label": "Movies", "tokens": ["movie"]},
+    {"id": 2, "label": "TV", "tokens": ["tv"]},
+    {"id": 3, "label": "Anime", "tokens": ["tv_anime"]},
+    {"id": 4, "label": "Anime Movie", "tokens": ["movie_anime"]},
+    {"id": 5, "label": "Music", "tokens": []}
+  ],
+  "types": [
+    {"id": 1, "label": "Full Disc", "tokens": ["disc"]},
+    {"id": 2, "label": "Remux", "tokens": ["remux"]},
+    {"id": 3, "label": "Encode", "tokens": ["encode"]},
+    {"id": 4, "label": "WEB-DL", "tokens": ["webdl", "web-dl"]},
+    {"id": 5, "label": "WEBRip", "tokens": ["webrip"]},
+    {"id": 6, "label": "HDTV", "tokens": ["hdtv"]},
+    {"id": 7, "label": "FLAC", "tokens": []}
+  ],
+  "resolutions": [
+    {"id": 1, "label": "4320p", "tokens": ["4320p"]},
+    {"id": 2, "label": "2160p", "tokens": ["2160p"]},
+    {"id": 3, "label": "1080p", "tokens": ["1080p", "1440p"]},
+    {"id": 4, "label": "1080i", "tokens": ["1080i"]},
+    {"id": 10, "label": "Other", "tokens": ["other"]}
+  ],
+  "defaults": {"categories": 0, "types": 0, "resolutions": 10},
+  "search": {"resolution_groups": [[3, 4]], "category_groups": {"movie": [1, 4], "tv": [2, 3]}}
+}
