@@ -51,6 +51,9 @@ def test_an_iso_s_languages_come_from_its_main_title():
     no_subtitles = TITLES.replace("Main title: 2", "Main title: 1")
     assert media_info_service.main_title_languages(no_subtitles)["subtitle_languages"] is None
     assert media_info_service.main_title_languages("bd_open(/x.iso) failed\n") is None
+    # libbluray prints each track as "%3.3s ": a track without a language is a blank field, not a missing one.
+    blank = TITLES.replace("\tAUD: spa eng spa \n", "\tAUD: spa     \n")
+    assert media_info_service.main_title_languages(blank)["audio_languages"] == "ESP / UND"
 
 
 def test_an_iso_is_read_with_bd_list_titles_not_mediainfo(monkeypatch, tmp_path):
@@ -90,3 +93,11 @@ def test_the_enqueue_rules_of_another_tracker_read_an_iso_s_languages_too(isolat
         assert reglas_para_subir(conn, iso, "nobs").permitido
         read = {"audio_languages": "ENG", "subtitle_languages": "ENG"}
         assert not reglas_para_subir(conn, iso, "nobs").permitido
+
+
+def test_the_iso_languages_helper_maps_the_path_only_once(monkeypatch):
+    seen = []
+    monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda p: seen.append(p) or None)
+    item = {"path": "/radarr/Peli.iso", "audio_languages": None}
+    assert media_info_service.with_iso_languages(item) == item
+    assert seen == ["/radarr/Peli.iso"]  # read_media_info_summary applies the mapping itself

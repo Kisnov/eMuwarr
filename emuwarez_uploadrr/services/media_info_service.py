@@ -179,11 +179,10 @@ def _iso_languages(path: Path) -> Optional[dict]:
     return languages
 
 
-def with_iso_languages(item: dict, conn=None) -> dict:
+def with_iso_languages(item: dict) -> dict:
     """`item` with its ISO's main-title languages when the library has none (Radarr can't read an ISO's tracks), in
     memory only: the upload checks and the enqueue rules see the same languages."""
-    from .path_mapping import resolve_local_path
-    path = resolve_local_path(item.get("path"), conn) or ""
+    path = item.get("path") or ""  # read_media_info_summary applies the path mapping
     if not path.lower().endswith(".iso") or item.get("audio_languages"):
         return item
     read = read_media_info_summary(path) or {}
@@ -192,7 +191,8 @@ def with_iso_languages(item: dict, conn=None) -> dict:
 
 def main_title_languages(output: str) -> Optional[dict]:
     """audio_languages and subtitle_languages of the main title in `bd_list_titles -l` output: "Main title: N", one
-    "index: N ..." line per title and, under it, tab-indented "AUD: spa eng" and "PG : spa". None without a main title."""
+    "index: N ..." line per title and, under it, tab-indented "AUD: spa eng" and "PG : spa", one "%3.3s " field per
+    track (blank when it has no language: UND). None without a main title."""
     main = re.search(r"^Main title: (\d+)$", output, re.M)
     if not main:
         return None
@@ -202,7 +202,8 @@ def main_title_languages(output: str) -> Optional[dict]:
 
     def languages(label: str) -> Optional[str]:
         line = re.search(rf"^\t{label}: (.*)$", block.group(0), re.M)
-        codes = [emu_format.resolve_language(c) for c in line.group(1).split()] if line else []
+        fields = line.group(1) if line else ""
+        codes = [emu_format.resolve_language(fields[i:i + 4].strip()) for i in range(0, len(fields), 4)]
         return " / ".join(dict.fromkeys(codes)) or None
 
     return {"video_codec": None, "audio_codec": None,
