@@ -56,14 +56,15 @@ def test_the_uploadrr_class_matches_the_row_and_asks_nothing(tracker):
 def test_the_id_table_loads(tracker):
     table = _id_tables().cargar_ids(tracker.uploadrr)
     assert table["tracker"] == tracker.uploadrr
-    # Films and series always have somewhere to go.
+    # Films and series always have somewhere to go (series only where it takes them).
     tokens = {t for e in table["categories"] for t in e["tokens"]}
-    assert {"movie", "tv"} <= tokens
+    assert "movie" in tokens and ("tv" in tokens) != tracker.movies_only
 
 
 @pytest.mark.parametrize("tracker", TRACKERS.values(), ids=lambda t: t.id)
 def test_the_frontend_has_its_logo(tracker):
-    assert (ROOT / "frontend" / "src" / "assets" / "trackers" / f"{tracker.id}.png").is_file()
+    logo = ROOT / "frontend" / "src" / "assets" / "trackers" / f"{tracker.id}.png"
+    assert logo.read_bytes()[:8] == bytes.fromhex("89504e470d0a1a0a"), f"{logo.name} is not a PNG"
 
 
 def test_the_base_classes_ask_nothing_either():

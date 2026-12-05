@@ -1,66 +1,12 @@
-from src.trackers.UNIT3D import Unit3d
+from src.trackers.unit3d_tabla import Unit3dConTabla
 
 
-class DARK(Unit3d):
+class DARK(Unit3dConTabla):
+    """DarkPeers. Ids from data/trackers/DARK.json (its upload form, docs/trackers-ids.md). The release name is
+    Uploadrr's standard one; the app refuses banned groups (Tracker.banned_groups), so none is listed here."""
+
     tracker = "DARK"
     source_flag = "DarkPeers"
     domain = "https://darkpeers.org"
     allowed_imghosts = []
-    banned_groups = {
-        "ALL_TYPES": [
-            "aXXo",
-            "BANDOLEROS",
-            "BONE",
-            "BRrip",
-            "CM8",
-            "CrEwSaDe",
-            "CTFOH",
-            "dAV1nci",
-            "DNL",
-            "FaNGDiNG0",
-            "FiSTER",
-            "GalaxyTV",
-            "HD2DVD",
-            "HDTime",
-            "iHYTECH",
-            "ION10",
-            "iPlanet",
-            "KiNGDOM",
-            "LAMA",
-            "MeGusta",
-            "mHD",
-            "mSD",
-            "NaNi",
-            "NhaNc3",
-            "nHD",
-            "nikt0",
-            "nSD",
-            "OFT",
-            "PiTBULL",
-            "PRODJi",
-            "RARBG",
-            "ROCKETRACCOON",
-            "Rifftrax",
-            "SANTi",
-            "SasukeducK",
-            "SEEDSTER",
-            "ShAaNiG",
-            "Sicario",
-            "STUTTERSHIT",
-            "TAoE",
-            "TGALAXY",
-            "TGx",
-            "TORRENTGALAXY",
-            "ToVaR",
-            "TSP",
-            "TSPxL",
-            "ViSION",
-            "VXT",
-            "WAF",
-            "WKS",
-            "X0r",
-            "YIFY",
-            "YTS",
-        ],
-        "EVO": ["DISC", "REMUX", "WEBRIP", "HDTV", "ENCODE"],
-    }
+    banned_groups = [""]

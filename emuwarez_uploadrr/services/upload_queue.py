@@ -243,8 +243,11 @@ def _insert_and_start_queued_job(
         # en una copia de otro tracker y en el reintento de un fichero suelto, que no pasan por el asistente (y el
         # fichero pudo cambiar desde la subida original).
         from .reglas_tracker import reglas_para_subir
-        reglas = reglas_para_subir(conn, item, tracker, overrides=remux_overrides,
-                                   idiomas=(season_overrides or {}).get("idiomas"))
+        del_pack = season_overrides or {}
+        # A retry checks the proposal it pins, which _paso_nombre will apply.
+        fijada = nomenclature_snapshot if nomenclature_proposal_id else None
+        reglas = reglas_para_subir(conn, item, tracker, overrides=remux_overrides, idiomas=del_pack.get("idiomas"),
+                                   tag=del_pack.get("tag"), propuesta=fijada)
         if not reglas.permitido:
             return {"status": "blocked", "errors": [reglas.motivo], "job": None}
     now_iso = _now_iso()
@@ -784,6 +787,15 @@ def _propuesta_vigente(item_id: int, conn) -> dict | None:
     return propuesta if propuesta and propuesta.get("id") else None
 
 
+def _propuesta_manual_fijada(job_id: int, conn) -> dict | None:
+    """La propuesta editada a mano que fija el trabajo (p. ej. un reintento): la que aplicará _paso_nombre aunque haya
+    otra posterior. None si no fija ninguna o no está editada."""
+    fijada = conn.execute(
+        "SELECT p.* FROM upload_jobs j JOIN nomenclature_proposals p ON p.id = j.nomenclature_proposal_id "
+        "WHERE j.id = ?", (job_id,)).fetchone()
+    return dict(fijada) if fijada and fijada["fields_json"] else None
+
+
 def _propuesta_del_reintento(original: dict, item_id: int, conn, cargar) -> dict:
     """La propuesta que fija un reintento: la del trabajo original si sigue
     vigente, o la que la sustituye. Un trabajo automático no fijaba ninguna y
@@ -843,14 +855,12 @@ def _check_generic_upload_preconditions(job_id: int, item_id: int, is_season: bo
     if not is_season:
         # La vigente, no la última guardada: una automática bloqueada con reglas
         # viejas (p. ej. UND, que antes bloqueaba) haría fallar cada intento.
-        fijada = conn.execute(
-            "SELECT p.* FROM upload_jobs j JOIN nomenclature_proposals p ON p.id = j.nomenclature_proposal_id "
-            "WHERE j.id = ?", (job_id,)).fetchone()
-        manual_fijada = bool(fijada and fijada["fields_json"])
+        fijada = _propuesta_manual_fijada(job_id, conn)
+        manual_fijada = fijada is not None
         if manual_fijada:
             # Editada a mano y fijada por el trabajo (p. ej. un reintento): es la que se aplicará,
             # así que es la que se comprueba, aunque haya otra posterior.
-            proposal = dict(fijada)
+            proposal = fijada
         else:
             proposal = _propuesta_vigente(item_id, conn)
         if proposal and not manual_fijada:
@@ -1015,7 +1025,7 @@ def _populate_ready(job_id: int, item_id: int, conn, season_overrides: dict | No
         pistas = idiomas_de_las_pistas(preparado, solo_principales=True)
         if pistas:
             item = {**item, "audio_languages": " / ".join(dict.fromkeys(pistas))}
-        reglas = reglas_para_subir(conn, item, tracker)
+        reglas = reglas_para_subir(conn, item, tracker, propuesta=_propuesta_manual_fijada(job_id, conn))
         if not reglas.permitido:
             _fail(job_id, reglas.motivo)
             return False
