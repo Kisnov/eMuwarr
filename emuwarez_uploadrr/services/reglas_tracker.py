@@ -354,7 +354,7 @@ def reglas_para_subir(conn: sqlite3.Connection, item: dict, tracker_id: str, *, 
     if motivo := motivo_del_tracker(obtener(tracker_id), _como_sale(item, propuesta)):
         return Reglas(False, motivo, None)
     item = con_idiomas_elegidos(item, overrides=overrides, idiomas=idiomas)
-    reglas = reglas_de(tracker_id, item, anime=tracker.id != EMU.id and es_anime(conn, item))
+    reglas = reglas_de(tracker_id, item, anime=obtener(tracker_id).id != EMU.id and es_anime(conn, item))
     sin_tipo = _motivo_sin_tipo(conn, item, tracker_id) if reglas.permitido else None
     return Reglas(False, sin_tipo, None) if sin_tipo else reglas
 
