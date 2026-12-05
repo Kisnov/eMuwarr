@@ -8,6 +8,7 @@ import sqlite3
 import time
 from typing import Callable, Optional
 
+from ...i18n import N_, t
 from ...integrations import radarr, sonarr
 from ...integrations.base import texto_de_error
 from ...models import LocalStatus
@@ -97,7 +98,7 @@ def _resolve_arr_top(conn: sqlite3.Connection, item_id: int) -> dict:
     Radarr/Sonarr instance is found."""
     item = get_library_item(conn, item_id)
     if not item:
-        return {"ok": False, "message": "Item no encontrado."}
+        return {"ok": False, "message": t("Item no encontrado.")}
     top = item
     seen: set[int] = set()
     while top and top.get("item_type") not in ("movie", "series") and top.get("parent_id"):
@@ -106,17 +107,17 @@ def _resolve_arr_top(conn: sqlite3.Connection, item_id: int) -> dict:
         seen.add(top["id"])
         top = get_library_item(conn, top["parent_id"])
     if not top or top.get("item_type") not in ("movie", "series"):
-        return {"ok": False, "message": "No se encontró la película/serie asociada."}
+        return {"ok": False, "message": t("No se encontró la película/serie asociada.")}
 
     instance_id = top.get("instance_id")
     external_id = top.get("external_id")
     if not instance_id or not external_id:
-        return {"ok": False, "message": "El elemento no tiene instancia/ID externo de Radarr/Sonarr."}
+        return {"ok": False, "message": t("El elemento no tiene instancia/ID externo de Radarr/Sonarr.")}
 
     from ..instances import get_instance
     instance = get_instance(conn, int(instance_id))
     if not instance:
-        return {"ok": False, "message": "Instancia no encontrada."}
+        return {"ok": False, "message": t("Instancia no encontrada.")}
 
     return {"ok": True, "top": top, "instance": instance}
 
@@ -166,13 +167,13 @@ def _reescanear_carpeta(conn: sqlite3.Connection, instance_id: int, _log) -> dic
     try:
         sync_instance_con_candado(conn, instance_id)
     except SyncAlreadyRunning:
-        _log("info", "Hay una sincronización de biblioteca en marcha: la carpeta se relee en el próximo escaneo.")
-        return {"ok": False, "message": "sincronización en marcha"}
+        _log("info", N_("Hay una sincronización de biblioteca en marcha: la carpeta se relee en el próximo escaneo."))
+        return {"ok": False, "message": t("sincronización en marcha")}
     except Exception as exc:
-        _log("warning", f"No se pudo volver a escanear la carpeta: {texto_de_error(exc)}")
+        _log("warning", N_("No se pudo volver a escanear la carpeta: {error}"), error=texto_de_error(exc))
         return {"ok": False, "message": texto_de_error(exc)}
-    _log("info", "Carpeta escaneada de nuevo con el fichero preparado.")
-    return {"ok": True, "message": "carpeta escaneada"}
+    _log("info", N_("Carpeta escaneada de nuevo con el fichero preparado."))
+    return {"ok": True, "message": t("carpeta escaneada")}
 
 
 def refresh_arr_and_resync(
@@ -192,13 +193,14 @@ def refresh_arr_and_resync(
     Radarr/Sonarr's own state are unaffected either way. `on_log`, if given,
     is called as `on_log(level, message)` for every step (so a caller with
     an upload job can mirror all of this into its own Actividad log)."""
-    def _log(level: str, message: str) -> None:
+    def _log(level: str, message: str, **values) -> None:
+        # The job's log takes the interface language; the app log stays in Spanish.
         if on_log:
             try:
-                on_log(level, message)
+                on_log(level, t(message, **values))
             except Exception:
                 pass
-        (logger.warning if level == "warning" else logger.info)(message)
+        (logger.warning if level == "warning" else logger.info)(message.format(**values))
 
     try:
         fila = conn.execute("SELECT instance_id, instance_type FROM library_items WHERE id = ?", (item_id,)).fetchone()
@@ -206,14 +208,15 @@ def refresh_arr_and_resync(
             return _reescanear_carpeta(conn, fila["instance_id"], _log)
         resolved = _resolve_arr_top(conn, item_id)
         if not resolved["ok"]:
-            _log("warning", f"No se pudo localizar la instancia de Radarr/Sonarr: {resolved['message']}")
+            _log("warning", N_("No se pudo localizar la instancia de Radarr/Sonarr: {motivo}"),
+                 motivo=resolved["message"])
             return resolved
         top, instance = resolved["top"], resolved["instance"]
         external_id = int(top["external_id"])
         is_movie = top["item_type"] == "movie"
         service = "Radarr" if is_movie else "Sonarr"
 
-        _log("info", f"Avisando a {service} para que actualice y escanee la ficha…")
+        _log("info", N_("Avisando a {service} para que actualice y escanee la ficha…"), service=service)
         cmd = (
             radarr.refresh_movie(instance.url, instance.api_key, external_id) if is_movie
             else sonarr.refresh_series(instance.url, instance.api_key, external_id)
@@ -222,7 +225,8 @@ def refresh_arr_and_resync(
 
         status = None
         if not command_id:
-            _log("warning", f"{service} no devolvió un id de comando; no se puede esperar a que termine.")
+            _log("warning", N_("{service} no devolvió un id de comando; no se puede esperar a que termine."),
+                 service=service)
         else:
             deadline = time.monotonic() + poll_timeout
             while time.monotonic() < deadline:
@@ -233,25 +237,29 @@ def refresh_arr_and_resync(
                         else sonarr.get_command_status(instance.url, instance.api_key, int(command_id))
                     )
                 except Exception as exc:
-                    _log("warning", f"No se pudo consultar el estado del comando en {service}: {texto_de_error(exc)}")
+                    _log("warning", N_("No se pudo consultar el estado del comando en {service}: {error}"),
+                         service=service, error=texto_de_error(exc))
                     break
                 status = (poll or {}).get("status")
                 if status in ("completed", "failed", "cancelled"):
                     break
             if status == "completed":
-                _log("info", f"{service} ha terminado de actualizar y escanear.")
+                _log("info", N_("{service} ha terminado de actualizar y escanear."), service=service)
             elif status in ("failed", "cancelled"):
-                _log("warning", f"{service} no pudo completar la actualización (estado: {status}).")
+                _log("warning", N_("{service} no pudo completar la actualización (estado: {status})."),
+                     service=service, status=status)
             else:
-                _log("warning", f"{service} no confirmó haber terminado a tiempo; se continúa de todas formas.")
+                _log("warning", N_("{service} no confirmó haber terminado a tiempo; se continúa de todas formas."),
+                     service=service)
 
-        _log("info", f"Sincronizando la ficha con los datos actualizados de {service}…")
+        _log("info", N_("Sincronizando la ficha con los datos actualizados de {service}…"), service=service)
         result = resync_single_item(conn, item_id)
         if result.get("ok"):
-            _log("info", "Ficha sincronizada correctamente.")
+            _log("info", N_("Ficha sincronizada correctamente."))
         else:
-            _log("warning", f"No se pudo sincronizar la ficha: {result.get('message')}")
+            _log("warning", N_("No se pudo sincronizar la ficha: {motivo}"), motivo=result.get("message"))
         return {"ok": True}
     except Exception as exc:
-        _log("warning", f"No se pudo completar la actualización con Radarr/Sonarr tras el renombrado: {texto_de_error(exc)}")
+        _log("warning", N_("No se pudo completar la actualización con Radarr/Sonarr tras el renombrado: {error}"),
+             error=texto_de_error(exc))
         return {"ok": False, "message": texto_de_error(exc)}

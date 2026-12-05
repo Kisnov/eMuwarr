@@ -6,6 +6,7 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from ...i18n import t
 from ...integrations.base import texto_de_error
 from ..dependencies import get_db, require_auth
 from ..runtime import _db_path
@@ -295,18 +296,16 @@ def sync_all(
             with _lib_sync_guard():
                 result = _sync_all(conn, include_episodes=include_episodes)
         except SyncAlreadyRunning:
-            raise HTTPException(status_code=429, detail="Ya hay una sincronización de biblioteca en marcha")
+            raise HTTPException(status_code=429, detail=t("Ya hay una sincronización de biblioteca en marcha"))
         except Exception as exc:
-            raise HTTPException(status_code=500, detail=f"Error en sync: {texto_de_error(exc)}")
+            raise HTTPException(status_code=500, detail=t("Error en sync: {error}", error=texto_de_error(exc)))
     return SyncResponse(
         imported=result.get("imported", 0),
         missing=result.get("missing", 0),
         instances=result.get("instances", 0),
         errors=result.get("errors", []),
-        message=(
-            f"Sincronizadas {result.get('instances', 0)} instancias: "
-            f"{result.get('imported', 0)} elementos, {result.get('missing', 0)} no disponibles"
-        ),
+        message=t("Sincronizadas {n} instancias: {imported} elementos, {missing} no disponibles",
+                  n=result.get("instances", 0), imported=result.get("imported", 0), missing=result.get("missing", 0)),
     )
 
 
@@ -450,8 +449,8 @@ def _error_de_identificar(exc: Exception) -> HTTPException:
     from ...integrations.base import IntegrationError
     from ...services.library import SyncAlreadyRunning
     if isinstance(exc, SyncAlreadyRunning):
-        return HTTPException(status_code=429, detail="Hay una sincronización de biblioteca en marcha: "
-                                                     "confírmala cuando termine")
+        return HTTPException(status_code=429, detail=t("Hay una sincronización de biblioteca en marcha: "
+                                                       "confírmala cuando termine"))
     if isinstance(exc, LookupError):
         return HTTPException(status_code=404, detail=texto_de_error(exc))
     if isinstance(exc, (ValueError, IntegrationError)):
@@ -472,7 +471,7 @@ def library_identificar_sugeridas(
     except Exception as exc:
         raise _error_de_identificar(exc)
     return {"ok": True, "confirmadas": hechas,
-            "message": f"{hechas} ficha{'s' if hechas != 1 else ''} confirmada{'s' if hechas != 1 else ''}"}
+            "message": t("1 ficha confirmada") if hechas == 1 else t("{n} fichas confirmadas", n=hechas)}
 
 
 @router.get("/library/{item_id}/tmdb-candidatos")
@@ -506,7 +505,7 @@ def library_identificar(
         principal = identificar(conn, item_id, body.tmdb_id, body.tipo)
     except Exception as exc:
         raise _error_de_identificar(exc)
-    return {"ok": True, "item_id": principal, "message": "Ficha de TMDb confirmada"}
+    return {"ok": True, "item_id": principal, "message": t("Ficha de TMDb confirmada")}
 
 
 @router.get("/library/emu-sync-status")
@@ -528,7 +527,7 @@ def library_emu_sync(mode: str = "incremental", current_user: dict = Depends(req
     if result.get("status") == "throttled":
         raise HTTPException(
             status_code=429,
-            detail=f"Espera {result['wait_seconds']}s antes de volver a sincronizar con eMuwarez",
+            detail=t("Espera {s}s antes de volver a sincronizar con eMuwarez", s=result["wait_seconds"]),
         )
     if result.get("status") == "busy":
         raise HTTPException(status_code=409, detail=result["message"])
@@ -550,7 +549,7 @@ def library_emu_comparison(item_id: int, resolution: Optional[str] = None, sourc
     from emuwarez_uploadrr.services.emu_catalog import get_item_comparison
     from emuwarez_uploadrr.services.trackers import TRACKERS
     if tracker not in TRACKERS:
-        raise HTTPException(status_code=422, detail=f"Tracker desconocido: {tracker}.")
+        raise HTTPException(status_code=422, detail=t("Tracker desconocido: {tracker}.", tracker=tracker))
     with _get_conn() as conn:
         return get_item_comparison(conn, item_id, resolution=resolution, source=source, tracker=TRACKERS[tracker])
 
@@ -564,7 +563,7 @@ def library_emu_comparisons(ids: list[int] = Query(min_length=1, max_length=500)
     from emuwarez_uploadrr.services.emu_catalog import get_items_comparison
     from emuwarez_uploadrr.services.trackers import TRACKERS
     if tracker not in TRACKERS:
-        raise HTTPException(status_code=422, detail=f"Tracker desconocido: {tracker}.")
+        raise HTTPException(status_code=422, detail=t("Tracker desconocido: {tracker}.", tracker=tracker))
     with _get_conn() as conn:
         return get_items_comparison(conn, ids, resolution=resolution, source=source, tracker=TRACKERS[tracker])
 
@@ -578,7 +577,7 @@ def library_detail(
     with _get_conn() as conn:
         row = get_library_item(conn, item_id)
         if not row:
-            raise HTTPException(status_code=404, detail=f"Item {item_id} no encontrado")
+            raise HTTPException(status_code=404, detail=t("Item {item_id} no encontrado", item_id=item_id))
         from emuwarez_uploadrr.services.library import rollup_all_values
         response = _to_lib_response(row, conn)
         # Solo en la ficha: la lista no lo necesita y son una consulta por fila.
@@ -612,7 +611,7 @@ def library_mediainfo(
     with _get_conn() as conn:
         row = get_library_item(conn, item_id)
         if not row:
-            raise HTTPException(status_code=404, detail=f"Item {item_id} no encontrado")
+            raise HTTPException(status_code=404, detail=t("Item {item_id} no encontrado", item_id=item_id))
         path = row["path"] if "path" in row.keys() else None
         radarr_source = row["source"] if "source" in row.keys() else None
     return build_mediainfo_report(path, radarr_source=radarr_source)
@@ -635,7 +634,7 @@ def library_suggest_provider(
     with _get_conn() as conn:
         row = get_library_item(conn, item_id)
         if not row:
-            raise HTTPException(status_code=404, detail=f"Item {item_id} no encontrado")
+            raise HTTPException(status_code=404, detail=t("Item {item_id} no encontrado", item_id=item_id))
         return suggest_provider_for_item(item_id, conn=conn)
 
 

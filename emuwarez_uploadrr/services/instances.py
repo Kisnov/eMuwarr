@@ -5,6 +5,7 @@ import sqlite3
 from typing import Optional
 
 from ..database import borrar_biblioteca
+from ..i18n import N_, t
 from ..integrations import radarr, sonarr
 from ..integrations.base import IntegrationError, normalize_base_url, texto_de_error
 from ..models import InstanceConfig, InstanceType
@@ -18,7 +19,7 @@ def _destino(instance_type: str, url: str) -> str:
         from .library.carpeta import ruta_de_carpeta
         return ruta_de_carpeta(url)
     if (url or "").strip().startswith("/"):
-        raise ValueError("La URL debe empezar por http:// o https:// e incluir un host válido")
+        raise ValueError(t("La URL debe empezar por http:// o https:// e incluir un host válido"))
     return normalize_base_url(url)
 
 
@@ -46,19 +47,17 @@ def add_instance(
     instance is never persisted."""
     instance_type = instance_type.lower().strip()
     if instance_type not in _VALID_INSTANCE_TYPES:
-        raise ValueError("Tipo de instancia inválido. Usa radarr, sonarr o carpeta.")
+        raise ValueError(t("Tipo de instancia inválido. Usa radarr, sonarr o carpeta."))
     name = name.strip()
     existing = conn.execute("SELECT id FROM instances WHERE name = ?", (name,)).fetchone()
     if existing:
-        raise ValueError(f"Ya existe una instancia con el nombre '{name}'.")
+        raise ValueError(t("Ya existe una instancia con el nombre '{name}'.", name=name))
     url = _destino(instance_type, url)
     if test_connection:
         result = test_connection_params(instance_type, url, api_key, name)
         if not result.get("ok"):
-            raise ValueError(
-                f"No se pudo conectar con la instancia {instance_type}: "
-                f"{result.get('error') or 'error desconocido'}"
-            )
+            raise ValueError(t("No se pudo conectar con la instancia {tipo}: {error}",
+                               tipo=instance_type, error=result.get("error") or t("error desconocido")))
     cur = conn.execute(
         """
         INSERT INTO instances(type, name, url, api_key, enabled)
@@ -96,7 +95,7 @@ def update_instance(
             "SELECT id FROM instances WHERE name = ? AND id != ?", (name, instance_id)
         ).fetchone()
         if conflict:
-            raise ValueError(f"Ya existe una instancia con el nombre '{name}'.")
+            raise ValueError(t("Ya existe una instancia con el nombre '{name}'.", name=name))
         sets.append("name = ?")
         params.append(name)
     if enabled is not None:
@@ -124,7 +123,7 @@ def update_instance(
     return cur.rowcount > 0
 
 
-AVISO_SIN_RESPUESTA = (
+AVISO_SIN_RESPUESTA = N_(
     "Guardado, pero la instancia no responde: no se ha podido comprobar que sea el mismo servidor. "
     "Si apunta a otro, sincronizar mezclará elementos."
 )
@@ -140,10 +139,10 @@ def aviso_si_cambia_el_destino(instance: InstanceConfig, *, url: Optional[str], 
     if instance.type == InstanceType.CARPETA.value:
         # Otra carpeta: el siguiente escaneo quita lo que no esté en ella.
         prueba = test_connection_params(instance.type, nueva_url, "")
-        return None if prueba.get("ok") else f"Guardada, pero {prueba.get('error')}"
+        return None if prueba.get("ok") else t("Guardada, pero {error}", error=prueba.get("error"))
     if test_connection_params(instance.type, nueva_url, nueva_clave, instance.name).get("ok"):
         return None
-    return AVISO_SIN_RESPUESTA
+    return t(AVISO_SIN_RESPUESTA)
 
 
 def remove_instance(conn: sqlite3.Connection, instance_id: int) -> bool:
@@ -196,9 +195,9 @@ def test_instance(instance: InstanceConfig) -> dict:
     if instance.type == InstanceType.CARPETA.value:
         resultado = test_connection_params(instance.type, instance.url, "")
         if not resultado.get("ok"):
-            raise IntegrationError(resultado.get("error") or "No se puede leer la carpeta")
+            raise IntegrationError(resultado.get("error") or t("No se puede leer la carpeta"))
         return resultado
-    raise IntegrationError(f"Tipo de instancia no soportado: {instance.type}")
+    raise IntegrationError(t("Tipo de instancia no soportado: {tipo}", tipo=instance.type))
 
 
 def test_connection_params(instance_type: str, url: str, api_key: str, name: str = "") -> dict:
@@ -217,7 +216,7 @@ def test_connection_params(instance_type: str, url: str, api_key: str, name: str
             return radarr.radarr_test_connection(inst_dict)
         if instance_type == InstanceType.SONARR.value:
             return sonarr.sonarr_test_connection(inst_dict)
-        return {"ok": False, "error": f"Tipo desconocido: {instance_type}"}
+        return {"ok": False, "error": t("Tipo desconocido: {tipo}", tipo=instance_type)}
     except Exception as exc:
         return {"ok": False, "error": texto_de_error(exc, api_key)}
 
@@ -233,7 +232,7 @@ def test_instance_safe(instance: InstanceConfig) -> dict:
         elif instance.type == InstanceType.CARPETA.value:
             result = test_connection_params(instance.type, instance.url, "")
         else:
-            result = {"ok": False, "error": f"Tipo desconocido: {instance.type}"}
+            result = {"ok": False, "error": t("Tipo desconocido: {tipo}", tipo=instance.type)}
     except Exception as exc:
         result = {"ok": False, "error": texto_de_error(exc, instance.api_key)}
     return {**result, "instance_id": instance.id, "instance_name": instance.name}
