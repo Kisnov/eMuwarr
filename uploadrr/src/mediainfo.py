@@ -6,11 +6,22 @@ from pathlib import Path
 from typing import Dict, Optional
 
 import aiofiles
+import langcodes
 from pymediainfo import MediaInfo
 
 from src.utils.console import console, log
 
 from .args import parse_tmdb_id
+
+
+def _bdinfo_audio_track(language: str) -> dict:
+    """A MediaInfo-like audio track for a language as BDInfo names it ("Spanish"), for the language detection."""
+    try:
+        code = langcodes.find(language)
+    except LookupError:
+        return {"@type": "Audio", "Language_String": language}
+    return {"@type": "Audio", "Language": code.language, "Language_String": language,
+            "Language_String2": code.language, "Language_String3": code.to_alpha3()}
 
 
 class MediaInfoHandler:
@@ -352,6 +363,9 @@ class MediaInfoHandler:
                 chan = f"{chan_count}.1"
             else:
                 chan = "2.0"
+
+        if not tracks and bdinfo:  # an ISO has no MediaInfo: its audio languages come from BDInfo ("Spanish")
+            tracks = [_bdinfo_audio_track(a["language"]) for a in bdinfo.get("audio", [])]
 
         # === Silent Film detection ===
         soundmix = meta.get("imdb_info", {}).get("soundmix") or []

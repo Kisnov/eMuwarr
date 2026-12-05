@@ -200,3 +200,15 @@ def test_the_hdr_of_an_iso_comes_from_bdinfo(tmp_path):
 
     assert mi.get_hdr("u", bdinfo) == "DV HDR"
     assert mi.get_hdr("u") == ""
+
+
+def test_without_mediainfo_the_audio_languages_of_an_iso_come_from_bdinfo(tmp_path):
+    from src.mediainfo import MediaInfoHandler
+    mi = object.__new__(MediaInfoHandler)
+    mi._cache, mi.base_dir = {}, tmp_path
+    bdinfo = {"audio": [{"language": "Spanish", "codec": "DTS-HD Master Audio", "channels": "5.1"},
+                        {"language": "English", "codec": "Dolby Digital Audio", "channels": "5.1"}]}
+
+    lang, _audio, _chan, commentary, silent = mi.get_audio("u", {"original_language": "en", "year": "2020"}, bdinfo)
+
+    assert (lang, commentary, silent) == ("DUAL", False, False)

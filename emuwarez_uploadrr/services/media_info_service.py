@@ -120,14 +120,14 @@ def read_media_info_summary(path: str) -> Optional[dict]:
     Never raises."""
     from .path_mapping import resolve_local_path
     path = resolve_local_path(path)
+    if path and path.lower().endswith(".iso") and Path(path).is_file():
+        return _iso_languages(Path(path))  # libbluray, not MediaInfo
     if not path or not mediainfo_available():
         return None
     try:
         file_path = Path(path)
         if not file_path.is_file():
             return None
-        if file_path.suffix.lower() == ".iso":
-            return _iso_languages(file_path)
         info = media_probe.run_mediainfo_json(file_path)
         video = media_probe.first_track(info, "Video")
         # Un MKV vacío o roto también da JSON, solo sin pistas: eso no es leerlo.

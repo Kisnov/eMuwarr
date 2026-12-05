@@ -62,7 +62,7 @@ def test_an_iso_is_read_with_bd_list_titles_not_mediainfo(monkeypatch, tmp_path)
         calls.append(args)
         return subprocess.CompletedProcess(args, 0, TITLES, "")
 
-    monkeypatch.setattr(media_info_service, "mediainfo_available", lambda: True)
+    monkeypatch.setattr(media_info_service, "mediainfo_available", lambda: False)  # libbluray doesn't need it
     monkeypatch.setattr(media_info_service.subprocess, "run", run)
     monkeypatch.setattr(media_info_service.media_probe, "run_mediainfo_json", lambda p: pytest.fail("MediaInfo"))
 
