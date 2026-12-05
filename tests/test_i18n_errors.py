@@ -123,8 +123,8 @@ def test_login_and_setup_errors_in_english(client, auth_headers):
     assert (resp.status_code, resp.json()["detail"]) == (
         409, "An administrator already exists. Log in to continue the setup.")
 
-    resp = client.post("/api/setup/tmdb", json={"api_key": "  "}, headers=auth_headers)
-    assert (resp.status_code, resp.json()["detail"]) == (400, "The TMDb API key cannot be empty")
+    resp = client.post("/api/setup/complete", headers=auth_headers)
+    assert (resp.status_code, resp.json()["detail"]) == (400, "Pending steps: emu, tmdb")
 
     resp = client.post("/api/auth/change-credentials", json={"current_password": "wrong", "new_password": "NewPass1!secret"},
                        headers=auth_headers)
