@@ -29,6 +29,7 @@ import sqlite3
 from typing import NamedTuple, Optional
 
 from .emu_format import _split_languages, format_language, has_castellano, solo_sin_dialogo
+from ..models import LocalStatus
 from .trackers import EMU, EMU_RULES, ENGLISH_RULES, obtener
 
 # Las que entiende `--variante` de Uploadrr (uploadrr/src/args.py).
@@ -270,17 +271,71 @@ def es_anime(conn: sqlite3.Connection, item: dict) -> bool:
 
 
 def reglas_para_subir(conn: sqlite3.Connection, item: dict, tracker_id: str, *, overrides: dict | None = None,
-                      idiomas: dict | None = None) -> Reglas:
+                      idiomas: dict | None = None, tag: str | None = None,
+                      propuesta: dict | None = None) -> Reglas:
     """`reglas_de` para una subida de verdad: dice si es anime, y una temporada se mira capítulo a capítulo
     (season_pack.reglas_del_pack), con la variante del pack entero. Con los idiomas elegidos en «Ver pistas»
-    (con_idiomas_elegidos; un pack, por posición en `idiomas`)."""
+    (con_idiomas_elegidos; un pack, por posición en `idiomas`). `propuesta`: the one the job will apply (a retry's pinned
+    proposal), instead of the latest. `tag`: one chosen but not saved yet (a pack's in the wizard or a batch, a file's
+    pending `campos` in a batch)."""
+    propuesta = propuesta if propuesta is not None else _propuesta(conn, item)
+    if tag is not None:
+        propuesta = {**propuesta, "release_tag": tag}
     if item.get("item_type") == "season":
-        from .season_pack import reglas_del_pack
+        if motivo := motivo_del_tracker(obtener(tracker_id), {"item_type": "season"}):  # films only
+            return Reglas(False, motivo, None)
+        from .season_pack import _get_season_episodes, _limites_del_tracker, reglas_del_pack
+        # The pack plan's own check: each available episode with its saved proposal (the resolution read from its
+        # file) and the pack's tag when one is chosen (the whole pack goes out with it), every episode it refuses.
+        capitulos = [{"episode": ep, "proposal": _propuesta(conn, ep)}
+                     for ep in _get_season_episodes(item["id"], conn=conn)
+                     if ep.get("local_status") == LocalStatus.AVAILABLE.value]
+        if errores := _limites_del_tracker(capitulos, tracker_id, propuesta.get("release_tag")):
+            return Reglas(False, " ".join(errores), None)
         return reglas_del_pack(item, tracker_id, conn, idiomas=idiomas)
+    if motivo := motivo_del_tracker(obtener(tracker_id), _como_sale(item, propuesta)):
+        return Reglas(False, motivo, None)
     item = con_idiomas_elegidos(item, overrides=overrides, idiomas=idiomas)
     reglas = reglas_de(tracker_id, item, anime=obtener(tracker_id).id != EMU.id and es_anime(conn, item))
     sin_tipo = _motivo_sin_tipo(conn, item, tracker_id) if reglas.permitido else None
     return Reglas(False, sin_tipo, None) if sin_tipo else reglas
+
+
+def _propuesta(conn: sqlite3.Connection, item: dict) -> dict:
+    if not item.get("id"):
+        return {}
+    from .nomenclature import get_latest_nomenclature_proposal
+    return get_latest_nomenclature_proposal(item["id"], conn=conn) or {}
+
+
+def _como_sale(item: dict, propuesta: dict) -> dict:
+    """`item` as its upload goes out: the proposal's tag as its group when there is one (the wizard may change it; ""
+    is «Sin tag»), else the file's own `release_group`; the resolution the proposal read from the file, else the
+    library's."""
+    cambios = {"release_group": propuesta.get("release_tag"), "resolution": propuesta.get("resolution") or None}
+    return {**item, **{k: v for k, v in cambios.items() if v is not None}}
+
+
+def como_se_sube(conn: sqlite3.Connection, item: dict) -> dict:
+    """`_como_sale` with the item's latest nomenclature proposal."""
+    return _como_sale(item, _propuesta(conn, item))
+
+
+_ALTURA = re.compile(r"(\d{3,4})[pi]", re.I)
+
+
+def motivo_del_tracker(tracker, item: dict) -> Optional[str]:
+    """Why `tracker` refuses this item whatever its languages (its group, a series where it only takes films, a
+    resolution below its minimum); None if it doesn't. An unknown group or resolution is not a reason."""
+    if tracker.movies_only and item.get("item_type") != "movie":
+        return f"{tracker.nombre} solo admite películas."
+    grupo = (item.get("release_group") or "").strip()
+    if grupo and grupo.upper() in {g.upper() for g in tracker.banned_groups}:
+        return f"{tracker.nombre} no admite releases del grupo {grupo}."
+    altura = _ALTURA.search(str(item.get("resolution") or ""))
+    if tracker.min_resolution and altura and int(altura.group(1)) < tracker.min_resolution:
+        return f"{tracker.nombre} solo admite {tracker.min_resolution}p o más, y esta copia es {item['resolution']}."
+    return None
 
 
 def _motivo_sin_tipo(conn: sqlite3.Connection, item: dict, tracker_id: str) -> Optional[str]:

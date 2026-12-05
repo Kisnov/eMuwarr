@@ -20,7 +20,7 @@ from ..database import (
     CANONICAL_SETTING_ALIASES, SCHEMA_VERSION, _version_guardada, connect, get_state, olvidar_esquema, preparar_base,
 )
 from ..integrations.base import texto_de_error
-from ..i18n import set_language
+from ..i18n import set_language, t
 from .settings import all_settings, es_secreto, get_setting_canonical, leer_ajuste, set_setting
 
 logger = logging.getLogger(__name__)
@@ -212,12 +212,12 @@ def create_config_backup(
     if include_secrets and confirmation != RESTORE_CONFIRMATION:
         return {
             "ok": False,
-            "error": f"Para incluir secretos, pasa confirmation='{RESTORE_CONFIRMATION}'",
+            "error": t("Para incluir secretos, pasa confirmation='{token}'", token=RESTORE_CONFIRMATION),
         }
 
     config_dir = _get_config_dir()
     if not config_dir.exists():
-        return {"ok": False, "error": f"CONFIG_DIR no existe: {config_dir}"}
+        return {"ok": False, "error": t("CONFIG_DIR no existe: {dir}", dir=config_dir)}
 
     backup_dir = _get_backup_dir(config_dir) if output_dir is None else Path(output_dir)
     backup_dir.mkdir(parents=True, exist_ok=True)
@@ -312,12 +312,12 @@ def _motivo_de_rechazo(tar: tarfile.TarFile, config_dir: Path) -> str | None:
         try:
             tarfile.data_filter(miembro, str(config_dir))
         except tarfile.FilterError as exc:
-            return f"La copia no es segura ({miembro.name}): {exc}"
+            return t("La copia no es segura ({name}): {motivo}", name=miembro.name, motivo=exc)
         # Solo nombres canónicos y relativos: «./emuwarez_uploadrr.db», «x/../emuwarez_uploadrr.db» o
         # «/emuwarez_uploadrr.db» (el filtro le quita la barra) son la base para la extracción pero no para
         # las comprobaciones de abajo, que la buscan por su nombre.
         if miembro.name != posixpath.normpath(miembro.name) or miembro.name.startswith("/"):
-            return f"La copia no es válida: nombre no canónico «{miembro.name}»"
+            return t("La copia no es válida: nombre no canónico «{name}»", name=miembro.name)
     # Lo que el filtro no ve porque mira cada miembro por separado: un nombre repetido (la segunda base se
     # colocaría sin haberse mirado), la base como algo que no es un fichero, o un fichero que es a la vez carpeta
     # (la extracción fallaría con la base ya cambiada). Las copias de la aplicación nunca lo tienen.
@@ -325,17 +325,17 @@ def _motivo_de_rechazo(tar: tarfile.TarFile, config_dir: Path) -> str | None:
     visto: set[str] = set()
     for nombre in nombres:
         if nombre in visto:
-            return f"La copia no es válida: repite «{nombre}»"
+            return t("La copia no es válida: repite «{name}»", name=nombre)
         visto.add(nombre)
     ficheros = {n for m, n in zip(miembros, nombres) if not m.isdir()}
     for nombre in nombres:
         padre = posixpath.dirname(nombre)
         while padre:
             if padre in ficheros:
-                return f"La copia no es válida: «{padre}» es a la vez un fichero y una carpeta"
+                return t("La copia no es válida: «{name}» es a la vez un fichero y una carpeta", name=padre)
             padre = posixpath.dirname(padre)
     if any(n == _DB_NAME and not m.isfile() for m, n in zip(miembros, nombres)):
-        return "La copia no es válida: su base de datos no es un fichero normal"
+        return t("La copia no es válida: su base de datos no es un fichero normal")
     base = next((m for m in miembros if m.name == _DB_NAME), None)
     if base is None:
         return None
@@ -349,18 +349,18 @@ def _motivo_de_rechazo(tar: tarfile.TarFile, config_dir: Path) -> str | None:
         ajena = base_de_la_copia_es_sqlite and legible and _es_de_otra_aplicacion(ruta)
     if not legible:
         # La cabecera dice SQLite pero no se puede leer (truncada o dañada): pondría una base rota.
-        return "La copia no es válida: su base de datos está dañada o incompleta"
+        return t("La copia no es válida: su base de datos está dañada o incompleta")
     if ajena:
-        return "El archivo no es un backup de esta aplicación: su base de datos es de otra aplicación"
+        return t("El archivo no es un backup de esta aplicación: su base de datos es de otra aplicación")
     viva = config_dir / _DB_NAME
     if not base_de_la_copia_es_sqlite and viva.exists() and viva.stat().st_size > 0 and _es_sqlite(viva):
         # _colocar_base la copiaría en crudo encima de una base que sí lo es, sin copia previa.
-        return "La copia no es válida: su base de datos no es una base SQLite y la actual sí"
+        return t("La copia no es válida: su base de datos no es una base SQLite y la actual sí")
     if version is not None and version > SCHEMA_VERSION:
-        return (
-            f"La copia es de una versión más nueva (esquema {version}) que esta aplicación "
-            f"(esquema {SCHEMA_VERSION}): restaurarla dejaría la aplicación sin arrancar. "
-            "Actualiza la imagen y restaura entonces."
+        return t(
+            "La copia es de una versión más nueva (esquema {version}) que esta aplicación (esquema {actual}): "
+            "restaurarla dejaría la aplicación sin arrancar. Actualiza la imagen y restaura entonces.",
+            version=version, actual=SCHEMA_VERSION,
         )
     return None
 
@@ -460,10 +460,10 @@ def _motivo_de_copia_invalida(ruta: Path) -> str | None:
     try:
         with tarfile.open(ruta, "r:gz") as tar:
             if _DB_NAME not in tar.getnames():
-                return "El archivo no es un backup de esta aplicación: no lleva la base de datos"
+                return t("El archivo no es un backup de esta aplicación: no lleva la base de datos")
             return _motivo_de_rechazo(tar, _get_config_dir())
     except _TAR_ILEGIBLE:
-        return "El archivo no es un backup (.tar.gz) válido"
+        return t("El archivo no es un backup (.tar.gz) válido")
 
 
 def barrer_copias_a_medias() -> int:
@@ -482,9 +482,10 @@ def avisar_migracion_sin_copia(conn: sqlite3.Connection) -> bool:
     from .notification_center import emit
     conn.execute("DELETE FROM app_state WHERE key = 'migracion_sin_copia'")
     # Fuera de EVENT_TYPES a propósito, como backup_failed: la campana lo guarda aunque el usuario cerrara su lista.
-    emit(conn, "migration_without_backup", "La base de datos se actualizó sin copia previa",
-         f"No se pudo guardar la copia de antes de actualizar (esquema {version} → {SCHEMA_VERSION}); comprueba el "
-         "espacio libre en el disco. Para volver a la versión anterior solo vale una copia de seguridad de antes.",
+    emit(conn, "migration_without_backup", t("La base de datos se actualizó sin copia previa"),
+         t("No se pudo guardar la copia de antes de actualizar (esquema {version} → {actual}); comprueba el espacio "
+           "libre en el disco. Para volver a la versión anterior solo vale una copia de seguridad de antes.",
+           version=version, actual=SCHEMA_VERSION),
          level="warning")
     return True
 
@@ -502,7 +503,7 @@ class CopiaSubida:
     def escribir(self, trozo: bytes) -> None:
         self._bytes += len(trozo)
         if self._bytes > LIMITE_SUBIDA_BYTES:
-            raise ValueError(f"El archivo pasa de {LIMITE_SUBIDA_BYTES // 1024 ** 2} MB")
+            raise ValueError(t("El archivo pasa de {mb} MB", mb=LIMITE_SUBIDA_BYTES // 1024 ** 2))
         self._fichero.write(trozo)
 
     def terminar(self) -> dict:
@@ -537,14 +538,14 @@ def restore_config_backup(
     """
     path = Path(backup_path)
     if not path.exists():
-        return {"ok": False, "dry_run": dry_run, "error": f"Archivo no encontrado: {backup_path}"}
+        return {"ok": False, "dry_run": dry_run, "error": t("Archivo no encontrado: {path}", path=backup_path)}
 
     do_apply = apply and not dry_run
     if do_apply and confirmation != RESTORE_CONFIRMATION:
         return {
             "ok": False,
             "dry_run": dry_run,
-            "error": f"Confirmación requerida: pasa confirmation='{RESTORE_CONFIRMATION}'",
+            "error": t("Confirmación requerida: pasa confirmation='{token}'", token=RESTORE_CONFIRMATION),
         }
 
     config_dir = _get_config_dir()
@@ -554,7 +555,7 @@ def restore_config_backup(
             members = tar.getnames()
             motivo = _motivo_de_rechazo(tar, config_dir)
     except _TAR_ILEGIBLE:
-        motivo = "El archivo no es un backup (.tar.gz) válido: está incompleto o dañado"
+        motivo = t("El archivo no es un backup (.tar.gz) válido: está incompleto o dañado")
     if motivo:
         return {"ok": False, "dry_run": dry_run, "error": motivo}
 
@@ -567,7 +568,7 @@ def restore_config_backup(
             "target_dir": str(config_dir),
             "files_in_archive": len(members),
             "files": members[:50],
-            "message": "Previsualización — no se han restaurado archivos",
+            "message": t("Previsualización — no se han restaurado archivos"),
         }
 
     with _restaurando:
@@ -582,11 +583,12 @@ def _rechazo_por_subidas_en_marcha(config_dir: Path) -> dict | None:
         en_marcha = _hay_subidas_en_marcha(config_dir / _DB_NAME)
     except sqlite3.OperationalError as e:
         return {"ok": False, "dry_run": False,
-                "error": f"No se ha restaurado nada: no se pudo comprobar si hay subidas en marcha ({texto_de_error(e)})"}
+                "error": t("No se ha restaurado nada: no se pudo comprobar si hay subidas en marcha ({motivo})",
+                           motivo=texto_de_error(e))}
     if en_marcha:
         return {"ok": False, "dry_run": False,
-                "error": "No se ha restaurado nada: hay subidas en marcha (o un reenvío a qBittorrent). Espera a "
-                         "que terminen o cancélalas en Subidas, y vuelve a restaurar."}
+                "error": t("No se ha restaurado nada: hay subidas en marcha (o un reenvío a qBittorrent). Espera a "
+                           "que terminen o cancélalas en Subidas, y vuelve a restaurar.")}
     return None
 
 
@@ -609,8 +611,8 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
                 include_secrets=True, confirmation=RESTORE_CONFIRMATION, prefijo=PREFIJO_ANTES_DE_RESTAURAR)
         except (OSError, sqlite3.Error) as exc:
             return {"ok": False, "dry_run": False,
-                    "error": f"No se ha restaurado nada: no se pudo guardar antes la configuración actual "
-                             f"({texto_de_error(exc)})"}
+                    "error": t("No se ha restaurado nada: no se pudo guardar antes la configuración actual "
+                               "({motivo})", motivo=texto_de_error(exc))}
         _retirar_antiguas(Path(previa["archive_path"]).parent, PREFIJO_ANTES_DE_RESTAURAR,
                           _COPIAS_ANTES_DE_RESTAURAR, salvo=(path.name, previa["archive_name"]))
 
@@ -646,9 +648,9 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
         logger.exception("La restauración de %s no se completó", path.name)
         # Con la base ya colocada, sus subidas en marcha impedirían restaurar la copia que lo deshace.
         _cerrar_subidas_de_la_copia()
-        error = f"La restauración no se completó ({texto_de_error(exc)})"
+        error = t("La restauración no se completó ({motivo})", motivo=texto_de_error(exc))
         if previa:
-            error += f". Lo que había antes está en {previa['archive_name']}: restáurala para deshacerlo"
+            error += t(". Lo que había antes está en {name}: restáurala para deshacerlo", name=previa["archive_name"])
         return {"ok": False, "dry_run": False, "error": error}
     finally:
         # Whichever database is live now, restored or not, may carry another language; set_setting didn't write it.
@@ -656,14 +658,12 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
             with suppress(sqlite3.Error), closing(connect(config_dir / _DB_NAME)) as conn:
                 set_language(leer_ajuste(conn, "ui_language"))
 
-    message = f"Restauración completada: {len(members)} archivos"
+    message = t("Restauración completada: {n} archivos", n=len(members))
     if conservadas:
-        message += (
-            f". Se han conservado {len(conservadas)} claves de la instalación actual"
-            " que el backup no llevaba"
-        )
+        message += t(". Se han conservado {n} claves de la instalación actual que el backup no llevaba",
+                     n=len(conservadas))
     if previa:
-        message += f". Lo que había antes está en {previa['archive_name']}: restáurala para deshacerlo"
+        message += t(". Lo que había antes está en {name}: restáurala para deshacerlo", name=previa["archive_name"])
     return {
         "ok": True,
         "dry_run": False,

@@ -72,6 +72,10 @@ class _Buscador(ast.NodeVisitor):
         if isinstance(nodo.func, ast.Attribute) and nodo.func.attr == "format" \
                 and any(_es(a, n) for a in [*nodo.args, *(k.value for k in nodo.keywords)] for n in nombres):
             self._anota(nodo)
+        # The value of a keyword to the translator (`t("…", motivo=exc)`) is formatted into the text like an f-string.
+        if isinstance(nodo.func, ast.Name) and nodo.func.id == "t" \
+                and any(_es(k.value, n) for k in nodo.keywords for n in nombres):
+            self._anota(nodo)
         self.generic_visit(nodo)
         self.en_registro -= registro
 
@@ -124,7 +128,8 @@ def test_el_detector_ve_cada_forma():
         "        a = str(exc)\n        b = f'{exc!r}'\n        c = repr(exc)\n        d = '%s' % exc\n"
         "        e = '%s %s' % (1, exc)\n        g = '{}'.format(exc)\n        h = 'x: ' + exc\n"
         "        logger.warning(f'no cuenta {exc}')\n        i = texto_de_error(exc)\n"
+        "        j = t('x {m}', m=exc)\n        k = t('x {m}', m=texto_de_error(exc))\n"
     )
     buscador = _Buscador()
     buscador.visit(ast.parse(codigo))
-    assert [linea for _, linea in buscador.hallados] == [5, 6, 7, 8, 9, 10, 11]
+    assert [linea for _, linea in buscador.hallados] == [5, 6, 7, 8, 9, 10, 11, 14]

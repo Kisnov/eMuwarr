@@ -6,6 +6,7 @@ import re
 import sqlite3
 from pathlib import Path
 
+from ..i18n import N_, t
 from ..integrations.base import texto_de_error
 from .settings import ajuste_de_tracker
 from .source_engine import proc
@@ -20,12 +21,12 @@ def check_config_dir() -> dict:
     config_dir = os.environ.get("CONFIG_DIR", str(Path.home() / ".config" / "emuwarez-renamer"))
     path = Path(config_dir)
     if not path.exists():
-        return _check("config_dir", "warning", f"{config_dir} no existe (se creará al arrancar)")
+        return _check("config_dir", "warning", t("{dir} no existe (se creará al arrancar)", dir=config_dir))
     if not path.is_dir():
-        return _check("config_dir", "error", f"{config_dir} existe pero no es directorio")
+        return _check("config_dir", "error", t("{dir} existe pero no es directorio", dir=config_dir))
     if not os.access(path, os.W_OK):
-        return _check("config_dir", "error", f"{config_dir} no es escribible")
-    return _check("config_dir", "ok", f"{config_dir} existe y es escribible", {"path": str(path)})
+        return _check("config_dir", "error", t("{dir} no es escribible", dir=config_dir))
+    return _check("config_dir", "ok", t("{dir} existe y es escribible", dir=config_dir), {"path": str(path)})
 
 
 def check_database_path() -> dict:
@@ -37,14 +38,14 @@ def check_database_path() -> dict:
             conn = sqlite3.connect(str(db_path))
             conn.execute("SELECT 1")
             conn.close()
-            return _check("database", "ok", f"BD accesible en {db_path}", {"path": str(db_path)})
+            return _check("database", "ok", t("BD accesible en {path}", path=db_path), {"path": str(db_path)})
         except Exception as e:
-            return _check("database", "error", f"BD no accesible: {texto_de_error(e)}", {"path": str(db_path)})
+            return _check("database", "error", t("BD no accesible: {motivo}", motivo=texto_de_error(e)), {"path": str(db_path)})
     else:
         return _check(
             "database",
             "warning",
-            f"BD no existe aún en {db_path} (se creará en db init)",
+            t("BD no existe aún en {path} (se creará en db init)", path=db_path),
             {"path": str(db_path)},
         )
 
@@ -57,8 +58,8 @@ def check_frontend_dist() -> dict:
     ]
     for path in candidates:
         if path.exists() and (path / "index.html").exists():
-            return _check("frontend_dist", "ok", f"frontend/dist encontrado en {path}", {"path": str(path)})
-    return _check("frontend_dist", "warning", "frontend/dist no encontrado (API sigue disponible)", {})
+            return _check("frontend_dist", "ok", t("frontend/dist encontrado en {path}", path=path), {"path": str(path)})
+    return _check("frontend_dist", "warning", t("frontend/dist no encontrado (API sigue disponible)"), {})
 
 
 def check_uploadrr_mount() -> dict:
@@ -69,11 +70,11 @@ def check_uploadrr_mount() -> dict:
         candidates.append(Path(uploadrr_env))
     for path in candidates:
         if path.exists() and path.is_dir():
-            return _check("uploadrr_mount", "ok", f"Uploadrr encontrado en {path}", {"path": str(path)})
+            return _check("uploadrr_mount", "ok", t("Uploadrr encontrado en {path}", path=path), {"path": str(path)})
     return _check(
         "uploadrr_mount",
         "warning",
-        "Uploadrr no montado en /opt/Uploadrr (configurable en setup)",
+        t("Uploadrr no montado en /opt/Uploadrr (configurable en setup)"),
         {},
     )
 
@@ -90,7 +91,7 @@ def check_allowed_roots_setting() -> dict:
         db_path = Path(config_dir) / "emuwarez_uploadrr.db"
         if not db_path.exists():
             roots = list(DEFAULT_ALLOWED_ROOTS)
-            source = "por defecto"
+            source = t("por defecto|origen")
         else:
             from ..database import connect as _connect, get_setting_canonical
             conn = _connect(db_path)
@@ -107,15 +108,16 @@ def check_allowed_roots_setting() -> dict:
                     roots = [r for r in _json.loads(valor) if r]
                 except Exception:
                     roots = []
-                source = "configurado"
+                source = t("configurado|origen")
             else:
                 roots = list(DEFAULT_ALLOWED_ROOTS)
-                source = "por defecto"
+                source = t("por defecto|origen")
 
         if not roots:
             return _check(
                 "allowed_roots", "warning",
-                "uploadrr.allowed_roots configurado como vacío — las subidas reales se bloquearán hasta configurarlo en Ajustes",
+                t("uploadrr.allowed_roots configurado como vacío — las subidas reales se bloquearán hasta configurarlo "
+                  "en Ajustes"),
                 {},
             )
         from .upload_folder import covers_library
@@ -126,12 +128,12 @@ def check_allowed_roots_setting() -> dict:
         if missing:
             return _check(
                 "allowed_roots", "warning",
-                f"uploadrr.allowed_roots ({source}), pero no existe: {', '.join(missing)}",
+                t("uploadrr.allowed_roots ({source}), pero no existe: {rutas}", source=source, rutas=", ".join(missing)),
                 {"roots": roots},
             )
-        return _check("allowed_roots", "ok", f"uploadrr.allowed_roots ({source}): {', '.join(roots)}", {"roots": roots})
+        return _check("allowed_roots", "ok", t("uploadrr.allowed_roots ({source}): {rutas}", source=source, rutas=", ".join(roots)), {"roots": roots})
     except Exception:
-        return _check("allowed_roots", "warning", "No se pudo leer uploadrr.allowed_roots de la BD", {})
+        return _check("allowed_roots", "warning", t("No se pudo leer uploadrr.allowed_roots de la BD"), {})
 
 
 def check_environment() -> dict:
@@ -143,7 +145,7 @@ def check_environment() -> dict:
         "TZ": tz,
         "PYTHONUNBUFFERED": os.environ.get("PYTHONUNBUFFERED", "(no establecido)"),
     }
-    return _check("environment", "ok", "Variables de entorno leídas", details)
+    return _check("environment", "ok", t("Variables de entorno leídas"), details)
 
 
 def check_required_secrets() -> dict:
@@ -152,7 +154,7 @@ def check_required_secrets() -> dict:
         config_dir = os.environ.get("CONFIG_DIR", str(Path.home() / ".config" / "emuwarez-renamer"))
         db_path = Path(config_dir) / "emuwarez_uploadrr.db"
         if not db_path.exists():
-            return _check("required_secrets", "warning", "BD no existe aún, secretos sin verificar", {})
+            return _check("required_secrets", "warning", t("BD no existe aún, secretos sin verificar"), {})
         # get_setting_canonical y no un SELECT a pelo: la clave canónica es la
         # de punto ('tmdb.api_key'), que es la única que escriben el asistente
         # y la interfaz, y el guion bajo es el alias antiguo que solo tienen
@@ -166,7 +168,7 @@ def check_required_secrets() -> dict:
         finally:
             conn.close()
         if tmdb_ok and emu_ok:
-            return _check("required_secrets", "ok", "Secretos de TMDb y eMuwarez configurados", {
+            return _check("required_secrets", "ok", t("Secretos de TMDb y eMuwarez configurados"), {
                 "tmdb": "configurado",
                 "emu": "configurado",
             })
@@ -176,14 +178,14 @@ def check_required_secrets() -> dict:
             services.append("TMDb")
         if not emu_ok:
             services.append("eMuwarez")
-        label = " y ".join(services)
-        return _check("required_secrets", "warning", f"Secretos sin configurar: {label}", {
+        label = t(" y ").join(services)
+        return _check("required_secrets", "warning", t("Secretos sin configurar: {servicios}", servicios=label), {
             "missing_count": missing_count,
             "tmdb": "configurado" if tmdb_ok else "no configurado",
             "emu": "configurado" if emu_ok else "no configurado",
         })
     except Exception:
-        return _check("required_secrets", "warning", "No se pudieron verificar los secretos", {})
+        return _check("required_secrets", "warning", t("No se pudieron verificar los secretos"), {})
 
 
 def check_arr_health_configuration() -> dict:
@@ -192,7 +194,7 @@ def check_arr_health_configuration() -> dict:
         config_dir = os.environ.get("CONFIG_DIR", str(Path.home() / ".config" / "emuwarez-renamer"))
         db_path = Path(config_dir) / "emuwarez_uploadrr.db"
         if not db_path.exists():
-            return _check("arr_health_config", "warning", "BD no existe, configuración ARR sin verificar", {})
+            return _check("arr_health_config", "warning", t("BD no existe, configuración ARR sin verificar"), {})
         conn = sqlite3.connect(str(db_path))
         try:
             rows = conn.execute(
@@ -222,7 +224,8 @@ def check_arr_health_configuration() -> dict:
         return _check(
             "arr_health_config",
             status,
-            f"Radarr: {radarr_enabled}/{radarr_total} habilitadas, Sonarr: {sonarr_enabled}/{sonarr_total} habilitadas",
+            t("Radarr: {radarr_on}/{radarr_total} habilitadas, Sonarr: {sonarr_on}/{sonarr_total} habilitadas",
+              radarr_on=radarr_enabled, radarr_total=radarr_total, sonarr_on=sonarr_enabled, sonarr_total=sonarr_total),
             {
                 "radarr_total": radarr_total,
                 "radarr_enabled": radarr_enabled,
@@ -232,15 +235,15 @@ def check_arr_health_configuration() -> dict:
             },
         )
     except Exception as exc:
-        return _check("arr_health_config", "warning", f"No se pudo verificar configuración ARR: {texto_de_error(exc)}", {})
+        return _check("arr_health_config", "warning", t("No se pudo verificar configuración ARR: {motivo}", motivo=texto_de_error(exc)), {})
 
 
 # Lo que pasa si falta cada herramienta, en el orden de la tarjeta. mediainfo y ffmpeg hacen falta para subir.
 _HERRAMIENTAS = (
-    ("ffmpeg", ("-version",), "error", "no se pueden sacar las capturas"),
-    ("mediainfo", ("--Version",), "error", "no se puede leer la información técnica del vídeo"),
-    ("mkvmerge", ("--version",), "warning", "no se pueden corregir las pistas de un MKV"),
-    ("mkbrr", ("version",), "warning", "el .torrent se crea con torf, más lento"),
+    ("ffmpeg", ("-version",), "error", N_("no se pueden sacar las capturas")),
+    ("mediainfo", ("--Version",), "error", N_("no se puede leer la información técnica del vídeo")),
+    ("mkvmerge", ("--version",), "warning", N_("no se pueden corregir las pistas de un MKV")),
+    ("mkbrr", ("version",), "warning", N_("el .torrent se crea con torf, más lento")),
 )
 _TIEMPO_LIMITE = 5.0
 # Vulkan por CPU tarda en arrancar: un segundo en un equipo normal, más en un NAS ocupado.
@@ -251,14 +254,15 @@ _NUMERO_DE_VERSION = re.compile(r"\d+(?:\.\d+)+")
 def check_herramienta(tool: str, args: tuple[str, ...], si_falta: str, consecuencia: str) -> dict:
     """Si la herramienta está y responde, con su versión; nunca con su ruta."""
     nombre = f"herramienta_{tool}"
+    consecuencia = t(consecuencia)
     if not proc.which(tool):
-        return _check(nombre, si_falta, f"{tool} no está instalado: {consecuencia}")
+        return _check(nombre, si_falta, t("{tool} no está instalado: {consecuencia}", tool=tool, consecuencia=consecuencia))
     r = proc.run(tool, list(args), timeout=_TIEMPO_LIMITE)
     if not r.ok:
-        return _check(nombre, si_falta, f"{tool} no responde: {consecuencia}")
+        return _check(nombre, si_falta, t("{tool} no responde: {consecuencia}", tool=tool, consecuencia=consecuencia))
     version = _NUMERO_DE_VERSION.search(r.stdout or r.stderr)
     if not version:
-        return _check(nombre, "ok", f"{tool} instalado (versión desconocida)")
+        return _check(nombre, "ok", t("{tool} instalado (versión desconocida)", tool=tool))
     return _check(nombre, "ok", f"{tool} {version.group(0)}", {"version": version.group(0)})
 
 
@@ -266,12 +270,12 @@ def check_dolby_vision() -> dict:
     """Las capturas de Dolby Vision perfil 5 pasan por libplacebo sobre Vulkan: se prueba con un fotograma.
     Solo con un ffmpeg que responde (get_runtime_diagnostics)."""
     nombre = "dolby_vision"
-    consecuencia = "no se pueden sacar las capturas de un Dolby Vision perfil 5"
+    consecuencia = t("no se pueden sacar las capturas de un Dolby Vision perfil 5")
     filtros = proc.run("ffmpeg", ["-hide_banner", "-filters"], timeout=_TIEMPO_LIMITE)
     if not filtros.ok:
-        return _check(nombre, "warning", f"ffmpeg no responde: {consecuencia}")
+        return _check(nombre, "warning", t("ffmpeg no responde: {consecuencia}", consecuencia=consecuencia))
     if "libplacebo" not in filtros.stdout:
-        return _check(nombre, "warning", f"ffmpeg sin libplacebo: {consecuencia}")
+        return _check(nombre, "warning", t("ffmpeg sin libplacebo: {consecuencia}", consecuencia=consecuencia))
     # Los mismos argumentos que las capturas (-init_hw_device vulkan + libplacebo), sobre un fotograma generado.
     prueba = proc.run("ffmpeg", [
         "-hide_banner", "-loglevel", "error", "-init_hw_device", "vulkan",
@@ -279,8 +283,8 @@ def check_dolby_vision() -> dict:
         "-vf", "libplacebo=w=64:h=64", "-f", "null", "-",
     ], timeout=_TIEMPO_LIMITE_VULKAN)
     if not prueba.ok:
-        return _check(nombre, "warning", f"Vulkan no funciona con libplacebo: {consecuencia}")
-    return _check(nombre, "ok", "Capturas de Dolby Vision perfil 5: libplacebo y Vulkan funcionan")
+        return _check(nombre, "warning", t("Vulkan no funciona con libplacebo: {consecuencia}", consecuencia=consecuencia))
+    return _check(nombre, "ok", t("Capturas de Dolby Vision perfil 5: libplacebo y Vulkan funcionan"))
 
 
 def get_runtime_diagnostics() -> dict:

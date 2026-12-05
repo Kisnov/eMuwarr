@@ -501,6 +501,18 @@ const OTHER_CONDITION_ROWS: OtherRow[] = [
     verdict: 'warn', verdictLabel: t('No bloquea'),
     why: t('La subida se completa igual. Lo único que pierdes es que el .torrent se añada solo a la cola al terminar; tendrías que añadirlo a mano para sembrar.'),
   },
+  {
+    applies: t('DarkPeers, OnlyEncodes+, ReelFliX e InfinityHD'),
+    condition: t('La obra no es original en inglés o no trae su audio en inglés'),
+    verdict: 'blocked', verdictLabel: t('Bloquea'),
+    why: t('Son trackers en inglés: piden la versión original inglesa con su audio (el castellano puede ir además; sin diálogo, zxx, también vale si la obra es inglesa). El idioma original lo da Radarr o Sonarr al sincronizar la biblioteca; mientras no se conoce, se bloquea.'),
+  },
+  {
+    applies: t('Según el tracker'),
+    condition: t('Grupo vetado, una serie donde solo se admiten películas, una resolución por debajo del mínimo o un tipo que el tracker no tiene'),
+    verdict: 'blocked', verdictLabel: t('Bloquea'),
+    why: t('Son normas de cada tracker: DarkPeers y OnlyEncodes+ vetan grupos de release, ReelFliX solo admite películas, InfinityHD pide 1080 o más y OnlyEncodes+ no tiene WEBRip ni HDTV. En un pack se mira cada capítulo.'),
+  },
 ]
 
 function VerdictCell({ verdict, label }: { verdict: Verdict; label?: string }) {
