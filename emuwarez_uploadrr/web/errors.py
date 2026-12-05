@@ -9,6 +9,7 @@ from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 
+from ..i18n import t
 from .dependencies import base_no_disponible
 
 
@@ -40,6 +41,6 @@ async def generic_error_handler(request: Request, exc: Exception) -> JSONRespons
     # El middleware de app.py ya deja la excepción en el log; su texto no sale de aquí.
     return JSONResponse(
         status_code=500,
-        content={"error": "Internal server error", "detail": "Error interno: el detalle está en los logs",
+        content={"error": "Internal server error", "detail": t("Error interno: el detalle está en los logs"),
                  "status_code": 500},
     )

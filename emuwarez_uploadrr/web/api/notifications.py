@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 import sqlite3
 
+from ...i18n import t
 from ..dependencies import get_db, require_auth
 from ..runtime import _db_path
 from ..schemas import IntegrationTestResult, TestDiscordRequest, TestTelegramRequest
@@ -120,7 +121,7 @@ def subida_preparada(
     from emuwarez_uploadrr.services import notification_center as nc
 
     if body.bloqueadas > body.total:
-        raise HTTPException(status_code=422, detail="No puede haber más bloqueadas que elementos.")
+        raise HTTPException(status_code=422, detail=t("No puede haber más bloqueadas que elementos."))
     aviso = nc.avisar_subida_preparada(
         conn, body.item_id, body.titulo, body.total, body.bloqueadas, incompleta=body.incompleta)
     return {"ok": True, "id": aviso}

@@ -22,6 +22,7 @@ import time
 from typing import Any, Optional
 
 from .. import __version__
+from ..i18n import language, t
 from ..integrations import http_cliente
 from ..integrations.base import texto_de_error
 
@@ -37,7 +38,7 @@ URL_MANIFIESTO = os.environ.get(
 _SEGUNDOS_CACHE = 3600
 _TIEMPO_ESPERA = 6
 
-_cache: dict[str, Any] = {"cuando": 0.0, "datos": None, "error": None}
+_cache: dict[str, Any] = {"cuando": 0.0, "datos": None, "error": None, "idioma": None}
 _candado = threading.Lock()
 
 
@@ -63,22 +64,23 @@ def _descargar_manifiesto() -> tuple[Optional[dict], Optional[str]]:
         return json.loads(r.content.decode("utf-8")), None
     except http_cliente.ErrorHTTP as e:
         if e.status == 404:
-            return None, "El manifiesto de versiones no existe todavía."
-        return None, f"El manifiesto respondió {e.status}."
+            return None, t("El manifiesto de versiones no existe todavía.")
+        return None, t("El manifiesto respondió {status}.", status=e.status)
     except http_cliente.ErrorConexion as e:
-        return None, f"No se pudo consultar el manifiesto: {e.motivo}"
+        return None, t("No se pudo consultar el manifiesto: {motivo}", motivo=e.motivo)
     except Exception as e:                      # JSON roto, timeout, lo que sea
-        return None, f"No se pudo leer el manifiesto: {texto_de_error(e)}"
+        return None, t("No se pudo leer el manifiesto: {error}", error=texto_de_error(e))
 
 
 def manifiesto(*, forzar: bool = False) -> tuple[Optional[dict], Optional[str]]:
     """El manifiesto publicado, cacheado una hora. (datos, error)."""
     with _candado:
-        fresco = (time.time() - _cache["cuando"]) < _SEGUNDOS_CACHE
+        # El error queda en el idioma en que se leyó: con otro idioma se vuelve a leer.
+        fresco = (time.time() - _cache["cuando"]) < _SEGUNDOS_CACHE and _cache["idioma"] == language()
         if not forzar and fresco and (_cache["datos"] or _cache["error"]):
             return _cache["datos"], _cache["error"]
         datos, error = _descargar_manifiesto()
-        _cache.update({"cuando": time.time(), "datos": datos, "error": error})
+        _cache.update({"cuando": time.time(), "datos": datos, "error": error, "idioma": language()})
         return datos, error
 
 
@@ -105,11 +107,11 @@ def estado_de_version(*, forzar: bool = False) -> dict[str, Any]:
     if error:
         estado, motivo = "desconocido", error
     elif not local["commit"]:
-        estado, motivo = "desconocido", (
+        estado, motivo = "desconocido", t(
             "Esta build no lleva sellado el commit, así que no hay con qué comparar "
             "(pasa al ejecutar desde el código fuente en vez de desde la imagen).")
     elif not remoto["commit"]:
-        estado, motivo = "desconocido", "El manifiesto no dice qué commit es el último."
+        estado, motivo = "desconocido", t("El manifiesto no dice qué commit es el último.")
     elif local["commit"] == remoto["commit"]:
         estado, motivo = "al_dia", None
     else:
