@@ -179,6 +179,17 @@ def _iso_languages(path: Path) -> Optional[dict]:
     return languages
 
 
+def with_iso_languages(item: dict, conn=None) -> dict:
+    """`item` with its ISO's main-title languages when the library has none (Radarr can't read an ISO's tracks), in
+    memory only: the upload checks and the enqueue rules see the same languages."""
+    from .path_mapping import resolve_local_path
+    path = resolve_local_path(item.get("path"), conn) or ""
+    if not path.lower().endswith(".iso") or item.get("audio_languages"):
+        return item
+    read = read_media_info_summary(path) or {}
+    return {**item, **{k: read[k] for k in ("audio_languages", "subtitle_languages") if read.get(k)}}
+
+
 def main_title_languages(output: str) -> Optional[dict]:
     """audio_languages and subtitle_languages of the main title in `bd_list_titles -l` output: "Main title: N", one
     "index: N ..." line per title and, under it, tab-indented "AUD: spa eng" and "PG : spa". None without a main title."""

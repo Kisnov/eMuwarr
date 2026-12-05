@@ -76,3 +76,17 @@ def test_an_iso_named_bluray_still_goes_as_a_full_disc():
     iso = _infer_source_from_item({"path": "/movies/Dune.1080p.BluRay.iso", "source": "Full BluRay"})
     assert (iso, tipo_de_subida(iso)) == ("Full BluRay", "disc")
     assert _infer_source_from_item({"path": "/movies/Dune.1080p.BluRay.mkv"}) == "BluRay"
+
+
+def test_the_enqueue_rules_of_another_tracker_read_an_iso_s_languages_too(isolated_db, monkeypatch):
+    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarez_uploadrr.services.reglas_tracker import reglas_para_subir
+    iso = {"item_type": "movie", "path": "/m/Peli.iso", "audio_languages": None, "subtitle_languages": None,
+           "resolution": "1080p", "source": "Full BluRay"}
+    read = {"audio_languages": "ESP / ENG", "subtitle_languages": None}
+    monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda p: read)
+    with connect(str(isolated_db / "e.db")) as conn:
+        init_db(conn)
+        assert reglas_para_subir(conn, iso, "nobs").permitido
+        read = {"audio_languages": "ENG", "subtitle_languages": "ENG"}
+        assert not reglas_para_subir(conn, iso, "nobs").permitido
