@@ -22,7 +22,7 @@ from datetime import datetime, timedelta
 from typing import Any, Optional
 
 from ..database import get_json_state, set_json_state
-from ..i18n import t
+from ..i18n import N_, t
 from ..integrations.base import IntegrationError, error_inesperado, texto_de_error
 from ..integrations.emu import emu_fetch_all_torrents
 from .trackers import EMU, Tracker, para_subir
@@ -89,7 +89,7 @@ def _read(conn: sqlite3.Connection, now: Optional[datetime], tracker: Tracker) -
         return _sync(conn, now, tracker)
     except Exception as exc:  # noqa: BLE001 — se cuenta en el resumen de la tarea
         conn.rollback()
-        return "failed", error_inesperado(exc, t("No se pudieron leer tus subidas"))
+        return "failed", error_inesperado(exc, N_("No se pudieron leer tus subidas"))
 
 
 def _sync(conn: sqlite3.Connection, now: Optional[datetime], tracker: Tracker) -> tuple[str, str]:

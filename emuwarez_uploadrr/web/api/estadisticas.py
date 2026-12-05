@@ -5,6 +5,7 @@ import sqlite3
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from ...i18n import t
 from ...services.trackers import TRACKERS, Tracker
 from ..dependencies import get_db, require_auth
 from ..schemas import EstadisticasCuentaResponse, MisTorrentsResponse, ObjetivosCuenta
@@ -15,7 +16,7 @@ router = APIRouter(prefix="/estadisticas", tags=["estadisticas"])
 def _tracker(tracker: str = "emu") -> Tracker:
     """El tracker de `?tracker=` (eMuwarez sin él), o un 422 si no existe."""
     if tracker not in TRACKERS:
-        raise HTTPException(status_code=422, detail=f"Tracker desconocido: {tracker}.")
+        raise HTTPException(status_code=422, detail=t("Tracker desconocido: {tracker}.", tracker=tracker))
     return TRACKERS[tracker]
 
 
