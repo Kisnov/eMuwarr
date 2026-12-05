@@ -101,6 +101,8 @@ def test_a_failed_mkvpropedit_without_output_is_stored_in_english(tmp_path):
     mkv.write_bytes(b"fake mkv")
     conn = _conn(tmp_path)
     item_id = _item(conn, prepared_path=str(mkv))
+    conn.execute("INSERT INTO nomenclature_proposals (library_item_id, status) VALUES (?, 'draft')", (item_id,))
+    conn.commit()
     with patch("subprocess.run", return_value=MagicMock(returncode=2, stdout="", stderr="")), \
          patch("emuwarez_uploadrr.services.mkv_title.check_mkvpropedit_available",
                return_value={"available": True, "path": "/usr/bin/mkvpropedit"}):
@@ -108,3 +110,6 @@ def test_a_failed_mkvpropedit_without_output_is_stored_in_english(tmp_path):
                                              confirmation=MKV_CONFIRMATION_TOKEN, conn=conn)
     assert result["status"] == "error"
     assert result["errors"] == ["mkvpropedit exited with code 2"]
+    stored = conn.execute("SELECT internal_title_status, internal_title_error FROM nomenclature_proposals "
+                          "WHERE library_item_id = ?", (item_id,)).fetchone()
+    assert (stored["internal_title_status"], stored["internal_title_error"]) == ("error", "mkvpropedit exited with code 2")
