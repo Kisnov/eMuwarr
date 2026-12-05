@@ -352,7 +352,7 @@ class TestArrConnection:
     @patch("emuwarez_uploadrr.integrations.arr_base.arr_request")
     def test_timeout_detected(self, mock_req):
         from emuwarez_uploadrr.integrations.arr_base import ArrConnectionError
-        mock_req.side_effect = ArrConnectionError("Timeout conectando con http://x")
+        mock_req.side_effect = ArrConnectionError("Timeout conectando con http://x", tiempo_agotado=True)
         result = svc_test_arr(kind="radarr", base_url="http://localhost:7878", api_key="k")
         assert result["ok"] is False
         assert result["status"] == "timeout"

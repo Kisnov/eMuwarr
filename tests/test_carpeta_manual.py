@@ -169,6 +169,10 @@ def test_el_pack_de_carpeta_pide_la_ficha_y_la_temporada_entera(conn, instancia,
     assert errores == ["Temporada incompleta: hay 2 de 10 capítulos según TMDb (faltan 3, 4, 5, 6, 7, 8, 9, 10)."]
     # Una temporada de Sonarr no pasa por aquí.
     assert carpeta.errores_de_temporada({**temporada, "instance_type": "sonarr"}, serie, capitulos) == []
+    # Lo que faltan son los capítulos de TMDb; sin la serie, o de otra instancia, no se sabe.
+    assert carpeta.missing_episodes(temporada, serie, capitulos)[:2] == (2, 10)
+    assert carpeta.missing_episodes(temporada, None, capitulos) is None
+    assert carpeta.missing_episodes({**temporada, "instance_type": "sonarr"}, serie, capitulos) is None
 
 
 def test_sin_identificar_no_se_sube(conn, instancia, lecturas, busquedas):

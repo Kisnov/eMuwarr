@@ -16,7 +16,7 @@ from . import cliente_unit3d, emu_limitador
 from .base import IntegrationError, normalize_base_url, request_json
 from .emu_limitador import EMU_ESPERA_429
 from .limitador_compartido import segundos_retry_after
-from .. import __version__
+from .. import __version__, i18n
 from ..constants import DEFAULT_UPLOADRR_PATH, EMU_BASE_URL
 from ..models import RequestItem
 
@@ -90,7 +90,8 @@ def _categorias_de_peticiones(tracker: str) -> list[int]:
         return list(EMU_CATEGORIAS)
     # Sin su tabla no se sabe cuáles son de vídeo: sin filtro llegarían también libros, juegos y música.
     if _etiquetas_de(tracker) is None:
-        raise IntegrationError(f"No se puede leer la tabla de ids de {tracker}: no se leen sus peticiones")
+        raise IntegrationError(
+            i18n.t("No se puede leer la tabla de ids de {tracker}: no se leen sus peticiones", tracker=tracker))
     return list(_etiquetas_de(tracker)["subibles"])
 
 
@@ -169,7 +170,8 @@ def emu_get_torrent(api_key: str, torrent_id: int, base_url: str | None = None, 
     try:
         return cliente_unit3d.atributos_torrent(data)
     except ValueError:
-        raise IntegrationError(f"{nombre} ha devuelto el torrent en un formato que no se reconoce") from None
+        raise IntegrationError(i18n.t("{nombre} ha devuelto el torrent en un formato que no se reconoce",
+                                      nombre=nombre)) from None
 
 
 def emu_get_user(api_key: str, base_url: str | None = None, *, tracker: str = "EMU",
@@ -183,7 +185,7 @@ def emu_get_user(api_key: str, base_url: str | None = None, *, tracker: str = "E
             raise IntegrationError(mensaje, status=exc.status) from None
         raise
     if not isinstance(data, dict) or not data.get("username"):
-        raise IntegrationError(f"{nombre} ha devuelto tu perfil en un formato que no se reconoce")
+        raise IntegrationError(i18n.t("{nombre} ha devuelto tu perfil en un formato que no se reconoce", nombre=nombre))
     return data
 
 
@@ -211,13 +213,15 @@ def emu_fetch_all_pages(
                 raise IntegrationError(mensaje, status=exc.status) from None
             raise
         if not isinstance(data, dict) or not isinstance(data.get("data"), list):
-            raise IntegrationError(f"{nombre} ha devuelto las peticiones en un formato que no se reconoce")
+            raise IntegrationError(
+                i18n.t("{nombre} ha devuelto las peticiones en un formato que no se reconoce", nombre=nombre))
         filas.extend(data["data"])
         meta = data["meta"] if isinstance(data.get("meta"), dict) else {}
         ultima = _entero(meta.get("last_page")) or 1
         if ultima > EMU_PETICIONES_MAX_PAGINAS:
-            raise IntegrationError(
-                f"{nombre} tiene más de {EMU_PETICIONES_MAX_PAGINAS} páginas de peticiones abiertas; no se sincronizan")
+            raise IntegrationError(i18n.t(
+                "{nombre} tiene más de {max} páginas de peticiones abiertas; no se sincronizan",
+                nombre=nombre, max=EMU_PETICIONES_MAX_PAGINAS))
         totales.add(_entero(meta.get("total")))
         if progress:
             try:
@@ -244,17 +248,20 @@ def mensaje_de_rechazo(exc: Any, nombre: str) -> Optional[str]:
     request_json, que lleva la URL; None con otro error. `exc`: un IntegrationError o un http_cliente.ErrorHTTP."""
     status, tipo = getattr(exc, "status", None), getattr(exc, "tipo_respuesta", None)
     if tipo == cliente_unit3d.RETO:
-        return f"{nombre} pide una comprobación anti-bot desde esta IP; la API key no se ha llegado a probar"
+        return i18n.t("{nombre} pide una comprobación anti-bot desde esta IP; la API key no se ha llegado a probar",
+                      nombre=nombre)
     if status == 401 and tipo != cliente_unit3d.OTRA:
-        return f"{nombre} no acepta la API key: no es válida o ha caducado"
+        return i18n.t("{nombre} no acepta la API key: no es válida o ha caducado", nombre=nombre)
     if status == 401:
-        return f"{nombre} ha respondido 401 sin pasar por la API (¿un proxy que pide su propia autenticación?)"
+        return i18n.t("{nombre} ha respondido 401 sin pasar por la API (¿un proxy que pide su propia autenticación?)",
+                      nombre=nombre)
     if status == 403 and tipo == cliente_unit3d.JSON:
-        return f"{nombre} rechaza la petición: la cuenta no tiene permiso (¿ratio por debajo de 1?)"
+        return i18n.t("{nombre} rechaza la petición: la cuenta no tiene permiso (¿ratio por debajo de 1?)", nombre=nombre)
     if status == 403:
-        return f"{nombre} ha bloqueado la petición antes de llegar a la API (¿bloqueo de red o de la IP?)"
+        return i18n.t("{nombre} ha bloqueado la petición antes de llegar a la API (¿bloqueo de red o de la IP?)",
+                      nombre=nombre)
     if status == 429:
-        return f"{nombre} ha limitado las peticiones; prueba en unos minutos"
+        return i18n.t("{nombre} ha limitado las peticiones; prueba en unos minutos", nombre=nombre)
     return None
 
 
@@ -331,7 +338,8 @@ def emu_fetch_all_torrents(
         # Una página que no trae la lista no es el final: cortar ahí daría por completa una lectura a medias.
         if not isinstance(items, list):
             from ..services.trackers import nombre_de
-            raise IntegrationError(f"{nombre_de(tracker)} ha devuelto la página {page} en un formato que no se reconoce")
+            raise IntegrationError(i18n.t("{nombre} ha devuelto la página {page} en un formato que no se reconoce",
+                                          nombre=nombre_de(tracker), page=page))
         if not items:
             _avisar(progress, page, total_pages, len(all_items), total_items)
             break
@@ -362,7 +370,8 @@ def emu_fetch_all_torrents(
         page += 1
     # Acabar las páginas permitidas sin ver el final no es el catálogo entero: guardarlo borraría lo que falta.
     if page > max_pages and not reached_known:
-        raise IntegrationError(f"El catálogo tiene más de {max_pages} páginas: no se guarda una lectura a medias")
+        raise IntegrationError(
+            i18n.t("El catálogo tiene más de {max_pages} páginas: no se guarda una lectura a medias", max_pages=max_pages))
     return all_items
 
 

@@ -19,6 +19,8 @@ import re
 import secrets
 from typing import Optional
 
+from ..i18n import t
+
 _ITERATIONS = 210_000
 _ALGO = "sha256"
 _PREFIX = "pbkdf2_sha256"
@@ -34,15 +36,15 @@ _RE_SYMBOL = re.compile(r"[^a-zA-Z0-9]")
 def validate_password_strength(password: str) -> Optional[str]:
     """Return an error message if weak, or None if strong enough."""
     if len(password) < 12:
-        return "La contraseña debe tener al menos 12 caracteres"
+        return t("La contraseña debe tener al menos 12 caracteres")
     if not _RE_LOWER.search(password):
-        return "La contraseña debe contener al menos una letra minúscula"
+        return t("La contraseña debe contener al menos una letra minúscula")
     if not _RE_UPPER.search(password):
-        return "La contraseña debe contener al menos una letra mayúscula"
+        return t("La contraseña debe contener al menos una letra mayúscula")
     if not _RE_DIGIT.search(password):
-        return "La contraseña debe contener al menos un número"
+        return t("La contraseña debe contener al menos un número")
     if not _RE_SYMBOL.search(password):
-        return "La contraseña debe contener al menos un símbolo"
+        return t("La contraseña debe contener al menos un símbolo")
     return None
 
 

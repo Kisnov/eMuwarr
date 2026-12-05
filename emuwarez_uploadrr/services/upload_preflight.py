@@ -11,6 +11,7 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 
+from ..i18n import t
 from ..database import connect, row_to_dict, get_setting_canonical
 from .filesystem_safety import safe_stat
 from .uploadrr_contract import (
@@ -42,23 +43,23 @@ def validate_upload_preconditions(library_item: dict, proposal: dict | None = No
 
     try:
         if not library_item:
-            return {"ok": False, "errors": ["Item no encontrado."], "warnings": []}
+            return {"ok": False, "errors": [t("Item no encontrado.")], "warnings": []}
 
         local_status = library_item.get("local_status", "")
         if local_status in ("Faltante", "Missing", "missing", "faltante"):
-            errors.append("El ítem no está disponible localmente.")
+            errors.append(t("El ítem no está disponible localmente."))
 
         path = library_item.get("path")
         if not path:
-            errors.append("El ítem no tiene ruta de archivo registrada.")
+            errors.append(t("El ítem no tiene ruta de archivo registrada."))
         elif not safe_stat(path)["exists"]:
-            warnings.append(f"La ruta no existe actualmente en disco: {path}")
+            warnings.append(t("La ruta no existe actualmente en disco: {path}", path=path))
 
         if not library_item.get("tmdb_id"):
             if library_item.get("instance_type") == "carpeta":
-                errors.append("Identifica la ficha en TMDb antes de subirla (viene de una carpeta manual).")
+                errors.append(t("Identifica la ficha en TMDb antes de subirla (viene de una carpeta manual)."))
             else:
-                warnings.append("No hay TMDb ID asociado. Se recomienda para la subida.")
+                warnings.append(t("No hay TMDb ID asociado. Se recomienda para la subida."))
         from .library.carpeta import error_de_varios_capitulos
         varios = error_de_varios_capitulos(library_item)
         if varios:
@@ -69,23 +70,21 @@ def validate_upload_preconditions(library_item: dict, proposal: dict | None = No
         # genuinely absent, not merely "not explicitly configured".
         uploadrr_path = get_setting_canonical(conn, "uploadrr.path") or DEFAULT_UPLOADRR_PATH
         if not uploadrr_path:
-            errors.append("Ruta de Uploadrr no configurada (uploadrr.path).")
+            errors.append(t("Ruta de Uploadrr no configurada (uploadrr.path)."))
         elif not os.path.exists(uploadrr_path):
-            errors.append(f"Ruta de Uploadrr no existe: {uploadrr_path}")
+            errors.append(t("Ruta de Uploadrr no existe: {path}", path=uploadrr_path))
         else:
             runtime_type = get_setting_canonical(conn, "uploadrr.runtime_type") or RUNTIME_EMU
             if runtime_type == RUNTIME_EMU:
                 config_path = default_uploadrr_config_path(uploadrr_path)
                 if not config_path.exists():
-                    warnings.append(
-                        f"config.yaml de Uploadrr no encontrado en {config_path}; "
-                        "Uploadrr no podrá arrancar."
-                    )
+                    warnings.append(t("config.yaml de Uploadrr no encontrado en {path}; Uploadrr no podrá arrancar.",
+                                      path=config_path))
 
         errors += errores_de_claves(conn, tracker)
 
         if proposal and proposal.get("status") == "blocked":
-            errors.append("Hay errores en la propuesta de nomenclatura que bloquean la subida.")
+            errors.append(t("Hay errores en la propuesta de nomenclatura que bloquean la subida."))
 
         return {"ok": len(errors) == 0, "errors": errors, "warnings": warnings}
     finally:
@@ -98,9 +97,9 @@ def errores_de_claves(conn, tracker: str = trackers.POR_DEFECTO) -> list[str]:
     errores = []
     destino = trackers.obtener(tracker)
     if not trackers.tiene_clave(conn, destino):
-        errores.append(f"API key de {destino.nombre} no configurada.")
+        errores.append(t("API key de {tracker} no configurada.", tracker=destino.nombre))
     if not get_setting_canonical(conn, "tmdb.api_key"):
-        errores.append("API key de TMDb no configurada.")
+        errores.append(t("API key de TMDb no configurada."))
     return errores
 
 
@@ -239,7 +238,7 @@ def build_uploadrr_command_preview(
                 "can_execute": False,
                 "requires_confirmation": CONFIRMATION_TOKEN,
                 "safe_to_execute": False,
-                "note": "Esta es una previsualización. El comando NO ha sido ejecutado.",
+                "note": t("Esta es una previsualización. El comando NO ha sido ejecutado."),
             }
 
         # runtime_type == uploadrr_generic: best-effort legacy preview for
@@ -277,7 +276,7 @@ def build_uploadrr_command_preview(
             "can_execute": False,
             "requires_confirmation": CONFIRMATION_TOKEN,
             "safe_to_execute": False,
-            "note": "Esta es una previsualización. El comando NO ha sido ejecutado.",
+            "note": t("Esta es una previsualización. El comando NO ha sido ejecutado."),
         }
     finally:
         if own:
@@ -294,7 +293,7 @@ def build_upload_preflight(item_id: int, *, request_id: int | None = None, conn=
         if not library_item:
             return {
                 "status": JOB_STATUS_BLOCKED,
-                "errors": ["Item no encontrado."],
+                "errors": [t("Item no encontrado.")],
                 "warnings": [],
                 "preflight": {},
                 "command_preview": {},

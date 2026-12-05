@@ -31,6 +31,8 @@ import re
 import sqlite3
 from typing import NamedTuple, Optional
 
+from .. import i18n
+from ..i18n import N_
 from .emu_format import _split_languages, format_language, has_castellano, solo_sin_dialogo
 from ..models import LocalStatus
 from .trackers import EMU, EMU_RULES, ENGLISH_RULES, LATIN_RULES, obtener
@@ -58,10 +60,10 @@ def _short_langs(value: Optional[str], limit: int = 3) -> str:
         if part and part not in vistos:
             vistos.append(part)
     if not vistos:
-        return "sin detectar"
+        return i18n.t("sin detectar")
     if len(vistos) <= limit:
         return ", ".join(vistos)
-    return f"{', '.join(vistos[:limit])} y {len(vistos) - limit} más"
+    return i18n.t("{langs} y {n} más", langs=", ".join(vistos[:limit]), n=len(vistos) - limit)
 
 
 def _reglas_emu(item: dict) -> Reglas:
@@ -76,19 +78,18 @@ def _reglas_emu(item: dict) -> Reglas:
     has_audio_es = has_castellano(audio_langs) == 1
     has_subs_es = has_castellano(sub_langs) == 1
     if has_audio_es:
-        motivo = "Audio en castellano. No son obligatorios subtítulos en castellano."
+        motivo = i18n.t("Audio en castellano. No son obligatorios subtítulos en castellano.")
     elif has_subs_es:
         # Sin la lista de subtítulos: un release puede traer 37 pistas y volcarlas aquí no dice nada que el mensaje no
         # diga ya. El audio sí se nombra, porque ahí lo que importa es en qué idioma está.
-        motivo = f"Sin audio en castellano ({audio_langs or 'desconocido'}), pero subtítulos en castellano."
+        motivo = i18n.t("Sin audio en castellano ({audio}), pero subtítulos en castellano.",
+                        audio=audio_langs or i18n.t("desconocido"))
     else:
         # Aquí la comprobación FALLA y bloquea la subida, así que saber qué idiomas hay ayuda a decidir qué hacer. Pero
         # un release puede traer 37 pistas de subtítulos y volcarlas enteras convierte el aviso en un muro: se nombran
         # las primeras y se cuenta el resto.
-        motivo = (
-            f"Ni el audio ({_short_langs(audio_langs)}) ni los subtítulos "
-            f"({_short_langs(sub_langs)}) están en castellano."
-        )
+        motivo = i18n.t("Ni el audio ({audio}) ni los subtítulos ({subs}) están en castellano.",
+                        audio=_short_langs(audio_langs), subs=_short_langs(sub_langs))
     return Reglas(has_audio_es or has_subs_es, motivo, None)
 
 
@@ -106,26 +107,29 @@ def _reglas_otro(tracker, item: dict, anime: bool) -> Reglas:
     vose = tracker.accepts_vose and ("ESP" in subs or "LAT" in subs)
 
     if en_catalan and not (castellano or latino or catalan or vose):
-        return Reglas(False, (
-            f"{tracker.nombre} no admite por ahora películas solo en catalán: su categoría «Anime en Catalan» "
-            "es de series."), None)
+        return Reglas(False, i18n.t(
+            "{tracker} no admite por ahora películas solo en catalán: su categoría «Anime en Catalan» es de series.",
+            tracker=tracker.nombre), None)
     if not (castellano or latino or catalan or vose):
-        idiomas = "castellano, latino ni catalán" if acepta_catalan else "castellano ni latino"
+        idiomas = (i18n.t("castellano, latino ni catalán") if acepta_catalan
+                   else i18n.t("castellano ni latino"))
         if not tracker.accepts_vose:
-            return Reglas(False, (
-                f"{tracker.nombre} no lo admite: el audio ({_short_langs(audio_langs)}) no está en {idiomas}."), None)
-        return Reglas(False, (
-            f"{tracker.nombre} no lo admite: el audio ({_short_langs(audio_langs)}) no está en {idiomas}, "
-            f"y los subtítulos ({_short_langs(sub_langs)}) no están en español."), None)
+            return Reglas(False, i18n.t("{tracker} no lo admite: el audio ({audio}) no está en {idiomas}.",
+                                        tracker=tracker.nombre, audio=_short_langs(audio_langs), idiomas=idiomas), None)
+        return Reglas(False, i18n.t(
+            "{tracker} no lo admite: el audio ({audio}) no está en {idiomas}, y los subtítulos ({subs}) no están en "
+            "español.", tracker=tracker.nombre, audio=_short_langs(audio_langs), idiomas=idiomas,
+            subs=_short_langs(sub_langs)), None)
 
     if castellano:
-        motivo = "Audio en castellano."
+        motivo = i18n.t("Audio en castellano.")
     elif latino:
-        motivo = "Audio en latino, sin castellano."
+        motivo = i18n.t("Audio en latino, sin castellano.")
     elif catalan:
-        motivo = "Audio en catalán, sin castellano."
+        motivo = i18n.t("Audio en catalán, sin castellano.")
     else:
-        motivo = f"Sin audio en español ({_short_langs(audio_langs)}), pero subtítulos en español (VOSE)."
+        motivo = i18n.t("Sin audio en español ({audio}), pero subtítulos en español (VOSE).",
+                        audio=_short_langs(audio_langs))
 
     variante = "anime" if anime else None
     if not castellano:
@@ -142,20 +146,20 @@ def _english_rules(tracker, item: dict, anime: bool) -> Reglas:
     original = item.get("original_language")
     if format_language(original or "") in (None, "UNK"):
         # Unknown blocks, as with the audio. Radarr/Sonarr give it at each library sync; a folder instance never does.
-        return Reglas(False, (
-            f"{tracker.nombre} pide el audio original en inglés y no se sabe el idioma original de esta ficha "
-            "(lo da Radarr/Sonarr al sincronizar la biblioteca)."), None)
+        return Reglas(False, i18n.t(
+            "{tracker} pide el audio original en inglés y no se sabe el idioma original de esta ficha (lo da "
+            "Radarr/Sonarr al sincronizar la biblioteca).", tracker=tracker.nombre), None)
     if format_language(original) != "ENG":
-        return Reglas(False, (
-            f"{tracker.nombre} solo admite contenido con el audio original en inglés, y el idioma original es "
-            f"{original}."), None)
+        return Reglas(False, i18n.t(
+            "{tracker} solo admite contenido con el audio original en inglés, y el idioma original es {original}.",
+            tracker=tracker.nombre, original=original), None)
     if solo_sin_dialogo(audio_langs):
-        return Reglas(True, "Sin diálogo (zxx), y el idioma original es el inglés.", "anime" if anime else None)
+        return Reglas(True, i18n.t("Sin diálogo (zxx), y el idioma original es el inglés."), "anime" if anime else None)
     if "ENG" not in _split_languages(audio_langs):
-        return Reglas(False, (
-            f"{tracker.nombre} pide el audio original en inglés, y el audio ({_short_langs(audio_langs)}) no lo "
-            "lleva."), None)
-    return Reglas(True, "Audio original en inglés.", "anime" if anime else None)
+        return Reglas(False, i18n.t(
+            "{tracker} pide el audio original en inglés, y el audio ({audio}) no lo lleva.",
+            tracker=tracker.nombre, audio=_short_langs(audio_langs)), None)
+    return Reglas(True, i18n.t("Audio original en inglés."), "anime" if anime else None)
 
 
 def _latin_rules(tracker, item: dict, anime: bool) -> Reglas:
@@ -203,7 +207,7 @@ def reglas_de(tracker_id: str, item: dict, *, anime: bool = False) -> Reglas:
     tracker = obtener(tracker_id)
     # An English-speaking tracker still asks for an English original (_english_rules).
     if solo_sin_dialogo(item.get("audio_languages")) and tracker.language_rules != ENGLISH_RULES:
-        return Reglas(True, "Sin diálogo (zxx): no hay nada que doblar.", "anime" if anime else None)
+        return Reglas(True, i18n.t("Sin diálogo (zxx): no hay nada que doblar."), "anime" if anime else None)
     if tracker.language_rules == EMU_RULES:
         return _reglas_emu(item)
     if tracker.language_rules == ENGLISH_RULES:
@@ -215,9 +219,12 @@ def reglas_de(tracker_id: str, item: dict, *, anime: bool = False) -> Reglas:
 
 def motivo_audio_sin_idioma(posiciones: list[int]) -> str:
     """Por qué no se sube con una pista de audio sin idioma (`posiciones`, desde 1; vacío si no se sabe cuál)."""
-    cual = f" {', '.join(str(p) for p in posiciones)}" if posiciones else ""
-    return (f"La pista de audio{cual} no tiene idioma (und): falta el dato, ponlo en el asistente de subida («Ver "
-            "pistas»; en un pack, junto al campo Audio), o «Sin diálogo (zxx)» si de verdad no tiene diálogo.")
+    if posiciones:
+        return i18n.t("La pista de audio {tracks} no tiene idioma (und): falta el dato, ponlo en el asistente de subida "
+                      "(«Ver pistas»; en un pack, junto al campo Audio), o «Sin diálogo (zxx)» si de verdad no tiene "
+                      "diálogo.", tracks=", ".join(str(p) for p in posiciones))
+    return i18n.t("La pista de audio no tiene idioma (und): falta el dato, ponlo en el asistente de subida («Ver "
+                  "pistas»; en un pack, junto al campo Audio), o «Sin diálogo (zxx)» si de verdad no tiene diálogo.")
 
 
 def aviso_no_mkv(ruta: str | None) -> Optional[str]:
@@ -227,17 +234,18 @@ def aviso_no_mkv(ruta: str | None) -> Optional[str]:
     if ext == ".mkv":
         return None
     if ext == ".iso":
-        return ("Es una imagen de disco: la app no puede ponerles idioma a sus pistas. Comprueba en el BDInfo de la "
-                "subida que todas lo tienen.")
-    return (f"Es un {ext.lstrip('.').upper() or 'archivo sin extensión'}: la mayoría de trackers piden MKV. Conviértelo "
-            "a MKV (mkvmerge lo hace sin recodificar) y podrás ponerles el idioma a las pistas en el asistente.")
+        return i18n.t("Es una imagen de disco: la app no puede ponerles idioma a sus pistas. Comprueba en el BDInfo de la "
+                      "subida que todas lo tienen.")
+    return i18n.t("Es un {format}: la mayoría de trackers piden MKV. Conviértelo a MKV (mkvmerge lo hace sin "
+                  "recodificar) y podrás ponerles el idioma a las pistas en el asistente.",
+                  format=ext.lstrip(".").upper() or i18n.t("archivo sin extensión"))
 
 
-_CAM = "una grabación de cine (CAM)"
-_TS = "una grabación de cine con el audio directo (telesync, TS)"
-_TC = "un telecine (TC)"
-_SCR = "un screener (SCR), una copia promocional"
-_WP = "un workprint, un montaje sin terminar"
+_CAM = N_("una grabación de cine (CAM)")
+_TS = N_("una grabación de cine con el audio directo (telesync, TS)")
+_TC = N_("un telecine (TC)")
+_SCR = N_("un screener (SCR), una copia promocional")
+_WP = N_("un workprint, un montaje sin terminar")
 # Los tipos de copia que ningún tracker acepta, por su marca (palabra entera, en minúsculas).
 _NO_SUBIBLES = {
     **dict.fromkeys(("cam", "hdcam", "camrip", "hqcam"), _CAM),
@@ -246,12 +254,12 @@ _NO_SUBIBLES = {
     **dict.fromkeys(("scr", "screener", "dvdscr", "bdscr", "dvdscreener"), _SCR),
     "workprint": _WP,
 }
-# Lo que avisa en el nombre del archivo: esas mismas marcas, el reescalado y los subtítulos incrustados.
+# Lo que avisa en el nombre del archivo, además de esas mismas marcas: el reescalado y los subtítulos incrustados.
 _AVISOS = {
-    **{m: f"si es {tipo}, ningún tracker acepta ese tipo de copia" for m, tipo in _NO_SUBIBLES.items()},
-    **dict.fromkeys(("upscale", "upscaled", "upscl"), "si es un reescalado, ningún tracker acepta reescalados"),
+    **dict.fromkeys(("upscale", "upscaled", "upscl"), N_("si es un reescalado, ningún tracker acepta reescalados")),
     **dict.fromkeys(("hardsub", "hardsubs", "hardcoded", "hc"),
-                    "si lleva los subtítulos incrustados en la imagen, no se pueden quitar: compruébalo antes de subirlo"),
+                    N_("si lleva los subtítulos incrustados en la imagen, no se pueden quitar: compruébalo antes de "
+                       "subirlo")),
 }
 _SEPARADORES = re.compile(r"[\s._\-\[\]()]+")
 _ANIO = re.compile(r"(?:19|20)\d{2}")
@@ -287,10 +295,16 @@ def copia_no_subible(calidad: str | None, ruta: str | None) -> tuple[Optional[st
     CAM/TS/TC, screeners ni reescalados (docs/trackers-ids.md)."""
     for p in _SEPARADORES.split(calidad or ""):
         if tipo := _NO_SUBIBLES.get(p.lower()):
-            return f"Radarr/Sonarr lo tienen como {tipo} («{p}»): ningún tracker acepta ese tipo de copia.", None
+            return i18n.t("Radarr/Sonarr lo tienen como {tipo} («{mark}»): ningún tracker acepta ese tipo de copia.",
+                          tipo=i18n.t(tipo), mark=p), None
     for p in _parte_tecnica(ruta):
-        if frase := _AVISOS.get(p.lower()):
-            return None, f"El nombre del archivo dice «{p}»: {frase}."
+        if tipo := _NO_SUBIBLES.get(p.lower()):
+            frase = i18n.t("si es {tipo}, ningún tracker acepta ese tipo de copia", tipo=i18n.t(tipo))
+        elif _AVISOS.get(p.lower()):
+            frase = i18n.t(_AVISOS[p.lower()])
+        else:
+            continue
+        return None, i18n.t("El nombre del archivo dice «{mark}»: {phrase}.", mark=p, phrase=frase)
     return None, None
 
 

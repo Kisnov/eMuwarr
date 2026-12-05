@@ -62,12 +62,13 @@ describe('pistas', () => {
 })
 
 describe('copia', () => {
-  const check = (status: 'ok' | 'skip' | 'fail', message: string) => [{ id: 'carpeta_subida', label: '', status, message }] as never
+  const check = (status: 'ok' | 'skip' | 'fail', link?: 'hard' | 'symbolic') => [{ id: 'carpeta_subida', label: '', status, message: '', link }] as never
 
-  it('el tipo de enlace sale del mensaje de la comprobación, si no falló', () => {
-    expect(tipoDeEnlace(check('ok', '/config/Uploadrr/uploads (enlace duro)'))).toBe('duro')
-    expect(tipoDeEnlace(check('skip', '/config/Uploadrr/uploads (enlace simbólico): está en otro disco'))).toBe('simbólico')
-    expect(tipoDeEnlace(check('fail', '/config (enlace duro)'))).toBeNull()
+  it('el tipo de enlace sale del campo `link` de la comprobación, si no falló, sea cual sea el idioma del mensaje', () => {
+    expect(tipoDeEnlace(check('ok', 'hard'))).toBe('duro')
+    expect(tipoDeEnlace(check('skip', 'symbolic'))).toBe('simbólico')
+    expect(tipoDeEnlace(check('fail', 'hard'))).toBeNull()
+    expect(tipoDeEnlace(check('ok'))).toBeNull()
     expect(tipoDeEnlace(undefined)).toBeNull()
   })
   it('un enlace no ocupa espacio; las ediciones de un original compartido van a una copia reflink', () => {

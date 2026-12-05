@@ -544,7 +544,7 @@ describe('series y temporadas', () => {
     const CONFLICTO = {
       ready: false, nombre: null, checks: [{
         id: 'season_pack', label: 'No se puede preparar el pack de temporada', status: 'fail' as const,
-        message: 'Los capítulos vienen de proveedores distintos (AMZN, NF): elige uno en Proveedor.',
+        message: 'Los capítulos vienen de proveedores distintos (AMZN, NF): elige uno en Proveedor.', fix: 'provider' as const,
       }],
     }
     m(subidas.runUploadChecks).mockImplementation(async (id, scope) =>

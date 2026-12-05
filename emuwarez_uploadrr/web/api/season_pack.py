@@ -14,6 +14,7 @@ import json
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ...database import connect, init_db
+from ...i18n import t
 from ...services import trackers
 from ...services.season_pack import (
     build_season_pack_plan,
@@ -68,15 +69,15 @@ def preview_season_pack(
     try:
         tracker = trackers.obtener(tracker or trackers.POR_DEFECTO).id
     except ValueError:
-        raise HTTPException(status_code=422, detail=f"Tracker desconocido: {tracker}.") from None
+        raise HTTPException(status_code=422, detail=t("Tracker desconocido: {tracker}.", tracker=tracker)) from None
     with _get_conn() as conn:
         # "" (?provider=) es "Sin proveedor" elegido a mano; sin parámetro, se detecta.
         plan = build_season_pack_plan(season_id, conn=conn,
                                       provider_override=None if provider is None else provider.strip(),
                                       idiomas_audio=_idiomas(idiomas),
                                       **({} if tracker == trackers.POR_DEFECTO else {"tracker": tracker}))
-    if plan["status"] == "blocked" and plan["errors"] == ["Temporada no encontrada."]:
-        raise HTTPException(status_code=404, detail="Temporada no encontrada.")
+    if plan["status"] == "blocked" and plan["errors"] == [t("Temporada no encontrada.")]:
+        raise HTTPException(status_code=404, detail=t("Temporada no encontrada."))
     return SeasonPackPlanResponse(**plan)
 
 

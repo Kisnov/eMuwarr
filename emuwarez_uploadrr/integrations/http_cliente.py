@@ -35,6 +35,7 @@ from typing import Any, Callable, Optional, TypeVar
 import httpx
 
 from . import cliente_unit3d
+from ..i18n import t
 
 _MAX_REDIRECCIONES = 10  # el max_redirections de urllib
 
@@ -201,12 +202,12 @@ def _pedir_solo_seguras(usar: httpx.Client, metodo: str, url: str, cabeceras: di
         if siguiente is None:
             return respuesta
         if not _es_segura(str(siguiente.url)):
-            raise ErrorConexion("redirección a una dirección sin https")
+            raise ErrorConexion(t("redirección a una dirección sin https"))
         if not _mismo_servidor(origen, siguiente.url):
-            raise ErrorConexion(f"redirección a otro servidor ({_host_sin_claves(siguiente.url.host, url)})")
+            raise ErrorConexion(t("redirección a otro servidor ({host})", host=_host_sin_claves(siguiente.url.host, url)))
         respuesta = usar.send(siguiente, follow_redirects=False)
     if respuesta.next_request is not None:
-        raise ErrorConexion("demasiadas redirecciones")
+        raise ErrorConexion(t("demasiadas redirecciones"))
     return respuesta
 
 

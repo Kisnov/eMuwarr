@@ -76,21 +76,28 @@ def resolution_code(width: int, height: int) -> Optional[str]:
     return None
 
 
-def video_resolution_code(video: dict[str, Any]) -> Optional[str]:
-    """resolution_code de la pista de vídeo de MediaInfo."""
+def video_resolution_code(video: dict[str, Any], path: Optional[Path] = None) -> Optional[str]:
+    """resolution_code of a MediaInfo video track, with 1080i for an interlaced 1080 (trackers file it apart).
+    A WEB release at 25 fps marked interlaced is a known MediaInfo false positive and stays 1080p, as in Uploadrr;
+    HDTV is not exempted, since a European 1080i50 broadcast really is interlaced. `path` gives the source by name."""
     def number(value: Any) -> int:
         match = re.search(r"\d+", str(value or "0"))
         return int(match.group()) if match else 0
 
-    return resolution_code(number(video.get("Width") or video.get("Stored_Width")),
+    code = resolution_code(number(video.get("Width") or video.get("Stored_Width")),
                            number(video.get("Height") or video.get("Stored_Height")))
+    interlaced = (video.get("ScanType") or "Progressive") != "Progressive"
+    web_25 = video.get("FrameRate") == "25.000" and path and _detect_source_by_name(path) in ("WEB-DL", "WEBRip")
+    if code == "1080p" and interlaced and not web_25:
+        return "1080i"
+    return code
 
 
 def _detect_source_by_name(path: Path) -> Optional[str]:
     """Source from the file/folder NAME only (most reliable). None if the name
     has no source keyword."""
-    # El fichero manda; las carpetas solo cuentan si su nombre no dice nada.
-    for text in (path.name, f"{path.parent.name} {path.parent.parent.name}"):
+    # The file name wins, then its folder, then the folder above.
+    for text in (path.name, path.parent.name, path.parent.parent.name):
         for pattern, value in SOURCE_PATTERNS:
             if pattern.search(text):
                 return value

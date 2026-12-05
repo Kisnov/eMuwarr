@@ -32,6 +32,7 @@ from typing import Callable, Optional
 
 from . import limitador_compartido
 from .base import IntegrationError
+from ..i18n import t
 from ..constants import CONFIG_DIR
 
 logger = logging.getLogger("emuwarez.emu")
@@ -150,9 +151,9 @@ class Limitador:
                 break
             if interactiva and (ahora - inicio) + espera > self.espera_maxima_interactiva:
                 from ..services.trackers import nombre_de
-                raise IntegrationError(
-                    f"{nombre_de(tracker)}: se ha llegado al límite de peticiones por minuto de la API key; "
-                    f"prueba dentro de {max(1, round(espera))} s")
+                raise IntegrationError(t(
+                    "{nombre}: se ha llegado al límite de peticiones por minuto de la API key; prueba dentro de {s} s",
+                    nombre=nombre_de(tracker), s=max(1, round(espera))))
             self._dormir(min(espera, self.tramo))
             ahora = self._reloj()
         esperado = ahora - inicio

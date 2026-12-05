@@ -497,6 +497,7 @@ def test_un_enlace_simbolico_en_la_carpeta_de_subidas_avisa_sin_bloquear(db_conn
     check = next(c for c in r["checks"] if c["id"] == "carpeta_subida")
     assert check["status"] == "skip"
     assert "(enlace simbólico)" in check["message"] and "otro disco" in check["message"]
+    assert check["link"] == "symbolic"
     assert "nombre de la biblioteca" in check["message"] and "UPLOADRR_UPLOADS_DIR" in check["message"]
     assert [c["id"] for c in r["checks"]][-1] == "tipo"           # sigue con las demás
 

@@ -131,11 +131,12 @@ descripción y el cliente.
        audio en inglés (el castellano puede ir también; el idioma original sale de Radarr/Sonarr en cada
        sincronización), y el nombre que hace Uploadrr (sin `-mt`).
      - Torrenteros hecho (03/12).
-     - Lat-Team está preparado (`LT`, reglas `latin`, ids de los filtros de búsqueda): falta que el staff reactive sus
-       subidas para releer los ids de `/torrents/create` y hacer una subida real.
+     - Lat-Team está hecho (`LT`, reglas `latin`, ids de los filtros de búsqueda) sin subida real: la cuenta de Gabriel
+       no puede subir. Cuando pueda, releer los ids de `/torrents/create` y hacer una subida real.
      - Internacionales hechos (03/12): DarkPeers, OnlyEncodes+, ReelFliX e InfinityHD, con sus grupos vetados, «solo
        películas» (ReelFliX) y mínimo de 1080 (InfinityHD) como datos del tracker. Son releases propios de Gabriel:
-       el nombre lo pone él según la nomenclatura de cada uno. seedpool queda fuera: su cuenta no puede subir (403).
+       el nombre lo pone él según la nomenclatura de cada uno. seedpool queda fuera: solo suben
+       MegaPool (12 meses y 25 TiB sembrando) y grupos por invitación, y la cuenta de Gabriel aún no llega.
        Queda: probarlos en el NAS; comparar los grupos vetados de OnlyEncodes+ con su wikis/1 y leer los de InfinityHD.
      - Por decidir: el fichero de la carpeta de subidas con nombre inglés para todos los trackers (hoy lleva la
        nomenclatura de eMuwarez; los trackers hispanos solo piden el nombre del torrent en castellano). La app tendría

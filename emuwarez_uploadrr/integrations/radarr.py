@@ -13,6 +13,7 @@ from .base import (
     IntegrationError, build_url, es_lista_de_fichas, extract_backdrop_url, extract_media_info, extract_poster_url,
     extract_release_group, request_json,
 )
+from ..i18n import t
 from ..models import LibraryItem, LocalStatus, MediaKind, NomenclatureStatus
 
 
@@ -47,7 +48,7 @@ def get_movie(url: str, api_key: str, movie_id: int) -> dict[str, Any]:
     data = request_json("GET", build_url(url, f"/api/v3/movie/{movie_id}"), api_key=api_key)
     # Un cuerpo vacío llega como {}: con él se guardaría una ficha «Sin título» con id None.
     if not es_lista_de_fichas([data]):
-        raise IntegrationError(f"Radarr no ha devuelto la película {movie_id}")
+        raise IntegrationError(t("Radarr no ha devuelto la película {id}", id=movie_id))
     return data
 
 
@@ -60,7 +61,7 @@ def get_command_status(url: str, api_key: str, command_id: int) -> dict[str, Any
 def get_movies(url: str, api_key: str) -> list[dict[str, Any]]:
     data = request_json("GET", build_url(url, "/api/v3/movie"), api_key=api_key)
     if not es_lista_de_fichas(data):
-        raise IntegrationError("Radarr no ha devuelto la lista de películas")
+        raise IntegrationError(t("Radarr no ha devuelto la lista de películas"))
     return data
 
 
@@ -73,7 +74,7 @@ def get_queue(url: str, api_key: str) -> list[dict[str, Any]]:
             build_url(url, "/api/v3/queue", {"page": pagina, "pageSize": tamano, "includeMovie": "false"}),
             api_key=api_key,
         ),
-        "La cola de Radarr",
+        t("La cola de Radarr"),
     )
 
 
@@ -95,9 +96,10 @@ def radarr_test_connection(instance: dict) -> dict:
             "instance_name": instance.get("name"),
         }
     except ArrAuthError:
-        return {"ok": False, "error": "API key incorrecta o permisos insuficientes"}
+        return {"ok": False, "error": t("API key incorrecta o permisos insuficientes")}
     except ArrConnectionError as exc:
-        return {"ok": False, "error": f"No se pudo conectar: {texto_de_error(exc, instance.get('api_key'))}"}
+        return {"ok": False, "error": t("No se pudo conectar: {motivo}",
+                                        motivo=texto_de_error(exc, instance.get("api_key")))}
     except ArrClientError as exc:
         return {"ok": False, "error": texto_de_error(exc, instance.get("api_key"))}
 
@@ -114,12 +116,12 @@ def radarr_get_movies(instance: dict) -> list[dict]:
 def radarr_get_queue(instance: dict) -> list[dict]:
     return todas_las_paginas(
         lambda pagina, tamano: _get(instance, "queue", {"page": pagina, "pageSize": tamano, "includeMovie": "false"}),
-        "La cola de Radarr",
+        t("La cola de Radarr"),
     )
 
 
 def radarr_get_history(instance: dict, page_size: int = 50) -> list[dict]:
-    return registros_de(_get(instance, "history", {"pageSize": page_size}), "El historial de Radarr")
+    return registros_de(_get(instance, "history", {"pageSize": page_size}), t("El historial de Radarr"))
 
 
 def radarr_get_quality_profiles(instance: dict) -> list[dict]:

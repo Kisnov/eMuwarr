@@ -17,6 +17,7 @@ from typing import Any, Callable, Optional
 
 from . import http_cliente
 from .base import IntegrationError, tapar_claves, url_sin_claves
+from ..i18n import t
 
 _DEFAULT_TIMEOUT = 15
 
@@ -27,6 +28,10 @@ class ArrClientError(IntegrationError):
 
 class ArrConnectionError(ArrClientError):
     """Network error — server unreachable or timed out."""
+
+    def __init__(self, message: str = "", *, tiempo_agotado: bool = False) -> None:
+        super().__init__(message)
+        self.tiempo_agotado = tiempo_agotado
 
 
 class ArrAuthError(ArrClientError):
@@ -45,7 +50,7 @@ class ArrApiError(ArrClientError):
 def normalize_base_url(url: str) -> str:
     url = (url or "").strip().rstrip("/")
     if not url:
-        raise ArrClientError("URL vacía")
+        raise ArrClientError(t("URL vacía"))
     if not url.startswith(("http://", "https://")):
         url = "http://" + url
     return url
@@ -88,21 +93,23 @@ def arr_request(
         raw = exc.texto()
         if exc.status in (401, 403):
             raise ArrAuthError(
-                f"Autenticación fallida en {url_segura} (HTTP {exc.status}). Comprueba la API key."
+                t("Autenticación fallida en {url} (HTTP {status}). Comprueba la API key.",
+                  url=url_segura, status=exc.status)
             ) from exc
         raise ArrApiError(
-            f"HTTP {exc.status} desde {url_segura}: {tapar_claves(raw[:300], api_key)}",
+            t("HTTP {status} desde {url}: {body}", status=exc.status, url=url_segura,
+              body=tapar_claves(raw[:300], api_key)),
             status_code=exc.status,
             body=raw,
         ) from exc
     except http_cliente.ErrorConexion as exc:
         if exc.tiempo_agotado:
-            raise ArrConnectionError(f"Timeout conectando con {url_segura}") from exc
+            raise ArrConnectionError(t("Timeout conectando con {url}", url=url_segura), tiempo_agotado=True) from exc
         raise ArrConnectionError(
-            f"No se pudo conectar con {url_segura}: {tapar_claves(exc.motivo, api_key)}"
+            t("No se pudo conectar con {url}: {motivo}", url=url_segura, motivo=tapar_claves(exc.motivo, api_key))
         ) from exc
     except json.JSONDecodeError as exc:
-        raise ArrApiError(f"Respuesta no-JSON desde {url_segura}") from exc
+        raise ArrApiError(t("Respuesta no-JSON desde {url}", url=url_segura)) from exc
 
 
 def registros_de(data: Any, que: str) -> list[dict]:
@@ -111,7 +118,7 @@ def registros_de(data: Any, que: str) -> list[dict]:
     if isinstance(data, dict):
         data = data.get("records")
     if not isinstance(data, list):
-        raise ArrApiError(f"{que} no ha devuelto una lista de registros")
+        raise ArrApiError(t("{que} no ha devuelto una lista de registros", que=que))
     return data
 
 
@@ -132,7 +139,7 @@ def todas_las_paginas(pedir: Callable[[int, int], Any], que: str) -> list[dict]:
             return registros
         if not data["records"]:
             break
-    raise ArrApiError(f"{que} ha devuelto {len(registros)} de {total} registros")
+    raise ArrApiError(t("{que} ha devuelto {n} de {total} registros", que=que, n=len(registros), total=total))
 
 
 def _source_from_quality(value: str | None) -> str | None:

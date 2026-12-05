@@ -20,18 +20,18 @@ const SOURCE = { nombre: 'Source', paso: 1, pestana: 'nomenclatura', campo: '[id
 const ARREGLOS: Record<string, (c: UploadCheck, x: Contexto) => Arreglo | null> = {
   // De un fichero suelto, el Resumen ofrece el tipo ahí mismo; en una tanda, el Source del elemento.
   tipo: (_c, x) => x.tanda ? SOURCE : { nombre: t('Tipo'), paso: 2, campo: `select[aria-label="${t('Tipo de la copia')}"]` },
-  idioma_audio: (c, x) => c.message.includes('«Ninguno»') ? { nombre: t('Otros en Configuración'), ajustes: 'otros' }
+  idioma_audio: (c, x) => c.fix === 'tracks_mode_none' ? { nombre: t('Otros en Configuración'), ajustes: 'otros' }
     : x.pack ? { nombre: t('Pistas sin idioma'), paso: 1, pestana: 'nomenclatura', campo: '[id*="-pista-"]' }
     : x.capitulos ? null
     : { nombre: t('Pistas'), paso: 1, pestana: 'pistas', campo: `select[aria-label^="${t('Idioma de la {pista}', { pista: '' })}"]` },
-  season_pack: (c, x) => c.message.includes('elige uno en Proveedor')
+  season_pack: (c, x) => c.fix === 'provider'
     ? { nombre: t('Proveedor'), paso: 1, pestana: 'nomenclatura', campo: '[id$="-proveedor"], [id$="-proveedor-pack"]' }
-    : c.message.includes('Temporada incompleta') && x.seleccion ? { nombre: t('Contenido'), paso: 0 }
+    : c.fix === 'incomplete' && x.seleccion ? { nombre: t('Contenido'), paso: 0 }
     : null,
   qbittorrent: () => ({ nombre: t('qBittorrent en Configuración'), ajustes: 'qbittorrent' }),
   imghosts: () => ({ nombre: t('Proveedores de imágenes en Configuración'), ajustes: 'proveedores-imagenes' }),
   // Solo la clave se arregla en Configuración; caído, lento o bloqueando la IP, no.
-  emuwarez: c => /no configurada|no acepta la API key/.test(c.message) ? { nombre: t('eMuwarez en Configuración'), ajustes: 'emuwarez' } : null,
+  emuwarez: c => c.fix === 'api_key' ? { nombre: t('eMuwarez en Configuración'), ajustes: 'emuwarez' } : null,
 }
 
 export const arregloDe = (c: UploadCheck, x: Contexto): Arreglo | null =>

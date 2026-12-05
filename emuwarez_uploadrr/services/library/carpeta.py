@@ -14,6 +14,7 @@ import sqlite3
 import unicodedata
 from typing import Optional
 
+from ... import i18n
 from ...integrations import tmdb
 from ...integrations.base import IntegrationError, extract_release_group, texto_de_error
 from ...models import InstanceConfig, LibraryItem, LocalStatus, MediaKind, NomenclatureStatus
@@ -532,8 +533,23 @@ def error_de_varios_capitulos(fila: dict) -> Optional[str]:
         return None
     if len(_raw(fila).get("episodios") or []) < 2:
         return None
-    return (f"«{fila.get('title')}» lleva varios capítulos en un fichero y el nombre solo tendría el primero: "
-            "todavía no se puede subir.")
+    return i18n.t("«{title}» lleva varios capítulos en un fichero y el nombre solo tendría el primero: todavía no se "
+                  "puede subir.", title=fila.get("title"))
+
+
+def missing_episodes(season: dict, series: dict | None, episodes: list[dict]) -> tuple[int, int, list[int]] | None:
+    """(present, expected by TMDb, missing) for a manual-folder season whose series is identified and has no
+    several-episodes file; None when none is missing or it is not known."""
+    if season.get("instance_type") != TIPO or not (series or {}).get("tmdb_id"):
+        return None
+    if any(error_de_varios_capitulos(row) for row in episodes):
+        return None
+    expected = ((_raw(series).get("temporadas") or {}).get(str(season.get("season_number"))) or {}).get("capitulos")
+    present = {e for row in episodes for e in (_raw(row).get("episodios") or [row.get("episode_number")]) if e}
+    planned = set(range(1, (expected or 0) + 1))
+    if planned <= present:
+        return None
+    return len(planned & present), expected, sorted(planned - present)
 
 
 def errores_de_temporada(season: dict, series: dict | None, episodios: list[dict]) -> list[str]:
@@ -542,19 +558,16 @@ def errores_de_temporada(season: dict, series: dict | None, episodios: list[dict
     if season.get("instance_type") != TIPO:
         return []
     if not (series or {}).get("tmdb_id"):
-        return ["Identifica la serie en TMDb antes de subir la temporada (viene de una carpeta manual)."]
+        return [i18n.t("Identifica la serie en TMDb antes de subir la temporada (viene de una carpeta manual).")]
     varios = [e for e in (error_de_varios_capitulos(fila) for fila in episodios) if e]
     if varios:
         return varios[:1]
-    n = season.get("season_number")
-    esperados = ((_raw(series).get("temporadas") or {}).get(str(n)) or {}).get("capitulos")
-    presentes = {e for fila in episodios for e in (_raw(fila).get("episodios") or [fila.get("episode_number")]) if e}
-    previstos = set(range(1, (esperados or 0) + 1))
-    if previstos <= presentes:
+    missing = missing_episodes(season, series, episodios)
+    if missing is None:
         return []
-    faltan = sorted(previstos - presentes)
-    return [f"Temporada incompleta: hay {len(previstos & presentes)} de {esperados} capítulos según TMDb "
-            f"(faltan {', '.join(str(e) for e in faltan[:20])})."]
+    present, expected, absent = missing
+    return [i18n.t("Temporada incompleta: hay {n} de {total} capítulos según TMDb (faltan {missing}).",
+                   n=present, total=expected, missing=", ".join(str(e) for e in absent[:20]))]
 
 
 def contar_por_identificar(conn, instance_id: int) -> int:
