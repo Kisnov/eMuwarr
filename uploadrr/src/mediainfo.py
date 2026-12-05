@@ -453,7 +453,7 @@ class MediaInfoHandler:
                 with open(json_path, "r", encoding="utf-8") as f:
                     mi = json.load(f)
                     self._cache[uuid] = mi
-            else:
+            elif not bdinfo:  # an ISO has no MediaInfo: its HDR comes from BDInfo
                 log.error(f"MediaInfo.json not found for uuid: {uuid}")
                 return ""
 

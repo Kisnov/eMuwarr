@@ -190,3 +190,13 @@ def test_the_screenshots_of_an_iso_come_through_libbluray():
     meta = {"path": "/u/Peli.iso", "discs": [{"path": "/u/Peli.iso", "iso": True}], "bdinfo": {"length": "1:52:15"}}
 
     assert generador.get_main_m2ts_and_duration(meta, "u") == ("bluray:/u/Peli.iso", 6735.0)
+
+
+def test_the_hdr_of_an_iso_comes_from_bdinfo(tmp_path):
+    from src.mediainfo import MediaInfoHandler
+    mi = object.__new__(MediaInfoHandler)
+    mi._cache, mi.base_dir = {}, tmp_path  # an ISO never gets a MediaInfo.json
+    bdinfo = {"video": [{"hdr_dv": "HDR10"}, {"hdr_dv": "Dolby Vision"}]}
+
+    assert mi.get_hdr("u", bdinfo) == "DV HDR"
+    assert mi.get_hdr("u") == ""
