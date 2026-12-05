@@ -721,7 +721,7 @@ def start_upload(
         raise HTTPException(
             status_code=400,
             detail={
-                "message": result.get("message") or "Bloqueado",
+                "message": result.get("message") or t("Bloqueado"),
                 "errors": result.get("errors", []),
                 "error": result.get("error"),
             },
@@ -759,7 +759,7 @@ def retry_upload(
         raise HTTPException(
             status_code=status_code,
             detail={
-                "message": result.get("message") or "Bloqueado",
+                "message": result.get("message") or t("Bloqueado"),
                 "error": result.get("error"),
             },
         )

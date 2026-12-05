@@ -25,7 +25,7 @@ def _con(*veredictos):
     return [{"veredicto": v, "aporta_audio": False} for v in veredictos]
 
 
-def test_spanish_stays_the_default(db_conn):
+def test_spanish_output_is_unchanged(db_conn):
     from emuwarez_uploadrr.services.emu_catalog import conclusion_duplicados
 
     assert conclusion_duplicados(_con("igual", "igual"))["texto"].startswith("Ya hay 2 torrents con tu misma calidad")
@@ -71,6 +71,9 @@ def test_the_uploads_api_in_english(client, auth_headers):
     assert (resp.status_code, resp.json()["detail"]) == (404, "This upload has no page on eMuwarez")
     resp = client.post("/api/uploads/999/trailer-a-mano", json={"puesto": True}, headers=auth_headers)
     assert (resp.status_code, resp.json()["detail"]["message"]) == (404, "Upload not found.")
+    resp = client.post("/api/uploads/999/start", json={"dry_run": False, "start": False, "confirmation": None},
+                       headers=auth_headers)
+    assert (resp.status_code, resp.json()["detail"]["message"]) == (400, "Blocked")
 
 
 def test_pending_moderation_follows_a_language_switch_through_the_cache(db_conn, monkeypatch):

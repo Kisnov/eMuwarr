@@ -278,6 +278,7 @@ uploads: dict[str, str] = {
         "qBittorrent: wrong credentials. Check the qBittorrent settings in Settings.",
     # web/api/uploads.py and upload_execution: the rest of the Uploads screen
     "Lote no encontrado.": "Batch not found.",
+    "Bloqueado": "Blocked",
     "Job no encontrado.": "Upload not found.",
     "No se pudo reintentar.": "Could not retry.",
     "Esta subida no tiene ningún aviso de tráiler que marcar.": "This upload has no trailer warning to mark.",
