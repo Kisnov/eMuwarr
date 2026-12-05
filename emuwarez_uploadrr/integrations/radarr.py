@@ -249,7 +249,8 @@ def movie_to_library_item(
         # El nombre de calidad primero; si no lleva número ("SDTV", "DVD",
         # "Raw-HD"), la resolución real que ya manda *Arr en su mediaInfo.
         resolution=_resolution_from_quality(quality_name) or media_info.get("resolution"),
-        source=_source_from_quality(quality_name),
+        # An ISO is a full Blu-ray (the only disc Uploadrr uploads), even when Radarr calls it DVD for its name.
+        source="Full BluRay" if (file_path or "").lower().endswith(".iso") else _source_from_quality(quality_name),
         release_group=extract_release_group(movie_file),
         video_codec=media_info.get("video_codec"),
         audio_codec=media_info.get("audio_codec"),

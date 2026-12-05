@@ -180,17 +180,18 @@ descripción y el cliente.
   alojadas (el registro dice «Capturas: se pasan a Uploadrr…» y la descripción en el tracker lleva las mismas URL),
   también con un pack.
 
-## Por hacer: subir imágenes de disco (ISO)
+## Por hacer: Blu-ray completos
 
-Los trackers UNIT3D admiten un ISO, pero desde la app todavía no se puede subir: Uploadrr solo reconoce un disco
-como carpeta (`BDMV`, `VIDEO_TS`, `HVDVD_TS`) y, como fichero suelto, solo MKV, MP4 y TS. La comprobación «formato» lo
-para antes de preparar nada. Para hacerlo falta ver:
+Un ISO de Blu-ray suelto ya se sube (`Full BluRay`, tipo «Full Disc» en los tres trackers): Uploadrr saca el informe
+con go-bdinfo y las capturas con `ffmpeg -i bluray:<iso>`. Falta:
 
-- qué tipo y qué ids piden eMuwarez, N.O.B.S y Milnueve para un disco (`uploadrr/data/trackers/*.json`,
-  `docs/trackers-ids.md`);
-- de dónde salen el MediaInfo (o el BDInfo) y las capturas de un `.iso`, que no se abre como un vídeo;
-- cómo se llama el release, y qué hace la app con sus pistas, que no puede etiquetar;
-- una subida real en el NAS con un ISO.
+- **Por probar en el NAS:** una subida real de un ISO (BDInfo, capturas por libbluray, nombre, qBittorrent).
+- **Códecs de un ISO en el nombre:** ni MediaInfo ni Radarr (que no lee un `.iso`) ven sus pistas. Los idiomas los saca
+  la app con `bd_list_titles -l` (libbluray, lee solo las playlists), pero el códec de vídeo y el de audio solo los
+  dice BDInfo, que lee el disco entero: hoy el nombre de un ISO se completa a mano en el asistente.
+- **Carpeta `BDMV`:** Uploadrr la sube, pero la app es de ficheros sueltos: hay que enlazar un árbol en la carpeta de
+  subidas, saber qué ruta da Radarr (¿un `.m2ts`?) y que la carpeta manual no cuente cada `.m2ts` como una película.
+- **DVD completo (`VIDEO_TS`, FDVD):** sin mirar.
 
 ## Por hacer después de la 2.0: tráiler cuando no se encuentra
 

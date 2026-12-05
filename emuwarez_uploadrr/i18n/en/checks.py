@@ -134,6 +134,10 @@ checks: dict[str, str] = {
     "ponerles el idioma a las pistas en el asistente.":
         "It is a {format}: most trackers require MKV. Convert it to MKV (mkvmerge does it without re-encoding) and you "
         "will be able to set the tracks' language in the wizard.",
+    "Es una imagen de disco: la app no puede ponerles idioma a sus pistas. Comprueba en el BDInfo de la subida que "
+    "todas lo tienen.":
+        "It is a disc image: the app cannot set its tracks' language. Check in the upload's BDInfo that they all have "
+        "one.",
     "archivo sin extensión": "file without an extension",
     "una grabación de cine (CAM)": "a cinema recording (CAM)",
     "una grabación de cine con el audio directo (telesync, TS)": "a cinema recording with direct audio (telesync, TS)",
@@ -150,8 +154,8 @@ checks: dict[str, str] = {
     # uploadrr_contract.py
     "{tracker} no tiene el tipo «{format}»: esta copia no se puede subir ahí":
         "{tracker} does not have the type “{format}”: this copy cannot be uploaded there",
-    "Es un ISO: las imágenes de disco todavía no se pueden subir desde aquí.":
-        "It is an ISO: disc images cannot be uploaded from here yet.",
+    "Es un ISO: una imagen de disco se sube sola, no dentro de un pack.":
+        "It is an ISO: a disc image is uploaded on its own, not inside a pack.",
     "Es un {format}: Uploadrr solo sube MKV, MP4 y TS. Conviértelo a MKV antes de subirlo.":
         "It is a {format}: Uploadrr only uploads MKV, MP4 and TS. Convert it to MKV before uploading it.",
     "No hay una ruta preparada (prepared_path/applied_path) para Uploadrr.":

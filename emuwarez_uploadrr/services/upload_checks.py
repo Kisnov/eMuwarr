@@ -275,7 +275,7 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         no_subibles = [t("Capítulo {episode}: {reason}", episode=ep.get("episode_number") or ep.get("episode_id"),
                          reason=motivo)
                        for ep in plan.get("episodes", [])
-                       if (motivo := motivo_formato_no_subible(ep.get("source_path") or ep.get("raw_source_path")))]
+                       if (motivo := motivo_formato_no_subible(ep.get("source_path") or ep.get("raw_source_path"), in_pack=True))]
         if not add("formato", t("El formato de los capítulos se puede subir"),
                    t("Hay capítulos en un formato que no se sube"), not no_subibles, " ".join(no_subibles)):
             return done()
@@ -332,6 +332,9 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         elif not add("renameable", t("Se puede renombrar"), t("No se puede renombrar"),
                      bool(parent) and os.access(parent, os.W_OK), parent):
             return done()
+
+        from .media_info_service import with_iso_languages
+        item = with_iso_languages(item)
 
         # 1b. Cada pista de audio con su idioma, contando los elegidos en «Ver pistas». Sin leer las pistas de un MKV,
         # lo que diga la biblioteca. Fuera de un MKV la app no puede etiquetarlas: no bloquea (reglas_tracker.aviso_no_mkv).

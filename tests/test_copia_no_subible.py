@@ -67,6 +67,10 @@ def test_un_dvd_sigue_siendo_sd(modulo):
     assert modulo._source_from_quality("SDTV") is None
 
 
+def test_radarr_br_disk_is_full_bluray():
+    assert radarr._source_from_quality("BR-DISK") == "Full BluRay"
+
+
 @pytest.mark.parametrize("calidad, texto", [
     ("DVDSCR", "screener"), ("CAM", "grabación de cine (CAM)"), ("TELESYNC", "telesync"),
     ("TELECINE", "telecine"), ("WORKPRINT", "workprint"),

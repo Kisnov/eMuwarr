@@ -40,8 +40,8 @@ def db_conn(isolated_db, tmp_path):
     return conn
 
 
-def _peli(conn, tmp_path, audio, subs=None, *, mal_id=None):
-    ruta = tmp_path / "Peli.2024.1080p.WEB-DL.mkv"
+def _peli(conn, tmp_path, audio, subs=None, *, mal_id=None, nombre="Peli.2024.1080p.WEB-DL.mkv"):
+    ruta = tmp_path / nombre
     ruta.write_bytes(b"x")
     cur = conn.execute(
         """INSERT INTO library_items (item_type, title, year, tmdb_id, local_status, request_status,
@@ -137,6 +137,19 @@ def test_y_si_los_idiomas_cambian_despues_de_encolar_falla_antes_de_lanzar(db_co
     ok, job_id = _listo(db_conn, iid, "nobs", monkeypatch)
     fila = dict(db_conn.execute("SELECT status, error_message FROM upload_jobs WHERE id = ?", (job_id,)).fetchone())
     assert not ok and fila["status"] == "failed" and fila["error_message"].startswith("N.O.B.S no lo admite")
+
+
+def test_an_iso_without_stored_languages_passes_the_checks_and_queues_for_nobs(db_conn, tmp_path, monkeypatch):
+    """Radarr leaves an ISO without languages: the checks and the enqueue rules both read them from the disc."""
+    from emuwarez_uploadrr.services import media_info_service
+    from emuwarez_uploadrr.services.upload_checks import run_upload_checks
+    monkeypatch.setattr(media_info_service, "read_media_info_summary",
+                        lambda p: {"audio_languages": "ESP / ENG", "subtitle_languages": None})
+    monkeypatch.setattr(uq, "_lanzar_trabajo", lambda job_id: None)
+    iid = _peli(db_conn, tmp_path, None, nombre="Peli.2024.1080p.BluRay.iso")
+    checks = {c["id"]: c["status"] for c in run_upload_checks(db_conn, iid, tracker="nobs")["checks"]}
+    assert checks["spanish"] == "ok"
+    assert uq.queue_upload_for_item(iid, tracker="nobs", conn=db_conn)["status"] == "queued"
 
 
 def test_emuwarez_sigue_encolando_como_siempre(db_conn, tmp_path):

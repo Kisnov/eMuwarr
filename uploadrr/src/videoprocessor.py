@@ -67,6 +67,11 @@ class VideoProcessor:
         bdinfo = None
         discs = []
         parse = DiscParse()
+        iso = Path(meta["path"])
+        if iso.suffix.lower() == ".iso" and iso.is_file():
+            # A Blu-ray image: BDInfo reads it as is, and the screenshots come from it through libbluray.
+            is_disc = "BDMV"
+            discs.append({"path": str(iso), "name": iso.stem, "type": "BDMV", "summary": "", "bdinfo": "", "iso": True})
         for path, directories, files in os.walk(meta["path"]):
             for each in directories:
                 if each.upper() == "BDMV":  # BDMVs
@@ -118,8 +123,9 @@ class VideoProcessor:
         if meta["is_disc"] == "BDMV":
             video, meta["scene"], meta["imdb"] = await is_scene(meta["path"], meta.get("imdb"))
             meta["video"] = video
-            clpi_path = await find_largest_clpi(meta["path"])
-            if not meta.get("edit", False):
+            # An ISO has no CLPI that MediaInfo can open: everything comes from BDInfo (the tracker only gets its report).
+            if not meta.get("edit", False) and not meta["discs"][0].get("iso"):
+                clpi_path = await find_largest_clpi(meta["path"])
                 await self.mihandle.exportInfo(media_path=str(clpi_path), is_dir=False, uuid=meta["uuid"], export_text=True, bdmv=True)
 
             try:

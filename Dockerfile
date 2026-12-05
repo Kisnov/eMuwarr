@@ -25,11 +25,12 @@ LABEL org.opencontainers.image.source="https://github.com/Kisnov/eMuwarr"
 # needed for it.
 # mesa-vulkan-drivers: Vulkan por CPU para el libplacebo de ffmpeg, con el que Uploadrr saca las capturas de
 # un Dolby Vision perfil 5.
+# libbluray-bin: bd_list_titles, which reads the languages of a Blu-ray ISO for the app (MediaInfo cannot see them).
 # upgrade: los arreglos de seguridad de Debian que la imagen base de Python aún no trae.
 # APT_UPGRADE_DATE cambia cada día: sin él, la caché de buildx reutiliza esta capa y el upgrade no vuelve a correr.
 ARG APT_UPGRADE_DATE=unknown
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
-    mediainfo ffmpeg mktorrent mkvtoolnix mesa-vulkan-drivers \
+    mediainfo ffmpeg mktorrent mkvtoolnix mesa-vulkan-drivers libbluray-bin \
     && rm -rf /var/lib/apt/lists/*
 
 # mkbrr: Uploadrr crea el .torrent con él si está en el PATH (si no, con torf).
@@ -49,6 +50,22 @@ RUN set -eu; \
     tar -xzf /tmp/mkbrr.tar.gz -C /usr/local/bin mkbrr; \
     rm /tmp/mkbrr.tar.gz; \
     mkbrr version
+
+# go-bdinfo: the BDInfo report of a full Blu-ray (BDMV folder or ISO) that Uploadrr sends to the tracker.
+# Pinned like mkbrr: bumping GO_BDINFO_VERSION means updating both sha256 (checksums.txt of the release).
+ARG GO_BDINFO_VERSION=0.4.2
+RUN set -eu; \
+    case "${TARGETARCH:-amd64}" in \
+      amd64) sum=8794988af6e154bc34ceccd8c327e4eb2b6386e10f248a20e21e190d472fe9b1 ;; \
+      arm64) sum=f9f791534b48ad6c507bef3284be8a8395edc2f7193ac18f7bcde2a5e22467dd ;; \
+      *) echo "go-bdinfo has no binary for ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    python3 -c "import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], '/tmp/bdinfo.tar.gz')" \
+      "https://github.com/autobrr/go-bdinfo/releases/download/v${GO_BDINFO_VERSION}/bdinfo_${GO_BDINFO_VERSION}_linux_${TARGETARCH:-amd64}.tar.gz"; \
+    echo "${sum}  /tmp/bdinfo.tar.gz" | sha256sum -c -; \
+    tar -xzf /tmp/bdinfo.tar.gz -C /usr/local/bin bdinfo; \
+    rm /tmp/bdinfo.tar.gz; \
+    bdinfo version
 
 WORKDIR /app
 
