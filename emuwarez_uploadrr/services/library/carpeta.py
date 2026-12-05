@@ -537,15 +537,19 @@ def error_de_varios_capitulos(fila: dict) -> Optional[str]:
                   "puede subir.", title=fila.get("title"))
 
 
-def capitulos_que_faltan(season: dict, series: dict | None, episodios: list[dict]) -> tuple[int, int, list[int]] | None:
-    """(los que hay, los que dice TMDb, los que faltan) de una temporada de carpeta; None si están todos o no se sabe."""
-    n = season.get("season_number")
-    esperados = ((_raw(series).get("temporadas") or {}).get(str(n)) or {}).get("capitulos")
-    presentes = {e for fila in episodios for e in (_raw(fila).get("episodios") or [fila.get("episode_number")]) if e}
-    previstos = set(range(1, (esperados or 0) + 1))
-    if previstos <= presentes:
+def missing_episodes(season: dict, series: dict | None, episodes: list[dict]) -> tuple[int, int, list[int]] | None:
+    """(present, expected by TMDb, missing) for a manual-folder season whose series is identified and has no
+    several-episodes file; None when none is missing or it is not known."""
+    if season.get("instance_type") != TIPO or not (series or {}).get("tmdb_id"):
         return None
-    return len(previstos & presentes), esperados, sorted(previstos - presentes)
+    if any(error_de_varios_capitulos(row) for row in episodes):
+        return None
+    expected = ((_raw(series).get("temporadas") or {}).get(str(season.get("season_number"))) or {}).get("capitulos")
+    present = {e for row in episodes for e in (_raw(row).get("episodios") or [row.get("episode_number")]) if e}
+    planned = set(range(1, (expected or 0) + 1))
+    if planned <= present:
+        return None
+    return len(planned & present), expected, sorted(planned - present)
 
 
 def errores_de_temporada(season: dict, series: dict | None, episodios: list[dict]) -> list[str]:
@@ -558,12 +562,12 @@ def errores_de_temporada(season: dict, series: dict | None, episodios: list[dict
     varios = [e for e in (error_de_varios_capitulos(fila) for fila in episodios) if e]
     if varios:
         return varios[:1]
-    faltan = capitulos_que_faltan(season, series, episodios)
-    if faltan is None:
+    missing = missing_episodes(season, series, episodios)
+    if missing is None:
         return []
-    hay, esperados, sin_cap = faltan
+    present, expected, absent = missing
     return [i18n.t("Temporada incompleta: hay {n} de {total} capítulos según TMDb (faltan {missing}).",
-                   n=hay, total=esperados, missing=", ".join(str(e) for e in sin_cap[:20]))]
+                   n=present, total=expected, missing=", ".join(str(e) for e in absent[:20]))]
 
 
 def contar_por_identificar(conn, instance_id: int) -> int:

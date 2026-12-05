@@ -12,7 +12,7 @@ import requests
 from guessit import guessit
 from pymediainfo import MediaInfo
 
-from src.databases import AniListHandler, IMDbHandler, PornDbHandler, TMDbHandler, is_scene, search_tvmaze
+from src.databases import AniListHandler, IMDbHandler, TMDbHandler, is_scene, search_tvmaze
 from src.discparse import DiscParse
 from src.mediainfo import MediaInfoHandler
 from src.progress import ProgressManager
@@ -21,7 +21,6 @@ from src.utils.console import console
 
 from .utils.loads import get_distributor, get_region, load_json
 from .utils.meta import find_largest_clpi, get_dvd_size, get_video_codec
-from .utils.trailer import create_trailer, download_trailer, trailer_to_webp
 
 DEFAULT_OPTS: FrozenSet[tuple[str, FrozenSet[str]]] = frozenset()
 EXCLUDE_COUNTRY_LANG: FrozenSet[tuple[str, FrozenSet[str]]] = frozenset({("excludes", frozenset(["country", "language"]))})
@@ -43,16 +42,12 @@ class VideoProcessor:
         self.base_dir = base_dir
         self.TMDb = TMDbHandler(self.config)
         self.IMDb = IMDbHandler()
-        self.TPDb = PornDbHandler(self.config, self.mihandle)
 
     async def process_video(self, meta: Dict) -> Dict:
         """Orchestrate video metadata processing."""
         pm = ProgressManager.get_instance()
         if pm:
-            if meta["xxx"]:
-                pm.update("Processing your pr0n..", style="thistle1")
-            else:
-                pm.update("Processing video metadata...")
+            pm.update("Processing video metadata...")
 
         meta["is_disc"], videoloc, bdinfo, meta["discs"] = await self._get_disc(meta)
         meta.update(bdinfo=bdinfo, video=None, is_sports=False, mediainfo=None)
@@ -140,15 +135,11 @@ class VideoProcessor:
                 meta["bdinfo"]["video"][0]["res"], self._cached_guessit(video), "OTHER", "p", "OTHER", 0
             )
             meta["filename"] = filename.split(" AKA ")[0] if " AKA " in filename.replace(".", " ") else filename
-            meta["type"] = manual_type if manual_type else self.get_type(meta["uuid"], meta["scene"], meta["is_disc"], meta["xxx"])
+            meta["type"] = manual_type if manual_type else self.get_type(meta["uuid"], meta["scene"], meta["is_disc"])
             meta["category"] = (
-                (
-                    meta.get("category")
-                    or self.get_cat(meta["video"], meta["is_disc"], meta.get("discs", []))
-                    or guess.get("type", "MOVIE").upper()
-                )
-                if not meta.get("xxx")
-                else "XXX"
+                meta.get("category")
+                or self.get_cat(meta["video"], meta["is_disc"], meta.get("discs", []))
+                or guess.get("type", "MOVIE").upper()
             )
 
         elif meta["is_disc"] == "DVD":
@@ -163,15 +154,11 @@ class VideoProcessor:
                 vob_path = f"{disc_path}/VTS_{title_set}_1.VOB"
                 await self.mihandle.exportInfo(media_path=vob_path, is_dir=False, uuid=meta["uuid"], export_text=True)
             meta["dvd_size"] = get_dvd_size(meta["discs"])
-            meta["type"] = manual_type if manual_type else self.get_type(meta["uuid"], meta["scene"], meta["is_disc"], meta["xxx"])
+            meta["type"] = manual_type if manual_type else self.get_type(meta["uuid"], meta["scene"], meta["is_disc"])
             meta["category"] = (
-                (
-                    meta.get("category")
-                    or self.get_cat(meta["video"], meta["is_disc"], meta.get("discs", []))
-                    or guess.get("type", "MOVIE").upper()
-                )
-                if not meta.get("xxx")
-                else "XXX"
+                meta.get("category")
+                or self.get_cat(meta["video"], meta["is_disc"], meta.get("discs", []))
+                or guess.get("type", "MOVIE").upper()
             )
 
         elif meta["is_disc"] == "HDDVD":
@@ -183,15 +170,11 @@ class VideoProcessor:
             meta["video"] = video
             if not meta.get("edit", False):
                 await self.mihandle.exportInfo(media_path=video, is_dir=False, uuid=meta["uuid"], export_text=False)
-            meta["type"] = manual_type if manual_type else self.get_type(meta["uuid"], meta["scene"], meta["is_disc"], meta["xxx"])
+            meta["type"] = manual_type if manual_type else self.get_type(meta["uuid"], meta["scene"], meta["is_disc"])
             meta["category"] = (
-                (
-                    meta.get("category")
-                    or self.get_cat(meta["video"], meta["is_disc"], meta.get("discs", []))
-                    or guess.get("type", "MOVIE").upper()
-                )
-                if not meta.get("xxx")
-                else "XXX"
+                meta.get("category")
+                or self.get_cat(meta["video"], meta["is_disc"], meta.get("discs", []))
+                or guess.get("type", "MOVIE").upper()
             )
         else:  # Non-disc case
             videopath, filelist = self.get_video(videoloc, meta.get("mode", "discord"), meta.get("filelist", []))
@@ -199,59 +182,45 @@ class VideoProcessor:
             meta["video"] = str(videopath)
             guess = guess or self._cached_guessit(meta["video"])
             meta["category"] = (
-                (
-                    meta.get("category")
-                    or self.get_cat(meta["video"], meta["is_disc"], meta.get("discs", []))
-                    or guess.get("type", "MOVIE").upper()
-                )
-                if not meta.get("xxx")
-                else "XXX"
+                meta.get("category")
+                or self.get_cat(meta["video"], meta["is_disc"], meta.get("discs", []))
+                or guess.get("type", "MOVIE").upper()
             )
-            if meta["category"] in ("TV", "XXX"):
+            if meta["category"] == "TV":
                 guess_name = meta["uuid"].replace("-", " ")
             else:
                 guess_name = Path(video).name.replace("-", " ")
             guess_result = self._cached_guessit(re.sub(r"[^0-9a-zA-Z\[\]]+", " ", guess_name), EXCLUDE_COUNTRY_LANG)
             default_result = guessit(re.sub("[^0-9a-zA-Z]+", " ", guess_name), {"excludes": ["country", "language"]})
-            if not meta["xxx"]:
-                meta["filename"] = guess_result.get("title", default_result.get("title", ""))
-                if not meta["filename"] and meta["category"] == "TV":
-                    # meta["uuid"] is an opaque run id with no real title in
-                    # it — guessit finds nothing, leaving meta["filename"]
-                    # empty. generator.py then builds screenshot output names
-                    # as f"{filename}-{episode_id}.png", so an empty filename
-                    # produces a literal "-E07-3.png": ffmpeg's own arg parser
-                    # reads a leading "-" as an unrecognized option instead of
-                    # a filename, failing every screenshot for every episode
-                    # (real TV-pack upload, 2026-07-28). Fall back to the
-                    # actual primary video file's name — same source the
-                    # MOVIE branch above already uses successfully, and by
-                    # this point in a TV pack it's already been renamed to
-                    # the real release name, so guessit can extract a proper
-                    # series title from it just like it does for movies.
-                    fallback_name = Path(video).name.replace("-", " ")
-                    fallback_guess = self._cached_guessit(
-                        re.sub(r"[^0-9a-zA-Z\[\]]+", " ", fallback_name), EXCLUDE_COUNTRY_LANG
-                    )
-                    fallback_default = guessit(
-                        re.sub("[^0-9a-zA-Z]+", " ", fallback_name), {"excludes": ["country", "language"]}
-                    )
-                    meta["filename"] = fallback_guess.get("title", fallback_default.get("title", ""))
-            else:
-                # guessit often thinks studio is title so we use episode_title if it exists else title
-                meta["filename"] = (
-                    guess_result.get("episode_title")
-                    or default_result.get("episode_title")
-                    or guess_result.get("title")
-                    or default_result.get("title")
-                    or ""
+            meta["filename"] = guess_result.get("title", default_result.get("title", ""))
+            if not meta["filename"] and meta["category"] == "TV":
+                # meta["uuid"] is an opaque run id with no real title in
+                # it — guessit finds nothing, leaving meta["filename"]
+                # empty. generator.py then builds screenshot output names
+                # as f"{filename}-{episode_id}.png", so an empty filename
+                # produces a literal "-E07-3.png": ffmpeg's own arg parser
+                # reads a leading "-" as an unrecognized option instead of
+                # a filename, failing every screenshot for every episode
+                # (real TV-pack upload, 2026-07-28). Fall back to the
+                # actual primary video file's name — same source the
+                # MOVIE branch above already uses successfully, and by
+                # this point in a TV pack it's already been renamed to
+                # the real release name, so guessit can extract a proper
+                # series title from it just like it does for movies.
+                fallback_name = Path(video).name.replace("-", " ")
+                fallback_guess = self._cached_guessit(
+                    re.sub(r"[^0-9a-zA-Z\[\]]+", " ", fallback_name), EXCLUDE_COUNTRY_LANG
                 )
+                fallback_default = guessit(
+                    re.sub("[^0-9a-zA-Z]+", " ", fallback_name), {"excludes": ["country", "language"]}
+                )
+                meta["filename"] = fallback_guess.get("title", fallback_default.get("title", ""))
             meta["search_year"] = manual_year if manual_year > 0 else self._get_year(self._cached_guessit(video, DEFAULT_OPTS))
             if not meta.get("edit", False):
                 await self.mihandle.exportInfo(
                     media_path=videopath, is_dir=meta.get("is_dir", False), uuid=meta["uuid"], export_text=True
                 )
-            meta["type"] = manual_type if manual_type else self.get_type(meta["uuid"], meta["scene"], meta["is_disc"], meta["xxx"])
+            meta["type"] = manual_type if manual_type else self.get_type(meta["uuid"], meta["scene"], meta["is_disc"])
         if self.is_sports(meta["uuid"]):
             meta["is_sports"] = True
             meta["category"] = "SPORTS"
@@ -387,49 +356,13 @@ class VideoProcessor:
                 meta["imdb_id"] = await self.IMDb.search_imdb(meta["filename"], meta["search_year"])
             if not meta.get("imdb_info") and int(meta["imdb_id"]) != 0:
                 meta["imdb_info"] = await self.IMDb.get_imdb_info(meta["imdb_id"], meta)
-        if meta["xxx"]:
-            if not meta.get("xpack") and str(meta.get("pdb_manual")) != "0":
-                meta["porndb"], meta["title"] = await self.TPDb.get_porndb_info(meta, self.config)
-            if not meta.get("year"):
-                candidates = [
-                    meta.get("manual_year") or None,
-                    meta.get("porndb", {}).get("year") or None,
-                    meta.get("search_year") or None,
-                ]
-                meta["year"] = next((y for y in candidates if y not in (None, 0, "")), "")
-
-            if not meta.get("title"):
-                meta["title"] = meta["filename"]
-            if self.config["ADULT"].get("add_trailer", False):
-                tmp_dir = Path(meta["base_dir"]) / "tmp" / meta["uuid"]
-                trailer_path = tmp_dir / "trailer.webp"
-                user_trailer = meta.get("user_trailer")
-
-                if not meta.get("trailer"):
-                    if trailer_path.exists() and trailer_path.stat().st_size > 0:
-                        meta["trailer"] = str(trailer_path)
-                    elif user_trailer:
-                        if user_trailer.startswith("http"):
-                            import httpx
-
-                            mp4trailer = await download_trailer(httpx.AsyncClient(), user_trailer, tmp_dir / "trailer.mp4")
-                            if mp4trailer and mp4trailer.exists():
-                                meta["trailer"] = await trailer_to_webp(mp4trailer, tmp_dir, self.config)
-                                if trailer_path.exists() and trailer_path.stat().st_size > 0:
-                                    Path(tmp_dir / "trailer.mp4").unlink()
-                        elif not user_trailer.endswith((".gif", ".webp")):  # user-linked trailer may be video
-                            meta["trailer"] = await create_trailer(user_trailer, tmp_dir, self.config)
-                    else:
-                        main_video = meta["video_files"][0]
-                        meta["trailer"] = await create_trailer(main_video, tmp_dir, self.config)
-
-        meta["tag"] = meta.get("tag") or self.get_tag(meta["video"], meta)
+        meta["tag"] = meta.get("tag") or self.get_tag(meta["video"])
         if meta["tag"] and not meta["tag"].startswith("-"):
             meta["tag"] = f"-{meta['tag']}"
         if meta["category"] == "TV":
             meta = await self.get_season_episode(meta["video"], meta)
             # Ya con la temporada: su tráiler propio, si la ficha de la serie no tenía uno (TMDbHandler).
-            if not meta.get("xxx") and str(meta.get("tmdb") or "0") != "0":
+            if str(meta.get("tmdb") or "0") != "0":
                 meta.update(await self.TMDb.trailer_de_temporada(meta))
 
         # Assign common metadata
@@ -481,7 +414,7 @@ class VideoProcessor:
     Get type, category, edition
     """
 
-    def get_type(self, uuid, scene, is_disc, xxx):
+    def get_type(self, uuid, scene, is_disc):
         uuid = uuid.lower()
         if "remux" in uuid:
             return "REMUX"
@@ -493,11 +426,6 @@ class VideoProcessor:
             return "HDTV"
         elif is_disc is not None:
             return "DISC"
-        elif xxx:
-            if any(word in uuid for word in ["bluray", "blu-ray", "dvdrip", "xvid"]):
-                return "ENCODE"
-            else:
-                return "WEBDL"
         else:
             return "ENCODE"
 
@@ -663,7 +591,7 @@ class VideoProcessor:
                 return "3D"
             return ""
 
-    def get_tag(self, video, meta):
+    def get_tag(self, video):
         try:
             tag = self._cached_guessit(video)["release_group"]
             tag = f"-{tag}"
@@ -678,12 +606,6 @@ class VideoProcessor:
             tag = ""
         if tag[1:].lower() in ["nogroup", "nogrp"]:
             tag = ""
-
-        if meta.get("xxx") and tag:
-            vname = Path(video).name.lower()
-            ptag = tag[1:]
-            if (f"[{ptag.lower()}]" in vname) or vname.startswith(ptag):
-                tag = ""
         return tag
 
     async def tag_override(self, meta):
@@ -939,6 +861,7 @@ class VideoProcessor:
                         response = requests.post(
                             "https://thexem.info/map/single",
                             params={"id": str(meta["tvdb_id"]), "origin": "tvdb", "absolute": str(episode_int)},
+                            timeout=60,
                         ).json()
                         if response["result"] != "failure":
                             season_int = int(response["data"]["scene"]["season"])

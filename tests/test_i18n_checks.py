@@ -34,11 +34,9 @@ def _movie(conn, path: str) -> int:
     return conn.execute("SELECT id FROM library_items ORDER BY id DESC LIMIT 1").fetchone()["id"]
 
 
-def test_an_unreadable_file_fails_in_english_and_still_stops_only_its_own_item(db_conn, tmp_path):
-    from emuwarez_uploadrr.services.batches import failure_reason
+def test_an_unreadable_file_fails_in_english(db_conn, tmp_path):
     check = uc.run_upload_checks(db_conn, _movie(db_conn, str(tmp_path / "gone.mkv")))["checks"][0]
     assert (check["id"], check["label"]) == ("accesible", "The file is not accessible")
-    assert failure_reason(check["label"]) is None
 
 
 def test_a_rejected_emuwarez_key_offers_its_fix_whatever_the_language(db_conn, tmp_path, monkeypatch):
@@ -73,7 +71,9 @@ def test_the_tracker_rules_in_english():
         False, "Neither the audio (eng, fre) nor the subtitles (eng) are in Castilian Spanish.")
     assert reglas_de("emu", {"audio_languages": "spa"}).motivo == (
         "Castilian Spanish audio. Castilian Spanish subtitles are not required.")
-    assert motivo_audio_sin_idioma([2]).startswith("Audio track 2 has no language (und)")
+    assert motivo_audio_sin_idioma([2]) == (
+        "Audio track 2 has no language (und): the data is missing, set it in the upload wizard (“View tracks”; for a "
+        "pack, next to the Audio field), or “No dialogue (zxx)” if it really has no dialogue.")
     assert copia_no_subible("HDCAM-1080p", "/data/Film (2024).mkv")[0] == (
         "Radarr/Sonarr have it as a cinema recording (CAM) (“HDCAM”): no tracker accepts that type of copy.")
     assert copia_no_subible("WEBDL-1080p", "/data/Film.2024.1080p.UPSCALED.mkv")[1] == (

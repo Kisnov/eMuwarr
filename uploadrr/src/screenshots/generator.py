@@ -16,8 +16,6 @@ from src.mediainfo import MediaInfoHandler
 from src.progress import ProgressManager
 from src.utils.console import log
 
-from .contact_sheet import ContactSheetGenerator
-
 try:
     import oxipng
 
@@ -32,7 +30,6 @@ class ScreenshotGenerator:
         self.config = config
         self.base_dir = base_dir
         self.mihandle = MediaInfoHandler(config, base_dir)
-        self.contact = ContactSheetGenerator(config, base_dir, self.mihandle)
         self.tmp_dir = None
         self.min_image_size = 75000
         self.cache = {}  # Simple in-memory cache: {uuid: List[Dict]}
@@ -53,18 +50,6 @@ class ScreenshotGenerator:
         self.ffdebug = meta.get("ffdebug", False) or meta.get("deep_debug")
 
         screens = meta.get("screens", self.config.get("DEFAULT", {}).get("screens", 3))
-        contact_screens = 0
-        rows = columns = None
-        if meta.get("xxx", False):
-            contact_cfg = self.config.get("ADULT", {}).get("contact_sheet", {})
-            rows = contact_cfg.get("row")
-            columns = contact_cfg.get("column")
-            if rows is not None and columns is not None:
-                contact_screens = rows * columns
-            else:
-                length = self._get_length(meta)
-                r, c = self._get_rows_columns(length)
-                contact_screens = r * c
 
         self.tmp_dir = tmp_dir = self.base_dir / "tmp" / uuid
         os.chdir(tmp_dir)
@@ -81,72 +66,16 @@ class ScreenshotGenerator:
             pm.update("Generating screenshots")
 
         if meta.get("bdinfo") not in (None, ""):
-            result = await self._generate_bdmv_screenshots(meta, filename, uuid, screens, contact_screens)
+            result = await self._generate_bdmv_screenshots(meta, filename, uuid, screens)
         elif meta.get("discs"):
-            result = await self._generate_dvd_screenshots(meta, filename, uuid, screens, contact_screens)
+            result = await self._generate_dvd_screenshots(meta, filename, uuid, screens)
         elif meta.get("tv_pack") == 1:
-            result = await self._generate_tv_pack_screenshots(meta, filename, uuid, screens, contact_screens)
+            result = await self._generate_tv_pack_screenshots(meta, filename, uuid, screens)
         else:
-            result = await self._generate_file_screenshots(meta, filename, uuid, screens, contact_screens)
+            result = await self._generate_file_screenshots(meta, filename, uuid, screens)
 
         if pm:
             pm.update("Screenshot generation complete")
-
-        # -- CONTACT SHEETS -- #
-        if contact_screens > 0:
-            if pm:
-                pm.update("Creating contact sheet")
-
-            video_files = meta.get("video_files", [meta.get("video")])
-            max_sheets = contact_cfg.get("max", 1) if not meta.get("xmovie") else len(video_files)
-            num_sheets = min(len(video_files), max_sheets)
-
-            result["contact_sheets"] = []
-            if meta.get("xmovie"):
-                for idx, vf in enumerate(video_files[:num_sheets]):
-                    if pm:
-                        pm.update(f"Generating screenshots for contact sheet {idx + 1}")
-
-                    scene_filename = f"{filename}-scene_{idx + 1}"
-                    length = float(ffmpeg.probe(vf)["format"]["duration"])
-                    rows = rows if rows is not None else self._get_rows_columns(length)[0]
-                    columns = columns if columns is not None else self._get_rows_columns(length)[1]
-                    num_needed = rows * columns
-                    file_screenshots = await self._generate_file_screenshots(
-                        meta, scene_filename, uuid, screens=num_needed, contact_screens=0, video_path=vf
-                    )
-                    screenshots = file_screenshots["main"]
-
-                    meta_with_cache = meta.copy()
-                    meta_with_cache.pop("cached_screenshots", None)
-
-                    out_path = tmp_dir / f"contact_sheet_{idx + 1}.png"
-                    await self.contact.generate_contact_sheet(screenshots, meta_with_cache, out_path, rows, columns, video_file=vf)
-                    result["contact_sheets"].append({"local_file": out_path.name})
-
-                    # Cleanup extra screenshots for this contact sheet
-                    for ss in screenshots:
-                        (tmp_dir / ss["local_file"]).unlink(missing_ok=True)
-            else:
-                length = self._get_main_video_length(meta)
-                rows = rows if rows is not None else self._get_rows_columns(length)[0]
-                columns = columns if columns is not None else self._get_rows_columns(length)[1]
-
-                meta_with_cache = meta.copy()
-                meta_with_cache["cached_screenshots"] = self.cache.get(uuid, [])
-
-                out_path = tmp_dir / "contact_sheet.png"
-                await self.contact.generate_contact_sheet(result["main"], meta_with_cache, out_path, rows, columns)
-                result["contact_sheets"].append({"local_file": out_path.name})
-
-                # Cleanup extra screenshots used only for contact sheet
-                if contact_screens > screens:
-                    all_screenshots_files = sorted(
-                        tmp_dir.glob(f"{filename}-*.png"), key=lambda p: int(re.search(r"-(\d+)\.png$", p.name).group(1))
-                    )
-                    extra_files = all_screenshots_files[screens:]
-                    for ef in extra_files:
-                        ef.unlink(missing_ok=True)
 
         # -- OPTIMIZATION with oxipng -- #
         if self.use_oxipng and OXIPNG_AVAILABLE:
@@ -163,11 +92,11 @@ class ScreenshotGenerator:
 
         return result
 
-    async def _generate_file_screenshots(self, meta, filename, uuid, screens, contact_screens, video_path=None):
+    async def _generate_file_screenshots(self, meta, filename, uuid, screens, video_path=None):
         """Generate screenshots for a single file, reusing valid existing ones."""
         if video_path is None:
             video_path = meta.get("video")
-        num_needed = max(screens, contact_screens)
+        num_needed = screens
 
         pattern = f"{filename}-*.png"
         existing_screenshots = [
@@ -191,7 +120,7 @@ class ScreenshotGenerator:
         self.cache[uuid] = all_screenshots
         return {"main": all_screenshots[:screens], "episodes": {}}
 
-    async def _generate_tv_pack_screenshots(self, meta, filename, uuid, screens, contact_screens):
+    async def _generate_tv_pack_screenshots(self, meta, filename, uuid, screens):
         """Generate screenshots for TV pack, reusing valid existing ones per episode."""
         per_episode = self.screens.get("per_episode", 3)
         first_ep = self._first_episode(meta.get("filelist", []))
@@ -210,7 +139,7 @@ class ScreenshotGenerator:
                 continue
             ep_name = self._get_episode_identifier(ep_path)
             ep_filename = f"{filename}-{ep_name}"
-            num_needed = max(screens, contact_screens) if ep_path == first_ep else per_episode
+            num_needed = screens if ep_path == first_ep else per_episode
 
             # -- VALIDATION -- #
             pattern = f"{ep_filename}-*.png"
@@ -243,9 +172,9 @@ class ScreenshotGenerator:
 
         return result
 
-    async def _generate_bdmv_screenshots(self, meta, filename, uuid, screens, contact_screens):
+    async def _generate_bdmv_screenshots(self, meta, filename, uuid, screens):
         """Generate screenshots for BDMV, reusing valid existing ones."""
-        num_needed = max(screens, contact_screens)
+        num_needed = screens
 
         # -- VALIDATION -- #
         pattern = f"{filename}-*.png"
@@ -271,9 +200,9 @@ class ScreenshotGenerator:
         self.cache[uuid] = all_screenshots
         return {"main": all_screenshots[:screens], "episodes": {}}
 
-    async def _generate_dvd_screenshots(self, meta, filename, uuid, screens, contact_screens):
+    async def _generate_dvd_screenshots(self, meta, filename, uuid, screens):
         """Generate screenshots for DVD, reusing valid existing ones."""
-        num_needed = max(screens, contact_screens)
+        num_needed = screens
 
         # -- VALIDATION -- #
         pattern = f"{filename}-*.png"
@@ -704,49 +633,6 @@ class ScreenshotGenerator:
 
     def _is_video_file(self, path):
         return Path(path).suffix.lower() in {".mkv", ".mp4", ".avi", ".mov", ".wmv", ".flv", ".webm"}
-
-    def _get_main_video_length(self, meta):
-        video_files = meta.get("video_files", [meta.get("video")])
-        return float(ffmpeg.probe(video_files[0])["format"]["duration"])
-
-    def _get_length(self, meta):
-        try:
-            if meta.get("bdinfo") not in (None, ""):
-                _, duration = self.get_main_m2ts_and_duration(meta, meta["uuid"])
-                return duration
-            elif meta.get("discs"):
-                disc_info = meta["discs"][0]
-                vobs = [
-                    vob
-                    for vob in sorted(glob.glob(f"{disc_info['path']}/VTS_*_*.VOB"))
-                    if float(ffmpeg.probe(vob)["format"]["duration"]) >= 60
-                ]
-                return sum(float(ffmpeg.probe(vob)["format"]["duration"]) for vob in vobs)
-            elif meta.get("tv_pack") == 1:
-                first_ep = self._first_episode(meta.get("filelist", []))
-                if first_ep:
-                    return float(ffmpeg.probe(first_ep)["format"]["duration"])
-                return 0
-            else:
-                video = meta.get("video", meta.get("video_files", [None])[0])
-                if video and Path(video).is_file():
-                    return float(ffmpeg.probe(video)["format"]["duration"])
-                return 0
-        except Exception as e:
-            log.warning(f"Failed to get length for contact sheet: {e}")
-            return 7200  # default assume medium
-
-    def _get_rows_columns(self, length):
-        if length <= 1500:
-            return 3, 3  # noqa: E701
-        elif length <= 4140:
-            return 4, 3  # noqa: E701
-        elif length <= 7200:
-            return 5, 3  # noqa: E701
-        elif length <= 10800:
-            return 6, 3  # noqa: E701
-        else:
-            return 8, 3  # noqa: E701
 
     async def _ffprobe(self, file_path: str, *extra_args, ffdebug=False) -> dict:
         """Run ffprobe asynchronously and return parsed JSON output."""

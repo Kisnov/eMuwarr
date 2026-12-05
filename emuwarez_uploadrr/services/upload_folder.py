@@ -147,22 +147,22 @@ def prepare_pack_folder(
     # Sin esto, un título vacío daba la propia raíz y se borraba entera.
     if not release_name.strip(" .") or os.path.basename(release_name) != release_name:
         return {"status": "blocked", "carpeta": None,
-                "errors": [f"El título del pack no vale como carpeta: «{release_name}»"]}
+                "errors": [t("El título del pack no vale como carpeta: «{name}»", name=release_name)]}
     target = os.path.join(root, release_name)
 
     files = [(f, n) for f, n in files if f]
     if not files:
         return {"status": "blocked", "carpeta": None,
-                "errors": ["No hay ficheros que enlazar."]}
+                "errors": [t("No hay ficheros que enlazar.")]}
 
     missing = [f for f, _ in files if not os.path.isfile(f)]
     if missing:
         return {"status": "blocked", "carpeta": None,
-                "errors": [f"No existe: {f}" for f in missing]}
+                "errors": [t("No existe: {path}", path=f) for f in missing]}
     bad = [n for _, n in files if not _bare_name(n)]
     if bad:
         return {"status": "blocked", "carpeta": None,
-                "errors": [f"Nombre de capítulo no válido: «{n}»" for n in bad]}
+                "errors": [t("Nombre de capítulo no válido: «{name}»", name=n) for n in bad]}
 
     try:
         if os.path.isdir(target):
@@ -171,7 +171,7 @@ def prepare_pack_folder(
                 shutil.rmtree(target)
             else:
                 return {"status": "blocked", "carpeta": None,
-                        "errors": [f"La carpeta de destino no está bajo {root}: {target}"]}
+                        "errors": [t("La carpeta de destino no está bajo {root}: {path}", root=root, path=target)]}
         os.makedirs(target, exist_ok=True)
     except OSError as e:
         return {"status": "blocked", "carpeta": None,
@@ -210,12 +210,12 @@ def prepare_single_file(
     root = root or UPLOADS_ROOT
     if not file or not os.path.isfile(file):
         return {"status": "blocked", "ruta": None,
-                "errors": [f"No existe: {file or '(sin ruta)'}"]}
+                "errors": [t("No existe: {path}", path=file or t("(sin ruta)"))]}
     if name is not None and not _bare_name(name):
-        return {"status": "blocked", "ruta": None, "errors": [f"Nombre no válido: «{name}»"]}
+        return {"status": "blocked", "ruta": None, "errors": [t("Nombre no válido: «{name}»", name=name)]}
     if not ensure_root(root):
         return {"status": "blocked", "ruta": None,
-                "errors": [f"No se pudo crear la carpeta de subidas: {root}"]}
+                "errors": [t("No se pudo crear la carpeta de subidas: {path}", path=root)]}
 
     target = os.path.join(root, name or os.path.basename(file))
     try:
@@ -264,9 +264,9 @@ def covers_library(roots: Iterable[str], *, root: Optional[str] = None) -> Optio
     inside = next((r for r in roots if r and os.path.commonpath((os.path.realpath(r), real)) == real), None)
     if inside is None:
         return None
-    return (f"La carpeta de subidas ({root}) es o contiene la ruta permitida {inside}, donde está la biblioteca: sus "
-            "archivos se tomarían por enlaces de subida y se renombrarían. Pon UPLOADRR_UPLOADS_DIR en una carpeta "
-            "propia, p. ej. /data/uploads/emu.")
+    return t("La carpeta de subidas ({root}) es o contiene la ruta permitida {inside}, donde está la biblioteca: sus "
+             "archivos se tomarían por enlaces de subida y se renombrarían. Pon UPLOADRR_UPLOADS_DIR en una carpeta "
+             "propia, p. ej. /data/uploads/emu.", root=root, inside=inside)
 
 
 def delete_from_uploads(path: Optional[str], *, root: Optional[str] = None) -> bool:
@@ -349,10 +349,11 @@ def _seeded_through_symlink(file: str, conn) -> Optional[str]:
         except FileNotFoundError:
             continue
         except OSError as e:
-            doubtful = doubtful or f"no se pudo mirar si {path} lo siembra con un enlace simbólico ({texto_de_error(e)})"
+            doubtful = doubtful or t("no se pudo mirar si {path} lo siembra con un enlace simbólico ({error})", path=path,
+                                      error=texto_de_error(e))
             continue
         if any(os.path.islink(e) and os.path.realpath(e) == real for e in links):
-            return "lo siembra una subida a través de un enlace simbólico"
+            return t("lo siembra una subida a través de un enlace simbólico")
     return doubtful
 
 
@@ -365,13 +366,13 @@ def reason_not_to_edit(file: str, conn) -> Optional[str]:
     with _PROBING:  # another thread's probe link doesn't count as a hard link
         links = os.stat(file).st_nlink
         if links > 1:
-            return f"lo comparten {links} enlaces duros (un torrent que siembra o una subida anterior)"
+            return t("lo comparten {n} enlaces duros (un torrent que siembra o una subida anterior)", n=links)
         probe = check_link(file)
     if not probe["ok"]:
-        return f"no se puede comprobar el enlace en la carpeta de subidas ({probe['error']})"
+        return t("no se puede comprobar el enlace en la carpeta de subidas ({error})", error=probe["error"])
     if probe["tipo"] == "simbólico":
-        return ("se enlaza con un enlace simbólico (la carpeta de subidas está en otro disco), que no cuenta como "
-                "enlace: puede sembrarlo un torrent")
+        return t("se enlaza con un enlace simbólico (la carpeta de subidas está en otro disco), que no cuenta como "
+                 "enlace: puede sembrarlo un torrent")
     return _seeded_through_symlink(file, conn)
 
 
@@ -391,10 +392,10 @@ def check_link(file: str, *, root: Optional[str] = None) -> dict:
     root = root or UPLOADS_ROOT
     if not ensure_root(root):
         return {"ok": False, "tipo": None,
-                "error": f"No se pudo crear la carpeta de subidas: {root}"}
+                "error": t("No se pudo crear la carpeta de subidas: {path}", path=root)}
     if not file or not os.path.isfile(file):
         return {"ok": False, "tipo": None,
-                "error": f"No existe el archivo con el que probar: {file or '(sin ruta)'}"}
+                "error": t("No existe el archivo con el que probar: {path}", path=file or t("(sin ruta)"))}
 
     probe = os.path.join(root, f".prueba-enlace-{os.getpid()}")
     with _PROBING:

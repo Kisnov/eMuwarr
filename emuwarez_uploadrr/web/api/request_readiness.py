@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from emuwarez_uploadrr.i18n import t
 from ..dependencies import require_auth
 from ..runtime import _db_path
 from ..schemas import (
@@ -78,7 +79,7 @@ def refresh_readiness(
         result = refresh_request_readiness(conn, limit=body.limit)
     return OkResponse(
         ok=True,
-        message=f"Readiness recalculado: {result['items_updated']} peticiones, {result['errors']} errores",
+        message=t("Readiness recalculado: {n} peticiones, {errors} errores", n=result["items_updated"], errors=result["errors"]),
     )
 
 
@@ -122,7 +123,7 @@ def get_readiness(
     with _get_conn() as conn:
         data = get_request_readiness(request_id, conn)
     if not data:
-        raise HTTPException(status_code=404, detail="Readiness no calculado para esta petición")
+        raise HTTPException(status_code=404, detail=t("Readiness no calculado para esta petición"))
     return _rr_to_response(data)
 
 
@@ -139,7 +140,7 @@ def evaluate_readiness(
     with _get_conn() as conn:
         result = evaluate_request_readiness(request_id, conn)
     if not result.get("ok"):
-        raise HTTPException(status_code=404, detail=result.get("error", "No encontrada"))
+        raise HTTPException(status_code=404, detail=result.get("error", t("No encontrada")))
     return RequestReadinessEvaluateResponse(
         ok=True,
         request_item_id=result["request_item_id"],
@@ -169,6 +170,6 @@ def list_candidates(
         # Verify request exists
         from ...services.request_readiness import request_exists
         if not request_exists(request_id, conn):
-            raise HTTPException(status_code=404, detail="Petición no encontrada")
+            raise HTTPException(status_code=404, detail=t("Petición no encontrada"))
         items = get_candidates_for_request(request_id, conn)
     return [_candidate_to_response(c) for c in items]

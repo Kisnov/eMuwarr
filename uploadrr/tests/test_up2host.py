@@ -18,7 +18,7 @@ class Host:
         self.siempre_falla = siempre_falla
         self.subidas = []
 
-    async def upload(self, client, path, title=None, adult=False):
+    async def upload(self, client, path, title=None):
         nombre = Path(path).name
         self.subidas.append(nombre)
         await asyncio.sleep(0.05 * (3 - int(nombre[-5])))  # la primera acaba la última
@@ -31,7 +31,7 @@ class Imgbox:
     def __init__(self, fallos=()):
         self.fallos = set(fallos)
 
-    async def upload_batch(self, client, paths, title=None, adult=False):
+    async def upload_batch(self, client, paths, title=None):
         return [
             {"img_url": f"imgbox/{Path(p).name}", "raw_url": "", "web_url": "", "local_file": Path(p).name}
             for p in reversed(paths)
@@ -55,7 +55,7 @@ def _subir(tmp_path, monkeypatch, hosts, imagenes):
     config = {"SCREENS": {"API_KEYS": {nombre: "k" for nombre in hosts}}}
     uploader = ScreenshotUploader(config, tmp_path)
     monkeypatch.setattr(uploader, "_load_host", lambda nombre: hosts[nombre])
-    meta = {"uuid": "u", "xxx": False}
+    meta = {"uuid": "u"}
 
     async def correr():
         async with uploader:
@@ -117,7 +117,7 @@ def test_un_host_que_no_sube_nada_pasa_al_final_en_los_lotes_siguientes(tmp_path
     hosts = {"imgbb": caido, "ptscreens": bueno}
     uploader = ScreenshotUploader({"SCREENS": {"API_KEYS": {nombre: "k" for nombre in hosts}}}, tmp_path)
     monkeypatch.setattr(uploader, "_load_host", lambda nombre: hosts[nombre])
-    meta = {"uuid": "u", "xxx": False}
+    meta = {"uuid": "u"}
 
     async def correr():
         async with uploader:

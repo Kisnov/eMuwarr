@@ -24,13 +24,15 @@ def test_the_pack_warnings_and_errors_in_english():
     assert fuente == "BluRay"
     assert aviso == ("The episodes do not all come from the same source: WEB-DL (1), BluRay (2, 3), no source (4). "
                      "BluRay is proposed, the one in most episodes; if it is not that one, change it in Source.")
-    assert _fuente_del_pack(caps, fijada="WEB-DL")[1] == (
+    assert _fuente_del_pack(caps, chosen="WEB-DL")[1] == (
         "The episodes do not all come from the same source: WEB-DL (1), BluRay (2, 3), no source (4). "
         "The pack name uses WEB-DL.")
     sin_castellano = [{"episode": {"episode_number": 3, "audio_languages": "eng", "subtitle_languages": ""}}]
     assert _spanish_errors(sin_castellano) == [
         "Episode 3 has no Castilian Spanish in the audio (eng) or in the subtitles (no subtitles detected)."]
-    assert aviso_audio_sin_idioma_del_pack([1, 2]).startswith("Episode(s) 1, 2: an audio track has no language (und)")
+    assert aviso_audio_sin_idioma_del_pack([1, 2]) == (
+        "Episode(s) 1, 2: an audio track has no language (und) and the pack name does not include it. Choose its "
+        "language next to the Audio field: it cannot be uploaded without it.")
 
 
 def test_an_incomplete_season_in_english_offers_the_incomplete_fix(isolated_db):

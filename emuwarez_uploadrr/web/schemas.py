@@ -1077,6 +1077,8 @@ class SeasonPackPlanResponse(BaseModel):
     # Los proveedores distintos que traen los nombres de los capítulos (bloquea
     # el plan hasta que se elige uno en Proveedor); vacío si no hay conflicto.
     provider_conflict: list[str] = []
+    # What the wizard's «Ir a …» offers for a blocked plan ("provider", "incomplete"), whatever the language of `errors`.
+    fix: Optional[str] = None
     # Field-by-field breakdown backing the same "these are the fields that
     # will confirm the nomenclature" grid a movie/episode shows — computed
     # from the first episode's own proposal. Source/Proveedor/Tag

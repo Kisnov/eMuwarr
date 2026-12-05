@@ -46,7 +46,33 @@ queue: dict[str, str] = {
     "«{file}»: no se pudo comprobar el idioma de las pistas ({error}).":
         "“{file}”: the track languages could not be checked ({error}).",
     "Renombrado en la carpeta de subidas: «{name}».": "Renamed in the uploads folder: “{name}”.",
-    "no se puede escribir en él": "it cannot be written to",
+    # The reasons not to edit an original read after "the original …" ("el original {reason}").
+    "no se puede escribir en él": "cannot be written to",
+    "lo comparten {n} enlaces duros (un torrent que siembra o una subida anterior)":
+        "is shared by {n} hard links (a seeding torrent or an earlier upload)",
+    "no se puede comprobar el enlace en la carpeta de subidas ({error})":
+        "cannot be checked for links in the uploads folder ({error})",
+    "se enlaza con un enlace simbólico (la carpeta de subidas está en otro disco), que no cuenta como enlace: puede "
+    "sembrarlo un torrent":
+        "is linked with a symbolic link (the uploads folder is on another disk), which does not count as a link: a "
+        "torrent may be seeding it",
+    "lo siembra una subida a través de un enlace simbólico": "is seeded by an upload through a symbolic link",
+    "no se pudo mirar si {path} lo siembra con un enlace simbólico ({error})":
+        "could not be checked for being seeded from {path} through a symbolic link ({error})",
+    "La carpeta de subidas ({root}) es o contiene la ruta permitida {inside}, donde está la biblioteca: sus archivos se "
+    "tomarían por enlaces de subida y se renombrarían. Pon UPLOADRR_UPLOADS_DIR en una carpeta propia, p. ej. "
+    "/data/uploads/emu.":
+        "The uploads folder ({root}) is or contains the allowed path {inside}, where the library is: its files would "
+        "be taken for upload links and renamed. Set UPLOADRR_UPLOADS_DIR to a folder of its own, e.g. "
+        "/data/uploads/emu.",
+    "No se pudo crear la carpeta de subidas: {path}": "Could not create the uploads folder: {path}",
+    "No existe el archivo con el que probar: {path}": "The file to test with does not exist: {path}",
+    "El título del pack no vale como carpeta: «{name}»": "The pack title is not valid as a folder: “{name}”",
+    "No hay ficheros que enlazar.": "There are no files to link.",
+    "No existe: {path}": "Does not exist: {path}",
+    "Nombre de capítulo no válido: «{name}»": "Invalid episode name: “{name}”",
+    "Nombre no válido: «{name}»": "Invalid name: “{name}”",
+    "La carpeta de destino no está bajo {root}: {path}": "The target folder is not under {root}: {path}",
     "no se leyeron las pistas": "the tracks were not read",
     "el nombre o el sitio en la carpeta de subidas ha cambiado": "the name or the place in the uploads folder has changed",
     "no quedó apuntado qué pistas se prepararon": "there is no record of which tracks were prepared",

@@ -245,19 +245,19 @@ def _detalle_y_motivo(elegido: str, por_valor: dict[str, list], sin: str, mascul
     return detalle, (t("la primera de las que empatan") if empate else t("la de más capítulos"))
 
 
-def _fuente_del_pack(episode_entries: list[dict], fijada: Optional[str] = None) -> tuple[Optional[str], Optional[str]]:
+def _fuente_del_pack(episode_entries: list[dict], chosen: Optional[str] = None) -> tuple[Optional[str], Optional[str]]:
     """(source del pack, aviso). Con capítulos de fuentes distintas el pack se
     sube igual y avisa: el título lleva la de más capítulos (si empatan, la
     del primero), y lo que se deje en Source del asistente manda sobre ella.
-    `fijada`: la que ya se ha elegido en Source; el aviso no propone otra."""
+    `chosen`: the one already picked in Source; the warning does not propose another."""
     sin = t("sin fuente")
     elegida, por_fuente = _mayoritario(episode_entries, lambda e: e["proposal"].get("source"), sin)
     if elegida is None or len(por_fuente) == 1:
         return elegida, None
     detalle, motivo = _detalle_y_motivo(elegida, por_fuente, sin)
-    if fijada:
+    if chosen:
         return elegida, t("Los capítulos no vienen todos de la misma fuente: {detalle}. El nombre del pack lleva {fuente}.",
-                          detalle=detalle, fuente=fijada)
+                          detalle=detalle, fuente=chosen)
     # El aviso se calcula con la fuente automática y la vista previa del asistente
     # no lo recalcula al elegir otra en Source: por eso dice «propone», no «usa».
     return elegida, t("Los capítulos no vienen todos de la misma fuente: {detalle}. Se propone "
@@ -992,11 +992,11 @@ def _calcular_plan(
             empty["fix"] = "incomplete"
             return empty
 
-        from .library.carpeta import capitulos_que_faltan, errores_de_temporada
+        from .library.carpeta import errores_de_temporada, missing_episodes
         errors += errores_de_temporada(season, series, all_episodes)
         if errors:
             empty["errors"] = errors
-            if season.get("instance_type") == "carpeta" and capitulos_que_faltan(season, series, all_episodes):
+            if missing_episodes(season, series, all_episodes):
                 empty["fix"] = "incomplete"
             return empty
 
@@ -1083,7 +1083,7 @@ def _calcular_plan(
         errors.extend(_spanish_errors(con_idiomas, tracker, anime=anime))
         # Se suman a los avisos de la decisión del proveedor, no los sustituyen.
         # Con el Source ya elegido no se propone otra fuente.
-        aviso_fuente = _fuente_del_pack(episode_entries, fijada=source_override)[1]
+        aviso_fuente = _fuente_del_pack(episode_entries, chosen=source_override)[1]
         for aviso in (_codec_del_pack(episode_entries)[1], _resolucion_del_pack(episode_entries)[1], aviso_fuente):
             if aviso:
                 warnings.append(aviso)

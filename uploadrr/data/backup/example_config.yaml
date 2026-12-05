@@ -14,14 +14,6 @@ DEFAULT:
   # torrent_creation: mkbrr # por defecto; si mkbrr no está instalado, torf. Otras: torf, mktorrent, torrenttools
 
 
-ADULT:
-  API_KEYS:
-    porndb: null
-    ptscreens:  null
-    imghost: null 
-  always_anon: true # makes all adult uploads anon
-  use_phash: true
-
 SCREENS:
   API_KEYS:
     imgbb: null
@@ -62,7 +54,6 @@ TRACKERS:
   ###    signature: ""#    anon_signature: ""#    pr_signature: ""#    anon_pr_signature: ""#
   ###    qbit_tag: ""# <-- for qbit tagging
   ###    modq: true# !! this can be added, but beware not all trackers support
-  ###    xanon: true# <== if you want anon only for xxx
 
   DARK:
     api_key: "DARK_API_KEY"
