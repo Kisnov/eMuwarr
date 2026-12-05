@@ -579,13 +579,21 @@ class ScreenshotGenerator:
         largest_file = max(m2ts_files, key=lambda f: f.stat().st_size)
         return str(largest_file)
 
+    @staticmethod
+    def _checked_duration(duration, source) -> float:
+        if duration is None or duration <= 0:
+            raise ValueError(f"Could not extract valid duration from {source}: duration={duration}")
+        if duration < 60:
+            raise ValueError(f"Duration {duration} seconds is too short for {source}")
+        return duration
+
     def get_main_m2ts_and_duration(self, meta: dict, uuid: str) -> Tuple[str, float]:
         """Returns the path and duration (in seconds) of the largest .m2ts file in a BD structure."""
         disc = meta["discs"][0]
         if disc.get("iso"):
             # ffmpeg reads the main title of the image through libbluray; its length is BDInfo's (h:mm:ss).
             h, m, s = (int(x) for x in meta["bdinfo"]["length"].split(":"))
-            return f"bluray:{disc['path']}", float(h * 3600 + m * 60 + s)
+            return f"bluray:{disc['path']}", self._checked_duration(float(h * 3600 + m * 60 + s), disc["path"])
         stream_path = Path(meta["path"]) / "BDMV" / "STREAM"
 
         if not stream_path.exists():
@@ -611,11 +619,7 @@ class ScreenshotGenerator:
                     duration = float(track.duration)
                     break
 
-        if duration is None or duration <= 0:
-            raise ValueError(f"Could not extract valid duration from {largest}: duration={duration}")
-
-        if duration < 60:
-            raise ValueError(f"Duration {duration} seconds is too short for {largest}")
+        duration = self._checked_duration(duration, largest)
         log.debug(f"RETURNING LARGEST ({str(largest)}) + DURATION ({duration})")
         return str(largest), duration
 

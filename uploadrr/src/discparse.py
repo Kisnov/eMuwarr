@@ -39,6 +39,8 @@ class DiscParse:
                 summary_content = await asyncio.to_thread(summary_file.read_text, encoding="utf-8")
                 if summary_content.startswith("Title: "):
                     title_from_xml = summary_content.splitlines()[0].replace("Title: ", "").strip()
+                    if title_from_xml == "Unknown":  # the placeholder written below when there was no XML title
+                        title_from_xml = None
                     log.debug(f"Using existing title from {summary_file}: {title_from_xml}")
             else:
                 # Get title from XML if no valid summary
@@ -221,8 +223,8 @@ class DiscParse:
                 bdinfo["length"] = line.split(":", 1)[1].split(".", 1)[0].strip()
             elif line_lower.startswith("video:"):
                 video_data = line.split(":", 1)[1].split("/", 12)
-                video_data.extend([""] * (9 - len(video_data)))
-                n = 1 if "Eye" in video_data[2].strip() else 0
+                n = 1 if len(video_data) > 2 and "Eye" in video_data[2] else 0
+                video_data.extend([""] * (9 + n - len(video_data)))
                 bdinfo["video"].append({
                     "codec": video_data[0].strip(),
                     "bitrate": video_data[1].strip(),

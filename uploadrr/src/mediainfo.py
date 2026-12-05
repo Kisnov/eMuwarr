@@ -342,27 +342,27 @@ class MediaInfoHandler:
             channel_layout = track.get("ChannelLayout", track.get("ChannelLayout_Original", ""))
 
         elif bdinfo:
-            audio_data = bdinfo.get("audio", [{}])[0]
+            audio_data = (bdinfo.get("audio") or [{}])[0]
             fmt = audio_data.get("codec", "Unknown")
             commercial = fmt
             additional = audio_data.get("atmos_why_you_be_like_this", "")
-            channels = audio_data.get("channels", "2.0")
-            channel_layout = ""
+            chan = audio_data.get("channels") or "2.0"  # BDInfo already says "5.1"
 
-        # === Channel calculation ===
-        try:
-            ch_int = int(float(channels))
-            if "LFE" in channel_layout:
-                chan = f"{ch_int - 1}.1"
-            else:
-                chan = f"{ch_int}.0" if ch_int <= 2 else f"{ch_int - 1}.1"
-        except (ValueError, TypeError):
-            # Fallback to channel layout parsing
-            if channel_layout and "LFE" in channel_layout:
-                chan_count = len(channel_layout.split()) - 1  # Subtract LFE
-                chan = f"{chan_count}.1"
-            else:
-                chan = "2.0"
+        # === Channel calculation === (MediaInfo's total count)
+        if audio_tracks:
+            try:
+                ch_int = int(float(channels))
+                if "LFE" in channel_layout:
+                    chan = f"{ch_int - 1}.1"
+                else:
+                    chan = f"{ch_int}.0" if ch_int <= 2 else f"{ch_int - 1}.1"
+            except (ValueError, TypeError):
+                # Fallback to channel layout parsing
+                if channel_layout and "LFE" in channel_layout:
+                    chan_count = len(channel_layout.split()) - 1  # Subtract LFE
+                    chan = f"{chan_count}.1"
+                else:
+                    chan = "2.0"
 
         if not tracks and bdinfo:  # an ISO has no MediaInfo: its audio languages come from BDInfo ("Spanish")
             tracks = [_bdinfo_audio_track(a["language"]) for a in bdinfo.get("audio", [])]
@@ -442,10 +442,11 @@ class MediaInfoHandler:
         # DTS:X fix
         if fmt.startswith("DTS") and additional.endswith("X"):
             codec = "DTS:X"
-            try:
-                chan = f"{int(float(channels)) - 1}.1"
-            except Exception:
-                pass
+            if audio_tracks:
+                try:
+                    chan = f"{int(float(channels)) - 1}.1"
+                except Exception:
+                    pass
 
         # MPEG Audio fallback
         if fmt == "MPEG Audio":

@@ -107,6 +107,15 @@ def test_the_go_bdinfo_report_is_read_like_bdinfo_s(tmp_path):
     assert ext.lstrip().startswith("DISC INFO:")
 
 
+def test_a_3d_avc_line_is_read_too(tmp_path):
+    parse = DiscParse()
+    report = REPORT.replace("29999 kbps / 1080p", "29999 kbps / Left Eye / 1080p")
+    quick, _ext, files = run(parse._extract_bdinfo_sections(_written(tmp_path, report)))
+    video = run(parse.parse_bdinfo(quick, files, Path("/d")))["video"][0]
+
+    assert (video["3d"], video["res"], video["profile"], video["color"]) == ("Left Eye", "1080p", "High Profile 4.1", "")
+
+
 def _written(folder: Path, text: str) -> Path:
     f = folder / "BDINFO.txt"
     f.write_text(text, encoding="utf-8")
@@ -166,6 +175,19 @@ def test_a_report_without_video_is_an_error(monkeypatch, tmp_path):
         run(DiscParse().get_bdinfo([{"path": str(tmp_path / "Peli.iso")}], "u", str(tmp_path), []))
 
 
+def test_a_resumed_iso_keeps_its_disc_title(monkeypatch, tmp_path):
+    async def report(self, _path, save_dir):
+        return _written(save_dir, REPORT)
+
+    monkeypatch.setattr(DiscParse, "_process_bdinfo", report)
+    (tmp_path / "tmp" / "u").mkdir(parents=True)
+    iso = str(tmp_path / "Peli.iso")  # no XML title: the summary file says "Title: Unknown"
+
+    titles = [run(DiscParse().get_bdinfo([{"path": iso}], "u", str(tmp_path), []))[1]["title"] for _ in range(2)]
+
+    assert titles == ["Prueba", "Prueba"]
+
+
 def test_an_iso_is_a_blu_ray(monkeypatch, tmp_path):
     iso = tmp_path / "Peli 2020.iso"
     iso.write_bytes(b"\0" * 10)
@@ -190,6 +212,9 @@ def test_the_screenshots_of_an_iso_come_through_libbluray():
     meta = {"path": "/u/Peli.iso", "discs": [{"path": "/u/Peli.iso", "iso": True}], "bdinfo": {"length": "1:52:15"}}
 
     assert generator.get_main_m2ts_and_duration(meta, "u") == ("bluray:/u/Peli.iso", 6735.0)
+    meta["bdinfo"]["length"] = "0:00:15"
+    with pytest.raises(ValueError, match="too short"):
+        generator.get_main_m2ts_and_duration(meta, "u")
 
 
 def test_the_hdr_of_an_iso_comes_from_bdinfo(tmp_path):
@@ -206,9 +231,9 @@ def test_without_mediainfo_the_audio_languages_of_an_iso_come_from_bdinfo(tmp_pa
     from src.mediainfo import MediaInfoHandler
     mi = object.__new__(MediaInfoHandler)
     mi._cache, mi.base_dir = {}, tmp_path
-    bdinfo = {"audio": [{"language": "Spanish", "codec": "DTS-HD Master Audio", "channels": "5.1"},
+    bdinfo = {"audio": [{"language": "Spanish", "codec": "DTS-HD Master Audio", "channels": "7.1"},
                         {"language": "English", "codec": "Dolby Digital Audio", "channels": "5.1"}]}
 
-    lang, _audio, _chan, commentary, silent = mi.get_audio("u", {"original_language": "en", "year": "2020"}, bdinfo)
+    lang, _audio, chan, commentary, silent = mi.get_audio("u", {"original_language": "en", "year": "2020"}, bdinfo)
 
-    assert (lang, commentary, silent) == ("DUAL", False, False)
+    assert (lang, chan, commentary, silent) == ("DUAL", "7.1", False, False)  # BDInfo's own notation
