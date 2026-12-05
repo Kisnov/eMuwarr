@@ -37,17 +37,17 @@ def ruta_de_carpeta(ruta: str) -> str:
     from ..upload_folder import UPLOADS_ROOT
     ruta = (ruta or "").strip()
     if not ruta.startswith("/"):
-        raise ValueError("La ruta de la carpeta debe ser absoluta (empieza por /)")
+        raise ValueError(i18n.t("La ruta de la carpeta debe ser absoluta (empieza por /)"))
     ruta = os.path.normpath(ruta)
     # Sus enlaces saldrían como elementos de la biblioteca; una carpeta de dentro sí vale.
     if os.path.realpath(ruta) == os.path.realpath(UPLOADS_ROOT):
-        raise ValueError(f"La carpeta manual no puede ser la carpeta de subidas ({UPLOADS_ROOT})")
+        raise ValueError(i18n.t("La carpeta manual no puede ser la carpeta de subidas ({ruta})", ruta=UPLOADS_ROOT))
     return ruta
 
 
 def _no_se_puede_leer(exc: OSError) -> None:
     # Un recorrido a medias no vale: lo que no se ha visto se podaría con lo confirmado en TMDb.
-    raise IntegrationError(f"No se puede leer {exc.filename}: {exc.strerror}") from exc
+    raise IntegrationError(i18n.t("No se puede leer {ruta}: {motivo}", ruta=exc.filename, motivo=exc.strerror)) from exc
 
 
 def _videos(raiz: str) -> list[str]:
@@ -74,21 +74,24 @@ def probar_carpeta(ruta: str, conn: sqlite3.Connection | None = None) -> dict:
     except ValueError as exc:
         return {"ok": False, "error": texto_de_error(exc)}
     if not os.path.isdir(ruta) or not os.access(ruta, os.R_OK | os.X_OK):
-        return {"ok": False, "error": f"No existe o no se puede leer la carpeta {ruta} dentro del contenedor"}
+        return {"ok": False, "error": i18n.t("No existe o no se puede leer la carpeta {ruta} dentro del contenedor",
+                                             ruta=ruta)}
     avisos = []
     if not os.access(ruta, os.W_OK):
         # La nomenclatura renombra en la carpeta de subidas; lo que escribe aquí es la edición de pistas y título.
-        avisos.append("no se puede escribir en ella, así que al preparar las pistas y el título no se editan en el original")
+        avisos.append(i18n.t(
+            "no se puede escribir en ella, así que al preparar las pistas y el título no se editan en el original"))
     if conn is not None:
         from ..uploadrr_contract import get_allowed_roots, path_within_allowed_roots
         if not path_within_allowed_roots(ruta, get_allowed_roots(conn)):
-            avisos.append("está fuera de las rutas permitidas para subir (Ajustes)")
+            avisos.append(i18n.t("está fuera de las rutas permitidas para subir (Ajustes)"))
     try:
         n = len(_videos(ruta))
     except IntegrationError as exc:
         return {"ok": False, "error": texto_de_error(exc)}
-    return {"ok": True, "message": f"{n} vídeo{'s' if n != 1 else ''} en la carpeta",
-            "warning": ("La carpeta " + " y ".join(avisos)) if avisos else None}
+    return {"ok": True,
+            "message": i18n.t("1 vídeo en la carpeta") if n == 1 else i18n.t("{n} vídeos en la carpeta", n=n),
+            "warning": i18n.t("La carpeta {avisos}", avisos=i18n.t(" y ").join(avisos)) if avisos else None}
 
 
 def _clave(texto: str) -> str:
@@ -255,12 +258,12 @@ def escanear(conn: sqlite3.Connection, instance: InstanceConfig, *, visto: str, 
     Devuelve (importados, 0): todo lo que hay en una carpeta está disponible."""
     raiz = ruta_de_carpeta(instance.url)
     if not os.path.isdir(raiz) or not os.access(raiz, os.R_OK | os.X_OK):
-        raise IntegrationError(f"No existe o no se puede leer la carpeta {raiz}")
+        raise IntegrationError(i18n.t("No existe o no se puede leer la carpeta {ruta}", ruta=raiz))
     ficheros = _videos(raiz)
     if not ficheros and tiene_filas:
-        raise IntegrationError(
-            f"La carpeta «{instance.name}» no tiene vídeos y su biblioteca ya tiene elementos: no se borra nada, por "
-            "si el disco no está montado. Si la has vaciado a propósito, quita la instancia.")
+        raise IntegrationError(i18n.t(
+            "La carpeta «{nombre}» no tiene vídeos y su biblioteca ya tiene elementos: no se borra nada, por si el "
+            "disco no está montado. Si la has vaciado a propósito, quita la instancia.", nombre=instance.name))
     if on_total:
         on_total(len(ficheros))
     busquedas = _Busquedas(conn)
@@ -380,7 +383,7 @@ def ficha_principal(conn, item_id: int) -> dict:
         fila = conn.execute("SELECT * FROM library_items WHERE id = ?", (fila["parent_id"],)).fetchone()
     if fila is None or fila["instance_type"] != TIPO or fila["item_type"] not in (MediaKind.MOVIE.value,
                                                                                   MediaKind.SERIES.value):
-        raise LookupError(f"El elemento {item_id} no es de una carpeta manual")
+        raise LookupError(i18n.t("El elemento {item_id} no es de una carpeta manual", item_id=item_id))
     return dict(fila)
 
 
@@ -427,11 +430,11 @@ def identificar(conn, item_id: int, tmdb_id: str, tipo: str | None = None, *, re
     fila = ficha_principal(conn, item_id)
     kind = _kind(fila)
     if tipo and tipo != kind:
-        raise ValueError("Esta ficha es una película: elige una película de TMDb" if kind == "movie"
-                         else "Esta ficha es una serie: elige una serie de TMDb")
+        raise ValueError(i18n.t("Esta ficha es una película: elige una película de TMDb") if kind == "movie"
+                         else i18n.t("Esta ficha es una serie: elige una serie de TMDb"))
     tmdb_id = str(tmdb_id).strip()
     if not tmdb_id.isdigit():
-        raise ValueError("El id de TMDb es un número")
+        raise ValueError(i18n.t("El id de TMDb es un número"))
     datos = tmdb.get_details(kind, tmdb_id, conn=conn)
     externos = datos.get("external_ids") or {}
     titulo = datos.get("title" if kind == "movie" else "name") or datos.get("original_title" if kind == "movie"
