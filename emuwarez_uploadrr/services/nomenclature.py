@@ -17,6 +17,7 @@ from ..database import connect, row_to_dict, get_state
 from .filesystem_safety import safe_stat
 from .source_assistant import EMU_PROVIDERS, PROVIDER_SOURCES
 from ..integrations.base import texto_de_error
+from ..i18n import N_, t
 
 logger = logging.getLogger("emuwarez.nomenclature")
 
@@ -56,10 +57,11 @@ def aviso_pistas_sin_idioma(posiciones: list[int], ruta: str | None) -> str:
     no se pueden etiquetar (reglas_tracker.aviso_no_mkv)."""
     from .reglas_tracker import aviso_no_mkv
     cuales = ", ".join(str(p) for p in posiciones)
-    base = (f"La pista de audio {cuales} no tiene idioma (und) y el nombre no la incluye" if len(posiciones) == 1
-            else f"Las pistas de audio {cuales} no tienen idioma (und) y el nombre no las incluye")
+    base = (t("La pista de audio {cuales} no tiene idioma (und) y el nombre no la incluye", cuales=cuales)
+            if len(posiciones) == 1
+            else t("Las pistas de audio {cuales} no tienen idioma (und) y el nombre no las incluye", cuales=cuales))
     if (ruta or "").lower().endswith(".mkv"):
-        return f"{base}: elige su idioma en Ver Pistas, que sin él no se puede subir."
+        return t("{base}: elige su idioma en Ver Pistas, que sin él no se puede subir.", base=base)
     return f"{base}. {aviso_no_mkv(ruta)}" if aviso_no_mkv(ruta) else f"{base}."
 
 
@@ -117,8 +119,8 @@ def error_de_longitud(nombre: str) -> str | None:
     n = len((nombre or "").encode("utf-8"))
     if n <= _MAX_BYTES_NOMBRE:
         return None
-    return (f"El nombre ocupa {n} bytes y un nombre de archivo admite {_MAX_BYTES_NOMBRE}: "
-            f"acorta el título. ({nombre[:60]}…)")
+    return t("El nombre ocupa {n} bytes y un nombre de archivo admite {maximo}: acorta el título. ({nombre}…)",
+             n=n, maximo=_MAX_BYTES_NOMBRE, nombre=nombre[:60])
 
 
 def _normalize_title_for_emu(title: str) -> str:
@@ -374,7 +376,7 @@ def tag_por_defecto(grupos, conn=None) -> str:
     return _get_release_tag(conn=conn)
 
 
-_AVISO_SIN_RESOLUCION = "Resolución no detectada. Se usará campo vacío."
+_AVISO_SIN_RESOLUCION = N_("Resolución no detectada. Se usará campo vacío.")
 
 
 def validate_nomenclature_preconditions(library_item: dict, conn=None) -> dict:
@@ -382,21 +384,21 @@ def validate_nomenclature_preconditions(library_item: dict, conn=None) -> dict:
     warnings = []
 
     if not library_item:
-        return {"ok": False, "errors": ["Item no encontrado."], "warnings": []}
+        return {"ok": False, "errors": [t("Item no encontrado.")], "warnings": []}
 
     local_status = library_item.get("local_status", "")
     if local_status in ("Faltante", "Missing", "missing", "faltante"):
-        errors.append("El ítem no está disponible localmente (faltante).")
+        errors.append(t("El ítem no está disponible localmente (faltante)."))
 
     # Cuál de las dos rutas se lee: path_mapping.py::ruta_de_lectura.
     from .path_mapping import get_path_mappings, ruta_de_lectura
     path = ruta_de_lectura(library_item, conn=conn)
     if not path:
-        errors.append("El ítem no tiene ruta de archivo registrada.")
+        errors.append(t("El ítem no tiene ruta de archivo registrada."))
     else:
         stat_info = safe_stat(path, get_path_mappings(conn))
         if not stat_info["exists"]:
-            warnings.append(f"La ruta registrada no existe en disco: {path}")
+            warnings.append(t("La ruta registrada no existe en disco: {path}", path=path))
         else:
             # Applying the proposal renames the original file in place, so the
             # containing folder must be writable NOW. Being readable/accessible
@@ -408,17 +410,17 @@ def validate_nomenclature_preconditions(library_item: dict, conn=None) -> dict:
             resolved = resolve_local_path(path, conn=conn) or path
             parent = os.path.dirname(resolved)
             if parent and not os.access(parent, os.W_OK):
-                errors.append(f"La carpeta del archivo no es escribible: {parent}")
+                errors.append(t("La carpeta del archivo no es escribible: {parent}", parent=parent))
 
     title = library_item.get("title")
     if not title:
-        errors.append("El ítem no tiene título.")
+        errors.append(t("El ítem no tiene título."))
 
     if not _infer_resolution_from_item(library_item):
-        warnings.append(_AVISO_SIN_RESOLUCION)
+        warnings.append(t(_AVISO_SIN_RESOLUCION))
 
     if not _infer_source_from_item(library_item):
-        warnings.append("Source/medio no detectado. Se usará campo vacío.")
+        warnings.append(t("Source/medio no detectado. Se usará campo vacío."))
 
     return {"ok": len(errors) == 0, "errors": errors, "warnings": warnings}
 
@@ -468,7 +470,7 @@ def build_nomenclature_proposal(
             return {
                 "library_item_id": item_id,
                 "status": STATUS_BLOCKED,
-                "errors_json": json.dumps(["Item no encontrado."]),
+                "errors_json": json.dumps([t("Item no encontrado.")]),
                 "warnings_json": json.dumps([]),
             }
         preconditions = validate_nomenclature_preconditions(item, conn=conn)
@@ -535,7 +537,7 @@ def build_nomenclature_proposal(
                     video_codec = codec
                     break
         if not video_codec:
-            warnings.append("Codec de vídeo no detectado. Sincroniza de nuevo la biblioteca o invoca MediaInfo desde 'Adaptar nomenclatura'.")
+            warnings.append(t("Codec de vídeo no detectado. Sincroniza de nuevo la biblioteca o invoca MediaInfo desde 'Adaptar nomenclatura'."))
 
         # Lo de Radarr/Sonarr, pero ya con los tokens del tracker: sin MediaInfo
         # llegaban tal cual ("DD+ spa / eng spa / eng") al nombre.
@@ -563,7 +565,7 @@ def build_nomenclature_proposal(
                 # La resolución del fichero, no la etiqueta de calidad de Radarr/Sonarr.
                 if mi_report.get("resolution"):
                     resolution = mi_report["resolution"]
-                    warnings = [w for w in warnings if w != _AVISO_SIN_RESOLUCION]
+                    warnings = [w for w in warnings if w != t(_AVISO_SIN_RESOLUCION)]
                 video_codec = emu_by_field.get("Códec de vídeo") or video_codec
                 # Con pistas sin idioma manda MediaInfo aunque no quede ninguna:
                 # lo de Radarr/Sonarr colaría el idioma que el aviso dice omitir.
@@ -575,8 +577,8 @@ def build_nomenclature_proposal(
                 if mi_report.get("pistas_sin_idioma"):
                     warnings.append(aviso_pistas_sin_idioma(mi_report["pistas_sin_idioma"], local_path))
             else:
-                warnings.append("Sin MediaInfo del archivo: el audio y los subtítulos del nombre salen "
-                                "de Radarr/Sonarr y pueden no ser exactos.")
+                warnings.append(t("Sin MediaInfo del archivo: el audio y los subtítulos del nombre salen "
+                                  "de Radarr/Sonarr y pueden no ser exactos."))
 
         # Phase 6E — provider (AMZN/NF/DSNP...) already present in the
         # current filename, kept in the proposal instead of silently
@@ -587,8 +589,9 @@ def build_nomenclature_proposal(
         if provider_override is None:
             provider, origen_proveedor = detectar_proveedor(item, source)
             if origen_proveedor == ORIGEN_CARPETA:
-                warnings.append(f"El proveedor {provider} solo aparece en una carpeta de la ruta, no en el "
-                                "nombre del archivo: no se añade. Elígelo en Proveedor si es correcto.")
+                warnings.append(t("El proveedor {provider} solo aparece en una carpeta de la ruta, no en el "
+                                  "nombre del archivo: no se añade. Elígelo en Proveedor si es correcto.",
+                                  provider=provider))
                 provider = None
 
         # Full nomenclature with spaces + accents = the torrent/aporte title.
@@ -857,7 +860,7 @@ def build_nomenclature_apply_plan(
         if not item:
             return {
                 "status": "blocked",
-                "errors": ["Item no encontrado."],
+                "errors": [t("Item no encontrado.")],
                 "warnings": [],
                 "source_path": None,
                 "destination_path": None,
@@ -898,7 +901,7 @@ def build_nomenclature_apply_plan(
                 pass
             return {
                 "status": "blocked",
-                "errors": ["La propuesta de nomenclatura está bloqueada."] + prop_errors,
+                "errors": [t("La propuesta de nomenclatura está bloqueada.")] + prop_errors,
                 "warnings": [],
                 "proposal": proposal,
                 "source_path": ruta_de_lectura(item, conn=conn),
@@ -919,7 +922,7 @@ def build_nomenclature_apply_plan(
         if not source_path:
             return {
                 "status": "blocked",
-                "errors": ["El elemento no tiene ruta de archivo."],
+                "errors": [t("El elemento no tiene ruta de archivo.")],
                 "warnings": [], "proposal": proposal,
                 "source_path": None, "destination_path": None,
             }
@@ -1013,7 +1016,8 @@ def renombrar_en_subidas(item_id: int, origen: str, destino: str, *, conn,
             logger.exception("Renombrado hecho pero sin anotar en la biblioteca (item %s)", item_id)
             result["status"] = "failed"
             result["errors"] = list(result.get("errors") or []) + [
-                f"El archivo se renombró a {destino}, pero no se pudo anotar en la base de datos: {texto_de_error(exc)}"]
+                t("El archivo se renombró a {destino}, pero no se pudo anotar en la base de datos: {error}",
+                  destino=destino, error=texto_de_error(exc))]
     return result
 
 
@@ -1058,7 +1062,7 @@ def apply_nomenclature_proposal(
             "operation_id": None,
         }
         if plan["status"] == "blocked":
-            base_result["message"] = "Plan bloqueado. Ver errors."
+            base_result["message"] = t("Plan bloqueado. Ver errors.")
             return base_result
         if not plan.get("renombrable"):
             base_result["status"] = "blocked"
@@ -1069,8 +1073,8 @@ def apply_nomenclature_proposal(
         if apply and confirmation != CONFIRMATION_TOKEN:
             base_result["status"] = "blocked"
             base_result["errors"].append(
-                f"Para aplicar cambios reales debes confirmar escribiendo {CONFIRMATION_TOKEN}.")
-            base_result["message"] = f"Confirmación requerida: {CONFIRMATION_TOKEN}"
+                t("Para aplicar cambios reales debes confirmar escribiendo {token}.", token=CONFIRMATION_TOKEN))
+            base_result["message"] = t("Confirmación requerida: {token}", token=CONFIRMATION_TOKEN)
             return base_result
 
         pid = (plan.get("proposal") or {}).get("id")

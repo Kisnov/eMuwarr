@@ -28,6 +28,8 @@ import sys
 from pathlib import Path
 from typing import Optional
 
+from .. import i18n
+
 # Uploadrr is bundled inside the Docker image as an internal dependency
 # (like mediainfo/ffmpeg) — the user configures nothing. These defaults point
 # at the in-image location and interpreter; both can still be overridden by a
@@ -148,7 +150,8 @@ def motivo_sin_tipo(tracker: str, release_format) -> Optional[str]:
     tipo = tipo_de_subida(release_format, destino.uploadrr)
     if not tipo or tiene_tipo(destino.uploadrr, tipo):
         return None
-    return f"{destino.nombre} no tiene el tipo «{release_format}»: esta copia no se puede subir ahí"
+    return i18n.t("{tracker} no tiene el tipo «{format}»: esta copia no se puede subir ahí",
+                  tracker=destino.nombre, format=release_format)
 
 
 # Lo único que Uploadrr sube (src/videoprocessor.py::get_video): con otro formato acaba sin vídeo que subir.
@@ -161,9 +164,9 @@ def motivo_formato_no_subible(ruta: str | None) -> Optional[str]:
     if ext in EXTENSIONES_SUBIBLES:
         return None
     if ext == ".iso":
-        return "Es un ISO: las imágenes de disco todavía no se pueden subir desde aquí."
-    return (f"Es un {ext.lstrip('.').upper() or 'archivo sin extensión'}: Uploadrr solo sube MKV, MP4 y TS. "
-            "Conviértelo a MKV antes de subirlo.")
+        return i18n.t("Es un ISO: las imágenes de disco todavía no se pueden subir desde aquí.")
+    return i18n.t("Es un {format}: Uploadrr solo sube MKV, MP4 y TS. Conviértelo a MKV antes de subirlo.",
+                  format=ext.lstrip(".").upper() or i18n.t("archivo sin extensión"))
 
 
 def _format_season(value) -> str:
@@ -388,33 +391,32 @@ def validate_uploadrr_emu_contract(
     warnings: list[str] = []
 
     if not prepared_path:
-        errors.append("No hay una ruta preparada (prepared_path/applied_path) para Uploadrr.")
+        errors.append(i18n.t("No hay una ruta preparada (prepared_path/applied_path) para Uploadrr."))
     elif not path_within_allowed_roots(prepared_path, allowed_roots):
-        errors.append(
-            f"La ruta preparada está fuera de los allowed_roots configurados: {prepared_path}"
-        )
+        errors.append(i18n.t("La ruta preparada está fuera de los allowed_roots configurados: {path}",
+                             path=prepared_path))
 
     if not torrent_name or not torrent_name.strip():
-        errors.append("Falta el título (torrent_name) requerido para -mt.")
+        errors.append(i18n.t("Falta el título (torrent_name) requerido para -mt."))
 
     if not tmdb_id:
-        warnings.append("No hay tmdb_id asociado; el comando real no incluirá -tmdb.")
+        warnings.append(i18n.t("No hay tmdb_id asociado; el comando real no incluirá -tmdb."))
 
     if category not in VALID_CATEGORIES:
-        errors.append(f"category inválida para Uploadrr: {category!r} (debe ser movie|tv).")
+        errors.append(i18n.t("category inválida para Uploadrr: {category} (debe ser movie|tv).", category=repr(category)))
 
     if not resolution:
-        warnings.append("No hay resolución configurada; el comando real no incluirá -res.")
+        warnings.append(i18n.t("No hay resolución configurada; el comando real no incluirá -res."))
 
     if not python_path:
-        errors.append("uploadrr.python_path no configurado.")
+        errors.append(i18n.t("uploadrr.python_path no configurado."))
     elif not Path(python_path).exists():
-        errors.append(f"uploadrr.python_path no existe: {python_path}")
+        errors.append(i18n.t("uploadrr.python_path no existe: {path}", path=python_path))
 
     if not uploadrr_script_path:
-        errors.append("uploadrr.path no configurado.")
+        errors.append(i18n.t("uploadrr.path no configurado."))
     elif not Path(uploadrr_script_path).exists():
-        errors.append(f"Script de Uploadrr no encontrado: {uploadrr_script_path}")
+        errors.append(i18n.t("Script de Uploadrr no encontrado: {path}", path=uploadrr_script_path))
 
     return {"valid": len(errors) == 0, "errors": errors, "warnings": warnings}
 

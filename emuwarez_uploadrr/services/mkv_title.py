@@ -17,6 +17,7 @@ import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .. import i18n
 from ..database import connect
 
 MKV_CONFIRMATION_TOKEN = "APLICAR_TITULO_MKV"
@@ -50,7 +51,7 @@ def build_internal_mkv_title(torrent_name: str) -> str:
     return to_filesystem_name(torrent_name)
 
 
-TITULO_CON_NINGUNO = "Renombrar/Ordenar pistas está en Ninguno: no se toca el título interno."
+TITULO_CON_NINGUNO = i18n.N_("Renombrar/Ordenar pistas está en Ninguno: no se toca el título interno.")
 
 
 def _por_que_no_se_escribe(ruta: str | None, conn) -> str | None:
@@ -58,10 +59,10 @@ def _por_que_no_se_escribe(ruta: str | None, conn) -> str | None:
     las pistas en un modo que toca el fichero); si no, el motivo."""
     from .mkv_remux import modo_pistas, toca_el_fichero
     if not toca_el_fichero(modo_pistas(conn)):
-        return TITULO_CON_NINGUNO
+        return i18n.t(TITULO_CON_NINGUNO)
     from .upload_folder import reason_not_to_edit
     motivo = reason_not_to_edit(ruta, conn) if ruta and Path(ruta).exists() else None
-    return f"No se edita {Path(ruta).name}: {motivo}." if motivo else None
+    return i18n.t("No se edita {name}: {reason}.", name=Path(ruta).name, reason=motivo) if motivo else None
 
 
 def check_mkvpropedit_available() -> dict:
@@ -69,7 +70,7 @@ def check_mkvpropedit_available() -> dict:
     path = shutil.which("mkvpropedit")
     if path:
         return {"available": True, "path": path}
-    return {"available": False, "path": None, "message": "mkvpropedit no encontrado en PATH"}
+    return {"available": False, "path": None, "message": i18n.t("mkvpropedit no encontrado en PATH")}
 
 
 def _get_prepared_path(library_item_id: int, conn) -> str | None:
@@ -138,7 +139,7 @@ def preview_internal_title_update(library_item_id: int, conn=None, *, ruta: str 
                 "prepared_path": None,
                 "internal_mkv_title": None,
                 "mkvpropedit_available": mkv_check.get("available", False),
-                "errors": ["No hay prepared_path disponible. Aplica la nomenclatura primero."],
+                "errors": [i18n.t("No hay prepared_path disponible. Aplica la nomenclatura primero.")],
                 "warnings": [],
             }
 
@@ -150,7 +151,7 @@ def preview_internal_title_update(library_item_id: int, conn=None, *, ruta: str 
                 "prepared_path": prepared_path,
                 "internal_mkv_title": None,
                 "mkvpropedit_available": mkv_check.get("available", False),
-                "errors": [f"El archivo no es .mkv: {p.suffix}"],
+                "errors": [i18n.t("El archivo no es .mkv: {suffix}", suffix=p.suffix)],
                 "warnings": [],
             }
 
@@ -159,9 +160,9 @@ def preview_internal_title_update(library_item_id: int, conn=None, *, ruta: str 
 
         warnings: list[str] = []
         if not mkv_check.get("available"):
-            warnings.append("mkvpropedit no está instalado. Instala mkvtoolnix para aplicar el título interno.")
+            warnings.append(i18n.t("mkvpropedit no está instalado. Instala mkvtoolnix para aplicar el título interno."))
         if not p.exists():
-            warnings.append(f"El archivo preparado no existe todavía en disco: {prepared_path}")
+            warnings.append(i18n.t("El archivo preparado no existe todavía en disco: {path}", path=prepared_path))
         veto = _por_que_no_se_escribe(prepared_path, conn)
         if veto:
             warnings.append(veto)
@@ -224,7 +225,8 @@ def apply_internal_title_update(
                 "dry_run": dry_run,
                 "apply": False,
                 "errors": preview.get("errors", []) + [
-                    f"Para aplicar el título MKV debes confirmar escribiendo: {MKV_CONFIRMATION_TOKEN}"
+                    i18n.t("Para aplicar el título MKV debes confirmar escribiendo: {token}",
+                           token=MKV_CONFIRMATION_TOKEN)
                 ],
             }
 
@@ -235,7 +237,7 @@ def apply_internal_title_update(
                 "status": "blocked",
                 "dry_run": False,
                 "apply": False,
-                "errors": ["mkvpropedit no disponible en el sistema."],
+                "errors": [i18n.t("mkvpropedit no disponible en el sistema.")],
             }
 
         prepared_path = preview["prepared_path"]
@@ -247,7 +249,7 @@ def apply_internal_title_update(
                 "status": "blocked",
                 "dry_run": False,
                 "apply": False,
-                "errors": [f"El archivo no existe: {prepared_path}"],
+                "errors": [i18n.t("El archivo no existe: {path}", path=prepared_path)],
             }
 
         veto = _por_que_no_se_escribe(prepared_path, conn)
@@ -275,7 +277,7 @@ def apply_internal_title_update(
                 "status": "error",
                 "dry_run": False,
                 "apply": True,
-                "errors": ["mkvpropedit no encontrado al ejecutar."],
+                "errors": [i18n.t("mkvpropedit no encontrado al ejecutar.")],
             }
         except subprocess.TimeoutExpired:
             return {
@@ -283,7 +285,7 @@ def apply_internal_title_update(
                 "status": "error",
                 "dry_run": False,
                 "apply": True,
-                "errors": ["mkvpropedit agotó el timeout de 60s."],
+                "errors": [i18n.t("mkvpropedit agotó el timeout de 60s.")],
             }
 
         now = datetime.now(timezone.utc).isoformat()
@@ -291,7 +293,9 @@ def apply_internal_title_update(
         # stdout, así que el motivo se busca en las dos salidas.
         status_val = "applied" if result.returncode in (0, 1) else "error"
         salida = "\n".join(x.strip() for x in (result.stdout, result.stderr) if x and x.strip())
-        error_msg = (salida or f"mkvpropedit salió con código {result.returncode}") if status_val == "error" else None
+        error_msg = None
+        if status_val == "error":
+            error_msg = salida or i18n.t("mkvpropedit salió con código {code}", code=result.returncode)
 
         try:
             conn.execute(

@@ -2525,7 +2525,7 @@ describe('el valor detectado de cada campo', () => {
 })
 
 describe('cada comprobación fallida lleva a donde se arregla', () => {
-  const fallo = (id: string, label: string, message = '') => ({ id, label, status: 'fail', message })
+  const fallo = (id: string, label: string, message = '', fix?: string) => ({ id, label, status: 'fail', message, ...(fix ? { fix } : {}) })
   const conFallos = (...checks: ReturnType<typeof fallo>[]) => ({ ready: false, checks: [
     { id: 'accesible', label: 'El archivo es accesible', status: 'ok', message: '/data/peli.mkv' }, ...checks] })
   const botonesIrA = () => [...document.querySelectorAll<HTMLButtonElement>('.asist-check-ir')].map(b => b.textContent)
@@ -2580,7 +2580,8 @@ describe('cada comprobación fallida lleva a donde se arregla', () => {
 
   it('con las pistas en «Ninguno» lleva a Otros y, al volver, vuelve a pedir el plan de pistas', async () => {
     m(subidas.runUploadChecks).mockResolvedValueOnce(conFallos(fallo('idioma_audio', 'Hay pistas de audio sin idioma',
-      'La pista 2 no tiene idioma. Con «Renombrar/Ordenar pistas» en «Ninguno» (Configuración) no se puede poner: cámbialo para elegirlo.')) as never)
+      'La pista 2 no tiene idioma. Con «Renombrar/Ordenar pistas» en «Ninguno» (Configuración) no se puede poner: cámbialo para elegirlo.',
+      'tracks_mode_none')) as never)
     sessionStorage.clear()
     await alResumen()
     const pedidas = m(nom.previewTrackRemux).mock.calls.length
@@ -2628,7 +2629,7 @@ describe('cada comprobación fallida lleva a donde se arregla', () => {
   it('eMuwarez sin responder no lleva a Configuración; con la clave mal, sí', async () => {
     m(subidas.runUploadChecks)
       .mockResolvedValueOnce(conFallos(fallo('emuwarez', 'eMuwarez no disponible', 'Timeout al conectar con eMuwarez')) as never)
-      .mockResolvedValueOnce(conFallos(fallo('emuwarez', 'eMuwarez no disponible', 'API key de eMuwarez no configurada')) as never)
+      .mockResolvedValueOnce(conFallos(fallo('emuwarez', 'eMuwarez no disponible', 'API key de eMuwarez no configurada', 'api_key')) as never)
     await alResumen()
     await esperar(() => texto().includes('Timeout al conectar'))
     expect(botonesIrA()).toEqual([])
@@ -2645,7 +2646,7 @@ describe('cada comprobación fallida lleva a donde se arregla', () => {
         }
         return (id === 32
           ? { ready: false, checks: [fallo('season_pack', 'No se puede preparar el pack de temporada',
-            'Los capítulos vienen de proveedores distintos (AMZN, NF): elige uno en Proveedor.')] }
+            'Los capítulos vienen de proveedores distintos (AMZN, NF): elige uno en Proveedor.', 'provider')] }
           : LISTO) as never
       })
     })

@@ -390,6 +390,8 @@ export interface UploadCheck {
   label: string
   status: 'ok' | 'fail' | 'skip'
   message: string
+  // Qué arregla «Ir a …» (arreglos.ts), con un código para no depender del idioma del mensaje.
+  fix?: 'tracks_mode_none' | 'provider' | 'incomplete' | 'api_key'
 }
 export interface UploadChecksResult {
   checks: UploadCheck[]

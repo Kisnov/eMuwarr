@@ -297,7 +297,7 @@ def _tracker_valido(tracker: str | None) -> str:
     try:
         return trackers.obtener(tracker or trackers.POR_DEFECTO).id
     except ValueError:
-        raise HTTPException(status_code=422, detail=f"Tracker desconocido: {tracker}.") from None
+        raise HTTPException(status_code=422, detail=t("Tracker desconocido: {tracker}.", tracker=tracker)) from None
 
 
 @router.get("/library/{item_id}/upload/reglas", response_model=ReglasDeTracker)
@@ -317,7 +317,7 @@ def reglas_para_subir(
     with _get_conn() as conn:
         item = get_library_item(conn, item_id)
         if not item:
-            raise HTTPException(status_code=404, detail="Elemento no encontrado.")
+            raise HTTPException(status_code=404, detail=t("Elemento no encontrado."))
         r = reglas(conn, item, tracker, idiomas=_idiomas(idiomas))
     return ReglasDeTracker(tracker=tracker, permitido=r.permitido, motivo=r.motivo, variante=r.variante)
 
@@ -343,7 +343,7 @@ def elegibilidad_para_subir(item_id: int, current_user: dict = Depends(require_a
     with _get_conn() as conn:
         item = get_library_item(conn, item_id)
         if not item:
-            raise HTTPException(status_code=404, detail="Elemento no encontrado.")
+            raise HTTPException(status_code=404, detail=t("Elemento no encontrado."))
         return elegibilidad(conn, item)
 
 
