@@ -13,7 +13,7 @@ from src.screenshots.generator import ScreenshotGenerator
 from src.videoprocessor import VideoProcessor
 
 # The shape of `bdinfo <disc> --main` (go-bdinfo's internal/report/report.go): the forums paste, then the quick summary.
-INFORME = """\
+REPORT = """\
 
 
 ********************
@@ -96,7 +96,7 @@ def run(coro):
 
 def test_the_go_bdinfo_report_is_read_like_bdinfo_s(tmp_path):
     parse = DiscParse()
-    quick, ext, files = run(parse._extract_bdinfo_sections(_escrito(tmp_path, INFORME)))
+    quick, ext, files = run(parse._extract_bdinfo_sections(_written(tmp_path, REPORT)))
     info = run(parse.parse_bdinfo(quick, files, Path("/d")))
 
     assert (info["playlist"], info["length"], info["title"]) == ("00800", "1:52:15", "Prueba")
@@ -107,18 +107,18 @@ def test_the_go_bdinfo_report_is_read_like_bdinfo_s(tmp_path):
     assert ext.lstrip().startswith("DISC INFO:")
 
 
-def _escrito(carpeta: Path, texto: str) -> Path:
-    f = carpeta / "BDINFO.txt"
-    f.write_text(texto, encoding="utf-8")
+def _written(folder: Path, text: str) -> Path:
+    f = folder / "BDINFO.txt"
+    f.write_text(text, encoding="utf-8")
     return f
 
 
-class _Proceso:
-    def __init__(self, codigo, salida=b""):
-        self.returncode, self._salida = codigo, salida
+class _Process:
+    def __init__(self, code, output=b""):
+        self.returncode, self._output = code, output
 
     async def communicate(self):
-        return self._salida, None
+        return self._output, None
 
 
 def test_without_go_bdinfo_the_error_says_so(monkeypatch, tmp_path):
@@ -128,38 +128,38 @@ def test_without_go_bdinfo_the_error_says_so(monkeypatch, tmp_path):
 
 
 def test_bdinfo_runs_on_the_folder_that_holds_bdmv_and_on_the_main_playlist(monkeypatch, tmp_path):
-    llamadas = []
+    calls = []
 
-    async def lanzar(*args, **_kwargs):
-        llamadas.append(args)
-        Path(args[args.index("-o") + 1]).write_text(INFORME, encoding="utf-8")
-        return _Proceso(0)
+    async def fake_exec(*args, **_kwargs):
+        calls.append(args)
+        Path(args[args.index("-o") + 1]).write_text(REPORT, encoding="utf-8")
+        return _Process(0)
 
     monkeypatch.setattr(discparse.shutil, "which", lambda _: "/usr/local/bin/bdinfo")
-    monkeypatch.setattr(asyncio, "create_subprocess_exec", lanzar)
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
 
-    informe = run(DiscParse().run_bdinfo(tmp_path / "Peli" / "BDMV", tmp_path))
+    report = run(DiscParse().run_bdinfo(tmp_path / "Peli" / "BDMV", tmp_path))
 
-    assert llamadas == [("/usr/local/bin/bdinfo", str(tmp_path / "Peli"), "--main", "-o", str(tmp_path / "BDINFO.txt"))]
-    assert informe.read_text(encoding="utf-8") == INFORME
+    assert calls == [("/usr/local/bin/bdinfo", str(tmp_path / "Peli"), "--main", "-o", str(tmp_path / "BDINFO.txt"))]
+    assert report.read_text(encoding="utf-8") == REPORT
 
 
 def test_a_failed_bdinfo_says_why(monkeypatch, tmp_path):
-    async def lanzar(*_args, **_kwargs):
-        return _Proceso(1, b"scanning\nerror: no BDMV folder found\n")
+    async def fake_exec(*_args, **_kwargs):
+        return _Process(1, b"scanning\nerror: no BDMV folder found\n")
 
     monkeypatch.setattr(discparse.shutil, "which", lambda _: "/usr/local/bin/bdinfo")
-    monkeypatch.setattr(asyncio, "create_subprocess_exec", lanzar)
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
 
     with pytest.raises(BDInfoExtractionError, match=r"Peli\.iso \(exit 1\): error: no BDMV folder found"):
         run(DiscParse().run_bdinfo(tmp_path / "Peli.iso", tmp_path))
 
 
 def test_a_report_without_video_is_an_error(monkeypatch, tmp_path):
-    async def informe_sin_video(self, _path, save_dir):
-        return _escrito(save_dir, INFORME.replace("Video: MPEG-4 AVC Video / 29999 kbps / 1080p / 23.976 fps / 16:9 / High Profile 4.1\n", ""))
+    async def report_without_video(self, _path, save_dir):
+        return _written(save_dir, REPORT.replace("Video: MPEG-4 AVC Video / 29999 kbps / 1080p / 23.976 fps / 16:9 / High Profile 4.1\n", ""))
 
-    monkeypatch.setattr(DiscParse, "_process_bdinfo", informe_sin_video)
+    monkeypatch.setattr(DiscParse, "_process_bdinfo", report_without_video)
     (tmp_path / "tmp" / "u").mkdir(parents=True)
 
     with pytest.raises(BDInfoExtractionError, match="no video"):
@@ -169,27 +169,27 @@ def test_a_report_without_video_is_an_error(monkeypatch, tmp_path):
 def test_an_iso_is_a_blu_ray(monkeypatch, tmp_path):
     iso = tmp_path / "Peli 2020.iso"
     iso.write_bytes(b"\0" * 10)
-    vistos = []
+    seen = []
 
     async def bdinfo(self, discs, uuid, base_dir, meta_discs):
-        vistos.append([dict(d) for d in discs])
+        seen.append([dict(d) for d in discs])
         return discs, {"video": [{}]}
 
     monkeypatch.setattr(DiscParse, "get_bdinfo", bdinfo)
-    procesador = VideoProcessor.__new__(VideoProcessor)
-    procesador.base_dir = tmp_path
+    processor = VideoProcessor.__new__(VideoProcessor)
+    processor.base_dir = tmp_path
 
-    is_disc, _, info, discs = run(procesador._get_disc({"path": str(iso), "uuid": "u"}))
+    is_disc, _, info, discs = run(processor._get_disc({"path": str(iso), "uuid": "u"}))
 
     assert is_disc == "BDMV" and info == {"video": [{}]}
-    assert vistos == [[{"path": str(iso), "name": "Peli 2020", "type": "BDMV", "summary": "", "bdinfo": "", "iso": True}]]
+    assert seen == [[{"path": str(iso), "name": "Peli 2020", "type": "BDMV", "summary": "", "bdinfo": "", "iso": True}]]
 
 
 def test_the_screenshots_of_an_iso_come_through_libbluray():
-    generador = ScreenshotGenerator.__new__(ScreenshotGenerator)
+    generator = ScreenshotGenerator.__new__(ScreenshotGenerator)
     meta = {"path": "/u/Peli.iso", "discs": [{"path": "/u/Peli.iso", "iso": True}], "bdinfo": {"length": "1:52:15"}}
 
-    assert generador.get_main_m2ts_and_duration(meta, "u") == ("bluray:/u/Peli.iso", 6735.0)
+    assert generator.get_main_m2ts_and_duration(meta, "u") == ("bluray:/u/Peli.iso", 6735.0)
 
 
 def test_the_hdr_of_an_iso_comes_from_bdinfo(tmp_path):

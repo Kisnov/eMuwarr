@@ -25,7 +25,7 @@ LABEL org.opencontainers.image.source="https://github.com/Kisnov/eMuwarr"
 # needed for it.
 # mesa-vulkan-drivers: Vulkan por CPU para el libplacebo de ffmpeg, con el que Uploadrr saca las capturas de
 # un Dolby Vision perfil 5.
-# libbluray-bin: bd_list_titles, con el que la app lee los idiomas de un ISO de Blu-ray (MediaInfo no ve sus pistas).
+# libbluray-bin: bd_list_titles, which reads the languages of a Blu-ray ISO for the app (MediaInfo cannot see them).
 # upgrade: los arreglos de seguridad de Debian que la imagen base de Python aún no trae.
 # APT_UPGRADE_DATE cambia cada día: sin él, la caché de buildx reutiliza esta capa y el upgrade no vuelve a correr.
 ARG APT_UPGRADE_DATE=unknown
@@ -51,14 +51,14 @@ RUN set -eu; \
     rm /tmp/mkbrr.tar.gz; \
     mkbrr version
 
-# go-bdinfo: el informe BDInfo de un Blu-ray completo (carpeta BDMV o ISO), que Uploadrr manda al tracker.
-# Igual que mkbrr: al subir GO_BDINFO_VERSION hay que cambiar los dos sha256 (checksums.txt de la release).
+# go-bdinfo: the BDInfo report of a full Blu-ray (BDMV folder or ISO) that Uploadrr sends to the tracker.
+# Pinned like mkbrr: bumping GO_BDINFO_VERSION means updating both sha256 (checksums.txt of the release).
 ARG GO_BDINFO_VERSION=0.4.2
 RUN set -eu; \
     case "${TARGETARCH:-amd64}" in \
       amd64) sum=8794988af6e154bc34ceccd8c327e4eb2b6386e10f248a20e21e190d472fe9b1 ;; \
       arm64) sum=f9f791534b48ad6c507bef3284be8a8395edc2f7193ac18f7bcde2a5e22467dd ;; \
-      *) echo "go-bdinfo no tiene binario para ${TARGETARCH}" >&2; exit 1 ;; \
+      *) echo "go-bdinfo has no binary for ${TARGETARCH}" >&2; exit 1 ;; \
     esac; \
     python3 -c "import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], '/tmp/bdinfo.tar.gz')" \
       "https://github.com/autobrr/go-bdinfo/releases/download/v${GO_BDINFO_VERSION}/bdinfo_${GO_BDINFO_VERSION}_linux_${TARGETARCH:-amd64}.tar.gz"; \

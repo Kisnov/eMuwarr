@@ -67,7 +67,7 @@ def test_un_dvd_sigue_siendo_sd(modulo):
     assert modulo._source_from_quality("SDTV") is None
 
 
-def test_un_br_disk_de_radarr_es_un_full_bluray():
+def test_radarr_br_disk_is_full_bluray():
     assert radarr._source_from_quality("BR-DISK") == "Full BluRay"
 
 

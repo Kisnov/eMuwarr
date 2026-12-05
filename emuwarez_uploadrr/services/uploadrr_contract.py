@@ -151,19 +151,18 @@ def motivo_sin_tipo(tracker: str, release_format) -> Optional[str]:
     return f"{destino.nombre} no tiene el tipo «{release_format}»: esta copia no se puede subir ahí"
 
 
-# Lo único que Uploadrr sube como vídeo (src/videoprocessor.py::get_video): con otro formato acaba sin vídeo que subir.
+# Lo único que Uploadrr sube (src/videoprocessor.py::get_video): con otro formato acaba sin vídeo que subir.
 EXTENSIONES_SUBIBLES = (".mkv", ".mp4", ".ts")
-# Y la imagen de un Blu-ray, que sube como disco completo (videoprocessor._get_disc), pero solo suelta: en la carpeta de
-# un pack no la busca.
-IMAGEN_DE_DISCO = ".iso"
+# A Blu-ray image, which Uploadrr uploads as a full disc on its own (videoprocessor._get_disc), never inside a pack.
+DISC_IMAGE = ".iso"
 
 
-def motivo_formato_no_subible(ruta: str | None, *, en_pack: bool = False) -> Optional[str]:
+def motivo_formato_no_subible(ruta: str | None, *, in_pack: bool = False) -> Optional[str]:
     """Por qué no se sube este fichero por su formato; None si es MKV, MP4, TS o, fuera de un pack, un ISO."""
     ext = os.path.splitext(ruta or "")[1].lower()
-    if ext in EXTENSIONES_SUBIBLES or (ext == IMAGEN_DE_DISCO and not en_pack):
+    if ext in EXTENSIONES_SUBIBLES or (ext == DISC_IMAGE and not in_pack):
         return None
-    if ext == IMAGEN_DE_DISCO:
+    if ext == DISC_IMAGE:
         return "Es un ISO: una imagen de disco se sube sola, no dentro de un pack."
     return (f"Es un {ext.lstrip('.').upper() or 'archivo sin extensión'}: Uploadrr solo sube MKV, MP4 y TS. "
             "Conviértelo a MKV antes de subirlo.")

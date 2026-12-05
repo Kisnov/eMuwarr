@@ -1,0 +1,70 @@
+"""A full Blu-ray ISO: its languages come from libbluray, and the queue doesn't ask MediaInfo for tracks it can't see."""
+import subprocess
+
+import pytest
+
+from emuwarez_uploadrr.services import media_info_service, upload_execution, upload_queue
+
+
+def _check(monkeypatch, tmp_path, name):
+    media_file = tmp_path / name
+    media_file.write_bytes(b"x")
+    read = []
+    monkeypatch.setattr(media_info_service, "mediainfo_available", lambda: True)
+    monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda p: read.append(p) or None)
+    monkeypatch.setattr(upload_execution, "append_upload_log", lambda *a, **k: None)
+    monkeypatch.setattr(upload_queue, "_fuera_de_raices", lambda *a: False)
+    monkeypatch.setattr(upload_queue, "_check_generic_upload_preconditions", lambda *a, **k: True)
+    failures = []
+    monkeypatch.setattr(upload_queue, "_fail", lambda job_id, reason: failures.append(reason))
+    t = upload_queue._Trabajo(job_id=1, conn=None, job={}, item={"path": str(media_file)}, item_id=1, is_season=False,
+                              overrides=None, season_overrides={})
+    return upload_queue._paso_comprobar(t), read, failures
+
+
+def test_an_iso_skips_mediainfo(monkeypatch, tmp_path):
+    assert _check(monkeypatch, tmp_path, "Peli.iso") == (True, [], [])
+
+
+def test_an_mkv_mediainfo_cant_read_still_fails(monkeypatch, tmp_path):
+    ok, read, failures = _check(monkeypatch, tmp_path, "Peli.mkv")
+    assert not ok and read == [str(tmp_path / "Peli.mkv")]
+    assert failures == ["MediaInfo no pudo leer el fichero (posible corrupción)."]
+
+
+# `bd_list_titles -l` output (libbluray, src/examples/list_titles.c); the main title counts from 1.
+TITLES = (
+    "Main title: 2\n"
+    "index:   1 duration: 00:01:30 chapters:   1 angles:  1 clips:   1 (playlist: 00001.mpls) V:1 A:1  PG:0  IG:0  SV:0 SA:0\n"
+    "\tAUD: eng \n"
+    "index:   2 duration: 01:52:15 chapters:  16 angles:  1 clips:   1 (playlist: 00800.mpls) V:1 A:3  PG:2  IG:0  SV:0 SA:0\n"
+    "\tAUD: spa eng spa \n"
+    "\tPG : spa eng \n"
+    "index:  12 duration: 01:52:15 chapters:  16 angles:  1 clips:   1 (playlist: 00801.mpls) V:1 A:1  PG:0  IG:0  SV:0 SA:0\n"
+    "\tAUD: fre \n"
+)
+
+
+def test_an_iso_s_languages_come_from_its_main_title():
+    assert media_info_service.main_title_languages(TITLES) == {
+        "video_codec": None, "audio_codec": None, "audio_languages": "ESP / ENG", "subtitle_languages": "ESP / ENG"}
+    no_subtitles = TITLES.replace("Main title: 2", "Main title: 1")
+    assert media_info_service.main_title_languages(no_subtitles)["subtitle_languages"] is None
+    assert media_info_service.main_title_languages("bd_open(/x.iso) failed\n") is None
+
+
+def test_an_iso_is_read_with_bd_list_titles_not_mediainfo(monkeypatch, tmp_path):
+    iso = tmp_path / "Peli.iso"
+    iso.write_bytes(b"x")
+    calls = []
+
+    def run(args, **_kwargs):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0, TITLES, "")
+
+    monkeypatch.setattr(media_info_service, "mediainfo_available", lambda: True)
+    monkeypatch.setattr(media_info_service.subprocess, "run", run)
+    monkeypatch.setattr(media_info_service.media_probe, "run_mediainfo_json", lambda p: pytest.fail("MediaInfo"))
+
+    assert media_info_service.read_media_info_summary(str(iso))["audio_languages"] == "ESP / ENG"
+    assert calls == [["bd_list_titles", "-l", str(iso)]]

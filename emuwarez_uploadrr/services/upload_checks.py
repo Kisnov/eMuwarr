@@ -263,7 +263,7 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         from .uploadrr_contract import motivo_formato_no_subible
         no_subibles = [f"Capítulo {ep.get('episode_number') or ep.get('episode_id')}: {motivo}"
                        for ep in plan.get("episodes", [])
-                       if (motivo := motivo_formato_no_subible(ep.get("source_path") or ep.get("raw_source_path"), en_pack=True))]
+                       if (motivo := motivo_formato_no_subible(ep.get("source_path") or ep.get("raw_source_path"), in_pack=True))]
         if not add("formato", "El formato de los capítulos se puede subir",
                    "Hay capítulos en un formato que no se sube", not no_subibles, " ".join(no_subibles)):
             return done()

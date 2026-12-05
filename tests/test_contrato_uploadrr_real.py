@@ -19,7 +19,7 @@ import pytest
 
 from emuwarez_uploadrr.services.uploadrr_contract import (
     EXTENSIONES_SUBIBLES,
-    IMAGEN_DE_DISCO,
+    DISC_IMAGE,
     _UPLOADRR_RES_CHOICES,
     _UPLOADRR_TYPES,
     build_uploadrr_emu_command,
@@ -281,6 +281,6 @@ def test_la_app_solo_deja_subir_los_formatos_que_sube_uploadrr():
         fuente = (CARPETA_UPLOADRR / "src" / fichero).read_text(encoding="utf-8")
         suyas = ast.literal_eval("{" + re.search(patron, fuente).group(1) + "}")
         assert suyas == set(EXTENSIONES_SUBIBLES), fichero
-    # Y un ISO suelto lo sube como disco.
-    assert f'iso.suffix.lower() == "{IMAGEN_DE_DISCO}"' in (CARPETA_UPLOADRR / "src" / "videoprocessor.py").read_text(
+    # And a single ISO is uploaded as a disc.
+    assert f'iso.suffix.lower() == "{DISC_IMAGE}"' in (CARPETA_UPLOADRR / "src" / "videoprocessor.py").read_text(
         encoding="utf-8")

@@ -461,7 +461,7 @@ def test_un_pack_con_un_capitulo_en_otro_formato_no_se_sube(db_conn, tmp_path, m
     assert formato["message"].startswith("Capítulo 2: Es un AVI: Uploadrr solo sube MKV, MP4 y TS.")
 
 
-def test_un_iso_no_se_sube_dentro_de_un_pack(db_conn, tmp_path, monkeypatch):
+def test_an_iso_is_not_uploaded_inside_a_pack(db_conn, tmp_path, monkeypatch):
     from emuwarez_uploadrr.services import season_pack
     caps = [tmp_path / "S01E01.mkv", tmp_path / "S01E02.iso"]
     for cap in caps:

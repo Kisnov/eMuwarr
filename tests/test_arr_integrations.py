@@ -200,7 +200,7 @@ def test_movie_available():
 
 
 @pytest.mark.parametrize("calidad", ["BR-DISK", "DVD"])
-def test_un_iso_de_radarr_es_un_full_bluray(calidad):
+def test_a_radarr_iso_is_full_bluray(calidad):
     movie = {"id": 1, "title": "Dune", "year": 2021, "tmdbId": 438631,
              "movieFile": {"id": 10, "path": "/movies/Dune/Dune.iso", "quality": {"quality": {"name": calidad}}}}
     assert radarr.movie_to_library_item(movie, instance_id=1, instance_name="Radarr").source == "Full BluRay"

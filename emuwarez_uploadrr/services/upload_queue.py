@@ -1132,7 +1132,7 @@ def _check_season_integrity(job_id: int, season_id: int, conn) -> bool:
         if _fuera_de_raices(ep_path, conn):
             _fail(job_id, f"El archivo del {label} está fuera de los allowed_roots configurados: {ep_path}")
             return False
-        if motivo := motivo_formato_no_subible(ep_path, en_pack=True):
+        if motivo := motivo_formato_no_subible(ep_path, in_pack=True):
             _fail(job_id, f"Capítulo {ep.get('episode_number')}: {motivo}")
             return False
         if mediainfo_available():
@@ -1563,7 +1563,7 @@ def _paso_comprobar(t: _Trabajo) -> bool:
     from .mkv_remux import check_mkvmerge_available, read_tracks_json
     from .media_info_service import mediainfo_available, read_media_info_summary
     from .path_mapping import resolve_local_path, ruta_de_lectura
-    from .uploadrr_contract import IMAGEN_DE_DISCO, motivo_formato_no_subible
+    from .uploadrr_contract import DISC_IMAGE, motivo_formato_no_subible
 
     job_id, conn = t.job_id, t.conn
     append_upload_log(job_id, "info", "Comprobando integridad del archivo…", stream="system", conn=conn)
@@ -1583,8 +1583,8 @@ def _paso_comprobar(t: _Trabajo) -> bool:
         if motivo := motivo_formato_no_subible(local_path):
             _fail(job_id, motivo)
             return False
-        # MediaInfo no ve las pistas de un ISO de Blu-ray: lo lee BDInfo al subirlo, y si no puede, la subida lo dice.
-        if mediainfo_available() and not local_path.lower().endswith(IMAGEN_DE_DISCO):
+        # MediaInfo can't see a Blu-ray ISO's tracks: BDInfo reads them at upload time and says so if it can't.
+        if mediainfo_available() and not local_path.lower().endswith(DISC_IMAGE):
             info = read_media_info_summary(local_path)
             if not info:
                 _fail(job_id, "MediaInfo no pudo leer el fichero (posible corrupción).")
