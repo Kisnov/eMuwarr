@@ -199,6 +199,13 @@ def test_movie_available():
     assert item.tmdb_id == "438631"
 
 
+@pytest.mark.parametrize("calidad", ["BR-DISK", "DVD"])
+def test_a_radarr_iso_is_full_bluray(calidad):
+    movie = {"id": 1, "title": "Dune", "year": 2021, "tmdbId": 438631,
+             "movieFile": {"id": 10, "path": "/movies/Dune/Dune.iso", "quality": {"quality": {"name": calidad}}}}
+    assert radarr.movie_to_library_item(movie, instance_id=1, instance_name="Radarr").source == "Full BluRay"
+
+
 def test_movie_missing():
     movie = {"id": 2, "title": "Unknown", "year": 2022, "tmdbId": None}
     item = radarr.movie_to_library_item(movie, instance_id=1, instance_name="Radarr")

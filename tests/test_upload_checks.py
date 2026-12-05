@@ -231,6 +231,17 @@ def test_latin_only_audio_without_castilian_subtitles_is_blocked(db_conn, tmp_pa
     assert _spanish_check(db_conn, iid)["status"] == "fail"
 
 
+def test_an_iso_without_stored_languages_reads_its_main_title(db_conn, tmp_path, monkeypatch):
+    """Radarr can't see an ISO's tracks: the check reads them with libbluray and keeps them in memory."""
+    from emuwarez_uploadrr.services import media_info_service
+    monkeypatch.setattr(media_info_service, "read_media_info_summary",
+                        lambda p: {"audio_languages": "ESP / ENG", "subtitle_languages": None})
+    f = tmp_path / "peli.iso"; f.write_bytes(b"x")
+    iid = _movie_with_path(db_conn, str(f), audio_languages=None, subtitle_languages=None, source="Full BluRay")
+    assert _spanish_check(db_conn, iid)["status"] == "ok"
+    assert db_conn.execute("SELECT audio_languages FROM library_items WHERE id = ?", (iid,)).fetchone()[0] is None
+
+
 def test_unknown_languages_block_instead_of_passing(db_conn, tmp_path):
     """"We never read this file" is not evidence that it meets the rule."""
     f = tmp_path / "peli.mkv"; f.write_bytes(b"x")
@@ -430,7 +441,7 @@ def test_un_pack_toma_el_tipo_de_su_plan(db_conn, tmp_path, monkeypatch, plan_so
     assert vistos == [(ajustes or {}).get("source")]  # el Source elegido llega al plan, del que sale el `-t`
 
 
-@pytest.mark.parametrize("nombre, estado", [("movie.avi", "fail"), ("movie.iso", "fail"), ("movie.m2ts", "fail"),
+@pytest.mark.parametrize("nombre, estado", [("movie.avi", "fail"), ("movie.iso", "ok"), ("movie.m2ts", "fail"),
                                             ("movie.mkv", "ok"), ("movie.mp4", "ok"), ("movie.ts", "ok")])
 def test_solo_se_sube_lo_que_sube_uploadrr(db_conn, tmp_path, nombre, estado):
     f = tmp_path / nombre
@@ -438,9 +449,7 @@ def test_solo_se_sube_lo_que_sube_uploadrr(db_conn, tmp_path, nombre, estado):
     r = uc.run_upload_checks(db_conn, _movie_with_path(db_conn, str(f)), scope="content")
     formato = next(c for c in r["checks"] if c["id"] == "formato")
     assert formato["status"] == estado and r["ready"] is (estado == "ok")
-    if nombre == "movie.iso":
-        assert formato["message"] == "Es un ISO: las imágenes de disco todavía no se pueden subir desde aquí."
-    elif estado == "fail":
+    if estado == "fail":
         assert formato["message"].startswith(f"Es un {f.suffix[1:].upper()}: Uploadrr solo sube MKV, MP4 y TS.")
 
 
@@ -461,6 +470,24 @@ def test_un_pack_con_un_capitulo_en_otro_formato_no_se_sube(db_conn, tmp_path, m
     formato = next(c for c in r["checks"] if c["id"] == "formato")
     assert formato["status"] == "fail" and r["ready"] is False
     assert formato["message"].startswith("Capítulo 2: Es un AVI: Uploadrr solo sube MKV, MP4 y TS.")
+
+
+def test_an_iso_is_not_uploaded_inside_a_pack(db_conn, tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services import season_pack
+    caps = [tmp_path / "S01E01.mkv", tmp_path / "S01E02.iso"]
+    for cap in caps:
+        cap.write_bytes(b"x")
+    monkeypatch.setattr(season_pack, "build_season_pack_plan", lambda item_id, **kw: {
+        "status": "valid", "errors": [], "pack_folder": str(tmp_path), "source": "WEB-DL",
+        "episodes": [{"source_path": str(c), "episode_number": n} for n, c in enumerate(caps, 1)]})
+    db_conn.execute("""INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status,
+                       season_number, updated_at)
+                       VALUES ('season', 'Serie - Temporada 1', 'Disponible', '', 'N/A', 1, CURRENT_TIMESTAMP)""")
+    db_conn.commit()
+    iid = db_conn.execute("SELECT id FROM library_items ORDER BY id DESC LIMIT 1").fetchone()["id"]
+    formato = next(c for c in uc.run_upload_checks(db_conn, iid, scope="content")["checks"] if c["id"] == "formato")
+    assert formato["status"] == "fail"
+    assert formato["message"] == "Capítulo 2: Es un ISO: una imagen de disco se sube sola, no dentro de un pack."
 
 
 def test_un_enlace_simbolico_en_la_carpeta_de_subidas_avisa_sin_bloquear(db_conn, tmp_path, monkeypatch):

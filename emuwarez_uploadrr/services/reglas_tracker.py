@@ -229,10 +229,13 @@ def motivo_audio_sin_idioma(posiciones: list[int]) -> str:
 
 def aviso_no_mkv(ruta: str | None) -> Optional[str]:
     """El aviso de una pista sin idioma en un fichero que no es MKV, que no bloquea: la app solo etiqueta pistas de un
-    MKV. None en un MKV o en un ISO (que no se sube: uploadrr_contract.motivo_formato_no_subible)."""
+    MKV. None en un MKV."""
     ext = os.path.splitext(ruta or "")[1].lower()
-    if ext in (".mkv", ".iso"):
+    if ext == ".mkv":
         return None
+    if ext == ".iso":
+        return i18n.t("Es una imagen de disco: la app no puede ponerles idioma a sus pistas. Comprueba en el BDInfo de la "
+                      "subida que todas lo tienen.")
     return i18n.t("Es un {format}: la mayoría de trackers piden MKV. Conviértelo a MKV (mkvmerge lo hace sin "
                   "recodificar) y podrás ponerles el idioma a las pistas en el asistente.",
                   format=ext.lstrip(".").upper() or i18n.t("archivo sin extensión"))
@@ -353,7 +356,8 @@ def reglas_para_subir(conn: sqlite3.Connection, item: dict, tracker_id: str, *, 
         return reglas_del_pack(item, tracker_id, conn, idiomas=idiomas)
     if motivo := motivo_del_tracker(obtener(tracker_id), _como_sale(item, propuesta)):
         return Reglas(False, motivo, None)
-    item = con_idiomas_elegidos(item, overrides=overrides, idiomas=idiomas)
+    from .media_info_service import with_iso_languages
+    item = con_idiomas_elegidos(with_iso_languages(item), overrides=overrides, idiomas=idiomas)
     reglas = reglas_de(tracker_id, item, anime=obtener(tracker_id).id != EMU.id and es_anime(conn, item))
     sin_tipo = _motivo_sin_tipo(conn, item, tracker_id) if reglas.permitido else None
     return Reglas(False, sin_tipo, None) if sin_tipo else reglas

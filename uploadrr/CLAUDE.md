@@ -107,6 +107,9 @@ Only the trackers the app uploads to live here: EMU and the `Unit3dConTabla` cla
   tracker's own origin and takes a limiter slot before each request. It is a byte-identical copy of the app's
   `integrations/cliente_unit3d.py`: change both together. Its `User-Agent` is `emuwarr/<EMUWARR_VERSION>`; the app sets
   that variable when it launches this (without it, `emuwarr/uploadrr`).
+- A full Blu-ray (a folder with `BDMV`, or an `.iso`) gets its BDInfo report from go-bdinfo (`bdinfo` on `PATH`, pinned in
+  the app image): `bdinfo <disc> --main -o tmp/<uuid>/BDINFO.txt`, the main playlist only. It is sent as `bdinfo` with
+  `mediainfo` empty. An ISO has no MediaInfo; its screenshots come from `ffmpeg -i bluray:<iso>`.
 - The `.torrent` is hashed with mkbrr when it is on `PATH` (the app image installs a pinned one), torf otherwise.
   The mkbrr result must list exactly the files torf would pick, or it is rebuilt with torf. When mkbrr warns of
   an incomplete season pack, `print` writes `Incomplete season pack: season N, missing episodes A, B`.

@@ -196,19 +196,20 @@ def test_otros_contenedores_avisan_como_un_mp4(db_conn, tmp_path, nombre):
     assert _check(uc.run_upload_checks(db_conn, iid, scope="content"), "idioma_audio")["status"] == "skip"
 
 
-def test_un_iso_sin_idioma_no_avisa_del_idioma_pero_no_se_sube(db_conn, tmp_path):
+def test_un_iso_sin_idioma_avisa_sin_bloquear(db_conn, tmp_path):
     iid = _pelicula(db_conn, tmp_path, "spa/und")
     _con_ruta(db_conn, tmp_path, iid, "movie.iso")
     r = uc.run_upload_checks(db_conn, iid, scope="content")
-    assert "idioma_audio" not in {c["id"] for c in r["checks"]}
-    assert r["ready"] is False and _check(r, "formato")["status"] == "fail"
+    idioma = _check(r, "idioma_audio")
+    assert idioma["status"] == "skip" and "imagen de disco" in idioma["message"]
+    assert _check(r, "formato")["status"] == "ok"
 
 
 def test_el_aviso_del_nombre_depende_del_contenedor():
     from emuwarez_uploadrr.services.nomenclature import aviso_pistas_sin_idioma
     assert aviso_pistas_sin_idioma([2], "/m/a.mkv").endswith("que sin él no se puede subir.")
     assert "Conviértelo a MKV" in aviso_pistas_sin_idioma([2], "/m/a.mp4")
-    assert aviso_pistas_sin_idioma([2], "/m/a.iso").endswith("no la incluye.")
+    assert "Es una imagen de disco" in aviso_pistas_sin_idioma([2], "/m/a.iso")
 
 
 def test_un_pack_en_mp4_avisa_sin_bloquear(tmp_path, monkeypatch):
@@ -221,7 +222,7 @@ def test_un_pack_en_mp4_avisa_sin_bloquear(tmp_path, monkeypatch):
     entradas.append({"episode": {"episode_number": 4, "path": "/s/e04.mp4"}})
     # Una línea por aviso, con todos sus capítulos.
     assert season_pack._avisos_no_mkv(entradas) == [
-        "Capítulo(s) 2, 4: " + emu_format_aviso("/s/e02.mp4")]
+        "Capítulo(s) 2, 4: " + emu_format_aviso("/s/e02.mp4"), "Capítulo(s) 3: " + emu_format_aviso("/s/e03.iso")]
     # Y el selector del pack solo ofrece pistas de un MKV.
     assert [p["capitulos"] for p in season_pack._pistas_sin_idioma_del_pack(entradas, None)] == [[1]]
 

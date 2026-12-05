@@ -61,7 +61,9 @@ def test_the_format_reasons_in_english():
     from emuwarez_uploadrr.services.uploadrr_contract import motivo_formato_no_subible
     assert motivo_formato_no_subible("/data/film.avi") == (
         "It is a AVI: Uploadrr only uploads MKV, MP4 and TS. Convert it to MKV before uploading it.")
-    assert motivo_formato_no_subible("/data/film.iso") == "It is an ISO: disc images cannot be uploaded from here yet."
+    assert motivo_formato_no_subible("/data/film.iso") is None
+    assert motivo_formato_no_subible("/data/film.iso", in_pack=True) == (
+        "It is an ISO: a disc image is uploaded on its own, not inside a pack.")
 
 
 def test_the_tracker_rules_in_english():

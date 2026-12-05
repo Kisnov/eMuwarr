@@ -381,6 +381,18 @@ def test_upload_sends_the_form_fields_of_a_movie(tracker, emu, upload_meta, sign
     assert files["torrent"] == signed_torrent
 
 
+def test_a_full_disc_sends_its_bdinfo_without_the_title_line(tracker, emu, upload_meta, signed_torrent, tmp_path):
+    tracker.routes[("POST", UPLOAD)] = lambda q: (200, {"success": True, "data": download_url(tracker)})
+    serve_download(tracker, signed_torrent)
+    (tmp_path / "tmp" / "u" / "BD_SUMMARY_00.txt").write_text("Title: Prueba\nDisc Label: PRUEBA_BD\nPlaylist: 00800.MPLS")
+
+    assert run(emu.upload({**upload_meta, "type": "DISC", "bdinfo": {"video": [{}]}})) is True
+
+    (fields, _), = tracker.bodies
+    assert (fields["type_id"], fields["bdinfo"]) == ("1", "Disc Label: PRUEBA_BD\nPlaylist: 00800.MPLS")
+    assert not fields.get("mediainfo")
+
+
 def test_upload_sends_season_and_episode_of_an_episode(tracker, emu, upload_meta, signed_torrent):
     tracker.routes[("POST", UPLOAD)] = lambda q: (200, {"success": True, "data": download_url(tracker)})
     serve_download(tracker, signed_torrent)

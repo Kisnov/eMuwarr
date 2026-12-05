@@ -12,7 +12,9 @@ Radarr/Sonarr-sourced mediaInfo from Phase 6A instead of failing the whole
 from __future__ import annotations
 
 import logging
+import re
 import shutil
+import subprocess
 import threading
 from collections import OrderedDict
 from pathlib import Path
@@ -118,6 +120,8 @@ def read_media_info_summary(path: str) -> Optional[dict]:
     Never raises."""
     from .path_mapping import resolve_local_path
     path = resolve_local_path(path)
+    if path and path.lower().endswith(".iso") and Path(path).is_file():
+        return _iso_languages(Path(path))  # libbluray, not MediaInfo
     if not path or not mediainfo_available():
         return None
     try:
@@ -158,6 +162,52 @@ def read_media_info_summary(path: str) -> Optional[dict]:
     except Exception:
         logger.warning("MediaInfo falló para %s", path, exc_info=True)
         return None
+
+
+def _iso_languages(path: Path) -> Optional[dict]:
+    """The languages of a Blu-ray ISO's main title, which MediaInfo can't see. `bd_list_titles -l` (libbluray) reads its
+    playlists, not the whole disc as BDInfo does; the codecs are left to the upload's BDInfo."""
+    try:
+        proc = subprocess.run(["bd_list_titles", "-l", str(path)], text=True, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, timeout=media_probe.MEDIAINFO_TIMEOUT_S)
+    except (OSError, subprocess.TimeoutExpired):
+        logger.warning("bd_list_titles falló para %s", path, exc_info=True)
+        return None
+    languages = main_title_languages(proc.stdout)
+    if languages is None:
+        logger.warning("bd_list_titles no encuentra el título principal de %s: %s", path, proc.stderr.strip())
+    return languages
+
+
+def with_iso_languages(item: dict) -> dict:
+    """`item` with its ISO's main-title languages when the library has none (Radarr can't read an ISO's tracks), in
+    memory only: the upload checks and the enqueue rules see the same languages."""
+    path = item.get("path") or ""  # read_media_info_summary applies the path mapping
+    if not path.lower().endswith(".iso") or item.get("audio_languages"):
+        return item
+    read = read_media_info_summary(path) or {}
+    return {**item, **{k: read[k] for k in ("audio_languages", "subtitle_languages") if read.get(k)}}
+
+
+def main_title_languages(output: str) -> Optional[dict]:
+    """audio_languages and subtitle_languages of the main title in `bd_list_titles -l` output: "Main title: N", one
+    "index: N ..." line per title and, under it, tab-indented "AUD: spa eng" and "PG : spa", one "%3.3s " field per
+    track (blank when it has no language: UND). None without a main title."""
+    main = re.search(r"^Main title: (\d+)$", output, re.M)
+    if not main:
+        return None
+    block = re.search(rf"^index:\s+{main.group(1)} .*?(?=^index:|\Z)", output, re.M | re.S)
+    if not block:
+        return None
+
+    def languages(label: str) -> Optional[str]:
+        line = re.search(rf"^\t{label}: (.*)$", block.group(0), re.M)
+        fields = line.group(1) if line else ""
+        codes = [emu_format.resolve_language(fields[i:i + 4].strip()) for i in range(0, len(fields), 4)]
+        return " / ".join(dict.fromkeys(codes)) or None
+
+    return {"video_codec": None, "audio_codec": None,
+            "audio_languages": languages("AUD"), "subtitle_languages": languages("PG ")}
 
 
 def read_resolution(path: str) -> Optional[str]:

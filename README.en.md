@@ -37,8 +37,9 @@ Spanish interface.
 4. **Uploads** with [Uploadrr](uploadrr/), which ships inside the image: screenshots, torrent, upload to each chosen
    tracker and adding it to qBittorrent, with live progress.
 
-MKV, MP4 and TS files can be uploaded. Disc images (ISO) can't yet: the format check says so before preparing
-anything.
+MKV, MP4 and TS files can be uploaded, and full Blu-rays as an ISO: the upload carries its BDInfo report and the
+screenshots come from the disc itself. A Blu-ray folder (`BDMV`) can't yet, nor an ISO inside a pack: the format check
+says so before preparing anything.
 
 **Without Radarr or Sonarr:** in Instances, add a **manual folder** (for example `/data/torrents/manual`) and put the
 videos there. When it scans the folder, the app reads each file name for the title, year, season and episode, source
