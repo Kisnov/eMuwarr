@@ -110,3 +110,5 @@ def test_la_calidad_remux_de_sonarr_y_radarr_en_el_nombre_es_bdremux():
 def test_el_nombre_del_fichero_manda_sobre_las_carpetas():
     assert _detect_source_by_name(Path("Remux/Peli.2020.1080p.WEB-DL-GRP.mkv")) == "WEB-DL"
     assert _detect_source_by_name(Path("Remux/Peli.2020.1080p-GRP.mkv")) == "BDRemux"
+    assert _detect_source_by_name(Path("Show.WEB-DL/Season.HDTV/Episode.mkv")) == "HDTV"
+    assert _detect_source_by_name(Path("Show.HDTV/Season.WEB-DL/Episode.mkv")) == "WEB-DL"

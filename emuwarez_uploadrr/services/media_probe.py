@@ -96,8 +96,8 @@ def video_resolution_code(video: dict[str, Any], path: Optional[Path] = None) ->
 def _detect_source_by_name(path: Path) -> Optional[str]:
     """Source from the file/folder NAME only (most reliable). None if the name
     has no source keyword."""
-    # El fichero manda; las carpetas solo cuentan si su nombre no dice nada.
-    for text in (path.name, f"{path.parent.name} {path.parent.parent.name}"):
+    # The file name wins, then its folder, then the folder above.
+    for text in (path.name, path.parent.name, path.parent.parent.name):
         for pattern, value in SOURCE_PATTERNS:
             if pattern.search(text):
                 return value
