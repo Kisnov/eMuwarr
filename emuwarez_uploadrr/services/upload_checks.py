@@ -95,7 +95,8 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
                       tracker: str = POR_DEFECTO) -> dict:
     """`ajustes`: lo que el asistente editó a mano para el pack, con las claves de la cola (`source`, `tag`, `title`,
     `idiomas`), para que el plan y su `nombre` sean los que saldrán de verdad. El Proveedor va aparte, en
-    `provider_override`. De un fichero suelto solo cuenta `idiomas`: los elegidos en «Ver pistas», por posición.
+    `provider_override`. De un fichero suelto cuentan `idiomas` (los elegidos en «Ver pistas», por posición), `source` y
+    `tag` (los `campos` de un lote, aún sin guardar).
 
     `tracker`: el de la subida (services/trackers.py). Sus normas de idioma (services/reglas_tracker.py) deciden la
     comprobación «spanish» de un fichero y la de cada capítulo de un pack; eMuwarez, el de por defecto, las de siempre.
@@ -351,9 +352,15 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
 
         # 1c. Idiomas — las normas del tracker (services/reglas_tracker.py). eMuwarez: castellano en el audio o, si
         # no, en los subtítulos; sin MediaInfo leído no se puede confirmar y bloquea.
-        from .reglas_tracker import es_anime, reglas_de
+        from .reglas_tracker import Reglas, como_se_sube, es_anime, motivo_del_tracker, reglas_de
         from .trackers import EMU, obtener
         reglas = reglas_de(tracker, item, anime=tracker != EMU.id and es_anime(conn, item))
+        # Its group, series or resolution limits (banned group, films only, 1080 minimum) show up here too.
+        subida = como_se_sube(conn, item)
+        if (tag := (ajustes or {}).get("tag")) is not None:  # a batch's pending `campos`
+            subida = {**subida, "release_group": tag}
+        if reglas.permitido and (motivo := motivo_del_tracker(obtener(tracker), subida)):
+            reglas = Reglas(False, motivo, None)
         if tracker == EMU.id:
             etiquetas = ("Tiene castellano", "No tiene castellano")
         else:

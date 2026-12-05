@@ -1,35 +1,29 @@
-from typing import Any, Dict
+from typing import Any, Dict, Tuple
 
-from src.trackers.UNIT3D import Unit3d
+from src.trackers.unit3d_tabla import Unit3dConTabla
 from src.utils.console import console
 
 
-class RF(Unit3d):
+class RF(Unit3dConTabla):
+    """ReelFliX. Ids of data/trackers/RF.json, read from its upload form (docs/trackers-ids.md). Films only: the app
+    never queues a series for it (Tracker.movies_only). Uploadrr's own name goes up, with no `-mt`."""
+
     tracker = "RF"
     source_flag = "ReelFliX"
     domain = "https://reelflix.cc"
     allowed_imghosts = []
-    banned_groups = [""]  # 25-08-30 Confirmed with Slikk no BAN GROUP LIST (Retags are banned obv)
+    banned_groups = [""]  # No ban list (confirmed with the staff 2025-08-30); retags are banned
 
-    async def banned_content(self, meta: Dict[str, Any]) -> tuple[bool, bool]:
-        path = meta.get("uuid", "")
+    async def banned_content(self, meta: Dict[str, Any]) -> Tuple[bool, bool]:
+        """ReelFliX bans porn and erotica, as its old class did (series never get here: Tracker.movies_only)."""
         adult = meta.get("adult", False)
-        keywords = meta.get("keywords", "")
-        keyword_list = [k.strip() for k in keywords.lower().split(",")]
-        if meta["category"] != "MOVIE":
-            console.print("[bold red]Content not Supported: ReelFLiX only support Movies.")
-            return True, True
-        elif meta.get("xxx") or (
-            ("XXX" in path or any(keyword in keyword_list for keyword in ["porn", "hentai", "erotic", "animation", "sex"])) and adult
-        ):
+        keywords = [k.strip() for k in str(meta.get("keywords", "")).lower().split(",")]
+        porn = ("XXX" in str(meta.get("uuid", ""))
+                or any(k in keywords for k in ("porn", "hentai", "erotic", "animation", "sex")))
+        if meta.get("xxx") or (porn and adult):
             console.print("[bold red]ReelFlix strictly prohibits Porn/Hentai.")
             return True, True
-        elif adult:
+        if adult:
             console.print("[bold red]Flagged as adult content. ReelFlix bans all porn/erotica.")
             return True, False
         return False, False
-
-    async def get_type_id(self, meta: Dict[str, Any]) -> str:
-        type = meta["type"]
-        type_id = {"DISC": "43", "REMUX": "40", "WEBDL": "42", "WEBRIP": "45", "ENCODE": "41", "HDTV": "35"}.get(type, "0")
-        return type_id

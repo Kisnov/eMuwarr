@@ -147,7 +147,7 @@ def test_un_host_que_el_tracker_no_admite_rehace_las_capturas(db_conn, tmp_path,
 
 
 @pytest.mark.parametrize("url, admite", [
-    ("https://i.ibb.co/a.png", True), ("https://ibb.co/a", True), ("https://ibb/a", True),
+    ("https://i.ibb.co/a.png", True), ("https://ibb.co/a", True), ("https://ibb/a", False),
     ("https://ptpimg.me/a.png", False), ("https://notibb.co/a", False),
 ])
 def test_hosts_admitidos(url, admite):
