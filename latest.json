@@ -1,7 +1,7 @@
 {
-  "commit": "981902bfc26b8ce731b856b0d4a8d639da669a92",
-  "fecha": "2026-12-03 18:58 UTC",
-  "digest": "sha256:59d3d6fd0678d20201b64d136aab00555f77978851362857104a0b00f445ef59",
+  "commit": "08a079a2effc1936c89e7e4e4819fd7cca59f113",
+  "fecha": "2026-12-05 13:31 UTC",
+  "digest": "sha256:d28494ef90b1efd70566459b240ec94cabdd95c64956b1654f55ace8bd9f5b5c",
   "notas": "Correcciones y mejoras",
-  "version": "2.5.1"
+  "version": "2.6.0"
 }
