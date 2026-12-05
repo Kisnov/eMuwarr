@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+from ...i18n import t
 from .constants import CANDIDATES, certainty_label
 from .evidence import Evidence
 
@@ -117,25 +118,22 @@ def build_explanation(evidence: list[Evidence], result: ScoringResult) -> dict:
     comparative_reasons = top_contributors(evidence, winner_label, against=runner_label, n=2)
 
     if winner_reasons:
-        winner_text = (
-            f"{winner_label} obtiene la puntuación más alta porque " +
-            "; ".join(e.explanation.rstrip(".") for e in winner_reasons) + "."
-        )
+        winner_text = t("{winner} obtiene la puntuación más alta porque {reasons}.", winner=winner_label,
+                        reasons="; ".join(e.explanation.rstrip(".") for e in winner_reasons))
     else:
-        winner_text = (
-            f"{winner_label} queda primero por descarte: ningún candidato acumula evidencia fuerte, "
-            "y es el que menos contradicciones estructurales presenta."
+        winner_text = t(
+            "{winner} queda primero por descarte: ningún candidato acumula evidencia fuerte, "
+            "y es el que menos contradicciones estructurales presenta.", winner=winner_label,
         )
 
     if comparative_reasons:
-        vs_text = (
-            f"Supera a {runner_label} principalmente porque " +
-            "; ".join(e.explanation.rstrip(".") for e in comparative_reasons) + "."
-        )
+        vs_text = t("Supera a {runner_up} principalmente porque {reasons}.", runner_up=runner_label,
+                    reasons="; ".join(e.explanation.rstrip(".") for e in comparative_reasons))
     else:
-        vs_text = (
-            f"El margen sobre {runner_label} es pequeño ({result.margin_pp:.1f} puntos): "
-            "la evidencia disponible no distingue con claridad entre ambos."
+        vs_text = t(
+            "El margen sobre {runner_up} es pequeño ({margin} puntos): "
+            "la evidencia disponible no distingue con claridad entre ambos.",
+            runner_up=runner_label, margin=f"{result.margin_pp:.1f}",
         )
 
     return {"winner": winner_text, "winner_vs_runner_up": vs_text}
@@ -150,5 +148,6 @@ def find_contradictions(evidence: list[Evidence], result: ScoringResult) -> list
         eff = e.effective()
         best_other = max((c for c in CANDIDATES if c != winner), key=lambda c: eff.get(c, 0.0), default=None)
         if best_other and eff.get(best_other, 0.0) - eff.get(winner, 0.0) > 8.0:
-            out.append(f"{e.explanation} (favorece más a {best_other} que a {winner})")
+            out.append(t("{explanation} (favorece más a {other} que a {winner})",
+                         explanation=e.explanation, other=best_other, winner=winner))
     return out
