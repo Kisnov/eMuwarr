@@ -25,7 +25,8 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   in `i18n/en/<area>.ts`, keyed by the Spanish text; `i18n.test.tsx` fails on a missing or unused entry. Text the
   backend sends to the UI does the same with `t()` from `emuwarez_uploadrr/i18n/` (a fixed catalog marked with `N_()`,
   entries in `i18n/en/<area>.py`, checked by `tests/test_i18n.py`); it is translated when written, so stored text
-  keeps its language. Server log lines and the CLI stay Spanish. The README
+  keeps its language. Code that reads a message's text back (the batch brake's markers in `services/batches.py`,
+  `registro._marca_torrent_subido`) must match it in English too. Server log lines and the CLI stay Spanish. The README
   and user docs are Spanish-first, and PR titles stay Spanish: `scripts/notas_release.py` turns them into the release
   notes. Everything else is moving to English (decided
   2026-12-03): new code, identifiers, comments, commit messages, PR bodies and internal docs are written in English.

@@ -120,3 +120,31 @@ def test_restoring_a_backup_takes_its_language(isolated_db, tmp_path):
 
     assert restore_config_backup(copia, dry_run=False, apply=True, confirmation=RESTORE_CONFIRMATION)["ok"]
     assert language() == "en"
+
+
+def test_an_english_duplicate_still_stops_only_its_own_item():
+    from emuwarez_uploadrr.services.batches import failure_reason
+    from emuwarez_uploadrr.services.uploadrr_events import failure_message
+    set_language("en")
+    message = failure_message({"codigo": "duplicado"}, "N.O.B.S", "NOBS")
+    assert message == "There is already a matching torrent on N.O.B.S (Potential duplicate on NOBS)"
+    assert failure_reason(message) is None
+    assert failure_reason(failure_message({"codigo": "sin_respuesta"}, "N.O.B.S", "NOBS")) is not None
+
+
+def test_the_english_qbittorrent_line_still_marks_the_torrent_as_sent():
+    from emuwarez_uploadrr.services.upload_execution.comun import QBIT_AÑADIDO
+    from emuwarez_uploadrr.services.upload_execution.registro import _marca_torrent_subido
+    set_language("en")
+    assert _marca_torrent_subido("qBittorrent: torrent added successfully.")
+    assert not _marca_torrent_subido("qBittorrent: adding the torrent failed (wrong credentials).")
+    assert t(QBIT_AÑADIDO) == "qBittorrent: torrent added successfully."
+
+
+def test_the_upload_steps_in_english():
+    from emuwarez_uploadrr.services.upload_steps import steps_for_upload
+    set_language("en")
+    steps = steps_for_upload("completed", None, None, tracker="N.O.B.S")
+    assert [s["nombre"] for s in steps] == [
+        "Check and set the name", "Prepare the files", "Verify before uploading", "Upload with Uploadrr"]
+    assert [s["nombre"] for s in steps[-1]["subpasos"]] == ["Screenshots", "Torrent", "Upload to N.O.B.S"]

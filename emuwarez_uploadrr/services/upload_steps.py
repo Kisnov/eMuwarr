@@ -20,13 +20,15 @@ por paso (`Step done: screenshots`, `Step done: torrent`) y la ficha del torrent
 (`Torrent URL:`) cierra la subida al tracker. Es el contrato con Uploadrr:
 se cambia en los dos repositorios a la vez.
 
-No importa nada del paquete: lo usan la cola y la API.
+Del paquete solo importa i18n: lo usan la cola y la API.
 """
 from __future__ import annotations
 
 import json
 import re
 from typing import Optional
+
+from ..i18n import N_, t
 
 NOMENCLATURE = "nomenclatura"
 PREPARATION = "preparacion"
@@ -35,19 +37,19 @@ UPLOAD = "subida"
 
 # (clave, nombre que ve el usuario, fases del pipeline que cubre), en orden.
 STEPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
-    (NOMENCLATURE, "Comprobar y poner el nombre", ("nomenclature",)),
-    (PREPARATION, "Preparar los ficheros", ("remux",)),
-    (VERIFICATION, "Verificar antes de subir", ("verificacion_presubida", "preflight")),
-    (UPLOAD, "Subir con Uploadrr", ("config_staging", "running", "finalizing")),
+    (NOMENCLATURE, N_("Comprobar y poner el nombre"), ("nomenclature",)),
+    (PREPARATION, N_("Preparar los ficheros"), ("remux",)),
+    (VERIFICATION, N_("Verificar antes de subir"), ("verificacion_presubida", "preflight")),
+    (UPLOAD, N_("Subir con Uploadrr"), ("config_staging", "running", "finalizing")),
 )
 
 # Lo que Uploadrr va dando por hecho dentro del paso `subida`, en orden: (clave, nombre que ve el usuario).
 # `screenshots` y `torrent` los dice él con `Step done: <clave>`; `tracker` es su línea `Torrent URL:`. El nombre de
 # `tracker` es el de eMuwarez; el de una subida a otro tracker lo pone upload_substeps.
 SUBSTEPS: tuple[tuple[str, str], ...] = (
-    ("screenshots", "Capturas"),
-    ("torrent", "Torrent"),
-    ("tracker", "Subida a eMuwarez"),
+    ("screenshots", N_("Capturas")),
+    ("torrent", N_("Torrent")),
+    ("tracker", N_("Subida a eMuwarez")),
 )
 SUBSTEP_NAMES = dict(SUBSTEPS)
 # Los que un reintento puede reutilizar: el tracker no (volver a subir sería un duplicado).
@@ -101,7 +103,8 @@ def upload_substeps(status: Optional[str], raw: Optional[str], tracker: str = "e
     done_steps = [c for c, _n in SUBSTEPS] if status == "completed" else read_substeps(raw)
     if not done_steps:
         return []
-    return [{"clave": c, "nombre": f"Subida a {tracker}" if c == "tracker" else n, "hecho": c in done_steps}
+    return [{"clave": c, "nombre": t("Subida a {tracker}", tracker=tracker) if c == "tracker" else t(n),
+             "hecho": c in done_steps}
             for c, n in SUBSTEPS]
 
 
@@ -114,7 +117,7 @@ def substeps_it_would_reuse(status: Optional[str], stopped_stage: Optional[str],
     # Con la ficha ya en eMuwarez no se reanuda nada: reintentar chocaría con el duplicado.
     if "tracker" in done_steps:
         return []
-    return [SUBSTEP_NAMES[c] for c in REUSABLE_SUBSTEPS if c in done_steps]
+    return [t(SUBSTEP_NAMES[c]) for c in REUSABLE_SUBSTEPS if c in done_steps]
 
 
 def uploadrr_can_resume(status: Optional[str], stopped_stage: Optional[str], raw: Optional[str]) -> bool:
@@ -161,7 +164,7 @@ def steps_for_upload(status: Optional[str], stage: Optional[str], stopped_stage:
             state = current_state
         else:
             state = PENDING
-        step = {"clave": key, "nombre": name, "estado": state}
+        step = {"clave": key, "nombre": t(name), "estado": state}
         if key == UPLOAD:
             step["subpasos"] = upload_substeps(status, uploadrr_steps, tracker)
         steps.append(step)

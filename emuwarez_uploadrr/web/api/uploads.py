@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from fastapi.responses import PlainTextResponse
 
 from ...database import connect, db, init_db
+from ...i18n import t
 from ...services.library import content_display_title
 from ...services.upload_execution import (
     get_upload_job as exec_get_job,
@@ -209,7 +210,7 @@ def _job_to_detail(
                                tracker.nombre),
         reintento_reutiliza=substeps_it_would_reuse(j.get("status"), j.get("etapa_parada"), j.get("pasos_uploadrr_json")),
         reintento_desde=_reintento_desde(j),
-        reintento_desde_nombre=NAMES.get(_reintento_desde(j) or ""),
+        reintento_desde_nombre=t(NAMES[desde]) if (desde := _reintento_desde(j)) in NAMES else None,
         queue_position=queue_position,
         queue_total=queue_total,
         lote_id=j.get("lote_id"),

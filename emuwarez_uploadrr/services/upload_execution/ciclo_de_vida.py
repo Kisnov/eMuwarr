@@ -15,6 +15,7 @@ from .procesos import _PROCESOS, _PROCESOS_LOCK, _detener_proceso, _pid_es_de_es
 from .registro import append_upload_log
 from ..events import EVENT_UPLOAD_STATUS, publish
 from ..trackers import POR_DEFECTO
+from ...i18n import t
 from ...integrations.base import texto_de_error
 
 
@@ -40,7 +41,7 @@ def retry_upload_job(
                 "ok": False,
                 "action": "blocked",
                 "error": "not_found",
-                "message": f"Job {job_id} no encontrado.",
+                "message": t("Job {job_id} no encontrado.", job_id=job_id),
                 "job_id": job_id,
             }
 
@@ -50,10 +51,8 @@ def retry_upload_job(
                 "ok": False,
                 "action": "blocked",
                 "error": "invalid_status",
-                "message": (
-                    f"Solo se puede reintentar un job en estado failed/cancelled. "
-                    f"Estado actual: {status}"
-                ),
+                "message": t("Solo se puede reintentar un job en estado failed/cancelled. Estado actual: {status}",
+                             status=status),
                 "job_id": job_id,
             }
 
@@ -74,7 +73,7 @@ def retry_upload_job(
                 "original_status": status,
                 "retry_count_would_be": (original.get("retry_count") or 0) + 1,
                 "command_preview": cmd_preview,
-                "message": "Dry-run: no se ha creado ni ejecutado ningún job nuevo.",
+                "message": t("Dry-run: no se ha creado ni ejecutado ningún job nuevo."),
                 "error": None,
             }
 
@@ -85,7 +84,7 @@ def retry_upload_job(
                 "dry_run": False,
                 "error": "blocked",
                 "job_id": job_id,
-                "message": "Se requiere start=true para reintentar.",
+                "message": t("Se requiere start=true para reintentar."),
             }
 
         if confirmation != CONFIRMATION_TOKEN:
@@ -95,7 +94,7 @@ def retry_upload_job(
                 "dry_run": False,
                 "error": "confirmation_required",
                 "job_id": job_id,
-                "message": f'Se requiere confirmación exacta: "{CONFIRMATION_TOKEN}".',
+                "message": t('Se requiere confirmación exacta: "{token}".', token=CONFIRMATION_TOKEN),
             }
 
         if resultado_incierto(original) and not confirmar_incierta:
@@ -117,7 +116,7 @@ def retry_upload_job(
                 "dry_run": False,
                 "error": "blocked",
                 "job_id": job_id,
-                "message": f"Ya hay una subida en curso para este contenido (job {activa['id']}).",
+                "message": t("Ya hay una subida en curso para este contenido (job {job_id}).", job_id=activa["id"]),
             }
 
         # Sin huellas no se sabe si la biblioteca tiene aún el archivo con que se preparó, ni si la calidad es la suya.
@@ -126,7 +125,7 @@ def retry_upload_job(
                 "ok": False,
                 "action": "blocked",
                 "error": "sin_huellas",
-                "message": "No consta con qué archivo se preparó esta subida: vuelve a crearla.",
+                "message": t("No consta con qué archivo se preparó esta subida: vuelve a crearla."),
                 "dry_run": False,
                 "job_id": job_id,
             }
@@ -168,7 +167,7 @@ def retry_upload_job(
 
         append_upload_log(
             new_job_id, "info",
-            f"Retry del job {job_id} (intento {retry_count}).",
+            t("Retry del job {job_id} (intento {n}).", job_id=job_id, n=retry_count),
             stream="system",
         )
 
@@ -206,7 +205,7 @@ def _cancelar(job_id: int, conn=None) -> dict:
     try:
         job = get_upload_job(job_id, conn=conn)
         if not job:
-            return {"ok": False, "message": f"Job {job_id} no encontrado.", "job_id": job_id}
+            return {"ok": False, "message": t("Job {job_id} no encontrado.", job_id=job_id), "job_id": job_id}
 
         status = job.get("status", "")
 
@@ -222,8 +221,8 @@ def _cancelar(job_id: int, conn=None) -> dict:
                 return _cancelar(job_id, conn=conn)
             from ..upload_queue import retirar_de_la_cola
             retirar_de_la_cola(job_id)
-            append_upload_log(job_id, "info", "Subida cancelada mientras esperaba turno en la cola.", stream="system")
-            return {"ok": True, "message": "Subida cancelada.", "job_id": job_id}
+            append_upload_log(job_id, "info", t("Subida cancelada mientras esperaba turno en la cola."), stream="system")
+            return {"ok": True, "message": t("Subida cancelada."), "job_id": job_id}
 
         if status == "ready" and job.get("stage") == ETAPA_ESPERANDO_TURNO:
             # Arranque directo esperando plaza: aún no hay proceso. La escritura
@@ -234,9 +233,9 @@ def _cancelar(job_id: int, conn=None) -> dict:
                                    finished_at=_now(), conn=conn):
                 return _cancelar(job_id, conn=conn)
             _upload_concurrency_gate.retirar_si_espera(job_id)
-            append_upload_log(job_id, "info", "Subida cancelada mientras esperaba turno; no se lanza.",
+            append_upload_log(job_id, "info", t("Subida cancelada mientras esperaba turno; no se lanza."),
                               stream="system", conn=conn)
-            return {"ok": True, "message": "Subida cancelada.", "job_id": job_id}
+            return {"ok": True, "message": t("Subida cancelada."), "job_id": job_id}
 
         if status == "staging":
             # Nada que señalar (ni subproceso ni temporizador), solo se marca
@@ -244,8 +243,8 @@ def _cancelar(job_id: int, conn=None) -> dict:
             # Automático, retirado), pero una base anterior puede tener alguno
             # atascado ahí y tiene que poder cancelarse.
             _update_job_status(job_id, "cancelled", stage="cancelled", finished_at=_now())
-            append_upload_log(job_id, "info", "Subida automática cancelada mientras se preparaba.", stream="system")
-            return {"ok": True, "message": "Subida cancelada.", "job_id": job_id}
+            append_upload_log(job_id, "info", t("Subida automática cancelada mientras se preparaba."), stream="system")
+            return {"ok": True, "message": t("Subida cancelada."), "job_id": job_id}
 
         if status == "preparing":
             # Preparando: puede estar renombrando ficheros o remuxeando, y
@@ -260,27 +259,27 @@ def _cancelar(job_id: int, conn=None) -> dict:
             _update_job_status(job_id, "cancelled", stage="cancelled", finished_at=_now())
             append_upload_log(
                 job_id, "info",
-                "Cancelación solicitada durante la preparación. Si el proceso sigue vivo, "
-                "terminará el paso en curso y se detendrá; si ya no existe, el job queda "
-                "cancelado y se puede reintentar.",
+                t("Cancelación solicitada durante la preparación. Si el proceso sigue vivo, "
+                  "terminará el paso en curso y se detendrá; si ya no existe, el job queda "
+                  "cancelado y se puede reintentar."),
                 stream="system",
             )
             return {
                 "ok": True,
-                "message": "Subida cancelada. Se detendrá al terminar el paso en curso.",
+                "message": t("Subida cancelada. Se detendrá al terminar el paso en curso."),
                 "job_id": job_id,
             }
 
         if status != "running":
             return {
                 "ok": False,
-                "message": f"El job no está en ejecución (status={status}). No hay proceso que cancelar.",
+                "message": t("El job no está en ejecución (status={status}). No hay proceso que cancelar.", status=status),
                 "job_id": job_id,
             }
 
         nombre = tracker_del_trabajo(job).nombre
         if job.get("post_iniciado_at") and not job.get("torrent_subido"):
-            append_upload_log(job_id, "info", f"Se está enviando a {nombre}: se espera su respuesta antes de parar.",
+            append_upload_log(job_id, "info", t("Se está enviando a {name}: se espera su respuesta antes de parar.", name=nombre),
                               stream="system", conn=conn)
             job = _esperar_respuesta_del_tracker(job_id, conn)
             if job.get("status") != "running":
@@ -305,14 +304,14 @@ def _cancelar(job_id: int, conn=None) -> dict:
             if cancelled:
                 append_upload_log(
                     job_id, "info",
-                    f"SIGTERM enviado al grupo del proceso {proc.pid}.",
+                    t("SIGTERM enviado al grupo del proceso {pid}.", pid=proc.pid),
                     stream="system",
                     conn=conn,
                 )
         elif pid and not _pid_es_de_este_job(pid, job):
             append_upload_log(
                 job_id, "warning",
-                f"No se señala el PID {pid}: no se puede comprobar que siga siendo el Uploadrr de este job.",
+                t("No se señala el PID {pid}: no se puede comprobar que siga siendo el Uploadrr de este job.", pid=pid),
                 stream="system",
                 conn=conn,
             )
@@ -323,25 +322,24 @@ def _cancelar(job_id: int, conn=None) -> dict:
                 cancelled = True
                 append_upload_log(
                     job_id, "info",
-                    f"SIGTERM enviado al grupo del proceso {pid}.",
+                    t("SIGTERM enviado al grupo del proceso {pid}.", pid=pid),
                     stream="system",
                     conn=conn,
                 )
             except (ProcessLookupError, PermissionError) as exc:
                 append_upload_log(
                     job_id, "warning",
-                    f"No se pudo enviar SIGTERM al PID {pid}: {texto_de_error(exc)}",
+                    t("No se pudo enviar SIGTERM al PID {pid}: {error}", pid=pid, error=texto_de_error(exc)),
                     stream="system",
                     conn=conn,
                 )
 
-        append_upload_log(job_id, "info", "Job marcado como cancelado.", stream="system")
+        append_upload_log(job_id, "info", t("Job marcado como cancelado."), stream="system")
 
         return {
             "ok": True,
-            "message": "Job cancelado." + (
-                " Señal enviada al proceso." if cancelled else " El proceso puede no estar activo."
-            ),
+            "message": t("Job cancelado. Señal enviada al proceso.") if cancelled
+            else t("Job cancelado. El proceso puede no estar activo."),
             "job_id": job_id,
         }
     finally:
@@ -447,13 +445,13 @@ def delete_upload_job(job_id: int, confirmation: str | None = None, conn=None) -
     try:
         job = get_upload_job(job_id, conn=conn)
         if not job:
-            return {"ok": False, "error": "not_found", "message": f"Job {job_id} no encontrado.", "job_id": job_id}
+            return {"ok": False, "error": "not_found", "message": t("Job {job_id} no encontrado.", job_id=job_id), "job_id": job_id}
 
         if confirmation != DELETE_CONFIRMATION_TOKEN:
             return {
                 "ok": False,
                 "error": "confirmation_required",
-                "message": f"Confirmación requerida: {DELETE_CONFIRMATION_TOKEN}",
+                "message": t("Confirmación requerida: {token}", token=DELETE_CONFIRMATION_TOKEN),
                 "job_id": job_id,
             }
 
@@ -474,8 +472,8 @@ def delete_upload_job(job_id: int, confirmation: str | None = None, conn=None) -
             return {
                 "ok": False,
                 "error": "invalid_status",
-                "message": f"Solo se pueden borrar subidas terminadas: completadas, "
-                           f"canceladas o fallidas (status={estados}).",
+                "message": t("Solo se pueden borrar subidas terminadas: completadas, canceladas o fallidas "
+                             "(status={status}).", status=estados),
                 "job_id": job_id,
             }
         # Una cancelada cuyo hilo aún termina el paso en curso sigue escribiendo en su fila y en la carpeta de subidas.
@@ -486,7 +484,7 @@ def delete_upload_job(job_id: int, confirmation: str | None = None, conn=None) -
             return {
                 "ok": False,
                 "error": "invalid_status",
-                "message": "La subida cancelada aún está terminando el paso en curso; bórrala en un momento.",
+                "message": t("La subida cancelada aún está terminando el paso en curso; bórrala en un momento."),
                 "job_id": job_id,
             }
         # Un reenvío a qBittorrent en marcha escribe en su registro y en su fila.
@@ -497,7 +495,7 @@ def delete_upload_job(job_id: int, confirmation: str | None = None, conn=None) -
             return {
                 "ok": False,
                 "error": "reenvio_en_curso",
-                "message": "Se está reenviando a qBittorrent; espera a que termine para borrarla.",
+                "message": t("Se está reenviando a qBittorrent; espera a que termine para borrarla."),
                 "job_id": job_id,
             }
 
@@ -563,11 +561,12 @@ def delete_upload_job(job_id: int, confirmation: str | None = None, conn=None) -
         for borrada in chain:
             publish(EVENT_UPLOAD_STATUS, {"job_id": borrada})
 
-        mensaje = ("Subida eliminada." if len(chain) == 1
-                   else f"Subida eliminada, con sus {len(chain) - 1} reintento(s).")
+        mensaje = (t("Subida eliminada.") if len(chain) == 1
+                   else t("Subida eliminada, con sus {n} reintento(s).", n=len(chain) - 1))
         if conservadas:
-            mensaje += (f" Se conserva la subida #{conservadas[0]}, que llegó a su tracker." if len(conservadas) == 1
-                        else f" Se conservan {len(conservadas)} subidas que llegaron a su tracker.")
+            mensaje += (t(" Se conserva la subida #{job_id}, que llegó a su tracker.", job_id=conservadas[0])
+                        if len(conservadas) == 1
+                        else t(" Se conservan {n} subidas que llegaron a su tracker.", n=len(conservadas)))
         return {"ok": True, "message": mensaje, "job_id": job_id, "deleted_job_ids": chain,
                 "kept_job_ids": conservadas}
     finally:
