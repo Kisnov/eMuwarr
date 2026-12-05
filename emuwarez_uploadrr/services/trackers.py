@@ -20,7 +20,11 @@ class Tracker:
     prefijo_ajustes: str  # espacio de nombres de sus ajustes: `emu` → emu.api_key, emu.username…
     uploadrr: str         # su nombre en Uploadrr: `-tk`, TRACKERS.<uploadrr> y src/trackers/<uploadrr>.py
     hosts_imagen: tuple[str, ...] = ()  # los `allowed_imghosts` de su clase en Uploadrr; vacío: cualquiera
-    # Which language rules apply (services/reglas_tracker.py): EMU_RULES, SPANISH_RULES or ENGLISH_RULES.
+    # What it refuses besides the language (reglas_tracker.reglas_para_subir): release groups, series, low resolutions.
+    banned_groups: tuple[str, ...] = ()
+    movies_only: bool = False
+    min_resolution: int = 0  # lowest video height it takes (1080 → 1080p/1080i and up); 0: any
+    # Which language rules apply (services/reglas_tracker.py): EMU_RULES, SPANISH_RULES, ENGLISH_RULES or LATIN_RULES.
     language_rules: str = "spanish"
     accepts_catalan: bool = False  # Catalan (or Valencian) audio is enough, without Castilian
     latino_category: bool = False  # Latin American Spanish without Castilian goes to its own categories (`latino`)
@@ -34,7 +38,7 @@ class Tracker:
         return f"{self.prefijo_ajustes}.{nombre}"
 
 
-EMU_RULES, SPANISH_RULES, ENGLISH_RULES = "emu", "spanish", "english"
+EMU_RULES, SPANISH_RULES, ENGLISH_RULES, LATIN_RULES = "emu", "spanish", "english", "latin"
 NAMING_EMU, NAMING_UPLOADRR = "emu", "uploadrr"
 
 EMU = Tracker(id="emu", nombre="eMuwarez", url=EMU_BASE_URL, plataforma="unit3d", prefijo_ajustes="emu",
@@ -48,7 +52,50 @@ MNV = Tracker(id="mnv", nombre="Milnueve", url="https://tracker.milnueve.cc", pl
 TTR = Tracker(id="ttr", nombre="Torrenteros", url="https://torrenteros.org", plataforma="unit3d",
               prefijo_ajustes="ttr", uploadrr="TTR", accepts_vose=False)
 
-TRACKERS: dict[str, Tracker] = {t.id: t for t in (EMU, NOBS, MNV, TTR)}
+# English-speaking trackers: an English original with its English audio (ENGLISH_RULES), named by Uploadrr.
+# DarkPeers' banned groups (its pages/9). EVO (allowed for WEB-DL only) and HDT (automated remuxes) are left out: the
+# exceptions are not modelled.
+_DARK_BANNED = (
+    "ARCADE", "aXXo", "BANDOLEROS", "BlackTV", "BONE", "BRrip", "CM8", "CrEwSaDe", "CTFOH", "dAV1nci", "DNL",
+    "eranger2", "FaNGDiNG0", "FGT", "FiSTER", "flower", "GalaxyTV", "Goki", "H4XO", "HD2DVD", "HDTime",
+    "HorribleSubs", "iHYTECH", "ION10", "iPlanet", "KiNGDOM", "LAMA", "MeGusta", "mHD", "mSD", "NaNi", "NhaNc3",
+    "nHD", "nikt0", "nSD", "OFT", "PiTBULL", "PRODJi", "PSA", "RARBG", "Rifftrax", "ROCKETRACCOON", "RTBYTES",
+    "SANTi", "SARTRE", "SasukeducK", "SEEDSTER", "ShAaNiG", "SHOWTiME", "Sicario", "STUTTERSHIT", "Subsplease",
+    "SyncUp", "TAoE", "TGALAXY", "TGx", "TORRENTGALAXY", "ToVaR", "Trix", "TSP", "TSPxL", "TWA", "TWASERiES",
+    "ViSION", "VXT", "WAF", "WKS", "X0r", "XDMovies", "YIFY", "YTS",
+)
+DARK = Tracker(id="dark", nombre="DarkPeers", url="https://darkpeers.org", plataforma="unit3d", prefijo_ajustes="dark",
+               uploadrr="DARK", language_rules=ENGLISH_RULES, naming=NAMING_UPLOADRR, banned_groups=_DARK_BANNED)
+# OnlyEncodes+'s banned groups for every type, as Uploadrr's class listed them (2025-08-29); EVO, banned only for some
+# types, is left out. No WEBRip or HDTV type, and its guide forbids Imgur, Postimg and PixHost.
+_OE_BANNED = (
+    "0neshot", "3LT0N", "4K4U", "4yEo", "$andra", "[Oj]", "AFG", "AkihitoSubs", "Alcaide_Kira", "AniHLS",
+    "Anime Time", "AnimeRG", "AniURL", "AOC", "AR", "AROMA", "ASW", "aXXo", "BakedFish", "BiTOR", "BRrip", "bonkai",
+    "Cleo", "CM8", "C4K", "CrEwSaDe", "core", "d3g", "DDR", "DE3PM", "DeadFish", "DeeJayAhmed", "DNL", "ELiTE",
+    "EMBER", "eSc", "EZTV", "FaNGDiNG0", "FGT", "fenix", "FUM", "FRDS", "FROZEN", "GalaxyTV", "GalaxyRG",
+    "GalaxyRG265", "GERMini", "Grym", "GrymLegacy", "HAiKU", "HD2DVD", "HDTime", "Hi10", "HiQVE", "ION10", "iPlanet",
+    "INFINITY", "JacobSwaggedUp", "JIVE", "Judas", "KiNGDOM", "LAMA", "Leffe", "LiGaS", "LOAD", "LycanHD", "MeGusta",
+    "MezRips", "mHD", "Mr.Deadpool", "mSD", "NemDiggers", "neoHEVC", "NeXus", "NhaNc3", "nHD", "nikt0", "nSD",
+    "NOIVTC", "pahe.in", "PlaySD", "playXD", "PRODJi", "ProRes", "project-gxs", "PSA", "QaS", "Ranger", "RAPiDCOWS",
+    "RARBG", "Raze", "RCDiVX", "RDN", "Reaktor", "REsuRRecTioN", "RMTeam", "ROBOTS", "rubix", "SANTi", "SHUTTERSHIT",
+    "SM737", "SpaceFish", "SPASM", "SSA", "TBS", "Telly", "Tenrai-Sensei", "TERMiNAL", "TGx", "TM", "topaz", "ToVaR",
+    "TSP", "TSPxL", "UnKn0wn", "URANiME", "UTR", "VipapkSudios", "ViSION", "WAF", "Wardevil", "x0r", "xRed", "XS",
+    "YAWNTiC", "YAWNiX", "YakuboEncodes", "YIFY", "YTS", "YuiSubs", "ZKBL", "ZmN", "ZMNT",
+)
+OE = Tracker(id="oe", nombre="OnlyEncodes+", url="https://onlyencodes.cc", plataforma="unit3d", prefijo_ajustes="oe",
+             uploadrr="OE", language_rules=ENGLISH_RULES, naming=NAMING_UPLOADRR,
+             hosts_imagen=("imgbox", "fastpic", "imgbb", "lensdump", "ptscreens", "onlyimage", "imghost"),
+             banned_groups=_OE_BANNED)
+RF = Tracker(id="rf", nombre="ReelFliX", url="https://reelflix.cc", plataforma="unit3d", prefijo_ajustes="rf",
+             uploadrr="RF", language_rules=ENGLISH_RULES, naming=NAMING_UPLOADRR, movies_only=True)
+IHD = Tracker(id="ihd", nombre="InfinityHD", url="https://infinityhd.net", plataforma="unit3d", prefijo_ajustes="ihd",
+              uploadrr="IHD", language_rules=ENGLISH_RULES, naming=NAMING_UPLOADRR, min_resolution=1080)
+
+# Lat-Team: Latino-speaking, the original audio plus the Latino dub (LATIN_RULES).
+LT = Tracker(id="lt", nombre="Lat-Team", url="https://lat-team.com", plataforma="unit3d", prefijo_ajustes="lt",
+             uploadrr="LT", language_rules=LATIN_RULES, naming=NAMING_UPLOADRR, banned_groups=("EVO", "BTM", "ZAX"))
+
+TRACKERS: dict[str, Tracker] = {t.id: t for t in (EMU, NOBS, MNV, TTR, LT, DARK, OE, RF, IHD)}
 
 # El de las filas de antes de que hubiera varios, y el de toda llamada que aún no dice cuál.
 POR_DEFECTO = EMU.id
@@ -90,5 +137,5 @@ def motivo_para_no_subir(conn, tracker_id: str) -> str | None:
     return None
 
 
-__all__ = ["Tracker", "EMU_RULES", "SPANISH_RULES", "ENGLISH_RULES", "NAMING_EMU", "NAMING_UPLOADRR", "EMU", "NOBS", "MNV", "TTR", "TRACKERS", "POR_DEFECTO", "obtener", "tiene_clave", "para_subir",
+__all__ = ["Tracker", "EMU_RULES", "SPANISH_RULES", "ENGLISH_RULES", "LATIN_RULES", "NAMING_EMU", "NAMING_UPLOADRR", "EMU", "NOBS", "MNV", "TTR", "LT", "DARK", "OE", "RF", "IHD", "TRACKERS", "POR_DEFECTO", "obtener", "tiene_clave", "para_subir",
            "motivo_para_no_subir"]
