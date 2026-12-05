@@ -88,7 +88,7 @@ def _iniciar_sesion(base: str, sesion: Any, username: str, password: str, timeou
             # qBittorrent 5.x answers 401 both for wrong credentials and for a
             # rejected Host header (which happens when the port in the URL is
             # not the port the WebUI itself listens on, e.g. a Docker port map).
-            return {"ok": False, "error": t(BAD_LOGIN_ERROR)}
+            return {"ok": False, "error": t(BAD_LOGIN_ERROR), "credenciales": True}
         if exc.status == 403:
             return {"ok": False, "error": t("qBittorrent rechazó la petición (403). ¿WebUI/host bien?")}
         return {"ok": False, "error": t("HTTP {status} desde qBittorrent", status=exc.status)}
@@ -104,7 +104,7 @@ def _iniciar_sesion(base: str, sesion: Any, username: str, password: str, timeou
     if body == "Ok." or _has_session_cookie(cookie) or resp.status_code == 204:
         return {"ok": True}
     if body == "Fails.":
-        return {"ok": False, "error": t(BAD_LOGIN_ERROR)}
+        return {"ok": False, "error": t(BAD_LOGIN_ERROR), "credenciales": True}
     return {"ok": False, "error": t("Respuesta inesperada de qBittorrent: {cuerpo}",
                                     cuerpo=body[:60] or t("(vacía)"))}
 
@@ -151,7 +151,7 @@ def qbit_listar_torrents(url: str, port: str | int | None, username: str, passwo
     with http_cliente.sesion() as sesion:
         login = _iniciar_sesion(base, sesion, username, password, timeout)
         if not login["ok"]:
-            credenciales = login["error"] == t(BAD_LOGIN_ERROR)
+            credenciales = bool(login.get("credenciales"))
             raise ErrorQbit(t("Usuario o contraseña de qBittorrent incorrectos") if credenciales
                             else t("No se pudo conectar con qBittorrent"), credenciales=credenciales)
         try:

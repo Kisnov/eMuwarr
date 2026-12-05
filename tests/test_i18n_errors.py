@@ -48,8 +48,9 @@ def test_qbittorrent_wrong_credentials_in_english(english, http_falso):
 
     http_falso.responde(respuesta(200, cuerpo="Fails."))
     r = qb.qbit_test_connection("http://qbit", "8080", "admin", "bad")
-    assert r == {"ok": False, "error": "Wrong qBittorrent username or password, or the port in the URL is not the "
-                                       "port its WebUI listens on"}
+    assert r == {"ok": False, "credenciales": True,
+                 "error": "Wrong qBittorrent username or password, or the port in the URL is not the "
+                          "port its WebUI listens on"}
 
     # The wrong-credentials check compares the text it just built, so it holds in English too.
     http_falso.responde(respuesta(200, cuerpo="Fails."))
@@ -122,6 +123,15 @@ def test_login_and_setup_errors_in_english(client, auth_headers):
     resp = client.post("/api/setup/admin", json={"username": "other", "password": "TestPass1!secret"})
     assert (resp.status_code, resp.json()["detail"]) == (
         409, "An administrator already exists. Log in to continue the setup.")
+
+    # The form validators run before the handlers and speak English too.
+    resp = client.post("/api/auth/change-credentials", json={"current_password": "x", "new_password": "weak"},
+                       headers=auth_headers)
+    assert resp.status_code == 422
+    assert "The password must be at least 12 characters long" in resp.text
+    resp = client.post("/api/setup/instances", json={"type": "x", "name": "n", "url": "http://r", "api_key": "k"},
+                       headers=auth_headers)
+    assert "The type must be 'radarr' or 'sonarr'" in resp.text
 
     resp = client.post("/api/setup/complete", headers=auth_headers)
     assert (resp.status_code, resp.json()["detail"]) == (400, "Pending steps: emu, tmdb")

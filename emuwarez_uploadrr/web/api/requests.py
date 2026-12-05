@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from emuwarez_uploadrr.i18n import t
 from ..dependencies import require_auth
 from ..runtime import _db_path
 from emuwarez_uploadrr.services.compatibility import usuario_en
@@ -180,11 +181,11 @@ def sync_requests(
             ok=False,
             status="throttled",
             wait_seconds=wait,
-            message=f"Peticiones actualizadas recientemente. Disponible en {mins}m {secs}s.",
+            message=t("Peticiones actualizadas recientemente. Disponible en {mins}m {secs}s.", mins=mins, secs=secs),
         )
     if result.get("status") == "busy":
         return RequestSyncResponse(ok=False, status="busy", message=str(result["message"]))
-    return RequestSyncResponse(ok=True, status="started", message="Sincronizando las peticiones…")
+    return RequestSyncResponse(ok=True, status="started", message=t("Sincronizando las peticiones…"))
 
 
 @router.get("/{request_id}", response_model=RequestDetailResponse)
@@ -197,7 +198,7 @@ def get_request_detail(
         my_username = usuarios_de_ajustes(conn)
         data = _svc_detail(conn, request_id)
     if not data:
-        raise HTTPException(status_code=404, detail="Petición no encontrada")
+        raise HTTPException(status_code=404, detail=t("Petición no encontrada"))
     match_data = data.pop("match", None)
     return RequestDetailResponse(**_row_to_item(data, my_username).model_dump(), match=_match_dict_to_response(match_data))
 
@@ -213,7 +214,7 @@ def rematch_request(
         match_single_request(conn, request_id)
         data = _svc_detail(conn, request_id)
     if not data:
-        raise HTTPException(status_code=404, detail="Petición no encontrada")
+        raise HTTPException(status_code=404, detail=t("Petición no encontrada"))
     match_data = data.pop("match", None)
     return RequestDetailResponse(**_row_to_item(data, my_username).model_dump(), match=_match_dict_to_response(match_data))
 
@@ -227,5 +228,5 @@ def mark_reviewed(
     with _get_conn() as conn:
         found = mark_request_reviewed(conn, request_id)
     if not found:
-        raise HTTPException(status_code=404, detail="Petición no encontrada")
-    return OkResponse(ok=True, message=f"Petición {request_id} marcada como revisada")
+        raise HTTPException(status_code=404, detail=t("Petición no encontrada"))
+    return OkResponse(ok=True, message=t("Petición {id} marcada como revisada", id=request_id))

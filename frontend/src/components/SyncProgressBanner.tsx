@@ -80,7 +80,7 @@ export function SyncProgressBanner() {
               label={t('Peticiones')}
               // Mientras baja las páginas, la página; después, lo que está haciendo (cruzar, preparar, pósters).
               detail={requestsProgress
-                ? (requestsProgress.phase.startsWith('Descargando') && requestsProgress.total_pages
+                ? (/^(Descargando|Downloading)/.test(requestsProgress.phase) &&requestsProgress.total_pages
                   ? t('pág. {page}/{total}', { page: requestsProgress.page, total: requestsProgress.total_pages }) : requestsProgress.phase)
                 : t('Sincronizando…')}
               percent={requestsProgress?.total_pages

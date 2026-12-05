@@ -138,4 +138,16 @@ errors: dict[str, str] = {
     "No hay ningún cambio que aplicar.": "There is no change to apply.",
     "La contraseña actual no es correcta.": "The current password is not correct.",
     "Ese nombre de usuario ya está en uso.": "That username is already in use.",
+    # web/schemas.py and web/security.py (form validators of setup and login)
+    "El nombre de usuario no puede estar vacío": "The username cannot be empty",
+    "El nombre de usuario debe tener al menos 3 caracteres": "The username must be at least 3 characters long",
+    "La contraseña debe tener al menos 12 caracteres": "The password must be at least 12 characters long",
+    "La contraseña debe contener al menos una letra minúscula": "The password must contain at least one lowercase letter",
+    "La contraseña debe contener al menos una letra mayúscula": "The password must contain at least one uppercase letter",
+    "La contraseña debe contener al menos un número": "The password must contain at least one digit",
+    "La contraseña debe contener al menos un símbolo": "The password must contain at least one symbol",
+    "El tipo debe ser 'radarr' o 'sonarr'": "The type must be 'radarr' or 'sonarr'",
+    "La URL no puede estar vacía": "The URL cannot be empty",
+    "La URL debe empezar por http:// o https:// e incluir un host válido":
+        "The URL must start with http:// or https:// and include a valid host",
 }

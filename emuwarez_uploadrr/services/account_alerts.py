@@ -10,6 +10,7 @@ import logging
 import sqlite3
 from typing import Any, Optional
 
+from ..i18n import t
 from .notification_center import emit
 from .profile_history import bytes_from_text
 
@@ -43,27 +44,29 @@ def notify_changes(conn: sqlite3.Connection, before: Optional[dict[str, Any]], n
         if hr_before is not None and hr_now is not None and hr_now > hr_before:
             new_values = hr_now - hr_before
             emit(conn, EVENT_HR,
-                 "Tienes un H&R nuevo en eMuwarez" if new_values == 1 else f"Tienes {new_values} H&R nuevos en eMuwarez",
-                 f"Ahora tienes {hr_now}. Mira en eMuwarez de qué torrent es y siémbralo hasta cumplir el tiempo "
-                 "mínimo.", level="warning")
+                 t("Tienes un H&R nuevo en eMuwarez") if new_values == 1
+                 else t("Tienes {n} H&R nuevos en eMuwarez", n=new_values),
+                 t("Ahora tienes {n}. Mira en eMuwarez de qué torrent es y siémbralo hasta cumplir el tiempo mínimo.",
+                   n=hr_now), level="warning")
 
         group_before, group_now = before.get("group"), now.get("group")
         if group_before and group_now and group_before != group_now:
-            emit(conn, EVENT_GROUP, "Tu grupo en eMuwarez ha cambiado", f"De {group_before} a {group_now}.")
+            emit(conn, EVENT_GROUP, t("Tu grupo en eMuwarez ha cambiado"),
+                 t("De {antes} a {ahora}.", antes=group_before, ahora=group_now))
 
         # El buffer de UNIT3D es lo que puedes bajar sin quedar por debajo del ratio mínimo del tracker.
         buffer_before, buffer_now = bytes_from_text(before.get("buffer")), bytes_from_text(now.get("buffer"))
         if buffer_before is not None and buffer_now is not None and buffer_before >= 0 > buffer_now:
-            emit(conn, EVENT_BUFFER, "Tu buffer en eMuwarez es negativo",
-                 f"Estás por debajo del ratio mínimo del tracker ({now.get('buffer')}). Sube o siembra antes de "
-                 "bajar nada más.", level="error")
+            emit(conn, EVENT_BUFFER, t("Tu buffer en eMuwarez es negativo"),
+                 t("Estás por debajo del ratio mínimo del tracker ({buffer}). Sube o siembra antes de bajar nada más.",
+                   buffer=now.get("buffer")), level="error")
 
         seeding_before, seeding_now = _int(before.get("seeding")), _int(now.get("seeding"))
         if seeding_before is not None and seeding_now is not None:
             drop = seeding_before - seeding_now
             if drop >= max(MIN_SEEDING_DROP, seeding_before * SEEDING_DROP):
-                emit(conn, EVENT_SEEDING, "Siembras menos torrents en eMuwarez",
-                     f"{seeding_now} ahora, {seeding_before} en la lectura anterior. ¿Se ha parado qBittorrent o ha "
-                     "perdido torrents?", level="warning")
+                emit(conn, EVENT_SEEDING, t("Siembras menos torrents en eMuwarez"),
+                     t("{ahora} ahora, {antes} en la lectura anterior. ¿Se ha parado qBittorrent o ha perdido "
+                       "torrents?", ahora=seeding_now, antes=seeding_before), level="warning")
     except Exception:
         logger.warning("No se pudieron comprobar los avisos de la cuenta", exc_info=True)
