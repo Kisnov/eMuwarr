@@ -22,7 +22,7 @@ import time
 from typing import Any, Optional
 
 from .. import __version__
-from ..i18n import t
+from ..i18n import language, t
 from ..integrations import http_cliente
 from ..integrations.base import texto_de_error
 
@@ -38,7 +38,7 @@ URL_MANIFIESTO = os.environ.get(
 _SEGUNDOS_CACHE = 3600
 _TIEMPO_ESPERA = 6
 
-_cache: dict[str, Any] = {"cuando": 0.0, "datos": None, "error": None}
+_cache: dict[str, Any] = {"cuando": 0.0, "datos": None, "error": None, "idioma": None}
 _candado = threading.Lock()
 
 
@@ -75,11 +75,12 @@ def _descargar_manifiesto() -> tuple[Optional[dict], Optional[str]]:
 def manifiesto(*, forzar: bool = False) -> tuple[Optional[dict], Optional[str]]:
     """El manifiesto publicado, cacheado una hora. (datos, error)."""
     with _candado:
-        fresco = (time.time() - _cache["cuando"]) < _SEGUNDOS_CACHE
+        # El error queda en el idioma en que se leyó: con otro idioma se vuelve a leer.
+        fresco = (time.time() - _cache["cuando"]) < _SEGUNDOS_CACHE and _cache["idioma"] == language()
         if not forzar and fresco and (_cache["datos"] or _cache["error"]):
             return _cache["datos"], _cache["error"]
         datos, error = _descargar_manifiesto()
-        _cache.update({"cuando": time.time(), "datos": datos, "error": error})
+        _cache.update({"cuando": time.time(), "datos": datos, "error": error, "idioma": language()})
         return datos, error
 
 

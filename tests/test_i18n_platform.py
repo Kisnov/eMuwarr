@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 
 import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
 
 from emuwarez_uploadrr.i18n import set_language
+from tests.http_falso import respuesta
 
 
 @pytest.fixture
@@ -46,7 +48,8 @@ def test_a_form_validation_message_in_english(english):
 
     with pytest.raises(ValidationError, match="The name cannot be empty"):
         AddInstanceRequest(type="radarr", name=" ", url="http://r", api_key="k")
-    with pytest.raises(ValidationError, match="The URL must start with http:// or https://"):
+    with pytest.raises(ValidationError, match=re.escape("The URL must start with http:// or https:// and include a "
+                                                         "valid host")):
         AddInstanceRequest(type="radarr", name="r", url="r", api_key="k")
     with pytest.raises(ValidationError, match="The join date must be YYYY-MM-DD"):
         ObjetivosCuenta(fecha_alta="2021-W01-1")
@@ -73,7 +76,19 @@ def test_the_version_check_in_english(english, monkeypatch):
 
     monkeypatch.delenv("APP_COMMIT", raising=False)
     monkeypatch.setattr(version_info, "manifiesto", lambda forzar=False: ({"commit": "abc"}, None))
-    assert version_info.estado_de_version()["motivo"].startswith("This build does not have its commit stamped")
+    assert version_info.estado_de_version()["motivo"] == (
+        "This build does not have its commit stamped, so there is nothing to compare against "
+        "(this happens when running from the source code instead of the image).")
+
+
+def test_a_cached_manifest_error_follows_the_language(monkeypatch, http_falso):
+    from emuwarez_uploadrr.services import version_info
+
+    monkeypatch.setitem(version_info._cache, "cuando", 0.0)
+    http_falso.responde(respuesta(404), respuesta(404))
+    assert version_info.manifiesto()[1] == "El manifiesto de versiones no existe todavía."
+    set_language("en")
+    assert version_info.manifiesto()[1] == "The version manifest does not exist yet."
 
 
 def test_an_unreadable_trackers_block_in_english(english):

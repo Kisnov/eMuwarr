@@ -55,7 +55,7 @@ def get_database_maintenance_status() -> dict:
             "fragmentation_pct": round(freelist / page_count * 100, 1) if page_count else 0,
         }
     except Exception as exc:
-        return {"ok": False, "error": error_inesperado(exc, t("No se pudo leer el estado de la base"))}
+        return {"ok": False, "error": error_inesperado(exc, N_("No se pudo leer el estado de la base"))}
 
 
 def run_database_integrity_check() -> dict:
@@ -76,7 +76,7 @@ def run_database_integrity_check() -> dict:
             "message": t("Integridad OK") if passed else t("Problemas encontrados: {results}", results=results),
         }
     except Exception as exc:
-        return {"ok": False, "error": error_inesperado(exc, t("No se pudo comprobar la integridad de la base"))}
+        return {"ok": False, "error": error_inesperado(exc, N_("No se pudo comprobar la integridad de la base"))}
 
 
 def run_database_vacuum(
@@ -128,7 +128,7 @@ def run_database_vacuum(
         busy = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0]
         conn.close()
     except Exception as exc:
-        return {"ok": False, "dry_run": False, "error": error_inesperado(exc, t("No se pudo compactar la base"))}
+        return {"ok": False, "dry_run": False, "error": error_inesperado(exc, N_("No se pudo compactar la base"))}
 
     after = _size_on_disk(db)
     saved = before - after
