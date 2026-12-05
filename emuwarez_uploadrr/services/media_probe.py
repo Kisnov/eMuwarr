@@ -96,6 +96,8 @@ def video_resolution_code(video: dict[str, Any], path: Optional[Path] = None) ->
 def _detect_source_by_name(path: Path) -> Optional[str]:
     """Source from the file/folder NAME only (most reliable). None if the name
     has no source keyword."""
+    if path.suffix.lower() == ".iso":  # a disc image is the whole disc, whatever its name says
+        return "Full BluRay"
     # The file name wins, then its folder, then the folder above.
     for text in (path.name, path.parent.name, path.parent.parent.name):
         for pattern, value in SOURCE_PATTERNS:

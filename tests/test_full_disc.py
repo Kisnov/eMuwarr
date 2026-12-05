@@ -68,3 +68,11 @@ def test_an_iso_is_read_with_bd_list_titles_not_mediainfo(monkeypatch, tmp_path)
 
     assert media_info_service.read_media_info_summary(str(iso))["audio_languages"] == "ESP / ENG"
     assert calls == [["bd_list_titles", "-l", str(iso)]]
+
+
+def test_an_iso_named_bluray_still_goes_as_a_full_disc():
+    from emuwarez_uploadrr.services.nomenclature import _infer_source_from_item
+    from emuwarez_uploadrr.services.uploadrr_contract import tipo_de_subida
+    iso = _infer_source_from_item({"path": "/movies/Dune.1080p.BluRay.iso", "source": "Full BluRay"})
+    assert (iso, tipo_de_subida(iso)) == ("Full BluRay", "disc")
+    assert _infer_source_from_item({"path": "/movies/Dune.1080p.BluRay.mkv"}) == "BluRay"
