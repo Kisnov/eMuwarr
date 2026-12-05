@@ -50,6 +50,22 @@ RUN set -eu; \
     rm /tmp/mkbrr.tar.gz; \
     mkbrr version
 
+# go-bdinfo: el informe BDInfo de un Blu-ray completo (carpeta BDMV o ISO), que Uploadrr manda al tracker.
+# Igual que mkbrr: al subir GO_BDINFO_VERSION hay que cambiar los dos sha256 (checksums.txt de la release).
+ARG GO_BDINFO_VERSION=0.4.2
+RUN set -eu; \
+    case "${TARGETARCH:-amd64}" in \
+      amd64) sum=8794988af6e154bc34ceccd8c327e4eb2b6386e10f248a20e21e190d472fe9b1 ;; \
+      arm64) sum=f9f791534b48ad6c507bef3284be8a8395edc2f7193ac18f7bcde2a5e22467dd ;; \
+      *) echo "go-bdinfo no tiene binario para ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    python3 -c "import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], '/tmp/bdinfo.tar.gz')" \
+      "https://github.com/autobrr/go-bdinfo/releases/download/v${GO_BDINFO_VERSION}/bdinfo_${GO_BDINFO_VERSION}_linux_${TARGETARCH:-amd64}.tar.gz"; \
+    echo "${sum}  /tmp/bdinfo.tar.gz" | sha256sum -c -; \
+    tar -xzf /tmp/bdinfo.tar.gz -C /usr/local/bin bdinfo; \
+    rm /tmp/bdinfo.tar.gz; \
+    bdinfo version
+
 WORKDIR /app
 
 # Dependencias web antes que el código: un cambio en emuwarez_uploadrr/ no las reinstala.
