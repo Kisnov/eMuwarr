@@ -13,6 +13,7 @@ import os
 from typing import Optional
 
 from ...database import connect
+from ...i18n import language
 from .constants import ENGINE_VERSION
 
 log = logging.getLogger("emuwarez.source_engine")
@@ -40,9 +41,11 @@ def get(path: str, *, conn=None) -> Optional[dict]:
         if not row:
             return None
         try:
-            return json.loads(row["result_json"])
+            result = json.loads(row["result_json"])
         except json.JSONDecodeError:
             return None
+        # The explanations are in the interface language: in another language the file is analysed again.
+        return result if result.pop("language", "es") == language() else None
     except Exception as exc:  # noqa: BLE001 — cache is best-effort, never fatal
         log.warning("source_engine cache read failed: %s", exc)
         return None
@@ -62,7 +65,7 @@ def put(path: str, result: dict, *, conn=None) -> None:
             """INSERT OR REPLACE INTO source_engine_cache
                (path, size_bytes, mtime, engine_version, result_json)
                VALUES (?, ?, ?, ?, ?)""",
-            (*key, ENGINE_VERSION, json.dumps(result, ensure_ascii=False)),
+            (*key, ENGINE_VERSION, json.dumps({**result, "language": language()}, ensure_ascii=False)),
         )
         c.commit()
     except Exception as exc:  # noqa: BLE001

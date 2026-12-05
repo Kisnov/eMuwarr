@@ -406,9 +406,9 @@ def _comprobar_capitulos(
             "WHERE s.parent_id = ? AND e.item_type = 'episode' LIMIT 1", (series_row_id,),
         ).fetchone()
         if esperados or guardados:
-            raise IntegrationError(f"Sonarr no ha devuelto los capítulos de la serie {nombre}")
+            raise IntegrationError(t("Sonarr no ha devuelto los capítulos de la serie {nombre}", nombre=nombre))
     if {e["episodeFileId"] for e in episodes if e.get("episodeFileId")} - files_by_id.keys():
-        raise IntegrationError(f"Sonarr no ha devuelto todos los archivos de la serie {nombre}")
+        raise IntegrationError(t("Sonarr no ha devuelto todos los archivos de la serie {nombre}", nombre=nombre))
 
 
 def _sync_one_series(
@@ -673,9 +673,10 @@ def sync_instance(
             on_progress(imported)
 
     def _vacio(que: str) -> IntegrationError:
-        return IntegrationError(
-            f"{instance.type.capitalize()} «{instance.name}» ha devuelto 0 {que} y su biblioteca ya tiene elementos: "
-            "no se borra nada. Si la has vaciado a propósito, quita la instancia.")
+        return IntegrationError(t(
+            "{tipo} «{nombre}» ha devuelto 0 {que} y su biblioteca ya tiene elementos: no se borra nada. Si la has "
+            "vaciado a propósito, quita la instancia.",
+            tipo=instance.type.capitalize(), nombre=instance.name, que=que))
 
     def _sin_cola(exc: Exception) -> None:
         # La cola no es un listado de lo que tienes: sin ella se sigue, y lo que se descarga conserva su estado.
@@ -694,7 +695,7 @@ def sync_instance(
         movies = list(radarr.get_movies(instance.url, instance.api_key))
         # [] solo es de fiar si la instancia aún no tiene nada: si no, borraría todo lo suyo.
         if not movies and tiene_filas:
-            raise _vacio("películas")
+            raise _vacio(t("películas"))
         ensure_anime_id_map(conn)
         if on_total:
             on_total(len(movies))  # total items to import from this instance
@@ -724,7 +725,7 @@ def sync_instance(
             _sin_cola(exc)
         series_list = list(sonarr.get_series(instance.url, instance.api_key))
         if not series_list and tiene_filas:
-            raise _vacio("series")
+            raise _vacio(t("series"))
         ensure_anime_id_map(conn)
         if on_total:
             # One row per series + one per season + all their episodes (from
@@ -778,8 +779,8 @@ def sync_instance(
         logger.info("Borrados %d elementos que %s «%s» ya no tiene", borrados, instance.type, instance.name)
     volver_a_cruzar_peticiones(conn, peticiones)
     if fallos:
-        raise SincronizacionParcial(
-            f"{len(fallos)} serie(s) sin sincronizar, siguen como estaban: " + "; ".join(fallos[:3]), imported, missing)
+        raise SincronizacionParcial(t("{n} serie(s) sin sincronizar, siguen como estaban: {fallos}",
+                                      n=len(fallos), fallos="; ".join(fallos[:3])), imported, missing)
     return imported, missing
 
 
@@ -957,7 +958,8 @@ def sync_all(conn: sqlite3.Connection, *, include_episodes: bool = False) -> dic
                 missing += miss
                 sincronizadas += 1
                 _set_lib_progress(imported=total, missing=missing)
-                details.append(f"{instance.type}:{instance.name}: {imported} importados, {miss} faltantes")
+                details.append(t("{instancia}: {imported} importados, {missing} faltantes",
+                                  instancia=f"{instance.type}:{instance.name}", imported=imported, missing=miss))
                 logger.info("Sincronizado %s «%s»: %d importados, %d faltantes",
                             instance.type, instance.name, imported, miss)
             except SincronizacionParcial as exc:

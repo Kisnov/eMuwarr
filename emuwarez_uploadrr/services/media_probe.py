@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from ..constants import SOURCE_PATTERNS
+from ..i18n import t
 from .emu_format import format_audio_codec, format_channels
 
 
@@ -32,9 +33,9 @@ def run_mediainfo_json(path: Path) -> dict[str, Any]:
             timeout=MEDIAINFO_TIMEOUT_S,
         )
     except subprocess.TimeoutExpired as exc:
-        raise RuntimeError(f"mediainfo no respondió en {MEDIAINFO_TIMEOUT_S} s") from exc
+        raise RuntimeError(t("mediainfo no respondió en {seconds} s", seconds=MEDIAINFO_TIMEOUT_S)) from exc
     if proc.returncode != 0:
-        raise RuntimeError(proc.stderr.strip() or "mediainfo falló")
+        raise RuntimeError(proc.stderr.strip() or t("mediainfo falló"))
     return json.loads(proc.stdout)
 
 

@@ -16,6 +16,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from ...i18n import t
+
 _REENCODE_LIBS = ("x264", "x265", "x266", "svt-av1", "aomenc", "rav1e", "libvpx")
 _CRF_RE = re.compile(r"\bcrf=([\d.]+)", re.I)
 _BITRATE_RE = re.compile(r"\bbitrate=(\d+)", re.I)
@@ -117,23 +119,23 @@ def analyze_transcode_signals(video: dict) -> TranscodeSignals:
         # genuine Netflix WEB-DL turned up reporting `rc=2pass` in its own
         # dump — so two-pass gets no special weight either now.
         video_transcode_p = 0.45 if settings else 0.35
-        notes.append(f"Encoder de mano detectado ({encoder or 'desconocido'})" +
-                      (f", CRF {crf}" if crf is not None else "") +
-                      (", two-pass" if two_pass else "") +
-                      ", por sí solo no distingue un WEB-DL genuino de un re-encode (varias "
-                      "plataformas de streaming usan x264/x265 internamente, con o sin two-pass)")
+        notes.append(t("Encoder de mano detectado ({encoder}){details}, por sí solo no distingue un WEB-DL genuino de "
+                       "un re-encode (varias plataformas de streaming usan x264/x265 internamente, con o sin two-pass)",
+                       encoder=encoder or t("desconocido"),
+                       details=(f", CRF {crf}" if crf is not None else "") + (", two-pass" if two_pass else "")))
         if fast_preset:
             # Unlike a bare fingerprint, this DOES distinguish — see the
             # dataclass field's own comment for the full rationale.
             video_transcode_p = 0.85
-            notes.append(
-                f"Perfil de codificación rápido/de bajo esfuerzo (ref={ref}, subme={subme}, "
+            notes.append(t(
+                "Perfil de codificación rápido/de bajo esfuerzo (ref={ref}, subme={subme}, "
                 "equivalente al preset 'veryfast' o más rápido de x264) — ninguna plataforma de "
-                "streaming ni disco original codifica así, es propio de un re-encode rápido de grupo/escena."
-            )
+                "streaming ni disco original codifica así, es propio de un re-encode rápido de grupo/escena.",
+                ref=ref, subme=subme,
+            ))
     else:
         video_transcode_p = 0.15
-        notes.append("Sin huella de encoder de mano en los metadatos (no concluyente por sí solo)")
+        notes.append(t("Sin huella de encoder de mano en los metadatos (no concluyente por sí solo)"))
 
     # Never fully confident either way — see module docstring.
     untouched_p = max(0.05, min(0.85, 1.0 - video_transcode_p))
@@ -143,7 +145,7 @@ def analyze_transcode_signals(video: dict) -> TranscodeSignals:
         # A resize with no encoder fingerprint at all is unusual for a normal
         # re-encode pipeline and mildly suggests a capture tool instead.
         screen_capture_p = 0.2
-        notes.append("Redimensionado sin huella de encoder, señal débil de captura")
+        notes.append(t("Redimensionado sin huella de encoder, señal débil de captura"))
 
     return TranscodeSignals(
         has_encoder_fingerprint=has_fingerprint,

@@ -1,0 +1,136 @@
+"""Library and Instances texts: syncing, manual folders, renaming in the uploads folder and the instance endpoints."""
+
+library: dict[str, str] = {
+    # services/instances.py (also the setup wizard's errors when adding an instance)
+    "Tipo de instancia inválido. Usa radarr, sonarr o carpeta.": "Invalid instance type. Use radarr, sonarr or carpeta.",
+    "Ya existe una instancia con el nombre '{name}'.": "An instance named '{name}' already exists.",
+    "No se pudo conectar con la instancia {tipo}: {error}": "Could not connect to the {tipo} instance: {error}",
+    "Guardado, pero la instancia no responde: no se ha podido comprobar que sea el mismo servidor. "
+    "Si apunta a otro, sincronizar mezclará elementos.":
+        "Saved, but the instance does not respond: it could not be checked that it is the same server. "
+        "If it points to another one, syncing will mix items.",
+    "Guardada, pero {error}": "Saved, but {error}",
+    "No se puede leer la carpeta": "Cannot read the folder",
+    "Tipo de instancia no soportado: {tipo}": "Unsupported instance type: {tipo}",
+    "Tipo desconocido: {tipo}": "Unknown type: {tipo}",
+    # services/library/carpeta.py (manual folders)
+    "La ruta de la carpeta debe ser absoluta (empieza por /)": "The folder path must be absolute (start with /)",
+    "La carpeta manual no puede ser la carpeta de subidas ({ruta})":
+        "The manual folder cannot be the uploads folder ({ruta})",
+    "No se puede leer {ruta}: {motivo}": "Cannot read {ruta}: {motivo}",
+    "No existe o no se puede leer la carpeta {ruta} dentro del contenedor":
+        "The folder {ruta} does not exist or cannot be read inside the container",
+    "no se puede escribir en ella, así que al preparar las pistas y el título no se editan en el original":
+        "cannot be written to, so preparing does not edit the tracks and the title in the original",
+    "está fuera de las rutas permitidas para subir (Ajustes)": "is outside the allowed upload paths (Settings)",
+    "La carpeta {avisos}": "The folder {avisos}",
+    "1 vídeo en la carpeta": "1 video in the folder",
+    "{n} vídeos en la carpeta": "{n} videos in the folder",
+    "No existe o no se puede leer la carpeta {ruta}": "The folder {ruta} does not exist or cannot be read",
+    "La carpeta «{nombre}» no tiene vídeos y su biblioteca ya tiene elementos: no se borra nada, por si el disco no "
+    "está montado. Si la has vaciado a propósito, quita la instancia.":
+        "The folder “{nombre}” has no videos and its library already has items: nothing is deleted, in case the disk "
+        "is not mounted. If you emptied it on purpose, remove the instance.",
+    "El elemento {item_id} no es de una carpeta manual": "Item {item_id} is not from a manual folder",
+    "Esta ficha es una película: elige una película de TMDb": "This entry is a movie: choose a movie from TMDb",
+    "Esta ficha es una serie: elige una serie de TMDb": "This entry is a series: choose a series from TMDb",
+    "El id de TMDb es un número": "The TMDb id is a number",
+    # services/library/sync.py
+    "Sonarr no ha devuelto los capítulos de la serie {nombre}": "Sonarr did not return the episodes of the series {nombre}",
+    "Sonarr no ha devuelto todos los archivos de la serie {nombre}":
+        "Sonarr did not return all the files of the series {nombre}",
+    "{tipo} «{nombre}» ha devuelto 0 {que} y su biblioteca ya tiene elementos: no se borra nada. Si la has vaciado a "
+    "propósito, quita la instancia.":
+        "{tipo} “{nombre}” returned 0 {que} and its library already has items: nothing is deleted. If you emptied it "
+        "on purpose, remove the instance.",
+    "películas": "movies",
+    "series": "series",
+    "{n} serie(s) sin sincronizar, siguen como estaban: {fallos}": "{n} series not synced, left as they were: {fallos}",
+    "{instancia}: {imported} importados, {missing} faltantes": "{instancia}: {imported} imported, {missing} missing",
+    # services/library/resync.py (the upload's log after renaming)
+    "No se encontró la película/serie asociada.": "The linked movie/series was not found.",
+    "El elemento no tiene instancia/ID externo de Radarr/Sonarr.": "The item has no Radarr/Sonarr instance/external ID.",
+    "Instancia no encontrada.": "Instance not found.",
+    "sincronización en marcha": "sync running",
+    "carpeta escaneada": "folder scanned",
+    "Hay una sincronización de biblioteca en marcha: la carpeta se relee en el próximo escaneo.":
+        "A library sync is running: the folder is read again on the next scan.",
+    "No se pudo volver a escanear la carpeta: {error}": "Could not scan the folder again: {error}",
+    "Carpeta escaneada de nuevo con el fichero preparado.": "Folder scanned again with the prepared file.",
+    "No se pudo localizar la instancia de Radarr/Sonarr: {motivo}": "Could not find the Radarr/Sonarr instance: {motivo}",
+    "Avisando a {service} para que actualice y escanee la ficha…": "Asking {service} to refresh and scan the entry…",
+    "{service} no devolvió un id de comando; no se puede esperar a que termine.":
+        "{service} did not return a command id; cannot wait for it to finish.",
+    "No se pudo consultar el estado del comando en {service}: {error}":
+        "Could not check the command status in {service}: {error}",
+    "{service} ha terminado de actualizar y escanear.": "{service} has finished refreshing and scanning.",
+    "{service} no pudo completar la actualización (estado: {status}).":
+        "{service} could not complete the refresh (status: {status}).",
+    "{service} no confirmó haber terminado a tiempo; se continúa de todas formas.":
+        "{service} did not confirm it finished in time; continuing anyway.",
+    "Sincronizando la ficha con los datos actualizados de {service}…":
+        "Syncing the entry with the updated data from {service}…",
+    "Ficha sincronizada correctamente.": "Entry synced successfully.",
+    "No se pudo sincronizar la ficha: {motivo}": "Could not sync the entry: {motivo}",
+    "No se pudo completar la actualización con Radarr/Sonarr tras el renombrado: {error}":
+        "Could not complete the Radarr/Sonarr refresh after the rename: {error}",
+    # services/instance_watch.py (the "watch instances" task)
+    "Desactivado en Configuración": "Disabled in Settings",
+    "1 instancia comprobada, {down} sin responder": "1 instance checked, {down} not responding",
+    "{n} instancias comprobadas, {down} sin responder": "{n} instances checked, {down} not responding",
+    "; sincronizada al volver: {nombres}": "; synced when it came back: {nombres}",
+    # services/filesystem_apply.py (renaming in the uploads folder)
+    "Los archivos de la biblioteca no se renombran: conservan el nombre de Radarr/Sonarr y el de eMuwarez lo lleva el "
+    "enlace de la carpeta de subidas.":
+        "Library files are not renamed: they keep the Radarr/Sonarr name, and the link in the uploads folder carries "
+        "the eMuwarez one.",
+    "source_path no proporcionado.": "source_path not provided.",
+    "El archivo origen no existe: {ruta}": "The source file does not exist: {ruta}",
+    "El archivo origen es un symlink. No se permite renombrar symlinks.":
+        "The source file is a symlink. Renaming symlinks is not allowed.",
+    "El origen no es un archivo regular: {ruta}": "The source is not a regular file: {ruta}",
+    "El archivo origen no parece un vídeo ({ext}). Continuando con precaución.":
+        "The source file does not look like a video ({ext}). Continuing with caution.",
+    "destination_path no proporcionado.": "destination_path not provided.",
+    "El destino debe estar en la misma carpeta que el origen.": "The destination must be in the same folder as the source.",
+    "El archivo ya tiene la nomenclatura correcta; no hay nada que renombrar.":
+        "The file already has the correct naming; there is nothing to rename.",
+    "El destino ya existe: {ruta}.": "The destination already exists: {ruta}.",
+    "La carpeta del origen no es escribible: {ruta}": "The source folder is not writable: {ruta}",
+    "Faltan las rutas de origen o destino.": "The source or destination path is missing.",
+    "El destino no puede contener '..': {ruta}": "The destination cannot contain '..': {ruta}",
+    "No se pudo resolver la ruta: {error}": "Could not resolve the path: {error}",
+    "El archivo ya tiene la nomenclatura correcta.": "The file already has the correct naming.",
+    "Plan bloqueado. Ver errors para más detalles.": "Plan blocked. See errors for details.",
+    "Dry-run: se renombraría '{origen}' → '{destino}'. No se ha escrito nada.":
+        "Dry run: '{origen}' would be renamed → '{destino}'. Nothing was written.",
+    "Renombrado bloqueado: {motivo}": "Rename blocked: {motivo}",
+    "Renombrado bloqueado: el destino ya existe.": "Rename blocked: the destination already exists.",
+    "Archivo renombrado correctamente: '{ruta}'.": "File renamed successfully: '{ruta}'.",
+    "Error de sistema: {error}": "System error: {error}",
+    "Falló el renombrado: {error}": "The rename failed: {error}",
+    # web/api/instances.py
+    "Instancia '{nombre}' ({tipo}) creada con ID {id}": "Instance '{nombre}' ({tipo}) created with ID {id}",
+    "Instancia no encontrada": "Instance not found",
+    "Hay una sincronización de biblioteca en marcha; borra la instancia cuando termine":
+        "A library sync is running; delete the instance when it finishes",
+    "Instancia '{nombre}' eliminada": "Instance '{nombre}' deleted",
+    "Sincronización de biblioteca no soportada para el tipo '{tipo}'.":
+        "Library sync is not supported for the type '{tipo}'.",
+    "Instancia '{nombre}' sincronizada con errores: {error}": "Instance '{nombre}' synced with errors: {error}",
+    "Error en sync: {error}": "Sync error: {error}",
+    "Carpeta '{nombre}' escaneada: {imported} vídeos, {pendientes} por identificar en TMDb":
+        "Folder '{nombre}' scanned: {imported} videos, {pendientes} to identify on TMDb",
+    "Instancia '{nombre}' sincronizada: {imported} elementos, {missing} no disponibles":
+        "Instance '{nombre}' synced: {imported} items, {missing} not available",
+    # web/api/library.py
+    "Sincronizadas {n} instancias: {imported} elementos, {missing} no disponibles":
+        "Synced {n} instance(s): {imported} items, {missing} not available",
+    "Hay una sincronización de biblioteca en marcha: confírmala cuando termine":
+        "A library sync is running: confirm it when it finishes",
+    "1 ficha confirmada": "1 entry confirmed",
+    "{n} fichas confirmadas": "{n} entries confirmed",
+    "Ficha de TMDb confirmada": "TMDb entry confirmed",
+    "Espera {s}s antes de volver a sincronizar con eMuwarez": "Wait {s}s before syncing with eMuwarez again",
+    "Item {item_id} no encontrado": "Item {item_id} not found",
+}
