@@ -96,6 +96,8 @@ def test_the_enqueue_rules_of_another_tracker_read_an_iso_s_languages_too(isolat
 
 
 def test_the_iso_languages_helper_maps_the_path_only_once(monkeypatch):
+    from emuwarez_uploadrr.services import path_mapping
+    monkeypatch.setattr(path_mapping, "resolve_local_path", lambda p, *a, **k: p.replace("/radarr/", "/media/"))
     seen = []
     monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda p: seen.append(p) or None)
     item = {"path": "/radarr/Peli.iso", "audio_languages": None}
