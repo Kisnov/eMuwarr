@@ -104,5 +104,5 @@ def test_the_new_request_notifications_in_english(db_conn, monkeypatch):
         ("New requests ready to upload", "There is a new request you can fill now: «Petición 2».")]
     _sincroniza(db_conn, monkeypatch, [_fila(1), _fila(2), _fila(3)])
     matches = [n for n in nc.list_notifications(db_conn, limit=50) if n["event_type"] == "request_match_found"]
-    assert {m["title"] for m in matches} == {"Compatible content"}
+    assert {m["title"] for m in matches} == {"Matching content"}
     assert "You have content that is compatible with this request." in {m["body"] for m in matches}
