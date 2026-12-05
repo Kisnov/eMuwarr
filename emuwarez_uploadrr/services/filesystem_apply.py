@@ -20,9 +20,10 @@ from pathlib import Path
 from typing import Any
 
 from .upload_folder import in_uploads_folder
+from ..i18n import N_, t
 from ..integrations.base import texto_de_error
 
-SOLO_EN_SUBIDAS = ("Los archivos de la biblioteca no se renombran: conservan el nombre de "
+SOLO_EN_SUBIDAS = N_("Los archivos de la biblioteca no se renombran: conservan el nombre de "
                    "Radarr/Sonarr y el de eMuwarez lo lleva el enlace de la carpeta de subidas.")
 
 VIDEO_EXTENSIONS = {
@@ -50,32 +51,33 @@ def build_safe_rename_plan(source_path: str, destination_path: str) -> dict[str,
 
     src = Path(source_path) if source_path else None
     if not source_path:
-        errors.append("source_path no proporcionado.")
+        errors.append(t("source_path no proporcionado."))
     elif not src.exists():
-        errors.append(f"El archivo origen no existe: {source_path}")
+        errors.append(t("El archivo origen no existe: {ruta}", ruta=source_path))
     elif src.is_symlink():
-        errors.append("El archivo origen es un symlink. No se permite renombrar symlinks.")
+        errors.append(t("El archivo origen es un symlink. No se permite renombrar symlinks."))
     elif not src.is_file():
-        errors.append(f"El origen no es un archivo regular: {source_path}")
+        errors.append(t("El origen no es un archivo regular: {ruta}", ruta=source_path))
     elif src.suffix.lower() not in VIDEO_EXTENSIONS:
-        warnings.append(f"El archivo origen no parece un vídeo ({src.suffix}). Continuando con precaución.")
+        warnings.append(t("El archivo origen no parece un vídeo ({ext}). Continuando con precaución.",
+                          ext=src.suffix))
 
     if source_path and not in_uploads_folder(source_path):
-        errors.append(SOLO_EN_SUBIDAS)
+        errors.append(t(SOLO_EN_SUBIDAS))
     if not destination_path:
-        errors.append("destination_path no proporcionado.")
+        errors.append(t("destination_path no proporcionado."))
     elif src is not None and src.exists():
         dst = Path(destination_path)
         # Stay in the same directory as the source: a rename in place is on the
         # same filesystem (no EXDEV), and we never move files between folders.
         if dst.parent.resolve() != src.parent.resolve():
-            errors.append("El destino debe estar en la misma carpeta que el origen.")
+            errors.append(t("El destino debe estar en la misma carpeta que el origen."))
         if dst.resolve() == src.resolve():
-            warnings.append("El archivo ya tiene la nomenclatura correcta; no hay nada que renombrar.")
+            warnings.append(t("El archivo ya tiene la nomenclatura correcta; no hay nada que renombrar."))
         elif dst.exists():
-            errors.append(f"El destino ya existe: {destination_path}.")
+            errors.append(t("El destino ya existe: {ruta}.", ruta=destination_path))
         if not os.access(str(src.parent), os.W_OK):
-            errors.append(f"La carpeta del origen no es escribible: {src.parent}")
+            errors.append(t("La carpeta del origen no es escribible: {ruta}", ruta=src.parent))
 
     status = "blocked" if errors else "ready"
     return {
@@ -98,17 +100,17 @@ def _destino_seguro(src: str | None, dst: str | None) -> str | None:
     únicos llamantes construyan el plan justo encima es una costumbre, no una
     garantía."""
     if not src or not dst:
-        return "Faltan las rutas de origen o destino."
+        return t("Faltan las rutas de origen o destino.")
     if not in_uploads_folder(src):
-        return SOLO_EN_SUBIDAS
+        return t(SOLO_EN_SUBIDAS)
     origen, destino = Path(src), Path(dst)
     if ".." in destino.parts:
-        return f"El destino no puede contener '..': {dst}"
+        return t("El destino no puede contener '..': {ruta}", ruta=dst)
     try:
         if destino.parent.resolve() != origen.parent.resolve():
-            return "El destino debe estar en la misma carpeta que el origen."
+            return t("El destino debe estar en la misma carpeta que el origen.")
     except OSError as exc:
-        return f"No se pudo resolver la ruta: {texto_de_error(exc)}"
+        return t("No se pudo resolver la ruta: {error}", error=texto_de_error(exc))
     return None
 
 
@@ -126,38 +128,39 @@ def apply_rename_plan(plan: dict[str, Any], *, dry_run: bool = True) -> dict[str
     if src and dst and Path(src).exists() and Path(dst).exists() and Path(src).resolve() == Path(dst).resolve():
         result["status"] = "applied"
         result["applied_at"] = now
-        result["message"] = "El archivo ya tiene la nomenclatura correcta."
+        result["message"] = t("El archivo ya tiene la nomenclatura correcta.")
         return result
 
     if plan["status"] == "blocked":
-        result["message"] = "Plan bloqueado. Ver errors para más detalles."
+        result["message"] = t("Plan bloqueado. Ver errors para más detalles.")
         return result
 
     if dry_run:
         result["status"] = "ready"
-        result["message"] = f"Dry-run: se renombraría '{src}' → '{dst}'. No se ha escrito nada."
+        result["message"] = t("Dry-run: se renombraría '{origen}' → '{destino}'. No se ha escrito nada.",
+                              origen=src, destino=dst)
         return result
 
     veto = _destino_seguro(src, dst)
     if veto:
         result["status"] = "blocked"
         result["errors"] = list(plan.get("errors", [])) + [veto]
-        result["message"] = f"Renombrado bloqueado: {veto}"
+        result["message"] = t("Renombrado bloqueado: {motivo}", motivo=veto)
         return result
 
     try:
         if Path(dst).exists():
             result["status"] = "blocked"
-            result["errors"] = list(plan.get("errors", [])) + [f"El destino ya existe: {dst}."]
-            result["message"] = "Renombrado bloqueado: el destino ya existe."
+            result["errors"] = list(plan.get("errors", [])) + [t("El destino ya existe: {ruta}.", ruta=dst)]
+            result["message"] = t("Renombrado bloqueado: el destino ya existe.")
             return result
         os.rename(src, dst)
         result["status"] = "applied"
         result["applied_at"] = now
-        result["message"] = f"Archivo renombrado correctamente: '{dst}'."
+        result["message"] = t("Archivo renombrado correctamente: '{ruta}'.", ruta=dst)
     except OSError as exc:
         result["status"] = "failed"
-        result["errors"] = list(plan.get("errors", [])) + [f"Error de sistema: {texto_de_error(exc)}"]
-        result["message"] = f"Falló el renombrado: {texto_de_error(exc)}"
+        result["errors"] = list(plan.get("errors", [])) + [t("Error de sistema: {error}", error=texto_de_error(exc))]
+        result["message"] = t("Falló el renombrado: {error}", error=texto_de_error(exc))
 
     return result

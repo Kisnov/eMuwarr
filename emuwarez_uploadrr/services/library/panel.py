@@ -6,6 +6,7 @@ import re
 import sqlite3
 from datetime import datetime, timezone
 
+from ...i18n import t
 from ...models import LocalStatus
 
 from ..emu_format import _split_languages
@@ -246,7 +247,7 @@ def _rec_content_name(
             return name + f" - S{int(sn):02d}E{int(ep):02d}"
         except (TypeError, ValueError):
             pass
-    return name + f" - Temporada {sn}"
+    return t("{titulo} - Temporada {n}", titulo=name, n=sn)
 
 
 def content_display_title(

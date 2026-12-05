@@ -17,6 +17,7 @@ import logging
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
+from ..i18n import t
 from ..integrations.arr_base import arr_request, join_api_path
 from ..integrations.base import texto_de_error
 from ..models import InstanceConfig
@@ -60,7 +61,7 @@ def watch_instances(conn: sqlite3.Connection) -> tuple[str, str]:
     from .library import SincronizacionParcial, SyncAlreadyRunning, sync_instance_con_candado
 
     if not leer_ajuste(conn, "sincronizar_al_volver_instancia"):
-        return "skipped", "Desactivado en Configuración"
+        return "skipped", t("Desactivado en Configuración")
     instances = list_instances(conn, enabled_only=True, solo_arr=True)
     # Una instancia que se desactiva o se borra y vuelve después empieza de cero: su primera mirada no sincroniza.
     for id_ in set(_was_responding) - {i.id for i in instances}:
@@ -102,9 +103,10 @@ def watch_instances(conn: sqlite3.Connection) -> tuple[str, str]:
         _synced_at[inst.id] = _now()
 
     n = len(instances)
-    summary = f"{n} {'instancia comprobada' if n == 1 else 'instancias comprobadas'}, {down} sin responder"
+    summary = (t("1 instancia comprobada, {down} sin responder", down=down) if n == 1
+               else t("{n} instancias comprobadas, {down} sin responder", n=n, down=down))
     if synced:
-        summary += "; sincronizada al volver: " + ", ".join(synced)
+        summary += t("; sincronizada al volver: {nombres}", nombres=", ".join(synced))
     if failures:
         return "failed", summary + "; error: " + "; ".join(failures)
     return "completed", summary

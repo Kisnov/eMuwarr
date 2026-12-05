@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
+from ...i18n import t
 from ...integrations.base import texto_de_error
 from ..dependencies import require_auth
 from ..runtime import _db_path
@@ -63,7 +64,8 @@ def create_instance(
                 set_instance_flags(iid, is_4k=body.is_4k, is_anime=body.is_anime, conn=conn)
         except ValueError as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=texto_de_error(exc, body.api_key))
-    return OkResponse(message=f"Instancia '{body.name}' ({body.type}) creada con ID {iid}")
+    return OkResponse(message=t("Instancia '{nombre}' ({tipo}) creada con ID {id}", nombre=body.name, tipo=body.type,
+                                   id=iid))
 
 
 @router.put("/{instance_id}", response_model=InstanceSafeResponse)
@@ -79,7 +81,7 @@ def update_instance_endpoint(
     with _get_conn() as conn:
         inst = get_instance(conn, instance_id)
         if not inst:
-            raise HTTPException(status_code=404, detail="Instancia no encontrada")
+            raise HTTPException(status_code=404, detail=t("Instancia no encontrada"))
         try:
             update_instance(
                 conn,
@@ -110,13 +112,13 @@ def delete_instance_endpoint(
     with _get_conn() as conn:
         inst = get_instance(conn, instance_id)
         if not inst:
-            raise HTTPException(status_code=404, detail="Instancia no encontrada")
+            raise HTTPException(status_code=404, detail=t("Instancia no encontrada"))
         try:
             remove_instance(conn, instance_id)
         except SyncAlreadyRunning:
-            raise HTTPException(status_code=429, detail="Hay una sincronización de biblioteca en marcha; "
-                                                        "borra la instancia cuando termine")
-    return OkResponse(message=f"Instancia '{inst.name}' eliminada")
+            raise HTTPException(status_code=429, detail=t("Hay una sincronización de biblioteca en marcha; borra la "
+                                                          "instancia cuando termine"))
+    return OkResponse(message=t("Instancia '{nombre}' eliminada", nombre=inst.name))
 
 
 @router.post("/{instance_id}/test", response_model=InstanceTestResponse)
@@ -128,7 +130,7 @@ def test_instance(
     with _get_conn() as conn:
         inst = get_instance(conn, instance_id)
         if not inst:
-            raise HTTPException(status_code=404, detail="Instancia no encontrada")
+            raise HTTPException(status_code=404, detail=t("Instancia no encontrada"))
         result = test_instance_safe(inst)
         mark_instance_test_result(conn, instance_id, result.get("ok", False), result.get("error"))
     return InstanceTestResponse(
@@ -153,32 +155,36 @@ def sync_instance(
     with _get_conn() as conn:
         inst = get_instance(conn, instance_id)
         if not inst:
-            raise HTTPException(status_code=404, detail="Instancia no encontrada")
+            raise HTTPException(status_code=404, detail=t("Instancia no encontrada"))
         if inst.type not in ("radarr", "sonarr", "carpeta"):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Sincronización de biblioteca no soportada para el tipo '{inst.type}'.",
+                detail=t("Sincronización de biblioteca no soportada para el tipo '{tipo}'.", tipo=inst.type),
             )
         try:
             # Mismo candado y barra de progreso que la sincronización global.
             resultado = sync_instance_con_candado(conn, instance_id)
         except SyncAlreadyRunning:
-            raise HTTPException(status_code=429, detail="Ya hay una sincronización de biblioteca en marcha")
+            raise HTTPException(status_code=429, detail=t("Ya hay una sincronización de biblioteca en marcha"))
         except SincronizacionParcial as exc:
             # Lo demás sí se sincronizó: se cuenta, con el aviso de lo que no.
             return SyncResponse(
                 imported=exc.imported, missing=exc.missing, instances=1, errors=[texto_de_error(exc, inst.api_key)],
-                message=f"Instancia '{inst.name}' sincronizada con errores: {texto_de_error(exc, inst.api_key)}",
+                message=t("Instancia '{nombre}' sincronizada con errores: {error}", nombre=inst.name,
+                          error=texto_de_error(exc, inst.api_key)),
             )
         except Exception as exc:
-            raise HTTPException(status_code=500, detail=f"Error en sync: {texto_de_error(exc, inst.api_key)}")
+            raise HTTPException(status_code=500,
+                                detail=t("Error en sync: {error}", error=texto_de_error(exc, inst.api_key)))
         if resultado is None:
-            raise HTTPException(status_code=404, detail="Instancia no encontrada")
+            raise HTTPException(status_code=404, detail=t("Instancia no encontrada"))
         imported, missing = resultado
     if inst.type == "carpeta":
         from emuwarez_uploadrr.services.library.carpeta import contar_por_identificar
         pendientes = contar_por_identificar(conn, inst.id)
-        mensaje = f"Carpeta '{inst.name}' escaneada: {imported} vídeos, {pendientes} por identificar en TMDb"
+        mensaje = t("Carpeta '{nombre}' escaneada: {imported} vídeos, {pendientes} por identificar en TMDb",
+                    nombre=inst.name, imported=imported, pendientes=pendientes)
     else:
-        mensaje = f"Instancia '{inst.name}' sincronizada: {imported} elementos, {missing} no disponibles"
+        mensaje = t("Instancia '{nombre}' sincronizada: {imported} elementos, {missing} no disponibles",
+                    nombre=inst.name, imported=imported, missing=missing)
     return SyncResponse(imported=imported, missing=missing, instances=1, message=mensaje)
