@@ -18,6 +18,7 @@ import sqlite3
 import urllib.parse
 from typing import Any, Optional
 
+from ..i18n import t
 from ..integrations import http_cliente
 from ..integrations.base import texto_de_error
 
@@ -148,22 +149,22 @@ def validate_image_host_key(host_id: str, api_key: str, *, timeout: int = 10) ->
         body = exc.texto(4096)
         status = exc.status
     except Exception as exc:                        # noqa: BLE001 — red, DNS, timeout
-        return {"ok": False, "error": f"No se pudo comprobar: {texto_de_error(exc, api_key)}", "checked": False}
+        return {"ok": False, "error": t("No se pudo comprobar: {error}", error=texto_de_error(exc, api_key)), "checked": False}
 
     try:
         data = json.loads(body)
     except ValueError:
-        return {"ok": False, "error": f"Respuesta inesperada (HTTP {status})", "checked": False}
+        return {"ok": False, "error": t("Respuesta inesperada (HTTP {status})", status=status), "checked": False}
 
     error = (data.get("error") or {}) if isinstance(data, dict) else {}
     if error.get("code") == _INVALID_KEY_CODE:
-        return {"ok": False, "error": error.get("message") or "API key no válida", "checked": True}
+        return {"ok": False, "error": error.get("message") or t("API key no válida"), "checked": True}
     # Un 400 que se queja de otra cosa (falta la imagen) significa que la clave
     # pasó la autenticación. Cualquier otra respuesta (límite de peticiones,
     # error del servidor) no dice nada de la clave.
     if status == 400 and error:
         return {"ok": True, "error": None, "checked": True}
-    return {"ok": False, "error": f"No se pudo comprobar (HTTP {status})", "checked": False}
+    return {"ok": False, "error": t("No se pudo comprobar (HTTP {status})", status=status), "checked": False}
 
 
 def test_image_host(host_id: str, api_key: Optional[str] = None, *, timeout: int = 8) -> dict:
@@ -179,15 +180,15 @@ def test_image_host(host_id: str, api_key: Optional[str] = None, *, timeout: int
     buena o por mala. Never raises."""
     meta = _BY_ID.get(host_id)
     if not meta:
-        return {"ok": False, "error": f"Host desconocido: {host_id}"}
+        return {"ok": False, "error": t("Host desconocido: {host}", host=host_id)}
     if meta["needs_key"] and not (api_key and api_key.strip()):
-        return {"ok": False, "error": f"{meta['label']} necesita una API key"}
+        return {"ok": False, "error": t("{label} necesita una API key", label=meta["label"])}
     if meta["needs_key"]:
         check = validate_image_host_key(host_id, api_key or "", timeout=timeout)
         if check["checked"]:
             return ({"ok": True, "key_checked": True} if check["ok"]
                     else {"ok": False, "key_checked": True,
-                          "error": f"API key no válida: {check['error']}"})
+                          "error": t("API key no válida: {error}", error=check["error"])})
         # No se pudo comprobar la clave: se cae al ping de siempre, avisando de
         # que la clave se queda sin verificar en vez de fingir que está bien.
         motivo = check.get("error")
@@ -205,4 +206,4 @@ def test_image_host(host_id: str, api_key: Optional[str] = None, *, timeout: int
             return {"ok": True, "key_checked": not meta["needs_key"], "key_error": motivo}
         return {"ok": False, "error": f"HTTP {exc.status}"}
     except Exception as exc:  # noqa: BLE001
-        return {"ok": False, "error": f"No responde: {texto_de_error(exc)}"}
+        return {"ok": False, "error": t("No responde: {error}", error=texto_de_error(exc))}

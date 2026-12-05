@@ -4,6 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import PlainTextResponse
 
+from ...i18n import t
 from ..dependencies import require_auth
 from ..schemas import RuntimeDiagnosticsResponse, VersionResponse
 
@@ -31,7 +32,7 @@ def informe_de_fallo(
     with db(_db_path()) as conn:
         texto = diagnostics(conn, job_id=job_id, hide=ocultar)
     if texto is None:
-        raise HTTPException(status_code=404, detail="Job no encontrado.")
+        raise HTTPException(status_code=404, detail=t("Job no encontrado."))
     return texto
 
 

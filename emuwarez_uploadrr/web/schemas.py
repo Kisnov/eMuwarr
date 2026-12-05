@@ -5,7 +5,7 @@ import re
 from typing import Any, Dict, Literal, Optional
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from ..i18n import t
+from ..i18n import N_, t
 from ..services.batches import MAX_BATCH_ITEMS, MAX_RUN_ITEMS, BATCH_ID_PATTERN
 
 
@@ -274,7 +274,7 @@ class SetupInstanceRequest(BaseModel):
     @classmethod
     def api_key_not_empty(cls, v: str) -> str:
         if not v.strip():
-            raise ValueError("La API key no puede estar vacía")
+            raise ValueError(t("La API key no puede estar vacía"))
         return v.strip()
 
 
@@ -319,7 +319,7 @@ class InstanceTestResponse(BaseModel):
 
 _VALID_INSTANCE_TYPES = ("radarr", "sonarr", "carpeta")
 _RE_URL_ARR = r"^https?://[^\s/]+"
-_ERROR_URL_ARR = "La URL debe empezar por http:// o https:// e incluir un host válido"
+_ERROR_URL_ARR = N_("La URL debe empezar por http:// o https:// e incluir un host válido")
 
 
 class AddInstanceRequest(BaseModel):
@@ -334,7 +334,7 @@ class AddInstanceRequest(BaseModel):
     @classmethod
     def valid_type(cls, v: str) -> str:
         if v not in _VALID_INSTANCE_TYPES:
-            raise ValueError(f"El tipo debe ser uno de: {', '.join(_VALID_INSTANCE_TYPES)}")
+            raise ValueError(t("El tipo debe ser uno de: {tipos}", tipos=", ".join(_VALID_INSTANCE_TYPES)))
         return v
 
     @field_validator("name")
@@ -342,9 +342,9 @@ class AddInstanceRequest(BaseModel):
     def valid_name(cls, v: str) -> str:
         v = v.strip()
         if not v:
-            raise ValueError("El nombre no puede estar vacío")
+            raise ValueError(t("El nombre no puede estar vacío"))
         if len(v) > 15:
-            raise ValueError("El nombre no puede superar los 15 caracteres")
+            raise ValueError(t("El nombre no puede superar los 15 caracteres"))
         return v
 
     @field_validator("url")
@@ -365,12 +365,12 @@ class AddInstanceRequest(BaseModel):
         # Una carpeta manual no tiene URL ni clave: `url` es su ruta.
         if self.type == "carpeta":
             if not self.url.startswith("/"):
-                raise ValueError("La ruta de la carpeta debe ser absoluta (empieza por /)")
+                raise ValueError(t("La ruta de la carpeta debe ser absoluta (empieza por /)"))
             return self
         if not re.match(_RE_URL_ARR, self.url):
-            raise ValueError(_ERROR_URL_ARR)
+            raise ValueError(t(_ERROR_URL_ARR))
         if not self.api_key:
-            raise ValueError("La API key no puede estar vacía")
+            raise ValueError(t("La API key no puede estar vacía"))
         return self
 
 
@@ -388,7 +388,7 @@ class UpdateInstanceRequest(BaseModel):
     @classmethod
     def name_not_blank(cls, v: Optional[str]) -> Optional[str]:
         if v is not None and not v.strip():
-            raise ValueError("El nombre no puede estar vacío")
+            raise ValueError(t("El nombre no puede estar vacío"))
         return v
 
     @field_validator("url")
@@ -401,14 +401,14 @@ class UpdateInstanceRequest(BaseModel):
             raise ValueError(t("La URL no puede estar vacía"))
         # La ruta de una carpeta manual también; qué vale para cada tipo lo mira services/instances.update_instance.
         if not (re.match(_RE_URL_ARR, v) or v.startswith("/")):
-            raise ValueError(_ERROR_URL_ARR)
+            raise ValueError(t(_ERROR_URL_ARR))
         return v
 
     @field_validator("api_key")
     @classmethod
     def api_key_not_blank(cls, v: Optional[str]) -> Optional[str]:
         if v is not None and not v.strip():
-            raise ValueError("La API key no puede estar vacía")
+            raise ValueError(t("La API key no puede estar vacía"))
         return v
 
 
@@ -620,16 +620,16 @@ class ObjetivosCuenta(BaseModel):
             dia = None
         # fromisoformat también acepta «2021-W01-1»: solo vale la forma YYYY-MM-DD.
         if dia is None or dia.isoformat() != v:
-            raise ValueError("La fecha de alta debe ser YYYY-MM-DD")
+            raise ValueError(t("La fecha de alta debe ser YYYY-MM-DD"))
         if dia > date.today():
-            raise ValueError("La fecha de alta no puede ser futura")
+            raise ValueError(t("La fecha de alta no puede ser futura"))
         return dia.isoformat()
 
     @field_validator("objetivos")
     @classmethod
     def _uno_por_tipo(cls, v: list[ObjetivoCuenta]) -> list[ObjetivoCuenta]:
         if len({o.tipo for o in v}) != len(v):
-            raise ValueError("Solo un objetivo de cada tipo")
+            raise ValueError(t("Solo un objetivo de cada tipo"))
         return v
 
 
