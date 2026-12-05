@@ -23,7 +23,7 @@ platform: dict[str, str] = {
     "La fecha de alta no puede ser futura": "The join date cannot be in the future",
     "Solo un objetivo de cada tipo": "Only one goal of each type",
     # web/api/diagnostics.py, notifications.py and integration_tests.py
-    "Job no encontrado.": "Job not found.",
+    "Job no encontrado.": "Upload not found.",
     "No puede haber más bloqueadas que elementos.": "There cannot be more blocked items than items.",
     "Tracker desconocido: {tracker}": "Unknown tracker: {tracker}",
     "kind debe ser 'radarr' o 'sonarr'": "kind must be 'radarr' or 'sonarr'",
