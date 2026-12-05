@@ -13,6 +13,7 @@ from .base import (
     IntegrationError, build_url, es_lista_de_fichas, extract_backdrop_url, extract_media_info, extract_poster_url,
     extract_release_group, request_json,
 )
+from ..i18n import t
 from ..models import LibraryItem, LocalStatus, MediaKind, NomenclatureStatus
 
 
@@ -32,7 +33,7 @@ def get_root_folders(url: str, api_key: str) -> list[dict[str, Any]]:
 def get_series(url: str, api_key: str) -> list[dict[str, Any]]:
     data = request_json("GET", build_url(url, "/api/v3/series"), api_key=api_key)
     if not es_lista_de_fichas(data):
-        raise IntegrationError("Sonarr no ha devuelto la lista de series")
+        raise IntegrationError(t("Sonarr no ha devuelto la lista de series"))
     return data
 
 
@@ -53,7 +54,7 @@ def refresh_series(url: str, api_key: str, series_id: int) -> dict[str, Any]:
 def get_series_by_id(url: str, api_key: str, series_id: int) -> dict[str, Any]:
     data = request_json("GET", build_url(url, f"/api/v3/series/{series_id}"), api_key=api_key)
     if not es_lista_de_fichas([data]):
-        raise IntegrationError(f"Sonarr no ha devuelto la serie {series_id}")
+        raise IntegrationError(t("Sonarr no ha devuelto la serie {id}", id=series_id))
     return data
 
 
@@ -66,7 +67,7 @@ def get_command_status(url: str, api_key: str, command_id: int) -> dict[str, Any
 def get_episodes(url: str, api_key: str, series_id: int) -> list[dict[str, Any]]:
     data = request_json("GET", build_url(url, "/api/v3/episode", {"seriesId": series_id}), api_key=api_key)
     if not es_lista_de_fichas(data):
-        raise IntegrationError(f"Sonarr no ha devuelto los capítulos de la serie {series_id}")
+        raise IntegrationError(t("Sonarr no ha devuelto los capítulos de la serie {id}", id=series_id))
     return data
 
 
@@ -74,7 +75,7 @@ def get_episode_files(url: str, api_key: str, series_id: int) -> list[dict[str, 
     """Vacía es válida (una serie sin ningún archivo); lo que no es una lista de ficheros con id, no."""
     data = request_json("GET", build_url(url, "/api/v3/episodefile", {"seriesId": series_id}), api_key=api_key)
     if not es_lista_de_fichas(data):
-        raise IntegrationError(f"Sonarr no ha devuelto los archivos de la serie {series_id}")
+        raise IntegrationError(t("Sonarr no ha devuelto los archivos de la serie {id}", id=series_id))
     return data
 
 
@@ -87,7 +88,7 @@ def get_queue(url: str, api_key: str) -> list[dict[str, Any]]:
             build_url(url, "/api/v3/queue", {"page": pagina, "pageSize": tamano, "includeSeries": "false"}),
             api_key=api_key,
         ),
-        "La cola de Sonarr",
+        t("La cola de Sonarr"),
     )
 
 
@@ -109,9 +110,10 @@ def sonarr_test_connection(instance: dict) -> dict:
             "instance_name": instance.get("name"),
         }
     except ArrAuthError:
-        return {"ok": False, "error": "API key incorrecta o permisos insuficientes"}
+        return {"ok": False, "error": t("API key incorrecta o permisos insuficientes")}
     except ArrConnectionError as exc:
-        return {"ok": False, "error": f"No se pudo conectar: {texto_de_error(exc, instance.get('api_key'))}"}
+        return {"ok": False, "error": t("No se pudo conectar: {motivo}",
+                                        motivo=texto_de_error(exc, instance.get("api_key")))}
     except ArrClientError as exc:
         return {"ok": False, "error": texto_de_error(exc, instance.get("api_key"))}
 
@@ -128,12 +130,12 @@ def sonarr_get_series(instance: dict) -> list[dict]:
 def sonarr_get_queue(instance: dict) -> list[dict]:
     return todas_las_paginas(
         lambda pagina, tamano: _get(instance, "queue", {"page": pagina, "pageSize": tamano, "includeSeries": "false"}),
-        "La cola de Sonarr",
+        t("La cola de Sonarr"),
     )
 
 
 def sonarr_get_history(instance: dict, page_size: int = 50) -> list[dict]:
-    return registros_de(_get(instance, "history", {"pageSize": page_size}), "El historial de Sonarr")
+    return registros_de(_get(instance, "history", {"pageSize": page_size}), t("El historial de Sonarr"))
 
 
 def sonarr_get_quality_profiles(instance: dict) -> list[dict]:

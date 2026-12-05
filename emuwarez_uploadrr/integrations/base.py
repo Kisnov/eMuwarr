@@ -8,6 +8,7 @@ import urllib.parse
 from typing import Any, Optional
 
 from . import http_cliente
+from ..i18n import t
 
 logger = logging.getLogger(__name__)
 
@@ -147,7 +148,7 @@ def extract_media_info(file_entry: Any) -> MediaInfoSummary:
 def normalize_base_url(url: str) -> str:
     url = (url or "").strip().rstrip("/")
     if not url:
-        raise IntegrationError("URL vacía")
+        raise IntegrationError(t("URL vacía"))
     if not url.startswith(("http://", "https://")):
         url = "http://" + url
     return url
@@ -202,19 +203,20 @@ def request_json(
     try:
         return http_cliente.con_plazo(_do_request, timeout + 5)
     except http_cliente.PlazoAgotado:
-        raise IntegrationError(f"Tiempo de espera agotado conectando con {safe_url}") from None
+        raise IntegrationError(t("Tiempo de espera agotado conectando con {url}", url=safe_url)) from None
     except http_cliente.ErrorHTTP as exc:
         # El cuerpo de error puede repetir la URL pedida, clave incluida.
         raw = _tapar(exc.texto())
-        raise IntegrationError(f"HTTP {exc.status} en {safe_url}: {raw[:500]}", status=exc.status,
+        raise IntegrationError(t("HTTP {status} en {url}: {body}", status=exc.status, url=safe_url, body=raw[:500]),
+                               status=exc.status,
                                retry_after=exc.headers.get("retry-after"), tipo_respuesta=exc.tipo_respuesta) from None
     except http_cliente.ErrorConexion as exc:
-        raise IntegrationError(f"No se pudo conectar con {safe_url}: {_tapar(exc.motivo)}") from None
+        raise IntegrationError(t("No se pudo conectar con {url}: {motivo}", url=safe_url, motivo=_tapar(exc.motivo))) from None
     except json.JSONDecodeError:
-        raise IntegrationError(f"Respuesta no JSON desde {safe_url}") from None
+        raise IntegrationError(t("Respuesta no JSON desde {url}", url=safe_url)) from None
     except Exception as exc:
         # Su mensaje puede llevar la URL con la clave: solo el tipo.
-        raise IntegrationError(f"Error con {safe_url}: {type(exc).__name__}") from None
+        raise IntegrationError(t("Error con {url}: {tipo}", url=safe_url, tipo=type(exc).__name__)) from None
 
 
 _PARAMETROS_CLAVE = {"api_token", "api_key", "apikey"}
@@ -301,7 +303,7 @@ def error_inesperado(exc: BaseException, que: str) -> str:
     """Para un `except Exception`: el texto de un fallo que no es nuestro (SQL, rutas, un bug) va al log, que tapa
     las claves, y a la respuesta solo llega qué falló."""
     logger.error("%s", que, exc_info=exc)
-    return f"{que}: error inesperado (el detalle está en los logs)"
+    return t("{que}: error inesperado (el detalle está en los logs)", que=que)
 
 
 def build_url(base_url: str, path: str, params: Optional[dict[str, Any]] = None) -> str:

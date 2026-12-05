@@ -19,6 +19,7 @@ import urllib.parse
 from pathlib import Path
 from typing import Any, Optional
 
+from .. import i18n
 from ..integrations import http_cliente
 from ..integrations.base import tapar_claves, texto_de_error, url_sin_claves
 from .settings import ajuste_de_tracker
@@ -31,8 +32,9 @@ _CABECERAS_PRUEBA = {"Accept": "application/json", "User-Agent": "emuwarr/3"}
 _PRUEBA_EN_CURSO = {id_: threading.Lock() for id_ in TRACKERS}
 
 
-def _ok(service: str, status: str = "connected", message: str = "Conexión correcta", details: Optional[dict] = None) -> dict:
-    return {"ok": True, "service": service, "status": status, "message": message, "details": details or {}}
+def _ok(service: str, status: str = "connected", message: Optional[str] = None, details: Optional[dict] = None) -> dict:
+    return {"ok": True, "service": service, "status": status, "message": message or i18n.t("Conexión correcta"),
+            "details": details or {}}
 
 
 def _fail(service: str, status: str, message: str, details: Optional[dict] = None) -> dict:
@@ -77,7 +79,7 @@ def test_qbit_connection(
     _pass = password if password is not None else _setting(conn, "qbit.password")
 
     if not _url or not str(_url).strip():
-        return _fail("qbittorrent", "not_configured", "qBittorrent no configurado")
+        return _fail("qbittorrent", "not_configured", i18n.t("qBittorrent no configurado"))
 
     result = qbit_test_connection(_url, _port, _user or "", _pass or "")
     if result.get("ok"):
@@ -85,9 +87,9 @@ def test_qbit_connection(
         # qBittorrent already reports its version with a leading "v" ("v5.2.3"),
         # so only add one when it is missing (never render "vv5.2.3").
         label = ver if ver.lower().startswith("v") else f"v{ver}"
-        return _ok("qbittorrent", message=f"Conexión correcta ({label})" if ver else "Conexión correcta",
+        return _ok("qbittorrent", message=i18n.t("Conexión correcta ({version})", version=label) if ver else None,
                    details={"version": ver} if ver else None)
-    return _fail("qbittorrent", "connection_error", result.get("error") or "No se pudo conectar")
+    return _fail("qbittorrent", "connection_error", result.get("error") or i18n.t("No se pudo conectar"))
 
 
 # ---------------------------------------------------------------------------
@@ -105,12 +107,12 @@ def test_imghost_connection(host_id: str, api_key: Optional[str] = None, *, conn
     # Responde, pero la clave no se ha podido comprobar: no se da por buena.
     if result.get("ok") and meta and meta["needs_key"] and not result.get("key_checked"):
         return _fail("imghost", "key_unchecked",
-                     f"{label} responde, pero no se ha podido comprobar la API key"
+                     i18n.t("{label} responde, pero no se ha podido comprobar la API key", label=label)
                      + (f": {result['key_error']}" if result.get("key_error") else ""),
                      details={"host": host_id})
     if result.get("ok"):
-        return _ok("imghost", message=f"{label} responde", details={"host": host_id})
-    return _fail("imghost", "connection_error", result.get("error") or f"{label} no responde",
+        return _ok("imghost", message=i18n.t("{label} responde", label=label), details={"host": host_id})
+    return _fail("imghost", "connection_error", result.get("error") or i18n.t("{label} no responde", label=label),
                  details={"host": host_id})
 
 
@@ -136,7 +138,7 @@ def test_tmdb_connection(
         _key = get_setting_canonical(conn, "tmdb.api_key")
 
     if not _key or not _key.strip():
-        return _fail("tmdb", "not_configured", "TMDb API key no configurada")
+        return _fail("tmdb", "not_configured", i18n.t("TMDb API key no configurada"))
 
     _key = _key.strip()
     url = f"https://api.themoviedb.org/3/configuration?api_key={urllib.parse.quote(_key)}&language={urllib.parse.quote(language)}"
@@ -145,14 +147,16 @@ def test_tmdb_connection(
         return _ok("tmdb", details={"http_status": resp.status_code})
     except http_cliente.ErrorHTTP as exc:
         if exc.status in (401, 403):
-            return _fail("tmdb", "invalid_key", "API key de TMDb inválida o no autorizada")
-        return _fail("tmdb", "connection_error", f"Error HTTP {exc.status} al conectar con TMDb")
+            return _fail("tmdb", "invalid_key", i18n.t("API key de TMDb inválida o no autorizada"))
+        return _fail("tmdb", "connection_error", i18n.t("Error HTTP {status} al conectar con {nombre}",
+                                                       status=exc.status, nombre="TMDb"))
     except http_cliente.ErrorConexion as exc:
         if exc.tiempo_agotado:
-            return _fail("tmdb", "timeout", "Timeout al conectar con TMDb")
-        return _fail("tmdb", "connection_error", f"No se pudo conectar con TMDb: {tapar_claves(exc.motivo, _key)}")
+            return _fail("tmdb", "timeout", i18n.t("Timeout al conectar con {nombre}", nombre="TMDb"))
+        return _fail("tmdb", "connection_error", i18n.t("No se pudo conectar con {nombre}: {motivo}", nombre="TMDb",
+                                                       motivo=tapar_claves(exc.motivo, _key)))
     except Exception as exc:
-        return _fail("tmdb", "unexpected_error", f"Error inesperado: {type(exc).__name__}")
+        return _fail("tmdb", "unexpected_error", i18n.t("Error inesperado: {tipo}", tipo=type(exc).__name__))
 
 
 # ---------------------------------------------------------------------------
@@ -185,7 +189,7 @@ def test_emuwarez_connection(
         _key = ajuste_de_tracker(conn, "api_key", t.id)
 
     if not _key or not _key.strip():
-        return _fail(servicio, "not_configured", f"API key de {nombre} no configurada")
+        return _fail(servicio, "not_configured", i18n.t("API key de {nombre} no configurada", nombre=nombre))
 
     _key = _key.strip()
 
@@ -200,7 +204,7 @@ def test_emuwarez_connection(
 
     en_curso = _PRUEBA_EN_CURSO[t.id] if enforce_rate_limit else None
     if en_curso is not None and not en_curso.acquire(blocking=False):
-        return _fail(servicio, "busy", f"Ya hay una prueba de {nombre} en curso.")
+        return _fail(servicio, "busy", i18n.t("Ya hay una prueba de {nombre} en curso.", nombre=nombre))
     try:
         resp = emu.cliente(_key, _base, enviar, tracker=t.uploadrr).pedir("GET", "/api/torrents/filter", {"perPage": 1})
     except IntegrationError as exc:  # el limitador: habría que esperar demasiado
@@ -211,13 +215,16 @@ def test_emuwarez_connection(
             return _fail(servicio, "invalid_key", mensaje)
         if mensaje:
             return _fail(servicio, "rejected", mensaje)
-        return _fail(servicio, "connection_error", f"Error HTTP {exc.status} al conectar con {nombre}")
+        return _fail(servicio, "connection_error",
+                     i18n.t("Error HTTP {status} al conectar con {nombre}", status=exc.status, nombre=nombre))
     except http_cliente.ErrorConexion as exc:
         if exc.tiempo_agotado:
-            return _fail(servicio, "timeout", f"Timeout al conectar con {nombre}")
-        return _fail(servicio, "connection_error", f"No se pudo conectar con {nombre} ({url_sin_claves(_base)}): {tapar_claves(exc.motivo, _key)}")
+            return _fail(servicio, "timeout", i18n.t("Timeout al conectar con {nombre}", nombre=nombre))
+        return _fail(servicio, "connection_error",
+                     i18n.t("No se pudo conectar con {nombre} ({url}): {motivo}", nombre=nombre,
+                            url=url_sin_claves(_base), motivo=tapar_claves(exc.motivo, _key)))
     except Exception as exc:
-        return _fail(servicio, "unexpected_error", f"Error inesperado: {type(exc).__name__}")
+        return _fail(servicio, "unexpected_error", i18n.t("Error inesperado: {tipo}", tipo=type(exc).__name__))
     finally:
         if en_curso is not None:
             en_curso.release()
@@ -227,9 +234,10 @@ def test_emuwarez_connection(
         cuerpo = None
     if not (isinstance(cuerpo, dict) and isinstance(cuerpo.get("data"), list)):
         return _fail(servicio, "unexpected_response",
-                     f"{nombre} ha respondido, pero no la API (¿mantenimiento o una comprobación anti-bot?)")
+                     i18n.t("{nombre} ha respondido, pero no la API (¿mantenimiento o una comprobación anti-bot?)",
+                            nombre=nombre))
     # La búsqueda solo lee: una clave sin permiso de subida también pasa.
-    return _ok(servicio, message="Lectura correcta; el permiso de subida no se comprueba",
+    return _ok(servicio, message=i18n.t("Lectura correcta; el permiso de subida no se comprueba"),
                details={"base_url": url_sin_claves(_base), "http_status": resp.status_code, "solo_lectura": True})
 
 
@@ -284,24 +292,26 @@ def test_arr_connection(
     # Resolve from saved instance
     if instance_id is not None:
         if conn is None:
-            return _fail("arr", "unexpected_error", "Se requiere conexión a BD para probar instancia guardada")
+            return _fail("arr", "unexpected_error", i18n.t("Se requiere conexión a BD para probar instancia guardada"))
         row = conn.execute(
             "SELECT type, url, api_key FROM instances WHERE id = ? AND enabled = 1", (instance_id,)
         ).fetchone()
         if not row:
-            return _fail("arr", "not_configured", f"Instancia {instance_id} no encontrada o deshabilitada")
+            return _fail("arr", "not_configured",
+                         i18n.t("Instancia {id} no encontrada o deshabilitada", id=instance_id))
         kind = row["type"]
         base_url = row["url"]
         api_key = row["api_key"]
 
     if not kind or kind not in _VALID_ARR_KINDS:
-        return _fail("arr", "invalid_kind", f"Tipo de instancia inválido: '{kind}'. Debe ser 'radarr' o 'sonarr'")
+        return _fail("arr", "invalid_kind",
+                     i18n.t("Tipo de instancia inválido: '{tipo}'. Debe ser 'radarr' o 'sonarr'", tipo=kind))
 
     if not base_url or not base_url.strip():
-        return _fail(kind, "not_configured", "URL de la instancia no configurada")
+        return _fail(kind, "not_configured", i18n.t("URL de la instancia no configurada"))
 
     if not api_key or not api_key.strip():
-        return _fail(kind, "not_configured", "API key de la instancia no configurada")
+        return _fail(kind, "not_configured", i18n.t("API key de la instancia no configurada"))
 
     base_url = base_url.strip()
     api_key = api_key.strip()
@@ -321,16 +331,17 @@ def test_arr_connection(
             "root_folders": vis["roots"],
         })
     except ArrAuthError:
-        return _fail(kind, "invalid_key", f"API key de {kind.capitalize()} inválida o permisos insuficientes")
+        return _fail(kind, "invalid_key",
+                     i18n.t("API key de {nombre} inválida o permisos insuficientes", nombre=kind.capitalize()))
     except ArrConnectionError as exc:
-        reason = texto_de_error(exc, api_key)
-        if "timeout" in reason.lower() or "timed out" in reason.lower():
-            return _fail(kind, "timeout", f"Timeout al conectar con {kind.capitalize()}")
-        return _fail(kind, "connection_error", f"No se pudo conectar con {kind.capitalize()}: {reason}")
+        if exc.tiempo_agotado:
+            return _fail(kind, "timeout", i18n.t("Timeout al conectar con {nombre}", nombre=kind.capitalize()))
+        return _fail(kind, "connection_error", i18n.t("No se pudo conectar con {nombre}: {motivo}",
+                                                      nombre=kind.capitalize(), motivo=texto_de_error(exc, api_key)))
     except ArrClientError as exc:
         return _fail(kind, "connection_error", texto_de_error(exc, api_key))
     except Exception as exc:
-        return _fail(kind, "unexpected_error", f"Error inesperado: {type(exc).__name__}")
+        return _fail(kind, "unexpected_error", i18n.t("Error inesperado: {tipo}", tipo=type(exc).__name__))
 
 
 # ---------------------------------------------------------------------------
@@ -363,15 +374,17 @@ def test_uploadrr_connection(
             _python = get_setting_canonical(conn, "uploadrr.python_path")
 
     if not _path or not _path.strip():
-        return _fail("uploadrr", "not_configured", "Ruta de Uploadrr (uploadrr.path) no configurada")
+        return _fail("uploadrr", "not_configured", i18n.t("Ruta de Uploadrr (uploadrr.path) no configurada"))
 
     uploadrr_dir = Path(_path.strip())
     if not uploadrr_dir.exists() or not uploadrr_dir.is_dir():
-        return _fail("uploadrr", "not_found", f"Ruta de Uploadrr no existe o no es un directorio: {uploadrr_dir}")
+        return _fail("uploadrr", "not_found",
+                     i18n.t("Ruta de Uploadrr no existe o no es un directorio: {ruta}", ruta=uploadrr_dir))
 
     script = uploadrr_dir / "upload.py"
     if not script.exists():
-        return _fail("uploadrr", "script_missing", f"Script upload.py no encontrado en {uploadrr_dir}")
+        return _fail("uploadrr", "script_missing",
+                     i18n.t("Script upload.py no encontrado en {ruta}", ruta=uploadrr_dir))
 
     details: dict[str, Any] = {"uploadrr_path": str(uploadrr_dir), "script_found": True}
 
@@ -385,7 +398,7 @@ def test_uploadrr_connection(
         if not python_ok:
             return _fail(
                 "uploadrr", "python_missing",
-                f"uploadrr.python_path no existe: {_python.strip()}",
+                i18n.t("uploadrr.python_path no existe: {ruta}", ruta=_python.strip()),
                 details=details,
             )
     else:
@@ -394,8 +407,8 @@ def test_uploadrr_connection(
     if not details["config_yaml_found"]:
         return _ok(
             "uploadrr", status="connected_no_config",
-            message="Ruta y script de Uploadrr encontrados, pero config.yaml no existe todavía",
+            message=i18n.t("Ruta y script de Uploadrr encontrados, pero config.yaml no existe todavía"),
             details=details,
         )
 
-    return _ok("uploadrr", message="Ruta, script y config.yaml de Uploadrr encontrados", details=details)
+    return _ok("uploadrr", message=i18n.t("Ruta, script y config.yaml de Uploadrr encontrados"), details=details)

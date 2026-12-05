@@ -5,6 +5,7 @@ import re
 from typing import Any, Dict, Literal, Optional
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from ..i18n import t
 from ..services.batches import MAX_BATCH_ITEMS, MAX_RUN_ITEMS, BATCH_ID_PATTERN
 
 
@@ -63,9 +64,9 @@ class CreateAdminRequest(BaseModel):
     def username_not_empty(cls, v: str) -> str:
         v = v.strip()
         if not v:
-            raise ValueError("El nombre de usuario no puede estar vacío")
+            raise ValueError(t("El nombre de usuario no puede estar vacío"))
         if len(v) < 3:
-            raise ValueError("El nombre de usuario debe tener al menos 3 caracteres")
+            raise ValueError(t("El nombre de usuario debe tener al menos 3 caracteres"))
         return v
 
     @field_validator("password")
@@ -134,7 +135,7 @@ class ChangeCredentialsRequest(BaseModel):
         if not v:
             return None
         if len(v) < 3:
-            raise ValueError("El nombre de usuario debe tener al menos 3 caracteres")
+            raise ValueError(t("El nombre de usuario debe tener al menos 3 caracteres"))
         return v
 
     @field_validator("new_password")
@@ -205,7 +206,7 @@ class SetupTmdbRequest(BaseModel):
     @classmethod
     def not_empty(cls, v: str) -> str:
         if not v.strip():
-            raise ValueError("La API key de TMDb no puede estar vacía")
+            raise ValueError(t("La API key de TMDb no puede estar vacía"))
         return v.strip()
 
 
@@ -223,7 +224,7 @@ class SetupQbitRequest(BaseModel):
         v = (v or "").strip()
         # Empty = skip qBittorrent setup; otherwise it must be a real http(s) URL.
         if v and not re.match(r"^https?://[^\s/]+", v):
-            raise ValueError("La URL de qBittorrent debe empezar por http:// o https:// e incluir un host válido")
+            raise ValueError(t("La URL de qBittorrent debe empezar por http:// o https:// e incluir un host válido"))
         return v
 
 
@@ -240,7 +241,7 @@ class SetupEmuRequest(BaseModel):
     @classmethod
     def not_empty(cls, v: str) -> str:
         if not v.strip():
-            raise ValueError("La API key de eMuwarez no puede estar vacía")
+            raise ValueError(t("La API key de eMuwarez no puede estar vacía"))
         return v.strip()
 
 
@@ -256,7 +257,7 @@ class SetupInstanceRequest(BaseModel):
     @classmethod
     def valid_type(cls, v: str) -> str:
         if v not in ("radarr", "sonarr"):
-            raise ValueError("El tipo debe ser 'radarr' o 'sonarr'")
+            raise ValueError(t("El tipo debe ser 'radarr' o 'sonarr'"))
         return v
 
     @field_validator("url")
@@ -264,9 +265,9 @@ class SetupInstanceRequest(BaseModel):
     def url_not_empty(cls, v: str) -> str:
         v = v.strip()
         if not v:
-            raise ValueError("La URL no puede estar vacía")
+            raise ValueError(t("La URL no puede estar vacía"))
         if not re.match(r"^https?://[^\s/]+", v):
-            raise ValueError("La URL debe empezar por http:// o https:// e incluir un host válido")
+            raise ValueError(t("La URL debe empezar por http:// o https:// e incluir un host válido"))
         return v
 
     @field_validator("api_key")
@@ -351,7 +352,7 @@ class AddInstanceRequest(BaseModel):
     def url_not_empty(cls, v: str) -> str:
         v = v.strip()
         if not v:
-            raise ValueError("La URL no puede estar vacía")
+            raise ValueError(t("La URL no puede estar vacía"))
         return v
 
     @field_validator("api_key")
@@ -397,7 +398,7 @@ class UpdateInstanceRequest(BaseModel):
             return v
         v = v.strip()
         if not v:
-            raise ValueError("La URL no puede estar vacía")
+            raise ValueError(t("La URL no puede estar vacía"))
         # La ruta de una carpeta manual también; qué vale para cada tipo lo mira services/instances.update_instance.
         if not (re.match(_RE_URL_ARR, v) or v.startswith("/")):
             raise ValueError(_ERROR_URL_ARR)

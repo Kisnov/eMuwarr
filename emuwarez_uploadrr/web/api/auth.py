@@ -17,6 +17,7 @@ from typing import Iterator, Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 
 from emuwarez_uploadrr.database import db
+from emuwarez_uploadrr.i18n import t
 from ..dependencies import ERRORES_DE_BASE, _resolve_token, base_no_disponible, require_auth
 from ..runtime import _db_path
 from ..schemas import (
@@ -48,7 +49,7 @@ def login(body: LoginRequest, request: Request) -> LoginResponse:
     if espera:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"Demasiados intentos fallidos. Prueba de nuevo en {math.ceil(espera / 60)} min.",
+            detail=t("Demasiados intentos fallidos. Prueba de nuevo en {min} min.", min=math.ceil(espera / 60)),
             headers={"Retry-After": str(espera)},
         )
     with _base() as conn:
@@ -58,7 +59,7 @@ def login(body: LoginRequest, request: Request) -> LoginResponse:
             registrar_fallo(ip, body.username)
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Usuario o contraseña incorrectos",
+                detail=t("Usuario o contraseña incorrectos"),
             )
         registrar_acierto(ip, body.username)
         token = create_session(conn, user["id"], user_agent=request.headers.get("user-agent"), ip_address=ip)
@@ -89,13 +90,13 @@ def change_credentials(
     from ..services.auth_service import update_password, update_username
     from ..security import verify_password
     if not body.new_username and not body.new_password:
-        raise HTTPException(status_code=400, detail="No hay ningún cambio que aplicar.")
+        raise HTTPException(status_code=400, detail=t("No hay ningún cambio que aplicar."))
     if not verify_password(body.current_password, current_user["password_hash"]):
         # 400, not 401 — this is "wrong current password", not an invalid
         # session token. The frontend's global 401 handler clears the
         # active session on any 401, which would otherwise log the user
         # out just for mistyping their current password.
-        raise HTTPException(status_code=400, detail="La contraseña actual no es correcta.")
+        raise HTTPException(status_code=400, detail=t("La contraseña actual no es correcta."))
     with _base() as conn:
         try:
             if body.new_username and body.new_username != current_user["username"]:
@@ -105,7 +106,7 @@ def change_credentials(
                     conn, current_user["id"], body.new_password, keep_token=_resolve_token(authorization)
                 )
         except sqlite3.IntegrityError:
-            raise HTTPException(status_code=400, detail="Ese nombre de usuario ya está en uso.")
+            raise HTTPException(status_code=400, detail=t("Ese nombre de usuario ya está en uso."))
     return ChangeCredentialsResponse(username=body.new_username or current_user["username"])
 
 
