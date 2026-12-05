@@ -20,6 +20,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from ...i18n import t
 from ..media_probe import resolution_code
 from .constants import CANDIDATES
 
@@ -77,7 +78,7 @@ def structural_single_file(profile: dict) -> list[Evidence]:
         feature="single_file_container", value=True,
         contributions=_c(**{"FBD": -90.0, "FDVD": -90.0}),
         strength="very_strong", reliability=0.98,
-        explanation="Un único archivo .mkv/.mp4 no puede representar una imagen completa de disco Blu-ray o DVD.",
+        explanation=t("Un único archivo .mkv/.mp4 no puede representar una imagen completa de disco Blu-ray o DVD."),
     )]
 
 
@@ -89,14 +90,14 @@ def container_format(profile: dict) -> list[Evidence]:
             feature="container_format", value="Matroska",
             contributions=_c(BDRemux=4, BluRay=4, MHD=4, **{"WEB-DL": 3, "WEBRIP": 3}, HDTV=2, SD=1),
             strength="weak", reliability=0.6,
-            explanation="Matroska es el contenedor habitual para cualquier tier de encode/remux; aporta poco por sí solo.",
+            explanation=t("Matroska es el contenedor habitual para cualquier tier de encode/remux; aporta poco por sí solo."),
         ))
     elif "mpeg-4" in fmt or "quicktime" in fmt:
         ev.append(Evidence(
             feature="container_format", value="MPEG-4",
             contributions=_c(**{"WEB-DL": 6, "WEBRIP": 4}, HDTV=1),
             strength="weak", reliability=0.55,
-            explanation="MP4/MOV es el empaquetado nativo de la mayoría de plataformas de streaming.",
+            explanation=t("MP4/MOV es el empaquetado nativo de la mayoría de plataformas de streaming."),
         ))
     return ev
 
@@ -108,7 +109,7 @@ def container_fragmentation(profile: dict) -> list[Evidence]:
         feature="fragmented_mp4", value=True,
         contributions=_c(**{"WEB-DL": 10}),
         strength="medium", reliability=0.7,
-        explanation="MP4 fragmentado (fMP4) es la forma nativa en que la mayoría de plataformas de streaming sirven vídeo.",
+        explanation=t("MP4 fragmentado (fMP4) es la forma nativa en que la mayoría de plataformas de streaming sirven vídeo."),
     )]
 
 
@@ -121,7 +122,7 @@ def ffmpeg_muxer_signal(profile: dict) -> list[Evidence]:
         feature="ffmpeg_muxer", value=True,
         contributions=_c(WEBRIP=8, HDTV=3, **{"WEB-DL": -2}, BluRay=-6, BDRemux=-8),
         strength="medium", reliability=0.6,
-        explanation="El contenedor lo escribió ffmpeg (Lavf): es lo habitual en una captura o un rip web, y raro en un encode o remux de disco, que suelen salir de mkvmerge o MakeMKV.",
+        explanation=t("El contenedor lo escribió ffmpeg (Lavf): es lo habitual en una captura o un rip web, y raro en un encode o remux de disco, que suelen salir de mkvmerge o MakeMKV."),
     )]
 
 
@@ -132,14 +133,14 @@ def chapters_signal(profile: dict) -> list[Evidence]:
             feature="chapter_count", value=n,
             contributions=_c(**{"FBD": 5, "FDVD": 5, "BDRemux": 8, "BluRay": 6, "MHD": 3}),
             strength="medium", reliability=0.65,
-            explanation=f"{n} capítulos es típico de una fuente de disco (Blu-ray/DVD conservan su propia estructura de capítulos).",
+            explanation=t("{n} capítulos es típico de una fuente de disco (Blu-ray/DVD conservan su propia estructura de capítulos).", n=n),
         )]
     if n == 0:
         return [Evidence(
             feature="chapter_count", value=0,
             contributions=_c(**{"WEB-DL": 4, "WEBRIP": 4, "HDTV": 3, "SD": 2}),
             strength="weak", reliability=0.4,
-            explanation="Sin capítulos, más habitual en rips web o de emisión que en fuentes de disco.",
+            explanation=t("Sin capítulos, más habitual en rips web o de emisión que en fuentes de disco."),
         )]
     return []
 
@@ -164,14 +165,14 @@ def resolution_signal(profile: dict) -> list[Evidence]:
             feature="resolution_sd", value=(w, h),
             contributions=_c(SD=18, HDTV=6, **{"FBD": -10, "FDVD": 5, "BDRemux": -25, "BluRay": -15, "MHD": -20, "WEB-DL": -5}),
             strength="medium", reliability=0.6,
-            explanation=f"Resolución SD ({w}x{h}) es compatible con DVD/HDTV de definición estándar; incompatible con un BDRemux/MicroHD real.",
+            explanation=t("Resolución SD ({w}x{h}) es compatible con DVD/HDTV de definición estándar; incompatible con un BDRemux/MicroHD real.", w=w, h=h),
         ))
     elif lineas >= 2160:
         ev.append(Evidence(
             feature="resolution_uhd", value=(w, h),
             contributions=_c(**{"SD": -30, "HDTV": -20, "FDVD": -20}),
             strength="medium", reliability=0.7,
-            explanation=f"Resolución UHD ({w}x{h}) descarta fuentes DVD/HDTV de definición estándar.",
+            explanation=t("Resolución UHD ({w}x{h}) descarta fuentes DVD/HDTV de definición estándar.", w=w, h=h),
         ))
     return ev
 
@@ -183,7 +184,7 @@ def scan_type_signal(profile: dict) -> list[Evidence]:
             feature="scan_type", value=scan,
             contributions=_c(HDTV=12, SD=6, **{"BDRemux": -8, "WEB-DL": -6}),
             strength="medium", reliability=0.55,
-            explanation="Vídeo entrelazado es mucho más habitual en emisión de TV que en discos o streaming actuales.",
+            explanation=t("Vídeo entrelazado es mucho más habitual en emisión de TV que en discos o streaming actuales."),
         )]
     return []
 
@@ -199,7 +200,7 @@ def integer_frame_rate_signal(profile: dict) -> list[Evidence]:
         feature="integer_frame_rate", value=round(fps),
         contributions=_c(WEBRIP=8, BluRay=-6, BDRemux=-8, HDTV=-4),
         strength="medium", reliability=0.6,
-        explanation=f"{round(fps)} fps exactos: los discos y la emisión de TV van a 23,976, 25 o 29,97; un valor entero es propio de vídeo capturado o nacido en la web.",
+        explanation=t("{fps} fps exactos: los discos y la emisión de TV van a 23,976, 25 o 29,97; un valor entero es propio de vídeo capturado o nacido en la web.", fps=round(fps)),
     )]
 
 
@@ -212,7 +213,7 @@ def hdr_dv_signal(profile: dict) -> list[Evidence]:
         feature="hdr_or_dv", value=label,
         contributions=_c(**{"WEB-DL": 6, "BDRemux": 6, "BluRay": 4, "SD": -20, "HDTV": -20, "FDVD": -20}),
         strength="medium", reliability=0.75,
-        explanation=f"{label} es propio de masters 4K/premium modernos, incompatible con SD/HDTV/DVD.",
+        explanation=t("{label} es propio de masters 4K/premium modernos, incompatible con SD/HDTV/DVD.", label=label),
     )]
 
 
@@ -225,21 +226,21 @@ def video_codec_signal(profile: dict) -> list[Evidence]:
             feature="video_codec", value=codec,
             contributions=_c(SD=10, HDTV=10, **{"BDRemux": -12, "WEB-DL": -12, "WEBRIP": -8, "MHD": -10}),
             strength="medium", reliability=0.6,
-            explanation="MPEG-2 es el códec habitual de DVD y emisión de TV; raro en encodes/rips modernos.",
+            explanation=t("MPEG-2 es el códec habitual de DVD y emisión de TV; raro en encodes/rips modernos."),
         )]
     if "vc-1" in codec:
         return [Evidence(
             feature="video_codec", value=codec,
             contributions=_c(BDRemux=6, BluRay=6, **{"SD": -10, "HDTV": -10}),
             strength="weak", reliability=0.5,
-            explanation="VC-1 se usó en algunos masters de Blu-ray; poco habitual en DVD o emisión.",
+            explanation=t("VC-1 se usó en algunos masters de Blu-ray; poco habitual en DVD o emisión."),
         )]
     if "av1" in codec or "vp9" in codec:
         return [Evidence(
             feature="video_codec", value=codec,
             contributions=_c(**{"WEB-DL": 8, "WEBRIP": 6}, **{"SD": -15, "HDTV": -15, "FDVD": -15}),
             strength="weak", reliability=0.5,
-            explanation=f"{codec.upper()} es un códec moderno de distribución web; prácticamente inexistente en discos físicos o emisión.",
+            explanation=t("{codec} es un códec moderno de distribución web; prácticamente inexistente en discos físicos o emisión.", codec=codec.upper()),
         )]
     return []
 
@@ -251,7 +252,7 @@ def bluray_compat_flag(profile: dict) -> list[Evidence]:
             feature="x264_bluray_compat", value=True,
             contributions=_c(BluRay=14, MHD=10, **{"FBD": 4}),
             strength="strong", reliability=0.85,
-            explanation="El propio encoder x264 marca `bluray_compat=1`: el encode se generó explícitamente para cumplir el estándar Blu-ray.",
+            explanation=t("El propio encoder x264 marca `bluray_compat=1`: el encode se generó explícitamente para cumplir el estándar Blu-ray."),
         )]
     return []
 
@@ -346,10 +347,10 @@ def bitrate_normalization_signal(profile: dict) -> list[Evidence]:
         feature="bits_per_pixel_per_frame", value=round(bpppf, 4),
         contributions=contrib,
         strength="medium", reliability=0.5,
-        explanation=(f"Bitrate de vídeo normalizado a {bpppf:.3f} bits/píxel/frame (en equivalente AVC), comparado contra el rango "
-                     "típico de cada tier a esta resolución y framerate (calibrado con archivos reales), no contra "
-                     "un umbral fijo de Mbps. Los rangos se solapan bastante entre tiers, así que esta señal por sí "
-                     "sola no decide: se combina con el resto."),
+        explanation=t("Bitrate de vídeo normalizado a {bpppf} bits/píxel/frame (en equivalente AVC), comparado contra el rango "
+                      "típico de cada tier a esta resolución y framerate (calibrado con archivos reales), no contra "
+                      "un umbral fijo de Mbps. Los rangos se solapan bastante entre tiers, así que esta señal por sí "
+                      "sola no decide: se combina con el resto.", bpppf=f"{bpppf:.3f}"),
     )]
 
 
@@ -365,7 +366,7 @@ def video_share_signal(profile: dict) -> list[Evidence]:
             feature="video_share_of_file", value=round(share, 2),
             contributions=_c(**{"BDRemux": -8, "BluRay": -3}),
             strength="weak", reliability=0.5,
-            explanation=f"El vídeo es solo el {share*100:.0f}% del bitrate total, el tamaño del archivo puede estar inflado por el audio, no por un vídeo de bitrate real alto.",
+            explanation=t("El vídeo es solo el {share}% del bitrate total, el tamaño del archivo puede estar inflado por el audio, no por un vídeo de bitrate real alto.", share=f"{share*100:.0f}"),
         )]
     return []
 
@@ -388,28 +389,28 @@ def audio_profile_signal(profile: dict) -> list[Evidence]:
             feature="lossless_audio_tracks", value=lossless_n,
             contributions=_c(BDRemux=16, BluRay=10, MHD=2, **{"WEB-DL": -10, "WEBRIP": -12, "HDTV": -18, "SD": -18}),
             strength="medium", reliability=0.75,
-            explanation=f"{lossless_n} pista(s) de audio sin pérdida (TrueHD/DTS-HD MA/FLAC/PCM) son casi siempre de origen disco, nunca de streaming.",
+            explanation=t("{n} pista(s) de audio sin pérdida (TrueHD/DTS-HD MA/FLAC/PCM) son casi siempre de origen disco, nunca de streaming.", n=lossless_n),
         ))
     if premium_n:
         ev.append(Evidence(
             feature="premium_object_audio", value=premium_n,
             contributions=_c(BDRemux=8, BluRay=5, **{"WEB-DL": 5}),
             strength="weak", reliability=0.5,
-            explanation="Atmos/DTS:X aparece tanto en discos UHD como en algunos WEB-DL premium, orienta hacia fuentes de gama alta sin decidir entre ellas.",
+            explanation=t("Atmos/DTS:X aparece tanto en discos UHD como en algunos WEB-DL premium, orienta hacia fuentes de gama alta sin decidir entre ellas."),
         ))
     if any(c in lossy_codecs for c in ("e-ac-3", "eac3", "dd+", "ddp")):
         ev.append(Evidence(
             feature="eac3_ddplus_audio", value=True,
             contributions=_c(**{"WEB-DL": 7, "WEBRIP": 5}, BluRay=1),
             strength="weak", reliability=0.45,
-            explanation="E-AC-3/DD+ es habitual en streaming, pero también aparece remultiplexado desde disco: señal débil por sí sola.",
+            explanation=t("E-AC-3/DD+ es habitual en streaming, pero también aparece remultiplexado desde disco: señal débil por sí sola."),
         ))
     if any(c in lossy_codecs for c in ("mpeg audio", "mp2", "ac-3")) and 0 < _lineas(profile) <= 576:
         ev.append(Evidence(
             feature="broadcast_audio_at_sd", value=True,
             contributions=_c(HDTV=6, SD=6),
             strength="weak", reliability=0.4,
-            explanation="Audio MPEG/AC-3 simple a resolución SD es compatible con emisión de TV o DVD.",
+            explanation=t("Audio MPEG/AC-3 simple a resolución SD es compatible con emisión de TV o DVD."),
         ))
     return ev
 
@@ -429,14 +430,14 @@ def subtitle_language_breadth_signal(profile: dict) -> list[Evidence]:
             feature="subtitle_language_breadth", value=n,
             contributions=_c(**{"WEB-DL": 4, "WEBRIP": 2}, MHD=2, **{"BluRay": -2, "HDTV": -3}),
             strength="weak", reliability=0.35,
-            explanation=f"{n} idiomas de subtítulos, las plataformas grandes suelen empaquetar muchas regiones en su propio WEB-DL.",
+            explanation=t("{n} idiomas de subtítulos, las plataformas grandes suelen empaquetar muchas regiones en su propio WEB-DL.", n=n),
         )]
     if n <= 1 and subs:
         return [Evidence(
             feature="subtitle_language_breadth", value=n,
             contributions=_c(BluRay=2, HDTV=2, **{"WEB-DL": -2}),
             strength="weak", reliability=0.3,
-            explanation="Solo 1 idioma de subtítulos, más típico de un disco o una emisión que de un WEB-DL de plataforma grande.",
+            explanation=t("Solo 1 idioma de subtítulos, más típico de un disco o una emisión que de un WEB-DL de plataforma grande."),
         )]
     return []
 
@@ -467,21 +468,21 @@ def subtitle_profile_signal(profile: dict) -> list[Evidence]:
             feature="pgs_subtitles", value=pgs_n,
             contributions=_c(BDRemux=9, BluRay=6, MHD=5, **{"WEB-DL": -4, "WEBRIP": -4}),
             strength="medium", reliability=0.7,
-            explanation=f"{pgs_n} pista(s) PGS (subtítulo de imagen HDMV) son compatibles con un origen Blu-ray, no concluyentes en solitario.",
+            explanation=t("{n} pista(s) PGS (subtítulo de imagen HDMV) son compatibles con un origen Blu-ray, no concluyentes en solitario.", n=pgs_n),
         ))
     if vobsub_n:
         ev.append(Evidence(
             feature="vobsub_subtitles", value=vobsub_n,
             contributions=_c(SD=10, FDVD=6, **{"BDRemux": -6, "WEB-DL": -6}),
             strength="medium", reliability=0.7,
-            explanation=f"{vobsub_n} pista(s) VobSub son el formato de subtítulo de imagen propio de DVD.",
+            explanation=t("{n} pista(s) VobSub son el formato de subtítulo de imagen propio de DVD.", n=vobsub_n),
         ))
     if text_n and not pgs_n and not vobsub_n:
         ev.append(Evidence(
             feature="text_only_subtitles", value=text_n,
             contributions=_c(**{"WEB-DL": 5, "WEBRIP": 5, "HDTV": 2}),
             strength="weak", reliability=0.4,
-            explanation="Solo subtítulos de texto (sin PGS/VobSub) es más habitual en rips web que en discos.",
+            explanation=t("Solo subtítulos de texto (sin PGS/VobSub) es más habitual en rips web que en discos."),
         ))
     return ev
 
@@ -492,7 +493,7 @@ def subtitle_profile_signal(profile: dict) -> list[Evidence]:
 
 def transcode_signal(profile: dict, signals) -> list[Evidence]:
     p = signals.video_transcode_probability
-    explanation = "; ".join(signals.notes) or "Señales de recodificación evaluadas sobre el propio stream."
+    explanation = "; ".join(signals.notes) or t("Señales de recodificación evaluadas sobre el propio stream.")
 
     if signals.has_encoder_fingerprint:
         # Calibrated (2026-07, ~1300 real library files): a bare x264/x265
@@ -543,9 +544,10 @@ def transcode_signal(profile: dict, signals) -> list[Evidence]:
             feature="disc_tier_encoder_fingerprint", value=1.0,
             contributions=_c(BDRemux=-30, FBD=-20),
             strength="strong", reliability=0.75,
-            explanation=(f"Huella de encoder de mano ({signals.encoder_name or 'x264/x265'}) detectada: "
-                         "un remux o disco completo genuino no debería llevarla nunca, así que descarta con "
-                         "fuerza que sea un remux real, con independencia de lo cerca que esté el bitrate."),
+            explanation=t("Huella de encoder de mano ({encoder}) detectada: "
+                          "un remux o disco completo genuino no debería llevarla nunca, así que descarta con "
+                          "fuerza que sea un remux real, con independencia de lo cerca que esté el bitrate.",
+                          encoder=signals.encoder_name or "x264/x265"),
         ))
         if signals.fast_effort_preset_signature:
             # A bare fingerprint (CRF or two-pass, any bitrate) is ambiguous
@@ -567,9 +569,9 @@ def transcode_signal(profile: dict, signals) -> list[Evidence]:
                 feature="fast_effort_preset_signature", value=1.0,
                 contributions=_c(**{"WEB-DL": -30}),
                 strength="strong", reliability=0.7,
-                explanation="Perfil de codificación rápido/de bajo esfuerzo (equivalente a 'veryfast' o más "
-                            "rápido de x264): ninguna plataforma de streaming codifica así para entregar "
-                            "contenido, así que descarta con fuerza que sea un WEB-DL genuino.",
+                explanation=t("Perfil de codificación rápido/de bajo esfuerzo (equivalente a 'veryfast' o más "
+                              "rápido de x264): ninguna plataforma de streaming codifica así para entregar "
+                              "contenido, así que descarta con fuerza que sea un WEB-DL genuino."),
             ))
     else:
         # No fingerprint at all is still a fairly strong "untouched" signal —
@@ -589,7 +591,7 @@ def transcode_signal(profile: dict, signals) -> list[Evidence]:
             feature="screen_capture_probability", value=round(signals.screen_capture_probability, 2),
             contributions=_c(WEBRIP=8),
             strength="weak", reliability=0.4,
-            explanation="Redimensionado sin huella de encoder: leve indicio de una captura de pantalla en vez de un rip directo.",
+            explanation=t("Redimensionado sin huella de encoder: leve indicio de una captura de pantalla en vez de un rip directo."),
         ))
     return ev
 
@@ -614,14 +616,14 @@ def sampling_signal(sample_result) -> list[Evidence]:
                 feature="sampled_gop_length", value=round(avg_gop, 1),
                 contributions=_c(BDRemux=5, BluRay=3, HDTV=2),
                 strength="weak", reliability=0.4 * sample_result.coverage,
-                explanation=f"GOP muestreado corto (~{avg_gop:.0f} frames, en torno a 1 s), el límite que impone el estándar Blu-ray y habitual también en emisión de TV.",
+                explanation=t("GOP muestreado corto (~{gop} frames, en torno a 1 s), el límite que impone el estándar Blu-ray y habitual también en emisión de TV.", gop=f"{avg_gop:.0f}"),
             ))
         elif avg_gop >= 100:
             ev.append(Evidence(
                 feature="sampled_gop_length", value=round(avg_gop, 1),
                 contributions=_c(BDRemux=-5, BluRay=2, MHD=2, WEBRIP=2),
                 strength="weak", reliability=0.4 * sample_result.coverage,
-                explanation=f"GOP muestreado largo (~{avg_gop:.0f} frames o más), que un disco Blu-ray no permite: propio de un re-encode con x264/x265.",
+                explanation=t("GOP muestreado largo (~{gop} frames o más), que un disco Blu-ray no permite: propio de un re-encode con x264/x265.", gop=f"{avg_gop:.0f}"),
             ))
     return ev
 
