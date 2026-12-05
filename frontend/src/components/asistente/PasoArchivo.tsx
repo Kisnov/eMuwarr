@@ -179,7 +179,7 @@ export function PasoArchivo({ a }: { a: Asistente }) {
           <div className="alert alert-error asist-alerta" role="alert">
             <IconoAviso /> {error}
             {/* La causa de casi siempre: el contenedor no ve los medios en la ruta que da Radarr/Sonarr. */}
-            {/no accesible/i.test(error) && (
+            {/no accesible|not accessible/i.test(error) && (
               <p className="asist-alerta-pista">
                 {t('Comprueba que la carpeta de medios está montada en el contenedor en la misma ruta que en Radarr/Sonarr.')}
               </p>

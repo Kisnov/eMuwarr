@@ -296,7 +296,7 @@ def test_the_frontend_takes_the_other_trackers_from_the_settings_api():
 
 def test_los_arreglos_de_las_comprobaciones_siguen_al_backend():
     """«Ir a …» del Resumen (components/asistente/arreglos.ts) decide por el id de la comprobación y, en algunas, por
-    un trozo de su mensaje: si el backend cambia el id o la frase, el botón desaparece sin que falle nada más."""
+    su código `fix`: si el backend cambia el id o el código, el botón desaparece sin que falle nada más."""
     fuente = _texto("components/asistente/arreglos.ts")
     bloque = re.search(r"const ARREGLOS[^{]*\{(.*?)\n\}", fuente, re.S).group(1)
     ids = set(re.findall(r"^  (\w+):", bloque, re.M))
@@ -305,16 +305,16 @@ def test_los_arreglos_de_las_comprobaciones_siguen_al_backend():
     assert ids <= del_backend, f"ids que el backend ya no da: {sorted(ids - del_backend)}"
 
     servicios = RAIZ / "emuwarez_uploadrr"
-    frases = {
-        "«Ninguno»": "services/upload_checks.py",
-        "elige uno en Proveedor": "services/season_pack.py",
-        "Temporada incompleta": "services/season_pack.py",
-        "no configurada": "services/integration_tests.py",
-        "no acepta la API key": "integrations/emu.py",
+    # The fix offered for a check follows its `fix` code, not the language of its message.
+    codigos = {
+        "tracks_mode_none": "services/upload_checks.py",
+        "provider": "services/season_pack.py",
+        "incomplete": "services/season_pack.py",
+        "api_key": "services/upload_checks.py",
     }
-    for frase, fichero in frases.items():
-        assert frase in fuente, f"arreglos.ts ya no mira «{frase}»: quítala de aquí"
-        assert frase in (servicios / fichero).read_text(encoding="utf-8"), f"«{frase}» ya no está en {fichero}"
+    for codigo, fichero in codigos.items():
+        assert f"c.fix === '{codigo}'" in fuente, f"arreglos.ts ya no mira el código «{codigo}»: quítalo de aquí"
+        assert f'"{codigo}"' in (servicios / fichero).read_text(encoding="utf-8"), f"«{codigo}» ya no está en {fichero}"
 
     secciones = set(re.findall(r"ajustes: '([\w-]+)'", fuente))
     tarjetas = set(re.findall(r"\{ id: '([\w-]+)'", _texto("pages/ajustes/ConfigTab.tsx")))

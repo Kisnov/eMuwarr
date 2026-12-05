@@ -26,9 +26,6 @@ import { useAnalisisLote, useElegibilidadLote, useExpansionLote, useSubidasEnPar
 // el asistente sin tocar Proveedor (el nombre de los capítulos o TMDb). Con proveedores distintos el pack se salta.
 const SIN_ELECCION: ProveedoresElegidos = new Map()
 
-// El check del pack falla así cuando sus capítulos traen proveedores distintos: elegir uno es cosa del asistente.
-const CONFLICTO_PROVEEDOR = /proveedores distintos/i
-
 const PASOS = [{ paso: 'contenido', nombre: t('Contenido') }, { paso: 'resumen', nombre: t('Resumen') }] as const
 type Paso = (typeof PASOS)[number]['paso']
 
@@ -127,7 +124,7 @@ export function SubidaPorLotesModal({ entradas, onClose, onDone, onNavigate }: {
       : analizado
     const fallo = contenido?.ready === false ? primerFallo(contenido) : null
     const salto = fallo
-      ? (item.item_type === 'season' && CONFLICTO_PROVEEDOR.test(fallo) ? t('{error} Súbela suelta para elegirlo.', { error: fallo }) : fallo)
+      ? (item.item_type === 'season' && contenido?.checks.find(x => x.status === 'fail')?.fix === 'provider' ? t('{error} Súbela suelta para elegirlo.', { error: fallo }) : fallo)
       : a?.bloqueo ?? (repetidos.has(id) ? t('Otro elemento del lote saldría con el mismo nombre.') : null)
     const enTrackers = destinos.map(tr => ({ ...tr, en: yaHay.get(`${tr.id}:${id}`) }))
     const pendiente = !contenido || !a || (!a.bloqueo && enTrackers.some(tr => !tr.en))

@@ -21,6 +21,7 @@ from typing import Optional
 _CHECKS_LOCK = threading.Lock()
 _CHECKS_PROGRESS: dict[int, dict] = {}
 
+from ..i18n import N_, t
 from .events import EVENT_CHECKS, publish
 from .trackers import POR_DEFECTO
 
@@ -63,8 +64,8 @@ def copia_no_subible_de(conn: sqlite3.Connection, item_id: int) -> tuple[Optiona
     for ep in conn.execute("SELECT episode_number, quality, path FROM library_items WHERE parent_id = ? AND "
                            "item_type = 'episode' AND path IS NOT NULL ORDER BY episode_number", (item_id,)):
         m, a = copia_no_subible(ep["quality"], ep["path"])
-        motivo = motivo or (m and f"Capítulo {ep['episode_number']}: {m}")
-        aviso = aviso or (a and f"Capítulo {ep['episode_number']}: {a}")
+        motivo = motivo or (m and t("Capítulo {episode}: {reason}", episode=ep["episode_number"], reason=m))
+        aviso = aviso or (a and t("Capítulo {episode}: {reason}", episode=ep["episode_number"], reason=a))
     return motivo, aviso
 
 
@@ -87,7 +88,7 @@ def _se_puede_leer(ruta: str | None) -> bool:
 
 
 # Con las pistas en «Ninguno», «Ver pistas» no deja elegir el idioma: lo que hay que cambiar para poder.
-_EN_NINGUNO = " Con «Renombrar/Ordenar pistas» en «Ninguno» (Configuración) no se puede poner: cámbialo para elegirlo."
+_EN_NINGUNO = N_(" Con «Renombrar/Ordenar pistas» en «Ninguno» (Configuración) no se puede poner: cámbialo para elegirlo.")
 
 
 def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "all",
@@ -133,16 +134,22 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
     # a concurrent poller sees checks land one at a time as they actually
     # complete (some — qBittorrent/image hosts/eMuwarez — are real network
     # calls, not instant).
-    def add(cid: str, ok_label: str, fail_label: str, ok: bool, message: str = "") -> bool:
+    # `fix`: what the wizard's «Ir a …» button offers (frontend arreglos.ts), as a code so it does not depend on the
+    # language of `message`.
+    # `link`: the kind of link the uploads folder got ("hard" / "symbolic"), for the wizard's summary.
+    def add(cid: str, ok_label: str, fail_label: str, ok: bool, message: str = "", fix: str | None = None,
+            link: str | None = None) -> bool:
         checks.append({"id": cid, "label": ok_label if ok else fail_label,
-                       "status": "ok" if ok else "fail", "message": message})
+                       "status": "ok" if ok else "fail", "message": message, **({"fix": fix} if fix else {}),
+                       **({"link": link} if link else {})})
         _set_checks_progress(item_id, checks=checks)
         return ok
 
     # A skipped check (yellow): an optional integration that isn't configured, so
     # it's not blocking — the upload can still go ahead.
-    def add_skip(cid: str, label: str, message: str = "") -> None:
-        checks.append({"id": cid, "label": label, "status": "skip", "message": message})
+    def add_skip(cid: str, label: str, message: str = "", link: str | None = None) -> None:
+        checks.append({"id": cid, "label": label, "status": "skip", "message": message,
+                       **({"link": link} if link else {})})
         _set_checks_progress(item_id, checks=checks)
 
     # Si se puede enlazar `ruta` en la carpeta de subidas (upload_folder.check_link). Un enlace simbólico no
@@ -152,25 +159,27 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         from .uploadrr_contract import get_allowed_roots
         amplia = ruta and in_uploads_folder(ruta) and covers_library(get_allowed_roots(conn))
         if amplia:
-            return add("carpeta_subida", "Se puede preparar la carpeta de subida",
-                       "No se puede preparar la carpeta de subida", False, amplia)
+            return add("carpeta_subida", t("Se puede preparar la carpeta de subida"),
+                       t("No se puede preparar la carpeta de subida"), False, amplia)
         if prueba["tipo"] == "simbólico":
-            add_skip("carpeta_subida", "La carpeta de subidas está en otro disco",
-                     f"{UPLOADS_ROOT} (enlace simbólico): está en otro disco que la biblioteca. Un archivo suelto se "
-                     "subiría con el nombre de la biblioteca y qBittorrent sembraría el original, y las pistas y el "
-                     "título interno no se editan. Pon UPLOADRR_UPLOADS_DIR en el mismo disco que la biblioteca.")
+            add_skip("carpeta_subida", t("La carpeta de subidas está en otro disco"),
+                     t("{root} (enlace simbólico): está en otro disco que la biblioteca. Un archivo suelto se subiría "
+                       "con el nombre de la biblioteca y qBittorrent sembraría el original, y las pistas y el título "
+                       "interno no se editan. Pon UPLOADRR_UPLOADS_DIR en el mismo disco que la biblioteca.",
+                       root=UPLOADS_ROOT), link="symbolic")
             return True
-        return add("carpeta_subida", "Se puede preparar la carpeta de subida",
-                   "No se puede preparar la carpeta de subida", prueba["ok"],
-                   f"{UPLOADS_ROOT} (enlace {prueba['tipo']})" if prueba["ok"] else prueba["error"] or "")
+        return add("carpeta_subida", t("Se puede preparar la carpeta de subida"),
+                   t("No se puede preparar la carpeta de subida"), prueba["ok"],
+                   t("{root} (enlace duro)", root=UPLOADS_ROOT) if prueba["ok"] else prueba["error"] or "",
+                   link="hard" if prueba["ok"] else None)
 
     # Una calidad de Radarr/Sonarr que ningún tracker acepta bloquea; una marca en el nombre del archivo solo avisa.
     def subible() -> bool:
         motivo, aviso = copia_no_subible_de(conn, item_id)
         if aviso and not motivo:
-            add_skip("subible", "Revisa la copia antes de subirla", aviso)
+            add_skip("subible", t("Revisa la copia antes de subirla"), aviso)
             return True
-        return add("subible", "El tipo de copia se puede subir", "Ningún tracker acepta este tipo de copia",
+        return add("subible", t("El tipo de copia se puede subir"), t("Ningún tracker acepta este tipo de copia"),
                    not motivo, motivo or "")
 
     def done(complete: bool = False) -> dict:
@@ -184,7 +193,7 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
 
     item = get_library_item(conn, item_id) if scope != "environment" else None
     if scope != "environment" and not item:
-        add("renameable", "Se puede renombrar", "No se puede renombrar", False, "Elemento no encontrado")
+        add("renameable", t("Se puede renombrar"), t("No se puede renombrar"), False, t("Elemento no encontrado"))
         return done()
 
     # La INTEGRIDAD (que MediaInfo y mkvmerge puedan leer el fichero entero) se
@@ -231,14 +240,15 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
                       *(a for a in (plan.get("source_mismatch_warning"), audio) if a)]
             sin_idioma = bool(audio)
         msg = "; ".join(plan["errors"]) if not ok else (
-            f"Pack listo: {len(plan['episodes'])} episodio(s) → {plan.get('pack_folder')}"
+            t("Pack listo: {n} episodio(s) → {folder}", n=len(plan["episodes"]), folder=plan.get("pack_folder"))
         )
         formato = plan.get("source")  # el `-t` del pack (upload_queue._populate_ready)
-        if not add("season_pack", "Se puede preparar el pack de temporada",
-                   "No se puede preparar el pack de temporada", ok, msg):
+        if not add("season_pack", t("Se puede preparar el pack de temporada"),
+                   t("No se puede preparar el pack de temporada"), ok, msg, fix=plan.get("fix")):
             return done()
-        if not add("idioma_audio", "Todas las pistas de audio tienen idioma", "Hay pistas de audio sin idioma",
-                   not sin_idioma, (audio + ("" if escribe else _EN_NINGUNO)) if audio else ""):
+        if not add("idioma_audio", t("Todas las pistas de audio tienen idioma"), t("Hay pistas de audio sin idioma"),
+                   not sin_idioma, (audio + ("" if escribe else t(_EN_NINGUNO))) if audio else "",
+                   fix=None if escribe else "tracks_mode_none"):
             return done()
 
         # Y TODOS sus capítulos, uno a uno. Un pack se nombra leyendo cada
@@ -252,21 +262,22 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         for ep in plan.get("episodes", []):
             ruta = ep.get("source_path") or resolve_local_path(ep.get("raw_source_path"), conn=conn)
             if not _se_puede_leer(ruta):
-                ilegibles.append(f"capítulo {ep.get('episode_number') or ep.get('episode_id')}")
+                ilegibles.append(t("capítulo {episode}", episode=ep.get("episode_number") or ep.get("episode_id")))
         cuantos = len(plan.get("episodes", []))
         if not add("capitulos_accesibles",
-                   f"Los {cuantos} capítulos son accesibles",
-                   "Hay capítulos que no se pueden leer",
+                   t("Los {n} capítulos son accesibles", n=cuantos),
+                   t("Hay capítulos que no se pueden leer"),
                    not ilegibles,
-                   ", ".join(ilegibles) if ilegibles else f"{cuantos} capítulo(s) legibles"):
+                   ", ".join(ilegibles) if ilegibles else t("{n} capítulo(s) legibles", n=cuantos)):
             return done()
 
         from .uploadrr_contract import motivo_formato_no_subible
-        no_subibles = [f"Capítulo {ep.get('episode_number') or ep.get('episode_id')}: {motivo}"
+        no_subibles = [t("Capítulo {episode}: {reason}", episode=ep.get("episode_number") or ep.get("episode_id"),
+                         reason=motivo)
                        for ep in plan.get("episodes", [])
                        if (motivo := motivo_formato_no_subible(ep.get("source_path") or ep.get("raw_source_path")))]
-        if not add("formato", "El formato de los capítulos se puede subir",
-                   "Hay capítulos en un formato que no se sube", not no_subibles, " ".join(no_subibles)):
+        if not add("formato", t("El formato de los capítulos se puede subir"),
+                   t("Hay capítulos en un formato que no se sube"), not no_subibles, " ".join(no_subibles)):
             return done()
         if not subible():
             return done()
@@ -281,7 +292,7 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         muestra = next((ep.get("source_path") for ep in plan.get("episodes", [])
                         if ep.get("source_path")), None)
         prueba = check_link(muestra) if muestra else {
-            "ok": False, "tipo": None, "error": "El pack no tiene ningún capítulo con ruta."}
+            "ok": False, "tipo": None, "error": t("El pack no tiene ningún capítulo con ruta.")}
         if not carpeta_subida(prueba, muestra):
             return done()
         # Falls through to the shared checks below (output dir/qBittorrent/
@@ -298,9 +309,9 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         # 0. Accesible — el fichero existe y se puede abrir. Va ANTES de
         # "se puede renombrar", que solo mira la carpeta padre: con la carpeta
         # accesible y el fichero no, aquella pasaba y esto se colaba.
-        if not add("accesible", "El archivo es accesible", "El archivo no es accesible",
+        if not add("accesible", t("El archivo es accesible"), t("El archivo no es accesible"),
                    _se_puede_leer(local_path),
-                   local_path or (path or "El elemento no tiene ruta de archivo")):
+                   local_path or (path or t("El elemento no tiene ruta de archivo"))):
             return done()
 
         # 0b. Y que se pueda enlazar en la carpeta de subidas, igual que un
@@ -316,9 +327,9 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         from .upload_folder import in_uploads_folder
         parent = os.path.dirname(local_path) if local_path else ""
         if not in_uploads_folder(local_path):
-            add_skip("renameable", "No se renombra",
-                     "El archivo de la biblioteca conserva su nombre: el de eMuwarez lo lleva su enlace.")
-        elif not add("renameable", "Se puede renombrar", "No se puede renombrar",
+            add_skip("renameable", t("No se renombra"),
+                     t("El archivo de la biblioteca conserva su nombre: el de eMuwarez lo lleva su enlace."))
+        elif not add("renameable", t("Se puede renombrar"), t("No se puede renombrar"),
                      bool(parent) and os.access(parent, os.W_OK), parent):
             return done()
 
@@ -334,17 +345,17 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         if falta and not (local_path or "").lower().endswith(".mkv"):
             aviso = aviso_no_mkv(local_path)
             if aviso:
-                add_skip("idioma_audio", "Hay pistas de audio sin idioma (no es MKV)", aviso)
-        elif not add("idioma_audio", "Todas las pistas de audio tienen idioma", "Hay pistas de audio sin idioma",
-                     not falta, (motivo_audio_sin_idioma(sin_lengua) + ("" if escribe else _EN_NINGUNO))
-                     if falta else ""):
+                add_skip("idioma_audio", t("Hay pistas de audio sin idioma (no es MKV)"), aviso)
+        elif not add("idioma_audio", t("Todas las pistas de audio tienen idioma"), t("Hay pistas de audio sin idioma"),
+                     not falta, (motivo_audio_sin_idioma(sin_lengua) + ("" if escribe else t(_EN_NINGUNO)))
+                     if falta else "", fix="tracks_mode_none" if falta and not escribe else None):
             return done()
         if elegidos and pistas:
             item = {**item, "audio_languages": " / ".join(dict.fromkeys(pistas))}
 
         from .uploadrr_contract import motivo_formato_no_subible
         motivo = motivo_formato_no_subible(local_path)
-        if not add("formato", "El formato del archivo se puede subir", "El formato del archivo no se puede subir",
+        if not add("formato", t("El formato del archivo se puede subir"), t("El formato del archivo no se puede subir"),
                    not motivo, motivo or ""):
             return done()
         if not subible():
@@ -362,10 +373,11 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         if reglas.permitido and (motivo := motivo_del_tracker(obtener(tracker), subida)):
             reglas = Reglas(False, motivo, None)
         if tracker == EMU.id:
-            etiquetas = ("Tiene castellano", "No tiene castellano")
+            etiquetas = (t("Tiene castellano"), t("No tiene castellano"))
         else:
             nombre_tracker = obtener(tracker).nombre
-            etiquetas = (f"Idiomas admitidos en {nombre_tracker}", f"Idiomas no admitidos en {nombre_tracker}")
+            etiquetas = (t("Idiomas admitidos en {tracker}", tracker=nombre_tracker),
+                         t("Idiomas no admitidos en {tracker}", tracker=nombre_tracker))
         if not add("spanish", *etiquetas, reglas.permitido, reglas.motivo):
             return done()
 
@@ -381,18 +393,22 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
     if scope != "environment":
         from .trackers import obtener
         from .uploadrr_contract import motivo_sin_tipo, tipo_de_subida
-        donde = "elígelo en el resumen" if scope == "all" else "elige su Source en el asistente de subida"
-        cual = f"Source «{formato}»" if formato else "sin Source"
+        donde = (t("elígelo en el resumen") if scope == "all"
+                 else t("elige su Source en el asistente de subida"))
+        cual = t("Source «{format}»", format=formato) if formato else t("sin Source")
         sin_tipo = motivo_sin_tipo(tracker, formato)
         if not tipo_de_subida(formato):
-            fallo, mensaje = "No se sabe el tipo de la copia", f"No se sabe el tipo de esta copia ({cual}): {donde}"
+            fallo, mensaje = (t("No se sabe el tipo de la copia"),
+                              t("No se sabe el tipo de esta copia ({which}): {where}", which=cual, where=donde))
         else:
             destino = obtener(tracker)
             # N.O.B.S y Milnueve no tienen «SD»: allí va como «Encode», y se dice.
             suyo = tipo_de_subida(formato, destino.uploadrr)
-            como = f"{formato} (en {destino.nombre} va como «{suyo.capitalize()}»)" if suyo != tipo_de_subida(formato) else formato
-            fallo, mensaje = f"{destino.nombre} no tiene este tipo", sin_tipo or como
-        if not add("tipo", "Se sabe el tipo de la copia", fallo, bool(tipo_de_subida(formato)) and not sin_tipo, mensaje):
+            como = (t("{format} (en {tracker} va como «{type}»)", format=formato, tracker=destino.nombre,
+                      type=suyo.capitalize()) if suyo != tipo_de_subida(formato) else formato)
+            fallo, mensaje = t("{tracker} no tiene este tipo", tracker=destino.nombre), sin_tipo or como
+        if not add("tipo", t("Se sabe el tipo de la copia"), fallo, bool(tipo_de_subida(formato)) and not sin_tipo,
+                   mensaje):
             return done()
 
     if scope == "content":
@@ -410,19 +426,19 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
     # require `uploadrr.path` to have been set by hand.
     base_dir = get_runtime_settings(conn)["uploadrr_path"]
     out_dir = os.path.join(base_dir, "tmp") if base_dir else None
-    if not add("output", "Directorio de salida escribible", "Directorio de salida no escribible",
+    if not add("output", t("Directorio de salida escribible"), t("Directorio de salida no escribible"),
                bool(out_dir) and os.path.isdir(out_dir) and os.access(out_dir, os.W_OK),
-               out_dir or "uploadrr.path no configurado"):
+               out_dir or t("uploadrr.path no configurado")):
         return done()
 
     # 3. qBittorrent — WebUI login; skipped (yellow) when it isn't configured.
     if not qbit_configurado(get_setting_canonical(conn, "qbit.url"), get_setting_canonical(conn, "qbit.qui_proxy_url")):
-        add_skip("qbittorrent", "qBittorrent sin configurar (se omite)",
-                 "Configúralo en Ajustes para sembrar automáticamente tras subir")
+        add_skip("qbittorrent", t("qBittorrent sin configurar (se omite)"),
+                 t("Configúralo en Ajustes para sembrar automáticamente tras subir"))
     else:
         # Con qui guardado se prueba qui, que es por donde irá la subida (Uploadrr lo antepone a la URL directa).
         r = test_qbit_connection(conn=conn)
-        if not add("qbittorrent", "qBittorrent conectado", "qBittorrent no conectado",
+        if not add("qbittorrent", t("qBittorrent conectado"), t("qBittorrent no conectado"),
                    bool(r.get("ok")), r.get("message", "")):
             return done()
 
@@ -434,11 +450,11 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
             reachable = host
             break
     label = host_meta(reachable)["label"] if reachable else None
-    if not add("imghosts", "Repo de imágenes disponible", "Repo de imágenes no disponible",
+    if not add("imghosts", t("Repo de imágenes disponible"), t("Repo de imágenes no disponible"),
                reachable is not None,
-               f"Responde: {label}" if reachable
-               else "Ningún host de imágenes responde" if hosts
-               else "No hay ningún proveedor de imágenes: añade uno en Configuración"):
+               t("Responde: {host}", host=label) if reachable
+               else t("Ningún host de imágenes responde") if hosts
+               else t("No hay ningún proveedor de imágenes: añade uno en Configuración")):
         return done()
 
     # 5. eMuwarez — last, so we don't hit it unless everything else passed.
@@ -451,8 +467,9 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
     # Solo si la subida va a eMuwarez: con eMuwarez caído o sin clave, una subida solo a N.O.B.S o Milnueve no se para.
     from .trackers import EMU, obtener
     if tracker != EMU.id:
-        add_skip("emuwarez", "eMuwarez no se comprueba", f"La subida va a {obtener(tracker).nombre}.")
+        add_skip("emuwarez", t("eMuwarez no se comprueba"), t("La subida va a {tracker}.", tracker=obtener(tracker).nombre))
         return done(complete=True)
     r = test_emuwarez_connection(conn=conn, enforce_rate_limit=False)
-    add("emuwarez", "eMuwarez disponible", "eMuwarez no disponible", bool(r.get("ok")), r.get("message", ""))
+    add("emuwarez", t("eMuwarez disponible"), t("eMuwarez no disponible"), bool(r.get("ok")), r.get("message", ""),
+        fix="api_key" if r.get("status") in ("not_configured", "invalid_key") else None)
     return done(complete=True)

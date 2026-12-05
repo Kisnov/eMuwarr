@@ -55,12 +55,11 @@ export function textoPistas(modo: string | null | undefined, cambian: number | n
   ])
 }
 
-// El tipo de enlace que dijo la comprobación «Se puede preparar la carpeta de subida» («…/uploads (enlace duro)»); el
-// simbólico sale como aviso.
+// El tipo de enlace que dijo la comprobación «Se puede preparar la carpeta de subida» (su campo `link`); el simbólico
+// sale como aviso.
 export function tipoDeEnlace(checks: UploadCheck[] | undefined): 'duro' | 'simbólico' | null {
-  const mensaje = checks?.find(c => c.id === 'carpeta_subida' && c.status !== 'fail')?.message
-  const m = /\(enlace (duro|simbólico)\)/.exec(mensaje ?? '')
-  return m ? (m[1] as 'duro' | 'simbólico') : null
+  const link = checks?.find(c => c.id === 'carpeta_subida' && c.status !== 'fail')?.link
+  return link === 'hard' ? 'duro' : link === 'symbolic' ? 'simbólico' : null
 }
 
 export function textoCopia(enlace: 'duro' | 'simbólico' | null, modo: string | null | undefined): { texto: string; nota: string | null } {

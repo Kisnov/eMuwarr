@@ -37,6 +37,7 @@ from collections import OrderedDict
 from typing import Any, Optional
 
 from ..database import connect, row_to_dict
+from ..i18n import N_, t
 from ..models import LocalStatus
 from . import transient_failures
 from .mkv_remux import opciones_de_idioma
@@ -186,7 +187,7 @@ def preview_season_pack_title(fields: dict) -> dict:
 # capítulos. Los subtítulos y el audio tampoco: ver _aggregate_pack_fields y
 # _spanish_errors.
 _PACK_NAME_FIELDS: list[tuple[str, str, Any, str]] = [
-    ("dynamic_range", "HDR/DV", lambda ep, prop: _hdr_de(prop), "sin HDR"),
+    ("dynamic_range", "HDR/DV", lambda ep, prop: _hdr_de(prop), N_("sin HDR")),
 ]
 
 
@@ -204,11 +205,10 @@ def _consistency_errors(episode_entries: list[dict]) -> list[str]:
             ep, prop = entry["episode"], entry["proposal"]
             value = getter(ep, prop)
             if value != baseline:
-                errors.append(
-                    f"El capítulo {ep.get('episode_number')} tiene {label} distinto "
-                    f"({value or vacio}) al del capítulo {baseline_ep.get('episode_number')} "
-                    f"({baseline or vacio})."
-                )
+                errors.append(t(
+                    "El capítulo {n} tiene {label} distinto ({value}) al del capítulo {base_n} ({base}).",
+                    n=ep.get("episode_number"), label=label, value=value or t(vacio),
+                    base_n=baseline_ep.get("episode_number"), base=baseline or t(vacio)))
     return errors
 
 
@@ -241,49 +241,54 @@ def _detalle_y_motivo(elegido: str, por_valor: dict[str, list], sin: str, mascul
     conocidos = [caps for v, caps in por_valor.items() if v != sin]
     empate = sum(1 for caps in conocidos if len(caps) == len(por_valor[elegido])) > 1
     if masculino:
-        return detalle, ("el primero de los que empatan" if empate else "el de más capítulos")
-    return detalle, ("la primera de las que empatan" if empate else "la de más capítulos")
+        return detalle, (t("el primero de los que empatan") if empate else t("el de más capítulos"))
+    return detalle, (t("la primera de las que empatan") if empate else t("la de más capítulos"))
 
 
-def _fuente_del_pack(episode_entries: list[dict]) -> tuple[Optional[str], Optional[str]]:
+def _fuente_del_pack(episode_entries: list[dict], chosen: Optional[str] = None) -> tuple[Optional[str], Optional[str]]:
     """(source del pack, aviso). Con capítulos de fuentes distintas el pack se
     sube igual y avisa: el título lleva la de más capítulos (si empatan, la
-    del primero), y lo que se deje en Source del asistente manda sobre ella."""
-    sin = "sin fuente"
+    del primero), y lo que se deje en Source del asistente manda sobre ella.
+    `chosen`: the one already picked in Source; the warning does not propose another."""
+    sin = t("sin fuente")
     elegida, por_fuente = _mayoritario(episode_entries, lambda e: e["proposal"].get("source"), sin)
     if elegida is None or len(por_fuente) == 1:
         return elegida, None
     detalle, motivo = _detalle_y_motivo(elegida, por_fuente, sin)
+    if chosen:
+        return elegida, t("Los capítulos no vienen todos de la misma fuente: {detalle}. El nombre del pack lleva {fuente}.",
+                          detalle=detalle, fuente=chosen)
     # El aviso se calcula con la fuente automática y la vista previa del asistente
     # no lo recalcula al elegir otra en Source: por eso dice «propone», no «usa».
-    return elegida, (f"Los capítulos no vienen todos de la misma fuente: {detalle}. Se propone "
-                     f"{elegida}, {motivo}; si no es esa, cámbiala en Source.")
+    return elegida, t("Los capítulos no vienen todos de la misma fuente: {detalle}. Se propone "
+                      "{fuente}, {motivo}; si no es esa, cámbiala en Source.",
+                      detalle=detalle, fuente=elegida, motivo=motivo)
 
 
 def _resolucion_del_pack(episode_entries: list[dict]) -> tuple[Optional[str], Optional[str]]:
     """(resolución del pack, aviso). Con capítulos de resoluciones distintas
     (un DVD con unos a 480p y otros a 540p) el pack se sube igual y avisa: el
     título lleva la de más capítulos (si empatan, la del primero)."""
-    sin = "desconocida"
+    sin = t("desconocida")
     elegida, por_res = _mayoritario(episode_entries, lambda e: e["proposal"].get("resolution"), sin)
     if elegida is None or len(por_res) == 1:
         return elegida, None
     detalle, motivo = _detalle_y_motivo(elegida, por_res, sin)
-    return elegida, (f"Los capítulos no tienen todos la misma resolución: {detalle}. El nombre del "
-                     f"pack lleva {elegida}, {motivo}.")
+    return elegida, t("Los capítulos no tienen todos la misma resolución: {detalle}. El nombre del "
+                      "pack lleva {resolucion}, {motivo}.", detalle=detalle, resolucion=elegida, motivo=motivo)
 
 
 def _codec_del_pack(episode_entries: list[dict]) -> tuple[Optional[str], Optional[str]]:
     """(códec de vídeo del pack, aviso). Con capítulos en códecs distintos el
     pack se sube igual y avisa: el título lleva el de más capítulos (si
     empatan, el del primero)."""
-    sin = "desconocido"
+    sin = t("desconocido")
     elegido, por_codec = _mayoritario(episode_entries, lambda e: e["proposal"].get("video_codec"), sin)
     if elegido is None or len(por_codec) == 1:
         return elegido, None
     detalle, motivo = _detalle_y_motivo(elegido, por_codec, sin, masculino=True)
-    return elegido, (f"Los capítulos no tienen todos el mismo códec de vídeo: {detalle}. El nombre del "
-                     f"pack lleva {elegido}, {motivo}.")
+    return elegido, t("Los capítulos no tienen todos el mismo códec de vídeo: {detalle}. El nombre del "
+                      "pack lleva {codec}, {motivo}.", detalle=detalle, codec=elegido, motivo=motivo)
 
 
 def _hdr_de(proposal: dict) -> Optional[str]:
@@ -489,7 +494,7 @@ def _avisos_no_mkv(episode_entries: list[dict], conn=None) -> list[str]:
         aviso = aviso_no_mkv(e["episode"]["path"])
         if aviso:
             por_aviso.setdefault(aviso, []).append(e["episode"].get("episode_number"))
-    return [f"Capítulo(s) {_numeros(capitulos)}: {aviso}" for aviso, capitulos in por_aviso.items()]
+    return [t("Capítulo(s) {n}: {aviso}", n=_numeros(capitulos), aviso=aviso) for aviso, capitulos in por_aviso.items()]
 
 
 def _sin_idioma_en(episode_entries: list[dict], idiomas_audio: dict[int, str] | None, conn=None) -> list[dict]:
@@ -506,8 +511,9 @@ def aviso_audio_sin_idioma_del_pack(capitulos: list) -> Optional[str]:
     """El aviso del plan para los capítulos que aún tienen una pista de audio sin idioma."""
     if not capitulos:
         return None
-    return (f"Capítulo(s) {_numeros(capitulos)}: una pista de audio no tiene idioma (und) y "
-            "el nombre del pack no la incluye. Elige su idioma junto al campo Audio: sin él no se puede subir.")
+    return t("Capítulo(s) {n}: una pista de audio no tiene idioma (und) y "
+             "el nombre del pack no la incluye. Elige su idioma junto al campo Audio: sin él no se puede subir.",
+             n=_numeros(capitulos))
 
 
 def _pistas_sin_idioma_del_pack(episode_entries: list[dict], idiomas_audio: dict[int, str] | None,
@@ -595,18 +601,21 @@ def _spanish_errors(episode_entries: list[dict], tracker: str = "emu", *, anime:
             reglas = reglas_de(tracker, ep, anime=anime)
             if not reglas.permitido:
                 por_motivo.setdefault(reglas.motivo, []).append(ep.get("episode_number"))
-        return [f"{'Capítulo' if len(n) == 1 else 'Capítulos'} {_numeros(n)}: {motivo}" for motivo, n in por_motivo.items()]
+        return [t("Capítulo {n}: {motivo}", n=_numeros(n), motivo=motivo) if len(n) == 1
+                else t("Capítulos {n}: {motivo}", n=_numeros(n), motivo=motivo) for motivo, n in por_motivo.items()]
     for entry in episode_entries:
         ep = entry["episode"]
         if has_castellano(ep.get("audio_languages")) == 1 or solo_sin_dialogo(ep.get("audio_languages")):
             continue
         if has_castellano(ep.get("subtitle_languages")) == 1:
             continue
-        motivo = (f"castellano ni en el audio ({ep.get('audio_languages') or 'sin audio detectado'}) ni en los "
-                  f"subtítulos ({ep.get('subtitle_languages') or 'sin subtítulos detectados'}).")
+        motivo = t("castellano ni en el audio ({audio}) ni en los subtítulos ({subtitulos}).",
+                   audio=ep.get("audio_languages") or t("sin audio detectado"),
+                   subtitulos=ep.get("subtitle_languages") or t("sin subtítulos detectados"))
         por_motivo.setdefault(motivo, []).append(ep.get("episode_number"))
-    return [f"El capítulo {_numeros(n)} no tiene {motivo}" if len(n) == 1
-            else f"Los capítulos {_numeros(n)} no tienen {motivo}" for motivo, n in por_motivo.items()]
+    return [t("El capítulo {n} no tiene {motivo}", n=_numeros(n), motivo=motivo) if len(n) == 1
+            else t("Los capítulos {n} no tienen {motivo}", n=_numeros(n), motivo=motivo)
+            for motivo, n in por_motivo.items()]
 
 
 def _numeros(capitulos: list) -> str:
@@ -687,7 +696,7 @@ def reglas_del_pack(season: dict, tracker: str, conn, idiomas: dict | None = Non
     errores = _spanish_errors(entries, tracker, anime=anime)
     if errores:
         return Reglas(False, " ".join(errores), None)
-    return Reglas(True, "Todos los capítulos tienen idiomas admitidos.", variante_del_pack(entries, tracker, anime=anime))
+    return Reglas(True, t("Todos los capítulos tienen idiomas admitidos."), variante_del_pack(entries, tracker, anime=anime))
 
 
 def _decidir_proveedor_pack(episodios: list[dict], provider_override: str | None, conn) -> dict:
@@ -714,7 +723,7 @@ def _decidir_proveedor_pack(episodios: list[dict], provider_override: str | None
     # decisión manual, no un "detecta tú".
     if provider_override is not None:
         decision.update(provider=provider_override or None, source="manual",
-                        detail="elegido a mano" if provider_override else "sin proveedor, elegido a mano")
+                        detail=t("elegido a mano") if provider_override else t("sin proveedor, elegido a mano"))
         return decision
 
     sources: dict[int, Optional[str]] = {}
@@ -735,15 +744,16 @@ def _decidir_proveedor_pack(episodios: list[dict], provider_override: str | None
     # que otro capítulo trae en el nombre.
     del_pack = decision["por_capitulo"][primero["id"]] if primero is not None else None
     for codigo, numeros in debiles.items():
-        capitulos = (f"el capítulo {numeros[0]}" if len(numeros) == 1
-                     else f"los capítulos {', '.join(str(n) for n in numeros)}")
-        aviso = (f"En {capitulos}, el proveedor {codigo} solo aparece en una carpeta de la ruta, no en "
-                 "el nombre del archivo: esa coincidencia no cuenta.")
+        capitulos = (t("el capítulo {n}", n=numeros[0]) if len(numeros) == 1
+                     else t("los capítulos {n}", n=", ".join(str(n) for n in numeros)))
+        aviso = t("En {capitulos}, el proveedor {codigo} solo aparece en una carpeta de la ruta, no en "
+                  "el nombre del archivo: esa coincidencia no cuenta.", capitulos=capitulos, codigo=codigo)
         if del_pack is None:
-            aviso += " Elígelo en Proveedor si es correcto."
+            aviso += " " + t("Elígelo en Proveedor si es correcto.")
         elif codigo == del_pack and len(set(decision["por_capitulo"].values())) == 1:
             # Con proveedores distintos el pack no lleva ninguno hasta que se elige.
-            aviso += f" El pack lleva {codigo} igualmente porque otro capítulo lo trae en el nombre."
+            aviso += " " + t("El pack lleva {codigo} igualmente porque otro capítulo lo trae en el nombre.",
+                             codigo=codigo)
         decision["warnings"].append(aviso)
 
     distintos = sorted(set(decision["por_capitulo"].values()))
@@ -751,13 +761,13 @@ def _decidir_proveedor_pack(episodios: list[dict], provider_override: str | None
         # El asistente enseña el selector de Proveedor con este error; elegir
         # uno rehace el plan con provider_override, que ya no pasa por aquí.
         decision["conflicto"] = distintos
-        decision["errors"].append(f"Los capítulos vienen de proveedores distintos ({', '.join(distintos)}): "
-                                  "elige uno en Proveedor.")
+        decision["errors"].append(t("Los capítulos vienen de proveedores distintos ({proveedores}): "
+                                    "elige uno en Proveedor.", proveedores=", ".join(distintos)))
     if primero is not None:
         con = len(decision["por_capitulo"])
-        detalle = f"detectado en el nombre del archivo del capítulo {primero.get('episode_number')}"
+        detalle = t("detectado en el nombre del archivo del capítulo {n}", n=primero.get("episode_number"))
         if con < len(episodios):
-            detalle += f"; lo traen {con} de {len(episodios)} capítulos y se aplica a todos"
+            detalle += t("; lo traen {con} de {total} capítulos y se aplica a todos", con=con, total=len(episodios))
         decision.update(provider=decision["por_capitulo"][primero["id"]], source="file", detail=detalle)
         return decision
 
@@ -766,7 +776,7 @@ def _decidir_proveedor_pack(episodios: list[dict], provider_override: str | None
         sugerencia = suggest_provider_for_item(episodios[0]["id"], conn=conn)
         if sugerencia.get("suggested"):
             decision.update(provider=sugerencia["suggested"], source="tmdb",
-                            detail="sugerido por TMDb (plataformas donde se emite la serie)")
+                            detail=t("sugerido por TMDb (plataformas donde se emite la serie)"))
     return decision
 
 
@@ -856,7 +866,7 @@ def _plan_cancelado() -> dict[str, Any]:
     # report and nothing was written (this function never touches disk).
     # The endpoint turns this into a 499-style "cancelled" answer.
     return {
-        "status": "cancelled", "errors": [], "warnings": [],
+        "status": "cancelled", "errors": [], "warnings": [], "fix": None,
         "season_pack_title": None, "pack_folder": None, "episodes": [],
     }
 
@@ -950,14 +960,15 @@ def _calcular_plan(
 
     `turno`: el de cancelación con el que entró la petición (_turno_de_cancelacion); None, la que no se cancela."""
     try:
+        # `fix`: qué arreglo ofrece el asistente ("provider", "incomplete"), sin leer el texto del error.
         empty = {
-            "status": "blocked", "errors": [], "warnings": [],
+            "status": "blocked", "errors": [], "warnings": [], "fix": None,
             "season_pack_title": None, "pack_folder": None, "episodes": [],
         }
 
         season = _get_season_row(season_id, conn=conn)
         if not season:
-            empty["errors"] = ["Temporada no encontrada."]
+            empty["errors"] = [t("Temporada no encontrada.")]
             return empty
 
         series = _get_series_row(season["parent_id"], conn=conn) if season.get("parent_id") else None
@@ -977,7 +988,7 @@ def _calcular_plan(
         errors: list[str] = []
 
         if not available_episodes:
-            errors.append("La temporada no tiene ningún episodio disponible.")
+            errors.append(t("La temporada no tiene ningún episodio disponible."))
             empty["errors"] = errors
             return empty
 
@@ -988,18 +999,22 @@ def _calcular_plan(
                 e.get("episode_number") for e in all_episodes
                 if e["id"] not in available_ids and e.get("episode_number") is not None
             )
+            faltan = len(all_episodes) - len(available_episodes)
             errors.append(
-                f"Temporada incompleta: faltan {len(all_episodes) - len(available_episodes)} "
-                f"episodio(s) por estar Disponible(s)"
-                + (f" (capítulo(s) {', '.join(str(m) for m in missing)})" if missing else "") + "."
+                t("Temporada incompleta: faltan {n} episodio(s) por estar Disponible(s) (capítulo(s) {lista}).",
+                  n=faltan, lista=", ".join(str(m) for m in missing)) if missing
+                else t("Temporada incompleta: faltan {n} episodio(s) por estar Disponible(s).", n=faltan)
             )
             empty["errors"] = errors
+            empty["fix"] = "incomplete"
             return empty
 
-        from .library.carpeta import errores_de_temporada
+        from .library.carpeta import errores_de_temporada, missing_episodes
         errors += errores_de_temporada(season, series, all_episodes)
         if errors:
             empty["errors"] = errors
+            if missing_episodes(season, series, all_episodes):
+                empty["fix"] = "incomplete"
             return empty
 
         # Every available episode must already live in the same directory
@@ -1018,10 +1033,10 @@ def _calcular_plan(
         dirs = {os.path.dirname(p or "") for p in local_paths.values()}
         dirs.discard("")
         if len(dirs) != 1:
-            errors.append(
+            errors.append(t(
                 "Los episodios de esta temporada no están todos en la misma carpeta, así que no "
                 "se puede unificar el pack. Muévelos a una carpeta común."
-            )
+            ))
             empty["errors"] = errors
             return empty
         common_dir = next(iter(dirs))
@@ -1086,10 +1101,8 @@ def _calcular_plan(
         errors.extend(_limites_del_tracker(
             episode_entries, tracker, tag_override.strip() if tag_override is not None else None))
         # Se suman a los avisos de la decisión del proveedor, no los sustituyen.
-        aviso_fuente = _fuente_del_pack(episode_entries)[1]
-        if aviso_fuente and source_override:
-            # Ya se ha elegido: no se propone otra.
-            aviso_fuente = f"{aviso_fuente.split(' Se propone ')[0]} El nombre del pack lleva {source_override}."
+        # Con el Source ya elegido no se propone otra fuente.
+        aviso_fuente = _fuente_del_pack(episode_entries, chosen=source_override)[1]
         for aviso in (_codec_del_pack(episode_entries)[1], _resolucion_del_pack(episode_entries)[1], aviso_fuente):
             if aviso:
                 warnings.append(aviso)
@@ -1110,7 +1123,7 @@ def _calcular_plan(
         source_comparison = campos_primero.get("source_comparison")
         aviso_source = campos_primero.get("source_mismatch_warning")
         if aviso_source:
-            aviso_source = f"Capítulo {available_episodes[0].get('episode_number')}: {aviso_source}"
+            aviso_source = t("Capítulo {n}: {aviso}", n=available_episodes[0].get("episode_number"), aviso=aviso_source)
 
         # Del conjunto de capítulos, no del primero: ya no tienen por qué
         # coincidir en todo (ver _aggregate_pack_fields).
@@ -1172,6 +1185,7 @@ def _calcular_plan(
             "status": status,
             "errors": errors,
             "warnings": warnings,
+            "fix": "provider" if decision["conflicto"] else None,
             "season_pack_title": season_pack_title,
             "pack_folder": pack_folder,
             "episodes": episodes_out,

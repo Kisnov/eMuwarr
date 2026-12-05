@@ -37,6 +37,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
+from .. import i18n
 from ..database import connect
 from .emu_format import SECUNDARIAS, cualificadores, format_channels, resolve_language
 from .uploadrr_progress import parse_mkvmerge_gui_progress
@@ -487,7 +488,7 @@ def check_mkvmerge_available() -> dict:
     path = shutil.which("mkvmerge")
     if path:
         return {"available": True, "path": path}
-    return {"available": False, "path": None, "message": "mkvmerge no encontrado en PATH (instala mkvtoolnix)"}
+    return {"available": False, "path": None, "message": i18n.t("mkvmerge no encontrado en PATH (instala mkvtoolnix)")}
 
 
 def read_tracks_json(path: str) -> dict:
@@ -499,18 +500,18 @@ def read_tracks_json(path: str) -> dict:
             capture_output=True, text=True, timeout=60, shell=False,
         )
     except FileNotFoundError:
-        return {"ok": False, "error": "mkvmerge no encontrado al ejecutar."}
+        return {"ok": False, "error": i18n.t("mkvmerge no encontrado al ejecutar.")}
     except subprocess.TimeoutExpired:
-        return {"ok": False, "error": "mkvmerge -J agotó el timeout de 60s."}
+        return {"ok": False, "error": i18n.t("mkvmerge -J agotó el timeout de 60s.")}
     # mkvmerge -J still prints valid JSON even with warnings (exit 1); only a
     # genuine failure (exit 2, or unparsable output) counts as an error here.
     try:
         data = json.loads(result.stdout)
     except (ValueError, TypeError):
-        return {"ok": False, "error": (result.stderr or "Salida de mkvmerge -J no es JSON válido.").strip()}
+        return {"ok": False, "error": (result.stderr or i18n.t("Salida de mkvmerge -J no es JSON válido.")).strip()}
     # Un fichero vacío o con basura también da JSON (y sale con 0).
     if (data.get("container") or {}).get("recognized") is False or not data.get("tracks"):
-        return {"ok": False, "error": "mkvmerge no reconoce el archivo o no tiene pistas (¿vacío o dañado?)."}
+        return {"ok": False, "error": i18n.t("mkvmerge no reconoce el archivo o no tiene pistas (¿vacío o dañado?).")}
     return {"ok": True, "data": data}
 
 
@@ -901,20 +902,23 @@ def build_remux_plan(library_item_id: int, conn=None, *, ruta: str | None = None
         }
         if not prepared_path:
             return {**base, "status": "blocked",
-                    "errors": ["El elemento no tiene ningún archivo (ni preparado ni original) para operar."]}
+                    "errors": [i18n.t("El elemento no tiene ningún archivo (ni preparado ni original) para operar.")]}
         p = Path(prepared_path)
         if p.suffix.lower() != ".mkv":
-            return {**base, "status": "blocked", "errors": [f"El archivo no es .mkv: {p.suffix}"]}
+            return {**base, "status": "blocked",
+                    "errors": [i18n.t("El archivo no es .mkv: {suffix}", suffix=p.suffix)]}
         if not p.is_file():
             return {**base, "status": "blocked",
-                    "errors": [f"El archivo no existe o no es accesible: {prepared_path}"]}
+                    "errors": [i18n.t("El archivo no existe o no es accesible: {path}", path=prepared_path)]}
         if not mkvmerge_check.get("available"):
             return {**base, "status": "blocked",
-                    "errors": ["mkvmerge no está instalado. Instala mkvtoolnix para reordenar/renombrar pistas."]}
+                    "errors": [i18n.t("mkvmerge no está instalado. Instala mkvtoolnix para reordenar/renombrar "
+                                      "pistas.")]}
 
         read = read_tracks_json(prepared_path)
         if not read.get("ok"):
-            return {**base, "status": "blocked", "errors": [f"mkvmerge -J falló: {read.get('error')}"]}
+            return {**base, "status": "blocked",
+                    "errors": [i18n.t("mkvmerge -J falló: {error}", error=read.get("error"))]}
 
         modo = modo_pistas(conn)
         plan = build_track_plan(read["data"], known_resolution=_get_known_resolution(library_item_id, conn),
@@ -924,13 +928,14 @@ def build_remux_plan(library_item_id: int, conn=None, *, ruta: str | None = None
         reorden_omitido = bool(reordena(modo) and not reordenar
                                and build_track_plan(read["data"], reorder=True)["order_changed"])
         if not plan["tracks"]:
-            return {**base, "status": "blocked", "errors": ["mkvmerge no encontró pistas en el archivo."]}
+            return {**base, "status": "blocked", "errors": [i18n.t("mkvmerge no encontró pistas en el archivo.")]}
 
         warnings: list[str] = []
         if not any(t["type"] == "audio" for t in plan["tracks"]):
-            warnings.append("El archivo no tiene pistas de audio.")
+            warnings.append(i18n.t("El archivo no tiene pistas de audio."))
         if not plan["any_changed"]:
-            warnings.append("Las pistas ya están en el orden y con los nombres correctos; no hay nada que aplicar.")
+            warnings.append(i18n.t(
+                "Las pistas ya están en el orden y con los nombres correctos; no hay nada que aplicar."))
 
         args = build_mkvmerge_args(prepared_path, prepared_path, plan)
 
@@ -1005,7 +1010,8 @@ def apply_remux(
             return {
                 **preview, "status": "blocked", "dry_run": dry_run, "apply": False,
                 "errors": preview.get("errors", []) + [
-                    f"Para reordenar/renombrar pistas debes confirmar escribiendo: {REMUX_CONFIRMATION_TOKEN}"
+                    i18n.t("Para reordenar/renombrar pistas debes confirmar escribiendo: {token}",
+                           token=REMUX_CONFIRMATION_TOKEN)
                 ],
             }
 
@@ -1018,18 +1024,18 @@ def apply_remux(
             return {**preview, "status": "skipped", "dry_run": False, "apply": False,
                     "errors": [],
                     "warnings": preview.get("warnings", []) + [
-                        "Renombrar/Ordenar pistas está en Ninguno: el archivo se sube sin tocar."]}
+                        i18n.t("Renombrar/Ordenar pistas está en Ninguno: el archivo se sube sin tocar.")]}
 
         prepared_path = preview["prepared_path"]
         p = Path(prepared_path)
         if not p.is_file():
             return {**preview, "status": "blocked", "dry_run": False, "apply": False,
-                     "errors": [f"El archivo no existe: {prepared_path}"]}
+                     "errors": [i18n.t("El archivo no existe: {path}", path=prepared_path)]}
 
         read = read_tracks_json(prepared_path)
         if not read.get("ok"):
             return {**preview, "status": "blocked", "dry_run": False, "apply": False,
-                     "errors": [f"mkvmerge -J falló: {read.get('error')}"]}
+                     "errors": [i18n.t("mkvmerge -J falló: {error}", error=read.get("error"))]}
         modo = modo_pistas(conn)
         plan = build_track_plan(read["data"], known_resolution=_get_known_resolution(library_item_id, conn),
                                 reorder=reordena(modo) and reordenar, rename=renombra(modo),
@@ -1065,7 +1071,7 @@ def apply_remux(
         motivo = reason_not_to_edit(str(p), conn)
         if motivo:
             return {**preview, "status": "blocked", "dry_run": False, "apply": False,
-                    "errors": [f"No se edita {p.name}: {motivo}."]}
+                    "errors": [i18n.t("No se edita {name}: {reason}.", name=p.name, reason=motivo)]}
 
         if not plan["order_changed"]:
             # Solo cambian nombres y banderas: eso se edita EN LA CABECERA con
@@ -1081,15 +1087,15 @@ def apply_remux(
                 proc = subprocess.run(args, capture_output=True, text=True, timeout=300)
             except FileNotFoundError:
                 return {**preview, "status": "error", "dry_run": False, "apply": True,
-                        "errors": ["mkvpropedit no encontrado al ejecutar (instala mkvtoolnix)."]}
+                        "errors": [i18n.t("mkvpropedit no encontrado al ejecutar (instala mkvtoolnix).")]}
             except subprocess.TimeoutExpired:
                 return {**preview, "status": "error", "dry_run": False, "apply": True,
-                        "errors": ["mkvpropedit agotó el timeout de 300s."]}
+                        "errors": [i18n.t("mkvpropedit agotó el timeout de 300s.")]}
             if proc.returncode != 0:
                 salida = (proc.stdout or "") + (proc.stderr or "")
                 return {**preview, "status": "error", "dry_run": False, "apply": True,
                         "exit_code": proc.returncode,
-                        "errors": [f"mkvpropedit falló: {salida.strip()[:500]}"]}
+                        "errors": [i18n.t("mkvpropedit falló: {output}", output=salida.strip()[:500])]}
             now = datetime.now(timezone.utc).isoformat()
             _update_status(conn, library_item_id, "aplicado", None, applied_at=now)
             if on_progress:
@@ -1116,7 +1122,7 @@ def apply_remux(
         with _REMUXES_LOCK:
             if _apagando:
                 return {**preview, "status": "error", "dry_run": False, "apply": True,
-                        "errors": ["El servidor se está apagando; no se lanza mkvmerge."]}
+                        "errors": [i18n.t("El servidor se está apagando; no se lanza mkvmerge.")]}
             try:
                 proc = subprocess.Popen(
                     args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -1124,7 +1130,7 @@ def apply_remux(
                 )
             except FileNotFoundError:
                 return {**preview, "status": "error", "dry_run": False, "apply": True,
-                        "errors": ["mkvmerge no encontrado al ejecutar."]}
+                        "errors": [i18n.t("mkvmerge no encontrado al ejecutar.")]}
             _REMUXES.add(proc)
 
         output_lines: list[str] = []
@@ -1150,9 +1156,9 @@ def apply_remux(
             with _REMUXES_LOCK:
                 _REMUXES.discard(proc)
             _cleanup(tmp_path)
-            _update_status(conn, library_item_id, "error", "mkvmerge agotó el timeout (30 min).")
+            _update_status(conn, library_item_id, "error", i18n.t("mkvmerge agotó el timeout (30 min)."))
             return {**preview, "status": "error", "dry_run": False, "apply": True,
-                     "errors": ["mkvmerge agotó el timeout (30 min)."]}
+                     "errors": [i18n.t("mkvmerge agotó el timeout (30 min).")]}
         returncode = proc.wait()
         with _REMUXES_LOCK:
             _REMUXES.discard(proc)
@@ -1173,7 +1179,7 @@ def apply_remux(
         if cambio:
             _cleanup(tmp_path)
             return {**preview, "status": "error", "dry_run": False, "apply": True,
-                    "errors": [f"{p.name} cambió mientras se reordenaba; no se sustituye."]}
+                    "errors": [i18n.t("{name} cambió mientras se reordenaba; no se sustituye.", name=p.name)]}
         os.replace(tmp_path, prepared_path)
         now = datetime.now(timezone.utc).isoformat()
         _update_status(conn, library_item_id, "aplicado", None, applied_at=now)
@@ -1221,8 +1227,8 @@ def _falta_espacio(p: Path) -> str | None:
     libre = shutil.disk_usage(p.parent).free
     if libre >= necesario:
         return None
-    return (f"No hay espacio para reordenar {p.name}: hacen falta {_gb(necesario)} "
-            f"y quedan {_gb(libre)} libres en {p.parent}.")
+    return i18n.t("No hay espacio para reordenar {name}: hacen falta {needed} y quedan {free} libres en {folder}.",
+                  name=p.name, needed=_gb(necesario), free=_gb(libre), folder=p.parent)
 
 
 def _huella(p: Path) -> tuple:
