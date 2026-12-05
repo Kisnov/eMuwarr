@@ -478,3 +478,36 @@ def test_un_fichero_que_cambia_se_vuelve_a_leer(isolated_db, tmp_path, monkeypat
     f.write_bytes(b"xx")
     svc.build_mediainfo_report(str(f))
     assert len(leidos) == 2
+
+
+
+def _report_resolution(tmp_path, name: str, video: dict) -> str | None:
+    f = tmp_path / "media" / name   # tmp_path carries the test's name, which may say "web"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_bytes(b"x" * 100)
+    info = {"media": {"track": [{"@type": "Video", "Format": "AVC", "Width": "1920", "Height": "1080", **video}]}}
+    with (
+        patch.object(svc, "mediainfo_available", return_value=True),
+        patch.object(svc, "source_engine_enabled", return_value=False),
+        patch.object(svc.media_probe, "run_mediainfo_json", return_value=info),
+    ):
+        return svc.build_mediainfo_report(str(f))["resolution"]
+
+
+def test_an_interlaced_1080_is_1080i(tmp_path):
+    """It goes as `-res`: as 1080p, a tracker that files 1080i apart (InfinityHD) got it as 1080p."""
+    assert _report_resolution(tmp_path, "Concert.1080i.BluRay.mkv",
+                              {"ScanType": "MBAFF", "FrameRate": "25.000"}) == "1080i"
+    assert _report_resolution(tmp_path, "Movie.1080p.BluRay.mkv", {"ScanType": "Progressive"}) == "1080p"
+    # "web" inside another word is not a WEB source.
+    assert _report_resolution(tmp_path, "Spider.Webs.1080i.HDTV.mkv",
+                              {"ScanType": "MBAFF", "FrameRate": "25.000"}) == "1080i"
+
+
+def test_a_25_fps_web_marked_interlaced_stays_1080p(tmp_path):
+    """MediaInfo's known false positive, which Uploadrr also corrects (uploadrr/src/mediainfo.py::get_resolution)."""
+    assert _report_resolution(tmp_path, "Show.S01E01.1080p.WEB-DL.mkv",
+                              {"ScanType": "MBAFF", "FrameRate": "25.000"}) == "1080p"
+    # In a pack, the folder names the source.
+    assert _report_resolution(tmp_path, "Show.S01.1080p.WEB-DL-GRP/Show.S01E01.mkv",
+                              {"ScanType": "MBAFF", "FrameRate": "25.000"}) == "1080p"

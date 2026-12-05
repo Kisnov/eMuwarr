@@ -741,7 +741,8 @@ def build_editable_nomenclature_fields(
             "complement": None,
             "season_episode": season_episode,
             "year": year,
-            "resolution": format_resolution(resolution),
+            # 1080i stays: the name formats it to 1080p, and the upload sends it as `-res`.
+            "resolution": resolution if resolution == "1080i" else format_resolution(resolution),
             "source": source,
             # Provider: from the file name first; only if the name has none (and
             # the source is WEB-DL) fall back to the TMDb suggestion.
