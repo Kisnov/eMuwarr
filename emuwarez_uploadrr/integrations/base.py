@@ -303,7 +303,7 @@ def error_inesperado(exc: BaseException, que: str) -> str:
     """Para un `except Exception`: el texto de un fallo que no es nuestro (SQL, rutas, un bug) va al log, que tapa
     las claves, y a la respuesta solo llega qué falló."""
     logger.error("%s", que, exc_info=exc)
-    return t("{que}: error inesperado (el detalle está en los logs)", que=que)
+    return t("{que}: error inesperado (el detalle está en los logs)", que=t(que))
 
 
 def build_url(base_url: str, path: str, params: Optional[dict[str, Any]] = None) -> str:

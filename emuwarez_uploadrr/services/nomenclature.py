@@ -1066,9 +1066,9 @@ def apply_nomenclature_proposal(
             return base_result
         if not plan.get("renombrable"):
             base_result["status"] = "blocked"
-            base_result["message"] = SOLO_EN_SUBIDAS
+            base_result["message"] = t(SOLO_EN_SUBIDAS)
             if apply:
-                base_result["errors"].append(SOLO_EN_SUBIDAS)
+                base_result["errors"].append(t(SOLO_EN_SUBIDAS))
             return base_result
         if apply and confirmation != CONFIRMATION_TOKEN:
             base_result["status"] = "blocked"
