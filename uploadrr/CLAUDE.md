@@ -127,7 +127,7 @@ Only the trackers the app uploads to live here: EMU and the `Unit3dConTabla` cla
 - `requirements.txt` pins exact versions of the direct dependencies, bumped only by Dependabot PRs. Transitive ones
   stay free on purpose: the app installs this file into the same environment as its own FastAPI stack.
   `pip install -r requirements.txt` on `python:3.12-slim` needs nothing else; running `upload.py` also needs
-  `ffmpeg` and `mediainfo` (the `Dockerfile` installs them).
+  `ffmpeg` and `mediainfo` (the app's `Dockerfile` installs them).
 - Tests: `pip install pytest pytest-cov`, then `python -m pytest tests -q -p no:cacheprovider` (in Docker; ~580 tests).
   `tests/conftest.py` blocks network, DNS and subprocesses; known bugs are `xfail`. `tests/test_unit3d.py`
   runs the dupe search and the upload against a fake UNIT3D tracker on localhost. Anything else: focused scripts in
@@ -135,8 +135,8 @@ Only the trackers the app uploads to live here: EMU and the `Unit3dConTabla` cla
 - The redactor rewrites config secrets in all Rich output.
 - The `uploadrr` job of the root `.github/workflows/ci.yml` runs critical ruff rules (`E9,F63,F7,F82`), `compileall`
   and pytest with coverage on every PR (it fails below 55 %; raise `--cov-fail-under` as tests come in), and uploads it
-  to Codecov (flag `uploadrr`, informational only, root `codecov.yml`). Code off the upload path (music, adult
-  content) is left out by `[tool.coverage.run] omit` in
+  to Codecov (flag `uploadrr`, informational only, root `codecov.yml`). Code off the upload path (music) is left
+  out by `[tool.coverage.run] omit` in
   `pyproject.toml`, not by `codecov.yml`. Style is left to CodeRabbit on changed lines.
 
 ## Secrets and auth

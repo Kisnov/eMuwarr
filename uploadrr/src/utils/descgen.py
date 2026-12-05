@@ -273,10 +273,6 @@ class DescGenerator:
                 await self.create_music_description(meta, tracker)
                 return  # Music has its own flow, skip further processing
 
-            # Handle XXX Description
-            if meta.get("xxx", False):
-                await self._xxx_description(descfile, meta, tracker)
-
             # Write images
             if control.include_screens and not control.as_is:
                 await self._write_images(descfile, meta, tracker, whitelist, control)
@@ -339,12 +335,9 @@ class DescGenerator:
         # Initialize image lists
         image_list = meta.get("image_list")
         if isinstance(image_list, list):  # backwards compatibility
-            image_list = {"main": image_list, "episodes": {}, "contact_sheets": []}
+            image_list = {"main": image_list, "episodes": {}}
         rehost_list = meta.get("rehost_list", {})
-        result = {"main": [], "episodes": {}, "contact_sheets": []}
-
-        if "contact_sheets" in image_list:
-            result["contact_sheets"] = image_list["contact_sheets"]
+        result = {"main": [], "episodes": {}}
 
         # If whitelist is empty or None, use all images from image_list
         if not whitelist:
@@ -429,32 +422,6 @@ class DescGenerator:
         )
         return result
 
-    async def _xxx_description(self, descfile, meta: Dict, tracker: str):
-        """Helper method to write XXX description."""
-        porndb = meta.get("porndb") or {}
-        trailer = meta.get("trailer_url") if meta.get("trailer_url") != "" else None
-        if trailer:
-            await descfile.write(f"[center][img]{trailer}[/img][/center]\n\n")
-        if porndb:
-            desc = porndb.get("description", "").strip() or "N/A"
-            perf = porndb.get("performers", "").strip() or "N/A"
-            await descfile.write(f"[h4][color=#91FFF7]DESCRIPTION[/color][/h4][b]{desc}[/b]\n\n")
-            await descfile.write(f"[h4][color=#91FFF7]PERFORMERS[/color][/h4][b]{perf}[/b]\n\n")
-        if tracker == "LDU":
-            # LDU doesn't support api cover/banner upload they have a workaround but it must be .jpg
-            cover = next(
-                (url for url in [porndb.get("poster"), meta.get("cover_url")] if url and url.endswith((".jpg", ".jpeg"))),
-                porndb.get("poster") or meta.get("cover_url"),
-            )
-
-            banner = next(
-                (url for url in [porndb.get("image"), meta.get("banner_url")] if url and url.endswith((".jpg", ".jpeg"))),
-                porndb.get("image") or meta.get("banner_url"),
-            )
-
-            await descfile.write(f"[url=torrent-cover={cover} ][/url] [url=torrent-banner={banner} ][/url]")
-        return
-
     async def _write_images(
         self, descfile, meta: Dict, tracker: str, whitelist: List[str] = None, control: DescControl = None, img_size: int = None
     ):
@@ -510,18 +477,6 @@ class DescGenerator:
                 await descfile.write("[/center][/spoiler]")
             await descfile.write("\n[/spoiler][/center]")
 
-        # Write contact sheet
-        if meta.get("xxx") and not self.config["SCREENS"].get("contact_sheet", {}).get("skip"):
-            await descfile.write("\n[center]")
-            for i, image in enumerate(images["contact_sheets"]):
-                try:
-                    # img_tag = f"[img={self.config['SCREENS'].get('ADULT', {}).get('contact_size', 800)}]" if img_size else "[img]"
-                    img_tag = "[img]"
-                    await descfile.write(f"{img_tag}{image['raw_url']}[/img]")
-                except (KeyError, TypeError):
-                    continue
-            await descfile.write("[/center]")
-
     async def _write_signature(self, descfile, meta: Dict, tracker: str):
         """Helper method to write signature."""
         use_global_sigs = self.config["SIGNATURES"].get("use_global_sigs", "default")
@@ -536,8 +491,7 @@ class DescGenerator:
         else:
             sig_config = tracker_config
 
-        xanon = meta.get("xxx") and self.config["TRACKERS"].get(tracker, {}).get("xanon", False)
-        is_anon = meta.get("anon", 0) != 0 or self.config["TRACKERS"].get(tracker, {}).get("anon", False) or xanon
+        is_anon = meta.get("anon", 0) != 0 or self.config["TRACKERS"].get(tracker, {}).get("anon", False)
         is_pr = meta.get("personalrelease", False)
         sig_key = "anon_pr_signature" if is_anon and is_pr else "pr_signature" if is_pr else "anon_signature" if is_anon else "signature"
 

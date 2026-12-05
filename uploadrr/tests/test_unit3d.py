@@ -303,7 +303,6 @@ def upload_meta(tmp_path, monkeypatch, meta, tracker, signed_torrent):
         "stream": 0,
         "sd": 0,
         "is_music": False,
-        "xxx": False,
     }
 
 
