@@ -7,6 +7,14 @@ from src.utils.console import log
 from .generator import ScreenshotGenerator
 from .up2host import ScreenshotUploader
 
+# The domain an image host id serves its images from (imgbb's are on ibb.co); any other whitelist entry is a domain.
+# The app keeps a copy (services/upload_execution/capturas_alojadas.py).
+IMGHOST_DOMAINS = {
+    "imgbox": "imgbox.com", "fastpic": "fastpic.org", "imgbb": "ibb.co", "lensdump": "lensdump.com",
+    "ptscreens": "ptscreens.com", "onlyimage": "onlyimage.org", "imghost": "imghost.dev", "pixhost": "pixhost.to",
+    "ptpimg": "ptpimg.me",
+}
+
 
 class RehostManager:
     def __init__(self, config, base_dir, uploader: ScreenshotUploader):
@@ -142,7 +150,8 @@ class RehostManager:
             return urlparse(url).hostname or ""
         hostname = urlparse(url).hostname or ""
         for wl in whitelist:
-            if hostname == wl or hostname.endswith("." + wl) or hostname == wl.split(".")[0]:
+            domain = IMGHOST_DOMAINS.get(wl, wl)
+            if hostname == domain or hostname.endswith("." + domain):
                 return wl
         return ""
 

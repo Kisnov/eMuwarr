@@ -501,6 +501,18 @@ const OTHER_CONDITION_ROWS: OtherRow[] = [
     verdict: 'warn', verdictLabel: t('No bloquea'),
     why: t('La subida se completa igual. Lo único que pierdes es que el .torrent se añada solo a la cola al terminar; tendrías que añadirlo a mano para sembrar.'),
   },
+  {
+    applies: t('DarkPeers, OnlyEncodes+, ReelFliX e InfinityHD'),
+    condition: t('La obra no es original en inglés o no trae su audio en inglés'),
+    verdict: 'blocked', verdictLabel: t('Bloquea'),
+    why: t('Son trackers en inglés: piden la versión original inglesa con su audio (el castellano puede ir además; sin diálogo, zxx, también vale si la obra es inglesa). El idioma original lo da Radarr o Sonarr al sincronizar la biblioteca; mientras no se conoce, se bloquea.'),
+  },
+  {
+    applies: t('Según el tracker'),
+    condition: t('Grupo vetado, una serie donde solo se admiten películas, una resolución por debajo del mínimo o un tipo que el tracker no tiene'),
+    verdict: 'blocked', verdictLabel: t('Bloquea'),
+    why: t('Son normas de cada tracker: DarkPeers y OnlyEncodes+ vetan grupos de release, ReelFliX solo admite películas, InfinityHD pide 1080 o más y OnlyEncodes+ no tiene WEBRip ni HDTV. En un pack se mira cada capítulo.'),
+  },
 ]
 
 function VerdictCell({ verdict, label }: { verdict: Verdict; label?: string }) {
@@ -517,7 +529,7 @@ function UploadConditionsContent() {
     <>
       <h3 className="guia-h4">{t('Castellano (eMuwarez)')}</h3>
       <p className="guia-texto guia-texto-inicio">
-        {tj('eMuwarez exige castellano, pero no importa por dónde venga. Si el audio está en castellano, la condición ya se cumple y los subtítulos no se piden. Si el audio no está en castellano, entonces hacen falta subtítulos en castellano. El latino ({codigo}) es un idioma distinto y no vale como castellano. N.O.B.S acepta castellano o latino en el audio, o subtítulos en español; Milnueve acepta además catalán en el audio; Torrenteros pide castellano o latino en el audio (los subtítulos solos no valen).', { codigo: <code>es-419</code> })}
+        {tj('eMuwarez exige castellano, pero no importa por dónde venga. Si el audio está en castellano, la condición ya se cumple y los subtítulos no se piden. Si el audio no está en castellano, entonces hacen falta subtítulos en castellano. El latino ({codigo}) es un idioma distinto y no vale como castellano. N.O.B.S acepta castellano o latino en el audio, o subtítulos en español; Milnueve acepta además catalán en el audio; Torrenteros pide castellano o latino en el audio (los subtítulos solos no valen). Lat-Team pide el audio original y el doblaje latino (sin él, subtítulos en español, con [SUBS], o el castellano, con [CAST], si el latino no existe).', { codigo: <code>es-419</code> })}
       </p>
       <div className="guia-desborde-x">
         <table className="data-table guia-tabla">

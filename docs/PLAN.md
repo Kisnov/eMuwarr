@@ -130,8 +130,13 @@ descripción y el cliente.
        `tests/test_complete_trackers.py` falla si falta algo. Los internacionales: idioma original inglés con su
        audio en inglés (el castellano puede ir también; el idioma original sale de Radarr/Sonarr en cada
        sincronización), y el nombre que hace Uploadrr (sin `-mt`).
-     - Torrenteros hecho (03/12). Queda: Lat-Team, y luego DarkPeers, OnlyEncodes+, seedpool, ReelFliX e InfinityHD (los que
-       tienen cuenta), con sus ids leídos del formulario y sus normas.
+     - Torrenteros hecho (03/12).
+     - Lat-Team está preparado (`LT`, reglas `latin`, ids de los filtros de búsqueda): falta que el staff reactive sus
+       subidas para releer los ids de `/torrents/create` y hacer una subida real.
+     - Internacionales hechos (03/12): DarkPeers, OnlyEncodes+, ReelFliX e InfinityHD, con sus grupos vetados, «solo
+       películas» (ReelFliX) y mínimo de 1080 (InfinityHD) como datos del tracker. Son releases propios de Gabriel:
+       el nombre lo pone él según la nomenclatura de cada uno. seedpool queda fuera: su cuenta no puede subir (403).
+       Queda: probarlos en el NAS; comparar los grupos vetados de OnlyEncodes+ con su wikis/1 y leer los de InfinityHD.
      - Por decidir: el fichero de la carpeta de subidas con nombre inglés para todos los trackers (hoy lleva la
        nomenclatura de eMuwarez; los trackers hispanos solo piden el nombre del torrent en castellano). La app tendría
        que generar ese nombre antes de lanzar Uploadrr.

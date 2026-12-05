@@ -14,6 +14,7 @@ import threading
 from datetime import datetime, timezone
 from typing import Iterable
 
+from .. import i18n
 from . import trackers
 from .upload_execution.consultas import CONDICION_PUNTA
 
@@ -155,7 +156,7 @@ def _record_if_finished(conn: sqlite3.Connection, batch_id: str) -> list[dict] |
 
 
 def _count(n: int, singular: str, plural: str) -> str:
-    return f"{n} {singular if n == 1 else plural}"
+    return i18n.t(singular if n == 1 else plural, n=n)
 
 
 def _emit_summary(conn: sqlite3.Connection, batch_id: str, heads: list[dict]) -> None:
@@ -163,18 +164,20 @@ def _emit_summary(conn: sqlite3.Connection, batch_id: str, heads: list[dict]) ->
 
     states = [p.get("status") for p in heads]
     completed, failed, cancelled = (states.count(e) for e in ("completed", "failed", "cancelled"))
-    body = (f"{_count(len(heads), 'subida', 'subidas')}, {_count(completed, 'completada', 'completadas')}, "
-            f"{_count(failed, 'fallida', 'fallidas')}, {_count(cancelled, 'cancelada', 'canceladas')}.")
+    body = ", ".join((_count(len(heads), i18n.N_("{n} subida"), i18n.N_("{n} subidas")),
+                      _count(completed, i18n.N_("{n} completada"), i18n.N_("{n} completadas")),
+                      _count(failed, i18n.N_("{n} fallida"), i18n.N_("{n} fallidas")),
+                      _count(cancelled, i18n.N_("{n} cancelada"), i18n.N_("{n} canceladas")))) + "."
     stops = _stopped_by_brake(heads)
     if stops:
         # El lote terminó porque lo paró el freno: lo dice el resumen, que con «Una por lote» es el único aviso.
         body += "\n" + _stop_sentence(stops[0].get("error_message") or "", len(stops))
-    titles = [f"«{p.get('title') or 'Subida'}»" for p in heads if p.get("status") == "failed"]
+    titles = [i18n.t("«{title}»", title=p.get("title") or i18n.t("Subida")) for p in heads if p.get("status") == "failed"]
     if titles:
         rest = len(titles) - _MAX_FAILED_TITLES
-        body += ("\nFallidas: " + ", ".join(titles[:_MAX_FAILED_TITLES])
-                 + (f" y {rest} más" if rest > 0 else "") + ".")
-    body += f"\nLote {batch_id}."
+        body += "\n" + (i18n.t("Fallidas: {titles} y {n} más.", titles=", ".join(titles[:_MAX_FAILED_TITLES]), n=rest)
+                       if rest > 0 else i18n.t("Fallidas: {titles}.", titles=", ".join(titles)))
+    body += "\n" + i18n.t("Lote {batch_id}.", batch_id=batch_id)
     if completed == len(heads):
         level = "success"
     elif failed and not completed:
@@ -185,7 +188,7 @@ def _emit_summary(conn: sqlite3.Connection, batch_id: str, heads: list[dict]) ->
         level = "info"
     # La campana abre Subidas filtrada por el lote: el lote_id (12 hexadecimales) cabe entero en entity_id, que es un
     # entero (48 bits, por debajo de los 53 que un número de JavaScript guarda sin perder nada).
-    emit(conn, "upload_batch_done", "Lote terminado", body, level=level,
+    emit(conn, "upload_batch_done", i18n.t("Lote terminado"), body, level=level,
          entity_type="upload_lote", entity_id=int(batch_id, 16))
 
 
@@ -252,7 +255,7 @@ def cancel_batch(conn: sqlite3.Connection, batch_id: str, *, pending_only: bool 
             untouched += 1
     for job_id in cancelled:
         retirar_de_la_cola(job_id)
-        append_upload_log(job_id, "info", "Subida cancelada con el resto del lote mientras esperaba turno.",
+        append_upload_log(job_id, "info", i18n.t("Subida cancelada con el resto del lote mientras esperaba turno."),
                           stream="system")
 
     if not pending_only:
@@ -289,7 +292,7 @@ def retry_failed(conn: sqlite3.Connection, batch_id: str, *, from_start: bool = 
             enqueued.append(result["job"]["id"])
         else:
             skipped.append({"job_id": job["id"], "title": job.get("title"),
-                            "errors": result.get("errors") or ["No se pudo reintentar."]})
+                            "errors": result.get("errors") or [i18n.t("No se pudo reintentar.")]})
     return {"reintentadas": len(enqueued), "saltadas": skipped}
 
 
@@ -332,22 +335,23 @@ _MAX_REASON = 200
 # Los nuestros: los que escribe la preparación (upload_queue._fail, a veces con lo que devuelven upload_preflight y
 # season_pack). test_batch_brake.py comprueba que cada uno sigue apareciendo en el código: si cambias el mensaje,
 # cambia la marca.
-_APP_MARKERS: tuple[str, ...] = (
-    "no tiene un elemento de biblioteca asociado",
-    "ya no existe en la biblioteca",
-    "El ítem no está disponible localmente",
-    "El ítem no tiene ruta de archivo registrada",
-    "La temporada no tiene ningún episodio disponible",
-    "no es accesible",  # el archivo, o el de un capítulo del pack
-    "MediaInfo no pudo leer",
-    "mkvtoolnix no pudo leer",
-    "Hay errores en la propuesta de nomenclatura",
-    "Error aplicando la nomenclatura",
-    "No se pudo aplicar la nomenclatura",
-    " es de la subida #",  # su carpeta en subidas es de otra subida que la siembra
-    " no tiene el tipo «",  # uploadrr_contract.motivo_sin_tipo: esa copia, no el resto del lote
+# Each with its English: the message is written in the interface language (test_i18n.py checks the English entries).
+_APP_MARKERS: tuple[tuple[str, str], ...] = (
+    ("no tiene un elemento de biblioteca asociado", "has no library item"),
+    ("ya no existe en la biblioteca", "is no longer in the library"),
+    ("El ítem no está disponible localmente", "The item is not available locally"),
+    ("El ítem no tiene ruta de archivo registrada", "The item has no file path recorded"),
+    ("La temporada no tiene ningún episodio disponible", "The season has no episode available"),
+    ("no es accesible", "is not accessible"),  # el archivo, o el de un capítulo del pack
+    ("MediaInfo no pudo leer", "MediaInfo could not read"),
+    ("mkvtoolnix no pudo leer", "mkvtoolnix could not read"),
+    ("Hay errores en la propuesta de nomenclatura", "There are errors in the naming proposal"),
+    ("Error aplicando la nomenclatura", "Error applying the naming"),
+    ("No se pudo aplicar la nomenclatura", "Could not apply the naming"),
+    (" es de la subida #", " belongs to upload #"),  # su carpeta en subidas es de otra subida que la siembra
+    (" no tiene el tipo «", " does not have the type “"),  # uploadrr_contract.motivo_sin_tipo: esa copia, no el lote
     # reconcile_interrupted_jobs: la aplicación se paró; no habla de eMuwarez ni del resto del lote.
-    "Interrumpido al pararse la aplicación",
+    ("Interrumpido al pararse la aplicación", "Interrupted when the application stopped"),
 )
 # Los de Uploadrr, tal como los imprime (son la primera línea que deja upload_result_parser.build_error_summary):
 # los títulos de panel de sus comprobaciones previas (src/utils/checks.py) y lo que eMuwarez rechaza por el propio
@@ -362,7 +366,7 @@ _UPLOADRR_MARKERS: tuple[str, ...] = (
     "has already been taken",  # el nombre ya está en eMuwarez
     "trump",  # eMuwarez rechaza una copia peor que la que ya tiene
 )
-PER_ITEM_FAILURE_MARKERS: tuple[str, ...] = _APP_MARKERS + _UPLOADRR_MARKERS
+PER_ITEM_FAILURE_MARKERS: tuple[str, ...] = tuple(m for pair in _APP_MARKERS for m in pair) + _UPLOADRR_MARKERS
 _FOLDED_MARKERS = tuple(m.casefold() for m in PER_ITEM_FAILURE_MARKERS)
 
 
@@ -380,13 +384,14 @@ def failure_reason(error_message: str | None) -> str | None:
 
 def stop_text(reason: str) -> str:
     """El error_message de cada punta que para el freno."""
-    return f"Lote parado: {FAILURES_IN_A_ROW_TO_STOP} fallos seguidos por «{reason}»"
+    return i18n.t("Lote parado: {n} fallos seguidos por «{reason}»", n=FAILURES_IN_A_ROW_TO_STOP, reason=reason)
 
 
 def _stop_sentence(text: str, stops: int) -> str:
     """La línea del aviso (y del resumen del lote) que dice que se paró, cuántas no empezaron y cómo relanzarlas."""
-    return (f"{text}. " + (f"{stops} subida no llegó a empezar; «Reintentar fallidas» la relanza." if stops == 1
-                           else f"{stops} subidas no llegaron a empezar; «Reintentar fallidas» las relanza."))
+    return (i18n.t("{text}. 1 subida no llegó a empezar; «Reintentar fallidas» la relanza.", text=text) if stops == 1
+            else i18n.t("{text}. {n} subidas no llegaron a empezar; «Reintentar fallidas» las relanza.", text=text,
+                        n=stops))
 
 
 def _for_tracker(heads: list[dict], tracker: str) -> list[dict]:
@@ -454,7 +459,8 @@ def _stop_pending(conn: sqlite3.Connection, pending: list[int], reason: str) -> 
         try:
             retirar_de_la_cola(job_id)
             append_upload_log(job_id, "warning",
-                              f"{text}. No llegó a empezar: «Reintentar fallidas» en el lote la relanza.",
+                              i18n.t("{text}. No llegó a empezar: «Reintentar fallidas» en el lote la relanza.",
+                                     text=text),
                               stream="system")
         except Exception:
             logger.exception("Freno del lote: no se pudo sacar de la cola la subida %s", job_id)
@@ -470,8 +476,8 @@ def _notify_stop(conn: sqlite3.Connection, batch_id: str, reason: str, stops: in
     if notifies_per_batch(conn):
         notify_if_batch_finished(batch_id)
         return
-    emit(conn, "upload_failed", "Lote parado",
-         _stop_sentence(stop_text(reason), stops) + f"\nLote {batch_id}.",
+    emit(conn, "upload_failed", i18n.t("Lote parado"),
+         _stop_sentence(stop_text(reason), stops) + "\n" + i18n.t("Lote {batch_id}.", batch_id=batch_id),
          level="error", entity_type="upload_lote", entity_id=int(batch_id, 16))
 
 
@@ -540,7 +546,7 @@ class BatchRejected(Exception):
         self.reasons = reasons
 
 
-_UNEXPECTED_ERROR = "Error inesperado al encolarlo; mira el registro."
+_UNEXPECTED_ERROR = i18n.N_("Error inesperado al encolarlo; mira el registro.")
 
 
 def _blocked(item_id: int, tracker_ids: list[str], *reasons: str) -> list[dict]:
@@ -553,7 +559,7 @@ def _first_failure(check_results: dict) -> str:
     for c in check_results.get("checks") or []:
         if c.get("status") == "fail":
             return f"{c.get('label')}: {c.get('message')}" if c.get("message") else str(c.get("label"))
-    return "No pasó las comprobaciones previas."
+    return i18n.t("No pasó las comprobaciones previas.")
 
 
 def _request_for(conn: sqlite3.Connection, item_id: int, tracker: str) -> int | None:
@@ -589,22 +595,25 @@ def _enqueue_one(conn: sqlite3.Connection, entry: dict, batch_id: str, seen: set
 
     item_id = int(entry["item_id"])
     if item_id in seen:
-        return _blocked(item_id, tracker_ids, "Repetido en el lote.")
+        return _blocked(item_id, tracker_ids, i18n.t("Repetido en el lote."))
     seen.add(item_id)
     row = conn.execute("SELECT id, item_type, parent_id FROM library_items WHERE id = ?", (item_id,)).fetchone()
     if not row:
-        return _blocked(item_id, tracker_ids, "El elemento ya no está en la biblioteca.")
+        return _blocked(item_id, tracker_ids, i18n.t("El elemento ya no está en la biblioteca."))
     kind = row["item_type"]
     if kind not in BATCH_KINDS:
         return _blocked(item_id, tracker_ids,
-                        "Elige sus temporadas." if kind == "series" else f"No se sube por lotes ({kind}).")
+                        i18n.t("Elige sus temporadas.") if kind == "series"
+                        else i18n.t("No se sube por lotes ({kind}).", kind=kind))
     if kind == "episode" and row["parent_id"] in seasons:
-        return _blocked(item_id, tracker_ids, "Su temporada ya va en el lote.")
+        return _blocked(item_id, tracker_ids, i18n.t("Su temporada ya va en el lote."))
     checks = entry.get("checks") or {}
     if not checks.get("ready"):
         return _blocked(item_id, tracker_ids, _first_failure(checks))
     item = get_library_item(conn, item_id)
-    rules = {t: reglas_para_subir(conn, item, t, idiomas=entry.get("idiomas")) for t in tracker_ids}
+    # The tag that will go out: a pack's from the wizard, a file's from its `campos` (saved below, only if not skipped).
+    tag = entry.get("tag") if kind == "season" else (entry.get("campos") or {}).get("tag")
+    rules = {t: reglas_para_subir(conn, item, t, idiomas=entry.get("idiomas"), tag=tag) for t in tracker_ids}
     accepting = [t for t in tracker_ids if rules[t].permitido] or tracker_ids[:1]
     if kind != "season":
         # El castellano de una película o un capítulo no se vuelve a mirar al correr el trabajo (solo los packs):
@@ -613,11 +622,12 @@ def _enqueue_one(conn: sqlite3.Connection, entry: dict, batch_id: str, seen: set
         # se escribe más abajo): el de la propuesta vigente puede ser otro.
         source = (entry.get("campos") or {}).get("source")
         content = run_upload_checks(conn, item_id, scope="content", tracker=accepting[0],
-                                    ajustes={"source": source} if source else None)
+                                    ajustes={**({"source": source} if source else {}),
+                                             **({"tag": tag} if tag is not None else {})} or None)
         if not content.get("ready"):
             return _blocked(item_id, tracker_ids, _first_failure(content))
     if trabajo_activo(conn, item_id):
-        return _blocked(item_id, tracker_ids, "Ya hay una subida en curso para este contenido.")
+        return _blocked(item_id, tracker_ids, i18n.t("Ya hay una subida en curso para este contenido."))
 
     # La elegida, para la subida a su tracker; las demás, la abierta del suyo si hay una sola.
     from .upload_queue import _aviso_incierta, _find_latest_job_for_item, _peticion_de_su_tracker
@@ -664,10 +674,10 @@ def _enqueue_one(conn: sqlite3.Connection, entry: dict, batch_id: str, seen: set
             except Exception:
                 # Las de los trackers anteriores ya están en la cola: solo esta se da por saltada.
                 logger.exception("Lote %s: no se pudo encolar el elemento %s a %s", batch_id, item_id, tracker)
-                result = {"errors": [_UNEXPECTED_ERROR]}
+                result = {"errors": [i18n.t(_UNEXPECTED_ERROR)]}
             job = result.get("job") or {}
             if result.get("status") != "queued":
-                results += _blocked(item_id, [tracker], *(result.get("errors") or ["No se pudo encolar."]))
+                results += _blocked(item_id, [tracker], *(result.get("errors") or [i18n.t("No se pudo encolar.")]))
             else:
                 results.append({"item_id": item_id, "tracker": tracker, "status": "queued", "job_id": job.get("id"),
                                 "errors": []})
@@ -696,7 +706,7 @@ def enqueue_batch(conn: sqlite3.Connection, entries: list[dict],
     from .upload_queue import _season_upload_preconditions
 
     if not 1 <= len(entries) <= maximum:
-        raise ValueError(f"Un lote lleva entre 1 y {maximum} elementos.")
+        raise ValueError(i18n.t("Un lote lleva entre 1 y {maximum} elementos.", maximum=maximum))
     common = {"anonimo": anonymous, "personal_release": personal_release, "descripcion": description}
     # eMuwarez primero, como en el Resumen.
     tracker_ids = sorted(dict.fromkeys(tracker_ids), key=lambda t: t != trackers.POR_DEFECTO)
@@ -726,7 +736,7 @@ def enqueue_batch(conn: sqlite3.Connection, entries: list[dict],
         except Exception:
             logger.exception("Lote %s: no se pudo encolar el elemento %s", batch_id, entry.get("item_id"))
             conn.rollback()
-            result = _blocked(int(entry["item_id"]), tracker_ids, _UNEXPECTED_ERROR)
+            result = _blocked(int(entry["item_id"]), tracker_ids, i18n.t(_UNEXPECTED_ERROR))
         results += result
     enqueued_jobs = sum(1 for r in results if r["status"] == "queued")
     return {"lote_id": batch_id if enqueued_jobs else None, "encolados": enqueued_jobs,
