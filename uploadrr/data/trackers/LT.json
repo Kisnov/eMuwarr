@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "tracker": "LT",
+  "description": "Ids de UNIT3D de Lat-Team (lat-team.com), de los filtros de búsqueda de /torrents el 03/12/2026: la cuenta de Gabriel no puede subir ahora (su formulario /torrents/create da 403), así que hay que volver a comprobarlos contra /torrents/create cuando el staff reactive las subidas (docs/trackers-ids.md). Uploadrr envía el id del token que recibe; una entrada sin tokens solo se etiqueta, nunca se envía. Las de anime tienen token <categoría>_anime (--variante anime, la elige la app);. Lat-Team no tiene 576i ni tipo SD.",
+  "categories": [
+    {"id": 1, "label": "Peliculas", "tokens": ["movie"]},
+    {"id": 2, "label": "TV Series", "tokens": ["tv"]},
+    {"id": 5, "label": "Anime", "tokens": ["movie_anime", "tv_anime"]},
+    {"id": 20, "label": "Asiáticas / Turcas", "tokens": []},
+    {"id": 8, "label": "Telenovelas", "tokens": []},
+    {"id": 3, "label": "Musica", "tokens": []},
+    {"id": 9, "label": "Conciertos", "tokens": []},
+    {"id": 16, "label": "Eventos Deportivos", "tokens": []},
+    {"id": 22, "label": "Playlists / Others", "tokens": []},
+    {"id": 17, "label": "Categ PROHIBIDA", "tokens": []},
+    {"id": 12, "label": "XXX", "tokens": []},
+    {"id": 18, "label": "E-Books", "tokens": []},
+    {"id": 11, "label": "Audiolibros", "tokens": []},
+    {"id": 4, "label": "Juegos", "tokens": []},
+    {"id": 24, "label": "Cursos", "tokens": []},
+    {"id": 29, "label": "Revistas / Periódicos", "tokens": []},
+    {"id": 30, "label": "Comics / Manga", "tokens": []}
+  ],
+  "types": [
+    {"id": 1, "label": "Full Disc", "tokens": ["disc"]},
+    {"id": 2, "label": "Remux", "tokens": ["remux"]},
+    {"id": 3, "label": "Encode", "tokens": ["encode"]},
+    {"id": 4, "label": "WEB-DL", "tokens": ["webdl", "web-dl"]},
+    {"id": 5, "label": "WEBRip", "tokens": ["webrip"]},
+    {"id": 6, "label": "HDTV", "tokens": ["hdtv"]}
+  ],
+  "resolutions": [
+    {"id": 1, "label": "4320p", "tokens": ["4320p"]},
+    {"id": 2, "label": "2160p", "tokens": ["2160p"]},
+    {"id": 3, "label": "1080p", "tokens": ["1080p", "1440p"]},
+    {"id": 4, "label": "1080i", "tokens": ["1080i"]},
+    {"id": 5, "label": "720p", "tokens": ["720p"]},
+    {"id": 6, "label": "576p", "tokens": ["576p", "576i"]},
+    {"id": 7, "label": "540p", "tokens": ["540p"]},
+    {"id": 8, "label": "480p", "tokens": ["480p"]},
+    {"id": 9, "label": "480i", "tokens": ["480i"]},
+    {"id": 10, "label": "Other", "tokens": ["other"]},
+    {"id": 11, "label": "No Res", "tokens": []}
+  ],
+  "defaults": {"categories": 0, "types": 0, "resolutions": 10},
+  "search": {"resolution_groups": [[3, 4]], "category_groups": {"movie": [1, 5, 20], "tv": [2, 5, 8, 20]}}
+}
