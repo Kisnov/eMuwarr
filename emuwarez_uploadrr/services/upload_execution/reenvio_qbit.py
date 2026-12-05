@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import threading
 
+from ...i18n import t
 from .. import seeding_qbit
 from ..events import EVENT_UPLOAD_STATUS, publish
 from ..upload_states import RETRYABLE_STATUSES
@@ -38,17 +39,17 @@ _TIMEOUT = 35 * 60
 def _motivo_para_no_reenviar(job: dict | None) -> tuple[str, str] | None:
     """(error, mensaje) si esa subida no se puede reenviar; None si se puede."""
     if not job:
-        return "not_found", "Subida no encontrada."
+        return "not_found", t("Subida no encontrada.")
     nombre = tracker_del_trabajo(job).nombre
     # También la que falló o se canceló con el torrent ya en su tracker: reintentarla chocaría con ese torrent.
     if job.get("status") != "completed" and not (job.get("status") in RETRYABLE_STATUSES and job.get("torrent_subido")):
-        return "invalid_status", f"Solo se reenvía a qBittorrent una subida que ya está en {nombre}."
+        return "invalid_status", t("Solo se reenvía a qBittorrent una subida que ya está en {tracker}.", tracker=nombre)
     if not job.get("result_torrent_id"):
-        return "sin_torrent_id", f"La subida no tiene apuntado el id de su torrent en {nombre}."
+        return "sin_torrent_id", t("La subida no tiene apuntado el id de su torrent en {tracker}.", tracker=nombre)
     if not job.get("prepared_path") or not os.path.exists(job["prepared_path"]):
-        return "sin_ficheros", "Los ficheros de la subida ya no están en la carpeta de subidas."
+        return "sin_ficheros", t("Los ficheros de la subida ya no están en la carpeta de subidas.")
     if job.get("reenvio_qbit_estado") == EN_CURSO:
-        return "en_curso", "Ya se está reenviando a qBittorrent."
+        return "en_curso", t("Ya se está reenviando a qBittorrent.")
     return None
 
 
@@ -85,14 +86,14 @@ def reenviar_a_qbittorrent(job_id: int, *, conn=None, wait: bool = False) -> dic
         job = get_upload_job(job_id, conn=conn)
         motivo = _motivo_para_no_reenviar(job)
         if motivo is None and get_runtime_settings(conn)["runtime_type"] != RUNTIME_EMU:
-            motivo = "unsupported_runtime", f"Reenviar a qBittorrent necesita runtime_type={RUNTIME_EMU}."
+            motivo = "unsupported_runtime", t("Reenviar a qBittorrent necesita runtime_type={runtime}.", runtime=RUNTIME_EMU)
         if motivo is not None:
             return {"ok": False, "error": motivo[0], "message": motivo[1]}
         torrent_id = str(job["result_torrent_id"])
         cmd = build_uploadrr_execution_command(job, conn=conn, solo_cliente=torrent_id)
         secrets = _collect_secrets(conn)
         if not _escribir_estado(job_id, EN_CURSO, solo_si_libre=True, conn=conn):
-            return {"ok": False, "error": "en_curso", "message": "Ya se está reenviando a qBittorrent."}
+            return {"ok": False, "error": "en_curso", "message": t("Ya se está reenviando a qBittorrent.")}
     finally:
         if propia:
             conn.close()
@@ -102,7 +103,7 @@ def reenviar_a_qbittorrent(job_id: int, *, conn=None, wait: bool = False) -> dic
     logger.info("Reenvío a qBittorrent (job %s, torrent %s)", job_id, torrent_id)
     if wait:
         hilo.join()
-    return {"ok": True, "error": None, "message": "Reenviando a qBittorrent."}
+    return {"ok": True, "error": None, "message": t("Reenviando a qBittorrent.")}
 
 
 def _avisar_de_qbit(job_id: int, line: str, secrets: list[str]) -> None:
@@ -112,13 +113,14 @@ def _avisar_de_qbit(job_id: int, line: str, secrets: list[str]) -> None:
         if not marca or marca[0] != "qbittorrent_add" or marca[2] is None:
             return
         if marca[2]:
-            append_upload_log(job_id, "info", QBIT_AÑADIDO, stream="system")
+            append_upload_log(job_id, "info", t(QBIT_AÑADIDO), stream="system")
         elif "Torrent client add failed:" in line:
             motivo = redact_secrets(line.split("Torrent client add failed:", 1)[1].strip(), secrets)
-            append_upload_log(job_id, "error", f"qBittorrent: falló al añadir el torrent ({motivo}).", stream="system")
+            append_upload_log(job_id, "error", t("qBittorrent: falló al añadir el torrent ({reason}).", reason=motivo),
+                              stream="system")
         elif "INCORRECT QBIT LOGIN CREDENTIALS" in line:
-            append_upload_log(job_id, "error", "qBittorrent: credenciales incorrectas. Revisa la configuración de "
-                              "qBittorrent en Ajustes.", stream="system")
+            append_upload_log(job_id, "error", t("qBittorrent: credenciales incorrectas. Revisa la configuración de "
+                                                 "qBittorrent en Ajustes."), stream="system")
     except Exception:
         logger.exception("Reenvío %s: no se pudo registrar lo que dijo qBittorrent", job_id)
 
@@ -127,8 +129,9 @@ def _lanzar(job_id: int, torrent_id: str, cmd: dict, secrets: list[str], destino
     """Prepara el config de la subida, lanza Uploadrr y espera. Devuelve (resultado, línea final del registro).
     `destino`: el tracker de la subida."""
     nombre = destino.nombre
-    append_upload_log(job_id, "info", f"Reenvío a qBittorrent: se vuelve a añadir el torrent {torrent_id} de "
-                      f"{nombre}, sin subir nada.", stream="system")
+    append_upload_log(job_id, "info", t("Reenvío a qBittorrent: se vuelve a añadir el torrent {torrent_id} de "
+                                        "{tracker}, sin subir nada.", torrent_id=torrent_id, tracker=nombre),
+                      stream="system")
     append_upload_log(job_id, "info", f"Comando: {redact_secrets(cmd.get('command_preview', ''), secrets)}",
                       stream="system")
     cwd = cmd.get("cwd") or "."
@@ -140,7 +143,7 @@ def _lanzar(job_id: int, torrent_id: str, cmd: dict, secrets: list[str], destino
     def _con_evento(ev: dict) -> None:
         for efecto in estado.apply(ev):
             if efecto[0] == "qbit_ok":
-                append_upload_log(job_id, "info", QBIT_AÑADIDO, stream="system")
+                append_upload_log(job_id, "info", t(QBIT_AÑADIDO), stream="system")
             elif efecto[0] == "qbit_fallo":
                 append_upload_log(job_id, "error", mensaje_qbit_fallo(efecto[1], reenvio=True, nombre=nombre,
                                                                          ruta=efecto[2]), stream="system")
@@ -167,19 +170,23 @@ def _lanzar(job_id: int, torrent_id: str, cmd: dict, secrets: list[str], destino
         borrar_config_de_la_subida(cmd.get("config"))
         delete_file(eventos_ruta)
     if sin_tiempo:
-        return FALLIDO, f"Reenvío a qBittorrent fallido: no terminó en {_TIMEOUT} s."
+        return FALLIDO, t("Reenvío a qBittorrent fallido: no terminó en {seconds} s.", seconds=_TIMEOUT)
     if estado is not None and estado.start is not None:
         r = estado.result
         if r is not None and r["ok"] and codigo == 0:
-            return OK, "Reenvío a qBittorrent hecho: qBittorrent ha comprobado los ficheros y lo siembra."
+            return OK, t("Reenvío a qBittorrent hecho: qBittorrent ha comprobado los ficheros y lo siembra.")
         if r is None or r["ok"]:
-            motivo = "murió sin dar un resultado" if r is None else "dijo que fue bien pero salió con error"
-            return FALLIDO, (f"Reenvío a qBittorrent fallido (exit code {codigo}): Uploadrr {motivo}. "
-                             f"La subida a {nombre} sigue igual.")
-        return FALLIDO, f"Reenvío a qBittorrent fallido: {failure_message(r, nombre, destino.uploadrr)}. La subida a {nombre} sigue igual."
+            if r is None:
+                return FALLIDO, t("Reenvío a qBittorrent fallido (exit code {code}): Uploadrr murió sin dar un "
+                                  "resultado. La subida a {tracker} sigue igual.", code=codigo, tracker=nombre)
+            return FALLIDO, t("Reenvío a qBittorrent fallido (exit code {code}): Uploadrr dijo que fue bien pero salió "
+                              "con error. La subida a {tracker} sigue igual.", code=codigo, tracker=nombre)
+        return FALLIDO, t("Reenvío a qBittorrent fallido: {reason}. La subida a {tracker} sigue igual.",
+                          reason=failure_message(r, nombre, destino.uploadrr), tracker=nombre)
     if codigo != 0:
-        return FALLIDO, f"Reenvío a qBittorrent fallido (exit code {codigo}). La subida a {nombre} sigue igual."
-    return OK, "Reenvío a qBittorrent hecho: qBittorrent ha comprobado los ficheros y lo siembra."
+        return FALLIDO, t("Reenvío a qBittorrent fallido (exit code {code}). La subida a {tracker} sigue igual.",
+                          code=codigo, tracker=nombre)
+    return OK, t("Reenvío a qBittorrent hecho: qBittorrent ha comprobado los ficheros y lo siembra.")
 
 
 def _reenviar(job_id: int, torrent_id: str, cmd: dict, secrets: list[str], destino=EMU) -> None:
@@ -187,7 +194,7 @@ def _reenviar(job_id: int, torrent_id: str, cmd: dict, secrets: list[str], desti
         resultado, final = _lanzar(job_id, torrent_id, cmd, secrets, destino)
     except Exception as exc:
         resultado = FALLIDO
-        final = f"Reenvío a qBittorrent fallido: {redact_secrets(texto_de_error(exc), secrets)}"
+        final = t("Reenvío a qBittorrent fallido: {error}", error=redact_secrets(texto_de_error(exc), secrets))
     try:
         append_upload_log(job_id, "info" if resultado == OK else "error", final, stream="system")
         if resultado == OK:

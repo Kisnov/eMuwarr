@@ -22,7 +22,6 @@ build/
 .env
 # De uploadrr/ la imagen solo lleva el código y data/: ni sus tests ni la configuración local de quien construye.
 uploadrr/tests/
-uploadrr/Dockerfile
 uploadrr/data/config.yaml*
 uploadrr/data/cookies/*
 !uploadrr/data/cookies/README.md

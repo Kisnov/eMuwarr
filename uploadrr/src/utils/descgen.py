@@ -1,4 +1,3 @@
-import json
 import os
 import urllib.parse
 from dataclasses import dataclass
@@ -7,13 +6,12 @@ from typing import Dict, List
 from urllib.parse import urlparse
 
 import aiofiles
-import httpx
 import requests
 
 from src.progress import ProgressManager
 from src.utils.bbcode import BBCODE
 
-from .console import console, log
+from .console import log
 
 
 # Aviso de eMuwarez para las subidas de menos de 720p (ver edit_desc).
@@ -81,7 +79,7 @@ class DescControl:
 class DescGenerator:
     """
     Utility for generating descriptions based on metadata.
-    Handles various sources like PTP, BLU, templates, NFO, links, and custom files.
+    Handles templates, NFO, links, and custom files.
     Also handles formatting for specific trackers.
     """
 
@@ -111,7 +109,6 @@ class DescGenerator:
         nfo_file = meta.get("nfo_file", None)
         description_path = self.base_dir / "tmp" / f"{meta['uuid']}" / "DESCRIPTION.txt"
         descfile_content = ""
-        custom_desc_written = False
 
         if self.pm:
             self.pm.update("Generating description...")
@@ -119,50 +116,6 @@ class DescGenerator:
         description_path.parent.mkdir(parents=True, exist_ok=True)
 
         async with aiofiles.open(description_path, "w", newline="", encoding="utf-8") as description:
-            # Sin descripción propia (-d, -df, -pb) se prueba la de PTP o la de BLU.
-            if (desclink, meta.get("descfile", None), meta["desc"]) == (None, None, None):
-                # desc_source = None
-                # if meta.get("ptp_manual") is not None:
-                #     desc_source.append("PTP")
-                # if meta.get("blu_manual") is not None:
-                #     desc_source.append("BLU")
-                # desc_source = desc_source[0] if len(desc_source) == 1 else None
-
-                # Try PTP description via API
-                if (
-                    meta.get("ptp") and str(self.config["TRACKERS"].get("PTP", {}).get("useAPI")).lower() == "true"
-                    # and desc_source in ["PTP", None]
-                ):
-                    from src.trackers.PTP import PTP
-
-                    ptp = PTP(config=self.config)
-                    ptp_desc = await ptp.get_ptp_description(meta["ptp"], meta["is_disc"])
-                    if ptp_desc.strip():
-                        await description.write(ptp_desc)
-                        await description.write("\n")
-                        meta["description"] = "PTP"
-                        custom_desc_written = True
-
-                # Try BLU description
-                if not custom_desc_written and meta.get("blu_desc", "").strip():
-                    trusted_uploaders = self.config["AUTO"].get("trusted_uploader", [])
-
-                    if trusted_uploaders:
-                        uploader = meta.get("blu_data").get("uploader")
-                        if uploader in trusted_uploaders or uploader == "USE_ALL":
-                            use_blu_desc = True
-                        else:
-                            use_blu_desc = False
-                            log.debug(f"BLU uploader '{uploader}' not in trusted list: {trusted_uploaders}")
-
-                        if use_blu_desc:
-                            blu_desc = meta["blu_desc"].strip()
-                            if blu_desc:
-                                await description.write("# USE: as-is")
-                                await description.write(blu_desc)
-                                meta["description"] = "BLU"
-                                custom_desc_written = True
-
             # Try Jinja2 template
             if meta.get("desc_template"):
                 from jinja2 import Template
@@ -175,7 +128,6 @@ class DescGenerator:
                         if template_desc.strip():
                             await description.write(template_desc)
                             await description.write("\n")
-                            custom_desc_written = True
 
             # Add NFO file if requested
             if meta["nfo"] and nfo_file:
@@ -187,7 +139,6 @@ class DescGenerator:
                     await description.write(nfo_content)
                     await description.write("[/code]\n")
                     meta["description"] = "CUSTOM"
-                    custom_desc_written = True
 
             if desclink:
                 parsed = urllib.parse.urlparse(desclink.replace("/raw/", "/"))
@@ -205,7 +156,6 @@ class DescGenerator:
                 await description.write(response.text)
                 await description.write("\n")
                 meta["description"] = "CUSTOM"
-                custom_desc_written = True
 
             # Auto-desc from local file
             if auto_desc:
@@ -240,14 +190,12 @@ class DescGenerator:
                     marker = "" if has_marker else "# USE: full\n"
                     await description.write("\n" + marker + descfile_content + "\n")
                     meta["description"] = "CUSTOM"
-                    custom_desc_written = True
 
             # Manual desc
             desc = meta.get("desc")
             if desc and desc != descfile_content:
                 await description.write("\n" + desc + "\n")
                 meta["description"] = "CUSTOM"
-                custom_desc_written = True
 
             # External descfile
             descfile_path = meta.get("descfile")
@@ -258,7 +206,6 @@ class DescGenerator:
                         descfile_text = await f.read()
                     await description.write("\n" + descfile_text + "\n")
                     meta["description"] = "CUSTOM"
-                    custom_desc_written = True
 
         if self.pm:
             self.pm.update("Description generation complete")
@@ -302,7 +249,6 @@ class DescGenerator:
             if (
                 not control.as_is
                 and (control.include_trailer or control.include_logo)
-                and (meta.get("description") not in ("BLU", "PTP"))
             ):
                 await self._write_media_elements(descfile, meta, tracker, control)
 
@@ -326,10 +272,6 @@ class DescGenerator:
             if meta.get("is_music", False):
                 await self.create_music_description(meta, tracker)
                 return  # Music has its own flow, skip further processing
-
-            # Handle XXX Description
-            if meta.get("xxx", False):
-                await self._xxx_description(descfile, meta, tracker)
 
             # Write images
             if control.include_screens and not control.as_is:
@@ -393,12 +335,9 @@ class DescGenerator:
         # Initialize image lists
         image_list = meta.get("image_list")
         if isinstance(image_list, list):  # backwards compatibility
-            image_list = {"main": image_list, "episodes": {}, "contact_sheets": []}
+            image_list = {"main": image_list, "episodes": {}}
         rehost_list = meta.get("rehost_list", {})
-        result = {"main": [], "episodes": {}, "contact_sheets": []}
-
-        if "contact_sheets" in image_list:
-            result["contact_sheets"] = image_list["contact_sheets"]
+        result = {"main": [], "episodes": {}}
 
         # If whitelist is empty or None, use all images from image_list
         if not whitelist:
@@ -483,32 +422,6 @@ class DescGenerator:
         )
         return result
 
-    async def _xxx_description(self, descfile, meta: Dict, tracker: str):
-        """Helper method to write XXX description."""
-        porndb = meta.get("porndb") or {}
-        trailer = meta.get("trailer_url") if meta.get("trailer_url") != "" else None
-        if trailer:
-            await descfile.write(f"[center][img]{trailer}[/img][/center]\n\n")
-        if porndb:
-            desc = porndb.get("description", "").strip() or "N/A"
-            perf = porndb.get("performers", "").strip() or "N/A"
-            await descfile.write(f"[h4][color=#91FFF7]DESCRIPTION[/color][/h4][b]{desc}[/b]\n\n")
-            await descfile.write(f"[h4][color=#91FFF7]PERFORMERS[/color][/h4][b]{perf}[/b]\n\n")
-        if tracker == "LDU":
-            # LDU doesn't support api cover/banner upload they have a workaround but it must be .jpg
-            cover = next(
-                (url for url in [porndb.get("poster"), meta.get("cover_url")] if url and url.endswith((".jpg", ".jpeg"))),
-                porndb.get("poster") or meta.get("cover_url"),
-            )
-
-            banner = next(
-                (url for url in [porndb.get("image"), meta.get("banner_url")] if url and url.endswith((".jpg", ".jpeg"))),
-                porndb.get("image") or meta.get("banner_url"),
-            )
-
-            await descfile.write(f"[url=torrent-cover={cover} ][/url] [url=torrent-banner={banner} ][/url]")
-        return
-
     async def _write_images(
         self, descfile, meta: Dict, tracker: str, whitelist: List[str] = None, control: DescControl = None, img_size: int = None
     ):
@@ -564,18 +477,6 @@ class DescGenerator:
                 await descfile.write("[/center][/spoiler]")
             await descfile.write("\n[/spoiler][/center]")
 
-        # Write contact sheet
-        if meta.get("xxx") and not self.config["SCREENS"].get("contact_sheet", {}).get("skip"):
-            await descfile.write("\n[center]")
-            for i, image in enumerate(images["contact_sheets"]):
-                try:
-                    # img_tag = f"[img={self.config['SCREENS'].get('ADULT', {}).get('contact_size', 800)}]" if img_size else "[img]"
-                    img_tag = "[img]"
-                    await descfile.write(f"{img_tag}{image['raw_url']}[/img]")
-                except (KeyError, TypeError):
-                    continue
-            await descfile.write("[/center]")
-
     async def _write_signature(self, descfile, meta: Dict, tracker: str):
         """Helper method to write signature."""
         use_global_sigs = self.config["SIGNATURES"].get("use_global_sigs", "default")
@@ -590,8 +491,7 @@ class DescGenerator:
         else:
             sig_config = tracker_config
 
-        xanon = meta.get("xxx") and self.config["TRACKERS"].get(tracker, {}).get("xanon", False)
-        is_anon = meta.get("anon", 0) != 0 or self.config["TRACKERS"].get(tracker, {}).get("anon", False) or xanon
+        is_anon = meta.get("anon", 0) != 0 or self.config["TRACKERS"].get(tracker, {}).get("anon", False)
         is_pr = meta.get("personalrelease", False)
         sig_key = "anon_pr_signature" if is_anon and is_pr else "pr_signature" if is_pr else "anon_signature" if is_anon else "signature"
 
@@ -717,89 +617,3 @@ class DescGenerator:
                 await descfile.write(f"[url=torrent-cover={album_cover} ][/url]")
 
             return
-
-    async def ptgen(self, meta: Dict, ptgen_site="", ptgen_retry=3):
-        """Ptgen fetching logic."""
-        ptgen = ""
-        url = "https://ptgen.zhenzhen.workers.dev"
-        if ptgen_site != "":
-            url = ptgen_site
-        params = {}
-        data = {}
-
-        pm = ProgressManager.get_instance()
-
-        async with httpx.AsyncClient(timeout=60.0) as client:
-            if int(meta.get("imdb_id", "0")) != 0:
-                params = {"search": meta["imdb"], "source": "imdb"}
-                try:
-                    response = await client.get(url, params=params)
-                    response.raise_for_status()
-                    json_response = response.json()
-
-                    if json_response.get("success") and "data" in json_response and len(json_response["data"]) > 0:
-                        params["url"] = json_response["data"][0]["link"]
-                        console.print(f"Extracted Douban URL: {params['url']}")
-                    elif json_response.get("success") and "imdb_id" in json_response:
-                        console.print("Using direct IMDB data from response")
-                        meta["ptgen"] = json_response
-                    else:
-                        console.print(f"API returned error: {json_response.get('error', 'Unknown error')}")
-
-                except Exception as e:
-                    console.print(f"Error parsing response: {e}")
-
-                if not params.get("url"):
-                    try:
-                        response = await client.get(url, params=params)
-                        response.raise_for_status()
-                        params["url"] = response.json()["data"][0]["link"]
-                        console.print(f"Extracted Douban URL: {params['url']}")
-                    except Exception as e:
-                        console.print(f"Error extracting Douban URL: {e}")
-                        console.print("[red]Unable to get data from ptgen using IMDb")
-                        if meta.get("unattended", False):
-                            return ""
-                        if pm:
-                            with pm.pause_for_interaction():
-                                params["url"] = console.input("[red]Please enter [yellow]Douban[/yellow] link: ")
-                        else:
-                            params["url"] = console.input("[red]Please enter [yellow]Douban[/yellow] link: ")
-            else:
-                console.print("[red]No IMDb id was found.")
-                if meta.get("unattended", False):
-                    return ""
-                if pm:
-                    with pm.pause_for_interaction():
-                        params["url"] = console.input("[red]Please enter [yellow]Douban[/yellow] link: ")
-                else:
-                    params["url"] = console.input("[red]Please enter [yellow]Douban[/yellow] link: ")
-
-            try:
-                response = await client.get(url, params=params)
-                response.raise_for_status()
-                json_response = response.json()
-
-                if json_response.get("error") is not None:
-                    for retry in range(ptgen_retry):
-                        response = await client.get(url, params=params)
-                        response.raise_for_status()
-                        if response.json().get("error") is None:
-                            break
-
-                ptgen = response.json()
-                meta["ptgen"] = ptgen
-                async with aiofiles.open(f"{meta['base_dir']}/tmp/{meta['uuid']}/meta.json", "w") as f:
-                    await f.write(json.dumps(meta, indent=4))
-
-                ptgen = ptgen["format"]
-                if "[/img]" in ptgen:
-                    ptgen = ptgen.split("[/img]")[1]
-                ptgen = f"[img]{meta.get('imdb_info', {}).get('cover', meta.get('cover', ''))}[/img]{ptgen}"
-            except Exception:
-                console.print_exception()
-                console.print(response.text if "response" in locals() else "No response")
-                console.print("[bold red]There was an error getting the ptgen \nUploading without ptgen")
-                return ""
-
-        return ptgen

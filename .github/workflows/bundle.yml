@@ -1,10 +1,10 @@
-# Sube a Codecov el tamaño del bundle de cada commit de dev, para que los PR tengan con qué compararse.
+# Uploads the bundle size of every dev commit to Codecov. Codecov compares a PR with dev's tip when it was opened,
+# usually a backend-only merge: without a size there, every PR showed a +100% bundle.
 name: Bundle
 
 on:
   push:
     branches: [dev, multitracker]
-    paths: ['frontend/**', '.github/workflows/bundle.yml']
 
 permissions: {}
 

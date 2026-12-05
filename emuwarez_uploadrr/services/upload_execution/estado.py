@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import logging
 
+from ...i18n import t
 from .. import seeding_qbit
 from ..uploadrr_contract import get_runtime_settings
 from .comun import _get_db_conn, logger
@@ -98,20 +99,20 @@ def _check_trailer_and_log(job_id: int) -> None:
                                            tracker=tracker_del_trabajo(job).uploadrr)
             if result["found"]:
                 create_upload_artifact(job_id, "trailer_url", name="Trailer", url=result["url"], conn=conn)
-                append_upload_log(job_id, "info", f"Trailer incluido en la descripción: {result['url']}", stream="system", conn=conn)
+                append_upload_log(job_id, "info", t("Trailer incluido en la descripción: {url}", url=result["url"]), stream="system", conn=conn)
                 escribir_estado(job_id, salvo=(), trailer_estado=TRAILER_INCLUIDO, trailer_url=result["url"], conn=conn)
             elif result["checked"]:
                 escribir_estado(job_id, salvo=(), trailer_estado=TRAILER_FALTA, conn=conn)
                 append_upload_log(
                     job_id, "warning",
-                    "No se encontró un trailer en la descripción generada por Uploadrr "
-                    "(TMDb podría no tener uno para este contenido).",
+                    t("No se encontró un trailer en la descripción generada por Uploadrr "
+                      "(TMDb podría no tener uno para este contenido)."),
                     stream="system", conn=conn,
                 )
             else:
                 append_upload_log(
                     job_id, "warning",
-                    "No se pudo localizar el archivo de descripción de Uploadrr para comprobar el trailer.",
+                    t("No se pudo localizar el archivo de descripción de Uploadrr para comprobar el trailer."),
                     stream="system", conn=conn,
                 )
         finally:
@@ -153,19 +154,19 @@ def _notify_upload_completed(job_id: int, result_url: str | None, aviso: str | N
             job = get_upload_job(job_id, conn=conn)
             if _avisa_su_lote(conn, job):
                 return
-            title = (job or {}).get("title") or "Subida"
+            title = (job or {}).get("title") or t("Subida")
             artifacts = get_upload_job_artifacts(job_id, conn=conn)
             has_trailer = any(a.get("artifact_type") == "trailer_url" for a in artifacts)
-            body = f"Se ha subido a {tracker_del_trabajo(job or {}).nombre} correctamente."
+            body = t("Se ha subido a {tracker} correctamente.", tracker=tracker_del_trabajo(job or {}).nombre)
             if job and job.get("request_title"):
-                body += f" Petición: «{job['request_title']}»."
+                body += t(" Petición: «{title}».", title=job["request_title"])
             if not has_trailer:
-                body += " Requiere Trailer."
+                body += t(" Requiere Trailer.")
             if aviso:
                 body += f" {aviso}"
             emit(
                 conn, "upload_completed",
-                "Subida completada",
+                t("Subida completada"),
                 body,
                 link=result_url,
                 level="success",
@@ -209,17 +210,17 @@ def _avisar_subida_fallida(job_id: int, error_message: str | None, result_url: s
             job = get_upload_job(job_id, conn=conn)
             if _avisa_su_lote(conn, job):
                 return
-            title = (job or {}).get("title") or "Subida"
-            body = f"Ha fallado al subirse a {tracker_del_trabajo(job or {}).nombre}."
+            title = (job or {}).get("title") or t("Subida")
+            body = t("Ha fallado al subirse a {tracker}.", tracker=tracker_del_trabajo(job or {}).nombre)
             if result_url:
-                body += " El torrent sí llegó a subirse."
+                body += t(" El torrent sí llegó a subirse.")
             if job and job.get("request_title"):
-                body += f" Petición: «{job['request_title']}»."
+                body += t(" Petición: «{title}».", title=job["request_title"])
             if error_message:
                 body += "\n" + error_message.strip()[:300]
             emit(
                 conn, "upload_failed",
-                "Subida fallida",
+                t("Subida fallida"),
                 body,
                 link=result_url,
                 level="error",

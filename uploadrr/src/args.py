@@ -1,8 +1,6 @@
 import argparse
 import datetime
 import re
-import urllib.parse
-import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -56,16 +54,6 @@ def _tracker_e_id(value: str) -> str:
     if not sep or not re.fullmatch(r"[A-Za-z0-9]+", tracker) or not torrent_id.isdecimal() or int(torrent_id) < 1:
         raise argparse.ArgumentTypeError(f"Invalid --base-desde: '{value}'. Must be TRACKER:ID (e.g., EMU:123)")
     return f"{tracker.upper()}:{int(torrent_id)}"
-
-
-def _validate_porndb_id(value: str) -> str:
-    if value.isdigit():
-        return value
-    try:
-        uuid.UUID(value)
-        return value
-    except ValueError:
-        raise argparse.ArgumentTypeError(f"Invalid PornDB ID: '{value}'. Must be digits or UUID.")
 
 
 def _season_or_episode(value: str, key: str = "season") -> Dict[str, str]:
@@ -142,13 +130,6 @@ def normalize_args(ns: argparse.Namespace) -> Dict[str, Any]:
         meta["tmdb_manual"] = parse_tmdb_id(val, meta.get("category"))
         # NOTE: returns (category, id) — handled in apply_special_logic
 
-    if meta.get("ptp"):
-        meta["ptp"] = _parse_tracker_id(meta["ptp"][0], "ptp", "torrentid") if meta["ptp"] else ""
-    if meta.get("blu"):
-        meta["blu"] = _parse_blu_id(meta["blu"][0]) if meta["blu"] else ""
-    if meta.get("hdb"):
-        meta["hdb"] = _parse_tracker_id(meta["hdb"][0], "hdb", "id") if meta["hdb"] else ""
-
     if meta.get("trackers"):
         # trackers: str or list[str] → always list
         t = meta["trackers"]
@@ -191,14 +172,6 @@ def apply_special_logic(meta: Dict[str, Any]) -> Dict[str, Any]:
     Apply higher-level logic that depends on multiple fields or side effects.
     """
     meta = meta.copy()
-
-    # --- XXX detection ---
-    xxx_flags = ("xxx", "xscene", "xmovie", "jav", "xpack")
-    if any(meta.get(flag) for flag in xxx_flags):
-        meta["xxx"] = True
-        for flag in xxx_flags:
-            if meta.get(flag):
-                meta[flag] = True
 
     # --- Full-auto mode ---
     if meta.get("full_auto"):
@@ -261,28 +234,6 @@ def parse_tmdb_id(id_str: str, fallback_category: Optional[str] = None) -> Tuple
         return fallback_category or "", id_str
 
 
-def _parse_tracker_id(url_or_id: str, tracker: str, query_param: str) -> str:
-    if url_or_id.startswith("http"):
-        try:
-            parsed = urllib.parse.urlparse(url_or_id)
-            qs = urllib.parse.parse_qs(parsed.query)
-            if query_param in qs:
-                return qs[query_param][0]
-        except Exception as e:
-            console.print(f"[red]⚠️ Failed to parse {tracker} ID from URL: {url_or_id} → {e}")
-    return url_or_id
-
-
-def _parse_blu_id(url_or_id: str) -> str:
-    if url_or_id.startswith("http"):
-        try:
-            path = urllib.parse.urlparse(url_or_id).path.rstrip("/")
-            return path.split("/")[-1]
-        except Exception as e:
-            console.print(f"[red]⚠️ Failed to parse BLU ID from URL: {url_or_id} → {e}")
-    return url_or_id
-
-
 # =============================================================================
 # 🛠️ Parser Construction
 # =============================================================================
@@ -328,8 +279,8 @@ def build_parser(config: Dict[str, Any]) -> argparse.ArgumentParser:
         "-tk",
         "--trackers",
         nargs="*",
-        default=config.get("TRACKERS", {}).get("default_trackers", ["MANUAL"]),
-        help="Trackers to upload to (e.g., blu bhd)",
+        default=config.get("TRACKERS", {}).get("default_trackers", ["EMU"]),
+        help="Trackers to upload to (e.g., EMU NOBS)",
     )
     parser.add_argument(
         "-aid",
@@ -388,7 +339,6 @@ def build_parser(config: Dict[str, Any]) -> argparse.ArgumentParser:
     parser.add_argument("-mbid", "--mbid", type=_validate_mbid, dest="mbid_manual", help="MusicBrainz Release ID (UUID)")
     parser.add_argument("-discogs", "--discogs", nargs="*", dest="discogs_id", help="Discogs Release ID")
     parser.add_argument("-deezer", "--deezer", type=int, dest="deezer_manual", help="Deezer Album ID")
-    parser.add_argument("-tpdb", "--tpdb", type=_validate_porndb_id, dest="pdb_manual", help="ThePornDB ID or UUID")
 
     # --- Metadata ---
     parser.add_argument("-g", "--tag", help="Group tag (e.g., RARBG)")
@@ -409,7 +359,6 @@ def build_parser(config: Dict[str, Any]) -> argparse.ArgumentParser:
         ("-dr", "--draft", "draft", "Send to drafts (BHD)"),
         ("-ffdebug", "--ffdebug", "ffdebug", "Show ffmpeg debug during screenshots"),
         ("-hc", "--hardcoded-subs", "hardcoded_subs", "Contains hardcoded subtitles"),
-        ("-m", "--manual", "manual", "Manual mode (returns DDL links)"),
         ("-modq", "--mod-queue", "modq", "Opt into Mod Queue"),
         ("-nfo", "--nfo", "nfo", "Use .nfo file for description"),
         ("-nh", "--nohash", "nohash", "Skip hashing"),
@@ -430,19 +379,12 @@ def build_parser(config: Dict[str, Any]) -> argparse.ArgumentParser:
         ("-st", "--stream", "stream", "Stream-optimized encoding"),
         ("-vs", "--vapoursynth", "vapoursynth", "Use VapourSynth for screenshots"),
         ("-webdv", "--webdv", "webdv", "Contains Dolby Vision layer"),
-        ("-x", "--xxx", "xxx", "XXX content"),
-        ("-xs", "--xscene", "xscene", "XXX Scene mode"),
-        ("-xm", "--xmovie", "xmovie", "XXX Movie mode"),
-        ("-jav", "--jav", "jav", "JAV content"),
-        ("-xp", "--pack", "xpack", "XXX Pack (mini/mega)"),
     ]
     for short, long, dest, help_text in bool_flags:
         parser.add_argument(short, long, dest=dest, action="store_true", help=help_text)
 
     # --- Paths & Media ---
     parser.add_argument("-cv", "--cover", dest="user_cover", help="Cover image (path/URL)")
-    parser.add_argument("-b", "--banner", dest="user_banner", help="Banner image (path/URL)")
-    parser.add_argument("-trailer", "--trailer", dest="user_trailer", help="Trailer file/url")
 
     # --- Descriptions ---
     parser.add_argument("-d", "--desc", nargs="*", help='Custom description (e.g., "[b]Hi![/b]")')
@@ -450,9 +392,6 @@ def build_parser(config: Dict[str, Any]) -> argparse.ArgumentParser:
     parser.add_argument("-df", "--descfile", help="Local description file")
 
     # --- Other ---
-    parser.add_argument("-ptp", "--ptp", nargs="*", help="PTP torrent ID or URL")
-    parser.add_argument("-blu", "--blu", nargs="*", help="BLU torrent ID or URL")
-    parser.add_argument("-hdb", "--hdb", nargs="*", help="HDB torrent ID or URL")
     parser.add_argument("-th", "--torrenthash", nargs="*", help="Reuse existing torrent hash")
     parser.add_argument(
         "-sc", "--solo-cliente", dest="solo_cliente", type=int, help="Torrent id already uploaded to the -tk tracker: only re-add it to the client"
@@ -512,7 +451,7 @@ def group_args_by_path(argv: List[str]) -> Tuple[List[Tuple[List[str], str]], Li
     n = len(argv)
 
     # Common flags that take path-like args (so their values shouldn't be items)
-    PATH_FLAGS = {"--cover", "-cv", "--banner", "-bn", "--trailer", "--descfile", "-df", "--desclink"}
+    PATH_FLAGS = {"--cover", "-cv", "--descfile", "-df", "--desclink"}
 
     while i < n:
         arg = argv[i]

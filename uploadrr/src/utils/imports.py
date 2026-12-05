@@ -33,14 +33,11 @@ REQUIRED_MODULES = [
     "psutil",
     "pymediainfo",
     "pyimgbox",
-    "pyotp",
     "qbittorrentapi",
     "requests",
     "rich",
     "tinytag",
-    "tmdbsimple",
     "torf",
-    "unidecode",
     "yaml",
 ]
 

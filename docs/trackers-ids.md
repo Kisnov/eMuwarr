@@ -2,7 +2,7 @@
 
 Recogidos el 22/11/2026 de los formularios de subida (`/torrents/create`) con la sesión de Gabriel. Comparados con la
 tabla de eMuwarez (`uploadrr/data/trackers/EMU.json`, que lee `src/utils/ids_tracker.py`) y con la tabla genérica de
-`uploadrr/src/trackers/UNIT3D.py` (la que hereda `UNIT3D_TEMPLATE.py`). Los dos son UNIT3D: `/api/torrents/filter`
+`uploadrr/src/trackers/UNIT3D.py` (la base de `Unit3dConTabla`). Los dos son UNIT3D: `/api/torrents/filter`
 sin clave → 401 JSON `{"message":"Unauthenticated."}`.
 
 Si el formulario cambia, estos ids dejan de valer: se vuelven a leer de las opciones de `category_id`, `type_id` y

@@ -95,7 +95,7 @@ class Host:
     def __init__(self, nombre):
         self.nombre = nombre
 
-    async def upload(self, client, path, title=None, adult=False):
+    async def upload(self, client, path, title=None):
         return {"img_url": f"{self.nombre}/{path.rsplit('/', 1)[-1]}", "raw_url": "", "web_url": ""}
 
 
@@ -112,7 +112,7 @@ def test_upload_screenshots_emite_el_progreso_hasta_el_total(tmp_path, capsys, m
     uploader = ScreenshotUploader({"SCREENS": {"API_KEYS": {"ptscreens": "k"}}}, tmp_path)
     monkeypatch.setattr(uploader, "_load_host", lambda nombre: Host(nombre))
     monkeypatch.setattr(up2host, "ProgressManager", ProgressManager)
-    meta = {"uuid": "u", "xxx": False, "name": "Peli", "screens": 3}
+    meta = {"uuid": "u", "name": "Peli", "screens": 3}
 
     try:
         resultado = asyncio.run(uploader.upload_screenshots(meta, {"main": imagenes}, ["ptscreens"], {}))

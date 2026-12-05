@@ -9,15 +9,15 @@ class IMGBOX(BaseImageHost):
     def __init__(self, config):
         super().__init__(config)
 
-    async def upload(self, client, image_path, title=None, adult=False):
+    async def upload(self, client, image_path, title=None):
         # Shouldn't be used per image; redirect to batch
         raise NotImplementedError("Use upload_batch instead.")
 
-    async def upload_batch(self, client, image_paths, title=None, adult=False):
+    async def upload_batch(self, client, image_paths, title=None):
         log.debug(f"[imgbox] Preparing to upload {len(image_paths)} images: {image_paths}")
         uploaded_images = []
         try:
-            async with pyimgbox.Gallery(title=title or "Untitled", thumb_width=350, square_thumbs=False, adult=adult) as gallery:
+            async with pyimgbox.Gallery(title=title or "Untitled", thumb_width=350, square_thumbs=False) as gallery:
                 async for submission in gallery.add(image_paths):
                     if not submission["success"]:
                         log.debug(f"[imgbox] Failed to upload '{submission['filename']}': {submission.get('error', 'Unknown error')}")

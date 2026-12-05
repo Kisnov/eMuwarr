@@ -159,10 +159,6 @@ def test_los_valores_por_defecto_salen_de_la_config():
         (["-edition", "Director's", "Cut"], "manual_edition", "Director's Cut"),
         (["-k", "drama", "crimen"], "keywords", "drama,crimen"),
         (["-ih", "PixHost"], "imghost", "pixhost"),
-        (["-ptp", "https://passthepopcorn.me/torrents.php?id=1&torrentid=99"], "ptp", "99"),
-        (["-blu", "https://blutopia.cc/torrents/12345/"], "blu", "12345"),
-        (["-hdb", "https://hdbits.org/details.php?id=7"], "hdb", "7"),
-        (["-hdb", "7"], "hdb", "7"),
         (["-daily", "2024-05-01"], "manual_date", datetime.date(2024, 5, 1)),
     ],
 )
@@ -207,17 +203,12 @@ def test_en_debug_el_torrent_va_a_la_categoria_debug():
     assert (meta["qbit_cat"], meta["qbit_tag"], meta["rtorrent_label"]) == ("DEBUG", "DEBUG", "DEBUG")
 
 
-def test_cualquier_bandera_xxx_marca_el_contenido_adulto():
-    assert apply_special_logic({"jav": True})["xxx"] is True
-    assert "xxx" not in apply_special_logic({})
-
-
 @pytest.mark.parametrize(("fecha", "esperada"), [("2024-05-01", datetime.date(2024, 5, 1)), ("ayer", None)])
 def test_una_fecha_manual_en_texto_se_convierte_o_se_descarta(fecha, esperada):
     assert apply_special_logic({"manual_date": fecha}).get("manual_date") == esperada
 
 
-@pytest.mark.parametrize("argv", [["-mbid", "no-es-un-uuid"], ["-tpdb", "abc"], ["-res", "1081p"]])
+@pytest.mark.parametrize("argv", [["-mbid", "no-es-un-uuid"], ["-res", "1081p"]])
 def test_un_valor_invalido_aborta(argv):
     with pytest.raises(SystemExit):
         build_parser({}).parse_args(argv)

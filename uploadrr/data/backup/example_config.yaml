@@ -14,23 +14,13 @@ DEFAULT:
   # torrent_creation: mkbrr # por defecto; si mkbrr no está instalado, torf. Otras: torf, mktorrent, torrenttools
 
 
-ADULT:
-  API_KEYS:
-    porndb: null
-    ptscreens:  null
-    hamster: null
-    imghost: null 
-  always_anon: true # makes all adult uploads anon
-  use_phash: true
-
 SCREENS:
   API_KEYS:
     imgbb: null
-    ptpimg: null
     lensdump: null
     ptscreens: null
     onlyimage: null
-  img_hosts: [imgbox, ptpimg, ptscreens, onlyimage, hamster, imghost, imgbb, lensdump, pixhost, fastpic] # order dictates prefrence!
+  img_hosts: [imgbox, ptscreens, onlyimage, imghost, imgbb, lensdump, pixhost, fastpic] # order dictates prefrence!
   screen_count: 6
   per_episode: 3 # for tv will take x screens for every episode put them in spoiler (0: only the first episode)
   img_size: 500
@@ -56,282 +46,42 @@ AUTO:
   size_tolerance: 1
   dupe_similarity: 80
   always_aid: true
-  trusted_uploaders: [GME, Roronoa_Zoro, x64] # Add-in trusted uploaders here or change to "USE_ALL" (if everyones trusted, this is for api description snatching)
 
 TRACKERS:
-  default_trackers: "LDU, AITHER, BLU, HHD, LST, PSS, RF, FNP, SP"
+  default_trackers: "EMU"
 
   ### NOTE: Any tracker can add any of the following options
   ###    signature: ""#    anon_signature: ""#    pr_signature: ""#    anon_pr_signature: ""#
   ###    qbit_tag: ""# <-- for qbit tagging
   ###    modq: true# !! this can be added, but beware not all trackers support
-  ###    xanon: true# <== if you want anon only for xxx
-
-  ACM:
-    api_key: "ACM_API_KEY"
-    anon: false
-
-  AITHER:
-    api_key: "ATHER_API_KEY"
-    anon: false
-    modq: false
-
-  ANT:
-    PID: "Custom_Announce_URL"
-    api_key: "ANT_API_KEY"
-    anon: false
-
-  AR:
-    PID: "Custom_Announce_URL" # {Custom_Announce_URL}/announce
-    username: "username"
-    password: "password"
-
-  BHD:
-    PID: "Custom_Announce_URL"
-    api_key: "BHD_API_KEY"
-    draft_default: true
-    anon: false
-
-  BHDTV:
-    PID: "https://trackerr.bit-hdtv.com/announce" # {Custom_Announce_URL}
-    api_key: "found under https://www.bit-hdtv.com/my.php"
-    my_announce_url: "https://trackerr.bit-hdtv.com/passkey/announce"
-    anon: false
-
-  BLU:
-    useAPI: false
-    api_key: "BLU_API_KEY"
-    anon: false
-    modq: false
-
-  BP:
-    api_key: "BLU_API_KEY"
-    anon: false
-
-  CBR:
-    api_key: "CBR_API_KEY"
-    anon: false
-    modq: false
 
   DARK:
     api_key: "DARK_API_KEY"
-    anon: false
-
-  DC:
-    username: "username"
-    password: "password"
-    passkey: "passkey"
     anon: false
 
   EMU:
     api_key: "EMU_API_KEY"
     anon: false
 
-  FL:
-    PID: "Custom_Announce_URL"
-    username: "FL_Username"
-    password: "FL_Password"
-    uploader_name: ""
-    anon: false
-
-  FNP:
-    api_key: "FNP_API_KEY"
-    anon: false
-
-  HDB:
-    username: "HDB_Username"
-    PASS_KEY: "HDB_PASSKEY"
-    useAPI: false
-    anon: false
-
-  HDT:
-    PID: "Custom_Announce_URL" #get from https://hdts-announce.ru/announce.php
-    username: "username"
-    password: "password"
-    my_announce_url: "https://hdts-announce.ru/announce.php?pid=<PASS_KEY/PID>"
-    anon: false
-
-  HHD:
-    api_key: "HHD_API_KEY"
-    anon: false
-
-  HP:
-    PID: "Custom_Announce_URL"
-    api_key: "HP_API_KEY"
-    anon: false
-
-  HUNO:
-    api_key: "HUNO_API_KEY"
-    anon: false
-
   IHD:
     api_key: "IHD_API_KEY"
     anon: false
 
-  ITA:
-    api_key: "ITA_API_KEY"
-    anon: false
-
-  LCD:
-    api_key: "LCD_API_KEY"
-    anon: false
-
-  LDU:
-    api_key: "LDU_API_KEY"
-    anon: false
-
-  LST:
-    api_key: "LST_API_KEY"
-    anon: false
-    modq: false
-
   LT:
     api_key: "LT_API_KEY"
-    anon: false
-
-  MANUAL:
-
-  MB:
-    api_key: "MB_API_KEY"
-    anon: false
-
-  MTV:
-    PID: "Custom_Announce_URL"
-    api_key: "Get_from_security_page"
-    username: "<USERNAME>"
-    password: "<PASSWORD>"
-    anon: false
-
-  NBL:
-    PID: "Custom_Announce_URL"
-    api_key: "NBL_API_KEY"
     anon: false
 
   OE:
     api_key: "OE_API_KEY"
     anon: false
 
-  OINK:
-    api_key: "OINK_API_KEY"
-    anon: false
-
-  OTW:
-    api_key: "OTW_API_KEY"
-    anon: false
-    modq: false
-
-  PTER:
-    passkey: "passkey"
-    img_rehost: false
-    username: ""
-    password: ""
-    ptgen_api: ""
-    anon: false
-
-  PTP:
-    PID: "Custom_Announce_URL"
-    useAPI: false
-    add_web_source_to_desc: true
-    ApiUser: "PTP_API_USER"
-    ApiKey: "PTP_API_KEY"
-    username: ""
-    password: ""
-
-  PTT:
-    api_key: "PTT_API_KEY"
-    anon: false
-
-  R4E:
-    PID: "Custom_Announce_URL"
-    api_key: "R4E_API_KEY"
-    anon: false
-
   RF:
     api_key: "RF_API_KEY"
     anon: false
 
-  RHD:
-    api_key: "RHD_API_KEY"
-    anon: false
-
-  RTF:
-    PID: "Custom_Announce_URL" # From upload page
-    api_key: "get_it_by_running_/api/ _login_command_from_ https://retroflix.club/api/doc"
-    anon: false
-
-  SHRI:
-    api_key: "ShareIsland_API_KEY"
-    anon: false
-
-  SN:
-    PID: "Custom_Announce_URL" #{Custom_Announce_URL}/announce
-    api_key: "Swarmazon_API_KEY"
-    anon: false
-
-  SP:
-    api_key: "SeedPool_API_KEY"
-    anon: false
-
-  STC:
-    api_key: "SkipTheCommercials_API_KEY"
-    anon: false
-
-  TDC:
-    PID: "Custom_Announce_URL"
-    api_key: "TDC_API_KEY"
-    anon: false
-
-  THR:
-    PID: "Custom_Announce_URL" # passkey={Custom_Announce_URL}
-    username: "username"
-    password: "password"
-    img_api: "get_this_from_the_forum_post"
-    pronfo_api_key: "pronfo_API_KEY"
-    pronfo_theme: "pronfo theme code"
-    pronfo_rapi_id: "pronfo remote api id"
-    anon: false
-
-  TL:
-    announce_key: "Custom_Announce_URL"
-
-  TLZ:
-    api_key: "TLZ_API_KEY"
-    anon: false
-
-  TOCA:
-    api_key: "TOCA_API_KEY"
-    anon: false
-
-  TMG:
-    PID: "TMG_API_KEY"
-    anon: false
-
-  TTG:
-    username: "username"
-    password: "password"
-    login_question: "login_question"
-    login_answer: "login_answer"
-    user_id: "user_id"
-    annouce_key: "TTG_PassKey" # https://totheglory.im/announce/{announce_key}
-    anon : false
-
   TTR:
     api_key: "TTR_API_KEY"
     anon: false
-
-  ULCX:
-    api_key: "ULCX_API_KEY"
-    anon: false
-    modq: false
-
-  UTP:
-    api_key: "UTP_API_KEY"
-    anon: false
-
-  YU:
-    api_key: "YU_API_KEY"
-    anon: false
-
 
 
 TORRENT_CLIENTS:

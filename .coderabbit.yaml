@@ -22,7 +22,8 @@ reviews:
       instructions: |
         - Textos de la interfaz y títulos de PR en castellano (los usuarios hablan castellano); la interfaz tiene además
           traducción al inglés (frontend/src/i18n, y emuwarez_uploadrr/i18n para el texto que manda el backend; los
-          registros del servidor y la CLI siguen en castellano). El código nuevo, sus
+          registros del servidor y la CLI siguen en castellano; el código que vuelve a leer un mensaje, como las marcas
+          del freno del lote, tiene que reconocerlo también en inglés). El código nuevo, sus
           comentarios y los commits van en inglés; no pidas traducir lo que ya está en castellano (se renombra por
           áreas, en PR aparte). Comentarios de una línea.
         - Un solo proceso de uvicorn: el bus de eventos (services/events.py) vive en memoria. `events.publish` se
@@ -84,7 +85,8 @@ reviews:
       instructions: |
         Uploadrr, el subproceso que hace la subida (derivado del Uploadrr original): su propio requirements.txt, sus tests
         en uploadrr/tests (su conftest corta la red y los subprocesos) y el contrato con la app en
-        contrato_eventos.json. Solo se mantiene el camino de eMuwarez (EMU): no pidas arreglar los otros trackers.
+        contrato_eventos.json. Solo se mantienen los trackers con tabla en uploadrr/data/trackers/: no pidas arreglar lo
+        demás heredado (la música).
     - path: "tests/**"
       instructions: |
         Las pruebas corren en Linux (Docker) y sin red. Cada arreglo de un fallo lleva una prueba que falla sin él.

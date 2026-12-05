@@ -29,9 +29,9 @@ descripción y el cliente.
 - **Todo esto va en la rama `multitracker`**, no en `dev`: sus PR van contra ella, `dev` se fusiona en ella de vez en
   cuando (nunca rebase) y solo llega a `dev` cuando esté completo. Cada push construye `ghcr.io/kisnov/emuwarr:multitracker`
   para el NAS de Gabriel; `latest` y `dev` no cambian.
-- **No se borran los trackers que no son EMU de `uploadrr/src/trackers/`**: son la base de los adaptadores (allí ya
-  están SP seedpool, RF reelflix, DARK darkpeers, OE onlyencodes, LT lat-team, TTR torrenteros, YU yu-scene,
-  IHD infinityhd, RTF retroflix, TL TorrentLeech, HDT hd-torrents y `UNIT3D_TEMPLATE`).
+- **Los trackers heredados de `uploadrr/src/trackers/` se borran** (decidido el 04/12; sustituye a la decisión del 18/11):
+  desde #172 un UNIT3D nuevo es una fila, una tabla, una clase y un logo, y sus ids hay que leerlos de su formulario de
+  subida igualmente. Un tracker nuevo se añade desde cero; el código viejo queda en el historial de git.
 - **La base ya está en `dev`** (#25, #27, #33, #34): una sola tabla de ids, un solo cliente UNIT3D (`cliente_unit3d.py`),
   el limitador de llamadas compartido entre la app y Uploadrr, y un config de Uploadrr por subida.
 - **Por orden:**
@@ -142,7 +142,7 @@ descripción y el cliente.
   grupos, en open beta y en pie (≈ 9.500 usuarios y 47.000 torrents). Iría después de la fase B, con adaptador propio:
   - **No es UNIT3D:** `/api/torrents/filter` da un 404 HTML; tiene su propia API JSON en `https://nekobt.to/api/v1`
     ([documentación](https://wiki.nekobt.to/technical-details/json/)) y Torznab (`/api/torznab/api`). No sirven ni
-    `cliente_unit3d.py` ni `UNIT3D_TEMPLATE`: hace falta un cliente nuevo, con su propio límite de llamadas (no es
+    `cliente_unit3d.py` ni `Unit3dConTabla`: hace falta un cliente nuevo, con su propio límite de llamadas (no es
     público; un 429 trae `retry_after`).
   - **Autenticación:** una clave de API generada en los ajustes de la cuenta, enviada como cookie `ssid` con la clave
     como valor ([API Keys](https://wiki.nekobt.to/technical-details/api-keys/)). Usar la cookie de la sesión en vez de
@@ -192,8 +192,9 @@ Hoy el tráiler solo sale de TMDb (en castellano, luego en otros idiomas, el ori
 la subida va sin él y el aviso «Falta el trailer» manda a editarla a mano en el tracker.
 
 - **Aprobado: un campo en el Resumen.** Cuando no se ha encontrado ninguno, pegar el enlace de YouTube y que vaya a la
-  descripción. Uploadrr ya tiene `--trailer` (`uploadrr/src/args.py`); falta el campo, el argv
-  (`services/uploadrr_contract.py`) y validar que es un enlace de YouTube.
+  descripción. Uploadrr no tiene cómo recibirlo: el `--trailer` heredado solo hacía el WebP del contenido adulto (se
+  quitó en #200) y el tráiler de la descripción sale de `meta["youtube"]` (TMDb). Falta un flag que lo rellene, el
+  campo, el argv (`services/uploadrr_contract.py`) y validar que es un enlace de YouTube.
 - **Aprobado: AniList para el anime.** Su API da el tráiler de cada título, sin clave, y Uploadrr ya le pregunta
   para casar el anime (`uploadrr/src/databases/anilist.py`): pedir también `trailer { id site }` y usarlo cuando
   TMDb no tiene. Antes, ver cuántos títulos antiguos lo tienen.

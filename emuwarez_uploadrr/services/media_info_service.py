@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Optional
 
 from . import emu_format, media_probe, transient_failures
+from ..i18n import language, t
 from ..integrations.base import texto_de_error
 
 
@@ -106,7 +107,7 @@ def es_secundaria(track: dict) -> bool:
 
 def pistas_principales(audio: list[dict]) -> list[dict]:
     """Las pistas de audio que cuentan para el idioma; todas si no queda ninguna principal."""
-    return [t for t in audio if not es_secundaria(t)] or audio
+    return [tr for tr in audio if not es_secundaria(tr)] or audio
 
 
 def read_media_info_summary(path: str) -> Optional[dict]:
@@ -132,7 +133,7 @@ def read_media_info_summary(path: str) -> Optional[dict]:
 
         audio_langs: list[str] = []
         audio_codecs: list[str] = []
-        for track in pistas_principales([t for t in media_probe.media_tracks(info) if t.get("@type") == "Audio"]):
+        for track in pistas_principales([tr for tr in media_probe.media_tracks(info) if tr.get("@type") == "Audio"]):
             lang = track_language(track)
             if lang not in audio_langs:
                 audio_langs.append(lang)
@@ -199,16 +200,16 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     from .path_mapping import resolve_local_path
 
     if not path:
-        return {"available": False, "message": "El item no tiene ruta de archivo.", "rows": []}
+        return {"available": False, "message": t("El item no tiene ruta de archivo."), "rows": []}
     path = resolve_local_path(path, conn=conn)
     if not mediainfo_available():
-        return {"available": False, "message": "El binario `mediainfo` no está instalado en este entorno.", "rows": []}
+        return {"available": False, "message": t("El binario `mediainfo` no está instalado en este entorno."), "rows": []}
     p = Path(path)
     # Como build_track_plan: el idioma elegido solo se escribe en un MKV, así que en otro no cuenta para el nombre.
     if p.suffix.lower() != ".mkv":
         idiomas_audio = None
     if not p.is_file():
-        return {"available": False, "message": f"Archivo no accesible desde la app: {path}", "rows": []}
+        return {"available": False, "message": t("Archivo no accesible desde la app: {path}", path=path), "rows": []}
 
     # Una imagen de disco queda fuera: el motor da por hecho un vídeo suelto y
     # nunca puede decir Full BluRay ni FDVD, así que avisaría siempre.
@@ -222,9 +223,11 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
         st = p.stat()
         # `_engine_on` entra en la clave: sin él, apagar la herramienta no se
         # notaría hasta que el fichero cambiase de tamaño o de fecha.
-        cache_key = (str(p), int(st.st_mtime), int(st.st_size), radarr_source, _engine_on,
-                     tuple(sorted((idiomas_audio or {}).items())))
-        cached = _informe_guardado((str(p), radarr_source, cache_key[-1]), cache_key)
+        # The report holds translated text: each interface language has its own entry.
+        _elegidos, _idioma = tuple(sorted((idiomas_audio or {}).items())), language()
+        cache_key = (str(p), int(st.st_mtime), int(st.st_size), radarr_source, _engine_on, _elegidos, _idioma)
+        _clave = (str(p), radarr_source, _elegidos, _idioma)
+        cached = _informe_guardado(_clave, cache_key)
         if cached is not None:
             return cached
     except OSError:
@@ -235,7 +238,7 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     except Exception as exc:  # noqa: BLE001
         # Puede ser pasajero (un tiempo de espera agotado): lo calculado sin este informe no se guarda.
         transient_failures.record()
-        return {"available": False, "message": f"MediaInfo falló: {texto_de_error(exc)}", "rows": []}
+        return {"available": False, "message": t("MediaInfo falló: {error}", error=texto_de_error(exc)), "rows": []}
 
     video = media_probe.first_track(info, "Video")
     rows: list[dict] = []
@@ -248,7 +251,7 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     w = video.get("Width") or video.get("Stored_Width")
     h = video.get("Height") or video.get("Stored_Height")
     resolution = media_probe.video_resolution_code(video, p) if video else None
-    add("Resolución", f"{w}x{h}" if w and h else None, emu_format.format_resolution(resolution))
+    add(t("Resolución"), f"{w}x{h}" if w and h else None, emu_format.format_resolution(resolution))
     # Source: MediaInfo doesn't literally report a "source" field.
     # - "MediaInfo" column: always the bitrate/audio tool's own estimate,
     #   deliberately ignoring the name/Radarr — what the file itself suggests.
@@ -256,7 +259,7 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     #   the same priority as the real nomenclature (nombre del archivo →
     #   Radarr/Sonarr → MediaInfo bitrate tool — see
     #   nomenclature.py::_infer_source_from_item).
-    _audio_codecs = [media_probe.audio_codec(t) for t in media_probe.media_tracks(info) if t.get("@type") == "Audio"]
+    _audio_codecs = [media_probe.audio_codec(tr) for tr in media_probe.media_tracks(info) if tr.get("@type") == "Audio"]
     _general = media_probe.first_track(info, "General")
     _duration = media_probe.duration_seconds(_general)
     _name_source = media_probe._detect_source_by_name(p)
@@ -287,15 +290,15 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     # reference table (below) to explain why a given bitrate range does or
     # doesn't confirm WEB-DL, and by source_comparison's mediainfo_confirmed.
     _reencoded = media_probe.looks_reencoded(video)
-    _source_help = ("MediaInfo: se calcula a través de una tool interna de la aplicación (analiza audio y "
-                    "bitrate del archivo), sin mirar el nombre del archivo. "
-                    "eMuwarez: nombre del archivo → Radarr/Sonarr → tool interna de la aplicación.")
+    _source_help = t("MediaInfo: se calcula a través de una tool interna de la aplicación (analiza audio y "
+                     "bitrate del archivo), sin mirar el nombre del archivo. "
+                     "eMuwarez: nombre del archivo → Radarr/Sonarr → tool interna de la aplicación.")
     # Que se vea cuando la herramienta no ha podido hacer su trabajo entero.
     if _engine_on and _engine_result is None:
-        _source_help += " Herramienta de Source: no ha podido analizar el archivo; se usa la estimación simple por bitrate."
+        _source_help += " " + t("Herramienta de Source: no ha podido analizar el archivo; se usa la estimación simple por bitrate.")
     elif _engine_result and _engine_result.get("partial"):
-        _source_help += (f" Herramienta de Source: análisis parcial (falta {_engine_result['partial']}); "
-                         "se repetirá la próxima vez.")
+        _source_help += " " + t("Herramienta de Source: análisis parcial (falta {partial}); se repetirá la próxima vez.",
+                                partial=_engine_result["partial"])
     add("Source", _bitrate_source, _final_source, help_text=_source_help)
 
     # Bitrate reference table (Ver MediaInfo's "MediaInfo (bitrate)" link):
@@ -308,19 +311,20 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
         return f"{v:g}"
     bitrate_table = [
         {"source": "Full BluRay", "bitrate": "—",
-         "comment": "Solo se detecta por el nombre del archivo; no hay heurística de bitrate que lo distinga de un BDRemux/BluRay normal."},
-        {"source": "BDRemux", "bitrate": f"≥ {_mbps(_remux_thr)} Mbps, con audio sin pérdida (DTS-HD MA, TrueHD, PCM…)",
-         "comment": "Bitrate cercano al disco original, prácticamente sin recomprimir."},
-        {"source": "BluRay", "bitrate": f"< {_mbps(_remux_thr)} Mbps, con audio sin pérdida",
-         "comment": "Audio sin pérdida pero bitrate menor que un remux: recompresión del disco."},
+         "comment": t("Solo se detecta por el nombre del archivo; no hay heurística de bitrate que lo distinga de un BDRemux/BluRay normal.")},
+        {"source": "BDRemux", "bitrate": t("≥ {mbps} Mbps, con audio sin pérdida (DTS-HD MA, TrueHD, PCM…)", mbps=_mbps(_remux_thr)),
+         "comment": t("Bitrate cercano al disco original, prácticamente sin recomprimir.")},
+        {"source": "BluRay", "bitrate": t("< {mbps} Mbps, con audio sin pérdida", mbps=_mbps(_remux_thr)),
+         "comment": t("Audio sin pérdida pero bitrate menor que un remux: recompresión del disco.")},
         {"source": "MHD", "bitrate": "—",
-         "comment": "Solo se detecta por el nombre del archivo (MicroHD); con audio normal y re-encode es indistinguible de un WEBRip por bitrate."},
-        {"source": "WEB-DL", "bitrate": f"≥ {_mbps(_webdl_thr)} Mbps con audio con pérdida, o cualquier bitrate si el archivo NO está re-encodeado",
-         "comment": "Si el archivo no está re-encodeado y el bitrate cae aquí, es un WEB-DL confirmado (rip directo de la plataforma)."},
-        {"source": "WEBRip", "bitrate": f"≥ {_mbps(_webdl_thr)} Mbps con audio con pérdida, con el archivo re-encodeado",
-         "comment": "Mismo rango que un WEB-DL re-encodeado, indistinguible por bitrate de un WEB-DL recomprimido o de un MicroHD."},
-        {"source": "HDTV", "bitrate": f"< {_mbps(_webdl_thr)} Mbps con audio con pérdida",
-         "comment": "Bitrate bajo, típico de una captura de TV o una recompresión agresiva."},
+         "comment": t("Solo se detecta por el nombre del archivo (MicroHD); con audio normal y re-encode es indistinguible de un WEBRip por bitrate.")},
+        {"source": "WEB-DL", "bitrate": t("≥ {mbps} Mbps con audio con pérdida, o cualquier bitrate si el archivo NO está re-encodeado",
+                      mbps=_mbps(_webdl_thr)),
+         "comment": t("Si el archivo no está re-encodeado y el bitrate cae aquí, es un WEB-DL confirmado (rip directo de la plataforma).")},
+        {"source": "WEBRip", "bitrate": t("≥ {mbps} Mbps con audio con pérdida, con el archivo re-encodeado", mbps=_mbps(_webdl_thr)),
+         "comment": t("Mismo rango que un WEB-DL re-encodeado, indistinguible por bitrate de un WEB-DL recomprimido o de un MicroHD.")},
+        {"source": "HDTV", "bitrate": t("< {mbps} Mbps con audio con pérdida", mbps=_mbps(_webdl_thr)),
+         "comment": t("Bitrate bajo, típico de una captura de TV o una recompresión agresiva.")},
     ]
 
     # Three-way source cross-check (name / MediaInfo bitrate tool), used by
@@ -354,10 +358,10 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     _mi_video_codec = video.get("Format") or video.get("CodecID")
     if _mi_video_codec and _video_codec_label in ("x264", "x265") and _video_codec_label not in str(_mi_video_codec).lower():
         _mi_video_codec = f"{_mi_video_codec} ({_video_codec_label})"
-    add("Códec de vídeo", _mi_video_codec, _video_codec_label)
+    add(t("Códec de vídeo"), _mi_video_codec, _video_codec_label)
 
     # Audio tracks (one row each) + combined eMuwarez segment
-    audio_tracks = [t for t in media_probe.media_tracks(info) if t.get("@type") == "Audio"]
+    audio_tracks = [tr for tr in media_probe.media_tracks(info) if tr.get("@type") == "Audio"]
     codecs, langs, channels = [], [], []
     # One "IDIOMA CÓDEC CANALES" per real track, in track order. Built here
     # rather than zipped together afterwards from the three parallel lists,
@@ -441,12 +445,12 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
                 token = "-".join(ordered)
             entries.append(" ".join(x for x in (token, codec, ch) if x))
         audio_summary = " ".join(entries) or None
-        add("Audio (eMuwarez)", f"{len(audio_tracks)} pista(s)", audio_summary)
+        add("Audio (eMuwarez)", t("{n} pista(s)", n=len(audio_tracks)), audio_summary)
 
     # Subtitles
-    sub_tracks = [t for t in media_probe.media_tracks(info) if t.get("@type") == "Text"]
-    sub_langs = ", ".join(track_language(t) for t in sub_tracks)
-    add("Subtítulos", sub_langs or None, "SUBS" if sub_tracks else None)
+    sub_tracks = [tr for tr in media_probe.media_tracks(info) if tr.get("@type") == "Text"]
+    sub_langs = ", ".join(track_language(tr) for tr in sub_tracks)
+    add(t("Subtítulos"), sub_langs or None, "SUBS" if sub_tracks else None)
 
     report = {"available": True, "message": None, "rows": rows, "audio_summary": audio_summary,
               "resolution": resolution, "pistas_sin_idioma": sin_idioma,
@@ -456,6 +460,7 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     _incompleto = _engine_on and (_engine_result is None or bool(_engine_result.get("partial")))
     if _incompleto:
         transient_failures.record()
-    if cache_key is not None and not _incompleto:
-        _guardar_informe((str(p), radarr_source, cache_key[-1]), cache_key, report)
+    # Not stored if the language changed while it was being built: it could mix two languages.
+    if cache_key is not None and not _incompleto and language() == _idioma:
+        _guardar_informe(_clave, cache_key, report)
     return report

@@ -1,17 +1,13 @@
 import asyncio
-from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from rich.prompt import Confirm
 
 from src.clients import Clients
-from src.manual import ManualPackager
-from src.prep import Prep
 from src.progress import ProgressManager
 from src.trackers.COMMON import COMMON
 from src.utils import eventos
 from src.utils.console import console, log, redactor
-from src.utils.descgen import DescGenerator
 
 from .meta import get_missing
 from .ui import build_db_info
@@ -35,20 +31,10 @@ async def upload_to_trackers(
     log.debug("inside upload_to_trackers")
     success = False
     for tracker in trackers:
-        if tracker == "MANUAL":
-            tracker_instance = None
-            tracker_type = "MANUAL"
-        else:
-            tracker_instance = tracker_registry[tracker]["class"](config=config)
-            tracker_type = tracker_registry[tracker].get("type")
+        tracker_instance = tracker_registry[tracker]["class"](config=config)
+        tracker_type = tracker_registry[tracker].get("type")
 
-        if tracker == "MANUAL":
-            if await handle_manual_upload(meta, trackers, tracker_registry, config):
-                success = True
-            else:
-                skipped_files += 1
-                skipped_details.append((path, "Manual upload skipped"))
-        elif tracker_type in ["api", "http", "unit3d"]:
+        if tracker_type in ["api", "http", "unit3d"]:
             log.debug("about to upload_to_tracker")
             tracker_success, skipped_files = await upload_to_tracker(
                 tracker_instance, tracker, meta, config, client, skipped_files, skipped_details, path, debug
@@ -63,25 +49,6 @@ async def upload_to_trackers(
                 success = True
 
     return success, skipped_files
-
-
-async def handle_manual_upload(meta: Dict, trackers: List[str], tracker_registry: Dict, config: Dict) -> bool:
-    """Handle manual upload packaging."""
-    if not (meta.get("unattended", False) or Confirm.ask("Get files for manual upload?", default=True)):
-        return False
-    packager = ManualPackager(config, Prep(config=config, base_dir=Path(meta["base_dir"])).img_host, Path(meta["base_dir"]))
-    descgen = DescGenerator(config=config, base_dir=meta["base_dir"])
-    for tracker in trackers:
-        if tracker != "MANUAL" and tracker in tracker_registry:
-            instance = tracker_registry[tracker]["class"](config=config)
-            if tracker_registry[tracker]["type"] in ["api", "unit3d"]:
-                await descgen.edit_desc(meta, instance.tracker, instance.signature)
-            elif hasattr(instance, "edit_desc"):
-                await instance.edit_desc(meta)
-    url = await packager.package(meta)
-    uuid = f"tmp/{meta['uuid']}"
-    console.print(f"[green]{meta['name']} Files at: [yellow]{url or uuid}[/yellow]")
-    return bool(url)
 
 
 async def handle_special_tracker(
@@ -113,10 +80,6 @@ async def handle_special_tracker(
             meta.get("debug", False),
         )
         return success
-
-    elif tracker in ["THR", "PTP"]:
-        console.print(f"Apologies, {tracker} hasn't been implemented yet.")
-        return False
 
     return False
 

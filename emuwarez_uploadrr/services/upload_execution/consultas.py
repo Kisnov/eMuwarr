@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from ...database import get_setting_canonical, row_to_dict, rows_to_dicts
+from ...i18n import t
 from ..upload_states import PREPARATORY_STATUSES
 from ..uploadrr_events import supports_config, supports_events, events_path
 from ..uploadrr_contract import (
@@ -124,35 +125,35 @@ def validate_upload_job_start(job_id: int, conn=None) -> dict:
     try:
         job = get_upload_job(job_id, conn=conn)
         if not job:
-            return {"valid": False, "errors": [f"Job {job_id} no encontrado."], "warnings": [], "job": None}
+            return {"valid": False, "errors": [t("Job {job_id} no encontrado.", job_id=job_id)], "warnings": [], "job": None}
 
         status = job.get("status", "")
         if status in ("running",):
-            errors.append(f"El job ya está en ejecución (status={status}).")
+            errors.append(t("El job ya está en ejecución (status={status}).", status=status))
         elif status in ("completed",):
-            errors.append("El job ya está completado. Crea un nuevo preflight para reintentar.")
+            errors.append(t("El job ya está completado. Crea un nuevo preflight para reintentar."))
         elif status in ("blocked", "failed"):
-            errors.append(f"El job está en estado {status}. Crea un nuevo preflight.")
+            errors.append(t("El job está en estado {status}. Crea un nuevo preflight.", status=status))
         elif status in ("cancelled",):
-            errors.append("El job fue cancelado. Crea un nuevo preflight para reintentar.")
+            errors.append(t("El job fue cancelado. Crea un nuevo preflight para reintentar."))
         elif status != "ready":
-            errors.append(f"El job no está listo (status={status}). Solo se puede iniciar desde 'ready'.")
+            errors.append(t("El job no está listo (status={status}). Solo se puede iniciar desde 'ready'.", status=status))
 
         prepared = job.get("prepared_path")
         source = job.get("source_path") or job.get("path") or ""
 
         active_path = prepared or source
         if not active_path:
-            errors.append("No hay ruta de archivo registrada en el job.")
+            errors.append(t("No hay ruta de archivo registrada en el job."))
         else:
             from ..upload_folder import in_uploads_folder
             p = Path(active_path)
             if not p.exists():
-                errors.append(f"El archivo no existe en disco: {active_path}")
+                errors.append(t("El archivo no existe en disco: {path}", path=active_path))
             elif p.is_symlink() and not in_uploads_folder(active_path):
                 # Los de la carpeta de subidas sí valen: con /config y /data en
                 # montajes distintos no cabe un enlace duro y se hace simbólico.
-                errors.append(f"El archivo es un symlink y no puede usarse: {active_path}")
+                errors.append(t("El archivo es un symlink y no puede usarse: {path}", path=active_path))
             elif p.is_dir():
                 # A season pack's prepared_path is the shared hardlink folder,
                 # not a single file — nothing more to check here (each
@@ -160,7 +161,7 @@ def validate_upload_job_start(job_id: int, conn=None) -> dict:
                 # queue's own integrity/nomenclature/remux stages).
                 pass
             elif not p.is_file():
-                errors.append(f"La ruta no es un archivo regular: {active_path}")
+                errors.append(t("La ruta no es un archivo regular: {path}", path=active_path))
             elif motivo := motivo_formato_no_subible(active_path):
                 errors.append(motivo)
 
@@ -169,7 +170,7 @@ def validate_upload_job_start(job_id: int, conn=None) -> dict:
         from ..upload_checks import copia_no_subible_de
         from ..upload_queue import original_cambiado
         if original_cambiado(conn, job):
-            errors.append("La biblioteca tiene otro archivo desde que se preparó esta subida: vuelve a crearla.")
+            errors.append(t("La biblioteca tiene otro archivo desde que se preparó esta subida: vuelve a crearla."))
         elif job.get("library_item_id") and (motivo := copia_no_subible_de(conn, job["library_item_id"])[0]):
             errors.append(motivo)
 
@@ -177,24 +178,24 @@ def validate_upload_job_start(job_id: int, conn=None) -> dict:
         # get_runtime_settings() always does — it needs no configuration.
         uploadrr_path = get_runtime_settings(conn)["uploadrr_path"]
         if not uploadrr_path:
-            errors.append("Ruta de Uploadrr no configurada (uploadrr.path).")
+            errors.append(t("Ruta de Uploadrr no configurada (uploadrr.path)."))
         else:
             script = Path(uploadrr_path) / "upload.py"
             if not script.exists():
-                errors.append(f"Script de Uploadrr no encontrado: {script}")
+                errors.append(t("Script de Uploadrr no encontrado: {script}", script=script))
 
         destino = tracker_del_trabajo(job)
         if not trackers.tiene_clave(conn, destino):
-            errors.append(f"API key de {destino.nombre} no configurada.")
+            errors.append(t("API key de {tracker} no configurada.", tracker=destino.nombre))
 
         tmdb_key = get_setting_canonical(conn, "tmdb.api_key")
         if not tmdb_key:
-            warnings.append("API key de TMDb no configurada.")
+            warnings.append(t("API key de TMDb no configurada."))
 
         if prepared:
             pass  # good
         elif source:
-            warnings.append("Nomenclatura no aplicada: se usaría el archivo original.")
+            warnings.append(t("Nomenclatura no aplicada: se usaría el archivo original."))
 
         return {"valid": len(errors) == 0, "errors": errors, "warnings": warnings, "job": job}
     finally:

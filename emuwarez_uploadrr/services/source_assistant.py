@@ -12,6 +12,7 @@ import time
 from typing import Any
 
 from ..database import connect
+from ..i18n import t
 from . import transient_failures
 
 # --- Official EMU sources ---
@@ -686,10 +687,10 @@ def build_editable_nomenclature_fields(
             r["field"]: (None if r["emu"] in (None, "—", "") else r["emu"])
             for r in report.get("rows", [])
         }
-        mi_video = emu_by_field.get("Códec de vídeo")
+        mi_video = emu_by_field.get(t("Códec de vídeo"))
         mi_hdr = emu_by_field.get("HDR/DV")
         mi_source = emu_by_field.get("Source")
-        mi_subs = emu_by_field.get("Subtítulos")  # "SUBS" if the file has subtitle tracks
+        mi_subs = emu_by_field.get(t("Subtítulos"))  # "SUBS" if the file has subtitle tracks
         # Whether `mi_source` came from the name (reliable) or had to fall
         # back to the bitrate/audio tool (a guess) — read from the structured
         # signal, not by sniffing row text (the "Source" row's own text no

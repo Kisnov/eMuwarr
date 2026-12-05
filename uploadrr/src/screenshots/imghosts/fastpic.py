@@ -11,7 +11,7 @@ class FASTPIC(BaseImageHost):
         self.api_url = "https://fastpic.org/upload?api=1"
         self.thumb_width = self.config["SCREENS"].get("size", "350")
 
-    async def upload(self, client, image_path, title=None, adult=False):
+    async def upload(self, client, image_path, title=None):
         async with aiofiles.open(image_path, "rb") as f:
             data = await f.read()
 
@@ -40,7 +40,7 @@ class FASTPIC(BaseImageHost):
             log.error(f"Fastpic upload failed: {error.text}")  # noqa: F821
         raise ValueError("Fastpic upload failed: Invalid response or error encountered")
 
-    async def upload_batch(self, client, image_paths, title=None, adult=False):
+    async def upload_batch(self, client, image_paths, title=None):
         import asyncio
 
         from src.utils.console import log
@@ -49,7 +49,7 @@ class FASTPIC(BaseImageHost):
         results = []
         for i in range(0, len(image_paths), max_concurrent):
             batch = image_paths[i : i + max_concurrent]
-            tasks = [self.upload(client, path, title, adult) for path in batch]
+            tasks = [self.upload(client, path, title) for path in batch]
             for f in asyncio.as_completed(tasks):
                 try:
                     result = await f

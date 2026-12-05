@@ -9,40 +9,41 @@ from ...database import connect, get_setting_canonical, init_db
 from ..trackers import TRACKERS
 from ...integrations.base import tapar_claves
 from ..uploadrr_events import CLIENT_REASONS, for_tracker
+from ...i18n import N_, t
 
 
 logger = logging.getLogger("emuwarez.upload")
 CONFIRMATION_TOKEN = "INICIAR_UPLOADRR"
 DELETE_CONFIRMATION_TOKEN = "BORRAR_SUBIDA"
 # Queda en los logs del job; al escribirla, append_upload_log marca `torrent_subido` para no borrar lo que siembra qBittorrent.
-QBIT_AÑADIDO = "qBittorrent: torrent añadido correctamente."
+QBIT_AÑADIDO = N_("qBittorrent: torrent añadido correctamente.")
 # Lo que se le dice al usuario cuando el torrent no entra en qBittorrent (lo dicen igual el texto y los eventos de Uploadrr).
-QBIT_SIN_TORRENT_FIRMADO = (
+QBIT_SIN_TORRENT_FIRMADO = N_(
     "qBittorrent: no se añadió ningún torrent porque no se pudo descargar el .torrent firmado "
     "desde eMuwarez justo después de subir (ver la línea \"Torrent upload succeeded, but failed to...\" más arriba). "
     "La subida a eMuwarez sí se completó."
 )
-QBIT_LOGIN_INCORRECTO = (
+QBIT_LOGIN_INCORRECTO = N_(
     "qBittorrent: no se pudo añadir el torrent (credenciales incorrectas). "
     "Revisa la configuración de qBittorrent en Ajustes."
 )
 
 
-QBIT_YA_ESTABA = "qBittorrent: el torrent ya estaba (de un intento anterior de esta subida); no se ha vuelto a añadir."
+QBIT_YA_ESTABA = N_("qBittorrent: el torrent ya estaba (de un intento anterior de esta subida); no se ha vuelto a añadir.")
 # Añadido con skip_checking, qBittorrent no lo siembra: la carpeta de subidas no es la misma ruta para él.
-QBIT_SIN_FICHEROS = ("qBittorrent: el torrent está añadido, pero qBittorrent no encuentra los ficheros{en}. "
-                     "qBittorrent tiene que ver la carpeta de subidas en la misma ruta que eMuwarr; cuando lo corrijas, "
-                     "fuerza una comprobación del torrent en qBittorrent.")
-QBIT_ERROR_FICHEROS = ("qBittorrent: el torrent está añadido, pero qBittorrent da error al leer los ficheros{en} "
-                       "(¿permisos?). Revísalo en qBittorrent y fuerza una comprobación del torrent.")
+QBIT_SIN_FICHEROS = N_("qBittorrent: el torrent está añadido, pero qBittorrent no encuentra los ficheros{en}. "
+                        "qBittorrent tiene que ver la carpeta de subidas en la misma ruta que eMuwarr; cuando lo corrijas, "
+                        "fuerza una comprobación del torrent en qBittorrent.")
+QBIT_ERROR_FICHEROS = N_("qBittorrent: el torrent está añadido, pero qBittorrent da error al leer los ficheros{en} "
+                          "(¿permisos?). Revísalo en qBittorrent y fuerza una comprobación del torrent.")
 
 
-QBIT_NO_VISIBLE = (
+QBIT_NO_VISIBLE = N_(
     "qBittorrent: no se añadió el torrent porque eMuwarez no lo enseña: estará pendiente de moderación (o lo han "
     "retirado). Si está pendiente, vuelve a reenviarlo cuando lo aprueben."
 )
-QBIT_REENVIO_SIN_TORRENT = ("qBittorrent: no se añadió el torrent porque no se pudo descargar de eMuwarez el .torrent "
-                            "firmado o guardarlo.")
+QBIT_REENVIO_SIN_TORRENT = N_("qBittorrent: no se añadió el torrent porque no se pudo descargar de eMuwarez el .torrent "
+                               "firmado o guardarlo.")
 
 
 def mensaje_qbit_fallo(motivo: str | None, *, reenvio: bool = False, nombre: str = "eMuwarez",
@@ -52,21 +53,23 @@ def mensaje_qbit_fallo(motivo: str | None, *, reenvio: bool = False, nombre: str
     tracker de la subida; `ruta`: donde qBittorrent busca los ficheros, si lo dice el evento."""
     if motivo in ("faltan_ficheros", "error_ficheros"):
         plantilla = QBIT_SIN_FICHEROS if motivo == "faltan_ficheros" else QBIT_ERROR_FICHEROS
-        texto = plantilla.format(en=f" en «{ruta}»" if ruta else "")
+        texto = t(plantilla, en=t(" en «{path}»", path=ruta) if ruta else "")
         return texto if reenvio else f"{texto} {subida_completada(nombre)}"
     if motivo == "login":
-        return QBIT_LOGIN_INCORRECTO
+        return t(QBIT_LOGIN_INCORRECTO)
     if motivo == "no_visible":
-        return for_tracker(QBIT_NO_VISIBLE, nombre)
+        return for_tracker(t(QBIT_NO_VISIBLE), nombre)
     if motivo == "sin_torrent":
-        return for_tracker(QBIT_REENVIO_SIN_TORRENT if reenvio else QBIT_SIN_TORRENT_FIRMADO, nombre)
-    texto = for_tracker(CLIENT_REASONS.get(motivo or "") or f"motivo «{motivo}»", nombre)
-    return f"qBittorrent: falló al añadir o etiquetar el torrent ({texto}). Revisa qBittorrent. {subida_completada(nombre)}"
+        return for_tracker(t(QBIT_REENVIO_SIN_TORRENT if reenvio else QBIT_SIN_TORRENT_FIRMADO), nombre)
+    texto = for_tracker(t(CLIENT_REASONS[motivo]) if motivo in CLIENT_REASONS else t("motivo «{reason}»", reason=motivo),
+                        nombre)
+    return t("qBittorrent: falló al añadir o etiquetar el torrent ({reason}). Revisa qBittorrent. {done}",
+             reason=texto, done=subida_completada(nombre))
 
 
 def subida_completada(nombre: str = "eMuwarez") -> str:
     """La coletilla de un fallo de qBittorrent tras subir: el torrent ya está en el tracker."""
-    return f"La subida a {nombre} sí se completó."
+    return t("La subida a {name} sí se completó.", name=nombre)
 
 
 def resultado_incierto(job: dict) -> bool:
@@ -74,9 +77,12 @@ def resultado_incierto(job: dict) -> bool:
     return job.get("status") in ("failed", "cancelled") and bool(job.get("post_iniciado_at")) and not job.get("torrent_subido")
 
 
-def mensaje_incierto(nombre: str = "eMuwarez", antes_de: str = "reintentar") -> str:
-    return (f"Se cortó mientras se enviaba a {nombre}: puede haberse subido; compruébalo en {nombre} antes de {antes_de} "
-            "(una subida pendiente de moderación no sale en la búsqueda).")
+def mensaje_incierto(nombre: str = "eMuwarez", volver_a_subir: bool = False) -> str:
+    if volver_a_subir:
+        return t("Se cortó mientras se enviaba a {name}: puede haberse subido; compruébalo en {name} antes de volver a "
+                 "subirlo (una subida pendiente de moderación no sale en la búsqueda).", name=nombre)
+    return t("Se cortó mientras se enviaba a {name}: puede haberse subido; compruébalo en {name} antes de reintentar "
+             "(una subida pendiente de moderación no sale en la búsqueda).", name=nombre)
 
 
 # Phase 10F: approximate progress phases surfaced to the UI (string label
@@ -175,7 +181,7 @@ def _collect_secrets(conn) -> list[str]:
     secrets = []
     # Los dos de qBittorrent también: un error de conexión de Uploadrr escribe la URL de qui, clave incluida.
     # Las de los otros trackers (fase B) también se stagean en el config.yaml del hijo.
-    for key in (*(t.clave("api_key") for t in TRACKERS.values()), "tmdb.api_key", "qbit.password", "qbit.qui_proxy_url"):
+    for key in (*(tr.clave("api_key") for tr in TRACKERS.values()), "tmdb.api_key", "qbit.password", "qbit.qui_proxy_url"):
         val = get_setting_canonical(conn, key)
         if val:
             secrets.append(val)

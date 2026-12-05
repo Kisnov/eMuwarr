@@ -1,0 +1,78 @@
+"""services/requests.py, request_readiness.py, compatibility.py and web/api/requests*.py: the Requests area."""
+
+requests: dict[str, str] = {
+    "Iniciando…": "Starting…",
+    "Error": "Error",
+    "{imported} peticiones importadas, {matched} cruces actualizados.":
+        "{imported} requests imported, {matched} matches updated.",
+    " {n} retiradas.": " {n} removed.",
+    "Descargando peticiones…": "Downloading requests…",
+    "Descargando peticiones de {nombre}…": "Downloading requests from {nombre}…",
+    "Guardando peticiones…": "Saving requests…",
+    "Cruzando con tu biblioteca…": "Matching against your library…",
+    "Calculando qué está listo para subir…": "Working out what is ready to upload…",
+    "Trayendo los pósters…": "Fetching the posters…",
+    "Peticiones nuevas listas para subir": "New requests ready to upload",
+    "Hay una petición nueva que ya puedes rellenar: {primeros}.":
+        "There is a new request you can fill now: {primeros}.",
+    "Hay {n} peticiones nuevas que ya puedes rellenar: {primeros}":
+        "There are {n} new requests you can fill now: {primeros}",
+    " y {resto} más.": " and {resto} more.",
+    "La temporada no puede subirse como pack: algún capítulo no tiene castellano. "
+    "Sus capítulos sí se pueden subir uno a uno.":
+        "The season can't be uploaded as a pack: some episode has no Spanish. Its episodes can still be uploaded "
+        "one by one.",
+    "Contenido compatible": "Compatible content",
+    "Tienes contenido compatible con {n} peticiones.": "You have content that is compatible with {n} requests.",
+    "Tienes contenido compatible con esta petición de {otro}.":
+        "You have content that is compatible with this request from {otro}.",
+    "Tienes contenido compatible con esta petición.": "You have content that is compatible with this request.",
+    "Petición #{rid}": "Request #{rid}",
+    # request_readiness.py
+    "disponible": "available",
+    "archivo en disco": "file on disk",
+    "sin bloqueo de cola": "no queue blockage",
+    "sin error historial": "no history error",
+    "nomenclatura ok": "naming OK",
+    "preflight listo": "preflight ready",
+    "petición reclamada por otro usuario en {tracker}": "request claimed by another user on {tracker}",
+    "petición reclamada en {tracker}; no se sabe por quién y se trata como de otro":
+        "request claimed on {tracker}; it is not known by whom and it is treated as another user's",
+    "petición pendiente de aprobación en {tracker}": "request pending approval on {tracker}",
+    "petición ya llena en {tracker}": "request already filled on {tracker}",
+    "petición reclamada por ti": "request claimed by you",
+    "ya existe en {tracker}": "already exists on {tracker}",
+    "pendiente de importación ARR": "pending ARR import",
+    "error de importación ARR": "ARR import error",
+    "archivo no encontrado en disco": "file not found on disk",
+    "error historial ARR: {error}": "ARR history error: {error}",
+    "serie/temporada parcialmente disponible": "series/season partially available",
+    "resolución": "resolution",
+    "fuente": "source",
+    "la copia no cumple lo pedido ({faltan})": "the copy does not meet the request ({faltan})",
+    "sin castellano: ni el audio ni los subtítulos están en castellano":
+        "no Spanish: neither the audio nor the subtitles are in Spanish",
+    "Petición {id} no encontrada": "Request {id} not found",
+    "sin candidato local": "no local candidate",
+    "sin candidato local en biblioteca": "no local candidate in the library",
+    # compatibility.py
+    "Coincidencia por ID (TMDb/IMDb)": "Matched by ID (TMDb/IMDb)",
+    "Coincidencia por título": "Matched by title",
+    "Sin restricción de resolución": "No resolution restriction",
+    "Sin restricción de source": "No source restriction",
+    "N/D": "N/A",
+    "Resolución satisface: local={local} ≥ pedido={pedido}": "Resolution satisfied: local={local} ≥ requested={pedido}",
+    "Resolución no satisface: local={local} < pedido={pedido}":
+        "Resolution not satisfied: local={local} < requested={pedido}",
+    "Source satisface: local={local} ≥ pedido={pedido}": "Source satisfied: local={local} ≥ requested={pedido}",
+    "Source no satisface: local={local} < pedido={pedido}": "Source not satisfied: local={local} < requested={pedido}",
+    # web/api
+    "Peticiones actualizadas recientemente. Disponible en {mins}m {secs}s.":
+        "Requests were updated recently. Available in {mins}m {secs}s.",
+    "Sincronizando las peticiones…": "Syncing the requests…",
+    "Petición no encontrada": "Request not found",
+    "Petición {id} marcada como revisada": "Request {id} marked as reviewed",
+    "Readiness recalculado: {n} peticiones, {errors} errores": "Readiness recalculated: {n} requests, {errors} errors",
+    "Readiness no calculado para esta petición": "Readiness not calculated for this request",
+    "No encontrada": "Not found",
+}

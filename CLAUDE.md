@@ -25,7 +25,8 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   in `i18n/en/<area>.ts`, keyed by the Spanish text; `i18n.test.tsx` fails on a missing or unused entry. Text the
   backend sends to the UI does the same with `t()` from `emuwarez_uploadrr/i18n/` (a fixed catalog marked with `N_()`,
   entries in `i18n/en/<area>.py`, checked by `tests/test_i18n.py`); it is translated when written, so stored text
-  keeps its language. Server log lines and the CLI stay Spanish. The README
+  keeps its language. Code that reads a message's text back (the batch brake's markers in `services/batches.py`,
+  `registro._marca_torrent_subido`) must match it in English too. Server log lines and the CLI stay Spanish. The README
   and user docs are Spanish-first, and PR titles stay Spanish: `scripts/notas_release.py` turns them into the release
   notes. Everything else is moving to English (decided
   2026-12-03): new code, identifiers, comments, commit messages, PR bodies and internal docs are written in English.
@@ -70,7 +71,8 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   (`codecov.yml`: the changed `emuwarez_uploadrr/` lines of a PR need 70 % coverage or `codecov/patch` fails; for
   `uploadrr/` it is informational, but its job fails below 55 % total, without the inherited code its `pyproject.toml` omits; the frontend is not measured; the total is informational;
   needs the `CODECOV_TOKEN` secret). On pushes to `dev` CI runs the backend only; `bundle.yml`
-  only builds the frontend on each push that touches `frontend/` (~40 s) so PRs have a bundle size to compare against.
+  builds the frontend on every push to `dev` (~40 s), even one that doesn't touch `frontend/`: Codecov compares a PR with
+  dev's tip when it was opened, and without a size there it reports a +100% bundle.
 - `imagen-pr.yml` builds `ghcr.io/kisnov/emuwarr:pr-<n>` (amd64) for PRs from this repo's branches and deletes it when the PR closes; `limpieza-ghcr.yml` (daily) deletes untagged versions after 2 days and leftover `:pr-<n>` after 14; `etiquetas.yml` labels
   each PR by its branch prefix (`.github/labeler.yml`) and `scripts/notas_release.py` writes the release notes: sections with emojis by PR-title prefix (`feat:`, `fix:`…), no `by @author` unless the PR is from someone else; `.github/release.yml` only excludes labels.
 - `descargas.yml` (daily) writes the README's downloads badge, `descargas.json`, to the orphan branch `insignias` (never
