@@ -14,12 +14,13 @@ import json
 import re
 from typing import Optional
 
+from ..i18n import N_, t
 from ..integrations import http_cliente
 
 _TIMEOUT = 10  # seconds — short timeout, matches services/integration_tests.py
 _CABECERAS_JSON = {"Content-Type": "application/json", "User-Agent": "emuwarr/3"}
 
-_TEST_MESSAGE = "eMuwarr — notificación de prueba. Si ves esto, la configuración es correcta."
+_TEST_MESSAGE = N_("eMuwarr — notificación de prueba. Si ves esto, la configuración es correcta.")
 
 # Poster URLs are TMDb CDN links (or Radarr/Sonarr's own remoteUrl) shaped
 # like ".../t/p/w500/xxxx.jpg" — swap the size segment for a normal/large one
@@ -34,8 +35,8 @@ def _poster_url_large(url: Optional[str]) -> Optional[str]:
     return _POSTER_SIZE_RE.sub("/t/p/w500/", url)
 
 
-def _ok(service: str, message: str = "Notificación enviada correctamente") -> dict:
-    return {"ok": True, "service": service, "status": "sent", "message": message, "details": {}}
+def _ok(service: str) -> dict:
+    return {"ok": True, "service": service, "status": "sent", "message": t("Notificación enviada correctamente"), "details": {}}
 
 
 def _fail(service: str, status: str, message: str) -> dict:
@@ -47,11 +48,11 @@ def send_discord(webhook_url: Optional[str], message: str, *, poster_url: Option
     data — the caller supplies the already-formatted text. `poster_url`, if
     given, is attached as a full-size embed image below the message."""
     if not webhook_url or not webhook_url.strip():
-        return _fail("discord", "not_configured", "Webhook de Discord no configurado")
+        return _fail("discord", "not_configured", t("Webhook de Discord no configurado"))
 
     url = webhook_url.strip()
     if not url.startswith(("http://", "https://")):
-        return _fail("discord", "invalid_url", "URL de webhook de Discord inválida")
+        return _fail("discord", "invalid_url", t("URL de webhook de Discord inválida"))
 
     body: dict = {"content": message}
     large_poster = _poster_url_large(poster_url)
@@ -62,17 +63,17 @@ def send_discord(webhook_url: Optional[str], message: str, *, poster_url: Option
         resp = http_cliente.pedir("POST", url, cabeceras=_CABECERAS_JSON, contenido=payload, timeout=_TIMEOUT)
         if resp.status_code in (200, 204):
             return _ok("discord")
-        return _fail("discord", "connection_error", f"Discord respondió HTTP {resp.status_code}")
+        return _fail("discord", "connection_error", t("Discord respondió HTTP {status}", status=resp.status_code))
     except http_cliente.ErrorHTTP as exc:
         if exc.status in (401, 403, 404):
-            return _fail("discord", "invalid_key", "Webhook de Discord inválido o eliminado")
-        return _fail("discord", "connection_error", f"Error HTTP {exc.status} al enviar a Discord")
+            return _fail("discord", "invalid_key", t("Webhook de Discord inválido o eliminado"))
+        return _fail("discord", "connection_error", t("Error HTTP {status} al enviar a Discord", status=exc.status))
     except http_cliente.ErrorConexion as exc:
         if exc.tiempo_agotado:
-            return _fail("discord", "timeout", "Timeout al conectar con Discord")
-        return _fail("discord", "connection_error", f"No se pudo conectar con Discord: {exc.motivo}")
+            return _fail("discord", "timeout", t("Timeout al conectar con Discord"))
+        return _fail("discord", "connection_error", t("No se pudo conectar con Discord: {motivo}", motivo=exc.motivo))
     except Exception as exc:
-        return _fail("discord", "unexpected_error", f"Error inesperado: {type(exc).__name__}")
+        return _fail("discord", "unexpected_error", t("Error inesperado: {tipo}", tipo=type(exc).__name__))
 
 
 def send_telegram(bot_token: Optional[str], chat_id: Optional[str], message: str, *, poster_url: Optional[str] = None) -> dict:
@@ -80,9 +81,9 @@ def send_telegram(bot_token: Optional[str], chat_id: Optional[str], message: str
     `poster_url`, if given, switches this to sendPhoto (full-size image +
     caption) instead of a plain sendMessage."""
     if not bot_token or not bot_token.strip():
-        return _fail("telegram", "not_configured", "Bot token de Telegram no configurado")
+        return _fail("telegram", "not_configured", t("Bot token de Telegram no configurado"))
     if not chat_id or not chat_id.strip():
-        return _fail("telegram", "not_configured", "Chat ID de Telegram no configurado")
+        return _fail("telegram", "not_configured", t("Chat ID de Telegram no configurado"))
 
     token = bot_token.strip()
     large_poster = _poster_url_large(poster_url)
@@ -97,29 +98,29 @@ def send_telegram(bot_token: Optional[str], chat_id: Optional[str], message: str
         body = json.loads(resp.content.decode("utf-8"))
         if body.get("ok"):
             return _ok("telegram")
-        return _fail("telegram", "connection_error", body.get("description", "Error desconocido de Telegram"))
+        return _fail("telegram", "connection_error", body.get("description", t("Error desconocido de Telegram")))
     except http_cliente.ErrorHTTP as exc:
         if exc.status in (401, 403):
-            return _fail("telegram", "invalid_key", "Bot token de Telegram inválido")
+            return _fail("telegram", "invalid_key", t("Bot token de Telegram inválido"))
         if exc.status == 400:
-            return _fail("telegram", "invalid_chat_id", "Chat ID de Telegram inválido o el bot no tiene acceso")
-        return _fail("telegram", "connection_error", f"Error HTTP {exc.status} al conectar con Telegram")
+            return _fail("telegram", "invalid_chat_id", t("Chat ID de Telegram inválido o el bot no tiene acceso"))
+        return _fail("telegram", "connection_error", t("Error HTTP {status} al conectar con Telegram", status=exc.status))
     except http_cliente.ErrorConexion as exc:
         if exc.tiempo_agotado:
-            return _fail("telegram", "timeout", "Timeout al conectar con Telegram")
-        return _fail("telegram", "connection_error", f"No se pudo conectar con Telegram: {exc.motivo}")
+            return _fail("telegram", "timeout", t("Timeout al conectar con Telegram"))
+        return _fail("telegram", "connection_error", t("No se pudo conectar con Telegram: {motivo}", motivo=exc.motivo))
     except Exception as exc:
-        return _fail("telegram", "unexpected_error", f"Error inesperado: {type(exc).__name__}")
+        return _fail("telegram", "unexpected_error", t("Error inesperado: {tipo}", tipo=type(exc).__name__))
 
 
 def send_discord_test(webhook_url: Optional[str]) -> dict:
     """Send the fixed test message to a Discord webhook (Ajustes → Probar)."""
-    return send_discord(webhook_url, _TEST_MESSAGE)
+    return send_discord(webhook_url, t(_TEST_MESSAGE))
 
 
 def send_telegram_test(bot_token: Optional[str], chat_id: Optional[str]) -> dict:
     """Send the fixed test message via a Telegram bot (Ajustes → Probar)."""
-    return send_telegram(bot_token, chat_id, _TEST_MESSAGE)
+    return send_telegram(bot_token, chat_id, t(_TEST_MESSAGE))
 
 
 __all__ = [
