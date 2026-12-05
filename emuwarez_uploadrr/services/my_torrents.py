@@ -22,6 +22,7 @@ from datetime import datetime, timedelta
 from typing import Any, Optional
 
 from ..database import get_json_state, set_json_state
+from ..i18n import t
 from ..integrations.base import IntegrationError, error_inesperado, texto_de_error
 from ..integrations.emu import emu_fetch_all_torrents
 from .trackers import EMU, Tracker, para_subir
@@ -67,7 +68,7 @@ def sync(conn: sqlite3.Connection, now: Optional[datetime] = None) -> tuple[str,
     from .emu_catalog import motivo_subida_en_marcha
 
     if not _READING.acquire(blocking=False):
-        return "busy", "Ya hay una lectura de tus subidas en marcha"
+        return "busy", t("Ya hay una lectura de tus subidas en marcha")
     try:
         reason = motivo_subida_en_marcha(conn)
         if reason:
@@ -88,16 +89,17 @@ def _read(conn: sqlite3.Connection, now: Optional[datetime], tracker: Tracker) -
         return _sync(conn, now, tracker)
     except Exception as exc:  # noqa: BLE001 — se cuenta en el resumen de la tarea
         conn.rollback()
-        return "failed", error_inesperado(exc, "No se pudieron leer tus subidas")
+        return "failed", error_inesperado(exc, t("No se pudieron leer tus subidas"))
 
 
 def _sync(conn: sqlite3.Connection, now: Optional[datetime], tracker: Tracker) -> tuple[str, str]:
     key = (ajuste_de_tracker(conn, "api_key", tracker.id) or "").strip()
     user = (ajuste_de_tracker(conn, "username", tracker.id) or "").strip()
     if not key:
-        return "skipped", f"Sin API key de {tracker.nombre} en Configuración"
+        return "skipped", t("Sin API key de {nombre} en Configuración", nombre=tracker.nombre)
     if not user:
-        return "skipped", f"Aún no se sabe tu usuario de {tracker.nombre}: sale de la primera lectura de tu cuenta"
+        return "skipped", t("Aún no se sabe tu usuario de {nombre}: sale de la primera lectura de tu cuenta",
+                            nombre=tracker.nombre)
     reported = {}
     try:
         torrents = emu_fetch_all_torrents(key, tracker.url, uploader=user, per_page=PER_PAGE,
@@ -106,15 +108,15 @@ def _sync(conn: sqlite3.Connection, now: Optional[datetime], tracker: Tracker) -
     except IntegrationError as exc:
         return "failed", texto_de_error(exc)
     if len(torrents) >= MAX_PAGES * PER_PAGE:
-        return "failed", (f"Tienes {MAX_PAGES * PER_PAGE} subidas o más y la lectura se corta ahí: no se guarda, "
-                          "para no borrar las que faltan")
+        return "failed", t("Tienes {n} subidas o más y la lectura se corta ahí: no se guarda, para no borrar las que "
+                           "faltan", n=MAX_PAGES * PER_PAGE)
     # Una por torrent: una subida nueva mientras se pagina repite un id, y la clave primaria tumbaba la lectura entera.
     rows = list({f[0]: f for f in map(_row, torrents) if f}.values())
     # La lista sustituye a la guardada: una que se queda muy corta frente al total del tracker borraría las que
     # faltan. Con margen: el total puede moverse mientras se pagina.
     if len(rows) < (reported.get("total") or 0) * MIN_SHARE_OF_TOTAL:
-        return "failed", (f"La lectura está incompleta ({len(rows)} de {reported['total']} subidas): "
-                          "se conserva la anterior")
+        return "failed", t("La lectura está incompleta ({n} de {total} subidas): se conserva la anterior",
+                           n=len(rows), total=reported["total"])
 
     now = now or datetime.now()
     day = now.strftime("%Y-%m-%d")
@@ -144,9 +146,9 @@ def _sync(conn: sqlite3.Connection, now: Optional[datetime], tracker: Tracker) -
         conn.rollback()   # a medias no: se queda la lectura anterior entera
         # Como fallo de este tracker: los demás se leen igual.
         logger.exception("No se pudieron guardar tus subidas de %s", tracker.nombre)
-        return "failed", f"No se pudieron guardar: {texto_de_error(exc)}"
+        return "failed", t("No se pudieron guardar: {error}", error=texto_de_error(exc))
     no_seeders = sum(1 for f in rows if f[4] == 0)
-    return "completed", f"{len(rows)} subidas, {no_seeders} sin seeders"
+    return "completed", t("{n} subidas, {sin} sin seeders", n=len(rows), sin=no_seeders)
 
 
 def _current_state(conn: sqlite3.Connection, tracker: Tracker) -> Optional[dict[str, Any]]:

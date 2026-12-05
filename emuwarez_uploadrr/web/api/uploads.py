@@ -544,7 +544,7 @@ def encolar_subir_tambien(body: SubirTambienBody, current_user: dict = Depends(r
 def _resumen_o_404(conn, lote_id: str) -> LoteResumen:
     resumen = batches.batch_summary(conn, lote_id)
     if resumen is None:
-        raise HTTPException(status_code=404, detail="Lote no encontrado.")
+        raise HTTPException(status_code=404, detail=t("Lote no encontrado."))
     return LoteResumen(**resumen)
 
 
@@ -592,7 +592,8 @@ def borrar_lote(
     if body.confirmation != DELETE_CONFIRMATION_TOKEN:
         raise HTTPException(
             status_code=400,
-            detail={"message": f"Confirmación requerida: {DELETE_CONFIRMATION_TOKEN}", "error": "confirmation_required"},
+            detail={"message": t("Confirmación requerida: {token}", token=DELETE_CONFIRMATION_TOKEN),
+                    "error": "confirmation_required"},
         )
     with db(_db_path()) as conn:
         _resumen_o_404(conn, lote_id)
@@ -606,7 +607,7 @@ def get_upload(job_id: int, current_user: dict = Depends(require_auth)):
     with _get_conn() as conn:
         job = exec_get_job(job_id, conn=conn)
         if not job:
-            raise HTTPException(status_code=404, detail="Job no encontrado.")
+            raise HTTPException(status_code=404, detail=t("Job no encontrado."))
         queue_position, queue_total = get_queue_positions().get(job_id, (None, None))
         from ...services.library import library_display_fields_one
         row = library_display_fields_one(job["library_item_id"], conn) if job.get("library_item_id") else None
@@ -638,7 +639,7 @@ def get_upload_logs(
     with _get_conn() as conn:
         job = exec_get_job(job_id, conn=conn)
         if not job:
-            raise HTTPException(status_code=404, detail="Job no encontrado.")
+            raise HTTPException(status_code=404, detail=t("Job no encontrado."))
         result = get_upload_job_logs(
             job_id, limit=limit, offset=offset, tail=tail, after_sequence=after_sequence, conn=conn,
         )
@@ -671,7 +672,7 @@ def descargar_registro(job_id: int, ocultar: bool = False, current_user: dict = 
     with _get_conn() as conn:
         texto = upload_log(conn, job_id, hide=ocultar)
     if texto is None:
-        raise HTTPException(status_code=404, detail="Job no encontrado.")
+        raise HTTPException(status_code=404, detail=t("Job no encontrado."))
     return PlainTextResponse(texto, headers={"Content-Disposition": f'attachment; filename="subida-{job_id}.log"'})
 
 
@@ -680,7 +681,7 @@ def get_upload_artifacts(job_id: int, current_user: dict = Depends(require_auth)
     with _get_conn() as conn:
         job = exec_get_job(job_id, conn=conn)
         if not job:
-            raise HTTPException(status_code=404, detail="Job no encontrado.")
+            raise HTTPException(status_code=404, detail=t("Job no encontrado."))
         artifacts = get_upload_job_artifacts(job_id, conn=conn)
 
     return UploadArtifactsResponse(
@@ -791,7 +792,7 @@ def retry_upload_queued(job_id: int, desde_el_principio: bool = False, subir_igu
     if result.get("status") != "queued":
         raise HTTPException(
             status_code=400,
-            detail={"message": "; ".join(result.get("errors", [])) or "No se pudo reintentar."},
+            detail={"message": "; ".join(result.get("errors", [])) or t("No se pudo reintentar.")},
         )
     return UploadQueueResponse(
         status=result.get("status", "blocked"),
@@ -814,10 +815,10 @@ def trailer_a_mano(job_id: int, body: TrailerAManoBody, current_user: dict = Dep
         result = marcar_trailer_a_mano(job_id, puesto=body.puesto, conn=conn)
     if not result["ok"]:
         if result["error"] == "not_found":
-            raise HTTPException(status_code=404, detail={"message": "Subida no encontrada.", "error": "not_found"})
+            raise HTTPException(status_code=404, detail={"message": t("Subida no encontrada."), "error": "not_found"})
         raise HTTPException(
             status_code=409,
-            detail={"message": "Esta subida no tiene ningún aviso de tráiler que marcar.", "error": result["error"]},
+            detail={"message": t("Esta subida no tiene ningún aviso de tráiler que marcar."), "error": result["error"]},
         )
     return TrailerAManoResponse(trailer_estado=result["trailer_estado"])
 
@@ -846,7 +847,7 @@ def delete_upload(
         status_code = 404 if result.get("error") == "not_found" else 400
         raise HTTPException(
             status_code=status_code,
-            detail={"message": result.get("message") or "No se pudo borrar la subida.", "error": result.get("error")},
+            detail={"message": result.get("message") or t("No se pudo borrar la subida."), "error": result.get("error")},
         )
 
-    return OkResponse(message=result.get("message", "Subida eliminada."))
+    return OkResponse(message=result.get("message", t("Subida eliminada.")))
