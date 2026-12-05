@@ -141,7 +141,7 @@ def test_app_markers_remain_in_the_messages_it_writes():
     """Si un mensaje de la preparación cambia y su marca no, ese fallo pasaría a contar para el freno."""
     servicios = Path(batches.__file__).parent
     codigo = "\n".join(p.read_text(encoding="utf-8") for p in servicios.rglob("*.py") if p.name != "batches.py")
-    for marca in batches._APP_MARKERS:
+    for marca, _en in batches._APP_MARKERS:
         assert marca in codigo, f"«{marca}» ya no aparece en ningún mensaje de services/"
 
 

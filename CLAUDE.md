@@ -177,7 +177,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   `LIMITADOR_DIR` (`CONFIG_DIR/limitador`), and `integrations/limitador_compartido.py` and `uploadrr/src/utils/limitador.py`
   must stay byte-identical (`test_limitador_compartido.py`); without `fcntl` or a usable directory each process counts alone.
   Each tracker counts in its own file (`tracker` = its Uploadrr name: `emu.cliente(..., tracker="NOBS")`).
-- Adding a UNIT3D tracker: a `Tracker` row in `services/trackers.py` (`language_rules` emu/spanish/english plus
+- Adding a UNIT3D tracker: a `Tracker` row in `services/trackers.py` (`language_rules` emu/spanish/english/latin plus
   `accepts_catalan`/`latino_category`, read by `services/reglas_tracker.py`; `banned_groups`, `movies_only` and
   `min_resolution`, checked first by `reglas_para_subir`; `naming`: eMuwarez's name as `-mt`, or
   `uploadrr`, no `-mt`, so Uploadrr's class names it), its `uploadrr/data/trackers/<X>.json` (ids read from its

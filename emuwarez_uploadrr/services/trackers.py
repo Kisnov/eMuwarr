@@ -24,7 +24,7 @@ class Tracker:
     banned_groups: tuple[str, ...] = ()
     movies_only: bool = False
     min_resolution: int = 0  # lowest video height it takes (1080 → 1080p/1080i and up); 0: any
-    # Which language rules apply (services/reglas_tracker.py): EMU_RULES, SPANISH_RULES or ENGLISH_RULES.
+    # Which language rules apply (services/reglas_tracker.py): EMU_RULES, SPANISH_RULES, ENGLISH_RULES or LATIN_RULES.
     language_rules: str = "spanish"
     accepts_catalan: bool = False  # Catalan (or Valencian) audio is enough, without Castilian
     latino_category: bool = False  # Latin American Spanish without Castilian goes to its own categories (`latino`)
@@ -38,7 +38,7 @@ class Tracker:
         return f"{self.prefijo_ajustes}.{nombre}"
 
 
-EMU_RULES, SPANISH_RULES, ENGLISH_RULES = "emu", "spanish", "english"
+EMU_RULES, SPANISH_RULES, ENGLISH_RULES, LATIN_RULES = "emu", "spanish", "english", "latin"
 NAMING_EMU, NAMING_UPLOADRR = "emu", "uploadrr"
 
 EMU = Tracker(id="emu", nombre="eMuwarez", url=EMU_BASE_URL, plataforma="unit3d", prefijo_ajustes="emu",
@@ -91,7 +91,11 @@ RF = Tracker(id="rf", nombre="ReelFliX", url="https://reelflix.cc", plataforma="
 IHD = Tracker(id="ihd", nombre="InfinityHD", url="https://infinityhd.net", plataforma="unit3d", prefijo_ajustes="ihd",
               uploadrr="IHD", language_rules=ENGLISH_RULES, naming=NAMING_UPLOADRR, min_resolution=1080)
 
-TRACKERS: dict[str, Tracker] = {t.id: t for t in (EMU, NOBS, MNV, TTR, DARK, OE, RF, IHD)}
+# Lat-Team: Latino-speaking, the original audio plus the Latino dub (LATIN_RULES).
+LT = Tracker(id="lt", nombre="Lat-Team", url="https://lat-team.com", plataforma="unit3d", prefijo_ajustes="lt",
+             uploadrr="LT", language_rules=LATIN_RULES, naming=NAMING_UPLOADRR, banned_groups=("EVO", "BTM", "ZAX"))
+
+TRACKERS: dict[str, Tracker] = {t.id: t for t in (EMU, NOBS, MNV, TTR, LT, DARK, OE, RF, IHD)}
 
 # El de las filas de antes de que hubiera varios, y el de toda llamada que aún no dice cuál.
 POR_DEFECTO = EMU.id
@@ -133,5 +137,5 @@ def motivo_para_no_subir(conn, tracker_id: str) -> str | None:
     return None
 
 
-__all__ = ["Tracker", "EMU_RULES", "SPANISH_RULES", "ENGLISH_RULES", "NAMING_EMU", "NAMING_UPLOADRR", "EMU", "NOBS", "MNV", "TTR", "DARK", "OE", "RF", "IHD", "TRACKERS", "POR_DEFECTO", "obtener", "tiene_clave", "para_subir",
+__all__ = ["Tracker", "EMU_RULES", "SPANISH_RULES", "ENGLISH_RULES", "LATIN_RULES", "NAMING_EMU", "NAMING_UPLOADRR", "EMU", "NOBS", "MNV", "TTR", "LT", "DARK", "OE", "RF", "IHD", "TRACKERS", "POR_DEFECTO", "obtener", "tiene_clave", "para_subir",
            "motivo_para_no_subir"]
