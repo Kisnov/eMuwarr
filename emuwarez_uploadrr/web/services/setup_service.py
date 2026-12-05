@@ -10,6 +10,7 @@ import sqlite3
 from typing import Optional
 
 from emuwarez_uploadrr.database import get_state, set_state
+from emuwarez_uploadrr.i18n import t
 from emuwarez_uploadrr.services.instances import list_instances
 
 from .auth_service import admin_exists, create_user
@@ -94,7 +95,7 @@ def setup_admin(conn: sqlite3.Connection, username: str, password: str) -> int:
     conn.execute("BEGIN IMMEDIATE")
     if admin_exists(conn):
         conn.rollback()
-        raise SetupError("Ya existe un usuario administrador")
+        raise SetupError(t("Ya existe un usuario administrador"))
     user_id = create_user(conn, username, password, role="admin")
     return user_id
 
@@ -106,12 +107,12 @@ def setup_tmdb(
     localize_series_titles: Optional[bool] = None,
 ) -> None:
     if not api_key.strip():
-        raise SetupError("La API key de TMDb no puede estar vacía")
+        raise SetupError(t("La API key de TMDb no puede estar vacía"))
     api_key = api_key.strip()
     from emuwarez_uploadrr.services.integration_tests import test_tmdb_connection
     result = test_tmdb_connection(api_key=api_key, conn=conn)
     if not result.get("ok"):
-        raise SetupError(result.get("message") or "API key de TMDb inválida")
+        raise SetupError(result.get("message") or t("API key de TMDb inválida"))
     set_setting(conn, "tmdb.api_key", api_key)
     if region and region.strip():
         set_setting(conn, "tmdb_watch_region", region.strip())
@@ -165,12 +166,12 @@ def setup_imghosts(
 
 def setup_emu(conn: sqlite3.Connection, api_key: str) -> None:
     if not api_key.strip():
-        raise SetupError("La API key de eMuwarez no puede estar vacía")
+        raise SetupError(t("La API key de eMuwarez no puede estar vacía"))
     api_key = api_key.strip()
     from emuwarez_uploadrr.services.integration_tests import test_emuwarez_connection
     result = test_emuwarez_connection(api_key=api_key, conn=conn, enforce_rate_limit=False)
     if not result.get("ok"):
-        raise SetupError(result.get("message") or "API key de eMuwarez inválida")
+        raise SetupError(result.get("message") or t("API key de eMuwarez inválida"))
     set_setting(conn, EMU.clave("api_key"), api_key)
 
 
@@ -222,5 +223,5 @@ def setup_complete(conn: sqlite3.Connection) -> None:
         ) if not ok
     ]
     if missing:
-        raise SetupError(f"Pasos pendientes: {', '.join(missing)}")
+        raise SetupError(t("Pasos pendientes: {pasos}", pasos=", ".join(missing)))
     set_state(conn, "initialized", "true")
