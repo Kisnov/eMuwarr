@@ -581,6 +581,11 @@ class ScreenshotGenerator:
 
     def get_main_m2ts_and_duration(self, meta: dict, uuid: str) -> Tuple[str, float]:
         """Returns the path and duration (in seconds) of the largest .m2ts file in a BD structure."""
+        disc = meta["discs"][0]
+        if disc.get("iso"):
+            # ffmpeg reads the main title of the image through libbluray; its length is BDInfo's (h:mm:ss).
+            h, m, s = (int(x) for x in meta["bdinfo"]["length"].split(":"))
+            return f"bluray:{disc['path']}", float(h * 3600 + m * 60 + s)
         stream_path = Path(meta["path"]) / "BDMV" / "STREAM"
 
         if not stream_path.exists():

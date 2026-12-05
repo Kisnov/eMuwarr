@@ -177,6 +177,9 @@ class Unit3d:
         if meta.get("bdinfo") is not None:
             mi_dump = None
             bd_dump = open(tmp_dir / "BD_SUMMARY_00.txt", "r", encoding="utf-8").read()
+            # discparse keeps the disc title on a first "Title:" line of its own, which is not part of BDInfo's report.
+            if bd_dump.startswith("Title: "):
+                bd_dump = bd_dump.partition("\n")[2]
         else:
             mi_dump = open(tmp_dir / "MEDIAINFO.txt", "r", encoding="utf-8").read()
             bd_dump = None

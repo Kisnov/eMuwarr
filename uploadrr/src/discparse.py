@@ -51,11 +51,14 @@ class DiscParse:
 
             # Process BDInfo if no valid existing data
             if not bdinfo_text:
-                bdinfo_text = await self._process_bdinfo(path, save_dir, base_dir)
+                bdinfo_text = await self._process_bdinfo(path, save_dir)
 
             if bdinfo_text:
                 try:
                     bd_summary, ext_bd_summary, files_section = await self._extract_bdinfo_sections(bdinfo_text)
+                    bdinfo = await self.parse_bdinfo(bd_summary, files_section, path)
+                    if not bdinfo["video"]:
+                        raise BDInfoExtractionError(f"BDInfo found no video in the main playlist of {path.name}")
 
                     async with asyncio.Lock():
                         if not summary_file.exists() or summary_file.stat().st_size == 0:
@@ -65,7 +68,6 @@ class DiscParse:
                         if not ext_file.exists() or ext_file.stat().st_size == 0:
                             await asyncio.to_thread(ext_file.write_text, ext_bd_summary.strip(), encoding="utf-8")
 
-                    bdinfo = await self.parse_bdinfo(bd_summary, files_section, path)
                     if bdinfo.get("title") is None or not bdinfo.get("title"):
                         bdinfo["title"] = title_from_xml
                     elif title_from_xml and bdinfo.get("title") != title_from_xml:
@@ -81,6 +83,8 @@ class DiscParse:
                             bdinfo_text.unlink()
                             log.debug(f"Removed temporary file: {bdinfo_text}")
 
+                except BDInfoExtractionError:
+                    raise
                 except Exception:
                     console.print(f"Error processing BDInfo: {traceback.format_exc()}")
                     await asyncio.sleep(5)
@@ -90,16 +94,11 @@ class DiscParse:
 
         return discs, discs[0]["bdinfo"]
 
-    async def _process_bdinfo(self, path: Path, save_dir: Path, base_dir: str) -> Optional[Path]:
+    async def _process_bdinfo(self, path: Path, save_dir: Path) -> Path:
         """Process BDInfo execution and return output file path."""
-        if sys.platform.startswith("darwin"):
+        if sys.platform.startswith("darwin") and path.is_dir():
             await self.remove_system_files(path)
-        await self.run_bdinfo(path, save_dir, base_dir)
-
-        for file in await asyncio.to_thread(list, save_dir.iterdir()):
-            if file.name.startswith("BDINFO"):
-                return file
-        return None
+        return await self.run_bdinfo(path, save_dir)
 
     async def _extract_bdinfo_sections(self, bdinfo_text: Path) -> Tuple[str, str, str]:
         """Extract relevant sections from BDInfo text asynchronously with fallback."""
@@ -159,26 +158,27 @@ class DiscParse:
         if tasks:
             await asyncio.gather(*tasks)
 
-    async def run_bdinfo(self, path: Path, save_dir: Path, base_dir: str) -> None:
-        """Run BDInfo executable based on platform."""
-        bdinfo_path = Path(base_dir) / "bin" / "BDInfo" / "BDInfo.exe"
-        args = ["-w", str(path), str(save_dir)]
+    async def run_bdinfo(self, path: Path, save_dir: Path) -> Path:
+        """go-bdinfo's report of the main playlist (`--main`) of the disc: its folder (the one that holds BDMV) or
+        its ISO. Raises BDInfoExtractionError when it can't run or writes no report."""
+        exe = shutil.which("bdinfo")
+        if not exe:
+            raise BDInfoExtractionError("bdinfo (go-bdinfo) is not installed")
+        disc = path.parent if path.name.upper() == "BDMV" else path
+        report = save_dir / "BDINFO.txt"
+        report.unlink(missing_ok=True)
         pm = ProgressManager.get_instance()
-
-        if sys.platform.startswith(("linux", "darwin")):
-            cmd = ["mono", str(bdinfo_path), *args]
-        else:
-            cmd = [str(bdinfo_path), *args]
-
-        try:
-            with pm.pause_for_interaction():
-                proc = await asyncio.create_subprocess_exec(*cmd)
-                await proc.wait()
-            pm.update(f"BDInfo scan complete: {path.name}")
-
-        except Exception as e:
-            pm.update(f"[Error] BDInfo failed: {e}")
-            log.error(f"BDInfo execution failed: {e}")
+        if pm:
+            pm.update(f"Scanning the disc with BDInfo: {disc.name}")
+        proc = await asyncio.create_subprocess_exec(
+            exe, str(disc), "--main", "-o", str(report),
+            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
+        )
+        output, _ = await proc.communicate()
+        if proc.returncode != 0 or not report.is_file():
+            last = output.decode("utf-8", "replace").strip().splitlines()[-1:] or ["no output"]
+            raise BDInfoExtractionError(f"BDInfo failed on {disc.name} (exit {proc.returncode}): {last[0]}")
+        return report
 
     async def _get_title_from_xml(self, path: Path) -> Optional[str]:
         """Extract title from bdmt_*.xml file if available."""
