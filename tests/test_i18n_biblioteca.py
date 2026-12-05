@@ -6,9 +6,9 @@ import pytest
 from emuwarez_uploadrr.i18n import set_language
 from emuwarez_uploadrr.integrations.base import IntegrationError
 from tests import arr_falso
-from tests.arr_falso import RADARR, _peli, _sincroniza
+from tests.arr_falso import RADARR, _externos, _peli, _sincroniza
 
-# Las fixtures de arr_falso (la autouse, solo para que actúe) se ven desde este módulo.
+# arr_falso's fixtures (the autouse one too, so it applies) are visible from this module.
 arr, conn, _progreso_aparte = arr_falso.arr, arr_falso.conn, arr_falso._progreso_aparte
 
 
@@ -42,9 +42,11 @@ def test_checking_a_manual_folder_in_english(english, tmp_path):
 def test_an_empty_listing_deletes_nothing_and_says_so_in_english(english, conn, arr):
     arr["peliculas"] = [_peli(1, "Matrix")]
     _sincroniza(conn, RADARR)
+    before = _externos(conn, RADARR)
     arr["peliculas"] = []
     with pytest.raises(IntegrationError, match="^Radarr “Radarr” returned 0 movies and its library already has items"):
         _sincroniza(conn, RADARR)
+    assert _externos(conn, RADARR) == before == {"1"}
 
 
 def test_the_upload_log_after_renaming_is_english_and_the_app_log_stays_spanish(english, conn, monkeypatch):
@@ -69,6 +71,12 @@ def test_renaming_outside_the_uploads_folder_is_refused_in_english(english, tmp_
         "the eMuwarez one.",
     ]
     assert apply_rename_plan(plan, dry_run=False)["message"] == "Plan blocked. See errors for details."
+
+    # An existing library file is refused too and stays where it is.
+    (tmp_path / "peli.mkv").write_bytes(b"x")
+    plan = build_safe_rename_plan(str(tmp_path / "peli.mkv"), str(tmp_path / "nuevo.mkv"))
+    assert apply_rename_plan(plan, dry_run=False)["status"] == "blocked"
+    assert (tmp_path / "peli.mkv").exists() and not (tmp_path / "nuevo.mkv").exists()
 
 
 def test_a_season_display_title_in_english(english, conn):
