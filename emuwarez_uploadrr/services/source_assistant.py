@@ -193,15 +193,16 @@ def aviso_source_discrepante(comparacion: dict | None) -> str | None:
     nombre = comparacion.get("from_name")
     radarr = comparacion.get("from_radarr")
     if nombre and nombre != mediainfo:
-        lados.append(f"el nombre del archivo dice {nombre}")
+        lados.append(t("el nombre del archivo dice {source}", source=nombre))
     if radarr and radarr != mediainfo:
-        lados.append(f"Radarr/Sonarr dice {radarr}")
+        lados.append(t("Radarr/Sonarr dice {source}", source=radarr))
     if not lados:
         return None
-    segun = ("MediaInfo indica" if comparacion.get("mediainfo_confirmed")
-             else "MediaInfo (por el bitrate y el audio) sugiere")
-    return (f"{segun} {mediainfo}, pero {' y '.join(lados)}. Si el bueno es {mediainfo}, "
-            "cámbialo en Source; si no, déjalo como está. No bloquea la subida.")
+    segun = (t("MediaInfo indica") if comparacion.get("mediainfo_confirmed")
+             else t("MediaInfo (por el bitrate y el audio) sugiere"))
+    return t("{according} {source}, pero {sides}. Si el bueno es {source}, "
+             "cámbialo en Source; si no, déjalo como está. No bloquea la subida.",
+             according=segun, source=mediainfo, sides=t(" y ").join(lados))
 
 
 def list_emu_sources() -> list[dict]:
@@ -523,7 +524,7 @@ def build_editable_nomenclature_fields(
 
         item = get_library_item_for_nomenclature(library_item_id, conn=conn)
         if not item:
-            return {"error": "Item no encontrado"}
+            return {"error": t("Item no encontrado")}
 
         # The technical fields (códec/audio/HDR) are read with MediaInfo from the
         # real file and are mandatory for the eMuwarez name — so if the file
@@ -539,9 +540,10 @@ def build_editable_nomenclature_fields(
             return {
                 "library_item_id": library_item_id,
                 "blocked": True,
-                "error": (f"Archivo no accesible desde la app: {candidate_path or '(sin ruta)'}. "
-                          "Los campos técnicos (códec, audio, HDR) se leen con MediaInfo del "
-                          "archivo real; sin acceso al archivo no se puede generar la nomenclatura."),
+                "error": t("Archivo no accesible desde la app: {path}. "
+                           "Los campos técnicos (códec, audio, HDR) se leen con MediaInfo del "
+                           "archivo real; sin acceso al archivo no se puede generar la nomenclatura.",
+                           path=candidate_path or t("(sin ruta)")),
             }
 
         # The technical fields (codec/audio/subtitles) come from Radarr/Sonarr's
@@ -662,8 +664,8 @@ def build_editable_nomenclature_fields(
             return {
                 "library_item_id": library_item_id,
                 "blocked": True,
-                "error": ("El archivo es accesible, pero ni MediaInfo ni mkvtoolnix han podido leerlo "
-                          "(probable corrupción)." + (f" {report.get('message')}" if report.get("message") else "")),
+                "error": (t("El archivo es accesible, pero ni MediaInfo ni mkvtoolnix han podido leerlo "
+                            "(probable corrupción).") + (f" {report.get('message')}" if report.get("message") else "")),
             }
         if not mediainfo_ok:
             # File reachable but MediaInfo couldn't read it (binary missing or
@@ -671,14 +673,14 @@ def build_editable_nomenclature_fields(
             return {
                 "library_item_id": library_item_id,
                 "blocked": True,
-                "error": report.get("message") or "El archivo es accesible, pero MediaInfo no ha podido leerlo.",
+                "error": report.get("message") or t("El archivo es accesible, pero MediaInfo no ha podido leerlo."),
             }
         if not mkvtoolnix_ok:
             return {
                 "library_item_id": library_item_id,
                 "blocked": True,
-                "error": ("El archivo es accesible y MediaInfo lo lee correctamente, pero mkvtoolnix no ha "
-                          "podido leerlo (probable corrupción) — hace falta para reordenar/renombrar las pistas."),
+                "error": t("El archivo es accesible y MediaInfo lo lee correctamente, pero mkvtoolnix no ha "
+                           "podido leerlo (probable corrupción) — hace falta para reordenar/renombrar las pistas."),
             }
         mi_audio = report.get("audio_summary")
         # La resolución del fichero, igual que la propuesta (nomenclature.py).
@@ -707,8 +709,8 @@ def build_editable_nomenclature_fields(
         if (not source or source not in valid_sources) and mi_source:
             source = mi_source
             if mi_source_estimated:
-                source_warning = ("Source estimado por MediaInfo (bitrate y audio): "
-                                  "ni el nombre del archivo ni Radarr/Sonarr dieron un source válido. Revísalo.")
+                source_warning = t("Source estimado por MediaInfo (bitrate y audio): "
+                                   "ni el nombre del archivo ni Radarr/Sonarr dieron un source válido. Revísalo.")
 
         # Three-way cross-check for the Source field's alert icon: the name,
         # Radarr/Sonarr's raw value, and the MediaInfo bitrate-tool estimate

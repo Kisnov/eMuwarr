@@ -22,6 +22,7 @@ from . import cache, evidence, names, profile, scoring, tools, transcode
 from .budget import Budget
 from .constants import CANDIDATES, DEFAULT_BUDGET_S, ENGINE_VERSION
 from .sampling import MAX_SAMPLING_BUDGET_S, sample_bitstream
+from ...i18n import t
 from ...integrations.base import texto_de_error
 
 log = logging.getLogger("emuwarez.source_engine")
@@ -171,7 +172,7 @@ def _que_falto(mi_result, ff_result, mkv_result, sample_result) -> Optional[str]
                                        ("MKVToolNix", mkv_result)) if r is not None and not r.ok]
     cobertura = sample_result.coverage if sample_result else 0.0
     if cobertura < 1:
-        faltas.append(f"muestreo al {int(cobertura * 100)} %")
+        faltas.append(t("muestreo al {pct} %", pct=int(cobertura * 100)))
     return ", ".join(faltas) or None
 
 

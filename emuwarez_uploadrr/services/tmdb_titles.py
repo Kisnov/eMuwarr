@@ -14,6 +14,7 @@ import time
 from typing import Callable, Optional
 
 from ..database import get_setting_canonical, get_state, set_state
+from ..i18n import t
 from ..integrations import tmdb
 from . import transient_failures
 from .settings import leer_ajuste
@@ -188,11 +189,11 @@ def resolve_localized_title(
     wizard can flag the Title field for the user to fix manually.
     """
     if not tmdb_configured(conn):
-        return fallback, ("TMDb no está configurado: el título no se ha traducido al "
-                          "español; revísalo y ponlo en español manualmente.")
+        return fallback, t("TMDb no está configurado: el título no se ha traducido al "
+                           "español; revísalo y ponlo en español manualmente.")
     if not tmdb_id:
-        return fallback, ("Sin ID de TMDb: no se ha podido traducir el título al "
-                          "español; revísalo manualmente.")
+        return fallback, t("Sin ID de TMDb: no se ha podido traducir el título al "
+                           "español; revísalo manualmente.")
     is_movie = media_type in ("movie", "film")
     title = (resolve_movie_title(conn, tmdb_id, fallback) if is_movie
              else resolve_series_title(conn, tmdb_id, fallback))
