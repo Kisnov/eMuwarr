@@ -14,6 +14,7 @@ import unicodedata
 from datetime import datetime, timezone
 
 from ..database import connect, row_to_dict, get_state
+from ..i18n import t
 from .filesystem_safety import safe_stat
 from .source_assistant import EMU_PROVIDERS, PROVIDER_SOURCES
 from ..integrations.base import texto_de_error
@@ -564,12 +565,12 @@ def build_nomenclature_proposal(
                 if mi_report.get("resolution"):
                     resolution = mi_report["resolution"]
                     warnings = [w for w in warnings if w != _AVISO_SIN_RESOLUCION]
-                video_codec = emu_by_field.get("Códec de vídeo") or video_codec
+                video_codec = emu_by_field.get(t("Códec de vídeo")) or video_codec
                 # Con pistas sin idioma manda MediaInfo aunque no quede ninguna:
                 # lo de Radarr/Sonarr colaría el idioma que el aviso dice omitir.
                 audio_summary = (mi_report.get("audio_summary") if mi_report.get("pistas_sin_idioma")
                                  else mi_report.get("audio_summary") or audio_summary)
-                subtitle_summary = emu_by_field.get("Subtítulos") or subtitle_summary
+                subtitle_summary = emu_by_field.get(t("Subtítulos")) or subtitle_summary
                 dynamic_range = emu_by_field.get("HDR/DV") or dynamic_range
                 # El nombre no bloquea: avisa y sale sin esa pista (la subida sí, en upload_checks).
                 if mi_report.get("pistas_sin_idioma"):
