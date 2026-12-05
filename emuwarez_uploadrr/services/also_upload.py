@@ -21,6 +21,7 @@ import json
 import os
 import sqlite3
 
+from .. import i18n
 from ..database import rows_to_dicts
 from . import emu_catalog, seeding_qbit, trackers
 from .batches import MAX_BATCH_ITEMS, new_batch_id
@@ -43,21 +44,23 @@ def _tracker_reason(conn: sqlite3.Connection, tracker_id: str) -> str | None:
     reason = trackers.motivo_para_no_subir(conn, tracker_id)
     if reason or trackers.tiene_clave(conn, trackers.obtener(tracker_id)):
         return reason
-    return f"Falta la clave de API de {trackers.obtener(tracker_id).nombre}: ponla en Configuración."
+    return i18n.t("Falta la clave de API de {nombre}: ponla en Configuración.",
+                  nombre=trackers.obtener(tracker_id).nombre)
 
 
 def _source_reason(job: dict | None) -> str | None:
     """None si `job` es una subida completada que se puede subir también a otro tracker; si no, por qué no."""
     if not job:
-        return "Subida no encontrada."
+        return i18n.t("Subida no encontrada.")
     if job.get("status") != "completed":
-        return f"La subida #{job['id']} no está completada."
+        return i18n.t("La subida #{id} no está completada.", id=job["id"])
     if not str(job.get("result_torrent_id") or "").strip().isdecimal():
-        return f"La subida #{job['id']} no tiene apuntado el id de su torrent en {tracker_del_trabajo(job).nombre}."
+        return i18n.t("La subida #{id} no tiene apuntado el id de su torrent en {tracker}.", id=job["id"],
+                      tracker=tracker_del_trabajo(job).nombre)
     if not job.get("library_item_id"):
-        return f"La subida #{job['id']} ya no tiene su elemento en la biblioteca."
+        return i18n.t("La subida #{id} ya no tiene su elemento en la biblioteca.", id=job["id"])
     if not job.get("prepared_path") or not os.path.exists(job["prepared_path"]):
-        return f"El fichero de la subida #{job['id']} ya no está en la carpeta de subidas."
+        return i18n.t("El fichero de la subida #{id} ya no está en la carpeta de subidas.", id=job["id"])
     return None
 
 
@@ -83,7 +86,8 @@ def _target_reason(conn: sqlite3.Connection, job: dict, tracker_id: str,
     other = existing.get((job["library_item_id"], tracker_id))
     if other:
         # Una fallida se reintenta desde su propia página: así sigue su cadena de reintentos.
-        return f"Ya hay una subida de este contenido a {trackers.obtener(tracker_id).nombre} (#{other})."
+        return i18n.t("Ya hay una subida de este contenido a {tracker} (#{id}).",
+                      tracker=trackers.obtener(tracker_id).nombre, id=other)
     return None
 
 
@@ -129,7 +133,7 @@ def _rules_reason(conn: sqlite3.Connection, job: dict, tracker_id: str, *, unrea
 
 def without_catalog(conn: sqlite3.Connection, targets: list[trackers.Tracker]) -> list[str]:
     """El aviso de cada tracker de `targets` cuyo catálogo local no se ha leído nunca: en él no se mira si ya está."""
-    return [f"Sin catálogo local de {t.nombre}: no se ha mirado si ya lo tiene." for t in targets
+    return [i18n.t("Sin catálogo local de {tracker}: no se ha mirado si ya lo tiene.", tracker=t.nombre) for t in targets
             if not emu_catalog.catalogo_leido(conn, t)]
 
 
@@ -153,11 +157,13 @@ def _split(conn: sqlite3.Connection, job: dict, possible: list[trackers.Tracker]
             continue
         reason = _rules_reason(conn, job, t.id, unread=unread)
         if reason:
-            notes.append({"tracker": t.id, "tipo": "no_admite", "texto": f"No va a {t.nombre}: {reason}"})
+            notes.append({"tracker": t.id, "tipo": "no_admite", "texto": i18n.t("No va a {tracker}: {motivo}", tracker=t.nombre,
+                                                                                motivo=reason)})
             continue
         free.append(t)
         if conclusion.get("nivel") in _UNSETTLED:
-            notes.append({"tracker": t.id, "tipo": "revisar", "texto": f"En {t.nombre}: {conclusion['texto']}"})
+            notes.append({"tracker": t.id, "tipo": "revisar", "texto": i18n.t("En {tracker}: {texto}", tracker=t.nombre,
+                                                                              texto=conclusion["texto"])})
     return free, notes
 
 
@@ -215,9 +221,9 @@ def also_upload(conn: sqlite3.Connection, job_ids: list[int], tracker_ids: list[
     job_ids = list(dict.fromkeys(int(i) for i in job_ids))
     tracker_ids = list(dict.fromkeys(tracker_ids))
     if not job_ids or not tracker_ids:
-        raise AlsoUploadRejected(["Elige al menos una subida y un tracker."])
+        raise AlsoUploadRejected([i18n.t("Elige al menos una subida y un tracker.")])
     if len(job_ids) > MAX_BATCH_ITEMS:
-        raise AlsoUploadRejected([f"Como mucho {MAX_BATCH_ITEMS} subidas a la vez."])
+        raise AlsoUploadRejected([i18n.t("Como mucho {n} subidas a la vez.", n=MAX_BATCH_ITEMS)])
     unable = [m for t in tracker_ids if (m := _tracker_reason(conn, t))]
     if unable:
         raise AlsoUploadRejected(unable)
@@ -229,7 +235,7 @@ def also_upload(conn: sqlite3.Connection, job_ids: list[int], tracker_ids: list[
     # A su propio tracker no se sube «también»: con todos los trackers marcados, esos pares no cuentan.
     pairs = [(i, t) for i in job_ids for t in tracker_ids if not sources[i] or t != tracker_del_trabajo(sources[i]).id]
     if not pairs:
-        raise AlsoUploadRejected(["Elige un tracker distinto del de esas subidas."])
+        raise AlsoUploadRejected([i18n.t("Elige un tracker distinto del de esas subidas.")])
     valid = {i: j for i, j in sources.items() if _source_reason(j) is None}
     # Una sola lectura de qBittorrent para todas: el torrent de origen tiene que estar entero con ese contenido.
     in_qbit = seeding_qbit.completo_en_qbit(
@@ -250,7 +256,7 @@ def also_upload(conn: sqlite3.Connection, job_ids: list[int], tracker_ids: list[
         conn.commit()
         new = r.get("job") if r.get("status") == "queued" else None
         if new is None:
-            results.append(_blocked(job_id, tracker_id, "; ".join(r.get("errors") or []) or "No se pudo encolar."))
+            results.append(_blocked(job_id, tracker_id, "; ".join(r.get("errors") or []) or i18n.t("No se pudo encolar.")))
             continue
         existing[(source["library_item_id"], tracker_id)] = new["id"]
         results.append({"job_id": job_id, "tracker": tracker_id, "status": "queued", "nuevo_job_id": new["id"],

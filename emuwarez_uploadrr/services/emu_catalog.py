@@ -271,8 +271,8 @@ def _check_catalog_complete(rows: list[dict], total: Optional[int], previous: in
     got = len({r["torrent_id"] for r in rows})
     expected, minimum = (total, MIN_CATALOG_VS_TOTAL) if total else (previous, MIN_CATALOG_VS_PREVIOUS)
     if expected and got < expected * minimum:
-        raise IntegrationError(
-            f"La descarga del catálogo está incompleta ({got} de unos {expected} torrents); se conserva el anterior")
+        raise IntegrationError(t("La descarga del catálogo está incompleta ({got} de unos {expected} torrents); se "
+                                 "conserva el anterior", got=got, expected=expected))
 
 
 def _max_torrent_id(rows: list[dict]) -> int:
@@ -433,7 +433,7 @@ def _aportes(mine: dict, matches: list[dict], eps: Optional[list[dict]] = None) 
         solo, todos = _solo_capitulos(matches, eps)
         if solo:
             # Sin pack en el catálogo, la ficha dice «Aportas» si tienes todos sus capítulos.
-            return [{"dim": "pack", "detail": "Pack de temporada"}] if todos else []
+            return [{"dim": "pack", "detail": t("Pack de temporada")}] if todos else []
     conclusion = conclusion_duplicados(matches)
     if not conclusion or conclusion["nivel"] != "trump":
         return []
@@ -769,36 +769,44 @@ def conclusion_duplicados(matches: list[dict], tracker: Tracker = EMU) -> Option
     mejor, igual, peor = (veredictos.count(v) for v in ("mejor", "igual", "peor"))
     # Si algún torrent no se pudo comparar, lo que sigue solo vale para los que sí.
     parcial = None in veredictos
-    nota = " Alguna comparación falta: la conclusión es parcial." if parcial else ""
+    nota = t(" Alguna comparación falta: la conclusión es parcial.") if parcial else ""
 
     def dicho(nivel: str, clase: Optional[str], texto: str) -> dict:
         return {"nivel": nivel, "clase": clase, "texto": texto, "ya_lo_tiene": nivel in ("duplicado", "peor")}
 
     if any(m.get("pack") for m in matches):
-        return dicho("duplicado", "igual", "Ya está el pack de la temporada: un capítulo suelto no se puede subir.")
+        return dicho("duplicado", "igual",
+                     t("Ya está el pack de la temporada: un capítulo suelto no se puede subir."))
     # Castilian audio is an improvement only where Castilian is what the tracker asks for (not English or Latin ones).
     if tracker.language_rules in (EMU_RULES, SPANISH_RULES) and all(m["aporta_audio"] for m in matches):
-        aunque = f", aunque tu copia empeora {peor} de lo que hay" if peor else ""
-        return dicho("trump", "mejor", f"Aportas audio ESP que no tiene ninguno{aunque}: puede ser un trump. "
-                                       "Revisa las reglas de trumps antes de subir.")
+        aunque = t(", aunque tu copia empeora {peor} de lo que hay", peor=peor) if peor else ""
+        return dicho("trump", "mejor", t("Aportas audio ESP que no tiene ninguno{aunque}: puede ser un trump. "
+                                         "Revisa las reglas de trumps antes de subir.", aunque=aunque))
     if mejor + igual + peor == 0:
         return dicho("sin-comparar", None,
-                     "No se pudo comparar la calidad con lo que ya hay: revisa a mano si sería un duplicado.")
+                     t("No se pudo comparar la calidad con lo que ya hay: revisa a mano si sería un duplicado."))
     if igual:
-        hay = "hay 1 torrent" if igual == 1 else f"hay {igual} torrents"
-        return dicho("duplicado", "igual", f"Ya {hay} con tu misma calidad: la subida sería un duplicado.")
+        return dicho("duplicado", "igual",
+                     t("Ya hay 1 torrent con tu misma calidad: la subida sería un duplicado.") if igual == 1
+                     else t("Ya hay {n} torrents con tu misma calidad: la subida sería un duplicado.", n=igual))
     if mejor and not peor:
-        cuales = "el torrent que hay" if mejor == 1 else f"los {mejor} torrents que hay"
         return dicho("trump", "mejor",
-                     f"Tu copia mejora {cuales}: puede ser un trump. Revisa las reglas de trumps antes de subir.{nota}")
+                     t("Tu copia mejora el torrent que hay: puede ser un trump. Revisa las reglas de trumps antes de "
+                       "subir.{nota}", nota=nota) if mejor == 1
+                     else t("Tu copia mejora los {n} torrents que hay: puede ser un trump. Revisa las reglas de trumps "
+                            "antes de subir.{nota}", n=mejor, nota=nota))
     if mejor:
-        return dicho("mixto", "igual", f"Tu copia mejora {mejor} y empeora {peor} de lo que hay: no es un trump claro.{nota}")
-    lo = "comparado" if parcial else "que ya hay"
-    return dicho("peor", "peor", f"Tu copia es peor que todo lo {lo}: {tracker.nombre} probablemente la rechace.{nota}")
+        return dicho("mixto", "igual", t("Tu copia mejora {mejor} y empeora {peor} de lo que hay: no es un trump "
+                                         "claro.{nota}", mejor=mejor, peor=peor, nota=nota))
+    return dicho("peor", "peor",
+                 t("Tu copia es peor que todo lo comparado: {tracker} probablemente la rechace.{nota}",
+                   tracker=tracker.nombre, nota=nota) if parcial
+                 else t("Tu copia es peor que todo lo que ya hay: {tracker} probablemente la rechace.{nota}",
+                        tracker=tracker.nombre, nota=nota))
 
 
 def motivo_ya_lo_tiene(tracker: Tracker) -> str:
-    return f"Ya hay uno igual o mejor en {tracker.nombre} (catálogo local)."
+    return t("Ya hay uno igual o mejor en {tracker} (catálogo local).", tracker=tracker.nombre)
 
 
 def get_item_comparison(conn: sqlite3.Connection, item_id: int, *,
@@ -810,7 +818,7 @@ def get_item_comparison(conn: sqlite3.Connection, item_id: int, *,
     que el asistente de subida va a poner en el nombre; `codec` y `audio` (el resumen de audio del nombre), igual. `synced_at`: cuándo acabó la última lectura de su catálogo."""
     item = conn.execute("SELECT * FROM library_items WHERE id = ?", (item_id,)).fetchone()
     if not item:
-        return {"available": False, "message": "Elemento no encontrado", "matches": []}
+        return {"available": False, "message": t("Elemento no encontrado"), "matches": []}
     item = dict(item)
     itype = item["item_type"]
 
@@ -823,8 +831,8 @@ def get_item_comparison(conn: sqlite3.Connection, item_id: int, *,
     # confidently claiming "contenido único" for every single item.
     synced_at = catalogo_leido(conn, tracker)
     if not synced_at:
-        mensaje = ("Sincroniza con eMuwarez para ver la comparación." if tracker is EMU
-                   else f"El catálogo de {tracker.nombre} se lee al sincronizar el de eMuwarez.")
+        mensaje = (t("Sincroniza con eMuwarez para ver la comparación.") if tracker is EMU
+                   else t("El catálogo de {tracker} se lee al sincronizar el de eMuwarez.", tracker=tracker.nombre))
         return {"available": False, "message": mensaje, "matches": []}
 
 
@@ -858,7 +866,7 @@ def get_item_comparison(conn: sqlite3.Connection, item_id: int, *,
     else:
         # Series is a rollup (drill into its seasons).
         # El resumen de una serie solo lo hay de eMuwarez (sus columnas de la biblioteca).
-        return {"available": False, "message": "La comparación es a nivel de película, temporada o capítulo",
+        return {"available": False, "message": t("La comparación es a nivel de película, temporada o capítulo"),
                 "matches": [], **({"in_catalog": item.get("emu_in_catalog"),
                                    "aportes": _safe_json(item.get("emu_aportes"))} if tracker is EMU else {})}
 
@@ -977,7 +985,7 @@ def start_emu_sync_background(force: bool = False, mode: str = "incremental") ->
         conn.commit()
     finally:
         conn.close()
-    _set_progress(active=True, done=False, error=None, error_otros=None, phase="Iniciando…", torrents=0, items=0,
+    _set_progress(active=True, done=False, error=None, error_otros=None, phase=t("Iniciando…"), torrents=0, items=0,
                   page=0, total_pages=None, eta_seconds=None)
     publish(EVENT_SYNC_STARTED, {"que": "catalogo"})
 
@@ -988,7 +996,7 @@ def start_emu_sync_background(force: bool = False, mode: str = "incremental") ->
             sync_emu_catalog(c, force=True, mode=mode)  # throttle already recorded above
             torrents_emu = get_sync_progress()["torrents"]
         except Exception as exc:  # noqa: BLE001 — surface the error to the card
-            _set_progress(error=texto_de_error(exc), phase="Error")
+            _set_progress(error=texto_de_error(exc), phase=t("Error"))
             # A failed sync shouldn't lock you out — restore the previous
             # throttle timestamp(s).
             try:
@@ -1071,19 +1079,19 @@ def sync_emu_catalog(conn: sqlite3.Connection, *, force: bool = False, mode: str
     try:
         api_key = ajuste_de_tracker(conn, "api_key", tracker.id)
         if not api_key:
-            raise IntegrationError(f"No hay API key de {nombre} configurada")
+            raise IntegrationError(t("No hay API key de {nombre} configurada", nombre=nombre))
 
         # Fail fast (and clearly) if eMuwarez itself is unreachable, instead of only
         # discovering it mid-download — this is a single cheap request (perPage=1)
         # bound by request_json's own timeout, so a down/unreachable tracker surfaces
         # as an error within seconds rather than the sync silently hanging.
-        _set_progress(phase=f"Comprobando conexión con {nombre}…", page=0, total_pages=None, eta_seconds=None)
+        _set_progress(phase=t("Comprobando conexión con {nombre}…", nombre=nombre), page=0, total_pages=None, eta_seconds=None)
         try:
             # primer paso del recorrido: espera su turno
             emu.emu_test_connection(api_key, tracker.url, interactiva=False, tracker=tracker.uploadrr)
         except IntegrationError as exc:
-            raise IntegrationError(
-                f"No se pudo conectar con {nombre}: {emu.mensaje_de_rechazo(exc, nombre) or texto_de_error(exc)}") from exc
+            raise IntegrationError(t("No se pudo conectar con {nombre}: {motivo}", nombre=nombre,
+                                     motivo=emu.mensaje_de_rechazo(exc, nombre) or texto_de_error(exc))) from exc
 
         import time
         # Incremental: only fetch torrents newer than the highest id we already have.
@@ -1107,7 +1115,8 @@ def sync_emu_catalog(conn: sqlite3.Connection, *, force: bool = False, mode: str
                                           (tracker.id,)).fetchone()["n"])
         est_full_pages = ((prev_count + 99) // 100) if (prev_count and not incremental) else None
 
-        phase_label = f"Buscando torrents nuevos en {nombre}…" if incremental else f"Descargando catálogo de {nombre}…"
+        phase_label = (t("Buscando torrents nuevos en {nombre}…", nombre=nombre) if incremental
+                       else t("Descargando catálogo de {nombre}…", nombre=nombre))
         logger.info("Sincronización de %s iniciada (modo %s)", nombre, "incremental" if incremental else "completo")
         _set_progress(phase=phase_label, page=0, total_pages=None, eta_seconds=None)
         _dl_start = time.time()
@@ -1130,11 +1139,11 @@ def sync_emu_catalog(conn: sqlite3.Connection, *, force: bool = False, mode: str
         rows = _index_catalog(torrents)
 
         if incremental:
-            _set_progress(phase="Guardando torrents nuevos…", torrents=len(rows), eta_seconds=None)
+            _set_progress(phase=t("Guardando torrents nuevos…"), torrents=len(rows), eta_seconds=None)
             _append_catalog(conn, rows, tracker)
         else:
             _check_catalog_complete(rows, reported_total["n"], prev_count)
-            _set_progress(phase="Guardando catálogo…", torrents=len(rows), eta_seconds=None)
+            _set_progress(phase=t("Guardando catálogo…"), torrents=len(rows), eta_seconds=None)
             _store_catalog(conn, rows, tracker)
 
         # Track the highest id + total count for the next incremental / estimate.
@@ -1147,10 +1156,10 @@ def sync_emu_catalog(conn: sqlite3.Connection, *, force: bool = False, mode: str
 
         items = 0
         if tracker is EMU:  # las columnas de la biblioteca son las de eMuwarez
-            _set_progress(phase="Calculando comparaciones con tu biblioteca…")
+            _set_progress(phase=t("Calculando comparaciones con tu biblioteca…"))
             items = _compute_and_store_item_status(conn)
             _set_progress(items=items)
-        _set_progress(phase="Listo")
+        _set_progress(phase=t("Listo"))
         now_iso = _utcnow().isoformat()
         set_state(conn, _clave(SYNC_COMPLETED_STATE_KEY, tracker), now_iso)
         if tracker is EMU:  # los límites de 1/hora y 1/día son los de la tanda entera, que empieza por eMuwarez

@@ -39,6 +39,8 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 from urllib.parse import urlsplit
 
+from .. import i18n
+from ..i18n import N_
 from ..integrations import http_cliente
 from ..integrations.base import texto_de_error
 from ..integrations.qbittorrent import ErrorQbit, qbit_listar_torrents
@@ -57,33 +59,34 @@ _PLAZO_TOTAL = 20.0         # reloj de toda la consulta, DNS incluido
 
 # estado de qBittorrent -> (clave estable, etiqueta). `error` y `missingFiles` se miran aparte.
 _ESTADOS: dict[str, tuple[str, str]] = {
-    "uploading": ("sembrando", "Sembrando"),
-    "stalledUP": ("sembrando", "Sembrando"),
-    "forcedUP": ("sembrando", "Sembrando"),
-    "queuedUP": ("en_cola", "En cola"),
-    "pausedUP": ("pausado", "Pausado"),
-    "stoppedUP": ("pausado", "Pausado"),
-    "pausedDL": ("pausado", "Pausado"),
-    "stoppedDL": ("pausado", "Pausado"),
-    "checkingUP": ("comprobando", "Comprobando"),
-    "checkingDL": ("comprobando", "Comprobando"),
-    "checkingResumeData": ("comprobando", "Comprobando"),
-    "moving": ("moviendo", "Moviendo"),
-    "allocating": ("incompleto", "Incompleto"),
-    "downloading": ("incompleto", "Incompleto"),
-    "forcedDL": ("incompleto", "Incompleto"),
-    "stalledDL": ("incompleto", "Incompleto"),
-    "queuedDL": ("incompleto", "Incompleto"),
-    "metaDL": ("incompleto", "Incompleto"),
-    "forcedMetaDL": ("incompleto", "Incompleto"),
+    "uploading": ("sembrando", N_("Sembrando")),
+    "stalledUP": ("sembrando", N_("Sembrando")),
+    "forcedUP": ("sembrando", N_("Sembrando")),
+    "queuedUP": ("en_cola", N_("En cola")),
+    "pausedUP": ("pausado", N_("Pausado")),
+    "stoppedUP": ("pausado", N_("Pausado")),
+    "pausedDL": ("pausado", N_("Pausado")),
+    "stoppedDL": ("pausado", N_("Pausado")),
+    "checkingUP": ("comprobando", N_("Comprobando")),
+    "checkingDL": ("comprobando", N_("Comprobando")),
+    "checkingResumeData": ("comprobando", N_("Comprobando")),
+    "moving": ("moviendo", N_("Moviendo")),
+    "allocating": ("incompleto", N_("Incompleto")),
+    "downloading": ("incompleto", N_("Incompleto")),
+    "forcedDL": ("incompleto", N_("Incompleto")),
+    "stalledDL": ("incompleto", N_("Incompleto")),
+    "queuedDL": ("incompleto", N_("Incompleto")),
+    "metaDL": ("incompleto", N_("Incompleto")),
+    "forcedMetaDL": ("incompleto", N_("Incompleto")),
 }
 ETIQUETAS = {
-    "error": "Error", "faltan_ficheros": "Faltan ficheros", "no_encontrado": "No se encuentra",
-    "desconocido": "Desconocido",
+    "error": N_("Error"), "faltan_ficheros": N_("Faltan ficheros"), "no_encontrado": N_("No se encuentra"),
+    "desconocido": N_("Desconocido"),
 }
 
-MENSAJE_SIN_CONFIGURAR = "qBittorrent no está configurado"
-MENSAJE_SIN_RESPUESTA = "No se pudo conectar con qBittorrent"
+# Translated when sent (i18n.t).
+MENSAJE_SIN_CONFIGURAR = N_("qBittorrent no está configurado")
+MENSAJE_SIN_RESPUESTA = N_("No se pudo conectar con qBittorrent")
 
 _candado = threading.Lock()
 # (huella de la configuración, cuándo, lista | None si falló, mensaje del fallo)
@@ -183,12 +186,12 @@ def _consultar(url: str, usuario: str, clave: str) -> list[dict[str, Any]]:
                 if exc.credenciales:
                     raise
                 ultimo = exc
-        raise ultimo or ErrorQbit(MENSAJE_SIN_RESPUESTA)
+        raise ultimo or ErrorQbit(i18n.t(MENSAJE_SIN_RESPUESTA))
 
     try:
         return http_cliente.con_plazo(_una_vez, _PLAZO_TOTAL)
     except http_cliente.PlazoAgotado:
-        raise ErrorQbit(MENSAJE_SIN_RESPUESTA) from None
+        raise ErrorQbit(i18n.t(MENSAJE_SIN_RESPUESTA)) from None
 
 
 def _torrents(url: str, usuario: str, clave: str, *, refrescar: bool) -> tuple[Optional[list[dict[str, Any]]], str, float]:
@@ -222,7 +225,7 @@ def estado_de(t: dict[str, Any]) -> tuple[str, str]:
         clave, etiqueta = _ESTADOS[estado]
         # Un torrent que debía estar entero y no lo está: parado o en cola sin todos los datos.
         if clave in ("pausado", "en_cola") and progreso < 1:
-            return "incompleto", "Incompleto"
+            return "incompleto", N_("Incompleto")
         return clave, etiqueta
     return "desconocido", ETIQUETAS["desconocido"]
 
@@ -288,8 +291,9 @@ def casar(ruta: Optional[str], indices: dict[str, dict[str, list[dict[str, Any]]
 
 def _entrada(job_id: int, t: Optional[dict[str, Any]], como: str) -> dict[str, Any]:
     if t is None:
-        return {"job_id": job_id, "estado": "no_encontrado", "etiqueta": ETIQUETAS["no_encontrado"]}
+        return {"job_id": job_id, "estado": "no_encontrado", "etiqueta": i18n.t(ETIQUETAS["no_encontrado"])}
     clave, etiqueta = estado_de(t)
+    etiqueta = i18n.t(etiqueta)
     peers = t["num_incomplete"]
     seeds = t["num_complete"]
     return {
@@ -319,12 +323,12 @@ def salud_del_seeding(conn: sqlite3.Connection, *, refrescar: bool = False) -> d
     url, usuario, clave, etiqueta = _configuracion(conn)
     publica = url_publica(conn)
     if not url:
-        return {"configurado": False, "disponible": False, "mensaje": MENSAJE_SIN_CONFIGURAR,
+        return {"configurado": False, "disponible": False, "mensaje": i18n.t(MENSAJE_SIN_CONFIGURAR),
                 "actualizado": None, "items": [], "url_publica": publica}
     torrents, motivo, leido = _torrents(url, usuario, clave, refrescar=refrescar)
     actualizado = datetime.fromtimestamp(leido, tz=timezone.utc).isoformat(timespec="seconds")
     if torrents is None:
-        return {"configurado": True, "disponible": False, "mensaje": motivo or MENSAJE_SIN_RESPUESTA,
+        return {"configurado": True, "disponible": False, "mensaje": motivo or i18n.t(MENSAJE_SIN_RESPUESTA),
                 "actualizado": actualizado, "items": [], "url_publica": publica}
     indices = _indices(torrents)
     filas = conn.execute(
@@ -346,12 +350,12 @@ def completo_en_qbit(conn: sqlite3.Connection, rutas: dict[str, str]) -> dict[st
     nombre no basta); si no, por qué no.
     Lee qBittorrent en ese momento (sin la caché): «Subir también a…» se fía de esto para no comprobar los datos."""
     url, usuario, clave, _etiqueta = _configuracion(conn)
+    unchecked = N_("{motivo}: no se puede comprobar que el torrent de {tracker} se siembra entero.")
     if not url:
-        return {r: f"{MENSAJE_SIN_CONFIGURAR}: no se puede comprobar que el torrent de {t} se siembra entero."
-                for r, t in rutas.items()}
+        return {r: i18n.t(unchecked, motivo=i18n.t(MENSAJE_SIN_CONFIGURAR), tracker=t) for r, t in rutas.items()}
     torrents, motivo, _leido = _torrents(url, usuario, clave, refrescar=True)
     if torrents is None:
-        return {r: f"{motivo or MENSAJE_SIN_RESPUESTA}: no se puede comprobar que el torrent de {t} se siembra entero."
+        return {r: i18n.t(unchecked, motivo=motivo or i18n.t(MENSAJE_SIN_RESPUESTA), tracker=t)
                 for r, t in rutas.items()}
     por_contenido = _indices(torrents)["contenido"]
     salida: dict[str, Optional[str]] = {}
@@ -359,7 +363,8 @@ def completo_en_qbit(conn: sqlite3.Connection, rutas: dict[str, str]) -> dict[st
         nombre = posixpath.basename(_norm(ruta))
         candidatos = por_contenido.get(_norm(ruta), [])
         if not candidatos:
-            salida[ruta] = f"qBittorrent no tiene ningún torrent con «{nombre}» de la carpeta de subidas como contenido."
+            salida[ruta] = i18n.t("qBittorrent no tiene ningún torrent con «{nombre}» de la carpeta de subidas como "
+                                  "contenido.", nombre=nombre)
             continue
         enteros = [t for t in candidatos
                    if (t["progress"] or 0) >= 1 and estado_de(t)[0] in ("sembrando", "en_cola", "pausado")]
@@ -367,6 +372,7 @@ def completo_en_qbit(conn: sqlite3.Connection, rutas: dict[str, str]) -> dict[st
             salida[ruta] = None
             continue
         t = candidatos[0]
-        salida[ruta] = (f"El torrent de «{nombre}» no está entero en qBittorrent ({estado_de(t)[1].lower()}, "
-                        f"{int((t['progress'] or 0) * 100)} %).")
+        salida[ruta] = i18n.t("El torrent de «{nombre}» no está entero en qBittorrent ({estado}, {pct} %).",
+                              nombre=nombre, estado=i18n.t(estado_de(t)[1]).lower(),
+                              pct=int((t["progress"] or 0) * 100))
     return salida

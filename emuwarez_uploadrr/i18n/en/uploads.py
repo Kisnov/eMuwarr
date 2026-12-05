@@ -276,4 +276,12 @@ uploads: dict[str, str] = {
     "qBittorrent: falló al añadir el torrent ({reason}).": "qBittorrent: adding the torrent failed ({reason}).",
     "qBittorrent: credenciales incorrectas. Revisa la configuración de qBittorrent en Ajustes.":
         "qBittorrent: wrong credentials. Check the qBittorrent settings in Settings.",
+    # web/api/uploads.py and upload_execution: the rest of the Uploads screen
+    "Lote no encontrado.": "Batch not found.",
+    "Bloqueado": "Blocked",
+    "Job no encontrado.": "Upload not found.",
+    "No se pudo reintentar.": "Could not retry.",
+    "Esta subida no tiene ningún aviso de tráiler que marcar.": "This upload has no trailer warning to mark.",
+    "No se pudo borrar la subida.": "Could not delete the upload.",
+    "El servidor se está apagando; no se lanza Uploadrr.": "The server is shutting down; Uploadrr is not launched.",
 }
