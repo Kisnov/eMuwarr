@@ -163,5 +163,9 @@ def test_the_batch_brake_markers_match_the_english_messages():
 def test_an_english_preparation_failure_still_counts_per_item():
     from emuwarez_uploadrr.services.batches import failure_reason
     set_language("en")
-    assert failure_reason(i18n.t("El elemento ya no existe en la biblioteca.")) is None
-    assert failure_reason(i18n.t("Interrumpido al pararse la aplicación. {next}", next=i18n.t("Puedes reintentar la subida."))) is None
+    gone = i18n.t("El elemento ya no existe en la biblioteca.")
+    interrupted = i18n.t("Interrumpido al pararse la aplicación. {next}", next=i18n.t("Puedes reintentar la subida."))
+    assert gone == "The item is no longer in the library."
+    assert interrupted == "Interrupted when the application stopped. You can retry the upload."
+    assert failure_reason(gone) is None
+    assert failure_reason(interrupted) is None
