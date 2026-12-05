@@ -17,7 +17,7 @@ logger = logging.getLogger("emuwarez.settings")
 from pydantic import BaseModel, Field, field_validator
 
 from ..dependencies import require_auth
-from ...i18n import set_language
+from ...i18n import set_language, t
 from ..runtime import _db_path
 from ...services.settings import escribir_ajuste, estado_secreto, leer_ajuste, set_setting
 from ...services.ajustes_registro import AJUSTES, SECRET, error_de, error_de_url_publica
@@ -357,7 +357,7 @@ def _build_response(conn) -> SettingsResponse:
         image_hosts_available=img_available,
         image_hosts_enabled=img_enabled,
         image_host_keys_configured=img_keys_configured,
-        notify_event_types=[{"code": c, "label": l} for c, l in EVENT_TYPES.items()],
+        notify_event_types=[{"code": c, "label": t(l)} for c, l in EVENT_TYPES.items()],
         notify_ui_events=sorted(channel_events(conn, "ui")),
         notify_discord_events=sorted(channel_events(conn, "discord")),
         notify_telegram_events=sorted(channel_events(conn, "telegram")),

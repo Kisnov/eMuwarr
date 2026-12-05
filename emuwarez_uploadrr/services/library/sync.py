@@ -199,7 +199,7 @@ def _notify_new_missing(conn: sqlite3.Connection, item: LibraryItem, item_id: in
     sites (see upload_execution.py::_notify_upload_completed)."""
     try:
         from ..notification_center import emit
-        title = item.title or "Contenido"
+        title = item.title or t("Contenido|titulo")
         year_part = f" ({item.year})" if item.year else ""
         # A movie added to Radarr before it's actually released (still
         # "inCinemas"/"announced") can't be requested on eMuwarez yet — same
@@ -207,17 +207,17 @@ def _notify_new_missing(conn: sqlite3.Connection, item: LibraryItem, item_id: in
         # group already requires. Say so instead of unconditionally
         # suggesting "you may want to create a request" for something with
         # no downloadable release to request in the first place.
-        body = "No está disponible. Puede que quieras crear una petición en eMuwarez."
+        body = t("No está disponible. Puede que quieras crear una petición en eMuwarez.")
         if item.item_type == MediaKind.MOVIE.value and item.raw_json:
             try:
                 radarr_status = json.loads(item.raw_json).get("status")
             except (TypeError, ValueError):
                 radarr_status = None
             if radarr_status and radarr_status != "released":
-                body = "Todavía no se ha estrenado (según Radarr) — no se puede pedir en eMuwarez hasta que salga."
+                body = t("Todavía no se ha estrenado (según Radarr) — no se puede pedir en eMuwarez hasta que salga.")
         emit(
             conn, "content_missing_new",
-            "Contenido nuevo faltante",
+            t("Contenido nuevo faltante"),
             body,
             link="/library",
             level="warning",
@@ -241,16 +241,15 @@ def _notify_new_missing_series(
         year_part = f" ({series_item.year})" if series_item.year else ""
         emit(
             conn, "content_missing_new",
-            "Serie nueva faltante",
-            f"No tienes ningún capítulo de sus {season_count} temporadas "
-            f"({episode_count} capítulos en total). "
-            "Puede que quieras crear una petición en eMuwarez.",
+            t("Serie nueva faltante"),
+            t("No tienes ningún capítulo de sus {temporadas} temporadas ({capitulos} capítulos en total). "
+              "Puede que quieras crear una petición en eMuwarez.", temporadas=season_count, capitulos=episode_count),
             link="/library",
             level="warning",
             entity_type="library_item",
             entity_id=series_row_id,
             poster_url=series_item.poster_url,
-            content_title=f"{series_item.title or 'Serie'}{year_part}",
+            content_title=f"{series_item.title or t('Serie|titulo')}{year_part}",
         )
     except Exception:
         logger.exception(
@@ -269,15 +268,15 @@ def _notify_new_missing_season(
         year_part = f" ({year})" if year else ""
         emit(
             conn, "content_missing_new",
-            "Temporada nueva faltante",
-            f"No tienes ninguno de sus {episode_count} capítulos. "
-            "Puede que quieras crear una petición en eMuwarez.",
+            t("Temporada nueva faltante"),
+            t("No tienes ninguno de sus {capitulos} capítulos. Puede que quieras crear una petición en eMuwarez.",
+              capitulos=episode_count),
             link="/library",
             level="warning",
             entity_type="library_item",
             entity_id=season_row_id,
             poster_url=poster_url,
-            content_title=f"{series_title}{year_part} - Temporada {season_number}",
+            content_title=t("{titulo} - Temporada {n}", titulo=f"{series_title}{year_part}", n=season_number),
         )
     except Exception:
         logger.exception(
