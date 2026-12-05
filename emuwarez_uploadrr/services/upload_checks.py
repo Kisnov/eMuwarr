@@ -333,6 +333,11 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
                      bool(parent) and os.access(parent, os.W_OK), parent):
             return done()
 
+        if local_path.lower().endswith(".iso") and not item.get("audio_languages"):  # Radarr can't read an ISO's tracks
+            from .media_info_service import read_media_info_summary
+            leido = read_media_info_summary(local_path) or {}
+            item = {**item, **{k: leido[k] for k in ("audio_languages", "subtitle_languages") if leido.get(k)}}
+
         # 1b. Cada pista de audio con su idioma, contando los elegidos en «Ver pistas». Sin leer las pistas de un MKV,
         # lo que diga la biblioteca. Fuera de un MKV la app no puede etiquetarlas: no bloquea (reglas_tracker.aviso_no_mkv).
         from .emu_format import audio_sin_idioma

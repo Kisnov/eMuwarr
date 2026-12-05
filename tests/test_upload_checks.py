@@ -231,6 +231,17 @@ def test_latin_only_audio_without_castilian_subtitles_is_blocked(db_conn, tmp_pa
     assert _spanish_check(db_conn, iid)["status"] == "fail"
 
 
+def test_an_iso_without_stored_languages_reads_its_main_title(db_conn, tmp_path, monkeypatch):
+    """Radarr can't see an ISO's tracks: the check reads them with libbluray and keeps them in memory."""
+    from emuwarez_uploadrr.services import media_info_service
+    monkeypatch.setattr(media_info_service, "read_media_info_summary",
+                        lambda p: {"audio_languages": "ESP / ENG", "subtitle_languages": None})
+    f = tmp_path / "peli.iso"; f.write_bytes(b"x")
+    iid = _movie_with_path(db_conn, str(f), audio_languages=None, subtitle_languages=None, source="Full BluRay")
+    assert _spanish_check(db_conn, iid)["status"] == "ok"
+    assert db_conn.execute("SELECT audio_languages FROM library_items WHERE id = ?", (iid,)).fetchone()[0] is None
+
+
 def test_unknown_languages_block_instead_of_passing(db_conn, tmp_path):
     """"We never read this file" is not evidence that it meets the rule."""
     f = tmp_path / "peli.mkv"; f.write_bytes(b"x")
