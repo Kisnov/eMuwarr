@@ -135,16 +135,20 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
     # calls, not instant).
     # `fix`: what the wizard's «Ir a …» button offers (frontend arreglos.ts), as a code so it does not depend on the
     # language of `message`.
-    def add(cid: str, ok_label: str, fail_label: str, ok: bool, message: str = "", fix: str | None = None) -> bool:
+    # `link`: the kind of link the uploads folder got ("hard" / "symbolic"), for the wizard's summary.
+    def add(cid: str, ok_label: str, fail_label: str, ok: bool, message: str = "", fix: str | None = None,
+            link: str | None = None) -> bool:
         checks.append({"id": cid, "label": ok_label if ok else fail_label,
-                       "status": "ok" if ok else "fail", "message": message, **({"fix": fix} if fix else {})})
+                       "status": "ok" if ok else "fail", "message": message, **({"fix": fix} if fix else {}),
+                       **({"link": link} if link else {})})
         _set_checks_progress(item_id, checks=checks)
         return ok
 
     # A skipped check (yellow): an optional integration that isn't configured, so
     # it's not blocking — the upload can still go ahead.
-    def add_skip(cid: str, label: str, message: str = "") -> None:
-        checks.append({"id": cid, "label": label, "status": "skip", "message": message})
+    def add_skip(cid: str, label: str, message: str = "", link: str | None = None) -> None:
+        checks.append({"id": cid, "label": label, "status": "skip", "message": message,
+                       **({"link": link} if link else {})})
         _set_checks_progress(item_id, checks=checks)
 
     # Si se puede enlazar `ruta` en la carpeta de subidas (upload_folder.check_link). Un enlace simbólico no
@@ -161,11 +165,12 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
                      t("{root} (enlace simbólico): está en otro disco que la biblioteca. Un archivo suelto se subiría "
                        "con el nombre de la biblioteca y qBittorrent sembraría el original, y las pistas y el título "
                        "interno no se editan. Pon UPLOADRR_UPLOADS_DIR en el mismo disco que la biblioteca.",
-                       root=UPLOADS_ROOT))
+                       root=UPLOADS_ROOT), link="symbolic")
             return True
         return add("carpeta_subida", t("Se puede preparar la carpeta de subida"),
                    t("No se puede preparar la carpeta de subida"), prueba["ok"],
-                   t("{root} (enlace duro)", root=UPLOADS_ROOT) if prueba["ok"] else prueba["error"] or "")
+                   t("{root} (enlace duro)", root=UPLOADS_ROOT) if prueba["ok"] else prueba["error"] or "",
+                   link="hard" if prueba["ok"] else None)
 
     # Una calidad de Radarr/Sonarr que ningún tracker acepta bloquea; una marca en el nombre del archivo solo avisa.
     def subible() -> bool:

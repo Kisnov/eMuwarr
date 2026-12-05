@@ -86,3 +86,12 @@ def test_the_preflight_in_english():
     assert "The item is not available locally." in result["errors"]
     assert "The item has no file path recorded." in result["errors"]
     assert "There is no TMDb ID. It is recommended for the upload." in result["warnings"]
+
+
+def test_the_uploads_folder_link_kind_does_not_depend_on_the_language(db_conn, tmp_path):
+    f = tmp_path / "movie.mkv"
+    f.write_bytes(b"x" * 2048)
+    r = uc.run_upload_checks(db_conn, _movie(db_conn, str(f)), scope="content")
+    check = next(c for c in r["checks"] if c["id"] == "carpeta_subida")
+    assert (check["status"], check["link"]) == ("ok", "hard")
+    assert check["message"].endswith("(hard link)")

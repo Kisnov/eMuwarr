@@ -1416,6 +1416,7 @@ class UploadCheckResultItem(BaseModel):
     status: str
     message: Optional[str] = None
     fix: Optional[str] = None
+    link: Optional[str] = None
 
 
 class UploadChecksSnapshot(BaseModel):

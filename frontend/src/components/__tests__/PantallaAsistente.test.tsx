@@ -1395,7 +1395,7 @@ describe('los pasos y el Resumen', () => {
 
     it('usa el tamaño de la copia y el tipo de enlace que dijo la comprobación', async () => {
       m(subidas.runUploadChecks).mockResolvedValue({
-        ready: true, checks: [{ id: 'carpeta_subida', label: 'Se puede preparar la carpeta de subida', status: 'ok', message: '/data/uploads (enlace duro)' }],
+        ready: true, checks: [{ id: 'carpeta_subida', label: 'Se puede preparar la carpeta de subida', status: 'ok', message: '/data/uploads (enlace duro)', link: 'hard' }],
       } as never)
       await abrir(elemento({ id: 10, size_bytes: 4_500_000_000 }))
       await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
