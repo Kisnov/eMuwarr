@@ -180,9 +180,10 @@ Un ISO de Blu-ray suelto ya se sube (`Full BluRay`, tipo «Full Disc» en los tr
 con go-bdinfo y las capturas con `ffmpeg -i bluray:<iso>`. Falta:
 
 - **Por probar en el NAS:** una subida real de un ISO (BDInfo, capturas por libbluray, nombre, qBittorrent).
-- **Idiomas de un ISO:** MediaInfo no ve sus pistas. Si Radarr tampoco los da, la regla del castellano bloquea (sin
-  datos no se confirma) y el nombre sale sin audio. Decidir de dónde salen (go-bdinfo desde la app, que lee el disco
-  entero) cuando se sepa qué guarda Radarr de un ISO.
+- **Códecs de un ISO en el nombre:** ni MediaInfo ni Radarr (que no lee un `.iso`) ven sus pistas. Los idiomas los saca
+  la app con `bd_list_titles -l` (libbluray, lee solo las playlists), pero el códec de vídeo y el de audio solo los
+  dice BDInfo, que lee el disco entero: hoy el nombre de un ISO se completa a mano en el asistente. Y Radarr llama
+  «DVD» a un ISO cuyo nombre no dice Blu-ray: entonces hay que elegir el Source «Full BluRay» a mano.
 - **Carpeta `BDMV`:** Uploadrr la sube, pero la app es de ficheros sueltos: hay que enlazar un árbol en la carpeta de
   subidas, saber qué ruta da Radarr (¿un `.m2ts`?) y que la carpeta manual no cuente cada `.m2ts` como una película.
 - **DVD completo (`VIDEO_TS`, FDVD):** sin mirar.

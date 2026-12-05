@@ -12,7 +12,9 @@ Radarr/Sonarr-sourced mediaInfo from Phase 6A instead of failing the whole
 from __future__ import annotations
 
 import logging
+import re
 import shutil
+import subprocess
 import threading
 from collections import OrderedDict
 from pathlib import Path
@@ -124,6 +126,8 @@ def read_media_info_summary(path: str) -> Optional[dict]:
         file_path = Path(path)
         if not file_path.is_file():
             return None
+        if file_path.suffix.lower() == ".iso":
+            return _idiomas_de_iso(file_path)
         info = media_probe.run_mediainfo_json(file_path)
         video = media_probe.first_track(info, "Video")
         # Un MKV vacío o roto también da JSON, solo sin pistas: eso no es leerlo.
@@ -158,6 +162,40 @@ def read_media_info_summary(path: str) -> Optional[dict]:
     except Exception:
         logger.warning("MediaInfo falló para %s", path, exc_info=True)
         return None
+
+
+def _idiomas_de_iso(path: Path) -> Optional[dict]:
+    """Los idiomas del título principal de un ISO de Blu-ray, que MediaInfo no ve: `bd_list_titles -l` (libbluray) lee
+    sus playlists, no el disco entero como BDInfo. Sin códecs: esos los dice el BDInfo de la subida."""
+    try:
+        proc = subprocess.run(["bd_list_titles", "-l", str(path)], text=True, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, timeout=media_probe.MEDIAINFO_TIMEOUT_S)
+    except (OSError, subprocess.TimeoutExpired):
+        logger.warning("bd_list_titles falló para %s", path, exc_info=True)
+        return None
+    idiomas = idiomas_del_titulo_principal(proc.stdout)
+    if idiomas is None:
+        logger.warning("bd_list_titles no encuentra el título principal de %s: %s", path, proc.stderr.strip())
+    return idiomas
+
+
+def idiomas_del_titulo_principal(salida: str) -> Optional[dict]:
+    """audio_languages y subtitle_languages del título principal en la salida de `bd_list_titles -l`: «Main title: N»,
+    una línea «index: N …» por título y, debajo, «	AUD: spa eng» y «	PG : spa». None sin título principal."""
+    principal = re.search(r"^Main title: (\d+)$", salida, re.M)
+    if not principal:
+        return None
+    bloque = re.search(rf"^index:\s+{principal.group(1)} .*?(?=^index:|\Z)", salida, re.M | re.S)
+    if not bloque:
+        return None
+
+    def idiomas(etiqueta: str) -> Optional[str]:
+        linea = re.search(rf"^\t{etiqueta}: (.*)$", bloque.group(0), re.M)
+        codigos = [emu_format.resolve_language(c) for c in linea.group(1).split()] if linea else []
+        return " / ".join(dict.fromkeys(codigos)) or None
+
+    return {"video_codec": None, "audio_codec": None,
+            "audio_languages": idiomas("AUD"), "subtitle_languages": idiomas("PG ")}
 
 
 def read_resolution(path: str) -> Optional[str]:

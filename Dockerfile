@@ -25,11 +25,12 @@ LABEL org.opencontainers.image.source="https://github.com/Kisnov/eMuwarr"
 # needed for it.
 # mesa-vulkan-drivers: Vulkan por CPU para el libplacebo de ffmpeg, con el que Uploadrr saca las capturas de
 # un Dolby Vision perfil 5.
+# libbluray-bin: bd_list_titles, con el que la app lee los idiomas de un ISO de Blu-ray (MediaInfo no ve sus pistas).
 # upgrade: los arreglos de seguridad de Debian que la imagen base de Python aún no trae.
 # APT_UPGRADE_DATE cambia cada día: sin él, la caché de buildx reutiliza esta capa y el upgrade no vuelve a correr.
 ARG APT_UPGRADE_DATE=unknown
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
-    mediainfo ffmpeg mktorrent mkvtoolnix mesa-vulkan-drivers \
+    mediainfo ffmpeg mktorrent mkvtoolnix mesa-vulkan-drivers libbluray-bin \
     && rm -rf /var/lib/apt/lists/*
 
 # mkbrr: Uploadrr crea el .torrent con él si está en el PATH (si no, con torf).
