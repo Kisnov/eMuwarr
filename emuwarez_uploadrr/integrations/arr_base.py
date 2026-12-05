@@ -146,6 +146,8 @@ def _source_from_quality(value: str | None) -> str | None:
         return "WEB-DL"
     if "webrip" in text or "web-rip" in text:
         return "WEBRip"
+    if "br-disk" in text:  # así llama Radarr a un Blu-ray completo
+        return "Full BluRay"
     if "bluray" in text or "blu-ray" in text:
         return "BluRay"
     if "hdtv" in text:

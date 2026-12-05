@@ -177,10 +177,13 @@ def motivo_audio_sin_idioma(posiciones: list[int]) -> str:
 
 def aviso_no_mkv(ruta: str | None) -> Optional[str]:
     """El aviso de una pista sin idioma en un fichero que no es MKV, que no bloquea: la app solo etiqueta pistas de un
-    MKV. None en un MKV o en un ISO (que no se sube: uploadrr_contract.motivo_formato_no_subible)."""
+    MKV. None en un MKV."""
     ext = os.path.splitext(ruta or "")[1].lower()
-    if ext in (".mkv", ".iso"):
+    if ext == ".mkv":
         return None
+    if ext == ".iso":
+        return ("Es una imagen de disco: la app no puede ponerles idioma a sus pistas. Comprueba en el BDInfo de la "
+                "subida que todas lo tienen.")
     return (f"Es un {ext.lstrip('.').upper() or 'archivo sin extensión'}: la mayoría de trackers piden MKV. Conviértelo "
             "a MKV (mkvmerge lo hace sin recodificar) y podrás ponerles el idioma a las pistas en el asistente.")
 
