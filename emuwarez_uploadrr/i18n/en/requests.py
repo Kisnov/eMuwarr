@@ -22,7 +22,6 @@ requests: dict[str, str] = {
     "Sus capítulos sí se pueden subir uno a uno.":
         "The season can't be uploaded as a pack: some episode has no Spanish. Its episodes can still be uploaded "
         "one by one.",
-    "Contenido compatible": "Matching content",
     "Tienes contenido compatible con {n} peticiones.": "You have content that is compatible with {n} requests.",
     "Tienes contenido compatible con esta petición de {otro}.":
         "You have content that is compatible with this request from {otro}.",
