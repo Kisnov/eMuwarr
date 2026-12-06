@@ -9,7 +9,7 @@ import asyncio
 from fastapi.testclient import TestClient
 
 from emuwarez_uploadrr.web import app as app_modulo
-from emuwarez_uploadrr.web.cabeceras import CSP, CabecerasDeSeguridad
+from emuwarez_uploadrr.web.security_headers import CSP, CabecerasDeSeguridad
 
 
 def _seguras(resp):

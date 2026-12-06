@@ -18,9 +18,9 @@ from starlette.datastructures import Headers
 from starlette.staticfiles import NotModifiedResponse
 
 from .api.router import api_router
-from .cabeceras import CabecerasDeSeguridad
 from .errors import base_ocupada_handler, generic_error_handler, validation_error_handler
 from .runtime import get_app_version
+from .security_headers import CabecerasDeSeguridad
 
 # Phase 11D — automatic tasks scheduler tick interval (seconds). Checking
 # every 60s is cheap (a couple of SQLite reads) regardless of how long the
