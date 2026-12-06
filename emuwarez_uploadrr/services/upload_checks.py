@@ -366,7 +366,7 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
 
         # 1c. Idiomas — las normas del tracker (services/tracker_rules.py). eMuwarez: castellano en el audio o, si
         # no, en los subtítulos; sin MediaInfo leído no se puede confirmar y bloquea.
-        from .tracker_rules import Rules, as_uploaded, is_anime, tracker_reason, rules_for
+        from .tracker_rules import Rules, as_uploaded, is_anime, rules_for, tracker_reason
         from .trackers import EMU, obtener
         reglas = rules_for(tracker, item, anime=tracker != EMU.id and is_anime(conn, item))
         # Its group, series or resolution limits (banned group, films only, 1080 minimum) show up here too.
