@@ -97,8 +97,8 @@ def update_instance_endpoint(
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=texto_de_error(exc, body.api_key))
         from ...services.instances import aviso_si_cambia_el_destino, get_instance_row
         row = get_instance_row(instance_id, conn)
-        aviso = aviso_si_cambia_el_destino(inst, url=body.url, api_key=body.api_key)
-    return _row_to_safe(row).model_copy(update={"warning": aviso})
+        notice = aviso_si_cambia_el_destino(inst, url=body.url, api_key=body.api_key)
+    return _row_to_safe(row).model_copy(update={"warning": notice})
 
 
 @router.delete("/{instance_id}", response_model=OkResponse)
@@ -163,7 +163,7 @@ def sync_instance(
             )
         try:
             # Mismo candado y barra de progreso que la sincronización global.
-            resultado = sync_instance_con_candado(conn, instance_id)
+            sync_result = sync_instance_con_candado(conn, instance_id)
         except SyncAlreadyRunning:
             raise HTTPException(status_code=429, detail=t("Ya hay una sincronización de biblioteca en marcha"))
         except SincronizacionParcial as exc:
@@ -176,15 +176,15 @@ def sync_instance(
         except Exception as exc:
             raise HTTPException(status_code=500,
                                 detail=t("Error en sync: {error}", error=texto_de_error(exc, inst.api_key)))
-        if resultado is None:
+        if sync_result is None:
             raise HTTPException(status_code=404, detail=t("Instancia no encontrada"))
-        imported, missing = resultado
+        imported, missing = sync_result
     if inst.type == "carpeta":
         from emuwarez_uploadrr.services.library.carpeta import contar_por_identificar
-        pendientes = contar_por_identificar(conn, inst.id)
-        mensaje = t("Carpeta '{nombre}' escaneada: {imported} vídeos, {pendientes} por identificar en TMDb",
-                    nombre=inst.name, imported=imported, pendientes=pendientes)
+        pending = contar_por_identificar(conn, inst.id)
+        message = t("Carpeta '{nombre}' escaneada: {imported} vídeos, {pendientes} por identificar en TMDb",
+                    nombre=inst.name, imported=imported, pendientes=pending)
     else:
-        mensaje = t("Instancia '{nombre}' sincronizada: {imported} elementos, {missing} no disponibles",
+        message = t("Instancia '{nombre}' sincronizada: {imported} elementos, {missing} no disponibles",
                     nombre=inst.name, imported=imported, missing=missing)
-    return SyncResponse(imported=imported, missing=missing, instances=1, message=mensaje)
+    return SyncResponse(imported=imported, missing=missing, instances=1, message=message)

@@ -12,7 +12,7 @@ router = APIRouter(tags=["uploads"])
 
 
 @router.get("/uploads/seeding")
-def seeding_de_las_subidas(refresh: bool = False, current_user: dict = Depends(require_auth)) -> dict:
+def uploads_seeding(refresh: bool = False, current_user: dict = Depends(require_auth)) -> dict:
     """Estado, ratio y bytes subidos en qBittorrent de cada subida completada. Si qBittorrent no está configurado
     o no responde es un 200 con `disponible: false`, nunca un error: el resto de Subidas no depende de esto.
     `refresh` se salta la caché de ~60 s."""

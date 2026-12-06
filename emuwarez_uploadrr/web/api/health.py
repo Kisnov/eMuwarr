@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["health"])
 
 
-def _estado_db() -> tuple[bool, bool]:
+def _db_state() -> tuple[bool, bool]:
     """(la base responde, está inicializada)."""
     try:
         from emuwarez_uploadrr.database import db, get_state
@@ -26,7 +26,7 @@ def _estado_db() -> tuple[bool, bool]:
 
 @router.get("/health", response_model=HealthResponse)
 def health(response: Response) -> HealthResponse:
-    db_ok, initialized = _estado_db()
+    db_ok, initialized = _db_state()
     if not db_ok:
         # El HEALTHCHECK de Docker y los monitores solo miran el código.
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE

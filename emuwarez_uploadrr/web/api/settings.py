@@ -42,7 +42,7 @@ router = APIRouter(tags=["settings"])
 # estructuras guardadas como JSON con su propio código, lo que se calcula a
 # partir de otros ajustes y las órdenes de un PUT. Lo comprueba
 # tests/test_ajustes_registro.py.
-FUERA_DEL_REGISTRO: frozenset[str] = frozenset({
+OUTSIDE_REGISTRY: frozenset[str] = frozenset({
     "upload_tags", "upload_tags_personal_release", "upload_tags_anonimos", "marcas_por_tracker", "provider_priority_order", "uploadrr_allowed_roots", "path_mappings",
     "image_hosts_available", "image_hosts_enabled", "image_host_keys_configured", "image_host_keys",
     # The other trackers' API keys (ajustes_registro, `tracker`): a list in the GET, a dict in the PUT.
@@ -62,7 +62,7 @@ _VALID_PROVIDER_CODES: frozenset[str] = frozenset(p["code"] for p in EMU_PROVIDE
 _DEFAULT_PRIORITY: list[str] = ["AMZN", "NF", "DSNP", "MAX", "ATVP"]
 
 
-class MarcasTracker(BaseModel):
+class TrackerTags(BaseModel):
     personal_release: list[str]
     anonimos: list[str]
 
@@ -86,7 +86,7 @@ class SettingsResponse(BaseModel):
     # Every tracker but eMuwarez, in services/trackers.py order: [{id, nombre, url, configured, masked}].
     other_trackers: list[dict] = []
     # Las marcas de los grupos en cada otro tracker ({id: {personal_release, anonimos}}); None: las de eMuwarez.
-    marcas_por_tracker: dict[str, Optional[MarcasTracker]] = {}
+    marcas_por_tracker: dict[str, Optional[TrackerTags]] = {}
     # qBittorrent (torrent client used by Uploadrr)
     qbit_url: Optional[str] = None
     qbit_tag: Optional[str] = None
@@ -152,8 +152,8 @@ class SettingsResponse(BaseModel):
 
 
 class SettingsUpdateRequest(BaseModel):
-    # Secretos que se quitan: un valor vacío deja el que haya, así que borrar uno
-    # se pide aparte. Valores: _CLAVES_BORRABLES, o "image_host_key:<id>".
+    # Secrets to remove: an empty value keeps the current one, so removing one
+    # is asked for separately. Values: _CLEARABLE_KEYS, or "image_host_key:<id>".
     clear: Optional[list[str]] = None
     default_release_tag: Optional[str] = None
     upload_tags: Optional[list[str]] = None
@@ -168,7 +168,7 @@ class SettingsUpdateRequest(BaseModel):
     # {tracker id: API key} of the other trackers; empty leaves the saved one (removing it is `clear`).
     tracker_api_keys: Optional[dict[str, str]] = None
     # Los trackers que llegan cambian sus marcas; None: vuelven a las de eMuwarez.
-    marcas_por_tracker: Optional[dict[str, Optional[MarcasTracker]]] = None
+    marcas_por_tracker: Optional[dict[str, Optional[TrackerTags]]] = None
     # qBittorrent
     qbit_url: Optional[str] = None
     qbit_tag: Optional[str] = None
@@ -229,17 +229,17 @@ class SettingsUpdateRequest(BaseModel):
 
 
 # Los secretos que un PUT /settings con `clear` puede quitar, y el ajuste de cada uno.
-_CLAVES_BORRABLES = {a.campo: a.clave for a in AJUSTES.values() if a.borrable}
-_PREFIJO_CLAVE_IMAGENES = "image_host_key:"
+_CLEARABLE_KEYS = {a.campo: a.clave for a in AJUSTES.values() if a.borrable}
+_IMAGE_KEY_PREFIX = "image_host_key:"
 
 
-def _ajuste_a_borrar(nombre: str) -> Optional[str]:
+def _setting_to_clear(name: str) -> Optional[str]:
     """El ajuste que quita un nombre de `clear`, o None si no es borrable."""
-    if nombre in _CLAVES_BORRABLES:
-        return _CLAVES_BORRABLES[nombre]
-    if nombre.startswith(_PREFIJO_CLAVE_IMAGENES):
+    if name in _CLEARABLE_KEYS:
+        return _CLEARABLE_KEYS[name]
+    if name.startswith(_IMAGE_KEY_PREFIX):
         from emuwarez_uploadrr.services.image_hosts import IMAGE_HOSTS
-        host_id = nombre[len(_PREFIJO_CLAVE_IMAGENES):]
+        host_id = name[len(_IMAGE_KEY_PREFIX):]
         if any(h["id"] == host_id for h in IMAGE_HOSTS):
             return f"imghost.key.{host_id}"
     return None
@@ -305,27 +305,27 @@ def _build_response(conn) -> SettingsResponse:
 
     # Los del registro: los sencillos ya convertidos y con su valor por
     # defecto; de cada secreto, si está puesto y (si se enseña) enmascarado.
-    simples: dict = {}
+    plain: dict = {}
     other_trackers: list[dict] = []
-    for campo, ajuste in AJUSTES.items():
-        if ajuste.tracker:
-            puesto, enmascarado = estado_secreto(conn, campo)
-            tracker = TRACKERS[ajuste.tracker]
+    for field, setting in AJUSTES.items():
+        if setting.tracker:
+            is_set, masked = estado_secreto(conn, field)
+            tracker = TRACKERS[setting.tracker]
             other_trackers.append({"id": tracker.id, "nombre": tracker.nombre, "url": tracker.url,
-                                   "configured": puesto, "masked": enmascarado})
-        elif ajuste.tipo == SECRET:
-            puesto, enmascarado = estado_secreto(conn, campo)
-            simples[f"{ajuste.campo_estado}_configured"] = puesto
-            if ajuste.enmascara:
-                simples[f"{ajuste.campo_estado}_masked"] = enmascarado
+                                   "configured": is_set, "masked": masked})
+        elif setting.tipo == SECRET:
+            is_set, masked = estado_secreto(conn, field)
+            plain[f"{setting.campo_estado}_configured"] = is_set
+            if setting.enmascara:
+                plain[f"{setting.campo_estado}_masked"] = masked
         else:
-            simples[campo] = leer_ajuste(conn, campo)
+            plain[field] = leer_ajuste(conn, field)
     # El modo de pistas traduce el ajuste viejo de sí/no si el nuevo no está.
-    simples["remux_track_mode"] = modo_pistas(conn)
+    plain["remux_track_mode"] = modo_pistas(conn)
 
-    qbit_url = simples["qbit_url"]
+    qbit_url = plain["qbit_url"]
     # qBittorrent is "configured" once a host is set (login is optional), o con el proxy de qui.
-    qbit_configured = bool(qbit_url and qbit_url.strip()) or simples["qbit_qui_configured"]
+    qbit_configured = bool(qbit_url and qbit_url.strip()) or plain["qbit_qui_configured"]
 
     from emuwarez_uploadrr.services.image_hosts import IMAGE_HOSTS, get_enabled_hosts, get_host_key
     img_available = [{"id": h["id"], "label": h["label"], "needs_key": h["needs_key"], "url": h["url"], "favicon": h.get("favicon")} for h in IMAGE_HOSTS]
@@ -346,7 +346,7 @@ def _build_response(conn) -> SettingsResponse:
             allowed_roots = []
 
     return SettingsResponse(
-        **simples,
+        **plain,
         other_trackers=other_trackers,
         upload_tags=_read_upload_tags(conn),
         upload_tags_personal_release=personal_release_groups(conn),
@@ -402,12 +402,12 @@ def update_settings(
             errors.append(i18n.t("provider_priority_order contiene duplicados"))
 
     # Los valores que admite cada ajuste del registro (opciones, mínimo).
-    for campo, ajuste in AJUSTES.items():
-        if ajuste.tipo == SECRET:
+    for field, setting in AJUSTES.items():
+        if setting.tipo == SECRET:
             continue
-        valor = getattr(body, campo)
-        if valor is not None:
-            error = error_de(ajuste, valor)
+        setting_value = getattr(body, field)
+        if setting_value is not None:
+            error = error_de(setting, setting_value)
             if error:
                 errors.append(error)
 
@@ -418,10 +418,10 @@ def update_settings(
         if error:
             errors.append(error)
 
-    sin_marcas = set(body.marcas_por_tracker or ()) - (set(TRACKERS) - {EMU.id})
-    if sin_marcas:
+    without_tags = set(body.marcas_por_tracker or ()) - (set(TRACKERS) - {EMU.id})
+    if without_tags:
         errors.append(i18n.t("marcas_por_tracker: trackers desconocidos: {trackers}",
-                             trackers=", ".join(sorted(sin_marcas))))
+                             trackers=", ".join(sorted(without_tags))))
 
     # TMDb y eMuwarez son integraciones obligatorias: si se manda el campo,
     # no puede quedar vacío (borrar la key sin poner una nueva no está permitido).
@@ -431,14 +431,14 @@ def update_settings(
     if body.emu_api_key is not None and not body.emu_api_key.strip():
         errors.append(i18n.t("La API key de eMuwarez es obligatoria: no se puede guardar vacía"))
 
-    sin_clave = set(body.tracker_api_keys or ()) - (set(TRACKERS) - {EMU.id})
-    if sin_clave:
+    without_key = set(body.tracker_api_keys or ()) - (set(TRACKERS) - {EMU.id})
+    if without_key:
         errors.append(i18n.t("tracker_api_keys: trackers desconocidos: {trackers}",
-                             trackers=", ".join(sorted(sin_clave))))
+                             trackers=", ".join(sorted(without_key))))
 
-    desconocidos = [n for n in body.clear or [] if _ajuste_a_borrar(n) is None]
-    if desconocidos:
-        errors.append(i18n.t("No se puede quitar: {nombres}", nombres=", ".join(desconocidos)))
+    unknown = [n for n in body.clear or [] if _setting_to_clear(n) is None]
+    if unknown:
+        errors.append(i18n.t("No se puede quitar: {nombres}", nombres=", ".join(unknown)))
 
     if errors:
         raise HTTPException(
@@ -472,16 +472,16 @@ def update_settings(
             )
 
         # Antes que las escrituras: si llega a la vez un valor nuevo, gana ese.
-        for nombre in body.clear or []:
-            set_setting(conn, _ajuste_a_borrar(nombre), "")
+        for name in body.clear or []:
+            set_setting(conn, _setting_to_clear(name), "")
 
         # Los del registro, ya validados. Un secreto vacío deja el que haya
         # (quitarlo es `clear`); los de TMDb y eMuwarez ni llegan aquí vacíos.
-        for campo, ajuste in AJUSTES.items():
-            valor = (body.tracker_api_keys or {}).get(ajuste.tracker) if ajuste.tracker else getattr(body, campo)
-            if valor is None or (ajuste.tipo == SECRET and not valor.strip()):
+        for field, setting in AJUSTES.items():
+            setting_value = (body.tracker_api_keys or {}).get(setting.tracker) if setting.tracker else getattr(body, field)
+            if setting_value is None or (setting.tipo == SECRET and not setting_value.strip()):
                 continue
-            escribir_ajuste(conn, campo, valor)
+            escribir_ajuste(conn, field, setting_value)
 
         # Después de escribir el proxy de qui: si llegan los dos, gana quitarlo.
         if body.qbit_qui_proxy_clear:
@@ -504,8 +504,8 @@ def update_settings(
             save_groups(conn, personal_release=body.upload_tags_personal_release,
                         anon_groups=body.upload_tags_anonimos)
 
-        for tracker, marcas in (body.marcas_por_tracker or {}).items():
-            save_own_tags(conn, tracker, marcas and marcas.model_dump())
+        for tracker, tracker_tags in (body.marcas_por_tracker or {}).items():
+            save_own_tags(conn, tracker, tracker_tags and tracker_tags.model_dump())
 
         if body.provider_priority_order is not None:
             codes = [c.strip() for c in body.provider_priority_order]

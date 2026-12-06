@@ -45,12 +45,12 @@ def login(body: LoginRequest, request: Request) -> LoginResponse:
         AuthError, authenticate, create_session, registrar_acierto, registrar_fallo, segundos_de_bloqueo,
     )
     ip = request.client.host if request.client else None
-    espera = segundos_de_bloqueo(ip, body.username)
-    if espera:
+    wait = segundos_de_bloqueo(ip, body.username)
+    if wait:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=t("Demasiados intentos fallidos. Prueba de nuevo en {min} min.", min=math.ceil(espera / 60)),
-            headers={"Retry-After": str(espera)},
+            detail=t("Demasiados intentos fallidos. Prueba de nuevo en {min} min.", min=math.ceil(wait / 60)),
+            headers={"Retry-After": str(wait)},
         )
     with _base() as conn:
         try:

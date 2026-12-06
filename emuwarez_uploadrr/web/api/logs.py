@@ -33,31 +33,31 @@ def logs(
         items = get_recent_logs(limit=limit, level=level, search=search)
         return JSONResponse({"items": items, "count": len(items)})
     items = get_recent_logs(limit=limit + 1, level=level, search=search, since=since)
-    truncado = len(items) > limit
+    truncated = len(items) > limit
     items = items[:limit]
-    return JSONResponse({"items": items, "count": len(items), "truncated": truncado})
+    return JSONResponse({"items": items, "count": len(items), "truncated": truncated})
 
 
-class NivelDebug(BaseModel):
+class DebugLevel(BaseModel):
     debug: bool
 
 
-def _estado_debug() -> dict:
+def _debug_state() -> dict:
     from datetime import datetime, timezone
     from ..logging_setup import debug_hasta
-    hasta = debug_hasta()
-    return {"debug_hasta": datetime.fromtimestamp(hasta, timezone.utc).isoformat() if hasta else None}
+    until = debug_hasta()
+    return {"debug_hasta": datetime.fromtimestamp(until, timezone.utc).isoformat() if until else None}
 
 
 @router.get("/logs/nivel")
-def nivel(current_user: dict = Depends(require_auth)) -> dict:
+def get_debug_level(current_user: dict = Depends(require_auth)) -> dict:
     """Si el registro está en DEBUG y hasta cuándo (UTC); null es INFO, el de siempre."""
-    return _estado_debug()
+    return _debug_state()
 
 
 @router.put("/logs/nivel")
-def cambiar_nivel(body: NivelDebug, current_user: dict = Depends(require_auth)) -> dict:
+def set_debug_level(body: DebugLevel, current_user: dict = Depends(require_auth)) -> dict:
     """`debug: true` pone el registro en DEBUG una hora (las peticiones GET incluidas); `false` vuelve a INFO ya."""
     from ..logging_setup import poner_debug
     poner_debug(body.debug)
-    return _estado_debug()
+    return _debug_state()

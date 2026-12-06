@@ -102,7 +102,7 @@ def mark_one_read(
         return {"ok": True, "unread_count": nc.unread_count(conn)}
 
 
-class SubidaPreparada(BaseModel):
+class UploadPrepared(BaseModel):
     item_id: int = Field(ge=1)
     titulo: str = Field(min_length=1, max_length=300)
     total: int = Field(ge=1)
@@ -112,8 +112,8 @@ class SubidaPreparada(BaseModel):
 
 
 @router.post("/subida-preparada")
-def subida_preparada(
-    body: SubidaPreparada,
+def upload_prepared(
+    body: UploadPrepared,
     current_user: dict = Depends(require_auth),
     conn: sqlite3.Connection = Depends(get_db),
 ) -> dict:
@@ -122,9 +122,9 @@ def subida_preparada(
 
     if body.bloqueadas > body.total:
         raise HTTPException(status_code=422, detail=t("No puede haber más bloqueadas que elementos."))
-    aviso = nc.avisar_subida_preparada(
+    notice = nc.avisar_subida_preparada(
         conn, body.item_id, body.titulo, body.total, body.bloqueadas, incompleta=body.incompleta)
-    return {"ok": True, "id": aviso}
+    return {"ok": True, "id": notice}
 
 
 @router.post("/read-all")

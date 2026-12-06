@@ -38,20 +38,20 @@ router = APIRouter(prefix="/eventos", tags=["eventos"])
 # limpia el suscriptor) y evitar que un proxy o el navegador corten un flujo
 # que lleva mucho callado. Es un comentario SSE (empieza por ':'), el cliente
 # lo ignora solo.
-_LATIDO_S = 20.0
+_HEARTBEAT_S = 20.0
 
 
-def _formatear(aviso: dict) -> str:
+def _format(notice: dict) -> str:
     """Un aviso en el formato de SSE: una línea 'data:' y una en blanco."""
-    return f"data: {json.dumps(aviso, ensure_ascii=False)}\n\n"
+    return f"data: {json.dumps(notice, ensure_ascii=False)}\n\n"
 
 
 @router.get("")
-async def eventos(request: Request, _: dict = Depends(require_auth)) -> StreamingResponse:
+async def event_stream(request: Request, _: dict = Depends(require_auth)) -> StreamingResponse:
     """Deja la conexión abierta y va mandando los avisos según ocurren."""
 
-    async def flujo() -> AsyncIterator[str]:
-        sus = bus.subscribe()
+    async def stream() -> AsyncIterator[str]:
+        subscriber = bus.subscribe()
         try:
             # Un primer latido inmediato: hasta que no llega algo, `fetch` no
             # resuelve, y el cliente no sabría si el canal está vivo o colgado.
@@ -63,11 +63,11 @@ async def eventos(request: Request, _: dict = Depends(require_auth)) -> Streamin
                 if await request.is_disconnected():
                     break
                 try:
-                    aviso = await asyncio.wait_for(sus.queue.get(), timeout=_LATIDO_S)
+                    notice = await asyncio.wait_for(subscriber.queue.get(), timeout=_HEARTBEAT_S)
                 except asyncio.TimeoutError:
                     yield ": latido\n\n"
                     continue
-                yield _formatear(aviso)
+                yield _format(notice)
         except asyncio.CancelledError:
             raise
         except Exception:
@@ -75,10 +75,10 @@ async def eventos(request: Request, _: dict = Depends(require_auth)) -> Streamin
             # traza cada vez; y desde luego no puede tumbar nada más.
             logger.debug("se cortó un cliente de /api/eventos", exc_info=True)
         finally:
-            bus.unsubscribe(sus)
+            bus.unsubscribe(subscriber)
 
     return StreamingResponse(
-        flujo(),
+        stream(),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",

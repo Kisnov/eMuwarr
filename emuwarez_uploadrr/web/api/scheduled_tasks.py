@@ -37,7 +37,7 @@ def _get_conn():
     return conn
 
 
-def _to_response(task: dict, opciones: list[dict]) -> ScheduledTaskResponse:
+def _to_response(task: dict, options: list[dict]) -> ScheduledTaskResponse:
     from emuwarez_uploadrr.services.scheduler import nombre_zona_horaria
     return ScheduledTaskResponse(
         task_key=task["task_key"],
@@ -53,7 +53,7 @@ def _to_response(task: dict, opciones: list[dict]) -> ScheduledTaskResponse:
         last_status=task.get("last_status"),
         last_summary=task.get("last_summary"),
         next_run_at=task.get("next_run_at"),
-        opciones=opciones,
+        opciones=options,
     )
 
 
@@ -88,10 +88,10 @@ def update_scheduled_task_options(
     from emuwarez_uploadrr.services.scheduler import UnknownTask, get_scheduled_task, set_task_options
     with _get_conn() as conn:
         try:
-            opciones = set_task_options(conn, task_key, body.valores)
+            options = set_task_options(conn, task_key, body.valores)
         except ValueError as exc:
             raise HTTPException(status_code=404 if isinstance(exc, UnknownTask) else 422, detail=texto_de_error(exc))
-        return _to_response(get_scheduled_task(conn, task_key), opciones)
+        return _to_response(get_scheduled_task(conn, task_key), options)
 
 
 @router.post("/{task_key}/run", response_model=RunScheduledTaskResponse)
@@ -118,7 +118,7 @@ def get_scheduled_task_logs(
     from emuwarez_uploadrr.services.scheduler import historial_de_tarea
     with _get_conn() as conn:
         try:
-            historial = historial_de_tarea(conn, task_key, limit=limit)
+            history = historial_de_tarea(conn, task_key, limit=limit)
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=texto_de_error(exc)) from None
-    return TaskRunLogsResponse(task_key=task_key, **historial)
+    return TaskRunLogsResponse(task_key=task_key, **history)
