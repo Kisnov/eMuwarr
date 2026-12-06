@@ -1479,7 +1479,7 @@ class TrackerParaSubir(BaseModel):
 
 
 class ReglasDeTracker(BaseModel):
-    """Lo que dicen las normas de idioma de un tracker de un elemento (services/tracker_rules.reglas_para_subir)."""
+    """Lo que dicen las normas de idioma de un tracker de un elemento (services/tracker_rules.rules_for_upload)."""
     tracker: str
     permitido: bool
     motivo: str
@@ -1498,7 +1498,7 @@ class ElegibilidadCapitulo(BaseModel):
 
 class ElegibilidadSubida(BaseModel):
     """Qué trackers con clave admiten un elemento y, de una temporada, cada capítulo
-    (services/tracker_rules.py::elegibilidad)."""
+    (services/tracker_rules.py::eligibility)."""
     trackers: list[ElegibilidadTracker]
     capitulos: list[ElegibilidadCapitulo] = []
 

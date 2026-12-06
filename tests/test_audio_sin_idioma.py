@@ -9,7 +9,7 @@ import pytest
 from emuwarez_uploadrr.services import emu_format, mkv_remux
 from emuwarez_uploadrr.services import media_info_service as svc
 from emuwarez_uploadrr.services import upload_checks as uc
-from emuwarez_uploadrr.services.tracker_rules import con_idiomas_elegidos, reglas_de
+from emuwarez_uploadrr.services.tracker_rules import with_chosen_languages, rules_for
 
 
 def _mkv(*audio: dict) -> dict:
@@ -61,17 +61,17 @@ def test_lo_etiquetado_no_es_audio_sin_idioma(valor):
 
 @pytest.mark.parametrize("tracker", ["emu", "nobs", "mnv"])
 def test_sin_dialogo_pasa_en_todos_los_trackers(tracker):
-    r = reglas_de(tracker, {"audio_languages": "ZXX", "subtitle_languages": None})
+    r = rules_for(tracker, {"audio_languages": "ZXX", "subtitle_languages": None})
     assert r.permitido and r.variante is None
 
 
 def test_sin_dialogo_anime_va_a_anime():
-    assert reglas_de("nobs", {"audio_languages": "zxx", "subtitle_languages": None}, anime=True).variante == "anime"
+    assert rules_for("nobs", {"audio_languages": "zxx", "subtitle_languages": None}, anime=True).variante == "anime"
 
 
 def test_con_otro_idioma_zxx_no_cuenta():
     # Música sin diálogo más un comentario en inglés: se mira el inglés, que no es castellano.
-    assert not reglas_de("emu", {"audio_languages": "ZXX / ENG", "subtitle_languages": None}).permitido
+    assert not rules_for("emu", {"audio_languages": "ZXX / ENG", "subtitle_languages": None}).permitido
 
 
 def test_sin_dialogo_cuenta_como_doblada_en_la_biblioteca():
@@ -99,7 +99,7 @@ def test_con_idiomas_elegidos_lee_el_fichero_de_ver_pistas(tmp_path, monkeypatch
     preparado = tmp_path / "Peli.mkv"
     preparado.write_bytes(b"x")
     item = {"path": "/biblioteca/ya/no/esta.mkv", "prepared_path": str(preparado), "audio_languages": "UND"}
-    assert con_idiomas_elegidos(item, idiomas={"1": "spa"})["audio_languages"] == "ESP"
+    assert with_chosen_languages(item, languages={"1": "spa"})["audio_languages"] == "ESP"
     assert leidas == [str(preparado)]
 
 
@@ -111,11 +111,11 @@ def test_con_idiomas_elegidos_cambia_el_audio_que_miran_las_normas(pistas):
     pistas({"language": "und"})
     item = {"path": "/m/a.mkv", "audio_languages": "UND", "subtitle_languages": "es-419"}
     # Sin elegir nada, lo de la biblioteca: sin castellano.
-    assert con_idiomas_elegidos(item) is item
-    assert not reglas_de("emu", item).permitido
-    elegido = con_idiomas_elegidos(item, overrides={1: {"language": "spa"}})
+    assert with_chosen_languages(item) is item
+    assert not rules_for("emu", item).permitido
+    elegido = with_chosen_languages(item, overrides={1: {"language": "spa"}})
     assert elegido["audio_languages"] == "ESP"
-    assert reglas_de("emu", elegido).permitido
+    assert rules_for("emu", elegido).permitido
 
 
 # --- Comprobaciones del asistente ------------------------------------------------------------------------------
@@ -228,8 +228,8 @@ def test_un_pack_en_mp4_avisa_sin_bloquear(tmp_path, monkeypatch):
 
 
 def emu_format_aviso(ruta):
-    from emuwarez_uploadrr.services.tracker_rules import aviso_no_mkv
-    return aviso_no_mkv(ruta)
+    from emuwarez_uploadrr.services.tracker_rules import non_mkv_notice
+    return non_mkv_notice(ruta)
 
 
 def test_un_pack_custom_con_un_capitulo_sin_dialogo_no_lleva_zxx(monkeypatch):

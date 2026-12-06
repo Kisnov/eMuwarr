@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from emuwarez_uploadrr.services import upload_checks as uc
-from emuwarez_uploadrr.services.tracker_rules import VARIANTES, Reglas, es_anime, reglas_de
+from emuwarez_uploadrr.services.tracker_rules import VARIANTS, Rules, is_anime, rules_for
 from emuwarez_uploadrr.services.uploadrr_contract import argv_variante, build_uploadrr_emu_command
 
 TABLAS = Path(__file__).resolve().parents[1] / "uploadrr" / "data" / "trackers"
@@ -44,21 +44,21 @@ MATRIZ = [
     ("cat / jpn", "spa", True, "anime"),     # VOSE: como cualquier anime
     ("spa / cat", None, True, "anime"),
 ])
-def test_en_milnueve_el_catalan_no_cuenta_para_una_pelicula(audio, subs, anime, variante):
+def test_in_milnueve_catalan_does_not_count_for_a_movie(audio, subs, anime, variante):
     """«Anime en Catalan» es una categoría de series: una película enviada allí la rechaza el tracker."""
-    reglas = reglas_de("mnv", {**_item(audio, subs), "item_type": "movie"}, anime=anime)
+    reglas = rules_for("mnv", {**_item(audio, subs), "item_type": "movie"}, anime=anime)
     if variante is None:
         assert reglas.permitido is False and "películas solo en catalán" in reglas.motivo
     else:
         assert reglas.permitido is True and reglas.variante == variante
     # Una temporada con el mismo audio sigue como antes.
-    assert reglas_de("mnv", {**_item("cat / jpn"), "item_type": "season"}, anime=True).variante == "anime_catalan"
+    assert rules_for("mnv", {**_item("cat / jpn"), "item_type": "season"}, anime=True).variante == "anime_catalan"
 
 
 @pytest.mark.parametrize("audio, subs, anime, esperado", MATRIZ)
 @pytest.mark.parametrize("tracker", ["emu", "nobs", "mnv"])
-def test_matriz_de_idiomas_por_tracker(tracker, audio, subs, anime, esperado):
-    reglas = reglas_de(tracker, _item(audio, subs), anime=anime)
+def test_language_matrix_per_tracker(tracker, audio, subs, anime, esperado):
+    reglas = rules_for(tracker, _item(audio, subs), anime=anime)
     if esperado[tracker] is None:
         assert reglas.permitido is False and reglas.variante is None
     else:
@@ -83,38 +83,38 @@ def _id_categoria(tracker: str, categoria: str, variante: str | None) -> int:
     ("MNV", "cat", False, 1, 2),
     ("EMU", "spa / jpn", True, 1, 2),
 ])
-def test_la_variante_da_la_categoria_de_cada_tracker(tracker, audio, anime, pelicula, serie):
-    variante = reglas_de(tracker.lower(), _item(audio), anime=anime).variante
+def test_variant_gives_each_trackers_category(tracker, audio, anime, pelicula, serie):
+    variante = rules_for(tracker.lower(), _item(audio), anime=anime).variante
     assert (_id_categoria(tracker, "movie", variante), _id_categoria(tracker, "tv", variante)) == (pelicula, serie)
 
 
-def test_emu_nunca_lleva_variante_y_dice_lo_de_siempre():
-    assert reglas_de("emu", _item("spa"), anime=True) == Reglas(
+def test_emu_never_has_variant_and_says_the_usual():
+    assert rules_for("emu", _item("spa"), anime=True) == Rules(
         True, "Audio en castellano. No son obligatorios subtítulos en castellano.", None)
-    assert reglas_de("emu", _item("eng", "spa")).motivo == "Sin audio en castellano (eng), pero subtítulos en castellano."
-    assert reglas_de("emu", _item("eng", "eng")).motivo == "Ni el audio (eng) ni los subtítulos (eng) están en castellano."
+    assert rules_for("emu", _item("eng", "spa")).motivo == "Sin audio en castellano (eng), pero subtítulos en castellano."
+    assert rules_for("emu", _item("eng", "eng")).motivo == "Ni el audio (eng) ni los subtítulos (eng) están en castellano."
 
 
-def test_el_bloqueo_dice_el_tracker_y_lo_que_hay():
-    motivo = reglas_de("nobs", _item("cat / eng", "eng")).motivo
+def test_block_names_the_tracker_and_what_there_is():
+    motivo = rules_for("nobs", _item("cat / eng", "eng")).motivo
     assert motivo.startswith("N.O.B.S no lo admite") and "cat, eng" in motivo and "ni latino" in motivo
-    assert "catalán" in reglas_de("mnv", _item("eng")).motivo
+    assert "catalán" in rules_for("mnv", _item("eng")).motivo
 
 
-def test_tracker_desconocido_es_un_error():
+def test_unknown_tracker_is_an_error():
     with pytest.raises(ValueError):
-        reglas_de("xyz", _item("spa"))
+        rules_for("xyz", _item("spa"))
 
 
-def test_las_variantes_estan_en_alguna_tabla():
+def test_variants_are_in_some_table():
     tokens = {t for tr in ("NOBS", "MNV")
               for e in json.loads((TABLAS / f"{tr}.json").read_text(encoding="utf-8"))["categories"] for t in e["tokens"]}
-    assert all(f"movie_{v}" in tokens and f"tv_{v}" in tokens for v in VARIANTES)
+    assert all(f"movie_{v}" in tokens and f"tv_{v}" in tokens for v in VARIANTS)
 
 
 # --variante en el argv: solo cuando no es la categoría normal
 
-def test_el_argv_lleva_variante_solo_si_la_hay():
+def test_argv_has_variant_only_if_there_is_one():
     base = dict(python_path="py", uploadrr_script_path="upload.py", prepared_path="/data/x.mkv",
                 torrent_name="X", category="movie")
     assert "--variante" not in build_uploadrr_emu_command(**base)
@@ -140,13 +140,13 @@ def _instancia(conn, nombre, anime):
     return conn.execute("SELECT id FROM instances WHERE name = ?", (nombre,)).fetchone()[0]
 
 
-def test_es_anime_por_la_instancia_o_por_mal_id(db_conn):
+def test_is_anime_by_instance_or_mal_id(db_conn):
     anime = _instancia(db_conn, "Anime", True)
     normal = _instancia(db_conn, "Series", False)
-    assert es_anime(db_conn, {"instance_id": anime}) is True
-    assert es_anime(db_conn, {"instance_id": normal}) is False
-    assert es_anime(db_conn, {"instance_id": normal, "mal_id": "5114"}) is True
-    assert es_anime(db_conn, {"instance_id": None}) is False
+    assert is_anime(db_conn, {"instance_id": anime}) is True
+    assert is_anime(db_conn, {"instance_id": normal}) is False
+    assert is_anime(db_conn, {"instance_id": normal, "mal_id": "5114"}) is True
+    assert is_anime(db_conn, {"instance_id": None}) is False
 
 
 # La comprobación «spanish» de la subida sigue las normas del tracker
@@ -172,35 +172,35 @@ def _comprobacion(conn, iid, **kw):
     return next(c for c in uc.run_upload_checks(conn, iid, scope="content", **kw)["checks"] if c["id"] == "spanish")
 
 
-def test_una_copia_sd_se_admite_en_los_trackers_sin_ese_tipo(db_conn, tmp_path):
+def test_sd_copy_is_accepted_in_trackers_without_that_type(db_conn, tmp_path):
     """N.O.B.S y Milnueve no tienen «SD», pero un DVDRip va allí como «Encode»: no es motivo para no subirlo."""
-    from emuwarez_uploadrr.services.tracker_rules import reglas_para_subir
+    from emuwarez_uploadrr.services.tracker_rules import rules_for_upload
     iid = _pelicula(db_conn, str(tmp_path / "peli.mkv"), "spa")
     db_conn.execute("UPDATE library_items SET source = 'SD' WHERE id = ?", (iid,))
     item = dict(db_conn.execute("SELECT * FROM library_items WHERE id = ?", (iid,)).fetchone())
     for tracker in ("emu", "nobs", "mnv"):
-        assert reglas_para_subir(db_conn, item, tracker).permitido, tracker
+        assert rules_for_upload(db_conn, item, tracker).permitido, tracker
 
 
-def test_un_tracker_sin_el_tipo_de_la_copia_ni_otro_que_lo_sustituya_no_la_admite(db_conn, tmp_path, monkeypatch):
+def test_tracker_without_copy_type_or_substitute_does_not_accept_it(db_conn, tmp_path, monkeypatch):
     """Va con sus normas: es lo que miran el asistente, los lotes, «Subir también» y la cola antes de crear la subida."""
     from emuwarez_uploadrr.integrations import emu
-    from emuwarez_uploadrr.services.tracker_rules import reglas_para_subir
+    from emuwarez_uploadrr.services.tracker_rules import rules_for_upload
     iid = _pelicula(db_conn, str(tmp_path / "peli.mkv"), "spa")
     db_conn.execute("UPDATE library_items SET source = 'HDTV' WHERE id = ?", (iid,))
     item = dict(db_conn.execute("SELECT * FROM library_items WHERE id = ?", (iid,)).fetchone())
     monkeypatch.setattr(emu, "tiene_tipo", lambda tracker, tipo: tracker == "EMU" or tipo != "hdtv")
-    assert reglas_para_subir(db_conn, item, "emu").permitido
+    assert rules_for_upload(db_conn, item, "emu").permitido
     for tracker, nombre in (("nobs", "N.O.B.S"), ("mnv", "Milnueve")):
-        assert reglas_para_subir(db_conn, item, tracker) == Reglas(
+        assert rules_for_upload(db_conn, item, tracker) == Rules(
             False, f"{nombre} no tiene el tipo «HDTV»: esta copia no se puede subir ahí", None)
     # Con otro Source en su propuesta de nomenclatura, sí.
     db_conn.execute("INSERT INTO nomenclature_proposals (library_item_id, status, source) VALUES (?, 'draft', 'WEB-DL')",
                     (iid,))
-    assert reglas_para_subir(db_conn, item, "nobs").permitido
+    assert rules_for_upload(db_conn, item, "nobs").permitido
 
 
-def test_la_comprobacion_de_idiomas_es_la_del_tracker(db_conn, tmp_path):
+def test_language_check_is_the_trackers_own(db_conn, tmp_path):
     f = tmp_path / "peli.mkv"
     f.write_bytes(b"x")
     iid = _pelicula(db_conn, str(f), "cat")

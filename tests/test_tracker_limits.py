@@ -1,5 +1,5 @@
 """What a tracker refuses besides the language (`Tracker.banned_groups`, `movies_only`, `min_resolution`), checked by
-tracker_rules.reglas_para_subir before its language rules."""
+tracker_rules.rules_for_upload before its language rules."""
 from __future__ import annotations
 
 import dataclasses
@@ -8,7 +8,7 @@ import pytest
 
 from emuwarez_uploadrr.database import connect, init_db
 from emuwarez_uploadrr.services import trackers
-from emuwarez_uploadrr.services.tracker_rules import reglas_para_subir
+from emuwarez_uploadrr.services.tracker_rules import rules_for_upload
 
 STRICT = dataclasses.replace(trackers.NOBS, id="strict", nombre="Estricto", prefijo_ajustes="strict",
                              banned_groups=("YIFY", "RARBG"), movies_only=True, min_resolution=1080)
@@ -27,7 +27,7 @@ def _movie(**extra):
 
 
 def test_a_film_that_meets_everything_passes(conn):
-    assert reglas_para_subir(conn, _movie(release_group="FLUX"), "strict").permitido
+    assert rules_for_upload(conn, _movie(release_group="FLUX"), "strict").permitido
 
 
 @pytest.mark.parametrize("item, motivo", [
@@ -37,16 +37,16 @@ def test_a_film_that_meets_everything_passes(conn):
     ({**_movie(), "item_type": "season"}, "Estricto solo admite películas."),
 ])
 def test_refused(conn, item, motivo):
-    assert reglas_para_subir(conn, item, "strict") == (False, motivo, None)
+    assert rules_for_upload(conn, item, "strict") == (False, motivo, None)
 
 
 @pytest.mark.parametrize("resolution", ["1080i", "2160p", None, "Unknown"])
 def test_a_high_or_unknown_resolution_is_no_reason(conn, resolution):
-    assert reglas_para_subir(conn, _movie(resolution=resolution), "strict").permitido
+    assert rules_for_upload(conn, _movie(resolution=resolution), "strict").permitido
 
 
 def test_the_other_trackers_refuse_none_of_it(conn):
-    assert reglas_para_subir(conn, _movie(release_group="YIFY", resolution="480p"), "nobs").permitido
+    assert rules_for_upload(conn, _movie(release_group="YIFY", resolution="480p"), "nobs").permitido
 
 
 def test_a_pack_is_refused_for_an_episode_the_tracker_refuses(conn, monkeypatch):
@@ -56,13 +56,13 @@ def test_a_pack_is_refused_for_an_episode_the_tracker_refuses(conn, monkeypatch)
     episodios = [{"episode_number": n, "local_status": "Disponible", "release_group": grupo, "resolution": res}
                  for n, grupo, res in ((1, "FLUX", "1080p"), (2, "RARBG", "1080p"), (3, "FLUX", "720p"))]
     monkeypatch.setattr(season_pack, "_get_season_episodes", lambda *_a, **_k: episodios)
-    reglas = reglas_para_subir(conn, {"id": 1, "item_type": "season"}, "loose")
+    reglas = rules_for_upload(conn, {"id": 1, "item_type": "season"}, "loose")
     assert reglas == (False, "Capítulo 2: Estricto no admite releases del grupo RARBG. Capítulo 3: Estricto solo "
                              "admite 1080p o más, y esta copia es 720p.", None)
     # The tag chosen for the pack (season_overrides), whichever group its episodes have.
-    reglas = reglas_para_subir(conn, {"id": 1, "item_type": "season"}, "loose", tag="FLUX")
+    reglas = rules_for_upload(conn, {"id": 1, "item_type": "season"}, "loose", tag="FLUX")
     assert reglas == (False, "Capítulo 3: Estricto solo admite 1080p o más, y esta copia es 720p.", None)
-    reglas = reglas_para_subir(conn, {"id": 1, "item_type": "season"}, "loose", tag="RARBG")
+    reglas = rules_for_upload(conn, {"id": 1, "item_type": "season"}, "loose", tag="RARBG")
     assert reglas == (False, "Capítulos 1-3: Estricto no admite releases del grupo RARBG.", None)
 
 
@@ -89,7 +89,7 @@ def test_the_group_is_the_one_the_upload_goes_out_with(conn, monkeypatch, tag, p
     """The wizard may change the tag: the proposal's counts; without a proposal tag, the file's group."""
     from emuwarez_uploadrr.services import nomenclature
     monkeypatch.setattr(nomenclature, "get_latest_nomenclature_proposal", lambda *_a, **_k: {"release_tag": tag})
-    reglas = reglas_para_subir(conn, _movie(id=7, release_group="RARBG"), "strict")
+    reglas = rules_for_upload(conn, _movie(id=7, release_group="RARBG"), "strict")
     assert reglas.permitido is permitido
 
 
@@ -100,7 +100,7 @@ def test_the_group_is_the_proposal_the_job_applies(conn, monkeypatch, reciente, 
     """A retry's pinned proposal, not the latest; a batch's pending tag over both."""
     from emuwarez_uploadrr.services import nomenclature
     monkeypatch.setattr(nomenclature, "get_latest_nomenclature_proposal", lambda *_a, **_k: {"release_tag": reciente})
-    reglas = reglas_para_subir(conn, _movie(id=7), "strict", propuesta=fijada, tag=pendiente)
+    reglas = rules_for_upload(conn, _movie(id=7), "strict", proposal=fijada, tag=pendiente)
     assert reglas.permitido is permitido
 
 
@@ -111,7 +111,7 @@ def test_the_resolution_is_the_one_read_from_the_file(conn, monkeypatch, en_bibl
     from emuwarez_uploadrr.services import nomenclature
     monkeypatch.setattr(nomenclature, "get_latest_nomenclature_proposal",
                         lambda *_a, **_k: {"release_tag": None, "resolution": en_el_fichero})
-    reglas = reglas_para_subir(conn, _movie(id=7, resolution=en_biblioteca), "strict")
+    reglas = rules_for_upload(conn, _movie(id=7, resolution=en_biblioteca), "strict")
     assert reglas.permitido is permitido
 
 
@@ -128,7 +128,7 @@ def test_a_pack_is_queued_by_each_episodes_file_resolution(conn, monkeypatch, en
     monkeypatch.setattr(season_pack, "reglas_del_pack", lambda *_a, **_k: (True, "ok", None))
     monkeypatch.setattr(nomenclature, "get_latest_nomenclature_proposal", lambda item_id, **_k: (
         {"resolution": en_el_fichero} if item_id == 2 else None))
-    reglas = reglas_para_subir(conn, {"id": 9, "item_type": "season", "resolution": en_biblioteca}, "loose")
+    reglas = rules_for_upload(conn, {"id": 9, "item_type": "season", "resolution": en_biblioteca}, "loose")
     assert reglas[0] is permitido
 
 

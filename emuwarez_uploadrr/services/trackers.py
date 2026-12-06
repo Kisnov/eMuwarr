@@ -21,7 +21,7 @@ class Tracker:
     prefijo_ajustes: str  # espacio de nombres de sus ajustes: `emu` → emu.api_key, emu.username…
     uploadrr: str         # su nombre en Uploadrr: `-tk`, TRACKERS.<uploadrr> y src/trackers/<uploadrr>.py
     hosts_imagen: tuple[str, ...] = ()  # los `allowed_imghosts` de su clase en Uploadrr; vacío: cualquiera
-    # What it refuses besides the language (tracker_rules.reglas_para_subir): release groups, series, low resolutions.
+    # What it refuses besides the language (tracker_rules.rules_for_upload): release groups, series, low resolutions.
     banned_groups: tuple[str, ...] = ()
     movies_only: bool = False
     min_resolution: int = 0  # lowest video height it takes (1080 → 1080p/1080i and up); 0: any

@@ -67,18 +67,18 @@ def test_the_format_reasons_in_english():
 
 
 def test_the_tracker_rules_in_english():
-    from emuwarez_uploadrr.services.tracker_rules import copia_no_subible, motivo_audio_sin_idioma, reglas_de
-    emu = reglas_de("emu", {"audio_languages": "eng/fre", "subtitle_languages": "eng"})
+    from emuwarez_uploadrr.services.tracker_rules import unuploadable_copy, untagged_audio_reason, rules_for
+    emu = rules_for("emu", {"audio_languages": "eng/fre", "subtitle_languages": "eng"})
     assert (emu.permitido, emu.motivo) == (
         False, "Neither the audio (eng, fre) nor the subtitles (eng) are in Castilian Spanish.")
-    assert reglas_de("emu", {"audio_languages": "spa"}).motivo == (
+    assert rules_for("emu", {"audio_languages": "spa"}).motivo == (
         "Castilian Spanish audio. Castilian Spanish subtitles are not required.")
-    assert motivo_audio_sin_idioma([2]) == (
+    assert untagged_audio_reason([2]) == (
         "Audio track 2 has no language (und): the data is missing, set it in the upload wizard (“View tracks”; for a "
         "pack, next to the Audio field), or “No dialogue (zxx)” if it really has no dialogue.")
-    assert copia_no_subible("HDCAM-1080p", "/data/Film (2024).mkv")[0] == (
+    assert unuploadable_copy("HDCAM-1080p", "/data/Film (2024).mkv")[0] == (
         "Radarr/Sonarr have it as a cinema recording (CAM) (“HDCAM”): no tracker accepts that type of copy.")
-    assert copia_no_subible("WEBDL-1080p", "/data/Film.2024.1080p.UPSCALED.mkv")[1] == (
+    assert unuploadable_copy("WEBDL-1080p", "/data/Film.2024.1080p.UPSCALED.mkv")[1] == (
         "The file name says “UPSCALED”: if it is an upscale, no tracker accepts upscales.")
 
 

@@ -988,9 +988,9 @@ def test_run_carries_each_packs_edits_and_summary_tags(db_conn, tmp_path, sin_co
     llamadas, idiomas_mirados = [], []
     monkeypatch.setattr(upload_queue, "queue_upload_for_item",
                         lambda item_id, **kw: llamadas.append((item_id, kw)) or {"status": "queued", "job": {"id": 1}})
-    reglas = tracker_rules.reglas_para_subir
-    monkeypatch.setattr(tracker_rules, "reglas_para_subir",
-                        lambda conn, item, t, **kw: idiomas_mirados.append(kw.get("idiomas")) or reglas(conn, item, t))
+    reglas = tracker_rules.rules_for_upload
+    monkeypatch.setattr(tracker_rules, "rules_for_upload",
+                        lambda conn, item, t, **kw: idiomas_mirados.append(kw.get("languages")) or reglas(conn, item, t))
     peli = _peli(db_conn, tmp_path)
     temporada = _item(db_conn, "season", "T1", parent_id=_item(db_conn, "series", "S"))
 

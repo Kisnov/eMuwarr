@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from emuwarez_uploadrr.services.tracker_rules import reglas_de
+from emuwarez_uploadrr.services.tracker_rules import rules_for
 from emuwarez_uploadrr.services.trackers import TRACKERS, obtener
 from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_command
 
@@ -21,25 +21,25 @@ def test_ttr_is_registered_without_vose():
 
 
 def test_castilian_audio_is_admitted():
-    reglas = reglas_de("ttr", _item("spa / eng"))
+    reglas = rules_for("ttr", _item("spa / eng"))
     assert reglas.permitido is True and reglas.variante is None
 
 
 def test_latino_audio_is_admitted_without_variant():
-    reglas = reglas_de("ttr", _item("es-419 / eng"))
+    reglas = rules_for("ttr", _item("es-419 / eng"))
     assert reglas.permitido is True and reglas.variante is None
 
 
 def test_english_audio_with_spanish_subtitles_is_refused_but_nobs_takes_it():
-    reglas = reglas_de("ttr", _item("eng", "spa"))
+    reglas = rules_for("ttr", _item("eng", "spa"))
     assert reglas.permitido is False
     assert reglas.motivo == "Torrenteros no lo admite: el audio (eng) no está en castellano ni latino."
     assert "subtítulos" not in reglas.motivo
-    assert reglas_de("nobs", _item("eng", "spa")).permitido is True
+    assert rules_for("nobs", _item("eng", "spa")).permitido is True
 
 
 def test_anime_gets_the_variant_and_the_table_falls_back_to_movies_and_tv():
-    variante = reglas_de("ttr", _item("spa / jpn"), anime=True).variante
+    variante = rules_for("ttr", _item("spa / jpn"), anime=True).variante
     assert variante == "anime"
     tabla = json.loads(TABLA.read_text(encoding="utf-8"))
     ids = {t: e["id"] for e in tabla["categories"] for t in e["tokens"]}

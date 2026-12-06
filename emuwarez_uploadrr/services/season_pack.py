@@ -487,11 +487,11 @@ def _capitulos_con_audio_sin_idioma(episode_entries: list[dict], conn,
 
 def _avisos_no_mkv(episode_entries: list[dict], conn=None) -> list[str]:
     """Los avisos de los capítulos que no son MKV con alguna pista de audio sin idioma: no bloquean, porque la app no
-    puede etiquetarlas (tracker_rules.aviso_no_mkv)."""
-    from .tracker_rules import aviso_no_mkv
+    puede etiquetarlas (tracker_rules.non_mkv_notice)."""
+    from .tracker_rules import non_mkv_notice
     por_aviso: dict[str, list] = {}
     for e in _sin_idioma_en(episode_entries, None, conn):
-        aviso = aviso_no_mkv(e["episode"]["path"])
+        aviso = non_mkv_notice(e["episode"]["path"])
         if aviso:
             por_aviso.setdefault(aviso, []).append(e["episode"].get("episode_number"))
     return [t("Capítulo(s) {n}: {aviso}", n=_numeros(capitulos), aviso=aviso) for aviso, capitulos in por_aviso.items()]
@@ -589,16 +589,16 @@ def _spanish_errors(episode_entries: list[dict], tracker: str = "emu", *, anime:
     that it meets the rule.
 
     `tracker` (services/trackers.py): otro que eMuwarez aplica su regla a cada capítulo
-    (services/tracker_rules.py::reglas_de) y el mensaje es el suyo. eMuwarez, la de siempre."""
+    (services/tracker_rules.py::rules_for) y el mensaje es el suyo. eMuwarez, la de siempre."""
     from .emu_format import has_castellano, solo_sin_dialogo
 
     # Un motivo por línea con sus capítulos: un pack de 28 capítulos iguales no da 28 líneas.
     por_motivo: dict[str, list] = {}
     if tracker != "emu":
-        from .tracker_rules import reglas_de
+        from .tracker_rules import rules_for
         for entry in episode_entries:
             ep = entry["episode"]
-            reglas = reglas_de(tracker, ep, anime=anime)
+            reglas = rules_for(tracker, ep, anime=anime)
             if not reglas.permitido:
                 por_motivo.setdefault(reglas.motivo, []).append(ep.get("episode_number"))
         return [t("Capítulo {n}: {motivo}", n=_numeros(n), motivo=motivo) if len(n) == 1
@@ -633,24 +633,24 @@ def _numeros(capitulos: list) -> str:
 
 def es_anime_el_pack(season: dict, conn) -> bool:
     """Si la temporada es anime: ella misma o su serie (que es la que suele llevar el id de MyAnimeList)."""
-    from .tracker_rules import es_anime
-    if es_anime(conn, season):
+    from .tracker_rules import is_anime
+    if is_anime(conn, season):
         return True
     serie = _get_series_row(season["parent_id"], conn=conn) if season.get("parent_id") else None
-    return bool(serie and es_anime(conn, serie))
+    return bool(serie and is_anime(conn, serie))
 
 
 def _limites_del_tracker(episode_entries: list[dict], tracker: str, tag: str | None) -> list[str]:
-    """What `tracker` refuses in this pack whatever its languages (tracker_rules.motivo_del_tracker): the group (the
-    tag chosen for the pack, else each episode's own, as reglas_para_subir), a series where it only takes films, an
+    """What `tracker` refuses in this pack whatever its languages (tracker_rules.tracker_reason): the group (the
+    tag chosen for the pack, else each episode's own, as rules_for_upload), a series where it only takes films, an
     episode below its minimum resolution (the file's, as its proposal read it). One line per reason."""
-    from .tracker_rules import motivo_del_tracker
+    from .tracker_rules import tracker_reason
     from .trackers import obtener
     destino = obtener(tracker)
     por_motivo: dict[str, list] = {}
     for entry in episode_entries:
         ep = entry["episode"]
-        if motivo := motivo_del_tracker(destino, {
+        if motivo := tracker_reason(destino, {
                 **ep, "item_type": "season", "resolution": entry["proposal"].get("resolution") or ep.get("resolution"),
                 "release_group": tag if tag is not None else ep.get("release_group")}):
             por_motivo.setdefault(motivo, []).append(ep.get("episode_number"))
@@ -662,7 +662,7 @@ def variante_del_pack(episode_entries: list[dict], tracker: str, *, anime: bool 
     todos (un capítulo con castellano basta para que el pack no vaya a Latino). eMuwarez nunca lleva."""
     if tracker == "emu" or not episode_entries:
         return None
-    from .tracker_rules import reglas_de
+    from .tracker_rules import rules_for
 
     def union(campo: str) -> str:
         vistos: list[str] = []
@@ -676,27 +676,27 @@ def variante_del_pack(episode_entries: list[dict], tracker: str, *, anime: bool 
     juntos = {"audio_languages": union("audio_languages"), "subtitle_languages": union("subtitle_languages"),
               # One series, one original language: the English-speaking trackers' rule reads it.
               "original_language": episode_entries[0]["episode"].get("original_language")}
-    return reglas_de(tracker, juntos, anime=anime).variante
+    return rules_for(tracker, juntos, anime=anime).variante
 
 
 def _con_idiomas(episode_entries: list[dict], idiomas_audio: dict | None) -> list[dict]:
     """Los capítulos con el audio que tendrán con los idiomas elegidos por posición: lo que miran las normas."""
-    from .tracker_rules import con_idiomas_elegidos
-    return [{**e, "episode": con_idiomas_elegidos(e["episode"], idiomas=idiomas_audio)} for e in episode_entries]
+    from .tracker_rules import with_chosen_languages
+    return [{**e, "episode": with_chosen_languages(e["episode"], languages=idiomas_audio)} for e in episode_entries]
 
 
 def reglas_del_pack(season: dict, tracker: str, conn, idiomas: dict | None = None):
     """La regla de idioma de `tracker` en cada capítulo disponible de la temporada y la variante del pack, sin construir
-    el plan entero (sin propuestas ni TMDb): lo que se mira al encolar y en el Resumen (tracker_rules.reglas_para_subir).
+    el plan entero (sin propuestas ni TMDb): lo que se mira al encolar y en el Resumen (tracker_rules.rules_for_upload).
     `idiomas`: los elegidos para las pistas sin idioma, por posición."""
-    from .tracker_rules import Reglas
+    from .tracker_rules import Rules
     entries = _con_idiomas([{"episode": e} for e in _get_season_episodes(season["id"], conn=conn)
                             if e.get("local_status") == LocalStatus.AVAILABLE.value], idiomas)
     anime = tracker != "emu" and es_anime_el_pack(season, conn)
     errores = _spanish_errors(entries, tracker, anime=anime)
     if errores:
-        return Reglas(False, " ".join(errores), None)
-    return Reglas(True, t("Todos los capítulos tienen idiomas admitidos."), variante_del_pack(entries, tracker, anime=anime))
+        return Rules(False, " ".join(errores), None)
+    return Rules(True, t("Todos los capítulos tienen idiomas admitidos."), variante_del_pack(entries, tracker, anime=anime))
 
 
 def _decidir_proveedor_pack(episodios: list[dict], provider_override: str | None, conn) -> dict:

@@ -345,7 +345,7 @@ def build_request_candidates(
         return []
 
     from .emu_catalog import catalogo_cubre, get_item_comparison
-    from .tracker_rules import reglas_para_subir
+    from .tracker_rules import rules_for_upload
     from .requests import _scoped_library_id, clasificar_peticion, mis_usuarios
 
     mi_usuario = mis_usuarios(conn)
@@ -369,8 +369,8 @@ def build_request_candidates(
             pedida.update(emu_in_catalog=int(bool(partes) and all(c and c["ya_lo_tiene"] for c in conclusiones)),
                           emu_aportes="[]")
             if pedida["has_spanish_ok"] == 0 and partes:
-                reglas = [reglas_para_subir(conn, dict(conn.execute("SELECT * FROM library_items WHERE id = ?",
-                                                                    (i,)).fetchone()), tracker.id) for i in partes]
+                reglas = [rules_for_upload(conn, dict(conn.execute("SELECT * FROM library_items WHERE id = ?",
+                                                                   (i,)).fetchone()), tracker.id) for i in partes]
                 no = next((r for r in reglas if not r.permitido), None)
                 pedida.update(has_spanish_ok=int(no is None), motivo_idioma=(no or reglas[0]).motivo)
         if fuera_de_alcance:

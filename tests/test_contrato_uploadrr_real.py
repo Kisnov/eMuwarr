@@ -177,9 +177,9 @@ def _choices(parser: argparse.ArgumentParser, opcion: str) -> set[str]:
 
 
 def test_cada_resolucion_y_tipo_que_puede_mandar_la_app_existe_en_uploadrr(parser_uploadrr):
-    from emuwarez_uploadrr.services.tracker_rules import VARIANTES
+    from emuwarez_uploadrr.services.tracker_rules import VARIANTS
     assert _UPLOADRR_RES_CHOICES <= _choices(parser_uploadrr, "-res")
-    assert set(VARIANTES) == _choices(parser_uploadrr, "--variante")
+    assert set(VARIANTS) == _choices(parser_uploadrr, "--variante")
     assert set(_UPLOADRR_TYPES.values()) <= _choices(parser_uploadrr, "-t")
     assert {"movie", "tv"} <= _choices(parser_uploadrr, "-c")
 
@@ -254,11 +254,11 @@ def test_el_trabajo_de_otro_tracker_llega_con_su_variante_hasta_la_categoria(
     import json
 
     from emuwarez_uploadrr.services import trackers
-    from emuwarez_uploadrr.services.tracker_rules import reglas_de
+    from emuwarez_uploadrr.services.tracker_rules import rules_for
 
     archivo = tmp_path / "Peli.2024.1080p.WEB-DL.mkv"
     archivo.write_bytes(b"x")
-    reglas = reglas_de(tracker, {"audio_languages": audio}, anime=anime)
+    reglas = rules_for(tracker, {"audio_languages": audio}, anime=anime)
     tk = trackers.obtener(tracker).uploadrr
     argv = _cmd(prepared_path=str(archivo), tracker=tk, variante=reglas.variante, category=categoria)
     assert argv[argv.index("-tk") + 1] == tk and argv[argv.index("--variante") + 1] == reglas.variante
