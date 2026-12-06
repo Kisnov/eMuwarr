@@ -201,10 +201,6 @@ class Clients:
         console.print("[green]Searching Transmission for an existing .torrent")
         torrent_storage_dir = Path(client.get("torrent_storage_dir", ""))
 
-        meta_path = Path(meta["path"])
-        meta_dir = meta_path.parent
-        meta_file = meta_path.name if len(meta.get("filelist", [])) == 1 else None
-
         async with httpx.AsyncClient(auth=(client.get("transmission_user"), client.get("transmission_pass"))) as http_client:
             torrents_info = await self.transmission_rpc_call(
                 http_client, "torrent-get", {"fields": ["id", "name", "hashString", "downloadDir"]}

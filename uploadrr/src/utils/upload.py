@@ -1,11 +1,7 @@
-import asyncio
 from typing import Dict, List, Optional, Tuple
-
-from rich.prompt import Confirm
 
 from src.clients import Clients
 from src.progress import ProgressManager
-from src.trackers.COMMON import COMMON
 from src.utils import eventos
 from src.utils.console import console, log, redactor
 
@@ -32,56 +28,14 @@ async def upload_to_trackers(
     success = False
     for tracker in trackers:
         tracker_instance = tracker_registry[tracker]["class"](config=config)
-        tracker_type = tracker_registry[tracker].get("type")
-
-        if tracker_type in ["api", "http", "unit3d"]:
-            log.debug("about to upload_to_tracker")
-            tracker_success, skipped_files = await upload_to_tracker(
-                tracker_instance, tracker, meta, config, client, skipped_files, skipped_details, path, debug
-            )
-            if tracker_success:
-                success = True
-        else:
-            tracker_success = await handle_special_tracker(
-                tracker, tracker_instance, meta, path, skipped_details, skipped_files, config
-            )
-            if tracker_success:
-                success = True
+        log.debug("about to upload_to_tracker")
+        tracker_success, skipped_files = await upload_to_tracker(
+            tracker_instance, tracker, meta, config, client, skipped_files, skipped_details, path, debug
+        )
+        if tracker_success:
+            success = True
 
     return success, skipped_files
-
-
-async def handle_special_tracker(
-    tracker: str, tracker_instance, meta: Dict, path: str, skipped_details: List[Tuple], skipped_files: int, config: Dict
-) -> bool:
-    """Handle special tracker uploads."""
-    pm = ProgressManager.get_instance()
-    debug = "(DEBUG)" if meta.get("debug") else ""
-    upload_prompt = f"Upload to {tracker}? {debug}"
-
-    if not meta.get("unattended", False):
-        with pm.pause_for_interaction():
-            if not Confirm.ask(upload_prompt):
-                skipped_details.append((path, f"User skipped {tracker}"))
-                return False
-    pm.update(f"Uploading to {tracker}")
-    if tracker == "AR":
-        return await upload_to_ar(tracker_instance, meta, path, skipped_details, config)
-    elif tracker in ["BHD", "DC", "TL"]:
-        success, skipped_files = await upload_to_tracker(
-            tracker_instance,
-            tracker,
-            meta,
-            config,
-            Clients(config=config),
-            skipped_files,
-            skipped_details,
-            path,
-            meta.get("debug", False),
-        )
-        return success
-
-    return False
 
 
 async def upload_to_tracker(
@@ -134,31 +88,6 @@ async def anadir_al_cliente(client: Clients, meta: Dict, tracker_name: str) -> b
         motivo = redactor.redact(" ".join(str(e).split()))
         print(f"Torrent client add failed: {motivo or type(e).__name__}", flush=True)
         return False
-
-
-async def upload_to_ar(ar, meta: Dict, path: str, skipped_details: List[Tuple], config: Dict) -> bool:
-    """Specific upload logic for AlphaRatio."""
-
-    from .checks import check_banned_group, dupe_check
-
-    if check_banned_group("AR", ar.banned_groups, meta, skipped_details, path):
-        return False
-    if not await ar.validate_credentials(meta):
-        return False
-    if not meta.get("skip_dupe_check", False):
-        dupes = await ar.search_existing(meta)
-        common = COMMON(config=config)
-        dupes = await common.filter_dupes(dupes, meta)
-        meta, skipped = await dupe_check(dupes, meta, config, skipped_details, path, ProgressManager(console))
-        if skipped or not meta["upload"]:
-            return False
-    await ar.upload(meta)
-    await asyncio.sleep(5)
-    client = Clients(config=config)
-    await client.add_to_client(meta, "AR")
-    if ar.session:
-        await ar.close_session()
-    return True
 
 
 async def get_confirmation(meta: Dict, trackers: Optional[List[str]], tracker_registry: Optional[Dict], config: Dict) -> bool:
