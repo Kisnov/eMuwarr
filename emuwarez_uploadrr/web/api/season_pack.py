@@ -38,14 +38,14 @@ def _get_conn():
     return conn
 
 
-def _idiomas(crudo: str | None) -> dict | None:
+def _languages(raw_value: str | None) -> dict | None:
     """{"2": "spa"} del parámetro `idiomas`; un JSON roto cuenta como nada elegido.
     Lo que no sea una opción válida lo descarta el servicio (idiomas_por_posicion)."""
     try:
-        datos = json.loads(crudo) if crudo else None
+        data = json.loads(raw_value) if raw_value else None
     except ValueError:
         return None
-    return datos if isinstance(datos, dict) else None
+    return data if isinstance(data, dict) else None
 
 
 @router.get("/library/season/{season_id}/pack-preview", response_model=SeasonPackPlanResponse)
@@ -74,7 +74,7 @@ def preview_season_pack(
         # "" (?provider=) es "Sin proveedor" elegido a mano; sin parámetro, se detecta.
         plan = build_season_pack_plan(season_id, conn=conn,
                                       provider_override=None if provider is None else provider.strip(),
-                                      idiomas_audio=_idiomas(idiomas),
+                                      idiomas_audio=_languages(idiomas),
                                       **({} if tracker == trackers.POR_DEFECTO else {"tracker": tracker}))
     if plan["status"] == "blocked" and plan["errors"] == [t("Temporada no encontrada.")]:
         raise HTTPException(status_code=404, detail=t("Temporada no encontrada."))
@@ -90,7 +90,7 @@ def season_pack_audio(
     """El audio del pack con los idiomas elegidos para las pistas sin idioma,
     sin rehacer el plan entero: respalda el selector de idioma del asistente."""
     with _get_conn() as conn:
-        return recalcular_audio_del_pack(season_id, _idiomas(idiomas), conn=conn)
+        return recalcular_audio_del_pack(season_id, _languages(idiomas), conn=conn)
 
 
 @router.post("/library/season/{season_id}/pack-preview-fields")
@@ -141,7 +141,7 @@ def season_episode_names(
     Source y el Tag del pack no: cada capítulo lleva los suyos."""
     with _get_conn() as conn:
         return get_season_episode_names(
-            season_id, conn=conn, provider_override=provider, idiomas_audio=_idiomas(idiomas),
+            season_id, conn=conn, provider_override=provider, idiomas_audio=_languages(idiomas),
         )
 
 
@@ -162,4 +162,4 @@ def season_episode_remux_preview(
     (read-only preview; no manual per-track overrides for season packs, salvo
     el idioma de las pistas sin idioma, elegido una vez para todo el pack)."""
     with _get_conn() as conn:
-        return get_season_episode_remux_previews(season_id, conn=conn, idiomas_audio=_idiomas(idiomas))
+        return get_season_episode_remux_previews(season_id, conn=conn, idiomas_audio=_languages(idiomas))

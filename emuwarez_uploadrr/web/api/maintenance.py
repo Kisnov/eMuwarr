@@ -70,18 +70,18 @@ async def upload_backup(request: Request, current_user: dict = Depends(require_a
     """Guarda en la carpeta de backups el .tar.gz que va en el cuerpo de la petición (sin multipart).
     Restaurarlo es cosa de /restore, que lo toma de ahí."""
     from emuwarez_uploadrr.services.backup_service import LIMITE_SUBIDA_BYTES, CopiaSubida
-    declarado = request.headers.get("content-length", "")
-    if declarado.isdigit() and int(declarado) > LIMITE_SUBIDA_BYTES:
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > LIMITE_SUBIDA_BYTES:
         raise HTTPException(status_code=413, detail=t("El archivo pasa de {mb} MB", mb=LIMITE_SUBIDA_BYTES // 1024 ** 2))
-    subida = CopiaSubida()
+    uploaded = CopiaSubida()
     try:
-        async for trozo in request.stream():
-            await asyncio.to_thread(subida.escribir, trozo)  # la escritura a disco no frena el bucle
-        return await asyncio.to_thread(subida.terminar)
+        async for chunk in request.stream():
+            await asyncio.to_thread(uploaded.escribir, chunk)  # writing to disk doesn't block the event loop
+        return await asyncio.to_thread(uploaded.terminar)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     finally:
-        subida.descartar()
+        uploaded.descartar()
 
 
 @router.post("/restore")
@@ -91,11 +91,11 @@ def restore_backup(
 ) -> dict:
     """Restaura un backup por su nombre (el de /backups). dry_run=True por defecto; apply=True + confirmation para ejecutar."""
     from emuwarez_uploadrr.services.backup_service import resolver_copia, restore_config_backup
-    ruta = resolver_copia(body.backup_name)
-    if ruta is None:
+    path = resolver_copia(body.backup_name)
+    if path is None:
         return {"ok": False, "dry_run": body.dry_run, "error": t("Backup no encontrado: {name}", name=body.backup_name)}
     return restore_config_backup(
-        str(ruta),
+        str(path),
         dry_run=body.dry_run,
         apply=body.apply,
         confirmation=body.confirmation,

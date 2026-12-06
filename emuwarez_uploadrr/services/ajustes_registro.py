@@ -15,7 +15,7 @@ puerta a la tabla: este módulo no la toca y no importa nada que la toque.
 Lo que no cabe en un tipo simple se queda fuera y lo trata su propio código:
 las listas y estructuras guardadas como JSON (grupos de subida, prioridad de
 proveedores, raíces permitidas, rutas remotas, hosts de imágenes, eventos de
-cada canal). `web/api/settings.py::FUERA_DEL_REGISTRO` las enumera.
+cada canal). `web/api/settings.py::OUTSIDE_REGISTRY` las enumera.
 """
 from __future__ import annotations
 

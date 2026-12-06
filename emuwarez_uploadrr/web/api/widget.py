@@ -17,18 +17,18 @@ from ..schemas import WidgetClaveGenerada, WidgetClaveEstado, WidgetContadores
 router = APIRouter(prefix="/widget", tags=["widget"])
 
 # Ni la clave recién generada ni los contadores se guardan en cachés intermedias.
-_SIN_CACHE = {"Cache-Control": "no-store"}
+_NO_CACHE = {"Cache-Control": "no-store"}
 
 
 @router.get("", response_model=WidgetContadores, dependencies=[Depends(require_widget_key)])
 def widget(response: Response, conn: sqlite3.Connection = Depends(get_db)) -> WidgetContadores:
     from ...services.widget import contadores
-    response.headers.update(_SIN_CACHE)
+    response.headers.update(_NO_CACHE)
     return WidgetContadores(**contadores(conn))
 
 
 @router.get("/clave", response_model=WidgetClaveEstado)
-def clave_estado(
+def key_status(
     current_user: dict = Depends(require_auth), conn: sqlite3.Connection = Depends(get_db),
 ) -> WidgetClaveEstado:
     from ...services.widget import clave_configurada
@@ -36,17 +36,17 @@ def clave_estado(
 
 
 @router.post("/clave", response_model=WidgetClaveGenerada)
-def clave_generar(
+def generate_key(
     response: Response, current_user: dict = Depends(require_auth),
     conn: sqlite3.Connection = Depends(get_db, scope="function"),  # se confirma antes de enseñar la clave
 ) -> WidgetClaveGenerada:
     from ...services.widget import generar_clave
-    response.headers.update(_SIN_CACHE)
+    response.headers.update(_NO_CACHE)
     return WidgetClaveGenerada(clave=generar_clave(conn))
 
 
 @router.delete("/clave", response_model=WidgetClaveEstado)
-def clave_quitar(
+def remove_key(
     current_user: dict = Depends(require_auth), conn: sqlite3.Connection = Depends(get_db, scope="function"),
 ) -> WidgetClaveEstado:
     from ...services.widget import quitar_clave

@@ -32,8 +32,8 @@ def _get_conn():
 def _row_to_item(r: dict, my_username: dict[str, str] | None = None) -> RequestItemResponse:
     """`my_username`: tu usuario en cada tracker (services.requests.usuarios_de_ajustes)."""
     author = r.get("author")
-    autor = (author or "").strip().lower()
-    is_mine = bool(autor and autor == usuario_en(my_username, r))
+    author_key = (author or "").strip().lower()
+    is_mine = bool(author_key and author_key == usuario_en(my_username, r))
     tracker = obtener(r.get("tracker") or POR_DEFECTO)
     return RequestItemResponse(
         id=r["id"],

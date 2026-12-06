@@ -20,7 +20,7 @@ def runtime_diagnostics(current_user: dict = Depends(require_auth)) -> RuntimeDi
 
 
 @router.get("/runtime/diagnostics/informe", response_class=PlainTextResponse)
-def informe_de_fallo(
+def failure_report(
     job_id: int | None = None,
     ocultar: bool = True,
     current_user: dict = Depends(require_auth),
@@ -30,10 +30,10 @@ def informe_de_fallo(
     from emuwarez_uploadrr.services.failure_report import diagnostics
     from ..runtime import _db_path
     with db(_db_path()) as conn:
-        texto = diagnostics(conn, job_id=job_id, hide=ocultar)
-    if texto is None:
+        text = diagnostics(conn, job_id=job_id, hide=ocultar)
+    if text is None:
         raise HTTPException(status_code=404, detail=t("Job no encontrado."))
-    return texto
+    return text
 
 
 @router.get("/runtime/version", response_model=VersionResponse)

@@ -17,7 +17,7 @@ import asyncio
 import pytest
 
 from emuwarez_uploadrr.services import events
-from emuwarez_uploadrr.web.api import eventos as endpoint
+from emuwarez_uploadrr.web.api import events as endpoint
 
 
 @pytest.fixture(autouse=True)
@@ -40,7 +40,7 @@ class _PeticionFalsa:
 
 
 async def _abrir(peticion) -> object:
-    respuesta = await endpoint.eventos(peticion, _={})
+    respuesta = await endpoint.event_stream(peticion, _={})
     return respuesta.body_iterator
 
 
@@ -51,13 +51,13 @@ async def _siguiente(flujo, timeout: float = 2.0) -> str:
 
 # ─────────────────────────── el canal ───────────────────────────
 
-def test_el_canal_pide_autenticacion(client):
+def test_stream_requires_auth(client):
     """Un canal abierto sin token sería una forma de saber cuándo alguien está
     sincronizando sin haber entrado."""
     assert client.get("/api/eventos").status_code == 401
 
 
-def test_dice_que_esta_vivo_nada_mas_abrirse():
+def test_sends_heartbeat_right_after_opening():
     """El primer latido sale de inmediato a propósito: hasta que no llega algo,
     el `fetch` del cliente no resuelve y no sabría si está conectado o colgado."""
     async def escenario():
@@ -68,9 +68,9 @@ def test_dice_que_esta_vivo_nada_mas_abrirse():
     asyncio.run(escenario())
 
 
-def test_las_cabeceras_evitan_que_un_proxy_se_trague_el_flujo():
+def test_headers_keep_proxies_from_buffering_the_stream():
     async def escenario():
-        respuesta = await endpoint.eventos(_PeticionFalsa(), _={})
+        respuesta = await endpoint.event_stream(_PeticionFalsa(), _={})
         assert respuesta.media_type == "text/event-stream"
         # Sin esto, un nginx por delante bufferiza y no llega nada hasta que se
         # llena su búfer. El fallo es silencioso y desconcertante.
@@ -80,7 +80,7 @@ def test_las_cabeceras_evitan_que_un_proxy_se_trague_el_flujo():
     asyncio.run(escenario())
 
 
-def test_lo_publicado_sale_por_el_canal():
+def test_published_notice_goes_out_on_the_stream():
     async def escenario():
         peticion = _PeticionFalsa()
         flujo = await _abrir(peticion)
@@ -96,10 +96,10 @@ def test_lo_publicado_sale_por_el_canal():
     asyncio.run(escenario())
 
 
-def test_si_no_pasa_nada_manda_un_latido(monkeypatch):
+def test_idle_stream_sends_a_heartbeat(monkeypatch):
     """Sirve para detectar la conexión muerta y para que un proxy no corte un
     flujo que lleva mucho callado."""
-    monkeypatch.setattr(endpoint, "_LATIDO_S", 0.05)
+    monkeypatch.setattr(endpoint, "_HEARTBEAT_S", 0.05)
 
     async def escenario():
         flujo = await _abrir(_PeticionFalsa())
@@ -110,9 +110,9 @@ def test_si_no_pasa_nada_manda_un_latido(monkeypatch):
     asyncio.run(escenario())
 
 
-def test_al_irse_el_cliente_se_suelta_su_sitio(monkeypatch):
+def test_client_disconnect_releases_its_subscription(monkeypatch):
     """Un navegador cerrado no puede dejar su suscriptor y su cola vivos."""
-    monkeypatch.setattr(endpoint, "_LATIDO_S", 0.05)
+    monkeypatch.setattr(endpoint, "_HEARTBEAT_S", 0.05)
 
     async def escenario():
         flujo = await _abrir(_PeticionFalsa(cortes=1))
@@ -126,7 +126,7 @@ def test_al_irse_el_cliente_se_suelta_su_sitio(monkeypatch):
     asyncio.run(escenario())
 
 
-def test_cerrar_el_flujo_tambien_suelta_el_sitio():
+def test_closing_the_stream_also_releases_the_subscription():
     """El otro camino: el servidor se apaga y cancela los generadores."""
     async def escenario():
         flujo = await _abrir(_PeticionFalsa())
@@ -140,7 +140,7 @@ def test_cerrar_el_flujo_tambien_suelta_el_sitio():
 
 # ─────────────────────────── quién publica ───────────────────────────
 
-def test_al_terminar_una_sync_de_biblioteca_se_avisa(monkeypatch):
+def test_library_sync_end_publishes_a_notice(monkeypatch):
     """El gancho está en el `finally` de `_lib_sync_guard`, que es por donde
     pasan las tres formas de lanzar una sincronización (el botón, la tarea
     programada y el asistente de setup). En cualquier otro sitio se dejaría
@@ -160,7 +160,7 @@ def test_al_terminar_una_sync_de_biblioteca_se_avisa(monkeypatch):
                       ("sync-terminada", {"que": "biblioteca"})]
 
 
-def test_se_avisa_tambien_cuando_la_sync_falla(monkeypatch):
+def test_failed_sync_also_publishes_a_notice(monkeypatch):
     """Una sincronización que revienta a la mitad deja datos a medio importar,
     así que lo que hubiera cargado tampoco vale: hay que avisar igual."""
     from emuwarez_uploadrr.services import library
@@ -177,7 +177,7 @@ def test_se_avisa_tambien_cuando_la_sync_falla(monkeypatch):
                       ("sync-terminada", {"que": "biblioteca"})]
 
 
-def test_avisar_no_puede_tumbar_una_sincronizacion():
+def test_publishing_cannot_break_a_sync():
     """La garantía que sostiene todo esto.
 
     El aviso se publica desde el `finally` de una sincronización, o sea desde

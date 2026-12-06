@@ -60,18 +60,18 @@ def get_nomenclature_fields(
     current_user: dict = Depends(require_auth),
 ):
     with _get_conn() as conn:
-        result = build_editable_nomenclature_fields(item_id, conn=conn, idiomas_audio=_idiomas_audio(idiomas))
+        result = build_editable_nomenclature_fields(item_id, conn=conn, idiomas_audio=_audio_languages(idiomas))
     if "error" in result:
         raise HTTPException(status_code=404, detail=result["error"])
     return result
 
 
-def _idiomas_audio(crudo: str | None) -> dict[int, str] | None:
+def _audio_languages(raw_value: str | None) -> dict[int, str] | None:
     """{posición: código} del parámetro `idiomas`; lo que no sea una opción se ignora."""
     from ...services.mkv_remux import IDIOMAS_ELEGIBLES
     try:
-        datos = json.loads(crudo) if crudo else {}
-        return {int(k): v for k, v in datos.items() if v in IDIOMAS_ELEGIBLES} or None
+        data = json.loads(raw_value) if raw_value else {}
+        return {int(k): v for k, v in data.items() if v in IDIOMAS_ELEGIBLES} or None
     except (ValueError, TypeError, AttributeError):
         return None
 
@@ -91,7 +91,7 @@ def preview_nomenclature_fields(
         source = body.fields.get("source")
         if con_proveedores and source in PROVIDER_SOURCES:
             from ...services.nomenclature import item_tmdb_reference
-            item_tmdb_id, item_tipo = item_tmdb_reference(item_id, conn=conn)
+            item_tmdb_id, item_kind = item_tmdb_reference(item_id, conn=conn)
             tmdb_codes: list[str] = []
             if item_tmdb_id:
                 try:
@@ -99,7 +99,7 @@ def preview_nomenclature_fields(
                     from ...services.settings import get_setting_canonical
                     region = get_setting_canonical(conn, "tmdb_watch_region") or "ES"
                     tmdb_codes = get_tmdb_available_providers(
-                        tmdb_id, item_tipo or "movie", region=region
+                        tmdb_id, item_kind or "movie", region=region
                     )
                 except Exception:
                     pass

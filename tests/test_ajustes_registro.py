@@ -34,7 +34,7 @@ def _del_registro_en_respuesta() -> set[str]:
 
 
 def test_cada_campo_del_api_sale_del_registro_o_esta_apartado():
-    from emuwarez_uploadrr.web.api.settings import FUERA_DEL_REGISTRO
+    from emuwarez_uploadrr.web.api.settings import OUTSIDE_REGISTRY
     respuesta, peticion = _campos_del_api()
     del_registro = _del_registro_en_respuesta()
 
@@ -43,11 +43,11 @@ def test_cada_campo_del_api_sale_del_registro_o_esta_apartado():
     assert simples <= peticion, f"faltan en SettingsUpdateRequest: {sorted(simples - peticion)}"
 
     sueltos = (respuesta - del_registro) | (peticion - simples)
-    assert sueltos == FUERA_DEL_REGISTRO, (
-        f"\nsin registrar ni apartar: {sorted(sueltos - FUERA_DEL_REGISTRO)}"
-        f"\napartados que ya no existen: {sorted(FUERA_DEL_REGISTRO - sueltos)}"
+    assert sueltos == OUTSIDE_REGISTRY, (
+        f"\nsin registrar ni apartar: {sorted(sueltos - OUTSIDE_REGISTRY)}"
+        f"\napartados que ya no existen: {sorted(OUTSIDE_REGISTRY - sueltos)}"
     )
-    assert not (FUERA_DEL_REGISTRO & del_registro)
+    assert not (OUTSIDE_REGISTRY & del_registro)
 
 
 @pytest.mark.parametrize("ajuste", list(AJUSTES.values()), ids=list(AJUSTES))

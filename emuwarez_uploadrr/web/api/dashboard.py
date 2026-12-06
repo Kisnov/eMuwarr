@@ -89,7 +89,7 @@ def dashboard_recommendations(
 
 
 @router.get("/emu-perfil", response_model=EmuPerfilResponse)
-def dashboard_emu_perfil(current_user: dict = Depends(require_auth)) -> EmuPerfilResponse:
+def dashboard_emu_profile(current_user: dict = Depends(require_auth)) -> EmuPerfilResponse:
     """Tu cuenta de eMuwarez y la de cada otro tracker con clave; se vuelven a leer como mucho una vez por hora."""
     from emuwarez_uploadrr.services.emu_profile import profiles
     with _get_conn() as conn:
@@ -97,7 +97,7 @@ def dashboard_emu_perfil(current_user: dict = Depends(require_auth)) -> EmuPerfi
 
 
 @router.post("/emu-perfil/actualizar", response_model=EmuPerfilResponse)
-def dashboard_emu_perfil_actualizar(current_user: dict = Depends(require_auth)) -> EmuPerfilResponse:
+def dashboard_emu_profile_refresh(current_user: dict = Depends(require_auth)) -> EmuPerfilResponse:
     """«Actualizar»: las vuelve a leer si la última vez fue hace más de un minuto."""
     from emuwarez_uploadrr.services.emu_profile import profiles
     with _get_conn() as conn:

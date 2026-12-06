@@ -84,12 +84,12 @@ def _ignore_specials(conn) -> bool:
 
 
 def _to_lib_response(row: dict, conn=None, rollups: Optional[dict] = None) -> LibraryItemResponse:
-    return LibraryItemResponse(**_campos_de_fila(row, conn, rollups))
+    return LibraryItemResponse(**_row_fields(row, conn, rollups))
 
 
 # Lo que enseña la fila, sin montar el modelo: los filtros por columna lo miran
 # en la biblioteca entera y solo se monta lo que se devuelve.
-def _campos_de_fila(row: dict, conn=None, rollups: Optional[dict] = None) -> dict:
+def _row_fields(row: dict, conn=None, rollups: Optional[dict] = None) -> dict:
     file_exists_raw = row.get("file_exists")
     nomenclature_status = row["nomenclature_status"]
     local_status = row["local_status"]
@@ -212,14 +212,14 @@ def _campos_de_fila(row: dict, conn=None, rollups: Optional[dict] = None) -> dic
         poster_url=row.get("poster_url"),
         backdrop_url=row.get("backdrop_url"),
         emu_in_catalog=row.get("emu_in_catalog"),
-        emu_aportes=_parse_aportes(row.get("emu_aportes")),
+        emu_aportes=_parse_contributions(row.get("emu_aportes")),
         por_identificar=fila_por_identificar(row),
         # La lista no lee raw_json: allí la pone library_list para las de la página.
         sugerencia_tmdb=sugerencia_de(row) if "raw_json" in row else None,
     )
 
 
-def _parse_aportes(raw) -> Optional[list]:
+def _parse_contributions(raw) -> Optional[list]:
     if not raw:
         return None
     import json as _json
@@ -345,35 +345,35 @@ def library_list(
     from emuwarez_uploadrr.services.library import (
         list_library, list_library_agrupada, count_library, contar_archivos,
         filtrar_por_lo_que_se_ve, subir_a_su_serie, _valores)
-    por_lo_que_se_ve = dict(provider=provider, resolution=resolution, source=source,
-                            release_group=release_group, emu=emu, aporte=aporte)
-    filtra_lo_que_se_ve = any(por_lo_que_se_ve.values())
+    visible_filters = dict(provider=provider, resolution=resolution, source=source,
+                           release_group=release_group, emu=emu, aporte=aporte)
+    has_visible_filters = any(visible_filters.values())
     # Filtrando en plano, lo que cumple sale agrupado bajo su serie. Con un Tipo
     # elegido sale ese tipo tal cual, y sin filtros, en plano sigue saliendo todo.
-    agrupa = parent_id is None and not _valores(item_type) and (por_identificar or any(_valores(v) for v in (
+    grouped = parent_id is None and not _valores(item_type) and (por_identificar or any(_valores(v) for v in (
         origin, instance_id, status, request_status, nomenclature, search, spanish,
-        *por_lo_que_se_ve.values())))
-    recorta_despues = filtra_lo_que_se_ve or agrupa
+        *visible_filters.values())))
+    trim_after = has_visible_filters or grouped
     with _get_conn() as conn:
-        ignora_especiales = _ignore_specials(conn)
+        skip_specials = _ignore_specials(conn)
 
-        def rollups_de(filas: list[dict], ya: Optional[dict] = None) -> dict:
-            ya = ya or {}
-            series_ids = [r["id"] for r in filas if r["item_type"] == "series" and r["id"] not in ya]
-            season_ids = [r["id"] for r in filas if r["item_type"] == "season" and r["id"] not in ya]
-            return {**ya, **(_batch_rollups(conn, series_ids, season_ids, ignora_especiales)
-                             if (series_ids or season_ids) else {})}
+        def rollups_for(visible_rows: list[dict], known: Optional[dict] = None) -> dict:
+            known = known or {}
+            series_ids = [r["id"] for r in visible_rows if r["item_type"] == "series" and r["id"] not in known]
+            season_ids = [r["id"] for r in visible_rows if r["item_type"] == "season" and r["id"] not in known]
+            return {**known, **(_batch_rollups(conn, series_ids, season_ids, skip_specials)
+                                if (series_ids or season_ids) else {})}
 
-        filtros_sql = dict(
+        sql_filters = dict(
             status=status, nomenclature=nomenclature, origin=origin, instance_id=instance_id, search=search,
             spanish=spanish, por_identificar=por_identificar)
-        archivos = contar_archivos(conn)
-        if agrupa and not filtra_lo_que_se_ve:
+        files = contar_archivos(conn)
+        if grouped and not has_visible_filters:
             # Todo en SQL: solo se leen y se montan las filas de la página.
             rows, total = list_library_agrupada(
                 conn, request=request_status, sort=sort, limit=limit, offset=offset,
-                ignore_specials=ignora_especiales, **filtros_sql)
-            rollups = rollups_de(rows)
+                ignore_specials=skip_specials, **sql_filters)
+            rollups = rollups_for(rows)
             items = [_to_lib_response(r, conn, rollups) for r in rows]
         else:
             rows = list_library(
@@ -383,47 +383,47 @@ def library_list(
                 parent_id=parent_id,
                 sort=sort,
                 # Sin tope (LIMIT -1): el recorte va después de filtrar.
-                limit=-1 if recorta_despues else limit,
-                offset=0 if recorta_despues else offset,
-                ignore_specials=ignora_especiales,
+                limit=-1 if trim_after else limit,
+                offset=0 if trim_after else offset,
+                ignore_specials=skip_specials,
                 provider=provider, resolution=resolution, source=source, release_group=release_group, emu=emu,
-                **filtros_sql,
+                **sql_filters,
             )
             # Recortando después, el total sale de contar lo que queda.
-            total = 0 if recorta_despues else count_library(
+            total = 0 if trim_after else count_library(
                 conn, request=request_status, item_type=item_type, parent_id=parent_id,
-                ignore_specials=ignora_especiales, **filtros_sql)
+                ignore_specials=skip_specials, **sql_filters)
             rollups = {}
-            if filtra_lo_que_se_ve:
-                rollups = rollups_de(rows)
-                filas = filtrar_por_lo_que_se_ve(
-                    [_campos_de_fila(r, conn, rollups) for r in rows], **por_lo_que_se_ve)
-            if agrupa:
+            if has_visible_filters:
+                rollups = rollups_for(rows)
+                visible_rows = filtrar_por_lo_que_se_ve(
+                    [_row_fields(r, conn, rollups) for r in rows], **visible_filters)
+            if grouped:
                 # Solo se montan las series y películas que salen en la página.
                 rows, total = subir_a_su_serie(
-                    conn, filas if filtra_lo_que_se_ve else rows, sort=sort, ignore_specials=ignora_especiales,
+                    conn, visible_rows if has_visible_filters else rows, sort=sort, ignore_specials=skip_specials,
                     limit=limit, offset=offset)
-                rollups = rollups_de(rows, rollups)
+                rollups = rollups_for(rows, rollups)
                 items = [_to_lib_response(r, conn, rollups) for r in rows]
-            elif filtra_lo_que_se_ve:
-                total = len(filas)
-                items = [LibraryItemResponse(**f) for f in filas[offset:offset + limit]]
+            elif has_visible_filters:
+                total = len(visible_rows)
+                items = [LibraryItemResponse(**f) for f in visible_rows[offset:offset + limit]]
             else:
-                rollups = rollups_de(rows)
+                rollups = rollups_for(rows)
                 items = [_to_lib_response(r, conn, rollups) for r in rows]
         # La petición de la serie o temporada que cubre una fila sin la suya: una consulta para la página.
         from emuwarez_uploadrr.services.requests import peticiones_heredadas
-        heredadas = peticiones_heredadas(conn, [it.id for it in items if it.item_type in ("season", "episode")])
+        inherited = peticiones_heredadas(conn, [it.id for it in items if it.item_type in ("season", "episode")])
         for it in items:
-            it.peticion_heredada = heredadas.get(it.id)
+            it.peticion_heredada = inherited.get(it.id)
         from emuwarez_uploadrr.services.library.carpeta import sugerencias
-        propuestas = sugerencias(conn, [it.id for it in items if it.por_identificar])
+        proposals = sugerencias(conn, [it.id for it in items if it.por_identificar])
         for it in items:
-            it.sugerencia_tmdb = it.sugerencia_tmdb or propuestas.get(it.id)
+            it.sugerencia_tmdb = it.sugerencia_tmdb or proposals.get(it.id)
     return LibraryListResponse(
         items=items,
         total=total,
-        archivos=archivos,
+        archivos=files,
         limit=limit,
         offset=offset,
     )
@@ -445,7 +445,7 @@ def library_filter_options(current_user: dict = Depends(require_auth)) -> dict:
 # Carpeta manual: identificar en TMDb (services/library/carpeta.py)
 # ---------------------------------------------------------------------------
 
-def _error_de_identificar(exc: Exception) -> HTTPException:
+def _identify_error(exc: Exception) -> HTTPException:
     from ...integrations.base import IntegrationError
     from ...services.library import SyncAlreadyRunning
     if isinstance(exc, SyncAlreadyRunning):
@@ -459,7 +459,7 @@ def _error_de_identificar(exc: Exception) -> HTTPException:
 
 
 @router.post("/library/identificar-sugeridas")
-def library_identificar_sugeridas(
+def library_identify_suggested(
     body: Optional[IdentificarSugeridasRequest] = None,
     current_user: dict = Depends(require_auth),
     conn: sqlite3.Connection = Depends(get_db),
@@ -467,15 +467,15 @@ def library_identificar_sugeridas(
     """Confirma la ficha de TMDb que propuso el escaneo en cada película o serie por identificar que la tenga."""
     from ...services.library.carpeta import identificar_sugeridas
     try:
-        hechas = identificar_sugeridas(conn, body.instance_id if body else None)
+        done = identificar_sugeridas(conn, body.instance_id if body else None)
     except Exception as exc:
-        raise _error_de_identificar(exc)
-    return {"ok": True, "confirmadas": hechas,
-            "message": t("1 ficha confirmada") if hechas == 1 else t("{n} fichas confirmadas", n=hechas)}
+        raise _identify_error(exc)
+    return {"ok": True, "confirmadas": done,
+            "message": t("1 ficha confirmada") if done == 1 else t("{n} fichas confirmadas", n=done)}
 
 
 @router.get("/library/{item_id}/tmdb-candidatos")
-def library_tmdb_candidatos(
+def library_tmdb_candidates(
     item_id: int,
     q: Optional[str] = Query(None, max_length=200),
     anio: Optional[int] = Query(None, ge=1870, le=2100),
@@ -488,11 +488,11 @@ def library_tmdb_candidatos(
     try:
         return candidatos(conn, item_id, consulta=q, anio=anio, tipo=tipo)
     except Exception as exc:
-        raise _error_de_identificar(exc)
+        raise _identify_error(exc)
 
 
 @router.post("/library/{item_id}/identificar")
-def library_identificar(
+def library_identify(
     item_id: int,
     body: IdentificarRequest,
     current_user: dict = Depends(require_auth),
@@ -502,10 +502,10 @@ def library_identificar(
     serie)."""
     from ...services.library.carpeta import identificar
     try:
-        principal = identificar(conn, item_id, body.tmdb_id, body.tipo)
+        main_id = identificar(conn, item_id, body.tmdb_id, body.tipo)
     except Exception as exc:
-        raise _error_de_identificar(exc)
-    return {"ok": True, "item_id": principal, "message": t("Ficha de TMDb confirmada")}
+        raise _identify_error(exc)
+    return {"ok": True, "item_id": main_id, "message": t("Ficha de TMDb confirmada")}
 
 
 @router.get("/library/emu-sync-status")
@@ -581,20 +581,20 @@ def library_detail(
         from emuwarez_uploadrr.services.library import rollup_all_values
         response = _to_lib_response(row, conn)
         # Solo en la ficha: la lista no lo necesita y son una consulta por fila.
-        todos = rollup_all_values(conn, row) or {}
+        all_values = rollup_all_values(conn, row) or {}
         # Los proveedores salen como lista de códigos; la etiqueta legible
         # ("Amazon (AMZN)") la construye este módulo, no el servicio.
-        codigos = todos.pop("provider_codes", None)
-        if codigos:
-            response.providers_all = [{"code": c, "label": _provider_label(c)} for c in codigos]
-        response.rollup_all = todos or None
+        codes = all_values.pop("provider_codes", None)
+        if codes:
+            response.providers_all = [{"code": c, "label": _provider_label(c)} for c in codes]
+        response.rollup_all = all_values or None
         # Quién la pidió y el enlace: también solo en la ficha.
         from emuwarez_uploadrr.services.requests import peticiones_de_la_ficha
-        peticiones = peticiones_de_la_ficha(conn, row)
-        if peticiones["peticion"]:
-            response.peticion = PeticionDeLaFichaResponse(**peticiones["peticion"])
+        item_requests = peticiones_de_la_ficha(conn, row)
+        if item_requests["peticion"]:
+            response.peticion = PeticionDeLaFichaResponse(**item_requests["peticion"])
         response.peticiones_debajo = [
-            PeticionDeLaFichaResponse(**p) for p in peticiones["peticiones_debajo"]] or None
+            PeticionDeLaFichaResponse(**p) for p in item_requests["peticiones_debajo"]] or None
         return response
 
 

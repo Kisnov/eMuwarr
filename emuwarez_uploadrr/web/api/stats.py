@@ -21,7 +21,7 @@ def _tracker(tracker: str = "emu") -> Tracker:
 
 
 @router.get("/cuenta", response_model=EstadisticasCuentaResponse)
-def estadisticas_cuenta(
+def account_stats(
     dias: int = Query(default=90, ge=1, le=730),
     tracker: Tracker = Depends(_tracker),
     current_user: dict = Depends(require_auth),
@@ -35,7 +35,7 @@ def estadisticas_cuenta(
 
 
 @router.get("/objetivos", response_model=ObjetivosCuenta)
-def estadisticas_objetivos(
+def goals_stats(
     current_user: dict = Depends(require_auth),
     conn: sqlite3.Connection = Depends(get_db),
 ) -> ObjetivosCuenta:
@@ -45,7 +45,7 @@ def estadisticas_objetivos(
 
 
 @router.put("/objetivos", response_model=ObjetivosCuenta)
-def guardar_objetivos(
+def save_goals(
     body: ObjetivosCuenta,
     current_user: dict = Depends(require_auth),
     conn: sqlite3.Connection = Depends(get_db),
@@ -56,7 +56,7 @@ def guardar_objetivos(
 
 
 @router.get("/mis-subidas", response_model=MisTorrentsResponse)
-def estadisticas_mis_subidas(
+def my_uploads_stats(
     tracker: Tracker = Depends(_tracker),
     current_user: dict = Depends(require_auth),
     conn: sqlite3.Connection = Depends(get_db),
