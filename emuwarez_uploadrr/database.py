@@ -1109,7 +1109,7 @@ def _migrate_upload_jobs_lote(conn: sqlite3.Connection) -> None:
 
 def _migrate_upload_jobs_opciones_tracker(conn: sqlite3.Connection) -> None:
     """Esquema 53: `anonimo` / `personal_release`, lo elegido a mano en el asistente para esa subida (NULL: lo que
-    digan los grupos de Configuración, services/opciones_tracker.py)."""
+    digan los grupos de Configuración, services/tracker_options.py)."""
     for nombre in ("anonimo", "personal_release"):
         _anadir_columna(conn, "upload_jobs", nombre, "INTEGER")
 

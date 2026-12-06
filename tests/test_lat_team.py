@@ -5,7 +5,7 @@ import pytest
 
 from emuwarez_uploadrr.services import trackers
 from emuwarez_uploadrr.services.emu_catalog import conclusion_duplicados
-from emuwarez_uploadrr.services.reglas_tracker import reglas_de
+from emuwarez_uploadrr.services.tracker_rules import rules_for
 
 
 def _item(audio, subs=None, original="English"):
@@ -19,69 +19,69 @@ def test_the_row():
 
 @pytest.mark.parametrize("audio", ["eng / lat", "eng / lat / spa"])
 def test_a_latino_dub_passes(audio):
-    assert reglas_de("lt", _item(audio)) == (True, "Audio original y doblaje latino.", None)
+    assert rules_for("lt", _item(audio)) == (True, "Audio original y doblaje latino.", None)
 
 
 def test_spanish_subtitles_go_with_subs():
-    reglas = reglas_de("lt", _item("eng", subs="spa"))
+    reglas = rules_for("lt", _item("eng", subs="spa"))
     assert reglas.permitido and "[SUBS]" in reglas.motivo
-    assert reglas_de("lt", _item("eng", subs="lat")).permitido
+    assert rules_for("lt", _item("eng", subs="lat")).permitido
 
 
 def test_a_castilian_dub_passes_with_a_cast_warning():
-    reglas = reglas_de("lt", _item("eng / spa"))
+    reglas = rules_for("lt", _item("eng / spa"))
     assert reglas.permitido and "[CAST]" in reglas.motivo and "no existe el doblaje latino" in reglas.motivo
 
 
 def test_a_castilian_dub_is_cast_even_with_spanish_subtitles():
-    assert "[CAST]" in reglas_de("lt", _item("eng / spa", subs="spa")).motivo
+    assert "[CAST]" in rules_for("lt", _item("eng / spa", subs="spa")).motivo
 
 
 def test_a_spanish_original_needs_its_spanish_audio():
-    assert not reglas_de("lt", _item("eng", original="Spanish")).permitido
+    assert not rules_for("lt", _item("eng", original="Spanish")).permitido
 
 
 def test_a_banned_group_is_refused(isolated_db):
     from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.reglas_tracker import reglas_para_subir
+    from emuwarez_uploadrr.services.tracker_rules import rules_for_upload
     with connect(str(isolated_db / "e.db")) as conn:
         init_db(conn)
         item = {**_item("eng / es-419"), "release_group": "evo", "item_type": "movie"}
-        reglas = reglas_para_subir(conn, item, "lt")
+        reglas = rules_for_upload(conn, item, "lt")
         assert reglas == (False, "Lat-Team no admite releases del grupo evo.", None)
-        assert reglas_para_subir(conn, item, "nobs").motivo != reglas.motivo
+        assert rules_for_upload(conn, item, "nobs").motivo != reglas.motivo
 
 
 @pytest.mark.parametrize("original, audio", [("Spanish", "spa"), ("Spanish", "es-419 / eng")])
 def test_a_spanish_original_passes_on_its_own(original, audio):
-    assert reglas_de("lt", _item(audio, original=original)) == (True, "Producción en español.", None)
+    assert rules_for("lt", _item(audio, original=original)) == (True, "Producción en español.", None)
 
 
 def test_the_original_audio_is_required():
-    reglas = reglas_de("lt", _item("lat", original="Japanese"))
+    reglas = rules_for("lt", _item("lat", original="Japanese"))
     assert not reglas.permitido and "Lat-Team pide el audio original (Japanese)" in reglas.motivo
-    assert not reglas_de("lt", _item("spa", subs="spa")).permitido
+    assert not rules_for("lt", _item("spa", subs="spa")).permitido
 
 
 @pytest.mark.parametrize("original", [None, "Unknown"])
 def test_an_unknown_original_blocks(original):
-    reglas = reglas_de("lt", _item("eng / lat", original=original))
+    reglas = rules_for("lt", _item("eng / lat", original=original))
     assert not reglas.permitido and "no se sabe el idioma original" in reglas.motivo
 
 
 def test_english_audio_without_any_spanish_is_blocked():
-    reglas = reglas_de("lt", _item("eng", subs="fre"))
+    reglas = rules_for("lt", _item("eng", subs="fre"))
     assert not reglas.permitido and "doblaje latino" in reglas.motivo
 
 
 def test_anime_variant():
-    assert reglas_de("lt", _item("jpn / lat", original="Japanese"), anime=True).variante == "anime"
-    assert reglas_de("lt", _item("jpn", original="Japanese"), anime=True).variante is None  # blocked
-    assert reglas_de("lt", _item("jpn / lat", original="Japanese")).variante is None
+    assert rules_for("lt", _item("jpn / lat", original="Japanese"), anime=True).variante == "anime"
+    assert rules_for("lt", _item("jpn", original="Japanese"), anime=True).variante is None  # blocked
+    assert rules_for("lt", _item("jpn / lat", original="Japanese")).variante is None
 
 
 def test_no_dialogue_passes():
-    assert reglas_de("lt", _item("zxx", original="French")).permitido
+    assert rules_for("lt", _item("zxx", original="French")).permitido
 
 
 def test_castilian_audio_is_a_trump_only_on_the_emu_and_spanish_families():

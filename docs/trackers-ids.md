@@ -208,7 +208,7 @@ Tipos 1-6 como NOBS y Milnueve (Full Disc, Remux, Encode, WEB-DL, WEBRip, HDTV),
   `-mt`) a partir del MediaInfo.
 - **Idioma:** toda subida lleva el audio original y el doblaje latino; sin latino, subtítulos en español (`[SUBS]`).
   Solo castellano (`[CAST]`) únicamente cuando no existe el doblaje latino. Lo original en español pasa solo. Las reglas
-  de eMuwarr son `latin` (`services/reglas_tracker.py`): sin idioma original conocido bloquea; sin el audio original
+  de eMuwarr son `latin` (`services/tracker_rules.py`): sin idioma original conocido bloquea; sin el audio original
   bloquea; el castellano sin latino ni subtítulos pasa con un aviso, porque la app no sabe si existe el doblaje latino.
   El audio en castellano no cuenta como trump en Lat-Team.
 - **Calidad:** una temporada por torrent, sin colecciones, sin recodificaciones, 60 fps, HDRip ni reescalados; bitrate
@@ -241,7 +241,7 @@ Normas del tracker:
   sueltas o episodios.
 - Grupos prohibidos (`pages/9`), 70 en `Tracker.banned_groups`.
 
-Qué hace eMuwarr: aplica la regla de idioma inglesa, rechaza los grupos prohibidos (`reglas_tracker._motivo_del_tracker`)
+Qué hace eMuwarr: aplica la regla de idioma inglesa, rechaza los grupos prohibidos (`tracker_rules.tracker_reason`)
 y los formatos sin tipo, y nombra con el de Uploadrr. Qué no: las excepciones de grupo (EVO vale solo para WEB-DL, y
 las remuxes automáticas de HDT) quedan fuera de la lista, así que esos dos se dejan pasar; tampoco mira las capturas, el
 nombre original del release ni los subtítulos incrustados. La guía de nombres (`wikis/13`) no se ha leído.

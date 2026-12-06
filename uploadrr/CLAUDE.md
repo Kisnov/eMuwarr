@@ -42,7 +42,7 @@ Only the trackers the app uploads to live here: EMU and the `Unit3dConTabla` cla
   when the video is below 720p, and `edit_desc` puts `AVISO_BAJA_CALIDAD` (`src/utils/descgen.py`) at the top of
   `[EMU]DESCRIPTION.txt`, also with `# USE: as-is`. The app keeps the threshold; this repo keeps the text.
 - `--variante anime|latino|anime_catalan` (per item, `meta["variante"]`, in `overwrite_keys`): the category variant the
-  app picks with `services/reglas_tracker.py` (only when it is not the plain one). `Unit3dConTabla.get_cat_id` looks up the
+  app picks with `services/tracker_rules.py` (only when it is not the plain one). `Unit3dConTabla.get_cat_id` looks up the
   token `<CATEGORY>_<VARIANTE>` (`MOVIE_ANIME`, `TV_LATINO`…) in `data/trackers/<TRACKER>.json` and falls back to the plain
   category when the table has none (EMU has no anime categories: its ids never change).
 - `-df FILE` (`--descfile`, `meta["descfile"]`, in `overwrite_keys`): the upload's own BBCode description from the app.

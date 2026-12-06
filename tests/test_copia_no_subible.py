@@ -7,7 +7,7 @@ import pytest
 from emuwarez_uploadrr.integrations import radarr, sonarr
 from emuwarez_uploadrr.services import upload_checks as uc
 from emuwarez_uploadrr.services import upload_queue as uq
-from emuwarez_uploadrr.services.reglas_tracker import copia_no_subible
+from emuwarez_uploadrr.services.tracker_rules import unuploadable_copy
 
 
 @pytest.fixture(autouse=True)
@@ -76,7 +76,7 @@ def test_radarr_br_disk_is_full_bluray():
     ("TELECINE", "telecine"), ("WORKPRINT", "workprint"),
 ])
 def test_la_calidad_bloquea(calidad, texto):
-    motivo, aviso = copia_no_subible(calidad, "/peliculas/Pelicula (2024)/Pelicula.2024.mkv")
+    motivo, aviso = unuploadable_copy(calidad, "/peliculas/Pelicula (2024)/Pelicula.2024.mkv")
     assert motivo and motivo.startswith("Radarr/Sonarr lo tienen como") and texto in motivo
     assert f"«{calidad}»" in motivo and "ningún tracker" in motivo
     assert aviso is None
@@ -97,13 +97,13 @@ def test_la_calidad_bloquea(calidad, texto):
     "Serie.S01E01.1080p.HDCAM.x264-GRP.mkv",
 ])
 def test_una_marca_en_el_nombre_avisa_sin_bloquear(nombre):
-    motivo, aviso = copia_no_subible(None, f"/peliculas/{nombre}")
+    motivo, aviso = unuploadable_copy(None, f"/peliculas/{nombre}")
     assert motivo is None
     assert aviso and aviso.startswith("El nombre del archivo dice «") and "ningún tracker" in aviso
 
 
 def test_una_edicion_legitima_con_fuente_real_no_bloquea():
-    motivo, aviso = copia_no_subible("Bluray-1080p", "/peliculas/Blade.Runner.1982.Workprint.1080p.BluRay.x264-GRP.mkv")
+    motivo, aviso = unuploadable_copy("Bluray-1080p", "/peliculas/Blade.Runner.1982.Workprint.1080p.BluRay.x264-GRP.mkv")
     assert motivo is None and "«Workprint»" in aviso
 
 
@@ -123,7 +123,7 @@ def test_una_edicion_legitima_con_fuente_real_no_bloquea():
     "Pelicula (2024).mkv",
 ])
 def test_un_titulo_o_la_extension_no_dan_nada(nombre):
-    assert copia_no_subible("Bluray-1080p", f"/peliculas/{nombre}") == (None, None)
+    assert unuploadable_copy("Bluray-1080p", f"/peliculas/{nombre}") == (None, None)
 
 
 @pytest.mark.parametrize("nombre, texto", [
@@ -133,7 +133,7 @@ def test_un_titulo_o_la_extension_no_dan_nada(nombre):
     ("Pelicula.2024.1080p.HARDSUB.WEBRip.x264-GRP.mkv", "incrustados"),
 ])
 def test_reescalado_y_subtitulos_incrustados_avisan(nombre, texto):
-    motivo, aviso = copia_no_subible(None, f"/peliculas/{nombre}")
+    motivo, aviso = unuploadable_copy(None, f"/peliculas/{nombre}")
     assert motivo is None and aviso.startswith("El nombre del archivo dice «") and texto in aviso
 
 

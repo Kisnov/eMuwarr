@@ -1,4 +1,4 @@
-"""The English-speaking trackers' language rule (services/reglas_tracker.py, `ENGLISH_RULES`) and the original
+"""The English-speaking trackers' language rule (services/tracker_rules.py, `ENGLISH_RULES`) and the original
 language it reads, which the library sync takes from Radarr/Sonarr."""
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from emuwarez_uploadrr.database import connect, init_db
 from emuwarez_uploadrr.integrations import radarr, sonarr
 from emuwarez_uploadrr.services import trackers
 from emuwarez_uploadrr.services.library.sync import upsert_library_item
-from emuwarez_uploadrr.services.reglas_tracker import reglas_de
+from emuwarez_uploadrr.services.tracker_rules import rules_for
 from emuwarez_uploadrr.services.season_pack import variante_del_pack
 
 ENG = dataclasses.replace(trackers.NOBS, id="eng", nombre="Inglés", prefijo_ajustes="eng", uploadrr="ENG",
@@ -28,11 +28,11 @@ def _item(audio, original="English", subs=None):
 
 @pytest.mark.parametrize("audio", ["eng", "spa / eng", "eng / fre / ger"])
 def test_english_original_with_its_audio_passes_castilian_or_not(audio):
-    assert reglas_de("eng", _item(audio)) == (True, "Audio original en inglés.", None)
+    assert rules_for("eng", _item(audio)) == (True, "Audio original en inglés.", None)
 
 
 def test_anime_keeps_its_variant():
-    assert reglas_de("eng", _item("eng / jpn"), anime=True).variante == "anime"
+    assert rules_for("eng", _item("eng / jpn"), anime=True).variante == "anime"
 
 
 @pytest.mark.parametrize("item, motivo", [
@@ -42,14 +42,14 @@ def test_anime_keeps_its_variant():
     (_item("eng", original="Unknown"), "no se sabe el idioma original"),
 ])
 def test_blocked(item, motivo):
-    reglas = reglas_de("eng", item)
+    reglas = rules_for("eng", item)
     assert not reglas.permitido and motivo in reglas.motivo and reglas.motivo.startswith("Inglés")
 
 
 def test_no_dialogue_still_needs_an_english_original():
-    assert reglas_de("eng", _item("zxx")).permitido
-    assert not reglas_de("eng", _item("zxx", original="French")).permitido
-    assert reglas_de("nobs", _item("zxx", original="French")).permitido
+    assert rules_for("eng", _item("zxx")).permitido
+    assert not rules_for("eng", _item("zxx", original="French")).permitido
+    assert rules_for("nobs", _item("zxx", original="French")).permitido
 
 
 def test_castilian_audio_is_no_trump_on_an_english_tracker():
@@ -60,8 +60,8 @@ def test_castilian_audio_is_no_trump_on_an_english_tracker():
 
 
 def test_the_spanish_trackers_ignore_the_original_language():
-    assert reglas_de("nobs", _item("spa", original="Japanese")).permitido
-    assert not reglas_de("emu", _item("eng")).permitido
+    assert rules_for("nobs", _item("spa", original="Japanese")).permitido
+    assert not rules_for("emu", _item("eng")).permitido
 
 
 def test_a_pack_variant_reads_the_series_original_language():

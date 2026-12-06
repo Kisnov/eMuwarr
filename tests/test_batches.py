@@ -984,13 +984,13 @@ def test_if_enqueue_to_a_tracker_fails_earlier_ones_stay_enqueued(db_conn, tmp_p
 
 def test_run_carries_each_packs_edits_and_summary_tags(db_conn, tmp_path, sin_comprobaciones,
                                                                          monkeypatch):
-    from emuwarez_uploadrr.services import reglas_tracker, upload_queue
+    from emuwarez_uploadrr.services import tracker_rules, upload_queue
     llamadas, idiomas_mirados = [], []
     monkeypatch.setattr(upload_queue, "queue_upload_for_item",
                         lambda item_id, **kw: llamadas.append((item_id, kw)) or {"status": "queued", "job": {"id": 1}})
-    reglas = reglas_tracker.reglas_para_subir
-    monkeypatch.setattr(reglas_tracker, "reglas_para_subir",
-                        lambda conn, item, t, **kw: idiomas_mirados.append(kw.get("idiomas")) or reglas(conn, item, t))
+    reglas = tracker_rules.rules_for_upload
+    monkeypatch.setattr(tracker_rules, "rules_for_upload",
+                        lambda conn, item, t, **kw: idiomas_mirados.append(kw.get("languages")) or reglas(conn, item, t))
     peli = _peli(db_conn, tmp_path)
     temporada = _item(db_conn, "season", "T1", parent_id=_item(db_conn, "series", "S"))
 

@@ -26,7 +26,7 @@ from ..database import rows_to_dicts
 from . import emu_catalog, seeding_qbit, trackers
 from .batches import MAX_BATCH_ITEMS, new_batch_id
 from .mkv_remux import idiomas_elegidos, idiomas_por_posicion
-from .reglas_tracker import reglas_para_subir
+from .tracker_rules import rules_for_upload
 from .upload_execution.consultas import tracker_del_trabajo
 
 
@@ -127,7 +127,7 @@ def _rules_reason(conn: sqlite3.Connection, job: dict, tracker_id: str, *, unrea
     overrides, languages = chosen("remux_overrides_json") or None, chosen("season_overrides_json").get("idiomas")
     if unread and (idiomas_elegidos(overrides) or idiomas_por_posicion(languages)):
         return None
-    rules = reglas_para_subir(conn, dict(item), tracker_id, overrides=overrides, idiomas=languages)
+    rules = rules_for_upload(conn, dict(item), tracker_id, overrides=overrides, languages=languages)
     return None if rules.permitido else rules.motivo
 
 

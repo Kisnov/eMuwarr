@@ -1,4 +1,4 @@
-"""services/upload_checks.py, upload_preflight.py, reglas_tracker.py and uploadrr_contract.py, and the checks routes of
+"""services/upload_checks.py, upload_preflight.py, tracker_rules.py and uploadrr_contract.py, and the checks routes of
 web/api/uploads.py: the pre-upload checks (labels and messages), the preflight and the tracker rules. The batch brake's
 markers (batches._APP_MARKERS) have to appear in the English too; test_i18n.py checks it."""
 
@@ -85,7 +85,7 @@ checks: dict[str, str] = {
         "Uploadrr's config.yaml was not found in {path}; Uploadrr will not be able to start.",
     "Esta es una previsualización. El comando NO ha sido ejecutado.":
         "This is a preview. The command has NOT been run.",
-    # reglas_tracker.py
+    # tracker_rules.py
     "sin detectar": "not detected",
     "{langs} y {n} más": "{langs} and {n} more",
     "desconocido": "unknown",

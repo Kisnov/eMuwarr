@@ -1461,7 +1461,7 @@ class UploadQueueBody(BaseModel):
     # navegador); Subidas la agrupa como lote. None en una subida suelta.
     lote_id: Optional[str] = Field(None, pattern=BATCH_ID_PATTERN)
     # Las casillas Anónimo / Personal release del Resumen, si el usuario las cambió. None: lo que digan los grupos
-    # de Configuración para el tag de esta subida (services/opciones_tracker.py).
+    # de Configuración para el tag de esta subida (services/tracker_options.py).
     anonimo: Optional[bool] = None
     personal_release: Optional[bool] = None
     # El id del tracker (services/trackers.py). None: eMuwarez. Para subir a varios, una petición por tracker.
@@ -1479,7 +1479,7 @@ class TrackerParaSubir(BaseModel):
 
 
 class ReglasDeTracker(BaseModel):
-    """Lo que dicen las normas de idioma de un tracker de un elemento (services/reglas_tracker.reglas_para_subir)."""
+    """Lo que dicen las normas de idioma de un tracker de un elemento (services/tracker_rules.rules_for_upload)."""
     tracker: str
     permitido: bool
     motivo: str
@@ -1498,7 +1498,7 @@ class ElegibilidadCapitulo(BaseModel):
 
 class ElegibilidadSubida(BaseModel):
     """Qué trackers con clave admiten un elemento y, de una temporada, cada capítulo
-    (services/reglas_tracker.py::elegibilidad)."""
+    (services/tracker_rules.py::eligibility)."""
     trackers: list[ElegibilidadTracker]
     capitulos: list[ElegibilidadCapitulo] = []
 

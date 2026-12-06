@@ -594,9 +594,9 @@ def _pack_blocked_reason(conn: sqlite3.Connection, matched_item: dict, req: dict
     season = dict(row)
     tracker = req.get("tracker") or EMU.id
     if tracker != EMU.id and season.get("has_spanish_ok") == 0:
-        from .reglas_tracker import reglas_para_subir
+        from .tracker_rules import rules_for_upload
         # En otro tracker lo que vale es lo que admiten sus normas (latino, catalán…), no el castellano de eMuwarez.
-        if reglas_para_subir(conn, season, tracker).permitido:
+        if rules_for_upload(conn, season, tracker).permitido:
             season["has_spanish_ok"] = 1
     if season.get("has_spanish_ok") == 1:
         return None

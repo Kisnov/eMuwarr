@@ -8,7 +8,7 @@ import pytest
 
 from emuwarez_uploadrr.database import connect, init_db
 from emuwarez_uploadrr.services import trackers
-from emuwarez_uploadrr.services.reglas_tracker import reglas_de, reglas_para_subir
+from emuwarez_uploadrr.services.tracker_rules import rules_for, rules_for_upload
 from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_command
 
 UPLOADRR = Path(__file__).resolve().parents[1] / "uploadrr"
@@ -45,9 +45,9 @@ def test_the_rows():
 
 @pytest.mark.parametrize("tracker", ["rf", "ihd"])
 def test_the_english_rule_applies(tracker):
-    assert reglas_de(tracker, _movie(audio_languages="spa / eng")).permitido
-    assert not reglas_de(tracker, _movie(original_language="Japanese", audio_languages="jpn")).permitido
-    assert not reglas_de(tracker, _movie(original_language=None)).permitido
+    assert rules_for(tracker, _movie(audio_languages="spa / eng")).permitido
+    assert not rules_for(tracker, _movie(original_language="Japanese", audio_languages="jpn")).permitido
+    assert not rules_for(tracker, _movie(original_language=None)).permitido
 
 
 @pytest.mark.parametrize("tracker, tk", [("rf", "RF"), ("ihd", "IHD")])
@@ -64,21 +64,21 @@ def test_the_argv_has_the_tracker_and_no_mt(tracker, tk):
 
 @pytest.mark.parametrize("item_type", ["season", "episode"])
 def test_reelflix_takes_no_series(conn, item_type):
-    reglas = reglas_para_subir(conn, _movie(item_type=item_type), "rf")
+    reglas = rules_for_upload(conn, _movie(item_type=item_type), "rf")
     assert (reglas.permitido, reglas.motivo) == (False, "ReelFliX solo admite películas.")
-    assert reglas_para_subir(conn, _movie(), "rf").permitido
+    assert rules_for_upload(conn, _movie(), "rf").permitido
 
 
 def test_infinityhd_refuses_720p_and_takes_1080i(conn):
-    refused = reglas_para_subir(conn, _movie(resolution="720p"), "ihd")
+    refused = rules_for_upload(conn, _movie(resolution="720p"), "ihd")
     assert (refused.permitido, refused.motivo) == (
         False, "InfinityHD solo admite 1080p o más, y esta copia es 720p.")
-    assert reglas_para_subir(conn, _movie(resolution="1080i"), "ihd").permitido
-    assert reglas_para_subir(conn, _movie(resolution="2160p"), "ihd").permitido
+    assert rules_for_upload(conn, _movie(resolution="1080i"), "ihd").permitido
+    assert rules_for_upload(conn, _movie(resolution="2160p"), "ihd").permitido
 
 
 def test_infinityhd_takes_series(conn):
-    assert reglas_para_subir(conn, _movie(item_type="episode"), "ihd").permitido
+    assert rules_for_upload(conn, _movie(item_type="episode"), "ihd").permitido
 
 
 def test_the_anime_variant_reaches_infinityhds_anime_ids():
@@ -86,7 +86,7 @@ def test_the_anime_variant_reaches_infinityhds_anime_ids():
     assert (cats["movie"], cats["tv"], cats["movie_anime"], cats["tv_anime"]) == (1, 2, 4, 3)
     # Unit3dConTabla.get_cat_id looks up `<CATEGORY>_<VARIANT>` in this table: both anime tokens exist
     assert {"movie_anime", "tv_anime"} <= cats.keys()
-    assert reglas_de("ihd", _movie(audio_languages="eng / jpn"), anime=True).variante == "anime"
+    assert rules_for("ihd", _movie(audio_languages="eng / jpn"), anime=True).variante == "anime"
 
 
 def test_the_id_tables():

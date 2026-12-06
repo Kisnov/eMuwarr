@@ -121,7 +121,7 @@ def build_uploadrr_command_preview(
 
     `tracker`: el id del tracker de la subida; da el `-tk` (y si va `-avbc`, que es solo de eMuwarez).
 
-    `variante`: la categoría que le toca en ese tracker (services/reglas_tracker.py, la calcula quien llama), el
+    `variante`: la categoría que le toca en ese tracker (services/tracker_rules.py, la calcula quien llama), el
     `--variante`. Nunca para eMuwarez. Se guarda con el comando, que es lo que lee la ejecución.
 
     For runtime_type=uploadrr_emu (the default), builds the real Uploadrr

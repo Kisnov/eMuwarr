@@ -177,9 +177,9 @@ def _choices(parser: argparse.ArgumentParser, opcion: str) -> set[str]:
 
 
 def test_cada_resolucion_y_tipo_que_puede_mandar_la_app_existe_en_uploadrr(parser_uploadrr):
-    from emuwarez_uploadrr.services.reglas_tracker import VARIANTES
+    from emuwarez_uploadrr.services.tracker_rules import VARIANTS
     assert _UPLOADRR_RES_CHOICES <= _choices(parser_uploadrr, "-res")
-    assert set(VARIANTES) == _choices(parser_uploadrr, "--variante")
+    assert set(VARIANTS) == _choices(parser_uploadrr, "--variante")
     assert set(_UPLOADRR_TYPES.values()) <= _choices(parser_uploadrr, "-t")
     assert {"movie", "tv"} <= _choices(parser_uploadrr, "-c")
 
@@ -242,7 +242,7 @@ def test_el_comando_de_la_app_llega_a_la_meta_con_el_tipo_y_valor_que_espera_upl
         assert not meta.get(clave), (clave, meta.get(clave))
 
 
-# La subida a otro tracker de punta a punta: la variante la eligen las normas de la app (reglas_tracker), llega a la
+# La subida a otro tracker de punta a punta: la variante la eligen las normas de la app (tracker_rules), llega a la
 # meta por el parser real y la tabla del tracker en Uploadrr (`data/trackers/<TK>.json`, la que lee
 # Unit3dConTabla.get_cat_id con el token <CATEGORÍA>_<VARIANTE>) la convierte en el id de categoría.
 @pytest.mark.parametrize("tracker, audio, anime, categoria, cat_id", [
@@ -254,11 +254,11 @@ def test_el_trabajo_de_otro_tracker_llega_con_su_variante_hasta_la_categoria(
     import json
 
     from emuwarez_uploadrr.services import trackers
-    from emuwarez_uploadrr.services.reglas_tracker import reglas_de
+    from emuwarez_uploadrr.services.tracker_rules import rules_for
 
     archivo = tmp_path / "Peli.2024.1080p.WEB-DL.mkv"
     archivo.write_bytes(b"x")
-    reglas = reglas_de(tracker, {"audio_languages": audio}, anime=anime)
+    reglas = rules_for(tracker, {"audio_languages": audio}, anime=anime)
     tk = trackers.obtener(tracker).uploadrr
     argv = _cmd(prepared_path=str(archivo), tracker=tk, variante=reglas.variante, category=categoria)
     assert argv[argv.index("-tk") + 1] == tk and argv[argv.index("--variante") + 1] == reglas.variante

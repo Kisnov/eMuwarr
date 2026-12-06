@@ -1,4 +1,4 @@
-"""Fase B del plan multitracker: la subida por tracker usa las normas de ese tracker (services/reglas_tracker.py).
+"""Fase B del plan multitracker: la subida por tracker usa las normas de ese tracker (services/tracker_rules.py).
 
 Las comprobaciones previas, el plan de un pack (capítulo a capítulo) y el encolado miran las normas de idioma del tracker
 del trabajo; el argv lleva `--variante` con la categoría que le toca allí. eMuwarez sigue como siempre, sin variante.
@@ -296,9 +296,9 @@ def _por_tracker(filas):
 
 def test_la_elegibilidad_de_un_anime_solo_en_catalan_lo_deja_solo_a_milnueve(db_conn, tmp_path):
     from emuwarez_uploadrr.services.library import get_library_item
-    from emuwarez_uploadrr.services.reglas_tracker import elegibilidad
+    from emuwarez_uploadrr.services.tracker_rules import eligibility
     temporada = _anime_solo_en_catalan(db_conn, tmp_path)
-    r = elegibilidad(db_conn, get_library_item(db_conn, temporada))
+    r = eligibility(db_conn, get_library_item(db_conn, temporada))
     pack = _por_tracker(r["trackers"])
     assert list(pack) == ["emu", "nobs", "mnv"]
     assert pack["mnv"]["permitido"] is True and pack["mnv"]["variante"] == "anime_catalan"
@@ -334,17 +334,17 @@ def test_la_api_de_elegibilidad_y_el_plan_del_pack_por_tracker(db_conn, tmp_path
 
 def test_solo_con_emuwarez_la_elegibilidad_es_la_de_siempre(db_conn, tmp_path):
     from emuwarez_uploadrr.services.library import get_library_item
-    from emuwarez_uploadrr.services.reglas_tracker import elegibilidad
+    from emuwarez_uploadrr.services.tracker_rules import eligibility
     for clave in ("nobs.api_key", "mnv.api_key"):
         set_setting(db_conn, clave, "")
     db_conn.commit()
     temporada = _anime_solo_en_catalan(db_conn, tmp_path)
-    r = elegibilidad(db_conn, get_library_item(db_conn, temporada))
+    r = eligibility(db_conn, get_library_item(db_conn, temporada))
     assert [t["tracker"] for t in r["trackers"]] == ["emu"]
     assert r["trackers"][0]["permitido"] is False and r["trackers"][0]["variante"] is None
     assert all([t["tracker"] for t in c["trackers"]] == ["emu"] for c in r["capitulos"])
     espanol = _temporada(db_conn, tmp_path / "otra", ["spa", "spa"])
-    assert elegibilidad(db_conn, get_library_item(db_conn, espanol))["trackers"][0]["permitido"] is True
+    assert eligibility(db_conn, get_library_item(db_conn, espanol))["trackers"][0]["permitido"] is True
 
 
 # ---------------------------------------------------------------------------

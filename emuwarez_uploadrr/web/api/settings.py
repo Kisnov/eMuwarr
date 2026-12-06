@@ -26,8 +26,8 @@ from ...services.uploadrr_contract import DEFAULT_ALLOWED_ROOTS
 from ...services.source_assistant import EMU_PROVIDERS
 from ...services.notification_center import EVENT_TYPES, channel_events
 from ...services.mkv_remux import modo_pistas, reordena
-from ...services.opciones_tracker import (
-    grupos_anonimos, grupos_personal_release, guardar_grupos, guardar_marcas_propias, marcas_propias,
+from ...services.tracker_options import (
+    anonymous_groups, personal_release_groups, save_groups, save_own_tags, own_tags,
 )
 from ...services.trackers import EMU, TRACKERS
 from ...services.integration_tests import test_tmdb_connection, test_emuwarez_connection
@@ -71,7 +71,7 @@ class SettingsResponse(BaseModel):
     default_release_tag: str
     # Todos los grupos de subida, el de por defecto el primero.
     upload_tags: list[str] = []
-    # Los grupos cuyas subidas van como Personal release / anónimas (services/opciones_tracker.py).
+    # Los grupos cuyas subidas van como Personal release / anónimas (services/tracker_options.py).
     upload_tags_personal_release: list[str] = []
     upload_tags_anonimos: list[str] = []
     provider_priority_order: list[str]
@@ -349,9 +349,9 @@ def _build_response(conn) -> SettingsResponse:
         **simples,
         other_trackers=other_trackers,
         upload_tags=_read_upload_tags(conn),
-        upload_tags_personal_release=grupos_personal_release(conn),
-        upload_tags_anonimos=grupos_anonimos(conn),
-        marcas_por_tracker={t: marcas_propias(conn, t) for t in TRACKERS if t != EMU.id},
+        upload_tags_personal_release=personal_release_groups(conn),
+        upload_tags_anonimos=anonymous_groups(conn),
+        marcas_por_tracker={t: own_tags(conn, t) for t in TRACKERS if t != EMU.id},
         provider_priority_order=priority,
         uploadrr_allowed_roots=allowed_roots,
         qbit_configured=qbit_configured,
@@ -501,11 +501,11 @@ def update_settings(
             set_setting(conn, "upload_tags", json.dumps(tags, ensure_ascii=False))
 
         if body.upload_tags_personal_release is not None or body.upload_tags_anonimos is not None:
-            guardar_grupos(conn, personal_release=body.upload_tags_personal_release,
-                           anonimos=body.upload_tags_anonimos)
+            save_groups(conn, personal_release=body.upload_tags_personal_release,
+                        anon_groups=body.upload_tags_anonimos)
 
         for tracker, marcas in (body.marcas_por_tracker or {}).items():
-            guardar_marcas_propias(conn, tracker, marcas and marcas.model_dump())
+            save_own_tags(conn, tracker, marcas and marcas.model_dump())
 
         if body.provider_priority_order is not None:
             codes = [c.strip() for c in body.provider_priority_order]

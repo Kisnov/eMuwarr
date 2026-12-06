@@ -1,4 +1,4 @@
-"""Anónimo y Personal release (services/opciones_tracker.py): por grupo en Configuración, cambiables por subida en el
+"""Anónimo y Personal release (services/tracker_options.py): por grupo en Configuración, cambiables por subida en el
 Resumen, y hasta Uploadrr como -a / -pr."""
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from emuwarez_uploadrr.services import opciones_tracker as ot
+from emuwarez_uploadrr.services import tracker_options as ot
 from emuwarez_uploadrr.services import upload_queue as uq
 from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_command
 
@@ -39,57 +39,57 @@ def _cmd(**kw):
 
 # --- La regla por grupo -------------------------------------------------------------------------------------------
 
-def test_sin_grupos_marcados_nada_va_marcado(db_conn):
-    assert ot.opciones_de_subida(db_conn, "EMUWAREZ") == {"anon": False, "personal_release": False}
+def test_without_flagged_groups_nothing_is_ticked(db_conn):
+    assert ot.upload_options(db_conn, "EMUWAREZ") == {"anon": False, "personal_release": False}
 
 
-def test_el_grupo_marcado_decide_sin_distinguir_mayusculas(db_conn):
-    ot.guardar_grupos(db_conn, personal_release=["MiGrupo"], anonimos=["Oculto"])
-    assert ot.opciones_de_subida(db_conn, "migrupo") == {"anon": False, "personal_release": True}
-    assert ot.opciones_de_subida(db_conn, "OCULTO") == {"anon": True, "personal_release": False}
-    assert ot.opciones_de_subida(db_conn, None) == {"anon": False, "personal_release": False}
+def test_flagged_group_decides_case_insensitively(db_conn):
+    ot.save_groups(db_conn, personal_release=["MiGrupo"], anon_groups=["Oculto"])
+    assert ot.upload_options(db_conn, "migrupo") == {"anon": False, "personal_release": True}
+    assert ot.upload_options(db_conn, "OCULTO") == {"anon": True, "personal_release": False}
+    assert ot.upload_options(db_conn, None) == {"anon": False, "personal_release": False}
 
 
-def test_lo_elegido_a_mano_gana_al_grupo(db_conn):
-    ot.guardar_grupos(db_conn, personal_release=["MiGrupo"], anonimos=["MiGrupo"])
-    assert ot.opciones_de_subida(db_conn, "MiGrupo", anonimo=False, personal_release=False) == {
+def test_manual_choice_wins_over_group(db_conn):
+    ot.save_groups(db_conn, personal_release=["MiGrupo"], anon_groups=["MiGrupo"])
+    assert ot.upload_options(db_conn, "MiGrupo", anonimo=False, personal_release=False) == {
         "anon": False, "personal_release": False}
-    assert ot.opciones_de_subida(db_conn, "Otro", anonimo=True) == {"anon": True, "personal_release": False}
+    assert ot.upload_options(db_conn, "Otro", anonimo=True) == {"anon": True, "personal_release": False}
 
 
-def test_guardar_limpia_vacios_y_repetidos(db_conn):
-    ot.guardar_grupos(db_conn, personal_release=[" A ", "", "a", "B"])
-    assert ot.grupos_personal_release(db_conn) == ["A", "B"]
-    ot.guardar_grupos(db_conn, anonimos=["C"])          # la otra lista no se toca
-    assert ot.grupos_personal_release(db_conn) == ["A", "B"]
-    assert ot.grupos_anonimos(db_conn) == ["C"]
+def test_saving_cleans_blanks_and_duplicates(db_conn):
+    ot.save_groups(db_conn, personal_release=[" A ", "", "a", "B"])
+    assert ot.personal_release_groups(db_conn) == ["A", "B"]
+    ot.save_groups(db_conn, anon_groups=["C"])          # the other list is left alone
+    assert ot.personal_release_groups(db_conn) == ["A", "B"]
+    assert ot.anonymous_groups(db_conn) == ["C"]
 
 
-def test_otro_tracker_sigue_las_marcas_de_emuwarez_hasta_tener_las_suyas(db_conn):
-    ot.guardar_grupos(db_conn, personal_release=["MiGrupo"], anonimos=["MiGrupo"])
-    assert ot.marcas_propias(db_conn, "nobs") is None
-    assert ot.opciones_de_subida(db_conn, "MiGrupo", tracker="nobs") == {"anon": True, "personal_release": True}
+def test_other_tracker_follows_emuwarez_tags_until_it_has_its_own(db_conn):
+    ot.save_groups(db_conn, personal_release=["MiGrupo"], anon_groups=["MiGrupo"])
+    assert ot.own_tags(db_conn, "nobs") is None
+    assert ot.upload_options(db_conn, "MiGrupo", tracker="nobs") == {"anon": True, "personal_release": True}
 
-    ot.guardar_marcas_propias(db_conn, "nobs", {"personal_release": ["MiGrupo"], "anonimos": []})
-    assert ot.marcas_propias(db_conn, "nobs") == {"personal_release": ["MiGrupo"], "anonimos": []}
-    assert ot.opciones_de_subida(db_conn, "MiGrupo", tracker="nobs") == {"anon": False, "personal_release": True}
-    assert ot.opciones_de_subida(db_conn, "MiGrupo") == {"anon": True, "personal_release": True}  # eMuwarez, igual
-    assert ot.opciones_de_subida(db_conn, "MiGrupo", tracker="mnv")["anon"] is True  # Milnueve sigue a eMuwarez
+    ot.save_own_tags(db_conn, "nobs", {"personal_release": ["MiGrupo"], "anonimos": []})
+    assert ot.own_tags(db_conn, "nobs") == {"personal_release": ["MiGrupo"], "anonimos": []}
+    assert ot.upload_options(db_conn, "MiGrupo", tracker="nobs") == {"anon": False, "personal_release": True}
+    assert ot.upload_options(db_conn, "MiGrupo") == {"anon": True, "personal_release": True}  # eMuwarez, unchanged
+    assert ot.upload_options(db_conn, "MiGrupo", tracker="mnv")["anon"] is True  # Milnueve follows eMuwarez
 
-    ot.guardar_marcas_propias(db_conn, "nobs", None)
-    assert ot.marcas_propias(db_conn, "nobs") is None
-    assert ot.opciones_de_subida(db_conn, "MiGrupo", tracker="nobs")["anon"] is True
+    ot.save_own_tags(db_conn, "nobs", None)
+    assert ot.own_tags(db_conn, "nobs") is None
+    assert ot.upload_options(db_conn, "MiGrupo", tracker="nobs")["anon"] is True
 
 
 # --- El comando de Uploadrr -----------------------------------------------------------------------------------
 
-def test_el_comando_lleva_a_y_pr_solo_si_toca():
+def test_command_has_a_and_pr_only_when_applicable():
     assert "-a" not in _cmd() and "-pr" not in _cmd()
     assert "-a" in _cmd(anonimo=True) and "-pr" not in _cmd(anonimo=True)
     assert "-pr" in _cmd(personal_release=True) and "-a" not in _cmd(personal_release=True)
 
 
-def test_la_ejecucion_lee_las_marcas_del_trabajo(db_conn, tmp_path):
+def test_execution_reads_the_jobs_tags(db_conn, tmp_path):
     from emuwarez_uploadrr.services.upload_execution.consultas import build_uploadrr_execution_command
     job = {"prepared_path": str(tmp_path / "x.mkv"),
            "uploadrr_command_json": json.dumps({"category": "movie", "anon": True, "personal_release": True})}
@@ -99,7 +99,7 @@ def test_la_ejecucion_lee_las_marcas_del_trabajo(db_conn, tmp_path):
 
 # --- La cola: lo elegido se guarda en el trabajo y _marcar_lista lo resuelve ------------------------------------
 
-def test_encolar_guarda_lo_elegido_y_none_se_queda_en_null(db_conn, tmp_path):
+def test_enqueue_stores_choice_and_none_stays_null(db_conn, tmp_path):
     f = tmp_path / "m.mkv"
     f.write_bytes(b"x" * 100)
     iid = _movie(db_conn, str(f))
@@ -108,8 +108,8 @@ def test_encolar_guarda_lo_elegido_y_none_se_queda_en_null(db_conn, tmp_path):
     assert fila["anonimo"] == 1 and fila["personal_release"] is None
 
 
-def test_marcar_lista_aplica_la_regla_y_lo_elegido(db_conn, tmp_path):
-    ot.guardar_grupos(db_conn, personal_release=["MiGrupo"])
+def test_tagging_list_applies_the_rule_and_the_choice(db_conn, tmp_path):
+    ot.save_groups(db_conn, personal_release=["MiGrupo"])
     iid = _movie(db_conn, str(tmp_path / "m.mkv"))
     cur = db_conn.execute(
         """INSERT INTO upload_jobs (library_item_id, status, stage, title, path, anonimo, created_at, updated_at)
@@ -124,9 +124,9 @@ def test_marcar_lista_aplica_la_regla_y_lo_elegido(db_conn, tmp_path):
     assert guardado["command_args"][-2:] == ["-a", "-pr"]
 
 
-def test_marcar_lista_usa_las_marcas_del_tracker_del_trabajo(db_conn, tmp_path):
-    ot.guardar_grupos(db_conn, anonimos=["MiGrupo"])
-    ot.guardar_marcas_propias(db_conn, "nobs", {"personal_release": [], "anonimos": []})
+def test_tagging_list_uses_the_job_trackers_tags(db_conn, tmp_path):
+    ot.save_groups(db_conn, anon_groups=["MiGrupo"])
+    ot.save_own_tags(db_conn, "nobs", {"personal_release": [], "anonimos": []})
     iid = _movie(db_conn, str(tmp_path / "m.mkv"))
     cur = db_conn.execute(
         """INSERT INTO upload_jobs (library_item_id, status, stage, title, path, tracker, created_at, updated_at)
@@ -139,7 +139,7 @@ def test_marcar_lista_usa_las_marcas_del_tracker_del_trabajo(db_conn, tmp_path):
     assert guardado["anon"] is False and "-a" not in guardado["command_args"]
 
 
-def test_el_reintento_conserva_lo_elegido(db_conn, tmp_path):
+def test_retry_keeps_the_choice(db_conn, tmp_path):
     f = tmp_path / "m.mkv"
     f.write_bytes(b"x" * 100)
     iid = _movie(db_conn, str(f))
@@ -154,7 +154,7 @@ def test_el_reintento_conserva_lo_elegido(db_conn, tmp_path):
 
 # --- Configuración ------------------------------------------------------------------------------------------------
 
-def test_ajustes_ida_y_vuelta(client, auth_headers):
+def test_settings_round_trip(client, auth_headers):
     r = client.put("/api/settings", json={
         "upload_tags": ["EMUWAREZ", "MiGrupo"],
         "upload_tags_personal_release": ["MiGrupo"],
@@ -166,7 +166,7 @@ def test_ajustes_ida_y_vuelta(client, auth_headers):
     assert s["upload_tags_anonimos"] == ["EMUWAREZ", "MiGrupo"]
 
 
-def test_ajustes_de_los_otros_trackers(client, auth_headers):
+def test_other_trackers_settings(client, auth_headers):
     from emuwarez_uploadrr.services.trackers import EMU, TRACKERS
     otros = {t: None for t in TRACKERS if t != EMU.id}
     s = client.get("/api/settings", headers=auth_headers).json()
@@ -186,11 +186,11 @@ def test_ajustes_de_los_otros_trackers(client, auth_headers):
     {"marcas_por_tracker": {"emu": None}}, {"marcas_por_tracker": {"otro": None}},
     {"marcas_por_tracker": {"nobs": {"anonimos": ["A"]}}},
 ])
-def test_ajustes_de_los_otros_trackers_que_no_valen(client, auth_headers, cuerpo):
+def test_other_trackers_invalid_settings(client, auth_headers, cuerpo):
     assert client.put("/api/settings", json=cuerpo, headers=auth_headers).status_code == 422
 
 
-def test_la_cola_acepta_las_casillas(client, auth_headers, isolated_db, tmp_path):
+def test_queue_accepts_the_checkboxes(client, auth_headers, isolated_db, tmp_path):
     from emuwarez_uploadrr.database import connect, init_db
     f = tmp_path / "m.mkv"
     f.write_bytes(b"x" * 100)

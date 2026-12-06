@@ -1273,7 +1273,7 @@ def test_ids_enviados_a_nobs_y_milnueve(otro, meta):
     assert {r: run(otro.get_res_id({**meta, "resolution": r})) for r in RESOLUCIONES_UNIT3D} == RESOLUCIONES_UNIT3D
 
 
-# --variante (la elige la app con services/reglas_tracker.py): token <CATEGORÍA>_<VARIANTE> de cada tabla
+# --variante (la elige la app con services/tracker_rules.py): token <CATEGORÍA>_<VARIANTE> de cada tabla
 VARIANTES_ENVIADAS = {
     "EMU": {(c, v): {"MOVIE": "1", "TV": "2"}[c] for c in ("MOVIE", "TV") for v in ("anime", "latino", "anime_catalan")},
     "NOBS": {("MOVIE", "anime"): "4", ("TV", "anime"): "5",

@@ -159,7 +159,7 @@ def _source_from_quality(value: str | None) -> str | None:
         return "BluRay"
     if "hdtv" in text:
         return "HDTV"
-    # Un DVDSCR es un screener, no un DVD: no se sube (reglas_tracker.copia_no_subible).
+    # Un DVDSCR es un screener, no un DVD: no se sube (tracker_rules.unuploadable_copy).
     if "dvd" in text and "scr" not in text:
         # "SD" y no "DVD": el vocabulario de sources de eMuwarez no tiene DVD
         # (ver source_assistant.EMU_SOURCES). Devolverlo dejaba en la

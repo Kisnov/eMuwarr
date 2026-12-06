@@ -10,7 +10,7 @@ from emuwarez_uploadrr.services import media_info_service as svc
 from emuwarez_uploadrr.services import mkv_remux
 from emuwarez_uploadrr.services.emu_format import has_castellano
 from emuwarez_uploadrr.services.mkv_remux import build_mkvpropedit_args, build_track_plan, read_tracks_json
-from emuwarez_uploadrr.services.reglas_tracker import con_idiomas_elegidos, reglas_de
+from emuwarez_uploadrr.services.tracker_rules import with_chosen_languages, rules_for
 
 from .mkv_sinteticos import hacer_mkv, requiere_herramientas
 
@@ -119,9 +119,9 @@ def test_lo_elegido_en_ver_pistas_no_vuelve_a_contar_la_audiodescripcion(monkeyp
     monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda ruta: _leido(
         {"language": "eng"}, {"language": "spa", "flag_visual_impaired": True}, {"language": "und"}))
     item = {"path": "/m/a.mkv", "audio_languages": "ENG / ESP / UND", "subtitle_languages": None}
-    elegido = con_idiomas_elegidos(item, idiomas={"3": "eng"})
+    elegido = with_chosen_languages(item, languages={"3": "eng"})
     assert elegido["audio_languages"] == "ENG"
-    assert not reglas_de("emu", elegido).permitido
+    assert not rules_for("emu", elegido).permitido
     # Los demás llamadores siguen viendo todas las pistas, en su posición.
     assert mkv_remux.idiomas_de_las_pistas("a.mkv", idiomas={"3": "eng"}) == ["ENG", "ESP", "ENG"]
     assert mkv_remux.idiomas_de_las_pistas("a.mkv", solo_principales=True) == ["ENG", "UND"]
@@ -131,7 +131,7 @@ def test_lo_elegido_cuenta_si_todas_son_secundarias(monkeypatch):
     monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda ruta: _leido(
         {"language": "und", "track_name": "Commentary"}))
     item = {"path": "/m/a.mkv", "audio_languages": "UND"}
-    assert con_idiomas_elegidos(item, idiomas={"1": "spa"})["audio_languages"] == "ESP"
+    assert with_chosen_languages(item, languages={"1": "spa"})["audio_languages"] == "ESP"
 
 
 
@@ -142,9 +142,9 @@ def test_una_audiodescripcion_que_solo_dice_su_service_kind_tampoco_cuenta(monke
     monkeypatch.setattr(svc.media_probe, "run_mediainfo_json", lambda ruta: _info(
         [{"Language": "en"}, {"Language": "es", "ServiceKind": "VI"}, {}]))
     item = {"path": "/m/a.mkv", "audio_languages": "ENG / UND", "subtitle_languages": None}
-    elegido = con_idiomas_elegidos(item, idiomas={"3": "eng"})
+    elegido = with_chosen_languages(item, languages={"3": "eng"})
     assert elegido["audio_languages"] == "ENG"
-    assert not reglas_de("emu", elegido).permitido
+    assert not rules_for("emu", elegido).permitido
 
 @requiere_herramientas
 def test_tras_el_remux_el_nombre_del_release_deja_fuera_los_comentarios(tmp_path):

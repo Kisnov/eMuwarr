@@ -5,7 +5,7 @@ import pytest
 
 from emuwarez_uploadrr.database import connect, init_db
 from emuwarez_uploadrr.services import trackers
-from emuwarez_uploadrr.services.reglas_tracker import reglas_de, reglas_para_subir
+from emuwarez_uploadrr.services.tracker_rules import rules_for, rules_for_upload
 from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_command, motivo_sin_tipo
 
 
@@ -33,9 +33,9 @@ def test_the_rows(tracker_id, name, url, uploadrr):
 
 @pytest.mark.parametrize("tracker_id", ["dark", "oe"])
 def test_the_english_rule_applies(tracker_id):
-    assert reglas_de(tracker_id, _movie()).permitido
-    assert reglas_de(tracker_id, _movie(audio_languages="spa / eng")).permitido  # Castilian may come along
-    assert not reglas_de(tracker_id, _movie(audio_languages="spa", original_language="Spanish")).permitido
+    assert rules_for(tracker_id, _movie()).permitido
+    assert rules_for(tracker_id, _movie(audio_languages="spa / eng")).permitido  # Castilian may come along
+    assert not rules_for(tracker_id, _movie(audio_languages="spa", original_language="Spanish")).permitido
 
 
 @pytest.mark.parametrize("tracker_id, uploadrr", [("dark", "DARK"), ("oe", "OE")])
@@ -49,8 +49,8 @@ def test_the_command_names_the_tracker_and_sends_no_name(tracker_id, uploadrr):
 
 
 def test_dark_refuses_a_banned_group(conn):
-    assert reglas_para_subir(conn, _movie(), "dark").permitido
-    assert reglas_para_subir(conn, _movie(release_group="yts"), "dark") == (
+    assert rules_for_upload(conn, _movie(), "dark").permitido
+    assert rules_for_upload(conn, _movie(release_group="yts"), "dark") == (
         False, "DarkPeers no admite releases del grupo yts.", None)
 
 
