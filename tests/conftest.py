@@ -197,9 +197,9 @@ def _subidas_sin_hilo(request, monkeypatch):
 def _login_sin_memoria():
     """El bloqueo del login y el apunte de uso de las sesiones viven en memoria: que no pasen de un test a otro."""
     from emuwarez_uploadrr.web.services import auth_service
-    auth_service._fallos.clear()
-    auth_service._apuntadas.clear()
-    auth_service._ultima_poda = float("-inf")
+    auth_service._failures.clear()
+    auth_service._recorded.clear()
+    auth_service._last_prune = float("-inf")
     yield
 
 

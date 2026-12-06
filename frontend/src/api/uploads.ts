@@ -147,7 +147,7 @@ export async function subirTambien(jobIds: number[], trackers: string[], loteId?
   })
 }
 
-// Lo que dicen las normas de idioma de un tracker de un elemento (web/schemas.py::ReglasDeTracker).
+// Lo que dicen las normas de idioma de un tracker de un elemento (web/schemas.py::TrackerRulesResponse).
 export interface ReglasDeTracker {
   tracker: string
   permitido: boolean
@@ -164,7 +164,7 @@ export async function fetchReglasTracker(
   return api.get<ReglasDeTracker>(`/library/${itemId}/upload/reglas?${qs}`)
 }
 
-// Qué trackers con clave admiten un elemento y, de una temporada, cada capítulo (web/schemas.py::ElegibilidadSubida).
+// Qué trackers con clave admiten un elemento y, de una temporada, cada capítulo (web/schemas.py::UploadEligibilityResponse).
 export interface ReglasConNombre extends ReglasDeTracker {
   nombre: string
 }
@@ -178,7 +178,7 @@ export async function fetchElegibilidad(itemId: number): Promise<ElegibilidadSub
   return api.get<ElegibilidadSubida>(`/library/${itemId}/upload/elegibilidad`)
 }
 
-// Un elemento de «Subir por lotes» (web/schemas.py::UploadLoteElemento).
+// Un elemento de «Subir por lotes» (web/schemas.py::UploadBatchItem).
 export interface ElementoLote {
   item_id: number
   // La petición que cubre (desde el Panel). Sin ella (desde Biblioteca), el servidor enlaza la abierta del elemento
@@ -195,7 +195,7 @@ export interface ElementoLote {
   omitir?: string[]
 }
 
-// Lo que hizo el servidor con cada elemento y tracker, en el orden mandado (web/schemas.py::UploadLoteResultado).
+// Lo que hizo el servidor con cada elemento y tracker, en el orden mandado (web/schemas.py::UploadBatchResult).
 export interface ResultadoElementoLote {
   item_id: number
   tracker: string
@@ -224,7 +224,7 @@ export async function queueLote(elementos: ElementoLote[], trackers?: string[], 
 }
 
 // Un elemento de «Subir todas» del asistente: el de un lote y, si es un pack, lo editado a mano en «Nombre y pistas»
-// (web/schemas.py::UploadTandaElemento).
+// (web/schemas.py::QuickBatchItem).
 export interface ElementoTanda extends Omit<ElementoLote, 'omitir'> {
   source?: string | null
   tag?: string | null

@@ -32,13 +32,13 @@ _seq = itertools.count(int(time.time() * 1_000_000))
 _LEVEL_ORDER = ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 
 
-def _tapar_registro(record: logging.LogRecord) -> None:
+def _mask_record(record: logging.LogRecord) -> None:
     """Cambia por *** las credenciales del mensaje y del traceback de un registro (ver `tapar_claves`)."""
     try:
-        mensaje = record.getMessage()
-        limpio = tapar_claves(mensaje)
-        if limpio != mensaje:
-            record.msg, record.args = limpio, None
+        message = record.getMessage()
+        clean = tapar_claves(message)
+        if clean != message:
+            record.msg, record.args = clean, None
         if record.exc_info and not record.exc_text:
             record.exc_text = logging.Formatter().formatException(record.exc_info)
         if record.exc_text:
@@ -49,23 +49,23 @@ def _tapar_registro(record: logging.LogRecord) -> None:
         pass  # un registro raro no debe romper el log
 
 
-def instalar_tapado_de_claves() -> None:
+def install_secret_masking() -> None:
     """Todo registro nace ya sin credenciales, lo emita quien lo emita y lo recoja el handler que lo recoja.
 
     Es la red de seguridad de los logs: el texto de una excepción de integración puede repetir la URL pedida, y
     eMuwarez y TMDb llevan la clave en ella. Los sitios que registran una excepción ya usan `texto_de_error`; esto
     cubre el resto (el traceback de un 500, las librerías). Idempotente."""
-    anterior = logging.getLogRecordFactory()
-    if getattr(anterior, "tapa_claves", False):
+    previous = logging.getLogRecordFactory()
+    if getattr(previous, "tapa_claves", False):
         return
 
-    def fabrica(*args, **kwargs) -> logging.LogRecord:
-        record = anterior(*args, **kwargs)
-        _tapar_registro(record)
+    def factory(*args, **kwargs) -> logging.LogRecord:
+        record = previous(*args, **kwargs)
+        _mask_record(record)
         return record
 
-    fabrica.tapa_claves = True  # type: ignore[attr-defined]
-    logging.setLogRecordFactory(fabrica)
+    factory.tapa_claves = True  # type: ignore[attr-defined]
+    logging.setLogRecordFactory(factory)
 
 
 class RingBufferHandler(logging.Handler):
@@ -122,7 +122,7 @@ def setup_app_logging() -> None:
     if _configured:
         return
 
-    instalar_tapado_de_claves()
+    install_secret_masking()
 
     root = logging.getLogger()
     root.setLevel(logging.INFO)
@@ -166,15 +166,15 @@ def setup_app_logging() -> None:
 
 
 # DEBUG desde la web, como mucho una hora: encendido sin querer, llenaría el registro para siempre.
-DEBUG_SEGUNDOS = 3600
+DEBUG_SECONDS = 3600
 _debug: dict = {"hasta": None, "temporizador": None}
-_debug_cerrojo = threading.Lock()
+_debug_lock = threading.Lock()
 
 
-def _volver_a_info(temporizador: Optional[threading.Timer] = None) -> None:
+def _back_to_info(timer: Optional[threading.Timer] = None) -> None:
     """`temporizador`: el que vence; si ya no es el vigente (se volvió a encender), no apaga nada. Sin él, apaga ya."""
-    with _debug_cerrojo:
-        if temporizador is not None and temporizador is not _debug["temporizador"]:
+    with _debug_lock:
+        if timer is not None and timer is not _debug["temporizador"]:
             return
         if _debug["temporizador"]:
             _debug["temporizador"].cancel()
@@ -183,22 +183,22 @@ def _volver_a_info(temporizador: Optional[threading.Timer] = None) -> None:
         logging.getLogger().setLevel(logging.INFO)
 
 
-def poner_debug(activar: bool) -> Optional[float]:
-    """Enciende DEBUG durante DEBUG_SEGUNDOS (desde ahora, también si ya estaba) o lo apaga. Devuelve hasta cuándo (epoch)."""
-    if not activar:
-        _volver_a_info()
+def set_debug(enabled: bool) -> Optional[float]:
+    """Turns DEBUG on for DEBUG_SECONDS (from now, even if it was already on) or off. Returns when it ends (epoch)."""
+    if not enabled:
+        _back_to_info()
         return None
-    with _debug_cerrojo:
+    with _debug_lock:
         if _debug["temporizador"]:
             _debug["temporizador"].cancel()
-        temporizador = threading.Timer(DEBUG_SEGUNDOS, lambda: _volver_a_info(temporizador))
-        temporizador.daemon = True
-        temporizador.start()
-        _debug["temporizador"] = temporizador
-        _debug["hasta"] = time.time() + DEBUG_SEGUNDOS
+        timer = threading.Timer(DEBUG_SECONDS, lambda: _back_to_info(timer))
+        timer.daemon = True
+        timer.start()
+        _debug["temporizador"] = timer
+        _debug["hasta"] = time.time() + DEBUG_SECONDS
         logging.getLogger().setLevel(logging.DEBUG)
         return _debug["hasta"]
 
 
-def debug_hasta() -> Optional[float]:
+def debug_until() -> Optional[float]:
     return _debug["hasta"]

@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from ...i18n import t
 from ...integrations.base import texto_de_error
-from ..dependencies import ERRORES_DE_BASE, base_no_disponible, get_db, require_auth
+from ..dependencies import DB_ERRORS, db_unavailable, get_db, require_auth
 from ..runtime import _db_path
 from ..schemas import (
     CreateAdminRequest,
@@ -50,9 +50,9 @@ def setup_status(conn: sqlite3.Connection = Depends(get_db)) -> SetupStatusRespo
     try:
         state = get_setup_state(conn)
         language = leer_ajuste(conn, "ui_language")
-    except ERRORES_DE_BASE:
+    except DB_ERRORS:
         # Un error de la base no es «aún no hay admin»: eso mandaría al asistente de primer arranque.
-        raise base_no_disponible("setup/status")
+        raise db_unavailable("setup/status")
     return SetupStatusResponse(**state, next_step=next_step(state), language=language)
 
 

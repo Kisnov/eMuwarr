@@ -12,7 +12,7 @@ import sqlite3
 from fastapi import APIRouter, Depends, Response
 
 from ..dependencies import get_db, require_auth, require_widget_key
-from ..schemas import WidgetClaveGenerada, WidgetClaveEstado, WidgetContadores
+from ..schemas import WidgetKeyGenerated, WidgetKeyStatus, WidgetCounters
 
 router = APIRouter(prefix="/widget", tags=["widget"])
 
@@ -20,35 +20,35 @@ router = APIRouter(prefix="/widget", tags=["widget"])
 _NO_CACHE = {"Cache-Control": "no-store"}
 
 
-@router.get("", response_model=WidgetContadores, dependencies=[Depends(require_widget_key)])
-def widget(response: Response, conn: sqlite3.Connection = Depends(get_db)) -> WidgetContadores:
+@router.get("", response_model=WidgetCounters, dependencies=[Depends(require_widget_key)])
+def widget(response: Response, conn: sqlite3.Connection = Depends(get_db)) -> WidgetCounters:
     from ...services.widget import contadores
     response.headers.update(_NO_CACHE)
-    return WidgetContadores(**contadores(conn))
+    return WidgetCounters(**contadores(conn))
 
 
-@router.get("/clave", response_model=WidgetClaveEstado)
+@router.get("/clave", response_model=WidgetKeyStatus)
 def key_status(
     current_user: dict = Depends(require_auth), conn: sqlite3.Connection = Depends(get_db),
-) -> WidgetClaveEstado:
+) -> WidgetKeyStatus:
     from ...services.widget import clave_configurada
-    return WidgetClaveEstado(configurada=clave_configurada(conn))
+    return WidgetKeyStatus(configurada=clave_configurada(conn))
 
 
-@router.post("/clave", response_model=WidgetClaveGenerada)
+@router.post("/clave", response_model=WidgetKeyGenerated)
 def generate_key(
     response: Response, current_user: dict = Depends(require_auth),
     conn: sqlite3.Connection = Depends(get_db, scope="function"),  # se confirma antes de enseñar la clave
-) -> WidgetClaveGenerada:
+) -> WidgetKeyGenerated:
     from ...services.widget import generar_clave
     response.headers.update(_NO_CACHE)
-    return WidgetClaveGenerada(clave=generar_clave(conn))
+    return WidgetKeyGenerated(clave=generar_clave(conn))
 
 
-@router.delete("/clave", response_model=WidgetClaveEstado)
+@router.delete("/clave", response_model=WidgetKeyStatus)
 def remove_key(
     current_user: dict = Depends(require_auth), conn: sqlite3.Connection = Depends(get_db, scope="function"),
-) -> WidgetClaveEstado:
+) -> WidgetKeyStatus:
     from ...services.widget import quitar_clave
     quitar_clave(conn)
-    return WidgetClaveEstado(configurada=False)
+    return WidgetKeyStatus(configurada=False)

@@ -152,7 +152,7 @@ def run_database_vacuum(
 # Nunca toca upload_jobs ni nada que una subida enlace: historial, registros, avisos y lo que ya no se puede leer.
 
 _DIAS_PROPUESTAS = 90
-_DIAS_SESIONES = 90  # una sesión no vive más (auth_service.SESION_MAXIMA_DIAS): pasado eso solo queda el rastro
+_DIAS_SESIONES = 90  # una sesión no vive más (auth_service.SESSION_MAX_DAYS): pasado eso solo queda el rastro
 
 # clave de ajuste -> (etiqueta, por defecto, mínimo, máximo, nota). Con rango 0-1 es un interruptor.
 OPCIONES: dict[str, tuple[str, int, int, int, str]] = {

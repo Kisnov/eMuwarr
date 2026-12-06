@@ -332,13 +332,13 @@ def test_dolby_vision_prueba_vulkan_como_las_capturas(monkeypatch):
 def test_avisa_al_arrancar_si_no_hay_administrador(isolated_db, caplog):
     import logging
     from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.web.app import _avisar_sin_administrador
+    from emuwarez_uploadrr.web.app import _warn_no_admin
     from emuwarez_uploadrr.web.services.auth_service import create_user
     conn = connect()
     init_db(conn)
     conn.close()
     with caplog.at_level(logging.WARNING, logger="emuwarez.web"):
-        _avisar_sin_administrador()
+        _warn_no_admin()
     assert any("No hay ningún administrador" in r.getMessage() and "create-admin" in r.getMessage()
                for r in caplog.records)
 
@@ -348,7 +348,7 @@ def test_avisa_al_arrancar_si_no_hay_administrador(isolated_db, caplog):
     conn.close()
     caplog.clear()
     with caplog.at_level(logging.WARNING, logger="emuwarez.web"):
-        _avisar_sin_administrador()
+        _warn_no_admin()
     assert not caplog.records
 
 

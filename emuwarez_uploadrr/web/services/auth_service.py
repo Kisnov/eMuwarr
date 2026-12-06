@@ -13,75 +13,75 @@ from ..security import hash_password, verify_password, create_token, hash_token
 logger = logging.getLogger(__name__)
 
 # Una sesión caduca a los 30 días sin usarse y, usándose, a los 90 de abrirse.
-SESION_INACTIVA_DIAS = 30
-SESION_MAXIMA_DIAS = 90
-_SESION_VIVA = (
+SESSION_IDLE_DAYS = 30
+SESSION_MAX_DAYS = 90
+_SESSION_ALIVE = (
     "s.revoked_at IS NULL"
-    f" AND s.created_at > datetime('now', '-{SESION_MAXIMA_DIAS} days')"
-    f" AND COALESCE(s.last_used_at, s.created_at) > datetime('now', '-{SESION_INACTIVA_DIAS} days')"
+    f" AND s.created_at > datetime('now', '-{SESSION_MAX_DAYS} days')"
+    f" AND COALESCE(s.last_used_at, s.created_at) > datetime('now', '-{SESSION_IDLE_DAYS} days')"
 )
 # El uso se apunta como mucho cada 10 minutos: escribir en cada petición haría esperar a todas
 # mientras una sincronización tiene la base ocupada.
-_APUNTAR_CADA_SEGUNDOS = 600
-_apuntadas: dict[str, float] = {}
+_RECORD_EVERY_SECONDS = 600
+_recorded: dict[str, float] = {}
 
 # Tras 5 contraseñas falsas seguidas de la misma IP con el mismo usuario, 15 minutos sin poder probar; y tras 30
 # de esa IP con cualquier usuario, también: así una IP solo crea un número acotado de claves en la tabla.
 # En memoria: el servidor es un solo proceso.
-MAX_FALLOS = 5
-MAX_FALLOS_IP = 30
-BLOQUEO_SEGUNDOS = 15 * 60
-_MAX_CLAVES = 1000
-_PODA_CADA_SEGUNDOS = 60
-_LARGO_USUARIO = 128
-_fallos: dict[tuple[str, Optional[str]], tuple[int, float]] = {}
-_ultima_poda = float("-inf")
-_cerrojo = threading.Lock()
+MAX_FAILURES = 5
+MAX_IP_FAILURES = 30
+LOCKOUT_SECONDS = 15 * 60
+_MAX_KEYS = 1000
+_PRUNE_EVERY_SECONDS = 60
+_USERNAME_MAX_LEN = 128
+_failures: dict[tuple[str, Optional[str]], tuple[int, float]] = {}
+_last_prune = float("-inf")
+_lock = threading.Lock()
 
 
 class AuthError(Exception):
     """Raised when an auth operation fails (wrong creds, inactive user, etc.)."""
 
 
-def _claves(ip: Optional[str], usuario: str) -> list[tuple[tuple[str, Optional[str]], int]]:
+def _keys(ip: Optional[str], login_name: str) -> list[tuple[tuple[str, Optional[str]], int]]:
     """Las dos cuentas de un intento, con su máximo: la de esa IP con ese usuario y la de esa IP con cualquiera."""
     ip = ip or ""
-    return [((ip, usuario.strip().casefold()[:_LARGO_USUARIO]), MAX_FALLOS), ((ip, None), MAX_FALLOS_IP)]
+    return [((ip, login_name.strip().casefold()[:_USERNAME_MAX_LEN]), MAX_FAILURES), ((ip, None), MAX_IP_FAILURES)]
 
 
-def segundos_de_bloqueo(ip: Optional[str], usuario: str) -> int:
+def lockout_seconds(ip: Optional[str], login_name: str) -> int:
     """Lo que falta para que esa IP pueda volver a probar con ese usuario; 0 si puede."""
-    with _cerrojo:
-        ahora = time.monotonic()
-        esperas = [0]
-        for clave, maximo in _claves(ip, usuario):
-            fallos, ultimo = _fallos.get(clave, (0, ahora))
-            resto = BLOQUEO_SEGUNDOS - (ahora - ultimo)
-            if fallos >= maximo and resto > 0:
-                esperas.append(math.ceil(resto))
-        return max(esperas)
+    with _lock:
+        now = time.monotonic()
+        waits = [0]
+        for key, max_failures in _keys(ip, login_name):
+            failures, last = _failures.get(key, (0, now))
+            remaining = LOCKOUT_SECONDS - (now - last)
+            if failures >= max_failures and remaining > 0:
+                waits.append(math.ceil(remaining))
+        return max(waits)
 
 
-def registrar_fallo(ip: Optional[str], usuario: str) -> None:
-    global _ultima_poda
-    with _cerrojo:
-        ahora = time.monotonic()
+def record_failure(ip: Optional[str], login_name: str) -> None:
+    global _last_prune
+    with _lock:
+        now = time.monotonic()
         # Solo caducadas, y como mucho una vez por minuto: recorrer la tabla en cada fallo sería cuadrático.
-        if len(_fallos) > _MAX_CLAVES and ahora - _ultima_poda >= _PODA_CADA_SEGUNDOS:
-            _ultima_poda = ahora
-            for clave, (_, ultimo) in list(_fallos.items()):
-                if ahora - ultimo >= BLOQUEO_SEGUNDOS:
-                    del _fallos[clave]
-        for clave, _ in _claves(ip, usuario):
-            fallos, ultimo = _fallos.get(clave, (0, ahora))
-            if ahora - ultimo >= BLOQUEO_SEGUNDOS:
-                fallos = 0  # son seguidos, no los de toda la vida
-            _fallos[clave] = (fallos + 1, ahora)
+        if len(_failures) > _MAX_KEYS and now - _last_prune >= _PRUNE_EVERY_SECONDS:
+            _last_prune = now
+            for key, (_, last) in list(_failures.items()):
+                if now - last >= LOCKOUT_SECONDS:
+                    del _failures[key]
+        for key, _ in _keys(ip, login_name):
+            failures, last = _failures.get(key, (0, now))
+            if now - last >= LOCKOUT_SECONDS:
+                failures = 0  # consecutive failures, not lifetime ones
+            _failures[key] = (failures + 1, now)
 
 
-def registrar_acierto(ip: Optional[str], usuario: str) -> None:
-    with _cerrojo:
-        _fallos.pop(_claves(ip, usuario)[0][0], None)
+def record_success(ip: Optional[str], login_name: str) -> None:
+    with _lock:
+        _failures.pop(_keys(ip, login_name)[0][0], None)
 
 
 def admin_exists(conn: sqlite3.Connection) -> bool:
@@ -153,7 +153,7 @@ def get_user_by_token(conn: sqlite3.Connection, token: str) -> Optional[dict]:
         FROM auth_sessions s
         JOIN users u ON u.id = s.user_id
         WHERE s.token_hash = ?
-          AND {_SESION_VIVA}
+          AND {_SESSION_ALIVE}
           AND u.is_active = 1
         """,
         (th,),
@@ -162,24 +162,24 @@ def get_user_by_token(conn: sqlite3.Connection, token: str) -> Optional[dict]:
         return None
     user = dict(row)
     if user.pop("por_apuntar"):
-        _apuntar_uso(conn, th)
+        _record_use(conn, th)
     return user
 
 
-def _apuntar_uso(conn: sqlite3.Connection, token_hash: str) -> None:
+def _record_use(conn: sqlite3.Connection, token_hash: str) -> None:
     """Apunta que la sesión se ha usado. Con la base ocupada se deja para la próxima: la petición no espera."""
-    ahora = time.monotonic()
-    if ahora - _apuntadas.get(token_hash, -_APUNTAR_CADA_SEGUNDOS) < _APUNTAR_CADA_SEGUNDOS:
+    now = time.monotonic()
+    if now - _recorded.get(token_hash, -_RECORD_EVERY_SECONDS) < _RECORD_EVERY_SECONDS:
         return
-    _apuntadas[token_hash] = ahora
-    espera = conn.execute("PRAGMA busy_timeout").fetchone()[0]
+    _recorded[token_hash] = now
+    wait = conn.execute("PRAGMA busy_timeout").fetchone()[0]
     conn.execute("PRAGMA busy_timeout = 0")
     try:
         conn.execute("UPDATE auth_sessions SET last_used_at = CURRENT_TIMESTAMP WHERE token_hash = ?", (token_hash,))
     except sqlite3.OperationalError:
         logger.debug("No se pudo apuntar el uso de la sesión (base ocupada)", exc_info=True)
     finally:
-        conn.execute(f"PRAGMA busy_timeout = {int(espera)}")
+        conn.execute(f"PRAGMA busy_timeout = {int(wait)}")
 
 
 def list_sessions(conn: sqlite3.Connection, user_id: int, token: str) -> list[dict]:
@@ -190,7 +190,7 @@ def list_sessions(conn: sqlite3.Connection, user_id: int, token: str) -> list[di
         SELECT s.id, s.token_hash, s.created_at, COALESCE(s.last_used_at, s.created_at) AS last_used_at,
                s.user_agent, s.ip_address
         FROM auth_sessions s
-        WHERE s.user_id = ? AND {_SESION_VIVA}
+        WHERE s.user_id = ? AND {_SESSION_ALIVE}
         ORDER BY last_used_at DESC, s.id DESC
         """,
         (user_id,),
@@ -210,7 +210,7 @@ def revoke_other_sessions(conn: sqlite3.Connection, user_id: int, token: str) ->
         f"""
         UPDATE auth_sessions AS s
         SET revoked_at = CURRENT_TIMESTAMP
-        WHERE s.user_id = ? AND s.token_hash != ? AND {_SESION_VIVA}
+        WHERE s.user_id = ? AND s.token_hash != ? AND {_SESSION_ALIVE}
         """,
         (user_id, hash_token(token)),
     )

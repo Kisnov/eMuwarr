@@ -8,7 +8,7 @@ from ..runtime import _db_path
 from ..schemas import (
     DashboardActivityItem, DashboardActivityResponse,
     DashboardRecommendationItem, DashboardRecommendationsResponse,
-    DashboardSummaryResponse, EmuPerfilResponse, LibraryListResponse,
+    DashboardSummaryResponse, EmuProfileResponse, LibraryListResponse,
 )
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
@@ -88,20 +88,20 @@ def dashboard_recommendations(
     )
 
 
-@router.get("/emu-perfil", response_model=EmuPerfilResponse)
-def dashboard_emu_profile(current_user: dict = Depends(require_auth)) -> EmuPerfilResponse:
+@router.get("/emu-perfil", response_model=EmuProfileResponse)
+def dashboard_emu_profile(current_user: dict = Depends(require_auth)) -> EmuProfileResponse:
     """Tu cuenta de eMuwarez y la de cada otro tracker con clave; se vuelven a leer como mucho una vez por hora."""
     from emuwarez_uploadrr.services.emu_profile import profiles
     with _get_conn() as conn:
-        return EmuPerfilResponse(**profiles(conn))
+        return EmuProfileResponse(**profiles(conn))
 
 
-@router.post("/emu-perfil/actualizar", response_model=EmuPerfilResponse)
-def dashboard_emu_profile_refresh(current_user: dict = Depends(require_auth)) -> EmuPerfilResponse:
+@router.post("/emu-perfil/actualizar", response_model=EmuProfileResponse)
+def dashboard_emu_profile_refresh(current_user: dict = Depends(require_auth)) -> EmuProfileResponse:
     """«Actualizar»: las vuelve a leer si la última vez fue hace más de un minuto."""
     from emuwarez_uploadrr.services.emu_profile import profiles
     with _get_conn() as conn:
-        return EmuPerfilResponse(**profiles(conn, refresh=True))
+        return EmuProfileResponse(**profiles(conn, refresh=True))
 
 
 @router.get("/library-activity", response_model=LibraryListResponse)

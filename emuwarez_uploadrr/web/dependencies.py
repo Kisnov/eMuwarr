@@ -16,13 +16,13 @@ logger = logging.getLogger(__name__)
 
 # Lo que significa «la base no responde». Un fallo de código (KeyError, ImportError...) no
 # lo es: tiene que llegar como 500, no disfrazarse de una caída pasajera.
-ERRORES_DE_BASE = (sqlite3.Error, OSError, BaseMasNuevaError)
+DB_ERRORS = (sqlite3.Error, OSError, BaseMasNuevaError)
 
 
-def base_no_disponible(donde: str) -> HTTPException:
+def db_unavailable(where: str) -> HTTPException:
     """503 para un fallo de la base, que no se confunde con una sesión inválida.
     Se llama dentro del `except`: deja la traza en el registro."""
-    logger.exception("%s: la base de datos falló", donde)
+    logger.exception("%s: la base de datos falló", where)
     return HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         detail=t("La base de datos no responde. Inténtalo de nuevo en unos segundos."),
@@ -33,11 +33,11 @@ def base_no_disponible(donde: str) -> HTTPException:
 def get_db() -> Iterator[sqlite3.Connection]:
     """Una conexión por petición: se confirma al terminar bien, se deshace si
     falla y se cierra siempre. Si no se puede abrir, responde 503."""
-    with ExitStack() as pila:
+    with ExitStack() as stack:
         try:
-            conn = pila.enter_context(db(_db_path(), entre_hilos=True))
-        except ERRORES_DE_BASE:
-            raise base_no_disponible("get_db")
+            conn = stack.enter_context(db(_db_path(), entre_hilos=True))
+        except DB_ERRORS:
+            raise db_unavailable("get_db")
         yield conn
 
 
@@ -65,10 +65,10 @@ def require_auth(
     try:
         with db(_db_path()) as conn:
             user = get_user_by_token(conn, token)
-    except ERRORES_DE_BASE:
+    except DB_ERRORS:
         # Un fallo de la base no es un token inválido: con 401 el cliente
         # borraba la sesión por un bloqueo pasajero.
-        raise base_no_disponible("require_auth")
+        raise db_unavailable("require_auth")
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -93,10 +93,10 @@ def require_widget_key(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=t("El widget no está activado. Genera su clave en Configuración."),
             )
-        valida = clave_valida(conn, (x_api_key or "").strip() or _resolve_token(authorization))
-    except ERRORES_DE_BASE:
-        raise base_no_disponible("widget")
-    if not valida:
+        valid = clave_valida(conn, (x_api_key or "").strip() or _resolve_token(authorization))
+    except DB_ERRORS:
+        raise db_unavailable("widget")
+    if not valid:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=t("Clave del widget ausente o no válida. Envíala en X-Api-Key o en Authorization: Bearer."),

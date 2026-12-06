@@ -732,7 +732,7 @@ export interface UploadJob {
   progress?: UploadProgressState | null
 }
 
-// Un lote visto entero (GET /uploads/lotes/{id}, web/schemas.py::LoteResumen): cuántos de sus elementos hay en cada
+// Un lote visto entero (GET /uploads/lotes/{id}, web/schemas.py::BatchSummary): cuántos de sus elementos hay en cada
 // estado, contando solo el último intento de cada uno, y qué se puede hacer con él.
 export interface LoteResumen {
   lote_id: string
@@ -753,7 +753,7 @@ export interface LoteResumen {
   paradas: number
 }
 
-// Lo que hizo «Cancelar pendientes» o «Reintentar fallidas» con un lote (web/schemas.py::LoteAccionResponse).
+// Lo que hizo «Cancelar pendientes» o «Reintentar fallidas» con un lote (web/schemas.py::BatchActionResponse).
 export interface LoteAccionResult {
   canceladas: number
   // Las que no se tocaron al cancelar: habían empezado o terminado entre la lectura y la escritura.
@@ -764,7 +764,7 @@ export interface LoteAccionResult {
   resumen: LoteResumen | null
 }
 
-// Lo que hizo «Borrar lote» (web/schemas.py::LoteBorrarResponse).
+// Lo que hizo «Borrar lote» (web/schemas.py::BatchDeleteResponse).
 export interface LoteBorrarResult {
   // Elementos del lote borrados, y cuántas filas eran contando sus reintentos.
   borradas: number

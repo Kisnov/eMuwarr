@@ -14,7 +14,7 @@ from starlette.applications import Starlette
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.routing import Mount
 
-from emuwarez_uploadrr.web.app import CACHE_DE_ASSETS, _AssetsInmutables, _codificaciones_aceptadas
+from emuwarez_uploadrr.web.app import ASSETS_CACHE, _ImmutableAssets, _accepted_encodings
 
 RAIZ = Path(__file__).resolve().parent.parent
 JS = ("console.log('hola');\n" * 200).encode()  # pasa de 1 kB: el GZipMiddleware lo comprimiría
@@ -36,7 +36,7 @@ def assets(tmp_path):
 
 def _app(directorio) -> Starlette:
     # Como create_app: el montaje de /assets dentro del GZipMiddleware.
-    app = Starlette(routes=[Mount("/assets", app=_AssetsInmutables(directory=str(directorio)), name="assets")])
+    app = Starlette(routes=[Mount("/assets", app=_ImmutableAssets(directory=str(directorio)), name="assets")])
     app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)
     return app
 
@@ -80,7 +80,7 @@ def test_con_brotli_admitido_manda_el_br_tal_cual(assets):
     assert cab["content-encoding"] == "br"
     assert cab["content-type"].startswith(("text/javascript", "application/javascript"))
     assert cab["vary"] == "Accept-Encoding"
-    assert cab["cache-control"] == CACHE_DE_ASSETS
+    assert cab["cache-control"] == ASSETS_CACHE
     assert int(cab["content-length"]) == len(BR)
 
 
@@ -111,7 +111,7 @@ def test_sin_accept_encoding_va_el_original_y_la_respuesta_avisa_de_que_varia(as
     assert "content-encoding" not in cab
     # (El GZipMiddleware añade el suyo a las respuestas que no comprime: puede salir repetido, y da igual.)
     assert "Accept-Encoding" in cab["vary"]
-    assert cab["cache-control"] == CACHE_DE_ASSETS
+    assert cab["cache-control"] == ASSETS_CACHE
 
 
 def test_lo_que_no_tiene_variantes_se_sirve_como_antes(assets):
@@ -122,7 +122,7 @@ def test_lo_que_no_tiene_variantes_se_sirve_como_antes(assets):
     assert cab["content-type"] == "font/woff2"
     assert "content-encoding" not in cab
     assert "vary" not in cab
-    assert cab["cache-control"] == CACHE_DE_ASSETS
+    assert cab["cache-control"] == ASSETS_CACHE
 
 
 def test_el_etag_es_el_de_cada_variante_y_if_none_match_da_304(assets):
@@ -134,7 +134,7 @@ def test_el_etag_es_el_de_cada_variante_y_if_none_match_da_304(assets):
     assert estado == 304
     assert cuerpo == b""
     assert cab["vary"] == "Accept-Encoding"
-    assert cab["cache-control"] == CACHE_DE_ASSETS
+    assert cab["cache-control"] == ASSETS_CACHE
     # La etiqueta del br no vale para el gzip: otra representación.
     assert pedir(assets, "app-abc123.js", accept_encoding="gzip", if_none_match=cab_br["etag"])[0] == 200
 
@@ -148,7 +148,7 @@ def test_el_etag_es_el_de_cada_variante_y_if_none_match_da_304(assets):
     ("identity", {"identity"}),
 ])
 def test_codificaciones_aceptadas(valor, esperado):
-    assert _codificaciones_aceptadas(valor) == esperado
+    assert _accepted_encodings(valor) == esperado
 
 
 def test_el_build_del_frontend_escribe_los_mismos_sufijos_que_busca_el_servidor():
