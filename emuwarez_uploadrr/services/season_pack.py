@@ -654,7 +654,8 @@ def _limites_del_tracker(episode_entries: list[dict], tracker: str, tag: str | N
                 **ep, "item_type": "season", "resolution": entry["proposal"].get("resolution") or ep.get("resolution"),
                 "release_group": tag if tag is not None else ep.get("release_group")}):
             por_motivo.setdefault(motivo, []).append(ep.get("episode_number"))
-    return [f"{'Capítulo' if len(n) == 1 else 'Capítulos'} {_numeros(n)}: {motivo}" for motivo, n in por_motivo.items()]
+    return [t("Capítulo {n}: {motivo}", n=_numeros(n), motivo=motivo) if len(n) == 1
+            else t("Capítulos {n}: {motivo}", n=_numeros(n), motivo=motivo) for motivo, n in por_motivo.items()]
 
 
 def variante_del_pack(episode_entries: list[dict], tracker: str, *, anime: bool = False) -> Optional[str]:

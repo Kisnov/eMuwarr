@@ -170,35 +170,35 @@ def _latin_rules(tracker, item: dict, anime: bool) -> Rules:
     code = format_language(original or "")
     if code in (None, "UNK"):
         # Unknown blocks, as with the audio. Radarr/Sonarr give it at each library sync; a folder instance never does.
-        return Rules(False, (
-            f"{tracker.nombre} pide el audio original y no se sabe el idioma original de esta ficha "
-            "(lo da Radarr/Sonarr al sincronizar la biblioteca)."), None)
+        return Rules(False, i18n.t(
+            "{tracker} pide el audio original y no se sabe el idioma original de esta ficha "
+            "(lo da Radarr/Sonarr al sincronizar la biblioteca).", tracker=tracker.nombre), None)
     audio = _split_languages(audio_langs)
     if code in ("ESP", "LAT"):
         # Its original audio is Spanish: without it, a dub alone doesn't pass.
         if "ESP" in audio or "LAT" in audio:
-            return Rules(True, "Producción en español.", variant)
-        return Rules(False, (
-            f"{tracker.nombre} pide el audio original (en español), y el audio ({_short_langs(audio_langs)}) no lo "
-            "lleva."), None)
+            return Rules(True, i18n.t("Producción en español."), variant)
+        return Rules(False, i18n.t(
+            "{tracker} pide el audio original (en español), y el audio ({audio}) no lo lleva.",
+            tracker=tracker.nombre, audio=_short_langs(audio_langs)), None)
     if code not in audio:
-        return Rules(False, (
-            f"{tracker.nombre} pide el audio original ({original}), y el audio ({_short_langs(audio_langs)}) no lo "
-            "lleva."), None)
+        return Rules(False, i18n.t(
+            "{tracker} pide el audio original ({original}), y el audio ({audio}) no lo lleva.",
+            tracker=tracker.nombre, original=original, audio=_short_langs(audio_langs)), None)
     if "LAT" in audio:
-        return Rules(True, "Audio original y doblaje latino.", variant)
+        return Rules(True, i18n.t("Audio original y doblaje latino."), variant)
     # A Castilian dub is [CAST] even with Spanish subtitles: [SUBS] means no Spanish dub at all.
     if "ESP" in audio:
-        return Rules(True, (
+        return Rules(True, i18n.t(
             "Audio original con doblaje en castellano y sin latino: va con [CAST], y Lat-Team solo lo acepta si no "
             "existe el doblaje latino (la app no puede saberlo)."), variant)
     subs = _split_languages(sub_langs)
     if "ESP" in subs or "LAT" in subs:
-        return Rules(True, "Audio original sin doblaje latino, con subtítulos en español: va con [SUBS].", variant)
-    return Rules(False, (
-        f"{tracker.nombre} pide el doblaje latino o, si no, subtítulos en español: el audio "
-        f"({_short_langs(audio_langs)}) no lo lleva y los subtítulos ({_short_langs(sub_langs)}) no están en español."
-    ), None)
+        return Rules(True, i18n.t("Audio original sin doblaje latino, con subtítulos en español: va con [SUBS]."), variant)
+    return Rules(False, i18n.t(
+        "{tracker} pide el doblaje latino o, si no, subtítulos en español: el audio ({audio}) no lo lleva y los "
+        "subtítulos ({subs}) no están en español.",
+        tracker=tracker.nombre, audio=_short_langs(audio_langs), subs=_short_langs(sub_langs)), None)
 
 
 def rules_for(tracker_id: str, item: dict, *, anime: bool = False) -> Rules:
@@ -390,13 +390,14 @@ def tracker_reason(tracker, item: dict) -> Optional[str]:
     """Why `tracker` refuses this item whatever its languages (its group, a series where it only takes films, a
     resolution below its minimum); None if it doesn't. An unknown group or resolution is not a reason."""
     if tracker.movies_only and item.get("item_type") != "movie":
-        return f"{tracker.nombre} solo admite películas."
+        return i18n.t("{tracker} solo admite películas.", tracker=tracker.nombre)
     group = (item.get("release_group") or "").strip()
     if group and group.upper() in {g.upper() for g in tracker.banned_groups}:
-        return f"{tracker.nombre} no admite releases del grupo {group}."
+        return i18n.t("{tracker} no admite releases del grupo {group}.", tracker=tracker.nombre, group=group)
     height = _HEIGHT.search(str(item.get("resolution") or ""))
     if tracker.min_resolution and height and int(height.group(1)) < tracker.min_resolution:
-        return f"{tracker.nombre} solo admite {tracker.min_resolution}p o más, y esta copia es {item['resolution']}."
+        return i18n.t("{tracker} solo admite {min}p o más, y esta copia es {resolution}.", tracker=tracker.nombre,
+                      min=tracker.min_resolution, resolution=item["resolution"])
     return None
 
 
