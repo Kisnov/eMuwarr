@@ -1,4 +1,4 @@
-"""Anónimo y Personal release (services/opciones_tracker.py): por grupo en Configuración, cambiables por subida en el
+"""Anónimo y Personal release (services/tracker_options.py): por grupo en Configuración, cambiables por subida en el
 Resumen, y hasta Uploadrr como -a / -pr."""
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from emuwarez_uploadrr.services import opciones_tracker as ot
+from emuwarez_uploadrr.services import tracker_options as ot
 from emuwarez_uploadrr.services import upload_queue as uq
 from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_command
 

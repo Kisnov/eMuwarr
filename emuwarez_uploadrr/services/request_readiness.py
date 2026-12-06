@@ -345,7 +345,7 @@ def build_request_candidates(
         return []
 
     from .emu_catalog import catalogo_cubre, get_item_comparison
-    from .reglas_tracker import reglas_para_subir
+    from .tracker_rules import reglas_para_subir
     from .requests import _scoped_library_id, clasificar_peticion, mis_usuarios
 
     mi_usuario = mis_usuarios(conn)

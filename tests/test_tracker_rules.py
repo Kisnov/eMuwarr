@@ -1,4 +1,4 @@
-"""Las normas de idioma y categoría de cada tracker (services/reglas_tracker.py)."""
+"""Las normas de idioma y categoría de cada tracker (services/tracker_rules.py)."""
 from __future__ import annotations
 
 import json
@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from emuwarez_uploadrr.services import upload_checks as uc
-from emuwarez_uploadrr.services.reglas_tracker import VARIANTES, Reglas, es_anime, reglas_de
+from emuwarez_uploadrr.services.tracker_rules import VARIANTES, Reglas, es_anime, reglas_de
 from emuwarez_uploadrr.services.uploadrr_contract import argv_variante, build_uploadrr_emu_command
 
 TABLAS = Path(__file__).resolve().parents[1] / "uploadrr" / "data" / "trackers"
@@ -174,7 +174,7 @@ def _comprobacion(conn, iid, **kw):
 
 def test_una_copia_sd_se_admite_en_los_trackers_sin_ese_tipo(db_conn, tmp_path):
     """N.O.B.S y Milnueve no tienen «SD», pero un DVDRip va allí como «Encode»: no es motivo para no subirlo."""
-    from emuwarez_uploadrr.services.reglas_tracker import reglas_para_subir
+    from emuwarez_uploadrr.services.tracker_rules import reglas_para_subir
     iid = _pelicula(db_conn, str(tmp_path / "peli.mkv"), "spa")
     db_conn.execute("UPDATE library_items SET source = 'SD' WHERE id = ?", (iid,))
     item = dict(db_conn.execute("SELECT * FROM library_items WHERE id = ?", (iid,)).fetchone())
@@ -185,7 +185,7 @@ def test_una_copia_sd_se_admite_en_los_trackers_sin_ese_tipo(db_conn, tmp_path):
 def test_un_tracker_sin_el_tipo_de_la_copia_ni_otro_que_lo_sustituya_no_la_admite(db_conn, tmp_path, monkeypatch):
     """Va con sus normas: es lo que miran el asistente, los lotes, «Subir también» y la cola antes de crear la subida."""
     from emuwarez_uploadrr.integrations import emu
-    from emuwarez_uploadrr.services.reglas_tracker import reglas_para_subir
+    from emuwarez_uploadrr.services.tracker_rules import reglas_para_subir
     iid = _pelicula(db_conn, str(tmp_path / "peli.mkv"), "spa")
     db_conn.execute("UPDATE library_items SET source = 'HDTV' WHERE id = ?", (iid,))
     item = dict(db_conn.execute("SELECT * FROM library_items WHERE id = ?", (iid,)).fetchone())

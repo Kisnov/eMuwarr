@@ -587,7 +587,7 @@ def _enqueue_one(conn: sqlite3.Connection, entry: dict, batch_id: str, seen: set
     `parados` (tracker → texto de su parada) es del lote entero: un tracker que se para aquí ya no vuelve."""
     from .emu_catalog import motivo_ya_lo_tiene
     from .library import get_library_item
-    from .reglas_tracker import reglas_para_subir
+    from .tracker_rules import reglas_para_subir
     from .source_assistant import update_nomenclature_fields_preview
     from .nomenclature import save_manual_nomenclature_fields
     from .upload_checks import run_upload_checks

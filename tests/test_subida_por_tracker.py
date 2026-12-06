@@ -38,7 +38,7 @@ def _clave(conn, tracker_id, valor="clave"):
 
 
 def _peli(conn, ruta):
-    # Con audio en castellano: N.O.B.S y Milnueve no encolan lo que sus normas de idioma no admiten (reglas_tracker).
+    # Con audio en castellano: N.O.B.S y Milnueve no encolan lo que sus normas de idioma no admiten (tracker_rules).
     conn.execute(
         """INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status, path,
                                       size_bytes, audio_languages, updated_at)

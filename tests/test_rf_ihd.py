@@ -8,7 +8,7 @@ import pytest
 
 from emuwarez_uploadrr.database import connect, init_db
 from emuwarez_uploadrr.services import trackers
-from emuwarez_uploadrr.services.reglas_tracker import reglas_de, reglas_para_subir
+from emuwarez_uploadrr.services.tracker_rules import reglas_de, reglas_para_subir
 from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_command
 
 UPLOADRR = Path(__file__).resolve().parents[1] / "uploadrr"

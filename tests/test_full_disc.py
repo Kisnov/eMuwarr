@@ -83,7 +83,7 @@ def test_an_iso_named_bluray_still_goes_as_a_full_disc():
 
 def test_the_enqueue_rules_of_another_tracker_read_an_iso_s_languages_too(isolated_db, monkeypatch):
     from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.reglas_tracker import reglas_para_subir
+    from emuwarez_uploadrr.services.tracker_rules import reglas_para_subir
     iso = {"item_type": "movie", "path": "/m/Peli.iso", "audio_languages": None, "subtitle_languages": None,
            "resolution": "1080p", "source": "Full BluRay"}
     read = {"audio_languages": "ESP / ENG", "subtitle_languages": None}

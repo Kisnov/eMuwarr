@@ -272,7 +272,7 @@ def build_uploadrr_emu_command(
     `reanudar` añade `--resume`: Uploadrr conserva y reutiliza lo que dejó hecho en su `tmp/<nombre>` (capturas,
     torrent). Sin él lo borra al empezar, para no mezclar un torrent o unas capturas de otra versión del fichero.
 
-    `anonimo` / `personal_release` añaden `-a` / `-pr` (services/opciones_tracker.py decide cuándo).
+    `anonimo` / `personal_release` añaden `-a` / `-pr` (services/tracker_options.py decide cuándo).
 
     `eventos` añade `--eventos <ruta absoluta>`: Uploadrr escribe ahí un evento JSON por línea (uploadrr_events.py).
     Es una bandera global: va tras la ruta del vídeo, con las demás.
@@ -283,7 +283,7 @@ def build_uploadrr_emu_command(
     Una `resolution` de menos de 720p añade `-avbc` (ver pide_aviso_baja_calidad), solo para eMuwarez: el aviso es
     una norma suya.
 
-    `variante` (la de services/reglas_tracker.py: anime, latino, anime_catalan) añade `--variante <v>`: Uploadrr
+    `variante` (la de services/tracker_rules.py: anime, latino, anime_catalan) añade `--variante <v>`: Uploadrr
     elige con ella la categoría del tracker (MOVIE_ANIME…). Sin ella, la de siempre.
 
     `descripcion` (la ruta del fichero con la descripción propia de la subida) añade `-df <ruta absoluta>`: Uploadrr

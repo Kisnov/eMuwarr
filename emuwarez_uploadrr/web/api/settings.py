@@ -26,7 +26,7 @@ from ...services.uploadrr_contract import DEFAULT_ALLOWED_ROOTS
 from ...services.source_assistant import EMU_PROVIDERS
 from ...services.notification_center import EVENT_TYPES, channel_events
 from ...services.mkv_remux import modo_pistas, reordena
-from ...services.opciones_tracker import (
+from ...services.tracker_options import (
     grupos_anonimos, grupos_personal_release, guardar_grupos, guardar_marcas_propias, marcas_propias,
 )
 from ...services.trackers import EMU, TRACKERS
@@ -71,7 +71,7 @@ class SettingsResponse(BaseModel):
     default_release_tag: str
     # Todos los grupos de subida, el de por defecto el primero.
     upload_tags: list[str] = []
-    # Los grupos cuyas subidas van como Personal release / anónimas (services/opciones_tracker.py).
+    # Los grupos cuyas subidas van como Personal release / anónimas (services/tracker_options.py).
     upload_tags_personal_release: list[str] = []
     upload_tags_anonimos: list[str] = []
     provider_priority_order: list[str]

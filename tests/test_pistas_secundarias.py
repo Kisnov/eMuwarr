@@ -10,7 +10,7 @@ from emuwarez_uploadrr.services import media_info_service as svc
 from emuwarez_uploadrr.services import mkv_remux
 from emuwarez_uploadrr.services.emu_format import has_castellano
 from emuwarez_uploadrr.services.mkv_remux import build_mkvpropedit_args, build_track_plan, read_tracks_json
-from emuwarez_uploadrr.services.reglas_tracker import con_idiomas_elegidos, reglas_de
+from emuwarez_uploadrr.services.tracker_rules import con_idiomas_elegidos, reglas_de
 
 from .mkv_sinteticos import hacer_mkv, requiere_herramientas
 

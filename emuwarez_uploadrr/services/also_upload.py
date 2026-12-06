@@ -26,7 +26,7 @@ from ..database import rows_to_dicts
 from . import emu_catalog, seeding_qbit, trackers
 from .batches import MAX_BATCH_ITEMS, new_batch_id
 from .mkv_remux import idiomas_elegidos, idiomas_por_posicion
-from .reglas_tracker import reglas_para_subir
+from .tracker_rules import reglas_para_subir
 from .upload_execution.consultas import tracker_del_trabajo
 
 

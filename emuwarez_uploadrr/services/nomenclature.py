@@ -54,8 +54,8 @@ def _huella(item: dict, conn=None) -> list:
 
 def aviso_pistas_sin_idioma(posiciones: list[int], ruta: str | None) -> str:
     """El aviso de una o varias pistas de audio sin idioma en `ruta`. Solo un MKV se bloquea sin elegirlo: los demás
-    no se pueden etiquetar (reglas_tracker.aviso_no_mkv)."""
-    from .reglas_tracker import aviso_no_mkv
+    no se pueden etiquetar (tracker_rules.aviso_no_mkv)."""
+    from .tracker_rules import aviso_no_mkv
     cuales = ", ".join(str(p) for p in posiciones)
     base = (t("La pista de audio {cuales} no tiene idioma (und) y el nombre no la incluye", cuales=cuales)
             if len(posiciones) == 1

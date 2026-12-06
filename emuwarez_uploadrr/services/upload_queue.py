@@ -240,11 +240,11 @@ def _insert_and_start_queued_job(
         return {"status": "blocked", "errors": [motivo], "job": None}
     reintento_suelto = retry_of_job_id is not None and item.get("item_type") != "season"
     if tracker != trackers.POR_DEFECTO or copia_de_job_id or reintento_suelto:
-        # Las normas de idioma de otro tracker (services/reglas_tracker.py), antes de crear nada: lo que no admite no
+        # Las normas de idioma de otro tracker (services/tracker_rules.py), antes de crear nada: lo que no admite no
         # llega a lanzarse. Las de eMuwarez siguen donde siempre (comprobaciones del asistente y plan del pack), salvo
         # en una copia de otro tracker y en el reintento de un fichero suelto, que no pasan por el asistente (y el
         # fichero pudo cambiar desde la subida original).
-        from .reglas_tracker import reglas_para_subir
+        from .tracker_rules import reglas_para_subir
         del_pack = season_overrides or {}
         # A retry checks the proposal it pins, which _paso_nombre will apply.
         fijada = nomenclature_snapshot if nomenclature_proposal_id else None
@@ -957,7 +957,7 @@ def _populate_ready(job_id: int, item_id: int, conn, season_overrides: dict | No
     tracker = _tracker_del_trabajo(job_id, conn)
     preparado = conn.execute("SELECT prepared_path FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()[0]
     from .emu_format import audio_sin_idioma
-    from .reglas_tracker import aviso_no_mkv
+    from .tracker_rules import aviso_no_mkv
     aviso = aviso_no_mkv(preparado) if preparado and os.path.isfile(preparado) else None
     if aviso and audio_sin_idioma(item.get("audio_languages")):
         from .upload_execution import append_upload_log
@@ -965,7 +965,7 @@ def _populate_ready(job_id: int, item_id: int, conn, season_overrides: dict | No
                           stream="system", conn=conn)
     sin_idioma = _sin_idioma_preparado(preparado)
     if sin_idioma:
-        from .reglas_tracker import motivo_audio_sin_idioma
+        from .tracker_rules import motivo_audio_sin_idioma
         _fail(job_id, _no_se_lee(sin_idioma[0]) if sin_idioma[1] is None else (
             i18n.t("«{file}»: {reason} Si ya lo elegiste, no se pudo escribir en el archivo preparado: mira el "
                    "registro de la preparación.", file=os.path.basename(sin_idioma[0]),
@@ -1026,7 +1026,7 @@ def _populate_ready(job_id: int, item_id: int, conn, season_overrides: dict | No
     variante = None
     if tracker != trackers.POR_DEFECTO:
         from .mkv_remux import idiomas_de_las_pistas
-        from .reglas_tracker import reglas_para_subir
+        from .tracker_rules import reglas_para_subir
         # Con los idiomas del fichero preparado, que ya lleva los elegidos en «Ver pistas».
         pistas = idiomas_de_las_pistas(preparado, solo_principales=True)
         if pistas:
@@ -1084,7 +1084,7 @@ def _marcar_lista(job_id: int, command_preview: dict, conn, *, grupo: str | None
     de ese grupo en `tracker`), y se
     guarda con el resto del comando: es lo que lee la ejecución (upload_execution.consultas).
     """
-    from .opciones_tracker import opciones_de_subida
+    from .tracker_options import opciones_de_subida
     from .uploadrr_contract import RUNTIME_EMU, render_command_preview
     opciones = opciones_de_subida(conn, grupo, tracker=tracker, **_opciones_elegidas(job_id, conn))
     command_preview = {**command_preview, **opciones}

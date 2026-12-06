@@ -487,8 +487,8 @@ def _capitulos_con_audio_sin_idioma(episode_entries: list[dict], conn,
 
 def _avisos_no_mkv(episode_entries: list[dict], conn=None) -> list[str]:
     """Los avisos de los capítulos que no son MKV con alguna pista de audio sin idioma: no bloquean, porque la app no
-    puede etiquetarlas (reglas_tracker.aviso_no_mkv)."""
-    from .reglas_tracker import aviso_no_mkv
+    puede etiquetarlas (tracker_rules.aviso_no_mkv)."""
+    from .tracker_rules import aviso_no_mkv
     por_aviso: dict[str, list] = {}
     for e in _sin_idioma_en(episode_entries, None, conn):
         aviso = aviso_no_mkv(e["episode"]["path"])
@@ -589,13 +589,13 @@ def _spanish_errors(episode_entries: list[dict], tracker: str = "emu", *, anime:
     that it meets the rule.
 
     `tracker` (services/trackers.py): otro que eMuwarez aplica su regla a cada capítulo
-    (services/reglas_tracker.py::reglas_de) y el mensaje es el suyo. eMuwarez, la de siempre."""
+    (services/tracker_rules.py::reglas_de) y el mensaje es el suyo. eMuwarez, la de siempre."""
     from .emu_format import has_castellano, solo_sin_dialogo
 
     # Un motivo por línea con sus capítulos: un pack de 28 capítulos iguales no da 28 líneas.
     por_motivo: dict[str, list] = {}
     if tracker != "emu":
-        from .reglas_tracker import reglas_de
+        from .tracker_rules import reglas_de
         for entry in episode_entries:
             ep = entry["episode"]
             reglas = reglas_de(tracker, ep, anime=anime)
@@ -633,7 +633,7 @@ def _numeros(capitulos: list) -> str:
 
 def es_anime_el_pack(season: dict, conn) -> bool:
     """Si la temporada es anime: ella misma o su serie (que es la que suele llevar el id de MyAnimeList)."""
-    from .reglas_tracker import es_anime
+    from .tracker_rules import es_anime
     if es_anime(conn, season):
         return True
     serie = _get_series_row(season["parent_id"], conn=conn) if season.get("parent_id") else None
@@ -641,10 +641,10 @@ def es_anime_el_pack(season: dict, conn) -> bool:
 
 
 def _limites_del_tracker(episode_entries: list[dict], tracker: str, tag: str | None) -> list[str]:
-    """What `tracker` refuses in this pack whatever its languages (reglas_tracker.motivo_del_tracker): the group (the
+    """What `tracker` refuses in this pack whatever its languages (tracker_rules.motivo_del_tracker): the group (the
     tag chosen for the pack, else each episode's own, as reglas_para_subir), a series where it only takes films, an
     episode below its minimum resolution (the file's, as its proposal read it). One line per reason."""
-    from .reglas_tracker import motivo_del_tracker
+    from .tracker_rules import motivo_del_tracker
     from .trackers import obtener
     destino = obtener(tracker)
     por_motivo: dict[str, list] = {}
@@ -662,7 +662,7 @@ def variante_del_pack(episode_entries: list[dict], tracker: str, *, anime: bool 
     todos (un capítulo con castellano basta para que el pack no vaya a Latino). eMuwarez nunca lleva."""
     if tracker == "emu" or not episode_entries:
         return None
-    from .reglas_tracker import reglas_de
+    from .tracker_rules import reglas_de
 
     def union(campo: str) -> str:
         vistos: list[str] = []
@@ -681,15 +681,15 @@ def variante_del_pack(episode_entries: list[dict], tracker: str, *, anime: bool 
 
 def _con_idiomas(episode_entries: list[dict], idiomas_audio: dict | None) -> list[dict]:
     """Los capítulos con el audio que tendrán con los idiomas elegidos por posición: lo que miran las normas."""
-    from .reglas_tracker import con_idiomas_elegidos
+    from .tracker_rules import con_idiomas_elegidos
     return [{**e, "episode": con_idiomas_elegidos(e["episode"], idiomas=idiomas_audio)} for e in episode_entries]
 
 
 def reglas_del_pack(season: dict, tracker: str, conn, idiomas: dict | None = None):
     """La regla de idioma de `tracker` en cada capítulo disponible de la temporada y la variante del pack, sin construir
-    el plan entero (sin propuestas ni TMDb): lo que se mira al encolar y en el Resumen (reglas_tracker.reglas_para_subir).
+    el plan entero (sin propuestas ni TMDb): lo que se mira al encolar y en el Resumen (tracker_rules.reglas_para_subir).
     `idiomas`: los elegidos para las pistas sin idioma, por posición."""
-    from .reglas_tracker import Reglas
+    from .tracker_rules import Reglas
     entries = _con_idiomas([{"episode": e} for e in _get_season_episodes(season["id"], conn=conn)
                             if e.get("local_status") == LocalStatus.AVAILABLE.value], idiomas)
     anime = tracker != "emu" and es_anime_el_pack(season, conn)

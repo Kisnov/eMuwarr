@@ -7,7 +7,7 @@ import pytest
 from emuwarez_uploadrr.integrations import radarr, sonarr
 from emuwarez_uploadrr.services import upload_checks as uc
 from emuwarez_uploadrr.services import upload_queue as uq
-from emuwarez_uploadrr.services.reglas_tracker import copia_no_subible
+from emuwarez_uploadrr.services.tracker_rules import copia_no_subible
 
 
 @pytest.fixture(autouse=True)

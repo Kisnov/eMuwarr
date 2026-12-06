@@ -21,11 +21,11 @@ class Tracker:
     prefijo_ajustes: str  # espacio de nombres de sus ajustes: `emu` → emu.api_key, emu.username…
     uploadrr: str         # su nombre en Uploadrr: `-tk`, TRACKERS.<uploadrr> y src/trackers/<uploadrr>.py
     hosts_imagen: tuple[str, ...] = ()  # los `allowed_imghosts` de su clase en Uploadrr; vacío: cualquiera
-    # What it refuses besides the language (reglas_tracker.reglas_para_subir): release groups, series, low resolutions.
+    # What it refuses besides the language (tracker_rules.reglas_para_subir): release groups, series, low resolutions.
     banned_groups: tuple[str, ...] = ()
     movies_only: bool = False
     min_resolution: int = 0  # lowest video height it takes (1080 → 1080p/1080i and up); 0: any
-    # Which language rules apply (services/reglas_tracker.py): EMU_RULES, SPANISH_RULES, ENGLISH_RULES or LATIN_RULES.
+    # Which language rules apply (services/tracker_rules.py): EMU_RULES, SPANISH_RULES, ENGLISH_RULES or LATIN_RULES.
     language_rules: str = "spanish"
     accepts_catalan: bool = False  # Catalan (or Valencian) audio is enough, without Castilian
     latino_category: bool = False  # Latin American Spanish without Castilian goes to its own categories (`latino`)

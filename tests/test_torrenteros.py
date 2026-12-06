@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from emuwarez_uploadrr.services.reglas_tracker import reglas_de
+from emuwarez_uploadrr.services.tracker_rules import reglas_de
 from emuwarez_uploadrr.services.trackers import TRACKERS, obtener
 from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_command
 

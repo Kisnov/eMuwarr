@@ -54,7 +54,7 @@ ENVIRONMENT_CHECK_IDS = ("output", "qbittorrent", "imghosts", "emuwarez")
 
 def copia_no_subible_de(conn: sqlite3.Connection, item_id: int) -> tuple[Optional[str], Optional[str]]:
     """reglas_tracker.copia_no_subible de un elemento; de una temporada, el primer capítulo con cada cosa."""
-    from .reglas_tracker import copia_no_subible
+    from .tracker_rules import copia_no_subible
     fila = conn.execute("SELECT item_type, quality, path FROM library_items WHERE id = ?", (item_id,)).fetchone()
     if not fila:
         return None, None
@@ -99,7 +99,7 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
     `provider_override`. De un fichero suelto cuentan `idiomas` (los elegidos en «Ver pistas», por posición), `source` y
     `tag` (los `campos` de un lote, aún sin guardar).
 
-    `tracker`: el de la subida (services/trackers.py). Sus normas de idioma (services/reglas_tracker.py) deciden la
+    `tracker`: el de la subida (services/trackers.py). Sus normas de idioma (services/tracker_rules.py) deciden la
     comprobación «spanish» de un fichero y la de cada capítulo de un pack; eMuwarez, el de por defecto, las de siempre.
 
     `scope`:
@@ -337,10 +337,10 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         item = with_iso_languages(item)
 
         # 1b. Cada pista de audio con su idioma, contando los elegidos en «Ver pistas». Sin leer las pistas de un MKV,
-        # lo que diga la biblioteca. Fuera de un MKV la app no puede etiquetarlas: no bloquea (reglas_tracker.aviso_no_mkv).
+        # lo que diga la biblioteca. Fuera de un MKV la app no puede etiquetarlas: no bloquea (tracker_rules.aviso_no_mkv).
         from .emu_format import audio_sin_idioma
         from .mkv_remux import idiomas_de_las_pistas
-        from .reglas_tracker import aviso_no_mkv, motivo_audio_sin_idioma
+        from .tracker_rules import aviso_no_mkv, motivo_audio_sin_idioma
         elegidos = (ajustes or {}).get("idiomas") if escribe else None
         pistas = idiomas_de_las_pistas(local_path, idiomas=elegidos)
         sin_lengua = [i for i, c in enumerate(pistas or [], 1) if c == "UND"]
@@ -364,9 +364,9 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         if not subible():
             return done()
 
-        # 1c. Idiomas — las normas del tracker (services/reglas_tracker.py). eMuwarez: castellano en el audio o, si
+        # 1c. Idiomas — las normas del tracker (services/tracker_rules.py). eMuwarez: castellano en el audio o, si
         # no, en los subtítulos; sin MediaInfo leído no se puede confirmar y bloquea.
-        from .reglas_tracker import Reglas, como_se_sube, es_anime, motivo_del_tracker, reglas_de
+        from .tracker_rules import Reglas, como_se_sube, es_anime, motivo_del_tracker, reglas_de
         from .trackers import EMU, obtener
         reglas = reglas_de(tracker, item, anime=tracker != EMU.id and es_anime(conn, item))
         # Its group, series or resolution limits (banned group, films only, 1080 minimum) show up here too.

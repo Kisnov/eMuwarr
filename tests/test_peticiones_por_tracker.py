@@ -249,8 +249,8 @@ def test_el_aviso_de_peticiones_nuevas_dice_de_que_tracker_son(db_conn, trackers
 
 def test_una_serie_entera_de_otro_tracker_se_mira_temporada_a_temporada(db_conn, monkeypatch):
     """El catálogo y las normas de N.O.B.S se miran en cada temporada, no en la fila de la serie."""
-    from emuwarez_uploadrr.services import emu_catalog, reglas_tracker
-    from emuwarez_uploadrr.services.reglas_tracker import Reglas
+    from emuwarez_uploadrr.services import emu_catalog, tracker_rules
+    from emuwarez_uploadrr.services.tracker_rules import Reglas
     from emuwarez_uploadrr.services.request_readiness import build_request_candidates
     serie = db_conn.execute(
         "INSERT INTO library_items (item_type, title, year, tvdb_id, local_status, file_exists, has_spanish_ok)"
@@ -264,7 +264,7 @@ def test_una_serie_entera_de_otro_tracker_se_mira_temporada_a_temporada(db_conn,
     comparadas, mirada = [], []
     monkeypatch.setattr(emu_catalog, "get_item_comparison", lambda _c, i, tracker: (
         comparadas.append(i) or {"conclusion": {"ya_lo_tiene": True}}))
-    monkeypatch.setattr(reglas_tracker, "reglas_para_subir", lambda _c, fila, _t: (
+    monkeypatch.setattr(tracker_rules, "reglas_para_subir", lambda _c, fila, _t: (
         mirada.append(fila["id"]) or Reglas(permitido=True, motivo="Audio latino.", variante=None)))
 
     [candidata] = build_request_candidates(pid, db_conn)
@@ -275,14 +275,14 @@ def test_una_serie_entera_de_otro_tracker_se_mira_temporada_a_temporada(db_conn,
 
 def test_el_pack_de_una_peticion_de_otro_tracker_sigue_sus_normas(db_conn, monkeypatch):
     """Una temporada solo en latino no se puede subir como pack a eMuwarez, pero sí a N.O.B.S."""
-    from emuwarez_uploadrr.services import reglas_tracker
-    from emuwarez_uploadrr.services.reglas_tracker import Reglas
+    from emuwarez_uploadrr.services import tracker_rules
+    from emuwarez_uploadrr.services.tracker_rules import Reglas
     serie = db_conn.execute("INSERT INTO library_items (item_type, title, local_status) VALUES ('series', 'Serie', 'Disponible')").lastrowid
     db_conn.execute(
         "INSERT INTO library_items (item_type, title, parent_id, season_number, has_spanish_ok, local_status) "
         "VALUES ('season', 'Serie', ?, 1, 0, 'Disponible')", (serie,))
     db_conn.commit()
-    monkeypatch.setattr(reglas_tracker, "reglas_para_subir",
+    monkeypatch.setattr(tracker_rules, "reglas_para_subir",
                         lambda _c, _f, t: Reglas(permitido=t == "nobs", motivo="Audio latino.", variante=None))
     serie_fila = {"id": serie, "item_type": "series"}
     pide = {"req_scope": "season", "req_season": 1}

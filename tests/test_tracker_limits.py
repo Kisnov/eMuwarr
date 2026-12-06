@@ -1,5 +1,5 @@
 """What a tracker refuses besides the language (`Tracker.banned_groups`, `movies_only`, `min_resolution`), checked by
-reglas_tracker.reglas_para_subir before its language rules."""
+tracker_rules.reglas_para_subir before its language rules."""
 from __future__ import annotations
 
 import dataclasses
@@ -8,7 +8,7 @@ import pytest
 
 from emuwarez_uploadrr.database import connect, init_db
 from emuwarez_uploadrr.services import trackers
-from emuwarez_uploadrr.services.reglas_tracker import reglas_para_subir
+from emuwarez_uploadrr.services.tracker_rules import reglas_para_subir
 
 STRICT = dataclasses.replace(trackers.NOBS, id="strict", nombre="Estricto", prefijo_ajustes="strict",
                              banned_groups=("YIFY", "RARBG"), movies_only=True, min_resolution=1080)

@@ -1,4 +1,4 @@
-"""The English-speaking trackers' language rule (services/reglas_tracker.py, `ENGLISH_RULES`) and the original
+"""The English-speaking trackers' language rule (services/tracker_rules.py, `ENGLISH_RULES`) and the original
 language it reads, which the library sync takes from Radarr/Sonarr."""
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from emuwarez_uploadrr.database import connect, init_db
 from emuwarez_uploadrr.integrations import radarr, sonarr
 from emuwarez_uploadrr.services import trackers
 from emuwarez_uploadrr.services.library.sync import upsert_library_item
-from emuwarez_uploadrr.services.reglas_tracker import reglas_de
+from emuwarez_uploadrr.services.tracker_rules import reglas_de
 from emuwarez_uploadrr.services.season_pack import variante_del_pack
 
 ENG = dataclasses.replace(trackers.NOBS, id="eng", nombre="Inglés", prefijo_ajustes="eng", uploadrr="ENG",

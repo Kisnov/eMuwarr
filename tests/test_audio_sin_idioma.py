@@ -9,7 +9,7 @@ import pytest
 from emuwarez_uploadrr.services import emu_format, mkv_remux
 from emuwarez_uploadrr.services import media_info_service as svc
 from emuwarez_uploadrr.services import upload_checks as uc
-from emuwarez_uploadrr.services.reglas_tracker import con_idiomas_elegidos, reglas_de
+from emuwarez_uploadrr.services.tracker_rules import con_idiomas_elegidos, reglas_de
 
 
 def _mkv(*audio: dict) -> dict:
@@ -228,7 +228,7 @@ def test_un_pack_en_mp4_avisa_sin_bloquear(tmp_path, monkeypatch):
 
 
 def emu_format_aviso(ruta):
-    from emuwarez_uploadrr.services.reglas_tracker import aviso_no_mkv
+    from emuwarez_uploadrr.services.tracker_rules import aviso_no_mkv
     return aviso_no_mkv(ruta)
 
 

@@ -67,7 +67,7 @@ def test_the_format_reasons_in_english():
 
 
 def test_the_tracker_rules_in_english():
-    from emuwarez_uploadrr.services.reglas_tracker import copia_no_subible, motivo_audio_sin_idioma, reglas_de
+    from emuwarez_uploadrr.services.tracker_rules import copia_no_subible, motivo_audio_sin_idioma, reglas_de
     emu = reglas_de("emu", {"audio_languages": "eng/fre", "subtitle_languages": "eng"})
     assert (emu.permitido, emu.motivo) == (
         False, "Neither the audio (eng, fre) nor the subtitles (eng) are in Castilian Spanish.")

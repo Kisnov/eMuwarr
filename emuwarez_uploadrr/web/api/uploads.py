@@ -308,11 +308,11 @@ def reglas_para_subir(
     current_user: dict = Depends(require_auth),
 ):
     """Si las normas de idioma de `tracker` admiten el elemento, por qué, y la categoría que le toca allí
-    (services/reglas_tracker.py; una temporada, capítulo a capítulo). Barato, sin red: el Resumen lo pide para cada
+    (services/tracker_rules.py; una temporada, capítulo a capítulo). Barato, sin red: el Resumen lo pide para cada
     tracker que ofrece. `idiomas` ({"2": "spa"}): los elegidos en «Ver pistas» para las pistas sin idioma; con ellos se
     leen las pistas de cada fichero (mkvmerge -J)."""
     from ...services.library import get_library_item
-    from ...services.reglas_tracker import reglas_para_subir as reglas
+    from ...services.tracker_rules import reglas_para_subir as reglas
     tracker = _tracker_valido(tracker)
     with _get_conn() as conn:
         item = get_library_item(conn, item_id)
@@ -337,9 +337,9 @@ def upload_checks_progress(
 @router.get("/library/{item_id}/upload/elegibilidad", response_model=ElegibilidadSubida)
 def elegibilidad_para_subir(item_id: int, current_user: dict = Depends(require_auth)):
     """Qué trackers de los que se puede subir admiten el elemento por sus normas y, de una temporada, cada capítulo
-    (services/reglas_tracker.py::elegibilidad). Sin red: el asistente lo pide al abrirse, con más de un tracker."""
+    (services/tracker_rules.py::elegibilidad). Sin red: el asistente lo pide al abrirse, con más de un tracker."""
     from ...services.library import get_library_item
-    from ...services.reglas_tracker import elegibilidad
+    from ...services.tracker_rules import elegibilidad
     with _get_conn() as conn:
         item = get_library_item(conn, item_id)
         if not item:

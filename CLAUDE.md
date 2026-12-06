@@ -116,7 +116,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   must see it at the same path. `_enlazar` hardlinks and falls back to a symlink across filesystems; keep the
   folder on the media's filesystem (e.g. under `/data`): a symlink only seeds if qBittorrent resolves its target.
 - Contract with Uploadrr, change both sides in the same PR: argv in `services/uploadrr_contract.py` (`--variante` only for a non-plain category of
-  `services/reglas_tracker.py`, never for eMuwarez; below 720p it
+  `services/tracker_rules.py`, never for eMuwarez; below 720p it
   adds `-avbc`, and Uploadrr puts its `AVISO_BAJA_CALIDAD` notice at the top of the description; a job's own
   description (`upload_jobs.descripcion`, typed in the Resumen) goes as `-df config_uploadrr/<job>-descripcion.txt`,
   written before launch and deleted with the job's config; «Subir igualmente» (a retry of a job that failed as `duplicado`,
@@ -149,7 +149,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   previous job's prepared files, when that job itself launched Uploadrr, sets `reanuda_uploadrr` and launches with `--resume` (`upload_steps.py`). Without
   `--resume`, Uploadrr wipes its `tmp/<name>` first, so a re-prepared file never meets a stale `BASE.torrent`.
   One job per tracker: `-tk` comes from `upload_jobs.tracker` (`services/trackers.py`, `uploadrr` field; `-avbc` only for EMU).
-  `-a`/`-pr` come from the group's marks in that tracker (`opciones_tracker.py`: eMuwarez's are `upload.tags_*`, another
+  `-a`/`-pr` come from the group's marks in that tracker (`tracker_options.py`: eMuwarez's are `upload.tags_*`, another
   tracker's `<prefijo>.tags_*`, which follow eMuwarez's until saved). A
   job for the same item waits for an earlier live one of any tracker (`upload_queue._esperar_a_la_anterior`: they share the
   uploads-folder file and `tmp/<name>`), then reuses a completed other-tracker job's preparation and launches with `--resume`.
@@ -178,7 +178,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   must stay byte-identical (`test_limitador_compartido.py`); without `fcntl` or a usable directory each process counts alone.
   Each tracker counts in its own file (`tracker` = its Uploadrr name: `emu.cliente(..., tracker="NOBS")`).
 - Adding a UNIT3D tracker: a `Tracker` row in `services/trackers.py` (`language_rules` emu/spanish/english/latin plus
-  `accepts_catalan`/`latino_category`, read by `services/reglas_tracker.py`; `banned_groups`, `movies_only` and
+  `accepts_catalan`/`latino_category`, read by `services/tracker_rules.py`; `banned_groups`, `movies_only` and
   `min_resolution`, checked first by `reglas_para_subir`; `naming`: eMuwarez's name as `-mt`, or
   `uploadrr`, no `-mt`, so Uploadrr's class names it), its `uploadrr/data/trackers/<X>.json` (ids read from its
   `/torrents/create` form, never guessed; a row in `docs/trackers-ids.md`), a `Unit3dConTabla` class with no console

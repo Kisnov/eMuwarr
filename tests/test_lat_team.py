@@ -5,7 +5,7 @@ import pytest
 
 from emuwarez_uploadrr.services import trackers
 from emuwarez_uploadrr.services.emu_catalog import conclusion_duplicados
-from emuwarez_uploadrr.services.reglas_tracker import reglas_de
+from emuwarez_uploadrr.services.tracker_rules import reglas_de
 
 
 def _item(audio, subs=None, original="English"):
@@ -43,7 +43,7 @@ def test_a_spanish_original_needs_its_spanish_audio():
 
 def test_a_banned_group_is_refused(isolated_db):
     from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.reglas_tracker import reglas_para_subir
+    from emuwarez_uploadrr.services.tracker_rules import reglas_para_subir
     with connect(str(isolated_db / "e.db")) as conn:
         init_db(conn)
         item = {**_item("eng / es-419"), "release_group": "evo", "item_type": "movie"}
