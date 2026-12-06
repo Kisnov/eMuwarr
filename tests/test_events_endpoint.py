@@ -17,7 +17,7 @@ import asyncio
 import pytest
 
 from emuwarez_uploadrr.services import events
-from emuwarez_uploadrr.web.api import eventos as endpoint
+from emuwarez_uploadrr.web.api import events as endpoint
 
 
 @pytest.fixture(autouse=True)
