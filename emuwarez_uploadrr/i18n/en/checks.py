@@ -180,6 +180,31 @@ checks: dict[str, str] = {
         "Identify the series on TMDb before uploading the season (it comes from a manual folder).",
     "Temporada incompleta: hay {n} de {total} capítulos según TMDb (faltan {missing}).":
         "Incomplete season: {n} of {total} episodes according to TMDb are present (missing: {missing}).",
+    # services/tracker_rules.py: Lat-Team's language rules and each tracker's own limits
+    "{tracker} pide el audio original y no se sabe el idioma original de esta ficha "
+    "(lo da Radarr/Sonarr al sincronizar la biblioteca).":
+        "{tracker} requires the original audio and the original language of this entry is not known "
+        "(Radarr/Sonarr provide it when the library is synced).",
+    "Producción en español.": "Spanish-language production.",
+    "{tracker} pide el audio original (en español), y el audio ({audio}) no lo lleva.":
+        "{tracker} requires the original audio (Spanish), and the audio ({audio}) does not have it.",
+    "{tracker} pide el audio original ({original}), y el audio ({audio}) no lo lleva.":
+        "{tracker} requires the original audio ({original}), and the audio ({audio}) does not have it.",
+    "Audio original y doblaje latino.": "Original audio and Latin American Spanish dub.",
+    "Audio original con doblaje en castellano y sin latino: va con [CAST], y Lat-Team solo lo acepta si no "
+    "existe el doblaje latino (la app no puede saberlo).":
+        "Original audio with a Castilian Spanish dub and no Latin American one: it goes with [CAST], and Lat-Team "
+        "only accepts it if there is no Latin American dub (the app cannot know that).",
+    "Audio original sin doblaje latino, con subtítulos en español: va con [SUBS].":
+        "Original audio without a Latin American Spanish dub, with Spanish subtitles: it goes with [SUBS].",
+    "{tracker} pide el doblaje latino o, si no, subtítulos en español: el audio ({audio}) no lo lleva y los "
+    "subtítulos ({subs}) no están en español.":
+        "{tracker} requires the Latin American Spanish dub or, failing that, Spanish subtitles: the audio ({audio}) "
+        "does not have it and the subtitles ({subs}) are not in Spanish.",
+    "{tracker} solo admite películas.": "{tracker} only accepts movies.",
+    "{tracker} no admite releases del grupo {group}.": "{tracker} does not accept releases from the {group} group.",
+    "{tracker} solo admite {min}p o más, y esta copia es {resolution}.":
+        "{tracker} only accepts {min}p or higher, and this copy is {resolution}.",
     # web/api/uploads.py (the checks routes)
     "Elemento no encontrado.": "Item not found.",
     "Tracker desconocido: {tracker}.": "Unknown tracker: {tracker}.",
