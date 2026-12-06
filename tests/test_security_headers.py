@@ -9,16 +9,16 @@ import asyncio
 from fastapi.testclient import TestClient
 
 from emuwarez_uploadrr.web import app as app_modulo
-from emuwarez_uploadrr.web.cabeceras import CSP, CabecerasDeSeguridad
+from emuwarez_uploadrr.web.security_headers import CSP, SecurityHeaders
 
 
-def _seguras(resp):
+def _assert_secure(resp):
     assert resp.headers["x-content-type-options"] == "nosniff"
     assert resp.headers["referrer-policy"] == "same-origin"
     assert resp.headers["content-security-policy"] == CSP
 
 
-def test_la_csp_cierra_lo_que_la_aplicacion_no_usa():
+def test_csp_closes_what_the_app_does_not_use():
     assert "default-src 'self'" in CSP
     assert "img-src 'self' https: data:" in CSP
     assert "frame-ancestors 'none'" in CSP
@@ -26,14 +26,14 @@ def test_la_csp_cierra_lo_que_la_aplicacion_no_usa():
     assert "unsafe-eval" not in CSP and "script-src" not in CSP  # los scripts caen en default-src 'self'
 
 
-def test_toda_respuesta_de_la_api_lleva_las_cabeceras(client, auth_headers):
-    _seguras(client.get("/api/health"))
-    _seguras(client.get("/api/auth/me", headers=auth_headers))
-    _seguras(client.get("/api/auth/me"))        # un 401
-    _seguras(client.get("/api/no-existe"))      # un 404
+def test_every_api_response_has_the_headers(client, auth_headers):
+    _assert_secure(client.get("/api/health"))
+    _assert_secure(client.get("/api/auth/me", headers=auth_headers))
+    _assert_secure(client.get("/api/auth/me"))        # un 401
+    _assert_secure(client.get("/api/no-existe"))      # un 404
 
 
-def test_swagger_y_redoc_no_llevan_csp_pero_si_el_resto(client):
+def test_swagger_and_redoc_skip_csp_but_keep_the_rest(client):
     for ruta in ("/api/docs", "/api/redoc"):
         resp = client.get(ruta)
         assert resp.status_code == 200
@@ -43,7 +43,7 @@ def test_swagger_y_redoc_no_llevan_csp_pero_si_el_resto(client):
     assert "content-security-policy" in client.get("/api/openapi.json").headers
 
 
-def test_la_interfaz_y_sus_iconos_las_llevan_y_el_cors_del_icono_sigue(isolated_db, monkeypatch):
+def test_ui_and_icons_have_them_and_icon_cors_stays(isolated_db, monkeypatch):
     dist = isolated_db / "dist"
     (dist / "assets").mkdir(parents=True)
     (dist / "index.html").write_text("<!doctype html><title>x</title>")
@@ -53,17 +53,17 @@ def test_la_interfaz_y_sus_iconos_las_llevan_y_el_cors_del_icono_sigue(isolated_
     cliente = TestClient(app_modulo.create_app())
 
     pagina = cliente.get("/")
-    _seguras(pagina)
+    _assert_secure(pagina)
     assert "no-store" in pagina.headers["cache-control"]
 
     icono = cliente.get("/favicon.svg")
-    _seguras(icono)
+    _assert_secure(icono)
     assert icono.headers["access-control-allow-origin"] == "*"
 
-    _seguras(cliente.get("/assets/app.js"))
+    _assert_secure(cliente.get("/assets/app.js"))
 
 
-def test_los_assets_con_hash_se_cachean_un_anio_y_la_interfaz_no(isolated_db, monkeypatch):
+def test_hashed_assets_cache_for_a_year_and_the_ui_does_not(isolated_db, monkeypatch):
     dist = isolated_db / "dist"
     (dist / "assets").mkdir(parents=True)
     (dist / "index.html").write_text("<!doctype html><title>x</title>")
@@ -85,7 +85,7 @@ def test_los_assets_con_hash_se_cachean_un_anio_y_la_interfaz_no(isolated_db, mo
     assert "no-store" in cliente.get("/").headers["cache-control"]
 
 
-def _correr(app, scope):
+def _run(app, scope):
     mensajes = []
 
     async def recibir():
@@ -98,14 +98,14 @@ def _correr(app, scope):
     return mensajes
 
 
-def test_lo_que_una_ruta_ya_puso_no_se_pisa_y_el_cuerpo_pasa_entero():
+def test_route_headers_are_kept_and_the_body_passes_whole():
     async def app(scope, receive, send):
         await send({"type": "http.response.start", "status": 200,
                     "headers": [(b"Referrer-Policy", b"no-referrer"), (b"content-type", b"text/event-stream")]})
         await send({"type": "http.response.body", "body": b"data: 1\n\n", "more_body": True})
         await send({"type": "http.response.body", "body": b"data: 2\n\n"})
 
-    mensajes = _correr(CabecerasDeSeguridad(app), {"type": "http", "path": "/api/eventos"})
+    mensajes = _run(SecurityHeaders(app), {"type": "http", "path": "/api/eventos"})
 
     cabeceras = dict(mensajes[0]["headers"])
     assert cabeceras[b"Referrer-Policy"] == b"no-referrer"
@@ -114,11 +114,11 @@ def test_lo_que_una_ruta_ya_puso_no_se_pisa_y_el_cuerpo_pasa_entero():
     assert [m.get("body") for m in mensajes[1:]] == [b"data: 1\n\n", b"data: 2\n\n"]
 
 
-def test_lo_que_no_es_http_pasa_sin_tocar():
+def test_non_http_passes_untouched():
     visto = []
 
     async def app(scope, receive, send):
         visto.append(scope["type"])
 
-    _correr(CabecerasDeSeguridad(app), {"type": "lifespan"})
+    _run(SecurityHeaders(app), {"type": "lifespan"})
     assert visto == ["lifespan"]

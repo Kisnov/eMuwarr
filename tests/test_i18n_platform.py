@@ -27,13 +27,13 @@ def test_spanish_stays_the_default():
 
 
 def test_session_errors_in_english(english):
-    from emuwarez_uploadrr.web.dependencies import base_no_disponible, require_auth
+    from emuwarez_uploadrr.web.dependencies import db_unavailable, require_auth
 
     with pytest.raises(HTTPException) as caught:
         require_auth(None)
     assert caught.value.status_code == 401
     assert caught.value.detail == "Authentication required. Include the token in Authorization: Bearer <token>"
-    assert base_no_disponible("test").detail == "The database is not responding. Try again in a few seconds."
+    assert db_unavailable("test").detail == "The database is not responding. Try again in a few seconds."
 
 
 def test_the_generic_500_in_english(english):
@@ -44,7 +44,7 @@ def test_the_generic_500_in_english(english):
 
 
 def test_a_form_validation_message_in_english(english):
-    from emuwarez_uploadrr.web.schemas import AddInstanceRequest, ObjetivosCuenta
+    from emuwarez_uploadrr.web.schemas import AddInstanceRequest, AccountGoals
 
     with pytest.raises(ValidationError, match="The name cannot be empty"):
         AddInstanceRequest(type="radarr", name=" ", url="http://r", api_key="k")
@@ -52,7 +52,7 @@ def test_a_form_validation_message_in_english(english):
                                                          "valid host")):
         AddInstanceRequest(type="radarr", name="r", url="r", api_key="k")
     with pytest.raises(ValidationError, match="The join date must be YYYY-MM-DD"):
-        ObjetivosCuenta(fecha_alta="2021-W01-1")
+        AccountGoals(fecha_alta="2021-W01-1")
 
 
 def test_maintenance_messages_in_english(english, tmp_path, monkeypatch):

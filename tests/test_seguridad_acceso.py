@@ -15,15 +15,15 @@ from emuwarez_uploadrr.database import _migrate_auth_sessions_last_used, connect
 from emuwarez_uploadrr.web.app import create_app
 from emuwarez_uploadrr.web.services import auth_service
 from emuwarez_uploadrr.web.services.auth_service import (
-    BLOQUEO_SEGUNDOS,
-    MAX_FALLOS,
-    MAX_FALLOS_IP,
+    LOCKOUT_SECONDS,
+    MAX_FAILURES,
+    MAX_IP_FAILURES,
     create_session,
     create_user,
     get_user_by_token,
-    registrar_acierto,
-    registrar_fallo,
-    segundos_de_bloqueo,
+    record_success,
+    record_failure,
+    lockout_seconds,
 )
 
 USUARIO = "testadmin"
@@ -57,33 +57,33 @@ def reloj(monkeypatch):
 # ---------------------------------------------------------------------------
 
 def test_al_quinto_fallo_el_login_se_bloquea_aunque_la_clave_sea_buena(client, admin_token):
-    for _ in range(MAX_FALLOS):
+    for _ in range(MAX_FAILURES):
         assert _login(client, clave="Incorrecta1!").status_code == 401
 
     resp = _login(client)
 
     assert resp.status_code == 429
-    assert int(resp.headers["retry-after"]) == BLOQUEO_SEGUNDOS
+    assert int(resp.headers["retry-after"]) == LOCKOUT_SECONDS
     assert "15 min" in resp.json()["detail"]
 
 
 def test_cuatro_fallos_no_bloquean(client, admin_token):
-    for _ in range(MAX_FALLOS - 1):
+    for _ in range(MAX_FAILURES - 1):
         assert _login(client, clave="Incorrecta1!").status_code == 401
     assert _login(client).status_code == 200
 
 
 def test_un_acierto_pone_el_contador_a_cero(client, admin_token):
-    for _ in range(MAX_FALLOS - 1):
+    for _ in range(MAX_FAILURES - 1):
         _login(client, clave="Incorrecta1!")
     assert _login(client).status_code == 200
-    for _ in range(MAX_FALLOS - 1):
+    for _ in range(MAX_FAILURES - 1):
         assert _login(client, clave="Incorrecta1!").status_code == 401
     assert _login(client).status_code == 200
 
 
 def test_el_bloqueo_es_por_ip_y_usuario(client, admin_token):
-    for _ in range(MAX_FALLOS):
+    for _ in range(MAX_FAILURES):
         _login(client, clave="Incorrecta1!")
     assert _login(client).status_code == 429
 
@@ -94,106 +94,106 @@ def test_el_bloqueo_es_por_ip_y_usuario(client, admin_token):
 
 def test_un_usuario_que_no_existe_tambien_se_bloquea(client):
     """Si no, el bloqueo diría qué usuarios existen."""
-    for _ in range(MAX_FALLOS):
+    for _ in range(MAX_FAILURES):
         assert _login(client, usuario="nadie", clave="Incorrecta1!").status_code == 401
     assert _login(client, usuario="nadie", clave="Incorrecta1!").status_code == 429
 
 
 def test_el_bloqueo_no_distingue_mayusculas_del_usuario(client, admin_token):
-    for _ in range(MAX_FALLOS):
+    for _ in range(MAX_FAILURES):
         _login(client, usuario=USUARIO.upper(), clave="Incorrecta1!")
     assert _login(client).status_code == 429
 
 
 def test_pasados_los_15_minutos_se_puede_volver_a_probar(client, admin_token, reloj):
-    for _ in range(MAX_FALLOS):
+    for _ in range(MAX_FAILURES):
         _login(client, clave="Incorrecta1!")
     assert _login(client).status_code == 429
 
-    reloj[0] += BLOQUEO_SEGUNDOS - 1
+    reloj[0] += LOCKOUT_SECONDS - 1
     assert _login(client).status_code == 429
     reloj[0] += 1
     assert _login(client).status_code == 200
 
 
 def test_los_fallos_viejos_no_suman(reloj):
-    for _ in range(MAX_FALLOS - 1):
-        registrar_fallo("1.1.1.1", "ana")
-    reloj[0] += BLOQUEO_SEGUNDOS
-    registrar_fallo("1.1.1.1", "ana")
-    assert segundos_de_bloqueo("1.1.1.1", "ana") == 0
+    for _ in range(MAX_FAILURES - 1):
+        record_failure("1.1.1.1", "ana")
+    reloj[0] += LOCKOUT_SECONDS
+    record_failure("1.1.1.1", "ana")
+    assert lockout_seconds("1.1.1.1", "ana") == 0
 
 
 def test_la_tabla_de_fallos_se_limpia_sola(reloj):
-    for i in range(auth_service._MAX_CLAVES + 1):
-        registrar_fallo(f"10.0.{i // 250}.{i % 250}", "ana")
-    reloj[0] += BLOQUEO_SEGUNDOS
-    registrar_fallo("1.1.1.1", "nuevo")
-    assert len(auth_service._fallos) == 2        # la de ese usuario y la de esa IP
-    registrar_acierto("1.1.1.1", "nuevo")
-    assert list(auth_service._fallos) == [("1.1.1.1", None)]
+    for i in range(auth_service._MAX_KEYS + 1):
+        record_failure(f"10.0.{i // 250}.{i % 250}", "ana")
+    reloj[0] += LOCKOUT_SECONDS
+    record_failure("1.1.1.1", "nuevo")
+    assert len(auth_service._failures) == 2        # la de ese usuario y la de esa IP
+    record_success("1.1.1.1", "nuevo")
+    assert list(auth_service._failures) == [("1.1.1.1", None)]
 
 
 def test_la_limpieza_no_expulsa_a_quien_sigue_bloqueado(reloj):
     """Al llegar al tope solo caducan las viejas: si no, quien inunda la tabla se borraría su propio bloqueo."""
-    for _ in range(MAX_FALLOS):
-        registrar_fallo("2.2.2.2", "ana")
-    for i in range(auth_service._MAX_CLAVES + 1):
-        registrar_fallo(f"10.0.{i // 250}.{i % 250}", "x")
+    for _ in range(MAX_FAILURES):
+        record_failure("2.2.2.2", "ana")
+    for i in range(auth_service._MAX_KEYS + 1):
+        record_failure(f"10.0.{i // 250}.{i % 250}", "x")
     reloj[0] += 61                               # toca podar, y nada ha caducado
-    registrar_fallo("3.3.3.3", "x")
-    assert segundos_de_bloqueo("2.2.2.2", "ana") > 0
-    assert len(auth_service._fallos) > auth_service._MAX_CLAVES
+    record_failure("3.3.3.3", "x")
+    assert lockout_seconds("2.2.2.2", "ana") > 0
+    assert len(auth_service._failures) > auth_service._MAX_KEYS
 
 
 def test_la_tabla_no_se_recorre_en_cada_fallo(reloj):
     def lote(prefijo):
-        for i in range(auth_service._MAX_CLAVES):
-            registrar_fallo(f"{prefijo}.{i // 250}.{i % 250}", "x")
+        for i in range(auth_service._MAX_KEYS):
+            record_failure(f"{prefijo}.{i // 250}.{i % 250}", "x")
 
     lote("10.0")                                  # t=1000: tira de aquí a 1900
     reloj[0] = 1030
     lote("10.1")                                  # t=1030: caduca a las 1930
     reloj[0] = 1900
-    registrar_fallo("4.4.4.4", "x")               # poda: caduca el primer lote, no el segundo
-    assert len(auth_service._fallos) == 2 * auth_service._MAX_CLAVES + 2
+    record_failure("4.4.4.4", "x")               # poda: caduca el primer lote, no el segundo
+    assert len(auth_service._failures) == 2 * auth_service._MAX_KEYS + 2
     reloj[0] = 1930                               # el segundo lote ya caducó, pero la última poda fue hace 30 s
-    registrar_fallo("5.5.5.5", "x")
-    assert len(auth_service._fallos) == 2 * auth_service._MAX_CLAVES + 4
+    record_failure("5.5.5.5", "x")
+    assert len(auth_service._failures) == 2 * auth_service._MAX_KEYS + 4
     reloj[0] = 1961                               # ya pasó el minuto
-    registrar_fallo("6.6.6.6", "x")
-    assert len(auth_service._fallos) == 6
+    record_failure("6.6.6.6", "x")
+    assert len(auth_service._failures) == 6
 
 
 def test_la_clave_del_usuario_se_recorta():
-    registrar_fallo("1.1.1.1", "u" * 100_000)
-    claves = [c for c in auth_service._fallos if c[1] is not None]
-    assert len(claves) == 1 and len(claves[0][1]) == auth_service._LARGO_USUARIO
+    record_failure("1.1.1.1", "u" * 100_000)
+    claves = [c for c in auth_service._failures if c[1] is not None]
+    assert len(claves) == 1 and len(claves[0][1]) == auth_service._USERNAME_MAX_LEN
 
 
 def test_una_ip_que_prueba_muchos_usuarios_se_bloquea(reloj):
-    for i in range(MAX_FALLOS_IP):
-        assert segundos_de_bloqueo("1.1.1.1", f"u{i}") == 0
-        registrar_fallo("1.1.1.1", f"u{i}")
-    assert segundos_de_bloqueo("1.1.1.1", "otro-mas") == BLOQUEO_SEGUNDOS
-    assert segundos_de_bloqueo("9.9.9.9", "u0") == 0
-    assert len(auth_service._fallos) == MAX_FALLOS_IP + 1
+    for i in range(MAX_IP_FAILURES):
+        assert lockout_seconds("1.1.1.1", f"u{i}") == 0
+        record_failure("1.1.1.1", f"u{i}")
+    assert lockout_seconds("1.1.1.1", "otro-mas") == LOCKOUT_SECONDS
+    assert lockout_seconds("9.9.9.9", "u0") == 0
+    assert len(auth_service._failures) == MAX_IP_FAILURES + 1
 
 
 def test_un_acierto_no_borra_el_contador_de_la_ip(reloj):
-    for i in range(MAX_FALLOS_IP - 1):
-        registrar_fallo("1.1.1.1", f"u{i}")
-    registrar_acierto("1.1.1.1", "u0")
-    registrar_fallo("1.1.1.1", "otro")
-    assert segundos_de_bloqueo("1.1.1.1", "cualquiera") > 0
+    for i in range(MAX_IP_FAILURES - 1):
+        record_failure("1.1.1.1", f"u{i}")
+    record_success("1.1.1.1", "u0")
+    record_failure("1.1.1.1", "otro")
+    assert lockout_seconds("1.1.1.1", "cualquiera") > 0
 
 
 def test_la_api_bloquea_a_la_ip_que_prueba_muchos_usuarios(client, admin_token):
-    for i in range(MAX_FALLOS_IP):
+    for i in range(MAX_IP_FAILURES):
         assert _login(client, usuario=f"nadie{i}", clave="Incorrecta1!").status_code == 401
     resp = _login(client)
     assert resp.status_code == 429
-    assert int(resp.headers["retry-after"]) == BLOQUEO_SEGUNDOS
+    assert int(resp.headers["retry-after"]) == LOCKOUT_SECONDS
 
 
 def test_un_fallo_de_la_base_al_entrar_es_503_no_500(client, admin_token, monkeypatch):
@@ -235,7 +235,7 @@ def test_una_sesion_sin_dato_de_uso_cuenta_desde_que_se_abrio(client, auth_heade
 
 def test_usar_la_sesion_apunta_el_ultimo_uso(client, auth_headers, isolated_db):
     _sql(isolated_db, "UPDATE auth_sessions SET last_used_at = datetime('now', '-1 hour')")
-    auth_service._apuntadas.clear()
+    auth_service._recorded.clear()
 
     assert client.get("/api/auth/me", headers=auth_headers).status_code == 200
 
@@ -289,7 +289,7 @@ def test_con_otra_conexion_escribiendo_no_espera_el_busy_timeout(isolated_db):
     token = create_session(conn, user_id)
     conn.execute("UPDATE auth_sessions SET last_used_at = datetime('now', '-1 hour')")
     conn.commit()
-    auth_service._apuntadas.clear()
+    auth_service._recorded.clear()
     sincronizacion = connect()
     sincronizacion.execute("BEGIN IMMEDIATE")
     try:
@@ -321,7 +321,7 @@ def test_las_sesiones_abiertas_se_listan_marcando_la_actual(client, auth_headers
 
     assert resp.status_code == 200
     sesiones = resp.json()["sessions"]
-    assert resp.json()["inactive_days"] == auth_service.SESION_INACTIVA_DIAS
+    assert resp.json()["inactive_days"] == auth_service.SESSION_IDLE_DAYS
     assert len(sesiones) == 2
     assert [s["current"] for s in sesiones].count(True) == 1
     assert all(s["last_used_at"] and s["created_at"] for s in sesiones)

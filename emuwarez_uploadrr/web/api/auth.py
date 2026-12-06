@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 
 from emuwarez_uploadrr.database import db
 from emuwarez_uploadrr.i18n import t
-from ..dependencies import ERRORES_DE_BASE, _resolve_token, base_no_disponible, require_auth
+from ..dependencies import DB_ERRORS, _resolve_token, db_unavailable, require_auth
 from ..runtime import _db_path
 from ..schemas import (
     ChangeCredentialsRequest, ChangeCredentialsResponse, CloseOtherSessionsResponse,
@@ -35,17 +35,17 @@ def _base() -> Iterator[sqlite3.Connection]:
     try:
         with db(_db_path()) as conn:
             yield conn
-    except ERRORES_DE_BASE:
-        raise base_no_disponible("auth")
+    except DB_ERRORS:
+        raise db_unavailable("auth")
 
 
 @router.post("/login", response_model=LoginResponse)
 def login(body: LoginRequest, request: Request) -> LoginResponse:
     from ..services.auth_service import (
-        AuthError, authenticate, create_session, registrar_acierto, registrar_fallo, segundos_de_bloqueo,
+        AuthError, authenticate, create_session, record_success, record_failure, lockout_seconds,
     )
     ip = request.client.host if request.client else None
-    wait = segundos_de_bloqueo(ip, body.username)
+    wait = lockout_seconds(ip, body.username)
     if wait:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -56,12 +56,12 @@ def login(body: LoginRequest, request: Request) -> LoginResponse:
         try:
             user = authenticate(conn, body.username, body.password)
         except AuthError:
-            registrar_fallo(ip, body.username)
+            record_failure(ip, body.username)
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail=t("Usuario o contraseña incorrectos"),
             )
-        registrar_acierto(ip, body.username)
+        record_success(ip, body.username)
         token = create_session(conn, user["id"], user_agent=request.headers.get("user-agent"), ip_address=ip)
     return LoginResponse(
         token=token,
@@ -126,11 +126,11 @@ def sessions(
     current_user: dict = Depends(require_auth),
     authorization: Optional[str] = Header(None),
 ) -> SessionsResponse:
-    from ..services.auth_service import SESION_INACTIVA_DIAS, list_sessions
+    from ..services.auth_service import SESSION_IDLE_DAYS, list_sessions
     with _base() as conn:
         return SessionsResponse(
             sessions=list_sessions(conn, current_user["id"], _resolve_token(authorization) or ""),
-            inactive_days=SESION_INACTIVA_DIAS,
+            inactive_days=SESSION_IDLE_DAYS,
         )
 
 

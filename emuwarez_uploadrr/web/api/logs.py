@@ -44,8 +44,8 @@ class DebugLevel(BaseModel):
 
 def _debug_state() -> dict:
     from datetime import datetime, timezone
-    from ..logging_setup import debug_hasta
-    until = debug_hasta()
+    from ..logging_setup import debug_until
+    until = debug_until()
     return {"debug_hasta": datetime.fromtimestamp(until, timezone.utc).isoformat() if until else None}
 
 
@@ -58,6 +58,6 @@ def get_debug_level(current_user: dict = Depends(require_auth)) -> dict:
 @router.put("/logs/nivel")
 def set_debug_level(body: DebugLevel, current_user: dict = Depends(require_auth)) -> dict:
     """`debug: true` pone el registro en DEBUG una hora (las peticiones GET incluidas); `false` vuelve a INFO ya."""
-    from ..logging_setup import poner_debug
-    poner_debug(body.debug)
+    from ..logging_setup import set_debug
+    set_debug(body.debug)
     return _debug_state()

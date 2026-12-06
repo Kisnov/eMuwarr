@@ -17,8 +17,8 @@ from emuwarez_uploadrr.services.library.carpeta import por_identificar as fila_p
 
 
 from ..schemas import (
-    IdentificarRequest, IdentificarSugeridasRequest, LibraryItemResponse, LibraryListResponse,
-    MissingItemResponse, MissingListResponse, PeticionDeLaFichaResponse,
+    IdentifyRequest, IdentifySuggestedRequest, LibraryItemResponse, LibraryListResponse,
+    MissingItemResponse, MissingListResponse, ItemRequestResponse,
     SyncRequest, SyncResponse,
 )
 from ...services.library import (  # agregación y filtros, movidos aquí
@@ -460,7 +460,7 @@ def _identify_error(exc: Exception) -> HTTPException:
 
 @router.post("/library/identificar-sugeridas")
 def library_identify_suggested(
-    body: Optional[IdentificarSugeridasRequest] = None,
+    body: Optional[IdentifySuggestedRequest] = None,
     current_user: dict = Depends(require_auth),
     conn: sqlite3.Connection = Depends(get_db),
 ) -> dict:
@@ -494,7 +494,7 @@ def library_tmdb_candidates(
 @router.post("/library/{item_id}/identificar")
 def library_identify(
     item_id: int,
-    body: IdentificarRequest,
+    body: IdentifyRequest,
     current_user: dict = Depends(require_auth),
     conn: sqlite3.Connection = Depends(get_db),
 ) -> dict:
@@ -592,9 +592,9 @@ def library_detail(
         from emuwarez_uploadrr.services.requests import peticiones_de_la_ficha
         item_requests = peticiones_de_la_ficha(conn, row)
         if item_requests["peticion"]:
-            response.peticion = PeticionDeLaFichaResponse(**item_requests["peticion"])
+            response.peticion = ItemRequestResponse(**item_requests["peticion"])
         response.peticiones_debajo = [
-            PeticionDeLaFichaResponse(**p) for p in item_requests["peticiones_debajo"]] or None
+            ItemRequestResponse(**p) for p in item_requests["peticiones_debajo"]] or None
         return response
 
 

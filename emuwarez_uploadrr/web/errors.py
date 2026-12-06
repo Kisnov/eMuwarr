@@ -10,7 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 
 from ..i18n import t
-from .dependencies import base_no_disponible
+from .dependencies import db_unavailable
 
 
 # Pydantic repite en cada error el valor recibido (`input`) y, a veces, la excepción que lo
@@ -18,23 +18,23 @@ from .dependencies import base_no_disponible
 # key, un token o una contraseña: el 422 los devolvería a quien los escribió y quedarían en
 # cualquier registro de respuestas. Se conservan `type`, `loc` y `msg`, que es lo que lee el
 # frontend (api/client.ts).
-_CAMPOS_QUE_REPITEN_EL_VALOR = ("input", "ctx")
+_FIELDS_ECHOING_VALUE = ("input", "ctx")
 
 
 async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
-    errores = [
-        {k: v for k, v in error.items() if k not in _CAMPOS_QUE_REPITEN_EL_VALOR}
+    errors = [
+        {k: v for k, v in error.items() if k not in _FIELDS_ECHOING_VALUE}
         for error in jsonable_encoder(exc.errors())
     ]
-    return JSONResponse(status_code=422, content={"detail": errores})
+    return JSONResponse(status_code=422, content={"detail": errors})
 
 
-async def base_ocupada_handler(request: Request, exc: sqlite3.OperationalError) -> Response:
+async def db_busy_handler(request: Request, exc: sqlite3.OperationalError) -> Response:
     """Un «database is locked» a media petición (pasados los 5 s de busy_timeout) es pasajero: 503 con Retry-After,
     como cuando no se puede abrir la base. Cualquier otro OperationalError sigue siendo un 500."""
     if "locked" not in str(exc):
         raise exc
-    return await http_exception_handler(request, base_no_disponible(f"{request.method} {request.url.path}"))
+    return await http_exception_handler(request, db_unavailable(f"{request.method} {request.url.path}"))
 
 
 async def generic_error_handler(request: Request, exc: Exception) -> JSONResponse:

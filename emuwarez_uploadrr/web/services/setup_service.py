@@ -23,17 +23,17 @@ class SetupError(Exception):
 
 
 # Los pasos opcionales que la interfaz recorre tras TMDb, en orden.
-PASOS_OPCIONALES = ("qbit", "providers", "imagehosts")
-_ORDEN_PASOS = (*PASOS_OPCIONALES, "complete")
+OPTIONAL_STEPS = ("qbit", "providers", "imagehosts")
+_STEP_ORDER = (*OPTIONAL_STEPS, "complete")
 
 
-def _avanzar_paso(conn: sqlite3.Connection, paso: str) -> None:
+def _advance_step(conn: sqlite3.Connection, step: str) -> None:
     """Apunta hasta qué paso opcional llegó el asistente, para retomarlo ahí
     tras recargar. Solo avanza: repetir un paso no hace volver atrás."""
-    actual = get_state(conn, "wizard_step")
-    if actual in _ORDEN_PASOS and _ORDEN_PASOS.index(actual) >= _ORDEN_PASOS.index(paso):
+    current = get_state(conn, "wizard_step")
+    if current in _STEP_ORDER and _STEP_ORDER.index(current) >= _STEP_ORDER.index(step):
         return
-    set_state(conn, "wizard_step", paso)
+    set_state(conn, "wizard_step", step)
 
 
 def get_setup_state(conn: sqlite3.Connection) -> dict:
@@ -79,9 +79,9 @@ def next_step(state: dict) -> Optional[str]:
         return "emu"
     # Antes que las instancias: se pueden saltar, y el paso ya apuntado vale
     # más que volver a pedirlas. TMDb sigue siendo lo primero.
-    paso = state.get("wizard_step")
-    if paso in _ORDEN_PASOS:
-        return paso if state["tmdb_configured"] else "tmdb"
+    step = state.get("wizard_step")
+    if step in _STEP_ORDER:
+        return step if state["tmdb_configured"] else "tmdb"
     if state["radarr_instances"] == 0 and state["sonarr_instances"] == 0:
         return "instances"
     if not state["tmdb_configured"]:
@@ -118,7 +118,7 @@ def setup_tmdb(
         set_setting(conn, "tmdb_watch_region", region.strip())
     if localize_series_titles is not None:
         set_setting(conn, "tmdb.localize_series_titles", "true" if localize_series_titles else "false")
-    _avanzar_paso(conn, "qbit")
+    _advance_step(conn, "qbit")
 
 
 def setup_qbit(
@@ -136,7 +136,7 @@ def setup_qbit(
     "the port in the url doesn't match the WebUI's" a real, invisible failure.
     `tag` is the label qBittorrent puts on the torrent so you can tell your
     uploads apart; empty means don't tag."""
-    _avanzar_paso(conn, "providers")
+    _advance_step(conn, "providers")
     if not url or not url.strip():
         return
     set_setting(conn, "qbit.url", url.strip())
@@ -149,7 +149,7 @@ def setup_qbit(
 def setup_providers(conn: sqlite3.Connection) -> None:
     """Apunta que el paso de proveedores de metadatos está hecho (el orden se guarda aparte, con PUT /settings), para
     que una recarga retome en el de imágenes y no vuelva a este."""
-    _avanzar_paso(conn, "imagehosts")
+    _advance_step(conn, "imagehosts")
 
 
 def setup_imghosts(
@@ -161,7 +161,7 @@ def setup_imghosts(
     nueva (Pixhost); una lista vacía enviada a propósito se guarda tal cual."""
     from ...services.image_hosts import get_enabled_hosts, set_config
     set_config(conn, get_enabled_hosts(conn) if enabled is None else enabled, keys or {})
-    _avanzar_paso(conn, "complete")
+    _advance_step(conn, "complete")
 
 
 def setup_emu(conn: sqlite3.Connection, api_key: str) -> None:

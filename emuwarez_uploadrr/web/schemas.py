@@ -361,7 +361,7 @@ class AddInstanceRequest(BaseModel):
         return v.strip()
 
     @model_validator(mode="after")
-    def destino_segun_tipo(self) -> "AddInstanceRequest":
+    def target_by_kind(self) -> "AddInstanceRequest":
         # Una carpeta manual no tiene URL ni clave: `url` es su ruta.
         if self.type == "carpeta":
             if not self.url.startswith("/"):
@@ -433,7 +433,7 @@ class SyncResponse(BaseModel):
 # Dashboard
 # ---------------------------------------------------------------------------
 
-class InstanciaCaida(BaseModel):
+class DownInstance(BaseModel):
     id: int
     nombre: str
     tipo: str
@@ -456,7 +456,7 @@ class DashboardSummaryResponse(BaseModel):
     # Cuándo toca la próxima sincronización programada de la biblioteca (None si la tarea está apagada).
     next_sync_at: Optional[str] = None
     # Las instancias activas que la vigilancia no vio responder en su última mirada.
-    instancias_caidas: list[InstanciaCaida] = []
+    instancias_caidas: list[DownInstance] = []
     # Por qué falló la última prueba de TMDb (una por hora); None si respondió.
     tmdb_error: Optional[str] = None
     # Phase 5B — EMU request stats (optional, default 0 if not yet synced)
@@ -553,7 +553,7 @@ class DashboardRecommendationsResponse(BaseModel):
     items: list[DashboardRecommendationItem] = []
 
 
-class EmuPerfilResponse(BaseModel):
+class EmuProfileResponse(BaseModel):
     """Tu cuenta de eMuwarez: los campos de /api/user de UNIT3D tal cual (subido, ratio... ya vienen formateados). En
     `otros`, la de cada otro tracker con clave."""
     configured: bool = False
@@ -572,10 +572,10 @@ class EmuPerfilResponse(BaseModel):
     hit_and_runs: Optional[int] = None
     updated_at: Optional[str] = None
     error: Optional[str] = None
-    otros: list["EmuPerfilResponse"] = []
+    otros: list["EmuProfileResponse"] = []
 
 
-class PuntoCuentaResponse(BaseModel):
+class AccountPointResponse(BaseModel):
     """La instantánea de un día de tu cuenta de eMuwarez; lo que no se pudo leer ese día va a None."""
     dia: str
     ratio: Optional[float] = None
@@ -589,7 +589,7 @@ class PuntoCuentaResponse(BaseModel):
     grupo: Optional[str] = None
 
 
-class RitmosCuentaResponse(BaseModel):
+class AccountRatesResponse(BaseModel):
     """Lo que crece tu cuenta, de las instantáneas de los últimos `dias` días; None si aún no hay con qué calcularlo."""
     dias: int
     subido_dia: Optional[int] = None
@@ -597,20 +597,20 @@ class RitmosCuentaResponse(BaseModel):
     bonus_hora: Optional[float] = None
 
 
-class ObjetivoCuenta(BaseModel):
+class AccountGoal(BaseModel):
     """Un objetivo de tu cuenta. `valor` en TB para el subido, en meses para la antigüedad y en su cifra el resto."""
     tipo: Literal["subido", "ratio", "bonus", "seeding", "antiguedad"]
     valor: float = Field(strict=True, gt=0, le=1e9)   # strict: `true` no cuela como 1.0
 
 
-class ObjetivosCuenta(BaseModel):
+class AccountGoals(BaseModel):
     """Tu fecha de alta en eMuwarez (YYYY-MM-DD; la API no la da) y tus objetivos, uno por tipo como mucho."""
     fecha_alta: Optional[str] = None
-    objetivos: list[ObjetivoCuenta] = Field(default_factory=list)
+    objetivos: list[AccountGoal] = Field(default_factory=list)
 
     @field_validator("fecha_alta")
     @classmethod
-    def _fecha(cls, v: Optional[str]) -> Optional[str]:
+    def _date(cls, v: Optional[str]) -> Optional[str]:
         if not v:
             return None
         from datetime import date
@@ -627,13 +627,13 @@ class ObjetivosCuenta(BaseModel):
 
     @field_validator("objetivos")
     @classmethod
-    def _uno_por_tipo(cls, v: list[ObjetivoCuenta]) -> list[ObjetivoCuenta]:
+    def _one_per_kind(cls, v: list[AccountGoal]) -> list[AccountGoal]:
         if len({o.tipo for o in v}) != len(v):
             raise ValueError(t("Solo un objetivo de cada tipo"))
         return v
 
 
-class MiTorrentResponse(BaseModel):
+class MyTorrentResponse(BaseModel):
     """Una de tus subidas en eMuwarez, en la última lectura."""
     torrent_id: int
     nombre: str
@@ -647,7 +647,7 @@ class MiTorrentResponse(BaseModel):
     doble_subida: bool = False
 
 
-class TotalesMisTorrentsResponse(BaseModel):
+class MyTorrentsTotalsResponse(BaseModel):
     subidas: int
     seeders: int
     leechers: int
@@ -656,25 +656,25 @@ class TotalesMisTorrentsResponse(BaseModel):
     sin_seeders: int
 
 
-class MisTorrentsResponse(BaseModel):
+class MyTorrentsResponse(BaseModel):
     """Tus subidas en un tracker (las no anónimas); `leido_at` es None si aún no se han leído nunca."""
     leido_at: Optional[str] = None
     url: str
-    torrents: list[MiTorrentResponse]
-    totales: TotalesMisTorrentsResponse
+    torrents: list[MyTorrentResponse]
+    totales: MyTorrentsTotalsResponse
 
 
-class EstadisticasCuentaResponse(BaseModel):
+class AccountStatsResponse(BaseModel):
     dias: int
-    puntos: list[PuntoCuentaResponse]
-    ritmos: RitmosCuentaResponse
+    puntos: list[AccountPointResponse]
+    ritmos: AccountRatesResponse
 
 
 # ---------------------------------------------------------------------------
 # Library
 # ---------------------------------------------------------------------------
 
-class PeticionDeLaFichaResponse(BaseModel):
+class ItemRequestResponse(BaseModel):
     """Una petición de eMuwarez vista desde la ficha de Biblioteca (services.requests.peticiones_de_la_ficha)."""
     id: int
     title: Optional[str] = None
@@ -700,8 +700,8 @@ class LibraryItemResponse(BaseModel):
     # La petición de la fila (o la que la cubre desde su temporada o serie) y,
     # en una serie o temporada, las de lo que tiene debajo. Solo en la ficha
     # (GET /library/{id}): en la lista serían consultas por fila.
-    peticion: Optional[PeticionDeLaFichaResponse] = None
-    peticiones_debajo: Optional[list[PeticionDeLaFichaResponse]] = None
+    peticion: Optional[ItemRequestResponse] = None
+    peticiones_debajo: Optional[list[ItemRequestResponse]] = None
     # Todos los valores técnicos presentes bajo una serie o temporada
     # ("x264, x265"), solo para enseñar en la ficha. Las columnas de siempre
     # siguen llevando el valor solo cuando coinciden. None para películas y capítulos.
@@ -793,17 +793,17 @@ class LibraryItemResponse(BaseModel):
     sugerencia_tmdb: Optional[dict] = None
 
 
-class IdentificarRequest(BaseModel):
+class IdentifyRequest(BaseModel):
     tmdb_id: str
     tipo: Optional[Literal["movie", "tv"]] = None
 
     @field_validator("tmdb_id", mode="before")
     @classmethod
-    def tmdb_id_texto(cls, v: Any) -> str:
+    def tmdb_id_as_text(cls, v: Any) -> str:
         return str(v).strip()
 
 
-class IdentificarSugeridasRequest(BaseModel):
+class IdentifySuggestedRequest(BaseModel):
     instance_id: Optional[int] = None
 
 
@@ -1132,22 +1132,22 @@ class UploadStartRequest(BaseModel):
     confirmation: Optional[str] = None
 
 
-class SubpasoSubida(BaseModel):
+class UploadSubstep(BaseModel):
     clave: str
     nombre: str
     hecho: bool
 
 
-class PasoSubida(BaseModel):
+class UploadStepResponse(BaseModel):
     clave: str
     nombre: str
     # hecho | en_curso | fallido | cancelado | pendiente
     estado: str
     # Solo «Subir con Uploadrr»: lo que Uploadrr ha dado por terminado (capturas, torrent, subida a eMuwarez).
-    subpasos: list[SubpasoSubida] = []
+    subpasos: list[UploadSubstep] = []
 
 
-class CandidatoDuplicado(BaseModel):
+class DuplicateCandidate(BaseModel):
     nombre: str
     tamaño: int
     # La ficha del torrent en el tracker, sin claves.
@@ -1193,7 +1193,7 @@ class UploadJobDetail(BaseModel):
     command_preview: Optional[str] = None
     progress_phase: Optional[str] = None
     # Los pasos con nombre de la subida y cuál de ellos se paró (services/upload_steps.py).
-    pasos: list[PasoSubida] = []
+    pasos: list[UploadStepResponse] = []
     # Desde qué paso reanudaría un reintento (None: empezaría por el principio) y su nombre.
     reintento_desde: Optional[str] = None
     reintento_desde_nombre: Optional[str] = None
@@ -1253,7 +1253,7 @@ class UploadJobDetail(BaseModel):
     resultado_incierto: bool = False
     # «Subir también a…» (services/also_upload.py): los trackers a los que se puede subir también esta subida
     # completada con el mismo fichero. Solo lo rellena el detalle (GET /uploads/{id}); en la lista va vacío.
-    subir_tambien_a: list[TrackerParaSubir] = []
+    subir_tambien_a: list[UploadTarget] = []
     # Los que no se ofrecen porque su catálogo local ya lo tiene, y los ofrecidos sin catálogo local.
     subir_tambien_avisos: list[str] = []
     # La subida completada a otro tracker cuyo fichero y torrent reutiliza esta («Subir también a…»).
@@ -1262,7 +1262,7 @@ class UploadJobDetail(BaseModel):
     descripcion: Optional[str] = None
     # Si falló por duplicado: los torrents del tracker con los que chocó, el nombre más parecido primero (vacía si
     # Uploadrr no los dijo). None si no falló por duplicado.
-    duplicados: Optional[list[CandidatoDuplicado]] = None
+    duplicados: Optional[list[DuplicateCandidate]] = None
     # En eMuwarez, pendiente de que un moderador la apruebe (services/my_torrents.py, pending_moderation).
     pendiente_moderacion: bool = False
     # Read-only snapshots taken at apply time — the nomenclature field
@@ -1472,13 +1472,13 @@ class UploadQueueBody(BaseModel):
     confirmar_incierta: bool = False
 
 
-class TrackerParaSubir(BaseModel):
+class UploadTarget(BaseModel):
     """Un tracker al que se puede subir ahora (services/trackers.para_subir)."""
     id: str
     nombre: str
 
 
-class ReglasDeTracker(BaseModel):
+class TrackerRulesResponse(BaseModel):
     """Lo que dicen las normas de idioma de un tracker de un elemento (services/tracker_rules.rules_for_upload)."""
     tracker: str
     permitido: bool
@@ -1486,24 +1486,24 @@ class ReglasDeTracker(BaseModel):
     variante: Optional[str] = None  # la categoría allí (--variante); None, la de siempre
 
 
-class ElegibilidadTracker(ReglasDeTracker):
+class TrackerEligibility(TrackerRulesResponse):
     """Las normas de un tracker para un elemento, con su nombre para enseñarlo."""
     nombre: str
 
 
-class ElegibilidadCapitulo(BaseModel):
+class EpisodeEligibility(BaseModel):
     item_id: int
-    trackers: list[ElegibilidadTracker]
+    trackers: list[TrackerEligibility]
 
 
-class ElegibilidadSubida(BaseModel):
+class UploadEligibilityResponse(BaseModel):
     """Qué trackers con clave admiten un elemento y, de una temporada, cada capítulo
     (services/tracker_rules.py::eligibility)."""
-    trackers: list[ElegibilidadTracker]
-    capitulos: list[ElegibilidadCapitulo] = []
+    trackers: list[TrackerEligibility]
+    capitulos: list[EpisodeEligibility] = []
 
 
-class LoteResumen(BaseModel):
+class BatchSummary(BaseModel):
     """Cuántos elementos de un lote hay en cada estado (services/batches.batch_summary)."""
     lote_id: str
     total: int
@@ -1522,31 +1522,31 @@ class LoteResumen(BaseModel):
     paradas: int = 0
 
 
-class LoteCancelarBody(BaseModel):
+class BatchCancelBody(BaseModel):
     # False: también las que ya se preparan o suben (si no, solo las que esperan en la cola).
     solo_pendientes: bool = True
 
 
-class LoteReintentarBody(BaseModel):
+class BatchRetryBody(BaseModel):
     # True: rehacer cada una desde el principio en vez de reanudar desde el paso que falló.
     desde_el_principio: bool = False
 
 
-class LoteSaltada(BaseModel):
+class BatchSkipped(BaseModel):
     job_id: int
     title: Optional[str] = None
     errors: list[str] = []
 
 
-class LoteAccionResponse(BaseModel):
+class BatchActionResponse(BaseModel):
     canceladas: int = 0
     intactas: int = 0
     reintentadas: int = 0
-    saltadas: list[LoteSaltada] = []
-    resumen: Optional[LoteResumen] = None
+    saltadas: list[BatchSkipped] = []
+    resumen: Optional[BatchSummary] = None
 
 
-class LoteBorrarResponse(BaseModel):
+class BatchDeleteResponse(BaseModel):
     """«Borrar lote» (services/batches.delete_batch)."""
     # Elementos del lote borrados, y cuántas filas eran contando sus reintentos.
     borradas: int = 0
@@ -1554,10 +1554,10 @@ class LoteBorrarResponse(BaseModel):
     # Los que seguían en cola, preparándose o subiendo: no se tocan.
     en_curso: int = 0
     # Lo que queda del lote; None si ya no queda ninguno.
-    resumen: Optional[LoteResumen] = None
+    resumen: Optional[BatchSummary] = None
 
 
-class UploadLoteElemento(BaseModel):
+class UploadBatchItem(BaseModel):
     """Un elemento de «Subir por lotes» (services/batches.enqueue_batch)."""
     item_id: int
     # La petición que cubre (desde el Panel). Sin ella (desde Biblioteca), el servidor enlaza la abierta del elemento si
@@ -1574,8 +1574,8 @@ class UploadLoteElemento(BaseModel):
     omitir: list[str] = []
 
 
-class UploadLoteBody(BaseModel):
-    elementos: list[UploadLoteElemento] = Field(min_length=1, max_length=MAX_BATCH_ITEMS)
+class UploadBatchBody(BaseModel):
+    elementos: list[UploadBatchItem] = Field(min_length=1, max_length=MAX_BATCH_ITEMS)
     # A qué trackers, en orden (eMuwarez primero): una subida por elemento y tracker. Las `checks` son las del primero.
     trackers: list[str] = Field(default=["emu"], min_length=1, max_length=8)
     # Las marcas del Resumen, para todas las subidas del lote. None = la del grupo de cada una.
@@ -1583,7 +1583,7 @@ class UploadLoteBody(BaseModel):
     personal_release: Optional[bool] = None
 
 
-class UploadTandaElemento(UploadLoteElemento):
+class QuickBatchItem(UploadBatchItem):
     """Un elemento de una tanda del asistente: el de un lote y, si es un pack, lo editado a mano en «Nombre y
     pistas» (como en UploadQueueBody)."""
     source: Optional[str] = None
@@ -1592,9 +1592,9 @@ class UploadTandaElemento(UploadLoteElemento):
     idiomas: Optional[Dict[str, str]] = None
 
 
-class UploadTandaBody(BaseModel):
+class QuickBatchBody(BaseModel):
     """«Subir todas» del asistente: la tanda entera en una petición, para que encolarla no dependa del navegador."""
-    elementos: list[UploadTandaElemento] = Field(min_length=1, max_length=MAX_RUN_ITEMS)
+    elementos: list[QuickBatchItem] = Field(min_length=1, max_length=MAX_RUN_ITEMS)
     trackers: list[str] = Field(default=["emu"], min_length=1, max_length=8)
     # Las marcas del Resumen y la descripción propia, para todas las subidas de la tanda (como en UploadQueueBody).
     anonimo: Optional[bool] = None
@@ -1602,7 +1602,7 @@ class UploadTandaBody(BaseModel):
     descripcion: Optional[str] = Field(None, max_length=30000)
 
 
-class UploadLoteResultado(BaseModel):
+class UploadBatchResult(BaseModel):
     item_id: int
     tracker: str
     status: str  # "queued" | "blocked"
@@ -1610,15 +1610,15 @@ class UploadLoteResultado(BaseModel):
     errors: list[str] = []
 
 
-class UploadLoteResponse(BaseModel):
+class UploadBatchResponse(BaseModel):
     # None si no se encoló ninguno: no queda un lote vacío.
     lote_id: Optional[str] = None
     encolados: int
     saltados: int
-    resultados: list[UploadLoteResultado]
+    resultados: list[UploadBatchResult]
 
 
-class SubirTambienBody(BaseModel):
+class AlsoUploadBody(BaseModel):
     """«Subir también a…»: las subidas completadas y los trackers a los que subirlas (una subida por cada par, salvo
     a su propio tracker)."""
     job_ids: list[int] = Field(min_length=1, max_length=MAX_BATCH_ITEMS)
@@ -1627,7 +1627,7 @@ class SubirTambienBody(BaseModel):
     lote_id: Optional[str] = Field(None, pattern=BATCH_ID_PATTERN)
 
 
-class SubirTambienResultado(BaseModel):
+class AlsoUploadResult(BaseModel):
     job_id: int  # la subida de origen
     tracker: str
     status: str  # "queued" | "blocked"
@@ -1635,15 +1635,15 @@ class SubirTambienResultado(BaseModel):
     motivo: Optional[str] = None
 
 
-class SubirTambienResponse(BaseModel):
+class AlsoUploadResponse(BaseModel):
     # None si no se encoló ninguna, o si era una sola (no hace falta lote).
     lote_id: Optional[str] = None
     encolados: int
     saltados: int
-    resultados: list[SubirTambienResultado]
+    resultados: list[AlsoUploadResult]
 
 
-class SubirTambienNota(BaseModel):
+class AlsoUploadNote(BaseModel):
     tracker: str
     # "ya_lo_tiene" y "no_admite": por qué no se ofrece. "revisar": se ofrece, pero ya tiene algo que la copia no
     # mejora con claridad.
@@ -1651,15 +1651,15 @@ class SubirTambienNota(BaseModel):
     texto: str
 
 
-class SubirTambienCandidata(BaseModel):
+class AlsoUploadCandidate(BaseModel):
     job_id: int
     title: Optional[str] = None
     nombre: str  # el del fichero o carpeta en la carpeta de subidas (el del torrent)
     result_url: Optional[str] = None
     finished_at: Optional[str] = None
-    origen: TrackerParaSubir  # el tracker donde ya está
-    trackers: list[TrackerParaSubir]
-    notas: list[SubirTambienNota] = []
+    origen: UploadTarget  # the tracker it is already on
+    trackers: list[UploadTarget]
+    notas: list[AlsoUploadNote] = []
     # movie, season o episode, y la serie de una temporada o un capítulo: la ventana las agrupa bajo ella.
     item_type: Optional[str] = None
     serie_id: Optional[int] = None
@@ -1668,10 +1668,10 @@ class SubirTambienCandidata(BaseModel):
     calidad: Optional[str] = None
 
 
-class SubirTambienCandidatas(BaseModel):
+class AlsoUploadCandidates(BaseModel):
     # Los trackers con clave (eMuwarez también) y las subidas que aún no están en alguno de los otros.
-    trackers: list[TrackerParaSubir]
-    subidas: list[SubirTambienCandidata]
+    trackers: list[UploadTarget]
+    subidas: list[AlsoUploadCandidate]
     # Los trackers sin catálogo local leído: en ellos no se ha mirado si ya está.
     avisos: list[str] = []
 
@@ -1816,7 +1816,7 @@ class TaskRunLogsResponse(BaseModel):
     sin_historial: bool = False
 
 
-class UltimaVersionPublicada(BaseModel):
+class LatestPublishedVersion(BaseModel):
     commit: Optional[str] = None
     commit_corto: Optional[str] = None
     digest: Optional[str] = None
@@ -1835,10 +1835,10 @@ class VersionResponse(BaseModel):
     # al_dia | hay_novedad | desconocido
     estado: str
     motivo: Optional[str] = None
-    ultima: UltimaVersionPublicada
+    ultima: LatestPublishedVersion
 
 
-class WidgetContadores(BaseModel):
+class WidgetCounters(BaseModel):
     """GET /api/widget: planos y numéricos, para mapearlos tal cual en el widget customapi de Homepage."""
     peticiones_listas: int
     subidas_hoy: int
@@ -1847,19 +1847,19 @@ class WidgetContadores(BaseModel):
     subiendo: int
 
 
-class WidgetClaveEstado(BaseModel):
+class WidgetKeyStatus(BaseModel):
     configurada: bool
 
 
-class WidgetClaveGenerada(BaseModel):
+class WidgetKeyGenerated(BaseModel):
     # La única vez que se ve entera: en la base solo queda su hash.
     clave: str
 
 
-class TrailerAManoBody(BaseModel):
+class ManualTrailerBody(BaseModel):
     # False deshace: la subida vuelve a avisar de que le falta el tráiler.
     puesto: bool = True
 
 
-class TrailerAManoResponse(BaseModel):
+class ManualTrailerResponse(BaseModel):
     trailer_estado: Optional[str] = None

@@ -169,7 +169,7 @@ def nivel_de_siempre():
     raiz = logging.getLogger()
     antes = raiz.level
     yield logging_setup
-    logging_setup.poner_debug(False)
+    logging_setup.set_debug(False)
     raiz.setLevel(antes)
 
 
@@ -179,10 +179,10 @@ def test_debug_for_an_hour_then_back_to_info(client, auth_headers, nivel_de_siem
     assert r.status_code == 200 and r.json()["debug_hasta"]
     assert logging.getLogger().level == logging.DEBUG
     temporizador = nivel_de_siempre._debug["temporizador"]
-    assert temporizador.interval == nivel_de_siempre.DEBUG_SEGUNDOS == 3600
+    assert temporizador.interval == nivel_de_siempre.DEBUG_SECONDS == 3600
     # Pasada la hora:
     temporizador.cancel()
-    nivel_de_siempre._volver_a_info()
+    nivel_de_siempre._back_to_info()
     assert logging.getLogger().level == logging.INFO
     assert client.get("/api/logs/nivel", headers=auth_headers).json() == {"debug_hasta": None}
 
@@ -227,12 +227,12 @@ def test_releases_own_group_is_redacted_even_if_not_in_config(conn):
 
 
 def test_old_timer_does_not_turn_off_renewed_debug(nivel_de_siempre):
-    nivel_de_siempre.poner_debug(True)
+    nivel_de_siempre.set_debug(True)
     viejo = nivel_de_siempre._debug["temporizador"]
-    nivel_de_siempre.poner_debug(True)
-    nivel_de_siempre._volver_a_info(viejo)  # el viejo vence justo después de renovar
+    nivel_de_siempre.set_debug(True)
+    nivel_de_siempre._back_to_info(viejo)  # el viejo vence justo después de renovar
     assert logging.getLogger().level == logging.DEBUG
-    assert nivel_de_siempre.debug_hasta() is not None
+    assert nivel_de_siempre.debug_until() is not None
 
 
 def test_in_a_pack_episodes_and_their_groups_are_redacted(conn, tmp_path):

@@ -11,16 +11,16 @@ CSP = (
     "form-action 'self'; frame-ancestors 'none'"
 )
 
-_CABECERAS = (
+_HEADERS = (
     (b"x-content-type-options", b"nosniff"),
     (b"referrer-policy", b"same-origin"),
 )
 
 # Swagger y ReDoc cargan su JS de un CDN y arrancan con un script en línea: la CSP los rompería.
-_SIN_CSP = ("/api/docs", "/api/redoc")
+_NO_CSP = ("/api/docs", "/api/redoc")
 
 
-class CabecerasDeSeguridad:
+class SecurityHeaders:
     """Middleware ASGI puro: un BaseHTTPMiddleware más pondría un envoltorio entre el canal de avisos
     (text/event-stream) y el navegador. Lo que una ruta ya haya puesto, se respeta."""
 
@@ -31,15 +31,15 @@ class CabecerasDeSeguridad:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        extra = list(_CABECERAS)
-        if not scope["path"].startswith(_SIN_CSP):
+        extra = list(_HEADERS)
+        if not scope["path"].startswith(_NO_CSP):
             extra.append((b"content-security-policy", CSP.encode("ascii")))
 
-        async def enviar(message):
+        async def send_with_headers(message):
             if message["type"] == "http.response.start":
                 headers = list(message.get("headers", []))
-                puestas = {nombre.lower() for nombre, _ in headers}
-                message["headers"] = headers + [(n, v) for n, v in extra if n not in puestas]
+                present = {name.lower() for name, _ in headers}
+                message["headers"] = headers + [(n, v) for n, v in extra if n not in present]
             await send(message)
 
-        await self.app(scope, receive, enviar)
+        await self.app(scope, receive, send_with_headers)

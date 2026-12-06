@@ -19,7 +19,7 @@ from emuwarez_uploadrr.services.settings import set_setting
 from emuwarez_uploadrr.services.upload_execution import build_uploadrr_execution_command, get_upload_job
 from emuwarez_uploadrr.services.upload_execution import config as ue
 from emuwarez_uploadrr.services.uploadrr_events import supports_config, events_path
-from emuwarez_uploadrr.web.app import _preparar_configs_de_uploadrr
+from emuwarez_uploadrr.web.app import _prepare_uploadrr_configs
 from tests.test_uploadrr_events import CONTRATO, _crear_job, _esperar, _lanzar, _poner_ajustes, _terminal
 
 DORADOS = Path(__file__).parent / "fixtures" / "config_uploadrr_por_subida"
@@ -218,7 +218,7 @@ def test_al_arrancar_se_barren_los_que_quedaron(tmp_path):
     eventos.mkdir()
     (eventos / "3.jsonl").write_text("", encoding="utf-8")
 
-    _preparar_configs_de_uploadrr()
+    _prepare_uploadrr_configs()
 
     assert list(carpeta.iterdir()) == [] and (eventos / "3.jsonl").exists()
 
@@ -463,7 +463,7 @@ def test_al_arrancar_se_migra_el_bak_y_se_barren_los_config(tmp_path):
     carpeta.mkdir()
     (carpeta / "3.yaml").write_text("TRACKERS:\n  EMU:\n    api_key: de-una-subida-muerta\n", encoding="utf-8")
 
-    _preparar_configs_de_uploadrr()
+    _prepare_uploadrr_configs()
 
     assert (data / "config.yaml").read_bytes() == b"DEFAULT:\n  tmdb: ''\n"
     assert (data / "config.yaml.migrado").exists() and not (data / "config.yaml.bak").exists()

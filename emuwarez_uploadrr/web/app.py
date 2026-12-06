@@ -18,9 +18,9 @@ from starlette.datastructures import Headers
 from starlette.staticfiles import NotModifiedResponse
 
 from .api.router import api_router
-from .cabeceras import CabecerasDeSeguridad
-from .errors import base_ocupada_handler, generic_error_handler, validation_error_handler
+from .errors import db_busy_handler, generic_error_handler, validation_error_handler
 from .runtime import get_app_version
+from .security_headers import SecurityHeaders
 
 # Phase 11D — automatic tasks scheduler tick interval (seconds). Checking
 # every 60s is cheap (a couple of SQLite reads) regardless of how long the
@@ -73,7 +73,7 @@ def _reconcile_interrupted_jobs() -> None:
             "No se pudieron reconciliar las subidas interrumpidas al arrancar", exc_info=True)
 
 
-def _preparar_configs_de_uploadrr() -> None:
+def _prepare_uploadrr_configs() -> None:
     """Los config propios de las subidas que murieron con la aplicación (claves dentro) y, una vez, el config.yaml.bak
     de las versiones anteriores. Best-effort: nunca bloquea el arranque."""
     log = logging.getLogger("emuwarez.web")
@@ -91,7 +91,7 @@ def _preparar_configs_de_uploadrr() -> None:
         log.warning("No se pudo migrar el config.yaml.bak de Uploadrr", exc_info=True)
 
 
-def _cargar_idioma() -> None:
+def _load_language() -> None:
     """The language the backend writes its text in, before anything at startup writes some."""
     try:
         from emuwarez_uploadrr.database import db
@@ -103,7 +103,7 @@ def _cargar_idioma() -> None:
         logging.getLogger("emuwarez.web").warning("No se pudo leer el idioma de la interfaz", exc_info=True)
 
 
-def _cerrar_lo_interrumpido() -> None:
+def _close_interrupted() -> None:
     """Las tareas que seguían «running» y los ficheros de eventos de subidas que murieron con la aplicación."""
     log = logging.getLogger("emuwarez.web")
     try:
@@ -121,7 +121,7 @@ def _cerrar_lo_interrumpido() -> None:
         log.warning("No se pudieron borrar los ficheros de eventos de subidas interrumpidas", exc_info=True)
 
 
-def _barrer_copias_a_medias() -> None:
+def _sweep_partial_backups() -> None:
     log = logging.getLogger("emuwarez.web")
     try:
         from emuwarez_uploadrr.services.backup_service import barrer_copias_a_medias
@@ -131,7 +131,7 @@ def _barrer_copias_a_medias() -> None:
         log.warning("No se pudieron borrar las copias de seguridad a medias", exc_info=True)
 
 
-def _avisar_migracion_sin_copia() -> None:
+def _warn_migration_without_backup() -> None:
     try:
         from emuwarez_uploadrr.database import db
         from emuwarez_uploadrr.services.backup_service import avisar_migracion_sin_copia
@@ -141,7 +141,7 @@ def _avisar_migracion_sin_copia() -> None:
         logging.getLogger("emuwarez.web").warning("No se pudo avisar de la migración sin copia", exc_info=True)
 
 
-def _avisar_sin_administrador() -> None:
+def _warn_no_admin() -> None:
     try:
         from emuwarez_uploadrr.database import db
         from .services.auth_service import admin_exists
@@ -156,7 +156,7 @@ def _avisar_sin_administrador() -> None:
         "créalo antes con «python3 emuwarez_uploader.py web create-admin --username admin».")
 
 
-def _detener_procesos() -> None:
+def _stop_processes() -> None:
     """Uploadrr y mkvmerge van en su propia sesión: al apagar el servidor ya no
     caen con él (antes caían con el Ctrl-C del terminal)."""
     try:
@@ -169,7 +169,7 @@ def _detener_procesos() -> None:
             "No se pudieron detener los procesos de subida al apagar", exc_info=True)
 
 
-def _preparar_base() -> None:
+def _prepare_db() -> None:
     """Comprueba y migra la base una sola vez, antes de atender nada. Si es de
     una versión más nueva o la migración falla, la aplicación no arranca."""
     from emuwarez_uploadrr.database import BaseMasNuevaError, preparar_base
@@ -186,8 +186,8 @@ def _preparar_base() -> None:
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
-    _preparar_base()
-    _cargar_idioma()
+    _prepare_db()
+    _load_language()
     # La carpeta donde se preparan los packs para subir, creada de entrada:
     # así existe antes de la primera subida en vez de aparecer a mitad, y la
     # comprobación del asistente puede probar el enlace sin crearla ella.
@@ -199,11 +199,11 @@ async def _lifespan(app: FastAPI):
             "No se pudo preparar la carpeta de subidas", exc_info=True)
     _backfill_spanish_flags()
     _reconcile_interrupted_jobs()
-    _preparar_configs_de_uploadrr()
-    _cerrar_lo_interrumpido()
-    _barrer_copias_a_medias()
-    _avisar_migracion_sin_copia()
-    _avisar_sin_administrador()
+    _prepare_uploadrr_configs()
+    _close_interrupted()
+    _sweep_partial_backups()
+    _warn_migration_without_backup()
+    _warn_no_admin()
     scheduler_task = None
     # EMUWAREZ_DISABLE_SCHEDULER=1 — escape hatch for scripted Docker
     # smoke/E2E runs that don't want a background scheduler tick firing
@@ -215,7 +215,7 @@ async def _lifespan(app: FastAPI):
     finally:
         if scheduler_task is not None:
             scheduler_task.cancel()
-        _detener_procesos()
+        _stop_processes()
 
 _DESCRIPTION = """
 **eMuwarr** — backend web para cruzar biblioteca Radarr/Sonarr con
@@ -240,7 +240,7 @@ _FRONTEND_DIST = _REPO_ROOT / "frontend" / "dist"
 
 
 # /assets lleva el hash del contenido en el nombre: se cachea un año sin revalidar (index.html va con no-cache).
-CACHE_DE_ASSETS = "public, max-age=31536000, immutable"
+ASSETS_CACHE = "public, max-age=31536000, immutable"
 
 # La imagen (python:3.12-slim, sin /etc/mime.types) no conoce .woff2: las fuentes saldrían como octet-stream y el
 # GZipMiddleware, que deja estar font/woff2, las recomprimiría en cada petición.
@@ -250,54 +250,54 @@ mimetypes.add_type("font/woff2", ".woff2")
 # Junto a cada JS, CSS y SVG de /assets, `npm run build` deja su versión precomprimida (frontend/vite.config.ts): se
 # prefiere brotli y después gzip. Se sirven tal cual, con su Content-Encoding, en vez de comprimir en cada petición
 # (el GZipMiddleware de abajo no toca una respuesta que ya lleva Content-Encoding).
-_VARIANTES_COMPRIMIDAS = (("br", ".br"), ("gzip", ".gz"))
+_COMPRESSED_VARIANTS = (("br", ".br"), ("gzip", ".gz"))
 
 
-def _codificaciones_aceptadas(accept_encoding: str) -> set[str]:
+def _accepted_encodings(accept_encoding: str) -> set[str]:
     """Las codificaciones que el cliente admite (`q=0` es «no la quiero»)."""
-    aceptadas = set()
-    for parte in accept_encoding.split(","):
-        nombre, _, parametros = parte.partition(";")
-        nombre = nombre.strip().lower()
+    accepted = set()
+    for part in accept_encoding.split(","):
+        name, _, params = part.partition(";")
+        name = name.strip().lower()
         q = 1.0
-        for parametro in parametros.split(";"):
-            clave, _, valor = parametro.strip().partition("=")
-            if clave.strip().lower() == "q":
+        for param in params.split(";"):
+            key, _, value = param.strip().partition("=")
+            if key.strip().lower() == "q":
                 try:
-                    q = float(valor)
+                    q = float(value)
                 except ValueError:
                     q = 0.0
-        if nombre and q > 0:
-            aceptadas.add(nombre)
-    return aceptadas
+        if name and q > 0:
+            accepted.add(name)
+    return accepted
 
 
-class _AssetsInmutables(StaticFiles):
+class _ImmutableAssets(StaticFiles):
     def file_response(self, full_path, stat_result, scope, status_code=200):
-        variantes = [(c, f"{full_path}{ext}") for c, ext in _VARIANTES_COMPRIMIDAS if os.path.isfile(f"{full_path}{ext}")]
-        if status_code != 200 or not variantes:
+        variants = [(c, f"{full_path}{ext}") for c, ext in _COMPRESSED_VARIANTS if os.path.isfile(f"{full_path}{ext}")]
+        if status_code != 200 or not variants:
             return super().file_response(full_path, stat_result, scope, status_code)
-        cabeceras = Headers(scope=scope)
-        aceptadas = _codificaciones_aceptadas(cabeceras.get("accept-encoding", ""))
-        codificacion, ruta = next(((c, r) for c, r in variantes if c in aceptadas), (None, str(full_path)))
-        respuesta = FileResponse(
-            ruta,
+        request_headers = Headers(scope=scope)
+        accepted = _accepted_encodings(request_headers.get("accept-encoding", ""))
+        encoding, variant_path = next(((c, r) for c, r in variants if c in accepted), (None, str(full_path)))
+        variant_response = FileResponse(
+            variant_path,
             media_type=mimetypes.guess_type(str(full_path))[0],
-            stat_result=os.stat(ruta) if codificacion else stat_result,
+            stat_result=os.stat(variant_path) if encoding else stat_result,
         )
-        if codificacion:
-            respuesta.headers["Content-Encoding"] = codificacion
+        if encoding:
+            variant_response.headers["Content-Encoding"] = encoding
         # La respuesta depende de lo que acepte el cliente: una caché intermedia no debe darle a uno la del otro.
-        respuesta.headers["Vary"] = "Accept-Encoding"
-        if self.is_not_modified(respuesta.headers, cabeceras):
-            return NotModifiedResponse(respuesta.headers)
-        return respuesta
+        variant_response.headers["Vary"] = "Accept-Encoding"
+        if self.is_not_modified(variant_response.headers, request_headers):
+            return NotModifiedResponse(variant_response.headers)
+        return variant_response
 
     async def get_response(self, path, scope):
-        respuesta = await super().get_response(path, scope)
-        if respuesta.status_code in (200, 304):
-            respuesta.headers["Cache-Control"] = CACHE_DE_ASSETS
-        return respuesta
+        response = await super().get_response(path, scope)
+        if response.status_code in (200, 304):
+            response.headers["Cache-Control"] = ASSETS_CACHE
+        return response
 
 
 def create_app() -> FastAPI:
@@ -321,7 +321,7 @@ def create_app() -> FastAPI:
     # (text/event-stream) queda fuera: Starlette no lo comprime. Nivel 6 y no
     # el 9 por defecto: un 10 % más grande en la mitad de tiempo.
     app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)
-    app.add_middleware(CabecerasDeSeguridad)
+    app.add_middleware(SecurityHeaders)
 
     # HTTP request logging. To keep the INFO stream meaningful (not drowned in
     # polling), we classify each request:
@@ -380,7 +380,7 @@ def create_app() -> FastAPI:
         return response
 
     app.add_exception_handler(RequestValidationError, validation_error_handler)
-    app.add_exception_handler(sqlite3.OperationalError, base_ocupada_handler)
+    app.add_exception_handler(sqlite3.OperationalError, db_busy_handler)
     app.add_exception_handler(Exception, generic_error_handler)
 
     app.include_router(api_router)
@@ -389,7 +389,7 @@ def create_app() -> FastAPI:
     if _FRONTEND_DIST.exists() and (_FRONTEND_DIST / "index.html").exists():
         _assets = _FRONTEND_DIST / "assets"
         if _assets.exists():
-            app.mount("/assets", _AssetsInmutables(directory=str(_assets)), name="assets")
+            app.mount("/assets", _ImmutableAssets(directory=str(_assets)), name="assets")
 
         _dist_resolved = _FRONTEND_DIST.resolve()
 
