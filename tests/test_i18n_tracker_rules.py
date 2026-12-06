@@ -34,3 +34,12 @@ def test_tracker_limits_in_english():
     banned = tracker.banned_groups[0]
     assert tracker_reason(tracker, {"item_type": "movie", "release_group": banned}) == (
         f"{tracker.nombre} does not accept releases from the {banned} group.")
+
+
+def test_a_season_pack_limit_in_english():
+    from emuwarez_uploadrr.services.season_pack import _limites_del_tracker
+
+    set_language("en")
+    entries = [{"episode": {"episode_number": n, "resolution": "720p"}, "proposal": {}} for n in (1, 2)]
+    lines = _limites_del_tracker(entries, "ihd", None)
+    assert lines and all(line.startswith("Episodes 1, 2: ") for line in lines)
