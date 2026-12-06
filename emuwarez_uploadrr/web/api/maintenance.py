@@ -59,10 +59,10 @@ def list_backups(current_user: dict = Depends(require_auth)) -> dict:
 def download_backup(name: str, current_user: dict = Depends(require_auth)) -> FileResponse:
     """Descarga un backup de la carpeta de backups, por su nombre."""
     from emuwarez_uploadrr.services.backup_service import resolver_copia
-    path = resolver_copia(name)
-    if path is None:
+    ruta = resolver_copia(name)
+    if ruta is None:
         raise HTTPException(status_code=404, detail=t("No hay ningún backup con ese nombre"))
-    return FileResponse(path, media_type="application/gzip", filename=path.name)
+    return FileResponse(ruta, media_type="application/gzip", filename=ruta.name)
 
 
 @router.post("/backups/upload")
