@@ -42,8 +42,8 @@ QBIT_NO_VISIBLE = N_(
     "qBittorrent: no se añadió el torrent porque eMuwarez no lo enseña: estará pendiente de moderación (o lo han "
     "retirado). Si está pendiente, vuelve a reenviarlo cuando lo aprueben."
 )
-# Reenvío (--solo-cliente): el torrent entra parado y solo arranca al 100 %; si no, Uploadrr lo deja parado a propósito, y
-# el siguiente reenvío lo encuentra allí y no lo toca. Sin decirlo, el usuario reenvía una y otra vez con el mismo fallo.
+# Resend (--solo-cliente): the torrent is added stopped and only starts at 100 %; otherwise Uploadrr leaves it stopped on
+# purpose, and the next resend finds it there and leaves it alone. Unless told, the user resends again and again.
 QBIT_REENVIO_YA_ESTABA = N_("qBittorrent ya tiene este torrent y no se ha tocado. Si se quedó parado en un reenvío "
                              "anterior, arráncalo en qBittorrent si está completo, o quítalo de qBittorrent (sin borrar "
                              "los ficheros) y vuelve a reenviar.")
@@ -76,7 +76,7 @@ def mensaje_qbit_fallo(motivo: str | None, *, reenvio: bool = False, nombre: str
     texto = for_tracker(t(CLIENT_REASONS[motivo]) if motivo in CLIENT_REASONS else t("motivo «{reason}»", reason=motivo),
                         nombre)
     if reenvio:
-        # Un reenvío no sube nada: la coletilla de la subida ya la da la línea final («La subida a X sigue igual»).
+        # A resend uploads nothing: the final line already says the upload is unchanged («La subida a X sigue igual»).
         return t("qBittorrent: falló al añadir el torrent ({reason}). Revisa qBittorrent.", reason=texto)
     return t("qBittorrent: falló al añadir o etiquetar el torrent ({reason}). Revisa qBittorrent. {done}",
              reason=texto, done=subida_completada(nombre))

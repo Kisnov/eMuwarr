@@ -120,8 +120,9 @@ def _anterior_en_curso(conn, job_id: int) -> dict | None:
     """La subida del mismo contenido, creada antes que esta, que sigue viva (normalmente la de otro tracker).
 
     Las dos comparten el fichero de la carpeta de subidas y el `tmp/<nombre>` de Uploadrr (capturas, BASE.torrent):
-    a la vez se pisarían. Por eso una espera a la otra; la más antigua va primero. Un reenvío a qBittorrent en marcha
-    de cualquier subida del mismo contenido también cuenta: lanza Uploadrr con `--resume` sobre el mismo `tmp/<nombre>`."""
+    a la vez se pisarían. Por eso una espera a la otra; la más antigua va primero.
+    A running resend to qBittorrent of any upload of the same content counts too: it launches Uploadrr with
+    `--resume` on the same `tmp/<name>`."""
     # Con su hilo vivo cuenta en cualquier estado: entre 'ready' y 'running' (el arranque de Uploadrr) no es activa.
     with _LOCK:
         vivos = sorted(_EN_CURSO)
@@ -135,19 +136,38 @@ def _anterior_en_curso(conn, job_id: int) -> dict | None:
     ).fetchone())
 
 
-def otra_en_marcha_del_contenido(conn, job: dict) -> dict | None:
-    """Para «Reenviar a qBittorrent»: otra subida del mismo contenido viva (en un estado activo o con su hilo en marcha)
-    o reenviándose. Comparten el fichero de la carpeta de subidas y el `tmp/<nombre>` de Uploadrr."""
-    if not job.get("library_item_id"):
-        return None
+def _busy_predicate(outer: str) -> tuple[str, tuple]:
+    """SQL condition on alias `o`: another upload of the same content as row `outer` that is live or being resent to
+    qBittorrent. Same content means the same library item or, for rows that lost theirs, the same prepared file.
+    Live means an active status, a direct start waiting for its slot ('ready' at the queued stage) or a pipeline
+    thread still running. They all share the uploads-folder file and Uploadrr's `tmp/<name>`."""
+    from .upload_execution.comun import ETAPA_ESPERANDO_TURNO
     with _LOCK:
-        vivos = sorted(_EN_CURSO)
+        live = sorted(_EN_CURSO)
+    sql = (f"o.id != {outer}.id "
+           f"AND (({outer}.library_item_id IS NOT NULL AND o.library_item_id = {outer}.library_item_id) "
+           f"OR ({outer}.prepared_path IS NOT NULL AND o.prepared_path = {outer}.prepared_path)) "
+           f"AND (o.status IN ({','.join('?' * len(ACTIVE_JOB_STATUSES))}) "
+           f"OR (o.status = 'ready' AND o.stage = ?) OR o.id IN ({','.join('?' * len(live))}) "
+           "OR o.reenvio_qbit_estado = 'en_curso')")
+    return sql, (*ACTIVE_JOB_STATUSES, ETAPA_ESPERANDO_TURNO, *live)
+
+
+def other_live_job_for_content(conn, job_id: int) -> dict | None:
+    """For «Reenviar a qBittorrent» and retries: the first other upload of the same content that is live or being
+    resent (see `_busy_predicate`), or None."""
+    sql, params = _busy_predicate("j")
     return row_to_dict(conn.execute(
-        "SELECT * FROM upload_jobs WHERE library_item_id = ? AND id != ? "
-        f"AND (status IN ({','.join('?' * len(ACTIVE_JOB_STATUSES))}) OR id IN ({','.join('?' * len(vivos))}) "
-        "OR reenvio_qbit_estado = 'en_curso') ORDER BY id LIMIT 1",
-        (job["library_item_id"], job["id"], *ACTIVE_JOB_STATUSES, *vivos),
+        f"SELECT o.* FROM upload_jobs o JOIN upload_jobs j ON j.id = ? WHERE {sql} ORDER BY o.id LIMIT 1",
+        (job_id, *params),
     ).fetchone())
+
+
+def content_busy_sql(outer: str = "upload_jobs") -> tuple[str, tuple]:
+    """`NOT EXISTS` guard for an UPDATE that claims row `outer` for a resend: checking and claiming in one statement,
+    so two resends (or a resend and a new upload) of the same content can't both pass the check."""
+    sql, params = _busy_predicate(outer)
+    return f"NOT EXISTS (SELECT 1 FROM upload_jobs o WHERE {sql})", params
 
 
 def _esperar_a_la_anterior(job_id: int) -> bool:
@@ -2022,7 +2042,7 @@ def _run_queued_job(job_id: int) -> None:
         logger.exception("Job %s: excepción esperando a la subida anterior", job_id)
         _fail(job_id, i18n.t("Error inesperado: {error}", error=texto_de_error(exc)))
         return
-    # `cancelada`: Cancelar desde el CLI escribe la fila en otro proceso, cuya retirada no llega a esta puerta.
+    # `cancelada`: a cancel from the CLI only writes the row; its process can't withdraw the job from this gate.
     if not _upload_concurrency_gate.acquire(job_id, cancelada=lambda: _esta_cancelado(job_id)):
         return  # cancelada mientras esperaba turno: no ocupa plaza
 
