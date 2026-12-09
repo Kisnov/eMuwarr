@@ -42,6 +42,14 @@ QBIT_NO_VISIBLE = N_(
     "qBittorrent: no se añadió el torrent porque eMuwarez no lo enseña: estará pendiente de moderación (o lo han "
     "retirado). Si está pendiente, vuelve a reenviarlo cuando lo aprueben."
 )
+# Reenvío (--solo-cliente): el torrent entra parado y solo arranca al 100 %; si no, Uploadrr lo deja parado a propósito, y
+# el siguiente reenvío lo encuentra allí y no lo toca. Sin decirlo, el usuario reenvía una y otra vez con el mismo fallo.
+QBIT_REENVIO_YA_ESTABA = N_("qBittorrent ya tiene este torrent y no se ha tocado. Si se quedó parado en un reenvío "
+                             "anterior, arráncalo en qBittorrent si está completo, o quítalo de qBittorrent (sin borrar "
+                             "los ficheros) y vuelve a reenviar.")
+QBIT_REENVIO_PARADO = N_("qBittorrent ha comprobado el torrent, pero no está completo (o la comprobación no terminó a "
+                          "tiempo): se queda parado en qBittorrent para no descargar encima de los ficheros. Revisa los "
+                          "ficheros; antes de volver a reenviar, quítalo de qBittorrent (sin borrar los ficheros).")
 QBIT_REENVIO_SIN_TORRENT = N_("qBittorrent: no se añadió el torrent porque no se pudo descargar de eMuwarez el .torrent "
                                "firmado o guardarlo.")
 
@@ -61,8 +69,15 @@ def mensaje_qbit_fallo(motivo: str | None, *, reenvio: bool = False, nombre: str
         return for_tracker(t(QBIT_NO_VISIBLE), nombre)
     if motivo == "sin_torrent":
         return for_tracker(t(QBIT_REENVIO_SIN_TORRENT if reenvio else QBIT_SIN_TORRENT_FIRMADO), nombre)
+    if reenvio and motivo == "ya_estaba":
+        return t(QBIT_REENVIO_YA_ESTABA)
+    if reenvio and motivo == "no_arrancado":
+        return t(QBIT_REENVIO_PARADO)
     texto = for_tracker(t(CLIENT_REASONS[motivo]) if motivo in CLIENT_REASONS else t("motivo «{reason}»", reason=motivo),
                         nombre)
+    if reenvio:
+        # Un reenvío no sube nada: la coletilla de la subida ya la da la línea final («La subida a X sigue igual»).
+        return t("qBittorrent: falló al añadir el torrent ({reason}). Revisa qBittorrent.", reason=texto)
     return t("qBittorrent: falló al añadir o etiquetar el torrent ({reason}). Revisa qBittorrent. {done}",
              reason=texto, done=subida_completada(nombre))
 

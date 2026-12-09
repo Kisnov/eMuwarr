@@ -446,3 +446,116 @@ def test_los_mensajes_del_reenvio_no_hablan_de_subir():
     reenvio = mensaje_qbit_fallo("sin_torrent", reenvio=True)
     assert "subir" not in reenvio and "más arriba" not in reenvio
     assert "pendiente de moderación" in mensaje_qbit_fallo("no_visible", reenvio=True)
+
+
+# ---------------------------------------------------------------------------
+# Otra subida del mismo contenido, hilo que no arranca, mensajes que dicen qué hacer
+# ---------------------------------------------------------------------------
+
+def _del_elemento(conn, jid) -> int:
+    """Pone la subida en un elemento de la biblioteca y devuelve su id."""
+    conn.execute(
+        "INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status, path,"
+        " size_bytes, updated_at) VALUES ('movie', 'Peli', 'Disponible', 'Sin petición', 'N/A', '/m/p.mkv', 1,"
+        " CURRENT_TIMESTAMP)")
+    iid = conn.execute("SELECT MAX(id) FROM library_items").fetchone()[0]
+    conn.execute("UPDATE upload_jobs SET library_item_id = ? WHERE id = ?", (iid, jid))
+    conn.commit()
+    return iid
+
+
+def _otra(conn, iid, **datos) -> int:
+    datos = {"status": "running", "stage": "running", "tracker": "nobs", **datos}
+    columnas = ", ".join(["library_item_id", "title", "path", "created_at", "updated_at", *datos])
+    marcas = ", ".join(["?", "'Peli'", "''", "CURRENT_TIMESTAMP", "CURRENT_TIMESTAMP", *("?" * len(datos))])
+    cur = conn.execute(f"INSERT INTO upload_jobs ({columnas}) VALUES ({marcas})", (iid, *datos.values()))
+    conn.commit()
+    return cur.lastrowid
+
+
+@pytest.mark.parametrize("datos", [
+    dict(),
+    dict(status="queued", stage="queued"),
+    dict(status="completed", stage="finished", reenvio_qbit_estado="en_curso"),
+])
+def test_no_se_reenvia_con_otra_subida_del_mismo_contenido_en_marcha(db_conn, tmp_path, uploadrr, datos):
+    """Las dos usarían el mismo fichero y el mismo tmp/<nombre> de Uploadrr (--resume) a la vez."""
+    jid = _job(db_conn, tmp_path)
+    otra = _otra(db_conn, _del_elemento(db_conn, jid), **datos)
+    with patch(POPEN) as popen:
+        resultado = reenviar_a_qbittorrent(jid, wait=True)
+    assert (resultado["ok"], resultado["error"]) == (False, "otra_en_marcha")
+    assert f"#{otra} (N.O.B.S)" in resultado["message"]
+    assert not popen.called
+    assert _fila(db_conn, jid)["reenvio_qbit_estado"] is None
+
+
+def test_con_la_otra_subida_terminada_se_reenvia(db_conn, tmp_path, uploadrr):
+    jid = _job(db_conn, tmp_path)
+    _otra(db_conn, _del_elemento(db_conn, jid), status="completed", stage="finished", reenvio_qbit_estado="ok")
+    with patch(POPEN, return_value=_proc(0)):
+        assert reenviar_a_qbittorrent(jid, wait=True)["ok"] is True
+    assert _fila(db_conn, jid)["reenvio_qbit_estado"] == "ok"
+
+
+def test_la_api_dice_409_con_otra_subida_en_marcha(client, auth_headers, db_conn, tmp_path, uploadrr):
+    jid = _job(db_conn, tmp_path)
+    _otra(db_conn, _del_elemento(db_conn, jid))
+    r = client.post(f"/api/uploads/{jid}/reenviar-qbit", headers=auth_headers)
+    assert r.status_code == 409 and "mismo contenido" in r.json()["detail"]
+
+
+def test_si_el_hilo_no_arranca_queda_fallido_y_no_en_curso(db_conn, tmp_path, uploadrr, monkeypatch):
+    """Sin hilo nadie cerraba el 'en_curso': no se podía borrar ni restaurar hasta reiniciar."""
+    jid = _job(db_conn, tmp_path)
+
+    class _SinHilos:
+        def __init__(self, *a, **k):
+            pass
+
+        def start(self):
+            raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(reenvio_qbit.threading, "Thread", _SinHilos)
+    resultado = reenviar_a_qbittorrent(jid)
+    assert (resultado["ok"], resultado["error"]) == (False, "sin_hilo")
+    fila = _fila(db_conn, jid)
+    assert (fila["status"], fila["reenvio_qbit_estado"]) == ("completed", "fallido")
+    assert _mensajes(jid)[-1] == resultado["message"]
+    assert puede_reenviar_qbit(get_upload_job(jid)) is True
+
+
+def test_si_no_termina_a_tiempo_avisa_de_que_puede_quedar_parado(db_conn, tmp_path, uploadrr, monkeypatch):
+    jid = _job(db_conn, tmp_path)
+    monkeypatch.setattr(reenvio_qbit, "_leer_y_esperar", lambda *a, **k: (None, True, "", ""))
+    with patch(POPEN, return_value=_proc(0)):
+        reenviar_a_qbittorrent(jid, wait=True)
+    assert _fila(db_conn, jid)["reenvio_qbit_estado"] == "fallido"
+    assert "parado en qBittorrent" in _mensajes(jid)[-1]
+
+
+def test_sin_config_por_subida_el_reenvio_falla_claro(db_conn, tmp_path, uploadrr):
+    jid = _job(db_conn, tmp_path)
+    (uploadrr / "contrato_eventos.json").unlink()  # un Uploadrr antiguo: sin --config
+    with patch(POPEN) as popen:
+        reenviar_a_qbittorrent(jid, wait=True)
+    assert not popen.called
+    assert _fila(db_conn, jid)["reenvio_qbit_estado"] == "fallido"
+
+
+def test_un_reenvio_que_deja_el_torrent_parado_dice_que_hacer():
+    """--solo-cliente lo deja parado si no da el 100 %; el siguiente reenvío lo encuentra y no lo toca (`ya_estaba`)."""
+    from emuwarez_uploadrr.services.upload_execution.comun import mensaje_qbit_fallo
+    ya_estaba = mensaje_qbit_fallo("ya_estaba", reenvio=True)
+    assert "quítalo de qBittorrent" in ya_estaba and "sí se completó" not in ya_estaba
+    parado = mensaje_qbit_fallo("no_arrancado", reenvio=True)
+    assert "se queda parado" in parado and "quítalo de qBittorrent" in parado
+    # Fuera de un reenvío no cambian.
+    assert mensaje_qbit_fallo("ya_estaba").endswith("La subida a eMuwarez sí se completó.")
+
+
+@pytest.mark.parametrize("motivo", ["no_aceptado", "no_parado", "solo_cliente_no_qbit", "error", "otro_nuevo"])
+def test_los_demas_fallos_de_un_reenvio_no_dicen_que_se_subio(motivo):
+    from emuwarez_uploadrr.services.upload_execution.comun import mensaje_qbit_fallo
+    texto = mensaje_qbit_fallo(motivo, reenvio=True, nombre="Milnueve")
+    assert texto.startswith("qBittorrent: falló al añadir el torrent (") and "sí se completó" not in texto

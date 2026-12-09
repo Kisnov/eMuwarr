@@ -192,6 +192,67 @@ def test_un_fallo_a_medio_recorrido_no_deja_la_plaza_libre_bloqueada(monkeypatch
     siguiente.soltar()
 
 
+def test_con_el_mutex_cogido_no_toma_plaza_y_lo_deja_para_la_vuelta_siguiente(monkeypatch):
+    """Otro proceso cuenta en ese momento: no se toma plaza a ciegas, ni se queda esperando más de lo previsto."""
+    import fcntl
+
+    from emuwarez_uploadrr.database import db_path
+    monkeypatch.setattr(plazas_compartidas, "_ESPERA_MUTEX", 0.05)
+    carpeta = db_path().parent / "plazas"
+    carpeta.mkdir(parents=True, exist_ok=True)
+    otro = os.open(carpeta / "mutex", os.O_RDWR | os.O_CREAT)
+    try:
+        fcntl.flock(otro, fcntl.LOCK_EX)  # otra descripción de fichero: choca como si fuera otro proceso
+        assert plazas_compartidas.tomar(1) == (None, 0)
+        assert plazas_compartidas.tomar(0) == (None, 0)
+    finally:
+        os.close(otro)
+    plaza, _ = plazas_compartidas.tomar(1)
+    assert plaza is not None and plaza.compartida
+    plaza.soltar()
+
+
+def test_sin_limite_y_todas_las_plazas_ocupadas_deja_pasar_sin_fichero(monkeypatch, caplog):
+    monkeypatch.setattr(plazas_compartidas, "MAX_PLAZAS", 2)
+    dos = [plazas_compartidas.tomar(0)[0] for _ in range(2)]
+    assert all(p.compartida for p in dos)
+    tercera, vistas = plazas_compartidas.tomar(0)
+    assert tercera is not None and not tercera.compartida and vistas == 2
+    assert "Todas las plazas compartidas están ocupadas" in caplog.text
+    # Con límite no se deja pasar.
+    assert plazas_compartidas.tomar(3) == (None, 2)
+    for p in dos:
+        p.soltar()
+
+
+def test_retirada_justo_al_tomar_plaza_la_suelta():
+    """Cancelar en «En cola» mientras recorre los ficheros: no entra ni se queda la plaza."""
+    puerta = _UploadConcurrencyGate()
+    tomar = plazas_compartidas.tomar
+
+    def tomar_y_retirar(limite):
+        resultado = tomar(limite)
+        puerta.retirar(7)
+        return resultado
+
+    with patch.object(concurrencia, "get_upload_max_concurrent", return_value=1), \
+            patch.object(plazas_compartidas, "tomar", tomar_y_retirar):
+        assert puerta.acquire(7) is False
+    assert puerta._active == 0 and not puerta._plazas and 7 not in puerta._waiting and 7 not in puerta._retirados
+    plaza, vistas = plazas_compartidas.tomar(1)
+    assert plaza is not None and vistas == 0
+    plaza.soltar()
+
+
+def test_retirar_si_espera_solo_retira_a_quien_ya_espera():
+    puerta = _UploadConcurrencyGate()
+    puerta.retirar_si_espera(5)  # aún no ha llegado a la puerta: no queda apuntada
+    assert 5 not in puerta._retirados
+    with patch.object(concurrencia, "get_upload_max_concurrent", return_value=1):
+        assert puerta.acquire(5) is True
+    puerta.release()
+
+
 def test_sin_fcntl_no_hay_cerrojo(monkeypatch):
     monkeypatch.setattr(plazas_compartidas, "fcntl", None)
     plaza, _ = plazas_compartidas.tomar(1)

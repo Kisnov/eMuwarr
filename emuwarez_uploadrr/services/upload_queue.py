@@ -120,16 +120,33 @@ def _anterior_en_curso(conn, job_id: int) -> dict | None:
     """La subida del mismo contenido, creada antes que esta, que sigue viva (normalmente la de otro tracker).
 
     Las dos comparten el fichero de la carpeta de subidas y el `tmp/<nombre>` de Uploadrr (capturas, BASE.torrent):
-    a la vez se pisarían. Por eso una espera a la otra; la más antigua va primero."""
+    a la vez se pisarían. Por eso una espera a la otra; la más antigua va primero. Un reenvío a qBittorrent en marcha
+    de cualquier subida del mismo contenido también cuenta: lanza Uploadrr con `--resume` sobre el mismo `tmp/<nombre>`."""
     # Con su hilo vivo cuenta en cualquier estado: entre 'ready' y 'running' (el arranque de Uploadrr) no es activa.
     with _LOCK:
         vivos = sorted(_EN_CURSO)
     return row_to_dict(conn.execute(
         "SELECT o.* FROM upload_jobs o JOIN upload_jobs j ON j.id = ? "
-        "WHERE o.library_item_id = j.library_item_id AND o.id < j.id "
-        f"AND (o.status IN ({','.join('?' * len(ACTIVE_JOB_STATUSES))}) OR o.id IN ({','.join('?' * len(vivos))})) "
+        "WHERE o.library_item_id = j.library_item_id AND o.id != j.id AND ("
+        f"(o.id < j.id AND (o.status IN ({','.join('?' * len(ACTIVE_JOB_STATUSES))}) "
+        f"OR o.id IN ({','.join('?' * len(vivos))}))) OR o.reenvio_qbit_estado = 'en_curso') "
         "ORDER BY o.id LIMIT 1",
         (job_id, *ACTIVE_JOB_STATUSES, *vivos),
+    ).fetchone())
+
+
+def otra_en_marcha_del_contenido(conn, job: dict) -> dict | None:
+    """Para «Reenviar a qBittorrent»: otra subida del mismo contenido viva (en un estado activo o con su hilo en marcha)
+    o reenviándose. Comparten el fichero de la carpeta de subidas y el `tmp/<nombre>` de Uploadrr."""
+    if not job.get("library_item_id"):
+        return None
+    with _LOCK:
+        vivos = sorted(_EN_CURSO)
+    return row_to_dict(conn.execute(
+        "SELECT * FROM upload_jobs WHERE library_item_id = ? AND id != ? "
+        f"AND (status IN ({','.join('?' * len(ACTIVE_JOB_STATUSES))}) OR id IN ({','.join('?' * len(vivos))}) "
+        "OR reenvio_qbit_estado = 'en_curso') ORDER BY id LIMIT 1",
+        (job["library_item_id"], job["id"], *ACTIVE_JOB_STATUSES, *vivos),
     ).fetchone())
 
 
@@ -1982,7 +1999,7 @@ PASOS: tuple[Paso, ...] = (
 
 def _run_queued_job(job_id: int) -> None:
     from .upload_execution import (
-        append_upload_log, mark_phase_started, mark_phase_done, _upload_concurrency_gate,
+        append_upload_log, mark_phase_started, mark_phase_done, _upload_concurrency_gate, _esta_cancelado,
     )
 
     # Full serialization of "Subidas en paralelo": a queued job takes its
@@ -2005,7 +2022,8 @@ def _run_queued_job(job_id: int) -> None:
         logger.exception("Job %s: excepción esperando a la subida anterior", job_id)
         _fail(job_id, i18n.t("Error inesperado: {error}", error=texto_de_error(exc)))
         return
-    if not _upload_concurrency_gate.acquire(job_id):
+    # `cancelada`: Cancelar desde el CLI escribe la fila en otro proceso, cuya retirada no llega a esta puerta.
+    if not _upload_concurrency_gate.acquire(job_id, cancelada=lambda: _esta_cancelado(job_id)):
         return  # cancelada mientras esperaba turno: no ocupa plaza
 
     conn = connect()

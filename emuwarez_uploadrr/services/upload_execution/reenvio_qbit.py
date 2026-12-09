@@ -53,6 +53,18 @@ def _motivo_para_no_reenviar(job: dict | None) -> tuple[str, str] | None:
     return None
 
 
+def _motivo_otra_en_marcha(conn, job: dict) -> tuple[str, str] | None:
+    """Otra subida del mismo contenido viva (o reenviándose) usa el mismo fichero y el mismo `tmp/<nombre>` de Uploadrr:
+    un reenvío a la vez la pisaría, como dos subidas (ver upload_queue._anterior_en_curso)."""
+    from ..upload_queue import otra_en_marcha_del_contenido
+    otra = otra_en_marcha_del_contenido(conn, job)
+    if otra is None:
+        return None
+    return "otra_en_marcha", t("La subida #{job_id} ({tracker}) del mismo contenido está en marcha y usa el mismo "
+                               "fichero; reenvía cuando termine.", job_id=otra["id"],
+                               tracker=tracker_del_trabajo(otra).nombre)
+
+
 def puede_reenviar_qbit(job: dict) -> bool:
     return _motivo_para_no_reenviar(job) is None
 
@@ -87,6 +99,8 @@ def reenviar_a_qbittorrent(job_id: int, *, conn=None, wait: bool = False) -> dic
         motivo = _motivo_para_no_reenviar(job)
         if motivo is None and get_runtime_settings(conn)["runtime_type"] != RUNTIME_EMU:
             motivo = "unsupported_runtime", t("Reenviar a qBittorrent necesita runtime_type={runtime}.", runtime=RUNTIME_EMU)
+        if motivo is None:
+            motivo = _motivo_otra_en_marcha(conn, job)
         if motivo is not None:
             return {"ok": False, "error": motivo[0], "message": motivo[1]}
         torrent_id = str(job["result_torrent_id"])
@@ -99,7 +113,17 @@ def reenviar_a_qbittorrent(job_id: int, *, conn=None, wait: bool = False) -> dic
             conn.close()
     hilo = threading.Thread(target=_reenviar, args=(job_id, torrent_id, cmd, secrets, tracker_del_trabajo(job)),
                             daemon=True)
-    hilo.start()
+    try:
+        hilo.start()
+    except RuntimeError as exc:
+        # Sin hilo nadie cerraría el 'en_curso': la subida no se podría borrar ni restaurar hasta reiniciar.
+        logger.error("Reenvío %s: no se pudo arrancar el hilo: %s", job_id, exc)
+        mensaje = t("No se pudo arrancar el reenvío: el sistema no admite más hilos. Inténtalo de nuevo.")
+        try:
+            append_upload_log(job_id, "error", mensaje, stream="system")
+        finally:
+            _escribir_estado(job_id, FALLIDO)
+        return {"ok": False, "error": "sin_hilo", "message": mensaje}
     logger.info("Reenvío a qBittorrent (job %s, torrent %s)", job_id, torrent_id)
     if wait:
         hilo.join()
@@ -170,7 +194,8 @@ def _lanzar(job_id: int, torrent_id: str, cmd: dict, secrets: list[str], destino
         borrar_config_de_la_subida(cmd.get("config"))
         delete_file(eventos_ruta)
     if sin_tiempo:
-        return FALLIDO, t("Reenvío a qBittorrent fallido: no terminó en {seconds} s.", seconds=_TIMEOUT)
+        return FALLIDO, t("Reenvío a qBittorrent fallido: no terminó en {seconds} s. El torrent puede haberse quedado "
+                          "parado en qBittorrent.", seconds=_TIMEOUT)
     if estado is not None and estado.start is not None:
         r = estado.result
         if r is not None and r["ok"] and codigo == 0:
