@@ -62,8 +62,12 @@ def _videos(raiz: str) -> list[str]:
         # A full Blu-ray folder is one film, its largest stream (as Radarr keeps), not one per .m2ts.
         if any(d.upper() == BDMV for d in subcarpetas):
             subcarpetas[:] = [d for d in subcarpetas if d.upper() not in DISC_FOLDERS]
-            if principal := main_stream(carpeta):
-                encontrados.append(principal)
+            try:
+                stream = main_stream(carpeta)
+            except OSError as exc:
+                _no_se_puede_leer(exc)
+            if stream:
+                encontrados.append(stream)
         for nombre in ficheros:
             ruta = os.path.join(carpeta, nombre)
             # «._x.mkv» es lo que deja un Mac al copiar; isfile descarta un enlace roto.
@@ -73,7 +77,7 @@ def _videos(raiz: str) -> list[str]:
     return sorted(encontrados)
 
 
-def _relativa(ruta: str, raiz: str) -> str:
+def _relative_path(ruta: str, raiz: str) -> str:
     """The path of a video relative to the folder; for a full Blu-ray, its disc root's ("." when it is the folder
     itself), which names the film and doesn't change when another stream becomes the largest."""
     return os.path.relpath(bdmv_root(ruta) or ruta, raiz)
@@ -282,10 +286,10 @@ def escanear(conn: sqlite3.Connection, instance: InstanceConfig, *, visto: str, 
     peliculas: list[tuple[str, dict]] = []
     series: dict[str, list[tuple[str, dict]]] = {}
     for ruta in ficheros:
-        rel = _relativa(ruta, raiz)
-        if disco := bdmv_root(ruta):
+        rel = _relative_path(ruta, raiz)
+        if disc := bdmv_root(ruta):
             # The disc's folder names it; a disc is always a film here (a season isn't uploaded from discs).
-            info = {**analizar_nombre(os.path.basename(disco) if rel == "." else rel), "tipo": "movie",
+            info = {**analizar_nombre(os.path.basename(disc) if rel == "." else rel), "tipo": "movie",
                     "temporada": None, "episodios": [], "fuente": "Full BluRay"}
         else:
             info = analizar_nombre(rel)
@@ -318,11 +322,14 @@ def escanear(conn: sqlite3.Connection, instance: InstanceConfig, *, visto: str, 
         return item
 
     for ruta, info in peliculas:
-        rel = _relativa(ruta, raiz)
+        rel = _relative_path(ruta, raiz)
         external_id = f"peli:{rel}"
         guardada = _guardada(conn, instance.id, MediaKind.MOVIE.value, external_id)
         # Con la carpeta en otra ruta, otro fichero con el mismo nombre no hereda la ficha: solo si pesa lo mismo.
-        if guardada.get("path") not in (None, ruta) and guardada.get("size_bytes") != os.path.getsize(ruta):
+        # A disc whose largest stream is now another one is still the same disc.
+        same_disc = bdmv_root(ruta) is not None and bdmv_root(guardada.get("path")) == bdmv_root(ruta)
+        if (guardada.get("path") not in (None, ruta) and not same_disc
+                and guardada.get("size_bytes") != os.path.getsize(ruta)):
             guardada = {}
         raw = {k: v for k, v in _raw(guardada).items() if k in ("candidatos", "sugerencia")}
         ficha = _ficha_de(guardada) or {"title": info["titulo"], "year": info["anio"]}

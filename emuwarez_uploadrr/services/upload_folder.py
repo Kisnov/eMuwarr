@@ -208,11 +208,20 @@ def prepare_disc_folder(
     if not release_name.strip(" .") or not _bare_name(release_name):
         return {"status": "blocked", "carpeta": None,
                 "errors": [t("El título del disco no vale como carpeta: «{name}»", name=release_name)]}
-    files = disc_files(disc_root)
+    target = os.path.join(root, release_name)
+    real_target, real_disc = os.path.realpath(target), os.path.realpath(disc_root)
+    # A disc that is (or holds, or sits inside) the target would be deleted by redoing it.
+    if os.path.commonpath((real_target, real_disc)) in (real_target, real_disc):
+        return {"status": "blocked", "carpeta": None,
+                "errors": [t("El disco ya está en {path}: no se puede preparar encima de él", path=target)]}
+    try:
+        files = disc_files(disc_root)
+    except OSError as e:
+        return {"status": "blocked", "carpeta": None,
+                "errors": [t("No se pudo leer el disco en {path}: {error}", path=disc_root, error=texto_de_error(e))]}
     if not files:
         return {"status": "blocked", "carpeta": None,
                 "errors": [t("No hay ficheros del disco (BDMV) en {path}", path=disc_root)]}
-    target = os.path.join(root, release_name)
     try:
         if os.path.lexists(target):
             # Solo si es nuestra: nunca se borra algo que no hayamos creado.

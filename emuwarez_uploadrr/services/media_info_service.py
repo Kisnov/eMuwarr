@@ -123,10 +123,11 @@ def read_media_info_summary(path: str) -> Optional[dict]:
     path = resolve_local_path(path)
     if path and is_disc_image(path) and Path(path).is_file():
         return _iso_languages(Path(path))  # libbluray, not MediaInfo
+    root = bdmv_root(path) if path else None
     if not path or not mediainfo_available():
-        return None
+        # Without MediaInfo, a BDMV stream's languages still come from libbluray, as an ISO's do.
+        return _iso_languages(Path(root)) if root and Path(path).is_file() else None
     summary = _read_with_mediainfo(path)
-    root = bdmv_root(path)
     if summary is None or root is None:
         return summary
     # A stream of a BDMV folder: MediaInfo reads its codecs, but the languages are the disc's main title's, which
@@ -196,12 +197,18 @@ def _iso_languages(path: Path) -> Optional[dict]:
 
 
 def with_iso_languages(item: dict) -> dict:
-    """`item` with its disc's main-title languages when the library has none (Radarr can't read an ISO's tracks, and a
-    BDMV stream has no languages), in memory only: the upload checks and the enqueue rules see the same languages."""
+    """`item` with its disc's main-title languages, in memory only: the upload checks and the enqueue rules see the
+    same languages. An ISO's only when the library has none (Radarr can't read its tracks); a BDMV stream's always,
+    since what Radarr read is that stream's alone, not the disc's main title."""
     path = item.get("path") or ""  # read_media_info_summary applies the path mapping
-    if not is_full_disc(path) or item.get("audio_languages"):
+    if not is_full_disc(path) or (item.get("audio_languages") and not bdmv_root(path)):
         return item
-    read = read_media_info_summary(path) or {}
+    if bdmv_root(path):
+        from .path_mapping import resolve_local_path
+        root = bdmv_root(resolve_local_path(path) or path)
+        read = (_iso_languages(Path(root)) if root else None) or {}
+    else:
+        read = read_media_info_summary(path) or {}
     return {**item, **{k: read[k] for k in ("audio_languages", "subtitle_languages") if read.get(k)}}
 
 

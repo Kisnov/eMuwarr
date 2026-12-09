@@ -191,7 +191,8 @@ nombre del release; la carpeta manual cuenta el disco como una película (su `.m
 - **Por probar en el NAS, carpeta `BDMV`:** que Radarr, al reescanear una carpeta con un disco, guarde como fichero de
   la película un `.m2ts` de `BDMV/STREAM` (su escaneo no excluye `BDMV`; no está comprobado con uno real), y una subida
   entera (BDInfo de la carpeta, capturas, que qBittorrent siembre la carpeta enlazada). «Subir también a…» de un disco
-  no reutiliza las capturas alojadas (`capturas_alojadas.huellas` solo mira ficheros sueltos): las rehace Uploadrr.
+  con su `tmp/<nombre>` aún ahí reanuda (`--resume`) y reutiliza las capturas con URL de su `meta.json`; si el `tmp` ya
+  se borró, no las recupera de `upload_artifacts` (`capturas_alojadas.huellas` solo mira ficheros sueltos) y las rehace.
 - **Códecs de un ISO en el nombre:** ni MediaInfo ni Radarr (que no lee un `.iso`) ven sus pistas. Los idiomas los saca
   la app con `bd_list_titles -l` (libbluray, lee solo las playlists), pero el códec de vídeo y el de audio solo los
   dice BDInfo, que lee el disco entero: hoy el nombre de un ISO se completa a mano en el asistente.

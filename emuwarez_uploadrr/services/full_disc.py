@@ -41,30 +41,45 @@ def is_full_disc(path: Optional[str]) -> bool:
     return is_disc_image(path) or bdmv_root(path) is not None
 
 
+def _raise(error: OSError) -> None:
+    raise error
+
+
 def disc_files(root: str) -> list[tuple[str, str]]:
-    """(path, path relative to `root`) of every file in the disc's folders, sorted. A symlinked folder is not followed
-    (os.walk's default): a disc doesn't have one, and following it could link files from anywhere."""
+    """(path, path relative to `root`) of every file in the disc's folders, sorted. Raises OSError if a folder of the
+    disc can't be read: half a disc is not a disc. Symlinks, to a folder or a file, are left out: a disc has none, and
+    following one could put a file from anywhere in the torrent."""
     found = []
-    try:
-        entries = os.listdir(root)
-    except OSError:
-        return []
-    for name in sorted(entries):
+    for name in sorted(os.listdir(root)):
         top = os.path.join(root, name)
         if name.upper() not in DISC_FOLDERS or not os.path.isdir(top) or os.path.islink(top):
             continue
-        for folder, subfolders, files in os.walk(top):
+        for folder, subfolders, files in os.walk(top, onerror=_raise):
             subfolders.sort()
             for file in sorted(files):
                 path = os.path.join(folder, file)
-                if os.path.isfile(path):
+                if os.path.isfile(path) and not os.path.islink(path):
                     found.append((path, os.path.relpath(path, root)))
     return found
 
 
+def prepared_matches(target: str, root: str) -> bool:
+    """Whether `target` (a disc prepared in the uploads folder) holds exactly the disc at `root` now: the same files,
+    each one a link to the current file. False if anything can't be read."""
+    try:
+        expected = disc_files(root)
+        present = {os.path.relpath(os.path.join(folder, f), target)
+                   for folder, _subfolders, files in os.walk(target, onerror=_raise) for f in files}
+        return bool(expected) and present == {rel for _p, rel in expected} and all(
+            os.path.samefile(os.path.join(target, rel), path) for path, rel in expected)
+    except OSError:
+        return False
+
+
 def main_stream(root: str) -> Optional[str]:
     """The largest `.m2ts` in the disc's `BDMV/STREAM`, the one that stands for the disc in the library, as Radarr's
-    import keeps; None if there is none."""
+    import keeps; None if there is none. Raises OSError if a folder that is there can't be read: the scan must not take
+    a disc it couldn't look into for a missing one."""
     streams = []
     for bdmv in (n for n in _list(root) if n.upper() == BDMV):
         for stream in (n for n in _list(os.path.join(root, bdmv)) if n.upper() == "STREAM"):
@@ -80,5 +95,5 @@ def main_stream(root: str) -> Optional[str]:
 def _list(folder: str) -> list[str]:
     try:
         return sorted(os.listdir(folder))
-    except OSError:
+    except (FileNotFoundError, NotADirectoryError):
         return []

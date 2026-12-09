@@ -194,13 +194,53 @@ def test_a_disc_stream_takes_its_codecs_from_mediainfo_and_its_languages_from_th
     assert media_info_service.read_media_info_summary(str(stream))["audio_languages"] == "UND"
 
 
-def test_the_disc_languages_fill_a_bdmv_item_without_them(monkeypatch):
-    monkeypatch.setattr(media_info_service, "read_media_info_summary",
-                        lambda p: {"audio_languages": "ESP", "subtitle_languages": None})
-    item = {"path": "/m/Dune/BDMV/STREAM/00800.m2ts", "audio_languages": None}
-    assert media_info_service.with_iso_languages(item)["audio_languages"] == "ESP"
+def test_the_disc_s_main_title_languages_win_over_radarr_s_for_a_bdmv_item(monkeypatch):
+    read = []
+    monkeypatch.setattr(media_info_service, "_iso_languages",
+                        lambda p: read.append(str(p)) or {"audio_languages": "ESP / ENG", "subtitle_languages": None})
+    item = {"path": "/m/Dune/BDMV/STREAM/00800.m2ts", "audio_languages": "ENG"}
+    assert media_info_service.with_iso_languages(item)["audio_languages"] == "ESP / ENG"
+    assert read == ["/m/Dune"]
     mkv = {"path": "/m/Dune.mkv", "audio_languages": None}
     assert media_info_service.with_iso_languages(mkv) == mkv
+    # Without libbluray's answer, the library's languages stay.
+    monkeypatch.setattr(media_info_service, "_iso_languages", lambda p: None)
+    assert media_info_service.with_iso_languages(item) == item
+
+
+def test_a_disc_stream_s_languages_are_read_without_mediainfo_too(monkeypatch, tmp_path):
+    stream = _disc(tmp_path / "Dune")
+    monkeypatch.setattr(media_info_service, "mediainfo_available", lambda: False)
+    monkeypatch.setattr(media_info_service, "_iso_languages", lambda p: {"audio_languages": "ESP", "root": str(p)})
+    assert media_info_service.read_media_info_summary(str(stream)) == {"audio_languages": "ESP",
+                                                                       "root": str(tmp_path / "Dune")}
+
+
+def test_a_disc_is_never_prepared_on_top_of_itself(tmp_path):
+    uploads = tmp_path / "uploads"
+    stream = _disc(uploads / "Dune")
+    result = upload_folder.prepare_disc_folder("Dune", str(uploads / "Dune"), root=str(uploads))
+    assert result["status"] == "blocked" and "ya está en" in result["errors"][0]
+    assert stream.exists()
+
+
+def test_a_symlinked_file_in_a_disc_is_left_out(tmp_path):
+    _disc(tmp_path / "Dune")
+    (tmp_path / "secret.txt").write_text("not the disc")
+    os.symlink(tmp_path / "secret.txt", tmp_path / "Dune" / "BDMV" / "STREAM" / "00002.m2ts")
+    assert "BDMV/STREAM/00002.m2ts" not in {rel for _p, rel in full_disc.disc_files(str(tmp_path / "Dune"))}
+
+
+def test_an_unreadable_disc_folder_is_not_half_prepared(tmp_path, monkeypatch):
+    _disc(tmp_path / "Dune")
+
+    def walk(top, onerror=None, **_kwargs):
+        onerror(OSError(13, "Permission denied", top))
+        return iter(())
+
+    monkeypatch.setattr(full_disc.os, "walk", walk)
+    result = upload_folder.prepare_disc_folder("Dune.Full", str(tmp_path / "Dune"), root=str(tmp_path / "uploads"))
+    assert result["status"] == "blocked" and "No se pudo leer el disco" in result["errors"][0]
 
 
 # ---------------------------------------------------------------------------
@@ -215,10 +255,10 @@ def test_the_manual_folder_counts_a_disc_as_one_film(tmp_path, monkeypatch):
     assert carpeta._videos(str(tmp_path)) == [
         str(tmp_path / "Arrival (2016).mkv"), str(tmp_path / "Dune (2021)" / "BDMV" / "STREAM" / "00800.m2ts")]
     stream = str(tmp_path / "Dune (2021)" / "BDMV" / "STREAM" / "00800.m2ts")
-    assert carpeta._relativa(stream, str(tmp_path)) == "Dune (2021)"
+    assert carpeta._relative_path(stream, str(tmp_path)) == "Dune (2021)"
     # The folder itself can be the disc.
     assert carpeta._videos(str(tmp_path / "Dune (2021)")) == [stream]
-    assert carpeta._relativa(stream, str(tmp_path / "Dune (2021)")) == "."
+    assert carpeta._relative_path(stream, str(tmp_path / "Dune (2021)")) == "."
 
 
 def test_the_manual_folder_scan_names_a_disc_by_its_folder(isolated_db, tmp_path, monkeypatch):
@@ -305,6 +345,55 @@ def test_a_retry_reuses_a_disc_folder_that_is_still_there(tmp_path):
     previous = {"prepared_path": str(target), "remux_snapshot_json": '{"omitida": "es un disco completo"}',
                 "huellas_preparacion_json": '{"Dune.Full.BluRay": %s}' % __import__("json").dumps(_huella_de(str(stream)))}
     assert _motivo_preparacion_cambiada(previous, str(target), files, False) == (
-        "el fichero ya no está en la carpeta de subidas")
+        "el disco de la carpeta de subidas ya no es el de la biblioteca")
     upload_folder.prepare_disc_folder("Dune.Full.BluRay", str(tmp_path / "Dune"), root=str(tmp_path / "uploads"))
     assert _motivo_preparacion_cambiada(previous, str(target), files, False) is None
+    # A file of the disc replaced (or added) while the main stream stays the same: the tree is redone.
+    (tmp_path / "Dune" / "BDMV" / "index.bdmv").unlink()
+    (tmp_path / "Dune" / "BDMV" / "index.bdmv").write_bytes(b"INDX2")
+    assert _motivo_preparacion_cambiada(previous, str(target), files, False) == (
+        "el disco de la carpeta de subidas ya no es el de la biblioteca")
+
+
+def test_an_unreadable_disc_stops_the_manual_folder_scan(tmp_path, monkeypatch):
+    from emuwarez_uploadrr.integrations.base import IntegrationError
+    from emuwarez_uploadrr.services.library import carpeta
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
+    _disc(tmp_path / "Dune (2021)")
+    (tmp_path / "Arrival (2016).mkv").write_bytes(b"x")
+    real = os.listdir
+
+    def listdir(folder):
+        if str(folder).endswith("STREAM"):
+            raise PermissionError(13, "Permission denied", folder)
+        return real(folder)
+
+    monkeypatch.setattr(full_disc.os, "listdir", listdir)
+    # Taking the disc for gone would prune its confirmed row while the other film still scans.
+    with pytest.raises(IntegrationError):
+        carpeta._videos(str(tmp_path))
+
+
+def test_a_rescan_keeps_a_disc_s_confirmation_when_another_stream_becomes_the_largest(isolated_db, tmp_path,
+                                                                                         monkeypatch):
+    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarez_uploadrr.models import InstanceConfig
+    from emuwarez_uploadrr.services.library import carpeta
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
+    monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda p: None)
+    library = tmp_path / "lib"
+    _disc(library / "Dune (2021)")
+    conn = connect(isolated_db / "e.db")
+    init_db(conn)
+    cur = conn.execute("INSERT INTO instances (name, type, url, api_key, enabled) VALUES ('Discos', 'carpeta', ?, '', 1)",
+                       (str(library),))
+    conn.commit()
+    instance = InstanceConfig(id=cur.lastrowid, name="Discos", type="carpeta", url=str(library), api_key="")
+    carpeta.escanear(conn, instance, visto="2026-12-09T00:00:00", tiene_filas=False)
+    conn.execute("UPDATE library_items SET tmdb_id = '438631', title = 'Dune' WHERE item_type = 'movie'")
+    conn.commit()
+    (library / "Dune (2021)" / "BDMV" / "STREAM" / "00900.m2ts").write_bytes(b"x" * 900)
+    carpeta.escanear(conn, instance, visto="2026-12-10T00:00:00", tiene_filas=True)
+    row = conn.execute("SELECT tmdb_id, path FROM library_items WHERE item_type = 'movie'").fetchone()
+    conn.close()
+    assert row["tmdb_id"] == "438631" and row["path"].endswith("00900.m2ts")

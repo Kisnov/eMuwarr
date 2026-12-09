@@ -959,7 +959,9 @@ def _populate_ready(job_id: int, item_id: int, conn, season_overrides: dict | No
     preparado = conn.execute("SELECT prepared_path FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()[0]
     from .emu_format import audio_sin_idioma
     from .tracker_rules import non_mkv_notice
-    aviso = non_mkv_notice(preparado) if preparado and os.path.isfile(preparado) else None
+    # A BDMV disc is prepared as a folder: its notice goes by the library's stream.
+    aviso = (non_mkv_notice(item.get("path")) if bdmv_root(item.get("path"))
+             else non_mkv_notice(preparado) if preparado and os.path.isfile(preparado) else None)
     if aviso and audio_sin_idioma(item.get("audio_languages")):
         from .upload_execution import append_upload_log
         append_upload_log(job_id, "warning", i18n.t("Una pista de audio no tiene idioma (und). {notice}", notice=aviso),
@@ -1467,7 +1469,11 @@ def _motivo_preparacion_cambiada(anterior: dict, destino: str, ficheros: list, i
         faltan = [n for _i, _f, n in ficheros if not os.path.isfile(os.path.join(destino, n))]
         if not os.path.isdir(destino) or faltan:
             return i18n.t("faltan ficheros en la carpeta del pack")
-    elif not (os.path.isdir(destino) if ficheros and bdmv_root(ficheros[0][1]) else os.path.isfile(destino)):
+    elif ficheros and (disc := bdmv_root(ficheros[0][1])):
+        from .full_disc import prepared_matches
+        if not prepared_matches(destino, disc):
+            return i18n.t("el disco de la carpeta de subidas ya no es el de la biblioteca")
+    elif not os.path.isfile(destino):
         return i18n.t("el fichero ya no está en la carpeta de subidas")
     return None
 

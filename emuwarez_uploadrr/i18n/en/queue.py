@@ -71,6 +71,11 @@ queue: dict[str, str] = {
     "No hay ficheros que enlazar.": "There are no files to link.",
     "El título del disco no vale como carpeta: «{name}»": "The disc title is not valid as a folder: “{name}”",
     "No hay ficheros del disco (BDMV) en {path}": "There are no disc files (BDMV) in {path}",
+    "El disco ya está en {path}: no se puede preparar encima de él":
+        "The disc is already in {path}: it cannot be prepared on top of itself",
+    "No se pudo leer el disco en {path}: {error}": "Could not read the disc in {path}: {error}",
+    "el disco de la carpeta de subidas ya no es el de la biblioteca":
+        "the disc in the uploads folder is no longer the library's",
     "No se pudo enlazar el disco en {path}: {error}": "Could not link the disc in {path}: {error}",
     "No existe: {path}": "Does not exist: {path}",
     "Nombre de capítulo no válido: «{name}»": "Invalid episode name: “{name}”",
