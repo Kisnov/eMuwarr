@@ -369,18 +369,23 @@ def get_dashboard_recommendations(conn: sqlite3.Connection, *, limit: int = 100)
     # rechazaría. Lo dice la preparación ya guardada (request_readiness:
     # no_castellano, con has_spanish_ok = 0 de la fila pedida, temporada o
     # capítulo incluidos), la misma que pintan Peticiones y el aviso; una
-    # petición que aún no se ha evaluado (NULL) se queda. Nor those whose copy is from an excluded group.
+    # petición que aún no se ha evaluado (NULL) se queda. Nor those whose copy is from an excluded group, nor the
+    # closed ones (claimed by someone else, awaiting approval, filled, already on the tracker or already uploaded):
+    # the match table still says Compatible for those, since it only compares the file with what was asked.
+    from ..request_readiness import CLOSED_STATUSES
+    hidden = sorted(CLOSED_STATUSES | {"no_castellano", "excluded_group"})
     g1 = conn.execute(
-        """
+        f"""
         SELECT ri.id AS req_id, ri.tracker AS req_tracker, ri.req_scope, ri.req_season, ri.req_episode, ri.points,
                (SELECT rm.library_item_id FROM request_matches rm
                 WHERE rm.request_item_id = ri.id ORDER BY rm.confidence DESC LIMIT 1) AS lib_id
         FROM request_items ri
         WHERE (SELECT rm.status FROM request_matches rm
                WHERE rm.request_item_id = ri.id ORDER BY rm.confidence DESC LIMIT 1) = 'Compatible'
-          AND COALESCE(ri.readiness_status, '') NOT IN ('no_castellano', 'excluded_group')
+          AND COALESCE(ri.readiness_status, '') NOT IN ({", ".join("?" * len(hidden))})
         ORDER BY ri.points IS NULL, ri.points DESC, ri.created_at DESC, ri.id DESC
-        """
+        """,
+        hidden,
     ).fetchall()
     for r in g1:
         lib_id = r["lib_id"]
