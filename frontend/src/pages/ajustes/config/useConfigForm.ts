@@ -332,8 +332,8 @@ export function useConfigForm() {
       setTrackerKeys({})
       setClearTrackerKeys({})
       setAllowedRoots((updated.uploadrr_allowed_roots ?? []).join(', '))
-      // An emptied list comes back as the default one.
-      setExcludedGroups(updated.requests_excluded_groups ?? '')
+      // An emptied list comes back as the default one; an edit made while saving stays.
+      setExcludedGroups(now => (now.trim() === excludedGroups.trim() ? updated.requests_excluded_groups ?? '' : now))
       setMarcasTrackers(marcasTrackersDe(updated, updated.upload_tags?.length ? updated.upload_tags : [updated.default_release_tag]))
       setBaseline(configSignature({
         tags: updated.upload_tags?.length ? updated.upload_tags : [updated.default_release_tag],

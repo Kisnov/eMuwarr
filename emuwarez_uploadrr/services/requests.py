@@ -891,9 +891,12 @@ def rematch_in_background() -> None:
     def _run() -> None:
         c = connect(db_path())
         try:
+            if not c.execute("SELECT 1 FROM request_items LIMIT 1").fetchone():
+                return
             with _CRUZANDO:
                 _cruzar_todas(c)
                 _preparar_peticiones(c)
+            publish(EVENT_SYNC_FINISHED, {"que": "peticiones"})
         except Exception:
             logger.exception("Re-matching requests after a settings change failed")
         finally:

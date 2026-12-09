@@ -58,6 +58,22 @@ def _backfill_spanish_flags() -> None:
             "No se pudo recalcular el castellano (audio/subtítulos) al arrancar", exc_info=True)
 
 
+def _rematch_for_excluded_groups() -> None:
+    """Once, on the first boot with the excluded-groups filter: matches saved before it still offer those copies.
+    Best-effort: never blocks startup."""
+    try:
+        from emuwarez_uploadrr.database import db, get_state, set_state
+        from emuwarez_uploadrr.services.requests import rematch_in_background
+        with db() as conn:
+            if get_state(conn, "excluded_groups_rematched"):
+                return
+            set_state(conn, "excluded_groups_rematched", "1")
+        rematch_in_background()
+    except Exception:
+        logging.getLogger("emuwarez.web").warning(
+            "Could not re-match requests for the excluded groups on startup", exc_info=True)
+
+
 def _reconcile_interrupted_jobs() -> None:
     """Los jobs que se quedaron a medias cuando se paró la aplicación.
 
@@ -198,6 +214,7 @@ async def _lifespan(app: FastAPI):
         logging.getLogger("emuwarez.web").warning(
             "No se pudo preparar la carpeta de subidas", exc_info=True)
     _backfill_spanish_flags()
+    _rematch_for_excluded_groups()
     _reconcile_interrupted_jobs()
     _prepare_uploadrr_configs()
     _close_interrupted()

@@ -212,6 +212,12 @@ def _evaluate_readiness(
         blockers.append(t("error historial ARR: {error}", error=history_error or history_event))
         return {"status": "import_error", "action": "review_arr", "blockers": blockers, "reasons": reasons}
 
+    # Another tracker's release that it forbids re-uploading (see requests.clasificar_peticion).
+    if cls and cls.get("excluded_groups"):
+        blockers.append(t("copia de un grupo de otro tracker que no permite resubirla: {grupos}",
+                          grupos=", ".join(cls["excluded_groups"])))
+        return {"status": "excluded_group", "action": "review_arr", "blockers": blockers, "reasons": reasons}
+
     # Partially available (some but not all children present, series/season
     # rollup only) — distinct from a true no-match: a real local candidate
     # exists, it's just incomplete.
@@ -233,12 +239,6 @@ def _evaluate_readiness(
         faltan = [n for n, ok in ((t("resolución"), cls["resolution_match"]), (t("fuente"), cls["source_match"])) if ok is False]
         blockers.append(t("la copia no cumple lo pedido ({faltan})", faltan=", ".join(faltan)))
         return {"status": "spec_mismatch", "action": "review_arr", "blockers": blockers, "reasons": reasons}
-
-    # Another tracker's release that it forbids re-uploading (see requests.clasificar_peticion).
-    if cls and cls.get("excluded_groups"):
-        blockers.append(t("copia de un grupo de otro tracker que no permite resubirla: {grupos}",
-                          grupos=", ".join(cls["excluded_groups"])))
-        return {"status": "excluded_group", "action": "review_arr", "blockers": blockers, "reasons": reasons}
 
     # eMuwarez es un tracker español: solo admite contenido con castellano, en el audio o, si no, en los subtítulos
     # (la misma regla que la comprobación «Tiene castellano» de la subida y las cifras de la biblioteca). Solo bloquea

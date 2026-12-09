@@ -74,3 +74,13 @@ def test_the_panel_never_recommends_copies_from_excluded_groups(library):
     assert recommended == {"Own Movie", "No Group Movie"}
     summary = get_dashboard_summary(library)
     assert (summary["unique_movies"], summary["unique_seasons"]) == (2, 0)
+
+
+def test_requests_are_re_matched_once_on_the_first_boot_with_the_filter(isolated_db, monkeypatch):
+    from emuwarez_uploadrr.web import app
+    calls = []
+    monkeypatch.setenv("CONFIG_DIR", str(isolated_db))
+    monkeypatch.setattr("emuwarez_uploadrr.services.requests.rematch_in_background", lambda: calls.append(1))
+    app._rematch_for_excluded_groups()
+    app._rematch_for_excluded_groups()
+    assert calls == [1]

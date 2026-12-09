@@ -815,3 +815,18 @@ def test_a_season_with_one_episode_from_an_excluded_group_is_not_ready(db_conn):
     result = evaluate_request_readiness(req_id, db_conn)
     assert result["status"] == "excluded_group"
     assert "HDZ" in result["blockers"][0]
+
+
+def test_a_partial_season_with_an_excluded_episode_says_so(db_conn):
+    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    serie = _insert_library(db_conn, item_type="series", title="Serie", tmdb_id="s1", local_status="Parcial")
+    temporada = _insert_library(db_conn, item_type="season", title="Serie - T1", tmdb_id="s1", local_status="Parcial")
+    db_conn.execute("UPDATE library_items SET parent_id = ?, season_number = 1 WHERE id = ?", (serie, temporada))
+    for n, (status, group) in enumerate((("Disponible", "TMD"), ("Faltante", None)), start=1):
+        e = _insert_library(db_conn, item_type="episode", title=f"E{n}", tmdb_id="s1", local_status=status)
+        db_conn.execute("UPDATE library_items SET parent_id = ?, season_number = 1, episode_number = ?, "
+                        "release_group = ? WHERE id = ?", (temporada, n, group, e))
+    req_id = _insert_request(db_conn, emu_id="emu-p", title="Serie", category="Series", tmdb_id="s1")
+    db_conn.execute("UPDATE request_items SET req_scope = 'season', req_season = 1 WHERE id = ?", (req_id,))
+    db_conn.commit()
+    assert evaluate_request_readiness(req_id, db_conn)["status"] == "excluded_group"
