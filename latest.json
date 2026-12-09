@@ -1,7 +1,7 @@
 {
-  "commit": "08a079a2effc1936c89e7e4e4819fd7cca59f113",
-  "fecha": "2026-12-05 13:31 UTC",
-  "digest": "sha256:d28494ef90b1efd70566459b240ec94cabdd95c64956b1654f55ace8bd9f5b5c",
-  "notas": "Correcciones y mejoras",
-  "version": "2.6.0"
+  "commit": "876e0ec65c1c0764b27d0e68c0d63c9d94eb1583",
+  "fecha": "2026-12-09 16:12 UTC",
+  "digest": "sha256:8e81f1427b9afdec9572f0794ffb68eae8c6f48e1e853bed089c2144b0d42814",
+  "notas": "Correcciones y mejoras: grupos excluidos, vistas de la biblioteca y capturas.",
+  "version": "2.7.0"
 }
