@@ -122,7 +122,7 @@ Only the trackers the app uploads to live here: EMU and the `Unit3dConTabla` cla
   anonymous, and the app needs the console output), `TRACKERS.EMU.api_key`, `TRACKERS.<NOBS|MNV>.api_key` / `anon` (`false`),
   `SCREENS.img_hosts`,
   `SCREENS.API_KEYS`, `SCREENS.per_episode` (`0`, only the first episode of a pack, unless the app is set to screenshot
-  every episode), `SCREENS.use_oxipng` (`true`) and `SCREENS.oxipng_level` (`2`; lossless PNG optimisation, falls back to ffmpeg when `pyoxipng` is missing), `TORRENT_CLIENTS.qbit.*`. When `torrent_storage_dir` doesn't exist (it resolves against this
+  every episode), `SCREENS.use_oxipng` (`true`) and `SCREENS.oxipng_level` (`2`; lossless PNG optimisation, falls back to ffmpeg when the `oxipng` binary is not in PATH; the image installs it), `TORRENT_CLIENTS.qbit.*`. When `torrent_storage_dir` doesn't exist (it resolves against this
   repo's cwd), the app drops it from `TORRENT_CLIENTS.qbit` and sets `enable_search: False`.
 
 ## Verify

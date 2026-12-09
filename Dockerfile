@@ -51,6 +51,23 @@ RUN set -eu; \
     rm /tmp/mkbrr.tar.gz; \
     mkbrr version
 
+# oxipng: Uploadrr optimizes the screenshots with it when it is in PATH (SCREENS.use_oxipng).
+# Like mkbrr: bumping OXIPNG_VERSION means updating both sha256 (each release asset's digest).
+ARG OXIPNG_VERSION=10.2.1
+RUN set -eu; \
+    case "${TARGETARCH:-amd64}" in \
+      amd64) arch=x86_64; sum=46e3c4beb9aae57290ad809dd3374b07153579d3322a3778c53900633618b7c6 ;; \
+      arm64) arch=aarch64; sum=f51bb7c9836202da52a8181549641940662aa87ec2e3ae68115d822d893015b3 ;; \
+      *) echo "oxipng no tiene binario para ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    dir="oxipng-${OXIPNG_VERSION}-${arch}-unknown-linux-gnu"; \
+    python3 -c "import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], '/tmp/oxipng.tar.gz')" \
+      "https://github.com/oxipng/oxipng/releases/download/v${OXIPNG_VERSION}/${dir}.tar.gz"; \
+    echo "${sum}  /tmp/oxipng.tar.gz" | sha256sum -c -; \
+    tar -xzf /tmp/oxipng.tar.gz -C /usr/local/bin --strip-components=1 "${dir}/oxipng"; \
+    rm /tmp/oxipng.tar.gz; \
+    oxipng --version
+
 # go-bdinfo: the BDInfo report of a full Blu-ray (BDMV folder or ISO) that Uploadrr sends to the tracker.
 # Pinned like mkbrr: bumping GO_BDINFO_VERSION means updating both sha256 (checksums.txt of the release).
 ARG GO_BDINFO_VERSION=0.4.2

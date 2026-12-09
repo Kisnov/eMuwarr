@@ -39,6 +39,8 @@ Radarr/Sonarr con eMuwarez y lanza este script sin intervención en cada subida.
 - Para las capturas de un Dolby Vision perfil 5: `ffmpeg` 6.1 o posterior con libplacebo y un driver de Vulkan (en
   Debian, `mesa-vulkan-drivers`). Sin ellos, esas capturas no salen.
 - Opcional: `mktorrent` para crear el `.torrent` más rápido (`DEFAULT.torrent_creation: mktorrent`).
+- Opcional: [oxipng](https://github.com/oxipng/oxipng) en el `PATH` para optimizar las capturas sin pérdida
+  (`SCREENS.use_oxipng: true`; la imagen de la app lo trae). Sin él, las optimiza `ffmpeg`.
 - Solo para discos Blu-ray completos (carpeta `BDMV` o ISO): [go-bdinfo](https://github.com/autobrr/go-bdinfo) en el
   `PATH` (la imagen de la app lo trae) y, para las capturas de una ISO, un `ffmpeg` con libbluray.
 
