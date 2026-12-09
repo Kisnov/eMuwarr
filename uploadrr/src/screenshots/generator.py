@@ -78,9 +78,10 @@ class ScreenshotGenerator:
         if self.use_oxipng:
             if pm:
                 pm.update("Optimizing with oxipng")
+            images = result["main"] + [img for imgs in result["episodes"].values() for img in imgs]
             # One at a time: oxipng already uses every core for one image.
-            for img in result["main"]:
-                await self._optimize_image(tmp_dir / img["local_file"])
+            for local_file in dict.fromkeys(img["local_file"] for img in images):
+                await self._optimize_image(tmp_dir / local_file)
             if pm:
                 pm.update("Optimization Complete")
 
@@ -672,12 +673,15 @@ class ScreenshotGenerator:
             raise RuntimeError(f"ffprobe error: {str(e)}") from e
 
     async def _optimize_image(self, image_path: str):
-        """Run oxipng to losslessly optimize the PNG in place."""
+        """Run oxipng to losslessly optimize the PNG, replacing it only once oxipng has finished."""
+        optimized = f"{image_path}.oxipng"
         try:
             process = await asyncio.create_subprocess_exec(
                 OXIPNG,
                 "-o",
                 str(self.oxipng_level),
+                "--out",
+                optimized,
                 "--",
                 str(image_path),
                 stdout=asyncio.subprocess.DEVNULL,
@@ -686,14 +690,20 @@ class ScreenshotGenerator:
             try:
                 _, stderr = await asyncio.wait_for(process.communicate(), timeout=300)
             except asyncio.TimeoutError:
-                process.kill()
-                await process.wait()
-                raise RuntimeError("timed out")
+                raise RuntimeError("timed out") from None
+            finally:
+                if process.returncode is None:
+                    process.kill()
+                    await process.wait()
             if process.returncode != 0:
                 raise RuntimeError(stderr.decode("utf-8", errors="ignore").strip() or f"exit {process.returncode}")
+            os.replace(optimized, image_path)
             log.debug(f"Optimized {image_path} with oxipng level {self.oxipng_level}")
         except Exception as e:
             log.warning(f"Failed to optimize {image_path} with oxipng: {e}")
+        finally:
+            if os.path.exists(optimized):
+                os.remove(optimized)
 
     @staticmethod
     def kill_orphaned_ffmpeg() -> None:

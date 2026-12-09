@@ -29,11 +29,28 @@ def _fake_oxipng(monkeypatch, returncode, stderr=b""):
     return calls
 
 
-def test_runs_the_binary_in_place_at_the_configured_level(monkeypatch, tmp_path):
+def test_replaces_the_png_once_oxipng_has_finished(monkeypatch, tmp_path):
     generator = _generator(monkeypatch, tmp_path, "/usr/local/bin/oxipng", {"use_oxipng": True, "oxipng_level": 2})
-    calls = _fake_oxipng(monkeypatch, 0)
-    asyncio.run(generator._optimize_image(tmp_path / "s.png"))
-    assert calls == [["/usr/local/bin/oxipng", "-o", "2", "--", str(tmp_path / "s.png")]]
+    png = tmp_path / "s.png"
+    png.write_bytes(b"original")
+    calls = []
+
+    class Process:
+        returncode = 0
+
+        async def communicate(self):
+            return b"", b""
+
+    async def fake_exec(*args, **_kwargs):
+        calls.append(list(args))
+        (tmp_path / "s.png.oxipng").write_bytes(b"optimized")
+        return Process()
+
+    monkeypatch.setattr(gen.asyncio, "create_subprocess_exec", fake_exec)
+    asyncio.run(generator._optimize_image(png))
+    assert calls == [["/usr/local/bin/oxipng", "-o", "2", "--out", f"{png}.oxipng", "--", str(png)]]
+    assert png.read_bytes() == b"optimized"
+    assert not (tmp_path / "s.png.oxipng").exists()
 
 
 def test_a_failure_only_warns(monkeypatch, tmp_path):
@@ -48,3 +65,67 @@ def test_a_failure_only_warns(monkeypatch, tmp_path):
 def test_without_the_binary_it_is_off(monkeypatch, tmp_path):
     assert not _generator(monkeypatch, tmp_path, None, {"use_oxipng": True}).use_oxipng
     assert _generator(monkeypatch, tmp_path, "/usr/local/bin/oxipng", {"use_oxipng": True}).use_oxipng
+
+
+def test_a_cancelled_upload_kills_oxipng(monkeypatch, tmp_path):
+    generator = _generator(monkeypatch, tmp_path, "/usr/local/bin/oxipng", {"use_oxipng": True})
+    killed = []
+
+    class Process:
+        returncode = None
+
+        async def communicate(self):
+            await asyncio.Event().wait()
+
+        def kill(self):
+            killed.append(True)
+
+        async def wait(self):
+            self.returncode = -9
+
+    async def fake_exec(*_args, **_kwargs):
+        return Process()
+
+    monkeypatch.setattr(gen.asyncio, "create_subprocess_exec", fake_exec)
+
+    async def run_and_cancel():
+        task = asyncio.create_task(generator._optimize_image(tmp_path / "s.png"))
+        await asyncio.sleep(0.01)
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            return True
+        return False
+
+    png = tmp_path / "s.png"
+    png.write_bytes(b"original")
+    (tmp_path / "s.png.oxipng").write_bytes(b"half")
+    assert asyncio.run(run_and_cancel())
+    assert killed == [True]
+    assert png.read_bytes() == b"original"
+    assert not (tmp_path / "s.png.oxipng").exists()
+
+
+def test_a_pack_optimizes_every_episode_once(monkeypatch, tmp_path):
+    generator = _generator(monkeypatch, tmp_path, "/usr/local/bin/oxipng", {"use_oxipng": True})
+    generator.base_dir = tmp_path
+    (tmp_path / "tmp" / "u").mkdir(parents=True)
+    monkeypatch.chdir(tmp_path)
+    result = {
+        "main": [{"local_file": "e1-0.png"}, {"local_file": "e1-1.png"}],
+        "episodes": {"E01": [{"local_file": "e1-0.png"}], "E02": [{"local_file": "e2-0.png"}]},
+    }
+
+    async def pack(*_args):
+        return result
+
+    optimized = []
+
+    async def optimize(path):
+        optimized.append(path.name)
+
+    monkeypatch.setattr(generator, "_generate_tv_pack_screenshots", pack)
+    monkeypatch.setattr(generator, "_optimize_image", optimize)
+    asyncio.run(generator.generate_screenshots({"tv_pack": 1}, "f", "u"))
+    assert optimized == ["e1-0.png", "e1-1.png", "e2-0.png"]
