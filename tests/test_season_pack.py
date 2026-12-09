@@ -1526,3 +1526,47 @@ def test_numeros_de_capitulo_juntan_las_tiradas_de_tres_o_mas():
     assert _numeros([1, 2]) == "1, 2"
     assert _numeros([2, 4, 6, 7, 8, 9]) == "2, 4, 6-9"
     assert _numeros([1, 2, None, 3]) == "1, 2, None, 3"
+
+
+def _a_mano(conn, episode_id, **campos):
+    from emuwarez_uploadrr.services.nomenclature import save_manual_nomenclature_fields
+    fields = {"title": "One Piece", "season_episode": "S01E01", "year": 1999, "resolution": "1080p",
+              "source": "WEB-DL", "dynamic_range": "HDR", "video_codec": "x264", "audio_summary": "ESP DD",
+              "subs": "SUBS", "tag": "GRUPO", **campos}
+    save_manual_nomenclature_fields(episode_id, fields, {"torrent_name": "x", "internal_mkv_title": "x"}, conn=conn)
+
+
+def test_un_capitulo_editado_a_mano_no_le_quita_el_hdr_al_pack(isolated_db, tmp_path):
+    """Un capítulo subido antes por su cuenta tiene una propuesta editada a mano: su HDR cuenta igual."""
+    conn = _open(isolated_db)
+    season_id = _pack_de_dos(conn, tmp_path, dynamic_range=["HDR10", "HDR10"])
+    ep1 = build_season_pack_plan(season_id, conn=conn)["episodes"][0]["episode_id"]
+    _a_mano(conn, ep1)
+    plan = build_season_pack_plan(season_id, conn=conn)
+    assert plan["status"] == "valid", plan["errors"]
+    assert plan["dynamic_range"] == "HDR"
+
+    # Una guardada antes de que llevara raw_json: el HDR está entre sus campos.
+    conn.execute("UPDATE nomenclature_proposals SET raw_json = NULL WHERE library_item_id = ?", (ep1,))
+    conn.commit()
+    plan = build_season_pack_plan(season_id, conn=conn)
+    assert plan["status"] == "valid", plan["errors"]
+
+
+def test_la_resolucion_editada_a_mano_es_la_misma_que_la_automatica(isolated_db, tmp_path):
+    """«2160p 4K UHD» (editada a mano) y «2160p» (automática) son la misma resolución: sin aviso."""
+    conn = _open(isolated_db)
+    season_id = _pack_de_dos(conn, tmp_path, resolution=["2160p", "2160p"])
+    ep1 = build_season_pack_plan(season_id, conn=conn)["episodes"][0]["episode_id"]
+    _a_mano(conn, ep1, resolution="2160p 4K UHD", dynamic_range=None)
+    plan = build_season_pack_plan(season_id, conn=conn)
+    assert not any("resolución" in w for w in plan["warnings"]), plan["warnings"]
+    assert plan["resolution"] == "2160p"
+    assert " 2160p 4K UHD " in plan["season_pack_title"]
+
+
+def test_sin_mediainfo_el_audio_del_capitulo_va_en_tokens_del_tracker():
+    """«EAC3» con 6 canales es «DD+ 5.1», como lo dice MediaInfo: si no, el pack salía CUSTOM sin motivo."""
+    from emuwarez_uploadrr.services.season_pack import _episode_audio_by_language
+    ep = {"path": None, "audio_codec": "EAC3", "audio_channels": "6", "audio_languages": "spa / eng"}
+    assert _episode_audio_by_language(ep, None) == {"ESP": "DD+ 5.1", "ENG": "DD+ 5.1"}
