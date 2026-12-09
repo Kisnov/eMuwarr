@@ -830,3 +830,22 @@ def test_a_partial_season_with_an_excluded_episode_says_so(db_conn):
     db_conn.execute("UPDATE request_items SET req_scope = 'season', req_season = 1 WHERE id = ?", (req_id,))
     db_conn.commit()
     assert evaluate_request_readiness(req_id, db_conn)["status"] == "excluded_group"
+
+
+def test_a_copy_below_the_request_is_a_spec_mismatch_even_from_an_excluded_group(db_conn):
+    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    item_id = _dune_lista(db_conn, resolution="1080p", source="WEB-DL")
+    db_conn.execute("UPDATE library_items SET release_group = 'TLD' WHERE id = ?", (item_id,))
+    db_conn.commit()
+    req_id = _insert_request(db_conn, emu_id="emu-s", title="Dune", tmdb_id="d1",
+                             requested_resolution="2160p", requested_source="Remux", emu_status="unfilled")
+    assert evaluate_request_readiness(req_id, db_conn)["status"] == "spec_mismatch"
+
+
+def test_a_non_ascii_excluded_group_matches(db_conn):
+    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarez_uploadrr.services.settings import escribir_ajuste
+    escribir_ajuste(db_conn, "requests_excluded_groups", "ÑTEAM")
+    db_conn.commit()
+    req_id = _dune_from_group(db_conn, "Ñteam")
+    assert evaluate_request_readiness(req_id, db_conn)["status"] == "excluded_group"

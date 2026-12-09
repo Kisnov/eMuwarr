@@ -7,11 +7,16 @@ import sqlite3
 from ..settings import leer_ajuste
 
 
+def normalize_group(group: str) -> str:
+    """Lowercase ASCII only, as SQLite's LOWER() does, so Python and SQL compare the same text."""
+    return "".join(c.lower() if c.isascii() else c for c in group)
+
+
 def excluded_groups(conn: sqlite3.Connection) -> set[str]:
-    """The excluded groups, casefolded; empty with the filter off."""
+    """The excluded groups, normalized; empty with the filter off."""
     if not leer_ajuste(conn, "requests_exclude_groups"):
         return set()
-    return {g.strip().casefold() for g in leer_ajuste(conn, "requests_excluded_groups").split(",") if g.strip()}
+    return {normalize_group(g.strip()) for g in leer_ajuste(conn, "requests_excluded_groups").split(",") if g.strip()}
 
 
 def _in_groups(column: str, groups: set[str]) -> tuple[str, list]:

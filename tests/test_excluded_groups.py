@@ -61,6 +61,13 @@ def test_a_hidden_series_does_not_come_back_through_its_missing_episodes(library
     assert (_titles(rows), total) == ([], 0)
 
 
+def test_a_non_ascii_excluded_group_is_hidden(conn):
+    _put(conn, "Ñ Movie", group="ÑTEAM")
+    escribir_ajuste(conn, "requests_excluded_groups", "Ñteam")
+    conn.commit()
+    assert list_library(conn, parent_id=TOP_LEVEL_PARENT_FILTER, limit=-1) == []
+
+
 def test_with_the_filter_off_the_library_shows_everything(library):
     escribir_ajuste(library, "requests_exclude_groups", False)
     library.commit()
@@ -124,3 +131,14 @@ def test_a_failed_boot_re_match_is_retried_on_the_next_boot(conn, monkeypatch, i
     monkeypatch.setenv("CONFIG_DIR", str(isolated_db))
     app._rematch_for_excluded_groups().join()
     assert _match_status(conn) == "Parcial"
+
+
+def test_a_boot_whose_readiness_fails_is_retried(conn, monkeypatch, isolated_db):
+    from emuwarez_uploadrr.database import get_state
+    from emuwarez_uploadrr.services import requests
+    from emuwarez_uploadrr.web import app
+    monkeypatch.setenv("CONFIG_DIR", str(isolated_db))
+    _stale_compatible_request(conn)
+    monkeypatch.setattr(requests, "_preparar_peticiones", lambda _conn: None)
+    app._rematch_for_excluded_groups().join()
+    assert get_state(conn, "excluded_groups_rematched") is None
