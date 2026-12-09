@@ -13,7 +13,7 @@ guessit==4.5.5
 h11==0.16.0
 httpcore==1.0.9
 httptools==0.9.0
-httpx==0.28.1
+httpx==0.29.0
 idna==3.20
 opentelemetry-api==1.45.2
 psutil==7.2.2
@@ -27,7 +27,7 @@ starlette==1.10.0
 typing-inspection==0.4.5
 typing_extensions==4.16.0
 tzdata==2026.6
-uvicorn==0.54.0
+uvicorn==0.55.0
 uvloop==0.23.0
 watchfiles==1.3.0
 websockets==17.4
