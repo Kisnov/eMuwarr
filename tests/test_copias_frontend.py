@@ -310,6 +310,7 @@ def test_los_arreglos_de_las_comprobaciones_siguen_al_backend():
         "tracks_mode_none": "services/upload_checks.py",
         "provider": "services/season_pack.py",
         "incomplete": "services/season_pack.py",
+        "tag": "services/season_pack.py",
         "api_key": "services/upload_checks.py",
     }
     for codigo, fichero in codigos.items():

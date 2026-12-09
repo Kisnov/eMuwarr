@@ -73,6 +73,10 @@ export interface PropsAsistente {
 // Lo que una petición deja elegido en el asistente: su temporada o capítulo, y su tracker como destino.
 export type PreseleccionDePeticion = { season?: number | null; episode?: number | null; tracker?: string | null }
 
+// Lo editado en unos campos, tal como se guarda por elemento.
+const ajustesDeCampos = (f: NomenclatureFields): Ajustes =>
+  ({ source: f.source, provider: f.provider, tag: f.tag, title: f.title })
+
 export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, preselect, requestId }: PropsAsistente) {
   const isSeries = item.item_type === 'series'
   const isSeason = item.item_type === 'season'
@@ -159,6 +163,9 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   const [sources, setSources] = useState<EmuSource[]>([])
   const [providers, setProviders] = useState<EmuProvider[]>([])
   const [fields, setFields] = useState<NomenclatureFields>({})
+  // What `fields` holds right now, for a reload that must keep what was edited and not banked yet.
+  const camposActuales = useRef(fields)
+  camposActuales.current = fields
   // Tag becomes a locked dropdown (Título/Año/Resolución/Códec/Audio/Subs are
   // also locked) — this captures the resolved value at load time so the
   // dropdown always offers it as an option alongside the "EMUWAREZ" fallback,
@@ -311,6 +318,9 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   const buildingPlanFor = useRef<number | null>(null)
   // Cuenta las cargas de plan: la respuesta de una temporada ya abandonada no pisa la actual.
   const planPedido = useRef(0)
+  // The Tag the shown plan was asked for (undefined: the pack's own). The checks send the same one, so they reuse
+  // that plan instead of building it again.
+  const tagDelPlan = useRef<string | undefined>(undefined)
   // Lo que ya se cargó en el paso 1. Volver al 1 (desde el 2, o desde el 0 con
   // lo mismo elegido) no recarga: pisaba lo elegido (título, fuente, etiqueta, pistas).
   const cargadoPara = useRef<string | null>(null)
@@ -470,8 +480,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   }
 
   // Lo editado en `fields` ahora mismo, tal como se guarda por elemento.
-  const ajustesDeFields = (): Ajustes =>
-    ({ source: fields.source, provider: fields.provider, tag: fields.tag, title: fields.title })
+  const ajustesDeFields = (): Ajustes => ajustesDeCampos(fields)
   const bancarAjustes = (id: number | null) => {
     const dueno = camposDe.current
     const ajustes = ajustesDeFields()
@@ -649,13 +658,24 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   // `proveedor`: el elegido a mano para salir de un plan bloqueado por
   // proveedores distintos; si no, el que ya se eligió para esta temporada.
   // `idiomas`: los recién confirmados, que el estado aún no tiene.
-  const loadSeasonPlan = useCallback(async (proveedor?: string, idiomas?: IdiomasPorPosicion) => {
+  // `tag`: the Tag just chosen ('' = «Sin Tag»): a tracker's banned groups go by it, so a blocked plan is asked again.
+  const loadSeasonPlan = useCallback(async (proveedor?: string, idiomas?: IdiomasPorPosicion, tag?: string) => {
     if (targetId == null) return
     if (proveedor) elegirProveedor(targetId, proveedor)
     const yaElegido = proveedorElegido.has(targetId)
     const proveedorPedido = proveedor ?? proveedorParaServidor(proveedorElegido, targetId)
     // Lo ya elegido para esta temporada (al volver a ella desde el desplegable).
     const idiomasPedidos = idiomas ?? idiomasPorTemporada.get(targetId)
+    // Asked again from this same season: what is edited in `fields` stays, not only what was banked.
+    const deNuevo = tag !== undefined && camposDe.current === targetId
+    const saved: Ajustes | undefined = deNuevo
+      ? { ...ajustesPorId.get(targetId), ...ajustesDeCampos(camposActuales.current), tag }
+      : ajustesPorId.get(targetId)
+    // The upload goes with the pack's Tag: the plan is judged with it too when it isn't the detected one. Not on the
+    // first visit, which has to find out the detected one (a banked Tag still goes to the checks and the upload).
+    const conocido = detectados.get(targetId)
+    const tagPedido = (deNuevo || conocido) && saved?.tag != null && saved.tag !== (conocido?.tag ?? '')
+      ? saved.tag : undefined
     const pedido = ++planPedido.current
     setSeasonPlanLoading(true); setSeasonPlanError(null)
     buildingPlanFor.current = targetId
@@ -671,16 +691,19 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
         // Con las normas del primero de los destinos que lo admite: un pack que solo admite otro tracker no se bloquea
         // por las de eMuwarez.
         previewSeasonPack(targetId, proveedorPedido, idiomasParaServidor(idiomasPedidos),
-          ...(trackerDelPack === 'emu' ? [] : [trackerDelPack])),
+          trackerDelPack === 'emu' ? undefined : trackerDelPack, tagPedido),
         getEmuSources(), getEmuProviders(),
       ])
       if (pedido !== planPedido.current) return
+      tagDelPlan.current = tagPedido
       setSeasonPlan(plan)
       // Con un proveedor pedido el plan trae ese: se queda el de la primera carga (ninguno si hubo conflicto).
       const sinPedir = proveedorPedido === undefined
       const conflicto = !!plan.provider_conflict?.length
       setDetectados(prev => new Map(prev).set(targetId, {
-        source: plan.source, tag: plan.release_tag ?? null, title: plan.series_title,
+        source: plan.source, title: plan.series_title,
+        // With a Tag asked for, the plan brings that one: the detected one is still the first load's.
+        tag: tagPedido === undefined ? plan.release_tag ?? null : prev.get(targetId)?.tag,
         provider: sinPedir ? (conflicto ? undefined : plan.provider ?? null) : prev.get(targetId)?.provider,
         detalleProveedor: sinPedir ? plan.provider_source_detail : prev.get(targetId)?.detalleProveedor,
       }))
@@ -695,7 +718,6 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       // Proveedor/Tag (if the user already visited it via the dropdown and
       // changed something) instead of always falling back to the plan's own
       // auto-detected values.
-      const saved = ajustesPorId.get(targetId)
       camposDe.current = targetId
       setFields({
         title: sharedTitle ?? saved?.title ?? plan.series_title ?? undefined,
@@ -734,7 +756,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
         setSeasonPlanLoading(false)
       }
     }
-  }, [targetId, ajustesPorId, proveedorElegido, idiomasPorTemporada, sharedTitle, trackerDelPack])
+  }, [targetId, ajustesPorId, proveedorElegido, idiomasPorTemporada, sharedTitle, trackerDelPack, detectados])
 
   // Closing the wizard while a season plan is being built has to stop the
   // server too: it runs one real nomenclature proposal per episode, so a 24
@@ -958,7 +980,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       setAudioWarning(null)
       detalles.olvidarPorIdioma()
       // Un plan bloqueado puede dejar de estarlo con el idioma (la norma del castellano lo cuenta): se vuelve a pedir.
-      if (seasonPlan?.status !== 'valid') void loadSeasonPlan(undefined, idiomasDelServidor(r.idiomas_audio))
+      if (seasonPlan?.status !== 'valid') void loadSeasonPlan(undefined, idiomasDelServidor(r.idiomas_audio), camposActuales.current.tag ?? '')
     } catch {
       if (objetivoActual.current !== id || version !== versionIdioma.current) return
       setAudioWarning(t('No se pudo recalcular el nombre con ese idioma; se queda lo que había. Vuelve a elegirlo.'))
@@ -1037,6 +1059,10 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       if (key === 'source' && !targetIsSeason && !PROVIDER_SOURCES.has(value || '')) updated.provider = null
       return updated
     })
+    // A blocked pack can stop being so with another Tag (a group the tracker refuses): the plan is asked again with it.
+    if (key === 'tag' && targetIsSeason && seasonPlan && seasonPlan.status !== 'valid' && !seasonPlanLoading) {
+      void loadSeasonPlan(undefined, undefined, value ?? '')
+    }
   }
 
   // «Restaurar» bajo un campo: como elegir el detectado a mano, salvo el Proveedor de un pack, que deja de ir como elegido.
@@ -1097,9 +1123,19 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   // tipo de la copia.
   const runChecks = (source = fields.source) => {
     const idiomas = idiomasElegidos()
+    const tag = targetIsSeason ? tagDelPack() : undefined
     const ajustes = { ...(targetIsSeason && source && source !== seasonPlan?.source ? { source } : {}),
+      // The pack's Tag and Título, as the upload sends them: the tracker's banned groups go by the Tag.
+      ...(tag !== undefined ? { tag } : {}),
+      ...(targetIsSeason && fields.title && fields.title !== seasonPlan?.series_title ? { title: fields.title } : {}),
       ...(idiomas ? { idiomas } : {}) }
     return comprobar(Object.keys(ajustes).length ? ajustes : undefined)
+  }
+  // A pack's Tag for the checks: the chosen one when it isn't the plan's (or the plan was asked with one), so an
+  // unchanged pack reuses the plan from step 1.
+  const tagDelPack = (): string | undefined => {
+    const elegido = fields.tag ?? ''
+    return tagDelPlan.current !== undefined || elegido !== (seasonPlan?.release_tag ?? '') ? elegido : undefined
   }
   // Los idiomas elegidos para las pistas de audio sin idioma, por posición: los del pack o los de «Ver pistas».
   const idiomasElegidos = () => targetIsSeason
@@ -1127,7 +1163,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     if (step !== 2 || targetId == null || esTanda(seleccion) || !otrosTrackers) return
     let vigente = true
     for (const tracker of otrosTrackers.split(',')) {
-      fetchReglasTracker(targetId, tracker, idiomasElegidos())
+      // A pack doesn't save its Tag before uploading: it goes along (a file's is already saved).
+      fetchReglasTracker(targetId, tracker, idiomasElegidos(), targetIsSeason ? fields.tag ?? '' : undefined)
         .then(r => { if (vigente) setReglas(m => new Map(m).set(tracker, r)) })
         .catch(() => { /* sin respuesta no se sabe: no deja subir a ese tracker */ })
     }
@@ -1170,7 +1207,9 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     const fila = [item, ...seasons, ...episodes].find(x => x.id === targetId)
     const peticion = !fila || peticionCubre(preselect, fila) ? requestId : undefined
     try {
-      await saveNomenclatureFields(targetId, fields)
+      // A pack has no proposal of its own (its edits travel in ajustesDeTemporada); saving one for the season row
+      // left a stray proposal that the tracker rules then read as the season's.
+      if (!targetIsSeason) await saveNomenclatureFields(targetId, fields)
       const remuxSnapshot = remuxPreview
         ? { ordered_tracks: mergeRemuxTracks(remuxPreview, edicionesFinales()) }
         : null

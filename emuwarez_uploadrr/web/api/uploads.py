@@ -305,6 +305,8 @@ def upload_rules(
     item_id: int,
     tracker: str = Query(...),
     idiomas: str | None = Query(default=None),
+    # The Tag chosen in the wizard ("" = «Sin Tag»), which a pack doesn't save before uploading; without it, the saved one.
+    tag: str | None = Query(default=None),
     current_user: dict = Depends(require_auth),
 ):
     """Si las normas de idioma de `tracker` admiten el elemento, por qué, y la categoría que le toca allí
@@ -318,7 +320,7 @@ def upload_rules(
         item = get_library_item(conn, item_id)
         if not item:
             raise HTTPException(status_code=404, detail=t("Elemento no encontrado."))
-        r = reglas(conn, item, tracker, languages=_languages(idiomas))
+        r = reglas(conn, item, tracker, languages=_languages(idiomas), tag=tag)
     return TrackerRulesResponse(tracker=tracker, permitido=r.permitido, motivo=r.motivo, variante=r.variante)
 
 

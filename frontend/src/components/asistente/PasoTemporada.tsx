@@ -236,6 +236,12 @@ export function PasoTemporada({ a }: { a: Asistente }) {
               </select>
             </label>
           )}
+          {seasonPlan?.fix === 'tag' && (
+            // The error is a group the tracker refuses: another Tag (or «Sin Tag») builds the plan again with it.
+            <div className="asist-bloque asist-mb-10">
+              <CampoTag value={fields.tag} opciones={opcionesTag} onChange={v => setField('tag', v)} />
+            </div>
+          )}
           <button className="btn btn-secondary btn-sm" type="button" onClick={() => loadSeasonPlan()}>{t('↻ Reintentar')}</button>
         </div>
       )}

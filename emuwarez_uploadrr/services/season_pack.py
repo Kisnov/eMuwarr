@@ -658,6 +658,15 @@ def _limites_del_tracker(episode_entries: list[dict], tracker: str, tag: str | N
             else t("Capítulos {n}: {motivo}", n=_numeros(n), motivo=motivo) for motivo, n in por_motivo.items()]
 
 
+def _grupo_rechazado(episode_entries: list[dict], tracker: str, tag: str | None) -> bool:
+    """Whether `tracker` refuses this pack for its group (the same group _limites_del_tracker judges): a Tag the
+    wizard lets you change, unlike a series on a films-only tracker or a resolution below its minimum."""
+    from .trackers import obtener
+    vetados = {g.upper() for g in obtener(tracker).banned_groups}
+    grupos = [tag] if tag is not None else [entry["episode"].get("release_group") for entry in episode_entries]
+    return any((g or "").strip().upper() in vetados for g in grupos)
+
+
 def variante_del_pack(episode_entries: list[dict], tracker: str, *, anime: bool = False) -> Optional[str]:
     """La variante de categoría (`--variante`) del pack en `tracker`: la de sus capítulos juntos, con los idiomas de
     todos (un capítulo con castellano basta para que el pack no vaya a Latino). eMuwarez nunca lleva."""
@@ -1099,8 +1108,11 @@ def _calcular_plan(
         anime = tracker != "emu" and es_anime_el_pack(season, conn)
         con_idiomas = _con_idiomas(episode_entries, idiomas_audio)
         errors.extend(_spanish_errors(con_idiomas, tracker, anime=anime))
-        errors.extend(_limites_del_tracker(
-            episode_entries, tracker, tag_override.strip() if tag_override is not None else None))
+        tag_de_limites = tag_override.strip() if tag_override is not None else None
+        limites = _limites_del_tracker(episode_entries, tracker, tag_de_limites)
+        errors.extend(limites)
+        # A group the tracker refuses can be solved with another Tag: the wizard offers it next to the error.
+        grupo_rechazado = bool(limites) and _grupo_rechazado(episode_entries, tracker, tag_de_limites)
         # Se suman a los avisos de la decisión del proveedor, no los sustituyen.
         # Con el Source ya elegido no se propone otra fuente.
         aviso_fuente = _fuente_del_pack(episode_entries, chosen=source_override)[1]
@@ -1186,7 +1198,7 @@ def _calcular_plan(
             "status": status,
             "errors": errors,
             "warnings": warnings,
-            "fix": "provider" if decision["conflicto"] else None,
+            "fix": "provider" if decision["conflicto"] else "tag" if grupo_rechazado else None,
             "season_pack_title": season_pack_title,
             "pack_folder": pack_folder,
             "episodes": episodes_out,

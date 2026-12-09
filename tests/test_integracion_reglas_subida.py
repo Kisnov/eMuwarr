@@ -263,6 +263,8 @@ def test_un_pack_que_el_tracker_no_admite_se_bloquea_en_el_plan(db_conn, tmp_pat
     db_conn.commit()
     plan = build_season_pack_plan(temporada, conn=db_conn, tracker="estricto", tag_override=tag)
     assert plan["status"] == "blocked" and motivo in plan["errors"], plan["errors"]
+    # Only a refused group is something the wizard's Tag can fix.
+    assert plan["fix"] == ("tag" if "banned_groups" in cambio else None)
     assert build_season_pack_plan(temporada, conn=db_conn, tracker="nobs", tag_override=tag)["status"] == "valid"
 
 
@@ -279,6 +281,27 @@ def test_la_cola_de_un_pack_cuenta_el_tag_elegido(db_conn, tmp_path, monkeypatch
     assert r["status"] == "blocked" and "grupo RARBG" in r["errors"][0], r
     r = uq.queue_upload_for_item(temporada, tracker="estricto", tag_override="MIOS", conn=db_conn)
     assert not any("grupo" in e for e in r.get("errors") or []), r
+
+
+def test_el_asistente_cuenta_el_tag_elegido_del_pack(db_conn, tmp_path, monkeypatch, client, auth_headers):
+    """The wizard's pack plan and the rules of each tracker in its Resumen go by the Tag chosen for the pack, like the
+    queue: a pack doesn't save it before uploading."""
+    import dataclasses
+    estricto = dataclasses.replace(trackers.NOBS, id="estricto", nombre="Estricto", prefijo_ajustes="estricto",
+                                   banned_groups=("RARBG",))
+    monkeypatch.setitem(trackers.TRACKERS, estricto.id, estricto)
+    temporada = _temporada(db_conn, tmp_path, ["spa", "spa"])
+    db_conn.execute("UPDATE library_items SET release_group = 'RARBG' WHERE item_type = 'episode'")
+    db_conn.commit()
+    plan_url = f"/api/library/season/{temporada}/pack-preview"
+    plan = client.get(plan_url, params={"tracker": "estricto"}, headers=auth_headers).json()
+    assert plan["status"] == "blocked" and plan["fix"] == "tag", plan["errors"]
+    plan = client.get(plan_url, params={"tracker": "estricto", "tag": "MIOS"}, headers=auth_headers).json()
+    assert plan["status"] == "valid" and plan["release_tag"] == "MIOS", plan["errors"]
+    reglas_url = f"/api/library/{temporada}/upload/reglas"
+    assert client.get(reglas_url, params={"tracker": "estricto", "tag": "RARBG"}, headers=auth_headers).json()["permitido"] is False
+    # "" is «Sin Tag»: no group to refuse.
+    assert client.get(reglas_url, params={"tracker": "estricto", "tag": ""}, headers=auth_headers).json()["permitido"] is True
 
 
 def _anime_solo_en_catalan(conn, tmp_path):

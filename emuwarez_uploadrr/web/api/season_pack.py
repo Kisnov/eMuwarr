@@ -56,6 +56,8 @@ def preview_season_pack(
     idiomas: str | None = Query(None),
     # El tracker de cuyas normas de idioma es el plan (emu, nobs…); sin él, eMuwarez.
     tracker: str | None = Query(None),
+    # The Tag chosen in the wizard ("" = «Sin Tag»); without it, the pack's own. It decides the tracker's banned groups.
+    tag: str | None = Query(None),
     current_user: dict = Depends(require_auth),
 ):
     """Can take a while for a big season (real work per episode) — poll
@@ -74,7 +76,7 @@ def preview_season_pack(
         # "" (?provider=) es "Sin proveedor" elegido a mano; sin parámetro, se detecta.
         plan = build_season_pack_plan(season_id, conn=conn,
                                       provider_override=None if provider is None else provider.strip(),
-                                      idiomas_audio=_languages(idiomas),
+                                      idiomas_audio=_languages(idiomas), tag_override=tag,
                                       **({} if tracker == trackers.POR_DEFECTO else {"tracker": tracker}))
     if plan["status"] == "blocked" and plan["errors"] == [t("Temporada no encontrada.")]:
         raise HTTPException(status_code=404, detail=t("Temporada no encontrada."))

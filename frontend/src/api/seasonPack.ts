@@ -12,10 +12,13 @@ export function previewSeasonPack(
   seasonId: number, provider?: string, idiomas?: Record<number, string>,
   // Las normas de idioma de qué tracker (nobs, mnv…); sin él, eMuwarez.
   tracker?: string,
+  // The Tag chosen for the pack ('' = «Sin Tag»); undefined lets the server take the pack's own.
+  tag?: string | null,
 ): Promise<SeasonPackPlanResponse> {
   const qs = new URLSearchParams()
   if (provider !== undefined) qs.set('provider', provider)
   if (tracker) qs.set('tracker', tracker)
+  if (tag != null) qs.set('tag', tag)
   if (idiomas && Object.keys(idiomas).length) qs.set('idiomas', JSON.stringify(idiomas))
   const query = qs.toString()
   return api.get<SeasonPackPlanResponse>(`/library/season/${seasonId}/pack-preview${query ? `?${query}` : ''}`)

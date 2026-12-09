@@ -26,6 +26,7 @@ const ARREGLOS: Record<string, (c: UploadCheck, x: Contexto) => Arreglo | null> 
     : { nombre: t('Pistas'), paso: 1, pestana: 'pistas', campo: `select[aria-label^="${t('Idioma de la {pista}', { pista: '' })}"]` },
   season_pack: (c, x) => c.fix === 'provider'
     ? { nombre: t('Proveedor'), paso: 1, pestana: 'nomenclatura', campo: '[id$="-proveedor"], [id$="-proveedor-pack"]' }
+    : c.fix === 'tag' ? { nombre: 'Tag', paso: 1, pestana: 'nomenclatura', campo: '[id$="-tag"]' }
     : c.fix === 'incomplete' && x.seleccion ? { nombre: t('Contenido'), paso: 0 }
     : null,
   qbittorrent: () => ({ nombre: t('qBittorrent en Configuración'), ajustes: 'qbittorrent' }),

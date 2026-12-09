@@ -158,9 +158,12 @@ export interface ReglasDeTracker {
 // `idiomas`: los elegidos en «Ver pistas» para las pistas de audio sin idioma, por posición.
 export async function fetchReglasTracker(
   itemId: number, tracker: string, idiomas?: Record<number, string>,
+  // The Tag chosen in the wizard ('' = «Sin Tag»): a pack doesn't save it before uploading.
+  tag?: string | null,
 ): Promise<ReglasDeTracker> {
   const qs = new URLSearchParams({ tracker })
   if (idiomas) qs.set('idiomas', JSON.stringify(idiomas))
+  if (tag != null) qs.set('tag', tag)
   return api.get<ReglasDeTracker>(`/library/${itemId}/upload/reglas?${qs}`)
 }
 
@@ -391,7 +394,7 @@ export interface UploadCheck {
   status: 'ok' | 'fail' | 'skip'
   message: string
   // Qué arregla «Ir a …» (arreglos.ts), con un código para no depender del idioma del mensaje.
-  fix?: 'tracks_mode_none' | 'provider' | 'incomplete' | 'api_key'
+  fix?: 'tracks_mode_none' | 'provider' | 'incomplete' | 'api_key' | 'tag'
   // Carpeta de subidas: el enlace que se hizo, sin leerlo del mensaje.
   link?: 'hard' | 'symbolic'
 }
