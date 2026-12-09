@@ -16,10 +16,10 @@ def _sqlite_spellings(group: str) -> set[str]:
 
 
 def excluded_groups(conn: sqlite3.Connection) -> set[str]:
-    """The excluded groups, casefolded; empty with the filter off."""
+    """The excluded groups, lowercased (not casefolded: SQLite keeps ß); empty with the filter off."""
     if not leer_ajuste(conn, "requests_exclude_groups"):
         return set()
-    return {g.strip().casefold() for g in leer_ajuste(conn, "requests_excluded_groups").split(",") if g.strip()}
+    return {g.strip().lower() for g in leer_ajuste(conn, "requests_excluded_groups").split(",") if g.strip()}
 
 
 def _in_groups(column: str, groups: set[str]) -> tuple[str, list]:

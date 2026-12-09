@@ -741,7 +741,7 @@ def clasificar_peticion(
     # A copy from another tracker's group that forbids re-uploading it is not yours to upload.
     excluded = excluded_groups(conn)
     groups = efectiva["release_groups"] if "release_groups" in efectiva else [efectiva.get("release_group")]
-    cls["excluded_groups"] = sorted({g for g in groups if g and g.casefold() in excluded}, key=str.casefold)
+    cls["excluded_groups"] = sorted({g for g in groups if g and g.lower() in excluded}, key=str.casefold)
     if cls["excluded_groups"]:
         if cls["status"] == "Compatible":
             cls["status"] = "Parcial"
