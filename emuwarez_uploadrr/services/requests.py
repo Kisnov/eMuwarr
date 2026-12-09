@@ -718,6 +718,13 @@ def mis_usuarios(conn: sqlite3.Connection) -> dict[str, str]:
     return {**usuarios_de_ajustes(conn), EMU.id: mi_usuario_emu(conn) or ""}
 
 
+def excluded_groups(conn: sqlite3.Connection) -> set[str]:
+    """The release groups whose copies can't be uploaded (Ajustes → Otros), casefolded; empty with the filter off."""
+    if not leer_ajuste(conn, "requests_exclude_groups"):
+        return set()
+    return {g.strip().casefold() for g in leer_ajuste(conn, "requests_excluded_groups").split(",") if g.strip()}
+
+
 def clasificar_peticion(
     conn: sqlite3.Connection, req: dict, item: dict, *, id_match: bool = False, title_match: bool = False,
     base_confidence: float = 0.90, mi_usuario: "dict[str, str] | str | None" = None,
@@ -737,6 +744,14 @@ def clasificar_peticion(
         if motivo:
             cls["status"] = "Parcial"
             cls["reasons"] = [*cls["reasons"], motivo]
+    # A copy from another tracker's group that forbids re-uploading it is not yours to upload.
+    excluded = excluded_groups(conn)
+    groups = efectiva.get("release_groups") or [efectiva.get("release_group")]
+    cls["excluded_groups"] = sorted({g for g in groups if g and g.casefold() in excluded}, key=str.casefold)
+    if cls["excluded_groups"] and cls["status"] == "Compatible":
+        cls["status"] = "Parcial"
+        cls["reasons"] = [*cls["reasons"], t("Copia de un grupo de otro tracker que no permite resubirla: {grupos}",
+                                             grupos=", ".join(cls["excluded_groups"]))]
     return efectiva, cls
 
 
@@ -871,6 +886,22 @@ def volver_a_cruzar_tras_la_biblioteca(conn: sqlite3.Connection) -> None:
         _, compatibles_nuevas = _cruzar_todas(conn)
         _preparar_peticiones(conn)
     _notify_new_compatible_matches(conn, compatibles_nuevas)
+
+
+def rematch_in_background() -> None:
+    """Re-match every request in a thread: after a setting that changes what is compatible."""
+    from ..database import connect, db_path
+
+    def _run() -> None:
+        c = connect(db_path())
+        try:
+            volver_a_cruzar_tras_la_biblioteca(c)
+        except Exception:
+            logger.exception("Re-matching requests after a settings change failed")
+        finally:
+            c.close()
+
+    threading.Thread(target=_run, daemon=True).start()
 
 
 _MAX_AVISOS_SUELTOS = 5

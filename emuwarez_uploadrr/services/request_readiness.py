@@ -108,15 +108,16 @@ _STATUS_RANK: dict[str, int] = {
     "partially_available": 6,
     "spec_mismatch": 7,
     "no_castellano": 8,
-    "no_local_match": 9,
-    "file_missing": 10,
-    "import_error": 11,
-    "claimed": 12,
-    "claimed_unknown": 13,
-    "pending_approval": 14,
-    "filled": 15,
-    "already_exists": 16,
-    "uploaded": 17,
+    "excluded_group": 9,
+    "no_local_match": 10,
+    "file_missing": 11,
+    "import_error": 12,
+    "claimed": 13,
+    "claimed_unknown": 14,
+    "pending_approval": 15,
+    "filled": 16,
+    "already_exists": 17,
+    "uploaded": 18,
 }
 
 # Por qué una petición que no está abierta para ti no es «lista para subir». La reclamada por ti no está aquí:
@@ -227,6 +228,12 @@ def _evaluate_readiness(
         blockers.append(t("archivo no encontrado en disco"))
         return {"status": "file_missing", "action": "verify_file", "blockers": blockers, "reasons": reasons}
 
+    # Another tracker's release that it forbids re-uploading (see requests.clasificar_peticion).
+    if cls and cls.get("excluded_groups"):
+        blockers.append(t("copia de un grupo de otro tracker que no permite resubirla: {grupos}",
+                          grupos=", ".join(cls["excluded_groups"])))
+        return {"status": "excluded_group", "action": "review_arr", "blockers": blockers, "reasons": reasons}
+
     # La copia tiene que cumplir lo pedido (igual o mejor): una de 1080p WEB-DL no atiende un 2160p Remux.
     if cls and (cls["resolution_match"] is False or cls["source_match"] is False):
         faltan = [n for n, ok in ((t("resolución"), cls["resolution_match"]), (t("fuente"), cls["source_match"])) if ok is False]
@@ -321,7 +328,7 @@ def _biblioteca(conn: sqlite3.Connection) -> list[dict]:
                resolution, source, nomenclature_status, prepared_path,
                file_exists, arr_queue_status, arr_history_status,
                arr_history_event_type, arr_history_error, season_number,
-               emu_in_catalog, emu_aportes, has_spanish_ok
+               emu_in_catalog, emu_aportes, has_spanish_ok, release_group
         FROM library_items
         WHERE item_type != 'episode'
         ORDER BY updated_at DESC

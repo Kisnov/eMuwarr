@@ -135,6 +135,8 @@ class SettingsResponse(BaseModel):
     # El logo del contenido en la descripción. Se sube por defecto.
     emu_add_logo: bool = True
     upload_sin_grupo: bool = False
+    requests_exclude_groups: bool = True
+    requests_excluded_groups: str = AJUSTES["requests_excluded_groups"].defecto
     # Capturas de todos los capítulos de un pack. Por defecto, solo del primero.
     emu_per_episode_screens: bool = False
     # La descripción propia con la que empieza el Resumen de cada subida.
@@ -206,6 +208,8 @@ class SettingsUpdateRequest(BaseModel):
     source_engine_enabled: Optional[bool] = None
     emu_add_logo: Optional[bool] = None
     upload_sin_grupo: Optional[bool] = None
+    requests_exclude_groups: Optional[bool] = None
+    requests_excluded_groups: Optional[str] = Field(None, max_length=1000)
     emu_per_episode_screens: Optional[bool] = None
     descripcion_plantilla: Optional[str] = Field(None, max_length=30000)
     remux_track_mode: Optional[str] = None
@@ -447,6 +451,7 @@ def update_settings(
         )
 
     with _get_conn() as conn:
+        groups_before = (leer_ajuste(conn, "requests_exclude_groups"), leer_ajuste(conn, "requests_excluded_groups"))
         # Live-validate any new TMDb/eMuwarez key BEFORE writing anything else —
         # an invalid key must abort the whole save, not just that field.
         key_errors: list[str] = []
@@ -534,6 +539,9 @@ def update_settings(
                         json.dumps(_clean_path_mappings(body.path_mappings), ensure_ascii=False))
 
         conn.commit()
+        if (leer_ajuste(conn, "requests_exclude_groups"), leer_ajuste(conn, "requests_excluded_groups")) != groups_before:
+            from ...services.requests import rematch_in_background
+            rematch_in_background()
         # After the commit: a failed save keeps the old language.
         if body.ui_language is not None:
             set_language(body.ui_language)

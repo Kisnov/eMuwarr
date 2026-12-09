@@ -10,7 +10,7 @@ import { CabeceraTarjeta } from '../CabeceraTarjeta'
 import type { ConfigForm } from './useConfigForm'
 
 export function OtrosCard({ form }: { form: ConfigForm }) {
-  const { modoDePistas, setModoDePistas, sinCopiasReflink, setSinCopiasReflink, sincronizarAlVolver, setSincronizarAlVolver, sourceEngine, setSourceEngine, addLogo, setAddLogo, capturasPorCapitulo, setCapturasPorCapitulo, plantillaDescripcion, setPlantillaDescripcion, uploadMaxConcurrent, setUploadMaxConcurrent, ignoreSpecials, setIgnoreSpecials, recentLimit, setRecentLimit, uiLanguage, setUiLanguage } = form
+  const { modoDePistas, setModoDePistas, sinCopiasReflink, setSinCopiasReflink, sincronizarAlVolver, setSincronizarAlVolver, sourceEngine, setSourceEngine, addLogo, setAddLogo, capturasPorCapitulo, setCapturasPorCapitulo, plantillaDescripcion, setPlantillaDescripcion, uploadMaxConcurrent, setUploadMaxConcurrent, ignoreSpecials, setIgnoreSpecials, excludeGroups, setExcludeGroups, excludedGroups, setExcludedGroups, recentLimit, setRecentLimit, uiLanguage, setUiLanguage } = form
   // Tamaño de interfaz. Arranca de lo que ya está aplicado (utils/uiScale lo
   // puso al cargar la página desde localStorage), no de un valor por defecto:
   // si no, el desplegable diría 100% mientras la interfaz está al 130%.
@@ -44,7 +44,7 @@ export function OtrosCard({ form }: { form: ConfigForm }) {
           </svg>
         )}
         titulo={t('Otros')}
-        descripcion={t('Cómo se preparan las subidas, qué cuenta la biblioteca y el tamaño de esta interfaz.')}
+        descripcion={t('Cómo se preparan las subidas, qué peticiones cuentan como listas, qué cuenta la biblioteca y el tamaño de esta interfaz.')}
       />
       <section className="aj-grupo" aria-labelledby="aj-otros-subida">
         <h3 className="aj-grupo__titulo" id="aj-otros-subida">{t('Subida')}</h3>
@@ -138,6 +138,19 @@ export function OtrosCard({ form }: { form: ConfigForm }) {
               </div>
             </div>
           </Modal>
+        )}
+      </section>
+
+      <section className="aj-grupo" aria-labelledby="aj-otros-peticiones">
+        <h3 className="aj-grupo__titulo" id="aj-otros-peticiones">{t('Peticiones')}</h3>
+        <Interruptor etiqueta={t('Excluir grupos de otros trackers')} info={<InfoIcon text={t('Una copia de uno de estos grupos de release no cuenta como lista para subir: son grupos de otros trackers privados que no permiten resubir su contenido. La petición pasa a Parcial con el motivo y sale de «Listo para subir» del Panel. No distingue mayúsculas.')} />} marcado={excludeGroups} onCambio={setExcludeGroups} />
+        {excludeGroups && (
+          <Campo etiqueta={t('Grupos excluidos')} info={<InfoIcon text={t('Separados por comas. Si dejas la lista vacía vuelve a la de fábrica; para no excluir ninguno, desactiva el interruptor.')} />}>
+            {c => (
+              <input {...c} className="form-input" value={excludedGroups} spellCheck={false}
+                     onChange={e => setExcludedGroups(e.target.value)} />
+            )}
+          </Campo>
         )}
       </section>
 

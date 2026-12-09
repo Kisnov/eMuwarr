@@ -93,6 +93,10 @@ _REGISTRO: tuple[Ajuste, ...] = (
     # Subida
     Ajuste("default_release_tag", "default_release_tag", STR, "EMUWAREZ"),
     Ajuste("upload_sin_grupo", "upload.sin_grupo", BOOL, False),
+    # Requests: a copy from one of these release groups is never "ready to upload" (other trackers' groups that forbid
+    # re-uploading their releases). Comma-separated, case-insensitive.
+    Ajuste("requests_exclude_groups", "requests.exclude_groups", BOOL, True),
+    Ajuste("requests_excluded_groups", "requests.excluded_groups", STR, "HDZ, TLD, TMD, HDTEAM, GSA"),
     Ajuste("tmdb_watch_region", "tmdb_watch_region", STR, "ES"),
     Ajuste("tmdb_localize_series_titles", "tmdb.localize_series_titles", BOOL, True),
     Ajuste("emu_username", "emu.username", STR),
