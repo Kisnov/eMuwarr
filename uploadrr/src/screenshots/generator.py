@@ -3,6 +3,7 @@ import glob
 import os
 import random
 import re
+import shutil
 import sys
 from pathlib import Path
 from typing import Dict, Tuple
@@ -16,13 +17,9 @@ from src.mediainfo import MediaInfoHandler
 from src.progress import ProgressManager
 from src.utils.console import log
 
-try:
-    import oxipng
-
-    OXIPNG_AVAILABLE = True
-except ImportError:
-    OXIPNG_AVAILABLE = False
-    log.warning("pyoxipng not available. PNG optimization will use ffmpeg only.")
+OXIPNG = shutil.which("oxipng")
+if not OXIPNG:
+    log.warning("oxipng not found in PATH. PNG optimization will use ffmpeg only.")
 
 
 class ScreenshotGenerator:
@@ -35,8 +32,8 @@ class ScreenshotGenerator:
         self.cache = {}  # Simple in-memory cache: {uuid: List[Dict]}
 
         self.screens = self.config.get("SCREENS", {})
-        self.use_oxipng = self.screens.get("use_oxipng", False) and OXIPNG_AVAILABLE
-        self.pyoxipng_level = self.screens.get("oxipng_level", 4)  # Default level 4
+        self.use_oxipng = bool(self.screens.get("use_oxipng", False) and OXIPNG)
+        self.oxipng_level = self.screens.get("oxipng_level", 4)  # Default level 4
         self.ffdebug = False
         # Como mucho dos ffmpeg a la vez: con un 4K, todas las capturas en paralelo ahogan la CPU y la RAM del NAS.
         self._ffmpeg = asyncio.Semaphore(2)
@@ -78,11 +75,13 @@ class ScreenshotGenerator:
             pm.update("Screenshot generation complete")
 
         # -- OPTIMIZATION with oxipng -- #
-        if self.use_oxipng and OXIPNG_AVAILABLE:
+        if self.use_oxipng:
             if pm:
                 pm.update("Optimizing with oxipng")
-            optimize_tasks = [self._optimize_image((tmp_dir / img["local_file"])) for img in result["main"]]
-            await asyncio.gather(*optimize_tasks)
+            images = result["main"] + [img for imgs in result["episodes"].values() for img in imgs]
+            # One at a time: oxipng already uses every core for one image.
+            for local_file in dict.fromkeys(img["local_file"] for img in images):
+                await self._optimize_image(tmp_dir / local_file)
             if pm:
                 pm.update("Optimization Complete")
 
@@ -674,12 +673,37 @@ class ScreenshotGenerator:
             raise RuntimeError(f"ffprobe error: {str(e)}") from e
 
     async def _optimize_image(self, image_path: str):
-        """Run oxipng to losslessly optimize the PNG."""
+        """Run oxipng to losslessly optimize the PNG, replacing it only once oxipng has finished."""
+        optimized = f"{image_path}.oxipng"
         try:
-            oxipng.optimize(image_path, level=self.pyoxipng_level)
-            log.debug(f"Optimized {image_path} with pyoxipng level {self.pyoxipng_level}")
+            process = await asyncio.create_subprocess_exec(
+                OXIPNG,
+                "-o",
+                str(self.oxipng_level),
+                "--out",
+                optimized,
+                "--",
+                str(image_path),
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            try:
+                _, stderr = await asyncio.wait_for(process.communicate(), timeout=300)
+            except asyncio.TimeoutError:
+                raise RuntimeError("timed out") from None
+            finally:
+                if process.returncode is None:
+                    process.kill()
+                    await process.wait()
+            if process.returncode != 0:
+                raise RuntimeError(stderr.decode("utf-8", errors="ignore").strip() or f"exit {process.returncode}")
+            os.replace(optimized, image_path)
+            log.debug(f"Optimized {image_path} with oxipng level {self.oxipng_level}")
         except Exception as e:
-            log.warning(f"Failed to optimize {image_path} with pyoxipng: {e}")
+            log.warning(f"Failed to optimize {image_path} with oxipng: {e}")
+        finally:
+            if os.path.exists(optimized):
+                os.remove(optimized)
 
     @staticmethod
     def kill_orphaned_ffmpeg() -> None:
