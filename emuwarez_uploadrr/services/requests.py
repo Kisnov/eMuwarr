@@ -883,26 +883,30 @@ def volver_a_cruzar_tras_la_biblioteca(conn: sqlite3.Connection) -> None:
     _notify_new_compatible_matches(conn, compatibles_nuevas)
 
 
-def rematch_in_background() -> None:
+def rematch_in_background(done_key: Optional[str] = None) -> threading.Thread:
     """Re-match every request in a thread: after a setting that changes what is compatible. Without notifying:
-    nothing new arrived."""
+    nothing new arrived. `done_key`: an app_state key set only once the re-match has finished."""
     from ..database import connect, db_path
 
     def _run() -> None:
         c = connect(db_path())
         try:
-            if not c.execute("SELECT 1 FROM request_items LIMIT 1").fetchone():
-                return
-            with _CRUZANDO:
-                _cruzar_todas(c)
-                _preparar_peticiones(c)
-            publish(EVENT_SYNC_FINISHED, {"que": "peticiones"})
+            if c.execute("SELECT 1 FROM request_items LIMIT 1").fetchone():
+                with _CRUZANDO:
+                    _cruzar_todas(c)
+                    _preparar_peticiones(c)
+                publish(EVENT_SYNC_FINISHED, {"que": "peticiones"})
+            if done_key:
+                set_state(c, done_key, "1")
+                c.commit()
         except Exception:
             logger.exception("Re-matching requests after a settings change failed")
         finally:
             c.close()
 
-    threading.Thread(target=_run, daemon=True).start()
+    hilo = threading.Thread(target=_run, daemon=True)
+    hilo.start()
+    return hilo
 
 
 _MAX_AVISOS_SUELTOS = 5

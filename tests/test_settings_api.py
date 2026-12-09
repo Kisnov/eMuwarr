@@ -467,7 +467,7 @@ def test_la_url_publica_de_qbit_viaja_en_la_copia_de_configuracion(client, auth_
 
 def test_changing_the_excluded_groups_rematches_requests(client, auth_headers, monkeypatch):
     calls = []
-    monkeypatch.setattr("emuwarez_uploadrr.services.requests.rematch_in_background", lambda: calls.append(1))
+    monkeypatch.setattr("emuwarez_uploadrr.services.requests.rematch_in_background", lambda **_: calls.append(1))
     defaults = client.get("/api/settings", headers=auth_headers).json()
     assert (defaults["requests_exclude_groups"], defaults["requests_excluded_groups"]) == (
         True, "HDZ, TLD, TMD, HDTEAM, GSA")

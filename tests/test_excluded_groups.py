@@ -76,11 +76,51 @@ def test_the_panel_never_recommends_copies_from_excluded_groups(library):
     assert (summary["unique_movies"], summary["unique_seasons"]) == (2, 0)
 
 
-def test_requests_are_re_matched_once_on_the_first_boot_with_the_filter(isolated_db, monkeypatch):
+def _stale_compatible_request(conn):
+    """A request matched Compatible to a TLD copy before the filter existed."""
+    _put(conn, "Dune", group="TLD")
+    conn.execute("UPDATE library_items SET tmdb_id = 'd1', nomenclature_status = 'Correcta', "
+                 "prepared_path = '/data/prepared/dune.mkv' WHERE title = 'Dune'")
+    conn.execute("INSERT INTO request_items (emu_id, title, category, emu_status, tmdb_id, updated_at) "
+                 "VALUES ('emu-1', 'Dune', 'Pelicula', 'unfilled', 'd1', CURRENT_TIMESTAMP)")
+    escribir_ajuste(conn, "requests_exclude_groups", False)
+    conn.commit()
+    from emuwarez_uploadrr.services.requests import match_all_requests
+    match_all_requests(conn)
+    escribir_ajuste(conn, "requests_exclude_groups", True)
+    conn.commit()
+
+
+def _match_status(conn):
+    return conn.execute("SELECT status FROM request_matches").fetchone()["status"]
+
+
+def test_the_first_boot_re_matches_requests_saved_before_the_filter(conn, monkeypatch, isolated_db):
+    from emuwarez_uploadrr.database import get_state
     from emuwarez_uploadrr.web import app
-    calls = []
     monkeypatch.setenv("CONFIG_DIR", str(isolated_db))
-    monkeypatch.setattr("emuwarez_uploadrr.services.requests.rematch_in_background", lambda: calls.append(1))
-    app._rematch_for_excluded_groups()
-    app._rematch_for_excluded_groups()
-    assert calls == [1]
+    _stale_compatible_request(conn)
+    assert _match_status(conn) == "Compatible"
+    app._rematch_for_excluded_groups().join()
+    assert _match_status(conn) == "Parcial"
+    assert get_state(conn, "excluded_groups_rematched") == "1"
+    assert app._rematch_for_excluded_groups() is None
+
+
+def test_a_failed_boot_re_match_is_retried_on_the_next_boot(conn, monkeypatch, isolated_db):
+    from emuwarez_uploadrr.database import get_state
+    from emuwarez_uploadrr.services import requests
+    from emuwarez_uploadrr.web import app
+    monkeypatch.setenv("CONFIG_DIR", str(isolated_db))
+    _stale_compatible_request(conn)
+
+    def fail(_conn):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(requests, "_cruzar_todas", fail)
+    app._rematch_for_excluded_groups().join()
+    assert get_state(conn, "excluded_groups_rematched") is None
+    monkeypatch.undo()
+    monkeypatch.setenv("CONFIG_DIR", str(isolated_db))
+    app._rematch_for_excluded_groups().join()
+    assert _match_status(conn) == "Parcial"
