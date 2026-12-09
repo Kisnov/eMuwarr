@@ -488,6 +488,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
     setFilterType(NINGUNO); setFilterStatus(NINGUNO); setFilterInstanceId(NINGUNO); setFilterRequest(NINGUNO)
     setSearchProvider(NINGUNO); setSearchQuality(NINGUNO); setSearchSource(NINGUNO); setSearchGroup(NINGUNO)
     setFilterEmu(NINGUNO); setFilterAporte(''); setFilterSpanish(NINGUNO); setPorIdentificar(false)
+    setVistaBase(null)
     setOffset(0)
   }
 
