@@ -96,11 +96,43 @@ def test_las_cabeceras_de_la_respuesta_cuentan_lo_que_gastan_otras_apps(monkeypa
 @con_fcntl
 def test_una_subida_espera_acotado_y_luego_pide(monkeypatch, tmp_path):
     monkeypatch.setenv("LIMITADOR_DIR", str(tmp_path))
-    limitador.penalizar(tmp_path, "EMU", "k", 60)
+    for _ in range(limitador.DEFAULT_CAPACITY):  # a full window, no pause
+        limitador.reservar(tmp_path, "EMU", "k")
     avisos = []
     esperado = run(limitador.esperar("EMU", "k", espera_maxima=0.3, avisar=avisos.append))
     assert 0.3 <= esperado < 2
     assert "espera de 60 s" in avisos[0] and "se pide igualmente" in avisos[1]
+
+
+@con_fcntl
+def test_una_pausa_del_tracker_se_espera_entera_aunque_pase_la_espera_maxima(monkeypatch, tmp_path):
+    monkeypatch.setenv("LIMITADOR_DIR", str(tmp_path))
+    limitador.penalizar(tmp_path, "EMU", "k", 0.6)
+    avisos = []
+    esperado = run(limitador.esperar("EMU", "k", espera_maxima=0.1, avisar=avisos.append))
+    assert 0.5 <= esperado < 2 and not any("se pide igualmente" in aviso for aviso in avisos)
+
+
+def test_sin_fichero_tambien_vale_el_limite_que_dice_el_tracker(monkeypatch):
+    monkeypatch.setattr(limitador, "_locales", {})
+    reloj = lambda: 1000.0  # noqa: E731
+    limitador.sincronizar_local("NOBS", "k", 6, 6, reloj=reloj)
+    concedidas = [limitador.reservar_local("NOBS", "k", reloj=reloj) for _ in range(6)]
+    assert concedidas.count(0.0) == 4  # 6 minus the margin of 2, below the 10 a process gets alone
+
+
+@con_fcntl
+def test_lo_contado_en_memoria_pasa_al_fichero_cuando_vuelve_a_servir(monkeypatch, tmp_path):
+    monkeypatch.setattr(limitador, "_locales", {})
+    reloj = lambda: 1000.0  # noqa: E731
+    limitador.reservar_local("EMU", "k", reloj=reloj)
+    limitador.reservar_local("EMU", "k", reloj=reloj)
+    limitador.penalizar_local("EMU", "k", 30, reloj=reloj)
+    limitador.sincronizar_local("EMU", "k", 20, 18, reloj=reloj)
+    assert limitador.reservar(tmp_path, "EMU", "k", reloj=lambda: 1001.0) == pytest.approx(29.0)
+    datos = json.loads(next(tmp_path.glob("EMU-*.json")).read_text())
+    assert datos == {"marcas": [1000.0, 1000.0], "penalizado_hasta": 1030.0, "limite_servidor": 20}
+    assert limitador._locales == {}  # merged once
 
 
 @con_fcntl

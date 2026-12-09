@@ -18,8 +18,10 @@ de cada (tracker, huella de la key) vive en `<dir>/<TRACKER>-<huella16>.json`, q
   only lower the capacity (to that limit minus MARGEN).
 - A pause the tracker asked for (a 429) is always waited out: `esperar` only gives up after the longest possible
   pause plus a window.
-- Without a usable file (no `fcntl`, no directory, a lock held too long) each process counts alone, with at most
-  CAPACIDAD_SIN_FICHERO a minute.
+- Without a usable file (no `fcntl`, a directory that can't be created, a lock held too long) each process counts
+  alone in memory (`reservar_local`), with at most CAPACIDAD_SIN_FICHERO a minute and the tracker's limit if a
+  response said it. What it counted there goes into the file the next time the file works. With no directory in the
+  environment at all (Uploadrr run by hand, its tests) nothing is limited: eMuwarr always sets one.
 
 Este fichero existe dos veces, idéntico: emuwarez_uploadrr/integrations/limitador_compartido.py (la app) y
 uploadrr/src/utils/limitador.py (Uploadrr, que no importa la app). Solo stdlib y Python 3.9.
@@ -31,6 +33,7 @@ import contextlib
 import hashlib
 import json
 import os
+import threading
 import time
 from pathlib import Path
 from typing import Callable, Iterator, List, Optional, Sequence, Tuple
@@ -56,6 +59,8 @@ PENALIZACION_MAXIMA = 600.0  # un Retry-After mayor, o una pausa más lejana en 
 ESPERA_MAXIMA_SUBIDA = PENALIZACION_MAXIMA + VENTANA
 CAPACIDAD_SIN_FICHERO = 10  # per process, when the shared file can't be used
 _LIMITE_SERVIDOR_MAXIMO = 10000  # a larger X-RateLimit-Limit is not believed
+_MARCAS_MAXIMAS = 1000  # marks `sincronizar` may add up to: far above any capacity, and the file stays ~20 KB
+_LECTURA = 1 << 18  # bytes read from the file: room for every mark it can hold
 _ESPERA_CERROJO = 2.0
 _FUTURO = 1.0  # una marca más adelantada que esto es de un reloj que ha saltado
 _AVISO_ESPERA = 10.0
@@ -197,7 +202,7 @@ def _cerrojo(directorio: Path, tracker: str, clave: Optional[str]) -> Iterator[i
 
 
 def _leer_fd(fd: int, ahora: float, ventana: float) -> Tuple[List[float], float, Optional[int]]:
-    return _leer_estado(os.pread(fd, 1 << 16, 0), ahora, ventana)
+    return _leer_estado(os.pread(fd, _LECTURA, 0), ahora, ventana)
 
 
 def _escribir_fd(fd: int, marcas: Sequence[float], penalizado_hasta: float,
@@ -214,16 +219,25 @@ def reservar(directorio: Path, tracker: str, clave: Optional[str], prioridad: st
              capacidad: Optional[int] = None, reserva: int = RESERVA, ventana: float = VENTANA,
              reloj: Callable[[], float] = time.time) -> float:
     """Apunta una petición si cabe y devuelve 0; si no, devuelve lo que falta sin apuntar nada. Lanza NoDisponible."""
+    return _reservar(directorio, tracker, clave, prioridad, capacidad=capacidad, reserva=reserva, ventana=ventana,
+                     reloj=reloj)[0]
+
+
+def _reservar(directorio: Path, tracker: str, clave: Optional[str], prioridad: str = "subida", *,
+              capacidad: Optional[int] = None, reserva: int = RESERVA, ventana: float = VENTANA,
+              reloj: Callable[[], float] = time.time) -> Tuple[float, bool]:
+    """`reservar`, plus whether the wait is a pause the tracker asked for (a 429)."""
     capacidad = capacity(tracker) if capacidad is None else capacidad
     with _cerrojo(directorio, tracker, clave) as fd:
         ahora = reloj()
-        marcas, penalizado_hasta, limite_servidor = _leer_fd(fd, ahora, ventana)
+        marcas, penalizado_hasta, limite_servidor = _fundir_locales(tracker, clave, *_leer_fd(fd, ahora, ventana),
+                                                                    ahora, ventana)
         tope = limite(prioridad, capacidad_efectiva(capacidad, limite_servidor), reserva)
         falta = espera(marcas, penalizado_hasta, ahora, tope, ventana)
         if falta <= 0:
             marcas.append(ahora)
         _escribir_fd(fd, marcas, penalizado_hasta, limite_servidor)
-    return max(falta, 0.0)
+    return max(falta, 0.0), penalizado_hasta > ahora
 
 
 def penalizar(directorio: Path, tracker: str, clave: Optional[str], segundos: float = ESPERA_429, *,
@@ -232,7 +246,8 @@ def penalizar(directorio: Path, tracker: str, clave: Optional[str], segundos: fl
     Lanza NoDisponible."""
     with _cerrojo(directorio, tracker, clave) as fd:
         ahora = reloj()
-        marcas, penalizado_hasta, limite_servidor = _leer_fd(fd, ahora, ventana)
+        marcas, penalizado_hasta, limite_servidor = _fundir_locales(tracker, clave, *_leer_fd(fd, ahora, ventana),
+                                                                    ahora, ventana)
         penalizado_hasta = max(penalizado_hasta, ahora + min(max(segundos, 0.0), PENALIZACION_MAXIMA))
         _escribir_fd(fd, marcas, penalizado_hasta, limite_servidor)
     return penalizado_hasta
@@ -245,7 +260,7 @@ def sincronizar(directorio: Path, tracker: str, clave: Optional[str], limite_ser
     Returns how many marks were added. Lanza NoDisponible."""
     with _cerrojo(directorio, tracker, clave) as fd:
         ahora = reloj()
-        marcas, penalizado_hasta, _ = _leer_fd(fd, ahora, ventana)
+        marcas, penalizado_hasta, _ = _fundir_locales(tracker, clave, *_leer_fd(fd, ahora, ventana), ahora, ventana)
         faltan = _anadir_ajenas(marcas, limite_servidor, restantes, ahora)
         _escribir_fd(fd, marcas, penalizado_hasta, limite_servidor)
     return faltan
@@ -253,7 +268,7 @@ def sincronizar(directorio: Path, tracker: str, clave: Optional[str], limite_ser
 
 def _anadir_ajenas(marcas: List[float], limite_servidor: int, restantes: int, ahora: float) -> int:
     """Add to `marcas` (sorted, in place) the requests the tracker counts and they don't."""
-    usadas = max(0, min(limite_servidor, limite_servidor - restantes))
+    usadas = max(0, min(limite_servidor, limite_servidor - restantes, _MARCAS_MAXIMAS))
     faltan = usadas - len(marcas)
     if faltan > 0:
         marcas.extend([ahora] * faltan)
@@ -264,37 +279,71 @@ def _anadir_ajenas(marcas: List[float], limite_servidor: int, restantes: int, ah
 # -- without the shared file: each process counts alone ------------------------------------------------------
 
 _locales: dict = {}
+_cerrojo_locales = threading.Lock()  # the app calls these from several threads
 
 
-def _estado_local(tracker: str, clave: Optional[str], ahora: float) -> dict:
-    estado = _locales.setdefault((tracker, huella(clave)), {"marcas": [], "penalizado_hasta": 0.0})
-    estado["marcas"] = sorted(t for t in estado["marcas"] if ahora - VENTANA < t <= ahora + _FUTURO)
+def _estado_local(tracker: str, clave: Optional[str], ahora: float, ventana: float) -> dict:
+    estado = _locales.setdefault((tracker, huella(clave)),
+                                 {"marcas": [], "penalizado_hasta": 0.0, "limite_servidor": None})
+    estado["marcas"] = sorted(t for t in estado["marcas"] if ahora - ventana < t <= ahora + _FUTURO)
     return estado
 
 
+def _fundir_locales(tracker: str, clave: Optional[str], marcas: List[float], penalizado_hasta: float,
+                    limite_servidor: Optional[int], ahora: float,
+                    ventana: float) -> Tuple[List[float], float, Optional[int]]:
+    """The file works again: add what this process counted in memory meanwhile (once; the memory is emptied)."""
+    with _cerrojo_locales:
+        estado = _locales.pop((tracker, huella(clave)), None)
+    if estado is None:
+        return marcas, penalizado_hasta, limite_servidor
+    propias = [t for t in estado["marcas"] if ahora - ventana < t <= ahora + _FUTURO]
+    if estado["penalizado_hasta"] <= ahora + PENALIZACION_MAXIMA:
+        penalizado_hasta = max(penalizado_hasta, estado["penalizado_hasta"])
+    if limite_servidor is None:
+        limite_servidor = estado["limite_servidor"]
+    return sorted(marcas + propias), penalizado_hasta, limite_servidor
+
+
 def reservar_local(tracker: str, clave: Optional[str], prioridad: str = "subida", *,
+                   capacidad: Optional[int] = None, reserva: int = RESERVA, ventana: float = VENTANA,
                    reloj: Callable[[], float] = time.time) -> float:
-    """Like `reservar`, in this process's memory and with at most CAPACIDAD_SIN_FICHERO a minute."""
-    ahora = reloj()
-    estado = _estado_local(tracker, clave, ahora)
-    tope = limite(prioridad, min(capacity(tracker), CAPACIDAD_SIN_FICHERO))
-    falta = espera(estado["marcas"], estado["penalizado_hasta"], ahora, tope)
-    if falta <= 0:
-        estado["marcas"].append(ahora)
-    return max(falta, 0.0)
+    """Like `reservar`, in this process's memory and with at most CAPACIDAD_SIN_FICHERO a minute (or `capacidad`)."""
+    return _reservar_local(tracker, clave, prioridad, capacidad=capacidad, reserva=reserva, ventana=ventana,
+                           reloj=reloj)[0]
 
 
-def penalizar_local(tracker: str, clave: Optional[str], segundos: float = ESPERA_429, *,
-                    reloj: Callable[[], float] = time.time) -> None:
-    ahora = reloj()
-    estado = _estado_local(tracker, clave, ahora)
-    estado["penalizado_hasta"] = max(estado["penalizado_hasta"], ahora + min(max(segundos, 0.0), PENALIZACION_MAXIMA))
+def _reservar_local(tracker: str, clave: Optional[str], prioridad: str = "subida", *,
+                    capacidad: Optional[int] = None, reserva: int = RESERVA, ventana: float = VENTANA,
+                    reloj: Callable[[], float] = time.time) -> Tuple[float, bool]:
+    capacidad = min(capacity(tracker), CAPACIDAD_SIN_FICHERO) if capacidad is None else capacidad
+    with _cerrojo_locales:
+        ahora = reloj()
+        estado = _estado_local(tracker, clave, ahora, ventana)
+        tope = limite(prioridad, capacidad_efectiva(capacidad, estado["limite_servidor"]), reserva)
+        falta = espera(estado["marcas"], estado["penalizado_hasta"], ahora, tope, ventana)
+        if falta <= 0:
+            estado["marcas"].append(ahora)
+        return max(falta, 0.0), estado["penalizado_hasta"] > ahora
+
+
+def penalizar_local(tracker: str, clave: Optional[str], segundos: float = ESPERA_429, *, ventana: float = VENTANA,
+                    reloj: Callable[[], float] = time.time) -> float:
+    with _cerrojo_locales:
+        ahora = reloj()
+        estado = _estado_local(tracker, clave, ahora, ventana)
+        estado["penalizado_hasta"] = max(estado["penalizado_hasta"],
+                                         ahora + min(max(segundos, 0.0), PENALIZACION_MAXIMA))
+        return estado["penalizado_hasta"]
 
 
 def sincronizar_local(tracker: str, clave: Optional[str], limite_servidor: int, restantes: int, *,
-                      reloj: Callable[[], float] = time.time) -> int:
-    ahora = reloj()
-    return _anadir_ajenas(_estado_local(tracker, clave, ahora)["marcas"], limite_servidor, restantes, ahora)
+                      ventana: float = VENTANA, reloj: Callable[[], float] = time.time) -> int:
+    with _cerrojo_locales:
+        ahora = reloj()
+        estado = _estado_local(tracker, clave, ahora, ventana)
+        estado["limite_servidor"] = limite_servidor
+        return _anadir_ajenas(estado["marcas"], limite_servidor, restantes, ahora)
 
 
 def _avisar_una_vez(avisar: Callable[[str], object], exc: Exception) -> None:
@@ -308,7 +357,9 @@ def _avisar_una_vez(avisar: Callable[[str], object], exc: Exception) -> None:
 async def esperar(tracker: str, clave: Optional[str], prioridad: str = "subida", *,
                   espera_maxima: Optional[float] = None, avisar: Callable[[str], object] = print) -> float:
     """Espera con asyncio.sleep a que haya hueco y apunta la petición; devuelve lo esperado. Sin directorio en el
-    entorno no hace nada; si el fichero no sirve, avisa una vez por proceso y cuenta en memoria (reservar_local)."""
+    entorno no hace nada; si el fichero no sirve, avisa una vez por proceso y cuenta en memoria (reservar_local).
+    Past `espera_maxima` the request goes anyway, but never during a pause the tracker asked for: nobody sends while
+    it lasts, so nothing can make it longer than PENALIZACION_MAXIMA."""
     directorio = directorio_por_entorno()
     if directorio is None:
         return 0.0
@@ -317,20 +368,20 @@ async def esperar(tracker: str, clave: Optional[str], prioridad: str = "subida",
     avisado = False
     while True:
         try:
-            falta = reservar(directorio, tracker, clave, prioridad)
+            falta, en_pausa = _reservar(directorio, tracker, clave, prioridad)
         except NoDisponible as exc:
             _avisar_una_vez(avisar, exc)
-            falta = reservar_local(tracker, clave, prioridad)
+            falta, en_pausa = _reservar_local(tracker, clave, prioridad)
         esperado = time.monotonic() - inicio
         if falta <= 0:
             return esperado
-        if esperado >= espera_maxima:
+        if esperado >= espera_maxima and not en_pausa:
             avisar(f"{tracker}: {esperado:.0f} s esperando al límite de peticiones; se pide igualmente")
             return esperado
         if not avisado and falta >= _AVISO_ESPERA:
             avisado = True
             avisar(f"{tracker}: límite de peticiones por minuto de la API; espera de {falta:.0f} s")
-        await asyncio.sleep(min(falta, _TRAMO, espera_maxima - esperado))
+        await asyncio.sleep(min(falta, _TRAMO) if en_pausa else min(falta, _TRAMO, espera_maxima - esperado))
 
 
 def apuntar_429(tracker: str, clave: Optional[str], retry_after: Optional[str] = None, *,

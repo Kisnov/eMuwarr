@@ -384,6 +384,38 @@ def test_un_limite_del_tracker_mas_bajo_baja_la_capacidad_y_uno_mas_alto_no_la_s
     lc.sincronizar(directorio, "MNV", CLAVE, 100, 100, reloj=reloj)
     concedidas = [lc.reservar(directorio, "MNV", CLAVE, reloj=reloj) for _ in range(30)]
     assert concedidas.count(0.0) == lc.DEFAULT_CAPACITY
+    # The same tracker reporting a higher limit later: its capacity goes back up to its own, not beyond.
+    later = lambda: 2000.0  # noqa: E731
+    lc.sincronizar(directorio, "NOBS", CLAVE, 100, 100, reloj=later)
+    concedidas = [lc.reservar(directorio, "NOBS", CLAVE, reloj=later) for _ in range(30)]
+    assert concedidas.count(0.0) == lc.DEFAULT_CAPACITY
+
+
+@con_fcntl
+def test_un_limite_enorme_no_llena_el_fichero_mas_de_lo_que_se_lee(directorio):
+    reloj = lambda: 1000.0  # noqa: E731
+    assert lc.sincronizar(directorio, "EMU", CLAVE, 10000, 0, reloj=reloj) == lc._MARCAS_MAXIMAS
+    contenido = lc.ruta(directorio, "EMU", CLAVE).read_bytes()
+    assert len(contenido) < lc._LECTURA
+    assert len(lc.leer(contenido, 1000.0)[0]) == lc._MARCAS_MAXIMAS
+
+
+@con_fcntl
+def test_la_app_sin_fichero_respeta_el_limite_del_tracker_y_lo_pasa_al_fichero_despues(directorio, monkeypatch):
+    reloj = lambda: 1000.0  # noqa: E731
+    lim = Limitador(directorio=lambda: directorio, reloj=reloj, espera_maxima_interactiva=1)
+    with monkeypatch.context() as sin_fcntl:
+        sin_fcntl.setattr(lc, "fcntl", None)
+        lim.sincronizar(CLAVE, {"X-RateLimit-Limit": "6", "X-RateLimit-Remaining": "6"}, tracker="NOBS")
+        for _ in range(4):  # 6 minus the margin of 2
+            lim.esperar_turno(CLAVE, interactiva=True, tracker="NOBS")
+        with pytest.raises(IntegrationError):
+            lim.esperar_turno(CLAVE, interactiva=True, tracker="NOBS")
+        lim.penalizar(CLAVE, 30, tracker="NOBS")
+    assert lim._claves == {}  # counted in the shared module's memory, not this limiter's own
+    assert lc.reservar(directorio, "NOBS", CLAVE, reloj=reloj) == pytest.approx(30.0)
+    datos = json.loads(lc.ruta(directorio, "NOBS", CLAVE).read_text())
+    assert datos == {"marcas": [1000.0] * 4, "penalizado_hasta": 1030.0, "limite_servidor": 6}
 
 
 def test_un_limite_guardado_sin_sentido_no_se_cree():
@@ -411,9 +443,13 @@ def test_las_cabeceras_de_emu_llegan_al_limitador(http_falso, limitador_emuwarez
 def test_un_fallo_al_apuntar_la_cuota_no_rompe_la_peticion(http_falso, limitador_emuwarez, monkeypatch):
     from tests.http_falso import respuesta
 
+    llamadas = []
+
     def roto(*a, **k):
+        llamadas.append(a)
         raise RuntimeError("x")
 
     monkeypatch.setattr(lc, "cuota_de", roto)
     http_falso.responde(respuesta(200, json={"username": "yo"}, headers={"X-RateLimit-Remaining": "4"}))
     assert emu.emu_get_user(CLAVE)["username"] == "yo"
+    assert llamadas  # the headers did reach it

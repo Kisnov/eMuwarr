@@ -16,7 +16,8 @@ proceso (el threadpool de FastAPI, el planificador, los hilos de subida). Todos 
   un mensaje claro (solo pasa justo después de un 429).
 - Un 429 pausa a todos los que usan esa clave (`penalizar`), no solo al que lo recibió.
 - El estado se comparte con el CLI y con cada Uploadrr que se lanza (limitador_compartido.py: un fichero por
-  clave en `directorio_compartido()`, con `flock`). Si el fichero no se puede usar, vale solo dentro del proceso.
+  clave en `directorio_compartido()`, con `flock`). If the file can't be used, this process counts alone in that
+  module's memory (`reservar_local`, with this limiter's capacity), and that goes into the file once it works again.
 - La espera se calcula con el cerrojo cogido y se duerme fuera, a tramos cortos, volviendo a mirar después de cada
   uno: un 429 que llega mientras tanto alarga la espera de los demás. Nunca se duerme con el cerrojo cogido.
 - No hay hilos propios: espera el hilo que llama, y los recorridos largos van en hilos daemon, así que apagar la
@@ -50,11 +51,12 @@ _AVISO_ESPERA = 10.0  # una espera así de larga se apunta en el registro
 
 
 class _Estado:
-    __slots__ = ("marcas", "penalizado_hasta")
+    __slots__ = ("marcas", "penalizado_hasta", "limite_servidor")
 
     def __init__(self) -> None:
         self.marcas: deque[float] = deque()
         self.penalizado_hasta = 0.0
+        self.limite_servidor: Optional[int] = None
 
 
 class Limitador:
@@ -100,12 +102,14 @@ class Limitador:
         while marcas and marcas[0] <= ahora - self.ventana:
             marcas.popleft()
         return limitador_compartido.espera(marcas, estado.penalizado_hasta, ahora,
-                                           self._limite(interactiva), self.ventana)
+                                           self._limite(interactiva, estado.limite_servidor), self.ventana)
 
     # -- dónde vive el estado -------------------------------------------------
 
-    def _limite(self, interactiva: bool) -> int:
-        return limitador_compartido.limite(self._prioridad(interactiva), self.capacidad, self.reserva_interactiva)
+    def _limite(self, interactiva: bool, limite_servidor: Optional[int] = None) -> int:
+        return limitador_compartido.limite(
+            self._prioridad(interactiva), limitador_compartido.capacidad_efectiva(self.capacidad, limite_servidor),
+            self.reserva_interactiva)
 
     @staticmethod
     def _prioridad(interactiva: bool) -> str:
@@ -130,6 +134,10 @@ class Limitador:
             reserva=self.reserva_interactiva, ventana=self.ventana, reloj=self._reloj))
         if espera is not None:
             return espera
+        if self._directorio is not None:  # the file failed: count in memory until it works again
+            return limitador_compartido.reservar_local(
+                tracker, api_key, self._prioridad(interactiva), capacidad=self.capacidad,
+                reserva=self.reserva_interactiva, ventana=self.ventana, reloj=self._reloj)
         with self._cerrojo:
             ahora = self._reloj()
             espera = self._espera(self._estado(huella, ahora), ahora, interactiva)
@@ -175,6 +183,9 @@ class Limitador:
         try:
             anadidas = self._compartido(lambda d: float(limitador_compartido.sincronizar(
                 d, tracker, api_key, *cuota, ventana=self.ventana, reloj=self._reloj)))
+            if anadidas is None and self._directorio is not None:
+                anadidas = float(limitador_compartido.sincronizar_local(tracker, api_key, *cuota, ventana=self.ventana,
+                                                                         reloj=self._reloj))
             if anadidas is None:
                 with self._cerrojo:
                     ahora = self._reloj()
@@ -183,6 +194,7 @@ class Limitador:
                     marcas = list(estado.marcas)
                     anadidas = float(limitador_compartido._anadir_ajenas(marcas, *cuota, ahora))
                     estado.marcas = deque(marcas)
+                    estado.limite_servidor = cuota[0]
             if anadidas:
                 logger.debug("%s: el tracker cuenta %.0f llamadas más que eMuwarr en el último minuto (otras "
                              "aplicaciones con la misma cuenta)", tracker, anadidas)
@@ -192,8 +204,11 @@ class Limitador:
     def penalizar(self, api_key: Optional[str], segundos: float = EMU_ESPERA_429, tracker: str = "EMU") -> None:
         """eMuwarez ha respondido 429: nadie más usa esta clave hasta dentro de `segundos`. Nunca lanza."""
         try:
-            if self._compartido(lambda d: limitador_compartido.penalizar(
-                    d, tracker, api_key, segundos, ventana=self.ventana, reloj=self._reloj)) is None:
+            hasta = self._compartido(lambda d: limitador_compartido.penalizar(
+                d, tracker, api_key, segundos, ventana=self.ventana, reloj=self._reloj))
+            if hasta is None and self._directorio is not None:
+                limitador_compartido.penalizar_local(tracker, api_key, segundos, ventana=self.ventana, reloj=self._reloj)
+            elif hasta is None:
                 with self._cerrojo:
                     ahora = self._reloj()
                     estado = self._estado(limitador_compartido.huella(api_key), ahora)
