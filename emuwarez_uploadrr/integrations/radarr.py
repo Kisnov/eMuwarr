@@ -14,6 +14,7 @@ from .base import (
     extract_release_group, request_json,
 )
 from ..i18n import t
+from ..services.full_disc import is_full_disc
 from ..models import LibraryItem, LocalStatus, MediaKind, NomenclatureStatus
 
 
@@ -249,8 +250,9 @@ def movie_to_library_item(
         # El nombre de calidad primero; si no lleva número ("SDTV", "DVD",
         # "Raw-HD"), la resolución real que ya manda *Arr en su mediaInfo.
         resolution=_resolution_from_quality(quality_name) or media_info.get("resolution"),
-        # An ISO is a full Blu-ray (the only disc Uploadrr uploads), even when Radarr calls it DVD for its name.
-        source="Full BluRay" if (file_path or "").lower().endswith(".iso") else _source_from_quality(quality_name),
+        # An ISO or a file of a BDMV folder is a full Blu-ray (the only disc Uploadrr uploads), even when Radarr calls
+        # it DVD for its name.
+        source="Full BluRay" if is_full_disc(file_path) else _source_from_quality(quality_name),
         release_group=extract_release_group(movie_file),
         video_codec=media_info.get("video_codec"),
         audio_codec=media_info.get("audio_codec"),

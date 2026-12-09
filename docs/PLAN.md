@@ -183,14 +183,18 @@ descripción y el cliente.
 ## Por hacer: Blu-ray completos
 
 Un ISO de Blu-ray suelto ya se sube (`Full BluRay`, tipo «Full Disc» en los tres trackers): Uploadrr saca el informe
-con go-bdinfo y las capturas con `ffmpeg -i bluray:<iso>`. Falta:
+con go-bdinfo y las capturas con `ffmpeg -i bluray:<iso>`. Una carpeta `BDMV` también (`services/full_disc.py`): la
+ruta de la biblioteca es uno de sus `.m2ts` y se sube el árbol `BDMV/` + `CERTIFICATE/` enlazado en una carpeta con el
+nombre del release; la carpeta manual cuenta el disco como una película (su `.m2ts` más grande). Falta:
 
 - **Por probar en el NAS:** una subida real de un ISO (BDInfo, capturas por libbluray, nombre, qBittorrent).
+- **Por probar en el NAS, carpeta `BDMV`:** que Radarr, al reescanear una carpeta con un disco, guarde como fichero de
+  la película un `.m2ts` de `BDMV/STREAM` (su escaneo no excluye `BDMV`; no está comprobado con uno real), y una subida
+  entera (BDInfo de la carpeta, capturas, que qBittorrent siembre la carpeta enlazada). «Subir también a…» de un disco
+  no reutiliza las capturas alojadas (`capturas_alojadas.huellas` solo mira ficheros sueltos): las rehace Uploadrr.
 - **Códecs de un ISO en el nombre:** ni MediaInfo ni Radarr (que no lee un `.iso`) ven sus pistas. Los idiomas los saca
   la app con `bd_list_titles -l` (libbluray, lee solo las playlists), pero el códec de vídeo y el de audio solo los
   dice BDInfo, que lee el disco entero: hoy el nombre de un ISO se completa a mano en el asistente.
-- **Carpeta `BDMV`:** Uploadrr la sube, pero la app es de ficheros sueltos: hay que enlazar un árbol en la carpeta de
-  subidas, saber qué ruta da Radarr (¿un `.m2ts`?) y que la carpeta manual no cuente cada `.m2ts` como una película.
 - **DVD completo (`VIDEO_TS`, FDVD):** sin mirar.
 
 ## Por hacer después de la 2.0: tráiler cuando no se encuentra

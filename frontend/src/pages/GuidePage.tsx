@@ -412,7 +412,7 @@ const SPANISH_ROWS: SpanishRow[] = [
   },
   {
     kind: t('Película'), audio: 'spa / und', subs: t('cualquiera'), verdict: 'blocked', verdictLabel: t('Bloqueado'),
-    why: t('Una pista sin idioma (und o vacía) es un dato que falta: en un MKV, hasta que le pongas el suyo en «Ver pistas» no se sube, y se escribe en la pista al preparar la subida. Un MP4 o un TS solo avisa de convertirlo a MKV; los demás (AVI, M2TS…) no se suben: Uploadrr solo sube MKV, MP4 y TS. Un ISO de Blu-ray sí se sube, pero la app no puede ponerles idioma a sus pistas: solo avisa.'),
+    why: t('Una pista sin idioma (und o vacía) es un dato que falta: en un MKV, hasta que le pongas el suyo en «Ver pistas» no se sube, y se escribe en la pista al preparar la subida. Un MP4 o un TS solo avisa de convertirlo a MKV; los demás (AVI, M2TS suelto…) no se suben: Uploadrr solo sube MKV, MP4 y TS. Un Blu-ray completo (ISO o carpeta BDMV) sí se sube, pero la app no puede ponerles idioma a sus pistas: solo avisa.'),
   },
   {
     kind: t('Película'), audio: 'zxx', subs: t('ninguno'), verdict: 'ok',

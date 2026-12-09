@@ -191,6 +191,48 @@ def prepare_pack_folder(
             "metodos": sorted(methods), "cuantos": len(files)}
 
 
+def prepare_disc_folder(
+    release_name: str,
+    disc_root: str,
+    *,
+    root: Optional[str] = None,
+    link: Callable[[str, str], str] = plain_link,
+) -> dict:
+    """Deja en la carpeta de subidas un Blu-ray completo de carpeta (full_disc): `<nombre del release>/BDMV/…` y
+    `CERTIFICATE/…`, con cada fichero enlazado tal cual. torf nombra el torrent con esa carpeta y Uploadrr encuentra en
+    ella el BDMV. Lo demás de la carpeta del disco (el .nfo o el póster de Radarr) se queda fuera.
+
+    Como un pack, si la carpeta ya existía (un reintento) se rehace."""
+    from .full_disc import disc_files
+    root = root or UPLOADS_ROOT
+    if not release_name.strip(" .") or not _bare_name(release_name):
+        return {"status": "blocked", "carpeta": None,
+                "errors": [t("El título del disco no vale como carpeta: «{name}»", name=release_name)]}
+    files = disc_files(disc_root)
+    if not files:
+        return {"status": "blocked", "carpeta": None,
+                "errors": [t("No hay ficheros del disco (BDMV) en {path}", path=disc_root)]}
+    target = os.path.join(root, release_name)
+    try:
+        if os.path.lexists(target):
+            # Solo si es nuestra: nunca se borra algo que no hayamos creado.
+            if not in_uploads_folder(target, root=root) or not os.path.isdir(target) or os.path.islink(target):
+                return {"status": "blocked", "carpeta": None,
+                        "errors": [t("La carpeta de destino no está bajo {root}: {path}", root=root, path=target)]}
+            shutil.rmtree(target)
+        os.makedirs(target)
+        methods: set[str] = set()
+        for source, relative in files:
+            destination = os.path.join(target, relative)
+            os.makedirs(os.path.dirname(destination), exist_ok=True)
+            methods.add(link(source, destination))
+    except OSError as e:
+        shutil.rmtree(target, ignore_errors=True)
+        return {"status": "blocked", "carpeta": None,
+                "errors": [t("No se pudo enlazar el disco en {path}: {error}", path=target, error=texto_de_error(e))]}
+    return {"status": "ready", "carpeta": target, "errors": [], "metodos": sorted(methods), "cuantos": len(files)}
+
+
 def prepare_single_file(
     file: str,
     name: Optional[str] = None,

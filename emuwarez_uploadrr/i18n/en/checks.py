@@ -134,6 +134,10 @@ checks: dict[str, str] = {
     "ponerles el idioma a las pistas en el asistente.":
         "It is a {format}: most trackers require MKV. Convert it to MKV (mkvmerge does it without re-encoding) and you "
         "will be able to set the tracks' language in the wizard.",
+    "Es un Blu-ray completo: la app no puede ponerles idioma a sus pistas. Comprueba en el BDInfo de la subida que "
+    "todas lo tienen.":
+        "It is a full Blu-ray: the app cannot set its tracks' language. Check in the upload's BDInfo that they all have "
+        "one.",
     "Es una imagen de disco: la app no puede ponerles idioma a sus pistas. Comprueba en el BDInfo de la subida que "
     "todas lo tienen.":
         "It is a disc image: the app cannot set its tracks' language. Check in the upload's BDInfo that they all have "
@@ -156,6 +160,8 @@ checks: dict[str, str] = {
         "{tracker} does not have the type “{format}”: this copy cannot be uploaded there",
     "Es un ISO: una imagen de disco se sube sola, no dentro de un pack.":
         "It is an ISO: a disc image is uploaded on its own, not inside a pack.",
+    "Es un Blu-ray completo (carpeta BDMV): un disco se sube solo, no dentro de un pack.":
+        "It is a full Blu-ray (BDMV folder): a disc is uploaded on its own, not inside a pack.",
     "Es un {format}: Uploadrr solo sube MKV, MP4 y TS. Conviértelo a MKV antes de subirlo.":
         "It is a {format}: Uploadrr only uploads MKV, MP4 and TS. Convert it to MKV before uploading it.",
     "No hay una ruta preparada (prepared_path/applied_path) para Uploadrr.":

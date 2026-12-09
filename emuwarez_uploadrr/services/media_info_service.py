@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Optional
 
 from . import emu_format, media_probe, transient_failures
+from .full_disc import bdmv_root, is_disc_image, is_full_disc
 from ..i18n import language, t
 from ..integrations.base import texto_de_error
 
@@ -120,10 +121,24 @@ def read_media_info_summary(path: str) -> Optional[dict]:
     Never raises."""
     from .path_mapping import resolve_local_path
     path = resolve_local_path(path)
-    if path and path.lower().endswith(".iso") and Path(path).is_file():
+    if path and is_disc_image(path) and Path(path).is_file():
         return _iso_languages(Path(path))  # libbluray, not MediaInfo
     if not path or not mediainfo_available():
         return None
+    summary = _read_with_mediainfo(path)
+    root = bdmv_root(path)
+    if summary is None or root is None:
+        return summary
+    # A stream of a BDMV folder: MediaInfo reads its codecs, but the languages are the disc's main title's, which
+    # libbluray reads from the disc root's playlists (that stream may be only part of it). Without them, MediaInfo's.
+    languages = _iso_languages(Path(root))
+    if not languages:
+        return summary
+    return {**summary, "audio_languages": languages.get("audio_languages"),
+            "subtitle_languages": languages.get("subtitle_languages")}
+
+
+def _read_with_mediainfo(path: str) -> Optional[dict]:
     try:
         file_path = Path(path)
         if not file_path.is_file():
@@ -165,8 +180,9 @@ def read_media_info_summary(path: str) -> Optional[dict]:
 
 
 def _iso_languages(path: Path) -> Optional[dict]:
-    """The languages of a Blu-ray ISO's main title, which MediaInfo can't see. `bd_list_titles -l` (libbluray) reads its
-    playlists, not the whole disc as BDInfo does; the codecs are left to the upload's BDInfo."""
+    """The languages of a Blu-ray's main title (an ISO or a disc root), which MediaInfo can't see. `bd_list_titles -l`
+    (libbluray) reads its playlists, not the whole disc as BDInfo does; an ISO's codecs are left to the upload's
+    BDInfo."""
     try:
         proc = subprocess.run(["bd_list_titles", "-l", str(path)], text=True, stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE, timeout=media_probe.MEDIAINFO_TIMEOUT_S)
@@ -180,10 +196,10 @@ def _iso_languages(path: Path) -> Optional[dict]:
 
 
 def with_iso_languages(item: dict) -> dict:
-    """`item` with its ISO's main-title languages when the library has none (Radarr can't read an ISO's tracks), in
-    memory only: the upload checks and the enqueue rules see the same languages."""
+    """`item` with its disc's main-title languages when the library has none (Radarr can't read an ISO's tracks, and a
+    BDMV stream has no languages), in memory only: the upload checks and the enqueue rules see the same languages."""
     path = item.get("path") or ""  # read_media_info_summary applies the path mapping
-    if not path.lower().endswith(".iso") or item.get("audio_languages"):
+    if not is_full_disc(path) or item.get("audio_languages"):
         return item
     read = read_media_info_summary(path) or {}
     return {**item, **{k: read[k] for k in ("audio_languages", "subtitle_languages") if read.get(k)}}
@@ -261,9 +277,9 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     if not p.is_file():
         return {"available": False, "message": t("Archivo no accesible desde la app: {path}", path=path), "rows": []}
 
-    # Una imagen de disco queda fuera: el motor da por hecho un vídeo suelto y
+    # Un disco (imagen o carpeta BDMV) queda fuera: el motor da por hecho un vídeo suelto y
     # nunca puede decir Full BluRay ni FDVD, así que avisaría siempre.
-    _engine_on = p.suffix.lower() != ".iso" and source_engine_enabled(conn)
+    _engine_on = not is_full_disc(str(p)) and source_engine_enabled(conn)
 
     # MediaInfo over a remote (SSHFS/NFS) mount is slow, and the upload wizard
     # reads the same file twice (once to generate the nomenclature, once for

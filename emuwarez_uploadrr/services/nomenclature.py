@@ -933,10 +933,13 @@ def build_nomenclature_apply_plan(
             or to_filesystem_name(proposal.get("proposed_title") or "")
             or "archivo"
         )
-        nombre = proposed_filename + _os.path.splitext(source_path)[1]
+        from .full_disc import bdmv_root
         from .upload_folder import covers_library
         from .uploadrr_contract import get_allowed_roots
-        renombrable = in_uploads_folder(source_path) and not covers_library(get_allowed_roots(conn))
+        # A BDMV folder goes as a folder named after the release, and nothing inside a disc is ever renamed.
+        disc = bdmv_root(source_path) is not None
+        nombre = proposed_filename + ("" if disc else _os.path.splitext(source_path)[1])
+        renombrable = not disc and in_uploads_folder(source_path) and not covers_library(get_allowed_roots(conn))
         # `path` se guarda en el convenio de Radarr/Sonarr: tras renombrar, la misma carpeta.
         raw_source = item.get("path")
         return {
