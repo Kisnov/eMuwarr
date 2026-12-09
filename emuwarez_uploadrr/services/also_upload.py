@@ -262,7 +262,8 @@ def also_upload(conn: sqlite3.Connection, job_ids: list[int], tracker_ids: list[
     results: list[dict] = []
     for job_id, tracker_id in pairs:
         source = sources[job_id]
-        reason = (_source_reason(source) or changed.get(job_id) or in_qbit.get(source["prepared_path"])
+        reason = (_source_reason(source) or changed.get(job_id) or _library_reason(conn, source)
+                  or in_qbit.get(source["prepared_path"])
                   or _target_reason(conn, source, tracker_id, existing)
                   or _catalog_reason(conn, source, tracker_id))
         if reason:
