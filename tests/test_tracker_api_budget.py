@@ -31,6 +31,15 @@ def test_a_full_walk_that_cannot_end_stops_at_the_first_page(monkeypatch, meta):
     assert len(pedidas) == 1
 
 
+def test_a_last_page_within_the_limit_does_not_hide_a_total_beyond_it(monkeypatch):
+    pedidas = []
+    meta = {"last_page": 3, "total": 50_001}  # they disagree: either one saying «too many» stops it
+    monkeypatch.setattr(emu, "request_json", lambda method, url, **kw: pedidas.append(url) or _pagina(meta))
+    with pytest.raises(IntegrationError, match="500"):
+        emu.emu_fetch_all_torrents(CLAVE, max_pages=500)
+    assert len(pedidas) == 1
+
+
 def test_a_walk_that_fits_or_an_incremental_one_goes_on(monkeypatch):
     paginas = iter([_pagina({"last_page": 2}), {"data": [{"id": 1}], "meta": {"last_page": 2}}])
     monkeypatch.setattr(emu, "request_json", lambda method, url, **kw: next(paginas))
@@ -69,6 +78,19 @@ def test_a_rejected_key_stops_long_walks_until_a_call_works(monkeypatch):
     assert not emu.clave_rechazada(CLAVE)
 
 
+def test_a_200_that_is_not_the_api_does_not_lift_a_rejection(monkeypatch):
+    class Pagina:  # what the connection test's sender returns: the raw response
+        headers = {"content-type": "text/html"}
+        content = b"<html>Mantenimiento</html>"
+
+    emu._anotar_rechazo(CLAVE, "EMU", True)
+    emu.cliente(CLAVE, enviar=lambda *a, **k: Pagina()).pedir("GET", "/api/torrents/filter", {"perPage": 1})
+    assert emu.clave_rechazada(CLAVE)
+    Pagina.content, Pagina.headers = b'{"data": []}', {"content-type": "application/json"}
+    emu.cliente(CLAVE, enviar=lambda *a, **k: Pagina()).pedir("GET", "/api/torrents/filter", {"perPage": 1})
+    assert not emu.clave_rechazada(CLAVE)
+
+
 def test_a_401_only_to_the_header_or_from_a_proxy_is_not_a_rejected_key(monkeypatch):
     def solo_cabecera(method, url, **kw):
         if "api_token" not in url:
@@ -100,12 +122,12 @@ def conn(isolated_db):
 
 def test_the_hourly_profile_read_skips_a_rejected_key_and_actualizar_tries_it(conn, monkeypatch):
     leidas = []
-    monkeypatch.setattr(emu_profile, "emu_get_user", lambda *a, **k: leidas.append(1) or {"username": "yo"})
+    monkeypatch.setattr(emu_profile, "emu_get_user", lambda *a, **k: leidas.append((a, k)) or {"username": "yo"})
     emu._anotar_rechazo(CLAVE, "EMU", True)
     emu_profile.get_profile(conn)
     assert leidas == []
     emu_profile.get_profile(conn, refresh=True)
-    assert leidas == [1]
+    assert len(leidas) == 1 and leidas[0][0][0] == CLAVE and leidas[0][1]["tracker"] == "EMU"  # the rejected key itself
 
 
 # --- Requests sync: «Forzar» and a 429 -------------------------------------------------------------------

@@ -160,6 +160,8 @@ def test_si_falla_la_completa_se_restauran_las_dos_marcas(isolated_db, sync_fals
 
     assert not _estado(ec.SYNC_STATE_KEY) and not _estado(ec.FULL_SYNC_STATE_KEY)
     assert ec.start_emu_sync_background(mode="full")["status"] == "started"  # y se puede reintentar al momento
+    # That second run fails too: let it finish here, or its restore lands in the next test's database.
+    assert _esperar(lambda: not ec.get_sync_progress()["active"])
 
 
 def test_tras_un_429_no_se_restaura_la_marca(isolated_db, sync_falsa, eventos):

@@ -4,6 +4,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import logging
+import math
 import os
 import re
 import sqlite3
@@ -68,7 +69,7 @@ def seconds_until_next_sync(conn: sqlite3.Connection, minimum: int = MIN_SYNC_SE
     if not last:
         return 0
     elapsed = (_utcnow() - last).total_seconds()
-    return max(0, int(minimum - elapsed))
+    return max(0, math.ceil(minimum - elapsed))
 
 
 def can_sync_requests(conn: sqlite3.Connection, *, force: bool = False) -> tuple[bool, int]:
@@ -321,9 +322,11 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
     set_state(conn, SYNC_STATE_KEY, _utcnow().isoformat())
     conn.commit()
 
+    limitado: list[str] = []  # trackers that answered 429 in this run, even if another error is what ends it
+
     def _restore_throttle(exc: BaseException) -> None:
         conn.rollback()  # lo que se hubiera importado a medias no se queda
-        if getattr(exc, "status", None) == 429:
+        if getattr(exc, "status", None) == 429 or limitado:
             return
         set_state(conn, SYNC_STATE_KEY, prev_sync or "")
         conn.commit()
@@ -357,6 +360,8 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
                 imported, removed = imported + n, removed + r
             except Exception as exc:  # noqa: BLE001 — se cuenta en el progreso y en la tarea
                 conn.rollback()
+                if getattr(exc, "status", None) == 429:
+                    limitado.append(tracker.id)
                 # Los errores de la API ya dicen de qué tracker son.
                 texto = texto_de_error(exc)
                 fallos.append(texto if tracker.nombre in texto else f"{tracker.nombre}: {texto}")

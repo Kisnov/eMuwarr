@@ -289,3 +289,13 @@ def test_el_pack_de_una_peticion_de_otro_tracker_sigue_sus_normas(db_conn, monke
     pide = {"req_scope": "season", "req_season": 1}
     assert "castellano" in reqs._pack_blocked_reason(db_conn, serie_fila, {**pide, "tracker": "emu"})
     assert reqs._pack_blocked_reason(db_conn, serie_fila, {**pide, "tracker": "nobs"}) is None
+
+
+def test_si_falla_emuwarez_y_otro_tracker_pidio_calma_no_se_devuelve_la_hora(db_conn, trackers):
+    set_setting(db_conn, "nobs.api_key", "clave-nobs")
+    trackers["EMU"] = IntegrationError("eMuwarez no responde", status=503)
+    trackers["NOBS"] = IntegrationError("N.O.B.S ha limitado las peticiones", status=429)
+    with pytest.raises(IntegrationError):
+        reqs.sync_emu_requests(db_conn, force=True)
+    # The error that ends it is eMuwarez's, but N.O.B.S asked to slow down: the next sync waits its hour.
+    assert reqs.can_sync_requests(db_conn)[0] is False

@@ -6,7 +6,6 @@ or `?api_token=` once if the tracker rejects that.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import re
@@ -117,10 +116,10 @@ def _enviar(metodo: str, url: str, cabeceras: dict[str, str]) -> Any:
     return request_json(metodo, url, headers=cabeceras)
 
 
-# Keys a tracker rejected (a JSON 401 to the key in the header and in the URL), by (tracker, fingerprint). Long walks
+# Keys a tracker rejected (a JSON 401 to the key in the header and in the URL), by (tracker, key), in memory only. Long walks
 # (catalog, requests, «Tus subidas») don't try them again until the key changes, a later request with it works (the
 # connection test, «Actualizar» on the profile) or the app restarts: an admin sees no stream of 401s from a revoked key.
-_RECHAZADAS: set[tuple[str, str]] = set()
+_RECHAZADAS: set[tuple[str, str]] = set()  # never written anywhere: the key is already in this process
 _RECHAZADAS_LOCK = threading.Lock()
 MENSAJE_CLAVE_RECHAZADA = i18n.N_(
     "{nombre} rechazó la API key en la última llamada: no se vuelve a probar sola hasta que la cambies o pruebes "
@@ -128,7 +127,7 @@ MENSAJE_CLAVE_RECHAZADA = i18n.N_(
 
 
 def _rechazo(api_key: Optional[str], tracker: str) -> tuple[str, str]:
-    return tracker, hashlib.sha256((api_key or "").strip().encode()).hexdigest()
+    return tracker, (api_key or "").strip()
 
 
 def clave_rechazada(api_key: Optional[str], tracker: str = "EMU") -> bool:
@@ -156,9 +155,19 @@ def _vigilar_rechazos(enviar, api_key: str, tracker: str):
                     and _clave_en_la_url(url)):
                 _anotar_rechazo(api_key, tracker, True)
             raise
-        _anotar_rechazo(api_key, tracker, False)
+        if _respuesta_de_la_api(resultado):  # not a maintenance or anti-bot page that came back as a 200
+            _anotar_rechazo(api_key, tracker, False)
         return resultado
     return vigilado
+
+
+def _respuesta_de_la_api(resultado: Any) -> bool:
+    """Whether a successful send was the API answering: `request_json` only returns parsed JSON; the connection
+    test's sender returns the raw response, which may be a 200 page that isn't the API."""
+    contenido = getattr(resultado, "content", None)
+    if contenido is None:
+        return True
+    return cliente_unit3d.tipo_de_respuesta(getattr(resultado, "headers", None) or {}, contenido) == cliente_unit3d.JSON
 
 
 def _turno(api_key: str, tracker: str, prioridad: str) -> None:
@@ -435,11 +444,11 @@ def emu_fetch_all_torrents(
 
 
 def _demasiadas_paginas(total_pages: Any, total_items: Any, per_page: int, max_pages: int) -> bool:
-    """Whether the tracker's `meta` says the walk has more than `max_pages` pages."""
+    """Whether the tracker's `meta` says the walk has more than `max_pages` pages: either its last page or its total."""
     paginas = _entero(total_pages)
-    if paginas is None and _entero(total_items) is not None and per_page > 0:
-        paginas = -(-_entero(total_items) // per_page)
-    return paginas is not None and paginas > max_pages
+    elementos = _entero(total_items)
+    por_total = -(-elementos // per_page) if elementos is not None and per_page > 0 else None
+    return any(n is not None and n > max_pages for n in (paginas, por_total))
 
 
 def _avisar(progress, *datos) -> None:
