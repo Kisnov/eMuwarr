@@ -49,7 +49,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
 
 ## Verify
 
-- Backend: run the tests in Linux (hardlinks, mediainfo, mkvtoolnix), e.g. `python:3.12-slim` with
+- Backend: run the tests in Linux (hardlinks, mediainfo, mkvtoolnix), e.g. `python:3.15-slim` with
   `pip install -c constraints.txt -e ".[web,dev]"`, then `python -m pytest tests -q -p no:cacheprovider` (~5200 tests, ~7 min).
   On Windows, copy the tree into the container (`cp -r /src/. /w/`) rather than running on the bind mount.
 - Uploadrr: from `uploadrr/`, `pip install -r requirements.txt pytest pytest-cov`, then

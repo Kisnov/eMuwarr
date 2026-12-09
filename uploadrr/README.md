@@ -1,6 +1,6 @@
 # Uploadrr
 
-![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
+![Python 3.15](https://img.shields.io/badge/python-3.15-3776AB?logo=python&logoColor=white)
 [![Lint: ruff](https://img.shields.io/badge/lint-ruff-D7FF64?logo=ruff&logoColor=black)](https://docs.astral.sh/ruff/)
 [![Licencia: GPL-3.0](https://img.shields.io/badge/licencia-GPL--3.0-blue)](LICENSE)
 
@@ -34,7 +34,7 @@ Radarr/Sonarr con eMuwarez y lanza este script sin intervención en cada subida.
 
 ## Requisitos
 
-- Python 3.12 (es la versión que se prueba).
+- Python 3.15 (es la versión que se prueba).
 - `ffmpeg` y `mediainfo`.
 - Para las capturas de un Dolby Vision perfil 5: `ffmpeg` 6.1 o posterior con libplacebo y un driver de Vulkan (en
   Debian, `mesa-vulkan-drivers`). Sin ellos, esas capturas no salen.
