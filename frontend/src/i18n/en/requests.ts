@@ -142,6 +142,8 @@ export const requests: Record<string, string> = {
   'Ver candidatos': 'View candidates',
   'Votos (otros usuarios que la quieren)': 'Votes (other users who want it)',
   'Error cargando peticiones': 'Error loading requests',
+  '{title} ya no está lista para subir (su subida ya empezó o se cerró): se ha desmarcado.': '{title} is no longer ready to upload (its upload already started or it was closed): it has been unmarked.',
+  '{titles} ya no están listas para subir (su subida ya empezó o se cerraron): se han desmarcado.': '{titles} are no longer ready to upload (their upload already started or they were closed): they have been unmarked.',
   'No se pudo abrir {title}: puede que ya no esté en la biblioteca tras la última sincronización.': 'Could not open {title}: it may no longer be in the library after the last sync.',
   'No se pudieron abrir {titles}: puede que ya no estén en la biblioteca tras la última sincronización.': 'Could not open {titles}: they may no longer be in the library after the last sync.',
   'Abrir ficha': 'Open details',

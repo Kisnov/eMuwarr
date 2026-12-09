@@ -317,6 +317,11 @@ describe('«Subir seleccionadas» en Peticiones', () => {
   const SIN_CASTELLANO = peticion(73, lista({ title: 'Muda', library_item_id: 20, readiness_status: 'no_castellano' }))
   const SIN_FILA = peticion(74, lista({ title: 'Sin fila', library_item_id: null }))
   const PARCIAL = peticion(75, { title: 'A medias', compatibility_status: 'Parcial', library_item_id: 20 })
+  // What a fresh read of each request gives (its detail): the same request, unless a test changes it.
+  const POR_ID: Record<number, RequestItemResponse> = Object.fromEntries(
+    [PELICULA, TEMPORADA, CAPITULO, SIN_CASTELLANO, SIN_FILA, PARCIAL].map(p => [p.id, p]))
+  const detalle = (id: number) =>
+    ({ ...POR_ID[id], id, match: { library_item_id: 5, library_target_id: DESTINO[id] } }) as unknown as RequestDetailResponse
 
   let fijarVisible: (v: boolean) => void = () => {}
   const navegar = vi.fn()
@@ -349,9 +354,7 @@ describe('«Subir seleccionadas» en Peticiones', () => {
 
   beforeEach(() => {
     vi.mocked(getLibraryItem).mockImplementation(async id => FICHAS[id])
-    vi.mocked(getRequestDetail).mockImplementation(async id => ({
-      id, match: { library_item_id: 5, library_target_id: DESTINO[id] },
-    }) as unknown as RequestDetailResponse)
+    vi.mocked(getRequestDetail).mockImplementation(async id => detalle(id))
     vi.mocked(fetchSettings).mockResolvedValue({ upload_max_concurrent: 1 } as never)
     vi.mocked(runUploadChecks).mockImplementation(async (id, scope) => (scope === 'environment'
       ? ENTORNO
@@ -408,8 +411,8 @@ describe('«Subir seleccionadas» en Peticiones', () => {
     const cargasAntes = vi.mocked(getRequests).mock.calls.length
     await pulsar(boton('Subir seleccionadas (3)'))
     await esperar(() => document.querySelector('.lote-lista'))
-    // La película va derecha a su fila; la temporada y el capítulo, a la que da la ficha de la petición (no la serie).
-    expect(vi.mocked(getRequestDetail).mock.calls.map(c => c[0])).toEqual([71, 72])
+    // Each one is read again; the film goes to its row, the season and the episode to the one its detail gives.
+    expect(vi.mocked(getRequestDetail).mock.calls.map(c => c[0])).toEqual([70, 71, 72])
     expect(vi.mocked(getLibraryItem).mock.calls.map(c => c[0])).toEqual([20, 55, 66])
     expect(titulosLote()).toEqual(['Única (2016)', 'Lost (2016) - Temporada 2', 'Lost (2016) - S01E12'])
     expect(peticionesLote()).toEqual(['Petición #70', 'Petición #71', 'Petición #72'])
@@ -430,7 +433,10 @@ describe('«Subir seleccionadas» en Peticiones', () => {
   })
 
   it('si alguna ya no está, lo dice y abre el lote con el resto', async () => {
-    vi.mocked(getRequestDetail).mockRejectedValue(new Error('404'))
+    vi.mocked(getRequestDetail).mockImplementation(async id => {
+      if (id === 71) throw new Error('404')
+      return detalle(id)
+    })
     await paginaConSeleccion([PELICULA, TEMPORADA])
     await seleccionar()
     await pulsar(casilla('Única'))
@@ -439,6 +445,22 @@ describe('«Subir seleccionadas» en Peticiones', () => {
     await esperar(() => document.querySelector('.lote-lista'))
     expect(document.querySelector('[role="alert"]')!.textContent).toContain('No se pudo abrir «Lost - Temporada 2»')
     expect(titulosLote()).toEqual(['Única (2016)'])
+  })
+
+  it('one hidden by the filter whose upload started meanwhile is unmarked and named, and the rest goes on', async () => {
+    await paginaConSeleccion([PELICULA, TEMPORADA])
+    await seleccionar()
+    await pulsar(casilla('Única'))
+    await pulsar(casilla('Lost - Temporada 2'))
+    await escribir(document.querySelector<HTMLInputElement>('input.pet-buscar')!, 'Lost')
+    await esperar(() => document.querySelectorAll('tbody tr.clickable').length === 1)
+    vi.mocked(getRequestDetail).mockImplementation(async id =>
+      (id === 70 ? { ...detalle(id), readiness_status: 'uploading' } : detalle(id)) as RequestDetailResponse)
+    await pulsar(boton('Subir seleccionadas (2)'))
+    await esperar(() => document.querySelector('.lote-lista'))
+    expect(document.querySelector('[role="alert"]')!.textContent).toContain('«Única» ya no está lista para subir')
+    expect(titulosLote()).toEqual(['Lost (2016) - Temporada 2'])
+    expect(texto()).toContain('1 seleccionada')
   })
 
   it('lo marcado sobrevive al filtro y la barra cuenta lo que esconde', async () => {
@@ -499,7 +521,7 @@ describe('«Subir seleccionadas» en Peticiones', () => {
   it('cambiar lo marcado mientras se piden las fichas abre el lote con lo marcado al final', async () => {
     const pendientes: (() => void)[] = []
     vi.mocked(getRequestDetail).mockImplementation(id => new Promise(resolve => {
-      pendientes.push(() => resolve({ id, match: { library_item_id: 5, library_target_id: DESTINO[id] } } as unknown as RequestDetailResponse))
+      pendientes.push(() => resolve(detalle(id)))
     }))
     await paginaConSeleccion([PELICULA, TEMPORADA])
     await seleccionar()

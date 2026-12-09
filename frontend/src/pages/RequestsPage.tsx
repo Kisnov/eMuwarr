@@ -969,10 +969,17 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
         if (!fichas.has(id)) fichas.set(id, getLibraryItem(id))
         return fichas.get(id)!
       }
+      // Each one is read again first: one hidden by the filter isn't in the reloaded list, so its upload may have
+      // started (or it may have been filled) since it was marked.
+      const yaNoSeleccionables = new Set<number>()
       const filaDe = async (p: RequestItemResponse): Promise<LibraryItemResponse> => {
-        if (p.req_season == null) return fichaDe(p.library_item_id!)
         const d = await getRequestDetail(p.id)
-        return fichaDe(d.match?.library_target_id ?? d.match?.library_item_id ?? p.library_item_id!)
+        if (!peticionSeleccionableEnLote(d)) {
+          yaNoSeleccionables.add(p.id)
+          throw new Error('no seleccionable')
+        }
+        if (p.req_season == null) return fichaDe(d.library_item_id!)
+        return fichaDe(d.match?.library_target_id ?? d.match?.library_item_id ?? d.library_item_id!)
       }
       const salidasAntes = salidas.current
       // Si lo marcado cambia mientras se piden las fichas, se prepara otra vez con lo de ahora (las fichas ya pedidas
@@ -990,15 +997,27 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
       }
       const entradas: EntradaLote[] = []
       const perdidas: string[] = []
+      const cerradas: RequestItemResponse[] = []
       resultados.forEach((r, i) => {
         if (r.status === 'fulfilled') entradas.push(entradaDePeticion(peticiones[i], r.value))
+        else if (yaNoSeleccionables.has(peticiones[i].id)) cerradas.push(peticiones[i])
         else perdidas.push(`«${requestDisplayTitle(peticiones[i])}»`)
       })
+      // Those that can't be batched any more are unmarked and named; the rest of the batch goes on.
+      if (cerradas.length > 0) podarLote(cerradas, () => false)
+      const avisos: string[] = []
+      if (cerradas.length > 0) {
+        const titulos = cerradas.map(p => `«${requestDisplayTitle(p)}»`)
+        avisos.push(titulos.length === 1
+          ? t('{title} ya no está lista para subir (su subida ya empezó o se cerró): se ha desmarcado.', { title: titulos[0] })
+          : t('{titles} ya no están listas para subir (su subida ya empezó o se cerraron): se han desmarcado.', { titles: titulos.join(', ') }))
+      }
       if (perdidas.length > 0) {
-        setErrorLote(perdidas.length === 1
+        avisos.push(perdidas.length === 1
           ? t('No se pudo abrir {title}: puede que ya no esté en la biblioteca tras la última sincronización.', { title: perdidas[0] })
           : t('No se pudieron abrir {titles}: puede que ya no estén en la biblioteca tras la última sincronización.', { titles: perdidas.join(', ') }))
       }
+      if (avisos.length > 0) setErrorLote(avisos.join(' '))
       if (entradas.length > 0) setLoteAbierto(entradas)
     } finally {
       abriendoLote.current = false
