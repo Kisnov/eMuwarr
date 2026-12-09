@@ -289,25 +289,26 @@ def _evaluate_readiness(
 # Core evaluation
 # ---------------------------------------------------------------------------
 
-def _estado_de_subida(conn: sqlite3.Connection, req: dict, destino: Optional[int]) -> Optional[str]:
+def _estado_de_subida(conn: sqlite3.Connection, req: dict, rows: list[int]) -> Optional[str]:
     """«uploaded» or «uploading» if you have uploaded (or are uploading) this request to its tracker; None otherwise.
 
-    An upload counts when it is linked to the request, or when it is of the row the request asks for (`destino`, the
-    season or episode, not the series) to the same tracker and was created after the request was: an older upload
-    of that row is what the tracker already had when someone asked for it. Uploaded means completed or with its
-    torrent on the tracker (`torrent_subido`, a job that failed afterwards in qBittorrent)."""
+    An upload counts when it is linked to the request, or when it is of a row the request asks for (`rows`: each
+    candidate's season or episode, not the series) to the same tracker and was created after the request was: an
+    older upload of that row is what the tracker already had when someone asked for it. Uploaded means completed or
+    with its torrent on the tracker (`torrent_subido`, a job that failed afterwards in qBittorrent); uploading, a live
+    job, or one in 'ready' waiting for its slot."""
     from .upload_states import ACTIVE_JOB_STATUSES
-    condicion, params = "request_item_id = ?", [req["id"]]
-    if destino is not None:
-        condicion += " OR (library_item_id = ? AND (? IS NULL OR datetime(created_at) >= datetime(?)))"
-        params += [destino, req.get("created_at"), req.get("created_at")]
-    filas = conn.execute(
-        f"SELECT status, torrent_subido FROM upload_jobs WHERE ({condicion}) AND tracker = ?",
-        (*params, req.get("tracker") or POR_DEFECTO),
+    created = req.get("created_at")
+    jobs = conn.execute(
+        """SELECT status, stage, torrent_subido FROM upload_jobs
+           WHERE tracker = ? AND (request_item_id = ? OR (
+               library_item_id IN (SELECT value FROM json_each(?))
+               AND (? IS NULL OR datetime(created_at) >= datetime(?))))""",
+        (req.get("tracker") or POR_DEFECTO, req["id"], json.dumps(rows), created, created),
     ).fetchall()
-    if any(f["status"] == "completed" or f["torrent_subido"] for f in filas):
+    if any(j["status"] == "completed" or j["torrent_subido"] for j in jobs):
         return "uploaded"
-    if any(f["status"] in ACTIVE_JOB_STATUSES for f in filas):
+    if any(j["status"] in ACTIVE_JOB_STATUSES or (j["status"] == "ready" and j["stage"] == "queued") for j in jobs):
         return "uploading"
     return None
 
@@ -321,13 +322,17 @@ def requests_of_upload(conn: sqlite3.Connection, job_id: int) -> set[int]:
         return set()
     ids = {int(job["request_item_id"])} if job["request_item_id"] is not None else set()
     if job["library_item_id"] is not None:
+        # Candidates, and matches too: a request matched but not evaluated yet has no candidate row.
         ids |= {int(r[0]) for r in conn.execute(
-            """SELECT DISTINCT rc.request_item_id FROM request_candidates rc
-               JOIN request_items ri ON ri.id = rc.request_item_id
-               WHERE ri.tracker = ?1 AND rc.library_item_id IN (
+            """WITH line(id) AS (
                    SELECT ?2 UNION SELECT parent_id FROM library_items WHERE id = ?2
                    UNION SELECT p.parent_id FROM library_items h JOIN library_items p ON p.id = h.parent_id
-                         WHERE h.id = ?2)""",
+                         WHERE h.id = ?2)
+               SELECT rc.request_item_id FROM request_candidates rc JOIN request_items ri ON ri.id = rc.request_item_id
+               WHERE ri.tracker = ?1 AND rc.library_item_id IN (SELECT id FROM line)
+               UNION
+               SELECT rm.request_item_id FROM request_matches rm JOIN request_items ri ON ri.id = rm.request_item_id
+               WHERE ri.tracker = ?1 AND rm.library_item_id IN (SELECT id FROM line)""",
             (job["tracker"] or POR_DEFECTO, job["library_item_id"]))}
     return ids
 
@@ -478,8 +483,8 @@ def build_request_candidates(
             if partes:
                 reglas = [rules_for_upload(conn, dict(conn.execute("SELECT * FROM library_items WHERE id = ?",
                                                                    (i,)).fetchone()), tracker.id) for i in partes]
-                no = next((r for r in reglas if not r.permitido), None)
-                pedida.update(has_spanish_ok=None, motivo_tracker=no.motivo if no else None)
+                refused = next((r for r in reglas if not r.permitido), None)
+                pedida.update(has_spanish_ok=None, motivo_tracker=refused.motivo if refused else None)
         if fuera_de_alcance:
             # Lo pedido no está en la biblioteca, solo su serie o su temporada: no hay nada que preparar.
             pedida.update(local_status="Faltante", emu_in_catalog=None)
@@ -519,7 +524,7 @@ def evaluate_request_readiness(
 
     candidates = build_request_candidates(request_item_id, conn, library)
     best = select_best_candidate(candidates)
-    subida = _estado_de_subida(conn, req, best["destino"] if best else None)
+    upload_state = _estado_de_subida(conn, req, sorted({c["destino"] for c in candidates}))
 
     now = _now_utc()
 
@@ -542,8 +547,8 @@ def evaluate_request_readiness(
     # Your own upload for it closes it (Requests' «Cerradas»), unless the tracker already says filled or pending: that
     # is further along. Before this it stayed «Lista para subir» until a moderator approved the upload and a later
     # sync saw it, and could be uploaded again in the meantime.
-    if subida and status not in ("filled", "pending_approval"):
-        status, action, blockers = subida, "view_upload", []
+    if upload_state and status not in ("filled", "pending_approval"):
+        status, action, blockers = upload_state, "view_upload", []
 
     candidate_summary = [
         {
@@ -789,16 +794,16 @@ def get_dashboard_readiness_counts(conn: sqlite3.Connection) -> dict[str, int]:
     (and always was) status-based, not priority-based — removing the
     priority ranking system doesn't affect it."""
     try:
-        listas = ", ".join(f"'{s}'" for s in sorted(READY_STATUSES))
         row = conn.execute(
-            f"""
+            """
             SELECT
-                SUM(CASE WHEN status IN ({listas}) THEN 1 ELSE 0 END) AS requests_ready_to_upload,
+                SUM(CASE WHEN status IN (SELECT value FROM json_each(?)) THEN 1 ELSE 0 END) AS requests_ready_to_upload,
                 SUM(CASE WHEN status = 'needs_nomenclature' THEN 1 ELSE 0 END) AS requests_need_nomenclature,
                 SUM(CASE WHEN status IN ('downloading', 'pending_import') THEN 1 ELSE 0 END) AS requests_waiting_download,
                 SUM(CASE WHEN status IN ('no_local_match', 'file_missing', 'import_error') THEN 1 ELSE 0 END) AS requests_blocked
             FROM request_readiness
-            """
+            """,
+            (json.dumps(sorted(READY_STATUSES)),),
         ).fetchone()
         if row:
             return {k: (v or 0) for k, v in dict(row).items()}

@@ -372,9 +372,8 @@ def get_dashboard_recommendations(conn: sqlite3.Connection, *, limit: int = 100)
     # not refreshed yet (a claim needs to know who you are there, so that one is left to the readiness).
     from ..compatibility import emu_override_status
     from ..request_readiness import READY_STATUSES
-    shown = sorted(READY_STATUSES)
     g1 = conn.execute(
-        f"""
+        """
         SELECT ri.id AS req_id, ri.tracker AS req_tracker, ri.req_scope, ri.req_season, ri.req_episode, ri.points,
                ri.emu_status,
                (SELECT rm.library_item_id FROM request_matches rm
@@ -382,10 +381,10 @@ def get_dashboard_recommendations(conn: sqlite3.Connection, *, limit: int = 100)
         FROM request_items ri
         WHERE (SELECT rm.status FROM request_matches rm
                WHERE rm.request_item_id = ri.id ORDER BY rm.confidence DESC LIMIT 1) = 'Compatible'
-          AND COALESCE(ri.readiness_status, '') IN ('', {", ".join("?" * len(shown))})
+          AND (ri.readiness_status IS NULL OR ri.readiness_status IN (SELECT value FROM json_each(?)))
         ORDER BY ri.points IS NULL, ri.points DESC, ri.created_at DESC, ri.id DESC
         """,
-        shown,
+        (json.dumps(sorted(READY_STATUSES)),),
     ).fetchall()
     for r in g1:
         lib_id = r["lib_id"]

@@ -871,9 +871,13 @@ def match_all_requests(conn: sqlite3.Connection) -> int:
 
     Es solo comparar con lo que ya hay en la base de datos: no llama a eMuwarez.
     """
-    cuantas, antes = _cruzar_todas(conn)
-    _notify_new_compatible_matches(conn, _compatible_request_ids(conn) - antes)
-    return cuantas
+    with _CRUZANDO:
+        count, before = _cruzar_todas(conn)
+        # The notice looks at the readiness: refreshed first, or it would judge the new matches by the old one.
+        _preparar_peticiones(conn)
+        new_ids = _compatible_request_ids(conn) - before
+    _notify_new_compatible_matches(conn, new_ids)
+    return count
 
 
 def volver_a_cruzar_tras_la_biblioteca(conn: sqlite3.Connection) -> None:
@@ -924,11 +928,11 @@ def _compatible_request_ids(conn: sqlite3.Connection) -> set[int]:
     subir» (or none computed yet). A Compatible match alone also covers a season with episodes missing, a copy
     without Castilian or one the tracker already has, which the notice would announce for nothing."""
     from .request_readiness import READY_STATUSES
-    listas = sorted(READY_STATUSES)
     rows = conn.execute(
         "SELECT DISTINCT rm.request_item_id FROM request_matches rm JOIN request_items ri ON ri.id = rm.request_item_id "
-        f"WHERE rm.status = 'Compatible' AND COALESCE(ri.readiness_status, '') IN ('', {','.join('?' * len(listas))})",
-        listas,
+        "WHERE rm.status = 'Compatible' AND (ri.readiness_status IS NULL "
+        "OR ri.readiness_status IN (SELECT value FROM json_each(?)))",
+        (json.dumps(sorted(READY_STATUSES)),),
     ).fetchall()
     return {int(r[0]) for r in rows}
 

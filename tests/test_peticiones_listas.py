@@ -94,15 +94,17 @@ def test_a_season_with_episodes_missing_is_not_recommended_nor_announced(db_conn
 
 
 def test_a_complete_season_is_recommended_and_announced(db_conn):
+    from emuwarez_uploadrr.services import notification_center as nc
     from emuwarez_uploadrr.services.library import get_dashboard_recommendations
     _temporada(db_conn)
     req_id = _peticion_de_temporada(db_conn)
     match_all_requests(db_conn)
-    refresh_request_readiness(db_conn)
 
     assert _preparacion(db_conn, req_id) in READY_STATUSES
     assert [r["rec_request_id"] for r in get_dashboard_recommendations(db_conn) if r["rec_group"] == 1] == [req_id]
     assert _compatible_request_ids(db_conn) == {req_id}
+    avisos = [n for n in nc.list_notifications(db_conn, limit=50) if n["event_type"] == "request_match_found"]
+    assert [n["entity_id"] for n in avisos] == [req_id]
 
 
 def test_the_notice_only_announces_requests_you_can_fill(db_conn):
@@ -188,6 +190,33 @@ def test_an_upload_linked_to_the_request_closes_it(db_conn, status, torrent_subi
     req_id = _peticion_de_pelicula(db_conn)
     _subida(db_conn, item, status=status, request_item_id=req_id, torrent_subido=torrent_subido)
     assert evaluate_request_readiness(req_id, db_conn)["status"] == esperado
+
+
+def test_a_job_waiting_for_its_slot_counts_as_uploading(db_conn):
+    item = _pelicula(db_conn, prepared_path="/data/prepared/a.mkv")
+    req_id = _peticion_de_pelicula(db_conn)
+    job = _subida(db_conn, item, status="ready", request_item_id=req_id)
+    db_conn.execute("UPDATE upload_jobs SET stage = 'queued' WHERE id = ?", (job,))
+    db_conn.commit()
+    assert evaluate_request_readiness(req_id, db_conn)["status"] == "uploading"
+
+
+def test_an_upload_of_another_matching_copy_closes_it_too(db_conn):
+    """Radarr and Radarr 4K: an upload of the copy that is not the best candidate still fills the request."""
+    _pelicula(db_conn, prepared_path="/data/prepared/a.mkv")
+    other = _pelicula(db_conn, resolution="720p")
+    req_id = _peticion_de_pelicula(db_conn)
+    _subida(db_conn, other)
+    assert evaluate_request_readiness(req_id, db_conn)["status"] == "uploaded"
+
+
+def test_requests_of_upload_find_a_match_not_evaluated_yet(db_conn):
+    item = _pelicula(db_conn)
+    req_id = _peticion_de_pelicula(db_conn)
+    match_all_requests(db_conn)
+    db_conn.execute("DELETE FROM request_candidates")
+    db_conn.commit()
+    assert requests_of_upload(db_conn, _subida(db_conn, item)) == {req_id}
 
 
 def test_an_unlinked_upload_of_the_same_row_counts_only_after_the_request(db_conn):
