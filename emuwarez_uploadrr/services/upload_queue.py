@@ -46,6 +46,7 @@ from .upload_steps import (REUSABLE_SUBSTEPS, read_substeps, resume_from, subste
 from .upload_states import ACTIVE_JOB_STATUSES, asignacion_etapa_parada, escribir_estado  # noqa: E402
 from .events import EVENT_UPLOAD_STATUS, publish
 from . import trackers
+from .full_disc import bdmv_root
 
 # Remux overrides the user edited in the wizard's "Ver Pistas" card are
 # persisted on the job row itself (remux_overrides_json): a later retry has
@@ -958,7 +959,9 @@ def _populate_ready(job_id: int, item_id: int, conn, season_overrides: dict | No
     preparado = conn.execute("SELECT prepared_path FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()[0]
     from .emu_format import audio_sin_idioma
     from .tracker_rules import non_mkv_notice
-    aviso = non_mkv_notice(preparado) if preparado and os.path.isfile(preparado) else None
+    # A BDMV disc is prepared as a folder: its notice goes by the library's stream.
+    aviso = (non_mkv_notice(item.get("path")) if bdmv_root(item.get("path"))
+             else non_mkv_notice(preparado) if preparado and os.path.isfile(preparado) else None)
     if aviso and audio_sin_idioma(item.get("audio_languages")):
         from .upload_execution import append_upload_log
         append_upload_log(job_id, "warning", i18n.t("Una pista de audio no tiene idioma (und). {notice}", notice=aviso),
@@ -1180,7 +1183,8 @@ def _renombrar_si_esta_en_subidas(job_id: int, item_id: int, origen: str | None,
     from .uploadrr_contract import get_allowed_roots
     from ..database import get_json_state
     from .upload_execution.ciclo_de_vida import ENLACES_SEMBRADOS_SIN_FILA
-    if not origen or not in_uploads_folder(origen):
+    # Nothing inside a disc is renamed: its files reference each other by name.
+    if not origen or not in_uploads_folder(origen) or bdmv_root(origen):
         return origen
     # Con la carpeta de subidas abarcando la biblioteca, «en la carpeta de subidas» puede ser el original.
     amplia = covers_library(get_allowed_roots(conn))
@@ -1223,6 +1227,13 @@ def _subida_que_lo_usa(conn, ruta: str, job_id: int) -> int | None:
         "prepared_path || '/') AND id != ? AND (status NOT IN ('cancelled', 'failed') OR torrent_subido = 1) LIMIT 1",
         (ruta, ruta, job_id)).fetchone()
     return fila["id"] if fila else None
+
+
+def _lo_preparado(ficheros, is_season: bool) -> str:
+    """What the «Preparado para subir» line names: the episodes of a pack, a disc or one file."""
+    if is_season:
+        return i18n.t("{n} capítulo(s)", n=len(ficheros))
+    return i18n.t("el disco") if bdmv_root(ficheros[0][1]) else i18n.t("el archivo")
 
 
 def _destino_sin_dueno(conn, destino: str, job_id: int, origenes: list[str]) -> bool:
@@ -1465,6 +1476,10 @@ def _motivo_preparacion_cambiada(anterior: dict, destino: str, ficheros: list, i
         faltan = [n for _i, _f, n in ficheros if not os.path.isfile(os.path.join(destino, n))]
         if not os.path.isdir(destino) or faltan:
             return i18n.t("faltan ficheros en la carpeta del pack")
+    elif ficheros and (disc := bdmv_root(ficheros[0][1])):
+        from .full_disc import prepared_matches
+        if not prepared_matches(destino, disc):
+            return i18n.t("el disco de la carpeta de subidas ya no es el de la biblioteca")
     elif not os.path.isfile(destino):
         return i18n.t("el fichero ya no está en la carpeta de subidas")
     return None
@@ -1531,7 +1546,7 @@ def _reutilizar_de_otro_tracker(t: "_Trabajo", otra: dict) -> bool:
                              file=os.path.basename(t.destino_uploadrr)),
                       stream="system", conn=conn)
     t.preparada = {"status": "ready", "metodos": [i18n.t("reutilizada")]}
-    t.que = i18n.t("{n} capítulo(s)", n=len(t.ficheros)) if t.is_season else i18n.t("el archivo")
+    t.que = _lo_preparado(t.ficheros, t.is_season)
     return True
 
 
@@ -1727,7 +1742,8 @@ def _paso_preparar(t: _Trabajo) -> bool:
     un pack, además, torf nombra el torrent con la carpeta."""
     from .upload_execution import append_upload_log, update_phase_progress
     from .mkv_remux import modo_pistas, toca_el_fichero
-    from .upload_folder import LINKS_LOCK, UPLOADS_ROOT, prepare_pack_folder, prepare_single_file
+    from .upload_folder import (LINKS_LOCK, UPLOADS_ROOT, in_uploads_folder, prepare_disc_folder,
+                                prepare_pack_folder, prepare_single_file)
     from .nomenclature import marcar_nombre_aplicado
 
     job_id, conn, ficheros, is_season = t.job_id, t.conn, t.ficheros, t.is_season
@@ -1790,6 +1806,15 @@ def _paso_preparar(t: _Trabajo) -> bool:
                              file=os.path.basename(t.destino_uploadrr), job_id=otra))
         return False
 
+    disc_root = None if is_season else bdmv_root(ficheros[0][1])
+    if disc_root and in_uploads_folder(disc_root):
+        # Unlike a single file, a disc is not used in place: preparing it would link it next to itself, or (with
+        # the release's name) collide with it. Its files are never touched.
+        _fail(job_id, i18n.t("El disco ya está en la carpeta de subidas ({path}): la app prepara un disco desde la "
+                             "biblioteca. Déjalo fuera de {folder} y vuelve a intentarlo.",
+                             path=disc_root, folder=UPLOADS_ROOT))
+        return False
+
     # Un reintento que reanuda reutiliza los ficheros que dejó preparados la subida anterior (lo caro:
     # pistas, título interno y enlaces) si siguen valiendo; si no, lo rehace como siempre.
     if t.job.get("reutiliza_preparacion"):
@@ -1828,7 +1853,7 @@ def _paso_preparar(t: _Trabajo) -> bool:
                                  (t.destino_uploadrr, _now_iso(), job_id))
                     conn.commit()
             t.preparada = {"status": "ready", "metodos": [i18n.t("reutilizada")]}
-            t.que = i18n.t("{n} capítulo(s)", n=len(ficheros)) if is_season else i18n.t("el archivo")
+            t.que = _lo_preparado(ficheros, is_season)
             return True
 
     if sin_dueno:
@@ -1862,6 +1887,10 @@ def _paso_preparar(t: _Trabajo) -> bool:
         preparada = prepare_pack_folder(carpeta_pack, [(f, n) for _i, f, n in ficheros],
                                         prepare=preparar)
         t.que = i18n.t("{n} capítulo(s)", n=preparada.get("cuantos", 0))
+    elif disc_root:
+        # A BDMV folder: its tree, linked as it is (nothing inside a disc is edited), under the release's name.
+        preparada = prepare_disc_folder(ficheros[0][2], disc_root)
+        t.que = i18n.t("el disco")
     else:
         preparada = prepare_single_file(ficheros[0][1], ficheros[0][2], prepare=preparar)
         t.que = i18n.t("el archivo")
@@ -1870,6 +1899,9 @@ def _paso_preparar(t: _Trabajo) -> bool:
                              errors="; ".join(preparada["errors"])))
         return False
     t.preparada = preparada
+    if disc_root:
+        resultados.append({"item_id": t.item_id, "omitida": i18n.t("es un disco completo"), "pistas": None,
+                           "original_editado": False, "metodo": ", ".join(preparada["metodos"])})
 
     for r, (_i, _f, n) in zip(resultados, ficheros):
         ruta = os.path.join(t.destino_uploadrr, n) if is_season else t.destino_uploadrr

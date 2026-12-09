@@ -37,6 +37,7 @@ from .. import i18n
 DEFAULT_UPLOADRR_PYTHON = os.environ.get("UPLOADRR_PYTHON", sys.executable)
 
 from ..constants import DEFAULT_UPLOADRR_PATH
+from .full_disc import DISC_IMAGE, bdmv_root
 from ..database import get_setting_canonical
 from .filesystem_apply import ensure_path_under_base
 
@@ -156,17 +157,21 @@ def motivo_sin_tipo(tracker: str, release_format) -> Optional[str]:
 
 # Lo único que Uploadrr sube (src/videoprocessor.py::get_video): con otro formato acaba sin vídeo que subir.
 EXTENSIONES_SUBIBLES = (".mkv", ".mp4", ".ts")
-# A Blu-ray image, which Uploadrr uploads as a full disc on its own (videoprocessor._get_disc), never inside a pack.
-DISC_IMAGE = ".iso"
+# A Blu-ray image (DISC_IMAGE) or folder (full_disc.bdmv_root) uploads as a full disc on its own
+# (Uploadrr's videoprocessor._get_disc), never inside a pack.
 
 
 def motivo_formato_no_subible(ruta: str | None, *, in_pack: bool = False) -> Optional[str]:
-    """Por qué no se sube este fichero por su formato; None si es MKV, MP4, TS o, fuera de un pack, un ISO."""
+    """Por qué no se sube este fichero por su formato; None si es MKV, MP4, TS o, fuera de un pack, un ISO o un fichero
+    de una carpeta BDMV (el disco entero)."""
     ext = os.path.splitext(ruta or "")[1].lower()
-    if ext in EXTENSIONES_SUBIBLES or (ext == DISC_IMAGE and not in_pack):
+    disc_folder = bdmv_root(ruta) is not None
+    if (ext in EXTENSIONES_SUBIBLES and not disc_folder) or ((ext == DISC_IMAGE or disc_folder) and not in_pack):
         return None
     if ext == DISC_IMAGE:
         return i18n.t("Es un ISO: una imagen de disco se sube sola, no dentro de un pack.")
+    if disc_folder:
+        return i18n.t("Es un Blu-ray completo (carpeta BDMV): un disco se sube solo, no dentro de un pack.")
     return i18n.t("Es un {format}: Uploadrr solo sube MKV, MP4 y TS. Conviértelo a MKV antes de subirlo.",
                   format=ext.lstrip(".").upper() or i18n.t("archivo sin extensión"))
 
