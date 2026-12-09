@@ -8,6 +8,8 @@ proceso (el threadpool de FastAPI, el planificador, los hilos de subida). Todos 
 - Ventana deslizante de 60 s por API key (se guarda su huella, no la clave). Una ventana deslizante con N en
   cualquier tramo de 60 s también cumple con la ventana fija por minuto que cuenta Laravel.
 - Se planifica para 28, no 30: la misma clave la usan también otras aplicaciones del usuario.
+- UNIT3D counts per user, and other apps (Prowlarr, autobrr, another eMuwarr) spend the same budget: every answer's
+  `X-RateLimit-Remaining` goes to `sincronizar`, which adds marks until we count at least what the tracker counts.
 - Los recorridos largos (páginas del catálogo y de peticiones) solo pueden llenar `capacidad - reserva_interactiva`
   huecos de la ventana; el resto queda para las consultas sueltas, que así no se ponen a la cola de un catálogo de
   130 páginas. Una consulta suelta que tendría que esperar más de `espera_maxima_interactiva` no espera: falla con
@@ -39,7 +41,7 @@ logger = logging.getLogger("emuwarez.emu")
 
 EMU_LIMITE_POR_MINUTO = limitador_compartido.capacity("EMU")  # eMuwarez deja 30; dos de margen
 EMU_VENTANA = limitador_compartido.VENTANA
-EMU_RESERVA_INTERACTIVA = limitador_compartido.RESERVA  # los recorridos largos se quedan en 20 por minuto
+EMU_RESERVA_INTERACTIVA = limitador_compartido.RESERVA  # long walks stay at 15 a minute
 EMU_ESPERA_MAXIMA_INTERACTIVA = 15.0
 # Tras un 429 sin más datos: una ventana entera, que es lo máximo que puede faltar para que se vacíe.
 EMU_ESPERA_429 = limitador_compartido.ESPERA_429
@@ -164,6 +166,29 @@ class Limitador:
             logger.debug("eMuwarez: espera de %.1f s por el límite de peticiones", esperado)
         return esperado
 
+    def sincronizar(self, api_key: Optional[str], cabeceras, tracker: str = "EMU") -> None:
+        """An answer's headers: if `X-RateLimit-Remaining` says the tracker counts more requests than we do this
+        minute (other apps, another eMuwarr with the same account), add marks so we count them too. Never raises."""
+        cuota = limitador_compartido.cuota_de(cabeceras)
+        if cuota is None:
+            return
+        try:
+            anadidas = self._compartido(lambda d: float(limitador_compartido.sincronizar(
+                d, tracker, api_key, *cuota, ventana=self.ventana, reloj=self._reloj)))
+            if anadidas is None:
+                with self._cerrojo:
+                    ahora = self._reloj()
+                    estado = self._estado(limitador_compartido.huella(api_key), ahora)
+                    self._espera(estado, ahora, interactiva=True)  # drops the marks that left the window
+                    marcas = list(estado.marcas)
+                    anadidas = float(limitador_compartido._anadir_ajenas(marcas, *cuota, ahora))
+                    estado.marcas = deque(marcas)
+            if anadidas:
+                logger.debug("%s: el tracker cuenta %.0f llamadas más que eMuwarr en el último minuto (otras "
+                             "aplicaciones con la misma cuenta)", tracker, anadidas)
+        except Exception:  # noqa: BLE001 — the request itself already went well
+            logger.debug("No se pudo apuntar la cuota que dice %s", tracker, exc_info=True)
+
     def penalizar(self, api_key: Optional[str], segundos: float = EMU_ESPERA_429, tracker: str = "EMU") -> None:
         """eMuwarez ha respondido 429: nadie más usa esta clave hasta dentro de `segundos`. Nunca lanza."""
         try:
@@ -194,3 +219,7 @@ def esperar_turno(api_key: Optional[str], *, interactiva: bool = False, tracker:
 
 def penalizar(api_key: Optional[str], segundos: float = EMU_ESPERA_429, tracker: str = "EMU") -> None:
     LIMITADOR.penalizar(api_key, segundos, tracker)
+
+
+def sincronizar(api_key: Optional[str], cabeceras, tracker: str = "EMU") -> None:
+    LIMITADOR.sincronizar(api_key, cabeceras, tracker)

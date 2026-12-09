@@ -4,13 +4,22 @@ La misma API key la usan a la vez el servidor de eMuwarr (sus hilos), su CLI y c
 de cada (tracker, huella de la key) vive en `<dir>/<TRACKER>-<huella16>.json`, que se lee y se reescribe con un
 `flock` exclusivo cogido un instante; se duerme siempre fuera. El núcleo suelta el cerrojo si el proceso muere.
 
-- Formato: {"marcas": [epoch, ...], "penalizado_hasta": epoch}. Nunca se guarda la key, solo su huella.
+- Formato: {"marcas": [epoch, ...], "penalizado_hasta": epoch}, más "limite_servidor" (int) cuando una respuesta del
+  tracker lo ha dicho. Nunca se guarda la key, solo su huella.
 - Reloj de pared (time.time): el monótono no se puede comparar entre procesos. Al leer se descartan las marcas que ya
   salieron de la ventana y las del futuro (un salto de reloj); un fichero ilegible (un kill a mitad de escritura)
   cuenta como vacío.
 - Ventana deslizante. `subida` e `interactiva` pueden llenar la capacidad; `recorrido` (catálogo, peticiones) se
   queda en `capacidad - reserva`, así una subida no espera a un catálogo de 130 páginas.
 - Every tracker is limited: to DEFAULT_CAPACITY, or to its own entry in CAPACIDAD.
+- UNIT3D counts per user, not per key, and other apps (Prowlarr, autobrr, a second eMuwarr) spend the same budget
+  without passing through here. Each response carries `X-RateLimit-Limit`/`X-RateLimit-Remaining`: `sincronizar`
+  adds marks until this file counts at least what the tracker counts, and remembers the tracker's limit, which can
+  only lower the capacity (to that limit minus MARGEN).
+- A pause the tracker asked for (a 429) is always waited out: `esperar` only gives up after the longest possible
+  pause plus a window.
+- Without a usable file (no `fcntl`, no directory, a lock held too long) each process counts alone, with at most
+  CAPACIDAD_SIN_FICHERO a minute.
 
 Este fichero existe dos veces, idéntico: emuwarez_uploadrr/integrations/limitador_compartido.py (la app) y
 uploadrr/src/utils/limitador.py (Uploadrr, que no importa la app). Solo stdlib y Python 3.9.
@@ -37,10 +46,16 @@ VENTANA = 60.0
 DEFAULT_CAPACITY = 28
 # A tracker whose limit is not the default one, by its Uploadrr name.
 CAPACIDAD: dict = {}
-RESERVA = 8  # huecos que los recorridos largos no pueden usar
+MARGEN = 2  # below the limit a tracker reports, for the requests of other apps already on their way
+# Slots long walks can't use: they stay at 15 a minute, leaving room for other apps' bursts and for uploads.
+RESERVA = 13
 ESPERA_429 = 60.0  # tras un 429 sin Retry-After: una ventana entera
 PENALIZACION_MAXIMA = 600.0  # un Retry-After mayor, o una pausa más lejana en el fichero, no se cree
-ESPERA_MAXIMA_SUBIDA = 120.0  # pasado esto la petición sale igualmente: siguen los reintentos ante un 429
+# Past this the request goes anyway. It is longer than any pause the file can hold plus a window, so a pause the
+# tracker asked for is never cut short; it only guards against a wait that never ends.
+ESPERA_MAXIMA_SUBIDA = PENALIZACION_MAXIMA + VENTANA
+CAPACIDAD_SIN_FICHERO = 10  # per process, when the shared file can't be used
+_LIMITE_SERVIDOR_MAXIMO = 10000  # a larger X-RateLimit-Limit is not believed
 _ESPERA_CERROJO = 2.0
 _FUTURO = 1.0  # una marca más adelantada que esto es de un reloj que ha saltado
 _AVISO_ESPERA = 10.0
@@ -75,7 +90,34 @@ def capacity(tracker: str) -> int:
 
 
 def limite(prioridad: str, capacidad: int, reserva: int = RESERVA) -> int:
-    return capacidad - reserva if prioridad == "recorrido" else capacidad
+    """How many marks the window may hold for this priority. A long walk keeps `reserva` free, but never more than
+    half of a small capacity, and always gets at least one."""
+    if prioridad != "recorrido":
+        return capacidad
+    return max(1, capacidad - min(reserva, capacidad // 2))
+
+
+def capacidad_efectiva(capacidad: int, limite_servidor: Optional[int]) -> int:
+    """The capacity, lowered to what the tracker said its limit is (minus MARGEN). Never raised."""
+    if limite_servidor is None:
+        return capacidad
+    return max(1, min(capacidad, limite_servidor - MARGEN))
+
+
+def cuota_de(cabeceras) -> Optional[Tuple[int, int]]:
+    """(limit, remaining) from a response's `X-RateLimit-Limit` and `X-RateLimit-Remaining`, or None if either is
+    missing or not a plain number. Header names are matched without case."""
+    try:
+        propias = {str(k).lower(): str(v).strip() for k, v in (cabeceras or {}).items()}
+    except (AttributeError, TypeError, ValueError):
+        return None
+    limite_txt, restantes_txt = propias.get("x-ratelimit-limit", ""), propias.get("x-ratelimit-remaining", "")
+    if not (limite_txt.isdecimal() and restantes_txt.isdecimal()):
+        return None
+    limite_servidor = int(limite_txt)
+    if not 0 < limite_servidor <= _LIMITE_SERVIDOR_MAXIMO:
+        return None
+    return limite_servidor, min(int(restantes_txt), limite_servidor)
 
 
 def espera(marcas: Sequence[float], penalizado_hasta: float, ahora: float, limite: int, ventana: float = VENTANA) -> float:
@@ -96,16 +138,26 @@ def segundos_retry_after(valor: Optional[str], defecto: float = ESPERA_429) -> f
 
 def leer(contenido: bytes, ahora: float, ventana: float = VENTANA) -> Tuple[List[float], float]:
     """(marcas vigentes ordenadas, penalizado_hasta) de un fichero; uno ilegible cuenta como vacío."""
+    marcas, penalizado_hasta, _ = _leer_estado(contenido, ahora, ventana)
+    return marcas, penalizado_hasta
+
+
+def _leer_estado(contenido: bytes, ahora: float, ventana: float) -> Tuple[List[float], float, Optional[int]]:
+    """Like `leer`, plus the tracker's limit if a response said it (None if not, or if it makes no sense)."""
     try:
         datos = json.loads(contenido.decode("utf-8"))
         marcas = [float(t) for t in datos.get("marcas", [])]
         penalizado_hasta = float(datos.get("penalizado_hasta", 0.0))
     except (ValueError, TypeError, AttributeError):
-        return [], 0.0
+        return [], 0.0, None
     marcas = sorted(t for t in marcas if ahora - ventana < t <= ahora + _FUTURO)
     if penalizado_hasta > ahora + PENALIZACION_MAXIMA:
         penalizado_hasta = 0.0
-    return marcas, penalizado_hasta
+    limite_servidor = datos.get("limite_servidor")
+    if not (isinstance(limite_servidor, int) and not isinstance(limite_servidor, bool)
+            and 0 < limite_servidor <= _LIMITE_SERVIDOR_MAXIMO):
+        limite_servidor = None
+    return marcas, penalizado_hasta, limite_servidor
 
 
 @contextlib.contextmanager
@@ -144,12 +196,16 @@ def _cerrojo(directorio: Path, tracker: str, clave: Optional[str]) -> Iterator[i
         os.close(fd)
 
 
-def _leer_fd(fd: int, ahora: float, ventana: float) -> Tuple[List[float], float]:
-    return leer(os.pread(fd, 1 << 16, 0), ahora, ventana)
+def _leer_fd(fd: int, ahora: float, ventana: float) -> Tuple[List[float], float, Optional[int]]:
+    return _leer_estado(os.pread(fd, 1 << 16, 0), ahora, ventana)
 
 
-def _escribir_fd(fd: int, marcas: Sequence[float], penalizado_hasta: float) -> None:
-    datos = json.dumps({"marcas": list(marcas), "penalizado_hasta": penalizado_hasta}).encode()
+def _escribir_fd(fd: int, marcas: Sequence[float], penalizado_hasta: float,
+                 limite_servidor: Optional[int] = None) -> None:
+    estado: dict = {"marcas": list(marcas), "penalizado_hasta": penalizado_hasta}
+    if limite_servidor is not None:
+        estado["limite_servidor"] = limite_servidor
+    datos = json.dumps(estado).encode()
     os.ftruncate(fd, 0)
     os.pwrite(fd, datos, 0)
 
@@ -161,11 +217,12 @@ def reservar(directorio: Path, tracker: str, clave: Optional[str], prioridad: st
     capacidad = capacity(tracker) if capacidad is None else capacidad
     with _cerrojo(directorio, tracker, clave) as fd:
         ahora = reloj()
-        marcas, penalizado_hasta = _leer_fd(fd, ahora, ventana)
-        falta = espera(marcas, penalizado_hasta, ahora, limite(prioridad, capacidad, reserva), ventana)
+        marcas, penalizado_hasta, limite_servidor = _leer_fd(fd, ahora, ventana)
+        tope = limite(prioridad, capacidad_efectiva(capacidad, limite_servidor), reserva)
+        falta = espera(marcas, penalizado_hasta, ahora, tope, ventana)
         if falta <= 0:
             marcas.append(ahora)
-        _escribir_fd(fd, marcas, penalizado_hasta)
+        _escribir_fd(fd, marcas, penalizado_hasta, limite_servidor)
     return max(falta, 0.0)
 
 
@@ -175,23 +232,83 @@ def penalizar(directorio: Path, tracker: str, clave: Optional[str], segundos: fl
     Lanza NoDisponible."""
     with _cerrojo(directorio, tracker, clave) as fd:
         ahora = reloj()
-        marcas, penalizado_hasta = _leer_fd(fd, ahora, ventana)
+        marcas, penalizado_hasta, limite_servidor = _leer_fd(fd, ahora, ventana)
         penalizado_hasta = max(penalizado_hasta, ahora + min(max(segundos, 0.0), PENALIZACION_MAXIMA))
-        _escribir_fd(fd, marcas, penalizado_hasta)
+        _escribir_fd(fd, marcas, penalizado_hasta, limite_servidor)
     return penalizado_hasta
+
+
+def sincronizar(directorio: Path, tracker: str, clave: Optional[str], limite_servidor: int, restantes: int, *,
+                ventana: float = VENTANA, reloj: Callable[[], float] = time.time) -> int:
+    """A response said the tracker has `restantes` of `limite_servidor` left this minute. If the file counts fewer
+    than the tracker does (other apps, another eMuwarr), add marks now until it doesn't, and remember the limit.
+    Returns how many marks were added. Lanza NoDisponible."""
+    with _cerrojo(directorio, tracker, clave) as fd:
+        ahora = reloj()
+        marcas, penalizado_hasta, _ = _leer_fd(fd, ahora, ventana)
+        faltan = _anadir_ajenas(marcas, limite_servidor, restantes, ahora)
+        _escribir_fd(fd, marcas, penalizado_hasta, limite_servidor)
+    return faltan
+
+
+def _anadir_ajenas(marcas: List[float], limite_servidor: int, restantes: int, ahora: float) -> int:
+    """Add to `marcas` (sorted, in place) the requests the tracker counts and they don't."""
+    usadas = max(0, min(limite_servidor, limite_servidor - restantes))
+    faltan = usadas - len(marcas)
+    if faltan > 0:
+        marcas.extend([ahora] * faltan)
+        marcas.sort()
+    return max(faltan, 0)
+
+
+# -- without the shared file: each process counts alone ------------------------------------------------------
+
+_locales: dict = {}
+
+
+def _estado_local(tracker: str, clave: Optional[str], ahora: float) -> dict:
+    estado = _locales.setdefault((tracker, huella(clave)), {"marcas": [], "penalizado_hasta": 0.0})
+    estado["marcas"] = sorted(t for t in estado["marcas"] if ahora - VENTANA < t <= ahora + _FUTURO)
+    return estado
+
+
+def reservar_local(tracker: str, clave: Optional[str], prioridad: str = "subida", *,
+                   reloj: Callable[[], float] = time.time) -> float:
+    """Like `reservar`, in this process's memory and with at most CAPACIDAD_SIN_FICHERO a minute."""
+    ahora = reloj()
+    estado = _estado_local(tracker, clave, ahora)
+    tope = limite(prioridad, min(capacity(tracker), CAPACIDAD_SIN_FICHERO))
+    falta = espera(estado["marcas"], estado["penalizado_hasta"], ahora, tope)
+    if falta <= 0:
+        estado["marcas"].append(ahora)
+    return max(falta, 0.0)
+
+
+def penalizar_local(tracker: str, clave: Optional[str], segundos: float = ESPERA_429, *,
+                    reloj: Callable[[], float] = time.time) -> None:
+    ahora = reloj()
+    estado = _estado_local(tracker, clave, ahora)
+    estado["penalizado_hasta"] = max(estado["penalizado_hasta"], ahora + min(max(segundos, 0.0), PENALIZACION_MAXIMA))
+
+
+def sincronizar_local(tracker: str, clave: Optional[str], limite_servidor: int, restantes: int, *,
+                      reloj: Callable[[], float] = time.time) -> int:
+    ahora = reloj()
+    return _anadir_ajenas(_estado_local(tracker, clave, ahora)["marcas"], limite_servidor, restantes, ahora)
 
 
 def _avisar_una_vez(avisar: Callable[[str], object], exc: Exception) -> None:
     global _avisado
     if not _avisado:
         _avisado = True
-        avisar(f"El límite de peticiones compartido no está disponible ({exc}); las peticiones salen sin esperar")
+        avisar(f"El límite de peticiones compartido no está disponible ({exc}); este proceso cuenta solo, "
+               f"con {CAPACIDAD_SIN_FICHERO} por minuto como mucho")
 
 
 async def esperar(tracker: str, clave: Optional[str], prioridad: str = "subida", *,
                   espera_maxima: Optional[float] = None, avisar: Callable[[str], object] = print) -> float:
     """Espera con asyncio.sleep a que haya hueco y apunta la petición; devuelve lo esperado. Sin directorio en el
-    entorno no hace nada; si el fichero no sirve, deja pasar y avisa una vez por proceso."""
+    entorno no hace nada; si el fichero no sirve, avisa una vez por proceso y cuenta en memoria (reservar_local)."""
     directorio = directorio_por_entorno()
     if directorio is None:
         return 0.0
@@ -203,7 +320,7 @@ async def esperar(tracker: str, clave: Optional[str], prioridad: str = "subida",
             falta = reservar(directorio, tracker, clave, prioridad)
         except NoDisponible as exc:
             _avisar_una_vez(avisar, exc)
-            return time.monotonic() - inicio
+            falta = reservar_local(tracker, clave, prioridad)
         esperado = time.monotonic() - inicio
         if falta <= 0:
             return esperado
@@ -222,7 +339,26 @@ def apuntar_429(tracker: str, clave: Optional[str], retry_after: Optional[str] =
     directorio = directorio_por_entorno()
     if directorio is None:
         return
+    segundos = segundos_retry_after(retry_after)
     try:
-        penalizar(directorio, tracker, clave, segundos_retry_after(retry_after))
+        penalizar(directorio, tracker, clave, segundos)
     except NoDisponible as exc:
         _avisar_una_vez(avisar, exc)
+        penalizar_local(tracker, clave, segundos)
+
+
+def apuntar_cuota(tracker: str, clave: Optional[str], cabeceras, *, avisar: Callable[[str], object] = print) -> None:
+    """A response's `X-RateLimit-*` headers: count what the tracker counts (`sincronizar`). Without a directory in
+    the environment, or without those headers, does nothing. Never raises: it runs inside every request."""
+    cuota = cuota_de(cabeceras)
+    directorio = directorio_por_entorno()
+    if cuota is None or directorio is None:
+        return
+    try:
+        try:
+            sincronizar(directorio, tracker, clave, *cuota)
+        except NoDisponible as exc:
+            _avisar_una_vez(avisar, exc)
+            sincronizar_local(tracker, clave, *cuota)
+    except Exception:  # noqa: BLE001 — the request itself already went well
+        pass

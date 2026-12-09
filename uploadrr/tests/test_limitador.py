@@ -55,16 +55,42 @@ def test_config_dir_basta(monkeypatch, tmp_path):
     assert limitador.directorio_por_entorno() == tmp_path / "otro"
 
 
-def test_directorio_inservible_deja_pasar_y_avisa_una_vez(monkeypatch, tmp_path):
+def test_directorio_inservible_cuenta_en_memoria_y_avisa_una_vez(monkeypatch, tmp_path):
     fichero = tmp_path / "no-es-un-directorio"
     fichero.write_text("x")
     monkeypatch.setenv("LIMITADOR_DIR", str(fichero))
     monkeypatch.setattr(limitador, "_avisado", False)
+    monkeypatch.setattr(limitador, "_locales", {})
     avisos = []
     assert run(limitador.esperar("EMU", "k", avisar=avisos.append)) < 1
     limitador.apuntar_429("EMU", "k", "5", avisar=avisos.append)
-    assert run(limitador.esperar("EMU", "k", avisar=avisos.append)) < 1
-    assert len(avisos) == 1 and "no está disponible" in avisos[0]
+    # The 429 still pauses this process: the next request would wait, it doesn't go out at once.
+    assert limitador.reservar_local("EMU", "k") > 4
+    assert len(avisos) == 1 and "no está disponible" in avisos[0] and "cuenta solo" in avisos[0]
+
+
+def test_sin_fichero_cada_proceso_se_queda_en_diez_por_minuto(monkeypatch):
+    monkeypatch.setattr(limitador, "_locales", {})
+    reloj = lambda: 1000.0  # noqa: E731
+    concedidas = [limitador.reservar_local("EMU", "k", reloj=reloj) for _ in range(limitador.CAPACIDAD_SIN_FICHERO)]
+    assert concedidas == [0.0] * limitador.CAPACIDAD_SIN_FICHERO
+    assert limitador.reservar_local("EMU", "k", reloj=reloj) == pytest.approx(60.0)
+    assert limitador.reservar_local("EMU", "k", reloj=lambda: 1060.5) == 0.0
+
+
+def test_una_pausa_del_tracker_nunca_se_corta():
+    # Past the longest pause the file can hold plus a window, nothing the tracker asked for is still pending.
+    assert limitador.ESPERA_MAXIMA_SUBIDA >= limitador.PENALIZACION_MAXIMA + limitador.VENTANA
+
+
+@con_fcntl
+def test_las_cabeceras_de_la_respuesta_cuentan_lo_que_gastan_otras_apps(monkeypatch, tmp_path):
+    monkeypatch.setenv("LIMITADOR_DIR", str(tmp_path))
+    limitador.apuntar_cuota("EMU", "k", {"X-RateLimit-Limit": "30", "X-RateLimit-Remaining": "4"})
+    datos = json.loads(next(tmp_path.glob("EMU-*.json")).read_text())
+    assert len(datos["marcas"]) == 26 and datos["limite_servidor"] == 30
+    limitador.apuntar_cuota("EMU", "k", {"server": "x"})  # without them nothing changes, and nothing raises
+    assert len(json.loads(next(tmp_path.glob("EMU-*.json")).read_text())["marcas"]) == 26
 
 
 @con_fcntl

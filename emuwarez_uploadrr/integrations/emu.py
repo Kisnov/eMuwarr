@@ -110,21 +110,25 @@ def _etiqueta(etiquetas: Optional[dict], seccion: str, nombre: str, valor: Any) 
 USER_AGENT = cliente_unit3d.user_agent(__version__)
 
 
-def _enviar(metodo: str, url: str, cabeceras: dict[str, str]) -> Any:
-    return request_json(metodo, url, headers=cabeceras)
-
-
 def cliente(api_key: str, base_url: str | None = None, enviar=None, *, tracker: str = "EMU") -> cliente_unit3d.Cliente:
     """El cliente de eMuwarez: cada petición espera su turno en el limitador compartido (emu_limitador) y un 429 pausa
     a todos. `enviar` (por defecto request_json, que devuelve el JSON y lanza IntegrationError) lo cambia la prueba de
-    conexión, que quiere los errores de http_cliente. Otro UNIT3D va con su `base_url` y su `tracker` (NOBS, MNV)."""
+    conexión, que quiere los errores de http_cliente. Otro UNIT3D va con su `base_url` y su `tracker` (NOBS, MNV).
+    The `X-RateLimit-*` headers of every answer go to the limiter, so it counts what other apps spend too."""
+    def cuota(cabeceras: Any) -> None:
+        emu_limitador.sincronizar(api_key, cabeceras, tracker)
+
+    def por_defecto(metodo: str, url: str, cabeceras: dict[str, str]) -> Any:
+        return request_json(metodo, url, headers=cabeceras, al_responder=cuota)
+
     return cliente_unit3d.Cliente(
         cliente_unit3d.Tracker(normalize_base_url(base_url or EMU_BASE_URL), api_key, USER_AGENT),
-        enviar or _enviar,
+        enviar or por_defecto,
         turno=lambda prioridad: emu_limitador.esperar_turno(
             api_key, interactiva=prioridad == "interactiva", tracker=tracker),
         apuntar_429=lambda retry_after: emu_limitador.penalizar(
             api_key, segundos_retry_after(retry_after, EMU_ESPERA_429), tracker),
+        apuntar_cuota=cuota,
     )
 
 

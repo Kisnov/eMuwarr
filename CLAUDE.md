@@ -174,8 +174,13 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   missing from a later «Tus subidas» read, without asking the tracker anything else.
   The 30-calls-a-minute eMuwarez budget is shared by the server, the CLI and every Uploadrr: `_lanzar_uploadrr` sets
   `LIMITADOR_DIR` (`CONFIG_DIR/limitador`), and `integrations/limitador_compartido.py` and `uploadrr/src/utils/limitador.py`
-  must stay byte-identical (`test_limitador_compartido.py`); without `fcntl` or a usable directory each process counts alone.
-  Each tracker counts in its own file (`tracker` = its Uploadrr name: `emu.cliente(..., tracker="NOBS")`).
+  must stay byte-identical (`test_limitador_compartido.py`); without `fcntl` or a usable directory each process counts alone
+  (Uploadrr with at most `CAPACIDAD_SIN_FICHERO` a minute).
+  Each tracker counts in its own file (`tracker` = its Uploadrr name: `emu.cliente(..., tracker="NOBS")`). UNIT3D counts
+  per user, not per key, and Prowlarr, autobrr or a second eMuwarr spend the same budget: every answer's
+  `X-RateLimit-Limit`/`-Remaining` goes to `limitador_compartido.sincronizar` (`apuntar_cuota` in `cliente_unit3d`), which
+  adds marks until the file counts what the tracker counts and lowers the capacity to the tracker's limit minus `MARGEN`.
+  Long walks stay at 15 a minute (`RESERVA`), and a 429 pause is always waited out (`ESPERA_MAXIMA_SUBIDA`).
 - Adding a UNIT3D tracker: a `Tracker` row in `services/trackers.py` (`language_rules` emu/spanish/english/latin plus
   `accepts_catalan`/`latino_category`, read by `services/tracker_rules.py`; `banned_groups`, `movies_only` and
   `min_resolution`, checked first by `rules_for_upload`; `naming`: eMuwarez's name as `-mt`, or

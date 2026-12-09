@@ -4,7 +4,8 @@ El núcleo es puro: `peticion` monta la URL y las cabeceras de cada llamada (la 
 la clave vaya a un enlace del propio tracker; `atributos_torrent` lee /api/torrents/{id}, con o sin el envoltorio
 `data`. Encima, dos fachadas que hacen lo mismo con él: `Cliente` (síncrono, la app: envía con la función que se le
 pasa) y `ClienteAsincrono` (Uploadrr, sobre un httpx.AsyncClient). Las dos piden turno al limitador antes de cada
-petición y le apuntan cada 429. Ninguna lanza por el código HTTP ni reintenta, salvo una vez por la clave: eso lo
+petición y le apuntan cada 429, y con `apuntar_cuota` le pasan las cabeceras de cada respuesta (el limitador lee de
+ellas cuántas llamadas le quedan al usuario en el tracker). Ninguna lanza por el código HTTP ni reintenta, salvo una vez por la clave: eso lo
 decide quien llama.
 
 La clave va en `Authorization: Bearer` (la próxima versión de UNIT3D solo acepta esa). Si el tracker responde 401 o 403,
@@ -126,14 +127,18 @@ class Cliente:
     """Para la app. `enviar(metodo, url, cabeceras, **opciones)` hace la petición y devuelve lo que necesite quien
     llama; un error HTTP lo lanza con `status`, `retry_after` y `tipo_respuesta` (como el IntegrationError de la app,
     con lo que dé `tipo_de_respuesta`). `turno(prioridad)`
-    espera hueco en el limitador y `apuntar_429(retry_after)` pausa a todos los que usan la clave."""
+    espera hueco en el limitador y `apuntar_429(retry_after)` pausa a todos los que usan la clave.
+    `apuntar_cuota(cabeceras)` recibe las cabeceras de lo que devuelva `enviar`, o de su error, si tienen `headers`
+    (un `enviar` que solo devuelve el JSON se las pasa él mismo)."""
 
     def __init__(self, tracker: Tracker, enviar: Callable[..., Any], *, turno: Callable[[str], Any],
-                 apuntar_429: Callable[[Optional[str]], Any]) -> None:
+                 apuntar_429: Callable[[Optional[str]], Any],
+                 apuntar_cuota: Optional[Callable[[Any], Any]] = None) -> None:
         self.tracker = tracker
         self._enviar = enviar
         self._turno = turno
         self._apuntar_429 = apuntar_429
+        self._apuntar_cuota = apuntar_cuota
 
     def pedir(self, metodo: str, ruta: str, params: Optional[Mapping[str, Any]] = None, *,
               prioridad: str = "interactiva", cabeceras: Optional[Mapping[str, str]] = None, **opciones: Any) -> Any:
@@ -141,13 +146,17 @@ class Cliente:
             url, propias = peticion(self.tracker, ruta, params, en_la_url=en_la_url)
             self._turno(prioridad)
             try:
-                return self._enviar(metodo, url, {**propias, **(cabeceras or {})}, **opciones)
+                resultado = self._enviar(metodo, url, {**propias, **(cabeceras or {})}, **opciones)
             except Exception as exc:
+                _cuota(self._apuntar_cuota, getattr(exc, "headers", None))
                 status = getattr(exc, "status", None)
                 if status == 429:
                     self._apuntar_429(getattr(exc, "retry_after", None))
                 if en_la_url or status not in RECHAZOS_DE_CLAVE or getattr(exc, "tipo_respuesta", None) == RETO:
                     raise
+            else:
+                _cuota(self._apuntar_cuota, getattr(resultado, "headers", None))
+                return resultado
 
 
 class ClienteAsincrono:
@@ -155,11 +164,13 @@ class ClienteAsincrono:
     `turno(prioridad)` es una corrutina."""
 
     def __init__(self, tracker: Tracker, cliente: Any, *, turno: Callable[[str], Awaitable[Any]],
-                 apuntar_429: Callable[[Optional[str]], Any]) -> None:
+                 apuntar_429: Callable[[Optional[str]], Any],
+                 apuntar_cuota: Optional[Callable[[Any], Any]] = None) -> None:
         self.tracker = tracker
         self._cliente = cliente
         self._turno = turno
         self._apuntar_429 = apuntar_429
+        self._apuntar_cuota = apuntar_cuota
 
     async def pedir(self, metodo: str, ruta: str, params: Optional[Mapping[str, Any]] = None, *,
                     prioridad: str = "subida", cabeceras: Optional[Mapping[str, str]] = None,
@@ -168,9 +179,20 @@ class ClienteAsincrono:
             url, propias = peticion(self.tracker, ruta, params, en_la_url=en_la_url)
             await self._turno(prioridad)
             respuesta = await self._cliente.request(metodo, url, headers={**propias, **(cabeceras or {})}, **opciones)
+            _cuota(self._apuntar_cuota, respuesta.headers)
             if respuesta.status_code == 429:
                 self._apuntar_429(respuesta.headers.get("Retry-After"))
             if (respuesta.status_code not in RECHAZOS_DE_CLAVE
                     or tipo_de_respuesta(respuesta.headers, respuesta.content) == RETO):
                 break
         return respuesta
+
+
+def _cuota(apuntar: Optional[Callable[[Any], Any]], cabeceras: Any) -> None:
+    """Hand a response's headers to the limiter. Never raises: the request itself is already done."""
+    if apuntar is None or cabeceras is None:
+        return
+    try:
+        apuntar(cabeceras)
+    except Exception:  # noqa: BLE001
+        pass

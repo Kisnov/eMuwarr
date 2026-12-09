@@ -234,6 +234,8 @@ tanda van de tres en tres. Queda:
   `CONFIG_DIR/limitador`): con un catálogo largo en marcha y dos subidas a la vez no debería llegar ningún 429, y una
   espera larga sale en el registro de la subida («límite de peticiones por minuto de la API; espera de N s»). Si el
   registro de la subida o `app.log` dicen que el límite compartido «no está disponible», `flock` no funciona en ese volumen.
+  Que eMuwarez manda `X-RateLimit-Limit`/`X-RateLimit-Remaining` en cada respuesta (el fichero de `CONFIG_DIR/limitador`
+  guarda `limite_servidor` tras la primera llamada) y que, con Prowlarr buscando durante un catálogo, tampoco llega un 429.
 - El campo y el enlace de qBittorrent.
 - La subida por lotes: un duplicado real en Uploadrr, 50 hilos en el NAS y la rejilla con 200 seleccionadas.
 - «Reenviar a qBittorrent».
