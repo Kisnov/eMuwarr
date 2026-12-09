@@ -162,6 +162,17 @@ def test_si_falla_la_completa_se_restauran_las_dos_marcas(isolated_db, sync_fals
     assert ec.start_emu_sync_background(mode="full")["status"] == "started"  # y se puede reintentar al momento
 
 
+def test_tras_un_429_no_se_restaura_la_marca(isolated_db, sync_falsa, eventos):
+    from emuwarez_uploadrr.integrations.base import IntegrationError
+
+    _poner_estado(ec.SYNC_STATE_KEY, "2020-01-01T00:00:00+00:00")
+    sync_falsa.fallo = IntegrationError("lento", status=429)
+    assert ec.start_emu_sync_background()["status"] == "started"
+    assert _esperar(_terminada)
+    # The tracker asked us to slow down: no retry for an hour.
+    assert ec.start_emu_sync_background()["status"] == "throttled"
+
+
 # --- las rutas que usa la interfaz ----------------------------------------------------------------------
 
 def test_las_rutas_piden_sesion(client):

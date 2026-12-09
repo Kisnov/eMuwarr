@@ -998,16 +998,17 @@ def start_emu_sync_background(force: bool = False, mode: str = "incremental") ->
         except Exception as exc:  # noqa: BLE001 — surface the error to the card
             _set_progress(error=texto_de_error(exc), phase=t("Error"))
             # A failed sync shouldn't lock you out — restore the previous
-            # throttle timestamp(s).
-            try:
-                cc = connect(db_path())
-                set_state(cc, SYNC_STATE_KEY, prev or "")
-                if is_full:
-                    set_state(cc, FULL_SYNC_STATE_KEY, prev_full or "")
-                cc.commit()
-                cc.close()
-            except Exception:  # noqa: BLE001
-                pass
+            # throttle timestamp(s). Not after a 429: the tracker asked us to slow down.
+            if getattr(exc, "status", None) != 429:
+                try:
+                    cc = connect(db_path())
+                    set_state(cc, SYNC_STATE_KEY, prev or "")
+                    if is_full:
+                        set_state(cc, FULL_SYNC_STATE_KEY, prev_full or "")
+                    cc.commit()
+                    cc.close()
+                except Exception:  # noqa: BLE001
+                    pass
         try:
             # Luego cada otro tracker con clave, de uno en uno: cada uno gasta su propio cupo de la API.
             fallos: list[str] = []
@@ -1091,7 +1092,8 @@ def sync_emu_catalog(conn: sqlite3.Connection, *, force: bool = False, mode: str
             emu.emu_test_connection(api_key, tracker.url, interactiva=False, tracker=tracker.uploadrr)
         except IntegrationError as exc:
             raise IntegrationError(t("No se pudo conectar con {nombre}: {motivo}", nombre=nombre,
-                                     motivo=emu.mensaje_de_rechazo(exc, nombre) or texto_de_error(exc))) from exc
+                                     motivo=emu.mensaje_de_rechazo(exc, nombre) or texto_de_error(exc)),
+                                   status=exc.status) from exc
 
         import time
         # Incremental: only fetch torrents newer than the highest id we already have.

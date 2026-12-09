@@ -6,9 +6,12 @@ or `?api_token=` once if the tracker rejects that.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
+import threading
+import urllib.parse
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
@@ -114,15 +117,67 @@ def _enviar(metodo: str, url: str, cabeceras: dict[str, str]) -> Any:
     return request_json(metodo, url, headers=cabeceras)
 
 
+# Keys a tracker rejected (a JSON 401 to the key in the header and in the URL), by (tracker, fingerprint). Long walks
+# (catalog, requests, «Tus subidas») don't try them again until the key changes, a later request with it works (the
+# connection test, «Actualizar» on the profile) or the app restarts: an admin sees no stream of 401s from a revoked key.
+_RECHAZADAS: set[tuple[str, str]] = set()
+_RECHAZADAS_LOCK = threading.Lock()
+MENSAJE_CLAVE_RECHAZADA = i18n.N_(
+    "{nombre} rechazó la API key en la última llamada: no se vuelve a probar sola hasta que la cambies o pruebes "
+    "la conexión en Configuración")
+
+
+def _rechazo(api_key: Optional[str], tracker: str) -> tuple[str, str]:
+    return tracker, hashlib.sha256((api_key or "").strip().encode()).hexdigest()
+
+
+def clave_rechazada(api_key: Optional[str], tracker: str = "EMU") -> bool:
+    """Whether the last answer of `tracker` to this key was a rejection of the key itself."""
+    with _RECHAZADAS_LOCK:
+        return _rechazo(api_key, tracker) in _RECHAZADAS
+
+
+def _anotar_rechazo(api_key: Optional[str], tracker: str, rechazada: bool) -> None:
+    with _RECHAZADAS_LOCK:
+        (_RECHAZADAS.add if rechazada else _RECHAZADAS.discard)(_rechazo(api_key, tracker))
+
+
+def _clave_en_la_url(url: str) -> bool:
+    return any(k == cliente_unit3d.PARAMETRO_CLAVE for k, _ in urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
+
+
+def _vigilar_rechazos(enviar, api_key: str, tracker: str):
+    """`enviar`, noting whether the tracker rejects the key: only its last try (the key in the URL) counts."""
+    def vigilado(metodo: str, url: str, cabeceras: dict[str, str], **opciones: Any) -> Any:
+        try:
+            resultado = enviar(metodo, url, cabeceras, **opciones)
+        except Exception as exc:
+            if (getattr(exc, "status", None) == 401 and getattr(exc, "tipo_respuesta", None) == cliente_unit3d.JSON
+                    and _clave_en_la_url(url)):
+                _anotar_rechazo(api_key, tracker, True)
+            raise
+        _anotar_rechazo(api_key, tracker, False)
+        return resultado
+    return vigilado
+
+
+def _turno(api_key: str, tracker: str, prioridad: str) -> None:
+    if prioridad == "recorrido" and clave_rechazada(api_key, tracker):
+        from ..services.trackers import nombre_de
+        # Without a status: mensaje_de_rechazo would swap this for its generic «no acepta la API key».
+        raise IntegrationError(i18n.t(MENSAJE_CLAVE_RECHAZADA, nombre=nombre_de(tracker)))
+    emu_limitador.esperar_turno(api_key, interactiva=prioridad == "interactiva", tracker=tracker)
+
+
 def cliente(api_key: str, base_url: str | None = None, enviar=None, *, tracker: str = "EMU") -> cliente_unit3d.Cliente:
     """El cliente de eMuwarez: cada petición espera su turno en el limitador compartido (emu_limitador) y un 429 pausa
     a todos. `enviar` (por defecto request_json, que devuelve el JSON y lanza IntegrationError) lo cambia la prueba de
-    conexión, que quiere los errores de http_cliente. Otro UNIT3D va con su `base_url` y su `tracker` (NOBS, MNV)."""
+    conexión, que quiere los errores de http_cliente. Otro UNIT3D va con su `base_url` y su `tracker` (NOBS, MNV).
+    A long walk with a key the tracker rejected fails before asking (`clave_rechazada`)."""
     return cliente_unit3d.Cliente(
         cliente_unit3d.Tracker(normalize_base_url(base_url or EMU_BASE_URL), api_key, USER_AGENT),
-        enviar or _enviar,
-        turno=lambda prioridad: emu_limitador.esperar_turno(
-            api_key, interactiva=prioridad == "interactiva", tracker=tracker),
+        _vigilar_rechazos(enviar or _enviar, api_key, tracker),
+        turno=lambda prioridad: _turno(api_key, tracker, prioridad),
         apuntar_429=lambda retry_after: emu_limitador.penalizar(
             api_key, segundos_retry_after(retry_after, EMU_ESPERA_429), tracker),
     )
@@ -335,6 +390,10 @@ def emu_fetch_all_torrents(
         if isinstance(meta, dict):
             total_pages = meta.get("last_page") or total_pages
             total_items = meta.get("total") or total_items
+        # A full walk that can't end within max_pages would read them all and then keep nothing: stop at the first.
+        if page == 1 and stop_after_id is None and _demasiadas_paginas(total_pages, total_items, per_page, max_pages):
+            raise IntegrationError(
+                i18n.t("El catálogo tiene más de {max_pages} páginas: no se guarda una lectura a medias", max_pages=max_pages))
         # Una página que no trae la lista no es el final: cortar ahí daría por completa una lectura a medias.
         if not isinstance(items, list):
             from ..services.trackers import nombre_de
@@ -373,6 +432,14 @@ def emu_fetch_all_torrents(
         raise IntegrationError(
             i18n.t("El catálogo tiene más de {max_pages} páginas: no se guarda una lectura a medias", max_pages=max_pages))
     return all_items
+
+
+def _demasiadas_paginas(total_pages: Any, total_items: Any, per_page: int, max_pages: int) -> bool:
+    """Whether the tracker's `meta` says the walk has more than `max_pages` pages."""
+    paginas = _entero(total_pages)
+    if paginas is None and _entero(total_items) is not None and per_page > 0:
+        paginas = -(-_entero(total_items) // per_page)
+    return paginas is not None and paginas > max_pages
 
 
 def _avisar(progress, *datos) -> None:

@@ -89,6 +89,19 @@ def test_las_estadisticas_se_resumen_y_se_guardan_cinco_minutos(conn, llamadas):
     estadisticas_de_la_subida(conn, job)
     assert llamadas == [("clave-secreta", 321)]
     estadisticas_de_la_subida(conn, job, refrescar=True)
+    assert len(llamadas) == 1  # «Actualizar» right after reading doesn't ask again
+
+
+def test_actualizar_pide_otra_vez_pasado_el_minimo(conn, llamadas, monkeypatch):
+    reloj = {"ahora": 1000.0}
+    monkeypatch.setattr(ets.time, "monotonic", lambda: reloj["ahora"])
+    job = _subida(conn)
+    estadisticas_de_la_subida(conn, job)
+    reloj["ahora"] += ets.REFRESCO_MINIMO - 1
+    estadisticas_de_la_subida(conn, job, refrescar=True)
+    assert len(llamadas) == 1
+    reloj["ahora"] += 2
+    estadisticas_de_la_subida(conn, job, refrescar=True)
     assert len(llamadas) == 2
 
 

@@ -204,7 +204,11 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   version as `EMUWARR_VERSION`), sends the key only to the tracker's own origin and takes a slot in the limiter first. The key goes
   as `Authorization: Bearer` (the next UNIT3D only takes that); a 401/403 is retried once, with another slot, as `?api_token=`,
   unless it is a proxy's anti-bot challenge page (`tipo_de_respuesta`): the key can't get past it, and `emu.mensaje_de_rechazo`
-  says so instead of blaming the key (401 key, 403 JSON permission or ratio, 403 HTML network block).
+  says so instead of blaming the key (401 key, 403 JSON permission or ratio, 403 HTML network block). A key rejected
+  both ways (JSON 401) is remembered in memory (`emu.clave_rechazada`): long walks (catalog, requests, «Tus subidas»)
+  fail without asking and the hourly profile read skips it, until a call with it works (the connection test,
+  «Actualizar»), the key changes or the app restarts. A full walk whose first `meta` already says it has more than
+  `max_pages` pages stops there; a requests sync that hit a 429 keeps its hour, and «Forzar» still waits 15 min.
   `uploadrr/src/utils/cliente_unit3d.py` is a byte-identical copy (`test_cliente_unit3d.py`; stdlib only, Python 3.9).
 - TMDb keys travel in the URL query, and so do eMuwarez's on that retry. Never log or return a raw URL: use
   `integrations.base.url_sin_claves`.

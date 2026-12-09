@@ -28,6 +28,7 @@ logger = logging.getLogger(__name__)
 
 TTL_CACHE = 300.0       # segundos que vale una lectura buena
 TTL_FALLO = 30.0        # y una fallida
+REFRESCO_MINIMO = 30.0  # «Actualizar» doesn't ask again sooner than this
 _FICHA = re.compile(r"/torrents/(\d+)(?:[/?#]|$)")
 MENSAJE_SIN_APROBAR = N_("{nombre} aún no enseña este torrent: estará pendiente de moderación (o lo han retirado). "
                          "Las cifras salen cuando lo aprueben.")
@@ -79,7 +80,8 @@ def estadisticas_de_la_subida(conn: sqlite3.Connection, job_id: int, *, refresca
     ahora = time.monotonic()
     with _lock:
         guardado = _cache.get(llave)
-        if guardado and not refrescar and ahora - guardado[0] < (TTL_CACHE if guardado[1].get("disponible") else TTL_FALLO):
+        vigencia = REFRESCO_MINIMO if refrescar else (TTL_CACHE if guardado and guardado[1].get("disponible") else TTL_FALLO)
+        if guardado and ahora - guardado[0] < vigencia:
             return {**base, **_con_mensaje(guardado[1], tracker.nombre)}
     try:
         atributos = emu_get_torrent(clave, torrent_id, tracker.url, tracker=tracker.uploadrr, nombre=tracker.nombre)

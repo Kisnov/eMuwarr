@@ -46,6 +46,8 @@ SYNC_STATE_KEY = "last_emu_requests_sync_utc"
 # tracker (emu_catalog._clave: la de siempre para eMuwarez, con su id detrás para los demás).
 SYNC_COMPLETA_KEY = "last_emu_requests_sync_complete"
 MIN_SYNC_SECONDS = 3600
+# The «Forzar» button skips the hour, not this: each sync reads every open request of every tracker with a key.
+MIN_FORCED_SYNC_SECONDS = 900
 
 
 def _utcnow() -> dt.datetime:
@@ -61,12 +63,12 @@ def _parse_iso(value: str | None) -> dt.datetime | None:
         return None
 
 
-def seconds_until_next_sync(conn: sqlite3.Connection) -> int:
+def seconds_until_next_sync(conn: sqlite3.Connection, minimum: int = MIN_SYNC_SECONDS) -> int:
     last = _parse_iso(get_state(conn, SYNC_STATE_KEY))
     if not last:
         return 0
     elapsed = (_utcnow() - last).total_seconds()
-    return max(0, int(MIN_SYNC_SECONDS - elapsed))
+    return max(0, int(minimum - elapsed))
 
 
 def can_sync_requests(conn: sqlite3.Connection, *, force: bool = False) -> tuple[bool, int]:
@@ -278,6 +280,9 @@ def start_requests_sync_background(force: bool = False) -> dict:
     conn = connect(db_path())
     try:
         allowed, wait = can_sync_requests(conn, force=force)
+        if force:
+            wait = seconds_until_next_sync(conn, MIN_FORCED_SYNC_SECONDS)
+            allowed = wait <= 0
         if not allowed:
             return {"status": "throttled", "wait_seconds": wait}
         motivo = _motivo_ocupado(conn)
@@ -310,13 +315,16 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
 
     # Record the throttle at START (not at the end), so a slow fetch or a page
     # refresh mid-sync can't relaunch it. Restored if the sync fails, so a
-    # failed run doesn't lock the user out for an hour.
+    # failed run doesn't lock the user out for an hour; not after a 429: the
+    # tracker asked us to slow down, and an immediate retry is the opposite.
     prev_sync = get_state(conn, SYNC_STATE_KEY)
     set_state(conn, SYNC_STATE_KEY, _utcnow().isoformat())
     conn.commit()
 
-    def _restore_throttle() -> None:
+    def _restore_throttle(exc: BaseException) -> None:
         conn.rollback()  # lo que se hubiera importado a medias no se queda
+        if getattr(exc, "status", None) == 429:
+            return
         set_state(conn, SYNC_STATE_KEY, prev_sync or "")
         conn.commit()
 
@@ -389,12 +397,12 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
                     imported, removed, matched)
         return {"status": "ok", "imported": imported, "matched": matched, "removed": removed}
     except IntegrationError as exc:
-        _restore_throttle()
+        _restore_throttle(exc)
         finish_task(conn, task_id, TaskStatus.FAILED.value, texto_de_error(exc))
         logger.warning("Sincronización de peticiones fallida: %s", texto_de_error(exc))
         raise
     except Exception as exc:
-        _restore_throttle()
+        _restore_throttle(exc)
         finish_task(conn, task_id, TaskStatus.FAILED.value, texto_de_error(exc))
         logger.error("Sincronización de peticiones fallida: %s", texto_de_error(exc))
         raise
