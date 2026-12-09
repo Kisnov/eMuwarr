@@ -48,7 +48,10 @@ def test_unexpected_errors_mark_what_failed():
     for path in PACKAGE.rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             name = isinstance(node, ast.Call) and (getattr(node.func, "id", None) or getattr(node.func, "attr", None))
-            if name == "error_inesperado" and len(node.args) > 1 and isinstance(node.args[1], ast.Constant):
+            if name != "error_inesperado":
+                continue
+            what = node.args[1:2] + [k.value for k in node.keywords if k.arg == "que"]
+            if any(isinstance(arg, ast.Constant) for arg in what):
                 bare.append(f"{path.name}:{node.lineno}")
     assert bare == []
 
@@ -209,4 +212,4 @@ def test_one_synced_instance_is_singular():
     from emuwarez_uploadrr.web.api.library import _sync_message
     set_language("en")
     assert _sync_message({"instances": 1, "imported": 3, "missing": 0}) == "Synced 1 instance: 3 items, 0 not available"
-    assert _sync_message({"instances": 2, "imported": 3, "missing": 1}).startswith("Synced 2 instances")
+    assert _sync_message({"instances": 2, "imported": 3, "missing": 1}) == "Synced 2 instances: 3 items, 1 not available"
