@@ -2,6 +2,8 @@ import xml.etree.ElementTree as ET
 
 import aiofiles
 
+from src.utils.console import log
+
 from .base import BaseImageHost
 
 
@@ -37,13 +39,11 @@ class FASTPIC(BaseImageHost):
 
         error = root.find("error")
         if error is not None:
-            log.error(f"Fastpic upload failed: {error.text}")  # noqa: F821
+            log.error(f"Fastpic upload failed: {error.text}")
         raise ValueError("Fastpic upload failed: Invalid response or error encountered")
 
     async def upload_batch(self, client, image_paths, title=None):
         import asyncio
-
-        from src.utils.console import log
 
         max_concurrent = 6
         results = []

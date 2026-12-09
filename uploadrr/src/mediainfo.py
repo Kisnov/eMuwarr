@@ -540,7 +540,7 @@ class MediaInfoHandler:
                 extra = mi["media"]["track"][0]["extra"]
                 for key in extra:
                     if key.lower().startswith("tmdb"):
-                        category, tmdbid = parse_tmdb_id(id=extra[key], category=category)
+                        category, tmdbid = parse_tmdb_id(str(extra[key]), category)
                     if key.lower().startswith("imdb"):
                         try:
                             imdbid = str(int(extra[key].replace("tt", ""))).zfill(7)

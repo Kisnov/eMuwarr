@@ -1,22 +1,17 @@
-"""Uploadrr CLI contract — Phase 10E.
+"""Uploadrr CLI contract.
 
 SAFETY CONTRACT:
 - Never executes anything. Only builds argv lists and validates inputs.
 - Never accepts a source_path — only prepared_path/applied_path.
-- Never puts secrets (API keys) on the command line — Uploadrr reads
-  them from its own Uploadrr/data/config.yaml, never from CLI args or env.
+- Never puts secrets (API keys) on the command line: Uploadrr reads them from the per-upload config.yaml the app writes
+  (`--config`, see upload_execution/config.py), never from CLI args or env.
 - shell=False always — callers must pass the returned list directly to
   subprocess, never join it into a string.
 
-Confirms the real Uploadrr flag mapping documented in
-docs/codex_phase_10d_uploadrr_emu_runtime_audit.md and
-docs/codex_phase_10e0_uploadrr_backend_inventory.md:
+The base command (the rest of the flags are documented in build_uploadrr_emu_command):
 
     python upload.py <prepared_path> -tk EMU -mt "<title>" -tmdb <id> \
         -ua -c movie|tv -res <resolution> [-season Sxx] [-episode Exx]
-
-This is the mapping already implemented (but disconnected from the job
-pipeline) in emuwarez_uploadrr/legacy.py::build_uploadrr_command.
 """
 from __future__ import annotations
 

@@ -41,6 +41,21 @@ def test_constraints_fija_las_dependencias_web():
         assert req.specifier.contains(pins[nombre]), f"{req.name}=={pins[nombre]} no cumple {req.specifier}"
 
 
+def test_uploadrr_and_the_app_pin_the_same_version_of_what_they_share():
+    """The image installs both into one environment, Uploadrr's after the app's and without constraints.txt: a package
+    pinned in both files (httpx, psutil…) with two versions would end up at Uploadrr's, one the app's CI never ran."""
+    pins = _pins()
+    for linea in (RAIZ / "uploadrr" / "requirements.txt").read_text(encoding="utf-8").splitlines():
+        if not linea.strip() or linea.startswith("#"):
+            continue
+        req = Requirement(linea)
+        nombre = canonicalize_name(req.name)
+        if nombre in pins:
+            assert pins[nombre] in req.specifier, (
+                f"{req.name}: constraints.txt fixes {pins[nombre]} and uploadrr/requirements.txt {req.specifier}"
+            )
+
+
 def test_las_dependencias_van_antes_que_el_codigo_en_el_dockerfile():
     deps = DOCKERFILE.index("pip install --no-cache-dir -c constraints.txt")
     assert deps < DOCKERFILE.index("COPY emuwarez_uploadrr/")
