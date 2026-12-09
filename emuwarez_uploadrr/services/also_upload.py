@@ -64,6 +64,13 @@ def _source_reason(job: dict | None) -> str | None:
     return None
 
 
+def _library_reason(conn: sqlite3.Connection, job: dict) -> str | None:
+    """Why `job` can't be copied because the library replaced its original since it went up; None otherwise. Checked
+    before offering or enqueuing, so it doesn't wait for a slot and read every episode just to fail at naming."""
+    from .upload_queue import copy_source_changed_reason
+    return copy_source_changed_reason(conn, job)
+
+
 def _uploads_by_tracker(conn: sqlite3.Connection, item_ids: list[int]) -> dict[tuple[int, str], int]:
     """(elemento, tracker) → la última subida de ese elemento a ese tracker, en una sola consulta."""
     if not item_ids:
@@ -172,6 +179,10 @@ def offered(conn: sqlite3.Connection, job: dict) -> tuple[list[trackers.Tracker]
     y los avisos: los que ya lo tienen según su catálogo local y los ofrecidos sin catálogo."""
     if _source_reason(job) is not None:
         return [], []
+    library_reason = _library_reason(conn, job)
+    if library_reason:
+        # Said in the detail instead of hiding the section: otherwise nothing explains why it's gone.
+        return [], [library_reason]
     free, notes = _split(conn, job, targets(conn), _uploads_by_tracker(conn, [job["library_item_id"]]))
     return free, [n["texto"] for n in notes] + without_catalog(conn, free)
 
@@ -198,6 +209,10 @@ def candidates(conn: sqlite3.Connection) -> list[dict]:
     for job in rows:
         # Una más nueva que ya no vale (sin su fichero, sin id) no tapa a otra del mismo elemento que sí.
         if job["library_item_id"] in seen or _source_reason(job) is not None:
+            continue
+        if _library_reason(conn, job):
+            # Neither offered nor does it hide an older one of the same item: that one has the same changed original.
+            seen.add(job["library_item_id"])
             continue
         seen.add(job["library_item_id"])
         # La lista se pide a menudo y son muchas: sin releer vídeos.
@@ -246,7 +261,7 @@ def also_upload(conn: sqlite3.Connection, job_ids: list[int], tracker_ids: list[
     results: list[dict] = []
     for job_id, tracker_id in pairs:
         source = sources[job_id]
-        reason = (_source_reason(source) or in_qbit.get(source["prepared_path"])
+        reason = (_source_reason(source) or _library_reason(conn, source) or in_qbit.get(source["prepared_path"])
                   or _target_reason(conn, source, tracker_id, existing)
                   or _catalog_reason(conn, source, tracker_id))
         if reason:

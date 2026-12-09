@@ -324,3 +324,17 @@ def test_integer_in_an_inline_map_is_read_as_text_and_breaks_nothing(conn, tmp_p
     for texto in (upload_log(conn, jid), upload_log(conn, jid, hide=True),
                   diagnostics(conn, job_id=jid), diagnostics(conn, job_id=jid, hide=False)):
         assert "12345678" not in texto
+
+
+def test_group_the_library_has_now_is_redacted_too(conn):
+    """A copy whose original was replaced names the library's new group in its error (copy_source_changed_reason)."""
+    conn.execute("INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status, "
+                 "release_group, updated_at) VALUES ('movie', 'X', 'Disponible', 'Sin petición', 'N/A', 'OTROGRUPO', "
+                 "CURRENT_TIMESTAMP)")
+    iid = conn.execute("SELECT MAX(id) FROM library_items").fetchone()[0]
+    jid = _subida(conn)
+    conn.execute("UPDATE upload_jobs SET library_item_id = ?, error_message = ? WHERE id = ?",
+                 (iid, "ahora es de OTROGRUPO y se subió el de GRUPO", jid))
+    conn.commit()
+    texto = upload_log(conn, jid, hide=True)
+    assert "OTROGRUPO" not in texto and "ahora es de <grupo>" in texto
