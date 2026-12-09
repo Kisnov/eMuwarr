@@ -842,10 +842,11 @@ def test_a_copy_below_the_request_is_a_spec_mismatch_even_from_an_excluded_group
     assert evaluate_request_readiness(req_id, db_conn)["status"] == "spec_mismatch"
 
 
-def test_a_non_ascii_excluded_group_matches(db_conn):
+@pytest.mark.parametrize("setting,group", [("ÑTEAM", "Ñteam"), ("ÑTEAM", "ñteam"), ("ñteam", "ÑTEAM")])
+def test_a_non_ascii_excluded_group_matches(db_conn, setting, group):
     from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
     from emuwarez_uploadrr.services.settings import escribir_ajuste
-    escribir_ajuste(db_conn, "requests_excluded_groups", "ÑTEAM")
+    escribir_ajuste(db_conn, "requests_excluded_groups", setting)
     db_conn.commit()
-    req_id = _dune_from_group(db_conn, "Ñteam")
+    req_id = _dune_from_group(db_conn, group)
     assert evaluate_request_readiness(req_id, db_conn)["status"] == "excluded_group"

@@ -61,9 +61,10 @@ def test_a_hidden_series_does_not_come_back_through_its_missing_episodes(library
     assert (_titles(rows), total) == ([], 0)
 
 
-def test_a_non_ascii_excluded_group_is_hidden(conn):
-    _put(conn, "Ñ Movie", group="ÑTEAM")
-    escribir_ajuste(conn, "requests_excluded_groups", "Ñteam")
+@pytest.mark.parametrize("setting,group", [("Ñteam", "ÑTEAM"), ("ÑTEAM", "ñteam"), ("ñteam", "ÑTEAM")])
+def test_a_non_ascii_excluded_group_is_hidden(conn, setting, group):
+    _put(conn, "Ñ Movie", group=group)
+    escribir_ajuste(conn, "requests_excluded_groups", setting)
     conn.commit()
     assert list_library(conn, parent_id=TOP_LEVEL_PARENT_FILTER, limit=-1) == []
 
@@ -142,3 +143,8 @@ def test_a_boot_whose_readiness_fails_is_retried(conn, monkeypatch, isolated_db)
     monkeypatch.setattr(requests, "_preparar_peticiones", lambda _conn: None)
     app._rematch_for_excluded_groups().join()
     assert get_state(conn, "excluded_groups_rematched") is None
+    monkeypatch.undo()
+    monkeypatch.setenv("CONFIG_DIR", str(isolated_db))
+    app._rematch_for_excluded_groups().join()
+    assert get_state(conn, "excluded_groups_rematched") == "1"
+    assert conn.execute("SELECT readiness_status FROM request_items").fetchone()[0] == "excluded_group"

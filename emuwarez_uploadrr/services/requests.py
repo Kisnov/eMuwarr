@@ -21,7 +21,7 @@ from ..integrations import emu, tmdb
 from ..integrations.base import IntegrationError, texto_de_error
 from ..models import RequestItem, TaskStatus
 from .library import content_display_title, grupos_de_release
-from .library.excluded_groups import excluded_groups, normalize_group
+from .library.excluded_groups import excluded_groups
 from .request_readiness import _biblioteca, refresh_request_readiness
 from .events import EVENT_SYNC_STARTED, EVENT_SYNC_FINISHED, publish
 from .tasks import start_task, finish_task
@@ -741,7 +741,7 @@ def clasificar_peticion(
     # A copy from another tracker's group that forbids re-uploading it is not yours to upload.
     excluded = excluded_groups(conn)
     groups = efectiva["release_groups"] if "release_groups" in efectiva else [efectiva.get("release_group")]
-    cls["excluded_groups"] = sorted({g for g in groups if g and normalize_group(g) in excluded}, key=str.casefold)
+    cls["excluded_groups"] = sorted({g for g in groups if g and g.casefold() in excluded}, key=str.casefold)
     if cls["excluded_groups"]:
         if cls["status"] == "Compatible":
             cls["status"] = "Parcial"
