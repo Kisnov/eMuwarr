@@ -502,6 +502,7 @@ def build_request_candidates(
         scored = score_request_candidate(req, lib, cls, variante, mi_usuario)
         scored["candidate_rank"] = rank
         scored["destino"] = destino
+        scored["fuera_de_alcance"] = fuera_de_alcance
         scored["library_item_id"] = lib["id"]
         scored["match_confidence"] = m["confidence"]
         # Cuántas de las dos cosas que se piden (resolución y fuente) cumple esta copia.
@@ -525,9 +526,11 @@ def evaluate_request_readiness(
     candidates = build_request_candidates(request_item_id, conn, library)
     best = select_best_candidate(candidates)
     # Only a copy that gives what was asked can close the request through an unlinked upload: a 720p upload of the same
-    # film doesn't fill a 2160p request, nor an incomplete season a season request.
+    # film doesn't fill a 2160p request, nor an incomplete season (or the whole series, when the season asked for isn't
+    # in the library) a season request.
     upload_state = _estado_de_subida(conn, req, sorted({
-        c["destino"] for c in candidates if c["cumple"] == 2 and c["readiness_status"] != "partially_available"}))
+        c["destino"] for c in candidates
+        if c["cumple"] == 2 and not c["fuera_de_alcance"] and c["readiness_status"] != "partially_available"}))
 
     now = _now_utc()
 

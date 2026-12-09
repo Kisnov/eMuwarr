@@ -221,6 +221,14 @@ def test_an_upload_of_a_copy_below_what_was_asked_does_not_close_it(db_conn):
     assert evaluate_request_readiness(req_id, db_conn)["status"] == "uploaded"
 
 
+def test_an_upload_of_the_series_does_not_close_a_request_for_a_missing_season(db_conn):
+    serie, _ = _temporada(db_conn)
+    req_id = upsert_request(db_conn, RequestItem(id=None, emu_id="p2", title="Serie", category="Series", tmdb_id="88",
+                                                 req_scope="season", req_season=2))
+    _subida(db_conn, serie)
+    assert evaluate_request_readiness(req_id, db_conn)["status"] not in ("uploaded", "uploading")
+
+
 def test_an_upload_closes_its_requests_when_it_starts(db_conn, monkeypatch):
     """A readiness pass while the job sat in 'ready' before launching left the request open: waiting for its slot
     and launching refresh it again, not only the end."""
