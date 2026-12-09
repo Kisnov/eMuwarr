@@ -35,7 +35,7 @@ Diferencias que importan:
 - 1 y 2 coinciden en los tres. eMuwarez no tiene categoría de anime; NOBS (4, 5) y Milnueve (3, 4) sí: hará falta
   decidir el anime por ítem (Sonarr/Radarr ya saben si una biblioteca es de anime: `instances.is_anime`).
 - Milnueve tiene categorías por idioma u origen: «Anime en Catalan» (8, clase tv: una película enviada allí se
-  rechaza por no llevar temporada ni capítulo, así que las películas solo en catalán no se suben por ahora), «Peliculas Latino» (10), «Series latino» (14), «VHS / Retro» (7) y «Zona Documentales» (9). Cuál toca
+  rechaza por no llevar temporada ni capítulo, así que las películas solo en catalán no se suben), «Peliculas Latino» (10), «Series latino» (14), «VHS / Retro» (7) y «Zona Documentales» (9). Cuál toca
   depende del audio y del origen, no solo de película/serie: preguntar al staff cuándo se usa cada una.
 - El 3 de la tabla genérica (`music`) en NOBS es Arcade y en Milnueve Películas Anime: el adaptador no puede heredar
   ese token.
@@ -108,7 +108,8 @@ Resumen de sus guías (las pasó Gabriel el 22/11; NOBS: [Normas](https://nobs.r
   ni el de la carpeta (FAQ de NOBS).
 - **Audio:** las guías piden el castellano cuando existe el doblaje (mínimo recomendado castellano + VO). Sin doblaje
   castellano se acepta el latino (en Milnueve, en sus categorías Latino, 10 y 14) y la VOSE. Milnueve acepta además
-  contenido solo en catalán (categoría «Anime en Catalan», 8; Gabriel, 22/11): allí no se exige el castellano.
+  contenido solo en catalán (categoría «Anime en Catalan», 8; Gabriel, 22/11): allí no se exige el castellano. Solo
+  para series de anime: el staff no acepta una serie que no sea anime con solo audio en catalán (Gabriel, 9/12).
 - **Calidad:** Milnueve recomienda 1080p, 720p solo si no hay 1080p y SD solo para DVD o casos justificados. NOBS no
   pone mínimo en películas, pero en series pide 720p (1080p si existe). Ninguno acepta CAM/TS/TC ni reescalados.
 - **Duplicados:** Milnueve rechaza la misma calidad y fuente si no mejora nada; en NOBS es duplicado la misma obra con

@@ -12,8 +12,9 @@ The rules are data of each tracker (`Tracker.language_rules` and its flags in se
   sus categorías de anime.
 - With `accepts_catalan` (Milnueve): además el catalán (o valenciano) en el audio, sin exigir el castellano. Sin audio
   en castellano, el anime con catalán va a «Anime en Catalan» y, with `latino_category`, lo que tiene latino a sus
-  categorías Latino. VHS/Retro y Documentales no se eligen solas. En una película el catalán no cuenta: «Anime en
-  Catalan» es una categoría de series (pide temporada y capítulo) y por ahora las películas solo en catalán no se suben.
+  categorías Latino. VHS/Retro y Documentales no se eligen solas. The Catalan-only audio counts only for an anime
+  series: «Anime en Catalan» is a series category (it needs season and episode), and the staff does not take other
+  series or films with only Catalan audio.
 - English-speaking (`english`): the original language is English and the file keeps that English audio (a dub into
   English is not enough). Castilian or any other track may come along.
 - Latin (`latin`, Lat-Team): the original-language audio plus the Latino dub. Without a Latino dub, Spanish subtitles
@@ -102,13 +103,14 @@ def _other_rules(tracker, item: dict, anime: bool) -> Rules:
     castilian = "ESP" in audio
     latin = "LAT" in audio
     in_catalan = accepts_catalan and ("CAT" in audio or "VAL" in audio)
-    # En una película el catalán no cuenta (ver arriba).
-    catalan = in_catalan and item.get("item_type") != "movie"
+    # Catalan alone only counts for an anime series: Milnueve's only Catalan category is «Anime en Catalan», a series
+    # category, and its staff does not take other series with only Catalan audio (asked on 2026-12-09).
+    catalan = in_catalan and anime and item.get("item_type") != "movie"
     vose = tracker.accepts_vose and ("ESP" in subs or "LAT" in subs)
 
     if in_catalan and not (castilian or latin or catalan or vose):
         return Rules(False, i18n.t(
-            "{tracker} no admite por ahora películas solo en catalán: su categoría «Anime en Catalan» es de series.",
+            "{tracker} solo admite el catalán sin castellano en series de anime (su categoría «Anime en Catalan»).",
             tracker=tracker.nombre), None)
     if not (castilian or latin or catalan or vose):
         languages = (i18n.t("castellano, latino ni catalán") if accepts_catalan
