@@ -224,11 +224,16 @@ def test_a_disc_is_never_prepared_on_top_of_itself(tmp_path):
     assert stream.exists()
 
 
-def test_a_symlinked_file_in_a_disc_is_left_out(tmp_path):
+def test_a_symlinked_file_in_a_disc_blocks_it(tmp_path):
     _disc(tmp_path / "Dune")
     (tmp_path / "secret.txt").write_text("not the disc")
     os.symlink(tmp_path / "secret.txt", tmp_path / "Dune" / "BDMV" / "STREAM" / "00002.m2ts")
-    assert "BDMV/STREAM/00002.m2ts" not in {rel for _p, rel in full_disc.disc_files(str(tmp_path / "Dune"))}
+    with pytest.raises(OSError):
+        full_disc.disc_files(str(tmp_path / "Dune"))
+    # Neither left out (an incomplete disc) nor linked: the upload stops.
+    result = upload_folder.prepare_disc_folder("Dune", str(tmp_path / "Dune"), root=str(tmp_path / "uploads"))
+    assert result["status"] == "blocked" and "00002.m2ts" in result["errors"][0]
+    assert not (tmp_path / "uploads" / "Dune").exists()
 
 
 def test_an_unreadable_disc_folder_is_not_half_prepared(tmp_path, monkeypatch):

@@ -10,6 +10,7 @@ and reads it with BDInfo. Nothing inside a disc is ever renamed or edited: its f
 """
 from __future__ import annotations
 
+import errno
 import os
 from typing import Optional
 
@@ -47,8 +48,8 @@ def _raise(error: OSError) -> None:
 
 def disc_files(root: str) -> list[tuple[str, str]]:
     """(path, path relative to `root`) of every file in the disc's folders, sorted. Raises OSError if a folder of the
-    disc can't be read: half a disc is not a disc. Symlinks, to a folder or a file, are left out: a disc has none, and
-    following one could put a file from anywhere in the torrent."""
+    disc can't be read, or holds a symlinked file: half a disc is not a disc, and following the link could put a file
+    from anywhere in the torrent (a real disc has none). A symlinked folder is not followed either."""
     found = []
     for name in sorted(os.listdir(root)):
         top = os.path.join(root, name)
@@ -58,7 +59,9 @@ def disc_files(root: str) -> list[tuple[str, str]]:
             subfolders.sort()
             for file in sorted(files):
                 path = os.path.join(folder, file)
-                if os.path.isfile(path) and not os.path.islink(path):
+                if os.path.islink(path):
+                    raise OSError(errno.ELOOP, "symlink inside the disc", path)
+                if os.path.isfile(path):
                     found.append((path, os.path.relpath(path, root)))
     return found
 
