@@ -1,7 +1,7 @@
 {
-  "commit": "876e0ec65c1c0764b27d0e68c0d63c9d94eb1583",
-  "fecha": "2026-12-09 16:12 UTC",
-  "digest": "sha256:8e81f1427b9afdec9572f0794ffb68eae8c6f48e1e853bed089c2144b0d42814",
-  "notas": "Correcciones y mejoras: grupos excluidos, vistas de la biblioteca y capturas.",
-  "version": "2.7.0"
+  "commit": "5b7c7fdc4f52fa0c817794f912786b6858367687",
+  "fecha": "2026-12-09 23:05 UTC",
+  "digest": "sha256:c329b73a1e12c45ebdcb892c33f304ee0c402fc6ebb3e04169e81636e1553f26",
+  "notas": "Subida de Blu-ray completos (carpeta BDMV) y correcciones en las recomendaciones del Panel.",
+  "version": "2.8.0"
 }
