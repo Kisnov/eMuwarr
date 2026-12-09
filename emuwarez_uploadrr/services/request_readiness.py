@@ -297,15 +297,20 @@ def _estado_de_subida(conn: sqlite3.Connection, req: dict, rows: list[int]) -> O
     older upload of that row is what the tracker already had when someone asked for it. Uploaded means completed or
     with its torrent on the tracker (`torrent_subido`, a job that failed afterwards in qBittorrent); uploading, a live
     job, or one in 'ready' waiting for its slot."""
+    from .upload_queue import original_cambiado
     from .upload_states import ACTIVE_JOB_STATUSES
     created = req.get("created_at")
     jobs = conn.execute(
-        """SELECT status, stage, torrent_subido FROM upload_jobs
+        """SELECT status, stage, torrent_subido, request_item_id, library_item_id, huellas_preparacion_json
+           FROM upload_jobs
            WHERE tracker = ? AND (request_item_id = ? OR (
                library_item_id IN (SELECT value FROM json_each(?))
                AND (? IS NULL OR datetime(created_at) >= datetime(?))))""",
         (req.get("tracker") or POR_DEFECTO, req["id"], json.dumps(rows), created, created),
     ).fetchall()
+    # An unlinked upload counts only for the file it uploaded: one Radarr/Sonarr has since replaced on that row (an
+    # upgrade from 720p to the 2160p asked for) is not what the request asks for, even if the row now is.
+    jobs = [j for j in jobs if j["request_item_id"] == req["id"] or not original_cambiado(conn, dict(j))]
     if any(j["status"] == "completed" or j["torrent_subido"] for j in jobs):
         return "uploaded"
     if any(j["status"] in ACTIVE_JOB_STATUSES or (j["status"] == "ready" and j["stage"] == "queued") for j in jobs):
@@ -503,6 +508,9 @@ def build_request_candidates(
         scored["candidate_rank"] = rank
         scored["destino"] = destino
         scored["fuera_de_alcance"] = fuera_de_alcance
+        # Whether the row asked for is complete, apart from the status that won (an incomplete season of a banned group
+        # reads «excluded_group», not «partially_available»).
+        scored["incompleta"] = pedida["local_status"] == LocalStatus.PARTIAL.value
         scored["library_item_id"] = lib["id"]
         scored["match_confidence"] = m["confidence"]
         # Cuántas de las dos cosas que se piden (resolución y fuente) cumple esta copia.
@@ -530,7 +538,7 @@ def evaluate_request_readiness(
     # in the library) a season request.
     upload_state = _estado_de_subida(conn, req, sorted({
         c["destino"] for c in candidates
-        if c["cumple"] == 2 and not c["fuera_de_alcance"] and c["readiness_status"] != "partially_available"}))
+        if c["cumple"] == 2 and not c["fuera_de_alcance"] and not c["incompleta"]}))
 
     now = _now_utc()
 

@@ -320,8 +320,13 @@ describe('«Subir seleccionadas» en Peticiones', () => {
   // What a fresh read of each request gives (its detail): the same request, unless a test changes it.
   const POR_ID: Record<number, RequestItemResponse> = Object.fromEntries(
     [PELICULA, TEMPORADA, CAPITULO, SIN_CASTELLANO, SIN_FILA, PARCIAL].map(p => [p.id, p]))
+  // Shaped like the real endpoint: the request's own columns (readiness included) with the list's match columns
+  // (`library_item_id`, `compatibility_status`) null, and the match under `match`.
   const detalle = (id: number) =>
-    ({ ...POR_ID[id], id, match: { library_item_id: 5, library_target_id: DESTINO[id] } }) as unknown as RequestDetailResponse
+    ({
+      ...POR_ID[id], id, library_item_id: null, compatibility_status: null,
+      match: { library_item_id: POR_ID[id]?.library_item_id ?? 5, library_target_id: DESTINO[id] ?? null },
+    }) as unknown as RequestDetailResponse
 
   let fijarVisible: (v: boolean) => void = () => {}
   const navegar = vi.fn()

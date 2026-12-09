@@ -973,13 +973,15 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
       // started (or it may have been filled) since it was marked.
       const yaNoSeleccionables = new Set<number>()
       const filaDe = async (p: RequestItemResponse): Promise<LibraryItemResponse> => {
+        // The detail carries the request's own readiness but not the list's match columns (`library_item_id` and
+        // `compatibility_status` come from the list's join; the detail has its match under `match`).
         const d = await getRequestDetail(p.id)
-        if (!peticionSeleccionableEnLote(d)) {
+        if (!d.match || !peticionSeleccionableEnLote({ ...p, readiness_status: d.readiness_status })) {
           yaNoSeleccionables.add(p.id)
           throw new Error('no seleccionable')
         }
-        if (p.req_season == null) return fichaDe(d.library_item_id!)
-        return fichaDe(d.match?.library_target_id ?? d.match?.library_item_id ?? d.library_item_id!)
+        if (p.req_season == null) return fichaDe(p.library_item_id!)
+        return fichaDe(d.match.library_target_id ?? d.match.library_item_id ?? p.library_item_id!)
       }
       const salidasAntes = salidas.current
       // Si lo marcado cambia mientras se piden las fichas, se prepara otra vez con lo de ahora (las fichas ya pedidas

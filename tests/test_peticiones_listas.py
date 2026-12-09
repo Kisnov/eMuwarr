@@ -221,6 +221,37 @@ def test_an_upload_of_a_copy_below_what_was_asked_does_not_close_it(db_conn):
     assert evaluate_request_readiness(req_id, db_conn)["status"] == "uploaded"
 
 
+def test_an_upload_of_a_file_since_replaced_does_not_close_it(db_conn, tmp_path):
+    """A 720p upload, then Radarr upgrades that same row to the 2160p asked for: the old upload doesn't fill it."""
+    import json
+    import os
+    from emuwarez_uploadrr.services.upload_queue import _huella_de
+    fichero = tmp_path / "a.mkv"
+    fichero.write_bytes(b"720p")
+    item = _pelicula(db_conn, resolution="2160p", path=str(fichero), prepared_path="/data/prepared/a.mkv")
+    req_id = _peticion_de_pelicula(db_conn, requested_resolution="2160p")
+    job = _subida(db_conn, item)
+    db_conn.execute("UPDATE upload_jobs SET huellas_preparacion_json = ? WHERE id = ?",
+                    (json.dumps({"a.mkv": _huella_de(str(fichero))}), job))
+    db_conn.commit()
+    assert evaluate_request_readiness(req_id, db_conn)["status"] == "uploaded"
+    fichero.write_bytes(b"2160p, a different file")
+    os.utime(fichero, ns=(1, 1))
+    assert evaluate_request_readiness(req_id, db_conn)["status"] == "ready_to_upload"
+
+
+def test_an_upload_of_an_incomplete_season_of_a_banned_group_does_not_close_it(db_conn):
+    """Its status is «excluded_group», not «partially_available»: it still isn't the season asked for."""
+    _, temporada = _temporada(db_conn, episodios=("Disponible", "Faltante"))
+    db_conn.execute("UPDATE library_items SET release_group = 'HDZ' WHERE parent_id = ? OR id = ?",
+                    (temporada, temporada))
+    db_conn.commit()
+    req_id = _peticion_de_temporada(db_conn)
+    assert evaluate_request_readiness(req_id, db_conn)["status"] == "excluded_group"
+    _subida(db_conn, temporada, status="queued")
+    assert evaluate_request_readiness(req_id, db_conn)["status"] == "excluded_group"
+
+
 def test_an_upload_of_the_series_does_not_close_a_request_for_a_missing_season(db_conn):
     serie, _ = _temporada(db_conn)
     req_id = upsert_request(db_conn, RequestItem(id=None, emu_id="p2", title="Serie", category="Series", tmdb_id="88",

@@ -177,6 +177,11 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       }, falta)
       return
     }
+    // A trailing reload whose time came but hasn't run yet would only repeat this one.
+    if (invalidacionPendiente.current) {
+      clearTimeout(invalidacionPendiente.current)
+      invalidacionPendiente.current = null
+    }
     ultimaInvalidacion.current = Date.now()
     setLastInvalidatedAt(ultimaInvalidacion.current)
   }, [])
