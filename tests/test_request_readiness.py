@@ -754,3 +754,99 @@ def test_no_api_keys_in_readiness(db_conn):
     result_str = str(result)
     for forbidden in ("api_key", "apikey", "token", "password", "secret"):
         assert forbidden.lower() not in result_str.lower()
+
+
+# ---------------------------------------------------------------------------
+# Copies from other trackers' groups that forbid re-uploading
+# ---------------------------------------------------------------------------
+
+def _dune_from_group(conn, group):
+    item_id = _dune_lista(conn, resolution="1080p", source="WEB-DL")
+    conn.execute("UPDATE library_items SET release_group = ? WHERE id = ?", (group, item_id))
+    conn.commit()
+    return _insert_request(conn, emu_id="emu-g", title="Dune", tmdb_id="d1", emu_status="unfilled")
+
+
+@pytest.mark.parametrize("group,expected", [
+    ("TLD", "excluded_group"), ("TlD", "excluded_group"), ("hdteam", "excluded_group"), ("GRUPO", "ready_to_upload"),
+])
+def test_a_copy_from_an_excluded_group_is_not_ready(db_conn, group, expected):
+    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarez_uploadrr.services.requests import get_request_detail, match_all_requests
+    req_id = _dune_from_group(db_conn, group)
+    match_all_requests(db_conn)
+    assert evaluate_request_readiness(req_id, db_conn)["status"] == expected
+    # The stored match feeds the Panel's «Listo para subir» and the batch selection.
+    assert get_request_detail(db_conn, req_id)["match"]["status"] == (
+        "Compatible" if expected == "ready_to_upload" else "Parcial")
+
+
+def test_with_the_filter_off_an_excluded_group_is_ready(db_conn):
+    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarez_uploadrr.services.settings import escribir_ajuste
+    escribir_ajuste(db_conn, "requests_exclude_groups", False)
+    db_conn.commit()
+    req_id = _dune_from_group(db_conn, "HDZ")
+    assert evaluate_request_readiness(req_id, db_conn)["status"] == "ready_to_upload"
+
+
+def test_the_excluded_list_is_editable(db_conn):
+    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarez_uploadrr.services.settings import escribir_ajuste
+    escribir_ajuste(db_conn, "requests_excluded_groups", "OTRO, GRUPO")
+    db_conn.commit()
+    req_id = _dune_from_group(db_conn, "grupo")
+    assert evaluate_request_readiness(req_id, db_conn)["status"] == "excluded_group"
+
+
+def test_a_season_with_one_episode_from_an_excluded_group_is_not_ready(db_conn):
+    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    serie = _insert_library(db_conn, item_type="series", title="Serie", tmdb_id="s1")
+    temporada = _insert_library(db_conn, item_type="season", title="Serie - T1", tmdb_id="s1",
+                                nomenclature_status="Correcta", prepared_path="/data/prepared/serie_t1")
+    db_conn.execute("UPDATE library_items SET parent_id = ?, season_number = 1 WHERE id = ?", (serie, temporada))
+    for n, group in enumerate(("GRUPO", "HDZ"), start=1):
+        e = _insert_library(db_conn, item_type="episode", title=f"E{n}", tmdb_id="s1", resolution="1080p")
+        db_conn.execute("UPDATE library_items SET parent_id = ?, season_number = 1, episode_number = ?, "
+                        "release_group = ? WHERE id = ?", (temporada, n, group, e))
+    req_id = _insert_request(db_conn, emu_id="emu-s", title="Serie", category="Series", tmdb_id="s1")
+    db_conn.execute("UPDATE request_items SET req_scope = 'season', req_season = 1 WHERE id = ?", (req_id,))
+    db_conn.commit()
+    result = evaluate_request_readiness(req_id, db_conn)
+    assert result["status"] == "excluded_group"
+    assert "HDZ" in result["blockers"][0]
+
+
+def test_a_partial_season_with_an_excluded_episode_says_so(db_conn):
+    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    serie = _insert_library(db_conn, item_type="series", title="Serie", tmdb_id="s1", local_status="Parcial")
+    temporada = _insert_library(db_conn, item_type="season", title="Serie - T1", tmdb_id="s1", local_status="Parcial")
+    db_conn.execute("UPDATE library_items SET parent_id = ?, season_number = 1 WHERE id = ?", (serie, temporada))
+    for n, (status, group) in enumerate((("Disponible", "TMD"), ("Faltante", None)), start=1):
+        e = _insert_library(db_conn, item_type="episode", title=f"E{n}", tmdb_id="s1", local_status=status)
+        db_conn.execute("UPDATE library_items SET parent_id = ?, season_number = 1, episode_number = ?, "
+                        "release_group = ? WHERE id = ?", (temporada, n, group, e))
+    req_id = _insert_request(db_conn, emu_id="emu-p", title="Serie", category="Series", tmdb_id="s1")
+    db_conn.execute("UPDATE request_items SET req_scope = 'season', req_season = 1 WHERE id = ?", (req_id,))
+    db_conn.commit()
+    assert evaluate_request_readiness(req_id, db_conn)["status"] == "excluded_group"
+
+
+def test_a_copy_below_the_request_is_a_spec_mismatch_even_from_an_excluded_group(db_conn):
+    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    item_id = _dune_lista(db_conn, resolution="1080p", source="WEB-DL")
+    db_conn.execute("UPDATE library_items SET release_group = 'TLD' WHERE id = ?", (item_id,))
+    db_conn.commit()
+    req_id = _insert_request(db_conn, emu_id="emu-s", title="Dune", tmdb_id="d1",
+                             requested_resolution="2160p", requested_source="Remux", emu_status="unfilled")
+    assert evaluate_request_readiness(req_id, db_conn)["status"] == "spec_mismatch"
+
+
+@pytest.mark.parametrize("setting,group", [("ÑTEAM", "Ñteam"), ("ÑTEAM", "ñteam"), ("ñteam", "ÑTEAM")])
+def test_a_non_ascii_excluded_group_matches(db_conn, setting, group):
+    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarez_uploadrr.services.settings import escribir_ajuste
+    escribir_ajuste(db_conn, "requests_excluded_groups", setting)
+    db_conn.commit()
+    req_id = _dune_from_group(db_conn, group)
+    assert evaluate_request_readiness(req_id, db_conn)["status"] == "excluded_group"

@@ -62,6 +62,7 @@ export const requests: Record<string, string> = {
   'Incompleta': 'Incomplete',
   'No cumple lo pedido': 'Does not meet the request',
   'Sin castellano': 'No Castilian Spanish',
+  'Grupo de otro tracker': "Another tracker's group",
   'Descargando': 'Downloading',
   'Sin importar aún': 'Not imported yet',
   'Error al importar': 'Import error',

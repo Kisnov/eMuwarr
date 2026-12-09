@@ -22,6 +22,8 @@ requests: dict[str, str] = {
     "Sus capítulos sí se pueden subir uno a uno.":
         "The season can't be uploaded as a pack: some episode has no Spanish. Its episodes can still be uploaded "
         "one by one.",
+    "Copia de un grupo de otro tracker que no permite resubirla: {grupos}":
+        "Copy from another tracker's group that forbids re-uploading it: {grupos}",
     "Tienes contenido compatible con {n} peticiones.": "You have content that is compatible with {n} requests.",
     "Tienes contenido compatible con esta petición de {otro}.":
         "You have content that is compatible with this request from {otro}.",
@@ -51,6 +53,8 @@ requests: dict[str, str] = {
     "la copia no cumple lo pedido ({faltan})": "the copy does not meet the request ({faltan})",
     "sin castellano: ni el audio ni los subtítulos están en castellano":
         "no Spanish: neither the audio nor the subtitles are in Spanish",
+    "copia de un grupo de otro tracker que no permite resubirla: {grupos}":
+        "copy from another tracker's group that forbids re-uploading it: {grupos}",
     "Petición {id} no encontrada": "Request {id} not found",
     "sin candidato local": "no local candidate",
     "sin candidato local en biblioteca": "no local candidate in the library",

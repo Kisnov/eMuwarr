@@ -107,6 +107,7 @@ const READINESS_STATUS_LABELS: Record<string, string> = {
   partially_available: t('Parcialmente disponible'),
   spec_mismatch: t('La copia no cumple lo pedido'),
   no_castellano: t('Sin castellano'),
+  excluded_group: t('Grupo de otro tracker'),
   no_local_match: t('Sin copia en la biblioteca'),
   file_missing: t('Archivo no encontrado'),
   import_error: t('Error de importación'),

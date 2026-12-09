@@ -30,6 +30,8 @@ export interface SettingsData {
   source_engine_enabled: boolean
   emu_add_logo: boolean
   upload_sin_grupo: boolean
+  requests_exclude_groups: boolean
+  requests_excluded_groups: string
   emu_per_episode_screens: boolean
   descripcion_plantilla: string | null
   remux_track_mode: ModoPistas
@@ -92,6 +94,8 @@ export interface SettingsUpdatePayload {
   source_engine_enabled?: boolean
   emu_add_logo?: boolean
   upload_sin_grupo?: boolean
+  requests_exclude_groups?: boolean
+  requests_excluded_groups?: string
   emu_per_episode_screens?: boolean
   descripcion_plantilla?: string
   remux_track_mode?: ModoPistas

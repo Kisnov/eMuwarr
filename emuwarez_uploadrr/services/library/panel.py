@@ -10,6 +10,7 @@ from ...i18n import t
 from ...models import LocalStatus
 
 from ..emu_format import _split_languages
+from .excluded_groups import excluded_groups, has_excluded_copy_sql
 from .listado import _MISSING_STATUSES
 
 
@@ -60,8 +61,12 @@ def get_dashboard_summary(conn: sqlite3.Connection) -> dict:
     # (has_spanish_ok = 1). Que difieran en códec, resolución o source no la
     # quita: el pack se sube igual y el asistente avisa.
     avail = LocalStatus.AVAILABLE.value
+    # Like the «Contenido único» recommendations: no copies from excluded groups.
+    excluded = excluded_groups(conn)
+    own_sql, own_params = has_excluded_copy_sql("library_items", excluded) if excluded else ("0", [])
+    season_sql, season_params = has_excluded_copy_sql("s", excluded) if excluded else ("0", [])
     uniq = conn.execute(
-        """
+        f"""
         SELECT
             SUM(CASE WHEN item_type = 'movie'  THEN 1 ELSE 0 END) AS movies,
             SUM(CASE WHEN item_type = 'season' THEN 1 ELSE 0 END) AS seasons
@@ -72,19 +77,21 @@ def get_dashboard_summary(conn: sqlite3.Connection) -> dict:
           -- (services/upload_checks.py), so counting it here as ready to go
           -- would be a lie the moment you clicked Subir.
           AND has_spanish_ok = 1
+          AND NOT {own_sql}
         """,
-        [avail],
+        [avail, *own_params],
     ).fetchone()
     uniq_ep = conn.execute(
-        """
+        f"""
         SELECT COUNT(*) AS n
         FROM library_items e
         JOIN library_items s ON e.parent_id = s.id
         WHERE e.item_type = 'episode' AND e.local_status = ?
           AND s.item_type = 'season' AND s.emu_in_catalog = 0
           AND s.has_spanish_ok = 1
+          AND NOT {season_sql}
         """,
-        [avail],
+        [avail, *season_params],
     ).fetchone()
     unique_movies = int(uniq["movies"] or 0)
     unique_seasons = int(uniq["seasons"] or 0)
@@ -362,7 +369,7 @@ def get_dashboard_recommendations(conn: sqlite3.Connection, *, limit: int = 100)
     # rechazaría. Lo dice la preparación ya guardada (request_readiness:
     # no_castellano, con has_spanish_ok = 0 de la fila pedida, temporada o
     # capítulo incluidos), la misma que pintan Peticiones y el aviso; una
-    # petición que aún no se ha evaluado (NULL) se queda.
+    # petición que aún no se ha evaluado (NULL) se queda. Nor those whose copy is from an excluded group.
     g1 = conn.execute(
         """
         SELECT ri.id AS req_id, ri.tracker AS req_tracker, ri.req_scope, ri.req_season, ri.req_episode, ri.points,
@@ -371,7 +378,7 @@ def get_dashboard_recommendations(conn: sqlite3.Connection, *, limit: int = 100)
         FROM request_items ri
         WHERE (SELECT rm.status FROM request_matches rm
                WHERE rm.request_item_id = ri.id ORDER BY rm.confidence DESC LIMIT 1) = 'Compatible'
-          AND COALESCE(ri.readiness_status, '') <> 'no_castellano'
+          AND COALESCE(ri.readiness_status, '') NOT IN ('no_castellano', 'excluded_group')
         ORDER BY ri.points IS NULL, ri.points DESC, ri.created_at DESC, ri.id DESC
         """
     ).fetchall()
@@ -448,6 +455,10 @@ def get_dashboard_recommendations(conn: sqlite3.Connection, *, limit: int = 100)
         d["_added"] = row.get("missing_since") or row.get("arr_added") or row.get("added_at") or ""
         recs.append(d)
 
+    # Groups 2 and 4 leave out copies from other trackers' groups that forbid re-uploading them.
+    excluded = excluded_groups(conn)
+    excluded_sql, excluded_params = has_excluded_copy_sql("li", excluded) if excluded else ("0", [])
+
     # Group 2 — available content not in eMuwarez ("Contenido único"): movies
     # and unique seasons — never the whole series as one collapsed row, even
     # when every one of its seasons is unique: eMuwarez uploads happen per
@@ -470,7 +481,7 @@ def get_dashboard_recommendations(conn: sqlite3.Connection, *, limit: int = 100)
               AND li.item_type IN ('movie', 'season')
               -- Castilian applies to films too, not just seasons (see the
               -- same condition in get_dashboard_summary).
-              AND li.has_spanish_ok = 1"""
+              AND li.has_spanish_ok = 1 AND NOT {excluded_sql}""", excluded_params
     ).fetchall():
         _push(dict(row), 2)
 
@@ -490,7 +501,8 @@ def get_dashboard_recommendations(conn: sqlite3.Connection, *, limit: int = 100)
               AND json_valid(li.emu_aportes) AND json_array_length(li.emu_aportes) > 0
               AND li.has_spanish_ok = 1
               -- Con códecs mezclados el aporte sale del mejor de sus capítulos y el pack lleva el de más.
-              AND (li.item_type != 'season' OR li.video_codec IS NOT NULL)"""
+              AND (li.item_type != 'season' OR li.video_codec IS NOT NULL)
+              AND NOT {excluded_sql}""", excluded_params
     ).fetchall():
         row = dict(row)
         try:

@@ -107,16 +107,17 @@ _STATUS_RANK: dict[str, int] = {
     "uploading": 5,
     "partially_available": 6,
     "spec_mismatch": 7,
-    "no_castellano": 8,
-    "no_local_match": 9,
-    "file_missing": 10,
-    "import_error": 11,
-    "claimed": 12,
-    "claimed_unknown": 13,
-    "pending_approval": 14,
-    "filled": 15,
-    "already_exists": 16,
-    "uploaded": 17,
+    "excluded_group": 8,
+    "no_castellano": 9,
+    "no_local_match": 10,
+    "file_missing": 11,
+    "import_error": 12,
+    "claimed": 13,
+    "claimed_unknown": 14,
+    "pending_approval": 15,
+    "filled": 16,
+    "already_exists": 17,
+    "uploaded": 18,
 }
 
 # Por qué una petición que no está abierta para ti no es «lista para subir». La reclamada por ti no está aquí:
@@ -211,10 +212,19 @@ def _evaluate_readiness(
         blockers.append(t("error historial ARR: {error}", error=history_error or history_event))
         return {"status": "import_error", "action": "review_arr", "blockers": blockers, "reasons": reasons}
 
+    # Another tracker's release that it forbids re-uploading (see requests.clasificar_peticion).
+    def _excluded() -> dict:
+        blockers.append(t("copia de un grupo de otro tracker que no permite resubirla: {grupos}",
+                          grupos=", ".join(cls["excluded_groups"])))
+        return {"status": "excluded_group", "action": "review_arr", "blockers": blockers, "reasons": reasons}
+    excluded = bool(cls and cls.get("excluded_groups"))
+
     # Partially available (some but not all children present, series/season
     # rollup only) — distinct from a true no-match: a real local candidate
     # exists, it's just incomplete.
     if local_status == LocalStatus.PARTIAL.value:
+        if excluded:
+            return _excluded()
         blockers.append(t("serie/temporada parcialmente disponible"))
         return {"status": "partially_available", "action": "review_arr", "blockers": blockers, "reasons": reasons}
 
@@ -232,6 +242,8 @@ def _evaluate_readiness(
         faltan = [n for n, ok in ((t("resolución"), cls["resolution_match"]), (t("fuente"), cls["source_match"])) if ok is False]
         blockers.append(t("la copia no cumple lo pedido ({faltan})", faltan=", ".join(faltan)))
         return {"status": "spec_mismatch", "action": "review_arr", "blockers": blockers, "reasons": reasons}
+    if excluded:
+        return _excluded()
 
     # eMuwarez es un tracker español: solo admite contenido con castellano, en el audio o, si no, en los subtítulos
     # (la misma regla que la comprobación «Tiene castellano» de la subida y las cifras de la biblioteca). Solo bloquea
@@ -321,7 +333,7 @@ def _biblioteca(conn: sqlite3.Connection) -> list[dict]:
                resolution, source, nomenclature_status, prepared_path,
                file_exists, arr_queue_status, arr_history_status,
                arr_history_event_type, arr_history_error, season_number,
-               emu_in_catalog, emu_aportes, has_spanish_ok
+               emu_in_catalog, emu_aportes, has_spanish_ok, release_group
         FROM library_items
         WHERE item_type != 'episode'
         ORDER BY updated_at DESC

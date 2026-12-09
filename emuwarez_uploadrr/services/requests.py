@@ -21,6 +21,7 @@ from ..integrations import emu, tmdb
 from ..integrations.base import IntegrationError, texto_de_error
 from ..models import RequestItem, TaskStatus
 from .library import content_display_title, grupos_de_release
+from .library.excluded_groups import excluded_groups
 from .request_readiness import _biblioteca, refresh_request_readiness
 from .events import EVENT_SYNC_STARTED, EVENT_SYNC_FINISHED, publish
 from .tasks import start_task, finish_task
@@ -737,6 +738,15 @@ def clasificar_peticion(
         if motivo:
             cls["status"] = "Parcial"
             cls["reasons"] = [*cls["reasons"], motivo]
+    # A copy from another tracker's group that forbids re-uploading it is not yours to upload.
+    excluded = excluded_groups(conn)
+    groups = efectiva["release_groups"] if "release_groups" in efectiva else [efectiva.get("release_group")]
+    cls["excluded_groups"] = sorted({g for g in groups if g and g.lower() in excluded}, key=str.casefold)
+    if cls["excluded_groups"]:
+        if cls["status"] == "Compatible":
+            cls["status"] = "Parcial"
+        cls["reasons"] = [*cls["reasons"], t("Copia de un grupo de otro tracker que no permite resubirla: {grupos}",
+                                             grupos=", ".join(cls["excluded_groups"]))]
     return efectiva, cls
 
 
@@ -871,6 +881,34 @@ def volver_a_cruzar_tras_la_biblioteca(conn: sqlite3.Connection) -> None:
         _, compatibles_nuevas = _cruzar_todas(conn)
         _preparar_peticiones(conn)
     _notify_new_compatible_matches(conn, compatibles_nuevas)
+
+
+def rematch_in_background(done_key: Optional[str] = None) -> threading.Thread:
+    """Re-match every request in a thread: after a setting that changes what is compatible. Without notifying:
+    nothing new arrived. `done_key`: an app_state key set only once the re-match has finished."""
+    from ..database import connect, db_path
+
+    def _run() -> None:
+        c = connect(db_path())
+        try:
+            if c.execute("SELECT 1 FROM request_items LIMIT 1").fetchone():
+                with _CRUZANDO:
+                    _cruzar_todas(c)
+                    errors = _preparar_peticiones(c)
+                publish(EVENT_SYNC_FINISHED, {"que": "peticiones"})
+                if errors != 0:
+                    return
+            if done_key:
+                set_state(c, done_key, "1")
+                c.commit()
+        except Exception:
+            logger.exception("Re-matching requests after a settings change failed")
+        finally:
+            c.close()
+
+    hilo = threading.Thread(target=_run, daemon=True)
+    hilo.start()
+    return hilo
 
 
 _MAX_AVISOS_SUELTOS = 5
