@@ -10,7 +10,7 @@ import { formatDate } from '../utils/format'
 import { MAX_ELEMENTOS_LOTE } from '../utils/lote'
 import { agrupar, enTandas, filtrar, hayQueRevisar, leFaltaEn, saltadasPorMotivo, sumar } from '../utils/subirTambien'
 
-// «Subir también a…» (services/subir_tambien.py): lo que ya está en un tracker se sube a otro con el mismo fichero de la
+// «Subir también a…» (services/also_upload.py): lo que ya está en un tracker se sube a otro con el mismo fichero de la
 // carpeta de subidas, el mismo nombre y las mismas piezas. Antes de encolar, el servidor mira en qBittorrent que el
 // torrent de origen está entero desde ese fichero.
 export const ayudaSubirTambien = (origen: string) => t('Con el mismo fichero, el mismo nombre y las mismas piezas que en {source}: no se prepara ni se hashea de nuevo, y qBittorrent siembra los dos torrents desde el mismo fichero.', { source: origen })

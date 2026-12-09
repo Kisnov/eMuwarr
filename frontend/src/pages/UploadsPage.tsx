@@ -42,8 +42,10 @@ import { UMBRAL_VIRTUAL } from '../utils/ventana'
 import { agruparPorSerie, estadosDeSerie, filasDeLista, type BloqueSerie, type FilaDeLista } from '../utils/subidasPorSerie'
 import { t, tj } from '../i18n'
 
+const contarSubidas = (n: number) => (n === 1 ? t('1 subida') : t('{n} subidas', { n }))
+
 // Backend-real gates — mirror cancel_upload_job()/queue_retry_for_job() in
-// services/upload_execution.py / upload_queue.py exactly, so the button is
+// services/upload_execution/ / upload_queue.py exactly, so the button is
 // only enabled when the action would actually succeed.
 //
 // 'preparing' SÍ entra: no se interrumpe a media faena (puede estar
@@ -430,7 +432,7 @@ function FilaSerie({ bloque, abierta, onToggle }: { bloque: BloqueSerie; abierta
               : <span className="sub-poster-icono"><IconoTipo serie /></span>}
           </span>
           <span className="sub-titulo">{bloque.titulo}</span>
-          <span className="sub-muted sub-t12 sub-no-encoge">{t('{n} subidas', { n: bloque.elementos.flat().length })}</span>
+          <span className="sub-muted sub-t12 sub-no-encoge">{contarSubidas(bloque.elementos.flat().length)}</span>
           <span className="sub-serie-estados">
             {estados.map(([estado, n]) => (
               <span key={estado} className={STATUS_CLASS[estado] || 'badge req-unknown'}>{n} · {statusLabel(estado)}</span>
@@ -1075,7 +1077,7 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
         <div>
           <h1 className="page-title">{t('Subidas')}</h1>
           <div className="page-subtitle">
-            {t('{n} subidas', { n: subidasVisibles })}{grupos.length < subidasVisibles ? (grupos.length === 1 ? t(' de {n} elemento', { n: grupos.length }) : t(' de {n} elementos', { n: grupos.length })) : ''}{total != null && jobs.length < total ? t(' · {n} de {total} cargadas', { n: jobs.length, total }) : ''}
+            {contarSubidas(subidasVisibles)}{grupos.length < subidasVisibles ? (grupos.length === 1 ? t(' de {n} elemento', { n: grupos.length }) : t(' de {n} elementos', { n: grupos.length })) : ''}{total != null && jobs.length < total ? t(' · {n} de {total} cargadas', { n: jobs.length, total }) : ''}
           </div>
         </div>
         <div className="sub-fila">

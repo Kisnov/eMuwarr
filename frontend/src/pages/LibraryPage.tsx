@@ -818,7 +818,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
                 Por eso no cambia al filtrar — la pregunta es "cuánto tengo". */}
             {/* Mientras carga no se sabe cuántos hay: "Sin elementos" mentía. */}
             {archivos > 0
-              ? t('{n} archivos sincronizados', { n: formatNumero(archivos) })
+              ? archivos === 1 ? t('1 archivo sincronizado') : t('{n} archivos sincronizados', { n: formatNumero(archivos) })
               : loading && !data ? t('Contando archivos…') : t('Sin elementos')}
           </div>
         </div>

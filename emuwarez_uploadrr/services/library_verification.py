@@ -8,6 +8,7 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+from ..i18n import N_
 from ..services.filesystem_safety import safe_stat, VIDEO_EXTENSIONS
 from .path_mapping import get_path_mappings
 from ..integrations.base import error_inesperado
@@ -55,7 +56,7 @@ def _inspeccionar(
         elif stat["extension"] and stat["extension"] not in VIDEO_EXTENSIONS:
             result["file_verification_error"] = f"extensión no reconocida como vídeo: {stat['extension']}"
     except Exception as exc:
-        result["file_verification_error"] = error_inesperado(exc, "error al inspeccionar")
+        result["file_verification_error"] = error_inesperado(exc, N_("error al inspeccionar"))
 
     return result
 

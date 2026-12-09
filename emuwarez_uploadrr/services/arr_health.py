@@ -9,6 +9,7 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+from ..i18n import N_, t
 from ..integrations.arr_base import ArrClientError
 from ..integrations.base import error_inesperado, texto_de_error
 from ..integrations.radarr import (
@@ -96,7 +97,7 @@ def collect_instance_health(instance_id: int, conn: sqlite3.Connection) -> dict[
         (instance_id,),
     ).fetchone()
     if not row:
-        return {"instance_id": instance_id, "ok": False, "error": "instancia no encontrada", "health_status": "error"}
+        return {"instance_id": instance_id, "ok": False, "error": t("Instancia no encontrada"), "health_status": "error"}
 
     inst_dict = {"url": row["url"], "api_key": row["api_key"], "name": row["name"]}
     inst_type = row["type"]
@@ -121,7 +122,7 @@ def collect_instance_health(instance_id: int, conn: sqlite3.Connection) -> dict[
                 result["ok"] = True
             else:
                 result["ok"] = False
-                result["error"] = test.get("error", "conexión fallida")
+                result["error"] = test.get("error") or t("conexión fallida")
                 result["health_status"] = "error"
         elif inst_type == "sonarr":
             test = sonarr_test_connection(inst_dict)
@@ -133,11 +134,11 @@ def collect_instance_health(instance_id: int, conn: sqlite3.Connection) -> dict[
                 result["ok"] = True
             else:
                 result["ok"] = False
-                result["error"] = test.get("error", "conexión fallida")
+                result["error"] = test.get("error") or t("conexión fallida")
                 result["health_status"] = "error"
         else:
             result["ok"] = False
-            result["error"] = f"tipo desconocido: {inst_type}"
+            result["error"] = t("tipo desconocido: {tipo}", tipo=inst_type)
             result["health_status"] = "error"
     except ArrClientError as exc:
         result["ok"] = False
@@ -145,7 +146,7 @@ def collect_instance_health(instance_id: int, conn: sqlite3.Connection) -> dict[
         result["health_status"] = "error"
     except Exception as exc:
         result["ok"] = False
-        result["error"] = error_inesperado(exc, "No se pudo consultar la instancia")
+        result["error"] = error_inesperado(exc, N_("No se pudo consultar la instancia"))
         result["health_status"] = "error"
 
     return result
@@ -182,7 +183,7 @@ def refresh_arr_queue_diagnostics(
         except ArrClientError as exc:
             errors.append({"instance": inst.name, "error": texto_de_error(exc, inst.api_key)})
         except Exception as exc:
-            errors.append({"instance": inst.name, "error": error_inesperado(exc, "No se pudo leer la cola")})
+            errors.append({"instance": inst.name, "error": error_inesperado(exc, N_("No se pudo leer la cola"))})
 
     conn.commit()
     return {
@@ -224,7 +225,7 @@ def refresh_arr_history_diagnostics(
         except ArrClientError as exc:
             errors.append({"instance": inst.name, "error": texto_de_error(exc, inst.api_key)})
         except Exception as exc:
-            errors.append({"instance": inst.name, "error": error_inesperado(exc, "No se pudo leer el historial")})
+            errors.append({"instance": inst.name, "error": error_inesperado(exc, N_("No se pudo leer el historial"))})
 
     conn.commit()
     return {

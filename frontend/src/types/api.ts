@@ -615,14 +615,14 @@ export interface UploadProgressState {
 
 // Phase 6A — Upload preflight
 
-// Lo que Uploadrr ha dado por terminado dentro de «Subir con Uploadrr» (services/subida_pasos.py).
+// Lo que Uploadrr ha dado por terminado dentro de «Subir con Uploadrr» (services/upload_steps.py).
 export interface SubpasoSubida {
   clave: string
   nombre: string
   hecho: boolean
 }
 
-// Un paso con nombre de una subida (services/subida_pasos.py).
+// Un paso con nombre de una subida (services/upload_steps.py).
 export interface PasoSubida {
   clave: string
   nombre: string
@@ -747,7 +747,7 @@ export interface LoteResumen {
   terminado: boolean
   puede_cancelar: boolean
   puede_reintentar: boolean
-  // Si lo paró el freno tras varios fallos seguidos con el mismo motivo (services/lotes.py::frenar_si_fallo_sistemico):
+  // Si lo paró el freno tras varios fallos seguidos con el mismo motivo (services/batches.py::brake_if_systemic_failure):
   // «Lote parado: 5 fallos seguidos por «…»», y cuántas no llegaron a empezar (van también en `canceladas`).
   parado: string | null
   paradas: number
