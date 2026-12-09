@@ -515,12 +515,17 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   // _find_latest_job_for_item en upload_queue.py).
   const [existingJob, setExistingJob] = useState<UploadJob | null>(null)
   useEffect(() => {
-    if (targetId == null) { setExistingJob(null); return }
+    // Until it answers, nothing: the previous item's job isn't this one's.
+    setExistingJob(null)
+    if (targetId == null) return
     let alive = true
     getExistingJobForItem(targetId).then(j => { if (alive) setExistingJob(j) }).catch(() => { if (alive) setExistingJob(null) })
     return () => { alive = false }
   }, [targetId])
-  const existingJobBlocking = !!existingJob && ACTIVE_JOB_STATUSES.has(existingJob.status)
+  const existingJobActive = !!existingJob && ACTIVE_JOB_STATUSES.has(existingJob.status)
+  // A live upload of the item stops Continuar: going on would save a nomenclature that upload still has to apply. Not
+  // in a batch: the server skips that item (batches) and the rest goes on, so the item in view doesn't hold them up.
+  const existingJobBlocking = existingJobActive && !esTanda(seleccion)
 
   // Shared by the single-target load and the multi-episode cache, so both
   // paths put exactly the same things on screen.
@@ -804,6 +809,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     // anterior sin decírtelo.
     setRemuxPreview(null); setRemuxError(null); setRemuxEdits({}); setRemuxLoading(false)
     setSeasonPlan(null); setSeasonPlanError(null)
+    // Nor the previous item's name: until this one's arrives, «Continuar» waits.
+    setPreview(null)
     // Ni la descripción: las notas de un capítulo no son las del siguiente.
     setDescripcion(plantilla.current); setDescripcionPorTracker({})
   }, [targetId])
@@ -1087,7 +1094,9 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     // a single library item — a season pack has no proposal row of its own
     // (source/provider/tag edits there flow through queueUpload's own
     // seasonOverrides param instead, applied uniformly across episodes).
-    if (!targetIsSeason) {
+    // A batch doesn't save here: «Subir todos» sends each episode's fields, and only for the ones it doesn't skip
+    // (one with a live upload keeps the nomenclature that upload has to apply).
+    if (!targetIsSeason && !esTanda(seleccion)) {
       try { await saveNomenclatureFields(targetId, fields) } catch { /* non-blocking */ }
     }
     // Tanda: persist whichever item is still active when leaving step 1 —
@@ -1393,7 +1402,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     seasons, episodes, selError, multiSelected, setMultiSelected, seasonUploadMode, setSeasonUploadMode, temporadasMiradas,
     episodeSelected, setEpisodeSelected, confirmMultiSelection, confirmEpisodeSelection, confirmSeasonWhole,
     // Paso 1
-    existingJob, existingJobBlocking, cambiarElemento,
+    existingJob, existingJobBlocking, existingJobActive, cambiarElemento,
     episodePrepping, episodePrepIndex, loading, error, reintentarNomenclatura,
     fields, setField, detectado, restaurar, titleOptions, titleWarning, sources, providers, opcionesTag, detectingProvider,
     sourceRequiresProvider, sourceWarning, avisoSource, audioWarning, preview,

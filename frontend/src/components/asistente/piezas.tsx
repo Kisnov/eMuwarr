@@ -178,13 +178,16 @@ export function BotonComparacionSource({ comparison, representativo, onClick }: 
 // active (queued/staging/preparing/running); a terminal one (Completado/
 // Fallido/Cancelado) just informs — the new job chains onto it either way
 // (services/upload_queue.py's _find_latest_job_for_item).
-export function AvisoSubidaExistente({ job, bloquea }: { job: UploadJob | null; bloquea: boolean }) {
+// `enCurso`: the job is still live. In a batch it doesn't stop the rest: the server skips that item.
+export function AvisoSubidaExistente({ job, bloquea, enCurso = bloquea }: { job: UploadJob | null; bloquea: boolean; enCurso?: boolean }) {
   if (!job) return null
   return (
     <div className={bloquea ? 'asist-aviso-existente asist-aviso-bloquea' : 'asist-aviso-existente'}>
       <span>
         {bloquea
           ? t('Ya hay una subida en curso para este contenido ({status}). Espera a que termine o cancélala antes de continuar.', { status: statusLabel(job.status) })
+          : enCurso
+          ? t('Ya hay una subida en curso de este elemento ({status}): la tanda lo saltará.', { status: statusLabel(job.status) })
           : t('Ya existe este contenido ({status}) en Subidas. Si continúas, esta nueva subida se encadenará a su historial.', { status: statusLabel(job.status) })}
       </span>
     </div>

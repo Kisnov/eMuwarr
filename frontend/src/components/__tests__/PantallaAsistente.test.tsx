@@ -947,6 +947,38 @@ describe('varios capítulos de una temporada', () => {
   })
 })
 
+describe('una tanda no se para en el paso 1 por el elemento que se ve', () => {
+  it('un capítulo con una subida en curso no la para, ni se le guarda la nomenclatura', async () => {
+    m(biblioteca.getLibrary).mockResolvedValue({ items: [E1, E2], total: 2 } as never)
+    m(nom.getNomenclatureFields).mockImplementation(async id => respuestaCampos({ title: 'Serie', tag: `G${id}` }) as never)
+    m(subidas.getExistingJobForItem).mockImplementation(async id => (id === 21 ? { id: 5, status: 'running' } : null) as never)
+    await abrir(TEMPORADA)
+    await pulsar(await esperar(() => tarjeta('Selección de capítulos')))
+    await pulsar(boton('E01'))
+    await pulsar(boton('E02'))
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('Serie WEB-DL AMZN [G21]'))
+    await esperar(() => texto().includes('la tanda lo saltará'))
+    expect(boton('Continuar')!.disabled).toBe(false)
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('Comprobaciones de'))
+    // That upload still has to apply its own nomenclature: «Subir todos» sends the fields, and the server skips it.
+    expect(nom.saveNomenclatureFields).not.toHaveBeenCalled()
+  })
+
+  it('una temporada con el plan bloqueado no la para', async () => {
+    m(biblioteca.getLibrary).mockResolvedValue({ items: [T1, T2], total: 2 } as never)
+    m(temporada.previewSeasonPack).mockImplementation(async id =>
+      (id === 31 ? plan({ status: 'blocked', errors: ['Proveedores distintos.'] }) : plan()) as never)
+    await abrir(SERIE)
+    await pulsar(await esperar(() => boton('Temporada 1')))
+    await pulsar(boton('Temporada 2'))
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('Proveedores distintos.'))
+    expect(boton('Continuar')!.disabled).toBe(false)
+  })
+})
+
 describe('varios capítulos: respuestas tardías al cambiar de capítulo', () => {
   it('el proveedor que TMDb sugiere para un capítulo no cae en el siguiente', async () => {
     m(biblioteca.getLibrary).mockResolvedValue({ items: [E1, E2], total: 2 } as never)

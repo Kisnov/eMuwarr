@@ -22,7 +22,7 @@ import type { Asistente, PestanaArchivo } from './useAsistente'
 export function PasoTemporada({ a }: { a: Asistente }) {
   const idCampo = useId()
   const {
-    targetId, seasonQueue, needsSelection, existingJob, existingJobBlocking,
+    targetId, seasonQueue, needsSelection, existingJob, existingJobBlocking, existingJobActive,
     seasonPlan, seasonPlanLoading, seasonPlanError, seasonProgress, loadSeasonPlan, seasonDisplayTitle,
     fields, setField, detectado, sources, providers, opcionesTag, sourceRequiresProvider, avisoSource, audioWarning,
     sourceComparison, setSourceComparison, showSourceCompare, setShowSourceCompare, showEngineDetail, setShowEngineDetail,
@@ -180,7 +180,9 @@ export function PasoTemporada({ a }: { a: Asistente }) {
         {needsSelection
           ? <button className="btn btn-secondary" type="button" onClick={() => setStep(0)}>{t('Volver a la selección')}</button>
           : <span />}
-        <button className="btn btn-primary" type="button" onClick={goToUpload} disabled={!listo || preparing || recalculandoIdioma || seasonPlan?.status !== 'valid' || existingJobBlocking}>
+        {/* In a batch the season in view doesn't hold up the rest: the Resumen skips the ones that can't go, with why. */}
+        <button className="btn btn-primary" type="button" onClick={goToUpload}
+          disabled={preparing || recalculandoIdioma || (seasonQueue.length > 1 ? seasonPlanLoading : !listo || seasonPlan?.status !== 'valid' || existingJobBlocking)}>
           {preparing ? t('Preparando…') : t('Continuar')}
         </button>
       </>}
@@ -208,7 +210,7 @@ export function PasoTemporada({ a }: { a: Asistente }) {
         </aside>
       )}
       <div className="asist-tanda-detalle">
-      <AvisoSubidaExistente job={existingJob} bloquea={existingJobBlocking} />
+      <AvisoSubidaExistente job={existingJob} bloquea={existingJobBlocking} enCurso={existingJobActive} />
       {seasonPlanLoading && (
         <div className="asist-espera">
           <span className="spinner asist-spinner-28" />
