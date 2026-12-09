@@ -109,15 +109,16 @@ _STATUS_RANK: dict[str, int] = {
     "spec_mismatch": 7,
     "excluded_group": 8,
     "no_castellano": 9,
-    "no_local_match": 10,
-    "file_missing": 11,
-    "import_error": 12,
-    "claimed": 13,
-    "claimed_unknown": 14,
-    "pending_approval": 15,
-    "filled": 16,
-    "already_exists": 17,
-    "uploaded": 18,
+    "not_allowed": 10,
+    "no_local_match": 11,
+    "file_missing": 12,
+    "import_error": 13,
+    "claimed": 14,
+    "claimed_unknown": 15,
+    "pending_approval": 16,
+    "filled": 17,
+    "already_exists": 18,
+    "uploaded": 19,
 }
 
 # A request in one of these states is no longer yours to fill: someone else claimed it, it waits for approval, it is
@@ -126,6 +127,11 @@ _STATUS_RANK: dict[str, int] = {
 CLOSED_STATUSES: frozenset[str] = frozenset({
     "claimed", "claimed_unknown", "pending_approval", "filled", "already_exists", "uploaded", "uploading",
 })
+
+# A request in one of these states can be filled with what you have: Requests shows them under «Lista para subir»
+# (frontend `GRUPO_POR_PREPARACION`), and they are the only ones the Panel recommends, the notices announce and the
+# widget counts. The wizard prepares the file and adapts the name itself, so the last two count too.
+READY_STATUSES: frozenset[str] = frozenset({"ready_to_upload", "preflight_needed", "needs_nomenclature"})
 
 # Por qué una petición que no está abierta para ti no es «lista para subir». La reclamada por ti no está aquí:
 # esa sí se puede subir. Si no se sabe quién la reclamó, se trata como de otro. `{tracker}` es el tracker de la petición.
@@ -256,8 +262,12 @@ def _evaluate_readiness(
     # (la misma regla que la comprobación «Tiene castellano» de la subida y las cifras de la biblioteca). Solo bloquea
     # lo confirmado sin castellano en ninguno de los dos; si aún no se ha leído, lo decide la comprobación previa.
     if lib.get("has_spanish_ok") == 0:
-        blockers.append(lib.get("motivo_idioma") or t("sin castellano: ni el audio ni los subtítulos están en castellano"))
+        blockers.append(t("sin castellano: ni el audio ni los subtítulos están en castellano"))
         return {"status": "no_castellano", "action": "review_arr", "blockers": blockers, "reasons": reasons}
+    # Another tracker's own rules (languages, banned groups, minimum resolution, films only): see build_request_candidates.
+    if lib.get("motivo_tracker"):
+        blockers.append(lib["motivo_tracker"])
+        return {"status": "not_allowed", "action": "review_arr", "blockers": blockers, "reasons": reasons}
 
     # Nomenclature
     if nomenclature in ("No adaptada", "not_adapted"):
@@ -278,6 +288,81 @@ def _evaluate_readiness(
 # ---------------------------------------------------------------------------
 # Core evaluation
 # ---------------------------------------------------------------------------
+
+def _estado_de_subida(conn: sqlite3.Connection, req: dict, destino: Optional[int]) -> Optional[str]:
+    """«uploaded» or «uploading» if you have uploaded (or are uploading) this request to its tracker; None otherwise.
+
+    An upload counts when it is linked to the request, or when it is of the row the request asks for (`destino`, the
+    season or episode, not the series) to the same tracker and was created after the request was: an older upload
+    of that row is what the tracker already had when someone asked for it. Uploaded means completed or with its
+    torrent on the tracker (`torrent_subido`, a job that failed afterwards in qBittorrent)."""
+    from .upload_states import ACTIVE_JOB_STATUSES
+    condicion, params = "request_item_id = ?", [req["id"]]
+    if destino is not None:
+        condicion += " OR (library_item_id = ? AND (? IS NULL OR datetime(created_at) >= datetime(?)))"
+        params += [destino, req.get("created_at"), req.get("created_at")]
+    filas = conn.execute(
+        f"SELECT status, torrent_subido FROM upload_jobs WHERE ({condicion}) AND tracker = ?",
+        (*params, req.get("tracker") or POR_DEFECTO),
+    ).fetchall()
+    if any(f["status"] == "completed" or f["torrent_subido"] for f in filas):
+        return "uploaded"
+    if any(f["status"] in ACTIVE_JOB_STATUSES for f in filas):
+        return "uploading"
+    return None
+
+
+def requests_of_upload(conn: sqlite3.Connection, job_id: int) -> set[int]:
+    """The requests an upload can change the readiness of: the one it is linked to, and those of its tracker with a
+    candidate on its row or the season or series above it (a candidate is the row the matcher found)."""
+    job = conn.execute("SELECT request_item_id, library_item_id, tracker FROM upload_jobs WHERE id = ?",
+                       (job_id,)).fetchone()
+    if not job:
+        return set()
+    ids = {int(job["request_item_id"])} if job["request_item_id"] is not None else set()
+    if job["library_item_id"] is not None:
+        ids |= {int(r[0]) for r in conn.execute(
+            """SELECT DISTINCT rc.request_item_id FROM request_candidates rc
+               JOIN request_items ri ON ri.id = rc.request_item_id
+               WHERE ri.tracker = ?1 AND rc.library_item_id IN (
+                   SELECT ?2 UNION SELECT parent_id FROM library_items WHERE id = ?2
+                   UNION SELECT p.parent_id FROM library_items h JOIN library_items p ON p.id = h.parent_id
+                         WHERE h.id = ?2)""",
+            (job["tracker"] or POR_DEFECTO, job["library_item_id"]))}
+    return ids
+
+
+def refresh_after_upload(job_id: int) -> None:
+    """Re-evaluate, in the background, the requests an upload that was queued or has finished can change, and tell
+    the interface. Never raises: the upload's own state is already written."""
+    import threading
+
+    def _run() -> None:
+        from ..database import connect
+        from .events import EVENT_SYNC_FINISHED, publish
+        from .requests import _CRUZANDO
+        try:
+            conn = connect()
+            try:
+                with _CRUZANDO:
+                    ids = requests_of_upload(conn, job_id)
+                    if not ids:
+                        return
+                    library = _biblioteca(conn)
+                    for rid in sorted(ids):
+                        evaluate_request_readiness(rid, conn, library)
+            finally:
+                conn.close()
+            publish(EVENT_SYNC_FINISHED, {"que": "peticiones"})
+        except Exception:
+            logging.getLogger("emuwarez.requests").exception(
+                "No se pudo recalcular la preparación de las peticiones de la subida %s", job_id)
+
+    try:
+        threading.Thread(target=_run, daemon=True).start()
+    except Exception:
+        logging.getLogger("emuwarez.requests").exception("No se pudo lanzar el recálculo tras la subida %s", job_id)
+
 
 def score_request_candidate(
     req: dict, lib: dict, cls: Optional[dict] = None, variante_en_emuwarez: bool = True,
@@ -379,7 +464,7 @@ def build_request_candidates(
         fuera_de_alcance = req.get("req_scope") in ("season", "episode") and pedida["item_type"] != req["req_scope"]
         if tracker is not EMU and not fuera_de_alcance:
             # Las columnas de la biblioteca son de eMuwarez: lo que ya hay sale del catálogo local de ese tracker
-            # (igual o mejor que tu copia = está y no aportas), y el idioma, de sus normas. Una serie, temporada a
+            # (igual o mejor que tu copia = está y no aportas), y lo que admite, de sus normas. Una serie, temporada a
             # temporada (las que cuentan en su resumen).
             partes = [destino] if pedida["item_type"] != "series" else [i for (i,) in conn.execute(
                 "SELECT id FROM library_items WHERE parent_id = ? AND item_type = 'season' AND NOT (? AND season_number = 0)",
@@ -387,11 +472,14 @@ def build_request_candidates(
             conclusiones = [get_item_comparison(conn, i, tracker=tracker).get("conclusion") for i in partes]
             pedida.update(emu_in_catalog=int(bool(partes) and all(c and c["ya_lo_tiene"] for c in conclusiones)),
                           emu_aportes="[]")
-            if pedida["has_spanish_ok"] == 0 and partes:
+            # Its rules always, not only when the copy has no Castilian: an English-only tracker refuses a Spanish dub,
+            # and a banned group or a resolution below its minimum is refused whatever the languages. The Castilian
+            # column is eMuwarez's rule, so it no longer decides here.
+            if partes:
                 reglas = [rules_for_upload(conn, dict(conn.execute("SELECT * FROM library_items WHERE id = ?",
                                                                    (i,)).fetchone()), tracker.id) for i in partes]
                 no = next((r for r in reglas if not r.permitido), None)
-                pedida.update(has_spanish_ok=int(no is None), motivo_idioma=(no or reglas[0]).motivo)
+                pedida.update(has_spanish_ok=None, motivo_tracker=no.motivo if no else None)
         if fuera_de_alcance:
             # Lo pedido no está en la biblioteca, solo su serie o su temporada: no hay nada que preparar.
             pedida.update(local_status="Faltante", emu_in_catalog=None)
@@ -408,6 +496,7 @@ def build_request_candidates(
             variante = not (pide_res or pide_tipo) or catalogo_cubre(conn, destino, pide_res, pide_tipo, tracker)
         scored = score_request_candidate(req, lib, cls, variante, mi_usuario)
         scored["candidate_rank"] = rank
+        scored["destino"] = destino
         scored["library_item_id"] = lib["id"]
         scored["match_confidence"] = m["confidence"]
         # Cuántas de las dos cosas que se piden (resolución y fuente) cumple esta copia.
@@ -430,6 +519,7 @@ def evaluate_request_readiness(
 
     candidates = build_request_candidates(request_item_id, conn, library)
     best = select_best_candidate(candidates)
+    subida = _estado_de_subida(conn, req, best["destino"] if best else None)
 
     now = _now_utc()
 
@@ -449,6 +539,11 @@ def evaluate_request_readiness(
         readiness_score = 0.0
         blockers = [t("sin candidato local")]
         reasons = [t("sin candidato local en biblioteca")]
+    # Your own upload for it closes it (Requests' «Cerradas»), unless the tracker already says filled or pending: that
+    # is further along. Before this it stayed «Lista para subir» until a moderator approved the upload and a later
+    # sync saw it, and could be uploaded again in the meantime.
+    if subida and status not in ("filled", "pending_approval"):
+        status, action, blockers = subida, "view_upload", []
 
     candidate_summary = [
         {
@@ -694,10 +789,11 @@ def get_dashboard_readiness_counts(conn: sqlite3.Connection) -> dict[str, int]:
     (and always was) status-based, not priority-based — removing the
     priority ranking system doesn't affect it."""
     try:
+        listas = ", ".join(f"'{s}'" for s in sorted(READY_STATUSES))
         row = conn.execute(
-            """
+            f"""
             SELECT
-                SUM(CASE WHEN status = 'ready_to_upload' THEN 1 ELSE 0 END) AS requests_ready_to_upload,
+                SUM(CASE WHEN status IN ({listas}) THEN 1 ELSE 0 END) AS requests_ready_to_upload,
                 SUM(CASE WHEN status = 'needs_nomenclature' THEN 1 ELSE 0 END) AS requests_need_nomenclature,
                 SUM(CASE WHEN status IN ('downloading', 'pending_import') THEN 1 ELSE 0 END) AS requests_waiting_download,
                 SUM(CASE WHEN status IN ('no_local_match', 'file_missing', 'import_error') THEN 1 ELSE 0 END) AS requests_blocked

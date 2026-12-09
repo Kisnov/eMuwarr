@@ -152,6 +152,10 @@ def escribir_estado(
     # estado de una subida, así que basta con ponerlo aquí.
     if escribio:
         publish(EVENT_UPLOAD_STATUS, {"job_id": job_id, "status": status, "stage": stage})
+        if status in TERMINAL_STATUSES:
+            # A finished upload closes (or reopens) the requests it fills: Requests and the Panel follow at once.
+            from .request_readiness import refresh_after_upload
+            refresh_after_upload(job_id)
     return escribio
 
 

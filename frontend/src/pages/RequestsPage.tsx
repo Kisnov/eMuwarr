@@ -259,7 +259,7 @@ function ReadinessBadge({ status, tracker }: { status: string | null | undefined
     status === 'downloading' ? 'var(--color-downloading)' :
     status === 'uploaded' ? 'var(--color-available-pale)' :
     status === 'no_local_match' || status === 'claimed' || status === 'filled' ? 'var(--text-muted)' :
-    status === 'spec_mismatch' || status === 'no_castellano' || status === 'excluded_group' ? 'var(--color-warning)' :
+    status === 'spec_mismatch' || status === 'no_castellano' || status === 'excluded_group' || status === 'not_allowed' ? 'var(--color-warning)' :
     status.includes('error') || status.includes('missing') || status === 'blocked' ? 'var(--color-missing)' :
     'var(--text-secondary)'
   return <span className="pet-estado-11" style={{ color }}>{getReadinessLabel(status, tracker)}</span>
@@ -279,7 +279,7 @@ function CandidatesPanel({ requestId }: { requestId: number }) {
   return (
     <div className="modal-body">
       {loading ? <LoadingState label={t('Cargando candidatos…')} /> : candidates.length === 0 ? (
-        <div className="empty-inline">{t('Sin candidatos en biblioteca. Ejecuta “Recalcular readiness”.')}</div>
+        <div className="empty-inline">{t('Sin candidatos en la biblioteca.')}</div>
       ) : (
         <div className="pet-cand-lista">
           {candidates.map(c => (
