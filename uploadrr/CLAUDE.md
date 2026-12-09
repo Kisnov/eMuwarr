@@ -128,7 +128,10 @@ Only the trackers the app uploads to live here: EMU and the `Unit3dConTabla` cla
 ## Verify
 
 - `requirements.txt` pins exact versions of the direct dependencies, bumped only by Dependabot PRs. Transitive ones
-  stay free on purpose: the app installs this file into the same environment as its own FastAPI stack.
+  stay free on purpose: the app installs this file into the same environment as its own FastAPI stack. The exception
+  is what `imdbinfo` pulls in (`imdbinfo-aws`, a compiled binary, `curl-cffi`, `niquests` and `urllib3-future`, which
+  installs itself as `urllib3`): pinned at the end of the file so they only change through a Dependabot PR. A package
+  pinned here and in the app's `constraints.txt` must have the same version (`test_imagen_docker.py`).
   `pip install -r requirements.txt` on `python:3.15-slim` needs nothing else; running `upload.py` also needs
   `ffmpeg` and `mediainfo` (the app's `Dockerfile` installs them).
 - Tests: `pip install pytest pytest-cov`, then `python -m pytest tests -q -p no:cacheprovider` (in Docker; ~720 tests).
