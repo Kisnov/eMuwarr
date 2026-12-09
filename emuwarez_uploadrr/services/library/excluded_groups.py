@@ -3,28 +3,21 @@ copies are never recommended for upload and are hidden from the library list."""
 from __future__ import annotations
 
 import sqlite3
-from itertools import product
 
 from ..settings import leer_ajuste
 
 
-def _sqlite_spellings(group: str) -> set[str]:
-    """What SQLite's LOWER() can return for `group` in any case: it lowers ASCII only, so every non-ASCII letter
-    may come back upper or lower (ÑáTEAM → Ñáteam)."""
-    options = [{c} if c.isascii() else {c.lower(), c.upper()} for c in group]
-    return {"".join(p) for p in product(*options)}
-
-
 def excluded_groups(conn: sqlite3.Connection) -> set[str]:
-    """The excluded groups, lowercased (not casefolded: SQLite keeps ß); empty with the filter off."""
+    """The excluded groups, lowercased; empty with the filter off. Registers `py_lower` on `conn` for the SQL below:
+    SQLite's LOWER() only lowers ASCII, so both sides use Python's str.lower()."""
+    conn.create_function("py_lower", 1, lambda v: v.lower() if isinstance(v, str) else v, deterministic=True)
     if not leer_ajuste(conn, "requests_exclude_groups"):
         return set()
     return {g.strip().lower() for g in leer_ajuste(conn, "requests_excluded_groups").split(",") if g.strip()}
 
 
 def _in_groups(column: str, groups: set[str]) -> tuple[str, list]:
-    spellings = sorted({v for g in groups for v in _sqlite_spellings(g)})
-    return f"LOWER(COALESCE({column}, '')) IN ({','.join('?' * len(spellings))})", spellings
+    return f"py_lower(COALESCE({column}, '')) IN ({','.join('?' * len(groups))})", sorted(groups)
 
 
 def _episodes_on_disk(row: str, condition: str) -> str:

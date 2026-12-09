@@ -61,7 +61,7 @@ def test_a_hidden_series_does_not_come_back_through_its_missing_episodes(library
     assert (_titles(rows), total) == ([], 0)
 
 
-@pytest.mark.parametrize("setting,group", [("Ñteam", "ÑTEAM"), ("ÑTEAM", "ñteam"), ("ñteam", "ÑTEAM"), ("ñáteam", "ÑáTEAM"), ("ÑÁTEAM", "ñÁteam"), ("Straße", "Straße")])
+@pytest.mark.parametrize("setting,group", [("Ñteam", "ÑTEAM"), ("ÑTEAM", "ñteam"), ("ñteam", "ÑTEAM"), ("ñáteam", "ÑáTEAM"), ("ÑÁTEAM", "ñÁteam"), ("Straße", "Straße"), ("ẞTEAM", "ẞTEAM")])
 def test_a_non_ascii_excluded_group_is_hidden(conn, setting, group):
     _put(conn, "Ñ Movie", group=group)
     escribir_ajuste(conn, "requests_excluded_groups", setting)
