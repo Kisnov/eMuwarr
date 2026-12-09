@@ -3,12 +3,16 @@ copies are never recommended for upload and are hidden from the library list."""
 from __future__ import annotations
 
 import sqlite3
+from itertools import product
 
 from ..settings import leer_ajuste
 
 
-def _sqlite_lower(text: str) -> str:
-    return "".join(c.lower() if c.isascii() else c for c in text)
+def _sqlite_spellings(group: str) -> set[str]:
+    """What SQLite's LOWER() can return for `group` in any case: it lowers ASCII only, so every non-ASCII letter
+    may come back upper or lower (ÑáTEAM → Ñáteam)."""
+    options = [{c} if c.isascii() else {c.lower(), c.upper()} for c in group]
+    return {"".join(p) for p in product(*options)}
 
 
 def excluded_groups(conn: sqlite3.Connection) -> set[str]:
@@ -19,8 +23,7 @@ def excluded_groups(conn: sqlite3.Connection) -> set[str]:
 
 
 def _in_groups(column: str, groups: set[str]) -> tuple[str, list]:
-    # SQLite's LOWER() leaves non-ASCII letters alone: match them in lower and upper case too (ÑTEAM, ñteam).
-    spellings = sorted({_sqlite_lower(v) for g in groups for v in (g, g.upper())})
+    spellings = sorted({v for g in groups for v in _sqlite_spellings(g)})
     return f"LOWER(COALESCE({column}, '')) IN ({','.join('?' * len(spellings))})", spellings
 
 
