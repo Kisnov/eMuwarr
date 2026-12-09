@@ -148,6 +148,8 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   previous job's prepared files, when that job itself launched Uploadrr, sets `reanuda_uploadrr` and launches with `--resume` (`upload_steps.py`). Without
   `--resume`, Uploadrr wipes its `tmp/<name>` first, so a re-prepared file never meets a stale `BASE.torrent`.
   One job per tracker: `-tk` comes from `upload_jobs.tracker` (`services/trackers.py`, `uploadrr` field; `-avbc` only for EMU).
+  A tracker with Uploadrr's naming gets the name's group as `-g <tag>` or `-g0` (`tracker_rules.uploadrr_group`: the stock
+  `EMUWAREZ` tag on a file that doesn't carry it goes without one), stored as `tag` when the job gets ready.
   `-a`/`-pr` come from the group's marks in that tracker (`tracker_options.py`: eMuwarez's are `upload.tags_*`, another
   tracker's `<prefijo>.tags_*`, which follow eMuwarez's until saved). A
   job for the same item waits for an earlier live one of any tracker (`upload_queue._esperar_a_la_anterior`: they share the

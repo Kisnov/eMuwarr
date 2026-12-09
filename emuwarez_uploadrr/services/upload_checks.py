@@ -447,7 +447,13 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
 
     # 4. Image hosts — at least one reachable, in the user's order.
     reachable = None
-    hosts = fallback_order(conn)
+    hosts = configurados = fallback_order(conn)
+    from .trackers import obtener as _tracker
+    permitidos = _tracker(tracker).hosts_imagen
+    if permitidos and hosts:
+        # The tracker takes images only from these hosts: Uploadrr rehosts the screenshots to one of them (yours in
+        # order, then imgbox), so one of those must answer.
+        hosts = [h for h in dict.fromkeys([*hosts, "imgbox"]) if h in permitidos]
     for host in hosts:
         if test_image_host(host, get_host_key(conn, host)).get("ok"):
             reachable = host
@@ -457,7 +463,9 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
                reachable is not None,
                t("Responde: {host}", host=label) if reachable
                else t("Ningún host de imágenes responde") if hosts
-               else t("No hay ningún proveedor de imágenes: añade uno en Configuración")):
+               else t("No hay ningún proveedor de imágenes: añade uno en Configuración") if not configurados
+               else t("{tracker} solo admite capturas de {hosts}: añade uno en Configuración.",
+                      tracker=_tracker(tracker).nombre, hosts=", ".join(permitidos))):
         return done()
 
     # 5. eMuwarez — last, so we don't hit it unless everything else passed.

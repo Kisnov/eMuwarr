@@ -162,18 +162,27 @@ def _english_rules(tracker, item: dict, anime: bool) -> Rules:
     return Rules(True, i18n.t("Audio original en inglés."), "anime" if anime else None)
 
 
+# Codes that name one spoken language two ways: Radarr/Sonarr's original language («Spanish (Latino)», «Flemish»,
+# «Cantonese», «Mandarin») against a track's tag (es-419, nld, yue, cmn/chi).
+_SAME_LANGUAGE = {"SPA": "LAT", "FLE": "DUT", "CAN": "YUE", "MAN": "CHI", "CMN": "CHI"}
+
+
+def _language(code: Optional[str]) -> Optional[str]:
+    return _SAME_LANGUAGE.get(code, code)
+
+
 def _latin_rules(tracker, item: dict, anime: bool) -> Rules:
     audio_langs = item.get("audio_languages")
     sub_langs = item.get("subtitle_languages")
     original = item.get("original_language")
     variant = "anime" if anime else None
-    code = format_language(original or "")
+    code = _language(format_language(original or ""))
     if code in (None, "UNK"):
         # Unknown blocks, as with the audio. Radarr/Sonarr give it at each library sync; a folder instance never does.
         return Rules(False, i18n.t(
             "{tracker} pide el audio original y no se sabe el idioma original de esta ficha "
             "(lo da Radarr/Sonarr al sincronizar la biblioteca).", tracker=tracker.nombre), None)
-    audio = _split_languages(audio_langs)
+    audio = {_language(c) for c in _split_languages(audio_langs)}
     if code in ("ESP", "LAT"):
         # Its original audio is Spanish: without it, a dub alone doesn't pass.
         if "ESP" in audio or "LAT" in audio:
@@ -345,13 +354,17 @@ def rules_for_upload(conn: sqlite3.Connection, item: dict, tracker_id: str, *, o
     if item.get("item_type") == "season":
         if reason := tracker_reason(obtener(tracker_id), {"item_type": "season"}):  # films only
             return Rules(False, reason, None)
-        from .season_pack import _get_season_episodes, _limites_del_tracker, reglas_del_pack
+        from .season_pack import _get_season_episodes, _limites_del_tracker, _tag_del_pack, reglas_del_pack
         # The pack plan's own check: each available episode with its saved proposal (the resolution read from its
         # file) and the pack's tag when one is chosen (the whole pack goes out with it), every episode it refuses.
         episodes = [{"episode": ep, "proposal": _proposal(conn, ep)}
                     for ep in _get_season_episodes(item["id"], conn=conn)
                     if ep.get("local_status") == LocalStatus.AVAILABLE.value]
-        if errors := _limites_del_tracker(episodes, tracker_id, proposal.get("release_tag")):
+        # Without a chosen tag the pack goes out with its episodes' main group (build_season_pack_plan).
+        tag = proposal.get("release_tag")
+        if tag is None:
+            tag = _tag_del_pack([e["episode"].get("release_group") for e in episodes])
+        if errors := _limites_del_tracker(episodes, tracker_id, tag):
             return Rules(False, " ".join(errors), None)
         return reglas_del_pack(item, tracker_id, conn, idiomas=languages)
     if reason := tracker_reason(obtener(tracker_id), _as_uploaded(item, proposal)):
@@ -401,6 +414,40 @@ def tracker_reason(tracker, item: dict) -> Optional[str]:
     return None
 
 
+# The app's stock «Tag por defecto»: eMuwarez's community tag. A tracker that names the upload itself
+# (trackers.NAMING_UPLOADRR) would publish someone else's group-less release under it, a retag those trackers ban.
+STOCK_TAG = "EMUWAREZ"
+
+
+def _own_groups(conn: sqlite3.Connection, item: dict) -> set[str]:
+    """The release groups the item's own files carry (a season: its episodes'), casefolded."""
+    groups = {item.get("release_group")}
+    if item.get("item_type") == "season" and item.get("id"):
+        groups |= {g for (g,) in conn.execute(
+            "SELECT release_group FROM library_items WHERE parent_id = ? AND item_type = 'episode'", (item["id"],))}
+    return {(g or "").strip().casefold() for g in groups if (g or "").strip()}
+
+
+def uploadrr_group(conn: sqlite3.Connection, item: dict, group: Optional[str]) -> str:
+    """The group Uploadrr puts in the name on a tracker that names the upload itself: `group` (the tag of the applied
+    name), or "" (sent as `-g0`, no group) when there is none or it is the stock tag and the file itself doesn't carry
+    it. Without either flag Uploadrr guesses the group from the file name, and a group-less eMuwarez name gives
+    words like «CAT» or «BDRemux»."""
+    tag = (group or "").strip()
+    if tag.casefold() == STOCK_TAG.casefold() and tag.casefold() not in _own_groups(conn, item):
+        return ""
+    return tag
+
+
+def group_reason(tracker, upload_type: Optional[str], group: Optional[str]) -> Optional[str]:
+    """Why `tracker` refuses this upload for going out without a release group (OnlyEncodes+'s encodes); None if it
+    doesn't."""
+    if upload_type in tracker.group_required_types and not (group or "").strip():
+        return i18n.t("{tracker} pide el grupo de release en este tipo de copia ({type}), y esta subida va sin grupo.",
+                      tracker=tracker.nombre, type=upload_type)
+    return None
+
+
 def _no_type_reason(conn: sqlite3.Connection, item: dict, tracker_id: str) -> Optional[str]:
     """Si el tracker no tiene el tipo de la copia ni otro que lo sustituya, por qué no se sube ahí. El
     formato, el mismo de la comprobación «tipo»: el de su propuesta de nomenclatura o, sin ella, el que se le deducirá.
@@ -408,8 +455,19 @@ def _no_type_reason(conn: sqlite3.Connection, item: dict, tracker_id: str) -> Op
     from .nomenclature import _infer_source_from_item, get_latest_nomenclature_proposal
     from .upload_preflight import formato_de_subida
     from .uploadrr_contract import motivo_sin_tipo
+    from .trackers import NAMING_UPLOADRR
+    from .uploadrr_contract import tipo_de_subida
     proposal = get_latest_nomenclature_proposal(item["id"], conn=conn) if item.get("id") else None
-    return motivo_sin_tipo(tracker_id, formato_de_subida(item, proposal) if proposal else _infer_source_from_item(item))
+    release_format = formato_de_subida(item, proposal) if proposal else _infer_source_from_item(item)
+    if reason := motivo_sin_tipo(tracker_id, release_format):
+        return reason
+    tracker = obtener(tracker_id)
+    if not tracker.group_required_types:
+        return None
+    group = _as_uploaded(item, proposal or {}).get("release_group")
+    if tracker.naming == NAMING_UPLOADRR:
+        group = uploadrr_group(conn, item, group)
+    return group_reason(tracker, tipo_de_subida(release_format, tracker.uploadrr), group)
 
 
 def eligibility(conn: sqlite3.Connection, item: dict) -> dict:
@@ -435,4 +493,4 @@ def eligibility(conn: sqlite3.Connection, item: dict) -> dict:
 
 __all__ = ["VARIANTS", "Rules", "rules_for", "untagged_audio_reason", "non_mkv_notice", "with_chosen_languages",
            "is_anime",
-           "rules_for_upload", "eligibility"]
+           "rules_for_upload", "eligibility", "STOCK_TAG", "uploadrr_group", "group_reason"]

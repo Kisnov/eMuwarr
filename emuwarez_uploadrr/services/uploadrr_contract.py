@@ -251,6 +251,7 @@ def build_uploadrr_emu_command(
     variante: Optional[str] = None,
     descripcion: Optional[str] = None,
     sin_buscar_duplicados: bool = False,
+    grupo: Optional[str] = None,
 ) -> list[str]:
     """Build the real Uploadrr argv. Always a list[str], never a shell string.
 
@@ -268,6 +269,9 @@ def build_uploadrr_emu_command(
 
     Without `torrent_name` there is no `-mt`: a tracker with Uploadrr's naming (trackers.NAMING_UPLOADRR) gets the
     name its class's `edit_name` makes, or Uploadrr's standard one.
+
+    `grupo`, for those trackers, is the group that name carries: `-g <grupo>`, or `-g0` when it is "" (none). None
+    adds neither, and Uploadrr guesses the group from the file name (tracker_rules.uploadrr_group).
 
     `reanudar` añade `--resume`: Uploadrr conserva y reutiliza lo que dejó hecho en su `tmp/<nombre>` (capturas,
     torrent). Sin él lo borra al empezar, para no mezclar un torrent o unas capturas de otra versión del fichero.
@@ -320,6 +324,8 @@ def build_uploadrr_emu_command(
     release_type = tipo_de_subida(release_format, tracker)
     if release_type:
         cmd += ["-t", release_type]
+    if grupo is not None:
+        cmd += ["-g", grupo] if grupo.strip() else ["-g0"]
     # Un pack es una carpeta: sin -fd, Uploadrr cambia una carpeta con un
     # solo vídeo por ese fichero y el torrent se llama como él, no como el release.
     if season is not None and season != "" and (episode is None or episode == ""):

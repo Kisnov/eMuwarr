@@ -242,7 +242,9 @@ Normas del tracker:
 - Grupos prohibidos (`pages/9`), 70 en `Tracker.banned_groups`.
 
 Qué hace eMuwarr: aplica la regla de idioma inglesa, rechaza los grupos prohibidos (`tracker_rules.tracker_reason`)
-y los formatos sin tipo, y nombra con el de Uploadrr. Qué no: las excepciones de grupo (EVO vale solo para WEB-DL, y
+y los formatos sin tipo, y nombra con el de Uploadrr. El grupo del nombre lo manda la app (`-g`, o `-g0` sin grupo):
+el tag por defecto `EMUWAREZ` en un fichero que no lo lleva sale sin grupo, porque ponérselo sería un retag
+(`tracker_rules.uploadrr_group`). Vale para todos los trackers con el nombre de Uploadrr. Qué no: las excepciones de grupo (EVO vale solo para WEB-DL, y
 las remuxes automáticas de HDT) quedan fuera de la lista, así que esos dos se dejan pasar; tampoco mira las capturas, el
 nombre original del release ni los subtítulos incrustados. La guía de nombres (`wikis/13`) no se ha leído.
 
@@ -276,8 +278,10 @@ Normas del tracker: los encodes llevan grupo o tag personal (NOGRP solo con perm
 nunca en Imgur, Postimg ni PixHost; el contenido que no es inglés necesita subtítulos en inglés o doblaje al inglés;
 el contenido re-etiquetado está prohibido; grupos prohibidos en `wikis/1`.
 
-Qué hace eMuwarr: la regla de idioma inglesa, el tipo por códec, el rechazo de WEBRip y HDTV, y solo ofrece los
-alojadores de capturas permitidos (`hosts_imagen`, todos menos PixHost). Qué no: el grupo obligatorio de los encodes ni el mínimo de capturas. Los grupos
+Qué hace eMuwarr: la regla de idioma inglesa, el tipo por códec, el rechazo de WEBRip y HDTV, el grupo obligatorio
+de los encodes (`group_required_types`: un encode sin grupo no se sube ahí) y la comprobación de alojadores, que solo
+cuenta los permitidos (`hosts_imagen`; Uploadrr vuelve a alojar las capturas en uno de ellos). Qué no: el mínimo de
+capturas. Los grupos
 prohibidos (`banned_groups`) son los que listaba la clase de Uploadrr (2025-08-29), sin EVO (prohibido solo en algunos tipos); falta compararlos con `wikis/1`.
 
 ## ReelFliX (RF)

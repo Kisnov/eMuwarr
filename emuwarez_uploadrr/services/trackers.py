@@ -33,6 +33,8 @@ class Tracker:
     # The upload's name on the tracker: NAMING_EMU, eMuwarez's (sent as `-mt`), or NAMING_UPLOADRR, the one Uploadrr
     # makes (its tracker class's `edit_name`, or the standard English name). The uploads-folder file keeps eMuwarez's.
     naming: str = "emu"
+    # Upload types (Uploadrr's `-t`) that must carry a release group on this tracker: without one the app refuses them.
+    group_required_types: tuple[str, ...] = ()
 
     def clave(self, nombre: str) -> str:
         """La clave en la tabla `settings` del ajuste `nombre` de este tracker: `api_key` → `emu.api_key`."""
@@ -86,7 +88,7 @@ _OE_BANNED = (
 OE = Tracker(id="oe", nombre="OnlyEncodes+", url="https://onlyencodes.cc", plataforma="unit3d", prefijo_ajustes="oe",
              uploadrr="OE", language_rules=ENGLISH_RULES, naming=NAMING_UPLOADRR,
              hosts_imagen=("imgbox", "fastpic", "imgbb", "lensdump", "ptscreens", "onlyimage", "imghost"),
-             banned_groups=_OE_BANNED)
+             banned_groups=_OE_BANNED, group_required_types=("encode",))  # NOGRP only with the staff's permission
 RF = Tracker(id="rf", nombre="ReelFliX", url="https://reelflix.cc", plataforma="unit3d", prefijo_ajustes="rf",
              uploadrr="RF", language_rules=ENGLISH_RULES, naming=NAMING_UPLOADRR, movies_only=True)
 IHD = Tracker(id="ihd", nombre="InfinityHD", url="https://infinityhd.net", plataforma="unit3d", prefijo_ajustes="ihd",

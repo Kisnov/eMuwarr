@@ -156,12 +156,15 @@ def _temporada_unica(conn: sqlite3.Connection, series_id: Optional[int]) -> Opti
     return ns[0] if len(ns) == 1 else None
 
 
-# Every tracker's series categories, from its id table (Milnueve's «Anime en Catalan» takes both, so it is not one).
-_CATEGORIAS_SERIE = emu.categorias_de_serie(t.uploadrr for t in TRACKERS.values())
+# Each tracker's series categories, from its id table (Milnueve's «Anime en Catalan» takes both, so it is not one).
+# Per tracker: one tracker's label can name another kind elsewhere (InfinityHD's «Anime» is series only, Lat-Team's
+# takes films too).
+_CATEGORIAS_SERIE = {t.id: emu.categorias_de_serie([t.uploadrr]) for t in TRACKERS.values()}
 
 
 def _is_series(row: dict) -> bool:
-    return row["category"] in _CATEGORIAS_SERIE or bool(_row_seasons(row))
+    series = _CATEGORIAS_SERIE.get(row.get("tracker") or EMU.id, frozenset())
+    return row["category"] in series or bool(_row_seasons(row))
 
 
 # --- Throttle ----------------------------------------------------------------

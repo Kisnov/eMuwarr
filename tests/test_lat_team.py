@@ -95,3 +95,13 @@ def test_the_argv_has_the_tracker_and_no_manual_name():
     from tests.test_contrato_uploadrr_real import _cmd
     argv = _cmd(tracker="LT", torrent_name=None)
     assert argv[argv.index("-tk") + 1] == "LT" and "-mt" not in argv
+
+
+@pytest.mark.parametrize("original, audio", [
+    ("Spanish (Latino)", "lat"),       # Radarr/Sonarr's name for a Latin American original
+    ("Flemish", "dut / lat"),
+    ("Cantonese", "yue / lat"),
+    ("Chinese", "cmn / lat"),
+])
+def test_the_original_matches_its_track_under_another_code(original, audio):
+    assert rules_for("lt", _item(audio, original=original)).permitido

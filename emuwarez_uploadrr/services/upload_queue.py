@@ -1088,6 +1088,21 @@ def _marcar_lista(job_id: int, command_preview: dict, conn, *, grupo: str | None
     from .uploadrr_contract import RUNTIME_EMU, render_command_preview
     opciones = upload_options(conn, grupo, tracker=tracker, **_opciones_elegidas(job_id, conn))
     command_preview = {**command_preview, **opciones}
+    destino = trackers.obtener(tracker)
+    flags_grupo: list[str] = []
+    if destino.naming == trackers.NAMING_UPLOADRR:
+        # The group that tracker's name carries, sent as `-g`/`-g0` (upload_execution.consultas).
+        from .tracker_rules import group_reason, uploadrr_group
+        from .uploadrr_contract import tipo_de_subida
+        fila = conn.execute("SELECT i.* FROM upload_jobs j JOIN library_items i ON i.id = j.library_item_id "
+                            "WHERE j.id = ?", (job_id,)).fetchone()
+        command_preview["tag"] = uploadrr_group(conn, dict(fila) if fila else {}, grupo)
+        motivo = group_reason(destino, tipo_de_subida(command_preview.get("release_format"), destino.uploadrr),
+                              command_preview["tag"])
+        if motivo:
+            _fail(job_id, motivo)
+            return False
+        flags_grupo = ["-g", command_preview["tag"]] if command_preview["tag"] else ["-g0"]
     titulo = _titulo_de_la_copia(job_id, conn)
     if titulo:
         command_preview["title"] = titulo
@@ -1096,7 +1111,8 @@ def _marcar_lista(job_id: int, command_preview: dict, conn, *, grupo: str | None
         args = list(command_preview["command_args"])
         if titulo and "-mt" in args[:-1]:
             args[args.index("-mt") + 1] = titulo
-        args += (["-a"] if opciones["anon"] else []) + (["-pr"] if opciones["personal_release"] else [])
+        args += (flags_grupo + (["-a"] if opciones["anon"] else [])
+                 + (["-pr"] if opciones["personal_release"] else []))
         if args != command_preview["command_args"]:
             command_preview["command_args"] = args
             command_preview["command_preview"] = render_command_preview(args)

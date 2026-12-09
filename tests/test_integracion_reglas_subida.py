@@ -273,7 +273,13 @@ def test_la_cola_de_un_pack_cuenta_el_tag_elegido(db_conn, tmp_path, monkeypatch
     monkeypatch.setitem(trackers.TRACKERS, estricto.id, estricto)
     monkeypatch.setattr(trackers, "motivo_para_no_subir", lambda *_a: None)  # its key
     temporada = _temporada(db_conn, tmp_path, ["spa", "spa"])
+    # The pack goes out with its episodes' main group: one RARBG episode out of two ties, and the first (no group) wins.
     db_conn.execute("UPDATE library_items SET release_group = 'RARBG' WHERE episode_number = 2")
+    db_conn.commit()
+    r = uq.queue_upload_for_item(temporada, tracker="estricto", conn=db_conn)
+    assert not any("grupo" in e for e in r.get("errors") or []), r
+    db_conn.execute("DELETE FROM upload_jobs")
+    db_conn.execute("UPDATE library_items SET release_group = 'RARBG' WHERE episode_number IS NOT NULL")
     db_conn.commit()
     r = uq.queue_upload_for_item(temporada, tracker="estricto", conn=db_conn)
     assert r["status"] == "blocked" and "grupo RARBG" in r["errors"][0], r

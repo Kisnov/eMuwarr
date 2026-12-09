@@ -334,6 +334,10 @@ def build_uploadrr_execution_command(job: dict, conn=None, *, solo_cliente: str 
                 variante=None if tracker_del_trabajo(job).id == trackers.EMU.id else cmd_data.get("variante"),
                 descripcion=descripcion,
                 sin_buscar_duplicados=bool(job.get("subir_igualmente")),
+                # Decided with the anonymity when the job got ready (upload_queue._marcar_lista); only on a tracker
+                # that names the upload itself. A job readied before it carries no `tag`: no flag, as before.
+                grupo=(cmd_data.get("tag") if tracker_del_trabajo(job).naming == trackers.NAMING_UPLOADRR
+                       else None),
             )
             executable = full_argv[0]
             args = full_argv[1:]
