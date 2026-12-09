@@ -366,6 +366,8 @@ def rules_for_upload(conn: sqlite3.Connection, item: dict, tracker_id: str, *, o
             tag = _tag_del_pack([e["episode"].get("release_group") for e in episodes])
         if errors := _limites_del_tracker(episodes, tracker_id, tag):
             return Rules(False, " ".join(errors), None)
+        if reason := _pack_group_reason(conn, item, tracker_id, tag, proposal, episodes):
+            return Rules(False, reason, None)
         return reglas_del_pack(item, tracker_id, conn, idiomas=languages)
     if reason := tracker_reason(obtener(tracker_id), _as_uploaded(item, proposal)):
         return Rules(False, reason, None)
@@ -374,6 +376,21 @@ def rules_for_upload(conn: sqlite3.Connection, item: dict, tracker_id: str, *, o
     rules = rules_for(tracker_id, item, anime=obtener(tracker_id).id != EMU.id and is_anime(conn, item))
     no_type = _no_type_reason(conn, item, tracker_id) if rules.permitido else None
     return Rules(False, no_type, None) if no_type else rules
+
+
+def _pack_group_reason(conn: sqlite3.Connection, item: dict, tracker_id: str, tag: Optional[str], proposal: dict,
+                       episodes: list[dict]) -> Optional[str]:
+    """group_reason for a pack: its Source (the season's proposal, else its first episode's) and the group it goes out
+    with on that tracker."""
+    tracker = obtener(tracker_id)
+    if not tracker.group_required_types:
+        return None
+    from .trackers import NAMING_UPLOADRR
+    from .uploadrr_contract import tipo_de_subida
+    source = proposal.get("source") or next((e["proposal"].get("source") for e in episodes
+                                             if e["proposal"].get("source")), None)
+    group = uploadrr_group(conn, item, tag) if tracker.naming == NAMING_UPLOADRR else tag
+    return group_reason(tracker, tipo_de_subida(source, tracker.uploadrr), group)
 
 
 def _proposal(conn: sqlite3.Connection, item: dict) -> dict:
@@ -420,11 +437,13 @@ STOCK_TAG = "EMUWAREZ"
 
 
 def _own_groups(conn: sqlite3.Connection, item: dict) -> set[str]:
-    """The release groups the item's own files carry (a season: its episodes'), casefolded."""
+    """The release groups the item's own files carry (a season: its available episodes', the ones the pack takes),
+    casefolded."""
     groups = {item.get("release_group")}
     if item.get("item_type") == "season" and item.get("id"):
         groups |= {g for (g,) in conn.execute(
-            "SELECT release_group FROM library_items WHERE parent_id = ? AND item_type = 'episode'", (item["id"],))}
+            "SELECT release_group FROM library_items WHERE parent_id = ? AND item_type = 'episode' AND local_status = ?",
+            (item["id"], LocalStatus.AVAILABLE.value))}
     return {(g or "").strip().casefold() for g in groups if (g or "").strip()}
 
 

@@ -35,6 +35,9 @@ class Tracker:
     naming: str = "emu"
     # Upload types (Uploadrr's `-t`) that must carry a release group on this tracker: without one the app refuses them.
     group_required_types: tuple[str, ...] = ()
+    # Its ids were read from its upload form (docs/trackers-ids.md). False: they weren't, so nothing is uploaded there
+    # (para_subir, motivo_para_no_subir) until they are checked; its key, catalog and profile still work.
+    ids_checked: bool = True
 
     def clave(self, nombre: str) -> str:
         """La clave en la tabla `settings` del ajuste `nombre` de este tracker: `api_key` → `emu.api_key`."""
@@ -96,7 +99,8 @@ IHD = Tracker(id="ihd", nombre="InfinityHD", url="https://infinityhd.net", plata
 
 # Lat-Team: Latino-speaking, the original audio plus the Latino dub (LATIN_RULES).
 LT = Tracker(id="lt", nombre="Lat-Team", url="https://lat-team.com", plataforma="unit3d", prefijo_ajustes="lt",
-             uploadrr="LT", language_rules=LATIN_RULES, naming=NAMING_UPLOADRR, banned_groups=("EVO", "BTM", "ZAX"))
+             uploadrr="LT", language_rules=LATIN_RULES, naming=NAMING_UPLOADRR, banned_groups=("EVO", "BTM", "ZAX"),
+             ids_checked=False)  # read from its search filters: its upload form answered 403
 
 TRACKERS: dict[str, Tracker] = {t.id: t for t in (EMU, NOBS, MNV, TTR, LT, DARK, OE, RF, IHD)}
 
@@ -126,8 +130,8 @@ def tiene_clave(conn, tracker: Tracker) -> bool:
 
 def para_subir(conn) -> list[Tracker]:
     """Los trackers a los que se puede subir ahora: eMuwarez siempre (sin su clave, la subida lo dice como siempre) y
-    los demás solo con su clave puesta."""
-    return [t for t in TRACKERS.values() if t is EMU or tiene_clave(conn, t)]
+    los demás solo con su clave puesta y sus ids comprobados (`ids_checked`)."""
+    return [t for t in TRACKERS.values() if t.ids_checked and (t is EMU or tiene_clave(conn, t))]
 
 
 def motivo_para_no_subir(conn, tracker_id: str) -> str | None:
@@ -135,6 +139,9 @@ def motivo_para_no_subir(conn, tracker_id: str) -> str | None:
     tracker = TRACKERS.get(tracker_id)
     if tracker is None:
         return t("Tracker desconocido: {tracker}.", tracker=repr(tracker_id))
+    if not tracker.ids_checked:
+        return t("Todavía no se sube a {nombre}: faltan por comprobar los ids de su formulario de subida.",
+                 nombre=tracker.nombre)
     if tracker is not EMU and not tiene_clave(conn, tracker):
         return t("Falta la clave de API de {nombre}: ponla en Configuración → Otros trackers.", nombre=tracker.nombre)
     return None

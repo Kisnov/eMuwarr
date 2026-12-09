@@ -163,9 +163,10 @@ Normas ([Reglas](https://torrenteros.org/pages/1) y [Guía para subir](https://t
 ## Lat-Team (03/12/2026)
 
 [lat-team.com](https://lat-team.com), UNIT3D. **Ids sin comprobar contra el formulario**: la cuenta de Gabriel no puede
-subir ahora (`/torrents/create` da 403), así que salen de los filtros de búsqueda de `/torrents`. Cuando el staff
+subir ahora (`/torrents/create` da 403), así que salen de los filtros de búsqueda de `/torrents`. Hasta entonces la app no sube
+a Lat-Team (`Tracker.ids_checked=False`: no se ofrece y no se encola). Cuando el staff
 reactive las subidas hay que releerlos de `/torrents/create` (opciones de `category_id`, `type_id`, `resolution_id`) y
-corregir `uploadrr/data/trackers/LT.json` si algo no coincide. Normas leídas de sus wikis «Reglas de Subida» y «Titulo
+corregir `uploadrr/data/trackers/LT.json` si algo no coincide, y quitar `ids_checked=False`. Normas leídas de sus wikis «Reglas de Subida» y «Titulo
 Torrent».
 
 ### Categorías

@@ -105,3 +105,15 @@ def test_the_argv_has_the_tracker_and_no_manual_name():
 ])
 def test_the_original_matches_its_track_under_another_code(original, audio):
     assert rules_for("lt", _item(audio, original=original)).permitido
+
+
+def test_no_upload_until_its_ids_are_checked(isolated_db, monkeypatch):
+    """Its ids come from the search filters (its upload form answered 403): with its key it still isn't offered."""
+    from emuwarez_uploadrr.database import connect, init_db
+    conn = connect(isolated_db / "lt.db")
+    init_db(conn)
+    monkeypatch.setattr(trackers, "tiene_clave", lambda _c, _t: True)
+    assert trackers.LT not in trackers.para_subir(conn)
+    assert "ids" in trackers.motivo_para_no_subir(conn, "lt")
+    assert trackers.DARK in trackers.para_subir(conn)
+    conn.close()

@@ -1038,7 +1038,9 @@ def _populate_ready(job_id: int, item_id: int, conn, season_overrides: dict | No
         variante = reglas.variante
     command_preview = build_uploadrr_command_preview(item, proposal, None, conn=conn, tracker=tracker,
                                                      variante=variante)
-    return _marcar_lista(job_id, command_preview, conn, grupo=(proposal or {}).get("release_tag"), tracker=tracker)
+    # The group of the name _paso_nombre applied: the job's pinned proposal when it has one, else the latest.
+    aplicada = _propuesta_manual_fijada(job_id, conn) or proposal or {}
+    return _marcar_lista(job_id, command_preview, conn, grupo=aplicada.get("release_tag"), tracker=tracker)
 
 
 def _opciones_elegidas(job_id: int, conn) -> dict:

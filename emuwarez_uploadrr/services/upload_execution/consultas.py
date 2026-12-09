@@ -336,8 +336,8 @@ def build_uploadrr_execution_command(job: dict, conn=None, *, solo_cliente: str 
                 sin_buscar_duplicados=bool(job.get("subir_igualmente")),
                 # Decided with the anonymity when the job got ready (upload_queue._marcar_lista); only on a tracker
                 # that names the upload itself. A job readied before it carries no `tag`: no flag, as before.
-                grupo=(cmd_data.get("tag") if tracker_del_trabajo(job).naming == trackers.NAMING_UPLOADRR
-                       else None),
+                grupo=(_grupo_uploadrr(job, cmd_data, conn)
+                       if tracker_del_trabajo(job).naming == trackers.NAMING_UPLOADRR else None),
             )
             executable = full_argv[0]
             args = full_argv[1:]
@@ -370,3 +370,17 @@ def build_uploadrr_execution_command(job: dict, conn=None, *, solo_cliente: str 
     finally:
         if own:
             conn.close()
+
+
+def _grupo_uploadrr(job: dict, cmd_data: dict, conn) -> str:
+    """The `-g`/`-g0` group of a job to a tracker that names the upload itself: the one stored when it got ready, or,
+    for a command stored before that (a direct retry copies it), the one of the name it applied."""
+    if "tag" in cmd_data:
+        return cmd_data["tag"] or ""
+    from ..tracker_rules import uploadrr_group
+    try:
+        nombre = json.loads(job.get("nomenclature_snapshot_json") or "{}") or {}
+    except ValueError:
+        nombre = {}
+    fila = conn.execute("SELECT * FROM library_items WHERE id = ?", (job.get("library_item_id"),)).fetchone()
+    return uploadrr_group(conn, dict(fila) if fila else {}, nombre.get("release_tag"))

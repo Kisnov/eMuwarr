@@ -8,7 +8,7 @@ import pytest
 
 from emuwarez_uploadrr.services import trackers
 from emuwarez_uploadrr.services import upload_queue as uq
-from emuwarez_uploadrr.services.tracker_rules import group_reason, uploadrr_group
+from emuwarez_uploadrr.services.tracker_rules import Rules, group_reason, uploadrr_group
 from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_command
 
 
@@ -118,3 +118,36 @@ def test_rules_refuse_an_onlyencodes_encode_without_group(db_conn):
     assert rules_for_upload(db_conn, {**movie, "release_group": "GRUPO"}, "oe").permitido
     assert rules_for_upload(db_conn, {**movie, "quality": "WEBDL-1080p",
                                       "path": "/data/Movie.2024.1080p.WEB-DL.mkv"}, "oe").permitido
+
+
+def test_an_unavailable_episode_does_not_keep_the_stock_tag(db_conn):
+    season = _item(db_conn, item_type="season")
+    _item(db_conn, None, "episode", season["id"])
+    db_conn.execute("UPDATE library_items SET release_group = 'EMUWAREZ', local_status = 'Falta' WHERE id = ?",
+                    (_item(db_conn, None, "episode", season["id"])["id"],))
+    db_conn.commit()
+    assert uploadrr_group(db_conn, season, "EMUWAREZ") == ""
+
+
+def test_a_command_stored_before_the_tag_gets_it_from_the_applied_name(db_conn):
+    from emuwarez_uploadrr.services.upload_execution.consultas import _grupo_uploadrr
+    item = _item(db_conn)
+    job = {"library_item_id": item["id"], "nomenclature_snapshot_json": json.dumps({"release_tag": "EMUWAREZ"})}
+    assert _grupo_uploadrr(job, {}, db_conn) == ""
+    job["nomenclature_snapshot_json"] = json.dumps({"release_tag": "GRUPO"})
+    assert _grupo_uploadrr(job, {}, db_conn) == "GRUPO"
+    assert _grupo_uploadrr(job, {"tag": ""}, db_conn) == ""
+
+
+def test_an_onlyencodes_encode_pack_without_group_is_refused(db_conn, monkeypatch):
+    from emuwarez_uploadrr.services import season_pack
+    from emuwarez_uploadrr.services.tracker_rules import rules_for_upload
+    episodios = [{"id": n, "episode_number": n, "local_status": "Disponible", "release_group": None,
+                  "resolution": "1080p"} for n in (1, 2)]
+    monkeypatch.setattr(season_pack, "_get_season_episodes", lambda *_a, **_k: episodios)
+    monkeypatch.setattr(season_pack, "reglas_del_pack", lambda *_a, **_k: Rules(True, "ok", None))
+    season = {"id": 999, "item_type": "season"}
+    reglas = rules_for_upload(db_conn, season, "oe", proposal={"source": "BluRay"})
+    assert not reglas.permitido and "grupo" in reglas.motivo
+    assert rules_for_upload(db_conn, season, "oe", proposal={"source": "BluRay"}, tag="GRUPO").permitido
+    assert rules_for_upload(db_conn, season, "oe", proposal={"source": "WEB-DL"}).permitido
