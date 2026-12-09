@@ -423,7 +423,7 @@ def test_una_propuesta_guardada_con_reglas_viejas_se_rehace(db_conn):
         nom._VERSION_REGLAS = original
 
 
-def _guardar_a_mano(conn, item_id, **campos):
+def _save_by_hand(conn, item_id, **campos):
     from emuwarez_uploadrr.services.nomenclature import save_manual_nomenclature_fields
     fields = {"title": "Peli", "year": 2020, "resolution": "1080p", "source": "WEB-DL", "dynamic_range": "HDR",
               "video_codec": "HEVC", "audio_summary": "ESP DD+ 5.1", "subs": "SUBS", "tag": "GRUPO", **campos}
@@ -431,11 +431,11 @@ def _guardar_a_mano(conn, item_id, **campos):
                                     conn=conn)
 
 
-def test_la_editada_a_mano_caduca_si_radarr_cambia_el_fichero(db_conn):
-    """Lo elegido a mano era para aquel fichero: con otro (una mejora a 2160p), la propuesta se rehace."""
+def test_hand_edited_proposal_expires_when_the_file_is_replaced(db_conn):
+    """What was picked by hand was for that file: with another one (an upgrade to 2160p) the proposal is rebuilt."""
     item_id = _insert_item(db_conn, path="/fake/Peli.2020.1080p.WEB-DL.mkv")
     db_conn.execute("UPDATE library_items SET resolution='1080p', size_bytes=1000 WHERE id=?", (item_id,))
-    _guardar_a_mano(db_conn, item_id)
+    _save_by_hand(db_conn, item_id)
     assert build_nomenclature_proposal(item_id, conn=db_conn)["proposed_torrent_name"] == "Peli a mano"
 
     db_conn.execute("UPDATE library_items SET resolution='2160p', size_bytes=9000 WHERE id=?", (item_id,))
@@ -444,24 +444,24 @@ def test_la_editada_a_mano_caduca_si_radarr_cambia_el_fichero(db_conn):
     assert "2160p" in nueva["proposed_torrent_name"]
 
 
-def test_la_editada_a_mano_guarda_su_hdr_y_su_huella(db_conn):
+def test_hand_edited_proposal_keeps_its_hdr_and_fingerprint(db_conn):
     item_id = _insert_item(db_conn)
-    _guardar_a_mano(db_conn, item_id, dynamic_range="DV HDR")
+    _save_by_hand(db_conn, item_id, dynamic_range="DV HDR")
     raw = json.loads(get_latest_nomenclature_proposal(item_id, conn=db_conn)["raw_json"])
     assert raw["dynamic_range"] == "DV HDR"
     assert raw["huella"]
 
 
-def test_una_editada_a_mano_de_antes_sin_huella_sigue_valiendo(db_conn):
+def test_older_hand_edited_proposal_without_fingerprint_stays(db_conn):
     item_id = _insert_item(db_conn)
-    _guardar_a_mano(db_conn, item_id)
+    _save_by_hand(db_conn, item_id)
     db_conn.execute("UPDATE nomenclature_proposals SET raw_json = NULL WHERE library_item_id = ?", (item_id,))
     db_conn.execute("UPDATE library_items SET size_bytes=9000 WHERE id=?", (item_id,))
     assert build_nomenclature_proposal(item_id, conn=db_conn)["proposed_torrent_name"] == "Peli a mano"
 
 
-def test_una_carpeta_de_la_biblioteca_de_solo_lectura_no_bloquea_el_nombre(db_conn, tmp_path, monkeypatch):
-    """Un fichero de la biblioteca no se renombra (su enlace lleva el nombre): montarla en solo lectura vale."""
+def test_read_only_library_folder_does_not_block_the_name(db_conn, tmp_path, monkeypatch):
+    """A library file is never renamed (its link carries the name), so a read-only library mount is fine."""
     import os
     f = tmp_path / "media" / "Peli.2020.1080p.WEB-DL.mkv"
     f.parent.mkdir()

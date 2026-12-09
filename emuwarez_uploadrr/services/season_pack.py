@@ -376,8 +376,9 @@ def _episode_audio_by_language(ep: dict, conn, idiomas_audio: dict[int, str] | N
     # In the tracker's tokens, like MediaInfo's ("EAC3" + 6 is "DD+ 5.1"): raw, it never matched the other episodes and
     # the pack was marked CUSTOM for nothing.
     from .emu_format import format_audio_codec, format_channels
-    pista = " ".join(x for x in (format_audio_codec(ep.get("audio_codec")),
-                                  format_channels(ep.get("audio_channels"))) if x)
+    codec = format_audio_codec(ep.get("audio_codec"))
+    # Channels only next to a codec: alone, "5.1" would be read as the codec.
+    pista = " ".join(x for x in (codec, format_channels(ep.get("audio_channels"))) if x) if codec else ""
     return {lang: pista for lang in _split_languages(ep.get("audio_languages"))}
 
 

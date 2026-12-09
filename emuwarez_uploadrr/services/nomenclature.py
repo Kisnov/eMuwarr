@@ -65,7 +65,7 @@ def aviso_pistas_sin_idioma(posiciones: list[int], ruta: str | None) -> str:
     return f"{base}. {non_mkv_notice(ruta)}" if non_mkv_notice(ruta) else f"{base}."
 
 
-def _mismo_fichero(proposal: dict, item: dict, conn=None) -> bool:
+def _same_file(proposal: dict, item: dict, conn=None) -> bool:
     """Whether a saved proposal still describes the library's file. A hand-edited one only checks the file and library
     data (not the rule version or «Subir sin grupo»: those don't undo a choice made by hand); one saved before it kept
     a fingerprint counts as current."""
@@ -480,7 +480,7 @@ def build_nomenclature_proposal(
             # La editada a mano se respeta; la automática, solo si el fichero
             # sigue siendo el mismo (Radarr/Sonarr no lo ha cambiado).
             # Hand-edited or not, only while the file is the same one (Radarr/Sonarr didn't replace it).
-            if existing and existing.get("status") not in (STATUS_EXPIRED,) and _mismo_fichero(existing, item, conn):
+            if existing and existing.get("status") not in (STATUS_EXPIRED,) and _same_file(existing, item, conn):
                 return existing
 
         if not item:
