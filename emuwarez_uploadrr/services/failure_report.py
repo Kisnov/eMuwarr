@@ -48,15 +48,28 @@ def _upload_names(job: Optional[dict]) -> tuple[set[str], set[str], set[str]]:
 
 
 def _library_groups(conn: sqlite3.Connection, job: Optional[dict]) -> set[str]:
-    """The release groups the library has now for the upload's item: an error can name them (the original was replaced
-    by another group's release, upload_queue.copy_source_changed_reason)."""
-    item_id = (job or {}).get("library_item_id")
-    if not item_id:
-        return set()
-    rows = conn.execute(
-        "SELECT DISTINCT release_group FROM library_items WHERE release_group IS NOT NULL AND (id = ? OR parent_id = ?)",
-        (item_id, item_id)).fetchall()
-    return {str(r[0]).strip() for r in rows if str(r[0]).strip()}
+    """The release groups the library has now for the upload's item, and the one the upload (or the upload it copies)
+    went up with: an error can name both (the original was replaced by another group's release,
+    upload_queue.copy_source_changed_reason)."""
+    job = job or {}
+    groups: set[str] = set()
+    snapshots = [job.get("nomenclature_snapshot_json")]
+    if job.get("copia_de_job_id"):
+        row = conn.execute("SELECT nomenclature_snapshot_json FROM upload_jobs WHERE id = ?",
+                           (job["copia_de_job_id"],)).fetchone()
+        snapshots.append(row[0] if row else None)
+    for snapshot in snapshots:
+        try:
+            tag = (json.loads(snapshot or "{}") or {}).get("release_tag")
+        except (ValueError, AttributeError):
+            tag = None
+        if str(tag or "").strip():
+            groups.add(str(tag).strip())
+    if job.get("library_item_id"):
+        rows = conn.execute("SELECT DISTINCT release_group FROM library_items WHERE release_group IS NOT NULL "
+                            "AND (id = ? OR parent_id = ?)", (job["library_item_id"], job["library_item_id"]))
+        groups |= {str(r[0]).strip() for r in rows if str(r[0]).strip()}
+    return groups
 
 
 def _redactor(conn: sqlite3.Connection, job: Optional[dict], hide: bool,

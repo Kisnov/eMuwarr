@@ -211,9 +211,7 @@ def candidates(conn: sqlite3.Connection) -> list[dict]:
         if job["library_item_id"] in seen or _source_reason(job) is not None:
             continue
         if _library_reason(conn, job):
-            # Neither offered nor does it hide an older one of the same item: that one has the same changed original.
-            seen.add(job["library_item_id"])
-            continue
+            continue  # not offered; an older upload of the item whose original still matches can be
         seen.add(job["library_item_id"])
         # La lista se pide a menudo y son muchas: sin releer vídeos.
         free, notes = _split(conn, job, possible, existing, unread=True)
@@ -251,7 +249,8 @@ def also_upload(conn: sqlite3.Connection, job_ids: list[int], tracker_ids: list[
     pairs = [(i, t) for i in job_ids for t in tracker_ids if not sources[i] or t != tracker_del_trabajo(sources[i]).id]
     if not pairs:
         raise AlsoUploadRejected([i18n.t("Elige un tracker distinto del de esas subidas.")])
-    valid = {i: j for i, j in sources.items() if _source_reason(j) is None}
+    # One whose original changed is blocked below without asking qBittorrent about it.
+    valid = {i: j for i, j in sources.items() if _source_reason(j) is None and _library_reason(conn, j) is None}
     # Una sola lectura de qBittorrent para todas: el torrent de origen tiene que estar entero con ese contenido.
     in_qbit = seeding_qbit.completo_en_qbit(
         conn, {j["prepared_path"]: tracker_del_trabajo(j).nombre for j in valid.values()}) if valid else {}

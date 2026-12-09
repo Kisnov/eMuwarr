@@ -644,10 +644,13 @@ def test_replaced_original_is_not_enqueued_and_names_both_groups(db_conn, monkey
     _clave(db_conn, "nobs")
     _iid, emu, ruta = _replaced_original(db_conn, tmp_path)
     _qbit(monkeypatch, db_conn, [_entero(ruta)])
+    asked = []
+    monkeypatch.setattr(seeding_qbit, "completo_en_qbit", lambda _c, rutas: asked.append(rutas) or {})
 
     r = st.also_upload(db_conn, [emu], ["nobs"])
 
     (res,) = r["resultados"]
+    assert asked == []  # blocked without asking qBittorrent
     assert r["encolados"] == 0 and res["status"] == "blocked"
     assert "ahora es de GRUPOB y se subió el de GRUPOA" in res["motivo"]
     assert db_conn.execute("SELECT COUNT(*) FROM upload_jobs").fetchone()[0] == 1
@@ -683,7 +686,7 @@ def test_unchanged_original_is_still_offered(db_conn, tmp_path):
     assert [t.id for t in st.offered(db_conn, _fila(db_conn, emu))[0]] == ["nobs"]
 
 
-def test_queued_copy_whose_original_changed_fails_before_waiting_or_checking(db_conn, pipeline):
+def test_queued_copy_whose_original_changed_fails_before_waiting_or_checking(db_conn, pipeline, monkeypatch):
     """Enqueued before the library changed (or a retry): it fails at once, not after the slot and the integrity check."""
     iid, emu = _subida_a_emu_hecha(db_conn, pipeline, nomenclature_snapshot_json=json.dumps({"release_tag": "GRUPOA"}))
     nobs = _trabajo(db_conn, iid, tracker="nobs", copia_de_job_id=emu)
@@ -692,6 +695,8 @@ def test_queued_copy_whose_original_changed_fails_before_waiting_or_checking(db_
     os.replace(replacement, pipeline.origen)
     db_conn.execute("UPDATE library_items SET release_group = 'GRUPOB' WHERE id = ?", (iid,))
     db_conn.commit()
+
+    monkeypatch.setattr(uq, "_esperar_a_la_anterior", lambda _j: pytest.fail("it waited"))
 
     uq._run_queued_job(nobs)
 

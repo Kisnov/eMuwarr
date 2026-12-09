@@ -1454,14 +1454,12 @@ def copy_source_changed_reason(conn, source: dict) -> str | None:
 def _copy_no_longer_valid(job_id: int) -> bool:
     """Fails a «Subir también a…» job (`copia_de_job_id`) whose source's original changed in the library, before it
     waits for a slot or checks anything (copy_source_changed_reason). True if it failed it."""
+    from ..database import db
     from .upload_execution import get_upload_job
-    conn = connect()
-    try:
+    with db() as conn:
         job = get_upload_job(job_id, conn=conn)
         source = get_upload_job(job["copia_de_job_id"], conn=conn) if job and job.get("copia_de_job_id") else None
         reason = copy_source_changed_reason(conn, source) if source and source.get("library_item_id") else None
-    finally:
-        conn.close()
     if reason:
         _fail(job_id, reason)
     return bool(reason)
@@ -2042,7 +2040,8 @@ def _run_queued_job(job_id: int) -> None:
     # deadlock the queue.
     # Antes que la plaza: la del mismo contenido a otro tracker va primero, y esperarla no ocupa plaza.
     try:
-        if _copy_no_longer_valid(job_id) or not _esperar_a_la_anterior(job_id):
+        # Checked again after the wait: the library can replace the original while an earlier job runs.
+        if _copy_no_longer_valid(job_id) or not _esperar_a_la_anterior(job_id) or _copy_no_longer_valid(job_id):
             return  # cancelada mientras esperaba
     except Exception as exc:
         # Fuera del try de abajo: sin esto la fila se quedaba en 'queued' sin hilo y las siguientes del mismo

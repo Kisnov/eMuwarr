@@ -333,8 +333,11 @@ def test_group_the_library_has_now_is_redacted_too(conn):
                  "CURRENT_TIMESTAMP)")
     iid = conn.execute("SELECT MAX(id) FROM library_items").fetchone()[0]
     jid = _subida(conn)
-    conn.execute("UPDATE upload_jobs SET library_item_id = ?, error_message = ? WHERE id = ?",
-                 (iid, "ahora es de OTROGRUPO y se subió el de GRUPO", jid))
+    source = conn.execute("INSERT INTO upload_jobs (title, path, status, stage, nomenclature_snapshot_json, created_at, "
+                          "updated_at) VALUES ('X', '', 'completed', 'completed', '{\"release_tag\": \"VIEJOGRUPO\"}', "
+                          "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)").lastrowid
+    conn.execute("UPDATE upload_jobs SET library_item_id = ?, copia_de_job_id = ?, error_message = ? WHERE id = ?",
+                 (iid, source, "ahora es de OTROGRUPO y se subió el de VIEJOGRUPO", jid))
     conn.commit()
     texto = upload_log(conn, jid, hide=True)
-    assert "OTROGRUPO" not in texto and "ahora es de <grupo>" in texto
+    assert "OTROGRUPO" not in texto and "VIEJOGRUPO" not in texto and "ahora es de <grupo>" in texto
