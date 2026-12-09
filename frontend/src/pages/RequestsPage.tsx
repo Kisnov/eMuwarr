@@ -715,8 +715,11 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   const [modoSeleccion, setModoSeleccion] = useState(false)
   const {
     seleccion, total: totalSeleccion, lleno: loteLleno, alternar: alternarLote, limpiar: limpiarLote,
-    vigente: seleccionVigente,
+    podar: podarLote, vigente: seleccionVigente,
   } = useSeleccionLote<RequestItemResponse>()
+  // A reload that shows a marked request can't be batched any more (its upload started elsewhere) unmarks it: its
+  // checkbox is gone, so it couldn't be unmarked by hand, and «Subir seleccionadas» would still take it.
+  useEffect(() => { podarLote(items, peticionSeleccionableEnLote) }, [items, podarLote])
   const [loteAbierto, setLoteAbierto] = useState<EntradaLote[] | null>(null)
   // Si ya se están pidiendo las fichas del lote, y por qué no se pudo abrir alguna.
   const abriendoLote = useRef(false)

@@ -58,9 +58,9 @@ def _pelicula(conn, **campos):
     return cur.lastrowid
 
 
-def _peticion_de_pelicula(conn, tracker="emu", emu_id="m1", created_at=None):
+def _peticion_de_pelicula(conn, tracker="emu", emu_id="m1", created_at=None, **kw):
     return upsert_request(conn, RequestItem(id=None, emu_id=emu_id, title="Amelie", category="Movies", tmdb_id="194",
-                                            created_at=created_at), tracker=trackers.obtener(tracker))
+                                            created_at=created_at, **kw), tracker=trackers.obtener(tracker))
 
 
 def _preparacion(conn, req_id):
@@ -208,6 +208,44 @@ def test_an_upload_of_another_matching_copy_closes_it_too(db_conn):
     req_id = _peticion_de_pelicula(db_conn)
     _subida(db_conn, other)
     assert evaluate_request_readiness(req_id, db_conn)["status"] == "uploaded"
+
+
+def test_an_upload_of_a_copy_below_what_was_asked_does_not_close_it(db_conn):
+    """A 2160p request with a 2160p and a 720p copy: uploading the 720p one doesn't fill it, the 2160p one does."""
+    uhd = _pelicula(db_conn, resolution="2160p", prepared_path="/data/prepared/a.mkv")
+    hd = _pelicula(db_conn, resolution="720p")
+    req_id = _peticion_de_pelicula(db_conn, requested_resolution="2160p")
+    _subida(db_conn, hd)
+    assert evaluate_request_readiness(req_id, db_conn)["status"] == "ready_to_upload"
+    _subida(db_conn, uhd)
+    assert evaluate_request_readiness(req_id, db_conn)["status"] == "uploaded"
+
+
+def test_an_upload_closes_its_requests_when_it_starts(db_conn, monkeypatch):
+    """A readiness pass while the job sat in 'ready' before launching left the request open: waiting for its slot
+    and launching refresh it again, not only the end."""
+    from emuwarez_uploadrr.services import request_readiness, upload_states
+    llamadas = []
+    monkeypatch.setattr(request_readiness, "refresh_after_upload", llamadas.append)
+    monkeypatch.setattr(upload_states, "connect", lambda: _SinCerrar(db_conn))
+    job = _subida(db_conn, _pelicula(db_conn), status="ready")
+    upload_states.escribir_estado(job, salvo=(), stage="preflight")
+    assert llamadas == []
+    upload_states.escribir_estado(job, salvo=(), stage="queued")
+    upload_states.escribir_estado(job, salvo=(), status="running", stage="running", started_at="2026-12-09 10:00:00")
+    upload_states.escribir_estado(job, salvo=(), status="running", stage="config_staging")
+    assert llamadas == [job, job]
+
+
+class _SinCerrar:
+    def __init__(self, conn):
+        self._conn = conn
+
+    def __getattr__(self, name):
+        return getattr(self._conn, name)
+
+    def close(self):
+        pass
 
 
 def test_requests_of_upload_find_a_match_not_evaluated_yet(db_conn):

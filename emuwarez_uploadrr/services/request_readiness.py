@@ -293,7 +293,7 @@ def _estado_de_subida(conn: sqlite3.Connection, req: dict, rows: list[int]) -> O
     """«uploaded» or «uploading» if you have uploaded (or are uploading) this request to its tracker; None otherwise.
 
     An upload counts when it is linked to the request, or when it is of a row the request asks for (`rows`: each
-    candidate's season or episode, not the series) to the same tracker and was created after the request was: an
+    candidate's season or episode that gives what was asked, not the series) to the same tracker and was created after the request was: an
     older upload of that row is what the tracker already had when someone asked for it. Uploaded means completed or
     with its torrent on the tracker (`torrent_subido`, a job that failed afterwards in qBittorrent); uploading, a live
     job, or one in 'ready' waiting for its slot."""
@@ -524,7 +524,10 @@ def evaluate_request_readiness(
 
     candidates = build_request_candidates(request_item_id, conn, library)
     best = select_best_candidate(candidates)
-    upload_state = _estado_de_subida(conn, req, sorted({c["destino"] for c in candidates}))
+    # Only a copy that gives what was asked can close the request through an unlinked upload: a 720p upload of the same
+    # film doesn't fill a 2160p request, nor an incomplete season a season request.
+    upload_state = _estado_de_subida(conn, req, sorted({
+        c["destino"] for c in candidates if c["cumple"] == 2 and c["readiness_status"] != "partially_available"}))
 
     now = _now_utc()
 
