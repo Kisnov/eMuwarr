@@ -8,6 +8,7 @@ from typing import Optional, Sequence, Union
 
 from ...models import LocalStatus
 
+from .excluded_groups import excluded_groups, hidden_sql
 from .rollups import _provider_label, _specials_clause, estado_local_sql
 
 
@@ -93,6 +94,7 @@ def _build_library_filter(
     spanish: Filtro = None,
     por_identificar: bool = False,
     ignore_specials: bool = True,
+    excluded: Optional[set[str]] = None,
 ) -> tuple[list[str], list]:
     """Shared WHERE-clause builder for list_library()/count_library() — used
     to be duplicated (and count_library() silently dropped request/
@@ -120,6 +122,10 @@ def _build_library_filter(
     casos = [_CASTELLANO_SQL[v] for v in _valores(spanish) if v in _CASTELLANO_SQL]
     if casos:
         where.append("(" + " OR ".join(f"({c})" for c in casos) + ")")
+    if excluded:
+        hidden, hidden_params = hidden_sql("library_items", excluded)
+        where.append(f"NOT {hidden}")
+        params.extend(hidden_params)
     if por_identificar:
         # Carpeta manual sin ficha de TMDb confirmada (services/library/carpeta.py).
         where.append("instance_type = 'carpeta' AND tmdb_id IS NULL")
@@ -247,7 +253,7 @@ def list_library(
         status=status, request=request, nomenclature=nomenclature,
         item_type=item_type, origin=origin, instance_id=instance_id,
         parent_id=parent_id, search=search, spanish=spanish, ignore_specials=ignore_specials,
-        por_identificar=por_identificar,
+        por_identificar=por_identificar, excluded=excluded_groups(conn),
     )
     # Recorte previo para filtrar_por_lo_que_se_ve: en películas y capítulos la
     # columna es su propio valor, así que los que no cumplen ni se leen. Series
@@ -290,6 +296,12 @@ def _paginar_raices(
     """Las películas y series (nivel raíz) cuyo id sale de `raices_sql`, ya ordenadas y
     paginadas en SQL, y cuántas son en total."""
     base = f" FROM library_items WHERE parent_id IS NULL AND id IN ({raices_sql})"
+    # A series hidden for its excluded groups doesn't come back through its missing episodes.
+    excluded = excluded_groups(conn)
+    if excluded:
+        hidden, hidden_params = hidden_sql("library_items", excluded)
+        base += f" AND NOT {hidden}"
+        params = [*params, *hidden_params]
     # El total sale de la misma consulta que la página (COUNT(*) OVER () se calcula antes del
     # LIMIT): con dos consultas, una sincronización entre ambas daba un total de otra biblioteca.
     sql = (f"SELECT {_columnas_de_lista(conn)}, COUNT(*) OVER () AS _total_raices{base}"
@@ -326,7 +338,7 @@ def list_library_agrupada(
     where, params = _build_library_filter(
         status=status, request=request, nomenclature=nomenclature, origin=origin,
         instance_id=instance_id, search=search, spanish=spanish, ignore_specials=ignore_specials,
-        por_identificar=por_identificar,
+        por_identificar=por_identificar, excluded=excluded_groups(conn),
     )
     # Ignorando especiales, la fila de la serie no los cuenta: no la traen.
     if ignore_specials:
@@ -419,7 +431,7 @@ def count_library(
         status=status, request=request, nomenclature=nomenclature,
         item_type=item_type, origin=origin, instance_id=instance_id,
         parent_id=parent_id, search=search, spanish=spanish, ignore_specials=ignore_specials,
-        por_identificar=por_identificar,
+        por_identificar=por_identificar, excluded=excluded_groups(conn),
     )
     sql = "SELECT COUNT(*) FROM library_items"
     if where:

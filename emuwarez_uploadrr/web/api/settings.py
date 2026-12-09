@@ -21,7 +21,7 @@ from ... import i18n
 from ...i18n import set_language, t
 from ..runtime import _db_path
 from ...services.settings import escribir_ajuste, estado_secreto, leer_ajuste, set_setting
-from ...services.requests import excluded_groups
+from ...services.library.excluded_groups import excluded_groups
 from ...services.ajustes_registro import AJUSTES, SECRET, error_de, error_de_url_publica
 from ...services.uploadrr_contract import DEFAULT_ALLOWED_ROOTS
 from ...services.source_assistant import EMU_PROVIDERS

@@ -21,6 +21,7 @@ from ..integrations import emu, tmdb
 from ..integrations.base import IntegrationError, texto_de_error
 from ..models import RequestItem, TaskStatus
 from .library import content_display_title, grupos_de_release
+from .library.excluded_groups import excluded_groups
 from .request_readiness import _biblioteca, refresh_request_readiness
 from .events import EVENT_SYNC_STARTED, EVENT_SYNC_FINISHED, publish
 from .tasks import start_task, finish_task
@@ -716,13 +717,6 @@ def usuarios_de_ajustes(conn: sqlite3.Connection) -> dict[str, str]:
 def mis_usuarios(conn: sqlite3.Connection) -> dict[str, str]:
     """Lo mismo para saber qué peticiones has reclamado tú: en eMuwarez manda el del perfil leído (mi_usuario_emu)."""
     return {**usuarios_de_ajustes(conn), EMU.id: mi_usuario_emu(conn) or ""}
-
-
-def excluded_groups(conn: sqlite3.Connection) -> set[str]:
-    """The release groups whose copies can't be uploaded (Ajustes → Otros), casefolded; empty with the filter off."""
-    if not leer_ajuste(conn, "requests_exclude_groups"):
-        return set()
-    return {g.strip().casefold() for g in leer_ajuste(conn, "requests_excluded_groups").split(",") if g.strip()}
 
 
 def clasificar_peticion(
