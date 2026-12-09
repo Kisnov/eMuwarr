@@ -154,7 +154,8 @@ def test_el_fallo_de_otro_tracker_no_frena_a_los_demas_ni_borra_sus_peticiones(d
 
 def test_si_falla_emuwarez_los_demas_se_guardan_y_la_sincronizacion_falla_como_siempre(db_conn, trackers):
     set_setting(db_conn, "nobs.api_key", "clave-nobs")
-    trackers["EMU"] = IntegrationError("eMuwarez ha limitado las peticiones; prueba en unos minutos", status=429)
+    # Not a 429: that one keeps the hour (test_tracker_api_budget.py).
+    trackers["EMU"] = IntegrationError("eMuwarez no responde", status=503)
     trackers["NOBS"] = ([_fila(2)], 1)
     with pytest.raises(IntegrationError):
         reqs.sync_emu_requests(db_conn, force=True)

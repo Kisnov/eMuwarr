@@ -16,11 +16,6 @@ from emuwarez_uploadrr.services.settings import set_setting
 CLAVE = "clave-de-prueba"
 
 
-@pytest.fixture(autouse=True)
-def sin_rechazos(monkeypatch):
-    monkeypatch.setattr(emu, "_RECHAZADAS", set())
-
-
 def _pagina(meta):
     return {"data": [{"id": 9999 - i} for i in range(100)], "meta": meta}
 
