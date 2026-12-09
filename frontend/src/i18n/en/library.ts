@@ -199,6 +199,9 @@ export const library: Record<string, string> = {
   'Guardar': 'Save',
   'Guarda los filtros, la búsqueda y el orden de ahora': 'Saves the current filters, search and sort order',
   '+ Guardar vista': '+ Save view',
+  'Guardar en «{name}»': 'Save to “{name}”',
+  'Guarda los filtros, la búsqueda y el orden de ahora en la vista «{name}»':
+    'Saves the current filters, search and sort to the view “{name}”',
   // components/SelectorDeVista.tsx
   'Vista de pósters': 'Poster view',
   'Vista de pósters grandes': 'Large poster view',

@@ -91,6 +91,11 @@ export function conVista(vistas: VistaGuardada[], nombre: string, filtros: Filtr
   return [...resto, { id, nombre: limpio, filtros }].slice(-MAX_VISTAS)
 }
 
+/** The view with these filters in place of its own: saving over the view you came from. */
+export function conFiltros(vistas: VistaGuardada[], id: string, filtros: FiltrosDeVista): VistaGuardada[] {
+  return vistas.map(v => (v.id === id ? { ...v, filtros } : v))
+}
+
 export function sinVista(vistas: VistaGuardada[], id: string): VistaGuardada[] {
   return vistas.filter(v => v.id !== id)
 }
