@@ -128,7 +128,8 @@ def _anterior_en_curso(conn, job_id: int) -> dict | None:
         vivos = sorted(_EN_CURSO)
     return row_to_dict(conn.execute(
         "SELECT o.* FROM upload_jobs o JOIN upload_jobs j ON j.id = ? "
-        "WHERE o.library_item_id = j.library_item_id AND o.id != j.id AND ("
+        "WHERE o.id != j.id AND ((j.library_item_id IS NOT NULL AND o.library_item_id = j.library_item_id) "
+        "OR (j.prepared_path IS NOT NULL AND o.prepared_path = j.prepared_path)) AND ("
         f"(o.id < j.id AND (o.status IN ({','.join('?' * len(ACTIVE_JOB_STATUSES))}) "
         f"OR o.id IN ({','.join('?' * len(vivos))}))) OR o.reenvio_qbit_estado = 'en_curso') "
         "ORDER BY o.id LIMIT 1",
@@ -160,6 +161,18 @@ def other_live_job_for_content(conn, job_id: int) -> dict | None:
     return row_to_dict(conn.execute(
         f"SELECT o.* FROM upload_jobs o JOIN upload_jobs j ON j.id = ? WHERE {sql} ORDER BY o.id LIMIT 1",
         (job_id, *params),
+    ).fetchone())
+
+
+def resend_running_for_content(conn, job_id: int) -> dict | None:
+    """A resend to qBittorrent in progress of this upload or another of the same content (library item or, without
+    one, prepared file), or None."""
+    return row_to_dict(conn.execute(
+        "SELECT o.* FROM upload_jobs o JOIN upload_jobs j ON j.id = ? "
+        "WHERE o.reenvio_qbit_estado = 'en_curso' AND (o.id = j.id "
+        "OR (j.library_item_id IS NOT NULL AND o.library_item_id = j.library_item_id) "
+        "OR (j.prepared_path IS NOT NULL AND o.prepared_path = j.prepared_path)) ORDER BY o.id LIMIT 1",
+        (job_id,),
     ).fetchone())
 
 

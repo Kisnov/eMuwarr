@@ -36,8 +36,8 @@ EN_CURSO, OK, FALLIDO = "en_curso", "ok", "fallido"
 # Uploadrr espera hasta 30 min a que qBittorrent compruebe los ficheros (un pack grande en disco lento): algo más.
 _TIMEOUT = 35 * 60
 # Writing the final state: attempts and base pause (seconds) when the DB is busy.
-_INTENTOS_ESTADO = 5
-_PAUSA_ESTADO = 2.0
+_STATE_WRITE_ATTEMPTS = 5
+_STATE_WRITE_PAUSE = 2.0
 
 
 def _motivo_para_no_reenviar(job: dict | None) -> tuple[str, str] | None:
@@ -133,8 +133,9 @@ def reenviar_a_qbittorrent(job_id: int, *, conn=None, wait: bool = False) -> dic
         mensaje = t("No se pudo arrancar el reenvío: el sistema no admite más hilos. Inténtalo de nuevo.")
         try:
             append_upload_log(job_id, "error", mensaje, stream="system")
-        finally:
-            _escribir_estado(job_id, FALLIDO)
+        except Exception:
+            logger.warning("Reenvío %s: no se pudo registrar el fallo al arrancar", job_id, exc_info=True)
+        _escribir_estado(job_id, FALLIDO)
         return {"ok": False, "error": "sin_hilo", "message": mensaje}
     logger.info("Reenvío a qBittorrent (job %s, torrent %s)", job_id, torrent_id)
     if wait:
@@ -240,14 +241,18 @@ def _reenviar(job_id: int, torrent_id: str, cmd: dict, secrets: list[str], desti
         logger.exception("Reenvío %s: no se pudo guardar el resultado (%s)", job_id, resultado)
     # The state is written on its own and retried: a row left 'en_curso' blocks deleting it and makes new uploads of
     # the same content wait for it until the next restart.
-    for intento in range(_INTENTOS_ESTADO):
+    for intento in range(1, _STATE_WRITE_ATTEMPTS + 1):
         try:
             _escribir_estado(job_id, resultado)
             break
         except Exception:
-            logger.warning("Reenvío %s: no se pudo guardar el estado (%s), intento %d", job_id, resultado, intento + 1,
+            if intento == _STATE_WRITE_ATTEMPTS:
+                logger.error("Reenvío %s: no se pudo guardar el estado (%s) tras %d intentos; queda en curso hasta "
+                             "reiniciar", job_id, resultado, intento, exc_info=True)
+                break
+            logger.warning("Reenvío %s: no se pudo guardar el estado (%s), intento %d", job_id, resultado, intento,
                            exc_info=True)
-            time.sleep(_PAUSA_ESTADO * (intento + 1))
+            time.sleep(_STATE_WRITE_PAUSE * intento)
     if resultado == OK:
         try:
             seeding_qbit.olvidar_cache()

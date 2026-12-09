@@ -107,11 +107,20 @@ def retry_upload_job(
                 "message": mensaje_incierto(tracker_del_trabajo(original).nombre),
             }
 
-        from ..upload_queue import other_live_job_for_content, trabajo_activo
-        # Also a resend to qBittorrent of this or another upload of the same content: same file and tmp/<name>.
+        from ..upload_queue import other_live_job_for_content, resend_running_for_content, trabajo_activo
+        # A resend to qBittorrent of this or another upload of the same content uses the same file and tmp/<name>.
+        reenvio = resend_running_for_content(conn, job_id)
+        if reenvio:
+            return {
+                "ok": False,
+                "action": "blocked",
+                "dry_run": False,
+                "error": "blocked",
+                "job_id": job_id,
+                "message": t("La subida #{job_id} del mismo contenido se está reenviando a qBittorrent; "
+                             "reinténtala cuando termine.", job_id=reenvio["id"]),
+            }
         activa = trabajo_activo(conn, original.get("library_item_id")) or other_live_job_for_content(conn, job_id)
-        if not activa and original.get("reenvio_qbit_estado") == "en_curso":
-            activa = original
         if activa:
             return {
                 "ok": False,

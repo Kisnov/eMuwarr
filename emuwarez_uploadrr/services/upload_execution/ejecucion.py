@@ -751,7 +751,27 @@ def start_upload_job(
             # antes de lanzar el hilo, para que Cancelar (también desde otro
             # proceso) la encuentre desde el primer momento.
             from ..upload_states import escribir_estado
+            etapa_antes = (job or {}).get("stage") or "preflight"
             escribir_estado(job_id, desde={"ready"}, stage=ETAPA_ESPERANDO_TURNO, conn=conn)
+            # A resend to qBittorrent of the same content shares the file and tmp/<name>. Checked after the row shows
+            # it waiting for a slot, which a resend's claim already counts, so the two can't both go ahead.
+            from ..upload_queue import resend_running_for_content
+            reenvio = resend_running_for_content(conn, job_id)
+            if reenvio is not None:
+                escribir_estado(job_id, desde={"ready"}, stage=etapa_antes, conn=conn)
+                return {
+                    "job_id": job_id,
+                    "action": "blocked",
+                    "status": "blocked",
+                    "stage": None,
+                    "dry_run": False,
+                    "errors": [t("La subida #{job_id} del mismo contenido se está reenviando a qBittorrent; "
+                                 "empieza cuando termine.", job_id=reenvio["id"])],
+                    "warnings": [],
+                    "command_preview": None,
+                    "message": None,
+                    "error": "reenvio_en_curso",
+                }
         hilo = threading.Thread(
             target=_run_uploadrr_subprocess,
             args=(job_id, cmd, secrets),

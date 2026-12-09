@@ -548,6 +548,61 @@ def test_a_direct_retry_waits_for_its_own_resend(db_conn, tmp_path, uploadrr):
     assert result["ok"] is False and result["error"] == "blocked"
 
 
+def test_a_queued_upload_waits_for_a_resend_of_an_unlinked_upload_with_the_same_file(db_conn, tmp_path, uploadrr):
+    """The library item was deleted and synced again: the old upload has no item, but the same prepared file."""
+    from emuwarez_uploadrr.services import upload_queue as uq
+    old = _job(db_conn, tmp_path, estado="en_curso")
+    preparado = _fila(db_conn, old)["prepared_path"]
+    new = _other(db_conn, _in_library_item(db_conn, _job(db_conn, tmp_path, status="failed")),
+                 status="queued", stage="queued", prepared_path=preparado)
+    assert uq._anterior_en_curso(db_conn, new)["id"] == old
+
+
+def test_a_blocked_retry_names_the_resend(db_conn, tmp_path, uploadrr):
+    from emuwarez_uploadrr.services.upload_execution import CONFIRMATION_TOKEN, retry_upload_job
+    failed = _job(db_conn, tmp_path, status="failed", estado="en_curso")
+    result = retry_upload_job(failed, dry_run=False, start=True, confirmation=CONFIRMATION_TOKEN)
+    assert "se está reenviando a qBittorrent" in result["message"] and f"#{failed}" in result["message"]
+
+
+def test_if_every_state_write_fails_it_logs_an_error_and_stops(db_conn, tmp_path, uploadrr, monkeypatch, caplog):
+    import sqlite3
+    jid = _job(db_conn, tmp_path)
+    write = reenvio_qbit._escribir_estado
+    sleeps: list[float] = []
+
+    def always_locked(job_id, state, **kw):
+        if kw.get("solo_si_libre"):
+            return write(job_id, state, **kw)
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(reenvio_qbit, "_escribir_estado", always_locked)
+    monkeypatch.setattr(reenvio_qbit.time, "sleep", sleeps.append)
+    with patch(POPEN, return_value=_proc(0)):
+        reenviar_a_qbittorrent(jid, wait=True)
+    assert len(sleeps) == reenvio_qbit._STATE_WRITE_ATTEMPTS - 1  # no pause after the last attempt
+    assert any(r.levelname == "ERROR" and "tras" in r.getMessage() for r in caplog.records)
+
+
+def test_if_the_thread_does_not_start_and_the_log_fails_it_still_answers(db_conn, tmp_path, uploadrr, monkeypatch):
+    jid = _job(db_conn, tmp_path)
+
+    class _NoThreads:
+        def __init__(self, *a, **k):
+            pass
+
+        def start(self):
+            raise RuntimeError("can't start new thread")
+
+    def no_log(*_a, **_k):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(reenvio_qbit.threading, "Thread", _NoThreads)
+    monkeypatch.setattr(reenvio_qbit, "append_upload_log", no_log)
+    assert reenviar_a_qbittorrent(jid)["error"] == "sin_hilo"
+    assert _fila(db_conn, jid)["reenvio_qbit_estado"] == "fallido"
+
+
 def test_the_api_says_409_with_another_upload_running(client, auth_headers, db_conn, tmp_path, uploadrr):
     jid = _job(db_conn, tmp_path)
     _other(db_conn, _in_library_item(db_conn, jid))
@@ -588,7 +643,7 @@ def test_the_final_state_is_retried_when_the_db_is_busy(db_conn, tmp_path, uploa
         return write(job_id, state, **kw)
 
     monkeypatch.setattr(reenvio_qbit, "_escribir_estado", flaky)
-    monkeypatch.setattr(reenvio_qbit, "_PAUSA_ESTADO", 0)
+    monkeypatch.setattr(reenvio_qbit, "_STATE_WRITE_PAUSE", 0)
     with patch(POPEN, return_value=_proc(0)):
         reenviar_a_qbittorrent(jid, wait=True)
     assert _fila(db_conn, jid)["reenvio_qbit_estado"] == "ok"

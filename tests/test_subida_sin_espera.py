@@ -455,3 +455,26 @@ def test_si_sale_de_la_cola_mientras_se_cancela_no_se_pisa_el_running(db_conn, t
     assert r["ok"] is True and len(lecturas) >= 2
     assert retiradas == []  # no se trató como uno en cola
     assert real(jid, conn=db_conn)["status"] == "cancelled"
+
+
+def test_a_direct_start_does_not_run_over_a_resend_of_the_same_content(
+        db_conn, tmp_path, puerta, fake_uploadrr_emu_dir, fake_uploadrr_python_path, monkeypatch):
+    """A resend to qBittorrent shares the prepared file and Uploadrr tmp/<name>: the direct start waits for it."""
+    from unittest.mock import MagicMock
+    preparado = tmp_path / "prepared.mkv"
+    preparado.write_bytes(b"\x00")
+    _ajustes_uploadrr(db_conn, fake_uploadrr_emu_dir, fake_uploadrr_python_path)
+    jid = _fila_lista(db_conn, preparado)
+    resending = db_conn.execute(
+        "INSERT INTO upload_jobs (title, path, status, stage, prepared_path, reenvio_qbit_estado, created_at, updated_at)"
+        " VALUES ('Peli 2024', '', 'completed', 'finished', ?, 'en_curso', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+        (str(preparado),)).lastrowid
+    db_conn.commit()
+    popen = MagicMock()
+    monkeypatch.setattr("subprocess.Popen", popen)
+
+    r = ue.start_upload_job(jid, dry_run=False, start=True, confirmation=ue.CONFIRMATION_TOKEN, conn=db_conn)
+
+    assert r["error"] == "reenvio_en_curso" and f"#{resending}" in r["errors"][0]
+    assert (_estado(db_conn, jid)["status"], _estado(db_conn, jid)["stage"]) == ("ready", "preflight")
+    popen.assert_not_called()
