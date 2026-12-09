@@ -704,3 +704,16 @@ def test_queued_copy_whose_original_changed_fails_before_waiting_or_checking(db_
     assert fila["status"] == "failed" and "ahora es de GRUPOB" in fila["error_message"]
     assert not any("Comprobando integridad" in m for m in _logs(db_conn, nobs))
     assert pipeline.preparados == [] and fila["prepared_path"] is None
+
+
+def test_a_source_blocked_at_first_stays_blocked_for_the_whole_request(db_conn, monkeypatch, tmp_path, sin_hilos):
+    """Its original reads as changed when the request starts and fine later: it was never asked about in qBittorrent."""
+    _clave(db_conn, "nobs")
+    _iid, emu, ruta = _emu_completada(db_conn, tmp_path)
+    _qbit(monkeypatch, db_conn, [_entero(ruta)])
+    answers = iter(["changed"])
+    monkeypatch.setattr(st, "_library_reason", lambda _c, _j: next(answers, None))
+
+    (res,) = st.also_upload(db_conn, [emu], ["nobs"])["resultados"]
+
+    assert res["status"] == "blocked" and res["motivo"] == "changed"

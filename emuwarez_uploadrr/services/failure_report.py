@@ -84,6 +84,8 @@ def _redactor(conn: sqlite3.Connection, job: Optional[dict], hide: bool,
     except ValueError:
         groups = []
     groups += sorted(release_groups | _library_groups(conn, job))
+    # Longest first: with TEAM and TEAM-X, TEAM-X has to be tried first or «-X» would be left showing.
+    groups = sorted({str(g).strip() for g in groups}, key=len, reverse=True)
     groups_pattern = (re.compile(r"(?<![A-Za-z0-9])(?:" + "|".join(re.escape(str(g).strip()) for g in groups)
                                  + r")(?![A-Za-z0-9])", re.IGNORECASE) if groups else None)
 

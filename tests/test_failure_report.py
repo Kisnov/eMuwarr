@@ -341,3 +341,15 @@ def test_group_the_library_has_now_is_redacted_too(conn):
     conn.commit()
     texto = upload_log(conn, jid, hide=True)
     assert "OTROGRUPO" not in texto and "VIEJOGRUPO" not in texto and "ahora es de <grupo>" in texto
+
+
+def test_a_group_that_contains_another_is_hidden_whole(conn):
+    set_setting(conn, "upload_tags", '["TEAM"]')
+    conn.commit()
+    jid = _subida(conn)
+    append_upload_log(jid, "info", "ahora es de TEAM-X", conn=conn)
+    conn.execute("UPDATE upload_jobs SET nomenclature_snapshot_json = '{\"release_tag\": \"TEAM-X\"}' WHERE id = ?",
+                 (jid,))
+    conn.commit()
+    texto = upload_log(conn, jid, hide=True)
+    assert "-X" not in texto.split("ahora es de")[-1]
