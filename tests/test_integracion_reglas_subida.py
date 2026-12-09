@@ -251,6 +251,8 @@ def test_el_pack_a_milnueve_llega_al_argv_con_su_variante(db_conn, tmp_path, mon
     ({"banned_groups": ("RARBG",)}, "rarbg", "Capítulos 1, 2: Estricto no admite releases del grupo rarbg."),
     ({"movies_only": True}, None, "Capítulos 1, 2: Estricto solo admite películas."),
     ({"min_resolution": 1080}, None, "Capítulo 2: Estricto solo admite 1080p o más, y esta copia es 720p."),
+    # A refused group on a films-only tracker: another Tag wouldn't let the pack in, so it isn't offered.
+    ({"movies_only": True, "banned_groups": ("RARBG",)}, "rarbg", "Capítulos 1, 2: Estricto solo admite películas."),
 ])
 def test_un_pack_que_el_tracker_no_admite_se_bloquea_en_el_plan(db_conn, tmp_path, monkeypatch, cambio, tag, motivo):
     import dataclasses
@@ -264,7 +266,7 @@ def test_un_pack_que_el_tracker_no_admite_se_bloquea_en_el_plan(db_conn, tmp_pat
     plan = build_season_pack_plan(temporada, conn=db_conn, tracker="estricto", tag_override=tag)
     assert plan["status"] == "blocked" and motivo in plan["errors"], plan["errors"]
     # Only a refused group is something the wizard's Tag can fix.
-    assert plan["fix"] == ("tag" if "banned_groups" in cambio else None)
+    assert plan["fix"] == ("tag" if cambio.keys() == {"banned_groups"} else None)
     assert build_season_pack_plan(temporada, conn=db_conn, tracker="nobs", tag_override=tag)["status"] == "valid"
 
 

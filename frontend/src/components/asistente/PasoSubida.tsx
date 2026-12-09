@@ -6,7 +6,7 @@ import { listDisplayTitle } from '../../utils/libraryItem'
 import { ConfirmarIncierta } from '../ConfirmarIncierta'
 import { useTooltip } from '../Tooltip'
 import { arregloDe, type Arreglo } from './arreglos'
-import { comprobacionEnCurso } from './constantes'
+import { checkInProgressText } from './constantes'
 import { BotonArreglo, CheckRow, MarcoPaso, ResultadoAnterior, VeredictoPie } from './piezas'
 import { ResumenSubida } from './ResumenSubida'
 import type { Asistente } from './useAsistente'
@@ -66,7 +66,7 @@ export function PasoSubida({ a, irA }: { a: Asistente; irA: (arreglo: Arreglo) =
           // Progressive reveal: one line naming what is being checked (the content, then each environment check),
           // instead of a silent wait (the full run is real network calls, ~30s).
           <div className="asist-t12 text-muted">
-            {comprobacionEnCurso(liveChecks, targetIsSeason)}
+            {checkInProgressText(liveChecks, targetIsSeason)}
           </div>
         )}
         <ResultadoAnterior anterior={!!previo}>

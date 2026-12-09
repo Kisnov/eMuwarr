@@ -700,6 +700,16 @@ describe('película', () => {
     await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
     expect(boton('Continuar')!.disabled).toBe(true)
   })
+
+  it('Continuar espera a saber si hay una subida en curso', async () => {
+    let responder: (j: UploadJob | null) => void = () => {}
+    m(subidas.getExistingJobForItem).mockReturnValue(new Promise(r => { responder = r }))
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    expect(boton('Continuar')!.disabled).toBe(true)
+    await act(async () => { responder(null) })
+    await esperar(() => !boton('Continuar')!.disabled)
+  })
 })
 
 describe('cerrar', () => {

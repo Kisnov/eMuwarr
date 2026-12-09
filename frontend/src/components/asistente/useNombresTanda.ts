@@ -8,7 +8,7 @@ import { previewNomenclatureFields, type NomenclatureFields } from '../../api/no
 export type NombresTanda = ReadonlyMap<number, string | null>
 
 // How many names are asked at a time: a batch of 30 episodes used to send 30 requests at once.
-const A_LA_VEZ = 3
+const AT_ONCE = 3
 export function useNombresTanda({ activo, ids, camposDe }: {
   activo: boolean
   ids: readonly number[]
@@ -39,7 +39,7 @@ export function useNombresTanda({ activo, ids, camposDe }: {
         if (vivo) setNombres(prev => new Map(prev).set(id, nombre))
       }
     }
-    for (let i = 0; i < Math.min(A_LA_VEZ, ids.length); i++) void turno()
+    for (let i = 0; i < Math.min(AT_ONCE, ids.length); i++) void turno()
     return () => { vivo = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- se calcula al entrar en el paso o cambiar la tanda; lo editado ya no cambia dentro del paso
   }, [activo, clave])

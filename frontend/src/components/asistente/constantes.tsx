@@ -21,7 +21,7 @@ const CHECK_STEP_PENDING_LABEL: Record<string, string> = {
 }
 
 // What the check in flight is called: `hechas` (liveChecks) only holds the COMPLETED ones.
-export function comprobacionEnCurso(hechas: readonly { id: string }[], pack: boolean): string {
+export function checkInProgressText(hechas: readonly { id: string }[], pack: boolean): string {
   const entorno = hechas.filter(c => ENVIRONMENT_CHECK_ORDER.includes(c.id)).length
   if (entorno === 0) return pack ? t('Comprobando el pack de temporada…') : t('Comprobando el contenido…')
   return CHECK_STEP_PENDING_LABEL[ENVIRONMENT_CHECK_ORDER[entorno]] ?? t('Finalizando comprobaciones…')

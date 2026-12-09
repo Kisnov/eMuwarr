@@ -6,7 +6,7 @@ import type { OpcionesTracker, TrackerParaSubir, UploadCheck, UploadChecksResult
 import { t, tj } from '../../i18n'
 import type { LibraryItemResponse } from '../../types/api'
 import { motivoDelBloqueo } from '../../utils/comprobaciones'
-import { conNombrePropio } from '../../utils/elegibilidad'
+import { withOwnName } from '../../utils/elegibilidad'
 import { CasillasTrackers, CheckRow } from '../asistente/piezas'
 import type { AnalisisElemento, YaHayEnTracker } from './useLote'
 
@@ -78,7 +78,7 @@ export function PasoResumenLote({
 }) {
   const total = filas.length
   // The chosen trackers that take their own name, not eMuwarez's.
-  const nombrePropio = conNombrePropio(trackersParaSubir.filter(d => trackersElegidos.includes(d.id)))
+  const nombrePropio = withOwnName(trackersParaSubir.filter(d => trackersElegidos.includes(d.id)))
   const incluidas = filas.filter(f => f.incluida).length
   const completas = !!entorno && filas.every(f => f.contenido)
   const envReady = entorno?.ready === true

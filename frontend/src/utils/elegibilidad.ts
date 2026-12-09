@@ -31,7 +31,7 @@ export function destinosDeEntradaDeVarios(
 }
 
 // «DARK, Lat-Team»: the chosen ones that don't take eMuwarez's name (Uploadrr names it by their rules); null if none.
-export function conNombrePropio(destinos: readonly TrackerParaSubir[]): string | null {
+export function withOwnName(destinos: readonly TrackerParaSubir[]): string | null {
   const suyos = destinos.filter(d => d.nombre_propio).map(d => d.nombre)
   return suyos.length ? suyos.join(', ') : null
 }

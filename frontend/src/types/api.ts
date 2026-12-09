@@ -497,7 +497,7 @@ export interface SeasonPackPlanResponse {
   provider_conflict?: string[]
   // What the user can change to unblock it: 'provider' (episodes disagree), 'tag' (a group the tracker refuses),
   // 'incomplete'.
-  fix?: string | null
+  fix?: 'provider' | 'incomplete' | 'tag' | null
   // Field-by-field breakdown — same fields a movie/episode's nomenclature
   // grid shows. Source/Proveedor/Tag are editable here too, same as a
   // movie/episode (applied uniformly across every episode).

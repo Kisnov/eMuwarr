@@ -3,7 +3,7 @@
 // y una tanda de temporadas o capítulos.
 import { useId } from 'react'
 import { t } from "../../i18n"
-import { conNombrePropio, soloA } from '../../utils/elegibilidad'
+import { withOwnName, soloA } from '../../utils/elegibilidad'
 import { timeAgo } from '../../utils/format'
 import { peticionCubre } from '../../utils/seleccionSubida'
 import {
@@ -32,7 +32,7 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
   const esTanda = batchQueue.length > 1
   const destinosElegidos = trackersParaSubir.filter(d => trackersElegidos.includes(d.id))
   // The chosen trackers that take their own name, not the one shown here (eMuwarez's).
-  const nombrePropio = conNombrePropio(destinosElegidos)
+  const nombrePropio = withOwnName(destinosElegidos)
   // Si eMuwarez no lo admite (sus normas de idioma), se dice junto a su casilla: sale desmarcada de entrada.
   const emuNoLoAdmite = esTanda ? undefined : reglasDe(targetId)?.find(r => r.tracker === 'emu' && !r.permitido)
   const ids = esTanda ? batchQueue : targetId != null ? [targetId] : []

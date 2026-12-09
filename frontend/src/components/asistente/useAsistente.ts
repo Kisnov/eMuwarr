@@ -74,7 +74,7 @@ export interface PropsAsistente {
 export type PreseleccionDePeticion = { season?: number | null; episode?: number | null; tracker?: string | null }
 
 // Lo editado en unos campos, tal como se guarda por elemento.
-const ajustesDeCampos = (f: NomenclatureFields): Ajustes =>
+const fieldAdjustments = (f: NomenclatureFields): Ajustes =>
   ({ source: f.source, provider: f.provider, tag: f.tag, title: f.title })
 
 export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, preselect, requestId }: PropsAsistente) {
@@ -488,7 +488,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   }
 
   // Lo editado en `fields` ahora mismo, tal como se guarda por elemento.
-  const ajustesDeFields = (): Ajustes => ajustesDeCampos(fields)
+  const ajustesDeFields = (): Ajustes => fieldAdjustments(fields)
   const bancarAjustes = (id: number | null) => {
     const dueno = camposDe.current
     const ajustes = ajustesDeFields()
@@ -522,18 +522,22 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   // "Ya existe una subida" precheck (ACTIVE_JOB_STATUSES /
   // _find_latest_job_for_item en upload_queue.py).
   const [existingJob, setExistingJob] = useState<UploadJob | null>(null)
+  // The item the lookup last answered for: until it answers for the one in view, its job isn't known yet.
+  const [existingJobFor, setExistingJobFor] = useState<number | null>(null)
   useEffect(() => {
     // Until it answers, nothing: the previous item's job isn't this one's.
     setExistingJob(null)
     if (targetId == null) return
     let alive = true
-    getExistingJobForItem(targetId).then(j => { if (alive) setExistingJob(j) }).catch(() => { if (alive) setExistingJob(null) })
+    const answer = (j: UploadJob | null) => { if (alive) { setExistingJob(j); setExistingJobFor(targetId) } }
+    getExistingJobForItem(targetId).then(answer).catch(() => answer(null))
     return () => { alive = false }
   }, [targetId])
   const existingJobActive = !!existingJob && ACTIVE_JOB_STATUSES.has(existingJob.status)
   // A live upload of the item stops Continuar: going on would save a nomenclature that upload still has to apply. Not
   // in a batch: the server skips that item (batches) and the rest goes on, so the item in view doesn't hold them up.
-  const existingJobBlocking = existingJobActive && !esTanda(seleccion)
+  // Nor before the lookup answers for this item: a quick Continuar would get past an upload not seen yet.
+  const existingJobBlocking = (existingJobActive || (targetId != null && existingJobFor !== targetId)) && !esTanda(seleccion)
 
   // Shared by the single-target load and the multi-episode cache, so both
   // paths put exactly the same things on screen.
@@ -686,7 +690,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     // Asked again from this same season: what is edited in `fields` stays, not only what was banked.
     const deNuevo = tag !== undefined && camposDe.current === targetId
     const saved: Ajustes | undefined = deNuevo
-      ? { ...ajustesPorId.get(targetId), ...ajustesDeCampos(camposActuales.current), tag }
+      ? { ...ajustesPorId.get(targetId), ...fieldAdjustments(camposActuales.current), tag }
       : ajustesPorId.get(targetId)
     // The upload goes with the pack's Tag: the plan is judged with it too when it isn't the detected one. Not on the
     // first visit, which has to find out the detected one (a banked Tag still goes to the checks and the upload).

@@ -658,13 +658,15 @@ def _limites_del_tracker(episode_entries: list[dict], tracker: str, tag: str | N
             else t("Capítulos {n}: {motivo}", n=_numeros(n), motivo=motivo) for motivo, n in por_motivo.items()]
 
 
-def _grupo_rechazado(episode_entries: list[dict], tracker: str, tag: str | None) -> bool:
-    """Whether `tracker` refuses this pack for its group (the same group _limites_del_tracker judges): a Tag the
-    wizard lets you change, unlike a series on a films-only tracker or a resolution below its minimum."""
+def _tag_would_unblock(episode_entries: list[dict], tracker: str, tag: str | None) -> bool:
+    """Whether `tracker` refuses this pack only for its group (the same group _limites_del_tracker judges): then another
+    Tag lets it in, unlike a series on a films-only tracker or a resolution below its minimum, which stay refused."""
     from .trackers import obtener
-    vetados = {g.upper() for g in obtener(tracker).banned_groups}
-    grupos = [tag] if tag is not None else [entry["episode"].get("release_group") for entry in episode_entries]
-    return any((g or "").strip().upper() in vetados for g in grupos)
+    banned = {g.upper() for g in obtener(tracker).banned_groups}
+    groups = [tag] if tag is not None else [entry["episode"].get("release_group") for entry in episode_entries]
+    # An empty group is never refused: with it, whatever is left is what no Tag can fix.
+    return (any((g or "").strip().upper() in banned for g in groups)
+            and not _limites_del_tracker(episode_entries, tracker, ""))
 
 
 def variante_del_pack(episode_entries: list[dict], tracker: str, *, anime: bool = False) -> Optional[str]:
@@ -1112,7 +1114,7 @@ def _calcular_plan(
         limites = _limites_del_tracker(episode_entries, tracker, tag_de_limites)
         errors.extend(limites)
         # A group the tracker refuses can be solved with another Tag: the wizard offers it next to the error.
-        grupo_rechazado = bool(limites) and _grupo_rechazado(episode_entries, tracker, tag_de_limites)
+        grupo_rechazado = bool(limites) and _tag_would_unblock(episode_entries, tracker, tag_de_limites)
         # Se suman a los avisos de la decisión del proveedor, no los sustituyen.
         # Con el Source ya elegido no se propone otra fuente.
         aviso_fuente = _fuente_del_pack(episode_entries, chosen=source_override)[1]
