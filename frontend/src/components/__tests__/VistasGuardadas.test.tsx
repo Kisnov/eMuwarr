@@ -10,10 +10,10 @@ afterEach(desmontar)
 const FLUX: FiltrosDeVista = { ...SIN_FILTROS, group: ['FLUX'] }
 const UNA: VistaGuardada[] = conVista([], 'Solo FLUX', FLUX, 'a')
 
-function montarVistas(vistas: VistaGuardada[], actual: FiltrosDeVista) {
-  const onAplicar = vi.fn(), onGuardar = vi.fn(), onQuitar = vi.fn()
-  return montar(<VistasGuardadas vistas={vistas} actual={actual} onAplicar={onAplicar} onGuardar={onGuardar} onQuitar={onQuitar} />)
-    .then(() => ({ onAplicar, onGuardar, onQuitar }))
+function montarVistas(vistas: VistaGuardada[], actual: FiltrosDeVista, base?: string) {
+  const onAplicar = vi.fn(), onGuardar = vi.fn(), onOverwrite = vi.fn(), onQuitar = vi.fn()
+  return montar(<VistasGuardadas vistas={vistas} actual={actual} base={base} onAplicar={onAplicar} onGuardar={onGuardar} onOverwrite={onOverwrite} onQuitar={onQuitar} />)
+    .then(() => ({ onAplicar, onGuardar, onOverwrite, onQuitar }))
 }
 
 describe('VistasGuardadas', () => {
@@ -61,6 +61,26 @@ describe('VistasGuardadas', () => {
     await montarVistas(UNA, { ...FLUX, quality: ['1080p'] })
     expect(boton('Solo FLUX')!.getAttribute('aria-pressed')).toBe('false')
     expect(boton('+ Guardar vista')).toBeDefined()
+  })
+
+  it('changing the filters of the view you came from saves over it without asking for a name', async () => {
+    const { onOverwrite } = await montarVistas(UNA, { ...FLUX, quality: ['1080p'] }, 'a')
+    await pulsar(boton('Guardar en «Solo FLUX»'))
+    expect(onOverwrite).toHaveBeenCalledWith(UNA[0])
+    expect(boton('+ Guardar vista')).toBeDefined()
+  })
+
+  it('can save over the view you came from even when the new filters match another view', async () => {
+    const dos = conVista(UNA, 'FLUX 1080p', { ...FLUX, quality: ['1080p'] }, 'b')
+    const { onOverwrite } = await montarVistas(dos, { ...FLUX, quality: ['1080p'] }, 'a')
+    await pulsar(boton('Guardar en «Solo FLUX»'))
+    expect(onOverwrite).toHaveBeenCalledWith(dos[0])
+    expect(boton('+ Guardar vista')).toBeUndefined()
+  })
+
+  it('without a view applied there is nothing to save over', async () => {
+    await montarVistas(UNA, { ...FLUX, quality: ['1080p'] })
+    expect(boton('Guardar en «Solo FLUX»')).toBeUndefined()
   })
 
   it('quita una vista', async () => {

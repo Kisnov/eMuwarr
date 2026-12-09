@@ -2,7 +2,7 @@
 /** Las vistas guardadas de Biblioteca: se guardan en el navegador, se recuperan aunque lo guardado venga torcido y no se duplican por nombre. */
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  SIN_FILTROS, cargarVistas, conVista, hayAlgoQueGuardar, mismosFiltros, persistirVistas, sinVista,
+  SIN_FILTROS, cargarVistas, withFilters, conVista, hayAlgoQueGuardar, mismosFiltros, persistirVistas, sinVista,
   type FiltrosDeVista,
 } from '../vistasBiblioteca'
 
@@ -53,6 +53,12 @@ describe('conVista y sinVista', () => {
   it('quita solo la vista pedida', () => {
     const v = conVista(conVista([], 'Una', FLUX, 'a'), 'Otra', SIN_FILTROS, 'b')
     expect(sinVista(v, 'a').map(x => x.id)).toEqual(['b'])
+  })
+
+  it('withFilters replaces the filters of that view only, keeping its name and place', () => {
+    const v = conVista(conVista([], 'Una', FLUX, 'a'), 'Otra', SIN_FILTROS, 'b')
+    const nuevos = { ...FLUX, quality: ['1080p'] }
+    expect(withFilters(v, 'a', nuevos)).toEqual([{ id: 'a', nombre: 'Una', filtros: nuevos }, v[1]])
   })
 })
 
