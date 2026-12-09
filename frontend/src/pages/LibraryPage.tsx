@@ -41,7 +41,7 @@ import { razonNoMarcable, seleccionableEnLote, type EntradaLote } from '../utils
 import { useDestinos } from '../components/asistente/useDestinos'
 import { t } from '../i18n'
 import {
-  cargarVistas, conFiltros, conVista, persistirVistas, sinVista, ORDEN_POR_DEFECTO, type FiltrosDeVista, type VistaGuardada,
+  cargarVistas, withFilters, conVista, persistirVistas, sinVista, ORDEN_POR_DEFECTO, type FiltrosDeVista, type VistaGuardada,
 } from '../utils/vistasBiblioteca'
 
 // Una sola lista vacía: volver a ponerla no cuenta como cambio y no recarga la biblioteca.
@@ -335,7 +335,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   const [offset, setOffset] = useState(0)
   const [vistas, setVistas] = useState<VistaGuardada[]>(cargarVistas)
   // The view last applied or saved: changing its filters offers saving over it.
-  const [vistaBase, setVistaBase] = useState<string | null>(null)
+  const [baseViewId, setBaseViewId] = useState<string | null>(null)
 
   // Con cualquier filtro puesto se pide la biblioteca en plano. Ver
   // utils/filtrosBiblioteca: recortar a la raíz mientras filtras dejaba la
@@ -355,7 +355,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
     emu: filterEmu, aporte: filterAporte, spanish: filterSpanish, sort: sortBy,
   }
   function aplicarVista({ id, filtros: f }: VistaGuardada) {
-    setVistaBase(id)
+    setBaseViewId(id)
     setSearch(f.search); setDebouncedSearch(f.search)
     setFilterType(f.type); setFilterStatus(f.status); setFilterInstanceId(f.instanceId); setFilterRequest(f.request)
     setSearchProvider(f.provider); setSearchQuality(f.quality); setSearchSource(f.source); setSearchGroup(f.group)
@@ -368,10 +368,10 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
     const sig = conVista(vistas, nombre, filtrosDeAhora, id)
     setVistas(sig)
     persistirVistas(sig)
-    setVistaBase(id)
+    setBaseViewId(id)
   }
-  function sobrescribirVista(vista: VistaGuardada) {
-    const sig = conFiltros(vistas, vista.id, filtrosDeAhora)
+  function overwriteView(vista: VistaGuardada) {
+    const sig = withFilters(vistas, vista.id, filtrosDeAhora)
     setVistas(sig)
     persistirVistas(sig)
   }
@@ -488,7 +488,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
     setFilterType(NINGUNO); setFilterStatus(NINGUNO); setFilterInstanceId(NINGUNO); setFilterRequest(NINGUNO)
     setSearchProvider(NINGUNO); setSearchQuality(NINGUNO); setSearchSource(NINGUNO); setSearchGroup(NINGUNO)
     setFilterEmu(NINGUNO); setFilterAporte(''); setFilterSpanish(NINGUNO); setPorIdentificar(false)
-    setVistaBase(null)
+    setBaseViewId(null)
     setOffset(0)
   }
 
@@ -860,7 +860,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
           <option value="size_desc">{t('Orden: Tamaño (Más)')}</option>
           <option value="size_asc">{t('Orden: Tamaño (Menos)')}</option>
         </select>
-        <VistasGuardadas vistas={vistas} actual={filtrosDeAhora} onAplicar={aplicarVista} base={vistaBase} onGuardar={guardarVista} onSobrescribir={sobrescribirVista} onQuitar={quitarVista} />
+        <VistasGuardadas vistas={vistas} actual={filtrosDeAhora} onAplicar={aplicarVista} base={baseViewId} onGuardar={guardarVista} onOverwrite={overwriteView} onQuitar={quitarVista} />
         <Tooltip content={t('Marca películas, series o temporadas para subirlas de una vez')}>
           <button
             type="button"
