@@ -40,7 +40,7 @@ jobs:
           fi
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: "3.15"
           cache: pip
       # Con los binarios reales, los tests con ficheros de verdad corren en vez de saltarse.
       - if: steps.alcance.outputs.solo_frontend != 'true'
@@ -90,7 +90,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: "3.15"
           cache: pip
           cache-dependency-path: uploadrr/requirements.txt
       - run: pip install -r requirements.txt ruff==0.17.3 pytest==9.2.0 pytest-cov==7.1.0

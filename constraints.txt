@@ -1,5 +1,5 @@
 # Versiones exactas de las dependencias web (extra `web` de pyproject.toml) y de lo que arrastran, resueltas con
-# Python 3.12 en Linux. La imagen (Dockerfile) y el CI las instalan con `-c constraints.txt`: lo que se prueba es
+# Python 3.15 en Linux. La imagen (Dockerfile) y el CI las instalan con `-c constraints.txt`: lo que se prueba es
 # lo que se publica. Las de Uploadrr no están aquí, vienen fijadas en su requirements.txt.
 # Para subirlas: venv limpio, `pip install ".[web]"`, `pip freeze` sin la línea del propio paquete, y que pase el CI.
 annotated-doc==0.0.7

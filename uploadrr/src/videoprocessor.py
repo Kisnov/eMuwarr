@@ -544,7 +544,7 @@ class VideoProcessor:
             if title:
                 title_normalized = re.sub(r"[.\-_!:]+", " ", title.lower()).strip()
                 title_pattern = re.escape(title_normalized).replace(" ", r"\s*")
-                video_normalized = re.sub(rf"^{title_pattern}\s*", "", video_normalized.lower(), 1)
+                video_normalized = re.sub(rf"^{title_pattern}\s*", "", video_normalized.lower(), count=1)
             if tag := guess.get("release_group"):
                 video_normalized = video_normalized.replace(tag.lower(), "")
 
