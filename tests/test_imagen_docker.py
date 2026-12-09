@@ -51,7 +51,8 @@ def test_uploadrr_and_the_app_pin_the_same_version_of_what_they_share():
         req = Requirement(linea)
         nombre = canonicalize_name(req.name)
         if nombre in pins:
-            assert pins[nombre] in req.specifier, (
+            espec = list(req.specifier)
+            assert len(espec) == 1 and espec[0].operator == "==" and Version(espec[0].version) == pins[nombre], (
                 f"{req.name}: constraints.txt fixes {pins[nombre]} and uploadrr/requirements.txt {req.specifier}"
             )
 
