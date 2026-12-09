@@ -242,7 +242,7 @@ function entradaConPeticion(
 /**
  * Si una petición de la lista de Peticiones se puede marcar para el lote: las mismas que salen en «Listo para subir»
  * del Panel (`get_dashboard_recommendations`, grupo 1): su mejor coincidencia es «Compatible», cruza con una fila de
- * la biblioteca y su copia no se ha visto sin castellano.
+ * la biblioteca y su copia no se ha visto sin castellano ni es de un grupo excluido.
  */
 export function peticionSeleccionableEnLote(
   peticion: Pick<RequestItemResponse, 'compatibility_status' | 'library_item_id' | 'readiness_status'>,
@@ -250,6 +250,7 @@ export function peticionSeleccionableEnLote(
   return peticion.compatibility_status === 'Compatible'
     && peticion.library_item_id != null
     && peticion.readiness_status !== 'no_castellano'
+    && peticion.readiness_status !== 'excluded_group'
 }
 
 /**

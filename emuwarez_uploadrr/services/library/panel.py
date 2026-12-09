@@ -362,7 +362,7 @@ def get_dashboard_recommendations(conn: sqlite3.Connection, *, limit: int = 100)
     # rechazaría. Lo dice la preparación ya guardada (request_readiness:
     # no_castellano, con has_spanish_ok = 0 de la fila pedida, temporada o
     # capítulo incluidos), la misma que pintan Peticiones y el aviso; una
-    # petición que aún no se ha evaluado (NULL) se queda.
+    # petición que aún no se ha evaluado (NULL) se queda. Nor those whose copy is from an excluded group.
     g1 = conn.execute(
         """
         SELECT ri.id AS req_id, ri.tracker AS req_tracker, ri.req_scope, ri.req_season, ri.req_episode, ri.points,
@@ -371,7 +371,7 @@ def get_dashboard_recommendations(conn: sqlite3.Connection, *, limit: int = 100)
         FROM request_items ri
         WHERE (SELECT rm.status FROM request_matches rm
                WHERE rm.request_item_id = ri.id ORDER BY rm.confidence DESC LIMIT 1) = 'Compatible'
-          AND COALESCE(ri.readiness_status, '') <> 'no_castellano'
+          AND COALESCE(ri.readiness_status, '') NOT IN ('no_castellano', 'excluded_group')
         ORDER BY ri.points IS NULL, ri.points DESC, ri.created_at DESC, ri.id DESC
         """
     ).fetchall()

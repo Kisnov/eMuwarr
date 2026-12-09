@@ -21,6 +21,7 @@ from ... import i18n
 from ...i18n import set_language, t
 from ..runtime import _db_path
 from ...services.settings import escribir_ajuste, estado_secreto, leer_ajuste, set_setting
+from ...services.requests import excluded_groups
 from ...services.ajustes_registro import AJUSTES, SECRET, error_de, error_de_url_publica
 from ...services.uploadrr_contract import DEFAULT_ALLOWED_ROOTS
 from ...services.source_assistant import EMU_PROVIDERS
@@ -451,7 +452,7 @@ def update_settings(
         )
 
     with _get_conn() as conn:
-        groups_before = (leer_ajuste(conn, "requests_exclude_groups"), leer_ajuste(conn, "requests_excluded_groups"))
+        groups_before = excluded_groups(conn)
         # Live-validate any new TMDb/eMuwarez key BEFORE writing anything else —
         # an invalid key must abort the whole save, not just that field.
         key_errors: list[str] = []
@@ -539,9 +540,9 @@ def update_settings(
                         json.dumps(_clean_path_mappings(body.path_mappings), ensure_ascii=False))
 
         conn.commit()
-        if (leer_ajuste(conn, "requests_exclude_groups"), leer_ajuste(conn, "requests_excluded_groups")) != groups_before:
-            from ...services.requests import rematch_in_background
-            rematch_in_background()
+        if excluded_groups(conn) != groups_before:
+            from ...services import requests
+            requests.rematch_in_background()
         # After the commit: a failed save keeps the old language.
         if body.ui_language is not None:
             set_language(body.ui_language)

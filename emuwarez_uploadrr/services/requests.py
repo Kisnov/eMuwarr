@@ -746,10 +746,11 @@ def clasificar_peticion(
             cls["reasons"] = [*cls["reasons"], motivo]
     # A copy from another tracker's group that forbids re-uploading it is not yours to upload.
     excluded = excluded_groups(conn)
-    groups = efectiva.get("release_groups") or [efectiva.get("release_group")]
+    groups = efectiva["release_groups"] if "release_groups" in efectiva else [efectiva.get("release_group")]
     cls["excluded_groups"] = sorted({g for g in groups if g and g.casefold() in excluded}, key=str.casefold)
-    if cls["excluded_groups"] and cls["status"] == "Compatible":
-        cls["status"] = "Parcial"
+    if cls["excluded_groups"]:
+        if cls["status"] == "Compatible":
+            cls["status"] = "Parcial"
         cls["reasons"] = [*cls["reasons"], t("Copia de un grupo de otro tracker que no permite resubirla: {grupos}",
                                              grupos=", ".join(cls["excluded_groups"]))]
     return efectiva, cls
@@ -889,13 +890,16 @@ def volver_a_cruzar_tras_la_biblioteca(conn: sqlite3.Connection) -> None:
 
 
 def rematch_in_background() -> None:
-    """Re-match every request in a thread: after a setting that changes what is compatible."""
+    """Re-match every request in a thread: after a setting that changes what is compatible. Without notifying:
+    nothing new arrived."""
     from ..database import connect, db_path
 
     def _run() -> None:
         c = connect(db_path())
         try:
-            volver_a_cruzar_tras_la_biblioteca(c)
+            with _CRUZANDO:
+                _cruzar_todas(c)
+                _preparar_peticiones(c)
         except Exception:
             logger.exception("Re-matching requests after a settings change failed")
         finally:

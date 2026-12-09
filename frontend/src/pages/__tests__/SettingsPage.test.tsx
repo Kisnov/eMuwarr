@@ -52,6 +52,8 @@ const AJUSTES: SettingsData = {
   source_engine_enabled: false,
   emu_add_logo: true,
   upload_sin_grupo: false,
+  requests_exclude_groups: true,
+  requests_excluded_groups: 'HDZ, TLD, TMD, HDTEAM, GSA',
   emu_per_episode_screens: false,
   descripcion_plantilla: null,
   remux_track_mode: 'solo_renombrar',
