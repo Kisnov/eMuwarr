@@ -18,19 +18,21 @@ BDMV = "BDMV"
 # The folders of a Blu-ray that go in its torrent; anything else in the root (Radarr's .nfo, a poster) stays out.
 DISC_FOLDERS = (BDMV, "CERTIFICATE")
 DISC_IMAGE = ".iso"
+STREAM = "STREAM"
+STREAM_EXTENSION = ".m2ts"
 
 
 def bdmv_root(path: Optional[str]) -> Optional[str]:
-    """The disc root of a path inside a `BDMV` folder (the folder that holds it), or None. Only a folder named BDMV
-    counts, in any case, and the innermost one wins: «/m/Film/BDMV/STREAM/00800.m2ts» → «/m/Film»."""
+    """The disc root of a stream of a disc folder, or None: only a `.m2ts` right inside `BDMV/STREAM` counts, with
+    those exact names, as on every real disc and as Uploadrr looks for them. «/m/Film/BDMV/STREAM/00800.m2ts» →
+    «/m/Film». Any other file under a folder that happens to be called BDMV (a library folder of Blu-ray rips, say)
+    is just a file: taking it for a disc would put that whole folder in the uploads folder."""
     if not path:
         return None
     parts = os.path.normpath(path).split(os.sep)
-    # The last part is the file itself: a file named BDMV is not a disc.
-    for i in range(len(parts) - 2, 0, -1):
-        if parts[i].upper() == BDMV:
-            return os.sep.join(parts[:i]) or os.sep
-    return None
+    if len(parts) < 4 or parts[-3:-1] != [BDMV, STREAM] or not parts[-1].lower().endswith(STREAM_EXTENSION):
+        return None
+    return os.sep.join(parts[:-3]) or os.sep
 
 
 def is_disc_image(path: Optional[str]) -> bool:
@@ -53,11 +55,13 @@ def disc_files(root: str) -> list[tuple[str, str]]:
     found = []
     for name in sorted(os.listdir(root)):
         top = os.path.join(root, name)
-        if name.upper() not in DISC_FOLDERS or not os.path.isdir(top) or os.path.islink(top):
+        if name not in DISC_FOLDERS or not os.path.isdir(top) or os.path.islink(top):
             continue
         for folder, subfolders, files in os.walk(top, onerror=_raise):
             subfolders.sort()
             for file in sorted(files):
+                if file.startswith("."):  # a Mac's .DS_Store or ._x: never part of a disc
+                    continue
                 path = os.path.join(folder, file)
                 if os.path.islink(path):
                     raise OSError(errno.ELOOP, "symlink inside the disc", path)
@@ -84,13 +88,11 @@ def main_stream(root: str) -> Optional[str]:
     import keeps; None if there is none. Raises OSError if a folder that is there can't be read: the scan must not take
     a disc it couldn't look into for a missing one."""
     streams = []
-    for bdmv in (n for n in _list(root) if n.upper() == BDMV):
-        for stream in (n for n in _list(os.path.join(root, bdmv)) if n.upper() == "STREAM"):
-            folder = os.path.join(root, bdmv, stream)
-            for name in _list(folder):
-                path = os.path.join(folder, name)
-                if name.lower().endswith(".m2ts") and os.path.isfile(path):
-                    streams.append((os.path.getsize(path), path))
+    folder = os.path.join(root, BDMV, STREAM)
+    for name in _list(folder):
+        path = os.path.join(folder, name)
+        if name.lower().endswith(STREAM_EXTENSION) and os.path.isfile(path):
+            streams.append((os.path.getsize(path), path))
     # The biggest; on a tie, the first by name, so a rescan picks the same one.
     return min(streams, key=lambda s: (-s[0], s[1]))[1] if streams else None
 

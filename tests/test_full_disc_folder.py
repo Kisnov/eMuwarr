@@ -14,6 +14,7 @@ def _disc(root: Path, streams=(("00800.m2ts", 300), ("00001.m2ts", 10))) -> Path
     (root / "BDMV" / "PLAYLIST").mkdir()
     (root / "CERTIFICATE").mkdir()
     (root / "BDMV" / "index.bdmv").write_bytes(b"INDX")
+    (root / "BDMV" / ".DS_Store").write_bytes(b"mac")  # never in the torrent
     (root / "BDMV" / "PLAYLIST" / "00800.mpls").write_bytes(b"MPLS")
     (root / "CERTIFICATE" / "id.bdmv").write_bytes(b"BDID")
     for name, size in streams:
@@ -25,14 +26,20 @@ def _disc(root: Path, streams=(("00800.m2ts", 300), ("00001.m2ts", 10))) -> Path
 
 @pytest.mark.parametrize("path, root", [
     ("/m/Dune (2021)/BDMV/STREAM/00800.m2ts", "/m/Dune (2021)"),
-    ("/m/Dune (2021)/bdmv/stream/00800.m2ts", "/m/Dune (2021)"),
-    ("/m/Dune (2021)/BDMV/index.bdmv", "/m/Dune (2021)"),
+    ("/BDMV/STREAM/00800.m2ts", "/"),
+    # Only a stream right in BDMV/STREAM, with those exact names (Uploadrr looks for them so).
+    ("/m/Dune (2021)/bdmv/stream/00800.m2ts", None),
+    ("/m/Dune (2021)/BDMV/index.bdmv", None),
+    ("/m/Dune (2021)/BDMV/STREAM/00800.mkv", None),
     ("/m/Dune (2021)/Dune.mkv", None),
+    # A library folder that is merely called BDMV holds files, not a disc.
+    ("/data/media/BDMV/Movie (2020)/Movie.2020.1080p.BluRay.mkv", None),
+    ("/data/media/BDMV/Movie (2020)/BDMV/STREAM/00800.m2ts", "/data/media/BDMV/Movie (2020)"),
     ("/m/BDMV", None),  # a file named BDMV is not a disc
     ("", None),
     (None, None),
 ])
-def test_the_disc_root_is_the_folder_that_holds_bdmv(path, root):
+def test_the_disc_root_is_the_folder_that_holds_bdmv_stream(path, root):
     assert full_disc.bdmv_root(path) == root
     assert full_disc.is_full_disc(path) is (root is not None)
 
@@ -266,6 +273,20 @@ def test_the_manual_folder_counts_a_disc_as_one_film(tmp_path, monkeypatch):
     assert carpeta._relative_path(stream, str(tmp_path / "Dune (2021)")) == "."
 
 
+def test_the_manual_folder_walks_a_folder_merely_called_bdmv(tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services.library import carpeta
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
+    film = tmp_path / "BDMV" / "Movie (2020)" / "Movie.2020.1080p.BluRay.mkv"
+    film.parent.mkdir(parents=True)
+    film.write_bytes(b"x")
+    assert carpeta._videos(str(tmp_path)) == [str(film)]
+    assert carpeta._relative_path(str(film), str(tmp_path)) == os.path.join("BDMV", "Movie (2020)",
+                                                                            "Movie.2020.1080p.BluRay.mkv")
+    from emuwarez_uploadrr.services import uploadrr_contract
+    assert uploadrr_contract.motivo_formato_no_subible(str(film)) is None
+    assert not full_disc.is_full_disc(str(film))
+
+
 def test_the_manual_folder_scan_names_a_disc_by_its_folder(isolated_db, tmp_path, monkeypatch):
     from emuwarez_uploadrr.database import connect, init_db
     from emuwarez_uploadrr.models import InstanceConfig
@@ -293,7 +314,8 @@ def test_the_manual_folder_scan_names_a_disc_by_its_folder(isolated_db, tmp_path
 # ---------------------------------------------------------------------------
 
 @pytest.mark.usefixtures("ficheros_de_mentira")
-def test_the_queue_hands_uploadrr_the_disc_folder(isolated_db, tmp_path, monkeypatch):
+@pytest.mark.parametrize("folder", ["lib", "uploads"])
+def test_the_queue_hands_uploadrr_the_disc_folder(isolated_db, tmp_path, monkeypatch, folder):
     from emuwarez_uploadrr.database import connect, init_db
     from emuwarez_uploadrr.services import upload_queue as uq, uploadrr_contract
     from emuwarez_uploadrr.services.settings import set_setting
@@ -303,7 +325,7 @@ def test_the_queue_hands_uploadrr_the_disc_folder(isolated_db, tmp_path, monkeyp
     init_db(db_conn)
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path)])
-    stream = _disc(tmp_path / "lib" / "Dune (2021)")
+    stream = _disc(tmp_path / folder / "Dune (2021)")
     db_conn.execute(
         "INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status, path, "
         "size_bytes, audio_languages, tmdb_id, updated_at) VALUES ('movie', 'Dune', 'Disponible', 'Sin petición', "
@@ -334,6 +356,12 @@ def test_the_queue_hands_uploadrr_the_disc_folder(isolated_db, tmp_path, monkeyp
     db_conn.close()
 
     target = tmp_path / "uploads" / "Dune.2021.1080p.Full.BluRay"
+    if folder == "uploads":
+        # Not linked next to itself, and nothing asks to delete it.
+        assert failure.startswith("El disco ya está en la carpeta de subidas") and "bórralo" not in failure
+        assert not target.exists() and not seen
+        assert sorted(p.name for p in stream.parent.iterdir()) == ["00001.m2ts", "00800.m2ts"]
+        return
     assert seen.get("status") == "ready", failure
     assert seen["prepared_path"] == str(target) and seen["errors"] == []
     assert "es un disco completo" in seen["remux_snapshot_json"]
@@ -402,3 +430,10 @@ def test_a_rescan_keeps_a_disc_s_confirmation_when_another_stream_becomes_the_la
     row = conn.execute("SELECT tmdb_id, path FROM library_items WHERE item_type = 'movie'").fetchone()
     conn.close()
     assert row["tmdb_id"] == "438631" and row["path"].endswith("00900.m2ts")
+
+
+def test_a_reused_disc_preparation_is_logged_as_the_disc():
+    from emuwarez_uploadrr.services.upload_queue import _lo_preparado
+    assert _lo_preparado([(1, "/m/Dune/BDMV/STREAM/00800.m2ts", "Dune")], False) == "el disco"
+    assert _lo_preparado([(1, "/m/Dune.mkv", "Dune")], False) == "el archivo"
+    assert _lo_preparado([(1, "/s/a.mkv", "a"), (2, "/s/b.mkv", "b")], True) == "2 capítulo(s)"

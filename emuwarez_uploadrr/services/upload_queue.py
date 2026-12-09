@@ -1229,6 +1229,13 @@ def _subida_que_lo_usa(conn, ruta: str, job_id: int) -> int | None:
     return fila["id"] if fila else None
 
 
+def _lo_preparado(ficheros, is_season: bool) -> str:
+    """What the «Preparado para subir» line names: the episodes of a pack, a disc or one file."""
+    if is_season:
+        return i18n.t("{n} capítulo(s)", n=len(ficheros))
+    return i18n.t("el disco") if bdmv_root(ficheros[0][1]) else i18n.t("el archivo")
+
+
 def _destino_sin_dueno(conn, destino: str, job_id: int, origenes: list[str]) -> bool:
     """Si en `destino` ya hay algo que no dejó ninguna otra subida con fila (una borrada de la lista, que qBittorrent
     puede seguir sembrando), o que contiene los propios originales: prepararlo lo borraría antes de enlazar."""
@@ -1539,7 +1546,7 @@ def _reutilizar_de_otro_tracker(t: "_Trabajo", otra: dict) -> bool:
                              file=os.path.basename(t.destino_uploadrr)),
                       stream="system", conn=conn)
     t.preparada = {"status": "ready", "metodos": [i18n.t("reutilizada")]}
-    t.que = i18n.t("{n} capítulo(s)", n=len(t.ficheros)) if t.is_season else i18n.t("el archivo")
+    t.que = _lo_preparado(t.ficheros, t.is_season)
     return True
 
 
@@ -1735,7 +1742,8 @@ def _paso_preparar(t: _Trabajo) -> bool:
     un pack, además, torf nombra el torrent con la carpeta."""
     from .upload_execution import append_upload_log, update_phase_progress
     from .mkv_remux import modo_pistas, toca_el_fichero
-    from .upload_folder import LINKS_LOCK, UPLOADS_ROOT, prepare_disc_folder, prepare_pack_folder, prepare_single_file
+    from .upload_folder import (LINKS_LOCK, UPLOADS_ROOT, in_uploads_folder, prepare_disc_folder,
+                                prepare_pack_folder, prepare_single_file)
     from .nomenclature import marcar_nombre_aplicado
 
     job_id, conn, ficheros, is_season = t.job_id, t.conn, t.ficheros, t.is_season
@@ -1798,6 +1806,15 @@ def _paso_preparar(t: _Trabajo) -> bool:
                              file=os.path.basename(t.destino_uploadrr), job_id=otra))
         return False
 
+    disc_root = None if is_season else bdmv_root(ficheros[0][1])
+    if disc_root and in_uploads_folder(disc_root):
+        # Unlike a single file, a disc is not used in place: preparing it would link it next to itself, or (with
+        # the release's name) collide with it. Its files are never touched.
+        _fail(job_id, i18n.t("El disco ya está en la carpeta de subidas ({path}): la app prepara un disco desde la "
+                             "biblioteca. Déjalo fuera de {folder} y vuelve a intentarlo.",
+                             path=disc_root, folder=UPLOADS_ROOT))
+        return False
+
     # Un reintento que reanuda reutiliza los ficheros que dejó preparados la subida anterior (lo caro:
     # pistas, título interno y enlaces) si siguen valiendo; si no, lo rehace como siempre.
     if t.job.get("reutiliza_preparacion"):
@@ -1836,7 +1853,7 @@ def _paso_preparar(t: _Trabajo) -> bool:
                                  (t.destino_uploadrr, _now_iso(), job_id))
                     conn.commit()
             t.preparada = {"status": "ready", "metodos": [i18n.t("reutilizada")]}
-            t.que = i18n.t("{n} capítulo(s)", n=len(ficheros)) if is_season else i18n.t("el archivo")
+            t.que = _lo_preparado(ficheros, is_season)
             return True
 
     if sin_dueno:
@@ -1866,7 +1883,6 @@ def _paso_preparar(t: _Trabajo) -> bool:
         update_phase_progress(job_id, "remux", int((idx + 1) * 100 / total))
         return r["metodo"]
 
-    disc_root = None if is_season else bdmv_root(ficheros[0][1])
     if is_season:
         preparada = prepare_pack_folder(carpeta_pack, [(f, n) for _i, f, n in ficheros],
                                         prepare=preparar)

@@ -60,13 +60,14 @@ def _videos(raiz: str) -> list[str]:
         subcarpetas[:] = sorted(d for d in subcarpetas if not d.startswith(".") and not _RE_MUESTRA.search(d)
                                 and os.path.realpath(os.path.join(carpeta, d)) != subidas)
         # A full Blu-ray folder is one film, its largest stream (as Radarr keeps), not one per .m2ts.
-        if any(d.upper() == BDMV for d in subcarpetas):
-            subcarpetas[:] = [d for d in subcarpetas if d.upper() not in DISC_FOLDERS]
+        # Only a real disc (a stream in BDMV/STREAM): a folder that is merely called BDMV is walked like any other.
+        if BDMV in subcarpetas:
             try:
                 stream = main_stream(carpeta)
             except OSError as exc:
                 _no_se_puede_leer(exc)
             if stream:
+                subcarpetas[:] = [d for d in subcarpetas if d not in DISC_FOLDERS]
                 encontrados.append(stream)
         for nombre in ficheros:
             ruta = os.path.join(carpeta, nombre)

@@ -94,6 +94,10 @@ queue: dict[str, str] = {
     "el archivo": "the file",
     "el disco": "the disc",
     "es un disco completo": "it is a full disc",
+    "El disco ya está en la carpeta de subidas ({path}): la app prepara un disco desde la biblioteca. Déjalo fuera "
+    "de {folder} y vuelve a intentarlo.":
+        "The disc is already in the uploads folder ({path}): the app prepares a disc from the library. Keep it outside "
+        "{folder} and try again.",
     "Comprobando integridad del archivo…": "Checking the file's integrity…",
     "Comprobando configuración y requisitos previos…": "Checking the settings and prerequisites…",
     "Aplicando nomenclatura…": "Applying the naming…",
