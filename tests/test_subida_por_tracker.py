@@ -195,7 +195,7 @@ def test_la_api_rechaza_con_422_una_subida_sin_la_clave_de_su_tracker(client, au
 
 
 def test_la_api_dice_a_que_trackers_se_puede_subir(client, auth_headers, db_conn):
-    assert client.get("/api/upload/trackers", headers=auth_headers).json() == [{"id": "emu", "nombre": "eMuwarez"}]
+    assert client.get("/api/upload/trackers", headers=auth_headers).json() == [{"id": "emu", "nombre": "eMuwarez", "nombre_propio": False}]
     _clave(db_conn, "mnv")
     assert [t["id"] for t in client.get("/api/upload/trackers", headers=auth_headers).json()] == ["emu", "mnv"]
 

@@ -6,6 +6,7 @@ import type { OpcionesTracker, TrackerParaSubir, UploadCheck, UploadChecksResult
 import { t, tj } from '../../i18n'
 import type { LibraryItemResponse } from '../../types/api'
 import { motivoDelBloqueo } from '../../utils/comprobaciones'
+import { conNombrePropio } from '../../utils/elegibilidad'
 import { CasillasTrackers, CheckRow } from '../asistente/piezas'
 import type { AnalisisElemento, YaHayEnTracker } from './useLote'
 
@@ -76,6 +77,8 @@ export function PasoResumenLote({
   onSubir: () => void
 }) {
   const total = filas.length
+  // The chosen trackers that take their own name, not eMuwarez's.
+  const nombrePropio = conNombrePropio(trackersParaSubir.filter(d => trackersElegidos.includes(d.id)))
   const incluidas = filas.filter(f => f.incluida).length
   const completas = !!entorno && filas.every(f => f.contenido)
   const envReady = entorno?.ready === true
@@ -103,6 +106,8 @@ export function PasoResumenLote({
           <span className="asist-dato-nota">
             {!destinoSubida
               ? t('Elige al menos uno.')
+              : nombrePropio
+              ? t('Una subida por elemento y tracker, una detrás de otra, con el mismo fichero. En {list} el nombre lo pone Uploadrr con las normas de ese tracker. Las comprobaciones de cada uno son las del primero que lo admite.', { list: nombrePropio })
               : t('Una subida por elemento y tracker, una detrás de otra, con el mismo fichero y el mismo nombre. Las comprobaciones de cada uno son las del primero que lo admite.')}
           </span>
         </div>

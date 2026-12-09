@@ -9,26 +9,22 @@ export const labelStyle: React.CSSProperties = {
   fontSize: 12, color: 'var(--text-muted)', marginBottom: 4, display: 'block',
 }
 
-// Same order run_upload_checks() runs them in (services/upload_checks.py) —
-// used to name the check currently in flight ("Comprobando si es
-// accesible…") while its own result hasn't landed yet, since liveChecks only
-// grows with COMPLETED checks: its length is the index of the one running now.
-// Accessibility/integrity are no longer checked here — they're checked for
-// real once the upload is queued (services/upload_queue.py's
-// "verificacion_presubida" stage, which already runs MediaInfo/mkvmerge on
-// the file for the nomenclature/remux steps), so a failure lands with a specific reason
-// instead of duplicating that work upfront.
-// A season target collapses "renameable" into one "season_pack" check
-// (run_upload_checks' season branch — see upload_checks.py).
-export const CHECK_STEP_ORDER = ['renameable', 'output', 'qbittorrent', 'imghosts', 'emuwarez']
-export const CHECK_STEP_ORDER_SEASON = ['season_pack', 'output', 'qbittorrent', 'imghosts', 'emuwarez']
-export const CHECK_STEP_PENDING_LABEL: Record<string, string> = {
-  renameable: t('Comprobando si se puede renombrar…'),
-  season_pack: t('Comprobando el pack de temporada…'),
+// The environment checks, in the order run_upload_checks() runs them after the content ones (services/upload_checks.py
+// ENVIRONMENT_CHECK_IDS; test_copias_frontend.py keeps them equal). The content checks before them change with the
+// file and the tracker, so while one of those runs the label only says it is the content.
+export const ENVIRONMENT_CHECK_ORDER = ['output', 'qbittorrent', 'imghosts', 'emuwarez']
+const CHECK_STEP_PENDING_LABEL: Record<string, string> = {
   output: t('Comprobando el directorio de salida…'),
   qbittorrent: t('Comprobando la conexión con qBittorrent…'),
   imghosts: t('Comprobando el repositorio de imágenes…'),
   emuwarez: t('Comprobando la conexión con eMuwarez…'),
+}
+
+// What the check in flight is called: `hechas` (liveChecks) only holds the COMPLETED ones.
+export function comprobacionEnCurso(hechas: readonly { id: string }[], pack: boolean): string {
+  const entorno = hechas.filter(c => ENVIRONMENT_CHECK_ORDER.includes(c.id)).length
+  if (entorno === 0) return pack ? t('Comprobando el pack de temporada…') : t('Comprobando el contenido…')
+  return CHECK_STEP_PENDING_LABEL[ENVIRONMENT_CHECK_ORDER[entorno]] ?? t('Finalizando comprobaciones…')
 }
 
 // Where each nomenclature field comes from (shown in the "?" tooltips).

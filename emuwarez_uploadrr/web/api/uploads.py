@@ -353,7 +353,7 @@ def upload_eligibility(item_id: int, current_user: dict = Depends(require_auth))
 def upload_trackers(current_user: dict = Depends(require_auth)):
     """Los trackers que el Resumen ofrece: eMuwarez y los que tienen su clave puesta."""
     with _get_conn() as conn:
-        return [UploadTarget(id=t.id, nombre=t.nombre) for t in trackers.para_subir(conn)]
+        return [_upload_tracker(t) for t in trackers.para_subir(conn)]
 
 
 @router.post("/library/{item_id}/upload/queue", response_model=UploadQueueResponse)
@@ -500,7 +500,7 @@ def enqueue_quick_batch(body: QuickBatchBody, current_user: dict = Depends(requi
 
 
 def _upload_tracker(t: trackers.Tracker) -> UploadTarget:
-    return UploadTarget(id=t.id, nombre=t.nombre)
+    return UploadTarget(id=t.id, nombre=t.nombre, nombre_propio=t.naming == trackers.NAMING_UPLOADRR)
 
 
 @router.get("/uploads/subir-tambien", response_model=AlsoUploadCandidates)
@@ -619,7 +619,7 @@ def get_upload(job_id: int, current_user: dict = Depends(require_auth)):
         offered, notices = also_upload.offered(conn, job)
     detail = _with_record(job, row, display_title=display_title, queue_position=queue_position, queue_total=queue_total,
                           batch_total=batch_total, moderation_pending=pending)
-    detail.subir_tambien_a = [UploadTarget(id=t.id, nombre=t.nombre) for t in offered]
+    detail.subir_tambien_a = [_upload_tracker(t) for t in offered]
     detail.subir_tambien_avisos = notices
     return detail
 

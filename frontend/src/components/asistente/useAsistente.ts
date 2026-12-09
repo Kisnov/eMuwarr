@@ -195,11 +195,15 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       setDescripcion(d => d || plantilla.current)
     }).catch(() => { /* quedan los de siempre */ })
   }, [])
-  const { trackersParaSubir, trackersElegidos, setTrackersElegidos, elegirTracker, destinos, destinoSubida } = useDestinos()
+  const {
+    trackersParaSubir, trackersElegidos, setTrackersElegidos, elegirTracker, destinos, destinoSubida, listo: destinosListos,
+  } = useDestinos()
   // Con más de un tracker, qué admite cada uno (el pack, cada capítulo, la película): el paso «Contenido» deja elegir
   // lo que admite alguno, no solo eMuwarez, y el Resumen marca de entrada los que lo admiten. Solo con eMuwarez no se
   // pide: todo sigue con su regla, como siempre.
   const [elegibilidad, setElegibilidad] = useState<ElegibilidadSubida | null>(null)
+  // It answered (or failed: then eMuwarez's rule, as always).
+  const [elegibilidadMirada, setElegibilidadMirada] = useState(false)
   const variosTrackers = trackersParaSubir.length > 1
   useEffect(() => {
     // Una serie se sube en tanda de temporadas: lo que un tracker no admite lo salta el servidor al encolar.
@@ -208,8 +212,12 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     fetchElegibilidad(item.id)
       .then(r => { if (vigente) setElegibilidad(r) })
       .catch(() => { /* sin respuesta, la regla de eMuwarez, como siempre */ })
+      .finally(() => { if (vigente) setElegibilidadMirada(true) })
     return () => { vigente = false }
   }, [item.id, variosTrackers, isSeries])
+  // A season opened on its own: step 0 waits to know what each tracker accepts, as a series does (temporadasMiradas):
+  // its cards and the Resumen's starting trackers come from it, and aren't redone once it arrives.
+  const capitulosMirados = isSeries || (destinosListos && (!variosTrackers || elegibilidadMirada))
   // Lo de cada temporada de la serie: la tanda deja elegir las que admite alguno.
   const { reglas: elegibilidadTemporadas, listo: temporadasMiradas } = useElegibilidadLote({
     activo: variosTrackers && isSeries, ids: seasons.map(s => s.id),
@@ -562,6 +570,10 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     setSourceMismatch(resp.source_mismatch_warning ?? null)
   }, [sharedTitle])
 
+  // The current one, for loadFields: it keeps its identity per target, and the shared Título can change meanwhile.
+  const aplicarCampos = useRef(applyFieldsResponse)
+  aplicarCampos.current = applyFieldsResponse
+
   // --- Step 1: load nomenclature for the resolved target ---
   const loadFields = useCallback(async () => {
     const id = targetId
@@ -574,7 +586,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       if (objetivoActual.current !== id) return
       setSources(srcResp.sources)
       setProviders(prvResp.providers)
-      applyFieldsResponse(fieldsResp, ajustesPorId.get(id), id)
+      aplicarCampos.current(fieldsResp, ajustesPorId.get(id), id)
     } catch (e: unknown) {
       if (objetivoActual.current === id) setError(e instanceof Error ? e.message : t('Error cargando la nomenclatura'))
     } finally {
@@ -1400,6 +1412,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     seleccion, targetId, targetIsSeason, seasonQueue, episodeQueue,
     // Paso 0
     seasons, episodes, selError, multiSelected, setMultiSelected, seasonUploadMode, setSeasonUploadMode, temporadasMiradas,
+    capitulosMirados,
     episodeSelected, setEpisodeSelected, confirmMultiSelection, confirmEpisodeSelection, confirmSeasonWhole,
     // Paso 1
     existingJob, existingJobBlocking, existingJobActive, cambiarElemento,

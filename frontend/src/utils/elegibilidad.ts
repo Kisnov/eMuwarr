@@ -30,6 +30,12 @@ export function destinosDeEntradaDeVarios(
     !r || r.some(x => x.tracker === suyo && x.permitido) ? [suyo] : destinosDeEntrada(r)))]
 }
 
+// «DARK, Lat-Team»: the chosen ones that don't take eMuwarez's name (Uploadrr names it by their rules); null if none.
+export function conNombrePropio(destinos: readonly TrackerParaSubir[]): string | null {
+  const suyos = destinos.filter(d => d.nombre_propio).map(d => d.nombre)
+  return suyos.length ? suyos.join(', ') : null
+}
+
 // De los destinos elegidos, los que lo admiten. Sin sus normas (un solo tracker, o sin respuesta), todos.
 export function destinosQueAdmiten<T extends TrackerParaSubir>(
   destinos: readonly T[], reglas: readonly ReglasConNombre[] | undefined,

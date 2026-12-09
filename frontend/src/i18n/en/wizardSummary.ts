@@ -87,6 +87,7 @@ export const wizardSummary: Record<string, string> = {
   'comprobando sus normas de idioma…': 'checking its language rules…',
   'Elige al menos uno.': 'Choose at least one.',
   'Una subida por tracker, una detrás de otra, con el mismo fichero y el mismo nombre.': 'One upload per tracker, one after another, with the same file and the same name.',
+  'Una subida por tracker, una detrás de otra, con el mismo fichero. En {list} el nombre lo pone Uploadrr con las normas de ese tracker: no es el de arriba.': 'One upload per tracker, one after another, with the same file. On {list} Uploadrr names it by that tracker’s rules: it is not the name above.',
   'Descripción': 'Description',
   'Descripción propia (BBCode)': 'Your own description (BBCode)',
   '[b]Notas del encode[/b]…': '[b]Encode notes[/b]…',

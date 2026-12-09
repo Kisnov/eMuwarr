@@ -16,7 +16,7 @@ export function PasoSubidaTanda({ a, irA }: { a: Asistente; irA: (arreglo: Arreg
     batchViewId, batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex,
     batchChecksError, batchAnterior, repetirComprobacionesTanda,
     recalculandoIdioma, setStep, uploadAllEpisodes, uploadAllSeasons, onDone, onNavigate, onClose,
-    trackersParaSubir, trackersElegidos, destinoSubida, editarElemento,
+    trackersParaSubir, destinos, destinoSubida, editarElemento,
   } = a
   // El pie, según la fase: antes de subir, Volver y «Subir todos»; al terminar, ir a Subidas; mientras sube, ninguno.
   const viewId = batchViewId ?? batchQueue[0]
@@ -161,7 +161,7 @@ export function PasoSubidaTanda({ a, irA }: { a: Asistente; irA: (arreglo: Arreg
           <div className="asist-resultado-titulo">
             {(() => {
               const vars = { n: batchResults.filter(r => r.status === 'queued').length, total: batchResults.length }
-              return trackersElegidos.length > 1 ? t('{n} de {total} subida(s) encolada(s)', vars)
+              return destinos.length > 1 ? t('{n} de {total} subida(s) encolada(s)', vars)
                 : batchIsEpisodes ? t('{n} de {total} capítulo(s) encolado(s)', vars) : t('{n} de {total} temporada(s) encolada(s)', vars)
             })()}
           </div>

@@ -88,6 +88,8 @@ export async function queueUpload(
 export interface TrackerParaSubir {
   id: string
   nombre: string
+  // Uploadrr names its torrent by that tracker's rules: it doesn't take eMuwarez's name (web/schemas.py::UploadTarget).
+  nombre_propio?: boolean
 }
 
 export async function fetchTrackersParaSubir(): Promise<TrackerParaSubir[]> {

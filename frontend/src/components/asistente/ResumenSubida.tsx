@@ -3,7 +3,7 @@
 // y una tanda de temporadas o capítulos.
 import { useId } from 'react'
 import { t } from "../../i18n"
-import { soloA } from '../../utils/elegibilidad'
+import { conNombrePropio, soloA } from '../../utils/elegibilidad'
 import { timeAgo } from '../../utils/format'
 import { peticionCubre } from '../../utils/seleccionSubida'
 import {
@@ -31,6 +31,8 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
   } = a
   const esTanda = batchQueue.length > 1
   const destinosElegidos = trackersParaSubir.filter(d => trackersElegidos.includes(d.id))
+  // The chosen trackers that take their own name, not the one shown here (eMuwarez's).
+  const nombrePropio = conNombrePropio(destinosElegidos)
   // Si eMuwarez no lo admite (sus normas de idioma), se dice junto a su casilla: sale desmarcada de entrada.
   const emuNoLoAdmite = esTanda ? undefined : reglasDe(targetId)?.find(r => r.tracker === 'emu' && !r.permitido)
   const ids = esTanda ? batchQueue : targetId != null ? [targetId] : []
@@ -136,6 +138,8 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
             <span className="asist-dato-nota">
               {trackersElegidos.length === 0
                 ? t('Elige al menos uno.')
+                : nombrePropio
+                ? t('Una subida por tracker, una detrás de otra, con el mismo fichero. En {list} el nombre lo pone Uploadrr con las normas de ese tracker: no es el de arriba.', { list: nombrePropio })
                 : t('Una subida por tracker, una detrás de otra, con el mismo fichero y el mismo nombre.')}
             </span>
           </dd>
@@ -209,7 +213,7 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
   const yaHay = (
     // Uno por tracker elegido, uno debajo de otro.
     <div className="asist-resumen-yahay">
-      {destinos.map(d => <PanelYaHay key={d.id} tracker={d.nombre} yaHay={yaHayEn(d.id)} />)}
+      {destinos.map(d => <PanelYaHay key={d.id} tracker={d.nombre} esEmu={d.id === 'emu'} yaHay={yaHayEn(d.id)} />)}
     </div>
   )
   if (esTanda) {
@@ -293,12 +297,12 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
   )
 }
 
-function PanelYaHay({ tracker, yaHay }: { tracker: string; yaHay: YaHay }) {
+function PanelYaHay({ tracker, esEmu, yaHay }: { tracker: string; esEmu: boolean; yaHay: YaHay }) {
   const id = useId()
   return (
     <section className="detail-card asist-panel" aria-labelledby={id}>
       <h3 className="asist-panel-titulo" id={id}>{t('En {tracker} ya hay', { tracker })}</h3>
-      <YaHayEn tracker={tracker} yaHay={yaHay} />
+      <YaHayEn tracker={tracker} esEmu={esEmu} yaHay={yaHay} />
       {yaHay.estado === 'listo' && (
         <p className="asist-nota-catalogo">
           {t('Del catálogo local, sincronizado {when}. No cuenta como permiso: revisa las reglas de trumps.', { when: timeAgo(yaHay.sincronizado) })}
@@ -315,7 +319,7 @@ export function NombreDeLaTanda({ nombre, espera }: { nombre: string | null | un
   return <span className="asist-lista-nombre" translate="no">{nombre}</span>
 }
 
-function YaHayEn({ tracker, yaHay }: { tracker: string; yaHay: YaHay }) {
+function YaHayEn({ tracker, esEmu, yaHay }: { tracker: string; esEmu: boolean; yaHay: YaHay }) {
   if (yaHay.estado === 'cargando') {
     return <p className="asist-t12 text-muted"><span className="spinner asist-spinner-12" /> {t('Mirando el catálogo local…')}</p>
   }
@@ -323,7 +327,7 @@ function YaHayEn({ tracker, yaHay }: { tracker: string; yaHay: YaHay }) {
   if (yaHay.estado === 'sin-catalogo') {
     return (
       <p className="asist-t13">
-        {tracker === 'eMuwarez'
+        {esEmu
           ? t('Sin catálogo local: sincroniza con eMuwarez para saber si ya está.')
           : t('Sin catálogo local de {tracker}: se lee al sincronizar el de eMuwarez.', { tracker })}
       </p>

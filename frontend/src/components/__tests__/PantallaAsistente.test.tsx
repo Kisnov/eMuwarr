@@ -359,6 +359,21 @@ describe('película', () => {
     expect(boton('Subir a eMuwarez y N.O.B.S')!.disabled).toBe(true)
   })
 
+  it('el Resumen dice qué tracker le pone su propio nombre al torrent', async () => {
+    m(subidas.fetchTrackersParaSubir).mockResolvedValue(
+      [{ id: 'emu', nombre: 'eMuwarez' }, { id: 'dark', nombre: 'DARK', nombre_propio: true }])
+    m(subidas.fetchReglasTracker).mockResolvedValue({ tracker: 'dark', permitido: true, motivo: 'Audio en inglés.', variante: null })
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('✓ Todo listo para subir'))
+    expect(texto()).toContain('con el mismo fichero y el mismo nombre.')
+    const casilla = [...document.querySelectorAll<HTMLLabelElement>('.asist-marcas label')]
+      .find(l => l.textContent?.includes('DARK'))!.querySelector('input')!
+    await pulsar(casilla)
+    expect(texto()).toContain('En DARK el nombre lo pone Uploadrr con las normas de ese tracker: no es el de arriba.')
+  })
+
   it('sin eMuwarez, las comprobaciones se rehacen con las normas del tracker elegido', async () => {
     m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'mnv', nombre: 'Milnueve' }])
     await abrir(PELICULA)
@@ -2328,6 +2343,18 @@ describe('varios trackers con clave: el paso «Contenido» mira las normas de ca
 
     await pulsar(tarjeta('Selección de capítulos'))
     expect([...document.querySelectorAll<HTMLButtonElement>('.asist-opcion-capitulo')].every(b => !b.disabled)).toBe(true)
+  })
+
+  it('una temporada no deja continuar hasta saber qué admite cada tracker', async () => {
+    const respuesta = diferida<Awaited<ReturnType<typeof subidas.fetchElegibilidad>>>()
+    m(subidas.fetchElegibilidad).mockReturnValue(respuesta.promesa)
+    m(biblioteca.getLibrary).mockResolvedValue({ items: [E1, E2], total: 2 } as never)
+    await abrir(TEMPORADA)
+    await pulsar(await esperar(() => tarjeta('Temporada entera')))
+    // Its Resumen would start with eMuwarez ticked whatever the answer says.
+    expect(boton('Continuar')!.disabled).toBe(true)
+    await act(async () => { respuesta.resolver({ trackers: reglas({ emu: true }), capitulos: [] }) })
+    await esperar(() => !boton('Continuar')!.disabled)
   })
 
   it('el pack se prepara con las normas de Milnueve y el Resumen lo marca solo a él, sin eMuwarez', async () => {

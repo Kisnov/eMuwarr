@@ -1,6 +1,6 @@
 export const wizard: Record<string, string> = {
   'Capítulo': 'Episode',
-  'Comprobando si se puede renombrar…': 'Checking whether it can be renamed…',
+  'Comprobando el contenido…': 'Checking the content…',
   'Comprobando el pack de temporada…': 'Checking the season pack…',
   'Comprobando el directorio de salida…': 'Checking the output directory…',
   'Comprobando la conexión con qBittorrent…': 'Checking the connection to qBittorrent…',
