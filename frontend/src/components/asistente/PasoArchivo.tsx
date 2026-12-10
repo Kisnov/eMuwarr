@@ -20,7 +20,7 @@ import type { Asistente, PestanaArchivo } from './useAsistente'
 export function PasoArchivo({ a }: { a: Asistente }) {
   const idCampo = useId()
   const {
-    seleccion, targetId, episodeQueue, episodes, batchItemTitle, needsSelection, existingJob, existingJobBlocking, existingJobActive,
+    seleccion, targetId, episodeQueue, episodes, batchItemTitle, needsSelection, existingJob, existingJobBlocking, existingJobActive, precargaCompleta,
     episodePrepping, episodePrepIndex, loading, error, reintentarNomenclatura,
     fields, setField, titleOptions, titleWarning, sources, providers, opcionesTag, detectingProvider,
     sourceRequiresProvider, sourceWarning, avisoSource, audioWarning, preview,
@@ -140,7 +140,7 @@ export function PasoArchivo({ a }: { a: Asistente }) {
           : <span />}
         {/* In a batch the episode in view doesn't hold up the rest: the Resumen skips the ones that can't go, with why. */}
         <button className="btn btn-primary" type="button" onClick={goToUpload}
-          disabled={preparing || recalculandoIdioma || (enTanda ? episodePrepping || loading : !listo || !preview || existingJobBlocking)}>
+          disabled={preparing || recalculandoIdioma || (enTanda ? episodePrepping || loading || !precargaCompleta : !listo || !preview || existingJobBlocking)}>
           {preparing ? t('Preparando…') : t('Continuar')}
         </button>
       </>}

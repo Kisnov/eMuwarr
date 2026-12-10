@@ -908,6 +908,35 @@ describe('pack de temporada', () => {
     expect(m(subidas.queueUpload).mock.calls[0][4]).toMatchObject({ tag: 'OTRO' })
   })
 
+  it('«Reintentar» tras un fallo conserva el Tag elegido', async () => {
+    m(temporada.previewSeasonPack)
+      .mockResolvedValueOnce(plan({ status: 'blocked', errors: ['Capítulos 1-2: grupo no admitido.'], fix: 'tag', pistas_sin_idioma: [] }))
+      .mockRejectedValueOnce(new Error('Sin conexión'))
+      .mockResolvedValueOnce(plan({ release_tag: 'OTRO', pistas_sin_idioma: [] }))
+    await abrir(TEMPORADA, { preselect: { season: 1 } })
+    await pulsar(await esperar(() => boton('Continuar')))
+    await esperar(() => texto().includes('grupo no admitido'))
+    await elegir(campo('Tag'), 'OTRO')
+    await pulsar(await esperar(() => texto().includes('Sin conexión') && boton('↻ Reintentar')))
+    await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
+    expect(temporada.previewSeasonPack).toHaveBeenLastCalledWith(20, undefined, undefined, undefined, 'OTRO')
+  })
+
+  it('el Tag detectado elegido a mano también se manda: otro capítulo puede ser el del grupo vetado', async () => {
+    m(temporada.previewSeasonPack)
+      .mockResolvedValueOnce(plan({ status: 'blocked', errors: ['Capítulo 2: grupo no admitido.'], fix: 'tag', pistas_sin_idioma: [] }))
+      .mockResolvedValueOnce(plan({ status: 'blocked', errors: ['Capítulo 2: grupo no admitido.'], fix: 'tag', pistas_sin_idioma: [] }))
+      .mockResolvedValueOnce(plan({ pistas_sin_idioma: [] }))
+    await abrir(TEMPORADA, { preselect: { season: 1 } })
+    await pulsar(await esperar(() => boton('Continuar')))
+    await esperar(() => texto().includes('grupo no admitido'))
+    await elegir(campo('Tag'), 'OTRO')
+    await esperar(() => m(temporada.previewSeasonPack).mock.calls.length === 2 && !!campo('Tag'))
+    await elegir(campo('Tag'), 'GRP')
+    await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
+    expect(temporada.previewSeasonPack).toHaveBeenLastCalledWith(20, undefined, undefined, undefined, 'GRP')
+  })
+
   it('sin tipo conocido, el Source elegido en el Resumen va a las comprobaciones y a la cola', async () => {
     m(temporada.previewSeasonPack).mockResolvedValue(plan({ source: null, provider: null, pistas_sin_idioma: [] }))
     m(subidas.runUploadChecks).mockResolvedValueOnce(SIN_TIPO as never)
@@ -1282,6 +1311,8 @@ describe('fallos de red y respuestas tardías', () => {
       m(nom.getEmuSources).mockRejectedValueOnce(new Error('Sin conexión'))
       await elegirDosCapitulos()
       await esperar(() => texto().includes('Sin conexión') && boton('↻ Reintentar'))
+      // Nothing was generated: the batch can't go on until it is.
+      expect(boton('Continuar')!.disabled).toBe(true)
       await pulsar(boton('↻ Reintentar'))
       await esperar(() => texto().includes('Serie WEB-DL AMZN [G21]'))
       expect(nom.getNomenclatureFields).toHaveBeenCalledWith(22)

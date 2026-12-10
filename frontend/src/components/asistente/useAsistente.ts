@@ -329,6 +329,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   // The Tag the shown plan was asked for (undefined: the pack's own). The checks send the same one, so they reuse
   // that plan instead of building it again.
   const tagDelPlan = useRef<string | undefined>(undefined)
+  // The packs whose Tag was chosen by hand in this wizard.
+  const tagsElegidos = useRef(new Set<number>())
   // Lo que ya se cargó en el paso 1. Volver al 1 (desde el 2, o desde el 0 con
   // lo mismo elegido) no recarga: pisaba lo elegido (título, fuente, etiqueta, pistas).
   const cargadoPara = useRef<string | null>(null)
@@ -421,9 +423,14 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   })
   // El Source editado en el paso 1 de un capítulo de la tanda, que no se guarda hasta «Subir todos»: de él sale el
   // tipo de la copia que se comprueba.
+  // Its Tag too: the tracker's banned groups go by it, and the saved one isn't the one that will go up.
   function sourceEditado(id: number): Ajustes | undefined {
-    const source = conAjustes(ajustesPorId, targetId, camposDe.current, ajustesDeFields()).get(id)?.source
-    return source && source !== episodeFieldsById.get(id)?.fields?.source ? { source } : undefined
+    const propios = conAjustes(ajustesPorId, targetId, camposDe.current, ajustesDeFields()).get(id)
+    const generados = episodeFieldsById.get(id)?.fields
+    const source = propios?.source && propios.source !== generados?.source ? propios.source : undefined
+    const tag = propios?.tag != null && propios.tag !== (generados?.tag ?? '') ? propios.tag : undefined
+    return source || tag !== undefined
+      ? { ...(source ? { source } : {}), ...(tag !== undefined ? { tag } : {}) } : undefined
   }
   // Lo editado a mano para un elemento de la tanda, tal como lo aplica «Subir todas/todos»: lo de ese elemento (el
   // activo, lo que hay en `fields`), con el Título, que es de la serie, igual para todos.
@@ -533,6 +540,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     getExistingJobForItem(targetId).then(answer).catch(() => answer(null))
     return () => { alive = false }
   }, [targetId])
+  // Every episode of a batch has its nomenclature (or its own failure): a global failure leaves none, and goes on nowhere.
+  const precargaCompleta = cacheCubre(episodeQueue, episodeFieldsById)
   const existingJobActive = !!existingJob && ACTIVE_JOB_STATUSES.has(existingJob.status)
   // A live upload of the item stops Continuar: going on would save a nomenclature that upload still has to apply. Not
   // in a batch: the server skips that item (batches) and the rest goes on, so the item in view doesn't hold them up.
@@ -687,16 +696,18 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     const proveedorPedido = proveedor ?? proveedorParaServidor(proveedorElegido, targetId)
     // Lo ya elegido para esta temporada (al volver a ella desde el desplegable).
     const idiomasPedidos = idiomas ?? idiomasPorTemporada.get(targetId)
-    // Asked again from this same season: what is edited in `fields` stays, not only what was banked.
-    const deNuevo = tag !== undefined && camposDe.current === targetId
+    // Asked again from this same season (a new Tag, provider or languages, or «Reintentar»): what is edited in
+    // `fields` stays, not only what was banked.
+    const deNuevo = camposDe.current === targetId
     const saved: Ajustes | undefined = deNuevo
-      ? { ...ajustesPorId.get(targetId), ...fieldAdjustments(camposActuales.current), tag }
+      ? { ...ajustesPorId.get(targetId), ...fieldAdjustments(camposActuales.current), ...(tag !== undefined ? { tag } : {}) }
       : ajustesPorId.get(targetId)
-    // The upload goes with the pack's Tag: the plan is judged with it too when it isn't the detected one. Not on the
-    // first visit, which has to find out the detected one (a banked Tag still goes to the checks and the upload).
+    // The upload goes with the pack's Tag: the plan is judged with it too when it isn't the detected one, or when it
+    // was chosen by hand (the detected one is the most common group: another episode's may be the refused one). Not on
+    // the first visit, which has to find out the detected one (a banked Tag still goes to the checks and the upload).
     const conocido = detectados.get(targetId)
-    const tagPedido = (deNuevo || conocido) && saved?.tag != null && saved.tag !== (conocido?.tag ?? '')
-      ? saved.tag : undefined
+    const tagPedido = (deNuevo || conocido) && saved?.tag != null
+      && (tagsElegidos.current.has(targetId) || saved.tag !== (conocido?.tag ?? '')) ? saved.tag : undefined
     const pedido = ++planPedido.current
     setSeasonPlanLoading(true); setSeasonPlanError(null)
     buildingPlanFor.current = targetId
@@ -1082,6 +1093,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       if (key === 'source' && !targetIsSeason && !PROVIDER_SOURCES.has(value || '')) updated.provider = null
       return updated
     })
+    if (key === 'tag' && targetIsSeason && targetId != null && deUsuario) tagsElegidos.current.add(targetId)
     // A blocked pack can stop being so with another Tag (a group the tracker refuses): the plan is asked again with it.
     if (key === 'tag' && targetIsSeason && seasonPlan && seasonPlan.status !== 'valid' && !seasonPlanLoading) {
       void loadSeasonPlan(undefined, undefined, value ?? '')
@@ -1419,7 +1431,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     capitulosMirados,
     episodeSelected, setEpisodeSelected, confirmMultiSelection, confirmEpisodeSelection, confirmSeasonWhole,
     // Paso 1
-    existingJob, existingJobBlocking, existingJobActive, cambiarElemento,
+    existingJob, existingJobBlocking, existingJobActive, precargaCompleta, cambiarElemento,
     episodePrepping, episodePrepIndex, loading, error, reintentarNomenclatura,
     fields, setField, detectado, restaurar, titleOptions, titleWarning, sources, providers, opcionesTag, detectingProvider,
     sourceRequiresProvider, sourceWarning, avisoSource, audioWarning, preview,
