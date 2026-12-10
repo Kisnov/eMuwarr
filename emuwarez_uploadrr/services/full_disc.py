@@ -50,6 +50,17 @@ def is_dvd_vob(name: str) -> bool:
     return name.endswith(VOB_EXTENSION) and name == name.upper()
 
 
+def dvd_lower_case_names(root: str) -> list[str]:
+    """The files of a DVD's VIDEO_TS whose names aren't all capitals (`vts_01_0.ifo`), which Uploadrr, looking for
+    `VTS_01_0.IFO`, wouldn't find. Empty if they all are, or if the folder can't be read (the upload says why then)."""
+    try:
+        files = disc_files(root)
+    except OSError:
+        return []
+    return [rel.split(os.sep, 1)[1] for _path, rel in files
+            if rel.startswith(VIDEO_TS + os.sep) and rel != rel.upper()]
+
+
 def dvd_root(path: Optional[str]) -> Optional[str]:
     """The disc root of a `.VOB` right inside a `VIDEO_TS` folder (those exact names, as on every DVD), or None.
     «/m/Film/VIDEO_TS/VTS_01_1.VOB» → «/m/Film»."""

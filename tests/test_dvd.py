@@ -185,6 +185,15 @@ def test_a_name_longer_than_its_record_is_not_read_into_the_next(tmp_path):
     assert full_disc.is_dvd_image(str(image)) is False
 
 
+def test_a_dvd_with_a_lower_case_ifo_is_held_back(tmp_path):
+    from emuwarez_uploadrr.services.uploadrr_contract import motivo_formato_no_subible
+    vob = _dvd(tmp_path / "Amelie")
+    assert motivo_formato_no_subible(str(vob)) is None
+    (vob.parent / "VTS_01_0.IFO").rename(vob.parent / "vts_01_0.ifo")
+    assert motivo_formato_no_subible(str(vob)).startswith("Este DVD tiene ficheros con el nombre en minúsculas "
+                                                          "(vts_01_0.ifo)")
+
+
 def test_lower_case_vobs_are_not_a_disc(tmp_path):
     folder = tmp_path / "Amelie" / "VIDEO_TS"
     folder.mkdir(parents=True)

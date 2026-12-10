@@ -32,7 +32,7 @@ from .. import i18n
 DEFAULT_UPLOADRR_PYTHON = os.environ.get("UPLOADRR_PYTHON", sys.executable)
 
 from ..constants import DEFAULT_UPLOADRR_PATH
-from .full_disc import DISC_IMAGE, disc_folder_root, dvd_root, is_dvd_image
+from .full_disc import DISC_IMAGE, disc_folder_root, dvd_lower_case_names, dvd_root, is_dvd_image
 from ..database import get_setting_canonical
 from .filesystem_apply import ensure_path_under_base
 
@@ -165,11 +165,16 @@ def motivo_formato_no_subible(ruta: str | None, *, in_pack: bool = False) -> Opt
     if ext == DISC_IMAGE and is_dvd_image(ruta):
         return i18n.t("Es un DVD en ISO: Uploadrr solo sube un DVD como carpeta (VIDEO_TS). Extrae la imagen en una "
                       "carpeta y súbela desde ahí.")
+    dvd = dvd_root(ruta)
+    if dvd and not in_pack and (minusculas := dvd_lower_case_names(dvd)):
+        return i18n.t("Este DVD tiene ficheros con el nombre en minúsculas ({files}): Uploadrr busca los de VIDEO_TS "
+                      "en mayúsculas, como en el disco. Renómbralos en mayúsculas antes de subirlo.",
+                      files=", ".join(minusculas[:3]) + ("…" if len(minusculas) > 3 else ""))
     if (ext in EXTENSIONES_SUBIBLES and not disc_folder) or ((ext == DISC_IMAGE or disc_folder) and not in_pack):
         return None
     if ext == DISC_IMAGE:
         return i18n.t("Es un ISO: una imagen de disco se sube sola, no dentro de un pack.")
-    if dvd_root(ruta):
+    if dvd:
         return i18n.t("Es un DVD completo (carpeta VIDEO_TS): un disco se sube solo, no dentro de un pack.")
     if disc_folder:
         return i18n.t("Es un Blu-ray completo (carpeta BDMV): un disco se sube solo, no dentro de un pack.")

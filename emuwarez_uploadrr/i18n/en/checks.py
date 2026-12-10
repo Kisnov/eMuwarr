@@ -168,6 +168,10 @@ checks: dict[str, str] = {
     "desde ahí.":
         "It is a DVD as an ISO: Uploadrr only uploads a DVD as a folder (VIDEO_TS). Extract the image to a folder and "
         "upload it from there.",
+    "Este DVD tiene ficheros con el nombre en minúsculas ({files}): Uploadrr busca los de VIDEO_TS en mayúsculas, "
+    "como en el disco. Renómbralos en mayúsculas antes de subirlo.":
+        "This DVD has files with lower-case names ({files}): Uploadrr looks for the VIDEO_TS ones in capitals, as on "
+        "the disc. Rename them in capitals before uploading it.",
     "Es un DVD completo (carpeta VIDEO_TS): un disco se sube solo, no dentro de un pack.":
         "It is a full DVD (VIDEO_TS folder): a disc is uploaded on its own, not inside a pack.",
     "Es un Blu-ray completo (carpeta BDMV): un disco se sube solo, no dentro de un pack.":
