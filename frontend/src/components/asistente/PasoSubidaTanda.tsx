@@ -16,7 +16,7 @@ export function PasoSubidaTanda({ a, irA }: { a: Asistente; irA: (arreglo: Arreg
     batchViewId, batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex,
     batchChecksError, batchAnterior, repetirComprobacionesTanda,
     recalculandoIdioma, setStep, uploadAllEpisodes, uploadAllSeasons, onDone, onNavigate, onClose,
-    trackersParaSubir, destinos, destinoSubida, editarElemento,
+    trackersParaSubir, destinos, destinoSubida, editarElemento, nombresTanda,
   } = a
   // El pie, según la fase: antes de subir, Volver y «Subir todos»; al terminar, ir a Subidas; mientras sube, ninguno.
   const viewId = batchViewId ?? batchQueue[0]
@@ -30,9 +30,14 @@ export function PasoSubidaTanda({ a, irA }: { a: Asistente; irA: (arreglo: Arreg
         onIr={r => irA(r, id ?? undefined)} />
     } />
   )
-  const bloqueadosEn = (m: ReadonlyMap<number, { ready: boolean }>) => batchQueue.filter(id => m.get(id)?.ready === false)
+  // An episode without a name (its nomenclature failed) doesn't go up either: «Subir todos» skips it.
+  const sinNombre = (id: number) => batchIsEpisodes && nombresTanda.get(id) === null
+  const bloqueadosEn = (m: ReadonlyMap<number, { ready: boolean }>) =>
+    batchQueue.filter(id => m.get(id)?.ready === false || sinNombre(id))
   const blocked = bloqueadosEn(batchContentChecks)
+  // The verdict waits for the episodes' names too, as «Subir todos» needs them.
   const completas = !!batchEnvChecks && batchQueue.every(id => batchContentChecks.has(id))
+    && (!batchIsEpisodes || batchQueue.every(id => nombresTanda.has(id)))
   const envReady = batchEnvChecks?.ready === true
   const resumen = !batchChecksLoading && (completas || !!batchChecksError)
   // Lo que se enseña: lo de ahora o, mientras se repite, lo de antes.

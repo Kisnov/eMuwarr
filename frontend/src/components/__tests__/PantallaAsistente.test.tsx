@@ -1341,7 +1341,8 @@ describe('fallos de red y respuestas tardías', () => {
       await elegirDosCapitulos()
       await esperar(() => texto().includes('Serie WEB-DL AMZN [G21]'))
       await pulsar(boton('Continuar'))
-      await esperar(() => texto().includes('✓ Todo listo: 2 capítulos'))
+      // Its checks pass, but without a name it won't go up: the verdict says so.
+      await esperar(() => texto().includes('✗ 1 de 2 no se puede subir'))
       await pulsar(boton('Subir todos'))
       await esperar(() => texto().includes('1 de 2 capítulo(s) encolado(s)'))
       expect(texto()).toContain('Sin audio detectado')
@@ -2316,7 +2317,7 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
         : respuestaCampos({ title: 'Serie', tag: `G${id}` })) as never)
       await alResumen()
       await pulsar(boton('Continuar'))
-      await esperar(() => texto().includes('✓ Todo listo: 2 capítulos'))
+      await esperar(() => texto().includes('✗ 1 de 2 no se puede subir'))
       await esperar(() => lista().length === 2 && lista().every(l => !l.includes('Calculando')))
       expect(lista()).toEqual([
         'Serie (2021) - S01E01 | Serie WEB-DL AMZN [G21]',
