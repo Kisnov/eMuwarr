@@ -40,8 +40,8 @@ _CAMPOS_HUELLA = ("size_bytes", "resolution", "quality", "source", "release_grou
 # avisa en vez de bloquear y el nombre sale sin ella. 4: un capítulo lleva el
 # año de estreno de su temporada, no el de la serie (anio_de_temporada). 5: una pista zxx (sin diálogo) tiene idioma:
 # no avisa y, si es todo el audio, su códec entra en el nombre sin idioma. 6: un pack ya no guarda su Source y su
-# Tag en la propuesta de cada capítulo. 7: an interlaced 1080 is 1080i.
-_VERSION_REGLAS = 7
+# Tag en la propuesta de cada capítulo. 7: an interlaced 1080 is 1080i. 8: HE-AAC is AAC HE.
+_VERSION_REGLAS = 8
 
 
 def _huella(item: dict, conn=None) -> list:
@@ -63,6 +63,20 @@ def aviso_pistas_sin_idioma(posiciones: list[int], ruta: str | None) -> str:
     if (ruta or "").lower().endswith(".mkv"):
         return t("{base}: elige su idioma en Ver Pistas, que sin él no se puede subir.", base=base)
     return f"{base}. {non_mkv_notice(ruta)}" if non_mkv_notice(ruta) else f"{base}."
+
+
+def _same_file(proposal: dict, item: dict, conn=None) -> bool:
+    """Whether a saved proposal still describes the library's file. A hand-edited one only checks the file and library
+    data (not the rule version or «Subir sin grupo»: those don't undo a choice made by hand); one saved before it kept
+    a fingerprint counts as current."""
+    guardada = _huella_guardada(proposal)
+    actual = _huella(item, conn)
+    if not proposal.get("fields_json"):
+        return guardada == actual
+    if not isinstance(guardada, list):
+        return True
+    n = len(_CAMPOS_HUELLA)
+    return guardada[1:1 + n] == actual[1:1 + n]
 
 
 def _huella_guardada(proposal: dict):
@@ -406,10 +420,13 @@ def validate_nomenclature_preconditions(library_item: dict, conn=None) -> dict:
             # exists() check above but rejects the rename later, and that
             # failure was only surfacing deep inside "Ver MediaInfo"/"Ver
             # remux" instead of here.
+            # Only a file already in the uploads folder is renamed in place; a library file keeps its name (its
+            # link carries the eMuwarez one), so a read-only library folder is fine.
             from .path_mapping import resolve_local_path
+            from .upload_folder import in_uploads_folder
             resolved = resolve_local_path(path, conn=conn) or path
             parent = os.path.dirname(resolved)
-            if parent and not os.access(parent, os.W_OK):
+            if parent and in_uploads_folder(resolved) and not os.access(parent, os.W_OK):
                 errors.append(t("La carpeta del archivo no es escribible: {parent}", parent=parent))
 
     title = library_item.get("title")
@@ -462,8 +479,8 @@ def build_nomenclature_proposal(
             existing = get_latest_nomenclature_proposal(item_id, conn=conn)
             # La editada a mano se respeta; la automática, solo si el fichero
             # sigue siendo el mismo (Radarr/Sonarr no lo ha cambiado).
-            if existing and existing.get("status") not in (STATUS_EXPIRED,) and (
-                    existing.get("fields_json") or _huella_guardada(existing) == _huella(item, conn)):
+            # Hand-edited or not, only while the file is the same one (Radarr/Sonarr didn't replace it).
+            if existing and existing.get("status") not in (STATUS_EXPIRED,) and _same_file(existing, item, conn):
                 return existing
 
         if not item:
@@ -1144,6 +1161,7 @@ def save_manual_nomenclature_fields(item_id: int, fields: dict, preview: dict, *
     from datetime import datetime, timezone
 
     ahora = datetime.now(timezone.utc).isoformat()
+    item = get_library_item_for_nomenclature(item_id, conn=conn)
     conn.execute(
         "UPDATE nomenclature_proposals SET status='expired', updated_at=? "
         "WHERE library_item_id=? AND status NOT IN ('applied','expired')",
@@ -1154,8 +1172,8 @@ def save_manual_nomenclature_fields(item_id: int, fields: dict, preview: dict, *
            (library_item_id, status, proposed_torrent_name, proposed_filename, proposed_title,
             fields_json, year, resolution, source, provider_final,
             video_codec, audio_summary, subtitle_summary, release_tag,
-            internal_mkv_title, created_at, updated_at)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            internal_mkv_title, raw_json, created_at, updated_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (
             item_id, "valid",
             preview.get("torrent_name") or "",
@@ -1177,6 +1195,10 @@ def save_manual_nomenclature_fields(item_id: int, fields: dict, preview: dict, *
             fields.get("subs"),
             fields.get("tag"),
             preview.get("internal_mkv_title") or "",
+            # Like an automatic proposal: the file it was made for (so it expires when the file is replaced) and its
+            # DV/HDR, which has no column and a season pack reads from here.
+            _json.dumps({"item_id": item_id, "huella": _huella(item, conn) if item else None,
+                         "dynamic_range": fields.get("dynamic_range")}, ensure_ascii=False),
             ahora, ahora,
         ),
     )

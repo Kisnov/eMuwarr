@@ -59,6 +59,10 @@ def test_hdr(rango, token):
     ("Dolby Digital", "DD"),
     ("AAC LC", "AAC LC"),
     ("AAC HE", "AAC HE"),
+    # HE-AAC: MediaInfo says "AAC" with the extras "LC SBR" (and PS in v2); Radarr/Sonarr say "HE-AAC".
+    ("AAC LC SBR", "AAC HE"),
+    ("AAC LC SBR PS", "AAC HE"),
+    ("HE-AAC", "AAC HE"),
     ("AAC", "AAC"),
     ("Opus", "OPUS"),
     ("FLAC", "FLAC"),

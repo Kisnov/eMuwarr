@@ -103,6 +103,7 @@ queue: dict[str, str] = {
     "Aplicando nomenclatura…": "Applying the naming…",
     "Preparando la subida…": "Preparing the upload…",
     "El elemento ya no existe en la biblioteca.": "The item is no longer in the library.",
+    "No se pudo preparar el pack de temporada.": "The season pack could not be prepared.",
     "Una pista de audio no tiene idioma (und). {notice}": "An audio track has no language (und). {notice}",
     "La temporada no tiene ningún episodio disponible.": "The season has no episode available.",
     "Comprobando integridad: capítulo {episode} ({n}/{total})…": "Checking integrity: episode {episode} ({n}/{total})…",

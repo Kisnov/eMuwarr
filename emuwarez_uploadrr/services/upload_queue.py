@@ -984,7 +984,7 @@ def _populate_ready(job_id: int, item_id: int, conn, season_overrides: dict | No
         plan = build_season_pack_plan(item_id, conn=conn, cancelable=False,
                                       **_ajustes_de_pack(season_overrides, tracker))
         if plan["status"] != "valid":
-            _fail(job_id, "; ".join(plan.get("errors") or ["No se pudo preparar el pack de temporada."]))
+            _fail(job_id, "; ".join(plan.get("errors") or [i18n.t("No se pudo preparar el pack de temporada.")]))
             return False
 
         errors = _season_upload_preconditions(conn, tracker)

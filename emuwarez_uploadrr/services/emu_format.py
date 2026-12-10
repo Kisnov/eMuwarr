@@ -116,6 +116,12 @@ def format_resolution(res: Optional[str]) -> Optional[str]:
     return str(res).strip() or None
 
 
+def resolution_code_of(res: Optional[str]) -> Optional[str]:
+    """The resolution code ("2160p", "1080i") in a value that may already be the name's token ("2160p 4K UHD")."""
+    m = re.match(r"\s*(\d{3,4}[pi])\b", str(res or ""), re.I)
+    return m.group(1).lower() if m else (str(res).strip() or None if res else None)
+
+
 def format_video_codec(codec: Optional[str], hint: str = "") -> Optional[str]:
     text = f"{codec or ''} {hint or ''}".lower()
     if "x264" in text:
@@ -185,7 +191,8 @@ def format_audio_codec(codec: Optional[str], fallback: Optional[str] = None) -> 
     elif "ac3" in t or "ac-3" in t or ("dolby digital" in t and "plus" not in t):
         base = "DD"
     elif "aac" in t:
-        base = "AAC LC" if " lc" in t or "low complexity" in t else "AAC LD" if " ld" in t or "low delay" in t else "AAC HE" if " he" in t or "high efficiency" in t else "AAC"
+        # HE-AAC is LC plus SBR (and PS in v2): MediaInfo says "AAC" with the extras "LC SBR".
+        base = "AAC HE" if "sbr" in t or "he-aac" in t else "AAC LC" if " lc" in t or "low complexity" in t else "AAC LD" if " ld" in t or "low delay" in t else "AAC HE" if " he" in t or "high efficiency" in t else "AAC"
     elif "opus" in t:
         base = "OPUS"
     elif "flac" in t:
