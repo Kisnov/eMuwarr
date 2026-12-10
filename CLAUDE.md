@@ -9,7 +9,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
 
 ## Workflow
 
-- Sole maintainer: Gabriel (Kisnov). Main repo `Kisnov/eMuwarr`. All work goes to `dev` (the default branch); `main` is
+- Sole maintainer: Kisnov. Main repo `Kisnov/eMuwarr`. All work goes to `dev` (the default branch); `main` is
   always the last published version and only moves when `publicar.yml` (or `desplegar.sh`) fast-forwards it to the
   version commit: never commit or open a PR to `main`. It started as a private fork of
   Rovaal-code's project (abandoned; Alvaro gave permission to publish it under the GPL); the history was moved here
