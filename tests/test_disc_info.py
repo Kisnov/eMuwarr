@@ -166,3 +166,51 @@ def test_mediainfo_failing_on_the_title_keeps_the_title(monkeypatch, tmp_path):
     monkeypatch.setattr(disc_info, "main_title", lambda root, sample=None: title)
     monkeypatch.setattr(media_probe, "run_mediainfo_json", lambda p: (_ for _ in ()).throw(RuntimeError("timeout")))
     assert disc_info.read(str(stream)) == (title, None)
+
+
+# The helper runs in its own process in the app; here it also runs in this one, so its code is measured.
+@needs_tools
+def test_the_helper_writes_its_title_and_a_sample(disc, tmp_path, capsys):
+    import json
+
+    from emuwarez_uploadrr.services import bluray_title
+    sample = tmp_path / "titulo.m2ts"
+    assert bluray_title.main(["helper", str(disc.parents[2]), str(sample), "200000"]) == 0
+    title = json.loads(capsys.readouterr().out)
+    assert title["playlist"] == 800 and [s["language"] for s in title["audio"]] == ["spa", "eng"]
+    assert 0 < title["sample"] == sample.stat().st_size
+
+
+@pytest.mark.skipif(not _libbluray(), reason="needs libbluray")
+def test_the_helper_says_why_it_has_no_title(tmp_path, capsys):
+    from emuwarez_uploadrr.services import bluray_title
+    assert bluray_title.main(["helper"]) == 2
+    assert bluray_title.main(["helper", str(tmp_path)]) == 1
+    assert "bd_open failed" in capsys.readouterr().err
+
+
+class _NoTitles:
+    """libbluray as it answers for a disc with no usable title."""
+
+    def __init__(self, titles=1, main=0, info=None):
+        self.titles, self.main, self.info = titles, main, info
+
+    def bd_get_titles(self, bd, flags, min_length):
+        return self.titles
+
+    def bd_get_main_title(self, bd):
+        return self.main
+
+    def bd_get_title_info(self, bd, index, angle):
+        return self.info
+
+    def bd_select_playlist(self, bd, playlist):
+        return 0
+
+
+def test_a_disc_without_a_usable_title_has_none():
+    from emuwarez_uploadrr.services import bluray_title
+    assert bluray_title.main_title(_NoTitles(titles=0), None) is None
+    assert bluray_title.main_title(_NoTitles(main=-1), None) is None
+    assert bluray_title.main_title(_NoTitles(info=None), None) is None
+    assert bluray_title.write_sample(_NoTitles(), None, 800, "unused", 1) == 0

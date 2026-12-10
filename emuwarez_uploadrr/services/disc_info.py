@@ -53,7 +53,8 @@ def main_title(root: str, sample: Optional[str] = None) -> Optional[dict]:
     """bluray_title.py's answer for the disc at `root`, or None if libbluray can't read it. Never raises."""
     args = [sys.executable, "-I", str(HELPER), root] + ([sample, str(SAMPLE_BYTES)] if sample else [])
     try:
-        proc = subprocess.run(args, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        # An argument list without a shell: the disc path is one argv element, never parsed as a command.
+        proc = subprocess.run(args, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
                               timeout=media_probe.MEDIAINFO_TIMEOUT_S)
     except (OSError, subprocess.TimeoutExpired):
         logger.warning("libbluray no pudo leer %s", root, exc_info=True)
