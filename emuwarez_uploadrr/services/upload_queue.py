@@ -121,17 +121,67 @@ def _anterior_en_curso(conn, job_id: int) -> dict | None:
     """La subida del mismo contenido, creada antes que esta, que sigue viva (normalmente la de otro tracker).
 
     Las dos comparten el fichero de la carpeta de subidas y el `tmp/<nombre>` de Uploadrr (capturas, BASE.torrent):
-    a la vez se pisarían. Por eso una espera a la otra; la más antigua va primero."""
+    a la vez se pisarían. Por eso una espera a la otra; la más antigua va primero.
+    A running resend to qBittorrent of any upload of the same content counts too: it launches Uploadrr with
+    `--resume` on the same `tmp/<name>`."""
     # Con su hilo vivo cuenta en cualquier estado: entre 'ready' y 'running' (el arranque de Uploadrr) no es activa.
     with _LOCK:
         vivos = sorted(_EN_CURSO)
     return row_to_dict(conn.execute(
         "SELECT o.* FROM upload_jobs o JOIN upload_jobs j ON j.id = ? "
-        "WHERE o.library_item_id = j.library_item_id AND o.id < j.id "
-        f"AND (o.status IN ({','.join('?' * len(ACTIVE_JOB_STATUSES))}) OR o.id IN ({','.join('?' * len(vivos))})) "
+        "WHERE o.id != j.id AND ((j.library_item_id IS NOT NULL AND o.library_item_id = j.library_item_id) "
+        "OR (j.prepared_path IS NOT NULL AND o.prepared_path = j.prepared_path)) AND ("
+        f"(o.id < j.id AND (o.status IN ({','.join('?' * len(ACTIVE_JOB_STATUSES))}) "
+        f"OR o.id IN ({','.join('?' * len(vivos))}))) OR o.reenvio_qbit_estado = 'en_curso') "
         "ORDER BY o.id LIMIT 1",
         (job_id, *ACTIVE_JOB_STATUSES, *vivos),
     ).fetchone())
+
+
+def _busy_predicate(outer: str) -> tuple[str, tuple]:
+    """SQL condition on alias `o`: another upload of the same content as row `outer` that is live or being resent to
+    qBittorrent. Same content means the same library item or, for rows that lost theirs, the same prepared file.
+    Live means an active status, a direct start waiting for its slot ('ready' at the queued stage) or a pipeline
+    thread still running. They all share the uploads-folder file and Uploadrr's `tmp/<name>`."""
+    from .upload_execution.comun import ETAPA_ESPERANDO_TURNO
+    with _LOCK:
+        live = sorted(_EN_CURSO)
+    sql = (f"o.id != {outer}.id "
+           f"AND (({outer}.library_item_id IS NOT NULL AND o.library_item_id = {outer}.library_item_id) "
+           f"OR ({outer}.prepared_path IS NOT NULL AND o.prepared_path = {outer}.prepared_path)) "
+           f"AND (o.status IN ({','.join('?' * len(ACTIVE_JOB_STATUSES))}) "
+           f"OR (o.status = 'ready' AND o.stage = ?) OR o.id IN ({','.join('?' * len(live))}) "
+           "OR o.reenvio_qbit_estado = 'en_curso')")
+    return sql, (*ACTIVE_JOB_STATUSES, ETAPA_ESPERANDO_TURNO, *live)
+
+
+def other_live_job_for_content(conn, job_id: int) -> dict | None:
+    """For «Reenviar a qBittorrent» and retries: the first other upload of the same content that is live or being
+    resent (see `_busy_predicate`), or None."""
+    sql, params = _busy_predicate("j")
+    return row_to_dict(conn.execute(
+        f"SELECT o.* FROM upload_jobs o JOIN upload_jobs j ON j.id = ? WHERE {sql} ORDER BY o.id LIMIT 1",
+        (job_id, *params),
+    ).fetchone())
+
+
+def resend_running_for_content(conn, job_id: int) -> dict | None:
+    """A resend to qBittorrent in progress of this upload or another of the same content (library item or, without
+    one, prepared file), or None."""
+    return row_to_dict(conn.execute(
+        "SELECT o.* FROM upload_jobs o JOIN upload_jobs j ON j.id = ? "
+        "WHERE o.reenvio_qbit_estado = 'en_curso' AND (o.id = j.id "
+        "OR (j.library_item_id IS NOT NULL AND o.library_item_id = j.library_item_id) "
+        "OR (j.prepared_path IS NOT NULL AND o.prepared_path = j.prepared_path)) ORDER BY o.id LIMIT 1",
+        (job_id,),
+    ).fetchone())
+
+
+def content_busy_sql(outer: str = "upload_jobs") -> tuple[str, tuple]:
+    """`NOT EXISTS` guard for an UPDATE that claims row `outer` for a resend: checking and claiming in one statement,
+    so two resends (or a resend and a new upload) of the same content can't both pass the check."""
+    sql, params = _busy_predicate(outer)
+    return f"NOT EXISTS (SELECT 1 FROM upload_jobs o WHERE {sql})", params
 
 
 def _esperar_a_la_anterior(job_id: int) -> bool:
@@ -675,6 +725,12 @@ def reconcile_interrupted_jobs(conn=None) -> int:
                 logger.warning("No se pudo registrar el log del job %s", row["id"], exc_info=True)
         if rows:
             logger.info("Reconciliados %d job(s) interrumpidos al arrancar", len(rows))
+        # A direct start that was waiting for its slot ('ready' at the queued stage) has no thread after a restart:
+        # back to plain 'ready', or it would keep blocking resends and retries of the same content.
+        from .upload_execution.comun import ETAPA_ESPERANDO_TURNO
+        conn.execute("UPDATE upload_jobs SET stage = 'preflight', updated_at = ? WHERE status = 'ready' AND stage = ?",
+                     (_now_iso(), ETAPA_ESPERANDO_TURNO))
+        conn.commit()
         # Un reenvío a qBittorrent que murió con el proceso: falla el reenvío, la subida sigue como estaba.
         reenvios = conn.execute("SELECT id FROM upload_jobs WHERE reenvio_qbit_estado = 'en_curso'").fetchall()
         conn.execute("UPDATE upload_jobs SET reenvio_qbit_estado = 'fallido', reenvio_qbit_at = ? "
@@ -2014,7 +2070,7 @@ PASOS: tuple[Paso, ...] = (
 
 def _run_queued_job(job_id: int) -> None:
     from .upload_execution import (
-        append_upload_log, mark_phase_started, mark_phase_done, _upload_concurrency_gate,
+        append_upload_log, mark_phase_started, mark_phase_done, _upload_concurrency_gate, _esta_cancelado,
     )
 
     # Full serialization of "Subidas en paralelo": a queued job takes its
@@ -2037,7 +2093,8 @@ def _run_queued_job(job_id: int) -> None:
         logger.exception("Job %s: excepción esperando a la subida anterior", job_id)
         _fail(job_id, i18n.t("Error inesperado: {error}", error=texto_de_error(exc)))
         return
-    if not _upload_concurrency_gate.acquire(job_id):
+    # `cancelada`: a cancel from the CLI only writes the row; its process can't withdraw the job from this gate.
+    if not _upload_concurrency_gate.acquire(job_id, cancelada=lambda: _esta_cancelado(job_id)):
         return  # cancelada mientras esperaba turno: no ocupa plaza
 
     conn = connect()

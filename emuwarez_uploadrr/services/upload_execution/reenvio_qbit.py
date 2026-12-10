@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import threading
+import time
 
 from ...i18n import t
 from .. import seeding_qbit
@@ -34,6 +35,9 @@ from ...integrations.base import texto_de_error
 EN_CURSO, OK, FALLIDO = "en_curso", "ok", "fallido"
 # Uploadrr espera hasta 30 min a que qBittorrent compruebe los ficheros (un pack grande en disco lento): algo más.
 _TIMEOUT = 35 * 60
+# Writing the final state: attempts and base pause (seconds) when the DB is busy.
+_STATE_WRITE_ATTEMPTS = 5
+_STATE_WRITE_PAUSE = 2.0
 
 
 def _motivo_para_no_reenviar(job: dict | None) -> tuple[str, str] | None:
@@ -53,6 +57,18 @@ def _motivo_para_no_reenviar(job: dict | None) -> tuple[str, str] | None:
     return None
 
 
+def _other_live_job_reason(conn, job_id: int) -> tuple[str, str] | None:
+    """Another live (or resending) upload of the same content uses the same file and Uploadrr `tmp/<name>`: a resend
+    at the same time would run over it, like two uploads would (see upload_queue._anterior_en_curso)."""
+    from ..upload_queue import other_live_job_for_content
+    other = other_live_job_for_content(conn, job_id)
+    if other is None:
+        return None
+    return "otra_en_marcha", t("La subida #{job_id} ({tracker}) del mismo contenido está en marcha y usa el mismo "
+                               "fichero; reenvía cuando termine.", job_id=other["id"],
+                               tracker=tracker_del_trabajo(other).nombre)
+
+
 def puede_reenviar_qbit(job: dict) -> bool:
     return _motivo_para_no_reenviar(job) is None
 
@@ -60,13 +76,19 @@ def puede_reenviar_qbit(job: dict) -> bool:
 def _escribir_estado(job_id: int, estado: str, *, solo_si_libre: bool = False, conn=None) -> bool:
     """El único sitio que escribe `reenvio_qbit_estado` (salvo el arranque, ver reconcile_interrupted_jobs).
     `solo_si_libre` lo toma solo si la subida sigue terminada y no hay otro reenvío en curso."""
-    condicion = " AND status IN ('completed', 'failed', 'cancelled') AND reenvio_qbit_estado IS NOT 'en_curso'" if solo_si_libre else ""
+    condicion, extra = "", ()
+    if solo_si_libre:
+        # Check and claim in one statement (see upload_queue.content_busy_sql).
+        from ..upload_queue import content_busy_sql
+        libre, extra = content_busy_sql()
+        condicion = (" AND status IN ('completed', 'failed', 'cancelled') AND reenvio_qbit_estado IS NOT 'en_curso'"
+                     f" AND {libre}")
     propia = conn is None
     conn = conn or _get_db_conn()
     try:
         cur = conn.execute(
             f"UPDATE upload_jobs SET reenvio_qbit_estado = ?, reenvio_qbit_at = ? WHERE id = ?{condicion}",
-            (estado, _now(), job_id),
+            (estado, _now(), job_id, *extra),
         )
         conn.commit()
     finally:
@@ -87,19 +109,34 @@ def reenviar_a_qbittorrent(job_id: int, *, conn=None, wait: bool = False) -> dic
         motivo = _motivo_para_no_reenviar(job)
         if motivo is None and get_runtime_settings(conn)["runtime_type"] != RUNTIME_EMU:
             motivo = "unsupported_runtime", t("Reenviar a qBittorrent necesita runtime_type={runtime}.", runtime=RUNTIME_EMU)
+        if motivo is None:
+            motivo = _other_live_job_reason(conn, job_id)
         if motivo is not None:
             return {"ok": False, "error": motivo[0], "message": motivo[1]}
         torrent_id = str(job["result_torrent_id"])
         cmd = build_uploadrr_execution_command(job, conn=conn, solo_cliente=torrent_id)
         secrets = _collect_secrets(conn)
         if not _escribir_estado(job_id, EN_CURSO, solo_si_libre=True, conn=conn):
-            return {"ok": False, "error": "en_curso", "message": t("Ya se está reenviando a qBittorrent.")}
+            # Lost a race: another resend of this upload, or another upload of the same content, got there first.
+            lost = _other_live_job_reason(conn, job_id) or ("en_curso", t("Ya se está reenviando a qBittorrent."))
+            return {"ok": False, "error": lost[0], "message": lost[1]}
     finally:
         if propia:
             conn.close()
     hilo = threading.Thread(target=_reenviar, args=(job_id, torrent_id, cmd, secrets, tracker_del_trabajo(job)),
                             daemon=True)
-    hilo.start()
+    try:
+        hilo.start()
+    except RuntimeError as exc:
+        # Without a thread nobody would clear 'en_curso': the upload couldn't be deleted or restored until a restart.
+        logger.error("Reenvío %s: no se pudo arrancar el hilo: %s", job_id, exc)
+        mensaje = t("No se pudo arrancar el reenvío: el sistema no admite más hilos. Inténtalo de nuevo.")
+        try:
+            append_upload_log(job_id, "error", mensaje, stream="system")
+        except Exception:
+            logger.warning("Reenvío %s: no se pudo registrar el fallo al arrancar", job_id, exc_info=True)
+        _write_final_state(job_id, FALLIDO)
+        return {"ok": False, "error": "sin_hilo", "message": mensaje}
     logger.info("Reenvío a qBittorrent (job %s, torrent %s)", job_id, torrent_id)
     if wait:
         hilo.join()
@@ -170,7 +207,8 @@ def _lanzar(job_id: int, torrent_id: str, cmd: dict, secrets: list[str], destino
         borrar_config_de_la_subida(cmd.get("config"))
         delete_file(eventos_ruta)
     if sin_tiempo:
-        return FALLIDO, t("Reenvío a qBittorrent fallido: no terminó en {seconds} s.", seconds=_TIMEOUT)
+        return FALLIDO, t("Reenvío a qBittorrent fallido: no terminó en {seconds} s. El torrent puede haberse quedado "
+                          "parado en qBittorrent.", seconds=_TIMEOUT)
     if estado is not None and estado.start is not None:
         r = estado.result
         if r is not None and r["ok"] and codigo == 0:
@@ -199,8 +237,28 @@ def _reenviar(job_id: int, torrent_id: str, cmd: dict, secrets: list[str], desti
         append_upload_log(job_id, "info" if resultado == OK else "error", final, stream="system")
         if resultado == OK:
             mark_phase_done(job_id, "qbittorrent_add")
-        _escribir_estado(job_id, resultado)
-        if resultado == OK:
-            seeding_qbit.olvidar_cache()
     except Exception:
         logger.exception("Reenvío %s: no se pudo guardar el resultado (%s)", job_id, resultado)
+    _write_final_state(job_id, resultado)
+    if resultado == OK:
+        try:
+            seeding_qbit.olvidar_cache()
+        except Exception:
+            logger.exception("Reenvío %s: no se pudo olvidar la caché de qBittorrent", job_id)
+
+
+def _write_final_state(job_id: int, resultado: str) -> None:
+    """Writes the resend's final state, retried when the DB is busy: a row left 'en_curso' blocks deleting it and makes
+    new uploads of the same content wait for it until the next restart."""
+    for intento in range(1, _STATE_WRITE_ATTEMPTS + 1):
+        try:
+            _escribir_estado(job_id, resultado)
+            return
+        except Exception:
+            if intento == _STATE_WRITE_ATTEMPTS:
+                logger.error("Reenvío %s: no se pudo guardar el estado (%s) tras %d intentos; queda en curso hasta "
+                             "reiniciar", job_id, resultado, intento, exc_info=True)
+                return
+            logger.warning("Reenvío %s: no se pudo guardar el estado (%s), intento %d", job_id, resultado, intento,
+                           exc_info=True)
+            time.sleep(_STATE_WRITE_PAUSE * intento)

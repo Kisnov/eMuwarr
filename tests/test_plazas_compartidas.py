@@ -192,6 +192,67 @@ def test_un_fallo_a_medio_recorrido_no_deja_la_plaza_libre_bloqueada(monkeypatch
     siguiente.soltar()
 
 
+def test_with_the_mutex_held_elsewhere_no_slot_is_taken(monkeypatch):
+    """Another process is counting: no slot is taken blindly, and the wait is bounded."""
+    import fcntl
+
+    from emuwarez_uploadrr.database import db_path
+    monkeypatch.setattr(plazas_compartidas, "_ESPERA_MUTEX", 0.05)
+    folder = db_path().parent / "plazas"
+    folder.mkdir(parents=True, exist_ok=True)
+    other = os.open(folder / "mutex", os.O_RDWR | os.O_CREAT)
+    try:
+        fcntl.flock(other, fcntl.LOCK_EX)  # another open file description: clashes like another process
+        assert plazas_compartidas.tomar(1) == (None, 0)
+        assert plazas_compartidas.tomar(0) == (None, 0)
+    finally:
+        os.close(other)
+    plaza, _ = plazas_compartidas.tomar(1)
+    assert plaza is not None and plaza.compartida
+    plaza.soltar()
+
+
+def test_unlimited_with_every_slot_taken_lets_it_through_without_a_file(monkeypatch, caplog):
+    monkeypatch.setattr(plazas_compartidas, "MAX_PLAZAS", 2)
+    two = [plazas_compartidas.tomar(0)[0] for _ in range(2)]
+    assert all(p.compartida for p in two)
+    third, seen = plazas_compartidas.tomar(0)
+    assert third is not None and not third.compartida and seen == 2
+    assert "Todas las plazas compartidas están ocupadas" in caplog.text
+    # With a limit it does not get through.
+    assert plazas_compartidas.tomar(3) == (None, 2)
+    for p in two:
+        p.soltar()
+
+
+def test_withdrawn_right_after_taking_a_slot_releases_it():
+    """Cancel in «En cola» while it walks the slot files: it neither gets in nor keeps the slot."""
+    puerta = _UploadConcurrencyGate()
+    tomar = plazas_compartidas.tomar
+
+    def tomar_y_retirar(limite):
+        resultado = tomar(limite)
+        puerta.retirar(7)
+        return resultado
+
+    with patch.object(concurrencia, "get_upload_max_concurrent", return_value=1), \
+            patch.object(plazas_compartidas, "tomar", tomar_y_retirar):
+        assert puerta.acquire(7) is False
+    assert puerta._active == 0 and not puerta._plazas and 7 not in puerta._waiting and 7 not in puerta._retirados
+    plaza, vistas = plazas_compartidas.tomar(1)
+    assert plaza is not None and vistas == 0
+    plaza.soltar()
+
+
+def test_retirar_si_espera_only_withdraws_a_waiting_job():
+    puerta = _UploadConcurrencyGate()
+    puerta.retirar_si_espera(5)  # not at the gate yet: nothing is left recorded
+    assert 5 not in puerta._retirados
+    with patch.object(concurrencia, "get_upload_max_concurrent", return_value=1):
+        assert puerta.acquire(5) is True
+    puerta.release()
+
+
 def test_sin_fcntl_no_hay_cerrojo(monkeypatch):
     monkeypatch.setattr(plazas_compartidas, "fcntl", None)
     plaza, _ = plazas_compartidas.tomar(1)
