@@ -67,11 +67,14 @@ def test_a_disc_folder_is_named_from_its_main_playlist(disc):
 
 @needs_tools
 @pytest.mark.skipif(not shutil.which("genisoimage"), reason="needs genisoimage for a UDF image")
-def test_an_iso_is_named_from_a_sample_of_its_main_title(disc, tmp_path):
+def test_an_iso_is_named_from_a_sample_of_its_main_title(disc, tmp_path, monkeypatch):
     iso = tmp_path / "Dune.2021.iso"
     subprocess.run(["genisoimage", "-quiet", "-udf", "-o", str(iso), str(disc.parents[2])], check=True)
+    samples = tmp_path / "tmp"
+    samples.mkdir()
+    monkeypatch.setattr(disc_info.tempfile, "tempdir", str(samples))
     _check_report(str(iso))
-    assert not list(Path(disc_info.tempfile.gettempdir()).glob("emuwarr-disco-*"))  # the sample is gone
+    assert not list(samples.iterdir())  # the sample is gone
 
 
 def test_a_disc_libbluray_cant_open_gives_nothing(monkeypatch, tmp_path):
@@ -214,3 +217,15 @@ def test_a_disc_without_a_usable_title_has_none():
     assert bluray_title.main_title(_NoTitles(main=-1), None) is None
     assert bluray_title.main_title(_NoTitles(info=None), None) is None
     assert bluray_title.write_sample(_NoTitles(), None, 800, "unused", 1) == 0
+
+
+def test_a_report_without_the_disc_s_title_is_not_kept(monkeypatch, tmp_path):
+    iso = tmp_path / "Dune.2021.iso"
+    iso.write_bytes(b"\0" * 4096)
+    calls = []
+    monkeypatch.setattr(media_info_service, "mediainfo_available", lambda: True)
+    monkeypatch.setattr(disc_info, "mediainfo", lambda p: calls.append(p))
+    monkeypatch.setattr(media_probe, "run_mediainfo_json", lambda p: {"media": {"track": [{"@type": "General"}]}})
+    media_info_service.build_mediainfo_report(str(iso))
+    media_info_service.build_mediainfo_report(str(iso))
+    assert len(calls) == 2  # the second read asks libbluray again

@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Optional
 
 from . import media_probe
-from .full_disc import BDMV, VIDEO_TS, bdmv_root, dvd_root, is_disc_image
+from .full_disc import BDMV, VIDEO_TS, bdmv_root, dvd_root, is_disc_image, is_dvd_vob
 
 logger = logging.getLogger(__name__)
 
@@ -138,8 +138,8 @@ def main_title_set(folder: Path) -> Optional[str]:
     """The title set («01») of a VIDEO_TS whose title VOBs (VTS_xx_1.VOB on) weigh most: the film, not the extras."""
     sizes: dict[str, int] = {}
     for vob in folder.iterdir():
-        name = vob.name.upper()
-        if name.startswith("VTS_") and name.endswith(".VOB") and not name.endswith("_0.VOB"):
+        name = vob.name
+        if name.startswith("VTS_") and is_dvd_vob(name) and not name.endswith("_0.VOB"):
             sizes[name[4:6]] = sizes.get(name[4:6], 0) + vob.stat().st_size
     return max(sizes, key=lambda s: (sizes[s], -int(s) if s.isdigit() else 0)) if sizes else None
 

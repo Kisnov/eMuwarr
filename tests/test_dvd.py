@@ -52,7 +52,9 @@ def _empty_cache():
 
 @pytest.mark.parametrize("path, root", [
     ("/m/Amelie (2001)/VIDEO_TS/VTS_01_1.VOB", "/m/Amelie (2001)"),
-    ("/m/Amelie (2001)/VIDEO_TS/vts_01_1.vob", "/m/Amelie (2001)"),
+    # Uploadrr finds a DVD's VOBs and IFOs by their names in capitals, as on every DVD: a lower-case copy isn't one.
+    ("/m/Amelie (2001)/VIDEO_TS/vts_01_1.vob", None),
+    ("/m/Amelie (2001)/VIDEO_TS/VTS_01_1.vob", None),
     ("/m/Amelie (2001)/video_ts/VTS_01_1.VOB", None),  # the folder's name is exact on every DVD
     ("/m/Amelie (2001)/VIDEO_TS/VTS_01_0.IFO", None),
     ("/m/Amelie (2001)/VTS_01_1.VOB", None),
@@ -162,6 +164,34 @@ def test_a_dvd_image_is_told_from_a_blu_ray_one(tmp_path):
     from emuwarez_uploadrr.services.uploadrr_contract import motivo_formato_no_subible
     assert motivo_formato_no_subible(str(dvd)).startswith("Es un DVD en ISO")
     assert motivo_formato_no_subible(str(blu_ray)) is None
+
+
+def test_a_cut_iso_directory_is_not_taken_for_a_dvd(tmp_path):
+    image = tmp_path / "Cut.iso"
+    _iso9660(image, ["VIDEO_TS"])
+    data = bytearray(image.read_bytes())
+    root = 18 * 2048
+    data[root + 34 + 34:] = b"\x40"  # a third record that says 64 bytes, with the directory over after one
+    image.write_bytes(bytes(data))
+    assert full_disc.is_dvd_image(str(image)) is False
+
+
+def test_lower_case_vobs_are_not_a_disc(tmp_path):
+    folder = tmp_path / "Amelie" / "VIDEO_TS"
+    folder.mkdir(parents=True)
+    (folder / "vts_01_1.vob").write_bytes(b"v" * 100)
+    assert full_disc.main_stream(str(tmp_path / "Amelie")) is None
+
+
+@pytest.mark.parametrize("inner", ["VIDEO_TS", "AUDIO_TS"])
+def test_a_manual_folder_set_to_the_disc_s_own_folder(tmp_path, monkeypatch, inner):
+    from emuwarez_uploadrr.services.library import carpeta
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
+    vob = _dvd(tmp_path / "Amelie")
+    found = carpeta._videos(str(tmp_path / "Amelie" / inner))
+    # VIDEO_TS is the one disc; any other folder is walked as always (AUDIO_TS holds nothing).
+    assert found == ([str(vob)] if inner == "VIDEO_TS" else [])
+    assert carpeta._videos(str(tmp_path)) == [str(vob)]
 
 
 def test_a_dvd_uploads_alone_but_never_in_a_pack():

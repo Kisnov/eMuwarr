@@ -284,7 +284,11 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
         cache_key = None
 
     try:
-        info = _mediainfo_json(p)
+        # A disc whose main title couldn't be read (libbluray, a share that dropped) falls back to the file's own
+        # MediaInfo, without the playlist's languages: that report isn't kept, so the next read tries the title again.
+        disc = disc_info.mediainfo(str(p)) if is_full_disc(str(p)) else None
+        _sin_titulo = disc is None and is_full_disc(str(p))
+        info = disc or media_probe.run_mediainfo_json(p)
     except Exception as exc:  # noqa: BLE001
         # Puede ser pasajero (un tiempo de espera agotado): lo calculado sin este informe no se guarda.
         transient_failures.record()
@@ -511,6 +515,6 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     if _incompleto:
         transient_failures.record()
     # Not stored if the language changed while it was being built: it could mix two languages.
-    if cache_key is not None and not _incompleto and language() == _idioma:
+    if cache_key is not None and not _incompleto and not _sin_titulo and language() == _idioma:
         _guardar_informe(_clave, cache_key, report)
     return report

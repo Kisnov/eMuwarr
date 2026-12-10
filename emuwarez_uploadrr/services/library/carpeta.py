@@ -54,6 +54,14 @@ def _no_se_puede_leer(exc: OSError) -> None:
 def _videos(raiz: str) -> list[str]:
     from ..upload_folder import UPLOADS_ROOT
     subidas = os.path.realpath(UPLOADS_ROOT)
+    # A manual folder set to a disc's own BDMV or VIDEO_TS is that one disc, not its streams one by one.
+    if os.path.basename(os.path.normpath(raiz)) in (BDMV, VIDEO_TS):
+        try:
+            stream = main_stream(os.path.dirname(os.path.normpath(raiz)))
+        except OSError as exc:
+            _no_se_puede_leer(exc)
+        if stream:
+            return [stream]
     encontrados = []
     for carpeta, subcarpetas, ficheros in os.walk(raiz, onerror=_no_se_puede_leer):
         # La carpeta de subidas no: sus enlaces son copias de lo que ya está en la biblioteca.

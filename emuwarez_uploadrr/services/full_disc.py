@@ -26,7 +26,7 @@ DISC_FOLDERS = (BDMV, "CERTIFICATE", VIDEO_TS, "AUDIO_TS")
 DISC_IMAGE = ".iso"
 STREAM = "STREAM"
 STREAM_EXTENSION = ".m2ts"
-VOB_EXTENSION = ".vob"
+VOB_EXTENSION = ".VOB"
 FULL_BLURAY = "Full BluRay"
 FULL_DVD = "FDVD"
 
@@ -44,13 +44,19 @@ def bdmv_root(path: Optional[str]) -> Optional[str]:
     return os.sep.join(parts[:-3]) or os.sep
 
 
+def is_dvd_vob(name: str) -> bool:
+    """A DVD's VOB by its name, all in capitals as on every DVD: Uploadrr looks for `VTS_*.VOB` and its IFO by those
+    exact names, so a lower-case copy would fail there."""
+    return name.endswith(VOB_EXTENSION) and name == name.upper()
+
+
 def dvd_root(path: Optional[str]) -> Optional[str]:
-    """The disc root of a `.VOB` right inside a `VIDEO_TS` folder (that exact name, as on every DVD), or None.
+    """The disc root of a `.VOB` right inside a `VIDEO_TS` folder (those exact names, as on every DVD), or None.
     «/m/Film/VIDEO_TS/VTS_01_1.VOB» → «/m/Film»."""
     if not path:
         return None
     parts = os.path.normpath(path).split(os.sep)
-    if len(parts) < 3 or parts[-2] != VIDEO_TS or not parts[-1].lower().endswith(VOB_EXTENSION):
+    if len(parts) < 3 or parts[-2] != VIDEO_TS or not is_dvd_vob(parts[-1]):
         return None
     return os.sep.join(parts[:-2]) or os.sep
 
@@ -101,6 +107,8 @@ def is_dvd_image(path: Optional[str]) -> bool:
         if length == 0:  # records don't cross sectors: the rest of this one is padding
             position = (position // ISO_SECTOR + 1) * ISO_SECTOR
             continue
+        if length < 34 or position + length > len(directory):  # a cut or damaged record: not a DVD we can read
+            return False
         name_length = directory[position + 32]
         name = directory[position + 33:position + 33 + name_length].split(b";")[0]
         if name.upper() == VIDEO_TS.encode():
@@ -165,9 +173,9 @@ def main_stream(root: str) -> Optional[str]:
     for folder, extension in ((os.path.join(root, BDMV, STREAM), STREAM_EXTENSION),
                               (os.path.join(root, VIDEO_TS), VOB_EXTENSION)):
         for entry in _entries(folder):
+            name_fits = is_dvd_vob(entry.name) if extension == VOB_EXTENSION else entry.name.lower().endswith(extension)
             # is_file and stat follow a symlink, as Radarr's import would.
-            if (entry.name.lower().endswith(extension) and entry.name.upper() != "VIDEO_TS.VOB"
-                    and entry.is_file()):
+            if name_fits and entry.name != "VIDEO_TS.VOB" and entry.is_file():
                 streams.append((entry.stat().st_size, entry.path))
         if streams:
             break
