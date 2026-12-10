@@ -311,12 +311,17 @@ def _estado_de_subida(conn: sqlite3.Connection, req: dict, rows: list[int]) -> O
     # An unlinked upload counts only for the file it uploaded: one Radarr/Sonarr has since replaced on that row (an
     # upgrade from 720p to the 2160p asked for) is not what the request asks for, even if the row now is. Without the
     # fingerprints of what it uploaded (before they were recorded) that can't be told, so it doesn't count either: the
-    # request then closes when the tracker shows it filled.
+    # request then closes when the tracker shows it filled. A live job that hasn't prepared yet (queued, waiting for its
+    # slot) has none either, but it is about to upload the row's current file, so it counts as uploading.
+    def _live(j: sqlite3.Row) -> bool:
+        return j["status"] in ACTIVE_JOB_STATUSES or (j["status"] == "ready" and j["stage"] == "queued")
+
     jobs = [j for j in jobs if j["request_item_id"] == req["id"]
-            or (j["huellas_preparacion_json"] and not original_cambiado(conn, dict(j)))]
+            or (j["huellas_preparacion_json"] and not original_cambiado(conn, dict(j)))
+            or (not j["huellas_preparacion_json"] and _live(j))]
     if any(j["status"] == "completed" or j["torrent_subido"] for j in jobs):
         return "uploaded"
-    if any(j["status"] in ACTIVE_JOB_STATUSES or (j["status"] == "ready" and j["stage"] == "queued") for j in jobs):
+    if any(_live(j) for j in jobs):
         return "uploading"
     return None
 
@@ -513,7 +518,7 @@ def build_request_candidates(
         scored["fuera_de_alcance"] = fuera_de_alcance
         # Whether the row asked for is complete, apart from the status that won (an incomplete season of a banned group
         # reads «excluded_group», not «partially_available»).
-        scored["incompleta"] = pedida["local_status"] == LocalStatus.PARTIAL.value
+        scored["incomplete"] = pedida["local_status"] == LocalStatus.PARTIAL.value
         scored["library_item_id"] = lib["id"]
         scored["match_confidence"] = m["confidence"]
         # Cuántas de las dos cosas que se piden (resolución y fuente) cumple esta copia.
@@ -541,7 +546,7 @@ def evaluate_request_readiness(
     # in the library) a season request.
     upload_state = _estado_de_subida(conn, req, sorted({
         c["destino"] for c in candidates
-        if c["cumple"] == 2 and not c["fuera_de_alcance"] and not c["incompleta"]}))
+        if c["cumple"] == 2 and not c["fuera_de_alcance"] and not c["incomplete"]}))
 
     now = _now_utc()
 

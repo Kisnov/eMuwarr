@@ -991,6 +991,8 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
       let resultados: PromiseSettledResult<LibraryItemResponse>[]
       for (;;) {
         peticiones = [...marcadas.values()]
+        // Only this attempt's reads count: a request found closed before may fail to load now.
+        yaNoSeleccionables.clear()
         resultados = await Promise.allSettled(peticiones.map(filaDe))
         if (salidas.current !== salidasAntes) return
         const ahora = seleccionVigente()

@@ -168,12 +168,12 @@ def test_emuwarez_keeps_its_castilian_rule(db_conn):
 # ---------------------------------------------------------------------------
 
 def _subida(conn, item_id, *, status="completed", tracker="emu", request_item_id=None, created_at="2026-12-01 10:00:00",
-            torrent_subido=0, huellas="{}"):
-    """`huellas`: the fingerprints of what it prepared (`{}`: rows without a file path, so nothing to compare)."""
+            torrent_subido=0, fingerprints="{}"):
+    """`fingerprints`: the fingerprints of what it prepared (`{}`: rows without a file path, so nothing to compare)."""
     cur = conn.execute(
         "INSERT INTO upload_jobs(library_item_id, title, path, status, tracker, request_item_id, created_at, "
         "torrent_subido, huellas_preparacion_json) VALUES (?, 'Amelie', '/data/a.mkv', ?, ?, ?, ?, ?, ?)",
-        (item_id, status, tracker, request_item_id, created_at, torrent_subido, huellas))
+        (item_id, status, tracker, request_item_id, created_at, torrent_subido, fingerprints))
     conn.commit()
     return cur.lastrowid
 
@@ -227,17 +227,17 @@ def test_an_upload_of_a_file_since_replaced_does_not_close_it(db_conn, tmp_path)
     import json
     import os
     from emuwarez_uploadrr.services.upload_queue import _huella_de
-    fichero = tmp_path / "a.mkv"
-    fichero.write_bytes(b"720p")
-    item = _pelicula(db_conn, resolution="2160p", path=str(fichero), prepared_path="/data/prepared/a.mkv")
+    media_file = tmp_path / "a.mkv"
+    media_file.write_bytes(b"720p")
+    item = _pelicula(db_conn, resolution="2160p", path=str(media_file), prepared_path="/data/prepared/a.mkv")
     req_id = _peticion_de_pelicula(db_conn, requested_resolution="2160p")
     job = _subida(db_conn, item)
     db_conn.execute("UPDATE upload_jobs SET huellas_preparacion_json = ? WHERE id = ?",
-                    (json.dumps({"a.mkv": _huella_de(str(fichero))}), job))
+                    (json.dumps({"a.mkv": _huella_de(str(media_file))}), job))
     db_conn.commit()
     assert evaluate_request_readiness(req_id, db_conn)["status"] == "uploaded"
-    fichero.write_bytes(b"2160p, a different file")
-    os.utime(fichero, ns=(1, 1))
+    media_file.write_bytes(b"2160p, a different file")
+    os.utime(media_file, ns=(1, 1))
     assert evaluate_request_readiness(req_id, db_conn)["status"] == "ready_to_upload"
 
 
@@ -246,10 +246,22 @@ def test_an_unlinked_upload_without_fingerprints_does_not_close_it(db_conn):
     upload (or the tracker) closes the request."""
     item = _pelicula(db_conn, prepared_path="/data/prepared/a.mkv")
     req_id = _peticion_de_pelicula(db_conn)
-    _subida(db_conn, item, huellas=None)
+    _subida(db_conn, item, fingerprints=None)
     assert evaluate_request_readiness(req_id, db_conn)["status"] == "ready_to_upload"
-    _subida(db_conn, item, huellas=None, request_item_id=req_id)
+    _subida(db_conn, item, fingerprints=None, request_item_id=req_id)
     assert evaluate_request_readiness(req_id, db_conn)["status"] == "uploaded"
+
+
+def test_a_queued_unlinked_upload_without_fingerprints_is_uploading(db_conn):
+    """Queued from the library, it hasn't prepared yet, so it has no fingerprints; it will upload the row's current
+    file. Once it finished, it closes the request only with them."""
+    item = _pelicula(db_conn, prepared_path="/data/prepared/a.mkv")
+    req_id = _peticion_de_pelicula(db_conn)
+    job = _subida(db_conn, item, status="queued", fingerprints=None)
+    assert evaluate_request_readiness(req_id, db_conn)["status"] == "uploading"
+    db_conn.execute("UPDATE upload_jobs SET status = 'completed' WHERE id = ?", (job,))
+    db_conn.commit()
+    assert evaluate_request_readiness(req_id, db_conn)["status"] == "ready_to_upload"
 
 
 def test_an_upload_of_an_incomplete_season_of_a_banned_group_does_not_close_it(db_conn):
