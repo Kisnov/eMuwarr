@@ -992,14 +992,29 @@ def start_emu_sync_background(force: bool = False, mode: str = "incremental") ->
     def _run() -> None:
         c = connect(db_path())
         torrents_emu = 0
+        # A failed sync shouldn't lock you out: the previous throttle timestamp(s) come back, once every tracker
+        # has been read. Not after a 429 from any of them: that tracker asked us to slow down.
+        restaurar = False
         try:
             sync_emu_catalog(c, force=True, mode=mode)  # throttle already recorded above
             torrents_emu = get_sync_progress()["torrents"]
         except Exception as exc:  # noqa: BLE001 — surface the error to the card
             _set_progress(error=texto_de_error(exc), phase=t("Error"))
-            # A failed sync shouldn't lock you out — restore the previous
-            # throttle timestamp(s). Not after a 429: the tracker asked us to slow down.
-            if getattr(exc, "status", None) != 429:
+            restaurar = getattr(exc, "status", None) != 429
+        try:
+            # Luego cada otro tracker con clave, de uno en uno: cada uno gasta su propio cupo de la API.
+            fallos: list[str] = []
+            for tracker in (t for t in TRACKERS.values() if t is not EMU and tiene_clave(c, t)):
+                try:
+                    sync_emu_catalog(c, force=True, mode=mode, tracker=tracker)
+                except Exception as exc:  # noqa: BLE001 — su fallo no deshace lo de eMuwarez
+                    if getattr(exc, "status", None) == 429:
+                        restaurar = False
+                    fallos.append(f"{tracker.nombre}: {texto_de_error(exc)}")
+                    _set_progress(error_otros="; ".join(fallos))
+        finally:
+            c.close()
+            if restaurar:
                 try:
                     cc = connect(db_path())
                     set_state(cc, SYNC_STATE_KEY, prev or "")
@@ -1009,17 +1024,6 @@ def start_emu_sync_background(force: bool = False, mode: str = "incremental") ->
                     cc.close()
                 except Exception:  # noqa: BLE001
                     pass
-        try:
-            # Luego cada otro tracker con clave, de uno en uno: cada uno gasta su propio cupo de la API.
-            fallos: list[str] = []
-            for tracker in (t for t in TRACKERS.values() if t is not EMU and tiene_clave(c, t)):
-                try:
-                    sync_emu_catalog(c, force=True, mode=mode, tracker=tracker)
-                except Exception as exc:  # noqa: BLE001 — su fallo no deshace lo de eMuwarez
-                    fallos.append(f"{tracker.nombre}: {texto_de_error(exc)}")
-                    _set_progress(error_otros="; ".join(fallos))
-        finally:
-            c.close()
             # El aviso del final cuenta los torrents de eMuwarez, no los del último tracker.
             _set_progress(active=False, done=True, torrents=torrents_emu)
             # Aquí termina la sincronización del catálogo, salga bien o mal.

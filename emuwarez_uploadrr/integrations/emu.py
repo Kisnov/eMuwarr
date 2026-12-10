@@ -162,7 +162,7 @@ def _respuesta_de_la_api(resultado: Any) -> bool:
     test's sender returns the raw response, which may be a 200 page that isn't the API."""
     contenido = getattr(resultado, "content", None)
     if contenido is None:
-        return True
+        return resultado != {}  # request_json turns an empty body into {}: the API never answers with nothing
     return cliente_unit3d.tipo_de_respuesta(getattr(resultado, "headers", None) or {}, contenido) == cliente_unit3d.JSON
 
 

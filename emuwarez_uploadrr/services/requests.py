@@ -352,6 +352,8 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
                 raise
             conn.rollback()
             error_emu, imported, removed = exc, 0, 0
+            if getattr(exc, "status", None) == 429:
+                limitado.append(EMU.id)
         removed += removed_sin_clave
         fallos: list[str] = []
         for tracker in otros:

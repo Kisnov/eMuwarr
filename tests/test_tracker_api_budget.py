@@ -91,6 +91,17 @@ def test_a_200_that_is_not_the_api_does_not_lift_a_rejection(monkeypatch):
     assert not emu.clave_rechazada(CLAVE)
 
 
+def test_an_empty_200_does_not_lift_a_rejection(monkeypatch):
+    emu._anotar_rechazo(CLAVE, "EMU", True)
+    monkeypatch.setattr(emu, "request_json", lambda method, url, **kw: {})  # what an empty body becomes
+    with pytest.raises(Exception):
+        emu.emu_get_user(CLAVE)
+    assert emu.clave_rechazada(CLAVE)
+    monkeypatch.setattr(emu, "request_json", lambda method, url, **kw: {"username": "yo"})
+    emu.emu_get_user(CLAVE)
+    assert not emu.clave_rechazada(CLAVE)
+
+
 def test_a_401_only_to_the_header_or_from_a_proxy_is_not_a_rejected_key(monkeypatch):
     def solo_cabecera(method, url, **kw):
         if "api_token" not in url:

@@ -299,3 +299,18 @@ def test_si_falla_emuwarez_y_otro_tracker_pidio_calma_no_se_devuelve_la_hora(db_
         reqs.sync_emu_requests(db_conn, force=True)
     # The error that ends it is eMuwarez's, but N.O.B.S asked to slow down: the next sync waits its hour.
     assert reqs.can_sync_requests(db_conn)[0] is False
+
+
+def test_un_429_de_emuwarez_conserva_la_hora_aunque_el_cruce_falle_despues(db_conn, trackers, monkeypatch):
+    set_setting(db_conn, "nobs.api_key", "clave-nobs")
+    trackers["EMU"] = IntegrationError("eMuwarez ha limitado las peticiones", status=429)
+    trackers["NOBS"] = ([_fila(1)], 1)
+
+    def cruce_roto(conn):
+        raise RuntimeError("el cruce falla")
+
+    monkeypatch.setattr(reqs, "_cruzar_todas", cruce_roto)
+    with pytest.raises(RuntimeError):
+        reqs.sync_emu_requests(db_conn, force=True)
+    # eMuwarez asked to slow down: the cross's own error doesn't give the hour back.
+    assert reqs.can_sync_requests(db_conn)[0] is False
