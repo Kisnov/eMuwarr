@@ -1492,6 +1492,49 @@ def original_cambiado(conn, job: dict) -> bool:
     return sorted(sorted((h or {}).items()) for h in actuales) != sorted(sorted(h.items()) for h in huellas.values())
 
 
+def _library_groups(conn, item_id: int) -> list[str]:
+    """The release groups of the files the library has now for `item_id` (a movie, or a season's episodes)."""
+    rows = conn.execute(
+        "SELECT DISTINCT release_group FROM library_items WHERE release_group IS NOT NULL AND release_group != '' "
+        "AND ((id = ? AND item_type != 'season') OR (parent_id = ? AND item_type = 'episode'))", (item_id, item_id))
+    return sorted({r[0].strip() for r in rows if r[0].strip()}, key=str.casefold)
+
+
+def copy_source_changed_reason(conn, source: dict) -> str | None:
+    """Why «Subir también a…» can't copy `source` (a completed upload) any more because the library replaced its
+    original since it was prepared (`original_cambiado`), or None. A copy only uploads that same seeding file, but the
+    checks and the name are read from the library: with another release there they would describe a different file.
+    Says which group the library has now and which one went up, when both are known and differ."""
+    if not original_cambiado(conn, source):
+        return None
+    try:
+        uploaded = (json.loads(source.get("nomenclature_snapshot_json") or "{}") or {}).get("release_tag")
+    except ValueError:
+        uploaded = None
+    uploaded = str(uploaded or "").strip()
+    now = _library_groups(conn, source["library_item_id"])
+    if uploaded and now and uploaded.casefold() not in {g.casefold() for g in now}:
+        return i18n.t("La biblioteca ya no tiene el release de la subida #{job_id}: ahora es de {now} y se subió el de "
+                      "{before}. «Subir también a…» solo sube ese mismo fichero; para subir el de ahora, créala como "
+                      "una subida nueva.", job_id=source["id"], now=", ".join(now), before=uploaded)
+    return i18n.t("La biblioteca tiene otro archivo desde la subida #{job_id}. «Subir también a…» solo sube ese mismo "
+                  "fichero; para subir el de ahora, créala como una subida nueva.", job_id=source["id"])
+
+
+def _copy_no_longer_valid(job_id: int) -> bool:
+    """Fails a «Subir también a…» job (`copia_de_job_id`) whose source's original changed in the library, before it
+    waits for a slot or checks anything (copy_source_changed_reason). True if it failed it."""
+    from ..database import db
+    from .upload_execution import get_upload_job
+    with db() as conn:
+        job = get_upload_job(job_id, conn=conn)
+        source = get_upload_job(job["copia_de_job_id"], conn=conn) if job and job.get("copia_de_job_id") else None
+        reason = copy_source_changed_reason(conn, source) if source and source.get("library_item_id") else None
+    if reason:
+        _fail(job_id, reason)
+    return bool(reason)
+
+
 def _motivo_no_reutilizable(job: dict, destino: str, ficheros: list, is_season: bool, conn) -> tuple[dict | None, str | None]:
     """(subida anterior, None) si la preparación de los ficheros que dejó la subida de la que
     este trabajo es reintento sigue valiendo; (None, motivo) si no.
@@ -2088,7 +2131,8 @@ def _run_queued_job(job_id: int) -> None:
     # deadlock the queue.
     # Antes que la plaza: la del mismo contenido a otro tracker va primero, y esperarla no ocupa plaza.
     try:
-        if not _esperar_a_la_anterior(job_id):
+        # Checked again after the wait: the library can replace the original while an earlier job runs.
+        if _copy_no_longer_valid(job_id) or not _esperar_a_la_anterior(job_id) or _copy_no_longer_valid(job_id):
             return  # cancelada mientras esperaba
     except Exception as exc:
         # Fuera del try de abajo: sin esto la fila se quedaba en 'queued' sin hilo y las siguientes del mismo

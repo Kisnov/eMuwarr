@@ -324,3 +324,32 @@ def test_integer_in_an_inline_map_is_read_as_text_and_breaks_nothing(conn, tmp_p
     for texto in (upload_log(conn, jid), upload_log(conn, jid, hide=True),
                   diagnostics(conn, job_id=jid), diagnostics(conn, job_id=jid, hide=False)):
         assert "12345678" not in texto
+
+
+def test_group_the_library_has_now_is_redacted_too(conn):
+    """A copy whose original was replaced names the library's new group in its error (copy_source_changed_reason)."""
+    conn.execute("INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status, "
+                 "release_group, updated_at) VALUES ('movie', 'X', 'Disponible', 'Sin petición', 'N/A', 'OTROGRUPO', "
+                 "CURRENT_TIMESTAMP)")
+    iid = conn.execute("SELECT MAX(id) FROM library_items").fetchone()[0]
+    jid = _subida(conn)
+    source = conn.execute("INSERT INTO upload_jobs (title, path, status, stage, nomenclature_snapshot_json, created_at, "
+                          "updated_at) VALUES ('X', '', 'completed', 'completed', '{\"release_tag\": \"VIEJOGRUPO\"}', "
+                          "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)").lastrowid
+    conn.execute("UPDATE upload_jobs SET library_item_id = ?, copia_de_job_id = ?, error_message = ? WHERE id = ?",
+                 (iid, source, "ahora es de OTROGRUPO y se subió el de VIEJOGRUPO", jid))
+    conn.commit()
+    texto = upload_log(conn, jid, hide=True)
+    assert "OTROGRUPO" not in texto and "VIEJOGRUPO" not in texto and "ahora es de <grupo>" in texto
+
+
+def test_a_group_that_contains_another_is_hidden_whole(conn):
+    set_setting(conn, "upload_tags", '["TEAM"]')
+    conn.commit()
+    jid = _subida(conn)
+    append_upload_log(jid, "info", "ahora es de TEAM-X", conn=conn)
+    conn.execute("UPDATE upload_jobs SET nomenclature_snapshot_json = '{\"release_tag\": \"TEAM-X\"}' WHERE id = ?",
+                 (jid,))
+    conn.commit()
+    texto = upload_log(conn, jid, hide=True)
+    assert "-X" not in texto.split("ahora es de")[-1]

@@ -619,3 +619,101 @@ def test_api_offers_trackers_in_detail_and_list(client, auth_headers, db_conn, t
     sin_catalogo = ["Sin catálogo local de Milnueve: no se ha mirado si ya lo tiene."]
     assert datos["avisos"] == sin_catalogo
     assert client.get(f"/api/uploads/{emu}", headers=auth_headers).json()["subir_tambien_avisos"] == sin_catalogo
+
+
+# ---------------------------------------------------------------------------
+# The library replaced the original since it went up: said before enqueuing, not at naming
+# ---------------------------------------------------------------------------
+
+def _replaced_original(conn, tmp_path, now_group="GRUPOB", uploaded_group="GRUPOA"):
+    """A completed eMuwarez upload whose library original was replaced afterwards by another group's release."""
+    original = tmp_path / "orig-Peli.mkv"
+    original.write_bytes(b"old")
+    iid, emu, ruta = _emu_completada(
+        conn, tmp_path, nomenclature_snapshot_json=json.dumps({"release_tag": uploaded_group}),
+        huellas_preparacion_json=json.dumps({"Peli.mkv": uq._huella_de(str(original))}))
+    replacement = tmp_path / "nuevo.mkv"
+    replacement.write_bytes(b"another release")
+    os.replace(replacement, original)  # what Radarr/Sonarr do on an upgrade: another file, same path
+    conn.execute("UPDATE library_items SET release_group = ? WHERE id = ?", (now_group, iid))
+    conn.commit()
+    return iid, emu, ruta
+
+
+def test_replaced_original_is_not_enqueued_and_names_both_groups(db_conn, monkeypatch, tmp_path, sin_hilos):
+    _clave(db_conn, "nobs")
+    _iid, emu, ruta = _replaced_original(db_conn, tmp_path)
+    _qbit(monkeypatch, db_conn, [_entero(ruta)])
+    asked = []
+    monkeypatch.setattr(seeding_qbit, "completo_en_qbit", lambda _c, rutas: asked.append(rutas) or {})
+
+    r = st.also_upload(db_conn, [emu], ["nobs"])
+
+    (res,) = r["resultados"]
+    assert asked == []  # blocked without asking qBittorrent
+    assert r["encolados"] == 0 and res["status"] == "blocked"
+    assert "ahora es de GRUPOB y se subió el de GRUPOA" in res["motivo"]
+    assert db_conn.execute("SELECT COUNT(*) FROM upload_jobs").fetchone()[0] == 1
+
+
+def test_replaced_original_is_explained_in_the_detail_and_left_out_of_the_list(db_conn, tmp_path):
+    _clave(db_conn, "nobs")
+    _iid, emu, _ruta = _replaced_original(db_conn, tmp_path)
+
+    offered, notices = st.offered(db_conn, _fila(db_conn, emu))
+
+    assert offered == [] and len(notices) == 1 and f"subida #{emu}" in notices[0]
+    assert st.candidates(db_conn) == []
+
+
+def test_replaced_original_without_known_groups_says_it_generically(db_conn, tmp_path):
+    _iid, emu, _ruta = _replaced_original(db_conn, tmp_path, now_group=None)
+    reason = uq.copy_source_changed_reason(db_conn, _fila(db_conn, emu))
+    assert reason.startswith(f"La biblioteca tiene otro archivo desde la subida #{emu}.")
+
+
+def test_same_group_reencoded_is_said_generically(db_conn, tmp_path):
+    _iid, emu, _ruta = _replaced_original(db_conn, tmp_path, now_group="grupoa")
+    assert "ahora es de" not in uq.copy_source_changed_reason(db_conn, _fila(db_conn, emu))
+
+
+def test_unchanged_original_is_still_offered(db_conn, tmp_path):
+    original = tmp_path / "orig-Peli.mkv"
+    original.write_bytes(b"old")
+    _iid, emu, _ruta = _emu_completada(db_conn, tmp_path,
+                                       huellas_preparacion_json=json.dumps({"Peli.mkv": uq._huella_de(str(original))}))
+    _clave(db_conn, "nobs")
+    assert [t.id for t in st.offered(db_conn, _fila(db_conn, emu))[0]] == ["nobs"]
+
+
+def test_queued_copy_whose_original_changed_fails_before_waiting_or_checking(db_conn, pipeline, monkeypatch):
+    """Enqueued before the library changed (or a retry): it fails at once, not after the slot and the integrity check."""
+    iid, emu = _subida_a_emu_hecha(db_conn, pipeline, nomenclature_snapshot_json=json.dumps({"release_tag": "GRUPOA"}))
+    nobs = _trabajo(db_conn, iid, tracker="nobs", copia_de_job_id=emu)
+    replacement = pipeline.origen.parent / "nuevo.mkv"
+    replacement.write_bytes(b"y" * 100)
+    os.replace(replacement, pipeline.origen)
+    db_conn.execute("UPDATE library_items SET release_group = 'GRUPOB' WHERE id = ?", (iid,))
+    db_conn.commit()
+
+    monkeypatch.setattr(uq, "_esperar_a_la_anterior", lambda _j: pytest.fail("it waited"))
+
+    uq._run_queued_job(nobs)
+
+    fila = _fila(db_conn, nobs)
+    assert fila["status"] == "failed" and "ahora es de GRUPOB" in fila["error_message"]
+    assert not any("Comprobando integridad" in m for m in _logs(db_conn, nobs))
+    assert pipeline.preparados == [] and fila["prepared_path"] is None
+
+
+def test_a_source_blocked_at_first_stays_blocked_for_the_whole_request(db_conn, monkeypatch, tmp_path, sin_hilos):
+    """Its original reads as changed when the request starts and fine later: it was never asked about in qBittorrent."""
+    _clave(db_conn, "nobs")
+    _iid, emu, ruta = _emu_completada(db_conn, tmp_path)
+    _qbit(monkeypatch, db_conn, [_entero(ruta)])
+    answers = iter(["changed"])
+    monkeypatch.setattr(st, "_library_reason", lambda _c, _j: next(answers, None))
+
+    (res,) = st.also_upload(db_conn, [emu], ["nobs"])["resultados"]
+
+    assert res["status"] == "blocked" and res["motivo"] == "changed"

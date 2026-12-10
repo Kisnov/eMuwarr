@@ -133,6 +133,15 @@ queue: dict[str, str] = {
         "the previous upload did not finish preparing the files",
     "el original de «{name}» ha cambiado desde que se preparó": "the original of “{name}” has changed since it was prepared",
     "faltan ficheros en la carpeta del pack": "files are missing from the pack folder",
+    "La biblioteca ya no tiene el release de la subida #{job_id}: ahora es de {now} y se subió el de {before}. "
+    "«Subir también a…» solo sube ese mismo fichero; para subir el de ahora, créala como una subida nueva.":
+        "The library no longer has the release of upload #{job_id}: it now has {now}'s and the one uploaded was "
+        "{before}'s. “Also upload to…” only uploads that same file; to upload the current one, create it as a new "
+        "upload.",
+    "La biblioteca tiene otro archivo desde la subida #{job_id}. «Subir también a…» solo sube ese mismo fichero; para "
+    "subir el de ahora, créala como una subida nueva.":
+        "The library has another file since upload #{job_id}. “Also upload to…” only uploads that same file; to upload "
+        "the current one, create it as a new upload.",
     "el fichero ya no está en la carpeta de subidas": "the file is no longer in the uploads folder",
     "«{file}» ya está preparado para la subida #{job_id} ({tracker}), pero {reason}: no se rehace para no romper ese "
     "torrent.":
