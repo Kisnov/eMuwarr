@@ -198,6 +198,10 @@ def test_la_api_dice_a_que_trackers_se_puede_subir(client, auth_headers, db_conn
     assert client.get("/api/upload/trackers", headers=auth_headers).json() == [{"id": "emu", "nombre": "eMuwarez", "nombre_propio": False}]
     _clave(db_conn, "mnv")
     assert [t["id"] for t in client.get("/api/upload/trackers", headers=auth_headers).json()] == ["emu", "mnv"]
+    # A tracker whose name Uploadrr writes with its own rules says so.
+    _clave(db_conn, "dark")
+    propios = {t["id"]: t["nombre_propio"] for t in client.get("/api/upload/trackers", headers=auth_headers).json()}
+    assert propios["dark"] is True and propios["emu"] is False and propios["mnv"] is False
 
 
 # ---------------------------------------------------------------------------
