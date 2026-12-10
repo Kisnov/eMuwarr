@@ -46,7 +46,7 @@ from .upload_steps import (REUSABLE_SUBSTEPS, read_substeps, resume_from, subste
 from .upload_states import ACTIVE_JOB_STATUSES, asignacion_etapa_parada, escribir_estado  # noqa: E402
 from .events import EVENT_UPLOAD_STATUS, publish
 from . import trackers
-from .full_disc import bdmv_root
+from .full_disc import disc_folder_root
 
 # Remux overrides the user edited in the wizard's "Ver Pistas" card are
 # persisted on the job row itself (remux_overrides_json): a later retry has
@@ -1018,8 +1018,8 @@ def _populate_ready(job_id: int, item_id: int, conn, season_overrides: dict | No
     preparado = conn.execute("SELECT prepared_path FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()[0]
     from .emu_format import audio_sin_idioma
     from .tracker_rules import non_mkv_notice
-    # A BDMV disc is prepared as a folder: its notice goes by the library's stream.
-    aviso = (non_mkv_notice(item.get("path")) if bdmv_root(item.get("path"))
+    # A disc folder is prepared as a folder: its notice goes by the library's stream.
+    aviso = (non_mkv_notice(item.get("path")) if disc_folder_root(item.get("path"))
              else non_mkv_notice(preparado) if preparado and os.path.isfile(preparado) else None)
     if aviso and audio_sin_idioma(item.get("audio_languages")):
         from .upload_execution import append_upload_log
@@ -1243,7 +1243,7 @@ def _renombrar_si_esta_en_subidas(job_id: int, item_id: int, origen: str | None,
     from ..database import get_json_state
     from .upload_execution.ciclo_de_vida import ENLACES_SEMBRADOS_SIN_FILA
     # Nothing inside a disc is renamed: its files reference each other by name.
-    if not origen or not in_uploads_folder(origen) or bdmv_root(origen):
+    if not origen or not in_uploads_folder(origen) or disc_folder_root(origen):
         return origen
     # Con la carpeta de subidas abarcando la biblioteca, «en la carpeta de subidas» puede ser el original.
     amplia = covers_library(get_allowed_roots(conn))
@@ -1292,7 +1292,7 @@ def _lo_preparado(ficheros, is_season: bool) -> str:
     """What the «Preparado para subir» line names: the episodes of a pack, a disc or one file."""
     if is_season:
         return i18n.t("{n} capítulo(s)", n=len(ficheros))
-    return i18n.t("el disco") if bdmv_root(ficheros[0][1]) else i18n.t("el archivo")
+    return i18n.t("el disco") if disc_folder_root(ficheros[0][1]) else i18n.t("el archivo")
 
 
 def _destino_sin_dueno(conn, destino: str, job_id: int, origenes: list[str]) -> bool:
@@ -1578,7 +1578,7 @@ def _motivo_preparacion_cambiada(anterior: dict, destino: str, ficheros: list, i
         faltan = [n for _i, _f, n in ficheros if not os.path.isfile(os.path.join(destino, n))]
         if not os.path.isdir(destino) or faltan:
             return i18n.t("faltan ficheros en la carpeta del pack")
-    elif ficheros and (disc := bdmv_root(ficheros[0][1])):
+    elif ficheros and (disc := disc_folder_root(ficheros[0][1])):
         from .full_disc import prepared_matches
         if not prepared_matches(destino, disc):
             return i18n.t("el disco de la carpeta de subidas ya no es el de la biblioteca")
@@ -1908,7 +1908,7 @@ def _paso_preparar(t: _Trabajo) -> bool:
                              file=os.path.basename(t.destino_uploadrr), job_id=otra))
         return False
 
-    disc_root = None if is_season else bdmv_root(ficheros[0][1])
+    disc_root = None if is_season else disc_folder_root(ficheros[0][1])
     if disc_root and in_uploads_folder(disc_root):
         # Unlike a single file, a disc is not used in place: preparing it would link it next to itself, or (with
         # the release's name) collide with it. Its files are never touched.

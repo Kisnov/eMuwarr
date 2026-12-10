@@ -34,7 +34,7 @@ from typing import NamedTuple, Optional
 from .. import i18n
 from ..i18n import N_
 from .emu_format import _split_languages, format_language, has_castellano, solo_sin_dialogo
-from .full_disc import bdmv_root
+from .full_disc import bdmv_root, dvd_root
 from ..models import LocalStatus
 from .trackers import EMU, EMU_RULES, ENGLISH_RULES, LATIN_RULES, obtener
 
@@ -239,6 +239,9 @@ def non_mkv_notice(path: str | None) -> Optional[str]:
                       "subida que todas lo tienen.")
     if bdmv_root(path):
         return i18n.t("Es un Blu-ray completo: la app no puede ponerles idioma a sus pistas. Comprueba en el BDInfo de la "
+                      "subida que todas lo tienen.")
+    if dvd_root(path):
+        return i18n.t("Es un DVD completo: la app no puede ponerles idioma a sus pistas. Comprueba en el MediaInfo de la "
                       "subida que todas lo tienen.")
     return i18n.t("Es un {format}: la mayoría de trackers piden MKV. Conviértelo a MKV (mkvmerge lo hace sin "
                   "recodificar) y podrás ponerles el idioma a las pistas en el asistente.",

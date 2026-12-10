@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Optional
 
 from . import disc_info, emu_format, media_probe, transient_failures
-from .full_disc import bdmv_root, is_full_disc
+from .full_disc import disc_folder_root, is_full_disc
 from ..i18n import language, t
 from ..integrations.base import texto_de_error
 
@@ -127,17 +127,17 @@ def read_media_info_summary(path: str) -> Optional[dict]:
 
 
 def _disc_summary(path: str) -> Optional[dict]:
-    """A Blu-ray's summary is its main title's (disc_info): MediaInfo of that title with the playlist's languages.
-    Without MediaInfo, or when it can't read the title, the languages alone; a stream of a disc folder then falls
-    back on MediaInfo of the stream itself, with the playlist's languages over its own (it may be only part of it)."""
+    """A disc's summary is its main title's (disc_info): MediaInfo of that title with the disc's languages. Without
+    MediaInfo, or when it can't read the title, the languages alone; a file of a disc folder then falls back on
+    MediaInfo of the file itself, with the disc's languages over its own (it may be only part of it)."""
     if not mediainfo_available():
-        return disc_info.languages(disc_info.main_title(disc_info.disc_root(path) or path))
+        return disc_info.languages(disc_info.title_of(path))
     title, info = disc_info.read(path)
     summary = _summary_of(info, path) if info else None
     if summary is not None:
         return summary
     languages = disc_info.languages(title)
-    summary = _read_with_mediainfo(path) if bdmv_root(path) else None
+    summary = _read_with_mediainfo(path) if disc_folder_root(path) else None
     if summary is None or not languages:
         return summary or languages
     return {**summary, "audio_languages": languages.get("audio_languages"),
@@ -195,10 +195,10 @@ def _summary_of(info: dict, path: str) -> Optional[dict]:
 
 def with_iso_languages(item: dict) -> dict:
     """`item` with its disc's main-title languages, in memory only: the upload checks and the enqueue rules see the
-    same languages. An ISO's only when the library has none (Radarr can't read its tracks); a BDMV stream's always,
-    since what Radarr read is that stream's alone, not the disc's main title."""
+    same languages. An ISO's only when the library has none (Radarr can't read its tracks); a disc folder's always,
+    since what Radarr read is that one file's alone, not the disc's main title."""
     path = item.get("path") or ""  # read_media_info_summary applies the path mapping
-    if not is_full_disc(path) or (item.get("audio_languages") and not bdmv_root(path)):
+    if not is_full_disc(path) or (item.get("audio_languages") and not disc_folder_root(path)):
         return item
     read = read_media_info_summary(path) or {}
     return {**item, **{k: read[k] for k in ("audio_languages", "subtitle_languages") if read.get(k)}}

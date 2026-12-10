@@ -77,7 +77,7 @@ se añade un UNIT3D: `CLAUDE.md` y `tests/test_complete_trackers.py`). Queda:
     .torrent público aparte y campos que eMuwarr hoy no conoce (nivel de subtítulos, MTL/OTL, grupos con roles).
 - **Por decidir:** si la app cambia de nombre (hoy «eMuwarr» es de eMuwarez).
 
-## Por hacer: Blu-ray completos
+## Por hacer: Blu-ray y DVD completos
 
 Un ISO de Blu-ray suelto ya se sube (`Full BluRay`, tipo «Full Disc» en los tres trackers): Uploadrr saca el informe
 con go-bdinfo y las capturas con `ffmpeg -i bluray:<iso>`. Una carpeta `BDMV` también (`services/full_disc.py`): la
@@ -97,7 +97,11 @@ nombre del release; la carpeta manual cuenta el disco como una película (su `.m
   se borró, no las recupera de `upload_artifacts` (`capturas_alojadas.huellas` solo mira ficheros sueltos) y las rehace.
 - **Nombre en N.O.B.S y Milnueve:** lo pone la plantilla `DISC/BDMV` de Uploadrr a partir del BDInfo; aún no se ha
   visto ningún nombre real.
-- **DVD completo (`VIDEO_TS`, FDVD):** sin mirar.
+- **Por probar en el NAS, DVD (`VIDEO_TS`, FDVD):** una subida real de una carpeta de DVD (el MediaInfo del IFO en la
+  descripción, las capturas de su VOB, el nombre de Uploadrr en N.O.B.S y Milnueve) y qué fichero guarda Radarr de una
+  carpeta `VIDEO_TS` (la app espera un `.VOB` de ella). Un DVD por debajo de 720p lleva en eMuwarez el aviso de baja
+  calidad, como cualquier subida SD. Un DVD en ISO no se sube (Uploadrr solo lee un DVD como carpeta): la comprobación de
+  formato pide extraerlo.
 
 ## Por hacer después de la 2.0: tráiler cuando no se encuentra
 
