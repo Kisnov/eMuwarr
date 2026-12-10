@@ -513,6 +513,35 @@ def test_a_second_start_of_a_job_already_waiting_is_refused_before_it_writes(
     assert _estado(db_conn, jid)["stage"] == "preflight"
 
 
+def test_a_start_gives_back_the_stage_the_row_had_when_it_took_the_wait_not_a_stale_read(
+        db_conn, tmp_path, puerta, fake_uploadrr_emu_dir, fake_uploadrr_python_path, monkeypatch):
+    """B read the job while A held the wait ('queued'); A then gave it back ('preflight'). B's take succeeds, and when a
+    resend blocks it, B must give back 'preflight' (what the row had), not its stale 'queued'."""
+    from unittest.mock import MagicMock
+    import emuwarez_uploadrr.services.upload_execution.ejecucion as ejecucion
+    preparado = tmp_path / "prepared.mkv"
+    preparado.write_bytes(b"\x00")
+    _ajustes_uploadrr(db_conn, fake_uploadrr_emu_dir, fake_uploadrr_python_path)
+    jid = _fila_lista(db_conn, preparado)
+    db_conn.execute(
+        "INSERT INTO upload_jobs (title, path, status, stage, prepared_path, reenvio_qbit_estado, created_at, updated_at)"
+        " VALUES ('Peli 2024', '', 'completed', 'finished', ?, 'en_curso', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+        (str(preparado),))
+    db_conn.commit()
+    original = ejecucion.validate_upload_job_start
+
+    def _lectura_vieja(*a, **kw):
+        r = original(*a, **kw)
+        if r.get("job"):
+            r["job"] = {**r["job"], "stage": ue.ETAPA_ESPERANDO_TURNO}
+        return r
+    monkeypatch.setattr(ejecucion, "validate_upload_job_start", _lectura_vieja)
+    monkeypatch.setattr("subprocess.Popen", MagicMock())
+    r = ue.start_upload_job(jid, dry_run=False, start=True, confirmation=ue.CONFIRMATION_TOKEN, conn=db_conn)
+    assert r["error"] == "reenvio_en_curso"
+    assert _estado(db_conn, jid)["stage"] == "preflight"
+
+
 def test_the_api_answers_409_to_a_second_start_of_a_waiting_job(
         client, auth_headers, db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, monkeypatch):
     from unittest.mock import MagicMock

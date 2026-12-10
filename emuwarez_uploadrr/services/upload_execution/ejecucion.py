@@ -751,12 +751,22 @@ def start_upload_job(
             # antes de lanzar el hilo, para que Cancelar (también desde otro
             # proceso) la encuentre desde el primer momento.
             from ..upload_states import escribir_estado
-            etapa_antes = (job or {}).get("stage") or "preflight"
             # Only one start takes the row to the waiting stage; a later one is refused before it writes anything,
-            # so a block below gives back only what this call took, never a wait another start holds.
-            tomada = conn.execute(
-                "UPDATE upload_jobs SET stage = ?, updated_at = ? WHERE id = ? AND status = 'ready' AND stage IS NOT ?",
-                (ETAPA_ESPERANDO_TURNO, _now(), job_id, ETAPA_ESPERANDO_TURNO)).rowcount > 0
+            # so a block below gives back only what this call took, never a wait another start holds. The stage to
+            # give back is read from the row and the take only succeeds if it is still that one (compare-and-swap):
+            # the job read above may be stale, e.g. a wait another start held and has given back since.
+            tomada = False
+            etapa_antes = "preflight"
+            for _ in range(3):
+                fila = conn.execute("SELECT status, stage FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()
+                if fila is None or fila["status"] != "ready" or fila["stage"] == ETAPA_ESPERANDO_TURNO:
+                    break
+                tomada = conn.execute(
+                    "UPDATE upload_jobs SET stage = ?, updated_at = ? WHERE id = ? AND status = 'ready' AND stage IS ?",
+                    (ETAPA_ESPERANDO_TURNO, _now(), job_id, fila["stage"])).rowcount > 0
+                if tomada:
+                    etapa_antes = fila["stage"] or "preflight"
+                    break
             conn.commit()
             if not tomada:
                 # Another start of this job already waits for its slot (or the row left 'ready'): a second thread would
