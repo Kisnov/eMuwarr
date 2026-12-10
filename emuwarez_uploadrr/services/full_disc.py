@@ -110,6 +110,8 @@ def is_dvd_image(path: Optional[str]) -> bool:
         if length < 34 or position + length > len(directory):  # a cut or damaged record: not a DVD we can read
             return False
         name_length = directory[position + 32]
+        if 33 + name_length > length:  # a name longer than its own record
+            return False
         name = directory[position + 33:position + 33 + name_length].split(b";")[0]
         if name.upper() == VIDEO_TS.encode():
             return True

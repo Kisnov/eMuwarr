@@ -176,6 +176,15 @@ def test_a_cut_iso_directory_is_not_taken_for_a_dvd(tmp_path):
     assert full_disc.is_dvd_image(str(image)) is False
 
 
+def test_a_name_longer_than_its_record_is_not_read_into_the_next(tmp_path):
+    image = tmp_path / "Data.iso"
+    _iso9660(image, ["AUDIO", "VIDEO_TS"])
+    data = bytearray(image.read_bytes())
+    data[18 * 2048 + 34 + 34 + 32] = 50  # «AUDIO» claims 50 bytes, which would run into the «VIDEO_TS» record
+    image.write_bytes(bytes(data))
+    assert full_disc.is_dvd_image(str(image)) is False
+
+
 def test_lower_case_vobs_are_not_a_disc(tmp_path):
     folder = tmp_path / "Amelie" / "VIDEO_TS"
     folder.mkdir(parents=True)
