@@ -27,7 +27,7 @@ from typing import Optional
 _YOUTUBE_RE = re.compile(r"\[youtube\]\s*([A-Za-z0-9_-]+)\s*\[/youtube\]", re.I)
 
 # A trailer pasted in the wizard's Resumen: a YouTube link or its bare 11-character id. Uploadrr's `--youtube`
-# (uploadrr/src/args.py, `_clave_youtube`) accepts the same, and the frontend copy is `asistente/trailer.ts`.
+# (uploadrr/src/args.py, `_youtube_key`) accepts the same, and the frontend copy is `asistente/trailer.ts`.
 _YOUTUBE_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 _YOUTUBE_URL = re.compile(
     r"(?:https?://)?(?:(?:www|m|music)\.)?(?:youtube\.com/(?:watch\?(?:[^#]*&)?v=|embed/|shorts/|live/|v/)|youtu\.be/)"

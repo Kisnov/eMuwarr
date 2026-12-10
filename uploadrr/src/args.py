@@ -63,7 +63,7 @@ _YOUTUBE_URL = re.compile(
 )
 
 
-def _clave_youtube(value: str) -> str:
+def _youtube_key(value: str) -> str:
     """--youtube: a YouTube link (watch?v=, youtu.be/, embed/, shorts/, live/) or its bare 11-character id → the id."""
     value = value.strip()
     if _YOUTUBE_ID.fullmatch(value):
@@ -409,7 +409,7 @@ def build_parser(config: Dict[str, Any]) -> argparse.ArgumentParser:
     parser.add_argument("-pb", "--desclink", help="Pastebin URL")
     parser.add_argument("-df", "--descfile", help="Local description file")
     parser.add_argument(
-        "-yt", "--youtube", dest="youtube_manual", type=_clave_youtube,
+        "-yt", "--youtube", dest="youtube_manual", type=_youtube_key,
         help="YouTube trailer (link or id) for the description: wins over TMDb's and AniList's",
     )
 

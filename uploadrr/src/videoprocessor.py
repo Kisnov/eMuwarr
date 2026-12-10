@@ -373,7 +373,7 @@ class VideoProcessor:
             # Ya con la temporada: su tráiler propio, si la ficha de la serie no tenía uno (TMDbHandler).
             if str(meta.get("tmdb") or "0") != "0":
                 meta.update(await self.TMDb.trailer_de_temporada(meta))
-        meta.update(await self._trailer_de_reserva(meta))
+        meta.update(await self._fallback_trailer(meta))
 
         # Assign common metadata
         meta = await self._assign_common_metadata(meta)  # After TMDb for Dual/Dub/Silent
@@ -408,7 +408,7 @@ class VideoProcessor:
         return meta
 
     @staticmethod
-    async def _trailer_de_reserva(meta: Dict) -> Dict:
+    async def _fallback_trailer(meta: Dict) -> Dict:
         """The trailer when TMDb's isn't the one: the one pasted in eMuwarr (`--youtube`) wins over everything, and
         an anime TMDb has none for takes AniList's (by its MAL id). {} to keep TMDb's (or none)."""
         if meta.get("youtube_manual"):

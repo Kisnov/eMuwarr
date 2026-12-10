@@ -211,6 +211,9 @@ class _AniList:
         self.pedidas.append(json["variables"])
         return _Respuesta(self.datos)
 
+    async def aclose(self):
+        self.cerrado = True
+
 
 def _anilist(datos):
     handler = AniListHandler()
@@ -224,14 +227,17 @@ def _anilist(datos):
 
 
 def test_anilist_da_su_trailer_de_youtube():
-    handler = _anilist({"data": {"Media": {"trailer": {"id": "AbC123", "site": "youtube"}}}})
-    assert asyncio.run(handler.trailer(21)) == {"youtube": "AbC123", "youtube_tipo": "Trailer"}
-    assert handler.client.pedidas == [{"idMal": 21}]
+    handler = _anilist({"data": {"Media": {"trailer": {"id": "AbC123-_xyz", "site": "youtube"}}}})
+    assert asyncio.run(handler.trailer(21)) == {"youtube": "AbC123-_xyz", "youtube_tipo": "Trailer"}
+    assert handler.client.pedidas == [{"idMal": 21}] and handler.client.cerrado
 
 
 @pytest.mark.parametrize("datos", [
     {"data": {"Media": {"trailer": {"id": "x2abc", "site": "dailymotion"}}}},
     {"data": {"Media": {"trailer": None}}},
+    {"data": {"Media": {"trailer": "AbC123-_xyz"}}},  # not an object
+    {"data": {"Media": {"trailer": {"id": "x[/youtube][b]", "site": "youtube"}}}},  # not a YouTube id
+    {"data": {"Media": {"trailer": {"id": 12345678901, "site": "youtube"}}}},
     {"data": {"Media": None}},
     {"errors": [{"message": "Not Found."}], "data": None},
     httpx.ConnectError("caído"),
@@ -248,7 +254,7 @@ def _reserva(meta, monkeypatch, anilist=None):
         return anilist or {}
 
     monkeypatch.setattr(AniListHandler, "trailer", trailer)
-    return asyncio.run(VideoProcessor._trailer_de_reserva(meta)), pedidas
+    return asyncio.run(VideoProcessor._fallback_trailer(meta)), pedidas
 
 
 def test_el_pegado_en_emuwarr_gana_al_de_tmdb(monkeypatch):

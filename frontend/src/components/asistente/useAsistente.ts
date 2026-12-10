@@ -235,9 +235,9 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   const escribirDescripcion = (texto: string) => { editado.current = true; setDescripcion(texto) }
   // The trailer pasted in the Resumen (a YouTube link): it replaces TMDb's in the description. Empty: TMDb's.
   const [trailer, setTrailer] = useState('')
-  const escribirTrailer = (texto: string) => { editado.current = true; setTrailer(texto) }
+  const editTrailer = (texto: string) => { editado.current = true; setTrailer(texto) }
   const trailerId = youtubeId(trailer)
-  const trailerInvalido = trailer.trim() !== '' && trailerId == null
+  const trailerInvalid = trailer.trim() !== '' && trailerId == null
   const editarDescripcionDe = (id: string, texto: string) => {
     editado.current = true
     setDescripcionPorTracker(d => ({ ...d, [id]: texto }))
@@ -1151,7 +1151,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   }, [trackerPrincipal])
 
   // Cada otro tracker elegido tiene que admitirlo por sus normas de idioma.
-  const canUpload = !!checks?.ready && destinos.length > 0 && !trailerInvalido
+  const canUpload = !!checks?.ready && destinos.length > 0 && !trailerInvalid
     && destinos.every(d => d.id === 'emu' || reglas.get(d.id)?.permitido === true)
   // Queues the upload and hands off to Subidas immediately — nomenclature
   // rename, track remux, and the actual Uploadrr start all run server-side
@@ -1379,7 +1379,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     anonimoMarcado, personalReleaseMarcado, marcasMixtas, elegirAnonimo, elegirPersonalRelease, opcionesTracker,
     trackersParaSubir, trackersElegidos, elegirTracker, destinos, destinoSubida, reglas, reglasDe,
     descripcion, escribirDescripcion, descripcionPorTracker, descripcionPropia, editarDescripcionDe,
-    trailer, escribirTrailer, trailerInvalido,
+    trailer, editTrailer, trailerInvalid,
     batchQueue, batchIsEpisodes, batchItemTitle, batchPhase, batchResults,
     batchViewId, setBatchViewId, batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex, batchEnCurso, batchProgreso,
     batchChecksError, batchAnterior, repetirComprobacionesTanda, uploadAllSeasons, uploadAllEpisodes, nombresTanda,
