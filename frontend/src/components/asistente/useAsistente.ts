@@ -428,7 +428,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     const propios = conAjustes(ajustesPorId, targetId, camposDe.current, ajustesDeFields()).get(id)
     const generados = episodeFieldsById.get(id)?.fields
     const source = propios?.source && propios.source !== generados?.source ? propios.source : undefined
-    const tag = propios?.tag != null && propios.tag !== (generados?.tag ?? '') ? propios.tag : undefined
+    // The Tag that will go up, even when it matches the generated one: a proposal saved earlier may hold another.
+    const tag = propios?.tag ?? generados?.tag ?? undefined
     return source || tag !== undefined
       ? { ...(source ? { source } : {}), ...(tag !== undefined ? { tag } : {}) } : undefined
   }
@@ -1168,11 +1169,12 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       ...(idiomas ? { idiomas } : {}) }
     return comprobar(Object.keys(ajustes).length ? ajustes : undefined)
   }
-  // A pack's Tag for the checks: the chosen one when it isn't the plan's (or the plan was asked with one), so an
-  // unchanged pack reuses the plan from step 1.
+  // A pack's Tag for the checks: the chosen one when it isn't the plan's, was chosen by hand or the plan was asked with
+  // one, so an unchanged pack reuses the plan from step 1.
   const tagDelPack = (): string | undefined => {
     const elegido = fields.tag ?? ''
-    return tagDelPlan.current !== undefined || elegido !== (seasonPlan?.release_tag ?? '') ? elegido : undefined
+    return tagDelPlan.current !== undefined || (targetId != null && tagsElegidos.current.has(targetId))
+      || elegido !== (seasonPlan?.release_tag ?? '') ? elegido : undefined
   }
   // Los idiomas elegidos para las pistas de audio sin idioma, por posición: los del pack o los de «Ver pistas».
   const idiomasElegidos = () => targetIsSeason

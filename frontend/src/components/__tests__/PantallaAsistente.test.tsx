@@ -982,7 +982,7 @@ describe('varios capítulos de una temporada', () => {
     await pulsar(boton('Continuar'))
     await esperar(() => texto().includes('✓ Todo listo: 2 capítulos'))
     expect(m(subidas.runUploadChecks).mock.calls).toEqual([
-      [21, 'environment'], [21, 'content', undefined], [22, 'content', undefined],
+      [21, 'environment'], [21, 'content', undefined, { tag: 'G21' }], [22, 'content', undefined, { tag: 'G22' }],
     ])
 
     await pulsar(boton('Subir todos'))
@@ -1390,7 +1390,7 @@ describe('fallos de red y respuestas tardías', () => {
       await pulsar(await esperar(() => boton('↻ Volver a comprobar')))
       await esperar(() => texto().includes('✓ Todo listo: 2 capítulos'))
       expect(m(subidas.runUploadChecks).mock.calls).toEqual([
-        [21, 'environment'], [21, 'content', undefined], [22, 'content', undefined], [21, 'environment'],
+        [21, 'environment'], [21, 'content', undefined, { tag: 'G21' }], [22, 'content', undefined, { tag: 'G22' }], [21, 'environment'],
       ])
     })
 
@@ -1437,7 +1437,7 @@ describe('fallos de red y respuestas tardías', () => {
       await pulsar(await esperar(() => boton('↻ Volver a comprobar')))
       await esperar(() => texto().includes('✓ Todo listo: 2 capítulos'))
       expect(m(subidas.runUploadChecks).mock.calls).toEqual([
-        [21, 'environment'], [21, 'content', undefined], [22, 'content', undefined], [22, 'content', undefined],
+        [21, 'environment'], [21, 'content', undefined, { tag: 'G21' }], [22, 'content', undefined, { tag: 'G22' }], [22, 'content', undefined, { tag: 'G22' }],
       ])
     })
   })
