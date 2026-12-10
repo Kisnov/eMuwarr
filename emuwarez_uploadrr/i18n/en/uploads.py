@@ -172,6 +172,8 @@ uploads: dict[str, str] = {
         "Upload #{job_id} of the same content is being resent to qBittorrent; start it when that finishes.",
     "La subida #{job_id} del mismo contenido se está reenviando a qBittorrent; reinténtala cuando termine.":
         "Upload #{job_id} of the same content is being resent to qBittorrent; retry it when that finishes.",
+    "La subida #{job_id} ya está esperando plaza.":
+        "Upload #{job_id} is already waiting for a slot.",
     "No se pudo arrancar el reenvío: el sistema no admite más hilos. Inténtalo de nuevo.":
         "The resend could not start: the system cannot take more threads. Try again.",
     "qBittorrent: falló al añadir o etiquetar el torrent ({reason}). Revisa qBittorrent. {done}":

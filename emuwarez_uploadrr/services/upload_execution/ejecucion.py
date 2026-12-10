@@ -752,20 +752,36 @@ def start_upload_job(
             # proceso) la encuentre desde el primer momento.
             from ..upload_states import escribir_estado
             etapa_antes = (job or {}).get("stage") or "preflight"
-            # Only this call took the row to the waiting stage if it wasn't there yet: a block below gives back only
-            # what this call took, never a wait another start of the same job already holds.
+            # Only one start takes the row to the waiting stage; a later one is refused before it writes anything,
+            # so a block below gives back only what this call took, never a wait another start holds.
             tomada = conn.execute(
                 "UPDATE upload_jobs SET stage = ?, updated_at = ? WHERE id = ? AND status = 'ready' AND stage IS NOT ?",
                 (ETAPA_ESPERANDO_TURNO, _now(), job_id, ETAPA_ESPERANDO_TURNO)).rowcount > 0
             conn.commit()
+            if not tomada:
+                # Another start of this job already waits for its slot (or the row left 'ready'): a second thread would
+                # run the same job twice, and writing the stage here could undo the first start's own give-back.
+                mensaje = t("La subida #{job_id} ya está esperando plaza.", job_id=job_id)
+                return {
+                    "job_id": job_id,
+                    "action": "blocked",
+                    "status": "blocked",
+                    "stage": None,
+                    "dry_run": False,
+                    "errors": [mensaje],
+                    "warnings": [],
+                    "command_preview": None,
+                    "message": mensaje,
+                    "error": "ya_en_espera",
+                }
+            # Same value again, through the one writer that tells the UI.
             escribir_estado(job_id, desde={"ready"}, stage=ETAPA_ESPERANDO_TURNO, conn=conn)
             # A resend to qBittorrent of the same content shares the file and tmp/<name>. Checked after the row shows
             # it waiting for a slot, which a resend's claim already counts, so the two can't both go ahead.
             from ..upload_queue import resend_running_for_content
             reenvio = resend_running_for_content(conn, job_id)
             if reenvio is not None:
-                if tomada:
-                    escribir_estado(job_id, desde={"ready"}, stage=etapa_antes, conn=conn)
+                escribir_estado(job_id, desde={"ready"}, stage=etapa_antes, conn=conn)
                 mensaje = t("La subida #{job_id} del mismo contenido se está reenviando a qBittorrent; "
                             "empieza cuando termine.", job_id=reenvio["id"])
                 return {

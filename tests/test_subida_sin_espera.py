@@ -480,9 +480,10 @@ def test_a_direct_start_does_not_run_over_a_resend_of_the_same_content(
     popen.assert_not_called()
 
 
-def test_a_blocked_second_start_does_not_give_back_a_wait_it_did_not_take(
+def test_a_second_start_of_a_job_already_waiting_is_refused_before_it_writes(
         db_conn, tmp_path, puerta, fake_uploadrr_emu_dir, fake_uploadrr_python_path, monkeypatch):
-    """The row was already waiting for its slot (another start of the same job): a block leaves it as it was."""
+    """Start A took the wait; start B finds it taken. B must not write the stage: if A then hits a resend and gives
+    its wait back, a late write from B would leave the row waiting with no thread behind it."""
     from unittest.mock import MagicMock
     preparado = tmp_path / "prepared.mkv"
     preparado.write_bytes(b"\x00")
@@ -493,10 +494,36 @@ def test_a_blocked_second_start_does_not_give_back_a_wait_it_did_not_take(
         " VALUES ('Peli 2024', '', 'completed', 'finished', ?, 'en_curso', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
         (str(preparado),))
     db_conn.commit()
-    monkeypatch.setattr("subprocess.Popen", MagicMock())
+    popen = MagicMock()
+    monkeypatch.setattr("subprocess.Popen", popen)
+    escrituras = []
+    import emuwarez_uploadrr.services.upload_states as estados
+    original = estados.escribir_estado
+
+    def _anota(job_id, **kw):
+        escrituras.append(kw.get("stage"))
+        return original(job_id, **kw)
+    monkeypatch.setattr(estados, "escribir_estado", _anota)
     r = ue.start_upload_job(jid, dry_run=False, start=True, confirmation=ue.CONFIRMATION_TOKEN, conn=db_conn)
-    assert r["error"] == "reenvio_en_curso" and r["message"]
-    assert _estado(db_conn, jid)["stage"] == ue.ETAPA_ESPERANDO_TURNO
+    assert r["error"] == "ya_en_espera" and r["message"]
+    assert escrituras == []
+    assert not popen.called
+    # A gives its wait back afterwards: nothing from B puts the row back to waiting.
+    original(jid, desde={"ready"}, stage="preflight", conn=db_conn)
+    assert _estado(db_conn, jid)["stage"] == "preflight"
+
+
+def test_the_api_answers_409_to_a_second_start_of_a_waiting_job(
+        client, auth_headers, db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, monkeypatch):
+    from unittest.mock import MagicMock
+    preparado = tmp_path / "prepared.mkv"
+    preparado.write_bytes(b"\x00")
+    _ajustes_uploadrr(db_conn, fake_uploadrr_emu_dir, fake_uploadrr_python_path)
+    jid = _fila_lista(db_conn, preparado, stage=ue.ETAPA_ESPERANDO_TURNO)
+    monkeypatch.setattr("subprocess.Popen", MagicMock())
+    r = client.post(f"/api/uploads/{jid}/start", headers=auth_headers,
+                    json={"dry_run": False, "start": True, "confirmation": ue.CONFIRMATION_TOKEN})
+    assert r.status_code == 409 and "esperando plaza" in r.json()["detail"]
 
 
 def test_the_api_answers_409_when_a_resend_blocks_a_direct_start(
