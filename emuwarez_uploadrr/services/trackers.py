@@ -128,10 +128,16 @@ def tiene_clave(conn, tracker: Tracker) -> bool:
     return bool((ajuste_de_tracker(conn, "api_key", tracker.id) or "").strip())
 
 
+def with_key(conn) -> list[Tracker]:
+    """The trackers whose account the app can read: eMuwarez always, the others with their key set. Unlike para_subir,
+    a tracker whose ids are not checked yet is here, so its existing uploads keep being read."""
+    return [t for t in TRACKERS.values() if t is EMU or tiene_clave(conn, t)]
+
+
 def para_subir(conn) -> list[Tracker]:
     """Los trackers a los que se puede subir ahora: eMuwarez siempre (sin su clave, la subida lo dice como siempre) y
     los demás solo con su clave puesta y sus ids comprobados (`ids_checked`)."""
-    return [t for t in TRACKERS.values() if t.ids_checked and (t is EMU or tiene_clave(conn, t))]
+    return [t for t in with_key(conn) if t.ids_checked]
 
 
 def motivo_para_no_subir(conn, tracker_id: str) -> str | None:
@@ -147,5 +153,5 @@ def motivo_para_no_subir(conn, tracker_id: str) -> str | None:
     return None
 
 
-__all__ = ["Tracker", "EMU_RULES", "SPANISH_RULES", "ENGLISH_RULES", "LATIN_RULES", "NAMING_EMU", "NAMING_UPLOADRR", "EMU", "NOBS", "MNV", "TTR", "LT", "DARK", "OE", "RF", "IHD", "TRACKERS", "POR_DEFECTO", "obtener", "tiene_clave", "para_subir",
+__all__ = ["Tracker", "EMU_RULES", "SPANISH_RULES", "ENGLISH_RULES", "LATIN_RULES", "NAMING_EMU", "NAMING_UPLOADRR", "EMU", "NOBS", "MNV", "TTR", "LT", "DARK", "OE", "RF", "IHD", "TRACKERS", "POR_DEFECTO", "obtener", "tiene_clave", "with_key", "para_subir",
            "motivo_para_no_subir"]

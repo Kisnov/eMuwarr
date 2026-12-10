@@ -1130,6 +1130,20 @@ def _titulo_de_la_copia(job_id: int, conn) -> str | None:
     return (os.path.splitext(os.path.basename(ruta))[0] if os.path.isfile(ruta) else os.path.basename(ruta)) or None
 
 
+def _grupo_de_la_copia(job_id: int, conn, grupo: str | None) -> str | None:
+    """A «Subir también a…» copy goes out with the source upload's file and name (_paso_enlace restores its snapshot),
+    so its group is that name's, not the one of a proposal saved since; any other job keeps `grupo`."""
+    fila = conn.execute("SELECT copia_de_job_id, nomenclature_snapshot_json FROM upload_jobs WHERE id = ?",
+                        (job_id,)).fetchone()
+    if not fila or not fila[0] or not fila[1]:
+        return grupo
+    try:
+        nombre = json.loads(fila[1]) or {}
+    except ValueError:
+        return grupo
+    return nombre["release_tag"] if isinstance(nombre, dict) and "release_tag" in nombre else grupo
+
+
 def _marcar_lista(job_id: int, command_preview: dict, conn, *, grupo: str | None = None,
                   tracker: str = trackers.POR_DEFECTO) -> bool:
     """Deja el trabajo en 'ready' para arrancar Uploadrr.
@@ -1147,6 +1161,7 @@ def _marcar_lista(job_id: int, command_preview: dict, conn, *, grupo: str | None
     """
     from .tracker_options import upload_options
     from .uploadrr_contract import RUNTIME_EMU, render_command_preview
+    grupo = _grupo_de_la_copia(job_id, conn, grupo)
     opciones = upload_options(conn, grupo, tracker=tracker, **_opciones_elegidas(job_id, conn))
     command_preview = {**command_preview, **opciones}
     destino = trackers.obtener(tracker)

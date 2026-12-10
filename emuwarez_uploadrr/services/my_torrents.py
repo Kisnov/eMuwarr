@@ -25,7 +25,7 @@ from ..database import get_json_state, set_json_state
 from ..i18n import N_, t
 from ..integrations.base import IntegrationError, error_inesperado, texto_de_error
 from ..integrations.emu import emu_fetch_all_torrents
-from .trackers import EMU, Tracker, para_subir
+from .trackers import EMU, Tracker, with_key
 from .settings import ajuste_de_tracker
 
 logger = logging.getLogger(__name__)
@@ -73,7 +73,7 @@ def sync(conn: sqlite3.Connection, now: Optional[datetime] = None) -> tuple[str,
         reason = motivo_subida_en_marcha(conn)
         if reason:
             return "busy", reason
-        readings = [(t, *_read(conn, now, t)) for t in para_subir(conn)]
+        readings = [(t, *_read(conn, now, t)) for t in with_key(conn)]
     finally:
         _READING.release()
     if len(readings) == 1:
@@ -162,7 +162,7 @@ def reading_for_moderation(conn: sqlite3.Connection) -> dict[str, tuple[datetime
     """{tracker: (cuándo, ids)} de la última lectura de tus subidas en cada tracker que la tiene, para
     `pending_moderation`. Se pide una vez para toda la lista de subidas."""
     readings = {}
-    for tracker in para_subir(conn):
+    for tracker in with_key(conn):
         state = _current_state(conn, tracker)
         if state:
             ids = frozenset(row[0] for row in conn.execute(

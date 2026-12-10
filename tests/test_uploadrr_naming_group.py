@@ -151,3 +151,62 @@ def test_an_onlyencodes_encode_pack_without_group_is_refused(db_conn, monkeypatc
     assert not reglas.permitido and "grupo" in reglas.motivo
     assert rules_for_upload(db_conn, season, "oe", proposal={"source": "BluRay"}, tag="GRUPO").permitido
     assert rules_for_upload(db_conn, season, "oe", proposal={"source": "WEB-DL"}).permitido
+
+
+def test_a_pack_checks_the_group_and_source_the_plan_uses(db_conn, monkeypatch):
+    """A season proposal saved by a plain preview is not the pack's choice: like build_season_pack_plan, the pack goes
+    out with its episodes' main group and Source."""
+    from emuwarez_uploadrr.services import season_pack, tracker_rules
+    from emuwarez_uploadrr.services.tracker_rules import rules_for_upload
+    episodios = [{"id": n, "episode_number": n, "local_status": "Disponible", "release_group": g, "resolution": "1080p"}
+                 for n, g in ((1, "GRUPO"), (2, "GRUPO"))]
+    fuentes = {1: "BluRay", 2: "WEB-DL", 3: "WEB-DL"}
+    monkeypatch.setattr(season_pack, "_get_season_episodes", lambda *_a, **_k: episodios)
+    monkeypatch.setattr(season_pack, "reglas_del_pack", lambda *_a, **_k: Rules(True, "ok", None))
+    monkeypatch.setattr(tracker_rules, "_proposal", lambda _c, it: (
+        {"release_tag": "EMUWAREZ", "source": "BluRay"} if it["id"] == 999 else {"source": fuentes[it["id"]]}))
+    season = {"id": 999, "item_type": "season"}
+    assert rules_for_upload(db_conn, season, "oe").permitido  # GRUPO, not the saved EMUWAREZ
+    episodios[:] = [{**e, "release_group": None} for e in episodios] + [
+        {"id": 3, "episode_number": 3, "local_status": "Disponible", "release_group": None, "resolution": "1080p"}]
+    assert rules_for_upload(db_conn, season, "oe").permitido  # WEB-DL by majority: no group needed
+    assert not rules_for_upload(db_conn, season, "oe", proposal={"source": "BluRay"}).permitido
+
+
+def test_rules_take_the_group_of_the_chosen_tag(db_conn):
+    from emuwarez_uploadrr.services.tracker_rules import rules_for_upload
+    movie = {"item_type": "movie", "audio_languages": "eng", "original_language": "English", "resolution": "1080p",
+             "quality": "Bluray-1080p", "path": "/data/Movie.2024.1080p.BluRay.x264.mkv"}
+    assert rules_for_upload(db_conn, movie, "oe", tag="GRUPO").permitido
+    assert rules_for_upload(db_conn, movie, "oe", proposal={"release_tag": "GRUPO"}).permitido
+
+
+def test_a_tracker_hidden_from_uploads_is_still_read(db_conn, monkeypatch):
+    monkeypatch.setattr(trackers, "tiene_clave", lambda _c, t: t.id == "lt")
+    assert trackers.LT in trackers.with_key(db_conn) and trackers.LT not in trackers.para_subir(db_conn)
+
+
+def test_an_older_retry_gets_the_group_from_the_job_it_retries(db_conn):
+    from emuwarez_uploadrr.services.upload_execution.consultas import _grupo_uploadrr
+    item = _item(db_conn, "GRUPO")
+    original = _job(db_conn, item["id"], "dark")
+    db_conn.execute("UPDATE upload_jobs SET nomenclature_snapshot_json = ? WHERE id = ?",
+                    (json.dumps({"release_tag": "GRUPO"}), original))
+    retry = _job(db_conn, item["id"], "dark")
+    db_conn.execute("UPDATE upload_jobs SET retry_of_job_id = ? WHERE id = ?", (original, retry))
+    db_conn.commit()
+    job = dict(db_conn.execute("SELECT * FROM upload_jobs WHERE id = ?", (retry,)).fetchone())
+    assert _grupo_uploadrr(job, {}, db_conn) == "GRUPO"
+
+
+def test_a_copy_keeps_the_group_of_the_source_uploads_name(db_conn):
+    """«Subir también a…» reuses the source upload's file: a proposal saved since with another group doesn't count."""
+    item = _item(db_conn, "GRUPO")
+    fuente = _job(db_conn, item["id"], "emu")
+    copia = _job(db_conn, item["id"], "dark")
+    db_conn.execute("UPDATE upload_jobs SET copia_de_job_id = ?, nomenclature_snapshot_json = ? WHERE id = ?",
+                    (fuente, json.dumps({"release_tag": "GRUPO"}), copia))
+    db_conn.commit()
+    preview = {"runtime_type": "uploadrr_emu", "release_format": "WEB-DL", "command_args": ["python", "upload.py"]}
+    assert uq._marcar_lista(copia, preview, db_conn, grupo="OTRO", tracker="dark")
+    assert _saved(db_conn, copia)["tag"] == "GRUPO"

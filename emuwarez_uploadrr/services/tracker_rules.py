@@ -354,25 +354,30 @@ def rules_for_upload(conn: sqlite3.Connection, item: dict, tracker_id: str, *, o
     (with_chosen_languages; un pack, por posición en `languages`). `proposal`: the one the job will apply (a retry's pinned
     proposal), instead of the latest. `tag`: one chosen but not saved yet (a pack's in the wizard or a batch, a file's
     pending `campos` in a batch)."""
-    proposal = proposal if proposal is not None else _proposal(conn, item)
+    pinned = proposal is not None
+    proposal = proposal if pinned else _proposal(conn, item)
     if tag is not None:
         proposal = {**proposal, "release_tag": tag}
     if item.get("item_type") == "season":
         if reason := tracker_reason(obtener(tracker_id), {"item_type": "season"}):  # films only
             return Rules(False, reason, None)
-        from .season_pack import _get_season_episodes, _limites_del_tracker, _tag_del_pack, reglas_del_pack
+        from .season_pack import (_fuente_del_pack, _get_season_episodes, _limites_del_tracker, _tag_del_pack,
+                                  reglas_del_pack)
         # The pack plan's own check: each available episode with its saved proposal (the resolution read from its
         # file) and the pack's tag when one is chosen (the whole pack goes out with it), every episode it refuses.
         episodes = [{"episode": ep, "proposal": _proposal(conn, ep)}
                     for ep in _get_season_episodes(item["id"], conn=conn)
                     if ep.get("local_status") == LocalStatus.AVAILABLE.value]
-        # Without a chosen tag the pack goes out with its episodes' main group (build_season_pack_plan).
-        tag = proposal.get("release_tag")
+        # Like build_season_pack_plan: the chosen tag and Source (`tag`, a retry's pinned proposal), else the
+        # episodes' main group and Source. A season proposal saved by a plain preview is not a choice.
+        chosen = proposal if (pinned or tag is not None) else {}
+        tag = chosen.get("release_tag")
         if tag is None:
             tag = _tag_del_pack([e["episode"].get("release_group") for e in episodes])
+        source = (chosen.get("source") if pinned else None) or _fuente_del_pack(episodes)[0]
         if errors := _limites_del_tracker(episodes, tracker_id, tag):
             return Rules(False, " ".join(errors), None)
-        if reason := _pack_group_reason(conn, item, tracker_id, tag, proposal, episodes):
+        if reason := _pack_group_reason(conn, item, tracker_id, tag, source):
             return Rules(False, reason, None)
         return reglas_del_pack(item, tracker_id, conn, idiomas=languages)
     if reason := tracker_reason(obtener(tracker_id), _as_uploaded(item, proposal)):
@@ -380,21 +385,18 @@ def rules_for_upload(conn: sqlite3.Connection, item: dict, tracker_id: str, *, o
     from .media_info_service import with_iso_languages
     item = with_chosen_languages(with_iso_languages(item), overrides=overrides, languages=languages)
     rules = rules_for(tracker_id, item, anime=obtener(tracker_id).id != EMU.id and is_anime(conn, item))
-    no_type = _no_type_reason(conn, item, tracker_id) if rules.permitido else None
+    no_type = _no_type_reason(conn, item, tracker_id, proposal) if rules.permitido else None
     return Rules(False, no_type, None) if no_type else rules
 
 
-def _pack_group_reason(conn: sqlite3.Connection, item: dict, tracker_id: str, tag: Optional[str], proposal: dict,
-                       episodes: list[dict]) -> Optional[str]:
-    """group_reason for a pack: its Source (the season's proposal, else its first episode's) and the group it goes out
-    with on that tracker."""
+def _pack_group_reason(conn: sqlite3.Connection, item: dict, tracker_id: str, tag: Optional[str],
+                       source: Optional[str]) -> Optional[str]:
+    """group_reason for a pack: its Source and the group it goes out with on that tracker."""
     tracker = obtener(tracker_id)
     if not tracker.group_required_types:
         return None
     from .trackers import NAMING_UPLOADRR
     from .uploadrr_contract import tipo_de_subida
-    source = proposal.get("source") or next((e["proposal"].get("source") for e in episodes
-                                             if e["proposal"].get("source")), None)
     group = uploadrr_group(conn, item, tag) if tracker.naming == NAMING_UPLOADRR else tag
     return group_reason(tracker, tipo_de_subida(source, tracker.uploadrr), group)
 
@@ -473,10 +475,12 @@ def group_reason(tracker, upload_type: Optional[str], group: Optional[str]) -> O
     return None
 
 
-def _no_type_reason(conn: sqlite3.Connection, item: dict, tracker_id: str) -> Optional[str]:
+def _no_type_reason(conn: sqlite3.Connection, item: dict, tracker_id: str,
+                    applied: Optional[dict] = None) -> Optional[str]:
     """Si el tracker no tiene el tipo de la copia ni otro que lo sustituya, por qué no se sube ahí. El
     formato, el mismo de la comprobación «tipo»: el de su propuesta de nomenclatura o, sin ella, el que se le deducirá.
-    El de un pack sale de su plan: ese se mira al correr el trabajo (upload_queue._paso_nombre)."""
+    El de un pack sale de su plan: ese se mira al correr el trabajo (upload_queue._paso_nombre). `applied`: the
+    proposal the upload goes out with (rules_for_upload's, with a chosen tag), where the group comes from."""
     from .nomenclature import _infer_source_from_item, get_latest_nomenclature_proposal
     from .upload_preflight import formato_de_subida
     from .uploadrr_contract import motivo_sin_tipo
@@ -489,7 +493,7 @@ def _no_type_reason(conn: sqlite3.Connection, item: dict, tracker_id: str) -> Op
     tracker = obtener(tracker_id)
     if not tracker.group_required_types:
         return None
-    group = _as_uploaded(item, proposal or {}).get("release_group")
+    group = _as_uploaded(item, applied if applied is not None else (proposal or {})).get("release_group")
     if tracker.naming == NAMING_UPLOADRR:
         group = uploadrr_group(conn, item, group)
     return group_reason(tracker, tipo_de_subida(release_format, tracker.uploadrr), group)
