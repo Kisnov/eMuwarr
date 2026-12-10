@@ -53,9 +53,9 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   `pip install -c constraints.txt -e ".[web,dev]"`, then `python -m pytest tests -q -p no:cacheprovider` (~5200 tests, ~7 min).
   On Windows, copy the tree into the container (`cp -r /src/. /w/`) rather than running on the bind mount.
 - Uploadrr: from `uploadrr/`, `pip install -r requirements.txt pytest pytest-cov`, then
-  `python -m pytest tests -q -p no:cacheprovider` (~580 tests; its `conftest.py` blocks network and subprocesses).
+  `python -m pytest tests -q -p no:cacheprovider` (~720 tests; its `conftest.py` blocks network and subprocesses).
   The root `pytest` only collects `tests/` (`testpaths`), and the root ruff skips `uploadrr/`: its CI job checks
-  only `E9,F63,F7,F82`, because the inherited code does not pass `F` yet.
+  `E9,F` on `src/` and `upload.py`, and only `E9,F63,F7,F82` on its tests (fixtures as arguments trip `F811`).
 - Frontend: `cd frontend && npm ci && npx tsc --noEmit && npm run lint && npx vitest run && npx vite build`.
 - Architecture guards: `test_una_sola_puerta_a_settings.py` (settings only through `services/settings.py`
   or `database.py`; `services/` never imports from `web/`), `test_web_no_habla_sql.py`,
@@ -174,8 +174,14 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   missing from a later «Tus subidas» read, without asking the tracker anything else.
   The 30-calls-a-minute eMuwarez budget is shared by the server, the CLI and every Uploadrr: `_lanzar_uploadrr` sets
   `LIMITADOR_DIR` (`CONFIG_DIR/limitador`), and `integrations/limitador_compartido.py` and `uploadrr/src/utils/limitador.py`
-  must stay byte-identical (`test_limitador_compartido.py`); without `fcntl` or a usable directory each process counts alone.
-  Each tracker counts in its own file (`tracker` = its Uploadrr name: `emu.cliente(..., tracker="NOBS")`).
+  must stay byte-identical (`test_limitador_compartido.py`); without `fcntl` or a usable directory each process counts alone
+  in memory (Uploadrr with at most `CAPACIDAD_SIN_FICHERO` a minute, both within the tracker's reported limit), and that
+  goes into the file once it works again.
+  Each tracker counts in its own file (`tracker` = its Uploadrr name: `emu.cliente(..., tracker="NOBS")`). UNIT3D counts
+  per user, not per key, and Prowlarr, autobrr or a second eMuwarr spend the same budget: every answer's
+  `X-RateLimit-Limit`/`-Remaining` goes to `limitador_compartido.sincronizar` (`apuntar_cuota` in `cliente_unit3d`), which
+  adds marks until the file counts what the tracker counts and lowers the capacity to the tracker's limit minus `MARGEN`.
+  Long walks stay at 15 a minute (`RESERVA`), and a 429 pause is always waited out, even past `ESPERA_MAXIMA_SUBIDA`.
 - Adding a UNIT3D tracker: a `Tracker` row in `services/trackers.py` (`language_rules` emu/spanish/english/latin plus
   `accepts_catalan`/`latino_category`, read by `services/tracker_rules.py`; `banned_groups`, `movies_only` and
   `min_resolution`, checked first by `rules_for_upload`; `naming`: eMuwarez's name as `-mt`, or

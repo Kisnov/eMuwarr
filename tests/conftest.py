@@ -174,6 +174,15 @@ def _sin_caches_de_otra_prueba():
 
 
 @pytest.fixture(autouse=True)
+def _limitador_sin_memoria():
+    """What the API limiter counted in memory while its file failed doesn't pass from one test to the next."""
+    from emuwarez_uploadrr.integrations import limitador_compartido
+    limitador_compartido._locales.clear()
+    yield
+    limitador_compartido._locales.clear()
+
+
+@pytest.fixture(autouse=True)
 def _procesos_sin_apagado():
     """Apagar la aplicación (lifespan) deja de admitir procesos nuevos; en el
     mismo proceso de pytest hay que volver a admitirlos para el test siguiente."""

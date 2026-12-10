@@ -1002,6 +1002,56 @@ def test_peticiones_compatibles_por_recompensa_y_sin_las_de_sin_castellano(mem_c
     assert [r["title"] for r in get_dashboard_recommendations(mem_conn, limit=3)] == orden[:3]
 
 
+@pytest.mark.parametrize("status", sorted(
+    ["claimed", "claimed_unknown", "pending_approval", "filled", "already_exists", "uploaded", "uploading"]))
+def test_recommendations_leave_out_closed_requests(mem_conn, status):
+    """A request that is no longer open to fill (claimed by someone else, awaiting approval, filled, already on the
+    tracker or already uploaded) is not recommended, even though its best match still says Compatible: Requests shows
+    it under «Cerradas». An open one next to it stays."""
+    from emuwarez_uploadrr.services.library import get_dashboard_recommendations
+    from emuwarez_uploadrr.services.request_readiness import CLOSED_STATUSES
+
+    assert status in CLOSED_STATUSES
+    open_id = _peticion_compatible(mem_conn, "Abierta", puntos=100, creada="2026-10-01",
+                                   preparacion="ready_to_upload", has_spanish_ok=1)
+    _peticion_compatible(mem_conn, "Cerrada", puntos=20200, creada="2026-10-02",
+                         preparacion=status, has_spanish_ok=1)
+    mem_conn.commit()
+
+    recs = [r for r in get_dashboard_recommendations(mem_conn) if r["rec_group"] == 1]
+    assert [(r["title"], r["rec_request_id"]) for r in recs] == [("Abierta", open_id)]
+
+
+@pytest.mark.parametrize("emu_status, shown", [
+    ("Llena", False), ("Filled", False), ("Pendiente", False), ("Sin llenar", True), (None, True),
+])
+def test_recommendations_check_the_tracker_state_before_readiness_is_refreshed(mem_conn, emu_status, shown):
+    """The sync stored the tracker's new state but the readiness is still the old, open one: a filled or pending
+    request is left out anyway; an open one stays."""
+    from emuwarez_uploadrr.services.library import get_dashboard_recommendations
+
+    req_id = _peticion_compatible(mem_conn, "Recien llena", puntos=500, creada="2026-10-01",
+                                  preparacion="ready_to_upload", has_spanish_ok=1)
+    mem_conn.execute("UPDATE request_items SET emu_status = ? WHERE id = ?", (emu_status, req_id))
+    mem_conn.commit()
+
+    recs = [r for r in get_dashboard_recommendations(mem_conn) if r["rec_group"] == 1]
+    assert [r["rec_request_id"] for r in recs] == ([req_id] if shown else [])
+
+
+def test_closed_statuses_match_the_requests_page_closed_group():
+    """CLOSED_STATUSES is exactly what the Requests page groups under «Cerradas» (GRUPO_POR_PREPARACION in the
+    frontend), so the Panel never recommends a request that Requests shows as closed."""
+    import re
+    from pathlib import Path
+    from emuwarez_uploadrr.services.request_readiness import CLOSED_STATUSES
+
+    source = (Path(__file__).resolve().parents[1] / "frontend" / "src" / "utils" / "peticiones.ts").read_text("utf-8")
+    block = source.split("const GRUPO_POR_PREPARACION", 1)[1].split("}", 1)[0]
+    closed = set(re.findall(r"(\w+): 'cerrada'", block))
+    assert closed == CLOSED_STATUSES
+
+
 def test_dashboard_summary_unique_seasons_excludes_those_without_castilian(mem_conn):
     """The Panel's "Contenido único" stat card must not count a season that
     build_season_pack_plan would block: one with an episode without Castilian.

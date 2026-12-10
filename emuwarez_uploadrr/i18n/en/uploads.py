@@ -154,6 +154,28 @@ uploads: dict[str, str] = {
     "qBittorrent: no se añadió el torrent porque no se pudo descargar de eMuwarez el .torrent firmado o guardarlo.":
         "qBittorrent: the torrent was not added because the signed .torrent could not be downloaded from eMuwarez or "
         "saved.",
+    "qBittorrent ya tiene este torrent y no se ha tocado. Si se quedó parado en un reenvío anterior, arráncalo en "
+    "qBittorrent si está completo, o quítalo de qBittorrent (sin borrar los ficheros) y vuelve a reenviar.":
+        "qBittorrent already has this torrent and it was left alone. If an earlier resend left it stopped, start it in "
+        "qBittorrent if it is complete, or remove it from qBittorrent (without deleting the files) and resend again.",
+    "qBittorrent no ha arrancado el torrent: no estaba completo, la comprobación no terminó a tiempo o desapareció de "
+    "qBittorrent mientras se comprobaba. Si sigue en qBittorrent, está parado para no descargar encima de los "
+    "ficheros: revísalos y quítalo de qBittorrent (sin borrar los ficheros) antes de volver a reenviar.":
+        "qBittorrent did not start the torrent: it was not complete, the check did not finish in time, or it disappeared "
+        "from qBittorrent during the check. If it is still in qBittorrent, it is stopped so nothing is downloaded over "
+        "the files: check them and remove it from qBittorrent (without deleting the files) before resending again.",
+    "qBittorrent: falló al añadir el torrent ({reason}). Revisa qBittorrent.":
+        "qBittorrent: adding the torrent failed ({reason}). Check qBittorrent.",
+    "La subida #{job_id} ({tracker}) del mismo contenido está en marcha y usa el mismo fichero; reenvía cuando termine.":
+        "Upload #{job_id} ({tracker}) of the same content is running and uses the same file; resend when it finishes.",
+    "La subida #{job_id} del mismo contenido se está reenviando a qBittorrent; empieza cuando termine.":
+        "Upload #{job_id} of the same content is being resent to qBittorrent; start it when that finishes.",
+    "La subida #{job_id} del mismo contenido se está reenviando a qBittorrent; reinténtala cuando termine.":
+        "Upload #{job_id} of the same content is being resent to qBittorrent; retry it when that finishes.",
+    "La subida #{job_id} ya está esperando plaza.":
+        "Upload #{job_id} is already waiting for a slot.",
+    "No se pudo arrancar el reenvío: el sistema no admite más hilos. Inténtalo de nuevo.":
+        "The resend could not start: the system cannot take more threads. Try again.",
     "qBittorrent: falló al añadir o etiquetar el torrent ({reason}). Revisa qBittorrent. {done}":
         "qBittorrent: adding or tagging the torrent failed ({reason}). Check qBittorrent. {done}",
     "La subida a {name} sí se completó.": "The upload to {name} did complete.",
@@ -258,7 +280,9 @@ uploads: dict[str, str] = {
     "Los ficheros de la subida ya no están en la carpeta de subidas.":
         "The upload's files are no longer in the uploads folder.",
     "Ya se está reenviando a qBittorrent.": "It is already being resent to qBittorrent.",
-    "Reenvío a qBittorrent fallido: no terminó en {seconds} s.": "Resend to qBittorrent failed: it did not finish in {seconds} s.",
+    "Reenvío a qBittorrent fallido: no terminó en {seconds} s. El torrent puede haberse quedado parado en qBittorrent.":
+        "Resend to qBittorrent failed: it did not finish in {seconds} s. The torrent may have been left stopped in "
+        "qBittorrent.",
     "Reenvío a qBittorrent fallido: {reason}. La subida a {tracker} sigue igual.":
         "Resend to qBittorrent failed: {reason}. The upload to {tracker} is unchanged.",
     "Reenvío a qBittorrent fallido (exit code {code}). La subida a {tracker} sigue igual.":

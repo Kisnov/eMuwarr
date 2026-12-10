@@ -112,10 +112,6 @@ def _etiqueta(etiquetas: Optional[dict], seccion: str, nombre: str, valor: Any) 
 USER_AGENT = cliente_unit3d.user_agent(__version__)
 
 
-def _enviar(metodo: str, url: str, cabeceras: dict[str, str]) -> Any:
-    return request_json(metodo, url, headers=cabeceras)
-
-
 # Keys a tracker rejected (a JSON 401 to the key in the header and in the URL), by (tracker, key), in memory only. Long walks
 # (catalog, requests, «Tus subidas») don't try them again until the key changes, a later request with it works (the
 # connection test, «Actualizar» on the profile) or the app restarts: an admin sees no stream of 401s from a revoked key.
@@ -182,13 +178,21 @@ def cliente(api_key: str, base_url: str | None = None, enviar=None, *, tracker: 
     """El cliente de eMuwarez: cada petición espera su turno en el limitador compartido (emu_limitador) y un 429 pausa
     a todos. `enviar` (por defecto request_json, que devuelve el JSON y lanza IntegrationError) lo cambia la prueba de
     conexión, que quiere los errores de http_cliente. Otro UNIT3D va con su `base_url` y su `tracker` (NOBS, MNV).
-    A long walk with a key the tracker rejected fails before asking (`clave_rechazada`)."""
+    The `X-RateLimit-*` headers of every answer go to the limiter, so it counts what other apps spend too. A long walk
+    with a key the tracker rejected fails before asking (`clave_rechazada`)."""
+    def cuota(cabeceras: Any) -> None:
+        emu_limitador.sincronizar(api_key, cabeceras, tracker)
+
+    def por_defecto(metodo: str, url: str, cabeceras: dict[str, str]) -> Any:
+        return request_json(metodo, url, headers=cabeceras, al_responder=cuota)
+
     return cliente_unit3d.Cliente(
         cliente_unit3d.Tracker(normalize_base_url(base_url or EMU_BASE_URL), api_key, USER_AGENT),
-        _vigilar_rechazos(enviar or _enviar, api_key, tracker),
+        _vigilar_rechazos(enviar or por_defecto, api_key, tracker),
         turno=lambda prioridad: _turno(api_key, tracker, prioridad),
         apuntar_429=lambda retry_after: emu_limitador.penalizar(
             api_key, segundos_retry_after(retry_after, EMU_ESPERA_429), tracker),
+        apuntar_cuota=cuota,
     )
 
 

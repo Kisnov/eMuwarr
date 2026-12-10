@@ -885,6 +885,17 @@ def match_all_requests(conn: sqlite3.Connection) -> int:
     return cuantas
 
 
+def match_and_prepare_all_requests(conn: sqlite3.Connection) -> int:
+    """match_all_requests plus the readiness refresh, as after a sync (`requests match` in the CLI): the Panel and
+    Requests read the stored readiness, so a claim that turned out to be yours opens up right away. Returns the
+    match count. No call to eMuwarez."""
+    with _CRUZANDO:
+        cuantas, compatibles_nuevas = _cruzar_todas(conn)
+        _preparar_peticiones(conn)
+    _notify_new_compatible_matches(conn, compatibles_nuevas)
+    return cuantas
+
+
 def volver_a_cruzar_tras_la_biblioteca(conn: sqlite3.Connection) -> None:
     """Tras una sincronización de biblioteca: el cruce y la preparación de las peticiones con lo que acaba de entrar."""
     if not conn.execute("SELECT 1 FROM request_items LIMIT 1").fetchone():

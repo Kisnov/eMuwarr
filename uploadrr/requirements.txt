@@ -20,3 +20,10 @@ requests==2.34.2
 rich==15.0.0
 tinytag==2.3.2
 torf==4.3.1
+# Pulled in by imdbinfo, pinned so they only change through a Dependabot PR: imdbinfo-aws is a compiled binary that
+# solves IMDb's AWS WAF challenge, curl_cffi imitates Chrome's TLS, and urllib3-future installs itself as `urllib3`,
+# the package requests and qbittorrent-api use.
+curl-cffi==0.17.1
+imdbinfo-aws==1.15.3
+niquests==3.21.3
+urllib3-future==2.25.909

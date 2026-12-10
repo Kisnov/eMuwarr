@@ -202,7 +202,7 @@ def cmd_requests(args) -> int:
                         print(f"  - {line}")
             return 0
         if args.requests_command == "match":
-            count = request_service.match_all_requests(conn)
+            count = request_service.match_and_prepare_all_requests(conn)
             print(f"✓ Cruces recalculados: {count}")
             return 0
         if args.requests_command == "mark-reviewed":

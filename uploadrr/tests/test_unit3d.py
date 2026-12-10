@@ -1172,13 +1172,13 @@ def turnos(tmp_path, monkeypatch, tracker):
     """Con LIMITADOR_DIR: por cada turno pedido, cuántas peticiones había recibido ya el tracker."""
     monkeypatch.setenv("LIMITADOR_DIR", str(tmp_path / "limitador"))
     vistos = []
-    reservar = limitador.reservar
+    reservar = limitador._reservar
 
     def espia(*args, **kwargs):
         vistos.append(len(tracker.requests))
         return reservar(*args, **kwargs)
 
-    monkeypatch.setattr(limitador, "reservar", espia)
+    monkeypatch.setattr(limitador, "_reservar", espia)
     return vistos
 
 
@@ -1219,7 +1219,8 @@ def test_un_429_pausa_a_los_demas_procesos(tracker, emu, meta, turnos, tmp_path)
 
 
 def test_con_el_limite_lleno_la_subida_espera_y_luego_pide(tracker, emu, meta, turnos, tmp_path, monkeypatch, capsys):
-    limitador.penalizar(tmp_path / "limitador", "EMU", TOKEN, 60)  # otro proceso recibió un 429
+    for _ in range(limitador.DEFAULT_CAPACITY):  # otros procesos llenaron la ventana (un 429 se espera entero)
+        limitador.reservar(tmp_path / "limitador", "EMU", TOKEN)
     monkeypatch.setattr(limitador, "ESPERA_MAXIMA_SUBIDA", 0.3)
     tracker.routes[("GET", SEARCH)] = lambda q: (200, {"data": [], "links": {"next": None}})
 
