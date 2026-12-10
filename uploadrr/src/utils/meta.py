@@ -172,6 +172,9 @@ async def edit_meta(
         base_dir = Path(meta["base_dir"])
         new_meta = await load_existing_meta(base_dir, meta["path"], new_meta)
 
+        if edit_meta_dict.get("youtube_manual"):  # a corrected trailer goes straight to the description
+            new_meta["youtube"], new_meta["youtube_tipo"] = new_meta["youtube_manual"], "Trailer"
+
         reprocess_keys = ["tmdb_manual", "imdb", "mbid", "discogs"]
         if any(key in edit_meta_dict for key in reprocess_keys):
             new_meta = await prep.gather_prep(meta=new_meta, mode="cli")
