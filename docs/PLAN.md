@@ -103,19 +103,13 @@ nombre del release; la carpeta manual cuenta el disco como una película (su `.m
   biblioteca y el «(−X GB)» de «Aportas» se quedan cortos.
 - **DVD completo (`VIDEO_TS`, FDVD):** sin mirar.
 
-## Por hacer después de la 2.0: tráiler cuando no se encuentra
+## Por decidir: buscar el tráiler en YouTube
 
-Hoy el tráiler solo sale de TMDb (en castellano, luego en otros idiomas, el original y el de la temporada); si no hay,
-la subida va sin él y el aviso «Falta el trailer» manda a editarla a mano en el tracker.
+El tráiler sale de TMDb (en castellano, luego en otros idiomas, el original y el de la temporada), de AniList para el
+anime si TMDb no tiene, o del enlace pegado en el Resumen. Si no hay ninguno, la subida va sin él y el aviso «Falta el
+trailer» manda a editarla a mano en el tracker.
 
-- **Aprobado: un campo en el Resumen.** Cuando no se ha encontrado ninguno, pegar el enlace de YouTube y que vaya a la
-  descripción. Uploadrr no tiene cómo recibirlo: el `--trailer` heredado solo hacía el WebP del contenido adulto (se
-  quitó en #200) y el tráiler de la descripción sale de `meta["youtube"]` (TMDb). Falta un flag que lo rellene, el
-  campo, el argv (`services/uploadrr_contract.py`) y validar que es un enlace de YouTube.
-- **Aprobado: AniList para el anime.** Su API da el tráiler de cada título, sin clave, y Uploadrr ya le pregunta
-  para casar el anime (`uploadrr/src/databases/anilist.py`): pedir también `trailer { id site }` y usarlo cuando
-  TMDb no tiene. Antes, ver cuántos títulos antiguos lo tienen.
-- **Por decidir: buscar en YouTube.** Es donde más resultados habría, pero pide una clave de la API de YouTube
+- **Buscar en YouTube.** Es donde más resultados habría, pero pide una clave de la API de YouTube
   (gratuita, con un cupo diario que da para unas cien búsquedas) y el primer resultado puede ser un vídeo de un fan o
   de otra versión: serían sugerencias que se confirman, nunca automático.
 

@@ -28,6 +28,7 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
     sources, elegirTipo, trackersParaSubir, trackersElegidos, elegirTracker, destinos, reglas, reglasDe, batchChecksLoading, batchEnCurso, batchProgreso, batchChecksError,
     batchViewId, setBatchViewId,
     descripcion, escribirDescripcion, descripcionPorTracker, descripcionPropia, editarDescripcionDe,
+    trailer, escribirTrailer, trailerInvalido,
   } = a
   const esTanda = batchQueue.length > 1
   const destinosElegidos = trackersParaSubir.filter(d => trackersElegidos.includes(d.id))
@@ -168,6 +169,17 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
                 )}
               </span>
             ))}
+          </dd>
+          <dt>{t('Tráiler')}</dt>
+          <dd>
+            <input type="url" className="form-input" value={trailer} disabled={uploading} maxLength={500}
+              aria-label={t('Enlace de YouTube del tráiler')} aria-invalid={trailerInvalido || undefined}
+              placeholder="https://www.youtube.com/watch?v=…" onChange={e => escribirTrailer(e.target.value)} />
+            <span className={`asist-dato-nota${trailerInvalido ? ' asist-aviso-dato' : ''}`}>
+              {trailerInvalido
+                ? t('No es un enlace de YouTube: corrígelo o bórralo para subir.')
+                : t('Opcional: sustituye al de TMDb. Vacío, va el de TMDb (o el de AniList en el anime), si tienen.')}
+            </span>
           </dd>
         </>
       )}

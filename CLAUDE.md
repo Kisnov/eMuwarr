@@ -118,7 +118,8 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   `services/tracker_rules.py`, never for eMuwarez; below 720p it
   adds `-avbc`, and Uploadrr puts its `AVISO_BAJA_CALIDAD` notice at the top of the description; a job's own
   description (`upload_jobs.descripcion`, typed in the Resumen) goes as `-df config_uploadrr/<job>-descripcion.txt`,
-  written before launch and deleted with the job's config; «Subir igualmente» (a retry of a job that failed as `duplicado`,
+  written before launch and deleted with the job's config; a trailer pasted there (`upload_jobs.trailer`, the YouTube id) goes as `--youtube=<id>` (with `=`: an id
+  can start with `-`) and wins over TMDb's; an anime TMDb has none for takes AniList's (`AniListHandler.trailer`, by MAL id); «Subir igualmente» (a retry of a job that failed as `duplicado`,
   whose `candidatos` are kept in `upload_jobs.duplicados_json`) sets `subir_igualmente` and launches with `-sdc`;
   `test_contrato_uploadrr_real.py` parses the app's argv with the real `uploadrr/src/args.py`);
   `config.yaml` keys set by `upload_execution/config.py` with `uploadrr_config.py` / `uploadrr_yaml.py` (among them the stock signature image, replaced by the current one, `AUTO.keep_quiet`, `SCREENS.use_oxipng`/`oxipng_level`, `DEFAULT.always_anon`

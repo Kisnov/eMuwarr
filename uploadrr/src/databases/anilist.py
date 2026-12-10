@@ -87,6 +87,28 @@ class AniListHandler:
         log.debug(f"No valid AniList results for {title} or fallbacks")
         return "", 0, "", "", 0
 
+    async def trailer(self, mal_id: int) -> Dict:
+        """The anime's trailer on AniList (`trailer { id site }`, looked up by its MAL id), for when TMDb has none.
+        Only a YouTube one counts (the description embeds `[youtube]`). {} if there is none or AniList fails: the
+        upload goes on without it, as before."""
+        query = """
+            query ($idMal: Int) {
+                Media (idMal: $idMal, type: ANIME) { trailer { id site } }
+            }
+        """
+        await self.rate_limit()
+        try:
+            response = await self.client.post("", json={"query": query, "variables": {"idMal": int(mal_id)}})
+            response.raise_for_status()
+            trailer = (((response.json() or {}).get("data") or {}).get("Media") or {}).get("trailer") or {}
+        except (httpx.HTTPError, ValueError, TypeError, AttributeError) as e:
+            log.debug(f"AniList: no trailer for MAL ID {mal_id} ({type(e).__name__})")
+            return {}
+        if str(trailer.get("site") or "").lower() != "youtube" or not trailer.get("id"):
+            return {}
+        log.debug(f"AniList trailer for MAL ID {mal_id}: {trailer['id']}")
+        return {"youtube": str(trailer["id"]), "youtube_tipo": "Trailer"}
+
     async def _execute_query(self, query: str, variables: Dict, year: Optional[str]) -> Tuple[str, int, str, str, int]:
         """Execute AniList GraphQL query and parse results."""
         await self.rate_limit()

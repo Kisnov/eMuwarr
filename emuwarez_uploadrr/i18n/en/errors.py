@@ -148,6 +148,8 @@ errors: dict[str, str] = {
     "La contraseña debe contener al menos un símbolo": "The password must contain at least one symbol",
     "El tipo debe ser 'radarr' o 'sonarr'": "The type must be 'radarr' or 'sonarr'",
     "La URL no puede estar vacía": "The URL cannot be empty",
+    # web/schemas.py: the trailer pasted in the wizard's Resumen
+    "El tráiler tiene que ser un enlace de YouTube.": "The trailer has to be a YouTube link.",
     "La URL debe empezar por http:// o https:// e incluir un host válido":
         "The URL must start with http:// or https:// and include a valid host",
 }

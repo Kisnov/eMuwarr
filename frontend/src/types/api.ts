@@ -721,6 +721,8 @@ export interface UploadJob {
   copia_de_job_id?: number | null
   // La descripción propia (BBCode) escrita en el Resumen; Uploadrr la añade a la que genera.
   descripcion?: string | null
+  // The YouTube id pasted in the Resumen, used instead of TMDb's trailer; null: TMDb's.
+  trailer?: string | null
   // Fallida por duplicado: los torrents del tracker con los que chocó, el nombre más parecido primero.
   // null si no falló por duplicado; vacía si Uploadrr no dijo con cuáles.
   duplicados?: { nombre: string; tamaño: number; enlace: string | null }[] | null

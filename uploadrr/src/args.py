@@ -56,6 +56,24 @@ def _tracker_e_id(value: str) -> str:
     return f"{tracker.upper()}:{int(torrent_id)}"
 
 
+_YOUTUBE_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+_YOUTUBE_URL = re.compile(
+    r"(?:https?://)?(?:(?:www|m|music)\.)?(?:youtube\.com/(?:watch\?(?:[^#]*&)?v=|embed/|shorts/|live/|v/)|youtu\.be/)"
+    r"([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])"
+)
+
+
+def _clave_youtube(value: str) -> str:
+    """--youtube: a YouTube link (watch?v=, youtu.be/, embed/, shorts/, live/) or its bare 11-character id → the id."""
+    value = value.strip()
+    if _YOUTUBE_ID.fullmatch(value):
+        return value
+    match = _YOUTUBE_URL.match(value)
+    if not match:
+        raise argparse.ArgumentTypeError(f"Invalid --youtube: '{value}'. Must be a YouTube link or video id")
+    return match.group(1)
+
+
 def _season_or_episode(value: str, key: str = "season") -> Dict[str, str]:
     """
     Parse Sxx, Exx, SxxExx → {"manual_season": "S02", "manual_episode": "E05"}
@@ -390,6 +408,10 @@ def build_parser(config: Dict[str, Any]) -> argparse.ArgumentParser:
     parser.add_argument("-d", "--desc", nargs="*", help='Custom description (e.g., "[b]Hi![/b]")')
     parser.add_argument("-pb", "--desclink", help="Pastebin URL")
     parser.add_argument("-df", "--descfile", help="Local description file")
+    parser.add_argument(
+        "-yt", "--youtube", dest="youtube_manual", type=_clave_youtube,
+        help="YouTube trailer (link or id) for the description: wins over TMDb's and AniList's",
+    )
 
     # --- Other ---
     parser.add_argument("-th", "--torrenthash", nargs="*", help="Reuse existing torrent hash")

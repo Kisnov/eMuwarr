@@ -333,6 +333,8 @@ def build_uploadrr_execution_command(job: dict, conn=None, *, solo_cliente: str 
                 # La guardó upload_queue._populate_ready con sus normas (tracker_rules); eMuwarez nunca la lleva.
                 variante=None if tracker_del_trabajo(job).id == trackers.EMU.id else cmd_data.get("variante"),
                 descripcion=descripcion,
+                # The trailer pasted in the Resumen; a resend to qBittorrent uploads nothing, so no description.
+                trailer=None if solo_cliente else job.get("trailer"),
                 sin_buscar_duplicados=bool(job.get("subir_igualmente")),
             )
             executable = full_argv[0]
