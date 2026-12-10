@@ -70,6 +70,15 @@ def disc_files(root: str) -> list[tuple[str, str]]:
     return found
 
 
+def disc_size(root: str) -> Optional[int]:
+    """Bytes of everything that goes in the disc's torrent (disc_files): what the library shows as its size, not its
+    one stream's. None if the disc can't be read."""
+    try:
+        return sum(os.path.getsize(path) for path, _rel in disc_files(root)) or None
+    except OSError:
+        return None
+
+
 def prepared_matches(target: str, root: str) -> bool:
     """Whether `target` (a disc prepared in the uploads folder) holds exactly the disc at `root` now: the same files,
     each one a link to the current file. False if anything can't be read."""

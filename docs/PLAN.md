@@ -84,7 +84,10 @@ con go-bdinfo y las capturas con `ffmpeg -i bluray:<iso>`. Una carpeta `BDMV` ta
 ruta de la biblioteca es uno de sus `.m2ts` y se sube el árbol `BDMV/` + `CERTIFICATE/` enlazado en una carpeta con el
 nombre del release; la carpeta manual cuenta el disco como una película (su `.m2ts` más grande). Falta:
 
-- **Por probar en el NAS:** una subida real de un ISO (BDInfo, capturas por libbluray, nombre, qBittorrent).
+- **Por probar en el NAS:** una subida real de un ISO (BDInfo, capturas por libbluray, nombre, qBittorrent). El nombre
+  (resolución, códecs, HDR e idiomas) sale del título principal que elige libbluray, leído con MediaInfo (de un ISO,
+  sus primeros 32 MB): ver que coincide con el BDInfo de la subida en un disco real, sobre todo un UHD con Dolby
+  Vision (la capa de mejora va en otra pista) y el audio Atmos o DTS:X.
 - **Por probar en el NAS, carpeta `BDMV`:** que Radarr, al reescanear una carpeta con un disco, guarde como fichero de
   la película un `.m2ts` de `BDMV/STREAM` (su escaneo no excluye `BDMV`; no está comprobado con uno real), y una subida
   entera (BDInfo de la carpeta, capturas, que qBittorrent siembre la carpeta enlazada). También la importación de una
@@ -92,15 +95,8 @@ nombre del release; la carpeta manual cuenta el disco como una película (su `.m
   «Organizar/Renombrar» o una mejora en Radarr rompen el disco (renombran o borran solo ese `.m2ts`): la guía avisa. «Subir también a…» de un disco
   con su `tmp/<nombre>` aún ahí reanuda (`--resume`) y reutiliza las capturas con URL de su `meta.json`; si el `tmp` ya
   se borró, no las recupera de `upload_artifacts` (`capturas_alojadas.huellas` solo mira ficheros sueltos) y las rehace.
-- **Códecs de un ISO en el nombre:** ni MediaInfo ni Radarr (que no lee un `.iso`) ven sus pistas. Los idiomas los saca
-  la app con `bd_list_titles -l` (libbluray, lee solo las playlists), pero el códec de vídeo y el de audio solo los
-  dice BDInfo, que lee el disco entero: hoy el nombre de un ISO se completa a mano en el asistente. La resolución
-  también: Radarr dice `BR-DISK` sin número, y si el nombre del fichero no la lleva el release sale sin ella (solo el
-  aviso genérico). Decidir si en un disco eso bloquea.
 - **Nombre en N.O.B.S y Milnueve:** lo pone la plantilla `DISC/BDMV` de Uploadrr a partir del BDInfo; aún no se ha
   visto ningún nombre real.
-- **Tamaño de una carpeta `BDMV`:** `size_bytes` es el de su `.m2ts` principal, no el del disco, así que la
-  biblioteca y el «(−X GB)» de «Aportas» se quedan cortos.
 - **DVD completo (`VIDEO_TS`, FDVD):** sin mirar.
 
 ## Por hacer después de la 2.0: tráiler cuando no se encuentra

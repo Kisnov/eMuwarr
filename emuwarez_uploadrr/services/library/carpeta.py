@@ -18,7 +18,7 @@ from ... import i18n
 from ...integrations import tmdb
 from ...integrations.base import IntegrationError, extract_release_group, texto_de_error
 from ...models import InstanceConfig, LibraryItem, LocalStatus, MediaKind, NomenclatureStatus
-from ..full_disc import BDMV, DISC_FOLDERS, bdmv_root, main_stream
+from ..full_disc import BDMV, DISC_FOLDERS, bdmv_root, disc_size, main_stream
 from .sync import SyncAlreadyRunning, _sin_sincronizar, _update_season_rollup, recompute_after_sync, upsert_library_item
 
 logger = logging.getLogger(__name__)
@@ -223,6 +223,12 @@ def _sin_cambios(guardada: dict, ruta: str, mtime: int, size: int) -> bool:
     return guardada.get("path") == ruta and guardada.get("size_bytes") == size and _raw(guardada).get("mtime") == mtime
 
 
+def _peso(ruta: str, size: int) -> int:
+    """`size` of a file; of a disc's stream, the whole disc's (full_disc.disc_size), as the library shows it."""
+    root = bdmv_root(ruta)
+    return (disc_size(root) if root else None) or size
+
+
 def _media(ruta: str, guardada: dict, mtime: int, size: int) -> dict:
     """Códec e idiomas de MediaInfo; si el fichero no ha cambiado desde el último escaneo, los guardados."""
     campos = ("video_codec", "audio_codec", "audio_languages", "subtitle_languages")
@@ -309,6 +315,7 @@ def escanear(conn: sqlite3.Connection, instance: InstanceConfig, *, visto: str, 
         guardada = _guardada(conn, instance.id, item_type, external_id)
         estado = os.stat(ruta)
         mtime, size = int(estado.st_mtime), int(estado.st_size)
+        size = _peso(ruta, size)
         item = _item(
             instance, item_type, external_id, path=ruta, size_bytes=size, resolution=info["resolucion"],
             source=info["fuente"], release_group=info["grupo"], local_status=LocalStatus.AVAILABLE.value,
@@ -330,7 +337,7 @@ def escanear(conn: sqlite3.Connection, instance: InstanceConfig, *, visto: str, 
         # A disc whose largest stream is now another one is still the same disc.
         same_disc = bdmv_root(ruta) is not None and bdmv_root(guardada.get("path")) == bdmv_root(ruta)
         if (guardada.get("path") not in (None, ruta) and not same_disc
-                and guardada.get("size_bytes") != os.path.getsize(ruta)):
+                and guardada.get("size_bytes") != _peso(ruta, os.path.getsize(ruta))):
             guardada = {}
         raw = {k: v for k, v in _raw(guardada).items() if k in ("candidatos", "sugerencia")}
         ficha = _ficha_de(guardada) or {"title": info["titulo"], "year": info["anio"]}
