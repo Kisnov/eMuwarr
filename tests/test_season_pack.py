@@ -1576,3 +1576,12 @@ def test_without_mediainfo_episode_audio_uses_tracker_tokens():
     assert _episode_audio_by_language(ep, None) == {"ESP": "DD+ 5.1", "ENG": "DD+ 5.1"}
     # Channels without a codec are not a track: "5.1" alone would be named as if it were the codec.
     assert _episode_audio_by_language({**ep, "audio_codec": None}, None) == {"ESP": "", "ENG": ""}
+
+
+def test_a_codec_with_unknown_channels_keeps_its_whole_name(monkeypatch):
+    """«DTS-HD MA» with no channels was split as codec «DTS-HD» + channels «MA», and the pack said «DTS»."""
+    texto, custom = _audios(monkeypatch, [{"ESP": "DTS-HD MA"}, {"ESP": "DTS-HD MA"}])
+    assert custom is False
+    assert texto == "ESP DTS-HD MA"
+    texto, _ = _audios(monkeypatch, [{"ESP": "DTS-HD MA 5.1"}, {"ESP": "DTS-HD MA 5.1"}])
+    assert texto == "ESP DTS-HD MA 5.1"

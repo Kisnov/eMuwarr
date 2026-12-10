@@ -459,7 +459,10 @@ def _aggregate_pack_audio(episode_entries: list[dict], conn=None,
 def _partir(pista: str) -> tuple[str, str]:
     """"DD+ Atmos 5.1" -> ("DD+ Atmos", "5.1"). El último trozo son los canales."""
     trozos = (pista or "").rsplit(" ", 1)
-    return (trozos[0], trozos[1]) if len(trozos) == 2 else (pista, "")
+    # Only a channel layout is split off: with unknown channels "DTS-HD MA" is all codec.
+    if len(trozos) == 2 and re.fullmatch(r"\d+\.\d+|Mono", trozos[1]):
+        return trozos[0], trozos[1]
+    return pista or "", ""
 
 
 def _season_title_options(series: dict | None, season: dict, conn) -> list[dict]:
