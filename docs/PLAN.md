@@ -14,10 +14,6 @@ fichero en el mismo PR que cierra un punto: bórralo.**
   copia que se restauró), y solo importa con la carpeta ya en el disco del original: en otro disco no se edita nunca.
   Recorrer la carpeta de subidas lo cubriría a medias (no ve una carpeta anterior) y haría que el enlace suelto de
   una subida fallida vetara la edición. Hoy queda como límite conocido.
-- **Interfaz (auditoría con `impeccable`, #294):** quedaron sin arreglar dos detalles de tamaño:
-  - las ayudas de frase entera a 11 px (Configuración, Tareas, la primera configuración y las comprobaciones del
-    resumen del lote);
-  - la caja interior de las tarjetas de Tareas.
 
 ## Por hacer: subir a más trackers
 
@@ -160,11 +156,6 @@ Todo lo de interfaz se ha comprobado en Chromium (con emulación táctil), no en
 - iOS/Safari, Android, tableta y Firefox.
 - El Panel a 2000 px.
 - La banda del Panel con más de cuatro instancias caídas y el tour abierto.
-
-## Por hacer: repositorio
-
-- **Imagen de vista previa** del repo (Settings → General → Social preview, 1280×640): la que sale al compartir el
-  enlace. Aplazada el 17/11.
 
 ## Descartado (para no volver a proponerlo)
 
