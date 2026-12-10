@@ -97,7 +97,7 @@ def test_the_playlist_gives_each_track_its_language_by_pid():
     tracks = disc_info._with_playlist_languages(info, title)["media"]["track"]
     assert [(t["@type"], t.get("ID"), t.get("Language")) for t in tracks] == [
         ("General", None, None), ("Video", "4113", None), ("Audio", "4352", "spa"),
-        ("Audio", "4353", "fr"),  # what MediaInfo read itself stays
+        ("Audio", "4353", "eng"),  # the playlist's, over what MediaInfo read
         ("Text", "4608", "spa")]
     assert disc_info._with_playlist_languages(info, {"playlist": 1}) == info
 
@@ -151,3 +151,18 @@ def test_a_disc_s_video_codec_ignores_its_encoder():
     assert media_probe.detect_video_codec(video, Path("/m/Dune.iso")) == "AVC"
     assert media_probe.detect_video_codec(video, Path("/m/Dune/BDMV/STREAM/00800.m2ts")) == "AVC"
     assert media_probe.detect_video_codec(video, Path("/m/Dune.mkv")) == "x264"
+
+
+def test_a_track_id_with_its_hex_still_matches_its_pid():
+    assert disc_info._pid({"ID": "4352 (0x1100)"}) == 4352
+    assert disc_info._pid({"ID": "4352"}) == 4352
+    assert disc_info._pid({"ID": ""}) is None
+
+
+def test_mediainfo_failing_on_the_title_keeps_the_title(monkeypatch, tmp_path):
+    from tests.test_full_disc_folder import _disc
+    stream = _disc(tmp_path / "Dune")
+    title = {"playlist": 800, "audio": [{"pid": 4352, "language": "spa"}], "subtitles": []}
+    monkeypatch.setattr(disc_info, "main_title", lambda root, sample=None: title)
+    monkeypatch.setattr(media_probe, "run_mediainfo_json", lambda p: (_ for _ in ()).throw(RuntimeError("timeout")))
+    assert disc_info.read(str(stream)) == (title, None)

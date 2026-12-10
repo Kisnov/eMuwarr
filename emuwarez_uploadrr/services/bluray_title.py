@@ -81,12 +81,18 @@ def main_title(lib, bd) -> dict | None:
         title = info.contents
         if not title.clip_count:
             return None
-        # The streams of the first clip: the playlist's STN table, the same for every clip of a normal title.
-        clip = title.clips[0]
+        # Each clip's streams (the STN table of its play item, the same for every clip of a normal title), in the
+        # first clip's order and then any a later clip adds.
+        found: dict[str, dict[int, dict]] = {"video": {}, "audio": {}, "subtitles": {}}
+        for index in range(title.clip_count):
+            clip = title.clips[index]
+            for kind, pointer, count in (("video", clip.video_streams, clip.video_stream_count),
+                                         ("audio", clip.audio_streams, clip.audio_stream_count),
+                                         ("subtitles", clip.pg_streams, clip.pg_stream_count)):
+                for stream in _streams(pointer, count):
+                    found[kind].setdefault(stream["pid"], stream)
         return {"playlist": title.playlist, "duration": round(title.duration / 90000),
-                "video": _streams(clip.video_streams, clip.video_stream_count),
-                "audio": _streams(clip.audio_streams, clip.audio_stream_count),
-                "subtitles": _streams(clip.pg_streams, clip.pg_stream_count)}
+                **{kind: list(streams.values()) for kind, streams in found.items()}}
     finally:
         lib.bd_free_title_info(info)
 
