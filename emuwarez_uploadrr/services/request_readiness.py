@@ -309,8 +309,11 @@ def _estado_de_subida(conn: sqlite3.Connection, req: dict, rows: list[int]) -> O
         (req.get("tracker") or POR_DEFECTO, req["id"], json.dumps(rows), created, created),
     ).fetchall()
     # An unlinked upload counts only for the file it uploaded: one Radarr/Sonarr has since replaced on that row (an
-    # upgrade from 720p to the 2160p asked for) is not what the request asks for, even if the row now is.
-    jobs = [j for j in jobs if j["request_item_id"] == req["id"] or not original_cambiado(conn, dict(j))]
+    # upgrade from 720p to the 2160p asked for) is not what the request asks for, even if the row now is. Without the
+    # fingerprints of what it uploaded (before they were recorded) that can't be told, so it doesn't count either: the
+    # request then closes when the tracker shows it filled.
+    jobs = [j for j in jobs if j["request_item_id"] == req["id"]
+            or (j["huellas_preparacion_json"] and not original_cambiado(conn, dict(j)))]
     if any(j["status"] == "completed" or j["torrent_subido"] for j in jobs):
         return "uploaded"
     if any(j["status"] in ACTIVE_JOB_STATUSES or (j["status"] == "ready" and j["stage"] == "queued") for j in jobs):

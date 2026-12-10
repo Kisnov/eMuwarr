@@ -168,11 +168,12 @@ def test_emuwarez_keeps_its_castilian_rule(db_conn):
 # ---------------------------------------------------------------------------
 
 def _subida(conn, item_id, *, status="completed", tracker="emu", request_item_id=None, created_at="2026-12-01 10:00:00",
-            torrent_subido=0):
+            torrent_subido=0, huellas="{}"):
+    """`huellas`: the fingerprints of what it prepared (`{}`: rows without a file path, so nothing to compare)."""
     cur = conn.execute(
         "INSERT INTO upload_jobs(library_item_id, title, path, status, tracker, request_item_id, created_at, "
-        "torrent_subido) VALUES (?, 'Amelie', '/data/a.mkv', ?, ?, ?, ?, ?)",
-        (item_id, status, tracker, request_item_id, created_at, torrent_subido))
+        "torrent_subido, huellas_preparacion_json) VALUES (?, 'Amelie', '/data/a.mkv', ?, ?, ?, ?, ?, ?)",
+        (item_id, status, tracker, request_item_id, created_at, torrent_subido, huellas))
     conn.commit()
     return cur.lastrowid
 
@@ -238,6 +239,17 @@ def test_an_upload_of_a_file_since_replaced_does_not_close_it(db_conn, tmp_path)
     fichero.write_bytes(b"2160p, a different file")
     os.utime(fichero, ns=(1, 1))
     assert evaluate_request_readiness(req_id, db_conn)["status"] == "ready_to_upload"
+
+
+def test_an_unlinked_upload_without_fingerprints_does_not_close_it(db_conn):
+    """From before they were recorded: what it uploaded can't be checked against what was asked, so only a linked
+    upload (or the tracker) closes the request."""
+    item = _pelicula(db_conn, prepared_path="/data/prepared/a.mkv")
+    req_id = _peticion_de_pelicula(db_conn)
+    _subida(db_conn, item, huellas=None)
+    assert evaluate_request_readiness(req_id, db_conn)["status"] == "ready_to_upload"
+    _subida(db_conn, item, huellas=None, request_item_id=req_id)
+    assert evaluate_request_readiness(req_id, db_conn)["status"] == "uploaded"
 
 
 def test_an_upload_of_an_incomplete_season_of_a_banned_group_does_not_close_it(db_conn):
