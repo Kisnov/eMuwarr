@@ -7,6 +7,7 @@ import type { ApiClientError } from '../api/client'
 import type { DashboardRecommendationItem } from '../api/dashboard'
 import type { LibraryItemResponse, RequestItemResponse } from '../types/api'
 import { seasonNotReadyReason } from './libraryItem'
+import { grupoDePeticion } from './peticiones'
 import { getLocalStatusName } from './status'
 import { t } from '../i18n'
 
@@ -242,15 +243,15 @@ function entradaConPeticion(
 /**
  * Si una petición de la lista de Peticiones se puede marcar para el lote: las mismas que salen en «Listo para subir»
  * del Panel (`get_dashboard_recommendations`, grupo 1): su mejor coincidencia es «Compatible», cruza con una fila de
- * la biblioteca y su copia no se ha visto sin castellano ni es de un grupo excluido.
+ * la biblioteca y está en el grupo «Lista para subir» (su preparación lo dice o, sin preparación, la compatibilidad).
+ * Fuera quedan, entre otras, la temporada a la que le faltan capítulos, la que aún se descarga y la que ya has subido.
  */
 export function peticionSeleccionableEnLote(
   peticion: Pick<RequestItemResponse, 'compatibility_status' | 'library_item_id' | 'readiness_status'>,
 ): boolean {
   return peticion.compatibility_status === 'Compatible'
     && peticion.library_item_id != null
-    && peticion.readiness_status !== 'no_castellano'
-    && peticion.readiness_status !== 'excluded_group'
+    && grupoDePeticion(peticion) === 'lista'
 }
 
 /**

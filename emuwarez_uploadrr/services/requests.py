@@ -22,7 +22,7 @@ from ..integrations.base import IntegrationError, texto_de_error
 from ..models import RequestItem, TaskStatus
 from .library import content_display_title, grupos_de_release
 from .library.excluded_groups import excluded_groups
-from .request_readiness import _biblioteca, refresh_request_readiness
+from .request_readiness import _biblioteca, evaluate_request_readiness, refresh_request_readiness
 from .events import EVENT_SYNC_STARTED, EVENT_SYNC_FINISHED, publish
 from .tasks import start_task, finish_task
 from .tmdb_titles import tmdb_configured
@@ -358,10 +358,11 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
         conn.commit()
         _set_progress(phase=t("Cruzando con tu biblioteca…"))
         with _CRUZANDO:
-            matched, compatibles_nuevas = _cruzar_todas(conn)
+            matched, antes = _cruzar_todas(conn)
             # La preparación no se calcula sola: sin esto el detalle de cada petición nueva daba 404.
             _set_progress(phase=t("Calculando qué está listo para subir…"))
             sin_preparar = _preparar_peticiones(conn)
+            compatibles_nuevas = _compatible_request_ids(conn) - antes
         _notify_new_compatible_matches(conn, compatibles_nuevas)
         if sin_preparar is not None:
             _avisar_peticiones_nuevas_listas(conn)
@@ -599,7 +600,9 @@ def _pack_blocked_reason(conn: sqlite3.Connection, matched_item: dict, req: dict
         # En otro tracker lo que vale es lo que admiten sus normas (latino, catalán…), no el castellano de eMuwarez.
         if rules_for_upload(conn, season, tracker).permitido:
             season["has_spanish_ok"] = 1
-    if season.get("has_spanish_ok") == 1:
+    # Only a confirmed «no» blocks the pack: unknown (nothing read yet) is left to the upload's own checks, as the
+    # readiness does.
+    if season.get("has_spanish_ok") != 0:
         return None
     return t("La temporada no puede subirse como pack: algún capítulo no tiene castellano. "
              "Sus capítulos sí se pueden subir uno a uno.")
@@ -851,15 +854,16 @@ def _guardar_casamientos(conn: sqlite3.Connection, casamientos: list[tuple], pet
 
 
 def _cruzar_todas(conn: sqlite3.Connection) -> tuple[int, set[int]]:
-    """El cruce de todas las peticiones, sin avisar: cuántas casan y cuáles pasan a tener contenido compatible. Los
-    avisos van aparte para mandarlos con `_CRUZANDO` ya suelto: Discord y Telegram pueden tardar."""
+    """El cruce de todas las peticiones, sin avisar: cuántas casan y las que se podían rellenar antes
+    (`_compatible_request_ids`), para avisar de las nuevas cuando la preparación esté calculada. Los avisos van aparte
+    para mandarlos con `_CRUZANDO` ya suelto: Discord y Telegram pueden tardar."""
     antes = _compatible_request_ids(conn)
     requests = [dict(r) for r in conn.execute("SELECT * FROM request_items").fetchall()]
     library = _biblioteca(conn)
     usuario = mis_usuarios(conn)
     casamientos = [c for c in (_casar(conn, req, library, usuario) for req in requests) if c]
     _guardar_casamientos(conn, casamientos)
-    return len(casamientos), _compatible_request_ids(conn) - antes
+    return len(casamientos), antes
 
 
 def match_all_requests(conn: sqlite3.Connection) -> int:
@@ -867,9 +871,13 @@ def match_all_requests(conn: sqlite3.Connection) -> int:
 
     Es solo comparar con lo que ya hay en la base de datos: no llama a eMuwarez.
     """
-    cuantas, compatibles_nuevas = _cruzar_todas(conn)
-    _notify_new_compatible_matches(conn, compatibles_nuevas)
-    return cuantas
+    with _CRUZANDO:
+        count, before = _cruzar_todas(conn)
+        # The notice looks at the readiness: refreshed first, or it would judge the new matches by the old one.
+        _preparar_peticiones(conn)
+        new_ids = _compatible_request_ids(conn) - before
+    _notify_new_compatible_matches(conn, new_ids)
+    return count
 
 
 def match_and_prepare_all_requests(conn: sqlite3.Connection) -> int:
@@ -889,8 +897,9 @@ def volver_a_cruzar_tras_la_biblioteca(conn: sqlite3.Connection) -> None:
         return
     conn.commit()  # sin nada a medio escribir mientras espera su turno
     with _CRUZANDO:
-        _, compatibles_nuevas = _cruzar_todas(conn)
+        _, antes = _cruzar_todas(conn)
         _preparar_peticiones(conn)
+        compatibles_nuevas = _compatible_request_ids(conn) - antes
     _notify_new_compatible_matches(conn, compatibles_nuevas)
 
 
@@ -926,9 +935,15 @@ _MAX_AVISOS_SUELTOS = 5
 
 
 def _compatible_request_ids(conn: sqlite3.Connection) -> set[int]:
-    """request_item_ids that currently have at least one 'Compatible' match."""
+    """request_item_ids you can fill now: a 'Compatible' match and a readiness Requests lists under «Lista para
+    subir» (or none computed yet). A Compatible match alone also covers a season with episodes missing, a copy
+    without Castilian or one the tracker already has, which the notice would announce for nothing."""
+    from .request_readiness import READY_STATUSES
     rows = conn.execute(
-        "SELECT DISTINCT request_item_id FROM request_matches WHERE status = 'Compatible'"
+        "SELECT DISTINCT rm.request_item_id FROM request_matches rm JOIN request_items ri ON ri.id = rm.request_item_id "
+        "WHERE rm.status = 'Compatible' AND (ri.readiness_status IS NULL "
+        "OR ri.readiness_status IN (SELECT value FROM json_each(?)))",
+        (json.dumps(sorted(READY_STATUSES)),),
     ).fetchall()
     return {int(r[0]) for r in rows}
 
@@ -1005,8 +1020,11 @@ def match_single_request(conn: sqlite3.Connection, request_id: int) -> Optional[
     conn.commit()  # sin nada a medio escribir mientras espera su turno
     with _CRUZANDO:
         # Lo de la vez anterior se recalcula entero: si ya no casa, no queda nada viejo enseñándose.
-        casamiento = _casar(conn, dict(req_row), _biblioteca(conn))
+        library = _biblioteca(conn)
+        casamiento = _casar(conn, dict(req_row), library)
         _guardar_casamientos(conn, [casamiento] if casamiento else [], peticion=request_id)
+        # And its readiness, or the detail showed the new match with the old verdict and group.
+        evaluate_request_readiness(request_id, conn, library)
     if not casamiento:
         return None
     _, best, classification, _ = casamiento

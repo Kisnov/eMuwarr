@@ -385,6 +385,9 @@ def _insert_and_start_queued_job(
     # esto, pulsar Subir te llevaba a la tabla de Subidas y no aparecía nada
     # hasta recargar la página, porque nadie decía que la subida existía.
     publish(EVENT_UPLOAD_STATUS, {"job_id": job_id, "status": "queued", "stage": "queued"})
+    # Its request is being uploaded now: out of «Lista para subir», the Panel and the batch selection.
+    from .request_readiness import refresh_after_upload
+    refresh_after_upload(job_id)
 
     _lanzar_trabajo(job_id)
 

@@ -78,3 +78,25 @@ describe('el progreso de una sincronización', () => {
     expect(pintados.oculta).toBe(antes.oculta)
   })
 })
+
+describe('invalidating everything', () => {
+  it('a second request inside the window reloads once more at its end, not never', async () => {
+    vi.mocked(getLibrarySyncProgress).mockResolvedValue(
+      { active: false, done: true, phase: '', imported: 0, missing: 0, total: 0, instance: '', instance_type: 'radarr', error: null })
+    await montar(<SyncProvider><Seccion cual="visible" /></SyncProvider>)
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    const marca = () => document.querySelector('[data-seccion="visible"]')!.textContent
+    const volver = () => document.dispatchEvent(new Event('visibilitychange'))
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); volver() })
+    const primera = marca()
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); volver(); volver() })
+    expect(marca()).toBe(primera)
+    await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
+    const segunda = marca()
+    expect(segunda).not.toBe(primera)
+    // Only one, however many fell inside the window.
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    expect(marca()).toBe(segunda)
+  })
+})

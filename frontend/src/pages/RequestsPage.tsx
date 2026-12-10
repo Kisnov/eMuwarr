@@ -259,7 +259,7 @@ function ReadinessBadge({ status, tracker }: { status: string | null | undefined
     status === 'downloading' ? 'var(--color-downloading)' :
     status === 'uploaded' ? 'var(--color-available-pale)' :
     status === 'no_local_match' || status === 'claimed' || status === 'filled' ? 'var(--text-muted)' :
-    status === 'spec_mismatch' || status === 'no_castellano' || status === 'excluded_group' ? 'var(--color-warning)' :
+    status === 'spec_mismatch' || status === 'no_castellano' || status === 'excluded_group' || status === 'not_allowed' ? 'var(--color-warning)' :
     status.includes('error') || status.includes('missing') || status === 'blocked' ? 'var(--color-missing)' :
     'var(--text-secondary)'
   return <span className="pet-estado-11" style={{ color }}>{getReadinessLabel(status, tracker)}</span>
@@ -279,7 +279,7 @@ function CandidatesPanel({ requestId }: { requestId: number }) {
   return (
     <div className="modal-body">
       {loading ? <LoadingState label={t('Cargando candidatos…')} /> : candidates.length === 0 ? (
-        <div className="empty-inline">{t('Sin candidatos en biblioteca. Ejecuta “Recalcular readiness”.')}</div>
+        <div className="empty-inline">{t('Sin candidatos en la biblioteca.')}</div>
       ) : (
         <div className="pet-cand-lista">
           {candidates.map(c => (
@@ -715,8 +715,11 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   const [modoSeleccion, setModoSeleccion] = useState(false)
   const {
     seleccion, total: totalSeleccion, lleno: loteLleno, alternar: alternarLote, limpiar: limpiarLote,
-    vigente: seleccionVigente,
+    podar: podarLote, vigente: seleccionVigente,
   } = useSeleccionLote<RequestItemResponse>()
+  // A reload that shows a marked request can't be batched any more (its upload started elsewhere) unmarks it: its
+  // checkbox is gone, so it couldn't be unmarked by hand, and «Subir seleccionadas» would still take it.
+  useEffect(() => { podarLote(items, peticionSeleccionableEnLote) }, [items, podarLote])
   const [loteAbierto, setLoteAbierto] = useState<EntradaLote[] | null>(null)
   // Si ya se están pidiendo las fichas del lote, y por qué no se pudo abrir alguna.
   const abriendoLote = useRef(false)
@@ -966,10 +969,19 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
         if (!fichas.has(id)) fichas.set(id, getLibraryItem(id))
         return fichas.get(id)!
       }
+      // Each one is read again first: one hidden by the filter isn't in the reloaded list, so its upload may have
+      // started (or it may have been filled) since it was marked.
+      const yaNoSeleccionables = new Set<number>()
       const filaDe = async (p: RequestItemResponse): Promise<LibraryItemResponse> => {
-        if (p.req_season == null) return fichaDe(p.library_item_id!)
+        // The detail carries the request's own readiness but not the list's match columns (`library_item_id` and
+        // `compatibility_status` come from the list's join; the detail has its match under `match`).
         const d = await getRequestDetail(p.id)
-        return fichaDe(d.match?.library_target_id ?? d.match?.library_item_id ?? p.library_item_id!)
+        if (!d.match || !peticionSeleccionableEnLote({ ...p, readiness_status: d.readiness_status })) {
+          yaNoSeleccionables.add(p.id)
+          throw new Error('no seleccionable')
+        }
+        if (p.req_season == null) return fichaDe(p.library_item_id!)
+        return fichaDe(d.match.library_target_id ?? d.match.library_item_id ?? p.library_item_id!)
       }
       const salidasAntes = salidas.current
       // Si lo marcado cambia mientras se piden las fichas, se prepara otra vez con lo de ahora (las fichas ya pedidas
@@ -979,6 +991,8 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
       let resultados: PromiseSettledResult<LibraryItemResponse>[]
       for (;;) {
         peticiones = [...marcadas.values()]
+        // Only this attempt's reads count: a request found closed before may fail to load now.
+        yaNoSeleccionables.clear()
         resultados = await Promise.allSettled(peticiones.map(filaDe))
         if (salidas.current !== salidasAntes) return
         const ahora = seleccionVigente()
@@ -987,15 +1001,27 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
       }
       const entradas: EntradaLote[] = []
       const perdidas: string[] = []
+      const cerradas: RequestItemResponse[] = []
       resultados.forEach((r, i) => {
         if (r.status === 'fulfilled') entradas.push(entradaDePeticion(peticiones[i], r.value))
+        else if (yaNoSeleccionables.has(peticiones[i].id)) cerradas.push(peticiones[i])
         else perdidas.push(`«${requestDisplayTitle(peticiones[i])}»`)
       })
+      // Those that can't be batched any more are unmarked and named; the rest of the batch goes on.
+      if (cerradas.length > 0) podarLote(cerradas, () => false)
+      const avisos: string[] = []
+      if (cerradas.length > 0) {
+        const titulos = cerradas.map(p => `«${requestDisplayTitle(p)}»`)
+        avisos.push(titulos.length === 1
+          ? t('{title} ya no está lista para subir (su subida ya empezó o se cerró): se ha desmarcado.', { title: titulos[0] })
+          : t('{titles} ya no están listas para subir (su subida ya empezó o se cerraron): se han desmarcado.', { titles: titulos.join(', ') }))
+      }
       if (perdidas.length > 0) {
-        setErrorLote(perdidas.length === 1
+        avisos.push(perdidas.length === 1
           ? t('No se pudo abrir {title}: puede que ya no esté en la biblioteca tras la última sincronización.', { title: perdidas[0] })
           : t('No se pudieron abrir {titles}: puede que ya no estén en la biblioteca tras la última sincronización.', { titles: perdidas.join(', ') }))
       }
+      if (avisos.length > 0) setErrorLote(avisos.join(' '))
       if (entradas.length > 0) setLoteAbierto(entradas)
     } finally {
       abriendoLote.current = false

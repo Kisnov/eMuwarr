@@ -1017,6 +1017,7 @@ def start_emu_sync_background(force: bool = False, mode: str = "incremental") ->
                 except Exception as exc:  # noqa: BLE001 — su fallo no deshace lo de eMuwarez
                     fallos.append(f"{tracker.nombre}: {texto_de_error(exc)}")
                     _set_progress(error_otros="; ".join(fallos))
+            _refresh_requests_readiness(c)
         finally:
             c.close()
             # El aviso del final cuenta los torrents de eMuwarez, no los del último tracker.
@@ -1059,6 +1060,20 @@ def _notify_if_unique_content_changed(conn: sqlite3.Connection) -> None:
         )
     except Exception:
         logger.exception("No se pudo emitir la notificación de contenido único")
+
+
+def _refresh_requests_readiness(conn: sqlite3.Connection) -> None:
+    """After a catalog sync, the requests' readiness: what a tracker already has (`already_exists`) comes from the
+    catalog, and it used to wait for the next requests or library sync. Never raises."""
+    try:
+        if conn.execute("SELECT 1 FROM request_items LIMIT 1").fetchone():
+            from .requests import _CRUZANDO, _preparar_peticiones
+            _set_progress(phase=t("Calculando qué está listo para subir…"))
+            with _CRUZANDO:
+                _preparar_peticiones(conn)
+    except Exception:  # noqa: BLE001 — the catalog itself is already saved
+        conn.rollback()
+        logger.exception("No se pudo recalcular la preparación de las peticiones tras el catálogo")
 
 
 def sync_emu_catalog(conn: sqlite3.Connection, *, force: bool = False, mode: str = "incremental",
