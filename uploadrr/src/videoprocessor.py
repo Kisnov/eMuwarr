@@ -337,6 +337,8 @@ class VideoProcessor:
                 meta["category"], meta["tmdb"], meta["imdb"] = self.mihandle.get_tmdb_imdb_from_mediainfo(
                     meta["uuid"], meta["category"], meta["is_disc"], meta["tmdb"], meta["imdb"]
                 )
+                if meta.get("tmdb"):  # the file's own TMDb tag rules: its IMDb tag must not swap it for another
+                    meta["tmdb_manual"] = meta["tmdb"]
 
             if not meta.get("tmdb") and not meta.get("imdb"):
                 search_title = self._clean_title_for_search(meta["filename"])

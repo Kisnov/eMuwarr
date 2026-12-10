@@ -94,8 +94,10 @@ jobs:
           cache: pip
           cache-dependency-path: uploadrr/requirements.txt
       - run: pip install -r requirements.txt ruff==0.17.3 pytest==9.2.0 pytest-cov==7.1.0
-      # Solo lo que rompe en ejecución: el código heredado aún no pasa las reglas de la app (E9,F).
-      - run: ruff check --select E9,F63,F7,F82 --output-format github .
+      # The code passes the app's rules (E9,F) since the cleanup; the tests only what breaks at run time (pytest
+      # fixtures passed as arguments trip F811).
+      - run: ruff check --select E9,F --output-format github src upload.py
+      - run: ruff check --select E9,F63,F7,F82 --output-format github tests
       - run: python -m compileall -q .
       # Sin red ni ffmpeg/mediainfo: su tests/conftest.py corta cualquier salida. Cobertura mínima del 55 %, sin lo
       # heredado que omite su pyproject.toml; súbela cuando lleguen tests nuevos.
