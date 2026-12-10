@@ -269,8 +269,10 @@ def _resolucion_del_pack(episode_entries: list[dict]) -> tuple[Optional[str], Op
     """(resolución del pack, aviso). Con capítulos de resoluciones distintas
     (un DVD con unos a 480p y otros a 540p) el pack se sube igual y avisa: el
     título lleva la de más capítulos (si empatan, la del primero)."""
+    from .emu_format import resolution_code_of
     sin = t("desconocida")
-    elegida, por_res = _mayoritario(episode_entries, lambda e: e["proposal"].get("resolution"), sin)
+    # By its code: a hand-edited proposal stores "2160p 4K UHD", an automatic one "2160p".
+    elegida, por_res = _mayoritario(episode_entries, lambda e: resolution_code_of(e["proposal"].get("resolution")), sin)
     if elegida is None or len(por_res) == 1:
         return elegida, None
     detalle, motivo = _detalle_y_motivo(elegida, por_res, sin)
@@ -295,10 +297,16 @@ def _hdr_de(proposal: dict) -> Optional[str]:
     """El token DV/HDR de un capítulo, sacado de su propuesta."""
     import json
     from .emu_format import format_hdr
-    try:
-        crudo = json.loads(proposal.get("raw_json") or "{}").get("dynamic_range")
-    except (TypeError, ValueError, AttributeError):
-        crudo = None
+    crudo = None
+    # A hand-edited proposal saved before it kept raw_json has it only among its fields.
+    for columna in ("raw_json", "fields_json"):
+        try:
+            datos = json.loads(proposal.get(columna) or "{}")
+        except (TypeError, ValueError):
+            continue
+        if isinstance(datos, dict) and "dynamic_range" in datos:
+            crudo = datos["dynamic_range"]
+            break
     return format_hdr(crudo)
 
 
@@ -357,7 +365,7 @@ def _episode_audio_by_language(ep: dict, conn, idiomas_audio: dict[int, str] | N
                                         idiomas_audio=idiomas_audio, conn=conn)
         por_idioma = report.get("audio_by_language") or {}
         if por_idioma:
-            return {lang: f"{v['codec']} {v['channels']}".strip()
+            return {lang: f"{v['codec']} {v['channels'] or ''}".strip()
                     for lang, v in por_idioma.items()}
 
     # Sin MediaInfo (fichero no accesible, o Radarr/Sonarr como única fuente)
@@ -365,8 +373,13 @@ def _episode_audio_by_language(ep: dict, conn, idiomas_audio: dict[int, str] | N
     # el capítulo, así que todos sus idiomas comparten pista: se pierde el
     # detalle por idioma, pero seguir sabiendo QUÉ idiomas trae cada capítulo
     # basta para no anunciar uno que falte en la mitad del pack.
-    codec = ep.get("audio_codec") or ""
-    return {lang: codec for lang in _split_languages(ep.get("audio_languages"))}
+    # In the tracker's tokens, like MediaInfo's ("EAC3" + 6 is "DD+ 5.1"): raw, it never matched the other episodes and
+    # the pack was marked CUSTOM for nothing.
+    from .emu_format import format_audio_codec, format_channels
+    codec = format_audio_codec(ep.get("audio_codec"))
+    # Channels only next to a codec: alone, "5.1" would be read as the codec.
+    pista = " ".join(x for x in (codec, format_channels(ep.get("audio_channels"))) if x) if codec else ""
+    return {lang: pista for lang in _split_languages(ep.get("audio_languages"))}
 
 
 def _aggregate_pack_audio(episode_entries: list[dict], conn=None,
@@ -446,7 +459,10 @@ def _aggregate_pack_audio(episode_entries: list[dict], conn=None,
 def _partir(pista: str) -> tuple[str, str]:
     """"DD+ Atmos 5.1" -> ("DD+ Atmos", "5.1"). El último trozo son los canales."""
     trozos = (pista or "").rsplit(" ", 1)
-    return (trozos[0], trozos[1]) if len(trozos) == 2 else (pista, "")
+    # Only a channel layout is split off: with unknown channels "DTS-HD MA" is all codec.
+    if len(trozos) == 2 and re.fullmatch(r"\d+\.\d+|Mono", trozos[1]):
+        return trozos[0], trozos[1]
+    return pista or "", ""
 
 
 def _season_title_options(series: dict | None, season: dict, conn) -> list[dict]:

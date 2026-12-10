@@ -18,6 +18,7 @@ from ... import i18n
 from ...integrations import tmdb
 from ...integrations.base import IntegrationError, extract_release_group, texto_de_error
 from ...models import InstanceConfig, LibraryItem, LocalStatus, MediaKind, NomenclatureStatus
+from ..full_disc import BDMV, DISC_FOLDERS, bdmv_root, main_stream
 from .sync import SyncAlreadyRunning, _sin_sincronizar, _update_season_rollup, recompute_after_sync, upsert_library_item
 
 logger = logging.getLogger(__name__)
@@ -58,6 +59,16 @@ def _videos(raiz: str) -> list[str]:
         # La carpeta de subidas no: sus enlaces son copias de lo que ya está en la biblioteca.
         subcarpetas[:] = sorted(d for d in subcarpetas if not d.startswith(".") and not _RE_MUESTRA.search(d)
                                 and os.path.realpath(os.path.join(carpeta, d)) != subidas)
+        # A full Blu-ray folder is one film, its largest stream (as Radarr keeps), not one per .m2ts.
+        # Only a real disc (a stream in BDMV/STREAM): a folder that is merely called BDMV is walked like any other.
+        if BDMV in subcarpetas:
+            try:
+                stream = main_stream(carpeta)
+            except OSError as exc:
+                _no_se_puede_leer(exc)
+            if stream:
+                subcarpetas[:] = [d for d in subcarpetas if d not in DISC_FOLDERS]
+                encontrados.append(stream)
         for nombre in ficheros:
             ruta = os.path.join(carpeta, nombre)
             # «._x.mkv» es lo que deja un Mac al copiar; isfile descarta un enlace roto.
@@ -65,6 +76,12 @@ def _videos(raiz: str) -> list[str]:
                     and not _RE_MUESTRA.search(nombre) and os.path.isfile(ruta)):
                 encontrados.append(ruta)
     return sorted(encontrados)
+
+
+def _relative_path(ruta: str, raiz: str) -> str:
+    """The path of a video relative to the folder; for a full Blu-ray, its disc root's ("." when it is the folder
+    itself), which names the film and doesn't change when another stream becomes the largest."""
+    return os.path.relpath(bdmv_root(ruta) or ruta, raiz)
 
 
 def probar_carpeta(ruta: str, conn: sqlite3.Connection | None = None) -> dict:
@@ -270,8 +287,13 @@ def escanear(conn: sqlite3.Connection, instance: InstanceConfig, *, visto: str, 
     peliculas: list[tuple[str, dict]] = []
     series: dict[str, list[tuple[str, dict]]] = {}
     for ruta in ficheros:
-        rel = os.path.relpath(ruta, raiz)
-        info = analizar_nombre(rel)
+        rel = _relative_path(ruta, raiz)
+        if disc := bdmv_root(ruta):
+            # The disc's folder names it; a disc is always a film here (a season isn't uploaded from discs).
+            info = {**analizar_nombre(os.path.basename(disc) if rel == "." else rel), "tipo": "movie",
+                    "temporada": None, "episodios": [], "fuente": "Full BluRay"}
+        else:
+            info = analizar_nombre(rel)
         if info["tipo"] == "movie":
             peliculas.append((ruta, info))
         else:
@@ -301,11 +323,14 @@ def escanear(conn: sqlite3.Connection, instance: InstanceConfig, *, visto: str, 
         return item
 
     for ruta, info in peliculas:
-        rel = os.path.relpath(ruta, raiz)
+        rel = _relative_path(ruta, raiz)
         external_id = f"peli:{rel}"
         guardada = _guardada(conn, instance.id, MediaKind.MOVIE.value, external_id)
         # Con la carpeta en otra ruta, otro fichero con el mismo nombre no hereda la ficha: solo si pesa lo mismo.
-        if guardada.get("path") not in (None, ruta) and guardada.get("size_bytes") != os.path.getsize(ruta):
+        # A disc whose largest stream is now another one is still the same disc.
+        same_disc = bdmv_root(ruta) is not None and bdmv_root(guardada.get("path")) == bdmv_root(ruta)
+        if (guardada.get("path") not in (None, ruta) and not same_disc
+                and guardada.get("size_bytes") != os.path.getsize(ruta)):
             guardada = {}
         raw = {k: v for k, v in _raw(guardada).items() if k in ("candidatos", "sugerencia")}
         ficha = _ficha_de(guardada) or {"title": info["titulo"], "year": info["anio"]}

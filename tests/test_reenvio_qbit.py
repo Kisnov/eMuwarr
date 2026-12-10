@@ -446,3 +446,275 @@ def test_los_mensajes_del_reenvio_no_hablan_de_subir():
     reenvio = mensaje_qbit_fallo("sin_torrent", reenvio=True)
     assert "subir" not in reenvio and "más arriba" not in reenvio
     assert "pendiente de moderación" in mensaje_qbit_fallo("no_visible", reenvio=True)
+
+
+# ---------------------------------------------------------------------------
+# Another upload of the same content, a thread that won't start, messages that say what to do
+# ---------------------------------------------------------------------------
+
+def _in_library_item(conn, jid) -> int:
+    """Puts the upload in a library item and returns its id."""
+    conn.execute(
+        "INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status, path,"
+        " size_bytes, updated_at) VALUES ('movie', 'Peli', 'Disponible', 'Sin petición', 'N/A', '/m/p.mkv', 1,"
+        " CURRENT_TIMESTAMP)")
+    iid = conn.execute("SELECT MAX(id) FROM library_items").fetchone()[0]
+    conn.execute("UPDATE upload_jobs SET library_item_id = ? WHERE id = ?", (iid, jid))
+    conn.commit()
+    return iid
+
+
+def _other(conn, iid, **data) -> int:
+    data = {"status": "running", "stage": "running", "tracker": "nobs", **data}
+    columns = ", ".join(["library_item_id", "title", "path", "created_at", "updated_at", *data])
+    marks = ", ".join(["?", "'Peli'", "''", "CURRENT_TIMESTAMP", "CURRENT_TIMESTAMP", *("?" * len(data))])
+    cur = conn.execute(f"INSERT INTO upload_jobs ({columns}) VALUES ({marks})", (iid, *data.values()))
+    conn.commit()
+    return cur.lastrowid
+
+
+@pytest.mark.parametrize("data", [
+    dict(),
+    dict(status="queued", stage="queued"),
+    dict(status="ready", stage="queued"),
+    dict(status="completed", stage="finished", reenvio_qbit_estado="en_curso"),
+])
+def test_no_resend_while_another_upload_of_the_same_content_is_live(db_conn, tmp_path, uploadrr, data):
+    """Both would use the same file and Uploadrr tmp/<name> (--resume) at once."""
+    jid = _job(db_conn, tmp_path)
+    other = _other(db_conn, _in_library_item(db_conn, jid), **data)
+    with patch(POPEN) as popen:
+        result = reenviar_a_qbittorrent(jid, wait=True)
+    assert (result["ok"], result["error"]) == (False, "otra_en_marcha")
+    assert f"#{other} (N.O.B.S)" in result["message"]
+    assert not popen.called
+    assert _fila(db_conn, jid)["reenvio_qbit_estado"] is None
+
+
+def test_with_the_other_upload_finished_it_resends(db_conn, tmp_path, uploadrr):
+    jid = _job(db_conn, tmp_path)
+    _other(db_conn, _in_library_item(db_conn, jid), status="completed", stage="finished", reenvio_qbit_estado="ok")
+    with patch(POPEN, return_value=_proc(0)):
+        assert reenviar_a_qbittorrent(jid, wait=True)["ok"] is True
+    assert _fila(db_conn, jid)["reenvio_qbit_estado"] == "ok"
+
+
+def test_claiming_the_resend_checks_the_other_uploads_in_the_same_statement(db_conn, tmp_path, uploadrr):
+    """Two resends of two uploads of the same content that both passed the check: only the first claim wins."""
+    first = _job(db_conn, tmp_path)
+    second = _other(db_conn, _in_library_item(db_conn, first), status="completed", stage="finished")
+    assert reenvio_qbit._escribir_estado(first, "en_curso", solo_si_libre=True) is True
+    assert reenvio_qbit._escribir_estado(second, "en_curso", solo_si_libre=True) is False
+    # A queued upload that appeared after the check also stops the claim.
+    reenvio_qbit._escribir_estado(first, "ok")
+    _other(db_conn, db_conn.execute("SELECT library_item_id FROM upload_jobs WHERE id = ?", (first,)).fetchone()[0],
+           status="queued", stage="queued", tracker="mnv")
+    assert reenvio_qbit._escribir_estado(second, "en_curso", solo_si_libre=True) is False
+
+
+def test_losing_the_race_names_the_other_upload(db_conn, tmp_path, uploadrr, monkeypatch):
+    jid = _job(db_conn, tmp_path)
+    other = _other(db_conn, _in_library_item(db_conn, jid), status="completed", stage="finished")
+    checks = iter([None])  # the first check sees nothing; the other one claims before this one writes
+    real = reenvio_qbit._other_live_job_reason
+
+    def check_then_lose(conn, job_id):
+        if next(checks, "again") is None:
+            db_conn.execute("UPDATE upload_jobs SET reenvio_qbit_estado = 'en_curso' WHERE id = ?", (other,))
+            db_conn.commit()
+            return None
+        return real(conn, job_id)
+
+    monkeypatch.setattr(reenvio_qbit, "_other_live_job_reason", check_then_lose)
+    with patch(POPEN) as popen:
+        result = reenviar_a_qbittorrent(jid, wait=True)
+    assert (result["ok"], result["error"]) == (False, "otra_en_marcha") and f"#{other}" in result["message"]
+    assert not popen.called
+
+
+def test_a_direct_retry_waits_for_a_resend_of_the_same_content(db_conn, tmp_path, uploadrr):
+    from emuwarez_uploadrr.services.upload_execution import CONFIRMATION_TOKEN, retry_upload_job
+    failed = _job(db_conn, tmp_path, status="failed")
+    _other(db_conn, _in_library_item(db_conn, failed), status="completed", stage="finished",
+           reenvio_qbit_estado="en_curso")
+    result = retry_upload_job(failed, dry_run=False, start=True, confirmation=CONFIRMATION_TOKEN)
+    assert result["ok"] is False and result["error"] == "blocked"
+
+
+def test_a_direct_retry_waits_for_its_own_resend(db_conn, tmp_path, uploadrr):
+    from emuwarez_uploadrr.services.upload_execution import CONFIRMATION_TOKEN, retry_upload_job
+    failed = _job(db_conn, tmp_path, status="failed", estado="en_curso")
+    result = retry_upload_job(failed, dry_run=False, start=True, confirmation=CONFIRMATION_TOKEN)
+    assert result["ok"] is False and result["error"] == "blocked"
+
+
+def test_a_queued_upload_waits_for_a_resend_of_an_unlinked_upload_with_the_same_file(db_conn, tmp_path, uploadrr):
+    """The library item was deleted and synced again: the old upload has no item, but the same prepared file."""
+    from emuwarez_uploadrr.services import upload_queue as uq
+    old = _job(db_conn, tmp_path, estado="en_curso")
+    preparado = _fila(db_conn, old)["prepared_path"]
+    new = _other(db_conn, _in_library_item(db_conn, _job(db_conn, tmp_path, status="failed")),
+                 status="queued", stage="queued", prepared_path=preparado)
+    assert uq._anterior_en_curso(db_conn, new)["id"] == old
+
+
+def test_a_blocked_retry_names_the_resend(db_conn, tmp_path, uploadrr):
+    from emuwarez_uploadrr.services.upload_execution import CONFIRMATION_TOKEN, retry_upload_job
+    failed = _job(db_conn, tmp_path, status="failed", estado="en_curso")
+    result = retry_upload_job(failed, dry_run=False, start=True, confirmation=CONFIRMATION_TOKEN)
+    assert "se está reenviando a qBittorrent" in result["message"] and f"#{failed}" in result["message"]
+
+
+def test_if_every_state_write_fails_it_logs_an_error_and_stops(db_conn, tmp_path, uploadrr, monkeypatch, caplog):
+    import sqlite3
+    jid = _job(db_conn, tmp_path)
+    write = reenvio_qbit._escribir_estado
+    sleeps: list[float] = []
+
+    def always_locked(job_id, state, **kw):
+        if kw.get("solo_si_libre"):
+            return write(job_id, state, **kw)
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(reenvio_qbit, "_escribir_estado", always_locked)
+    monkeypatch.setattr(reenvio_qbit.time, "sleep", sleeps.append)
+    with patch(POPEN, return_value=_proc(0)):
+        reenviar_a_qbittorrent(jid, wait=True)
+    assert len(sleeps) == reenvio_qbit._STATE_WRITE_ATTEMPTS - 1  # no pause after the last attempt
+    assert any(r.levelname == "ERROR" and "tras" in r.getMessage() for r in caplog.records)
+
+
+def test_if_the_thread_does_not_start_and_the_log_fails_it_still_answers(db_conn, tmp_path, uploadrr, monkeypatch):
+    jid = _job(db_conn, tmp_path)
+
+    class _NoThreads:
+        def __init__(self, *a, **k):
+            pass
+
+        def start(self):
+            raise RuntimeError("can't start new thread")
+
+    def no_log(*_a, **_k):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(reenvio_qbit.threading, "Thread", _NoThreads)
+    monkeypatch.setattr(reenvio_qbit, "append_upload_log", no_log)
+    assert reenviar_a_qbittorrent(jid)["error"] == "sin_hilo"
+    assert _fila(db_conn, jid)["reenvio_qbit_estado"] == "fallido"
+
+
+def test_the_api_says_409_with_another_upload_running(client, auth_headers, db_conn, tmp_path, uploadrr):
+    jid = _job(db_conn, tmp_path)
+    _other(db_conn, _in_library_item(db_conn, jid))
+    r = client.post(f"/api/uploads/{jid}/reenviar-qbit", headers=auth_headers)
+    assert r.status_code == 409 and "mismo contenido" in r.json()["detail"]
+
+
+def test_if_the_thread_does_not_start_it_ends_failed_not_running(db_conn, tmp_path, uploadrr, monkeypatch):
+    """Without a thread nobody cleared 'en_curso': it couldn't be deleted or restored until a restart."""
+    jid = _job(db_conn, tmp_path)
+
+    class _NoThreads:
+        def __init__(self, *a, **k):
+            pass
+
+        def start(self):
+            raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(reenvio_qbit.threading, "Thread", _NoThreads)
+    result = reenviar_a_qbittorrent(jid)
+    assert (result["ok"], result["error"]) == (False, "sin_hilo")
+    row = _fila(db_conn, jid)
+    assert (row["status"], row["reenvio_qbit_estado"]) == ("completed", "fallido")
+    assert _mensajes(jid)[-1] == result["message"]
+    assert puede_reenviar_qbit(get_upload_job(jid)) is True
+
+
+def test_the_final_state_is_retried_when_the_db_is_busy(db_conn, tmp_path, uploadrr, monkeypatch):
+    """A row left 'en_curso' would make new uploads of the same content wait until a restart."""
+    import sqlite3
+    jid = _job(db_conn, tmp_path)
+    write = reenvio_qbit._escribir_estado
+    failures = iter([sqlite3.OperationalError("database is locked")] * 2)
+
+    def flaky(job_id, state, **kw):
+        if not kw.get("solo_si_libre") and (error := next(failures, None)):
+            raise error
+        return write(job_id, state, **kw)
+
+    monkeypatch.setattr(reenvio_qbit, "_escribir_estado", flaky)
+    monkeypatch.setattr(reenvio_qbit, "_STATE_WRITE_PAUSE", 0)
+    with patch(POPEN, return_value=_proc(0)):
+        reenviar_a_qbittorrent(jid, wait=True)
+    assert _fila(db_conn, jid)["reenvio_qbit_estado"] == "ok"
+
+
+def test_on_timeout_it_warns_the_torrent_may_be_left_stopped(db_conn, tmp_path, uploadrr, monkeypatch):
+    jid = _job(db_conn, tmp_path)
+    monkeypatch.setattr(reenvio_qbit, "_leer_y_esperar", lambda *a, **k: (None, True, "", ""))
+    with patch(POPEN, return_value=_proc(0)):
+        reenviar_a_qbittorrent(jid, wait=True)
+    assert _fila(db_conn, jid)["reenvio_qbit_estado"] == "fallido"
+    assert "parado en qBittorrent" in _mensajes(jid)[-1]
+
+
+def test_without_per_upload_config_the_resend_fails(db_conn, tmp_path, uploadrr):
+    jid = _job(db_conn, tmp_path)
+    (uploadrr / "contrato_eventos.json").unlink()  # an old Uploadrr: no --config
+    with patch(POPEN) as popen:
+        reenviar_a_qbittorrent(jid, wait=True)
+    assert not popen.called
+    assert _fila(db_conn, jid)["reenvio_qbit_estado"] == "fallido"
+
+
+def test_a_resend_that_leaves_the_torrent_stopped_says_what_to_do():
+    """--solo-cliente leaves it stopped short of 100 %; the next resend finds it and leaves it alone (`ya_estaba`)."""
+    from emuwarez_uploadrr.services.upload_execution.comun import mensaje_qbit_fallo
+    already = mensaje_qbit_fallo("ya_estaba", reenvio=True)
+    assert "quítalo de qBittorrent" in already and "sí se completó" not in already
+    stopped = mensaje_qbit_fallo("no_arrancado", reenvio=True)
+    assert "parado" in stopped and "desapareció" in stopped and "quítalo de qBittorrent" in stopped
+    # Outside a resend they don't change.
+    assert mensaje_qbit_fallo("ya_estaba").endswith("La subida a eMuwarez sí se completó.")
+
+
+@pytest.mark.parametrize("reason", ["no_aceptado", "no_parado", "solo_cliente_no_qbit", "error", "otro_nuevo"])
+def test_other_resend_failures_do_not_say_it_was_uploaded(reason):
+    from emuwarez_uploadrr.services.upload_execution.comun import mensaje_qbit_fallo
+    text = mensaje_qbit_fallo(reason, reenvio=True, nombre="Milnueve")
+    assert text.startswith("qBittorrent: falló al añadir el torrent (") and "sí se completó" not in text
+
+
+def test_if_the_thread_does_not_start_the_failed_state_is_retried(db_conn, tmp_path, uploadrr, monkeypatch):
+    import sqlite3
+    jid = _job(db_conn, tmp_path)
+    write = reenvio_qbit._escribir_estado
+    failures = iter([sqlite3.OperationalError("database is locked")])
+
+    def flaky(job_id, state, **kw):
+        if not kw.get("solo_si_libre") and (error := next(failures, None)):
+            raise error
+        return write(job_id, state, **kw)
+
+    class _NoThreads:
+        def __init__(self, *a, **k):
+            pass
+
+        def start(self):
+            raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(reenvio_qbit, "_escribir_estado", flaky)
+    monkeypatch.setattr(reenvio_qbit, "_STATE_WRITE_PAUSE", 0)
+    monkeypatch.setattr(reenvio_qbit.threading, "Thread", _NoThreads)
+    assert reenviar_a_qbittorrent(jid)["error"] == "sin_hilo"
+    assert _fila(db_conn, jid)["reenvio_qbit_estado"] == "fallido"
+
+
+def test_startup_puts_an_interrupted_direct_start_back_to_ready(db_conn, tmp_path, uploadrr):
+    """A direct start waiting for its slot has no thread after a restart: it must not block resends forever."""
+    jid = _job(db_conn, tmp_path)
+    waiting = _other(db_conn, _in_library_item(db_conn, jid), status="ready", stage="queued")
+    reconcile_interrupted_jobs()
+    assert (_fila(db_conn, waiting)["status"], _fila(db_conn, waiting)["stage"]) == ("ready", "preflight")
+    with patch(POPEN, return_value=_proc(0)):
+        assert reenviar_a_qbittorrent(jid, wait=True)["ok"] is True

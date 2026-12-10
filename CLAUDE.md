@@ -53,9 +53,9 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   `pip install -c constraints.txt -e ".[web,dev]"`, then `python -m pytest tests -q -p no:cacheprovider` (~5200 tests, ~7 min).
   On Windows, copy the tree into the container (`cp -r /src/. /w/`) rather than running on the bind mount.
 - Uploadrr: from `uploadrr/`, `pip install -r requirements.txt pytest pytest-cov`, then
-  `python -m pytest tests -q -p no:cacheprovider` (~580 tests; its `conftest.py` blocks network and subprocesses).
+  `python -m pytest tests -q -p no:cacheprovider` (~720 tests; its `conftest.py` blocks network and subprocesses).
   The root `pytest` only collects `tests/` (`testpaths`), and the root ruff skips `uploadrr/`: its CI job checks
-  only `E9,F63,F7,F82`, because the inherited code does not pass `F` yet.
+  `E9,F` on `src/` and `upload.py`, and only `E9,F63,F7,F82` on its tests (fixtures as arguments trip `F811`).
 - Frontend: `cd frontend && npm ci && npx tsc --noEmit && npm run lint && npx vitest run && npx vite build`.
 - Architecture guards: `test_una_sola_puerta_a_settings.py` (settings only through `services/settings.py`
   or `database.py`; `services/` never imports from `web/`), `test_web_no_habla_sql.py`,

@@ -17,6 +17,7 @@ from typing import Any, Optional
 from ..constants import SOURCE_PATTERNS
 from ..i18n import t
 from .emu_format import format_audio_codec, format_channels
+from .full_disc import is_full_disc
 
 
 # Un montaje NFS/SSHFS colgado no puede dejar esperando a la petición ni a la cola.
@@ -97,7 +98,7 @@ def video_resolution_code(video: dict[str, Any], path: Optional[Path] = None) ->
 def _detect_source_by_name(path: Path) -> Optional[str]:
     """Source from the file/folder NAME only (most reliable). None if the name
     has no source keyword."""
-    if path.suffix.lower() == ".iso":  # a disc image is the whole disc, whatever its name says
+    if is_full_disc(str(path)):  # a disc image or folder is the whole disc, whatever its name says
         return "Full BluRay"
     # The file name wins, then its folder, then the folder above.
     for text in (path.name, path.parent.name, path.parent.parent.name):
