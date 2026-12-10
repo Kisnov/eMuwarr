@@ -108,15 +108,15 @@ def test_avisa_a_la_interfaz_al_empezar_y_al_terminar(db_conn, monkeypatch, avis
 def test_un_fallo_se_ve_en_el_progreso_y_devuelve_el_turno(db_conn, monkeypatch, avisos):
     antes = get_state(db_conn, reqs.SYNC_STATE_KEY)
 
-    def roto(*a, **kw):
-        raise IntegrationError("eMuwarez ha limitado las peticiones; prueba en unos minutos", status=429)
+    def roto(*a, **kw):  # not a 429: that one keeps the hour (test_tracker_api_budget.py)
+        raise IntegrationError("eMuwarez no responde", status=503)
 
     monkeypatch.setattr(reqs.emu, "emu_fetch_all_pages", roto)
     reqs.start_requests_sync_background(force=True)
     assert _esperar(lambda: reqs.get_request_sync_progress()["done"])
     progreso = reqs.get_request_sync_progress()
     assert progreso["active"] is False
-    assert progreso["error"] == "eMuwarez ha limitado las peticiones; prueba en unos minutos"
+    assert progreso["error"] == "eMuwarez no responde"
     assert get_state(db_conn, reqs.SYNC_STATE_KEY) == (antes or "")
 
 
@@ -184,7 +184,9 @@ def _candado_libre():
 
 
 def test_si_no_arranca_nada_el_candado_queda_libre(db_conn, monkeypatch, avisos):
-    set_state(db_conn, reqs.SYNC_STATE_KEY, dt.datetime.now(dt.timezone.utc).isoformat())
+    # Inside the hour, past the quarter of an hour «Forzar» still waits.
+    hace_veinte = dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=20)
+    set_state(db_conn, reqs.SYNC_STATE_KEY, hace_veinte.isoformat())
     db_conn.commit()
     assert reqs.start_requests_sync_background(force=False)["status"] == "throttled"
     assert _candado_libre()

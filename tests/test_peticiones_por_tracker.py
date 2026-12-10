@@ -154,7 +154,8 @@ def test_el_fallo_de_otro_tracker_no_frena_a_los_demas_ni_borra_sus_peticiones(d
 
 def test_si_falla_emuwarez_los_demas_se_guardan_y_la_sincronizacion_falla_como_siempre(db_conn, trackers):
     set_setting(db_conn, "nobs.api_key", "clave-nobs")
-    trackers["EMU"] = IntegrationError("eMuwarez ha limitado las peticiones; prueba en unos minutos", status=429)
+    # Not a 429: that one keeps the hour (test_tracker_api_budget.py).
+    trackers["EMU"] = IntegrationError("eMuwarez no responde", status=503)
     trackers["NOBS"] = ([_fila(2)], 1)
     with pytest.raises(IntegrationError):
         reqs.sync_emu_requests(db_conn, force=True)
@@ -288,3 +289,28 @@ def test_el_pack_de_una_peticion_de_otro_tracker_sigue_sus_normas(db_conn, monke
     pide = {"req_scope": "season", "req_season": 1}
     assert "castellano" in reqs._pack_blocked_reason(db_conn, serie_fila, {**pide, "tracker": "emu"})
     assert reqs._pack_blocked_reason(db_conn, serie_fila, {**pide, "tracker": "nobs"}) is None
+
+
+def test_si_falla_emuwarez_y_otro_tracker_pidio_calma_no_se_devuelve_la_hora(db_conn, trackers):
+    set_setting(db_conn, "nobs.api_key", "clave-nobs")
+    trackers["EMU"] = IntegrationError("eMuwarez no responde", status=503)
+    trackers["NOBS"] = IntegrationError("N.O.B.S ha limitado las peticiones", status=429)
+    with pytest.raises(IntegrationError):
+        reqs.sync_emu_requests(db_conn, force=True)
+    # The error that ends it is eMuwarez's, but N.O.B.S asked to slow down: the next sync waits its hour.
+    assert reqs.can_sync_requests(db_conn)[0] is False
+
+
+def test_un_429_de_emuwarez_conserva_la_hora_aunque_el_cruce_falle_despues(db_conn, trackers, monkeypatch):
+    set_setting(db_conn, "nobs.api_key", "clave-nobs")
+    trackers["EMU"] = IntegrationError("eMuwarez ha limitado las peticiones", status=429)
+    trackers["NOBS"] = ([_fila(1)], 1)
+
+    def cruce_roto(conn):
+        raise RuntimeError("el cruce falla")
+
+    monkeypatch.setattr(reqs, "_cruzar_todas", cruce_roto)
+    with pytest.raises(RuntimeError):
+        reqs.sync_emu_requests(db_conn, force=True)
+    # eMuwarez asked to slow down: the cross's own error doesn't give the hour back.
+    assert reqs.can_sync_requests(db_conn)[0] is False

@@ -16,7 +16,7 @@ from typing import Any
 
 from ..database import get_json_state, set_json_state
 from ..integrations.base import IntegrationError, texto_de_error
-from ..integrations.emu import emu_get_user
+from ..integrations.emu import clave_rechazada, emu_get_user
 from .account_alerts import notify_changes
 from .profile_history import save_snapshot
 from .settings import set_setting
@@ -45,7 +45,8 @@ def profiles(conn: sqlite3.Connection, *, refresh: bool = False) -> dict[str, An
 
 def get_profile(conn: sqlite3.Connection, *, refresh: bool = False, tracker: Tracker = EMU) -> dict[str, Any]:
     """El perfil guardado de `tracker`; antes lo vuelve a pedir si el último intento tiene más de una hora
-    (o de un minuto, con `actualizar`). Un fallo se guarda en `error` junto al último perfil bueno."""
+    (o de un minuto, con `actualizar`). Un fallo se guarda en `error` junto al último perfil bueno. A key the tracker
+    rejected is only tried again with `refresh` («Actualizar»), not every hour."""
     key = (ajuste_de_tracker(conn, "api_key", tracker.id) or "").strip()
     saved: dict[str, Any] = {}
     if key:
@@ -57,7 +58,8 @@ def get_profile(conn: sqlite3.Connection, *, refresh: bool = False, tracker: Tra
                     set_setting(conn, tracker.clave("username"), "")
                     conn.commit()  # antes de pedir el perfil: la escritura no espera a la red
                 saved = {}  # it was for another key: fetch it now with the new one
-            if _expired(saved, REFRESH_WAIT if refresh else TTL):
+            if _expired(saved, REFRESH_WAIT if refresh else TTL) and (
+                    refresh or not clave_rechazada(key, tracker.uploadrr)):
                 saved = _fetch(conn, key, saved, tracker)
     profile = saved.get("perfil") or {}
     return {
