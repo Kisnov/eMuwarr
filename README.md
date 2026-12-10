@@ -35,7 +35,7 @@ inglés (Configuración → Otros → Idioma).
    torrent, subida a cada tracker elegido y alta en qBittorrent, con el progreso en directo.
 
 Se suben ficheros MKV, MP4 y TS, y Blu-ray completos, en ISO o en carpeta (`BDMV`): la subida lleva su informe BDInfo y
-las capturas salen del propio disco. Un disco dentro de un pack no: la comprobación de formato lo dice antes de preparar
+las capturas salen del propio disco. El nombre (resolución, códecs e idiomas) sale de su título principal. Un disco dentro de un pack no: la comprobación de formato lo dice antes de preparar
 nada.
 
 **Sin Radarr ni Sonarr:** en Instancias añade una **carpeta manual** (por ejemplo `/data/torrents/manual`) y deja ahí

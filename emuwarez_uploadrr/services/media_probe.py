@@ -213,6 +213,8 @@ def detect_video_codec(video: dict[str, Any], path: Path) -> str:
     # plain, untouched AVC/HEVC with no encoder fingerprint at all.
     text = f"{video.get('Writing_library','')} {video.get('Encoded_Library','')}".lower()
     fmt = str(video.get("Format") or video.get("CodecID") or "").lower()
+    if is_full_disc(str(path)):  # a disc is never a hand encode, whatever authored it: its name says AVC/HEVC
+        text = ""
 
     if "x264" in text:
         return "x264"
