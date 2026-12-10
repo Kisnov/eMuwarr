@@ -26,7 +26,8 @@ def test_youtube_id_saca_el_id(texto):
 
 
 @pytest.mark.parametrize("texto", [None, "", "trailer", "https://vimeo.com/123", f"https://evil.example/watch?v={ID}",
-                                   f"{ID}X", "https://www.youtube.com/watch?v=corto"])
+                                   f"{ID}X", "https://www.youtube.com/watch?v=corto",
+                                   f"https://www.youtube.com/watch?v={ID}%58"])
 def test_youtube_id_rechaza_lo_que_no_es_youtube(texto):
     assert youtube_id(texto) is None
 

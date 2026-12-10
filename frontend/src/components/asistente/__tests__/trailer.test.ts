@@ -12,7 +12,7 @@ describe('youtubeId', () => {
   })
 
   it.each(['', 'trailer', 'https://vimeo.com/123', `https://evil.example/watch?v=${ID}`, `${ID}X`,
-    'https://www.youtube.com/watch?v=corto'])('rechaza %s', texto => {
+    'https://www.youtube.com/watch?v=corto', `https://www.youtube.com/watch?v=${ID}%58`])('rechaza %s', texto => {
     expect(youtubeId(texto)).toBeNull()
   })
 })

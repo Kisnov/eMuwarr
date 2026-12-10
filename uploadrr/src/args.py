@@ -59,7 +59,7 @@ def _tracker_e_id(value: str) -> str:
 _YOUTUBE_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 _YOUTUBE_URL = re.compile(
     r"(?:https?://)?(?:(?:www|m|music)\.)?(?:youtube\.com/(?:watch\?(?:[^#]*&)?v=|embed/|shorts/|live/|v/)|youtu\.be/)"
-    r"([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])"
+    r"([A-Za-z0-9_-]{11})(?=$|[?&#/])"
 )
 
 
@@ -70,7 +70,7 @@ def _youtube_key(value: str) -> str:
         return value
     match = _YOUTUBE_URL.match(value)
     if not match:
-        raise argparse.ArgumentTypeError(f"Invalid --youtube: '{value}'. Must be a YouTube link or video id")
+        raise argparse.ArgumentTypeError(f"--youtube no válido: '{value}'. Tiene que ser un enlace o un id de YouTube")
     return match.group(1)
 
 
@@ -410,7 +410,7 @@ def build_parser(config: Dict[str, Any]) -> argparse.ArgumentParser:
     parser.add_argument("-df", "--descfile", help="Local description file")
     parser.add_argument(
         "-yt", "--youtube", dest="youtube_manual", type=_youtube_key,
-        help="YouTube trailer (link or id) for the description: wins over TMDb's and AniList's",
+        help="Tráiler de YouTube (enlace o id) para la descripción: gana al de TMDb y al de AniList",
     )
 
     # --- Other ---

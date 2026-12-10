@@ -305,7 +305,8 @@ def test_youtube_lleva_el_id_del_enlace(valor):
 
 
 @pytest.mark.parametrize("valor", ["", "abc", "https://vimeo.com/123456789", "https://www.youtube.com/watch?v=corto",
-                                   "https://evil.example/watch?v=dQw4w9WgXcQ", "dQw4w9WgXcQX"])
+                                   "https://evil.example/watch?v=dQw4w9WgXcQ", "dQw4w9WgXcQX",
+                                   "https://www.youtube.com/watch?v=dQw4w9WgXcQ%58"])
 def test_youtube_que_no_es_de_youtube_no_se_acepta(valor):
     with pytest.raises(SystemExit):
         _meta(["-yt", valor])
