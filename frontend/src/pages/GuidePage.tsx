@@ -380,7 +380,7 @@ const SPANISH_ROWS: SpanishRow[] = [
     kind: t('Temporada'), audio: t('eng en todos'), subs: t('todos spa salvo el cap. 6, con eng'), verdict: 'blocked',
     why: tj(
       'El capítulo 6 no está doblado y tampoco trae subtítulos en castellano, así que incumple él solo y tumba el pack entero. El aviso lo señala por número: {aviso}. Arreglando ese capítulo, la temporada pasa.',
-      { aviso: <em>«El capítulo 6 no tiene castellano ni en el audio (eng) ni en los subtítulos (eng)»</em> },
+      { aviso: <em>«{t('El capítulo 6 no tiene castellano ni en el audio (eng) ni en los subtítulos (eng)')}»</em> },
     ),
   },
   {

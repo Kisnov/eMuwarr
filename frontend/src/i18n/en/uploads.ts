@@ -263,6 +263,7 @@ export const uploads: Record<string, string> = {
   'Intentos anteriores': 'Previous attempts',
   'Subir también a otro tracker': 'Also upload to another tracker',
   'Borrar, con todos sus intentos': 'Delete, with all its attempts',
+  '1 subida': '1 upload',
   '{n} subidas': '{n} uploads',
   'Error al cargar los trabajos de subida.': 'Error loading the upload jobs.',
   'error desconocido': 'unknown error',

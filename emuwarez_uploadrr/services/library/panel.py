@@ -364,21 +364,16 @@ def get_dashboard_recommendations(conn: sqlite3.Connection, *, limit: int = 100)
     # (points) de mayor a menor, las que no la dicen al final y, a igual
     # recompensa, la petición más nueva delante (el mismo orden que «Puntos /
     # recompensa» en Peticiones, points_desc).
-    # Sin las que su copia no tiene castellano: eMuwarez solo admite contenido
-    # con castellano (en el audio o, si no, en los subtítulos) y la subida las
-    # rechazaría. Lo dice la preparación ya guardada (request_readiness:
-    # no_castellano, con has_spanish_ok = 0 de la fila pedida, temporada o
-    # capítulo incluidos), la misma que pintan Peticiones y el aviso; una
-    # petición que aún no se ha evaluado (NULL) se queda. Nor those whose copy is from an excluded group, nor the
-    # closed ones (claimed by someone else, awaiting approval, filled, already on the tracker or already uploaded):
-    # the match table still says Compatible for those, since it only compares the file with what was asked. The
-    # tracker's own state is checked too, in case the sync stored a filled or pending request but its readiness was
+    # Only the requests Requests lists under «Lista para subir»: the stored readiness says the copy can fill it
+    # (READY_STATUSES). The match table alone is not enough: it says Compatible for a season with episodes missing,
+    # a copy without Castilian, one still downloading, a closed request or one you have already uploaded, since it
+    # only compares the file with what was asked. A request not evaluated yet (NULL) stays, as in Requests; for those
+    # the tracker's own state is checked, in case the sync stored a filled or pending request but its readiness was
     # not refreshed yet (a claim needs to know who you are there, so that one is left to the readiness).
     from ..compatibility import emu_override_status
-    from ..request_readiness import CLOSED_STATUSES
-    hidden = sorted(CLOSED_STATUSES | {"no_castellano", "excluded_group"})
+    from ..request_readiness import READY_STATUSES
     g1 = conn.execute(
-        f"""
+        """
         SELECT ri.id AS req_id, ri.tracker AS req_tracker, ri.req_scope, ri.req_season, ri.req_episode, ri.points,
                ri.emu_status,
                (SELECT rm.library_item_id FROM request_matches rm
@@ -386,10 +381,10 @@ def get_dashboard_recommendations(conn: sqlite3.Connection, *, limit: int = 100)
         FROM request_items ri
         WHERE (SELECT rm.status FROM request_matches rm
                WHERE rm.request_item_id = ri.id ORDER BY rm.confidence DESC LIMIT 1) = 'Compatible'
-          AND COALESCE(ri.readiness_status, '') NOT IN ({", ".join("?" * len(hidden))})
+          AND (ri.readiness_status IS NULL OR ri.readiness_status IN (SELECT value FROM json_each(?)))
         ORDER BY ri.points IS NULL, ri.points DESC, ri.created_at DESC, ri.id DESC
         """,
-        hidden,
+        (json.dumps(sorted(READY_STATUSES)),),
     ).fetchall()
     for r in g1:
         lib_id = r["lib_id"]

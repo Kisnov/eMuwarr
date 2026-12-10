@@ -60,6 +60,20 @@ describe('useSeleccionLote', () => {
     expect(api.total).toBe(0)
   })
 
+  it('tras recargar, desmarca lo que ya no se puede subir y deja lo que la lista no enseña', async () => {
+    await montar(<Prueba maximo={50} />)
+    await act(async () => { api.alternar(elemento(1)) })
+    await act(async () => { api.alternar(elemento(2)) })
+    await act(async () => { api.alternar(elemento(3)) })
+    const antes = api.seleccion
+    // Nothing changed: same Map, no repaint.
+    await act(async () => { api.podar([elemento(1), elemento(2)], () => true) })
+    expect(api.seleccion).toBe(antes)
+    // 2 can't be batched any more (its upload started elsewhere); 3 is hidden by a filter and stays.
+    await act(async () => { api.podar([elemento(1), elemento(2)], item => item.id !== 2) })
+    expect([...api.seleccion.keys()]).toEqual([1, 3])
+  })
+
   it('con otra clave (la del Panel), dos filas del mismo elemento son dos marcas', async () => {
     let panel!: ReturnType<typeof useSeleccionLote<DashboardRecommendationItem, string>>
     function PruebaPanel() {

@@ -41,6 +41,21 @@ def test_n_takes_a_string_literal():
     assert NOT_LITERAL == []
 
 
+def test_unexpected_errors_mark_what_failed():
+    """`error_inesperado(exc, que)` translates `que` when it writes the message: a bare literal has no English entry
+    and shows up in Spanish inside the English sentence (Instances, when a Radarr/Sonarr is down)."""
+    bare = []
+    for path in PACKAGE.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            name = isinstance(node, ast.Call) and (getattr(node.func, "id", None) or getattr(node.func, "attr", None))
+            if name != "error_inesperado":
+                continue
+            what = node.args[1:2] + [k.value for k in node.keywords if k.arg == "que"]
+            if any(isinstance(arg, ast.Constant) for arg in what):
+                bare.append(f"{path.name}:{node.lineno}")
+    assert bare == []
+
+
 def test_every_key_has_an_english_entry():
     assert sorted(KEYS - EN.keys()) == []
 
@@ -169,3 +184,32 @@ def test_an_english_preparation_failure_still_counts_per_item():
     assert interrupted == "Interrupted when the application stopped. You can retry the upload."
     assert failure_reason(gone) is None
     assert failure_reason(interrupted) is None
+
+
+def test_a_down_instance_in_english(isolated_db, monkeypatch):
+    """Instances shows these when a Radarr/Sonarr doesn't answer: no Spanish left in them."""
+    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarez_uploadrr.services import arr_health
+    conn = connect(isolated_db / "emuwarez_uploadrr.db")
+    init_db(conn)
+    conn.execute("INSERT INTO instances (id, type, name, url, api_key) VALUES (1, 'radarr', 'Radarr', 'http://r', 'k')")
+    conn.commit()
+    set_language("en")
+    monkeypatch.setattr(arr_health, "radarr_test_connection", lambda inst: {"ok": False})
+    assert arr_health.collect_instance_health(1, conn)["error"] == "connection failed"
+
+    def boom(inst):
+        raise RuntimeError("sql")
+
+    monkeypatch.setattr(arr_health, "radarr_test_connection", boom)
+    assert arr_health.collect_instance_health(1, conn)["error"] == (
+        "Could not query the instance: unexpected error (the details are in the logs)")
+    assert arr_health.collect_instance_health(2, conn)["error"] == "Instance not found"
+    conn.close()
+
+
+def test_one_synced_instance_is_singular():
+    from emuwarez_uploadrr.web.api.library import _sync_message
+    set_language("en")
+    assert _sync_message({"instances": 1, "imported": 3, "missing": 0}) == "Synced 1 instance: 3 items, 0 not available"
+    assert _sync_message({"instances": 2, "imported": 3, "missing": 1}) == "Synced 2 instances: 3 items, 1 not available"

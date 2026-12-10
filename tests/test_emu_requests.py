@@ -582,6 +582,8 @@ def test_el_recalculo_confirma_una_sola_vez(db_conn, monkeypatch):
     from emuwarez_uploadrr.services import requests as reqs
     _dos_peliculas_y_sus_peticiones(db_conn)
     monkeypatch.setattr(reqs, "_notify_new_compatible_matches", lambda *a: None)
+    # The readiness that follows the matching commits per request on purpose; this is about the matching itself.
+    monkeypatch.setattr(reqs, "_preparar_peticiones", lambda conn: 0)
     vistas = []
     db_conn.set_trace_callback(vistas.append)
     reqs.match_all_requests(db_conn)

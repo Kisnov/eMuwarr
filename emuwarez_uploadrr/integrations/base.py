@@ -5,7 +5,7 @@ import json
 import logging
 import re
 import urllib.parse
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from . import http_cliente
 from ..i18n import t
@@ -163,7 +163,10 @@ def request_json(
     data: Any = None,
     timeout: int = 20,
     verify_ssl: bool = True,
+    al_responder: Optional[Callable[[Any], Any]] = None,
 ) -> Any:
+    """The JSON of the response; IntegrationError (without the URL's keys) on any failure. `al_responder`, if given,
+    gets the response headers of every answer, an HTTP error too (the tracker clients read their rate limit there)."""
     req_headers = {"Accept": "application/json", "User-Agent": "emuwarr-cli/2"}
     if headers:
         req_headers.update(headers)
@@ -174,10 +177,22 @@ def request_json(
         body = json.dumps(data).encode("utf-8")
         req_headers["Content-Type"] = "application/json"
 
+    def _al_responder(cabeceras: Any) -> None:
+        if al_responder is not None:
+            try:
+                al_responder(cabeceras)
+            except Exception:  # noqa: BLE001 — the answer itself is what matters
+                pass
+
     def _do_request() -> Any:
-        respuesta = http_cliente.pedir(
-            method, url, cabeceras=req_headers, contenido=body, timeout=timeout, verify=verify_ssl,
-        )
+        try:
+            respuesta = http_cliente.pedir(
+                method, url, cabeceras=req_headers, contenido=body, timeout=timeout, verify=verify_ssl,
+            )
+        except http_cliente.ErrorHTTP as exc:
+            _al_responder(exc.headers)
+            raise
+        _al_responder(respuesta.headers)
         raw = http_cliente.texto(respuesta.content)
         if not raw:
             return {}

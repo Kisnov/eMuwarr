@@ -90,6 +90,7 @@ export const guide: Record<string, string> = {
   'cap. 1-4 spa / eng, cap. 5-8 spa': 'ep. 1-4 spa / eng, ep. 5-8 spa',
   'Como no está doblada, cada capítulo tiene que traer castellano en sus subtítulos, y los ocho lo traen. Que unos lleven además inglés y otros no da igual: los subtítulos no tienen que ser iguales entre capítulos.': 'Since it is not dubbed, every episode must have Castilian Spanish subtitles, and all eight do. It does not matter that some also have English and others do not: subtitles do not have to match between episodes.',
   'todos spa salvo el cap. 6, con eng': 'all spa except ep. 6, with eng',
+  'El capítulo 6 no tiene castellano ni en el audio (eng) ni en los subtítulos (eng)': 'Episode 6 has no Castilian Spanish in the audio (eng) or in the subtitles (eng)',
   'El capítulo 6 no está doblado y tampoco trae subtítulos en castellano, así que incumple él solo y tumba el pack entero. El aviso lo señala por número: {aviso}. Arreglando ese capítulo, la temporada pasa.': 'Episode 6 is not dubbed and has no Castilian Spanish subtitles either, so it fails on its own and sinks the whole pack. The warning points it out by number: {aviso}. Fix that episode and the season passes.',
   'cap. 1 spa, cap. 2 eng': 'ep. 1 spa, ep. 2 eng',
   'todos spa': 'all spa',

@@ -175,8 +175,9 @@ def test_las_claves_de_la_respuesta(client, clave):
 
 def test_los_contadores(client, clave):
     ahora = datetime.now(timezone.utc)
+    # «Lista para subir» counts the ones whose name the wizard still adapts; an incomplete season does not.
     conn = _conn()
-    for i, estado in enumerate(("ready_to_upload", "ready_to_upload", "needs_nomenclature")):
+    for i, estado in enumerate(("ready_to_upload", "needs_nomenclature", "partially_available")):
         peticion = conn.execute("INSERT INTO request_items (emu_id, title) VALUES (?, 'p')", (str(i),)).lastrowid
         conn.execute("INSERT INTO request_readiness (request_item_id, status) VALUES (?, ?)", (peticion, estado))
     for estado in ("queued", "staging", "preparing"):
