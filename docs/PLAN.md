@@ -45,7 +45,7 @@ se añade un UNIT3D: `CLAUDE.md` y `tests/test_complete_trackers.py`). Queda:
   recibe la lista a pintar). El resto, en Estadísticas, en tarjetas con más información; al abrir una, el detalle
   completo de ese tracker: todas sus estadísticas y las subidas hechas a él, con póster.
 - **Por estudiar: nekoBT (nekobt.to; añadido y estudiado el 22/11).** Tracker público de anime centrado en fansubs y
-  grupos, en open beta y en pie (≈ 9.500 usuarios y 47.000 torrents). Iría después de la fase B, con adaptador propio:
+  grupos, en open beta y en pie (≈ 9.500 usuarios y 47.000 torrents). Necesita un adaptador propio:
   - **No es UNIT3D:** `/api/torrents/filter` da un 404 HTML; tiene su propia API JSON en `https://nekobt.to/api/v1`
     ([documentación](https://wiki.nekobt.to/technical-details/json/)) y Torznab (`/api/torznab/api`). No sirven ni
     `cliente_unit3d.py` ni `Unit3dConTabla`: hace falta un cliente nuevo, con su propio límite de llamadas (no es
