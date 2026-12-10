@@ -717,6 +717,8 @@ def start_upload(
             conn=conn,
         )
 
+    if result.get("error") == "reenvio_en_curso":
+        raise HTTPException(status_code=409, detail=result.get("message"))
     if result.get("error") in ("confirmation_required", "validation_failed", "blocked", "unsupported_runtime"):
         raise HTTPException(
             status_code=400,

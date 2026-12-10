@@ -47,9 +47,10 @@ QBIT_NO_VISIBLE = N_(
 QBIT_REENVIO_YA_ESTABA = N_("qBittorrent ya tiene este torrent y no se ha tocado. Si se quedó parado en un reenvío "
                              "anterior, arráncalo en qBittorrent si está completo, o quítalo de qBittorrent (sin borrar "
                              "los ficheros) y vuelve a reenviar.")
-QBIT_REENVIO_PARADO = N_("qBittorrent ha comprobado el torrent, pero no está completo (o la comprobación no terminó a "
-                          "tiempo): se queda parado en qBittorrent para no descargar encima de los ficheros. Revisa los "
-                          "ficheros; antes de volver a reenviar, quítalo de qBittorrent (sin borrar los ficheros).")
+QBIT_REENVIO_PARADO = N_("qBittorrent no ha arrancado el torrent: no estaba completo, la comprobación no terminó a "
+                          "tiempo o desapareció de qBittorrent mientras se comprobaba. Si sigue en qBittorrent, está "
+                          "parado para no descargar encima de los ficheros: revísalos y quítalo de qBittorrent (sin "
+                          "borrar los ficheros) antes de volver a reenviar.")
 QBIT_REENVIO_SIN_TORRENT = N_("qBittorrent: no se añadió el torrent porque no se pudo descargar de eMuwarez el .torrent "
                                "firmado o guardarlo.")
 

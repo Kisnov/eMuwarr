@@ -673,7 +673,7 @@ def test_a_resend_that_leaves_the_torrent_stopped_says_what_to_do():
     already = mensaje_qbit_fallo("ya_estaba", reenvio=True)
     assert "quítalo de qBittorrent" in already and "sí se completó" not in already
     stopped = mensaje_qbit_fallo("no_arrancado", reenvio=True)
-    assert "se queda parado" in stopped and "quítalo de qBittorrent" in stopped
+    assert "parado" in stopped and "desapareció" in stopped and "quítalo de qBittorrent" in stopped
     # Outside a resend they don't change.
     assert mensaje_qbit_fallo("ya_estaba").endswith("La subida a eMuwarez sí se completó.")
 
@@ -683,3 +683,38 @@ def test_other_resend_failures_do_not_say_it_was_uploaded(reason):
     from emuwarez_uploadrr.services.upload_execution.comun import mensaje_qbit_fallo
     text = mensaje_qbit_fallo(reason, reenvio=True, nombre="Milnueve")
     assert text.startswith("qBittorrent: falló al añadir el torrent (") and "sí se completó" not in text
+
+
+def test_if_the_thread_does_not_start_the_failed_state_is_retried(db_conn, tmp_path, uploadrr, monkeypatch):
+    import sqlite3
+    jid = _job(db_conn, tmp_path)
+    write = reenvio_qbit._escribir_estado
+    failures = iter([sqlite3.OperationalError("database is locked")])
+
+    def flaky(job_id, state, **kw):
+        if not kw.get("solo_si_libre") and (error := next(failures, None)):
+            raise error
+        return write(job_id, state, **kw)
+
+    class _NoThreads:
+        def __init__(self, *a, **k):
+            pass
+
+        def start(self):
+            raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(reenvio_qbit, "_escribir_estado", flaky)
+    monkeypatch.setattr(reenvio_qbit, "_STATE_WRITE_PAUSE", 0)
+    monkeypatch.setattr(reenvio_qbit.threading, "Thread", _NoThreads)
+    assert reenviar_a_qbittorrent(jid)["error"] == "sin_hilo"
+    assert _fila(db_conn, jid)["reenvio_qbit_estado"] == "fallido"
+
+
+def test_startup_puts_an_interrupted_direct_start_back_to_ready(db_conn, tmp_path, uploadrr):
+    """A direct start waiting for its slot has no thread after a restart: it must not block resends forever."""
+    jid = _job(db_conn, tmp_path)
+    waiting = _other(db_conn, _in_library_item(db_conn, jid), status="ready", stage="queued")
+    reconcile_interrupted_jobs()
+    assert (_fila(db_conn, waiting)["status"], _fila(db_conn, waiting)["stage"]) == ("ready", "preflight")
+    with patch(POPEN, return_value=_proc(0)):
+        assert reenviar_a_qbittorrent(jid, wait=True)["ok"] is True

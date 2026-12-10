@@ -724,6 +724,12 @@ def reconcile_interrupted_jobs(conn=None) -> int:
                 logger.warning("No se pudo registrar el log del job %s", row["id"], exc_info=True)
         if rows:
             logger.info("Reconciliados %d job(s) interrumpidos al arrancar", len(rows))
+        # A direct start that was waiting for its slot ('ready' at the queued stage) has no thread after a restart:
+        # back to plain 'ready', or it would keep blocking resends and retries of the same content.
+        from .upload_execution.comun import ETAPA_ESPERANDO_TURNO
+        conn.execute("UPDATE upload_jobs SET stage = 'preflight', updated_at = ? WHERE status = 'ready' AND stage = ?",
+                     (_now_iso(), ETAPA_ESPERANDO_TURNO))
+        conn.commit()
         # Un reenvío a qBittorrent que murió con el proceso: falla el reenvío, la subida sigue como estaba.
         reenvios = conn.execute("SELECT id FROM upload_jobs WHERE reenvio_qbit_estado = 'en_curso'").fetchall()
         conn.execute("UPDATE upload_jobs SET reenvio_qbit_estado = 'fallido', reenvio_qbit_at = ? "

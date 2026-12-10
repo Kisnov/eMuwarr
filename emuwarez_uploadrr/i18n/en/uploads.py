@@ -158,12 +158,12 @@ uploads: dict[str, str] = {
     "qBittorrent si está completo, o quítalo de qBittorrent (sin borrar los ficheros) y vuelve a reenviar.":
         "qBittorrent already has this torrent and it was left alone. If an earlier resend left it stopped, start it in "
         "qBittorrent if it is complete, or remove it from qBittorrent (without deleting the files) and resend again.",
-    "qBittorrent ha comprobado el torrent, pero no está completo (o la comprobación no terminó a tiempo): se queda "
-    "parado en qBittorrent para no descargar encima de los ficheros. Revisa los ficheros; antes de volver a reenviar, "
-    "quítalo de qBittorrent (sin borrar los ficheros).":
-        "qBittorrent has checked the torrent, but it is not complete (or the check did not finish in time): it stays "
-        "stopped in qBittorrent so nothing is downloaded over the files. Check the files; before resending again, "
-        "remove it from qBittorrent (without deleting the files).",
+    "qBittorrent no ha arrancado el torrent: no estaba completo, la comprobación no terminó a tiempo o desapareció de "
+    "qBittorrent mientras se comprobaba. Si sigue en qBittorrent, está parado para no descargar encima de los "
+    "ficheros: revísalos y quítalo de qBittorrent (sin borrar los ficheros) antes de volver a reenviar.":
+        "qBittorrent did not start the torrent: it was not complete, the check did not finish in time, or it disappeared "
+        "from qBittorrent during the check. If it is still in qBittorrent, it is stopped so nothing is downloaded over "
+        "the files: check them and remove it from qBittorrent (without deleting the files) before resending again.",
     "qBittorrent: falló al añadir el torrent ({reason}). Revisa qBittorrent.":
         "qBittorrent: adding the torrent failed ({reason}). Check qBittorrent.",
     "La subida #{job_id} ({tracker}) del mismo contenido está en marcha y usa el mismo fichero; reenvía cuando termine.":

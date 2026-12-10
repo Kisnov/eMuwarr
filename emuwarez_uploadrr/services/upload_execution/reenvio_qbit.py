@@ -135,7 +135,7 @@ def reenviar_a_qbittorrent(job_id: int, *, conn=None, wait: bool = False) -> dic
             append_upload_log(job_id, "error", mensaje, stream="system")
         except Exception:
             logger.warning("Reenvío %s: no se pudo registrar el fallo al arrancar", job_id, exc_info=True)
-        _escribir_estado(job_id, FALLIDO)
+        _write_final_state(job_id, FALLIDO)
         return {"ok": False, "error": "sin_hilo", "message": mensaje}
     logger.info("Reenvío a qBittorrent (job %s, torrent %s)", job_id, torrent_id)
     if wait:
@@ -239,22 +239,26 @@ def _reenviar(job_id: int, torrent_id: str, cmd: dict, secrets: list[str], desti
             mark_phase_done(job_id, "qbittorrent_add")
     except Exception:
         logger.exception("Reenvío %s: no se pudo guardar el resultado (%s)", job_id, resultado)
-    # The state is written on its own and retried: a row left 'en_curso' blocks deleting it and makes new uploads of
-    # the same content wait for it until the next restart.
-    for intento in range(1, _STATE_WRITE_ATTEMPTS + 1):
-        try:
-            _escribir_estado(job_id, resultado)
-            break
-        except Exception:
-            if intento == _STATE_WRITE_ATTEMPTS:
-                logger.error("Reenvío %s: no se pudo guardar el estado (%s) tras %d intentos; queda en curso hasta "
-                             "reiniciar", job_id, resultado, intento, exc_info=True)
-                break
-            logger.warning("Reenvío %s: no se pudo guardar el estado (%s), intento %d", job_id, resultado, intento,
-                           exc_info=True)
-            time.sleep(_STATE_WRITE_PAUSE * intento)
+    _write_final_state(job_id, resultado)
     if resultado == OK:
         try:
             seeding_qbit.olvidar_cache()
         except Exception:
             logger.exception("Reenvío %s: no se pudo olvidar la caché de qBittorrent", job_id)
+
+
+def _write_final_state(job_id: int, resultado: str) -> None:
+    """Writes the resend's final state, retried when the DB is busy: a row left 'en_curso' blocks deleting it and makes
+    new uploads of the same content wait for it until the next restart."""
+    for intento in range(1, _STATE_WRITE_ATTEMPTS + 1):
+        try:
+            _escribir_estado(job_id, resultado)
+            return
+        except Exception:
+            if intento == _STATE_WRITE_ATTEMPTS:
+                logger.error("Reenvío %s: no se pudo guardar el estado (%s) tras %d intentos; queda en curso hasta "
+                             "reiniciar", job_id, resultado, intento, exc_info=True)
+                return
+            logger.warning("Reenvío %s: no se pudo guardar el estado (%s), intento %d", job_id, resultado, intento,
+                           exc_info=True)
+            time.sleep(_STATE_WRITE_PAUSE * intento)
