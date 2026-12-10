@@ -34,9 +34,9 @@ inglés (Configuración → Otros → Idioma).
 4. **Sube** con [Uploadrr](uploadrr/), que va dentro de la imagen: capturas,
    torrent, subida a cada tracker elegido y alta en qBittorrent, con el progreso en directo.
 
-Se suben ficheros MKV, MP4 y TS, y Blu-ray completos en ISO: la subida lleva su informe BDInfo y las capturas salen del
-propio disco. Un Blu-ray en carpeta (`BDMV`) todavía no, ni un ISO dentro de un pack: la comprobación de formato lo dice
-antes de preparar nada.
+Se suben ficheros MKV, MP4 y TS, y Blu-ray completos, en ISO o en carpeta (`BDMV`): la subida lleva su informe BDInfo y
+las capturas salen del propio disco. Un disco dentro de un pack no: la comprobación de formato lo dice antes de preparar
+nada.
 
 **Sin Radarr ni Sonarr:** en Instancias añade una **carpeta manual** (por ejemplo `/data/torrents/manual`) y deja ahí
 los vídeos. Al escanearla, la aplicación lee del nombre de cada fichero el título, el año, la temporada y el capítulo,

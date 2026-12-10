@@ -120,6 +120,13 @@ _STATUS_RANK: dict[str, int] = {
     "uploaded": 18,
 }
 
+# A request in one of these states is no longer yours to fill: someone else claimed it, it waits for approval, it is
+# already filled, the tracker already has it, or you have uploaded it (or are uploading it). Requests shows them under
+# «Cerradas» (frontend `GRUPO_POR_PREPARACION`), and the Panel's recommendations leave them out.
+CLOSED_STATUSES: frozenset[str] = frozenset({
+    "claimed", "claimed_unknown", "pending_approval", "filled", "already_exists", "uploaded", "uploading",
+})
+
 # Por qué una petición que no está abierta para ti no es «lista para subir». La reclamada por ti no está aquí:
 # esa sí se puede subir. Si no se sabe quién la reclamó, se trata como de otro. `{tracker}` es el tracker de la petición.
 _ESTADO_EMU_BLOQUEA = {

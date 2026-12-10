@@ -248,6 +248,95 @@ def test_cancelada_mientras_espera_no_sigue(db_conn, tmp_path, monkeypatch):
     assert uq._esperar_a_la_anterior(segunda) is False
 
 
+def test_a_running_resend_of_the_same_content_makes_a_queued_upload_wait(db_conn, tmp_path):
+    """A resend launches Uploadrr with --resume on the same tmp/<name>, though its row stays 'completed'."""
+    iid = _peli(db_conn, str(tmp_path / "a.mkv"))
+    resending = _trabajo(db_conn, iid, status="completed", stage="finished", reenvio_qbit_estado="en_curso")
+    new = _trabajo(db_conn, iid, tracker="nobs")
+    assert uq._anterior_en_curso(db_conn, new)["id"] == resending
+    db_conn.execute("UPDATE upload_jobs SET reenvio_qbit_estado = 'ok' WHERE id = ?", (resending,))
+    db_conn.commit()
+    assert uq._anterior_en_curso(db_conn, new) is None
+
+
+def test_a_resend_of_a_newer_upload_also_makes_it_wait(db_conn, tmp_path):
+    iid = _peli(db_conn, str(tmp_path / "a.mkv"))
+    queued = _trabajo(db_conn, iid)
+    resending = _trabajo(db_conn, iid, status="completed", stage="finished", tracker="nobs",
+                         reenvio_qbit_estado="en_curso")
+    assert uq._anterior_en_curso(db_conn, queued)["id"] == resending
+
+
+def test_a_job_does_not_wait_for_its_own_resend_marker(db_conn, tmp_path):
+    iid = _peli(db_conn, str(tmp_path / "a.mkv"))
+    own = _trabajo(db_conn, iid, reenvio_qbit_estado="en_curso")
+    assert uq._anterior_en_curso(db_conn, own) is None
+
+
+@pytest.mark.parametrize("datos", [
+    dict(status="running", stage="running"),
+    dict(status="queued", stage="queued"),
+    dict(status="ready", stage="queued"),  # a direct start waiting for its slot
+    dict(status="completed", stage="finished", reenvio_qbit_estado="en_curso"),
+])
+def test_other_live_job_for_content(db_conn, tmp_path, datos):
+    iid = _peli(db_conn, str(tmp_path / "a.mkv"))
+    done = _trabajo(db_conn, iid, status="completed", stage="finished")
+    other = _trabajo(db_conn, iid, tracker="nobs", **datos)
+    assert uq.other_live_job_for_content(db_conn, done)["id"] == other
+
+
+def test_other_live_job_counts_a_live_thread_but_not_finished_jobs(db_conn, tmp_path, monkeypatch):
+    iid = _peli(db_conn, str(tmp_path / "a.mkv"))
+    done = _trabajo(db_conn, iid, status="completed", stage="finished")
+    ready = _trabajo(db_conn, iid, status="ready", stage="preflight", tracker="nobs")
+    _trabajo(db_conn, iid, status="failed", stage="failed", tracker="mnv")
+    _trabajo(db_conn, _peli(db_conn, str(tmp_path / "b.mkv")), status="running", stage="running")
+    assert uq.other_live_job_for_content(db_conn, done) is None
+    monkeypatch.setattr(uq, "_EN_CURSO", {ready})
+    assert uq.other_live_job_for_content(db_conn, done)["id"] == ready
+
+
+def test_without_library_item_the_prepared_file_identifies_the_content(db_conn, tmp_path):
+    """A deleted library item leaves its uploads with no library_item_id; they still share the prepared file."""
+    done = _trabajo(db_conn, None, status="completed", stage="finished", prepared_path="/subidas/Peli.mkv")
+    other = _trabajo(db_conn, None, status="running", stage="running", prepared_path="/subidas/Peli.mkv")
+    _trabajo(db_conn, None, status="running", stage="running", prepared_path="/subidas/Otra.mkv")
+    assert uq.other_live_job_for_content(db_conn, done)["id"] == other
+    lone = _trabajo(db_conn, None, status="completed", stage="finished")
+    assert uq.other_live_job_for_content(db_conn, lone) is None
+
+
+def test_cancelled_from_another_process_while_waiting_for_a_slot_leaves_the_queue(db_conn, tmp_path, monkeypatch):
+    """A cancel from the CLI only writes the row: its process can't withdraw the job from the server's gate."""
+    from unittest.mock import patch
+
+    from emuwarez_uploadrr.services import upload_execution
+    from emuwarez_uploadrr.services.upload_execution import concurrencia
+
+    gate = concurrencia._UploadConcurrencyGate()
+    monkeypatch.setattr(upload_execution, "_upload_concurrency_gate", gate)
+    monkeypatch.setattr(concurrencia, "_VUELTA_DE_ESPERA", 0.02)
+    monkeypatch.setattr(concurrencia, "append_upload_log", lambda *a, **k: None)
+    monkeypatch.setattr(uq, "_cargar_trabajo", lambda *_a: pytest.fail("a cancelled job is not prepared"))
+    jid = _trabajo(db_conn, _peli(db_conn, str(tmp_path / "a.mkv")))
+    with patch.object(concurrencia, "get_upload_max_concurrent", return_value=1):
+        assert gate.acquire(jid - 1) is True  # another upload holds the only slot
+        thread = threading.Thread(target=uq._run_queued_job, args=(jid,), daemon=True)
+        thread.start()
+        for _ in range(500):
+            if jid in gate._waiting:
+                break
+            threading.Event().wait(0.01)
+        assert jid in gate._waiting
+        db_conn.execute("UPDATE upload_jobs SET status = 'cancelled', stage = 'cancelled' WHERE id = ?", (jid,))
+        db_conn.commit()
+        thread.join(timeout=10)
+        assert not thread.is_alive()
+    assert jid not in gate._waiting and gate._active == 1
+    gate.release()
+
+
 def test_otro_contenido_no_espera(db_conn, tmp_path):
     _trabajo(db_conn, _peli(db_conn, str(tmp_path / "a.mkv")), status="running", stage="running")
     otra = _trabajo(db_conn, _peli(db_conn, str(tmp_path / "b.mkv")), tracker="nobs")
