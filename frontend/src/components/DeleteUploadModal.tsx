@@ -6,7 +6,7 @@ import { t, tj } from '../i18n'
 
 // Styled confirmation card for deleting an upload job from its own dedicated
 // detail page — only ever opened for a 'failed'/'cancelled' job (the backend
-// refuses any other status, see delete_upload_job() in services/upload_execution.py).
+// refuses any other status, see delete_upload_job() in services/upload_execution/ciclo_de_vida.py).
 export function DeleteUploadModal({ job, onClose, onDeleted }: {
   job: UploadJob
   onClose: () => void

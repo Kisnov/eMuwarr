@@ -24,6 +24,7 @@ export const library: Record<string, string> = {
   'Sin resultados': 'No results',
   'Nada de la biblioteca cumple estos filtros.': 'Nothing in the library matches these filters.',
   'Quitar filtros': 'Clear filters',
+  '1 archivo sincronizado': '1 file synced',
   '{n} archivos sincronizados': '{n} files synced',
   'Contando archivos…': 'Counting files…',
   'Sin elementos': 'No items',

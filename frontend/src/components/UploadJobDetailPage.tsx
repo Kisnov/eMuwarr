@@ -367,7 +367,7 @@ function ProgressCell({ pct, bold }: { pct: number; bold?: boolean }) {
   )
 }
 
-// Los pasos con nombre de la subida y cuál se paró (los manda el servidor: services/subida_pasos.py). Es un recorrido de
+// Los pasos con nombre de la subida y cuál se paró (los manda el servidor: services/upload_steps.py). Es un recorrido de
 // verdad (cada paso sigue al anterior), así que lleva su número; los subpasos de Uploadrr cuelgan del paso que los hace.
 function PasosDeSubida({ pasos, parada }: { pasos: PasoSubida[]; parada: boolean }) {
   // Parada (fallida o cancelada) sin ningún paso marcado: el servidor no sabe dónde se paró, y cuatro «Pendiente»

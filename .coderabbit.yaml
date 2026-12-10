@@ -32,7 +32,7 @@ reviews:
           nada de web/; web/ no habla SQL.
         - Las claves de eMuwarez y TMDb viajan en la query: nunca se registra ni se devuelve una URL cruda
           (usar integrations.base.url_sin_claves).
-    - path: "emuwarez_uploadrr/services/{library,instances,arr_health}.py"
+    - path: "emuwarez_uploadrr/services/{library/**,instances.py,arr_health.py}"
       instructions: |
         Una instancia de Radarr/Sonarr puede estar apagada, reiniciándose o actualizándose (reinicio de la NAS, red,
         migración de su base). Si no responde, da error, está desactivada o devuelve un listado vacío teniendo filas,
@@ -52,7 +52,7 @@ reviews:
           original solo con st_nlink == 1, y el título interno del MKV igual (nunca con las pistas en «Ninguno»).
         - Nunca se borra nada fuera de la carpeta de subidas, ni un enlace que otra subida está sembrando.
         - Rutas comparadas por componentes (commonpath / in_uploads_folder), nunca con startswith.
-    - path: "emuwarez_uploadrr/services/{uploadrr_contract,uploadrr_progress,upload_result_parser,uploadrr_config,uploadrr_yaml,upload_execution}.py"
+    - path: "emuwarez_uploadrr/services/{uploadrr_contract.py,uploadrr_progress.py,upload_result_parser.py,uploadrr_config.py,uploadrr_yaml.py,uploadrr_events.py,upload_steps.py,upload_execution/**}"
       instructions: |
         Contrato con Uploadrr (uploadrr/): argv, claves de config.yaml y líneas de salida se cambian en los dos
         lados en el mismo PR. Uploadrr sale con 0 solo si subió algo, y el enlace del torrent sale de la línea `Torrent URL:`.

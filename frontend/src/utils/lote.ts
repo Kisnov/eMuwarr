@@ -11,7 +11,7 @@ import { grupoDePeticion } from './peticiones'
 import { getLocalStatusName } from './status'
 import { t } from '../i18n'
 
-// Copia de services/lotes.py::MAX_ELEMENTOS_LOTE: test_copias_frontend.py vigila que coincidan.
+// Copia de services/batches.py::MAX_BATCH_ITEMS: test_copias_frontend.py vigila que coincidan.
 export const MAX_ELEMENTOS_LOTE = 50
 
 // Por qué el servidor no encoló nada de un lote o una tanda: los motivos de su 409, o el mensaje del error.
