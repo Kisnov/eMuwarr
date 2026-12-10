@@ -132,7 +132,43 @@ def test_lo_contado_en_memoria_pasa_al_fichero_cuando_vuelve_a_servir(monkeypatc
     assert limitador.reservar(tmp_path, "EMU", "k", reloj=lambda: 1001.0) == pytest.approx(29.0)
     datos = json.loads(next(tmp_path.glob("EMU-*.json")).read_text())
     assert datos == {"marcas": [1000.0, 1000.0], "penalizado_hasta": 1030.0, "limite_servidor": 20}
-    assert limitador._locales == {}  # merged once
+    # The marks and the limit left the memory (merged once); the pause stays there until it ends.
+    assert list(limitador._locales.values()) == [{"marcas": [], "penalizado_hasta": 1030.0, "limite_servidor": None}]
+    assert len(json.loads(next(tmp_path.glob("EMU-*.json")).read_text())["marcas"]) == 2  # not added twice
+    limitador.reservar(tmp_path, "EMU", "k", reloj=lambda: 1031.0)
+    assert limitador._locales == {}
+
+
+@con_fcntl
+def test_una_pausa_sigue_valiendo_si_el_fichero_falla_otra_vez(monkeypatch, tmp_path):
+    monkeypatch.setattr(limitador, "_locales", {})
+    limitador.penalizar_local("EMU", "k", 30, reloj=lambda: 1000.0)
+    assert limitador.reservar(tmp_path, "EMU", "k", reloj=lambda: 1001.0) == pytest.approx(29.0)  # file works
+    assert limitador.reservar_local("EMU", "k", reloj=lambda: 1002.0) == pytest.approx(28.0)  # fails again
+
+
+@con_fcntl
+def test_al_volver_el_fichero_vale_el_limite_mas_bajo(monkeypatch, tmp_path):
+    monkeypatch.setattr(limitador, "_locales", {})
+    reloj = lambda: 1000.0  # noqa: E731
+    limitador.sincronizar(tmp_path, "NOBS", "k", 30, 30, reloj=reloj)
+    limitador.sincronizar_local("NOBS", "k", 6, 6, reloj=reloj)  # learned while the file failed
+    concedidas = [limitador.reservar(tmp_path, "NOBS", "k", reloj=reloj) for _ in range(6)]
+    assert concedidas.count(0.0) == 4  # 6 minus the margin, not 28
+
+
+@con_fcntl
+def test_si_la_escritura_falla_lo_contado_sigue_en_memoria(monkeypatch, tmp_path):
+    monkeypatch.setattr(limitador, "_locales", {})
+    limitador.reservar_local("EMU", "k", reloj=lambda: 1000.0)
+
+    def falla(*a, **k):
+        raise OSError("disco lleno")
+
+    monkeypatch.setattr(limitador, "_escribir_fd", falla)
+    with pytest.raises(limitador.NoDisponible):
+        limitador.reservar(tmp_path, "EMU", "k", reloj=lambda: 1001.0)
+    assert list(limitador._locales.values())[0]["marcas"] == [1000.0]
 
 
 @con_fcntl

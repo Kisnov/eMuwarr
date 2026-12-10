@@ -230,13 +230,14 @@ def _reservar(directorio: Path, tracker: str, clave: Optional[str], prioridad: s
     capacidad = capacity(tracker) if capacidad is None else capacidad
     with _cerrojo(directorio, tracker, clave) as fd:
         ahora = reloj()
-        marcas, penalizado_hasta, limite_servidor = _fundir_locales(tracker, clave, *_leer_fd(fd, ahora, ventana),
-                                                                    ahora, ventana)
+        marcas, penalizado_hasta, limite_servidor, escrito = _fundir_locales(
+            tracker, clave, *_leer_fd(fd, ahora, ventana), ahora, ventana)
         tope = limite(prioridad, capacidad_efectiva(capacidad, limite_servidor), reserva)
         falta = espera(marcas, penalizado_hasta, ahora, tope, ventana)
         if falta <= 0:
             marcas.append(ahora)
         _escribir_fd(fd, marcas, penalizado_hasta, limite_servidor)
+        escrito()
     return max(falta, 0.0), penalizado_hasta > ahora
 
 
@@ -246,10 +247,11 @@ def penalizar(directorio: Path, tracker: str, clave: Optional[str], segundos: fl
     Lanza NoDisponible."""
     with _cerrojo(directorio, tracker, clave) as fd:
         ahora = reloj()
-        marcas, penalizado_hasta, limite_servidor = _fundir_locales(tracker, clave, *_leer_fd(fd, ahora, ventana),
-                                                                    ahora, ventana)
+        marcas, penalizado_hasta, limite_servidor, escrito = _fundir_locales(
+            tracker, clave, *_leer_fd(fd, ahora, ventana), ahora, ventana)
         penalizado_hasta = max(penalizado_hasta, ahora + min(max(segundos, 0.0), PENALIZACION_MAXIMA))
         _escribir_fd(fd, marcas, penalizado_hasta, limite_servidor)
+        escrito()
     return penalizado_hasta
 
 
@@ -260,9 +262,11 @@ def sincronizar(directorio: Path, tracker: str, clave: Optional[str], limite_ser
     Returns how many marks were added. Lanza NoDisponible."""
     with _cerrojo(directorio, tracker, clave) as fd:
         ahora = reloj()
-        marcas, penalizado_hasta, _ = _fundir_locales(tracker, clave, *_leer_fd(fd, ahora, ventana), ahora, ventana)
+        marcas, penalizado_hasta, _, escrito = _fundir_locales(tracker, clave, *_leer_fd(fd, ahora, ventana), ahora,
+                                                               ventana)
         faltan = _anadir_ajenas(marcas, limite_servidor, restantes, ahora)
         _escribir_fd(fd, marcas, penalizado_hasta, limite_servidor)
+        escrito()
     return faltan
 
 
@@ -290,19 +294,40 @@ def _estado_local(tracker: str, clave: Optional[str], ahora: float, ventana: flo
 
 
 def _fundir_locales(tracker: str, clave: Optional[str], marcas: List[float], penalizado_hasta: float,
-                    limite_servidor: Optional[int], ahora: float,
-                    ventana: float) -> Tuple[List[float], float, Optional[int]]:
-    """The file works again: add what this process counted in memory meanwhile (once; the memory is emptied)."""
+                    limite_servidor: Optional[int], ahora: float, ventana: float
+                    ) -> Tuple[List[float], float, Optional[int], Callable[[], None]]:
+    """The file works again: add what this process counted in memory meanwhile, and keep the lower of the two
+    limits. Call the returned function once the file is written: only then do the marks and the limit leave the
+    memory, so a failed write loses nothing. A pause stays in memory too until it ends, in case the file fails
+    again before that."""
+    llave = (tracker, huella(clave))
     with _cerrojo_locales:
-        estado = _locales.pop((tracker, huella(clave)), None)
-    if estado is None:
-        return marcas, penalizado_hasta, limite_servidor
-    propias = [t for t in estado["marcas"] if ahora - ventana < t <= ahora + _FUTURO]
-    if estado["penalizado_hasta"] <= ahora + PENALIZACION_MAXIMA:
-        penalizado_hasta = max(penalizado_hasta, estado["penalizado_hasta"])
-    if limite_servidor is None:
-        limite_servidor = estado["limite_servidor"]
-    return sorted(marcas + propias), penalizado_hasta, limite_servidor
+        estado = _locales.get(llave)
+        if estado is None:
+            return marcas, penalizado_hasta, limite_servidor, lambda: None
+        propias = [t for t in estado["marcas"] if ahora - ventana < t <= ahora + _FUTURO]
+        pausa, local = estado["penalizado_hasta"], estado["limite_servidor"]
+    if pausa <= ahora + PENALIZACION_MAXIMA:
+        penalizado_hasta = max(penalizado_hasta, pausa)
+    if local is not None:
+        limite_servidor = local if limite_servidor is None else min(limite_servidor, local)
+
+    def escrito() -> None:
+        with _cerrojo_locales:
+            actual = _locales.get(llave)
+            if actual is None:
+                return
+            quedan = list(actual["marcas"])
+            for t in propias:  # only the ones that went into the file; others may have been added meanwhile
+                if t in quedan:
+                    quedan.remove(t)
+            actual["marcas"] = quedan
+            if actual["limite_servidor"] == local:
+                actual["limite_servidor"] = None
+            if not quedan and actual["limite_servidor"] is None and actual["penalizado_hasta"] <= ahora:
+                del _locales[llave]
+
+    return sorted(marcas + propias), penalizado_hasta, limite_servidor, escrito
 
 
 def reservar_local(tracker: str, clave: Optional[str], prioridad: str = "subida", *,
