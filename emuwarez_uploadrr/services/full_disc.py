@@ -164,18 +164,20 @@ def main_stream(root: str) -> Optional[str]:
     streams = []
     for folder, extension in ((os.path.join(root, BDMV, STREAM), STREAM_EXTENSION),
                               (os.path.join(root, VIDEO_TS), VOB_EXTENSION)):
-        for name in _list(folder):
-            path = os.path.join(folder, name)
-            if name.lower().endswith(extension) and name.upper() != "VIDEO_TS.VOB" and os.path.isfile(path):
-                streams.append((os.path.getsize(path), path))
+        for entry in _entries(folder):
+            # is_file and stat follow a symlink, as Radarr's import would.
+            if (entry.name.lower().endswith(extension) and entry.name.upper() != "VIDEO_TS.VOB"
+                    and entry.is_file()):
+                streams.append((entry.stat().st_size, entry.path))
         if streams:
             break
     # The biggest; on a tie, the first by name, so a rescan picks the same one.
     return min(streams, key=lambda s: (-s[0], s[1]))[1] if streams else None
 
 
-def _list(folder: str) -> list[str]:
+def _entries(folder: str) -> list[os.DirEntry]:
     try:
-        return sorted(os.listdir(folder))
+        with os.scandir(folder) as entries:
+            return list(entries)
     except (FileNotFoundError, NotADirectoryError):
         return []

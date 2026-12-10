@@ -388,14 +388,14 @@ def test_an_unreadable_disc_stops_the_manual_folder_scan(tmp_path, monkeypatch):
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     _disc(tmp_path / "Dune (2021)")
     (tmp_path / "Arrival (2016).mkv").write_bytes(b"x")
-    real = os.listdir
+    real = os.scandir
 
-    def listdir(folder):
+    def scandir(folder):
         if str(folder).endswith("STREAM"):
             raise PermissionError(13, "Permission denied", folder)
         return real(folder)
 
-    monkeypatch.setattr(full_disc.os, "listdir", listdir)
+    monkeypatch.setattr(full_disc.os, "scandir", scandir)
     # Taking the disc for gone would prune its confirmed row while the other film still scans.
     with pytest.raises(IntegrationError):
         carpeta._videos(str(tmp_path))
