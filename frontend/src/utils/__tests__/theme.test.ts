@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach } from 'vitest'
 import {
-  THEMES, DEFAULT_THEME, normalizeTheme, applyTheme, saveTheme, savedTheme, currentTheme, initTheme,
+  THEMES, DEFAULT_THEME, normalizeTheme, onThemeChange, applyTheme, saveTheme, savedTheme, currentTheme, initTheme,
 } from '../theme'
 
 describe('normalizeTheme', () => {
@@ -42,7 +42,20 @@ describe('applying a theme', () => {
   })
 
   it('an unknown stored value starts with the original', () => {
-    window.localStorage.setItem('uploadrr.theme', 'neon')
+    window.localStorage.setItem('uploadrr.theme', 'vaporwave')
     expect(initTheme()).toBe(DEFAULT_THEME)
+  })
+
+  it('follows a theme saved in another tab and tells whoever listens', () => {
+    initTheme()
+    const seen: string[] = []
+    const stop = onThemeChange(t => seen.push(t))
+    window.localStorage.setItem('uploadrr.theme', 'high-contrast')
+    window.dispatchEvent(new StorageEvent('storage', { key: 'uploadrr.theme' }))
+    expect(document.documentElement.getAttribute('data-theme')).toBe('high-contrast')
+    expect(seen).toEqual(['high-contrast'])
+    stop()
+    window.dispatchEvent(new StorageEvent('storage', { key: 'uploadrr.theme' }))
+    expect(seen).toEqual(['high-contrast'])
   })
 })

@@ -5,6 +5,10 @@
  * chosen in Configuración › Otros › Esta interfaz). No component knows which theme is on, so a rule written with
  * the tokens works in every theme; a raw colour in a rule would only look right in one of them.
  *
+ * Negro OLED, Terminal, Cine, Neón, Ámbar and Pizarra start from palettes in the colors.csv of
+ * nextlevelbuilder/ui-ux-pro-max-skill (MIT License, Copyright (c) 2024 Next Level Builder): its background, card,
+ * border, accent and text colours, spread over our tokens; the lighter shades are derived from those.
+ *
  * Imported right after hud-theme.css: these blocks have the same specificity as `:root:has(.hud-app)` there, so
  * coming later is what lets them win. utils/__tests__/themeTokens.test.ts checks that every theme defines the
  * same HUD tokens and keeps text readable on its backgrounds.
@@ -77,6 +81,29 @@
   --scrim:     #000000;
   --bg-raised: #1a1a1a;
 
+  /* Status colours: the lighter shade of each, so they read as text on black at 7:1 too. */
+  --color-available:    #4ade80;
+  --color-missing:      #ff8a8a;
+  --color-queued:       #8fbaff;
+  --color-downloading:  #b4bfff;
+  --color-pending:      #fbbf24;
+  --color-error:        #ff8a8a;
+  --color-uploading:    #d4a5ff;
+  --color-uploaded:     #4ade80;
+  --color-neutral:      #c0c5cd;
+  --color-compatible:   #4ade80;
+  --color-partial:      #fbbf24;
+  --color-not-compat:   #fdba74;
+  --color-filled:       #d1d5db;
+  --color-info:         #8fbaff;
+  --color-warning:      #fbbf24;
+  --color-req-pending:  #fde047;
+  --color-indigo:       #b4bfff;
+  /* These two are backgrounds under white text (the count badge, the primary button outside the HUD): darker. */
+  --color-alert-strong: #a31515;
+  --color-primary:       #1e40af;
+  --color-primary-hover: #1e3a8a;
+
   --hud-fill:       #000000;
   --hud-fill-2:     #000000;
   --hud-line:       rgba(255, 255, 255, .6);
@@ -94,8 +121,251 @@
   --hud-table-solid: #000000;
 }
 
-/* A thicker focus ring, set off from the control, so the keyboard position is never in doubt. */
-:root[data-theme="high-contrast"] :where(a, button, input, select, textarea, summary, [tabindex], [role="link"], [role="button"]):focus-visible {
-  outline-width: 3px;
-  outline-offset: 2px;
+/* ---- Negro OLED: from the «Photography Studio + Earth Observation» palette of ui-ux-pro-max ---- */
+:root[data-theme="oled"] {
+  color-scheme: dark;
+
+  --bg-base:         #000000;
+  --bg-surface:      #0a0a0a;
+  --bg-card:         rgba(255, 255, 255, 0.04);
+  --bg-card-hover:   rgba(255, 255, 255, 0.07);
+  --bg-input:        rgba(255, 255, 255, 0.05);
+  --bg-sidebar:      #000000;
+  --bg-topbar:       rgba(0, 0, 0, 0.95);
+  --border:          rgba(63, 63, 70, 0.6);
+  --border-input:    rgba(255, 255, 255, 0.13);
+  --border-hover:    rgba(56, 189, 248, 0.45);
+  --text-primary:    #fafafa;
+  --text-secondary:  #ceced2;
+  --text-muted:      #a1a1aa;
+  --text-accent:     #60caf9;
+  --color-focus:     #60caf9;
+  --scrim:           #000000;
+  --bg-raised:       #1b1b1b;
+  --hud-fill:        rgba(12, 12, 12, .86);
+  --hud-fill-2:      rgba(6, 6, 6, .93);
+  --hud-line:        rgba(63, 63, 70, .7);
+  --hud-line-inner:  rgba(56, 189, 248, .06);
+  --hud-cyan:        #38bdf8;
+  --hud-ice:         #c3ebfd;
+  --hud-blue:        #3f3f46;
+  --hud-glint:       #9cdefc;
+  --hud-sky:         #60caf9;
+  --hud-azure:       #0ea5e9;
+  --hud-deep:        #060606;
+  --hud-well:        #000000;
+  --hud-bar:         #000000;
+  --hud-panel-solid: #080808;
+  --hud-table-solid: #070707;
+}
+
+/* ---- Terminal: from the «Cybersecurity Platform» palette of ui-ux-pro-max ---- */
+:root[data-theme="terminal"] {
+  color-scheme: dark;
+
+  --bg-base:         #000000;
+  --bg-surface:      #060a07;
+  --bg-card:         rgba(255, 255, 255, 0.04);
+  --bg-card-hover:   rgba(255, 255, 255, 0.07);
+  --bg-input:        rgba(255, 255, 255, 0.05);
+  --bg-sidebar:      #000000;
+  --bg-topbar:       rgba(0, 0, 0, 0.95);
+  --border:          rgba(31, 58, 38, 0.6);
+  --border-input:    rgba(255, 255, 255, 0.13);
+  --border-hover:    rgba(0, 255, 65, 0.45);
+  --text-primary:    #e0e0e0;
+  --text-secondary:  #bac2cc;
+  --text-muted:      #94a3b8;
+  --text-accent:     #33ff67;
+  --color-focus:     #33ff67;
+  --scrim:           #000000;
+  --bg-raised:       #1b211c;
+  --hud-fill:        rgba(12, 19, 14, .86);
+  --hud-fill-2:      rgba(6, 10, 7, .93);
+  --hud-line:        rgba(31, 58, 38, .7);
+  --hud-line-inner:  rgba(0, 255, 65, .06);
+  --hud-cyan:        #00ff41;
+  --hud-ice:         #b2ffc6;
+  --hud-blue:        #1f3a26;
+  --hud-glint:       #80ffa0;
+  --hud-sky:         #33ff67;
+  --hud-azure:       #00c832;
+  --hud-deep:        #060a07;
+  --hud-well:        #000000;
+  --hud-bar:         #000000;
+  --hud-panel-solid: #080c09;
+  --hud-table-solid: #070b08;
+}
+
+/* ---- Cine: from the «Theater/Cinema» palette of ui-ux-pro-max ---- */
+:root[data-theme="cinema"] {
+  color-scheme: dark;
+
+  --bg-base:         #0f0f23;
+  --bg-surface:      #14142b;
+  --bg-card:         rgba(255, 255, 255, 0.04);
+  --bg-card-hover:   rgba(255, 255, 255, 0.07);
+  --bg-input:        rgba(255, 255, 255, 0.05);
+  --bg-sidebar:      #0a0a18;
+  --bg-topbar:       rgba(15, 15, 35, 0.95);
+  --border:          rgba(67, 56, 202, 0.6);
+  --border-input:    rgba(255, 255, 255, 0.13);
+  --border-hover:    rgba(234, 179, 8, 0.45);
+  --text-primary:    #f8fafc;
+  --text-secondary:  #ced2de;
+  --text-muted:      #a3abc0;
+  --text-accent:     #eec239;
+  --color-focus:     #eec239;
+  --scrim:           #090915;
+  --bg-raised:       #29293c;
+  --hud-fill:        rgba(27, 27, 48, .86);
+  --hud-fill-2:      rgba(21, 21, 42, .93);
+  --hud-line:        rgba(67, 56, 202, .7);
+  --hud-line-inner:  rgba(234, 179, 8, .06);
+  --hud-cyan:        #eab308;
+  --hud-ice:         #f9e8b5;
+  --hud-blue:        #4338ca;
+  --hud-glint:       #f4d984;
+  --hud-sky:         #eec239;
+  --hud-azure:       #ca8a04;
+  --hud-deep:        #15152a;
+  --hud-well:        #0a0a18;
+  --hud-bar:         #0c0c1c;
+  --hud-panel-solid: #17172b;
+  --hud-table-solid: #16162b;
+}
+
+/* ---- Neón: from the «Gaming» palette of ui-ux-pro-max ---- */
+:root[data-theme="neon"] {
+  color-scheme: dark;
+
+  --bg-base:         #0f0f23;
+  --bg-surface:      #15142c;
+  --bg-card:         rgba(255, 255, 255, 0.04);
+  --bg-card-hover:   rgba(255, 255, 255, 0.07);
+  --bg-input:        rgba(255, 255, 255, 0.05);
+  --bg-sidebar:      #0a0a18;
+  --bg-topbar:       rgba(15, 15, 35, 0.95);
+  --border:          rgba(76, 29, 149, 0.6);
+  --border-input:    rgba(255, 255, 255, 0.13);
+  --border-hover:    rgba(192, 132, 252, 0.45);
+  --text-primary:    #e2e8f0;
+  --text-secondary:  #c2cad8;
+  --text-muted:      #a3abc0;
+  --text-accent:     #cd9dfd;
+  --color-focus:     #cd9dfd;
+  --scrim:           #090915;
+  --bg-raised:       #2c2a41;
+  --hud-fill:        rgba(30, 28, 53, .86);
+  --hud-fill-2:      rgba(22, 22, 44, .93);
+  --hud-line:        rgba(76, 29, 149, .7);
+  --hud-line-inner:  rgba(192, 132, 252, .06);
+  --hud-cyan:        #c084fc;
+  --hud-ice:         #ecdafe;
+  --hud-blue:        #4c1d95;
+  --hud-glint:       #e0c2fe;
+  --hud-sky:         #cd9dfd;
+  --hud-azure:       #f43f5e;
+  --hud-deep:        #16162c;
+  --hud-well:        #0a0a18;
+  --hud-bar:         #0c0c1c;
+  --hud-panel-solid: #19172f;
+  --hud-table-solid: #18172e;
+}
+
+/* ---- Ámbar: from the «Calculator & Unit Converter» palette of ui-ux-pro-max ---- */
+:root[data-theme="amber"] {
+  color-scheme: dark;
+
+  --bg-base:         #1c1917;
+  --bg-surface:      #211d1b;
+  --bg-card:         rgba(255, 255, 255, 0.04);
+  --bg-card-hover:   rgba(255, 255, 255, 0.07);
+  --bg-input:        rgba(255, 255, 255, 0.05);
+  --bg-sidebar:      #141210;
+  --bg-topbar:       rgba(28, 25, 23, 0.95);
+  --border:          rgba(87, 83, 78, 0.6);
+  --border-input:    rgba(255, 255, 255, 0.13);
+  --border-hover:    rgba(251, 146, 60, 0.45);
+  --text-primary:    #fafaf9;
+  --text-secondary:  #d1cecc;
+  --text-muted:      #a8a29e;
+  --text-accent:     #fca863;
+  --color-focus:     #fca863;
+  --scrim:           #110f0e;
+  --bg-raised:       #33302e;
+  --hud-fill:        rgba(38, 35, 33, .86);
+  --hud-fill-2:      rgba(33, 30, 28, .93);
+  --hud-line:        rgba(87, 83, 78, .7);
+  --hud-line-inner:  rgba(251, 146, 60, .06);
+  --hud-cyan:        #fb923c;
+  --hud-ice:         #fedec4;
+  --hud-blue:        #57534e;
+  --hud-glint:       #fdc89e;
+  --hud-sky:         #fca863;
+  --hud-azure:       #ea580c;
+  --hud-deep:        #211e1c;
+  --hud-well:        #141210;
+  --hud-bar:         #161412;
+  --hud-panel-solid: #22201e;
+  --hud-table-solid: #221f1d;
+}
+
+/* ---- Pizarra: from the «Financial Dashboard» palette of ui-ux-pro-max ---- */
+:root[data-theme="slate"] {
+  color-scheme: dark;
+
+  --bg-base:         #020617;
+  --bg-surface:      #0a0f1f;
+  --bg-card:         rgba(255, 255, 255, 0.04);
+  --bg-card-hover:   rgba(255, 255, 255, 0.07);
+  --bg-input:        rgba(255, 255, 255, 0.05);
+  --bg-sidebar:      #010410;
+  --bg-topbar:       rgba(2, 6, 23, 0.95);
+  --border:          rgba(51, 65, 85, 0.6);
+  --border-input:    rgba(255, 255, 255, 0.13);
+  --border-hover:    rgba(74, 222, 128, 0.45);
+  --text-primary:    #f8fafc;
+  --text-secondary:  #c6ceda;
+  --text-muted:      #94a3b8;
+  --text-accent:     #6ee599;
+  --color-focus:     #6ee599;
+  --scrim:           #01040e;
+  --bg-raised:       #1c2030;
+  --hud-fill:        rgba(14, 18, 35, .86);
+  --hud-fill-2:      rgba(8, 12, 29, .93);
+  --hud-line:        rgba(51, 65, 85, .7);
+  --hud-line-inner:  rgba(74, 222, 128, .06);
+  --hud-cyan:        #4ade80;
+  --hud-ice:         #c9f5d9;
+  --hud-blue:        #334155;
+  --hud-glint:       #a4eec0;
+  --hud-sky:         #6ee599;
+  --hud-azure:       #22c55e;
+  --hud-deep:        #080c1d;
+  --hud-well:        #010410;
+  --hud-bar:         #020512;
+  --hud-panel-solid: #0a0e1f;
+  --hud-table-solid: #090d1e;
+}
+
+
+/* A thicker focus ring, set off from the control, so the keyboard position is never in doubt. The whole outline is
+   set, with !important, because some components restyle their own focus (a cyan or 1 px ring): in this theme the
+   promise is the same yellow ring everywhere. */
+:root[data-theme="high-contrast"] :focus-visible {
+  outline: 3px solid var(--color-focus) !important;
+  outline-offset: 2px !important;
+}
+
+/* Grafito has no glow: the HUD halos (box-shadow and drop-shadow in the theme's cyan) go, and what is left is the
+   flat panel with its thin border. The steel-blue accent stays, as the colour of the active and focused item. */
+:root[data-theme="graphite"] .hud-app :is(
+  .nav-item.active, .topbar-btn:hover, .topbar-eye:hover, .btn-primary, .btn-primary:hover, .btn-secondary:hover,
+  .btn-ghost:hover, .sync-chip-bar-fill, .notif-item-dot, .wizard-step-dot.active, .upload-panel-body .progress-fill
+) {
+  box-shadow: none;
+}
+:root[data-theme="graphite"] .hud-app :is(.nav-item.active .nav-item-icon, .tree-expander:hover, .tree-expander:focus-visible) {
+  filter: none;
 }

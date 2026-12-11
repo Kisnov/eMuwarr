@@ -64,7 +64,22 @@ describe('themes.css', () => {
         expect(contrast(tk[fg], tk[bg]), `${id}: ${fg} on ${bg}`).toBeGreaterThanOrEqual(min)
       }
     }
+    // Text on the coloured backgrounds that carry white text.
+    for (const bg of ['--color-primary', '--color-primary-hover', '--color-alert-strong']) {
+      expect(contrast(tk['--text-on-color'], tk[bg]), `${id}: --text-on-color on ${bg}`)
+        .toBeGreaterThanOrEqual(id === 'high-contrast' ? 7 : 4.5)
+    }
     // The focus ring is a non-text element: 3:1 against the page (WCAG 1.4.11).
     expect(contrast(tk['--color-focus'], tk['--bg-base']), `${id}: focus`).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe('high contrast status colours', () => {
+  it('every status colour read as text on black reaches 7:1', () => {
+    const tk = THEME_TOKENS['high-contrast']
+    const status = Object.keys(tk).filter(k => /^--color-[a-z-]+$/.test(k) && !/-(soft|pale)$/.test(k)
+      && !['--color-alert-strong', '--color-primary', '--color-primary-hover', '--color-focus'].includes(k))
+    expect(status.length).toBeGreaterThan(15)
+    for (const k of status) expect(contrast(tk[k], tk['--bg-base']), k).toBeGreaterThanOrEqual(7)
   })
 })

@@ -10,7 +10,9 @@
  * on the screen and the person in front of it, and it stays out of the settings backup.
  */
 
-export const THEMES = ['hud', 'graphite', 'high-contrast'] as const
+export const THEMES = [
+  'hud', 'graphite', 'high-contrast', 'oled', 'terminal', 'cinema', 'neon', 'amber', 'slate',
+] as const
 export type Theme = (typeof THEMES)[number]
 export const DEFAULT_THEME: Theme = 'hud'
 
@@ -31,6 +33,13 @@ export function savedTheme(): Theme {
 }
 
 let current: Theme = DEFAULT_THEME
+const listeners = new Set<(theme: Theme) => void>()
+
+/** Calls back whenever the theme changes, here or in another tab of this browser. Returns how to stop. */
+export function onThemeChange(listener: (theme: Theme) => void): () => void {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
 
 /** The theme applied right now. */
 export function currentTheme(): Theme {
@@ -43,6 +52,7 @@ export function applyTheme(value: unknown): Theme {
   const root = document.documentElement
   if (current === DEFAULT_THEME) root.removeAttribute('data-theme')
   else root.setAttribute('data-theme', current)
+  for (const listener of listeners) listener(current)
   return current
 }
 
@@ -57,7 +67,14 @@ export function saveTheme(value: unknown): Theme {
   return applied
 }
 
+function onStorage(e: StorageEvent) {
+  // Another tab saved a theme: follow it, so two open tabs never show (and later save) different ones.
+  if (e.key === KEY || e.key === null) applyTheme(savedTheme())
+}
+
 /** Called once at startup (main.tsx), before the first render, so the first paint already has the right colours. */
 export function initTheme(): Theme {
+  window.removeEventListener('storage', onStorage)
+  window.addEventListener('storage', onStorage)
   return applyTheme(savedTheme())
 }
