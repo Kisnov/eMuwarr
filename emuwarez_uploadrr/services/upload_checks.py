@@ -89,6 +89,10 @@ def _se_puede_leer(ruta: str | None) -> bool:
 
 # Con las pistas en «Ninguno», «Ver pistas» no deja elegir el idioma: lo que hay que cambiar para poder.
 _EN_NINGUNO = N_(" Con «Renombrar/Ordenar pistas» en «Ninguno» (Configuración) no se puede poner: cámbialo para elegirlo.")
+# Uploading a full disc (Full BluRay, FDVD) is in beta: tried on synthetic discs only, never on a real one.
+_DISCO_BETA = N_("Subir un disco completo (Full BluRay o FDVD) es nuevo y solo se ha probado con discos de prueba, no con "
+                 "uno real. Revisa el nombre antes de subirlo y, ya en el tracker, el BDInfo o el MediaInfo, las "
+                 "capturas y el torrent.")
 
 
 def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "all",
@@ -361,6 +365,10 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         if not add("formato", t("El formato del archivo se puede subir"), t("El formato del archivo no se puede subir"),
                    not motivo, motivo or ""):
             return done()
+        from .full_disc import is_full_disc
+        if is_full_disc(local_path):
+            # Full discs are new and were only tried on synthetic discs (Gabriel has none to test): said, not blocked.
+            add_skip("disco_beta", t("Disco completo: subida en beta"), t(_DISCO_BETA))
         if not subible():
             return done()
 

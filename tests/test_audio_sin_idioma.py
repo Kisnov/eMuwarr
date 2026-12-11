@@ -203,6 +203,15 @@ def test_un_iso_sin_idioma_avisa_sin_bloquear(db_conn, tmp_path):
     idioma = _check(r, "idioma_audio")
     assert idioma["status"] == "skip" and "imagen de disco" in idioma["message"]
     assert _check(r, "formato")["status"] == "ok"
+    # A full disc is in beta: said on its own yellow check, which doesn't block.
+    beta = _check(r, "disco_beta")
+    assert beta["status"] == "skip" and beta["label"] == "Disco completo: subida en beta"
+
+
+def test_un_mkv_no_dice_nada_de_discos(db_conn, tmp_path):
+    iid = _pelicula(db_conn, tmp_path, "spa")
+    _con_ruta(db_conn, tmp_path, iid, "movie.mkv")
+    assert "disco_beta" not in [c["id"] for c in uc.run_upload_checks(db_conn, iid, scope="content")["checks"]]
 
 
 def test_el_aviso_del_nombre_depende_del_contenedor():

@@ -1,7 +1,4 @@
-"""A full Blu-ray ISO: its languages come from libbluray, and the queue doesn't ask MediaInfo for tracks it can't see."""
-import subprocess
-
-import pytest
+"""A full Blu-ray ISO: the queue doesn't check it with MediaInfo like a loose file (disc_info reads its main title)."""
 
 from emuwarez_uploadrr.services import media_info_service, upload_execution, upload_queue
 
@@ -30,47 +27,6 @@ def test_an_mkv_mediainfo_cant_read_still_fails(monkeypatch, tmp_path):
     ok, read, failures = _check(monkeypatch, tmp_path, "Peli.mkv")
     assert not ok and read == [str(tmp_path / "Peli.mkv")]
     assert failures == ["MediaInfo no pudo leer el fichero (posible corrupción)."]
-
-
-# `bd_list_titles -l` output (libbluray, src/examples/list_titles.c); the main title counts from 1.
-TITLES = (
-    "Main title: 2\n"
-    "index:   1 duration: 00:01:30 chapters:   1 angles:  1 clips:   1 (playlist: 00001.mpls) V:1 A:1  PG:0  IG:0  SV:0 SA:0\n"
-    "\tAUD: eng \n"
-    "index:   2 duration: 01:52:15 chapters:  16 angles:  1 clips:   1 (playlist: 00800.mpls) V:1 A:3  PG:2  IG:0  SV:0 SA:0\n"
-    "\tAUD: spa eng spa \n"
-    "\tPG : spa eng \n"
-    "index:  12 duration: 01:52:15 chapters:  16 angles:  1 clips:   1 (playlist: 00801.mpls) V:1 A:1  PG:0  IG:0  SV:0 SA:0\n"
-    "\tAUD: fre \n"
-)
-
-
-def test_an_iso_s_languages_come_from_its_main_title():
-    assert media_info_service.main_title_languages(TITLES) == {
-        "video_codec": None, "audio_codec": None, "audio_languages": "ESP / ENG", "subtitle_languages": "ESP / ENG"}
-    no_subtitles = TITLES.replace("Main title: 2", "Main title: 1")
-    assert media_info_service.main_title_languages(no_subtitles)["subtitle_languages"] is None
-    assert media_info_service.main_title_languages("bd_open(/x.iso) failed\n") is None
-    # libbluray prints each track as "%3.3s ": a track without a language is a blank field, not a missing one.
-    blank = TITLES.replace("\tAUD: spa eng spa \n", "\tAUD: spa     \n")
-    assert media_info_service.main_title_languages(blank)["audio_languages"] == "ESP / UND"
-
-
-def test_an_iso_is_read_with_bd_list_titles_not_mediainfo(monkeypatch, tmp_path):
-    iso = tmp_path / "Peli.iso"
-    iso.write_bytes(b"x")
-    calls = []
-
-    def run(args, **_kwargs):
-        calls.append(args)
-        return subprocess.CompletedProcess(args, 0, TITLES, "")
-
-    monkeypatch.setattr(media_info_service, "mediainfo_available", lambda: False)  # libbluray doesn't need it
-    monkeypatch.setattr(media_info_service.subprocess, "run", run)
-    monkeypatch.setattr(media_info_service.media_probe, "run_mediainfo_json", lambda p: pytest.fail("MediaInfo"))
-
-    assert media_info_service.read_media_info_summary(str(iso))["audio_languages"] == "ESP / ENG"
-    assert calls == [["bd_list_titles", "-l", str(iso)]]
 
 
 def test_an_iso_named_bluray_still_goes_as_a_full_disc():

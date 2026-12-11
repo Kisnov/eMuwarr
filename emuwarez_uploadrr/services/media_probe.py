@@ -17,7 +17,7 @@ from typing import Any, Optional
 from ..constants import SOURCE_PATTERNS
 from ..i18n import t
 from .emu_format import format_audio_codec, format_channels
-from .full_disc import is_full_disc
+from .full_disc import disc_source, is_full_disc
 
 
 # Un montaje NFS/SSHFS colgado no puede dejar esperando a la petición ni a la cola.
@@ -98,8 +98,8 @@ def video_resolution_code(video: dict[str, Any], path: Optional[Path] = None) ->
 def _detect_source_by_name(path: Path) -> Optional[str]:
     """Source from the file/folder NAME only (most reliable). None if the name
     has no source keyword."""
-    if is_full_disc(str(path)):  # a disc image or folder is the whole disc, whatever its name says
-        return "Full BluRay"
+    if disc := disc_source(str(path)):  # a disc image or folder is the whole disc, whatever its name says
+        return disc
     # The file name wins, then its folder, then the folder above.
     for text in (path.name, path.parent.name, path.parent.parent.name):
         for pattern, value in SOURCE_PATTERNS:
@@ -213,6 +213,8 @@ def detect_video_codec(video: dict[str, Any], path: Path) -> str:
     # plain, untouched AVC/HEVC with no encoder fingerprint at all.
     text = f"{video.get('Writing_library','')} {video.get('Encoded_Library','')}".lower()
     fmt = str(video.get("Format") or video.get("CodecID") or "").lower()
+    if is_full_disc(str(path)):  # a disc is never a hand encode, whatever authored it: its name says AVC/HEVC
+        text = ""
 
     if "x264" in text:
         return "x264"

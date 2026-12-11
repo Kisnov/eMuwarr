@@ -12,16 +12,14 @@ Radarr/Sonarr-sourced mediaInfo from Phase 6A instead of failing the whole
 from __future__ import annotations
 
 import logging
-import re
 import shutil
-import subprocess
 import threading
 from collections import OrderedDict
 from pathlib import Path
 from typing import Optional
 
-from . import emu_format, media_probe, transient_failures
-from .full_disc import bdmv_root, is_disc_image, is_full_disc
+from . import disc_info, emu_format, media_probe, transient_failures
+from .full_disc import disc_folder_root, is_full_disc
 from ..i18n import language, t
 from ..integrations.base import texto_de_error
 
@@ -121,20 +119,27 @@ def read_media_info_summary(path: str) -> Optional[dict]:
     Never raises."""
     from .path_mapping import resolve_local_path
     path = resolve_local_path(path)
-    if path and is_disc_image(path) and Path(path).is_file():
-        return _iso_languages(Path(path))  # libbluray, not MediaInfo
-    root = bdmv_root(path) if path else None
+    if path and is_full_disc(path) and Path(path).is_file():
+        return _disc_summary(path)
     if not path or not mediainfo_available():
-        # Without MediaInfo, a BDMV stream's languages still come from libbluray, as an ISO's do.
-        return _iso_languages(Path(root)) if root and Path(path).is_file() else None
-    summary = _read_with_mediainfo(path)
-    if summary is None or root is None:
+        return None
+    return _read_with_mediainfo(path)
+
+
+def _disc_summary(path: str) -> Optional[dict]:
+    """A disc's summary is its main title's (disc_info): MediaInfo of that title with the disc's languages. Without
+    MediaInfo, or when it can't read the title, the languages alone; a file of a disc folder then falls back on
+    MediaInfo of the file itself, with the disc's languages over its own (it may be only part of it)."""
+    if not mediainfo_available():
+        return disc_info.languages(disc_info.title_of(path))
+    title, info = disc_info.read(path)
+    summary = _summary_of(info, path) if info else None
+    if summary is not None:
         return summary
-    # A stream of a BDMV folder: MediaInfo reads its codecs, but the languages are the disc's main title's, which
-    # libbluray reads from the disc root's playlists (that stream may be only part of it). Without them, MediaInfo's.
-    languages = _iso_languages(Path(root))
-    if not languages:
-        return summary
+    languages = disc_info.languages(title)
+    summary = _read_with_mediainfo(path) if disc_folder_root(path) else None
+    if summary is None or not languages:
+        return summary or languages
     return {**summary, "audio_languages": languages.get("audio_languages"),
             "subtitle_languages": languages.get("subtitle_languages")}
 
@@ -144,7 +149,15 @@ def _read_with_mediainfo(path: str) -> Optional[dict]:
         file_path = Path(path)
         if not file_path.is_file():
             return None
-        info = media_probe.run_mediainfo_json(file_path)
+        return _summary_of(media_probe.run_mediainfo_json(file_path), path)
+    except Exception:
+        logger.warning("MediaInfo falló para %s", path, exc_info=True)
+        return None
+
+
+def _summary_of(info: dict, path: str) -> Optional[dict]:
+    try:
+        file_path = Path(path)
         video = media_probe.first_track(info, "Video")
         # Un MKV vacío o roto también da JSON, solo sin pistas: eso no es leerlo.
         if not video:
@@ -180,57 +193,25 @@ def _read_with_mediainfo(path: str) -> Optional[dict]:
         return None
 
 
-def _iso_languages(path: Path) -> Optional[dict]:
-    """The languages of a Blu-ray's main title (an ISO or a disc root), which MediaInfo can't see. `bd_list_titles -l`
-    (libbluray) reads its playlists, not the whole disc as BDInfo does; an ISO's codecs are left to the upload's
-    BDInfo."""
-    try:
-        proc = subprocess.run(["bd_list_titles", "-l", str(path)], text=True, stdout=subprocess.PIPE,
-                              stderr=subprocess.PIPE, timeout=media_probe.MEDIAINFO_TIMEOUT_S)
-    except (OSError, subprocess.TimeoutExpired):
-        logger.warning("bd_list_titles falló para %s", path, exc_info=True)
-        return None
-    languages = main_title_languages(proc.stdout)
-    if languages is None:
-        logger.warning("bd_list_titles no encuentra el título principal de %s: %s", path, proc.stderr.strip())
-    return languages
-
-
 def with_iso_languages(item: dict) -> dict:
     """`item` with its disc's main-title languages, in memory only: the upload checks and the enqueue rules see the
-    same languages. An ISO's only when the library has none (Radarr can't read its tracks); a BDMV stream's always,
-    since what Radarr read is that stream's alone, not the disc's main title."""
+    same languages. An ISO's only when the library has none (Radarr can't read its tracks); a disc folder's always,
+    since what Radarr read is that one file's alone, not the disc's main title."""
     path = item.get("path") or ""  # read_media_info_summary applies the path mapping
-    if not is_full_disc(path) or (item.get("audio_languages") and not bdmv_root(path)):
+    if not is_full_disc(path) or (item.get("audio_languages") and not disc_folder_root(path)):
         return item
-    if bdmv_root(path):
-        from .path_mapping import resolve_local_path
-        root = bdmv_root(resolve_local_path(path) or path)
-        read = (_iso_languages(Path(root)) if root else None) or {}
-    else:
-        read = read_media_info_summary(path) or {}
-    return {**item, **{k: read[k] for k in ("audio_languages", "subtitle_languages") if read.get(k)}}
+    read = read_media_info_summary(path)
+    if not read:
+        return item
+    # A read disc rules its subtitles even when it has none: what the library had came from one stream or VOB.
+    return {**item, "audio_languages": read.get("audio_languages") or item.get("audio_languages"),
+            "subtitle_languages": read.get("subtitle_languages")}
 
 
-def main_title_languages(output: str) -> Optional[dict]:
-    """audio_languages and subtitle_languages of the main title in `bd_list_titles -l` output: "Main title: N", one
-    "index: N ..." line per title and, under it, tab-indented "AUD: spa eng" and "PG : spa", one "%3.3s " field per
-    track (blank when it has no language: UND). None without a main title."""
-    main = re.search(r"^Main title: (\d+)$", output, re.M)
-    if not main:
-        return None
-    block = re.search(rf"^index:\s+{main.group(1)} .*?(?=^index:|\Z)", output, re.M | re.S)
-    if not block:
-        return None
-
-    def languages(label: str) -> Optional[str]:
-        line = re.search(rf"^\t{label}: (.*)$", block.group(0), re.M)
-        fields = line.group(1) if line else ""
-        codes = [emu_format.resolve_language(fields[i:i + 4].strip()) for i in range(0, len(fields), 4)]
-        return " / ".join(dict.fromkeys(codes)) or None
-
-    return {"video_codec": None, "audio_codec": None,
-            "audio_languages": languages("AUD"), "subtitle_languages": languages("PG ")}
+def _mediainfo_json(path: Path) -> dict:
+    """MediaInfo of `path`; of a Blu-ray, its main title's with the playlist's languages (disc_info), when libbluray
+    and MediaInfo can read it."""
+    return (disc_info.mediainfo(str(path)) if is_full_disc(str(path)) else None) or media_probe.run_mediainfo_json(path)
 
 
 def read_resolution(path: str) -> Optional[str]:
@@ -240,7 +221,7 @@ def read_resolution(path: str) -> Optional[str]:
     if not path or not mediainfo_available():
         return None
     try:
-        video = media_probe.first_track(media_probe.run_mediainfo_json(Path(path)), "Video")
+        video = media_probe.first_track(_mediainfo_json(Path(path)), "Video")
     except Exception:
         logger.warning("MediaInfo falló para %s", path, exc_info=True)
         return None
@@ -307,7 +288,11 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
         cache_key = None
 
     try:
-        info = media_probe.run_mediainfo_json(p)
+        # A disc whose main title couldn't be read (libbluray, a share that dropped) falls back to the file's own
+        # MediaInfo, without the playlist's languages: that report isn't kept, so the next read tries the title again.
+        disc = disc_info.mediainfo(str(p)) if is_full_disc(str(p)) else None
+        _sin_titulo = disc is None and is_full_disc(str(p))
+        info = disc or media_probe.run_mediainfo_json(p)
     except Exception as exc:  # noqa: BLE001
         # Puede ser pasajero (un tiempo de espera agotado): lo calculado sin este informe no se guarda.
         transient_failures.record()
@@ -534,6 +519,6 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     if _incompleto:
         transient_failures.record()
     # Not stored if the language changed while it was being built: it could mix two languages.
-    if cache_key is not None and not _incompleto and language() == _idioma:
+    if cache_key is not None and not _incompleto and not _sin_titulo and language() == _idioma:
         _guardar_informe(_clave, cache_key, report)
     return report

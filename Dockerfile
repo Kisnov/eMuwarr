@@ -50,17 +50,19 @@ LABEL org.opencontainers.image.source="https://github.com/Kisnov/eMuwarr"
 # needed for it.
 # mesa-vulkan-drivers: Vulkan por CPU para el libplacebo de ffmpeg, con el que Uploadrr saca las capturas de
 # un Dolby Vision perfil 5.
-# libbluray-bin: bd_list_titles, which reads the languages of a Blu-ray ISO for the app (MediaInfo cannot see them).
+# libbluray2: the app reads a Blu-ray's main title with it (services/bluray_title.py, through ctypes): its playlist,
+# languages and, for an ISO, a sample MediaInfo can read. ffmpeg pulls it in too; named here because the app loads it.
 # upgrade: los arreglos de seguridad de Debian que la imagen base de Python aún no trae.
 # APT_UPGRADE_DATE cambia cada día: sin él, la caché de buildx reutiliza esta capa y el upgrade no vuelve a correr.
 ARG APT_UPGRADE_DATE=unknown
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
-    mediainfo ffmpeg mktorrent mkvtoolnix mesa-vulkan-drivers libbluray-bin \
+    mediainfo ffmpeg mktorrent mkvtoolnix mesa-vulkan-drivers libbluray2 \
     && rm -rf /var/lib/apt/lists/*
 
-# mkbrr and go-bdinfo come from the go-tools stage; running them here fails the build on a broken binary.
+# mkbrr and go-bdinfo come from the go-tools stage; running them here (and loading libbluray) fails the build on a
+# broken binary.
 COPY --from=go-tools /out/ /usr/local/bin/
-RUN mkbrr version && bdinfo version
+RUN mkbrr version && bdinfo version && python -c "import ctypes; ctypes.CDLL('libbluray.so.2')"
 
 ARG TARGETARCH
 # oxipng: Uploadrr optimizes the screenshots with it when it is in PATH (SCREENS.use_oxipng).

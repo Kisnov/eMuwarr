@@ -623,6 +623,19 @@ def _marcar_serie_vista(conn: sqlite3.Connection, instance_id: int, series_id, v
     )
 
 
+def _with_disc_size(conn: sqlite3.Connection, item: LibraryItem) -> None:
+    """A disc folder (Blu-ray or DVD) weighs the whole disc, not the one stream Radarr took for the film's file. Left
+    as Radarr says when the disc can't be read from here."""
+    from ..full_disc import disc_folder_root, disc_size
+    from ..path_mapping import resolve_local_path
+    if disc_folder_root(item.path):
+        root = disc_folder_root(resolve_local_path(item.path, conn=conn) or item.path)
+        size = disc_size(root) if root else None
+        if size is None:
+            logger.warning("No se pudo medir el disco en %s: se queda el tamaño que da Radarr", root or item.path)
+        item.size_bytes = size or item.size_bytes
+
+
 def _prepare_movie(conn: sqlite3.Connection, movie: dict) -> None:
     """Deja en la ficha de Radarr el título en español y el inglés (TMDb, con caché), para que generar la nomenclatura
     no salga a la red. `originalTitle` no vale de inglés: en un anime es japonés."""
@@ -704,6 +717,7 @@ def sync_instance(
                 instance_name=instance.name,
                 queue_map=queue_map,
             )
+            _with_disc_size(conn, item)
             upsert_library_item(
                 conn, item, notify_missing=notify_missing, seen_at=visto, cola_desconocida=cola_desconocida)
             _bump()

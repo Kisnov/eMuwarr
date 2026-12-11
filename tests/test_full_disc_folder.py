@@ -8,6 +8,11 @@ import pytest
 from emuwarez_uploadrr.services import full_disc, media_info_service, upload_folder
 
 
+# What _disc's BDMV and CERTIFICATE trees weigh: index.bdmv, 00800.mpls, id.bdmv and the two streams, without
+# the .DS_Store or Radarr's .nfo and poster.
+DISC_SIZE = 4 + 4 + 4 + 300 + 10
+
+
 def _disc(root: Path, streams=(("00800.m2ts", 300), ("00001.m2ts", 10))) -> Path:
     """A disc folder as Radarr leaves it: BDMV and CERTIFICATE, plus Radarr's own files in the root."""
     (root / "BDMV" / "STREAM").mkdir(parents=True)
@@ -53,6 +58,29 @@ def test_the_disc_files_are_its_bdmv_and_certificate_trees(tmp_path):
     assert sorted(rel for _p, rel in full_disc.disc_files(str(tmp_path))) == [
         "BDMV/PLAYLIST/00800.mpls", "BDMV/STREAM/00001.m2ts", "BDMV/STREAM/00800.m2ts", "BDMV/index.bdmv",
         "CERTIFICATE/id.bdmv"]
+
+
+def test_a_disc_folder_weighs_its_whole_disc(tmp_path):
+    _disc(tmp_path / "Dune")
+    assert full_disc.disc_size(str(tmp_path / "Dune")) == DISC_SIZE
+    assert full_disc.disc_size(str(tmp_path / "missing")) is None
+
+
+def test_radarr_s_stream_of_a_disc_weighs_the_whole_disc(isolated_db, tmp_path):
+    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarez_uploadrr.models import LibraryItem
+    from emuwarez_uploadrr.services.library.sync import _with_disc_size
+    stream = _disc(tmp_path / "Dune")
+    item = LibraryItem(id=None, item_type="movie", title="Dune", path=str(stream), size_bytes=300)
+    # A disc this app can't reach keeps Radarr's size; a loose file is never touched.
+    unreachable = LibraryItem(id=None, item_type="movie", title="X", path="/nowhere/X/BDMV/STREAM/00800.m2ts",
+                              size_bytes=300)
+    mkv = LibraryItem(id=None, item_type="movie", title="Y", path=str(tmp_path / "Y.mkv"), size_bytes=5)
+    with connect(str(isolated_db / "e.db")) as conn:
+        init_db(conn)
+        for each in (item, unreachable, mkv):
+            _with_disc_size(conn, each)
+    assert (item.size_bytes, unreachable.size_bytes, mkv.size_bytes) == (DISC_SIZE, 300, 5)
 
 
 def test_the_main_stream_is_the_largest(tmp_path):
@@ -170,57 +198,23 @@ def test_the_nomenclature_names_a_disc_folder_without_an_extension_and_never_ren
     assert plan["renombrable"] is False and plan["destination_path"] is None
 
 
-TITLES = (
-    "Main title: 1\n"
-    "index:   1 duration: 01:52:15 chapters:  16 angles:  1 clips:   1 (playlist: 00800.mpls) V:1 A:2  PG:1  IG:0  SV:0 SA:0\n"
-    "\tAUD: spa eng \n"
-    "\tPG : spa \n"
-)
-
-
-def test_a_disc_stream_takes_its_codecs_from_mediainfo_and_its_languages_from_the_disc(monkeypatch, tmp_path):
-    import subprocess
-    stream = _disc(tmp_path / "Dune")
-    calls = []
-
-    def run(args, **_kwargs):
-        calls.append(args)
-        return subprocess.CompletedProcess(args, 0, TITLES, "")
-
-    monkeypatch.setattr(media_info_service, "mediainfo_available", lambda: True)
-    monkeypatch.setattr(media_info_service, "_read_with_mediainfo", lambda p: {
-        "video_codec": "AVC", "audio_codec": "DTS-HD MA", "audio_languages": "UND", "subtitle_languages": None})
-    monkeypatch.setattr(media_info_service.subprocess, "run", run)
-    assert media_info_service.read_media_info_summary(str(stream)) == {
-        "video_codec": "AVC", "audio_codec": "DTS-HD MA", "audio_languages": "ESP / ENG", "subtitle_languages": "ESP"}
-    assert calls == [["bd_list_titles", "-l", str(tmp_path / "Dune")]]
-
-    # Without libbluray's answer, MediaInfo's languages stand.
-    monkeypatch.setattr(media_info_service.subprocess, "run",
-                        lambda args, **k: subprocess.CompletedProcess(args, 1, "", "bd_open failed"))
-    assert media_info_service.read_media_info_summary(str(stream))["audio_languages"] == "UND"
-
-
 def test_the_disc_s_main_title_languages_win_over_radarr_s_for_a_bdmv_item(monkeypatch):
     read = []
-    monkeypatch.setattr(media_info_service, "_iso_languages",
-                        lambda p: read.append(str(p)) or {"audio_languages": "ESP / ENG", "subtitle_languages": None})
+    monkeypatch.setattr(media_info_service, "read_media_info_summary",
+                        lambda p: read.append(p) or {"audio_languages": "ESP / ENG", "subtitle_languages": None})
     item = {"path": "/m/Dune/BDMV/STREAM/00800.m2ts", "audio_languages": "ENG"}
     assert media_info_service.with_iso_languages(item)["audio_languages"] == "ESP / ENG"
-    assert read == ["/m/Dune"]
+    assert read == ["/m/Dune/BDMV/STREAM/00800.m2ts"]
     mkv = {"path": "/m/Dune.mkv", "audio_languages": None}
     assert media_info_service.with_iso_languages(mkv) == mkv
-    # Without libbluray's answer, the library's languages stay.
-    monkeypatch.setattr(media_info_service, "_iso_languages", lambda p: None)
+    # Without the disc's answer, the library's languages stay.
+    monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda p: None)
     assert media_info_service.with_iso_languages(item) == item
-
-
-def test_a_disc_stream_s_languages_are_read_without_mediainfo_too(monkeypatch, tmp_path):
-    stream = _disc(tmp_path / "Dune")
-    monkeypatch.setattr(media_info_service, "mediainfo_available", lambda: False)
-    monkeypatch.setattr(media_info_service, "_iso_languages", lambda p: {"audio_languages": "ESP", "root": str(p)})
-    assert media_info_service.read_media_info_summary(str(stream)) == {"audio_languages": "ESP",
-                                                                       "root": str(tmp_path / "Dune")}
+    # A read disc with no subtitles drops the ones the library had from a single stream or VOB.
+    monkeypatch.setattr(media_info_service, "read_media_info_summary",
+                        lambda p: {"audio_languages": "ENG", "subtitle_languages": None})
+    vob = {"path": "/m/Amelie/VIDEO_TS/VTS_01_1.VOB", "audio_languages": "ENG", "subtitle_languages": "ESP"}
+    assert media_info_service.with_iso_languages(vob)["subtitle_languages"] is None
 
 
 def test_a_disc_is_never_prepared_on_top_of_itself(tmp_path):
@@ -302,11 +296,16 @@ def test_the_manual_folder_scan_names_a_disc_by_its_folder(isolated_db, tmp_path
     conn.commit()
     instance = InstanceConfig(id=cur.lastrowid, name="Discos", type="carpeta", url=str(library), api_key="")
     assert carpeta.escanear(conn, instance, visto="2026-12-09T00:00:00", tiene_filas=False) == (1, 0)
-    row = conn.execute("SELECT item_type, title, year, source, path, external_id FROM library_items").fetchone()
+    row = conn.execute("SELECT item_type, title, year, source, path, external_id, size_bytes FROM library_items"
+                       ).fetchone()
+    # A rescan sees the same disc, at the same size (its largest stream's own size would make it a new file).
+    assert carpeta.escanear(conn, instance, visto="2026-12-10T00:00:00", tiene_filas=True) == (1, 0)
+    again = conn.execute("SELECT size_bytes, external_id FROM library_items").fetchall()
     conn.close()
     assert dict(row) == {"item_type": "movie", "title": "Dune", "year": 2021, "source": "Full BluRay",
                          "path": str(library / "Dune.2021.1080p.BluRay" / "BDMV" / "STREAM" / "00800.m2ts"),
-                         "external_id": "peli:Dune.2021.1080p.BluRay"}
+                         "external_id": "peli:Dune.2021.1080p.BluRay", "size_bytes": DISC_SIZE}
+    assert [tuple(r) for r in again] == [(DISC_SIZE, "peli:Dune.2021.1080p.BluRay")]
 
 
 # ---------------------------------------------------------------------------
@@ -394,14 +393,14 @@ def test_an_unreadable_disc_stops_the_manual_folder_scan(tmp_path, monkeypatch):
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     _disc(tmp_path / "Dune (2021)")
     (tmp_path / "Arrival (2016).mkv").write_bytes(b"x")
-    real = os.listdir
+    real = os.scandir
 
-    def listdir(folder):
+    def scandir(folder):
         if str(folder).endswith("STREAM"):
             raise PermissionError(13, "Permission denied", folder)
         return real(folder)
 
-    monkeypatch.setattr(full_disc.os, "listdir", listdir)
+    monkeypatch.setattr(full_disc.os, "scandir", scandir)
     # Taking the disc for gone would prune its confirmed row while the other film still scans.
     with pytest.raises(IntegrationError):
         carpeta._videos(str(tmp_path))

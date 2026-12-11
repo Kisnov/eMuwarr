@@ -20,6 +20,12 @@ checks: dict[str, str] = {
     "Se puede renombrar": "It can be renamed",
     "No se puede renombrar": "It cannot be renamed",
     "Elemento no encontrado": "Item not found",
+    "Disco completo: subida en beta": "Full disc: upload in beta",
+    "Subir un disco completo (Full BluRay o FDVD) es nuevo y solo se ha probado con discos de prueba, no con uno real. "
+    "Revisa el nombre antes de subirlo y, ya en el tracker, el BDInfo o el MediaInfo, las capturas y el torrent.":
+        "Uploading a full disc (Full BluRay or FDVD) is new and has only been tried on test discs, not on a real one. "
+        "Check the name before uploading it and, once on the tracker, the BDInfo or MediaInfo, the screenshots and the "
+        "torrent.",
     " Con «Renombrar/Ordenar pistas» en «Ninguno» (Configuración) no se puede poner: cámbialo para elegirlo.":
         " With “Rename/Sort tracks” set to “None” (Settings) it cannot be set: change it to choose it.",
     "Se puede preparar el pack de temporada": "The season pack can be prepared",
@@ -140,6 +146,10 @@ checks: dict[str, str] = {
     "todas lo tienen.":
         "It is a full Blu-ray: the app cannot set its tracks' language. Check in the upload's BDInfo that they all have "
         "one.",
+    "Es un DVD completo: la app no puede ponerles idioma a sus pistas. Comprueba en el MediaInfo de la subida que "
+    "todas lo tienen.":
+        "It is a full DVD: the app cannot set its tracks' language. Check in the upload's MediaInfo that they all have "
+        "one.",
     "Es una imagen de disco: la app no puede ponerles idioma a sus pistas. Comprueba en el BDInfo de la subida que "
     "todas lo tienen.":
         "It is a disc image: the app cannot set its tracks' language. Check in the upload's BDInfo that they all have "
@@ -162,6 +172,21 @@ checks: dict[str, str] = {
         "{tracker} does not have the type “{format}”: this copy cannot be uploaded there",
     "Es un ISO: una imagen de disco se sube sola, no dentro de un pack.":
         "It is an ISO: a disc image is uploaded on its own, not inside a pack.",
+    "Es un DVD en ISO: Uploadrr solo sube un DVD como carpeta (VIDEO_TS). Extrae la imagen en una carpeta y súbela "
+    "desde ahí.":
+        "It is a DVD as an ISO: Uploadrr only uploads a DVD as a folder (VIDEO_TS). Extract the image to a folder and "
+        "upload it from there.",
+    "Este ISO de Blu-ray lleva también un sistema de archivos ISO 9660, y BDInfo, que hace el informe del disco para "
+    "el tracker, solo lee una imagen UDF pura. Extrae la imagen en una carpeta (la que tiene BDMV) y súbela desde ahí.":
+        "This Blu-ray ISO also carries an ISO 9660 file system, and BDInfo, which writes the disc's report for the "
+        "tracker, only reads a pure UDF image. Extract the image to a folder (the one holding BDMV) and upload it from "
+        "there.",
+    "Este DVD tiene ficheros con el nombre en minúsculas ({files}): Uploadrr busca los de VIDEO_TS en mayúsculas, "
+    "como en el disco. Renómbralos en mayúsculas antes de subirlo.":
+        "This DVD has files with lower-case names ({files}): Uploadrr looks for the VIDEO_TS ones in capitals, as on "
+        "the disc. Rename them in capitals before uploading it.",
+    "Es un DVD completo (carpeta VIDEO_TS): un disco se sube solo, no dentro de un pack.":
+        "It is a full DVD (VIDEO_TS folder): a disc is uploaded on its own, not inside a pack.",
     "Es un Blu-ray completo (carpeta BDMV): un disco se sube solo, no dentro de un pack.":
         "It is a full Blu-ray (BDMV folder): a disc is uploaded on its own, not inside a pack.",
     "Es un {format}: Uploadrr solo sube MKV, MP4 y TS. Conviértelo a MKV antes de subirlo.":
