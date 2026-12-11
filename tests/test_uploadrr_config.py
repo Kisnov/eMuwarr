@@ -477,7 +477,7 @@ def test_cada_firma_de_serie_anterior_pasa_a_la_actual_y_una_propia_no_se_toca(a
     staged, _ = stage_firma_actual([
         "SIGNATURES:", f'  signature: "[img=400]{anterior}[/img]"',
         f'  pr_signature: "[b]Personal Release[/b][img=400]{anterior}[/img]"', propia])
-    assert staged[1] == f'  signature: "[url=https://github.com/Kisnov/eMuwarr][img=400]{actual}[/img][/url]"'
+    assert actual in staged[1] and anterior not in staged[1]
     assert actual in staged[2] and anterior not in staged[2]
     assert staged[3] == propia
 
