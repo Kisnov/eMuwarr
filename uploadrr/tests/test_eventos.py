@@ -471,7 +471,8 @@ def test_base_desde_qbit_saca_el_torrent_de_qbittorrent_sin_preguntar_a_ningun_t
     """eMuwarez caído: el torrent que qBittorrent ya siembra con ese fichero da las piezas, sin la API de nadie."""
     ruta, firmado = _ya_en_emu(flujo, monkeypatch)
     pedidos = _qbit_exporta(monkeypatch, firmado)
-    flujo.tracker.routes[("GET", "/api/torrents/42")] = lambda q: (522, b"")  # nadie llega a pedirlo
+    a_emu = []
+    flujo.tracker.routes[("GET", "/api/torrents/42")] = lambda q: (a_emu.append(q), (522, b""))[1]
     _sin_hashear(monkeypatch)
 
     codigo, salida = _correr(flujo, ruta, ["-tk", "NOBS", *ARGV_PELICULA[2:], "--resume",
@@ -479,6 +480,7 @@ def test_base_desde_qbit_saca_el_torrent_de_qbittorrent_sin_preguntar_a_ningun_t
 
     assert codigo == 0, salida
     assert pedidos == [HASH_QBIT]
+    assert a_emu == []  # qBittorrent served first: eMuwarez was never asked
     assert _resultado(_revisar(flujo)) == ("subido", True)
     emu = _info(firmado)
     base = _info((flujo.base / "tmp" / f"{PELICULA}.mkv" / "BASE.torrent").read_bytes())
