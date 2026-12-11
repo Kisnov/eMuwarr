@@ -275,3 +275,64 @@ def test_un_anime_sin_trailer_en_tmdb_usa_el_de_anilist(monkeypatch):
 ])
 def test_sin_mal_id_o_con_el_de_tmdb_no_pregunta_a_anilist(meta, monkeypatch):
     assert _reserva(meta, monkeypatch) == ({}, [])
+
+
+# --- Matching an anime on AniList (its MAL id is what finds the trailer) ----------
+
+class _Busqueda:
+    """AniList's search: answers each search term with what `respuestas` has for it (nothing otherwise)."""
+
+    def __init__(self, respuestas):
+        self.respuestas, self.buscadas = respuestas, []
+
+    async def post(self, url, json):
+        termino = json["variables"]["search"]
+        self.buscadas.append(termino)
+        return _Respuesta({"data": {"Page": {"media": self.respuestas.get(termino, [])}}})
+
+
+def _roujin_z(season_year=None):
+    return {"id": 9100, "idMal": 2000, "title": {"romaji": "Roujin Z", "english": "Roujin Z", "native": "老人Ｚ"},
+            "seasonYear": season_year, "startDate": {"year": 1991}, "episodes": 1}
+
+
+def _busca(respuestas, titulo, year, fallback):
+    handler = AniListHandler()
+
+    async def sin_espera():
+        return None
+
+    handler.rate_limit = sin_espera
+    handler.client = _Busqueda(respuestas)
+    return asyncio.run(handler.get_romaji(titulo, None, year, fallback)), handler.client.buscadas
+
+
+def test_un_titulo_latino_tambien_se_busca_tal_cual():
+    """«roujinz» (the squashed search) finds nothing on AniList; «Roujin Z» as written does."""
+    resultado, buscadas = _busca({"Roujin Z": [_roujin_z()]}, "老人Z", "1991", ["Roujin Z"])
+    assert resultado[1] == 2000 and resultado[3] == "1991"
+    assert buscadas == ["老人Z", "roujinz", "Roujin Z"]
+
+
+def test_el_titulo_nativo_casa_aunque_anilist_lo_escriba_en_ancho_completo():
+    """TMDb writes 老人Z and AniList 老人Ｚ: NFKC makes them the same title."""
+    resultado, buscadas = _busca({"老人Z": [_roujin_z(1991)]}, "老人Z", "1991", ["Roujin Z"])
+    assert resultado[1] == 2000 and buscadas == ["老人Z"]
+
+
+def test_el_ano_sale_de_la_fecha_de_estreno_y_uno_que_no_cuadra_se_descarta():
+    assert _busca({"Roujin Z": [_roujin_z()]}, "Roujin Z", "1991", [])[0][1] == 2000  # no seasonYear: startDate
+    assert _busca({"Roujin Z": [_roujin_z()]}, "Roujin Z", "2005", [])[0][1] == 0
+    sin_ano = {**_roujin_z(), "startDate": None}
+    assert _busca({"Roujin Z": [sin_ano]}, "Roujin Z", "1991", [])[0][1] == 2000  # nothing to contradict it
+
+
+def test_un_titulo_parecido_pero_distinto_no_casa():
+    otro = {**_roujin_z(1991), "title": {"romaji": "Roujin Hoken", "english": None, "native": "老人保険"}}
+    assert _busca({"Roujin Z": [otro]}, "Roujin Z", "1991", [])[0][1] == 0
+
+
+def test_con_dos_del_mismo_titulo_gana_el_del_ano_pedido():
+    sin_ano = {**_roujin_z(), "idMal": 1, "startDate": None}
+    assert _busca({"Roujin Z": [sin_ano, _roujin_z()]}, "Roujin Z", "1991", [])[0][1] == 2000
+
