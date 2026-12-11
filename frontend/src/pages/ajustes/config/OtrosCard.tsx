@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { getUploadConcurrencyEstimate, type UploadConcurrencyEstimate } from '../../../api/system'
 import { InfoIcon } from '../../../components/InfoIcon'
 import { Modal } from '../../../components/Modal'
 import { TAMANOS, TAMANO_POR_DEFECTO, tamanoUi, guardarTamano } from '../../../utils/uiScale'
+import { THEMES, currentTheme, onThemeChange, saveTheme, type Theme } from '../../../utils/theme'
 import { MODOS_PISTAS, normalizarModo } from '../../../utils/modoPistas'
 import { Campo, Interruptor } from '../Campo'
 import { LANGUAGES, t, type Language } from '../../../i18n'
@@ -15,6 +16,9 @@ export function OtrosCard({ form }: { form: ConfigForm }) {
   // puso al cargar la página desde localStorage), no de un valor por defecto:
   // si no, el desplegable diría 100% mientras la interfaz está al 130%.
   const [tamanoInterfaz, setTamanoInterfaz] = useState(tamanoUi)
+  const [theme, setTheme] = useState<Theme>(currentTheme)
+  // Another tab can change it while this one is open (see utils/theme.ts).
+  useEffect(() => onThemeChange(setTheme), [])
   const [testingConcurrency, setTestingConcurrency] = useState(false)
   const [concurrencyEstimate, setConcurrencyEstimate] = useState<UploadConcurrencyEstimate | null>(null)
 
@@ -44,7 +48,7 @@ export function OtrosCard({ form }: { form: ConfigForm }) {
           </svg>
         )}
         titulo={t('Otros')}
-        descripcion={t('Cómo se preparan las subidas, qué copias de otros trackers se dejan fuera, qué cuenta la biblioteca y el tamaño de esta interfaz.')}
+        descripcion={t('Cómo se preparan las subidas, qué copias de otros trackers se dejan fuera, qué cuenta la biblioteca y el tamaño y el tema de esta interfaz.')}
       />
       <section className="aj-grupo" aria-labelledby="aj-otros-subida">
         <h3 className="aj-grupo__titulo" id="aj-otros-subida">{t('Subida')}</h3>
@@ -190,7 +194,28 @@ export function OtrosCard({ form }: { form: ConfigForm }) {
             </select>
           )}
         </Campo>
+        <Campo etiqueta={t('Tema')} info={<InfoIcon text={t('Los colores de la interfaz. HUD azul es el de siempre. Grafito es un gris oscuro neutro, sin el tinte azul ni los brillos. Alto contraste pone texto blanco sobre negro, bordes marcados y un contorno amarillo más grueso en el elemento con el foco del teclado. Los demás cambian el fondo y el color de acento. Se aplica al momento y se guarda solo en este navegador, como el tamaño.')} />}>
+          {c => (
+            <select {...c} className="form-input form-select" value={theme}
+                    onChange={e => setTheme(saveTheme(e.target.value))}>
+              {THEMES.map(id => <option key={id} value={id}>{THEME_LABELS[id]()}</option>)}
+            </select>
+          )}
+        </Campo>
       </section>
     </div>
   )
+}
+
+// Functions, not strings: t() has to run after the language is loaded, at render time.
+const THEME_LABELS: Record<Theme, () => string> = {
+  hud: () => t('HUD azul (por defecto)'),
+  graphite: () => t('Grafito'),
+  'high-contrast': () => t('Alto contraste'),
+  oled: () => t('Negro OLED'),
+  terminal: () => t('Terminal'),
+  cinema: () => t('Cine'),
+  neon: () => t('Neón'),
+  amber: () => t('Ámbar'),
+  slate: () => t('Pizarra'),
 }

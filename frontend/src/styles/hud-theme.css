@@ -31,6 +31,8 @@
   --hud-well: #030c1a;
   --hud-bar: #030a16;
   --hud-panel-solid: #060e1c;
+  /* Opaque background for the sticky columns of the Library table: the panel gradient composited over the page. */
+  --hud-table-solid: #050f1e;
 }
 
 /* Dentro de la aplicación hay un solo acento: los enlaces y los estados
