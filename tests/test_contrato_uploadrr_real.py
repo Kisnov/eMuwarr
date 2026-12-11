@@ -232,7 +232,12 @@ _BASE = {"manual_name": "Peli.2024.1080p.WEB-DL", "trackers": ["EMU"], "unattend
          {**_BASE, "trackers": ["MNV"], "category": "MOVIE", "resume": True, "solo_cliente": 77}, ("anon",)),
         # «Subir también a…» sin el BASE.torrent de entonces: Uploadrr lo hace con el torrent de eMuwarez.
         (dict(tracker="NOBS", reanudar=True, base_desde="EMU:4242"),
-         {**_BASE, "trackers": ["NOBS"], "category": "MOVIE", "resume": True, "base_desde": "EMU:4242"},
+         {**_BASE, "trackers": ["NOBS"], "category": "MOVIE", "resume": True, "base_desde": ["EMU:4242"]},
+         ("aviso_baja_calidad", "solo_cliente")),
+        # Several sources, in order: the torrent qBittorrent already seeds, then each tracker that has the file.
+        (dict(tracker="NOBS", reanudar=True, base_desde=["QBIT:" + "ab" * 20, "EMU:4242", "MNV:7"]),
+         {**_BASE, "trackers": ["NOBS"], "category": "MOVIE", "resume": True,
+          "base_desde": ["QBIT:" + "ab" * 20, "EMU:4242", "MNV:7"]},
          ("aviso_baja_calidad", "solo_cliente")),
         (dict(category="tv", season=1, variante="anime_catalan"),
          {**_BASE, "category": "TV", "manual_season": "S01", "variante": "anime_catalan"}, ("anon",)),
@@ -242,7 +247,7 @@ _BASE = {"manual_name": "Peli.2024.1080p.WEB-DL", "trackers": ["EMU"], "unattend
          ("manual_name",)),
     ],
     ids=["pelicula", "capitulo", "pack-480p-anonimo-resume", "solo-cliente", "nobs-480p-resume", "mnv-solo-cliente",
-         "nobs-base-desde", "pack-variante", "sin-nombre-de-emu"],
+         "nobs-base-desde", "nobs-base-desde-varias", "pack-variante", "sin-nombre-de-emu"],
 )
 def test_el_comando_de_la_app_llega_a_la_meta_con_el_tipo_y_valor_que_espera_uploadrr(
         args_uploadrr, parser_uploadrr, tmp_path, cambios, esperado, ausentes):

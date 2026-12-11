@@ -400,37 +400,64 @@ class Uploadrr:
         return None
 
     async def _base_desde(self, meta: Dict[str, Any]) -> Optional[Tuple[str, str]]:
-        """--base-desde TRACKER:ID: baja de ese tracker el .torrent del mismo contenido y escribe con él BASE.torrent
-        (mismo `name`, `files`, `pieces` y `piece length`: los dos torrents se siembran con el mismo fichero), y marca el
-        paso `torrent`, que así no se vuelve a hashear. Devuelve None si quedó hecho, o (código del resultado, motivo)."""
-        tracker_id, _, torrent_id = meta["base_desde"].partition(":")
-        registro = load_trackers([tracker_id], self.config)
-        datos = registro.get(tracker_id)
-        origen = datos["class"](config=self.config) if datos else None
-        if not hasattr(origen, "descargar_subido"):
-            return "base_sin_torrent", f"--base-desde: {tracker_id} no es un tracker UNIT3D"
-        torrent, motivo = await origen.descargar_subido(meta, int(torrent_id))
-        if torrent is None:
-            if motivo == "no_visible":
-                return "base_sin_torrent", f"{tracker_id} no da el torrent {torrent_id} (¿pendiente de moderación o retirado?)"
-            return "base_sin_torrent", f"No se pudo bajar el .torrent {torrent_id} de {tracker_id}"
+        """--base-desde FUENTE (una o varias, en orden): la primera que dé un .torrent del mismo contenido escribe con él
+        BASE.torrent (mismo `name`, `files`, `pieces` y `piece length`: los dos torrents se siembran con el mismo fichero),
+        y marca el paso `torrent`, que así no se vuelve a hashear. QBIT:<hash> lo saca de qBittorrent, sin ningún tracker;
+        TRACKER:ID lo baja de ese tracker. Devuelve None si quedó hecho, o (código del resultado, motivos de cada fuente):
+        `base_no_coincide` si alguna dio un torrent de otro fichero (la subida ya no es lo que se subió), si no
+        `base_sin_torrent`."""
+        fuentes = meta["base_desde"]
+        fuentes = [fuentes] if isinstance(fuentes, str) else list(fuentes)
+        fallos: List[Tuple[str, str]] = []
+        for fuente in fuentes:
+            fallo = await self._base_desde_una(meta, fuente)
+            if fallo is None:
+                return None
+            fallos.append(fallo)
+            if len(fuentes) > 1:
+                console.print(f"[yellow]--base-desde {fuente}: {fallo[1]}")
+        codigo = "base_no_coincide" if any(c == "base_no_coincide" for c, _m in fallos) else "base_sin_torrent"
+        return codigo, "; ".join(m for _c, m in fallos)
+
+    async def _base_desde_una(self, meta: Dict[str, Any], fuente: str) -> Optional[Tuple[str, str]]:
+        """Una fuente de --base-desde: None si escribió BASE.torrent, o (código, motivo)."""
+        tracker_id, _, torrent_id = fuente.partition(":")
+        if tracker_id == "QBIT":
+            de = f"el torrent {torrent_id[:8]}… de qBittorrent"
+            torrent = Path(meta["base_dir"]) / "tmp" / meta["uuid"] / f"[QBIT]{torrent_id}.torrent"
+            motivo = await self.client.exportar_de_qbit(meta, torrent_id, torrent)
+            if motivo:
+                torrent.unlink(missing_ok=True)
+                return "base_sin_torrent", f"No se pudo sacar {de}: {motivo}"
+        else:
+            de = f"el torrent {torrent_id} de {tracker_id}"
+            registro = load_trackers([tracker_id], self.config)
+            datos = registro.get(tracker_id)
+            origen = datos["class"](config=self.config) if datos else None
+            if not hasattr(origen, "descargar_subido"):
+                return "base_sin_torrent", f"--base-desde: {tracker_id} no es un tracker UNIT3D"
+            torrent, motivo = await origen.descargar_subido(meta, int(torrent_id))
+            if torrent is None:
+                if motivo == "no_visible":
+                    return "base_sin_torrent", f"{tracker_id} no da el torrent {torrent_id} (¿pendiente de moderación o retirado?)"
+                return "base_sin_torrent", f"No se pudo bajar el .torrent {torrent_id} de {tracker_id}"
         try:
             # Con otros ficheros, el torrent nuevo no se podría sembrar desde la subida (y qBittorrent descargaría encima).
             distinto = fichero_distinto(torrent, Path(meta["path"]), meta)
             if distinto:
-                console.print(f"[red]--base-desde: el torrent {torrent_id} de {tracker_id} no coincide con la subida en {distinto}")
-                return "base_no_coincide", f"El torrent {torrent_id} de {tracker_id} no coincide con la subida en {distinto}"
+                console.print(f"[red]--base-desde: {de} no coincide con la subida en {distinto}")
+                return "base_no_coincide", f"{de[0].upper()}{de[1:]} no coincide con la subida en {distinto}"
             base = Path(meta["base_dir"]) / "tmp" / meta["uuid"] / "BASE.torrent"
             try:
                 await TorrentMaker(self.config).from_existing(torrent, Path(meta["base_dir"]), meta["uuid"])
             except Exception as e:
-                return "base_sin_torrent", f"No se pudo escribir BASE.torrent con el torrent {torrent_id} de {tracker_id}: {type(e).__name__}"
+                return "base_sin_torrent", f"No se pudo escribir BASE.torrent con {de}: {type(e).__name__}"
             if not _base_torrent_valido(base):
-                return "base_sin_torrent", f"No se pudo escribir BASE.torrent con el torrent {torrent_id} de {tracker_id}"
+                return "base_sin_torrent", f"No se pudo escribir BASE.torrent con {de}"
         finally:
-            torrent.unlink(missing_ok=True)  # el del otro tracker no se añade a ningún cliente desde aquí
+            torrent.unlink(missing_ok=True)  # el de origen no se añade a ningún cliente desde aquí
         await marcar_paso_hecho(meta, "torrent", Path(meta["base_dir"]))
-        console.print(f"[green]BASE.torrent hecho con el torrent {torrent_id} de {tracker_id}: mismas piezas, sin hashear")
+        console.print(f"[green]BASE.torrent hecho con {de}: mismas piezas, sin hashear")
         return None
 
     async def shutdown(self) -> None:

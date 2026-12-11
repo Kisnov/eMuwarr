@@ -164,6 +164,87 @@ def test_base_from_with_chosen_uploads_torrent(db_conn, tmp_path):
     assert args[args.index("--base-desde") + 1] == "NOBS:7"
 
 
+def _uploadrr_con_varias_fuentes(conn, tmp_path):
+    """An Uploadrr checkout whose contract takes several `--base-desde`, QBIT:<hash> among them (the image's)."""
+    from pathlib import Path
+
+    from emuwarez_uploadrr.services.settings import set_setting
+    uploadrr = tmp_path / "Uploadrr"
+    uploadrr.mkdir(exist_ok=True)
+    contrato = Path(__file__).resolve().parents[1] / "uploadrr" / "contrato_eventos.json"
+    (uploadrr / "contrato_eventos.json").write_text(contrato.read_text(encoding="utf-8"), encoding="utf-8")
+    set_setting(conn, "uploadrr.path", str(uploadrr))
+    conn.commit()
+    return uploadrr
+
+
+def _fuentes(args):
+    return [args[i + 1] for i, a in enumerate(args) if a == "--base-desde"]
+
+
+HASH_EMU = "a" * 40
+HASH_NOBS = "B" * 40
+
+
+def test_base_from_takes_the_torrent_from_qbittorrent_first_then_every_tracker(db_conn, tmp_path, monkeypatch):
+    """eMuwarez down must not stop an upload to another tracker: qBittorrent already seeds that file (its torrents
+    have the pieces), and every other tracker that has it is a fallback, not only the copy's source."""
+    _uploadrr_con_varias_fuentes(db_conn, tmp_path)
+    iid, emu, ruta = _emu_completada(db_conn, tmp_path)
+    mnv = _trabajo(db_conn, iid, tracker="mnv", status="completed", prepared_path=str(ruta), result_torrent_id="7")
+    _qbit(monkeypatch, db_conn, [
+        {**_entero(ruta), "hash": HASH_EMU},
+        {**_entero(ruta), "hash": HASH_NOBS, "state": "pausedUP"},
+        {**_entero(ruta), "hash": "c" * 40, "progress": 0.5, "state": "downloading"},  # not whole: no
+        {**_entero(tmp_path / "Otra.mkv"), "hash": "d" * 40},                         # another file: no
+    ])
+    nobs = _trabajo(db_conn, iid, tracker="nobs", prepared_path=str(ruta), reanuda_uploadrr=1, copia_de_job_id=emu)
+
+    args = _comando(db_conn, nobs)
+
+    assert _fuentes(args) == [f"QBIT:{HASH_EMU}", f"QBIT:{HASH_NOBS.lower()}", "EMU:42", "MNV:7"]
+    assert "--resume" in args
+    # The copy's source goes first among the trackers, as before.
+    db_conn.execute("UPDATE upload_jobs SET copia_de_job_id = ? WHERE id = ?", (mnv, nobs))
+    db_conn.commit()
+    assert _fuentes(_comando(db_conn, nobs))[2:] == ["MNV:7", "EMU:42"]
+
+
+def test_base_from_without_qbittorrent_still_lists_every_tracker(db_conn, tmp_path, monkeypatch):
+    _uploadrr_con_varias_fuentes(db_conn, tmp_path)
+    iid, _emu, ruta = _emu_completada(db_conn, tmp_path)
+    _trabajo(db_conn, iid, tracker="mnv", status="completed", prepared_path=str(ruta), result_torrent_id="7")
+    nobs = _trabajo(db_conn, iid, tracker="nobs", prepared_path=str(ruta), reanuda_uploadrr=1)
+    assert _fuentes(_comando(db_conn, nobs)) == ["EMU:42", "MNV:7"]  # qBittorrent not configured
+
+    def caido(*_a, **_k):
+        raise RuntimeError("qBittorrent down")
+    from emuwarez_uploadrr.services.settings import set_setting
+    set_setting(db_conn, "qbit.url", "http://qbit.local:8080")
+    db_conn.commit()
+    monkeypatch.setattr(seeding_qbit, "_torrents", caido)
+    assert _fuentes(_comando(db_conn, nobs)) == ["EMU:42", "MNV:7"]
+
+
+def test_old_uploadrr_gets_a_single_tracker_source(db_conn, tmp_path, monkeypatch):
+    """A checkout without `base_desde_varias` takes one TRACKER:ID (a second one, or QBIT:, would fail its argv)."""
+    from emuwarez_uploadrr.services.settings import set_setting
+    set_setting(db_conn, "uploadrr.path", str(tmp_path / "Uploadrr"))
+    db_conn.commit()
+    iid, _emu, ruta = _emu_completada(db_conn, tmp_path)
+    _trabajo(db_conn, iid, tracker="mnv", status="completed", prepared_path=str(ruta), result_torrent_id="7")
+    _qbit(monkeypatch, db_conn, [{**_entero(ruta), "hash": HASH_EMU}])
+    nobs = _trabajo(db_conn, iid, tracker="nobs", prepared_path=str(ruta), reanuda_uploadrr=1)
+    assert _fuentes(_comando(db_conn, nobs)) == ["EMU:42"]
+
+
+def test_argv_repeats_base_from_for_each_source():
+    argv = build_uploadrr_emu_command(python_path="python3", uploadrr_script_path="/u/upload.py",
+                                      prepared_path="/data/Peli.mkv", torrent_name="Peli", category="movie",
+                                      tracker="NOBS", base_desde=[f"QBIT:{HASH_EMU}", "EMU:42", "MNV:7"])
+    assert _fuentes(argv) == [f"QBIT:{HASH_EMU}", "EMU:42", "MNV:7"] and argv.count("--resume") == 1
+
+
 # ---------------------------------------------------------------------------
 # qBittorrent: el torrent de origen entero, con ese fichero como contenido
 # ---------------------------------------------------------------------------

@@ -49,10 +49,14 @@ def _validate_mbid(mbid: str) -> str:
 
 
 def _tracker_e_id(value: str) -> str:
-    """--base-desde TRACKER:ID → "TRACKER:ID" con el tracker en mayúsculas y el id un entero positivo."""
+    """--base-desde TRACKER:ID → "TRACKER:ID" con el tracker en mayúsculas y el id un entero positivo; o QBIT:HASH →
+    "QBIT:hash" (el info-hash en minúsculas, v1 de 40 o v2 de 64 cifras hex) de un torrent que ya está en qBittorrent."""
     tracker, sep, torrent_id = value.strip().partition(":")
+    if sep and tracker.upper() == "QBIT" and re.fullmatch(r"[0-9A-Fa-f]{40}|[0-9A-Fa-f]{64}", torrent_id):
+        return f"QBIT:{torrent_id.lower()}"
     if not sep or not re.fullmatch(r"[A-Za-z0-9]+", tracker) or not torrent_id.isdecimal() or int(torrent_id) < 1:
-        raise argparse.ArgumentTypeError(f"Invalid --base-desde: '{value}'. Must be TRACKER:ID (e.g., EMU:123)")
+        raise argparse.ArgumentTypeError(
+            f"Invalid --base-desde: '{value}'. Must be TRACKER:ID (e.g., EMU:123) or QBIT:<info-hash>")
     return f"{tracker.upper()}:{int(torrent_id)}"
 
 
@@ -423,7 +427,9 @@ def build_parser(config: Dict[str, Any]) -> argparse.ArgumentParser:
         "--base-desde",
         dest="base_desde",
         type=_tracker_e_id,
-        help="TRACKER:ID of the same content already on another tracker: build BASE.torrent from that torrent (same pieces, no hashing)",
+        action="append",
+        help="TRACKER:ID of the same content already on another tracker, or QBIT:<info-hash> of its torrent in qBittorrent: "
+        "build BASE.torrent from that torrent (same pieces, no hashing). Repeatable: the first that works is used",
     )
     parser.add_argument("--eventos", dest="eventos", help="Append JSON Lines events to this file (see contrato_eventos.json)")
     parser.add_argument("--config", dest="config", help="Read this config.yaml instead of data/config.yaml")

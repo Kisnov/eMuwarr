@@ -61,15 +61,20 @@ Only the trackers the app uploads to live here: EMU and the `Unit3dConTabla` cla
   100 %; otherwise it stays stopped (starting it would download into the hardlinks). Other clients are refused, and so
   is a torrent already in qBittorrent (its 100 % would be an old one). Exit 0 only if `add_to_client`
   returned True (only qBittorrent reports it); any failure prints a reason, puts it in the summary and exits 1. `Torrent URL:` and `Torrent upload succeeded, but failed to` are never printed here.
-- `--base-desde TRACKER:ID` (`-bd`, per item, `meta["base_desde"]`, the string `"EMU:123"` with the tracker upper-cased, in
-  `overwrite_keys`): the app adds it (plus `--resume`) to an upload to another tracker of something already on `TRACKER`
-  when the shared `tmp/<uuid>/BASE.torrent` is gone. After prep (and the TMDb check), before screenshots, it downloads that
-  torrent with `TRACKER`'s adapter (`descargar_subido`, which needs its key in the config), checks it against `PATH`
-  (`fichero_distinto`) and writes `BASE.torrent` from it with `TorrentMaker.from_existing` (same `name`, `files`, `pieces`,
-  `piece length`; `source` becomes `Uploadrr`, so the info-hash differs), deletes the downloaded `[TRACKER]` file and marks
-  `torrent` done, so it is never hashed again. Then the normal upload to `-tk` (dupe check included). Failures end the item
-  with `resultado` `base_sin_torrent` (not a UNIT3D tracker, 404 or no link, BASE.torrent not written) or `base_no_coincide`
-  (other files or sizes; nothing is uploaded), exit 1.
+- `--base-desde SOURCE` (`-bd`, repeatable, per item, `meta["base_desde"]`, a list in `overwrite_keys`): each SOURCE is
+  `TRACKER:ID` (`"EMU:123"`, tracker upper-cased) or `QBIT:<info-hash>` (40 or 64 hex, lower-cased) of a torrent the
+  client already has. The app adds them (plus `--resume`) to an upload to another tracker of something already uploaded
+  when the shared `tmp/<uuid>/BASE.torrent` is gone: first the torrents qBittorrent seeds whole with that file, then each
+  tracker that has it, so one tracker being down doesn't stop it (`"base_desde_varias": true` in `contrato_eventos.json`
+  tells the app; an older checkout gets one TRACKER:ID). After prep (and the TMDb check), before screenshots, it tries the
+  sources in order: `QBIT:` exports the .torrent from qBittorrent (`Clients.exportar_de_qbit`, `/torrents/export`,
+  qBittorrent 4.5+), `TRACKER:` downloads it with that tracker's adapter (`descargar_subido`, which needs its key in the
+  config). The first one that checks against `PATH` (`fichero_distinto`) writes `BASE.torrent` with
+  `TorrentMaker.from_existing` (same `name`, `files`, `pieces`, `piece length`; `source` becomes `Uploadrr`, so the
+  info-hash differs); the source file is deleted and `torrent` marked done, so it is never hashed again. Then the normal
+  upload to `-tk` (dupe check included). When every source fails the item ends with `resultado` `base_no_coincide` if
+  any gave other files or sizes (nothing is uploaded), else `base_sin_torrent` (no qBittorrent or torrent there, not a
+  UNIT3D tracker, 404 or no link, BASE.torrent not written), with every source's reason in `detalle`; exit 1.
 - Done steps: `meta["pasos_hechos"]` (list in `meta.json`) holds `screenshots` and `torrent`. Each is marked and
   saved first, then printed with plain `print(..., flush=True)` as `Step done: screenshots` / `Step done: torrent`
   (also when the step is reused in a `--resume`; nothing is printed for a step that did not run, e.g. a skipped item).
