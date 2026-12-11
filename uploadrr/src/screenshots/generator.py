@@ -258,11 +258,13 @@ class ScreenshotGenerator:
         for vob_idx, vob in enumerate(vobs):
             num = screens_per_vob + (1 if vob_idx < extra_screens else 0)
             ss_times = self._generate_valid_ss_times(vob["duration"], num)
-            for i, t in enumerate(ss_times):
+            for t in ss_times:
+                # One running number across the VOBs: with an extra capture on the first ones, a per-VOB offset gave
+                # two captures the same file.
                 tasks.append(
                     self._take_screenshot(
                         vob["file"],
-                        f"{filename}-{start_idx + vob_idx * screens_per_vob + i}.png",
+                        f"{filename}-{start_idx + len(tasks)}.png",
                         t,
                         "none",
                         self.ffdebug,

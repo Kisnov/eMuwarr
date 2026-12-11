@@ -237,3 +237,26 @@ def test_without_mediainfo_the_audio_languages_of_an_iso_come_from_bdinfo(tmp_pa
     lang, _audio, chan, commentary, silent = mi.get_audio("u", {"original_language": "en", "year": "2020"}, bdinfo)
 
     assert (lang, chan, commentary, silent) == ("DUAL", "7.1", False, False)  # BDInfo's own notation
+
+
+def test_each_dvd_capture_gets_its_own_file(tmp_path, monkeypatch):
+    # Three captures over two VOBs: the first VOB takes the extra one, and every capture still has its own number.
+    from src.screenshots import generator
+    vobs = {str(tmp_path / f"VTS_01_{n}.VOB"): 600.0 for n in (1, 2)}
+    monkeypatch.setattr(generator.ffmpeg, "probe", lambda path: {"format": {"duration": vobs[path]}})
+    monkeypatch.setattr(generator.glob, "glob", lambda pattern: list(vobs))
+    gen = ScreenshotGenerator({"SCREENS": {}}, str(tmp_path))
+    gen.tmp_dir = tmp_path
+    names = []
+
+    async def take(file, name, *args, **kwargs):
+        names.append(name)
+        return name
+
+    async def validate(meta, results, *args):
+        return results
+
+    monkeypatch.setattr(gen, "_take_screenshot", take)
+    monkeypatch.setattr(gen, "_validate_and_retry", validate)
+    asyncio.run(gen._generate_dvd({"discs": [{"path": str(tmp_path)}]}, "Amelie", 3))
+    assert sorted(names) == ["Amelie-0.png", "Amelie-1.png", "Amelie-2.png"]

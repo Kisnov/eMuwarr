@@ -225,6 +225,10 @@ def test_a_manual_folder_set_to_the_disc_s_own_folder(tmp_path, monkeypatch, inn
     # VIDEO_TS is the one disc; any other folder is walked as always (AUDIO_TS holds nothing).
     assert found == ([str(vob)] if inner == "VIDEO_TS" else [])
     assert carpeta._videos(str(tmp_path)) == [str(vob)]
+    # Named after the disc's own folder, as when the manual folder is the disc root: never «..».
+    assert carpeta._relative_path(str(vob), str(tmp_path / "Amelie" / "VIDEO_TS")) == "."
+    assert carpeta._relative_path(str(vob), str(tmp_path / "Amelie")) == "."
+    assert carpeta._relative_path(str(vob), str(tmp_path)) == "Amelie"
 
 
 def test_a_dvd_uploads_alone_but_never_in_a_pack():

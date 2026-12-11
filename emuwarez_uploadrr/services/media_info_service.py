@@ -200,8 +200,12 @@ def with_iso_languages(item: dict) -> dict:
     path = item.get("path") or ""  # read_media_info_summary applies the path mapping
     if not is_full_disc(path) or (item.get("audio_languages") and not disc_folder_root(path)):
         return item
-    read = read_media_info_summary(path) or {}
-    return {**item, **{k: read[k] for k in ("audio_languages", "subtitle_languages") if read.get(k)}}
+    read = read_media_info_summary(path)
+    if not read:
+        return item
+    # A read disc rules its subtitles even when it has none: what the library had came from one stream or VOB.
+    return {**item, "audio_languages": read.get("audio_languages") or item.get("audio_languages"),
+            "subtitle_languages": read.get("subtitle_languages")}
 
 
 def _mediainfo_json(path: Path) -> dict:

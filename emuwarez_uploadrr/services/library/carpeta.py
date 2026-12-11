@@ -89,8 +89,12 @@ def _videos(raiz: str) -> list[str]:
 
 def _relative_path(ruta: str, raiz: str) -> str:
     """The path of a video relative to the folder; for a full disc, its disc root's ("." when it is the folder
-    itself), which names the film and doesn't change when another stream becomes the largest."""
-    return os.path.relpath(disc_folder_root(ruta) or ruta, raiz)
+    itself, or when the folder is the disc's own BDMV or VIDEO_TS), which names the film and doesn't change when
+    another stream becomes the largest."""
+    disc = disc_folder_root(ruta)
+    if disc and os.path.dirname(os.path.normpath(raiz)) == os.path.normpath(disc):
+        return "."
+    return os.path.relpath(disc or ruta, raiz)
 
 
 def probar_carpeta(ruta: str, conn: sqlite3.Connection | None = None) -> dict:
