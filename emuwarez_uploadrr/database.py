@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 DB_FILE = CONFIG_DIR / "emuwarez_uploadrr.db"
 
-SCHEMA_VERSION = 67
+SCHEMA_VERSION = 68
 
 # Fase A del plan multitracker: el tracker de las filas de antes de que hubiera varios. Es `services.trackers.POR_DEFECTO`
 # (aquí en literal para que la base no importe servicios; test_tracker_en_la_base.py comprueba que coinciden).
@@ -1149,6 +1149,12 @@ def _migrate_upload_jobs_descripcion(conn: sqlite3.Connection) -> None:
     _anadir_columna(conn, "upload_jobs", "descripcion", "TEXT")
 
 
+def _migrate_upload_jobs_trailer(conn: sqlite3.Connection) -> None:
+    """Schema 68: `trailer`, the YouTube id pasted in the Resumen for this upload; Uploadrr puts it in the
+    description instead of TMDb's (`--youtube`). NULL: TMDb's, or AniList's for an anime."""
+    _anadir_columna(conn, "upload_jobs", "trailer", "TEXT")
+
+
 def _migrate_upload_jobs_duplicados(conn: sqlite3.Connection) -> None:
     """Esquema 64: `duplicados_json`, los torrents del tracker con los que chocó una subida fallida por duplicado
     (los `candidatos` del evento `resultado`), y `subir_igualmente`, 1 en el reintento de «Subir igualmente», que se
@@ -1962,6 +1968,7 @@ def init_db(conn: Optional[sqlite3.Connection] = None) -> None:
             _migrate_ui_recibe_aviso_de_subida_preparada(conn)
         _migrate_upload_jobs_post_iniciado(conn)
         _migrate_library_items_original_language(conn)
+        _migrate_upload_jobs_trailer(conn)
         set_state(conn, "schema_version", str(SCHEMA_VERSION))
         if sin_copia:
             set_state(conn, "migracion_sin_copia", str(version))  # backup_service.avisar_migracion_sin_copia

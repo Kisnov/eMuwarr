@@ -193,3 +193,85 @@ def test_los_trackers_que_no_lo_admiten_no_lo_llevan(fichero, tracker):
 
 def test_el_marcador_de_la_descripcion_puede_quitarlo(fichero):
     assert _escribir(fichero, categoria="MOVIE", control=DescControl(include_trailer=False)) == ""
+
+
+# --- El de reserva: el pegado en eMuwarr y el de AniList --------------------
+
+import httpx  # noqa: E402
+
+from src.databases.anilist import AniListHandler  # noqa: E402
+from src.videoprocessor import VideoProcessor  # noqa: E402
+
+
+class _AniList:
+    def __init__(self, datos):
+        self.datos, self.pedidas = datos, []
+
+    async def post(self, url, json):
+        self.pedidas.append(json["variables"])
+        return _Respuesta(self.datos)
+
+    async def aclose(self):
+        self.cerrado = True
+
+
+def _anilist(datos):
+    handler = AniListHandler()
+
+    async def sin_espera():
+        return None
+
+    handler.rate_limit = sin_espera
+    handler.client = _AniList(datos)
+    return handler
+
+
+def test_anilist_da_su_trailer_de_youtube():
+    handler = _anilist({"data": {"Media": {"trailer": {"id": "AbC123-_xyz", "site": "youtube"}}}})
+    assert asyncio.run(handler.trailer(21)) == {"youtube": "AbC123-_xyz", "youtube_tipo": "Trailer"}
+    assert handler.client.pedidas == [{"idMal": 21}] and handler.client.cerrado
+
+
+@pytest.mark.parametrize("datos", [
+    {"data": {"Media": {"trailer": {"id": "x2abc", "site": "dailymotion"}}}},
+    {"data": {"Media": {"trailer": None}}},
+    {"data": {"Media": {"trailer": "AbC123-_xyz"}}},  # not an object
+    {"data": {"Media": {"trailer": {"id": "x[/youtube][b]", "site": "youtube"}}}},  # not a YouTube id
+    {"data": {"Media": {"trailer": {"id": 12345678901, "site": "youtube"}}}},
+    {"data": {"Media": None}},
+    {"errors": [{"message": "Not Found."}], "data": None},
+    httpx.ConnectError("caído"),
+])
+def test_anilist_sin_trailer_de_youtube_no_da_nada(datos):
+    assert asyncio.run(_anilist(datos).trailer(21)) == {}
+
+
+def _reserva(meta, monkeypatch, anilist=None):
+    pedidas = []
+
+    async def trailer(self, mal_id):
+        pedidas.append(mal_id)
+        return anilist or {}
+
+    monkeypatch.setattr(AniListHandler, "trailer", trailer)
+    return asyncio.run(VideoProcessor._fallback_trailer(meta)), pedidas
+
+
+def test_el_pegado_en_emuwarr_gana_al_de_tmdb(monkeypatch):
+    meta = {"youtube": "TMDB", "youtube_tipo": "Teaser", "youtube_manual": "PEGADO", "mal_id": 21}
+    assert _reserva(meta, monkeypatch) == ({"youtube": "PEGADO", "youtube_tipo": "Trailer"}, [])
+
+
+def test_un_anime_sin_trailer_en_tmdb_usa_el_de_anilist(monkeypatch):
+    anilist = {"youtube": "ANI", "youtube_tipo": "Trailer"}
+    assert _reserva({"youtube": None, "mal_id": 21}, monkeypatch, anilist) == (anilist, [21])
+
+
+@pytest.mark.parametrize("meta", [
+    {"youtube": "TMDB", "mal_id": 21},  # TMDb ya tiene uno
+    {"youtube": None, "mal_id": 0},  # no es anime (o AniList no lo casó)
+    {"youtube": None},
+    {"youtube": None, "mal_id": "no"},
+])
+def test_sin_mal_id_o_con_el_de_tmdb_no_pregunta_a_anilist(meta, monkeypatch):
+    assert _reserva(meta, monkeypatch) == ({}, [])

@@ -223,6 +223,7 @@ def _job_to_detail(
         resultado_incierto=resultado_incierto(j),
         copia_de_job_id=j.get("copia_de_job_id"),
         descripcion=j.get("descripcion"),
+        trailer=j.get("trailer"),
         duplicados=json.loads(j["duplicados_json"]) if j.get("duplicados_json") else None,
         pendiente_moderacion=moderation_pending,
         nomenclature_snapshot=_extract_json_dict(j, "nomenclature_snapshot_json"),
@@ -388,7 +389,7 @@ def queue_upload(
             source_override=body.source, provider_override=body.provider, tag_override=body.tag,
             title_override=body.title, idiomas_audio=body.idiomas, lote_id=body.lote_id,
             anonimo=body.anonimo, personal_release=body.personal_release, tracker=tracker,
-            descripcion=body.descripcion, confirmar_incierta=body.confirmar_incierta,
+            descripcion=body.descripcion, trailer=body.trailer, confirmar_incierta=body.confirmar_incierta,
         )
 
     job = result.get("job")

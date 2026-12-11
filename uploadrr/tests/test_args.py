@@ -287,3 +287,26 @@ def test_el_id_de_solo_cliente_es_un_entero_y_la_temporada_en_mayusculas(tmp_pat
     assert type(meta["solo_cliente"]) is int and meta["solo_cliente"] == 7
     assert (meta["manual_season"], meta["manual_episode"]) == ("S01", "E02")
     assert "season" not in meta and "episode" not in meta  # lo crudo se retira: solo queda manual_*
+
+
+@pytest.mark.parametrize("valor", [
+    "dQw4w9WgXcQ",
+    "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    "https://youtube.com/watch?feature=share&v=dQw4w9WgXcQ&t=10",
+    "https://youtu.be/dQw4w9WgXcQ?si=abc",
+    "https://m.youtube.com/shorts/dQw4w9WgXcQ",
+    "youtube.com/embed/dQw4w9WgXcQ",
+    " https://www.youtube.com/live/dQw4w9WgXcQ ",
+])
+def test_youtube_lleva_el_id_del_enlace(valor):
+    """eMuwarr manda el id; un enlace pegado tal cual también vale."""
+    assert _meta(["--youtube", valor])["youtube_manual"] == "dQw4w9WgXcQ"
+    assert _meta([])["youtube_manual"] is None
+
+
+@pytest.mark.parametrize("valor", ["", "abc", "https://vimeo.com/123456789", "https://www.youtube.com/watch?v=corto",
+                                   "https://evil.example/watch?v=dQw4w9WgXcQ", "dQw4w9WgXcQX",
+                                   "https://www.youtube.com/watch?v=dQw4w9WgXcQ%58"])
+def test_youtube_que_no_es_de_youtube_no_se_acepta(valor):
+    with pytest.raises(SystemExit):
+        _meta(["-yt", valor])
