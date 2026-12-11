@@ -98,7 +98,7 @@ function MarcasTracker({ id, nombre, form }: { id: string; nombre: string; form:
 
 export function OtrosTrackersCard({ form }: { form: ConfigForm }) {
   const { settings, trackerKeys, setTrackerKeys, clearTrackerKeys, setClearTrackerKeys } = form
-  const [abiertos, setAbiertos] = useState<Record<string, boolean>>({})
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const others = settings?.other_trackers ?? []
   const names = others.map(o => o.nombre)
   const list = names.length > 1 ? t('{list} y {last}', { list: names.slice(0, -1).join(', '), last: names[names.length - 1] }) : names[0] ?? t('otros trackers')
@@ -110,20 +110,20 @@ export function OtrosTrackersCard({ form }: { form: ConfigForm }) {
       />
       <ul className="aj-trackers">
         {others.map(({ id, nombre, configured, masked }) => {
-          const abierto = !!abiertos[id]
+          const isOpen = !!expanded[id]
           return (
-            <li key={id} className={`aj-tracker${abierto ? ' aj-tracker--abierto' : ''}`}>
-              <button type="button" className="aj-tracker__cabecera" aria-expanded={abierto} aria-controls={`aj-tracker-${id}`}
-                onClick={() => setAbiertos(a => ({ ...a, [id]: !a[id] }))}>
+            <li key={id} className={`aj-tracker${isOpen ? ' aj-tracker--open' : ''}`}>
+              <button type="button" className="aj-tracker__cabecera" aria-expanded={isOpen} aria-controls={`aj-tracker-${id}`}
+                onClick={() => setExpanded(a => ({ ...a, [id]: !a[id] }))}>
                 <LogoTracker tracker={id} nombre={nombre} size={18} conNombre />
                 <span className={`aj-estado aj-estado--${configured ? 'ok' : 'falta'} aj-tracker__estado`}>
                   <span className="aj-estado__punto" aria-hidden />
                   {configured ? t('Configurada') : t('Sin configurar')}
                 </span>
-                <span className="aj-tracker__flecha"><IconoDesplegar abierto={abierto} size={12} /></span>
+                <span className="aj-tracker__flecha"><IconoDesplegar abierto={isOpen} size={12} /></span>
               </button>
-              {/* Montado aunque esté plegado: lo escrito se conserva y el buscador lo encuentra. */}
-              <div id={`aj-tracker-${id}`} className="aj-tracker__cuerpo" hidden={!abierto}>
+              {/* Stays mounted when collapsed: what was typed is kept and the settings search finds it. */}
+              <div id={`aj-tracker-${id}`} className="aj-tracker__cuerpo" hidden={!isOpen}>
                 <ClaveTracker id={id} nombre={nombre} configurado={configured} enmascarado={masked}
                   valor={trackerKeys[id] ?? ''} setValor={v => setTrackerKeys(k => ({ ...k, [id]: v }))}
                   quitar={!!clearTrackerKeys[id]} setQuitar={f => setClearTrackerKeys(q => ({ ...q, [id]: f(!!q[id]) }))} />

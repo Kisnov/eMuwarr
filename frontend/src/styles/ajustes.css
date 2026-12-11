@@ -1323,7 +1323,7 @@ fieldset.aj-grupo-eventos {
   }
 }
 
-/* «Otros trackers»: una fila por tracker, plegada; la clave y las marcas se tocan una vez y quedan dentro. */
+/* «Otros trackers»: one collapsed row per tracker; the key and the group marks are set once and live inside. */
 .aj-trackers {
   list-style: none;
   margin: 14px 0 0;
