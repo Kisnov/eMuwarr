@@ -127,7 +127,7 @@ def test_a_key_across_the_cut_is_masked_before_cutting(http_falso, caplog):
     http_falso.responde(respuesta(500, cuerpo="x" * 480 + " " + clave))
     with caplog.at_level(logging.INFO), pytest.raises(IntegrationError):
         request_json("GET", "http://radarr:7878/api", api_key=clave)
-    assert clave[:20] not in caplog.text
+    assert clave[:10] not in caplog.text  # 19 characters of the key fall before the cut
 
 
 def test_qbittorrent_log_hides_the_bare_qui_proxy_key(http_falso, caplog):
