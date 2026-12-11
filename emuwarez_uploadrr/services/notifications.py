@@ -64,6 +64,8 @@ def send_discord(webhook_url: Optional[str], message: str, *, poster_url: Option
     if large_poster:
         body["embeds"] = [{"image": {"url": large_poster}}]
     payload = json.dumps(body).encode("utf-8")
+    # The webhook's token, masked in the log even when an answer repeats it without its URL.
+    webhook_token = url.split("?", 1)[0].rstrip("/").rsplit("/", 1)[-1]
     try:
         resp = http_cliente.pedir("POST", url, cabeceras=_CABECERAS_JSON, contenido=payload, timeout=_TIMEOUT)
         if resp.status_code in (200, 204):
@@ -72,10 +74,10 @@ def send_discord(webhook_url: Optional[str], message: str, *, poster_url: Option
     except http_cliente.ErrorHTTP as exc:
         if exc.status in (401, 403, 404):
             return _fail("discord", "invalid_key", t("Webhook de Discord inválido o eliminado"))
-        logger.warning("Discord: HTTP %s: %s", exc.status, one_line(tapar_claves(exc.texto(300))))
+        logger.warning("Discord: HTTP %s: %s", exc.status, one_line(tapar_claves(exc.texto(), webhook_token))[:300])
         return _fail("discord", "connection_error", http_error_message(exc.status, "Discord"))
     except http_cliente.ErrorConexion as exc:
-        logger.warning("Discord: sin respuesta: %s", one_line(tapar_claves(exc.motivo)))
+        logger.warning("Discord: sin respuesta: %s", one_line(tapar_claves(exc.motivo, webhook_token)))
         return _fail("discord", "timeout" if exc.tiempo_agotado else "connection_error",
                      connection_failure_message("Discord", exc, public=True))
     except Exception as exc:
@@ -110,7 +112,7 @@ def send_telegram(bot_token: Optional[str], chat_id: Optional[str], message: str
             return _fail("telegram", "invalid_key", t("Bot token de Telegram inválido"))
         if exc.status == 400:
             return _fail("telegram", "invalid_chat_id", t("Chat ID de Telegram inválido o el bot no tiene acceso"))
-        logger.warning("Telegram: HTTP %s: %s", exc.status, one_line(tapar_claves(exc.texto(300), token)))
+        logger.warning("Telegram: HTTP %s: %s", exc.status, one_line(tapar_claves(exc.texto(), token))[:300])
         return _fail("telegram", "connection_error", http_error_message(exc.status, "Telegram"))
     except http_cliente.ErrorConexion as exc:
         logger.warning("Telegram: sin respuesta: %s", one_line(tapar_claves(exc.motivo, token)))

@@ -120,3 +120,27 @@ def test_radarr_connection_test_shows_the_sentence_alone(http_falso):
     http_falso.responde(falla_conexion())
     r = radarr_test_connection({"url": "http://radarr:7878", "api_key": "KEY"})
     assert r == {"ok": False, "error": "radarr:7878 rechaza la conexión: ¿está encendido y en ese puerto?"}
+
+
+def test_a_key_across_the_cut_is_masked_before_cutting(http_falso, caplog):
+    clave = "a1b2c3d4" * 4
+    http_falso.responde(respuesta(500, cuerpo="x" * 480 + " " + clave))
+    with caplog.at_level(logging.INFO), pytest.raises(IntegrationError):
+        request_json("GET", "http://radarr:7878/api", api_key=clave)
+    assert clave[:20] not in caplog.text
+
+
+def test_qbittorrent_log_hides_the_bare_qui_proxy_key(http_falso, caplog):
+    from emuwarez_uploadrr.integrations import qbittorrent as qb
+    http_falso.responde(respuesta(502, cuerpo="upstream failed for /proxy/CLAVEQUI777/api/v2/auth/login"))
+    with caplog.at_level(logging.INFO):
+        r = qb.qbit_test_connection("http://qui.lan:7476/proxy/CLAVEQUI777", "7476", "admin", "x")
+    assert r["ok"] is False and "upstream failed" in caplog.text and "CLAVEQUI777" not in caplog.text
+
+
+def test_discord_log_hides_a_bare_webhook_token(http_falso, caplog):
+    from emuwarez_uploadrr.services.notifications import send_discord
+    http_falso.responde(respuesta(500, cuerpo="bad token TOKENDISCORD123"))
+    with caplog.at_level(logging.INFO):
+        send_discord("https://discord.com/api/webhooks/123/TOKENDISCORD123", "hola")
+    assert "bad token" in caplog.text and "TOKENDISCORD123" not in caplog.text

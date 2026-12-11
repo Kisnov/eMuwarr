@@ -84,6 +84,9 @@ def _iniciar_sesion(base: str, sesion: Any, username: str, password: str, timeou
         "Referer": base,  # required by qBittorrent's CSRF guard
         "Content-Type": "application/x-www-form-urlencoded",
     }
+    # What the log never shows: the password, and qui's proxy URL, its host and the key in its `/proxy/<key>` path.
+    proxy_key = re.search(r"/proxy/([^/?#]+)", base)
+    secretos = (password, base, urllib.parse.urlsplit(base).hostname, proxy_key.group(1) if proxy_key else None)
     try:
         resp = http_cliente.pedir("POST", login_url, cabeceras=cabeceras, contenido=data, timeout=timeout,
                                   en_sesion=sesion)
@@ -95,13 +98,10 @@ def _iniciar_sesion(base: str, sesion: Any, username: str, password: str, timeou
             return {"ok": False, "error": t(BAD_LOGIN_ERROR), "credenciales": True}
         if exc.status == 403:
             return {"ok": False, "error": t("qBittorrent rechazó la petición (403). ¿WebUI/host bien?")}
-        logger.warning("qBittorrent: HTTP %s: %s", exc.status,
-                       one_line(tapar_claves(exc.texto(300), password, base, urllib.parse.urlsplit(base).hostname)))
+        logger.warning("qBittorrent: HTTP %s: %s", exc.status, one_line(tapar_claves(exc.texto(), *secretos))[:300])
         return {"ok": False, "error": http_error_message(exc.status, "qBittorrent")}
     except http_cliente.ErrorConexion as exc:  # timeouts, DNS, connection refused…
-        # The URL may carry qui's proxy key in its path: neither it nor the host goes to the log.
-        logger.warning("qBittorrent: sin respuesta: %s",
-                       one_line(texto_de_error(exc, password, base, urllib.parse.urlsplit(base).hostname)))
+        logger.warning("qBittorrent: sin respuesta: %s", one_line(texto_de_error(exc, *secretos)))
         return {"ok": False, "error": connection_failure_message("qBittorrent", exc, public=False)}
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "error": t("No se pudo conectar con qBittorrent: {motivo}",

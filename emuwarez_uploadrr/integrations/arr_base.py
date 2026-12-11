@@ -99,7 +99,7 @@ def arr_request(
         raw = exc.texto()
         # The UI gets a short sentence; the detail (URL without keys and the body) goes to the log.
         logger.log(logging.WARNING if exc.status >= 500 else logging.INFO, "%s %s: HTTP %s: %s",
-                   method, url_segura, exc.status, one_line(tapar_claves(raw[:300], api_key)))
+                   method, url_segura, exc.status, one_line(tapar_claves(raw, api_key))[:300])
         if exc.status in (401, 403):
             raise ArrAuthError(
                 t("{sitio} rechaza la API key (HTTP {status}). Revísala en Configuración.",

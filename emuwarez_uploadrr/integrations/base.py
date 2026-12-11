@@ -230,7 +230,7 @@ def request_json(
         # El cuerpo de error puede repetir la URL pedida, clave incluida.
         # A 4xx is often expected (a 404 lookup, a 429 the limiter waits out): INFO, not WARNING.
         logger.log(logging.WARNING if exc.status >= 500 else logging.INFO, "%s %s: HTTP %s: %s",
-                   method, safe_url, exc.status, _tapar(exc.texto(500)))
+                   method, safe_url, exc.status, _tapar(exc.texto())[:500])
         raise IntegrationError(http_error_message(exc.status, sitio),
                                status=exc.status,
                                retry_after=exc.headers.get("retry-after"), tipo_respuesta=exc.tipo_respuesta) from None

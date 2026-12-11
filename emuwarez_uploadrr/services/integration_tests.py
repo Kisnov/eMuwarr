@@ -154,7 +154,7 @@ def test_tmdb_connection(
     except http_cliente.ErrorHTTP as exc:
         if exc.status in (401, 403):
             return _fail("tmdb", "invalid_key", i18n.t("API key de TMDb inválida o no autorizada"))
-        logger.warning("Prueba de TMDb: HTTP %s: %s", exc.status, one_line(tapar_claves(exc.texto(300), _key)))
+        logger.warning("Prueba de TMDb: HTTP %s: %s", exc.status, one_line(tapar_claves(exc.texto(), _key))[:300])
         return _fail("tmdb", "connection_error", http_error_message(exc.status, "TMDb"))
     except http_cliente.ErrorConexion as exc:
         logger.warning("Prueba de TMDb: sin respuesta: %s", one_line(tapar_claves(exc.motivo, _key)))
@@ -221,7 +221,7 @@ def test_emuwarez_connection(
             return _fail(servicio, "invalid_key", mensaje)
         if mensaje:
             return _fail(servicio, "rejected", mensaje)
-        logger.warning("Prueba de %s: HTTP %s: %s", nombre, exc.status, one_line(tapar_claves(exc.texto(300), _key)))
+        logger.warning("Prueba de %s: HTTP %s: %s", nombre, exc.status, one_line(tapar_claves(exc.texto(), _key))[:300])
         return _fail(servicio, "connection_error", http_error_message(exc.status, nombre))
     except http_cliente.ErrorConexion as exc:
         logger.warning("Prueba de %s (%s): sin respuesta: %s", nombre, url_sin_claves(_base),
