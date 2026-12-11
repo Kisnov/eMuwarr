@@ -20,7 +20,7 @@ import type { Asistente, PestanaArchivo } from './useAsistente'
 export function PasoArchivo({ a }: { a: Asistente }) {
   const idCampo = useId()
   const {
-    seleccion, targetId, episodeQueue, episodes, batchItemTitle, needsSelection, existingJob, existingJobBlocking,
+    seleccion, targetId, episodeQueue, episodes, batchItemTitle, needsSelection, existingJob, existingJobBlocking, existingJobActive, precargaCompleta,
     episodePrepping, episodePrepIndex, loading, error, reintentarNomenclatura,
     fields, setField, titleOptions, titleWarning, sources, providers, opcionesTag, detectingProvider,
     sourceRequiresProvider, sourceWarning, avisoSource, audioWarning, preview,
@@ -138,7 +138,9 @@ export function PasoArchivo({ a }: { a: Asistente }) {
         {needsSelection
           ? <button className="btn btn-secondary" type="button" onClick={() => setStep(0)}>{t('Volver a la selección')}</button>
           : <span />}
-        <button className="btn btn-primary" type="button" onClick={goToUpload} disabled={!listo || preparing || recalculandoIdioma || !preview || existingJobBlocking}>
+        {/* In a batch the episode in view doesn't hold up the rest: the Resumen skips the ones that can't go, with why. */}
+        <button className="btn btn-primary" type="button" onClick={goToUpload}
+          disabled={preparing || recalculandoIdioma || (enTanda ? episodePrepping || loading || !precargaCompleta : !listo || !preview || existingJobBlocking)}>
           {preparing ? t('Preparando…') : t('Continuar')}
         </button>
       </>}
@@ -154,7 +156,7 @@ export function PasoArchivo({ a }: { a: Asistente }) {
         </aside>
       )}
       <div className="asist-tanda-detalle">
-      <AvisoSubidaExistente job={existingJob} bloquea={existingJobBlocking} />
+      <AvisoSubidaExistente job={existingJob} bloquea={existingJobBlocking} enCurso={existingJobActive} />
       {episodePrepping && (
         <div className="asist-espera">
           <span className="spinner asist-spinner-28" />

@@ -44,6 +44,7 @@ export const batch: Record<string, string> = {
   '{n} se saltarán': '{n} will be skipped',
   '{n} por comprobar': '{n} left to check',
   'Una subida por elemento y tracker, una detrás de otra, con el mismo fichero y el mismo nombre. Las comprobaciones de cada uno son las del primero que lo admite.': 'One upload per item and tracker, one after another, with the same file and the same name. Each item’s checks are those of the first tracker that accepts it.',
+  'Una subida por elemento y tracker, una detrás de otra, con el mismo fichero. En {list} el nombre lo pone Uploadrr con las normas de ese tracker. Las comprobaciones de cada uno son las del primero que lo admite.': 'One upload per item and tracker, one after another, with the same file. On {list} Uploadrr names it by that tracker’s rules. Each item’s checks are those of the first tracker that accepts it.',
   'Sin tocarlas, cada subida lleva lo que tenga marcado su grupo en Configuración para su tracker; una sin Tag, ninguna.': 'If you leave them alone, each upload uses whatever its group has set in Settings for its tracker; one without a Tag, none.',
   'Lo que cambies aquí vale para todo el lote; lo que no toques sigue al grupo de cada subida.': 'What you change here applies to the whole batch; what you leave alone follows each upload’s group.',
   'Comprobación': 'Check',

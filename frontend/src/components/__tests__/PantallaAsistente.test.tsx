@@ -352,11 +352,26 @@ describe('película', () => {
     await pulsar(boton('Continuar'))
     await esperar(() => texto().includes('✓ Todo listo para subir'))
     await esperar(() => texto().includes('N.O.B.S: ✗ N.O.B.S no lo admite'))
-    expect(subidas.fetchReglasTracker).toHaveBeenCalledWith(10, 'nobs', undefined)
+    expect(subidas.fetchReglasTracker).toHaveBeenCalledWith(10, 'nobs', undefined, undefined)
     const casilla = [...document.querySelectorAll<HTMLLabelElement>('.asist-marcas label')]
       .find(l => l.textContent?.includes('N.O.B.S'))!.querySelector('input')!
     await pulsar(casilla)
     expect(boton('Subir a eMuwarez y N.O.B.S')!.disabled).toBe(true)
+  })
+
+  it('el Resumen dice qué tracker le pone su propio nombre al torrent', async () => {
+    m(subidas.fetchTrackersParaSubir).mockResolvedValue(
+      [{ id: 'emu', nombre: 'eMuwarez' }, { id: 'dark', nombre: 'DARK', nombre_propio: true }])
+    m(subidas.fetchReglasTracker).mockResolvedValue({ tracker: 'dark', permitido: true, motivo: 'Audio en inglés.', variante: null })
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('✓ Todo listo para subir'))
+    expect(texto()).toContain('con el mismo fichero y el mismo nombre.')
+    const casilla = [...document.querySelectorAll<HTMLLabelElement>('.asist-marcas label')]
+      .find(l => l.textContent?.includes('DARK'))!.querySelector('input')!
+    await pulsar(casilla)
+    expect(texto()).toContain('En DARK el nombre lo pone Uploadrr con las normas de ese tracker: no es el de arriba.')
   })
 
   it('sin eMuwarez, las comprobaciones se rehacen con las normas del tracker elegido', async () => {
@@ -707,6 +722,16 @@ describe('película', () => {
     await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
     expect(boton('Continuar')!.disabled).toBe(true)
   })
+
+  it('Continuar espera a saber si hay una subida en curso', async () => {
+    let responder: (j: UploadJob | null) => void = () => {}
+    m(subidas.getExistingJobForItem).mockReturnValue(new Promise(r => { responder = r }))
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    expect(boton('Continuar')!.disabled).toBe(true)
+    await act(async () => { responder(null) })
+    await esperar(() => !boton('Continuar')!.disabled)
+  })
 })
 
 describe('cerrar', () => {
@@ -772,7 +797,7 @@ describe('pack de temporada', () => {
     await pulsar(tarjeta('Temporada entera'))
     await pulsar(boton('Continuar'))
     await esperar(() => texto().includes('Serie S01 WEB-DL DD 5.1 [GRP]'))
-    expect(temporada.previewSeasonPack).toHaveBeenCalledWith(20, undefined, undefined)
+    expect(temporada.previewSeasonPack).toHaveBeenCalledWith(20, undefined, undefined, undefined, undefined)
     expect(texto()).toContain('✓ 2 capítulo(s) listos, coherentes entre sí')
 
     await elegir(campo('Pista de audio 1'), 'spa')
@@ -867,7 +892,7 @@ describe('pack de temporada', () => {
     await esperar(() => texto().includes('El capítulo 1 no tiene castellano.'))
     await elegir(campo('Pista de audio 1'), 'spa')
     await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
-    expect(temporada.previewSeasonPack).toHaveBeenLastCalledWith(20, undefined, { 1: 'spa' })
+    expect(temporada.previewSeasonPack).toHaveBeenLastCalledWith(20, undefined, { 1: 'spa' }, undefined, undefined)
     await esperar(() => !boton('Continuar')!.disabled)
   })
 
@@ -880,7 +905,58 @@ describe('pack de temporada', () => {
     await esperar(() => texto().includes('Proveedores distintos.'))
     await elegir(campo('Proveedor'), 'NF')
     await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
-    expect(temporada.previewSeasonPack).toHaveBeenLastCalledWith(20, 'NF', undefined)
+    expect(temporada.previewSeasonPack).toHaveBeenLastCalledWith(20, 'NF', undefined, undefined, undefined)
+  })
+
+  it('un plan bloqueado por el grupo se vuelve a pedir con el Tag elegido, que también va a las comprobaciones', async () => {
+    m(temporada.previewSeasonPack)
+      .mockResolvedValueOnce(plan({ status: 'blocked', errors: ['Capítulos 1-2: grupo no admitido.'], fix: 'tag', pistas_sin_idioma: [] }))
+      .mockResolvedValueOnce(plan({ release_tag: 'OTRO', pistas_sin_idioma: [] }))
+    await abrir(TEMPORADA, { preselect: { season: 1 } })
+    await pulsar(await esperar(() => boton('Continuar')))
+    await esperar(() => texto().includes('grupo no admitido'))
+    await elegir(campo('Tag'), 'OTRO')
+    await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
+    expect(temporada.previewSeasonPack).toHaveBeenLastCalledWith(20, undefined, undefined, undefined, 'OTRO')
+    // The detected one is still offered back.
+    expect(texto()).toContain('Detectado: GRP')
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('✓ Todo listo para subir'))
+    expect(subidas.runUploadChecks).toHaveBeenCalledWith(20, undefined, undefined, { tag: 'OTRO' })
+    await pulsar(boton('Subir a eMuwarez'))
+    await esperar(() => onClose.mock.calls.length > 0)
+    // A pack has no proposal of its own: nothing is saved for the season row.
+    expect(nom.saveNomenclatureFields).not.toHaveBeenCalled()
+    expect(m(subidas.queueUpload).mock.calls[0][4]).toMatchObject({ tag: 'OTRO' })
+  })
+
+  it('«Reintentar» tras un fallo conserva el Tag elegido', async () => {
+    m(temporada.previewSeasonPack)
+      .mockResolvedValueOnce(plan({ status: 'blocked', errors: ['Capítulos 1-2: grupo no admitido.'], fix: 'tag', pistas_sin_idioma: [] }))
+      .mockRejectedValueOnce(new Error('Sin conexión'))
+      .mockResolvedValueOnce(plan({ release_tag: 'OTRO', pistas_sin_idioma: [] }))
+    await abrir(TEMPORADA, { preselect: { season: 1 } })
+    await pulsar(await esperar(() => boton('Continuar')))
+    await esperar(() => texto().includes('grupo no admitido'))
+    await elegir(campo('Tag'), 'OTRO')
+    await pulsar(await esperar(() => texto().includes('Sin conexión') && boton('↻ Reintentar')))
+    await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
+    expect(temporada.previewSeasonPack).toHaveBeenLastCalledWith(20, undefined, undefined, undefined, 'OTRO')
+  })
+
+  it('el Tag detectado elegido a mano también se manda: otro capítulo puede ser el del grupo vetado', async () => {
+    m(temporada.previewSeasonPack)
+      .mockResolvedValueOnce(plan({ status: 'blocked', errors: ['Capítulo 2: grupo no admitido.'], fix: 'tag', pistas_sin_idioma: [] }))
+      .mockResolvedValueOnce(plan({ status: 'blocked', errors: ['Capítulo 2: grupo no admitido.'], fix: 'tag', pistas_sin_idioma: [] }))
+      .mockResolvedValueOnce(plan({ pistas_sin_idioma: [] }))
+    await abrir(TEMPORADA, { preselect: { season: 1 } })
+    await pulsar(await esperar(() => boton('Continuar')))
+    await esperar(() => texto().includes('grupo no admitido'))
+    await elegir(campo('Tag'), 'OTRO')
+    await esperar(() => m(temporada.previewSeasonPack).mock.calls.length === 2 && !!campo('Tag'))
+    await elegir(campo('Tag'), 'GRP')
+    await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
+    expect(temporada.previewSeasonPack).toHaveBeenLastCalledWith(20, undefined, undefined, undefined, 'GRP')
   })
 
   it('sin tipo conocido, el Source elegido en el Resumen va a las comprobaciones y a la cola', async () => {
@@ -928,7 +1004,7 @@ describe('varios capítulos de una temporada', () => {
     await pulsar(boton('Continuar'))
     await esperar(() => texto().includes('✓ Todo listo: 2 capítulos'))
     expect(m(subidas.runUploadChecks).mock.calls).toEqual([
-      [21, 'environment'], [21, 'content', undefined], [22, 'content', undefined],
+      [21, 'environment'], [21, 'content', undefined, { tag: 'G21' }], [22, 'content', undefined, { tag: 'G22' }],
     ])
 
     await pulsar(boton('Subir todos'))
@@ -944,6 +1020,38 @@ describe('varios capítulos de una temporada', () => {
     await pulsar(boton('Ir a Subidas'))
     expect(onNavigate).toHaveBeenCalledWith('uploads')
     expect(onClose).toHaveBeenCalled()
+  })
+})
+
+describe('una tanda no se para en el paso 1 por el elemento que se ve', () => {
+  it('un capítulo con una subida en curso no la para, ni se le guarda la nomenclatura', async () => {
+    m(biblioteca.getLibrary).mockResolvedValue({ items: [E1, E2], total: 2 } as never)
+    m(nom.getNomenclatureFields).mockImplementation(async id => respuestaCampos({ title: 'Serie', tag: `G${id}` }) as never)
+    m(subidas.getExistingJobForItem).mockImplementation(async id => (id === 21 ? { id: 5, status: 'running' } : null) as never)
+    await abrir(TEMPORADA)
+    await pulsar(await esperar(() => tarjeta('Selección de capítulos')))
+    await pulsar(boton('E01'))
+    await pulsar(boton('E02'))
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('Serie WEB-DL AMZN [G21]'))
+    await esperar(() => texto().includes('la tanda lo saltará'))
+    expect(boton('Continuar')!.disabled).toBe(false)
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('Comprobaciones de'))
+    // That upload still has to apply its own nomenclature: «Subir todos» sends the fields, and the server skips it.
+    expect(nom.saveNomenclatureFields).not.toHaveBeenCalled()
+  })
+
+  it('una temporada con el plan bloqueado no la para', async () => {
+    m(biblioteca.getLibrary).mockResolvedValue({ items: [T1, T2], total: 2 } as never)
+    m(temporada.previewSeasonPack).mockImplementation(async id =>
+      (id === 31 ? plan({ status: 'blocked', errors: ['Proveedores distintos.'] }) : plan()) as never)
+    await abrir(SERIE)
+    await pulsar(await esperar(() => boton('Temporada 1')))
+    await pulsar(boton('Temporada 2'))
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('Proveedores distintos.'))
+    expect(boton('Continuar')!.disabled).toBe(false)
   })
 })
 
@@ -990,7 +1098,7 @@ describe('varias temporadas de una serie', () => {
     await pulsar(boton('Temporada 2'))
     await pulsar(boton('Continuar'))
     await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
-    expect(temporada.previewSeasonPack).toHaveBeenCalledWith(31, undefined, undefined)
+    expect(temporada.previewSeasonPack).toHaveBeenCalledWith(31, undefined, undefined, undefined, undefined)
 
     await pulsar(filaDeLaTanda('Temporada 2'))
     await esperar(() => m(temporada.previewSeasonPack).mock.calls.some(c => c[0] === 32))
@@ -1018,7 +1126,7 @@ describe('varias temporadas de una serie', () => {
     await pulsar(boton('Temporada 1'))
     await pulsar(boton('Continuar'))
     await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
-    expect(temporada.previewSeasonPack).toHaveBeenCalledWith(31, undefined, undefined)
+    expect(temporada.previewSeasonPack).toHaveBeenCalledWith(31, undefined, undefined, undefined, undefined)
     await pulsar(boton('Continuar'))
     await esperar(() => texto().includes('✓ Todo listo para subir'))
     const peticion = () => [...document.querySelectorAll('.asist-datos dt')].find(d => d.textContent === 'Petición')
@@ -1225,6 +1333,8 @@ describe('fallos de red y respuestas tardías', () => {
       m(nom.getEmuSources).mockRejectedValueOnce(new Error('Sin conexión'))
       await elegirDosCapitulos()
       await esperar(() => texto().includes('Sin conexión') && boton('↻ Reintentar'))
+      // Nothing was generated: the batch can't go on until it is.
+      expect(boton('Continuar')!.disabled).toBe(true)
       await pulsar(boton('↻ Reintentar'))
       await esperar(() => texto().includes('Serie WEB-DL AMZN [G21]'))
       expect(nom.getNomenclatureFields).toHaveBeenCalledWith(22)
@@ -1253,7 +1363,8 @@ describe('fallos de red y respuestas tardías', () => {
       await elegirDosCapitulos()
       await esperar(() => texto().includes('Serie WEB-DL AMZN [G21]'))
       await pulsar(boton('Continuar'))
-      await esperar(() => texto().includes('✓ Todo listo: 2 capítulos'))
+      // Its checks pass, but without a name it won't go up: the verdict says so.
+      await esperar(() => texto().includes('✗ 1 de 2 no se puede subir'))
       await pulsar(boton('Subir todos'))
       await esperar(() => texto().includes('1 de 2 capítulo(s) encolado(s)'))
       expect(texto()).toContain('Sin audio detectado')
@@ -1302,7 +1413,7 @@ describe('fallos de red y respuestas tardías', () => {
       await pulsar(await esperar(() => boton('↻ Volver a comprobar')))
       await esperar(() => texto().includes('✓ Todo listo: 2 capítulos'))
       expect(m(subidas.runUploadChecks).mock.calls).toEqual([
-        [21, 'environment'], [21, 'content', undefined], [22, 'content', undefined], [21, 'environment'],
+        [21, 'environment'], [21, 'content', undefined, { tag: 'G21' }], [22, 'content', undefined, { tag: 'G22' }], [21, 'environment'],
       ])
     })
 
@@ -1349,7 +1460,7 @@ describe('fallos de red y respuestas tardías', () => {
       await pulsar(await esperar(() => boton('↻ Volver a comprobar')))
       await esperar(() => texto().includes('✓ Todo listo: 2 capítulos'))
       expect(m(subidas.runUploadChecks).mock.calls).toEqual([
-        [21, 'environment'], [21, 'content', undefined], [22, 'content', undefined], [22, 'content', undefined],
+        [21, 'environment'], [21, 'content', undefined, { tag: 'G21' }], [22, 'content', undefined, { tag: 'G22' }], [22, 'content', undefined, { tag: 'G22' }],
       ])
     })
   })
@@ -2228,7 +2339,7 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
         : respuestaCampos({ title: 'Serie', tag: `G${id}` })) as never)
       await alResumen()
       await pulsar(boton('Continuar'))
-      await esperar(() => texto().includes('✓ Todo listo: 2 capítulos'))
+      await esperar(() => texto().includes('✗ 1 de 2 no se puede subir'))
       await esperar(() => lista().length === 2 && lista().every(l => !l.includes('Calculando')))
       expect(lista()).toEqual([
         'Serie (2021) - S01E01 | Serie WEB-DL AMZN [G21]',
@@ -2298,13 +2409,25 @@ describe('varios trackers con clave: el paso «Contenido» mira las normas de ca
     expect([...document.querySelectorAll<HTMLButtonElement>('.asist-opcion-capitulo')].every(b => !b.disabled)).toBe(true)
   })
 
+  it('una temporada no deja continuar hasta saber qué admite cada tracker', async () => {
+    const respuesta = diferida<Awaited<ReturnType<typeof subidas.fetchElegibilidad>>>()
+    m(subidas.fetchElegibilidad).mockReturnValue(respuesta.promesa)
+    m(biblioteca.getLibrary).mockResolvedValue({ items: [E1, E2], total: 2 } as never)
+    await abrir(TEMPORADA)
+    await pulsar(await esperar(() => tarjeta('Temporada entera')))
+    // Its Resumen would start with eMuwarez ticked whatever the answer says.
+    expect(boton('Continuar')!.disabled).toBe(true)
+    await act(async () => { respuesta.resolver({ trackers: reglas({ emu: true }), capitulos: [] }) })
+    await esperar(() => !boton('Continuar')!.disabled)
+  })
+
   it('el pack se prepara con las normas de Milnueve y el Resumen lo marca solo a él, sin eMuwarez', async () => {
     await abrir(TEMPORADA_CAT)
     await esperar(() => texto().includes('Milnueve ✓ (Anime en Catalan)'))
     await pulsar(tarjeta('Temporada entera'))
     await pulsar(boton('Continuar'))
     await esperar(() => texto().includes('Serie S01 WEB-DL DD 5.1 [GRP]'))
-    expect(temporada.previewSeasonPack).toHaveBeenCalledWith(20, undefined, undefined, 'mnv')
+    expect(temporada.previewSeasonPack).toHaveBeenCalledWith(20, undefined, undefined, 'mnv', undefined)
 
     await pulsar(boton('Continuar'))
     await esperar(() => texto().includes('✓ Todo listo para subir'))
@@ -2316,6 +2439,8 @@ describe('varios trackers con clave: el paso «Contenido» mira las normas de ca
     expect(texto()).toContain('eMuwarez: ✗ no lo admite. eMuwarez no lo admite.')
     expect(texto()).toContain('Milnueve: ✓ Audio en catalán, sin castellano.')
     expect(m(subidas.runUploadChecks).mock.calls.some(c => c[0] === 20 && c[4] === 'mnv')).toBe(true)
+    // A pack doesn't save its Tag before uploading: the rules of each tracker get it along.
+    expect(subidas.fetchReglasTracker).toHaveBeenCalledWith(20, 'mnv', undefined, 'GRP')
 
     await pulsar(boton('Subir a Milnueve'))
     await esperar(() => onClose.mock.calls.length > 0)
@@ -2694,7 +2819,7 @@ describe('cada comprobación fallida lleva a donde se arregla', () => {
       m(temporada.previewSeasonPack).mockClear()
       await pulsar(document.querySelector<HTMLButtonElement>('[aria-label^="Ir a Proveedor de "]')!)
       await esperar(() => document.activeElement?.id.endsWith('-proveedor'))
-      expect(temporada.previewSeasonPack).toHaveBeenCalledWith(32, undefined, undefined)
+      expect(temporada.previewSeasonPack).toHaveBeenCalledWith(32, undefined, undefined, undefined, undefined)
       expect(filaDeLaTanda('Temporada 2')!.getAttribute('aria-current')).toBeTruthy()
     })
   })

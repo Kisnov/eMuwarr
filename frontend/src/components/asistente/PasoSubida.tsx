@@ -2,17 +2,18 @@
 // el botón que encola la subida.
 import { t, tj } from '../../i18n'
 import { motivoDelBloqueo } from '../../utils/comprobaciones'
+import { listDisplayTitle } from '../../utils/libraryItem'
 import { ConfirmarIncierta } from '../ConfirmarIncierta'
 import { useTooltip } from '../Tooltip'
 import { arregloDe, type Arreglo } from './arreglos'
-import { CHECK_STEP_ORDER, CHECK_STEP_ORDER_SEASON, CHECK_STEP_PENDING_LABEL } from './constantes'
+import { checkInProgressText } from './constantes'
 import { BotonArreglo, CheckRow, MarcoPaso, ResultadoAnterior, VeredictoPie } from './piezas'
 import { ResumenSubida } from './ResumenSubida'
 import type { Asistente } from './useAsistente'
 
 export function PasoSubida({ a, irA }: { a: Asistente; irA: (arreglo: Arreglo) => void }) {
   const {
-    item, needsSelection, targetIsSeason, checks, checksLoading, checksError, liveChecks, checksAnteriores, runChecks,
+    item, seasons, episodes, targetId, needsSelection, targetIsSeason, checks, checksLoading, checksError, liveChecks, checksAnteriores, runChecks,
     uploadMsg, uploading, canUpload, recalculandoIdioma, setStep, doUpload, destinoSubida, incierta, setIncierta,
   } = a
   // Volviendo a comprobar, lo de la pasada anterior sigue a la vista, atenuado, hasta que llega lo nuevo.
@@ -30,6 +31,9 @@ export function PasoSubida({ a, irA }: { a: Asistente; irA: (arreglo: Arreglo) =
       : { texto: `✗ ${motivoDelBloqueo(vistas.checks)}`, clase: 'asist-error' }
     : { texto: '', clase: '' }
   const contexto = { pack: targetIsSeason, tanda: false, capitulos: false, seleccion: needsSelection }
+  // What goes up: the season or episode chosen in step 0, not the series or season the wizard was opened on.
+  const fila = [...seasons, ...episodes].find(x => x.id === targetId)
+  const tituloSubida = fila ? listDisplayTitle(fila) : item.title
   const uploadBtnTip = useTooltip(canUpload ? null
     : !checksLoading && checks && !checks.ready ? motivoDelBloqueo(checks.checks)
     : t('Alguna comprobación ha fallado o aún está en curso'))
@@ -59,14 +63,10 @@ export function PasoSubida({ a, irA }: { a: Asistente; irA: (arreglo: Arreglo) =
           {checksLoading && <span className="spinner asist-spinner-14" />}
         </div>
         {checksLoading && (
-          // Progressive reveal: one line naming whichever check is
-          // currently running ("Comprobando si es accesible…"),
-          // replacing itself as each one finishes and the next starts —
-          // instead of a silent wait (the full run is real network
-          // calls, ~30s). liveChecks only holds COMPLETED checks, so
-          // its length is the index of the one in flight right now.
+          // Progressive reveal: one line naming what is being checked (the content, then each environment check),
+          // instead of a silent wait (the full run is real network calls, ~30s).
           <div className="asist-t12 text-muted">
-            {CHECK_STEP_PENDING_LABEL[(targetIsSeason ? CHECK_STEP_ORDER_SEASON : CHECK_STEP_ORDER)[liveChecks.length]] ?? t('Finalizando comprobaciones…')}
+            {checkInProgressText(liveChecks, targetIsSeason)}
           </div>
         )}
         <ResultadoAnterior anterior={!!previo}>
@@ -84,7 +84,7 @@ export function PasoSubida({ a, irA }: { a: Asistente; irA: (arreglo: Arreglo) =
       {checks?.ready && (
         <p className="asist-mt-12 asist-t13">
           {tj('¿Seguro que quieres subir {title} a {tracker}? Se iniciará la subida real.', {
-            title: <strong>{t('«{title}»', { title: item.title })}</strong>, tracker: destinoSubida || 'eMuwarez',
+            title: <strong>{t('«{title}»', { title: tituloSubida })}</strong>, tracker: destinoSubida || 'eMuwarez',
           })}
         </p>
       )}

@@ -1,6 +1,6 @@
 export const wizard: Record<string, string> = {
   'Capítulo': 'Episode',
-  'Comprobando si se puede renombrar…': 'Checking whether it can be renamed…',
+  'Comprobando el contenido…': 'Checking the content…',
   'Comprobando el pack de temporada…': 'Checking the season pack…',
   'Comprobando el directorio de salida…': 'Checking the output directory…',
   'Comprobando la conexión con qBittorrent…': 'Checking the connection to qBittorrent…',
@@ -96,6 +96,7 @@ export const wizard: Record<string, string> = {
   'El source no coincide entre el nombre del archivo, Radarr/Sonarr y MediaInfo{who}. Clic para comparar.': 'The source differs between the file name, Radarr/Sonarr and MediaInfo{who}. Click to compare.',
   'Comparar el source: nombre del archivo, Radarr/Sonarr y MediaInfo': 'Compare the source: file name, Radarr/Sonarr and MediaInfo',
   'Ya hay una subida en curso para este contenido ({status}). Espera a que termine o cancélala antes de continuar.': 'There is already an upload in progress for this content ({status}). Wait for it to finish or cancel it before continuing.',
+  'Ya hay una subida en curso de este elemento ({status}): la tanda lo saltará.': 'An upload of this item is already in progress ({status}): the batch will skip it.',
   'Ya existe este contenido ({status}) en Subidas. Si continúas, esta nueva subida se encadenará a su historial.': 'This content already exists ({status}) in Uploads. If you continue, this new upload will be chained to its history.',
   'Sin Tag': 'No Tag',
   'Vídeo': 'Video',

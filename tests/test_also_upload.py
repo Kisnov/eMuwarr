@@ -609,9 +609,9 @@ def test_api_offers_trackers_in_detail_and_list(client, auth_headers, db_conn, t
     assert client.get(f"/api/uploads/{emu}", headers=auth_headers).json()["subir_tambien_a"] == []
     _clave(db_conn, "mnv")
     assert client.get(f"/api/uploads/{emu}", headers=auth_headers).json()["subir_tambien_a"] == [
-        {"id": "mnv", "nombre": "Milnueve"}]
+        {"id": "mnv", "nombre": "Milnueve", "nombre_propio": False}]
     datos = client.get("/api/uploads/subir-tambien", headers=auth_headers).json()
-    assert datos["trackers"] == [{"id": "mnv", "nombre": "Milnueve"}]  # eMuwarez, sin su clave, no
+    assert datos["trackers"] == [{"id": "mnv", "nombre": "Milnueve", "nombre_propio": False}]  # eMuwarez, sin su clave, no
     assert [(s["job_id"], s["nombre"], s["origen"]["id"]) for s in datos["subidas"]] == [(emu, "Peli.mkv", "emu")]
     assert (datos["subidas"][0]["item_type"], datos["subidas"][0]["serie_id"], datos["subidas"][0]["notas"]) == (
         "movie", None, [])

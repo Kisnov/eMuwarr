@@ -310,6 +310,7 @@ def test_los_arreglos_de_las_comprobaciones_siguen_al_backend():
         "tracks_mode_none": "services/upload_checks.py",
         "provider": "services/season_pack.py",
         "incomplete": "services/season_pack.py",
+        "tag": "services/season_pack.py",
         "api_key": "services/upload_checks.py",
     }
     for codigo, fichero in codigos.items():
@@ -319,3 +320,22 @@ def test_los_arreglos_de_las_comprobaciones_siguen_al_backend():
     secciones = set(re.findall(r"ajustes: '([\w-]+)'", fuente))
     tarjetas = set(re.findall(r"\{ id: '([\w-]+)'", _texto("pages/ajustes/ConfigTab.tsx")))
     assert secciones <= tarjetas, f"secciones de Configuración que no existen: {sorted(secciones - tarjetas)}"
+
+
+def test_the_wizard_copies_of_the_checks_and_the_sources_match():
+    """The upload wizard repeats three backend lists: the environment checks in run order (the «Comprobando…» line,
+    components/asistente/constantes.tsx), the sources that take a provider (the Proveedor field, same file) and the
+    category variants on other trackers (utils/elegibilidad.ts). A change on one side used to go unnoticed."""
+    from emuwarez_uploadrr.services.source_assistant import PROVIDER_SOURCES
+    from emuwarez_uploadrr.services.tracker_rules import VARIANTS
+    from emuwarez_uploadrr.services.upload_checks import ENVIRONMENT_CHECK_IDS
+
+    constantes = _texto("components/asistente/constantes.tsx")
+    m = re.search(r"ENVIRONMENT_CHECK_ORDER\s*=\s*\[(.*?)\]", constantes, re.S)
+    assert m, "ENVIRONMENT_CHECK_ORDER not found in constantes.tsx"
+    assert tuple(re.findall(r"'([^']+)'", m.group(1))) == tuple(ENVIRONMENT_CHECK_IDS)
+    assert _cadenas_del_set(constantes, "PROVIDER_SOURCES") == set(PROVIDER_SOURCES)
+
+    m = re.search(r"const CATEGORIA[^=]*=\s*\{(.*?)\}", _texto("utils/elegibilidad.ts"), re.S)
+    assert m, "CATEGORIA not found in utils/elegibilidad.ts"
+    assert set(re.findall(r"(\w+):\s*'", m.group(1))) == set(VARIANTS)

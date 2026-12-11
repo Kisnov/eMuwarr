@@ -1491,6 +1491,8 @@ class UploadTarget(BaseModel):
     """Un tracker al que se puede subir ahora (services/trackers.para_subir)."""
     id: str
     nombre: str
+    # Uploadrr names its torrent by that tracker's own rules (Tracker.naming "uploadrr"), not with eMuwarez's name.
+    nombre_propio: bool = False
 
 
 class TrackerRulesResponse(BaseModel):
