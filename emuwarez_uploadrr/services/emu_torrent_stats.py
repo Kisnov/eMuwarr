@@ -28,12 +28,15 @@ logger = logging.getLogger(__name__)
 
 TTL_CACHE = 300.0       # segundos que vale una lectura buena
 TTL_FALLO = 30.0        # y una fallida
+REFRESCO_MINIMO = 30.0  # «Actualizar» doesn't ask again sooner than this
 _FICHA = re.compile(r"/torrents/(\d+)(?:[/?#]|$)")
 MENSAJE_SIN_APROBAR = N_("{nombre} aún no enseña este torrent: estará pendiente de moderación (o lo han retirado). "
                          "Las cifras salen cuando lo aprueben.")
 
 _lock = threading.Lock()
 _cache: dict[tuple[str, str, int], tuple[float, dict[str, Any]]] = {}
+# One read at a time per torrent: two «Actualizar» at once make one call, and an older answer never overwrites a newer.
+_leyendo: dict[tuple[str, str, int], threading.Lock] = {}
 
 
 def id_de_la_ficha(url: Optional[str]) -> Optional[int]:
@@ -76,11 +79,20 @@ def estadisticas_de_la_subida(conn: sqlite3.Connection, job_id: int, *, refresca
     base["configurado"] = True
     huella = hashlib.sha256(clave.encode()).hexdigest()
     llave = (tracker.id, huella, torrent_id)  # la misma clave puede valer en dos trackers
+    with _lock:
+        leyendo = _leyendo.setdefault(llave, threading.Lock())
+    with leyendo:
+        return {**base, **_con_mensaje(_leer(llave, clave, torrent_id, tracker, refrescar), tracker.nombre)}
+
+
+def _leer(llave: tuple[str, str, int], clave: str, torrent_id: int, tracker: Any, refrescar: bool) -> dict[str, Any]:
+    """The cached stats if still valid, or a fresh read stored in the cache. Called holding this torrent's lock."""
     ahora = time.monotonic()
     with _lock:
         guardado = _cache.get(llave)
-        if guardado and not refrescar and ahora - guardado[0] < (TTL_CACHE if guardado[1].get("disponible") else TTL_FALLO):
-            return {**base, **_con_mensaje(guardado[1], tracker.nombre)}
+        vigencia = REFRESCO_MINIMO if refrescar else (TTL_CACHE if guardado and guardado[1].get("disponible") else TTL_FALLO)
+        if guardado and ahora - guardado[0] < vigencia:
+            return guardado[1]
     try:
         atributos = emu_get_torrent(clave, torrent_id, tracker.url, tracker=tracker.uploadrr, nombre=tracker.nombre)
         resultado = {"disponible": True, "actualizado": datetime.now(timezone.utc).isoformat(), **_resumir(atributos)}
@@ -94,7 +106,7 @@ def estadisticas_de_la_subida(conn: sqlite3.Connection, job_id: int, *, refresca
             resultado = {"disponible": False, "mensaje": texto_de_error(exc)}
     with _lock:
         _cache[llave] = (time.monotonic(), resultado)
-    return {**base, **_con_mensaje(resultado, tracker.nombre)}
+    return resultado
 
 
 def _con_mensaje(resultado: dict[str, Any], nombre: str) -> dict[str, Any]:
@@ -107,3 +119,4 @@ def _con_mensaje(resultado: dict[str, Any], nombre: str) -> dict[str, Any]:
 def olvidar_cache() -> None:
     with _lock:
         _cache.clear()
+        _leyendo.clear()

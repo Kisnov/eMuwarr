@@ -36,6 +36,10 @@ errors: dict[str, str] = {
         "The catalogue has more than {max_pages} pages: a partial read is not saved",
     "{nombre} pide una comprobación anti-bot desde esta IP; la API key no se ha llegado a probar":
         "{nombre} is asking for an anti-bot check from this IP; the API key was never tested",
+    "{nombre} rechazó la API key en la última llamada: no se vuelve a probar sola hasta que la cambies o pruebes "
+    "la conexión en Configuración":
+        "{nombre} rejected the API key on the last call: it isn't tried again on its own until you change it or test "
+        "the connection in Settings",
     "{nombre} no acepta la API key: no es válida o ha caducado":
         "{nombre} does not accept the API key: it is invalid or has expired",
     "{nombre} ha respondido 401 sin pasar por la API (¿un proxy que pide su propia autenticación?)":
@@ -148,6 +152,8 @@ errors: dict[str, str] = {
     "La contraseña debe contener al menos un símbolo": "The password must contain at least one symbol",
     "El tipo debe ser 'radarr' o 'sonarr'": "The type must be 'radarr' or 'sonarr'",
     "La URL no puede estar vacía": "The URL cannot be empty",
+    # web/schemas.py: the trailer pasted in the wizard's Resumen
+    "El tráiler tiene que ser un enlace de YouTube.": "The trailer has to be a YouTube link.",
     "La URL debe empezar por http:// o https:// e incluir un host válido":
         "The URL must start with http:// or https:// and include a valid host",
 }

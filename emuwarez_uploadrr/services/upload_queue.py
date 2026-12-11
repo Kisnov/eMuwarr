@@ -231,6 +231,7 @@ def _insert_and_start_queued_job(
     descripcion: str | None = None,
     subir_igualmente: bool = False,
     comprobar_incierta: bool = False,
+    trailer: str | None = None,
 ) -> dict:
     """Shared by queue_upload_for_item() and queue_retry_for_job(): insert a
     fresh 'queued' row for `item` and start its pipeline right away.
@@ -280,6 +281,8 @@ def _insert_and_start_queued_job(
     y torrent reutiliza esta. Con él, la preparación no rehace nada: o es el mismo fichero, o falla (_paso_preparar).
 
     `descripcion` — la descripción propia (BBCode) escrita en el Resumen; Uploadrr la añade a la que genera.
+
+    `trailer` — the YouTube id pasted in the Resumen; Uploadrr uses it instead of TMDb's (`--youtube`).
 
     `subir_igualmente` — «Subir igualmente» (queue_retry_for_job): Uploadrr no busca duplicados (`-sdc`).
 
@@ -345,8 +348,8 @@ def _insert_and_start_queued_job(
                 nomenclature_proposal_id, nomenclature_snapshot_json,
                 remux_overrides_json, remux_snapshot_json, season_overrides_json,
                 reutiliza_preparacion, lote_id, anonimo, personal_release, tracker, copia_de_job_id, descripcion,
-                subir_igualmente, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, 'queued', 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                subir_igualmente, trailer, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, 'queued', 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 item["id"], request_item_id, request_title, request_url,
@@ -368,6 +371,7 @@ def _insert_and_start_queued_job(
                 copia_de_job_id,
                 (descripcion or "").strip() or None,
                 int(subir_igualmente),
+                (trailer or "").strip() or None,
                 now_iso, now_iso,
             ),
         )
@@ -473,6 +477,7 @@ def queue_upload_for_item(
     descripcion: str | None = None,
     confirmar_incierta: bool = False,
     conn=None,
+    trailer: str | None = None,
 ) -> dict:
     """Encola la subida de un elemento. `lote_id`: la etiqueta de la tanda o lote al que pertenece (no se hereda
     del trabajo anterior del elemento: solo el reintento de un trabajo la conserva). `tracker`: a cuál (eMuwarez si
@@ -529,6 +534,7 @@ def queue_upload_for_item(
             anonimo=anonimo, personal_release=personal_release,
             tracker=tracker,
             descripcion=descripcion,
+            trailer=trailer,
             comprobar_incierta=not confirmar_incierta,
         )
     finally:
@@ -621,6 +627,7 @@ def queue_retry_for_job(original_job_id: int, conn=None, *, desde_el_principio: 
             tracker=original.get("tracker") or trackers.POR_DEFECTO,
             copia_de_job_id=original.get("copia_de_job_id"),
             descripcion=original.get("descripcion"),
+            trailer=original.get("trailer"),
             subir_igualmente=subir_igualmente,
         )
     finally:
@@ -670,6 +677,7 @@ def queue_copia_a_otro_tracker(conn, fuente: dict, tracker: str, *, lote_id: str
         copia_de_job_id=fuente["id"],
         # La misma descripción propia que llevó en el otro tracker.
         descripcion=fuente.get("descripcion"),
+        trailer=fuente.get("trailer"),
     )
 
 

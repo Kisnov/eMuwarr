@@ -14,10 +14,6 @@ fichero en el mismo PR que cierra un punto: bórralo.**
   copia que se restauró), y solo importa con la carpeta ya en el disco del original: en otro disco no se edita nunca.
   Recorrer la carpeta de subidas lo cubriría a medias (no ve una carpeta anterior) y haría que el enlace suelto de
   una subida fallida vetara la edición. Hoy queda como límite conocido.
-- **Interfaz (auditoría con `impeccable`, #294):** quedaron sin arreglar dos detalles de tamaño:
-  - las ayudas de frase entera a 11 px (Configuración, Tareas, la primera configuración y las comprobaciones del
-    resumen del lote);
-  - la caja interior de las tarjetas de Tareas.
 
 ## Por hacer: subir a más trackers
 
@@ -38,11 +34,8 @@ se añade un UNIT3D: `CLAUDE.md` y `tests/test_complete_trackers.py`). Queda:
 - **Grupos vetados:** comparar los de OnlyEncodes+ con su wikis/1 y leer los de InfinityHD.
 - **seedpool** queda fuera hasta que la cuenta de Gabriel llegue: solo suben MegaPool (12 meses y 25 TiB sembrando) y
   grupos por invitación.
-- **Por decidir:** el fichero de la carpeta de subidas con nombre inglés para todos los trackers (hoy lleva la
-  nomenclatura de eMuwarez; los trackers hispanos solo piden el nombre del torrent en castellano). La app tendría que
-  generar ese nombre antes de lanzar Uploadrr.
-- **Panel con muchos trackers:** con 20 o más no caben todos: elegir qué trackers salen en el Panel (`Cuentas` ya
-  recibe la lista a pintar). El resto, en Estadísticas, en tarjetas con más información; al abrir una, el detalle
+- **Panel con muchos trackers** (se espera a tener 20; decidido el 10/12): entonces no caben todos: elegir qué
+  trackers salen en el Panel (`Cuentas` ya recibe la lista a pintar). El resto, en Estadísticas, en tarjetas con más información; al abrir una, el detalle
   completo de ese tracker: todas sus estadísticas y las subidas hechas a él, con póster.
 - **Por estudiar: nekoBT (nekobt.to; añadido y estudiado el 22/11).** Tracker público de anime centrado en fansubs y
   grupos, en open beta y en pie (≈ 9.500 usuarios y 47.000 torrents). Necesita un adaptador propio:
@@ -75,7 +68,6 @@ se añade un UNIT3D: `CLAUDE.md` y `tests/test_complete_trackers.py`). Queda:
     ([Groups](https://wiki.nekobt.to/info/groups/)).
   - **Encaje con eMuwarr:** peor que los UNIT3D: solo la parte de anime de la biblioteca, una nomenclatura propia, un
     .torrent público aparte y campos que eMuwarr hoy no conoce (nivel de subtítulos, MTL/OTL, grupos con roles).
-- **Por decidir:** si la app cambia de nombre (hoy «eMuwarr» es de eMuwarez).
 
 ## En beta: Blu-ray y DVD completos
 
@@ -94,19 +86,13 @@ disco real:
 - Que qBittorrent siembre la carpeta enlazada. «Subir también a…» de un disco sin su `tmp/<nombre>` rehace las
   capturas (`capturas_alojadas.huellas` solo mira ficheros sueltos).
 
-## Por hacer después de la 2.0: tráiler cuando no se encuentra
+## Por decidir: buscar el tráiler en YouTube
 
-Hoy el tráiler solo sale de TMDb (en castellano, luego en otros idiomas, el original y el de la temporada); si no hay,
-la subida va sin él y el aviso «Falta el trailer» manda a editarla a mano en el tracker.
+El tráiler sale de TMDb (en castellano, luego en otros idiomas, el original y el de la temporada), de AniList para el
+anime si TMDb no tiene, o del enlace pegado en el Resumen. Si no hay ninguno, la subida va sin él y el aviso «Falta el
+trailer» manda a editarla a mano en el tracker.
 
-- **Aprobado: un campo en el Resumen.** Cuando no se ha encontrado ninguno, pegar el enlace de YouTube y que vaya a la
-  descripción. Uploadrr no tiene cómo recibirlo: el `--trailer` heredado solo hacía el WebP del contenido adulto (se
-  quitó en #200) y el tráiler de la descripción sale de `meta["youtube"]` (TMDb). Falta un flag que lo rellene, el
-  campo, el argv (`services/uploadrr_contract.py`) y validar que es un enlace de YouTube.
-- **Aprobado: AniList para el anime.** Su API da el tráiler de cada título, sin clave, y Uploadrr ya le pregunta
-  para casar el anime (`uploadrr/src/databases/anilist.py`): pedir también `trailer { id site }` y usarlo cuando
-  TMDb no tiene. Antes, ver cuántos títulos antiguos lo tienen.
-- **Por decidir: buscar en YouTube.** Es donde más resultados habría, pero pide una clave de la API de YouTube
+- **Buscar en YouTube.** Es donde más resultados habría, pero pide una clave de la API de YouTube
   (gratuita, con un cupo diario que da para unas cien búsquedas) y el primer resultado puede ser un vídeo de un fan o
   de otra versión: serían sugerencias que se confirman, nunca automático.
 
@@ -152,13 +138,11 @@ Todo lo de interfaz se ha comprobado en Chromium (con emulación táctil), no en
 - El Panel a 2000 px.
 - La banda del Panel con más de cuatro instancias caídas y el tour abierto.
 
-## Por hacer: repositorio
-
-- **Imagen de vista previa** del repo (Settings → General → Social preview, 1280×640): la que sale al compartir el
-  enlace. Aplazada el 17/11.
-
 ## Descartado (para no volver a proponerlo)
 
+- Cambiar el nombre de la app: se queda eMuwarr (10/12); rompería la imagen, los enlaces y el contador de descargas.
+- Un nombre inglés para el fichero de la carpeta de subidas: se queda el de eMuwarez para todos los trackers (10/12).
+  Ninguno exige el nombre del fichero, solo el del torrent, y cambiarlo rompería el cross-seed de lo ya subido.
 - Torrentland y HDZero: sin permiso para usar su API, ni se espera.
 - Una etiqueta de qBittorrent por tracker: qBittorrent ya filtra por tracker (el dominio del anuncio), y con la
   etiqueta general basta.

@@ -240,8 +240,8 @@ def test_si_el_recorrido_falla_no_se_toca_nada_y_se_devuelve_el_turno(db_conn, m
     reqs.sync_emu_requests(db_conn, force=True)
     antes = get_state(db_conn, reqs.SYNC_STATE_KEY)
 
-    def roto(*a, **kw):
-        raise IntegrationError("eMuwarez ha limitado las peticiones; prueba en unos minutos", status=429)
+    def roto(*a, **kw):  # not a 429: that one keeps the hour (test_tracker_api_budget.py)
+        raise IntegrationError("eMuwarez no responde", status=503)
     monkeypatch.setattr(reqs.emu, "emu_fetch_all_pages", roto)
     with pytest.raises(IntegrationError):
         reqs.sync_emu_requests(db_conn, force=True)
@@ -251,7 +251,7 @@ def test_si_el_recorrido_falla_no_se_toca_nada_y_se_devuelve_el_turno(db_conn, m
     row = db_conn.execute(
         "SELECT status, summary FROM task_runs WHERE name='sync-emu-requests' ORDER BY id DESC LIMIT 1"
     ).fetchone()
-    assert (row["status"], row["summary"]) == ("failed", "eMuwarez ha limitado las peticiones; prueba en unos minutos")
+    assert (row["status"], row["summary"]) == ("failed", "eMuwarez no responde")
 
 
 # ---------------------------------------------------------------------------

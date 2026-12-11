@@ -64,11 +64,14 @@ export async function queueUpload(
   descripcion?: string,
   // Subir aunque la última subida a ese tracker quedara incierta (sin él, el servidor contesta `status` 'incierta').
   confirmarIncierta = false,
+  // The YouTube trailer pasted in the Resumen (its id); without it, TMDb's (or AniList's for an anime).
+  trailer?: string,
 ): Promise<UploadQueueResult> {
   return api.post<UploadQueueResult>(`/library/${itemId}/upload/queue`, {
     ...(confirmarIncierta ? { confirmar_incierta: true } : {}),
     ...(tracker ? { tracker } : {}),
     ...(descripcion?.trim() ? { descripcion } : {}),
+    ...(trailer ? { trailer } : {}),
     request_item_id: requestItemId ?? null,
     ...(loteId ? { lote_id: loteId } : {}),
     anonimo: opciones?.anonimo ?? null,
