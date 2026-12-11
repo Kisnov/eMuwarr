@@ -299,3 +299,11 @@ def test_la_app_solo_deja_subir_los_formatos_que_sube_uploadrr():
     # And a single ISO is uploaded as a disc.
     assert f'iso.suffix.lower() == "{DISC_IMAGE}"' in (CARPETA_UPLOADRR / "src" / "videoprocessor.py").read_text(
         encoding="utf-8")
+
+
+def test_the_group_of_an_uploadrr_named_tracker_reaches_uploadrr(parser_uploadrr):
+    """`-g <tag>` sets the group of the name Uploadrr makes; `-g0` leaves it without one."""
+    ns = _parsear(parser_uploadrr, _cmd(tracker="DARK", grupo="GRUPO"))
+    assert ns.tag == "GRUPO" and not ns.no_tag
+    ns = _parsear(parser_uploadrr, _cmd(tracker="DARK", grupo=""))
+    assert ns.no_tag and ns.tag is None

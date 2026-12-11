@@ -33,6 +33,11 @@ class Tracker:
     # The upload's name on the tracker: NAMING_EMU, eMuwarez's (sent as `-mt`), or NAMING_UPLOADRR, the one Uploadrr
     # makes (its tracker class's `edit_name`, or the standard English name). The uploads-folder file keeps eMuwarez's.
     naming: str = "emu"
+    # Upload types (Uploadrr's `-t`) that must carry a release group on this tracker: without one the app refuses them.
+    group_required_types: tuple[str, ...] = ()
+    # Its ids were read from its upload form (docs/trackers-ids.md). False: they weren't, so nothing is uploaded there
+    # (para_subir, motivo_para_no_subir) until they are checked; its key, catalog and profile still work.
+    ids_checked: bool = True
 
     def clave(self, nombre: str) -> str:
         """La clave en la tabla `settings` del ajuste `nombre` de este tracker: `api_key` → `emu.api_key`."""
@@ -86,7 +91,7 @@ _OE_BANNED = (
 OE = Tracker(id="oe", nombre="OnlyEncodes+", url="https://onlyencodes.cc", plataforma="unit3d", prefijo_ajustes="oe",
              uploadrr="OE", language_rules=ENGLISH_RULES, naming=NAMING_UPLOADRR,
              hosts_imagen=("imgbox", "fastpic", "imgbb", "lensdump", "ptscreens", "onlyimage", "imghost"),
-             banned_groups=_OE_BANNED)
+             banned_groups=_OE_BANNED, group_required_types=("encode",))  # NOGRP only with the staff's permission
 RF = Tracker(id="rf", nombre="ReelFliX", url="https://reelflix.cc", plataforma="unit3d", prefijo_ajustes="rf",
              uploadrr="RF", language_rules=ENGLISH_RULES, naming=NAMING_UPLOADRR, movies_only=True)
 IHD = Tracker(id="ihd", nombre="InfinityHD", url="https://infinityhd.net", plataforma="unit3d", prefijo_ajustes="ihd",
@@ -94,7 +99,8 @@ IHD = Tracker(id="ihd", nombre="InfinityHD", url="https://infinityhd.net", plata
 
 # Lat-Team: Latino-speaking, the original audio plus the Latino dub (LATIN_RULES).
 LT = Tracker(id="lt", nombre="Lat-Team", url="https://lat-team.com", plataforma="unit3d", prefijo_ajustes="lt",
-             uploadrr="LT", language_rules=LATIN_RULES, naming=NAMING_UPLOADRR, banned_groups=("EVO", "BTM", "ZAX"))
+             uploadrr="LT", language_rules=LATIN_RULES, naming=NAMING_UPLOADRR, banned_groups=("EVO", "BTM", "ZAX"),
+             ids_checked=False)  # read from its search filters: its upload form answered 403
 
 TRACKERS: dict[str, Tracker] = {t.id: t for t in (EMU, NOBS, MNV, TTR, LT, DARK, OE, RF, IHD)}
 
@@ -122,10 +128,16 @@ def tiene_clave(conn, tracker: Tracker) -> bool:
     return bool((ajuste_de_tracker(conn, "api_key", tracker.id) or "").strip())
 
 
+def with_key(conn) -> list[Tracker]:
+    """The trackers whose account the app can read: eMuwarez always, the others with their key set. Unlike para_subir,
+    a tracker whose ids are not checked yet is here, so its existing uploads keep being read."""
+    return [t for t in TRACKERS.values() if t is EMU or tiene_clave(conn, t)]
+
+
 def para_subir(conn) -> list[Tracker]:
     """Los trackers a los que se puede subir ahora: eMuwarez siempre (sin su clave, la subida lo dice como siempre) y
-    los demás solo con su clave puesta."""
-    return [t for t in TRACKERS.values() if t is EMU or tiene_clave(conn, t)]
+    los demás solo con su clave puesta y sus ids comprobados (`ids_checked`)."""
+    return [t for t in with_key(conn) if t.ids_checked]
 
 
 def motivo_para_no_subir(conn, tracker_id: str) -> str | None:
@@ -133,10 +145,13 @@ def motivo_para_no_subir(conn, tracker_id: str) -> str | None:
     tracker = TRACKERS.get(tracker_id)
     if tracker is None:
         return t("Tracker desconocido: {tracker}.", tracker=repr(tracker_id))
+    if not tracker.ids_checked:
+        return t("Todavía no se sube a {nombre}: faltan por comprobar los ids de su formulario de subida.",
+                 nombre=tracker.nombre)
     if tracker is not EMU and not tiene_clave(conn, tracker):
         return t("Falta la clave de API de {nombre}: ponla en Configuración → Otros trackers.", nombre=tracker.nombre)
     return None
 
 
-__all__ = ["Tracker", "EMU_RULES", "SPANISH_RULES", "ENGLISH_RULES", "LATIN_RULES", "NAMING_EMU", "NAMING_UPLOADRR", "EMU", "NOBS", "MNV", "TTR", "LT", "DARK", "OE", "RF", "IHD", "TRACKERS", "POR_DEFECTO", "obtener", "tiene_clave", "para_subir",
+__all__ = ["Tracker", "EMU_RULES", "SPANISH_RULES", "ENGLISH_RULES", "LATIN_RULES", "NAMING_EMU", "NAMING_UPLOADRR", "EMU", "NOBS", "MNV", "TTR", "LT", "DARK", "OE", "RF", "IHD", "TRACKERS", "POR_DEFECTO", "obtener", "tiene_clave", "with_key", "para_subir",
            "motivo_para_no_subir"]

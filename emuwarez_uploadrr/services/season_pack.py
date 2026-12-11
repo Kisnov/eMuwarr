@@ -1115,8 +1115,8 @@ def _calcular_plan(
         anime = tracker != "emu" and es_anime_el_pack(season, conn)
         con_idiomas = _con_idiomas(episode_entries, idiomas_audio)
         errors.extend(_spanish_errors(con_idiomas, tracker, anime=anime))
-        errors.extend(_limites_del_tracker(
-            episode_entries, tracker, tag_override.strip() if tag_override is not None else None))
+        # The pack goes out with one tag (the chosen one, else the most episodes' group): that's what the tracker sees.
+        errors.extend(_limites_del_tracker(episode_entries, tracker, release_tag))
         # Se suman a los avisos de la decisión del proveedor, no los sustituyen.
         # Con el Source ya elegido no se propone otra fuente.
         aviso_fuente = _fuente_del_pack(episode_entries, chosen=source_override)[1]

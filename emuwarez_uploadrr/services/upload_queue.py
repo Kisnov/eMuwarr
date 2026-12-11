@@ -1108,7 +1108,9 @@ def _populate_ready(job_id: int, item_id: int, conn, season_overrides: dict | No
         variante = reglas.variante
     command_preview = build_uploadrr_command_preview(item, proposal, None, conn=conn, tracker=tracker,
                                                      variante=variante)
-    return _marcar_lista(job_id, command_preview, conn, grupo=(proposal or {}).get("release_tag"), tracker=tracker)
+    # The group of the name _paso_nombre applied: the job's pinned proposal when it has one, else the latest.
+    aplicada = _propuesta_manual_fijada(job_id, conn) or proposal or {}
+    return _marcar_lista(job_id, command_preview, conn, grupo=aplicada.get("release_tag"), tracker=tracker)
 
 
 def _opciones_elegidas(job_id: int, conn) -> dict:
@@ -1139,6 +1141,20 @@ def _titulo_de_la_copia(job_id: int, conn) -> str | None:
     return (os.path.splitext(os.path.basename(ruta))[0] if os.path.isfile(ruta) else os.path.basename(ruta)) or None
 
 
+def _grupo_de_la_copia(job_id: int, conn, grupo: str | None) -> str | None:
+    """A «Subir también a…» copy goes out with the source upload's file and name (_paso_enlace restores its snapshot),
+    so its group is that name's, not the one of a proposal saved since; any other job keeps `grupo`."""
+    fila = conn.execute("SELECT copia_de_job_id, nomenclature_snapshot_json FROM upload_jobs WHERE id = ?",
+                        (job_id,)).fetchone()
+    if not fila or not fila[0] or not fila[1]:
+        return grupo
+    try:
+        nombre = json.loads(fila[1]) or {}
+    except ValueError:
+        return grupo
+    return nombre["release_tag"] if isinstance(nombre, dict) and "release_tag" in nombre else grupo
+
+
 def _marcar_lista(job_id: int, command_preview: dict, conn, *, grupo: str | None = None,
                   tracker: str = trackers.POR_DEFECTO) -> bool:
     """Deja el trabajo en 'ready' para arrancar Uploadrr.
@@ -1156,8 +1172,24 @@ def _marcar_lista(job_id: int, command_preview: dict, conn, *, grupo: str | None
     """
     from .tracker_options import upload_options
     from .uploadrr_contract import RUNTIME_EMU, render_command_preview
+    grupo = _grupo_de_la_copia(job_id, conn, grupo)
     opciones = upload_options(conn, grupo, tracker=tracker, **_opciones_elegidas(job_id, conn))
     command_preview = {**command_preview, **opciones}
+    destino = trackers.obtener(tracker)
+    flags_grupo: list[str] = []
+    if destino.naming == trackers.NAMING_UPLOADRR:
+        # The group that tracker's name carries, sent as `-g`/`-g0` (upload_execution.consultas).
+        from .tracker_rules import group_reason, uploadrr_group
+        from .uploadrr_contract import tipo_de_subida
+        fila = conn.execute("SELECT i.* FROM upload_jobs j JOIN library_items i ON i.id = j.library_item_id "
+                            "WHERE j.id = ?", (job_id,)).fetchone()
+        command_preview["tag"] = uploadrr_group(conn, dict(fila) if fila else {}, grupo)
+        motivo = group_reason(destino, tipo_de_subida(command_preview.get("release_format"), destino.uploadrr),
+                              command_preview["tag"])
+        if motivo:
+            _fail(job_id, motivo)
+            return False
+        flags_grupo = ["-g", command_preview["tag"]] if command_preview["tag"] else ["-g0"]
     titulo = _titulo_de_la_copia(job_id, conn)
     if titulo:
         command_preview["title"] = titulo
@@ -1166,7 +1198,8 @@ def _marcar_lista(job_id: int, command_preview: dict, conn, *, grupo: str | None
         args = list(command_preview["command_args"])
         if titulo and "-mt" in args[:-1]:
             args[args.index("-mt") + 1] = titulo
-        args += (["-a"] if opciones["anon"] else []) + (["-pr"] if opciones["personal_release"] else [])
+        args += (flags_grupo + (["-a"] if opciones["anon"] else [])
+                 + (["-pr"] if opciones["personal_release"] else []))
         if args != command_preview["command_args"]:
             command_preview["command_args"] = args
             command_preview["command_preview"] = render_command_preview(args)

@@ -26,9 +26,9 @@ MATRIZ = [
     ("es-419 / eng", None, False, {"emu": None, "nobs": "", "mnv": "latino"}),
     ("es-419 / jpn", None, True, {"emu": None, "nobs": "anime", "mnv": "latino"}),
     ("eng", "es-419", False, {"emu": None, "nobs": "", "mnv": ""}),
-    ("cat", None, False, {"emu": None, "nobs": None, "mnv": ""}),
+    ("cat", None, False, {"emu": None, "nobs": None, "mnv": None}),  # Catalan alone: anime only
     ("cat / jpn", None, True, {"emu": None, "nobs": None, "mnv": "anime_catalan"}),
-    ("ca-valencia", None, False, {"emu": None, "nobs": None, "mnv": ""}),
+    ("ca-valencia", None, False, {"emu": None, "nobs": None, "mnv": None}),
     ("cat / es-419", None, True, {"emu": None, "nobs": "anime", "mnv": "anime_catalan"}),
     ("spa / cat / jpn", None, True, {"emu": "", "nobs": "anime", "mnv": "anime"}),
     ("cat", "spa", False, {"emu": "", "nobs": "", "mnv": ""}),
@@ -48,7 +48,7 @@ def test_in_milnueve_catalan_does_not_count_for_a_movie(audio, subs, anime, vari
     """«Anime en Catalan» es una categoría de series: una película enviada allí la rechaza el tracker."""
     reglas = rules_for("mnv", {**_item(audio, subs), "item_type": "movie"}, anime=anime)
     if variante is None:
-        assert reglas.permitido is False and "películas solo en catalán" in reglas.motivo
+        assert reglas.permitido is False and "series de anime" in reglas.motivo
     else:
         assert reglas.permitido is True and reglas.variante == variante
     # Una temporada con el mismo audio sigue como antes.
@@ -80,7 +80,6 @@ def _id_categoria(tracker: str, categoria: str, variante: str | None) -> int:
     ("MNV", "spa / jpn", True, 3, 4),
     ("MNV", "es-419", False, 10, 14),
     ("MNV", "cat / jpn", True, 8, 8),
-    ("MNV", "cat", False, 1, 2),
     ("EMU", "spa / jpn", True, 1, 2),
 ])
 def test_variant_gives_each_trackers_category(tracker, audio, anime, pelicula, serie):
@@ -99,6 +98,17 @@ def test_block_names_the_tracker_and_what_there_is():
     motivo = rules_for("nobs", _item("cat / eng", "eng")).motivo
     assert motivo.startswith("N.O.B.S no lo admite") and "cat, eng" in motivo and "ni latino" in motivo
     assert "catalán" in rules_for("mnv", _item("eng")).motivo
+
+
+@pytest.mark.parametrize("audio", ["cat", "ca-valencia", "cat / eng"])
+def test_in_milnueve_catalan_alone_is_only_for_anime_series(audio):
+    """Its staff does not take a non-anime series with only Catalan audio; an anime season goes to «Anime en Catalan»."""
+    serie = {**_item(audio), "item_type": "season"}
+    reglas = rules_for("mnv", serie, anime=False)
+    assert reglas.permitido is False and reglas.motivo == (
+        "Milnueve solo admite el catalán sin castellano en series de anime (su categoría «Anime en Catalan»).")
+    assert rules_for("mnv", serie, anime=True) == Rules(True, "Audio en catalán, sin castellano.", "anime_catalan")
+    assert rules_for("mnv", {**serie, "audio_languages": f"spa / {audio}"}, anime=False).permitido is True
 
 
 def test_unknown_tracker_is_an_error():
@@ -209,4 +219,4 @@ def test_language_check_is_the_trackers_own(db_conn, tmp_path):
         "id": "spanish", "label": "Idiomas no admitidos en N.O.B.S", "status": "fail", "message": ""}
     assert _comprobacion(db_conn, iid, tracker="mnv") == {
         "id": "spanish", "label": "Idiomas no admitidos en Milnueve", "status": "fail",
-        "message": "Milnueve no admite por ahora películas solo en catalán: su categoría «Anime en Catalan» es de series."}
+        "message": "Milnueve solo admite el catalán sin castellano en series de anime (su categoría «Anime en Catalan»)."}

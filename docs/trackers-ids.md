@@ -35,7 +35,7 @@ Diferencias que importan:
 - 1 y 2 coinciden en los tres. eMuwarez no tiene categoría de anime; NOBS (4, 5) y Milnueve (3, 4) sí: hará falta
   decidir el anime por ítem (Sonarr/Radarr ya saben si una biblioteca es de anime: `instances.is_anime`).
 - Milnueve tiene categorías por idioma u origen: «Anime en Catalan» (8, clase tv: una película enviada allí se
-  rechaza por no llevar temporada ni capítulo, así que las películas solo en catalán no se suben por ahora), «Peliculas Latino» (10), «Series latino» (14), «VHS / Retro» (7) y «Zona Documentales» (9). Cuál toca
+  rechaza por no llevar temporada ni capítulo, así que las películas solo en catalán no se suben), «Peliculas Latino» (10), «Series latino» (14), «VHS / Retro» (7) y «Zona Documentales» (9). Cuál toca
   depende del audio y del origen, no solo de película/serie: preguntar al staff cuándo se usa cada una.
 - El 3 de la tabla genérica (`music`) en NOBS es Arcade y en Milnueve Películas Anime: el adaptador no puede heredar
   ese token.
@@ -108,7 +108,8 @@ Resumen de sus guías (las pasó Gabriel el 22/11; NOBS: [Normas](https://nobs.r
   ni el de la carpeta (FAQ de NOBS).
 - **Audio:** las guías piden el castellano cuando existe el doblaje (mínimo recomendado castellano + VO). Sin doblaje
   castellano se acepta el latino (en Milnueve, en sus categorías Latino, 10 y 14) y la VOSE. Milnueve acepta además
-  contenido solo en catalán (categoría «Anime en Catalan», 8; Gabriel, 22/11): allí no se exige el castellano.
+  contenido solo en catalán (categoría «Anime en Catalan», 8; Gabriel, 22/11): allí no se exige el castellano. Solo
+  para series de anime: el staff no acepta una serie que no sea anime con solo audio en catalán (Gabriel, 9/12).
 - **Calidad:** Milnueve recomienda 1080p, 720p solo si no hay 1080p y SD solo para DVD o casos justificados. NOBS no
   pone mínimo en películas, pero en series pide 720p (1080p si existe). Ninguno acepta CAM/TS/TC ni reescalados.
 - **Duplicados:** Milnueve rechaza la misma calidad y fuente si no mejora nada; en NOBS es duplicado la misma obra con
@@ -163,9 +164,10 @@ Normas ([Reglas](https://torrenteros.org/pages/1) y [Guía para subir](https://t
 ## Lat-Team (03/12/2026)
 
 [lat-team.com](https://lat-team.com), UNIT3D. **Ids sin comprobar contra el formulario**: la cuenta de Gabriel no puede
-subir ahora (`/torrents/create` da 403), así que salen de los filtros de búsqueda de `/torrents`. Cuando el staff
+subir ahora (`/torrents/create` da 403), así que salen de los filtros de búsqueda de `/torrents`. Hasta entonces la app no sube
+a Lat-Team (`Tracker.ids_checked=False`: no se ofrece y no se encola). Cuando el staff
 reactive las subidas hay que releerlos de `/torrents/create` (opciones de `category_id`, `type_id`, `resolution_id`) y
-corregir `uploadrr/data/trackers/LT.json` si algo no coincide. Normas leídas de sus wikis «Reglas de Subida» y «Titulo
+corregir `uploadrr/data/trackers/LT.json` si algo no coincide, y quitar `ids_checked=False`. Normas leídas de sus wikis «Reglas de Subida» y «Titulo
 Torrent».
 
 ### Categorías
@@ -242,7 +244,9 @@ Normas del tracker:
 - Grupos prohibidos (`pages/9`), 70 en `Tracker.banned_groups`.
 
 Qué hace eMuwarr: aplica la regla de idioma inglesa, rechaza los grupos prohibidos (`tracker_rules.tracker_reason`)
-y los formatos sin tipo, y nombra con el de Uploadrr. Qué no: las excepciones de grupo (EVO vale solo para WEB-DL, y
+y los formatos sin tipo, y nombra con el de Uploadrr. El grupo del nombre lo manda la app (`-g`, o `-g0` sin grupo):
+el tag por defecto `EMUWAREZ` en un fichero que no lo lleva sale sin grupo, porque ponérselo sería un retag
+(`tracker_rules.uploadrr_group`). Vale para todos los trackers con el nombre de Uploadrr. Qué no: las excepciones de grupo (EVO vale solo para WEB-DL, y
 las remuxes automáticas de HDT) quedan fuera de la lista, así que esos dos se dejan pasar; tampoco mira las capturas, el
 nombre original del release ni los subtítulos incrustados. La guía de nombres (`wikis/13`) no se ha leído.
 
@@ -276,8 +280,10 @@ Normas del tracker: los encodes llevan grupo o tag personal (NOGRP solo con perm
 nunca en Imgur, Postimg ni PixHost; el contenido que no es inglés necesita subtítulos en inglés o doblaje al inglés;
 el contenido re-etiquetado está prohibido; grupos prohibidos en `wikis/1`.
 
-Qué hace eMuwarr: la regla de idioma inglesa, el tipo por códec, el rechazo de WEBRip y HDTV, y solo ofrece los
-alojadores de capturas permitidos (`hosts_imagen`, todos menos PixHost). Qué no: el grupo obligatorio de los encodes ni el mínimo de capturas. Los grupos
+Qué hace eMuwarr: la regla de idioma inglesa, el tipo por códec, el rechazo de WEBRip y HDTV, el grupo obligatorio
+de los encodes (`group_required_types`: un encode sin grupo no se sube ahí) y la comprobación de alojadores, que solo
+cuenta los permitidos (`hosts_imagen`; Uploadrr vuelve a alojar las capturas en uno de ellos). Qué no: el mínimo de
+capturas. Los grupos
 prohibidos (`banned_groups`) son los que listaba la clase de Uploadrr (2025-08-29), sin EVO (prohibido solo en algunos tipos); falta compararlos con `wikis/1`.
 
 ## ReelFliX (RF)

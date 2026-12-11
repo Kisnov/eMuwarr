@@ -527,3 +527,30 @@ def test_la_carpeta_de_subidas_que_abarca_la_biblioteca_bloquea(db_conn, tmp_pat
 
     assert r["checks"][-1]["id"] == "carpeta_subida" and r["checks"][-1]["status"] == "fail"
     assert "UPLOADRR_UPLOADS_DIR" in r["checks"][-1]["message"]
+
+
+def test_image_hosts_check_only_counts_the_ones_the_tracker_allows(db_conn, tmp_path, monkeypatch):
+    """OnlyEncodes+ refuses PixHost: Uploadrr rehosts to an allowed one (yours, then imgbox), so that one must answer."""
+    from emuwarez_uploadrr.services.settings import set_setting
+    import emuwarez_uploadrr.services.image_hosts as ih
+    (tmp_path / "tmp").mkdir()
+    set_setting(db_conn, "uploadrr.path", str(tmp_path))
+    ih.set_config(db_conn, ["pixhost"])
+    probados = []
+
+    def responde(hid, key=None, **k):
+        probados.append(hid)
+        return {"ok": hid in ok}
+
+    monkeypatch.setattr(ih, "test_image_host", responde)
+    ok = {"pixhost"}
+    r = uc.run_upload_checks(db_conn, 1, scope="environment", tracker="oe")
+    hosts = {c["id"]: c for c in r["checks"]}["imghosts"]
+    assert hosts["status"] == "fail" and probados == ["imgbox"]
+    ok = {"imgbox"}
+    r = uc.run_upload_checks(db_conn, 1, scope="environment", tracker="oe")
+    assert {c["id"]: c for c in r["checks"]}["imghosts"]["status"] == "ok"
+    # Another tracker takes any host: PixHost answering is enough.
+    ok = {"pixhost"}
+    r = uc.run_upload_checks(db_conn, 1, scope="environment", tracker="nobs")
+    assert {c["id"]: c for c in r["checks"]}["imghosts"]["status"] == "ok"
