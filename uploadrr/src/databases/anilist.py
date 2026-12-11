@@ -1,5 +1,6 @@
 import asyncio
 import re
+import unicodedata
 from difflib import SequenceMatcher
 from typing import Dict, Optional, Tuple
 
@@ -72,22 +73,40 @@ class AniListHandler:
 
         # Try each title, stopping on first valid match
         for search_title in titles_to_try:
-            if self._is_native_script(search_title):
-                cleaned_title = search_title.strip()
-            else:
-                cleaned_title = self.TITLE_CLEANER.sub(
-                    "", search_title.lower().replace(" ", "").replace("-", "").replace("The Movie", "")
-                ).strip()
-
-            query, variables = self._build_query(cleaned_title, None)
-            result = await self._execute_query(query, variables, year)
-            if result[1]:  # If MAL ID is found
-                log.debug(f"Matched '{search_title}' to MAL ID {result[1]}")
-                return result
+            for search in self._search_terms(search_title):
+                query, variables = self._build_query(search, None)
+                result = await self._execute_query(query, variables, year)
+                if result[1]:  # If MAL ID is found
+                    log.debug(f"Matched '{search_title}' to MAL ID {result[1]}")
+                    return result
             log.debug(f"No MAL ID found for '{search_title}', trying next title")
 
         log.debug(f"No valid AniList results for {title} or fallbacks")
         return "", 0, "", "", 0
+
+    def _search_terms(self, title: str) -> list:
+        """What to search AniList for a title: a native one as it is; a latin one squashed (`roujinz`, as it always
+        was) and then as written (`Roujin Z`), since AniList's search doesn't find every squashed title."""
+        title = (title or "").strip()
+        if not title:
+            return []
+        if self._is_native_script(title):
+            return [title]
+        squashed = self.TITLE_CLEANER.sub(
+            "", title.lower().replace(" ", "").replace("-", "").replace("The Movie", "")
+        ).strip()
+        return list(dict.fromkeys(t for t in (squashed, title) if t))
+
+    @staticmethod
+    def _comparable(title: str) -> str:
+        """A title as the match compares it: NFKC folds full-width letters (AniList's `老人Ｚ` against TMDb's `老人Z`)."""
+        return unicodedata.normalize("NFKC", title or "").casefold()
+
+    @staticmethod
+    def _year_of(media: Dict) -> str:
+        """The year an AniList entry aired: `seasonYear`, or its start date's for an entry without a season."""
+        year = media.get("seasonYear") or ((media.get("startDate") or {}).get("year"))
+        return str(year) if year else ""
 
     async def trailer(self, mal_id: int) -> Dict:
         """The anime's trailer on AniList (`trailer { id site }`, looked up by its MAL id), for when TMDb has none.
@@ -105,14 +124,15 @@ class AniListHandler:
             trailer = (((response.json() or {}).get("data") or {}).get("Media") or {}).get("trailer") or {}
             site, video = (trailer.get("site"), trailer.get("id")) if isinstance(trailer, dict) else (None, None)
         except (httpx.HTTPError, ValueError, TypeError, AttributeError) as e:
-            log.debug(f"AniList: no trailer for MAL ID {mal_id} ({type(e).__name__})")
+            log.info(f"AniList did not answer the trailer of MAL ID {mal_id} ({type(e).__name__})")
             return {}
         finally:
             await self.client.aclose()  # a handler made just for this call: don't leave its pool open
         # The id goes verbatim between [youtube] tags: only a real 11-character YouTube id.
         if str(site or "").lower() != "youtube" or not isinstance(video, str) or not self.YOUTUBE_ID.fullmatch(video):
+            log.info(f"AniList has no YouTube trailer for MAL ID {mal_id}")
             return {}
-        log.debug(f"AniList trailer for MAL ID {mal_id}: {video}")
+        log.info(f"AniList trailer for MAL ID {mal_id}: {video}")
         return {"youtube": video, "youtube_tipo": "Trailer"}
 
     async def _execute_query(self, query: str, variables: Dict, year: Optional[str]) -> Tuple[str, int, str, str, int]:
@@ -124,7 +144,8 @@ class AniListHandler:
             media = response.json()["data"]["Page"]["media"]
 
             if media and year:
-                media = [m for m in media if str(m.get("seasonYear", "")) == year or not year]
+                # An entry with no year at all can't contradict it; the title match below still has to agree.
+                media = [m for m in media if self._year_of(m) in (str(year), "")]
             if media:
                 return self._parse_response(media, variables.get("search", ""))
             return "", 0, "", "", 0
@@ -141,7 +162,7 @@ class AniListHandler:
             query = """
                 query ($search: Int) {
                     Page (page: 1) { media (idMal: $search, type: ANIME, sort: SEARCH_MATCH) {
-                        id idMal title { romaji english native } seasonYear episodes
+                        id idMal title { romaji english native } seasonYear startDate { year } episodes
                     }}
                 }
             """
@@ -149,7 +170,7 @@ class AniListHandler:
         query = """
             query ($search: String) {
                 Page (page: 1) { media (search: $search, type: ANIME, sort: SEARCH_MATCH) {
-                    id idMal title { romaji english native } seasonYear episodes
+                    id idMal title { romaji english native } seasonYear startDate { year } episodes
                 }}
             }
         """
@@ -162,7 +183,8 @@ class AniListHandler:
         for anime in media:
             for title in anime["title"].values():
                 if title:
-                    similarity = SequenceMatcher(None, self.JAPANESE_CLEANER.sub("", title.lower()), search_name.lower()).ratio()
+                    candidate = self._comparable(self.JAPANESE_CLEANER.sub("", title))
+                    similarity = SequenceMatcher(None, candidate, self._comparable(search_name)).ratio()
                     log.debug(f"Comparing '{title}' to '{search_name}': similarity={similarity:.2f}")
                     if similarity >= min_similarity:
                         log.info(f"Matched '{search_name}' to '{anime['title']['romaji']}' (MAL ID: {anime['idMal']})")
@@ -170,7 +192,7 @@ class AniListHandler:
                             anime["title"].get("romaji", anime["title"].get("english", "")),
                             anime.get("idMal", 0),
                             anime["title"].get("english", anime["title"].get("romaji", "")),
-                            str(anime.get("seasonYear", "")),
+                            self._year_of(anime),
                             anime.get("episodes", 0) or 0,
                         )
 

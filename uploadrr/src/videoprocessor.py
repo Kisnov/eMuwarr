@@ -17,7 +17,7 @@ from src.discparse import DiscParse
 from src.mediainfo import MediaInfoHandler
 from src.progress import ProgressManager
 from src.utils import eventos
-from src.utils.console import console
+from src.utils.console import console, log
 
 from .utils.loads import get_distributor, get_region, load_json
 from .utils.meta import find_largest_clpi, get_dvd_size, get_video_codec
@@ -417,7 +417,11 @@ class VideoProcessor:
             mal_id = int(meta.get("mal_id") or 0)
         except (TypeError, ValueError):
             mal_id = 0
-        if meta.get("youtube") or mal_id <= 0:
+        if meta.get("youtube"):
+            return {}
+        if mal_id <= 0:
+            if meta.get("anime"):  # said in the log: without it an anime's missing trailer has no explanation
+                log.info("No trailer on TMDb and no AniList match for this anime: it goes without one")
             return {}
         return await AniListHandler().trailer(mal_id)
 
