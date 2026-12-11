@@ -144,3 +144,24 @@ def test_discord_log_hides_a_bare_webhook_token(http_falso, caplog):
     with caplog.at_level(logging.INFO):
         send_discord("https://discord.com/api/webhooks/123/TOKENDISCORD123", "hola")
     assert "bad token" in caplog.text and "TOKENDISCORD123" not in caplog.text
+
+
+@pytest.mark.parametrize("antes", [0, 280])  # the whole key, and a key across the 300-byte cut
+def test_connection_test_logs_mask_the_key_before_cutting(http_falso, caplog, antes):
+    from emuwarez_uploadrr.services.integration_tests import test_tmdb_connection
+    clave = "f0e1d2c3" * 4
+    http_falso.responde(respuesta(503, cuerpo="x" * antes + " " + clave))
+    with caplog.at_level(logging.INFO):
+        r = test_tmdb_connection(api_key=clave)
+    assert r["ok"] is False and "Prueba de TMDb: HTTP 503" in caplog.text
+    assert clave[:10] not in caplog.text
+
+
+@pytest.mark.parametrize("antes", [0, 280])
+def test_telegram_logs_mask_the_token_before_cutting(http_falso, caplog, antes):
+    from emuwarez_uploadrr.services.notifications import send_telegram
+    token = "123456:" + "AbCdEfGh" * 4
+    http_falso.responde(respuesta(500, cuerpo="x" * antes + " " + token))
+    with caplog.at_level(logging.INFO):
+        send_telegram(token, "-100", "hola")
+    assert "Telegram: HTTP 500" in caplog.text and "AbCdEfGhAb" not in caplog.text
