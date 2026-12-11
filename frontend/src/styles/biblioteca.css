@@ -10,8 +10,9 @@
   flex-direction: column;
   height: 100%;
   /* Las columnas fijas de la tabla necesitan un fondo opaco; el del panel es un degradado translúcido, así que
-     esto es el color que sale de componerlo sobre el fondo de la página (a ojo, para que no se note el corte). */
-  --bib-fijo: #050f1e;
+     esto es el color que sale de componerlo sobre el fondo de la página (a ojo, para que no se note el corte).
+     Each theme sets its own (`--hud-table-solid`, see hud-theme.css and themes.css). */
+  --bib-fijo: var(--hud-table-solid);
 }
 .bib-acciones {
   display: flex;
