@@ -1322,3 +1322,43 @@ fieldset.aj-grupo-eventos {
     padding-right: var(--tap-min);
   }
 }
+
+/* «Otros trackers»: una fila por tracker, plegada; la clave y las marcas se tocan una vez y quedan dentro. */
+.aj-trackers {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.aj-tracker {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  min-width: 0;
+}
+.aj-tracker__cabecera {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.aj-tracker__cabecera:hover { background: color-mix(in srgb, var(--text-primary) 5%, transparent); }
+.aj-tracker__estado { margin-left: auto; font-weight: 400; }
+.aj-tracker__flecha { display: flex; color: var(--text-muted); }
+.aj-tracker__cuerpo {
+  padding: 4px 12px 12px;
+  border-top: 1px solid var(--border);
+}
+.aj-tracker__cuerpo[hidden] { display: none; }
