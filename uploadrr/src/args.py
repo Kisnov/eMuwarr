@@ -49,10 +49,16 @@ def _validate_mbid(mbid: str) -> str:
 
 
 def _tracker_e_id(value: str) -> str:
-    """--base-desde TRACKER:ID → "TRACKER:ID" con el tracker en mayúsculas y el id un entero positivo."""
+    """--base-desde TRACKER:ID → "TRACKER:ID" con el tracker en mayúsculas y el id un entero positivo; o QBIT:HASH →
+    "QBIT:hash" (el info-hash en minúsculas, v1 de 40 o v2 de 64 cifras hex) de un torrent que ya está en qBittorrent."""
     tracker, sep, torrent_id = value.strip().partition(":")
+    if sep and tracker.upper() == "QBIT":
+        if not re.fullmatch(r"[0-9A-Fa-f]{40}|[0-9A-Fa-f]{64}", torrent_id):
+            raise argparse.ArgumentTypeError(f"Invalid --base-desde: '{value}'. QBIT takes a 40 or 64 hex info-hash")
+        return f"QBIT:{torrent_id.lower()}"
     if not sep or not re.fullmatch(r"[A-Za-z0-9]+", tracker) or not torrent_id.isdecimal() or int(torrent_id) < 1:
-        raise argparse.ArgumentTypeError(f"Invalid --base-desde: '{value}'. Must be TRACKER:ID (e.g., EMU:123)")
+        raise argparse.ArgumentTypeError(
+            f"Invalid --base-desde: '{value}'. Must be TRACKER:ID (e.g., EMU:123) or QBIT:<info-hash>")
     return f"{tracker.upper()}:{int(torrent_id)}"
 
 
@@ -181,8 +187,13 @@ def normalize_args(ns: argparse.Namespace) -> Dict[str, Any]:
 def supplied_args(argv: List[str], parser: argparse.ArgumentParser) -> Dict[str, Any]:
     """normalize_args() of only the options given in argv, so the rest don't reset what is already set."""
     unset = object()  # argparse only fills in defaults for attributes the namespace doesn't have yet
-    ns = parser.parse_args(argv, namespace=argparse.Namespace(**{k: unset for k in vars(parser.parse_args([]))}))
-    return normalize_args(argparse.Namespace(**{k: v for k, v in vars(ns).items() if v is not unset}))
+    # An "append" option (--base-desde) appends to what the namespace holds: it starts from None, not the sentinel,
+    # and is only kept when given (then it is a list).
+    appends = {a.dest for a in parser._actions if isinstance(a, argparse._AppendAction)}
+    inicial = {k: None if k in appends else unset for k in vars(parser.parse_args([]))}
+    ns = parser.parse_args(argv, namespace=argparse.Namespace(**inicial))
+    return normalize_args(argparse.Namespace(**{
+        k: v for k, v in vars(ns).items() if v is not unset and not (k in appends and v is None)}))
 
 
 def apply_special_logic(meta: Dict[str, Any]) -> Dict[str, Any]:
@@ -423,7 +434,9 @@ def build_parser(config: Dict[str, Any]) -> argparse.ArgumentParser:
         "--base-desde",
         dest="base_desde",
         type=_tracker_e_id,
-        help="TRACKER:ID of the same content already on another tracker: build BASE.torrent from that torrent (same pieces, no hashing)",
+        action="append",
+        help="TRACKER:ID of the same content already on another tracker, or QBIT:<info-hash> of its torrent in qBittorrent: "
+        "build BASE.torrent from that torrent (same pieces, no hashing). Repeatable: the first that works is used",
     )
     parser.add_argument("--eventos", dest="eventos", help="Append JSON Lines events to this file (see contrato_eventos.json)")
     parser.add_argument("--config", dest="config", help="Read this config.yaml instead of data/config.yaml")

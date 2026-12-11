@@ -83,22 +83,55 @@ def guardar(job_id: int, uploadrr_path: str, prepared_path: str, al_lanzar: dict
 
 
 def sembrar(job: dict, uploadrr_path: str) -> str | None:
-    """Si `job` reanuda una preparación (`--resume`) y su `tmp/<nombre>` ya no está, escribe en él un meta.json con
-    las capturas que dejó alojadas la última subida de ese mismo fichero. Devuelve la línea para el registro, o None
-    si no se reutiliza nada (Uploadrr las hace de nuevo)."""
+    """When `job` resumes a preparation (`--resume`) and its `tmp/<nombre>` is gone, writes there a meta.json with the
+    screenshots an earlier upload of that same file left hosted: the newest one whose screenshots are all on hosts the
+    target tracker takes (an older upload to another tracker still serves when the newest can't). Returns the line for
+    the log, or None when nothing is reused (Uploadrr makes them again)."""
     prepared = job.get("prepared_path")
     if not job.get("reanuda_uploadrr") or not uploadrr_path or not prepared:
         return None
     with db() as conn:
-        filas = rows_to_dicts(conn.execute(
-            f"SELECT * FROM upload_artifacts WHERE {_SUYOS} AND upload_job_id = ("
-            "SELECT j.id FROM upload_jobs j JOIN upload_artifacts h ON h.upload_job_id = j.id "
-            "WHERE h.artifact_type = 'huella_capturas' AND j.prepared_path = ? AND j.id != ? "
-            "ORDER BY j.id DESC LIMIT 1) ORDER BY id", (prepared, job.get("id") or 0)).fetchall())
-    huella = next((json.loads(f["value"]) for f in filas if f["artifact_type"] == "huella_capturas"), None)
-    if huella is None or huella != huellas(prepared):
+        anteriores = [f["id"] for f in conn.execute(
+            "SELECT DISTINCT j.id FROM upload_jobs j JOIN upload_artifacts h ON h.upload_job_id = j.id "
+            "WHERE h.artifact_type = 'huella_capturas' AND j.prepared_path = ? AND j.id != ? ORDER BY j.id DESC",
+            (prepared, job.get("id") or 0)).fetchall()]
+        por_subida = [rows_to_dicts(conn.execute(
+            "SELECT * FROM upload_artifacts WHERE artifact_type IN ('captura', 'huella_capturas') "
+            "AND upload_job_id = ? ORDER BY id", (job_id,)).fetchall())
+            for job_id in anteriores]
+    if not por_subida:
         return None
+    actuales = huellas(prepared)
     destino = tracker_del_trabajo(job)
+    elegida = next(((filas, *lista) for filas in por_subida
+                    if (lista := _image_list_from(filas, actuales, destino)) is not None), None)
+    if elegida is None:
+        return None
+    filas, lista, distintas = elegida
+    meta = _meta_json(uploadrr_path, prepared)
+    try:
+        meta.parent.mkdir(parents=True)  # falla si sigue ahí: Uploadrr reutiliza lo suyo, como siempre
+        meta.write_text(json.dumps({"image_list": lista}, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        return None
+    return t("Capturas: se pasan a Uploadrr las {n} que la subida #{job_id} dejó alojadas (su carpeta temporal ya no "
+             "estaba), para no volver a hacerlas ni a subirlas.", n=len(distintas), job_id=filas[0]["upload_job_id"])
+
+
+def _image_list_from(filas: list[dict], actuales: dict | None, destino: Tracker) -> tuple[dict, set] | None:
+    """The `image_list` for Uploadrr from one earlier upload's artifacts, and its distinct URLs; None if its file
+    fingerprint is not the current one, a host is not taken by `destino`, a row is unreadable or it has no main
+    screenshots."""
+    try:
+        return _image_list_or_none(filas, actuales, destino)
+    except (TypeError, ValueError, KeyError, AttributeError):  # a damaged row: that upload's screenshots don't serve
+        return None
+
+
+def _image_list_or_none(filas: list[dict], actuales: dict | None, destino: Tracker) -> tuple[dict, set] | None:
+    huella = next((json.loads(f["value"]) for f in filas if f["artifact_type"] == "huella_capturas"), None)
+    if huella is None or actuales is None or huella != actuales:
+        return None
     lista: dict = {"main": [], "episodes": {}}
     distintas = set()  # en un pack, las principales también están en su capítulo
     for captura in filas:
@@ -111,13 +144,4 @@ def sembrar(job: dict, uploadrr_path: str) -> str | None:
         seccion = lista["main"] if datos["capitulo"] is None else lista["episodes"].setdefault(datos["capitulo"], [])
         seccion.append({**urls, "local_file": captura["path"] or ""})
         distintas.add(captura["url"])
-    if not lista["main"]:
-        return None
-    meta = _meta_json(uploadrr_path, prepared)
-    try:
-        meta.parent.mkdir(parents=True)  # falla si sigue ahí: Uploadrr reutiliza lo suyo, como siempre
-        meta.write_text(json.dumps({"image_list": lista}, ensure_ascii=False), encoding="utf-8")
-    except OSError:
-        return None
-    return t("Capturas: se pasan a Uploadrr las {n} que la subida #{job_id} dejó alojadas (su carpeta temporal ya no "
-             "estaba), para no volver a hacerlas ni a subirlas.", n=len(distintas), job_id=filas[0]["upload_job_id"])
+    return (lista, distintas) if lista["main"] else None

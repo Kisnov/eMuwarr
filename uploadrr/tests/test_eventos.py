@@ -450,6 +450,83 @@ def test_base_desde_sin_el_torrent_en_emu_falla(flujo, monkeypatch):
     assert flujo.tracker.bodies == []
 
 
+HASH_QBIT = "ab" * 20
+
+
+def _qbit_exporta(monkeypatch, contenido=None, error=None):
+    """qBittorrent da por /torrents/export el .torrent con HASH_QBIT (o falla con `error`)."""
+    pedidos = []
+
+    def torrents_export(self, torrent_hash):
+        pedidos.append(torrent_hash)
+        if error is not None:
+            raise error
+        return contenido
+
+    monkeypatch.setattr(Qbit, "torrents_export", torrents_export, raising=False)
+    return pedidos
+
+
+def test_base_desde_qbit_saca_el_torrent_de_qbittorrent_sin_preguntar_a_ningun_tracker(flujo, monkeypatch):
+    """eMuwarez caído: el torrent que qBittorrent ya siembra con ese fichero da las piezas, sin la API de nadie."""
+    ruta, firmado = _ya_en_emu(flujo, monkeypatch)
+    pedidos = _qbit_exporta(monkeypatch, firmado)
+    a_emu = []
+    flujo.tracker.routes[("GET", "/api/torrents/42")] = lambda q: (a_emu.append(q), (522, b""))[1]
+    _sin_hashear(monkeypatch)
+
+    codigo, salida = _correr(flujo, ruta, ["-tk", "NOBS", *ARGV_PELICULA[2:], "--resume",
+                                           "--base-desde", f"QBIT:{HASH_QBIT.upper()}", "--base-desde", "EMU:42"])
+
+    assert codigo == 0, salida
+    assert pedidos == [HASH_QBIT]
+    assert a_emu == []  # qBittorrent served first: eMuwarez was never asked
+    assert _resultado(_revisar(flujo)) == ("subido", True)
+    emu = _info(firmado)
+    base = _info((flujo.base / "tmp" / f"{PELICULA}.mkv" / "BASE.torrent").read_bytes())
+    assert base["pieces"] == emu["pieces"] and base["piece length"] == emu["piece length"]
+    assert not list((flujo.base / "tmp" / f"{PELICULA}.mkv").glob("[[]QBIT]*"))  # no se queda ni va a qBittorrent
+    assert len(Qbit.anadidos) == 1
+
+
+def test_base_desde_sigue_con_el_otro_tracker_si_qbittorrent_y_emu_fallan(flujo, monkeypatch):
+    """qBittorrent no lo tiene y eMuwarez da 522: el de N.O.B.S (otra fuente) lo hace."""
+    ruta, firmado = _ya_en_emu(flujo, monkeypatch)
+    pedidos = _qbit_exporta(monkeypatch, error=qbittorrentapi.NotFound404Error())
+    atributos = {"name": NOMBRE_PELICULA, "download_link": f"{flujo.tracker.url}/torrent/download/42.rsskey"}
+    flujo.tracker.routes[("GET", "/api/torrents/42")] = lambda q: (522, b"")
+    flujo.tracker.routes[("GET", "/api/torrents/77")] = lambda q: (200, {"data": {"attributes": atributos}})
+    flujo.config["TRACKERS"]["MNV"] = {"api_key": TOKEN, "anon": False}
+    from src.trackers.MNV import MNV
+    monkeypatch.setattr(MNV, "domain", flujo.tracker.url)
+    _sin_hashear(monkeypatch)
+
+    codigo, salida = _correr(flujo, ruta, ["-tk", "NOBS", *ARGV_PELICULA[2:], "--resume", "--base-desde",
+                                           f"QBIT:{HASH_QBIT}", "--base-desde", "EMU:42", "--base-desde", "MNV:77"])
+
+    assert codigo == 0, salida
+    assert pedidos == [HASH_QBIT]  # qBittorrent was tried first
+    assert "EMU: la API devolvió HTTP 522 para el torrent 42" in salida  # then eMuwarez, then Milnueve
+    assert _resultado(_revisar(flujo)) == ("subido", True)
+    base = _info((flujo.base / "tmp" / f"{PELICULA}.mkv" / "BASE.torrent").read_bytes())
+    assert base["pieces"] == _info(firmado)["pieces"]
+
+
+def test_base_desde_sin_ninguna_fuente_falla_con_los_motivos_de_todas(flujo, monkeypatch):
+    ruta, _firmado = _ya_en_emu(flujo, monkeypatch)
+    _qbit_exporta(monkeypatch, error=qbittorrentapi.APIConnectionError())
+    flujo.tracker.routes[("GET", "/api/torrents/42")] = lambda q: (522, b"")
+
+    codigo, _ = _correr(flujo, ruta, ["-tk", "NOBS", *ARGV_PELICULA[2:], "--resume",
+                                      "--base-desde", f"QBIT:{HASH_QBIT}", "--base-desde", "EMU:42"])
+
+    assert codigo == 1
+    eventos = _revisar(flujo)
+    assert _resultado(eventos) == ("base_sin_torrent", False)
+    assert "qBittorrent" in eventos[-1]["detalle"] and "EMU" in eventos[-1]["detalle"]
+    assert flujo.tracker.bodies == []
+
+
 # --solo-cliente de punta a punta
 
 

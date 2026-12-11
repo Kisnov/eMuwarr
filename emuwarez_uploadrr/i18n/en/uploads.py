@@ -51,8 +51,10 @@ uploads: dict[str, str] = {
     "Uploadrr fue interrumpido": "Uploadrr was interrupted",
     "eMuwarez no tiene el tipo de esta copia (Unknown type on EMU)":
         "eMuwarez does not have this copy's type (Unknown type on EMU)",
-    "No se pudo bajar el torrent del otro tracker para hacer el de esta subida con las mismas piezas":
-        "Could not download the other tracker's torrent to make this upload's with the same pieces",
+    "No se pudo conseguir el torrent de la otra subida (ni de qBittorrent ni de los otros trackers) para hacer el de "
+    "esta con las mismas piezas":
+        "Could not get the other upload's torrent (neither from qBittorrent nor from the other trackers) to make this "
+        "one's with the same pieces",
     "El torrent del otro tracker no coincide con el fichero de la carpeta de subidas: no se sube para no crear un "
     "torrent que no se pueda sembrar junto al otro":
         "The other tracker's torrent does not match the file in the uploads folder: it is not uploaded, so as not to "

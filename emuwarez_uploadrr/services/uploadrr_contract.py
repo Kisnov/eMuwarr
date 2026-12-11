@@ -21,7 +21,7 @@ import re
 import sqlite3
 import sys
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Sequence
 
 from .. import i18n
 
@@ -260,7 +260,7 @@ def build_uploadrr_emu_command(
     anonimo: bool = False,
     personal_release: bool = False,
     solo_cliente: Optional[int | str] = None,
-    base_desde: Optional[str] = None,
+    base_desde: Optional[str | Sequence[str]] = None,
     eventos: Optional[str] = None,
     config: Optional[str] = None,
     tracker: str = "EMU",
@@ -278,9 +278,10 @@ def build_uploadrr_emu_command(
     `solo_cliente` (el id del torrent en eMuwarez) añade `--resume --solo-cliente <id>`: Uploadrr no sube nada,
     solo baja el .torrent firmado de ese id y lo vuelve a añadir a qBittorrent, que lo comprueba.
 
-    `base_desde` («EMU:<id>», el tracker en Uploadrr y el id del torrent en él) añade `--resume --base-desde <valor>`:
-    el mismo contenido ya está en ese tracker y en su `tmp/<nombre>` ya no queda un BASE.torrent reutilizable, así que Uploadrr
-    lo hace con el torrent de allí (mismas piezas, sin hashear) en vez de crear otro que no se podría sembrar junto.
+    `base_desde` («EMU:<id>», el tracker en Uploadrr y el id del torrent en él, o «QBIT:<info-hash>» del torrent en
+    qBittorrent; uno o varios, en orden) añade `--resume` y un `--base-desde <valor>` por cada uno: el mismo contenido
+    ya está subido y en su `tmp/<nombre>` ya no queda un BASE.torrent reutilizable, así que Uploadrr lo hace con el
+    primero de esos torrents que consiga (mismas piezas, sin hashear) en vez de crear otro que no se podría sembrar junto.
 
     `release_format` is the nomenclature's source code (WEB-DL, BDRemux…), sent as `-t`.
 
@@ -366,7 +367,8 @@ def build_uploadrr_emu_command(
     if solo_cliente:
         cmd += ["--solo-cliente", str(solo_cliente)]
     elif base_desde:
-        cmd += ["--base-desde", base_desde]
+        for fuente in [base_desde] if isinstance(base_desde, str) else base_desde:
+            cmd += ["--base-desde", fuente]
     if eventos:
         cmd += ["--eventos", os.path.abspath(eventos)]
     if config:

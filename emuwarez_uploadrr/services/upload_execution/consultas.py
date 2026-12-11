@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import sys
 from pathlib import Path
 from typing import Any
@@ -9,7 +10,7 @@ from typing import Any
 from ...database import get_setting_canonical, row_to_dict, rows_to_dicts
 from ...i18n import t
 from ..upload_states import PREPARATORY_STATUSES
-from ..uploadrr_events import supports_config, supports_events, events_path
+from ..uploadrr_events import supports_config, supports_events, supports_several_base_sources, events_path
 from ..uploadrr_contract import (
     RUNTIME_EMU,
     build_uploadrr_emu_command,
@@ -20,6 +21,8 @@ from ..uploadrr_contract import (
 from .. import trackers
 from .comun import _get_db_conn
 from .config import ruta_config, ruta_descripcion
+
+logger = logging.getLogger(__name__)
 
 
 def get_upload_job(job_id: int, conn=None) -> dict | None:
@@ -208,18 +211,18 @@ def tracker_del_trabajo(job: dict) -> trackers.Tracker:
     return trackers.obtener(job.get("tracker") or trackers.POR_DEFECTO)
 
 
-def subida_con_el_mismo_fichero(job: dict, conn) -> dict | None:
-    """La subida completada del mismo elemento a otro tracker que siembra el mismo fichero de la carpeta de subidas
-    (`prepared_path`) y tiene apuntado su torrent: la que da las piezas a una subida que reutiliza su preparación. La de
-    «Subir también a…» (`copia_de_job_id`) primero: es la que el usuario eligió."""
+def uploads_with_same_file(job: dict, conn) -> list[dict]:
+    """Las subidas completadas del mismo elemento a otros trackers que siembran el mismo fichero de la carpeta de
+    subidas (`prepared_path`) y tienen apuntado su torrent: las que pueden dar las piezas a una subida que reutiliza su
+    preparación. La de «Subir también a…» (`copia_de_job_id`) primero: es la que el usuario eligió."""
     if not job.get("prepared_path") or not job.get("library_item_id"):
-        return None
-    return row_to_dict(conn.execute(
+        return []
+    return rows_to_dicts(conn.execute(
         "SELECT * FROM upload_jobs WHERE library_item_id = ? AND prepared_path = ? AND tracker != ? AND id != ? "
-        "AND status = 'completed' AND result_torrent_id IS NOT NULL ORDER BY id = ? DESC, id LIMIT 1",
+        "AND status = 'completed' AND result_torrent_id IS NOT NULL ORDER BY id = ? DESC, id",
         (job["library_item_id"], job["prepared_path"], job.get("tracker") or trackers.POR_DEFECTO, job.get("id") or 0,
          job.get("copia_de_job_id") or 0),
-    ).fetchone())
+    ).fetchall())
 
 
 def base_torrent_de(uploadrr_path: str, prepared_path: str) -> Path:
@@ -239,20 +242,32 @@ def base_reutilizable(uploadrr_path: str, prepared_path: str) -> bool:
     return isinstance(pasos, list) and "torrent" in pasos and base.is_file()
 
 
-def base_desde_para(job: dict, conn, uploadrr_path: str) -> str | None:
-    """`--base-desde` («EMU:<id>») para una subida que reutiliza la preparación de otra a otro tracker cuando su
-    BASE.torrent ya no vale (el mantenimiento borra `tmp/<nombre>` a los pocos días, o quedó sin la marca `torrent`):
-    sin él, Uploadrr lo volvería a hashear, y otro tamaño de pieza haría un torrent que no se siembra junto al otro.
-    None si no hace falta."""
+def base_desde_para(job: dict, conn, uploadrr_path: str) -> list[str] | None:
+    """The `--base-desde` sources for an upload that reuses another one's preparation to another tracker when its
+    BASE.torrent is no longer usable (the maintenance deletes `tmp/<nombre>` after a few days, or it was left without
+    the `torrent` mark): without one, Uploadrr would hash it again, and another piece size would make a torrent that
+    is not seeded alongside the other. In order: «QBIT:<info-hash>» for each torrent qBittorrent has whole with that
+    file (no tracker needed), then «<TK>:<id>» for each completed upload of that file to another tracker, so one
+    tracker being down doesn't stop it. An Uploadrr checkout that takes a single TRACKER:ID gets only the first upload.
+    None if not needed."""
     if not job.get("reanuda_uploadrr") or not uploadrr_path or not job.get("prepared_path"):
         return None
     if base_reutilizable(uploadrr_path, job["prepared_path"]):
         return None
-    otra = subida_con_el_mismo_fichero(job, conn)
-    if otra is None:
+    otras = uploads_with_same_file(job, conn)
+    if not otras:
         return None
-    torrent_id = str(otra["result_torrent_id"]).strip()
-    return f"{tracker_del_trabajo(otra).uploadrr}:{torrent_id}" if torrent_id.isdecimal() else None
+    fuentes = [f"{tracker_del_trabajo(otra).uploadrr}:{str(otra['result_torrent_id']).strip()}"
+               for otra in otras if str(otra["result_torrent_id"]).strip().isdecimal()]
+    if not supports_several_base_sources(uploadrr_path):
+        return fuentes[:1] or None
+    from ..seeding_qbit import content_infohashes
+    try:
+        en_qbit = content_infohashes(conn, job["prepared_path"])
+    except Exception:  # the trackers can still give it; a defect here must not stop the upload, but is logged
+        logger.exception("Subida %s: no se pudieron leer de qBittorrent los torrents del fichero", job.get("id"))
+        en_qbit = []
+    return [f"QBIT:{h}" for h in en_qbit[:3]] + fuentes or None
 
 
 def build_uploadrr_execution_command(job: dict, conn=None, *, solo_cliente: str | None = None) -> dict:

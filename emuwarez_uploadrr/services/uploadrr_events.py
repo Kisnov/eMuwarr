@@ -50,6 +50,12 @@ def supports_config(uploadrr_dir: str | os.PathLike | None) -> bool:
     return _contract(uploadrr_dir).get("config") is True
 
 
+def supports_several_base_sources(uploadrr_dir: str | os.PathLike | None) -> bool:
+    """Whether `--base-desde` can be repeated and take `QBIT:<info-hash>` (`"base_desde_varias": true`): the torrent
+    comes from qBittorrent first, then from each tracker that has the same file. An older checkout takes one TRACKER:ID."""
+    return _contract(uploadrr_dir).get("base_desde_varias") is True
+
+
 def events_path(job_id: int, *, resend: bool = False) -> Path:
     """El fichero de eventos de este trabajo, junto a la base (el proceso de Uploadrr lo escribe con el mismo usuario).
     Un trabajo nuevo por intento; el reenvío a qBittorrent repite el mismo, por eso lleva su propio nombre."""
@@ -167,7 +173,8 @@ RESULT_MESSAGES: dict[str, str] = {
     "config_invalida": N_("El config.yaml de Uploadrr no es válido"),
     "interrumpido": N_("Uploadrr fue interrumpido"),
     "tipo_desconocido": N_("eMuwarez no tiene el tipo de esta copia (Unknown type on EMU)"),
-    "base_sin_torrent": N_("No se pudo bajar el torrent del otro tracker para hacer el de esta subida con las mismas piezas"),
+    "base_sin_torrent": N_("No se pudo conseguir el torrent de la otra subida (ni de qBittorrent ni de los otros "
+                           "trackers) para hacer el de esta con las mismas piezas"),
     "base_no_coincide": N_("El torrent del otro tracker no coincide con el fichero de la carpeta de subidas: no se sube "
                            "para no crear un torrent que no se pueda sembrar junto al otro"),
 }

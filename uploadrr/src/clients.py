@@ -79,6 +79,41 @@ class Clients:
         log.debug(f"Torrent validation result: valid={valid}, path={torrent_path}")
         return torrent_path if valid else None
 
+    async def export_from_qbit(self, meta: dict, infohash: str, destino: Path) -> str:
+        """--base-desde QBIT:<hash>: writes to `destino` the .torrent qBittorrent has with that info-hash
+        (`/torrents/export`, qBittorrent 4.5+), asking no tracker. "" when written; otherwise the reason (Spanish, for
+        the log). The job's client when it is a qBittorrent, else the first qBittorrent in the config."""
+        clientes = self.config.get("TORRENT_CLIENTS") or {}
+        nombre = self._get_torrent_client(meta)
+        candidatos = [clientes.get(nombre)] if nombre and nombre != "none" else []
+        candidatos += list(clientes.values())
+        client = next((c for c in candidatos
+                       if isinstance(c, dict) and str(c.get("torrent_client", "")).lower() == "qbit"), None)
+        if client is None:
+            return "no hay qBittorrent en el config"
+
+        def exportar() -> bytes:
+            qbt_client = self._qbit_client(client)
+            qbt_client.auth_log_in()
+            return qbt_client.torrents_export(torrent_hash=infohash)
+
+        try:
+            contenido = await asyncio.to_thread(exportar)
+        except qbittorrentapi.LoginFailed:
+            return "credenciales de qBittorrent incorrectas"
+        except qbittorrentapi.NotFound404Error:
+            return "qBittorrent no tiene ese torrent (o es anterior a la 4.5 y no sabe exportarlo)"
+        except Exception as e:  # sin conexión, proxy de qui caído…: se prueba la fuente siguiente
+            return f"no se pudo pedir a qBittorrent ({type(e).__name__})"
+        if not contenido:
+            return "qBittorrent devolvió un .torrent vacío"
+        try:
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            destino.write_bytes(contenido)
+        except OSError as e:
+            return f"no se pudo guardar el .torrent de qBittorrent ({type(e).__name__})"
+        return ""
+
     async def is_valid_torrent(
         self, meta: dict, torrent_path: Path, torrenthash: str, torrent_client: str, print_err: bool = False
     ) -> Tuple[bool, Path]:
