@@ -52,7 +52,9 @@ def _tracker_e_id(value: str) -> str:
     """--base-desde TRACKER:ID → "TRACKER:ID" con el tracker en mayúsculas y el id un entero positivo; o QBIT:HASH →
     "QBIT:hash" (el info-hash en minúsculas, v1 de 40 o v2 de 64 cifras hex) de un torrent que ya está en qBittorrent."""
     tracker, sep, torrent_id = value.strip().partition(":")
-    if sep and tracker.upper() == "QBIT" and re.fullmatch(r"[0-9A-Fa-f]{40}|[0-9A-Fa-f]{64}", torrent_id):
+    if sep and tracker.upper() == "QBIT":
+        if not re.fullmatch(r"[0-9A-Fa-f]{40}|[0-9A-Fa-f]{64}", torrent_id):
+            raise argparse.ArgumentTypeError(f"Invalid --base-desde: '{value}'. QBIT takes a 40 or 64 hex info-hash")
         return f"QBIT:{torrent_id.lower()}"
     if not sep or not re.fullmatch(r"[A-Za-z0-9]+", tracker) or not torrent_id.isdecimal() or int(torrent_id) < 1:
         raise argparse.ArgumentTypeError(

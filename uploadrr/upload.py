@@ -410,7 +410,7 @@ class Uploadrr:
         fuentes = [fuentes] if isinstance(fuentes, str) else list(fuentes)
         fallos: List[Tuple[str, str]] = []
         for fuente in fuentes:
-            fallo = await self._base_desde_una(meta, fuente)
+            fallo = await self._base_from_source(meta, fuente)
             if fallo is None:
                 return None
             fallos.append(fallo)
@@ -419,13 +419,13 @@ class Uploadrr:
         codigo = "base_no_coincide" if any(c == "base_no_coincide" for c, _m in fallos) else "base_sin_torrent"
         return codigo, "; ".join(m for _c, m in fallos)
 
-    async def _base_desde_una(self, meta: Dict[str, Any], fuente: str) -> Optional[Tuple[str, str]]:
+    async def _base_from_source(self, meta: Dict[str, Any], fuente: str) -> Optional[Tuple[str, str]]:
         """Una fuente de --base-desde: None si escribió BASE.torrent, o (código, motivo)."""
         tracker_id, _, torrent_id = fuente.partition(":")
         if tracker_id == "QBIT":
             de = f"el torrent {torrent_id[:8]}… de qBittorrent"
             torrent = Path(meta["base_dir"]) / "tmp" / meta["uuid"] / f"[QBIT]{torrent_id}.torrent"
-            motivo = await self.client.exportar_de_qbit(meta, torrent_id, torrent)
+            motivo = await self.client.export_from_qbit(meta, torrent_id, torrent)
             if motivo:
                 torrent.unlink(missing_ok=True)
                 return "base_sin_torrent", f"No se pudo sacar {de}: {motivo}"

@@ -96,14 +96,15 @@ def sembrar(job: dict, uploadrr_path: str) -> str | None:
             "WHERE h.artifact_type = 'huella_capturas' AND j.prepared_path = ? AND j.id != ? ORDER BY j.id DESC",
             (prepared, job.get("id") or 0)).fetchall()]
         por_subida = [rows_to_dicts(conn.execute(
-            f"SELECT * FROM upload_artifacts WHERE {_SUYOS} AND upload_job_id = ? ORDER BY id", (job_id,)).fetchall())
+            "SELECT * FROM upload_artifacts WHERE artifact_type IN ('captura', 'huella_capturas') "
+            "AND upload_job_id = ? ORDER BY id", (job_id,)).fetchall())
             for job_id in anteriores]
     if not por_subida:
         return None
     actuales = huellas(prepared)
     destino = tracker_del_trabajo(job)
     elegida = next(((filas, *lista) for filas in por_subida
-                    if (lista := _lista_para(filas, actuales, destino)) is not None), None)
+                    if (lista := _image_list_from(filas, actuales, destino)) is not None), None)
     if elegida is None:
         return None
     filas, lista, distintas = elegida
@@ -117,9 +118,17 @@ def sembrar(job: dict, uploadrr_path: str) -> str | None:
              "estaba), para no volver a hacerlas ni a subirlas.", n=len(distintas), job_id=filas[0]["upload_job_id"])
 
 
-def _lista_para(filas: list[dict], actuales: dict | None, destino: Tracker) -> tuple[dict, set] | None:
+def _image_list_from(filas: list[dict], actuales: dict | None, destino: Tracker) -> tuple[dict, set] | None:
     """The `image_list` for Uploadrr from one earlier upload's artifacts, and its distinct URLs; None if its file
-    fingerprint is not the current one, a host is not taken by `destino` or it has no main screenshots."""
+    fingerprint is not the current one, a host is not taken by `destino`, a row is unreadable or it has no main
+    screenshots."""
+    try:
+        return _image_list_or_none(filas, actuales, destino)
+    except (TypeError, ValueError, KeyError, AttributeError):  # a damaged row: that upload's screenshots don't serve
+        return None
+
+
+def _image_list_or_none(filas: list[dict], actuales: dict | None, destino: Tracker) -> tuple[dict, set] | None:
     huella = next((json.loads(f["value"]) for f in filas if f["artifact_type"] == "huella_capturas"), None)
     if huella is None or actuales is None or huella != actuales:
         return None

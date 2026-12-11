@@ -67,7 +67,7 @@ Only the trackers the app uploads to live here: EMU and the `Unit3dConTabla` cla
   when the shared `tmp/<uuid>/BASE.torrent` is gone: first the torrents qBittorrent seeds whole with that file, then each
   tracker that has it, so one tracker being down doesn't stop it (`"base_desde_varias": true` in `contrato_eventos.json`
   tells the app; an older checkout gets one TRACKER:ID). After prep (and the TMDb check), before screenshots, it tries the
-  sources in order: `QBIT:` exports the .torrent from qBittorrent (`Clients.exportar_de_qbit`, `/torrents/export`,
+  sources in order: `QBIT:` exports the .torrent from qBittorrent (`Clients.export_from_qbit`, `/torrents/export`,
   qBittorrent 4.5+), `TRACKER:` downloads it with that tracker's adapter (`descargar_subido`, which needs its key in the
   config). The first one that checks against `PATH` (`fichero_distinto`) writes `BASE.torrent` with
   `TorrentMaker.from_existing` (same `name`, `files`, `pieces`, `piece length`; `source` becomes `Uploadrr`, so the

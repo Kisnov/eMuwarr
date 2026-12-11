@@ -76,7 +76,7 @@ def test_base_desde_se_repite_y_admite_el_hash_de_qbittorrent():
 
 
 @pytest.mark.parametrize("valor", ["EMU", "EMU:", ":12", "EMU:abc", "EMU:0", "EMU:-3", "E/MU:4",
-                                   "QBIT:", "QBIT:abc", "QBIT:" + "g" * 40, "QBIT:" + "a" * 41])
+                                   "QBIT:", "QBIT:abc", "QBIT:123", "QBIT:" + "g" * 40, "QBIT:" + "a" * 41])
 def test_base_desde_sin_tracker_e_id_no_se_acepta(valor):
     with pytest.raises(SystemExit):
         _meta(["--base-desde", valor])

@@ -490,7 +490,7 @@ def test_base_desde_qbit_saca_el_torrent_de_qbittorrent_sin_preguntar_a_ningun_t
 def test_base_desde_sigue_con_el_otro_tracker_si_qbittorrent_y_emu_fallan(flujo, monkeypatch):
     """qBittorrent no lo tiene y eMuwarez da 522: el de N.O.B.S (otra fuente) lo hace."""
     ruta, firmado = _ya_en_emu(flujo, monkeypatch)
-    _qbit_exporta(monkeypatch, error=qbittorrentapi.NotFound404Error())
+    pedidos = _qbit_exporta(monkeypatch, error=qbittorrentapi.NotFound404Error())
     atributos = {"name": NOMBRE_PELICULA, "download_link": f"{flujo.tracker.url}/torrent/download/42.rsskey"}
     flujo.tracker.routes[("GET", "/api/torrents/42")] = lambda q: (522, b"")
     flujo.tracker.routes[("GET", "/api/torrents/77")] = lambda q: (200, {"data": {"attributes": atributos}})
@@ -503,6 +503,8 @@ def test_base_desde_sigue_con_el_otro_tracker_si_qbittorrent_y_emu_fallan(flujo,
                                            f"QBIT:{HASH_QBIT}", "--base-desde", "EMU:42", "--base-desde", "MNV:77"])
 
     assert codigo == 0, salida
+    assert pedidos == [HASH_QBIT]  # qBittorrent was tried first
+    assert "EMU: la API devolvió HTTP 522 para el torrent 42" in salida  # then eMuwarez, then Milnueve
     assert _resultado(_revisar(flujo)) == ("subido", True)
     base = _info((flujo.base / "tmp" / f"{PELICULA}.mkv" / "BASE.torrent").read_bytes())
     assert base["pieces"] == _info(firmado)["pieces"]

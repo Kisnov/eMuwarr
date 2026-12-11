@@ -163,6 +163,19 @@ def test_an_older_upload_serves_when_the_newest_one_used_hosts_the_tracker_refus
         f"https://i.ibb.co/Peli-{n}.png" for n in range(4)}
 
 
+def test_a_damaged_newer_upload_does_not_hide_an_older_one(db_conn, tmp_path):
+    uploadrr, ruta, iid, emu = _peli_subida(db_conn, tmp_path)
+    ca.guardar(emu, str(uploadrr), str(ruta), ca.huellas(str(ruta)))
+    mnv = _trabajo(db_conn, iid, tracker="mnv", status="completed", prepared_path=str(ruta), result_torrent_id="7")
+    ca.guardar(mnv, str(uploadrr), str(ruta), ca.huellas(str(ruta)))
+    db_conn.execute("UPDATE upload_artifacts SET raw_json = NULL WHERE upload_job_id = ? AND artifact_type = 'captura'",
+                    (mnv,))
+    db_conn.commit()
+    shutil.rmtree(uploadrr / "tmp" / ruta.name)
+
+    assert f"la subida #{emu}" in ca.sembrar(_nobs(db_conn, iid, ruta), str(uploadrr))
+
+
 @pytest.mark.parametrize("url, admite", [
     ("https://i.ibb.co/a.png", True), ("https://ibb.co/a", True), ("https://ibb/a", False),
     ("https://ptpimg.me/a.png", False), ("https://notibb.co/a", False),

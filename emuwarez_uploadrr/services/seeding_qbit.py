@@ -381,7 +381,7 @@ def completo_en_qbit(conn: sqlite3.Connection, rutas: dict[str, str]) -> dict[st
 _INFO_HASH = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
 
-def hashes_del_contenido(conn: sqlite3.Connection, ruta: str) -> list[str]:
+def content_infohashes(conn: sqlite3.Connection, ruta: str) -> list[str]:
     """The info-hashes of the torrents qBittorrent has whole (100 %, no error) with `ruta`, a file of the uploads
     folder, as content (`content_path`: the same match as `completo_en_qbit`), of any tracker: each one has that file's
     pieces, so Uploadrr can build another upload's BASE.torrent from it (`--base-desde QBIT:<hash>`) without asking

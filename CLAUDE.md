@@ -158,7 +158,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   The nightly maintenance deletes a `tmp/<name>` nobody touched for `mantenimiento.dias_tmp` days (7) unless its job is
   running; `--resume` and `--solo-cliente` then start from nothing and regenerate it, except that a job reusing another
   tracker's preparation whose `BASE.torrent` is gone or not reusable (no `torrent` step in its meta.json) launches with `--base-desde` (`consultas.base_desde_para`): one `QBIT:<hash>` per torrent qBittorrent seeds whole
-  with that file (`seeding_qbit.hashes_del_contenido`), then `<TK>:<id>` for every completed upload of it to another tracker;
+  with that file (`seeding_qbit.content_infohashes`), then `<TK>:<id>` for every completed upload of it to another tracker;
   Uploadrr builds it from the first that works (same pieces; `base_no_coincide` / `base_sin_torrent` otherwise), so a tracker that is down doesn't block it.
   The screenshots survive that too: at the end of every job the app stores the hosted URLs of its `image_list` and the
   file's fingerprint as `upload_artifacts` (`captura`, `huella_capturas`; `upload_execution/capturas_alojadas.py`), and

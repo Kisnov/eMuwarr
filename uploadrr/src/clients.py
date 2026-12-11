@@ -79,12 +79,17 @@ class Clients:
         log.debug(f"Torrent validation result: valid={valid}, path={torrent_path}")
         return torrent_path if valid else None
 
-    async def exportar_de_qbit(self, meta: dict, infohash: str, destino: Path) -> str:
-        """--base-desde QBIT:<hash>: escribe en `destino` el .torrent que qBittorrent tiene con ese info-hash
-        (`/torrents/export`, qBittorrent 4.5 o más), sin pedir nada a ningún tracker. "" si quedó escrito; si no, el motivo."""
+    async def export_from_qbit(self, meta: dict, infohash: str, destino: Path) -> str:
+        """--base-desde QBIT:<hash>: writes to `destino` the .torrent qBittorrent has with that info-hash
+        (`/torrents/export`, qBittorrent 4.5+), asking no tracker. "" when written; otherwise the reason (Spanish, for
+        the log). The job's client when it is a qBittorrent, else the first qBittorrent in the config."""
+        clientes = self.config.get("TORRENT_CLIENTS") or {}
         nombre = self._get_torrent_client(meta)
-        client = (self.config.get("TORRENT_CLIENTS") or {}).get(nombre) if nombre and nombre != "none" else None
-        if not client or str(client.get("torrent_client", "")).lower() != "qbit":
+        candidatos = [clientes.get(nombre)] if nombre and nombre != "none" else []
+        candidatos += list(clientes.values())
+        client = next((c for c in candidatos
+                       if isinstance(c, dict) and str(c.get("torrent_client", "")).lower() == "qbit"), None)
+        if client is None:
             return "no hay qBittorrent en el config"
 
         def exportar() -> bytes:
