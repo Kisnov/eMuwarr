@@ -25,10 +25,10 @@ def test_an_integration_error_in_english(english, http_falso):
     with pytest.raises(IntegrationError, match="Empty URL"):
         normalize_base_url("")
     http_falso.responde(respuesta(500, cuerpo="boom"))
-    with pytest.raises(IntegrationError, match=r"HTTP 500 at http://x/api: boom"):
+    with pytest.raises(IntegrationError, match=r"^x had an internal error \(HTTP 500\)\. Try again later\.$"):
         request_json("GET", "http://x/api")
     http_falso.responde(tiempo_agotado())
-    with pytest.raises(IntegrationError, match=r"Could not connect to http://x/api: timed out"):
+    with pytest.raises(IntegrationError, match=r"^x is not responding: timed out\.$"):
         request_json("GET", "http://x/api")
 
 

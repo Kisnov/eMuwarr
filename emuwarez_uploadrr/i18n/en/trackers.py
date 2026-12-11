@@ -13,7 +13,6 @@ trackers: dict[str, str] = {
     "Error": "Error",
     "No hay API key de {nombre} configurada": "No {nombre} API key configured",
     "Comprobando conexión con {nombre}…": "Checking the connection with {nombre}…",
-    "No se pudo conectar con {nombre}: {motivo}": "Could not connect to {nombre}: {motivo}",
     "Buscando torrents nuevos en {nombre}…": "Looking for new torrents on {nombre}…",
     "Descargando catálogo de {nombre}…": "Downloading the {nombre} catalogue…",
     "Guardando torrents nuevos…": "Saving new torrents…",

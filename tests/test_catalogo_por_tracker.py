@@ -125,7 +125,7 @@ def test_la_tanda_lee_emuwarez_y_luego_los_trackers_con_clave(db_conn, descargas
 
     assert [c["tracker"] for c in descargas.llamadas] == ["EMU"]  # Milnueve falló al conectar
     progreso = ec.get_sync_progress()
-    assert progreso["error"] is None and progreso["error_otros"].startswith("Milnueve: No se pudo conectar con Milnueve")
+    assert progreso["error"] is None and progreso["error_otros"].startswith("Milnueve: no responde")
     assert progreso["torrents"] == 1  # el aviso del final cuenta los de eMuwarez
     # Lo de eMuwarez vale: su fallo no deshace la marca de la tanda.
     conn = connect(db_path())

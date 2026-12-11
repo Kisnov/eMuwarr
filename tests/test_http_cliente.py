@@ -234,13 +234,12 @@ def test_arr_request_devuelve_el_json_con_sus_cabeceras(http_falso):
 
 
 @pytest.mark.parametrize("fallo,tipo,texto", [
-    (respuesta(401), "ArrAuthError", "Autenticación fallida en http://radarr:7878/api/v3/movie (HTTP 401)"),
+    (respuesta(401), "ArrAuthError", "radarr:7878 rechaza la API key (HTTP 401)"),
     (respuesta(403), "ArrAuthError", "(HTTP 403)"),
-    (respuesta(500, cuerpo=b"boom"), "ArrApiError", "HTTP 500 desde http://radarr:7878/api/v3/movie: boom"),
-    (respuesta(200, cuerpo=b"<html>"), "ArrApiError", "Respuesta no-JSON"),
-    (falla_conexion("[Errno 111] Connection refused"), "ArrConnectionError",
-     "No se pudo conectar con http://radarr:7878/api/v3/movie: [Errno 111] Connection refused"),
-    (tiempo_agotado(), "ArrConnectionError", "Timeout conectando con http://radarr:7878/api/v3/movie"),
+    (respuesta(500, cuerpo=b"boom"), "ArrApiError", "radarr:7878 ha tenido un error interno (HTTP 500)"),
+    (respuesta(200, cuerpo=b"<html>"), "ArrApiError", "radarr:7878 ha devuelto una respuesta que no se entiende"),
+    (falla_conexion("[Errno 111] Connection refused"), "ArrConnectionError", "radarr:7878 rechaza la conexión"),
+    (tiempo_agotado(), "ArrConnectionError", "radarr:7878 no responde: tiempo de espera agotado"),
 ])
 def test_arr_request_traduce_los_errores(http_falso, fallo, tipo, texto):
     from emuwarez_uploadrr.integrations import arr_base

@@ -73,18 +73,14 @@ notifications: dict[str, str] = {
     "URL de webhook de Discord inválida": "Invalid Discord webhook URL",
     "Discord respondió HTTP {status}": "Discord responded with HTTP {status}",
     "Webhook de Discord inválido o eliminado": "Discord webhook invalid or deleted",
-    "Error HTTP {status} al enviar a Discord": "HTTP error {status} when sending to Discord",
     "Timeout al conectar con Discord": "Timed out connecting to Discord",
-    "No se pudo conectar con Discord: {motivo}": "Could not connect to Discord: {motivo}",
     "Bot token de Telegram no configurado": "Telegram bot token not configured",
     "Chat ID de Telegram no configurado": "Telegram chat ID not configured",
     "Error desconocido de Telegram": "Unknown Telegram error",
     "Bot token de Telegram inválido": "Invalid Telegram bot token",
     "Chat ID de Telegram inválido o el bot no tiene acceso":
         "Invalid Telegram chat ID, or the bot has no access to it",
-    "Error HTTP {status} al conectar con Telegram": "HTTP error {status} when connecting to Telegram",
     "Timeout al conectar con Telegram": "Timed out connecting to Telegram",
-    "No se pudo conectar con Telegram: {motivo}": "Could not connect to Telegram: {motivo}",
     "Error inesperado: {tipo}": "Unexpected error: {tipo}",
 
     # Backups

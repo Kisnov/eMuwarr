@@ -203,7 +203,8 @@ def test_las_peticiones_salen_igual_que_con_urllib():
     assert servidor.ultima.content == json.dumps({"chat_id": "-100123", "text": "hola"}).encode("utf-8")
 
 
-def test_el_motivo_de_un_fallo_de_red_llega_al_mensaje():
-    with servidor_falso(_url_error("[Errno 111] Connection refused")):
+def test_un_fallo_de_red_se_dice_en_una_frase(caplog):
+    with caplog.at_level("WARNING"), servidor_falso(_url_error("[Errno 111] Connection refused")):
         r = send_discord("https://discord.com/api/webhooks/123/abc", "hola")
-    assert r["message"] == "No se pudo conectar con Discord: [Errno 111] Connection refused"
+    assert r["message"] == "Discord rechaza la conexión: ¿está encendido y en ese puerto?"
+    assert "[Errno 111] Connection refused" in caplog.text

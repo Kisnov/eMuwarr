@@ -79,13 +79,14 @@ def test_login_403_and_other_http_errors(http_falso):
     _fake_qbit(http_falso, respuesta(403))
     assert "403" in qb.qbit_test_connection("http://qbit", "8080", "admin", "x")["error"]
     _fake_qbit(http_falso, respuesta(502))
-    assert qb.qbit_test_connection("http://qbit", "8080", "admin", "x")["error"] == "HTTP 502 desde qBittorrent"
+    assert qb.qbit_test_connection("http://qbit", "8080", "admin", "x")["error"] == (
+        "qBittorrent no está disponible ahora mismo (HTTP 502). Vuelve a probar más tarde.")
 
 
 def test_login_connection_error_is_reported(http_falso):
     _fake_qbit(http_falso, falla_conexion("[Errno 111] Connection refused"))
     r = qb.qbit_test_connection("http://qbit", "8080", "admin", "x")
-    assert r == {"ok": False, "error": "No se pudo conectar con qBittorrent: [Errno 111] Connection refused"}
+    assert r == {"ok": False, "error": "qBittorrent rechaza la conexión: ¿está encendido y en ese puerto?"}
 
 
 def test_a_failed_version_request_still_logs_in(http_falso):
