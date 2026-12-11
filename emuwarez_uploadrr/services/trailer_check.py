@@ -26,6 +26,25 @@ from typing import Optional
 
 _YOUTUBE_RE = re.compile(r"\[youtube\]\s*([A-Za-z0-9_-]+)\s*\[/youtube\]", re.I)
 
+# A trailer pasted in the wizard's Resumen: a YouTube link or its bare 11-character id. Uploadrr's `--youtube`
+# (uploadrr/src/args.py, `_youtube_key`) accepts the same, and the frontend copy is `asistente/trailer.ts`.
+_YOUTUBE_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+_YOUTUBE_URL = re.compile(
+    r"(?:https?://)?(?:(?:www|m|music)\.)?(?:youtube\.com/(?:watch\?(?:[^#]*&)?v=|embed/|shorts/|live/|v/)|youtu\.be/)"
+    r"([A-Za-z0-9_-]{11})(?=$|[?&#/])"
+)
+
+
+def youtube_id(text: str | None) -> Optional[str]:
+    """The video id of a YouTube link (watch?v=, youtu.be/, embed/, shorts/, live/) or of a bare id; None if `text`
+    is neither."""
+    text = (text or "").strip()
+    if _YOUTUBE_ID.fullmatch(text):
+        return text
+    match = _YOUTUBE_URL.match(text)
+    return match.group(1) if match else None
+
+
 # upload_jobs.trailer_estado (esquema 54). NULL: no se comprobó, o no se encontró el archivo de descripción.
 TRAILER_INCLUIDO = "incluido"
 # eMuwarez exige el tráiler y la descripción salió sin él: hay que ponerlo a mano editando el torrent.

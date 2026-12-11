@@ -46,6 +46,7 @@ import { PROVIDER_SOURCES } from './constantes'
 import { mergeRemuxTracks } from './RemuxTable'
 import { useElegibilidadLote } from '../lote/useLote'
 import { useComprobaciones, useComprobacionesTanda } from './useComprobaciones'
+import { youtubeId } from './trailer'
 import { useDestinos } from './useDestinos'
 import { useDetallesTemporada } from './useDetallesTemporada'
 import { useNombresTanda } from './useNombresTanda'
@@ -247,6 +248,11 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   })
   // Escribirla cuenta como un cambio: cerrar el asistente pide confirmación antes de perderla.
   const escribirDescripcion = (texto: string) => { editado.current = true; setDescripcion(texto) }
+  // The trailer pasted in the Resumen (a YouTube link): it replaces TMDb's in the description. Empty: TMDb's.
+  const [trailer, setTrailer] = useState('')
+  const editTrailer = (texto: string) => { editado.current = true; setTrailer(texto) }
+  const trailerId = youtubeId(trailer)
+  const trailerInvalid = trailer.trim() !== '' && trailerId == null
   const editarDescripcionDe = (id: string, texto: string) => {
     editado.current = true
     setDescripcionPorTracker(d => ({ ...d, [id]: texto }))
@@ -841,6 +847,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     setPreview(null)
     // Ni la descripción: las notas de un capítulo no son las del siguiente.
     setDescripcion(plantilla.current); setDescripcionPorTracker({})
+    setTrailer('')
   }, [targetId])
 
   const detalles = useDetallesTemporada({
@@ -1220,7 +1227,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   }, [trackerPrincipal])
 
   // Cada otro tracker elegido tiene que admitirlo por sus normas de idioma.
-  const canUpload = !!checks?.ready && destinos.length > 0
+  const canUpload = !!checks?.ready && destinos.length > 0 && !trailerInvalid
     && destinos.every(d => d.id === 'emu' || reglas.get(d.id)?.permitido === true)
   // Queues the upload and hands off to Subidas immediately — nomenclature
   // rename, track remux, and the actual Uploadrr start all run server-side
@@ -1269,6 +1276,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
           tracker === 'emu' ? undefined : tracker,
           descripcionDe(tracker),
           tracker === confirmada,
+          trailerId ?? undefined,
         )
         if (r.status === 'incierta') {
           setUploadMsg(`✗ ${r.errors.join(' ')}${yaEnCola()}`)
@@ -1450,6 +1458,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     anonimoMarcado, personalReleaseMarcado, marcasMixtas, elegirAnonimo, elegirPersonalRelease, opcionesTracker,
     trackersParaSubir, trackersElegidos, elegirTracker, destinos, destinoSubida, reglas, reglasDe,
     descripcion, escribirDescripcion, descripcionPorTracker, descripcionPropia, editarDescripcionDe,
+    trailer, editTrailer, trailerInvalid,
     batchQueue, batchIsEpisodes, batchItemTitle, batchPhase, batchResults,
     batchViewId, setBatchViewId, batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex, batchEnCurso, batchProgreso,
     batchChecksError, batchAnterior, repetirComprobacionesTanda, uploadAllSeasons, uploadAllEpisodes, nombresTanda,

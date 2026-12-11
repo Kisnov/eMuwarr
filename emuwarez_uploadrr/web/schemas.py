@@ -1260,6 +1260,8 @@ class UploadJobDetail(BaseModel):
     copia_de_job_id: Optional[int] = None
     # La descripción propia que lleva (BBCode), o None.
     descripcion: Optional[str] = None
+    # The YouTube id pasted in the Resumen (it replaces TMDb's trailer), or None.
+    trailer: Optional[str] = None
     # Si falló por duplicado: los torrents del tracker con los que chocó, el nombre más parecido primero (vacía si
     # Uploadrr no los dijo). None si no falló por duplicado.
     duplicados: Optional[list[DuplicateCandidate]] = None
@@ -1468,8 +1470,21 @@ class UploadQueueBody(BaseModel):
     tracker: Optional[str] = None
     # Descripción propia (BBCode) del Resumen: Uploadrr la añade a la que genera. None o vacía: solo la generada.
     descripcion: Optional[str] = Field(None, max_length=30000)
+    # The trailer pasted in the Resumen: a YouTube link or id, stored as the id. None or empty: TMDb's (AniList's).
+    trailer: Optional[str] = Field(None, max_length=500)
     # Subir aunque la última subida a ese tracker sea de resultado incierto (sin él, `status` "incierta").
     confirmar_incierta: bool = False
+
+    @field_validator("trailer")
+    @classmethod
+    def trailer_is_youtube(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or not v.strip():
+            return None
+        from ..services.trailer_check import youtube_id
+        video = youtube_id(v)
+        if not video:
+            raise ValueError(t("El tráiler tiene que ser un enlace de YouTube."))
+        return video
 
 
 class UploadTarget(BaseModel):

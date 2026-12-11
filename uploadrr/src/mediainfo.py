@@ -540,7 +540,9 @@ class MediaInfoHandler:
                 extra = mi["media"]["track"][0]["extra"]
                 for key in extra:
                     if key.lower().startswith("tmdb"):
-                        category, tmdbid = parse_tmdb_id(id=extra[key], category=category)
+                        tag_category, tag_id = parse_tmdb_id(str(extra[key] or ""), category)
+                        if tag_id.isdecimal() and int(tag_id) > 0:  # an empty or broken tag leaves the search to the name
+                            category, tmdbid = tag_category or category, tag_id
                     if key.lower().startswith("imdb"):
                         try:
                             imdbid = str(int(extra[key].replace("tt", ""))).zfill(7)

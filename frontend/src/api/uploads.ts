@@ -64,11 +64,14 @@ export async function queueUpload(
   descripcion?: string,
   // Subir aunque la última subida a ese tracker quedara incierta (sin él, el servidor contesta `status` 'incierta').
   confirmarIncierta = false,
+  // The YouTube trailer pasted in the Resumen (its id); without it, TMDb's (or AniList's for an anime).
+  trailer?: string,
 ): Promise<UploadQueueResult> {
   return api.post<UploadQueueResult>(`/library/${itemId}/upload/queue`, {
     ...(confirmarIncierta ? { confirmar_incierta: true } : {}),
     ...(tracker ? { tracker } : {}),
     ...(descripcion?.trim() ? { descripcion } : {}),
+    ...(trailer ? { trailer } : {}),
     request_item_id: requestItemId ?? null,
     ...(loteId ? { lote_id: loteId } : {}),
     anonimo: opciones?.anonimo ?? null,
@@ -96,7 +99,7 @@ export async function fetchTrackersParaSubir(): Promise<TrackerParaSubir[]> {
   return api.get<TrackerParaSubir[]>('/upload/trackers')
 }
 
-// «Subir también a…» (services/subir_tambien.py): lo que ya está en un tracker, a otro con el mismo fichero.
+// «Subir también a…» (services/also_upload.py): lo que ya está en un tracker, a otro con el mismo fichero.
 export interface SubirTambienCandidata {
   job_id: number
   title: string | null
@@ -377,7 +380,7 @@ export async function cancelUploadJob(jobId: number): Promise<unknown> {
 
 // Only ever called after the styled confirmation card — the token itself
 // isn't user-typed, it's the same constant the backend requires
-// (services/upload_execution.py::DELETE_CONFIRMATION_TOKEN).
+// (services/upload_execution/comun.py::DELETE_CONFIRMATION_TOKEN).
 const DELETE_CONFIRMATION_TOKEN = 'BORRAR_SUBIDA'
 
 export async function deleteUploadJob(jobId: number): Promise<OkResponse> {

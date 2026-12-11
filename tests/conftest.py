@@ -126,6 +126,13 @@ class RelojFalso:
 
 
 @pytest.fixture(autouse=True)
+def sin_claves_rechazadas(monkeypatch):
+    """A key one test got rejected (emu.clave_rechazada) doesn't stop the next test's walks."""
+    from emuwarez_uploadrr.integrations import emu
+    monkeypatch.setattr(emu, "_RECHAZADAS", set())
+
+
+@pytest.fixture(autouse=True)
 def limitador_emuwarez(monkeypatch):
     """Cada test tiene su propio limitador de eMuwarez con un reloj falso: nada duerme de verdad, no se arrastra
     lo pedido por otro test y se puede comprobar lo que habría esperado (`limitador_emuwarez.reloj.dormidas`)."""
@@ -164,6 +171,15 @@ def _sin_caches_de_otra_prueba():
     from emuwarez_uploadrr.services import season_pack, source_assistant
     source_assistant.olvidar_proveedores_tmdb()
     season_pack.olvidar_planes()
+
+
+@pytest.fixture(autouse=True)
+def _limitador_sin_memoria():
+    """What the API limiter counted in memory while its file failed doesn't pass from one test to the next."""
+    from emuwarez_uploadrr.integrations import limitador_compartido
+    limitador_compartido._locales.clear()
+    yield
+    limitador_compartido._locales.clear()
 
 
 @pytest.fixture(autouse=True)

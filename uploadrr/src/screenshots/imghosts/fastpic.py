@@ -1,6 +1,9 @@
 import xml.etree.ElementTree as ET
 
 import aiofiles
+from rich.markup import escape
+
+from src.utils.console import log
 
 from .base import BaseImageHost
 
@@ -37,13 +40,11 @@ class FASTPIC(BaseImageHost):
 
         error = root.find("error")
         if error is not None:
-            log.error(f"Fastpic upload failed: {error.text}")  # noqa: F821
+            log.error(f"Fastpic upload failed: {escape(str(error.text))}")  # its text is not Rich markup
         raise ValueError("Fastpic upload failed: Invalid response or error encountered")
 
     async def upload_batch(self, client, image_paths, title=None):
         import asyncio
-
-        from src.utils.console import log
 
         max_concurrent = 6
         results = []
@@ -56,9 +57,9 @@ class FASTPIC(BaseImageHost):
                     if result and all(k in result for k in ("img_url", "raw_url", "web_url")):
                         results.append(result)
                     else:
-                        log.warning(f"[fastpic] Invalid upload result: {result}")
+                        log.warning(f"\\[fastpic] Invalid upload result: {escape(str(result))}")
                         results.append(None)
                 except Exception as e:
-                    log.error(f"[fastpic] Upload failed: {e}")
+                    log.error(f"\\[fastpic] Upload failed: {escape(str(e))}")
                     results.append(None)
         return results

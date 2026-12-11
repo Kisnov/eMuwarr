@@ -10,7 +10,32 @@ RUN npm ci
 COPY frontend/ ./
 RUN npm run build
 
-# ── Stage 2: Python runtime ───────────────────────────────────────────────────
+# ── Stage 2: Go tools (mkbrr, go-bdinfo) ─────────────────────────────────────
+# Built from source with a current Go: a release binary carries the Go of its day, and Trivy flags every
+# standard-library CVE fixed since. Modules come through Go's checksum database, so there are no sha256 to pin:
+# bumping a version is enough. x/crypto goes past what both ask for (CVE-2026-56854 in 0.53.0); drop that line
+# once their releases require 0.55.0 or later.
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS go-tools
+ARG TARGETARCH
+# mkbrr: Uploadrr crea el .torrent con él si está en el PATH (si no, con torf).
+ARG MKBRR_VERSION=1.27.0
+# go-bdinfo: the BDInfo report of a full Blu-ray (BDMV folder or ISO) that Uploadrr sends to the tracker.
+ARG GO_BDINFO_VERSION=0.4.2
+RUN set -eu; \
+    build() { \
+      go mod download "$1@v$2"; \
+      cp -r "$(go env GOMODCACHE)/$1@v$2" "/src/$3"; \
+      chmod -R u+w "/src/$3"; \
+      cd "/src/$3"; \
+      go get golang.org/x/crypto@v0.55.0; \
+      CGO_ENABLED=0 GOARCH="${TARGETARCH:-amd64}" go build -trimpath \
+        -ldflags "-s -w -X main.version=$2" -o "/out/$3" "$4"; \
+    }; \
+    mkdir /src; \
+    build github.com/autobrr/mkbrr "$MKBRR_VERSION" mkbrr .; \
+    build github.com/autobrr/go-bdinfo "$GO_BDINFO_VERSION" bdinfo ./cmd/bdinfo
+
+# ── Stage 3: Python runtime ───────────────────────────────────────────────────
 FROM python:3.15-slim AS runtime
 
 LABEL org.opencontainers.image.title="eMuwarr"
@@ -33,26 +58,13 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
     mediainfo ffmpeg mktorrent mkvtoolnix mesa-vulkan-drivers libbluray-bin \
     && rm -rf /var/lib/apt/lists/*
 
-# mkbrr: Uploadrr crea el .torrent con él si está en el PATH (si no, con torf).
-# Versión y checksums fijados: al subir MKBRR_VERSION hay que cambiar los dos sha256
-# (mkbrr_<versión>_checksums.txt de la release).
-ARG TARGETARCH
-ARG MKBRR_VERSION=1.27.0
-RUN set -eu; \
-    case "${TARGETARCH:-amd64}" in \
-      amd64) arch=x86_64; sum=962323dd30083154fd6f5e1a46a5951a49db726ad93510c3e3c5f74a33d6912f ;; \
-      arm64) arch=arm64; sum=63529e28c05e2d29c9d1327bbc43ef84f9e2ab4c25f2dd853ecf0f0a35c5a675 ;; \
-      *) echo "mkbrr no tiene binario para ${TARGETARCH}" >&2; exit 1 ;; \
-    esac; \
-    python3 -c "import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], '/tmp/mkbrr.tar.gz')" \
-      "https://github.com/autobrr/mkbrr/releases/download/v${MKBRR_VERSION}/mkbrr_${MKBRR_VERSION}_linux_${arch}.tar.gz"; \
-    echo "${sum}  /tmp/mkbrr.tar.gz" | sha256sum -c -; \
-    tar -xzf /tmp/mkbrr.tar.gz -C /usr/local/bin mkbrr; \
-    rm /tmp/mkbrr.tar.gz; \
-    mkbrr version
+# mkbrr and go-bdinfo come from the go-tools stage; running them here fails the build on a broken binary.
+COPY --from=go-tools /out/ /usr/local/bin/
+RUN mkbrr version && bdinfo version
 
+ARG TARGETARCH
 # oxipng: Uploadrr optimizes the screenshots with it when it is in PATH (SCREENS.use_oxipng).
-# Like mkbrr: bumping OXIPNG_VERSION means updating both sha256 (each release asset's digest).
+# Pinned: bumping OXIPNG_VERSION means updating both sha256 (each release asset's digest).
 ARG OXIPNG_VERSION=10.2.1
 RUN set -eu; \
     case "${TARGETARCH:-amd64}" in \
@@ -67,22 +79,6 @@ RUN set -eu; \
     tar -xzf /tmp/oxipng.tar.gz -C /usr/local/bin --strip-components=1 "${dir}/oxipng"; \
     rm /tmp/oxipng.tar.gz; \
     oxipng --version
-
-# go-bdinfo: the BDInfo report of a full Blu-ray (BDMV folder or ISO) that Uploadrr sends to the tracker.
-# Pinned like mkbrr: bumping GO_BDINFO_VERSION means updating both sha256 (checksums.txt of the release).
-ARG GO_BDINFO_VERSION=0.4.2
-RUN set -eu; \
-    case "${TARGETARCH:-amd64}" in \
-      amd64) sum=8794988af6e154bc34ceccd8c327e4eb2b6386e10f248a20e21e190d472fe9b1 ;; \
-      arm64) sum=f9f791534b48ad6c507bef3284be8a8395edc2f7193ac18f7bcde2a5e22467dd ;; \
-      *) echo "go-bdinfo has no binary for ${TARGETARCH}" >&2; exit 1 ;; \
-    esac; \
-    python3 -c "import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], '/tmp/bdinfo.tar.gz')" \
-      "https://github.com/autobrr/go-bdinfo/releases/download/v${GO_BDINFO_VERSION}/bdinfo_${GO_BDINFO_VERSION}_linux_${TARGETARCH:-amd64}.tar.gz"; \
-    echo "${sum}  /tmp/bdinfo.tar.gz" | sha256sum -c -; \
-    tar -xzf /tmp/bdinfo.tar.gz -C /usr/local/bin bdinfo; \
-    rm /tmp/bdinfo.tar.gz; \
-    bdinfo version
 
 WORKDIR /app
 

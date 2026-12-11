@@ -107,8 +107,20 @@ def retry_upload_job(
                 "message": mensaje_incierto(tracker_del_trabajo(original).nombre),
             }
 
-        from ..upload_queue import trabajo_activo
-        activa = trabajo_activo(conn, original.get("library_item_id"))
+        from ..upload_queue import other_live_job_for_content, resend_running_for_content, trabajo_activo
+        # A resend to qBittorrent of this or another upload of the same content uses the same file and tmp/<name>.
+        reenvio = resend_running_for_content(conn, job_id)
+        if reenvio:
+            return {
+                "ok": False,
+                "action": "blocked",
+                "dry_run": False,
+                "error": "blocked",
+                "job_id": job_id,
+                "message": t("La subida #{job_id} del mismo contenido se está reenviando a qBittorrent; "
+                             "reinténtala cuando termine.", job_id=reenvio["id"]),
+            }
+        activa = trabajo_activo(conn, original.get("library_item_id")) or other_live_job_for_content(conn, job_id)
         if activa:
             return {
                 "ok": False,
@@ -138,9 +150,9 @@ def retry_upload_job(
                (library_item_id, request_item_id, request_title, request_url,
                 title, path,
                 source_path, prepared_path, uploadrr_command_json,
-                status, stage, retry_of_job_id, retry_count, tracker, descripcion, huellas_preparacion_json,
+                status, stage, retry_of_job_id, retry_count, tracker, descripcion, trailer, huellas_preparacion_json,
                 created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', 'preflight', ?, ?, ?, ?, ?, ?, ?)""",
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', 'preflight', ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 original.get("library_item_id"),
                 original.get("request_item_id"),
@@ -156,6 +168,7 @@ def retry_upload_job(
                 # El reintento va al mismo tracker que el original.
                 original.get("tracker") or POR_DEFECTO,
                 original.get("descripcion"),
+                original.get("trailer"),
                 # Con qué originales se preparó: validate_upload_job_start no arranca si la biblioteca ya tiene otros.
                 original.get("huellas_preparacion_json"),
                 now,

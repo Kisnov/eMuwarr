@@ -47,6 +47,31 @@ def _upload_names(job: Optional[dict]) -> tuple[set[str], set[str], set[str]]:
     return {r for r in paths if r not in ("/", ".")}, {n for n in names if len(n) > 3}, groups
 
 
+def _library_groups(conn: sqlite3.Connection, job: Optional[dict]) -> set[str]:
+    """The release groups the library has now for the upload's item, and the one the upload (or the upload it copies)
+    went up with: an error can name both (the original was replaced by another group's release,
+    upload_queue.copy_source_changed_reason)."""
+    job = job or {}
+    groups: set[str] = set()
+    snapshots = [job.get("nomenclature_snapshot_json")]
+    if job.get("copia_de_job_id"):
+        row = conn.execute("SELECT nomenclature_snapshot_json FROM upload_jobs WHERE id = ?",
+                           (job["copia_de_job_id"],)).fetchone()
+        snapshots.append(row[0] if row else None)
+    for snapshot in snapshots:
+        try:
+            tag = (json.loads(snapshot or "{}") or {}).get("release_tag")
+        except (ValueError, AttributeError):
+            tag = None
+        if str(tag or "").strip():
+            groups.add(str(tag).strip())
+    if job.get("library_item_id"):
+        rows = conn.execute("SELECT DISTINCT release_group FROM library_items WHERE release_group IS NOT NULL "
+                            "AND (id = ? OR parent_id = ?)", (job["library_item_id"], job["library_item_id"]))
+        groups |= {str(r[0]).strip() for r in rows if str(r[0]).strip()}
+    return groups
+
+
 def _redactor(conn: sqlite3.Connection, job: Optional[dict], hide: bool,
               extra_paths: Iterable[str] = ()) -> Callable[[str], str]:
     """Lo que se aplica a cada texto antes de que salga: las claves siempre; con `ocultar`, lo que identifica al que sube."""
@@ -58,7 +83,9 @@ def _redactor(conn: sqlite3.Connection, job: Optional[dict], hide: bool,
         groups = [g for g in json.loads(get_setting_canonical(conn, "upload_tags") or "[]") if str(g).strip()]
     except ValueError:
         groups = []
-    groups += sorted(release_groups)
+    groups += sorted(release_groups | _library_groups(conn, job))
+    # Longest first: with TEAM and TEAM-X, TEAM-X has to be tried first or «-X» would be left showing.
+    groups = sorted({str(g).strip() for g in groups}, key=len, reverse=True)
     groups_pattern = (re.compile(r"(?<![A-Za-z0-9])(?:" + "|".join(re.escape(str(g).strip()) for g in groups)
                                  + r")(?![A-Za-z0-9])", re.IGNORECASE) if groups else None)
 

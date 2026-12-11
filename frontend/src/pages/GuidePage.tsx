@@ -380,7 +380,7 @@ const SPANISH_ROWS: SpanishRow[] = [
     kind: t('Temporada'), audio: t('eng en todos'), subs: t('todos spa salvo el cap. 6, con eng'), verdict: 'blocked',
     why: tj(
       'El capítulo 6 no está doblado y tampoco trae subtítulos en castellano, así que incumple él solo y tumba el pack entero. El aviso lo señala por número: {aviso}. Arreglando ese capítulo, la temporada pasa.',
-      { aviso: <em>«El capítulo 6 no tiene castellano ni en el audio (eng) ni en los subtítulos (eng)»</em> },
+      { aviso: <em>«{t('El capítulo 6 no tiene castellano ni en el audio (eng) ni en los subtítulos (eng)')}»</em> },
     ),
   },
   {
@@ -412,7 +412,7 @@ const SPANISH_ROWS: SpanishRow[] = [
   },
   {
     kind: t('Película'), audio: 'spa / und', subs: t('cualquiera'), verdict: 'blocked', verdictLabel: t('Bloqueado'),
-    why: t('Una pista sin idioma (und o vacía) es un dato que falta: en un MKV, hasta que le pongas el suyo en «Ver pistas» no se sube, y se escribe en la pista al preparar la subida. Un MP4 o un TS solo avisa de convertirlo a MKV; los demás (AVI, M2TS…) no se suben: Uploadrr solo sube MKV, MP4 y TS. Un ISO de Blu-ray sí se sube, pero la app no puede ponerles idioma a sus pistas: solo avisa.'),
+    why: t('Una pista sin idioma (und o vacía) es un dato que falta: en un MKV, hasta que le pongas el suyo en «Ver pistas» no se sube, y se escribe en la pista al preparar la subida. Un MP4 o un TS solo avisa de convertirlo a MKV; los demás (AVI, M2TS suelto…) no se suben: Uploadrr solo sube MKV, MP4 y TS. Un Blu-ray completo (ISO o carpeta BDMV) sí se sube, pero la app no puede ponerles idioma a sus pistas: solo avisa. De una carpeta BDMV, Radarr guarda uno de sus .m2ts: no la renombres ni la organices desde Radarr, que le cambiaría el nombre a ese fichero y el disco dejaría de valer.'),
   },
   {
     kind: t('Película'), audio: 'zxx', subs: t('ninguno'), verdict: 'ok',

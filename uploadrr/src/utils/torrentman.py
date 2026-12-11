@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-import glob
+import fnmatch
 import os
 import random
 import re
@@ -400,12 +400,12 @@ class TorrentMaker:
             item_name = item.name
 
             # Check exclusion
-            matching_exclude_patterns = [pat for pat in exclude_globs if glob.fnmatch.fnmatch(item_name, pat)]
+            matching_exclude_patterns = [pat for pat in exclude_globs if fnmatch.fnmatch(item_name, pat)]
             if matching_exclude_patterns:
                 log.debug(f"Excluding {relative_path} (matches exclude pattern(s): {', '.join(matching_exclude_patterns)})")
                 continue
 
-            if include_globs and not any(glob.fnmatch.fnmatch(item_name, pat) for pat in include_globs):
+            if include_globs and not any(fnmatch.fnmatch(item_name, pat) for pat in include_globs):
                 log.debug(f"Excluding {relative_path} (does not match include pattern)")
                 continue
 

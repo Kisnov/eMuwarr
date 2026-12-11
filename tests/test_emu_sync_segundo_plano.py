@@ -160,6 +160,41 @@ def test_si_falla_la_completa_se_restauran_las_dos_marcas(isolated_db, sync_fals
 
     assert not _estado(ec.SYNC_STATE_KEY) and not _estado(ec.FULL_SYNC_STATE_KEY)
     assert ec.start_emu_sync_background(mode="full")["status"] == "started"  # y se puede reintentar al momento
+    # That second run fails too: let it finish here, or its restore lands in the next test's database.
+    assert _esperar(lambda: not ec.get_sync_progress()["active"])
+
+
+def test_tras_un_429_no_se_restaura_la_marca(isolated_db, sync_falsa, eventos):
+    from emuwarez_uploadrr.integrations.base import IntegrationError
+
+    _poner_estado(ec.SYNC_STATE_KEY, "2020-01-01T00:00:00+00:00")
+    sync_falsa.fallo = IntegrationError("lento", status=429)
+    assert ec.start_emu_sync_background()["status"] == "started"
+    assert _esperar(_terminada)
+    # The tracker asked us to slow down: no retry for an hour.
+    assert ec.start_emu_sync_background()["status"] == "throttled"
+
+
+def test_un_429_de_otro_tracker_tambien_conserva_la_marca(isolated_db, sync_falsa, eventos, monkeypatch):
+    from emuwarez_uploadrr.integrations.base import IntegrationError
+    from emuwarez_uploadrr.services.settings import set_setting
+
+    conn = connect(db_path())
+    set_setting(conn, "nobs.api_key", "clave-nobs")
+    conn.commit()
+    conn.close()
+
+    def sync(conn, *, force=False, mode="incremental", tracker=None):
+        if tracker is None:
+            raise IntegrationError("eMuwarez no responde", status=503)
+        raise IntegrationError("lento", status=429 if tracker.id == "nobs" else 503)
+
+    monkeypatch.setattr(ec, "sync_emu_catalog", sync)
+    _poner_estado(ec.SYNC_STATE_KEY, "2020-01-01T00:00:00+00:00")
+    assert ec.start_emu_sync_background()["status"] == "started"
+    assert _esperar(_terminada)
+    # eMuwarez's 503 alone would give the hour back, but NOBS asked us to slow down.
+    assert ec.start_emu_sync_background()["status"] == "throttled"
 
 
 # --- las rutas que usa la interfaz ----------------------------------------------------------------------

@@ -337,6 +337,8 @@ class VideoProcessor:
                 meta["category"], meta["tmdb"], meta["imdb"] = self.mihandle.get_tmdb_imdb_from_mediainfo(
                     meta["uuid"], meta["category"], meta["is_disc"], meta["tmdb"], meta["imdb"]
                 )
+                if meta.get("tmdb"):  # the file's own TMDb tag rules: its IMDb tag must not swap it for another
+                    meta["tmdb_manual"] = meta["tmdb"]
 
             if not meta.get("tmdb") and not meta.get("imdb"):
                 search_title = self._clean_title_for_search(meta["filename"])
@@ -371,6 +373,7 @@ class VideoProcessor:
             # Ya con la temporada: su tráiler propio, si la ficha de la serie no tenía uno (TMDbHandler).
             if str(meta.get("tmdb") or "0") != "0":
                 meta.update(await self.TMDb.trailer_de_temporada(meta))
+        meta.update(await self._fallback_trailer(meta))
 
         # Assign common metadata
         meta = await self._assign_common_metadata(meta)  # After TMDb for Dual/Dub/Silent
@@ -403,6 +406,20 @@ class VideoProcessor:
             meta["name"] = meta["title"] = Path(meta["video"]).stem if meta["scene"] else Path(meta["uuid"]).stem
 
         return meta
+
+    @staticmethod
+    async def _fallback_trailer(meta: Dict) -> Dict:
+        """The trailer when TMDb's isn't the one: the one pasted in eMuwarr (`--youtube`) wins over everything, and
+        an anime TMDb has none for takes AniList's (by its MAL id). {} to keep TMDb's (or none)."""
+        if meta.get("youtube_manual"):
+            return {"youtube": meta["youtube_manual"], "youtube_tipo": "Trailer"}
+        try:
+            mal_id = int(meta.get("mal_id") or 0)
+        except (TypeError, ValueError):
+            mal_id = 0
+        if meta.get("youtube") or mal_id <= 0:
+            return {}
+        return await AniListHandler().trailer(mal_id)
 
     """
     Is a sports release?

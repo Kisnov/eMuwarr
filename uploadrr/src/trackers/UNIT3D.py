@@ -470,11 +470,13 @@ class Unit3d:
 
     def _cliente(self, client: httpx.AsyncClient, turno=None) -> cliente_unit3d.ClienteAsincrono:
         """El cliente de la API del tracker (el mismo que usa la app) sobre `client`, con el límite de peticiones
-        (`turno`: otra espera del hueco, la del POST de la subida)."""
+        (`turno`: otra espera del hueco, la del POST de la subida). The `X-RateLimit-*` headers of every answer go to
+        the limiter too, so it counts what other apps with the same account spend."""
         clave = self.config["TRACKERS"][self.tracker]["api_key"]
         return cliente_unit3d.ClienteAsincrono(
             cliente_unit3d.Tracker(self.domain, clave, USER_AGENT), client, turno=turno or self._turno,
-            apuntar_429=lambda retry_after: limitador.apuntar_429(self.tracker, clave, retry_after, avisar=_avisar))
+            apuntar_429=lambda retry_after: limitador.apuntar_429(self.tracker, clave, retry_after, avisar=_avisar),
+            apuntar_cuota=lambda cabeceras: limitador.apuntar_cuota(self.tracker, clave, cabeceras, avisar=_avisar))
 
     async def _turno(self, prioridad: str = "subida") -> None:
         """Hueco en el límite de peticiones por minuto que esta key comparte con la app y otros Uploadrr."""

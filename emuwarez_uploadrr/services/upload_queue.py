@@ -46,6 +46,7 @@ from .upload_steps import (REUSABLE_SUBSTEPS, read_substeps, resume_from, subste
 from .upload_states import ACTIVE_JOB_STATUSES, asignacion_etapa_parada, escribir_estado  # noqa: E402
 from .events import EVENT_UPLOAD_STATUS, publish
 from . import trackers
+from .full_disc import bdmv_root
 
 # Remux overrides the user edited in the wizard's "Ver Pistas" card are
 # persisted on the job row itself (remux_overrides_json): a later retry has
@@ -120,17 +121,67 @@ def _anterior_en_curso(conn, job_id: int) -> dict | None:
     """La subida del mismo contenido, creada antes que esta, que sigue viva (normalmente la de otro tracker).
 
     Las dos comparten el fichero de la carpeta de subidas y el `tmp/<nombre>` de Uploadrr (capturas, BASE.torrent):
-    a la vez se pisarían. Por eso una espera a la otra; la más antigua va primero."""
+    a la vez se pisarían. Por eso una espera a la otra; la más antigua va primero.
+    A running resend to qBittorrent of any upload of the same content counts too: it launches Uploadrr with
+    `--resume` on the same `tmp/<name>`."""
     # Con su hilo vivo cuenta en cualquier estado: entre 'ready' y 'running' (el arranque de Uploadrr) no es activa.
     with _LOCK:
         vivos = sorted(_EN_CURSO)
     return row_to_dict(conn.execute(
         "SELECT o.* FROM upload_jobs o JOIN upload_jobs j ON j.id = ? "
-        "WHERE o.library_item_id = j.library_item_id AND o.id < j.id "
-        f"AND (o.status IN ({','.join('?' * len(ACTIVE_JOB_STATUSES))}) OR o.id IN ({','.join('?' * len(vivos))})) "
+        "WHERE o.id != j.id AND ((j.library_item_id IS NOT NULL AND o.library_item_id = j.library_item_id) "
+        "OR (j.prepared_path IS NOT NULL AND o.prepared_path = j.prepared_path)) AND ("
+        f"(o.id < j.id AND (o.status IN ({','.join('?' * len(ACTIVE_JOB_STATUSES))}) "
+        f"OR o.id IN ({','.join('?' * len(vivos))}))) OR o.reenvio_qbit_estado = 'en_curso') "
         "ORDER BY o.id LIMIT 1",
         (job_id, *ACTIVE_JOB_STATUSES, *vivos),
     ).fetchone())
+
+
+def _busy_predicate(outer: str) -> tuple[str, tuple]:
+    """SQL condition on alias `o`: another upload of the same content as row `outer` that is live or being resent to
+    qBittorrent. Same content means the same library item or, for rows that lost theirs, the same prepared file.
+    Live means an active status, a direct start waiting for its slot ('ready' at the queued stage) or a pipeline
+    thread still running. They all share the uploads-folder file and Uploadrr's `tmp/<name>`."""
+    from .upload_execution.comun import ETAPA_ESPERANDO_TURNO
+    with _LOCK:
+        live = sorted(_EN_CURSO)
+    sql = (f"o.id != {outer}.id "
+           f"AND (({outer}.library_item_id IS NOT NULL AND o.library_item_id = {outer}.library_item_id) "
+           f"OR ({outer}.prepared_path IS NOT NULL AND o.prepared_path = {outer}.prepared_path)) "
+           f"AND (o.status IN ({','.join('?' * len(ACTIVE_JOB_STATUSES))}) "
+           f"OR (o.status = 'ready' AND o.stage = ?) OR o.id IN ({','.join('?' * len(live))}) "
+           "OR o.reenvio_qbit_estado = 'en_curso')")
+    return sql, (*ACTIVE_JOB_STATUSES, ETAPA_ESPERANDO_TURNO, *live)
+
+
+def other_live_job_for_content(conn, job_id: int) -> dict | None:
+    """For «Reenviar a qBittorrent» and retries: the first other upload of the same content that is live or being
+    resent (see `_busy_predicate`), or None."""
+    sql, params = _busy_predicate("j")
+    return row_to_dict(conn.execute(
+        f"SELECT o.* FROM upload_jobs o JOIN upload_jobs j ON j.id = ? WHERE {sql} ORDER BY o.id LIMIT 1",
+        (job_id, *params),
+    ).fetchone())
+
+
+def resend_running_for_content(conn, job_id: int) -> dict | None:
+    """A resend to qBittorrent in progress of this upload or another of the same content (library item or, without
+    one, prepared file), or None."""
+    return row_to_dict(conn.execute(
+        "SELECT o.* FROM upload_jobs o JOIN upload_jobs j ON j.id = ? "
+        "WHERE o.reenvio_qbit_estado = 'en_curso' AND (o.id = j.id "
+        "OR (j.library_item_id IS NOT NULL AND o.library_item_id = j.library_item_id) "
+        "OR (j.prepared_path IS NOT NULL AND o.prepared_path = j.prepared_path)) ORDER BY o.id LIMIT 1",
+        (job_id,),
+    ).fetchone())
+
+
+def content_busy_sql(outer: str = "upload_jobs") -> tuple[str, tuple]:
+    """`NOT EXISTS` guard for an UPDATE that claims row `outer` for a resend: checking and claiming in one statement,
+    so two resends (or a resend and a new upload) of the same content can't both pass the check."""
+    sql, params = _busy_predicate(outer)
+    return f"NOT EXISTS (SELECT 1 FROM upload_jobs o WHERE {sql})", params
 
 
 def _esperar_a_la_anterior(job_id: int) -> bool:
@@ -180,6 +231,7 @@ def _insert_and_start_queued_job(
     descripcion: str | None = None,
     subir_igualmente: bool = False,
     comprobar_incierta: bool = False,
+    trailer: str | None = None,
 ) -> dict:
     """Shared by queue_upload_for_item() and queue_retry_for_job(): insert a
     fresh 'queued' row for `item` and start its pipeline right away.
@@ -229,6 +281,8 @@ def _insert_and_start_queued_job(
     y torrent reutiliza esta. Con él, la preparación no rehace nada: o es el mismo fichero, o falla (_paso_preparar).
 
     `descripcion` — la descripción propia (BBCode) escrita en el Resumen; Uploadrr la añade a la que genera.
+
+    `trailer` — the YouTube id pasted in the Resumen; Uploadrr uses it instead of TMDb's (`--youtube`).
 
     `subir_igualmente` — «Subir igualmente» (queue_retry_for_job): Uploadrr no busca duplicados (`-sdc`).
 
@@ -294,8 +348,8 @@ def _insert_and_start_queued_job(
                 nomenclature_proposal_id, nomenclature_snapshot_json,
                 remux_overrides_json, remux_snapshot_json, season_overrides_json,
                 reutiliza_preparacion, lote_id, anonimo, personal_release, tracker, copia_de_job_id, descripcion,
-                subir_igualmente, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, 'queued', 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                subir_igualmente, trailer, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, 'queued', 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 item["id"], request_item_id, request_title, request_url,
@@ -317,6 +371,7 @@ def _insert_and_start_queued_job(
                 copia_de_job_id,
                 (descripcion or "").strip() or None,
                 int(subir_igualmente),
+                (trailer or "").strip() or None,
                 now_iso, now_iso,
             ),
         )
@@ -334,6 +389,9 @@ def _insert_and_start_queued_job(
     # esto, pulsar Subir te llevaba a la tabla de Subidas y no aparecía nada
     # hasta recargar la página, porque nadie decía que la subida existía.
     publish(EVENT_UPLOAD_STATUS, {"job_id": job_id, "status": "queued", "stage": "queued"})
+    # Its request is being uploaded now: out of «Lista para subir», the Panel and the batch selection.
+    from .request_readiness import refresh_after_upload
+    refresh_after_upload(job_id)
 
     _lanzar_trabajo(job_id)
 
@@ -419,6 +477,7 @@ def queue_upload_for_item(
     descripcion: str | None = None,
     confirmar_incierta: bool = False,
     conn=None,
+    trailer: str | None = None,
 ) -> dict:
     """Encola la subida de un elemento. `lote_id`: la etiqueta de la tanda o lote al que pertenece (no se hereda
     del trabajo anterior del elemento: solo el reintento de un trabajo la conserva). `tracker`: a cuál (eMuwarez si
@@ -475,6 +534,7 @@ def queue_upload_for_item(
             anonimo=anonimo, personal_release=personal_release,
             tracker=tracker,
             descripcion=descripcion,
+            trailer=trailer,
             comprobar_incierta=not confirmar_incierta,
         )
     finally:
@@ -567,6 +627,7 @@ def queue_retry_for_job(original_job_id: int, conn=None, *, desde_el_principio: 
             tracker=original.get("tracker") or trackers.POR_DEFECTO,
             copia_de_job_id=original.get("copia_de_job_id"),
             descripcion=original.get("descripcion"),
+            trailer=original.get("trailer"),
             subir_igualmente=subir_igualmente,
         )
     finally:
@@ -616,6 +677,7 @@ def queue_copia_a_otro_tracker(conn, fuente: dict, tracker: str, *, lote_id: str
         copia_de_job_id=fuente["id"],
         # La misma descripción propia que llevó en el otro tracker.
         descripcion=fuente.get("descripcion"),
+        trailer=fuente.get("trailer"),
     )
 
 
@@ -674,6 +736,12 @@ def reconcile_interrupted_jobs(conn=None) -> int:
                 logger.warning("No se pudo registrar el log del job %s", row["id"], exc_info=True)
         if rows:
             logger.info("Reconciliados %d job(s) interrumpidos al arrancar", len(rows))
+        # A direct start that was waiting for its slot ('ready' at the queued stage) has no thread after a restart:
+        # back to plain 'ready', or it would keep blocking resends and retries of the same content.
+        from .upload_execution.comun import ETAPA_ESPERANDO_TURNO
+        conn.execute("UPDATE upload_jobs SET stage = 'preflight', updated_at = ? WHERE status = 'ready' AND stage = ?",
+                     (_now_iso(), ETAPA_ESPERANDO_TURNO))
+        conn.commit()
         # Un reenvío a qBittorrent que murió con el proceso: falla el reenvío, la subida sigue como estaba.
         reenvios = conn.execute("SELECT id FROM upload_jobs WHERE reenvio_qbit_estado = 'en_curso'").fetchall()
         conn.execute("UPDATE upload_jobs SET reenvio_qbit_estado = 'fallido', reenvio_qbit_at = ? "
@@ -958,7 +1026,9 @@ def _populate_ready(job_id: int, item_id: int, conn, season_overrides: dict | No
     preparado = conn.execute("SELECT prepared_path FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()[0]
     from .emu_format import audio_sin_idioma
     from .tracker_rules import non_mkv_notice
-    aviso = non_mkv_notice(preparado) if preparado and os.path.isfile(preparado) else None
+    # A BDMV disc is prepared as a folder: its notice goes by the library's stream.
+    aviso = (non_mkv_notice(item.get("path")) if bdmv_root(item.get("path"))
+             else non_mkv_notice(preparado) if preparado and os.path.isfile(preparado) else None)
     if aviso and audio_sin_idioma(item.get("audio_languages")):
         from .upload_execution import append_upload_log
         append_upload_log(job_id, "warning", i18n.t("Una pista de audio no tiene idioma (und). {notice}", notice=aviso),
@@ -981,7 +1051,7 @@ def _populate_ready(job_id: int, item_id: int, conn, season_overrides: dict | No
         plan = build_season_pack_plan(item_id, conn=conn, cancelable=False,
                                       **_ajustes_de_pack(season_overrides, tracker))
         if plan["status"] != "valid":
-            _fail(job_id, "; ".join(plan.get("errors") or ["No se pudo preparar el pack de temporada."]))
+            _fail(job_id, "; ".join(plan.get("errors") or [i18n.t("No se pudo preparar el pack de temporada.")]))
             return False
 
         errors = _season_upload_preconditions(conn, tracker)
@@ -1180,7 +1250,8 @@ def _renombrar_si_esta_en_subidas(job_id: int, item_id: int, origen: str | None,
     from .uploadrr_contract import get_allowed_roots
     from ..database import get_json_state
     from .upload_execution.ciclo_de_vida import ENLACES_SEMBRADOS_SIN_FILA
-    if not origen or not in_uploads_folder(origen):
+    # Nothing inside a disc is renamed: its files reference each other by name.
+    if not origen or not in_uploads_folder(origen) or bdmv_root(origen):
         return origen
     # Con la carpeta de subidas abarcando la biblioteca, «en la carpeta de subidas» puede ser el original.
     amplia = covers_library(get_allowed_roots(conn))
@@ -1223,6 +1294,13 @@ def _subida_que_lo_usa(conn, ruta: str, job_id: int) -> int | None:
         "prepared_path || '/') AND id != ? AND (status NOT IN ('cancelled', 'failed') OR torrent_subido = 1) LIMIT 1",
         (ruta, ruta, job_id)).fetchone()
     return fila["id"] if fila else None
+
+
+def _lo_preparado(ficheros, is_season: bool) -> str:
+    """What the «Preparado para subir» line names: the episodes of a pack, a disc or one file."""
+    if is_season:
+        return i18n.t("{n} capítulo(s)", n=len(ficheros))
+    return i18n.t("el disco") if bdmv_root(ficheros[0][1]) else i18n.t("el archivo")
 
 
 def _destino_sin_dueno(conn, destino: str, job_id: int, origenes: list[str]) -> bool:
@@ -1422,6 +1500,49 @@ def original_cambiado(conn, job: dict) -> bool:
     return sorted(sorted((h or {}).items()) for h in actuales) != sorted(sorted(h.items()) for h in huellas.values())
 
 
+def _library_groups(conn, item_id: int) -> list[str]:
+    """The release groups of the files the library has now for `item_id` (a movie, or a season's episodes)."""
+    rows = conn.execute(
+        "SELECT DISTINCT release_group FROM library_items WHERE release_group IS NOT NULL AND release_group != '' "
+        "AND ((id = ? AND item_type != 'season') OR (parent_id = ? AND item_type = 'episode'))", (item_id, item_id))
+    return sorted({r[0].strip() for r in rows if r[0].strip()}, key=str.casefold)
+
+
+def copy_source_changed_reason(conn, source: dict) -> str | None:
+    """Why «Subir también a…» can't copy `source` (a completed upload) any more because the library replaced its
+    original since it was prepared (`original_cambiado`), or None. A copy only uploads that same seeding file, but the
+    checks and the name are read from the library: with another release there they would describe a different file.
+    Says which group the library has now and which one went up, when both are known and differ."""
+    if not original_cambiado(conn, source):
+        return None
+    try:
+        uploaded = (json.loads(source.get("nomenclature_snapshot_json") or "{}") or {}).get("release_tag")
+    except ValueError:
+        uploaded = None
+    uploaded = str(uploaded or "").strip()
+    now = _library_groups(conn, source["library_item_id"])
+    if uploaded and now and uploaded.casefold() not in {g.casefold() for g in now}:
+        return i18n.t("La biblioteca ya no tiene el release de la subida #{job_id}: ahora es de {now} y se subió el de "
+                      "{before}. «Subir también a…» solo sube ese mismo fichero; para subir el de ahora, créala como "
+                      "una subida nueva.", job_id=source["id"], now=", ".join(now), before=uploaded)
+    return i18n.t("La biblioteca tiene otro archivo desde la subida #{job_id}. «Subir también a…» solo sube ese mismo "
+                  "fichero; para subir el de ahora, créala como una subida nueva.", job_id=source["id"])
+
+
+def _copy_no_longer_valid(job_id: int) -> bool:
+    """Fails a «Subir también a…» job (`copia_de_job_id`) whose source's original changed in the library, before it
+    waits for a slot or checks anything (copy_source_changed_reason). True if it failed it."""
+    from ..database import db
+    from .upload_execution import get_upload_job
+    with db() as conn:
+        job = get_upload_job(job_id, conn=conn)
+        source = get_upload_job(job["copia_de_job_id"], conn=conn) if job and job.get("copia_de_job_id") else None
+        reason = copy_source_changed_reason(conn, source) if source and source.get("library_item_id") else None
+    if reason:
+        _fail(job_id, reason)
+    return bool(reason)
+
+
 def _motivo_no_reutilizable(job: dict, destino: str, ficheros: list, is_season: bool, conn) -> tuple[dict | None, str | None]:
     """(subida anterior, None) si la preparación de los ficheros que dejó la subida de la que
     este trabajo es reintento sigue valiendo; (None, motivo) si no.
@@ -1465,6 +1586,10 @@ def _motivo_preparacion_cambiada(anterior: dict, destino: str, ficheros: list, i
         faltan = [n for _i, _f, n in ficheros if not os.path.isfile(os.path.join(destino, n))]
         if not os.path.isdir(destino) or faltan:
             return i18n.t("faltan ficheros en la carpeta del pack")
+    elif ficheros and (disc := bdmv_root(ficheros[0][1])):
+        from .full_disc import prepared_matches
+        if not prepared_matches(destino, disc):
+            return i18n.t("el disco de la carpeta de subidas ya no es el de la biblioteca")
     elif not os.path.isfile(destino):
         return i18n.t("el fichero ya no está en la carpeta de subidas")
     return None
@@ -1531,7 +1656,7 @@ def _reutilizar_de_otro_tracker(t: "_Trabajo", otra: dict) -> bool:
                              file=os.path.basename(t.destino_uploadrr)),
                       stream="system", conn=conn)
     t.preparada = {"status": "ready", "metodos": [i18n.t("reutilizada")]}
-    t.que = i18n.t("{n} capítulo(s)", n=len(t.ficheros)) if t.is_season else i18n.t("el archivo")
+    t.que = _lo_preparado(t.ficheros, t.is_season)
     return True
 
 
@@ -1727,7 +1852,8 @@ def _paso_preparar(t: _Trabajo) -> bool:
     un pack, además, torf nombra el torrent con la carpeta."""
     from .upload_execution import append_upload_log, update_phase_progress
     from .mkv_remux import modo_pistas, toca_el_fichero
-    from .upload_folder import LINKS_LOCK, UPLOADS_ROOT, prepare_pack_folder, prepare_single_file
+    from .upload_folder import (LINKS_LOCK, UPLOADS_ROOT, in_uploads_folder, prepare_disc_folder,
+                                prepare_pack_folder, prepare_single_file)
     from .nomenclature import marcar_nombre_aplicado
 
     job_id, conn, ficheros, is_season = t.job_id, t.conn, t.ficheros, t.is_season
@@ -1790,6 +1916,15 @@ def _paso_preparar(t: _Trabajo) -> bool:
                              file=os.path.basename(t.destino_uploadrr), job_id=otra))
         return False
 
+    disc_root = None if is_season else bdmv_root(ficheros[0][1])
+    if disc_root and in_uploads_folder(disc_root):
+        # Unlike a single file, a disc is not used in place: preparing it would link it next to itself, or (with
+        # the release's name) collide with it. Its files are never touched.
+        _fail(job_id, i18n.t("El disco ya está en la carpeta de subidas ({path}): la app prepara un disco desde la "
+                             "biblioteca. Déjalo fuera de {folder} y vuelve a intentarlo.",
+                             path=disc_root, folder=UPLOADS_ROOT))
+        return False
+
     # Un reintento que reanuda reutiliza los ficheros que dejó preparados la subida anterior (lo caro:
     # pistas, título interno y enlaces) si siguen valiendo; si no, lo rehace como siempre.
     if t.job.get("reutiliza_preparacion"):
@@ -1828,7 +1963,7 @@ def _paso_preparar(t: _Trabajo) -> bool:
                                  (t.destino_uploadrr, _now_iso(), job_id))
                     conn.commit()
             t.preparada = {"status": "ready", "metodos": [i18n.t("reutilizada")]}
-            t.que = i18n.t("{n} capítulo(s)", n=len(ficheros)) if is_season else i18n.t("el archivo")
+            t.que = _lo_preparado(ficheros, is_season)
             return True
 
     if sin_dueno:
@@ -1862,6 +1997,10 @@ def _paso_preparar(t: _Trabajo) -> bool:
         preparada = prepare_pack_folder(carpeta_pack, [(f, n) for _i, f, n in ficheros],
                                         prepare=preparar)
         t.que = i18n.t("{n} capítulo(s)", n=preparada.get("cuantos", 0))
+    elif disc_root:
+        # A BDMV folder: its tree, linked as it is (nothing inside a disc is edited), under the release's name.
+        preparada = prepare_disc_folder(ficheros[0][2], disc_root)
+        t.que = i18n.t("el disco")
     else:
         preparada = prepare_single_file(ficheros[0][1], ficheros[0][2], prepare=preparar)
         t.que = i18n.t("el archivo")
@@ -1870,6 +2009,9 @@ def _paso_preparar(t: _Trabajo) -> bool:
                              errors="; ".join(preparada["errors"])))
         return False
     t.preparada = preparada
+    if disc_root:
+        resultados.append({"item_id": t.item_id, "omitida": i18n.t("es un disco completo"), "pistas": None,
+                           "original_editado": False, "metodo": ", ".join(preparada["metodos"])})
 
     for r, (_i, _f, n) in zip(resultados, ficheros):
         ruta = os.path.join(t.destino_uploadrr, n) if is_season else t.destino_uploadrr
@@ -1982,7 +2124,7 @@ PASOS: tuple[Paso, ...] = (
 
 def _run_queued_job(job_id: int) -> None:
     from .upload_execution import (
-        append_upload_log, mark_phase_started, mark_phase_done, _upload_concurrency_gate,
+        append_upload_log, mark_phase_started, mark_phase_done, _upload_concurrency_gate, _esta_cancelado,
     )
 
     # Full serialization of "Subidas en paralelo": a queued job takes its
@@ -1997,7 +2139,8 @@ def _run_queued_job(job_id: int) -> None:
     # deadlock the queue.
     # Antes que la plaza: la del mismo contenido a otro tracker va primero, y esperarla no ocupa plaza.
     try:
-        if not _esperar_a_la_anterior(job_id):
+        # Checked again after the wait: the library can replace the original while an earlier job runs.
+        if _copy_no_longer_valid(job_id) or not _esperar_a_la_anterior(job_id) or _copy_no_longer_valid(job_id):
             return  # cancelada mientras esperaba
     except Exception as exc:
         # Fuera del try de abajo: sin esto la fila se quedaba en 'queued' sin hilo y las siguientes del mismo
@@ -2005,7 +2148,8 @@ def _run_queued_job(job_id: int) -> None:
         logger.exception("Job %s: excepción esperando a la subida anterior", job_id)
         _fail(job_id, i18n.t("Error inesperado: {error}", error=texto_de_error(exc)))
         return
-    if not _upload_concurrency_gate.acquire(job_id):
+    # `cancelada`: a cancel from the CLI only writes the row; its process can't withdraw the job from this gate.
+    if not _upload_concurrency_gate.acquire(job_id, cancelada=lambda: _esta_cancelado(job_id)):
         return  # cancelada mientras esperaba turno: no ocupa plaza
 
     conn = connect()

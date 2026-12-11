@@ -245,7 +245,7 @@ describe('película', () => {
     await esperar(() => onClose.mock.calls.length > 0)
     expect(subidas.queueUpload).toHaveBeenCalledWith(
       10, {}, LISTO, { ordered_tracks: PISTAS.ordered_tracks }, undefined, undefined, undefined,
-      { anonimo: null, personalRelease: null }, undefined, '', false)
+      { anonimo: null, personalRelease: null }, undefined, '', false, undefined)
     expect(onDone).toHaveBeenCalled()
     expect(onNavigate).toHaveBeenCalledWith('uploads')
   })
@@ -268,7 +268,7 @@ describe('película', () => {
     await esperar(() => onClose.mock.calls.length > 0)
     expect(subidas.queueUpload).toHaveBeenCalledWith(
       10, {}, LISTO, { ordered_tracks: PISTAS.ordered_tracks }, undefined, undefined, undefined,
-      { anonimo: true, personalRelease: null }, undefined, '', false)
+      { anonimo: true, personalRelease: null }, undefined, '', false, undefined)
   })
 
   it('las casillas siguen las marcas de cada tracker elegido; si no coinciden, cada subida lleva las del suyo', async () => {
@@ -524,6 +524,28 @@ describe('película', () => {
     await esperar(() => onClose.mock.calls.length > 0)
     expect(m(subidas.queueUpload).mock.calls.map(c => [c[8], c[9]])).toEqual([
       [undefined, '[b]Común[/b]'], ['nobs', '[b]Común[/b]'], ['mnv', '[b]Solo Milnueve[/b]']])
+  })
+
+  it('el tráiler pegado en el Resumen viaja como id, y uno que no es de YouTube no deja subir', async () => {
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('✓ Todo listo para subir'))
+    const campo = document.querySelector<HTMLInputElement>('input[aria-label="Enlace de YouTube del tráiler"]')!
+    const escribir = async (valor: string) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(campo, valor)
+        campo.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    }
+    await escribir('https://vimeo.com/123')
+    expect(texto()).toContain('No es un enlace de YouTube')
+    expect(boton('Subir a eMuwarez')?.disabled).toBe(true)
+    await escribir('https://youtu.be/dQw4w9WgXcQ?si=x')
+
+    await pulsar(boton('Subir a eMuwarez'))
+    await esperar(() => onClose.mock.calls.length > 0)
+    expect(m(subidas.queueUpload).mock.calls.map(c => c[11])).toEqual(['dQw4w9WgXcQ'])
   })
 
   it('la plantilla de Configuración llena la descripción y se sube con lo que se le añada', async () => {
@@ -794,7 +816,7 @@ describe('pack de temporada', () => {
     expect(subidas.queueUpload).toHaveBeenCalledWith(
       20, {}, LISTO, null,
       { source: 'WEB-DL', tag: 'GRP', title: 'Serie', provider: undefined, idiomas: { 1: 'spa' } },
-      undefined, undefined, { anonimo: null, personalRelease: null }, undefined, '', false)
+      undefined, undefined, { anonimo: null, personalRelease: null }, undefined, '', false, undefined)
   })
 
   it('«Ver nombre de todos los capítulos» pide los nombres con lo elegido', async () => {

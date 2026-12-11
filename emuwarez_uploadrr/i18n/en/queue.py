@@ -69,6 +69,14 @@ queue: dict[str, str] = {
     "No existe el archivo con el que probar: {path}": "The file to test with does not exist: {path}",
     "El título del pack no vale como carpeta: «{name}»": "The pack title is not valid as a folder: “{name}”",
     "No hay ficheros que enlazar.": "There are no files to link.",
+    "El título del disco no vale como carpeta: «{name}»": "The disc title is not valid as a folder: “{name}”",
+    "No hay ficheros del disco (BDMV) en {path}": "There are no disc files (BDMV) in {path}",
+    "El disco ya está en {path}: no se puede preparar encima de él":
+        "The disc is already in {path}: it cannot be prepared on top of itself",
+    "No se pudo leer el disco en {path}: {error}": "Could not read the disc in {path}: {error}",
+    "el disco de la carpeta de subidas ya no es el de la biblioteca":
+        "the disc in the uploads folder is no longer the library's",
+    "No se pudo enlazar el disco en {path}: {error}": "Could not link the disc in {path}: {error}",
     "No existe: {path}": "Does not exist: {path}",
     "Nombre de capítulo no válido: «{name}»": "Invalid episode name: “{name}”",
     "Nombre no válido: «{name}»": "Invalid name: “{name}”",
@@ -84,11 +92,18 @@ queue: dict[str, str] = {
         "the same pieces. Uploadrr will reuse its screenshots and its torrent if they are still there.",
     "{n} capítulo(s)": "{n} episode(s)",
     "el archivo": "the file",
+    "el disco": "the disc",
+    "es un disco completo": "it is a full disc",
+    "El disco ya está en la carpeta de subidas ({path}): la app prepara un disco desde la biblioteca. Déjalo fuera "
+    "de {folder} y vuelve a intentarlo.":
+        "The disc is already in the uploads folder ({path}): the app prepares a disc from the library. Keep it outside "
+        "{folder} and try again.",
     "Comprobando integridad del archivo…": "Checking the file's integrity…",
     "Comprobando configuración y requisitos previos…": "Checking the settings and prerequisites…",
     "Aplicando nomenclatura…": "Applying the naming…",
     "Preparando la subida…": "Preparing the upload…",
     "El elemento ya no existe en la biblioteca.": "The item is no longer in the library.",
+    "No se pudo preparar el pack de temporada.": "The season pack could not be prepared.",
     "Una pista de audio no tiene idioma (und). {notice}": "An audio track has no language (und). {notice}",
     "La temporada no tiene ningún episodio disponible.": "The season has no episode available.",
     "Comprobando integridad: capítulo {episode} ({n}/{total})…": "Checking integrity: episode {episode} ({n}/{total})…",
@@ -118,6 +133,15 @@ queue: dict[str, str] = {
         "the previous upload did not finish preparing the files",
     "el original de «{name}» ha cambiado desde que se preparó": "the original of “{name}” has changed since it was prepared",
     "faltan ficheros en la carpeta del pack": "files are missing from the pack folder",
+    "La biblioteca ya no tiene el release de la subida #{job_id}: ahora es de {now} y se subió el de {before}. "
+    "«Subir también a…» solo sube ese mismo fichero; para subir el de ahora, créala como una subida nueva.":
+        "The library no longer has the release of upload #{job_id}: it now has {now}'s and the one uploaded was "
+        "{before}'s. “Also upload to…” only uploads that same file; to upload the current one, create it as a new "
+        "upload.",
+    "La biblioteca tiene otro archivo desde la subida #{job_id}. «Subir también a…» solo sube ese mismo fichero; para "
+    "subir el de ahora, créala como una subida nueva.":
+        "The library has another file since upload #{job_id}. “Also upload to…” only uploads that same file; to upload "
+        "the current one, create it as a new upload.",
     "el fichero ya no está en la carpeta de subidas": "the file is no longer in the uploads folder",
     "«{file}» ya está preparado para la subida #{job_id} ({tracker}), pero {reason}: no se rehace para no romper ese "
     "torrent.":
