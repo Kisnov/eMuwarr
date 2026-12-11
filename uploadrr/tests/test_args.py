@@ -318,3 +318,14 @@ def test_youtube_lleva_el_id_del_enlace(valor):
 def test_youtube_que_no_es_de_youtube_no_se_acepta(valor):
     with pytest.raises(SystemExit):
         _meta(["-yt", valor])
+
+
+def test_base_desde_por_item_en_cola_se_acumula_y_no_pisa_el_global(tmp_path):
+    """In queue mode an item's own -bd (one or several) is that item's, and an item without it keeps the global one."""
+    from src.args import supplied_args
+
+    parser = build_parser({})
+    assert supplied_args(["-bd", "EMU:1"], parser)["base_desde"] == ["EMU:1"]
+    assert supplied_args(["-bd", "QBIT:" + "ab" * 20, "-bd", "MNV:7"], parser)["base_desde"] == [
+        "QBIT:" + "ab" * 20, "MNV:7"]
+    assert "base_desde" not in supplied_args(["-tk", "NOBS"], parser)

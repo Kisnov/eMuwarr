@@ -187,8 +187,13 @@ def normalize_args(ns: argparse.Namespace) -> Dict[str, Any]:
 def supplied_args(argv: List[str], parser: argparse.ArgumentParser) -> Dict[str, Any]:
     """normalize_args() of only the options given in argv, so the rest don't reset what is already set."""
     unset = object()  # argparse only fills in defaults for attributes the namespace doesn't have yet
-    ns = parser.parse_args(argv, namespace=argparse.Namespace(**{k: unset for k in vars(parser.parse_args([]))}))
-    return normalize_args(argparse.Namespace(**{k: v for k, v in vars(ns).items() if v is not unset}))
+    # An "append" option (--base-desde) appends to what the namespace holds: it starts from None, not the sentinel,
+    # and is only kept when given (then it is a list).
+    appends = {a.dest for a in parser._actions if isinstance(a, argparse._AppendAction)}
+    inicial = {k: None if k in appends else unset for k in vars(parser.parse_args([]))}
+    ns = parser.parse_args(argv, namespace=argparse.Namespace(**inicial))
+    return normalize_args(argparse.Namespace(**{
+        k: v for k, v in vars(ns).items() if v is not unset and not (k in appends and v is None)}))
 
 
 def apply_special_logic(meta: Dict[str, Any]) -> Dict[str, Any]:
