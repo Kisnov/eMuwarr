@@ -271,6 +271,26 @@ def test_the_manual_folder_counts_a_dvd_as_one_film(isolated_db, tmp_path, monke
                    "size_bytes": full_disc.disc_size(str(library / "Amelie.2001.DVD9"))}
 
 
+def test_a_manual_folder_set_to_video_ts_names_the_film_after_the_disc(isolated_db, tmp_path, monkeypatch):
+    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarez_uploadrr.models import InstanceConfig
+    from emuwarez_uploadrr.services.library import carpeta
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
+    monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda p: None)
+    vob = _dvd(tmp_path / "Amelie.2001")
+    root = str(vob.parent)  # the disc's own VIDEO_TS
+    conn = connect(isolated_db / "e.db")
+    init_db(conn)
+    cur = conn.execute("INSERT INTO instances (name, type, url, api_key, enabled) VALUES ('Disco', 'carpeta', ?, '', 1)",
+                       (root,))
+    conn.commit()
+    instance = InstanceConfig(id=cur.lastrowid, name="Disco", type="carpeta", url=root, api_key="")
+    assert carpeta.escanear(conn, instance, visto="2026-12-11T00:00:00", tiene_filas=False) == (1, 0)
+    row = dict(conn.execute("SELECT title, year, source, path FROM library_items").fetchone())
+    conn.close()
+    assert row == {"title": "Amelie", "year": 2001, "source": "FDVD", "path": str(vob)}
+
+
 def test_the_dvd_tree_is_linked_under_the_release_name(tmp_path):
     _dvd(tmp_path / "Amelie")
     uploads = tmp_path / "uploads"
