@@ -292,7 +292,7 @@ class _Busqueda:
 
 
 def _roujin_z(season_year=None):
-    return {"id": 2000, "idMal": 2000, "title": {"romaji": "Roujin Z", "english": "Roujin Z", "native": "老人Ｚ"},
+    return {"id": 9100, "idMal": 2000, "title": {"romaji": "Roujin Z", "english": "Roujin Z", "native": "老人Ｚ"},
             "seasonYear": season_year, "startDate": {"year": 1991}, "episodes": 1}
 
 
@@ -330,3 +330,9 @@ def test_el_ano_sale_de_la_fecha_de_estreno_y_uno_que_no_cuadra_se_descarta():
 def test_un_titulo_parecido_pero_distinto_no_casa():
     otro = {**_roujin_z(1991), "title": {"romaji": "Roujin Hoken", "english": None, "native": "老人保険"}}
     assert _busca({"Roujin Z": [otro]}, "Roujin Z", "1991", [])[0][1] == 0
+
+
+def test_con_dos_del_mismo_titulo_gana_el_del_ano_pedido():
+    sin_ano = {**_roujin_z(), "idMal": 1, "startDate": None}
+    assert _busca({"Roujin Z": [sin_ano, _roujin_z()]}, "Roujin Z", "1991", [])[0][1] == 2000
+

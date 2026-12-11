@@ -58,7 +58,7 @@ class AniListHandler:
             fallback_titles: List of alternative titles to try if primary fails.
 
         Returns:
-            Tuple of (romaji title, MAL ID, English title, season year, episodes).
+            Tuple of (romaji title, MAL ID, English title, year (its seasonYear, else its startDate's), episodes).
         """
         titles_to_try = [title] + (fallback_titles or [])
 
@@ -145,7 +145,10 @@ class AniListHandler:
 
             if media and year:
                 # An entry with no year at all can't contradict it; the title match below still has to agree.
-                media = [m for m in media if self._year_of(m) in (str(year), "")]
+                # Those that do say the year go first: a yearless one is only the fallback.
+                media = sorted(
+                    (m for m in media if self._year_of(m) in (str(year), "")), key=lambda m: self._year_of(m) != str(year)
+                )
             if media:
                 return self._parse_response(media, variables.get("search", ""))
             return "", 0, "", "", 0

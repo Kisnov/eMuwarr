@@ -842,6 +842,7 @@ class VideoProcessor:
         else:
             # Anime processing
             parsed = anitopy.parse(Path(video).name)
+            season_year, anilist_episodes = "", 0  # a MAL id found earlier skips the lookup that sets them
             if not meta.get("mal_id"):
                 romaji, mal_id, _, season_year, anilist_episodes = await AniListHandler().get_romaji(
                     parsed["anime_title"], meta.get("mal")
