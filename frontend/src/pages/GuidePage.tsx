@@ -263,6 +263,9 @@ function TechSpecsContent() {
 
       <h3 className="guia-subtitulo">{t('Formato (Source)')}</h3>
       <TwoColTable head={['MediaInfo', t('Nombre')]} rows={SOURCE_ROWS} />
+      <p className="guia-nota">
+        {t('Subir un disco completo (Full BD o Full DVD) está en beta: solo se ha probado con discos de prueba. Un DVD se sube como carpeta (VIDEO_TS), nunca en ISO, y un Blu-ray en carpeta (BDMV) o en ISO UDF.')}
+      </p>
 
       <h3 className="guia-subtitulo">{t('Códec de vídeo')}</h3>
       <p className="guia-nota">

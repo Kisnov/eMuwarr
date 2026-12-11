@@ -166,6 +166,21 @@ def test_a_dvd_image_is_told_from_a_blu_ray_one(tmp_path):
     assert motivo_formato_no_subible(str(blu_ray)) is None
 
 
+def test_a_blu_ray_image_with_an_iso_9660_bridge_is_held_back(tmp_path):
+    # go-bdinfo stops at an ISO 9660 descriptor before the UDF ones (genisoimage -udf writes one), so Uploadrr's BDInfo
+    # step would fail after the screenshots: the app says so before the upload instead.
+    from emuwarez_uploadrr.services.uploadrr_contract import motivo_formato_no_subible
+    bridged, pure = tmp_path / "Dune.iso", tmp_path / "Arrival.iso"
+    _iso9660(bridged, ["BDMV", "CERTIFICATE"])
+    pure.write_bytes(bytes(16 * 2048) + b"\0BEA01\1".ljust(2048, b"\0") + b"\0NSR02\1".ljust(2048, b"\0"))
+    assert [full_disc.has_iso9660_volume(str(p)) for p in (bridged, pure, tmp_path / "missing.iso")] == [
+        True, False, False]
+    assert motivo_formato_no_subible(str(bridged)).startswith("Este ISO de Blu-ray lleva también un sistema de "
+                                                              "archivos ISO 9660")
+    assert motivo_formato_no_subible(str(pure)) is None
+    assert motivo_formato_no_subible(str(bridged), in_pack=True).startswith("Es un ISO: una imagen de disco se sube")
+
+
 def test_a_cut_iso_directory_is_not_taken_for_a_dvd(tmp_path):
     image = tmp_path / "Cut.iso"
     _iso9660(image, ["VIDEO_TS"])

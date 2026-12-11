@@ -57,6 +57,7 @@ export const guide: Record<string, string> = {
   'Tablas oficiales del tracker. La aplicación aplica estas mismas equivalencias al leer MediaInfo del archivo real (o el dato de Radarr/Sonarr cuando el archivo no es accesible).': 'Official tracker tables. The app applies these same equivalences when it reads MediaInfo from the real file (or the Radarr/Sonarr data when the file is not accessible).',
   'Nombre': 'Name',
   'Formato (Source)': 'Format (Source)',
+  'Subir un disco completo (Full BD o Full DVD) está en beta: solo se ha probado con discos de prueba. Un DVD se sube como carpeta (VIDEO_TS), nunca en ISO, y un Blu-ray en carpeta (BDMV) o en ISO UDF.': 'Uploading a full disc (Full BD or Full DVD) is in beta: it has only been tried on test discs. A DVD is uploaded as a folder (VIDEO_TS), never as an ISO, and a Blu-ray as a folder (BDMV) or a UDF ISO.',
   'Ojo: H264→AVC y x264→x264 son distintos (códec genérico vs. encoder concreto). Igual con H265→HEVC vs. x265→x265.': 'Careful: H264→AVC and x264→x264 are different (generic codec vs. a specific encoder). The same goes for H265→HEVC vs. x265→x265.',
   'Dolby Vision / HDR': 'Dolby Vision / HDR',
   'Se coloca delante del códec de vídeo.': 'It goes before the video codec.',

@@ -20,6 +20,12 @@ checks: dict[str, str] = {
     "Se puede renombrar": "It can be renamed",
     "No se puede renombrar": "It cannot be renamed",
     "Elemento no encontrado": "Item not found",
+    "Disco completo: subida en beta": "Full disc: upload in beta",
+    "Subir un disco completo (Full BluRay o FDVD) es nuevo y solo se ha probado con discos de prueba, no con uno real. "
+    "Revisa el nombre antes de subirlo y, ya en el tracker, el BDInfo o el MediaInfo, las capturas y el torrent.":
+        "Uploading a full disc (Full BluRay or FDVD) is new and has only been tried on test discs, not on a real one. "
+        "Check the name before uploading it and, once on the tracker, the BDInfo or MediaInfo, the screenshots and the "
+        "torrent.",
     " Con «Renombrar/Ordenar pistas» en «Ninguno» (Configuración) no se puede poner: cámbialo para elegirlo.":
         " With “Rename/Sort tracks” set to “None” (Settings) it cannot be set: change it to choose it.",
     "Se puede preparar el pack de temporada": "The season pack can be prepared",
@@ -168,6 +174,11 @@ checks: dict[str, str] = {
     "desde ahí.":
         "It is a DVD as an ISO: Uploadrr only uploads a DVD as a folder (VIDEO_TS). Extract the image to a folder and "
         "upload it from there.",
+    "Este ISO de Blu-ray lleva también un sistema de archivos ISO 9660, y BDInfo, que hace el informe del disco para "
+    "el tracker, solo lee una imagen UDF pura. Extrae la imagen en una carpeta (la que tiene BDMV) y súbela desde ahí.":
+        "This Blu-ray ISO also carries an ISO 9660 file system, and BDInfo, which writes the disc's report for the "
+        "tracker, only reads a pure UDF image. Extract the image to a folder (the one holding BDMV) and upload it from "
+        "there.",
     "Este DVD tiene ficheros con el nombre en minúsculas ({files}): Uploadrr busca los de VIDEO_TS en mayúsculas, "
     "como en el disco. Renómbralos en mayúsculas antes de subirlo.":
         "This DVD has files with lower-case names ({files}): Uploadrr looks for the VIDEO_TS ones in capitals, as on "

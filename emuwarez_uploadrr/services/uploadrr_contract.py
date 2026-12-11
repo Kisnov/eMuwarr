@@ -32,7 +32,8 @@ from .. import i18n
 DEFAULT_UPLOADRR_PYTHON = os.environ.get("UPLOADRR_PYTHON", sys.executable)
 
 from ..constants import DEFAULT_UPLOADRR_PATH
-from .full_disc import DISC_IMAGE, disc_folder_root, dvd_lower_case_names, dvd_root, is_dvd_image
+from .full_disc import (DISC_IMAGE, disc_folder_root, dvd_lower_case_names, dvd_root, has_iso9660_volume,
+                        is_dvd_image)
 from ..database import get_setting_canonical
 from .filesystem_apply import ensure_path_under_base
 
@@ -165,6 +166,10 @@ def motivo_formato_no_subible(ruta: str | None, *, in_pack: bool = False) -> Opt
     if ext == DISC_IMAGE and is_dvd_image(ruta):
         return i18n.t("Es un DVD en ISO: Uploadrr solo sube un DVD como carpeta (VIDEO_TS). Extrae la imagen en una "
                       "carpeta y súbela desde ahí.")
+    if ext == DISC_IMAGE and not in_pack and has_iso9660_volume(ruta):
+        return i18n.t("Este ISO de Blu-ray lleva también un sistema de archivos ISO 9660, y BDInfo, que hace el informe "
+                      "del disco para el tracker, solo lee una imagen UDF pura. Extrae la imagen en una carpeta (la que "
+                      "tiene BDMV) y súbela desde ahí.")
     dvd = dvd_root(ruta)
     if dvd and not in_pack and (minusculas := dvd_lower_case_names(dvd)):
         return i18n.t("Este DVD tiene ficheros con el nombre en minúsculas ({files}): Uploadrr busca los de VIDEO_TS "

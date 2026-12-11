@@ -11,7 +11,8 @@ and reads it with BDInfo. Nothing inside a disc is ever renamed or edited: its f
 
 A DVD works the same way: its library path is a `.VOB` of `VIDEO_TS` (the manual folder stores the largest one) and
 Uploadrr finds the `VIDEO_TS` folder in what is uploaded. A DVD image is not uploadable: Uploadrr only reads a DVD as
-a folder (is_dvd_image tells it from a Blu-ray one).
+a folder (is_dvd_image tells it from a Blu-ray one). Nor is a Blu-ray image with an ISO 9660 bridge
+(has_iso9660_volume): go-bdinfo only reads a pure UDF one.
 """
 from __future__ import annotations
 
@@ -95,6 +96,18 @@ def disc_source(path: Optional[str]) -> Optional[str]:
 
 
 ISO_SECTOR = 2048
+
+
+def has_iso9660_volume(path: Optional[str]) -> bool:
+    """Whether an image starts its volume descriptors with an ISO 9660 one (a UDF "bridge" image). go-bdinfo only
+    takes a pure UDF image, as a Blu-ray is (it stops at that descriptor), so it can't report on such a Blu-ray ISO.
+    False if it can't be read."""
+    try:
+        with open(path or "", "rb") as image:
+            image.seek(16 * ISO_SECTOR)
+            return image.read(6)[1:6] == b"CD001"
+    except OSError:
+        return False
 
 
 def is_dvd_image(path: Optional[str]) -> bool:

@@ -77,31 +77,22 @@ se añade un UNIT3D: `CLAUDE.md` y `tests/test_complete_trackers.py`). Queda:
     .torrent público aparte y campos que eMuwarr hoy no conoce (nivel de subtítulos, MTL/OTL, grupos con roles).
 - **Por decidir:** si la app cambia de nombre (hoy «eMuwarr» es de eMuwarez).
 
-## Por hacer: Blu-ray y DVD completos
+## En beta: Blu-ray y DVD completos
 
-Un ISO de Blu-ray suelto ya se sube (`Full BluRay`, tipo «Full Disc» en los tres trackers): Uploadrr saca el informe
-con go-bdinfo y las capturas con `ffmpeg -i bluray:<iso>`. Una carpeta `BDMV` también (`services/full_disc.py`): la
-ruta de la biblioteca es uno de sus `.m2ts` y se sube el árbol `BDMV/` + `CERTIFICATE/` enlazado en una carpeta con el
-nombre del release; la carpeta manual cuenta el disco como una película (su `.m2ts` más grande). Falta:
+Se suben un ISO de Blu-ray, una carpeta `BDMV` y una carpeta de DVD (`VIDEO_TS`) como `Full BluRay` / `FDVD` (tipo
+«Full Disc»); la comprobación «Disco completo: subida en beta» lo avisa sin bloquear. Probado solo con discos de prueba
+(2026-12-11): un Blu-ray sintético en carpeta y en ISO UDF y un DVD PAL hecho con dvdauthor, por la app (nombre,
+tamaño, idiomas) y por el código de Uploadrr (go-bdinfo, `get_dvdinfo`, capturas, torrent con mkbrr). Un ISO de Blu-ray
+con puente ISO 9660 no se sube: go-bdinfo 0.4.2 solo lee UDF puro (se podría arreglar en go-bdinfo). Falta, con un
+disco real:
 
-- **Por probar en el NAS:** una subida real de un ISO (BDInfo, capturas por libbluray, nombre, qBittorrent). El nombre
-  (resolución, códecs, HDR e idiomas) sale del título principal que elige libbluray, leído con MediaInfo (de un ISO,
-  sus primeros 32 MB): ver que coincide con el BDInfo de la subida en un disco real, sobre todo un UHD con Dolby
-  Vision (la capa de mejora va en otra pista) y el audio Atmos o DTS:X.
-- **Por probar en el NAS, carpeta `BDMV`:** que Radarr, al reescanear una carpeta con un disco, guarde como fichero de
-  la película un `.m2ts` de `BDMV/STREAM` (su escaneo no excluye `BDMV`; no está comprobado con uno real), y una subida
-  entera (BDInfo de la carpeta, capturas, que qBittorrent siembre la carpeta enlazada). También la importación de una
-  **descarga** BR-DISK (no un reescaneo): puede que Radarr mueva solo el `.m2ts` y deje el disco a medias. Y que
-  «Organizar/Renombrar» o una mejora en Radarr rompen el disco (renombran o borran solo ese `.m2ts`): la guía avisa. «Subir también a…» de un disco
-  con su `tmp/<nombre>` aún ahí reanuda (`--resume`) y reutiliza las capturas con URL de su `meta.json`; si el `tmp` ya
-  se borró, no las recupera de `upload_artifacts` (`capturas_alojadas.huellas` solo mira ficheros sueltos) y las rehace.
-- **Nombre en N.O.B.S y Milnueve:** lo pone la plantilla `DISC/BDMV` de Uploadrr a partir del BDInfo; aún no se ha
-  visto ningún nombre real.
-- **Por probar en el NAS, DVD (`VIDEO_TS`, FDVD):** una subida real de una carpeta de DVD (el MediaInfo del IFO en la
-  descripción, las capturas de su VOB, el nombre de Uploadrr en N.O.B.S y Milnueve) y qué fichero guarda Radarr de una
-  carpeta `VIDEO_TS` (la app espera un `.VOB` de ella). Un DVD por debajo de 720p lleva en eMuwarez el aviso de baja
-  calidad, como cualquier subida SD. Un DVD en ISO no se sube (Uploadrr solo lee un DVD como carpeta): la comprobación de
-  formato pide extraerlo.
+- El nombre (resolución, códecs, HDR e idiomas) frente al BDInfo de la subida, sobre todo un UHD con Dolby Vision (la
+  capa de mejora va en otra pista) y el audio Atmos o DTS:X; y el nombre que pone Uploadrr en N.O.B.S y Milnueve.
+- Radarr: qué fichero guarda al reescanear una carpeta `BDMV` (un `.m2ts` de `BDMV/STREAM`) o `VIDEO_TS` (un `.VOB`), y
+  si la importación de una **descarga** BR-DISK mueve solo el `.m2ts`. «Organizar/Renombrar» o una mejora en Radarr
+  rompen el disco: la guía avisa.
+- Que qBittorrent siembre la carpeta enlazada. «Subir también a…» de un disco sin su `tmp/<nombre>` rehace las
+  capturas (`capturas_alojadas.huellas` solo mira ficheros sueltos).
 
 ## Por hacer después de la 2.0: tráiler cuando no se encuentra
 
