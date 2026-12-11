@@ -31,7 +31,6 @@ se añade un UNIT3D: `CLAUDE.md` y `tests/test_complete_trackers.py`). Queda:
   - Los internacionales (DarkPeers, OnlyEncodes+, ReelFliX, InfinityHD).
 - **Lat-Team** sin subida real: la cuenta de Gabriel no puede subir. Cuando pueda, releer los ids de `/torrents/create`
   y hacer una subida real.
-- **Grupos vetados:** comparar los de OnlyEncodes+ con su wikis/1 y leer los de InfinityHD.
 - **seedpool** queda fuera hasta que la cuenta de Gabriel llegue: solo suben MegaPool (12 meses y 25 TiB sembrando) y
   grupos por invitación.
 - **Panel con muchos trackers** (se espera a tener 20; decidido el 10/12): entonces no caben todos: elegir qué

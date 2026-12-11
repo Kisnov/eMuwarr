@@ -72,20 +72,21 @@ _DARK_BANNED = (
 )
 DARK = Tracker(id="dark", nombre="DarkPeers", url="https://darkpeers.org", plataforma="unit3d", prefijo_ajustes="dark",
                uploadrr="DARK", language_rules=ENGLISH_RULES, naming=NAMING_UPLOADRR, banned_groups=_DARK_BANNED)
-# OnlyEncodes+'s banned groups for every type, as Uploadrr's class listed them (2025-08-29); EVO, banned only for some
-# types, is left out. No WEBRip or HDTV type, and its guide forbids Imgur, Postimg and PixHost.
+# OnlyEncodes+'s banned groups (its wikis/1, read 2026-12-11). EVO (allowed for WEB-DL only) and iVy (allowed while
+# no other encode is on the site) are left out: the exceptions are not modelled. No WEBRip or HDTV type, and its guide forbids Imgur, Postimg and PixHost.
 _OE_BANNED = (
     "0neshot", "3LT0N", "4K4U", "4yEo", "$andra", "[Oj]", "AFG", "AkihitoSubs", "Alcaide_Kira", "AniHLS",
     "Anime Time", "AnimeRG", "AniURL", "AOC", "AR", "AROMA", "ASW", "aXXo", "BakedFish", "BiTOR", "BRrip", "bonkai",
     "Cleo", "CM8", "C4K", "CrEwSaDe", "core", "d3g", "DDR", "DE3PM", "DeadFish", "DeeJayAhmed", "DNL", "ELiTE",
     "EMBER", "eSc", "EZTV", "FaNGDiNG0", "FGT", "fenix", "FUM", "FRDS", "FROZEN", "GalaxyTV", "GalaxyRG",
-    "GalaxyRG265", "GERMini", "Grym", "GrymLegacy", "HAiKU", "HD2DVD", "HDTime", "Hi10", "HiQVE", "ION10", "iPlanet",
-    "INFINITY", "JacobSwaggedUp", "JIVE", "Judas", "KiNGDOM", "LAMA", "Leffe", "LiGaS", "LOAD", "LycanHD", "MeGusta",
+    "GalaxyRG265", "GERMini", "Grym", "GrymLegacy", "HAiKU", "HD2DVD", "HDTime", "Hi10", "HiDt", "HiQVE", "ION10", "iPlanet",
+    "INFINITY", "JacobSwaggedUp", "JIVE", "Judas", "KiNGDOM", "KONTRAST", "LAMA", "Leffe", "LiGaS", "LOAD", "Lootera",
+    "LycanHD", "MeGusta",
     "MezRips", "mHD", "Mr.Deadpool", "mSD", "NemDiggers", "neoHEVC", "NeXus", "NhaNc3", "nHD", "nikt0", "nSD",
     "NOIVTC", "pahe.in", "PlaySD", "playXD", "PRODJi", "ProRes", "project-gxs", "PSA", "QaS", "Ranger", "RAPiDCOWS",
     "RARBG", "Raze", "RCDiVX", "RDN", "Reaktor", "REsuRRecTioN", "RMTeam", "ROBOTS", "rubix", "SANTi", "SHUTTERSHIT",
     "SM737", "SpaceFish", "SPASM", "SSA", "TBS", "Telly", "Tenrai-Sensei", "TERMiNAL", "TGx", "TM", "topaz", "ToVaR",
-    "TSP", "TSPxL", "UnKn0wn", "URANiME", "UTR", "VipapkSudios", "ViSION", "WAF", "Wardevil", "x0r", "xRed", "XS",
+    "TSP", "TSPxL", "UnKn0wn", "URANiME", "UTOPIA", "UTR", "VipapkSudios", "ViSION", "WAF", "Wardevil", "XM7X7", "x0r", "xRed", "XS",
     "YAWNTiC", "YAWNiX", "YakuboEncodes", "YIFY", "YTS", "YuiSubs", "ZKBL", "ZmN", "ZMNT",
 )
 OE = Tracker(id="oe", nombre="OnlyEncodes+", url="https://onlyencodes.cc", plataforma="unit3d", prefijo_ajustes="oe",
@@ -94,8 +95,24 @@ OE = Tracker(id="oe", nombre="OnlyEncodes+", url="https://onlyencodes.cc", plata
              banned_groups=_OE_BANNED, group_required_types=("encode",))  # NOGRP only with the staff's permission
 RF = Tracker(id="rf", nombre="ReelFliX", url="https://reelflix.cc", plataforma="unit3d", prefijo_ajustes="rf",
              uploadrr="RF", language_rules=ENGLISH_RULES, naming=NAMING_UPLOADRR, movies_only=True)
+# InfinityHD's banned groups (its wikis/5, read 2026-12-11). EVO (allowed for WEB-DL only) and MT/MTeam (allowed for
+# Full Disc only) are left out: the exceptions are not modelled.
+_IHD_BANNED = (
+    "24xHD", "41RGB", "4K4U", "afm72", "AOC", "AROMA", "aXXo", "AZAZE", "BARC0DE", "BAUCKLEY", "BdC", "beAst",
+    "BEN THE MEN", "Ben The-Men", "BHDStudio", "BONE", "BRiNK", "BTM", "C1NEM4", "C4K", "CDDHD", "Celdra", "CHAOS",
+    "CHD", "CHX", "CiNE", "COLLECTiVE", "CREATiVE24", "CrEwSaDe", "CTFOH", "d3g", "DDR", "DepraveD", "DNL", "DRX",
+    "EPiC", "EuReKA", "FaNGDiNG0", "Feranki1980", "FGT", "flower", "FMD", "FRDS", "FreetheFish", "FZHD", "GalaxyRG",
+    "GalaxyTV", "Garshasp", "GHD", "GHOSTS", "GPTHD", "HDHUB4U", "HDS", "HDT", "HDTime", "HDWinG", "HiQVE", "iNTENSO",
+    "iPlanet", "ION10", "iVy", "jennaortegaUHD", "JFF", "Joy", "KC", "KiNGDOM", "KIRA", "L0SERNIGHT", "LAMA", "Leffe",
+    "Liber8", "LiGaS", "LUCY", "MarkII", "MeGusta", "Mesc", "mHD", "mSD", "MySiLU", "NaNi", "NhaNc3", "nHD", "nikt0",
+    "nSD", "OFT", "Pahe", "PATOMiEL", "PRODJi", "PSA", "PTNK", "QxR", "r00t", "RARBG", "RDN", "RU4HD", "SANTi",
+    "SARTRE", "SasukeducK", "SHD", "ShieldBearer", "Silence", "STUTTERSHIT", "SUNSCREEN", "TBS", "TEKNO3D", "TG",
+    "TGx", "Tigole", "TIKO", "TORRENTGALAXY", "VIDEOHOLE", "VISIONPLUSHDR", "VISIONPLUSHDR-X", "VISIONPLUSHDR1000",
+    "VXT", "WAF", "WiKi", "WKS", "worldmkv", "x0r", "XLF", "YIFY", "YTS", "YTS.MX", "Zero00", "Zeus",
+)
 IHD = Tracker(id="ihd", nombre="InfinityHD", url="https://infinityhd.net", plataforma="unit3d", prefijo_ajustes="ihd",
-              uploadrr="IHD", language_rules=ENGLISH_RULES, naming=NAMING_UPLOADRR, min_resolution=1080)
+              uploadrr="IHD", language_rules=ENGLISH_RULES, naming=NAMING_UPLOADRR, min_resolution=1080,
+              banned_groups=_IHD_BANNED)
 
 # Lat-Team: Latino-speaking, the original audio plus the Latino dub (LATIN_RULES).
 LT = Tracker(id="lt", nombre="Lat-Team", url="https://lat-team.com", plataforma="unit3d", prefijo_ajustes="lt",
