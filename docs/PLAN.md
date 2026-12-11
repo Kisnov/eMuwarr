@@ -31,7 +31,6 @@ se añade un UNIT3D: `CLAUDE.md` y `tests/test_complete_trackers.py`). Queda:
   - Los internacionales (DarkPeers, OnlyEncodes+, ReelFliX, InfinityHD).
 - **Lat-Team** sin subida real: la cuenta de Gabriel no puede subir. Cuando pueda, releer los ids de `/torrents/create`
   y hacer una subida real.
-- **Grupos vetados:** comparar los de OnlyEncodes+ con su wikis/1 y leer los de InfinityHD.
 - **seedpool** queda fuera hasta que la cuenta de Gabriel llegue: solo suben MegaPool (12 meses y 25 TiB sembrando) y
   grupos por invitación.
 - **Panel con muchos trackers** (se espera a tener 20; decidido el 10/12): entonces no caben todos: elegir qué
@@ -140,6 +139,9 @@ Todo lo de interfaz se ha comprobado en Chromium (con emulación táctil), no en
 
 ## Descartado (para no volver a proponerlo)
 
+- Vetar grupos por tipo de subida (EVO solo en WEB-DL, MT/MTeam solo en Full Disc, iVy mientras no haya otro encode) y
+  vetar un pack por el grupo original de un capítulo cuando se le elige un Tag: se acepta el límite (11/12). Esos grupos
+  quedan fuera de `banned_groups` y el Tag elegido es el que se comprueba.
 - Cambiar el nombre de la app: se queda eMuwarr (10/12); rompería la imagen, los enlaces y el contador de descargas.
 - Un nombre inglés para el fichero de la carpeta de subidas: se queda el de eMuwarez para todos los trackers (10/12).
   Ninguno exige el nombre del fichero, solo el del torrent, y cambiarlo rompería el cross-seed de lo ya subido.

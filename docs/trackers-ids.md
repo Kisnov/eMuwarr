@@ -284,7 +284,8 @@ Qué hace eMuwarr: la regla de idioma inglesa, el tipo por códec, el rechazo de
 de los encodes (`group_required_types`: un encode sin grupo no se sube ahí) y la comprobación de alojadores, que solo
 cuenta los permitidos (`hosts_imagen`; Uploadrr vuelve a alojar las capturas en uno de ellos). Qué no: el mínimo de
 capturas. Los grupos
-prohibidos (`banned_groups`) son los que listaba la clase de Uploadrr (2025-08-29), sin EVO (prohibido solo en algunos tipos); falta compararlos con `wikis/1`.
+prohibidos (`banned_groups`) son los de su `wikis/1` (leída el 11/12/2026), sin EVO (solo admitido en WEB-DL) ni iVy (solo
+mientras no haya otro encode): las excepciones por tipo no se modelan.
 
 ## ReelFliX (RF)
 
@@ -323,5 +324,7 @@ Tabla: `uploadrr/data/trackers/IHD.json`. Mismas reglas de idioma y nombre que R
   estándares de título en su web (no leídos).
 - **Nombre:** el de Uploadrr con la etiqueta de idioma como la escribe InfinityHD: `DUAL` → `Dual-Audio`, `MULTI` →
   `Multi` (`IHD.edit_name`).
-- **Lo que hace eMuwarr:** mínimo 1080, regla del inglés y el nombre. **Lo que no:** grupos prohibidos, ficheros extra,
+- **Grupos prohibidos:** los de su `wikis/5` (leída el 11/12/2026), en `Tracker.banned_groups`, sin EVO (solo admitido en
+  WEB-DL) ni MT/MTeam (solo en Full Disc): las excepciones por tipo no se modelan.
+- **Lo que hace eMuwarr:** mínimo 1080, grupos prohibidos, regla del inglés y el nombre. **Lo que no:** ficheros extra,
   códecs y canales de audio, subtítulos ingleses, CRF/multipaso, ni las reglas de series en emisión o cajas.
