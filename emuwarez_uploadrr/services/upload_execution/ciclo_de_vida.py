@@ -149,10 +149,10 @@ def retry_upload_job(
             """INSERT INTO upload_jobs
                (library_item_id, request_item_id, request_title, request_url,
                 title, path,
-                source_path, prepared_path, uploadrr_command_json,
+                source_path, prepared_path, uploadrr_command_json, nomenclature_snapshot_json,
                 status, stage, retry_of_job_id, retry_count, tracker, descripcion, trailer, huellas_preparacion_json,
                 created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', 'preflight', ?, ?, ?, ?, ?, ?, ?, ?)""",
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', 'preflight', ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 original.get("library_item_id"),
                 original.get("request_item_id"),
@@ -163,6 +163,8 @@ def retry_upload_job(
                 original.get("source_path"),
                 original.get("prepared_path"),
                 original.get("uploadrr_command_json"),
+                # The name the prepared file carries: where an older command without `tag` gets its group from.
+                original.get("nomenclature_snapshot_json"),
                 job_id,
                 retry_count,
                 # El reintento va al mismo tracker que el original.

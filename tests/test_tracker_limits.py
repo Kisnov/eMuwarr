@@ -56,9 +56,14 @@ def test_a_pack_is_refused_for_an_episode_the_tracker_refuses(conn, monkeypatch)
     episodios = [{"episode_number": n, "local_status": "Disponible", "release_group": grupo, "resolution": res}
                  for n, grupo, res in ((1, "FLUX", "1080p"), (2, "RARBG", "1080p"), (3, "FLUX", "720p"))]
     monkeypatch.setattr(season_pack, "_get_season_episodes", lambda *_a, **_k: episodios)
+    # Without a chosen tag the pack goes out with its main group (FLUX): episode 2's own RARBG is not what goes out.
     reglas = rules_for_upload(conn, {"id": 1, "item_type": "season"}, "loose")
-    assert reglas == (False, "Capítulo 2: Estricto no admite releases del grupo RARBG. Capítulo 3: Estricto solo "
-                             "admite 1080p o más, y esta copia es 720p.", None)
+    assert reglas == (False, "Capítulo 3: Estricto solo admite 1080p o más, y esta copia es 720p.", None)
+    # A main group the tracker refuses refuses the whole pack.
+    for e in episodios[:2]:
+        e["release_group"] = "RARBG"
+    reglas = rules_for_upload(conn, {"id": 1, "item_type": "season"}, "loose")
+    assert reglas.motivo.startswith("Capítulos 1-3: Estricto no admite releases del grupo RARBG.")
     # The tag chosen for the pack (season_overrides), whichever group its episodes have.
     reglas = rules_for_upload(conn, {"id": 1, "item_type": "season"}, "loose", tag="FLUX")
     assert reglas == (False, "Capítulo 3: Estricto solo admite 1080p o más, y esta copia es 720p.", None)

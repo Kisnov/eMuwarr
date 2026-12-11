@@ -70,6 +70,8 @@ checks: dict[str, str] = {
     "Ningún host de imágenes responde": "No image host responds",
     "No hay ningún proveedor de imágenes: añade uno en Configuración":
         "There is no image provider: add one in Settings",
+    "{tracker} solo admite capturas de {hosts}: añade uno en Configuración.":
+        "{tracker} only accepts screenshots from {hosts}: add one in Settings.",
     "eMuwarez no se comprueba": "eMuwarez is not checked",
     "La subida va a {tracker}.": "The upload goes to {tracker}.",
     "eMuwarez disponible": "eMuwarez available",
@@ -95,8 +97,8 @@ checks: dict[str, str] = {
         "No Castilian Spanish audio ({audio}), but Castilian Spanish subtitles.",
     "Ni el audio ({audio}) ni los subtítulos ({subs}) están en castellano.":
         "Neither the audio ({audio}) nor the subtitles ({subs}) are in Castilian Spanish.",
-    "{tracker} no admite por ahora películas solo en catalán: su categoría «Anime en Catalan» es de series.":
-        "{tracker} does not currently accept films only in Catalan: its “Anime en Catalan” category is for series.",
+    "{tracker} solo admite el catalán sin castellano en series de anime (su categoría «Anime en Catalan»).":
+        "{tracker} only accepts Catalan without Castilian Spanish in anime series (its “Anime en Catalan” category).",
     "castellano, latino ni catalán": "Castilian Spanish, Latin American Spanish or Catalan",
     "castellano ni latino": "Castilian Spanish or Latin American Spanish",
     "{tracker} no lo admite: el audio ({audio}) no está en {idiomas}.":
@@ -208,6 +210,8 @@ checks: dict[str, str] = {
         "{tracker} requires the Latin American Spanish dub or, failing that, Spanish subtitles: the audio ({audio}) "
         "does not have it and the subtitles ({subs}) are not in Spanish.",
     "{tracker} solo admite películas.": "{tracker} only accepts movies.",
+    "{tracker} pide el grupo de release en este tipo de copia ({type}), y esta subida va sin grupo.":
+        "{tracker} requires a release group for this type of copy ({type}), and this upload has none.",
     "{tracker} no admite releases del grupo {group}.": "{tracker} does not accept releases from the {group} group.",
     "{tracker} solo admite {min}p o más, y esta copia es {resolution}.":
         "{tracker} only accepts {min}p or higher, and this copy is {resolution}.",

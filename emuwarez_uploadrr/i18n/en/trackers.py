@@ -4,6 +4,8 @@
 trackers: dict[str, str] = {
     # trackers.py
     "Tracker desconocido: {tracker}.": "Unknown tracker: {tracker}.",
+    "Todavía no se sube a {nombre}: faltan por comprobar los ids de su formulario de subida.":
+        "Uploads to {nombre} are not enabled yet: the ids of its upload form still have to be checked.",
     "Falta la clave de API de {nombre}: ponla en Configuración → Otros trackers.":
         "The {nombre} API key is missing: set it in Settings → Other trackers.",
     # emu_catalog.py: the catalogue sync

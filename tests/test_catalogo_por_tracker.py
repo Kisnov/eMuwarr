@@ -152,8 +152,16 @@ def test_las_peticiones_a_otro_tracker_cuentan_en_su_fichero(tmp_path):
 
 def test_las_categorias_de_series_de_los_otros_trackers_son_de_series():
     """N.O.B.S llama «TV» a las series: un pack sin temporada en el nombre no es una película con el mismo tmdb."""
-    fila = {"category": "TV", "name": "Chernobyl (2019) 1080p WEB-DL", "season_number": None}
+    fila = {"category": "TV", "name": "Chernobyl (2019) 1080p WEB-DL", "season_number": None, "tracker": "nobs"}
     assert ec._is_series(fila) and not ec._is_series({**fila, "category": "Movies"})
+
+
+def test_series_categories_are_each_trackers_own():
+    """InfinityHD's «Anime» is series only; Lat-Team's takes films too: an anime film there is still a film."""
+    fila = {"category": "Anime", "name": "Akira (1988) 1080p BluRay", "season_number": None, "tracker": "lt"}
+    assert not ec._is_series(fila)
+    assert ec._is_series({**fila, "tracker": "ihd"})
+    assert ec._is_series({**fila, "name": "Cowboy Bebop S01 1080p BluRay"})
 
 
 def test_series_categories_take_tokens_in_any_case(tmp_path, monkeypatch):
