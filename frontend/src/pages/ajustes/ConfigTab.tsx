@@ -93,7 +93,10 @@ function ConfigFormulario({ form, seccionPedida, onSeccionAtendida }: {
     const q = normalizar(consulta)
     if (!q || !coinciden?.size) return
     const nodo = [...(raiz.current?.querySelectorAll<HTMLElement>('[data-seccion]:not([hidden]) :is(label, .form-label, .form-hint)') ?? [])]
-      .find(n => !n.closest('[hidden]') && normalizar(n.textContent ?? '').includes(q))
+      .find(n => !n.closest('[hidden]:not(.aj-tracker__cuerpo)') && normalizar(n.textContent ?? '').includes(q))
+    // A match inside a collapsed tracker row opens that row first (a discrete click flushes synchronously).
+    const cuerpo = nodo?.closest<HTMLElement>('.aj-tracker__cuerpo[hidden]')
+    if (cuerpo) raiz.current?.querySelector<HTMLButtonElement>(`[aria-controls="${cuerpo.id}"]`)?.click()
     const campo = nodo?.closest<HTMLElement>('.form-group') ?? nodo
     if (!campo) return
     campo.classList.add('aj-coincide')

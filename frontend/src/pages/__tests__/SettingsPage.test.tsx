@@ -656,6 +656,16 @@ describe('Configuración: índice, buscador, barra de guardado y Avanzado', () =
     expect(texto()).not.toContain('Ninguna sección coincide')
   })
 
+  it('a search that matches a field inside a collapsed tracker row opens that row', async () => {
+    await montar()
+    const cabecera = () => document.querySelector<HTMLButtonElement>('[aria-controls="aj-tracker-mnv"]')!
+    const fila = () => cabecera().closest('.aj-tracker')!
+    expect(fila().querySelector('.aj-tracker__cuerpo')!.hasAttribute('hidden')).toBe(true)
+    await buscar('API key de Milnueve')
+    expect(fila().querySelector('.aj-tracker__cuerpo')!.hasAttribute('hidden')).toBe(false)
+    expect(cabecera().getAttribute('aria-expanded')).toBe('true')
+  })
+
   it('el buscador también lee ayudas, botones y sinónimos: «clave», «token» e «imgbox» encuentran sus tarjetas', async () => {
     await montar()
     await buscar('clave')

@@ -1,9 +1,11 @@
+import { useState } from 'react'
 import { testTrackerConnection } from '../../../api/integrationTests'
 import { usePrueba } from '../../../hooks/usePrueba'
 import { Campo, EstadoSecreto, ResultadoPrueba } from '../Campo'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
 import { alternar, type ConfigForm } from './useConfigForm'
 import { LogoTracker } from '../../../components/LogoTracker'
+import { IconoDesplegar } from '../../../components/Iconos'
 import { t } from '../../../i18n'
 
 // Las claves de los otros trackers (fase B del plan multitracker). Opcionales: sin clave no se sube a ese tracker.
@@ -96,6 +98,7 @@ function MarcasTracker({ id, nombre, form }: { id: string; nombre: string; form:
 
 export function OtrosTrackersCard({ form }: { form: ConfigForm }) {
   const { settings, trackerKeys, setTrackerKeys, clearTrackerKeys, setClearTrackerKeys } = form
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const others = settings?.other_trackers ?? []
   const names = others.map(o => o.nombre)
   const list = names.length > 1 ? t('{list} y {last}', { list: names.slice(0, -1).join(', '), last: names[names.length - 1] }) : names[0] ?? t('otros trackers')
@@ -105,15 +108,31 @@ export function OtrosTrackersCard({ form }: { form: ConfigForm }) {
         titulo={t('Otros trackers')}
         descripcion={t('Para subir también a {trackers}, con el mismo fichero que en eMuwarez. Con su clave puesta, el Resumen del asistente y el de «Subir por lotes» dejan elegirlos (una subida por tracker).', { trackers: list })}
       />
-      {others.map(({ id, nombre, configured, masked }) => (
-        <fieldset key={id} className="aj-grupo-eventos">
-          <legend className="aj-titulo-grupo"><LogoTracker tracker={id} nombre={nombre} size={18} conNombre /></legend>
-          <ClaveTracker id={id} nombre={nombre} configurado={configured} enmascarado={masked}
-            valor={trackerKeys[id] ?? ''} setValor={v => setTrackerKeys(k => ({ ...k, [id]: v }))}
-            quitar={!!clearTrackerKeys[id]} setQuitar={f => setClearTrackerKeys(q => ({ ...q, [id]: f(!!q[id]) }))} />
-          <MarcasTracker id={id} nombre={nombre} form={form} />
-        </fieldset>
-      ))}
+      <ul className="aj-trackers">
+        {others.map(({ id, nombre, configured, masked }) => {
+          const isOpen = !!expanded[id]
+          return (
+            <li key={id} className={`aj-tracker${isOpen ? ' aj-tracker--open' : ''}`}>
+              <button type="button" className="aj-tracker__cabecera" aria-expanded={isOpen} aria-controls={`aj-tracker-${id}`}
+                onClick={() => setExpanded(a => ({ ...a, [id]: !a[id] }))}>
+                <LogoTracker tracker={id} nombre={nombre} size={18} conNombre />
+                <span className={`aj-estado aj-estado--${configured ? 'ok' : 'falta'} aj-tracker__estado`}>
+                  <span className="aj-estado__punto" aria-hidden />
+                  {configured ? t('Configurada') : t('Sin configurar')}
+                </span>
+                <span className="aj-tracker__flecha"><IconoDesplegar abierto={isOpen} size={12} /></span>
+              </button>
+              {/* Stays mounted when collapsed: what was typed is kept and the settings search finds it. */}
+              <div id={`aj-tracker-${id}`} className="aj-tracker__cuerpo" hidden={!isOpen}>
+                <ClaveTracker id={id} nombre={nombre} configurado={configured} enmascarado={masked}
+                  valor={trackerKeys[id] ?? ''} setValor={v => setTrackerKeys(k => ({ ...k, [id]: v }))}
+                  quitar={!!clearTrackerKeys[id]} setQuitar={f => setClearTrackerKeys(q => ({ ...q, [id]: f(!!q[id]) }))} />
+                <MarcasTracker id={id} nombre={nombre} form={form} />
+              </div>
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }
