@@ -104,3 +104,19 @@ def test_arr_errors_are_short(http_falso, caplog):
     with pytest.raises(ArrConnectionError) as info:
         arr_request("GET", "http://radarr:7878/api/v3/movie", "KEY")
     assert "rechaza la conexión" in str(info.value)
+
+
+def test_the_log_gets_one_line_and_no_header_key(http_falso, caplog):
+    http_falso.responde(respuesta(500, cuerpo="boom\n2026-01-01 ERROR forged line\r\nkey CLAVEXAPI99"))
+    with caplog.at_level(logging.INFO), pytest.raises(IntegrationError):
+        request_json("GET", "http://radarr:7878/api", api_key="CLAVEXAPI99")
+    registro = [r.getMessage() for r in caplog.records if "radarr:7878/api" in r.getMessage()]
+    assert len(registro) == 1 and "\n" not in registro[0] and "\r" not in registro[0]
+    assert "forged line" in registro[0] and "CLAVEXAPI99" not in caplog.text
+
+
+def test_radarr_connection_test_shows_the_sentence_alone(http_falso):
+    from emuwarez_uploadrr.integrations.radarr import radarr_test_connection
+    http_falso.responde(falla_conexion())
+    r = radarr_test_connection({"url": "http://radarr:7878", "api_key": "KEY"})
+    assert r == {"ok": False, "error": "radarr:7878 rechaza la conexión: ¿está encendido y en ese puerto?"}

@@ -16,8 +16,8 @@ import urllib.parse
 from typing import Any
 
 from . import http_cliente
-from .base import texto_de_error
-from .error_messages import connection_failure_message, http_error_message
+from .base import tapar_claves, texto_de_error
+from .error_messages import connection_failure_message, http_error_message, one_line
 from ..i18n import N_, t
 
 logger = logging.getLogger(__name__)
@@ -95,11 +95,13 @@ def _iniciar_sesion(base: str, sesion: Any, username: str, password: str, timeou
             return {"ok": False, "error": t(BAD_LOGIN_ERROR), "credenciales": True}
         if exc.status == 403:
             return {"ok": False, "error": t("qBittorrent rechazó la petición (403). ¿WebUI/host bien?")}
+        logger.warning("qBittorrent: HTTP %s: %s", exc.status,
+                       one_line(tapar_claves(exc.texto(300), password, base, urllib.parse.urlsplit(base).hostname)))
         return {"ok": False, "error": http_error_message(exc.status, "qBittorrent")}
     except http_cliente.ErrorConexion as exc:  # timeouts, DNS, connection refused…
         # The URL may carry qui's proxy key in its path: neither it nor the host goes to the log.
         logger.warning("qBittorrent: sin respuesta: %s",
-                       texto_de_error(exc, password, base, urllib.parse.urlsplit(base).hostname))
+                       one_line(texto_de_error(exc, password, base, urllib.parse.urlsplit(base).hostname)))
         return {"ok": False, "error": connection_failure_message("qBittorrent", exc, public=False)}
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "error": t("No se pudo conectar con qBittorrent: {motivo}",

@@ -71,7 +71,8 @@ def test_test_connection_results_in_english(english, http_falso):
 
     http_falso.responde(tiempo_agotado())
     tmdb = test_tmdb_connection(api_key="abcd1234")
-    assert (tmdb["status"], tmdb["message"]) == ("timeout", "Timeout connecting to TMDb")
+    assert tmdb["status"] == "timeout"
+    assert tmdb["message"].startswith("TMDb is not responding: timed out.")
 
     http_falso.responde(respuesta(401))
     arr = test_arr_connection(kind="radarr", base_url="http://radarr:7878", api_key="k")

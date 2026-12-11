@@ -9,7 +9,8 @@ from typing import Any, Callable, Optional
 
 from . import http_cliente
 from .error_messages import (
-    bad_response_message, connection_error_message, connection_failure_message, http_error_message, site_of,
+    bad_response_message, connection_error_message, connection_failure_message, http_error_message, one_line,
+    site_of,
 )
 from ..i18n import t
 
@@ -216,9 +217,9 @@ def request_json(
 
     def _tapar(texto: str) -> str:
         texto = _tapar_claves(texto, url)
-        return tapar_claves(texto, bearer) if bearer else texto
+        return one_line(tapar_claves(texto, bearer, api_key))
 
-    # Lo que llega a la interfaz es una frase corta (error_messages); el detalle, con las claves tapadas, al log.
+    # The UI gets a short sentence (error_messages); the detail, keys masked, goes to the log.
     sitio = site_of(safe_url)
     try:
         return http_cliente.con_plazo(_do_request, timeout + 5)

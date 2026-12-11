@@ -18,7 +18,7 @@ from typing import Optional
 from ..i18n import N_, t
 from ..integrations import http_cliente
 from ..integrations.base import tapar_claves
-from ..integrations.error_messages import connection_failure_message, http_error_message
+from ..integrations.error_messages import connection_failure_message, http_error_message, one_line
 
 logger = logging.getLogger(__name__)
 
@@ -72,12 +72,12 @@ def send_discord(webhook_url: Optional[str], message: str, *, poster_url: Option
     except http_cliente.ErrorHTTP as exc:
         if exc.status in (401, 403, 404):
             return _fail("discord", "invalid_key", t("Webhook de Discord inválido o eliminado"))
+        logger.warning("Discord: HTTP %s: %s", exc.status, one_line(tapar_claves(exc.texto(300))))
         return _fail("discord", "connection_error", http_error_message(exc.status, "Discord"))
     except http_cliente.ErrorConexion as exc:
-        if exc.tiempo_agotado:
-            return _fail("discord", "timeout", t("Timeout al conectar con Discord"))
-        logger.warning("Discord: sin respuesta: %s", tapar_claves(exc.motivo))
-        return _fail("discord", "connection_error", connection_failure_message("Discord", exc, public=True))
+        logger.warning("Discord: sin respuesta: %s", one_line(tapar_claves(exc.motivo)))
+        return _fail("discord", "timeout" if exc.tiempo_agotado else "connection_error",
+                     connection_failure_message("Discord", exc, public=True))
     except Exception as exc:
         return _fail("discord", "unexpected_error", t("Error inesperado: {tipo}", tipo=type(exc).__name__))
 
@@ -110,12 +110,12 @@ def send_telegram(bot_token: Optional[str], chat_id: Optional[str], message: str
             return _fail("telegram", "invalid_key", t("Bot token de Telegram inválido"))
         if exc.status == 400:
             return _fail("telegram", "invalid_chat_id", t("Chat ID de Telegram inválido o el bot no tiene acceso"))
+        logger.warning("Telegram: HTTP %s: %s", exc.status, one_line(tapar_claves(exc.texto(300), token)))
         return _fail("telegram", "connection_error", http_error_message(exc.status, "Telegram"))
     except http_cliente.ErrorConexion as exc:
-        if exc.tiempo_agotado:
-            return _fail("telegram", "timeout", t("Timeout al conectar con Telegram"))
-        logger.warning("Telegram: sin respuesta: %s", tapar_claves(exc.motivo, token))
-        return _fail("telegram", "connection_error", connection_failure_message("Telegram", exc, public=True))
+        logger.warning("Telegram: sin respuesta: %s", one_line(tapar_claves(exc.motivo, token)))
+        return _fail("telegram", "timeout" if exc.tiempo_agotado else "connection_error",
+                     connection_failure_message("Telegram", exc, public=True))
     except Exception as exc:
         return _fail("telegram", "unexpected_error", t("Error inesperado: {tipo}", tipo=type(exc).__name__))
 

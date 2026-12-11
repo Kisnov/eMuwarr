@@ -96,7 +96,6 @@ errors: dict[str, str] = {
     "La cola de Sonarr": "Sonarr's queue",
     "El historial de Sonarr": "Sonarr's history",
     "API key incorrecta o permisos insuficientes": "Wrong API key or insufficient permissions",
-    "No se pudo conectar: {motivo}": "Could not connect: {motivo}",
     "TMDb API key no configurada": "TMDb API key not configured",
     "TMDb no tiene la ficha {kind}/{id}": "TMDb has no entry for {kind}/{id}",
     # services/integration_tests.py ("Test connection" in Settings)

@@ -99,8 +99,8 @@ def radarr_test_connection(instance: dict) -> dict:
     except ArrAuthError:
         return {"ok": False, "error": t("API key incorrecta o permisos insuficientes")}
     except ArrConnectionError as exc:
-        return {"ok": False, "error": t("No se pudo conectar: {motivo}",
-                                        motivo=texto_de_error(exc, instance.get("api_key")))}
+        # The message already says what failed and where (integrations/error_messages.py).
+        return {"ok": False, "error": texto_de_error(exc, instance.get("api_key"))}
     except ArrClientError as exc:
         return {"ok": False, "error": texto_de_error(exc, instance.get("api_key"))}
 

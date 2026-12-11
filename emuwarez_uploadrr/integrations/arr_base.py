@@ -18,7 +18,9 @@ from typing import Any, Callable, Optional
 
 from . import http_cliente
 from .base import IntegrationError, tapar_claves, url_sin_claves
-from .error_messages import bad_response_message, connection_failure_message, http_error_message, site_of
+from .error_messages import (
+    bad_response_message, connection_failure_message, http_error_message, one_line, site_of,
+)
 from ..i18n import t
 
 logger = logging.getLogger(__name__)
@@ -95,9 +97,9 @@ def arr_request(
         return json.loads(raw) if raw else {}
     except http_cliente.ErrorHTTP as exc:
         raw = exc.texto()
-        # A la interfaz, una frase corta; el detalle (URL sin claves y cuerpo) al log.
+        # The UI gets a short sentence; the detail (URL without keys and the body) goes to the log.
         logger.log(logging.WARNING if exc.status >= 500 else logging.INFO, "%s %s: HTTP %s: %s",
-                   method, url_segura, exc.status, tapar_claves(raw[:300], api_key))
+                   method, url_segura, exc.status, one_line(tapar_claves(raw[:300], api_key)))
         if exc.status in (401, 403):
             raise ArrAuthError(
                 t("{sitio} rechaza la API key (HTTP {status}). Revísala en Configuración.",
@@ -106,7 +108,7 @@ def arr_request(
         raise ArrApiError(http_error_message(exc.status, site_of(url_segura)), status_code=exc.status,
                           body=raw) from exc
     except http_cliente.ErrorConexion as exc:
-        logger.warning("%s %s: sin respuesta: %s", method, url_segura, tapar_claves(exc.motivo, api_key))
+        logger.warning("%s %s: sin respuesta: %s", method, url_segura, one_line(tapar_claves(exc.motivo, api_key)))
         mensaje = connection_failure_message(site_of(url_segura), exc)
         raise ArrConnectionError(mensaje, tiempo_agotado=exc.tiempo_agotado) from exc
     except json.JSONDecodeError as exc:

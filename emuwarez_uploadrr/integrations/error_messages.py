@@ -7,6 +7,7 @@ the raw detail (URL without keys, status, response body, the network library's r
 from __future__ import annotations
 
 import ipaddress
+import re
 import urllib.parse
 from typing import Optional
 
@@ -95,6 +96,12 @@ def connection_failure_message(site: str, exc: object, *, public: Optional[bool]
     """`connection_error_message` for an `http_cliente.ErrorConexion`."""
     return connection_error_message(site, getattr(exc, "motivo", ""), timed_out=getattr(exc, "tiempo_agotado", False),
                                     public=public, readable=getattr(exc, "legible", False))
+
+
+def one_line(text: str) -> str:
+    """Untrusted text (a response body, a network reason) for a log line: CR/LF become spaces, so a remote server
+    can't forge extra log records."""
+    return re.sub(r"[\r\n]+", " ", text or "")
 
 
 def bad_response_message(site: str) -> str:
