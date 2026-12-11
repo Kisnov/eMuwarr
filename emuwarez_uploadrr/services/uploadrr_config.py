@@ -6,6 +6,7 @@ y lo que la app no gestiona del config del usuario.
 """
 from __future__ import annotations
 
+import re
 import os
 import stat
 from pathlib import Path
@@ -107,6 +108,8 @@ _FIRMAS = "https://raw.githubusercontent.com/Kisnov/eMuwarr/59ea09279dad6e04523e
 FIRMA_ACTUAL = _FIRMAS + "emuwarr-firma-animada.webp"
 FIRMA_ANONIMA = _FIRMAS + "anonima.png"
 # Cada imagen de serie anterior y la que la sustituye.
+ENLACE_FIRMA = "https://github.com/Kisnov/eMuwarr"
+_FIRMA_SIN_ENLACE = re.compile(r"(?<!" + re.escape(f"[url={ENLACE_FIRMA}]") + r")(\[img=\d+\]" + re.escape(FIRMA_ACTUAL) + r"\[/img\])")
 FIRMAS_ANTERIORES = {
     "https://i.ibb.co/5gt00Zv4/uploadrr-signature.webp": FIRMA_ACTUAL,
     "https://i.ibb.co/3yXzn45j/emuwarr-firma-animada.webp": FIRMA_ACTUAL,
@@ -120,6 +123,9 @@ def stage_firma_actual(lines: list[str]) -> tuple[list[str], str]:
     staged = list(lines)
     for anterior, actual in FIRMAS_ANTERIORES.items():
         staged = [linea.replace(anterior, actual) for linea in staged]
+    # The logos link to the project's GitHub page; the anonymous one used to point at upstream Uploadrr.
+    staged = [linea.replace("[url=https://codeberg.org/CvT/Uploadrr]", f"[url={ENLACE_FIRMA}]") for linea in staged]
+    staged = [_FIRMA_SIN_ENLACE.sub(rf"[url={ENLACE_FIRMA}]\1[/url]", linea) for linea in staged]
     return staged, "firma actualizada" if staged != lines else "firma sin cambios"
 
 

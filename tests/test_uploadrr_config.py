@@ -477,7 +477,7 @@ def test_cada_firma_de_serie_anterior_pasa_a_la_actual_y_una_propia_no_se_toca(a
     staged, _ = stage_firma_actual([
         "SIGNATURES:", f'  signature: "[img=400]{anterior}[/img]"',
         f'  pr_signature: "[b]Personal Release[/b][img=400]{anterior}[/img]"', propia])
-    assert staged[1] == f'  signature: "[img=400]{actual}[/img]"'
+    assert actual in staged[1] and anterior not in staged[1]
     assert actual in staged[2] and anterior not in staged[2]
     assert staged[3] == propia
 
@@ -615,3 +615,11 @@ def test_un_comentario_tras_un_mapa_en_linea_sigue_fuera_de_el():
         "torrent_client": "qbit", "content_layout": "Original"}
     staged, _ = stage_qbittorrent_config(lines, url="http://x:8080", username="u", password="p")
     assert "  # otro: {x: 1}" in staged
+
+
+def test_la_firma_enlaza_a_github_y_no_se_envuelve_dos_veces():
+    from emuwarez_uploadrr.services.uploadrr_config import ENLACE_FIRMA, stage_firma_actual
+    linea = f'  signature: "[center][img=400]{FIRMA_ACTUAL}[/img][/center]"'
+    staged, _ = stage_firma_actual([linea])
+    assert staged[0] == f'  signature: "[center][url={ENLACE_FIRMA}][img=400]{FIRMA_ACTUAL}[/img][/url][/center]"'
+    assert stage_firma_actual(staged)[0] == staged
