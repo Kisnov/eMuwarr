@@ -38,6 +38,18 @@ export function useSeleccionLote<T extends { id: number } = LibraryItemResponse,
     setSeleccion(prev => (prev.size === 0 ? prev : new Map()))
   }, [])
 
+  // After a reload: unmarks what the fresh list shows can no longer go in a batch (a request whose upload another tab
+  // started). What the list doesn't show (hidden by a filter, or gone) stays marked, as before.
+  const podar = useCallback((recargados: readonly T[], sigueValiendo: (item: T) => boolean) => {
+    setSeleccion(prev => {
+      const fuera = recargados.filter(item => prev.has(claveDe(item)) && !sigueValiendo(item))
+      if (fuera.length === 0) return prev
+      const sig = new Map(prev)
+      for (const item of fuera) sig.delete(claveDe(item))
+      return sig
+    })
+  }, [claveDe])
+
   const tiene = useCallback((clave: K) => seleccion.has(clave), [seleccion])
 
   // Lo marcado ahora mismo, para quien lo lee después de esperar: «Subir seleccionadas» pide fichas antes de abrir el
@@ -47,5 +59,5 @@ export function useSeleccionLote<T extends { id: number } = LibraryItemResponse,
   useEffect(() => { actual.current = seleccion }, [seleccion])
   const vigente = useCallback(() => actual.current, [])
 
-  return { seleccion, total: seleccion.size, lleno: seleccion.size >= maximo, alternar, limpiar, tiene, vigente }
+  return { seleccion, total: seleccion.size, lleno: seleccion.size >= maximo, alternar, limpiar, podar, tiene, vigente }
 }

@@ -1,7 +1,7 @@
 import type { PasoSubida } from '../types/api'
 import { t } from '../i18n'
 
-// Los pasos con nombre de una subida y cómo se reintenta (el servidor los manda: services/subida_pasos.py).
+// Los pasos con nombre de una subida y cómo se reintenta (el servidor los manda: services/upload_steps.py).
 // `clave` da la clase `dsub-paso-<clave>` (styles/detalle-subida.css), que fija el color de cada estado.
 
 export const ESTADO_PASO: Record<string, { clave: string; simbolo: string; texto: string }> = {

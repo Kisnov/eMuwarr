@@ -59,7 +59,7 @@ def test_id_de_la_ficha(url, esperado):
 
 def test_emu_get_torrent_pide_api_torrents_id_y_devuelve_los_atributos(monkeypatch):
     urls = []
-    monkeypatch.setattr(emu, "request_json", lambda method, url, headers: urls.append((url, headers["Authorization"]))
+    monkeypatch.setattr(emu, "request_json", lambda method, url, headers, **kw: urls.append((url, headers["Authorization"]))
                         or dict(TORRENTE))
     assert emu.emu_get_torrent("k", 321)["seeders"] == 7
     assert urls == [("https://emu-warez.com/api/torrents/321", "Bearer k")]
@@ -88,6 +88,19 @@ def test_las_estadisticas_se_resumen_y_se_guardan_cinco_minutos(conn, llamadas):
     assert primera["freeleech"] == "50%" and primera["doble_subida"] is True
     estadisticas_de_la_subida(conn, job)
     assert llamadas == [("clave-secreta", 321)]
+    estadisticas_de_la_subida(conn, job, refrescar=True)
+    assert len(llamadas) == 1  # «Actualizar» right after reading doesn't ask again
+
+
+def test_actualizar_pide_otra_vez_pasado_el_minimo(conn, llamadas, monkeypatch):
+    reloj = {"ahora": 1000.0}
+    monkeypatch.setattr(ets.time, "monotonic", lambda: reloj["ahora"])
+    job = _subida(conn)
+    estadisticas_de_la_subida(conn, job)
+    reloj["ahora"] += ets.REFRESCO_MINIMO - 1
+    estadisticas_de_la_subida(conn, job, refrescar=True)
+    assert len(llamadas) == 1
+    reloj["ahora"] += 2
     estadisticas_de_la_subida(conn, job, refrescar=True)
     assert len(llamadas) == 2
 
@@ -182,3 +195,36 @@ def test_la_misma_clave_y_el_mismo_id_en_dos_trackers_no_comparten_cache(conn, m
     estadisticas_de_la_subida(conn, emu)
     estadisticas_de_la_subida(conn, nobs)
     assert pedidos == ["EMU", "NOBS"]
+
+
+def test_dos_actualizar_a_la_vez_hacen_una_sola_llamada(conn, monkeypatch):
+    import threading
+    import time
+
+    job = _subida(conn)
+    dentro, suelta, hechas = threading.Event(), threading.Event(), []
+
+    def lento(api_key, torrent_id, base_url=None, **kw):
+        hechas.append(torrent_id)
+        dentro.set()
+        suelta.wait(5)
+        return dict(TORRENTE["attributes"])
+
+    monkeypatch.setattr(ets, "emu_get_torrent", lento)
+
+    def actualizar():
+        c = connect(db_path())
+        try:
+            estadisticas_de_la_subida(c, job, refrescar=True)
+        finally:
+            c.close()
+
+    hilos = [threading.Thread(target=actualizar) for _ in range(2)]
+    hilos[0].start()
+    assert dentro.wait(5)
+    hilos[1].start()
+    time.sleep(0.2)  # the second one is waiting for the first, not asking the tracker itself
+    suelta.set()
+    for hilo in hilos:
+        hilo.join(5)
+    assert hechas == [321]

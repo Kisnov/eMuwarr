@@ -252,6 +252,7 @@ def build_uploadrr_emu_command(
     descripcion: Optional[str] = None,
     sin_buscar_duplicados: bool = False,
     grupo: Optional[str] = None,
+    trailer: Optional[str] = None,
 ) -> list[str]:
     """Build the real Uploadrr argv. Always a list[str], never a shell string.
 
@@ -292,6 +293,9 @@ def build_uploadrr_emu_command(
 
     `descripcion` (la ruta del fichero con la descripción propia de la subida) añade `-df <ruta absoluta>`: Uploadrr
     la pone tras el tráiler y antes de las capturas y la firma.
+
+    `trailer` (the YouTube id pasted in the Resumen) adds `--youtube=<id>`: Uploadrr puts it in the description
+    instead of TMDb's or AniList's trailer.
 
     `sin_buscar_duplicados` añade `-sdc`: «Subir igualmente» de una subida que falló por duplicado. Es global.
 
@@ -339,6 +343,8 @@ def build_uploadrr_emu_command(
     cmd += argv_variante(variante)
     if descripcion:
         cmd += ["-df", os.path.abspath(descripcion)]
+    if trailer:
+        cmd.append(f"--youtube={trailer}")  # with "=": a YouTube id can start with "-"
     if reanudar or solo_cliente or base_desde:
         cmd.append("--resume")
     if solo_cliente:

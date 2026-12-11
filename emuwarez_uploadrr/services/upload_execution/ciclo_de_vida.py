@@ -150,9 +150,9 @@ def retry_upload_job(
                (library_item_id, request_item_id, request_title, request_url,
                 title, path,
                 source_path, prepared_path, uploadrr_command_json, nomenclature_snapshot_json,
-                status, stage, retry_of_job_id, retry_count, tracker, descripcion, huellas_preparacion_json,
+                status, stage, retry_of_job_id, retry_count, tracker, descripcion, trailer, huellas_preparacion_json,
                 created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', 'preflight', ?, ?, ?, ?, ?, ?, ?)""",
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', 'preflight', ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 original.get("library_item_id"),
                 original.get("request_item_id"),
@@ -170,6 +170,7 @@ def retry_upload_job(
                 # El reintento va al mismo tracker que el original.
                 original.get("tracker") or POR_DEFECTO,
                 original.get("descripcion"),
+                original.get("trailer"),
                 # Con qué originales se preparó: validate_upload_job_start no arranca si la biblioteca ya tiene otros.
                 original.get("huellas_preparacion_json"),
                 now,

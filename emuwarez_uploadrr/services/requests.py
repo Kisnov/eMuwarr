@@ -4,6 +4,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import logging
+import math
 import os
 import re
 import sqlite3
@@ -22,7 +23,7 @@ from ..integrations.base import IntegrationError, texto_de_error
 from ..models import RequestItem, TaskStatus
 from .library import content_display_title, grupos_de_release
 from .library.excluded_groups import excluded_groups
-from .request_readiness import _biblioteca, refresh_request_readiness
+from .request_readiness import _biblioteca, evaluate_request_readiness, refresh_request_readiness
 from .events import EVENT_SYNC_STARTED, EVENT_SYNC_FINISHED, publish
 from .tasks import start_task, finish_task
 from .tmdb_titles import tmdb_configured
@@ -46,6 +47,8 @@ SYNC_STATE_KEY = "last_emu_requests_sync_utc"
 # tracker (emu_catalog._clave: la de siempre para eMuwarez, con su id detrás para los demás).
 SYNC_COMPLETA_KEY = "last_emu_requests_sync_complete"
 MIN_SYNC_SECONDS = 3600
+# The «Forzar» button skips the hour, not this: each sync reads every open request of every tracker with a key.
+MIN_FORCED_SYNC_SECONDS = 900
 
 
 def _utcnow() -> dt.datetime:
@@ -61,12 +64,12 @@ def _parse_iso(value: str | None) -> dt.datetime | None:
         return None
 
 
-def seconds_until_next_sync(conn: sqlite3.Connection) -> int:
+def seconds_until_next_sync(conn: sqlite3.Connection, minimum: int = MIN_SYNC_SECONDS) -> int:
     last = _parse_iso(get_state(conn, SYNC_STATE_KEY))
     if not last:
         return 0
     elapsed = (_utcnow() - last).total_seconds()
-    return max(0, int(MIN_SYNC_SECONDS - elapsed))
+    return max(0, math.ceil(minimum - elapsed))
 
 
 def can_sync_requests(conn: sqlite3.Connection, *, force: bool = False) -> tuple[bool, int]:
@@ -278,6 +281,9 @@ def start_requests_sync_background(force: bool = False) -> dict:
     conn = connect(db_path())
     try:
         allowed, wait = can_sync_requests(conn, force=force)
+        if force:
+            wait = seconds_until_next_sync(conn, MIN_FORCED_SYNC_SECONDS)
+            allowed = wait <= 0
         if not allowed:
             return {"status": "throttled", "wait_seconds": wait}
         motivo = _motivo_ocupado(conn)
@@ -310,13 +316,18 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
 
     # Record the throttle at START (not at the end), so a slow fetch or a page
     # refresh mid-sync can't relaunch it. Restored if the sync fails, so a
-    # failed run doesn't lock the user out for an hour.
+    # failed run doesn't lock the user out for an hour; not after a 429: the
+    # tracker asked us to slow down, and an immediate retry is the opposite.
     prev_sync = get_state(conn, SYNC_STATE_KEY)
     set_state(conn, SYNC_STATE_KEY, _utcnow().isoformat())
     conn.commit()
 
-    def _restore_throttle() -> None:
+    limitado: list[str] = []  # trackers that answered 429 in this run, even if another error is what ends it
+
+    def _restore_throttle(exc: BaseException) -> None:
         conn.rollback()  # lo que se hubiera importado a medias no se queda
+        if getattr(exc, "status", None) == 429 or limitado:
+            return
         set_state(conn, SYNC_STATE_KEY, prev_sync or "")
         conn.commit()
 
@@ -341,6 +352,8 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
                 raise
             conn.rollback()
             error_emu, imported, removed = exc, 0, 0
+            if getattr(exc, "status", None) == 429:
+                limitado.append(EMU.id)
         removed += removed_sin_clave
         fallos: list[str] = []
         for tracker in otros:
@@ -349,6 +362,8 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
                 imported, removed = imported + n, removed + r
             except Exception as exc:  # noqa: BLE001 — se cuenta en el progreso y en la tarea
                 conn.rollback()
+                if getattr(exc, "status", None) == 429:
+                    limitado.append(tracker.id)
                 # Los errores de la API ya dicen de qué tracker son.
                 texto = texto_de_error(exc)
                 fallos.append(texto if tracker.nombre in texto else f"{tracker.nombre}: {texto}")
@@ -358,10 +373,11 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
         conn.commit()
         _set_progress(phase=t("Cruzando con tu biblioteca…"))
         with _CRUZANDO:
-            matched, compatibles_nuevas = _cruzar_todas(conn)
+            matched, antes = _cruzar_todas(conn)
             # La preparación no se calcula sola: sin esto el detalle de cada petición nueva daba 404.
             _set_progress(phase=t("Calculando qué está listo para subir…"))
             sin_preparar = _preparar_peticiones(conn)
+            compatibles_nuevas = _compatible_request_ids(conn) - antes
         _notify_new_compatible_matches(conn, compatibles_nuevas)
         if sin_preparar is not None:
             _avisar_peticiones_nuevas_listas(conn)
@@ -389,12 +405,12 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
                     imported, removed, matched)
         return {"status": "ok", "imported": imported, "matched": matched, "removed": removed}
     except IntegrationError as exc:
-        _restore_throttle()
+        _restore_throttle(exc)
         finish_task(conn, task_id, TaskStatus.FAILED.value, texto_de_error(exc))
         logger.warning("Sincronización de peticiones fallida: %s", texto_de_error(exc))
         raise
     except Exception as exc:
-        _restore_throttle()
+        _restore_throttle(exc)
         finish_task(conn, task_id, TaskStatus.FAILED.value, texto_de_error(exc))
         logger.error("Sincronización de peticiones fallida: %s", texto_de_error(exc))
         raise
@@ -599,7 +615,9 @@ def _pack_blocked_reason(conn: sqlite3.Connection, matched_item: dict, req: dict
         # En otro tracker lo que vale es lo que admiten sus normas (latino, catalán…), no el castellano de eMuwarez.
         if rules_for_upload(conn, season, tracker).permitido:
             season["has_spanish_ok"] = 1
-    if season.get("has_spanish_ok") == 1:
+    # Only a confirmed «no» blocks the pack: unknown (nothing read yet) is left to the upload's own checks, as the
+    # readiness does.
+    if season.get("has_spanish_ok") != 0:
         return None
     return t("La temporada no puede subirse como pack: algún capítulo no tiene castellano. "
              "Sus capítulos sí se pueden subir uno a uno.")
@@ -851,15 +869,16 @@ def _guardar_casamientos(conn: sqlite3.Connection, casamientos: list[tuple], pet
 
 
 def _cruzar_todas(conn: sqlite3.Connection) -> tuple[int, set[int]]:
-    """El cruce de todas las peticiones, sin avisar: cuántas casan y cuáles pasan a tener contenido compatible. Los
-    avisos van aparte para mandarlos con `_CRUZANDO` ya suelto: Discord y Telegram pueden tardar."""
+    """El cruce de todas las peticiones, sin avisar: cuántas casan y las que se podían rellenar antes
+    (`_compatible_request_ids`), para avisar de las nuevas cuando la preparación esté calculada. Los avisos van aparte
+    para mandarlos con `_CRUZANDO` ya suelto: Discord y Telegram pueden tardar."""
     antes = _compatible_request_ids(conn)
     requests = [dict(r) for r in conn.execute("SELECT * FROM request_items").fetchall()]
     library = _biblioteca(conn)
     usuario = mis_usuarios(conn)
     casamientos = [c for c in (_casar(conn, req, library, usuario) for req in requests) if c]
     _guardar_casamientos(conn, casamientos)
-    return len(casamientos), _compatible_request_ids(conn) - antes
+    return len(casamientos), antes
 
 
 def match_all_requests(conn: sqlite3.Connection) -> int:
@@ -867,9 +886,13 @@ def match_all_requests(conn: sqlite3.Connection) -> int:
 
     Es solo comparar con lo que ya hay en la base de datos: no llama a eMuwarez.
     """
-    cuantas, compatibles_nuevas = _cruzar_todas(conn)
-    _notify_new_compatible_matches(conn, compatibles_nuevas)
-    return cuantas
+    with _CRUZANDO:
+        count, before = _cruzar_todas(conn)
+        # The notice looks at the readiness: refreshed first, or it would judge the new matches by the old one.
+        _preparar_peticiones(conn)
+        new_ids = _compatible_request_ids(conn) - before
+    _notify_new_compatible_matches(conn, new_ids)
+    return count
 
 
 def match_and_prepare_all_requests(conn: sqlite3.Connection) -> int:
@@ -889,8 +912,9 @@ def volver_a_cruzar_tras_la_biblioteca(conn: sqlite3.Connection) -> None:
         return
     conn.commit()  # sin nada a medio escribir mientras espera su turno
     with _CRUZANDO:
-        _, compatibles_nuevas = _cruzar_todas(conn)
+        _, antes = _cruzar_todas(conn)
         _preparar_peticiones(conn)
+        compatibles_nuevas = _compatible_request_ids(conn) - antes
     _notify_new_compatible_matches(conn, compatibles_nuevas)
 
 
@@ -926,9 +950,15 @@ _MAX_AVISOS_SUELTOS = 5
 
 
 def _compatible_request_ids(conn: sqlite3.Connection) -> set[int]:
-    """request_item_ids that currently have at least one 'Compatible' match."""
+    """request_item_ids you can fill now: a 'Compatible' match and a readiness Requests lists under «Lista para
+    subir» (or none computed yet). A Compatible match alone also covers a season with episodes missing, a copy
+    without Castilian or one the tracker already has, which the notice would announce for nothing."""
+    from .request_readiness import READY_STATUSES
     rows = conn.execute(
-        "SELECT DISTINCT request_item_id FROM request_matches WHERE status = 'Compatible'"
+        "SELECT DISTINCT rm.request_item_id FROM request_matches rm JOIN request_items ri ON ri.id = rm.request_item_id "
+        "WHERE rm.status = 'Compatible' AND (ri.readiness_status IS NULL "
+        "OR ri.readiness_status IN (SELECT value FROM json_each(?)))",
+        (json.dumps(sorted(READY_STATUSES)),),
     ).fetchall()
     return {int(r[0]) for r in rows}
 
@@ -1005,8 +1035,11 @@ def match_single_request(conn: sqlite3.Connection, request_id: int) -> Optional[
     conn.commit()  # sin nada a medio escribir mientras espera su turno
     with _CRUZANDO:
         # Lo de la vez anterior se recalcula entero: si ya no casa, no queda nada viejo enseñándose.
-        casamiento = _casar(conn, dict(req_row), _biblioteca(conn))
+        library = _biblioteca(conn)
+        casamiento = _casar(conn, dict(req_row), library)
         _guardar_casamientos(conn, [casamiento] if casamiento else [], peticion=request_id)
+        # And its readiness, or the detail showed the new match with the old verdict and group.
+        evaluate_request_readiness(request_id, conn, library)
     if not casamiento:
         return None
     _, best, classification, _ = casamiento

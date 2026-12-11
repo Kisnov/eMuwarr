@@ -161,12 +161,32 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   // Se avisa a TODAS y no solo a la que parece afectada: una sincronización
   // toca varias a la vez (el catálogo cambia el "Llena / Sin petición" de
   // Biblioteca, y los tres contadores del Panel).
+  //
+  // One that falls inside the window is not dropped: it leaves a single reload for the end of the window. The first
+  // notice of a burst may have been read before the last one's data was committed (each upload that ends refreshes
+  // its requests' readiness on its own), and nothing else would reload the page.
   const ultimaInvalidacion = useRef(0)
+  const invalidacionPendiente = useRef<ReturnType<typeof setTimeout> | null>(null)
   const invalidarTodo = useCallback(() => {
-    const ahora = Date.now()
-    if (ahora - ultimaInvalidacion.current < AGLUTINAR_MS) return
-    ultimaInvalidacion.current = ahora
-    setLastInvalidatedAt(ahora)
+    const falta = AGLUTINAR_MS - (Date.now() - ultimaInvalidacion.current)
+    if (falta > 0) {
+      invalidacionPendiente.current ??= setTimeout(() => {
+        invalidacionPendiente.current = null
+        ultimaInvalidacion.current = Date.now()
+        setLastInvalidatedAt(ultimaInvalidacion.current)
+      }, falta)
+      return
+    }
+    // A trailing reload whose time came but hasn't run yet would only repeat this one.
+    if (invalidacionPendiente.current) {
+      clearTimeout(invalidacionPendiente.current)
+      invalidacionPendiente.current = null
+    }
+    ultimaInvalidacion.current = Date.now()
+    setLastInvalidatedAt(ultimaInvalidacion.current)
+  }, [])
+  useEffect(() => () => {
+    if (invalidacionPendiente.current) clearTimeout(invalidacionPendiente.current)
   }, [])
 
   const refreshCatalogStatus = useCallback(() => {

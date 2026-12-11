@@ -304,9 +304,17 @@ def sync_all(
         missing=result.get("missing", 0),
         instances=result.get("instances", 0),
         errors=result.get("errors", []),
-        message=t("Sincronizadas {n} instancias: {imported} elementos, {missing} no disponibles",
-                  n=result.get("instances", 0), imported=result.get("imported", 0), missing=result.get("missing", 0)),
+        message=_sync_message(result),
     )
+
+
+def _sync_message(result: dict) -> str:
+    n, imported, missing = result.get("instances", 0), result.get("imported", 0), result.get("missing", 0)
+    if n == 1:
+        return t("Sincronizada 1 instancia: {imported} elementos, {missing} no disponibles",
+                 imported=imported, missing=missing)
+    return t("Sincronizadas {n} instancias: {imported} elementos, {missing} no disponibles",
+             n=n, imported=imported, missing=missing)
 
 
 # ---------------------------------------------------------------------------

@@ -9,7 +9,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
 
 ## Workflow
 
-- Sole maintainer: Gabriel (Kisnov). Main repo `Kisnov/eMuwarr`. All work goes to `dev` (the default branch); `main` is
+- Sole maintainer: Kisnov. Main repo `Kisnov/eMuwarr`. All work goes to `dev` (the default branch); `main` is
   always the last published version and only moves when `publicar.yml` (or `desplegar.sh`) fast-forwards it to the
   version commit: never commit or open a PR to `main`. It started as a private fork of
   Rovaal-code's project (abandoned; Alvaro gave permission to publish it under the GPL); the history was moved here
@@ -118,7 +118,8 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   `services/tracker_rules.py`, never for eMuwarez; below 720p it
   adds `-avbc`, and Uploadrr puts its `AVISO_BAJA_CALIDAD` notice at the top of the description; a job's own
   description (`upload_jobs.descripcion`, typed in the Resumen) goes as `-df config_uploadrr/<job>-descripcion.txt`,
-  written before launch and deleted with the job's config; «Subir igualmente» (a retry of a job that failed as `duplicado`,
+  written before launch and deleted with the job's config; a trailer pasted there (`upload_jobs.trailer`, the YouTube id) goes as `--youtube=<id>` (with `=`: an id
+  can start with `-`) and wins over TMDb's; an anime TMDb has none for takes AniList's (`AniListHandler.trailer`, by MAL id); «Subir igualmente» (a retry of a job that failed as `duplicado`,
   whose `candidatos` are kept in `upload_jobs.duplicados_json`) sets `subir_igualmente` and launches with `-sdc`;
   `test_contrato_uploadrr_real.py` parses the app's argv with the real `uploadrr/src/args.py`);
   `config.yaml` keys set by `upload_execution/config.py` with `uploadrr_config.py` / `uploadrr_yaml.py` (among them the stock signature image, replaced by the current one, `AUTO.keep_quiet`, `SCREENS.use_oxipng`/`oxipng_level`, `DEFAULT.always_anon`
@@ -176,8 +177,14 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   missing from a later «Tus subidas» read, without asking the tracker anything else.
   The 30-calls-a-minute eMuwarez budget is shared by the server, the CLI and every Uploadrr: `_lanzar_uploadrr` sets
   `LIMITADOR_DIR` (`CONFIG_DIR/limitador`), and `integrations/limitador_compartido.py` and `uploadrr/src/utils/limitador.py`
-  must stay byte-identical (`test_limitador_compartido.py`); without `fcntl` or a usable directory each process counts alone.
-  Each tracker counts in its own file (`tracker` = its Uploadrr name: `emu.cliente(..., tracker="NOBS")`).
+  must stay byte-identical (`test_limitador_compartido.py`); without `fcntl` or a usable directory each process counts alone
+  in memory (Uploadrr with at most `CAPACIDAD_SIN_FICHERO` a minute, both within the tracker's reported limit), and that
+  goes into the file once it works again.
+  Each tracker counts in its own file (`tracker` = its Uploadrr name: `emu.cliente(..., tracker="NOBS")`). UNIT3D counts
+  per user, not per key, and Prowlarr, autobrr or a second eMuwarr spend the same budget: every answer's
+  `X-RateLimit-Limit`/`-Remaining` goes to `limitador_compartido.sincronizar` (`apuntar_cuota` in `cliente_unit3d`), which
+  adds marks until the file counts what the tracker counts and lowers the capacity to the tracker's limit minus `MARGEN`.
+  Long walks stay at 15 a minute (`RESERVA`), and a 429 pause is always waited out, even past `ESPERA_MAXIMA_SUBIDA`.
 - Adding a UNIT3D tracker: a `Tracker` row in `services/trackers.py` (`language_rules` emu/spanish/english/latin plus
   `accepts_catalan`/`latino_category`, read by `services/tracker_rules.py`; `banned_groups`, `movies_only` and
   `min_resolution`, checked first by `rules_for_upload`; `naming`: eMuwarez's name as `-mt`, or
@@ -206,7 +213,11 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   version as `EMUWARR_VERSION`), sends the key only to the tracker's own origin and takes a slot in the limiter first. The key goes
   as `Authorization: Bearer` (the next UNIT3D only takes that); a 401/403 is retried once, with another slot, as `?api_token=`,
   unless it is a proxy's anti-bot challenge page (`tipo_de_respuesta`): the key can't get past it, and `emu.mensaje_de_rechazo`
-  says so instead of blaming the key (401 key, 403 JSON permission or ratio, 403 HTML network block).
+  says so instead of blaming the key (401 key, 403 JSON permission or ratio, 403 HTML network block). A key rejected
+  both ways (JSON 401) is remembered in memory (`emu.clave_rechazada`): long walks (catalog, requests, «Tus subidas»)
+  fail without asking and the hourly profile read skips it, until a call with it works (the connection test,
+  «Actualizar»), the key changes or the app restarts. A full walk whose first `meta` already says it has more than
+  `max_pages` pages stops there; a requests sync that hit a 429 keeps its hour, and «Forzar» still waits 15 min.
   `uploadrr/src/utils/cliente_unit3d.py` is a byte-identical copy (`test_cliente_unit3d.py`; stdlib only, Python 3.9).
 - TMDb keys travel in the URL query, and so do eMuwarez's on that retry. Never log or return a raw URL: use
   `integrations.base.url_sin_claves`.

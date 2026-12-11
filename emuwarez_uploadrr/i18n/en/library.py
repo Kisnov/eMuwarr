@@ -79,6 +79,13 @@ library: dict[str, str] = {
     "1 instancia comprobada, {down} sin responder": "1 instance checked, {down} not responding",
     "{n} instancias comprobadas, {down} sin responder": "{n} instances checked, {down} not responding",
     "; sincronizada al volver: {nombres}": "; synced when it came back: {nombres}",
+    # services/arr_health.py (instance health, queue and history) and library_verification.py
+    "No se pudo consultar la instancia": "Could not query the instance",
+    "No se pudo leer la cola": "Could not read the queue",
+    "No se pudo leer el historial": "Could not read the history",
+    "conexión fallida": "connection failed",
+    "tipo desconocido: {tipo}": "unknown type: {tipo}",
+    "error al inspeccionar": "error while inspecting",
     # services/filesystem_apply.py (renaming in the uploads folder)
     "Los archivos de la biblioteca no se renombran: conservan el nombre de Radarr/Sonarr y el de eMuwarez lo lleva el "
     "enlace de la carpeta de subidas.":
@@ -124,8 +131,10 @@ library: dict[str, str] = {
     "Instancia '{nombre}' sincronizada: {imported} elementos, {missing} no disponibles":
         "Instance '{nombre}' synced: {imported} items, {missing} not available",
     # web/api/library.py
+    "Sincronizada 1 instancia: {imported} elementos, {missing} no disponibles":
+        "Synced 1 instance: {imported} items, {missing} not available",
     "Sincronizadas {n} instancias: {imported} elementos, {missing} no disponibles":
-        "Synced {n} instance(s): {imported} items, {missing} not available",
+        "Synced {n} instances: {imported} items, {missing} not available",
     "Hay una sincronización de biblioteca en marcha: confírmala cuando termine":
         "A library sync is running: confirm it when it finishes",
     "1 ficha confirmada": "1 entry confirmed",

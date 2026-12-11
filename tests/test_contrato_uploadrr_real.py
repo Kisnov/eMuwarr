@@ -157,6 +157,21 @@ def test_la_descripcion_propia_llega_como_descfile_y_no_como_otro_video(parser_u
     assert _parsear(parser_uploadrr, _cmd()).descfile is None
 
 
+@pytest.mark.parametrize("trailer", ["dQw4w9WgXcQ", "-bc1_2-xyzA"])
+def test_el_trailer_pegado_llega_como_youtube(parser_uploadrr, args_uploadrr, tmp_path, trailer):
+    """Uploadrr reads the id as `youtube_manual`; one that starts with "-" must not look like another flag."""
+    archivo = tmp_path / "Peli.2024.1080p.WEB-DL.mkv"
+    archivo.write_bytes(b"x")
+    for cambios in ({}, dict(category="tv", season=1, reanudar=True, descripcion=str(tmp_path / "7-d.txt"))):
+        argv = _cmd(prepared_path=str(archivo), trailer=trailer, **cambios)
+        items, globales = args_uploadrr.group_args_by_path(argv)
+        assert items == [([], str(archivo.resolve()))]
+        ns = parser_uploadrr.parse_args(globales)
+        args_uploadrr.enforce_global_only(ns, is_global=True, parser=parser_uploadrr)
+        assert ns.youtube_manual == trailer
+    assert _parsear(parser_uploadrr, _cmd()).youtube_manual is None
+
+
 def test_subir_igualmente_llega_como_skip_dupe_check_global(parser_uploadrr, args_uploadrr, tmp_path):
     archivo = tmp_path / "Peli.2024.1080p.WEB-DL.mkv"
     archivo.write_bytes(b"x")

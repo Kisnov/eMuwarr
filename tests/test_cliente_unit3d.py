@@ -260,3 +260,63 @@ def test_el_cliente_asincrono_no_repite_la_comprobacion_anti_bot():
     assert asyncio.run(pedir("/api/user")).status_code == 403 and len(vistas) == 1
     pedir, vistas = _asincrono(403, json={"message": "Forbidden"})  # la API: sí se prueba con la clave en la URL
     assert asyncio.run(pedir("/api/user")).status_code == 200 and len(vistas) == 2
+
+
+# --- The rate-limit headers go to the limiter -----------------------------------
+
+class _ConCabeceras(Exception):
+    def __init__(self, status, headers):
+        super().__init__(f"HTTP {status}")
+        self.status, self.headers = status, headers
+
+
+def test_el_cliente_pasa_las_cabeceras_de_la_respuesta_y_del_error():
+    vistas = []
+    respuesta = type("R", (), {"headers": {"X-RateLimit-Remaining": "7"}})()
+
+    def enviar(metodo, url, cabeceras):
+        return respuesta
+
+    cliente = cu.Cliente(TRACKER, enviar, turno=lambda p: None, apuntar_429=lambda ra: None,
+                         apuntar_cuota=vistas.append)
+    assert cliente.pedir("GET", "/api/user") is respuesta
+
+    def falla(metodo, url, cabeceras):
+        raise _ConCabeceras(404, {"X-RateLimit-Remaining": "3"})
+
+    cliente = cu.Cliente(TRACKER, falla, turno=lambda p: None, apuntar_429=lambda ra: None, apuntar_cuota=vistas.append)
+    with pytest.raises(_ConCabeceras):
+        cliente.pedir("GET", "/api/user")
+    assert vistas == [{"X-RateLimit-Remaining": "7"}, {"X-RateLimit-Remaining": "3"}]
+
+
+def test_un_resultado_sin_cabeceras_o_un_fallo_al_apuntarlas_no_cambia_nada():
+    def roto(cabeceras):
+        raise RuntimeError("x")
+
+    cliente = cu.Cliente(TRACKER, lambda m, u, c: {"ok": True}, turno=lambda p: None, apuntar_429=lambda ra: None,
+                         apuntar_cuota=roto)
+    assert cliente.pedir("GET", "/api/user") == {"ok": True}  # a dict has no headers: not called
+    respuesta = type("R", (), {"headers": {}})()
+    cliente = cu.Cliente(TRACKER, lambda m, u, c: respuesta, turno=lambda p: None, apuntar_429=lambda ra: None,
+                         apuntar_cuota=roto)
+    assert cliente.pedir("GET", "/api/user") is respuesta
+
+
+def test_el_cliente_asincrono_pasa_las_cabeceras_de_cada_respuesta():
+    vistas = []
+
+    def responder(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, headers={"X-RateLimit-Limit": "30", "X-RateLimit-Remaining": "9"})
+
+    async def turno(prioridad):
+        pass
+
+    async def probar():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(responder)) as http:
+            cliente = cu.ClienteAsincrono(TRACKER, http, turno=turno, apuntar_429=lambda ra: None,
+                                          apuntar_cuota=lambda c: vistas.append(c["x-ratelimit-remaining"]))
+            await cliente.pedir("GET", "/api/torrents/filter")
+
+    asyncio.run(probar())
+    assert vistas == ["9"]
