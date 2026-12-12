@@ -1554,7 +1554,12 @@ describe('Configuración: backup', () => {
     vi.mocked(fetchSettings).mockImplementation(() => new Promise(resolve => { answer = resolve }))
     await restore()
     await esperar()
-    // The read is still pending: an edit now would be saved over the older copy, so «Guardar» refuses.
+    // The read is still pending: the form's areas are out of reach, since its answer replaces every field.
+    const emuArea = document.querySelector('[data-area="emuwarez"]')!
+    expect(emuArea.hasAttribute('inert')).toBe(true)
+    expect(emuArea.getAttribute('aria-busy')).toBe('true')
+    expect(document.querySelector('[data-area="backup"]')!.hasAttribute('inert')).toBe(false)
+    // jsdom doesn't enforce inert: an edit that still got in would be saved over the older copy, so «Guardar» refuses.
     await escribir(campo('Mi usuario de eMuwarez', 'emuwarez'), 'otro')
     const saveButton = boton('Guardar')
     expect(saveButton.disabled).toBe(true)
@@ -1564,6 +1569,8 @@ describe('Configuración: backup', () => {
     await act(async () => { answer({ ...structuredClone(AJUSTES), qbit_tag: 'Restaurada' }) })
     await esperar()
     expect(campo('Tag', 'qbittorrent').value).toBe('Restaurada')
+    expect(emuArea.hasAttribute('inert')).toBe(false)
+    expect(emuArea.hasAttribute('aria-busy')).toBe(false)
   })
 
   it('a real restore waits until the unsaved changes are saved or discarded; a preview does not', async () => {

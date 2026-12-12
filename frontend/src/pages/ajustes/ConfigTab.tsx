@@ -767,9 +767,12 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
   const renderArea = (id: string, contenido: ReactNode) => {
     const isOpen = area === id
     if (MOUNTED_ON_OPEN.has(id) && !isOpen && !opened.has(id)) return null
+    // While a restore's settings are read again the form's fields are out of reach: that answer replaces them all.
+    const locked = form.reloading && !WITHOUT_FORM.has(id)
     return (
       <div key={id} data-area={id} data-seccion={id} id={`aj-area-${id}`} className="aj-area" role="region"
-        hidden={!isOpen || searching} tabIndex={-1} aria-label={BY_ID.get(id)?.title}>
+        hidden={!isOpen || searching} tabIndex={-1} aria-label={BY_ID.get(id)?.title}
+        inert={locked} aria-busy={locked || undefined}>
         {WITHOUT_FORM.has(id) || formReady ? contenido : formPending}
       </div>
     )
