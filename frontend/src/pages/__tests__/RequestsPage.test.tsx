@@ -140,6 +140,26 @@ describe('Peticiones', () => {
   })
 })
 
+describe('Peticiones: the title cell', () => {
+  it('the name goes on top; the season or episode asked for and the tracker go on a second line', async () => {
+    vi.mocked(getRequests).mockResolvedValue({ items: [
+      peticion(81, { title: 'Lost', category: 'TV', library_year: 2004, req_scope: 'season', req_season: 2, points: 30 }),
+      peticion(82, { title: 'Lost', category: 'TV', req_scope: 'episode', req_season: 1, req_episode: 12, points: 20, tracker: 'nobs', tracker_nombre: 'N.O.B.S' }),
+      peticion(83, { title: 'Única', points: 10 }),
+    ], total: 3 } as never)
+    await pagina()
+    const filas = [...document.querySelectorAll('tr.clickable')]
+    const celda = (i: number) => ({
+      nombre: filas[i].querySelector('.lib-title-link')!.textContent,
+      extra: filas[i].querySelector('.pet-titulo-extra')?.textContent ?? null,
+    })
+    expect(celda(0)).toEqual({ nombre: 'Lost (2004)', extra: 'Temporada 2' })
+    expect(celda(1)).toEqual({ nombre: 'Lost', extra: 'S01E12N.O.B.S' })
+    // Nothing to add: one line, as before.
+    expect(celda(2)).toEqual({ nombre: 'Única', extra: null })
+  })
+})
+
 describe('Peticiones: grupos plegables y por qué aún no está lista', () => {
   it('el resumen cuenta cada grupo, y plegar uno oculta sus filas y se recuerda en el navegador', async () => {
     await pagina()

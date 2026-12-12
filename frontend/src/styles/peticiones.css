@@ -90,6 +90,21 @@
   min-width: 0;
 }
 
+/* The title cell's second line: the season or episode asked for and the tracker chip, smaller and muted, so a long
+   title isn't cut to make room for them. */
+.pet-titulo-extra {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.pet-alcance {
+  white-space: nowrap;
+}
+
 /* En modo Seleccionar, la fila que no se puede marcar guarda el sitio de la casilla (15 px y su margen por defecto). */
 .pet-casilla-hueco {
   flex-shrink: 0;

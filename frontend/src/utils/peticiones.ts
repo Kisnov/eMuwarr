@@ -14,18 +14,25 @@ import { t } from '../i18n'
 // before the " - Temporada X"/" - SxxEyy" suffix — same "Serie (Año) - …"
 // convention as every other table/dedicated page (see DetailTitleText,
 // which the callers wrap this in for the muted-gray styling).
-export function requestDisplayTitle(item: Pick<RequestItemResponse,
-  'title' | 'library_year' | 'req_scope' | 'req_season' | 'req_episode'>): string {
+type TitledRequest = Pick<RequestItemResponse, 'title' | 'library_year' | 'req_scope' | 'req_season' | 'req_episode'>
+
+/** The two parts of `requestDisplayTitle`: the name with its year, and the season or episode it asks for (null when
+ *  it asks for the whole thing or the title already says which). The list shows them on two lines. */
+export function requestTitleParts(item: TitledRequest): { name: string; scope: string | null } {
   const base = item.title || ''
-  const year = item.library_year ? ` (${item.library_year})` : ''
+  const name = `${base}${item.library_year ? ` (${item.library_year})` : ''}`
   if (item.req_scope === 'season' && item.req_season != null && !/temporada\s*\d+\s*$/i.test(base)) {
-    return `${base}${year} - ${t('Temporada {n}', { n: item.req_season })}`
+    return { name, scope: t('Temporada {n}', { n: item.req_season }) }
   }
   if (item.req_scope === 'episode' && item.req_season != null && item.req_episode != null && !/S\d{1,2}E\d{1,3}\s*$/i.test(base)) {
-    const code = `S${String(item.req_season).padStart(2, '0')}E${String(item.req_episode).padStart(2, '0')}`
-    return `${base}${year} - ${code}`
+    return { name, scope: `S${String(item.req_season).padStart(2, '0')}E${String(item.req_episode).padStart(2, '0')}` }
   }
-  return `${base}${year}`
+  return { name, scope: null }
+}
+
+export function requestDisplayTitle(item: TitledRequest): string {
+  const { name, scope } = requestTitleParts(item)
+  return scope ? `${name} - ${scope}` : name
 }
 
 // Los grupos de la lista de Peticiones: lo que se puede hacer con cada una.
