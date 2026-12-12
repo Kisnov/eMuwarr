@@ -139,6 +139,28 @@
   padding-left: 24px;
 }
 
+/* Two lines beside the poster: the title (and year) on top, its chips (tracker, other trackers, batch, retries, trailer,
+   link) below, so a long title keeps the cell's width instead of sharing it with five chips. Below 760 px the row is
+   a card and this box is `display: contents` (see the card rules). */
+.sub-titulo-fila-dos {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 10px;
+  row-gap: 2px;
+  align-items: center;
+  align-content: center;
+}
+
+.sub-titulo-fila-dos > .sub-poster {
+  grid-row: 1 / span 2;
+}
+
+.sub-titulo-fila-dos > .sub-chips {
+  grid-column: 2;
+  justify-self: start;
+  margin-left: 0;
+}
+
 /* La subida del mismo elemento a otro tracker: bajo el título (póster y hueco), sin raya que la separe de la de arriba. */
 .sub-titulo-fila-tracker {
   padding-left: 38px;

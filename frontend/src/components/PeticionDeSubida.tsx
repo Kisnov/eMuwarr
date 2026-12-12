@@ -8,9 +8,15 @@ import { t } from '../i18n'
 // encolarla: la fila de Peticiones se borra cuando deja de estar abierta. Sin
 // petición guardada, el estado en vivo de la ficha de biblioteca. Lo comparten
 // la tabla de Subidas y la ficha de la subida.
-export function PeticionDeSubida({ job }: { job: UploadJob }) {
+// In the table (`inTable`) an upload with no request at all is a muted dash, like any other empty cell: a grey
+// «Sin petición» badge on most rows was noise. The upload's detail keeps the badge.
+export function PeticionDeSubida({ job, inTable = false }: { job: UploadJob; inTable?: boolean }) {
   const { triggerProps, tooltipNode } = useTooltip(job.request_url ? t('Abrir la petición en {tracker}', { tracker: job.tracker_nombre ?? 'eMuwarez' }) : null)
-  if (!job.request_title) return <StatusBadge status={job.request_status || 'Sin petición'} type="request" />
+  if (!job.request_title) {
+    const status = job.request_status || 'Sin petición'
+    if (inTable && status === 'Sin petición') return <span className="sub-muted"><span aria-hidden="true">—</span><span className="solo-lector">{t('Sin petición')}</span></span>
+    return <StatusBadge status={status} type="request" />
+  }
   if (!job.request_url) return <PlainValue>{job.request_title}</PlainValue>
   return (
     <ValueChip linkable>

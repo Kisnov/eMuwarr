@@ -275,7 +275,8 @@ const JobRow = memo(function JobRow({ job, instances, seeding, onOpen, indent, e
     // tipo · origen · fecha y los chips. Las clases sub-col-* y sub-meta dicen qué va en cada línea.
     <tr className={`${indent ? 'sub-tarjeta sub-fila-antigua' : otra ? 'sub-tarjeta sub-fila-tracker' : 'sub-tarjeta'}${deSerie ? ' sub-de-serie' : ''}`}>
       <td className="sub-celda-titulo">
-        <div className={`sub-titulo-fila${indent ? ' sub-titulo-fila-antigua' : otra ? ' sub-titulo-fila-tracker' : ''}`}>
+        {/* With its poster (not another tracker's row): the title on top and its chips below it, beside the poster. */}
+        <div className={`sub-titulo-fila${indent ? ' sub-titulo-fila-antigua' : otra ? ' sub-titulo-fila-tracker' : ''}${otra ? '' : ' sub-titulo-fila-dos'}`}>
           {!otra && <div className="poster-thumb sub-poster">
             {job.poster_url ? (
               <img
@@ -384,7 +385,7 @@ const JobRow = memo(function JobRow({ job, instances, seeding, onOpen, indent, e
         <GruposDeRelease grupos={job.release_groups ?? []} junto />
       </td>
       <td className="col-prioridad-baja sub-nowrap sub-celda-peticion">
-        <PeticionDeSubida job={job} />
+        <PeticionDeSubida job={job} inTable />
       </td>
       <td className="sub-celda-estado">
         <EstadoDeFila job={job} />

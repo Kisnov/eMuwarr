@@ -83,6 +83,25 @@ describe('el mismo elemento en varios trackers', () => {
     expect(subtitulo()).toBe('2 subidas de 1 elemento')
   })
 
+  it('the row with the poster puts its chips under the title; the other tracker\'s row stays one line', async () => {
+    await pagina([
+      trabajo({ id: 1, ...IMITATION, ...MIL, status: 'failed', created_at: '2026-11-20T09:59:00' }),
+      trabajo({ id: 2, ...IMITATION, ...NOBS, created_at: '2026-11-20T10:00:00' }),
+    ])
+    await abrirTrackers()
+    const [primera, otra] = document.querySelectorAll('tbody tr')
+    expect(primera.querySelector('.sub-titulo-fila')?.classList.contains('sub-titulo-fila-dos')).toBe(true)
+    expect(otra.querySelector('.sub-titulo-fila')?.classList.contains('sub-titulo-fila-dos')).toBe(false)
+  })
+
+  it('an upload with no request shows a dash in the Petición column, not a «Sin petición» badge', async () => {
+    await pagina([trabajo({ id: 1, ...SHUTTER, created_at: '2026-11-20T10:00:00' })])
+    const celda = document.querySelector('tbody tr .sub-celda-peticion')!
+    expect(celda.querySelector('.badge')).toBeNull()
+    expect(celda.textContent).toBe('—Sin petición')
+    expect(celda.querySelector('[aria-hidden="true"]')?.textContent).toBe('—')
+  })
+
   it('con eMuwarez en el grupo, su chip también sale', async () => {
     await pagina([
       trabajo({ id: 1, ...IMITATION, created_at: '2026-11-20T09:59:00' }),
