@@ -461,7 +461,8 @@
 .inst-datos > .inst-datos__url {
   flex: 0 1 auto;
   min-width: 0;
-  max-width: 100%;
+  /* Capped, so a long path is cut instead of pushing the key and the dates onto another line. */
+  max-width: min(100%, 40ch);
 }
 .inst-datos .instance-card-url { overflow-wrap: normal; }
 

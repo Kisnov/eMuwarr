@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 // Instancias: editar dice qué se edita y no pierde el foco; el botón de añadir no cambia de significado.
+// The app's tsconfig has no Node types; the tests run in Node under Vitest (as in themeTokens.test.ts).
+// @ts-expect-error -- see above
+import { readFileSync } from 'node:fs'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -71,7 +74,7 @@ describe('Instancias', () => {
     vi.mocked(getInstances).mockResolvedValue([structuredClone(INSTANCIA), { ...structuredClone(INSTANCIA), id: 99, name: 'Otra' }])
     await montar()
     const lista = contenedor.querySelector('ul.inst-lista.placeholder-card')!
-    expect(lista.querySelectorAll(':scope > li.inst-tarjeta')).toHaveLength(2)
+    expect([...lista.querySelectorAll(':scope > li.inst-tarjeta .inst-titulo')].map(h => h.textContent)).toEqual([INSTANCIA.name, 'Otra'])
     const url = lista.querySelector('.inst-datos > .inst-datos__url')!
     expect(url.querySelector('dt')!.textContent).toBe('URL')
     expect(url.querySelector('dd.instance-card-url')!.textContent).toBe(INSTANCIA.url)
@@ -190,6 +193,8 @@ describe('Carpeta manual', () => {
     expect(tarjeta.querySelector('.instance-card-url')!.textContent).toBe('/data/torrents/manual')
     // The path leads the data line under the name, named for a screen reader.
     expect(tarjeta.querySelector('.inst-datos > .inst-datos__url dt')!.textContent).toBe('Ruta de la carpeta')
+    // A long path is capped so the date still fits beside it.
+    expect(readFileSync('src/styles/tareas-instancias.css', 'utf8')).toMatch(/\.inst-datos > \.inst-datos__url \{[^}]*max-width: min\(100%, 40ch\)/)
     expect(tarjeta.textContent).not.toContain('API key')
     expect(botonSiHay('Probar conexión')).toBeUndefined()
     expect(botonSiHay('Sincronizar')).toBeUndefined()
