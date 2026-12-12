@@ -4,9 +4,21 @@ import { usePrueba } from '../../../hooks/usePrueba'
 import { ServiceIcon } from '../../../components/ServiceIcon'
 import { useTooltip } from '../../../components/Tooltip'
 import { t, tj } from '../../../i18n'
-import { Campo, ResultadoPrueba } from '../Campo'
+import { Campo, Pill, ResultadoPrueba, type StatusTone } from '../Campo'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
 import type { ConfigForm } from './useConfigForm'
+
+/** qBittorrent counts as set up the way the backend counts it (`qbit_configurado`): a WebUI URL or qui's proxy, as the
+ *  form would save them. */
+export function isQbitConfigured(form: Pick<ConfigForm, 'qbitUrl' | 'qbitQui' | 'quitarQui' | 'settings'>): boolean {
+  return !!form.qbitUrl.trim() || !!form.qbitQui.trim() || (!!form.settings?.qbit_qui_configured && !form.quitarQui)
+}
+
+/** Its state, the same on the overview, the side list and its own header: amber while it is missing, because nothing
+ *  seeds without it, though the upload itself goes ahead (`upload_checks.py` only warns). */
+export function qbitStatus(configured: boolean): { tone: StatusTone; text: string } {
+  return configured ? { tone: 'ok', text: t('Configurado') } : { tone: 'aviso', text: t('Sin URL') }
+}
 
 export function QbitCard({ form }: { form: ConfigForm }) {
   const { settings, qbitUrl, setQbitUrl, qbitPublicUrl, setQbitPublicUrl, qbitTag, setQbitTag, qbitUser, setQbitUser, qbitPass, setQbitPass, quitarQbitPass, setQuitarQbitPass, qbitQui, setQbitQui, quitarQui, setQuitarQui, errores, marcarTocado } = form
@@ -30,8 +42,10 @@ export function QbitCard({ form }: { form: ConfigForm }) {
       <CabeceraTarjeta
         icono={<ServiceIcon type="qbittorrent" size={18} />}
         titulo="qBittorrent"
+        lateral={<Pill {...qbitStatus(isQbitConfigured(form))} />}
+        descripcion={t('El cliente que siembra lo que subes. Sin él la subida sigue, pero nada de lo que subes se siembra.')}
       />
-      <Campo etiqueta={t('URL del WebUI')} error={errores.qbitUrl}>
+      <Campo etiqueta={t('URL del WebUI')} ayuda={t('Donde la app llega al WebUI de qBittorrent.')} error={errores.qbitUrl}>
         {c => <input {...c} className="form-input" value={qbitUrl} onChange={e => setQbitUrl(e.target.value)} onBlur={() => marcarTocado('qbitUrl')} placeholder="http://127.0.0.1" inputMode="url" autoComplete="off" spellCheck={false} />}
       </Campo>
       <Campo
@@ -42,10 +56,10 @@ export function QbitCard({ form }: { form: ConfigForm }) {
       >
         {c => <input {...c} className="form-input" value={qbitPublicUrl} onChange={e => setQbitPublicUrl(e.target.value)} onBlur={() => marcarTocado('qbitPublicUrl')} placeholder={t('https://qbittorrent.midominio.es')} inputMode="url" autoComplete="off" spellCheck={false} />}
       </Campo>
-      <Campo etiqueta={t('Tag')}>
+      <Campo etiqueta={t('Tag')} ayuda={t('La etiqueta que lleva en qBittorrent lo que subes.')}>
         {c => <input {...c} className="form-input" value={qbitTag} onChange={e => setQbitTag(e.target.value)} placeholder={t('Subidas')} autoComplete="off" />}
       </Campo>
-      <Campo etiqueta={t('Usuario')}>
+      <Campo etiqueta={t('Usuario')} ayuda={t('El del WebUI; vacío si no pide iniciar sesión.')}>
         {c => (
           <div className="aj-con-ojo">
             <input

@@ -9,6 +9,7 @@ import {
   type BackupInfo,
 } from '../../api/maintenance'
 import { formatBytes, formatDate } from '../../utils/format'
+import { hasUnsavedChanges } from '../../utils/unsavedGuard'
 import { t, tj } from '../../i18n'
 import { useSettingsMessage } from './mensajes'
 import { CabeceraTarjeta } from './CabeceraTarjeta'
@@ -18,7 +19,16 @@ const TIPO_COPIA: Record<BackupInfo['tipo'], string> = {
   manual: t('Manual'), automatica: t('Automática'), antes_de_restaurar: t('Antes de restaurar'), subida: t('Subida|copia'),
 }
 
-export function BackupTab({ status, onRefresh }: { status: MaintenanceStatus | null; onRefresh: () => void }) {
+export function BackupTab({ status, onRefresh, onRestoring, onRestored, unsavedChanges = false }: {
+  status: MaintenanceStatus | null
+  onRefresh: () => void
+  // A real restore replaced the settings: the page reads them again, so no form saves its older copy over them.
+  onRestored?: () => void
+  // A real restore is sent (true) or answered (false), whatever the result.
+  onRestoring?: (busy: boolean) => void
+  // The page's forms hold unsaved edits: a real restore waits until they are saved or discarded, not to drop them.
+  unsavedChanges?: boolean
+}) {
   const [backups, setBackups] = useState<BackupInfo[]>([])
   const [backupDir, setBackupDir] = useState('')
   const [busy, setBusy] = useState(false)
@@ -80,7 +90,10 @@ export function BackupTab({ status, onRefresh }: { status: MaintenanceStatus | n
     if (!dry && restoreConfirm !== 'RESTAURAR_CONFIG') {
       showMessage(false, t('Escribe RESTAURAR_CONFIG para confirmar')); return
     }
+    // Every draft counts, also those outside the save bar (the path mappings in Diagnóstico).
+    if (!dry && (unsavedChanges || hasUnsavedChanges())) { showMessage(false, t('Guarda o descarta los cambios sin guardar antes de restaurar')); return }
     setBusy(true)
+    if (!dry) onRestoring?.(true)
     try {
       const r = await restoreBackup(restoreName, {
         dry_run: dry,
@@ -93,6 +106,9 @@ export function BackupTab({ status, onRefresh }: { status: MaintenanceStatus | n
       showMessage(false, `✗ ${e instanceof Error ? e.message : String(e)}`)
     } finally {
       setBusy(false)
+      // A real restore that failed may still have written part of the copy: the forms read the settings again either
+      // way. Nothing is lost, since a real restore only starts without drafts.
+      if (!dry) { onRestored?.(); onRestoring?.(false) }
     }
   }
 
@@ -196,6 +212,7 @@ export function BackupTab({ status, onRefresh }: { status: MaintenanceStatus | n
         <input
           type="text"
           aria-label={t('Confirmación de la restauración')}
+          data-no-autofocus
           autoComplete="off"
           placeholder={t('Confirmación: RESTAURAR_CONFIG (solo para restauración real)')}
           value={restoreConfirm}

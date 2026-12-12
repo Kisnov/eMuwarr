@@ -1,28 +1,12 @@
 /* Configuración (SettingsPage y pages/ajustes/): estilos que antes iban en línea.
    Prefijo aj-; se importa el último para ganar a las reglas base de igual especificidad. */
 
-.aj-mb-6 {
-  margin-bottom: 6px;
-}
-
 .aj-mb-8 {
   margin-bottom: 8px;
 }
 
 .aj-mb-10 {
   margin-bottom: 10px;
-}
-
-.aj-mb-12 {
-  margin-bottom: 12px;
-}
-
-.aj-mb-14 {
-  margin-bottom: 14px;
-}
-
-.aj-mt-6 {
-  margin-top: 6px;
 }
 
 .aj-mt-8 {
@@ -57,10 +41,6 @@
   margin: 0 0 10px;
 }
 
-.aj-m-0-12 {
-  margin: 0 0 12px;
-}
-
 .aj-fs-12 {
   font-size: 12px;
 }
@@ -93,24 +73,9 @@
   font-size: 13px;
 }
 
-.aj-ok {
-  color: var(--color-available);
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.aj-err {
-  color: var(--color-error);
-}
-
 .aj-err-13 {
   color: var(--color-error);
   font-size: 13px;
-}
-
-.aj-block {
-  display: block;
 }
 
 .aj-inline-flex {
@@ -141,10 +106,6 @@
   margin-right: auto;
 }
 
-.aj-rel {
-  position: relative;
-}
-
 .aj-self-start {
   align-self: flex-start;
 }
@@ -157,22 +118,10 @@
   word-break: break-all;
 }
 
-.aj-flex-c-6 {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .aj-flex-c-8 {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.aj-flex-c-10 {
-  display: flex;
-  align-items: center;
-  gap: 10px;
 }
 
 .aj-flex-c-12 {
@@ -186,12 +135,6 @@
   gap: 8px;
 }
 
-.aj-col-6 {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
 .aj-col-8 {
   display: flex;
   flex-direction: column;
@@ -202,13 +145,6 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-}
-
-.aj-card-titulo {
-  margin-top: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .aj-tabla {
@@ -259,24 +195,10 @@
   flex-direction: column;
 }
 
-.aj-aviso-cambios {
-  font-size: 12px;
-  color: var(--color-warning);
-}
-
 .aj-cuerpo {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-}
-
-.aj-ellipsis-13 {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 13px;
-  font-weight: 500;
 }
 
 .aj-modal-860 {
@@ -293,13 +215,6 @@
   justify-content: space-between;
   gap: 10px;
   margin-top: 14px;
-}
-
-.aj-entre-12 {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
 }
 
 .aj-cargando {
@@ -366,28 +281,10 @@
   padding: 6px;
 }
 
-.aj-titulo-grupo {
-  font-size: 13px;
-  font-weight: 600;
-  margin-bottom: 8px;
-}
-
-.aj-rejilla-4 {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 16px;
-  align-items: start;
-}
-
 .aj-code-mascara {
   margin-left: 8px;
   font-size: 12px;
   color: var(--text-muted);
-}
-
-.aj-res-12 {
-  margin-left: 10px;
-  font-size: 12px;
 }
 
 .aj-res-11 {
@@ -398,16 +295,6 @@
 .aj-res-modal {
   font-size: 12px;
   margin-top: 8px;
-}
-
-.aj-grupo-eventos {
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
-}
-
-.aj-desactivado {
-  opacity: 0.5;
 }
 
 .aj-pill-fila {
@@ -477,107 +364,14 @@
 .placeholder-card h3.aj-m-0 {
   margin: 0;
 }
-.placeholder-card h3.aj-mb-6 {
-  margin-bottom: 6px;
-}
+
 .placeholder-card h3.aj-mb-8 {
   margin-bottom: 8px;
-}
-.placeholder-card h3.aj-mb-14 {
-  margin-bottom: 14px;
 }
 
 /* `.data-table td { color }` pisa el color de las celdas descriptivas. */
 .data-table td.aj-muted-12 {
   color: var(--text-muted);
-}
-
-/* Configuración: índice de secciones a la izquierda, tarjetas a la derecha y la barra de guardado pegada abajo. */
-.aj-config {
-  display: grid;
-  grid-template-columns: 184px minmax(0, 1fr);
-  column-gap: 20px;
-  align-items: start;
-  /* La barra de guardado queda abajo del todo aunque las tarjetas no llenen el alto. */
-  min-height: 100%;
-  grid-template-rows: 1fr auto;
-}
-
-.aj-config__contenido {
-  min-width: 0;
-}
-
-/* Con el índice al lado sobra menos ancho: tarjetas de 340px como mínimo, para que no se aprieten (filas truncadas). */
-.aj-config .settings-config-grid {
-  columns: 4 340px;
-}
-
-.aj-config__vacio {
-  margin: 0 0 16px;
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-
-.aj-indice {
-  position: sticky;
-  top: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  max-height: 100%;
-  overflow-y: auto;
-}
-
-.aj-indice__lista {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.aj-indice__enlace {
-  width: 100%;
-  text-align: left;
-  padding: 7px 10px;
-  font-size: 13px;
-  color: var(--text-secondary);
-  background: none;
-  border: 1px solid transparent;
-  border-radius: var(--radius-small);
-  cursor: pointer;
-}
-
-.aj-indice__enlace:hover {
-  color: var(--text-primary);
-  background: var(--bg-card);
-}
-
-.aj-indice__enlace.activa {
-  color: var(--text-primary);
-  background: var(--bg-card-hover);
-  border-color: var(--border-hover);
-}
-
-.aj-indice__enlace:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
-}
-
-.aj-seccion {
-  break-inside: avoid;
-  margin-bottom: 16px;
-  border-radius: var(--radius-card);
-}
-
-.aj-seccion[hidden] {
-  display: none;
-}
-
-.aj-seccion--resaltada {
-  outline: 2px solid var(--text-accent);
-  outline-offset: 2px;
 }
 
 /* El primer campo que coincide con la búsqueda, mientras dure: es el foco de la búsqueda, lo vivo. */
@@ -590,115 +384,9 @@
   outline-offset: 6px;
 }
 
-.aj-avanzado__cabecera {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 16px;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--text-primary);
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  cursor: pointer;
-  text-align: left;
-}
-
-.aj-avanzado__cabecera:hover {
-  background: var(--bg-card-hover);
-}
-
-.aj-avanzado__cabecera:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
-}
-
-.aj-avanzado__flecha {
-  width: 12px;
-  color: var(--text-secondary);
-}
-
-.aj-avanzado__cuerpo {
-  margin-top: 12px;
-}
-
-/* Sin sitio para el índice al lado: pasa a una fila sobre las tarjetas, sin fijar para no tapar el destino al saltar. */
-@media (max-width: 1099px) {
-  .aj-config {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto 1fr auto;
-  }
-  .aj-indice {
-    position: static;
-    z-index: 4;
-    padding-bottom: 8px;
-    background: var(--bg-base);
-    max-height: none;
-  }
-  .aj-indice__lista {
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
-  .aj-indice__enlace {
-    width: auto;
-  }
-}
-
 /* ===== Rediseño de Configuración =====
    Se apoya en los tokens de siempre (--hud-*, --radius-*, --text-*, --color-*); las clases propias (aj-) no
    dependen de las hojas globales, y donde una regla global de igual peso las pisaría, el selector lleva el contenedor. */
-
-/* Pestañas: una fila subrayada, con el aviso a la derecha. La altura se reserva para dos líneas de aviso, así
-   que aparecer o desaparecer un mensaje no mueve nada. */
-.aj-tabs {
-  display: flex;
-  align-items: flex-end;
-  gap: 16px;
-  min-height: 46px;
-  margin-bottom: 20px;
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
-}
-
-.aj-tabs__lista {
-  display: flex;
-  gap: 2px;
-  flex-shrink: 0;
-}
-
-.hud-app .aj-tab {
-  position: relative;
-  margin-bottom: -1px;
-  padding: 10px 16px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  background: none;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: var(--radius-small) var(--radius-small) 0 0;
-  cursor: pointer;
-  transition: color 0.15s, background-color 0.15s, border-color 0.15s;
-}
-
-.hud-app .aj-tab:hover:not(.active) {
-  color: var(--text-primary);
-  background: color-mix(in srgb, var(--hud-cyan, var(--color-focus)) 6%, transparent);
-}
-
-.hud-app .aj-tab.active {
-  color: var(--text-primary);
-  font-weight: 600;
-  background: color-mix(in srgb, var(--hud-cyan, var(--color-focus)) 8%, transparent);
-  border-bottom-color: var(--hud-cyan, var(--color-focus));
-}
-
-.hud-app .aj-tab:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: -2px;
-}
 
 /* El aviso de la pantalla: hasta dos líneas, con el color de su tono. */
 .aj-mensaje {
@@ -760,9 +448,10 @@
 
 .aj-cab__fila {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   min-height: 30px;
 }
 
@@ -1046,53 +735,6 @@
   font-weight: 400;
 }
 
-/* Eventos de un canal de notificaciones. */
-fieldset.aj-grupo-eventos {
-  margin: 16px 0 0;
-  padding: 14px 0 0;
-  border: 0;
-  border-top: 1px solid var(--border);
-  min-width: 0;
-}
-
-.aj-grupo-eventos .aj-titulo-grupo {
-  padding: 0;
-  margin-bottom: 8px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-
-/* El contenido de Configuración: tarjetas en columnas, con el índice al lado. */
-.aj-config {
-  column-gap: 24px;
-}
-
-/* El índice: el apartado actual lleva fondo, borde y más peso. */
-.aj-indice {
-  top: 4px;
-  gap: 12px;
-}
-
-.aj-indice__enlace {
-  position: relative;
-  padding: 7px 12px;
-}
-
-.aj-indice__enlace.activa {
-  font-weight: 600;
-}
-
-/* Avanzado: la cabecera es una tarjeta más, con su resumen a la derecha. */
-.aj-avanzado__cabecera {
-  padding: 12px 18px;
-}
-
-.aj-avanzado__cabecera .form-hint {
-  margin-left: auto;
-  font-weight: 400;
-}
-
 /* Barra de guardado: flotante, con la cuenta a la izquierda y las acciones a la derecha. */
 .aj-guardado {
   grid-column: 1 / -1;
@@ -1163,42 +805,14 @@ fieldset.aj-grupo-eventos {
   border-bottom: 0;
 }
 
-/* Pantallas estrechas: las pestañas pasan a una fila que se desplaza y el aviso, a una línea propia. */
+/* Narrow screens: the notice takes a line of its own and the save bar wraps. */
 @media (max-width: 768px) {
-  .aj-tabs {
-    flex-wrap: wrap;
-    gap: 6px;
-    min-height: 0;
-  }
-  .aj-tabs__lista {
-    width: 100%;
-    gap: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
-    /* Se desvanece por la derecha: avisa de que hay más pestañas al desplazar. */
-    -webkit-mask-image: linear-gradient(to right, black 85%, transparent);
-    mask-image: linear-gradient(to right, black 85%, transparent);
-  }
-  /* Las cuatro pestañas miden ~390 px con este relleno: a 390 de ancho Backup asoma por el borde (con 14 px de
-     relleno quedaba fuera de la vista y nada decía que existía) y la fila se desplaza hasta ella. */
-  .hud-app .aj-tab {
-    flex-shrink: 0;
-    padding: 10px 11px;
-  }
   .aj-mensaje {
     flex-basis: 100%;
     max-width: none;
     margin: 0 0 8px;
   }
-  .aj-indice__lista {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    padding-bottom: 4px;
-    scrollbar-width: thin;
-  }
-  .aj-indice__enlace {
-    white-space: nowrap;
-  }
+
   .aj-guardado {
     flex-wrap: wrap;
   }
@@ -1218,37 +832,10 @@ fieldset.aj-grupo-eventos {
 }
 
 /* Ajustes tras la primera revisión */
-@media (min-width: 1100px) {
-  .aj-config {
-    grid-template-columns: 200px minmax(0, 1fr);
-  }
-}
-
 .aj-interruptor + .aj-campo {
   margin-top: 14px;
 }
 
-fieldset.aj-grupo-eventos {
-  margin-top: 14px;
-  padding: 0;
-  border: 0;
-}
-
-.aj-grupo-eventos .aj-titulo-grupo {
-  float: left;
-  width: 100%;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
-}
-
-.aj-grupo-eventos .aj-titulo-grupo + * {
-  clear: both;
-}
-
-/* Sin la espera del doble toque en pantallas táctiles. */
-.aj-tab,
-.aj-indice__enlace,
-.aj-avanzado__cabecera,
 .aj-interruptor__control,
 .aj-interruptor__etiqueta {
   touch-action: manipulation;
@@ -1283,13 +870,6 @@ fieldset.aj-grupo-eventos {
   outline-offset: 2px;
 }
 
-/* La fila de pestañas ya tiene el alto de un aviso de dos líneas: que aparezca uno no la mueve. */
-@media (min-width: 769px) {
-  .aj-tabs {
-    min-height: 50px;
-  }
-}
-
 /* Sin ratón no hay tooltip con el texto entero: en el móvil el aviso tiene su propia línea y se lee completo. */
 @media (max-width: 768px) and (hover: none) {
   .aj-mensaje__texto {
@@ -1300,13 +880,8 @@ fieldset.aj-grupo-eventos {
   }
 }
 
-/* En táctil, las pestañas, los enlaces del índice, la ✕ de los proveedores (aquí y en el asistente) y el ojo de las claves llegan
-   al tamaño mínimo de toque; el campo de la clave deja sitio al ojo más grande. */
+/* On touch screens the ✕ of the providers (here and in the wizard) and the eye of the keys reach the minimum tap size; the key's field leaves room for the bigger eye. */
 @media (pointer: coarse) {
-  .aj-indice__enlace,
-  .hud-app .aj-tab {
-    min-height: var(--tap-min);
-  }
   .hud-app .aj-ghost-muted,
   .provprio-quitar,
   .aj-ojo {
@@ -1362,3 +937,1319 @@ fieldset.aj-grupo-eventos {
   border-top: 1px solid var(--border);
 }
 .aj-tracker__cuerpo[hidden] { display: none; }
+
+/* ===== Configuración: an overview plus one area per page =====
+   The landing is an overview of every area with its live state; an area opens on its own page, with the list of
+   areas beside it and its settings in one capped column of rows (label and description left, control right). Only
+   tokens: every theme keeps working. */
+
+.aj-cabecera {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.aj-cabecera .aj-mensaje {
+  margin: 4px 0 0 auto;
+}
+
+/* The page title stays where every page has it; the body is capped and starts on the title's left edge, so the
+   two line up on a wide screen too. */
+.aj-ajustes.aj-config {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+  width: 100%;
+  max-width: 1240px;
+  min-height: 100%;
+  margin-inline: 0 auto;
+}
+
+.aj-ajustes > .aj-guardado {
+  margin-top: auto;
+}
+
+.aj-ajustes [hidden] {
+  display: none !important;
+}
+
+/* Search box, with its icon inside the field. */
+.aj-buscador {
+  position: relative;
+}
+
+.aj-buscador__icono {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.hud-app .aj-buscador .form-input {
+  padding-left: 34px;
+}
+
+.aj-buscador--resumen {
+  max-width: 420px;
+}
+
+/* What uploads still need: the first-run path, above everything else. */
+.aj-pendiente {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--color-error) 34%, transparent);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--color-error) 6%, transparent);
+}
+
+.aj-pendiente__texto {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.aj-pendiente__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.aj-pendiente__acciones .btn {
+  text-decoration: none;
+}
+
+/* Overview: two columns of grouped lists. */
+.aj-resumen {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.aj-resumen__grupos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  align-items: start;
+  margin-top: 7px;
+}
+
+.aj-resumen__columna {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+
+/* A group heading: about 24 px above it (the gap, and the margin of the first row of columns) and 8 below it. */
+.hud-app .aj-resumen__titulo {
+  margin: 0 0 5px 2px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--text-secondary);
+}
+
+/* One list recipe for the overview and the search results: a panel with rows split by hairlines. */
+.aj-cuerpo .aj-lista.placeholder-card {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.aj-lista > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.aj-fila-area {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 14px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 11px 16px;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  color: var(--text-primary);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.12s;
+}
+
+.aj-fila-area:hover {
+  color: var(--text-primary);
+  text-decoration: none;
+  background: var(--bg-card-hover);
+}
+
+.aj-fila-area:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.aj-fila-area__icono {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+}
+
+.aj-fila-area__texto {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+/* The name, then its unsaved mark, and its state pushed to the end of the same line. */
+.aj-fila-area__cabeza {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.aj-fila-area__cabeza > .aj-estado {
+  margin-block: -3px;
+  margin-left: auto;
+}
+
+.aj-fila-area__nombre {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.aj-fila-area__datos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 14px;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.aj-dato {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.aj-dato__k {
+  color: var(--text-muted);
+}
+
+.aj-dato__v {
+  color: var(--text-primary);
+}
+
+.aj-dato code {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.aj-dato--error {
+  color: var(--color-error-soft, var(--color-error));
+}
+
+/* A line of facts still loading. */
+.aj-esqueleto {
+  display: inline-block;
+  width: min(16em, 100%);
+  height: 0.8em;
+  margin: 0.3em 0;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--overlay-light) 10%, transparent);
+  animation: aj-esqueleto 1.4s ease-in-out infinite;
+}
+
+@keyframes aj-esqueleto {
+  50% { opacity: 0.45; }
+}
+
+.aj-chevron {
+  color: var(--text-muted);
+}
+
+.aj-logos {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.aj-logos .logo-tracker-con-nombre {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* A channel's state on the overview: a filled dot when on, an empty ring when off. */
+.aj-canal {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+}
+
+.aj-canal__punto {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+}
+
+.aj-canal--on {
+  color: var(--text-secondary);
+}
+
+.aj-canal--on .aj-canal__punto {
+  border-color: var(--color-available);
+  background: var(--color-available);
+}
+
+/* Unsaved edits in an area. */
+.aj-sin-guardar {
+  padding: 0 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--color-warning-soft);
+  border: 1px solid color-mix(in srgb, var(--color-warning) 40%, transparent);
+  border-radius: 999px;
+}
+
+.aj-estado--aviso {
+  color: var(--color-warning-soft);
+  background: color-mix(in srgb, var(--color-warning) 10%, transparent);
+  border-color: color-mix(in srgb, var(--color-warning) 30%, transparent);
+}
+
+.aj-estado--neutro {
+  padding: 2px 8px;
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--overlay-light) 5%, transparent);
+  border-color: var(--border);
+}
+
+/* ----- Search results: each area that matched, and under it its fields ----- */
+.aj-resultados {
+  max-width: 820px;
+}
+
+.aj-resultados__vacio {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.aj-resultados__campos {
+  list-style: none;
+  margin: -6px 0 0;
+  padding: 0 0 8px;
+}
+
+/* Scoped to the list: `.aj-resultado` alone is also a connection test's result line (ResultadoPrueba). */
+.aj-resultados__campos .aj-resultado {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 6px 16px 6px 48px;
+  font-size: 13px;
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.aj-resultados__campos .aj-resultado:hover {
+  color: var(--text-primary);
+  text-decoration: none;
+  background: var(--bg-card-hover);
+}
+
+.aj-resultados__campos .aj-resultado:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.aj-resultado__texto {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+/* What Enter opens: the first field found. */
+.aj-resultado--principal,
+.aj-fila-area--principal {
+  background: var(--bg-card);
+}
+
+.aj-resultado__tecla {
+  padding: 0 6px;
+  font: inherit;
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--text-secondary);
+  border: 1px solid var(--border-input);
+  border-radius: 4px;
+}
+
+/* ----- An area: the list of areas beside it, one capped column of rows ----- */
+.aj-detalle {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 820px);
+  gap: 28px;
+  align-items: start;
+}
+
+.aj-lateral {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.aj-lateral nav,
+.aj-lateral ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The native picker that stands in for the list on a narrow screen. */
+.aj-lateral__selector {
+  display: none;
+}
+
+/* A group heading in the list: twice the room above as below. */
+.aj-lateral__titulo {
+  margin: 14px 0 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.aj-lateral__grupo:first-child .aj-lateral__titulo {
+  margin-top: 6px;
+}
+
+.aj-lateral__enlace {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  font-size: 13px;
+  line-height: 1.3;
+  text-decoration: none;
+  color: var(--text-secondary);
+  border-radius: var(--radius-small);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+/* One hover signal: the background. */
+.aj-lateral__enlace:hover {
+  color: var(--text-secondary);
+  text-decoration: none;
+  background: var(--bg-card);
+}
+
+.aj-lateral__enlace.activa,
+.aj-lateral__enlace.activa:hover {
+  color: var(--text-primary);
+  font-weight: 600;
+  background: var(--bg-card-hover);
+  box-shadow: inset 2px 0 0 var(--hud-cyan, var(--text-accent));
+}
+
+.aj-lateral__enlace:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.aj-lateral__icono {
+  display: flex;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.aj-lateral__enlace.activa .aj-lateral__icono {
+  color: var(--text-secondary);
+}
+
+/* The name, its unsaved ring and its pill: the name stays on one line and never breaks inside a word; when the three
+   don't fit, the ring and the pill wrap under it. */
+.aj-lateral__texto {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.aj-lateral__nombre {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* What the area lacks, in words: the same pill as on the overview, a size smaller, at the end of its line. */
+.aj-lateral__marca.aj-estado {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+/* Unsaved edits in an area: a ring beside its name. */
+.aj-lateral__cambio {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--color-warning);
+}
+
+.aj-detalle__principal {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.aj-migas {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.aj-migas__inicio {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 3px 6px;
+  margin-left: -6px;
+  color: var(--text-accent);
+  border-radius: var(--radius-small);
+}
+
+.aj-migas__inicio:hover {
+  text-decoration: underline;
+}
+
+.aj-migas__inicio:focus-visible {
+  outline: 2px solid var(--color-focus);
+}
+
+.aj-migas [aria-current] {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.aj-area {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  border-radius: var(--radius-card);
+  /* Its rows lay out by the room the area has, not the window's: see «A narrow area» below. */
+  container: aj-area / inline-size;
+}
+
+.aj-area .aj-col-16 {
+  gap: 16px;
+}
+
+/* An area of several cards (Diagnóstico, Backup): its title and purpose above them, outside any card. */
+.aj-area-cab {
+  padding: 0 2px;
+}
+
+.hud-app .aj-area-cab__titulo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--text-primary);
+}
+
+.aj-area-cab__icono {
+  display: flex;
+  color: var(--text-secondary);
+}
+
+.aj-area-cab__desc {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.aj-cuerpo .aj-area .placeholder-card {
+  padding: 18px 24px 6px;
+}
+
+.aj-area .aj-cab {
+  margin-bottom: 0;
+  padding-bottom: 14px;
+}
+
+/* In an area the header icon is just an icon: no tinted tile behind it. */
+.aj-area .aj-cab__icono {
+  width: auto;
+  height: auto;
+  color: var(--text-secondary);
+  background: none;
+  border: 0;
+}
+
+.aj-area .placeholder-card .aj-cab__titulo {
+  font-size: 16px;
+  letter-spacing: normal;
+}
+
+.aj-area .aj-cab__desc {
+  font-size: 13px;
+}
+
+/* The row: label and its short description on the left, the control on the right. */
+.aj-area .aj-campo--fila {
+  display: grid;
+  grid-template-columns: minmax(0, 38%) minmax(0, 1fr);
+  column-gap: 28px;
+  row-gap: 10px;
+  align-items: start;
+  margin: 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+}
+
+.aj-area :is(.aj-cab, .aj-grupo__titulo) + .aj-campo--fila,
+.aj-area .aj-grupo > .aj-campo--fila:first-child {
+  border-top: 0;
+}
+
+/* Right under a group heading a row starts close (8 px, text to text), so the heading sits with what it names. */
+.aj-area .aj-grupo__titulo + .aj-campo--fila {
+  padding-top: 4px;
+}
+
+/* A heading with a state pill is a few px taller: the row under it starts that much later, for the same 8 px. */
+.aj-area .aj-grupo__titulo--con-estado + .aj-campo--fila {
+  padding-top: 7px;
+}
+
+.aj-area .aj-campo--ancho {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.aj-campo__texto {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding-top: 8px;
+}
+
+.aj-campo--ancho .aj-campo__texto,
+.aj-interruptor--fila .aj-campo__texto {
+  padding-top: 0;
+}
+
+.aj-area .aj-campo--fila .aj-campo__etiqueta {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow-wrap: break-word;
+}
+
+.aj-area .aj-campo__texto .form-hint {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.aj-campo__control {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.aj-interruptor--fila .aj-campo__control {
+  flex-direction: row;
+  justify-content: flex-end;
+}
+
+/* A label's last word and its «?» stay together. */
+.aj-pegado {
+  white-space: nowrap;
+}
+
+.aj-area .aj-campo__etiqueta .menores-info {
+  margin-left: 6px;
+  vertical-align: -2px;
+}
+
+/* A test button that follows a field sits under that field's control, not on a row of its own. */
+.aj-area .placeholder-card > .aj-acciones,
+.aj-area .aj-grupo > .aj-acciones,
+.aj-area .aj-tracker__cuerpo > .aj-acciones {
+  margin: -4px 0 0;
+  padding: 0 0 14px calc(38% + 28px);
+}
+
+.aj-area .aj-acciones--en-control {
+  margin: 0;
+  padding: 0;
+}
+
+/* Groups inside an area: a plain heading over its rows, no extra box. Twice the room above it as below. */
+.aj-area .aj-grupo {
+  margin: 0;
+}
+
+.aj-area .aj-grupo + .aj-grupo {
+  margin-top: 6px;
+}
+
+.hud-app .aj-area .placeholder-card .aj-grupo__titulo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 22px 0 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+  border-top: 1px solid var(--border);
+}
+
+/* The first group under the area's header: the header's own rule is above it, so it needs no border, but the same
+   room. */
+.aj-area .aj-cab + .aj-grupo > .aj-grupo__titulo {
+  border-top: 0;
+}
+
+.aj-grupo__icono {
+  display: flex;
+  color: var(--text-secondary);
+}
+
+.aj-grupo__titulo--con-estado .aj-estado-secreto {
+  margin-left: auto;
+  font-weight: 600;
+}
+
+/* Groups of upload (eMuwarez's and each tracker's marks): the name keeps its room and the marks wrap under it. */
+.aj-area .aj-grupos {
+  margin-top: 4px;
+}
+
+.aj-area .aj-grupos__fila {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+.aj-area .aj-grupos__nombre {
+  flex: 1 1 7rem;
+  min-width: 7rem;
+}
+
+@media (max-width: 560px) {
+  .aj-area .aj-grupos__nombre { flex-basis: 100%; }
+}
+
+/* Trackers in their area: hairline rows like every other row, not boxes inside the panel. */
+.aj-area .aj-trackers {
+  gap: 0;
+  margin: 4px 0 0;
+}
+
+.aj-area .aj-tracker {
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+}
+
+.aj-area .aj-tracker__cabecera {
+  min-height: 46px;
+  padding: 8px 6px;
+  border-radius: var(--radius-small);
+}
+
+.aj-area .aj-tracker__cabecera:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.aj-area .aj-tracker__cuerpo {
+  padding: 0 0 6px 34px;
+  border-top: 0;
+}
+
+.aj-area .aj-tracker__cuerpo > .aj-campo--fila:first-child {
+  border-top: 0;
+}
+
+.aj-area .aj-tracker__cuerpo .aj-campo--fila {
+  border-top-style: dashed;
+}
+
+.aj-area .placeholder-card > :last-child {
+  margin-bottom: 14px;
+}
+
+.aj-area .placeholder-card > .aj-campo--fila:last-child,
+.aj-area .placeholder-card > .aj-grupo:last-child {
+  margin-bottom: 0;
+}
+
+/* Provider lists: on their own page they show every row, as hairline rows like the rest instead of boxes in the
+   panel. The picker keeps its own look in the setup wizard. */
+.aj-area .provider-card__list {
+  flex: initial;
+  min-height: 0;
+  max-height: none;
+  overflow: visible;
+  border-top: 1px solid var(--border);
+}
+
+.aj-area .provider-card__list > div,
+.aj-area .provider-card__list .aj-col-8,
+.aj-area .provider-card__list .aj-col-8 > div {
+  gap: 0 !important;
+}
+
+.aj-area :is(.provprio-fila, .aj-pill-fila) {
+  min-height: 44px;
+  padding: 6px 4px;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+}
+
+.aj-area :is(.provprio-fila-arrastrando, .aj-pill-fila-arrastre) {
+  background: var(--bg-card-hover);
+}
+
+.aj-area .provider-card__add-btn {
+  margin: 12px 0 0;
+}
+
+.aj-area .provider-card > .form-label,
+.aj-area .provider-card .form-group > .form-label {
+  display: block;
+  margin: 14px 0 8px;
+}
+
+/* Meta of a session: separate facts with a gap, not joined by dots. */
+.aj-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+
+/* ----- Theme picker: a small preview of each theme, painted with that theme's own tokens ----- */
+.aj-temas {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 10px;
+}
+
+.aj-tema {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.aj-tema__radio {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+}
+
+.aj-tema__muestra {
+  position: relative;
+  display: block;
+  height: 58px;
+  overflow: hidden;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-small);
+  transition: border-color 0.12s;
+}
+
+/* Inside the frame (which keeps the page's own colours), the theme it shows: its data-theme-preview gives this canvas
+   and everything on it that theme's tokens (themes.css). */
+.aj-tema__lienzo {
+  position: absolute;
+  inset: 0;
+  background: var(--bg-base);
+}
+
+.aj-tema__panel {
+  position: absolute;
+  inset: 9px 24px 9px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  background: var(--hud-fill);
+  border: 1px solid var(--hud-line);
+  border-radius: 5px;
+}
+
+.aj-tema__linea {
+  display: block;
+  width: 72%;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--text-primary);
+}
+
+.aj-tema__linea--corta {
+  width: 46%;
+  background: var(--text-muted);
+}
+
+.aj-tema__acento {
+  position: absolute;
+  top: 10px;
+  right: 8px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--hud-cyan);
+}
+
+.aj-tema__nombre {
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--text-secondary);
+  overflow-wrap: break-word;
+}
+
+.aj-tema:hover .aj-tema__muestra {
+  border-color: var(--border-hover);
+}
+
+.aj-tema--elegido .aj-tema__muestra,
+.aj-tema--elegido:hover .aj-tema__muestra {
+  border-color: var(--hud-cyan, var(--text-accent));
+  box-shadow: 0 0 0 1px var(--hud-cyan, var(--text-accent));
+}
+
+.aj-tema--elegido .aj-tema__nombre {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.aj-tema:has(.aj-tema__radio:focus-visible) .aj-tema__muestra {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* ----- Notifications: one table of events by channel ----- */
+.aj-matriz-marco {
+  margin: 0 0 14px;
+}
+
+.aj-matriz {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.aj-matriz th,
+.aj-matriz td {
+  padding: 4px 10px;
+  border-top: 1px solid var(--border);
+}
+
+.aj-matriz thead th {
+  padding-top: 4px;
+  padding-bottom: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-align: center;
+  vertical-align: bottom;
+  border-top: 0;
+}
+
+.aj-matriz thead th:first-child {
+  text-align: left;
+  padding-left: 0;
+}
+
+.aj-matriz__canal {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.aj-matriz__icono {
+  display: flex;
+}
+
+.aj-matriz tbody th {
+  padding-left: 0;
+  font-weight: 500;
+  text-align: left;
+  color: var(--text-primary);
+  overflow-wrap: break-word;
+}
+
+.aj-matriz td {
+  width: 92px;
+  padding: 0;
+  text-align: center;
+}
+
+/* The box's label fills its cell: the whole cell takes the click. */
+.aj-matriz__celda {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  cursor: pointer;
+}
+
+.aj-matriz__apagado .aj-matriz__celda {
+  cursor: not-allowed;
+}
+
+.aj-matriz input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  cursor: inherit;
+}
+
+.aj-matriz input[type="checkbox"]:disabled {
+  opacity: 0.4;
+}
+
+.aj-matriz thead th.aj-matriz__apagado {
+  color: var(--text-muted);
+}
+
+.aj-matriz__nota {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.aj-matriz__apagados {
+  display: none;
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* ----- Controls this page's rows use, readable in every theme ----- */
+/* A switch that is off: its track's edge in a text colour, so it stands out from the panel (3:1, WCAG 1.4.11). */
+.aj-cuerpo .aj-interruptor__control:not(:checked) {
+  border-color: var(--text-muted);
+}
+
+/* A destructive button's text in the lighter tone of the error colour: the plain one fell under 4.5:1 on its own tint in
+   some themes (amber 4.1, graphite 4.4). */
+.aj-cuerpo .btn-danger {
+  color: var(--color-error-soft, var(--color-error));
+}
+
+/* A field's edge stands out from the card it sits on (3:1, WCAG 1.4.11) in every theme: the theme's own field edge
+   pulled towards its muted text colour. Its focus and error edges stay as they are. */
+.hud-app .aj-cuerpo :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]), textarea, select, .form-input):not(:focus):not([aria-invalid="true"]) {
+  border-color: color-mix(in srgb, var(--text-muted) 50%, var(--hud-blue, var(--border-input)));
+}
+
+/* A dropdown as tall as a text field (the browser draws it 2 px taller): the backup list and the box under it, the
+   region beside the key, line up. */
+.aj-cuerpo select.form-input:not([multiple]) {
+  height: 36px;
+  padding-block: 0;
+}
+
+/* The «?» measures 13 px: its hit area grows to 33 px without changing what is seen. */
+.aj-cuerpo .menores-info {
+  position: relative;
+}
+
+.aj-cuerpo .menores-info::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
+
+/* ----- One button scale in Configuración: 32 px, 36 beside a 36 px field, 44 on a phone ----- */
+.aj-cuerpo .btn,
+.aj-cuerpo .btn-sm {
+  min-height: 32px;
+}
+
+.aj-cuerpo :is(div, span):has(> .form-input) > .btn {
+  min-height: 36px;
+}
+
+/* A provider row's small controls (open its site, test it, remove it): the row is 44 px, their hit area 32. */
+.aj-area :is(.provprio-fila, .aj-pill-fila) :is(.provprio-quitar, .aj-ghost-muted, a.aj-inline-flex, a.provprio-enlace) {
+  min-width: 32px;
+  min-height: 32px;
+  align-items: center;
+  justify-content: center;
+}
+
+.aj-area .provprio-quitar,
+.aj-area .aj-pill-fila a.aj-inline-flex {
+  display: inline-flex;
+}
+
+.aj-cuerpo .aj-ojo {
+  min-width: 32px;
+  min-height: 32px;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ----- Narrower screens ----- */
+@media (max-width: 1099px) {
+  .aj-detalle {
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 20px;
+  }
+  .aj-cuerpo .aj-area .placeholder-card {
+    padding: 16px 18px 4px;
+  }
+  .aj-area .aj-campo--fila {
+    column-gap: 20px;
+  }
+}
+
+/* A narrow area (under 680 px: from 761 to about 1230 px of window, beside the side list and the app's menu): the label
+   column would be some 150-240 px and its description would wrap to six lines, so the control goes under its label, as
+   on a phone. A switch stays on the right of its label. */
+@container aj-area (max-width: 679px) {
+  .aj-area .aj-campo--fila {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 8px;
+  }
+  .aj-area .aj-campo--fila.aj-interruptor--fila {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .aj-area .aj-campo__texto {
+    padding-top: 0;
+  }
+  .aj-area .placeholder-card > .aj-acciones,
+  .aj-area .aj-grupo > .aj-acciones,
+  .aj-area .aj-tracker__cuerpo > .aj-acciones {
+    padding-left: 0;
+  }
+}
+
+@media (max-width: 900px) {
+  .aj-resumen__grupos {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .aj-detalle {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .aj-lateral {
+    position: static;
+  }
+  /* The list of areas becomes the native picker. */
+  .aj-lateral__nav {
+    display: none;
+  }
+  .aj-lateral__selector {
+    display: block;
+  }
+  .aj-lateral__selector .form-select {
+    min-height: var(--tap-min, 44px);
+  }
+  .aj-pendiente__acciones .btn {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tap-min, 44px);
+  }
+  .aj-area .aj-campo--fila {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 8px;
+  }
+  .aj-interruptor--fila {
+    grid-template-columns: minmax(0, 1fr) auto !important;
+  }
+  .aj-campo__texto {
+    padding-top: 0;
+  }
+  .aj-area .placeholder-card > .aj-acciones,
+  .aj-area .aj-grupo > .aj-acciones,
+  .aj-area .aj-tracker__cuerpo > .aj-acciones {
+    padding-left: 0;
+  }
+  .aj-area .aj-tracker__cuerpo {
+    padding-left: 0;
+  }
+  .aj-cuerpo .aj-area .placeholder-card {
+    padding: 14px 16px 4px;
+  }
+  .aj-cabecera {
+    flex-wrap: wrap;
+  }
+  /* Events by channel on a phone: narrow channel columns, a cell a finger can hit. */
+  .aj-matriz {
+    font-size: 12.5px;
+  }
+  .aj-matriz th,
+  .aj-matriz td {
+    padding-right: 4px;
+  }
+  .aj-matriz thead th {
+    padding-left: 2px;
+    font-size: 11px;
+  }
+  .aj-matriz__canal {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .aj-matriz td {
+    width: 52px;
+    padding: 0;
+  }
+  .aj-matriz__celda {
+    min-height: var(--tap-min, 44px);
+  }
+  /* Nine themes in three columns: no tile left alone on the last row. */
+  .aj-temas {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px 8px;
+  }
+  /* The select names the area and offers «Vista general»: the breadcrumb would say the same twice. */
+  .aj-migas {
+    display: none;
+  }
+  /* Every button a finger can hit, and the small ones of a provider row too. */
+  .aj-cuerpo .btn,
+  .aj-cuerpo .btn-sm,
+  .aj-cuerpo :is(div, span):has(> .form-input) > .btn {
+    min-height: var(--tap-min, 44px);
+  }
+  .aj-area :is(.provprio-fila, .aj-pill-fila) :is(.provprio-quitar, .aj-ghost-muted, a.aj-inline-flex, a.provprio-enlace),
+  .aj-cuerpo .aj-ojo {
+    min-width: var(--tap-min, 44px);
+    min-height: var(--tap-min, 44px);
+  }
+  .aj-cuerpo .menores-info::after {
+    inset: -16px;
+  }
+  /* The save bar grows to two lines with 44 px buttons (98 px at 320): a focused field stays clear of it. */
+  .aj-cuerpo {
+    scroll-padding-bottom: 120px;
+  }
+  /* 16 px text in a field: below that iOS zooms the page in when it takes the focus, and never zooms back. */
+  .aj-cuerpo :is(.form-input, select, textarea) {
+    font-size: 16px;
+  }
+  /* Every field a finger can hit, and each mark of a group (Personal release, Anónimo, «Las mismas que en eMuwarez»):
+     the label is the box's hit area, so it is 44 px tall. */
+  .aj-cuerpo .form-input,
+  .aj-cuerpo select.form-input:not([multiple]) {
+    min-height: var(--tap-min, 44px);
+  }
+  .aj-cuerpo :is(.aj-grupos__marca, .checkbox-label) {
+    min-height: var(--tap-min, 44px);
+  }
+  .aj-area .aj-grupos__fila {
+    padding-block: 0;
+  }
+}
+
+/* The narrowest phones (320 px): a little less padding in an area's card and a smaller channel header in the event
+   table, so its three channels fit beside the event names without a sideways scroll. */
+@media (max-width: 360px) {
+  .aj-cuerpo .aj-area .placeholder-card {
+    padding-inline: 12px;
+  }
+  .aj-matriz thead th {
+    padding-right: 2px;
+  }
+  /* No column has room for its «desactivado» note: one line over the table names the channels that are off. */
+  .aj-matriz__nota {
+    display: none;
+  }
+  .aj-matriz__apagados {
+    display: block;
+  }
+  .aj-matriz td {
+    width: 46px;
+  }
+}
+
+/* No keyboard at hand on a touch screen: the «Intro» hint on the main search result would promise a key nobody has. */
+@media (pointer: coarse) {
+  .aj-resultado__tecla {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aj-fila-area,
+  .aj-tema__muestra {
+    transition: none;
+  }
+  .aj-esqueleto {
+    animation: none;
+  }
+}
+
+/* The area takes the focus when it opens (so a screen reader and the keyboard start there), but it is not a control:
+   no ring around the whole page, in any theme. */
+.hud-app .aj-area:focus,
+.hud-app .aj-area:focus-visible {
+  outline: none !important;
+}

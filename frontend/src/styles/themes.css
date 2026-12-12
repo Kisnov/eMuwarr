@@ -9,12 +9,16 @@
  * nextlevelbuilder/ui-ux-pro-max-skill (MIT License, Copyright (c) 2024 Next Level Builder): its background, card,
  * border, accent and text colours, spread over our tokens; the lighter shades are derived from those.
  *
+ * Each block also applies to an element with data-theme-preview="<id>": the theme picker's tiles paint themselves
+ * with that theme's own tokens, so no colour is written twice and no inline style is needed.
+ *
  * Imported right after hud-theme.css: these blocks have the same specificity as `:root:has(.hud-app)` there, so
  * coming later is what lets them win. utils/__tests__/themeTokens.test.ts checks that every theme defines the
  * same HUD tokens and keeps text readable on its backgrounds.
  */
 
 /* ---- Grafito: neutral dark grey, without the blue tint or the cyan glow ---- */
+[data-theme-preview="graphite"],
 :root[data-theme="graphite"] {
   color-scheme: dark;
 
@@ -57,6 +61,7 @@
 }
 
 /* ---- Alto contraste: black, white text, solid outlines and a yellow focus ring ---- */
+[data-theme-preview="high-contrast"],
 :root[data-theme="high-contrast"] {
   color-scheme: dark;
 
@@ -122,6 +127,7 @@
 }
 
 /* ---- Negro OLED: from the «Photography Studio + Earth Observation» palette of ui-ux-pro-max ---- */
+[data-theme-preview="oled"],
 :root[data-theme="oled"] {
   color-scheme: dark;
 
@@ -160,6 +166,7 @@
 }
 
 /* ---- Terminal: from the «Cybersecurity Platform» palette of ui-ux-pro-max ---- */
+[data-theme-preview="terminal"],
 :root[data-theme="terminal"] {
   color-scheme: dark;
 
@@ -198,6 +205,7 @@
 }
 
 /* ---- Cine: from the «Theater/Cinema» palette of ui-ux-pro-max ---- */
+[data-theme-preview="cinema"],
 :root[data-theme="cinema"] {
   color-scheme: dark;
 
@@ -236,6 +244,7 @@
 }
 
 /* ---- Neón: from the «Gaming» palette of ui-ux-pro-max ---- */
+[data-theme-preview="neon"],
 :root[data-theme="neon"] {
   color-scheme: dark;
 
@@ -274,6 +283,7 @@
 }
 
 /* ---- Ámbar: from the «Calculator & Unit Converter» palette of ui-ux-pro-max ---- */
+[data-theme-preview="amber"],
 :root[data-theme="amber"] {
   color-scheme: dark;
 
@@ -312,6 +322,7 @@
 }
 
 /* ---- Pizarra: from the «Financial Dashboard» palette of ui-ux-pro-max ---- */
+[data-theme-preview="slate"],
 :root[data-theme="slate"] {
   color-scheme: dark;
 

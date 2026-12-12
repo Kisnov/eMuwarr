@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
-// Fija el comportamiento de Configuración (guardar, cambios sin guardar, secretos enmascarados,
-// confirmaciones de VACUUM y de restaurar) para poder partir la página sin cambiarlo.
+// Pins down how Configuración behaves (saving, unsaved changes, masked secrets, the VACUUM and restore
+// confirmations) so the page can be reshaped without changing it. The page is an overview of areas and one area per
+// address (/settings/<area>); every config area stays mounted, hidden, so most tests can reach a field without
+// opening its area first.
 import { act, StrictMode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -34,7 +36,9 @@ import { testEmuwarezConnection, testImghostConnection, testQbitConnection, test
 import { testDiscordNotification } from '../../api/notifications'
 import { getMe, changeCredentials, getSessions, closeOtherSessions } from '../../api/auth'
 import { getWidgetKeyStatus, generateWidgetKey, removeWidgetKey } from '../../api/widget'
+import { getUploadConcurrencyEstimate, type UploadConcurrencyEstimate } from '../../api/system'
 import { hasUnsavedChanges, setLeavePrompt } from '../../utils/unsavedGuard'
+import { restoreSectionPath, returnToSectionStart, sectionPath } from '../../utils/sectionPaths'
 import { SettingsPage } from '../SettingsPage'
 import { formatDate } from '../../utils/format'
 
@@ -66,7 +70,8 @@ const AJUSTES: SettingsData = {
     { id: 'imgbox', label: 'imgbox', needs_key: false, url: 'https://imgbox.com' },
     { id: 'imgbb', label: 'imgbb', needs_key: true, url: 'https://imgbb.com' },
   ],
-  image_hosts_enabled: ['imgbb'],
+  // imgbox needs no key, so uploads have a host; imgbb still lacks its key (its area warns).
+  image_hosts_enabled: ['imgbox', 'imgbb'],
   image_host_keys_configured: [],
   tmdb_api_key_configured: true,
   tmdb_api_key_masked: 'tmdb****1234',
@@ -116,7 +121,8 @@ async function esperar() {
   await act(async () => { await new Promise(r => setTimeout(r, 0)) })
 }
 
-async function montar(estricto = false) {
+async function montar(estricto = false, path = '/settings') {
+  window.history.replaceState({}, '', path)
   contenedor = document.createElement('div')
   document.body.appendChild(contenedor)
   raiz = createRoot(contenedor)
@@ -124,8 +130,11 @@ async function montar(estricto = false) {
   await esperar()
 }
 
-function boton(texto: string): HTMLButtonElement {
-  const b = [...document.body.querySelectorAll('button')].find(x => x.textContent?.trim() === texto)
+// Inside one area (`[data-area]`), or anywhere when no area is given.
+const within = (area?: string): ParentNode => (area ? document.querySelector(`[data-area="${area}"]`)! : document.body)
+
+function boton(texto: string, area?: string): HTMLButtonElement {
+  const b = [...within(area).querySelectorAll('button')].find(x => x.textContent?.trim() === texto)
   if (!b) throw new Error(`No hay botón «${texto}»`)
   return b as HTMLButtonElement
 }
@@ -136,18 +145,34 @@ function porPlaceholder(texto: string): HTMLInputElement {
   return i
 }
 
-// El campo de la etiqueta que empieza por `texto`.
-function campo(texto: string): HTMLInputElement {
-  const l = [...document.body.querySelectorAll('label')].find(x => x.textContent?.trim().startsWith(texto))
-  const i = l?.parentElement?.querySelector('input')
+// The field whose label starts with `texto`: the control in its row, inside `area` when given.
+function campo(texto: string, area?: string): HTMLInputElement {
+  const l = [...within(area).querySelectorAll('label')].find(x => x.textContent?.trim().startsWith(texto))
+  const i = l?.closest('.form-group')?.querySelector('input')
   if (!i) throw new Error(`No hay campo «${texto}»`)
   return i
 }
 
-async function pulsar(el: HTMLElement) {
-  await act(async () => { el.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+// The «Probar conexión» buttons of an area, in its order.
+const testButtonsIn = (area: string) => [...within(area).querySelectorAll<HTMLButtonElement>('button')].filter(b => b.textContent === 'Probar conexión')
+
+async function pulsar(el: Element) {
+  await act(async () => { el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })) })
   await esperar()
 }
+
+// Opens an area the way a person does: its row on the overview or, inside an area, its link in the side list.
+async function openArea(id: string) {
+  const enlace = [...document.querySelectorAll<HTMLAnchorElement>(`a[href="/settings/${id}"]`)]
+    .find(a => !a.closest('[hidden]') && (a.matches('.aj-fila-area') || a.matches('.aj-lateral__enlace')))
+  if (!enlace) throw new Error(`No hay enlace a «${id}»`)
+  await pulsar(enlace)
+  await act(async () => { await new Promise(r => requestAnimationFrame(() => r(null))) })
+}
+
+const searchBox = () => [...document.querySelectorAll<HTMLInputElement>('input[aria-label="Buscar en Configuración"]')].find(i => !i.closest('[hidden]'))!
+
+const openAreas = () => [...document.querySelectorAll<HTMLElement>('[data-area]')].filter(e => !e.hidden).map(e => e.dataset.area)
 
 async function escribir(el: HTMLInputElement | HTMLSelectElement, valor: string) {
   await act(async () => {
@@ -194,29 +219,32 @@ afterEach(async () => {
   contenedor.remove()
   setLeavePrompt(null)
   vi.clearAllMocks()
+  window.history.replaceState({}, '', '/')
 })
 
-describe('Configuración: pestaña de ajustes', () => {
+describe('Configuración: the shared form', () => {
   it('carga los ajustes, enseña las claves enmascaradas y no vuelca ningún secreto en los campos', async () => {
     await montar()
-    expect(fetchSettings).toHaveBeenCalled()
+    expect(fetchSettings).toHaveBeenCalledTimes(1)  // the notifications area reuses the page's read
     expect(texto()).toContain('emu****5678')
     expect(texto()).toContain('tmdb****1234')
     expect(porPlaceholder('API key de eMuwarez').value).toBe('')
     expect(porPlaceholder('API key de TMDb').value).toBe('')
     // qBittorrent: hay contraseña guardada, el campo solo lo insinúa
-    const pass = campo('Contraseña (dejar vacío')
+    const pass = campo('Contraseña', 'qbittorrent')
     expect(pass.value).toBe('')
     expect(pass.placeholder).toBe('••••••••')
+    expect(within('qbittorrent').textContent).toContain('dejar vacío para mantener la actual')
     expect(campo('Tag').value).toBe('Subidas')
     expect(document.querySelector('[data-tour="settings-content"]')).not.toBeNull()
     expect(hayCambios()).toBe(false)
   })
 
-  it('el paso «Configuración» del tour encuentra su marco en todas las pestañas', async () => {
+  it('the tour\'s «Configuración» step finds its frame on the overview and in every area', async () => {
     await montar()
-    for (const pestana of ['Configuración', 'Notificaciones', 'Diagnóstico', 'Backup']) {
-      await pulsar(boton(pestana))
+    expect(document.querySelectorAll('[data-tour="settings-content"]')).toHaveLength(1)
+    for (const id of ['emuwarez', 'notificaciones', 'diagnostico', 'backup']) {
+      await openArea(id)
       expect(document.querySelectorAll('[data-tour="settings-content"]')).toHaveLength(1)
     }
   })
@@ -240,7 +268,7 @@ describe('Configuración: pestaña de ajustes', () => {
       qbit_public_url: '',
       qbit_tag: 'Nuevo',
       qbit_username: 'admin',
-      image_hosts_enabled: ['imgbb'],
+      image_hosts_enabled: ['imgbox', 'imgbb'],
       uploadrr_allowed_roots: '/data',
       remux_track_mode: 'solo_renombrar',
       upload_max_concurrent: 1,
@@ -271,7 +299,7 @@ describe('Configuración: pestaña de ajustes', () => {
   it('quitar la contraseña de qBittorrent la manda en `clear` y se puede deshacer', async () => {
     await montar()
     await pulsar(boton('Quitar la contraseña'))
-    expect(campo('Contraseña (dejar vacío').placeholder).toBe('Se quitará al guardar')
+    expect(campo('Contraseña', 'qbittorrent').placeholder).toBe('Se quitará al guardar')
     expect(hayCambios()).toBe(true)
     await pulsar(boton('No quitarla'))
     expect(hayCambios()).toBe(false)
@@ -302,6 +330,15 @@ describe('Configuración: pestaña de ajustes', () => {
     await escribir(porPlaceholder('API key de Lat-Team'), 'clave-lt')
     await pulsar(boton('Guardar'))
     expect(vi.mocked(updateSettings).mock.calls[0][0].tracker_api_keys).toEqual({ lt: 'clave-lt' })
+  })
+
+  it('a tracker without a key shows it in a neutral tone: it is optional, nothing is blocked', async () => {
+    await montar()
+    const state = (id: string) => document.querySelector(`[aria-controls="aj-tracker-${id}"] .aj-tracker__estado`)!
+    expect(state('nobs').className).toContain('aj-estado--ok')
+    expect(state('mnv').className).toContain('aj-estado--neutro')
+    expect(state('mnv').textContent).toBe('Sin clave')
+    expect(within('otros-trackers').querySelector('.aj-estado--falta')).toBeNull()
   })
 
   it('las marcas de un tracker siguen a eMuwarez hasta marcarlas aparte', async () => {
@@ -340,6 +377,17 @@ describe('Configuración: pestaña de ajustes', () => {
     expect(texto()).toContain('La URL de qBittorrent debe empezar por http:// o https://')
   })
 
+  it('saving with a wrong field in a closed area opens that area', async () => {
+    await montar()
+    await openArea('tmdb')
+    await escribir(campo('URL del WebUI'), 'qbit.local')
+    await pulsar(boton('Guardar'))
+    await act(async () => { await new Promise(r => requestAnimationFrame(() => r(null))) })
+    expect(updateSettings).not.toHaveBeenCalled()
+    expect(openAreas()).toEqual(['qbittorrent'])
+    expect(window.location.pathname).toBe('/settings/qbittorrent')
+  })
+
   it('la URL pública de qBittorrent viaja al guardar, sin espacios', async () => {
     await montar()
     expect(campo('URL pública del WebUI').value).toBe('')
@@ -373,10 +421,8 @@ describe('Configuración: pestaña de ajustes', () => {
   it('el botón Probar de qBittorrent usa lo escrito y enseña el resultado', async () => {
     vi.mocked(testQbitConnection).mockResolvedValue({ ok: true, service: 'qbittorrent', status: 'ok', message: 'Conectado' })
     await montar()
-    await escribir(campo('Contraseña (dejar vacío'), 'secreta')
-    const probar = [...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')
-    // eMuwarez, TMDb y qBittorrent, en ese orden
-    await pulsar(probar[2])
+    await escribir(campo('Contraseña', 'qbittorrent'), 'secreta')
+    await pulsar(testButtonsIn('qbittorrent')[0])
     expect(testQbitConnection).toHaveBeenCalledWith({
       url: 'http://qbit:8080', username: 'admin', password: 'secreta', qui_proxy_url: undefined,
     })
@@ -385,10 +431,9 @@ describe('Configuración: pestaña de ajustes', () => {
   it('el resultado de qBittorrent deja de verse al cambiar lo probado', async () => {
     vi.mocked(testQbitConnection).mockResolvedValue({ ok: true, service: 'qbittorrent', status: 'ok', message: 'Conectado' })
     await montar()
-    const probar = [...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')
-    await pulsar(probar[2])
+    await pulsar(testButtonsIn('qbittorrent')[0])
     expect(texto()).toContain('✓ Conectado')
-    await escribir(campo('Contraseña (dejar vacío'), 'otra')
+    await escribir(campo('Contraseña', 'qbittorrent'), 'otra')
     expect(texto()).not.toContain('✓ Conectado')
   })
 
@@ -399,7 +444,7 @@ describe('Configuración: pestaña de ajustes', () => {
     })
     await montar()
     await escribir(porPlaceholder('API key de eMuwarez'), ' nueva ')
-    await pulsar([...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')[0])
+    await pulsar(testButtonsIn('emuwarez')[0])
     expect(testEmuwarezConnection).toHaveBeenCalledWith({ api_key: 'nueva' })
     expect(texto()).toContain('✓ Lectura correcta; el permiso de subida no se comprueba')
     await escribir(porPlaceholder('API key de eMuwarez'), 'otra')
@@ -411,11 +456,11 @@ describe('Configuración: pestaña de ajustes', () => {
       ok: false, service: 'nobs', status: 'invalid_key', message: 'N.O.B.S no acepta la API key: no es válida o ha caducado',
     })
     await montar()
-    await pulsar([...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')[3])
+    await pulsar(testButtonsIn('otros-trackers')[0])
     expect(testTrackerConnection).toHaveBeenCalledWith('nobs', undefined)
     expect(texto()).toContain('✗ API key inválida')
     // sin espera: se puede volver a probar enseguida
-    expect([...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')[3].disabled).toBe(false)
+    expect(testButtonsIn('otros-trackers')[0].disabled).toBe(false)
     expect(updateSettings).not.toHaveBeenCalled()
   })
 
@@ -424,11 +469,12 @@ describe('Configuración: pestaña de ajustes', () => {
       ok: false, service: 'nobs', status: 'rejected', message: 'N.O.B.S pide una comprobación anti-bot desde esta IP; la API key no se ha llegado a probar',
     })
     await montar()
-    const probar = [...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')
-    expect(probar).toHaveLength(5)  // eMuwarez, TMDb, qBittorrent, N.O.B.S y Milnueve
-    expect(probar[4].disabled).toBe(true)
+    // eMuwarez, N.O.B.S, Milnueve, TMDb and qBittorrent
+    expect([...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')).toHaveLength(5)
+    const [nobs, milnueve] = testButtonsIn('otros-trackers')
+    expect(milnueve.disabled).toBe(true)
     await escribir(porPlaceholder('API key de N.O.B.S'), 'escrita')
-    await pulsar(probar[3])
+    await pulsar(nobs)
     expect(testTrackerConnection).toHaveBeenCalledWith('nobs', 'escrita')
     expect(texto()).toContain('N.O.B.S pide una comprobación anti-bot desde esta IP')
     await escribir(porPlaceholder('API key de N.O.B.S'), 'escrita2')
@@ -442,7 +488,7 @@ describe('Configuración: pestaña de ajustes', () => {
       details: { solo_lectura: true },
     })
     await montar()
-    await pulsar([...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')[3])
+    await pulsar(testButtonsIn('otros-trackers')[0])
     expect(texto()).toContain('Lectura correcta')
     vi.mocked(updateSettings).mockImplementationOnce(async p => ({
       ...structuredClone(AJUSTES), ...p, clear: undefined,
@@ -458,7 +504,7 @@ describe('Configuración: pestaña de ajustes', () => {
     vi.mocked(fetchSettings).mockImplementation(async () => ({ ...structuredClone(AJUSTES), qbit_qui_configured: true }))
     vi.mocked(testQbitConnection).mockResolvedValue({ ok: true, service: 'qbittorrent', status: 'ok', message: 'Conectado' })
     await montar()
-    await pulsar([...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')[2])
+    await pulsar(testButtonsIn('qbittorrent')[0])
     expect(texto()).toContain('✓ Conectado')
     await pulsar(boton('Quitar el proxy de qui'))
     expect(texto()).not.toContain('✓ Conectado')
@@ -467,7 +513,7 @@ describe('Configuración: pestaña de ajustes', () => {
   it('el resultado de qBittorrent deja de verse al pulsar «Quitar la contraseña» y no vuelve al deshacerlo', async () => {
     vi.mocked(testQbitConnection).mockResolvedValue({ ok: true, service: 'qbittorrent', status: 'ok', message: 'Conectado' })
     await montar()
-    await pulsar([...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')[2])
+    await pulsar(testButtonsIn('qbittorrent')[0])
     expect(texto()).toContain('✓ Conectado')
     await pulsar(boton('Quitar la contraseña'))
     expect(texto()).not.toContain('✓ Conectado')
@@ -479,20 +525,20 @@ describe('Configuración: pestaña de ajustes', () => {
     let responder!: (r: IntegrationTestResult) => void
     vi.mocked(testQbitConnection).mockReturnValue(new Promise(r => { responder = r }))
     await montar()
-    await pulsar([...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')[2])
+    await pulsar(testButtonsIn('qbittorrent')[0])
     await pulsar(boton('Quitar la contraseña'))
     await pulsar(boton('No quitarla'))
     await act(async () => { responder({ ok: true, service: 'qbittorrent', status: 'ok', message: 'Conectado' }) })
     await esperar()
     expect(texto()).not.toContain('✓ Conectado')
-    expect(boton('Probar conexión')).toBeTruthy()
+    expect(testButtonsIn('qbittorrent')[0]).toBeTruthy()
   })
 
   it('una prueba en curso de la clave guardada de N.O.B.S no enseña su resultado si entretanto se guarda otra', async () => {
     let responder!: (r: IntegrationTestResult) => void
     vi.mocked(testTrackerConnection).mockReturnValue(new Promise(r => { responder = r }))
     await montar()
-    await pulsar([...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')[3])
+    await pulsar(testButtonsIn('otros-trackers')[0])
     await escribir(porPlaceholder('API key de N.O.B.S'), 'otra')
     await pulsar(boton('Guardar'))
     expect(porPlaceholder('API key de N.O.B.S').value).toBe('')
@@ -507,7 +553,7 @@ describe('Configuración: pestaña de ajustes', () => {
     })
     await montar()
     // la guardada (nobs…1234) no vale; se escribe otra con la misma máscara y se guarda
-    await pulsar([...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')[3])
+    await pulsar(testButtonsIn('otros-trackers')[0])
     expect(texto()).toContain('✗ API key inválida')
     await escribir(porPlaceholder('API key de N.O.B.S'), 'nobsBBBB1234')
     await pulsar(boton('Guardar'))  // la máscara sigue siendo nobs…1234
@@ -523,7 +569,7 @@ describe('Configuración: pestaña de ajustes', () => {
     await escribir(entrada, ' kk ')
     // la clave sin guardar cuenta como cambio pendiente aunque el formulario no lo sea
     expect(hasUnsavedChanges()).toBe(true)
-    await pulsar(boton('Guardar'))
+    await pulsar(boton('Guardar', 'proveedores-imagenes'))
     expect(testImghostConnection).toHaveBeenCalledWith('imgbb', 'kk')
     expect(updateSettings).toHaveBeenCalledWith({ image_host_keys: { imgbb: 'kk' } })
     expect(document.body.querySelector('[role="dialog"]')).toBeNull()
@@ -535,31 +581,24 @@ describe('Configuración: pestaña de ajustes', () => {
     await montar()
     await pulsar(boton('API key'))
     await escribir(porPlaceholder('API key de imgbb'), 'mala')
-    await pulsar(boton('Guardar'))
+    await pulsar(boton('Guardar', 'proveedores-imagenes'))
     expect(updateSettings).not.toHaveBeenCalled()
     expect(document.body.querySelector('[role="dialog"]')).not.toBeNull()
   })
 
-  it('cambiar de pestaña con cambios pregunta antes y solo cambia si se confirma', async () => {
+  it('changing area with changes neither asks nor loses anything: what was typed stays and is saved with the rest', async () => {
     const preguntar = vi.fn()
     setLeavePrompt(preguntar)
     await montar()
+    await openArea('qbittorrent')
     await escribir(campo('Tag'), 'Nuevo')
-    await pulsar(boton('Notificaciones'))
-    expect(preguntar).toHaveBeenCalledTimes(1)
-    expect(texto()).not.toContain('Notificaciones UI')
-    await act(async () => { preguntar.mock.calls[0][0]() })
-    await esperar()
-    expect(texto()).toContain('Notificaciones UI')
-  })
-
-  it('sin cambios, cambiar de pestaña es inmediato', async () => {
-    const preguntar = vi.fn()
-    setLeavePrompt(preguntar)
-    await montar()
-    await pulsar(boton('Notificaciones'))
+    await openArea('notificaciones')
     expect(preguntar).not.toHaveBeenCalled()
-    expect(texto()).toContain('Notificaciones UI')
+    expect(openAreas()).toEqual(['notificaciones'])
+    expect(texto()).toContain('Mostrar avisos en la campana')
+    await openArea('qbittorrent')
+    expect(campo('Tag').value).toBe('Nuevo')
+    expect(hasUnsavedChanges()).toBe(true)
   })
 
   it('un fallo al guardar enseña el error y deja los cambios pendientes', async () => {
@@ -572,34 +611,233 @@ describe('Configuración: pestaña de ajustes', () => {
   })
 })
 
-describe('Configuración: índice, buscador, barra de guardado y Avanzado', () => {
-  const seccion = (id: string) => document.querySelector<HTMLElement>(`[data-seccion="${id}"]`)!
-  const visibles = () => [...document.querySelectorAll<HTMLElement>('[data-seccion]')].filter(e => !e.hidden).map(e => e.dataset.seccion)
-  const enlace = (titulo: string) => [...document.querySelectorAll<HTMLButtonElement>('.aj-indice__enlace')].find(b => b.textContent === titulo)!
-  const buscar = (q: string) => escribir(document.querySelector<HTMLInputElement>('input[aria-label="Buscar en Configuración"]')!, q)
-  const cambios = () => document.querySelector('[role="status"].aj-guardado__cuenta')?.textContent
-  const cabeceraAvanzado = () => document.querySelector<HTMLButtonElement>('.aj-avanzado__cabecera')!
+describe('Configuración: overview, areas and address', () => {
+  const fila = (id: string) => document.querySelector<HTMLAnchorElement>(`a.aj-fila-area[href="/settings/${id}"]`)!
+  const facts = (id: string) => document.getElementById(`aj-fila-${id}-datos`)?.textContent ?? ''
+  const state = (id: string) => document.getElementById(`aj-fila-${id}-estado`)
+  const franja = () => document.querySelector<HTMLElement>('.aj-pendiente')
 
-  it('el índice enseña un enlace por cada tarjeta que hay, dentro de una nav con nombre', async () => {
+  it('the overview shows every area with its state and facts, and a row\'s accessible name is the area alone', async () => {
     await montar()
-    const nav = document.querySelector('nav[aria-label="Secciones de Configuración"]')!
-    expect([...nav.querySelectorAll('button')].map(b => b.textContent)).toEqual([
-      'eMuwarez', 'TMDb', 'qBittorrent', 'Proveedores de vídeo', 'Proveedores de imágenes', 'Otros trackers', 'Otros',
-      'Widget para Homepage', 'Cuenta', 'Sesiones abiertas', 'Avanzado',
-    ])
-    expect(nav.querySelectorAll('[aria-current]').length).toBe(1)
+    expect(openAreas()).toEqual([])
+    expect([...document.querySelectorAll('.aj-resumen__titulo')].map(h => h.textContent))
+      .toEqual(['Conexiones', 'Subida y biblioteca', 'Esta instalación', 'Mantenimiento'])
+    // Conexiones holds four rows; image hosts sit beside video providers.
+    const connections = document.querySelector('[aria-labelledby="aj-grupo-conexiones"]')!
+    expect([...connections.querySelectorAll('.aj-fila-area__nombre')].map(n => n.textContent))
+      .toEqual(['eMuwarez', 'Otros trackers', 'TMDb', 'qBittorrent'])
+    const upload = document.querySelector('[aria-labelledby="aj-grupo-subida"]')!
+    expect([...upload.querySelectorAll('.aj-fila-area__nombre')].map(n => n.textContent))
+      .toEqual(['Subida', 'Proveedores de vídeo', 'Proveedores de imágenes', 'Biblioteca'])
+
+    expect(state('emuwarez')?.textContent).toBe('Configurada')
+    expect(facts('emuwarez')).toContain('gabriel')
+    expect(facts('emuwarez')).toContain('GRUPO, OTRO')
+    expect(state('otros-trackers')?.textContent).toBe('1 de 2 con clave')
+    expect(facts('tmdb')).toContain('(ES)')
+    expect(state('qbittorrent')?.textContent).toBe('Configurado')
+    expect(facts('qbittorrent')).toContain('http://qbit:8080')
+    expect(state('proveedores-imagenes')?.textContent).toBe('Falta una clave')
+    expect(facts('biblioteca')).toContain('/data')
+    expect(facts('biblioteca')).toContain('Deja fuera los grupos de otros trackers')
+    expect(facts('backup')).toContain('Copias 1')
+
+    const a = fila('emuwarez')
+    expect(document.getElementById(a.getAttribute('aria-labelledby')!)?.textContent).toBe('eMuwarez')
+    expect(a.getAttribute('aria-describedby')!.split(' ')).toEqual(['aj-fila-emuwarez-estado', 'aj-fila-emuwarez-datos'])
+    // Everything is set: nothing blocks an upload, so there is no strip.
+    expect(franja()).toBeNull()
   })
 
-  it('un enlace salta a su tarjeta, le da el foco y la resalta', async () => {
-    const saltar = vi.fn()
-    Element.prototype.scrollIntoView = saltar
+  it('the strip of what is missing names only what really blocks an upload: not qBittorrent', async () => {
+    vi.mocked(fetchSettings).mockImplementation(async () => ({
+      ...structuredClone(AJUSTES), emu_api_key_configured: false, emu_api_key_masked: null, image_hosts_enabled: [],
+      uploadrr_allowed_roots: [], qbit_url: null, qbit_configured: false,
+      other_trackers: AJUSTES.other_trackers.map(o => ({ ...o, configured: false, masked: null })),
+    }))
     await montar()
-    await pulsar(enlace('TMDb'))
+    expect(franja()?.querySelector('[role="status"]')?.textContent).toBe('Faltan 3 ajustes para poder subir.')
+    expect([...franja()!.querySelectorAll('a')].map(a => [a.textContent, a.getAttribute('href')])).toEqual([
+      // Any tracker's key clears it, so the button doesn't ask for eMuwarez's in particular; its area is where it goes.
+      ['API key de un tracker', '/settings/emuwarez'],
+      ['Un proveedor de imágenes', '/settings/proveedores-imagenes'],
+      ['Rutas permitidas', '/settings/biblioteca'],
+    ])
+    // Only the sentence is announced, not the buttons.
+    expect(franja()!.getAttribute('role')).toBeNull()
+    expect(state('emuwarez')?.className).toContain('aj-estado--falta')
+    // qBittorrent is optional (the backend skips it): a warning, never a missing piece.
+    expect(state('qbittorrent')?.textContent).toBe('Sin URL')
+    expect(state('qbittorrent')?.className).toContain('aj-estado--aviso')
+    expect(facts('qbittorrent')).toBe('Sin él, nada de lo que subes se siembra.')
+    // Its own header says the same, in the same amber, and why.
+    const qbitHeader = within('qbittorrent').querySelector('.aj-cab')!
+    expect(qbitHeader.querySelector('.aj-estado')?.textContent).toBe('Sin URL')
+    expect(qbitHeader.querySelector('.aj-estado')?.className).toContain('aj-estado--aviso')
+    expect(qbitHeader.querySelector('.aj-cab__desc')?.textContent).toContain('nada de lo que subes se siembra')
+
+    await pulsar(franja()!.querySelector('a')!)
+    expect(openAreas()).toEqual(['emuwarez'])
+  })
+
+  it('without the eMuwarez key but with another tracker\'s, the strip does not ask for it: that upload goes ahead', async () => {
+    // The backend asks each upload for its own tracker's key (upload_preflight.errores_de_claves): N.O.B.S has one.
+    vi.mocked(fetchSettings).mockImplementation(async () => ({
+      ...structuredClone(AJUSTES), emu_api_key_configured: false, emu_api_key_masked: null,
+    }))
+    await montar()
+    expect(franja()).toBeNull()
+    // eMuwarez's own row still says its key is missing, in the same word as its area and the side list.
+    expect(state('emuwarez')?.textContent).toBe('Sin clave')
+    expect(state('emuwarez')?.className).toContain('aj-estado--falta')
+    expect(within('emuwarez').querySelector('.aj-cab .aj-estado')?.textContent).toBe('Sin clave')
+    expect(document.querySelector('a.aj-lateral__enlace[href="/settings/emuwarez"] .aj-lateral__marca')?.textContent).toBe('Sin clave')
+  })
+
+  it('qBittorrent with only qui\'s proxy counts as set up, as the backend counts it', async () => {
+    vi.mocked(fetchSettings).mockImplementation(async () => ({ ...structuredClone(AJUSTES), qbit_url: '', qbit_qui_configured: true }))
+    await montar()
+    expect(state('qbittorrent')?.textContent).toBe('Configurado')
+    expect(facts('qbittorrent')).toContain('qui')
+    expect(within('qbittorrent').querySelector('.aj-cab .aj-estado--ok')?.textContent).toBe('Configurado')
+  })
+
+  it('image hosts that all need a key and have none count as missing, as the pre-upload check fails them', async () => {
+    vi.mocked(fetchSettings).mockImplementation(async () => ({ ...structuredClone(AJUSTES), image_hosts_enabled: ['imgbb'] }))
+    await montar()
+    expect(franja()?.querySelector('[role="status"]')?.textContent).toBe('Falta un ajuste para poder subir.')
+    expect([...franja()!.querySelectorAll('a')].map(a => a.getAttribute('href'))).toEqual(['/settings/proveedores-imagenes'])
+    expect(state('proveedores-imagenes')?.textContent).toBe('Falta una clave')
+
+    // With its key saved, it is enough.
+    await act(async () => { raiz.unmount() })
+    contenedor.remove()
+    vi.mocked(fetchSettings).mockImplementation(async () => ({
+      ...structuredClone(AJUSTES), image_hosts_enabled: ['imgbb'], image_host_keys_configured: ['imgbb'],
+    }))
+    await montar()
+    expect(franja()).toBeNull()
+  })
+
+  it('the qBittorrent row shows only the origin: never the user, password, path or query, saved or typed', async () => {
+    vi.mocked(fetchSettings).mockImplementation(async () => ({ ...structuredClone(AJUSTES), qbit_url: 'http://admin:secreto@qbit:8080' }))
+    await montar()
+    expect(facts('qbittorrent')).toContain('http://qbit:8080')
+    expect(facts('qbittorrent')).not.toContain('secreto')
+    await escribir(campo('URL del WebUI'), 'http://otro:clave@qbit2:9090')
+    expect(facts('qbittorrent')).toContain('http://qbit2:9090')
+    expect(facts('qbittorrent')).not.toContain('clave')
+    await escribir(campo('URL del WebUI'), 'https://qbit.local/qbt?token=ejemplo')
+    expect(facts('qbittorrent')).toContain('https://qbit.local')
+    expect(facts('qbittorrent')).not.toContain('token')
+    await escribir(campo('URL del WebUI'), 'http://otro:clave@qbit2:9090')
+    // The field itself keeps what was typed: it is what the connection uses.
+    expect(campo('URL del WebUI').value).toBe('http://otro:clave@qbit2:9090')
+  })
+
+  it('Diagnóstico and Backup show a skeleton while the status arrives, and an error in their row if it does not', async () => {
+    let responder!: (s: Awaited<ReturnType<typeof getMaintenanceStatus>>) => void
+    vi.mocked(getMaintenanceStatus).mockReturnValueOnce(new Promise(r => { responder = r }))
+    await montar()
+    expect(document.querySelector('#aj-fila-diagnostico-datos .aj-esqueleto')).not.toBeNull()
+    expect(document.querySelector('#aj-fila-backup-datos .aj-esqueleto')).not.toBeNull()
+    await act(async () => {
+      responder({
+        ok: true, config_inventory: { config_dir: '/config', exists: true, files: [], total_size_bytes: 0 },
+        database: { ok: true, db_path: '/config/app.db', size_bytes: 4096, page_count: 4, freelist_count: 0, fragmentation_pct: 0 },
+        backups_count: 3, latest_backup: null,
+      })
+    })
+    await esperar()
+    expect(document.querySelector('.aj-esqueleto')).toBeNull()
+    expect(facts('backup')).toContain('Copias 3')
+
+    await act(async () => { raiz.unmount() })
+    contenedor.remove()
+    vi.mocked(getMaintenanceStatus).mockRejectedValueOnce(new Error('sin red'))
+    await montar()
+    expect(facts('diagnostico')).toBe('No se pudo leer el estado.')
+    expect(facts('backup')).toBe('No se pudo leer el estado.')
+  })
+
+  it('a row opens its area: the address changes, the area takes the focus and the side list marks it', async () => {
+    await montar()
+    await pulsar(fila('tmdb'))
     await act(async () => { await new Promise(r => requestAnimationFrame(() => r(null))) })
-    expect(saltar).toHaveBeenCalled()
-    expect(document.activeElement).toBe(seccion('tmdb'))
-    expect(seccion('tmdb').className).toContain('aj-seccion--resaltada')
-    expect(enlace('TMDb').getAttribute('aria-current')).toBe('true')
+    expect(window.location.pathname).toBe('/settings/tmdb')
+    expect(openAreas()).toEqual(['tmdb'])
+    expect(document.activeElement).toBe(document.querySelector('[data-area="tmdb"]'))
+    const nav = document.querySelector('nav[aria-label="Áreas de Configuración"]')!
+    expect([...nav.querySelectorAll('[aria-current="page"]')].map(a => a.textContent)).toEqual(['TMDb'])
+    expect(document.querySelector('nav[aria-label="Estás en"] [aria-current="page"]')?.textContent).toBe('TMDb')
+  })
+
+  it('the side list shows one link per area, grouped, and what each one lacks in words', async () => {
+    vi.mocked(fetchSettings).mockImplementation(async () => ({ ...structuredClone(AJUSTES), tmdb_api_key_configured: false, qbit_url: null }))
+    await montar(false, '/settings/emuwarez')
+    const nav = document.querySelector('nav[aria-label="Áreas de Configuración"]')!
+    expect([...nav.querySelectorAll('.aj-lateral__titulo')].map(p => p.textContent))
+      .toEqual(['Conexiones', 'Subida y biblioteca', 'Esta instalación', 'Mantenimiento'])
+    expect([...nav.querySelectorAll('.aj-lateral__nombre')].map(a => a.textContent)).toEqual([
+      'eMuwarez', 'Otros trackers', 'TMDb', 'qBittorrent', 'Subida', 'Proveedores de vídeo', 'Proveedores de imágenes',
+      'Biblioteca', 'Notificaciones', 'Interfaz', 'Cuenta', 'Widget para Homepage', 'Diagnóstico', 'Backup',
+    ])
+    const flag = (id: string) => nav.querySelector(`a[href="/settings/${id}"] .aj-lateral__marca`)?.textContent
+    expect(flag('tmdb')).toBe('Sin clave')
+    expect(flag('qbittorrent')).toBe('Sin URL')
+    expect(flag('emuwarez')).toBeUndefined()
+    // The narrow-screen picker says the same in its options.
+    const options = [...document.querySelectorAll<HTMLOptionElement>('.aj-lateral__selector option')].map(o => o.textContent)
+    expect(options).toContain('TMDb (Sin clave)')
+    expect(document.querySelector<HTMLSelectElement>('.aj-lateral__selector select')!.value).toBe('emuwarez')
+  })
+
+  it('the phone\'s area picker opens the chosen area and «Vista general» goes back', async () => {
+    await montar(false, '/settings/emuwarez')
+    const selector = document.querySelector<HTMLSelectElement>('.aj-lateral__selector select')!
+    await escribir(selector, 'backup')
+    expect(openAreas()).toEqual(['backup'])
+    expect(window.location.pathname).toBe('/settings/backup')
+    await escribir(selector, '')
+    expect(openAreas()).toEqual([])
+    expect(window.location.pathname).toBe('/settings')
+  })
+
+  it('an area with changes says so on the overview and in the side list', async () => {
+    await montar()
+    await escribir(campo('Tag'), 'Nuevo')
+    expect(document.getElementById('aj-fila-qbittorrent-cambios')?.textContent).toBe('Sin guardar')
+    expect(fila('qbittorrent').getAttribute('aria-describedby')).toContain('aj-fila-qbittorrent-cambios')
+    expect(document.querySelector('a.aj-lateral__enlace[href="/settings/qbittorrent"] .aj-lateral__cambio')).not.toBeNull()
+    expect(document.querySelector('a.aj-lateral__enlace[href="/settings/tmdb"] .aj-lateral__cambio')).toBeNull()
+  })
+
+  it('the address opens its area, and Back or «Vista general» return to the overview', async () => {
+    await montar(false, '/settings/qbittorrent')
+    expect(openAreas()).toEqual(['qbittorrent'])
+    await pulsar(document.querySelector('nav[aria-label="Estás en"] a')!)
+    expect(openAreas()).toEqual([])
+    expect(window.location.pathname).toBe('/settings')
+    await openArea('widget')
+    expect(window.location.pathname).toBe('/settings/widget')
+    // The browser's Back: each area opened is its own history entry, so it returns to the overview, then the area before.
+    const back = () => act(async () => {
+      const arrived = new Promise(r => window.addEventListener('popstate', r, { once: true }))
+      window.history.back()
+      await arrived
+    })
+    await back()
+    expect(window.location.pathname).toBe('/settings')
+    expect(openAreas()).toEqual([])
+    await back()
+    expect(window.location.pathname).toBe('/settings/qbittorrent')
+    expect(openAreas()).toEqual(['qbittorrent'])
+  })
+
+  it('an unknown area in the address opens the overview', async () => {
+    await montar(false, '/settings/no-existe')
+    expect(openAreas()).toEqual([])
+    expect(document.querySelector<HTMLElement>('.aj-resumen')!.hidden).toBe(false)
   })
 
   it('una sección pedida desde otra pantalla (el asistente) se abre en Configuración con el foco', async () => {
@@ -607,93 +845,114 @@ describe('Configuración: índice, buscador, barra de guardado y Avanzado', () =
     sessionStorage.setItem('emuwarez_ajustes_seccion', 'qbittorrent')
     await montar()
     await act(async () => { await new Promise(r => requestAnimationFrame(() => r(null))) })
-    expect(document.activeElement).toBe(seccion('qbittorrent'))
+    expect(document.activeElement).toBe(document.querySelector('[data-seccion="qbittorrent"]'))
     expect(sessionStorage.getItem('emuwarez_ajustes_seccion')).toBeNull()
   })
 
-  it('la sección activa sigue al desplazamiento y la última se activa en cuanto se ve entera', async () => {
-    const avisos: ((e: Partial<IntersectionObserverEntry>[]) => void)[] = []
-    vi.stubGlobal('IntersectionObserver', class {
-      constructor(cb: (e: Partial<IntersectionObserverEntry>[]) => void) { avisos.push(cb) }
-      observe() {}
-      disconnect() {}
-    })
-    try {
+  it.each([['otros', 'subida'], ['avanzado', 'biblioteca'], ['sesiones', 'cuenta'], ['proveedores-imagenes', 'proveedores-imagenes']])(
+    'the old section «%s» opens the area «%s»', async (requested, area) => {
+      sessionStorage.setItem('emuwarez_ajustes_seccion', requested)
       await montar()
-      const [franja, final] = avisos
-      expect(enlace('eMuwarez').getAttribute('aria-current')).toBe('true')
-      await act(async () => { franja([{ target: seccion('qbittorrent'), isIntersecting: true }]) })
-      expect(enlace('qBittorrent').getAttribute('aria-current')).toBe('true')
-      expect(enlace('eMuwarez').getAttribute('aria-current')).toBeNull()
-      await act(async () => { franja([{ target: seccion('qbittorrent'), isIntersecting: false }, { target: seccion('otros'), isIntersecting: true }]) })
-      expect(enlace('Otros').getAttribute('aria-current')).toBe('true')
-      await act(async () => { final([{ target: seccion('avanzado'), intersectionRatio: 1 }]) })
-      expect(enlace('Avanzado').getAttribute('aria-current')).toBe('true')
-      await act(async () => { final([{ target: seccion('avanzado'), intersectionRatio: 0.4 }]) })
-      expect(enlace('Otros').getAttribute('aria-current')).toBe('true')
-    } finally {
-      vi.unstubAllGlobals()
-    }
-  })
+      expect(openAreas()).toEqual([area])
+      expect(window.location.pathname).toBe(`/settings/${area}`)
+    })
+})
 
-  it('el buscador filtra por título y por etiqueta de campo, y avisa si no hay resultados', async () => {
+describe('Configuración: search and save bar', () => {
+  // The search box on screen: the overview's, or the side list's inside an area.
+  const buscar = (q: string) => escribir(searchBox(), q)
+  const hits = () => document.querySelector<HTMLElement>('.aj-resultados')
+  const areasFound = () => [...(hits()?.querySelectorAll(':scope > ul > li > a.aj-fila-area .aj-fila-area__nombre') ?? [])].map(n => n.textContent)
+  const fieldsFound = (area: string) => [...(hits()?.querySelectorAll(`ul[aria-label="En ${area}"] .aj-resultado__texto`) ?? [])].map(n => n.textContent)
+  const enter = () => act(async () => {
+    searchBox().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  })
+  const frames = () => act(async () => { for (let i = 0; i < 3; i++) await new Promise(r => requestAnimationFrame(() => r(null))) })
+  const cambios = () => document.querySelector('[role="status"].aj-guardado__cuenta')?.textContent
+
+  it('the search finds areas by their name and fields by their label, under their area, and says so when nothing matches', async () => {
     await montar()
-    expect(visibles()).toHaveLength(11)
     await buscar('qbit')
-    expect(visibles()).toEqual(['qbittorrent'])
-    expect(document.querySelectorAll('.aj-indice__enlace')).toHaveLength(1)
-    // etiqueta de un campo de la tarjeta de TMDb, sin acentos ni mayúsculas
+    expect(areasFound()).toContain('qBittorrent')
+    // a field label, without accents or capitals
     await buscar('REGION')
-    expect(visibles()).toEqual(['tmdb'])
+    expect(areasFound()).toEqual(['TMDb'])
+    expect(fieldsFound('TMDb')).toEqual(['Región'])
+    // a tracker by its name alone, not glued to its state
     await buscar('milnueve')
-    expect(visibles()).toEqual(['otros-trackers'])
+    expect(fieldsFound('Otros trackers')).toContain('Milnueve')
     await buscar('zzz')
-    expect(visibles()).toEqual([])
-    expect(texto()).toContain('Ninguna sección coincide con «zzz».')
-    expect(texto()).toContain('Las notificaciones (Discord, Telegram)')
+    expect(texto()).toContain('Ningún ajuste coincide con «zzz».')
     await buscar('')
-    expect(visibles()).toHaveLength(11)
-    expect(texto()).not.toContain('Ninguna sección coincide')
+    expect(hits()).toBeNull()
+    expect(document.querySelector('.aj-resumen__grupos')).not.toBeNull()
   })
 
-  it('a search that matches a field inside a collapsed tracker row opens that row', async () => {
-    await montar()
-    const cabecera = () => document.querySelector<HTMLButtonElement>('[aria-controls="aj-tracker-mnv"]')!
-    const fila = () => cabecera().closest('.aj-tracker')!
-    expect(fila().querySelector('.aj-tracker__cuerpo')!.hasAttribute('hidden')).toBe(true)
-    await buscar('API key de Milnueve')
-    expect(fila().querySelector('.aj-tracker__cuerpo')!.hasAttribute('hidden')).toBe(false)
-    expect(cabecera().getAttribute('aria-expanded')).toBe('true')
-  })
-
-  it('el buscador también lee ayudas, botones y sinónimos: «clave», «token» e «imgbox» encuentran sus tarjetas', async () => {
+  it('the search also reads help texts, buttons and synonyms: «clave», «token» and «imgbox» find their areas', async () => {
     await montar()
     await buscar('clave')
-    expect(visibles()).toEqual(expect.arrayContaining(['emuwarez', 'tmdb', 'proveedores-imagenes', 'widget']))
+    expect(areasFound()).toEqual(expect.arrayContaining(['eMuwarez', 'TMDb', 'Proveedores de imágenes', 'Widget para Homepage']))
     await buscar('token')
-    expect(visibles()).toEqual(expect.arrayContaining(['emuwarez', 'tmdb', 'widget']))
-    // imgbox solo sale en el botón «Quitar imgbox» (una ✕) y en el nombre del proveedor
+    expect(areasFound()).toEqual(expect.arrayContaining(['eMuwarez', 'TMDb', 'Widget para Homepage']))
     await buscar('imgbox')
-    expect(visibles()).toEqual(['proveedores-imagenes'])
+    expect(areasFound()).toEqual(['Proveedores de imágenes'])
     // una ayuda de campo: «Usada para leer el catálogo y las peticiones de eMuwarez»
     await buscar('catalogo')
-    expect(visibles()).toContain('emuwarez')
+    expect(areasFound()).toContain('eMuwarez')
   })
 
-  it('el buscador marca el primer campo que coincide, y lo desmarca al cambiar o vaciar la búsqueda', async () => {
+  it('Diagnóstico and Backup are found by their parts even when not mounted', async () => {
     await montar()
-    await buscar('interfaz')
-    const marcados = () => [...document.querySelectorAll('.aj-coincide')]
-    expect(marcados()).toHaveLength(1)
-    expect(marcados()[0].textContent).toContain('Tamaño de interfaz')
-    await buscar('REGION')
-    expect(marcados()).toHaveLength(1)
-    expect(marcados()[0].closest('[data-seccion]')?.getAttribute('data-seccion')).toBe('tmdb')
-    await buscar('')
-    expect(marcados()).toHaveLength(0)
+    await buscar('vacuum')
+    expect(areasFound()).toEqual(['Diagnóstico'])
+    expect(fieldsFound('Diagnóstico')).toEqual(['Base de datos'])
+    await buscar('restaurar')
+    expect(fieldsFound('Backup')).toContain('Restaurar backup')
+    await enter()
+    expect(openAreas()).toEqual(['backup'])
   })
 
-  it('el filtrado no desmonta las tarjetas: lo escrito en una oculta se conserva', async () => {
+  it('Enter opens the most specific hit: the field, with the focus on its control and highlighted', async () => {
+    await montar()
+    await buscar('region')
+    await enter()
+    await frames()
+    expect(openAreas()).toEqual(['tmdb'])
+    // Región is a select: the focus lands on it, not on the area's first field
+    const region = [...document.querySelectorAll('[data-area="tmdb"] label')].find(l => l.textContent?.trim().startsWith('Región'))!
+      .closest('.form-group')!.querySelector('select')
+    expect(region).not.toBeNull()
+    expect(document.activeElement).toBe(region)
+  })
+
+  it('Enter on a field focuses and highlights it', async () => {
+    await montar()
+    await buscar('Tag')
+    expect(hits()?.querySelector('.aj-resultado--principal')?.textContent).toContain('Tag')
+    await enter()
+    await frames()
+    expect(openAreas()).toEqual(['qbittorrent'])
+    expect(document.activeElement).toBe(campo('Tag'))
+    expect(campo('Tag').closest('.form-group')!.classList.contains('aj-coincide')).toBe(true)
+    // the search is cleared once it has taken you there
+    expect(hits()).toBeNull()
+  })
+
+  it('a search for a field inside a collapsed tracker row opens that row and focuses its key', async () => {
+    await montar()
+    const cabecera = () => document.querySelector<HTMLButtonElement>('[aria-controls="aj-tracker-mnv"]')!
+    const cuerpo = () => cabecera().closest('.aj-tracker')!.querySelector('.aj-tracker__cuerpo')!
+    expect(cuerpo().hasAttribute('hidden')).toBe(true)
+    await buscar('API key de Milnueve')
+    await enter()
+    await frames()
+    expect(openAreas()).toEqual(['otros-trackers'])
+    expect(cuerpo().hasAttribute('hidden')).toBe(false)
+    expect(cabecera().getAttribute('aria-expanded')).toBe('true')
+    expect(document.activeElement).toBe(porPlaceholder('API key de Milnueve'))
+  })
+
+  it('searching does not unmount the areas: what was typed in a hidden one stays', async () => {
     await montar()
     await escribir(campo('Tag'), 'Nuevo')
     await buscar('tmdb')
@@ -737,34 +996,28 @@ describe('Configuración: índice, buscador, barra de guardado y Avanzado', () =
     expect(cambios()).toBeUndefined()
   })
 
-  it('Avanzado viene plegado, se despliega, guarda lo que se escribe dentro y no lo pierde al plegarlo', async () => {
+  it('one bar saves both the form changes and the notification changes', async () => {
     await montar()
-    const cabecera = cabeceraAvanzado()
-    expect(cabecera.getAttribute('aria-expanded')).toBe('false')
-    const cuerpo = document.getElementById(cabecera.getAttribute('aria-controls')!)!
-    expect(cuerpo.hidden).toBe(true)
-    await pulsar(cabecera)
-    expect(cabecera.getAttribute('aria-expanded')).toBe('true')
-    expect(cuerpo.hidden).toBe(false)
+    await escribir(campo('Tag'), 'Nuevo')
+    await pulsar(document.querySelector('input[aria-label="Subida terminada en Discord"]')!)
+    expect(document.querySelectorAll('.aj-guardado')).toHaveLength(1)
+    expect(cambios()).toBe('1 campo y las notificaciones han cambiado')
+    expect(document.getElementById('aj-fila-notificaciones-cambios')).not.toBeNull()
+    await pulsar(boton('Guardar'))
+    const sent = vi.mocked(updateSettings).mock.calls.map(c => c[0])
+    expect(sent).toHaveLength(2)
+    expect(sent.find(p => 'notify_discord_events' in p)?.notify_discord_events).toEqual(['upload_done'])
+    expect(sent.find(p => 'qbit_tag' in p)?.qbit_tag).toBe('Nuevo')
+    expect(cambios()).toBeUndefined()
+  })
+
+  it('Rutas permitidas (formerly Avanzado) lives in Biblioteca and is saved with the rest', async () => {
+    await montar()
+    expect(campo('Rutas permitidas').closest('[data-area]')?.getAttribute('data-area')).toBe('biblioteca')
     await escribir(campo('Rutas permitidas'), '/data, /media')
-    expect(cambios()).toBe('1 campo ha cambiado')
-    await pulsar(cabecera)
-    expect(cuerpo.hidden).toBe(true)
     expect(cambios()).toBe('1 campo ha cambiado')
     await pulsar(boton('Guardar'))
     expect(vi.mocked(updateSettings).mock.calls[0][0].uploadrr_allowed_roots).toBe('/data, /media')
-  })
-
-  it('el salto del índice y una búsqueda que acierta en Avanzado lo abren', async () => {
-    await montar()
-    const cabecera = cabeceraAvanzado()
-    await pulsar(enlace('Avanzado'))
-    expect(cabecera.getAttribute('aria-expanded')).toBe('true')
-    await pulsar(cabecera)
-    expect(cabecera.getAttribute('aria-expanded')).toBe('false')
-    await buscar('rutas permitidas')
-    expect(visibles()).toEqual(['avanzado'])
-    expect(cabecera.getAttribute('aria-expanded')).toBe('true')
   })
 
   it('«Descartar» vuelve a lo guardado: el campo recupera su valor y la barra desaparece', async () => {
@@ -776,6 +1029,25 @@ describe('Configuración: índice, buscador, barra de guardado y Avanzado', () =
     expect(campo('Tag').value).toBe('Subidas')
     expect(porPlaceholder('API key de TMDb').value).toBe('')
     expect(cambios()).toBeUndefined()
+    expect(updateSettings).not.toHaveBeenCalled()
+  })
+
+  it('«Descartar» also undoes the notifications\' changes, alone or with the rest', async () => {
+    await montar()
+    const discord = () => document.querySelector<HTMLInputElement>('input[aria-label="Subida terminada en Discord"]')!
+    await pulsar(discord())
+    expect(cambios()).toBe('Las notificaciones han cambiado')
+    await pulsar(boton('Descartar'))
+    expect(discord().checked).toBe(false)
+    expect(cambios()).toBeUndefined()
+
+    await escribir(campo('Tag'), 'Nuevo')
+    await pulsar(discord())
+    await pulsar(boton('Descartar'))
+    expect(campo('Tag').value).toBe('Subidas')
+    expect(discord().checked).toBe(false)
+    expect(cambios()).toBeUndefined()
+    expect(hasUnsavedChanges()).toBe(false)
     expect(updateSettings).not.toHaveBeenCalled()
   })
 
@@ -794,12 +1066,22 @@ describe('Configuración: índice, buscador, barra de guardado y Avanzado', () =
     expect(url.getAttribute('aria-invalid')).toBeNull()
   })
 
-  it('las etiquetas de los campos están ligadas a su control', async () => {
+  it('field labels are tied to their control, and the «?» sticks to the last word', async () => {
     await montar()
     for (const texto of ['URL del WebUI', 'URL pública del WebUI', 'Tag', 'Rutas permitidas']) {
       const etiqueta = [...document.querySelectorAll('label')].find(l => l.textContent?.trim().startsWith(texto))!
       expect(document.getElementById(etiqueta.htmlFor)).toBe(campo(texto))
     }
+    const user = [...document.querySelectorAll('label')].find(l => l.textContent?.startsWith('Mi usuario de eMuwarez'))!
+    expect(user.querySelector('.aj-pegado')?.textContent).toBe('eMuwarez?')
+  })
+
+  it('every row of a config area has its one-line description', async () => {
+    await montar()
+    const withoutDescription = [...document.querySelectorAll<HTMLElement>('[data-area] .aj-campo--fila')]
+      .filter(f => !f.querySelector('.aj-campo__texto .form-hint'))
+      .map(f => `${f.closest('[data-area]')?.getAttribute('data-area')}: ${f.querySelector('.aj-campo__etiqueta')?.textContent}`)
+    expect(withoutDescription).toEqual([])
   })
 })
 
@@ -807,14 +1089,14 @@ describe('Configuración: cuenta y sesiones', () => {
   it('cambiar el usuario pide la contraseña actual', async () => {
     vi.mocked(changeCredentials).mockResolvedValue({ username: 'nuevo', message: 'ok' })
     await montar()
-    expect(boton('Guardar cambios').disabled).toBe(true)
+    expect(boton('Guardar cambios', 'cuenta').disabled).toBe(true)
     await escribir(campo('Nuevo usuario'), 'nuevo')
     expect(hasUnsavedChanges()).toBe(true)
-    await pulsar(boton('Guardar cambios'))
+    await pulsar(boton('Guardar cambios', 'cuenta'))
     expect(changeCredentials).not.toHaveBeenCalled()
     expect(texto()).toContain('Introduce tu contraseña actual para confirmar el cambio.')
     await escribir(campo('Contraseña actual'), 'actual')
-    await pulsar(boton('Guardar cambios'))
+    await pulsar(boton('Guardar cambios', 'cuenta'))
     expect(changeCredentials).toHaveBeenCalledWith({ current_password: 'actual', new_username: 'nuevo', new_password: undefined })
     expect(texto()).toContain('✓ Credenciales actualizadas correctamente.')
     expect(campo('Nuevo usuario').value).toBe('')
@@ -852,16 +1134,25 @@ describe('Configuración: cuenta y sesiones', () => {
   it('sin clave guardada, el campo se llama «API key» sin la nota de mantener la actual', async () => {
     vi.mocked(fetchSettings).mockImplementation(async () => ({ ...structuredClone(AJUSTES), emu_api_key_configured: false, emu_api_key_masked: null }))
     await montar()
-    expect(porPlaceholder('API key de eMuwarez').labels?.[0]?.textContent).toBe('API key')
-    expect(porPlaceholder('API key de TMDb').labels?.[0]?.textContent).toContain('Nueva API key (dejar vacío para mantener la actual)')
+    const emu = porPlaceholder('API key de eMuwarez')
+    expect(emu.labels?.[0]?.textContent).toBe('API key')
+    expect(emu.getAttribute('aria-describedby') ?? '').not.toContain('-nota')
+    const tmdb = porPlaceholder('API key de TMDb')
+    expect(tmdb.labels?.[0]?.textContent).toContain('Nueva API key')
+    const note = document.getElementById(tmdb.getAttribute('aria-describedby')!.split(' ').find(id => id.endsWith('-nota'))!)
+    expect(note?.textContent).toBe('dejar vacío para mantener la actual')
   })
 })
 
+
 describe('Configuración: widget para Homepage', () => {
+  // Optional (no upload needs it): neutral, never red.
+  const flag = () => document.querySelector('[data-seccion="widget"] .aj-cab .aj-estado--neutro')?.textContent
+
   it('genera la clave, la enseña entera y no la vuelve a mostrar al recargar', async () => {
     vi.mocked(generateWidgetKey).mockResolvedValue({ clave: 'emuw_clave-de-prueba' })
     await montar()
-    expect(document.querySelector('[data-seccion="widget"] .aj-estado--falta')?.textContent).toBe('Sin clave')
+    expect(flag()).toBe('Sin clave')
     await pulsar(boton('Generar clave'))
     expect(generateWidgetKey).toHaveBeenCalledTimes(1)
     expect((document.querySelector('input[aria-label="Clave del widget"]') as HTMLInputElement).value).toBe('emuw_clave-de-prueba')
@@ -874,7 +1165,7 @@ describe('Configuración: widget para Homepage', () => {
     vi.mocked(getWidgetKeyStatus).mockResolvedValue({ configurada: true })
     await montar()
     expect(document.querySelector('input[aria-label="Clave del widget"]')).toBeNull()
-    expect(texto()).toContain('Clave puesta')
+    expect(document.querySelector('[data-area="widget"] .aj-cab .aj-estado')?.textContent).toBe('Configurada')
     expect(texto()).not.toContain('emuw_clave-de-prueba')
   })
 
@@ -884,7 +1175,7 @@ describe('Configuración: widget para Homepage', () => {
     expect(texto()).toContain('No se pudo cargar el estado de la clave.')
     expect(texto()).not.toContain('Cargando…')
     await pulsar(boton('Reintentar'))
-    expect(texto()).toContain('Clave puesta')
+    expect(document.querySelector('[data-area="widget"] .aj-cab .aj-estado')?.textContent).toBe('Configurada')
   })
 
   it('regenerar y quitar piden confirmación en un diálogo de la app, no con window.confirm', async () => {
@@ -893,6 +1184,7 @@ describe('Configuración: widget para Homepage', () => {
     vi.mocked(removeWidgetKey).mockResolvedValue({ configurada: false })
     const confirmarNativo = vi.spyOn(window, 'confirm')
     await montar()
+    await openArea('widget')
     const dialogo = () => document.body.querySelector<HTMLElement>('[role="dialog"]')
     const enDialogo = (t: string) => [...dialogo()!.querySelectorAll('button')].find(x => x.textContent?.trim() === t)!
 
@@ -915,7 +1207,7 @@ describe('Configuración: widget para Homepage', () => {
     expect(dialogo()?.textContent).toContain('El widget dejará de responder')
     await pulsar(enDialogo('Quitar clave'))
     expect(removeWidgetKey).toHaveBeenCalledTimes(1)
-    expect(document.querySelector('[data-seccion="widget"] .aj-estado--falta')?.textContent).toBe('Sin clave')
+    expect(flag()).toBe('Sin clave')
     expect(document.querySelector('input[aria-label="Clave del widget"]')).toBeNull()
     expect(confirmarNativo).not.toHaveBeenCalled()
     confirmarNativo.mockRestore()
@@ -931,33 +1223,62 @@ describe('Configuración: widget para Homepage', () => {
   })
 })
 
-describe('Configuración: pestaña de notificaciones', () => {
+describe('Configuración: notifications', () => {
+  const cambios = () => document.querySelector('[role="status"].aj-guardado__cuenta')?.textContent
+  async function notifications(estricto = false) {
+    await montar(estricto)
+    await openArea('notificaciones')
+    expect(openAreas()).toEqual(['notificaciones'])
+  }
+
   it('enseña el webhook enmascarado y guardar no lo envía si no se toca', async () => {
-    await montar()
-    await pulsar(boton('Notificaciones'))
+    await notifications()
     expect(texto()).toContain('https://discord****abcd')
     expect(porPlaceholder('https://discord.com/api/webhooks/').value).toBe('')
-    expect(texto()).not.toContain('Cambios sin guardar')
+    expect(cambios()).toBeUndefined()
 
     await pulsar(boton('Quitar el webhook'))
-    expect(texto()).toContain('Cambios sin guardar')
-    await pulsar(boton('Guardar notificaciones'))
+    expect(cambios()).toBe('Las notificaciones han cambiado')
+    await pulsar(boton('Guardar'))
     const payload = vi.mocked(updateSettings).mock.calls[0][0]
     expect(payload.clear).toEqual(['notify_discord_webhook_url'])
     expect(payload).not.toHaveProperty('notify_discord_webhook_url')
     expect(payload).toMatchObject({ notify_ui_enabled: true, notify_ui_events: ['upload_done'], notify_discord_enabled: true })
     expect(texto()).toContain('✓ Notificaciones guardadas')
+    expect(cambios()).toBeUndefined()
+  })
+
+  it('what is typed while the save is on its way stays, and stays a pending change', async () => {
+    await notifications()
+    const chatId = campo('Chat ID', 'notificaciones')
+    await escribir(chatId, '-1002')
+    let answer: (s: SettingsData) => void = () => {}
+    vi.mocked(updateSettings).mockImplementationOnce(p => new Promise(r => { answer = () => r({ ...structuredClone(AJUSTES), ...p } as unknown as SettingsData) }))
+    await pulsar(boton('Guardar'))
+    expect(vi.mocked(updateSettings).mock.calls[0][0]).toHaveProperty('notify_telegram_chat_id', '-1002')
+    await escribir(chatId, '-1003')
+    await act(async () => { answer(AJUSTES) })
+    await esperar()
+    expect(chatId.value).toBe('-1003')
+    expect(cambios()).toBe('Las notificaciones han cambiado')
+    await pulsar(boton('Guardar'))
+    expect(vi.mocked(updateSettings).mock.calls[1][0]).toHaveProperty('notify_telegram_chat_id', '-1003')
+    expect(cambios()).toBeUndefined()
+  })
+
+  it('reads the settings the page already loaded instead of asking for them again', async () => {
+    await notifications()
+    expect(fetchSettings).toHaveBeenCalledTimes(1)
   })
 
   it('un webhook nuevo viaja recortado y la prueba usa lo escrito', async () => {
     vi.mocked(testDiscordNotification).mockResolvedValue({ ok: true, service: 'discord', status: 'ok', message: 'ok' })
-    await montar()
-    await pulsar(boton('Notificaciones'))
+    await notifications()
     await escribir(porPlaceholder('https://discord.com/api/webhooks/'), ' https://hook ')
     await pulsar(boton('Probar notificación'))
     expect(testDiscordNotification).toHaveBeenCalledWith({ webhook_url: 'https://hook' })
     expect(texto()).toContain('Discord: Notificación de prueba enviada')
-    await pulsar(boton('Guardar notificaciones'))
+    await pulsar(boton('Guardar'))
     expect(vi.mocked(updateSettings).mock.calls[0][0].notify_discord_webhook_url).toBe('https://hook')
   })
 
@@ -973,17 +1294,16 @@ describe('Configuración: pestaña de notificaciones', () => {
       notify_discord_events: ['upload_failed'],
       notify_telegram_events: [],
     }))
-    await montar()
-    await pulsar(boton('Notificaciones'))
+    await notifications()
     const selector = document.getElementById('aviso-lote') as HTMLSelectElement
     expect(selector.value).toBe('por_subida')
     expect([...selector.options].map(o => o.textContent)).toEqual(['Una por subida', 'Una por lote'])
-    expect(texto()).not.toContain('Cambios sin guardar')
+    expect(cambios()).toBeUndefined()
 
     await escribir(selector, 'por_lote')
-    expect(texto()).toContain('Cambios sin guardar')
+    expect(cambios()).toBe('Las notificaciones han cambiado')
     expect(texto()).toContain('El aviso del lote sale por los canales que tengan marcado «Lote de subidas terminado».')
-    await pulsar(boton('Guardar notificaciones'))
+    await pulsar(boton('Guardar'))
     const payload = vi.mocked(updateSettings).mock.calls[0][0]
     expect(payload.notify_lote_modo).toBe('por_lote')
     // Discord avisaba de las fallidas: ahora también del lote. Telegram no avisaba de ninguna subida: sigue igual.
@@ -991,17 +1311,16 @@ describe('Configuración: pestaña de notificaciones', () => {
     expect(payload.notify_telegram_events).toEqual([])
     expect(payload.notify_ui_events).toEqual(['upload_completed', 'upload_failed', 'upload_batch_done'])
     expect(texto()).toContain('✓ Notificaciones guardadas')
-    expect(texto()).not.toContain('Cambios sin guardar')
+    expect(cambios()).toBeUndefined()
   })
 
   it('volver a «Una por subida» no toca los eventos', async () => {
     vi.mocked(fetchSettings).mockImplementation(async () => ({ ...structuredClone(AJUSTES), notify_lote_modo: 'por_lote' }))
-    await montar()
-    await pulsar(boton('Notificaciones'))
+    await notifications()
     const selector = document.getElementById('aviso-lote') as HTMLSelectElement
     expect(selector.value).toBe('por_lote')
     await escribir(selector, 'por_subida')
-    await pulsar(boton('Guardar notificaciones'))
+    await pulsar(boton('Guardar'))
     const payload = vi.mocked(updateSettings).mock.calls[0][0]
     expect(payload.notify_lote_modo).toBe('por_subida')
     expect(payload.notify_ui_events).toEqual(['upload_done'])
@@ -1009,27 +1328,110 @@ describe('Configuración: pestaña de notificaciones', () => {
   })
 
   it('marcar un evento cambia lo que se envía', async () => {
-    await montar()
-    await pulsar(boton('Notificaciones'))
-    const casillas = [...document.body.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
-    // campana (activar), evento de la campana, discord (activar), evento de discord, telegram (activar), evento de telegram
-    await act(async () => { casillas[3].click() })
-    await pulsar(boton('Guardar notificaciones'))
+    await notifications()
+    await pulsar(document.querySelector('input[aria-label="Subida terminada en Discord"]')!)
+    await pulsar(boton('Guardar'))
     expect(vi.mocked(updateSettings).mock.calls[0][0].notify_discord_events).toEqual(['upload_done'])
+  })
+
+  it('the matrix: each checkbox fills a labelled cell, channel logos are hidden from screen readers', async () => {
+    await notifications()
+    const matrix = document.querySelector<HTMLElement>('[data-area="notificaciones"] table')!
+    expect(matrix).not.toBeNull()
+    const casillas = [...matrix.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
+    expect(casillas.map(c => c.getAttribute('aria-label'))).toEqual([
+      'Subida terminada en Campana', 'Subida terminada en Discord', 'Subida terminada en Telegram',
+    ])
+    for (const c of casillas) expect(c.closest('label.aj-matriz__celda')).not.toBeNull()
+    const headers = [...matrix.querySelectorAll('thead th .aj-matriz__canal')]
+    expect(headers.length).toBe(3)
+    for (const th of headers) {
+      const icon = th.querySelector('svg, img')
+      expect(icon?.closest('[aria-hidden]') ?? (icon?.getAttribute('aria-hidden') ? icon : null)).not.toBeNull()
+    }
+  })
+
+  it('one line over the matrix names the channels that are off (the narrowest phones show it instead of each column\'s note)', async () => {
+    await notifications()
+    const area = within('notificaciones')
+    const line = () => area.querySelector('.aj-matriz__apagados')?.textContent
+    // Telegram is off in the fixture.
+    expect(line()).toBe('Telegram: desactivado')
+    expect([...area.querySelectorAll('.aj-matriz__nota')].length).toBe(1)
+    await pulsar(area.querySelector('#aj-notif-discord')!.closest('.aj-grupo')!.querySelector<HTMLInputElement>('input[role="switch"]')!)
+    expect(line()).toBe('Discord y Telegram: desactivados')
+    await pulsar(area.querySelector('#aj-notif-discord')!.closest('.aj-grupo')!.querySelector<HTMLInputElement>('input[role="switch"]')!)
+    await pulsar(area.querySelector('#aj-notif-telegram')!.closest('.aj-grupo')!.querySelector<HTMLInputElement>('input[role="switch"]')!)
+    // Every channel on: no line.
+    expect(area.querySelector('.aj-matriz__apagados')).toBeNull()
+  })
+
+  it('«Qué avisa cada canal» comes before the Discord and Telegram set-up', async () => {
+    await notifications()
+    const titles = [...document.querySelectorAll('[data-area="notificaciones"] .aj-grupo__titulo, [data-area="notificaciones"] h3, [data-area="notificaciones"] h4')]
+      .map(h => h.textContent?.trim() ?? '')
+    const matrix = titles.findIndex(x => x.startsWith('Qué avisa cada canal'))
+    const discord = titles.findIndex(x => x.startsWith('Discord'))
+    const telegram = titles.findIndex(x => x.startsWith('Telegram'))
+    expect(matrix).toBeGreaterThanOrEqual(0)
+    expect(discord).toBeGreaterThan(matrix)
+    expect(telegram).toBeGreaterThan(matrix)
   })
 })
 
-describe('Configuración: pestaña de diagnóstico', () => {
+describe('Configuración: diagnostics', () => {
   async function diagnostico() {
     await montar()
-    await pulsar(boton('Diagnóstico'))
+    await openArea('diagnostico')
+    expect(openAreas()).toEqual(['diagnostico'])
   }
 
-  it('enseña la versión y los datos de la base de datos', async () => {
+  it('shows its title, its description, the version and the database facts', async () => {
     await diagnostico()
+    const area = within('diagnostico') as HTMLElement
+    expect(area.querySelector('h2')?.textContent).toBe('Diagnóstico')
     expect(texto()).toContain('0.14.0')
     expect(texto()).toContain('/config/app.db')
     expect(texto()).toContain('Estás en la última versión publicada')
+  })
+
+  it('a version answer that arrives after leaving Diagnóstico shows nothing on the area open now', async () => {
+    let answer: (v: Awaited<ReturnType<typeof getVersionInfo>>) => void = () => {}
+    vi.mocked(getVersionInfo).mockImplementation(() => new Promise(resolve => { answer = resolve }))
+    await diagnostico()
+    await openArea('tmdb')
+    await act(async () => { answer({ version: '0.14.0', estado: 'al_dia', ultima: {} } as Awaited<ReturnType<typeof getVersionInfo>>) })
+    await esperar()
+    expect(texto()).not.toContain('Estás en la última versión publicada')
+  })
+
+  it('an «up to date» answer that arrives after leaving Diagnóstico still drops the older «new version» notice', async () => {
+    const novedad = { version: '0.14.0', estado: 'hay_novedad', ultima: { version: '0.15.0' } } as Awaited<ReturnType<typeof getVersionInfo>>
+    vi.mocked(getVersionInfo).mockResolvedValue(novedad)
+    await diagnostico()
+    const aviso = () => document.querySelector('.aj-mensaje')?.textContent ?? ''
+    expect(aviso()).toContain('Hay una versión más nueva')
+    let answer: (v: Awaited<ReturnType<typeof getVersionInfo>>) => void = () => {}
+    vi.mocked(getVersionInfo).mockImplementation(() => new Promise(resolve => { answer = resolve }))
+    await pulsar(boton('Comprobar ahora', 'diagnostico'))
+    await openArea('tmdb')
+    await act(async () => { answer({ version: '0.14.0', estado: 'al_dia', ultima: {} } as Awaited<ReturnType<typeof getVersionInfo>>) })
+    await esperar()
+    expect(texto()).not.toContain('Estás en la última versión publicada')
+    await openArea('diagnostico')
+    expect(aviso()).not.toContain('Hay una versión más nueva')
+  })
+
+  it('when the maintenance status cannot be read, its parts say so instead of loading for ever, and retry', async () => {
+    vi.mocked(getMaintenanceStatus).mockRejectedValueOnce(new Error('sin red'))
+    await diagnostico()
+    const area = within('diagnostico') as HTMLElement
+    expect(area.textContent).not.toContain('Cargando…')
+    expect(area.querySelectorAll('.aj-err-13')).toHaveLength(2)
+    expect(area.textContent).toContain('No se pudo leer el estado.')
+    await pulsar(boton('Reintentar', 'diagnostico'))
+    expect(area.textContent).toContain('/config/app.db')
+    expect(area.textContent).not.toContain('No se pudo leer el estado.')
   })
 
   it('el aviso permanente de versión se queda en Diagnóstico: no sigue en Backup y vuelve al regresar', async () => {
@@ -1037,15 +1439,33 @@ describe('Configuración: pestaña de diagnóstico', () => {
     await diagnostico()
     const aviso = () => document.querySelector('.aj-mensaje')?.textContent ?? ''
     expect(aviso()).toContain('Hay una versión más nueva: v0.15.0')
-    await pulsar(boton('Backup'))
+    await openArea('backup')
     expect(aviso()).not.toContain('Hay una versión más nueva')
-    await pulsar(boton('Diagnóstico'))
+    await openArea('diagnostico')
     expect(aviso()).toContain('Hay una versión más nueva')
+    // Nor on the overview, however it is reached: the main menu's «Configuración», or Back.
+    await act(async () => { returnToSectionStart('settings') })
+    expect(aviso()).not.toContain('Hay una versión más nueva')
+    await act(async () => {
+      const arrived = new Promise(r => window.addEventListener('popstate', r, { once: true }))
+      window.history.back()
+      await arrived
+    })
+    expect(openAreas()).toEqual(['diagnostico'])
+    expect(aviso()).toContain('Hay una versión más nueva')
+    await act(async () => {
+      const arrived = new Promise(r => window.addEventListener('popstate', r, { once: true }))
+      window.history.forward()
+      await arrived
+    })
+    expect(openAreas()).toEqual([])
+    expect(aviso()).not.toContain('Hay una versión más nueva')
   })
 
   it('VACUUM real exige escribir MANTENIMIENTO_DB; la previsualización no', async () => {
     vi.mocked(runVacuum).mockResolvedValue({ ok: true, message: 'Hecho' })
     await diagnostico()
+    const before = vi.mocked(getMaintenanceStatus).mock.calls.length
     await pulsar(boton('Ejecutar VACUUM'))
     expect(runVacuum).not.toHaveBeenCalled()
     expect(texto()).toContain('Escribe MANTENIMIENTO_DB para confirmar')
@@ -1059,31 +1479,33 @@ describe('Configuración: pestaña de diagnóstico', () => {
     expect(runVacuum).toHaveBeenLastCalledWith({ dry_run: false, apply: true, confirmation: 'MANTENIMIENTO_DB' })
     expect(texto()).toContain('✓ Hecho')
     // al terminar recarga el estado de mantenimiento
-    expect(getMaintenanceStatus).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(getMaintenanceStatus).mock.calls.length).toBeGreaterThan(before)
   })
 
   it('el mapeo de rutas se guarda por su cuenta, sin el botón global', async () => {
     await diagnostico()
-    expect(boton('Guardar cambios').disabled).toBe(true)
+    expect(boton('Guardar cambios', 'diagnostico').disabled).toBe(true)
     await pulsar(boton('+ Añadir regla'))
     expect(hasUnsavedChanges()).toBe(true)
     await escribir(porPlaceholder('Ruta de Radarr/Sonarr'), ' /data/media ')
     await escribir(porPlaceholder('Ruta local'), '/mnt/media')
-    await pulsar(boton('Guardar cambios'))
+    await pulsar(boton('Guardar cambios', 'diagnostico'))
     expect(updateSettings).toHaveBeenCalledWith({ path_mappings: [{ from: '/data/media', to: '/mnt/media' }] })
     expect(texto()).toContain('✓ Mapeo de rutas guardado')
     expect(hasUnsavedChanges()).toBe(false)
   })
 })
 
-describe('Configuración: pestaña de backup', () => {
+describe('Configuración: backup', () => {
   async function backup() {
     await montar()
-    await pulsar(boton('Backup'))
+    await openArea('backup')
+    expect(openAreas()).toEqual(['backup'])
   }
 
   it('lista los backups existentes', async () => {
     await backup()
+    expect((within('backup') as HTMLElement).querySelector('h2')?.textContent).toBe('Backup')
     expect(texto()).toContain('Backups existentes (1)')
     expect(texto()).toContain('copia-1.tar.gz')
     // Tamaño y fecha con los formatos de toda la app; la tabla va en una caja que se desplaza en el móvil.
@@ -1095,23 +1517,158 @@ describe('Configuración: pestaña de backup', () => {
   it('restaurar exige elegir backup y escribir RESTAURAR_CONFIG; previsualizar solo lo primero', async () => {
     vi.mocked(restoreBackup).mockResolvedValue({ ok: true, message: 'Restaurado' })
     await backup()
-    await pulsar(boton('Restaurar'))
+    await pulsar(boton('Restaurar', 'backup'))
     expect(restoreBackup).not.toHaveBeenCalled()
     expect(texto()).toContain('Elige un backup')
 
-    const selector = document.body.querySelector('select')!
+    const selector = document.body.querySelector<HTMLSelectElement>('[data-area="backup"] select')!
     await escribir(selector, 'copia-1.tar.gz')
-    await pulsar(boton('Restaurar'))
+    await pulsar(boton('Restaurar', 'backup'))
     expect(restoreBackup).not.toHaveBeenCalled()
     expect(texto()).toContain('Escribe RESTAURAR_CONFIG para confirmar')
 
-    await pulsar(boton('Previsualizar'))
+    await pulsar(boton('Previsualizar', 'backup'))
     expect(restoreBackup).toHaveBeenLastCalledWith('copia-1.tar.gz', { dry_run: true, apply: false, confirmation: undefined })
 
     await escribir(porPlaceholder('Confirmación: RESTAURAR_CONFIG'), 'RESTAURAR_CONFIG')
-    await pulsar(boton('Restaurar'))
+    await pulsar(boton('Restaurar', 'backup'))
     expect(restoreBackup).toHaveBeenLastCalledWith('copia-1.tar.gz', { dry_run: false, apply: true, confirmation: 'RESTAURAR_CONFIG' })
     expect(texto()).toContain('✓ Restaurado')
+  })
+
+  async function restore() {
+    await escribir(document.body.querySelector<HTMLSelectElement>('[data-area="backup"] select')!, 'copia-1.tar.gz')
+    await escribir(porPlaceholder('Confirmación: RESTAURAR_CONFIG'), 'RESTAURAR_CONFIG')
+    await pulsar(boton('Restaurar', 'backup'))
+  }
+  const discordToggle = () => within('notificaciones').querySelector('#aj-notif-discord')!.closest('.aj-grupo')!.querySelector('input')!
+
+  it('a real restore reads the settings again, so a later save never writes the older copy back over it', async () => {
+    vi.mocked(restoreBackup).mockResolvedValue({ ok: true, message: 'Restaurado' })
+    await backup()
+    vi.mocked(fetchSettings).mockImplementation(async () => ({ ...structuredClone(AJUSTES), qbit_tag: 'Restaurada', notify_discord_enabled: false }))
+    await pulsar(boton('Previsualizar', 'backup'))
+    await escribir(document.body.querySelector<HTMLSelectElement>('[data-area="backup"] select')!, 'copia-1.tar.gz')
+    await pulsar(boton('Previsualizar', 'backup'))
+    // A preview changes nothing: nothing is read again.
+    expect(fetchSettings).toHaveBeenCalledTimes(1)
+    await restore()
+    await esperar()
+    expect(campo('Tag', 'qbittorrent').value).toBe('Restaurada')
+    expect(discordToggle().checked).toBe(false)
+    expect(hasUnsavedChanges()).toBe(false)
+
+    await escribir(campo('Mi usuario de eMuwarez', 'emuwarez'), 'otro')
+    await pulsar(boton('Guardar'))
+    expect(vi.mocked(updateSettings).mock.lastCall![0]).toMatchObject({ qbit_tag: 'Restaurada', emu_username: 'otro' })
+    expect(vi.mocked(updateSettings).mock.lastCall![0]).not.toHaveProperty('notify_discord_enabled')
+  })
+
+  it('after a restore nothing saves until the restored settings have been read', async () => {
+    vi.mocked(restoreBackup).mockResolvedValue({ ok: true, message: 'Restaurado' })
+    await backup()
+    let answer: (s: typeof AJUSTES) => void = () => {}
+    vi.mocked(fetchSettings).mockImplementation(() => new Promise(resolve => { answer = resolve }))
+    await restore()
+    await esperar()
+    // The read is still pending: the form's areas are out of reach, since its answer replaces every field.
+    const emuArea = document.querySelector('[data-area="emuwarez"]')!
+    expect(emuArea.hasAttribute('inert')).toBe(true)
+    expect(emuArea.getAttribute('aria-busy')).toBe('true')
+    expect(document.querySelector('[data-area="backup"]')!.hasAttribute('inert')).toBe(false)
+    // jsdom doesn't enforce inert: an edit that still got in would be saved over the older copy, so «Guardar» refuses.
+    await escribir(campo('Mi usuario de eMuwarez', 'emuwarez'), 'otro')
+    const saveButton = boton('Guardar')
+    expect(saveButton.disabled).toBe(true)
+    await pulsar(saveButton)
+    expect(updateSettings).not.toHaveBeenCalled()
+
+    await act(async () => { answer({ ...structuredClone(AJUSTES), qbit_tag: 'Restaurada' }) })
+    await esperar()
+    expect(campo('Tag', 'qbittorrent').value).toBe('Restaurada')
+    expect(emuArea.hasAttribute('inert')).toBe(false)
+    expect(emuArea.hasAttribute('aria-busy')).toBe(false)
+  })
+
+  it('the form is out of reach while a real restore is sent, and is read again even when the restore fails', async () => {
+    let fail: (e: Error) => void = () => {}
+    vi.mocked(restoreBackup).mockImplementation(() => new Promise((_, reject) => { fail = reject }))
+    await montar()
+    await openArea('diagnostico')
+    await esperar()
+    await openArea('backup')
+    const reads = vi.mocked(fetchSettings).mock.calls.length
+    await restore()
+    const qbitArea = document.querySelector('[data-area="qbittorrent"]')!
+    expect(qbitArea.hasAttribute('inert')).toBe(true)
+    // Notifications and path mappings are remounted after it: they can't take a draft that would be dropped.
+    const others = ['notificaciones', 'diagnostico'].map(id => document.querySelector(`[data-area="${id}"]`)).filter(el => el !== null)
+    expect(others.length).toBe(2)
+    for (const el of others) expect(el.hasAttribute('inert')).toBe(true)
+    // The server may have written part of the copy before failing: the forms read the settings again anyway.
+    vi.mocked(fetchSettings).mockImplementation(async () => ({ ...structuredClone(AJUSTES), qbit_tag: 'Restaurada' }))
+    await act(async () => { fail(new Error('extracción fallida')) })
+    await esperar()
+    expect(texto()).toContain('extracción fallida')
+    expect(vi.mocked(fetchSettings).mock.calls.length).toBeGreaterThan(reads)
+    expect(campo('Tag', 'qbittorrent').value).toBe('Restaurada')
+    expect(qbitArea.hasAttribute('inert')).toBe(false)
+    for (const el of others) expect(el.hasAttribute('inert')).toBe(false)
+  })
+
+  it('a path mappings draft in Diagnóstico also stops a real restore, and after one the editor reads the restored rules', async () => {
+    vi.mocked(restoreBackup).mockResolvedValue({ ok: true, message: 'Restaurado' })
+    await montar()
+    await openArea('diagnostico')
+    await pulsar(boton('+ Añadir regla'))
+    await openArea('backup')
+    await restore()
+    expect(restoreBackup).not.toHaveBeenCalled()
+    expect(texto()).toContain('Guarda o descarta los cambios sin guardar antes de restaurar')
+
+    await openArea('diagnostico')
+    await pulsar(within('diagnostico').querySelector('button[aria-label="Quitar regla"]')!)
+    const restored = { from: '/data/restaurada', to: '/mnt/restaurada' }
+    vi.mocked(fetchSettings).mockImplementation(async () => ({ ...structuredClone(AJUSTES), path_mappings: [restored] }))
+    await openArea('backup')
+    await restore()
+    expect(restoreBackup).toHaveBeenCalledTimes(1)
+    await esperar()
+    await openArea('diagnostico')
+    await esperar()
+    expect(porPlaceholder('Ruta de Radarr/Sonarr').value).toBe('/data/restaurada')
+  })
+
+  it('while the notifications save, the form is out of reach, and what it then saves is what was there at the click', async () => {
+    await montar()
+    await openArea('qbittorrent')
+    await escribir(campo('Tag', 'qbittorrent'), 'Nuevo')
+    await openArea('notificaciones')
+    await pulsar(discordToggle())
+    let answer: () => void = () => {}
+    const real = vi.mocked(updateSettings).getMockImplementation()!
+    vi.mocked(updateSettings).mockImplementationOnce(p => new Promise(resolve => { answer = () => resolve(real(p)) }))
+    await pulsar(boton('Guardar'))
+    const qbitArea = document.querySelector('[data-area="qbittorrent"]')!
+    expect(qbitArea.hasAttribute('inert')).toBe(true)
+    expect(qbitArea.getAttribute('aria-busy')).toBe('true')
+    await act(async () => { answer() })
+    await esperar()
+    expect(vi.mocked(updateSettings).mock.calls).toHaveLength(2)
+    expect(vi.mocked(updateSettings).mock.calls[1][0]).toMatchObject({ qbit_tag: 'Nuevo' })
+    expect(qbitArea.hasAttribute('inert')).toBe(false)
+  })
+
+  it('a real restore waits until the unsaved changes are saved or discarded; a preview does not', async () => {
+    vi.mocked(restoreBackup).mockResolvedValue({ ok: true, message: 'Restaurado' })
+    await backup()
+    await escribir(campo('Tag', 'qbittorrent'), 'Nuevo')
+    await restore()
+    expect(restoreBackup).not.toHaveBeenCalled()
+    expect(texto()).toContain('Guarda o descarta los cambios sin guardar antes de restaurar')
+    await pulsar(boton('Previsualizar', 'backup'))
+    expect(restoreBackup).toHaveBeenLastCalledWith('copia-1.tar.gz', { dry_run: true, apply: false, confirmation: undefined })
+    expect(campo('Tag', 'qbittorrent').value).toBe('Nuevo')
   })
 })
 
@@ -1123,9 +1680,10 @@ describe('Configuración: no guardar sin haber cargado ni pisar lo editado duran
     expect(() => boton('Guardar')).toThrow()
     expect(updateSettings).not.toHaveBeenCalled()
 
-    // «Reintentar» vuelve a cargar y, ya con los ajustes reales, se puede guardar
+    // «Reintentar» reads them again and, with the real settings, saving works. Notifications read their own
+    // settings when the page has none, so that is one read more.
     await pulsar(boton('Reintentar'))
-    expect(fetchSettings).toHaveBeenCalledTimes(2)
+    expect(fetchSettings).toHaveBeenCalledTimes(3)
     expect(campo('Tag').value).toBe('Subidas')
     await escribir(campo('Tag'), 'Nuevo')
     await pulsar(boton('Guardar'))
@@ -1153,11 +1711,11 @@ describe('Configuración: no guardar sin haber cargado ni pisar lo editado duran
     const REGLA = { from: '/data/media', to: '/mnt/media' }
 
     async function diagnostico() {
-      // La pestaña Configuración carga bien; la tarjeta de rutas, la segunda lectura, falla.
+      // The settings load; the path mappings card's own read, the second one, fails.
       vi.mocked(fetchSettings).mockResolvedValueOnce(structuredClone(AJUSTES))
       vi.mocked(fetchSettings).mockRejectedValueOnce(new Error('sin conexión'))
       await montar()
-      await pulsar(boton('Diagnóstico'))
+      await openArea('diagnostico')
     }
 
     it('si falla la carga no enseña «No hay reglas», bloquea el editor y reintenta', async () => {
@@ -1165,17 +1723,17 @@ describe('Configuración: no guardar sin haber cargado ni pisar lo editado duran
       expect(texto()).toContain('sin conexión')
       expect(texto()).not.toContain('No hay reglas')
       expect(() => boton('+ Añadir regla')).toThrow()
-      expect(() => boton('Guardar cambios')).toThrow()
+      expect(() => boton('Guardar cambios', 'diagnostico')).toThrow()
 
       vi.mocked(fetchSettings).mockResolvedValueOnce({ ...structuredClone(AJUSTES), path_mappings: [REGLA] })
-      await pulsar(boton('Reintentar'))
+      await pulsar(boton('Reintentar', 'diagnostico'))
       expect(porPlaceholder('Ruta de Radarr/Sonarr').value).toBe('/data/media')
       await pulsar(boton('+ Añadir regla'))
       const [, desde] = document.body.querySelectorAll<HTMLInputElement>('input[placeholder^="Ruta de Radarr/Sonarr"]')
       const [, hasta] = document.body.querySelectorAll<HTMLInputElement>('input[placeholder^="Ruta local"]')
       await escribir(desde, '/data/series')
       await escribir(hasta, '/mnt/series')
-      await pulsar(boton('Guardar cambios'))
+      await pulsar(boton('Guardar cambios', 'diagnostico'))
       // la regla que ya existía viaja con la nueva: no se sustituye por una lista incompleta
       expect(updateSettings).toHaveBeenCalledWith({ path_mappings: [REGLA, { from: '/data/series', to: '/mnt/series' }] })
     })
@@ -1184,7 +1742,7 @@ describe('Configuración: no guardar sin haber cargado ni pisar lo editado duran
       vi.mocked(fetchSettings).mockResolvedValueOnce(structuredClone(AJUSTES))
       vi.mocked(fetchSettings).mockRejectedValueOnce(new Error(''))
       await montar()
-      await pulsar(boton('Diagnóstico'))
+      await openArea('diagnostico')
       expect(texto()).toContain('No se pudieron cargar las reglas')
       expect(() => boton('+ Añadir regla')).toThrow()
     })
@@ -1195,10 +1753,10 @@ describe('Configuración: no guardar sin haber cargado ni pisar lo editado duran
       let terminar!: (s: SettingsData) => void
       vi.mocked(updateSettings).mockReturnValueOnce(new Promise<SettingsData>(r => { terminar = r }))
       await montar()
-      await pulsar(boton('Diagnóstico'))
+      await openArea('diagnostico')
       await escribir(porPlaceholder('Ruta de Radarr/Sonarr'), '/data/otra')
-      await pulsar(boton('Guardar cambios'))
-      expect(boton('Guardando…').disabled).toBe(true)
+      await pulsar(boton('Guardar cambios', 'diagnostico'))
+      expect(boton('Guardando…', 'diagnostico').disabled).toBe(true)
       expect(porPlaceholder('Ruta de Radarr/Sonarr').disabled).toBe(true)
       expect(porPlaceholder('Ruta local').disabled).toBe(true)
       expect(boton('+ Añadir regla').disabled).toBe(true)
@@ -1209,5 +1767,422 @@ describe('Configuración: no guardar sin haber cargado ni pisar lo editado duran
       expect(porPlaceholder('Ruta de Radarr/Sonarr').disabled).toBe(false)
       expect(porPlaceholder('Ruta de Radarr/Sonarr').value).toBe('/data/otra')
     })
+  })
+})
+
+describe('Configuración: focus, optional states and what an upload needs', () => {
+  const frames = () => act(async () => { for (let i = 0; i < 3; i++) await new Promise(r => requestAnimationFrame(() => r(null))) })
+  // The search box on screen: the overview's, or the side list's inside an area.
+  const buscar = (q: string) => escribir(searchBox(), q)
+  const enter = () => act(async () => {
+    searchBox().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  })
+
+  it('Discord and Telegram without their secret are optional: a neutral pill, never the red of what blocks an upload', async () => {
+    vi.mocked(fetchSettings).mockImplementation(async () => ({
+      ...structuredClone(AJUSTES), notify_discord_webhook_configured: false, notify_discord_webhook_masked: null,
+    }))
+    await montar(false, '/settings/notificaciones')
+    const area = within('notificaciones')
+    const pill = (id: string) => area.querySelector(`#${id} .aj-estado`)!
+    for (const id of ['aj-notif-discord', 'aj-notif-telegram']) {
+      expect(pill(id).textContent).toBe('Sin configurar')
+      expect(pill(id).className).toContain('aj-estado--neutro')
+    }
+    expect(area.querySelector('.aj-estado--falta')).toBeNull()
+  })
+
+  it('on the narrow-screen picker the focus stays on it after a change, so the arrows reach every area', async () => {
+    await montar(false, '/settings/emuwarez')
+    const selector = document.querySelector<HTMLSelectElement>('.aj-lateral__selector select')!
+    selector.focus()
+    for (const id of ['otros-trackers', 'tmdb', 'diagnostico', 'backup']) {
+      await escribir(selector, id)
+      await frames()
+      expect(openAreas()).toEqual([id])
+      expect(document.activeElement).toBe(selector)
+    }
+    // A row or a link still moves the focus to the area it opens.
+    await openArea('tmdb')
+    await frames()
+    expect(document.activeElement).toBe(within('tmdb'))
+  })
+
+  it('a side-list name cut by its ellipsis shows the whole name on hover; one that fits gets no tooltip', async () => {
+    await montar(false, '/settings/tmdb')
+    const enlace = document.querySelector<HTMLAnchorElement>('a.aj-lateral__enlace[href="/settings/proveedores-imagenes"]')!
+    const name = enlace.querySelector<HTMLElement>('.aj-lateral__nombre')!
+    const measure = (scroll: number, client: number) => {
+      Object.defineProperty(name, 'scrollWidth', { configurable: true, value: scroll })
+      Object.defineProperty(name, 'clientWidth', { configurable: true, value: client })
+    }
+    const hover = () => act(async () => {
+      enlace.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: enlace }))
+      enlace.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body }))
+    })
+    measure(180, 120)
+    await hover()
+    expect(enlace.title).toBe('Proveedores de imágenes')
+    measure(120, 120)
+    await hover()
+    expect(enlace.hasAttribute('title')).toBe(false)
+  })
+
+  it('an open area is a region named by its title', async () => {
+    await montar(false, '/settings/tmdb')
+    const region = within('tmdb') as HTMLElement
+    expect(region.getAttribute('role')).toBe('region')
+    expect(region.getAttribute('aria-label')).toBe('TMDb')
+  })
+
+  it('back on the overview, the row of the area you were in takes the focus; not when the focus went elsewhere', async () => {
+    await montar(false, '/settings/qbittorrent')
+    await pulsar(document.querySelector('nav[aria-label="Estás en"] a')!)
+    await frames()
+    expect(document.activeElement).toBe(document.querySelector('.aj-resumen__grupos a[href="/settings/qbittorrent"]'))
+
+    await openArea('widget')
+    await frames()
+    // The main menu's «Configuración» keeps its own focus: the page does not take it.
+    const menu = document.createElement('button')
+    document.body.appendChild(menu)
+    menu.focus()
+    await act(async () => {
+      window.history.pushState({}, '', '/settings')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await frames()
+    expect(openAreas()).toEqual([])
+    expect(document.activeElement).toBe(menu)
+    menu.remove()
+  })
+
+  it('Enter on a group heading focuses the first control under it, and the hit is named without its state', async () => {
+    await montar()
+    await buscar('discord')
+    const main = document.querySelector('.aj-resultado--principal .aj-resultado__texto')
+    expect(main?.textContent).toBe('Discord')
+    await enter()
+    await frames()
+    expect(openAreas()).toEqual(['notificaciones'])
+    const toggle = within('notificaciones').querySelector('#aj-notif-discord')!.closest('.aj-grupo')!.querySelector('input')
+    expect(document.activeElement).toBe(toggle)
+  })
+
+  it('Enter on an area\'s own name opens it with the focus on its first control, never a destructive confirmation', async () => {
+    await montar()
+    // A field found by its help text («…en TMDb») does not win over the area named by the search.
+    await buscar('tmdb')
+    await enter()
+    await frames()
+    expect(openAreas()).toEqual(['tmdb'])
+    expect(document.activeElement).toBe(within('tmdb').querySelector('input[placeholder="API key de TMDb"]'))
+
+    // Cuenta: its current user is read-only (disabled), so the first field to fill in takes it.
+    await act(async () => { window.history.pushState({}, '', '/settings'); window.dispatchEvent(new PopStateEvent('popstate')) })
+    await buscar('cuenta')
+    await enter()
+    await frames()
+    expect(openAreas()).toEqual(['cuenta'])
+    const active = document.activeElement as HTMLInputElement
+    expect(active.tagName).toBe('INPUT')
+    expect(active.disabled).toBe(false)
+    expect(within('cuenta').contains(active)).toBe(true)
+
+    // Backup: the list to restore from, not the box that confirms the restore.
+    await act(async () => { window.history.pushState({}, '', '/settings'); window.dispatchEvent(new PopStateEvent('popstate')) })
+    await buscar('backup')
+    await enter()
+    await frames()
+    expect(openAreas()).toEqual(['backup'])
+    expect(document.activeElement).toBe(document.querySelector('select[aria-label="Backup que restaurar"]'))
+  })
+
+  it('Enter on a part whose first box confirms something destructive focuses its heading, never that box', async () => {
+    await montar()
+    await buscar('fragmentacion')
+    await enter()
+    await frames()
+    expect(openAreas()).toEqual(['diagnostico'])
+    const active = document.activeElement as HTMLElement
+    expect(active.matches('.aj-cab__titulo')).toBe(true)
+    expect(active.textContent).toContain('Base de datos')
+    expect(document.querySelector('input[aria-label="Confirmación de VACUUM"]')).not.toBe(active)
+
+    // Restoring a backup, searched from the side list's box (the overview's is hidden in an area): its first control is
+    // the backup list, not the confirmation.
+    expect(searchBox().closest('.aj-buscador--lateral')).not.toBeNull()
+    await buscar('restaurar backup')
+    await enter()
+    await frames()
+    expect(openAreas()).toEqual(['backup'])
+    expect(document.activeElement).toBe(document.querySelector('select[aria-label="Backup que restaurar"]'))
+  })
+
+  it('«Sesiones abiertas» is found under Cuenta, and Enter focuses its heading, not the button that closes the others', async () => {
+    await montar()
+    await buscar('sesiones abiertas')
+    expect([...document.querySelectorAll('ul[aria-label="En Cuenta"]:not([hidden] *) .aj-resultado__texto')].map(n => n.textContent)).toEqual(['Sesiones abiertas'])
+    await enter()
+    await frames()
+    expect(openAreas()).toEqual(['cuenta'])
+    const active = document.activeElement as HTMLElement
+    expect(active.matches('.aj-cab__titulo')).toBe(true)
+    expect(active.textContent).toContain('Sesiones abiertas')
+  })
+
+  it('a safe button named by the search takes the focus itself; its field\'s label still leads to the field', async () => {
+    await montar()
+    await buscar('ver maximo')
+    await enter()
+    await frames()
+    expect(openAreas()).toEqual(['subida'])
+    expect(document.activeElement).toBe(boton('Ver máximo', 'subida'))
+
+    await buscar('maximo de subidas')
+    await enter()
+    await frames()
+    expect(document.activeElement?.tagName).toBe('SELECT')
+    expect(within('subida').contains(document.activeElement)).toBe(true)
+  })
+
+  it('«Ver máximo» answered after leaving Subida opens no dialog in the hidden area, nor when coming back', async () => {
+    let answer: (e: UploadConcurrencyEstimate) => void = () => {}
+    vi.mocked(getUploadConcurrencyEstimate).mockImplementationOnce(() => new Promise(r => { answer = r }))
+    await montar(false, '/settings/subida')
+    await pulsar(boton('Ver máximo', 'subida'))
+    await openArea('tmdb')
+    await act(async () => {
+      answer({ recommended: 3, ram_limited_to: 3, cpu_limited_to: 4, available_ram_gb: 8, cpu_cores: 4, assumed_ram_gb_per_slot: 2, assumed_cpu_cores_per_slot: 1 })
+    })
+    await esperar()
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    await openArea('subida')
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+
+    // Open, then left by Back: the dialog goes with the area and does not come back with it.
+    vi.mocked(getUploadConcurrencyEstimate).mockResolvedValueOnce({ recommended: 2, ram_limited_to: 2, cpu_limited_to: 4, available_ram_gb: 4, cpu_cores: 4, assumed_ram_gb_per_slot: 2, assumed_cpu_cores_per_slot: 1 })
+    await pulsar(boton('Ver máximo', 'subida'))
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+    await act(async () => { window.history.pushState({}, '', '/settings'); window.dispatchEvent(new PopStateEvent('popstate')) })
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    await openArea('subida')
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+  })
+})
+
+describe('Configuración: nothing unsaved is lost, and the recovery tools stay reachable', () => {
+  const counter = () => document.querySelector('[role="status"].aj-guardado__cuenta')?.textContent
+  const discordBox = () => document.querySelector<HTMLInputElement>('input[aria-label="Subida terminada en Discord"]')!
+  const rowFacts = (id: string) => document.getElementById(`aj-fila-${id}-datos`)?.textContent ?? ''
+  const rowState = (id: string) => document.getElementById(`aj-fila-${id}-estado`)?.textContent ?? ''
+
+  it('Diagnóstico stays mounted once opened: unsaved path mappings survive other areas and the overview', async () => {
+    await montar()
+    await openArea('diagnostico')
+    await pulsar(boton('+ Añadir regla'))
+    await escribir(porPlaceholder('Ruta de Radarr/Sonarr'), '/data/media')
+    await openArea('emuwarez')
+    expect(openAreas()).toEqual(['emuwarez'])
+    expect(hasUnsavedChanges()).toBe(true)
+    // The main menu's «Configuración» takes you to the overview, like the breadcrumb.
+    await act(async () => { returnToSectionStart('settings') })
+    expect(openAreas()).toEqual([])
+    await openArea('diagnostico')
+    expect(porPlaceholder('Ruta de Radarr/Sonarr').value).toBe('/data/media')
+    // Not mounted again: its checks were not asked for twice.
+    expect(getDiagnosticoRuntime).toHaveBeenCalledTimes(1)
+  })
+
+  it('when the settings cannot be read, Diagnóstico, Backup and Cuenta still open; the form areas say why and retry', async () => {
+    vi.mocked(fetchSettings).mockRejectedValue(new Error('sin conexión'))
+    await montar()
+    // The overview says it once, with «Reintentar», and every row is still a link to its area.
+    expect(document.querySelector('.aj-resumen__error')?.textContent).toContain('sin conexión')
+    expect(rowFacts('tmdb')).toContain('No se pudo leer el estado.')
+    expect(rowState('tmdb')).toBe('')
+    expect(document.querySelectorAll('a.aj-fila-area')).toHaveLength(14)
+
+    await openArea('diagnostico')
+    expect(openAreas()).toEqual(['diagnostico'])
+    expect(texto()).toContain('/config/app.db')
+    await openArea('backup')
+    expect(within('backup').querySelector('select')).not.toBeNull()
+    await openArea('cuenta')
+    expect(campo('Usuario actual', 'cuenta')).toBeDefined()
+
+    await openArea('tmdb')
+    expect(within('tmdb').textContent).toContain('No se pudo cargar la configuración: sin conexión')
+    expect(() => porPlaceholder('API key de TMDb')).toThrow()
+    expect(() => boton('Guardar')).toThrow()
+
+    // «Reintentar» brings the form back without leaving the area, and Diagnóstico stays as it was.
+    vi.mocked(fetchSettings).mockImplementation(async () => structuredClone(AJUSTES))
+    await pulsar(boton('Reintentar', 'tmdb'))
+    expect(openAreas()).toEqual(['tmdb'])
+    expect(porPlaceholder('API key de TMDb').value).toBe('')
+    expect(within('diagnostico')).not.toBeNull()
+    expect(getDiagnosticoRuntime).toHaveBeenCalledTimes(1)
+  })
+
+  it('«Guardar» saves the notifications first and the form only once they answered, so its answer is the one kept', async () => {
+    await montar()
+    await escribir(campo('Tag'), 'Nuevo')
+    await pulsar(discordBox())
+    let answerNotifications: (s: SettingsData) => void = () => {}
+    vi.mocked(updateSettings).mockImplementationOnce(() => new Promise(r => { answerNotifications = r }))
+    await pulsar(boton('Guardar'))
+    // Only the notifications are on their way: the form waits for them.
+    expect(updateSettings).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(updateSettings).mock.calls[0][0]).toHaveProperty('notify_discord_events', ['upload_done'])
+    expect(vi.mocked(updateSettings).mock.calls[0][0]).not.toHaveProperty('qbit_tag')
+    // Their answer is a whole snapshot taken before the form's save (here, with the old tag and no eMuwarez key).
+    await act(async () => { answerNotifications({ ...structuredClone(AJUSTES), emu_api_key_configured: false, notify_discord_events: ['upload_done'] }) })
+    await esperar()
+    expect(updateSettings).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(updateSettings).mock.calls[1][0]).toHaveProperty('qbit_tag', 'Nuevo')
+    expect(counter()).toBeUndefined()
+    await act(async () => { returnToSectionStart('settings') })
+    expect(rowState('emuwarez')).toBe('Configurada')
+  })
+
+  it('a notifications-only save takes only their own fields from the answer', async () => {
+    await montar()
+    await pulsar(discordBox())
+    vi.mocked(updateSettings).mockImplementationOnce(async p => ({ ...structuredClone(AJUSTES), ...p, emu_api_key_configured: false } as unknown as SettingsData))
+    await pulsar(boton('Guardar'))
+    expect(updateSettings).toHaveBeenCalledTimes(1)
+    expect(rowState('emuwarez')).toBe('Configurada')
+    expect(rowFacts('notificaciones')).toContain('Discord')
+  })
+
+  it('a wrong field saves nothing, not even the notifications; a failed notifications save stops the form\'s', async () => {
+    await montar()
+    await escribir(campo('URL del WebUI'), 'esto no es una url')
+    await pulsar(discordBox())
+    await pulsar(boton('Guardar'))
+    expect(updateSettings).not.toHaveBeenCalled()
+    expect(counter()).toBe('1 campo y las notificaciones han cambiado')
+
+    await escribir(campo('URL del WebUI'), 'http://qbit:9090')
+    vi.mocked(updateSettings).mockRejectedValueOnce(new Error('caído'))
+    await pulsar(boton('Guardar'))
+    expect(updateSettings).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(updateSettings).mock.calls[0][0]).not.toHaveProperty('qbit_url')
+    expect(counter()).toBe('1 campo y las notificaciones han cambiado')
+  })
+
+  it('when the notifications save and the settings then fail, the message says both', async () => {
+    await montar()
+    await escribir(campo('URL del WebUI'), 'http://qbit:9090')
+    await pulsar(discordBox())
+    vi.mocked(updateSettings)
+      .mockImplementationOnce(async () => structuredClone(AJUSTES))
+      .mockRejectedValueOnce(new Error('caído'))
+    await pulsar(boton('Guardar'))
+    expect(updateSettings).toHaveBeenCalledTimes(2)
+    expect(texto()).toContain('✗ Las notificaciones se han guardado, la configuración no: caído')
+    expect(counter()).toBe('1 campo ha cambiado')
+  })
+
+  it('a save of both settings and notifications says so when it works', async () => {
+    await montar()
+    await escribir(campo('URL del WebUI'), 'http://qbit:9090')
+    await pulsar(discordBox())
+    await pulsar(boton('Guardar'))
+    expect(texto()).toContain('✓ Configuración y notificaciones guardadas')
+  })
+
+  it('Back out of an area with unsaved changes puts back its full address while it asks, so the area stays open', async () => {
+    await montar(false, '/settings/tmdb')
+    await escribir(campo('Tag'), 'Nuevo')
+    expect(sectionPath('settings')).toBe('/settings/tmdb')
+    // What the shell does on a Back that leaves the section with unsaved changes: the address has already moved, and
+    // it puts the section's own back before asking.
+    await act(async () => {
+      window.history.pushState({}, '', '/library')
+      restoreSectionPath('settings')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    expect(window.location.pathname).toBe('/settings/tmdb')
+    expect(openAreas()).toEqual(['tmdb'])
+    await openArea('qbittorrent')
+    expect(sectionPath('settings')).toBe('/settings/qbittorrent')
+  })
+})
+
+describe('Configuración: search, dialogs and the address as you leave an area', () => {
+  const buscar = (q: string) => escribir(searchBox(), q)
+
+  it('a search typed in an area does not follow you to the overview', async () => {
+    await montar()
+    await openArea('tmdb')
+    await buscar('zzz')
+    expect(texto()).toContain('Ningún ajuste coincide con «zzz».')
+    await act(async () => { returnToSectionStart('settings') })
+    await esperar()
+    expect(texto()).not.toContain('Ningún ajuste coincide')
+    expect(document.querySelector('.aj-resumen__grupos')).not.toBeNull()
+  })
+
+  it('a search started while a retried read is pending finds the fields once they arrive', async () => {
+    vi.mocked(fetchSettings).mockRejectedValueOnce(new Error('sin conexión'))
+    await montar()
+    let answer: (s: typeof AJUSTES) => void = () => {}
+    vi.mocked(fetchSettings).mockImplementation(() => new Promise(resolve => { answer = resolve }))
+    await pulsar(boton('Reintentar'))
+    await buscar('región')
+    await act(async () => { answer(structuredClone(AJUSTES)) })
+    await esperar()
+    const found = [...document.querySelectorAll('.aj-resultados .aj-resultado__texto')].map(n => n.textContent)
+    expect(found).toContain('Región')
+  })
+
+  it('a dialog left open in an area that is hidden now does not take Tab or Escape', async () => {
+    vi.mocked(getWidgetKeyStatus).mockResolvedValue({ configurada: true })
+    await montar()
+    await openArea('widget')
+    await esperar()
+    await pulsar(boton('Quitar clave'))
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+    await act(async () => { returnToSectionStart('settings') })
+    await esperar()
+    for (const key of ['Tab', 'Escape']) {
+      const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+      document.dispatchEvent(e)
+      expect(e.defaultPrevented).toBe(false)
+    }
+  })
+
+  it('back in an area, its dialog takes Tab and Escape even when a later one waits in another hidden area', async () => {
+    vi.mocked(getWidgetKeyStatus).mockResolvedValue({ configurada: true })
+    await montar()
+    await openArea('widget')
+    await esperar()
+    await pulsar(boton('Quitar clave'))
+    await act(async () => { returnToSectionStart('settings') })
+    await esperar()
+    await openArea('proveedores-imagenes')
+    await pulsar(document.querySelector<HTMLButtonElement>('.aj-badge-key')!)
+    expect(document.querySelectorAll('[role="dialog"]').length).toBe(2)
+    await act(async () => { returnToSectionStart('settings') })
+    await esperar()
+    await openArea('widget')
+    await esperar()
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+    await act(async () => { document.dispatchEvent(tab) })
+    expect(tab.defaultPrevented).toBe(true)
+    const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    await act(async () => { document.dispatchEvent(e) })
+    expect(e.defaultPrevented).toBe(true)
+    expect(document.querySelectorAll('[role="dialog"]').length).toBe(1)
+  })
+
+  it('the address put back when leaving is cancelled is the one you were at, alias and query included', async () => {
+    await montar(false, '/settings/otros?desde=aviso')
+    expect(openAreas()).toEqual(['subida'])
+    expect(sectionPath('settings')).toBe('/settings/otros?desde=aviso')
+    await openArea('tmdb')
+    expect(sectionPath('settings')).toBe('/settings/tmdb')
   })
 })

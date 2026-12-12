@@ -21,7 +21,7 @@ export function BibliotecaCard({ form }: { form: ConfigForm }) {
           path: <code>/data</code>,
         })}
       />
-      <Campo etiqueta={t('Rutas permitidas')}>
+      <Campo etiqueta={t('Rutas permitidas')} ayuda={t('Solo se sube lo que está dentro de ellas. Vacío, no se sube nada.')}>
         {c => (
           <input
             {...c}

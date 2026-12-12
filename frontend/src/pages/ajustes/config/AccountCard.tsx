@@ -68,7 +68,7 @@ export function AccountCard() {
             {t('No se pudo leer el usuario actual.')}{' '}
             <button type="button" className="btn btn-secondary btn-sm" onClick={cargarUsuario}>{t('Reintentar')}</button>
           </>
-        ) : undefined}
+        ) : t('Con el que inicias sesión ahora.')}
       >
         {c => <input {...c} className="form-input" value={username || (errorUsuario ? '' : '…')} disabled />}
       </Campo>

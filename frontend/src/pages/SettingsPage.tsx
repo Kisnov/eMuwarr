@@ -1,43 +1,64 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { guardedLeave } from '../utils/unsavedGuard'
 import { getMaintenanceStatus, type MaintenanceStatus } from '../api/maintenance'
 import { useAlEntrar, useAlSalir } from '../context/SeccionVisible'
 import {
   SettingsMessageContext, SettingsMessageSlot,
   type SettingsMsg, type TonoMensaje, type OpcionesMensaje,
 } from './ajustes/mensajes'
-import { CLAVE_IR_A_SECCION, type SaveExpose } from './ajustes/tipos'
-import { ConfigTab } from './ajustes/ConfigTab'
-import { NotificationsTab } from './ajustes/NotificationsTab'
-import { DiagnosticsTab } from './ajustes/DiagnosticsTab'
-import { BackupTab } from './ajustes/BackupTab'
-import { BarraGuardado } from './ajustes/config/BarraGuardado'
+import { CLAVE_IR_A_SECCION } from './ajustes/tipos'
+import { ConfigTab, validArea } from './ajustes/ConfigTab'
+import { registerSectionPath } from '../utils/sectionPaths'
 import { t } from '../i18n'
 
-type Tab = 'config' | 'notifications' | 'diagnostics' | 'backup'
+// The open area lives in the URL (/settings/<area>), so Back returns to the overview and a link can open an area.
+function areaFromPath(): string | null {
+  const [page, area] = window.location.pathname.replace(/^\/+/, '').split('/')
+  return page === 'settings' ? validArea(area) : null
+}
+const pathOf = (area: string | null) => (area ? `/settings/${area}` : '/settings')
+// The address as it is now, query and fragment included: an alias (/settings/otros) stays as typed.
+const fullAddress = () => window.location.pathname + window.location.search + window.location.hash
 
 // ---------- Main page ----------
 export function SettingsPage() {
-  const [tab, setTab] = useState<Tab>('config')
+  const [area, setArea] = useState<string | null>(areaFromPath)
   const [status, setStatus] = useState<MaintenanceStatus | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [saveAction, setSaveAction] = useState<SaveExpose | null>(null)
   // Al salir de la sección se descartan los formularios: ya se ha confirmado, y la página sigue montada,
   // así que sin esto seguirían con cambios y preguntarían al navegar desde cualquier otra sección.
   const [reinicio, setReinicio] = useState(0)
-  useAlSalir(() => setReinicio(n => n + 1))
-  // La sección a la que se pidió ir desde otra pantalla (el asistente de subida), en la pestaña Configuración.
+  useAlSalir(() => { setReinicio(n => n + 1); setArea(null) })
+  // The section asked for from another screen (the upload wizard).
   const [seccionPedida, setSeccionPedida] = useState<string | null>(null)
+  // The address this page is at, as the user reached it: what Back puts back if leaving is cancelled.
+  const address = useRef(window.location.pathname.startsWith('/settings') ? fullAddress() : pathOf(area))
   useAlEntrar(() => {
+    setArea(areaFromPath())
+    if (window.location.pathname.startsWith('/settings')) address.current = fullAddress()
     let id: string | null = null
     try { id = sessionStorage.getItem(CLAVE_IR_A_SECCION); sessionStorage.removeItem(CLAVE_IR_A_SECCION) } catch { /* ignore */ }
-    if (id) { setTab('config'); setSeccionPedida(id) }
+    if (id) setSeccionPedida(id)
   })
+
+  // Back/Forward between areas: the shell only looks at the first segment, this page at the second.
+  useEffect(() => {
+    const onPop = () => {
+      if (!window.location.pathname.startsWith('/settings')) return
+      address.current = fullAddress()
+      setArea(areaFromPath())
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
+  // Where this page is, open area included: Back or Forward out of it with unsaved changes puts this address back
+  // while it asks (AppShell), so the area stays open, at the address it had.
+  useEffect(() => registerSectionPath('settings', () => address.current), [])
 
   const loadStatus = useCallback(async () => {
     try {
       const s = await getMaintenanceStatus()
       setStatus(s)
+      setLoadError(null)
     } catch (e: unknown) {
       setLoadError(e instanceof Error ? e.message : String(e))
     }
@@ -60,6 +81,7 @@ export function SettingsPage() {
       return
     }
     if (opciones?.borrarPermanente) setMsgPermanente(null)
+    if (!text) return
     // El temporizador anterior se cancela: dos avisos seguidos no pueden dejar
     // que el primero apague al segundo.
     if (msgTimer.current) window.clearTimeout(msgTimer.current)
@@ -67,75 +89,25 @@ export function SettingsPage() {
     msgTimer.current = window.setTimeout(() => setMsgPasajero(null), 5000)
   }, [])
   useEffect(() => () => { if (msgTimer.current) window.clearTimeout(msgTimer.current) }, [])
-  const msg = msgPasajero ?? msgPermanente
+  // The permanent one comes from Diagnóstico (the version) and is about that area: it shows only while it is open.
+  const msg = msgPasajero ?? (area === 'diagnostico' ? msgPermanente : null)
 
-  const tabs: { key: Tab; label: string }[] = [
-    { key: 'config', label: t('Configuración') },
-    { key: 'notifications', label: t('Notificaciones') },
-    { key: 'diagnostics', label: t('Diagnóstico') },
-    { key: 'backup', label: 'Backup' },
-  ]
-  const listaPestanas = useRef<HTMLDivElement>(null)
-
-  function elegirPestana(key: Tab) {
-    if (key === tab) return
-    guardedLeave(() => {
-      setTab(key)
-      setMsgPasajero(null)
-      // El permanente lo pone Diagnóstico (versión) y habla de esa pestaña: no se lleva a las demás. Al volver, la
-      // comprobación se repite y lo pone otra vez.
-      setMsgPermanente(null)
-      // En el móvil la fila de pestañas se desplaza: la elegida no puede quedarse cortada en el borde.
-      document.getElementById(`aj-pestana-${key}`)?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' })
-    })
-  }
-
-  // Flechas, Inicio y Fin mueven el foco entre las pestañas; activar una es Intro o Espacio, como cualquier botón
-  // (cambiar con cambios sin guardar abre una pregunta, así que no se activa al pasar).
-  function alTeclearPestana(e: React.KeyboardEvent<HTMLDivElement>) {
-    const botones = [...(listaPestanas.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? [])]
-    const actual = botones.indexOf(document.activeElement as HTMLButtonElement)
-    if (actual < 0) return
-    const destino = e.key === 'ArrowRight' ? (actual + 1) % botones.length
-      : e.key === 'ArrowLeft' ? (actual - 1 + botones.length) % botones.length
-      : e.key === 'Home' ? 0
-      : e.key === 'End' ? botones.length - 1
-      : -1
-    if (destino < 0) return
-    e.preventDefault()
-    botones[destino].focus()
-  }
+  // Hopping between areas loses nothing (every area stays mounted once open), so it asks nothing either.
+  const chooseArea = useCallback((id: string | null) => {
+    setArea(id)
+    setMsgPasajero(null)
+    const path = pathOf(id)
+    if (window.location.pathname !== path) window.history.pushState({}, '', path)
+    address.current = fullAddress()
+  }, [])
 
   return (
-    // Llena el alto de la página y no más: la cabecera y las pestañas se
-    // quedan fijas arriba, y el contenido de la pestaña activa se desplaza
-    // por dentro (el div de más abajo) cuando no cabe entero — las cuatro
-    // pestañas se comportan igual, Configuración incluida.
+    // Fills the page's height and no more: the header stays at the top and the content scrolls inside.
     <div className="aj-marco" data-tour="settings-content">
-      <div className="page-header aj-no-encoge">
+      <div className="page-header aj-no-encoge aj-cabecera">
         <div>
           <h1 className="page-title">{t('Configuración')}</h1>
           <div className="page-subtitle">{t('Ajustes, diagnóstico y backup')}</div>
-        </div>
-      </div>
-
-      <div className="aj-tabs">
-        <div className="aj-tabs__lista" role="tablist" aria-label={t('Secciones de Configuración')} ref={listaPestanas} onKeyDown={alTeclearPestana}>
-          {tabs.map(tb => (
-            <button
-              key={tb.key}
-              id={`aj-pestana-${tb.key}`}
-              type="button"
-              role="tab"
-              aria-selected={tab === tb.key}
-              aria-controls="aj-panel"
-              tabIndex={tab === tb.key ? 0 : -1}
-              className={`aj-tab${tab === tb.key ? ' active' : ''}`}
-              onClick={() => elegirPestana(tb.key)}
-            >
-              {tb.label}
-            </button>
-          ))}
         </div>
         <SettingsMessageSlot
           msg={msg ?? (loadError
@@ -144,26 +116,19 @@ export function SettingsPage() {
         />
       </div>
 
-      {/* overflowY auto y no hidden: todas las pestañas pueden crecer más
-          que la pantalla y necesitan poder desplazarse por dentro. */}
-      <div className="aj-cuerpo" id="aj-panel" role="tabpanel" aria-labelledby={`aj-pestana-${tab}`} tabIndex={-1}>
+      <div className="aj-cuerpo" id="aj-panel" tabIndex={-1}>
         <SettingsMessageContext.Provider key={reinicio} value={showMessage}>
-          {tab === 'config' && <ConfigTab seccionPedida={seccionPedida} onSeccionAtendida={() => setSeccionPedida(null)} />}
-          {tab === 'notifications' && <NotificationsTab onExposeSave={setSaveAction} />}
-          {tab === 'diagnostics' && <DiagnosticsTab status={status} onRefresh={loadStatus} />}
-          {tab === 'backup' && <BackupTab status={status} onRefresh={loadStatus} />}
+          <ConfigTab
+            area={area}
+            onArea={chooseArea}
+            status={status}
+            statusError={loadError}
+            onRefreshStatus={loadStatus}
+            seccionPedida={seccionPedida}
+            onSeccionAtendida={() => setSeccionPedida(null)}
+          />
         </SettingsMessageContext.Provider>
       </div>
-
-      {saveAction && (saveAction.dirty || saveAction.saving) && (
-        <BarraGuardado
-          resumen={t('Cambios sin guardar')}
-          etiqueta={saveAction.label}
-          guardando={saveAction.saving}
-          deshabilitado={saveAction.deshabilitado}
-          onGuardar={saveAction.onSave}
-        />
-      )}
     </div>
   )
 }

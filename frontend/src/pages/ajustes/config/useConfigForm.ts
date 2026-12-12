@@ -72,6 +72,8 @@ export function useConfigForm() {
   const [errorCarga, setErrorCarga] = useState<string | null>(null)
   const [intento, setIntento] = useState(0)
   const [saving, setSaving] = useState(false)
+  // True from a reload after a restore until the restored settings arrive: a save meanwhile would write the old copy.
+  const [reloading, setReloading] = useState(false)
   const setMsg = useSettingsMessageAdapter()
   const { actualizar: actualizarPerfilEmu } = usePerfilEmu()
 
@@ -148,6 +150,8 @@ export function useConfigForm() {
     newKey, newEmuKey, trackerKeys, clearTrackerKeys, qbitPass, qbitQui, quitarQui, quitarQbitPass,
   })
   const cambios = baseline ? contarCambios(baseline, currentSig) : 0
+  // The fields that differ, by their signature key: the overview marks the areas that hold them.
+  const changedFields = baseline ? Object.keys(currentSig).filter(k => currentSig[k] !== baseline[k]) : []
   // Validación en el sitio: un campo con una URL mal escrita lo dice al salir de él o al intentar guardar.
   const [tocados, setTocados] = useState<ReadonlySet<'qbitUrl' | 'qbitQui' | 'qbitPublicUrl'>>(new Set())
   const marcarTocado = (campo: 'qbitUrl' | 'qbitQui' | 'qbitPublicUrl') => setTocados(prev => (prev.has(campo) ? prev : new Set(prev).add(campo)))
@@ -213,7 +217,7 @@ export function useConfigForm() {
         setSettings(null)
         setErrorCarga((e instanceof Error ? e.message : String(e)) || t('error desconocido'))
       })
-      .finally(() => { if (activo) setLoading(false) })
+      .finally(() => { if (activo) { setLoading(false); setReloading(false) } })
     // Una lectura que llega tarde no pisa a la más reciente.
     return () => { activo = false }
   }, [intento])
@@ -239,17 +243,30 @@ export function useConfigForm() {
     setIntento(n => n + 1)
   }
 
-  async function handleSave() {
-    if (!settings) return
+  /** After a restore: read the settings again and refuse to save until they arrive. */
+  function reloadAfterRestore() {
+    setReloading(true)
+    if (errorCarga) reintentar()
+    else descartar()
+  }
+
+  /** Checks the form before a save: false (with the error shown and focused) if a field is wrong. The page's one
+   *  «Guardar» asks this before saving anything else, so a wrong field saves nothing at all. */
+  function validate(): boolean {
     const urlMala = qbitUrl.trim() && !isValidHttpUrl(qbitUrl)
     const publicaMala = qbitPublicUrl.trim() && !isValidPublicUrl(qbitPublicUrl)
     const quiMala = qbitQui.trim() && !isValidHttpUrl(qbitQui)
-    if (urlMala || publicaMala || quiMala) {
-      setTocados(new Set(['qbitUrl', 'qbitPublicUrl', 'qbitQui']))
-      setMsg({ ok: false, text: urlMala ? ERROR_URL_QBIT : publicaMala ? ERROR_URL_PUBLICA : ERROR_URL_QUI })
-      enfocarPrimerError('.aj-config')
-      return
-    }
+    if (!urlMala && !publicaMala && !quiMala) return true
+    setTocados(new Set(['qbitUrl', 'qbitPublicUrl', 'qbitQui']))
+    setMsg({ ok: false, text: urlMala ? ERROR_URL_QBIT : publicaMala ? ERROR_URL_PUBLICA : ERROR_URL_QUI })
+    enfocarPrimerError('.aj-config')
+    return false
+  }
+
+  /** Saves the form. `notificationsSaved`: the page's «Guardar» already saved the notifications just before, so the
+   *  message speaks for both and a failure here doesn't hide that they were saved. */
+  async function handleSave({ notificationsSaved = false }: { notificationsSaved?: boolean } = {}) {
+    if (!settings || reloading || !validate()) return
     setSaving(true)
     setMsg(null)
     try {
@@ -351,15 +368,19 @@ export function useConfigForm() {
       }))
       // A new language needs a reload: module-level texts were built in the old one.
       if (adoptLanguage(updated.ui_language)) window.location.reload()
-      setMsg({ ok: true, text: t('✓ Configuración guardada') })
+      setMsg({ ok: true, text: notificationsSaved ? t('✓ Configuración y notificaciones guardadas') : t('✓ Configuración guardada') })
     } catch (e: unknown) {
-      setMsg({ ok: false, text: `✗ ${e instanceof Error ? e.message : String(e)}` })
+      const error = e instanceof Error ? e.message : String(e)
+      setMsg({
+        ok: false,
+        text: notificationsSaved ? t('✗ Las notificaciones se han guardado, la configuración no: {error}', { error }) : `✗ ${error}`,
+      })
     } finally {
       setSaving(false)
     }
   }
   return {
-    settings, setSettings, loading, errorCarga, reintentar, descartar, saving, handleSave, cambios, errores, marcarTocado,
+    settings, setSettings, loading, errorCarga, reintentar, descartar, reloadAfterRestore, reloading, saving, validate, handleSave, cambios, changedFields, errores, marcarTocado,
     tags, setTags, nuevoTag, setNuevoTag, borrador, gruposPR, setGruposPR, gruposAnon, setGruposAnon,
     providerOrder, setProviderOrder, region, setRegion,
     newKey, setNewKey, newEmuKey, setNewEmuKey, emuUsername, setEmuUsername,
