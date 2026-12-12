@@ -4,6 +4,9 @@
  * con su estado y sus acciones, plegadas tras un chip si todas terminaron bien. Lo de un solo tracker se ve como siempre;
  * la cadena de reintentos va bajo su tracker.
  */
+// The app's tsconfig has no Node types; the tests run in Node under Vitest (as in themeTokens.test.ts).
+// @ts-expect-error -- see above
+import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../api/uploads', () => ({
@@ -52,6 +55,13 @@ async function abrirTrackers() {
   for (const b of document.querySelectorAll('.sub-toggle-trackers[aria-expanded="false"]')) await pulsar(b)
 }
 const subtitulo = () => document.querySelector('.page-subtitle')?.textContent
+// The body of a rule in subidas.css (Vitest empties CSS imports, so it is read from disk; under jsdom import.meta.url
+// is an http URL, so the path is relative to frontend/, where Vitest runs).
+const regla = (selector: string) => {
+  const css = readFileSync('src/styles/subidas.css', 'utf8')
+  const inicio = css.indexOf(`\n${selector} {`)
+  return inicio < 0 ? '' : css.slice(inicio, css.indexOf('}', inicio))
+}
 
 afterEach(async () => {
   await desmontar()
@@ -81,6 +91,30 @@ describe('el mismo elemento en varios trackers', () => {
     expect(otra.querySelector('a[aria-label="Ver en N.O.B.S"]')).not.toBeNull()
     expect(otra.querySelector('a.sub-titulo')?.getAttribute('href')).toBe('/uploads/2')
     expect(subtitulo()).toBe('2 subidas de 1 elemento')
+  })
+
+  it('the row with the poster puts its chips under the title; the other tracker\'s row stays one line', async () => {
+    await pagina([
+      trabajo({ id: 1, ...IMITATION, ...MIL, status: 'failed', created_at: '2026-11-20T09:59:00' }),
+      trabajo({ id: 2, ...IMITATION, ...NOBS, created_at: '2026-11-20T10:00:00' }),
+    ])
+    await abrirTrackers()
+    const [primera, otra] = document.querySelectorAll('tbody tr')
+    expect(primera.querySelector('.sub-titulo-fila')?.classList.contains('sub-titulo-fila-dos')).toBe(true)
+    expect(otra.querySelector('.sub-titulo-fila')?.classList.contains('sub-titulo-fila-dos')).toBe(false)
+    // jsdom lays nothing out, so the rules that make it two lines are checked in the stylesheet: a grid whose poster
+    // spans both rows and whose chips go in the second column (under the title).
+    expect(regla('.sub-titulo-fila-dos')).toMatch(/display:\s*grid/)
+    expect(regla('.sub-titulo-fila-dos > .sub-poster')).toMatch(/grid-row:\s*1 \/ span 2/)
+    expect(regla('.sub-titulo-fila-dos > .sub-chips')).toMatch(/grid-column:\s*2/)
+  })
+
+  it('an upload with no request shows a dash in the Petición column, not a «Sin petición» badge', async () => {
+    await pagina([trabajo({ id: 1, ...SHUTTER, created_at: '2026-11-20T10:00:00' })])
+    const celda = document.querySelector('tbody tr .sub-celda-peticion')!
+    expect(celda.querySelector('.badge')).toBeNull()
+    expect(celda.textContent).toBe('—Sin petición')
+    expect(celda.querySelector('[aria-hidden="true"]')?.textContent).toBe('—')
   })
 
   it('con eMuwarez en el grupo, su chip también sale', async () => {
