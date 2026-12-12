@@ -13,6 +13,7 @@ Safety rules:
 from __future__ import annotations
 
 import json
+import logging
 import os
 import threading
 import urllib.parse
@@ -22,8 +23,13 @@ from typing import Any, Optional
 from .. import i18n
 from ..integrations import http_cliente
 from ..integrations.base import tapar_claves, texto_de_error, url_sin_claves
+from ..integrations.error_messages import (
+    connection_failure_message, http_error_message, is_public, one_line, site_of,
+)
 from .settings import ajuste_de_tracker
 from .trackers import EMU, TRACKERS, obtener
+
+logger = logging.getLogger(__name__)
 
 _TIMEOUT = 10  # seconds — short timeout for connection probes
 _CABECERAS_PRUEBA = {"Accept": "application/json", "User-Agent": "emuwarr/3"}
@@ -148,13 +154,13 @@ def test_tmdb_connection(
     except http_cliente.ErrorHTTP as exc:
         if exc.status in (401, 403):
             return _fail("tmdb", "invalid_key", i18n.t("API key de TMDb inválida o no autorizada"))
-        return _fail("tmdb", "connection_error", i18n.t("Error HTTP {status} al conectar con {nombre}",
-                                                       status=exc.status, nombre="TMDb"))
+        logger.warning("Prueba de TMDb: HTTP %s: %s", exc.status, one_line(tapar_claves(exc.texto(), _key))[:300])
+        return _fail("tmdb", "connection_error", http_error_message(exc.status, "TMDb"))
     except http_cliente.ErrorConexion as exc:
+        logger.warning("Prueba de TMDb: sin respuesta: %s", one_line(tapar_claves(exc.motivo, _key)))
         if exc.tiempo_agotado:
-            return _fail("tmdb", "timeout", i18n.t("Timeout al conectar con {nombre}", nombre="TMDb"))
-        return _fail("tmdb", "connection_error", i18n.t("No se pudo conectar con {nombre}: {motivo}", nombre="TMDb",
-                                                       motivo=tapar_claves(exc.motivo, _key)))
+            return _fail("tmdb", "timeout", connection_failure_message("TMDb", exc, public=True))
+        return _fail("tmdb", "connection_error", connection_failure_message("TMDb", exc, public=True))
     except Exception as exc:
         return _fail("tmdb", "unexpected_error", i18n.t("Error inesperado: {tipo}", tipo=type(exc).__name__))
 
@@ -215,14 +221,13 @@ def test_emuwarez_connection(
             return _fail(servicio, "invalid_key", mensaje)
         if mensaje:
             return _fail(servicio, "rejected", mensaje)
-        return _fail(servicio, "connection_error",
-                     i18n.t("Error HTTP {status} al conectar con {nombre}", status=exc.status, nombre=nombre))
+        logger.warning("Prueba de %s: HTTP %s: %s", nombre, exc.status, one_line(tapar_claves(exc.texto(), _key))[:300])
+        return _fail(servicio, "connection_error", http_error_message(exc.status, nombre))
     except http_cliente.ErrorConexion as exc:
-        if exc.tiempo_agotado:
-            return _fail(servicio, "timeout", i18n.t("Timeout al conectar con {nombre}", nombre=nombre))
-        return _fail(servicio, "connection_error",
-                     i18n.t("No se pudo conectar con {nombre} ({url}): {motivo}", nombre=nombre,
-                            url=url_sin_claves(_base), motivo=tapar_claves(exc.motivo, _key)))
+        logger.warning("Prueba de %s (%s): sin respuesta: %s", nombre, url_sin_claves(_base),
+                       one_line(tapar_claves(exc.motivo, _key)))
+        return _fail(servicio, "timeout" if exc.tiempo_agotado else "connection_error",
+                     connection_failure_message(nombre, exc, public=is_public(site_of(_base))))
     except Exception as exc:
         return _fail(servicio, "unexpected_error", i18n.t("Error inesperado: {tipo}", tipo=type(exc).__name__))
     finally:
@@ -336,8 +341,7 @@ def test_arr_connection(
     except ArrConnectionError as exc:
         if exc.tiempo_agotado:
             return _fail(kind, "timeout", i18n.t("Timeout al conectar con {nombre}", nombre=kind.capitalize()))
-        return _fail(kind, "connection_error", i18n.t("No se pudo conectar con {nombre}: {motivo}",
-                                                      nombre=kind.capitalize(), motivo=texto_de_error(exc, api_key)))
+        return _fail(kind, "connection_error", texto_de_error(exc, api_key))
     except ArrClientError as exc:
         return _fail(kind, "connection_error", texto_de_error(exc, api_key))
     except Exception as exc:

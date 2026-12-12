@@ -49,7 +49,7 @@ def test_hanging_dns_raises_within_the_deadline_not_forever(dns_atascado):
     client: request_json must still come back with a clear error by
     timeout + 5, well before the caller would consider it "frozen"."""
     start = time.monotonic()
-    with pytest.raises(IntegrationError, match="Tiempo de espera agotado") as info:
+    with pytest.raises(IntegrationError, match="tiempo de espera agotado") as info:
         request_json("GET", "https://example.invalid/api?api_key=CLAVETMDB456", timeout=1)
     elapsed = time.monotonic() - start
     assert dns_atascado == ["example.invalid"], "la llamada no llegó a resolver el nombre"
@@ -126,26 +126,31 @@ _URL_CON_CLAVE = "https://emuwarez.invalid/api/requests?api_token=CLAVESECRETA12
     (falla_conexion("[Errno -2] Name or service not known"), None),
     (tiempo_agotado(), None),
 ])
-def test_el_error_no_lleva_la_clave(http_falso, fallo, status):
-    """Estos mensajes acaban en app.log, task_runs y la respuesta HTTP."""
+def test_el_error_no_lleva_la_clave(http_falso, fallo, status, caplog):
+    """El mensaje (task_runs, la respuesta HTTP) es una frase corta sin la URL; el detalle va al log, con la URL
+    pero con la clave tapada."""
     http_falso.responde(fallo)
-    with pytest.raises(IntegrationError) as info:
+    with caplog.at_level(logging.INFO), pytest.raises(IntegrationError) as info:
         request_json("GET", _URL_CON_CLAVE)
     assert info.value.status == status
     assert "CLAVESECRETA123" not in str(info.value)
     assert "CLAVESECRETA123" not in repr(info.value)
-    assert "api_token=***" in str(info.value)
+    assert "emuwarez.invalid" in str(info.value) and "api_token" not in str(info.value)
+    assert "api_token=***" in caplog.text and "CLAVESECRETA123" not in caplog.text
     assert info.value.__cause__ is None
 
 
-def test_los_mensajes_de_error_siguen_igual(http_falso):
+def test_los_mensajes_de_error_son_frases_cortas(http_falso, caplog):
     http_falso.responde(respuesta(404, cuerpo=b"Not Found"))
-    with pytest.raises(IntegrationError, match=r"^HTTP 404 en http://radarr:7878/api/v3/movie/9: Not Found$"):
+    with caplog.at_level(logging.INFO), \
+            pytest.raises(IntegrationError, match=r"^radarr:7878 no encuentra lo pedido \(HTTP 404\)\.$"):
         request_json("GET", "http://radarr:7878/api/v3/movie/9")
+    assert "http://radarr:7878/api/v3/movie/9: HTTP 404: Not Found" in caplog.text
     http_falso.responde(falla_conexion("[Errno 111] Connection refused"))
     with pytest.raises(IntegrationError,
-                       match=r"^No se pudo conectar con http://radarr:7878/api: \[Errno 111\] Connection refused$"):
+                       match=r"^radarr:7878 rechaza la conexión: ¿está encendido y en ese puerto\?$"):
         request_json("GET", "http://radarr:7878/api")
+    assert "[Errno 111] Connection refused" in caplog.text
 
 
 def test_ni_el_log_ni_la_traza_llevan_la_clave(http_falso, caplog):
@@ -166,7 +171,7 @@ def test_ni_el_log_ni_la_traza_llevan_la_clave(http_falso, caplog):
 
 def test_una_respuesta_no_json_no_lleva_la_clave(http_falso):
     http_falso.responde(respuesta(200, cuerpo=b"<html>mantenimiento</html>"))
-    with pytest.raises(IntegrationError, match="Respuesta no JSON") as info:
+    with pytest.raises(IntegrationError, match="respuesta que no se entiende") as info:
         request_json("GET", _URL_CON_CLAVE)
     assert "CLAVESECRETA123" not in str(info.value)
 
@@ -180,14 +185,16 @@ def test_un_error_raro_solo_dice_su_tipo(http_falso):
     assert "CLAVESECRETA123" not in str(info.value)
 
 
-def test_el_cuerpo_del_error_no_repite_la_clave_codificada(http_falso):
+def test_el_cuerpo_del_error_no_repite_la_clave_codificada(http_falso, caplog):
     # La clave viaja con %2B y %2F; el servidor puede repetir la URL pedida tal cual, o la clave ya decodificada.
     url = "https://emuwarez.invalid/api/requests?api_token=ab%2Bcd%2Fef&page=1"
     for eco in (b"Bad request for /api?api_token=ab%2Bcd%2Fef", b"clave recibida: ab+cd/ef"):
         http_falso.responde(respuesta(400, cuerpo=eco))
-        with pytest.raises(IntegrationError) as info:
+        caplog.clear()
+        with caplog.at_level(logging.INFO), pytest.raises(IntegrationError):
             request_json("GET", url)
-        texto = str(info.value)
+        texto = caplog.text
+        assert "Bad request" in texto or "clave recibida" in texto
         assert "ab%2Bcd%2Fef" not in texto and "ab+cd/ef" not in texto and "cd%2Fef" not in texto
 
 
@@ -200,19 +207,20 @@ def test_url_sin_claves_quita_usuario_y_contrasena():
     assert url_sin_claves("http://usu:pass@radarr:7878/api?apikey=K") == "http://radarr:7878/api?apikey=***"
 
 
-def test_el_cuerpo_del_error_no_repite_la_clave(http_falso):
+def test_el_cuerpo_del_error_no_repite_la_clave(http_falso, caplog):
     http_falso.responde(respuesta(400, cuerpo=b"Bad request for /api?api_token=CLAVESECRETA123"))
-    with pytest.raises(IntegrationError) as info:
+    with caplog.at_level(logging.INFO), pytest.raises(IntegrationError) as info:
         request_json("GET", _URL_CON_CLAVE)
     assert "CLAVESECRETA123" not in str(info.value)
-    assert "api_token=***" in str(info.value)
+    assert "Bad request for /api?api_token=***" in caplog.text and "CLAVESECRETA123" not in caplog.text
 
 
-def test_el_motivo_de_conexion_no_repite_la_clave(http_falso):
+def test_el_motivo_de_conexion_no_repite_la_clave(http_falso, caplog):
     http_falso.responde(falla_conexion("proxy rechazó /api/requests?api_token=CLAVESECRETA123"))
-    with pytest.raises(IntegrationError) as info:
+    with caplog.at_level(logging.INFO), pytest.raises(IntegrationError) as info:
         request_json("GET", _URL_CON_CLAVE)
     assert "CLAVESECRETA123" not in str(info.value)
+    assert "proxy rechazó" in caplog.text and "CLAVESECRETA123" not in caplog.text
 
 
 def test_build_url_repite_la_clave_de_un_valor_lista_y_se_salta_los_none():

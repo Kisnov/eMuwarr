@@ -12,12 +12,18 @@ by the CLI layer; new web-layer code should raise ``ArrClientError`` subclasses.
 from __future__ import annotations
 
 import json
+import logging
 import urllib.parse
 from typing import Any, Callable, Optional
 
 from . import http_cliente
 from .base import IntegrationError, tapar_claves, url_sin_claves
+from .error_messages import (
+    bad_response_message, connection_failure_message, http_error_message, one_line, site_of,
+)
 from ..i18n import t
+
+logger = logging.getLogger(__name__)
 
 _DEFAULT_TIMEOUT = 15
 
@@ -91,25 +97,23 @@ def arr_request(
         return json.loads(raw) if raw else {}
     except http_cliente.ErrorHTTP as exc:
         raw = exc.texto()
+        # The UI gets a short sentence; the detail (URL without keys and the body) goes to the log.
+        logger.log(logging.WARNING if exc.status >= 500 else logging.INFO, "%s %s: HTTP %s: %s",
+                   method, url_segura, exc.status, one_line(tapar_claves(raw, api_key))[:300])
         if exc.status in (401, 403):
             raise ArrAuthError(
-                t("Autenticación fallida en {url} (HTTP {status}). Comprueba la API key.",
-                  url=url_segura, status=exc.status)
+                t("{sitio} rechaza la API key (HTTP {status}). Revísala en Configuración.",
+                  sitio=site_of(url_segura), status=exc.status)
             ) from exc
-        raise ArrApiError(
-            t("HTTP {status} desde {url}: {body}", status=exc.status, url=url_segura,
-              body=tapar_claves(raw[:300], api_key)),
-            status_code=exc.status,
-            body=raw,
-        ) from exc
+        raise ArrApiError(http_error_message(exc.status, site_of(url_segura)), status_code=exc.status,
+                          body=raw) from exc
     except http_cliente.ErrorConexion as exc:
-        if exc.tiempo_agotado:
-            raise ArrConnectionError(t("Timeout conectando con {url}", url=url_segura), tiempo_agotado=True) from exc
-        raise ArrConnectionError(
-            t("No se pudo conectar con {url}: {motivo}", url=url_segura, motivo=tapar_claves(exc.motivo, api_key))
-        ) from exc
+        logger.warning("%s %s: sin respuesta: %s", method, url_segura, one_line(tapar_claves(exc.motivo, api_key)))
+        mensaje = connection_failure_message(site_of(url_segura), exc)
+        raise ArrConnectionError(mensaje, tiempo_agotado=exc.tiempo_agotado) from exc
     except json.JSONDecodeError as exc:
-        raise ArrApiError(t("Respuesta no-JSON desde {url}", url=url_segura)) from exc
+        logger.warning("%s %s: respuesta no JSON", method, url_segura)
+        raise ArrApiError(bad_response_message(site_of(url_segura))) from exc
 
 
 def registros_de(data: Any, que: str) -> list[dict]:

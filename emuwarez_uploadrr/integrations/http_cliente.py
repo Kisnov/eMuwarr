@@ -76,10 +76,11 @@ class ErrorHTTP(Exception):
 class ErrorConexion(Exception):
     """No hubo respuesta: DNS, conexión rechazada, TLS, corte a medias o tiempo agotado."""
 
-    def __init__(self, motivo: str, *, tiempo_agotado: bool = False):
+    def __init__(self, motivo: str, *, tiempo_agotado: bool = False, legible: bool = False):
         super().__init__(motivo)
         self.motivo = motivo
         self.tiempo_agotado = tiempo_agotado
+        self.legible = legible  # a reason written by us, already in the UI's language, rather than the network's
 
 
 class PlazoAgotado(Exception):
@@ -202,12 +203,13 @@ def _pedir_solo_seguras(usar: httpx.Client, metodo: str, url: str, cabeceras: di
         if siguiente is None:
             return respuesta
         if not _es_segura(str(siguiente.url)):
-            raise ErrorConexion(t("redirección a una dirección sin https"))
+            raise ErrorConexion(t("redirección a una dirección sin https"), legible=True)
         if not _mismo_servidor(origen, siguiente.url):
-            raise ErrorConexion(t("redirección a otro servidor ({host})", host=_host_sin_claves(siguiente.url.host, url)))
+            raise ErrorConexion(t("redirección a otro servidor ({host})", host=_host_sin_claves(siguiente.url.host, url)),
+                                 legible=True)
         respuesta = usar.send(siguiente, follow_redirects=False)
     if respuesta.next_request is not None:
-        raise ErrorConexion(t("demasiadas redirecciones"))
+        raise ErrorConexion(t("demasiadas redirecciones"), legible=True)
     return respuesta
 
 

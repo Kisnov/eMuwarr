@@ -8,6 +8,10 @@ import urllib.parse
 from typing import Any, Callable, Optional
 
 from . import http_cliente
+from .error_messages import (
+    bad_response_message, connection_error_message, connection_failure_message, http_error_message, one_line,
+    site_of,
+)
 from ..i18n import t
 
 logger = logging.getLogger(__name__)
@@ -213,22 +217,29 @@ def request_json(
 
     def _tapar(texto: str) -> str:
         texto = _tapar_claves(texto, url)
-        return tapar_claves(texto, bearer) if bearer else texto
+        return one_line(tapar_claves(texto, bearer, api_key))
 
+    # The UI gets a short sentence (error_messages); the detail, keys masked, goes to the log.
+    sitio = site_of(safe_url)
     try:
         return http_cliente.con_plazo(_do_request, timeout + 5)
     except http_cliente.PlazoAgotado:
-        raise IntegrationError(t("Tiempo de espera agotado conectando con {url}", url=safe_url)) from None
+        logger.warning("%s %s: plazo de %s s agotado", method, safe_url, timeout + 5)
+        raise IntegrationError(connection_error_message(sitio, timed_out=True)) from None
     except http_cliente.ErrorHTTP as exc:
         # El cuerpo de error puede repetir la URL pedida, clave incluida.
-        raw = _tapar(exc.texto())
-        raise IntegrationError(t("HTTP {status} en {url}: {body}", status=exc.status, url=safe_url, body=raw[:500]),
+        # A 4xx is often expected (a 404 lookup, a 429 the limiter waits out): INFO, not WARNING.
+        logger.log(logging.WARNING if exc.status >= 500 else logging.INFO, "%s %s: HTTP %s: %s",
+                   method, safe_url, exc.status, _tapar(exc.texto())[:500])
+        raise IntegrationError(http_error_message(exc.status, sitio),
                                status=exc.status,
                                retry_after=exc.headers.get("retry-after"), tipo_respuesta=exc.tipo_respuesta) from None
     except http_cliente.ErrorConexion as exc:
-        raise IntegrationError(t("No se pudo conectar con {url}: {motivo}", url=safe_url, motivo=_tapar(exc.motivo))) from None
+        logger.warning("%s %s: sin respuesta: %s", method, safe_url, _tapar(exc.motivo))
+        raise IntegrationError(connection_failure_message(sitio, exc)) from None
     except json.JSONDecodeError:
-        raise IntegrationError(t("Respuesta no JSON desde {url}", url=safe_url)) from None
+        logger.warning("%s %s: respuesta no JSON", method, safe_url)
+        raise IntegrationError(bad_response_message(sitio)) from None
     except Exception as exc:
         # Su mensaje puede llevar la URL con la clave: solo el tipo.
         raise IntegrationError(t("Error con {url}: {tipo}", url=safe_url, tipo=type(exc).__name__)) from None

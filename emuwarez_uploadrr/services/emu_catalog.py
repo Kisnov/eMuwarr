@@ -1113,8 +1113,8 @@ def sync_emu_catalog(conn: sqlite3.Connection, *, force: bool = False, mode: str
             # primer paso del recorrido: espera su turno
             emu.emu_test_connection(api_key, tracker.url, interactiva=False, tracker=tracker.uploadrr)
         except IntegrationError as exc:
-            raise IntegrationError(t("No se pudo conectar con {nombre}: {motivo}", nombre=nombre,
-                                     motivo=emu.mensaje_de_rechazo(exc, nombre) or texto_de_error(exc)),
+            # The message already names the site and says what failed (integrations/error_messages.py).
+            raise IntegrationError(emu.mensaje_de_rechazo(exc, nombre) or texto_de_error(exc),
                                    status=exc.status) from exc
 
         import time

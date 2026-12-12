@@ -3,19 +3,37 @@
 errors: dict[str, str] = {
     # integrations/base.py and arr_base.py (the HTTP clients)
     "URL vacía": "Empty URL",
-    "Tiempo de espera agotado conectando con {url}": "Timed out connecting to {url}",
-    "HTTP {status} en {url}: {body}": "HTTP {status} at {url}: {body}",
-    "No se pudo conectar con {url}: {motivo}": "Could not connect to {url}: {motivo}",
-    "Respuesta no JSON desde {url}": "Non-JSON response from {url}",
     "Error con {url}: {tipo}": "Error with {url}: {tipo}",
     "{que}: error inesperado (el detalle está en los logs)": "{que}: unexpected error (the details are in the logs)",
-    "Autenticación fallida en {url} (HTTP {status}). Comprueba la API key.":
-        "Authentication failed at {url} (HTTP {status}). Check the API key.",
-    "HTTP {status} desde {url}: {body}": "HTTP {status} from {url}: {body}",
-    "Timeout conectando con {url}": "Timeout connecting to {url}",
-    "Respuesta no-JSON desde {url}": "Non-JSON response from {url}",
     "{que} no ha devuelto una lista de registros": "{que} did not return a list of records",
     "{que} ha devuelto {n} de {total} registros": "{que} returned {n} of {total} records",
+    # integrations/error_messages.py: the short sentences the UI shows for an HTTP or network failure
+    "{sitio} no responde (error {status} de Cloudflare). Vuelve a probar más tarde.":
+        "{sitio} is not responding (Cloudflare error {status}). Try again later.",
+    "{sitio} no está disponible ahora mismo (HTTP {status}). Vuelve a probar más tarde.":
+        "{sitio} is not available right now (HTTP {status}). Try again later.",
+    "{sitio} ha tenido un error interno (HTTP {status}). Vuelve a probar más tarde.":
+        "{sitio} had an internal error (HTTP {status}). Try again later.",
+    "{sitio} no acepta la API key (HTTP 401). Revísala en Configuración.":
+        "{sitio} does not accept the API key (HTTP 401). Check it in Settings.",
+    "{sitio} deniega el acceso (HTTP 403).": "{sitio} denies access (HTTP 403).",
+    "{sitio} no encuentra lo pedido (HTTP 404).": "{sitio} cannot find what was asked for (HTTP 404).",
+    "{sitio} ha limitado las peticiones (HTTP 429). Prueba en unos minutos.":
+        "{sitio} is rate-limiting requests (HTTP 429). Try again in a few minutes.",
+    "{sitio} ha rechazado la petición (HTTP {status}).": "{sitio} rejected the request (HTTP {status}).",
+    "{sitio} no responde: tiempo de espera agotado.": "{sitio} is not responding: timed out.",
+    "No se encuentra {sitio}: revisa la dirección.": "{sitio} cannot be found: check the address.",
+    "{sitio} rechaza la conexión: ¿está encendido y en ese puerto?":
+        "{sitio} refuses the connection: is it running and on that port?",
+    "Falla la conexión segura con {sitio} (certificado o TLS).":
+        "The secure connection to {sitio} fails (certificate or TLS).",
+    "No se pudo conectar con {sitio}.": "Could not connect to {sitio}.",
+    "No se pudo conectar con {sitio}: {motivo}.": "Could not connect to {sitio}: {motivo}.",
+    "Si coincide con un partido de fútbol, puede ser el bloqueo de LaLiga en tu operador.":
+        "If it coincides with a football match, it may be your ISP's LaLiga block.",
+    "{sitio} ha devuelto una respuesta que no se entiende.": "{sitio} returned a response that cannot be understood.",
+    "{sitio} rechaza la API key (HTTP {status}). Revísala en Configuración.":
+        "{sitio} rejects the API key (HTTP {status}). Check it in Settings.",
     "redirección a una dirección sin https": "redirect to an address without https",
     "redirección a otro servidor ({host})": "redirect to another server ({host})",
     "demasiadas redirecciones": "too many redirects",
@@ -57,7 +75,6 @@ errors: dict[str, str] = {
         "Wrong qBittorrent username or password, or the port in the URL is not the port its WebUI listens on",
     "qBittorrent rechazó la petición (403). ¿WebUI/host bien?":
         "qBittorrent rejected the request (403). Are the WebUI and host right?",
-    "HTTP {status} desde qBittorrent": "HTTP {status} from qBittorrent",
     "No se pudo conectar con qBittorrent: {motivo}": "Could not connect to qBittorrent: {motivo}",
     "Respuesta inesperada de qBittorrent: {cuerpo}": "Unexpected response from qBittorrent: {cuerpo}",
     "(vacía)": "(empty)",
@@ -79,7 +96,6 @@ errors: dict[str, str] = {
     "La cola de Sonarr": "Sonarr's queue",
     "El historial de Sonarr": "Sonarr's history",
     "API key incorrecta o permisos insuficientes": "Wrong API key or insufficient permissions",
-    "No se pudo conectar: {motivo}": "Could not connect: {motivo}",
     "TMDb API key no configurada": "TMDb API key not configured",
     "TMDb no tiene la ficha {kind}/{id}": "TMDb has no entry for {kind}/{id}",
     # services/integration_tests.py ("Test connection" in Settings)
@@ -92,13 +108,10 @@ errors: dict[str, str] = {
     "{label} responde": "{label} is responding",
     "{label} no responde": "{label} is not responding",
     "API key de TMDb inválida o no autorizada": "The TMDb API key is invalid or not authorised",
-    "Error HTTP {status} al conectar con {nombre}": "HTTP error {status} connecting to {nombre}",
     "Timeout al conectar con {nombre}": "Timeout connecting to {nombre}",
-    "No se pudo conectar con {nombre}: {motivo}": "Could not connect to {nombre}: {motivo}",
     "Error inesperado: {tipo}": "Unexpected error: {tipo}",
     "API key de {nombre} no configurada": "{nombre} API key not configured",
     "Ya hay una prueba de {nombre} en curso.": "A {nombre} test is already running.",
-    "No se pudo conectar con {nombre} ({url}): {motivo}": "Could not connect to {nombre} ({url}): {motivo}",
     "{nombre} ha respondido, pero no la API (¿mantenimiento o una comprobación anti-bot?)":
         "{nombre} responded, but not the API (maintenance or an anti-bot check?)",
     "Lectura correcta; el permiso de subida no se comprueba": "Read succeeded; the upload permission is not checked",

@@ -25,10 +25,10 @@ def test_an_integration_error_in_english(english, http_falso):
     with pytest.raises(IntegrationError, match="Empty URL"):
         normalize_base_url("")
     http_falso.responde(respuesta(500, cuerpo="boom"))
-    with pytest.raises(IntegrationError, match=r"HTTP 500 at http://x/api: boom"):
+    with pytest.raises(IntegrationError, match=r"^x had an internal error \(HTTP 500\)\. Try again later\.$"):
         request_json("GET", "http://x/api")
     http_falso.responde(tiempo_agotado())
-    with pytest.raises(IntegrationError, match=r"Could not connect to http://x/api: timed out"):
+    with pytest.raises(IntegrationError, match=r"^x is not responding: timed out\.$"):
         request_json("GET", "http://x/api")
 
 
@@ -71,7 +71,8 @@ def test_test_connection_results_in_english(english, http_falso):
 
     http_falso.responde(tiempo_agotado())
     tmdb = test_tmdb_connection(api_key="abcd1234")
-    assert (tmdb["status"], tmdb["message"]) == ("timeout", "Timeout connecting to TMDb")
+    assert tmdb["status"] == "timeout"
+    assert tmdb["message"].startswith("TMDb is not responding: timed out.")
 
     http_falso.responde(respuesta(401))
     arr = test_arr_connection(kind="radarr", base_url="http://radarr:7878", api_key="k")
