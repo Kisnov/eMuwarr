@@ -330,6 +330,8 @@ export const library: Record<string, string> = {
   'Castellano en el audio y en los subtítulos': 'Spanish in the audio and the subtitles',
   'Castellano solo en el audio': 'Spanish in the audio only',
   'Castellano solo en los subtítulos': 'Spanish in the subtitles only',
+  'Castellano en el audio': 'Spanish in the audio',
+  'Castellano en los subtítulos': 'Spanish in the subtitles',
   'Sin castellano ni en el audio ni en los subtítulos': 'No Spanish in the audio or the subtitles',
   'ES {estado}': 'ES {estado}',
   'EMU Aportas': 'EMU Adds',

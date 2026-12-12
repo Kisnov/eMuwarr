@@ -7,27 +7,30 @@ import { IconoTipo } from './Iconos'
 import { posterUrl } from '../utils/libraryItem'
 import { formatBytes, formatItemType } from '../utils/format'
 import { getEmuStatusInfo, getRequestStatusInfo } from '../utils/status'
-import { estadoCastellano, CASTELLANO_INFO } from '../utils/castellano'
+import { estadoCastellano, CASTELLANO_INFO, type EstadoCastellano } from '../utils/castellano'
 import { razonNoMarcable, seleccionableEnLote } from '../utils/lote'
 import { t } from '../i18n'
 
 // What a screen reader says for a card: «Título (año)».
 const tituloDeTarjeta = (it: LibraryItemResponse) => (it.year ? `${it.title} (${it.year})` : it.title)
 
-// What each Spanish state means in full, for the tooltip of its short badge.
-const SPANISH_TIP = {
-  ambos: t('Castellano en el audio y en los subtítulos'),
-  audio: t('Castellano solo en el audio'),
-  subs: t('Castellano solo en los subtítulos'),
-  no: t('Sin castellano ni en el audio ni en los subtítulos'),
-} as const
+// What a Spanish state means in full, for the tooltip of its short badge. «solo» only when the other side was read
+// and has none: subtitles MediaInfo couldn't read may still be Spanish.
+function spanishTip(state: Exclude<EstadoCastellano, 'desconocido'>, item: LibraryItemResponse) {
+  switch (state) {
+    case 'ambos': return t('Castellano en el audio y en los subtítulos')
+    case 'audio': return item.has_spanish_subs === 0 ? t('Castellano solo en el audio') : t('Castellano en el audio')
+    case 'subs': return item.has_spanish_audio === 0 ? t('Castellano solo en los subtítulos') : t('Castellano en los subtítulos')
+    case 'no': return t('Sin castellano ni en el audio ni en los subtítulos')
+  }
+}
 
 /** The Spanish badge: the list's «Español» column, prefixed so it reads on its own. Nothing when it is unknown. */
 function SpanishBadge({ item }: { item: LibraryItemResponse }) {
   const state = estadoCastellano(item)
   if (state === 'desconocido') return null
   const { label, cssClass } = CASTELLANO_INFO[state]
-  return <span className={`badge ${cssClass}`} title={SPANISH_TIP[state]}>{t('ES {estado}', { estado: label })}</span>
+  return <span className={`badge ${cssClass}`} title={spanishTip(state, item)}>{t('ES {estado}', { estado: label })}</span>
 }
 
 /** The eMuwarez badge: the list's «eMuwarez» column, or «Aportas» when your copy would improve what it has. */
@@ -79,7 +82,9 @@ export const PosterCard = memo(function PosterCard({ item, onSelect, priority, s
   // list's dimmed «de la serie», since the filter still goes by the item's own state.
   const inherited = !request && item.peticion_heredada ? item.peticion_heredada : null
   // The artwork failed to load (host down, gone): the same placeholder as an item without one, not an empty frame.
-  const [imageFailed, setImageFailed] = useState(false)
+  // Kept per URL, so a sync that brings a new one tries it again.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  const imageFailed = !!item.poster_url && failedUrl === item.poster_url
   return (
     <div
       className={['clickable bib-tarjeta', seleccionado && 'lote-marcada', (!item.poster_url || imageFailed) && 'bib-tarjeta-sin-poster']
@@ -96,7 +101,7 @@ export const PosterCard = memo(function PosterCard({ item, onSelect, priority, s
             loading={priority ? 'eager' : 'lazy'}
             fetchPriority={priority ? 'high' : 'auto'}
             className="bib-tarjeta-img"
-            onError={() => setImageFailed(true)}
+            onError={() => setFailedUrl(item.poster_url)}
           />
         ) : (
           <div className="bib-tarjeta-sin-img">
@@ -123,7 +128,7 @@ export const PosterCard = memo(function PosterCard({ item, onSelect, priority, s
         </span>
       </div>
       {/* The real control that opens the detail covers the whole card: the keyboard reaches it and a screen reader
-          says what it is. The checkbox, the state and the info panel (for its tooltips) sit above it. */}
+          says what it is. The checkbox, the state, the request badge and the info panel (for their tooltips) sit above it. */}
       <button type="button" className="bib-tarjeta-abrir" aria-label={t('Abrir la ficha de {title}', { title: tituloDeTarjeta(item) })} />
       {onToggle && seleccionableEnLote(item) && (
         <CasillaLote item={item} seleccionado={seleccionado} bloqueada={loteLleno} motivo={razonNoMarcable(item, variosTrackers)} onAlternar={onToggle} className="lote-casilla-poster" />

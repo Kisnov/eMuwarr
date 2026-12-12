@@ -253,9 +253,11 @@
   color: var(--text-muted);
   opacity: 0.7;
 }
-/* The request, at the bottom left of the artwork: opaque, so it reads over any image. */
+/* The request, at the bottom left of the artwork: opaque, so it reads over any image. Above the open button, so its
+   tooltip shows; a click still bubbles to the card. */
 .badge.bib-tarjeta-peticion {
   position: absolute;
+  z-index: 1;
   left: 6px;
   bottom: 6px;
   max-width: calc(100% - 12px);
@@ -332,8 +334,8 @@
   background: color-mix(in srgb, var(--text-accent) 14%, transparent);
   border: 1px solid color-mix(in srgb, var(--text-accent) 35%, transparent);
 }
-/* The button that opens the detail covers the whole card, out of the layout; the checkbox, the state and the
-   panel sit above it. */
+/* The button that opens the detail covers the whole card, out of the layout; the checkbox, the state, the request
+   badge and the panel sit above it. */
 .bib-tarjeta-abrir {
   touch-action: manipulation;
   position: absolute;
