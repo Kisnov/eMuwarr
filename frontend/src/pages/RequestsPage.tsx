@@ -37,7 +37,7 @@ import { HeaderSort } from '../components/HeaderSort'
 import { formatBytes, timeAgo, formatDate, formatNumero } from '../utils/format'
 import { getDetailIdFromPath, pushDetailPath, closeDetailPath } from '../utils/detailUrl'
 import {
-  agruparPeticiones, requestDisplayTitle, motivoDeLaPreparacion, grupoDePeticion, GRUPOS_PETICION, type GrupoPeticion,
+  agruparPeticiones, requestDisplayTitle, requestTitleParts, motivoDeLaPreparacion, grupoDePeticion, GRUPOS_PETICION, type GrupoPeticion,
   claveDeElemento, claveDeGrupo, elementosDeLista, type ElementoDeLista,
 } from '../utils/peticiones'
 import { FilasVirtuales } from '../components/FilasVirtuales'
@@ -1084,7 +1084,9 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   const haySeleccionables = displayItems.some(peticionSeleccionableEnLote)
   const idsALaVista = modoSeleccion ? new Set(displayItems.map(i => i.id)) : null
   const ocultasPorFiltro = idsALaVista ? [...seleccion.keys()].filter(id => !idsALaVista.has(id)).length : 0
-  const fila = (item: RequestItemResponse) => (
+  const fila = (item: RequestItemResponse) => {
+    const partes = requestTitleParts(item)
+    return (
     <tr
       key={item.id}
       onClick={() => handleRowClick(item.id)}
@@ -1105,17 +1107,23 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
             <span className="pet-casilla-hueco" aria-hidden="true" />
           ))}
           <RequestPoster url={item.poster_url} category={item.category} />
-          <div className="pet-min-0">
+          {/* The name on top; below it, which season or episode they ask for and the tracker, when there is one. */}
+          <div className="pet-min-0 pet-titulo-texto">
             <HoverTitle
               className="lib-title-link"
               href={`/requests/${item.id}`}
               onClick={e => { e.stopPropagation(); handleRowClick(item.id) }}
               tip={t('Abrir ficha')}
             >
-              <DetailTitleText title={requestDisplayTitle(item)} />
+              <DetailTitleText title={partes.name} />
             </HoverTitle>
+            {(partes.scope || (item.tracker && item.tracker !== 'emu')) && (
+              <div className="pet-titulo-extra">
+                {partes.scope && <span className="pet-alcance">{partes.scope}</span>}
+                <ChipTracker tracker={item.tracker} nombre={item.tracker_nombre} />
+              </div>
+            )}
           </div>
-          <ChipTracker tracker={item.tracker} nombre={item.tracker_nombre} />
         </div>
       </td>
       <td className="pet-nowrap pet-tipo pet-meta">
@@ -1134,7 +1142,8 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
       <td className="pet-puntos">{item.points != null ? <><IconoPuntos />{fmtNum(item.points)}</> : <span className="pet-muted">—</span>}</td>
       <CreatedAtCell createdAt={item.created_at} />
     </tr>
-  )
+    )
+  }
 
   const cabeceraDeGrupo = (g: { id: GrupoPeticion; titulo: string; ayuda: string; items: RequestItemResponse[] }) => {
     const plegado = plegados.has(g.id)

@@ -2,6 +2,9 @@
 // Peticiones con servidor simulado: grupos por estado, orden por recompensa y columna Autor. Y «Subir seleccionadas»:
 // marcar las peticiones que se pueden subir y subirlas juntas con el modal de «Subir por lotes» (el de verdad), cada
 // una con su petición, como en «Listo para subir» del Panel.
+// The app's tsconfig has no Node types; the tests run in Node under Vitest (as in themeTokens.test.ts).
+// @ts-expect-error -- see above
+import { readFileSync } from 'node:fs'
 import { act, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
@@ -137,6 +140,55 @@ describe('Peticiones', () => {
     const nCabeceras = document.querySelectorAll('thead th').length
     expect(th.getAttribute('colspan')).toBe(String(nCabeceras))
     expect(document.querySelectorAll('tr.clickable')[0].querySelectorAll('td')).toHaveLength(nCabeceras)
+  })
+})
+
+describe('Peticiones: the title cell', () => {
+  it('the name goes on top; the season or episode asked for and the tracker go on a second line', async () => {
+    vi.mocked(getRequests).mockResolvedValue({ items: [
+      peticion(81, { title: 'Lost', category: 'TV', library_year: 2004, req_scope: 'season', req_season: 2, points: 30 }),
+      peticion(82, { title: 'Lost', category: 'TV', req_scope: 'episode', req_season: 1, req_episode: 12, points: 20, tracker: 'nobs', tracker_nombre: 'N.O.B.S' }),
+      peticion(83, { title: 'Única', points: 10 }),
+    ], total: 3 } as never)
+    await pagina()
+    const filas = [...document.querySelectorAll('tr.clickable')]
+    const celda = (i: number) => ({
+      nombre: filas[i].querySelector('.lib-title-link')!.textContent,
+      extra: filas[i].querySelector('.pet-titulo-extra')?.textContent ?? null,
+    })
+    expect(celda(0)).toEqual({ nombre: 'Lost (2004)', extra: 'Temporada 2' })
+    expect(celda(1)).toEqual({ nombre: 'Lost', extra: 'S01E12N.O.B.S' })
+    // Nothing to add: one line, as before.
+    expect(celda(2)).toEqual({ nombre: 'Única', extra: null })
+  })
+
+  it('a season or episode the requester already wrote at the end of the title moves to the second line', async () => {
+    vi.mocked(getRequests).mockResolvedValue({ items: [
+      peticion(84, { title: 'Lost - Temporada 3', category: 'TV', library_year: 2004, req_scope: 'season', req_season: 3, points: 30 }),
+      peticion(85, { title: 'Lost S02E05', category: 'TV', req_scope: 'episode', req_season: 2, req_episode: 5, points: 20 }),
+      // A title that is only the season keeps it as the name.
+      peticion(86, { title: 'Temporada 1', category: 'TV', req_scope: 'season', req_season: 1, points: 10 }),
+    ], total: 3 } as never)
+    await pagina()
+    const filas = [...document.querySelectorAll('tr.clickable')]
+    const celda = (i: number) => ({
+      nombre: filas[i].querySelector('.lib-title-link')!.textContent,
+      extra: filas[i].querySelector('.pet-titulo-extra')?.textContent ?? null,
+    })
+    expect(celda(0)).toEqual({ nombre: 'Lost (2004)', extra: 'Temporada 3' })
+    expect(celda(1)).toEqual({ nombre: 'Lost', extra: 'S02E05' })
+    expect(celda(2)).toEqual({ nombre: 'Temporada 1', extra: null })
+  })
+
+  it('the second line wraps instead of pushing a long tracker name out of the cell', () => {
+    // Vitest empties CSS imports, so the rule is read from disk (the path is relative to frontend/, where it runs).
+    const css = readFileSync('src/styles/peticiones.css', 'utf8')
+    const regla = (selector: string) => {
+      const inicio = css.indexOf(`\n${selector} {`)
+      return inicio < 0 ? '' : css.slice(inicio, css.indexOf('}', inicio))
+    }
+    expect(regla('.pet-titulo-extra')).toMatch(/flex-wrap:\s*wrap/)
+    expect(regla('.pet-titulo-extra > .sub-tracker-chip')).toMatch(/max-width:\s*100%/)
   })
 })
 
