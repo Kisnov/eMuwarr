@@ -72,6 +72,8 @@ export function useConfigForm() {
   const [errorCarga, setErrorCarga] = useState<string | null>(null)
   const [intento, setIntento] = useState(0)
   const [saving, setSaving] = useState(false)
+  // True from a reload after a restore until the restored settings arrive: a save meanwhile would write the old copy.
+  const [reloading, setReloading] = useState(false)
   const setMsg = useSettingsMessageAdapter()
   const { actualizar: actualizarPerfilEmu } = usePerfilEmu()
 
@@ -215,7 +217,7 @@ export function useConfigForm() {
         setSettings(null)
         setErrorCarga((e instanceof Error ? e.message : String(e)) || t('error desconocido'))
       })
-      .finally(() => { if (activo) setLoading(false) })
+      .finally(() => { if (activo) { setLoading(false); setReloading(false) } })
     // Una lectura que llega tarde no pisa a la más reciente.
     return () => { activo = false }
   }, [intento])
@@ -241,6 +243,13 @@ export function useConfigForm() {
     setIntento(n => n + 1)
   }
 
+  /** After a restore: read the settings again and refuse to save until they arrive. */
+  function reloadAfterRestore() {
+    setReloading(true)
+    if (errorCarga) reintentar()
+    else descartar()
+  }
+
   /** Checks the form before a save: false (with the error shown and focused) if a field is wrong. The page's one
    *  «Guardar» asks this before saving anything else, so a wrong field saves nothing at all. */
   function validate(): boolean {
@@ -255,7 +264,7 @@ export function useConfigForm() {
   }
 
   async function handleSave() {
-    if (!settings || !validate()) return
+    if (!settings || reloading || !validate()) return
     setSaving(true)
     setMsg(null)
     try {
@@ -365,7 +374,7 @@ export function useConfigForm() {
     }
   }
   return {
-    settings, setSettings, loading, errorCarga, reintentar, descartar, saving, validate, handleSave, cambios, changedFields, errores, marcarTocado,
+    settings, setSettings, loading, errorCarga, reintentar, descartar, reloadAfterRestore, reloading, saving, validate, handleSave, cambios, changedFields, errores, marcarTocado,
     tags, setTags, nuevoTag, setNuevoTag, borrador, gruposPR, setGruposPR, gruposAnon, setGruposAnon,
     providerOrder, setProviderOrder, region, setRegion,
     newKey, setNewKey, newEmuKey, setNewEmuKey, emuUsername, setEmuUsername,

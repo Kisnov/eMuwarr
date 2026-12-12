@@ -1533,6 +1533,25 @@ describe('Configuración: backup', () => {
     expect(vi.mocked(updateSettings).mock.lastCall![0]).not.toHaveProperty('notify_discord_enabled')
   })
 
+  it('after a restore nothing saves until the restored settings have been read', async () => {
+    vi.mocked(restoreBackup).mockResolvedValue({ ok: true, message: 'Restaurado' })
+    await backup()
+    let answer: (s: typeof AJUSTES) => void = () => {}
+    vi.mocked(fetchSettings).mockImplementation(() => new Promise(resolve => { answer = resolve }))
+    await restore()
+    await esperar()
+    // The read is still pending: an edit now would be saved over the older copy, so «Guardar» refuses.
+    await escribir(campo('Mi usuario de eMuwarez', 'emuwarez'), 'otro')
+    const saveButton = boton('Guardar')
+    expect(saveButton.disabled).toBe(true)
+    await pulsar(saveButton)
+    expect(updateSettings).not.toHaveBeenCalled()
+
+    await act(async () => { answer({ ...structuredClone(AJUSTES), qbit_tag: 'Restaurada' }) })
+    await esperar()
+    expect(campo('Tag', 'qbittorrent').value).toBe('Restaurada')
+  })
+
   it('a real restore waits until the unsaved changes are saved or discarded; a preview does not', async () => {
     vi.mocked(restoreBackup).mockResolvedValue({ ok: true, message: 'Restaurado' })
     await backup()

@@ -641,6 +641,7 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
   // next (a failure there stops the rest) and the form last, so its answer, which already has the notifications,
   // is the one that stays (and a new language reloads the page only once both are saved).
   async function save() {
+    if (form.reloading) return
     const valid = !configDirty || form.validate()
     if (valid && notifDirty && notif && !(await notif.onSave())) return
     if (valid && configDirty) await form.handleSave()
@@ -656,8 +657,7 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
   }
   // After a real restore every form reads the settings again, so a later save can't write its older copy back.
   function afterRestore() {
-    if (form.errorCarga) form.reintentar()
-    else form.descartar()
+    form.reloadAfterRestore()
     setRestores(n => n + 1)
   }
   // «Descartar» drops every unsaved change the bar counts: the shared form's and the notifications'.
@@ -920,6 +920,7 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
         <BarraGuardado
           resumen={barSummary}
           guardando={form.saving || !!notif?.saving}
+          deshabilitado={form.reloading}
           onGuardar={() => { void save() }}
           onDescartar={configDirty || notifDirty ? discard : undefined}
         />
