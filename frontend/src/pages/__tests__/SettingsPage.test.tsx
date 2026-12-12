@@ -2146,6 +2146,27 @@ describe('Configuración: search, dialogs and the address as you leave an area',
     }
   })
 
+  it('back in an area, its dialog takes Tab and Escape even when a later one waits in another hidden area', async () => {
+    vi.mocked(getWidgetKeyStatus).mockResolvedValue({ configurada: true })
+    await montar()
+    await openArea('widget')
+    await esperar()
+    await pulsar(boton('Quitar clave'))
+    await act(async () => { returnToSectionStart('settings') })
+    await esperar()
+    await openArea('proveedores-imagenes')
+    await pulsar(document.querySelector<HTMLButtonElement>('.aj-badge-key')!)
+    expect(document.querySelectorAll('[role="dialog"]').length).toBe(2)
+    await act(async () => { returnToSectionStart('settings') })
+    await esperar()
+    await openArea('widget')
+    await esperar()
+    const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    await act(async () => { document.dispatchEvent(e) })
+    expect(e.defaultPrevented).toBe(true)
+    expect(document.querySelectorAll('[role="dialog"]').length).toBe(1)
+  })
+
   it('the address put back when leaving is cancelled is the one you were at, alias and query included', async () => {
     await montar(false, '/settings/otros?desde=aviso')
     expect(openAreas()).toEqual(['subida'])

@@ -45,10 +45,11 @@ export function Modal({ titulo, onClose, className, style, tituloStyle, children
     // Un hijo con autoFocus ya tiene el foco: no se lo quitamos.
     if (!el.contains(document.activeElement)) el.focus()
     const teclas = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || abiertos[abiertos.length - 1] !== el) return
-      // Inside a region that is hidden now (an area of Configuración left with its dialog open) it is not on
-      // screen: Tab and Escape belong to the page. Back in that area the dialog is there again, as it was left.
-      if (el.closest('[hidden]')) return
+      // The top dialog on screen takes the keys. One inside a region that is hidden now (an area of Configuración
+      // left with its dialog open) is not on screen, even if it opened later: it skips its turn, and Tab and Escape
+      // go to the one below or to the page. Back in that area the dialog is there again, as it was left.
+      const enPantalla = abiertos.filter(m => !m.closest('[hidden]'))
+      if (e.defaultPrevented || enPantalla[enPantalla.length - 1] !== el) return
       if (e.key === 'Escape') {
         e.preventDefault()
         cerrar.current()
