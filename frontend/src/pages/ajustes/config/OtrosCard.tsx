@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getUploadConcurrencyEstimate, type UploadConcurrencyEstimate } from '../../../api/system'
 import { InfoIcon } from '../../../components/InfoIcon'
 import { Modal } from '../../../components/Modal'
 import { TAMANOS, TAMANO_POR_DEFECTO, tamanoUi, guardarTamano } from '../../../utils/uiScale'
 import { currentTheme, onThemeChange, saveTheme, type Theme } from '../../../utils/theme'
 import { IconoLibros, IconoSubida } from '../../../components/Iconos'
-import { SelectorTema } from './SelectorTema'
+import { ThemePicker } from './ThemePicker'
 import { MODOS_PISTAS, normalizarModo } from '../../../utils/modoPistas'
 import { Campo, Interruptor } from '../Campo'
 import { LANGUAGES, t, type Language } from '../../../i18n'
@@ -16,17 +16,27 @@ import type { ConfigForm } from './useConfigForm'
 // before it goes up), Biblioteca (what the library counts and which copies it leaves out) and Interfaz (language,
 // size and theme). They all write to the one shared form, so their changes still save together.
 
-export function SubidaCard({ form }: { form: ConfigForm }) {
+// `active`: the area is on screen. Leaving it drops the «Ver máximo» dialog and any answer still on its way: a dialog
+// opened inside a hidden area would keep the keyboard's Tab with nothing visible to close.
+export function UploadCard({ form, active = true }: { form: ConfigForm; active?: boolean }) {
   const { modoDePistas, setModoDePistas, sinCopiasReflink, setSinCopiasReflink, addLogo, setAddLogo, capturasPorCapitulo, setCapturasPorCapitulo, plantillaDescripcion, setPlantillaDescripcion, uploadMaxConcurrent, setUploadMaxConcurrent } = form
   const [testingConcurrency, setTestingConcurrency] = useState(false)
   const [concurrencyEstimate, setConcurrencyEstimate] = useState<UploadConcurrencyEstimate | null>(null)
+  const request = useRef(0)
+  const [wasActive, setWasActive] = useState(active)
+  if (wasActive !== active) {
+    setWasActive(active)
+    if (!active) setConcurrencyEstimate(null)
+  }
+  useEffect(() => { if (!active) request.current++ }, [active])
 
   async function handleTestConcurrency() {
+    const mine = ++request.current
     setTestingConcurrency(true)
     setConcurrencyEstimate(null)
     try {
       const r = await getUploadConcurrencyEstimate()
-      setConcurrencyEstimate(r)
+      if (mine === request.current) setConcurrencyEstimate(r)
     } catch {
       // Silently give up — the button itself just goes back to idle, same
       // as any other "Probar…" button here when the request fails.
@@ -84,7 +94,7 @@ export function SubidaCard({ form }: { form: ConfigForm }) {
             </div>
           )}
         </Campo>
-        {concurrencyEstimate && (
+        {concurrencyEstimate && active && (
           <Modal titulo={t('Máximo de subidas en paralelo')} onClose={() => setConcurrencyEstimate(null)} className="aj-modal-860">
             <div className="modal-body">
               <table className="data-table">
@@ -137,7 +147,7 @@ export function SubidaCard({ form }: { form: ConfigForm }) {
   )
 }
 
-export function BibliotecaUsoCard({ form }: { form: ConfigForm }) {
+export function LibraryUseCard({ form }: { form: ConfigForm }) {
   const { sincronizarAlVolver, setSincronizarAlVolver, sourceEngine, setSourceEngine, ignoreSpecials, setIgnoreSpecials, excludeGroups, setExcludeGroups, excludedGroups, setExcludedGroups, recentLimit, setRecentLimit } = form
   return (
     <div className="placeholder-card">
@@ -177,11 +187,10 @@ export function BibliotecaUsoCard({ form }: { form: ConfigForm }) {
   )
 }
 
-export function InterfazCard({ form }: { form: ConfigForm }) {
+export function InterfaceCard({ form }: { form: ConfigForm }) {
   const { uiLanguage, setUiLanguage } = form
-  // Tamaño de interfaz. Arranca de lo que ya está aplicado (utils/uiScale lo
-  // puso al cargar la página desde localStorage), no de un valor por defecto:
-  // si no, el desplegable diría 100% mientras la interfaz está al 130%.
+  // Interface size. It starts from what is already applied (utils/uiScale set it from localStorage when the page
+  // loaded), not from a default: otherwise the drop-down would say 100% while the interface is at 130%.
   const [tamanoInterfaz, setTamanoInterfaz] = useState(tamanoUi)
   const [theme, setTheme] = useState<Theme>(currentTheme)
   // Another tab can change it while this one is open (see utils/theme.ts).
@@ -206,8 +215,8 @@ export function InterfazCard({ form }: { form: ConfigForm }) {
           )}
         </Campo>
       </section>
-      {/* Los únicos ajustes de esta área que NO se guardan con el botón: son de este navegador, no de la instalación, y
-          se aplican y se recuerdan al elegirlos. Ver utils/uiScale.ts y utils/theme.ts. */}
+      {/* The only settings of this area NOT saved with the button: they belong to this browser, not the installation,
+          and apply and are remembered as soon as they are chosen. See utils/uiScale.ts and utils/theme.ts. */}
       <section className="aj-grupo" aria-labelledby="aj-otros-interfaz">
         <h3 className="aj-grupo__titulo" id="aj-otros-interfaz">{t('Solo en este navegador')}</h3>
         <Campo etiqueta={t('Tamaño de interfaz')} ayuda={t('Agranda o encoge la interfaz entera.')} info={<InfoIcon text={t('Agranda o encoge la interfaz entera, para ajustarla a tu pantalla. La misma resolución se ve muy distinta según el tamaño del monitor y a la distancia que lo tengas, así que aquí no se adivina nada: lo eliges tú y se aplica al momento. Se guarda solo en este navegador, así que puedes tener un tamaño en el sobremesa y otro en el portátil, y no entra en el backup de configuración.')} />}>
@@ -220,10 +229,10 @@ export function InterfazCard({ form }: { form: ConfigForm }) {
             </select>
           )}
         </Campo>
-        <SelectorTema
-          tema={theme}
-          onElegir={id => setTheme(saveTheme(id))}
-          nombre={id => THEME_LABELS[id]()}
+        <ThemePicker
+          theme={theme}
+          onChoose={id => setTheme(saveTheme(id))}
+          label={id => THEME_LABELS[id]()}
           info={<InfoIcon text={t('Los colores de la interfaz. HUD azul es el de siempre. Grafito es un gris oscuro neutro, sin el tinte azul ni los brillos. Alto contraste pone texto blanco sobre negro, bordes marcados y un contorno amarillo más grueso en el elemento con el foco del teclado. Los demás cambian el fondo y el color de acento. Se aplica al momento y se guarda solo en este navegador, como el tamaño.')} />}
         />
       </section>

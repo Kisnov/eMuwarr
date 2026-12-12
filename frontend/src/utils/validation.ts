@@ -25,3 +25,9 @@ export function isValidPublicUrl(value: string): boolean {
     return false
   }
 }
+
+/** The URL as it may be shown on screen: without the user and password it can carry (`http://u:p@host`). Only for
+ *  display: what the connection uses stays as typed. */
+export function withoutCredentials(value: string): string {
+  return value.replace(/^([a-z][a-z\d+.-]*:\/\/)[^/?#]*@/i, '$1')
+}

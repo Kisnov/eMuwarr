@@ -149,7 +149,7 @@ export function useConfigForm() {
   })
   const cambios = baseline ? contarCambios(baseline, currentSig) : 0
   // The fields that differ, by their signature key: the overview marks the areas that hold them.
-  const cambiados = baseline ? Object.keys(currentSig).filter(k => currentSig[k] !== baseline[k]) : []
+  const changedFields = baseline ? Object.keys(currentSig).filter(k => currentSig[k] !== baseline[k]) : []
   // Validación en el sitio: un campo con una URL mal escrita lo dice al salir de él o al intentar guardar.
   const [tocados, setTocados] = useState<ReadonlySet<'qbitUrl' | 'qbitQui' | 'qbitPublicUrl'>>(new Set())
   const marcarTocado = (campo: 'qbitUrl' | 'qbitQui' | 'qbitPublicUrl') => setTocados(prev => (prev.has(campo) ? prev : new Set(prev).add(campo)))
@@ -241,17 +241,21 @@ export function useConfigForm() {
     setIntento(n => n + 1)
   }
 
-  async function handleSave() {
-    if (!settings) return
+  /** Checks the form before a save: false (with the error shown and focused) if a field is wrong. The page's one
+   *  «Guardar» asks this before saving anything else, so a wrong field saves nothing at all. */
+  function validate(): boolean {
     const urlMala = qbitUrl.trim() && !isValidHttpUrl(qbitUrl)
     const publicaMala = qbitPublicUrl.trim() && !isValidPublicUrl(qbitPublicUrl)
     const quiMala = qbitQui.trim() && !isValidHttpUrl(qbitQui)
-    if (urlMala || publicaMala || quiMala) {
-      setTocados(new Set(['qbitUrl', 'qbitPublicUrl', 'qbitQui']))
-      setMsg({ ok: false, text: urlMala ? ERROR_URL_QBIT : publicaMala ? ERROR_URL_PUBLICA : ERROR_URL_QUI })
-      enfocarPrimerError('.aj-config')
-      return
-    }
+    if (!urlMala && !publicaMala && !quiMala) return true
+    setTocados(new Set(['qbitUrl', 'qbitPublicUrl', 'qbitQui']))
+    setMsg({ ok: false, text: urlMala ? ERROR_URL_QBIT : publicaMala ? ERROR_URL_PUBLICA : ERROR_URL_QUI })
+    enfocarPrimerError('.aj-config')
+    return false
+  }
+
+  async function handleSave() {
+    if (!settings || !validate()) return
     setSaving(true)
     setMsg(null)
     try {
@@ -361,7 +365,7 @@ export function useConfigForm() {
     }
   }
   return {
-    settings, setSettings, loading, errorCarga, reintentar, descartar, saving, handleSave, cambios, cambiados, errores, marcarTocado,
+    settings, setSettings, loading, errorCarga, reintentar, descartar, saving, validate, handleSave, cambios, changedFields, errores, marcarTocado,
     tags, setTags, nuevoTag, setNuevoTag, borrador, gruposPR, setGruposPR, gruposAnon, setGruposAnon,
     providerOrder, setProviderOrder, region, setRegion,
     newKey, setNewKey, newEmuKey, setNewEmuKey, emuUsername, setEmuUsername,

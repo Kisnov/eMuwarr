@@ -880,7 +880,7 @@
   }
 }
 
-/* On touch screens the ✕ of the providers (here and in the wizard) and the eye of the keys reach the minimum tap size; el campo de la clave deja sitio al ojo más grande. */
+/* On touch screens the ✕ of the providers (here and in the wizard) and the eye of the keys reach the minimum tap size; the key's field leaves room for the bigger eye. */
 @media (pointer: coarse) {
   .hud-app .aj-ghost-muted,
   .provprio-quitar,
@@ -938,7 +938,7 @@
 }
 .aj-tracker__cuerpo[hidden] { display: none; }
 
-/* ===== Configuración: vista general + un área por página =====
+/* ===== Configuración: an overview plus one area per page =====
    The landing is an overview of every area with its live state; an area opens on its own page, with the list of
    areas beside it and its settings in one capped column of rows (label and description left, control right). Only
    tokens: every theme keeps working. */
@@ -1266,7 +1266,8 @@
   padding: 0 0 8px;
 }
 
-.aj-resultado {
+/* Scoped to the list: `.aj-resultado` alone is also a connection test's result line (ResultadoPrueba). */
+.aj-resultados__campos .aj-resultado {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1277,13 +1278,13 @@
   text-decoration: none;
 }
 
-.aj-resultado:hover {
+.aj-resultados__campos .aj-resultado:hover {
   color: var(--text-primary);
   text-decoration: none;
   background: var(--bg-card-hover);
 }
 
-.aj-resultado:focus-visible {
+.aj-resultados__campos .aj-resultado:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }
@@ -1812,10 +1813,17 @@
   display: block;
   height: 58px;
   overflow: hidden;
-  background: var(--muestra-bg-base);
   border: 1px solid var(--border-input);
   border-radius: var(--radius-small);
   transition: border-color 0.12s;
+}
+
+/* Inside the frame (which keeps the page's own colours), the theme it shows: its data-theme-preview gives this canvas
+   and everything on it that theme's tokens (themes.css). */
+.aj-tema__lienzo {
+  position: absolute;
+  inset: 0;
+  background: var(--bg-base);
 }
 
 .aj-tema__panel {
@@ -1825,8 +1833,8 @@
   flex-direction: column;
   gap: 6px;
   padding: 8px;
-  background: var(--muestra-hud-fill);
-  border: 1px solid var(--muestra-hud-line);
+  background: var(--hud-fill);
+  border: 1px solid var(--hud-line);
   border-radius: 5px;
 }
 
@@ -1835,12 +1843,12 @@
   width: 72%;
   height: 4px;
   border-radius: 2px;
-  background: var(--muestra-text-primary);
+  background: var(--text-primary);
 }
 
 .aj-tema__linea--corta {
   width: 46%;
-  background: var(--muestra-text-muted);
+  background: var(--text-muted);
 }
 
 .aj-tema__acento {
@@ -1850,7 +1858,7 @@
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: var(--muestra-hud-cyan);
+  background: var(--hud-cyan);
 }
 
 .aj-tema__nombre {

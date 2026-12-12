@@ -171,3 +171,17 @@ def test_narrow_areas_stack_their_rows_and_phones_get_tall_fields_and_readable_m
     assert re.search(r"\.aj-matriz__apagados \{\s*display: block;", diminuto)
     # A group heading (15 px) stands above its fields' labels (13 px).
     assert re.search(r"\.hud-app \.aj-area \.placeholder-card \.aj-grupo__titulo \{[^}]*font-size: 15px;", css)
+
+
+def test_search_result_links_never_restyle_a_connection_test_result():
+    # `.aj-resultado` is also ResultadoPrueba's line (Campo.tsx): a bare rule for the search links came later with the
+    # same specificity and took the error colour and spacing away from a failed connection test.
+    css = _css("ajustes.css")
+    for regla in re.findall(r"^([^{}\n]*)\{", css, re.MULTILINE):
+        for selector in regla.split(","):
+            if re.search(r"\.aj-resultado(?![\w-])", selector):
+                assert ".aj-resultados__campos" in selector or selector.strip() == ".aj-resultado", selector
+    links = _reglas(css, ".aj-resultados__campos .aj-resultado")
+    assert links and "padding" in links[0]
+    for regla in _reglas(css, ".aj-resultado"):
+        assert "color" not in regla and "padding" not in regla

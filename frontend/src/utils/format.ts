@@ -14,7 +14,7 @@ export function formatNumero(n: number | null | undefined, decimales = 0): strin
 }
 
 /** A percentage as the interface language writes it, with up to one decimal: «1,2 %» in Spanish, «1.2 %» in English. */
-export function formatPorcentaje(n: number | null | undefined): string {
+export function formatPercent(n: number | null | undefined): string {
   if (n === null || n === undefined || Number.isNaN(n)) return SIN_DATO
   return `${n.toLocaleString(locale(), { maximumFractionDigits: 1 })}\u00a0%`
 }

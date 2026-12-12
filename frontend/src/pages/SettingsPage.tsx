@@ -6,28 +6,30 @@ import {
   type SettingsMsg, type TonoMensaje, type OpcionesMensaje,
 } from './ajustes/mensajes'
 import { CLAVE_IR_A_SECCION } from './ajustes/tipos'
-import { ConfigTab, areaValida } from './ajustes/ConfigTab'
+import { ConfigTab, validArea } from './ajustes/ConfigTab'
+import { registerSectionPath } from '../utils/sectionPaths'
 import { t } from '../i18n'
 
 // The open area lives in the URL (/settings/<area>), so Back returns to the overview and a link can open an area.
-function areaDeLaRuta(): string | null {
-  const [pagina, area] = window.location.pathname.replace(/^\/+/, '').split('/')
-  return pagina === 'settings' ? areaValida(area) : null
+function areaFromPath(): string | null {
+  const [page, area] = window.location.pathname.replace(/^\/+/, '').split('/')
+  return page === 'settings' ? validArea(area) : null
 }
+const pathOf = (area: string | null) => (area ? `/settings/${area}` : '/settings')
 
 // ---------- Main page ----------
 export function SettingsPage() {
-  const [area, setArea] = useState<string | null>(areaDeLaRuta)
+  const [area, setArea] = useState<string | null>(areaFromPath)
   const [status, setStatus] = useState<MaintenanceStatus | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   // Al salir de la sección se descartan los formularios: ya se ha confirmado, y la página sigue montada,
   // así que sin esto seguirían con cambios y preguntarían al navegar desde cualquier otra sección.
   const [reinicio, setReinicio] = useState(0)
   useAlSalir(() => { setReinicio(n => n + 1); setArea(null) })
-  // La sección a la que se pidió ir desde otra pantalla (el asistente de subida).
+  // The section asked for from another screen (the upload wizard).
   const [seccionPedida, setSeccionPedida] = useState<string | null>(null)
   useAlEntrar(() => {
-    setArea(areaDeLaRuta())
+    setArea(areaFromPath())
     let id: string | null = null
     try { id = sessionStorage.getItem(CLAVE_IR_A_SECCION); sessionStorage.removeItem(CLAVE_IR_A_SECCION) } catch { /* ignore */ }
     if (id) setSeccionPedida(id)
@@ -35,10 +37,13 @@ export function SettingsPage() {
 
   // Back/Forward between areas: the shell only looks at the first segment, this page at the second.
   useEffect(() => {
-    const onPop = () => { if (window.location.pathname.startsWith('/settings')) setArea(areaDeLaRuta()) }
+    const onPop = () => { if (window.location.pathname.startsWith('/settings')) setArea(areaFromPath()) }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
+  // Where this page is, open area included: Back or Forward out of it with unsaved changes puts this address back
+  // while it asks (AppShell), so the area stays open.
+  useEffect(() => registerSectionPath('settings', () => pathOf(area)), [area])
 
   const loadStatus = useCallback(async () => {
     try {
@@ -74,20 +79,19 @@ export function SettingsPage() {
     msgTimer.current = window.setTimeout(() => setMsgPasajero(null), 5000)
   }, [])
   useEffect(() => () => { if (msgTimer.current) window.clearTimeout(msgTimer.current) }, [])
-  const msg = msgPasajero ?? msgPermanente
+  // The permanent one comes from Diagnóstico (the version) and is about that area: it shows only while it is open.
+  const msg = msgPasajero ?? (area === 'diagnostico' ? msgPermanente : null)
 
-  // Hopping between areas loses nothing (every form stays mounted), so it asks nothing either.
-  const elegirArea = useCallback((id: string | null) => {
+  // Hopping between areas loses nothing (every area stays mounted once open), so it asks nothing either.
+  const chooseArea = useCallback((id: string | null) => {
     setArea(id)
     setMsgPasajero(null)
-    // El permanente lo pone Diagnóstico (versión) y habla de esa área: no se lleva a las demás.
-    setMsgPermanente(null)
-    const ruta = id ? `/settings/${id}` : '/settings'
-    if (window.location.pathname !== ruta) window.history.pushState({}, '', ruta)
+    const path = pathOf(id)
+    if (window.location.pathname !== path) window.history.pushState({}, '', path)
   }, [])
 
   return (
-    // Llena el alto de la página y no más: la cabecera se queda fija arriba y el contenido se desplaza por dentro.
+    // Fills the page's height and no more: the header stays at the top and the content scrolls inside.
     <div className="aj-marco" data-tour="settings-content">
       <div className="page-header aj-no-encoge aj-cabecera">
         <div>
@@ -105,9 +109,9 @@ export function SettingsPage() {
         <SettingsMessageContext.Provider key={reinicio} value={showMessage}>
           <ConfigTab
             area={area}
-            onArea={elegirArea}
+            onArea={chooseArea}
             status={status}
-            errorEstado={loadError}
+            statusError={loadError}
             onRefreshStatus={loadStatus}
             seccionPedida={seccionPedida}
             onSeccionAtendida={() => setSeccionPedida(null)}

@@ -2725,7 +2725,7 @@ describe('cada comprobación fallida lleva a donde se arregla', () => {
     expect(document.activeElement?.getAttribute('aria-label')?.startsWith('Idioma de la')).toBeFalsy()
   })
 
-  it('con las pistas en «Ninguno» lleva a Subida en Configuración y, al volver, vuelve a pedir el plan de pistas', async () => {
+  it('with the tracks on «Ninguno» it leads to Subida in Configuración and, back again, asks for the track plan again', async () => {
     m(subidas.runUploadChecks).mockResolvedValueOnce(conFallos(fallo('idioma_audio', 'Hay pistas de audio sin idioma',
       'La pista 2 no tiene idioma. Con «Renombrar/Ordenar pistas» en «Ninguno» (Configuración) no se puede poner: cámbialo para elegirlo.',
       'tracks_mode_none')) as never)

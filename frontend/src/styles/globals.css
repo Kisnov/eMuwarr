@@ -41,7 +41,9 @@
   font-display: swap;
 }
 
+[data-theme-preview="hud"],
 :root {
+  /* Also the original look's theme-picker tile (data-theme-preview, see themes.css). */
   /* Colors */
   --bg-base:       #0a0d14;
   --bg-surface:    #0f1420;

@@ -79,7 +79,7 @@ export function EmuwarezCard({ form }: { form: ConfigForm }) {
       <Campo
         etiqueta={t('Grupos de subida')}
         ayuda={t('El tag tras el último «-» del nombre; el primero va por defecto.')}
-        ancho
+        wide
         info={<InfoIcon text={t('El tag que va tras el último «-» en el nombre del torrent (tu grupo/usuario). El primero es el que sale por defecto al subir; los demás se eligen en el asistente. Marca «Personal release» o «Anónimo» en un grupo y sus subidas irán así a eMuwarez (y a los otros trackers que no tengan marcas propias); en el Resumen de cada subida se puede cambiar solo para ella.')} />}
       >
         {c => (

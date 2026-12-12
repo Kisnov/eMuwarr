@@ -12,24 +12,24 @@ export interface PropsDeControl {
   'aria-invalid'?: true
 }
 
-// How a field lays out. 'apilado' (the default everywhere else: setup wizard, modals) puts the label above the
-// control; 'fila' (Configuración's area pages) puts the label and its description on the left and the control on the
+// How a field lays out. 'stacked' (the default everywhere else: setup wizard, modals) puts the label above the
+// control; 'row' (Configuración's area pages) puts the label and its description on the left and the control on the
 // right, with a hairline between rows, and stacks again on a narrow screen.
-export type DisposicionCampo = 'apilado' | 'fila'
-export const DisposicionCampoContext = createContext<DisposicionCampo>('apilado')
+export type FieldLayout = 'stacked' | 'row'
+export const FieldLayoutContext = createContext<FieldLayout>('stacked')
 
 // A label's last word and its «?» never part: the button can't wrap onto a line of its own.
-export function conInfo(etiqueta: ReactNode, info: ReactNode): ReactNode {
-  if (!info) return etiqueta
-  if (typeof etiqueta !== 'string') return <>{etiqueta}<span className="aj-pegado">{info}</span></>
-  const corte = etiqueta.lastIndexOf(' ') + 1
-  return <>{etiqueta.slice(0, corte)}<span className="aj-pegado">{etiqueta.slice(corte)}{info}</span></>
+export function withInfo(label: ReactNode, info: ReactNode): ReactNode {
+  if (!info) return label
+  if (typeof label !== 'string') return <>{label}<span className="aj-pegado">{info}</span></>
+  const cut = label.lastIndexOf(' ') + 1
+  return <>{label.slice(0, cut)}<span className="aj-pegado">{label.slice(cut)}{info}</span></>
 }
 
 // Una etiqueta ligada a su control (clic en la etiqueta y lectores de pantalla), con la nota entre paréntesis,
 // la ayuda debajo y el error en rojo. El control se pinta con una función para recibir su id y sus aria-*.
-// `ancho`: in a 'fila' layout, a control that needs the whole width (a list, a long text) goes under its label.
-export function Campo({ id, etiqueta, nota, info, ayuda, error, className, ancho, children }: {
+// `wide`: in a 'row' layout, a control that needs the whole width (a list, a long text) goes under its label.
+export function Campo({ id, etiqueta, nota, info, ayuda, error, className, wide, children }: {
   // Un id fijo, para quien necesita enlazar al control (una prueba, un ancla); si no, se genera.
   id?: string
   etiqueta: ReactNode
@@ -38,30 +38,30 @@ export function Campo({ id, etiqueta, nota, info, ayuda, error, className, ancho
   ayuda?: ReactNode
   error?: string | null
   className?: string
-  ancho?: boolean
+  wide?: boolean
   children: (control: PropsDeControl) => ReactNode
 }) {
-  const disposicion = useContext(DisposicionCampoContext)
+  const layout = useContext(FieldLayoutContext)
   const automatico = useId()
   const base = id ?? automatico
   const idAyuda = ayuda ? `${base}-ayuda` : undefined
   const idError = error ? `${base}-error` : undefined
-  const idNota = nota && disposicion === 'fila' ? `${base}-nota` : undefined
-  const describedby = [idError, idNota, idAyuda].filter(Boolean).join(' ') || undefined
+  const idNote = nota && layout === 'row' ? `${base}-nota` : undefined
+  const describedby = [idError, idNote, idAyuda].filter(Boolean).join(' ') || undefined
   const control = children({ id: base, 'aria-describedby': describedby, 'aria-invalid': error ? true : undefined })
-  const errorNodo = error && <span id={idError} className="form-error aj-campo__error" role="alert">{error}</span>
-  const ayudaNodo = ayuda && <span id={idAyuda} className="form-hint">{ayuda}</span>
-  if (disposicion === 'fila') {
+  const errorNode = error && <span id={idError} className="form-error aj-campo__error" role="alert">{error}</span>
+  const hintNode = ayuda && <span id={idAyuda} className="form-hint">{ayuda}</span>
+  if (layout === 'row') {
     return (
-      <div className={`form-group aj-campo aj-campo--fila${ancho ? ' aj-campo--ancho' : ''}${className ? ` ${className}` : ''}`}>
+      <div className={`form-group aj-campo aj-campo--fila${wide ? ' aj-campo--ancho' : ''}${className ? ` ${className}` : ''}`}>
         <div className="aj-campo__texto">
-          <label className="form-label aj-campo__etiqueta" htmlFor={base}>{conInfo(etiqueta, info)}</label>
-          {nota && <span id={idNota} className="form-hint aj-campo__nota">{nota}</span>}
-          {ayudaNodo}
+          <label className="form-label aj-campo__etiqueta" htmlFor={base}>{withInfo(etiqueta, info)}</label>
+          {nota && <span id={idNote} className="form-hint aj-campo__nota">{nota}</span>}
+          {hintNode}
         </div>
         <div className="aj-campo__control">
           {control}
-          {errorNodo}
+          {errorNode}
         </div>
       </div>
     )
@@ -74,15 +74,15 @@ export function Campo({ id, etiqueta, nota, info, ayuda, error, className, ancho
         {info}
       </label>
       {control}
-      {errorNodo}
-      {ayudaNodo}
+      {errorNode}
+      {hintNode}
     </div>
   )
 }
 
-// Un ajuste de sí o no: la etiqueta (con su «?») a la izquierda y el interruptor a la derecha. Es un checkbox con
-// role="switch", así que el teclado y los lectores de pantalla lo tratan como un interruptor. `ayuda` is the short
-// grey line under the label in a 'fila' layout.
+// A yes/no setting: the label (with its «?») on the left and the switch on the right. It is a checkbox with
+// role="switch", so the keyboard and screen readers treat it as a switch. `ayuda` is the short grey line under the
+// label in a 'row' layout.
 export function Interruptor({ etiqueta, info, ayuda, marcado, onCambio, className }: {
   etiqueta: ReactNode
   info?: ReactNode
@@ -91,9 +91,9 @@ export function Interruptor({ etiqueta, info, ayuda, marcado, onCambio, classNam
   onCambio: (marcado: boolean) => void
   className?: string
 }) {
-  const disposicion = useContext(DisposicionCampoContext)
+  const layout = useContext(FieldLayoutContext)
   const id = useId()
-  const interruptor = (
+  const toggle = (
     <input
       id={id}
       type="checkbox"
@@ -104,21 +104,21 @@ export function Interruptor({ etiqueta, info, ayuda, marcado, onCambio, classNam
       onChange={e => onCambio(e.target.checked)}
     />
   )
-  if (disposicion === 'fila') {
+  if (layout === 'row') {
     return (
       <div className={`form-group aj-campo aj-campo--fila aj-interruptor--fila${className ? ` ${className}` : ''}`}>
         <div className="aj-campo__texto">
-          <label className="form-label aj-campo__etiqueta" htmlFor={id}>{conInfo(etiqueta, info)}</label>
+          <label className="form-label aj-campo__etiqueta" htmlFor={id}>{withInfo(etiqueta, info)}</label>
           {ayuda && <span id={`${id}-ayuda`} className="form-hint">{ayuda}</span>}
         </div>
-        <div className="aj-campo__control">{interruptor}</div>
+        <div className="aj-campo__control">{toggle}</div>
       </div>
     )
   }
   return (
     <div className={`form-group aj-interruptor${className ? ` ${className}` : ''}`}>
-      <label className="form-label aj-interruptor__etiqueta" htmlFor={id}>{conInfo(etiqueta, info)}</label>
-      {interruptor}
+      <label className="form-label aj-interruptor__etiqueta" htmlFor={id}>{withInfo(etiqueta, info)}</label>
+      {toggle}
       {ayuda && <span id={`${id}-ayuda`} className="form-hint">{ayuda}</span>}
     </div>
   )
@@ -129,19 +129,19 @@ export function Interruptor({ etiqueta, info, ayuda, marcado, onCambio, classNam
 // A secret's state in the same words as the overview and the side list: «Configurada» or «Sin clave» for a key (the
 // default), «Configurado» or «Sin configurar» for anything else (a webhook, a bot token). Red only when it is missing
 // and something needs it (`opcional` false: the eMuwarez and TMDb keys block an upload); an optional one is neutral.
-export function EstadoSecreto({ configurado, enmascarado, genero = 'f', opcional = false }: {
+export function EstadoSecreto({ configurado, enmascarado, genero = 'f', optional = false }: {
   configurado: boolean | undefined
   enmascarado?: string | null
   genero?: 'f' | 'm'
-  opcional?: boolean
+  optional?: boolean
 }) {
   const si = genero === 'f' ? t('Configurada') : t('Configurado')
   const no = genero === 'f' ? t('Sin clave') : t('Sin configurar')
-  const tono = configurado ? 'ok' : opcional ? 'neutro' : 'falta'
+  const tone = configurado ? 'ok' : optional ? 'neutro' : 'falta'
   return (
     <span className="aj-estado-secreto">
-      <span className={`aj-estado aj-estado--${tono}`}>
-        {tono !== 'neutro' && <span className="aj-estado__punto" aria-hidden />}
+      <span className={`aj-estado aj-estado--${tone}`}>
+        {tone !== 'neutro' && <span className="aj-estado__punto" aria-hidden />}
         {configurado ? si : no}
       </span>
       {configurado && enmascarado && <code className="aj-code-mascara">{enmascarado}</code>}
@@ -151,12 +151,12 @@ export function EstadoSecreto({ configurado, enmascarado, genero = 'f', opcional
 
 // A state pill: a word and its tone, with a dot unless it is neutral. The overview, the side list and an area's header
 // say the same thing with it.
-export type TonoEstado = 'ok' | 'falta' | 'aviso' | 'neutro'
-export function Pastilla({ tono, texto, id }: { tono: TonoEstado; texto: string; id?: string }) {
+export type StatusTone = 'ok' | 'falta' | 'aviso' | 'neutro'
+export function Pill({ tone, text, id }: { tone: StatusTone; text: string; id?: string }) {
   return (
-    <span id={id} className={`aj-estado aj-estado--${tono}`}>
-      {tono !== 'neutro' && <span className="aj-estado__punto" aria-hidden />}
-      {texto}
+    <span id={id} className={`aj-estado aj-estado--${tone}`}>
+      {tone !== 'neutro' && <span className="aj-estado__punto" aria-hidden />}
+      {text}
     </span>
   )
 }

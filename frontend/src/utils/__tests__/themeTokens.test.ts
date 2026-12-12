@@ -46,6 +46,13 @@ describe('themes.css', () => {
     expect(new Set(declared)).toEqual(new Set(THEMES.filter(id => id !== DEFAULT_THEME)))
   })
 
+  it('every theme, the original included, also paints its theme-picker tile (data-theme-preview)', () => {
+    for (const id of THEMES.filter(t => t !== DEFAULT_THEME)) {
+      expect(themesCss, id).toMatch(new RegExp(`\\[data-theme-preview="${id}"\\],\\s*:root\\[data-theme="${id}"\\] \\{`))
+    }
+    for (const sheet of [globalsCss, hudCss]) expect(sheet).toMatch(/\[data-theme-preview="hud"\],\s*:root \{/)
+  })
+
   it('every theme redefines all the HUD tokens, so none of the original blue leaks into it', () => {
     const hudTokens = Object.keys(block(hudCss, ':root')).filter(k => k.startsWith('--hud-') && k !== '--hud-font'
       && !['--hud-ok', '--hud-warn', '--hud-danger'].includes(k))

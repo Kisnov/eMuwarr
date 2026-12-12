@@ -70,7 +70,9 @@ export function SessionsCard() {
               </div>
             ))}
           </div>
-          <button className="btn btn-secondary btn-sm" type="button" onClick={handleCerrarLasDemas} disabled={cerrando || datos.sessions.length < 2}>
+          {/* It closes them at once, with no question: the search never puts the focus on it. */}
+          <button className="btn btn-secondary btn-sm" type="button" onClick={handleCerrarLasDemas} disabled={cerrando || datos.sessions.length < 2}
+            data-no-autofocus>
             {cerrando ? t('Cerrando…') : t('Cerrar las demás')}
           </button>
         </>

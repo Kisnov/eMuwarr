@@ -8,7 +8,7 @@ import type { CurrentUserResponse } from '../types/api'
 import { guardedLeave, hasUnsavedChanges } from '../utils/unsavedGuard'
 import { UnsavedChangesModal } from './UnsavedChangesModal'
 import { TourOverlay } from './TourOverlay'
-import { volverAlInicioDeSeccion } from '../utils/inicioDeSeccion'
+import { restoreSectionPath, returnToSectionStart } from '../utils/sectionPaths'
 import { useTour } from '../context/TourContext'
 import { pasosDelTour } from '../tour/steps'
 import { CommandPalette } from './CommandPalette'
@@ -253,9 +253,9 @@ export function AppShell({ user, onLogout }: AppShellProps) {
     })
   }, [navigate])
 
-  // The menu's entry of the open section: Configuración goes back to its overview from an area (utils/inicioDeSeccion).
-  const alPulsarMenu = useCallback((page: string) => {
-    if (!volverAlInicioDeSeccion(page)) navigate(page)
+  // The menu's entry of the open section: Configuración goes back to its overview from an area (utils/sectionPaths).
+  const onMenuClick = useCallback((page: string) => {
+    if (!returnToSectionStart(page)) navigate(page)
   }, [navigate])
 
   // Keep the tab in sync with browser back/forward.
@@ -271,7 +271,8 @@ export function AppShell({ user, onLogout }: AppShellProps) {
       }
       // Atrás/Adelante ya ha cambiado la URL: se pone la de antes y se pregunta.
       const ruta = window.location.pathname + window.location.search
-      window.history.pushState({}, '', `/${paginaVigente.current}`)
+      // The section's full address, so Configuración keeps its open area.
+      restoreSectionPath(paginaVigente.current)
       guardedLeave(() => {
         setActivePage(destino)
         window.history.pushState({}, '', ruta)
@@ -334,7 +335,7 @@ export function AppShell({ user, onLogout }: AppShellProps) {
       <ConfirmarOtraSubida />
       {menu.abierto && <div className="sidebar-velo" onClick={menu.cerrar} aria-hidden="true" />}
       <Sidebar
-        active={activePage} onNavigate={alPulsarMenu} movil={menu.movil} abierta={menu.abierto} onCerrar={menu.cerrar}
+        active={activePage} onNavigate={onMenuClick} movil={menu.movil} abierta={menu.abierto} onCerrar={menu.cerrar}
         onTour={() => { menu.cerrar(); startTour(pasosDelTour(menu.movil)) }}
         user={user} onLogout={onLogout}
       />

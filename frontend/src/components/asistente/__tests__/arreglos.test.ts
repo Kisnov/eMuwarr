@@ -8,7 +8,7 @@ const fallo = (id: string, message: string, fix?: UploadCheck['fix']): UploadChe
 
 // The backend writes `message` in the interface language: the «Ir a …» button follows `fix`, not that text.
 describe('arregloDe', () => {
-  it('lleva a Subida en Configuración cuando las pistas están en Ninguno, con el mensaje en inglés', () => {
+  it('leads to Subida in Configuración when the tracks are on Ninguno, with the message in English', () => {
     const c = fallo('idioma_audio', 'Audio track 2 has no language (und).', 'tracks_mode_none')
     expect(arregloDe(c, CONTEXTO)).toMatchObject({ nombre: 'Subida en Configuración', ajustes: 'subida' })
   })

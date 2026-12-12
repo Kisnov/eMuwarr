@@ -4,20 +4,20 @@ import { usePrueba } from '../../../hooks/usePrueba'
 import { ServiceIcon } from '../../../components/ServiceIcon'
 import { useTooltip } from '../../../components/Tooltip'
 import { t, tj } from '../../../i18n'
-import { Campo, Pastilla, ResultadoPrueba, type TonoEstado } from '../Campo'
+import { Campo, Pill, ResultadoPrueba, type StatusTone } from '../Campo'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
 import type { ConfigForm } from './useConfigForm'
 
 /** qBittorrent counts as set up the way the backend counts it (`qbit_configurado`): a WebUI URL or qui's proxy, as the
  *  form would save them. */
-export function qbitConfigurado(form: Pick<ConfigForm, 'qbitUrl' | 'qbitQui' | 'quitarQui' | 'settings'>): boolean {
+export function isQbitConfigured(form: Pick<ConfigForm, 'qbitUrl' | 'qbitQui' | 'quitarQui' | 'settings'>): boolean {
   return !!form.qbitUrl.trim() || !!form.qbitQui.trim() || (!!form.settings?.qbit_qui_configured && !form.quitarQui)
 }
 
 /** Its state, the same on the overview, the side list and its own header: amber while it is missing, because nothing
  *  seeds without it, though the upload itself goes ahead (`upload_checks.py` only warns). */
-export function estadoQbit(configurado: boolean): { tono: TonoEstado; texto: string } {
-  return configurado ? { tono: 'ok', texto: t('Configurado') } : { tono: 'aviso', texto: t('Sin URL') }
+export function qbitStatus(configured: boolean): { tone: StatusTone; text: string } {
+  return configured ? { tone: 'ok', text: t('Configurado') } : { tone: 'aviso', text: t('Sin URL') }
 }
 
 export function QbitCard({ form }: { form: ConfigForm }) {
@@ -42,7 +42,7 @@ export function QbitCard({ form }: { form: ConfigForm }) {
       <CabeceraTarjeta
         icono={<ServiceIcon type="qbittorrent" size={18} />}
         titulo="qBittorrent"
-        lateral={<Pastilla {...estadoQbit(qbitConfigurado(form))} />}
+        lateral={<Pill {...qbitStatus(isQbitConfigured(form))} />}
         descripcion={t('El cliente que siembra lo que subes. Sin él la subida sigue, pero nada de lo que subes se siembra.')}
       />
       <Campo etiqueta={t('URL del WebUI')} ayuda={t('Donde la app llega al WebUI de qBittorrent.')} error={errores.qbitUrl}>

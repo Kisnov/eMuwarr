@@ -5,7 +5,8 @@ export interface SaveExpose {
   saving: boolean
   // Aún no hay nada cargado que guardar (la carga falló).
   deshabilitado?: boolean
-  onSave: () => void
+  // Resolves once saved: true if it was, false if it failed (the page's one «Guardar» stops there).
+  onSave: () => Promise<boolean>
   // Back to what is saved: the page's one «Descartar» calls it with the shared form's.
   onDiscard?: () => void
   label: string

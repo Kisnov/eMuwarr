@@ -20,8 +20,8 @@ describe('ServiceIcon', () => {
   })
 
   it('no id in the page repeats, whatever icons are drawn', async () => {
-    const tipos = ['radarr', 'sonarr', 'carpeta', 'emu', 'uploadrr', 'discord', 'telegram', 'qbittorrent', 'imghost', 'tmdb'] as const
-    await montar(<div>{[...tipos, ...tipos].map((tipo, i) => <ServiceIcon key={i} type={tipo} />)}</div>)
+    const types = ['radarr', 'sonarr', 'carpeta', 'emu', 'uploadrr', 'discord', 'telegram', 'qbittorrent', 'imghost', 'tmdb'] as const
+    await montar(<div>{[...types, ...types].map((type, i) => <ServiceIcon key={i} type={type} />)}</div>)
     const ids = [...document.querySelectorAll('[id]')].map(e => e.id)
     expect(ids.length).toBe(new Set(ids).size)
   })

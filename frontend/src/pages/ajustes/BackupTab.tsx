@@ -18,7 +18,14 @@ const TIPO_COPIA: Record<BackupInfo['tipo'], string> = {
   manual: t('Manual'), automatica: t('Automática'), antes_de_restaurar: t('Antes de restaurar'), subida: t('Subida|copia'),
 }
 
-export function BackupTab({ status, onRefresh }: { status: MaintenanceStatus | null; onRefresh: () => void }) {
+export function BackupTab({ status, onRefresh, onRestored, unsavedChanges = false }: {
+  status: MaintenanceStatus | null
+  onRefresh: () => void
+  // A real restore replaced the settings: the page reads them again, so no form saves its older copy over them.
+  onRestored?: () => void
+  // The page's forms hold unsaved edits: a real restore waits until they are saved or discarded, not to drop them.
+  unsavedChanges?: boolean
+}) {
   const [backups, setBackups] = useState<BackupInfo[]>([])
   const [backupDir, setBackupDir] = useState('')
   const [busy, setBusy] = useState(false)
@@ -80,6 +87,7 @@ export function BackupTab({ status, onRefresh }: { status: MaintenanceStatus | n
     if (!dry && restoreConfirm !== 'RESTAURAR_CONFIG') {
       showMessage(false, t('Escribe RESTAURAR_CONFIG para confirmar')); return
     }
+    if (!dry && unsavedChanges) { showMessage(false, t('Guarda o descarta los cambios sin guardar antes de restaurar')); return }
     setBusy(true)
     try {
       const r = await restoreBackup(restoreName, {
@@ -88,7 +96,7 @@ export function BackupTab({ status, onRefresh }: { status: MaintenanceStatus | n
         confirmation: dry ? undefined : restoreConfirm,
       })
       showMessage(r.ok, r.ok ? `✓ ${r.message}` : `✗ ${r.error}`)
-      if (r.ok && !dry) { loadBackups(); onRefresh() }  // la copia de antes de restaurar
+      if (r.ok && !dry) { loadBackups(); onRefresh(); onRestored?.() }  // la copia de antes de restaurar
     } catch (e: unknown) {
       showMessage(false, `✗ ${e instanceof Error ? e.message : String(e)}`)
     } finally {
@@ -196,7 +204,7 @@ export function BackupTab({ status, onRefresh }: { status: MaintenanceStatus | n
         <input
           type="text"
           aria-label={t('Confirmación de la restauración')}
-          data-sin-autofoco
+          data-no-autofocus
           autoComplete="off"
           placeholder={t('Confirmación: RESTAURAR_CONFIG (solo para restauración real)')}
           value={restoreConfirm}

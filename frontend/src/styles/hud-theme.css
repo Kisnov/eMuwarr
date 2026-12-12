@@ -6,7 +6,9 @@
 
 /* Los tokens del HUD. Van en :root para que sean tokens de verdad (un solo
    sitio donde vive cada color); solo los usan reglas bajo .hud-app. */
+[data-theme-preview="hud"],
 :root {
+  /* Also the original look's theme-picker tile (data-theme-preview, see themes.css). */
   --hud-fill: rgba(3, 17, 39, .82);
   --hud-fill-2: rgba(2, 10, 24, .9);
   --hud-line: rgba(30, 110, 190, .42);

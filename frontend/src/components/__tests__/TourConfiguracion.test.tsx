@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
 /**
- * El paso «Configuración» del tour tiene que encontrar su objetivo esté Configuración en su vista general o en
- * cualquiera de sus áreas (/settings/<área>): el `data-tour` cuelga del marco de la página, no de un área. Esto lo
- * fija, con el contenido sustituido por una maqueta (aquí solo importa el marco).
+ * The tour's «Configuración» step has to find its target whether Configuración shows its overview or any of its
+ * areas (/settings/<area>): the `data-tour` hangs from the page's frame, not from an area. This pins it down, with the
+ * content replaced by a stand-in (only the frame matters here).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../api/maintenance', () => ({ getMaintenanceStatus: vi.fn(() => Promise.resolve({})) }))
 vi.mock('../../pages/ajustes/ConfigTab', () => ({
-  ConfigTab: ({ area }: { area: string | null }) => <div data-area-abierta={area ?? ''}>configuración</div>,
-  areaValida: (id: string | undefined) => id || null,
+  ConfigTab: ({ area }: { area: string | null }) => <div data-open-area={area ?? ''}>configuración</div>,
+  validArea: (id: string | undefined) => id || null,
 }))
 
 import { SettingsPage } from '../../pages/SettingsPage'
@@ -27,10 +27,10 @@ describe('paso «Configuración» del tour', () => {
     expect(paso.selector).toContain('settings-content')
   })
 
-  it.each(['/settings', '/settings/notificaciones', '/settings/diagnostico', '/settings/backup'])('su objetivo existe en %s', async (ruta) => {
-    window.history.replaceState({}, '', ruta)
+  it.each(['/settings', '/settings/notificaciones', '/settings/diagnostico', '/settings/backup'])('its target exists at %s', async (path) => {
+    window.history.replaceState({}, '', path)
     await montar(<SettingsPage />)
-    expect(document.querySelector('[data-area-abierta]')?.getAttribute('data-area-abierta')).toBe(ruta.split('/')[2] ?? '')
+    expect(document.querySelector('[data-open-area]')?.getAttribute('data-open-area')).toBe(path.split('/')[2] ?? '')
     expect(document.querySelector(paso.selector)).not.toBeNull()
   })
 })

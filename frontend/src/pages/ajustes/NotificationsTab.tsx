@@ -16,40 +16,40 @@ import { t, tj } from '../../i18n'
 // One table instead of a checkbox list per channel: a row per event and a column per channel (the bell, Discord,
 // Telegram). Each column still writes that channel's own list, exactly as the three lists did, and a channel that is
 // off greys out its column. Each box sits in a label that fills its cell, so the whole cell takes the click.
-interface CanalMatriz {
+interface MatrixChannel {
   id: string
-  nombre: string
-  icono: React.ReactNode
-  activo: boolean
-  seleccion: string[]
-  onCambio: (code: string, checked: boolean) => void
+  name: string
+  icon: React.ReactNode
+  active: boolean
+  selected: string[]
+  onToggle: (code: string, checked: boolean) => void
 }
 
-export function MatrizEventos({ eventTypes, canales, etiquetadaPor }: {
+export function EventMatrix({ eventTypes, channels, labelledBy }: {
   eventTypes: { code: string; label: string }[]
-  canales: CanalMatriz[]
-  etiquetadaPor: string
+  channels: MatrixChannel[]
+  labelledBy: string
 }) {
   if (eventTypes.length === 0) return null
-  const apagados = canales.filter(c => !c.activo).map(c => c.nombre)
+  const off = channels.filter(c => !c.active).map(c => c.name)
   return (
     <div className="aj-matriz-marco">
       {/* On the narrowest phones the channel columns have no room for their «desactivado» note: one line here says it. */}
-      {apagados.length > 0 && (
+      {off.length > 0 && (
         <p className="aj-matriz__apagados">
-          {apagados.length === 1
-            ? t('{canales}: desactivado', { canales: apagados[0] })
-            : t('{canales}: desactivados', { canales: t('{lista} y {ultimo}', { lista: apagados.slice(0, -1).join(', '), ultimo: apagados[apagados.length - 1] }) })}
+          {off.length === 1
+            ? t('{canales}: desactivado', { canales: off[0] })
+            : t('{canales}: desactivados', { canales: t('{lista} y {ultimo}', { lista: off.slice(0, -1).join(', '), ultimo: off[off.length - 1] }) })}
         </p>
       )}
-      <table className="aj-matriz" aria-labelledby={etiquetadaPor}>
+      <table className="aj-matriz" aria-labelledby={labelledBy}>
         <thead>
           <tr>
             <th scope="col">{t('Evento')}</th>
-            {canales.map(c => (
-              <th key={c.id} scope="col" className={c.activo ? undefined : 'aj-matriz__apagado'}>
-                <span className="aj-matriz__canal"><span className="aj-matriz__icono" aria-hidden>{c.icono}</span>{c.nombre}</span>
-                {!c.activo && <span className="aj-matriz__nota">{t('desactivado')}</span>}
+            {channels.map(c => (
+              <th key={c.id} scope="col" className={c.active ? undefined : 'aj-matriz__apagado'}>
+                <span className="aj-matriz__canal"><span className="aj-matriz__icono" aria-hidden>{c.icon}</span>{c.name}</span>
+                {!c.active && <span className="aj-matriz__nota">{t('desactivado')}</span>}
               </th>
             ))}
           </tr>
@@ -58,15 +58,15 @@ export function MatrizEventos({ eventTypes, canales, etiquetadaPor }: {
           {eventTypes.map(ev => (
             <tr key={ev.code}>
               <th scope="row">{ev.label}</th>
-              {canales.map(c => (
-                <td key={c.id} className={c.activo ? undefined : 'aj-matriz__apagado'}>
+              {channels.map(c => (
+                <td key={c.id} className={c.active ? undefined : 'aj-matriz__apagado'}>
                   <label className="aj-matriz__celda">
                     <input
                       type="checkbox"
-                      checked={c.seleccion.includes(ev.code)}
-                      disabled={!c.activo}
-                      aria-label={t('{event} en {channel}', { event: ev.label, channel: c.nombre })}
-                      onChange={e => c.onCambio(ev.code, e.target.checked)}
+                      checked={c.selected.includes(ev.code)}
+                      disabled={!c.active}
+                      aria-label={t('{event} en {channel}', { event: ev.label, channel: c.name })}
+                      onChange={e => c.onToggle(ev.code, e.target.checked)}
                     />
                   </label>
                 </td>
@@ -94,12 +94,12 @@ function notifSignature(v: {
 }
 
 // ---------- Notifications tab ----------
-export function NotificationsTab({ onExposeSave, onGuardado, ajustes }: {
+export function NotificationsTab({ onExposeSave, onSaved, initialSettings }: {
   onExposeSave: (a: SaveExpose | null) => void
   // Lets the overview show what was just saved.
-  onGuardado?: (s: SettingsData) => void
+  onSaved?: (s: SettingsData) => void
   // The settings the page already read: with them it doesn't ask the server again.
-  ajustes?: SettingsData | null
+  initialSettings?: SettingsData | null
 }) {
   const [settings, setSettings] = useState<SettingsData | null>(null)
   const [loading, setLoading] = useState(true)
@@ -135,10 +135,14 @@ export function NotificationsTab({ onExposeSave, onGuardado, ajustes }: {
     quitarDiscord, quitarTelegram, loteModo,
   })
   const dirty = baseline !== '' && currentSig !== baseline
+  // The form as it is now, read after a save's answer: what was edited while it was on its way stays.
+  const values = { uiEnabled, uiEvents, discordEnabled, discordWebhook, quitarDiscord, telegramEnabled, telegramToken, quitarTelegram, telegramChatId, discordEvents, telegramEvents, loteModo }
+  const latest = useRef(values)
+  useEffect(() => { latest.current = values })
   useUnsavedGuard('notificaciones', dirty)
 
-  const saveRef = useRef<() => void>(() => {})
-  saveRef.current = () => { void handleSave() }
+  const saveRef = useRef<() => Promise<boolean>>(async () => false)
+  saveRef.current = handleSave
   const stableSave = useRef(() => saveRef.current()).current
   const discardRef = useRef<() => void>(() => {})
   const stableDiscard = useRef(() => discardRef.current()).current
@@ -148,7 +152,7 @@ export function NotificationsTab({ onExposeSave, onGuardado, ajustes }: {
   useEffect(() => () => onExposeSave(null), [onExposeSave])
 
   // Puts the form back to what `s` says is saved: on loading, and on «Descartar».
-  const aplicar = useCallback((s: SettingsData) => {
+  const apply = useCallback((s: SettingsData) => {
     setSettings(s)
     setUiEnabled(s.notify_ui_enabled)
     setUiEvents(s.notify_ui_events ?? [])
@@ -172,16 +176,16 @@ export function NotificationsTab({ onExposeSave, onGuardado, ajustes }: {
     }))
   }, [])
 
-  discardRef.current = () => { if (settings) aplicar(settings) }
+  discardRef.current = () => { if (settings) apply(settings) }
 
-  const inicial = useRef(ajustes).current
+  const initial = useRef(initialSettings).current
   useEffect(() => {
-    if (inicial) { aplicar(inicial); setLoading(false); return }
+    if (initial) { apply(initial); setLoading(false); return }
     fetchSettings()
-      .then(aplicar)
+      .then(apply)
       .catch(() => setMsg({ ok: false, text: t('Error cargando configuración') }))
       .finally(() => setLoading(false))
-  }, [setMsg, aplicar, inicial])
+  }, [setMsg, apply, initial])
 
   function toggleEvent(setter: React.Dispatch<React.SetStateAction<string[]>>, code: string, checked: boolean) {
     setter(prev => (checked ? [...new Set([...prev, code])] : prev.filter(c => c !== code)))
@@ -197,9 +201,10 @@ export function NotificationsTab({ onExposeSave, onGuardado, ajustes }: {
     setTelegramEvents(conAvisoDeLote)
   }
 
-  async function handleSave() {
+  async function handleSave(): Promise<boolean> {
     setSaving(true)
     setMsg(null)
+    const sent = values
     try {
       const payload: Parameters<typeof updateSettings>[0] = {
         notify_ui_enabled: uiEnabled,
@@ -216,14 +221,35 @@ export function NotificationsTab({ onExposeSave, onGuardado, ajustes }: {
       if (telegramToken.trim()) payload.notify_telegram_bot_token = telegramToken.trim()
       else if (quitarTelegram) payload.clear = [...(payload.clear ?? []), 'notify_telegram_bot_token']
       const updated = await updateSettings(payload)
-      aplicar(updated)
-      onGuardado?.(updated)
+      apply(updated)
+      keepEditsMadeWhileSaving(sent, latest.current)
+      onSaved?.(updated)
       setMsg({ ok: true, text: t('✓ Notificaciones guardadas') })
+      return true
     } catch (e: unknown) {
       setMsg({ ok: false, text: `✗ ${e instanceof Error ? e.message : String(e)}` })
+      return false
     } finally {
       setSaving(false)
     }
+  }
+
+  // After `apply` took the answer as the saved state: a field changed since it was sent keeps its new value, and so
+  // stays a pending change.
+  function keepEditsMadeWhileSaving(sent: typeof values, now: typeof values) {
+    const changed = (k: keyof typeof values) => JSON.stringify(sent[k]) !== JSON.stringify(now[k])
+    if (changed('uiEnabled')) setUiEnabled(now.uiEnabled)
+    if (changed('uiEvents')) setUiEvents(now.uiEvents)
+    if (changed('discordEnabled')) setDiscordEnabled(now.discordEnabled)
+    if (changed('discordWebhook')) setDiscordWebhook(now.discordWebhook)
+    if (changed('quitarDiscord')) setQuitarDiscord(now.quitarDiscord)
+    if (changed('telegramEnabled')) setTelegramEnabled(now.telegramEnabled)
+    if (changed('telegramToken')) setTelegramToken(now.telegramToken)
+    if (changed('quitarTelegram')) setQuitarTelegram(now.quitarTelegram)
+    if (changed('telegramChatId')) setTelegramChatId(now.telegramChatId)
+    if (changed('discordEvents')) setDiscordEvents(now.discordEvents)
+    if (changed('telegramEvents')) setTelegramEvents(now.telegramEvents)
+    if (changed('loteModo')) setLoteModo(now.loteModo)
   }
 
   async function handleTestDiscord() {
@@ -276,10 +302,10 @@ export function NotificationsTab({ onExposeSave, onGuardado, ajustes }: {
   const estadoWebhook = settings?.notify_discord_webhook_configured
   const estadoToken = settings?.notify_telegram_bot_token_configured
 
-  const canales: CanalMatriz[] = [
-    { id: 'ui', nombre: t('Campana'), icono: <IconoCampana size={14} />, activo: uiEnabled, seleccion: uiEvents, onCambio: (code, checked) => toggleEvent(setUiEvents, code, checked) },
-    { id: 'discord', nombre: 'Discord', icono: <ServiceIcon type="discord" size={14} />, activo: discordEnabled, seleccion: discordEvents, onCambio: (code, checked) => toggleEvent(setDiscordEvents, code, checked) },
-    { id: 'telegram', nombre: 'Telegram', icono: <ServiceIcon type="telegram" size={14} />, activo: telegramEnabled, seleccion: telegramEvents, onCambio: (code, checked) => toggleEvent(setTelegramEvents, code, checked) },
+  const channels: MatrixChannel[] = [
+    { id: 'ui', name: t('Campana'), icon: <IconoCampana size={14} />, active: uiEnabled, selected: uiEvents, onToggle: (code, checked) => toggleEvent(setUiEvents, code, checked) },
+    { id: 'discord', name: 'Discord', icon: <ServiceIcon type="discord" size={14} />, active: discordEnabled, selected: discordEvents, onToggle: (code, checked) => toggleEvent(setDiscordEvents, code, checked) },
+    { id: 'telegram', name: 'Telegram', icon: <ServiceIcon type="telegram" size={14} />, active: telegramEnabled, selected: telegramEvents, onToggle: (code, checked) => toggleEvent(setTelegramEvents, code, checked) },
   ]
 
   return (
@@ -297,14 +323,14 @@ export function NotificationsTab({ onExposeSave, onGuardado, ajustes }: {
 
       <section className="aj-grupo" aria-labelledby="aj-notif-eventos">
         <h3 className="aj-grupo__titulo" id="aj-notif-eventos">{t('Qué avisa cada canal')}</h3>
-        <MatrizEventos etiquetadaPor="aj-notif-eventos" eventTypes={eventTypes} canales={canales} />
+        <EventMatrix labelledBy="aj-notif-eventos" eventTypes={eventTypes} channels={channels} />
       </section>
 
       <section className="aj-grupo" aria-labelledby="aj-notif-discord">
         <h3 className="aj-grupo__titulo aj-grupo__titulo--con-estado" id="aj-notif-discord">
           <span className="aj-grupo__icono" aria-hidden><ServiceIcon type="discord" size={16} /></span>
           Discord
-          <EstadoSecreto configurado={estadoWebhook} genero="m" opcional />
+          <EstadoSecreto configurado={estadoWebhook} genero="m" optional />
         </h3>
         <Interruptor etiqueta={t('Activar notificaciones por Discord')} ayuda={t('Manda los avisos marcados a un canal de Discord.')} marcado={discordEnabled} onCambio={setDiscordEnabled} />
         <Campo
@@ -344,7 +370,7 @@ export function NotificationsTab({ onExposeSave, onGuardado, ajustes }: {
         <h3 className="aj-grupo__titulo aj-grupo__titulo--con-estado" id="aj-notif-telegram">
           <span className="aj-grupo__icono" aria-hidden><ServiceIcon type="telegram" size={16} /></span>
           Telegram
-          <EstadoSecreto configurado={estadoToken} genero="m" opcional />
+          <EstadoSecreto configurado={estadoToken} genero="m" optional />
         </h3>
         <Interruptor etiqueta={t('Activar notificaciones por Telegram')} ayuda={t('Manda los avisos marcados a un chat de Telegram, con tu bot.')} marcado={telegramEnabled} onCambio={setTelegramEnabled} />
         <Campo

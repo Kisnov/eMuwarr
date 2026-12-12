@@ -28,7 +28,7 @@ function ClaveTracker({ id, nombre, configurado, enmascarado, valor, setValor, q
       <Campo
         etiqueta={t('API key de {name}', { name: nombre })}
         nota={configurado ? t('dejar vacío para mantener la actual') : undefined}
-        ayuda={<EstadoSecreto configurado={configurado} enmascarado={enmascarado} opcional />}
+        ayuda={<EstadoSecreto configurado={configurado} enmascarado={enmascarado} optional />}
       >
         {c => (
           <>
@@ -118,7 +118,7 @@ export function OtrosTrackersCard({ form }: { form: ConfigForm }) {
         {others.map(({ id, nombre, configured, masked }) => {
           const isOpen = !!expanded[id]
           return (
-            <li key={id} className={`aj-tracker${isOpen ? ' aj-tracker--open' : ''}`} data-nombre={nombre}>
+            <li key={id} className={`aj-tracker${isOpen ? ' aj-tracker--open' : ''}`} data-name={nombre}>
               <button type="button" className="aj-tracker__cabecera" aria-expanded={isOpen} aria-controls={`aj-tracker-${id}`}
                 onClick={() => setExpanded(a => ({ ...a, [id]: !a[id] }))}>
                 <LogoTracker tracker={id} nombre={nombre} size={18} conNombre />
