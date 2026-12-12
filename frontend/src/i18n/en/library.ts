@@ -205,7 +205,6 @@ export const library: Record<string, string> = {
     'Saves the current filters, search and sort to the view “{name}”',
   // components/SelectorDeVista.tsx
   'Vista de pósters': 'Poster view',
-  'Vista de pósters grandes': 'Large poster view',
   'Vista de lista': 'List view',
   'Cómo ver la biblioteca': 'How to view the library',
   // components/HeaderFilter.tsx
@@ -327,4 +326,18 @@ export const library: Record<string, string> = {
   'Ambos': 'Both',
   'Audio': 'Audio',
   'Subs': 'Subs',
+  // components/PosterCard.tsx
+  'Castellano en el audio y en los subtítulos': 'Spanish in the audio and the subtitles',
+  'Castellano solo en el audio': 'Spanish in the audio only',
+  'Castellano solo en los subtítulos': 'Spanish in the subtitles only',
+  'Castellano en el audio': 'Spanish in the audio',
+  'Castellano en los subtítulos': 'Spanish in the subtitles',
+  'Sin castellano ni en el audio ni en los subtítulos': 'No Spanish in the audio or the subtitles',
+  'ES {estado}': 'ES {estado}',
+  'EMU Aportas': 'EMU Adds',
+  'EMU {estado}': 'EMU {estado}',
+  'No está en eMuwarez': 'Not on eMuwarez',
+  'En eMuwarez solo en parte': 'Only partly on eMuwarez',
+  'Ya está en eMuwarez': 'Already on eMuwarez',
+  'Petición: {estado}': 'Request: {estado}',
 }

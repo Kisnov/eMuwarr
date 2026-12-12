@@ -206,10 +206,11 @@
   border-radius: var(--radius-small);
 }
 
-/* Tarjeta de póster */
-.bib-tarjeta:hover,
-.clickable.poster-grande-tarjeta:hover { border-color: color-mix(in srgb, var(--text-accent) 55%, transparent); }
+/* Poster card: the artwork with its state on top and, below it, a fixed-height panel with the name, what it is, the
+   quality and Spanish/eMuwarez. Every card is as tall as the others: RejillaVirtual measures the first one and uses
+   that height for every row. */
 .bib-tarjeta {
+  position: relative;
   display: flex;
   flex-direction: column;
   border-radius: var(--radius-card);
@@ -217,6 +218,11 @@
   background: var(--bg-surface);
   border: 1px solid var(--border);
   cursor: pointer;
+  transition: border-color 0.14s ease, transform 0.14s ease;
+}
+.bib-tarjeta:hover { border-color: color-mix(in srgb, var(--text-accent) 55%, transparent); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .bib-tarjeta:hover { transform: translateY(-2px); }
 }
 .bib-tarjeta-marco {
   position: relative;
@@ -241,39 +247,102 @@
   width: 100%;
   height: 100%;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 10px;
-  font-size: 36px;
+  font-size: 44px;
   color: var(--text-muted);
+  opacity: 0.7;
 }
-.bib-tarjeta-sin-nombre {
+/* The request, at the bottom left of the artwork: opaque, so it reads over any image. Above the open button, so its
+   tooltip shows; a click still bubbles to the card. */
+.badge.bib-tarjeta-peticion {
+  position: absolute;
+  z-index: 1;
+  left: 6px;
+  bottom: 6px;
+  max-width: calc(100% - 12px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--bg-surface) 88%, transparent);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--overlay-dark) 30%, transparent);
+}
+/* Covered by the series' or season's request, not its own: muted, like the list's «de la serie». */
+.badge.bib-tarjeta-peticion-heredada { color: var(--text-secondary); }
+/* The panel has a fixed height: a two-line title, the two data lines and the badges. A one-line title moves the data
+   up and leaves the gap above the badges, which always sit at the bottom. Above the button that opens the card, so
+   the title and the badges show their tooltips; a click on it still reaches the card. */
+.bib-tarjeta-info {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  height: calc(2 * 13px * 1.3 + 2 * 12px * 1.35 + 20px + 3 * 2px + 6px + 8px + 9px);
+  padding: 8px 9px 9px;
+  min-width: 0;
   font-size: 12px;
-  line-height: 1.3;
+  line-height: 1.35;
+}
+.bib-tarjeta-info > * { flex-shrink: 0; }
+.bib-tarjeta-titulo { margin-bottom: 2px; }
+.bib-tarjeta-titulo {
+  font-size: 13px;
   font-weight: 600;
-  text-align: center;
-  color: var(--text-secondary);
+  line-height: 1.3;
+  color: var(--text-primary);
   display: -webkit-box;
-  -webkit-line-clamp: 4;
+  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
   overflow-wrap: anywhere;
 }
-/* El botón que abre la ficha cubre la tarjeta; fuera del layout, como la imagen (el alto lo fija solo aspect-ratio). */
+.bib-tarjeta-meta,
+.bib-tarjeta-tecnica {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bib-tarjeta-meta { color: var(--text-secondary); }
+.bib-tarjeta-tecnica { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.bib-tarjeta-insignias {
+  display: flex;
+  gap: 4px;
+  margin-top: auto;
+  height: 20px;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+}
+/* Block, not inline-flex: so text that doesn't fit ends in an ellipsis. */
+.bib-tarjeta-insignias > .badge {
+  display: block;
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The Spanish badge is short and the one people look at most: it never shrinks; eMuwarez's is cut instead. */
+.bib-tarjeta-insignias > .badge:first-child { flex-shrink: 0; }
+@media (max-width: 600px) {
+  .activity-section.bib-bloque-rejilla { padding: 12px; }
+  .bib-tarjeta-insignias > .badge { padding-inline: 5px; letter-spacing: 0; }
+}
+.badge.bib-tarjeta-aportas {
+  color: var(--text-accent);
+  background: color-mix(in srgb, var(--text-accent) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text-accent) 35%, transparent);
+}
+/* The button that opens the detail covers the whole card, out of the layout; the checkbox, the state, the request
+   badge and the panel sit above it. */
 .bib-tarjeta-abrir {
   touch-action: manipulation;
   position: absolute;
   inset: 0;
-  display: flex;
-  align-items: flex-end;
   padding: 0;
   border: none;
   background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
   cursor: pointer;
 }
 .bib-tarjeta-abrir:focus-visible {
@@ -281,42 +350,11 @@
   outline-offset: -3px;
   border-radius: inherit;
 }
-.bib-tarjeta-pie {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  width: 100%;
-  padding: 26px 8px 7px;
-  background: linear-gradient(to top, color-mix(in srgb, var(--overlay-dark) 88%, transparent) 20%, transparent);
-  opacity: 0;
-  transition: opacity 0.14s ease;
-}
-.bib-tarjeta:hover .bib-tarjeta-pie,
-.bib-tarjeta-abrir:focus-visible .bib-tarjeta-pie { opacity: 1; }
-/* Sin ratón no hay hover: el nombre se queda a la vista. */
-@media (hover: none) { .bib-tarjeta-pie { opacity: 1; } }
-/* Sin póster el nombre ya sale en el marco (bib-tarjeta-sin-nombre): el del pie, al pasar el ratón o siempre en táctil,
-   lo repetía. El pie se queda con el tipo y el año, y el botón sigue llevando el nombre para el lector de pantalla. */
-.bib-tarjeta-sin-poster .bib-tarjeta-titulo { display: none; }
-.bib-tarjeta-titulo {
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.25;
-  color: var(--text-on-color);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-.bib-tarjeta-anio {
-  font-size: 11px;
-  color: color-mix(in srgb, var(--overlay-light) 75%, transparent);
-}
 .bib-tarjeta-estado {
   position: absolute;
   top: 6px;
   right: 6px;
+  z-index: 1;
 }
 
 /* Esqueletos de carga */
@@ -333,12 +371,12 @@
 }
 .bib-esq-rejilla {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
   gap: 16px;
 }
-.bib-esq-rejilla.bib-esq-grande {
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 20px;
+/* Like POSTER_MIN_WIDTH_PHONE in LibraryPage: two columns on a phone. */
+@media (max-width: 600px) {
+  .bib-esq-rejilla { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 }
 .bib-esq-tarjeta {
   border-radius: var(--radius-card);
@@ -350,6 +388,14 @@
   aspect-ratio: 2 / 3;
   border-radius: 0;
   display: block;
+}
+/* As tall as the real card's panel, so the grid doesn't jump when the items arrive. */
+.bib-esq-tarjeta-info {
+  height: calc(2 * 13px * 1.3 + 2 * 12px * 1.35 + 20px + 3 * 2px + 6px + 8px + 9px);
+  padding: 8px 9px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 /* Fila del árbol */
@@ -577,7 +623,7 @@
 }
 .badge.bib-chip-identificar:hover { border-color: currentColor; }
 /* Sobre el póster una chapa translúcida no se lee: el mismo tinte, sobre la superficie opaca. */
-:is(.bib-tarjeta-estado, .poster-grande-estado) .badge.bib-chip-identificar {
+.bib-tarjeta-estado .badge.bib-chip-identificar {
   background: color-mix(in srgb, var(--color-pending) 22%, var(--bg-surface));
 }
 /* Con el dedo la zona crece por fuera (como la casilla del lote): la fila no cambia de alto. */

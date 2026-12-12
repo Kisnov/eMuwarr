@@ -1,5 +1,5 @@
 /* «Subir por lotes»: la selección en Biblioteca (casillas, barra) y el modal (components/lote/). Prefijo lote-.
-   Donde otra regla apunta al mismo elemento (`.data-table td`, `.clickable.poster-grande-tarjeta`) el selector
+   Donde otra regla apunta al mismo elemento (`.data-table td`) el selector
    lleva al menos su especificidad. */
 
 /* Botón «Seleccionar» encendido */
@@ -21,7 +21,6 @@
   border-radius: var(--radius-small);
   background: color-mix(in srgb, var(--bg-surface) 80%, transparent);
 }
-.poster-grande-marco > .checkbox-label.lote-casilla-poster { top: 10px; left: 10px; }
 /* Con el dedo, la casilla (16×16 en la lista, 24×24 en los pósters) es la acción principal del modo y se quedaba
    corta. En la lista crece a --tap-min a lo ancho, con un margen negativo a lo alto para que la fila no crezca; en
    los pósters la zona se agranda por fuera (::before), sin cambiar el recuadro. */
@@ -39,8 +38,7 @@
   }
 }
 /* Marcada: un contorno hacia dentro, que no cambia el tamaño de la tarjeta. */
-.bib-tarjeta.lote-marcada,
-.clickable.poster-grande-tarjeta.lote-marcada {
+.bib-tarjeta.lote-marcada {
   outline: 2px solid var(--text-accent);
   outline-offset: -2px;
 }

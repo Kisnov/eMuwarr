@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef, useTransition, memo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef, useTransition } from 'react'
 import {
   getLibrary, TOP_LEVEL_PARENT_FILTER, getLibraryFilterOptions, getLibraryItem, identificarSugeridas, type LibraryFilterOptions,
 } from '../api/library'
@@ -8,36 +8,32 @@ import { useSync } from '../context/SyncContext'
 import { EmuSyncButton } from '../components/EmuSyncButton'
 import { useInstancias } from '../hooks/useInstancias'
 import type { LibraryItemResponse, LibraryListResponse } from '../types/api'
-import { PosterStatusIcon } from '../components/PosterStatusIcon'
 import { ErrorState } from '../components/ErrorState'
 import { EmptyState, FilaVacia } from '../components/EmptyState'
 import { abrirAsistente, useAlEncolarSubida } from '../utils/asistenteSesion'
 import { RequestFormModal } from '../components/RequestFormModal'
 import { IdentificarTmdbModal } from '../components/IdentificarTmdbModal'
-import { ChipPorIdentificar } from '../components/ChipPorIdentificar'
 import { LibraryTreeRow, type LibraryActionKind } from '../components/LibraryTreeRow'
-import { LargePosterCard } from '../components/LargePosterCard'
+import { PosterCard } from '../components/PosterCard'
 import { LibraryDetailPage } from '../components/LibraryDetailPage'
 import { HeaderFilter } from '../components/HeaderFilter'
 import { HeaderSort } from '../components/HeaderSort'
 import { FilasVirtuales, RejillaVirtual } from '../components/FilasVirtuales'
-import { posterUrl } from '../utils/libraryItem'
-import { formatItemType } from '../utils/format'
 import { getDetailIdFromPath, pushDetailPath, closeDetailPath } from '../utils/detailUrl'
 import { hayAlgunFiltro, necesitaTodosLosNiveles } from '../utils/filtrosBiblioteca'
 import { hayMasQueCargar, textoDeResultados, unirPagina } from '../utils/paginacionBiblioteca'
 import { CASTELLANO_OPCIONES, type EstadoCastellano } from '../utils/castellano'
 import { useTardanza } from '../hooks/useTardanza'
+import { useCoincide } from '../hooks/useCoincide'
 import { useAlEntrar, useAlSalir } from '../context/SeccionVisible'
-import { IconoLibros, IconoTipo } from '../components/Iconos'
+import { IconoLibros } from '../components/Iconos'
 import { formatNumero } from '../utils/format'
 import { VistasGuardadas } from '../components/VistasGuardadas'
 import { SelectorDeVista, type ModoDeVista } from '../components/SelectorDeVista'
 import { BarraLote } from '../components/lote/BarraLote'
-import { CasillaLote } from '../components/lote/CasillaLote'
 import { SubidaPorLotesModal } from '../components/lote/SubidaPorLotesModal'
 import { useSeleccionLote } from '../hooks/useSeleccionLote'
-import { razonNoMarcable, seleccionableEnLote, type EntradaLote } from '../utils/lote'
+import { type EntradaLote } from '../utils/lote'
 import { useDestinos } from '../components/asistente/useDestinos'
 import { t } from '../i18n'
 import {
@@ -57,12 +53,18 @@ const TYPE_LABELS: Record<string, string> = {
 const ORIGEN_LABELS: Record<string, string> = { radarr: 'Radarr', sonarr: 'Sonarr', carpeta: t('Carpeta') }
 
 const VIEW_MODE_STORAGE_KEY = 'emuwarez_uploadrr_library_view'
+// The narrowest a poster card gets: below it the panel's badges no longer fit side by side. On a phone two columns
+// matter more than that, so they go narrower there (the badges then cut with an ellipsis).
+const POSTER_MIN_WIDTH = 168
+const POSTER_MIN_WIDTH_PHONE = 140
+const PHONE = '(max-width: 600px)'
 
 type ViewMode = ModoDeVista
 
 function loadViewMode(): ViewMode {
   const stored = localStorage.getItem(VIEW_MODE_STORAGE_KEY)
-  return stored === 'list' || stored === 'grid-lg' ? stored : 'grid'
+  // The two poster sizes are one view now: a stored «big posters» opens as posters.
+  return stored === 'list' ? 'list' : 'grid'
 }
 
 // First N cards are above the fold on virtually any viewport at this tile
@@ -79,72 +81,6 @@ const LIST_PRIORITY_COUNT = 40
 const LIST_ROW_HEIGHT = 77
 const LIST_COLUMNS = 12
 const claveDeItem = (it: LibraryItemResponse) => it.id
-
-// Lo que dice el lector de pantalla de una tarjeta: «Título (año)».
-const tituloDeTarjeta = (it: LibraryItemResponse) => (it.year ? `${it.title} (${it.year})` : it.title)
-
-// Memoized: a plain inline onClick={() => onSelect(item)} arrow would be a
-// new function identity every render, defeating memo — so this takes a
-// stable onSelect (openDetail, itself wrapping setSelected) and calls it with `item` internally.
-// «Subir por lotes»: con `onToggle`, una película, una serie o una temporada lleva su casilla arriba a la izquierda
-// (arriba a la derecha va el estado, o «Por identificar»), fuera del layout: la tarjeta no puede cambiar de alto
-// (RejillaVirtual la mide).
-const PosterCard = memo(function PosterCard({ item, onSelect, priority, seleccionado = false, loteLleno = false, onToggle, onIdentificar, variosTrackers = false }: {
-  item: LibraryItemResponse
-  onSelect: (item: LibraryItemResponse) => void
-  priority?: boolean
-  seleccionado?: boolean
-  loteLleno?: boolean
-  onToggle?: (item: LibraryItemResponse) => void
-  onIdentificar?: (item: LibraryItemResponse) => void
-  variosTrackers?: boolean
-}) {
-  const nombre = tituloDeTarjeta(item)
-  return (
-    <div
-      className={['clickable bib-tarjeta', seleccionado && 'lote-marcada', !item.poster_url && 'bib-tarjeta-sin-poster']
-        .filter(Boolean).join(' ')}
-      onClick={() => onSelect(item)}
-    >
-      <div className="bib-tarjeta-marco">
-        {item.poster_url ? (
-          <img
-            src={posterUrl(item.poster_url, 'w342')}
-            alt=""
-            width={342}
-            height={513}
-            loading={priority ? 'eager' : 'lazy'}
-            fetchPriority={priority ? 'high' : 'auto'}
-            className="bib-tarjeta-img"
-            onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
-          />
-        ) : (
-          // Sin póster la tarjeta diría solo «un icono»: el nombre sale siempre.
-          <div className="bib-tarjeta-sin-img">
-            <IconoTipo serie={item.item_type === 'series' || item.item_type === 'episode'} />
-            <span className="bib-tarjeta-sin-nombre">{item.title}</span>
-          </div>
-        )}
-        {/* El botón de verdad es el que abre la ficha: con teclado se llega a él y el lector dice qué es. El nombre
-            sale al pasar el ratón o al enfocar (y siempre en una pantalla táctil). */}
-        <button type="button" className="bib-tarjeta-abrir" aria-label={t('Abrir la ficha de {title}', { title: nombre })}>
-          <span className="bib-tarjeta-pie">
-            <span className="bib-tarjeta-titulo">{item.title}</span>
-            <span className="bib-tarjeta-anio">{[formatItemType(item.item_type), item.year].filter(Boolean).join(' · ')}</span>
-          </span>
-        </button>
-        {onToggle && seleccionableEnLote(item) && (
-          <CasillaLote item={item} seleccionado={seleccionado} bloqueada={loteLleno} motivo={razonNoMarcable(item, variosTrackers)} onAlternar={onToggle} className="lote-casilla-poster" />
-        )}
-        <div className="bib-tarjeta-estado">
-          {item.por_identificar && onIdentificar
-            ? <ChipPorIdentificar item={item} onIdentificar={onIdentificar} />
-            : <PosterStatusIcon status={item.local_status} />}
-        </div>
-      </div>
-    </div>
-  )
-})
 
 // Ancho de cada barra, variado a propósito (no todas iguales) para que la
 // fila lea como texto esperando a llegar y no como un bloque gris plano.
@@ -179,12 +115,17 @@ function LibraryTableSkeleton({ rows = 14 }: { rows?: number }) {
   )
 }
 
-function LibraryGridSkeleton({ large }: { large?: boolean }) {
+function LibraryGridSkeleton() {
   return (
-    <div className={`bib-esq-rejilla${large ? ' bib-esq-grande' : ''}`}>
-      {Array.from({ length: large ? 12 : 24 }, (_, i) => (
+    <div className="bib-esq-rejilla">
+      {Array.from({ length: 16 }, (_, i) => (
         <div key={i} aria-hidden="true" className="bib-esq-tarjeta">
           <div className="skeleton-bar bib-esq-tarjeta-img" />
+          <div className="bib-esq-tarjeta-info">
+            <SkeletonBar width="85%" />
+            <SkeletonBar width={60 + (i % 3) * 14} />
+            <SkeletonBar width={50 + ((i + 1) % 3) * 14} />
+          </div>
         </div>
       ))}
     </div>
@@ -244,6 +185,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   // Carpeta manual: la fila cuya ficha de TMDb se está confirmando.
   const [identificarItem, setIdentificarItem] = useState<LibraryItemResponse | null>(null)
   const [viewMode, setViewMode] = useState<ViewMode>(loadViewMode)
+  const phone = useCoincide(PHONE)
 
   // «Subir por lotes»: el botón «Seleccionar» pone las casillas (en películas, series y temporadas; no en capítulos);
   // lo marcado sobrevive a cambiar de filtro, de vista y a aplicar una vista guardada, y se limpia al salir de
@@ -919,7 +861,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
           </div>
         ) : (
           <div className="activity-section bib-bloque-rejilla">
-            <LibraryGridSkeleton large={viewMode === 'grid-lg'} />
+            <LibraryGridSkeleton />
           </div>
         )
       ) : error ? (
@@ -937,22 +879,17 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
           <RejillaVirtual
             items={items}
             clave={claveDeItem}
-            minimo={viewMode === 'grid-lg' ? 220 : 140}
-            hueco={viewMode === 'grid-lg' ? 20 : 16}
+            minimo={phone ? POSTER_MIN_WIDTH_PHONE : POSTER_MIN_WIDTH}
+            hueco={16}
             contenedor={rejillaRef}
-            pintar={(item, i) => viewMode === 'grid-lg'
-              ? <LargePosterCard
-                  item={item} onSelect={openDetail} priority={i < GRID_PRIORITY_COUNT}
-                  seleccionado={seleccion.has(item.id)} loteLleno={loteLleno} onToggle={onToggleLote}
-                  onIdentificar={setIdentificarItem}
-                  variosTrackers={variosTrackers}
-                />
-              : <PosterCard
-                  item={item} onSelect={openDetail} priority={i < GRID_PRIORITY_COUNT}
-                  seleccionado={seleccion.has(item.id)} loteLleno={loteLleno} onToggle={onToggleLote}
-                  onIdentificar={setIdentificarItem}
-                  variosTrackers={variosTrackers}
-                />}
+            pintar={(item, i) => (
+              <PosterCard
+                item={item} onSelect={openDetail} priority={i < GRID_PRIORITY_COUNT}
+                seleccionado={seleccion.has(item.id)} loteLleno={loteLleno} onToggle={onToggleLote}
+                onIdentificar={setIdentificarItem}
+                variosTrackers={variosTrackers}
+              />
+            )}
           />
         </div>
       ) : (
