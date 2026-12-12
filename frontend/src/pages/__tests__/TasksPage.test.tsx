@@ -144,3 +144,37 @@ describe('Tareas', () => {
     expect(contenedor.querySelector('a.tareas-arreglo')).toBeNull()
   })
 })
+
+describe('Tareas: one row per task', () => {
+  const fila = (nombre: string) => [...contenedor.querySelectorAll('li.tareas-tarjeta')]
+    .find(li => li.querySelector('.tareas-fila__nombre')?.textContent === nombre)!
+  const datos = (li: Element) => ({
+    linea: li.querySelector('.tareas-fila__linea')!.textContent,
+    error: li.querySelector('.tareas-fila__linea--error') !== null,
+    cuando: li.querySelector('.tareas-fila__dato--cuando')!.textContent,
+    abierta: li.querySelector('.tareas-fila__abrir')!.getAttribute('aria-expanded') === 'true',
+    cuerpoOculto: li.querySelector<HTMLElement>('.tareas-cuerpo')!.hidden,
+  })
+
+  it('a failed task starts open with its error on the row; a healthy one starts closed and opens on click', async () => {
+    vi.mocked(getScheduledTasks).mockResolvedValue([
+      structuredClone(TAREA),
+      { ...structuredClone(TAREA), task_key: 'sync-libraries', name: 'Sincronizar bibliotecas', last_status: 'success',
+        last_summary: '3 elementos importados', run_at: '03:00', interval_minutes: 1440 },
+      { ...structuredClone(TAREA), task_key: 'leer-cuenta', name: 'Leer tu cuenta', last_status: null, last_summary: null,
+        enabled: false },
+    ])
+    await montar()
+    expect(datos(fila('Sincronizar peticiones'))).toEqual({
+      linea: 'No hay API key de eMuwarez configurada', error: true, cuando: 'Cada 1h', abierta: true, cuerpoOculto: false,
+    })
+    expect(datos(fila('Sincronizar bibliotecas'))).toEqual({
+      linea: '3 elementos importados', error: false, cuando: 'Cada día a las 03:00', abierta: false, cuerpoOculto: true,
+    })
+    // Never ran: the row says what the task does instead.
+    expect(datos(fila('Leer tu cuenta'))).toMatchObject({ linea: TAREA.description, cuando: 'Desactivada', abierta: false })
+
+    await act(async () => { fila('Sincronizar bibliotecas').querySelector<HTMLButtonElement>('.tareas-fila__abrir')!.click() })
+    expect(datos(fila('Sincronizar bibliotecas'))).toMatchObject({ abierta: true, cuerpoOculto: false })
+  })
+})

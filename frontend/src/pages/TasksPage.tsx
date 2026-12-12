@@ -8,7 +8,7 @@ import { ErrorState } from '../components/ErrorState'
 import { EmptyState } from '../components/EmptyState'
 import { formatDate } from '../utils/format'
 import { useRefrescoPorAvisos } from '../hooks/useRefrescoPorAvisos'
-import { IconoAviso } from '../components/Iconos'
+import { IconoAviso, IconoDesplegar } from '../components/Iconos'
 import { Modal } from '../components/Modal'
 import { t, tj } from '../i18n'
 import {
@@ -220,6 +220,7 @@ function TaskCard({ task, onChanged, onNavigate }: { task: ScheduledTask; onChan
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [horarioGuardado, avisarHorario, ocultarHorario] = useConfirmacion()
   const [logsOpen, setLogsOpen] = useState(false)
+  const [abierta, setAbierta] = useState(task.enabled && task.last_status === 'failed')
 
   useEffect(() => { setIntervalValue(task.interval_minutes) }, [task.interval_minutes])
   useEffect(() => {
@@ -280,117 +281,137 @@ function TaskCard({ task, onChanged, onNavigate }: { task: ScheduledTask; onChan
     .filter(m => m >= task.min_interval_minutes).sort((a, b) => a - b)
   const tono = task.enabled ? tonoDeEstado(task.last_status) : 'neutro'
   const idTitulo = `${base}-titulo`
+  const idCuerpo = `${base}-cuerpo`
   const arreglo = task.enabled && task.last_status === 'failed' ? DONDE_SE_ARREGLA[task.task_key] : undefined
+  // The row's second line: a run started here, else what the last run said, else what the task does.
+  const fallida = msg ? !msg.ok : task.last_status === 'failed'
+  const linea = msg?.text || task.last_summary || task.description
+  const cuando = task.run_at !== null
+    ? t('Cada día a las {hora}', { hora: task.run_at })
+    : t('Cada {intervalo}', { intervalo: etiquetaIntervalo(task.interval_minutes) })
 
   return (
-    <article className={`placeholder-card tareas-tarjeta tareas-tarjeta--${tono}`} aria-labelledby={idTitulo}>
+    <li className={`tareas-tarjeta tareas-tarjeta--${tono}`}>
       {logsOpen && <LogsModal taskKey={task.task_key} taskName={task.name} onClose={() => setLogsOpen(false)} />}
-      <header className="tareas-cabecera">
-        <div className="tareas-cabecera__texto">
-          <h2 className="tareas-titulo" id={idTitulo}>{task.name}</h2>
-          <p className="tareas-descripcion">{task.description}</p>
-        </div>
-        <EstadoTarea estado={task.last_status} desactivada={!task.enabled} />
-      </header>
-
-      <dl className="tareas-datos">
-        <div>
-          <dt>{t('Última ejecución')}</dt>
-          <dd>{formatDate(task.last_run_at)}</dd>
-        </div>
-        <div>
-          <dt>{t('Próxima ejecución')}</dt>
-          <dd>{task.enabled ? <CuentaAtras objetivo={task.next_run_at} /> : t('Desactivada')}</dd>
-        </div>
-      </dl>
-
-      {task.last_summary && (
-        task.last_status === 'failed'
-          ? <p className="tareas-resumen tareas-resumen--error" role="status"><IconoAviso />{task.last_summary}</p>
-          : <p className="tareas-resumen">{task.last_summary}</p>
-      )}
-      {arreglo && onNavigate && (
-        // Un enlace de verdad (se abre en otra pestaña con el botón central), que dentro de la app navega sin recargar.
-        <a className="tareas-arreglo hover-link" href={`/${arreglo.pagina}`}
-          onClick={e => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); onNavigate(arreglo.pagina) } }}>
-          {arreglo.texto} →
-        </a>
-      )}
-
-      <div className="tareas-rejilla-160">
-        <div className="form-group tareas-sin-margen">
-          <label className="form-label" htmlFor={`${base}-modo`}>{t('Cuándo')}</label>
-          <select
-            id={`${base}-modo`}
-            className="form-input form-select"
-            value={horaFija ? 'hora' : 'intervalo'}
-            onChange={e => handleModoChange(e.target.value === 'hora')}
-            disabled={saving}
-          >
-            <option value="intervalo">{t('Cada cierto tiempo')}</option>
-            <option value="hora">{t('A una hora fija')}</option>
-          </select>
-        </div>
-
-        {horaFija ? (
-          <div className="form-group tareas-sin-margen">
-            <label className="form-label" htmlFor={`${base}-hora`}>{t('Hora')}</label>
-            <input
-              id={`${base}-hora`}
-              className="form-input"
-              type="time"
-              autoComplete="off"
-              value={hora}
-              onChange={e => setHora(e.target.value)}
-              onBlur={handleHoraBlur}
-            />
-            <span className="form-hint">{t('Cada día, hora de {timezone}', { timezone: task.timezone })}</span>
-          </div>
-        ) : (
-          <div className="form-group tareas-sin-margen">
-            <label className="form-label" htmlFor={`${base}-intervalo`}>{t('Intervalo')}</label>
-            <select
-              id={`${base}-intervalo`}
-              className="form-input form-select"
-              value={interval}
-              onChange={e => handleIntervalChange(Number(e.target.value))}
-              disabled={saving}
-            >
-              {options.map(m => (
-                <option key={m} value={m}>{etiquetaIntervalo(m)}</option>
-              ))}
-            </select>
-            <span className="form-hint">{t('Mínimo: {interval}', { interval: etiquetaIntervalo(task.min_interval_minutes) })}</span>
-          </div>
-        )}
-      </div>
-
-      {task.opciones.length > 0 && (
-        <div className="tareas-rejilla-200">
-          {task.opciones.map(o => (
-            <OpcionDeTarea key={o.clave} taskKey={task.task_key} opcion={o} onChanged={onChanged} />
-          ))}
-        </div>
-      )}
-
-      {msg && msg.text !== task.last_summary && (
-        <p className={`tareas-mensaje tareas-mensaje--${msg.ok ? 'ok' : 'error'}`} role={msg.ok ? 'status' : 'alert'}>{msg.text}</p>
-      )}
-
-      <div className="tareas-acciones">
-        {task.manual_allowed ? (
-          <button className="btn btn-secondary btn-sm" onClick={handleRunNow} disabled={running}>
+      {/* The result of «Ejecutar ahora» shows in the row's second line; this says it, open or closed. */}
+      <span className="solo-lector" role={msg && !msg.ok ? 'alert' : 'status'}>{msg?.text ?? ''}</span>
+      {/* One row per task: its state, name and last result, when it runs and when it runs next. The row opens the
+          rest (description, schedule, options, logs); a task that failed starts open, since it needs a look. */}
+      <div className="tareas-fila">
+        <h2 className="tareas-fila__titulo">
+          <button type="button" className="tareas-fila__abrir" aria-expanded={abierta} aria-controls={idCuerpo}
+            onClick={() => setAbierta(a => !a)}>
+            <EstadoTarea estado={task.last_status} desactivada={!task.enabled} />
+            <span className="tareas-fila__texto">
+              <span className="tareas-fila__nombre" id={idTitulo}>{task.name}</span>
+              {/* Cut to one line while closed; whole once open, where nothing repeats it. */}
+              <span className={`tareas-fila__linea${fallida ? ' tareas-fila__linea--error' : ''}`}>
+                {fallida && <IconoAviso size={12} />}{linea}
+              </span>
+            </span>
+            <span className="tareas-fila__dato tareas-fila__dato--cuando">{task.enabled ? cuando : t('Desactivada')}</span>
+            <span className="tareas-fila__dato">
+              {task.enabled && <>{t('Próxima')} <CuentaAtras objetivo={task.next_run_at} /></>}
+            </span>
+            <IconoDesplegar abierto={abierta} size={14} />
+          </button>
+        </h2>
+        {task.manual_allowed && (
+          <button className="btn btn-secondary btn-sm tareas-fila__ejecutar" onClick={handleRunNow} disabled={running}>
             {running ? t('Ejecutando…') : t('Ejecutar ahora')}
           </button>
-        ) : (
-          <span className="tareas-sin-manual">
-            {tj('Sin refresco manual (para no saturar el servicio). Próxima automática: {time}', { time: <CuentaAtras objetivo={task.next_run_at} /> })}
-          </span>
         )}
-        <button className="btn btn-secondary btn-sm" onClick={() => setLogsOpen(true)}>{t('Ver logs')}</button>
-        <span className="tareas-guardado" role="status">{horarioGuardado ? t('✓ Horario guardado') : ''}</span>
       </div>
-    </article>
+
+      <section className="tareas-cuerpo" id={idCuerpo} aria-labelledby={idTitulo} hidden={!abierta}>
+        <p className="tareas-descripcion">{task.description}</p>
+
+        <dl className="tareas-datos">
+          <div>
+            <dt>{t('Última ejecución')}</dt>
+            <dd>{formatDate(task.last_run_at)}</dd>
+          </div>
+          <div>
+            <dt>{t('Próxima ejecución')}</dt>
+            <dd>{task.enabled ? <CuentaAtras objetivo={task.next_run_at} /> : t('Desactivada')}</dd>
+          </div>
+        </dl>
+
+        {arreglo && onNavigate && (
+          // Un enlace de verdad (se abre en otra pestaña con el botón central), que dentro de la app navega sin recargar.
+          <a className="tareas-arreglo hover-link" href={`/${arreglo.pagina}`}
+            onClick={e => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); onNavigate(arreglo.pagina) } }}>
+            {arreglo.texto} →
+          </a>
+        )}
+
+        <div className="tareas-rejilla-160">
+          <div className="form-group tareas-sin-margen">
+            <label className="form-label" htmlFor={`${base}-modo`}>{t('Cuándo')}</label>
+            <select
+              id={`${base}-modo`}
+              className="form-input form-select"
+              value={horaFija ? 'hora' : 'intervalo'}
+              onChange={e => handleModoChange(e.target.value === 'hora')}
+              disabled={saving}
+            >
+              <option value="intervalo">{t('Cada cierto tiempo')}</option>
+              <option value="hora">{t('A una hora fija')}</option>
+            </select>
+          </div>
+
+          {horaFija ? (
+            <div className="form-group tareas-sin-margen">
+              <label className="form-label" htmlFor={`${base}-hora`}>{t('Hora')}</label>
+              <input
+                id={`${base}-hora`}
+                className="form-input"
+                type="time"
+                autoComplete="off"
+                value={hora}
+                onChange={e => setHora(e.target.value)}
+                onBlur={handleHoraBlur}
+              />
+              <span className="form-hint">{t('Cada día, hora de {timezone}', { timezone: task.timezone })}</span>
+            </div>
+          ) : (
+            <div className="form-group tareas-sin-margen">
+              <label className="form-label" htmlFor={`${base}-intervalo`}>{t('Intervalo')}</label>
+              <select
+                id={`${base}-intervalo`}
+                className="form-input form-select"
+                value={interval}
+                onChange={e => handleIntervalChange(Number(e.target.value))}
+                disabled={saving}
+              >
+                {options.map(m => (
+                  <option key={m} value={m}>{etiquetaIntervalo(m)}</option>
+                ))}
+              </select>
+              <span className="form-hint">{t('Mínimo: {interval}', { interval: etiquetaIntervalo(task.min_interval_minutes) })}</span>
+            </div>
+          )}
+        </div>
+
+        {task.opciones.length > 0 && (
+          <div className="tareas-rejilla-200">
+            {task.opciones.map(o => (
+              <OpcionDeTarea key={o.clave} taskKey={task.task_key} opcion={o} onChanged={onChanged} />
+            ))}
+          </div>
+        )}
+
+        <div className="tareas-acciones">
+          {!task.manual_allowed && (
+            <span className="tareas-sin-manual">
+              {tj('Sin refresco manual (para no saturar el servicio). Próxima automática: {time}', { time: <CuentaAtras objetivo={task.next_run_at} /> })}
+            </span>
+          )}
+          <button className="btn btn-secondary btn-sm" onClick={() => setLogsOpen(true)}>{t('Ver logs')}</button>
+          <span className="tareas-guardado" role="status">{horarioGuardado ? t('✓ Horario guardado') : ''}</span>
+        </div>
+      </section>
+    </li>
   )
 }
 
@@ -449,11 +470,11 @@ export function TasksPage({ onNavigate }: { onNavigate?: (page: string) => void 
       {loading ? <LoadingState label={t('Cargando tareas…')} /> : error ? <ErrorState message={error} onRetry={() => load()} /> : (
         tasks.length === 0 ? (
           <EmptyState title={t('Sin tareas programadas')} body={t('Las tareas aparecen aquí cuando el servidor las registra al arrancar.')} />
-        ) : <div data-tour="tasks-content" className="tareas-lista">
+        ) : <ul data-tour="tasks-content" className="tareas-lista placeholder-card">
           {tasks.map(task => (
             <TaskCard key={task.task_key} task={task} onChanged={load} onNavigate={onNavigate} />
           ))}
-        </div>
+        </ul>
       )}
     </div>
   )
