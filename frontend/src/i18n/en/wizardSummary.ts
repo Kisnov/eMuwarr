@@ -41,7 +41,6 @@ export const wizardSummary: Record<string, string> = {
   'Tipo': 'Type',
   'Idioma de la {pista}': 'Language of {pista}',
   'Tipo de la copia': 'Type of the copy',
-  'Otros en Configuración': 'Other settings',
   'Pistas sin idioma': 'Tracks without language',
   'qBittorrent en Configuración': 'qBittorrent in Settings',
   'Proveedores de imágenes en Configuración': 'Image providers in Settings',
@@ -154,4 +153,5 @@ export const wizardSummary: Record<string, string> = {
   'No se puede subir: {label}{more}': 'Cannot upload: {label}{more}',
   '(y {n} más)': '(and {n} more)',
   'eMuwarez no es destino de esta subida (se omite)': 'eMuwarez is not a destination of this upload (skipped)',
+  'Subida en Configuración': 'Upload in Settings',
 }

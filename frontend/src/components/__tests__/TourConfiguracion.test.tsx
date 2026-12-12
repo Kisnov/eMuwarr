@@ -1,24 +1,23 @@
 // @vitest-environment jsdom
 /**
- * El paso «Configuración» del tour tiene que encontrar su objetivo estando Configuración en cualquiera de sus
- * pestañas: antes el `data-tour` vivía dentro de la pestaña Configuración y, con otra abierta, el paso no resaltaba
- * nada. Hoy cuelga del marco de la página; esto lo fija, con las pestañas sustituidas por maquetas (aquí solo importa
- * el marco).
+ * El paso «Configuración» del tour tiene que encontrar su objetivo esté Configuración en su vista general o en
+ * cualquiera de sus áreas (/settings/<área>): el `data-tour` cuelga del marco de la página, no de un área. Esto lo
+ * fija, con el contenido sustituido por una maqueta (aquí solo importa el marco).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../api/maintenance', () => ({ getMaintenanceStatus: vi.fn(() => Promise.resolve({})) }))
-vi.mock('../../pages/ajustes/ConfigTab', () => ({ ConfigTab: () => <div>pestaña config</div> }))
-vi.mock('../../pages/ajustes/NotificationsTab', () => ({ NotificationsTab: () => <div>pestaña notificaciones</div> }))
-vi.mock('../../pages/ajustes/DiagnosticsTab', () => ({ DiagnosticsTab: () => <div>pestaña diagnóstico</div> }))
-vi.mock('../../pages/ajustes/BackupTab', () => ({ BackupTab: () => <div>pestaña backup</div> }))
+vi.mock('../../pages/ajustes/ConfigTab', () => ({
+  ConfigTab: ({ area }: { area: string | null }) => <div data-area-abierta={area ?? ''}>configuración</div>,
+  areaValida: (id: string | undefined) => id || null,
+}))
 
 import { SettingsPage } from '../../pages/SettingsPage'
 import { TOUR_STEPS } from '../../tour/steps'
-import { boton, desmontar, montar, pulsar } from './dom'
+import { desmontar, montar } from './dom'
 
 beforeEach(() => { localStorage.clear() })
-afterEach(desmontar)
+afterEach(async () => { await desmontar(); window.history.replaceState({}, '', '/') })
 
 describe('paso «Configuración» del tour', () => {
   const paso = TOUR_STEPS.find(s => s.tab === 'settings')!
@@ -28,10 +27,10 @@ describe('paso «Configuración» del tour', () => {
     expect(paso.selector).toContain('settings-content')
   })
 
-  it.each(['Configuración', 'Notificaciones', 'Diagnóstico', 'Backup'])('su objetivo existe con la pestaña «%s» abierta', async (pestana) => {
+  it.each(['/settings', '/settings/notificaciones', '/settings/diagnostico', '/settings/backup'])('su objetivo existe en %s', async (ruta) => {
+    window.history.replaceState({}, '', ruta)
     await montar(<SettingsPage />)
-    // «Configuración» está en el título de la página y en la pestaña: se pulsa la de las pestañas.
-    await pulsar([...document.querySelectorAll('.aj-tab')].find(b => b.textContent === pestana) ?? boton(pestana))
+    expect(document.querySelector('[data-area-abierta]')?.getAttribute('data-area-abierta')).toBe(ruta.split('/')[2] ?? '')
     expect(document.querySelector(paso.selector)).not.toBeNull()
   })
 })

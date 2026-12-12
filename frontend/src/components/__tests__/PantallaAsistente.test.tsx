@@ -2725,7 +2725,7 @@ describe('cada comprobación fallida lleva a donde se arregla', () => {
     expect(document.activeElement?.getAttribute('aria-label')?.startsWith('Idioma de la')).toBeFalsy()
   })
 
-  it('con las pistas en «Ninguno» lleva a Otros y, al volver, vuelve a pedir el plan de pistas', async () => {
+  it('con las pistas en «Ninguno» lleva a Subida en Configuración y, al volver, vuelve a pedir el plan de pistas', async () => {
     m(subidas.runUploadChecks).mockResolvedValueOnce(conFallos(fallo('idioma_audio', 'Hay pistas de audio sin idioma',
       'La pista 2 no tiene idioma. Con «Renombrar/Ordenar pistas» en «Ninguno» (Configuración) no se puede poner: cámbialo para elegirlo.',
       'tracks_mode_none')) as never)
@@ -2734,8 +2734,8 @@ describe('cada comprobación fallida lleva a donde se arregla', () => {
     const pedidas = m(nom.previewTrackRemux).mock.calls.length
     try {
       seccion.visible = false
-      await pulsar(await esperar(() => boton('Ir a Otros en Configuración')))
-      expect(sessionStorage.getItem('emuwarez_ajustes_seccion')).toBe('otros')
+      await pulsar(await esperar(() => boton('Ir a Subida en Configuración')))
+      expect(sessionStorage.getItem('emuwarez_ajustes_seccion')).toBe('subida')
       // Algo que repinte la pantalla oculta (en la app, ocultarla ya la repinta) y luego otra vez a la vista.
       await pulsar(boton('↻ Volver a comprobar'))
       await esperar(() => texto().includes('✓ Todo listo para subir'))

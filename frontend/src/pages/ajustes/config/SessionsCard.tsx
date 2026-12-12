@@ -62,8 +62,10 @@ export function SessionsCard() {
                   <span title={s.user_agent ?? undefined}>{descripcionDeSesion(s.user_agent)}</span>
                   {s.current && <span className="badge status-available">{t('Esta sesión')}</span>}
                 </div>
-                <div className="form-hint">
-                  {s.ip_address ?? t('IP desconocida')} · {s.current ? t('activa ahora') : t('última actividad {time}', { time: timeAgo(s.last_used_at) })} · {t('abierta el {date}', { date: formatDate(s.created_at) })}
+                <div className="form-hint aj-meta">
+                  <span>{s.ip_address ?? t('IP desconocida')}</span>
+                  <span>{s.current ? t('activa ahora') : t('última actividad {time}', { time: timeAgo(s.last_used_at) })}</span>
+                  <span>{t('abierta el {date}', { date: formatDate(s.created_at) })}</span>
                 </div>
               </div>
             ))}

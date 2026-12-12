@@ -6,6 +6,8 @@ export interface SaveExpose {
   // Aún no hay nada cargado que guardar (la carga falló).
   deshabilitado?: boolean
   onSave: () => void
+  // Back to what is saved: the page's one «Descartar» calls it with the shared form's.
+  onDiscard?: () => void
   label: string
 }
 

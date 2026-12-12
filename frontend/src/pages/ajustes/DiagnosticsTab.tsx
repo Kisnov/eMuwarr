@@ -1,5 +1,5 @@
 import type { MaintenanceStatus } from '../../api/maintenance'
-import { formatBytes } from '../../utils/format'
+import { formatBytes, formatPorcentaje } from '../../utils/format'
 import { VersionCard } from './diagnostico/VersionCard'
 import { ComprobacionesCard } from './diagnostico/ComprobacionesCard'
 import { InformeDeFallo } from '../../components/InformeDeFallo'
@@ -37,7 +37,7 @@ export function DiagnosticsTab({ status, onRefresh }: { status: MaintenanceStatu
                 [t('Tamaño'), formatBytes(db.size_bytes)],
                 [t('Páginas'), db.page_count],
                 [t('Páginas libres'), db.freelist_count],
-                [t('Fragmentación'), `${db.fragmentation_pct ?? 0} %`],
+                [t('Fragmentación'), formatPorcentaje(db.fragmentation_pct ?? 0)],
               ].map(([k, v]) => (
                 <tr key={String(k)} className="aj-fila-borde">
                   {/* El mismo ancho de etiqueta que la tabla de Versión, para que los valores casen en columna. */}
@@ -58,9 +58,11 @@ export function DiagnosticsTab({ status, onRefresh }: { status: MaintenanceStatu
         ) : (
           <>
             <p className="aj-fs-13 aj-m-0-8">
-              {tj('Directorio: {dir}', { dir: <code>{status.config_inventory.config_dir}</code> })}<br />
-              {t('Archivos: {n}', { n: status.config_inventory.files.length })} &nbsp;·&nbsp;
-              {t('Tamaño: {size}', { size: formatBytes(status.config_inventory.total_size_bytes) })}
+              {tj('Directorio: {dir}', { dir: <code>{status.config_inventory.config_dir}</code> })}
+            </p>
+            <p className="aj-fs-13 aj-m-0-8 aj-meta">
+              <span>{t('Archivos: {n}', { n: status.config_inventory.files.length })}</span>
+              <span>{t('Tamaño: {size}', { size: formatBytes(status.config_inventory.total_size_bytes) })}</span>
             </p>
           </>
         )}

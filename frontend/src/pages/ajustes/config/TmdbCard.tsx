@@ -34,6 +34,7 @@ export function TmdbCard({ form }: { form: ConfigForm }) {
         icono={<ServiceIcon type="tmdb" size={18} />}
         titulo="TMDb"
         lateral={<EstadoSecreto configurado={settings?.tmdb_api_key_configured} enmascarado={settings?.tmdb_api_key_masked} />}
+        descripcion={t('Los datos de las películas y las series: el título en español y los proveedores de cada país.')}
       />
       <Campo
         etiqueta={settings?.tmdb_api_key_configured ? t('Nueva API key') : 'API key'}
@@ -41,28 +42,30 @@ export function TmdbCard({ form }: { form: ConfigForm }) {
         ayuda={t('Usada para marcar proveedores disponibles en TMDb y para traducir los títulos de las series al español (eMuwarez exige el título siempre en español).')}
       >
         {c => (
-          <input
-            {...c}
-            type="password"
-            className="form-input"
-            value={newKey}
-            onChange={e => setNewKey(e.target.value)}
-            placeholder={t('API key de TMDb')}
-            autoComplete="new-password"
-          />
+          <>
+            <input
+              {...c}
+              type="password"
+              className="form-input"
+              value={newKey}
+              onChange={e => setNewKey(e.target.value)}
+              placeholder={t('API key de TMDb')}
+              autoComplete="new-password"
+            />
+            <div className="aj-acciones aj-acciones--en-control">
+              <button
+                className="btn btn-secondary btn-sm"
+                onClick={handleTestTmdb}
+                disabled={testingTmdb}
+                type="button"
+              >
+                {testingTmdb ? t('Probando…') : t('Probar conexión')}
+              </button>
+              <ResultadoPrueba resultado={tmdbTestResult} />
+            </div>
+          </>
         )}
       </Campo>
-      <div className="aj-acciones">
-        <button
-          className="btn btn-secondary btn-sm"
-          onClick={handleTestTmdb}
-          disabled={testingTmdb}
-          type="button"
-        >
-          {testingTmdb ? t('Probando…') : t('Probar conexión')}
-        </button>
-        <ResultadoPrueba resultado={tmdbTestResult} />
-      </div>
       <Campo etiqueta={t('Región')} ayuda={t('País para filtrar proveedores.')}>
         {c => (
           <select {...c} className="form-input form-select" value={region} onChange={e => setRegion(e.target.value)}>

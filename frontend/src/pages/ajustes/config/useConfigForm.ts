@@ -148,6 +148,8 @@ export function useConfigForm() {
     newKey, newEmuKey, trackerKeys, clearTrackerKeys, qbitPass, qbitQui, quitarQui, quitarQbitPass,
   })
   const cambios = baseline ? contarCambios(baseline, currentSig) : 0
+  // The fields that differ, by their signature key: the overview marks the areas that hold them.
+  const cambiados = baseline ? Object.keys(currentSig).filter(k => currentSig[k] !== baseline[k]) : []
   // Validación en el sitio: un campo con una URL mal escrita lo dice al salir de él o al intentar guardar.
   const [tocados, setTocados] = useState<ReadonlySet<'qbitUrl' | 'qbitQui' | 'qbitPublicUrl'>>(new Set())
   const marcarTocado = (campo: 'qbitUrl' | 'qbitQui' | 'qbitPublicUrl') => setTocados(prev => (prev.has(campo) ? prev : new Set(prev).add(campo)))
@@ -359,7 +361,7 @@ export function useConfigForm() {
     }
   }
   return {
-    settings, setSettings, loading, errorCarga, reintentar, descartar, saving, handleSave, cambios, errores, marcarTocado,
+    settings, setSettings, loading, errorCarga, reintentar, descartar, saving, handleSave, cambios, cambiados, errores, marcarTocado,
     tags, setTags, nuevoTag, setNuevoTag, borrador, gruposPR, setGruposPR, gruposAnon, setGruposAnon,
     providerOrder, setProviderOrder, region, setRegion,
     newKey, setNewKey, newEmuKey, setNewEmuKey, emuUsername, setEmuUsername,

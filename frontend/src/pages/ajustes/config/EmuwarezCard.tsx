@@ -29,6 +29,7 @@ export function EmuwarezCard({ form }: { form: ConfigForm }) {
         icono={<ServiceIcon type="emu" size={18} />}
         titulo="eMuwarez"
         lateral={<EstadoSecreto configurado={settings?.emu_api_key_configured} enmascarado={settings?.emu_api_key_masked} />}
+        descripcion={t('El tracker principal: su clave para subir y leer peticiones, tu usuario y los grupos con los que subes.')}
       />
       <Campo
         etiqueta={settings?.emu_api_key_configured ? t('Nueva API key') : 'API key'}
@@ -36,30 +37,33 @@ export function EmuwarezCard({ form }: { form: ConfigForm }) {
         ayuda={t('Usada para leer el catálogo y las peticiones de eMuwarez.')}
       >
         {c => (
-          <input
-            {...c}
-            type="password"
-            className="form-input"
-            value={newEmuKey}
-            onChange={e => setNewEmuKey(e.target.value)}
-            placeholder={t('API key de eMuwarez')}
-            autoComplete="new-password"
-          />
+          <>
+            <input
+              {...c}
+              type="password"
+              className="form-input"
+              value={newEmuKey}
+              onChange={e => setNewEmuKey(e.target.value)}
+              placeholder={t('API key de eMuwarez')}
+              autoComplete="new-password"
+            />
+            <div className="aj-acciones aj-acciones--en-control">
+              <button
+                className="btn btn-secondary btn-sm"
+                onClick={() => prueba.probar(() => testEmuwarezConnection(clave ? { api_key: clave } : {}))}
+                disabled={prueba.probando}
+                type="button"
+              >
+                {prueba.probando ? t('Probando…') : t('Probar conexión')}
+              </button>
+              <ResultadoPrueba resultado={prueba.resultado} />
+            </div>
+          </>
         )}
       </Campo>
-      <div className="aj-acciones">
-        <button
-          className="btn btn-secondary btn-sm"
-          onClick={() => prueba.probar(() => testEmuwarezConnection(clave ? { api_key: clave } : {}))}
-          disabled={prueba.probando}
-          type="button"
-        >
-          {prueba.probando ? t('Probando…') : t('Probar conexión')}
-        </button>
-        <ResultadoPrueba resultado={prueba.resultado} />
-      </div>
       <Campo
         etiqueta={t('Mi usuario de eMuwarez')}
+        ayuda={t('Para reconocer tus peticiones en «Mis peticiones».')}
         info={<InfoIcon text={t('Tu nombre de usuario en eMuwarez. Se usa para reconocer cuáles de todas las peticiones descargadas las has creado tú, y así poder mostrártelas en \'Mis peticiones\'.')} />}
       >
         {c => (
@@ -74,6 +78,8 @@ export function EmuwarezCard({ form }: { form: ConfigForm }) {
       </Campo>
       <Campo
         etiqueta={t('Grupos de subida')}
+        ayuda={t('El tag tras el último «-» del nombre; el primero va por defecto.')}
+        ancho
         info={<InfoIcon text={t('El tag que va tras el último «-» en el nombre del torrent (tu grupo/usuario). El primero es el que sale por defecto al subir; los demás se eligen en el asistente. Marca «Personal release» o «Anónimo» en un grupo y sus subidas irán así a eMuwarez (y a los otros trackers que no tengan marcas propias); en el Resumen de cada subida se puede cambiar solo para ella.')} />}
       >
         {c => (
@@ -109,10 +115,10 @@ export function EmuwarezCard({ form }: { form: ConfigForm }) {
                 placeholder={t('Añadir otro grupo')} />
               <button type="button" className="btn btn-secondary btn-sm" onClick={anadirTag} disabled={!nuevoTag.trim()}>{t('Añadir')}</button>
             </div>
-            <Interruptor etiqueta={t('Subir sin grupo si el archivo no tiene release group')} info={<InfoIcon text={t('Cuando los archivos no traen un grupo de release, se suben sin tag en vez de con el primer grupo de la lista. Un tag elegido a mano en el asistente se respeta. Desactivado, se usa el grupo por defecto.')} />} marcado={sinGrupo} onCambio={setSinGrupo} />
           </>
         )}
       </Campo>
+      <Interruptor etiqueta={t('Subir sin grupo si el archivo no tiene release group')} ayuda={t('Sin grupo en el archivo, se sube sin tag en vez de con el de por defecto.')} info={<InfoIcon text={t('Cuando los archivos no traen un grupo de release, se suben sin tag en vez de con el primer grupo de la lista. Un tag elegido a mano en el asistente se respeta. Desactivado, se usa el grupo por defecto.')} />} marcado={sinGrupo} onCambio={setSinGrupo} />
     </div>
   )
 }

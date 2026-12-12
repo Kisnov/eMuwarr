@@ -5,7 +5,7 @@ import { Campo, EstadoSecreto, ResultadoPrueba } from '../Campo'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
 import { alternar, type ConfigForm } from './useConfigForm'
 import { LogoTracker } from '../../../components/LogoTracker'
-import { IconoDesplegar } from '../../../components/Iconos'
+import { IconoDesplegar, IconoEnchufe } from '../../../components/Iconos'
 import { t } from '../../../i18n'
 
 // Las claves de los otros trackers (fase B del plan multitracker). Opcionales: sin clave no se sube a ese tracker.
@@ -28,7 +28,7 @@ function ClaveTracker({ id, nombre, configurado, enmascarado, valor, setValor, q
       <Campo
         etiqueta={t('API key de {name}', { name: nombre })}
         nota={configurado ? t('dejar vacío para mantener la actual') : undefined}
-        ayuda={<EstadoSecreto configurado={configurado} enmascarado={enmascarado} />}
+        ayuda={<EstadoSecreto configurado={configurado} enmascarado={enmascarado} opcional />}
       >
         {c => (
           <>
@@ -46,16 +46,16 @@ function ClaveTracker({ id, nombre, configurado, enmascarado, valor, setValor, q
                 {quitar ? t('No quitarla') : t('Quitar la clave')}
               </button>
             )}
+            <div className="aj-acciones aj-acciones--en-control">
+              <button className="btn btn-secondary btn-sm" onClick={() => prueba.probar(() => testTrackerConnection(id, clave || undefined))}
+                disabled={prueba.probando || (!clave && !configurado)} type="button">
+                {prueba.probando ? t('Probando…') : t('Probar conexión')}
+              </button>
+              <ResultadoPrueba resultado={prueba.resultado} />
+            </div>
           </>
         )}
       </Campo>
-      <div className="aj-acciones">
-        <button className="btn btn-secondary btn-sm" onClick={() => prueba.probar(() => testTrackerConnection(id, clave || undefined))}
-          disabled={prueba.probando || (!clave && !configurado)} type="button">
-          {prueba.probando ? t('Probando…') : t('Probar conexión')}
-        </button>
-        <ResultadoPrueba resultado={prueba.resultado} />
-      </div>
     </>
   )
 }
@@ -66,8 +66,12 @@ function MarcasTracker({ id, nombre, form }: { id: string; nombre: string; form:
   const marcas = marcasTrackers[id] ?? null
   const poner = (m: typeof marcas) => setMarcasTrackers(prev => ({ ...prev, [id]: m }))
   return (
-    <div className="form-group aj-campo">
-      <span className="form-label aj-campo__etiqueta">{t('Marcas de los grupos')}</span>
+    <div className="form-group aj-campo aj-campo--fila aj-campo--ancho">
+      <div className="aj-campo__texto">
+        <span className="form-label aj-campo__etiqueta">{t('Marcas de los grupos')}</span>
+        <span className="form-hint">{t('Personal release o anónimo, por grupo, en las subidas a este tracker.')}</span>
+      </div>
+      <div className="aj-campo__control">
       <label className="checkbox-label aj-fs-13">
         <input type="checkbox" checked={!marcas}
           onChange={e => poner(e.target.checked ? null : { personal_release: gruposPR, anonimos: gruposAnon })} />
@@ -92,6 +96,7 @@ function MarcasTracker({ id, nombre, form }: { id: string; nombre: string; form:
           ))}
         </ul>
       )}
+      </div>
     </div>
   )
 }
@@ -105,6 +110,7 @@ export function OtrosTrackersCard({ form }: { form: ConfigForm }) {
   return (
     <div className="placeholder-card">
       <CabeceraTarjeta
+        icono={<IconoEnchufe size={18} />}
         titulo={t('Otros trackers')}
         descripcion={t('Para subir también a {trackers}, con el mismo fichero que en eMuwarez. Con su clave puesta, el Resumen del asistente y el de «Subir por lotes» dejan elegirlos (una subida por tracker).', { trackers: list })}
       />
@@ -112,13 +118,14 @@ export function OtrosTrackersCard({ form }: { form: ConfigForm }) {
         {others.map(({ id, nombre, configured, masked }) => {
           const isOpen = !!expanded[id]
           return (
-            <li key={id} className={`aj-tracker${isOpen ? ' aj-tracker--open' : ''}`}>
+            <li key={id} className={`aj-tracker${isOpen ? ' aj-tracker--open' : ''}`} data-nombre={nombre}>
               <button type="button" className="aj-tracker__cabecera" aria-expanded={isOpen} aria-controls={`aj-tracker-${id}`}
                 onClick={() => setExpanded(a => ({ ...a, [id]: !a[id] }))}>
                 <LogoTracker tracker={id} nombre={nombre} size={18} conNombre />
-                <span className={`aj-estado aj-estado--${configured ? 'ok' : 'falta'} aj-tracker__estado`}>
-                  <span className="aj-estado__punto" aria-hidden />
-                  {configured ? t('Configurada') : t('Sin configurar')}
+                {/* Optional: a tracker without a key is just not offered, so its state is neutral, not an error. */}
+                <span className={`aj-estado aj-estado--${configured ? 'ok' : 'neutro'} aj-tracker__estado`}>
+                  {configured && <span className="aj-estado__punto" aria-hidden />}
+                  {configured ? t('Configurada') : t('Sin clave')}
                 </span>
                 <span className="aj-tracker__flecha"><IconoDesplegar abierto={isOpen} size={12} /></span>
               </button>

@@ -94,9 +94,10 @@ export function WidgetCard() {
           path: <code>/api/widget</code>,
         })}
         lateral={configurada === null ? undefined : (
-          <span className={`aj-estado aj-estado--${configurada ? 'ok' : 'falta'}`}>
-            <span className="aj-estado__punto" aria-hidden />
-            {configurada ? t('Clave puesta') : t('Sin clave')}
+          // Optional: no upload needs it, so without it the pill is neutral, not red.
+          <span className={`aj-estado aj-estado--${configurada ? 'ok' : 'neutro'}`}>
+            {configurada && <span className="aj-estado__punto" aria-hidden />}
+            {configurada ? t('Configurada') : t('Sin clave')}
           </span>
         )}
       />

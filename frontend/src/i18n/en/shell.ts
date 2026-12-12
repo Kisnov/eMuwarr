@@ -95,6 +95,5 @@ export const shell: Record<string, string> = {
   // Settings page
   'Diagnóstico': 'Diagnostics',
   'Ajustes, diagnóstico y backup': 'Settings, diagnostics and backup',
-  'Secciones de Configuración': 'Settings sections',
   'No se pudo cargar el estado de mantenimiento: {error}': 'Could not load the maintenance status: {error}',
 }

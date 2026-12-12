@@ -8,7 +8,7 @@
  * horas de desfase en verano.
  */
 import { describe, it, expect } from 'vitest'
-import { formatBytes, formatNumero, parseServerDate, formatDate, timeAgo } from '../format'
+import { formatBytes, formatNumero, formatPorcentaje, parseServerDate, formatDate, timeAgo } from '../format'
 
 describe('tamaños', () => {
   it('un tamaño vacío o cero es una raya, no "0 B"', () => {
@@ -91,5 +91,14 @@ describe('hace cuánto', () => {
   it('algo recién hecho no se describe en el futuro', () => {
     const hace30s = new Date(Date.now() - 30_000).toISOString()
     expect(timeAgo(hace30s)).not.toContain('-')
+  })
+})
+
+describe('porcentajes', () => {
+  it('se escriben como los números de la interfaz, con una cifra decimal como mucho', () => {
+    expect(formatPorcentaje(1.23)).toBe('1,2\u00a0%')
+    expect(formatPorcentaje(0)).toBe('0\u00a0%')
+    expect(formatPorcentaje(100)).toBe('100\u00a0%')
+    expect(formatPorcentaje(null)).toBe('—')
   })
 })

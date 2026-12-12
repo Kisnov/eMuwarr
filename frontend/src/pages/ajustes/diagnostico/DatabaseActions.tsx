@@ -47,6 +47,7 @@ export function DatabaseActions({ onRefresh }: { onRefresh: () => void }) {
         type="text"
         placeholder={t('Confirmación: MANTENIMIENTO_DB')}
         aria-label={t('Confirmación de VACUUM')}
+        data-sin-autofoco
         value={vacuumConfirm}
         onChange={e => setVacuumConfirm(e.target.value)}
         className="form-input aj-campo-ancho"

@@ -196,6 +196,7 @@ export function BackupTab({ status, onRefresh }: { status: MaintenanceStatus | n
         <input
           type="text"
           aria-label={t('Confirmación de la restauración')}
+          data-sin-autofoco
           autoComplete="off"
           placeholder={t('Confirmación: RESTAURAR_CONFIG (solo para restauración real)')}
           value={restoreConfirm}
