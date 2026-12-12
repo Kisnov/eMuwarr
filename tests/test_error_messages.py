@@ -165,3 +165,11 @@ def test_telegram_logs_mask_the_token_before_cutting(http_falso, caplog, antes):
     with caplog.at_level(logging.INFO):
         send_telegram(token, "-100", "hola")
     assert "Telegram: HTTP 500" in caplog.text and "AbCdEfGhAb" not in caplog.text
+
+
+def test_qbittorrent_log_hides_a_short_qui_proxy_key(http_falso, caplog):
+    from emuwarez_uploadrr.integrations import qbittorrent as qb
+    http_falso.responde(respuesta(502, cuerpo="upstream failed for /proxy/k9z/api/v2/auth/login"))
+    with caplog.at_level(logging.INFO):
+        qb.qbit_test_connection("http://qui.lan:7476/proxy/k9z", "7476", "admin", "x")
+    assert "upstream failed for /proxy/***/api" in caplog.text and "k9z" not in caplog.text

@@ -76,6 +76,14 @@ def split_base_url(url: str) -> tuple[str, str]:
     return f"{parsed.scheme}://{host}", str(port)
 
 
+_RUTA_PROXY_QUI = re.compile(r"(/proxy/)[^/?#\s\"']+")
+
+
+def _sin_clave_qui(texto: str) -> str:
+    """`/proxy/<key>` with the key masked, however short: `tapar_claves` leaves keys under 4 characters alone."""
+    return _RUTA_PROXY_QUI.sub(r"\1***", texto)
+
+
 def _iniciar_sesion(base: str, sesion: Any, username: str, password: str, timeout: int) -> dict[str, Any]:
     """Inicia sesión en la WebUI con `sesion`, que se queda con la cookie. Devuelve {ok} o {ok: False, error}."""
     login_url = f"{base}/api/v2/auth/login"
@@ -98,10 +106,10 @@ def _iniciar_sesion(base: str, sesion: Any, username: str, password: str, timeou
             return {"ok": False, "error": t(BAD_LOGIN_ERROR), "credenciales": True}
         if exc.status == 403:
             return {"ok": False, "error": t("qBittorrent rechazó la petición (403). ¿WebUI/host bien?")}
-        logger.warning("qBittorrent: HTTP %s: %s", exc.status, one_line(tapar_claves(exc.texto(), *secretos))[:300])
+        logger.warning("qBittorrent: HTTP %s: %s", exc.status, _sin_clave_qui(one_line(tapar_claves(exc.texto(), *secretos)))[:300])
         return {"ok": False, "error": http_error_message(exc.status, "qBittorrent")}
     except http_cliente.ErrorConexion as exc:  # timeouts, DNS, connection refused…
-        logger.warning("qBittorrent: sin respuesta: %s", one_line(texto_de_error(exc, *secretos)))
+        logger.warning("qBittorrent: sin respuesta: %s", _sin_clave_qui(one_line(texto_de_error(exc, *secretos))))
         return {"ok": False, "error": connection_failure_message("qBittorrent", exc, public=False)}
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "error": t("No se pudo conectar con qBittorrent: {motivo}",
