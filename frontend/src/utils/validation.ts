@@ -39,6 +39,6 @@ export function urlOrigin(value: string): string | null {
   if (v.slice(m[0].length).includes('@')) return null
   const host = m[2].slice(m[2].lastIndexOf('@') + 1)
   // Letters of any script: an internationalized name (`servidor.españa.test`) is a plain host too.
-  if (host && !/^(?:[\p{L}\p{N}_.-]+|\[[\da-f:.]+\])(?::\d{1,5})?$/iu.test(host)) return null
+  if (host && !/^(?:[\p{L}\p{M}\p{N}_.-]+|\[[\da-f:.]+\])(?::\d{1,5})?$/iu.test(host)) return null
   return m[1] + host
 }
