@@ -8,7 +8,6 @@ describe('urlOrigin', () => {
     expect(urlOrigin('https://admin@qbit.local/path?x=1')).toBe('https://qbit.local')
     expect(urlOrigin('http://u:p@ss@10.0.0.2:8080/')).toBe('http://10.0.0.2:8080')
     expect(urlOrigin('https://qbit.local/path?token=ejemplo')).toBe('https://qbit.local')
-    expect(urlOrigin('http://qbit:8080/a@b?c=d@e')).toBe('http://qbit:8080')
   })
 
   it('leaves a bare origin as it is', () => {
@@ -28,5 +27,12 @@ describe('urlOrigin', () => {
     expect(urlOrigin('http://admin:pa/ss@host')).toBeNull()
     expect(urlOrigin('admin:pa/ss@host')).toBeNull()
     expect(urlOrigin('http://[::1]:8080/x')).toBe('http://[::1]:8080')
+  })
+
+  it('gives no origin when an @ comes after the cut: a password part could pass for a port', () => {
+    expect(urlOrigin('http://admin:123/secret@host')).toBeNull()
+    expect(urlOrigin('admin:123/secret@host')).toBeNull()
+    expect(urlOrigin('http://admin:123?x@host')).toBeNull()
+    expect(urlOrigin('http://qbit:8080/a@b')).toBeNull()
   })
 })
