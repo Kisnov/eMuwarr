@@ -46,6 +46,9 @@ export function Modal({ titulo, onClose, className, style, tituloStyle, children
     if (!el.contains(document.activeElement)) el.focus()
     const teclas = (e: KeyboardEvent) => {
       if (e.defaultPrevented || abiertos[abiertos.length - 1] !== el) return
+      // Inside a region that is hidden now (an area of Configuración left with its dialog open) it is not on
+      // screen: Tab and Escape belong to the page. Back in that area the dialog is there again, as it was left.
+      if (el.closest('[hidden]')) return
       if (e.key === 'Escape') {
         e.preventDefault()
         cerrar.current()

@@ -16,6 +16,8 @@ function areaFromPath(): string | null {
   return page === 'settings' ? validArea(area) : null
 }
 const pathOf = (area: string | null) => (area ? `/settings/${area}` : '/settings')
+// The address as it is now, query and fragment included: an alias (/settings/otros) stays as typed.
+const fullAddress = () => window.location.pathname + window.location.search + window.location.hash
 
 // ---------- Main page ----------
 export function SettingsPage() {
@@ -28,8 +30,11 @@ export function SettingsPage() {
   useAlSalir(() => { setReinicio(n => n + 1); setArea(null) })
   // The section asked for from another screen (the upload wizard).
   const [seccionPedida, setSeccionPedida] = useState<string | null>(null)
+  // The address this page is at, as the user reached it: what Back puts back if leaving is cancelled.
+  const address = useRef(window.location.pathname.startsWith('/settings') ? fullAddress() : pathOf(area))
   useAlEntrar(() => {
     setArea(areaFromPath())
+    if (window.location.pathname.startsWith('/settings')) address.current = fullAddress()
     let id: string | null = null
     try { id = sessionStorage.getItem(CLAVE_IR_A_SECCION); sessionStorage.removeItem(CLAVE_IR_A_SECCION) } catch { /* ignore */ }
     if (id) setSeccionPedida(id)
@@ -37,13 +42,17 @@ export function SettingsPage() {
 
   // Back/Forward between areas: the shell only looks at the first segment, this page at the second.
   useEffect(() => {
-    const onPop = () => { if (window.location.pathname.startsWith('/settings')) setArea(areaFromPath()) }
+    const onPop = () => {
+      if (!window.location.pathname.startsWith('/settings')) return
+      address.current = fullAddress()
+      setArea(areaFromPath())
+    }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
   // Where this page is, open area included: Back or Forward out of it with unsaved changes puts this address back
-  // while it asks (AppShell), so the area stays open.
-  useEffect(() => registerSectionPath('settings', () => pathOf(area)), [area])
+  // while it asks (AppShell), so the area stays open, at the address it had.
+  useEffect(() => registerSectionPath('settings', () => address.current), [])
 
   const loadStatus = useCallback(async () => {
     try {
@@ -89,6 +98,7 @@ export function SettingsPage() {
     setMsgPasajero(null)
     const path = pathOf(id)
     if (window.location.pathname !== path) window.history.pushState({}, '', path)
+    address.current = fullAddress()
   }, [])
 
   return (

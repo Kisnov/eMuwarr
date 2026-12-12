@@ -23,4 +23,10 @@ describe('urlOrigin', () => {
     expect(urlOrigin('admin:secreto@qbit:8080/qbt')).toBe('qbit:8080')
     expect(urlOrigin('qbit.local#token=ejemplo')).toBe('qbit.local')
   })
+
+  it('gives no origin when the cut would leave part of a password (a / inside it)', () => {
+    expect(urlOrigin('http://admin:pa/ss@host')).toBeNull()
+    expect(urlOrigin('admin:pa/ss@host')).toBeNull()
+    expect(urlOrigin('http://[::1]:8080/x')).toBe('http://[::1]:8080')
+  })
 })

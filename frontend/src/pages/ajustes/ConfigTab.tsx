@@ -313,7 +313,7 @@ function summaryOf(id: string, form: ConfigForm, status: MaintenanceStatus | nul
         status: qbitStatus(true),
         facts: <>
           {/* Never the user and password a URL may carry, saved or still a draft. */}
-          {url && <Fact k="URL"><code>{urlOrigin(url)}</code></Fact>}
+          {url && <Fact k="URL">{urlOrigin(url) === null ? <span className="aj-muted">{t('Dirección no válida')}</span> : <code>{urlOrigin(url)}</code>}</Fact>}
           {form.qbitTag.trim() && <Fact k={t('Tag')}>{form.qbitTag.trim()}</Fact>}
           {qui && <Fact k={t('Proxy')}>qui</Fact>}
         </>,
@@ -532,6 +532,13 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
   const [notif, setNotif] = useState<SaveExpose | null>(null)
   // Real restores so far: each one mounts the notifications again, reading the restored settings from the server.
   const [restores, setRestores] = useState(0)
+  // A real restore waiting for its answer; and the one save bar's save, notifications and form together.
+  const [restoring, setRestoring] = useState(false)
+  const [savingAll, setSavingAll] = useState(false)
+  // Counts real restores started: a save that began before one doesn't write the form after it.
+  const restoreGeneration = useRef(0)
+  // The shared form's areas can't be edited: a restore is being applied or read back, or a combined save is going.
+  const locked = form.reloading || restoring || savingAll
   // The overview names the theme in use, which the picker (or another tab) changes without a save.
   const [, setTheme] = useState(currentTheme)
   useEffect(() => onThemeChange(setTheme), [])
@@ -554,7 +561,8 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
     : <ErrorDeCarga mensaje={t('No se pudo cargar la configuración: {error}', { error: form.errorCarga ?? '' })} onReintentar={form.reintentar} />
 
   // ----- search: reads the mounted areas, so it finds a field whatever area is open -----
-  useEffect(() => { setSearchHits(searchSettings(consulta, raiz.current)) }, [consulta])
+  // Again once the shared form's fields mount (a retried read that arrives mid-search), not only when the text changes.
+  useEffect(() => { setSearchHits(searchSettings(consulta, raiz.current)) }, [consulta, formReady])
 
   // ----- opening an area, and the field a result points at -----
   function focusPending(id: string) {
@@ -617,6 +625,9 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
     previous.current = area
     if (area) { focusPending(area); return }
     if (!cameFrom) return
+    // A search typed in an area doesn't follow you to the overview (by its link, the main menu or Back): there it
+    // would replace the groups with its results.
+    setConsulta('')
     requestAnimationFrame(() => {
       const focused = document.activeElement
       if (focused && focused !== document.body && !raiz.current?.contains(focused)) return
@@ -641,11 +652,21 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
   // next (a failure there stops the rest) and the form last, so its answer, which already has the notifications,
   // is the one that stays (and a new language reloads the page only once both are saved).
   async function save() {
-    if (form.reloading) return
+    if (locked) return
     const valid = !configDirty || form.validate()
     const notificationsSaved = valid && notifDirty && !!notif
-    if (notificationsSaved && !(await notif.onSave())) return
-    if (valid && configDirty) await form.handleSave({ notificationsSaved })
+    // While the notifications save, the form's areas are out of reach: what goes next is the form as it was at the
+    // click, and an edit made meanwhile would be sent as the older value and then dropped. A restore that started
+    // meanwhile (all drafts undone, so Backup allowed it) cancels the rest: the form holds the older copy.
+    const generation = restoreGeneration.current
+    setSavingAll(true)
+    try {
+      if (notificationsSaved && !(await notif.onSave())) return
+      if (generation !== restoreGeneration.current) return
+      if (valid && configDirty) await form.handleSave({ notificationsSaved })
+    } finally {
+      setSavingAll(false)
+    }
     // A field that failed validation in an area that is not open: open it, so the focus lands on it.
     requestAnimationFrame(() => {
       const field = raiz.current?.querySelector<HTMLElement>('[data-area] [aria-invalid="true"]')
@@ -656,10 +677,17 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
       }
     })
   }
-  // After a real restore every form reads the settings again, so a later save can't write its older copy back.
+  // After a real restore every form reads the settings again, so a later save can't write its older copy back. It
+  // also runs after a real restore that failed: the server may have written part of the copy before failing.
   function afterRestore() {
     form.reloadAfterRestore()
     setRestores(n => n + 1)
+  }
+  // From the moment a real restore is sent until its answer: nothing in the form can change, and a save in progress
+  // stops before writing the form.
+  function onRestoring(busy: boolean) {
+    if (busy) restoreGeneration.current++
+    setRestoring(busy)
   }
   // «Descartar» drops every unsaved change the bar counts: the shared form's and the notifications'.
   function discard() {
@@ -767,12 +795,12 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
   const renderArea = (id: string, contenido: ReactNode) => {
     const isOpen = area === id
     if (MOUNTED_ON_OPEN.has(id) && !isOpen && !opened.has(id)) return null
-    // While a restore's settings are read again the form's fields are out of reach: that answer replaces them all.
-    const locked = form.reloading && !WITHOUT_FORM.has(id)
+    // While a restore is applied or read back, or a combined save goes, the form's fields are out of reach.
+    const areaLocked = locked && !WITHOUT_FORM.has(id)
     return (
       <div key={id} data-area={id} data-seccion={id} id={`aj-area-${id}`} className="aj-area" role="region"
         hidden={!isOpen || searching} tabIndex={-1} aria-label={BY_ID.get(id)?.title}
-        inert={locked} aria-busy={locked || undefined}>
+        inert={areaLocked} aria-busy={areaLocked || undefined}>
         {WITHOUT_FORM.has(id) || formReady ? contenido : formPending}
       </div>
     )
@@ -906,15 +934,16 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
             {renderArea('interfaz', <InterfaceCard form={form} />)}
             {renderArea('cuenta', <><AccountCard /><SessionsCard /></>)}
             {renderArea('widget', <WidgetCard />)}
+            {/* Remounted after a restore (key): its path mappings editor then reads the restored rules. */}
             {renderArea('diagnostico', <>
               <AreaHeader title={t('Diagnóstico')} icon={<IconoComprobar size={18} />}
                 description={t('La versión, las comprobaciones del entorno, la base de datos y el informe para abrir un issue.')} />
-              <DiagnosticsTab status={status} statusError={statusError} onRefresh={onRefreshStatus} active={area === 'diagnostico'} />
+              <DiagnosticsTab key={restores} status={status} statusError={statusError} onRefresh={onRefreshStatus} active={area === 'diagnostico'} />
             </>)}
             {renderArea('backup', <>
               <AreaHeader title="Backup" icon={<IconoGuardar size={18} />}
                 description={t('Copias de la configuración: crearlas, descargarlas y restaurarlas.')} />
-              <BackupTab status={status} onRefresh={onRefreshStatus} onRestored={afterRestore} unsavedChanges={configDirty || notifDirty} />
+              <BackupTab status={status} onRefresh={onRefreshStatus} onRestoring={onRestoring} onRestored={afterRestore} unsavedChanges={configDirty || notifDirty} />
             </>)}
           </FieldLayoutContext.Provider>
         </div>
@@ -924,7 +953,7 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
         <BarraGuardado
           resumen={barSummary}
           guardando={form.saving || !!notif?.saving}
-          deshabilitado={form.reloading}
+          deshabilitado={form.reloading || restoring}
           onGuardar={() => { void save() }}
           onDescartar={configDirty || notifDirty ? discard : undefined}
         />

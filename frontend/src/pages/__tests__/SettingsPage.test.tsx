@@ -1590,6 +1590,67 @@ describe('Configuración: backup', () => {
     expect(emuArea.hasAttribute('aria-busy')).toBe(false)
   })
 
+  it('the form is out of reach while a real restore is sent, and is read again even when the restore fails', async () => {
+    let fail: (e: Error) => void = () => {}
+    vi.mocked(restoreBackup).mockImplementation(() => new Promise((_, reject) => { fail = reject }))
+    await backup()
+    const reads = vi.mocked(fetchSettings).mock.calls.length
+    await restore()
+    const qbitArea = document.querySelector('[data-area="qbittorrent"]')!
+    expect(qbitArea.hasAttribute('inert')).toBe(true)
+    // The server may have written part of the copy before failing: the forms read the settings again anyway.
+    vi.mocked(fetchSettings).mockImplementation(async () => ({ ...structuredClone(AJUSTES), qbit_tag: 'Restaurada' }))
+    await act(async () => { fail(new Error('extracción fallida')) })
+    await esperar()
+    expect(texto()).toContain('extracción fallida')
+    expect(vi.mocked(fetchSettings).mock.calls.length).toBeGreaterThan(reads)
+    expect(campo('Tag', 'qbittorrent').value).toBe('Restaurada')
+    expect(qbitArea.hasAttribute('inert')).toBe(false)
+  })
+
+  it('a path mappings draft in Diagnóstico also stops a real restore, and after one the editor reads the restored rules', async () => {
+    vi.mocked(restoreBackup).mockResolvedValue({ ok: true, message: 'Restaurado' })
+    await montar()
+    await openArea('diagnostico')
+    await pulsar(boton('+ Añadir regla'))
+    await openArea('backup')
+    await restore()
+    expect(restoreBackup).not.toHaveBeenCalled()
+    expect(texto()).toContain('Guarda o descarta los cambios sin guardar antes de restaurar')
+
+    await openArea('diagnostico')
+    await pulsar(within('diagnostico').querySelector('button[aria-label="Quitar regla"]')!)
+    const restored = { from: '/data/restaurada', to: '/mnt/restaurada' }
+    vi.mocked(fetchSettings).mockImplementation(async () => ({ ...structuredClone(AJUSTES), path_mappings: [restored] }))
+    await openArea('backup')
+    await restore()
+    expect(restoreBackup).toHaveBeenCalledTimes(1)
+    await esperar()
+    await openArea('diagnostico')
+    await esperar()
+    expect(porPlaceholder('Ruta de Radarr/Sonarr').value).toBe('/data/restaurada')
+  })
+
+  it('while the notifications save, the form is out of reach, and what it then saves is what was there at the click', async () => {
+    await montar()
+    await openArea('qbittorrent')
+    await escribir(campo('Tag', 'qbittorrent'), 'Nuevo')
+    await openArea('notificaciones')
+    await pulsar(discordToggle())
+    let answer: () => void = () => {}
+    const real = vi.mocked(updateSettings).getMockImplementation()!
+    vi.mocked(updateSettings).mockImplementationOnce(p => new Promise(resolve => { answer = () => resolve(real(p)) }))
+    await pulsar(boton('Guardar'))
+    const qbitArea = document.querySelector('[data-area="qbittorrent"]')!
+    expect(qbitArea.hasAttribute('inert')).toBe(true)
+    expect(qbitArea.getAttribute('aria-busy')).toBe('true')
+    await act(async () => { answer() })
+    await esperar()
+    expect(vi.mocked(updateSettings).mock.calls).toHaveLength(2)
+    expect(vi.mocked(updateSettings).mock.calls[1][0]).toMatchObject({ qbit_tag: 'Nuevo' })
+    expect(qbitArea.hasAttribute('inert')).toBe(false)
+  })
+
   it('a real restore waits until the unsaved changes are saved or discarded; a preview does not', async () => {
     vi.mocked(restoreBackup).mockResolvedValue({ ok: true, message: 'Restaurado' })
     await backup()
@@ -2039,5 +2100,57 @@ describe('Configuración: nothing unsaved is lost, and the recovery tools stay r
     expect(openAreas()).toEqual(['tmdb'])
     await openArea('qbittorrent')
     expect(sectionPath('settings')).toBe('/settings/qbittorrent')
+  })
+})
+
+describe('Configuración: search, dialogs and the address as you leave an area', () => {
+  const buscar = (q: string) => escribir(searchBox(), q)
+
+  it('a search typed in an area does not follow you to the overview', async () => {
+    await montar()
+    await openArea('tmdb')
+    await buscar('zzz')
+    expect(texto()).toContain('Ningún ajuste coincide con «zzz».')
+    await act(async () => { returnToSectionStart('settings') })
+    await esperar()
+    expect(texto()).not.toContain('Ningún ajuste coincide')
+    expect(document.querySelector('.aj-resumen__grupos')).not.toBeNull()
+  })
+
+  it('a search started while a retried read is pending finds the fields once they arrive', async () => {
+    vi.mocked(fetchSettings).mockRejectedValueOnce(new Error('sin conexión'))
+    await montar()
+    let answer: (s: typeof AJUSTES) => void = () => {}
+    vi.mocked(fetchSettings).mockImplementation(() => new Promise(resolve => { answer = resolve }))
+    await pulsar(boton('Reintentar'))
+    await buscar('región')
+    await act(async () => { answer(structuredClone(AJUSTES)) })
+    await esperar()
+    const found = [...document.querySelectorAll('.aj-resultados .aj-resultado__texto')].map(n => n.textContent)
+    expect(found).toContain('Región')
+  })
+
+  it('a dialog left open in an area that is hidden now does not take Tab or Escape', async () => {
+    vi.mocked(getWidgetKeyStatus).mockResolvedValue({ configurada: true })
+    await montar()
+    await openArea('widget')
+    await esperar()
+    await pulsar(boton('Quitar clave'))
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+    await act(async () => { returnToSectionStart('settings') })
+    await esperar()
+    for (const key of ['Tab', 'Escape']) {
+      const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+      document.dispatchEvent(e)
+      expect(e.defaultPrevented).toBe(false)
+    }
+  })
+
+  it('the address put back when leaving is cancelled is the one you were at, alias and query included', async () => {
+    await montar(false, '/settings/otros?desde=aviso')
+    expect(openAreas()).toEqual(['subida'])
+    expect(sectionPath('settings')).toBe('/settings/otros?desde=aviso')
+    await openArea('tmdb')
+    expect(sectionPath('settings')).toBe('/settings/tmdb')
   })
 })
