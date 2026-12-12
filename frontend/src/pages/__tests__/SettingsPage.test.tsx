@@ -719,7 +719,7 @@ describe('Configuración: overview, areas and address', () => {
     expect(franja()).toBeNull()
   })
 
-  it('the qBittorrent row never shows the user and password a URL carries, saved or typed', async () => {
+  it('the qBittorrent row shows only the origin: never the user, password, path or query, saved or typed', async () => {
     vi.mocked(fetchSettings).mockImplementation(async () => ({ ...structuredClone(AJUSTES), qbit_url: 'http://admin:secreto@qbit:8080' }))
     await montar()
     expect(facts('qbittorrent')).toContain('http://qbit:8080')
@@ -727,6 +727,10 @@ describe('Configuración: overview, areas and address', () => {
     await escribir(campo('URL del WebUI'), 'http://otro:clave@qbit2:9090')
     expect(facts('qbittorrent')).toContain('http://qbit2:9090')
     expect(facts('qbittorrent')).not.toContain('clave')
+    await escribir(campo('URL del WebUI'), 'https://qbit.local/qbt?token=ejemplo')
+    expect(facts('qbittorrent')).toContain('https://qbit.local')
+    expect(facts('qbittorrent')).not.toContain('token')
+    await escribir(campo('URL del WebUI'), 'http://otro:clave@qbit2:9090')
     // The field itself keeps what was typed: it is what the connection uses.
     expect(campo('URL del WebUI').value).toBe('http://otro:clave@qbit2:9090')
   })
@@ -1391,6 +1395,16 @@ describe('Configuración: diagnostics', () => {
     expect(texto()).toContain('Estás en la última versión publicada')
   })
 
+  it('a version answer that arrives after leaving Diagnóstico shows nothing on the area open now', async () => {
+    let answer: (v: Awaited<ReturnType<typeof getVersionInfo>>) => void = () => {}
+    vi.mocked(getVersionInfo).mockImplementation(() => new Promise(resolve => { answer = resolve }))
+    await diagnostico()
+    await openArea('tmdb')
+    await act(async () => { answer({ version: '0.14.0', estado: 'al_dia', ultima: {} } as Awaited<ReturnType<typeof getVersionInfo>>) })
+    await esperar()
+    expect(texto()).not.toContain('Estás en la última versión publicada')
+  })
+
   it('when the maintenance status cannot be read, its parts say so instead of loading for ever, and retry', async () => {
     vi.mocked(getMaintenanceStatus).mockRejectedValueOnce(new Error('sin red'))
     await diagnostico()
@@ -1963,6 +1977,27 @@ describe('Configuración: nothing unsaved is lost, and the recovery tools stay r
     expect(updateSettings).toHaveBeenCalledTimes(1)
     expect(vi.mocked(updateSettings).mock.calls[0][0]).not.toHaveProperty('qbit_url')
     expect(counter()).toBe('1 campo y las notificaciones han cambiado')
+  })
+
+  it('when the notifications save and the settings then fail, the message says both', async () => {
+    await montar()
+    await escribir(campo('URL del WebUI'), 'http://qbit:9090')
+    await pulsar(discordBox())
+    vi.mocked(updateSettings)
+      .mockImplementationOnce(async () => structuredClone(AJUSTES))
+      .mockRejectedValueOnce(new Error('caído'))
+    await pulsar(boton('Guardar'))
+    expect(updateSettings).toHaveBeenCalledTimes(2)
+    expect(texto()).toContain('✗ Las notificaciones se han guardado, la configuración no: caído')
+    expect(counter()).toBe('1 campo ha cambiado')
+  })
+
+  it('a save of both settings and notifications says so when it works', async () => {
+    await montar()
+    await escribir(campo('URL del WebUI'), 'http://qbit:9090')
+    await pulsar(discordBox())
+    await pulsar(boton('Guardar'))
+    expect(texto()).toContain('✓ Configuración y notificaciones guardadas')
   })
 
   it('Back out of an area with unsaved changes puts back its full address while it asks, so the area stays open', async () => {

@@ -263,7 +263,9 @@ export function useConfigForm() {
     return false
   }
 
-  async function handleSave() {
+  /** Saves the form. `notificationsSaved`: the page's «Guardar» already saved the notifications just before, so the
+   *  message speaks for both and a failure here doesn't hide that they were saved. */
+  async function handleSave({ notificationsSaved = false }: { notificationsSaved?: boolean } = {}) {
     if (!settings || reloading || !validate()) return
     setSaving(true)
     setMsg(null)
@@ -366,9 +368,13 @@ export function useConfigForm() {
       }))
       // A new language needs a reload: module-level texts were built in the old one.
       if (adoptLanguage(updated.ui_language)) window.location.reload()
-      setMsg({ ok: true, text: t('✓ Configuración guardada') })
+      setMsg({ ok: true, text: notificationsSaved ? t('✓ Configuración y notificaciones guardadas') : t('✓ Configuración guardada') })
     } catch (e: unknown) {
-      setMsg({ ok: false, text: `✗ ${e instanceof Error ? e.message : String(e)}` })
+      const error = e instanceof Error ? e.message : String(e)
+      setMsg({
+        ok: false,
+        text: notificationsSaved ? t('✗ Las notificaciones se han guardado, la configuración no: {error}', { error }) : `✗ ${error}`,
+      })
     } finally {
       setSaving(false)
     }

@@ -10,8 +10,10 @@ import { ErrorDeCarga } from './ErrorDeCarga'
 import { IconoAyuda, IconoBaseDatos, IconoCarpeta } from '../../components/Iconos'
 import { t, tj } from '../../i18n'
 
-export function DiagnosticsTab({ status, statusError = null, onRefresh }: {
+export function DiagnosticsTab({ status, statusError = null, onRefresh, active = true }: {
   status: MaintenanceStatus | null
+  // Whether Diagnóstico is the open area (it stays mounted, hidden, once opened).
+  active?: boolean
   // Why the maintenance status could not be read: its parts say so instead of «Cargando…» for ever.
   statusError?: string | null
   onRefresh: () => void
@@ -20,7 +22,7 @@ export function DiagnosticsTab({ status, statusError = null, onRefresh }: {
   const loading = <p className="aj-sec-13">{t('Cargando…')}</p>
   return (
     <div className="aj-col-16">
-      <VersionCard />
+      <VersionCard active={active} />
       <ComprobacionesCard />
       <div className="placeholder-card">
         <CabeceraTarjeta

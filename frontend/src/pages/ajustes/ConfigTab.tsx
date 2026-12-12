@@ -31,7 +31,7 @@ import { currentTheme, onThemeChange } from '../../utils/theme'
 import { tamanoUi } from '../../utils/uiScale'
 import { formatBytes, formatDate, formatPercent } from '../../utils/format'
 import { desplazarAlContenedor } from '../../utils/desplazar'
-import { withoutCredentials } from '../../utils/validation'
+import { urlOrigin } from '../../utils/validation'
 import { LANGUAGES, t } from '../../i18n'
 
 // ---------- The areas ----------
@@ -313,7 +313,7 @@ function summaryOf(id: string, form: ConfigForm, status: MaintenanceStatus | nul
         status: qbitStatus(true),
         facts: <>
           {/* Never the user and password a URL may carry, saved or still a draft. */}
-          {url && <Fact k="URL"><code>{withoutCredentials(url)}</code></Fact>}
+          {url && <Fact k="URL"><code>{urlOrigin(url)}</code></Fact>}
           {form.qbitTag.trim() && <Fact k={t('Tag')}>{form.qbitTag.trim()}</Fact>}
           {qui && <Fact k={t('Proxy')}>qui</Fact>}
         </>,
@@ -643,8 +643,9 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
   async function save() {
     if (form.reloading) return
     const valid = !configDirty || form.validate()
-    if (valid && notifDirty && notif && !(await notif.onSave())) return
-    if (valid && configDirty) await form.handleSave()
+    const notificationsSaved = valid && notifDirty && !!notif
+    if (notificationsSaved && !(await notif.onSave())) return
+    if (valid && configDirty) await form.handleSave({ notificationsSaved })
     // A field that failed validation in an area that is not open: open it, so the focus lands on it.
     requestAnimationFrame(() => {
       const field = raiz.current?.querySelector<HTMLElement>('[data-area] [aria-invalid="true"]')
@@ -905,7 +906,7 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
             {renderArea('diagnostico', <>
               <AreaHeader title={t('Diagnóstico')} icon={<IconoComprobar size={18} />}
                 description={t('La versión, las comprobaciones del entorno, la base de datos y el informe para abrir un issue.')} />
-              <DiagnosticsTab status={status} statusError={statusError} onRefresh={onRefreshStatus} />
+              <DiagnosticsTab status={status} statusError={statusError} onRefresh={onRefreshStatus} active={area === 'diagnostico'} />
             </>)}
             {renderArea('backup', <>
               <AreaHeader title="Backup" icon={<IconoGuardar size={18} />}

@@ -197,6 +197,8 @@ export const settings: Record<string, string> = {
   'La URL del proxy de qui debe empezar por http:// o https:// e incluir un host válido': 'The qui proxy URL must start with http:// or https:// and include a valid host',
   'error desconocido': 'unknown error',
   '✓ Configuración guardada': '✓ Settings saved',
+  '✓ Configuración y notificaciones guardadas': '✓ Settings and notifications saved',
+  '✗ Las notificaciones se han guardado, la configuración no: {error}': '✗ The notifications were saved, the settings were not: {error}',
   'Con el que inicias sesión ahora.': 'The one you sign in with now.',
   'Solo se sube lo que está dentro de ellas. Vacío, no se sube nada.': 'Only what is inside them is uploaded. Empty, nothing is uploaded.',
   'Para reconocer tus peticiones en «Mis peticiones».': 'To recognise your requests in “My requests”.',

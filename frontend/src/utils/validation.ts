@@ -26,8 +26,12 @@ export function isValidPublicUrl(value: string): boolean {
   }
 }
 
-/** The URL as it may be shown on screen: without the user and password it can carry (`http://u:p@host`). Only for
- *  display: what the connection uses stays as typed. */
-export function withoutCredentials(value: string): string {
-  return value.replace(/^([a-z][a-z\d+.-]*:\/\/)[^/?#]*@/i, '$1')
+/** What of a URL may be shown on screen: its scheme, host and port only. The user and password it can carry
+ *  (`http://u:p@host`) and a path or query (which may hold a token) are left out. Only for display: what the
+ *  connection uses stays as typed. Text that isn't a URL with a scheme is shown as it is. */
+export function urlOrigin(value: string): string {
+  const m = /^([a-z][a-z\d+.-]*:\/\/)([^/?#]*)/i.exec(value.trim())
+  if (!m) return value
+  const host = m[2].slice(m[2].lastIndexOf('@') + 1)
+  return m[1] + host
 }

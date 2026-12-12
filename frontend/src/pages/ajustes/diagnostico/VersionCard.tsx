@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { getVersionInfo, type VersionInfo } from '../../../api/maintenance'
 import { HoverTitle } from '../../../components/Tooltip'
 import { IconoVersion } from '../../../components/Iconos'
@@ -6,10 +6,14 @@ import { useSettingsMessage } from '../mensajes'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
 import { t } from '../../../i18n'
 
-export function VersionCard() {
+/** `active`: Diagnóstico is the open area. It stays mounted once opened, so an answer can arrive after leaving it:
+ *  then the passing «al día» message is not shown on whatever area is open now. */
+export function VersionCard({ active = true }: { active?: boolean }) {
   const [info, setInfo] = useState<VersionInfo | null>(null)
   const [comprobando, setComprobando] = useState(false)
   const mensaje = useSettingsMessage()
+  const activeRef = useRef(active)
+  activeRef.current = active
 
   const cargar = useCallback(async (refrescar = false) => {
     setComprobando(refrescar)
@@ -26,7 +30,7 @@ export function VersionCard() {
         mensaje(false, datos.ultima.version ? t('Hay una versión más nueva: v{version}', { version: datos.ultima.version }) : t('Hay una versión más nueva'),
                 { tono: 'aviso', permanente: true })
       } else if (datos.estado === 'al_dia') {
-        mensaje(true, t('Estás en la última versión publicada'), { borrarPermanente: true })
+        if (activeRef.current) mensaje(true, t('Estás en la última versión publicada'), { borrarPermanente: true })
       } else {
         mensaje(false, datos.motivo || t('No se ha podido comprobar si hay una versión más nueva'),
                 { tono: 'aviso', permanente: true })
