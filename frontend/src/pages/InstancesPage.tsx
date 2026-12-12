@@ -439,14 +439,14 @@ export function InstancesPage() {
           action={<button className="btn btn-primary btn-sm" onClick={abrirAlta}>{t('+ Añadir instancia')}</button>}
         />
       ) : (
-        <ul className="inst-lista">
+        <ul className="inst-lista placeholder-card">
           {instances.map(inst => {
             const estado = estadoDeInstancia(inst, caidas)
             const prueba = testResults[inst.id]
             const sync = syncResults[inst.id]
             const esCarpeta = inst.type === 'carpeta'
             return (
-              <li key={inst.id} className={`instance-card inst-tarjeta inst-tarjeta--${estado.tono}`}>
+              <li key={inst.id} className={`inst-tarjeta inst-tarjeta--${estado.tono}`}>
                 {editingId === inst.id && editForm ? (
                   <div className="inst-edicion" id={`inst-edicion-${inst.id}`}>
                     {/* Qué instancia se edita: los campos solos no lo decían. */}
@@ -500,7 +500,7 @@ export function InstancesPage() {
                 ) : (
                   <>
                     <div className="instance-card-info">
-                      <ServiceIcon type={inst.type as InstanceKind} size={30} />
+                      <ServiceIcon type={inst.type as InstanceKind} size={24} />
                       <div className="instance-card-meta">
                         <div className="inst-nombre">
                           <h2 className="inst-titulo">{inst.name}</h2>
@@ -511,9 +511,12 @@ export function InstancesPage() {
                             {estado.etiqueta}
                           </span>
                         </div>
-                        <div className="instance-card-url" title={inst.url}>{inst.url}</div>
-                        {/* Tres datos sueltos: cada uno en su hueco, no cosidos con puntos. */}
+                        {/* The address and the loose data share one line under the name, each in its own slot. */}
                         <dl className="inst-datos">
+                          <div className="inst-datos__url">
+                            <dt className="solo-lector">{esCarpeta ? t('Ruta de la carpeta') : 'URL'}</dt>
+                            <dd className="instance-card-url" title={inst.url}>{inst.url}</dd>
+                          </div>
                           {!esCarpeta && <div><dt>API key</dt><dd>{inst.api_key_masked}</dd></div>}
                           <div><dt>{t('Añadida')}</dt><dd>{formatDate(inst.created_at)}</dd></div>
                           {estado.detalle && <div><dt>{estado.detalle.titulo}</dt><dd>{estado.detalle.valor}</dd></div>}

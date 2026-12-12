@@ -382,25 +382,35 @@
 }
 
 /* Lista: una tarjeta por instancia; su estado va en la insignia del nombre. */
-.inst-lista {
+/* One panel with a row per instance, split by hairlines (like Tareas and Configuración's overview). */
+.placeholder-card.inst-lista {
   list-style: none;
   margin: 0;
   padding: 0;
+  overflow: hidden;
+}
+
+.inst-tarjeta {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.instance-card.inst-tarjeta {
-  position: relative;
   flex-wrap: wrap;
-  align-items: flex-start;
-  padding: 16px 20px 16px 22px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 16px 12px 18px;
+  transition: background-color 0.15s;
+}
+
+.inst-lista > .inst-tarjeta + .inst-tarjeta {
+  border-top: 1px solid var(--border);
+}
+
+.inst-tarjeta:hover {
+  background: var(--bg-card-hover);
 }
 
 
-.instance-card.inst-tarjeta .instance-card-info { align-items: flex-start; min-width: min(100%, 320px); }
-.instance-card.inst-tarjeta .instance-card-actions { flex-wrap: wrap; justify-content: flex-end; }
+.inst-tarjeta .instance-card-info { min-width: min(100%, 320px); }
+.inst-tarjeta .instance-card-actions { flex-wrap: wrap; justify-content: flex-end; }
 
 .inst-nombre {
   display: flex;
@@ -447,14 +457,21 @@
   border-color: color-mix(in srgb, var(--color-error) 30%, transparent);
 }
 
-.instance-card.inst-tarjeta .instance-card-url { margin-top: 3px; }
+/* The address leads the data line and is the one that gives way when the row is narrow. */
+.inst-datos > .inst-datos__url {
+  flex: 0 1 auto;
+  min-width: 0;
+  /* Capped, so a long path is cut instead of pushing the key and the dates onto another line. */
+  max-width: min(100%, 40ch);
+}
+.inst-datos .instance-card-url { overflow-wrap: normal; }
 
 /* Datos sueltos: cada uno con su nombre y su valor. */
 .inst-datos {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 20px;
-  margin: 8px 0 0;
+  margin: 4px 0 0;
   font-size: 12px;
 }
 .inst-datos > div {
@@ -510,14 +527,17 @@
 
 /* Con poco ancho los botones pasan debajo de los datos, en una fila que se reparte. */
 @media (max-width: 900px) {
-  .instance-card.inst-tarjeta .instance-card-actions {
+  .inst-tarjeta .instance-card-actions {
     width: 100%;
     justify-content: flex-start;
   }
+  /* The data wraps onto more lines: the icon stays by the name instead of floating in the middle. */
+  .inst-tarjeta .instance-card-info { align-items: flex-start; }
+  .inst-tarjeta .instance-card-info > svg { margin-top: 1px; flex-shrink: 0; }
 }
 @media (max-width: 520px) {
-  .instance-card.inst-tarjeta { padding: 14px 14px 14px 18px; }
-  .instance-card.inst-tarjeta .instance-card-actions .btn { flex: 1 1 calc(50% - 8px); justify-content: center; }
+  .inst-tarjeta { padding: 12px 14px; }
+  .inst-tarjeta .instance-card-actions .btn { flex: 1 1 calc(50% - 8px); justify-content: center; }
 }
 
 /* ---- Logs ---- */
