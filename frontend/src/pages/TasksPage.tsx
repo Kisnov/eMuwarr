@@ -217,10 +217,19 @@ function TaskCard({ task, onChanged, onNavigate }: { task: ScheduledTask; onChan
   const [hora, setHora] = useState(task.run_at ?? HORA_POR_DEFECTO)
   const [saving, setSaving] = useState(false)
   const [running, setRunning] = useState(false)
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  // `at`: when it was said, so a later run of the task (scheduled, or from elsewhere) takes the row back.
+  const [msg, setMsgState] = useState<{ ok: boolean; text: string; at: number } | null>(null)
+  const setMsg = (m: { ok: boolean; text: string } | null) => setMsgState(m && { ...m, at: Date.now() })
   const [horarioGuardado, avisarHorario, ocultarHorario] = useConfirmacion()
   const [logsOpen, setLogsOpen] = useState(false)
-  const [abierta, setAbierta] = useState(task.enabled && task.last_status === 'failed')
+  // A task that failed starts open, and opens when a refresh brings a new failure; closing it is up to the user.
+  const falla = task.enabled && task.last_status === 'failed'
+  const [abierta, setAbierta] = useState(falla)
+  const [fallaVista, setFallaVista] = useState(falla)
+  if (falla !== fallaVista) {
+    setFallaVista(falla)
+    if (falla) setAbierta(true)
+  }
 
   useEffect(() => { setIntervalValue(task.interval_minutes) }, [task.interval_minutes])
   useEffect(() => {
@@ -284,8 +293,10 @@ function TaskCard({ task, onChanged, onNavigate }: { task: ScheduledTask; onChan
   const idCuerpo = `${base}-cuerpo`
   const arreglo = task.enabled && task.last_status === 'failed' ? DONDE_SE_ARREGLA[task.task_key] : undefined
   // The row's second line: a run started here, else what the last run said, else what the task does.
-  const fallida = msg ? !msg.ok : task.last_status === 'failed'
-  const linea = msg?.text || task.last_summary || task.description
+  const ultimaEjecucion = task.last_run_at ? Date.parse(task.last_run_at) : NaN
+  const msgVigente = msg && !(ultimaEjecucion > msg.at) ? msg : null
+  const fallida = msgVigente ? !msgVigente.ok : falla
+  const linea = msgVigente?.text || task.last_summary || task.description
   const cuando = task.run_at !== null
     ? t('Cada día a las {hora}', { hora: task.run_at })
     : t('Cada {intervalo}', { intervalo: etiquetaIntervalo(task.interval_minutes) })

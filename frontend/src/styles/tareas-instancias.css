@@ -308,6 +308,8 @@
 
 @media (max-width: 520px) {
   .tareas-fila { flex-wrap: wrap; padding-right: 0; }
+  /* The title takes the whole line, so «Ejecutar ahora» goes under it instead of squeezing the text. */
+  .tareas-fila__titulo { flex-basis: 100%; }
   .tareas-fila__abrir { grid-template-columns: minmax(0, 1fr) 14px; row-gap: 6px; padding-right: 16px; }
   .tareas-fila__abrir > .tareas-estado { grid-column: 1; }
   .tareas-fila__texto { grid-column: 1; }

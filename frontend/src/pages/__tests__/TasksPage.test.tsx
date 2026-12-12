@@ -15,7 +15,7 @@ vi.mock('../../hooks/useRefrescoPorAvisos', () => ({
   useRefrescoPorAvisos: (_avisos: string[], recargar: () => unknown) => { recargarPorAviso = recargar },
 }))
 
-import { getScheduledTasks, getScheduledTaskLogs, updateScheduledTaskSchedule, updateScheduledTaskOptions } from '../../api/scheduledTasks'
+import { getScheduledTasks, getScheduledTaskLogs, runScheduledTaskNow, updateScheduledTaskSchedule, updateScheduledTaskOptions } from '../../api/scheduledTasks'
 import { TasksPage } from '../TasksPage'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -176,5 +176,35 @@ describe('Tareas: one row per task', () => {
 
     await act(async () => { fila('Sincronizar bibliotecas').querySelector<HTMLButtonElement>('.tareas-fila__abrir')!.click() })
     expect(datos(fila('Sincronizar bibliotecas'))).toMatchObject({ abierta: true, cuerpoOculto: false })
+  })
+
+  it('a refresh that brings a new failure opens the row; a disabled task that failed is not shown as an error', async () => {
+    const sana = { ...structuredClone(TAREA), task_key: 'sync-libraries', name: 'Sincronizar bibliotecas', last_status: 'success', last_summary: 'OK' }
+    const apagada = { ...structuredClone(TAREA), task_key: 'leer-cuenta', name: 'Leer tu cuenta', enabled: false }
+    vi.mocked(getScheduledTasks).mockResolvedValue([sana, apagada])
+    await montar()
+    expect(datos(fila('Sincronizar bibliotecas')).abierta).toBe(false)
+    expect(datos(fila('Leer tu cuenta'))).toMatchObject({ error: false, abierta: false })
+
+    vi.mocked(getScheduledTasks).mockResolvedValue([{ ...sana, last_status: 'failed', last_summary: 'Radarr no responde' }, apagada])
+    await act(async () => { await recargarPorAviso() })
+    expect(datos(fila('Sincronizar bibliotecas'))).toMatchObject({ linea: 'Radarr no responde', error: true, abierta: true })
+  })
+
+  it('«Ejecutar ahora» puts its result on the row until a later run of the task replaces it', async () => {
+    const tarea = { ...structuredClone(TAREA), manual_allowed: true, last_run_at: '2026-12-12T10:00:00Z' }
+    vi.mocked(getScheduledTasks).mockResolvedValue([tarea])
+    vi.mocked(runScheduledTaskNow).mockResolvedValue({ status: 'success', summary: '12 peticiones leídas' } as Awaited<ReturnType<typeof runScheduledTaskNow>>)
+    await montar()
+    const ejecutar = contenedor.querySelector<HTMLButtonElement>('.tareas-fila__ejecutar')!
+    await act(async () => { ejecutar.click() })
+    await esperar()
+    expect(datos(fila('Sincronizar peticiones'))).toMatchObject({ linea: '12 peticiones leídas', error: false })
+
+    // A later scheduled run that failed: the row shows it, not the older manual result.
+    const despues = new Date(Date.now() + 60_000).toISOString()
+    vi.mocked(getScheduledTasks).mockResolvedValue([{ ...tarea, last_run_at: despues, last_status: 'failed', last_summary: 'Tiempo de espera agotado' }])
+    await act(async () => { await recargarPorAviso() })
+    expect(datos(fila('Sincronizar peticiones'))).toMatchObject({ linea: 'Tiempo de espera agotado', error: true })
   })
 })
