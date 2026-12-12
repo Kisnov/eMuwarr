@@ -14,6 +14,7 @@ describe('urlOrigin', () => {
     expect(urlOrigin('http://qbit:8080')).toBe('http://qbit:8080')
     expect(urlOrigin('qbit.local')).toBe('qbit.local')
     expect(urlOrigin('192.168.1.5:8080')).toBe('192.168.1.5:8080')
+    expect(urlOrigin('https://servidor.españa.test:8080/qbt')).toBe('https://servidor.españa.test:8080')
     expect(urlOrigin('')).toBe('')
   })
 

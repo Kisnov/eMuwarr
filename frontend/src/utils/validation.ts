@@ -38,6 +38,7 @@ export function urlOrigin(value: string): string | null {
   // part of a password that looks like a port. A real qBittorrent address has no @ in its path, so show none.
   if (v.slice(m[0].length).includes('@')) return null
   const host = m[2].slice(m[2].lastIndexOf('@') + 1)
-  if (host && !/^(?:[\w.-]+|\[[\da-f:.]+\])(?::\d{1,5})?$/i.test(host)) return null
+  // Letters of any script: an internationalized name (`servidor.españa.test`) is a plain host too.
+  if (host && !/^(?:[\p{L}\p{N}_.-]+|\[[\da-f:.]+\])(?::\d{1,5})?$/iu.test(host)) return null
   return m[1] + host
 }
