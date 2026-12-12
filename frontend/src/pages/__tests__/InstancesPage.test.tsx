@@ -67,6 +67,16 @@ afterEach(async () => {
 })
 
 describe('Instancias', () => {
+  it('one panel with a row per instance; the address leads the data line under the name', async () => {
+    vi.mocked(getInstances).mockResolvedValue([structuredClone(INSTANCIA), { ...structuredClone(INSTANCIA), id: 99, name: 'Otra' }])
+    await montar()
+    const lista = contenedor.querySelector('ul.inst-lista.placeholder-card')!
+    expect(lista.querySelectorAll(':scope > li.inst-tarjeta')).toHaveLength(2)
+    const url = lista.querySelector('.inst-datos > .inst-datos__url')!
+    expect(url.querySelector('dt')!.textContent).toBe('URL')
+    expect(url.querySelector('dd.instance-card-url')!.textContent).toBe(INSTANCIA.url)
+  })
+
   it('«Editar» enseña qué instancia se edita, lleva el foco al primer campo y «Cancelar» lo devuelve a «Editar»', async () => {
     await montar()
     await pulsar(contenedor.querySelector<HTMLButtonElement>('button[aria-label="Editar Radarr HD"]')!)
@@ -178,6 +188,8 @@ describe('Carpeta manual', () => {
     await montar()
     const tarjeta = contenedor.querySelector('.inst-tarjeta')!
     expect(tarjeta.querySelector('.instance-card-url')!.textContent).toBe('/data/torrents/manual')
+    // The path leads the data line under the name, named for a screen reader.
+    expect(tarjeta.querySelector('.inst-datos > .inst-datos__url dt')!.textContent).toBe('Ruta de la carpeta')
     expect(tarjeta.textContent).not.toContain('API key')
     expect(botonSiHay('Probar conexión')).toBeUndefined()
     expect(botonSiHay('Sincronizar')).toBeUndefined()
