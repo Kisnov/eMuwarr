@@ -40,6 +40,16 @@ describe('PosterCard', () => {
     expect(document.querySelector('.bib-tarjeta')!.classList.contains('bib-tarjeta-sin-poster')).toBe(false)
   })
 
+  it('an artwork that failed is tried again when it goes away and comes back with the same URL', async () => {
+    const cambiar = await tarjeta(item({ poster_url: '/poster.jpg' }))
+    await act(async () => { document.querySelector('img')!.dispatchEvent(new Event('error')) })
+    expect(document.querySelector('img')).toBeNull()
+
+    await cambiar(item({ poster_url: null }))
+    await cambiar(item({ poster_url: '/poster.jpg' }))
+    expect(document.querySelector('img')).not.toBeNull()
+  })
+
   it('the Spanish badge only says «solo» when the other side was read and has none', async () => {
     const cambiar = await tarjeta(item({ has_spanish_audio: 1, has_spanish_subs: null }))
     const badge = () => [...document.querySelectorAll('.badge')].find(b => b.textContent?.startsWith('ES '))!

@@ -82,9 +82,13 @@ export const PosterCard = memo(function PosterCard({ item, onSelect, priority, s
   // list's dimmed «de la serie», since the filter still goes by the item's own state.
   const inherited = !request && item.peticion_heredada ? item.peticion_heredada : null
   // The artwork failed to load (host down, gone): the same placeholder as an item without one, not an empty frame.
-  // Kept per URL, so a sync that brings a new one tries it again.
-  const [failedUrl, setFailedUrl] = useState<string | null>(null)
-  const imageFailed = !!item.poster_url && failedUrl === item.poster_url
+  // Cleared whenever a sync changes the URL (even to none and back to the same one), so the card tries it again.
+  const [imageFailed, setImageFailed] = useState(false)
+  const [shownUrl, setShownUrl] = useState(item.poster_url)
+  if (shownUrl !== item.poster_url) {
+    setShownUrl(item.poster_url)
+    setImageFailed(false)
+  }
   return (
     <div
       className={['clickable bib-tarjeta', seleccionado && 'lote-marcada', (!item.poster_url || imageFailed) && 'bib-tarjeta-sin-poster']
@@ -101,7 +105,7 @@ export const PosterCard = memo(function PosterCard({ item, onSelect, priority, s
             loading={priority ? 'eager' : 'lazy'}
             fetchPriority={priority ? 'high' : 'auto'}
             className="bib-tarjeta-img"
-            onError={() => setFailedUrl(item.poster_url)}
+            onError={() => setImageFailed(true)}
           />
         ) : (
           <div className="bib-tarjeta-sin-img">
