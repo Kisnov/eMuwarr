@@ -94,8 +94,9 @@
    title isn't cut to make room for them. */
 .pet-titulo-extra {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 2px 6px;
   margin-top: 3px;
   font-size: 12px;
   color: var(--text-secondary);
@@ -103,6 +104,13 @@
 
 .pet-alcance {
   white-space: nowrap;
+}
+
+/* The chip wraps under the season when the cell is narrow, and never grows past the cell. */
+.pet-titulo-extra > .sub-tracker-chip {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* En modo Seleccionar, la fila que no se puede marcar guarda el sitio de la casilla (15 px y su margen por defecto). */
