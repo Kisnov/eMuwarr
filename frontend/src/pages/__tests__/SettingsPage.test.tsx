@@ -1593,11 +1593,18 @@ describe('Configuración: backup', () => {
   it('the form is out of reach while a real restore is sent, and is read again even when the restore fails', async () => {
     let fail: (e: Error) => void = () => {}
     vi.mocked(restoreBackup).mockImplementation(() => new Promise((_, reject) => { fail = reject }))
-    await backup()
+    await montar()
+    await openArea('diagnostico')
+    await esperar()
+    await openArea('backup')
     const reads = vi.mocked(fetchSettings).mock.calls.length
     await restore()
     const qbitArea = document.querySelector('[data-area="qbittorrent"]')!
     expect(qbitArea.hasAttribute('inert')).toBe(true)
+    // Notifications and path mappings are remounted after it: they can't take a draft that would be dropped.
+    const others = ['notificaciones', 'diagnostico'].map(id => document.querySelector(`[data-area="${id}"]`)).filter(el => el !== null)
+    expect(others.length).toBe(2)
+    for (const el of others) expect(el.hasAttribute('inert')).toBe(true)
     // The server may have written part of the copy before failing: the forms read the settings again anyway.
     vi.mocked(fetchSettings).mockImplementation(async () => ({ ...structuredClone(AJUSTES), qbit_tag: 'Restaurada' }))
     await act(async () => { fail(new Error('extracción fallida')) })
@@ -1606,6 +1613,7 @@ describe('Configuración: backup', () => {
     expect(vi.mocked(fetchSettings).mock.calls.length).toBeGreaterThan(reads)
     expect(campo('Tag', 'qbittorrent').value).toBe('Restaurada')
     expect(qbitArea.hasAttribute('inert')).toBe(false)
+    for (const el of others) expect(el.hasAttribute('inert')).toBe(false)
   })
 
   it('a path mappings draft in Diagnóstico also stops a real restore, and after one the editor reads the restored rules', async () => {

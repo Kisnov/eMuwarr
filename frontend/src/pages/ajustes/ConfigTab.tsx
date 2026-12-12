@@ -140,6 +140,9 @@ const MOUNTED_ON_OPEN = new Set(['diagnostico', 'backup'])
 // Areas that don't show the shared form: they load and save on their own, so they work even when the settings could
 // not be read. Every other area shows the load error (and «Reintentar») instead of a form full of defaults.
 const WITHOUT_FORM = new Set(['notificaciones', 'cuenta', 'widget', 'diagnostico', 'backup'])
+// Areas outside the shared form whose editors hold settings a backup also carries: out of reach while a restore is
+// sent or read back, so a draft made meanwhile isn't dropped by their remount, nor an older copy saved over it.
+const LOCKED_BY_RESTORE = new Set(['notificaciones', 'diagnostico'])
 
 // Without accents and dots: «nobs» finds N.O.B.S.
 const normalizar = (texto: string) => texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/\./g, '').toLowerCase().trim()
@@ -796,7 +799,7 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
     const isOpen = area === id
     if (MOUNTED_ON_OPEN.has(id) && !isOpen && !opened.has(id)) return null
     // While a restore is applied or read back, or a combined save goes, the form's fields are out of reach.
-    const areaLocked = locked && !WITHOUT_FORM.has(id)
+    const areaLocked = locked && !WITHOUT_FORM.has(id) || (restoring || form.reloading) && LOCKED_BY_RESTORE.has(id)
     return (
       <div key={id} data-area={id} data-seccion={id} id={`aj-area-${id}`} className="aj-area" role="region"
         hidden={!isOpen || searching} tabIndex={-1} aria-label={BY_ID.get(id)?.title}
