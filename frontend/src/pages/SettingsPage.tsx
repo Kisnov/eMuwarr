@@ -72,6 +72,7 @@ export function SettingsPage() {
       return
     }
     if (opciones?.borrarPermanente) setMsgPermanente(null)
+    if (!text) return
     // El temporizador anterior se cancela: dos avisos seguidos no pueden dejar
     // que el primero apague al segundo.
     if (msgTimer.current) window.clearTimeout(msgTimer.current)

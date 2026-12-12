@@ -1405,6 +1405,23 @@ describe('Configuración: diagnostics', () => {
     expect(texto()).not.toContain('Estás en la última versión publicada')
   })
 
+  it('an «up to date» answer that arrives after leaving Diagnóstico still drops the older «new version» notice', async () => {
+    const novedad = { version: '0.14.0', estado: 'hay_novedad', ultima: { version: '0.15.0' } } as Awaited<ReturnType<typeof getVersionInfo>>
+    vi.mocked(getVersionInfo).mockResolvedValue(novedad)
+    await diagnostico()
+    const aviso = () => document.querySelector('.aj-mensaje')?.textContent ?? ''
+    expect(aviso()).toContain('Hay una versión más nueva')
+    let answer: (v: Awaited<ReturnType<typeof getVersionInfo>>) => void = () => {}
+    vi.mocked(getVersionInfo).mockImplementation(() => new Promise(resolve => { answer = resolve }))
+    await pulsar(boton('Comprobar ahora', 'diagnostico'))
+    await openArea('tmdb')
+    await act(async () => { answer({ version: '0.14.0', estado: 'al_dia', ultima: {} } as Awaited<ReturnType<typeof getVersionInfo>>) })
+    await esperar()
+    expect(texto()).not.toContain('Estás en la última versión publicada')
+    await openArea('diagnostico')
+    expect(aviso()).not.toContain('Hay una versión más nueva')
+  })
+
   it('when the maintenance status cannot be read, its parts say so instead of loading for ever, and retry', async () => {
     vi.mocked(getMaintenanceStatus).mockRejectedValueOnce(new Error('sin red'))
     await diagnostico()

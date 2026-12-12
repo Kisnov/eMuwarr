@@ -26,6 +26,8 @@ export interface OpcionesMensaje {
   // pasa a "al día": sin esto, el aviso de versión nueva de la comprobación
   // anterior seguía debajo y reaparecía al caducar el pasajero, diciendo que
   // hay novedad cuando ya no la hay.
+  // With an empty text nothing new is shown: only the permanent one goes (an answer that arrives after leaving
+  // Diagnóstico).
   borrarPermanente?: boolean
 }
 

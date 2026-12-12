@@ -30,7 +30,8 @@ export function VersionCard({ active = true }: { active?: boolean }) {
         mensaje(false, datos.ultima.version ? t('Hay una versión más nueva: v{version}', { version: datos.ultima.version }) : t('Hay una versión más nueva'),
                 { tono: 'aviso', permanente: true })
       } else if (datos.estado === 'al_dia') {
-        if (activeRef.current) mensaje(true, t('Estás en la última versión publicada'), { borrarPermanente: true })
+        // The older «new version» notice goes either way; the passing confirmation only on Diagnóstico.
+        mensaje(true, activeRef.current ? t('Estás en la última versión publicada') : '', { borrarPermanente: true })
       } else {
         mensaje(false, datos.motivo || t('No se ha podido comprobar si hay una versión más nueva'),
                 { tono: 'aviso', permanente: true })

@@ -11,8 +11,16 @@ describe('urlOrigin', () => {
     expect(urlOrigin('http://qbit:8080/a@b?c=d@e')).toBe('http://qbit:8080')
   })
 
-  it('leaves a bare origin, or text without a scheme, as it is', () => {
+  it('leaves a bare origin as it is', () => {
     expect(urlOrigin('http://qbit:8080')).toBe('http://qbit:8080')
     expect(urlOrigin('qbit.local')).toBe('qbit.local')
+    expect(urlOrigin('192.168.1.5:8080')).toBe('192.168.1.5:8080')
+    expect(urlOrigin('')).toBe('')
+  })
+
+  it('cuts a draft without a scheme the same way: no user, password, path or query', () => {
+    expect(urlOrigin('qbit.local?token=ejemplo')).toBe('qbit.local')
+    expect(urlOrigin('admin:secreto@qbit:8080/qbt')).toBe('qbit:8080')
+    expect(urlOrigin('qbit.local#token=ejemplo')).toBe('qbit.local')
   })
 })
