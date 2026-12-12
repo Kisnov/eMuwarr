@@ -265,6 +265,8 @@
   background: color-mix(in srgb, var(--bg-surface) 88%, transparent);
   box-shadow: 0 1px 4px color-mix(in srgb, var(--overlay-dark) 30%, transparent);
 }
+/* Covered by the series' or season's request, not its own: muted, like the list's «de la serie». */
+.badge.bib-tarjeta-peticion-heredada { color: var(--text-secondary); }
 /* The panel has a fixed height: a two-line title, the two data lines and the badges. A one-line title moves the data
    up and leaves the gap above the badges, which always sit at the bottom. Above the button that opens the card, so
    the title and the badges show their tooltips; a click on it still reaches the card. */

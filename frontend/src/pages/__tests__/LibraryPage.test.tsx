@@ -259,6 +259,32 @@ describe('Vista de pósters', () => {
     expect(alien.querySelector('.bib-tarjeta-sin-img svg')).not.toBeNull()
   })
 
+  it('un póster que no carga deja el mismo hueco que una ficha sin póster', async () => {
+    vi.mocked(getLibrary).mockImplementation(async () => (
+      { items: [{ ...DUNE, poster_url: '/dune.jpg' }, ALIEN], total: 2, archivos: 2 } as never))
+    await pagina('grid')
+    const dune = [...document.querySelectorAll('.bib-tarjeta')].find(t => t.textContent?.includes('Dune'))!
+    await act(async () => { dune.querySelector('img')!.dispatchEvent(new Event('error')) })
+    expect(dune.querySelector('img')).toBeNull()
+    expect(dune.querySelector('.bib-tarjeta-sin-img svg')).not.toBeNull()
+    expect(dune.classList.contains('bib-tarjeta-sin-poster')).toBe(true)
+  })
+
+  it('una temporada sin petición propia dice que la cubre la de su serie, y Aportas guarda el estado en eMuwarez', async () => {
+    vi.mocked(getLibrary).mockImplementation(async () => ({ items: [{
+      ...DUNE, request_status: 'Sin petición', peticion_heredada: 'serie', emu_in_catalog: 2,
+      emu_aportes: [{ detail: 'Mejor audio' }],
+    }, ALIEN], total: 2, archivos: 2 } as never))
+    await pagina('grid')
+    const card = [...document.querySelectorAll('.bib-tarjeta')].find(t => t.textContent?.includes('Dune'))!
+    const request = card.querySelector('.bib-tarjeta-peticion')!
+    expect(request.textContent).toBe('Petición: de la serie')
+    expect(request.getAttribute('title')).toBe('Sin petición propia: la cubre la petición de la serie')
+    const aportas = card.querySelector('.bib-tarjeta-aportas')!
+    expect(aportas.textContent).toBe('EMU Aportas')
+    expect(aportas.getAttribute('title')).toBe('En eMuwarez solo en parte. Mejor audio')
+  })
+
   it('quien tenía puestos los pósters grandes ve los pósters, y solo hay dos vistas', async () => {
     localStorage.setItem('emuwarez_uploadrr_library_view', 'grid-lg')
     await montar(<Envoltorio />)

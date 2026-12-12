@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { memo, useState } from 'react'
 import type { LibraryItemResponse } from '../types/api'
 import { PosterStatusIcon } from './PosterStatusIcon'
 import { ChipPorIdentificar } from './ChipPorIdentificar'
@@ -32,14 +32,18 @@ function SpanishBadge({ item }: { item: LibraryItemResponse }) {
 
 /** The eMuwarez badge: the list's «eMuwarez» column, or «Aportas» when your copy would improve what it has. */
 function EmuBadge({ item }: { item: LibraryItemResponse }) {
+  const tip = item.emu_in_catalog == null ? null
+    : item.emu_in_catalog === 0 ? t('No está en eMuwarez') : item.emu_in_catalog === 2 ? t('En eMuwarez solo en parte') : t('Ya está en eMuwarez')
+  // «Aportas» is what decides an upload, so it takes the badge; the catalog state (a series eMuwarez has only in
+  // part can still gain from one of your seasons) stays in its tooltip, ahead of what your copy adds.
   if (item.emu_aportes?.length) {
-    return <span className="badge bib-tarjeta-aportas" title={item.emu_aportes.map(a => a.detail).join(' · ')}>{t('EMU Aportas')}</span>
+    const adds = item.emu_aportes.map(a => a.detail).join(' · ')
+    return <span className="badge bib-tarjeta-aportas" title={tip ? `${tip}. ${adds}` : adds}>{t('EMU Aportas')}</span>
   }
   if (item.emu_in_catalog == null) return null
   const status = item.emu_in_catalog === 0 ? 'No' : item.emu_in_catalog === 2 ? 'Parcial' : 'Sí'
   const info = getEmuStatusInfo(status)
-  const tip = item.emu_in_catalog === 0 ? t('No está en eMuwarez') : item.emu_in_catalog === 2 ? t('En eMuwarez solo en parte') : t('Ya está en eMuwarez')
-  return <span className={`badge ${info.cssClass}`} title={tip}>{t('EMU {estado}', { estado: info.label })}</span>
+  return <span className={`badge ${info.cssClass}`} title={tip ?? undefined}>{t('EMU {estado}', { estado: info.label })}</span>
 }
 
 /**
@@ -71,14 +75,19 @@ export const PosterCard = memo(function PosterCard({ item, onSelect, priority, s
   const group = item.release_group || (item.release_groups?.length ? item.release_groups.join(', ') : null)
   const tech = [item.resolution, item.source, group].filter(Boolean).join(' · ')
   const request = item.request_status && item.request_status !== 'Sin petición' ? getRequestStatusInfo(item.request_status) : null
+  // A season or episode with no request of its own that its series' or season's request covers: a muted badge, as the
+  // list's dimmed «de la serie», since the filter still goes by the item's own state.
+  const inherited = !request && item.peticion_heredada ? item.peticion_heredada : null
+  // The artwork failed to load (host down, gone): the same placeholder as an item without one, not an empty frame.
+  const [imageFailed, setImageFailed] = useState(false)
   return (
     <div
-      className={['clickable bib-tarjeta', seleccionado && 'lote-marcada', !item.poster_url && 'bib-tarjeta-sin-poster']
+      className={['clickable bib-tarjeta', seleccionado && 'lote-marcada', (!item.poster_url || imageFailed) && 'bib-tarjeta-sin-poster']
         .filter(Boolean).join(' ')}
       onClick={() => onSelect(item)}
     >
       <div className="bib-tarjeta-marco">
-        {item.poster_url ? (
+        {item.poster_url && !imageFailed ? (
           <img
             src={posterUrl(item.poster_url, 'w342')}
             alt=""
@@ -87,7 +96,7 @@ export const PosterCard = memo(function PosterCard({ item, onSelect, priority, s
             loading={priority ? 'eager' : 'lazy'}
             fetchPriority={priority ? 'high' : 'auto'}
             className="bib-tarjeta-img"
-            onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
+            onError={() => setImageFailed(true)}
           />
         ) : (
           <div className="bib-tarjeta-sin-img">
@@ -96,6 +105,12 @@ export const PosterCard = memo(function PosterCard({ item, onSelect, priority, s
         )}
         {request && (
           <span className={`badge ${request.cssClass} bib-tarjeta-peticion`}>{t('Petición: {estado}', { estado: request.label })}</span>
+        )}
+        {inherited && (
+          <span className="badge bib-tarjeta-peticion bib-tarjeta-peticion-heredada"
+            title={inherited === 'serie' ? t('Sin petición propia: la cubre la petición de la serie') : t('Sin petición propia: la cubre la petición de la temporada')}>
+            {t('Petición: {estado}', { estado: inherited === 'serie' ? t('de la serie') : t('de la temporada') })}
+          </span>
         )}
       </div>
       <div className="bib-tarjeta-info">
