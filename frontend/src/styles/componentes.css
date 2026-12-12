@@ -1,5 +1,5 @@
 /* Componentes pequeños: estilos que antes iban en línea. Un prefijo por
-   componente (detcard-, logs-, provprio-, reqform-, bibdet-, poster-grande-,
+   componente (detcard-, logs-, provprio-, reqform-, bibdet-,
    emusync-, delsub-, hijos-, iconos-). Se importa después de components.css en
    main.tsx. Las reglas que retocan una clase base llevan el selector tan
    específico como ella o más: una clase suelta perdería contra ella. */
@@ -309,64 +309,6 @@
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
-
-/* LargePosterCard */
-.clickable.poster-grande-tarjeta {
-  display: flex;
-  flex-direction: column;
-  border-radius: 12px;
-  overflow: hidden;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  cursor: pointer;
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--overlay-dark) 15%, transparent);
-}
-.poster-grande-marco {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 2 / 3;
-  background: color-mix(in srgb, var(--overlay-light) 4%, transparent);
-}
-.poster-grande-img { width: 100%; height: 100%; object-fit: cover; }
-/* Fuera del layout, como en .bib-tarjeta-marco: el alto de la tarjeta lo fija solo aspect-ratio. */
-.poster-grande-marco > .poster-grande-img { position: absolute; inset: 0; display: block; }
-.poster-grande-vacio {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 64px;
-  color: var(--text-muted);
-  opacity: 0.6;
-}
-.poster-grande-estado { position: absolute; top: 10px; right: 10px; }
-/* El botón que abre la ficha cubre el póster (fuera del layout, como la imagen). */
-.poster-grande-abrir {
-  touch-action: manipulation;
-  position: absolute;
-  inset: 0;
-  padding: 0;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-}
-.poster-grande-abrir:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: -3px;
-  border-radius: inherit;
-}
-.poster-grande-pie { pointer-events: none; }
-.poster-grande-pie {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  padding: 20px 12px 10px;
-  background: linear-gradient(to top, color-mix(in srgb, var(--overlay-dark) 85%, transparent), transparent);
-}
-.poster-grande-titulo { font-size: 15px; font-weight: 600; line-height: 1.3; color: var(--text-on-color); }
-.poster-grande-anio { font-size: 12px; color: color-mix(in srgb, var(--overlay-light) 75%, transparent); margin-top: 2px; }
 
 /* EmuSyncButton */
 .spinner.emusync-spinner { width: 12px; height: 12px; border-width: 2px; }

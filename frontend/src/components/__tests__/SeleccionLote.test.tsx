@@ -14,7 +14,7 @@ import type { DashboardRecommendationItem } from '../../api/dashboard'
 import { useSeleccionLote } from '../../hooks/useSeleccionLote'
 import { claveDelPanel } from '../../utils/lote'
 import type { LibraryItemResponse } from '../../types/api'
-import { LargePosterCard } from '../LargePosterCard'
+import { PosterCard } from '../PosterCard'
 import { LibraryTreeRow } from '../LibraryTreeRow'
 import { BarraLote } from '../lote/BarraLote'
 import { boton, desmontar, montar, pulsar, texto } from './dom'
@@ -201,18 +201,18 @@ describe('la casilla en la lista', () => {
   })
 })
 
-describe('la casilla en los pósters grandes', () => {
+describe('la casilla en los pósters', () => {
   it('marca sin abrir la ficha, y la tarjeta marcada se distingue', async () => {
     const onSelect = vi.fn()
     const onToggle = vi.fn()
-    await montar(<LargePosterCard item={elemento(1)} onSelect={onSelect} onToggle={onToggle} seleccionado />)
-    expect(document.querySelector('.poster-grande-marco > .lote-casilla-poster')).not.toBeNull()
-    expect(document.querySelector('.poster-grande-tarjeta.lote-marcada')).not.toBeNull()
+    await montar(<PosterCard item={elemento(1)} onSelect={onSelect} onToggle={onToggle} seleccionado />)
+    expect(document.querySelector('.bib-tarjeta > .lote-casilla-poster')).not.toBeNull()
+    expect(document.querySelector('.bib-tarjeta.lote-marcada')).not.toBeNull()
     await pulsar(casilla('Peli 1')!)
     expect(onToggle).toHaveBeenCalledTimes(1)
     expect(onSelect).not.toHaveBeenCalled()
     // Fuera de la casilla, la tarjeta abre la ficha como siempre.
-    await pulsar(document.querySelector('.poster-grande-tarjeta')!)
+    await pulsar(document.querySelector('.bib-tarjeta')!)
     expect(onSelect).toHaveBeenCalledTimes(1)
   })
 })
@@ -220,7 +220,7 @@ describe('la casilla en los pósters grandes', () => {
 describe('la casilla de los pósters con lo que no se puede subir', () => {
   it('queda apagada y dice por qué', async () => {
     const onToggle = vi.fn()
-    await montar(<LargePosterCard item={elemento(1, { local_status: 'Faltante' })} onSelect={vi.fn()} onToggle={onToggle} />)
+    await montar(<PosterCard item={elemento(1, { local_status: 'Faltante' })} onSelect={vi.fn()} onToggle={onToggle} />)
     expect(casilla('Peli 1')!.disabled).toBe(true)
     expect(document.querySelector('label.lote-casilla-poster')!.getAttribute('title')).toContain('no la tienes en disco')
   })
