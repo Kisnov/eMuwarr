@@ -34,6 +34,8 @@ export function savedBackdrop(): Backdrop {
 }
 
 let current: Backdrop | null = null
+// True once a choice could not be written: storage then holds an older value that must not undo this session's.
+let unsaved = false
 const listeners = new Set<(backdrop: Backdrop) => void>()
 
 /** The background chosen right now (read from storage the first time). */
@@ -48,7 +50,7 @@ export function onBackdropChange(listener: (backdrop: Backdrop) => void): () => 
   listeners.add(listener)
   // A change saved in another tab while nobody was listening (logged out, say) was missed: catch up now. Without
   // storage, the choice made in this session stays.
-  const saved = readSaved()
+  const saved = unsaved ? null : readSaved()
   if (saved !== null && saved !== current) set(saved)
   return () => {
     listeners.delete(listener)
@@ -66,7 +68,9 @@ export function saveBackdrop(value: unknown): Backdrop {
   const chosen = normalizeBackdrop(value)
   try {
     window.localStorage.setItem(KEY, chosen)
+    unsaved = false
   } catch {
+    unsaved = true
     // Without storage it lasts for this session only.
   }
   set(chosen)
@@ -74,5 +78,8 @@ export function saveBackdrop(value: unknown): Backdrop {
 }
 
 function onStorage(e: StorageEvent) {
-  if (e.key === KEY || e.key === null) set(savedBackdrop())
+  if (e.key !== KEY && e.key !== null) return
+  // Another tab wrote a newer choice: it wins over one this tab could not save.
+  unsaved = false
+  set(savedBackdrop())
 }
