@@ -1,3 +1,4 @@
+import { createContext, useContext } from 'react'
 import { InfoIcon } from './InfoIcon'
 import { useTooltip } from './Tooltip'
 import { t } from '../i18n'
@@ -71,14 +72,24 @@ export function DetailTitleText({ title }: { title: string }) {
 // padding/gap/titleGap are overridable per page, but every current usage
 // sticks to the defaults — tuned to fit 8 value-chip rows inside
 // DETAIL_CARD_HEIGHT.
-export function Card({ title, icon, children, padding = '21px 19px', gap = 10, titleGap = 13 }: {
+// With `asList` the rows are a description list (<dl>, each FieldRow a <dt>/<dd>): the upload wizard's facts rail.
+// Without it (Biblioteca's detail page and the others) they render as before.
+const RowsAsList = createContext(false)
+/** Whether the card's rows sit in a <dl>: a row drawn by hand (PeticionesDebajo) then uses dt/dd too. */
+export function useRowsAsList(): boolean {
+  return useContext(RowsAsList)
+}
+
+export function Card({ title, icon, children, padding = '21px 19px', gap = 10, titleGap = 13, asList = false }: {
   title: string
   icon?: React.ReactNode
   children: React.ReactNode
   padding?: string
   gap?: number
   titleGap?: number
+  asList?: boolean
 }) {
+  const Rows = asList ? 'dl' : 'div'
   // padding y titleGap llegan por props: se quedan en línea.
   return (
     <div className="detail-card detcard-tarjeta" style={{ padding }}>
@@ -92,14 +103,25 @@ export function Card({ title, icon, children, padding = '21px 19px', gap = 10, t
           components.css instead (its `+` selector also naturally skips a
           FieldRow that rendered null, e.g. a missing external ID — no empty
           divider line where there's no DOM node). */}
-      <div className="detail-card-rows" style={{ ['--row-gap' as string]: `${gap}px` } as React.CSSProperties}>
-        {children}
-      </div>
+      <Rows className="detail-card-rows" style={{ ['--row-gap' as string]: `${gap}px` } as React.CSSProperties}>
+        <RowsAsList.Provider value={asList}>{children}</RowsAsList.Provider>
+      </Rows>
     </div>
   )
 }
 
 export function FieldRow({ label, children, help }: { label: string; children: React.ReactNode; help?: string }) {
+  if (useRowsAsList()) {
+    return (
+      <div className="detcard-fila">
+        <dt className="detcard-fila-etiqueta">
+          {label}
+          {help && <InfoIcon text={help} />}
+        </dt>
+        <dd className="detcard-fila-valor">{children}</dd>
+      </div>
+    )
+  }
   return (
     <div className="detcard-fila">
       <span className="detcard-fila-etiqueta">

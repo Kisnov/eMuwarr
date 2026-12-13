@@ -349,4 +349,6 @@ export const library: Record<string, string> = {
   'Quitar el filtro {name}': 'Clear the {name} filter',
   'Aportes': 'Contribution',
   'No aportas': 'You do not add',
+  'No en disco': 'Not on disk',
+  'Sin leer': 'Tracks unread',
 }

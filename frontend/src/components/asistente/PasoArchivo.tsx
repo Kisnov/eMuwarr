@@ -20,7 +20,7 @@ import type { Asistente, PestanaArchivo } from './useAsistente'
 export function PasoArchivo({ a }: { a: Asistente }) {
   const idCampo = useId()
   const {
-    seleccion, targetId, episodeQueue, episodes, batchItemTitle, needsSelection, existingJob, existingJobBlocking, existingJobActive, precargaCompleta,
+    seleccion, targetId, episodeQueue, episodes, batchItemLabel, needsSelection, existingJob, existingJobBlocking, existingJobActive, precargaCompleta,
     episodePrepping, episodePrepIndex, loading, error, reintentarNomenclatura,
     fields, setField, titleOptions, titleWarning, sources, providers, opcionesTag, detectingProvider,
     sourceRequiresProvider, sourceWarning, avisoSource, audioWarning, preview,
@@ -150,7 +150,7 @@ export function PasoArchivo({ a }: { a: Asistente }) {
         <aside className="detail-card asist-panel asist-tanda-lista">
           <h3 className="asist-panel-titulo">{t('{n} capítulos', { n: episodeQueue.length })}</h3>
           <ListaTanda
-            etiqueta={t('Capítulos de la tanda')} ids={episodeQueue} actual={targetId} titulo={batchItemTitle}
+            etiqueta={t('Capítulos de la tanda')} ids={episodeQueue} actual={targetId} titulo={batchItemLabel}
             onElegir={cambiarElemento} deshabilitada={episodePrepping}
           />
         </aside>

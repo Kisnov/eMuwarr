@@ -35,7 +35,10 @@ const descripciones = crearRegistroDescripciones((id, texto) => {
   return el
 })
 
-export function useTooltip(content: React.ReactNode, maxWidth = 460) {
+// `describedBy`: the id of an element on the page that already says the same (a line of a reasons panel). The trigger
+// is described by it and no hidden copy of the text is made, so a screen reader finds it once in the DOM; the floating
+// box is then aria-hidden too, being a second copy.
+export function useTooltip(content: React.ReactNode, maxWidth = 460, describedBy?: string) {
   const [show, setShow] = useState(false)
   const [pt, setPt] = useState({ x: 0, y: 0 })
   const ref = useRef<HTMLDivElement>(null)
@@ -45,8 +48,11 @@ export function useTooltip(content: React.ReactNode, maxWidth = 460) {
   // siempre) se comparte con los demás disparadores que dicen lo mismo; si es
   // contenido con marcado, cada tooltip lleva la suya en el portal.
   const idPropio = useId()
-  const texto = typeof content === 'string' || typeof content === 'number' ? String(content) : null
-  const id = texto != null ? descripciones.idDe(texto) : idPropio
+  const external = describedBy != null
+  const texto = !external && (typeof content === 'string' || typeof content === 'number') ? String(content) : null
+  const id = external ? describedBy : texto != null ? descripciones.idDe(texto) : idPropio
+  // Content with markup (and no external description) keeps its hidden description in the portal.
+  const hiddenInPortal = texto == null && !external
   useLayoutEffect(() => {
     if (texto == null) return
     descripciones.montar(texto, id)
@@ -67,6 +73,9 @@ export function useTooltip(content: React.ReactNode, maxWidth = 460) {
   // cualquiera de los dos, y Escape lo cierra siempre.
   const hover = useRef(false)
   const foco = useRef(false)
+  // Opened by a tap (see alToque below), and on what.
+  const disparador = useRef<Element | null>(null)
+  const porToque = useRef(false)
 
   const ocultar = useCallback(() => {
     if (timer.current) { window.clearTimeout(timer.current); timer.current = null }
@@ -85,6 +94,9 @@ export function useTooltip(content: React.ReactNode, maxWidth = 460) {
   }, [])
   const leave = useCallback(() => {
     hover.current = false
+    // Opened by a tap, only a tap outside or Escape closes it: the compatibility mouse events a touch screen fires after
+    // a tap (a mouseleave when the browser moves its virtual pointer) closed it at once.
+    if (porToque.current) return
     if (!foco.current) ocultar()
   }, [ocultar])
   // Con el teclado no hay cursor ni espera: el foco lo abre al momento, bajo
@@ -124,8 +136,6 @@ export function useTooltip(content: React.ReactNode, maxWidth = 460) {
   // (`.clickable`), el toque hace lo suyo. Una ayuda que es un botón (el «?» de InfoIcon) lo dice con `data-ayuda`.
   // Un disparador informativo (un HoverTitle sin onClick, una tarjeta de cifra) sí se abre. Se usa pointerup y no click para no pisar el onClick de quien reparte
   // triggerProps; un desplazamiento termina en pointercancel, así que deslizar el dedo no lo abre.
-  const disparador = useRef<Element | null>(null)
-  const porToque = useRef(false)
   const alToque = useCallback((e: React.PointerEvent) => {
     if (e.pointerType === 'mouse' || !window.matchMedia?.('(hover: none)').matches) return
     const control = (e.target as Element).closest?.('a[href], button, input, select, textarea, summary, label, [role="button"], [role="link"], .clickable')
@@ -159,10 +169,13 @@ export function useTooltip(content: React.ReactNode, maxWidth = 460) {
   // `max-content` capped at maxWidth wraps long text, but leaves the box as wide
   // as the cap even when the wrapped lines are shorter. So after it wraps, we
   // measure the LONGEST actually-rendered line and shrink the box to it — the
-  // box then hugs the text on every line. Then clamp the position on screen.
+  // box then hugs the text on every line. Then clamp the position on screen: never wider than the window (a phone), and
+  // with both edges inside it.
   useLayoutEffect(() => {
     const el = ref.current
     if (!show || !el) return
+    const ancho = anchoVentana()
+    el.style.maxWidth = `${Math.min(maxWidth, ancho - 12)}px`
     el.style.width = 'max-content'
     const range = document.createRange()
     range.selectNodeContents(el)
@@ -173,11 +186,11 @@ export function useTooltip(content: React.ReactNode, maxWidth = 460) {
       el.style.width = `${Math.ceil(longest) + 26}px`
     }
     const half = el.offsetWidth / 2
-    const clamped = Math.min(Math.max(pt.x, half + 6), anchoVentana() - half - 6)
+    const clamped = Math.max(half + 6, Math.min(pt.x, ancho - half - 6))
     el.style.left = `${clamped}px`
     // Si no cabe debajo (una tarjeta pegada al borde de abajo), se abre por encima del cursor.
     if (pt.y + 14 + el.offsetHeight > altoVentana() - 6) el.style.top = `${Math.max(6, pt.y - 14 - el.offsetHeight)}px`
-  }, [show, pt.x, pt.y])
+  }, [show, pt.x, pt.y, maxWidth])
 
   const triggerProps = {
     onMouseEnter: open,
@@ -194,13 +207,14 @@ export function useTooltip(content: React.ReactNode, maxWidth = 460) {
   // marcado, que lleva ahí su descripción oculta. Va al final del body: el
   // tooltipNode se pone a veces dentro de una tabla, donde un <span> suelto no
   // es HTML válido.
-  const tooltipNode = content != null && (show || texto == null)
+  const tooltipNode = content != null && (show || hiddenInPortal)
     ? createPortal(
         <>
-        {texto == null && <span id={id} hidden>{content}</span>}
+        {hiddenInPortal && <span id={id} hidden>{content}</span>}
         {show && <div
           ref={ref}
           role="tooltip"
+          aria-hidden={external || undefined}
           style={{
             position: 'fixed',
             top: pt.y + 14,          // just below the cursor
@@ -232,13 +246,15 @@ export function useTooltip(content: React.ReactNode, maxWidth = 460) {
   return { triggerProps, tooltipNode }
 }
 
-export function Tooltip({ content, children, style, maxWidth }: {
+export function Tooltip({ content, children, style, maxWidth, describedBy }: {
   content: React.ReactNode
   children: React.ReactNode
   style?: React.CSSProperties
   maxWidth?: number
+  /** The id of what already says this text on the page: the child is described by it, with no hidden copy. */
+  describedBy?: string
 }) {
-  const { triggerProps, tooltipNode } = useTooltip(content, maxWidth)
+  const { triggerProps, tooltipNode } = useTooltip(content, maxWidth, describedBy)
   const { 'aria-describedby': descripcion, ...eventos } = triggerProps
   // Lo normal es envolver un solo botón: la descripción va en él desde el
   // primer render, que es quien recibe el foco, y no en el <span> de fuera.

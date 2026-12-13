@@ -780,6 +780,9 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   padding-top: var(--row-gap, 14px);
   border-top: 1px solid var(--border);
 }
+/* As a description list (`Card asList`): without the browser's margins on the list and its values. */
+dl.detail-card-rows,
+dl.detail-card-rows dd { margin: 0; }
 .text-muted {
   color: var(--text-muted);
 }

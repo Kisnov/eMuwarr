@@ -102,6 +102,23 @@ describe('CampoPeticion', () => {
     expect(abrir).toHaveBeenCalledWith(2)
   })
 
+  it('in the wizard rail (a lower max) shows fewer and the rest is in the «y N más» tooltip', async () => {
+    const debajo = Array.from({ length: 5 }, (_, i) => peticion({ id: 10 + i, req_scope: 'season', req_season: 1 + i, estado: 'Compatible' }))
+    await montar(<PeticionesDebajo itemType="series" debajo={debajo} max={3} />)
+    expect(document.querySelectorAll('.bibdet-pet-lista > li')).toHaveLength(3)
+    const mas = document.querySelector<HTMLElement>('.bibdet-pet-mas')!
+    expect(mas.textContent).toBe('y 2 más')
+    // A real button the keyboard reaches, carrying the tooltip's description with the missing ones.
+    expect(mas.tagName).toBe('BUTTON')
+    expect(mas.getAttribute('type')).toBe('button')
+    expect(mas.tabIndex).toBe(0)
+    expect(mas.getAttribute('aria-describedby')).toMatch(/^desc-tooltip-/)
+    await desmontar()
+    // On the detail page (the usual max) «y N más» stays plain text.
+    await montar(<PeticionesDebajo itemType="series" debajo={[...debajo, ...debajo.map(p => ({ ...p, id: p.id + 10 }))]} />)
+    expect(document.querySelector('.bibdet-pet-mas')).toBeNull()
+  })
+
   it('sin peticiones debajo no pinta nada; una temporada habla de sus capítulos', async () => {
     await montar(<PeticionesDebajo itemType="series" debajo={null} />)
     expect(texto()).toBe('')

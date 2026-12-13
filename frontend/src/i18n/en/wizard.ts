@@ -74,7 +74,6 @@ export const wizard: Record<string, string> = {
   'Cada capítulo se sube por separado, con su propia nomenclatura, así que pueden diferir en resolución, códec o audio. Cada uno sigue necesitando audio en castellano o, si está en otro idioma, al menos subtítulos en castellano.': 'Each episode is uploaded separately with its own naming, so they can differ in resolution, codec or audio. Each one still needs Castilian Spanish audio or, if it is in another language, at least Castilian Spanish subtitles.',
   'Ningún capítulo de esta temporada cumple las condiciones de subida.': 'No episode in this season meets the upload conditions.',
   'Seleccionar todos ({n})': 'Select all ({n})',
-  '{n} seleccionado(s)': '{n} selected',
   'ya en eMuwarez': 'already on eMuwarez',
   'Ya existe en eMuwarez. Puedes subirlo igualmente (por ejemplo, una versión mejor).': 'It already exists on eMuwarez. You can still upload it (for example, a better version).',
   'Lo admiten: {list}.': 'Accepted by: {list}.',
@@ -152,4 +151,9 @@ export const wizard: Record<string, string> = {
   'Error calculando el remux': 'Error calculating the remux',
   'Español': 'Spanish',
   'Inglés': 'English',
+  'Temporadas {list}': 'Seasons {list}',
+  '{n} de {total} seleccionada': '{n} of {total} selected',
+  '{n} de {total} seleccionadas': '{n} of {total} selected',
+  '{n} de {total} seleccionado': '{n} of {total} selected',
+  '{n} de {total} seleccionados': '{n} of {total} selected',
 }

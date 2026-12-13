@@ -28,7 +28,7 @@ export function PasoTemporada({ a }: { a: Asistente }) {
     sourceComparison, setSourceComparison, showSourceCompare, setShowSourceCompare, showEngineDetail, setShowEngineDetail,
     idiomasPackEnVuelo, idiomasPorTemporada, elegirIdiomaPack, recalculandoIdioma,
     pestana, elegirPestana, detalles,
-    cambiarElemento, setStep, goToUpload, preparing, aplicarATodas, batchItemTitle,
+    cambiarElemento, setStep, goToUpload, preparing, aplicarATodas, batchItemLabel,
   } = a
   // Hasta que se toque otra vez el Source o el Tag: que el botón ya hizo lo suyo.
   const [aplicadoCon, setAplicadoCon] = useState<string | null>(null)
@@ -204,7 +204,7 @@ export function PasoTemporada({ a }: { a: Asistente }) {
               : t('El Source y el Tag de la temporada elegida pasan a las demás; cada una conserva su Proveedor.')}
           </p>
           <ListaTanda
-            etiqueta={t('Temporadas de la tanda')} ids={seasonQueue} actual={targetId} titulo={batchItemTitle}
+            etiqueta={t('Temporadas de la tanda')} ids={seasonQueue} actual={targetId} titulo={batchItemLabel}
             onElegir={id => { setAplicadoCon(null); cambiarElemento(id) }} deshabilitada={seasonPlanLoading}
           />
         </aside>

@@ -1,11 +1,12 @@
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useInstancias } from '../../hooks/useInstancias'
 import { t } from '../../i18n'
 import { registrarEstado } from '../../utils/asistenteSesion'
 import { posterUrl } from '../../utils/libraryItem'
 import { DetailHero, DetailPoster, DetailTitle, DetailTitleText } from '../DetailCard'
-import { IconoTipo } from '../Iconos'
+import { IconoDesplegar, IconoTipo } from '../Iconos'
 import { Modal } from '../Modal'
+import { StatusBadge } from '../StatusBadge'
 import { PasoArchivo } from './PasoArchivo'
 import { PasoSeleccion } from './PasoSeleccion'
 import { PasoSubida } from './PasoSubida'
@@ -36,8 +37,8 @@ function pasosDelAsistente(needsSelection: boolean): { paso: 0 | 1 | 2; nombre: 
 // Era una ventana emergente: con una tanda de 30 temporadas no cabía, y mientras calculaba no dejaba usar el resto.
 // Como pantalla se queda montada al cambiar de sección, igual que las demás, y se vuelve a ella desde el menú.
 //
-// Lleva la cabecera de la ficha de Biblioteca (fondo, título, póster y sus tres tarjetas a un lado): al
-// pulsar «Subir» en la ficha, lo que cambia es lo de debajo, no la pantalla.
+// It carries the backdrop and title of Biblioteca's detail page, with a small poster beside the title, and the page's
+// three cards in a rail to the right of the sheet, compact, so the facts are in view without scrolling.
 //
 // El estado y la lógica están en useAsistente.ts; cada paso se pinta en su propio componente.
 export function PantallaAsistente(props: PropsAsistente) {
@@ -48,6 +49,12 @@ export function PantallaAsistente(props: PropsAsistente) {
   const pasos = pasosDelAsistente(needsSelection)
   const idTitulo = useId()
   const instancias = useInstancias()
+  // On a phone the rail is folded after the step; where it fits beside it (or below, on a tablet) it is always shown and
+  // the button doesn't appear.
+  const [factsOpen, setFactsOpen] = useState(false)
+  const factsId = useId()
+  const rail = useRef<HTMLElement>(null)
+  const railLoose = useRailFitsOrScrolls(rail)
   // Al cambiar de paso el foco pasa al paso nuevo, para que el lector lo anuncie y Tab siga desde arriba.
   const pasoActual = useRef<HTMLLIElement>(null)
   const primerPintado = useRef(true)
@@ -65,30 +72,37 @@ export function PantallaAsistente(props: PropsAsistente) {
   return (
     <section className="asist-pantalla" aria-labelledby={idTitulo}>
       <DetailHero backdropUrl={item.backdrop_url} className="asist-hero">
-      <div className="bibdet-barra">
+      {/* The header and the sheet on the left and, on the right from the very top, the rail with the content's facts,
+          sticky while a long step scrolls. It comes last in reading order (and on a phone, after the sheet): the user
+          came here to upload. */}
+      <div className="asist-ficha">
+      {/* The way out, where Biblioteca's detail page has «Volver a la biblioteca», in the same ghost style. */}
+      <div className="bibdet-barra asist-barra">
         <div className="bibdet-volver">
           <button type="button" className="btn btn-ghost btn-sm" onClick={cerrarModal}>{t('Cerrar el asistente')}</button>
         </div>
       </div>
-      <div className="bibdet-titulo">
+      {/* The small poster beside the title. The library and request status badges sit under the title only when the
+          rail isn't beside the sheet (otherwise the rail already shows them at the top right). */}
+      <div className="asist-cabecera">
         <DetailTitle>
-          <h1 className="detcard-h1" id={idTitulo}><DetailTitleText title={item.display_title || item.title} /></h1>
+          <DetailPoster
+            url={item.poster_url ? posterUrl(item.poster_url, 'w185') : null}
+            alt="" alto={90}
+            fallbackIcon={<IconoTipo serie={item.item_type !== 'movie'} />}
+          />
+          <div className="asist-titulo-texto">
+            <h1 className="detcard-h1" id={idTitulo}><DetailTitleText title={item.display_title || item.title} /></h1>
+            <div className="asist-titulo-estado">
+              <StatusBadge status={item.local_status} type="local" />
+              {/* «Sin petición» is the normal case: Biblioteca hides it too, and a request the season inherits from its
+                  series is in the Estado card below. */}
+              {item.request_status && item.request_status !== 'Sin petición' && <StatusBadge status={item.request_status} type="request" />}
+            </div>
+          </div>
         </DetailTitle>
       </div>
 
-      <div className="asist-ficha">
-      <aside className="asist-lado" aria-label={t('Ficha del contenido')}>
-        <DetailPoster
-          url={item.poster_url ? posterUrl(item.poster_url, 'w500') : null}
-          alt={item.title}
-          fallbackIcon={<IconoTipo serie={item.item_type !== 'movie'} />}
-        />
-        <TarjetaEstado item={item} instances={instancias} />
-        <TarjetaInfoTecnica item={item} />
-        <TarjetaIdentificadores item={item} />
-      </aside>
-
-      {/* La hoja: los pasos, el paso y su pie, en una tarjeta como las del resto de la aplicación. */}
       <div className="asist-hoja" ref={hoja}>
       <nav aria-label={t('Pasos de la subida')} className="asist-pasos">
         <ol>
@@ -114,6 +128,22 @@ export function PantallaAsistente(props: PropsAsistente) {
       {step === 2 && batchQueue.length > 1 && <PasoSubidaTanda a={a} irA={irA} />}
       {step === 2 && seasonQueue.length <= 1 && episodeQueue.length <= 1 && <PasoSubida a={a} irA={irA} />}
       </div>
+
+      <aside ref={rail} className={railLoose ? 'asist-lado asist-lado-suelto' : 'asist-lado'} aria-label={t('Ficha del contenido')}>
+        {/* Only on a phone, where the rail is folded after the step. */}
+        <button
+          type="button" className="asist-lado-plegar" aria-expanded={factsOpen} aria-controls={factsId}
+          onClick={() => setFactsOpen(v => !v)}
+        >
+          <span>{t('Ficha del contenido')}</span>
+          <IconoDesplegar abierto={factsOpen} />
+        </button>
+        <div id={factsId} className={factsOpen ? 'asist-lado-datos' : 'asist-lado-datos asist-lado-plegado'}>
+          <TarjetaEstado item={item} instances={instancias} compact />
+          <TarjetaInfoTecnica item={item} compact />
+          <div className="asist-lado-ids"><TarjetaIdentificadores item={item} compact /></div>
+        </div>
+      </aside>
       </div>
       </DetailHero>
 
@@ -132,4 +162,31 @@ export function PantallaAsistente(props: PropsAsistente) {
       )}
     </section>
   )
+}
+
+// The rail is sticky only while it fits whole in the page's scroll area: taller, it would have to scroll inside the page
+// (a scrollbar inside another one) or hide its end, so it scrolls with the page instead. True when it doesn't fit.
+function useRailFitsOrScrolls(rail: React.RefObject<HTMLElement | null>): boolean {
+  const [loose, setLoose] = useState(false)
+  // Measured before the first paint, so a rail that doesn't fit is never painted sticky and then moved.
+  useLayoutEffect(() => {
+    const el = rail.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const scroller = el.closest('.page-container')
+    const measure = () => {
+      let room = window.innerHeight
+      if (scroller) {
+        const cs = getComputedStyle(scroller)
+        room = scroller.clientHeight - parseFloat(cs.paddingTop || '0') - parseFloat(cs.paddingBottom || '0')
+      }
+      setLoose(el.offsetHeight > room)
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    if (scroller) ro.observe(scroller)
+    window.addEventListener('resize', measure)
+    return () => { ro.disconnect(); window.removeEventListener('resize', measure) }
+  }, [rail])
+  return loose
 }
