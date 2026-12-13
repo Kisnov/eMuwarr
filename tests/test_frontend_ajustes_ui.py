@@ -133,7 +133,7 @@ def test_side_list_names_never_break_and_their_marks_drop_under_them():
     assert texto and "flex-wrap: wrap" in texto[-1]
     # From 761 to 1099 px the column is wide enough for «Proveedores de imágenes» on one line.
     estrecha = _bloque_media(css, "(max-width: 1099px)")
-    assert re.search(r"grid-template-columns: 2[2-9]\dpx", estrecha)
+    assert re.search(r"--aj-side-width: 2[2-9]\dpx", estrecha)
 
 
 def _bloque_container(css: str, consulta: str) -> str:

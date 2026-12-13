@@ -768,7 +768,8 @@ describe('Configuración: overview, areas and address', () => {
     expect(openAreas()).toEqual(['tmdb'])
     expect(document.activeElement).toBe(document.querySelector('[data-area="tmdb"]'))
     const nav = document.querySelector('nav[aria-label="Áreas de Configuración"]')!
-    expect([...nav.querySelectorAll('[aria-current="page"]')].map(a => a.textContent)).toEqual(['TMDb'])
+    // Named by the area alone (its state describes it).
+    expect([...nav.querySelectorAll('[aria-current="page"]')].map(a => document.getElementById(a.getAttribute('aria-labelledby')!)?.textContent)).toEqual(['TMDb'])
     expect(document.querySelector('nav[aria-label="Estás en"] [aria-current="page"]')?.textContent).toBe('TMDb')
   })
 
@@ -790,6 +791,192 @@ describe('Configuración: overview, areas and address', () => {
     const options = [...document.querySelectorAll<HTMLOptionElement>('.aj-lateral__selector option')].map(o => o.textContent)
     expect(options).toContain('TMDb (Sin clave)')
     expect(document.querySelector<HTMLSelectElement>('.aj-lateral__selector select')!.value).toBe('emuwarez')
+    // Open, an area's missing state is in its own header: its row doesn't repeat the pill, nor describe itself with it.
+    const tmdb = nav.querySelector<HTMLAnchorElement>('a[href="/settings/tmdb"]')!
+    await act(async () => { tmdb.click() })
+    expect(flag('tmdb')).toBeUndefined()
+    expect(tmdb.hasAttribute('aria-describedby')).toBe(false)
+    expect(flag('qbittorrent')).toBe('Sin URL')
+  })
+
+  it('the side list repeats the overview\'s good states quietly, never on the open area, and names a link by its area alone', async () => {
+    await montar(false, '/settings/tmdb')
+    const nav = document.querySelector('nav[aria-label="Áreas de Configuración"]')!
+    const link = (id: string) => nav.querySelector<HTMLAnchorElement>(`a[href="/settings/${id}"]`)!
+    const state = (id: string) => link(id).querySelector('.aj-lateral__estado')
+    // A key that works carries the green dot (`--ok`); a count has none.
+    expect(state('emuwarez')?.textContent).toBe('Configurada')
+    expect(state('emuwarez')?.className).toContain('aj-lateral__estado--ok')
+    expect(state('otros-trackers')?.textContent).toBe('1 de 2 con clave')
+    expect(state('otros-trackers')?.className).toContain('aj-lateral__estado--neutro')
+    // What is missing stays the pill, never also a quiet state; an area the overview gives no state says nothing.
+    expect(state('qbittorrent')?.textContent).toBe('Configurado')
+    expect(link('proveedores-imagenes').querySelector('.aj-lateral__marca')?.textContent).toBe('Falta una clave')
+    expect(state('proveedores-imagenes')).toBeNull()
+    for (const id of ['subida', 'biblioteca', 'notificaciones', 'interfaz', 'cuenta', 'backup']) expect(state(id)).toBeNull()
+    // The name names the link; the state (pill or quiet line) describes it.
+    const emu = link('emuwarez')
+    expect(document.getElementById(emu.getAttribute('aria-labelledby')!)?.textContent).toBe('eMuwarez')
+    expect(emu.getAttribute('aria-describedby')).toBe(state('emuwarez')!.id)
+    expect(document.getElementById(link('proveedores-imagenes').getAttribute('aria-describedby')!)?.textContent).toBe('Falta una clave')
+    // The open area's header already says its state: its row doesn't repeat it.
+    await act(async () => { link('emuwarez').click() })
+    expect(state('emuwarez')).toBeNull()
+    expect(link('emuwarez').hasAttribute('aria-describedby')).toBe(false)
+  })
+
+  it('the side list sticks at the top when it fits, and one taller than the room sticks that much higher', async () => {
+    // jsdom has no layout: the list is 700 px tall and the scroller as tall as the test says. The save bar spans only
+    // the content column (ajustes.css), so no room is kept for it.
+    let room = 900
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) { return this.classList.contains('aj-lateral') ? 700 : 0 })
+    const client = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) { return this.classList.contains('aj-cuerpo') ? room : 0 })
+    try {
+      await montar(false, '/settings/emuwarez')
+      expect(document.querySelector<HTMLElement>('.aj-lateral')!.style.top).toBe('')
+      await act(async () => { raiz.unmount() })
+      contenedor.remove()
+      room = 600
+      await montar(false, '/settings/emuwarez')
+      expect(document.querySelector<HTMLElement>('.aj-lateral')!.style.top).toBe('-100px')
+      // Nothing moves when the save bar shows.
+      await escribir(campo('Tag'), 'Nuevo')
+      expect(document.querySelector('.aj-guardado')).not.toBeNull()
+      expect(document.querySelector<HTMLElement>('.aj-lateral')!.style.top).toBe('-100px')
+    } finally {
+      height.mockRestore()
+      client.mockRestore()
+    }
+  })
+
+  it('a lifted side list comes down to show a row the keyboard focuses above the scroller, and goes back up after', async () => {
+    // A stuck list in jsdom: the scroller spans y 100-700; the list (700 px) sits at the scroller's top plus its `top`,
+    // with its search at 0 and each row 32 px below the one before, from 70.
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) { return this.classList.contains('aj-lateral') ? 700 : 0 })
+    const client = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) { return this.classList.contains('aj-cuerpo') ? 600 : 0 })
+    const rect = (top: number, h: number) => ({ top, bottom: top + h, left: 0, right: 200, width: 200, height: h, x: 0, y: top, toJSON: () => ({}) })
+    const box = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const aside = document.querySelector<HTMLElement>('.aj-lateral')!
+      const asideTop = 100 + (parseFloat(aside.style.top) || 0)
+      if (this.classList.contains('aj-cuerpo')) return rect(100, 600) as DOMRect
+      if (this === aside) return rect(asideTop, 700) as DOMRect
+      const rows = [...aside.querySelectorAll('.aj-lateral__enlace')]
+      if (rows.includes(this)) return rect(asideTop + 70 + rows.indexOf(this) * 32, 32) as DOMRect
+      if (aside.contains(this)) return rect(asideTop, 36) as DOMRect
+      return rect(0, 0) as DOMRect
+    })
+    try {
+      await montar(false, '/settings/notificaciones')
+      const aside = document.querySelector<HTMLElement>('.aj-lateral')!
+      const scroller = document.querySelector<HTMLElement>('.aj-cuerpo')!
+      expect(aside.style.top).toBe('-100px')
+      // eMuwarez, the first row, would be at y 70: the list comes down until it is 8 px inside the scroller's top.
+      const first = aside.querySelector<HTMLElement>('a[href="/settings/emuwarez"]')!
+      await act(async () => { first.focus() })
+      expect(aside.style.top).toBe('-62px')
+      expect(first.getBoundingClientRect().top).toBeGreaterThanOrEqual(scroller.getBoundingClientRect().top)
+      // A row that already shows doesn't move it.
+      await act(async () => { aside.querySelector<HTMLElement>('a[href="/settings/tmdb"]')!.focus() })
+      expect(aside.style.top).toBe('-62px')
+      // The search, at the list's top, brings it all the way down (never past 0).
+      await act(async () => { aside.querySelector<HTMLElement>('input[type="search"]')!.focus() })
+      expect(aside.style.top).toBe('')
+      // Once the focus leaves the list, it goes back to its lift.
+      await act(async () => {
+        document.querySelector<HTMLElement>('[data-area="notificaciones"]')!.focus()
+        await new Promise(r => setTimeout(r, 0))
+      })
+      expect(aside.style.top).toBe('-100px')
+    } finally {
+      height.mockRestore()
+      client.mockRestore()
+      box.mockRestore()
+    }
+  })
+
+  it('a focus that also has to scroll the area places the list again afterwards, so the search stays in view', async () => {
+    // The area's grid row (750 px) holds the stuck list (700 px) in a 500 px scroller: the list's place is clamped by
+    // that row, which moves with the area's scroll.
+    let scrolled = 0
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) { return this.classList.contains('aj-lateral') ? 700 : 0 })
+    const client = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) { return this.classList.contains('aj-cuerpo') ? 500 : 0 })
+    const rect = (top: number, h: number) => ({ top, bottom: top + h, left: 0, right: 200, width: 200, height: h, x: 0, y: top, toJSON: () => ({}) })
+    const box = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const aside = document.querySelector<HTMLElement>('.aj-lateral')!
+      const rowTop = 100 - scrolled
+      const asideTop = Math.max(rowTop, Math.min(100 + (parseFloat(aside.style.top) || 0), rowTop + 750 - 700))
+      if (this.classList.contains('aj-cuerpo')) return rect(100, 500) as DOMRect
+      if (this === aside) return rect(asideTop, 700) as DOMRect
+      if (aside.contains(this)) return rect(asideTop, 36) as DOMRect
+      return rect(0, 0) as DOMRect
+    })
+    try {
+      // Whatever the area's scroll when Shift+Tab reaches the search, it ends whole inside the scroller.
+      for (const [i, at] of [150, 110, 60].entries()) {
+        if (i > 0) {
+          await act(async () => { raiz.unmount() })
+          contenedor.remove()
+        }
+        scrolled = 0
+        await montar(false, '/settings/notificaciones')
+        const aside = document.querySelector<HTMLElement>('.aj-lateral')!
+        const scroller = document.querySelector<HTMLElement>('.aj-cuerpo')!
+        Object.defineProperty(scroller, 'scrollTop', {
+          configurable: true, get: () => scrolled, set: (v: number) => { scrolled = Math.max(0, Math.min(250, v)) },
+        })
+        expect(aside.style.top).toBe('-200px')
+        await act(async () => { aside.querySelector<HTMLElement>('a[href="/settings/emuwarez"]')!.focus() })
+        await act(async () => { scroller.scrollTop = at; scroller.dispatchEvent(new Event('scroll')) })
+        const search = aside.querySelector<HTMLElement>('input[type="search"]')!
+        await act(async () => { search.focus() })
+        expect(search.getBoundingClientRect().top).toBeGreaterThanOrEqual(scroller.getBoundingClientRect().top)
+      }
+    } finally {
+      height.mockRestore()
+      client.mockRestore()
+      box.mockRestore()
+    }
+  })
+
+  it('the room kept under an open area follows the save bar\'s real height when it wraps', async () => {
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) { return this.classList.contains('aj-guardado') ? 81 : 0 })
+    try {
+      await montar(false, '/settings/qbittorrent')
+      const scroller = document.querySelector<HTMLElement>('.aj-cuerpo')!
+      expect(scroller.style.getPropertyValue('--aj-guardado-real')).toBe('')
+      await escribir(campo('Tag'), 'Nuevo')
+      expect(scroller.style.getPropertyValue('--aj-guardado-real')).toBe('81px')
+    } finally {
+      height.mockRestore()
+    }
+  })
+
+  it('a quiet state that doesn\'t fit beside its name is left out of the link\'s description, as it is out of sight', async () => {
+    // jsdom has no layout: each line is 17 px tall at y 0, and only Otros trackers' state falls to the hidden second line.
+    const top = vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('aj-lateral__estado') && this.dataset.stateOf === 'otros-trackers' ? 17 : 0
+    })
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) { return this.classList.contains('aj-lateral__linea') ? 17 : 0 })
+    try {
+      await montar(false, '/settings/tmdb')
+      const link = (id: string) => document.querySelector<HTMLAnchorElement>(`nav a[href="/settings/${id}"]`)!
+      expect(link('emuwarez').getAttribute('aria-describedby')).toBe('aj-lateral-emuwarez-estado')
+      expect(link('otros-trackers').querySelector('.aj-lateral__estado')?.textContent).toBe('1 de 2 con clave')
+      expect(link('otros-trackers').hasAttribute('aria-describedby')).toBe(false)
+      // A pill (what is missing) always shows and is always described.
+      expect(document.getElementById(link('proveedores-imagenes').getAttribute('aria-describedby')!)?.textContent).toBe('Falta una clave')
+    } finally {
+      top.mockRestore()
+      height.mockRestore()
+    }
   })
 
   it('the phone\'s area picker opens the chosen area and «Vista general» goes back', async () => {

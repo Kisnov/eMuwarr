@@ -432,7 +432,7 @@
 .aj-cuerpo {
   scrollbar-gutter: stable;
   /* La barra de guardado, pegada abajo, no tapa el campo que recibe el foco. */
-  scroll-padding-bottom: 80px;
+  scroll-padding-bottom: calc(max(var(--aj-guardado-alto), var(--aj-guardado-real, 0px)) + 26px);
 }
 
 /* La tarjeta: cabecera con icono, título y estado, y los campos debajo con el mismo ritmo en todas. */
@@ -736,12 +736,18 @@
 }
 
 /* Barra de guardado: flotante, con la cuenta a la izquierda y las acciones a la derecha. */
+/* The save bar's height: its minimum, and what a focused field keeps clear of under it (`scroll-padding-bottom`). */
+.aj-cuerpo {
+  --aj-guardado-alto: 54px;
+}
+
 .aj-guardado {
   grid-column: 1 / -1;
   position: sticky;
   bottom: 0;
   z-index: 5;
   display: flex;
+  min-height: var(--aj-guardado-alto, 0);
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -1312,19 +1318,50 @@
 }
 
 /* ----- An area: the list of areas beside it, one capped column of rows ----- */
+/* The side list's column and the gap after it, shared with the save bar, which starts where the content does. */
+.aj-config {
+  --aj-side-width: 252px;
+  --aj-side-gap: 24px;
+  --aj-content-max: 820px;
+}
+
 .aj-detalle {
   display: grid;
-  grid-template-columns: 232px minmax(0, 820px);
-  gap: 28px;
+  grid-template-columns: var(--aj-side-width) minmax(0, var(--aj-content-max));
+  gap: var(--aj-side-gap);
   align-items: start;
 }
 
+/* While an area is open the save bar spans the content column only, the width of the area's cards: it never covers
+   the side list, which then needs no room kept for it and doesn't move when it shows. The overview's bar keeps the
+   page's width. */
+.aj-detalle:not([hidden]) ~ .aj-guardado {
+  margin-inline-start: calc(var(--aj-side-width) + var(--aj-side-gap));
+  max-width: var(--aj-content-max);
+}
+
+/* The side list sticks inside its row of the grid, which would end above the bar (its height and the page's 16 px
+   gap): at the end of an area the bar would still push the list up. While the bar shows, the content column runs on
+   under it and the grid gives that room back, so the row reaches the bottom of the scroller and the content still
+   ends above the bar. */
+/* The bar's measured height when it has wrapped (ConfigTab's useSaveBarRoom), never less than its minimum. */
+.aj-config:has(> .aj-guardado) > .aj-detalle:not([hidden]) {
+  margin-bottom: calc(-1 * (max(var(--aj-guardado-alto), var(--aj-guardado-real, 0px)) + 16px));
+}
+
+.aj-config:has(> .aj-guardado) > .aj-detalle:not([hidden]) > .aj-detalle__principal {
+  padding-bottom: calc(max(var(--aj-guardado-alto), var(--aj-guardado-real, 0px)) + 16px);
+}
+
+/* The overview's groups carried over in miniature: the search on top, then each group's heading and its own card of
+   rows split by hairlines. Sticks at the top while a long area scrolls; one taller than the room (ConfigTab measures
+   it) gets a negative `top`, so it scrolls until its last row shows and then stays. */
 .aj-lateral {
   position: sticky;
   top: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
 }
 
@@ -1335,57 +1372,91 @@
   list-style: none;
 }
 
+.aj-lateral__nav {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* The overview's card recipe, except that it doesn't clip: high-contrast draws the focus ring outside the row, and the
+   card would cut its sides. Its first and last rows take the card's corners instead, so the tint and ring follow them. */
+.aj-cuerpo .aj-lista.aj-lateral__lista {
+  overflow: visible;
+}
+
+.aj-lateral__lista > li:first-child > .aj-lateral__enlace {
+  border-top-left-radius: calc(var(--radius-card) - 1px);
+  border-top-right-radius: calc(var(--radius-card) - 1px);
+}
+
+.aj-lateral__lista > li:last-child > .aj-lateral__enlace {
+  border-bottom-left-radius: calc(var(--radius-card) - 1px);
+  border-bottom-right-radius: calc(var(--radius-card) - 1px);
+}
+
 /* The native picker that stands in for the list on a narrow screen. */
 .aj-lateral__selector {
   display: none;
 }
 
-/* A group heading in the list: twice the room above as below. */
-.aj-lateral__titulo {
-  margin: 14px 0 6px 10px;
+/* A group heading: the overview's, a step smaller, outside its card. */
+.hud-app .aj-lateral__titulo {
+  margin: 0 0 6px 2px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-muted);
-}
-
-.aj-lateral__grupo:first-child .aj-lateral__titulo {
-  margin-top: 6px;
+  line-height: 1.3;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--text-secondary);
 }
 
 .aj-lateral__enlace {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
-  min-height: 34px;
-  padding: 6px 10px;
+  min-height: 32px;
+  padding: 5px 12px;
   font-size: 13px;
   line-height: 1.3;
   text-decoration: none;
   color: var(--text-secondary);
-  border-radius: var(--radius-small);
   cursor: pointer;
   touch-action: manipulation;
+  transition: background-color 0.12s;
 }
 
-/* One hover signal: the background. */
+/* One hover signal: the background, as on the overview's rows. */
 .aj-lateral__enlace:hover {
   color: var(--text-secondary);
   text-decoration: none;
-  background: var(--bg-card);
+  background: var(--bg-card-hover);
 }
 
+/* The open area: tinted with the accent, marked on the card's edge, its name bold and its icon in the accent. */
 .aj-lateral__enlace.activa,
 .aj-lateral__enlace.activa:hover {
   color: var(--text-primary);
   font-weight: 600;
-  background: var(--bg-card-hover);
-  box-shadow: inset 2px 0 0 var(--hud-cyan, var(--text-accent));
+  background: color-mix(in srgb, var(--hud-cyan, var(--text-accent)) 12%, transparent);
+  box-shadow: inset 3px 0 0 var(--hud-cyan, var(--text-accent));
+}
+
+/* On black a 12 % tint all but disappears: a stronger one, and the accent's own outline round the row. */
+:root[data-theme="high-contrast"] .aj-lateral__enlace.activa {
+  background: color-mix(in srgb, var(--hud-cyan, var(--text-accent)) 24%, transparent);
+  box-shadow: inset 3px 0 0 var(--hud-cyan, var(--text-accent)), inset 0 0 0 1px var(--hud-cyan, var(--text-accent));
 }
 
 .aj-lateral__enlace:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
+}
+
+/* High-contrast's 3 px ring goes inside the row (and the search field) too: outside, the scroller (`.aj-cuerpo`), whose left edge is the
+   list's, would cut its left side. With the rounded first and last rows it follows the card. */
+:root[data-theme="high-contrast"] .aj-lateral :is(.aj-lateral__enlace, .aj-buscador input):focus-visible {
+  outline-offset: -3px !important;
 }
 
 .aj-lateral__icono {
@@ -1395,11 +1466,11 @@
 }
 
 .aj-lateral__enlace.activa .aj-lateral__icono {
-  color: var(--text-secondary);
+  color: var(--hud-cyan, var(--text-accent));
 }
 
-/* The name, its unsaved ring and its pill: the name stays on one line and never breaks inside a word; when the three
-   don't fit, the ring and the pill wrap under it. */
+/* The name's line and its pill: the name stays on one line and never breaks inside a word; when the two don't fit, the
+   pill wraps under it. */
 .aj-lateral__texto {
   flex: 1;
   display: flex;
@@ -1415,6 +1486,51 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* The name's line: the name and its unsaved ring, which never part, and the quiet state at the end. The state never
+   wraps and is never cut: where the line is too short for both (a long name, the narrower column, another language,
+   the unsaved ring), it falls to a second line that this one-line box (one of its own line heights, so it grows with
+   the text) doesn't show, and ConfigTab leaves it out of the link's description too. Row by row, so a short name
+   keeps its state where a long one beside it can't. */
+.aj-lateral__linea {
+  flex: 1 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+  min-width: 0;
+  max-height: 1lh;
+  overflow: hidden;
+}
+
+.aj-lateral__cabeza {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* The overview's good state, quietly: muted text at the end of the line, the green dot on a key or service that works,
+   none on a count. */
+.aj-lateral__estado {
+  flex: none;
+  margin-left: auto;
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.aj-lateral__estado--ok::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 5px 1px 0;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: var(--color-available);
 }
 
 /* What the area lacks, in words: the same pill as on the overview, a size smaller, at the end of its line. */
@@ -2055,9 +2171,12 @@
 
 /* ----- Narrower screens ----- */
 @media (max-width: 1099px) {
+  .aj-config {
+    --aj-side-width: 220px;
+    --aj-side-gap: 20px;
+  }
   .aj-detalle {
-    grid-template-columns: 220px minmax(0, 1fr);
-    gap: 20px;
+    grid-template-columns: var(--aj-side-width) minmax(0, 1fr);
   }
   .aj-cuerpo .aj-area .placeholder-card {
     padding: 16px 18px 4px;
@@ -2099,8 +2218,14 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
+  /* No side list beside the area (its picker is above it): the bar takes the page's width again. */
+  .aj-detalle:not([hidden]) ~ .aj-guardado {
+    margin-inline-start: 0;
+    max-width: none;
+  }
   .aj-lateral {
     position: static;
+    gap: 10px;
   }
   /* The list of areas becomes the native picker. */
   .aj-lateral__nav {
@@ -2237,8 +2362,17 @@
   }
 }
 
+/* A finger's room on the side list's rows, on a touch screen wide enough to show it (a tablet). The list is lifted by
+   ConfigTab when it grows taller than the window, so every row stays reachable. */
+@media (pointer: coarse) {
+  .aj-lateral__enlace {
+    min-height: var(--tap-min, 44px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .aj-fila-area,
+  .aj-lateral__enlace,
   .aj-tema__muestra {
     transition: none;
   }
