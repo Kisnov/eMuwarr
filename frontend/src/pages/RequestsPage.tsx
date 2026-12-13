@@ -918,13 +918,20 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
     if (!place?.wizard) return
     returnTo.current = place.control === 'upload' ? null : { ...place, wizard: false }
   }
-  // A dismissed «Dejarla y empezar esta» opens nothing: the place kept for it goes too.
-  const { pendiente } = useSesionAsistente()
+  // The question about the other upload is answered: only «Dejarla y empezar esta» opens this request's wizard. Closing
+  // the question or «Volver a la que estaba» (which also lands on the wizard, the other upload's) opens nothing for it,
+  // so the place kept for it goes too.
+  const { sesion, pendiente } = useSesionAsistente()
   const hadPending = useRef(false)
   useEffect(() => {
-    if (hadPending.current && !pendiente) dropUnopenedWizardPlace()
+    if (hadPending.current && !pendiente) {
+      const place = returnTo.current
+      if (place?.wizard && sesion?.requestId !== place.id) {
+        returnTo.current = place.control === 'upload' ? null : { ...place, wizard: false }
+      }
+    }
     hadPending.current = !!pendiente
-  }, [pendiente])
+  }, [pendiente, sesion])
   // Where the user is, as a mark: a detail opened or closed, or Peticiones left, changes it. A row's action that comes back
   // after it changed (even to the same address) does nothing: the user moved on.
   const viewMark = () => `${ultimoDetalle.current}:${salidas.current}`

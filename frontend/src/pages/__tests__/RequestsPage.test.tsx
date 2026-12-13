@@ -32,7 +32,7 @@ import { getUploads, queueLote, runUploadChecks } from '../../api/uploads'
 import { ApiClientError } from '../../api/client'
 import { SeccionVisible } from '../../context/SeccionVisible'
 import { SyncContext } from '../../context/SyncContext'
-import { avisarSubidaEncolada, reiniciarAsistente } from '../../utils/asistenteSesion'
+import { avisarSubidaEncolada, descartarPendiente, hasPendingOpening, irAlAsistente, reiniciarAsistente } from '../../utils/asistenteSesion'
 import { recordShownSection } from '../../utils/previousSection'
 import type { LibraryItemResponse, RequestDetailResponse, RequestItemResponse } from '../../types/api'
 import { boton, desmontar, elegir, escribir, esperar, montar, pulsar, texto } from '../../components/__tests__/dom'
@@ -917,6 +917,31 @@ describe('«Subir seleccionadas» en Peticiones', () => {
       reiniciarAsistente()
       await act(async () => { fijarVisible(true) })
       await esperar(() => document.activeElement === uploadButtonOf(71))
+    })
+
+    it('«Volver a la que estaba» on another request\'s «Subir» keeps no place for it: closing the wizard leaves its row alone', async () => {
+      await paginaConSeleccion([PELICULA, TEMPORADA])
+      await pulsar(uploadButtonOf(71)!)
+      await esperar(() => abierta()?.requestId === 71)
+      // Back to the list with that upload still in preparation, and «Subir» on another request asks first.
+      await act(async () => { fijarVisible(false) })
+      recordShownSection('subir')
+      history.replaceState(null, '', '/requests')
+      await act(async () => { fijarVisible(true) })
+      await esperar(() => document.activeElement === uploadButtonOf(71))
+      await pulsar(uploadButtonOf(70)!)
+      await esperar(() => hasPendingOpening())
+      await act(async () => { descartarPendiente(); irAlAsistente() })
+      expect(location.pathname.startsWith('/subir')).toBe(true)
+      await act(async () => { fijarVisible(false) })
+      ;(document.activeElement as HTMLElement | null)?.blur()
+      // The wizard it went back to (request 71's) closes without uploading.
+      recordShownSection('subir')
+      history.replaceState(null, '', '/requests')
+      reiniciarAsistente()
+      await act(async () => { fijarVisible(true) })
+      await act(async () => { await new Promise(r => setTimeout(r, 50)) })
+      expect(document.activeElement).not.toBe(uploadButtonOf(70))
     })
 
     it('closing the wizard comes back to the same list: its search, order and place, and the focus on that «Subir»', async () => {
