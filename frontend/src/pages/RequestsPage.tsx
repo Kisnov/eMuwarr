@@ -926,7 +926,7 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   useEffect(() => {
     if (hadPending.current && !pendiente) {
       const place = returnTo.current
-      if (place?.wizard && sesion?.requestId !== place.id) {
+      if (place?.wizard && sesion?.requestId !== place.wizardFor) {
         returnTo.current = place.control === 'upload' ? null : { ...place, wizard: false }
       }
     }
@@ -998,7 +998,7 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   // The detail's «Subir a eMuwarez»: closing the wizard without uploading comes back to the list where the detail was
   // opened from, like a row's «Subir» does, at that request's title.
   const uploadFromDetail = async (libraryItemId: number, preselect?: PreseleccionDePeticion, requestId?: number) => {
-    if (returnTo.current) returnTo.current = { ...returnTo.current, wizard: true }
+    if (returnTo.current) returnTo.current = { ...returnTo.current, wizard: true, wizardFor: requestId }
     try { await openUploadOrThrow(libraryItemId, preselect, requestId) } catch { /* the detail's button only shows with a match */ }
     finally { dropUnopenedWizardPlace() }
   }
@@ -1048,11 +1048,16 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   // title, or the «Subir» that opened the wizard) and how far down. Coming back («Volver a Peticiones», Back, or the
   // wizard closed without uploading) puts the list there again and the focus on that control.
   // `wizard`: the place was kept for the upload wizard (a row's «Subir», or the «Subir a eMuwarez» of a detail opened from it).
-  const returnTo = useRef<{ id: number; control: 'title' | 'upload'; scrollTop: number | null; wizard?: boolean } | null>(null)
+  // `wizardFor`: the request whose wizard the place waits for (the row's own, or a detail opened from its detail).
+  const returnTo = useRef<{
+    id: number; control: 'title' | 'upload'; scrollTop: number | null; wizard?: boolean; wizardFor?: number
+  } | null>(null)
   const rememberPlace = (id: number, control: 'title' | 'upload') => {
     const list = scrollRef.current
     // Only from the list: a request opened from another request's detail goes back to the row the list was left on.
-    if (list) returnTo.current = { id, control, scrollTop: list.scrollTop, wizard: control === 'upload' }
+    if (list) {
+      returnTo.current = { id, control, scrollTop: list.scrollTop, wizard: control === 'upload', wizardFor: control === 'upload' ? id : undefined }
+    }
   }
   // `fallbackId`: the request whose detail just closed, when no place was kept for it (opened by its URL, from a
   // notification or the Panel): its row, wherever it is in the list.

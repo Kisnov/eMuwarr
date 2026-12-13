@@ -32,7 +32,7 @@ import { getUploads, queueLote, runUploadChecks } from '../../api/uploads'
 import { ApiClientError } from '../../api/client'
 import { SeccionVisible } from '../../context/SeccionVisible'
 import { SyncContext } from '../../context/SyncContext'
-import { avisarSubidaEncolada, descartarPendiente, hasPendingOpening, irAlAsistente, reiniciarAsistente } from '../../utils/asistenteSesion'
+import { avisarSubidaEncolada, confirmarPendiente, descartarPendiente, hasPendingOpening, irAlAsistente, reiniciarAsistente } from '../../utils/asistenteSesion'
 import { recordShownSection } from '../../utils/previousSection'
 import type { LibraryItemResponse, RequestDetailResponse, RequestItemResponse } from '../../types/api'
 import { boton, desmontar, elegir, escribir, esperar, montar, pulsar, texto } from '../../components/__tests__/dom'
@@ -942,6 +942,39 @@ describe('«Subir seleccionadas» en Peticiones', () => {
       await act(async () => { fijarVisible(true) })
       await act(async () => { await new Promise(r => setTimeout(r, 50)) })
       expect(document.activeElement).not.toBe(uploadButtonOf(70))
+    })
+
+    it('«Dejarla y empezar esta» on a detail opened from another detail comes back to the row the list was left on', async () => {
+      // jsdom doesn't measure text: a detail's tooltip sizes itself with Range.getClientRects.
+      const rects = Range.prototype.getClientRects
+      Range.prototype.getClientRects = () => [] as unknown as DOMRectList
+      onTestFinished(() => { Range.prototype.getClientRects = rects })
+      vi.mocked(getReadiness).mockResolvedValue(null as never)
+      await paginaConSeleccion([PELICULA, TEMPORADA])
+      await pulsar(uploadButtonOf(71)!)
+      await esperar(() => abierta()?.requestId === 71)
+      await act(async () => { fijarVisible(false) })
+      recordShownSection('subir')
+      history.replaceState(null, '', '/requests')
+      await act(async () => { fijarVisible(true) })
+      await esperar(() => document.activeElement === uploadButtonOf(71))
+      // Request 70's detail from the list, then request 72's from it (a notification), and its «Subir a eMuwarez».
+      await pulsar(document.querySelector<HTMLElement>('a.lib-title-link[href="/requests/70"]')!)
+      await esperar(() => location.pathname === '/requests/70' && document.querySelector('.pet-veredicto'))
+      await act(async () => { history.pushState(null, '', '/requests/72'); window.dispatchEvent(new PopStateEvent('popstate')) })
+      await esperar(() => vi.mocked(getRequestDetail).mock.calls.some(c => c[0] === 72) && boton('Subir a eMuwarez'))
+      await pulsar(boton('Subir a eMuwarez')!)
+      await esperar(() => hasPendingOpening())
+      await act(async () => { confirmarPendiente() })
+      await esperar(() => abierta()?.requestId === 72)
+      await act(async () => { fijarVisible(false) })
+      ;(document.activeElement as HTMLElement | null)?.blur()
+      // That wizard closes without uploading: back to the list, at request 70's title.
+      recordShownSection('subir')
+      history.replaceState(null, '', '/requests')
+      reiniciarAsistente()
+      await act(async () => { fijarVisible(true) })
+      await esperar(() => document.activeElement === document.querySelector('a.lib-title-link[href="/requests/70"]'))
     })
 
     it('closing the wizard comes back to the same list: its search, order and place, and the focus on that «Subir»', async () => {
