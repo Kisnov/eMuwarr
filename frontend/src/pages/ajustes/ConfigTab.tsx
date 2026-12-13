@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import type { MaintenanceStatus } from '../../api/maintenance'
 import type { SettingsData } from '../../api/settings'
 import { ErrorDeCarga } from './ErrorDeCarga'
@@ -28,7 +28,7 @@ import {
 import { REGION_OPTIONS } from '../../constants/regionLanguage'
 import { MODOS_PISTAS } from '../../utils/modoPistas'
 import { currentTheme, onThemeChange } from '../../utils/theme'
-import { tamanoUi } from '../../utils/uiScale'
+import { medir, tamanoUi } from '../../utils/uiScale'
 import { formatBytes, formatDate, formatPercent } from '../../utils/format'
 import { desplazarAlContenedor } from '../../utils/desplazar'
 import { urlOrigin } from '../../utils/validation'
@@ -477,6 +477,120 @@ export function showFullName(link: HTMLElement, title: string) {
   else link.removeAttribute('title')
 }
 
+// Whether an element shows the keyboard's focus ring; where the selector is unknown (an older engine), assume so.
+function focusVisible(el: Element) {
+  try { return el.matches(':focus-visible') } catch { return true }
+}
+
+// The air kept between a focused row of the side list and the scroller's edge when the list moves to show it.
+const FOCUS_MARGIN = 8
+
+/** The side list sticks at the top while a long area scrolls. One taller than the room sticks that much higher (a
+ *  negative `top`), so it scrolls with the area until its last row shows and then stays: every row is reachable, never
+ *  inside a scroll box of its own. The save bar spans only the content column while an area is open (ajustes.css), so
+ *  it never covers the list and the list keeps no room for it: nothing moves when it shows.
+ *  A lifted list hides its first rows above the scroller's top. When one of them (or the search) takes the focus, the
+ *  list comes down just enough to show it, and goes back up once the focus leaves the list: the keyboard never lands
+ *  on a row nobody can see. Measured, since the window, the UI size and the language all change it; rects through
+ *  `medir`, which undoes the UI size's zoom so they compare with `top`. */
+function useStickySideList(list: RefObject<HTMLElement | null>, active: boolean) {
+  useLayoutEffect(() => {
+    const aside = list.current
+    const scroller = aside?.closest<HTMLElement>('.aj-cuerpo')
+    if (!active || !aside || !scroller) return
+    let lift = 0
+    let leaving: ReturnType<typeof setTimeout> | undefined
+    const setTop = (top: number) => { aside.style.top = top ? `${top}px` : '' }
+    // The `top` that shows this element of the list whole inside the scroller, moving the list as little as it can,
+    // and never above its lift nor below the top.
+    const showing = (el: Element) => {
+      const view = medir(scroller)
+      const box = medir(el)
+      const current = parseFloat(aside.style.top) || 0
+      let top = current
+      if (box.top < view.top + FOCUS_MARGIN) top = current + view.top + FOCUS_MARGIN - box.top
+      else if (box.bottom > view.bottom - FOCUS_MARGIN) top = current - (box.bottom - (view.bottom - FOCUS_MARGIN))
+      return Math.round(Math.min(0, Math.max(lift, top)))
+    }
+    const place = () => {
+      if (!aside.offsetHeight) return
+      lift = Math.min(0, Math.round(scroller.clientHeight - aside.offsetHeight))
+      const focused = document.activeElement
+      setTop(focused && focused !== aside && aside.contains(focused) ? showing(focused) : lift)
+    }
+    // Where the area stood before the browser scrolled it for the focus. It does that before `focusin`, as if the
+    // row moved with the area, which a stuck list doesn't: the area jumped and the row stayed hidden. Scroll events
+    // come a frame later, so this still holds the place from before.
+    let scrolledTo = scroller.scrollTop
+    const onScroll = () => { scrolledTo = scroller.scrollTop }
+    // Only the keyboard's focus: a row a pointer pressed is already where the pointer is, and moving it under the
+    // pointer before the button comes up would lose the click.
+    const onFocusIn = (e: FocusEvent) => {
+      clearTimeout(leaving)
+      const el = e.target
+      if (!(el instanceof HTMLElement) || el === aside || !focusVisible(el)) return
+      scroller.scrollTop = scrolledTo
+      setTop(showing(el))
+      // Near the end of the area the list's own box (the area's row of the grid) ends there too and holds it up: the
+      // area scrolls by what is still hidden, and the list comes down with it. Near the start, the same for a row below.
+      const view = medir(scroller)
+      const box = medir(el)
+      if (box.top < view.top) scroller.scrollTop -= Math.ceil(view.top + FOCUS_MARGIN - box.top)
+      else if (box.bottom > view.bottom) scroller.scrollTop += Math.ceil(box.bottom - view.bottom + FOCUS_MARGIN)
+    }
+    // Back to the lift once the focus has really left the list: not while the window itself lost it (another app or
+    // tab), since it comes back to the same row.
+    const onFocusOut = (e: FocusEvent) => {
+      if (e.relatedTarget instanceof Node && aside.contains(e.relatedTarget)) return
+      clearTimeout(leaving)
+      leaving = setTimeout(() => {
+        if (document.hasFocus() && !aside.contains(document.activeElement)) setTop(lift)
+      })
+    }
+    place()
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    aside.addEventListener('focusin', onFocusIn)
+    aside.addEventListener('focusout', onFocusOut)
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
+    for (const node of [aside, scroller]) observer?.observe(node)
+    return () => {
+      clearTimeout(leaving)
+      observer?.disconnect()
+      scroller.removeEventListener('scroll', onScroll)
+      aside.removeEventListener('focusin', onFocusIn)
+      aside.removeEventListener('focusout', onFocusOut)
+    }
+  }, [list, active])
+}
+
+/** The areas whose quiet state (`.aj-lateral__estado`) the side list doesn't show: one that doesn't fit beside its name
+ *  falls to the second line of `.aj-lateral__linea`, which only shows its first. Measured, so that a screen reader
+ *  hears only what is seen: a hidden state is left out of its link's description. Again whenever the lines can change
+ *  (`lines`: the states, the unsaved rings, the open area, the language) and when the list's width does. Without a
+ *  layout (a list not on screen, or jsdom) nothing counts as hidden. */
+function useHiddenQuietStates(list: RefObject<HTMLElement | null>, lines: string): ReadonlySet<string> {
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set())
+  useLayoutEffect(() => {
+    const aside = list.current
+    if (!aside) return
+    const measure = () => {
+      const ids = new Set<string>()
+      for (const state of aside.querySelectorAll<HTMLElement>('.aj-lateral__estado[data-state-of]')) {
+        const line = state.parentElement
+        if (line?.offsetHeight && state.offsetTop >= line.offsetTop + line.offsetHeight) ids.add(state.dataset.stateOf!)
+      }
+      setHidden(prev => prev.size === ids.size && [...ids].every(id => prev.has(id)) ? prev : ids)
+    }
+    measure()
+    let gone = false
+    void document.fonts?.ready.then(() => { if (!gone) measure() })
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    observer?.observe(aside)
+    return () => { gone = true; observer?.disconnect() }
+  }, [list, lines])
+  return hidden
+}
+
 // The title and purpose of an area made of several cards (Diagnóstico, Backup), above them.
 function AreaHeader({ title, icon, description }: { title: string; icon: ReactNode; description: string }) {
   return (
@@ -697,6 +811,12 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
     if (configDirty) form.descartar()
     if (notifDirty) notif?.onDiscard?.()
   }
+  const showBar = configDirty || notifDirty || form.saving || !!notif?.saving
+
+  // The side list stays in view while a long area scrolls (see useStickySideList).
+  const lateral = useRef<HTMLElement>(null)
+  useStickySideList(lateral, !!area)
+
   const n = form.cambios
   const barSummary = configDirty && notifDirty
     ? (n === 1 ? t('1 campo y las notificaciones han cambiado') : t('{n} campos y las notificaciones han cambiado', { n }))
@@ -719,6 +839,15 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
     const e = summaries.get(id)?.status
     return e && (e.tone === 'falta' || e.tone === 'aviso') ? e : null
   }
+  // The side list also repeats, quietly, the overview's own good state where it shows one: a key or a service that
+  // works, a count. Never on the open area, whose header already says it.
+  const quietStateOf = (id: string) => {
+    const e = summaries.get(id)?.status
+    return id !== area && e && (e.tone === 'ok' || e.tone === 'neutro') ? e : null
+  }
+  // What each row's line holds, so the quiet states are measured again when it changes; and those left out of sight.
+  const sideLines = AREAS.map(a => `${a.title}|${quietStateOf(a.id)?.text ?? ''}|${unsaved.has(a.id) ? 1 : 0}`).join(';')
+  const hiddenQuiet = useHiddenQuietStates(lateral, sideLines)
 
   const current = area ? BY_ID.get(area) : undefined
   const searching = consulta.trim() !== ''
@@ -870,7 +999,7 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
 
       {/* ----- one area ----- */}
       <div className="aj-detalle" hidden={!area}>
-        <aside className="aj-lateral">
+        <aside ref={lateral} className="aj-lateral">
           {searchBox('aj-buscador--lateral')}
           {/* On a narrow screen the list is this native picker instead, with the same groups and what each lacks. */}
           <label className="aj-lateral__selector">
@@ -892,20 +1021,31 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
             {GROUPS.map(g => (
               <div key={g.id} className="aj-lateral__grupo" role="group" aria-labelledby={`aj-lateral-${g.id}`}>
                 <p className="aj-lateral__titulo" id={`aj-lateral-${g.id}`}>{g.title}</p>
-                <ul>
+                <ul className="aj-lista aj-lateral__lista placeholder-card">
                   {AREAS.filter(a => a.group === g.id).map(a => {
                     const flag = flagOf(a.id)
+                    const quiet = quietStateOf(a.id)
+                    // Named by the area alone; its unsaved ring and its state (pill, or quiet line while it shows) describe it.
+                    const base = `aj-lateral-${a.id}`
+                    const describe = [unsaved.has(a.id) && `${base}-cambios`, (flag || quiet && !hiddenQuiet.has(a.id)) && `${base}-estado`].filter(Boolean).join(' ')
                     return (
                       <li key={a.id}>
                         <a href={pathOf(a.id)} className={`aj-lateral__enlace${a.id === area ? ' activa' : ''}`}
                           aria-current={a.id === area ? 'page' : undefined} onClick={e => ownClick(e, () => openArea(a.id))}
+                          aria-labelledby={`${base}-nombre`} aria-describedby={describe || undefined}
                           onMouseEnter={e => showFullName(e.currentTarget, a.title)}>
                           <span className="aj-lateral__icono" aria-hidden>{a.icon(16)}</span>
-                          {/* The name never breaks: what follows it (the unsaved ring, the pill) drops under it instead. */}
+                          {/* The name stays on one line with its unsaved ring; a pill (what is missing) drops under it when
+                              the two don't fit, a quiet state is left out instead (ajustes.css, `aj-lateral__linea`). */}
                           <span className="aj-lateral__texto">
-                            <span className="aj-lateral__nombre">{a.title}</span>
-                            {unsaved.has(a.id) && <span className="aj-lateral__cambio" role="img" aria-label={t('Sin guardar')} title={t('Sin guardar')} />}
-                            {flag && <span className={`aj-lateral__marca aj-estado aj-estado--${flag.tone}`}>{flag.text}</span>}
+                            <span className="aj-lateral__linea">
+                              <span className="aj-lateral__cabeza">
+                                <span className="aj-lateral__nombre" id={`${base}-nombre`}>{a.title}</span>
+                                {unsaved.has(a.id) && <span className="aj-lateral__cambio" id={`${base}-cambios`} role="img" aria-label={t('Sin guardar')} title={t('Sin guardar')} />}
+                              </span>
+                              {quiet && <span className={`aj-lateral__estado aj-lateral__estado--${quiet.tone}`} id={`${base}-estado`} data-state-of={a.id}>{quiet.text}</span>}
+                            </span>
+                            {flag && <span className={`aj-lateral__marca aj-estado aj-estado--${flag.tone}`} id={`${base}-estado`}>{flag.text}</span>}
                           </span>
                         </a>
                       </li>
@@ -952,7 +1092,7 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
         </div>
       </div>
 
-      {(configDirty || notifDirty || form.saving || notif?.saving) && (
+      {showBar && (
         <BarraGuardado
           resumen={barSummary}
           guardando={form.saving || !!notif?.saving}
