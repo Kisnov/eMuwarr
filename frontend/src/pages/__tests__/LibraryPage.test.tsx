@@ -297,11 +297,18 @@ describe('Línea de filtros', () => {
       if (!opcion(texto)) await pulsar(document.querySelector(`button.hf-trigger[aria-label="Filtrar ${columna}"]`)!)
       await pulsar(opcion(texto)?.querySelector('input') ?? undefined)
     }
+    // The server answers each filter with fewer rows, so the live region's count has to follow.
+    vi.mocked(getLibrary).mockImplementation(async q => {
+      const items = q?.emu?.length ? [ALIEN] : q?.status?.length ? [DUNE, ALIEN] : [DUNE, ALIEN, SERIE]
+      return { items, total: items.length, archivos: 2 } as never
+    })
+    const enVoz = () => document.querySelector('.solo-lector[role="status"]')!.textContent
     await elegir('Estado', 'Faltante')
+    await esperar(() => enVoz() === '2 resultados')
     await elegir('eMuwarez', 'No')
     await esperar(() => chips().length === 2)
     // The count is a live region that stays mounted: a screen reader hears it change.
-    expect(document.querySelector('.solo-lector[role="status"]')!.textContent).toMatch(/\d/)
+    await esperar(() => enVoz() === '1 resultado')
     const quitar = (nombre: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="Quitar el filtro ${nombre}"]`)!
     // The first: the next chip's ✕ takes its place.
     await pulsar(quitar('Estado'))
@@ -502,7 +509,7 @@ describe('Vista de pósters', () => {
     const subir = tarjeta('Dune').querySelector('button.bib-tarjeta-subir')!
     expect(subir.getAttribute('aria-label')).toBe('Subir Dune (2021)')
     await pulsar(subir)
-    expect(window.location.pathname).not.toBe('/library/1')
+    expect(window.location.pathname).toBe('/subir/1')
     await desmontar()
     window.history.replaceState(null, '', '/library')
     await pagina('grid')
@@ -539,6 +546,19 @@ describe('Vista de pósters', () => {
       expect(abrir).toHaveBeenCalledTimes(2)
       expect(abrir).toHaveBeenCalledWith('/library/2', '_blank', 'noopener')
       expect(window.location.pathname).toBe('/library')
+      // With «Seleccionar» on as well: a modified click opens the tab and ticks nothing, on a card and on a row.
+      await pulsar(boton('Seleccionar'))
+      const enLote = [...document.querySelectorAll('.bib-tarjeta')].find(t => t.textContent?.includes('Alien'))!
+      await act(async () => { enLote.querySelector('.bib-tarjeta-info')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, ctrlKey: true })) })
+      expect(abrir).toHaveBeenCalledTimes(3)
+      expect(casilla('Alien')!.checked).toBe(false)
+      await desmontar()
+      await pagina('list')
+      await pulsar(boton('Seleccionar'))
+      const fila = [...document.querySelectorAll('tr.bib-fila')].find(tr => tr.textContent?.includes('Alien'))!
+      await act(async () => { fila.querySelector('td:nth-child(2)')!.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0, ctrlKey: true })) })
+      expect(abrir).toHaveBeenCalledTimes(4)
+      expect(casilla('Alien')!.checked).toBe(false)
     } finally {
       window.open = antes
       window.history.replaceState(null, '', '/')

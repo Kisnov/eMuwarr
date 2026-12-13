@@ -443,15 +443,15 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
 
   // After a chip's ✕ (or «Quitar filtros») the button is gone: focus goes to the chip that took its place, else the one
   // before it, else the search box, instead of falling to the page's top. `null`: nothing pending.
-  const buscarRef = useRef<HTMLInputElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
   const chipsRef = useRef<HTMLUListElement>(null)
   const focusAfterRemove = useRef<number | null>(null)
   useEffect(() => {
     const pendiente = focusAfterRemove.current
     if (pendiente === null) return
     focusAfterRemove.current = null
-    const quitar = [...(chipsRef.current?.querySelectorAll<HTMLButtonElement>('.bib-chip-quitar') ?? [])]
-    ;(quitar[Math.min(pendiente, quitar.length - 1)] ?? buscarRef.current)?.focus()
+    const removeButtons = [...(chipsRef.current?.querySelectorAll<HTMLButtonElement>('.bib-chip-quitar') ?? [])]
+    ;(removeButtons[Math.min(pendiente, removeButtons.length - 1)] ?? searchRef.current)?.focus()
   })
 
   function quitarFiltros() {
@@ -648,14 +648,14 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   const rejillaRef = useRef<HTMLDivElement>(null)
   const cabeceraRef = useRef<HTMLTableSectionElement>(null)
   // The list block itself (the CSS container): whether it is narrow enough to have folded the Tamaño column.
-  const [bloqueLista, setBloqueLista] = useState<HTMLDivElement | null>(null)
+  const [listBlockRef, setBloqueLista] = useState<HTMLDivElement | null>(null)
   const [listFolded, setListaPlegada] = useState(false)
   useEffect(() => {
-    if (!bloqueLista || typeof ResizeObserver === 'undefined') return
+    if (!listBlockRef || typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(([e]) => setListaPlegada(e.contentRect.width <= FOLDED_LIST_PX))
-    ro.observe(bloqueLista)
+    ro.observe(listBlockRef)
     return () => ro.disconnect()
-  }, [bloqueLista])
+  }, [listBlockRef])
   const [desplegadas, setDesplegadas] = useState<ReadonlySet<number>>(() => new Set())
   const alDesplegar = useCallback((id: number, abierta: boolean) => {
     setDesplegadas(prev => {
@@ -725,35 +725,35 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
 
   // Every column filter, once: the list's header and the line of active filters (both views) read from here, so the
   // two can't name a value differently. Resolución, Source, Grupo and Proveedor can also hide a value.
-  const conOffset = (set: (v: string[]) => void) => (v: string[]) => { set(v); setOffset(0) }
+  const resettingOffset = (set: (v: string[]) => void) => (v: string[]) => { set(v); setOffset(0) }
   const filterColumns: Record<string, { label: string; value: string[]; onChange: (v: string[]) => void; options: { value: string; label: string }[]; ocultable?: boolean }> = {
-    tipo: { label: t('Tipo'), value: filterType, onChange: conOffset(setFilterType), options: [
+    tipo: { label: t('Tipo'), value: filterType, onChange: resettingOffset(setFilterType), options: [
       { value: '', label: t('Todos') }, ...(filterOptions?.types ?? []).map(tipo => ({ value: tipo, label: TYPE_LABELS[tipo] ?? tipo })),
     ] },
-    resolucion: { label: t('Resolución'), value: searchQuality, onChange: setSearchQuality, ocultable: true, options: [
+    resolucion: { label: t('Resolución'), value: searchQuality, onChange: resettingOffset(setSearchQuality), ocultable: true, options: [
       { value: '', label: t('Todas') }, ...qualityOptions.map(q => ({ value: q, label: q })),
     ] },
-    source: { label: t('Source'), value: searchSource, onChange: setSearchSource, ocultable: true, options: [
+    source: { label: t('Source'), value: searchSource, onChange: resettingOffset(setSearchSource), ocultable: true, options: [
       { value: '', label: t('Todos') }, ...sourceOptions.map(s => ({ value: s, label: s })),
     ] },
-    grupo: { label: t('Grupo'), value: searchGroup, onChange: setSearchGroup, ocultable: true, options: [
+    grupo: { label: t('Grupo'), value: searchGroup, onChange: resettingOffset(setSearchGroup), ocultable: true, options: [
       { value: '', label: t('Todos') }, ...groupOptions.map(g => ({ value: g, label: g })),
     ] },
-    proveedor: { label: t('Proveedor'), value: searchProvider, onChange: setSearchProvider, ocultable: true, options: [
+    proveedor: { label: t('Proveedor'), value: searchProvider, onChange: resettingOffset(setSearchProvider), ocultable: true, options: [
       { value: '', label: t('Todos') }, ...providerOptions.map(p => ({ value: p, label: p })),
     ] },
-    estado: { label: t('Estado'), value: filterStatus, onChange: conOffset(setFilterStatus), options: [
+    estado: { label: t('Estado'), value: filterStatus, onChange: resettingOffset(setFilterStatus), options: [
       { value: '', label: t('Todos') },
       // Through the same label map the badges use, or the filter
       // would offer "Error de importación" for a column showing
       // "Importación".
       ...(filterOptions?.statuses ?? []).map(s => ({ value: s, label: getLocalStatusInfo(s).label })),
     ] },
-    origen: { label: t('Origen'), value: filterInstanceId, onChange: conOffset(setFilterInstanceId), options: [
+    origen: { label: t('Origen'), value: filterInstanceId, onChange: resettingOffset(setFilterInstanceId), options: [
       { value: '', label: t('Todos') },
       ...(filterOptions?.instances ?? []).map(inst => ({ value: String(inst.id), label: `${ORIGEN_LABELS[inst.type] ?? inst.type}: ${inst.name.length > 15 ? inst.name.slice(0, 15) + '…' : inst.name}` })),
     ] },
-    espanol: { label: t('Español'), value: filterSpanish, onChange: conOffset(setFilterSpanish), options: [
+    espanol: { label: t('Español'), value: filterSpanish, onChange: resettingOffset(setFilterSpanish), options: [
       { value: '', label: t('Todos') },
       // Las etiquetas salen de la misma tabla que pinta la celda
       // (utils/castellano), para que el desplegable no pueda
@@ -763,10 +763,10 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
         label: CASTELLANO_OPCIONES.find(o => o.value === s)?.label ?? s,
       })),
     ] },
-    emu: { label: 'eMuwarez', value: filterEmu, onChange: conOffset(setFilterEmu), options: [
+    emu: { label: 'eMuwarez', value: filterEmu, onChange: resettingOffset(setFilterEmu), options: [
       { value: '', label: t('Todos') }, ...(filterOptions?.emu_states ?? []).map(s => ({ value: s, label: s === 'present' ? t('Sí') : t('No') })),
     ] },
-    peticion: { label: t('Petición'), value: filterRequest, onChange: conOffset(setFilterRequest), options: [
+    peticion: { label: t('Petición'), value: filterRequest, onChange: resettingOffset(setFilterRequest), options: [
       { value: '', label: t('Todas') }, ...(filterOptions?.request_statuses ?? []).map(s => ({ value: s, label: getRequestStatusName(s) })),
     ] },
   }
@@ -778,25 +778,25 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   // What is filtering right now, in words, each with its own way out: the list's header only lights the column, and
   // the posters had no sign at all of a filter set in the list (or of «Aportes», set from a notification). Only what
   // the page already holds: no request of its own.
-  const activeFilters: { id: string; nombre: string; valor: string; quitar: () => void }[] = [
+  const activeFilters: { id: string; name: string; value: string; remove: () => void }[] = [
     ...Object.entries(filterColumns).filter(([, c]) => c.value.length > 0).map(([id, c]) => ({
-      id, nombre: c.label, valor: resumenFiltro(c.value, c.options), quitar: () => c.onChange(NINGUNO),
+      id, name: c.label, value: resumenFiltro(c.value, c.options), remove: () => c.onChange(NINGUNO),
     })),
     ...(filterAporte ? [{
-      id: 'aporte', nombre: t('Aportes'), valor: filterAporte === 'yes' ? t('Aportas') : t('No aportas'),
-      quitar: () => { setFilterAporte(''); setOffset(0) },
+      id: 'aporte', name: t('Aportes'), value: filterAporte === 'yes' ? t('Aportas') : t('No aportas'),
+      remove: () => { setFilterAporte(''); setOffset(0) },
     }] : []),
     ...(porIdentificar ? [{
-      id: 'ident', nombre: t('Carpeta manual'), valor: t('Por identificar'), quitar: () => { setPorIdentificar(false); setOffset(0) },
+      id: 'ident', name: t('Carpeta manual'), value: t('Por identificar'), remove: () => { setPorIdentificar(false); setOffset(0) },
     }] : []),
   ]
 
   // Se calcula una vez y se usa en dos sitios (la tabla real y su esqueleto
   // de carga, más abajo) para que no haya dos copias de las columnas que
   // acaben diciendo cosas distintas.
-  const ordenarPorTamano = { desc: 'size_desc', asc: 'size_asc', sortBy, onSort: (v: string) => { setSortBy(v); setOffset(0) } }
+  const sizeSort = { desc: 'size_desc', asc: 'size_asc', sortBy, onSort: (v: string) => { setSortBy(v); setOffset(0) } }
   // A folded list sorts by size from Calidad's header: that header, the one showing, says so.
-  const ordenTamanoEnCalidad = listFolded && (sortBy === 'size_desc' || sortBy === 'size_asc')
+  const sizeSortInQuality = listFolded && (sortBy === 'size_desc' || sortBy === 'size_asc')
     ? (sortBy === 'size_desc' ? 'descending' : 'ascending') : undefined
   // Each grouped header is named by its column («Calidad»), not by the list of filter buttons it holds, which a screen
   // reader would repeat on every cell.
@@ -811,13 +811,13 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
           <span className="bib-cab-linea">{filtro('tipo')}</span>
         </div>
       </th>
-      <th className="bib-col-doble" aria-label={t('Calidad')} aria-sort={ordenTamanoEnCalidad}>
+      <th className="bib-col-doble" aria-label={t('Calidad')} aria-sort={sizeSortInQuality}>
         <div className="bib-cab-doble">
           <span className="bib-cab-linea">{filtro('resolucion')}{filtro('source')}</span>
           <span className="bib-cab-linea">
             {filtro('grupo')}{filtro('proveedor')}
             {/* A narrow window has no Tamaño column: the size goes on this line of the cells, and its sort here. */}
-            <SortButton label={t('Tamaño')} nombre={t('Ordenar por tamaño')} {...ordenarPorTamano} className="bib-orden-en-calidad" />
+            <SortButton label={t('Tamaño')} nombre={t('Ordenar por tamaño')} {...sizeSort} className="bib-orden-en-calidad" />
           </span>
         </div>
       </th>
@@ -833,7 +833,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
           <span className="bib-cab-linea">{filtro('peticion')}</span>
         </div>
       </th>
-      <HeaderSort label={t('Tamaño')} {...ordenarPorTamano} />
+      <HeaderSort label={t('Tamaño')} {...sizeSort} />
       {/* Its own id: on a phone the middle columns go, and each row's actions cell names this header (`headers`)
           instead of whichever one ends up above it. */}
       <th className="col-actions" id="bib-cab-acciones">
@@ -890,7 +890,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
           type="search"
           name="buscar"
           autoComplete="off"
-          ref={buscarRef}
+          ref={searchRef}
           aria-label={t('Buscar título')}
           className="form-input bib-buscar"
           placeholder={t('Buscar título…')}
@@ -958,9 +958,9 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
             <ul ref={chipsRef} className="bib-chips" aria-label={t('Filtros puestos')}>
               {activeFilters.map((f, i) => (
                 <li key={f.id} className="bib-chip">
-                  <span className="bib-chip-texto" title={`${f.nombre}: ${f.valor}`}>{f.nombre}: <strong>{f.valor}</strong></span>
-                  <button type="button" className="bib-chip-quitar" onClick={() => { focusAfterRemove.current = i; f.quitar() }}
-                    aria-label={t('Quitar el filtro {name}', { name: f.nombre })} title={t('Quitar el filtro {name}', { name: f.nombre })}>
+                  <span className="bib-chip-texto" title={`${f.name}: ${f.value}`}>{f.name}: <strong>{f.value}</strong></span>
+                  <button type="button" className="bib-chip-quitar" onClick={() => { focusAfterRemove.current = i; f.remove() }}
+                    aria-label={t('Quitar el filtro {name}', { name: f.name })} title={t('Quitar el filtro {name}', { name: f.name })}>
                     <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
                   </button>
                 </li>

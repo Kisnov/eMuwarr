@@ -193,10 +193,11 @@ export const LibraryTreeRow = memo(function LibraryTreeRow({ item, depth, instan
     if ((e.target as HTMLElement).closest('a, button, input, label, select, textarea, [role="button"], [role="dialog"], td.col-actions')) return
     const sel = window.getSelection?.()
     if (sel && !sel.isCollapsed && sel.anchorNode && e.currentTarget.contains(sel.anchorNode)) return
-    if (batchClick()) return
-    // Modified clicks do what they do on the title link: Ctrl/Cmd opens another tab, Shift/Alt are left alone.
+    // Modified clicks do what they do on the title link, in batch mode too: Ctrl/Cmd opens another tab, Shift/Alt are
+    // left alone.
     if (e.shiftKey || e.altKey) return
     if (e.metaKey || e.ctrlKey) { window.open(`/library/${item.id}`, '_blank', 'noopener'); return }
+    if (batchClick()) return
     onSelect(item)
   }
 

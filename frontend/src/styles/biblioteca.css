@@ -808,19 +808,18 @@
     box-shadow: none;
   }
   .data-table.bib-tabla tr.bib-fila > td:last-child { align-self: stretch; display: flex; align-items: center; }
-  /* The header is the filter bar here: the title's, Estado's (and Origen's) and the eMuwarez column's filters in one
-     wrapped row, with no band between them. Estado stays because nothing else on a phone can set it; the detail's
-     table, whose headers are only names, drops it (its rows don't show it). Calidad's go (its values aren't in the
-     rows; the filters line above says what is still on). Acciones stays for a screen reader only: the actions cell
-     names it (`headers`). */
+  /* The header is the filter bar here: the title's, Calidad's, Estado's (and Origen's) and the eMuwarez column's
+     filters in one wrapped row, with no band between them. Calidad and Estado stay because nothing else can set them
+     (a phone narrower still drops Calidad's, below); the detail's table, whose headers are only names, drops them (its
+     rows don't show them). Acciones stays for a screen reader only: the actions cell names it (`headers`). */
   .data-table.bib-tabla tr:has(> th) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     padding: 2px 4px;
   }
-  .data-table.bib-tabla tr:has(> th) > th:not(:nth-child(1), :nth-child(3), :nth-child(4), :last-child),
-  .data-table.bib-tabla tr:has(> th) > th:nth-child(3):not(:has(.hf-trigger)) { display: none; }
+  .data-table.bib-tabla tr:has(> th) > th:not(:nth-child(1), :nth-child(2), :nth-child(3), :nth-child(4), :last-child),
+  .data-table.bib-tabla tr:has(> th) > th:is(:nth-child(2), :nth-child(3)):not(:has(.hf-trigger)) { display: none; }
   .data-table.bib-tabla thead th {
     position: static;
     width: auto;
@@ -854,6 +853,9 @@
 /* A phone's list: the header's filters in one row. Origen and the «Título» name give way (Origen isn't in the rows,
    and the filters line says when it is on), so Tipo, Estado and the eMuwarez column's filters fit on one line. */
 @container bib-lista (max-width: 520px) {
+  /* A phone keeps the header to one row: Calidad's four filters go (as before this layout; the filters line above
+     still shows and removes one that is on). */
+  .data-table.bib-tabla tr:has(> th) > th:nth-child(2) { display: none; }
   .data-table.bib-tabla thead th:nth-child(3) .bib-cab-linea + .bib-cab-linea,
   .data-table.bib-tabla thead th.bib-col-titulo .bib-cab-linea:first-child { display: none; }
 }

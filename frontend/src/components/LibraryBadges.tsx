@@ -47,23 +47,23 @@ export function EmuBadge({ item }: { item: LibraryItemResponse }) {
  * its own that its series' or season's request covers gets a muted badge (the filter still goes by its own state).
  * Nothing when there is no request at all: «Sin petición» is the normal case and would fill the list with grey.
  *
- * `corta` (on a poster's artwork): the request icon stands for «Petición:», which stays for a screen reader and in the
+ * `short` (on a poster's artwork): the request icon stands for «Petición:», which stays for a screen reader and in the
  * tooltip, so the pill only shows the state and fits the narrowest card whole.
  */
-export function RequestBadge({ item, className = '', corta = false }: { item: LibraryItemResponse; className?: string; corta?: boolean }) {
+export function RequestBadge({ item, className = '', short = false }: { item: LibraryItemResponse; className?: string; short?: boolean }) {
   const own = item.request_status && item.request_status !== 'Sin petición' ? getRequestStatusInfo(item.request_status) : null
-  const heredada = !own && item.peticion_heredada ? item.peticion_heredada : null
-  if (!own && !heredada) return null
-  const estado = own ? own.label : heredada === 'serie' ? t('de la serie') : t('de la temporada')
-  const completo = t('Petición: {estado}', { estado })
-  const tip = own ? (corta ? completo : undefined)
-    : heredada === 'serie' ? t('Sin petición propia: la cubre la petición de la serie') : t('Sin petición propia: la cubre la petición de la temporada')
-  const clase = `badge ${own ? own.cssClass : 'bib-peticion-heredada'}${corta ? ' bib-peticion-corta' : ''} ${className}`.trim()
+  const inherited = !own && item.peticion_heredada ? item.peticion_heredada : null
+  if (!own && !inherited) return null
+  const state = own ? own.label : inherited === 'serie' ? t('de la serie') : t('de la temporada')
+  const complete = t('Petición: {estado}', { estado: state })
+  const tip = own ? (short ? complete : undefined)
+    : inherited === 'serie' ? t('Sin petición propia: la cubre la petición de la serie') : t('Sin petición propia: la cubre la petición de la temporada')
+  const classes = `badge ${own ? own.cssClass : 'bib-peticion-heredada'}${short ? ' bib-peticion-corta' : ''} ${className}`.trim()
   return (
-    <span className={clase} title={tip}>
-      {corta
-        ? <><RequestButtonIcon /><span><span className="solo-lector">{t('Petición:')} </span>{estado}</span></>
-        : completo}
+    <span className={classes} title={tip}>
+      {short
+        ? <><RequestButtonIcon /><span><span className="solo-lector">{t('Petición:')} </span>{state}</span></>
+        : complete}
     </span>
   )
 }

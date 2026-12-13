@@ -52,9 +52,9 @@ export const PosterCard = memo(function PosterCard({ item, onSelect, onAction, p
 }) {
   const size = item.size_bytes ? formatBytes(item.size_bytes) : null
   const group = item.release_group || (item.release_groups?.length ? item.release_groups.join(', ') : null)
-  const marcable = !!onToggle && seleccionableEnLote(item)
-  const motivo = marcable ? razonNoMarcable(item, variosTrackers) : null
-  const subible = !!onAction && !onToggle && item.local_status !== 'Faltante' && !item.por_identificar
+  const tickable = !!onToggle && seleccionableEnLote(item)
+  const blockReason = tickable ? razonNoMarcable(item, variosTrackers) : null
+  const uploadable = !!onAction && !onToggle && item.local_status !== 'Faltante' && !item.por_identificar
   // The artwork failed to load (host down, gone): the same placeholder as an item without one, not an empty frame.
   // Cleared whenever a sync changes the URL (even to none and back to the same one), so the card tries it again.
   const [imageFailed, setImageFailed] = useState(false)
@@ -63,25 +63,25 @@ export const PosterCard = memo(function PosterCard({ item, onSelect, onAction, p
     setShownUrl(item.poster_url)
     setImageFailed(false)
   }
-  function alPulsar(e: MouseEvent<HTMLDivElement>) {
+  function handleClick(e: MouseEvent<HTMLDivElement>) {
     // Dragging over the title to copy it opens nothing.
     const sel = window.getSelection?.()
     if (sel && !sel.isCollapsed && sel.anchorNode && e.currentTarget.contains(sel.anchorNode)) return
+    // Ctrl/Cmd+click: the detail in another tab, as a row of the list (in batch mode too).
+    if (e.metaKey || e.ctrlKey) { window.open(`/library/${item.id}`, '_blank', 'noopener'); return }
     // Batch mode: a mouse click ticks the card (when the batch takes it: its checkbox says why not). `detail` is 0 for
     // a click made with the keyboard, which opens the detail as the card's button says.
-    if (marcable && e.detail !== 0) {
-      if (seleccionado || (!loteLleno && !motivo)) onToggle!(item)
+    if (tickable && e.detail !== 0) {
+      if (seleccionado || (!loteLleno && !blockReason)) onToggle!(item)
       return
     }
-    // Ctrl/Cmd+click: the detail in another tab, as a row of the list.
-    if (e.metaKey || e.ctrlKey) { window.open(`/library/${item.id}`, '_blank', 'noopener'); return }
     onSelect(item)
   }
   return (
     <div
       className={['clickable bib-tarjeta', seleccionado && 'lote-marcada', (!item.poster_url || imageFailed) && 'bib-tarjeta-sin-poster']
         .filter(Boolean).join(' ')}
-      onClick={alPulsar}
+      onClick={handleClick}
     >
       <div className="bib-tarjeta-marco">
         {item.poster_url && !imageFailed ? (
@@ -127,8 +127,8 @@ export const PosterCard = memo(function PosterCard({ item, onSelect, onAction, p
       <button type="button" className="bib-tarjeta-abrir" aria-label={t('Abrir la ficha de {title}', { title: tituloDeTarjeta(item) })} />
       <div className="bib-tarjeta-capa">
         <div className="bib-tarjeta-arriba">
-          {marcable && (
-            <CasillaLote item={item} seleccionado={seleccionado} bloqueada={loteLleno} motivo={motivo} onAlternar={onToggle!} className="lote-casilla-poster" />
+          {tickable && (
+            <CasillaLote item={item} seleccionado={seleccionado} bloqueada={loteLleno} motivo={blockReason} onAlternar={onToggle!} className="lote-casilla-poster" />
           )}
           {item.item_type !== 'movie' && <span className="bib-tarjeta-tipo">{formatItemType(item.item_type)}</span>}
           <span className="bib-tarjeta-estado">
@@ -142,7 +142,7 @@ export const PosterCard = memo(function PosterCard({ item, onSelect, onAction, p
           </span>
         </div>
         <div className="bib-tarjeta-pie">
-          {subible && (
+          {uploadable && (
             <button
               type="button"
               className="btn btn-primary btn-sm bib-tarjeta-subir"
@@ -152,7 +152,7 @@ export const PosterCard = memo(function PosterCard({ item, onSelect, onAction, p
               <UploadButtonIcon /> {t('Subir')}
             </button>
           )}
-          <RequestBadge item={item} corta className="bib-tarjeta-peticion" />
+          <RequestBadge item={item} short className="bib-tarjeta-peticion" />
         </div>
       </div>
     </div>

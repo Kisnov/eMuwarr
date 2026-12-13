@@ -35,7 +35,7 @@ export function LibraryActionButtons({ item, onAction, title, soloIcono = false 
   // El brillo de btn-primary es para la acción principal de la vista (DESIGN.md): en la ficha, «Subir». En la
   // tabla se repiten en cada fila y van en secundario; «Petición» nunca es la principal.
   // A row's icon buttons name their item: a screen reader's list of buttons would otherwise hear one «Subir» per row.
-  const nombre = soloIcono ? listDisplayTitle(item) : null
+  const labelTitle = soloIcono ? listDisplayTitle(item) : null
   const claseSubir = soloIcono ? 'btn btn-secondary btn-sm btn-icon-only' : porIdentificar ? 'btn btn-secondary btn-sm' : 'btn btn-primary btn-sm'
   // A season no longer gets disabled for being incomplete or for its episodes
   // disagreeing: both of those only rule out the PACK, and the wizard now
@@ -58,14 +58,14 @@ export function LibraryActionButtons({ item, onAction, title, soloIcono = false 
           className={claseSubir}
           onClick={() => onAction('upload', item)}
           disabled={missing || porIdentificar}
-          aria-label={nombre ? t('Subir {title}', { title: nombre }) : t('Subir')}
+          aria-label={labelTitle ? t('Subir {title}', { title: labelTitle }) : t('Subir')}
         >
           <UploadButtonIcon />{soloIcono ? null : ` ${t('Subir')}`}
         </button>
       </Tooltip>
       <Tooltip content={t('Crea una petición de este contenido en eMuwarez.')}>
         <button className={`btn btn-secondary btn-sm${soloIcono ? ' btn-icon-only' : ''}`}
-                onClick={() => onAction('request', item)} aria-label={nombre ? t('Petición {title}', { title: nombre }) : t('Petición')}>
+                onClick={() => onAction('request', item)} aria-label={labelTitle ? t('Petición {title}', { title: labelTitle }) : t('Petición')}>
           <RequestButtonIcon />{soloIcono ? null : ` ${t('Petición')}`}
         </button>
       </Tooltip>

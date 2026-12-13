@@ -97,9 +97,9 @@ export function LibraryChildrenSection({ parentId, childType, title, instances, 
                 {/* The same grouped columns as Biblioteca's list (LibraryTreeRow), each header naming its two lines. */}
                 <tr>
                   <th className="hijos-col-titulo">{t('Título')}</th>
-                  <th><DoubleHeader arriba={[t('Resolución'), t('Source')]} abajo={[t('Grupo'), t('Proveedor')]} /></th>
-                  <th><DoubleHeader arriba={[t('Estado')]} abajo={[t('Origen')]} /></th>
-                  <th><DoubleHeader arriba={[t('Español'), 'eMuwarez']} abajo={[t('Petición')]} /></th>
+                  <th><DoubleHeader top={[t('Resolución'), t('Source')]} bottom={[t('Grupo'), t('Proveedor')]} /></th>
+                  <th><DoubleHeader top={[t('Estado')]} bottom={[t('Origen')]} /></th>
+                  <th><DoubleHeader top={[t('Español'), 'eMuwarez']} bottom={[t('Petición')]} /></th>
                   <th>{t('Tamaño')}</th>
                   <th className="col-actions" id="bib-cab-acciones">{t('Acciones')}</th>
                 </tr>
@@ -118,11 +118,11 @@ export function LibraryChildrenSection({ parentId, childType, title, instances, 
 }
 
 /** A grouped column's header with no filters: the names of its top line over those of its bottom line. */
-function DoubleHeader({ arriba, abajo }: { arriba: string[]; abajo: string[] }) {
+function DoubleHeader({ top, bottom }: { top: string[]; bottom: string[] }) {
   return (
     <span className="bib-cab-doble bib-cab-fija">
-      <span className="bib-cab-linea">{arriba.map(n => <span key={n} className="bib-cab-nombre">{n}</span>)}</span>
-      <span className="bib-cab-linea">{abajo.map(n => <span key={n} className="bib-cab-nombre">{n}</span>)}</span>
+      <span className="bib-cab-linea">{top.map(n => <span key={n} className="bib-cab-nombre">{n}</span>)}</span>
+      <span className="bib-cab-linea">{bottom.map(n => <span key={n} className="bib-cab-nombre">{n}</span>)}</span>
     </span>
   )
 }

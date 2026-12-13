@@ -19,19 +19,19 @@ export function GrupoDeLaFila({ item }: { item: LibraryItemResponse }) {
 
 /** Words set apart by a real space (CSS widens the gap): a screen reader and a copy read «Película x264 spa / eng»,
  *  not the words glued together. What is empty is left out, so no space is doubled. */
-export function withSpaces(partes: ReactNode[]): ReactNode[] {
-  return partes.filter(p => p != null && p !== false && p !== '')
+export function withSpaces(parts: ReactNode[]): ReactNode[] {
+  return parts.filter(p => p != null && p !== false && p !== '')
     .map((p, i) => <Fragment key={i}>{i > 0 && ' '}{p}</Fragment>)
 }
 
 /** A line under the title with what isn't filtered: one word per fact, separated by spaces (like the Calidad cell),
  *  not by dots. The whole text goes in the tooltip, in case it is cut. */
 export function LineaDeCalidad({ item }: { item: LibraryItemResponse }) {
-  const partes = especificaciones(item)
+  const parts = especificaciones(item)
   return (
     <div className="bib-spec">
-      <span className="bib-spec-texto" title={partes.join(' ')}>
-        {withSpaces(partes.map((p, i) => <span key={i}>{p}</span>))}
+      <span className="bib-spec-texto" title={parts.join(' ')}>
+        {withSpaces(parts.map((p, i) => <span key={i}>{p}</span>))}
       </span>
     </div>
   )
