@@ -53,16 +53,14 @@ export function BannerSinTrailer({ total, filtrando, onFiltrar }: {
   if (total <= 0 && !filtrando) return null
   return (
     <div className="sub-trailer-banner" role="status">
-      <span className="sub-trailer-banner-icono"><IconoAviso size={26} /></span>
-      <div className="sub-trailer-banner-texto">
+      <span className="sub-trailer-banner-icono"><IconoAviso size={16} /></span>
+      <p className="sub-trailer-banner-texto">
         <strong className="sub-trailer-banner-titulo">
           {total === 1 ? t('1 subida sin trailer') : t('{n} subidas sin trailer', { n: total })}
-        </strong>
-        <span>
-          {t('eMuwarez exige un tráiler en cada subida y TMDb no tenía ninguno. Añádelo a mano editando el torrent (pulsa en «Sin trailer» de la fila) y márcalo como añadido en su detalle.')}
-        </span>
-      </div>
-      <button type="button" className="btn btn-sm sub-trailer-banner-boton" onClick={() => onFiltrar(!filtrando)}>
+        </strong>{' '}
+        {t('eMuwarez exige un tráiler en cada subida y TMDb no tenía ninguno. Añádelo a mano editando el torrent (pulsa en «Sin trailer» de la fila) y márcalo como añadido en su detalle.')}
+      </p>
+      <button type="button" className="btn btn-secondary btn-sm sub-trailer-banner-boton" onClick={() => onFiltrar(!filtrando)}>
         {filtrando ? t('Ver todas') : total === 1 ? t('Ver cuál') : t('Ver solo estas')}
       </button>
     </div>

@@ -19,10 +19,9 @@
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 a.btn.dsub-sin-subrayado { text-decoration: none; }
-.dsub-titulo-caja { margin-bottom: 20px; }
 /* «Parte de un lote de N · Ver el lote», a la derecha de «Volver a Subidas». */
 .dsub-lote { font-size: 12px; color: var(--text-secondary); }
 .dsub-lote-ver {
@@ -34,12 +33,56 @@ a.btn.dsub-sin-subrayado { text-decoration: none; }
   cursor: pointer;
 }
 .dsub-lote-ver:hover { text-decoration: underline; }
-.dsub-cuerpo { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; }
-/* El ancho de la ficha decide el tamaño del póster (peticiones.css, `.ficha-poster`), no el de la ventana. */
-.dsub-cuerpo { container-type: inline-size; }
-.dsub-h1 { font: inherit; letter-spacing: inherit; }
-.dsub-columna { flex: 1; min-width: 300px; }
-.dsub-columna > .dsub-panel { margin-top: 16px; }
+/* The card's head: a small poster beside the title, the outcome, its steps and its actions. The facts run under it at
+   the card's full width. */
+.dsub-head { display: flex; gap: 20px; align-items: flex-start; }
+.dsub-poster {
+  flex-shrink: 0;
+  width: 84px;
+  aspect-ratio: 2 / 3;
+  border-radius: var(--radius-small);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dsub-poster-img { width: 100%; height: 100%; object-fit: cover; }
+.dsub-poster-icon { font-size: 28px; opacity: 0.35; }
+.dsub-head-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+/* The h1 and, beside it, «en vivo» (outside the heading, so the heading is the title alone). */
+.dsub-title-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-width: 0; }
+.dsub-h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+.dsub-live { font-size: 12px; }
+/* The title takes the focus when the detail opens (for a screen reader to start there): no ring, it isn't a control. */
+.dsub-h1:focus { outline: none; }
+/* Narrow: the poster and the title share the first line; the outcome, steps and actions take the card's width under
+   them instead of a column squeezed beside the poster. */
+@media (max-width: 560px) {
+  .dsub-head {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr);
+    gap: 14px;
+    align-items: center;
+  }
+  .dsub-head-body { display: contents; }
+  .dsub-head-body > * { grid-column: 1 / -1; }
+  .dsub-head-body > .dsub-title-line { grid-column: 2; }
+  .dsub-poster { width: 56px; }
+  .dsub-h1 { font-size: 20px; }
+  .dsub-acciones .btn { max-width: 100%; white-space: normal; text-align: left; }
+  /* The retry buttons («Reintentar desde «Verificar antes de subir»») take the card's width, on one line: cut with an
+     ellipsis if even that is short (the whole name stays the button's name). */
+  .dsub-acciones .btn.dsub-retry { flex: 1 1 100%; justify-content: center; white-space: nowrap; }
+  .dsub-retry-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+}
 .dsub-error-reintento {
   padding: 8px 12px;
   background: color-mix(in srgb, var(--color-error-soft) 10%, transparent);
@@ -54,20 +97,26 @@ a.btn.dsub-sin-subrayado { text-decoration: none; }
   --dsub-tono: var(--text-muted);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
   padding: 20px 22px;
   border-radius: var(--radius-card);
   border-color: color-mix(in srgb, var(--dsub-tono) 38%, var(--border));
+}
+/* Narrow: less frame around the card (the hero's and the card's own padding), so its buttons get the width; after the
+   rule above so it wins. */
+@media (max-width: 560px) {
+  .dsub-cabecera .detail-hero { padding: 12px 12px 4px; }
+  .detail-card.dsub-resultado { padding: 14px; }
 }
 .detail-card.dsub-tono-ok { --dsub-tono: var(--color-available-soft); }
 .detail-card.dsub-tono-aviso { --dsub-tono: var(--color-warning-soft); }
 .detail-card.dsub-tono-error { --dsub-tono: var(--color-error-soft); }
 .detail-card.dsub-tono-curso { --dsub-tono: var(--text-accent); }
-.dsub-estado { display: flex; align-items: flex-start; gap: 14px; }
+.dsub-estado { display: flex; align-items: flex-start; gap: 10px; }
 .dsub-estado-simbolo {
   flex-shrink: 0;
-  width: 28px;
-  font-size: 26px;
+  width: 20px;
+  font-size: 19px;
   font-weight: 700;
   line-height: 1;
   text-align: center;
@@ -79,9 +128,8 @@ a.btn.dsub-sin-subrayado { text-decoration: none; }
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 12px;
-  font-size: 22px;
+  font-size: 17px;
   font-weight: 700;
-  letter-spacing: -0.01em;
   line-height: 1.25;
 }
 .dsub-estado-resumen { margin-top: 4px; font-size: 13.5px; color: var(--text-secondary); }
@@ -103,15 +151,21 @@ a.btn.dsub-sin-subrayado { text-decoration: none; }
 .dsub-duplicado-tamano { margin-left: 8px; color: var(--text-secondary); white-space: nowrap; }
 .dsub-acciones { display: flex; flex-wrap: wrap; gap: 8px; }
 .dsub-progreso-global { max-width: 420px; }
+/* The facts in a grid of columns at least as wide as a date (which never breaks at its comma: «29/11/2026, 07:22:15»),
+   as many as fit. The consultations below use the same tracks, so their columns line up with the facts' and a short
+   last row reads as part of a table, not as a stray item (a flex strip left «Grupo» alone on its line at 1024). */
 .dsub-datos {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 14px 20px;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 14px 24px;
   margin: 0;
   padding-top: 16px;
   border-top: 1px solid var(--border);
 }
-.dsub-dato { min-width: 0; }
+/* The consultations follow the facts in the same block: no second rule between them, the grid's row gap above. */
+.dsub-datos + .dsub-datos.dsub-consultas { padding-top: 0; border-top: 0; margin-top: 14px; }
+.dsub-dato { min-width: 0; max-width: 100%; }
+.dsub-date { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .dsub-dato dt {
   display: flex;
   align-items: center;
@@ -120,8 +174,13 @@ a.btn.dsub-sin-subrayado { text-decoration: none; }
   font-size: 12px;
   color: var(--text-muted);
 }
-.dsub-dato dd { margin: 0; font-size: 13.5px; overflow-wrap: anywhere; }
+.dsub-dato dd { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
 .dsub-dato-alerta { color: var(--color-error-pale); }
+/* Narrow: two facts a line where a date fits twice (after the grid rule above so it wins). */
+@media (max-width: 560px) {
+  .dsub-datos { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); column-gap: 16px; }
+  .dsub-datos .dsub-date { font-size: 13px; }
+}
 
 /* Dónde se fue el tiempo */
 .dsub-tiempo-total { margin-left: auto; font-weight: 400; color: var(--text-muted); }
@@ -214,19 +273,19 @@ a.btn.dsub-sin-subrayado { text-decoration: none; }
 .data-table.dsub-tabla { font-size: 12.5px; }
 /* La columna Progreso no lleva ancho: reparte lo que sobra, con 140 px como poco (el mínimo de la tabla); así la tabla
    cabe desde 1280 y por debajo hace scroll de lado. */
-.data-table.dsub-tabla-fija { table-layout: fixed; min-width: 830px; }
+.data-table.dsub-tabla-fija { table-layout: fixed; min-width: 845px; }
 .dsub-fases-scroll { overflow: auto; flex: 1; min-height: 0; }
 .dsub-col-34 { width: 34px; }
 .dsub-col-90 { width: 90px; }
 .dsub-col-143 { width: 143px; }
-.dsub-col-75 { width: 75px; }
+.dsub-col-75 { width: 88px; }
 .dsub-col-200 { width: 200px; }
 .data-table td.dsub-b600 { font-weight: 600; }
 .data-table td.dsub-b700 { font-weight: 700; }
 .data-table td.dsub-mono { font-family: var(--font-mono); }
 .data-table td.dsub-muted { color: var(--text-muted); }
 .data-table td.dsub-centro { text-align: center; }
-.data-table td.dsub-num { font-variant-numeric: tabular-nums; }
+.data-table td.dsub-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .data-table td.dsub-fecha {
   white-space: nowrap;
   overflow: hidden;
@@ -334,10 +393,6 @@ a.btn.dsub-sin-subrayado { text-decoration: none; }
   align-items: start;
 }
 
-/* Lo que se hizo con los ficheros: tres consultas en una fila propia, separadas de los datos clave. */
-.dsub-datos.dsub-consultas {
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-}
 
 /* Modales y registro de actividad */
 .modal-wide.dsub-modal-680 { max-width: 680px; }
@@ -382,10 +437,8 @@ pre.dsub-log {
 .dsub-trailer-aviso-icono { display: inline-flex; flex-shrink: 0; color: var(--color-warning); }
 .dsub-trailer-aviso-texto { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .dsub-trailer-aviso-titulo {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--color-warning-soft);
 }
 .dsub-trailer-aviso code { font-family: var(--font-mono); color: var(--text-primary); }

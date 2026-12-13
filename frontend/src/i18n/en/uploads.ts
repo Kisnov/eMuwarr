@@ -309,4 +309,19 @@ export const uploads: Record<string, string> = {
   'Cargar más': 'Load more',
   '{n} de {total} subidas cargadas': '{n} of {total} uploads loaded',
   '{n} subidas cargadas': '{n} uploads loaded',
+  // The short visible name of the row's main action when it is «Subir también» (the full one stays in aria-label).
+  'Subir también': 'Also upload',
+  // The list's state summary and its progress bars.
+  '{n} subiendo': '{n} uploading',
+  '1 fallida': '1 failed',
+  '{n} fallidas': '{n} failed',
+  'Progreso de «{title}»': 'Progress of “{title}”',
+  'ya no coincide con el filtro': 'no longer matches the filter',
+  'Tipo: {type}': 'Type: {type}',
+  'Cancelar una subida en cola': 'Cancel a queued upload',
+  'Cancelar una subida en curso': 'Cancel an upload in progress',
+  '{title} sale de la cola sin subirse.': '{title} leaves the queue without being uploaded.',
+  '{title} se está subiendo: Uploadrr se para al momento. Si ya estaba enviando el torrent a {tracker}, antes se espera su respuesta.':
+    '{title} is uploading: Uploadrr stops right away. If it was already sending the torrent to {tracker}, its answer is awaited first.',
+  'Podrás {retry} después.': 'You can {retry} later.',
 }

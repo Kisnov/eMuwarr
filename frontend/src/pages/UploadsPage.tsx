@@ -1,4 +1,4 @@
-import { memo, useState, useEffect, useMemo, useRef, useCallback } from 'react'
+import { Fragment, memo, useState, useEffect, useMemo, useRef, useCallback, useId } from 'react'
 import { getUploads, countUploads, contarSinTrailer, getUploadJob, startUploadJob, retryUploadJobQueued, cancelUploadJob, getLote, fetchTrackersParaSubir, getSubirTambien } from '../api/uploads'
 import { useInstancias } from '../hooks/useInstancias'
 import { ApiClientError } from '../api/client'
@@ -7,7 +7,6 @@ import { EmptyState, FilaVacia } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
 import { GruposDeRelease } from '../components/GruposDeRelease'
 import { ErrorState } from '../components/ErrorState'
-import { HeaderFilter } from '../components/HeaderFilter'
 import { ChipTracker } from '../components/ChipTracker'
 import { LogoTracker } from '../components/LogoTracker'
 import { UploadJobDetailPage } from '../components/UploadJobDetailPage'
@@ -15,11 +14,11 @@ import { DeleteUploadModal } from '../components/DeleteUploadModal'
 import { PeticionDeSubida } from '../components/PeticionDeSubida'
 import { RellenarPeticion } from '../components/RellenarPeticion'
 import { ServiceLabel } from '../components/ServiceIcon'
-import { CancelButtonIcon, RetryButtonIcon, DeleteButtonIcon, ExternalLinkButtonIcon, ValueChip, PlainValue, TypeValueIcon } from '../components/DetailCard'
+import { CancelButtonIcon, RetryButtonIcon, DeleteButtonIcon, ExternalLinkButtonIcon } from '../components/DetailCard'
 import { HoverTitle, useTooltip } from '../components/Tooltip'
 import { formatDateTimeSeconds, timeAgo } from '../utils/format'
 import { posterUrl, buildDeepLink } from '../utils/libraryItem'
-import { getDetailIdFromPath, pushDetailPath, closeDetailPath } from '../utils/detailUrl'
+import { getDetailIdFromPath, pushDetailPath, closeDetailPath, esDeLaSeccion } from '../utils/detailUrl'
 import { hayMasPorCargar } from '../utils/paginarSubidas'
 import { CLAVE_ABRIR_LOTE, EVENTO_ABRIR_LOTE, PATRON_LOTE_ID } from '../utils/lote'
 import {
@@ -31,7 +30,7 @@ import { useSeeding, type SeedingEstado } from '../hooks/useSeeding'
 import { SeedingCelda } from '../components/SaludSeeding'
 import { useRefrescoPorAvisos, AVISOS_SUBIDA, AVISOS_SUBIDA_PROGRESO } from '../hooks/useRefrescoPorAvisos'
 import { useAlSalir, useSeccionVisible } from '../context/SeccionVisible'
-import { IconoDesplegar, IconoSubida, IconoTipo } from '../components/Iconos'
+import { IconCheck, IconoDesplegar, IconoSubida, IconoTipo } from '../components/Iconos'
 import { Modal } from '../components/Modal'
 import { ConfirmarIncierta } from '../components/ConfirmarIncierta'
 import { BannerLote } from '../components/BannerLote'
@@ -57,6 +56,8 @@ const contarSubidas = (n: number) => (n === 1 ? t('1 subida') : t('{n} subidas',
 // upload isn't supported server-side.
 const CANCELLABLE_STATUSES = new Set(['staging', 'queued', 'running', 'preparing'])
 const RETRYABLE_STATUSES = new Set(['failed', 'cancelled'])
+// Cancelar asks first for these (each with its own explanation); 'staging' is a leftover with nothing to stop.
+const CONFIRM_CANCEL_STATUSES = new Set(['queued', 'preparing', 'running'])
 // Borrar solo lo terminado (mirror de delete_upload_job). 'completed' entra
 // porque borrar el registro de una subida que salió bien no deshace nada: el
 // torrent ya está en eMuwarez y el archivo sigue en su sitio; lo que se borra
@@ -64,8 +65,9 @@ const RETRYABLE_STATUSES = new Set(['failed', 'cancelled'])
 const DELETABLE_STATUSES = new Set(['failed', 'cancelled', 'completed'])
 
 const CONFIRMATION_TOKEN = 'INICIAR_UPLOADRR'
-// Las columnas de la tabla (para las filas que ocupan el ancho entero).
-const COLUMNAS = 9
+// The table's columns (for the rows that span the whole width): Título, Grupo, Petición, Estado, Seeding, Fecha,
+// Acciones. Type and origin ride on the title's second line instead of two columns that repeated on every row.
+const COLUMNAS = 7
 // Lo que mide una fila antes de pintarla (FilasVirtuales la corrige con la media de las que va midiendo).
 const ALTO_FILA = 65
 // Los ids de subida son positivos: una serie va con el suyo en negativo.
@@ -83,6 +85,8 @@ const HIDDEN_STATES = new Set(['draft', 'preflight', 'blocked', 'ready', 'config
 // límite, «Cargar más» pide otra tanda: la lista es siempre las más recientes, sin huecos.
 const PAGINA = 100
 const MAX_LIMITE = 2000
+// How many uploads that left the state filter are kept on screen (each is asked for by its id on every reload).
+const MAX_KEPT = 20
 
 // "Orden: Estado" ordenaba por el CÓDIGO interno, no por lo que se ve, y salía
 // una secuencia sin sentido para nadie: Cancelado, Completado, Fallido, En
@@ -172,7 +176,9 @@ function FechaDeFila({ job }: { job: UploadJob }) {
 const primeraLinea = (texto: string) => texto.split('\n').find(l => l.trim())?.trim() ?? texto
 
 // El estado de una subida y, debajo, lo que dice de ella: cómo va (barra y fase), cuánto tardó o por qué falló.
-function EstadoDeFila({ job }: { job: UploadJob }) {
+// `outsideFilter`: under a state filter, an upload that has since left it (a queued one that started, a running one that
+// finished) stays where it was with its new state, and says why it is still listed.
+function EstadoDeFila({ job, outsideFilter }: { job: UploadJob; outsideFilter?: boolean }) {
   const viva = job.status === 'preparing' || job.status === 'running'
   const pct = Math.max(0, Math.min(100, job.progress?.global_pct ?? 0))
   const phaseInfo = viva ? currentPhaseInfo(job) : null
@@ -181,42 +187,70 @@ function EstadoDeFila({ job }: { job: UploadJob }) {
   const clase = STATUS_CLASS[job.status] || 'badge req-unknown'
   const parpadea = job.status === 'preparing' || job.status === 'running'
   const motivo = job.status === 'failed' && job.error_message ? primeraLinea(job.error_message) : null
+  // One line for the badge and what goes with it (the phase, the wait, how long it took); under it only the bar of a
+  // live upload or a failure's reason, so a row stays two lines tall where it used to stack three or four.
   return (
     <div className="sub-estado">
-      <span className={parpadea ? `${clase} badge-blink` : clase}>{statusLabel(job.status)}</span>
-      {job.status === 'completed' && job.pendiente_moderacion && <ChipPendienteModeracion />}
-      {job.status === 'staging' && <span className="sub-estado-pie">{t('Generando nomenclatura')}</span>}
-      {job.status === 'queued' && <span className="sub-estado-pie">{queuedWaitText(job)}</span>}
-      {viva && (
-        <>
-          <div className="sub-barra" role="progressbar" aria-label={t('Progreso global de la subida')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
-            {/* Valor calculado: la fracción de la subida que va hecha. */}
-            <div className="sub-barra-relleno" style={{ transform: `scaleX(${pct / 100})` }} />
-          </div>
+      <div className="sub-state-line">
+        <span className={parpadea ? `${clase} badge-blink` : clase}>{statusLabel(job.status)}</span>
+        {job.status === 'staging' && <span className="sub-estado-pie">{t('Generando nomenclatura')}</span>}
+        {job.status === 'queued' && <span className="sub-estado-pie">{queuedWaitText(job)}</span>}
+        {viva && (
           <span className="sub-estado-pie">
             {fase}{phaseInfo?.counterText ? ` (${phaseInfo.counterText})` : ''}{transcurrido ? ` · ${transcurrido}` : ''}
           </span>
-        </>
-      )}
-      {!viva && job.duration_seconds != null && (job.status === 'completed' || job.status === 'failed' || job.status === 'cancelled') && (
-        <span className="sub-estado-pie">{job.status === 'completed' ? t('en {time}', { time: formatSecondsHM(job.duration_seconds) }) : t('tras {time}', { time: formatSecondsHM(job.duration_seconds) })}</span>
+        )}
+        {!viva && job.duration_seconds != null && (job.status === 'completed' || job.status === 'failed' || job.status === 'cancelled') && (
+          <span className="sub-estado-pie">{job.status === 'completed' ? t('en {time}', { time: formatSecondsHM(job.duration_seconds) }) : t('tras {time}', { time: formatSecondsHM(job.duration_seconds) })}</span>
+        )}
+        {/* After the time: if the line runs out, the chip is what moves down, not «en 20m 36s». */}
+        {job.status === 'completed' && job.pendiente_moderacion && <ChipPendienteModeracion />}
+        {outsideFilter && <span className="sub-estado-pie sub-outside-filter">{t('ya no coincide con el filtro')}</span>}
+      </div>
+      {viva && (
+        <div className="sub-barra" role="progressbar" aria-label={job.title ? t('Progreso de «{title}»', { title: job.title }) : t('Progreso global de la subida')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+          {/* Valor calculado: la fracción de la subida que va hecha. */}
+          <div className="sub-barra-relleno" style={{ transform: `scaleX(${pct / 100})` }} />
+        </div>
       )}
       {motivo && <span className="sub-estado-error" title={job.error_message ?? undefined}>{motivo}</span>}
     </div>
   )
 }
 
-// Un botón de la fila: solo el icono, con su nombre para el lector de pantalla y el tooltip.
-function AccionDeFila({ etiqueta, tono, clase, onClick, children }: {
-  etiqueta: string; tono?: 'peligro'; clase?: string; onClick: () => void; children: React.ReactNode
+// A row button. Only the row's main action (Reintentar, Cancelar or Subir también) shows its name beside the icon;
+// the others (Borrar, Rellenar) are icons with their name in aria-label and the tooltip, so each row carries at most one
+// word. On a phone card every action is an icon.
+function AccionDeFila({ etiqueta, visibleLabel, tono, clase, onClick, children }: {
+  etiqueta: string; visibleLabel?: string; tono?: 'peligro'; clase?: string; onClick: () => void; children: React.ReactNode
 }) {
-  const { triggerProps, tooltipNode } = useTooltip(etiqueta)
+  const { triggerProps, tooltipNode } = useTooltip(etiqueta !== visibleLabel ? etiqueta : null)
   return (
-    <button type="button" className={`sub-accion${tono ? ` sub-accion-${tono}` : ''}${clase ? ` ${clase}` : ''}`} aria-label={etiqueta} onClick={onClick} {...triggerProps}>
+    <button type="button" className={`sub-accion${visibleLabel ? ' sub-action-labelled' : ''}${tono ? ` sub-accion-${tono}` : ''}${clase ? ` ${clase}` : ''}`} aria-label={etiqueta} onClick={onClick} {...triggerProps}>
       {children}
+      {visibleLabel && <span className="sub-action-label">{visibleLabel}</span>}
       {tooltipNode}
     </button>
   )
+}
+
+// Whether an upload's state is one the state filter shows («Subiendo» also covers 'preparing', as the server does).
+function matchesStatus(status: string, filter: string): boolean {
+  return filter === 'running' ? status === 'running' || status === 'preparing' : status === filter
+}
+
+// The whole row opens what it stands for (an upload's detail, or a series' uploads), as in Biblioteca. Not when the
+// click lands on something of its own (a link, a button, a chip, the actions cell, a dialog opened from the row) or
+// ends a text selection. Ctrl/Cmd+click opens the detail in another tab, like the title link.
+function rowClickKind(e: React.MouseEvent<HTMLTableRowElement>): 'same-tab' | 'new-tab' | null {
+  if (e.defaultPrevented || e.button !== 0) return null
+  // A dialog opened from the row is portaled out of it, but React still bubbles its clicks (its backdrop too) here.
+  if (!e.currentTarget.contains(e.target as Node)) return null
+  if ((e.target as HTMLElement).closest('a, button, input, label, select, textarea, [role="button"], [role="dialog"], td.col-actions')) return null
+  const sel = window.getSelection?.()
+  if (sel && !sel.isCollapsed && sel.anchorNode && e.currentTarget.contains(sel.anchorNode)) return null
+  if (e.shiftKey || e.altKey) return null
+  return e.metaKey || e.ctrlKey ? 'new-tab' : 'same-tab'
 }
 
 // One table row — used both for the latest attempt in a retry chain (normal
@@ -226,12 +260,14 @@ function AccionDeFila({ etiqueta, tono, clase, onClick, children }: {
 // Va memorizada: con el progreso real llegando cada medio segundo, solo tiene que repintarse la fila cuya subida
 // cambió. Para que el memo sirva, todas las props son valores o funciones con identidad estable (nada de objetos o
 // flechas hechos en cada pintado del padre): por eso el chip de reintentos son dos valores y `onOpen` recibe el id.
-const JobRow = memo(function JobRow({ job, instances, seeding, onOpen, indent, enGrupo, deSerie, otrosTrackers, trackersAbiertos, otroFallido, onToggleTrackers, intentosAnteriores, desplegada, onToggleCadena, onCancel, onRetry, onDelete, onFiltrarLote, subirTambienId, onSubirTambien }: {
+const JobRow = memo(function JobRow({ job, instances, seeding, onOpen, indent, outsideFilter, enGrupo, deSerie, otrosTrackers, trackersAbiertos, otroFallido, onToggleTrackers, intentosAnteriores, desplegada, onToggleCadena, onCancel, onRetry, onDelete, onFiltrarLote, subirTambienId, onSubirTambien }: {
   job: UploadJob
   seeding: SeedingEstado
   instances: InstanceSafeResponse[]
   onOpen: (jobId: number) => void
   indent?: boolean
+  // Kept in place under a state filter it no longer matches (see EstadoDeFila).
+  outsideFilter?: boolean
   // El mismo elemento subido a varios trackers: la primera fila lleva el título; las otras, solo su tracker.
   enGrupo?: 'primera' | 'otra'
   // Bajo la fila desplegada de su serie.
@@ -270,10 +306,15 @@ const JobRow = memo(function JobRow({ job, instances, seeding, onOpen, indent, e
   const loteTip = useTooltip(loteId ? t('Ver solo las subidas de este lote') : null)
   const otra = enGrupo === 'otra'
   const trackersTip = useTooltip(otrosTrackers ? (trackersAbiertos ? t('Ocultar las subidas a los otros trackers') : t('Ver las subidas a los otros trackers')) : null)
+  const onRowClick = (e: React.MouseEvent<HTMLTableRowElement>) => {
+    const kind = rowClickKind(e)
+    if (kind === 'new-tab') window.open(`/uploads/${job.id}`, '_blank', 'noopener')
+    else if (kind) abrir()
+  }
   return (
-    // Por debajo de 760 px la fila es una tarjeta (subidas.css): título y la acción que toca, el estado, y en gris
-    // tipo · origen · fecha y los chips. Las clases sub-col-* y sub-meta dicen qué va en cada línea.
-    <tr className={`${indent ? 'sub-tarjeta sub-fila-antigua' : otra ? 'sub-tarjeta sub-fila-tracker' : 'sub-tarjeta'}${deSerie ? ' sub-de-serie' : ''}`}>
+    // Two lines in the title cell: the title and year, then what the upload is (type, origin) and its chips. Below
+    // 760 px the row is a card (subidas.css): title and its action, the state, then that second line and the date.
+    <tr className={`clickable ${indent ? 'sub-tarjeta sub-fila-antigua' : otra ? 'sub-tarjeta sub-fila-tracker' : 'sub-tarjeta'}${deSerie ? ' sub-de-serie' : ''}`} onClick={onRowClick}>
       <td className="sub-celda-titulo">
         {/* With its poster (not another tracker's row): the title on top and its chips below it, beside the poster. */}
         <div className={`sub-titulo-fila${indent ? ' sub-titulo-fila-antigua' : otra ? ' sub-titulo-fila-tracker' : ''}${otra ? '' : ' sub-titulo-fila-dos'}`}>
@@ -302,8 +343,18 @@ const JobRow = memo(function JobRow({ job, instances, seeding, onOpen, indent, e
             </HoverTitle>
             {!otra && job.year ? <span className="sub-muted sub-t11 sub-no-encoge sub-anio">({job.year})</span> : null}
           </div>
-          {/* Aparte del título: en la tarjeta de móvil bajan a la última línea. */}
+          {/* Under the title: what it is and where it came from, then its chips. On the phone card, the last line. */}
           <div className="sub-chips">
+            {!otra && (job.media_type || job.instance_type) && (
+              <span className="sub-provenance">
+                {job.media_type && <span className="sub-type">{UPLOAD_TYPE_LABEL[job.media_type] ?? job.media_type}</span>}
+                {job.instance_type && (deepLink
+                  ? <a className="sub-origin" href={deepLink} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} {...originTip}>
+                      <ServiceLabel type={job.instance_type} label={job.instance_name ?? job.instance_type} size={13} />{originTooltip}
+                    </a>
+                  : <span className="sub-origin"><ServiceLabel type={job.instance_type} label={job.instance_name ?? job.instance_type} size={13} /></span>)}
+              </span>
+            )}
             {/* En la primera de un grupo, su tracker abre su detalle, como el de las otras filas. */}
             {enGrupo === 'primera' ? (
               <HoverTitle as="span" className="lib-title-link sub-tracker-chip" href={`/uploads/${job.id}`} onClick={abrir}
@@ -365,22 +416,6 @@ const JobRow = memo(function JobRow({ job, instances, seeding, onOpen, indent, e
           </div>
         </div>
       </td>
-      {otra ? <><td className="sub-sec" /><td className="sub-sec" /></> : <>
-      <td className="sub-nowrap sub-sec sub-meta sub-col-tipo">
-        {job.media_type
-          ? <PlainValue icon={<TypeValueIcon />}>{UPLOAD_TYPE_LABEL[job.media_type] ?? job.media_type}</PlainValue>
-          : <span className="sub-muted">—</span>}
-      </td>
-      <td className="sub-nowrap sub-sec sub-meta">
-        {job.instance_type
-          ? (
-            deepLink
-              ? <ValueChip linkable><a className="hover-link" href={deepLink} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} {...originTip}><ServiceLabel type={job.instance_type} label={job.instance_name ?? job.instance_type} size={14} />{originTooltip}</a></ValueChip>
-              : <ServiceLabel type={job.instance_type} label={job.instance_name ?? job.instance_type} size={14} />
-          )
-          : <span className="sub-muted">—</span>}
-      </td>
-      </>}
       <td className="col-prioridad-baja sub-nowrap">
         <GruposDeRelease grupos={job.release_groups ?? []} junto />
       </td>
@@ -388,7 +423,7 @@ const JobRow = memo(function JobRow({ job, instances, seeding, onOpen, indent, e
         <PeticionDeSubida job={job} inTable />
       </td>
       <td className="sub-celda-estado">
-        <EstadoDeFila job={job} />
+        <EstadoDeFila job={job} outsideFilter={outsideFilter} />
       </td>
       <td className="sub-nowrap sub-sec sub-col-seeding"><SeedingCelda job={job} seeding={seeding} /></td>
       <FechaDeFila job={job} />
@@ -396,13 +431,14 @@ const JobRow = memo(function JobRow({ job, instances, seeding, onOpen, indent, e
         <div className="sub-acciones-fila">
           <RellenarPeticion job={job} compacto />
           {subirTambienId != null && onSubirTambien && (
-            <AccionDeFila etiqueta={t('Subir también a otro tracker')} onClick={() => onSubirTambien(subirTambienId)}><IconoSubida size={14} /></AccionDeFila>
+            <AccionDeFila etiqueta={t('Subir también a otro tracker')} visibleLabel={canRetry || canCancel ? undefined : t('Subir también')}
+              onClick={() => onSubirTambien(subirTambienId)}><IconoSubida size={14} /></AccionDeFila>
           )}
           {canRetry && (
-            <AccionDeFila etiqueta={t('Reintentar')} onClick={() => onRetry(job)}><RetryButtonIcon /></AccionDeFila>
+            <AccionDeFila etiqueta={t('Reintentar')} visibleLabel={t('Reintentar')} onClick={() => onRetry(job)}><RetryButtonIcon /></AccionDeFila>
           )}
           {canCancel && (
-            <AccionDeFila etiqueta={t('Cancelar')} tono="peligro" onClick={() => onCancel(job.id!)}><CancelButtonIcon /></AccionDeFila>
+            <AccionDeFila etiqueta={t('Cancelar')} visibleLabel={t('Cancelar')} tono="peligro" onClick={() => onCancel(job.id!)}><CancelButtonIcon /></AccionDeFila>
           )}
           {canDelete && (
             <AccionDeFila
@@ -418,32 +454,136 @@ const JobRow = memo(function JobRow({ job, instances, seeding, onOpen, indent, e
   )
 })
 
-// La fila de una serie con varias subidas: plegada, dice cuántas hay en cada estado.
+// The row of a series with several uploads, folded: shaped like an upload's row (poster, title, a second line with the
+// count that unfolds it) and its states where an upload's state goes. The whole row unfolds it; the count chip is the
+// button the keyboard reaches, named after the series too («Juego de tronos 2 subidas», not a bare «2 subidas»).
 function FilaSerie({ bloque, abierta, onToggle }: { bloque: BloqueSerie; abierta: boolean; onToggle: (id: number) => void }) {
   const primera = bloque.elementos[0][0]
   const estados = estadosDeSerie(bloque).sort((a, b) => ordenDeEstado(a[0]) - ordenDeEstado(b[0]))
+  const titleId = useId()
+  const countId = useId()
+  const onRowClick = (e: React.MouseEvent<HTMLTableRowElement>) => {
+    if (rowClickKind(e)) onToggle(bloque.serieId)
+  }
   return (
-    <tr className="sub-fila-serie">
-      <td colSpan={COLUMNAS}>
-        <button type="button" className="sub-serie-boton" aria-expanded={abierta} onClick={() => onToggle(bloque.serieId)}>
-          <IconoDesplegar abierto={abierta} size={12} />
+    <tr className="clickable sub-tarjeta sub-fila-serie" onClick={onRowClick}>
+      <td className="sub-celda-titulo">
+        <div className="sub-titulo-fila sub-titulo-fila-dos">
           <span className="poster-thumb sub-poster">
             {primera.poster_url
               ? <img src={posterUrl(primera.poster_url, 'w92')} alt="" loading="lazy" decoding="async" className="sub-poster-img" />
               : <span className="sub-poster-icono"><IconoTipo serie /></span>}
           </span>
-          <span className="sub-titulo">{bloque.titulo}</span>
-          <span className="sub-muted sub-t12 sub-no-encoge">{contarSubidas(bloque.elementos.flat().length)}</span>
-          <span className="sub-serie-estados">
-            {estados.map(([estado, n]) => (
-              <span key={estado} className={STATUS_CLASS[estado] || 'badge req-unknown'}>{n} · {statusLabel(estado)}</span>
-            ))}
-          </span>
-        </button>
+          <div className="sub-titulo-texto">
+            <span className="sub-titulo" id={titleId}>{bloque.titulo}</span>
+          </div>
+          <div className="sub-chips">
+            <button type="button" className="sub-reintentos-chip sub-serie-boton" aria-expanded={abierta} aria-labelledby={`${titleId} ${countId}`}
+              onClick={() => onToggle(bloque.serieId)}>
+              <span id={countId}>{contarSubidas(bloque.elementos.flat().length)}</span>
+              <IconoDesplegar abierto={abierta} size={10} />
+            </button>
+          </div>
+        </div>
       </td>
+      <td className="col-prioridad-baja" />
+      <td className="col-prioridad-baja" />
+      <td className="sub-celda-estado">
+        <span className="sub-serie-estados">
+          {estados.map(([estado, n]) => (
+            <span key={estado} className={STATUS_CLASS[estado] || 'badge req-unknown'}>{n} · {statusLabel(estado)}</span>
+          ))}
+        </span>
+      </td>
+      <td className="sub-col-seeding" />
+      <td />
+      <td className="col-actions" />
     </tr>
   )
 }
+
+// The state filter, out of the column head and into the bar: one row of chips that is a single Tab stop (the arrow keys
+// move and choose, as in a radio group). The chosen one carries a tick as well as the tint, so it doesn't rest on colour
+// alone (high contrast included). «Todos» clears it. The server filters, as it did from the column head.
+function StateChips({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([])
+  const options = STATUS_OPTIONS.map(s => ({ value: s, label: s ? statusLabel(s) : t('Todos') }))
+  const current = Math.max(0, options.findIndex(o => o.value === value))
+  const onKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, i: number) => {
+    const last = options.length - 1
+    const next = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? (i === last ? 0 : i + 1)
+      : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? (i === 0 ? last : i - 1)
+      : e.key === 'Home' ? 0 : e.key === 'End' ? last : null
+    if (next == null) return
+    e.preventDefault()
+    onChange(options[next].value)
+    refs.current[next]?.focus()
+  }
+  return (
+    <div className="sub-state-chips" role="radiogroup" aria-label={t('Estado')}>
+      {options.map((o, i) => (
+        <button key={o.value || 'all'} ref={el => { refs.current[i] = el }} type="button" role="radio"
+          aria-checked={i === current} tabIndex={i === current ? 0 : -1} className="sub-state-chip"
+          onClick={() => onChange(o.value)} onKeyDown={e => onKeyDown(e, i)}>
+          {i === current && <IconCheck size={12} />}
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+// What needs an eye, in one line above the list: how many are uploading, queued and failed among the loaded ones (within
+// the search and Tipo, so a part never promises rows its click won't show). Each is counted the way its filter will list
+// them (a chain shows its last attempt in that state), so «5 fallidas» opens five rows. Each part sets the state filter;
+// the rows stay where they are.
+type StateCounts = { running: number; queued: number; failed: number }
+const STATE_GROUP: Record<string, keyof StateCounts> = { running: 'running', preparing: 'running', queued: 'queued', failed: 'failed' }
+function countStates(jobs: UploadJob[]): StateCounts {
+  const counts = { running: 0, queued: 0, failed: 0 }
+  const retriedIn = (group: keyof StateCounts) =>
+    new Set(jobs.filter(j => STATE_GROUP[j.status] === group && j.retry_of_job_id != null).map(j => j.retry_of_job_id!))
+  for (const group of Object.keys(counts) as (keyof StateCounts)[]) {
+    const retried = retriedIn(group)
+    counts[group] = jobs.filter(j => STATE_GROUP[j.status] === group && !retried.has(j.id!)).length
+  }
+  return counts
+}
+
+function StateSummary({ counts, active, onPick }: { counts: StateCounts; active: string; onPick: (status: string) => void }) {
+  const parts = [
+    counts.running > 0 && { status: 'running', label: t('{n} subiendo', { n: counts.running }) },
+    counts.queued > 0 && { status: 'queued', label: t('{n} en cola', { n: counts.queued }) },
+    counts.failed > 0 && { status: 'failed', label: counts.failed === 1 ? t('1 fallida') : t('{n} fallidas', { n: counts.failed }) },
+  ].filter((p): p is { status: string; label: string } => !!p)
+  if (!parts.length) return null
+  return (
+    // Joined by commas, not middle dots; the part whose filter is on is pressed (bold, no underline) and a second press
+    // clears it, as «Todos» would.
+    <span className="sub-state-summary">
+      {parts.map((p, i) => (
+        <Fragment key={p.status}>
+          {i > 0 && ', '}
+          <button type="button" aria-pressed={active === p.status} className={`sub-state-summary-part sub-state-summary-${p.status}`}
+            onClick={() => onPick(active === p.status ? '' : p.status)}>{p.label}</button>
+        </Fragment>
+      ))}
+    </span>
+  )
+}
+
+// The state and type filters ride in the URL (?status=failed&type=movie), so a reload or Back keeps them.
+const URL_STATUS = 'status'
+const URL_TYPE = 'type'
+function filterFromUrl(key: string, allowed: string[]): string {
+  if (!esDeLaSeccion(window.location.pathname, 'uploads')) return ''
+  const v = new URLSearchParams(window.location.search).get(key) ?? ''
+  return allowed.includes(v) ? v : ''
+}
+const TYPE_OPTIONS = ['', 'movie', 'series', 'season', 'episode']
+// The search (lower-cased) and Tipo look only at what is loaded: the rows and the summary use the same test.
+const matchesSearchAndType = (j: UploadJob, q: string, type: string) =>
+  (!q || (j.title || '').toLowerCase().includes(q)) && (!type || j.media_type === type)
 
 export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => void } = {}) {
   const [jobs, setJobs] = useState<UploadJob[]>([])
@@ -456,10 +596,10 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   // (ver AppShell). Esto solo corre la PRIMERA vez que se entra.
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [statusFilter, setStatusFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState(() => filterFromUrl(URL_STATUS, STATUS_OPTIONS))
   const [search, setSearch] = useState('')
   const [sortBy, setSortBy] = useState('created_desc')
-  const [typeFilter, setTypeFilter] = useState('')
+  const [typeFilter, setTypeFilter] = useState(() => filterFromUrl(URL_TYPE, TYPE_OPTIONS))
   // Solo las subidas de un lote (el chip «Lote · N»): lo filtra el servidor, que devuelve el último intento de cada
   // elemento.
   const [loteFiltro, setLoteFiltro] = useState<string | null>(null)
@@ -500,6 +640,16 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   // Cuántas se piden (las más recientes), cuántas hay en total con el filtro de estado, y si ya llegó la primera
   // respuesta (hasta entonces «no está en la lista» no quiere decir nada).
   const [limite, setLimite] = useState(PAGINA)
+  // The state filter the loaded list was asked with (the result count is announced once the list matches the filter).
+  const [jobsStatus, setJobsStatus] = useState('')
+  // The list as loaded without a state filter (same batch, trailer filter and limit), for the summary: under a state
+  // filter, including a page opened on ?status=…, one unfiltered request fills it when it doesn't match those yet.
+  const [baseJobs, setBaseJobs] = useState<UploadJob[] | null>(null)
+  const baseKeyRef = useRef<string | null>(null)
+  // Under a state filter, the uploads that left it since it was chosen: they stay in place with their new state until
+  // the filter changes, so a row (and the focus on it, or the button under the pointer) never moves away underneath.
+  const [keptIds, setKeptIds] = useState<ReadonlySet<number>>(new Set())
+  const listKeyRef = useRef<string | null>(null)
   const [total, setTotal] = useState<number | null>(null)
   const [cargado, setCargado] = useState(false)
   // Por qué no se pudo reintentar: se enseña en el detalle y, si se pulsó en la lista, sobre la tabla.
@@ -509,7 +659,10 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
 
   // Keeps /uploads/:id in sync with whichever job's detail page is open.
   // Con identidad fija (solo toca setters y la URL): las filas memorizadas la reciben como prop.
+  // The row a detail was opened from, to give it the focus back when the list returns.
+  const returnFocusId = useRef<number | null>(null)
   const openUpload = useCallback((id: number) => {
+    returnFocusId.current = id
     pushDetailPath('uploads', id)
     setRetryError(null)
     setCancelError(null)
@@ -549,6 +702,9 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   // stale pre-delete data — the deleted job "comes back" until the next
   // refresh. Only ever apply the response from the most recently ISSUED call.
   const loadSeqRef = useRef(0)
+  // The rows on screen, for what a load or the progress refresh compares against without depending on them.
+  const jobsRef = useRef(jobs)
+  jobsRef.current = jobs
   // Cargas completas sin acabar: mientras haya una, la de progreso no se lanza (llegaría antes y la completa, con
   // datos de antes, haría ir la barra hacia atrás).
   const cargasEnVuelo = useRef(0)
@@ -556,6 +712,8 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
     if (!opts?.silent) { setLoading(true); setError(null) }
     const seq = ++loadSeqRef.current
     cargasEnVuelo.current++
+    // Set once the list is on screen and only the rows that left the filter are still being re-read.
+    let released = false
     try {
       // The "Subiendo" filter option (value 'running') must also catch
       // 'preparing' jobs — they display identically as "Subiendo" now (see
@@ -568,6 +726,14 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
       }
       // Si falla solo el recuento, la lista se enseña igual y el total queda sin conocer.
       // El resumen del lote: un 404 (ya no queda ninguna) lo quita; otro fallo deja el que había.
+      const baseKey = `${loteFiltro ?? ''}|${soloSinTrailer}|${limite}`
+      const listKey = `${statusFilter}|${baseKey}`
+      // Under a state filter the summary («2 subiendo, 3 fallidas») counts every state, so it is read again with each
+      // full reload: an upload outside the filter changes it too. Asked first, so the list's own request is the last.
+      // It doesn't hold the list back: it is applied on its own once it answers.
+      const basePromise = statusFilter
+        ? getUploads({ ...filtros, status: undefined, limit: limite }).catch(() => null)
+        : null
       const [data, cuantas, resumen, faltan] = await Promise.all([
         getUploads({ ...filtros, limit: limite }),
         countUploads(filtros).catch(() => null),
@@ -577,32 +743,75 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
         // Si falla, el aviso se queda como estaba.
         contarSinTrailer().catch(() => null),
       ])
-      if (seq === loadSeqRef.current) {
-        // Las subidas que no cambiaron conservan su objeto: sus filas no se repintan.
-        setJobs(prev => conservarIguales(prev, data))
-        setTotal(cuantas)
-        if (faltan != null) setSinTrailer(faltan)
-        if (resumen !== undefined) {
-          setLoteResumen(resumen)
-          setLoteSinSubidas(resumen === null ? loteFiltro : null)
-        }
-        setCargado(true)
-        setError(null)
+      // Same filter as the rows on screen: the ones it no longer returns are asked for one by one (a few at most) and
+      // kept with their new state when it no longer matches the filter; one that is gone (deleted), or that still
+      // matches (pushed out of the loaded window by newer ones), goes. The list is applied first, with those rows as
+      // they were, and the re-read ones follow, so a slow one doesn't hold the list (or the live progress) back.
+      const left = statusFilter && listKeyRef.current === listKey
+        ? jobsRef.current.filter(j => j.id != null && !data.some(d => d.id === j.id)).slice(0, MAX_KEPT)
+        : []
+      if (seq !== loadSeqRef.current) return
+      // Las subidas que no cambiaron conservan su objeto: sus filas no se repintan.
+      setJobs(prev => conservarIguales(prev, left.length ? [...data, ...left] : data))
+      setKeptIds(prev => {
+        const still = new Set(left.filter(j => prev.has(j.id!)).map(j => j.id!))
+        return still.size || prev.size ? still : prev
+      })
+      listKeyRef.current = listKey
+      if (!statusFilter) {
+        setBaseJobs(data)
+        baseKeyRef.current = baseKey
+      } else {
+        // What the filtered list says of an upload the summary knows (its new state) reaches the summary at once; the
+        // unfiltered read replaces it when it answers (the list's request went after it, so its rows win).
+        setBaseJobs(prev => (prev ? fundirPorId(prev, data) : prev))
+        void basePromise?.then(base => {
+          if (!base || seq !== loadSeqRef.current) return
+          setBaseJobs(fundirPorId(base, data))
+          baseKeyRef.current = baseKey
+        })
       }
+      setJobsStatus(statusFilter)
+      setTotal(cuantas)
+      if (faltan != null) setSinTrailer(faltan)
+      if (resumen !== undefined) {
+        setLoteResumen(resumen)
+        setLoteSinSubidas(resumen === null ? loteFiltro : null)
+      }
+      setCargado(true)
+      setError(null)
+      if (!left.length) return
+      cargasEnVuelo.current--
+      released = true
+      if (!opts?.silent) setLoading(false)
+      // A read that failed (not a 404) keeps the row as it was: only a confirmed answer takes it away.
+      const fresh = await Promise.all(left.map(j => getUploadJob(j.id!).then(
+        r => (r ? { job: r, unread: false } : null),
+        e => (e instanceof ApiClientError && e.status === 404 ? null : { job: j, unread: true }),
+      )))
+      if (seq !== loadSeqRef.current) return
+      const kept = new Map(fresh
+        .filter((f): f is { job: UploadJob; unread: boolean } => f != null && f.job.id != null
+          && (f.unread || !matchesStatus(f.job.status, statusFilter)))
+        .map(f => [f.job.id!, f.job]))
+      const leftIds = new Set(left.map(j => j.id!))
+      setJobs(prev => prev.filter(j => !leftIds.has(j.id!) || kept.has(j.id!)).map(j => kept.get(j.id!) ?? j))
+      setKeptIds(prev => (kept.size || prev.size ? new Set(kept.keys()) : prev))
+      if (kept.size) setBaseJobs(prev => (prev ? fundirPorId(prev, [...kept.values()]) : prev))
     } catch {
       if (!opts?.silent) setError(t('Error al cargar los trabajos de subida.'))
     }
     finally {
-      cargasEnVuelo.current--
-      if (!opts?.silent) setLoading(false)
+      if (!released) {
+        cargasEnVuelo.current--
+        if (!opts?.silent) setLoading(false)
+      }
     }
   }, [statusFilter, limite, loteFiltro, soloSinTrailer])
 
   // El aviso de progreso solo cambia cuánto llevan las vivas: se piden ellas (unos 1,5 kB cada una) y se funden en la
   // lista que hay, en vez de la lista entera y su recuento dos veces por segundo. Qué subidas hay lo trae la recarga
   // completa de `subida-estado`. Sin ninguna viva en la tabla no se pide nada.
-  const jobsRef = useRef(jobs)
-  jobsRef.current = jobs
   const cargarProgreso = useCallback(async () => {
     if (cargasEnVuelo.current || !jobsRef.current.some(j => ACTIVE_JOB_STATUSES.has(j.status))) return
     const seq = loadSeqRef.current
@@ -687,7 +896,9 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   }, [])
   // Las que faltan por cargar (sin total conocido, si la lista llena el límite pedido). La búsqueda por título y el
   // filtro de tipo miran solo las cargadas.
-  const hayMas = hayMasPorCargar(total, jobs.length, limite, MAX_LIMITE)
+  // Rows kept after they left the state filter aren't part of what the filter loaded or counts.
+  const loadedCount = jobs.length - keptIds.size
+  const hayMas = hayMasPorCargar(total, loadedCount, limite, MAX_LIMITE)
   const cargarMas = () => setLimite(l => Math.min(l + PAGINA, MAX_LIMITE))
   // Al salir, de vuelta a la tabla sin filtros y con el orden por defecto.
   useAlSalir(() => {
@@ -744,10 +955,14 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
 
   // Cancelar mientras se preparan ficheros no interrumpe nada a media faena,
   // así que se avisa antes: lo que pasa de verdad no es obvio desde el botón.
-  const [confirmCancel, setConfirmCancel] = useState<UploadJob | null>(null)
+  // A queued or running upload asks first too: under «En cola» the list is a column of Cancelar buttons, and one click
+  // shouldn't stop an upload that is halfway through.
+  const [cancelTarget, setConfirmCancel] = useState<UploadJob | null>(null)
+  // The dialog follows the live row: a queued upload that starts while it is open says what cancelling does now.
+  const confirmCancel = cancelTarget ? (jobs.find(j => j.id === cancelTarget.id) ?? cancelTarget) : null
   const handleCancel = async (jobId: number) => {
-    const job = jobs.find(j => j.id === jobId)
-    if (job?.status === 'preparing') { setConfirmCancel(job); return }
+    const job = jobs.find(j => j.id === jobId) ?? (selectedJob?.id === jobId ? selectedJob : undefined)
+    if (job && CONFIRM_CANCEL_STATUSES.has(job.status)) { setConfirmCancel(job); return }
     await doCancel(jobId)
   }
   // Solo se enseña el fallo de la acción más reciente: cada reintento o cancelación toma un número y un fallo que
@@ -844,9 +1059,7 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
     const out = jobs.filter(j => {
       if (HIDDEN_STATES.has(j.status)) return false
       if (hasNewerRetry.has(j.id!)) return false // shown nested under its retry instead
-      const titleOk = !q || (j.title || '').toLowerCase().includes(q)
-      const typeOk = !typeFilter || j.media_type === typeFilter
-      return titleOk && typeOk
+      return matchesSearchAndType(j, q, typeFilter)
     })
     const dt = (s?: string | null) => (s ? new Date(s).getTime() : 0)
     const comparar = (a: UploadJob, b: UploadJob) => {
@@ -879,6 +1092,68 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
     return [...porElemento.values()].map(g => (g.length > 1 ? [...g].sort((a, b) => inicio(a) - inicio(b)) : g))
   }, [jobs, jobById, search, sortBy, typeFilter, hasNewerRetry])
   const subidasVisibles = grupos.reduce((n, g) => n + g.length, 0)
+
+  // The summary counts the list as loaded without a state filter (so picking «3 fallidas» doesn't make «2 subiendo»
+  // vanish from the line), within the search and Tipo like the rows.
+  const summaryCounts = useMemo(() => {
+    if (!baseJobs) return null
+    const q = search.trim().toLowerCase()
+    return countStates(baseJobs.filter(j => !HIDDEN_STATES.has(j.status) && matchesSearchAndType(j, q, typeFilter)))
+  }, [baseJobs, search, typeFilter])
+
+  // The result count, said once to a screen reader after the filters change (and the server answered a new state
+  // filter), not on every live update.
+  const filterKey = `${statusFilter}|${typeFilter}|${search.trim()}`
+  const announcedKey = useRef(filterKey)
+  const [announcement, setAnnouncement] = useState('')
+  useEffect(() => {
+    if (!cargado || jobsStatus !== statusFilter || announcedKey.current === filterKey) return
+    announcedKey.current = filterKey
+    setAnnouncement(subidasVisibles === 0 ? t('Sin resultados') : contarSubidas(subidasVisibles))
+  }, [cargado, jobsStatus, statusFilter, filterKey, subidasVisibles])
+
+  // Back/Forward to the list with filters in its URL: they come back (leaving the section had cleared them).
+  useEffect(() => {
+    const onPop = () => {
+      if (!esDeLaSeccion(window.location.pathname, 'uploads') || getDetailIdFromPath('uploads') != null) return
+      setStatusFilter(filterFromUrl(URL_STATUS, STATUS_OPTIONS))
+      setTypeFilter(filterFromUrl(URL_TYPE, TYPE_OPTIONS))
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
+
+  // The state and type filters in the URL, replaced (no history entry per click). Only while the list is the page.
+  useEffect(() => {
+    if (selectedJobId != null || !subidasALaVista || !esDeLaSeccion(window.location.pathname, 'uploads')) return
+    if (getDetailIdFromPath('uploads') != null) return
+    const params = new URLSearchParams(window.location.search)
+    for (const [key, value] of [[URL_STATUS, statusFilter], [URL_TYPE, typeFilter]] as const) {
+      if (value) params.set(key, value); else params.delete(key)
+    }
+    const query = params.toString()
+    const url = `${window.location.pathname}${query ? `?${query}` : ''}`
+    if (url !== window.location.pathname + window.location.search) window.history.replaceState(window.history.state, '', url)
+  }, [statusFilter, typeFilter, selectedJobId, subidasALaVista])
+
+  // Back from a detail («Volver a Subidas» or the browser's Back), the keyboard lands on the row it opened (its title
+  // link), not at the top of the page; if that row is gone (deleted, filtered out, inside a folded series), on the table.
+  const scrollRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const id = returnFocusId.current
+    if (selectedJobId != null || id == null) return
+    returnFocusId.current = null
+    const frame = requestAnimationFrame(() => {
+      const link = scrollRef.current?.querySelector<HTMLElement>(`a.sub-titulo[href="/uploads/${id}"]`)
+      if (link) {
+        link.focus({ preventScroll: true })
+        link.scrollIntoView?.({ block: 'nearest' })
+      } else {
+        scrollRef.current?.focus({ preventScroll: true })
+      }
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [selectedJobId])
 
   // La de la lista o, si es más antigua que las cargadas (enlace /uploads/123, notificación, Panel), la pedida por su id.
   const [jobSuelto, setJobSuelto] = useState<UploadJob | null>(null)
@@ -960,6 +1235,7 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
         instances={instances}
         seeding={seeding}
         onOpen={openUpload}
+        outsideFilter={keptIds.has(job.id!)}
         enGrupo={enGrupo}
         deSerie={deSerie}
         otrosTrackers={otras?.map(o => o.tracker_nombre).join(' · ')}
@@ -999,17 +1275,38 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
     ? [<FilaSerie key={`serie-${f.serie.serieId}`} bloque={f.serie} abierta={f.abierta} onToggle={toggleSerie} />]
     : pintarGrupo(f.grupo, f.deSerie))
   const filas = useMemo(() => filasDeLista(agruparPorSerie(grupos), seriesAbiertas), [grupos, seriesAbiertas])
-  const scrollRef = useRef<HTMLDivElement>(null)
   const theadRef = useRef<HTMLTableSectionElement>(null)
 
   const modals = (
     <>
-      {confirmCancel && (
+      {confirmCancel && confirmCancel.status !== 'preparing' && (
+        <Modal titulo={confirmCancel.status === 'queued' ? t('Cancelar una subida en cola') : t('Cancelar una subida en curso')}
+          onClose={() => setConfirmCancel(null)} className="sub-modal-520">
+          <div className="modal-body">
+            <p className="sub-t13">
+              {confirmCancel.status === 'queued'
+                ? tj('{title} sale de la cola sin subirse.', { title: <strong>«{confirmCancel.title || t('Subida #{id}', { id: confirmCancel.id ?? '' })}»</strong> })
+                : tj('{title} se está subiendo: Uploadrr se para al momento. Si ya estaba enviando el torrent a {tracker}, antes se espera su respuesta.',
+                  { title: <strong>«{confirmCancel.title || t('Subida #{id}', { id: confirmCancel.id ?? '' })}»</strong>, tracker: confirmCancel.tracker_nombre || 'eMuwarez' })}
+            </p>
+            <p className="sub-muted sub-t13">{tj('Podrás {retry} después.', { retry: <strong>{t('reintentarla')}</strong> })}</p>
+            <div className="sub-modal-pie">
+              <button className="btn btn-secondary" type="button" onClick={() => setConfirmCancel(null)}>
+                {t('Dejarla seguir')}
+              </button>
+              <button className="btn btn-primary" type="button" onClick={() => doCancel(confirmCancel.id!)}>
+                {t('Cancelar la subida')}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {confirmCancel?.status === 'preparing' && (
         <Modal titulo={t('Cancelar una subida que se está preparando')} onClose={() => setConfirmCancel(null)} className="sub-modal-520">
           <div className="modal-body">
             <p className="sub-t13">
               {tj('{title} está preparando ficheros: puede estar renombrando o reordenando pistas. Eso no se puede interrumpir a mitad sin dejar un archivo a medias.',
-                { title: <strong>«{confirmCancel.title}»</strong> })}
+                { title: <strong>«{confirmCancel.title || t('Subida #{id}', { id: confirmCancel.id ?? '' })}»</strong> })}
             </p>
             <p className="sub-t13">
               {tj('Se marcará como {cancelled} y se detendrá al terminar el paso en curso, no al instante. Si el proceso ya no existe (por ejemplo, porque se paró la aplicación), queda cancelada directamente.',
@@ -1077,9 +1374,15 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
       <div className="page-header sub-no-encoge">
         <div>
           <h1 className="page-title">{t('Subidas')}</h1>
-          <div className="page-subtitle">
-            {contarSubidas(subidasVisibles)}{grupos.length < subidasVisibles ? (grupos.length === 1 ? t(' de {n} elemento', { n: grupos.length }) : t(' de {n} elementos', { n: grupos.length })) : ''}{total != null && jobs.length < total ? t(' · {n} de {total} cargadas', { n: jobs.length, total }) : ''}
+          {/* The count, and beside it what needs an eye («2 subiendo, 3 en cola, 4 fallidas»). */}
+          <div className="sub-header-meta">
+            <div className="page-subtitle">
+              {contarSubidas(subidasVisibles)}{grupos.length < subidasVisibles ? (grupos.length === 1 ? t(' de {n} elemento', { n: grupos.length }) : t(' de {n} elementos', { n: grupos.length })) : ''}{total != null && loadedCount < total ? t(' · {n} de {total} cargadas', { n: loadedCount, total }) : ''}
+            </div>
+            {summaryCounts && <StateSummary counts={summaryCounts} active={statusFilter} onPick={setStatusFilter} />}
           </div>
+          {/* How many a filter change leaves, for a screen reader (the count above changes silently). */}
+          <div className="solo-lector" role="status">{announcement}</div>
         </div>
         <div className="sub-fila">
           {hasLiveJob && <span className="sub-en-vivo"><span aria-hidden="true">●</span> {t('actualizando en vivo')}</span>}
@@ -1098,7 +1401,10 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
           onEncolado={loteId => { if (loteId) verLote(loteId); else load({ silent: true }) }} />
       )}
 
-      <div className="filters-bar sub-no-encoge">
+      {/* With nothing uploaded yet there is nothing to search or filter: the empty state stands alone. The bar is there
+          while the first list loads, so it doesn't push everything down when it arrives. */}
+      {(jobs.length > 0 || filtrando || (!cargado && !error)) && (
+      <div className="filters-bar sub-no-encoge sub-toolbar">
         <input
           className="form-input sub-buscar"
           type="search"
@@ -1115,7 +1421,17 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
           <option value="status">{t('Orden: Estado')}</option>
           <option value="duration_desc">{t('Orden: Duración')}</option>
         </select>
+        {/* Type and state side by side, on a phone too: the type drawn like Orden, saying its value («Tipo: Película»),
+            the state as chips (the daily question is «what failed?», one click). */}
+        <select className={`form-input form-select sub-orden sub-type-select${typeFilter ? ' sub-type-select-on' : ''}`}
+          aria-label={t('Tipo')} value={typeFilter} onChange={e => setTypeFilter(e.target.value)}>
+          {TYPE_OPTIONS.map(v => (
+            <option key={v || 'all'} value={v}>{t('Tipo: {type}', { type: v ? UPLOAD_TYPE_LABEL[v] ?? v : t('Todos') })}</option>
+          ))}
+        </select>
+        <StateChips value={statusFilter} onChange={setStatusFilter} />
       </div>
+      )}
 
       {!error && <BannerSinTrailer total={sinTrailer} filtrando={soloSinTrailer} onFiltrar={setSoloSinTrailer} />}
 
@@ -1149,22 +1465,16 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setRetryError(null); setCancelError(null) }}>{t('Cerrar')}</button>
             </div>
           )}
-          <div className="sub-scroll" ref={scrollRef}>
+          <div className="sub-scroll" ref={scrollRef} tabIndex={-1}>
             <table className="data-table">
               <thead ref={theadRef}>
                 <tr>
                   <th className="sub-th-titulo">{t('Título')}</th>
-                  <th className="sub-sec"><HeaderFilter label={t('Tipo')} value={typeFilter} onChange={setTypeFilter} options={[
-                    { value: '', label: t('Todos') }, { value: 'movie', label: t('Película') }, { value: 'series', label: t('Serie') }, { value: 'season', label: t('Temporada') }, { value: 'episode', label: t('Episodio') },
-                  ]} /></th>
-                  <th className="sub-sec">{t('Origen')}</th>
-                  <th className="col-prioridad-baja">{t('Grupo')}</th>
-                  <th className="col-prioridad-baja">{t('Petición')}</th>
-                  <th><HeaderFilter label={t('Estado')} value={statusFilter} onChange={setStatusFilter} options={[
-                    { value: '', label: t('Todos') }, ...STATUS_OPTIONS.filter(Boolean).map(s => ({ value: s, label: statusLabel(s) })),
-                  ]} /></th>
-                  <th className="sub-sec sub-col-seeding">Seeding</th>
-                  <th className="sub-sec">{t('Fecha')}</th>
+                  <th className="col-prioridad-baja sub-th-grupo">{t('Grupo')}</th>
+                  <th className="col-prioridad-baja sub-th-peticion">{t('Petición')}</th>
+                  <th className="sub-th-estado">{t('Estado')}</th>
+                  <th className="sub-col-seeding">Seeding</th>
+                  <th className="sub-th-fecha">{t('Fecha')}</th>
                   <th className="col-actions sub-th-acciones">{t('Acciones')}</th>
                 </tr>
               </thead>
@@ -1213,7 +1523,7 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
           {hayMas && (
             <div className="sub-mas">
               <span className="sub-muted sub-t12">
-                {total != null ? t('{n} de {total} subidas cargadas', { n: jobs.length, total }) : t('{n} subidas cargadas', { n: jobs.length })}
+                {total != null ? t('{n} de {total} subidas cargadas', { n: loadedCount, total }) : t('{n} subidas cargadas', { n: loadedCount })}
               </span>
               <button type="button" className="btn btn-secondary btn-sm" onClick={cargarMas}>{t('Cargar más')}</button>
             </div>
