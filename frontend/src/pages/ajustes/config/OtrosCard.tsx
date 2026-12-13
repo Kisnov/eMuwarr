@@ -4,7 +4,10 @@ import { InfoIcon } from '../../../components/InfoIcon'
 import { Modal } from '../../../components/Modal'
 import { TAMANOS, TAMANO_POR_DEFECTO, tamanoUi, guardarTamano } from '../../../utils/uiScale'
 import { currentTheme, onThemeChange, saveTheme, type Theme } from '../../../utils/theme'
-import { BACKDROPS, currentBackdrop, onBackdropChange, saveBackdrop, type Backdrop } from '../../../utils/backdrop'
+import {
+  BACKDROP_SCENES, currentBackdrop, currentScene, onBackdropChange, onSceneChange, saveBackdrop, saveScene,
+  type Backdrop, type BackdropScene,
+} from '../../../utils/backdrop'
 import { IconoLibros, IconoSubida } from '../../../components/Iconos'
 import { ThemePicker } from './ThemePicker'
 import { MODOS_PISTAS, normalizarModo } from '../../../utils/modoPistas'
@@ -198,6 +201,8 @@ export function InterfaceCard({ form }: { form: ConfigForm }) {
   useEffect(() => onThemeChange(setTheme), [])
   const [backdrop, setBackdrop] = useState<Backdrop>(currentBackdrop)
   useEffect(() => onBackdropChange(setBackdrop), [])
+  const [scene, setScene] = useState<BackdropScene>(currentScene)
+  useEffect(() => onSceneChange(setScene), [])
   return (
     <div className="placeholder-card">
       <CabeceraTarjeta
@@ -238,23 +243,40 @@ export function InterfaceCard({ form }: { form: ConfigForm }) {
           label={id => THEME_LABELS[id]()}
           info={<InfoIcon text={t('Los colores de la interfaz. HUD azul es el de siempre. Grafito es un gris oscuro neutro, sin el tinte azul ni los brillos. Alto contraste pone texto blanco sobre negro, bordes marcados y un contorno amarillo más grueso en el elemento con el foco del teclado. Los demás cambian el fondo y el color de acento. Se aplica al momento y se guarda solo en este navegador, como el tamaño.')} />}
         />
-        <Campo etiqueta={t('Fondo')} ayuda={t('Formas geométricas detrás del contenido.')} info={<InfoIcon text={t('Llena el espacio vacío alrededor del contenido con un dibujo suave de formas geométricas en el color del tema. Animado, las formas se mueven y giran despacio; se detiene mientras la pestaña está oculta y se queda quieto si el sistema pide reducir el movimiento. Quieto deja el mismo dibujo sin movimiento, y Liso vuelve al fondo plano. En Alto contraste no se dibuja. Se guarda solo en este navegador, como el tema.')} />}>
+        <Campo etiqueta={t('Fondo')} ayuda={t('El dibujo detrás del contenido.')} info={<InfoIcon text={t('Llena el espacio vacío alrededor del contenido con un dibujo suave en el color del tema. Según el tema usa el propio de cada uno: constelaciones en Espacio y formas geométricas en los demás. Geométrico son anillos, hexágonos y una trama; Constelaciones, un cielo de estrellas con figuras que se iluminan por turnos y alguna estrella fugaz; Hiperespacio, estrellas que salen disparadas desde un punto, como un salto a la velocidad de la luz. Liso vuelve al fondo plano. En Alto contraste no se dibuja. Se guarda solo en este navegador, como el tema.')} />}>
           {c => (
-            <select {...c} className="form-input form-select" value={backdrop}
-                    onChange={e => setBackdrop(saveBackdrop(e.target.value))}>
-              {BACKDROPS.map(id => <option key={id} value={id}>{BACKDROP_LABELS[id]()}</option>)}
+            <select {...c} className="form-input form-select" value={backdrop === 'off' ? 'off' : scene}
+                    onChange={e => {
+                      if (e.target.value === 'off') { setBackdrop(saveBackdrop('off')); return }
+                      setScene(saveScene(e.target.value))
+                      if (backdrop === 'off') setBackdrop(saveBackdrop('animated'))
+                    }}>
+              {BACKDROP_SCENES.map(id => <option key={id} value={id}>{SCENE_LABELS[id]()}</option>)}
+              <option value="off">{t('Liso')}</option>
             </select>
           )}
         </Campo>
+        {backdrop !== 'off' && (
+          <Campo etiqueta={t('Movimiento del fondo')} ayuda={t('Si el dibujo se mueve o se queda quieto.')} info={<InfoIcon text={t('Animado, el fondo se mueve despacio; se detiene mientras la pestaña está oculta y se queda quieto si el sistema pide reducir el movimiento. Quieto deja el mismo dibujo sin movimiento, para equipos justos de potencia o si te distrae.')} />}>
+            {c => (
+              <select {...c} className="form-input form-select" value={backdrop}
+                      onChange={e => setBackdrop(saveBackdrop(e.target.value))}>
+                <option value="animated">{t('Animado (por defecto)')}</option>
+                <option value="static">{t('Quieto')}</option>
+              </select>
+            )}
+          </Campo>
+        )}
       </section>
     </div>
   )
 }
 
-const BACKDROP_LABELS: Record<Backdrop, () => string> = {
-  animated: () => t('Animado (por defecto)'),
-  static: () => t('Quieto'),
-  off: () => t('Liso'),
+const SCENE_LABELS: Record<BackdropScene, () => string> = {
+  auto: () => t('Según el tema (por defecto)'),
+  geometric: () => t('Geométrico'),
+  constellations: () => t('Constelaciones'),
+  hyperspace: () => t('Hiperespacio'),
 }
 
 // Functions, not strings (exported for the overview's summary): t() has to run after the language is loaded, at render time.
@@ -268,4 +290,5 @@ export const THEME_LABELS: Record<Theme, () => string> = {
   neon: () => t('Neón'),
   amber: () => t('Ámbar'),
   slate: () => t('Pizarra'),
+  space: () => t('Espacio'),
 }

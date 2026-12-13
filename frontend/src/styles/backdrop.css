@@ -1,4 +1,5 @@
-/* eMuwarr — the geometric background behind the app (components/GeometricBackdrop.tsx).
+/* eMuwarr — the decorative background behind the app (components/Backdrop.tsx): geometric, constellations or
+ * hyperspace (utils/backdrop.ts).
  *
  * Only colour tokens, so each theme paints it with its own accent (--hud-cyan, --hud-azure). Everything that moves
  * is animated with transform or opacity only: the compositor runs it without repainting anything. The pattern and
@@ -186,6 +187,158 @@
   display: block;
 }
 
+/* ======== Constellations: a starry sky, figures that light up in turn, a shooting star now and then ======== */
+.backdrop[data-scene="constellations"] .backdrop__glow--a {
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--hud-azure) 16%, transparent), transparent);
+}
+.backdrop[data-scene="constellations"] .backdrop__glow--b {
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--hud-cyan) 11%, transparent), transparent);
+}
+
+/* The sky is painted once and only drifts. */
+.backdrop__sky {
+  position: absolute;
+  inset: -3%;
+  width: 106%;
+  height: 106%;
+  will-change: transform;
+  animation: backdrop-sky-drift 160s ease-in-out infinite alternate;
+}
+.backdrop__sky-white { fill: var(--hud-ice); }
+.backdrop__sky-tinted { fill: var(--hud-cyan); }
+
+.backdrop__twinkle {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--hud-ice);
+  box-shadow: 0 0 6px 1px color-mix(in srgb, var(--hud-cyan) 70%, transparent);
+  opacity: .35;
+  will-change: opacity;
+  animation: backdrop-twinkle var(--t) ease-in-out var(--d) infinite;
+}
+
+.backdrop__figure {
+  position: absolute;
+  display: block;
+  opacity: .4;
+  color: var(--hud-cyan);
+  will-change: opacity;
+  animation: backdrop-figure 45s ease-in-out infinite;
+}
+.backdrop__figure svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.backdrop__figure line {
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-opacity: .55;
+  vector-effect: non-scaling-stroke;
+}
+.backdrop__figure circle {
+  fill: var(--hud-ice);
+}
+.backdrop__figure--1 { width: 180px; height: 110px; right: 7%;  top: 13%; }
+.backdrop__figure--2 { width: 220px; height: 130px; right: 26%; bottom: 9%;  animation-delay: -9s; }
+.backdrop__figure--3 { width: 120px; height: 170px; right: 6%;  bottom: 22%; animation-delay: -18s; }
+.backdrop__figure--4 { width: 150px; height: 150px; right: 33%; top: 30%;   animation-delay: -27s; }
+.backdrop__figure--5 { width: 90px;  height: 120px; left: 46%;  top: 62%;   animation-delay: -36s; }
+
+/* A shooting star: a short bright trail that crosses part of the sky and is gone, most of the cycle unseen. */
+.backdrop__meteor {
+  position: absolute;
+  width: 0;
+  height: 0;
+  transform: rotate(-32deg);
+}
+.backdrop__meteor--1 { right: 4%;  top: 8%; }
+.backdrop__meteor--2 { right: 30%; top: 22%; transform: rotate(-24deg); }
+.backdrop__meteor > span {
+  position: absolute;
+  right: 0;
+  top: 0;
+  display: block;
+  width: 160px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, transparent, var(--hud-ice));
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: backdrop-meteor 13s linear infinite;
+}
+.backdrop__meteor--2 > span {
+  animation-duration: 19s;
+  animation-delay: -8s;
+}
+
+/* ======== Hyperspace: stars streaking out of a vanishing point right of the content ======== */
+.backdrop__glow--warp {
+  width: min(900px, 90vw);
+  aspect-ratio: 1;
+  left: 62%;
+  top: 54%;
+  translate: -50% -50%;
+  background: radial-gradient(closest-side,
+    color-mix(in srgb, var(--hud-ice) 12%, transparent),
+    color-mix(in srgb, var(--hud-azure) 10%, transparent) 35%, transparent);
+}
+.backdrop__warp {
+  position: absolute;
+  left: 62%;
+  top: 54%;
+  width: 0;
+  height: 0;
+  opacity: .62;
+}
+.backdrop__ray {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  transform: rotate(var(--a));
+}
+.backdrop__streak {
+  position: absolute;
+  left: 0;
+  top: -.75px;
+  display: block;
+  width: 22vmax;
+  height: 1.5px;
+  border-radius: 1px;
+  transform-origin: 0 50%;
+  background: linear-gradient(90deg, transparent, var(--hud-ice));
+  /* Where it sits when nothing moves (still choice, reduced motion): a frozen burst. */
+  transform: translateX(calc(var(--p) * 55vmax)) scaleX(calc(.15 + var(--p) * .7));
+  opacity: .5;
+  will-change: transform, opacity;
+  animation: backdrop-streak var(--t) cubic-bezier(.55, 0, 1, 1) var(--d) infinite;
+}
+.backdrop__streak--tinted {
+  background: linear-gradient(90deg, transparent, var(--hud-cyan));
+}
+.backdrop__tunnel {
+  position: absolute;
+  left: -120px;
+  top: -120px;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--hud-cyan) 55%, transparent);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: backdrop-tunnel 7.5s cubic-bezier(.6, 0, 1, 1) infinite;
+}
+.backdrop__tunnel--2 { animation-delay: -2.5s; }
+.backdrop__tunnel--3 { animation-delay: -5s; }
+.backdrop[data-mode="static"] .backdrop__tunnel { opacity: .15; }
+
 /* The black-and-white theme is about legibility: no decoration at all. */
 :root[data-theme="high-contrast"] .backdrop {
   display: none;
@@ -220,6 +373,33 @@
   10%  { opacity: 1; }
   90%  { opacity: 1; }
   100% { transform: translateY(50%); opacity: 0; }
+}
+
+@keyframes backdrop-sky-drift {
+  from { transform: translate(0, 0); }
+  to   { transform: translate(-2%, 1.5%); }
+}
+@keyframes backdrop-figure {
+  0%, 100% { opacity: .1; }
+  7%       { opacity: .95; }
+  18%      { opacity: .95; }
+  26%      { opacity: .1; }
+}
+@keyframes backdrop-meteor {
+  0%   { transform: translateX(0); opacity: 0; }
+  1%   { opacity: 1; }
+  6%   { transform: translateX(-38vw); opacity: 0; }
+  100% { transform: translateX(-38vw); opacity: 0; }
+}
+@keyframes backdrop-streak {
+  0%   { transform: translateX(1vmax) scaleX(.02); opacity: 0; }
+  25%  { opacity: .95; }
+  100% { transform: translateX(70vmax) scaleX(1); opacity: .95; }
+}
+@keyframes backdrop-tunnel {
+  0%   { transform: scale(.05); opacity: 0; }
+  30%  { opacity: .45; }
+  100% { transform: scale(7); opacity: 0; }
 }
 
 .backdrop[data-paused] *,

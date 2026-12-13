@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 /**
- * The geometric background: it follows the choice saved in this browser (also from another tab), stays out of the
+ * The background: it follows the choice saved in this browser (also from another tab), stays out of the
  * accessibility tree, and pauses its animation while the tab is hidden.
  */
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { GeometricBackdrop } from '../GeometricBackdrop'
-import { saveBackdrop, normalizeBackdrop, currentBackdrop, DEFAULT_BACKDROP, BACKDROPS } from '../../utils/backdrop'
+import { Backdrop } from '../Backdrop'
+import {
+  saveBackdrop, normalizeBackdrop, currentBackdrop, DEFAULT_BACKDROP, BACKDROPS, saveScene, normalizeScene, sceneFor,
+} from '../../utils/backdrop'
+import { applyTheme } from '../../utils/theme'
 import { desmontar, montar } from './dom'
 
 const layer = () => document.querySelector<HTMLElement>('.backdrop')
@@ -19,6 +22,8 @@ function setHidden(hidden: boolean) {
 beforeEach(() => {
   window.localStorage.clear()
   saveBackdrop(DEFAULT_BACKDROP)
+  saveScene('auto')
+  applyTheme('hud')
 })
 afterEach(async () => {
   setHidden(false)
@@ -32,16 +37,37 @@ describe('normalizeBackdrop', () => {
   })
 })
 
-describe('GeometricBackdrop', () => {
+describe('scenes', () => {
+  it('auto draws the theme\'s own: constellations in Espacio, geometric elsewhere', () => {
+    expect(sceneFor('auto', 'space')).toBe('constellations')
+    expect(sceneFor('auto', 'hud')).toBe('geometric')
+    expect(sceneFor('hyperspace', 'space')).toBe('hyperspace')
+    expect(normalizeScene('warp')).toBe('auto')
+  })
+
+  it('follows the theme and the chosen scene at once', async () => {
+    await montar(<Backdrop />)
+    expect(layer()?.dataset.scene).toBe('geometric')
+    await act(async () => { applyTheme('space') })
+    expect(layer()?.dataset.scene).toBe('constellations')
+    expect(layer()?.querySelectorAll('.backdrop__figure').length).toBe(5)
+    await act(async () => { saveScene('hyperspace') })
+    expect(layer()?.dataset.scene).toBe('hyperspace')
+    expect(layer()?.querySelectorAll('.backdrop__streak').length).toBeGreaterThan(40)
+    expect(window.localStorage.getItem('uploadrr.backdrop-scene')).toBe('hyperspace')
+  })
+})
+
+describe('Backdrop', () => {
   it('is drawn by default, hidden from screen readers and animated', async () => {
-    await montar(<GeometricBackdrop />)
+    await montar(<Backdrop />)
     expect(layer()?.getAttribute('aria-hidden')).toBe('true')
     expect(layer()?.dataset.mode).toBe('animated')
     expect(layer()?.querySelectorAll('.backdrop__shape').length).toBeGreaterThan(3)
   })
 
   it('follows the setting at once: still, then plain removes it', async () => {
-    await montar(<GeometricBackdrop />)
+    await montar(<Backdrop />)
     await act(async () => { saveBackdrop('static') })
     expect(layer()?.dataset.mode).toBe('static')
     await act(async () => { saveBackdrop('off') })
@@ -50,7 +76,7 @@ describe('GeometricBackdrop', () => {
   })
 
   it('follows a choice saved in another tab', async () => {
-    await montar(<GeometricBackdrop />)
+    await montar(<Backdrop />)
     window.localStorage.setItem('uploadrr.backdrop', 'off')
     await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key: 'uploadrr.backdrop' })) })
     expect(layer()).toBeNull()
@@ -59,7 +85,7 @@ describe('GeometricBackdrop', () => {
 
   it('picks up a choice another tab saved while nothing was listening', async () => {
     window.localStorage.setItem('uploadrr.backdrop', 'static')
-    await montar(<GeometricBackdrop />)
+    await montar(<Backdrop />)
     expect(layer()?.dataset.mode).toBe('static')
   })
 
@@ -67,7 +93,7 @@ describe('GeometricBackdrop', () => {
     const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota') })
     try {
       saveBackdrop('off')
-      await montar(<GeometricBackdrop />)
+      await montar(<Backdrop />)
       expect(layer()).toBeNull()
     } finally {
       write.mockRestore()
@@ -75,7 +101,7 @@ describe('GeometricBackdrop', () => {
   })
 
   it('pauses while the tab is hidden', async () => {
-    await montar(<GeometricBackdrop />)
+    await montar(<Backdrop />)
     expect(layer()?.hasAttribute('data-paused')).toBe(false)
     await act(async () => { setHidden(true) })
     expect(layer()?.hasAttribute('data-paused')).toBe(true)

@@ -11,7 +11,7 @@
  */
 
 export const THEMES = [
-  'hud', 'graphite', 'high-contrast', 'oled', 'terminal', 'cinema', 'neon', 'amber', 'slate',
+  'hud', 'graphite', 'high-contrast', 'oled', 'terminal', 'cinema', 'neon', 'amber', 'slate', 'space',
 ] as const
 export type Theme = (typeof THEMES)[number]
 export const DEFAULT_THEME: Theme = 'hud'

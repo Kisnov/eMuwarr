@@ -1,4 +1,4 @@
-// The geometric background's stylesheet keeps its promises: every moving piece has an animation, the animations only
+// The background's stylesheet keeps its promises: every moving piece has an animation, the animations only
 // touch transform and opacity (compositor work, no repaint), and the pause, «static» and reduced-motion rules exist.
 // Runs in Node: it reads the stylesheet and the component from disk.
 import { describe, it, expect } from 'vitest'
@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs'
 
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
 const css = read('../../styles/backdrop.css')
-const component = read('../../components/GeometricBackdrop.tsx')
+const component = read('../../components/Backdrop.tsx')
 
 function rule(selector: string): string {
   const start = css.indexOf(`${selector} {`)
@@ -21,7 +21,12 @@ describe('backdrop.css', () => {
     const shapes = [...component.matchAll(/backdrop__shape--([\w-]+)/g)].map(m => m[1])
     expect(shapes.length).toBeGreaterThan(3)
     for (const shape of shapes) expect(rule(`.backdrop__shape--${shape}`), shape).toMatch(/animation:\s*backdrop-[\w-]+/)
-    for (const piece of ['.backdrop__glow', '.backdrop__node', '.backdrop__scan']) {
+    const pieces = [
+      '.backdrop__glow', '.backdrop__node', '.backdrop__scan', '.backdrop__sky', '.backdrop__twinkle', '.backdrop__figure',
+      '.backdrop__meteor > span', '.backdrop__streak', '.backdrop__tunnel',
+    ]
+    for (const piece of pieces) {
+      expect(component, piece).toContain(piece.split(' ')[0].slice(1))
       expect(rule(piece), piece).toMatch(/animation:\s*backdrop-[\w-]+/)
     }
   })
