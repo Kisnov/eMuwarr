@@ -249,7 +249,7 @@ export function InterfaceCard({ form }: { form: ConfigForm }) {
                     onChange={e => {
                       if (e.target.value === 'off') { setBackdrop(saveBackdrop('off')); return }
                       setScene(saveScene(e.target.value))
-                      if (backdrop === 'off') setBackdrop(saveBackdrop('animated'))
+                      if (currentBackdrop() === 'off') setBackdrop(saveBackdrop('animated'))
                     }}>
               {BACKDROP_SCENES.map(id => <option key={id} value={id}>{SCENE_LABELS[id]()}</option>)}
               <option value="off">{t('Liso')}</option>

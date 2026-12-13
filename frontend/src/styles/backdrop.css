@@ -413,4 +413,8 @@
   .backdrop * {
     animation: none !important;
   }
+  /* Still like the «static» choice: the rings stay faintly drawn instead of at their animation's start (invisible). */
+  .backdrop .backdrop__tunnel {
+    opacity: .15;
+  }
 }
