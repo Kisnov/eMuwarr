@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * Tus cuentas del Panel llevan solo «Mis subidas»: Mensajes y Notificaciones ya están en la barra superior (y en el cajón
- * del móvil). Cada tracker sale con su logo; las dos disposiciones (tarjetas y tabla) enseñan lo mismo.
+ * The Panel's accounts carry only «Mis subidas»: Messages and Notifications are already in the top bar (and the phone
+ * drawer). Each tracker shows its logo; both layouts (cards and table) show the same.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
@@ -63,6 +63,9 @@ describe('Cuentas', () => {
     expect(cuentas().map(f => f.getAttribute('aria-label'))).toEqual(['Tu cuenta en eMuwarez', 'Tu cuenta en N.O.B.S'])
     expect(cuentas().map(f => f.querySelector('img')!.getAttribute('alt'))).toEqual(['eMuwarez', 'N.O.B.S'])
     expect(cuentas()[1].querySelector('.cuenta-emu-enlace')!.getAttribute('href')).toBe('https://nobs.rawsmoke.net/users/Gabi/uploads')
+    // Each «Mis subidas» link is named after its tracker, so a list of links tells them apart.
+    expect(cuentas().map(f => f.querySelector('.cuenta-emu-enlace')!.getAttribute('aria-label')))
+      .toEqual(['Mis subidas en eMuwarez (se abre en otra pestaña)', 'Mis subidas en N.O.B.S (se abre en otra pestaña)'])
     expect(cuentas()[0].textContent).toContain('1,23 TiB')
     expect(cuentas()[0].querySelector('.es-aviso')!.textContent).toContain('2')
     expect(cuentas()[1].querySelector('.es-aviso')).toBeNull()
@@ -77,6 +80,8 @@ describe('Cuentas', () => {
   it('con un solo tracker, una fila de tabla', async () => {
     await montar(<Cuentas cuentas={[PERFIL]} />)
     expect(document.querySelectorAll('.cuentas-tabla tbody tr')).toHaveLength(1)
+    // Each figure carries its label for the stacked phone layout.
+    expect(document.querySelector('td[data-etiqueta="Ratio"]')!.textContent).toBe('3,05')
     expect(document.querySelector('.cuentas-tarjetas')).toBeNull()
   })
 

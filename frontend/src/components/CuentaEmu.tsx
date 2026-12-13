@@ -25,7 +25,7 @@ export function CuentaEmu() {
   return <Cuentas cuentas={cuentas} />
 }
 
-// Las cuentas que se piden, sean cuantas sean: con una, su fila de tabla; con varias, una tarjeta por tracker.
+// The accounts it is given, however many: with one, its table row; with several, one card per tracker.
 export function Cuentas({ cuentas }: { cuentas: EmuPerfil[] }) {
   if (!cuentas.length) return null
   if (cuentas.length > 1) return <CuentasEnTarjetas cuentas={cuentas} />
@@ -35,7 +35,7 @@ export function Cuentas({ cuentas }: { cuentas: EmuPerfil[] }) {
 // Each account's refresh, by tracker, outside the component: the read in flight and when it may be pressed again.
 const refreshes = new Map<string, { pending: Promise<unknown> | null; until: number }>()
 
-// Lo que comparten las dos disposiciones: enlaces, avisos, cifras y el botón de volver a leer.
+// What both layouts share: links, warnings, figures and the button that reads the account again.
 function useCuenta(perfil: EmuPerfil, alturaLogo: 20 | 24) {
   const { actualizar, ocultarNombre } = usePerfilEmu()
   const espera = useCooldown()
@@ -99,7 +99,9 @@ function useCuenta(perfil: EmuPerfil, alturaLogo: 20 | 24) {
     <div className="cuenta-emu-acciones">
       {enlaces && (
         <Tooltip content={t('Mis subidas en {name}', { name: nombre })}>
-          <a className="cuenta-emu-enlace hover-link" href={enlaces.subidas} target="_blank" rel="noreferrer">
+          {/* Its accessible name says the tracker, so a list of several accounts' links tells them apart. */}
+          <a className="cuenta-emu-enlace hover-link" href={enlaces.subidas} target="_blank" rel="noreferrer"
+            aria-label={`${t('Mis subidas en {name}', { name: nombre })} ${t('(se abre en otra pestaña)')}`}>
             <IconoSubida /> <span className="cuenta-emu-enlace-texto">{t('Mis subidas')}</span>{OTRA_PESTANA}
           </a>
         </Tooltip>
@@ -122,7 +124,7 @@ function useCuenta(perfil: EmuPerfil, alturaLogo: 20 | 24) {
   return { nombre, usuario, rol, cifras, error, acciones }
 }
 
-// Una tarjeta por tracker, una al lado de otra, y saltan de línea cuando no caben.
+// One card per tracker, side by side, wrapping to the next line when they don't fit.
 function CuentasEnTarjetas({ cuentas }: { cuentas: EmuPerfil[] }) {
   return (
     <div className="cuentas cuentas-tarjetas">
@@ -181,7 +183,9 @@ function Fila({ perfil }: { perfil: EmuPerfil }) {
         {c.cifras && c.error}
       </th>
       {c.cifras
-        ? c.cifras.map((x, i) => <td key={ETIQUETAS[i]} className={`cuenta-emu-cifra ${x.clase}`}>{x.valor || '—'}</td>)
+        ? c.cifras.map((x, i) => (
+          <td key={ETIQUETAS[i]} className={`cuenta-emu-cifra ${x.clase}`} data-etiqueta={ETIQUETAS[i]}>{x.valor || '—'}</td>
+        ))
         : <td colSpan={ETIQUETAS.length} className="cuentas-tabla-sin-cifras">{c.error}</td>}
       <td className="cuentas-tabla-acciones">{c.acciones}</td>
     </tr>
