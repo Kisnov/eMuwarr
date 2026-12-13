@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DashboardRecommendationItem } from '../../api/dashboard'
 import { claveDelPanel } from '../../utils/lote'
-import { lineaDeEspecificaciones, partesDelTitulo, textoDeAporte, type RecomendacionesRepartidas } from '../../utils/hoy'
+import { lineaDeEspecificaciones, textoDeAporte, titleParts, type RecomendacionesRepartidas } from '../../utils/hoy'
 import { recompensaDeRecomendacion } from '../../utils/recomendaciones'
 import { LanguageValueIcon, PlainValue, ReleaseGroupValueIcon, SubtitleValueIcon } from '../DetailCard'
 import { EmptyState } from '../EmptyState'
@@ -17,13 +17,13 @@ import { t } from '../../i18n'
 const esSerie = (item: DashboardRecommendationItem) => ['series', 'season', 'episode'].includes(item.item_type)
 
 function RowTitle({ title }: { title: string }) {
-  const { nombre, anio, cola, resto } = partesDelTitulo(title)
-  if (!anio) return <span className="panel-titulo-nombre">{nombre}</span>
+  const { name, year, tail, rest } = titleParts(title)
+  if (!year && !tail) return <span className="panel-titulo-nombre">{name}</span>
   return (
     <>
-      <span className="panel-titulo-nombre">{nombre}</span>{' '}
-      <span className="panel-titulo-cola"><span className="detcard-anio">{anio}</span>{cola}</span>
-      {resto && <>{' '}<span className="panel-titulo-resto">{resto}</span></>}
+      <span className="panel-titulo-nombre">{name}</span>{year && ' '}
+      <span className="panel-titulo-cola">{year && <span className="detcard-anio">{year}</span>}{tail}</span>
+      {rest && <>{' '}<span className="panel-titulo-resto">{rest}</span></>}
     </>
   )
 }
@@ -151,24 +151,37 @@ export function CarrilListo({ recomendaciones, error, onReintentar, onSubir, onV
   // «Ver todas»: the lane shows every row at its own height and the page scrolls, instead of the rows that fit. While
   // selecting it shows them all as well, so any of them can be ticked.
   const [todas, setTodas] = useState(false)
-  const seleccionando = !!seleccion?.activa
+  const selecting = !!seleccion?.activa
   // Nothing to show and nothing failed: «Ninguna petición lista», with its way to Peticiones in the footer.
   const vacio = peticiones.length === 0 && !error
   // Starting a selection drops «Ver todas»: the lane shows every row while selecting anyway, and once the selection
   // ends it goes back to the rows that fit (a «Ver menos» left on view while selecting would do nothing visible and,
   // gone on the next render, take the focus with it). Adjusted while rendering, not in an effect.
-  const [antes, setAntes] = useState(seleccionando)
-  if (antes !== seleccionando) {
-    setAntes(seleccionando)
-    if (seleccionando) setTodas(false)
+  const [antes, setAntes] = useState(selecting)
+  if (antes !== selecting) {
+    setAntes(selecting)
+    if (selecting) setTodas(false)
   }
   const masRef = useRef<HTMLDetailsElement>(null)
   const listaRef = useRef<HTMLUListElement>(null)
-  const botonRef = useRef<HTMLButtonElement>(null)
+  const botonRef = useRef<HTMLButtonElement | null>(null)
+  // Folded back once the window is wide enough for every row, «Ver menos» goes once the lane is measured again: the
+  // focus it had moves to the last row on view instead of dropping to the page.
+  const refBoton = useCallback((el: HTMLButtonElement | null) => {
+    const leaving = !el && botonRef.current && document.activeElement === botonRef.current
+    botonRef.current = el
+    if (!leaving) return
+    requestAnimationFrame(() => {
+      if (document.activeElement && document.activeElement !== document.body) return
+      const shown = [...(listaRef.current?.children ?? [])].filter(li => !li.hasAttribute('data-clipped'))
+      shown[shown.length - 1]?.querySelector<HTMLElement>('.panel-item-titulo')?.focus()
+    })
+  }, [])
   // After «Ver todas» the focus goes to the first row that was left out (the button is now far below, off screen);
   // after «Ver menos» it stays on the button, brought into view.
   const tras = useRef<{ que: 'desplegar'; vistas: number } | { que: 'plegar' } | null>(null)
-  const toggleAll = () => {
+  // `openIdeas`: «Ver otras ideas» (only the ideas were left out) opens them too, or the lane would grow and show nothing new.
+  const toggleAll = (openIdeas = false) => {
     if (todas) {
       // Folding back with «Otras ideas» open would leave its summary out of view: it folds too.
       if (masRef.current) masRef.current.open = false
@@ -176,6 +189,7 @@ export function CarrilListo({ recomendaciones, error, onReintentar, onSubir, onV
     } else {
       const vistas = listaRef.current ? [...listaRef.current.children].filter(li => !li.hasAttribute('data-clipped')).length : 0
       tras.current = { que: 'desplegar', vistas }
+      if (openIdeas && masRef.current) masRef.current.open = true
     }
     setTodas(v => !v)
   }
@@ -194,7 +208,7 @@ export function CarrilListo({ recomendaciones, error, onReintentar, onSubir, onV
   const pie = (clipped: string[]) => {
     const filasFuera = clipped.filter(c => c === 'fila').length
     const ideasFuera = clipped.includes('mas')
-    const ver = !seleccionando && (todas || filasFuera > 0 || ideasFuera)
+    const ver = !selecting && (todas || filasFuera > 0 || ideasFuera)
     return (
       <>
         {/* The empty lane's one action, where and as «En curso» puts its own: a quiet link in the footer. */}
@@ -205,7 +219,7 @@ export function CarrilListo({ recomendaciones, error, onReintentar, onSubir, onV
         )}
         {ver && (
           <div className="panel-pie panel-pie-carril" data-foot>
-            <button type="button" className="btn btn-ghost btn-sm panel-ver-todas" aria-expanded={todas} onClick={toggleAll} ref={botonRef}>
+            <button type="button" className="btn btn-ghost btn-sm panel-ver-todas" aria-expanded={todas} onClick={() => toggleAll(filasFuera === 0 && ideasFuera)} ref={refBoton}>
               {todas ? t('Ver menos')
                 : filasFuera > 0 ? t('Ver todas ({n})', { n: peticiones.length })
                   : t('Ver otras ideas')}
@@ -226,7 +240,7 @@ export function CarrilListo({ recomendaciones, error, onReintentar, onSubir, onV
 
   return (
     <Carril
-      titulo={t('Listo para subir')} nota={nota} tour="dashboard-ready" expanded={todas || seleccionando} alto={alto} minRows={3}
+      titulo={t('Listo para subir')} nota={nota} tour="dashboard-ready" expanded={todas || selecting} alto={alto} minRows={3}
       accion={seleccion && (seleccionables > 0 || seleccion.activa) && (
         <Tooltip content={t('Marca varias para subirlas de una vez')}>
           <button
@@ -266,7 +280,7 @@ export function CarrilListo({ recomendaciones, error, onReintentar, onSubir, onV
           {peticiones.map((item, i) => (
             <Fila key={item.rec_request_id ?? item.id} item={item} onVerFicha={onVerFicha} seleccion={seleccion}
               verPeticion={item.rec_request_id != null ? () => onVerPeticion(item) : undefined}
-              accion={<button type="button" className={`btn ${i === 0 && !seleccionando ? 'btn-primary' : 'btn-secondary'} btn-sm`} onClick={() => onSubir(item)}>{t('Subir')}</button>} />
+              accion={<button type="button" className={`btn ${i === 0 && !selecting ? 'btn-primary' : 'btn-secondary'} btn-sm`} onClick={() => onSubir(item)}>{t('Subir')}</button>} />
           ))}
         </ul>
       )}
@@ -278,7 +292,7 @@ export function CarrilListo({ recomendaciones, error, onReintentar, onSubir, onV
       {otros > 0 && (
         // Opening it shows everything: its rows don't fit in what's left of the lane. While selecting everything is on view
         // already, and «Ver todas» set then would keep the lane open once the selection ends.
-        <details className="panel-mas" data-row="mas" ref={masRef} onToggle={e => { if (!seleccionando && (e.currentTarget as HTMLDetailsElement).open) setTodas(true) }}>
+        <details className="panel-mas" data-row="mas" ref={masRef} onToggle={e => { if (!selecting && (e.currentTarget as HTMLDetailsElement).open) setTodas(true) }}>
           <summary>{t('Otras ideas (sin petición)')}</summary>
           {unicos.length > 0 && (
             <>

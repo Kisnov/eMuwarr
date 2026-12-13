@@ -1,7 +1,4 @@
-/* The app's sticky action bar: it sticks to the bottom of the scroller over the content while there is something to
-   act on. Configuración's save bar (BarraGuardado, `.aj-guardado` in ajustes.css) and the Panel's «Subir
-   seleccionadas» bar (`.lote-barra-carril` in panel.css) both use it, so they stay one pattern; each adds only its own
-   layout and margins. Imported after lote.css in main.tsx, so it wins over `.lote-barra`'s own surface. */
+/* Shared sticky action bar: Configuración's save bar (`.aj-guardado`) and the Panel's batch bar (`.lote-barra-carril`). */
 .sticky-action-bar {
   position: sticky;
   bottom: 0;

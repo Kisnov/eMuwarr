@@ -13,7 +13,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import type { DashboardRecommendationItem } from '../../api/dashboard'
 import { laneFloor } from '../../hooks/useLaneRoom'
 import { Carril } from '../hoy/Carril'
+import { CarrilEnCurso } from '../hoy/CarrilEnCurso'
 import { CarrilListo, type SeleccionCarril } from '../hoy/CarrilListo'
+import type { UploadJob } from '../../types/api'
 import { boton, desmontar, montar, pulsar } from './dom'
 
 const CROMO = 100
@@ -184,6 +186,38 @@ describe('«Listo para subir»: Ver todas / Ver menos', () => {
     expect(menos.textContent).toBe('Ver todas (5)')
     // Measured again with its footer on view (30 px): three of five.
     expect(filas().map(f => f.hasAttribute('data-clipped'))).toEqual([false, false, false, true, true])
+  })
+
+  it('«Ver otras ideas», when only the ideas were left out, opens them', async () => {
+    await montar(
+      <CarrilListo recomendaciones={{ peticiones: [rec(1)], unicos: [rec(10), rec(11)], faltantes: [], mejoras: [] }} alto={PARA_200 - 60}
+        onSubir={nada} onVerPeticion={nada} onVerFicha={nada} onSubirUnico={nada} onPedir={nada} />,
+    )
+    const ver = boton('Ver otras ideas')!
+    await pulsar(ver)
+    expect(document.querySelector<HTMLDetailsElement>('details.panel-mas')!.open).toBe(true)
+  })
+
+  it('«Ver menos» gone once every row fits: its focus goes to the last row on view, not to the page', async () => {
+    let poner: (alto: number) => void = () => {}
+    function Ancho() {
+      const [alto, setAlto] = useState(PARA_200)
+      poner = setAlto
+      return (
+        <CarrilListo recomendaciones={{ peticiones: [1, 2, 3, 4, 5].map(rec), unicos: [], faltantes: [], mejoras: [] }} alto={alto}
+          onSubir={nada} onVerPeticion={nada} onVerFicha={nada} onSubirUnico={nada} onPedir={nada} />
+      )
+    }
+    await montar(<Ancho />)
+    await pulsar(boton('Ver todas (5)'))
+    // The window grows until all five fit; then «Ver menos».
+    await act(async () => { poner(1000) })
+    const menos = boton('Ver menos')!
+    menos.focus()
+    await pulsar(menos)
+    await act(async () => { await new Promise(r => requestAnimationFrame(() => r(null))) })
+    expect(boton('Ver menos')).toBeUndefined()
+    expect(document.activeElement).toBe(filas()[4].querySelector('a.panel-item-titulo'))
   })
 
   it('mientras se selecciona enseña todas, para poder marcar cualquiera, sin «Ver todas» y con la barra del lote', async () => {
@@ -378,12 +412,17 @@ describe('Carril: a lane whose room changes', () => {
   afterEach(desmontar)
   // The room (and whether the lane is expanded) set from outside, as the page does when the window or the lane changes.
   let poner: (s: { alto: number | null; expanded?: boolean }) => void = () => {}
-  function Viva({ visto }: { visto: (c: string[]) => void }) {
+  // `rows`: what each row is: a box holding a button, a link that is the row itself, or a note with nothing to focus.
+  function Viva({ visto, rows = ['box', 'box', 'box', 'box', 'box'] }: { visto: (c: string[]) => void; rows?: ('box' | 'link' | 'note')[] }) {
     const [s, setS] = useState<{ alto: number | null; expanded?: boolean }>({ alto: 1000 })
     poner = setS
     return (
       <Carril titulo="Lista" alto={s.alto} expanded={s.expanded} pie={c => { visto(c); return <p className="pie" data-foot>{c.length}</p> }}>
-        {[0, 1, 2, 3, 4].map(i => <div key={i} data-row="fila" data-top={i * 60} data-h={60}><button type="button">{`fila ${i}`}</button></div>)}
+        {rows.map((kind, i) => kind === 'link'
+          ? <a key={i} href={`#${i}`} data-row="fila" data-top={i * 60} data-h={60}>{`fila ${i}`}</a>
+          : kind === 'note'
+            ? <p key={i} data-row="nota" data-top={i * 60} data-h={60}>{`nota ${i}`}</p>
+            : <div key={i} data-row="fila" data-top={i * 60} data-h={60}><button type="button">{`fila ${i}`}</button></div>)}
       </Carril>
     )
   }
@@ -395,6 +434,20 @@ describe('Carril: a lane whose room changes', () => {
     await cambiar({ alto: PARA_200 })
     expect(ocultas()).toEqual([false, false, false, true, true])
     expect(document.activeElement).toBe(boton('fila 2'))
+  })
+
+  it('a row that is a link itself takes the focus too', async () => {
+    await montar(<Viva visto={() => {}} rows={['link', 'link', 'link', 'link', 'link']} />)
+    document.querySelector<HTMLElement>('a[href="#4"]')!.focus()
+    await cambiar({ alto: PARA_200 })
+    expect(document.activeElement).toBe(document.querySelector('a[href="#2"]'))
+  })
+
+  it('the last row on view holds nothing to focus: the focus goes up to the nearest one that does', async () => {
+    await montar(<Viva visto={() => {}} rows={['box', 'box', 'note', 'box', 'box']} />)
+    boton('fila 4')!.focus()
+    await cambiar({ alto: PARA_200 })
+    expect(document.activeElement).toBe(boton('fila 1'))
   })
 
   it('no room to measure against any more: nothing is cut, and the footer counts nothing left out', async () => {
@@ -414,5 +467,27 @@ describe('Carril: a lane whose room changes', () => {
     await cambiar({ alto: PARA_200, expanded: true })
     expect(ocultas()).toEqual([false, false, false, false, false])
     expect(visto).toEqual(['fila', 'fila'])
+  })
+})
+
+describe('«En curso»: what its footer counts', () => {
+  afterEach(desmontar)
+  const job = (id: number, status: string) => ({ id, status, title: `Subida ${id}`, created_at: new Date().toISOString() } as unknown as UploadJob)
+
+  it('recent uploads that don\'t fit count as «más», and the link to Subidas stays the same element', async () => {
+    let poner: (alto: number) => void = () => {}
+    function Lane() {
+      const [alto, setAlto] = useState(1000)
+      poner = setAlto
+      return <CarrilEnCurso filas={[]} recientes={[1, 2, 3, 4, 5, 6].map(i => job(i, 'completed'))} onOpen={() => {}} onVerTodas={() => {}} alto={alto} />
+    }
+    await montar(<Lane />)
+    const enlace = document.querySelector<HTMLElement>('[data-foot] a[href="/uploads"]')!
+    expect(enlace.closest('[data-foot]')!.textContent).toBe('Ver todas las subidas')
+    enlace.focus()
+    await act(async () => { poner(PARA_200) })
+    const pie = document.querySelector('[data-foot]')!
+    expect(pie.textContent).toMatch(/^\+\d+ más · Ver todas las subidas$/)
+    expect(document.activeElement).toBe(enlace)
   })
 })

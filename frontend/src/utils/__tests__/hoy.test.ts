@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DashboardRecommendationItem } from '../../api/dashboard'
 import type { UploadJob } from '../../types/api'
 import {
-  avisosDeAtencion, fallidasRecientes, lineaDeEspecificaciones, lineaSincronizacion, ordenarEnCurso, partesDelTitulo,
+  avisosDeAtencion, fallidasRecientes, lineaDeEspecificaciones, lineaSincronizacion, ordenarEnCurso, titleParts,
   repartirRecomendaciones, textoDeAporte, FALLIDAS_MAX, FALLIDA_VIGENTE_MS,
 } from '../hoy'
 
@@ -68,17 +68,22 @@ describe('la línea de especificaciones', () => {
 
 describe('the parts of a row\'s title (only the name may be cut short)', () => {
   it('a season: the name, then «(year) - Temporada N» whole', () => {
-    expect(partesDelTitulo('Stranger Things (2016) - Temporada 2')).toEqual({ nombre: 'Stranger Things', anio: '(2016)', cola: ' - Temporada 2', resto: '' })
+    expect(titleParts('Stranger Things (2016) - Temporada 2')).toEqual({ name: 'Stranger Things', year: '(2016)', tail: ' - Temporada 2', rest: '' })
   })
   it('a film: the name and its year', () => {
-    expect(partesDelTitulo('Matrix (1999)')).toEqual({ nombre: 'Matrix', anio: '(1999)', cola: '', resto: '' })
+    expect(titleParts('Matrix (1999)')).toEqual({ name: 'Matrix', year: '(1999)', tail: '', rest: '' })
   })
   it('an episode: «SxxEyy» stays with the year, its own name (« - » and all) is the rest', () => {
-    expect(partesDelTitulo('Breaking Bad (2008) - S02E03 - Bit by a Dead Bee - Part 2'))
-      .toEqual({ nombre: 'Breaking Bad', anio: '(2008)', cola: ' - S02E03', resto: '- Bit by a Dead Bee - Part 2' })
+    expect(titleParts('Breaking Bad (2008) - S02E03 - Bit by a Dead Bee - Part 2'))
+      .toEqual({ name: 'Breaking Bad', year: '(2008)', tail: ' - S02E03', rest: '- Bit by a Dead Bee - Part 2' })
   })
   it('without a year it is all name', () => {
-    expect(partesDelTitulo('Película sin año')).toEqual({ nombre: 'Película sin año', anio: '', cola: '', resto: '' })
+    expect(titleParts('Película sin año')).toEqual({ name: 'Película sin año', year: '', tail: '', rest: '' })
+  })
+  it('without a year a season or an episode keeps its tail whole', () => {
+    expect(titleParts('Una serie con nombre largo - Temporada 2')).toEqual({ name: 'Una serie con nombre largo', year: '', tail: ' - Temporada 2', rest: '' })
+    expect(titleParts('Una serie - S02E03 - Pilot')).toEqual({ name: 'Una serie', year: '', tail: ' - S02E03', rest: '- Pilot' })
+    expect(titleParts('Spider-Man - Lejos de casa')).toEqual({ name: 'Spider-Man - Lejos de casa', year: '', tail: '', rest: '' })
   })
 })
 

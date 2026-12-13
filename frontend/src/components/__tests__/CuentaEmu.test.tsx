@@ -4,6 +4,7 @@
  * del móvil). Cada tracker sale con su logo y su nombre escrito al lado, in one table row per tracker (labels once,
  * figures in aligned columns); a user every tracker shares is said once, in the header.
  */
+import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { EmuPerfil } from '../../types/api'
@@ -124,5 +125,20 @@ describe('Cuentas', () => {
     await montar(<Cuentas cuentas={[PERFIL, { ...NOBS, username: 'Kisnov' }]} />)
     expect(document.body.textContent).not.toContain('Kisnov')
     expect(document.querySelector('thead .cuentas-tabla-usuario .cuenta-emu-nombre')!.textContent).toBe('******')
+  })
+})
+
+describe('an account\'s refresh', () => {
+  afterEach(desmontar)
+
+  it('mounted again (the window crossed the phone width), its cooldown goes on', async () => {
+    const cuenta = { ...PERFIL, tracker: 'remount-test', nombre: 'Remount' }
+    await montar(<Cuentas cuentas={[cuenta]} />)
+    const refrescar = () => document.querySelector<HTMLButtonElement>('button[aria-label="Actualizar tu cuenta de Remount"]')!
+    await act(async () => { refrescar().click() })
+    expect(refrescar().disabled).toBe(true)
+    await desmontar()
+    await montar(<Cuentas cuentas={[cuenta]} />)
+    expect(refrescar().disabled).toBe(true)
   })
 })

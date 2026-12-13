@@ -741,8 +741,7 @@
   --aj-guardado-alto: 54px;
 }
 
-/* Its sticky surface (position, padding, background, border, radius, shadow) is the shared `.sticky-action-bar`
-   (sticky-action-bar.css), which the Panel's batch bar uses too; here, only its own layout. */
+/* Its sticky surface is the shared `.sticky-action-bar` (sticky-action-bar.css); here, only its own layout. */
 .aj-guardado {
   grid-column: 1 / -1;
   display: flex;

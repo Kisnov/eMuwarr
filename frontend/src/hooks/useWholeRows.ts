@@ -34,6 +34,10 @@ export function topRows(box: HTMLElement): HTMLElement[] {
   })
 }
 
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
+// The element itself when it takes the focus, else the first inside it that does.
+const focusableIn = (el: HTMLElement) => (el.matches(FOCUSABLE) ? el : el.querySelector<HTMLElement>(FOCUSABLE))
+
 const signature = (rows: HTMLElement[]) => rows.map(el => `${el.dataset.row ?? ''}:${el.dataset.key ?? ''}`).join('|')
 
 /**
@@ -102,12 +106,15 @@ export function useWholeRows(
         }
       }
     }
-    // A row about to be hidden with the focus in it would drop the focus to the page: it goes to the last row on view.
+    // A row about to be hidden with the focus in it would drop the focus to the page: it goes to the nearest row on view
+    // above that can take it (a row may be the link itself, or hold none), else to the lane's footer.
     const focused = rows.findIndex(el => el.contains(document.activeElement))
     rows.forEach((el, i) => el.toggleAttribute('data-clipped', out[i]))
     if (focused >= 0 && out[focused]) {
-      const shown = rows.filter((_, i) => !out[i])
-      shown[shown.length - 1]?.querySelector<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])')?.focus()
+      const shown = rows.filter((_, i) => !out[i]).reverse()
+      const target = shown.map(focusableIn).find(Boolean)
+        ?? [...lane.querySelectorAll<HTMLElement>(':scope > [data-foot]')].map(focusableIn).find(Boolean)
+      target?.focus()
     }
     const names = rows.filter((_, i) => out[i]).map(el => el.dataset.row ?? '')
     const key = names.join('|')

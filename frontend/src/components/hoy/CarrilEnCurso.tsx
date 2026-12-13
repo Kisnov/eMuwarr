@@ -137,13 +137,20 @@ export function CarrilEnCurso({ filas, recientes, onOpen, onVerTodas, alto = nul
   return (
     // The count note is a status region: an upload that starts, ends or fails is announced, not every percent tick.
     <Carril titulo={t('En curso')} nota={notaEnCurso(filas)} liveNote tour="dashboard-running" alto={alto} minRows={3} pie={clipped => {
-      // The live uploads left out: past the cap, and those whose row didn't fit.
-      const fuera = [...ocultas.map(f => f.job.status), ...clipped.filter(c => c.startsWith(LIVE_ROW)).map(c => c.slice(LIVE_ROW.length))]
+      // The uploads left out: live ones past the cap, and every row that didn't fit (a recent or departing one counts
+      // as «más», not «en cola»).
+      const fuera = [
+        ...ocultas.map(f => f.job.status),
+        ...clipped.filter(c => c !== 'heading').map(c => (c.startsWith(LIVE_ROW) ? c.slice(LIVE_ROW.length) : 'done')),
+      ]
       const enlace = <HoverTitle as="span" className="hover-link" href="/uploads" onClick={onVerTodas} tip={t('Abrir Subidas')}>{t('Ver todas las subidas')}</HoverTitle>
-      // With «+N en cola» the link to Subidas goes on that line: it isn't repeated.
-      return fuera.length > 0
-        ? <p className="panel-en-curso-mas" data-foot>{textoOcultas(fuera)}{' · '}{enlace}</p>
-        : <div className="panel-pie" data-foot>{enlace}</div>
+      // With «+N en cola» the link to Subidas goes on that line: it isn't repeated. One element either way, so a refit
+      // that changes the count keeps the focused link.
+      return (
+        <div className={fuera.length > 0 ? 'panel-en-curso-mas' : 'panel-pie'} data-foot>
+          {fuera.length > 0 && <>{textoOcultas(fuera)}{' · '}</>}{enlace}
+        </div>
+      )
     }}>
       {filas.length === 0 && recientes.length === 0 && (
         <EmptyState

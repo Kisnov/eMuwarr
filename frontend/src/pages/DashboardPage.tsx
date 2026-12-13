@@ -275,10 +275,10 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
 
   // How tall the lanes may be so the Panel fits its window (see useLaneRoom). Callback refs: the page mounts once its
   // data is in.
-  const [pagina, setPagina] = useState<HTMLDivElement | null>(null)
+  const [page, setPage] = useState<HTMLDivElement | null>(null)
   const [rejilla, setRejilla] = useState<HTMLDivElement | null>(null)
-  const alto = useLaneRoom(pagina, rejilla)
-  const movil = useCoincide(PHONE)
+  const alto = useLaneRoom(page, rejilla)
+  const isPhone = useCoincide(PHONE)
 
   if (loadingData && !summary) return <LoadingState label={t('Cargando Panel…')} />
   if (!summary) return <ErrorState message={dataError ?? t('No se pudieron cargar los datos del Panel')} onRetry={loadData} />
@@ -394,7 +394,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
         </Suspense>
       )}
 
-    <div className="panel-pagina" ref={setPagina}>
+    <div className="panel-pagina" ref={setPage}>
       {/* The title and «Sincronizar todo» first (also in the tab order), then your accounts under them. */}
       <div className="page-header panel-cabecera">
         <h1 className="page-title">{t('Panel')}</h1>
@@ -407,7 +407,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
           </div>
         </div>
       </div>
-      {!movil && <CuentaEmu />}
+      {!isPhone && <CuentaEmu />}
 
       {/* What blocks an upload is read before the lists; with nothing to attend it is one quiet line. */}
       <BandaAtencion avisos={avisos} onVerSubida={goToUpload} onVerSubidas={() => onNavigate?.('uploads')} onVerAjustes={() => onNavigate?.('settings')} />
@@ -422,7 +422,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
         <CarrilEnCurso filas={filasDeSubida} recientes={recientes} onOpen={goToUpload} onVerTodas={() => onNavigate?.('uploads')} alto={alto} />
       </div>
 
-      {movil && <CuentaEmu />}
+      {isPhone && <CuentaEmu />}
       <Franja resumen={s} onIr={seccion => onNavigate?.(seccion)} />
     </div>
     </>

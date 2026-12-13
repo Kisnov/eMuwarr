@@ -24,7 +24,7 @@ export function BandaAtencion({ avisos, onVerSubida, onVerSubidas, onVerAjustes 
   onVerAjustes: () => void
 }) {
   const [todos, setTodos] = useState(false)
-  const listaId = useId()
+  const listId = useId()
 
   if (avisos.length === 0) {
     return (
@@ -41,12 +41,12 @@ export function BandaAtencion({ avisos, onVerSubida, onVerSubidas, onVerAjustes 
       <div className="panel-atencion-cabecera">
         <h2 className="panel-atencion-titulo">{t('Necesita atención')} <span className="panel-atencion-cuenta">{avisos.length}</span></h2>
         {(ocultos > 0 || todos) && (
-          <button type="button" className="btn btn-ghost btn-sm panel-atencion-mas" aria-expanded={todos} aria-controls={listaId} onClick={() => setTodos(v => !v)}>
+          <button type="button" className="btn btn-ghost btn-sm panel-atencion-mas" aria-expanded={todos} aria-controls={listId} onClick={() => setTodos(v => !v)}>
             {todos ? t('Ver menos') : t('y {n} más', { n: ocultos })}
           </button>
         )}
       </div>
-      <ul className="panel-atencion-lista" id={listaId}>
+      <ul className="panel-atencion-lista" id={listId}>
         {vistos.map(a => (
           <li key={a.clave} className="panel-aviso">
             <span className={`panel-punto ${PUNTO[a.tipo]}`} aria-hidden="true" />

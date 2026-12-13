@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { tapar, usePerfilEmu } from '../context/PerfilEmuContext'
 import { useCooldown } from '../hooks/useCooldown'
 import type { EmuPerfil } from '../types/api'
@@ -37,16 +37,34 @@ export function Cuentas({ cuentas }: { cuentas: EmuPerfil[] }) {
 // names its tracker instead of repeating it.
 export function sharedUser(cuentas: EmuPerfil[]): string | null {
   if (cuentas.length < 2) return null
-  const primero = cuentas[0].username
-  return primero && cuentas.every(c => c.username === primero) ? primero : null
+  const first = cuentas[0].username
+  return first && cuentas.every(c => c.username === first) ? first : null
 }
+
+// Each account's refresh, by tracker, outside the component: the read in flight and when it may be pressed again.
+const refreshes = new Map<string, { pending: Promise<unknown> | null; until: number }>()
 
 // What each row shows: links, warnings, figures and the button that reads the account again. `trackerOnly`: the user is
 // said in the header, so the row's link names the tracker alone.
 function useCuenta(perfil: EmuPerfil, alturaLogo: 20 | 24, trackerOnly: boolean) {
   const { actualizar, ocultarNombre } = usePerfilEmu()
   const espera = useCooldown()
+  const startCooldown = espera.start
   const [actualizando, setActualizando] = useState(false)
+  const key = perfil.tracker || 'emu'
+  // Mounted again (the table moves when the window crosses the phone width): a read still running and its cooldown go on.
+  useEffect(() => {
+    const refresh = refreshes.get(key)
+    if (!refresh) return
+    let live = true
+    const left = (refresh.until - Date.now()) / 1000
+    if (left > 0) startCooldown(left)
+    if (refresh.pending) {
+      setActualizando(true)
+      refresh.pending.catch(() => { /* the first mount shows it */ }).finally(() => { if (live) { setActualizando(false); startCooldown(60) } })
+    }
+    return () => { live = false }
+  }, [key, startCooldown])
   const emu = !perfil.tracker || perfil.tracker === 'emu'
   const nombre = perfil.nombre ?? 'eMuwarez'
   const enlaces = perfil.username ? { usuario: perfil.username, ...enlacesCuentaEmu(perfil.username, perfil.url) } : null
@@ -56,7 +74,10 @@ function useCuenta(perfil: EmuPerfil, alturaLogo: 20 | 24, trackerOnly: boolean)
 
   const pulsar = async () => {
     setActualizando(true)
-    try { await actualizar() } catch { /* se queda lo que había */ } finally {
+    const pending = actualizar()
+    refreshes.set(key, { pending, until: 0 })
+    try { await pending } catch { /* se queda lo que había */ } finally {
+      refreshes.set(key, { pending: null, until: Date.now() + 60_000 })
       setActualizando(false)
       espera.start(60)  // el servidor tampoco vuelve a eMuwarez antes de un minuto
     }
