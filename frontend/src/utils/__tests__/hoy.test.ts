@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DashboardRecommendationItem } from '../../api/dashboard'
 import type { UploadJob } from '../../types/api'
 import {
-  avisosDeAtencion, fallidasRecientes, lineaDeEspecificaciones, lineaSincronizacion, ordenarEnCurso,
+  avisosDeAtencion, fallidasRecientes, lineaDeEspecificaciones, lineaSincronizacion, ordenarEnCurso, titleParts,
   repartirRecomendaciones, textoDeAporte, FALLIDAS_MAX, FALLIDA_VIGENTE_MS,
 } from '../hoy'
 
@@ -63,6 +63,27 @@ describe('la línea de especificaciones', () => {
 
   it('lo que no se sabe no sale: ni raya, ni «desconocido»', () => {
     expect(lineaDeEspecificaciones(rec({ item_type: 'series' }))).toBe('Serie')
+  })
+})
+
+describe('the parts of a row\'s title (only the name may be cut short)', () => {
+  it('a season: the name, then «(year) - Temporada N» whole', () => {
+    expect(titleParts('Stranger Things (2016) - Temporada 2')).toEqual({ name: 'Stranger Things', year: '(2016)', tail: ' - Temporada 2', rest: '' })
+  })
+  it('a film: the name and its year', () => {
+    expect(titleParts('Matrix (1999)')).toEqual({ name: 'Matrix', year: '(1999)', tail: '', rest: '' })
+  })
+  it('an episode: «SxxEyy» stays with the year, its own name (« - » and all) is the rest', () => {
+    expect(titleParts('Breaking Bad (2008) - S02E03 - Bit by a Dead Bee - Part 2'))
+      .toEqual({ name: 'Breaking Bad', year: '(2008)', tail: ' - S02E03', rest: '- Bit by a Dead Bee - Part 2' })
+  })
+  it('without a year it is all name', () => {
+    expect(titleParts('Película sin año')).toEqual({ name: 'Película sin año', year: '', tail: '', rest: '' })
+  })
+  it('without a year a season or an episode keeps its tail whole', () => {
+    expect(titleParts('Una serie con nombre largo - Temporada 2')).toEqual({ name: 'Una serie con nombre largo', year: '', tail: ' - Temporada 2', rest: '' })
+    expect(titleParts('Una serie - S02E03 - Pilot')).toEqual({ name: 'Una serie', year: '', tail: ' - S02E03', rest: '- Pilot' })
+    expect(titleParts('Spider-Man - Lejos de casa')).toEqual({ name: 'Spider-Man - Lejos de casa', year: '', tail: '', rest: '' })
   })
 })
 
@@ -153,14 +174,16 @@ describe('«Necesita atención»', () => {
     expect(aviso.detalle).toContain('Biblioteca sin sincronizar')
   })
 
-  it('una subida fallida sin motivo guardado no inventa uno, y uno largo se corta', () => {
+  it('una subida fallida sin motivo guardado no inventa uno; uno de un par de líneas va entero, y uno desbocado se corta', () => {
     const avisos = avisosDeAtencion({ servicios: [],
       instancias: [], versionNueva: null,
-      fallidas: [job({ id: 1, status: 'failed' }), job({ id: 2, status: 'failed', error_message: 'x'.repeat(300) })],
+      fallidas: [job({ id: 1, status: 'failed' }), job({ id: 2, status: 'failed', error_message: 'y'.repeat(150) }),
+        job({ id: 3, status: 'failed', error_message: 'x'.repeat(600) })],
     })
     expect(avisos[0].detalle).toBe('Sin motivo guardado')
-    expect(avisos[1].detalle!.length).toBeLessThanOrEqual(90)
-    expect(avisos[1].detalle!.endsWith('…')).toBe(true)
+    expect(avisos[1].detalle).toBe('y'.repeat(150))
+    expect(avisos[2].detalle!.length).toBeLessThanOrEqual(240)
+    expect(avisos[2].detalle!.endsWith('…')).toBe(true)
   })
 
   it('lista como mucho las fallidas que caben y dice cuántas quedan fuera', () => {

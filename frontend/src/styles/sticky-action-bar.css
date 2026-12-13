@@ -1,0 +1,11 @@
+/* Shared sticky action bar: Configuración's save bar (`.aj-guardado`) and the Panel's batch bar (`.lote-barra-carril`). */
+.sticky-action-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  padding: 10px 14px 10px 18px;
+  background: var(--bg-surface);
+  border: 1px solid var(--hud-cyan, var(--border-hover));
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card), 0 0 18px -8px var(--hud-cyan, var(--color-focus));
+}

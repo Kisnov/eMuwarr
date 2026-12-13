@@ -30,11 +30,16 @@ import {
   avisosDeAtencion, fallidasRecientes, lineaSincronizacion, ordenarEnCurso, repartirRecomendaciones,
 } from '../utils/hoy'
 import { useAlSalir, useSeccionVisible } from '../context/SeccionVisible'
+import { useCoincide } from '../hooks/useCoincide'
+import { useLaneRoom } from '../hooks/useLaneRoom'
 import { abrirAsistente, useAlEncolarSubida } from '../utils/asistenteSesion'
 import { t } from '../i18n'
 
 // La versión publicada se mira como mucho una vez por hora (el servidor tampoco pregunta más a menudo).
 const VERSION_CADA_MS = 3_600_000
+// A phone: the work comes first (notices, the two lists) and the accounts go under it, in the DOM too, so the tab
+// order follows what is seen.
+const PHONE = '(max-width: 760px)'
 
 interface DashboardPageProps {
   onNavigate?: (page: string) => void
@@ -268,6 +273,13 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
   // dice «Necesita atención» y la hora de la última sincronización. Solo escucha: el sondeo de arriba ya es la red.
   useEffect(() => suscribirse('tarea-terminada', () => { void loadData() }), [loadData])
 
+  // How tall the lanes may be so the Panel fits its window (see useLaneRoom). Callback refs: the page mounts once its
+  // data is in.
+  const [page, setPage] = useState<HTMLDivElement | null>(null)
+  const [rejilla, setRejilla] = useState<HTMLDivElement | null>(null)
+  const alto = useLaneRoom(page, rejilla)
+  const isPhone = useCoincide(PHONE)
+
   if (loadingData && !summary) return <LoadingState label={t('Cargando Panel…')} />
   if (!summary) return <ErrorState message={dataError ?? t('No se pudieron cargar los datos del Panel')} onRetry={loadData} />
 
@@ -382,10 +394,10 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
         </Suspense>
       )}
 
-    <div className="panel-pagina">
+    <div className="panel-pagina" ref={setPage}>
+      {/* The title and «Sincronizar todo» first (also in the tab order), then your accounts under them. */}
       <div className="page-header panel-cabecera">
         <h1 className="page-title">{t('Panel')}</h1>
-        <CuentaEmu />
         <div className="panel-sincronizar">
           <SyncCard />
           <div className="panel-sincronizacion">
@@ -395,19 +407,22 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
           </div>
         </div>
       </div>
+      {!isPhone && <CuentaEmu />}
+
+      {/* What blocks an upload is read before the lists; with nothing to attend it is one quiet line. */}
+      <BandaAtencion avisos={avisos} onVerSubida={goToUpload} onVerSubidas={() => onNavigate?.('uploads')} onVerAjustes={() => onNavigate?.('settings')} />
 
       {errorAccion && <div className="panel-error-accion" role="alert">{errorAccion}</div>}
 
-      {/* Los dos carriles llenan el alto que sobra (la página no se desplaza); cada uno se desplaza por dentro. */}
-      <div className="panel-carriles">
-        <CarrilListo recomendaciones={reparto} error={recsError} onReintentar={loadData}
-          onSubir={item => abrir(item, 'peticion')} onVerPeticion={abrirPeticion} onVerFicha={abrirFicha}
+      {/* The two lanes take what's left of the window and end on their last whole row; neither scrolls inside. */}
+      <div className="panel-carriles" ref={setRejilla}>
+        <CarrilListo recomendaciones={reparto} error={recsError} onReintentar={loadData} alto={alto}
+          onSubir={item => abrir(item, 'peticion')} onVerPeticion={abrirPeticion} onVerPeticiones={() => onNavigate?.('requests')} onVerFicha={abrirFicha}
           onSubirUnico={item => abrir(item, 'unico')} onPedir={item => abrir(item, 'pedir')} seleccion={seleccionCarril} />
-        <CarrilEnCurso filas={filasDeSubida} recientes={recientes} onOpen={goToUpload} onVerTodas={() => onNavigate?.('uploads')} />
+        <CarrilEnCurso filas={filasDeSubida} recientes={recientes} onOpen={goToUpload} onVerTodas={() => onNavigate?.('uploads')} alto={alto} />
       </div>
 
-      <BandaAtencion avisos={avisos} onVerSubida={goToUpload} onVerSubidas={() => onNavigate?.('uploads')} onVerAjustes={() => onNavigate?.('settings')} />
-
+      {isPhone && <CuentaEmu />}
       <Franja resumen={s} onIr={seccion => onNavigate?.(seccion)} />
     </div>
     </>

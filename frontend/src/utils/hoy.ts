@@ -17,7 +17,9 @@ const REC_GRUPO_MEJORA = 4
 export const FALLIDA_VIGENTE_MS = 3 * 24 * 3600 * 1000
 /** Cuántas subidas fallidas se listan; el resto es «y N más». */
 export const FALLIDAS_MAX = 3
-const MOTIVO_MAX = 90
+// A reason reads whole (it wraps in its row and only two notices are on view); this only keeps a runaway first line, a
+// whole traceback, from filling the band.
+const MOTIVO_MAX = 240
 
 export interface RecomendacionesRepartidas {
   /** Grupo 1: las peticiones de eMuwarez con una coincidencia compatible, por recompensa. */
@@ -152,4 +154,23 @@ export function lineaSincronizacion(ultima: string | null, proxima: string | nul
     }))
   }
   return partes.join(' · ')
+}
+
+/**
+ * A row's title in three parts, so that only the name gives way when the line is short: «Stranger Things», then
+ * «(2016) - Temporada 2» / «(2008) - S02E03», which says which one it is and is never cut, then an episode's own name
+ * («- Bit by a Dead Bee»), which goes first. A title without a «(year)» keeps a « - Temporada N» / « - SxxEyy» tail; otherwise it is all name. Spaces stay in the text (the
+ * link's name is the whole title); side by side the parts are flex items and CSS puts the gap back.
+ */
+export function titleParts(title: string): { name: string; year: string; tail: string; rest: string } {
+  const m = title.match(/^(.*?)\s*(\(\d{4}\))(.*)$/)
+  if (!m) {
+    // No year (a series Sonarr gave none): « - Temporada 2» / « - S02E03» still stays whole.
+    const bare = title.match(/^(.+?)(\s+-\s+(?:Temporada\s+\d+|Season\s+\d+|S\d+E\d+))(?:\s+(-\s+.*))?$/i)
+    return bare ? { name: bare[1], year: '', tail: bare[2], rest: bare[3] ?? '' } : { name: title, year: '', tail: '', rest: '' }
+  }
+  const [, name, year, after] = m
+  // « - Temporada 2» or « - S02E03»; what follows its next « - » is the episode's name.
+  const cut = after.match(/^(\s*-\s*.+?)(?:\s+(-\s+.*))?$/)
+  return { name, year, tail: cut ? cut[1] : after, rest: cut?.[2] ?? '' }
 }

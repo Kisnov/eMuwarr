@@ -15,6 +15,7 @@ import './styles/guia.css'
 import './styles/setup.css'
 import './styles/subidas.css'
 import './styles/lote.css'
+import './styles/sticky-action-bar.css'  // after lote.css, so it wins over .lote-barra's own surface
 import './styles/panel.css'
 import './styles/estadisticas.css'
 import './styles/componentes.css'

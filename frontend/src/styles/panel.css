@@ -3,36 +3,37 @@
    bloque `.upload-panel` llevan el selector tan específico como la regla base o más
    (`.hud-app .upload-panel`...): una clase suelta perdería contra ellas. */
 
-/* Página: los carriles llenan el alto que sobra, pero no bajan de un mínimo (con una ventana baja, el Panel entero se
-   desplaza en vez de dejar cada lista en dos filas). */
+/* The page: the lanes take the height that's left (useLaneRoom), but never less than three whole rows each (with a low
+   window the whole Panel scrolls instead of leaving a list with one or two). 4 px of padding at the sides, given back
+   with the margin, so a focus ring at the edge («Sincronizar todo», the table) isn't cut by the scroller; the scroll
+   padding keeps a focused row clear of the edges and, while selecting, of the sticky «Subir seleccionadas» bar
+   (WCAG 2.4.11). */
 .panel-pagina {
   height: 100%;
   display: flex;
   flex-direction: column;
+  padding-inline: 4px;
+  margin-inline: -4px;
   overflow-x: hidden;
   overflow-y: auto;
+  scroll-padding-block: 8px;
   /* La disposición del Panel mira el ancho que le queda (sin la barra lateral y con la escala de la interfaz), no el de
      la ventana: ver los @container del final. Los modales del Panel van fuera de este bloque, porque un contenedor es
      el bloque de referencia de lo que lleva `position: fixed` dentro. */
   container: panel / inline-size;
 }
-/* Cabecera: el título y «Sincronizar todo» arriba; tus cuentas debajo, a todo el ancho. Se coloca por
-   áreas porque el orden del DOM (título, cuenta, sincronizar) es el de lectura. */
+.panel-pagina:has(.lote-barra-carril) { scroll-padding-bottom: 80px; }
+/* The header: the title and «Sincronizar todo», and your accounts right under them (a sibling of the header, so on a
+   phone they can follow the lists, in the DOM too). */
 .page-header.panel-cabecera {
   flex-shrink: 0;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-areas: "titulo sincronizar" "cuenta cuenta";
-  align-items: center;
-  gap: 0 16px;
-  margin-bottom: 16px;
+  gap: 16px;
+  margin-bottom: 10px;
 }
-.panel-cabecera .page-title { grid-area: titulo; flex-shrink: 0; white-space: nowrap; margin: 0; }
-.panel-cabecera .cuentas { grid-area: cuenta; margin-top: 12px; }
+.panel-cabecera .page-title { flex-shrink: 0; white-space: nowrap; margin: 0; }
+.panel-pagina > .cuentas { flex-shrink: 0; margin-bottom: 10px; }
 /* «Sincronizar todo» y, a su izquierda, cuándo fue y cuándo toca (dos líneas cortas, alineadas a la derecha). */
 .panel-sincronizar {
-  grid-area: sincronizar;
-  justify-self: end;
   display: flex;
   flex-direction: row-reverse;
   align-items: center;
@@ -64,27 +65,40 @@
   color: var(--color-warning);
 }
 
-/* Los dos carriles llenan el alto que sobra. `minmax(0, …)`: sin el 0, una columna no encoge por debajo de su
-   contenido y empuja fuera de la pantalla a la de al lado (el arreglo de #175). */
+/* The two lanes, side by side. Each measures what its whole rows do (up to the room useLaneRoom gives it), so the
+   footer sits right under the last row and the lanes may end at different heights; what's left of the window goes
+   under the page's last block, not inside a card. `minmax(0, …)`: without the 0 a column doesn't shrink below its
+   content and pushes the other one off the screen (the fix in #175). */
 .panel-carriles {
-  flex: 1 1 0;
-  min-height: 360px;
+  flex: none;
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  gap: 20px;
-  margin-bottom: 20px;
+  align-items: start;
+  gap: 16px;
+  /* Less by up to a few pixels when the lanes' floor is just over what the window has (useLaneRoom's SQUEEZE). */
+  margin-bottom: calc(10px - var(--lane-squeeze, 0px));
 }
 .upload-panel.panel-bloque {
   min-height: 0;
   margin-bottom: 0;
 }
-/* «Listo para subir» mide lo que mide su contenido y no se estira con «En curso»: con una o dos peticiones no deja
-   un carril vacío. Con muchas, llega al alto de la rejilla y su cuerpo se desplaza por dentro. «En curso» sigue
-   llenando el alto, así que lo de debajo (banda y franja) no se mueve. */
-.panel-carril.panel-carril-encoge {
-  align-self: start;
-  max-height: 100%;
+/* A lane's body doesn't scroll: it shows the rows that fit whole and leaves the rest out (`data-clipped`, set by
+   useWholeRows: no space, no focus), and the footer says what's left out. `position: relative` makes it the rows'
+   offset parent, which is what the measure reads. The lane clips (rounded corners) without becoming a scroller, so the
+   batch bar can stick to the bottom of the window. */
+.hud-app .upload-panel.panel-carril,
+.upload-panel.panel-carril { overflow: clip; }
+.panel-carril .upload-panel-body.panel-carril-cuerpo {
+  position: relative;
+  overflow: visible;
 }
+.panel-carril-cuerpo [data-clipped] { display: none; }
+/* A list whose every row was left out goes too, so it isn't read as an empty «Recientes» list. */
+.panel-carril-cuerpo .panel-lista:not(:has(> li:not([data-clipped]))) { display: none; }
+/* An empty lane is as tall as its message, not a hollow box; with both lanes empty, they match each other. */
+.panel-carril .empty-state { gap: 8px; padding: 20px 16px; }
+.panel-carril .empty-state-body { max-width: 440px; }
+.panel-carriles:not(:has([data-row])) { align-items: stretch; }
 /* Línea atenuada tras las pocas peticiones listas. */
 .panel-carril-nada-mas {
   margin: 0;
@@ -106,13 +120,16 @@
   align-items: center;
   gap: 12px;
 }
+/* «Subir seleccionadas» while selecting: the app's sticky action bar (`.sticky-action-bar`, shared with Configuración's
+   save bar), sticking to the bottom of the window over the rows; here, only its place in the lane. */
+.panel-carril .lote-barra.lote-barra-carril { margin: 8px 8px 0; }
 
 /* Filas de los carriles. Con 50-100 peticiones, el navegador no pinta las filas fuera de la pantalla (`content-visibility`);
    88 px es la altura de una fila con grupo e idiomas. El desplazamiento de un carril no arrastra la página (`overscroll`). */
 .panel-lista { list-style: none; margin: 0; padding: 0; }
-.panel-lista > li { content-visibility: auto; contain-intrinsic-size: auto 88px; }
-.panel-carril .upload-panel-body,
-.panel-atencion-lista { overscroll-behavior: contain; }
+.panel-lista > li { content-visibility: auto; contain-intrinsic-size: auto 78px; }
+/* A folded lane measures its rows to end on a whole one (useWholeRows): an unpainted row would count as 78 px. */
+.panel-carril:not(.panel-carril-expandida) .panel-lista > li { content-visibility: visible; }
 .panel-item,
 .upload-row,
 .panel-franja .stat-card { touch-action: manipulation; }
@@ -120,12 +137,24 @@
 .panel-aviso {
   display: flex;
   gap: 10px;
-  padding: 10px 8px;
+  padding: 6px 8px;
   border-bottom: 1px solid var(--border);
 }
 .panel-item { align-items: center; }
 .panel-aviso { align-items: flex-start; }
+/* The lanes' last row on view doesn't draw a rule against the footer. */
+.panel-carril-cuerpo .panel-lista > li:last-child > .panel-item,
+.panel-carril-cuerpo .panel-lista > li:not([data-clipped]):has(+ li[data-clipped]) > .panel-item { border-bottom-color: transparent; }
 .panel-item-texto { flex: 1; min-width: 0; }
+/* The title line: the title and, right after it, «Ver petición» (never wrapped onto a line of its own). */
+.panel-item-linea {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
+.panel-item-linea > .panel-item-titulo { flex: 0 1 auto; min-width: 0; }
+.panel-item-hueco { display: none; }
 .hover-link.panel-item-titulo {
   display: block;
   font-size: 13px;
@@ -133,7 +162,7 @@
   overflow-wrap: anywhere;
 }
 .panel-item-spec {
-  margin-top: 2px;
+  margin-top: 1px;
   font-size: 12px;
   color: var(--text-muted);
 }
@@ -146,17 +175,34 @@
   background: color-mix(in srgb, var(--color-available) 14%, transparent);
   color: var(--color-available);
 }
-/* Metadatos de la fila: altura mínima uniforme y «Ver petición» sin recorte. */
+/* The row's chips (group, audio, subtitles): one line at a fixed height, so every row is as tall as the others; what
+   doesn't fit is cut with an ellipsis inside its chip rather than wrapped onto another line. */
 .panel-item-meta {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow: hidden;
   align-items: center;
   gap: 4px 12px;
   min-height: 22px;
-  margin-top: 3px;
+  margin-top: 2px;
   min-width: 0;
   font-size: 12px;
   color: var(--text-secondary);
+}
+/* Side by side, every line of a row is one line (a long title or spec ends in an ellipsis; the whole title is still
+   the link's name), so a lane's rows are all the same height and its room holds a whole number of them. Of the title
+   only the name gives way: «(2016) - Temporada 2» / «(2008) - S02E03» says which one it is and stays whole, and an
+   episode's own name goes before the series' (the gap stands in for the spaces flex items drop). */
+@container panel (min-width: 901px) {
+  .panel-item-linea > .hover-link.panel-item-titulo { display: flex; column-gap: 0.28em; white-space: nowrap; }
+  .panel-titulo-nombre,
+  .panel-titulo-resto,
+  .panel-item-spec { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* The tail never shrinks (even a fraction of a pixel draws «…» over «Temporada 2»), so it stays whole while the
+     name gives way; only with no room at all (text spacing set by the reader on a narrow lane) does max-width end it
+     in «…» too. That cap is the whole link: a smaller percentage would cut short titles that fit. */
+  .panel-titulo-cola { flex: 0 0 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .panel-titulo-resto { flex-shrink: 1000; }
 }
 .panel-idiomas { display: inline-flex; min-width: 0; flex-shrink: 1; }
 .panel-rg {
@@ -178,11 +224,13 @@
 .panel-item-ver,
 .panel-aviso-accion { display: inline-flex; align-items: center; min-height: 24px; }
 .hover-link.panel-item-titulo { padding-block: 2px; min-height: 24px; }
-.panel-pie .hover-link { display: inline-flex; align-items: center; min-height: 24px; }
+.panel-pie .hover-link,
+.panel-en-curso-mas .hover-link { display: inline-flex; align-items: center; min-height: 24px; }
 @media (pointer: coarse) {
   .panel-item-ver,
   .panel-aviso-accion,
-  .panel-pie .hover-link { min-height: 32px; }
+  .panel-pie .hover-link,
+  .panel-en-curso-mas .hover-link { min-height: 32px; }
   .hover-link.panel-item-titulo { padding-block: 6px; }
 }
 .panel-item-accion {
@@ -192,12 +240,18 @@
   gap: 10px;
   flex-shrink: 0;
 }
-.panel-pie {
-  margin-top: auto;
-  padding: 12px 8px 6px;
+/* A lane's footer, under the body: «Ver todas (N)» or the link to Subidas, lined up with the rows' text. */
+.panel-pie,
+.panel-en-curso-mas {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 8px 16px 10px;
   font-size: 12px;
   color: var(--text-muted);
 }
+/* The ghost button's own padding lines its text up with the rows'. */
+.panel-pie.panel-pie-carril { padding: 2px 6px 4px; }
+.btn.panel-ver-todas { color: var(--text-secondary); }
 .panel-mas summary {
   padding: 12px 8px;
   font-size: 12px;
@@ -205,12 +259,12 @@
   cursor: pointer;
 }
 
-/* Necesita atención: una banda fina entre los carriles y la franja. El título y «y N más» a la izquierda, los avisos
-   en dos columnas a su derecha: así la banda mide dos filas de avisos y no tres. */
+/* «Necesita atención»: a thin band above the lanes. The title and «y N más» on the left, the notices to their right,
+   one row each: what happened and the whole reason, wrapped rather than cut, with the action at the end. */
 .panel-atencion {
   flex-shrink: 0;
-  margin-bottom: 16px;
-  padding: 8px 16px;
+  margin-bottom: 10px;
+  padding: 6px 16px;
   display: grid;
   grid-template-columns: 150px minmax(0, 1fr);
   column-gap: 16px;
@@ -223,8 +277,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 16px;
-  padding: 2px 0;
+  margin-bottom: 10px;
+  padding: 0 2px;
   font-size: 12px;
   color: var(--text-muted);
   background: none;
@@ -257,23 +311,21 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 24px;
-  max-height: 168px;
-  overflow-y: auto;
 }
-.panel-atencion .panel-aviso { align-items: center; padding: 3px 4px; border-bottom: 0; }
-.panel-atencion .panel-aviso-ancho { grid-column: 1 / -1; }
-.panel-atencion .panel-punto { margin-top: 0; }
-.panel-atencion .panel-aviso-titulo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.panel-aviso-detalle {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-  color: var(--text-muted);
+.panel-atencion .panel-aviso { align-items: flex-start; gap: 10px; padding: 3px 0; border-bottom: 0; }
+.panel-atencion .panel-aviso + .panel-aviso { border-top: 1px solid color-mix(in srgb, var(--color-warning) 18%, transparent); }
+/* The dot sits on the first line of text (13px at 1.4 ≈ 18px). */
+.panel-atencion .panel-punto { margin-top: 5px; }
+.panel-aviso-texto {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
+.panel-aviso-texto .panel-aviso-titulo { margin-right: 6px; }
+.panel-aviso-detalle { color: var(--text-secondary); }
 .panel-punto {
   width: 8px;
   height: 8px;
@@ -283,7 +335,7 @@
 }
 .panel-punto-mala { background: var(--color-error); }
 .panel-punto-aviso { background: var(--color-warning); }
-.panel-aviso-titulo { font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.panel-aviso-titulo { font-size: 13px; font-weight: 500; color: var(--text-primary); overflow-wrap: anywhere; }
 .panel-aviso-accion { flex-shrink: 0; font-size: 12px; white-space: nowrap; }
 
 /* Franja de cinco cifras: las tarjetas globales (.stat-card) en una fila, más bajas que las de Estadísticas */
@@ -293,11 +345,24 @@
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 16px;
 }
-.panel-franja .stat-card { align-items: center; gap: 10px; padding: 8px 12px; }
-.panel-franja .stat-card-icon { width: 32px; height: 32px; }
-.panel-franja .stat-card-value { font-size: 20px; }
+/* Smaller than Estadísticas' tiles: the icon, the label and its number on one line. */
+.panel-franja .stat-card { align-items: center; gap: 10px; padding: 4px 12px 4px 8px; }
+.panel-franja .stat-card-icon { width: 28px; height: 28px; }
+.panel-franja .stat-card-text {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.panel-franja .stat-card-value { font-size: 18px; }
 /* Una palabra no se parte por dentro («Pet·icion·es»): solo salta de línea entre palabras. */
-.panel-franja .stat-card-label { overflow-wrap: break-word; }
+.panel-franja .stat-card-label { overflow-wrap: break-word; font-size: 12px; }
+/* Five across in a Panel under ~1000 px (1024 with the sidebar folded): without the icon the label and its number
+   still fit on one line. */
+@container panel (min-width: 901px) and (max-width: 1000px) {
+  .panel-franja .stat-card-icon { display: none; }
+  .panel-franja .stat-card { padding: 5px 12px; }
+}
 
 /* Subidas en curso y recientes */
 .panel-sin-curso {
@@ -307,20 +372,15 @@
   color: var(--text-muted);
 }
 .panel-recientes-titulo { margin: 0; }
-/* «+N en cola · Ver todas las subidas», bajo las filas vivas que caben. */
-.panel-en-curso-mas {
-  margin: 0;
-  padding: 8px 8px 4px;
-  font-size: 12px;
-  color: var(--text-muted);
-}
+/* As tight as «Listo para subir»'s rows, so both lanes show the same number of rows. */
+.panel-carril .upload-row { padding-block: 6px; }
 .upload-row.panel-fila-saliendo {
   opacity: 0;
   pointer-events: none;
 }
 .poster-thumb.panel-poster {
-  width: 44px;
-  height: 66px;
+  width: 40px;
+  height: 60px;
   border-radius: var(--radius-button);
   overflow: hidden;
   display: flex;
@@ -429,10 +489,11 @@
     height: auto;
     overflow: visible;
   }
+  /* Here the app's content area scrolls: it keeps a focused control's ring clear of its edges and, while selecting,
+     the focused row clear of the sticky batch bar. */
+  .page-container:has(.panel-pagina) { scroll-padding-block: 8px; }
+  .page-container:has(.lote-barra-carril) { scroll-padding-bottom: 96px; }
   /* El título y «Sincronizar todo» en una fila; la fecha de la última sincronización, bajo el botón y a su ancho. */
-  .page-header.panel-cabecera {
-    grid-template-areas: "titulo sincronizar" "cuenta cuenta";
-  }
   .panel-sincronizar {
     flex-direction: column;
     align-items: flex-end;
@@ -444,11 +505,7 @@
    columna y la franja en 3 + 2. Mira el ancho del Panel, no el de la ventana: entre 769 y unos 1100 px la barra lateral
    fija le quita 240. */
 @container panel (max-width: 900px) {
-  .panel-carriles {
-    flex: none;
-    min-height: 0;
-    grid-template-columns: minmax(0, 1fr);
-  }
+  .panel-carriles { grid-template-columns: minmax(0, 1fr); }
   /* Con tan poco ancho, «Subir» baja bajo el texto en vez de comérselo (el grupo y los idiomas se cortaban). */
   .panel-item { flex-wrap: wrap; }
   .panel-item-texto { flex: 1 1 0; }
@@ -457,16 +514,23 @@
   .panel-carril .section-header { flex-wrap: wrap; }
   .panel-carril .section-title { flex: 1 1 100%; }
   .panel-carril-nota { margin: 8px 0 0; white-space: normal; }
-  .panel-carril-fin { margin-top: 8px; width: 100%; justify-content: space-between; }
+  .panel-carril-fin { margin-top: 8px; width: 100%; flex-wrap: wrap; justify-content: space-between; }
   .panel-carril-fin .panel-carril-nota { margin: 0; }
   .panel-item-meta { flex-wrap: wrap; }
+  /* Rows here aren't counted whole (the lanes scroll with the page): a request without chips drops their empty line. */
+  .panel-item-meta:empty { display: none; }
+  /* The title wraps as text and «Ver petición» follows its last word, never splitting it. */
+  .panel-item-linea { display: block; }
+  /* Inline, its height is the text's: the padding (which doesn't move the lines) keeps it a 24 px target, 32 by finger. */
+  .panel-item-linea > .hover-link.panel-item-titulo { display: inline; padding-block: 4px; }
+  @media (pointer: coarse) { .panel-item-linea > .hover-link.panel-item-titulo { padding-block: 8px; } }
+  .panel-item-linea > .panel-item-hueco { display: inline; word-spacing: 9px; }
   .panel-rg { max-width: 100%; }
   /* La barra de «Subir seleccionadas»: la cuenta en una línea y los botones debajo, en vez de partir «4 seleccionadas». */
   .panel-carril .lote-barra.lote-barra-carril { flex-wrap: wrap; row-gap: 8px; }
   .panel-carril .lote-barra-botones { margin-left: auto; }
   .panel-atencion { grid-template-columns: minmax(0, 1fr); }
   .panel-atencion-cabecera { flex-direction: row; align-items: center; justify-content: space-between; padding: 0 0 4px; }
-  .panel-atencion-lista { grid-template-columns: minmax(0, 1fr); }
   .btn.panel-atencion-mas { margin-left: 0; }
   .panel-franja { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .panel-franja .stat-card { grid-column: span 2; }
@@ -480,4 +544,6 @@
   .panel-franja .stat-card,
   .panel-franja .stat-card:nth-child(n + 4) { grid-column: auto; }
   .panel-franja .stat-card:last-child { grid-column: 1 / -1; }
+  /* Half a phone is too narrow for the label and its number side by side: the number goes under it. */
+  .panel-franja .stat-card:not(:last-child) .stat-card-text { flex-direction: column; align-items: flex-start; gap: 2px; }
 }
