@@ -443,6 +443,27 @@
   }
 }
 
+/* A 2460 px monitor: with the title taking all that is left, short titles left a wide band before the reward. Past
+   1900 px every column gets a share instead, so the spare room spreads between the columns like any wide table. */
+@container (min-width: 1900px) {
+  .data-table.pet-tabla th.pet-col-titulo {
+    width: 34%;
+  }
+
+  .data-table.pet-tabla th.pet-col-reward,
+  .data-table.pet-tabla th.pet-col-asked {
+    width: 11%;
+  }
+
+  .data-table.pet-tabla th.pet-col-compat {
+    width: 24%;
+  }
+
+  .data-table.pet-tabla th.pet-col-autor {
+    width: 16%;
+  }
+}
+
 /* The muted second line of every cell. */
 .pet-line2 {
   display: flex;
