@@ -29,6 +29,7 @@ import { getEmuComparisons, getLibraryItem } from '../../api/library'
 import { getNomenclatureFields } from '../../api/nomenclature'
 import { fetchSettings } from '../../api/settings'
 import { getUploads, queueLote, runUploadChecks } from '../../api/uploads'
+import { ApiClientError } from '../../api/client'
 import { SeccionVisible } from '../../context/SeccionVisible'
 import { SyncContext } from '../../context/SyncContext'
 import { avisarSubidaEncolada, reiniciarAsistente } from '../../utils/asistenteSesion'
@@ -213,7 +214,7 @@ describe('Peticiones: widths, names and cues of the list', () => {
     return ''
   }
   const ancho = (cuerpo: string, selector: string) =>
-    cuerpo.match(new RegExp(`${selector.replace(/\./g, '\\.')} \\{\\s*width:\\s*([^;]+);`))?.[1] ?? null
+    cuerpo.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{\\s*width:\\s*([^;]+);`))?.[1] ?? null
 
   it('a narrow list keeps the state column readable: a smaller title share, and badges that wrap inside it', () => {
     const regla = css().slice(css().indexOf('\n.pet-col-compat .badge {'))
@@ -992,12 +993,56 @@ describe('«Subir seleccionadas» en Peticiones', () => {
 
     it('a «Subir» whose library row is gone says so instead of doing nothing', async () => {
       await paginaConSeleccion([PELICULA])
-      vi.mocked(getLibraryItem).mockRejectedValueOnce(new Error('404'))
+      vi.mocked(getLibraryItem).mockRejectedValueOnce(new ApiClientError('No existe.', 404, null))
       await pulsar(uploadButtonOf(70)!)
       const notice = await esperar(() => document.querySelector('.pet-row-notice'))
-      expect(notice.textContent).toContain('No se pudo abrir «Única»')
+      expect(notice.textContent).toContain('No se pudo abrir «Única»: puede que ya no esté en la biblioteca')
       expect(abierta()).toBeNull()
       expect(location.pathname.startsWith('/requests')).toBe(true)
+    })
+
+    it('a read that fails for another reason (the library row or the request) only asks to try again', async () => {
+      await paginaConSeleccion([PELICULA])
+      vi.mocked(getLibraryItem).mockRejectedValueOnce(new ApiClientError('Ocupado.', 503, null))
+      await pulsar(uploadButtonOf(70)!)
+      await esperar(() => document.querySelector('.pet-row-notice')?.textContent?.includes('No se pudo abrir «Única». Prueba de nuevo.'))
+      await pulsar(boton('Cerrar aviso'))
+      vi.mocked(getRequestDetail).mockRejectedValueOnce(new ApiClientError('Ocupado.', 503, null))
+      await pulsar(uploadButtonOf(70)!)
+      await esperar(() => document.querySelector('.pet-row-notice')?.textContent?.includes('No se pudo abrir «Única». Prueba de nuevo.'))
+      expect(abierta()).toBeNull()
+    })
+
+    it('a request opened while its row\'s «Subir» was reading stays open: the wizard doesn\'t take over', async () => {
+      await paginaConSeleccion([PELICULA])
+      let deliver: (d: RequestDetailResponse) => void = () => {}
+      vi.mocked(getRequestDetail).mockReturnValueOnce(new Promise(r => { deliver = r }))
+      await pulsar(uploadButtonOf(70)!)
+      history.pushState(null, '', '/requests/70')
+      await act(async () => { deliver(detalle(70) as RequestDetailResponse) })
+      await act(async () => { await new Promise(r => setTimeout(r, 20)) })
+      expect(getLibraryItem).not.toHaveBeenCalled()
+      expect(abierta()).toBeNull()
+    })
+
+    it('«Ver la subida» ignores another tracker\'s upload linked to the request, clears a stale pick, and stays if you left', async () => {
+      const UPLOADING = peticion(77, lista({ title: 'Ya va', library_item_id: 20, readiness_status: 'uploading' }))
+      vi.mocked(getUploads).mockResolvedValue([{ id: 504, status: 'running', request_item_id: 77, library_item_id: 20, tracker: 'nobs' }] as never)
+      await paginaConSeleccion([UPLOADING])
+      sessionStorage.setItem('emuwarez_open_upload', '999')
+      const ver = () => document.querySelector<HTMLButtonElement>('.pet-view-upload')!
+      await pulsar(ver())
+      await esperar(() => navegar.mock.calls.length > 0)
+      expect(sessionStorage.getItem('emuwarez_open_upload')).toBeNull()
+
+      navegar.mockClear()
+      let deliver: (j: never) => void = () => {}
+      vi.mocked(getUploads).mockReturnValueOnce(new Promise(r => { deliver = r }))
+      await pulsar(ver())
+      history.pushState(null, '', '/library')
+      await act(async () => { deliver([] as never) })
+      await act(async () => { await new Promise(r => setTimeout(r, 20)) })
+      expect(navegar).not.toHaveBeenCalled()
     })
 
     it('one whose upload started since the list loaded opens nothing: it says so and the list reloads', async () => {

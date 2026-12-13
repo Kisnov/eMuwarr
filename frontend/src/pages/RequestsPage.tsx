@@ -14,8 +14,9 @@ import { getReadinessActionLabel, getReadinessLabel, getReclamadaInfo, getReques
 import { HoverTitle, Tooltip, useTooltip } from '../components/Tooltip'
 import { ChipTracker } from '../components/ChipTracker'
 import { useSync } from '../context/SyncContext'
-import { abrirAsistente, SECCION_ASISTENTE, useAlEncolarSubida } from '../utils/asistenteSesion'
+import { abrirAsistente, hayAperturaPendiente, SECCION_ASISTENTE, useAlEncolarSubida } from '../utils/asistenteSesion'
 import { getLibraryItem } from '../api/library'
+import { ApiClientError } from '../api/client'
 import { useInstancias } from '../hooks/useInstancias'
 import type { LibraryItemResponse, InstanceSafeResponse } from '../types/api'
 import { posterUrl, idVerifyUrl, buildDeepLink } from '../utils/libraryItem'
@@ -233,8 +234,9 @@ function closedReason(item: Pick<RequestItemResponse, 'readiness_status' | 'trac
 }
 
 // The compatibility badge says nothing new when it only repeats the group the row sits in («Compatible» under «Lista
-// para subir», «No importada» under «No la tienes», «Parcial» or «No compatible» next to the reason a «Parcial» row
-// gives). Grouped, the list drops it there and keeps the reason; flat (another order), every row has its badge.
+// para subir», «No importada» under «No la tienes», any badge next to the reason a «Parcial» row gives: that reason is
+// the specific statement, and a «Compatible» beside «Sin castellano» would read as contradicting it). Grouped, the list
+// drops it there and keeps the reason; flat (another order), every row has its badge.
 function badgeRepeatsGroup(item: Pick<RequestItemResponse, 'compatibility_status'>, group: GrupoPeticion, reason: string | null): boolean {
   const status = item.compatibility_status || 'Sin coincidencia'
   switch (group) {
@@ -881,9 +883,6 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
     const libItem = await getLibraryItem(libraryItemId)
     abrirAsistente({ item: libItem, preselect, requestId, origen: 'requests' })
   }, [])
-  const openUpload = useCallback(async (libraryItemId: number, preselect?: PreseleccionDePeticion, requestId?: number) => {
-    try { await openUploadOrThrow(libraryItemId, preselect, requestId) } catch { /* ignore */ }
-  }, [openUploadOrThrow])
 
   // «Subir» on a row: the detail is read first, as «Subir seleccionadas» does, for two things the list doesn't carry or
   // may have stale: the row the request refers to (`match.library_target_id`, the season or episode asked for, the one
@@ -905,13 +904,32 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
     const control = row?.querySelector<HTMLElement>('.pet-upload') ?? row?.querySelector<HTMLElement>('.lib-title-link')
     control?.focus({ preventScroll: true })
   }
+  // A wizard that didn't open (another upload in preparation is waiting for its «Dejarla y empezar esta», or the
+  // section changed meanwhile) keeps no place for it, or a later ordinary exit would keep the list as it was. While
+  // that confirmation is pending the place stays: confirming opens the wizard after all.
+  const dropUnopenedWizardPlace = () => {
+    if (esDeLaSeccion(window.location.pathname, SECCION_ASISTENTE) || hayAperturaPendiente()) return
+    const place = returnTo.current
+    if (!place?.wizard) return
+    returnTo.current = place.control === 'upload' ? null : { ...place, wizard: false }
+  }
+  // Still on the list it was pressed on: not another section, not a request's detail opened meanwhile.
+  const stillOnList = () => esDeLaSeccion(window.location.pathname, 'requests') && getDetailIdFromPath('requests') == null
   const uploadFromRow = async (item: RequestItemResponse) => {
     if (rowUploading !== null) return
     setRowUploading(item.id)
     setRowNotice(null)
     const title = `«${requestDisplayTitle(item)}»`
     try {
-      const d = await getRequestDetail(item.id)
+      let d: Awaited<ReturnType<typeof getRequestDetail>>
+      try {
+        d = await getRequestDetail(item.id)
+      } catch {
+        if (stillOnList()) setRowNotice({ text: t('No se pudo abrir {title}. Prueba de nuevo.', { title }), requestId: item.id })
+        return
+      }
+      // The user moved on while the request was read: the wizard doesn't take over what they chose instead.
+      if (!stillOnList()) return
       const target = d.match ? (d.match.library_target_id ?? d.match.library_item_id ?? item.library_item_id) : null
       const fresh = {
         compatibility_status: d.compatibility_status ?? item.compatibility_status,
@@ -934,21 +952,28 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
           episode: item.req_scope === 'episode' ? item.req_episode : null,
           tracker: item.tracker,
         }, item.id)
+      } catch (e) {
+        // Only a 404 means the library row is gone; anything else is a failed read worth retrying.
+        const gone = e instanceof ApiClientError && e.status === 404
+        setRowNotice({
+          text: gone
+            ? t('No se pudo abrir {title}: puede que ya no esté en la biblioteca tras la última sincronización.', { title })
+            : t('No se pudo abrir {title}. Prueba de nuevo.', { title }),
+          requestId: item.id,
+        })
       } finally {
-        // The wizard didn't open (another upload in preparation asks first, or the section changed meanwhile): no
-        // place is kept for it, or a later ordinary exit would keep the list as it was.
-        if (!esDeLaSeccion(window.location.pathname, SECCION_ASISTENTE) && returnTo.current?.control === 'upload') {
-          returnTo.current = null
-        }
+        dropUnopenedWizardPlace()
       }
-    } catch {
-      setRowNotice({
-        text: t('No se pudo abrir {title}: puede que ya no esté en la biblioteca tras la última sincronización.', { title }),
-        requestId: item.id,
-      })
     } finally {
       setRowUploading(null)
     }
+  }
+  // The detail's «Subir a eMuwarez»: closing the wizard without uploading comes back to the list where the detail was
+  // opened from, like a row's «Subir» does, at that request's title.
+  const uploadFromDetail = async (libraryItemId: number, preselect?: PreseleccionDePeticion, requestId?: number) => {
+    if (returnTo.current) returnTo.current = { ...returnTo.current, wizard: true }
+    try { await openUploadOrThrow(libraryItemId, preselect, requestId) } catch { /* the detail's button only shows with a match */ }
+    finally { dropUnopenedWizardPlace() }
   }
 
   // «Ver la subida», on a row or in the detail of a request whose upload is running or queued. The list doesn't carry
@@ -969,27 +994,37 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
         .filter(j => j.status !== 'ready' || j.stage === 'queued')
       const tracker = item.tracker ?? 'emu'
       const rows = new Set(libraryIds.filter((id): id is number => id != null))
-      const job = jobs.find(j => j.request_item_id === item.id)
+      // A row knows only the matched row; a season or episode asked for is in the request's detail.
+      if (libraryIds.length === 1 && item.req_scope && item.req_scope !== 'all') {
+        const d = await getRequestDetail(item.id).catch(() => null)
+        if (d?.match?.library_target_id != null) rows.add(d.match.library_target_id)
+      }
+      const job = jobs.find(j => j.request_item_id === item.id && (j.tracker ?? 'emu') === tracker)
         ?? jobs.find(j => j.request_item_id == null && j.library_item_id != null && rows.has(j.library_item_id)
           && (j.tracker ?? 'emu') === tracker)
       jobId = job?.id ?? null
     } catch { /* Subidas opens anyway: the upload is in its list */ }
-    if (jobId != null) {
-      try { sessionStorage.setItem('emuwarez_open_upload', String(jobId)) } catch { /* ignore */ }
-    }
     viewingRef.current = false
     setViewingUpload(null)
+    // The user moved on to another section while the uploads were read: they stay there.
+    if (!esDeLaSeccion(window.location.pathname, 'requests')) return
+    // No job found: Subidas opens on its list, not on a job an earlier press left waiting there.
+    try {
+      if (jobId != null) sessionStorage.setItem('emuwarez_open_upload', String(jobId))
+      else sessionStorage.removeItem('emuwarez_open_upload')
+    } catch { /* ignore */ }
     onNavigate?.('uploads')
   }
 
   // Where the list was when a request's detail or the wizard took its place: which row, which of its controls (its
   // title, or the «Subir» that opened the wizard) and how far down. Coming back («Volver a Peticiones», Back, or the
   // wizard closed without uploading) puts the list there again and the focus on that control.
-  const returnTo = useRef<{ id: number; control: 'title' | 'upload'; scrollTop: number } | null>(null)
+  // `wizard`: the place was kept for the upload wizard (a row's «Subir», or the «Subir a eMuwarez» of a detail opened from it).
+  const returnTo = useRef<{ id: number; control: 'title' | 'upload'; scrollTop: number; wizard?: boolean } | null>(null)
   const rememberPlace = (id: number, control: 'title' | 'upload') => {
     const list = scrollRef.current
     // Only from the list: a request opened from another request's detail goes back to the row the list was left on.
-    if (list) returnTo.current = { id, control, scrollTop: list.scrollTop }
+    if (list) returnTo.current = { id, control, scrollTop: list.scrollTop, wizard: control === 'upload' }
   }
   // `fallbackId`: the request whose detail just closed, when no place was kept for it (opened by its URL, from a
   // notification or the Panel): its row, wherever it is in the list.
@@ -1204,7 +1239,7 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
 
   // What the wizard queues changes the request's state. Its row has no «Subir» to come back to any more.
   useAlEncolarSubida(() => {
-    if (returnTo.current?.control === 'upload') returnTo.current = null
+    if (returnTo.current?.wizard) returnTo.current = null
     loadItems(offset)
   })
 
@@ -1228,7 +1263,7 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
       return
     }
     // Back from the wizard a row's «Subir» opened, without uploading: the focus goes back to that «Subir».
-    if (returnTo.current?.control === 'upload') restorePlace()
+    if (returnTo.current?.wizard) restorePlace()
   })
 
   function quitarFiltros() {
@@ -1261,7 +1296,7 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   }, [])
   useAlSalir(() => {
     // Leaving for the wizard keeps the place of the «Subir» that opened it; anything else starts afresh next time.
-    const toWizard = returnTo.current?.control === 'upload'
+    const toWizard = !!returnTo.current?.wizard
     if (!toWizard) returnTo.current = null
     keptForWizard.current = toWizard
     closeRequestDetail(false)
@@ -1534,7 +1569,7 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
         )}
       </td>
       <td className={`pet-col-autor${item.is_mine && item.author ? ' pet-col-autor-mio' : ''}`}>
-        <div className="pet-autor"><AuthorCell author={item.author} isMine={item.is_mine} /></div>
+        <div className="pet-author"><AuthorCell author={item.author} isMine={item.is_mine} /></div>
         <div className="pet-line2"><CreatedAt createdAt={item.created_at} /></div>
       </td>
       <td className="pet-col-action">{rowAction(item)}</td>
@@ -1574,7 +1609,7 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
             readiness={readiness}
             onBack={() => closeRequestDetail()}
             onShowCandidates={() => setShowCandidates(true)}
-            onUpload={openUpload}
+            onUpload={uploadFromDetail}
             onOpenLibraryItem={goToLibraryItem}
             onViewUpload={ids => viewUpload(detail, ids)}
             viewingUpload={viewingUpload === detail.id}

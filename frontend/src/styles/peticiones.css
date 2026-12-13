@@ -388,7 +388,7 @@
 }
 
 /* A long name ends in «…» (the detail has it whole). */
-.pet-autor,
+.pet-author,
 .pet-col-autor .pet-line2 {
   overflow: hidden;
   white-space: nowrap;
@@ -575,7 +575,7 @@
   color: var(--text-muted);
 }
 
-.pet-autor {
+.pet-author {
   line-height: 20px;
 }
 
@@ -818,7 +818,7 @@
     color: var(--text-muted);
   }
 
-  .pet-col-autor:not(.pet-col-autor-mio) .pet-autor {
+  .pet-col-autor:not(.pet-col-autor-mio) .pet-author {
     display: none;
   }
 
