@@ -791,6 +791,12 @@ describe('Configuración: overview, areas and address', () => {
     const options = [...document.querySelectorAll<HTMLOptionElement>('.aj-lateral__selector option')].map(o => o.textContent)
     expect(options).toContain('TMDb (Sin clave)')
     expect(document.querySelector<HTMLSelectElement>('.aj-lateral__selector select')!.value).toBe('emuwarez')
+    // Open, an area's missing state is in its own header: its row doesn't repeat the pill, nor describe itself with it.
+    const tmdb = nav.querySelector<HTMLAnchorElement>('a[href="/settings/tmdb"]')!
+    await act(async () => { tmdb.click() })
+    expect(flag('tmdb')).toBeUndefined()
+    expect(tmdb.hasAttribute('aria-describedby')).toBe(false)
+    expect(flag('qbittorrent')).toBe('Sin URL')
   })
 
   it('the side list repeats the overview\'s good states quietly, never on the open area, and names a link by its area alone', async () => {
@@ -889,6 +895,57 @@ describe('Configuración: overview, areas and address', () => {
       height.mockRestore()
       client.mockRestore()
       box.mockRestore()
+    }
+  })
+
+  it('a focus that also has to scroll the area places the list again afterwards, so the search stays in view', async () => {
+    // The area's grid row (750 px) holds the stuck list (700 px) in a 500 px scroller: the list's place is clamped by
+    // that row, which moves with the area's scroll.
+    let scrolled = 0
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) { return this.classList.contains('aj-lateral') ? 700 : 0 })
+    const client = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) { return this.classList.contains('aj-cuerpo') ? 500 : 0 })
+    const rect = (top: number, h: number) => ({ top, bottom: top + h, left: 0, right: 200, width: 200, height: h, x: 0, y: top, toJSON: () => ({}) })
+    const box = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const aside = document.querySelector<HTMLElement>('.aj-lateral')!
+      const rowTop = 100 - scrolled
+      const asideTop = Math.max(rowTop, Math.min(100 + (parseFloat(aside.style.top) || 0), rowTop + 750 - 700))
+      if (this.classList.contains('aj-cuerpo')) return rect(100, 500) as DOMRect
+      if (this === aside) return rect(asideTop, 700) as DOMRect
+      if (aside.contains(this)) return rect(asideTop, 36) as DOMRect
+      return rect(0, 0) as DOMRect
+    })
+    try {
+      await montar(false, '/settings/notificaciones')
+      const aside = document.querySelector<HTMLElement>('.aj-lateral')!
+      const scroller = document.querySelector<HTMLElement>('.aj-cuerpo')!
+      Object.defineProperty(scroller, 'scrollTop', {
+        configurable: true, get: () => scrolled, set: (v: number) => { scrolled = Math.max(0, Math.min(250, v)) },
+      })
+      expect(aside.style.top).toBe('-200px')
+      await act(async () => { scroller.scrollTop = 150; scroller.dispatchEvent(new Event('scroll')) })
+      const search = aside.querySelector<HTMLElement>('input[type="search"]')!
+      await act(async () => { search.focus() })
+      expect(search.getBoundingClientRect().top).toBeGreaterThanOrEqual(scroller.getBoundingClientRect().top)
+    } finally {
+      height.mockRestore()
+      client.mockRestore()
+      box.mockRestore()
+    }
+  })
+
+  it('the room kept under an open area follows the save bar\'s real height when it wraps', async () => {
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) { return this.classList.contains('aj-guardado') ? 81 : 0 })
+    try {
+      await montar(false, '/settings/qbittorrent')
+      const scroller = document.querySelector<HTMLElement>('.aj-cuerpo')!
+      expect(scroller.style.getPropertyValue('--aj-guardado-real')).toBe('')
+      await escribir(campo('Tag'), 'Nuevo')
+      expect(scroller.style.getPropertyValue('--aj-guardado-real')).toBe('81px')
+    } finally {
+      height.mockRestore()
     }
   })
 

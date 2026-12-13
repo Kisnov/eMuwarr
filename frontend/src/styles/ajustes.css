@@ -432,7 +432,7 @@
 .aj-cuerpo {
   scrollbar-gutter: stable;
   /* La barra de guardado, pegada abajo, no tapa el campo que recibe el foco. */
-  scroll-padding-bottom: calc(var(--aj-guardado-alto) + 26px);
+  scroll-padding-bottom: calc(max(var(--aj-guardado-alto), var(--aj-guardado-real, 0px)) + 26px);
 }
 
 /* La tarjeta: cabecera con icono, título y estado, y los campos debajo con el mismo ritmo en todas. */
@@ -1344,12 +1344,13 @@
    gap): at the end of an area the bar would still push the list up. While the bar shows, the content column runs on
    under it and the grid gives that room back, so the row reaches the bottom of the scroller and the content still
    ends above the bar. */
+/* The bar's measured height when it has wrapped (ConfigTab's useSaveBarRoom), never less than its minimum. */
 .aj-config:has(> .aj-guardado) > .aj-detalle:not([hidden]) {
-  margin-bottom: calc(-1 * (var(--aj-guardado-alto) + 16px));
+  margin-bottom: calc(-1 * (max(var(--aj-guardado-alto), var(--aj-guardado-real, 0px)) + 16px));
 }
 
 .aj-config:has(> .aj-guardado) > .aj-detalle:not([hidden]) > .aj-detalle__principal {
-  padding-bottom: calc(var(--aj-guardado-alto) + 16px);
+  padding-bottom: calc(max(var(--aj-guardado-alto), var(--aj-guardado-real, 0px)) + 16px);
 }
 
 /* The overview's groups carried over in miniature: the search on top, then each group's heading and its own card of

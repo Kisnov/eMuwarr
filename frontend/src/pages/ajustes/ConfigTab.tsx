@@ -537,6 +537,10 @@ function useStickySideList(list: RefObject<HTMLElement | null>, active: boolean)
       const box = medir(el)
       if (box.top < view.top) scroller.scrollTop -= Math.ceil(view.top + FOCUS_MARGIN - box.top)
       else if (box.bottom > view.bottom) scroller.scrollTop += Math.ceil(box.bottom - view.bottom + FOCUS_MARGIN)
+      else return
+      // That scroll moved the grid's row, and the list's room in it: place the list again from where things stand now.
+      scrolledTo = scroller.scrollTop
+      setTop(showing(el))
     }
     // Back to the lift once the focus has really left the list: not while the window itself lost it (another app or
     // tab), since it comes back to the same row.
@@ -589,6 +593,24 @@ function useHiddenQuietStates(list: RefObject<HTMLElement | null>, lines: string
     return () => { gone = true; observer?.disconnect() }
   }, [list, lines])
   return hidden
+}
+
+/** The save bar's real height on the page (`--aj-guardado-real`), for the room kept under an open area's content: the
+ *  bar wraps to two lines when its summary is long, the window narrow or the UI size large, and its 54 px minimum
+ *  (`--aj-guardado-alto`) would then leave the last controls under it. */
+function useSaveBarRoom(root: RefObject<HTMLElement | null>, shown: boolean) {
+  useLayoutEffect(() => {
+    const page = root.current
+    const bar = page?.querySelector<HTMLElement>(':scope > .aj-guardado')
+    if (!page || !bar || !shown) return
+    // On the scroller, so its own scroll padding (a focused field kept clear of the bar) reads it too.
+    const holder = page.closest<HTMLElement>('.aj-cuerpo') ?? page
+    const measure = () => { holder.style.setProperty('--aj-guardado-real', `${bar.offsetHeight}px`) }
+    measure()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    observer?.observe(bar)
+    return () => { observer?.disconnect(); holder.style.removeProperty('--aj-guardado-real') }
+  }, [root, shown])
 }
 
 // The title and purpose of an area made of several cards (Diagnóstico, Backup), above them.
@@ -816,6 +838,7 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
   // The side list stays in view while a long area scrolls (see useStickySideList).
   const lateral = useRef<HTMLElement>(null)
   useStickySideList(lateral, !!area)
+  useSaveBarRoom(raiz, showBar)
 
   const n = form.cambios
   const barSummary = configDirty && notifDirty
@@ -1023,7 +1046,8 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
                 <p className="aj-lateral__titulo" id={`aj-lateral-${g.id}`}>{g.title}</p>
                 <ul className="aj-lista aj-lateral__lista placeholder-card">
                   {AREAS.filter(a => a.group === g.id).map(a => {
-                    const flag = flagOf(a.id)
+                    // The open area's state, good or missing, is in its own header: its row doesn't repeat it.
+                    const flag = a.id === area ? null : flagOf(a.id)
                     const quiet = quietStateOf(a.id)
                     // Named by the area alone; its unsaved ring and its state (pill, or quiet line while it shows) describe it.
                     const base = `aj-lateral-${a.id}`
