@@ -218,7 +218,7 @@ export function CarrilListo({ recomendaciones, error, onReintentar, onSubir, onV
           </div>
         )}
         {ver && (
-          <div className="panel-pie panel-pie-carril" data-foot>
+          <div className="panel-pie panel-pie-carril" data-foot={todas ? '' : 'clip'}>
             <button type="button" className="btn btn-ghost btn-sm panel-ver-todas" aria-expanded={todas} onClick={() => toggleAll(filasFuera === 0 && ideasFuera)} ref={refBoton}>
               {todas ? t('Ver menos')
                 : filasFuera > 0 ? t('Ver todas ({n})', { n: peticiones.length })

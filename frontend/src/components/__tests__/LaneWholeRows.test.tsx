@@ -450,6 +450,25 @@ describe('Carril: a lane whose room changes', () => {
     expect(document.activeElement).toBe(boton('fila 1'))
   })
 
+  it('more room after rows were left out: they all come back once they fit without the «Ver todas» footer', async () => {
+    let setRoom: (n: number) => void = () => {}
+    function ClipFoot() {
+      const [alto, setAlto] = useState(PARA_200)
+      setRoom = setAlto
+      return (
+        <Carril titulo="Lista" alto={alto} pie={c => (c.length ? <p className="pie" data-foot="clip">{c.length}</p> : null)}>
+          {[0, 1, 2, 3, 4].map(i => <div key={i} data-row="fila" data-top={i * 60} data-h={60}>{`fila ${i}`}</div>)}
+        </Carril>
+      )
+    }
+    await montar(<ClipFoot />)
+    expect(ocultas()).toEqual([false, false, true, true, true])
+    // The lane is 1000 with a body of 900 and the 30 px footer: 70 of header. 290 px for rows with the footer (they need
+    // 300), 320 without it.
+    await act(async () => { setRoom(70 + 30 + 1 + 290) })
+    expect(ocultas()).toEqual([false, false, false, false, false])
+  })
+
   it('no room to measure against any more: nothing is cut, and the footer counts nothing left out', async () => {
     let visto: string[] = []
     await montar(<Viva visto={c => { visto = c }} />)
