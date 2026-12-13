@@ -11,7 +11,7 @@ export function BarraGuardado({ resumen, etiqueta = t('Guardar'), guardando, des
   onDescartar?: () => void
 }) {
   return (
-    <div className="aj-guardado">
+    <div className="aj-guardado sticky-action-bar">
       <span role="status" className="aj-guardado__cuenta">{resumen}</span>
       <div className="aj-guardado__acciones">
         {onDescartar && (

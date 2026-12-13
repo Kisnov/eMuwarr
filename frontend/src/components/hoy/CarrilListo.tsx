@@ -1,8 +1,9 @@
+import { useEffect, useRef, useState } from 'react'
 import type { DashboardRecommendationItem } from '../../api/dashboard'
 import { claveDelPanel } from '../../utils/lote'
-import { lineaDeEspecificaciones, textoDeAporte, type RecomendacionesRepartidas } from '../../utils/hoy'
+import { lineaDeEspecificaciones, partesDelTitulo, textoDeAporte, type RecomendacionesRepartidas } from '../../utils/hoy'
 import { recompensaDeRecomendacion } from '../../utils/recomendaciones'
-import { DetailTitleText, LanguageValueIcon, PlainValue, ReleaseGroupValueIcon, SubtitleValueIcon } from '../DetailCard'
+import { LanguageValueIcon, PlainValue, ReleaseGroupValueIcon, SubtitleValueIcon } from '../DetailCard'
 import { EmptyState } from '../EmptyState'
 import { ErrorState } from '../ErrorState'
 import { IconoEstrella, IconoPuntos } from '../Iconos'
@@ -14,6 +15,22 @@ import { Cartel } from './Cartel'
 import { t } from '../../i18n'
 
 const esSerie = (item: DashboardRecommendationItem) => ['series', 'season', 'episode'].includes(item.item_type)
+
+function TituloFila({ title }: { title: string }) {
+  const { nombre, anio, cola, resto } = partesDelTitulo(title)
+  if (!anio) return <span className="panel-titulo-nombre">{nombre}</span>
+  return (
+    <>
+      <span className="panel-titulo-nombre">{nombre}</span>{' '}
+      <span className="panel-titulo-cola"><span className="detcard-anio">{anio}</span>{cola}</span>
+      {resto && <>{' '}<span className="panel-titulo-resto">{resto}</span></>}
+    </>
+  )
+}
+
+// Whether a part of the title is cut short on view (side by side, a long name ends in «…»).
+const cortado = (linea: HTMLElement | null) =>
+  !!linea && [...linea.querySelectorAll<HTMLElement>('.panel-titulo-nombre, .panel-titulo-resto, .panel-titulo-cola')].some(el => el.scrollWidth > el.clientWidth + 1)
 
 // «Subir seleccionadas»: lo marcado vive en el Panel (que lo limpia al salir y al encolar el lote); aquí, la casilla
 // de cada fila, el botón «Seleccionar» y la barra al pie del carril.
@@ -43,8 +60,13 @@ function Fila({ item, extra, verPeticion, accion, onVerFicha, seleccion }: {
   const grupo = item.release_group?.trim()
   const audio = item.audio_languages ?? []
   const subs = item.subtitle_languages ?? []
+  // A title cut short shows itself whole in its tip; checked as the pointer or the focus comes to it, not on every
+  // resize. Only then: otherwise the tip (the link's description) would repeat its name.
+  const linea = useRef<HTMLDivElement>(null)
+  const [tituloCortado, setTituloCortado] = useState(false)
+  const comprobar = () => setTituloCortado(cortado(linea.current))
   return (
-    <li className="panel-item">
+    <li className="panel-item" data-row="fila" data-key={claveDelPanel(item)}>
       {seleccion?.activa && (
         <CasillaLote
           item={item} titulo={item.content_name} seleccionado={seleccion.tiene(claveDelPanel(item))}
@@ -53,9 +75,18 @@ function Fila({ item, extra, verPeticion, accion, onVerFicha, seleccion }: {
       )}
       <Cartel url={item.poster_url} serie={esSerie(item)} />
       <div className="panel-item-texto">
-        <HoverTitle className="hover-link panel-item-titulo" href={`/library/${item.id}`} onClick={() => onVerFicha(item)} tip={t('Ver ficha del contenido')}>
-          <DetailTitleText title={item.content_name} />
-        </HoverTitle>
+        {/* «Ver petición» on the title line, not with the chips: there it wrapped onto a line of its own in a narrow lane,
+            and the row grew by a line. Every row is as tall as the others, so the lane's room counts whole rows. Stacked,
+            the title wraps and «Ver petición» follows its last word (panel.css). */}
+        <div className="panel-item-linea" ref={linea} onMouseOver={comprobar} onFocus={comprobar}>
+          <HoverTitle className="hover-link panel-item-titulo" href={`/library/${item.id}`} onClick={() => onVerFicha(item)}
+            tip={tituloCortado ? t('{title} · Ver ficha del contenido', { title: item.content_name }) : t('Ver ficha del contenido')}>
+            <TituloFila title={item.content_name} />
+          </HoverTitle>
+          {/* Stacked, the space before «Ver petición»: one that, unlike a margin, isn't left at the start of a line. */}
+          {verPeticion && <span className="panel-item-hueco"> </span>}
+          {verPeticion && <HoverTitle as="span" className="hover-link panel-item-ver" href={`/requests/${item.rec_request_id}`} onClick={verPeticion} tip={t('Abrir la petición en Peticiones')}>{t('Ver petición')}</HoverTitle>}
+        </div>
         <div className="panel-item-spec">{spec}</div>
         {(item.rec_aportes ?? []).length > 0 && (
           <div className="panel-item-aportes">
@@ -63,6 +94,7 @@ function Fila({ item, extra, verPeticion, accion, onVerFicha, seleccion }: {
             {(item.rec_aportes ?? []).map((a, i) => <span key={i} className="panel-aporte">{textoDeAporte(a)}</span>)}
           </div>
         )}
+        {/* A request's row keeps this line even with nothing in it, so all its rows are equally tall. */}
         {(grupo || audio.length > 0 || subs.length > 0 || verPeticion) && (
           <div className="panel-item-meta">
             {grupo && (
@@ -81,7 +113,6 @@ function Fila({ item, extra, verPeticion, accion, onVerFicha, seleccion }: {
                 <PlainValue icon={<SubtitleValueIcon />}><span className="solo-lector">{t('Subtítulos: ')}</span>{subs.join(', ')}</PlainValue>
               </span>
             )}
-            {verPeticion && <HoverTitle as="span" className="hover-link panel-item-ver" href={`/requests/${item.rec_request_id}`} onClick={verPeticion} tip={t('Abrir la petición en Peticiones')}>{t('Ver petición')}</HoverTitle>}
           </div>
         )}
       </div>
@@ -95,17 +126,21 @@ function Fila({ item, extra, verPeticion, accion, onVerFicha, seleccion }: {
 
 // «Listo para subir»: las peticiones de eMuwarez que tu biblioteca ya cubre, la que más paga primero. Debajo, plegado,
 // lo que no es una petición: contenido único que podrías subir y faltantes que podrías pedir.
-export function CarrilListo({ recomendaciones, error, onReintentar, onSubir, onVerPeticion, onVerFicha, onSubirUnico, onPedir, seleccion }: {
+export function CarrilListo({ recomendaciones, error, onReintentar, onSubir, onVerPeticion, onVerPeticiones, onVerFicha, onSubirUnico, onPedir, seleccion, alto = null }: {
   recomendaciones: RecomendacionesRepartidas
   // Si no se pudieron pedir: se dice, en vez de enseñar «Ninguna petición lista», que sería mentira.
   error?: string | null
   onReintentar?: () => void
   onSubir: (item: DashboardRecommendationItem) => void
   onVerPeticion: (item: DashboardRecommendationItem) => void
+  // The empty lane's one action: the requests themselves, in Peticiones.
+  onVerPeticiones?: () => void
   onVerFicha: (item: DashboardRecommendationItem) => void
   onSubirUnico: (item: DashboardRecommendationItem) => void
   onPedir: (item: DashboardRecommendationItem) => void
   seleccion?: SeleccionCarril
+  // How tall the lane may be (see Carril).
+  alto?: number | null
 }) {
   const { peticiones, unicos, faltantes, mejoras } = recomendaciones
   const otros = unicos.length + faltantes.length + mejoras.length
@@ -113,10 +148,85 @@ export function CarrilListo({ recomendaciones, error, onReintentar, onSubir, onV
     ? (peticiones.length === 1 ? t('{n} petición · por recompensa', { n: 1 }) : t('{n} peticiones · por recompensa', { n: peticiones.length }))
     : undefined
   const seleccionables = peticiones.length + unicos.length + mejoras.length
+  // «Ver todas»: the lane shows every row at its own height and the page scrolls, instead of the rows that fit. While
+  // selecting it shows them all as well, so any of them can be ticked.
+  const [todas, setTodas] = useState(false)
+  const seleccionando = !!seleccion?.activa
+  // Nothing to show and nothing failed: «Ninguna petición lista», with its way to Peticiones in the footer.
+  const vacio = peticiones.length === 0 && !error
+  // Starting a selection drops «Ver todas»: the lane shows every row while selecting anyway, and once the selection
+  // ends it goes back to the rows that fit (a «Ver menos» left on view while selecting would do nothing visible and,
+  // gone on the next render, take the focus with it). Adjusted while rendering, not in an effect.
+  const [antes, setAntes] = useState(seleccionando)
+  if (antes !== seleccionando) {
+    setAntes(seleccionando)
+    if (seleccionando) setTodas(false)
+  }
+  const masRef = useRef<HTMLDetailsElement>(null)
+  const listaRef = useRef<HTMLUListElement>(null)
+  const botonRef = useRef<HTMLButtonElement>(null)
+  // After «Ver todas» the focus goes to the first row that was left out (the button is now far below, off screen);
+  // after «Ver menos» it stays on the button, brought into view.
+  const tras = useRef<{ que: 'desplegar'; vistas: number } | { que: 'plegar' } | null>(null)
+  const alternarTodas = () => {
+    if (todas) {
+      // Folding back with «Otras ideas» open would leave its summary out of view: it folds too.
+      if (masRef.current) masRef.current.open = false
+      tras.current = { que: 'plegar' }
+    } else {
+      const vistas = listaRef.current ? [...listaRef.current.children].filter(li => !li.hasAttribute('data-clipped')).length : 0
+      tras.current = { que: 'desplegar', vistas }
+    }
+    setTodas(v => !v)
+  }
+  useEffect(() => {
+    const paso = tras.current
+    tras.current = null
+    if (paso?.que === 'desplegar') {
+      const fila = listaRef.current?.children[paso.vistas]
+      const destino = fila?.querySelector<HTMLElement>('.panel-item-titulo') ?? masRef.current?.querySelector('summary')
+      destino?.focus()
+    } else if (paso?.que === 'plegar') {
+      botonRef.current?.scrollIntoView?.({ block: 'nearest' })
+    }
+  }, [todas])
+  // The footer: what doesn't fit, and the batch bar while selecting (it sticks to the bottom of the window).
+  const pie = (clipped: string[]) => {
+    const filasFuera = clipped.filter(c => c === 'fila').length
+    const ideasFuera = clipped.includes('mas')
+    const ver = !seleccionando && (todas || filasFuera > 0 || ideasFuera)
+    return (
+      <>
+        {/* The empty lane's one action, where and as «En curso» puts its own: a quiet link in the footer. */}
+        {vacio && onVerPeticiones && (
+          <div className="panel-pie" data-foot>
+            <HoverTitle as="span" className="hover-link" href="/requests" onClick={onVerPeticiones} tip={t('Abrir Peticiones')}>{t('Ver peticiones')}</HoverTitle>
+          </div>
+        )}
+        {ver && (
+          <div className="panel-pie panel-pie-carril" data-foot>
+            <button type="button" className="btn btn-ghost btn-sm panel-ver-todas" aria-expanded={todas} onClick={alternarTodas} ref={botonRef}>
+              {todas ? t('Ver menos')
+                : filasFuera > 0 ? t('Ver todas ({n})', { n: peticiones.length })
+                  : t('Ver otras ideas')}
+            </button>
+          </div>
+        )}
+        {seleccion?.activa && (
+          <BarraLote
+            className="lote-barra-carril sticky-action-bar" total={seleccion.total}
+            vacia={t('Marca lo que quieras subir de una vez')}
+            textoSubir={t('Subir seleccionadas ({n})', { n: seleccion.total })}
+            onSubir={seleccion.onSubir} onLimpiar={seleccion.onLimpiar}
+          />
+        )}
+      </>
+    )
+  }
 
   return (
     <Carril
-      titulo={t('Listo para subir')} nota={nota} tour="dashboard-ready" encoge
+      titulo={t('Listo para subir')} nota={nota} tour="dashboard-ready" expandida={todas || seleccionando} alto={alto} filasMinimas={3}
       accion={seleccion && (seleccionables > 0 || seleccion.activa) && (
         <Tooltip content={t('Marca varias para subirlas de una vez')}>
           <button
@@ -129,21 +239,14 @@ export function CarrilListo({ recomendaciones, error, onReintentar, onSubir, onV
           </button>
         </Tooltip>
       )}
-      pie={seleccion?.activa && (
-        <BarraLote
-          className="lote-barra-carril" total={seleccion.total}
-          vacia={t('Marca lo que quieras subir de una vez')}
-          textoSubir={t('Subir seleccionadas ({n})', { n: seleccion.total })}
-          onSubir={seleccion.onSubir} onLimpiar={seleccion.onLimpiar}
-        />
-      )}
+      pie={pie}
     >
       {/* Un fallo se dice siempre. Sin nada que enseñar ocupa el carril; con recomendaciones de una carga anterior,
           es un aviso discreto encima y la lista se queda (puede estar desactualizada). */}
       {error && (peticiones.length === 0 && otros === 0 ? (
         <ErrorState title={t('No se pudo cargar')} message={error} onRetry={onReintentar} />
       ) : (
-        <div className="panel-aviso-carga" role="status">
+        <div className="panel-aviso-carga" role="status" data-row="aviso">
           <span>{error}</span>
           {onReintentar && <button type="button" className="btn btn-secondary btn-sm" onClick={onReintentar}>{t('Reintentar')}</button>}
         </div>
@@ -158,22 +261,23 @@ export function CarrilListo({ recomendaciones, error, onReintentar, onSubir, onV
           />
         )
       ) : (
-        <ul className="panel-lista">
+        <ul className="panel-lista" ref={listaRef}>
           {/* Un solo botón principal: el de la primera, la que más paga (la lista va por recompensa). */}
           {peticiones.map((item, i) => (
             <Fila key={item.rec_request_id ?? item.id} item={item} onVerFicha={onVerFicha} seleccion={seleccion}
               verPeticion={item.rec_request_id != null ? () => onVerPeticion(item) : undefined}
-              accion={<button type="button" className={`btn ${i === 0 ? 'btn-primary' : 'btn-secondary'} btn-sm`} onClick={() => onSubir(item)}>{t('Subir')}</button>} />
+              accion={<button type="button" className={`btn ${i === 0 && !seleccionando ? 'btn-primary' : 'btn-secondary'} btn-sm`} onClick={() => onSubir(item)}>{t('Subir')}</button>} />
           ))}
         </ul>
       )}
-      {/* Con una o dos peticiones el carril encoge al contenido: esta línea dice que no es que falte algo por cargar. */}
+      {/* With one or two requests the lane is as tall as they are: this line says nothing else is still loading. */}
       {peticiones.length > 0 && peticiones.length < 3 && (
-        <p className="panel-carril-nada-mas">{t('Nada más listo por ahora')}</p>
+        <p className="panel-carril-nada-mas" data-row="nota">{t('Nada más listo por ahora')}</p>
       )}
 
       {otros > 0 && (
-        <details className="panel-mas">
+        // Opening it shows everything: its rows don't fit in what's left of the lane.
+        <details className="panel-mas" data-row="mas" ref={masRef} onToggle={e => { if ((e.currentTarget as HTMLDetailsElement).open) setTodas(true) }}>
           <summary>{t('Otras ideas (sin petición)')}</summary>
           {unicos.length > 0 && (
             <>

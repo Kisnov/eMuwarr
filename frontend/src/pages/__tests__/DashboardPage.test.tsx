@@ -223,15 +223,15 @@ describe('Panel', () => {
     expect(peticiones[0].textContent).toContain('Película · 1080p WEB-DL · castellano (audio) · 6,0 GB')
     expect(peticiones[0].textContent).toContain('120.000')
     expect(carril('Listo para subir').textContent).toContain('2 peticiones')
-    // Con menos de tres, el carril encoge al contenido y una línea atenuada dice que no hay más (En curso sigue llenando el alto).
-    expect(carril('Listo para subir').classList.contains('panel-carril-encoge')).toBe(true)
+    // Con menos de tres, una línea atenuada dice que no hay más (each lane measures what its rows do).
     expect(carril('Listo para subir').querySelector('.panel-carril-nada-mas')?.textContent).toBe('Nada más listo por ahora')
-    expect(carril('En curso').classList.contains('panel-carril-encoge')).toBe(false)
 
     // En curso: la que trabaja antes que la que espera.
     const subidas = [...carril('En curso').querySelectorAll('.upload-row-title')].map(t => t.textContent)
     expect(subidas).toEqual(['Dragon Ball Daima · Temporada 1', 'Papillon (1973)'])
     expect(carril('En curso').textContent).toContain('1 subiendo · 1 en cola')
+    // The count is a status region: an upload that starts, ends or fails is announced.
+    expect(carril('En curso').querySelector('.panel-carril-nota')!.getAttribute('role')).toBe('status')
 
     // La franja: cinco tarjetas de las globales, con miles a la española y solo «En disco» en verde.
     const franja = document.querySelector('.panel-franja')!
@@ -341,7 +341,11 @@ describe('Panel', () => {
     expect(filas('Listo para subir')[0].querySelector('.panel-item-accion')!.textContent).toContain('Recompensa: 1200')
   })
 
-  it('la cuenta de eMuwarez va en la cabecera, entre el título y «Sincronizar todo»; sin perfil no sale nada', async () => {
+  // DOM order is reading order: the title, «Sincronizar todo», your accounts, the notices, the two lists, the figures.
+  const bloques = () => [...document.querySelector('.panel-pagina')!.children]
+    .map(c => c.getAttribute('data-testid') ?? c.className.split(' ').find(k => k.startsWith('panel-')))
+
+  it('la cuenta de eMuwarez va bajo el título y «Sincronizar todo», antes de los avisos; sin perfil no sale nada', async () => {
     await pagina()
     expect(document.querySelector('[data-testid="cuenta"]')).toBeNull()
     await desmontar()
@@ -349,11 +353,25 @@ describe('Panel', () => {
     cuenta.hayPerfil = true
     await pagina()
     const cabecera = document.querySelector('.panel-cabecera')!
-    expect([...cabecera.children].map(c => c.className || c.getAttribute('data-testid')))
-      .toEqual(['page-title', 'cuenta', 'panel-sincronizar'])
+    expect([...cabecera.children].map(c => c.className)).toEqual(['page-title', 'panel-sincronizar'])
+    expect(bloques()).toEqual(['panel-cabecera', 'cuenta', 'panel-atencion', 'panel-carriles', 'panel-franja'])
     // «Sincronizar todo» y la línea de la última sincronización, juntos a la derecha.
     expect(cabecera.querySelector('.panel-sincronizar')!.textContent).toContain('Sincronizar todo')
     expect(cabecera.querySelector('.panel-sincronizacion')!.textContent).toBe('Aún no se ha sincronizado')
+  })
+
+  it('en el móvil van primero los avisos y las dos listas, y tus cuentas debajo (también en el DOM)', async () => {
+    const antes = window.matchMedia
+    window.matchMedia = ((q: string) => ({
+      matches: q === '(max-width: 760px)', media: q, addEventListener: () => {}, removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia
+    try {
+      cuenta.hayPerfil = true
+      await pagina()
+      expect(bloques()).toEqual(['panel-cabecera', 'panel-atencion', 'panel-carriles', 'cuenta', 'panel-franja'])
+    } finally {
+      window.matchMedia = antes
+    }
   })
 
   it('«Necesita atención» enseña la instancia caída, la subida fallida y la versión nueva; nada en verde', async () => {
@@ -365,7 +383,11 @@ describe('Panel', () => {
     ])
     vi.mocked(getVersionInfo).mockResolvedValue({ version: '0.14.0', estado: 'hay_novedad', ultima: { version: '0.14.1' } })
     await pagina()
-    await esperar(() => banda().querySelectorAll('.panel-aviso').length === 3)
+    // Two on view, the third behind «y 1 más».
+    await esperar(() => banda().querySelector('.panel-atencion-mas'))
+    expect(banda().querySelectorAll('.panel-aviso')).toHaveLength(2)
+    await pulsar(banda().querySelector('.panel-atencion-mas')!)
+    expect(banda().querySelectorAll('.panel-aviso')).toHaveLength(3)
 
     const avisos = [...banda().querySelectorAll('.panel-aviso')].map(a => a.textContent)
     expect(avisos[0]).toContain('Radarr up no responde')
@@ -375,7 +397,6 @@ describe('Panel', () => {
     expect(avisos[2]).toContain('Versión nueva 0.14.1 publicada')
     expect(texto()).not.toContain('Configurado')
     expect(banda().querySelector('h2')!.textContent).toBe('Necesita atención 3')
-    expect(banda().querySelector('button')).toBeNull()
     // Una instancia que no responde avisa en ámbar (se recupera sola), no en gris: el gris dice «sin estado».
     const puntos = [...banda().querySelectorAll('.panel-punto')].map(p => p.className)
     expect(puntos[0]).toContain('panel-punto-aviso')
@@ -395,7 +416,8 @@ describe('Panel', () => {
     vi.mocked(getDashboardSummary).mockResolvedValue(resumen({ tmdb_error: 'API key de TMDb inválida o no autorizada' }))
     vi.mocked(getVersionInfo).mockResolvedValue({ version: '0.14.0', estado: 'hay_novedad', ultima: { version: '0.14.1' } })
     await pagina()
-    await esperar(() => banda().querySelectorAll('.panel-aviso').length === 3)
+    await esperar(() => banda().querySelector('.panel-atencion-mas'))
+    await pulsar(banda().querySelector('.panel-atencion-mas')!)
 
     const avisos = [...banda().querySelectorAll('.panel-aviso')].map(a => a.textContent)
     expect(avisos[0]).toContain('eMuwarez da error')
@@ -411,7 +433,7 @@ describe('Panel', () => {
     expect(navegar).toHaveBeenCalledWith('settings')
   })
 
-  it('con más de cuatro avisos enseña cuatro y «y N más» despliega el resto', async () => {
+  it('con más de dos avisos enseña dos y «y N más» despliega el resto', async () => {
     vi.mocked(getDashboardSummary).mockResolvedValue(resumen({
       instancias_caidas: [
         { id: 3, nombre: 'Radarr up', tipo: 'radarr', ultima_sincronizacion: null },
@@ -424,12 +446,16 @@ describe('Panel', () => {
     await pagina()
     await esperar(() => banda().querySelector('.panel-atencion-mas'))
 
-    expect(banda().querySelectorAll('.panel-aviso')).toHaveLength(4)
+    expect(banda().querySelectorAll('.panel-aviso')).toHaveLength(2)
     const mas = banda().querySelector('.panel-atencion-mas')!
-    expect(mas.textContent).toBe('y 2 más')
+    expect(mas.textContent).toBe('y 4 más')
+    // A disclosure button: it says whether the rest is shown, and which list it unfolds.
+    expect(mas.getAttribute('aria-expanded')).toBe('false')
+    expect(mas.getAttribute('aria-controls')).toBe(banda().querySelector('.panel-atencion-lista')!.id)
     await pulsar(mas)
     expect(banda().querySelectorAll('.panel-aviso')).toHaveLength(6)
     expect(banda().querySelector('.panel-atencion-mas')!.textContent).toBe('Ver menos')
+    expect(banda().querySelector('.panel-atencion-mas')!.getAttribute('aria-expanded')).toBe('true')
   })
 
   describe('Recientes', () => {
@@ -480,7 +506,7 @@ describe('Panel', () => {
       await esperar(() => recientes())
       expect(carril('En curso').querySelector('.empty-state')).toBeNull()
       expect(carril('En curso').querySelector('.panel-sin-curso')!.textContent).toBe('Sin subidas en curso')
-      expect(carril('En curso').querySelector('.panel-carril-nota')).toBeNull()
+      expect(carril('En curso').querySelector('.panel-carril-nota')!.textContent).toBe('')
     })
 
     it('con una en curso, esa va primero y Recientes detrás, sin repetirla', async () => {
@@ -519,43 +545,25 @@ describe('Panel', () => {
     })
   })
 
-  it('un solo aviso ocupa todo el ancho de la banda, con su acción a la derecha', async () => {
-    vi.mocked(getVersionInfo).mockResolvedValue({ version: '0.14.0', estado: 'hay_novedad', ultima: { version: '0.14.1' } })
+  it('cada aviso es una fila con el motivo entero, sin recortar, y su acción', async () => {
+    const motivo = 'El audio de la pista 2 no tiene idioma (und): elígelo en «Ver pistas» antes de subir.'
+    vi.mocked(getUploads).mockResolvedValue([
+      trabajo({ id: 9, status: 'failed', title: 'Parque Jurásico', error_message: motivo, finished_at: new Date().toISOString() }),
+    ])
     await pagina()
     await esperar(() => banda().querySelector('.panel-aviso'))
-    const avisos = [...banda().querySelectorAll('.panel-aviso')]
-    expect(avisos).toHaveLength(1)
-    expect(avisos[0].classList.contains('panel-aviso-ancho')).toBe(true)
-  })
-
-  it('con un número impar de avisos solo el último ocupa todo el ancho', async () => {
-    vi.mocked(getDashboardSummary).mockResolvedValue(resumen({
-      instancias_caidas: [{ id: 3, nombre: 'Radarr up', tipo: 'radarr', ultima_sincronizacion: null }],
-    }))
-    vi.mocked(getUploads).mockResolvedValue([
-      trabajo({ id: 9, status: 'failed', title: 'Fallida', error_message: 'Motivo', finished_at: new Date().toISOString() }),
-    ])
-    vi.mocked(getVersionInfo).mockResolvedValue({ version: '0.14.0', estado: 'hay_novedad', ultima: { version: '0.14.1' } })
-    await pagina()
-    await esperar(() => banda().querySelectorAll('.panel-aviso').length === 3)
-    expect([...banda().querySelectorAll('.panel-aviso')].map(a => a.classList.contains('panel-aviso-ancho')))
-      .toEqual([false, false, true])
-  })
-
-  it('con un número par de avisos ninguno ocupa todo el ancho', async () => {
-    vi.mocked(getDashboardSummary).mockResolvedValue(resumen({
-      instancias_caidas: [{ id: 3, nombre: 'Radarr up', tipo: 'radarr', ultima_sincronizacion: null }],
-    }))
-    vi.mocked(getVersionInfo).mockResolvedValue({ version: '0.14.0', estado: 'hay_novedad', ultima: { version: '0.14.1' } })
-    await pagina()
-    await esperar(() => banda().querySelectorAll('.panel-aviso').length === 2)
-    expect(banda().querySelector('.panel-aviso-ancho')).toBeNull()
+    const aviso = banda().querySelector('.panel-aviso')!
+    expect(aviso.querySelector('.panel-aviso-titulo')!.textContent).toBe('Subida fallida · Parque Jurásico')
+    expect(aviso.querySelector('.panel-aviso-detalle')!.textContent).toBe(motivo)
+    expect(aviso.querySelector('a[href]')!.textContent).toBe('Ver motivo')
   })
 
   describe('grupo de release e idiomas en «Listo para subir»', () => {
     const meta = (i: number) => filas('Listo para subir')[i].querySelector('.panel-item-meta')!
 
-    it('con grupo e idiomas: el grupo en su chip, el audio, los subtítulos y «Ver petición», en la segunda línea', async () => {
+    const linea = (i: number) => filas('Listo para subir')[i].querySelector('.panel-item-linea')!
+
+    it('con grupo e idiomas: el grupo en su chip, el audio y los subtítulos en la segunda línea; «Ver petición», junto al título', async () => {
       vi.mocked(getDashboardRecommendations).mockResolvedValue({ items: [
         rec({ id: 1, rec_request_id: 11, rec_points: 9, content_name: 'Con datos', release_group: 'Ryodan',
           audio_languages: ['ESP', 'ENG'], subtitle_languages: ['ESP'], resolution: '1080p', source: 'WEB-DL', size_bytes: 6 * 1024 ** 3 }),
@@ -568,10 +576,11 @@ describe('Panel', () => {
       expect(meta(0).querySelector('.panel-rg-texto')!.textContent).toBe('Ryodan')
       const idiomas = [...meta(0).querySelectorAll('.detcard-plano')].map(p => p.textContent)
       expect(idiomas).toEqual(['Audio: ESP, ENG', 'Subtítulos: ESP'])
-      expect(meta(0).querySelector('a[href]')!.textContent).toBe('Ver petición')
+      expect(meta(0).querySelector('a[href]')).toBeNull()
+      expect([...linea(0).querySelectorAll('a[href]')].map(a => a.textContent)).toEqual(['Con datos', 'Ver petición'])
     })
 
-    it('sin grupo ni idiomas no sale nada en su lugar, solo «Ver petición»', async () => {
+    it('sin grupo ni idiomas la segunda línea queda vacía (la fila mide lo mismo) y «Ver petición» sigue junto al título', async () => {
       vi.mocked(getDashboardRecommendations).mockResolvedValue({ items: [
         rec({ id: 1, rec_request_id: 11, rec_points: 9, release_group: null, audio_languages: [], subtitle_languages: [] }),
         rec({ id: 2, rec_request_id: 12, rec_points: 8, release_group: '  ' }),
@@ -580,7 +589,8 @@ describe('Panel', () => {
       for (const i of [0, 1]) {
         expect(meta(i).querySelector('.panel-rg')).toBeNull()
         expect(meta(i).querySelector('.detcard-plano')).toBeNull()
-        expect(meta(i).textContent).toBe('Ver petición')
+        expect(meta(i).textContent).toBe('')
+        expect(linea(i).querySelector('.panel-item-ver')!.textContent).toBe('Ver petición')
       }
       expect(texto()).not.toContain('—')
     })

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { AvisoHoy } from '../../utils/hoy'
 import { HoverTitle } from '../Tooltip'
 import { t } from '../../i18n'
@@ -11,10 +11,12 @@ const PUNTO: Record<AvisoHoy['tipo'], string> = {
   mas: 'panel-punto-mala',
 }
 
-// Avisos a la vista sin desplegar: dos filas de dos columnas. El resto, tras «y N más».
-const VISIBLES = 4
+// Notices on view before unfolding; the rest, behind «y N más». Two, so the lists under the band keep their rows.
+const VISIBLES = 2
 
-// «Necesita atención»: una banda fina, no un carril. Sin avisos es una sola línea; con avisos, filas compactas.
+// «Necesita atención»: a thin band, not a lane, above the two lists (what blocks an upload is read first). Without
+// notices it is one quiet line; with them, one row per notice: what happened, then the whole reason (it wraps instead of
+// being cut), and its action at the right edge. «y N más» is a disclosure button: it says whether the rest is shown.
 export function BandaAtencion({ avisos, onVerSubida, onVerSubidas, onVerAjustes }: {
   avisos: AvisoHoy[]
   onVerSubida: (jobId: number) => void
@@ -22,6 +24,7 @@ export function BandaAtencion({ avisos, onVerSubida, onVerSubidas, onVerAjustes 
   onVerAjustes: () => void
 }) {
   const [todos, setTodos] = useState(false)
+  const listaId = useId()
 
   if (avisos.length === 0) {
     return (
@@ -38,20 +41,19 @@ export function BandaAtencion({ avisos, onVerSubida, onVerSubidas, onVerAjustes 
       <div className="panel-atencion-cabecera">
         <h2 className="panel-atencion-titulo">{t('Necesita atención')} <span className="panel-atencion-cuenta">{avisos.length}</span></h2>
         {(ocultos > 0 || todos) && (
-          <button type="button" className="btn btn-ghost btn-sm panel-atencion-mas" onClick={() => setTodos(v => !v)}>
+          <button type="button" className="btn btn-ghost btn-sm panel-atencion-mas" aria-expanded={todos} aria-controls={listaId} onClick={() => setTodos(v => !v)}>
             {todos ? t('Ver menos') : t('y {n} más', { n: ocultos })}
           </button>
         )}
       </div>
-      <ul className="panel-atencion-lista">
-        {/* Un último aviso sin pareja ocupa las dos columnas, para que su acción quede a la borde derecho. */}
-        {vistos.map((a, i) => (
-          <li key={a.clave} className={`panel-aviso${i === vistos.length - 1 && vistos.length % 2 === 1 ? ' panel-aviso-ancho' : ''}`}>
+      <ul className="panel-atencion-lista" id={listaId}>
+        {vistos.map(a => (
+          <li key={a.clave} className="panel-aviso">
             <span className={`panel-punto ${PUNTO[a.tipo]}`} aria-hidden="true" />
-            <div className="panel-item-texto">
-              <div className="panel-aviso-titulo" title={a.titulo}>{a.titulo}</div>
-              {a.detalle && <div className="panel-aviso-detalle" title={a.detalle}>{a.detalle}</div>}
-            </div>
+            <p className="panel-aviso-texto">
+              <span className="panel-aviso-titulo">{a.titulo}</span>
+              {a.detalle && <>{' '}<span className="panel-aviso-detalle">{a.detalle}</span></>}
+            </p>
             {a.tipo === 'subida' && (
               <HoverTitle as="span" className="hover-link panel-aviso-accion" href={`/uploads/${a.jobId}`} onClick={() => onVerSubida(a.jobId)} tip={t('Abrir la subida y ver por qué falló')}>{t('Ver motivo')}</HoverTitle>
             )}

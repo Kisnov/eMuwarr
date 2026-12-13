@@ -9,8 +9,8 @@ export function Cartel({ url, serie }: { url: string | null | undefined; serie: 
         <img
           src={posterUrl(url, 'w154')}
           alt=""
-          width={44}
-          height={66}
+          width={40}
+          height={60}
           loading="lazy"
           decoding="async"
           className="panel-poster-img"

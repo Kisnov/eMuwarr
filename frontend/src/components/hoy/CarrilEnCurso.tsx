@@ -16,8 +16,10 @@ import { t } from '../../i18n'
 
 // Una fila de «En curso» o de «Recientes»: entera es un enlace al
 // detalle de la subida en Subidas. Lleva su propio reloj para que el tiempo corra sin repintar el Panel entero cada segundo.
-function FilaSubida({ job, yendose = false, onOpen }: {
+function FilaSubida({ job, yendose = false, onOpen, row }: {
   job: UploadJob; yendose?: boolean; onOpen: (jobId: number) => void
+  // Its `data-row` (see useWholeRows); a row inside a list item takes it from the item.
+  row?: string
 }) {
   useTicker(ACTIVE_JOB_STATUSES.has(job.status))
   const isPreparingOrRunning = job.status === 'preparing' || job.status === 'running'
@@ -37,7 +39,7 @@ function FilaSubida({ job, yendose = false, onOpen }: {
     // que al desaparecer no mueven de sitio a las de arriba.
     // En línea solo la duración, que es una constante del código.
     <HoverTitle className={`upload-row${yendose ? ' panel-fila-saliendo' : ''}`} tip={t('Ver detalle de la subida')} href={`/uploads/${job.id}`} onClick={() => onOpen(job.id!)}
-      style={{ transition: `opacity ${DESVANECER_MS}ms ease-out` }}>
+      style={{ transition: `opacity ${DESVANECER_MS}ms ease-out` }} data-row={row} data-key={row && `${job.id}:${job.status}`}>
       <Cartel url={job.poster_url} serie={job.media_type === 'series' || job.media_type === 'episode'} />
       <div className="panel-fila-texto">
         <div className="panel-fila-titulo">
@@ -111,23 +113,38 @@ export function recortarEnCurso<T extends { job: UploadJob; yendose: boolean }>(
 }
 
 // «+4 en cola», o «+4 más» si entre las que no caben hay alguna trabajando (sin límite de subidas en paralelo).
-function textoOcultas(ocultas: { job: UploadJob }[]): string {
-  const todasEnCola = ocultas.every(f => f.job.status === 'queued')
-  return todasEnCola ? t('+{n} en cola', { n: ocultas.length }) : t('+{n} más', { n: ocultas.length })
+// `estados`: the status of each live upload left out, past the cap or because its row didn't fit.
+function textoOcultas(estados: string[]): string {
+  const todasEnCola = estados.every(e => e === 'queued')
+  return todasEnCola ? t('+{n} en cola', { n: estados.length }) : t('+{n} más', { n: estados.length })
 }
+
+// A live row's `data-row` carries its status, so the footer can count the ones that didn't fit.
+const FILA_VIVA = 'viva:'
 
 // «En curso»: las subidas vivas con su fase y su progreso y las que acaban de terminar, hasta que se van; debajo,
 // «Recientes»: las últimas terminadas (también las fallidas, que además salen en «Necesita atención»).
-export function CarrilEnCurso({ filas, recientes, onOpen, onVerTodas }: {
+export function CarrilEnCurso({ filas, recientes, onOpen, onVerTodas, alto = null }: {
   filas: { job: UploadJob; yendose: boolean }[]
   recientes: UploadJob[]
   onOpen: (jobId: number) => void
   onVerTodas: () => void
+  // How tall the lane may be (see Carril).
+  alto?: number | null
 }) {
   const idRecientes = useId()
   const { visibles, ocultas } = recortarEnCurso(filas)
   return (
-    <Carril titulo={t('En curso')} nota={notaEnCurso(filas)} tour="dashboard-running">
+    // The count note is a status region: an upload that starts, ends or fails is announced, not every percent tick.
+    <Carril titulo={t('En curso')} nota={notaEnCurso(filas)} notaViva tour="dashboard-running" alto={alto} filasMinimas={3} pie={clipped => {
+      // The live uploads left out: past the cap, and those whose row didn't fit.
+      const fuera = [...ocultas.map(f => f.job.status), ...clipped.filter(c => c.startsWith(FILA_VIVA)).map(c => c.slice(FILA_VIVA.length))]
+      const enlace = <HoverTitle as="span" className="hover-link" href="/uploads" onClick={onVerTodas} tip={t('Abrir Subidas')}>{t('Ver todas las subidas')}</HoverTitle>
+      // With «+N en cola» the link to Subidas goes on that line: it isn't repeated.
+      return fuera.length > 0
+        ? <p className="panel-en-curso-mas" data-foot>{textoOcultas(fuera)}{' · '}{enlace}</p>
+        : <div className="panel-pie" data-foot>{enlace}</div>
+    }}>
       {filas.length === 0 && recientes.length === 0 && (
         <EmptyState
           icon={<IconoSubida />}
@@ -136,27 +153,17 @@ export function CarrilEnCurso({ filas, recientes, onOpen, onVerTodas }: {
         />
       )}
       {filas.length === 0 && recientes.length > 0 && <p className="panel-sin-curso">{t('Sin subidas en curso')}</p>}
-      {visibles.map(({ job, yendose }) => <FilaSubida key={job.id} job={job} yendose={yendose} onOpen={onOpen} />)}
-      {ocultas.length > 0 && (
-        <p className="panel-en-curso-mas">
-          {textoOcultas(ocultas)}
-          {' · '}
-          <HoverTitle as="span" className="hover-link" href="/uploads" onClick={onVerTodas} tip={t('Abrir Subidas')}>{t('Ver todas las subidas')}</HoverTitle>
-        </p>
-      )}
+      {visibles.map(({ job, yendose }) => (
+        <FilaSubida key={job.id} job={job} yendose={yendose} onOpen={onOpen}
+          row={!yendose && ACTIVE_JOB_STATUSES.has(job.status) ? FILA_VIVA + job.status : 'fila'} />
+      ))}
       {recientes.length > 0 && (
         <>
-          <h3 className="upload-panel-group panel-recientes-titulo" id={idRecientes}>{t('Recientes')}</h3>
+          <h3 className="upload-panel-group panel-recientes-titulo" id={idRecientes} data-row="heading">{t('Recientes')}</h3>
           <ul className="panel-lista" aria-labelledby={idRecientes}>
-            {recientes.map(job => <li key={job.id}><FilaSubida job={job} onOpen={onOpen} /></li>)}
+            {recientes.map(job => <li key={job.id} data-row="fila" data-key={job.id}><FilaSubida job={job} onOpen={onOpen} /></li>)}
           </ul>
         </>
-      )}
-      {/* Con la línea «+N en cola» ya hay un enlace a Subidas: no se repite al pie. */}
-      {ocultas.length === 0 && (
-        <div className="panel-pie">
-          <HoverTitle as="span" className="hover-link" href="/uploads" onClick={onVerTodas} tip={t('Abrir Subidas')}>{t('Ver todas las subidas')}</HoverTitle>
-        </div>
       )}
     </Carril>
   )

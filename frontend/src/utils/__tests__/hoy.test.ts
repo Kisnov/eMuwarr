@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DashboardRecommendationItem } from '../../api/dashboard'
 import type { UploadJob } from '../../types/api'
 import {
-  avisosDeAtencion, fallidasRecientes, lineaDeEspecificaciones, lineaSincronizacion, ordenarEnCurso,
+  avisosDeAtencion, fallidasRecientes, lineaDeEspecificaciones, lineaSincronizacion, ordenarEnCurso, partesDelTitulo,
   repartirRecomendaciones, textoDeAporte, FALLIDAS_MAX, FALLIDA_VIGENTE_MS,
 } from '../hoy'
 
@@ -63,6 +63,22 @@ describe('la línea de especificaciones', () => {
 
   it('lo que no se sabe no sale: ni raya, ni «desconocido»', () => {
     expect(lineaDeEspecificaciones(rec({ item_type: 'series' }))).toBe('Serie')
+  })
+})
+
+describe('the parts of a row\'s title (only the name may be cut short)', () => {
+  it('a season: the name, then «(year) - Temporada N» whole', () => {
+    expect(partesDelTitulo('Stranger Things (2016) - Temporada 2')).toEqual({ nombre: 'Stranger Things', anio: '(2016)', cola: ' - Temporada 2', resto: '' })
+  })
+  it('a film: the name and its year', () => {
+    expect(partesDelTitulo('Matrix (1999)')).toEqual({ nombre: 'Matrix', anio: '(1999)', cola: '', resto: '' })
+  })
+  it('an episode: «SxxEyy» stays with the year, its own name (« - » and all) is the rest', () => {
+    expect(partesDelTitulo('Breaking Bad (2008) - S02E03 - Bit by a Dead Bee - Part 2'))
+      .toEqual({ nombre: 'Breaking Bad', anio: '(2008)', cola: ' - S02E03', resto: '- Bit by a Dead Bee - Part 2' })
+  })
+  it('without a year it is all name', () => {
+    expect(partesDelTitulo('Película sin año')).toEqual({ nombre: 'Película sin año', anio: '', cola: '', resto: '' })
   })
 })
 
@@ -153,14 +169,16 @@ describe('«Necesita atención»', () => {
     expect(aviso.detalle).toContain('Biblioteca sin sincronizar')
   })
 
-  it('una subida fallida sin motivo guardado no inventa uno, y uno largo se corta', () => {
+  it('una subida fallida sin motivo guardado no inventa uno; uno de un par de líneas va entero, y uno desbocado se corta', () => {
     const avisos = avisosDeAtencion({ servicios: [],
       instancias: [], versionNueva: null,
-      fallidas: [job({ id: 1, status: 'failed' }), job({ id: 2, status: 'failed', error_message: 'x'.repeat(300) })],
+      fallidas: [job({ id: 1, status: 'failed' }), job({ id: 2, status: 'failed', error_message: 'y'.repeat(150) }),
+        job({ id: 3, status: 'failed', error_message: 'x'.repeat(600) })],
     })
     expect(avisos[0].detalle).toBe('Sin motivo guardado')
-    expect(avisos[1].detalle!.length).toBeLessThanOrEqual(90)
-    expect(avisos[1].detalle!.endsWith('…')).toBe(true)
+    expect(avisos[1].detalle).toBe('y'.repeat(150))
+    expect(avisos[2].detalle!.length).toBeLessThanOrEqual(240)
+    expect(avisos[2].detalle!.endsWith('…')).toBe(true)
   })
 
   it('lista como mucho las fallidas que caben y dice cuántas quedan fuera', () => {
