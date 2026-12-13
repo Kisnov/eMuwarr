@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Backdrop } from '../Backdrop'
 import {
   saveBackdrop, normalizeBackdrop, currentBackdrop, DEFAULT_BACKDROP, BACKDROPS, saveScene, normalizeScene, sceneFor,
+  lastMotion,
 } from '../../utils/backdrop'
 import { applyTheme } from '../../utils/theme'
 import { desmontar, montar } from './dom'
@@ -34,6 +35,18 @@ describe('normalizeBackdrop', () => {
   it('lets the known choices through and falls back to animated', () => {
     for (const id of BACKDROPS) expect(normalizeBackdrop(id)).toBe(id)
     for (const v of [null, undefined, '', 'video', 3]) expect(normalizeBackdrop(v)).toBe('animated')
+  })
+})
+
+describe('lastMotion', () => {
+  it('keeps «Quieto» through «Liso», so a scene chosen again stays still', () => {
+    saveBackdrop('static')
+    saveBackdrop('off')
+    expect(lastMotion()).toBe('static')
+    saveBackdrop('animated')
+    saveBackdrop('off')
+    expect(lastMotion()).toBe('animated')
+    expect(window.localStorage.getItem('uploadrr.backdrop-motion')).toBe('animated')
   })
 })
 

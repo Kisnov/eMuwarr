@@ -107,7 +107,22 @@ export const normalizeBackdrop = mode.normalize
 export const savedBackdrop = mode.saved
 export const currentBackdrop = () => mode.current()
 export const onBackdropChange = mode.onChange
-export const saveBackdrop = mode.save
+
+// The last motion chosen (animated or still), kept apart so «Liso» and back to a scene restores it.
+const MOTIONS = ['animated', 'static'] as const
+const motion = preference<Exclude<Backdrop, 'off'>>('uploadrr.backdrop-motion', MOTIONS, DEFAULT_BACKDROP)
+
+/** Applies the mode and remembers it in this browser; a motion is also kept as the one to come back to. */
+export function saveBackdrop(value: unknown): Backdrop {
+  const before = mode.current()
+  const chosen = mode.save(value)
+  const kept = chosen !== 'off' ? chosen : before !== 'off' ? before : null
+  if (kept !== null) motion.save(kept)
+  return chosen
+}
+
+/** The motion to restore when a scene is chosen again after «Liso». */
+export const lastMotion = (): Exclude<Backdrop, 'off'> => motion.saved()
 
 export const normalizeScene = scene.normalize
 export const currentScene = () => scene.current()

@@ -5,8 +5,8 @@ import { Modal } from '../../../components/Modal'
 import { TAMANOS, TAMANO_POR_DEFECTO, tamanoUi, guardarTamano } from '../../../utils/uiScale'
 import { currentTheme, onThemeChange, saveTheme, type Theme } from '../../../utils/theme'
 import {
-  BACKDROP_SCENES, currentBackdrop, currentScene, onBackdropChange, onSceneChange, saveBackdrop, saveScene,
-  type Backdrop, type BackdropScene,
+  BACKDROP_SCENES, currentBackdrop, currentScene, lastMotion, onBackdropChange, onSceneChange, saveBackdrop,
+  saveScene, type Backdrop, type BackdropScene,
 } from '../../../utils/backdrop'
 import { IconoLibros, IconoSubida } from '../../../components/Iconos'
 import { ThemePicker } from './ThemePicker'
@@ -249,7 +249,7 @@ export function InterfaceCard({ form }: { form: ConfigForm }) {
                     onChange={e => {
                       if (e.target.value === 'off') { setBackdrop(saveBackdrop('off')); return }
                       setScene(saveScene(e.target.value))
-                      if (currentBackdrop() === 'off') setBackdrop(saveBackdrop('animated'))
+                      if (currentBackdrop() === 'off') setBackdrop(saveBackdrop(lastMotion()))
                     }}>
               {BACKDROP_SCENES.map(id => <option key={id} value={id}>{SCENE_LABELS[id]()}</option>)}
               <option value="off">{t('Liso')}</option>
