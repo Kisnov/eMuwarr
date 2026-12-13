@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useLayoutEffect, Suspense } from 'react'
+import { recordShownSection } from '../utils/previousSection'
 import { lazyConReintento } from '../utils/lazyConReintento'
 import { Sidebar } from './Sidebar'
 import { SeccionVisible } from '../context/SeccionVisible'
@@ -203,6 +204,8 @@ export function AppShell({ user, onLogout }: AppShellProps) {
   useEffect(() => {
     document.title = PAGE_TITLE[activePage] ? `${PAGE_TITLE[activePage]} · eMuwarr` : 'eMuwarr'
   }, [activePage])
+  // After the sections' own effects: a section coming into view still reads the one the user came from.
+  useEffect(() => { recordShownSection(activePage) }, [activePage])
 
   useEffect(() => {
     if (localStorage.getItem(TOUR_SEEN_KEY) !== '1') {

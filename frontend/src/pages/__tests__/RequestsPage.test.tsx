@@ -33,6 +33,7 @@ import { ApiClientError } from '../../api/client'
 import { SeccionVisible } from '../../context/SeccionVisible'
 import { SyncContext } from '../../context/SyncContext'
 import { avisarSubidaEncolada, reiniciarAsistente } from '../../utils/asistenteSesion'
+import { recordShownSection } from '../../utils/previousSection'
 import type { LibraryItemResponse, RequestDetailResponse, RequestItemResponse } from '../../types/api'
 import { boton, desmontar, elegir, escribir, esperar, montar, pulsar, texto } from '../../components/__tests__/dom'
 import { MAX_ELEMENTOS_LOTE } from '../../utils/lote'
@@ -569,8 +570,12 @@ describe('«Subir seleccionadas» en Peticiones', () => {
   // (`library_item_id`, `compatibility_status`) null, and the match under `match`.
   const detalle = (id: number) =>
     ({
-      ...POR_ID[id], id, library_item_id: null, compatibility_status: null,
-      match: { library_item_id: POR_ID[id]?.library_item_id ?? 5, library_target_id: DESTINO[id] ?? null },
+      // As the server sends it: the top-level state is the request's own, the match's is in `match.status`.
+      ...POR_ID[id], id, library_item_id: null, compatibility_status: 'Sin coincidencia',
+      match: {
+        library_item_id: POR_ID[id]?.library_item_id ?? 5, library_target_id: DESTINO[id] ?? null,
+        status: POR_ID[id]?.compatibility_status ?? 'Compatible',
+      },
     }) as unknown as RequestDetailResponse
 
   let fijarVisible: (v: boolean) => void = () => {}
@@ -805,7 +810,7 @@ describe('«Subir seleccionadas» en Peticiones', () => {
       reiniciarAsistente()
       history.replaceState(null, '', '/requests')
     })
-    afterEach(() => { sessionStorage.clear(); history.replaceState(null, '', '/'); reiniciarAsistente() })
+    afterEach(() => { sessionStorage.clear(); history.replaceState(null, '', '/'); reiniciarAsistente(); recordShownSection('') })
 
     it('only ready rows and the partial ones you have part of offer it, named after the request', async () => {
       await paginaConSeleccion([PELICULA, TEMPORADA, SIN_CASTELLANO, SIN_FILA, PARCIAL, PARCIAL_SERIE])
@@ -907,6 +912,7 @@ describe('«Subir seleccionadas» en Peticiones', () => {
       await esperar(() => abierta())
       // The wizard takes the screen (Peticiones hides), and closing it comes back here.
       await act(async () => { fijarVisible(false) })
+      recordShownSection('subir')
       history.replaceState(null, '', '/requests')
       reiniciarAsistente()
       await act(async () => { fijarVisible(true) })
@@ -928,6 +934,7 @@ describe('«Subir seleccionadas» en Peticiones', () => {
       await act(async () => { fijarVisible(false) })
       alto = 0
       // The wizard closes without uploading and goes back to Peticiones.
+      recordShownSection('subir')
       history.replaceState(null, '', '/requests')
       reiniciarAsistente()
       await act(async () => { fijarVisible(true) })
@@ -956,6 +963,21 @@ describe('«Subir seleccionadas» en Peticiones', () => {
       history.replaceState(null, '', '/requests')
       await act(async () => { fijarVisible(true) })
       await esperar(() => !ultimaLlamada()?.search && ultimaLlamada()?.sort === 'points_desc')
+      expect(document.activeElement?.closest('tr')).toBeNull()
+    })
+
+    it('from the wizard on to another section by the sidebar (no popstate), the list starts afresh on coming back', async () => {
+      await paginaConSeleccion([PELICULA, TEMPORADA])
+      await escribir(document.querySelector<HTMLInputElement>('input.pet-buscar')!, 'Lost')
+      await esperar(() => ultimaLlamada()?.search === 'Lost' && uploadButtonOf(71))
+      await pulsar(uploadButtonOf(71)!)
+      await esperar(() => abierta())
+      await act(async () => { fijarVisible(false) })
+      // AppShell's sidebar: pushState to Biblioteca, then back to Peticiones later; no popstate on the way.
+      recordShownSection('library')
+      history.replaceState(null, '', '/requests')
+      await act(async () => { fijarVisible(true) })
+      await esperar(() => document.querySelector<HTMLInputElement>('input.pet-buscar')!.value === '')
       expect(document.activeElement?.closest('tr')).toBeNull()
     })
 
@@ -1014,15 +1036,34 @@ describe('«Subir seleccionadas» en Peticiones', () => {
     })
 
     it('a request opened while its row\'s «Subir» was reading stays open: the wizard doesn\'t take over', async () => {
-      await paginaConSeleccion([PELICULA])
+      await paginaConSeleccion([PELICULA, TEMPORADA])
+      // Held on the request's read…
       let deliver: (d: RequestDetailResponse) => void = () => {}
       vi.mocked(getRequestDetail).mockReturnValueOnce(new Promise(r => { deliver = r }))
       await pulsar(uploadButtonOf(70)!)
-      history.pushState(null, '', '/requests/70')
-      await act(async () => { deliver(detalle(70) as RequestDetailResponse) })
+      await pulsar(document.querySelector<HTMLElement>('a.lib-title-link[href="/requests/71"]')!)
+      await esperar(() => document.querySelector('.pet-veredicto'))
+      await act(async () => { deliver(detalle(70)) })
       await act(async () => { await new Promise(r => setTimeout(r, 20)) })
       expect(getLibraryItem).not.toHaveBeenCalled()
       expect(abierta()).toBeNull()
+      expect(document.querySelector('.pet-veredicto')).not.toBeNull()
+      expect(location.pathname).toBe('/requests/71')
+    })
+
+    it('…and so does one opened while the library row was read, after the request\'s read passed', async () => {
+      await paginaConSeleccion([PELICULA, TEMPORADA])
+      let deliver: (d: LibraryItemResponse) => void = () => {}
+      vi.mocked(getLibraryItem).mockReturnValueOnce(new Promise(r => { deliver = r }))
+      await pulsar(uploadButtonOf(70)!)
+      await esperar(() => vi.mocked(getLibraryItem).mock.calls.length > 0)
+      await pulsar(document.querySelector<HTMLElement>('a.lib-title-link[href="/requests/71"]')!)
+      await esperar(() => document.querySelector('.pet-veredicto'))
+      await act(async () => { deliver({ id: 55, title: 'Única' } as LibraryItemResponse) })
+      await act(async () => { await new Promise(r => setTimeout(r, 20)) })
+      expect(abierta()).toBeNull()
+      expect(document.querySelector('.pet-veredicto')).not.toBeNull()
+      expect(document.querySelector('.pet-row-notice')).toBeNull()
     })
 
     it('«Ver la subida» ignores another tracker\'s upload linked to the request, clears a stale pick, and stays if you left', async () => {
@@ -1109,6 +1150,22 @@ describe('Peticiones: focus and place across the detail', () => {
     expect(document.querySelector('.pet-scroll')).toBeNull()
     await pulsar(boton('Volver a Peticiones'))
     await esperar(() => document.activeElement === titulo(5))
+  })
+
+  it('one in a folded group goes back to that group\'s header, which shows it', async () => {
+    localStorage.setItem('emuwarez_pet_grupos_plegados', JSON.stringify(['cerrada']))
+    onTestFinished(() => localStorage.removeItem('emuwarez_pet_grupos_plegados'))
+    history.replaceState(null, '', '/requests/5')
+    await montar(
+      <SyncContext.Provider value={{
+        requestsSyncing: false, requestsStatus: null, startRequestsSync: vi.fn(), lastInvalidatedAt: 0, isAnySyncing: false,
+      } as never}>
+        <SeccionVisible visible><RequestsPage /></SeccionVisible>
+      </SyncContext.Provider>,
+    )
+    await esperar(() => document.querySelector('.pet-detalle'))
+    await pulsar(boton('Volver a Peticiones'))
+    await esperar(() => document.activeElement === document.querySelector('#pet-grupo-cerrada .pet-grupo-boton'))
   })
 
   it('Back does the same', async () => {

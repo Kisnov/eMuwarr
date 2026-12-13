@@ -14,7 +14,8 @@ import { getReadinessActionLabel, getReadinessLabel, getReclamadaInfo, getReques
 import { HoverTitle, Tooltip, useTooltip } from '../components/Tooltip'
 import { ChipTracker } from '../components/ChipTracker'
 import { useSync } from '../context/SyncContext'
-import { abrirAsistente, hayAperturaPendiente, SECCION_ASISTENTE, useAlEncolarSubida } from '../utils/asistenteSesion'
+import { abrirAsistente, hasPendingOpening, SECCION_ASISTENTE, useAlEncolarSubida, useSesionAsistente } from '../utils/asistenteSesion'
+import { previousSection } from '../utils/previousSection'
 import { getLibraryItem } from '../api/library'
 import { ApiClientError } from '../api/client'
 import { useInstancias } from '../hooks/useInstancias'
@@ -879,8 +880,12 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   // su alcance (temporada / capítulo) ya elegido.
   // `openUploadOrThrow` lets a failed library read through, so a row's «Subir» can say it didn't open; the detail's
   // button only shows when a match exists, so there it is ignored.
-  const openUploadOrThrow = useCallback(async (libraryItemId: number, preselect?: PreseleccionDePeticion, requestId?: number) => {
+  // `stillCurrent`: a row's «Subir» passes its own check, so a read that comes back after the user moved on (another
+  // section, a request's detail) opens nothing.
+  const openUploadOrThrow = useCallback(async (libraryItemId: number, preselect?: PreseleccionDePeticion, requestId?: number,
+    stillCurrent?: () => boolean) => {
     const libItem = await getLibraryItem(libraryItemId)
+    if (stillCurrent && !stillCurrent()) return
     abrirAsistente({ item: libItem, preselect, requestId, origen: 'requests' })
   }, [])
 
@@ -908,18 +913,29 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   // section changed meanwhile) keeps no place for it, or a later ordinary exit would keep the list as it was. While
   // that confirmation is pending the place stays: confirming opens the wizard after all.
   const dropUnopenedWizardPlace = () => {
-    if (esDeLaSeccion(window.location.pathname, SECCION_ASISTENTE) || hayAperturaPendiente()) return
+    if (esDeLaSeccion(window.location.pathname, SECCION_ASISTENTE) || hasPendingOpening()) return
     const place = returnTo.current
     if (!place?.wizard) return
     returnTo.current = place.control === 'upload' ? null : { ...place, wizard: false }
   }
-  // Still on the list it was pressed on: not another section, not a request's detail opened meanwhile.
-  const stillOnList = () => esDeLaSeccion(window.location.pathname, 'requests') && getDetailIdFromPath('requests') == null
+  // A dismissed «Dejarla y empezar esta» opens nothing: the place kept for it goes too.
+  const { pendiente } = useSesionAsistente()
+  const hadPending = useRef(false)
+  useEffect(() => {
+    if (hadPending.current && !pendiente) dropUnopenedWizardPlace()
+    hadPending.current = !!pendiente
+  }, [pendiente])
+  // Where the user is, as a mark: a detail opened or closed, or Peticiones left, changes it. A row's action that comes back
+  // after it changed (even to the same address) does nothing: the user moved on.
+  const viewMark = () => `${ultimoDetalle.current}:${salidas.current}`
+  const stillAt = (mark: string) => mark === viewMark() && esDeLaSeccion(window.location.pathname, 'requests')
   const uploadFromRow = async (item: RequestItemResponse) => {
     if (rowUploading !== null) return
     setRowUploading(item.id)
     setRowNotice(null)
     const title = `«${requestDisplayTitle(item)}»`
+    const mark = viewMark()
+    const stillOnList = () => stillAt(mark) && getDetailIdFromPath('requests') == null
     try {
       let d: Awaited<ReturnType<typeof getRequestDetail>>
       try {
@@ -932,7 +948,9 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
       if (!stillOnList()) return
       const target = d.match ? (d.match.library_target_id ?? d.match.library_item_id ?? item.library_item_id) : null
       const fresh = {
-        compatibility_status: d.compatibility_status ?? item.compatibility_status,
+        // The detail's top-level state is the request's own («Sin coincidencia», «Reclamado»…); the list's is the
+        // match's, which the detail carries in `match.status` (as RequestDetailPage reads it).
+        compatibility_status: d.match ? d.match.status : (d.compatibility_status ?? item.compatibility_status),
         library_item_id: d.library_item_id ?? item.library_item_id,
         readiness_status: d.readiness_status ?? item.readiness_status,
       }
@@ -941,7 +959,8 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
           text: t('{title} ya no se puede subir desde la lista (su subida ya empezó o cambió su estado).', { title }),
           requestId: item.id,
         })
-        loadItems(offset, true)
+        // With the list as it is now (its search or filters may have changed while the request was read).
+        latestList.current.loadItems(latestList.current.offset, true)
         return
       }
       // Leaving for the wizard: if it closes without uploading, the focus comes back to this «Subir», in its place.
@@ -951,8 +970,9 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
           season: item.req_season,
           episode: item.req_scope === 'episode' ? item.req_episode : null,
           tracker: item.tracker,
-        }, item.id)
+        }, item.id, stillOnList)
       } catch (e) {
+        if (!stillOnList()) return
         // Only a 404 means the library row is gone; anything else is a failed read worth retrying.
         const gone = e instanceof ApiClientError && e.status === 404
         setRowNotice({
@@ -987,6 +1007,7 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
     if (viewingRef.current) return
     viewingRef.current = true
     setViewingUpload(item.id)
+    const mark = viewMark()
     let jobId: number | null = null
     try {
       // A job waiting for its slot ('ready' at stage 'queued') counts as uploading too, as the readiness says.
@@ -1006,8 +1027,8 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
     } catch { /* Subidas opens anyway: the upload is in its list */ }
     viewingRef.current = false
     setViewingUpload(null)
-    // The user moved on to another section while the uploads were read: they stay there.
-    if (!esDeLaSeccion(window.location.pathname, 'requests')) return
+    // The user moved on while the uploads were read (another section, another detail, the list): they stay there.
+    if (!stillAt(mark)) return
     // No job found: Subidas opens on its list, not on a job an earlier press left waiting there.
     try {
       if (jobId != null) sessionStorage.setItem('emuwarez_open_upload', String(jobId))
@@ -1020,7 +1041,7 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   // title, or the «Subir» that opened the wizard) and how far down. Coming back («Volver a Peticiones», Back, or the
   // wizard closed without uploading) puts the list there again and the focus on that control.
   // `wizard`: the place was kept for the upload wizard (a row's «Subir», or the «Subir a eMuwarez» of a detail opened from it).
-  const returnTo = useRef<{ id: number; control: 'title' | 'upload'; scrollTop: number; wizard?: boolean } | null>(null)
+  const returnTo = useRef<{ id: number; control: 'title' | 'upload'; scrollTop: number | null; wizard?: boolean } | null>(null)
   const rememberPlace = (id: number, control: 'title' | 'upload') => {
     const list = scrollRef.current
     // Only from the list: a request opened from another request's detail goes back to the row the list was left on.
@@ -1032,7 +1053,19 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
     const place = returnTo.current ?? (fallbackId != null ? { id: fallbackId, control: 'title' as const, scrollTop: null } : null)
     returnTo.current = null
     const list = scrollRef.current
-    if (!place || !list) return
+    if (!place) return
+    // The list is still loading (a detail opened by its address can come back before it): the place waits for it.
+    if (!list) { pendingRestore.current = place; return }
+    // Its row is in a folded group: the group's header, which shows it, takes the focus.
+    const group = gruposRef.current.find(g => g.items.some(i => i.id === place.id))
+    if (group && plegadosRef.current.has(group.id)) {
+      const toggle = list.querySelector<HTMLElement>(`#pet-grupo-${group.id} .pet-grupo-boton`)
+      if (toggle) {
+        toggle.focus({ preventScroll: true })
+        desplazarAlContenedor(toggle, { block: 'nearest', margen: stickyHeaderHeight() + 44 })
+        return
+      }
+    }
     // Where the row should be in a virtualized list that hasn't painted it: its place among the rows, at the estimated
     // height, in the middle of the view. Close enough: the list paints well past what shows.
     const estimate = () => {
@@ -1066,6 +1099,15 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
     }
     focusRow()
   }
+  // A place waiting for the list to mount; dropped when the user opens another detail or leaves Peticiones.
+  const pendingRestore = useRef<{ id: number; control: 'title' | 'upload'; scrollTop: number | null } | null>(null)
+  useEffect(() => {
+    const place = pendingRestore.current
+    if (!place || !scrollRef.current) return
+    pendingRestore.current = null
+    returnTo.current = place
+    restorePlace()
+  })
   const [restoreTick, setRestoreTick] = useState(0)
   useEffect(() => { if (restoreTick > 0) restorePlace(closedDetailId.current) }, [restoreTick])  // eslint-disable-line react-hooks/exhaustive-deps -- only when a detail closed; it reads refs
 
@@ -1136,6 +1178,9 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
       if (esta === ultimaCarga.current) setLoading(false)
     }
   }, [debouncedSearch, statusFilter, categoryFilter, resolutionFilter, sourceFilter, authorFilter, instanceFilter, sortBy, isUnfiltered])
+  // The reload a row's refused «Subir» asks for uses the list as it is when the answer comes, not when it was pressed.
+  const latestList = useRef({ loadItems, offset })
+  latestList.current = { loadItems, offset }
 
   // Populate filter dropdown options from the full (unfiltered) dataset so they
   // stay stable regardless of the active filters. Only needed when a filter
@@ -1210,6 +1255,7 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   }
 
   const openRequestDetail = async (id: number) => {
+    pendingRestore.current = null
     rememberPlace(id, 'title')
     detailOpen.current = true
     openDetailId.current = id
@@ -1256,6 +1302,13 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
     const id = stashed ? parseInt(stashed, 10) : NaN
     const backFromWizard = keptForWizard.current
     keptForWizard.current = false
+    // Kept only for a straight return from the wizard: through another section (the sidebar moves with pushState, so
+    // no popstate saw it), the list starts afresh like after any other exit.
+    if (backFromWizard && previousSection() !== SECCION_ASISTENTE) {
+      returnTo.current = null
+      resetList()
+      if (Number.isNaN(id)) return
+    }
     if (!Number.isNaN(id)) {
       returnTo.current = null
       if (backFromWizard) resetList()
@@ -1298,6 +1351,7 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
     // Leaving for the wizard keeps the place of the «Subir» that opened it; anything else starts afresh next time.
     const toWizard = !!returnTo.current?.wizard
     if (!toWizard) returnTo.current = null
+    pendingRestore.current = null
     keptForWizard.current = toWizard
     closeRequestDetail(false)
     if (!toWizard) resetList()
@@ -1429,6 +1483,10 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   ), [agrupada, gruposVisibles, plegados, displayItems])
   const elementosRef = useRef(elementos)
   elementosRef.current = elementos
+  const gruposRef = useRef(gruposVisibles)
+  gruposRef.current = gruposVisibles
+  const plegadosRef = useRef(plegados)
+  plegadosRef.current = plegados
   const scrollRef = useRef<HTMLDivElement>(null)
   const theadRef = useRef<HTMLTableSectionElement>(null)
   // Las peticiones reales no traen votos ni comentarios: sin dato, sin columna.

@@ -85,7 +85,7 @@ export function abrirAsistente(a: AperturaAsistente): void {
 export function confirmarPendiente(): void { if (estado.pendiente) empezar(estado.pendiente) }
 export function descartarPendiente(): void { poner({ pendiente: null }) }
 /** Is an opening waiting for the user to confirm it (another upload is being prepared)? */
-export function hayAperturaPendiente(): boolean { return !!estado.pendiente }
+export function hasPendingOpening(): boolean { return !!estado.pendiente }
 
 /** Vuelve a la subida en preparación. */
 export function irAlAsistente(): void {
