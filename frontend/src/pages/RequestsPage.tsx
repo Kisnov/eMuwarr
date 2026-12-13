@@ -960,7 +960,7 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
           requestId: item.id,
         })
         // With the list as it is now (its search or filters may have changed while the request was read).
-        latestList.current.loadItems(latestList.current.offset, true)
+        latestList.current.loadItems(requestedOffset.current, true)
         return
       }
       // Leaving for the wizard: if it closes without uploading, the focus comes back to this «Subir», in its place.
@@ -1143,8 +1143,12 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   // buena para los filtros de ahora (la de un filtro nuevo se ha tirado), avisa como cualquier otra.
   const ultimaCarga = useRef(0)
   const sinRespuestaBuena = useRef(true)
+  // The page the newest load asked for: `offset` only moves when its answer lands, so a reload in between must not
+  // ask for the old page (and, being newer, drop the first page a changed filter is waiting for).
+  const requestedOffset = useRef(0)
   const loadItems = useCallback(async (off = 0, silencioso = false) => {
     const esta = ++ultimaCarga.current
+    requestedOffset.current = off
     if (!silencioso) sinRespuestaBuena.current = true
     const callar = silencioso && !sinRespuestaBuena.current
     setLoading(true)
@@ -1179,8 +1183,8 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
     }
   }, [debouncedSearch, statusFilter, categoryFilter, resolutionFilter, sourceFilter, authorFilter, instanceFilter, sortBy, isUnfiltered])
   // The reload a row's refused «Subir» asks for uses the list as it is when the answer comes, not when it was pressed.
-  const latestList = useRef({ loadItems, offset })
-  latestList.current = { loadItems, offset }
+  const latestList = useRef({ loadItems })
+  latestList.current = { loadItems }
 
   // Populate filter dropdown options from the full (unfiltered) dataset so they
   // stay stable regardless of the active filters. Only needed when a filter
