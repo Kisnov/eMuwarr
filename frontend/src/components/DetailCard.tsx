@@ -197,12 +197,16 @@ export function TechChip({ icon: Icon, value }: { icon: React.ComponentType; val
 // Glowing circular status icon — shared by the "Verificar subida" checklist
 // (UploadWizardModal) and any other pass/fail/skip indicator that should
 // read as the same affordance (e.g. a comparison table's ✓/✗ marks).
-export function CheckStatusIcon({ status }: { status: 'ok' | 'fail' | 'skip' }) {
+// `quiet`: the same mark as a small cue next to a word that already says it (Peticiones' «Lista»): decorative, in the
+// soft tone, without the glow.
+export function CheckStatusIcon({ status, quiet = false, size = 16 }: { status: 'ok' | 'fail' | 'skip'; quiet?: boolean; size?: number }) {
   const color = status === 'ok' ? 'var(--color-available)' : status === 'skip' ? 'var(--color-warning)' : 'var(--color-error)'
+  const label = status === 'ok' ? t('Correcto') : status === 'skip' ? t('Omitido') : t('Falla')
   return (
-    <svg viewBox="0 0 24 24" width={16} height={16}
-      role="img" aria-label={status === 'ok' ? t('Correcto') : status === 'skip' ? t('Omitido') : t('Falla')}
-      className="detcard-check" style={{ color, filter: `drop-shadow(0 0 4px ${color})` }}>
+    <svg viewBox="0 0 24 24" width={size} height={size}
+      {...(quiet ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label })}
+      className="detcard-check"
+      style={quiet ? { color: status === 'ok' ? 'var(--color-available-soft)' : color } : { color, filter: `drop-shadow(0 0 4px ${color})` }}>
       <circle cx="12" cy="12" r="9.5" fill="none" stroke="rgba(56,189,255,.18)" strokeWidth="2" />
       <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" strokeWidth="2" />
       {status === 'ok' && (

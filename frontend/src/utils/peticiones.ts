@@ -49,7 +49,7 @@ export type GrupoPeticion = 'lista' | 'parcial' | 'sin_copia' | 'cerrada'
 
 export const GRUPOS_PETICION: { id: GrupoPeticion; titulo: string; ayuda: string }[] = [
   { id: 'lista', titulo: t('Lista para subir'), ayuda: t('Tienes el contenido y cumple lo pedido') },
-  { id: 'parcial', titulo: t('Parcial'), ayuda: t('Tienes algo, pero aún no se puede subir') },
+  { id: 'parcial', titulo: t('Parcial'), ayuda: t('Tienes algo, pero no del todo como lo piden') },
   { id: 'sin_copia', titulo: t('No la tienes'), ayuda: t('Sin copia en tu biblioteca') },
   { id: 'cerrada', titulo: t('Cerradas'), ayuda: t('Reclamada por otro, ya llena o ya subida') },
 ]

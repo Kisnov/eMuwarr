@@ -53,7 +53,7 @@ export const requests: Record<string, string> = {
   'Lista para subir': 'Ready to upload',
   'Tienes el contenido y cumple lo pedido': 'You have the content and it meets the request',
   'Parcial': 'Partial',
-  'Tienes algo, pero aún no se puede subir': 'You have something, but it cannot be uploaded yet',
+  'Tienes algo, pero no del todo como lo piden': 'You have something, but not quite as asked',
   'No la tienes': 'You do not have it',
   'Sin copia en tu biblioteca': 'No copy in your library',
   'Cerradas': 'Closed',
@@ -174,4 +174,18 @@ export const requests: Record<string, string> = {
   'Candidatos locales': 'Local candidates',
   '1 petición': '1 request',
   '{n} de 1 petición': '{n} of 1 request',
+  // RequestsPage.tsx: «Subir» on the row, and why a closed request is closed
+  'Subida en marcha o en cola': 'Upload running or queued',
+  'Ya la subiste': 'You already uploaded it',
+  'Ya está en {tracker}': 'Already on {tracker}',
+  '{title} ya no se puede subir desde la lista (su subida ya empezó o cambió su estado).': '{title} can no longer be uploaded from the list (its upload already started or its state changed).',
+  'Compatibilidad y origen': 'Compatibility and origin',
+  'Autor y fecha': 'Author and date',
+  'Subir «{title}» a {tracker}': 'Upload “{title}” to {tracker}',
+  'Subir lo que tienes de «{title}» a {tracker}': 'Upload what you have of “{title}” to {tracker}',
+  'Cerrar aviso': 'Close notice',
+  // RequestsPage.tsx: the two-line list (round 1)
+  'Ver la subida de «{title}»': 'View the upload of “{title}”',
+  'Creada, más recientes primero': 'Created, newest first',
+  'Creada, más antiguas primero': 'Created, oldest first',
 }
