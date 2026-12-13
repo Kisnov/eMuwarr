@@ -141,7 +141,7 @@
   gap: 6px;
   align-items: center;
 }
-.filters-bar .form-input.bib-vista-nombre-campo { width: 180px; min-width: 0; }
+.bib-filtros-activos .form-input.bib-vista-nombre-campo { width: 180px; min-width: 0; height: 30px; }
 
 /* Bloques con la tabla o la rejilla */
 .activity-section.bib-bloque-lista {
@@ -171,64 +171,83 @@
   flex: 1;
   min-height: 0;
 }
-/* Márgenes laterales de 8 px en vez de 12: con doce columnas cada píxel cuenta. */
-.data-table.bib-tabla td,
-.data-table.bib-tabla th:not(:has(> .hf-trigger)) {
-  padding-left: 8px;
-  padding-right: 8px;
-}
-.data-table.bib-tabla th > .hf-trigger {
-  padding-left: 6px;
-  padding-right: 6px;
-}
-/* Un nombre de instancia largo se corta con puntos suspensivos en vez de ensanchar la columna. */
-.data-table.bib-tabla td .value-chip a { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Con menos ancho la tabla se desplaza; en la ficha el título es corto y 240 px evita que Acciones tape el Tamaño. */
+/* The list: few columns, each one two lines (a primary line over a muted one), like Tracearr's history. The header
+   mirrors the cells: each grouped column stacks the filters of its top line over those of its bottom line. */
+/* Every cell starts at the row's top line, so the primary lines of a row (title, quality, state, badges, size, the
+   action buttons) read as one line across; the muted lines sit under them. */
+.data-table.bib-tabla td { padding: 7px 10px; vertical-align: top; }
+/* The header too: every column's first label on the same top line (a one-line header like Tamaño or Acciones sits
+   there, not on the second line). */
+.data-table.bib-tabla th { padding: 5px 4px; vertical-align: top; }
+.data-table.bib-tabla th > .hf-trigger { width: auto; min-height: 24px; padding: 3px 6px; border-radius: var(--radius-small); }
+/* A plain-text header (the detail's table: Título, Tamaño, Acciones) on the same first line and left edge as the
+   labels of the grouped ones. */
+.data-table.bib-tabla th:not(:has(.bib-cab-doble, .hf-trigger, .bib-cab-linea)) { padding: 9px 10px 5px; }
+/* With less room the table scrolls; in the detail the title is short and 240 px keeps Acciones off the size. */
 .data-table th.hijos-col-titulo { min-width: 240px; }
-.data-table th.bib-col-titulo {
-  width: 100%;
-  min-width: 300px;
-  padding-top: 3px;
-  padding-bottom: 3px;
-}
-/* El nombre de la columna y el filtro de tipo (el tipo va bajo el título). */
-.bib-cab-titulo {
+.data-table th.bib-col-titulo { width: 40%; min-width: 260px; }
+.bib-cab-doble {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px;
-  margin-left: -8px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
 }
-.bib-cab-nombre { padding: 0 8px; }
-.bib-cab-titulo .hf-trigger {
+.bib-cab-linea {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+}
+.bib-cab-doble .hf-trigger {
   width: auto;
-  padding: 5px 8px;
+  padding: 3px 6px;
   border-radius: var(--radius-small);
 }
+/* The bottom line of the header is the legend of the cells' muted line: a lighter weight, as there, in the same
+   colour (no opacity: it keeps the header's contrast). */
+.bib-cab-linea + .bib-cab-linea { font-weight: 500; }
+/* The size's sort on Calidad's second line, only where the Tamaño column is gone (see the narrow windows below). */
+.bib-cab-linea > .hf-trigger.bib-orden-en-calidad { display: none; }
+.bib-cab-nombre { padding: 3px 6px; }
+.data-table.bib-tabla th.hijos-col-titulo { width: 40%; }
 
-/* Poster card: the artwork with its state on top and, below it, a fixed-height panel with the name, what it is, the
-   quality and Spanish/eMuwarez. Every card is as tall as the others: RejillaVirtual measures the first one and uses
-   that height for every row. */
+/* Poster card: the artwork with its state on top and, below it, a fixed-height panel with the name, year and size,
+   the quality and Spanish/eMuwarez. Every card is as tall as the others: RejillaVirtual measures the first one and
+   uses that height for every row. The card keeps its own boxed surface; the artwork clips to its top corners (not the
+   card: a card that clipped would also clip its own focus ring, which high-contrast sets outside the control). */
 .bib-tarjeta {
   position: relative;
   display: flex;
   flex-direction: column;
   border-radius: var(--radius-card);
-  overflow: hidden;
   background: var(--bg-surface);
   border: 1px solid var(--border);
   cursor: pointer;
-  transition: border-color 0.14s ease, transform 0.14s ease;
-}
-.bib-tarjeta:hover { border-color: color-mix(in srgb, var(--text-accent) 55%, transparent); }
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .bib-tarjeta:hover { transform: translateY(-2px); }
 }
 .bib-tarjeta-marco {
   position: relative;
   width: 100%;
   aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px) 0 0;
   background: color-mix(in srgb, var(--overlay-light) 4%, transparent);
+}
+/* Hover and keyboard focus: one signal, the bottom of the artwork darkens under the request and the quick «Subir».
+   A layer of its own (opacity only), not a filter on the image; no lift, no border change. Only on a card that has the
+   quick «Subir»: in batch mode, or on what can't be uploaded, it would promise an action that isn't there. */
+.bib-tarjeta-marco::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top,
+    color-mix(in srgb, var(--overlay-dark) 80%, transparent) 0%,
+    color-mix(in srgb, var(--overlay-dark) 30%, transparent) 40%,
+    transparent 70%);
+  opacity: 0;
+  transition: opacity 0.14s ease;
+  pointer-events: none;
+}
+@media (hover: hover) {
+  .bib-tarjeta:has(.bib-tarjeta-subir):is(:hover, :focus-within) .bib-tarjeta-marco::after { opacity: 1; }
 }
 .bib-tarjeta-img {
   width: 100%;
@@ -253,33 +272,120 @@
   color: var(--text-muted);
   opacity: 0.7;
 }
-/* The request, at the bottom left of the artwork: opaque, so it reads over any image. Above the open button, so its
-   tooltip shows; a click still bubbles to the card. */
-.badge.bib-tarjeta-peticion {
+
+/* The layer on the artwork: as big as the art (2:3 of the card's width), above the button that opens the card. It
+   lets clicks through; only its controls take them (and the request, for its tooltip). */
+.bib-tarjeta-capa {
   position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  aspect-ratio: 2 / 3;
   z-index: 1;
-  left: 6px;
-  bottom: 6px;
-  max-width: calc(100% - 12px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 6px;
+  pointer-events: none;
+}
+.bib-tarjeta-arriba {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.bib-tarjeta-capa :is(.lote-casilla, .bib-tarjeta-estado > *, .bib-tarjeta-peticion, .bib-tarjeta-subir) { pointer-events: auto; }
+/* The batch checkbox sits in the top row, before the type, instead of on a corner of its own. */
+.bib-tarjeta-arriba .checkbox-label.lote-casilla-poster {
+  position: relative;
+  top: auto;
+  left: auto;
+  flex-shrink: 0;
+}
+/* What it is, only when it isn't a movie: a small pill on the art, solid enough to read on any poster. */
+.bib-tarjeta-tipo {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  padding: 2px 7px;
+  border-radius: var(--radius-badge);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--text-primary);
   background: color-mix(in srgb, var(--bg-surface) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text-primary) 14%, transparent);
+}
+.bib-tarjeta-estado {
+  display: flex;
+  margin-left: auto;
+  flex-shrink: 0;
+  max-width: calc(100% - 36px);
+}
+/* A state badge over the artwork: on the card's own surface, so its translucent tint reads over any image. */
+.bib-tarjeta-estado-fondo {
+  display: inline-flex;
+  max-width: 100%;
+  border-radius: var(--radius-badge);
+  background: var(--bg-surface);
   box-shadow: 0 1px 4px color-mix(in srgb, var(--overlay-dark) 30%, transparent);
 }
+.bib-tarjeta-estado-fondo > .badge { overflow: hidden; text-overflow: ellipsis; }
+/* Bottom of the art: the quick «Subir» over the request. Both keep their place, so nothing moves on hover. */
+.bib-tarjeta-pie {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+/* The request: its icon says «Petición», so the pill only shows the state and is never cut. Opaque, so it reads over
+   any image. */
+.badge.bib-tarjeta-peticion {
+  max-width: none;
+  white-space: nowrap;
+  padding-inline: 6px 8px;
+  background: color-mix(in srgb, var(--bg-surface) 90%, transparent);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--overlay-dark) 30%, transparent);
+}
+.badge.bib-peticion-corta { display: inline-flex; align-items: center; gap: 4px; }
+.badge.bib-peticion-corta > svg { flex-shrink: 0; }
 /* Covered by the series' or season's request, not its own: muted, like the list's «de la serie». */
-.badge.bib-tarjeta-peticion-heredada { color: var(--text-secondary); }
-/* The panel has a fixed height: a two-line title, the two data lines and the badges. A one-line title moves the data
-   up and leaves the gap above the badges, which always sit at the bottom. Above the button that opens the card, so
-   the title and the badges show their tooltips; a click on it still reaches the card. */
+.badge.bib-tarjeta-peticion.bib-peticion-heredada { color: var(--text-secondary); }
+/* The quick «Subir», across the bottom of the art. With a mouse it shows on hover or keyboard focus; it stays in the
+   layout (only transparent), so Tab and Shift+Tab both reach it. Without a mouse (a phone) it isn't there at all:
+   a tap opens the detail, which has the same button. */
+.btn.bib-tarjeta-subir {
+  width: 100%;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+.bib-tarjeta:is(:hover, :focus-within) .btn.bib-tarjeta-subir { opacity: 1; }
+@media (hover: none) {
+  .btn.bib-tarjeta-subir { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bib-tarjeta-marco::after,
+  .btn.bib-tarjeta-subir { transition: none; }
+}
+/* The panel has a fixed height (RejillaVirtual gives every card the first one's): a two-line title, the two data lines
+   and two lines of badges, as «ES Ambos» and «EMU Aportas» don't fit side by side on every card and neither may be
+   cut. The badges follow the quality line; what a one-line title or a single line of badges leaves falls at the
+   bottom, so neighbouring cards read alike. Above the button that opens the card, so the title and the badges show
+   their tooltips; a click on it still reaches the card. */
+.bib-tarjeta-info,
+.bib-esq-tarjeta-info {
+  height: calc(2 * 13px * 1.3 + 2px + 2 * 12px * 1.35 + 3 * 2px + 4px + 2 * 20px + 4px + 8px + 9px);
+  padding: 8px 9px 9px;
+}
 .bib-tarjeta-info {
   position: relative;
   z-index: 1;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  height: calc(2 * 13px * 1.3 + 2 * 12px * 1.35 + 20px + 3 * 2px + 6px + 8px + 9px);
-  padding: 8px 9px 9px;
   min-width: 0;
   font-size: 12px;
   line-height: 1.35;
@@ -297,64 +403,76 @@
   overflow: hidden;
   overflow-wrap: anywhere;
 }
+/* Year and size, then resolution, source and group: separate words set apart by space and weight, not by dots. */
 .bib-tarjeta-meta,
 .bib-tarjeta-tecnica {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
 }
+.bib-tarjeta-meta > *,
+.bib-tarjeta-tecnica > * { flex-shrink: 0; }
 .bib-tarjeta-meta { color: var(--text-secondary); }
-.bib-tarjeta-tecnica { color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.bib-tarjeta-insignias {
-  display: flex;
-  gap: 4px;
-  margin-top: auto;
-  height: 20px;
-  align-items: center;
-  min-width: 0;
-  overflow: hidden;
-}
-/* Block, not inline-flex: so text that doesn't fit ends in an ellipsis. */
-.bib-tarjeta-insignias > .badge {
-  display: block;
+.bib-tarjeta-tecnica { color: var(--text-muted); }
+.bib-tarjeta-resolucion { color: var(--text-primary); font-weight: 600; }
+/* The group is the one that can be long (a series with several): it is the one that cuts. */
+.bib-tarjeta-tecnica > .bib-tarjeta-grupo {
   flex-shrink: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* Spanish and eMuwarez: whole words, never cut («EMU Aportas» decides an upload). When both don't fit on one line the
+   second wraps onto the line the panel keeps for it. */
+.bib-tarjeta-insignias {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  max-height: calc(2 * 20px + 4px);
+  min-width: 0;
+}
+/* 20 px each: 16 px of line, 1 px of padding and 1 px of border above and below. */
+.bib-tarjeta-insignias > .badge {
+  flex-shrink: 0;
+  max-width: 100%;
+  padding-block: 1px;
+  line-height: 16px;
   white-space: nowrap;
 }
-/* The Spanish badge is short and the one people look at most: it never shrinks; eMuwarez's is cut instead. */
-.bib-tarjeta-insignias > .badge:first-child { flex-shrink: 0; }
 @media (max-width: 600px) {
   .activity-section.bib-bloque-rejilla { padding: 12px; }
   .bib-tarjeta-insignias > .badge { padding-inline: 5px; letter-spacing: 0; }
 }
+/* High contrast: the ✓ of Disponible in black on its light green disc (the white of the other themes reads at 1.7:1
+   there). The other states' discs are dark, and keep their white glyph. */
+:root[data-theme="high-contrast"] .bib-tarjeta-estado .menores-poster-estado.poster-estado-disponible { color: var(--bg-base); }
 .badge.bib-tarjeta-aportas {
   color: var(--text-accent);
   background: color-mix(in srgb, var(--text-accent) 14%, transparent);
   border: 1px solid color-mix(in srgb, var(--text-accent) 35%, transparent);
 }
-/* The button that opens the detail covers the whole card, out of the layout; the checkbox, the state, the request
-   badge and the panel sit above it. */
+/* The button that opens the detail covers the whole card, out of the layout; the layer on the artwork and the panel
+   sit above it. Its focus ring goes inside the card's edge, with the card's corners; high-contrast pushes every ring
+   outside its control (themes.css), and as the card doesn't clip, that one shows too. */
 .bib-tarjeta-abrir {
   touch-action: manipulation;
   position: absolute;
   inset: 0;
   padding: 0;
   border: none;
+  border-radius: inherit;
   background: transparent;
   cursor: pointer;
 }
 .bib-tarjeta-abrir:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: -3px;
-  border-radius: inherit;
-}
-.bib-tarjeta-estado {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  z-index: 1;
 }
 
 /* Esqueletos de carga */
@@ -363,9 +481,15 @@
   gap: 10px;
   align-items: center;
 }
+.bib-esq-lineas {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-block: 4px;
+}
 .poster-thumb.skeleton-bar.bib-esq-poster {
-  width: 44px;
-  height: 66px;
+  width: 28px;
+  height: 42px;
   border-radius: var(--radius-badge);
   flex-shrink: 0;
 }
@@ -389,70 +513,120 @@
   border-radius: 0;
   display: block;
 }
-/* As tall as the real card's panel, so the grid doesn't jump when the items arrive. */
+/* As tall as the real card's panel (the height is set with it, above), so the grid doesn't jump when the items arrive. */
 .bib-esq-tarjeta-info {
-  height: calc(2 * 13px * 1.3 + 2 * 12px * 1.35 + 20px + 3 * 2px + 6px + 8px + 9px);
-  padding: 8px 9px 9px;
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
 /* Fila del árbol */
-/* max-width 0 y el 100% de su cabecera: el título se lleva lo que dejan las demás columnas y corta con puntos suspensivos. */
+/* max-width 0 and its header's 100%: the title takes what the other columns leave and ends with an ellipsis. */
 .data-table td.bib-celda-titulo { max-width: 0; }
-.data-table tr.bib-fila > td {
-  padding-top: 5px;
-  padding-bottom: 5px;
+/* The two lines of a grouped cell: a primary one over a muted one. Spans laid out as blocks so the cell stays a
+   real table cell. */
+.data-table.bib-tabla td.bib-celda-dos { white-space: nowrap; }
+.bib-l1,
+.bib-l2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
-/* Los datos de las columnas se leen como texto: un tono más apagado que el título y sin caja. Lo que abre algo
-   (el origen y el proveedor, que son enlaces) conserva su ficha, un poco más ligera. */
-.data-table.bib-tabla td { font-size: 12.5px; }
-.data-table.bib-tabla td .detcard-plano { color: var(--text-secondary); }
-.data-table.bib-tabla td .value-chip { padding: 3px 8px; font-size: 12.5px; gap: 5px; }
-/* Estado y Español: el verde de «todo bien» (Disponible, Ambos) va en texto, y la chapa queda para lo que hay que
-   mirar. En la columna eMuwarez el verde es una oportunidad («No», «Nuevo») y se queda en chapa. */
-.data-table.bib-tabla td.bib-celda-calma .badge.status-available {
-  background: none;
-  border-color: transparent;
-  padding-inline: 0;
+/* Fixed line boxes, so every row is as tall as the others whatever its second line holds (a «Petición» badge
+   included): the virtual list's estimate (LIST_ROW_HEIGHT) is then every row's real height. */
+.bib-l1 {
+  height: 20px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text-primary);
+}
+.bib-l2 {
+  height: 18px;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 18px;
   color: var(--text-secondary);
-  font-weight: 500;
 }
-/* Con doce columnas la tabla no cabe en un ancho normal y se desplaza: el título se queda fijo a la izquierda (como
-   las acciones a la derecha) para no perder de qué fila se está leyendo. Fondo opaco, o lo que pasa por detrás se
-   transparenta; cada estado de la fila mezcla su tinte sobre ese fondo. */
-.data-table.bib-tabla td.bib-celda-titulo,
-.data-table.bib-tabla th.bib-col-titulo {
-  position: sticky;
-  left: 0;
-  z-index: 1;
-  background: var(--bib-fijo);
+.bib-l2:empty { display: none; }
+/* Only shown where the Tamaño column isn't (see the narrow windows below). */
+.bib-tamano-en-calidad { display: none; font-variant-numeric: tabular-nums; }
+.bib-resolucion { font-weight: 600; }
+/* The muted line reads as text: no decorative value icons, no chip borders. */
+.data-table.bib-tabla .bib-l2 .vicon { display: none; }
+.data-table.bib-tabla .bib-l2 .detcard-plano { color: inherit; }
+.bib-l2 .menores-proveedor-nombre { color: inherit; }
+.bib-celda-origen a.hover-link { color: inherit; min-width: 0; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.bib-celda-origen a.hover-link:hover { color: var(--text-accent); }
+.bib-insignias { gap: 4px; }
+.bib-l2 > .badge { font-size: 11px; line-height: 16px; padding: 0 7px; }
+.badge.bib-peticion-heredada { color: var(--text-secondary); }
+.data-table.bib-tabla td.bib-celda-tamano {
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text-secondary);
 }
+/* «Ambos» is the normal, good case: a quiet outline, so the badges that need a look (Audio, Subs, No, EMU No) stand
+   out from it. The same in the poster cards. */
+.badge.bib-insignia-es.status-available {
+  background: transparent;
+  color: var(--text-secondary);
+  border-color: color-mix(in srgb, var(--text-secondary) 35%, transparent);
+}
+/* Estado: the green of «all good» (Disponible) goes as plain text; the badge stays for what needs a look. */
+.data-table.bib-tabla td.bib-celda-estado .badge.status-available {
+  background: none;
+  border: none;
+  padding: 0;
+  line-height: 20px;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+/* Only a phone shows the eMuwarez badges under the title (see the phone layout below). */
+.bib-insignias-movil { display: none; }
+
+/* The whole row opens the detail: one hover signal, a tint over the row with an accent edge at its start. The
+   title only takes the accent with keyboard focus, where its ring says which row Enter opens. */
+.data-table.bib-tabla tr.bib-fila { cursor: pointer; }
+.data-table.bib-tabla tr.bib-fila > td.col-actions { cursor: default; }
+/* Batch mode: a click on a row or card the batch refuses does nothing (its checkbox's tooltip says why), so it doesn't
+   look clickable. */
+.data-table.bib-tabla tr.bib-fila:has(> td:first-child .lote-casilla input:disabled),
+.bib-tarjeta:has(.lote-casilla input:disabled),
+.bib-tarjeta:has(.lote-casilla input:disabled) .bib-tarjeta-abrir { cursor: default; }
+/* The keyboard gets the same: a row whose title link has the focus is lit like a hovered one. */
+.data-table.bib-tabla tbody tr.bib-fila:is(:hover, :has(.bib-titulo-enlace:focus-visible)) > td { background: color-mix(in srgb, var(--text-accent) 7%, transparent); }
+.data-table.bib-tabla tbody tr.bib-fila:is(:hover, :has(.bib-titulo-enlace:focus-visible)) > td:first-child { box-shadow: inset 2px 0 0 var(--text-accent); }
+/* Six columns fit from a tablet up, so nothing is pinned sideways any more (opaque pinned columns showed as darker
+   bands over the translucent panel). Only the header stays opaque: the rows scroll under it. The actions cell drops
+   the pinned, opaque look `.data-table td.col-actions` gives it elsewhere. */
 .data-table.bib-tabla td.col-actions,
-.data-table.bib-tabla th.col-actions,
-.data-table.bib-tabla tr:hover td.col-actions { background: var(--bib-fijo); }
-.data-table.bib-tabla thead th.bib-col-titulo { z-index: 3; }
-/* Toda la cabecera con el fondo de las columnas fijas: con el de la tabla, las celdas de en medio salían más claras. */
+.data-table.bib-tabla tr:hover td.col-actions {
+  position: static;
+  background: transparent;
+  box-shadow: none;
+}
+.data-table.bib-tabla tbody tr.bib-fila:hover > td.col-actions { background: color-mix(in srgb, var(--text-accent) 7%, transparent); }
 .data-table.bib-tabla thead th { background: var(--bib-fijo); }
-.data-table.bib-tabla tr:hover > td.bib-celda-titulo { background: color-mix(in srgb, var(--overlay-light) 3%, var(--bib-fijo)); }
+.data-table.bib-tabla thead th.col-actions { right: auto; box-shadow: inset 0 -1px 0 var(--border); }
 /* Filas hijas (temporadas y capítulos de una serie abierta): un nivel más adentro y con un tinte de acento. */
-.data-table tr.bib-fila-hija > td { background: color-mix(in srgb, var(--text-accent) 3%, transparent); }
-.data-table tr.bib-fila-hija > td.bib-celda-titulo { background: color-mix(in srgb, var(--text-accent) 3%, var(--bib-fijo)); }
-.data-table tr.bib-fila-hija > td.col-actions { background: color-mix(in srgb, var(--text-accent) 3%, var(--bib-fijo)); }
-.data-table tr.bib-fila-abierta > td { background: color-mix(in srgb, var(--text-accent) 5%, transparent); }
-.data-table tr.bib-fila-abierta > td.bib-celda-titulo { background: color-mix(in srgb, var(--text-accent) 5%, var(--bib-fijo)); }
-.data-table tr.bib-fila-abierta > td.col-actions { background: color-mix(in srgb, var(--text-accent) 5%, var(--bib-fijo)); }
+.data-table.bib-tabla tr.bib-fila-hija > td { background: color-mix(in srgb, var(--text-accent) 3%, transparent); }
+.data-table.bib-tabla tr.bib-fila-abierta > td { background: color-mix(in srgb, var(--text-accent) 5%, transparent); }
 /* Marcada para el lote: un tinte más fuerte que el de la abierta (y su casilla marcada). */
-.data-table tr.bib-fila-marcada > td { background: color-mix(in srgb, var(--text-accent) 11%, transparent); }
-.data-table tr.bib-fila-marcada > td.bib-celda-titulo { background: color-mix(in srgb, var(--text-accent) 11%, var(--bib-fijo)); }
-.data-table tr.bib-fila-marcada > td.col-actions { background: color-mix(in srgb, var(--text-accent) 11%, var(--bib-fijo)); }
-.data-table td.bib-nowrap { white-space: nowrap; }
+.data-table.bib-tabla tr.bib-fila-marcada > td,
+.data-table.bib-tabla tbody tr.bib-fila-marcada:hover > td { background: color-mix(in srgb, var(--text-accent) 11%, transparent); }
+/* 42 px: the thumbnail's height, so a row without one (an episode, a nested row, a narrow window) is as tall. */
 .bib-titulo-fila {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
+  min-height: 42px;
 }
 .bib-num-episodio {
   width: 22px;
@@ -468,8 +642,8 @@
 }
 .poster-thumb.bib-miniatura {
   flex-shrink: 0;
-  width: 44px;
-  height: 66px;
+  width: 28px;
+  height: 42px;
   border-radius: var(--radius-badge);
   overflow: hidden;
   display: flex;
@@ -477,28 +651,34 @@
   justify-content: center;
 }
 .bib-miniatura-icono {
-  font-size: 22px;
+  font-size: 16px;
   opacity: 0.35;
 }
+/* The title over its spec line, on the same 20 + 4 + 18 px line boxes as the grouped cells beside it. */
 .bib-titulo-caja {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
   flex: 1;
 }
 .lib-title-link.bib-titulo-enlace {
-  color: inherit;
+  /* As wide as its text, not the whole cell: its focus ring hugs the title. */
+  align-self: flex-start;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
   max-width: 100%;
 }
+.bib-titulo-enlace .detcard-anio { font-weight: 400; }
 /* En la tabla de la ficha el título es lo que distingue cada fila: mejor en dos líneas que cortado. */
 .hijos-scroll .lib-title-link.bib-titulo-enlace { white-space: normal; overflow-wrap: anywhere; }
-.lib-title-link.bib-titulo-enlace:hover { color: var(--text-accent); }
-.lib-title-link.bib-titulo-enlace:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.lib-title-link.bib-titulo-enlace:focus-visible { color: var(--text-accent); outline: 2px solid var(--color-focus); outline-offset: 1px; }
 .bib-rg-ninguno {
   font-size: 12px;
   color: var(--text-muted);
@@ -520,13 +700,17 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Its words set apart by space, as in the Calidad cell, not by dots: a real space (for a screen reader and a copy)
+   plus 4 px. */
+.bib-spec-texto > span + span { margin-left: 4px; }
 .bib-guion { color: var(--text-muted); }
-.bib-guion.bib-guion-12 { font-size: 12px; }
+/* On the row's top line: the buttons (26 px) centre on the 20 px primary line. */
 .bib-acciones-fila {
   display: flex;
   gap: 4px;
   justify-content: flex-start;
   align-items: center;
+  margin-top: -3px;
 }
 /* `.data-table td` pisa el color y el padding de las celdas de aviso. */
 .data-table td.bib-aviso {
@@ -547,37 +731,38 @@
   align-self: center;
 }
 
-/* 1280-1440 px: título y carátula más estrechos, márgenes de 6 px, sin icono de adorno y Origen solo con icono, para que quepan las doce columnas. */
-@media (max-width: 1500px) {
-  .data-table th.bib-col-titulo { min-width: 190px; }
-  .data-table.bib-tabla td,
-  .data-table.bib-tabla th:not(:has(> .hf-trigger)) { padding-left: 6px; padding-right: 6px; }
-  .data-table.bib-tabla th > .hf-trigger { padding-left: 4px; padding-right: 4px; }
-  .data-table.bib-tabla td .detcard-plano > .vicon { display: none; }
-  .poster-thumb.bib-miniatura { width: 32px; height: 48px; }
-  .bib-celda-origen .service-inline > span:last-child {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
+/* The list's width rules follow the room the list itself has, not the window's: with the sidebar open a 1100 px window
+   leaves the list 812 px, less than a 1000 px window with it folded. Container widths, measured: the five other columns
+   need about 630 px with the Tamaño column and the thumbnail, 560 px without them; the title never gets less than
+   220 px (about 25 characters). Each step is one rule here; FOLDED_LIST_PX in LibraryPage mirrors the second. */
+.activity-section:is(.bib-bloque-lista, .hijos-caja) { container: bib-lista / inline-size; }
+/* A wide list: the title stops at 560 px (no dead band after a short title), the rest goes to the other columns. */
+@container bib-lista (min-width: 1400px) {
+  .data-table th.bib-col-titulo { width: 560px; }
 }
-
-/* A 1280 px aún sobraban 65 px: sin la carátula (la vista de pósters está a un clic) el título cabe en menos ancho. */
-@media (max-width: 1366px) {
+/* A narrower list: tighter cells and a narrower title column; the thumbnail stays (it is the fastest way to tell
+   rows apart). */
+@container bib-lista (max-width: 1080px) {
+  .data-table.bib-tabla td { padding-left: 8px; padding-right: 8px; }
+  .data-table th.bib-col-titulo { width: 34%; min-width: 220px; }
+}
+/* Narrower still (a small tablet, or a laptop with the sidebar open): the Tamaño column folds into the Calidad cell's
+   second line (its sort into that header line) and the thumbnail goes, so the title keeps its 220 px without
+   scrolling sideways. */
+@container bib-lista (max-width: 880px) {
+  .data-table.bib-tabla td { padding-left: 5px; padding-right: 5px; }
+  .data-table.bib-tabla :is(th, td):nth-child(5) { display: none; }
+  .bib-tamano-en-calidad { display: inline; }
+  .bib-cab-linea > .hf-trigger.bib-orden-en-calidad { display: inline-flex; }
+  /* The header's filters a little tighter, so the extra «Tamaño» on Calidad's second line doesn't widen the table. */
+  .data-table.bib-tabla th { padding-left: 2px; padding-right: 2px; }
+  .data-table.bib-tabla th :is(.hf-trigger, .bib-cab-nombre) { padding-left: 3px; padding-right: 3px; gap: 2px; }
   .poster-thumb.bib-miniatura { display: none; }
-  .data-table th.bib-col-titulo { min-width: 155px; }
-  .data-table.bib-tabla th > .hf-trigger { gap: 2px; }
-  .data-table.bib-tabla td,
-  .data-table.bib-tabla th:not(:has(> .hf-trigger)) { padding-left: 5px; padding-right: 5px; }
 }
 
-/* Con el dedo, el selector de vista (34×30), los filtros de cabecera (28 de alto, también «Tipo», que va dentro de
-   la celda Título) y el desplegable de fila (22×22) se quedaban cortos. El desplegable crece a lo ancho, y con él el
-   hueco que lo sustituye en las filas sin él, para que los títulos sigan alineados; a lo alto, un margen negativo
-   evita que la fila crezca. */
+/* Con el dedo, el selector de vista, los filtros de cabecera y el desplegable de fila se quedaban cortos. El
+   desplegable crece a lo ancho, y con él el hueco que lo sustituye en las filas sin él, para que los títulos sigan
+   alineados; a lo alto, un margen negativo evita que la fila crezca. */
 @media (pointer: coarse) {
   .bib-vista-boton,
   .data-table.bib-tabla th .hf-trigger { min-height: var(--tap-min); }
@@ -589,30 +774,168 @@
   }
   .bib-hueco-triangulo,
   .bib-num-episodio { width: var(--tap-min); }
-  /* Su zona ya deja aire alrededor del triángulo (y de la casilla del lote): sin el hueco de la fila detrás, y con
-     la columna 44 px más ancha, el título se queda con el sitio que tenía. */
   .bib-titulo-fila > :is(.lote-casilla, .tree-expander, .bib-hueco-triangulo, .bib-num-episodio) { margin-right: -8px; }
-  /* Y la fila mide al menos eso (el contenido, menos los 5 + 5 px de relleno de la celda): con la interfaz reducida
-     (--tap-min crece en px de CSS) la casilla, el desplegable y la zona de la chapa de Origen invadían la fila de al
-     lado. A tamaño normal las filas ya medían 50 y no cambian. */
   .data-table.bib-tabla .bib-titulo-fila { min-height: calc(var(--tap-min) - 10px); }
   /* El nombre completo solo estaba en un tooltip, que el dedo no abre: mejor en dos líneas que cortado. */
   .lib-title-link.bib-titulo-enlace { white-space: normal; overflow-wrap: anywhere; }
 }
 
-@media (pointer: coarse) and (max-width: 1500px) {
-  .data-table th.bib-col-titulo { min-width: 200px; }
+/* Less room than the four other columns and a 220 px title need (a phone, a portrait tablet): each row becomes a
+   two-line card, the title over the eMuwarez badges (what decides an upload), with the actions at its right. Quality,
+   state and size stay in the detail, one tap away (the whole row opens it). The table turns into blocks and every row
+   into a small grid, so the title gets the whole width instead of a third of it. */
+@container bib-lista (max-width: 789px) {
+  .data-table.bib-tabla,
+  .data-table.bib-tabla > :is(thead, tbody) { display: block; }
+  .data-table.bib-tabla > thead {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: var(--bib-fijo);
+    box-shadow: inset 0 -1px 0 var(--border);
+  }
+  .data-table.bib-tabla tr.bib-fila {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .data-table.bib-tabla tr.bib-fila > td:not(:nth-child(1), :last-child) { display: none; }
+  .data-table.bib-tabla tr.bib-fila > td {
+    position: static;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    box-shadow: none;
+  }
+  .data-table.bib-tabla tr.bib-fila > td:last-child { align-self: stretch; display: flex; align-items: center; }
+  /* The header is the filter bar here: the title's, Calidad's, Estado's (and Origen's) and the eMuwarez column's
+     filters in one wrapped row, with no band between them. Calidad and Estado stay because nothing else can set them
+     (a phone narrower still drops Calidad's, below); the detail's table, whose headers are only names, drops them (its
+     rows don't show them). Acciones stays for a screen reader only: the actions cell names it (`headers`). */
+  .data-table.bib-tabla tr:has(> th) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 2px 4px;
+  }
+  .data-table.bib-tabla tr:has(> th) > th:not(:nth-child(1), :nth-child(2), :nth-child(3), :nth-child(4), :last-child),
+  .data-table.bib-tabla tr:has(> th) > th:is(:nth-child(2), :nth-child(3)):not(:has(.hf-trigger)) { display: none; }
+  .data-table.bib-tabla thead th {
+    position: static;
+    width: auto;
+    min-width: 0;
+    background: transparent;
+    box-shadow: none;
+    border-bottom: none;
+    padding: 0;
+  }
+  .data-table.bib-tabla .bib-cab-doble { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0; }
+  .data-table.bib-tabla .bib-cab-linea + .bib-cab-linea { font-weight: inherit; }
+  .data-table.bib-tabla thead th.col-actions {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .data-table.bib-tabla tr > td { padding: 8px; }
+  .bib-insignias-movil { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .bib-insignias-movil:empty { display: none; }
+  .data-table.bib-tabla tr > td:is(.bib-aviso, .bib-paginacion) { display: block; }
+  .data-table.bib-tabla tr.fila-hueco { display: block; }
+  /* The empty row («Sin resultados») spans the block table as a whole. */
+  .data-table.bib-tabla tr.fila-hueco > td[colspan] { width: auto; }
+  .data-table.bib-tabla tr.fila-hueco > td { display: block; }
+  .lib-title-link.bib-titulo-enlace { white-space: normal; overflow-wrap: anywhere; }
 }
 
-/* Con el ancho de un móvil caben tres columnas: título, estado y acciones. El resto de datos sigue en la ficha. */
-@media (max-width: 760px) {
-  .data-table.bib-tabla :is(th, td):not(:nth-child(1), :nth-child(3), :last-child) { display: none; }
-  .data-table th.bib-col-titulo,
-  .data-table th.hijos-col-titulo { min-width: 0; }
-  /* Sin la carátula y con el título en dos líneas: con ella, el nombre se quedaba en «Agent…». */
-  .poster-thumb.bib-miniatura { display: none; }
-  .lib-title-link.bib-titulo-enlace { white-space: normal; overflow-wrap: anywhere; }
-  .data-table.bib-tabla td { padding-left: 6px; padding-right: 6px; }
+/* A phone's list: the header's filters in one row. Origen and the «Título» name give way (Origen isn't in the rows,
+   and the filters line says when it is on), so Tipo, Estado and the eMuwarez column's filters fit on one line. */
+@container bib-lista (max-width: 520px) {
+  /* A phone keeps the header to one row: Calidad's four filters go (as before this layout; the filters line above
+     still shows and removes one that is on). */
+  .data-table.bib-tabla tr:has(> th) > th:nth-child(2) { display: none; }
+  .data-table.bib-tabla thead th:nth-child(3) .bib-cab-linea + .bib-cab-linea,
+  .data-table.bib-tabla thead th.bib-col-titulo .bib-cab-linea:first-child { display: none; }
+}
+
+/* On a phone the search takes its own full line, and the order select the rest of the next one beside «Seleccionar»
+   and the view switch, instead of leaving the switch alone on a third line. */
+@media (max-width: 600px) {
+  .filters-bar .form-input.bib-buscar { flex: 1 1 100%; width: auto; }
+  .filters-bar .form-select.bib-orden { flex: 1 1 0; min-width: 0; width: auto; }
+}
+
+/* The filters line (both views): each column filter that is on, as a chip with its value and its ✕, then «Quitar
+   filtros», the saved views, and at the end how many rows that leaves. */
+.bib-filtros-activos {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin-bottom: 12px;
+}
+.bib-chips {
+  display: contents;
+  list-style: none;
+}
+.bib-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  min-height: 30px;
+  padding: 2px 2px 2px 10px;
+  border: 1px solid color-mix(in srgb, var(--text-accent) 40%, transparent);
+  border-radius: var(--radius-small);
+  background: color-mix(in srgb, var(--text-accent) 10%, transparent);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.bib-chip-texto {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bib-chip-texto strong { color: var(--text-primary); font-weight: 600; }
+.bib-chip-quitar {
+  touch-action: manipulation;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: calc(var(--radius-small) - 2px);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.bib-chip-quitar:hover { color: var(--text-primary); background: color-mix(in srgb, var(--overlay-light) 8%, transparent); }
+.bib-chip-quitar:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 0; }
+.bib-pagina .bib-filtros-activos .btn,
+.bib-pagina .bib-filtros-activos .bib-vista { min-height: 30px; }
+.bib-filtros-fin {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  font-size: 13px;
+}
+.bib-filtros-fin:empty { display: none; }
+@media (pointer: coarse) {
+  .bib-chip-quitar { width: var(--tap-min); height: var(--tap-min); margin-block: calc((24px - var(--tap-min)) / 2); }
+}
+/* The posters' «Sin resultados», inside the panel and at its top like the list's (under its header), so switching
+   views doesn't move the message (60 px: the list's header row over its empty row's own padding). */
+.activity-section.bib-bloque-rejilla.bib-rejilla-vacia {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 60px;
 }
 
 /* Carpeta manual: la chapa «Por identificar» (un botón que abre el diálogo) y el diálogo de identificar en TMDb. */

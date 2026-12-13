@@ -94,19 +94,14 @@ export function LibraryChildrenSection({ parentId, childType, title, instances, 
           <div className="hijos-scroll">
             <table className="data-table bib-tabla">
               <thead>
+                {/* The same grouped columns as Biblioteca's list (LibraryTreeRow), each header naming its two lines. */}
                 <tr>
                   <th className="hijos-col-titulo">{t('Título')}</th>
-                  <th>{t('Origen')}</th>
-                  <th>{t('Estado')}</th>
-                  <th>{t('Petición')}</th>
-                  <th>{t('Resolución')}</th>
-                  <th>{t('Proveedor')}</th>
-                  <th>{t('Source')}</th>
-                  <th>{t('Grupo')}</th>
-                  <th>{t('Español')}</th>
-                  <th>eMuwarez</th>
+                  <th><DoubleHeader top={[t('Resolución'), t('Source')]} bottom={[t('Grupo'), t('Proveedor')]} /></th>
+                  <th><DoubleHeader top={[t('Estado')]} bottom={[t('Origen')]} /></th>
+                  <th><DoubleHeader top={[t('Español'), 'eMuwarez']} bottom={[t('Petición')]} /></th>
                   <th>{t('Tamaño')}</th>
-                  <th className="col-actions">{t('Acciones')}</th>
+                  <th className="col-actions" id="bib-cab-acciones">{t('Acciones')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -119,5 +114,15 @@ export function LibraryChildrenSection({ parentId, childType, title, instances, 
         </div>
       )}
     </div>
+  )
+}
+
+/** A grouped column's header with no filters: the names of its top line over those of its bottom line. */
+function DoubleHeader({ top, bottom }: { top: string[]; bottom: string[] }) {
+  return (
+    <span className="bib-cab-doble bib-cab-fija">
+      <span className="bib-cab-linea">{top.map(n => <span key={n} className="bib-cab-nombre">{n}</span>)}</span>
+      <span className="bib-cab-linea">{bottom.map(n => <span key={n} className="bib-cab-nombre">{n}</span>)}</span>
+    </span>
   )
 }

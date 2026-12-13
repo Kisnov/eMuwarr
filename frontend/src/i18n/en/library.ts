@@ -340,4 +340,13 @@ export const library: Record<string, string> = {
   'En eMuwarez solo en parte': 'Only partly on eMuwarez',
   'Ya está en eMuwarez': 'Already on eMuwarez',
   'Petición: {estado}': 'Request: {estado}',
+  'Petición:': 'Request:',
+  'Subir {title}': 'Upload {title}',
+  'Petición {title}': 'Request {title}',
+  'Ordenar por tamaño': 'Sort by size',
+  // pages/LibraryPage.tsx: the filters line
+  'Filtros puestos': 'Filters on',
+  'Quitar el filtro {name}': 'Clear the {name} filter',
+  'Aportes': 'Contribution',
+  'No aportas': 'You do not add',
 }

@@ -67,70 +67,85 @@ describe('especificaciones', () => {
   })
 })
 
+// A cell line's text without the size that only narrow windows show there (.bib-tamano-en-calidad).
+function sinTamano(l: Element) {
+  const copia = l.cloneNode(true) as Element
+  copia.querySelectorAll('.bib-tamano-en-calidad').forEach(e => e.remove())
+  return copia.textContent!.trim()
+}
+
 describe('LibraryTreeRow', () => {
   it('bajo el título solo lleva lo que no se filtra: tipo, códec e idiomas', async () => {
     await montarFila(elemento({}))
-    const bajo = document.querySelector('.bib-titulo-caja .bib-spec-texto')!.textContent!
-    expect(bajo).toBe('Película · HEVC · es,en')
+    const linea = document.querySelector('.bib-titulo-caja .bib-spec-texto')!
+    // Each datum its own word, set apart by a real space (plus CSS spacing) rather than « · », so a screen reader and a
+    // copy read the words apart; the tooltip has the whole line.
+    expect([...linea.children].map(p => p.textContent)).toEqual(['Película', 'HEVC', 'es,en'])
+    expect(linea.textContent).toBe('Película HEVC es,en')
+    expect(linea.getAttribute('title')).toBe('Película HEVC es,en')
+    const bajo = linea.textContent!
     for (const dato of ['1080p', 'WEB-DL', 'NF', 'FLUX', 'Radarr']) expect(bajo).not.toContain(dato)
   })
 
-  it('tiene doce celdas, una por columna, y el título no lleva grupo ni origen', async () => {
+  it('tiene seis celdas: título, calidad, estado, eMuwarez, tamaño y acciones; el título no lleva grupo ni origen', async () => {
     await montarFila(elemento({}))
-    expect(celdas()).toHaveLength(12)
+    expect(celdas()).toHaveLength(6)
     expect(celdas()[0].querySelector('.bib-rg-ninguno, .value-chip, a:not(.bib-titulo-enlace)')).toBeNull()
   })
 
-  it('cada dato filtrable va en su propia celda, en el orden de las cabeceras', async () => {
-    await montarFila(elemento({}))
-    const c = celdas()
-    expect(c[1].textContent).toBe('Radarr 4K')           // Origen
-    expect(c[4].textContent).toBe('1080p')               // Resolución
-    expect(c[5].textContent).toBe('NF')                  // Proveedor
-    expect(c[6].textContent).toBe('WEB-DL')              // Source
-    expect(c[7].textContent).toBe('FLUX')                // Grupo
+  it('cada columna agrupa sus datos en dos líneas, en el orden de los filtros de su cabecera', async () => {
+    await montarFila(elemento({ emu_in_catalog: 0 }))
+    const lineas = (i: number) => [...celdas()[i].querySelectorAll('.bib-l1, .bib-l2')].map(sinTamano)
+    // Words of a line read apart (a real space between them), not glued: «1080p WEB-DL», «ES Ambos EMU No».
+    expect(lineas(1)).toEqual(['1080p WEB-DL', 'FLUX NF'])        // Resolución Source / Grupo Proveedor
+    // The size also rides on Calidad's second line, for the narrow windows that drop the Tamaño column (CSS).
+    expect(celdas()[1].querySelector('.bib-l2 .bib-tamano-en-calidad')!.textContent).toMatch(/^3[,.]0\s*GB$/)
+    expect(lineas(2)).toEqual(['Disponible', 'Radarr 4K'])        // Estado / Origen
+    expect(lineas(3)).toEqual(['ES Ambos EMU No', ''])              // Español eMuwarez / Petición
+    expect(celdas()[4].textContent).toMatch(/^3[,.]0\s*GB$/)       // Tamaño
   })
 
   it('el origen enlaza a su instancia cuando se sabe dónde está', async () => {
     await montarFila(elemento({}))
-    const enlace = celdas()[1].querySelector<HTMLAnchorElement>('a')!
+    const enlace = celdas()[2].querySelector<HTMLAnchorElement>('.bib-celda-origen a')!
     expect(enlace.getAttribute('href')).toBe('http://radarr:7878/movie/438631')
     expect(enlace.textContent).toBe('Radarr 4K')
   })
 
   it('sin enlace posible deja el origen como texto', async () => {
     await montarFila(elemento({}), [])
-    expect(celdas()[1].querySelector('a')).toBeNull()
-    expect(celdas()[1].textContent).toBe('Radarr 4K')
+    expect(celdas()[2].querySelector('a')).toBeNull()
+    expect(celdas()[2].querySelector('.bib-celda-origen')!.textContent).toBe('Radarr 4K')
   })
 
-  it('sin origen, resolución, proveedor ni source pone un guion en cada celda', async () => {
+  it('sin origen, resolución ni source pone un guion en su línea', async () => {
     await montarFila(elemento({ instance_type: null, instance_name: null, resolution: null, provider: null, provider_label: null, source: null }))
-    for (const i of [1, 4, 5, 6]) expect(celdas()[i].textContent).toBe('—')
+    expect(celdas()[1].querySelector('.bib-l1')!.textContent).toBe('—')
+    expect(celdas()[2].querySelector('.bib-celda-origen')!.textContent).toBe('—')
   })
 
-  it('con grupo de release lo pone como texto, sin ficha, en la columna Grupo', async () => {
+  it('con grupo de release lo pone como texto, sin ficha, bajo la resolución', async () => {
     await montarFila(elemento({}))
-    expect(celdas()[7].querySelector('.detcard-plano')!.textContent).toBe('FLUX')
-    expect(celdas()[7].querySelector('.value-chip')).toBeNull()
+    expect(celdas()[1].querySelector('.bib-l2 .detcard-plano')!.textContent).toBe('FLUX')
+    expect(celdas()[1].querySelector('.value-chip')).toBeNull()
   })
 
-  it('una petición «Sin petición» se queda en un guion y una real sale como insignia', async () => {
+  it('sin petición no pone nada bajo las insignias, y una real sale con las mismas palabras que en los pósters', async () => {
     await montarFila(elemento({ request_status: 'Sin petición' }))
-    expect(celdas()[3].querySelector('.badge')).toBeNull()
-    expect(celdas()[3].querySelector('[aria-label="Sin petición"]')).not.toBeNull()
+    expect(celdas()[3].querySelector('.bib-l2')!.textContent).toBe('')
     await desmontar()
     await montarFila(elemento({ request_status: 'Compatible' }))
-    expect(celdas()[3].querySelector('.badge')!.textContent).toBe('Compatible')
+    expect(celdas()[3].querySelector('.bib-l2 .badge')!.textContent).toBe('Petición: Compatible')
   })
 
-  it('una temporada o capítulo sin petición propia dice de quién la hereda, sin insignia', async () => {
+  it('una temporada o capítulo sin petición propia dice de quién la hereda, atenuada', async () => {
     await montarFila(elemento({ item_type: 'season', request_status: 'Sin petición', peticion_heredada: 'serie' }))
-    expect(celdas()[3].querySelector('.badge')).toBeNull()
-    expect(celdas()[3].textContent).toBe('de la serie')
+    const heredada = celdas()[3].querySelector('.bib-l2 .badge')!
+    expect(heredada.textContent).toBe('Petición: de la serie')
+    expect(heredada.classList.contains('bib-peticion-heredada')).toBe(true)
     await desmontar()
     await montarFila(elemento({ item_type: 'episode', request_status: 'Sin petición', peticion_heredada: 'temporada' }))
-    expect(celdas()[3].textContent).toBe('de la temporada')
+    expect(celdas()[3].querySelector('.bib-l2')!.textContent).toBe('Petición: de la temporada')
   })
 
   it('un capítulo sin póster no reserva el hueco de la carátula', async () => {
@@ -142,14 +157,14 @@ describe('LibraryTreeRow', () => {
   })
 
   it('sin grupo de release dice «sin grupo» en vez de dejar un hueco', async () => {
-    await montarFila(elemento({ release_group: null }))
-    expect(celdas()[7].textContent).toBe('sin grupo')
-    expect(celdas()[7].querySelector('.value-chip')).toBeNull()
+    await montarFila(elemento({ release_group: null, provider: null }))
+    expect(sinTamano(celdas()[1].querySelector('.bib-l2')!)).toBe('sin grupo')
+    expect(celdas()[1].querySelector('.value-chip')).toBeNull()
   })
 
   it('una serie con varios grupos los junta en «Varios»', async () => {
-    await montarFila(elemento({ item_type: 'series', release_group: null, release_groups: ['FLUX', 'NTb'] }))
-    expect(celdas()[7].textContent).toBe('Varios (2)')
+    await montarFila(elemento({ item_type: 'series', release_group: null, release_groups: ['FLUX', 'NTb'], provider: null }))
+    expect(sinTamano(celdas()[1].querySelector('.bib-l2')!)).toBe('Varios (2)')
   })
 
   it('el póster pide w154, como el del Panel', async () => {
@@ -164,7 +179,9 @@ describe('las acciones', () => {
   it('en la tabla se repiten en cada fila y ninguna lleva el brillo del botón principal', async () => {
     await montarFila(elemento({}))
     const botones = [...document.querySelectorAll<HTMLButtonElement>('td.col-actions button')]
-    expect(botones.map(b => b.getAttribute('aria-label'))).toEqual(['Subir', 'Petición'])
+    // Each names its item, so a screen reader's list of buttons doesn't hear one «Subir» per row.
+    const titulo = document.querySelector('.bib-titulo-enlace')!.textContent
+    expect(botones.map(b => b.getAttribute('aria-label'))).toEqual([`Subir ${titulo}`, `Petición ${titulo}`])
     expect(botones.every(b => b.classList.contains('btn-secondary') && !b.classList.contains('btn-primary'))).toBe(true)
   })
 
@@ -194,7 +211,7 @@ describe('por identificar', () => {
     chapa.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     expect(onAction).toHaveBeenCalledWith('identificar', porIdentificar)
     expect(onSelect).not.toHaveBeenCalled()
-    expect(document.querySelector<HTMLButtonElement>('button[aria-label="Subir"]')!.disabled).toBe(true)
+    expect(document.querySelector<HTMLButtonElement>('button[aria-label^="Subir "]')!.disabled).toBe(true)
   })
 
   it('en la ficha la principal pasa a «Identificar» y «Subir» queda apagado', async () => {

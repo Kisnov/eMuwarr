@@ -105,10 +105,10 @@ describe('la casilla en la lista', () => {
     return { onSelect, onAlternar }
   }
 
-  it('va dentro de la celda del título: la fila sigue con doce celdas', async () => {
+  it('va dentro de la celda del título: la fila sigue con sus seis celdas', async () => {
     await fila(elemento(1))
     expect(document.querySelector('td.bib-celda-titulo input[type="checkbox"]')).not.toBeNull()
-    expect(document.querySelectorAll('tr.bib-fila > td')).toHaveLength(12)
+    expect(document.querySelectorAll('tr.bib-fila > td')).toHaveLength(6)
   })
 
   it('marcarla avisa con la película y no abre su ficha', async () => {
@@ -152,9 +152,13 @@ describe('la casilla en la lista', () => {
     expect(casilla('Serie - Temporada 2')!.checked).toBe(true)
     await pulsar(casilla('Serie - Temporada 1')!)
     expect(onAlternar).toHaveBeenCalledWith(expect.objectContaining({ id: 51 }))
-    // Desplegar la temporada enseña sus capítulos, sin casilla.
+    // A click on a season's row ticks it too (its episodes never go in a batch); its triangle still unfolds the
+    // episodes, without a checkbox.
     const filaTemporada = [...document.querySelectorAll('tr.bib-fila')].find(tr => tr.textContent?.includes('Temporada 1'))!
     await pulsar(filaTemporada)
+    expect(onAlternar).toHaveBeenCalledTimes(2)
+    expect(texto()).not.toContain('S01E01')
+    await pulsar(filaTemporada.querySelector('button.tree-expander')!)
     expect(texto()).toContain('S01E01')
     expect(document.querySelectorAll('input[type="checkbox"]')).toHaveLength(3)
   })
@@ -206,13 +210,28 @@ describe('la casilla en los pósters', () => {
     const onSelect = vi.fn()
     const onToggle = vi.fn()
     await montar(<PosterCard item={elemento(1)} onSelect={onSelect} onToggle={onToggle} seleccionado />)
-    expect(document.querySelector('.bib-tarjeta > .lote-casilla-poster')).not.toBeNull()
+    expect(document.querySelector('.bib-tarjeta .lote-casilla-poster')).not.toBeNull()
     expect(document.querySelector('.bib-tarjeta.lote-marcada')).not.toBeNull()
     await pulsar(casilla('Peli 1')!)
     expect(onToggle).toHaveBeenCalledTimes(1)
     expect(onSelect).not.toHaveBeenCalled()
-    // Fuera de la casilla, la tarjeta abre la ficha como siempre.
-    await pulsar(document.querySelector('.bib-tarjeta')!)
+    // Outside the checkbox, a mouse click on the card ticks it too, like the list row…
+    await act(async () => { document.querySelector('.bib-tarjeta')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })) })
+    expect(onToggle).toHaveBeenCalledTimes(2)
+    expect(onSelect).not.toHaveBeenCalled()
+    // …and Enter on its button (a click with `detail` 0) still opens the detail.
+    await pulsar(document.querySelector('.bib-tarjeta-abrir')!)
+    expect(onSelect).toHaveBeenCalledTimes(1)
+  })
+
+  it('una que el lote no admite no se marca con el clic, y Enter abre su ficha', async () => {
+    const onSelect = vi.fn()
+    const onToggle = vi.fn()
+    await montar(<PosterCard item={elemento(1, { local_status: 'Faltante' })} onSelect={onSelect} onToggle={onToggle} />)
+    await act(async () => { document.querySelector('.bib-tarjeta')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })) })
+    expect(onToggle).not.toHaveBeenCalled()
+    expect(onSelect).not.toHaveBeenCalled()
+    await pulsar(document.querySelector('.bib-tarjeta-abrir')!)
     expect(onSelect).toHaveBeenCalledTimes(1)
   })
 })

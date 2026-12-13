@@ -3,6 +3,7 @@ import type { LibraryActionKind } from './LibraryTreeRow'
 import { Tooltip } from './Tooltip'
 import { UploadButtonIcon, RequestButtonIcon } from './DetailCard'
 import { RAZON_POR_IDENTIFICAR } from '../utils/lote'
+import { listDisplayTitle } from '../utils/libraryItem'
 import { t } from '../i18n'
 
 // Single source of truth for the per-item action buttons, shared by the detail
@@ -33,6 +34,8 @@ export function LibraryActionButtons({ item, onAction, title, soloIcono = false 
   const porIdentificar = !!item.por_identificar
   // El brillo de btn-primary es para la acción principal de la vista (DESIGN.md): en la ficha, «Subir». En la
   // tabla se repiten en cada fila y van en secundario; «Petición» nunca es la principal.
+  // A row's icon buttons name their item: a screen reader's list of buttons would otherwise hear one «Subir» per row.
+  const labelTitle = soloIcono ? listDisplayTitle(item) : null
   const claseSubir = soloIcono ? 'btn btn-secondary btn-sm btn-icon-only' : porIdentificar ? 'btn btn-secondary btn-sm' : 'btn btn-primary btn-sm'
   // A season no longer gets disabled for being incomplete or for its episodes
   // disagreeing: both of those only rule out the PACK, and the wizard now
@@ -55,14 +58,14 @@ export function LibraryActionButtons({ item, onAction, title, soloIcono = false 
           className={claseSubir}
           onClick={() => onAction('upload', item)}
           disabled={missing || porIdentificar}
-          aria-label={t('Subir')}
+          aria-label={labelTitle ? t('Subir {title}', { title: labelTitle }) : t('Subir')}
         >
           <UploadButtonIcon />{soloIcono ? null : ` ${t('Subir')}`}
         </button>
       </Tooltip>
       <Tooltip content={t('Crea una petición de este contenido en eMuwarez.')}>
         <button className={`btn btn-secondary btn-sm${soloIcono ? ' btn-icon-only' : ''}`}
-                onClick={() => onAction('request', item)} aria-label={t('Petición')}>
+                onClick={() => onAction('request', item)} aria-label={labelTitle ? t('Petición {title}', { title: labelTitle }) : t('Petición')}>
           <RequestButtonIcon />{soloIcono ? null : ` ${t('Petición')}`}
         </button>
       </Tooltip>
