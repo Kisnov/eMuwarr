@@ -16,7 +16,7 @@ import { t } from '../../i18n'
 
 const esSerie = (item: DashboardRecommendationItem) => ['series', 'season', 'episode'].includes(item.item_type)
 
-function TituloFila({ title }: { title: string }) {
+function RowTitle({ title }: { title: string }) {
   const { nombre, anio, cola, resto } = partesDelTitulo(title)
   if (!anio) return <span className="panel-titulo-nombre">{nombre}</span>
   return (
@@ -29,7 +29,7 @@ function TituloFila({ title }: { title: string }) {
 }
 
 // Whether a part of the title is cut short on view (side by side, a long name ends in «…»).
-const cortado = (linea: HTMLElement | null) =>
+const isCut = (linea: HTMLElement | null) =>
   !!linea && [...linea.querySelectorAll<HTMLElement>('.panel-titulo-nombre, .panel-titulo-resto, .panel-titulo-cola')].some(el => el.scrollWidth > el.clientWidth + 1)
 
 // «Subir seleccionadas»: lo marcado vive en el Panel (que lo limpia al salir y al encolar el lote); aquí, la casilla
@@ -64,7 +64,7 @@ function Fila({ item, extra, verPeticion, accion, onVerFicha, seleccion }: {
   // resize. Only then: otherwise the tip (the link's description) would repeat its name.
   const linea = useRef<HTMLDivElement>(null)
   const [tituloCortado, setTituloCortado] = useState(false)
-  const comprobar = () => setTituloCortado(cortado(linea.current))
+  const comprobar = () => setTituloCortado(isCut(linea.current))
   return (
     <li className="panel-item" data-row="fila" data-key={claveDelPanel(item)}>
       {seleccion?.activa && (
@@ -81,7 +81,7 @@ function Fila({ item, extra, verPeticion, accion, onVerFicha, seleccion }: {
         <div className="panel-item-linea" ref={linea} onMouseOver={comprobar} onFocus={comprobar}>
           <HoverTitle className="hover-link panel-item-titulo" href={`/library/${item.id}`} onClick={() => onVerFicha(item)}
             tip={tituloCortado ? t('{title} · Ver ficha del contenido', { title: item.content_name }) : t('Ver ficha del contenido')}>
-            <TituloFila title={item.content_name} />
+            <RowTitle title={item.content_name} />
           </HoverTitle>
           {/* Stacked, the space before «Ver petición»: one that, unlike a margin, isn't left at the start of a line. */}
           {verPeticion && <span className="panel-item-hueco"> </span>}
@@ -168,7 +168,7 @@ export function CarrilListo({ recomendaciones, error, onReintentar, onSubir, onV
   // After «Ver todas» the focus goes to the first row that was left out (the button is now far below, off screen);
   // after «Ver menos» it stays on the button, brought into view.
   const tras = useRef<{ que: 'desplegar'; vistas: number } | { que: 'plegar' } | null>(null)
-  const alternarTodas = () => {
+  const toggleAll = () => {
     if (todas) {
       // Folding back with «Otras ideas» open would leave its summary out of view: it folds too.
       if (masRef.current) masRef.current.open = false
@@ -205,7 +205,7 @@ export function CarrilListo({ recomendaciones, error, onReintentar, onSubir, onV
         )}
         {ver && (
           <div className="panel-pie panel-pie-carril" data-foot>
-            <button type="button" className="btn btn-ghost btn-sm panel-ver-todas" aria-expanded={todas} onClick={alternarTodas} ref={botonRef}>
+            <button type="button" className="btn btn-ghost btn-sm panel-ver-todas" aria-expanded={todas} onClick={toggleAll} ref={botonRef}>
               {todas ? t('Ver menos')
                 : filasFuera > 0 ? t('Ver todas ({n})', { n: peticiones.length })
                   : t('Ver otras ideas')}
@@ -226,7 +226,7 @@ export function CarrilListo({ recomendaciones, error, onReintentar, onSubir, onV
 
   return (
     <Carril
-      titulo={t('Listo para subir')} nota={nota} tour="dashboard-ready" expandida={todas || seleccionando} alto={alto} filasMinimas={3}
+      titulo={t('Listo para subir')} nota={nota} tour="dashboard-ready" expanded={todas || seleccionando} alto={alto} minRows={3}
       accion={seleccion && (seleccionables > 0 || seleccion.activa) && (
         <Tooltip content={t('Marca varias para subirlas de una vez')}>
           <button
@@ -276,8 +276,9 @@ export function CarrilListo({ recomendaciones, error, onReintentar, onSubir, onV
       )}
 
       {otros > 0 && (
-        // Opening it shows everything: its rows don't fit in what's left of the lane.
-        <details className="panel-mas" data-row="mas" ref={masRef} onToggle={e => { if ((e.currentTarget as HTMLDetailsElement).open) setTodas(true) }}>
+        // Opening it shows everything: its rows don't fit in what's left of the lane. While selecting everything is on view
+        // already, and «Ver todas» set then would keep the lane open once the selection ends.
+        <details className="panel-mas" data-row="mas" ref={masRef} onToggle={e => { if (!seleccionando && (e.currentTarget as HTMLDetailsElement).open) setTodas(true) }}>
           <summary>{t('Otras ideas (sin petición)')}</summary>
           {unicos.length > 0 && (
             <>

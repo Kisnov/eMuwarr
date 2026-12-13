@@ -120,7 +120,7 @@ function textoOcultas(estados: string[]): string {
 }
 
 // A live row's `data-row` carries its status, so the footer can count the ones that didn't fit.
-const FILA_VIVA = 'viva:'
+const LIVE_ROW = 'viva:'
 
 // «En curso»: las subidas vivas con su fase y su progreso y las que acaban de terminar, hasta que se van; debajo,
 // «Recientes»: las últimas terminadas (también las fallidas, que además salen en «Necesita atención»).
@@ -136,9 +136,9 @@ export function CarrilEnCurso({ filas, recientes, onOpen, onVerTodas, alto = nul
   const { visibles, ocultas } = recortarEnCurso(filas)
   return (
     // The count note is a status region: an upload that starts, ends or fails is announced, not every percent tick.
-    <Carril titulo={t('En curso')} nota={notaEnCurso(filas)} notaViva tour="dashboard-running" alto={alto} filasMinimas={3} pie={clipped => {
+    <Carril titulo={t('En curso')} nota={notaEnCurso(filas)} liveNote tour="dashboard-running" alto={alto} minRows={3} pie={clipped => {
       // The live uploads left out: past the cap, and those whose row didn't fit.
-      const fuera = [...ocultas.map(f => f.job.status), ...clipped.filter(c => c.startsWith(FILA_VIVA)).map(c => c.slice(FILA_VIVA.length))]
+      const fuera = [...ocultas.map(f => f.job.status), ...clipped.filter(c => c.startsWith(LIVE_ROW)).map(c => c.slice(LIVE_ROW.length))]
       const enlace = <HoverTitle as="span" className="hover-link" href="/uploads" onClick={onVerTodas} tip={t('Abrir Subidas')}>{t('Ver todas las subidas')}</HoverTitle>
       // With «+N en cola» the link to Subidas goes on that line: it isn't repeated.
       return fuera.length > 0
@@ -155,7 +155,7 @@ export function CarrilEnCurso({ filas, recientes, onOpen, onVerTodas, alto = nul
       {filas.length === 0 && recientes.length > 0 && <p className="panel-sin-curso">{t('Sin subidas en curso')}</p>}
       {visibles.map(({ job, yendose }) => (
         <FilaSubida key={job.id} job={job} yendose={yendose} onOpen={onOpen}
-          row={!yendose && ACTIVE_JOB_STATUSES.has(job.status) ? FILA_VIVA + job.status : 'fila'} />
+          row={!yendose && ACTIVE_JOB_STATUSES.has(job.status) ? LIVE_ROW + job.status : 'fila'} />
       ))}
       {recientes.length > 0 && (
         <>

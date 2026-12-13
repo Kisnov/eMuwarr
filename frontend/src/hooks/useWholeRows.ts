@@ -44,9 +44,10 @@ const signature = (rows: HTMLElement[]) => rows.map(el => `${el.dataset.row ?? '
  * nothing of its own under it, goes as well.
  * The lane's footer pieces carry `data-foot`; while none is on view, the room for one is kept free when rows are cut.
  * Returns the `data-row` values of the clipped rows, in order, so the footer can say what's left out.
- * `room` null (expanded, or not measured yet): nothing is clipped, and the last result is kept, so the footer that
- * offers to fold the lane back doesn't vanish for a render while the lane is measured again (it would take the focus
- * with it). Without layout (jsdom) nothing is clipped.
+ * `room` null: nothing is clipped. Expanded (`expanded`), the last result is kept, so the footer that offers to fold
+ * the lane back doesn't vanish for a render while the lane is measured again (it would take the focus with it); not
+ * measured (no room yet, the page hidden), it is cleared, so the footer doesn't count rows that are on view.
+ * Without layout (jsdom) nothing is clipped.
  * Measured only when `room` changes, when the rows change (their `data-row` and `data-key`), when the lane changes size
  * and once the web fonts are in: not on every render.
  */
@@ -54,11 +55,14 @@ export function useWholeRows(
   laneRef: React.RefObject<HTMLElement | null>,
   bodyRef: React.RefObject<HTMLElement | null>,
   room: number | null,
+  expanded = false,
 ): string[] {
   const [clipped, setClipped] = useState<string[]>([])
   const lastKey = useRef('')
   const roomRef = useRef(room)
   roomRef.current = room
+  const expandedRef = useRef(expanded)
+  expandedRef.current = expanded
   const footHeight = useRef(FOOT_RESERVE)
 
   const measure = useCallback(() => {
@@ -68,7 +72,14 @@ export function useWholeRows(
     const rows = topRows(box)
     rows.forEach(el => el.removeAttribute('data-clipped'))
     const limit = roomRef.current
-    if (limit == null) return
+    if (limit == null) {
+      // Expanded, the last result stays (see above); with nothing to measure against, nothing is cut any more.
+      if (!expandedRef.current && lastKey.current !== '') {
+        lastKey.current = ''
+        setClipped([])
+      }
+      return
+    }
     const out = rows.map(() => false)
     if (lane.offsetHeight > 0) {
       const { chrome, feet, bottom } = laneGeometry(lane, box)
@@ -91,7 +102,13 @@ export function useWholeRows(
         }
       }
     }
+    // A row about to be hidden with the focus in it would drop the focus to the page: it goes to the last row on view.
+    const focused = rows.findIndex(el => el.contains(document.activeElement))
     rows.forEach((el, i) => el.toggleAttribute('data-clipped', out[i]))
+    if (focused >= 0 && out[focused]) {
+      const shown = rows.filter((_, i) => !out[i])
+      shown[shown.length - 1]?.querySelector<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])')?.focus()
+    }
     const names = rows.filter((_, i) => out[i]).map(el => el.dataset.row ?? '')
     const key = names.join('|')
     if (key !== lastKey.current) {

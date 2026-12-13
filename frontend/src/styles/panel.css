@@ -128,6 +128,8 @@
    88 px es la altura de una fila con grupo e idiomas. El desplazamiento de un carril no arrastra la página (`overscroll`). */
 .panel-lista { list-style: none; margin: 0; padding: 0; }
 .panel-lista > li { content-visibility: auto; contain-intrinsic-size: auto 78px; }
+/* A folded lane measures its rows to end on a whole one (useWholeRows): an unpainted row would count as 78 px. */
+.panel-carril:not(.panel-carril-expandida) .panel-lista > li { content-visibility: visible; }
 .panel-item,
 .upload-row,
 .panel-franja .stat-card { touch-action: manipulation; }
@@ -141,7 +143,8 @@
 .panel-item { align-items: center; }
 .panel-aviso { align-items: flex-start; }
 /* The lanes' last row on view doesn't draw a rule against the footer. */
-.panel-carril-cuerpo .panel-lista > li:last-child > .panel-item { border-bottom-color: transparent; }
+.panel-carril-cuerpo .panel-lista > li:last-child > .panel-item,
+.panel-carril-cuerpo .panel-lista > li:not([data-clipped]):has(+ li[data-clipped]) > .panel-item { border-bottom-color: transparent; }
 .panel-item-texto { flex: 1; min-width: 0; }
 /* The title line: the title and, right after it, «Ver petición» (never wrapped onto a line of its own). */
 .panel-item-linea {

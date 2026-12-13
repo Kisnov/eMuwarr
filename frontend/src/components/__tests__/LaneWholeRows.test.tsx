@@ -84,11 +84,11 @@ afterAll(() => {
 })
 
 // Rows of 60 px, one under the other; `tipos` are their `data-row` values. `alto`: the whole lane's room.
-function Lista({ tipos, alto, expandida = false, visto, conPie = true }: {
-  tipos: string[]; alto: number | null; expandida?: boolean; visto: (c: string[]) => void; conPie?: boolean
+function Lista({ tipos, alto, expanded = false, visto, conPie = true }: {
+  tipos: string[]; alto: number | null; expanded?: boolean; visto: (c: string[]) => void; conPie?: boolean
 }) {
   return (
-    <Carril titulo="Lista" alto={alto} expandida={expandida} pie={c => {
+    <Carril titulo="Lista" alto={alto} expanded={expanded} pie={c => {
       visto(c)
       return conPie || c.length ? <p className="pie" data-foot>{c.length}</p> : null
     }}>
@@ -135,7 +135,7 @@ describe('Carril: filas enteras', () => {
   })
 
   it('desplegado no deja nada fuera', async () => {
-    await montar(<Lista tipos={['fila', 'fila', 'fila', 'fila', 'fila']} alto={PARA_200} expandida visto={() => {}} />)
+    await montar(<Lista tipos={['fila', 'fila', 'fila', 'fila', 'fila']} alto={PARA_200} expanded visto={() => {}} />)
     expect(ocultas()).toEqual([false, false, false, false, false])
     expect(document.querySelector('.panel-carril-expandida')).not.toBeNull()
   })
@@ -371,5 +371,48 @@ describe('«Listo para subir»: a row\'s title', () => {
     const cola = css.match(/\.panel-titulo-cola \{([^}]*)\}/)?.[1] ?? ''
     expect(cola).toMatch(/flex: 0 0 auto/)
     expect(cola.match(/max-width: ([^;]+)/)?.[1]).toBe('100%')
+  })
+})
+
+describe('Carril: a lane whose room changes', () => {
+  afterEach(desmontar)
+  // The room (and whether the lane is expanded) set from outside, as the page does when the window or the lane changes.
+  let poner: (s: { alto: number | null; expanded?: boolean }) => void = () => {}
+  function Viva({ visto }: { visto: (c: string[]) => void }) {
+    const [s, setS] = useState<{ alto: number | null; expanded?: boolean }>({ alto: 1000 })
+    poner = setS
+    return (
+      <Carril titulo="Lista" alto={s.alto} expanded={s.expanded} pie={c => { visto(c); return <p className="pie" data-foot>{c.length}</p> }}>
+        {[0, 1, 2, 3, 4].map(i => <div key={i} data-row="fila" data-top={i * 60} data-h={60}><button type="button">{`fila ${i}`}</button></div>)}
+      </Carril>
+    )
+  }
+  const cambiar = (s: { alto: number | null; expanded?: boolean }) => act(async () => { poner(s) })
+
+  it('a row left out with the focus in it hands the focus to the last row on view', async () => {
+    await montar(<Viva visto={() => {}} />)
+    boton('fila 4')!.focus()
+    await cambiar({ alto: PARA_200 })
+    expect(ocultas()).toEqual([false, false, false, true, true])
+    expect(document.activeElement).toBe(boton('fila 2'))
+  })
+
+  it('no room to measure against any more: nothing is cut, and the footer counts nothing left out', async () => {
+    let visto: string[] = []
+    await montar(<Viva visto={c => { visto = c }} />)
+    await cambiar({ alto: PARA_200 })
+    expect(visto).toEqual(['fila', 'fila'])
+    await cambiar({ alto: null })
+    expect(ocultas()).toEqual([false, false, false, false, false])
+    expect(visto).toEqual([])
+  })
+
+  it('expanded, the footer keeps what it said, so «Ver menos» stays where it is', async () => {
+    let visto: string[] = []
+    await montar(<Viva visto={c => { visto = c }} />)
+    await cambiar({ alto: PARA_200 })
+    await cambiar({ alto: PARA_200, expanded: true })
+    expect(ocultas()).toEqual([false, false, false, false, false])
+    expect(visto).toEqual(['fila', 'fila'])
   })
 })

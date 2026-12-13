@@ -35,15 +35,15 @@ export function Cuentas({ cuentas }: { cuentas: EmuPerfil[] }) {
 
 // The same username on every tracker (two or more), or null: then it is said once, in the table's header, and each row
 // names its tracker instead of repeating it.
-export function usuarioComun(cuentas: EmuPerfil[]): string | null {
+export function sharedUser(cuentas: EmuPerfil[]): string | null {
   if (cuentas.length < 2) return null
   const primero = cuentas[0].username
   return primero && cuentas.every(c => c.username === primero) ? primero : null
 }
 
-// What each row shows: links, warnings, figures and the button that reads the account again. `soloTracker`: the user is
+// What each row shows: links, warnings, figures and the button that reads the account again. `trackerOnly`: the user is
 // said in the header, so the row's link names the tracker alone.
-function useCuenta(perfil: EmuPerfil, alturaLogo: 20 | 24, soloTracker: boolean) {
+function useCuenta(perfil: EmuPerfil, alturaLogo: 20 | 24, trackerOnly: boolean) {
   const { actualizar, ocultarNombre } = usePerfilEmu()
   const espera = useCooldown()
   const [actualizando, setActualizando] = useState(false)
@@ -81,7 +81,7 @@ function useCuenta(perfil: EmuPerfil, alturaLogo: 20 | 24, soloTracker: boolean)
   const usuario = enlaces ? (
     <a className="cuenta-emu-usuario hover-link" href={enlaces.perfil} target="_blank" rel="noreferrer">
       {tracker}
-      {!soloTracker && <span className="cuenta-emu-nombre">{ocultarNombre ? tapar(enlaces.usuario) : enlaces.usuario}</span>}
+      {!trackerOnly && <span className="cuenta-emu-nombre">{ocultarNombre ? tapar(enlaces.usuario) : enlaces.usuario}</span>}
       <span className="solo-lector">{' '}{t('(tu perfil en {name}, se abre en otra pestaña)', { name: nombre })}</span>
     </a>
   ) : <span className="cuenta-emu-usuario">{tracker}</span>
@@ -118,7 +118,7 @@ function useCuenta(perfil: EmuPerfil, alturaLogo: 20 | 24, soloTracker: boolean)
 // Una tabla, una fila por tracker y las cifras en columnas alineadas, con las etiquetas una sola vez.
 function CuentasEnTabla({ cuentas }: { cuentas: EmuPerfil[] }) {
   const { ocultarNombre } = usePerfilEmu()
-  const comun = usuarioComun(cuentas)
+  const comun = sharedUser(cuentas)
   const nombre = comun && (ocultarNombre ? tapar(comun) : comun)
   // What the eye reads; a screen reader hears the user once, in the caption, not as part of the «Cuenta» column header.
   const usuario = (movil: boolean) => (
@@ -148,15 +148,15 @@ function CuentasEnTabla({ cuentas }: { cuentas: EmuPerfil[] }) {
           </tr>
         </thead>
         <tbody>
-          {cuentas.map(b => <Fila key={b.tracker ?? 'emu'} perfil={b} soloTracker={!!comun} />)}
+          {cuentas.map(b => <Fila key={b.tracker ?? 'emu'} perfil={b} trackerOnly={!!comun} />)}
         </tbody>
       </table>
     </div>
   )
 }
 
-function Fila({ perfil, soloTracker }: { perfil: EmuPerfil; soloTracker: boolean }) {
-  const c = useCuenta(perfil, 20, soloTracker)
+function Fila({ perfil, trackerOnly }: { perfil: EmuPerfil; trackerOnly: boolean }) {
+  const c = useCuenta(perfil, 20, trackerOnly)
   return (
     <tr className="cuenta-emu" aria-label={t('Tu cuenta en {name}', { name: c.nombre })}>
       <th scope="row" className="cuentas-tabla-cuenta">

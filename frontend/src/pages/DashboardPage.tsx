@@ -39,7 +39,7 @@ import { t } from '../i18n'
 const VERSION_CADA_MS = 3_600_000
 // A phone: the work comes first (notices, the two lists) and the accounts go under it, in the DOM too, so the tab
 // order follows what is seen.
-const MOVIL = '(max-width: 760px)'
+const PHONE = '(max-width: 760px)'
 
 interface DashboardPageProps {
   onNavigate?: (page: string) => void
@@ -278,7 +278,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
   const [pagina, setPagina] = useState<HTMLDivElement | null>(null)
   const [rejilla, setRejilla] = useState<HTMLDivElement | null>(null)
   const alto = useLaneRoom(pagina, rejilla)
-  const movil = useCoincide(MOVIL)
+  const movil = useCoincide(PHONE)
 
   if (loadingData && !summary) return <LoadingState label={t('Cargando Panel…')} />
   if (!summary) return <ErrorState message={dataError ?? t('No se pudieron cargar los datos del Panel')} onRetry={loadData} />
