@@ -56,7 +56,8 @@ export function PasoSeleccion({ a }: { a: Asistente }) {
   useEffect(() => {
     const allowed = new Set(eligibleEpisodeKey.split(',').filter(Boolean).map(Number))
     setEpisodeSelected(prev => ([...prev].every(id => allowed.has(id)) ? prev : new Set([...prev].filter(id => allowed.has(id)))))
-  }, [eligibleEpisodeKey, setEpisodeSelected])
+    // episodeSelected too: the episodes' load can preselect one after the rules already arrived.
+  }, [eligibleEpisodeKey, episodeSelected, setEpisodeSelected])
 
   const toggleMultiSeason = (seasonId: number) => {
     setMultiSelected(prev => {
@@ -202,7 +203,7 @@ export function PasoSeleccion({ a }: { a: Asistente }) {
   useEffect(() => {
     const allowed = new Set(selectableSeasonKey.split(',').filter(Boolean).map(Number))
     setMultiSelected(prev => ([...prev].every(id => allowed.has(id)) ? prev : new Set([...prev].filter(id => allowed.has(id)))))
-  }, [selectableSeasonKey, setMultiSelected])
+  }, [selectableSeasonKey, multiSelected, setMultiSelected])
   // Just the season part (the series is already the wizard's title): «Temporada N» / «Especiales», or, without a
   // number, what follows the series in its title.
   const seasonCardLabel = (s: LibraryItemResponse) => {

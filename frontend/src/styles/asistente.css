@@ -828,6 +828,8 @@
 /* «En eMuwarez ya hay»: la tabla hace scroll dentro del panel si son muchos. Quality and verdict take what their
    content needs; the torrent name gets the rest. */
 .asist-tabla-caja-yahay { max-height: 280px; }
+/* On a phone the name keeps ~12em (a fixed layout would squeeze it to a sliver): the box scrolls sideways instead. */
+.asist-tabla-yahay { min-width: 27em; }
 .asist-tabla-yahay > thead > tr > th:nth-child(2) { width: 9.5em; }
 .asist-tabla-yahay > thead > tr > th:nth-child(3) { width: 5.5em; }
 .asist-celda-yahay { padding: 6px 10px; vertical-align: top; }

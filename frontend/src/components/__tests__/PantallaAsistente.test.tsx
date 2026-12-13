@@ -1232,14 +1232,14 @@ describe('varias temporadas de una serie', () => {
   })
 
   // A season tile by its name (below it there may be the reason's tag or the size).
-  const casilla = (nombre: string) => [...document.querySelectorAll<HTMLButtonElement>('button.asist-opcion-temporada')]
-    .find(b => b.querySelector('.asist-opcion-nombre')?.textContent === nombre)
+  const seasonTile = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('button.asist-opcion-temporada')]
+    .find(b => b.querySelector('.asist-opcion-nombre')?.textContent === name)
 
   it('una temporada que no se puede subir dice por qué a la vista, no solo en un tooltip', async () => {
     const parcial = { local_status: 'Parcial' }
     m(biblioteca.getLibrary).mockResolvedValue({ items: [{ ...T1, ...parcial }, { ...T2, ...parcial }], total: 2 } as never)
     await abrir(SERIE)
-    const t1 = await esperar(() => casilla('Temporada 1'))
+    const t1 = await esperar(() => seasonTile('Temporada 1'))
     // Still a button the keyboard reaches: blocked with aria-disabled, and a click doesn't select it.
     expect(t1!.disabled).toBe(false)
     expect(t1!.getAttribute('aria-disabled')).toBe('true')
@@ -1255,30 +1255,30 @@ describe('varias temporadas de una serie', () => {
   })
 
   it('says each blocked-season reason once in the whole DOM, naming its seasons, and the tiles point at that line', async () => {
-    const parcial = { local_status: 'Parcial' }
+    const partialSeason = { local_status: 'Parcial' }
     const T3 = { ...T2, id: T2.id + 100, season_number: 3, title: 'Serie - Temporada 3' }
-    m(biblioteca.getLibrary).mockResolvedValue({ items: [{ ...T1, ...parcial }, { ...T2, ...parcial }, T3], total: 3 } as never)
+    m(biblioteca.getLibrary).mockResolvedValue({ items: [{ ...T1, ...partialSeason }, { ...T2, ...partialSeason }, T3], total: 3 } as never)
     await abrir(SERIE)
-    await esperar(() => casilla('Temporada 3'))
-    const motivos = document.querySelectorAll('.asist-motivos > li')
-    expect(motivos).toHaveLength(1)
-    expect(motivos[0].textContent).toContain('Temporadas 1 y 2')
-    expect(motivos[0].textContent).toContain('Temporada incompleta')
+    await esperar(() => seasonTile('Temporada 3'))
+    const reasons = document.querySelectorAll('.asist-motivos > li')
+    expect(reasons).toHaveLength(1)
+    expect(reasons[0].textContent).toContain('Temporadas 1 y 2')
+    expect(reasons[0].textContent).toContain('Temporada incompleta')
     // Once in the WHOLE DOM (no hidden copy per tile, no tooltip description): both blocked tiles are described by
     // that same line.
-    const copias = [...document.body.querySelectorAll('*')].filter(e =>
+    const copies = [...document.body.querySelectorAll('*')].filter(e =>
       [...e.childNodes].some(n => n.nodeType === Node.TEXT_NODE && n.textContent?.includes('Temporada incompleta')))
-    expect(copias).toHaveLength(1)
-    for (const nombre of ['Temporada 1', 'Temporada 2']) {
-      expect(casilla(nombre)!.getAttribute('aria-describedby')).toBe(motivos[0].id)
+    expect(copies).toHaveLength(1)
+    for (const name of ['Temporada 1', 'Temporada 2']) {
+      expect(seasonTile(name)!.getAttribute('aria-describedby')).toBe(reasons[0].id)
     }
     // The reasons come before the tiles in the DOM (reading order = visual order, no CSS reordering).
     const panel = document.querySelector('.asist-motivos')!
-    expect(panel.compareDocumentPosition(casilla('Temporada 1')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(casilla('Temporada 3')!.getAttribute('aria-pressed')).toBe('false')
-    expect(casilla('Temporada 3')!.hasAttribute('aria-describedby')).toBe(false)
+    expect(panel.compareDocumentPosition(seasonTile('Temporada 1')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(seasonTile('Temporada 3')!.getAttribute('aria-pressed')).toBe('false')
+    expect(seasonTile('Temporada 3')!.hasAttribute('aria-describedby')).toBe(false)
     expect(texto()).toContain('0 de 1 seleccionadas')
-    await pulsar(casilla('Temporada 3'))
+    await pulsar(seasonTile('Temporada 3'))
     expect(texto()).toContain('1 de 1 seleccionada')
   })
 })
@@ -2550,6 +2550,19 @@ describe('varios trackers con clave: el paso «Contenido» mira las normas de ca
     await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
     expect(temporada.previewSeasonPack).toHaveBeenCalledWith(31, undefined, undefined, undefined, undefined)
     expect(m(temporada.previewSeasonPack).mock.calls.some(c => c[0] === 32)).toBe(false)
+  })
+
+  it('a preselected episode that no keyed tracker takes is dropped even when the rules arrive before the episodes', async () => {
+    const episodes = diferida<unknown>()
+    m(biblioteca.getLibrary).mockReturnValue(episodes.promesa as never)
+    // E1 (the request's episode, the only one) is ready on disk, but no keyed tracker takes it: the eligible list is
+    // empty before and after the episodes load.
+    m(subidas.fetchElegibilidad).mockResolvedValue({ trackers: reglas({}), capitulos: [{ item_id: 21, trackers: reglas({}) }] })
+    await abrir(TEMPORADA, { preselect: { season: 1, episode: 1 } })
+    await act(async () => { await Promise.resolve() })
+    await act(async () => { episodes.resolver({ items: [E1], total: 1 }) })
+    await esperar(() => texto().includes('0 de 0 seleccionados'))
+    expect(boton('Continuar')!.disabled).toBe(true)
   })
 
   it('una tanda de temporadas: la que solo admite Milnueve entra, se comprueba con sus normas y solo va a él', async () => {
