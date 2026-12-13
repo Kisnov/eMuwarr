@@ -4,7 +4,7 @@ import { useCooldown } from '../hooks/useCooldown'
 import type { EmuPerfil } from '../types/api'
 import { decimalEs, enlacesCuentaEmu, ratioBajo } from '../utils/cuentaEmu'
 import { formatNumero, timeAgo } from '../utils/format'
-import { IconoAviso, IconoSubida, IconoUsuario } from './Iconos'
+import { IconoAviso, IconoSubida } from './Iconos'
 import { LogoTracker } from './LogoTracker'
 import { Tooltip } from './Tooltip'
 import { t } from '../i18n'
@@ -25,34 +25,24 @@ export function CuentaEmu() {
   return <Cuentas cuentas={cuentas} />
 }
 
-// The accounts it is given, however many: one table row per tracker, with the figures in aligned columns and their
-// labels once (eight figures per tracker spread over a card each repeated every label per tracker). On a phone each row
-// stacks into a small block, labelled by `data-etiqueta` (see dashboard.css).
+// Las cuentas que se piden, sean cuantas sean: con una, su fila de tabla; con varias, una tarjeta por tracker.
 export function Cuentas({ cuentas }: { cuentas: EmuPerfil[] }) {
   if (!cuentas.length) return null
+  if (cuentas.length > 1) return <CuentasEnTarjetas cuentas={cuentas} />
   return <CuentasEnTabla cuentas={cuentas} />
-}
-
-// The same username on every tracker (two or more), or null: then it is said once, in the table's header, and each row
-// names its tracker instead of repeating it.
-export function sharedUser(cuentas: EmuPerfil[]): string | null {
-  if (cuentas.length < 2) return null
-  const first = cuentas[0].username
-  return first && cuentas.every(c => c.username === first) ? first : null
 }
 
 // Each account's refresh, by tracker, outside the component: the read in flight and when it may be pressed again.
 const refreshes = new Map<string, { pending: Promise<unknown> | null; until: number }>()
 
-// What each row shows: links, warnings, figures and the button that reads the account again. `trackerOnly`: the user is
-// said in the header, so the row's link names the tracker alone.
-function useCuenta(perfil: EmuPerfil, alturaLogo: 20 | 24, trackerOnly: boolean) {
+// Lo que comparten las dos disposiciones: enlaces, avisos, cifras y el botón de volver a leer.
+function useCuenta(perfil: EmuPerfil, alturaLogo: 20 | 24) {
   const { actualizar, ocultarNombre } = usePerfilEmu()
   const espera = useCooldown()
   const startCooldown = espera.start
   const [actualizando, setActualizando] = useState(false)
   const key = perfil.tracker || 'emu'
-  // Mounted again (the table moves when the window crosses the phone width): a read still running and its cooldown go on.
+  // Mounted again (the accounts move when the window crosses the phone width): a read still running and its cooldown go on.
   useEffect(() => {
     const refresh = refreshes.get(key)
     if (!refresh) return
@@ -97,24 +87,20 @@ function useCuenta(perfil: EmuPerfil, alturaLogo: 20 | 24, trackerOnly: boolean)
     { valor: hr > 0 ? <><IconoAviso /> {formatNumero(hr)}</> : formatNumero(hr), clase: hr > 0 ? 'es-aviso' : '' },
   ]
 
-  // The tracker's logo with its name written beside it, then the user (unless the header already says it).
-  const tracker = <span className="cuenta-emu-tracker"><LogoTracker tracker={perfil.tracker} nombre={nombre} size={alturaLogo} conNombre /></span>
   const usuario = enlaces ? (
     <a className="cuenta-emu-usuario hover-link" href={enlaces.perfil} target="_blank" rel="noreferrer">
-      {tracker}
-      {!trackerOnly && <span className="cuenta-emu-nombre">{ocultarNombre ? tapar(enlaces.usuario) : enlaces.usuario}</span>}
+      <LogoTracker tracker={perfil.tracker} nombre={nombre} size={alturaLogo} />
+      <span className="cuenta-emu-nombre">{ocultarNombre ? tapar(enlaces.usuario) : enlaces.usuario}</span>
       <span className="solo-lector">{' '}{t('(tu perfil en {name}, se abre en otra pestaña)', { name: nombre })}</span>
     </a>
-  ) : <span className="cuenta-emu-usuario">{tracker}</span>
+  ) : <span className="cuenta-emu-usuario"><LogoTracker tracker={perfil.tracker} nombre={nombre} size={alturaLogo} /></span>
 
   const acciones = (
     <div className="cuenta-emu-acciones">
       {enlaces && (
         <Tooltip content={t('Mis subidas en {name}', { name: nombre })}>
           <a className="cuenta-emu-enlace hover-link" href={enlaces.subidas} target="_blank" rel="noreferrer">
-            {/* The text is for screen readers (the table shows the icon): it names the tracker, so the links of
-                several accounts don't all read «Mis subidas». */}
-            <IconoSubida /> <span className="cuenta-emu-enlace-texto">{t('Mis subidas en {name}', { name: nombre })}</span>{OTRA_PESTANA}
+            <IconoSubida /> <span className="cuenta-emu-enlace-texto">{t('Mis subidas')}</span>{OTRA_PESTANA}
           </a>
         </Tooltip>
       )}
@@ -136,48 +122,58 @@ function useCuenta(perfil: EmuPerfil, alturaLogo: 20 | 24, trackerOnly: boolean)
   return { nombre, usuario, rol, cifras, error, acciones }
 }
 
+// Una tarjeta por tracker, una al lado de otra, y saltan de línea cuando no caben.
+function CuentasEnTarjetas({ cuentas }: { cuentas: EmuPerfil[] }) {
+  return (
+    <div className="cuentas cuentas-tarjetas">
+      {cuentas.map(b => <Tarjeta key={b.tracker ?? 'emu'} perfil={b} />)}
+    </div>
+  )
+}
+
+function Tarjeta({ perfil }: { perfil: EmuPerfil }) {
+  const c = useCuenta(perfil, 24)
+  return (
+    <section className="cuenta-emu cuenta-tarjeta" aria-label={t('Tu cuenta en {name}', { name: c.nombre })}>
+      <div className="cuenta-tarjeta-cuerpo">
+        <div className="cuenta-tarjeta-cabecera">{c.usuario}{c.rol}</div>
+        {c.acciones}
+        {c.cifras && (
+          <dl className="cuenta-emu-cifras">
+            {c.cifras.map((x, i) => x.valor != null && x.valor !== '' && (
+              <div key={ETIQUETAS[i]} className={`cuenta-emu-cifra ${x.clase}`}><dt>{ETIQUETAS[i]}</dt><dd>{x.valor}</dd></div>
+            ))}
+          </dl>
+        )}
+        {c.error}
+      </div>
+    </section>
+  )
+}
+
 // Una tabla, una fila por tracker y las cifras en columnas alineadas, con las etiquetas una sola vez.
 function CuentasEnTabla({ cuentas }: { cuentas: EmuPerfil[] }) {
-  const { ocultarNombre } = usePerfilEmu()
-  const comun = sharedUser(cuentas)
-  const nombre = comun && (ocultarNombre ? tapar(comun) : comun)
-  // What the eye reads; a screen reader hears the user once, in the caption, not as part of the «Cuenta» column header.
-  const usuario = (movil: boolean) => (
-    <span className={`cuentas-tabla-usuario cuentas-tabla-usuario-${movil ? 'movil' : 'escritorio'}`} aria-hidden="true">
-      <IconoUsuario />
-      <span className="cuenta-emu-nombre">{nombre}</span>
-    </span>
-  )
   return (
     <div className="cuentas cuentas-tabla-caja">
       <table className="cuentas-tabla">
-        <caption className="cuentas-tabla-titulo">
-          <span className="solo-lector">
-            {t('Tus cuentas en los trackers')}{comun && <>{', '}{t('Usuario: {name}', { name: nombre ?? '' })}</>}
-          </span>
-          {/* On a phone the header row is hidden: the shared user is shown here instead (one or the other is shown). */}
-          {comun && usuario(true)}
-        </caption>
+        <caption className="solo-lector">{t('Tus cuentas en los trackers')}</caption>
         <thead>
           <tr>
-            <th scope="col" className="cuentas-tabla-cuenta">
-              {t('Cuenta')}
-              {comun && usuario(false)}
-            </th>
+            <th scope="col" className="cuentas-tabla-cuenta">{t('Cuenta')}</th>
             {ETIQUETAS.map(e => <th key={e} scope="col">{e}</th>)}
             <th scope="col"><span className="solo-lector">{t('Acciones')}</span></th>
           </tr>
         </thead>
         <tbody>
-          {cuentas.map(b => <Fila key={b.tracker ?? 'emu'} perfil={b} trackerOnly={!!comun} />)}
+          {cuentas.map(b => <Fila key={b.tracker ?? 'emu'} perfil={b} />)}
         </tbody>
       </table>
     </div>
   )
 }
 
-function Fila({ perfil, trackerOnly }: { perfil: EmuPerfil; trackerOnly: boolean }) {
-  const c = useCuenta(perfil, 20, trackerOnly)
+function Fila({ perfil }: { perfil: EmuPerfil }) {
+  const c = useCuenta(perfil, 20)
   return (
     <tr className="cuenta-emu" aria-label={t('Tu cuenta en {name}', { name: c.nombre })}>
       <th scope="row" className="cuentas-tabla-cuenta">
@@ -185,9 +181,7 @@ function Fila({ perfil, trackerOnly }: { perfil: EmuPerfil; trackerOnly: boolean
         {c.cifras && c.error}
       </th>
       {c.cifras
-        ? c.cifras.map((x, i) => (
-          <td key={ETIQUETAS[i]} className={`cuenta-emu-cifra ${x.clase}`} data-etiqueta={ETIQUETAS[i]}>{x.valor || '—'}</td>
-        ))
+        ? c.cifras.map((x, i) => <td key={ETIQUETAS[i]} className={`cuenta-emu-cifra ${x.clase}`}>{x.valor || '—'}</td>)
         : <td colSpan={ETIQUETAS.length} className="cuentas-tabla-sin-cifras">{c.error}</td>}
       <td className="cuentas-tabla-acciones">{c.acciones}</td>
     </tr>

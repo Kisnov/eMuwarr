@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
 /**
  * Tus cuentas del Panel llevan solo «Mis subidas»: Mensajes y Notificaciones ya están en la barra superior (y en el cajón
- * del móvil). Cada tracker sale con su logo y su nombre escrito al lado, in one table row per tracker (labels once,
- * figures in aligned columns); a user every tracker shares is said once, in the header.
+ * del móvil). Cada tracker sale con su logo; las dos disposiciones (tarjetas y tabla) enseñan lo mismo.
  */
-import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react'
 
 import type { EmuPerfil } from '../../types/api'
 
@@ -58,21 +57,12 @@ describe('Cuentas', () => {
   afterEach(desmontar)
   beforeEach(() => { contexto.ocultarNombre = false })
 
-  it('con varios trackers, una fila de la tabla por tracker con su logo, sus cifras y su «Mis subidas»', async () => {
+  it('con varios trackers, una tarjeta por tracker con su logo, sus cifras y su «Mis subidas»', async () => {
     await montar(<Cuentas cuentas={[PERFIL, NOBS]} />)
-    expect(document.querySelectorAll('.cuentas-tabla tbody tr')).toHaveLength(2)
-    // The labels go once, in the header; each figure carries its own for the stacked phone layout.
-    expect(document.querySelectorAll('.cuentas-tabla thead th')).toHaveLength(10)
-    expect(cuentas()[0].querySelector('td[data-etiqueta="Ratio"]')!.textContent).toBe('3,05')
+    expect(document.querySelector('.cuentas-tarjetas')).not.toBeNull()
     expect(cuentas().map(f => f.getAttribute('aria-label'))).toEqual(['Tu cuenta en eMuwarez', 'Tu cuenta en N.O.B.S'])
-    // Each row names its tracker in text beside the logo (the logo itself is decoration then) and its own user.
-    expect(cuentas().map(f => f.querySelector('.cuenta-emu-tracker')!.textContent)).toEqual(['eMuwarez', 'N.O.B.S'])
-    expect(cuentas().map(f => f.querySelector('img')!.getAttribute('alt'))).toEqual(['', ''])
-    expect(cuentas().map(f => f.querySelector('.cuenta-emu-nombre')!.textContent)).toEqual(['Kisnov', 'Gabi'])
-    expect(document.querySelector('.cuentas-tabla-usuario')).toBeNull()
+    expect(cuentas().map(f => f.querySelector('img')!.getAttribute('alt'))).toEqual(['eMuwarez', 'N.O.B.S'])
     expect(cuentas()[1].querySelector('.cuenta-emu-enlace')!.getAttribute('href')).toBe('https://nobs.rawsmoke.net/users/Gabi/uploads')
-    // Each «Mis subidas» link is named after its tracker, so a list of links tells them apart.
-    expect(cuentas().map(f => f.querySelector('.cuenta-emu-enlace-texto')!.textContent)).toEqual(['Mis subidas en eMuwarez', 'Mis subidas en N.O.B.S'])
     expect(cuentas()[0].textContent).toContain('1,23 TiB')
     expect(cuentas()[0].querySelector('.es-aviso')!.textContent).toContain('2')
     expect(cuentas()[1].querySelector('.es-aviso')).toBeNull()
@@ -102,29 +92,8 @@ describe('Cuentas', () => {
     const conError = { ...NOBS, username: null, ratio: null, error: 'La clave no vale' }
     await montar(<Cuentas cuentas={n === 1 ? [conError] : [conError, { ...PERFIL, username: null, error: 'Otra' }]} />)
     expect(document.querySelector('.cuenta-emu-error')!.textContent).toContain('La clave no vale')
-    expect(document.querySelector('.cuenta-emu .cuenta-emu-tracker')!.textContent).toBe('N.O.B.S')
+    expect(document.querySelector('.cuenta-emu img')!.getAttribute('alt')).toBe('N.O.B.S')
     expect(document.querySelector('.cuenta-emu-enlace')).toBeNull()
-  })
-
-  it('con el mismo usuario en todos, lo dice una vez en la cabecera y cada fila nombra su tracker', async () => {
-    const MNV = { ...NOBS, tracker: 'mnv', nombre: 'Milnueve', url: 'https://milnueve.neocities.org', username: 'Kisnov' }
-    await montar(<Cuentas cuentas={[PERFIL, { ...NOBS, username: 'Kisnov' }, MNV]} />)
-    const cabecera = document.querySelector('.cuentas-tabla thead .cuentas-tabla-usuario')!
-    expect(cabecera.textContent).toContain('Kisnov')
-    // A screen reader hears it once, in the caption, not as part of the «Cuenta» column header.
-    expect(cabecera.getAttribute('aria-hidden')).toBe('true')
-    expect(document.querySelector('.cuentas-tabla caption')!.textContent).toContain('Usuario: Kisnov')
-    expect(cuentas().map(f => f.textContent!.includes('Kisnov'))).toEqual([false, false, false])
-    expect(cuentas().map(f => f.querySelector('.cuenta-emu-tracker')!.textContent)).toEqual(['eMuwarez', 'N.O.B.S', 'Milnueve'])
-    // Each row's link still leads to that tracker's profile.
-    expect(cuentas()[2].querySelector('a.cuenta-emu-usuario')!.getAttribute('href')).toBe('https://milnueve.neocities.org/users/Kisnov')
-  })
-
-  it('con el mismo usuario en todos y el nombre oculto, lo tapa también en la cabecera', async () => {
-    contexto.ocultarNombre = true
-    await montar(<Cuentas cuentas={[PERFIL, { ...NOBS, username: 'Kisnov' }]} />)
-    expect(document.body.textContent).not.toContain('Kisnov')
-    expect(document.querySelector('thead .cuentas-tabla-usuario .cuenta-emu-nombre')!.textContent).toBe('******')
   })
 })
 
