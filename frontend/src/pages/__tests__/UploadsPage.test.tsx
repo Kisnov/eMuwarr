@@ -30,8 +30,11 @@ import { ApiClientError } from '../../api/client'
 import { SeccionVisible } from '../../context/SeccionVisible'
 import { SyncContext } from '../../context/SyncContext'
 import type { LoteAccionResult, LoteResumen, UploadJob } from '../../types/api'
-import { boton, desmontar, esperar, montar, pulsar, texto } from '../../components/__tests__/dom'
+import { boton, desmontar, escribir, esperar, montar, pulsar, texto } from '../../components/__tests__/dom'
 import { UploadsPage } from '../UploadsPage'
+
+// jsdom doesn't measure text: a tooltip that opens on focus fits its width with Range.getClientRects.
+if (!Range.prototype.getClientRects) Range.prototype.getClientRects = () => [] as unknown as DOMRectList
 
 const LOTE = '0123456789ab'
 const trabajo = (extra: Partial<UploadJob>) =>
@@ -366,6 +369,11 @@ describe('las acciones de la lista que fallan', () => {
     vi.mocked(countUploads).mockResolvedValue(2)
   })
   const aviso = () => document.querySelector('.sub-seccion [role="alert"]')
+  // Cancelar a running upload asks first (r2): the row's button, then the dialog's «Cancelar la subida».
+  const cancelarFila = async (titulo: string) => {
+    await pulsar(filaDe(titulo).querySelector('button[aria-label="Cancelar"]')!)
+    await pulsar(boton('Cancelar la subida'))
+  }
 
   it('si reintentar falla, lo dice sobre la tabla y se puede cerrar', async () => {
     vi.mocked(retryUploadJobQueued).mockRejectedValue(new Error('Ya hay una subida activa para este elemento'))
@@ -381,7 +389,7 @@ describe('las acciones de la lista que fallan', () => {
   it('si cancelar falla, lo dice con el título de la subida', async () => {
     vi.mocked(cancelUploadJob).mockRejectedValue(new Error('El trabajo ya terminó'))
     await pagina()
-    await pulsar(filaDe('Viva').querySelector('button[aria-label="Cancelar"]')!)
+    await cancelarFila('Viva')
     await esperar(() => aviso())
     expect(aviso()!.textContent).toContain('No se pudo cancelar «Viva»: El trabajo ya terminó')
   })
@@ -392,7 +400,7 @@ describe('las acciones de la lista que fallan', () => {
     await pagina()
     await pulsar(filaDe('Rota').querySelector('button[aria-label="Reintentar"]')!)
     await esperar(() => aviso())
-    await pulsar(filaDe('Viva').querySelector('button[aria-label="Cancelar"]')!)
+    await cancelarFila('Viva')
     await esperar(() => aviso()?.textContent?.includes('No se pudo cancelar') ?? false)
     expect(aviso()!.textContent).not.toContain('Ya hay una subida activa')
   })
@@ -403,7 +411,7 @@ describe('las acciones de la lista que fallan', () => {
     vi.mocked(cancelUploadJob).mockRejectedValue(new Error('El trabajo ya terminó'))
     await pagina()
     await pulsar(filaDe('Rota').querySelector('button[aria-label="Reintentar"]')!)
-    await pulsar(filaDe('Viva').querySelector('button[aria-label="Cancelar"]')!)
+    await cancelarFila('Viva')
     await esperar(() => aviso()?.textContent?.includes('No se pudo cancelar') ?? false)
     await act(async () => { rechazarReintento(new Error('Ya hay una subida activa para este elemento')) })
     await esperar(() => true)
@@ -417,7 +425,7 @@ describe('las acciones de la lista que fallan', () => {
     vi.mocked(cancelUploadJob).mockRejectedValue(new Error('El trabajo ya terminó'))
     await pagina()
     await pulsar(filaDe('Rota').querySelector('button[aria-label="Reintentar"]')!)
-    await pulsar(filaDe('Viva').querySelector('button[aria-label="Cancelar"]')!)
+    await cancelarFila('Viva')
     await esperar(() => aviso()?.textContent?.includes('No se pudo cancelar') ?? false)
     await act(async () => { resolverReintento({ job: { id: 999 } }) })
     await esperar(() => true)
@@ -746,5 +754,301 @@ describe('las subidas de una serie', () => {
     await pagina()
     expect(document.querySelector('tr.sub-fila-serie')).toBeNull()
     expect(filaDe('Serie - Temporada 1')).toBeDefined()
+  })
+})
+
+describe('the whole row opens what it stands for', () => {
+  afterEach(() => { window.history.replaceState(null, '', '/') })
+
+  it('a click anywhere on an upload\'s row opens its detail; one on its actions or chips does not', async () => {
+    vi.mocked(getUploads).mockResolvedValue([TANDA, SUELTA])
+    vi.mocked(getUploadJob).mockResolvedValue({ ...SUELTA, display_title: 'Película suelta (2024)' })
+    await pagina()
+    // A row action does its own thing (Borrar asks first) and doesn't open the detail under the dialog.
+    await pulsar(filaDe('Película suelta').querySelector<HTMLElement>('button[aria-label="Borrar"]')!)
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+    expect(document.querySelector('.dsub-resultado')).toBeNull()
+    await pulsar(boton('Cancelar'))
+    // The batch chip filters the list instead.
+    await pulsar(filaDe('Serie - S01E01').querySelector<HTMLElement>('.sub-lote-chip')!)
+    await esperar(() => ultimaPeticion()?.lote_id === LOTE)
+    expect(document.querySelector('.dsub-resultado')).toBeNull()
+    vi.mocked(getUploads).mockResolvedValue([TANDA, SUELTA])
+    await pulsar(boton('Quitar filtro'))
+    await esperar(() => filaDe('Película suelta'))
+    // The date cell is plain text: the row takes the click.
+    await pulsar(filaDe('Película suelta').querySelector<HTMLElement>('td.sub-fecha')!)
+    await esperar(() => document.querySelector('.dsub-resultado'))
+    expect(window.location.pathname).toBe('/uploads/3')
+  })
+
+  it('only the row\'s main action shows its name; Borrar is an icon with its name in aria-label', async () => {
+    vi.mocked(getUploads).mockResolvedValue([
+      trabajo({ id: 9, status: 'failed', title: 'Rota', media_type: 'movie' }),
+      trabajo({ id: 10, status: 'running', title: 'Viva', media_type: 'movie' }),
+    ])
+    await pagina()
+    const visibleLabels = (title: string) => [...filaDe(title).querySelectorAll('.sub-accion .sub-action-label')].map(s => s.textContent)
+    expect(visibleLabels('Rota')).toEqual(['Reintentar'])
+    expect(visibleLabels('Viva')).toEqual(['Cancelar'])
+    const deleteButton = filaDe('Rota').querySelector('button[aria-label="Borrar"]')!
+    expect(deleteButton.textContent).toBe('')
+    expect(deleteButton.querySelector('svg')).not.toBeNull()
+  })
+
+  it('a click on a folded series\' row unfolds it, like its count chip', async () => {
+    const T1 = trabajo({ id: 11, title: 'Serie - Temporada 1', media_type: 'season', serie_id: 7, serie_titulo: 'Serie' })
+    const T2 = trabajo({ id: 12, title: 'Serie - Temporada 2', media_type: 'season', status: 'queued', serie_id: 7, serie_titulo: 'Serie' })
+    vi.mocked(getUploads).mockResolvedValue([T1, T2, SUELTA])
+    await pagina()
+    const fila = document.querySelector('tr.sub-fila-serie')!
+    await pulsar(fila.querySelector<HTMLElement>('td.sub-celda-estado')!)
+    expect(fila.querySelector('button')!.getAttribute('aria-expanded')).toBe('true')
+    expect(filaDe('Serie - Temporada 1')).toBeDefined()
+    await pulsar(fila.querySelector<HTMLElement>('.sub-titulo')!)
+    expect(fila.querySelector('button')!.getAttribute('aria-expanded')).toBe('false')
+  })
+})
+
+describe('the state filter as chips, with a summary above the list', () => {
+  const RUNNING = trabajo({ id: 41, status: 'running', title: 'Viva', media_type: 'movie' })
+  const QUEUED = trabajo({ id: 42, status: 'queued', title: 'Esperando', media_type: 'movie' })
+  const FAILED = trabajo({ id: 43, status: 'failed', title: 'Rota', media_type: 'movie' })
+  const stateChips = () => [...document.querySelectorAll<HTMLButtonElement>('[role="radiogroup"] [role="radio"]')]
+  const checkedChip = () => stateChips().find(c => c.getAttribute('aria-checked') === 'true')!
+  beforeEach(() => {
+    vi.mocked(getUploads).mockImplementation(async q => (q?.status === 'failed' ? [FAILED] : [RUNNING, QUEUED, FAILED, SUELTA]))
+  })
+  afterEach(() => { window.history.replaceState(null, '', '/') })
+
+  it('one group, one Tab stop, the chosen chip with a tick; a chip asks the server and «Todos» clears it', async () => {
+    window.history.replaceState(null, '', '/uploads')
+    await pagina()
+    const group = document.querySelector('[role="radiogroup"]')!
+    expect(group.getAttribute('aria-label')).toBe('Estado')
+    expect(checkedChip().textContent).toBe('Todos')
+    expect(stateChips().filter(c => c.tabIndex === 0)).toEqual([checkedChip()])
+    expect(stateChips().filter(c => c.querySelector('svg'))).toEqual([checkedChip()])
+    // No filter left in the column head.
+    expect(document.querySelector('thead .hf-trigger')).toBeNull()
+
+    await pulsar(stateChips().find(c => c.textContent === 'Fallido'))
+    await esperar(() => ultimaPeticion()?.status === 'failed')
+    expect(checkedChip().textContent).toBe('Fallido')
+    expect(checkedChip().querySelector('svg')).not.toBeNull()
+    expect(window.location.search).toBe('?status=failed')
+
+    await pulsar(stateChips().find(c => c.textContent === 'Todos'))
+    await esperar(() => ultimaPeticion()?.status === undefined)
+    expect(window.location.search).toBe('')
+  })
+
+  it('the arrow keys move along the chips and choose, keeping a single Tab stop', async () => {
+    await pagina()
+    const all = checkedChip()
+    all.focus()
+    await act(async () => { all.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })) })
+    // From the first one, Left wraps round to the last (Cancelado).
+    expect(checkedChip().textContent).toBe('Cancelado')
+    expect(document.activeElement).toBe(checkedChip())
+    await esperar(() => ultimaPeticion()?.status === 'cancelled')
+    await act(async () => { checkedChip().dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true })) })
+    expect(checkedChip().textContent).toBe('Todos')
+    expect(stateChips().filter(c => c.tabIndex === 0)).toHaveLength(1)
+  })
+
+  it('the summary counts what needs an eye and each part sets the filter; the other parts stay', async () => {
+    await pagina()
+    const summary = () => document.querySelector('.sub-state-summary')?.textContent
+    expect(summary()).toBe('1 subiendo, 1 en cola, 1 fallida')
+    await pulsar(boton('1 fallida'))
+    await esperar(() => ultimaPeticion()?.status === 'failed')
+    expect(checkedChip().textContent).toBe('Fallido')
+    await esperar(() => filaDe('Viva') === undefined)
+    expect(summary()).toBe('1 subiendo, 1 en cola, 1 fallida')
+  })
+
+  it('a state in the URL is the filter it opens with', async () => {
+    window.history.replaceState(null, '', '/uploads?status=failed')
+    await pagina()
+    expect(checkedChip().textContent).toBe('Fallido')
+    expect(vi.mocked(getUploads).mock.calls.some(([q]) => q?.status === 'failed')).toBe(true)
+  })
+
+  it('opened on ?status=failed, the summary still counts everything (one unfiltered request), marks its part and follows the search', async () => {
+    window.history.replaceState(null, '', '/uploads?status=failed')
+    await pagina()
+    const summary = () => document.querySelector('.sub-state-summary')?.textContent
+    await esperar(() => summary())
+    expect(summary()).toBe('1 subiendo, 1 en cola, 1 fallida')
+    // The list itself is asked filtered; the counts come from one request without the state.
+    expect(vi.mocked(getUploads).mock.calls.some(([q]) => q?.status === 'failed')).toBe(true)
+    expect(vi.mocked(getUploads).mock.calls.filter(([q]) => !q?.status)).toHaveLength(1)
+    expect(boton('1 fallida')!.getAttribute('aria-pressed')).toBe('true')
+    expect(boton('1 en cola')!.getAttribute('aria-pressed')).toBe('false')
+    // Pressing the active part clears the filter, and the new count is said politely.
+    await pulsar(boton('1 fallida'))
+    await esperar(() => ultimaPeticion()?.status === undefined)
+    expect(checkedChip().textContent).toBe('Todos')
+    await esperar(() => document.querySelector('[role="status"]')?.textContent === '4 subidas')
+    // Within a search the summary counts only what the search leaves, so no part promises rows its click hides.
+    await escribir(document.querySelector<HTMLInputElement>('input[aria-label="Buscar subidas por título"]')!, 'Rota')
+    expect(summary()).toBe('1 fallida')
+    await esperar(() => document.querySelector('[role="status"]')?.textContent === '1 subida')
+  })
+
+  it('Tipo says its value, like Orden', async () => {
+    window.history.replaceState(null, '', '/uploads?type=movie')
+    await pagina()
+    const type = document.querySelector<HTMLSelectElement>('select[aria-label="Tipo"]')!
+    expect(type.selectedOptions[0].textContent).toBe('Tipo: Película')
+  })
+
+  it('with nothing uploaded there are no filters, only the empty state', async () => {
+    vi.mocked(getUploads).mockResolvedValue([])
+    vi.mocked(countUploads).mockResolvedValue(0)
+    await montar(
+      <SyncContext.Provider value={{ lastInvalidatedAt: 0, startAllSync: vi.fn(), isAnySyncing: false, todoPendiente: false } as never}>
+        <SeccionVisible visible><UploadsPage onNavigate={vi.fn()} /></SeccionVisible>
+      </SyncContext.Provider>,
+    )
+    await esperar(() => boton('Ir a Biblioteca'))
+    expect(document.querySelector('[role="radiogroup"]')).toBeNull()
+    expect(document.querySelector('input[aria-label="Buscar subidas por título"]')).toBeNull()
+  })
+})
+
+describe('back from a detail, the focus returns to its row', () => {
+  afterEach(() => { window.history.replaceState(null, '', '/') })
+
+  it('«Volver a Subidas» puts the focus on the title link of the row it was opened from', async () => {
+    vi.mocked(getUploads).mockResolvedValue([TANDA, SUELTA])
+    vi.mocked(getUploadJob).mockResolvedValue({ ...SUELTA, display_title: 'Película suelta (2024)' })
+    await pagina()
+    await pulsar(filaDe('Película suelta').querySelector('a.sub-titulo')!)
+    await esperar(() => boton('Volver a Subidas'))
+    await pulsar(boton('Volver a Subidas'))
+    await esperar(() => document.activeElement?.matches('a.sub-titulo[href="/uploads/3"]'))
+  })
+
+  it('so does the browser\'s Back', async () => {
+    vi.mocked(getUploads).mockResolvedValue([TANDA, SUELTA])
+    vi.mocked(getUploadJob).mockResolvedValue({ ...SUELTA, display_title: 'Película suelta (2024)' })
+    await pagina()
+    await pulsar(filaDe('Película suelta').querySelector('td.sub-fecha')!)
+    await esperar(() => boton('Volver a Subidas'))
+    window.history.replaceState(null, '', '/uploads')
+    await act(async () => { window.dispatchEvent(new PopStateEvent('popstate')) })
+    await esperar(() => document.activeElement?.matches('a.sub-titulo[href="/uploads/3"]'))
+  })
+})
+
+describe('a series\' count chip', () => {
+  it('is named after the series as well as the count', async () => {
+    const T1 = trabajo({ id: 11, title: 'Serie - Temporada 1', media_type: 'season', serie_id: 7, serie_titulo: 'Juego de tronos' })
+    const T2 = trabajo({ id: 12, title: 'Serie - Temporada 2', media_type: 'season', status: 'queued', serie_id: 7, serie_titulo: 'Juego de tronos' })
+    vi.mocked(getUploads).mockResolvedValue([T1, T2, SUELTA])
+    await pagina()
+    const toggle = document.querySelector('tr.sub-fila-serie button.sub-serie-boton')!
+    const name = toggle.getAttribute('aria-labelledby')!.split(' ').map(id => document.getElementById(id)?.textContent).join(' ')
+    expect(name).toBe('Juego de tronos 2 subidas')
+  })
+})
+
+describe('under a state filter, a row that leaves it stays where it is', () => {
+  const avisar = async (tipo: string) => {
+    vi.useFakeTimers()
+    try {
+      await act(async () => {
+        for (const [t, cb] of vi.mocked(suscribirse).mock.calls) if (t === tipo) (cb as (a: unknown) => void)({ tipo })
+        await vi.advanceTimersByTimeAsync(500)
+      })
+    } finally { vi.useRealTimers() }
+  }
+  const QUEUED = trabajo({ id: 51, status: 'queued', title: 'Esperando', media_type: 'movie' })
+  const OTHER = trabajo({ id: 52, status: 'queued', title: 'Otra', media_type: 'movie' })
+  const GONE = trabajo({ id: 53, status: 'queued', title: 'Borrada', media_type: 'movie' })
+  afterEach(() => { window.history.replaceState(null, '', '/') })
+
+  it('with its new state and a note, the focus still on it; one that was deleted goes; another filter drops it', async () => {
+    window.history.replaceState(null, '', '/uploads?status=queued')
+    let started = false
+    vi.mocked(getUploads).mockImplementation(async q =>
+      (q?.status === 'queued' ? (started ? [OTHER] : [QUEUED, OTHER, GONE]) : q?.status ? [] : [QUEUED, OTHER, GONE]))
+    vi.mocked(getUploadJob).mockImplementation(async id => {
+      if (id === 53) throw new ApiClientError('No existe.', 404, null)
+      return (id === 51 ? { ...QUEUED, status: 'running' } : undefined) as never
+    })
+    await pagina()
+    const link = filaDe('Esperando').querySelector<HTMLElement>('a.sub-titulo')!
+    await act(async () => { link.focus() })
+    started = true
+    await avisar('subida-estado')
+    await esperar(() => filaDe('Esperando')?.querySelector('.sub-outside-filter'))
+    expect(filaDe('Esperando').querySelector('.badge')?.textContent).toBe('Subiendo')
+    expect(filaDe('Esperando').querySelector('.sub-outside-filter')!.textContent).toBe('ya no coincide con el filtro')
+    expect(document.activeElement?.matches('a.sub-titulo[href="/uploads/51"]')).toBe(true)
+    expect(filaDe('Borrada')).toBeUndefined()
+    expect(filaDe('Otra').querySelector('.sub-outside-filter')).toBeNull()
+
+    await pulsar([...document.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(c => c.textContent === 'Fallido'))
+    await esperar(() => filaDe('Esperando') === undefined)
+    expect(document.querySelector('.sub-outside-filter')).toBeNull()
+  })
+
+  it('one the list stops returning that still matches the filter (pushed out by newer ones) goes, with no note', async () => {
+    window.history.replaceState(null, '', '/uploads?status=queued')
+    let pushed = false
+    vi.mocked(getUploads).mockImplementation(async q =>
+      (q?.status === 'queued' ? (pushed ? [OTHER] : [QUEUED, OTHER]) : q?.status ? [] : [QUEUED, OTHER]))
+    vi.mocked(getUploadJob).mockImplementation(async id => (id === 51 ? QUEUED : undefined) as never)
+    await pagina()
+    pushed = true
+    await avisar('subida-estado')
+    await esperar(() => filaDe('Esperando') === undefined)
+    expect(document.querySelector('.sub-outside-filter')).toBeNull()
+    expect(vi.mocked(getUploadJob)).toHaveBeenCalledWith(51)
+  })
+
+  it('the summary follows uploads outside the filter: a running one that ends leaves it', async () => {
+    window.history.replaceState(null, '', '/uploads?status=queued')
+    const RUNNING = trabajo({ id: 54, status: 'running', title: 'Viva', media_type: 'movie' })
+    let done = false
+    vi.mocked(getUploads).mockImplementation(async q =>
+      (q?.status === 'queued' ? [QUEUED] : q?.status ? [] : [QUEUED, done ? { ...RUNNING, status: 'completed' } : RUNNING]))
+    await pagina()
+    const summary = () => document.querySelector('.sub-state-summary')?.textContent
+    await esperar(() => summary() === '1 subiendo, 1 en cola')
+    done = true
+    await avisar('subida-estado')
+    await esperar(() => summary() === '1 en cola')
+  })
+
+  it('Cancelar asks first for a queued upload, and «Dejarla seguir» leaves it', async () => {
+    vi.mocked(getUploads).mockResolvedValue([QUEUED])
+    vi.mocked(cancelUploadJob).mockResolvedValue({} as never)
+    await pagina()
+    await pulsar(filaDe('Esperando').querySelector('button[aria-label="Cancelar"]')!)
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('sale de la cola sin subirse')
+    await pulsar(boton('Dejarla seguir'))
+    expect(cancelUploadJob).not.toHaveBeenCalled()
+    await pulsar(filaDe('Esperando').querySelector('button[aria-label="Cancelar"]')!)
+    await pulsar(boton('Cancelar la subida'))
+    expect(cancelUploadJob).toHaveBeenCalledWith(51)
+  })
+})
+
+describe('opening a detail', () => {
+  afterEach(() => { window.history.replaceState(null, '', '/'); document.title = '' })
+
+  it('puts the focus on its title and names the browser tab after it, until it closes', async () => {
+    vi.mocked(getUploads).mockResolvedValue([TANDA, SUELTA])
+    vi.mocked(getUploadJob).mockResolvedValue({ ...SUELTA, display_title: 'Película suelta (2024)' })
+    await pagina()
+    await pulsar(filaDe('Película suelta').querySelector('td.sub-fecha')!)
+    await esperar(() => document.activeElement?.matches('h1.dsub-h1'))
+    await esperar(() => document.title === 'Película suelta (2024) · Subidas · eMuwarr')
+    await pulsar(boton('Volver a Subidas'))
+    expect(document.title).not.toContain('Película suelta')
   })
 })

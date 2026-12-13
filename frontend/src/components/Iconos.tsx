@@ -147,6 +147,11 @@ export function IconoVersion(props: IconoProps) {
   return <Svg {...props}><circle cx="12" cy="12" r="10" /><path d="m16 12-4-4-4 4M12 16V8" /></Svg>
 }
 
+// A plain tick: the selected chip of a filter says so with it, not with its colour alone.
+export function IconCheck(props: IconoProps) {
+  return <Svg {...props}><path d="M20 6 9 17l-5-5" /></Svg>
+}
+
 export function IconoComprobar(props: IconoProps) {
   return <Svg {...props}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="m9 12 2 2 4-4" /></Svg>
 }

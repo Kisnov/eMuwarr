@@ -17,8 +17,15 @@
 
 .sub-fila {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   align-items: center;
+}
+
+/* The header wraps instead of pushing «Subir también a otros trackers» off a phone's screen. */
+.sub-pagina > .page-header {
+  flex-wrap: wrap;
+  gap: 10px 16px;
 }
 
 /* `.filters-bar .form-input { width: auto; min-width: 200px }` (2 de especificidad) */
@@ -26,10 +33,18 @@
   width: 160px;
 }
 
-/* El buscador y el orden a la misma altura: el <select> nativo sumaba 2 px. Con el dedo, a la del objetivo táctil. */
+/* El buscador y el orden a la misma altura: el <select> nativo sumaba 2 px. Con el dedo, a la del objetivo táctil.
+   32 px, the state chips' height too, so the bar's controls are one height. */
 .filters-bar .form-input.sub-buscar,
 .filters-bar .form-select.sub-orden {
-  height: 36px;
+  height: 32px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+/* Tipo, drawn like Orden and saying its value; set, it also takes the accent border the chosen state chip has. */
+.filters-bar .form-select.sub-type-select-on {
+  border-color: var(--text-accent);
 }
 
 @media (pointer: coarse) {
@@ -39,14 +54,174 @@
   }
 }
 
-/* Móvil: los dos a lo ancho, con el mismo borde derecho. */
+/* Phone: the search across the width; under it the order and the type share a line, and the state chips wrap under
+   them, so the filters stay together. */
 @media (max-width: 760px) {
-  .filters-bar .form-input.sub-buscar,
-  .filters-bar .form-select.sub-orden {
+  .filters-bar .form-input.sub-buscar {
     flex: 1 1 100%;
     width: 100%;
     min-width: 0;
   }
+
+  .filters-bar .form-select.sub-orden {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+  }
+
+  /* Tipo at the width of its longest value, Orden takes the rest of the line. */
+  .filters-bar .form-select.sub-type-select {
+    flex: 0 1 auto;
+  }
+}
+
+/* The state chips: one group, one Tab stop. The chosen one has a tick, a solid accent border and a tint, so it reads
+   in every theme without colour alone. */
+.sub-toolbar {
+  row-gap: 8px;
+}
+
+.sub-state-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sub-state-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-input);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.sub-state-chip:hover {
+  border-color: var(--border-hover);
+  color: var(--text-primary);
+}
+
+.sub-state-chip[aria-checked="true"] {
+  padding-left: 9px;
+  border-color: var(--text-accent);
+  background: color-mix(in srgb, var(--text-accent) 14%, transparent);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.sub-state-chip[aria-checked="true"] > svg {
+  color: var(--text-accent);
+}
+
+.sub-state-chip:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* With a finger the chips reach the touch target without looking bigger. */
+@media (pointer: coarse) {
+  .sub-state-chip::after {
+    content: "";
+    position: absolute;
+    inset: -6px -2px;
+  }
+
+  .sub-state-chips {
+    row-gap: 12px;
+  }
+}
+
+/* Phone: the chips are one line that scrolls sideways (with room above and below for their touch area and focus ring)
+   instead of two or three lines pushing the first upload down. */
+@media (max-width: 480px) {
+  .sub-state-chips {
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin: -6px -4px;
+    padding: 6px 4px;
+    scrollbar-width: none;
+    scroll-padding-inline: 4px;
+  }
+
+  .sub-state-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .sub-state-chip {
+    flex-shrink: 0;
+  }
+}
+
+/* «2 subiendo, 3 en cola, 4 fallidas» after the count in the header: each part sets the state filter. */
+/* The count and the summary: when the line runs out the summary drops whole to the next one, with no indent. */
+.sub-header-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+}
+
+.sub-state-summary {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+/* Each part a 24 px target; the one whose filter is on is bold and loses the underline (it is pressed, not a link). */
+.sub-state-summary-part {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  white-space: nowrap;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.sub-state-summary-part:hover {
+  color: var(--text-accent);
+  text-decoration-color: currentColor;
+}
+
+.sub-state-summary-part[aria-pressed="true"] {
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.sub-state-summary-part:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.sub-state-summary-running { color: var(--text-accent); }
+.sub-state-summary-failed { color: var(--color-error-pale); }
+
+/* The table takes the focus back when the row a detail was opened from is gone: a ring for the keyboard only. */
+.sub-scroll:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.sub-scroll:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
 }
 
 /* `.activity-section` trae margin-bottom: 20px; aquí la tabla llena el alto. Es el contenedor de la consulta de la
@@ -74,6 +249,45 @@
 
 .sub-th-acciones {
   width: 1%;
+}
+
+/* Fixed columns once the table fits (870 px of section, the threshold the actions column unpins at): the widths no
+   longer follow the rows loaded, so choosing a state chip doesn't move Estado, Seeding, Fecha and Acciones sideways.
+   The title takes what is left. A hidden column (Grupo and Petición when narrow, Seeding below 1000 px) takes its
+   width with it, since the widths sit on the header cells. */
+@container (min-width: 870px) {
+  .sub-scroll .data-table {
+    table-layout: fixed;
+  }
+
+  .sub-scroll .data-table th.sub-th-titulo {
+    width: auto;
+  }
+
+  .sub-scroll .data-table th.sub-th-grupo { width: 120px; }
+  .sub-scroll .data-table th.sub-th-peticion { width: 110px; }
+  .sub-scroll .data-table th.sub-th-estado { width: 340px; }
+  .sub-scroll .data-table th.sub-col-seeding { width: 170px; }
+  .sub-scroll .data-table th.sub-th-fecha { width: 110px; }
+  .sub-scroll .data-table th.sub-th-acciones { width: 196px; }
+
+  .data-table td.sub-celda-estado {
+    min-width: 0;
+    max-width: none;
+  }
+}
+
+/* With room to spare (Grupo and Petición showing), Estado keeps «Completado en 20m 36s» and its moderation chip on
+   one line. */
+@container (min-width: 1300px) {
+  .sub-scroll .data-table th.sub-th-estado { width: 400px; }
+}
+
+/* On a wide screen (a 2460 px monitor) the title would take every spare pixel and leave a band between the title and
+   Grupo: Estado, where failure messages wrap, takes a share of it instead. */
+@container (min-width: 1700px) {
+  .sub-scroll .data-table th.sub-th-estado { width: 36%; }
+  .sub-scroll .data-table th.sub-col-seeding { width: 200px; }
 }
 
 /* Con poco ancho (tableta apaisada, ventana estrecha) se va Seeding, que está en el detalle: así cabe el resto sin
@@ -170,27 +384,12 @@
   border-bottom-color: transparent;
 }
 
-/* La fila de una serie con varias subidas: un botón a todo el ancho que las despliega. */
-.sub-serie-boton {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  width: 100%;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
+/* The row of a series with several uploads: shaped like an upload's row; its count chip («2 subidas ▾») unfolds it,
+   and its states go in the Estado column. */
 .sub-serie-estados {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-left: auto;
+  gap: 4px 6px;
 }
 
 /* Las subidas de una serie desplegada, metidas hacia dentro. */
@@ -412,9 +611,41 @@
 .sub-chips {
   flex-shrink: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 4px 6px;
+  min-width: 0;
   margin-left: -6px;
+}
+
+/* What the upload is and where it came from, at the start of the title's second line: plain muted text (the type) and
+   a quiet link to the item in Radarr/Sonarr, in place of two columns that repeated the same button on every row. */
+.sub-provenance {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-right: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.sub-origin {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-badge);
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+
+a.sub-origin:hover {
+  color: var(--text-accent);
+  text-decoration: underline;
+}
+
+a.sub-origin:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 .sub-chips:empty {
@@ -427,23 +658,43 @@
   align-self: center;
 }
 
-/* Estado: la insignia y, debajo, cómo va (barra y fase), cuánto tardó o por qué falló. */
+/* Estado: the badge and, on the same line, the phase, the wait or how long it took; under it the bar of a live upload
+   or a failure's reason. With Tipo and Origen gone (and one word of actions per row) the state has room. */
 .data-table td.sub-celda-estado {
-  min-width: 180px;
-  max-width: 260px;
+  min-width: 320px;
+  max-width: 440px;
 }
 
 .sub-estado {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: stretch;
   gap: 4px;
+}
+
+.sub-state-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 8px;
+  min-width: 0;
+}
+
+/* Compact rows, Tracearr-like: the poster (42 px) sets the height of most of them. */
+.sub-scroll .data-table td {
+  padding-top: 7px;
+  padding-bottom: 7px;
 }
 
 .sub-estado-pie {
   font-size: 11.5px;
   color: var(--text-muted);
   overflow-wrap: anywhere;
+}
+
+/* Kept under a state filter it no longer matches: said in words, in italics, after its new state. */
+.sub-outside-filter {
+  font-style: italic;
 }
 
 .sub-barra {
@@ -469,15 +720,17 @@
   }
 }
 
-/* El primer renglón del error de una subida fallida; el motivo entero está en su detalle. */
+/* The first line of a failed upload's error, up to three lines (two cut most reasons mid-sentence); the whole reason is
+   in its detail and in the tooltip. */
 .sub-estado-error {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   overflow: hidden;
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.35;
   color: var(--color-error-pale);
+  overflow-wrap: anywhere;
 }
 
 /* Fecha: «hace 2 h»; las fechas exactas, en el tooltip. */
@@ -524,10 +777,11 @@ button.sub-toggle-trackers-fallido:hover {
   color: var(--color-error-pale);
 }
 
-/* Acciones de la fila: solo el icono; el nombre va en aria-label y en el tooltip. Se ofrece solo lo que se puede
-   hacer con esa subida, así que no hay botones apagados. */
+/* Row actions: icon and a short name (the full one in aria-label, and in the tooltip when it says more). Only what can
+   be done with that upload is offered, so there are no disabled buttons. */
 .sub-acciones-fila {
   display: flex;
+  justify-content: flex-end;
   gap: 6px;
 }
 
@@ -536,9 +790,14 @@ button.sub-toggle-trackers-fallido:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   width: 32px;
   height: 32px;
   padding: 0;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
   border-radius: var(--radius-small);
   border: 1px solid var(--border-input);
   background: var(--bg-card);
@@ -547,10 +806,21 @@ button.sub-toggle-trackers-fallido:hover {
   transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
+/* The row's main action carries its name too. */
+.sub-accion.sub-action-labelled {
+  width: auto;
+  padding: 0 10px;
+}
+
 .sub-accion:hover {
   background: var(--bg-card-hover);
   border-color: var(--border-hover);
   color: var(--text-accent);
+}
+
+.sub-accion:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 .sub-accion-primaria {
@@ -558,7 +828,43 @@ button.sub-toggle-trackers-fallido:hover {
   color: var(--color-accent-soft);
 }
 
+/* The actions column. Wide enough for the whole table (about 870 px, the usual case) it is a plain column: the opaque
+   pinned cell of components.css read as a darker band over the translucent panel. Narrower, where the table scrolls
+   sideways, it stays pinned so the actions remain in view, see-through and blurred over what passes behind. */
+.sub-scroll .data-table td.col-actions {
+  background: color-mix(in srgb, var(--bg-surface) 82%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+@container (min-width: 870px) {
+  .sub-scroll .data-table td.col-actions {
+    position: static;
+    background: transparent;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+
+  .hud-app .sub-scroll .data-table tr:hover > td.col-actions {
+    background: color-mix(in srgb, var(--hud-cyan) 6%, transparent);
+  }
+
+  .sub-scroll .data-table thead th.col-actions {
+    right: auto;
+    box-shadow: inset 0 -1px 0 var(--border);
+  }
+}
+
+/* The series' count chip that unfolds it: a target the pointer and the keyboard can hit (24 px at least). */
+.sub-serie-boton {
+  min-height: 24px;
+}
+
+/* Destructive actions: neutral text (Cancelar), a red icon; hover turns the button red. */
 .sub-accion-peligro {
+  color: var(--text-secondary);
+}
+
+.sub-accion-peligro > svg {
   color: var(--color-error-soft);
 }
 
@@ -576,18 +882,17 @@ button.sub-toggle-trackers-fallido:hover {
   }
 
   .sub-accion {
-    width: var(--tap-min);
     height: var(--tap-min);
   }
 
   .sub-lote-chip,
   .sub-enlace-emu,
-  .sub-scroll td.sub-meta a {
+  .sub-origin {
     position: relative;
   }
 
   .sub-lote-chip::after,
-  .sub-scroll td.sub-meta a::after {
+  .sub-origin::after {
     content: "";
     position: absolute;
     inset: -12px -2px;
@@ -736,42 +1041,9 @@ input.sub-confirmar.sub-confirmar-ok:not([type="checkbox"]):not([type="radio"]):
     display: block;
   }
 
-  /* La fila de una serie ocupa la tarjeta entera y sus estados bajan de línea. */
-  .sub-scroll .data-table tr.sub-fila-serie,
-  .sub-scroll .data-table tr.sub-fila-serie > td {
-    display: block;
-  }
-
-  .sub-serie-boton {
-    flex-wrap: wrap;
-  }
-
-  .sub-scroll .data-table thead tr {
-    display: flex;
-    overflow-x: auto;
-    gap: 6px;
-    padding: 8px 10px;
-    box-shadow: inset 0 -1px 0 var(--border);
-  }
-
-  .sub-scroll .data-table thead th {
+  /* The filters live in the bar above, so the cards need no header strip. */
+  .sub-scroll .data-table thead {
     display: none;
-    position: static;
-    padding: 0;
-    border: 0;
-    box-shadow: none;
-  }
-
-  .sub-scroll .data-table thead th:has(.hf-trigger) {
-    display: block;
-    flex-shrink: 0;
-  }
-
-  .sub-scroll .data-table thead .hf-trigger {
-    min-height: var(--tap-min);
-    padding: 4px 10px;
-    border: 1px solid var(--border-input);
-    border-radius: var(--radius-badge);
   }
 
   .sub-scroll .data-table tr.sub-tarjeta {
@@ -851,12 +1123,24 @@ input.sub-confirmar.sub-confirmar-ok:not([type="checkbox"]):not([type="radio"]):
     z-index: 1;
     align-self: center;
     background: none;
+    backdrop-filter: none;
     box-shadow: none;
   }
 
+  /* On the card only the icon: the name stays in aria-label and the tooltip. */
   .sub-tarjeta .sub-accion {
     width: var(--tap-min);
     height: var(--tap-min);
+    padding: 0;
+  }
+
+  .sub-tarjeta .sub-action-label {
+    display: none;
+  }
+
+  .sub-tarjeta .sub-accion.sub-action-labelled {
+    width: var(--tap-min);
+    padding: 0;
   }
 
   /* Borrar se queda: una completada no se puede borrar desde el detalle. */
@@ -877,45 +1161,28 @@ input.sub-confirmar.sub-confirmar-ok:not([type="checkbox"]):not([type="radio"]):
     min-width: 0;
   }
 
-  .sub-estado-error {
-    -webkit-line-clamp: 1;
+  /* The reason reads up to three lines on the card as well (one line cut nearly every reason). */
+
+  /* Line 3: the title's second line (type, origin, chips), then the date. */
+  .sub-tarjeta .sub-chips {
+    order: 4;
+    flex: 1 1 0;
+    flex-wrap: wrap;
+    min-width: 0;
+    margin-left: 0;
   }
 
-  /* Línea 3 */
+  .sub-tarjeta .sub-provenance {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+
   .sub-scroll .data-table tr.sub-tarjeta > td.sub-meta {
     display: block;
-    order: 4;
+    order: 5;
+    margin-left: auto;
     font-size: 12px;
     color: var(--text-muted);
-  }
-
-  .sub-scroll .data-table tr.sub-tarjeta > td.sub-meta:not(.sub-col-tipo)::before {
-    content: "·";
-    margin-right: 8px;
-  }
-
-  /* Sin tipo ni origen delante (son los de la tarjeta de arriba), la fecha va sola. */
-  .sub-scroll .data-table tr.sub-tarjeta.sub-fila-tracker > td.sub-meta.sub-fecha::before {
-    content: none;
-  }
-
-  .sub-tarjeta .sub-meta .vicon {
-    display: none;
-  }
-
-  .sub-tarjeta .sub-meta .detcard-plano-texto {
-    color: var(--text-muted);
-  }
-
-  .sub-tarjeta .sub-meta .value-chip {
-    padding: 0;
-    border: 0;
-    background: none;
-  }
-
-  .sub-tarjeta .sub-chips {
-    order: 5;
-    margin-left: 4px;
   }
 
   .sub-tarjeta .sub-chips > * {
@@ -923,10 +1190,9 @@ input.sub-confirmar.sub-confirmar-ok:not([type="checkbox"]):not([type="radio"]):
     z-index: 1;
   }
 
-  .sub-tarjeta .sub-meta a,
-  .sub-tarjeta .sub-meta button {
-    position: relative;
-    z-index: 1;
+  /* A series' card: its title, the count that unfolds it and its states. */
+  .sub-scroll .data-table tr.sub-fila-serie > td.col-actions {
+    display: none;
   }
 }
 
@@ -950,12 +1216,10 @@ input.sub-confirmar.sub-confirmar-ok:not([type="checkbox"]):not([type="radio"]):
   font: inherit;
   font-size: 11px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
   white-space: nowrap;
   text-decoration: none;
   cursor: pointer;
-  animation: sub-trailer-latido 2s ease-in-out infinite;
+  animation: sub-trailer-latido 2s ease-in-out 3;
 }
 
 .sub-trailer-chip:hover,
@@ -965,19 +1229,21 @@ input.sub-confirmar.sub-confirmar-ok:not([type="checkbox"]):not([type="radio"]):
   text-decoration: none;
 }
 
+/* Above the list: one quiet line (amber edge and tint, no pulse) that says how many and offers «Ver cuál». The rows'
+   chips are where the action is; a pulsing two-line box for one upload outshouted the table. */
 .sub-trailer-banner {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
   margin-bottom: 12px;
-  padding: 12px 16px;
+  padding: 7px 8px 7px 12px;
   border-radius: var(--radius-card);
-  border: 2px solid var(--color-warning);
-  background: color-mix(in srgb, var(--color-warning) 16%, transparent);
-  color: var(--color-warning-pale);
+  border: 1px solid color-mix(in srgb, var(--color-warning) 45%, transparent);
+  border-left: 3px solid var(--color-warning);
+  background: color-mix(in srgb, var(--color-warning) 8%, transparent);
+  color: var(--text-secondary);
   font-size: 12.5px;
   line-height: 1.45;
-  animation: sub-trailer-latido 2.4s ease-in-out infinite;
 }
 
 .sub-trailer-banner-icono {
@@ -987,41 +1253,27 @@ input.sub-confirmar.sub-confirmar-ok:not([type="checkbox"]):not([type="radio"]):
 }
 
 .sub-trailer-banner-texto {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
   flex: 1;
   min-width: 0;
 }
 
 .sub-trailer-banner-titulo {
-  font-size: 15px;
+  margin-right: 6px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--color-warning-soft);
 }
 
-.sub-trailer-banner-boton {
+.btn.sub-trailer-banner-boton {
   flex-shrink: 0;
-  border: 1px solid var(--color-warning);
-  background: var(--color-warning);
-  color: var(--bg-base);
-  font-weight: 700;
-}
-
-.sub-trailer-banner-boton:hover {
-  background: var(--color-warning-soft);
 }
 
 @media (max-width: 760px) {
   .sub-trailer-banner { flex-wrap: wrap; }
-  .sub-trailer-banner-boton { width: 100%; }
+  .btn.sub-trailer-banner-boton { width: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sub-trailer-chip,
-  .sub-trailer-banner { animation: none; }
+  .sub-trailer-chip { animation: none; }
 }
 
 /* «Subir también a…» (components/SubirTambien.tsx): la lista de subidas a eMuwarez que se pueden elegir. */

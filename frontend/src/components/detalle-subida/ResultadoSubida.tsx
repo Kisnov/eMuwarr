@@ -62,8 +62,12 @@ function ConsultaDato({ hayDatos, texto, sinDatos, titulo, espera, alerta = fals
 
 // Lo primero del detalle de una subida: cómo acabó (o cómo va), por qué, los datos clave y qué se puede hacer.
 // Las acciones y las consultas viven aquí; el resto de la página es el detalle de lo que pasó.
-export function ResultadoSubida({ job, seeding, retryError, pasos, onStart, onRetry, onCancel, onDelete, onOpenLibraryItem, onConsulta }: {
+export function ResultadoSubida({ job, seeding, retryError, pasos, poster, heading, onStart, onRetry, onCancel, onDelete, onOpenLibraryItem, onConsulta }: {
   job: UploadJob
+  // The page's small poster and its h1: the card opens with them, so the title, the outcome and the facts share the
+  // first screen instead of a title box and a big poster pushing them down.
+  poster?: React.ReactNode
+  heading?: React.ReactNode
   seeding: SeedingEstado
   retryError?: string | null
   // Los pasos de la subida (el recorrido): van dentro del recuadro, bajo el estado, mientras no esté completada.
@@ -94,6 +98,10 @@ export function ResultadoSubida({ job, seeding, retryError, pasos, onStart, onRe
     <section className={`detail-card dsub-resultado dsub-tono-${estado.tono}`} aria-label={t('Resultado de la subida')}>
       {retryError && <div className="dsub-error-reintento" role="alert">{retryError}</div>}
 
+      <div className="dsub-head">
+      {poster}
+      <div className="dsub-head-body">
+      {heading}
       {/* El estado se anuncia solo cuando cambia (un aviso del servidor lo pasa de «Subiendo» a «Completado»). */}
       <div className="dsub-estado">
         <span className="dsub-estado-simbolo" aria-hidden="true">{estado.simbolo}</span>
@@ -139,12 +147,12 @@ export function ResultadoSubida({ job, seeding, retryError, pasos, onStart, onRe
           <button className="btn btn-primary btn-sm" onClick={() => onStart(job)}><UploadButtonIcon /> {t('Iniciar subida')}</button>
         )}
         {['failed', 'cancelled'].includes(job.status) && opcionesDeReintento(job).map((o, i) => (
-          <button key={o.etiqueta} className={`btn ${i === 0 ? 'btn-primary' : 'btn-secondary'} btn-sm`}
+          <button key={o.etiqueta} className={`btn ${i === 0 ? 'btn-primary' : 'btn-secondary'} btn-sm dsub-retry`}
             onClick={() => onRetry(job, o.desdeElPrincipio)}
             title={o.desdeElPrincipio && i > 0
               ? t('Vuelve a preparar los ficheros y a empezar Uploadrr, en vez de reutilizar lo que ya estaba hecho')
               : o.ayuda}>
-            <RetryButtonIcon /> {o.etiqueta}
+            <RetryButtonIcon /> <span className="dsub-retry-label">{o.etiqueta}</span>
           </button>
         ))}
         {duplicados && (
@@ -166,15 +174,17 @@ export function ResultadoSubida({ job, seeding, retryError, pasos, onStart, onRe
         {puedeCancelar && <button className="btn btn-danger btn-sm" onClick={() => onCancel(jobId)}><CancelButtonIcon /> {t('Cancelar')}</button>}
         {puedeBorrar && <button className="btn btn-danger btn-sm" onClick={() => onDelete(job)}><DeleteButtonIcon /> {t('Borrar')}</button>}
       </div>
+      </div>
+      </div>
 
       <dl className="dsub-datos">
         {terminada && job.finished_at && (
           <Dato etiqueta={job.status === 'completed' ? t('Terminado') : job.status === 'failed' ? t('Falló') : t('Cancelada')}>
-            {formatDateTimeSeconds(job.finished_at)}
+            <span className="dsub-date">{formatDateTimeSeconds(job.finished_at)}</span>
           </Dato>
         )}
         <Dato etiqueta={t('Duración')}>{formatElapsed(job)}</Dato>
-        <Dato etiqueta={t('Creada')}>{formatDateTimeSeconds(job.created_at ?? null)}</Dato>
+        <Dato etiqueta={t('Creada')}><span className="dsub-date">{formatDateTimeSeconds(job.created_at ?? null)}</span></Dato>
         <Dato etiqueta={t('Origen')}>
           {job.instance_type
             ? <ValueChip><ServiceLabel type={job.instance_type} label={job.instance_name ?? job.instance_type} size={15} /></ValueChip>

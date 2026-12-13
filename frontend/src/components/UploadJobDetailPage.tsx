@@ -11,8 +11,7 @@ import { SeedingBloque } from './SaludSeeding'
 import { SubirTambienBloque } from './SubirTambien'
 import { StatsTrackerBloque } from './StatsTracker'
 import type { SeedingEstado } from '../hooks/useSeeding'
-import { DetailHero, DetailTitle, DetailTitleText } from './DetailCard'
-import { FichaPoster } from './FichaPoster'
+import { DetailHero, DetailTitleText } from './DetailCard'
 import { ResultadoSubida, type Consulta } from './detalle-subida/ResultadoSubida'
 import { DondeSeFueElTiempo } from './detalle-subida/DondeSeFueElTiempo'
 import { RemuxTable } from './asistente/RemuxTable'
@@ -569,9 +568,36 @@ export function UploadJobDetailPage({ job, onBack, onStart, onRetry, onCancel, o
     if (atBottom) el.scrollTop = el.scrollHeight
   }, [logs])
 
+  // Opening a detail puts the focus on its title, so a screen reader starts there (not back at the top of the app), and
+  // the browser tab names the upload, after the app's «<page> · eMuwarr». Once per upload, not on every live update.
+  const pageTitle = job.display_title || job.title || t('Subida #{id}', { id: jobId })
+  const headingRef = useRef<HTMLHeadingElement | null>(null)
+  useEffect(() => {
+    headingRef.current?.focus()
+  }, [jobId])
+  useEffect(() => {
+    const mine = `${pageTitle} · ${t('Subidas')} · eMuwarr`
+    let previous: string | null = null
+    let live = true
+    // After the commit's effects: the app shell names the section in its own effect, which runs after this one when
+    // the section and the detail open in the same render.
+    queueMicrotask(() => {
+      if (!live) return
+      previous = document.title
+      document.title = mine
+    })
+    // Back to the page's own title, unless something else (another section) has set one meanwhile.
+    return () => {
+      live = false
+      if (previous != null && document.title === mine) document.title = previous
+    }
+  }, [pageTitle])
+
   const progress = job.progress
   // Un lote que se quedó en un elemento no agrupa nada: como en el chip de la tabla, solo con más de uno.
   const loteId = job.lote_id && (job.lote_total ?? 0) > 1 ? job.lote_id : null
+  // A poster that fails to load gives way to the type icon, as one that is missing does.
+  const [failedPoster, setFailedPoster] = useState<string | null>(null)
   const mediaIcon = <IconoTipo serie={job.media_type === 'series' || job.media_type === 'episode'} />
 
   const pasosDeSubida = !isStaging && job.pasos && job.pasos.length > 0 ? <PasosDeSubida pasos={job.pasos} parada={job.status === 'failed' || job.status === 'cancelled'} /> : null
@@ -597,35 +623,40 @@ export function UploadJobDetailPage({ job, onBack, onStart, onRetry, onCancel, o
         )}
       </div>
 
-      <div className="dsub-titulo-caja">
-        <DetailTitle>
-          <h1 className="dsub-h1"><DetailTitleText title={job.display_title || job.title || t('Subida #{id}', { id: jobId })} /></h1>
-          {isRunning && <span className="sub-en-vivo"><span aria-hidden="true">●</span> {t('en vivo')}</span>}
-        </DetailTitle>
-      </div>
-
-      <div className="dsub-cuerpo">
-        <FichaPoster url={job.poster_url ? posterUrl(job.poster_url, 'w500') : null} alt={job.title || t('Subida #{id}', { id: jobId })} fallbackIcon={mediaIcon} />
-
-        <div className="dsub-columna">
-          {completada && <AvisoTrailerDetalle job={job} onCambiado={() => onTrailerCambiado?.()} />}
-          <ResultadoSubida
-            job={job} seeding={seeding} retryError={retryError}
-            onStart={onStart} onRetry={onRetry} onCancel={onCancel} onDelete={onDelete}
-            onOpenLibraryItem={onOpenLibraryItem} onConsulta={abrirConsulta}
-            pasos={completada ? null : pasosDeSubida}
-          />
-          {completada && <DondeSeFueElTiempo job={job} />}
-        </div>
-      </div>
+      {completada && <AvisoTrailerDetalle job={job} onCambiado={() => onTrailerCambiado?.()} />}
+      {/* One card first: who it is (small poster and title), how it ended or how it goes, what can be done, and every
+          fact. The poster no longer takes the first screen; the backdrop still shows around the card. */}
+      <ResultadoSubida
+        job={job} seeding={seeding} retryError={retryError}
+        onStart={onStart} onRetry={onRetry} onCancel={onCancel} onDelete={onDelete}
+        onOpenLibraryItem={onOpenLibraryItem} onConsulta={abrirConsulta}
+        pasos={completada ? null : pasosDeSubida}
+        poster={
+          <div className="poster-thumb dsub-poster">
+            {job.poster_url && failedPoster !== job.poster_url
+              ? <img src={posterUrl(job.poster_url, 'w154')} alt="" className="dsub-poster-img"
+                  onError={() => setFailedPoster(job.poster_url ?? null)} />
+              : <span className="dsub-poster-icon">{mediaIcon}</span>}
+          </div>
+        }
+        heading={
+          // «en vivo» beside the h1, not inside it: the heading is the title alone.
+          <div className="dsub-title-line">
+            <h1 className="dsub-h1" ref={headingRef} tabIndex={-1}><DetailTitleText title={pageTitle} /></h1>
+            {isRunning && <span className="sub-en-vivo dsub-live"><span aria-hidden="true">●</span> {t('en vivo')}</span>}
+          </div>
+        }
+      />
       </DetailHero>
       </div>
 
-      {/* Seeding y estadísticas del tracker, una junto a otra cuando caben. */}
+      {/* Seeding and the tracker's stats, side by side when they fit: what a finished upload is doing now, before how
+          long each phase took. */}
       <div className="dsub-externos">
         <SeedingBloque job={job} seeding={seeding} onVerRegistro={() => setShowActividad(true)} onReenviado={onReenviado} />
         <StatsTrackerBloque key={job.id} job={job} />
       </div>
+      {completada && <DondeSeFueElTiempo job={job} />}
       {completada && <SubirTambienBloque job={job} onEncolado={onReenviado} />}
       {job.descripcion && (
         <Panel title={t('Descripción propia')} collapsible>
