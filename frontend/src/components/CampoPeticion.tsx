@@ -1,6 +1,6 @@
 import type { PeticionDeLaFicha } from '../types/api'
 import { StatusBadge } from './StatusBadge'
-import { PlainValue, PointsValueIcon } from './DetailCard'
+import { PlainValue, PointsValueIcon, useRowsAsList } from './DetailCard'
 import { Favicon, domainOf } from './Favicon'
 import { useTooltip } from './Tooltip'
 import { formatNumero, SIN_DATO } from '../utils/format'
@@ -126,33 +126,57 @@ export function CampoPeticion({ itemType, requestStatus, peticion, onAbrirPetici
 // serie con una petición por temporada): una línea por petición con su
 // alcance, que la abre en Peticiones, y su estado. Va en su propia fila de la
 // tarjeta, a todo lo ancho: en la columna del valor no cabían sin partirse.
-export function PeticionesDebajo({ itemType, debajo, onAbrirPeticion }: {
+export function PeticionesDebajo({ itemType, debajo, onAbrirPeticion, max = DEBAJO_MAX }: {
   itemType: string
   debajo?: PeticionDeLaFicha[] | null
   onAbrirPeticion?: (id: number) => void
+  /** How many are shown (the wizard's shorter facts rail shows fewer); the rest go in the «y N más» tooltip. */
+  max?: number
 }) {
+  const asList = useRowsAsList()
   const otras = debajo ?? []
+  const visibles = otras.slice(0, max)
+  const rest = otras.slice(max)
+  const line = (p: PeticionDeLaFicha) => `${alcanceDePeticion(p) ?? t('Toda la serie')} · ${p.estado ? getRequestStatusInfo(p.estado).label : SIN_DATO}`
+  // With fewer than usual in view (the rail), the rest can be read without leaving: in the «y N más» tooltip.
+  const restTip = useTooltip(max < DEBAJO_MAX && rest.length ? rest.map(line).join(', ') : null)
   if (otras.length === 0) return null
-  const visibles = otras.slice(0, DEBAJO_MAX)
+  const label = itemType === 'series' ? t('Peticiones de sus temporadas') : t('Peticiones de sus capítulos')
+  const list = (
+    <ul className="bibdet-pet-lista">
+      {visibles.map(p => {
+        const alcance = alcanceDePeticion(p) ?? t('Toda la serie')
+        return (
+          <li key={p.id}>
+            {onAbrirPeticion ? <VerPeticion p={p} onAbrir={onAbrirPeticion}>{alcance}</VerPeticion> : <span>{alcance}</span>}
+            <span className="bibdet-pet-nota">{p.estado ? getRequestStatusInfo(p.estado).label : SIN_DATO}</span>
+          </li>
+        )
+      })}
+    </ul>
+  )
+  const more = rest.length > 0 && (
+    max < DEBAJO_MAX
+      // A real button (like the «?» help icons): focusable, announced as one, and a tap opens the list (data-ayuda).
+      ? <button type="button" className="bibdet-pet-nota bibdet-pet-mas" data-ayuda="" {...restTip.triggerProps}>
+          {t('y {n} más', { n: formatNumero(rest.length) })}{restTip.tooltipNode}
+        </button>
+      : <span className="bibdet-pet-nota">{t('y {n} más', { n: formatNumero(rest.length) })}</span>
+  )
+  // Inside the wizard rail's <dl>, as a term/description pair; on the detail page, as before.
+  if (asList) {
+    return (
+      <div className="bibdet-pet-debajo">
+        <dt className="detcard-fila-etiqueta">{label}</dt>
+        <dd className="bibdet-pet-valor">{list}{more}</dd>
+      </div>
+    )
+  }
   return (
     <div className="bibdet-pet-debajo">
-      <span className="detcard-fila-etiqueta">
-        {itemType === 'series' ? t('Peticiones de sus temporadas') : t('Peticiones de sus capítulos')}
-      </span>
-      <ul className="bibdet-pet-lista">
-        {visibles.map(p => {
-          const alcance = alcanceDePeticion(p) ?? t('Toda la serie')
-          return (
-            <li key={p.id}>
-              {onAbrirPeticion ? <VerPeticion p={p} onAbrir={onAbrirPeticion}>{alcance}</VerPeticion> : <span>{alcance}</span>}
-              <span className="bibdet-pet-nota">{p.estado ? getRequestStatusInfo(p.estado).label : SIN_DATO}</span>
-            </li>
-          )
-        })}
-      </ul>
-      {otras.length > visibles.length && (
-        <span className="bibdet-pet-nota">{t('y {n} más', { n: formatNumero(otras.length - visibles.length) })}</span>
-      )}
+      <span className="detcard-fila-etiqueta">{label}</span>
+      {list}
+      {more}
     </div>
   )
 }

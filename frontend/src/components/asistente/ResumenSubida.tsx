@@ -21,7 +21,7 @@ const VEREDICTO = { mejor: t('mejor'), igual: t('igual'), peor: t('peor') }
 // `junto`: lo que va al lado de «Lo que se sube» en una tanda (las comprobaciones del elemento elegido en la lista).
 export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactNode }) {
   const {
-    item, seasons, episodes, targetId, targetIsSeason, batchQueue, batchIsEpisodes, batchItemTitle,
+    item, seasons, episodes, targetId, targetIsSeason, batchQueue, batchIsEpisodes, batchItemLabel,
     preview, seasonDisplayTitle, seasonPlan, fields, remuxPreview, remuxEdits, modoPistasAjuste,
     checks, batchContentChecks, nombresTanda, requestId, preselect,
     anonimoMarcado, personalReleaseMarcado, marcasMixtas, elegirAnonimo, elegirPersonalRelease, opcionesTracker, uploading,
@@ -230,9 +230,14 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
   )
   if (esTanda) {
     const elegida = batchViewId ?? batchQueue[0]
+    // Written in reading order, the same at every width: what is already there (the duplicate check), the checks (the
+    // batch-wide ones first, where a failure usually is), the list and last the upload's data. From 900 px of sheet the
+    // grid sets the checks beside the list, row by row, without changing that order.
     return (
       <div className="asist-resumen asist-resumen-tanda">
-        <section className="detail-card asist-panel" aria-labelledby={idTitulo}>
+        {yaHay}
+        {junto}
+        <section className="detail-card asist-panel asist-resumen-lista" aria-labelledby={idTitulo}>
           <h3 className="asist-panel-titulo" id={idTitulo}>{t('Lo que se sube')}</h3>
           {/* Una fila por elemento; la elegida es de la que se enseñan las comprobaciones, al lado. */}
           <div className="asist-tabla-caja">
@@ -269,7 +274,7 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
                       </td>
                       <td role="cell" className="asist-celda-tanda">
                         <button type="button" className="asist-lista-boton" aria-current={id === elegida ? 'true' : undefined}>
-                          <span className="asist-lista-titulo">{batchItemTitle(id)}</span>
+                          <span className="asist-lista-titulo">{batchItemLabel(id)}</span>
                         </button>
                       </td>
                       <td role="cell" className="asist-celda-tanda">
@@ -285,26 +290,23 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
             </table>
           </div>
         </section>
-        <div className="asist-resumen-lado">
-          {junto}
-          <section className="detail-card asist-panel" aria-labelledby={idDatos}>
-            <h3 className="asist-panel-titulo" id={idDatos}>{t('Datos de la subida')}</h3>
-            {datos}
-          </section>
-          {yaHay}
-        </div>
+        <section className="detail-card asist-panel asist-resumen-datos" aria-labelledby={idDatos}>
+          <h3 className="asist-panel-titulo" id={idDatos}>{t('Datos de la subida')}</h3>
+          {datos}
+        </section>
       </div>
     )
   }
+  // «En eMuwarez ya hay» first, in the DOM too: a screen reader hears the duplicate/trump conclusion before the form.
   return (
     <div className="asist-resumen">
+      {yaHay}
       <section className="detail-card asist-panel" aria-labelledby={idTitulo}>
         <h3 className="asist-panel-titulo" id={idTitulo}>{t('Lo que se sube')}</h3>
         <p className="asist-nombre-torrent" translate="no">{nombre || '—'}</p>
         {datos}
       </section>
       {junto}
-      {yaHay}
     </div>
   )
 }

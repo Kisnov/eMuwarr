@@ -992,7 +992,7 @@ describe('varios capítulos de una temporada', () => {
     expect(boton('Continuar')!.disabled).toBe(true)
     await pulsar(boton('E01'))
     await pulsar(boton('E02'))
-    expect(texto()).toContain('2 seleccionado(s)')
+    expect(texto()).toContain('2 de 2 seleccionados')
     await pulsar(boton('Continuar'))
     await esperar(() => texto().includes('Serie WEB-DL AMZN [G21]'))
     expect(nom.getNomenclatureFields).toHaveBeenCalledWith(21)
@@ -1037,7 +1037,7 @@ describe('una tanda no se para en el paso 1 por el elemento que se ve', () => {
     await esperar(() => texto().includes('la tanda lo saltará'))
     expect(boton('Continuar')!.disabled).toBe(false)
     await pulsar(boton('Continuar'))
-    await esperar(() => texto().includes('Comprobaciones de'))
+    await esperar(() => !!document.getElementById('asist-comprobaciones-de'))
     // That upload still has to apply its own nomenclature: «Subir todos» sends the fields, and the server skips it.
     expect(nom.saveNomenclatureFields).not.toHaveBeenCalled()
   })
@@ -1231,17 +1231,55 @@ describe('varias temporadas de una serie', () => {
     expect(boton('Continuar')!.disabled).toBe(false)
   })
 
+  // A season tile by its name (below it there may be the reason's tag or the size).
+  const seasonTile = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('button.asist-opcion-temporada')]
+    .find(b => b.querySelector('.asist-opcion-nombre')?.textContent === name)
+
   it('una temporada que no se puede subir dice por qué a la vista, no solo en un tooltip', async () => {
     const parcial = { local_status: 'Parcial' }
     m(biblioteca.getLibrary).mockResolvedValue({ items: [{ ...T1, ...parcial }, { ...T2, ...parcial }], total: 2 } as never)
     await abrir(SERIE)
-    const t1 = await esperar(() => boton('Temporada 1'))
-    expect(t1!.disabled).toBe(true)
+    const t1 = await esperar(() => seasonTile('Temporada 1'))
+    // Still a button the keyboard reaches: blocked with aria-disabled, and a click doesn't select it.
+    expect(t1!.disabled).toBe(false)
+    expect(t1!.getAttribute('aria-disabled')).toBe('true')
+    expect(t1!.getAttribute('aria-pressed')).toBeNull()
+    expect(t1!.textContent).toContain('Incompleta')
     const motivo = document.getElementById(t1!.getAttribute('aria-describedby')!)
     expect(motivo?.textContent).toContain('Temporada incompleta')
+    await pulsar(t1)
+    expect(texto()).toContain('0 de 0 seleccionadas')
     // Nada que subir entero: dice qué hacer en vez de dejar «Continuar» como única salida.
     expect(texto()).toContain('Para subir capítulos sueltos, abre la ficha de la temporada')
     expect(boton('Continuar')!.disabled).toBe(true)
+  })
+
+  it('says each blocked-season reason once in the whole DOM, naming its seasons, and the tiles point at that line', async () => {
+    const partialSeason = { local_status: 'Parcial' }
+    const T3 = { ...T2, id: T2.id + 100, season_number: 3, title: 'Serie - Temporada 3' }
+    m(biblioteca.getLibrary).mockResolvedValue({ items: [{ ...T1, ...partialSeason }, { ...T2, ...partialSeason }, T3], total: 3 } as never)
+    await abrir(SERIE)
+    await esperar(() => seasonTile('Temporada 3'))
+    const reasons = document.querySelectorAll('.asist-motivos > li')
+    expect(reasons).toHaveLength(1)
+    expect(reasons[0].textContent).toContain('Temporadas 1 y 2')
+    expect(reasons[0].textContent).toContain('Temporada incompleta')
+    // Once in the WHOLE DOM (no hidden copy per tile, no tooltip description): both blocked tiles are described by
+    // that same line.
+    const copies = [...document.body.querySelectorAll('*')].filter(e =>
+      [...e.childNodes].some(n => n.nodeType === Node.TEXT_NODE && n.textContent?.includes('Temporada incompleta')))
+    expect(copies).toHaveLength(1)
+    for (const name of ['Temporada 1', 'Temporada 2']) {
+      expect(seasonTile(name)!.getAttribute('aria-describedby')).toBe(reasons[0].id)
+    }
+    // The reasons come before the tiles in the DOM (reading order = visual order, no CSS reordering).
+    const panel = document.querySelector('.asist-motivos')!
+    expect(panel.compareDocumentPosition(seasonTile('Temporada 1')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(seasonTile('Temporada 3')!.getAttribute('aria-pressed')).toBe('false')
+    expect(seasonTile('Temporada 3')!.hasAttribute('aria-describedby')).toBe(false)
+    expect(texto()).toContain('0 de 1 seleccionadas')
+    await pulsar(seasonTile('Temporada 3'))
+    expect(texto()).toContain('1 de 1 seleccionada')
   })
 })
 
@@ -1894,16 +1932,38 @@ describe('los controles de la tabla de pistas tienen nombre para el lector', () 
 
 // El asistente es una pantalla, no un diálogo; el pie de cada paso va aparte del cuerpo para pegarse abajo.
 describe('el marco: una pantalla con el pie de cada paso aparte', () => {
-  it('lleva la cabecera de la ficha de Biblioteca: fondo, póster y sus tarjetas junto a la hoja', async () => {
+  it('lleva el fondo de la ficha de Biblioteca, el póster junto al título y sus tarjetas en el carril junto a la hoja', async () => {
     await abrir(elemento({ poster_url: 'https://image.tmdb.org/t/p/original/p.jpg', backdrop_url: 'https://image.tmdb.org/t/p/original/f.jpg', video_codec: 'x265' }))
     await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
     const fondo = document.querySelector<HTMLElement>('.asist-pantalla > .detail-hero.asist-hero')!
     expect(fondo.style.getPropertyValue('--hero-image')).toContain('/f.jpg')
+    const cabecera = fondo.querySelector('.asist-ficha > .asist-cabecera')!
+    expect(cabecera.querySelector('img')!.getAttribute('src')).toBe('https://image.tmdb.org/t/p/w185/p.jpg')
+    expect(cabecera.querySelector('h1')!.textContent).toContain('Dune')
     const lado = fondo.querySelector('.asist-ficha > .asist-lado')!
-    expect(lado.querySelector('img')!.getAttribute('src')).toBe('https://image.tmdb.org/t/p/w500/p.jpg')
+    // The rail comes after the sheet in reading order: on a phone, below the step.
+    expect(fondo.querySelector('.asist-ficha > .asist-hoja + .asist-lado')).toBe(lado)
     for (const tarjeta of ['Estado de la biblioteca', 'Información técnica', 'Identificadores externos']) expect(lado.textContent).toContain(tarjeta)
     expect(lado.textContent).toContain('x265')
     expect(fondo.querySelector('.asist-ficha > .asist-hoja .asist-pie')).not.toBeNull()
+  })
+
+  it('the rail rows are a description list, and on a phone the rail folds behind «Ficha del contenido»', async () => {
+    await abrir(elemento({ video_codec: 'x265' }))
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    const lado = document.querySelector('.asist-lado')!
+    expect(lado.querySelectorAll('dl.detail-card-rows')).toHaveLength(3)
+    const codec = [...lado.querySelectorAll('dt')].find(dt => dt.textContent?.startsWith('Códec de vídeo'))!
+    expect(codec.nextElementSibling?.tagName).toBe('DD')
+    expect(codec.nextElementSibling?.textContent).toContain('x265')
+    // The fold button (shown only on a phone by CSS) controls the cards with aria-expanded.
+    const plegar = lado.querySelector<HTMLButtonElement>('.asist-lado-plegar')!
+    const datos = document.getElementById(plegar.getAttribute('aria-controls')!)!
+    expect(plegar.getAttribute('aria-expanded')).toBe('false')
+    expect(datos.classList.contains('asist-lado-plegado')).toBe(true)
+    await pulsar(plegar)
+    expect(plegar.getAttribute('aria-expanded')).toBe('true')
+    expect(datos.classList.contains('asist-lado-plegado')).toBe(false)
   })
 
   it('el origen de la tarjeta de estado enlaza con su Radarr o Sonarr, como en la ficha', async () => {
@@ -2025,8 +2085,8 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
       await alResumen()
       await esperar(() => texto().includes('✓ Todo listo: 2 temporadas'))
       expect(lista()).toEqual([
-        'Serie (2021) - Temporada 1 | Serie (2020) S01 1080p WEB-DL-GRP',
-        'Serie (2021) - Temporada 2 | Serie (2020) S02 1080p WEB-DL-GRP',
+        'Temporada 1 | Serie (2020) S01 1080p WEB-DL-GRP',
+        'Temporada 2 | Serie (2020) S02 1080p WEB-DL-GRP',
       ])
     })
 
@@ -2040,8 +2100,8 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
       await alResumen()
       await esperar(() => texto().includes('✗ 1 de 2 no se puede subir'))
       expect(lista()).toEqual([
-        'Serie (2021) - Temporada 1 | Serie (2020) S01 1080p WEB-DL-GRP',
-        'Serie (2021) - Temporada 2 | Sin nombre: este elemento no se podrá subir',
+        'Temporada 1 | Serie (2020) S01 1080p WEB-DL-GRP',
+        'Temporada 2 | Sin nombre: este elemento no se podrá subir',
       ])
       expect(estados()).toEqual(['Lista', 'No se subirá'])
     })
@@ -2057,13 +2117,13 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
       await alResumen()
       await esperar(() => texto().includes('capítulo 13 de 38') && texto().includes('capítulo 4 de 10'))
       expect(lista()).toEqual([
-        'Serie (2021) - Temporada 1 | Calculando el nombre… capítulo 13 de 38',
-        'Serie (2021) - Temporada 2 | Calculando el nombre… capítulo 4 de 10',
+        'Temporada 1 | Calculando el nombre… capítulo 13 de 38',
+        'Temporada 2 | Calculando el nombre… capítulo 4 de 10',
       ])
       // La segunda acaba antes: su nombre sale ya, y la primera sigue con su cuenta.
       await act(async () => { segunda.resolver({ ...LISTO, nombre: 'Serie (2020) S02 1080p WEB-DL-GRP' }) })
-      await esperar(() => lista()[1] === 'Serie (2021) - Temporada 2 | Serie (2020) S02 1080p WEB-DL-GRP')
-      expect(lista()[0]).toBe('Serie (2021) - Temporada 1 | Calculando el nombre… capítulo 13 de 38')
+      await esperar(() => lista()[1] === 'Temporada 2 | Serie (2020) S02 1080p WEB-DL-GRP')
+      expect(lista()[0]).toBe('Temporada 1 | Calculando el nombre… capítulo 13 de 38')
       await act(async () => { primera.resolver({ ...LISTO, nombre: 'Serie (2020) S01 1080p WEB-DL-GRP' }) })
       await esperar(() => texto().includes('✓ Todo listo: 2 temporadas'))
     })
@@ -2102,7 +2162,7 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
         ? ENTORNO : id === 31 ? primera.promesa : LISTO) as never)
       await alResumen()
       await esperar(() => m(temporada.getSeasonPlanProgress).mock.calls.some(c => c[0] === 31) && lista().length === 2)
-      expect(lista()[0]).toBe('Serie (2021) - Temporada 1 | Calculando el nombre…')
+      expect(lista()[0]).toBe('Temporada 1 | Calculando el nombre…')
       await act(async () => { primera.resolver(LISTO) })
     })
 
@@ -2127,7 +2187,7 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
       })
       await alResumen()
       await esperar(() => texto().includes('No se pudieron completar las comprobaciones'))
-      expect(lista()[1]).toBe('Serie (2021) - Temporada 2 | Sin comprobar')
+      expect(lista()[1]).toBe('Temporada 2 | Sin comprobar')
     })
 
     it('un pack con nombre que no pasa sus comprobaciones se marca en su fila', async () => {
@@ -2140,8 +2200,8 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
       await alResumen()
       await esperar(() => texto().includes('✗ 1 de 2 no se puede subir'))
       expect(lista()).toEqual([
-        'Serie (2021) - Temporada 1 | Serie (2020) S01 1080p WEB-DL-GRP',
-        'Serie (2021) - Temporada 2 | Serie (2020) S02 1080p WEB-DL-GRP | ✗ No se subirá',
+        'Temporada 1 | Serie (2020) S01 1080p WEB-DL-GRP',
+        'Temporada 2 | Serie (2020) S02 1080p WEB-DL-GRP | ✗ No se subirá',
       ])
     })
 
@@ -2153,12 +2213,12 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
       await pulsar(await esperar(() => boton('Temporada 2')))
       await pulsar(boton('Continuar'))
       await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
-      expect(filas().map(b => b.textContent)).toEqual(['Serie (2021) - Temporada 1', 'Serie (2021) - Temporada 2'])
-      expect(elegida()).toBe('Serie (2021) - Temporada 1')
+      expect(filas().map(b => b.textContent)).toEqual(['Temporada 1', 'Temporada 2'])
+      expect(elegida()).toBe('Temporada 1')
       expect(document.querySelector('select[aria-label="Temporada"]')).toBeNull()
       await pulsar(filaDeLaTanda('Temporada 2'))
       await esperar(() => m(temporada.previewSeasonPack).mock.calls.some(c => c[0] === 32))
-      expect(elegida()).toBe('Serie (2021) - Temporada 2')
+      expect(elegida()).toBe('Temporada 2')
     })
 
     it('«Usar este Source y Tag en todas» lleva lo editado en una a las demás, sin entrar en cada una', async () => {
@@ -2189,6 +2249,17 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
       expect(deLaSegunda[3]).toMatchObject({ tag: '' })
     })
 
+    it('el Resumen va en el DOM en el orden en que se lee: ya hay, comprobaciones, lista y datos', async () => {
+      m(subidas.runUploadChecks).mockImplementation(async (id, alcance) => (alcance === 'environment' ? ENTORNO : {
+        ready: true, nombre: `Pack ${id}`, checks: [],
+      }) as never)
+      await alResumen()
+      await esperar(() => texto().includes('✓ Todo listo: 2 temporadas'))
+      const partes = [...document.querySelectorAll('.asist-resumen-tanda > *')].map(e =>
+        ['asist-resumen-yahay', 'asist-comprobaciones-tanda', 'asist-resumen-lista', 'asist-resumen-datos'].find(c => e.classList.contains(c)))
+      expect(partes).toEqual(['asist-resumen-yahay', 'asist-comprobaciones-tanda', 'asist-resumen-lista', 'asist-resumen-datos'])
+    })
+
     it('en el Resumen, la fila elegida decide de quién se ven las comprobaciones', async () => {
       m(subidas.runUploadChecks).mockImplementation(async (id, alcance) => (alcance === 'environment' ? ENTORNO : {
         ready: true, nombre: `Pack ${id}`,
@@ -2196,11 +2267,15 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
       }) as never)
       await alResumen()
       await esperar(() => texto().includes('✓ Todo listo: 2 temporadas'))
-      expect(texto()).toContain('Comprobaciones de Serie (2021) - Temporada 1')
+      // The heading is just «Comprobaciones» (the batch-wide block is on top); the item's own checks carry its name.
+      expect(document.getElementById('asist-comprobaciones-de')!.textContent).toBe('Comprobaciones')
+      expect([...document.querySelectorAll('.asist-comprobaciones-tanda .asist-etiqueta')].map(e => e.textContent)).toEqual(['Comunes a todas las temporadas', 'Temporada 1'])
       expect(texto()).toContain('Se puede renombrar la 31')
       expect(texto()).not.toContain('Se puede renombrar la 32')
       await pulsar(filaDeLaTanda('Temporada 2'))
-      expect(texto()).toContain('Comprobaciones de Serie (2021) - Temporada 2')
+      // The heading is just «Comprobaciones» (the batch-wide block is on top); the item's own checks carry its name.
+      expect(document.getElementById('asist-comprobaciones-de')!.textContent).toBe('Comprobaciones')
+      expect([...document.querySelectorAll('.asist-comprobaciones-tanda .asist-etiqueta')].map(e => e.textContent)).toEqual(['Comunes a todas las temporadas', 'Temporada 2'])
       expect(texto()).toContain('Se puede renombrar la 32')
       expect(elegida()).toContain('Temporada 2')
     })
@@ -2214,7 +2289,7 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
       await pulsar(document.querySelector('[aria-label="Editar Serie (2021) - Temporada 2"]') ?? undefined)
       await esperar(() => m(temporada.previewSeasonPack).mock.calls.some(c => c[0] === 32))
       await esperar(() => boton('Usar este Source y Tag en todas'))
-      expect(elegida()).toBe('Serie (2021) - Temporada 2')
+      expect(elegida()).toBe('Temporada 2')
     })
 
     describe('fuera de la pantalla', () => {
@@ -2328,8 +2403,8 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
       await esperar(() => texto().includes('✓ Todo listo: 2 capítulos'))
       await esperar(() => lista().length === 2 && lista().every(l => !l.includes('Calculando')))
       expect(lista()).toEqual([
-        'Serie (2021) - S01E01 | Serie WEB-DL AMZN [OTRO]',
-        'Serie (2021) - S01E02 | Serie WEB-DL AMZN [G22]',
+        'S01E01 · Piloto | Serie WEB-DL AMZN [OTRO]',
+        'S01E02 · Segundo | Serie WEB-DL AMZN [G22]',
       ])
     })
 
@@ -2342,8 +2417,8 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
       await esperar(() => texto().includes('✗ 1 de 2 no se puede subir'))
       await esperar(() => lista().length === 2 && lista().every(l => !l.includes('Calculando')))
       expect(lista()).toEqual([
-        'Serie (2021) - S01E01 | Serie WEB-DL AMZN [G21]',
-        'Serie (2021) - S01E02 | Sin nombre: este elemento no se podrá subir',
+        'S01E01 · Piloto | Serie WEB-DL AMZN [G21]',
+        'S01E02 · Segundo | Sin nombre: este elemento no se podrá subir',
       ])
       // Pasa sus comprobaciones, pero sin nombre no se encola: no se marca como lista.
       expect(estados()).toEqual(['Lista', 'No se subirá'])
@@ -2358,8 +2433,8 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
       await pulsar(boton('Continuar'))
       await esperar(() => lista().length === 2 && lista().every(l => !l.includes('Calculando')))
       expect(lista()).toEqual([
-        'Serie (2021) - S01E01 | Serie WEB-DL [G21]',
-        'Serie (2021) - S01E02 | Sin nombre: este elemento no se podrá subir',
+        'S01E01 · Piloto | Serie WEB-DL [G21]',
+        'S01E02 · Segundo | Sin nombre: este elemento no se podrá subir',
       ])
       // Y no se encola: la fila ya decía que no se subiría.
       await pulsar(await esperar(() => (boton('Subir todos')?.disabled === false ? boton('Subir todos') : undefined)))
@@ -2457,6 +2532,37 @@ describe('varios trackers con clave: el paso «Contenido» mira las normas de ca
     expect(tarjeta('Temporada entera')!.disabled).toBe(true)
     expect(tarjeta('Selección de capítulos')!.disabled).toBe(true)
     expect(texto()).not.toContain('eMuwarez lo exige')
+  })
+
+  it('a preselected season that no keyed tracker takes is dropped: «Continuar» stays off and never queues it', async () => {
+    const TODOS = reglas({ emu: true, nobs: true, mnv: true })
+    m(biblioteca.getLibrary).mockResolvedValue({ items: [T1, T2], total: 2 } as never)
+    // The request asks for season 2, which is ready on disk (so it starts ticked) but no keyed tracker takes.
+    m(subidas.fetchElegibilidad).mockImplementation(async id => ({ trackers: id === 32 ? reglas({}) : TODOS, capitulos: [] }))
+    await abrir(SERIE, { preselect: { season: 2 } })
+    const tile = (nombre: string) => [...document.querySelectorAll<HTMLButtonElement>('button.asist-opcion-temporada')]
+      .find(b => b.querySelector('.asist-opcion-nombre')?.textContent === nombre)
+    await esperar(() => tile('Temporada 2')?.getAttribute('aria-disabled') === 'true')
+    expect(texto()).toContain('0 de 1 seleccionadas')
+    expect(boton('Continuar')!.disabled).toBe(true)
+    await pulsar(boton('Temporada 1'))
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
+    expect(temporada.previewSeasonPack).toHaveBeenCalledWith(31, undefined, undefined, undefined, undefined)
+    expect(m(temporada.previewSeasonPack).mock.calls.some(c => c[0] === 32)).toBe(false)
+  })
+
+  it('a preselected episode that no keyed tracker takes is dropped even when the rules arrive before the episodes', async () => {
+    const episodes = diferida<unknown>()
+    m(biblioteca.getLibrary).mockReturnValue(episodes.promesa as never)
+    // E1 (the request's episode, the only one) is ready on disk, but no keyed tracker takes it: the eligible list is
+    // empty before and after the episodes load.
+    m(subidas.fetchElegibilidad).mockResolvedValue({ trackers: reglas({}), capitulos: [{ item_id: 21, trackers: reglas({}) }] })
+    await abrir(TEMPORADA, { preselect: { season: 1, episode: 1 } })
+    await act(async () => { await Promise.resolve() })
+    await act(async () => { episodes.resolver({ items: [E1], total: 1 }) })
+    await esperar(() => texto().includes('0 de 0 seleccionados'))
+    expect(boton('Continuar')!.disabled).toBe(true)
   })
 
   it('una tanda de temporadas: la que solo admite Milnueve entra, se comprueba con sus normas y solo va a él', async () => {

@@ -11,6 +11,8 @@ import {
 
 // Relleno, separación entre filas y bajo el título de las tarjetas de la ficha (los de Card, algo más ceñidos).
 export const TARJETA = { padding: '17px 18px', gap: 8, titleGap: 11 }
+// Tighter, for the facts rail beside the upload wizard: all three cards have to fit in view. Rows go in a <dl>.
+export const COMPACT_CARD = { padding: '8px 14px 8px', gap: 4, titleGap: 5, asList: true }
 
 // Un dato técnico: en su ficha con el icono, o un guion si no se sabe. Una ficha vacía («▭ —») pesaba más que el dato.
 function DatoTecnico({ icono, valor, titulo }: { icono: React.ReactNode; valor: string | null | undefined; titulo?: string }) {
@@ -19,7 +21,7 @@ function DatoTecnico({ icono, valor, titulo }: { icono: React.ReactNode; valor: 
 }
 
 // «Información técnica» de un elemento de la biblioteca: la misma tarjeta en su ficha y junto al asistente de subida.
-export function TarjetaInfoTecnica({ item }: { item: LibraryItemResponse }) {
+export function TarjetaInfoTecnica({ item, compact }: { item: LibraryItemResponse; compact?: boolean }) {
   // Consolidated fields (quality, provider, codecs, audio, subs) only appear on
   // a rollup when every child shares the value — the "?" explains that.
   const rollupHelp = item.item_type === 'series'
@@ -31,7 +33,7 @@ export function TarjetaInfoTecnica({ item }: { item: LibraryItemResponse }) {
     // En una serie o temporada, el valor de la fila solo está relleno cuando TODOS los capítulos coinciden. Para
     // enseñar es pobre (una temporada con x264 y x265 salía con un guion), así que la ficha usa la suma de lo que
     // hay debajo: "x264, x265".
-    <Card title={t('Información técnica')} icon={<TechInfoCardIcon />} {...TARJETA}>
+    <Card title={t('Información técnica')} icon={<TechInfoCardIcon />} {...(compact ? COMPACT_CARD : TARJETA)}>
       <FieldRow label={t('Resolución')} help={rollupHelp}>
         <DatoTecnico icono={<ResolutionValueIcon />} valor={item.rollup_all?.resolution || item.resolution} />
       </FieldRow>

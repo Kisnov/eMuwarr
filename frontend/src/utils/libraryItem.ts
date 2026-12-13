@@ -79,18 +79,36 @@ export function isSeasonReady(item: LibraryItemResponse): boolean {
 // `admiten`: con más de un tracker con clave, los que lo admiten por sus normas de idioma (el asistente,
 // /upload/elegibilidad). Entonces decide eso y no la regla de eMuwarez; sin él, la de siempre.
 export function episodeNotReadyReason(item: LibraryItemResponse, admiten?: readonly string[]): string | null {
-  if (item.local_status !== 'Disponible' && item.local_status !== 'Subido') {
+  const code = episodeNotReadyCode(item, admiten)
+  if (code === 'not_on_disk') {
     return t('No se puede subir: el capítulo está "{status}", no lo tienes en disco.', { status: getLocalStatusName(item.local_status) })
   }
-  if (admiten) {
-    return admiten.length ? null : t('No se puede subir: ningún tracker con clave admite sus idiomas.')
-  }
-  if (item.has_spanish_ok !== 1) {
-    return item.has_spanish_ok === 0
-      ? t('No se puede subir: no tiene castellano ni en el audio ni en los subtítulos.')
-      : t('No se puede subir: no se han podido leer sus pistas, así que no se puede confirmar que tenga castellano.')
-  }
+  if (code === 'languages') return t('No se puede subir: ningún tracker con clave admite sus idiomas.')
+  if (code === 'no_spanish') return t('No se puede subir: no tiene castellano ni en el audio ni en los subtítulos.')
+  if (code === 'tracks_unread') return t('No se puede subir: no se han podido leer sus pistas, así que no se puede confirmar que tenga castellano.')
   return null
+}
+
+// Why something can't be uploaded, as a code: the sentence above is built from it, and whoever only needs a short tag
+// (the wizard's season or episode tile) picks it by code instead of comparing translated text.
+export type NotReadyCode = 'incomplete' | 'not_on_disk' | 'languages' | 'no_spanish' | 'tracks_unread'
+
+export function episodeNotReadyCode(item: LibraryItemResponse, admiten?: readonly string[]): NotReadyCode | null {
+  if (item.local_status !== 'Disponible' && item.local_status !== 'Subido') return 'not_on_disk'
+  if (admiten) return admiten.length ? null : 'languages'
+  if (item.has_spanish_ok !== 1) return item.has_spanish_ok === 0 ? 'no_spanish' : 'tracks_unread'
+  return null
+}
+
+// The short tag for each code, to mark a tile without repeating the whole sentence.
+export function notReadyTag(code: NotReadyCode): string {
+  switch (code) {
+    case 'incomplete': return t('Incompleta')
+    case 'not_on_disk': return t('No en disco')
+    case 'languages': return t('Idiomas')
+    case 'no_spanish': return t('Sin castellano')
+    case 'tracks_unread': return t('Sin leer')
+  }
 }
 
 // null when the season IS ready (or isn't a season) — a truthy reason string
@@ -106,16 +124,20 @@ export function episodeNotReadyReason(item: LibraryItemResponse, admiten?: reado
 //
 // `admiten`: como en episodeNotReadyReason, los trackers que admiten el pack entero; sin él, la regla de eMuwarez.
 export function seasonNotReadyReason(item: LibraryItemResponse, admiten?: readonly string[]): string | null {
-  if (item.item_type !== 'season') return null
-  if (item.local_status !== 'Disponible') {
-    return t('Temporada incompleta: no todos los capítulos están Disponibles.')
-  }
-  if (admiten) {
-    return admiten.length ? null : t('Ningún tracker con clave admite los idiomas de todos los capítulos de esta temporada.')
-  }
-  if (seasonMissingSpanish(item)) {
+  const code = seasonNotReadyCode(item, admiten)
+  if (code === 'incomplete') return t('Temporada incompleta: no todos los capítulos están Disponibles.')
+  if (code === 'languages') return t('Ningún tracker con clave admite los idiomas de todos los capítulos de esta temporada.')
+  if (code === 'no_spanish') {
     return t('Algún capítulo de esta temporada no tiene castellano ni en el audio ni en los subtítulos. eMuwarez lo exige en todos para aceptar el pack.')
   }
+  return null
+}
+
+export function seasonNotReadyCode(item: LibraryItemResponse, admiten?: readonly string[]): NotReadyCode | null {
+  if (item.item_type !== 'season') return null
+  if (item.local_status !== 'Disponible') return 'incomplete'
+  if (admiten) return admiten.length ? null : 'languages'
+  if (seasonMissingSpanish(item)) return 'no_spanish'
   return null
 }
 

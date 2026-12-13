@@ -26,7 +26,7 @@ import {
   type SeasonPlanProgress,
 } from '../../api/seasonPack'
 import type { LibraryItemResponse, SeasonPackPlanResponse, UploadJob } from '../../types/api'
-import { isSeasonReady, seasonNotReadyReason, episodeNotReadyReason, listDisplayTitle } from '../../utils/libraryItem'
+import { isSeasonReady, seasonNotReadyReason, episodeNotReadyReason, listDisplayTitle, tituloEnFicha } from '../../utils/libraryItem'
 import { ACTIVE_JOB_STATUSES } from '../../utils/uploadStatus'
 import { seguirProgreso } from '../../api/eventos'
 import { fetchSettings, type MarcasTracker } from '../../api/settings'
@@ -418,6 +418,12 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   const batchItemTitle = (id: number) => {
     const row = (batchIsEpisodes ? episodes : seasons).find(x => x.id === id)
     return row ? listDisplayTitle(row) : `#${id}`
+  }
+  // Without the series (the wizard's title already names it): «Temporada 2», «S01E03 · Its title». For the batch's
+  // lists and labels; what is read out of context (an aria-label, a skipped item) keeps batchItemTitle.
+  const batchItemLabel = (id: number) => {
+    const row = (batchIsEpisodes ? episodes : seasons).find(x => x.id === id)
+    return row ? tituloEnFicha(row) : `#${id}`
   }
   const {
     batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex, batchEnCurso, batchProgreso, batchViewId, setBatchViewId,
@@ -1459,7 +1465,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     trackersParaSubir, trackersElegidos, elegirTracker, destinos, destinoSubida, reglas, reglasDe,
     descripcion, escribirDescripcion, descripcionPorTracker, descripcionPropia, editarDescripcionDe,
     trailer, editTrailer, trailerInvalid,
-    batchQueue, batchIsEpisodes, batchItemTitle, batchPhase, batchResults,
+    batchQueue, batchIsEpisodes, batchItemTitle, batchItemLabel, batchPhase, batchResults,
     batchViewId, setBatchViewId, batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex, batchEnCurso, batchProgreso,
     batchChecksError, batchAnterior, repetirComprobacionesTanda, uploadAllSeasons, uploadAllEpisodes, nombresTanda,
     // Cerrar

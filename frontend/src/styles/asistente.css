@@ -9,36 +9,162 @@
    `--asist-margen` es el relleno de `.page-container`: el pie lo deshace para ir de lado a lado. */
 .asist-pantalla {
   --asist-margen: 24px;
+  /* The layout's columns follow the room the screen leaves (an open sidebar counts). */
+  container: asist / inline-size;
   /* Se hereda: ningún párrafo del asistente acaba con una palabra sola en su última línea. */
   text-wrap: pretty;
 }
-/* La cabecera es la de la ficha de Biblioteca (DetailHero, `bibdet-barra`, `bibdet-titulo`). Aquí el fondo no recorta
-   lo que lleva dentro (el pie del paso y la lista de la tanda se pegan al borde de la página) y la imagen se queda
-   en lo alto en vez de estirarse con un paso largo. */
-.detail-hero.asist-hero { overflow: visible; padding-bottom: 20px; }
+/* The backdrop is Biblioteca's detail one (DetailHero). Here it doesn't clip its content (the step footer and the batch
+   list stick to the page edge) and the image stays at the top instead of stretching with a long step. */
+.detail-hero.asist-hero { overflow: visible; padding-top: 16px; padding-bottom: 20px; }
 .detail-hero.asist-hero::before,
 .detail-hero.asist-hero::after { bottom: auto; height: min(100%, 620px); border-radius: inherit; }
-/* El póster y los datos técnicos a un lado, como en la ficha; la hoja del asistente ocupa lo que en ella son las
-   tarjetas y la tabla. */
-.asist-ficha { display: flex; gap: 24px; align-items: flex-start; container: asist-ficha / inline-size; }
-.asist-ficha > .asist-hoja { flex: 1; min-width: 0; }
-.asist-lado { flex: 0 0 280px; display: flex; flex-direction: column; gap: 16px; }
-/* El alto del póster llega en línea (DetailPoster): aquí sale de su ancho. */
-.asist-lado .detail-poster.detcard-poster { width: 100%; height: auto !important; aspect-ratio: 2 / 3; }
-.asist-lado .detail-poster.detcard-poster.sin-poster { display: none; }
-.asist-lado .value-chip:not(.linkable) { background: none; border-color: transparent; padding-inline: 0; }
-.asist-lado .detcard-fila { flex-wrap: wrap; row-gap: 4px; }
-.asist-lado .detcard-fila-valor { margin-left: auto; }
-/* La ficha solo acompaña si a la hoja le quedan unos 1000 px (lo que mide el sitio, no la ventana: cuenta el menú
-   abierto): sus rejillas de dos columnas están pensadas para ese ancho. Si no, se quita: se ha venido a subir. */
-@container asist-ficha (max-width: 1299px) {
-  .asist-lado { display: none; }
+
+/* On top, «Cerrar el asistente» where the detail page has «Volver a la biblioteca» (`bibdet-barra`, the same ghost
+   button); below it, the title with a small poster. */
+.bibdet-barra.asist-barra { margin-bottom: 0; }
+.asist-cabecera { display: flex; min-width: 0; }
+.asist-cabecera > .detail-card.detcard-titulo-pagina {
+  flex-wrap: nowrap;
+  gap: 14px;
+  min-width: 0;
+  padding: 8px 20px 8px 8px;
+  font-size: 24px;
 }
+.asist-titulo-texto { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.asist-cabecera .detcard-h1 { min-width: 0; overflow-wrap: break-word; }
+/* The library and request status under the title: only while the rail isn't beside the sheet (see below). */
+.asist-titulo-estado { display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; }
+/* The height comes inline (DetailPoster, 90 px, from the w185 image); the width is 2:3. Without a poster, no gap. */
+.asist-cabecera .detail-poster.detcard-poster { width: 60px; flex-shrink: 0; border-radius: var(--radius-small); }
+.asist-cabecera .detail-poster.detcard-poster.sin-poster { display: none; }
+.asist-cabecera .detcard-poster-vacio { font-size: 26px; }
+
+/* The sheet on the left and the facts rail on the right. Decided by the available width, not the window's (an open
+   sidebar counts): below about 980 px the rail drops after the sheet with its cards in a grid, and on a phone it is
+   folded behind a button. */
+.asist-ficha {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.asist-lado { min-width: 0; }
+.asist-lado-datos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 12px;
+  align-items: start;
+  min-width: 0;
+}
+/* The button that folds the rail: phone only (below). */
+.asist-lado-plegar { display: none; }
+@container asist (min-width: 980px) {
+  /* The rail starts at the very top: the facts sit at the top right, in view without scrolling. The columns are packed
+     from the left edge, where Biblioteca's detail page has it, with nothing between them but the gap: the sheet stops
+     growing at 1230 px and the rail at 360, and on a very wide screen what is left over stays to the right of the rail. */
+  .asist-ficha {
+    grid-template-columns: minmax(0, 1230px) clamp(300px, 26%, 360px);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    justify-content: start;
+    column-gap: 24px;
+  }
+  .asist-barra { grid-column: 1; grid-row: 1; }
+  .asist-cabecera { grid-column: 1; grid-row: 2; }
+  .asist-ficha > .asist-hoja { grid-column: 1; grid-row: 3; }
+  .asist-titulo-estado { display: none; }
+  /* Sticky while a long step scrolls, never a scroll area of its own: when it doesn't fit the window's height
+     (PantallaAsistente measures it and sets `asist-lado-suelto`) it simply scrolls with the page. */
+  .asist-lado {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    position: sticky;
+    top: 0;
+    border-radius: var(--radius-card);
+  }
+  .asist-lado.asist-lado-suelto { position: static; }
+  .asist-lado-datos { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}
+/* On a phone the rail goes after the step, folded behind «Ficha del contenido»: the user came here to upload. */
+@container asist (max-width: 759px) {
+  .asist-lado-plegar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 14px;
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    cursor: pointer;
+  }
+  .asist-lado-plegar:hover { color: var(--text-primary); }
+  .asist-lado-plegar:focus-visible { outline: 2px solid var(--text-accent); outline-offset: 2px; }
+  .asist-lado-plegar[aria-expanded="true"] { margin-bottom: 10px; }
+  .asist-lado-datos.asist-lado-plegado { display: none; }
+}
+/* Tight label/value rows in a description list (<dl>); a thin rule only between the status card's three groups (what
+   it is / its requests / where it is). */
+.asist-lado .value-chip:not(.linkable) { background: none; border-color: transparent; padding-inline: 0; }
+.asist-lado .value-chip { padding-block: 0; font-size: 13px; }
+.asist-lado .detail-card-rows > * + * { margin-top: 0; padding-top: 0; border-top: 0; }
+.asist-lado .detail-card-rows > .bibdet-pet-debajo,
+.asist-lado .detail-card-rows > .detcard-fila:has(.bibdet-ruta) {
+  margin-top: 3px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+.asist-lado .detail-card-rows > .bibdet-pet-debajo { padding-bottom: 2px; }
+.asist-lado .detcard-fila { flex-wrap: wrap; row-gap: 2px; min-height: 24px; padding-block: 0; }
+.asist-lado .detcard-fila-etiqueta { font-size: 12.5px; }
+.asist-lado .detcard-fila-valor { margin-left: auto; font-size: 13px; }
+.asist-lado .detail-card-title.detcard-titulo { font-size: 13px; border-bottom-width: 1px; }
+.asist-lado .bibdet-ruta { font-size: 12px; }
+/* The path on its own full-width line under «Ruta», breaking after a «/» (TarjetaEstado puts the break opportunities)
+   and only inside a name when one doesn't fit at all. */
+.asist-lado .detcard-fila-valor:has(> .bibdet-ruta) { flex: 1 1 100%; margin-left: 0; text-align: left; }
+.asist-lado .bibdet-ruta { overflow-wrap: break-word; }
+.asist-lado .bibdet-ruta-trozo { display: inline-block; max-width: 100%; }
+/* «Peticiones de sus temporadas»: a sub-heading with its rows below, slightly indented. */
+.asist-lado .bibdet-pet-debajo { gap: 2px; }
+.asist-lado .bibdet-pet-debajo > .detcard-fila-etiqueta { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.asist-lado .bibdet-pet-valor { display: flex; flex-direction: column; gap: 2px; padding-left: 10px; }
+.asist-lado .bibdet-pet-lista > li { font-size: 12.5px; }
+.bibdet-pet-mas {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: default;
+}
+.bibdet-pet-mas:focus-visible { outline: 2px solid var(--text-accent); outline-offset: 1px; }
+/* The «?» is 13 px (11 inside its border, where the pseudo-element is laid out): its hit area grows to 24×24 without
+   changing what is seen. */
+.asist-lado .menores-info { position: relative; }
+.asist-lado .menores-info::after { content: ""; position: absolute; inset: -6.5px; }
+/* The IDs as flowing chips instead of one row each; missing ones are left out. */
+.asist-lado-ids .detail-card-rows { flex-direction: row; flex-wrap: wrap; gap: 4px 12px; }
+.asist-lado-ids .detcard-fila { gap: 6px; flex-wrap: nowrap; }
+.asist-lado-ids .detcard-fila-valor { margin-left: 0; }
+.asist-lado-ids .detcard-fila:has(> .detcard-fila-valor > .muted:only-child) { display: none; }
 @media (max-width: 768px) {
   .detail-hero.asist-hero { padding: 12px 12px 12px; }
+  .asist-cabecera > .detail-card.detcard-titulo-pagina { font-size: 19px; padding-right: 14px; }
 }
 /* La hoja: los pasos, el paso y su pie en una sola superficie, como el panel de un modal. */
 .asist-hoja {
+  /* What's inside (Resumen, batches) lays out by the sheet's width, which is no longer the window's. */
+  container: asist-hoja / inline-size;
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
@@ -180,7 +306,6 @@
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 10px;
 }
-.asist-rejilla-alta { max-height: 320px; overflow-y: auto; }
 
 /* Tarjetas con datos */
 .asist-tarjeta { padding: 12px 14px; border-radius: var(--radius-card); }
@@ -421,7 +546,8 @@
   display: flex;
   align-items: center;
 }
-.asist-opcion:disabled { cursor: not-allowed; opacity: 0.45; }
+.asist-opcion:disabled,
+.asist-opcion[aria-disabled="true"] { cursor: not-allowed; opacity: 0.45; }
 .asist-opcion.asist-opcion-elegida {
   background: color-mix(in srgb, var(--color-primary) 18%, transparent);
   border-color: var(--color-primary);
@@ -436,6 +562,92 @@
   white-space: nowrap;
 }
 .asist-casilla { display: flex; align-items: center; gap: 8px; }
+/* Step 0: seasons and episodes as low tiles with their mark on the left; a blocked one carries the warning instead.
+   A season's reason is said once, below (`asist-motivos`); an episode's, in its tooltip. */
+.asist-rejilla-casillas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr));
+  gap: 8px;
+}
+.asist-rejilla-capitulos { grid-template-columns: repeat(auto-fill, minmax(min(112px, 100%), 1fr)); }
+.asist-temporada { min-width: 0; }
+.asist-opcion.asist-opcion-capitulo { flex-direction: row; flex-wrap: wrap; column-gap: 10px; padding: 8px 12px; min-height: 40px; text-align: left; }
+.asist-opcion-capitulo > .asist-aviso-chip { flex-basis: 100%; }
+.asist-opcion.asist-opcion-capitulo:focus-visible { outline: 2px solid var(--text-accent); outline-offset: 2px; }
+.asist-opcion.asist-opcion-capitulo[aria-disabled="true"] { opacity: 1; background: transparent; border-style: dashed; color: var(--text-secondary); }
+.asist-opcion.asist-opcion-temporada {
+  gap: 10px;
+  min-height: 40px;
+  padding: 8px 12px;
+  justify-content: flex-start;
+  text-align: left;
+  font-weight: 600;
+}
+.asist-opcion:not(:disabled, [aria-disabled="true"]):hover { border-color: color-mix(in srgb, var(--text-accent) 45%, var(--border-input)); }
+.asist-opcion.asist-opcion-temporada:focus-visible { outline: 2px solid var(--text-accent); outline-offset: 2px; }
+/* Blocked without the disabled button's opacity: the warning and its tag must stay readable. The name, not bold. */
+.asist-opcion.asist-opcion-temporada[aria-disabled="true"] { opacity: 1; background: transparent; border-style: dashed; color: var(--text-secondary); font-weight: 500; }
+/* The name and, below it, the reason's tag or the size (the resolution only when it differs between seasons). */
+.asist-opcion-texto { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.asist-opcion-datos {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--text-muted);
+}
+.asist-opcion-etiqueta { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); }
+.asist-opcion-medidas { font-variant-numeric: tabular-nums; }
+.asist-opcion-elegida .asist-opcion-datos { color: var(--text-secondary); }
+/* The mark, in the app's checkbox vocabulary (components.css): a bordered well, cyan when ticked. */
+.asist-marca {
+  position: relative;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--text-muted);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--overlay-light) 8%, transparent);
+}
+.asist-opcion:not(:disabled, [aria-disabled="true"]):hover > .asist-marca { border-color: var(--hud-cyan, var(--color-focus)); }
+.asist-opcion-elegida > .asist-marca {
+  background: color-mix(in srgb, var(--hud-cyan, var(--color-focus)) 30%, transparent);
+  border-color: var(--hud-cyan, var(--color-focus));
+}
+.asist-opcion-elegida > .asist-marca::after {
+  content: '';
+  position: absolute;
+  left: 4.5px;
+  top: 1.5px;
+  width: 4px;
+  height: 8px;
+  border: solid var(--text-on-color);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.asist-marca-aviso { flex-shrink: 0; display: inline-flex; width: 16px; justify-content: center; color: var(--color-warning); font-size: 15px; }
+/* One row per reason: warning, the seasons it affects and the reason, in columns aligned across rows. */
+.asist-motivos {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  list-style: none;
+  display: grid;
+  grid-template-columns: 16px fit-content(40%) minmax(0, 1fr);
+  gap: 6px 10px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  border-radius: var(--radius-small);
+  background: color-mix(in srgb, var(--color-warning) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-warning) 22%, transparent);
+}
+.asist-motivo-grupo { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: start; }
+.asist-motivo-grupo > span { display: contents; }
+.asist-motivo-grupo > svg { margin-top: 3px; color: var(--color-warning); }
+.asist-motivo-quienes { font-weight: 600; color: var(--color-warning); }
+.asist-motivo-texto { color: var(--text-secondary); }
 
 /* Paso 2: resultado de las comprobaciones y mensajes */
 .asist-bloqueo { font-size: 12.5px; margin: 4px 0; color: var(--color-error-pale); }
@@ -474,7 +686,23 @@
 }
 
 /* Paso Resumen: dos paneles (lo que se sube, lo que ya hay) que pasan a una columna si no caben. */
-.asist-resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 12px; }
+/* One column: with the rail beside it the sheet can't fit two without squeezing the fields. «En eMuwarez ya hay» goes
+   FIRST, as a strip (title on the left, the conclusion on the right): it is the duplicate check and must be in view
+   without scrolling; «Lo que se sube», with its fields, goes below at full width. */
+.asist-resumen { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
+/* The strip's title goes beside it only from 900 px of sheet: narrower (1440 with the rail beside it), beside it the
+   torrent names wrapped to two lines each; above it, they fit on one. */
+@container asist-hoja (min-width: 900px) {
+  .asist-resumen-yahay > .asist-panel {
+    display: grid;
+    grid-template-columns: 150px minmax(0, 1fr);
+    column-gap: 16px;
+    align-items: baseline;
+  }
+  .asist-resumen-yahay > .asist-panel > * { grid-column: 2; }
+  .asist-resumen-yahay > .asist-panel > .asist-panel-titulo { grid-column: 1; grid-row: 1 / span 4; margin: 0; }
+  .asist-resumen-yahay > .asist-panel > p:first-of-type { margin-top: 0; }
+}
 .asist-resumen-yahay { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .detail-card.asist-panel { padding: 12px 14px; border-radius: var(--radius-card); min-width: 0; }
 .asist-panel-titulo { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--text-secondary); }
@@ -508,7 +736,9 @@
 .asist-lista-espera { color: var(--text-muted); font-family: inherit; }
 /* La lista de una tanda como selector: cada fila es un botón y la elegida lleva el tinte del paso actual. */
 .asist-lista-elegible > li,
-.asist-lista-elegible > li:first-child { padding: 2px 0; }
+.asist-lista-elegible > li:first-child { padding: 2px 0; border-top: 0; }
+/* Each item a faint tile (no dividers, which looked cut in columns): they read as choosable. */
+.asist-lista-elegible .asist-lista-boton:not([aria-current]) { border-color: color-mix(in srgb, var(--border) 65%, transparent); }
 .asist-lista-boton {
   display: block;
   width: 100%;
@@ -534,20 +764,21 @@
 .asist-tanda-lista { position: sticky; top: 0; max-height: calc(var(--vh100) * 0.72); overflow-y: auto; }
 .asist-tanda-aplicar { margin-bottom: 4px; }
 .asist-tanda-lista > .asist-dato-nota { margin-bottom: 10px; }
-/* Resumen de una tanda: la tabla de lo que se sube a un lado, y al otro, siempre a la vista, las comprobaciones de la
-   fila elegida, los datos de la subida y lo que ya hay en el tracker. */
-.asist-resumen-tanda { grid-template-columns: minmax(0, 1fr); align-items: start; }
-.asist-resumen-lado { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-@media (min-width: 1100px) {
-  .asist-resumen-tanda { grid-template-columns: minmax(0, 1.7fr) minmax(340px, 1fr); }
-  /* Se queda a la vista al bajar por la tabla; si no cabe en la ventana (varios trackers), se desplaza ella. */
-  .asist-resumen-lado { position: sticky; top: 0; max-height: calc(var(--vh100) - 150px); overflow-y: auto; }
+/* A batch's Resumen, in the JSX's order (ResumenSubida): what is already there, the checks, the list and the upload's
+   data, stacked. From 900 px of sheet, «ya hay» stays a full-width strip on top and the checks and the list go side by
+   side, the data full width below: row by row, left to right, the same order as the DOM. */
+.asist-resumen.asist-resumen-tanda { grid-template-columns: minmax(0, 1fr); align-items: start; }
+@container asist-hoja (min-width: 900px) {
+  .asist-resumen.asist-resumen-tanda { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .asist-resumen-tanda > .asist-resumen-yahay,
+  .asist-resumen-tanda > .asist-resumen-datos { grid-column: 1 / -1; }
 }
 .asist-tabla-tanda { font-size: 13px; }
 .asist-tabla-tanda .asist-th { position: static; background: none; padding: 6px 8px; font-size: 12px; }
 .asist-th-estado { width: 28px; }
-/* La columna del título ocupa lo justo (la tabla es de ancho fijo): el resto es para el nombre del torrent. */
-.asist-tabla-tanda th:nth-child(2) { width: 180px; }
+/* The title column takes just what it needs (the table has a fixed layout): the rest goes to the torrent name. The title is
+   just «Temporada N» / «S01E02 · its title» (the wizard's title names the series). */
+.asist-tabla-tanda th:nth-child(2) { width: 140px; }
 .asist-fila-tanda { cursor: pointer; }
 .asist-fila-tanda:hover { background: color-mix(in srgb, var(--text-accent) 6%, transparent); }
 .asist-fila-elegida,
@@ -570,6 +801,11 @@
 .asist-datos { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; font-size: 12.5px; }
 .asist-datos dt { color: var(--text-muted); }
 .asist-datos dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+/* On a phone (below 480 px of sheet) the Resumen's label goes above its value: beside it, the value got ~190 px. */
+@container asist-hoja (max-width: 479px) {
+  .asist-resumen .asist-datos { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
+  .asist-resumen .asist-datos dd + dt { margin-top: 8px; }
+}
 /* Paso 1: lo que no se edita, en filas de lectura bajo los campos editables, dos por fila. */
 .asist-derivados {
   grid-template-columns: max-content 1fr max-content 1fr;
@@ -589,10 +825,13 @@
 .asist-descripcion-tracker .asist-descripcion { margin-top: 4px; }
 .asist-nota-catalogo { margin: 10px 0 0; font-size: 11.5px; color: var(--text-muted); }
 
-/* «En eMuwarez ya hay»: la tabla hace scroll dentro del panel si son muchos */
+/* «En eMuwarez ya hay»: la tabla hace scroll dentro del panel si son muchos. Quality and verdict take what their
+   content needs; the torrent name gets the rest. */
 .asist-tabla-caja-yahay { max-height: 280px; }
-.asist-tabla-yahay > thead > tr > th:nth-child(2) { width: 31%; }
-.asist-tabla-yahay > thead > tr > th:nth-child(3) { width: 17%; }
+/* On a phone the name keeps ~12em (a fixed layout would squeeze it to a sliver): the box scrolls sideways instead. */
+.asist-tabla-yahay { min-width: 27em; }
+.asist-tabla-yahay > thead > tr > th:nth-child(2) { width: 9.5em; }
+.asist-tabla-yahay > thead > tr > th:nth-child(3) { width: 5.5em; }
 .asist-celda-yahay { padding: 6px 10px; vertical-align: top; }
 .asist-veredicto { font-weight: 600; color: var(--text-muted); }
 .asist-veredicto-mejor { color: var(--color-available-soft); }
@@ -668,9 +907,16 @@
   .asist-fila-tanda > .asist-celda-estado { grid-row: span 2; }
   .asist-fila-tanda > td:nth-child(3) { padding-top: 0; }
 }
-@media (max-width: 900px) {
-  .asist-tanda { grid-template-columns: 1fr; }
+/* Below 900 px of sheet the batch list goes ABOVE the form (beside it, the selects shrank to 210 px), its items in
+   columns so it stays short. */
+@container asist-hoja (max-width: 899px) {
+  .asist-tanda { grid-template-columns: minmax(0, 1fr); }
   .asist-tanda-lista { position: static; max-height: 260px; }
+  .asist-tanda-lista > .asist-lista-elegible {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
+    gap: 2px 10px;
+  }
 }
 @media (max-width: 640px) {
   .asist-pie-estado { order: -1; flex-basis: 100%; text-align: left; }
@@ -686,8 +932,24 @@
   .asist-pasos { padding: 14px 14px 0; }
   .asist-seccion > .asist-pie { padding: 10px 14px; }
 }
-/* A 390 px los tres pasos no cabían en una línea y «3 · Resumen» caía sola debajo. */
-@media (max-width: 480px) {
-  .asist-pasos ol { gap: 4px; }
-  .asist-paso { padding: 4px 8px; }
+/* A 390 px los tres pasos no cabían en una línea y «3 · Resumen» caía sola debajo: tighter, they fit on one line. In a
+   narrower sheet (320–360 px of window) they wrap rather than push the page sideways (WCAG reflow); each step's name
+   stays whole. */
+@container asist-hoja (max-width: 480px) {
+  .asist-pasos ol { gap: 4px 2px; }
+  .asist-paso { padding: 4px 6px; font-size: 12px; white-space: nowrap; }
+}
+/* The step footer is sticky: whatever gets keyboard focus scrolls to sit above it, never under it (its height plus a
+   margin; on a phone the footer takes two lines). The footer's own controls, always in view, cancel it out: otherwise
+   clicking «Continuar» scrolled the page. */
+.page-container:has(.asist-pantalla) { scroll-padding-bottom: 88px; }
+.asist-pie :is(button, a[href], input, select) { scroll-margin-bottom: -88px; }
+@media (max-width: 640px) {
+  .page-container:has(.asist-pantalla) { scroll-padding-bottom: 132px; }
+  .asist-pie :is(button, a[href], input, select) { scroll-margin-bottom: -132px; }
+}
+/* When narrow, the reason drops under the seasons it affects. */
+@container asist-hoja (max-width: 560px) {
+  .asist-motivos { grid-template-columns: 16px minmax(0, 1fr); row-gap: 2px; }
+  .asist-motivo-texto { grid-column: 2; margin-bottom: 4px; }
 }

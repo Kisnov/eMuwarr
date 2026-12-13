@@ -12,7 +12,7 @@ import type { Asistente } from './useAsistente'
 
 export function PasoSubidaTanda({ a, irA }: { a: Asistente; irA: (arreglo: Arreglo, id?: number) => void }) {
   const {
-    needsSelection, batchQueue, batchIsEpisodes, batchItemTitle, batchPhase, batchResults,
+    needsSelection, batchQueue, batchIsEpisodes, batchItemTitle, batchItemLabel, batchPhase, batchResults,
     batchViewId, batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex,
     batchChecksError, batchAnterior, repetirComprobacionesTanda,
     recalculandoIdioma, setStep, uploadAllEpisodes, uploadAllSeasons, onDone, onNavigate, onClose,
@@ -82,9 +82,13 @@ export function PasoSubidaTanda({ a, irA }: { a: Asistente; irA: (arreglo: Arreg
         return (
           <>
             <ResumenSubida a={a} junto={
-            <section className="detail-card asist-panel" aria-labelledby="asist-comprobaciones-de">
+            <section className="detail-card asist-panel asist-comprobaciones-tanda" aria-labelledby="asist-comprobaciones-de">
               <div className="asist-fila-titulo">
-                <h3 className="asist-panel-titulo" id="asist-comprobaciones-de">{t('Comprobaciones de {title}', { title: batchItemTitle(viewId) })}</h3>
+                {/* With the batch-wide block on top, just «Comprobaciones»: naming one item there claimed the shared
+                    failures for it. The item's own checks carry its name as a sub-label. */}
+                <h3 className="asist-panel-titulo" id="asist-comprobaciones-de">
+                  {verEnv ? t('Comprobaciones') : t('Comprobaciones de {title}', { title: batchItemLabel(viewId) })}
+                </h3>
                 {batchChecksLoading
                   ? <span className="spinner asist-spinner-14" />
                   : (
@@ -103,22 +107,27 @@ export function PasoSubidaTanda({ a, irA }: { a: Asistente; irA: (arreglo: Arreg
                 </div>
               )}
               <ResultadoAnterior anterior={!!previo}>
-                {/* Las del elemento que estés mirando. */}
-                {contentChecks
-                  ? contentChecks.checks.map(filaDe(viewId))
-                  : !verError && !previo && <div className="asist-t12 text-muted">
-                      {comprobandoN}
-                    </div>}
-
-                {/* Y las compartidas, hechas una sola vez para la tanda. */}
+                {/* The shared checks first, run once for the whole batch: a failure there (the output folder, the client)
+                    blocks every item, and at the bottom it was out of view. */}
                 {verEnv && (
                   <>
-                    <div className="asist-etiqueta asist-mt-14 asist-mb-8">
+                    <div className="asist-etiqueta asist-mb-8">
                       {batchIsEpisodes ? t('Comunes a todos los capítulos') : t('Comunes a todas las temporadas')}
                     </div>
                     {verEnv.checks.map(filaDe(null))}
                   </>
                 )}
+
+                {/* Then the checks of the item being viewed. */}
+                {/* Named as soon as the shared block is up, also while its own checks are still coming. */}
+                {verEnv && (
+                  <div className="asist-etiqueta asist-mt-14 asist-mb-8">{batchItemLabel(viewId)}</div>
+                )}
+                {contentChecks
+                  ? contentChecks.checks.map(filaDe(viewId))
+                  : !verError && !previo && <div className="asist-t12 text-muted">
+                      {comprobandoN}
+                    </div>}
               </ResultadoAnterior>
 
               {/* Repite solo lo que falló o no llegó; lo elegido y editado se queda. */}

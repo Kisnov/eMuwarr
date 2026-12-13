@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import type { LibraryItemResponse, InstanceSafeResponse } from '../types/api'
 import { StatusBadge } from './StatusBadge'
 import { CampoPeticion, PeticionesDebajo } from './CampoPeticion'
@@ -12,12 +13,12 @@ import {
   Card, FieldRow, ValueChip, ValueIcon,
   StatusCardIcon, ExternalIdsCardIcon, TypeValueIcon, CalendarValueIcon,
 } from './DetailCard'
-import { TARJETA } from './TarjetaInfoTecnica'
+import { TARJETA, COMPACT_CARD } from './TarjetaInfoTecnica'
 
 // «Estado de la biblioteca» e «Identificadores externos» de un elemento: las mismas tarjetas en su ficha y junto al
 // asistente de subida.
 
-export function TarjetaEstado({ item, instances = [], onOpenRequest, conEmu = false }: {
+export function TarjetaEstado({ item, instances = [], onOpenRequest, conEmu = false, compact }: {
   item: LibraryItemResponse
   /** Para enlazar el origen con su Radarr o Sonarr; sin ellas va sin enlace. */
   instances?: InstanceSafeResponse[]
@@ -25,6 +26,8 @@ export function TarjetaEstado({ item, instances = [], onOpenRequest, conEmu = fa
   onOpenRequest?: (requestId: number) => void
   /** La fila «eMuwarez», que pide la comparación con el catálogo. El asistente ya la enseña en su paso. */
   conEmu?: boolean
+  /** Tighter: the upload wizard's facts rail. */
+  compact?: boolean
 }) {
   const deepLink = buildDeepLink(item, instances)
   // Same restriction the old standalone "Comparación con eMuwarez" section
@@ -33,7 +36,7 @@ export function TarjetaEstado({ item, instances = [], onOpenRequest, conEmu = fa
   const isEmuComparable = item.item_type === 'movie' || item.item_type === 'season' || item.item_type === 'episode'
   const originTip = useTooltip(deepLink ? t('Abrir en {name}', { name: item.instance_name ?? item.instance_type ?? '' }) : null)
   return (
-    <Card title={t('Estado de la biblioteca')} icon={<StatusCardIcon />} {...TARJETA}>
+    <Card title={t('Estado de la biblioteca')} icon={<StatusCardIcon />} {...(compact ? COMPACT_CARD : TARJETA)}>
       <FieldRow label={t('Tipo')}>
         <ValueChip><ValueIcon><TypeValueIcon /></ValueIcon><span className="txt">{formatItemType(item.item_type)}</span></ValueChip>
       </FieldRow>
@@ -53,14 +56,16 @@ export function TarjetaEstado({ item, instances = [], onOpenRequest, conEmu = fa
         <CampoPeticion itemType={item.item_type} requestStatus={item.request_status} peticion={item.peticion}
           onAbrirPeticion={onOpenRequest} />
       </FieldRow>
-      <PeticionesDebajo itemType={item.item_type} debajo={item.peticiones_debajo} onAbrirPeticion={onOpenRequest} />
+      <PeticionesDebajo itemType={item.item_type} debajo={item.peticiones_debajo} onAbrirPeticion={onOpenRequest} max={compact ? 3 : undefined} />
       {conEmu && isEmuComparable && (
         <FieldRow label="eMuwarez">
           <EmuFieldChip itemId={item.id} />
         </FieldRow>
       )}
       <FieldRow label={t('Ruta')}>
-        <span className="bibdet-ruta" translate="no">{item.prepared_path || item.path || '—'}</span>
+        <span className="bibdet-ruta" translate="no">
+          {compact ? breakAfterSlashes(item.prepared_path || item.path || '—') : item.prepared_path || item.path || '—'}
+        </span>
       </FieldRow>
       <FieldRow label={t('Actualizado')}>
         <ValueChip><ValueIcon><CalendarValueIcon /></ValueIcon><span className="txt">{formatDate(item.updated_at)}</span></ValueChip>
@@ -69,10 +74,26 @@ export function TarjetaEstado({ item, instances = [], onOpenRequest, conEmu = fa
   )
 }
 
-export function TarjetaIdentificadores({ item }: { item: LibraryItemResponse }) {
+// The path in pieces that end at a «/» (the rail's narrow column, where each piece is an inline-block): it wraps between
+// folders, not inside a name, unless a name alone is wider than the line.
+function breakAfterSlashes(path: string): React.ReactNode {
+  const parts = path.split('/')
+  return parts.map((part, i) => {
+    const last = i === parts.length - 1
+    if (last && !part) return null
+    return (
+      <Fragment key={i}>
+        <span className="bibdet-ruta-trozo">{last ? part : `${part}/`}</span>
+        {!last && <wbr />}
+      </Fragment>
+    )
+  })
+}
+
+export function TarjetaIdentificadores({ item, compact }: { item: LibraryItemResponse; compact?: boolean }) {
   const isTv = item.item_type !== 'movie'
   return (
-    <Card title={t('Identificadores externos')} icon={<ExternalIdsCardIcon />} {...TARJETA}>
+    <Card title={t('Identificadores externos')} icon={<ExternalIdsCardIcon />} {...(compact ? COMPACT_CARD : TARJETA)}>
       <FieldRow label="TMDb">
         {item.tmdb_id ? <ValueChip linkable={Boolean(idVerifyUrl('tmdb', item.tmdb_id, isTv))}><ExternalIdLink id={item.tmdb_id} href={idVerifyUrl('tmdb', item.tmdb_id, isTv)} label="TMDb" /></ValueChip> : <span className="muted">—</span>}
       </FieldRow>
