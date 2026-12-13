@@ -19,6 +19,7 @@ export function GeometricBackdrop() {
   useEffect(() => {
     const update = () => setHidden(document.hidden)
     document.addEventListener('visibilitychange', update)
+    update() // the tab may have changed between the first render and this listener
     return () => document.removeEventListener('visibilitychange', update)
   }, [])
 

@@ -57,6 +57,12 @@ describe('GeometricBackdrop', () => {
     expect(currentBackdrop()).toBe('off')
   })
 
+  it('picks up a choice another tab saved while nothing was listening', async () => {
+    window.localStorage.setItem('uploadrr.backdrop', 'static')
+    await montar(<GeometricBackdrop />)
+    expect(layer()?.dataset.mode).toBe('static')
+  })
+
   it('pauses while the tab is hidden', async () => {
     await montar(<GeometricBackdrop />)
     expect(layer()?.hasAttribute('data-paused')).toBe(false)

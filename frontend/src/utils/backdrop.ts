@@ -41,6 +41,9 @@ export function currentBackdrop(): Backdrop {
 export function onBackdropChange(listener: (backdrop: Backdrop) => void): () => void {
   if (listeners.size === 0) window.addEventListener('storage', onStorage)
   listeners.add(listener)
+  // A change saved in another tab while nobody was listening (logged out, say) was missed: catch up now.
+  const saved = savedBackdrop()
+  if (saved !== current) set(saved)
   return () => {
     listeners.delete(listener)
     if (listeners.size === 0) window.removeEventListener('storage', onStorage)
