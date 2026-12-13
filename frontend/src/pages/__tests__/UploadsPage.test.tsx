@@ -1036,6 +1036,47 @@ describe('under a state filter, a row that leaves it stays where it is', () => {
     await pulsar(boton('Cancelar la subida'))
     expect(cancelUploadJob).toHaveBeenCalledWith(51)
   })
+
+  it('the cancel dialog follows the live row: a queued upload that starts while it is open says so', async () => {
+    let started = false
+    vi.mocked(getUploads).mockImplementation(async () => [started ? { ...QUEUED, status: 'running' } : QUEUED])
+    await pagina()
+    await pulsar(filaDe('Esperando').querySelector('button[aria-label="Cancelar"]')!)
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Cancelar una subida en cola')
+    started = true
+    await avisar('subida-estado')
+    await esperar(() => document.querySelector('[role="dialog"]')?.textContent?.includes('Cancelar una subida en curso'))
+  })
+
+  it('a row whose re-read fails (not a 404) stays as it was instead of vanishing', async () => {
+    window.history.replaceState(null, '', '/uploads?status=queued')
+    let gone = false
+    vi.mocked(getUploads).mockImplementation(async q =>
+      (q?.status === 'queued' ? (gone ? [OTHER] : [QUEUED, OTHER]) : q?.status ? [] : [QUEUED, OTHER]))
+    vi.mocked(getUploadJob).mockImplementation(async id => {
+      if (id === 51) throw new ApiClientError('Servidor ocupado.', 503, null)
+      return undefined as never
+    })
+    await pagina()
+    gone = true
+    await avisar('subida-estado')
+    await esperar(() => vi.mocked(getUploadJob).mock.calls.some(([id]) => id === 51))
+    await esperar(() => filaDe('Otra'))
+    expect(filaDe('Esperando')).toBeDefined()
+    expect(filaDe('Esperando').querySelector('.badge')?.textContent).toBe('En cola')
+  })
+
+  it('the browser\'s Back to an earlier filter in the list brings that filter back', async () => {
+    window.history.replaceState(null, '', '/uploads?status=queued')
+    vi.mocked(getUploads).mockResolvedValue([QUEUED])
+    await pagina()
+    const chosen = () => document.querySelector('[role="radio"][aria-checked="true"]')?.textContent
+    await esperar(() => chosen() === 'En cola')
+    window.history.replaceState(null, '', '/uploads?status=failed')
+    await act(async () => { window.dispatchEvent(new PopStateEvent('popstate')) })
+    await esperar(() => chosen() === 'Fallido')
+    await esperar(() => ultimaPeticion()?.status === 'failed')
+  })
 })
 
 describe('opening a detail', () => {

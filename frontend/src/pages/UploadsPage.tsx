@@ -730,10 +730,11 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
       const listKey = `${statusFilter}|${baseKey}`
       // Under a state filter the summary («2 subiendo, 3 fallidas») counts every state, so it is read again with each
       // full reload: an upload outside the filter changes it too. Asked first, so the list's own request is the last.
+      // It doesn't hold the list back: it is applied on its own once it answers.
       const basePromise = statusFilter
         ? getUploads({ ...filtros, status: undefined, limit: limite }).catch(() => null)
-        : Promise.resolve(null)
-      const [data, cuantas, resumen, faltan, base] = await Promise.all([
+        : null
+      const [data, cuantas, resumen, faltan] = await Promise.all([
         getUploads({ ...filtros, limit: limite }),
         countUploads(filtros).catch(() => null),
         loteFiltro
@@ -741,7 +742,6 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
           : Promise.resolve(null),
         // Si falla, el aviso se queda como estaba.
         contarSinTrailer().catch(() => null),
-        basePromise,
       ])
       // Same filter as the rows on screen: the ones it no longer returns are asked for one by one (a few at most) and
       // kept with their new state when it no longer matches the filter; one that is gone (deleted), or that still
@@ -761,12 +761,15 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
       if (!statusFilter) {
         setBaseJobs(data)
         baseKeyRef.current = baseKey
-      } else if (base) {
-        setBaseJobs(fundirPorId(base, data))
-        baseKeyRef.current = baseKey
       } else {
-        // What the filtered list says of an upload the summary knows (its new state) reaches the summary too.
+        // What the filtered list says of an upload the summary knows (its new state) reaches the summary at once; the
+        // unfiltered read replaces it when it answers (the list's request went after it, so its rows win).
         setBaseJobs(prev => (prev ? fundirPorId(prev, data) : prev))
+        void basePromise?.then(base => {
+          if (!base || seq !== loadSeqRef.current) return
+          setBaseJobs(fundirPorId(base, data))
+          baseKeyRef.current = baseKey
+        })
       }
       setJobsStatus(statusFilter)
       setTotal(cuantas)
@@ -781,14 +784,16 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
       cargasEnVuelo.current--
       released = true
       if (!opts?.silent) setLoading(false)
+      // A read that failed (not a 404) keeps the row as it was: only a confirmed answer takes it away.
       const fresh = await Promise.all(left.map(j => getUploadJob(j.id!).then(
-        r => r ?? null,
-        e => (e instanceof ApiClientError && e.status === 404 ? null : j),
+        r => (r ? { job: r, unread: false } : null),
+        e => (e instanceof ApiClientError && e.status === 404 ? null : { job: j, unread: true }),
       )))
       if (seq !== loadSeqRef.current) return
       const kept = new Map(fresh
-        .filter((j): j is UploadJob => j != null && j.id != null && !matchesStatus(j.status, statusFilter))
-        .map(j => [j.id!, j]))
+        .filter((f): f is { job: UploadJob; unread: boolean } => f != null && f.job.id != null
+          && (f.unread || !matchesStatus(f.job.status, statusFilter)))
+        .map(f => [f.job.id!, f.job]))
       const leftIds = new Set(left.map(j => j.id!))
       setJobs(prev => prev.filter(j => !leftIds.has(j.id!) || kept.has(j.id!)).map(j => kept.get(j.id!) ?? j))
       setKeptIds(prev => (kept.size || prev.size ? new Set(kept.keys()) : prev))
@@ -952,7 +957,9 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   // así que se avisa antes: lo que pasa de verdad no es obvio desde el botón.
   // A queued or running upload asks first too: under «En cola» the list is a column of Cancelar buttons, and one click
   // shouldn't stop an upload that is halfway through.
-  const [confirmCancel, setConfirmCancel] = useState<UploadJob | null>(null)
+  const [cancelTarget, setConfirmCancel] = useState<UploadJob | null>(null)
+  // The dialog follows the live row: a queued upload that starts while it is open says what cancelling does now.
+  const confirmCancel = cancelTarget ? (jobs.find(j => j.id === cancelTarget.id) ?? cancelTarget) : null
   const handleCancel = async (jobId: number) => {
     const job = jobs.find(j => j.id === jobId) ?? (selectedJob?.id === jobId ? selectedJob : undefined)
     if (job && CONFIRM_CANCEL_STATUSES.has(job.status)) { setConfirmCancel(job); return }
@@ -1104,6 +1111,17 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
     announcedKey.current = filterKey
     setAnnouncement(subidasVisibles === 0 ? t('Sin resultados') : contarSubidas(subidasVisibles))
   }, [cargado, jobsStatus, statusFilter, filterKey, subidasVisibles])
+
+  // Back/Forward to the list with filters in its URL: they come back (leaving the section had cleared them).
+  useEffect(() => {
+    const onPop = () => {
+      if (!esDeLaSeccion(window.location.pathname, 'uploads') || getDetailIdFromPath('uploads') != null) return
+      setStatusFilter(filterFromUrl(URL_STATUS, STATUS_OPTIONS))
+      setTypeFilter(filterFromUrl(URL_TYPE, TYPE_OPTIONS))
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
 
   // The state and type filters in the URL, replaced (no history entry per click). Only while the list is the page.
   useEffect(() => {
