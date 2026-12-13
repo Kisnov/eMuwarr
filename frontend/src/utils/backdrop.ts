@@ -71,6 +71,11 @@ function preference<T extends string>(key: string, values: readonly T[], fallbac
       if (current === null) current = saved()
       return current
     },
+    /** The latest choice, read from storage (another tab's included), unless this tab's own could not be saved. */
+    latest(): T {
+      if (unsaved && current !== null) return current
+      return readSaved() ?? current ?? fallback
+    },
     /** Calls back whenever the choice changes, here or in another tab of this browser. Returns how to stop. */
     onChange(listener: (value: T) => void): () => void {
       if (listeners.size === 0) window.addEventListener('storage', onStorage)
@@ -122,7 +127,7 @@ export function saveBackdrop(value: unknown): Backdrop {
 }
 
 /** The motion to restore when a scene is chosen again after «Liso». */
-export const lastMotion = (): Exclude<Backdrop, 'off'> => motion.saved()
+export const lastMotion = (): Exclude<Backdrop, 'off'> => motion.latest()
 
 export const normalizeScene = scene.normalize
 export const currentScene = () => scene.current()

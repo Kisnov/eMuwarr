@@ -48,6 +48,17 @@ describe('lastMotion', () => {
     expect(lastMotion()).toBe('animated')
     expect(window.localStorage.getItem('uploadrr.backdrop-motion')).toBe('animated')
   })
+
+  it('keeps this session\'s motion when storage refuses to save it', () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full') })
+    try {
+      saveBackdrop('static')
+      saveBackdrop('off')
+      expect(lastMotion()).toBe('static')
+    } finally {
+      setItem.mockRestore()
+    }
+  })
 })
 
 describe('scenes', () => {
