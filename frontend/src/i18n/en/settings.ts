@@ -232,4 +232,10 @@ export const settings: Record<string, string> = {
   'La etiqueta que lleva en qBittorrent lo que subes.': 'The label what you upload gets in qBittorrent.',
   'El del WebUI; vacío si no pide iniciar sesión.': 'The WebUI\'s; empty if it does not ask you to sign in.',
   'Se aplica al momento.': 'Applies at once.',
+  'Fondo': 'Background',
+  'Formas geométricas detrás del contenido.': 'Geometric shapes behind the content.',
+  'Llena el espacio vacío alrededor del contenido con un dibujo suave de formas geométricas en el color del tema. Animado, las formas se mueven y giran despacio; se detiene mientras la pestaña está oculta y se queda quieto si el sistema pide reducir el movimiento. Quieto deja el mismo dibujo sin movimiento, y Liso vuelve al fondo plano. En Alto contraste no se dibuja. Se guarda solo en este navegador, como el tema.': 'Fills the empty space around the content with a soft pattern of geometric shapes in the theme\'s colour. Animated, the shapes drift and turn slowly; it stops while the tab is hidden and stays still if the system asks to reduce motion. Still keeps the same picture without movement, and Plain goes back to the flat background. It is not drawn in High contrast. It is saved only in this browser, like the theme.',
+  'Animado (por defecto)': 'Animated (default)',
+  'Quieto': 'Still',
+  'Liso': 'Plain',
 }
