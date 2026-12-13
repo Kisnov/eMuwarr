@@ -116,6 +116,8 @@ export const onBackdropChange = mode.onChange
 // The last motion chosen (animated or still), kept apart so «Liso» and back to a scene restores it.
 const MOTIONS = ['animated', 'static'] as const
 const motion = preference<Exclude<Backdrop, 'off'>>('uploadrr.backdrop-motion', MOTIONS, DEFAULT_BACKDROP)
+// Nothing renders it, so listen here: a newer choice from another tab then wins over one this tab could not save.
+if (typeof window !== 'undefined') motion.onChange(() => {})
 
 /** Applies the mode and remembers it in this browser; a motion is also kept as the one to come back to. */
 export function saveBackdrop(value: unknown): Backdrop {

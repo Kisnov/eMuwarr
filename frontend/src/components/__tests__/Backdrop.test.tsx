@@ -59,6 +59,18 @@ describe('lastMotion', () => {
       setItem.mockRestore()
     }
   })
+
+  it('lets another tab\'s later motion win over one this tab could not save', () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full') })
+    try {
+      saveBackdrop('static')
+    } finally {
+      setItem.mockRestore()
+    }
+    window.localStorage.setItem('uploadrr.backdrop-motion', 'animated')
+    window.dispatchEvent(new StorageEvent('storage', { key: 'uploadrr.backdrop-motion', newValue: 'animated' }))
+    expect(lastMotion()).toBe('animated')
+  })
 })
 
 describe('scenes', () => {
