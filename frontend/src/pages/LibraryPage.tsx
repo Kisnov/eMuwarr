@@ -811,7 +811,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
           <span className="bib-cab-linea">{filtro('tipo')}</span>
         </div>
       </th>
-      <th className="bib-col-doble" aria-label={t('Calidad')} aria-sort={sizeSortInQuality}>
+      <th className="bib-col-doble bib-col-calidad" aria-label={t('Calidad')} aria-sort={sizeSortInQuality}>
         <div className="bib-cab-doble">
           <span className="bib-cab-linea">{filtro('resolucion')}{filtro('source')}</span>
           <span className="bib-cab-linea">

@@ -740,6 +740,28 @@
 @container bib-lista (min-width: 1400px) {
   .data-table th.bib-col-titulo { width: 560px; }
 }
+/* Wider still (a 2460 px monitor): Calidad's two lines stand side by side, so Grupo and Proveedor read as a column of
+   their own with one line of labels over them, instead of a second line squeezed under Resolución and Source while
+   the table has room to spare. Same cell and filters, laid out across: the virtual list's row height doesn't change. */
+@container bib-lista (min-width: 1600px) {
+  .bib-bloque-lista .data-table.bib-tabla { --bib-calidad-w: 190px; }
+  /* Each column a share of the room, so it spreads between them instead of piling up after Proveedor. */
+  .bib-bloque-lista .data-table.bib-tabla th.bib-col-titulo { width: 26%; }
+  .bib-bloque-lista .data-table.bib-tabla th.bib-col-calidad { width: 26%; }
+  .bib-bloque-lista .data-table.bib-tabla thead th:nth-child(3) { width: 16%; }
+  .bib-bloque-lista .data-table.bib-tabla thead th:nth-child(4) { width: 18%; }
+  .bib-bloque-lista .data-table.bib-tabla th.bib-col-calidad .bib-cab-doble { flex-direction: row; align-items: center; }
+  .bib-bloque-lista .data-table.bib-tabla th.bib-col-calidad .bib-cab-linea:first-child { width: var(--bib-calidad-w); }
+  .bib-bloque-lista .data-table.bib-tabla th.bib-col-calidad .bib-cab-linea + .bib-cab-linea { font-weight: inherit; }
+  .bib-bloque-lista td.bib-celda-calidad > :is(.bib-l1, .bib-l2) { display: inline-flex; vertical-align: top; }
+  .bib-bloque-lista td.bib-celda-calidad > .bib-l1 { width: calc(var(--bib-calidad-w) - 6px); }
+  .bib-bloque-lista td.bib-celda-calidad > .bib-l2 {
+    height: 20px;
+    margin-top: 0;
+    font-size: 13px;
+    line-height: 20px;
+  }
+}
 /* A narrower list: tighter cells and a narrower title column; the thumbnail stays (it is the fastest way to tell
    rows apart). */
 @container bib-lista (max-width: 1080px) {
