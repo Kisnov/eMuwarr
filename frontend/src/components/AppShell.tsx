@@ -28,7 +28,7 @@ const TOUR_SEEN_KEY = 'emuwarez_uploadrr_tour_seen'
 import { DashboardPage } from '../pages/DashboardPage'
 import { LimiteDeErrores } from './LimiteDeErrores'
 import { LoadingState } from './LoadingState'
-import { GeometricBackdrop } from './GeometricBackdrop'
+import { Backdrop } from './Backdrop'
 
 // El Panel va en el chunk principal (es donde se entra); las demás secciones, cada una en el suyo. Con todas juntas
 // eran 613 kB de JS que parsear antes de pintar nada, y de ellos la primera pantalla usa un tercio. No se nota al
@@ -328,7 +328,7 @@ export function AppShell({ user, onLogout }: AppShellProps) {
 
   return (
     <div className="app-shell hud-app">
-      <GeometricBackdrop />
+      <Backdrop />
       {/* Primer tabulador de la página: salta la barra lateral y la cabecera. Es un botón, no un enlace: no navega a ningún sitio. */}
       <button type="button" className="saltar-contenido" onClick={() => contenedor.current?.focus()}>
         {t('Saltar al contenido')}

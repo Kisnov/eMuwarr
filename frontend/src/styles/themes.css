@@ -360,6 +360,45 @@
   --hud-table-solid: #090d1e;
 }
 
+/* ---- Espacio: deep night sky, starlight blue with a nebula violet; its own background is the constellations ---- */
+[data-theme-preview="space"],
+:root[data-theme="space"] {
+  color-scheme: dark;
+
+  --bg-base:         #05060f;
+  --bg-surface:      #0a0c1a;
+  --bg-card:         rgba(255, 255, 255, 0.04);
+  --bg-card-hover:   rgba(255, 255, 255, 0.07);
+  --bg-input:        rgba(255, 255, 255, 0.05);
+  --bg-sidebar:      #04050c;
+  --bg-topbar:       rgba(5, 6, 15, 0.92);
+  --border:          rgba(99, 102, 160, 0.38);
+  --border-input:    rgba(255, 255, 255, 0.13);
+  --border-hover:    rgba(138, 180, 255, 0.5);
+  --text-primary:    #eef1ff;
+  --text-secondary:  #c3c8e6;
+  --text-muted:      #9ba1c4;
+  --text-accent:     #9cc0ff;
+  --color-focus:     #9cc0ff;
+  --scrim:           #03040a;
+  --bg-raised:       #1b1e36;
+  --hud-fill:        rgba(12, 14, 32, .8);
+  --hud-fill-2:      rgba(8, 9, 24, .9);
+  --hud-line:        rgba(99, 102, 160, .45);
+  --hud-line-inner:  rgba(156, 192, 255, .07);
+  --hud-cyan:        #8ab4ff;
+  --hud-ice:         #e4ebff;
+  --hud-blue:        #3b3f78;
+  --hud-glint:       #c9d8ff;
+  --hud-sky:         #9cc0ff;
+  --hud-azure:       #b48cff;
+  --hud-deep:        #0b0d20;
+  --hud-well:        #04050c;
+  --hud-bar:         #05060f;
+  --hud-panel-solid: #0b0d1f;
+  --hud-table-solid: #0a0c1d;
+}
+
 
 /* A thicker focus ring, set off from the control, so the keyboard position is never in doubt. The whole outline is
    set, with !important, because some components restyle their own focus (a cyan or 1 px ring): in this theme the
