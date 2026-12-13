@@ -1,0 +1,62 @@
+/* Segmented control: one outline around a few options, the chosen one lit in the accent. Shared by Biblioteca's view
+   switch (SelectorDeVista, icon options) and Estadísticas' tracker and range pickers (text options); each screen only
+   sets its options' size. The chosen option carries aria-pressed="true".
+
+   No overflow: hidden on the outline: the high-contrast theme draws every focus ring 2 px outside the control
+   (themes.css), and a clipped ring hides which option has focus. The end options round their own corners instead. */
+.segmented {
+  display: inline-flex;
+  max-width: 100%;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-small);
+}
+.segmented-option {
+  touch-action: manipulation;
+  position: relative;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color .12s, color .12s;
+}
+/* A hairline between neighbouring options. An option may sit inside a wrapper (a Tooltip's span): the end ones still
+   round their corners, so the lit tint never pokes past the outline. */
+:is(.segmented > .segmented-option + .segmented-option, .segmented > * + * > .segmented-option) {
+  border-left: 1px solid var(--border-input);
+}
+:is(.segmented > .segmented-option:first-child, .segmented > :first-child > .segmented-option) {
+  border-top-left-radius: calc(var(--radius-small) - 1px);
+  border-bottom-left-radius: calc(var(--radius-small) - 1px);
+}
+:is(.segmented > .segmented-option:last-child, .segmented > :last-child > .segmented-option) {
+  border-top-right-radius: calc(var(--radius-small) - 1px);
+  border-bottom-right-radius: calc(var(--radius-small) - 1px);
+}
+.segmented-option:hover { color: var(--text-primary); background: color-mix(in srgb, var(--overlay-light) 6%, transparent); }
+.segmented-option[aria-pressed="true"] {
+  color: var(--text-accent);
+  background: color-mix(in srgb, var(--text-accent) 14%, transparent);
+}
+/* The focused option is drawn over its neighbours, so no part of its ring is painted over. */
+.segmented-option:focus-visible { z-index: 1; outline: 2px solid var(--color-focus); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) { .segmented-option { transition: none; } }
+
+/* Text options: a second cue besides the colour (a heavier weight and an accent rule along the bottom), which also
+   holds in the high-contrast and graphite themes, where the tint is faint. */
+.segmented-text .segmented-option {
+  min-height: 32px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.segmented-text .segmented-option[aria-pressed="true"] {
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--text-accent);
+}
+@media (pointer: coarse) { .segmented-text .segmented-option { min-height: var(--tap-min); } }
+
+/* High contrast: icon options get the same bottom rule (the text ones have it in every theme). */
+:root[data-theme="high-contrast"] .segmented-option[aria-pressed="true"] { box-shadow: inset 0 -2px 0 var(--text-accent); }

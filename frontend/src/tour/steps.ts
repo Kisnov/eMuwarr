@@ -70,7 +70,7 @@ export const TOUR_STEPS: TourStep[] = [
     selector: '[data-tour="stats-content"]',
     title: t('Estadísticas'),
     placement: 'top-center',
-    description: t('Cómo evoluciona tu cuenta de eMuwarez (ratio, subido, bajado y bonus, una instantánea al día) y las cifras de tu biblioteca y tus peticiones.'),
+    description: t('Cómo evoluciona tu cuenta en cada tracker (ritmo y gráficos de ratio, subido, bajado y bonus, con una instantánea al día; en eMuwarez, también tus objetivos) y, debajo, las cifras de tu biblioteca y tus peticiones.'),
   },
   {
     id: 'guide',

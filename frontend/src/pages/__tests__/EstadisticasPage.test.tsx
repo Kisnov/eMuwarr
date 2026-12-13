@@ -22,7 +22,7 @@ vi.mock('../../api/dashboard', () => ({ getDashboardSummary: vi.fn() }))
 vi.mock('../../api/uploads', () => ({ fetchTrackersParaSubir: vi.fn() }))
 
 import { getDashboardSummary } from '../../api/dashboard'
-import { getEstadisticasCuenta, getMisSubidas } from '../../api/estadisticas'
+import { getEstadisticasCuenta, getMisSubidas, getObjetivos } from '../../api/estadisticas'
 import { fetchTrackersParaSubir } from '../../api/uploads'
 import { SeccionVisible } from '../../context/SeccionVisible'
 import { SyncContext } from '../../context/SyncContext'
@@ -201,7 +201,8 @@ describe('EstadisticasPage', () => {
     pedirResumen.mockResolvedValue(resumen())
     await pulsar(boton('Reintentar'))
     await esperar(() => document.querySelector('.est-aviso') === null)
-    expect(document.querySelector('.stat-card-value')!.textContent).toBe('51.372')
+    // The account's strip now comes first: the library's first figure is looked up in its own group.
+    expect(document.querySelector(DEL_PANEL)!.querySelector('.stat-card-value')!.textContent).toBe('51.372')
   })
 
   it('sin fallo en las cifras no sale ninguna nota', async () => {
@@ -375,6 +376,73 @@ describe('EstadisticasPage', () => {
       .toEqual(['142 temporadas,', '900 capítulos'])
   })
 
+  it('the account comes in one order: its heading, its pace, the goals, then its history; the library figures after it', async () => {
+    pedir.mockResolvedValue({ dias: 90, ritmos: SIN_RITMOS, puntos: [punto('2026-10-01'), punto('2026-10-02')] })
+    await montar(<EstadisticasPage />)
+    await esperar(() => document.querySelector('svg[role="img"]') && document.querySelector('#est-grupo-objetivos'))
+    const evolucion = [...document.querySelectorAll('h3')].find(h => h.textContent === 'Evolución')!
+    const orden = [
+      document.querySelector('#est-account-heading')!,
+      document.querySelector('[aria-labelledby="est-grupo-ritmo"]')!,
+      document.querySelector('#est-grupo-objetivos')!,
+      evolucion,
+      document.querySelector('svg[role="img"]')!,
+      document.querySelector('details.est-tabla')!,
+      document.querySelector('#est-figures-group')!,
+    ]
+    for (let i = 1; i < orden.length; i++) {
+      expect(orden[i - 1].compareDocumentPosition(orden[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
+    expect(document.querySelector('#est-account-heading')!.textContent).toBe('Tu cuenta en eMuwarez')
+    // The snapshot note shares the history's heading line.
+    expect(evolucion.parentElement!.textContent).toContain('de los últimos 90 días tienen instantánea')
+    // The account is a named section: its heading is h2, the pace, goals and history under it are h3.
+    expect(document.querySelector('#est-account-heading')!.tagName).toBe('H2')
+    expect(['#est-grupo-ritmo', '#est-grupo-objetivos'].map(id => document.querySelector(id)!.tagName)).toEqual(['H3', 'H3'])
+  })
+
+  it('the heading names the tracker and the toolbar stays while loading, with no snapshots and after an error', async () => {
+    pedirTrackers.mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+    const cabecera = () => document.querySelector('#est-account-heading')?.textContent
+    const barra = () => document.querySelector('[aria-label="Tracker de la evolución"]') && document.querySelector('[aria-label="Rango de días"]')
+
+    pedir.mockReturnValue(new Promise(() => {}))
+    await montar(<EstadisticasPage />)
+    await esperar(barra)
+    expect(texto()).toContain('Cargando estadísticas')
+    expect(cabecera()).toBe('Tu cuenta en eMuwarez')
+    await desmontar()
+
+    pedir.mockResolvedValue({ dias: 90, ritmos: SIN_RITMOS, puntos: [] })
+    await montar(<EstadisticasPage />)
+    await esperar(() => texto().includes('Todavía no hay datos'))
+    await esperar(barra)
+    await pulsar(boton('N.O.B.S'))
+    await esperar(() => texto().includes('tu perfil de N.O.B.S'))
+    expect(cabecera()).toBe('Tu cuenta en N.O.B.S')
+    await desmontar()
+
+    pedir.mockRejectedValue(new Error('503'))
+    await montar(<EstadisticasPage />)
+    await esperar(() => texto().includes('No se pudo cargar la evolución'))
+    await esperar(barra)
+    expect(cabecera()).toBe('Tu cuenta en eMuwarez')
+  })
+
+  it('the tracker and the range are the shared segmented control, one option pressed in each', async () => {
+    pedirTrackers.mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+    pedir.mockResolvedValue({ dias: 90, ritmos: SIN_RITMOS, puntos: [punto('2026-10-01')] })
+    await montar(<EstadisticasPage />)
+    await esperar(() => document.querySelector('[aria-label="Tracker de la evolución"]'))
+    for (const grupo of ['Tracker de la evolución', 'Rango de días']) {
+      const el = document.querySelector(`[aria-label="${grupo}"]`)!
+      expect(el.classList.contains('segmented')).toBe(true)
+      const opciones = [...el.querySelectorAll('button')]
+      expect(opciones.every(b => b.classList.contains('segmented-option'))).toBe(true)
+      expect(opciones.filter(b => b.getAttribute('aria-pressed') === 'true')).toHaveLength(1)
+    }
+  })
+
   it('en una pantalla táctil la nota dice que se toca el gráfico, no que se pasa el ratón', async () => {
     const antes = window.matchMedia
     window.matchMedia = vi.fn((q: string) => ({
@@ -388,6 +456,44 @@ describe('EstadisticasPage', () => {
       expect(texto()).not.toContain('Pasa el ratón')
     } finally {
       window.matchMedia = antes
+    }
+  })
+  it('switching tracker keeps the goals\' slot (a note as tall as the goals on another tracker), and the goals come back with eMuwarez\'s figures', async () => {
+    pedirTrackers.mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+    const datos = { dias: 90, ritmos: SIN_RITMOS, puntos: [punto('2026-10-01'), punto('2026-10-02')] }
+    pedir.mockResolvedValue(datos)
+    // jsdom lays nothing out: the goals' slot measures 125 px here.
+    const antes = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')!
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true, get(this: HTMLElement) { return this.classList.contains('est-goals-slot') ? 125 : 0 },
+    })
+    try {
+      await montar(<EstadisticasPage />)
+      await esperar(() => boton('Añadir objetivos') && boton('N.O.B.S'))
+      const reads = vi.mocked(getObjetivos).mock.calls.length
+
+      await pulsar(boton('N.O.B.S'))
+      await esperar(() => texto().includes('Los objetivos son de tu cuenta de eMuwarez.'))
+      const slot = document.querySelector<HTMLElement>('.est-goals-slot')!
+      expect(slot.style.minHeight).toBe('125px')
+      // Still where the goals were: between the pace and «Evolución».
+      const evolucion = [...document.querySelectorAll('h3')].find(h => h.textContent === 'Evolución')!
+      expect(document.querySelector('[aria-labelledby="est-grupo-ritmo"]')!.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(slot.compareDocumentPosition(evolucion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+      // Back to eMuwarez: its figures arrive with the goals already in place, without asking for them again.
+      let entregar: (r: EstadisticasCuenta) => void = () => {}
+      pedir.mockReturnValueOnce(new Promise(r => { entregar = r }))
+      await pulsar(boton('eMuwarez'))
+      expect(texto()).toContain('Los objetivos son de tu cuenta de eMuwarez.')   // N.O.B.S's, dimmed, until then
+      await act(async () => { entregar(datos) })
+      expect(document.querySelector('#est-account-heading')!.textContent).toBe('Tu cuenta en eMuwarez')
+      expect(boton('Añadir objetivos')).toBeTruthy()
+      expect(document.querySelector<HTMLElement>('.est-goals-slot')!.dataset.goals).toBe('emu')
+      expect(texto()).not.toContain('Los objetivos son de tu cuenta de eMuwarez.')
+      expect(vi.mocked(getObjetivos).mock.calls.length).toBe(reads)
+    } finally {
+      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', antes)
     }
   })
 })

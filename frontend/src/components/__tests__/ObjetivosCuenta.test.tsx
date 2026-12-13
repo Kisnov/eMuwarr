@@ -75,6 +75,32 @@ describe('ObjetivosCuenta', () => {
     expect(texto()).toContain('Ratio')
   })
 
+  it('«Editar» moves focus to the first field, and «Cancelar» or «Guardar» brings it back to «Editar»', async () => {
+    leer.mockResolvedValue({ fecha_alta: '2026-02-20', objetivos: [{ tipo: 'ratio', valor: 25 }] })
+    guardar.mockImplementation(async d => d)
+    await montar(<ObjetivosCuenta visible ultimo={ultimo} ritmos={ritmos} />)
+    await pulsar(await esperar(() => boton('Editar')))
+    expect(document.activeElement).toBe(document.querySelector('input[type="date"]'))
+    await pulsar(boton('Cancelar')!)
+    expect(document.activeElement).toBe(boton('Editar'))
+
+    await pulsar(boton('Editar')!)
+    expect(document.activeElement).toBe(document.querySelector('input[type="date"]'))
+    await pulsar(boton('Guardar')!)
+    await esperar(() => boton('Editar'))
+    expect(guardar).toHaveBeenCalled()
+    expect(document.activeElement).toBe(boton('Editar'))
+  })
+
+  it('the account age sits on the heading line, beside «Editar»', async () => {
+    leer.mockResolvedValue({ fecha_alta: '2026-02-20', objetivos: [{ tipo: 'ratio', valor: 25 }] })
+    await montar(<ObjetivosCuenta visible ultimo={ultimo} ritmos={ritmos} />)
+    await esperar(() => boton('Editar'))
+    const cab = document.querySelector('.est-objetivos-cab')!
+    expect(cab.querySelector('h3')!.textContent).toBe('Objetivos')
+    expect(cab.textContent).toContain('Antigüedad:')
+  })
+
   it('si el servidor lo rechaza, lo dice y sigue en el editor', async () => {
     leer.mockResolvedValue({ fecha_alta: null, objetivos: [{ tipo: 'bonus', valor: 5000 }] })
     guardar.mockRejectedValueOnce(new Error('422'))
@@ -176,5 +202,79 @@ describe('ObjetivosCuenta', () => {
     await act(async () => { entregar({ fecha_alta: null, objetivos: [{ tipo: 'bonus', valor: 5000 }] }) })
     expect(texto()).toContain('Ratio')
     expect(texto()).not.toContain('Bonus')
+  })
+  it('with no figure or no pace yet there is no «Sin fecha a este ritmo»: no date at all, only the figures', async () => {
+    const metas = { fecha_alta: '2026-02-20', objetivos: [{ tipo: 'subido' as const, valor: 150 }, { tipo: 'antiguedad' as const, valor: 12 }] }
+    // No snapshots (or a failed history): no last reading, no pace.
+    leer.mockResolvedValue(metas)
+    await montar(<ObjetivosCuenta visible ultimo={undefined} ritmos={null} />)
+    await esperar(() => document.querySelector('.est-objetivos-lista li'))
+    let filas = [...document.querySelectorAll('.est-objetivos-lista li')].map(li => li.textContent)
+    // The figures, and nothing after them (no « · » date).
+    expect(filas[0]).toMatch(/^Subido— \/ 150,00\sTB$/)
+    // The account's age needs no pace: its date stays.
+    expect(filas[1]).toMatch(/≈/)
+    await desmontar()
+
+    // One snapshot: a reading, but every pace still null.
+    await montar(<ObjetivosCuenta visible ultimo={ultimo} ritmos={{ dias: 7, subido_dia: null, bajado_dia: null, bonus_hora: null }} />)
+    await esperar(() => document.querySelector('.est-objetivos-lista li'))
+    filas = [...document.querySelectorAll('.est-objetivos-lista li')].map(li => li.textContent)
+    expect(filas[0]).toMatch(/^Subido100,00\sTB \/ 150,00\sTB$/)
+    expect(texto()).not.toContain('Sin fecha a este ritmo')
+    await desmontar()
+
+    // With a pace that never gets there, it still says so.
+    leer.mockResolvedValue({ fecha_alta: null, objetivos: [{ tipo: 'subido', valor: 150 }] })
+    await montar(<ObjetivosCuenta visible ultimo={ultimo} ritmos={{ ...ritmos, subido_dia: 0 }} />)
+    await esperar(() => document.querySelector('.est-objetivos-lista li'))
+    expect(texto()).toContain('Sin fecha a este ritmo')
+  })
+
+  it('each goal is judged by its own pace: an upload pace says nothing about the bonus or the ratio, and seeding has none', async () => {
+    leer.mockResolvedValue({ fecha_alta: null, objetivos: [{ tipo: 'bonus', valor: 5000 }, { tipo: 'ratio', valor: 25 }, { tipo: 'seeding', valor: 900 }] })
+    await montar(<ObjetivosCuenta visible ultimo={ultimo} ritmos={{ dias: 7, subido_dia: 0.5 * TB, bajado_dia: null, bonus_hora: null }} />)
+    await esperar(() => document.querySelector('.est-objetivos-lista li'))
+    expect(texto()).not.toContain('Sin fecha a este ritmo')
+  })
+
+  it('while the first read is out the panel says it is loading, not an empty box', async () => {
+    let deliver: (d: Awaited<ReturnType<typeof getObjetivos>>) => void = () => {}
+    leer.mockReturnValueOnce(new Promise(r => { deliver = r }))
+    await montar(<ObjetivosCuenta visible ultimo={ultimo} ritmos={ritmos} />)
+    expect(document.querySelector('.est-objetivos [role="status"]')?.textContent).toBe('Cargando…')
+    await act(async () => { deliver({ fecha_alta: null, objetivos: [{ tipo: 'subido', valor: 150 }] }) })
+    expect(texto()).not.toContain('Cargando…')
+    expect(texto()).toContain('Subido')
+  })
+
+  it('after «Quitar», focus goes to the next goal\'s type, else the previous one\'s, else «Añadir objetivo»', async () => {
+    leer.mockResolvedValue({ fecha_alta: null, objetivos: [{ tipo: 'subido', valor: 150 }, { tipo: 'ratio', valor: 25 }, { tipo: 'seeding', valor: 900 }] })
+    await montar(<ObjetivosCuenta visible ultimo={ultimo} ritmos={ritmos} />)
+    await pulsar(await esperar(() => boton('Editar')))
+    const quitar = (nombre: string) => document.querySelector(`button[aria-label="Quitar el objetivo de ${nombre}"]`)!
+    const focused = () => (document.activeElement as HTMLSelectElement | null)?.value
+
+    await pulsar(quitar('Ratio'))   // the middle one: the next takes focus
+    expect(document.activeElement!.tagName).toBe('SELECT')
+    expect(focused()).toBe('seeding')
+    await pulsar(quitar('Seeding'))   // the last one: the previous takes it
+    expect(document.activeElement!.tagName).toBe('SELECT')
+    expect(focused()).toBe('subido')
+    await pulsar(quitar('Subido'))   // none left
+    expect(document.activeElement).toBe(boton('Añadir objetivo'))
+  })
+
+  it('Escape inside the editor is «Cancelar»: it closes, keeps what was saved and gives focus back to «Editar»', async () => {
+    leer.mockResolvedValue({ fecha_alta: null, objetivos: [{ tipo: 'ratio', valor: 25 }] })
+    await montar(<ObjetivosCuenta visible ultimo={ultimo} ritmos={ritmos} />)
+    await pulsar(await esperar(() => boton('Editar')))
+    const cifra = document.querySelector<HTMLInputElement>('input[type="number"]')!
+    await act(async () => { escribir(cifra, '30') })
+    await act(async () => { cifra.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+    expect(document.querySelector('form')).toBeNull()
+    expect(document.activeElement).toBe(boton('Editar'))
+    expect(texto()).toContain('/ 25,00')
+    expect(guardar).not.toHaveBeenCalled()
   })
 })
