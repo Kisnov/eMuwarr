@@ -4,6 +4,7 @@ import { InfoIcon } from '../../../components/InfoIcon'
 import { Modal } from '../../../components/Modal'
 import { TAMANOS, TAMANO_POR_DEFECTO, tamanoUi, guardarTamano } from '../../../utils/uiScale'
 import { currentTheme, onThemeChange, saveTheme, type Theme } from '../../../utils/theme'
+import { BACKDROPS, currentBackdrop, onBackdropChange, saveBackdrop, type Backdrop } from '../../../utils/backdrop'
 import { IconoLibros, IconoSubida } from '../../../components/Iconos'
 import { ThemePicker } from './ThemePicker'
 import { MODOS_PISTAS, normalizarModo } from '../../../utils/modoPistas'
@@ -195,6 +196,8 @@ export function InterfaceCard({ form }: { form: ConfigForm }) {
   const [theme, setTheme] = useState<Theme>(currentTheme)
   // Another tab can change it while this one is open (see utils/theme.ts).
   useEffect(() => onThemeChange(setTheme), [])
+  const [backdrop, setBackdrop] = useState<Backdrop>(currentBackdrop)
+  useEffect(() => onBackdropChange(setBackdrop), [])
   return (
     <div className="placeholder-card">
       <CabeceraTarjeta
@@ -235,9 +238,23 @@ export function InterfaceCard({ form }: { form: ConfigForm }) {
           label={id => THEME_LABELS[id]()}
           info={<InfoIcon text={t('Los colores de la interfaz. HUD azul es el de siempre. Grafito es un gris oscuro neutro, sin el tinte azul ni los brillos. Alto contraste pone texto blanco sobre negro, bordes marcados y un contorno amarillo más grueso en el elemento con el foco del teclado. Los demás cambian el fondo y el color de acento. Se aplica al momento y se guarda solo en este navegador, como el tamaño.')} />}
         />
+        <Campo etiqueta={t('Fondo')} ayuda={t('Formas geométricas detrás del contenido.')} info={<InfoIcon text={t('Llena el espacio vacío alrededor del contenido con un dibujo suave de formas geométricas en el color del tema. Animado, las formas se mueven y giran despacio; se detiene mientras la pestaña está oculta y se queda quieto si el sistema pide reducir el movimiento. Quieto deja el mismo dibujo sin movimiento, y Liso vuelve al fondo plano. En Alto contraste no se dibuja. Se guarda solo en este navegador, como el tema.')} />}>
+          {c => (
+            <select {...c} className="form-input form-select" value={backdrop}
+                    onChange={e => setBackdrop(saveBackdrop(e.target.value))}>
+              {BACKDROPS.map(id => <option key={id} value={id}>{BACKDROP_LABELS[id]()}</option>)}
+            </select>
+          )}
+        </Campo>
       </section>
     </div>
   )
+}
+
+const BACKDROP_LABELS: Record<Backdrop, () => string> = {
+  animated: () => t('Animado (por defecto)'),
+  static: () => t('Quieto'),
+  off: () => t('Liso'),
 }
 
 // Functions, not strings (exported for the overview's summary): t() has to run after the language is loaded, at render time.
