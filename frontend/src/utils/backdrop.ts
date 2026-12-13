@@ -20,12 +20,17 @@ export function normalizeBackdrop(value: unknown): Backdrop {
   return (BACKDROPS as readonly unknown[]).includes(value) ? (value as Backdrop) : DEFAULT_BACKDROP
 }
 
-export function savedBackdrop(): Backdrop {
+/** What this browser has saved, or null when storage can't be read. */
+function readSaved(): Backdrop | null {
   try {
     return normalizeBackdrop(window.localStorage.getItem(KEY))
   } catch {
-    return DEFAULT_BACKDROP
+    return null
   }
+}
+
+export function savedBackdrop(): Backdrop {
+  return readSaved() ?? DEFAULT_BACKDROP
 }
 
 let current: Backdrop | null = null
@@ -41,9 +46,10 @@ export function currentBackdrop(): Backdrop {
 export function onBackdropChange(listener: (backdrop: Backdrop) => void): () => void {
   if (listeners.size === 0) window.addEventListener('storage', onStorage)
   listeners.add(listener)
-  // A change saved in another tab while nobody was listening (logged out, say) was missed: catch up now.
-  const saved = savedBackdrop()
-  if (saved !== current) set(saved)
+  // A change saved in another tab while nobody was listening (logged out, say) was missed: catch up now. Without
+  // storage, the choice made in this session stays.
+  const saved = readSaved()
+  if (saved !== null && saved !== current) set(saved)
   return () => {
     listeners.delete(listener)
     if (listeners.size === 0) window.removeEventListener('storage', onStorage)
