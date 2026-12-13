@@ -4,6 +4,9 @@
  * filtrar, a aplicar una vista guardada y a cambiar de vista, la barra dice cuántas esconde el filtro, «Subir por
  * lotes» abre el modal con lo marcado, y salir de la sección lo limpia todo.
  */
+// The app's tsconfig has no Node types; the tests run in Node under Vitest (as in themeTokens.test.ts).
+// @ts-expect-error -- see above
+import { readFileSync } from 'node:fs'
 import { useState } from 'react'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -206,29 +209,213 @@ describe('Seleccionar en Biblioteca', () => {
 
 describe('Columnas de la lista', () => {
   const cabeceras = () => [...document.querySelectorAll('thead th')]
+  // Each header cell stacks the filters of its cells' top line over those of the bottom line.
+  const lineas = (th: Element) => [...th.querySelectorAll('.bib-cab-linea')]
+    .map(l => [...l.querySelectorAll('.hf-trigger, .bib-cab-nombre')].map(e => e.textContent?.replace(/[▾▼▲]/g, '').trim()))
 
-  it('cada dato filtrable tiene su columna con su filtro en la cabecera, alineada con las celdas', async () => {
+  it('agrupa los datos en pocas columnas de dos líneas, y la cabecera de cada una nombra sus dos líneas con sus filtros', async () => {
     await pagina()
-    const nombres = cabeceras().map(th => th.textContent?.replace(/[▾▼▲]/g, '').trim())
-    expect(nombres).toEqual([
-      'TítuloTipo', 'Origen', 'Estado', 'Petición', 'Resolución', 'Proveedor', 'Source', 'Grupo',
-      'Español', 'eMuwarez', 'Tamaño', 'Acciones',
-    ])
-    for (const col of ['Origen', 'Resolución', 'Proveedor', 'Source', 'Grupo']) {
-      const th = cabeceras().find(c => c.textContent?.includes(col))!
-      expect(th.querySelectorAll('.hf-trigger')).toHaveLength(1)
-    }
-    // El tipo no es columna: su filtro acompaña al nombre del título.
-    expect(cabeceras()[0].querySelector('.hf-trigger')!.textContent).toContain('Tipo')
+    expect(cabeceras()).toHaveLength(6)
+    expect(lineas(cabeceras()[0])).toEqual([['Título'], ['Tipo']])
+    // Tamaño's sort also sits on Calidad's second line, for the narrow windows that fold the size in there (CSS).
+    expect(lineas(cabeceras()[1])).toEqual([['Resolución', 'Source'], ['Grupo', 'Proveedor', 'Tamaño']])
+    expect(lineas(cabeceras()[2])).toEqual([['Estado'], ['Origen']])
+    expect(lineas(cabeceras()[3])).toEqual([['Español', 'eMuwarez'], ['Petición']])
+    expect(cabeceras()[4].textContent).toContain('Tamaño')
+    expect(cabeceras()[5].textContent).toBe('Acciones')
+    // Every filter that had its own column keeps its own trigger (plus Tamaño's sort, twice).
+    expect(document.querySelectorAll('thead .hf-trigger')).toHaveLength(12)
     expect(document.querySelectorAll('tr.bib-fila')[0].querySelectorAll(':scope > td')).toHaveLength(cabeceras().length)
   })
 
-  it('el menú de la columna Grupo se abre desde su propia cabecera', async () => {
+  it('cada cabecera agrupada se nombra por su columna, no por la lista de sus filtros; el orden de Calidad dice qué ordena', async () => {
     await pagina()
-    const th = cabeceras()[7]
-    await pulsar(th.querySelector('.hf-trigger')!)
+    expect(cabeceras().map(th => th.getAttribute('aria-label'))).toEqual(['Título', 'Calidad', 'Estado', 'eMuwarez', null, null])
+    expect(cabeceras()[1].querySelector('.bib-orden-en-calidad')!.getAttribute('aria-label')).toBe('Ordenar por tamaño')
+  })
+
+  it('las reglas de ancho siguen al ancho de la lista, no al de la ventana, y la constante de LibraryPage es la de la CSS', () => {
+    const css = readFileSync('src/styles/biblioteca.css', 'utf8')
+    expect(css).toMatch(/\.activity-section:is\(\.bib-bloque-lista, \.hijos-caja\) \{ container: bib-lista \/ inline-size; \}/)
+    // The fold (Tamaño into Calidad, no thumbnail) and the card layout, each a container rule.
+    const plegada = css.match(/@container bib-lista \(max-width: (\d+)px\) \{\s*\.data-table\.bib-tabla td \{ padding-left: 5px/)
+    expect(plegada).not.toBeNull()
+    const pagina = readFileSync('src/pages/LibraryPage.tsx', 'utf8')
+    expect(pagina.match(/const FOLDED_LIST_PX = (\d+)/)?.[1]).toBe(plegada![1])
+    expect(css).toMatch(/@container bib-lista \(max-width: \d+px\) \{\s*\.data-table\.bib-tabla,/)
+    // No viewport rule decides the table's columns any more.
+    expect(css).not.toMatch(/@media \(max-width: \d+px\) \{[^}]*bib-tabla[^}]*nth-child/)
+  })
+
+  it('el menú de Grupo se abre desde su propio filtro, en la segunda línea de Calidad', async () => {
+    await pagina()
+    const grupo = [...cabeceras()[1].querySelectorAll('.hf-trigger')].find(b => b.textContent?.includes('Grupo'))!
+    await pulsar(grupo)
     expect(document.body.textContent).toContain('Desmarcar todo')
-    expect(cabeceras()[0].querySelectorAll('.hf-trigger')).toHaveLength(1)
+  })
+})
+
+describe('Línea de filtros', () => {
+  // jsdom doesn't measure text: a filter's tooltip (shown when its menu hands the focus back) sizes itself with this.
+  beforeEach(() => {
+    if (!Range.prototype.getClientRects) Range.prototype.getClientRects = () => [] as unknown as DOMRectList
+  })
+  const chips = () => [...document.querySelectorAll('.bib-chip')].map(c => c.querySelector('.bib-chip-texto')!.textContent)
+
+  it('cada filtro de columna puesto sale con su valor y su ✕, en las dos vistas, y «Quitar filtros» con varios', async () => {
+    vi.mocked(getLibraryFilterOptions).mockResolvedValue({ emu_states: ['candidate', 'present'], statuses: ['Disponible', 'Faltante'] } as never)
+    await pagina()
+    expect(document.querySelector('.bib-filtros-activos')).toBeNull()
+    const elegir = async (columna: string, opcion: string) => {
+      await pulsar(document.querySelector(`button.hf-trigger[aria-label="Filtrar ${columna}"]`)!)
+      const op = [...document.querySelectorAll('[role="dialog"] label.hf-check')].find(l => l.textContent?.trim() === opcion)
+      await pulsar(op?.querySelector('input') ?? undefined)
+    }
+    await elegir('eMuwarez', 'No')
+    await esperar(() => chips().length === 1)
+    expect(chips()).toEqual(['eMuwarez: No'])
+    expect(boton('Quitar filtros')).toBeUndefined()
+    await elegir('Estado', 'Faltante')
+    await esperar(() => chips().length === 2)
+    expect(boton('Quitar filtros')).toBeDefined()
+    // The posters have no header: the line is where a filter set in the list stays visible.
+    await pulsar(document.querySelector('button[aria-label="Vista de pósters"]')!)
+    expect(chips()).toEqual(['Estado: Faltante', 'eMuwarez: No'])
+    await pulsar(document.querySelector('button[aria-label="Quitar el filtro Estado"]')!)
+    await esperar(() => chips().length === 1)
+    expect(chips()).toEqual(['eMuwarez: No'])
+    await pulsar(document.querySelector('button[aria-label="Quitar el filtro eMuwarez"]')!)
+    await esperar(() => !document.querySelector('.bib-filtros-activos'))
+  })
+
+  it('al quitar un filtro el foco pasa al ✕ del siguiente, si no al del anterior, y sin ninguno al buscador', async () => {
+    vi.mocked(getLibraryFilterOptions).mockResolvedValue({ emu_states: ['candidate', 'present'], statuses: ['Disponible', 'Faltante'] } as never)
+    await pagina()
+    // Its menu stays open after a pick (jsdom has no click outside): it is opened only once.
+    const opcion = (texto: string) => [...document.querySelectorAll('[role="dialog"] label.hf-check')].find(l => l.textContent?.trim() === texto)
+    const elegir = async (columna: string, texto: string) => {
+      if (!opcion(texto)) await pulsar(document.querySelector(`button.hf-trigger[aria-label="Filtrar ${columna}"]`)!)
+      await pulsar(opcion(texto)?.querySelector('input') ?? undefined)
+    }
+    await elegir('Estado', 'Faltante')
+    await elegir('eMuwarez', 'No')
+    await esperar(() => chips().length === 2)
+    // The count is a live region that stays mounted: a screen reader hears it change.
+    expect(document.querySelector('.solo-lector[role="status"]')!.textContent).toMatch(/\d/)
+    const quitar = (nombre: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="Quitar el filtro ${nombre}"]`)!
+    // The first: the next chip's ✕ takes its place.
+    await pulsar(quitar('Estado'))
+    await esperar(() => chips().length === 1)
+    expect(document.activeElement).toBe(quitar('eMuwarez'))
+    // The last one left: no chip, so the search box.
+    await pulsar(quitar('eMuwarez'))
+    await esperar(() => chips().length === 0)
+    expect(document.activeElement).toBe(document.querySelector('input.bib-buscar'))
+    // The last of several: the one before it.
+    await elegir('Estado', 'Faltante')
+    await elegir('eMuwarez', 'No')
+    await esperar(() => chips().length === 2)
+    await pulsar(quitar('eMuwarez'))
+    await esperar(() => chips().length === 1)
+    expect(document.activeElement).toBe(quitar('Estado'))
+    // «Quitar filtros» goes with them: the search box.
+    await elegir('eMuwarez', 'No')
+    await esperar(() => chips().length === 2)
+    await pulsar(boton('Quitar filtros')!)
+    await esperar(() => chips().length === 0)
+    expect(document.activeElement).toBe(document.querySelector('input.bib-buscar'))
+  })
+
+  it('«Aportes» puesto desde una notificación también sale, y las vistas guardadas van a su lado', async () => {
+    localStorage.setItem('emuwarez_uploadrr_library_views', JSON.stringify([{ id: 'v1', nombre: 'Solo Alien', filtros: { search: 'ali' } }]))
+    await pagina('grid')
+    expect(document.querySelector('.bib-filtros-activos .bib-vista')?.textContent).toContain('Solo Alien')
+    await act(async () => { window.dispatchEvent(new CustomEvent('emuwarez:library-filter-aporte', { detail: 'yes' })) })
+    await esperar(() => chips().length === 1)
+    expect(chips()).toEqual(['Aportes: Aportas'])
+  })
+})
+
+describe('Clic en la fila', () => {
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/library')
+    vi.mocked(getLibraryItem).mockImplementation(async id => [DUNE, ALIEN, SERIE].find(i => i.id === id)!)
+  })
+  afterEach(() => { window.history.replaceState(null, '', '/') })
+  const fila = (titulo: string) => [...document.querySelectorAll('tr.bib-fila')].find(tr => tr.textContent?.includes(titulo))!
+
+  it('toda la fila abre la ficha, no solo el título', async () => {
+    await pagina()
+    await pulsar(fila('Alien').querySelector('td.bib-celda-calidad')!)
+    expect(window.location.pathname).toBe('/library/2')
+  })
+
+  it('los botones de la fila hacen lo suyo y no abren la ficha, ni siquiera el hueco entre ellos', async () => {
+    await pagina()
+    await pulsar(fila('Alien').querySelector('td.col-actions')!)
+    expect(window.location.pathname).toBe('/library')
+  })
+
+  it('una serie se despliega con su triángulo, y la fila sigue abriendo su ficha', async () => {
+    vi.mocked(getLibrary).mockImplementation(async q => (q?.parent_id === 3
+      ? { items: [item(31, 'Serie - Temporada 1', { item_type: 'season', parent_id: 3, season_number: 1 })], total: 1 }
+      : { items: [DUNE, ALIEN, SERIE], total: 3, archivos: 2 }) as never)
+    await pagina()
+    await pulsar(fila('Serie').querySelector('button.tree-expander')!)
+    await esperar(() => texto().includes('Temporada 1'))
+    expect(window.location.pathname).toBe('/library')
+    await pulsar(fila('Serie').querySelector('td.bib-celda-tamano')!)
+    expect(window.location.pathname).toBe('/library/3')
+  })
+
+  it('soltar tras seleccionar texto en la fila no abre la ficha', async () => {
+    await pagina()
+    const titulo = fila('Alien').querySelector('.bib-spec-texto')!
+    const rango = document.createRange()
+    rango.selectNodeContents(titulo)
+    getSelection()!.removeAllRanges()
+    getSelection()!.addRange(rango)
+    await pulsar(titulo)
+    expect(window.location.pathname).toBe('/library')
+    getSelection()!.removeAllRanges()
+  })
+
+  it('con «Seleccionar» puesto, la fila de una película la marca en vez de abrir la ficha', async () => {
+    await pagina()
+    await pulsar(boton('Seleccionar'))
+    await pulsar(fila('Alien').querySelector('td.bib-celda-tamano')!)
+    expect(casilla('Alien')!.checked).toBe(true)
+    expect(window.location.pathname).toBe('/library')
+  })
+
+  it('con «Seleccionar» puesto, un clic de ratón en el título también marca; Enter en él abre la ficha', async () => {
+    await pagina()
+    await pulsar(boton('Seleccionar'))
+    const titulo = () => fila('Alien').querySelector<HTMLAnchorElement>('a.bib-titulo-enlace')!
+    await act(async () => { titulo().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })) })
+    expect(casilla('Alien')!.checked).toBe(true)
+    expect(window.location.pathname).toBe('/library')
+    // Enter on a link is a click with `detail` 0: the keyboard path to the detail stays.
+    await pulsar(titulo())
+    expect(window.location.pathname).toBe('/library/2')
+  })
+
+  it('con «Seleccionar» puesto, la fila de una serie se despliega como antes', async () => {
+    vi.mocked(getLibrary).mockImplementation(async q => (q?.parent_id === 3
+      ? { items: [item(31, 'Serie - Temporada 1', { item_type: 'season', parent_id: 3, season_number: 1 })], total: 1 }
+      : { items: [DUNE, ALIEN, SERIE], total: 3, archivos: 2 }) as never)
+    await pagina()
+    await pulsar(boton('Seleccionar'))
+    await pulsar(fila('Serie').querySelector('td.bib-celda-tamano')!)
+    await esperar(() => texto().includes('Temporada 1'))
+    expect(window.location.pathname).toBe('/library')
+    expect(fila('Serie').querySelector('button.tree-expander')!.getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('la celda de acciones nombra su propia cabecera', async () => {
+    await pagina()
+    expect(fila('Alien').querySelector('td.col-actions')!.getAttribute('headers')).toBe('bib-cab-acciones')
+    expect(document.getElementById('bib-cab-acciones')!.textContent).toBe('Acciones')
   })
 })
 
@@ -241,11 +428,24 @@ describe('Vista de pósters', () => {
     await pagina('grid')
     const dune = [...document.querySelectorAll('.bib-tarjeta')].find(t => t.textContent?.includes('Dune'))!
     expect(dune.querySelector('.bib-tarjeta-titulo')?.textContent).toBe('Dune')
-    expect(dune.querySelector('.bib-tarjeta-meta')?.textContent).toMatch(/^Película · 2021 · 11[,.]5\s*GB$/)
-    expect(dune.querySelector('.bib-tarjeta-tecnica')?.textContent).toBe('2160p · WEB-DL · GRUPO')
+    // Words set apart by spacing (CSS), not « · »; a movie carries no type pill (only series, seasons and episodes).
+    const palabras = (sel: string) => [...dune.querySelector(sel)!.children].map(p => p.textContent)
+    expect(palabras('.bib-tarjeta-meta')[0]).toBe('2021')
+    expect(palabras('.bib-tarjeta-meta')[1]).toMatch(/^11[,.]5\s*GB$/)
+    expect(palabras('.bib-tarjeta-tecnica')).toEqual(['2160p', 'WEB-DL', 'GRUPO'])
+    // A real space between them too: a screen reader and a copy get «2021 11,5 GB», «2160p WEB-DL GRUPO».
+    expect(dune.querySelector('.bib-tarjeta-meta')!.textContent).toMatch(/^2021 11[,.]5\s*GB$/)
+    expect(dune.querySelector('.bib-tarjeta-tecnica')!.textContent).toBe('2160p WEB-DL GRUPO')
+    expect(dune.querySelector('.bib-tarjeta-insignias')!.textContent).toBe('ES Ambos EMU No')
+    expect(dune.querySelector('.bib-tarjeta-resolucion')?.textContent).toBe('2160p')
+    expect(dune.querySelector('.bib-tarjeta-tipo')).toBeNull()
     const insignias = [...dune.querySelectorAll('.bib-tarjeta-insignias .badge')].map(b => b.textContent)
     expect(insignias).toEqual(['ES Ambos', 'EMU No'])
-    expect(dune.querySelector('.bib-tarjeta-peticion')?.textContent).toBe('Petición: Compatible')
+    // On the art the request shows its icon and the state; «Petición:» stays for a screen reader and the tooltip.
+    const peticion = dune.querySelector('.bib-tarjeta-peticion')!
+    expect(peticion.textContent).toBe('Petición: Compatible')
+    expect(peticion.querySelector('.solo-lector')?.textContent).toBe('Petición: ')
+    expect(peticion.getAttribute('title')).toBe('Petición: Compatible')
     expect(dune.querySelector('button.bib-tarjeta-abrir')?.getAttribute('aria-label')).toBe('Abrir la ficha de Dune (2021)')
   })
 
@@ -283,6 +483,91 @@ describe('Vista de pósters', () => {
     const aportas = card.querySelector('.bib-tarjeta-aportas')!
     expect(aportas.textContent).toBe('EMU Aportas')
     expect(aportas.getAttribute('title')).toBe('En eMuwarez solo en parte. Mejor audio')
+  })
+
+  it('una serie lleva su tipo sobre el póster; una película no', async () => {
+    await pagina('grid')
+    const tarjeta = (titulo: string) => [...document.querySelectorAll('.bib-tarjeta')].find(t => t.textContent?.includes(titulo))!
+    expect(tarjeta('Serie').querySelector('.bib-tarjeta-tipo')?.textContent).toBe('Serie')
+    expect(tarjeta('Dune').querySelector('.bib-tarjeta-tipo')).toBeNull()
+  })
+
+  it('«Subir» sobre el póster abre el asistente sin abrir la ficha; no sale en lo que no se sube ni con «Seleccionar»', async () => {
+    window.history.replaceState(null, '', '/library')
+    vi.mocked(getLibrary).mockImplementation(async () => (
+      { items: [DUNE, { ...ALIEN, local_status: 'Faltante' }, SERIE], total: 3, archivos: 2 } as never))
+    await pagina('grid')
+    const tarjeta = (titulo: string) => [...document.querySelectorAll('.bib-tarjeta')].find(t => t.textContent?.includes(titulo))!
+    expect(tarjeta('Alien').querySelector('.bib-tarjeta-subir')).toBeNull()
+    const subir = tarjeta('Dune').querySelector('button.bib-tarjeta-subir')!
+    expect(subir.getAttribute('aria-label')).toBe('Subir Dune (2021)')
+    await pulsar(subir)
+    expect(window.location.pathname).not.toBe('/library/1')
+    await desmontar()
+    window.history.replaceState(null, '', '/library')
+    await pagina('grid')
+    await pulsar(boton('Seleccionar'))
+    expect(document.querySelector('.bib-tarjeta-subir')).toBeNull()
+    window.history.replaceState(null, '', '/')
+  })
+
+  it('con «Seleccionar» puesto, un clic de ratón en la tarjeta la marca; Enter en ella abre la ficha', async () => {
+    window.history.replaceState(null, '', '/library')
+    vi.mocked(getLibraryItem).mockImplementation(async id => [DUNE, ALIEN, SERIE].find(i => i.id === id)!)
+    await pagina('grid')
+    await pulsar(boton('Seleccionar'))
+    const tarjeta = () => [...document.querySelectorAll('.bib-tarjeta')].find(t => t.textContent?.includes('Alien'))!
+    await act(async () => { tarjeta().querySelector('.bib-tarjeta-info')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })) })
+    expect(casilla('Alien')!.checked).toBe(true)
+    expect(window.location.pathname).toBe('/library')
+    await pulsar(tarjeta().querySelector('.bib-tarjeta-abrir')!)
+    expect(window.location.pathname).toBe('/library/2')
+    window.history.replaceState(null, '', '/')
+  })
+
+  it('Ctrl o Cmd + clic en una tarjeta abre la ficha en otra pestaña, como en la lista', async () => {
+    window.history.replaceState(null, '', '/library')
+    const abrir = vi.fn()
+    const antes = window.open
+    window.open = abrir as unknown as typeof window.open
+    try {
+      await pagina('grid')
+      const tarjeta = [...document.querySelectorAll('.bib-tarjeta')].find(t => t.textContent?.includes('Alien'))!
+      for (const mod of [{ ctrlKey: true }, { metaKey: true }]) {
+        await act(async () => { tarjeta.querySelector('.bib-tarjeta-info')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, ...mod })) })
+      }
+      expect(abrir).toHaveBeenCalledTimes(2)
+      expect(abrir).toHaveBeenCalledWith('/library/2', '_blank', 'noopener')
+      expect(window.location.pathname).toBe('/library')
+    } finally {
+      window.open = antes
+      window.history.replaceState(null, '', '/')
+    }
+  })
+
+  it('las insignias de la tarjeta nunca se cortan: pasan a una segunda línea que el panel guarda', () => {
+    const css = readFileSync('src/styles/biblioteca.css', 'utf8')
+    const regla = css.match(/\.bib-tarjeta-insignias \{([^}]*)\}/)![1]
+    expect(regla).toMatch(/flex-wrap: wrap/)
+    expect(regla).toMatch(/max-height: calc\(2 \* 20px \+ 4px\)/)
+    expect(regla).not.toMatch(/overflow: hidden/)
+    expect(css.match(/\.bib-tarjeta-insignias > \.badge \{([^}]*)\}/)![1]).not.toMatch(/text-overflow/)
+    // The panel's fixed height (RejillaVirtual) counts both lines of badges, for the card and its skeleton alike.
+    expect(css).toMatch(/\.bib-tarjeta-info,\s*\.bib-esq-tarjeta-info \{\s*height: calc\([^)]*2 \* 20px \+ 4px/)
+  })
+
+  it('sin resultados, el aviso sale dentro del panel, como en la lista', async () => {
+    vi.mocked(getLibrary).mockImplementation(async q => (
+      q?.search ? { items: [], total: 0, archivos: 2 } : { items: [DUNE, ALIEN], total: 2, archivos: 2 }) as never)
+    await pagina('grid')
+    const buscar = document.querySelector<HTMLInputElement>('input.bib-buscar')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(buscar, 'zzz')
+      buscar.dispatchEvent(new Event('input', { bubbles: true }))
+      buscar.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    await esperar(() => texto().includes('Sin resultados'))
+    expect(document.querySelector('.bib-bloque-rejilla .empty-state')).not.toBeNull()
   })
 
   it('quien tenía puestos los pósters grandes ve los pósters, y solo hay dos vistas', async () => {
@@ -333,8 +618,8 @@ describe('Carpeta manual', () => {
   it('el filtro Origen nombra la carpeta como carpeta, no como Sonarr', async () => {
     await pagina()
     await esperar(filtroPorIdentificar)
-    const origen = [...document.querySelectorAll('thead th')].find(th => th.textContent?.includes('Origen'))!
-    await pulsar(origen.querySelector('.hf-trigger')!)
+    const origen = [...document.querySelectorAll('thead .hf-trigger')].find(b => b.textContent?.includes('Origen'))!
+    await pulsar(origen)
     expect(texto()).toContain('Carpeta: Manual')
     expect(texto()).not.toContain('Sonarr: Manual')
   })

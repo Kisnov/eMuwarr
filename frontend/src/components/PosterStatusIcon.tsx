@@ -15,7 +15,7 @@ export function PosterStatusIcon({ status }: { status: string }) {
     <span
       role="img"
       aria-label={getLocalStatusName(status)}
-      className="menores-poster-estado"
+      className={available ? 'menores-poster-estado poster-estado-disponible' : 'menores-poster-estado'}
       style={{ background: color }}
       {...triggerProps}
     >

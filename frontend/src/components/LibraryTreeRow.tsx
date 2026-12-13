@@ -1,16 +1,17 @@
-import { useState, useCallback, useEffect, useMemo, useRef, memo } from 'react'
+import { useState, useCallback, useEffect, useMemo, useRef, memo, type MouseEvent } from 'react'
 import { getLibrary } from '../api/library'
 import type { LibraryItemResponse, InstanceSafeResponse } from '../types/api'
 import { StatusBadge } from './StatusBadge'
+import { SpanishBadge, EmuBadge, RequestBadge } from './LibraryBadges'
 import { formatBytes } from '../utils/format'
 import { buildDeepLink, posterUrl, listDisplayTitle, tituloEnFicha } from '../utils/libraryItem'
 import { ServiceLabel } from './ServiceIcon'
 import { ProviderTag } from './ProviderIcon'
-import { GrupoDeLaFila, LineaDeCalidad } from './LineaDeCalidad'
+import { estadoCastellano } from '../utils/castellano'
+import { GrupoDeLaFila, LineaDeCalidad, withSpaces } from './LineaDeCalidad'
 import { LibraryActionButtons } from './LibraryActionButtons'
 import { useTooltip } from './Tooltip'
-import { ValueChip, PlainValue, ResolutionValueIcon, SourceValueIcon, SizeValueIcon, DetailTitleText } from './DetailCard'
-import { estadoCastellano, CASTELLANO_INFO } from '../utils/castellano'
+import { DetailTitleText } from './DetailCard'
 import { IconoDesplegar, IconoTipo } from './Iconos'
 import { CasillaLote } from './lote/CasillaLote'
 import { ChipPorIdentificar } from './ChipPorIdentificar'
@@ -18,6 +19,8 @@ import { razonNoMarcable, seleccionableEnLote } from '../utils/lote'
 import { t } from '../i18n'
 
 const NESTED_PAGE_SIZE = 25
+// Título, Calidad, Estado, eMuwarez, Tamaño and Acciones: every grouped column holds two lines (see LibraryPage's header).
+export const LIBRARY_COLUMNS = 6
 // Seasons per series — well under the API's max limit=500 (a season list
 // is never paginated, unlike episodes), but still bounded defensively.
 const MAX_SEASONS_PER_SERIES = 500
@@ -66,33 +69,6 @@ interface LibraryTreeRowProps {
 // buttons are placeholders here — the batch action wiring for them lands
 // in Phase 6; showing them disabled-with-explanation now avoids calling
 // single-item endpoints with a rollup id that would error.
-// "¿En eMuwarez?" — badge (same visual format as Estado/Nomenclatura):
-// "No" = not on the tracker (an upload opportunity, green), "Sí" = already
-// there (neutral gray), — = catalog not synced yet.
-export function EmuStatusCell({ item }: { item: LibraryItemResponse }) {
-  if (item.emu_in_catalog == null) {
-    return <span className="bib-guion bib-guion-12">—</span>
-  }
-  // 0 = No, 1 = Sí, 2 = Parcial (series with some seasons on eMuwarez, some not).
-  const status = item.emu_in_catalog === 0 ? 'No' : item.emu_in_catalog === 2 ? 'Parcial' : 'Sí'
-  return <StatusBadge status={status} type="emu" />
-}
-
-// Castellano en el audio, en los subtítulos, en los dos o en ninguno (ver
-// utils/castellano). El guion es un estado de verdad, no un hueco de estilo:
-// un capítulo cuyo MediaInfo no se ha leído, un Faltante que no está en disco,
-// o un archivo del que no se puede sacar nada. Enseñarlo como "No" sería
-// afirmar algo que nadie ha comprobado, y es justo lo que uno miraría para
-// decidir si lo vuelve a descargar.
-export function SpanishAudioCell({ item }: { item: LibraryItemResponse }) {
-  const estado = estadoCastellano(item)
-  if (estado === 'desconocido') {
-    return <span className="bib-guion bib-guion-12">—</span>
-  }
-  const { label, cssClass } = CASTELLANO_INFO[estado]
-  return <span className={`badge ${cssClass}`}>{label}</span>
-}
-
 // Memoized: the list can hold hundreds of rows, and typing in the title
 // search box (LibraryPage's own `search` state) used to re-render every one
 // of them on every keystroke even though their own props hadn't changed —
@@ -110,7 +86,6 @@ export const LibraryTreeRow = memo(function LibraryTreeRow({ item, depth, instan
   // Solo vale la última petición de hijos: pulsar «Siguiente» varias veces seguidas lanza varias.
   const ultimaCargaHijos = useRef(0)
   const deepLink = buildDeepLink(item, instances)
-  const { triggerProps: titleTip, tooltipNode: titleTooltip } = useTooltip(t('Abrir ficha'))
   const { triggerProps: originTip, tooltipNode: originTooltip } = useTooltip(deepLink ? t('Abrir en {name}', { name: item.instance_name ?? item.instance_type ?? '' }) : null)
   const { triggerProps: expandTip, tooltipNode: expandTooltip } = useTooltip(expanded ? t('Ocultar') : t('Desplegar'))
 
@@ -187,18 +162,47 @@ export const LibraryTreeRow = memo(function LibraryTreeRow({ item, depth, instan
   }
 
   const indent = depth * 20
-  const colSpan = compact ? 11 : 12
+  const colSpan = compact ? LIBRARY_COLUMNS - 1 : LIBRARY_COLUMNS
   // Las filas hijas (temporadas y capítulos de una serie abierta) se leen como un nivel más adentro; la marcada
   // para el lote y la abierta se distinguen sin tocar el alto de la fila.
-  const clasesFila = ['bib-fila', canExpand && 'clickable', depth > 0 && 'bib-fila-hija', expanded && 'bib-fila-abierta', seleccionado && 'bib-fila-marcada']
+  const clasesFila = ['bib-fila', 'clickable', depth > 0 && 'bib-fila-hija', expanded && 'bib-fila-abierta', seleccionado && 'bib-fila-marcada']
     .filter(Boolean).join(' ')
   // Un capítulo (o una fila anidada) sin póster no reserva el hueco de la carátula: son las filas más numerosas y
   // sin ella caben el doble en pantalla.
   const sinMiniatura = !item.poster_url && (item.item_type === 'episode' || depth > 0)
 
+  // Batch mode: a mouse click on a series row unfolds it, as before the whole-row click (its seasons are what one
+  // usually ticks; a poster card can't unfold, so there it ticks the series). A movie or a season ticks its checkbox
+  // when the batch takes it (its checkbox says why not): a season's episodes never go in a batch, so unfolding it
+  // there would offer nothing to tick. An episode opens its detail as outside the mode. Returns whether the click was
+  // the batch's.
+  function batchClick(): boolean {
+    if (!onAlternar) return false
+    if (canExpand && item.item_type === 'series') { toggle(); return true }
+    if (!seleccionableEnLote(item)) return false
+    if (seleccionado || (!loteLleno && !razonNoMarcable(item, variosTrackers))) onAlternar(item)
+    return true
+  }
+
+  // The whole row opens the detail (Ctrl/Cmd+click: in another tab, as the title link). Not when the click lands on
+  // something of its own (a link, a button, the batch checkbox, the expand toggle, a badge that opens a dialog, or
+  // anywhere in the actions cell, a disabled «Subir» and the gap between buttons included) or ends a text selection
+  // (copying a title).
+  function onRowClick(e: MouseEvent<HTMLTableRowElement>) {
+    if (e.defaultPrevented || e.button !== 0) return
+    if ((e.target as HTMLElement).closest('a, button, input, label, select, textarea, [role="button"], [role="dialog"], td.col-actions')) return
+    const sel = window.getSelection?.()
+    if (sel && !sel.isCollapsed && sel.anchorNode && e.currentTarget.contains(sel.anchorNode)) return
+    if (batchClick()) return
+    // Modified clicks do what they do on the title link: Ctrl/Cmd opens another tab, Shift/Alt are left alone.
+    if (e.shiftKey || e.altKey) return
+    if (e.metaKey || e.ctrlKey) { window.open(`/library/${item.id}`, '_blank', 'noopener'); return }
+    onSelect(item)
+  }
+
   return (
     <>
-      <tr className={clasesFila} onClick={canExpand ? toggle : undefined}>
+      <tr className={clasesFila} onClick={onRowClick}>
         <td className="bib-celda-titulo">
           {/* La sangría depende de la profundidad: se queda en línea. */}
           <div className="bib-titulo-fila" style={{ paddingLeft: indent }}>
@@ -213,6 +217,7 @@ export const LibraryTreeRow = memo(function LibraryTreeRow({ item, depth, instan
                 type="button"
                 className="tree-expander"
                 onClick={e => { e.stopPropagation(); toggle() }}
+                aria-expanded={expanded}
                 aria-label={expanded ? t('Ocultar') : t('Desplegar')}
                 {...expandTip}
               >
@@ -249,8 +254,8 @@ export const LibraryTreeRow = memo(function LibraryTreeRow({ item, depth, instan
               )}
             </div>}
             <div className="bib-titulo-caja">
-              {/* Un enlace de verdad (a /library/:id, la misma ruta que abre la ficha): se llega con el teclado y
-                  se puede abrir en otra pestaña. El clic normal sigue por la ficha de la aplicación. */}
+              {/* The whole row opens the detail; the title stays a real link (to /library/:id, the route that opens
+                  it) so the keyboard reaches it, Enter opens it and it can open in another tab. */}
               <a
                 href={`/library/${item.id}`}
                 className="lib-title-link bib-titulo-enlace"
@@ -258,72 +263,73 @@ export const LibraryTreeRow = memo(function LibraryTreeRow({ item, depth, instan
                   e.stopPropagation()
                   if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
                   e.preventDefault()
+                  // A mouse click on the title is a click on the row (batch mode included); Enter on it (`detail` 0)
+                  // always opens the detail: it is the row's keyboard path.
+                  if (e.detail !== 0 && batchClick()) return
                   onSelect(item)
                 }}
-                {...titleTip}
               >
                 <DetailTitleText title={tituloCorto ? tituloEnFicha(item) : listDisplayTitle(item)} />
-                {titleTooltip}
               </a>
               <LineaDeCalidad item={item} />
+              {/* On a phone the other columns are hidden: the state when it isn't «Disponible» and the eMuwarez badges
+                  go under the title, aligned with it. CSS shows exactly one of the two places, so a screen reader hears
+                  them once. */}
+              <span className="bib-insignias-movil">
+                {item.por_identificar
+                  ? <ChipPorIdentificar item={item} onIdentificar={it => onAction('identificar', it)} />
+                  : item.local_status !== 'Disponible' && <StatusBadge status={item.local_status} type="local" />}
+                <SpanishBadge item={item} />{' '}<EmuBadge item={item} />{' '}<RequestBadge item={item} />
+              </span>
             </div>
           </div>
         </td>
-        <td className="bib-nowrap bib-celda-origen">
-          {item.instance_type
-            ? (
-              <ValueChip linkable={!!deepLink}>
-                {deepLink
-                  ? <a className="hover-link" href={deepLink} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} {...originTip}><ServiceLabel type={item.instance_type} label={item.instance_name ?? item.instance_type} size={13} />{originTooltip}</a>
-                  : <ServiceLabel type={item.instance_type} label={item.instance_name ?? item.instance_type} size={13} />}
-              </ValueChip>
-            )
-            : <span className="bib-guion">—</span>}
+        {/* Calidad: resolution and source on top, the release group and the provider under them. */}
+        <td className="bib-celda-dos bib-celda-calidad">
+          <span className="bib-l1">
+            {item.resolution || item.source
+              ? withSpaces([item.resolution && <span className="bib-resolucion">{item.resolution}</span>, item.source && <span>{item.source}</span>])
+              : <span className="bib-guion">—</span>}
+          </span>
+          <span className="bib-l2">
+            {/* A narrow list drops the Tamaño column: the size comes here instead (CSS shows one of the two). */}
+            {withSpaces([
+              <GrupoDeLaFila item={item} />,
+              item.provider && <ProviderTag code={item.provider} label={item.provider_label} size={13} />,
+              item.size_bytes ? <span className="bib-tamano-en-calidad">{formatBytes(item.size_bytes)}</span> : null,
+            ])}
+          </span>
         </td>
-        {/* Una carpeta manual siempre está en disco: lo que dice el estado de una sin ficha es que falta identificarla. */}
-        <td className="bib-celda-calma">
-          {item.por_identificar
-            ? <ChipPorIdentificar item={item} onIdentificar={it => onAction('identificar', it)} />
-            : <StatusBadge status={item.local_status} type="local" />}
+        {/* Estado: what is on disk, and where it comes from. A manual folder is always on disk: what the state of one
+            with no TMDb match says is that it still has to be identified. */}
+        <td className="bib-celda-dos bib-celda-estado">
+          <span className="bib-l1">
+            {item.por_identificar
+              ? <ChipPorIdentificar item={item} onIdentificar={it => onAction('identificar', it)} />
+              : <StatusBadge status={item.local_status} type="local" />}
+          </span>
+          <span className="bib-l2 bib-celda-origen">
+            {item.instance_type
+              ? deepLink
+                ? <a className="hover-link" href={deepLink} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} {...originTip}><ServiceLabel type={item.instance_type} label={item.instance_name ?? item.instance_type} size={12} />{originTooltip}</a>
+                : <ServiceLabel type={item.instance_type} label={item.instance_name ?? item.instance_type} size={12} />
+              : <span className="bib-guion">—</span>}
+          </span>
         </td>
-        <td className="bib-nowrap">
-          {/* «Sin petición» es lo normal y llenaba la columna de insignias grises: se queda en un guion, y la
-              insignia solo sale cuando hay algo que mirar. */}
-          {item.request_status === 'Sin petición'
-            ? (item.peticion_heredada
-              // Sin petición propia pero cubierta por la de su serie o temporada (la ficha la enseña). El filtro
-              // sigue siendo el estado guardado: por eso es texto atenuado y no una insignia.
-              ? <span className="bib-guion" title={item.peticion_heredada === 'serie' ? t('Sin petición propia: la cubre la petición de la serie') : t('Sin petición propia: la cubre la petición de la temporada')}>
-                  {item.peticion_heredada === 'serie' ? t('de la serie') : t('de la temporada')}
-                </span>
-              : <span className="bib-guion" role="img" aria-label={t('Sin petición')} title={t('Sin petición')}>—</span>)
-            : <StatusBadge status={item.request_status} type="request" />}
+        {/* eMuwarez: the badges that decide an upload, with the same words as the poster cards. */}
+        <td className="bib-celda-dos bib-celda-tracker">
+          <span className="bib-l1 bib-insignias">
+            {item.emu_in_catalog == null && !item.emu_aportes?.length && estadoCastellano(item) === 'desconocido'
+              ? <span className="bib-guion">—</span>
+              : <><SpanishBadge item={item} />{' '}<EmuBadge item={item} /></>}
+          </span>
+          <span className="bib-l2"><RequestBadge item={item} /></span>
         </td>
-        <td className="bib-nowrap">
-          {item.resolution
-            ? <PlainValue icon={<ResolutionValueIcon />}>{item.resolution}</PlainValue>
-            : <span className="bib-guion">—</span>}
-        </td>
-        <td className="bib-nowrap">
-          {item.provider
-            ? <ValueChip linkable><ProviderTag code={item.provider} label={item.provider_label} size={16} /></ValueChip>
-            : <span className="bib-guion">—</span>}
-        </td>
-        <td className="bib-nowrap">
-          {item.source
-            ? <PlainValue icon={<SourceValueIcon />}>{item.source}</PlainValue>
-            : <span className="bib-guion">—</span>}
-        </td>
-        <td className="bib-nowrap"><GrupoDeLaFila item={item} /></td>
-        <td className="bib-nowrap bib-celda-calma"><SpanishAudioCell item={item} /></td>
-        <td className="bib-nowrap"><EmuStatusCell item={item} /></td>
-        <td className="bib-nowrap">
-          {item.size_bytes
-            ? <PlainValue icon={<SizeValueIcon />}>{formatBytes(item.size_bytes)}</PlainValue>
-            : <span className="bib-guion">—</span>}
+        <td className="bib-celda-tamano">
+          {item.size_bytes ? formatBytes(item.size_bytes) : <span className="bib-guion">—</span>}
         </td>
         {!compact && (
-          <td className="col-actions" onClick={e => e.stopPropagation()}>
+          <td className="col-actions" headers="bib-cab-acciones">
             <div className="bib-acciones-fila">
               {/* Same multi-season wizard the series' own page opens: the
                   two used to disagree, and "Subir" on a series meaning two

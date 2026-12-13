@@ -1,69 +1,46 @@
-import { memo, useState } from 'react'
+import { memo, useState, type MouseEvent } from 'react'
 import type { LibraryItemResponse } from '../types/api'
 import { PosterStatusIcon } from './PosterStatusIcon'
+import { StatusBadge } from './StatusBadge'
 import { ChipPorIdentificar } from './ChipPorIdentificar'
 import { CasillaLote } from './lote/CasillaLote'
 import { IconoTipo } from './Iconos'
+import { UploadButtonIcon } from './DetailCard'
+import type { LibraryActionKind } from './LibraryTreeRow'
 import { posterUrl } from '../utils/libraryItem'
 import { formatBytes, formatItemType } from '../utils/format'
-import { getEmuStatusInfo, getRequestStatusInfo } from '../utils/status'
-import { estadoCastellano, CASTELLANO_INFO, type EstadoCastellano } from '../utils/castellano'
+import { SpanishBadge, EmuBadge, RequestBadge } from './LibraryBadges'
+import { withSpaces } from './LineaDeCalidad'
 import { razonNoMarcable, seleccionableEnLote } from '../utils/lote'
 import { t } from '../i18n'
 
 // What a screen reader says for a card: «Título (año)».
 const tituloDeTarjeta = (it: LibraryItemResponse) => (it.year ? `${it.title} (${it.year})` : it.title)
 
-// What a Spanish state means in full, for the tooltip of its short badge. «solo» only when the other side was read
-// and has none: subtitles MediaInfo couldn't read may still be Spanish.
-function spanishTip(state: Exclude<EstadoCastellano, 'desconocido'>, item: LibraryItemResponse) {
-  switch (state) {
-    case 'ambos': return t('Castellano en el audio y en los subtítulos')
-    case 'audio': return item.has_spanish_subs === 0 ? t('Castellano solo en el audio') : t('Castellano en el audio')
-    case 'subs': return item.has_spanish_audio === 0 ? t('Castellano solo en los subtítulos') : t('Castellano en los subtítulos')
-    case 'no': return t('Sin castellano ni en el audio ni en los subtítulos')
-  }
-}
-
-/** The Spanish badge: the list's «Español» column, prefixed so it reads on its own. Nothing when it is unknown. */
-function SpanishBadge({ item }: { item: LibraryItemResponse }) {
-  const state = estadoCastellano(item)
-  if (state === 'desconocido') return null
-  const { label, cssClass } = CASTELLANO_INFO[state]
-  return <span className={`badge ${cssClass}`} title={spanishTip(state, item)}>{t('ES {estado}', { estado: label })}</span>
-}
-
-/** The eMuwarez badge: the list's «eMuwarez» column, or «Aportas» when your copy would improve what it has. */
-function EmuBadge({ item }: { item: LibraryItemResponse }) {
-  const tip = item.emu_in_catalog == null ? null
-    : item.emu_in_catalog === 0 ? t('No está en eMuwarez') : item.emu_in_catalog === 2 ? t('En eMuwarez solo en parte') : t('Ya está en eMuwarez')
-  // «Aportas» is what decides an upload, so it takes the badge; the catalog state (a series eMuwarez has only in
-  // part can still gain from one of your seasons) stays in its tooltip, ahead of what your copy adds.
-  if (item.emu_aportes?.length) {
-    const adds = item.emu_aportes.map(a => a.detail).join(' · ')
-    return <span className="badge bib-tarjeta-aportas" title={tip ? `${tip}. ${adds}` : adds}>{t('EMU Aportas')}</span>
-  }
-  if (item.emu_in_catalog == null) return null
-  const status = item.emu_in_catalog === 0 ? 'No' : item.emu_in_catalog === 2 ? 'Parcial' : 'Sí'
-  const info = getEmuStatusInfo(status)
-  return <span className={`badge ${info.cssClass}`} title={tip ?? undefined}>{t('EMU {estado}', { estado: info.label })}</span>
-}
-
 /**
  * A library item in the posters view: the artwork with its state on top, and below it a fixed-height panel with the
- * name, what it is and the columns that decide an upload (quality, Spanish, eMuwarez).
+ * name, year and size, the quality and the columns that decide an upload (Spanish, eMuwarez).
  *
  * Every card is exactly as tall as the others whatever it holds (RejillaVirtual measures the first one and uses that
- * height for every row): the panel's lines have fixed heights and cut with an ellipsis, and the image, the checkbox
- * and the badges on the artwork are out of the layout.
+ * height for every row): the panel's lines have fixed heights and cut with an ellipsis (the Spanish and eMuwarez
+ * badges wrap instead, onto a second line the panel keeps for them), and the image, the checkbox and the badges on
+ * the artwork are out of the layout. A Ctrl/Cmd+click opens the detail in another tab, as a row of the list.
+ *
+ * On the artwork: the type at the top left only when it isn't a movie (on a wall of movies a «Película» on every card
+ * is noise), the state at the top right, and at the bottom the request and, on hover or keyboard focus, a quick
+ * «Subir» (the same wizard as the list's button; not for what can't be uploaded, nor in batch mode, nor without a
+ * mouse: a tap opens the detail, which has the button).
  *
  * «Subir por lotes»: with `onToggle`, a movie, a series or a season carries its checkbox at the top left; the state,
- * or «Por identificar» for a manual folder with no TMDb match, goes at the top right.
+ * or «Por identificar» for a manual folder with no TMDb match, goes at the top right. In that mode a mouse click on the
+ * card ticks it, like a row of the list; the keyboard (Enter on the card's button) still opens the detail.
  */
-export const PosterCard = memo(function PosterCard({ item, onSelect, priority, seleccionado = false, loteLleno = false, onToggle, onIdentificar, variosTrackers = false }: {
+export const PosterCard = memo(function PosterCard({ item, onSelect, onAction, priority, seleccionado = false, loteLleno = false, onToggle, onIdentificar, variosTrackers = false }: {
   item: LibraryItemResponse
   // Stable (openDetail): an inline closure per card would defeat the memo.
   onSelect: (item: LibraryItemResponse) => void
+  // The quick «Subir». Stable too (LibraryPage's handleTreeAction).
+  onAction?: (kind: LibraryActionKind, item: LibraryItemResponse) => void
   // Above the fold: load the artwork first.
   priority?: boolean
   seleccionado?: boolean
@@ -73,14 +50,11 @@ export const PosterCard = memo(function PosterCard({ item, onSelect, priority, s
   // More than one tracker with a key: the batch checks the languages (razonNoMarcable).
   variosTrackers?: boolean
 }) {
-  const meta = [formatItemType(item.item_type), item.year, item.size_bytes ? formatBytes(item.size_bytes) : null]
-    .filter(Boolean).join(' · ')
+  const size = item.size_bytes ? formatBytes(item.size_bytes) : null
   const group = item.release_group || (item.release_groups?.length ? item.release_groups.join(', ') : null)
-  const tech = [item.resolution, item.source, group].filter(Boolean).join(' · ')
-  const request = item.request_status && item.request_status !== 'Sin petición' ? getRequestStatusInfo(item.request_status) : null
-  // A season or episode with no request of its own that its series' or season's request covers: a muted badge, as the
-  // list's dimmed «de la serie», since the filter still goes by the item's own state.
-  const inherited = !request && item.peticion_heredada ? item.peticion_heredada : null
+  const marcable = !!onToggle && seleccionableEnLote(item)
+  const motivo = marcable ? razonNoMarcable(item, variosTrackers) : null
+  const subible = !!onAction && !onToggle && item.local_status !== 'Faltante' && !item.por_identificar
   // The artwork failed to load (host down, gone): the same placeholder as an item without one, not an empty frame.
   // Cleared whenever a sync changes the URL (even to none and back to the same one), so the card tries it again.
   const [imageFailed, setImageFailed] = useState(false)
@@ -89,11 +63,25 @@ export const PosterCard = memo(function PosterCard({ item, onSelect, priority, s
     setShownUrl(item.poster_url)
     setImageFailed(false)
   }
+  function alPulsar(e: MouseEvent<HTMLDivElement>) {
+    // Dragging over the title to copy it opens nothing.
+    const sel = window.getSelection?.()
+    if (sel && !sel.isCollapsed && sel.anchorNode && e.currentTarget.contains(sel.anchorNode)) return
+    // Batch mode: a mouse click ticks the card (when the batch takes it: its checkbox says why not). `detail` is 0 for
+    // a click made with the keyboard, which opens the detail as the card's button says.
+    if (marcable && e.detail !== 0) {
+      if (seleccionado || (!loteLleno && !motivo)) onToggle!(item)
+      return
+    }
+    // Ctrl/Cmd+click: the detail in another tab, as a row of the list.
+    if (e.metaKey || e.ctrlKey) { window.open(`/library/${item.id}`, '_blank', 'noopener'); return }
+    onSelect(item)
+  }
   return (
     <div
       className={['clickable bib-tarjeta', seleccionado && 'lote-marcada', (!item.poster_url || imageFailed) && 'bib-tarjeta-sin-poster']
         .filter(Boolean).join(' ')}
-      onClick={() => onSelect(item)}
+      onClick={alPulsar}
     >
       <div className="bib-tarjeta-marco">
         {item.poster_url && !imageFailed ? (
@@ -112,35 +100,60 @@ export const PosterCard = memo(function PosterCard({ item, onSelect, priority, s
             <IconoTipo serie={item.item_type === 'series' || item.item_type === 'episode'} />
           </div>
         )}
-        {request && (
-          <span className={`badge ${request.cssClass} bib-tarjeta-peticion`}>{t('Petición: {estado}', { estado: request.label })}</span>
-        )}
-        {inherited && (
-          <span className="badge bib-tarjeta-peticion bib-tarjeta-peticion-heredada"
-            title={inherited === 'serie' ? t('Sin petición propia: la cubre la petición de la serie') : t('Sin petición propia: la cubre la petición de la temporada')}>
-            {t('Petición: {estado}', { estado: inherited === 'serie' ? t('de la serie') : t('de la temporada') })}
-          </span>
-        )}
       </div>
       <div className="bib-tarjeta-info">
         <span className="bib-tarjeta-titulo" title={tituloDeTarjeta(item)}>{item.title}</span>
-        <span className="bib-tarjeta-meta">{meta}</span>
-        <span className="bib-tarjeta-tecnica">{tech || '—'}</span>
+        {/* Year and size, then resolution, source and group: words set apart by space and weight, as in the list's
+            Calidad cell, not by dots. */}
+        <span className="bib-tarjeta-meta">
+          {item.year || size ? withSpaces([item.year && <span>{item.year}</span>, size && <span>{size}</span>]) : <span>—</span>}
+        </span>
+        <span className="bib-tarjeta-tecnica" title={[item.resolution, item.source, group].filter(Boolean).join(' ') || undefined}>
+          {item.resolution || item.source || group
+            ? withSpaces([
+                item.resolution && <span className="bib-tarjeta-resolucion">{item.resolution}</span>,
+                item.source && <span>{item.source}</span>,
+                group && <span className="bib-tarjeta-grupo">{group}</span>,
+              ])
+            : <span>—</span>}
+        </span>
         <span className="bib-tarjeta-insignias">
-          <SpanishBadge item={item} />
-          <EmuBadge item={item} />
+          <SpanishBadge item={item} />{' '}<EmuBadge item={item} />
         </span>
       </div>
       {/* The real control that opens the detail covers the whole card: the keyboard reaches it and a screen reader
-          says what it is. The checkbox, the state, the request badge and the info panel (for their tooltips) sit above it. */}
+          says what it is. The layer on the artwork and the info panel (for their tooltips) sit above it; a click on
+          what isn't a control still reaches the card. */}
       <button type="button" className="bib-tarjeta-abrir" aria-label={t('Abrir la ficha de {title}', { title: tituloDeTarjeta(item) })} />
-      {onToggle && seleccionableEnLote(item) && (
-        <CasillaLote item={item} seleccionado={seleccionado} bloqueada={loteLleno} motivo={razonNoMarcable(item, variosTrackers)} onAlternar={onToggle} className="lote-casilla-poster" />
-      )}
-      <div className="bib-tarjeta-estado">
-        {item.por_identificar && onIdentificar
-          ? <ChipPorIdentificar item={item} onIdentificar={onIdentificar} />
-          : <PosterStatusIcon status={item.local_status} />}
+      <div className="bib-tarjeta-capa">
+        <div className="bib-tarjeta-arriba">
+          {marcable && (
+            <CasillaLote item={item} seleccionado={seleccionado} bloqueada={loteLleno} motivo={motivo} onAlternar={onToggle!} className="lote-casilla-poster" />
+          )}
+          {item.item_type !== 'movie' && <span className="bib-tarjeta-tipo">{formatItemType(item.item_type)}</span>}
+          <span className="bib-tarjeta-estado">
+            {item.por_identificar && onIdentificar
+              ? <ChipPorIdentificar item={item} onIdentificar={onIdentificar} />
+              // Disponible is the normal case and stays a quiet tick; any other state says its name, with the same
+              // word as the list's Estado column (a dot alone didn't say «Importación»).
+              : item.local_status === 'Disponible'
+                ? <PosterStatusIcon status={item.local_status} />
+                : <span className="bib-tarjeta-estado-fondo"><StatusBadge status={item.local_status} type="local" /></span>}
+          </span>
+        </div>
+        <div className="bib-tarjeta-pie">
+          {subible && (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm bib-tarjeta-subir"
+              onClick={e => { e.stopPropagation(); onAction!('upload', item) }}
+              aria-label={t('Subir {title}', { title: tituloDeTarjeta(item) })}
+            >
+              <UploadButtonIcon /> {t('Subir')}
+            </button>
+          )}
+          <RequestBadge item={item} corta className="bib-tarjeta-peticion" />
+        </div>
       </div>
     </div>
   )

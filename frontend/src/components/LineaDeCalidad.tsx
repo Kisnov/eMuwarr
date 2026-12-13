@@ -1,3 +1,4 @@
+import { Fragment, type ReactNode } from 'react'
 import type { LibraryItemResponse } from '../types/api'
 import { formatItemType } from '../utils/format'
 import { t } from '../i18n'
@@ -16,12 +17,22 @@ export function GrupoDeLaFila({ item }: { item: LibraryItemResponse }) {
     : <span className="bib-rg-ninguno">{t('sin grupo')}</span>
 }
 
-/** Una línea bajo el título con lo que no se filtra. */
+/** Words set apart by a real space (CSS widens the gap): a screen reader and a copy read «Película x264 spa / eng»,
+ *  not the words glued together. What is empty is left out, so no space is doubled. */
+export function withSpaces(partes: ReactNode[]): ReactNode[] {
+  return partes.filter(p => p != null && p !== false && p !== '')
+    .map((p, i) => <Fragment key={i}>{i > 0 && ' '}{p}</Fragment>)
+}
+
+/** A line under the title with what isn't filtered: one word per fact, separated by spaces (like the Calidad cell),
+ *  not by dots. The whole text goes in the tooltip, in case it is cut. */
 export function LineaDeCalidad({ item }: { item: LibraryItemResponse }) {
-  const texto = especificaciones(item).join(' · ')
+  const partes = especificaciones(item)
   return (
     <div className="bib-spec">
-      <span className="bib-spec-texto" title={texto}>{texto}</span>
+      <span className="bib-spec-texto" title={partes.join(' ')}>
+        {withSpaces(partes.map((p, i) => <span key={i}>{p}</span>))}
+      </span>
     </div>
   )
 }
