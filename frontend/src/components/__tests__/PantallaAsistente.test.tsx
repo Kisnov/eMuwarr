@@ -2534,6 +2534,24 @@ describe('varios trackers con clave: el paso «Contenido» mira las normas de ca
     expect(texto()).not.toContain('eMuwarez lo exige')
   })
 
+  it('a preselected season that no keyed tracker takes is dropped: «Continuar» stays off and never queues it', async () => {
+    const TODOS = reglas({ emu: true, nobs: true, mnv: true })
+    m(biblioteca.getLibrary).mockResolvedValue({ items: [T1, T2], total: 2 } as never)
+    // The request asks for season 2, which is ready on disk (so it starts ticked) but no keyed tracker takes.
+    m(subidas.fetchElegibilidad).mockImplementation(async id => ({ trackers: id === 32 ? reglas({}) : TODOS, capitulos: [] }))
+    await abrir(SERIE, { preselect: { season: 2 } })
+    const tile = (nombre: string) => [...document.querySelectorAll<HTMLButtonElement>('button.asist-opcion-temporada')]
+      .find(b => b.querySelector('.asist-opcion-nombre')?.textContent === nombre)
+    await esperar(() => tile('Temporada 2')?.getAttribute('aria-disabled') === 'true')
+    expect(texto()).toContain('0 de 1 seleccionadas')
+    expect(boton('Continuar')!.disabled).toBe(true)
+    await pulsar(boton('Temporada 1'))
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
+    expect(temporada.previewSeasonPack).toHaveBeenCalledWith(31, undefined, undefined, undefined, undefined)
+    expect(m(temporada.previewSeasonPack).mock.calls.some(c => c[0] === 32)).toBe(false)
+  })
+
   it('una tanda de temporadas: la que solo admite Milnueve entra, se comprueba con sus normas y solo va a él', async () => {
     const T2_CAT = elemento({ ...T2, ...SIN_CASTELLANO })
     const TODOS = reglas({ emu: true, nobs: true, mnv: true })

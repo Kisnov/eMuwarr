@@ -1,6 +1,6 @@
 // Paso 0: qué se sube. De una serie, qué temporadas; de una temporada, el pack
 // entero o una selección de capítulos.
-import { useId } from 'react'
+import { useEffect, useId } from 'react'
 import { t, tj } from '../../i18n'
 import type { LibraryItemResponse } from '../../types/api'
 import { formatBytes } from '../../utils/format'
@@ -49,6 +49,14 @@ export function PasoSeleccion({ a }: { a: Asistente }) {
   const toggleAllEpisodes = () => {
     setEpisodeSelected(allEligibleSelected ? new Set() : new Set(eligibleEpisodes.map(ep => ep.id)))
   }
+
+  // What was ticked before the trackers' rules arrived (the request's season or episode, preselected) can turn out
+  // blocked, and a blocked tile can't be unticked: drop it, so «Continuar» and the queue only see what can go.
+  const eligibleEpisodeKey = eligibleEpisodes.map(ep => ep.id).join(',')
+  useEffect(() => {
+    const allowed = new Set(eligibleEpisodeKey.split(',').filter(Boolean).map(Number))
+    setEpisodeSelected(prev => ([...prev].every(id => allowed.has(id)) ? prev : new Set([...prev].filter(id => allowed.has(id)))))
+  }, [eligibleEpisodeKey, setEpisodeSelected])
 
   const toggleMultiSeason = (seasonId: number) => {
     setMultiSelected(prev => {
@@ -190,6 +198,11 @@ export function PasoSeleccion({ a }: { a: Asistente }) {
   // bloquea las demás): las que no, salen en gris con el motivo de seasonNotReadyReason.
   // Con más de un tracker, la que admite alguno (reglasDe); solo con eMuwarez, su regla.
   const selectableSeasons = seasons.filter(s => !seasonNotReadyReason(s, admitenEste(s)))
+  const selectableSeasonKey = selectableSeasons.map(s => s.id).join(',')
+  useEffect(() => {
+    const allowed = new Set(selectableSeasonKey.split(',').filter(Boolean).map(Number))
+    setMultiSelected(prev => ([...prev].every(id => allowed.has(id)) ? prev : new Set([...prev].filter(id => allowed.has(id)))))
+  }, [selectableSeasonKey, setMultiSelected])
   // Just the season part (the series is already the wizard's title): «Temporada N» / «Especiales», or, without a
   // number, what follows the series in its title.
   const seasonCardLabel = (s: LibraryItemResponse) => {

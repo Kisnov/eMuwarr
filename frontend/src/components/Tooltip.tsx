@@ -23,7 +23,8 @@ function punto(e: React.MouseEvent) {
 // del body, una por texto distinto (ver utils/descripcionesCompartidas).
 let contenedorDescripciones: HTMLDivElement | null = null
 const descripciones = crearRegistroDescripciones((id, texto) => {
-  if (!contenedorDescripciones) {
+  // Re-created when something emptied the body (a test between cases): a detached container would hide every id.
+  if (!contenedorDescripciones?.isConnected) {
     contenedorDescripciones = document.createElement('div')
     contenedorDescripciones.hidden = true
     document.body.appendChild(contenedorDescripciones)
