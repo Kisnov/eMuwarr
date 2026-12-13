@@ -7,8 +7,8 @@
 }
 .sync-card button.btn { white-space: nowrap; }
 
-/* Your accounts on the trackers, under the Panel's title (`.panel-cabecera` in panel.css places it): one table row per
-   tracker (`.cuentas-tabla`), the figures in aligned columns with their labels once. */
+/* Your tracker accounts, under the Panel's title (`.panel-pagina > .cuentas` in panel.css places them). With several,
+   one card per tracker (`.cuentas-tarjetas`); with one, a one-row table (`.cuentas-tabla`). */
 .cuenta-emu-usuario {
   min-width: 0;
   min-height: 24px;
@@ -25,12 +25,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* The tracker named beside its logo; the user after it, quieter (when the header doesn't already say it). */
-/* A flex box itself, so the logo and the name are centred on the row's line like the role badge beside them (as an
-   inline box inside a block they sat on the text baseline, a few px above the badge's centre). */
-.cuenta-emu-tracker { flex-shrink: 0; display: inline-flex; align-items: center; }
-.cuenta-emu-tracker .logo-tracker-con-nombre { gap: 7px; }
-.cuenta-emu-tracker + .cuenta-emu-nombre { font-weight: 400; color: var(--text-secondary); }
 /* La insignia del rol: texto de acento sobre un tinte del mismo acento (con el fondo blanco de antes, 2,1:1). */
 .cuenta-emu-rol {
   flex-shrink: 0;
@@ -75,18 +69,78 @@ td.cuenta-emu-cifra.es-aviso,
 }
 .cuenta-emu-enlace {
   min-height: 24px;
-  min-width: 24px;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   gap: 5px;
   padding: 0 4px;
   white-space: nowrap;
 }
-/* The refresh button: at least 24 × 24 (WCAG 2.5.8), however short its glyph. */
-.cuenta-emu-acciones .btn-sm { min-width: 28px; min-height: 26px; justify-content: center; }
 
-/* One row per tracker: the figures in columns aligned to the right. */
+/* With several trackers, one card per tracker: its header on top and the figures in two rows of four (label over
+   figure). They fill the width and wrap when they don't fit. */
+.cuentas-tarjetas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 10px;
+}
+.cuenta-tarjeta {
+  min-width: 0;
+  container: tarjeta / inline-size;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--overlay-light) 3%, transparent);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+.cuenta-tarjeta-cuerpo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "cabecera acciones" "cifras cifras" "error error";
+  align-items: center;
+  gap: 8px 10px;
+  padding: 9px 10px 10px 14px;
+}
+.cuenta-tarjeta-cabecera {
+  grid-area: cabecera;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cuenta-tarjeta .cuenta-emu-acciones { grid-area: acciones; }
+.cuenta-tarjeta .cuenta-emu-error { grid-area: error; }
+.cuenta-tarjeta .cuenta-emu-cifras {
+  grid-area: cifras;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, auto));
+  justify-content: space-between;
+  gap: 6px 8px;
+  margin: 0;
+}
+.cuenta-tarjeta .cuenta-emu-cifra {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.cuenta-tarjeta .cuenta-emu-cifra dt { font-size: 11px; }
+/* A figure too wide for its column wraps between words («825,45 / GiB»), never cut. */
+.cuenta-tarjeta .cuenta-emu-cifra dd { font-size: 13px; white-space: normal; }
+/* A narrow card: «Mis subidas» keeps only its icon (the name stays in its accessible name and the tooltip). */
+@container tarjeta (max-width: 420px) {
+  .cuenta-tarjeta .cuenta-emu-cifra dd { font-size: 12px; }
+  .cuenta-tarjeta .cuenta-emu-enlace-texto {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* With a single tracker, a one-row table: the figures in right-aligned columns. */
 .cuentas-tabla-caja {
   min-width: 0;
   overflow-x: auto;
@@ -102,13 +156,9 @@ td.cuenta-emu-cifra.es-aviso,
 }
 .cuentas-tabla th,
 .cuentas-tabla td {
-  padding: 3px 10px;
+  padding: 5px 14px;
   text-align: right;
   vertical-align: middle;
-}
-/* The last row keeps room under it for the focus ring of its buttons: the box scrolls sideways, so it clips. */
-@container panel (min-width: 561px) {
-  .cuentas-tabla tbody tr:last-child > * { padding-bottom: 5px; }
 }
 .cuentas-tabla thead th {
   padding-top: 7px;
@@ -121,52 +171,19 @@ td.cuenta-emu-cifra.es-aviso,
 .cuentas-tabla tbody tr + tr > * {
   border-top: 1px solid color-mix(in srgb, var(--hud-sky, var(--text-accent)) 9%, transparent);
 }
-/* The account and the figures take what they need (a figure column is never wider than its widest figure plus its
-   gap), and the actions column takes the rest of the width, its buttons at its right edge: on a wide window the figures
-   stay next to the account they belong to instead of spreading over the whole row. */
 .cuentas-tabla .cuentas-tabla-cuenta {
-  width: 1%;
+  width: 100%;
   text-align: left;
   font-weight: 400;
-  white-space: nowrap;
 }
-.cuentas-tabla td.cuenta-emu-cifra,
-.cuentas-tabla thead th:not(.cuentas-tabla-cuenta, :last-child) { width: 1%; padding-left: 14px; }
-@container panel (max-width: 1000px) {
-  .cuentas-tabla td.cuenta-emu-cifra,
-  .cuentas-tabla thead th:not(.cuentas-tabla-cuenta, :last-child) { padding-left: 8px; }
-}
-@container panel (min-width: 1200px) {
-  .cuentas-tabla td.cuenta-emu-cifra,
-  .cuentas-tabla thead th:not(.cuentas-tabla-cuenta, :last-child) { padding-left: 28px; }
-  .cuentas-tabla .cuentas-tabla-quien { min-width: 13rem; }
-}
-/* The user every account shares, said once in the header, after «Cuenta» (on a phone, above the accounts instead). */
-.cuentas-tabla-titulo { caption-side: top; text-align: left; }
-.cuentas-tabla-usuario.cuentas-tabla-usuario-movil { display: none; }
-/* Its text shares the baseline of «Cuenta» beside it (centred, the icon pulled the box's baseline down to its own
-   bottom edge and «Cuenta» sat 2-3 px low); the icon stays centred on the line. */
-.cuentas-tabla-usuario {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 5px;
-  margin-left: 10px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  text-transform: none;
-}
-.cuentas-tabla-usuario > svg { align-self: center; }
 .cuentas-tabla-quien {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 4px 8px;
+  gap: 8px;
 }
 .cuentas-tabla td.cuentas-tabla-sin-cifras { text-align: left; }
-.cuentas-tabla td.cuentas-tabla-acciones { width: auto; padding-left: 20px; padding-right: 8px; }
-/* The actions at the table's right edge, as in a data grid, rather than floating mid-card on a wide Panel. */
-.cuentas-tabla .cuentas-tabla-acciones .cuenta-emu-acciones { justify-content: flex-end; margin-left: 0; }
+.cuentas-tabla td.cuentas-tabla-acciones { width: 1%; padding-left: 4px; padding-right: 8px; }
 .cuentas-tabla .cuenta-emu-enlace-texto {
   position: absolute;
   width: 1px;
@@ -176,7 +193,7 @@ td.cuenta-emu-cifra.es-aviso,
   clip-path: inset(50%);
   white-space: nowrap;
 }
-/* Sin sitio, la tabla se desplaza de lado y la cuenta se queda fija a la izquierda, con fondo opaco. */
+/* Short of room, the table scrolls sideways and the account stays pinned on the left, on an opaque background. */
 @container panel (max-width: 860px) {
   .cuentas-tabla .cuentas-tabla-cuenta {
     position: sticky;
@@ -187,20 +204,15 @@ td.cuenta-emu-cifra.es-aviso,
   }
   .cuentas-tabla .cuenta-emu-rol { display: none; }
   .cuentas-tabla th,
-  .cuentas-tabla td,
-  .cuentas-tabla td.cuenta-emu-cifra,
-  .cuentas-tabla thead th:not(.cuentas-tabla-cuenta, :last-child) { padding-left: 8px; padding-right: 8px; }
+  .cuentas-tabla td { padding-left: 8px; padding-right: 8px; }
 }
-/* Phone: each tracker's row stacks into a small block (its account and actions on top, the figures in four columns
-   below, each with its label from `data-etiqueta`), instead of a table that has to be scrolled sideways. The header row
-   stays for screen readers only. */
+/* Phone: the row stacks into a small block (the account and its actions on top, the figures in four columns below,
+   each with its label from `data-etiqueta`) instead of a table that has to be scrolled sideways. The header row stays
+   for screen readers only. */
 @container panel (max-width: 560px) {
   .cuentas-tabla-caja { overflow: visible; background: none; border: 0; border-radius: 0; }
   .cuentas-tabla,
   .cuentas-tabla tbody { display: block; }
-  .cuentas-tabla-titulo { display: block; }
-  .cuentas-tabla-usuario.cuentas-tabla-usuario-movil { display: inline-flex; margin: 0 0 6px 2px; }
-  .cuentas-tabla-usuario.cuentas-tabla-usuario-escritorio { display: none; }
   .cuentas-tabla thead {
     position: absolute;
     width: 1px;
@@ -217,11 +229,8 @@ td.cuenta-emu-cifra.es-aviso,
     border: 1px solid var(--border);
     border-radius: var(--radius-card);
   }
-  .cuentas-tabla tr.cuenta-emu + tr.cuenta-emu { margin-top: 8px; }
-  .cuentas-tabla tbody tr + tr > * { border-top: 0; }
   .cuentas-tabla th,
-  .cuentas-tabla td,
-  .cuentas-tabla td.cuenta-emu-cifra { width: auto; padding: 0; }
+  .cuentas-tabla td { width: auto; padding: 0; }
   .cuentas-tabla .cuentas-tabla-cuenta {
     grid-column: 1 / 4;
     grid-row: 1;
@@ -230,11 +239,11 @@ td.cuenta-emu-cifra.es-aviso,
     background: none;
   }
   .cuentas-tabla .cuenta-emu-rol { display: inline-flex; }
-  /* A long tracker name and its badge don't fit side by side on a narrow phone: the badge goes under it, never touching. */
+  /* A long tracker name and its badge don't fit side by side on a narrow phone: the badge goes under it. */
   .cuentas-tabla .cuentas-tabla-quien { flex-wrap: wrap; }
   .cuentas-tabla td.cuentas-tabla-acciones { grid-column: 4; grid-row: 1; width: auto; padding: 0; }
   .cuentas-tabla td.cuentas-tabla-sin-cifras { grid-column: 1 / -1; }
-  /* A figure or its label too long for its column wraps between words («825,45 / GiB»), never cut. */
+  /* A figure or its label too long for its column wraps between words, never cut. */
   .cuentas-tabla td.cuenta-emu-cifra {
     min-width: 0;
     display: flex;
@@ -250,7 +259,7 @@ td.cuenta-emu-cifra.es-aviso,
     color: var(--text-muted);
   }
 }
-/* A narrow phone (320 px): three figures a line, so «Descargando» and «825,45 GiB» fit their column. */
+/* A narrow phone (320 px): three figures a line. */
 @container panel (max-width: 340px) {
   .cuentas-tabla tr.cuenta-emu { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .cuentas-tabla .cuentas-tabla-cuenta { grid-column: 1 / 3; }
@@ -258,10 +267,11 @@ td.cuenta-emu-cifra.es-aviso,
 }
 
 @media (pointer: coarse) {
-  .cuenta-emu-usuario { min-height: 32px; }
-  /* With a finger, the account's upload link and refresh button are 40 × 40, like the app's small buttons. */
   .cuenta-emu-enlace,
-  .cuenta-emu-acciones .btn-sm { min-width: 40px; min-height: 40px; justify-content: center; }
+  .cuenta-emu-usuario { min-height: 32px; }
+  /* An icon-only link or button is never narrower than it is tall. */
+  .cuenta-emu-enlace { min-width: 32px; justify-content: center; }
+  .cuenta-emu-acciones .btn-sm { min-width: 36px; justify-content: center; }
 }
 
 /* Stat card */
