@@ -506,7 +506,9 @@ function useStickySideList(list: RefObject<HTMLElement | null>, active: boolean)
     const showing = (el: Element) => {
       const view = medir(scroller)
       const box = medir(el)
-      const current = parseFloat(aside.style.top) || 0
+      // Where the list really sits, not its `top`: the area's row of the grid can hold it lower than `top` asks (near the
+      // area's start) or higher (near its end), and a move worked out from `top` would then fall short.
+      const current = medir(aside).top - view.top
       let top = current
       if (box.top < view.top + FOCUS_MARGIN) top = current + view.top + FOCUS_MARGIN - box.top
       else if (box.bottom > view.bottom - FOCUS_MARGIN) top = current - (box.bottom - (view.bottom - FOCUS_MARGIN))

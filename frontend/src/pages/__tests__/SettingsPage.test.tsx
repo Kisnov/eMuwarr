@@ -917,17 +917,26 @@ describe('Configuración: overview, areas and address', () => {
       return rect(0, 0) as DOMRect
     })
     try {
-      await montar(false, '/settings/notificaciones')
-      const aside = document.querySelector<HTMLElement>('.aj-lateral')!
-      const scroller = document.querySelector<HTMLElement>('.aj-cuerpo')!
-      Object.defineProperty(scroller, 'scrollTop', {
-        configurable: true, get: () => scrolled, set: (v: number) => { scrolled = Math.max(0, Math.min(250, v)) },
-      })
-      expect(aside.style.top).toBe('-200px')
-      await act(async () => { scroller.scrollTop = 150; scroller.dispatchEvent(new Event('scroll')) })
-      const search = aside.querySelector<HTMLElement>('input[type="search"]')!
-      await act(async () => { search.focus() })
-      expect(search.getBoundingClientRect().top).toBeGreaterThanOrEqual(scroller.getBoundingClientRect().top)
+      // Whatever the area's scroll when Shift+Tab reaches the search, it ends whole inside the scroller.
+      for (const [i, at] of [150, 110, 60].entries()) {
+        if (i > 0) {
+          await act(async () => { raiz.unmount() })
+          contenedor.remove()
+        }
+        scrolled = 0
+        await montar(false, '/settings/notificaciones')
+        const aside = document.querySelector<HTMLElement>('.aj-lateral')!
+        const scroller = document.querySelector<HTMLElement>('.aj-cuerpo')!
+        Object.defineProperty(scroller, 'scrollTop', {
+          configurable: true, get: () => scrolled, set: (v: number) => { scrolled = Math.max(0, Math.min(250, v)) },
+        })
+        expect(aside.style.top).toBe('-200px')
+        await act(async () => { aside.querySelector<HTMLElement>('a[href="/settings/emuwarez"]')!.focus() })
+        await act(async () => { scroller.scrollTop = at; scroller.dispatchEvent(new Event('scroll')) })
+        const search = aside.querySelector<HTMLElement>('input[type="search"]')!
+        await act(async () => { search.focus() })
+        expect(search.getBoundingClientRect().top).toBeGreaterThanOrEqual(scroller.getBoundingClientRect().top)
+      }
     } finally {
       height.mockRestore()
       client.mockRestore()
