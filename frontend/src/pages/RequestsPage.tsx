@@ -14,8 +14,10 @@ import { getReadinessActionLabel, getReadinessLabel, getReclamadaInfo, getReques
 import { HoverTitle, Tooltip, useTooltip } from '../components/Tooltip'
 import { ChipTracker } from '../components/ChipTracker'
 import { useSync } from '../context/SyncContext'
-import { abrirAsistente, useAlEncolarSubida } from '../utils/asistenteSesion'
+import { abrirAsistente, hasPendingOpening, SECCION_ASISTENTE, useAlEncolarSubida, useSesionAsistente } from '../utils/asistenteSesion'
+import { previousSection } from '../utils/previousSection'
 import { getLibraryItem } from '../api/library'
+import { ApiClientError } from '../api/client'
 import { useInstancias } from '../hooks/useInstancias'
 import type { LibraryItemResponse, InstanceSafeResponse } from '../types/api'
 import { posterUrl, idVerifyUrl, buildDeepLink } from '../utils/libraryItem'
@@ -24,7 +26,7 @@ import { ExternalIdLink } from '../components/ExternalIdLink'
 import { InfoIcon } from '../components/InfoIcon'
 import { GruposDeRelease } from '../components/GruposDeRelease'
 import {
-  Card, FieldRow, ValueChip, ValueIcon, PlainValue, TechChip, CheckStatusIcon, DetailHero, DetailTitle, DetailTitleText,
+  Card, FieldRow, ValueChip, ValueIcon, TechChip, CheckStatusIcon, DetailHero, DetailTitle, DetailTitleText,
   StatusCardIcon, RequestCardIcon, ExternalIdsCardIcon,
   UploadButtonIcon, ExternalLinkButtonIcon, LibraryButtonIcon,
   TypeValueIcon, AuthorValueIcon, CalendarValueIcon,
@@ -33,9 +35,9 @@ import {
   ThumbsUpValueIcon, CommentValueIcon,
 } from '../components/DetailCard'
 import { HeaderFilter } from '../components/HeaderFilter'
-import { HeaderSort } from '../components/HeaderSort'
+import { SortButton } from '../components/HeaderSort'
 import { formatBytes, timeAgo, formatDate, formatNumero } from '../utils/format'
-import { getDetailIdFromPath, pushDetailPath, closeDetailPath } from '../utils/detailUrl'
+import { getDetailIdFromPath, pushDetailPath, closeDetailPath, esDeLaSeccion } from '../utils/detailUrl'
 import {
   agruparPeticiones, requestDisplayTitle, requestTitleParts, motivoDeLaPreparacion, grupoDePeticion, GRUPOS_PETICION, type GrupoPeticion,
   claveDeElemento, claveDeGrupo, elementosDeLista, type ElementoDeLista,
@@ -53,6 +55,9 @@ import { SubidaPorLotesModal } from '../components/lote/SubidaPorLotesModal'
 import { useSeleccionLote } from '../hooks/useSeleccionLote'
 import { entradaDePeticion, peticionSeleccionableEnLote, type EntradaLote } from '../utils/lote'
 import { desplazarAlContenedor } from '../utils/desplazar'
+import { medir } from '../utils/uiScale'
+import { getUploads } from '../api/uploads'
+import { ACTIVE_JOB_STATUSES } from '../utils/uploadStatus'
 import type { PreseleccionDePeticion } from '../components/asistente/useAsistente'
 import { locale, t } from '../i18n'
 
@@ -172,11 +177,11 @@ function SpecValueChip({ value, icon: BaseIcon }: { value: string | null; icon: 
   return <ValueChip><ValueIcon><Icon /></ValueIcon><span className="txt">{noReq(value)}</span></ValueChip>
 }
 
-// Misma lógica, en texto plano para la tabla de peticiones — ahí no hay
-// enlace que dar, así que no hace falta la caja de la ficha de detalle.
-function SpecPlainValue({ value, icon: BaseIcon }: { value: string | null; icon: React.ComponentType }) {
-  const Icon = isAny(value) ? AnyValueIcon : BaseIcon
-  return <PlainValue icon={<Icon />}>{noReq(value)}</PlainValue>
+// What is asked, in the list's «Lo que piden» cell (resolution over source): no restriction reads «Cualquiera» with
+// the ∞ glyph, muted, so it doesn't look like missing data.
+function AskedValue({ value }: { value: string | null }) {
+  if (isAny(value)) return <span className="pet-any"><AnyValueIcon />{t('Cualquiera')}</span>
+  return <>{value}</>
 }
 
 // Whether your library value satisfies the request. If the request has no
@@ -218,19 +223,79 @@ function CompatibilityBadge({ status, reclamada }: { status: string | null; recl
   return <StatusBadge status={estado} type="request" />
 }
 
+// Why a closed request is closed, when the badge alone doesn't say it: an upload of yours running or done, or a
+// tracker that already has it. (`motivoDeLaPreparacion` covers the reasons a request isn't ready yet.)
+function closedReason(item: Pick<RequestItemResponse, 'readiness_status' | 'tracker_nombre'>): string | null {
+  switch (item.readiness_status) {
+    case 'uploading': return t('Subida en marcha o en cola')
+    case 'uploaded': return t('Ya la subiste')
+    case 'already_exists': return t('Ya está en {tracker}', { tracker: item.tracker_nombre ?? 'eMuwarez' })
+    default: return null
+  }
+}
+
+// The compatibility badge says nothing new when it only repeats the group the row sits in («Compatible» under «Lista
+// para subir», «No importada» under «No la tienes», any badge next to the reason a «Parcial» row gives: that reason is
+// the specific statement, and a «Compatible» beside «Sin castellano» would read as contradicting it). Grouped, the list
+// drops it there and keeps the reason; flat (another order), every row has its badge.
+function badgeRepeatsGroup(item: Pick<RequestItemResponse, 'compatibility_status'>, group: GrupoPeticion, reason: string | null): boolean {
+  const status = item.compatibility_status || 'Sin coincidencia'
+  switch (group) {
+    case 'lista': return status === 'Compatible'
+    case 'parcial': return reason != null
+    case 'sin_copia': return status === 'Sin coincidencia'
+    case 'cerrada': return status === 'Compatible' && reason != null
+  }
+}
+
+// The state line of the Compatibilidad cell: the badge (unless it repeats the group) and the reason. Empty on most
+// «Lista para subir» rows, where the group says it all: those get a muted ✓ «Lista» so the cell doesn't read as
+// missing data (`readyCue`).
+function CompatibilityState({ item, grouped }: { item: RequestItemResponse; grouped: boolean }) {
+  const pending = motivoDeLaPreparacion(item)
+  const reason = pending ?? closedReason(item)
+  const group = grupoDePeticion(item)
+  const hideBadge = grouped && badgeRepeatsGroup(item, group, reason)
+  const claimedByYou = item.reclamada_por === 'ti' ? getReclamadaInfo('ti') : null
+  const badge = !hideBadge
+    ? <CompatibilityBadge status={item.compatibility_status} reclamada={item.reclamada_por} />
+    // Claimed by you still says so: it is why nobody else will fill it.
+    : claimedByYou && <span className={`badge ${getRequestStatusInfo('Reclamado').cssClass}`}>{claimedByYou.label}</span>
+  const readyCue = !badge && !reason && group === 'lista'
+  if (!badge && !reason && !readyCue) return null
+  return (
+    <div className="pet-state-line">
+      {badge}
+      {readyCue && <span className="pet-ready-cue"><CheckStatusIcon status="ok" quiet size={12} />{t('Lista')}</span>}
+      {/* Something to fix reads in amber; why a closed one is closed, in grey: there is nothing to do about it. */}
+      {reason && <span className={pending ? 'pet-motivo' : 'pet-motivo pet-reason-closed'}>{reason}</span>}
+    </div>
+  )
+}
+
+// Which rows offer «Subir» right on the list: those ready to upload (the same ones «Seleccionar» can mark) and a
+// series or season you have part of (the wizard lets you pick what you have). A request whose upload is already
+// running or queued is under «Cerradas» and offers none; the click checks that again before opening the wizard.
+type RowUpload = 'ready' | 'partial' | null
+function rowUpload(item: Pick<RequestItemResponse, 'compatibility_status' | 'library_item_id' | 'readiness_status'>): RowUpload {
+  if (peticionSeleccionableEnLote(item)) return 'ready'
+  if (item.library_item_id != null && item.readiness_status === 'partially_available') return 'partial'
+  return null
+}
+
 // Origen: la instancia de Radarr/Sonarr donde tienes el contenido. Mismo
 // aspecto y mismo enlace que la columna Origen de Biblioteca y Subidas, para
 // que las cuatro pantallas digan lo mismo del mismo dato. Una petición que no
 // cruza con nada ("No importada") no tiene instancia: guion, como cualquier
 // otra celda sin valor. Es un componente y no JSX suelto porque useTooltip no
 // puede vivir dentro del .map() de la tabla.
-function OriginCell({ item, instances, size = 13, alwaysChip = true }: {
+function OriginCell({ item, instances, size = 13, quiet = false }: {
   item: RequestItemResponse | RequestDetailResponse
   instances: InstanceSafeResponse[]
   size?: number
-  // La ficha de detalle enseña todos sus campos en caja, abran algo o no; la
-  // tabla de peticiones solo pone caja a lo que de verdad abre algo (3.4).
-  alwaysChip?: boolean
+  // The detail shows every field in a box; the list shows the instance as a plain link, muted, so a column of
+  // identical Radarr/Sonarr buttons doesn't compete with the row's own action.
+  quiet?: boolean
 }) {
   const deepLink = buildDeepLink({
     instance_id: item.instance_id,
@@ -244,9 +309,9 @@ function OriginCell({ item, instances, size = 13, alwaysChip = true }: {
   const { triggerProps, tooltipNode } = useTooltip(deepLink ? t('Abrir en {label}', { label }) : null)
   if (!item.instance_type) return <span className="pet-muted">—</span>
   const inner = deepLink
-    ? <a className="hover-link" href={deepLink} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} {...triggerProps}><ServiceLabel type={item.instance_type} label={label} size={size} />{tooltipNode}</a>
-    : <ServiceLabel type={item.instance_type} label={label} size={size} />
-  if (!deepLink && !alwaysChip) return inner
+    ? <a className={quiet ? 'pet-origin-link' : 'hover-link'} href={deepLink} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} {...triggerProps}><ServiceLabel type={item.instance_type} label={label} size={size} />{tooltipNode}</a>
+    : <span className={quiet ? 'pet-origin-link' : undefined}><ServiceLabel type={item.instance_type} label={label} size={size} /></span>
+  if (quiet) return inner
   return <ValueChip linkable={!!deepLink}>{inner}</ValueChip>
 }
 
@@ -315,18 +380,21 @@ function IdField({ label, id, href }: { label: string; id: string | null; href: 
   )
 }
 
-function CreatedAtCell({ createdAt }: { createdAt: string | null | undefined }) {
+// «hace 2 meses» under the author, with the exact date on hover.
+function CreatedAt({ createdAt }: { createdAt: string | null | undefined }) {
   const { triggerProps, tooltipNode } = useTooltip(createdAt ? formatDate(createdAt) : null)
   return (
-    <td className="pet-creada pet-sec pet-meta" {...triggerProps}>
+    <span className="pet-creada" {...triggerProps}>
       {timeAgo(createdAt)}
       {tooltipNode}
-    </td>
+    </span>
   )
 }
 
 // Lo primero de la ficha: qué se puede hacer con esta petición y por qué, con la recompensa al lado. El tono es el
 // único color del recuadro y siempre va con símbolo y texto (el mismo patrón que el resultado de una subida).
+// The verdict's reason, which «Subir a eMuwarez» points at when an upload of the request already started.
+const VERDICT_REASON_ID = 'pet-veredicto-motivo'
 const VEREDICTO_SIMBOLO: Record<GrupoPeticion, string> = { lista: '✓', parcial: '!', sin_copia: '○', cerrada: '■' }
 
 function VeredictoPeticion({ item, estado, preparacion }: {
@@ -336,8 +404,12 @@ function VeredictoPeticion({ item, estado, preparacion }: {
 }) {
   const grupo = grupoDePeticion({ readiness_status: preparacion?.status ?? item.readiness_status ?? null, compatibility_status: estado })
   const info = GRUPOS_PETICION.find(g => g.id === grupo)!
-  const motivo = motivoDeLaPreparacion({ readiness_status: preparacion?.status ?? item.readiness_status ?? null })
+  const readinessNow = { readiness_status: preparacion?.status ?? item.readiness_status ?? null, tracker_nombre: item.tracker_nombre }
+  const pendingReason = motivoDeLaPreparacion(readinessNow)
+  const reason = pendingReason ?? closedReason(readinessNow)
   const quien = getReclamadaInfo(item.reclamada_por)
+  // The title above already says «Lista para subir» (or «No la tienes»…): a badge that only repeats it goes.
+  const showBadge = !badgeRepeatsGroup({ compatibility_status: estado }, grupo, reason)
   return (
     <section className={`detail-card pet-veredicto pet-tono-${grupo}`} aria-label={t('Qué se puede hacer con esta petición')}>
       <span className="pet-veredicto-simbolo" aria-hidden="true">{VEREDICTO_SIMBOLO[grupo]}</span>
@@ -347,11 +419,13 @@ function VeredictoPeticion({ item, estado, preparacion }: {
           <InfoIcon text={t('Aunque salga «Compatible», revisa la petición: el audio y el códec no se pueden comparar del todo (suelen indicarse en la descripción del torrent), y si pide la serie completa puede que no quiera la temporada especial.')} />
         </p>
         <p className="pet-veredicto-ayuda">{info.ayuda}</p>
-        <div className="pet-veredicto-estado">
-          <CompatibilityBadge status={estado} reclamada={item.reclamada_por} />
-          {motivo && <span className="pet-motivo">{motivo}</span>}
-          {item.reclamada_por === 'ti' && quien && <span className="pet-motivo">{quien.label}</span>}
-        </div>
+        {(showBadge || reason || (item.reclamada_por === 'ti' && quien)) && (
+          <div className="pet-veredicto-estado">
+            {showBadge && <CompatibilityBadge status={estado} reclamada={item.reclamada_por} />}
+            {reason && <span id={VERDICT_REASON_ID} className={pendingReason ? 'pet-motivo' : 'pet-motivo pet-reason-closed'}>{reason}</span>}
+            {item.reclamada_por === 'ti' && quien && <span className="pet-motivo">{quien.label}</span>}
+          </div>
+        )}
       </div>
       <div className="pet-veredicto-premio">
         <span className="pet-veredicto-premio-etiqueta">{t('Recompensa')}</span>
@@ -365,7 +439,7 @@ function VeredictoPeticion({ item, estado, preparacion }: {
 
 // Full dedicated request page — same visual format as the library item detail
 // page (back button, big poster left, title + fields grid right).
-function RequestDetailPage({ item, readiness, instances, onBack, onShowCandidates, onUpload, onOpenLibraryItem }: {
+function RequestDetailPage({ item, readiness, instances, onBack, onShowCandidates, onUpload, onOpenLibraryItem, onViewUpload, viewingUpload }: {
   item: RequestDetailResponse
   readiness: RequestReadinessResponse | null
   instances: InstanceSafeResponse[]
@@ -373,6 +447,9 @@ function RequestDetailPage({ item, readiness, instances, onBack, onShowCandidate
   onShowCandidates: () => void
   onUpload: (libraryItemId: number, preselect?: PreseleccionDePeticion, requestId?: number) => void
   onOpenLibraryItem?: (id: number) => void
+  // «Ver la subida» (the list's `viewUpload`), with the rows its job may be on: the matched one and the one asked for.
+  onViewUpload: (libraryIds: (number | null | undefined)[]) => void
+  viewingUpload: boolean
 }) {
   const m = item.match
   const effectiveStatus = m ? m.status : (item.compatibility_status ?? null)
@@ -403,8 +480,17 @@ function RequestDetailPage({ item, readiness, instances, onBack, onShowCandidate
   const subirTip = useTooltip(libraryTargetId
     ? t('Subir el contenido de tu biblioteca a {tracker} (mismo asistente que en Biblioteca)', { tracker })
     : null)
+  // An upload of this request running, queued or done: «Subir» stays (another file, a retry), but it is no longer the
+  // page's main action; why is the verdict card's reason, which the button points at. A running or queued one gets
+  // «Ver la subida» beside it.
+  const uploadState = readiness?.status ?? item.readiness_status ?? null
+  const uploadStarted = uploadState === 'uploading' || uploadState === 'uploaded'
   const reqNameTip = useTooltip(m?.content_name || null)
   const libNameTip = useTooltip(m?.content_name || baseName(m?.local_path ?? null) || m?.library_title || null)
+  // Opening a request moves the focus to its title, so a keyboard or screen-reader user lands on what opened (the list
+  // it came from is gone). Only when another request opens: a refresh after a sync keeps the focus where it is.
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { headingRef.current?.focus({ preventScroll: true }) }, [item.id])
   return (
     <div className="pet-detalle">
       <DetailHero backdropUrl={item.backdrop_url}>
@@ -426,7 +512,7 @@ function RequestDetailPage({ item, readiness, instances, onBack, onShowCandidate
             {consultarTip.tooltipNode}
           </a>
           <button
-            className="btn btn-primary btn-sm"
+            className={`btn ${uploadStarted ? 'btn-secondary' : 'btn-primary'} btn-sm`}
             aria-disabled={!libraryTargetId || undefined}
             // libraryTargetId, no libId: el asistente tiene que abrirse sobre
             // la fila a la que se refiere la petición (la temporada, o el
@@ -441,11 +527,21 @@ function RequestDetailPage({ item, readiness, instances, onBack, onShowCandidate
               tracker: item.tracker,
             }, item.id)}
             {...subirTip.triggerProps}
-            aria-describedby={libraryTargetId ? subirTip.triggerProps['aria-describedby'] : 'pet-motivo-subir'}
+            aria-describedby={!libraryTargetId ? 'pet-motivo-subir' : uploadStarted ? VERDICT_REASON_ID : subirTip.triggerProps['aria-describedby']}
           >
             <UploadButtonIcon /> {t('Subir a {tracker}', { tracker })}
             {subirTip.tooltipNode}
           </button>
+          {uploadState === 'uploading' && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm pet-view-upload"
+              aria-busy={viewingUpload || undefined}
+              onClick={() => onViewUpload([libId, libraryTargetId])}
+            >
+              {t('Ver la subida')}
+            </button>
+          )}
         </div>
       </div>
 
@@ -455,7 +551,7 @@ function RequestDetailPage({ item, readiness, instances, onBack, onShowCandidate
             shares the series' tmdb_id), so linking that opened the whole
             series instead of the season you clicked. */}
         <DetailTitle>
-          <h1 className="detcard-h1">
+          <h1 className="detcard-h1 pet-detail-title" ref={headingRef} tabIndex={-1}>
             {libraryTargetId && onOpenLibraryItem ? (
               <HoverTitle
                 as="span"
@@ -651,7 +747,7 @@ function RequestDetailPage({ item, readiness, instances, onBack, onShowCandidate
 
 const CLAVE_GRUPOS_PLEGADOS = 'emuwarez_pet_grupos_plegados'
 // Lo que mide una fila antes de pintarla (FilasVirtuales la corrige con la media de las que va midiendo).
-const ALTO_FILA = 63
+const ALTO_FILA = 57
 // Las claves de las cabeceras de grupo, que se pintan siempre (ver elementosDeLista).
 const CABECERAS_FIJAS: ReadonlySet<number> = new Set(GRUPOS_PETICION.map(g => claveDeGrupo(g.id)))
 const PAGE_SIZE = 2000  // show everything in one scrollable container (like Biblioteca)
@@ -728,6 +824,7 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   const salidas = useRef(0)
   const alternarModoSeleccion = () => {
     if (modoSeleccion) limpiarLote()
+    setRowNotice(null)
     setErrorLote(null)
     setModoSeleccion(m => !m)
   }
@@ -748,25 +845,283 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   // «Ir a»: despliega el grupo y lleva la vista a su cabecera. Con la lista virtualizada la cabecera siempre está en
   // el DOM (es fija), pero lo de encima se pintó con alturas estimadas: al medirse las filas que aparecen, la
   // cabecera puede moverse unos píxeles, así que se vuelve a llevar a su sitio dos fotogramas después.
+  // The frames of the last jump still to run: a new jump, or leaving the page (unmount), cancels them. A frame left
+  // over from an unmounted list found the next list's group by its id and moved it without the header's margin.
+  const jumpFrames = useRef<number[]>([])
+  const cancelJump = () => { jumpFrames.current.forEach(cancelAnimationFrame); jumpFrames.current = [] }
+  useEffect(() => cancelJump, [])
   const irAlGrupo = (id: GrupoPeticion) => {
     alternarGrupo(id, false)
-    const llevar = () => desplazarAlContenedor(document.getElementById(`pet-grupo-${id}`), { block: 'start' })
-    requestAnimationFrame(() => {
+    cancelJump()
+    // Under the sticky column header, not behind it: its measured height is the margin, so the group's header sticks
+    // right under it and the group's first row shows whole below that.
+    const llevar = () => {
+      const list = scrollRef.current
+      if (!list) return
+      desplazarAlContenedor(list.querySelector<HTMLElement>(`#pet-grupo-${id}`), { block: 'start', margen: stickyHeaderHeight() })
+    }
+    const frame = (f: () => void) => { jumpFrames.current.push(requestAnimationFrame(f)) }
+    frame(() => {
       llevar()
-      requestAnimationFrame(() => requestAnimationFrame(llevar))
+      frame(() => frame(llevar))
     })
+  }
+  // What the sticky column header covers at the top of the list. On a phone the header is a strip of filters that
+  // scrolls away with the cards (only the group's header sticks): nothing.
+  const stickyHeaderHeight = () => {
+    const thead = theadRef.current
+    if (!thead || getComputedStyle(thead).display === 'block') return 0
+    return medir(thead).height
   }
   const votesHeaderTip = useTooltip(t('Votos (otros usuarios que la quieren)'))
   const commentsHeaderTip = useTooltip(t('Comentarios'))
 
   // «Subir»: el mismo asistente que en Biblioteca, sobre el elemento de la biblioteca que casa con la petición y con
   // su alcance (temporada / capítulo) ya elegido.
-  const openUpload = useCallback(async (libraryItemId: number, preselect?: PreseleccionDePeticion, requestId?: number) => {
-    try {
-      const libItem = await getLibraryItem(libraryItemId)
-      abrirAsistente({ item: libItem, preselect, requestId, origen: 'requests' })
-    } catch { /* ignore — button only enabled when a match exists */ }
+  // `openUploadOrThrow` lets a failed library read through, so a row's «Subir» can say it didn't open; the detail's
+  // button only shows when a match exists, so there it is ignored.
+  // `stillCurrent`: a row's «Subir» passes its own check, so a read that comes back after the user moved on (another
+  // section, a request's detail) opens nothing.
+  const openUploadOrThrow = useCallback(async (libraryItemId: number, preselect?: PreseleccionDePeticion, requestId?: number,
+    stillCurrent?: () => boolean) => {
+    const libItem = await getLibraryItem(libraryItemId)
+    if (stillCurrent && !stillCurrent()) return
+    abrirAsistente({ item: libItem, preselect, requestId, origen: 'requests' })
   }, [])
+
+  // «Subir» on a row: the detail is read first, as «Subir seleccionadas» does, for two things the list doesn't carry or
+  // may have stale: the row the request refers to (`match.library_target_id`, the season or episode asked for, the one
+  // the detail's «Subir a eMuwarez» opens) and whether it can still be uploaded (an upload of it may have started
+  // since the list loaded). If it can't, the row doesn't open a second upload: it says so and the list reloads.
+  const [rowUploading, setRowUploading] = useState<number | null>(null)
+  // The notice names the request it is about, so its «Abrir ficha» opens that one.
+  const [rowNotice, setRowNotice] = useState<{ text: string; requestId: number } | null>(null)
+  // The «Subir» didn't do what it said: the focus goes to the notice's «Abrir ficha», the way forward. The notice floats
+  // over the bottom of the list, so nothing moves under the pointer when it appears.
+  const noticeOpenRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => { if (rowNotice) noticeOpenRef.current?.focus() }, [rowNotice])
+  // Closed by hand: back to the row it is about (its «Subir» if it still has one, else its title).
+  const closeRowNotice = () => {
+    const id = rowNotice?.requestId
+    setRowNotice(null)
+    if (id == null) return
+    const row = scrollRef.current?.querySelector(`tr[data-request-id="${id}"]`)
+    const control = row?.querySelector<HTMLElement>('.pet-upload') ?? row?.querySelector<HTMLElement>('.lib-title-link')
+    control?.focus({ preventScroll: true })
+  }
+  // A wizard that didn't open (another upload in preparation is waiting for its «Dejarla y empezar esta», or the
+  // section changed meanwhile) keeps no place for it, or a later ordinary exit would keep the list as it was. While
+  // that confirmation is pending the place stays: confirming opens the wizard after all.
+  const dropUnopenedWizardPlace = () => {
+    if (esDeLaSeccion(window.location.pathname, SECCION_ASISTENTE) || hasPendingOpening()) return
+    const place = returnTo.current
+    if (!place?.wizard) return
+    returnTo.current = place.control === 'upload' ? null : { ...place, wizard: false }
+  }
+  // The question about the other upload is answered: only «Dejarla y empezar esta» opens this request's wizard. Closing
+  // the question or «Volver a la que estaba» (which also lands on the wizard, the other upload's) opens nothing for it,
+  // so the place kept for it goes too.
+  const { sesion, pendiente } = useSesionAsistente()
+  const hadPending = useRef(false)
+  useEffect(() => {
+    if (hadPending.current && !pendiente) {
+      const place = returnTo.current
+      if (place?.wizard && sesion?.requestId !== place.wizardFor) {
+        returnTo.current = place.control === 'upload' ? null : { ...place, wizard: false }
+      }
+    }
+    hadPending.current = !!pendiente
+  }, [pendiente, sesion])
+  // Where the user is, as a mark: a detail opened or closed, or Peticiones left, changes it. A row's action that comes back
+  // after it changed (even to the same address) does nothing: the user moved on.
+  const viewMark = () => `${ultimoDetalle.current}:${salidas.current}`
+  const stillAt = (mark: string) => mark === viewMark() && esDeLaSeccion(window.location.pathname, 'requests')
+  const uploadFromRow = async (item: RequestItemResponse) => {
+    if (rowUploading !== null) return
+    setRowUploading(item.id)
+    setRowNotice(null)
+    const title = `«${requestDisplayTitle(item)}»`
+    const mark = viewMark()
+    const stillOnList = () => stillAt(mark) && getDetailIdFromPath('requests') == null
+    try {
+      let d: Awaited<ReturnType<typeof getRequestDetail>>
+      try {
+        d = await getRequestDetail(item.id)
+      } catch {
+        if (stillOnList()) setRowNotice({ text: t('No se pudo abrir {title}. Prueba de nuevo.', { title }), requestId: item.id })
+        return
+      }
+      // The user moved on while the request was read: the wizard doesn't take over what they chose instead.
+      if (!stillOnList()) return
+      const target = d.match ? (d.match.library_target_id ?? d.match.library_item_id ?? item.library_item_id) : null
+      const fresh = {
+        // The detail's top-level state is the request's own («Sin coincidencia», «Reclamado»…); the list's is the
+        // match's, which the detail carries in `match.status` (as RequestDetailPage reads it).
+        compatibility_status: d.match ? d.match.status : (d.compatibility_status ?? item.compatibility_status),
+        library_item_id: d.library_item_id ?? item.library_item_id,
+        readiness_status: d.readiness_status ?? item.readiness_status,
+      }
+      if (target == null || rowUpload(fresh) === null) {
+        setRowNotice({
+          text: t('{title} ya no se puede subir desde la lista (su subida ya empezó o cambió su estado).', { title }),
+          requestId: item.id,
+        })
+        // With the list as it is now (its search or filters may have changed while the request was read).
+        latestList.current.loadItems(requestedOffset.current, true)
+        return
+      }
+      // Leaving for the wizard: if it closes without uploading, the focus comes back to this «Subir», in its place.
+      rememberPlace(item.id, 'upload')
+      try {
+        await openUploadOrThrow(target, {
+          season: item.req_season,
+          episode: item.req_scope === 'episode' ? item.req_episode : null,
+          tracker: item.tracker,
+        }, item.id, stillOnList)
+      } catch (e) {
+        if (!stillOnList()) return
+        // Only a 404 means the library row is gone; anything else is a failed read worth retrying.
+        const gone = e instanceof ApiClientError && e.status === 404
+        setRowNotice({
+          text: gone
+            ? t('No se pudo abrir {title}: puede que ya no esté en la biblioteca tras la última sincronización.', { title })
+            : t('No se pudo abrir {title}. Prueba de nuevo.', { title }),
+          requestId: item.id,
+        })
+      } finally {
+        dropUnopenedWizardPlace()
+      }
+    } finally {
+      setRowUploading(null)
+    }
+  }
+  // The detail's «Subir a eMuwarez»: closing the wizard without uploading comes back to the list where the detail was
+  // opened from, like a row's «Subir» does, at that request's title.
+  const uploadFromDetail = async (libraryItemId: number, preselect?: PreseleccionDePeticion, requestId?: number) => {
+    if (returnTo.current) returnTo.current = { ...returnTo.current, wizard: true, wizardFor: requestId }
+    try { await openUploadOrThrow(libraryItemId, preselect, requestId) } catch { /* the detail's button only shows with a match */ }
+    finally { dropUnopenedWizardPlace() }
+  }
+
+  // «Ver la subida», on a row or in the detail of a request whose upload is running or queued. The list doesn't carry
+  // the job's id, so the active uploads are read once: the one linked to this request opens in Subidas; for an older
+  // job not linked to it, the one of its library row (the matched row or the season asked for) to the same tracker,
+  // never another tracker's upload of the same file. Without one, Subidas opens on its list, where it is. While the
+  // read is out, further presses do nothing (`viewingUpload`).
+  const [viewingUpload, setViewingUpload] = useState<number | null>(null)
+  const viewingRef = useRef(false)
+  const viewUpload = async (item: RequestItemResponse, libraryIds: (number | null | undefined)[] = [item.library_item_id]) => {
+    if (viewingRef.current) return
+    viewingRef.current = true
+    setViewingUpload(item.id)
+    const mark = viewMark()
+    let jobId: number | null = null
+    try {
+      // A job waiting for its slot ('ready' at stage 'queued') counts as uploading too, as the readiness says.
+      const jobs = (await getUploads({ status: [...ACTIVE_JOB_STATUSES, 'ready'].join(','), limit: 200 }))
+        .filter(j => j.status !== 'ready' || j.stage === 'queued')
+      const tracker = item.tracker ?? 'emu'
+      const rows = new Set(libraryIds.filter((id): id is number => id != null))
+      // A row knows only the matched row; a season or episode asked for is in the request's detail.
+      if (libraryIds.length === 1 && item.req_scope && item.req_scope !== 'all') {
+        const d = await getRequestDetail(item.id).catch(() => null)
+        if (d?.match?.library_target_id != null) rows.add(d.match.library_target_id)
+      }
+      const job = jobs.find(j => j.request_item_id === item.id && (j.tracker ?? 'emu') === tracker)
+        ?? jobs.find(j => j.request_item_id == null && j.library_item_id != null && rows.has(j.library_item_id)
+          && (j.tracker ?? 'emu') === tracker)
+      jobId = job?.id ?? null
+    } catch { /* Subidas opens anyway: the upload is in its list */ }
+    viewingRef.current = false
+    setViewingUpload(null)
+    // The user moved on while the uploads were read (another section, another detail, the list): they stay there.
+    if (!stillAt(mark)) return
+    // No job found: Subidas opens on its list, not on a job an earlier press left waiting there.
+    try {
+      if (jobId != null) sessionStorage.setItem('emuwarez_open_upload', String(jobId))
+      else sessionStorage.removeItem('emuwarez_open_upload')
+    } catch { /* ignore */ }
+    onNavigate?.('uploads')
+  }
+
+  // Where the list was when a request's detail or the wizard took its place: which row, which of its controls (its
+  // title, or the «Subir» that opened the wizard) and how far down. Coming back («Volver a Peticiones», Back, or the
+  // wizard closed without uploading) puts the list there again and the focus on that control.
+  // `wizard`: the place was kept for the upload wizard (a row's «Subir», or the «Subir a eMuwarez» of a detail opened from it).
+  // `wizardFor`: the request whose wizard the place waits for (the row's own, or a detail opened from its detail).
+  const returnTo = useRef<{
+    id: number; control: 'title' | 'upload'; scrollTop: number | null; wizard?: boolean; wizardFor?: number
+  } | null>(null)
+  const rememberPlace = (id: number, control: 'title' | 'upload') => {
+    const list = scrollRef.current
+    // Only from the list: a request opened from another request's detail goes back to the row the list was left on.
+    if (list) {
+      returnTo.current = { id, control, scrollTop: list.scrollTop, wizard: control === 'upload', wizardFor: control === 'upload' ? id : undefined }
+    }
+  }
+  // `fallbackId`: the request whose detail just closed, when no place was kept for it (opened by its URL, from a
+  // notification or the Panel): its row, wherever it is in the list.
+  const restorePlace = (fallbackId?: number | null) => {
+    const place = returnTo.current ?? (fallbackId != null ? { id: fallbackId, control: 'title' as const, scrollTop: null } : null)
+    returnTo.current = null
+    const list = scrollRef.current
+    if (!place) return
+    // The list is still loading (a detail opened by its address can come back before it): the place waits for it.
+    if (!list) { pendingRestore.current = place; return }
+    // Its row is in a folded group: the group's header, which shows it, takes the focus.
+    const group = gruposRef.current.find(g => g.items.some(i => i.id === place.id))
+    if (group && plegadosRef.current.has(group.id)) {
+      const toggle = list.querySelector<HTMLElement>(`#pet-grupo-${group.id} .pet-grupo-boton`)
+      if (toggle) {
+        toggle.focus({ preventScroll: true })
+        desplazarAlContenedor(toggle, { block: 'nearest', margen: stickyHeaderHeight() + 44 })
+        return
+      }
+    }
+    // Where the row should be in a virtualized list that hasn't painted it: its place among the rows, at the estimated
+    // height, in the middle of the view. Close enough: the list paints well past what shows.
+    const estimate = () => {
+      const i = elementosRef.current.findIndex(e => e.tipo === 'peticion' && e.item.id === place.id)
+      return i < 0 ? null : Math.max(0, i * ALTO_FILA - list.clientHeight / 2)
+    }
+    let estimated = place.scrollTop == null
+    const top = place.scrollTop ?? estimate()
+    if (top == null) return
+    list.scrollTop = top
+    // A virtualized list paints the rows of the new position after its scroll event: a few frames at most.
+    let frames = 0
+    const focusRow = () => {
+      const row = list.querySelector(`tr[data-request-id="${place.id}"]`)
+      const control = (place.control === 'upload' ? row?.querySelector<HTMLElement>('.pet-upload') : null)
+        ?? row?.querySelector<HTMLElement>('.lib-title-link')
+      if (control) {
+        control.focus({ preventScroll: true })
+        // If the list changed meanwhile (a reload, another order), bring the row into view under the sticky headers.
+        desplazarAlContenedor(row as HTMLElement, { block: 'nearest', margen: stickyHeaderHeight() + 44 })
+      } else if (++frames < 6) requestAnimationFrame(focusRow)
+      else if (!estimated) {
+        // The kept position doesn't show it any more (the list moved on): look where it is now.
+        estimated = true
+        const again = estimate()
+        if (again == null) return
+        frames = 0
+        list.scrollTop = again
+        requestAnimationFrame(focusRow)
+      }
+    }
+    focusRow()
+  }
+  // A place waiting for the list to mount; dropped when the user opens another detail or leaves Peticiones.
+  const pendingRestore = useRef<{ id: number; control: 'title' | 'upload'; scrollTop: number | null } | null>(null)
+  useEffect(() => {
+    const place = pendingRestore.current
+    if (!place || !scrollRef.current) return
+    pendingRestore.current = null
+    returnTo.current = place
+    restorePlace()
+  })
+  const [restoreTick, setRestoreTick] = useState(0)
+  useEffect(() => { if (restoreTick > 0) restorePlace(closedDetailId.current) }, [restoreTick])  // eslint-disable-line react-hooks/exhaustive-deps -- only when a detail closed; it reads refs
 
   const computeFacets = (list: RequestItemResponse[]) => {
     const uniq = (vals: (string | null | undefined)[]) =>
@@ -800,8 +1155,12 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   // buena para los filtros de ahora (la de un filtro nuevo se ha tirado), avisa como cualquier otra.
   const ultimaCarga = useRef(0)
   const sinRespuestaBuena = useRef(true)
+  // The page the newest load asked for: `offset` only moves when its answer lands, so a reload in between must not
+  // ask for the old page (and, being newer, drop the first page a changed filter is waiting for).
+  const requestedOffset = useRef(0)
   const loadItems = useCallback(async (off = 0, silencioso = false) => {
     const esta = ++ultimaCarga.current
+    requestedOffset.current = off
     if (!silencioso) sinRespuestaBuena.current = true
     const callar = silencioso && !sinRespuestaBuena.current
     setLoading(true)
@@ -835,6 +1194,9 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
       if (esta === ultimaCarga.current) setLoading(false)
     }
   }, [debouncedSearch, statusFilter, categoryFilter, resolutionFilter, sourceFilter, authorFilter, instanceFilter, sortBy, isUnfiltered])
+  // The reload a row's refused «Subir» asks for uses the list as it is when the answer comes, not when it was pressed.
+  const latestList = useRef({ loadItems })
+  latestList.current = { loadItems }
 
   // Populate filter dropdown options from the full (unfiltered) dataset so they
   // stay stable regardless of the active filters. Only needed when a filter
@@ -885,7 +1247,20 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   // Abrir y refrescar la ficha piden en orden: una respuesta más vieja que la última aplicada se tira.
   const pedidaFicha = useRef(0)
   const aplicadaFicha = useRef(0)
-  const closeRequestDetail = () => {
+  // `restore`: back to the list where it was left, with the focus on the row (not when leaving Peticiones). Only when a
+  // detail was open: every change of section also passes through here (popstate), and must not take the place kept
+  // for the wizard.
+  const detailOpen = useRef(false)
+  // Which request's detail is open, and the one that just closed (for its row, when no place was kept for it).
+  const openDetailId = useRef<number | null>(null)
+  const closedDetailId = useRef<number | null>(null)
+  const closeRequestDetail = (restore = true) => {
+    if (restore && detailOpen.current) {
+      closedDetailId.current = openDetailId.current
+      setRestoreTick(n => n + 1)
+    }
+    detailOpen.current = false
+    openDetailId.current = null
     ultimoDetalle.current++
     closeDetailPath('requests')
     setSelectedId(null)
@@ -896,6 +1271,10 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   }
 
   const openRequestDetail = async (id: number) => {
+    pendingRestore.current = null
+    rememberPlace(id, 'title')
+    detailOpen.current = true
+    openDetailId.current = id
     const esta = ++ultimoDetalle.current
     const pedida = ++pedidaFicha.current
     pushDetailPath('requests', id)
@@ -920,8 +1299,11 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
     await openRequestDetail(id)
   }
 
-  // Lo encolado desde el asistente cambia el estado de la petición.
-  useAlEncolarSubida(() => { loadItems(offset) })
+  // What the wizard queues changes the request's state. Its row has no «Subir» to come back to any more.
+  useAlEncolarSubida(() => {
+    if (returnTo.current?.wizard) returnTo.current = null
+    loadItems(offset)
+  })
 
   // Deep link from the Dashboard "Recomendaciones" panel: open a specific
   // request's detail when its id se apuntó antes de venir aquí. Al ENTRAR y
@@ -934,7 +1316,23 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
       if (stashed) sessionStorage.removeItem('emuwarez_open_request')
     } catch { /* ignore */ }
     const id = stashed ? parseInt(stashed, 10) : NaN
-    if (!Number.isNaN(id)) handleRowClick(id)
+    const backFromWizard = keptForWizard.current
+    keptForWizard.current = false
+    // Kept only for a straight return from the wizard: through another section (the sidebar moves with pushState, so
+    // no popstate saw it), the list starts afresh like after any other exit.
+    if (backFromWizard && previousSection() !== SECCION_ASISTENTE) {
+      returnTo.current = null
+      resetList()
+      if (Number.isNaN(id)) return
+    }
+    if (!Number.isNaN(id)) {
+      returnTo.current = null
+      if (backFromWizard) resetList()
+      handleRowClick(id)
+      return
+    }
+    // Back from the wizard a row's «Subir» opened, without uploading: the focus goes back to that «Subir».
+    if (returnTo.current?.wizard) restorePlace()
   })
 
   function quitarFiltros() {
@@ -944,10 +1342,35 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
     setOffset(0)
   }
   // Al salir, de vuelta a la tabla sin filtros, con el orden por defecto y sin nada marcado.
-  useAlSalir(() => {
-    closeRequestDetail()
+  const resetList = () => {
     quitarFiltros()
     setSortBy(ORDEN_POR_GRUPOS)
+  }
+  // Leaving for the wizard from a row's «Subir» keeps the list as it was (search, filters, order), so closing the wizard
+  // comes back to that same list, at the place of that «Subir». Only straight back: once the app moves on to another
+  // section instead (every move passes through popstate), the list starts afresh like after any other exit.
+  const keptForWizard = useRef(false)
+  useEffect(() => {
+    const onPopState = () => {
+      if (!keptForWizard.current) return
+      const path = window.location.pathname
+      if (esDeLaSeccion(path, SECCION_ASISTENTE) || esDeLaSeccion(path, 'requests')) return
+      keptForWizard.current = false
+      returnTo.current = null
+      resetList()
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one listener; it only reads refs and state setters
+  }, [])
+  useAlSalir(() => {
+    // Leaving for the wizard keeps the place of the «Subir» that opened it; anything else starts afresh next time.
+    const toWizard = !!returnTo.current?.wizard
+    if (!toWizard) returnTo.current = null
+    pendingRestore.current = null
+    keptForWizard.current = toWizard
+    closeRequestDetail(false)
+    if (!toWizard) resetList()
     salidas.current++
     limpiarLote()
     setModoSeleccion(false)
@@ -1055,11 +1478,13 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
 
     const onPopState = () => {
       const popId = getDetailIdFromPath('requests')
-      if (popId == null) closeRequestDetail()
+      // Back to the list only within Peticiones: leaving for another section restores nothing on a hidden list.
+      if (popId == null) closeRequestDetail(esDeLaSeccion(window.location.pathname, 'requests'))
       else openRequestDetail(popId)
     }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one listener; it only reads refs and state setters
   }, [])
 
   const displayItems = items
@@ -1072,28 +1497,97 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   const elementos = useMemo<ElementoDeLista<RequestItemResponse>[]>(() => (
     agrupada ? elementosDeLista(gruposVisibles, plegados) : displayItems.map(item => ({ tipo: 'peticion' as const, item }))
   ), [agrupada, gruposVisibles, plegados, displayItems])
+  const elementosRef = useRef(elementos)
+  elementosRef.current = elementos
+  const gruposRef = useRef(gruposVisibles)
+  gruposRef.current = gruposVisibles
+  const plegadosRef = useRef(plegados)
+  plegadosRef.current = plegados
   const scrollRef = useRef<HTMLDivElement>(null)
   const theadRef = useRef<HTMLTableSectionElement>(null)
   // Las peticiones reales no traen votos ni comentarios: sin dato, sin columna.
   const hayVotos = displayItems.some(i => i.votes != null)
   const hayComentarios = displayItems.some(i => i.comments != null)
 
-  const columnas = 9 + Number(hayVotos) + Number(hayComentarios)
+  // Six columns, most of them two lines (as Biblioteca): the title with its type, season and tracker; the reward with
+  // the votes and comments under it; what is asked (resolution over source); the state with its Radarr/Sonarr under
+  // it; who asked and when; and the row's action.
+  const columnas = 6
   // «Seleccionar» solo sale si hay algo que marcar (o el modo ya está puesto). Lo marcado que el filtro de ahora no
   // enseña se cuenta aparte en la barra.
   const haySeleccionables = displayItems.some(peticionSeleccionableEnLote)
   const idsALaVista = modoSeleccion ? new Set(displayItems.map(i => i.id)) : null
   const ocultasPorFiltro = idsALaVista ? [...seleccion.keys()].filter(id => !idsALaVista.has(id)).length : 0
+  // The row's action. «Subir»: outlined in the accent on a ready row, neutral on a partial one; nothing on the rest,
+  // whose reason is in the Compatibilidad cell. A request whose upload is running or queued gets «Ver la subida»
+  // instead, never a second «Subir». Neither opens the row's detail (the whole row does that). Not while «Seleccionar»
+  // is on: the checkbox is the row's action then, and leaving the page would drop what was marked.
+  const actionKind = (item: RequestItemResponse): 'view' | 'upload' | null => {
+    if (modoSeleccion) return null
+    if (item.readiness_status === 'uploading') return 'view'
+    return rowUpload(item) ? 'upload' : null
+  }
+  // On the phone the action sits at the end of the card's first line, after the reward. Every card of a group (of the
+  // whole list, when flat) with any action keeps a slot of the same width for it, empty or not, so the rewards line up
+  // on one right edge: `slots` says which slot, by the widest action there.
+  const slots = useMemo(() => {
+    const widest = (list: RequestItemResponse[]) => {
+      const kinds = new Set(list.map(actionKind))
+      return kinds.has('view') ? 'view' : kinds.has('upload') ? 'upload' : null
+    }
+    return new Map<GrupoPeticion | null, 'view' | 'upload' | null>(agrupada
+      ? gruposVisibles.map(g => [g.id, widest(g.items)])
+      : [[null, widest(displayItems)]])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- actionKind only reads modoSeleccion
+  }, [agrupada, gruposVisibles, displayItems, modoSeleccion])
+  const rowAction = (item: RequestItemResponse) => {
+    if (modoSeleccion) return null
+    const title = requestDisplayTitle(item)
+    if (item.readiness_status === 'uploading') {
+      return (
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm pet-view-upload"
+          aria-label={t('Ver la subida de «{title}»', { title })}
+          aria-busy={viewingUpload === item.id || undefined}
+          onClick={e => { e.stopPropagation(); viewUpload(item) }}
+        >
+          {t('Ver la subida')}
+        </button>
+      )
+    }
+    const kind = rowUpload(item)
+    if (!kind) return null
+    const tracker = item.tracker_nombre ?? 'eMuwarez'
+    const busy = rowUploading === item.id
+    return (
+      <button
+        type="button"
+        className={`btn btn-sm pet-upload pet-upload-${kind}`}
+        aria-label={kind === 'ready'
+          ? t('Subir «{title}» a {tracker}', { title, tracker })
+          : t('Subir lo que tienes de «{title}» a {tracker}', { title, tracker })}
+        aria-busy={busy || undefined}
+        aria-disabled={(rowUploading !== null && !busy) || undefined}
+        onClick={e => { e.stopPropagation(); uploadFromRow(item) }}
+      >
+        <UploadButtonIcon /> {t('Subir')}
+      </button>
+    )
+  }
+
   const fila = (item: RequestItemResponse) => {
     const partes = requestTitleParts(item)
+    const hasExtra = partes.scope || (item.tracker && item.tracker !== 'emu')
+    const slot = slots.get(agrupada ? grupoDePeticion(item) : null)
     return (
     <tr
       key={item.id}
+      data-request-id={item.id}
       onClick={() => handleRowClick(item.id)}
-      className={selectedId === item.id ? 'clickable row-selected' : 'clickable'}
+      className={`clickable${selectedId === item.id ? ' row-selected' : ''}${slot ? ` pet-slot-${slot}` : ''}`}
     >
-      {/* Por debajo de 760 px la fila es una tarjeta (peticiones.css): las clases pet-col-* y pet-meta dicen qué va
-          en cada línea. */}
+      {/* Below 760 px the row is a card (peticiones.css): the pet-col-* classes say what goes on each line. */}
       <td className="pet-col-titulo">
         <div className="pet-titulo-fila">
           {/* La casilla va dentro de la celda Título, no en una columna nueva: `columnas` cuenta las de la tabla. */}
@@ -1107,7 +1601,7 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
             <span className="pet-casilla-hueco" aria-hidden="true" />
           ))}
           <RequestPoster url={item.poster_url} category={item.category} />
-          {/* The name on top; below it, which season or episode they ask for and the tracker, when there is one. */}
+          {/* The name on top; below it the type, then the season or episode asked for and the tracker, if any. */}
           <div className="pet-min-0 pet-titulo-texto">
             <HoverTitle
               className="lib-title-link"
@@ -1117,30 +1611,42 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
             >
               <DetailTitleText title={partes.name} />
             </HoverTitle>
-            {(partes.scope || (item.tracker && item.tracker !== 'emu')) && (
-              <div className="pet-titulo-extra">
-                {partes.scope && <span className="pet-alcance">{partes.scope}</span>}
-                <ChipTracker tracker={item.tracker} nombre={item.tracker_nombre} />
-              </div>
-            )}
+            <div className="pet-line2">
+              <span className="pet-tipo">{tipoOf(item.category).label}</span>
+              {hasExtra && (
+                <span className="pet-titulo-extra">
+                  {partes.scope && <span className="pet-alcance">{partes.scope}</span>}
+                  <ChipTracker tracker={item.tracker} nombre={item.tracker_nombre} />
+                </span>
+              )}
+            </div>
           </div>
         </div>
       </td>
-      <td className="pet-nowrap pet-tipo pet-meta">
-        <PlainValue icon={<TypeValueIcon />}>{tipoOf(item.category).label}</PlainValue>
+      <td className="pet-col-reward">
+        <div className="pet-puntos">{item.points != null ? <><IconoPuntos />{fmtNum(item.points)}</> : <span className="pet-muted">—</span>}</div>
+        {(hayVotos || hayComentarios) && (
+          <div className="pet-line2 pet-stats">
+            {hayVotos && <span className="pet-stat"><VotesIcon /><span className="solo-lector">{t('Votos')}</span>{item.votes ?? '—'}</span>}
+            {hayComentarios && <span className="pet-stat"><CommentsIcon /><span className="solo-lector">{t('Comentarios')}</span>{item.comments ?? '—'}</span>}
+          </div>
+        )}
       </td>
-      <td className="pet-nowrap pet-sec pet-col-origen"><OriginCell item={item} instances={instances} alwaysChip={false} /></td>
+      <td className="pet-col-asked">
+        <div className="pet-asked-res"><AskedValue value={item.requested_resolution} /></div>
+        <div className="pet-line2"><AskedValue value={item.requested_source} /></div>
+      </td>
       <td className="pet-col-compat">
-        <CompatibilityBadge status={item.compatibility_status} reclamada={item.reclamada_por} />
-        {motivoDeLaPreparacion(item) && <div className="pet-motivo">{motivoDeLaPreparacion(item)}</div>}
+        <CompatibilityState item={item} grouped={agrupada} />
+        {item.instance_type && (
+          <div className="pet-line2 pet-col-origen"><OriginCell item={item} instances={instances} quiet /></div>
+        )}
       </td>
-      <td className={`pet-t12 pet-nowrap pet-sec pet-col-autor${item.is_mine && item.author ? ' pet-meta pet-col-autor-mio' : ''}`}><AuthorCell author={item.author} isMine={item.is_mine} /></td>
-      <td className="pet-nowrap pet-sec pet-meta"><SpecPlainValue value={item.requested_resolution} icon={ResolutionValueIcon} /></td>
-      <td className="pet-nowrap pet-sec pet-meta"><SpecPlainValue value={item.requested_source} icon={SourceValueIcon} /></td>
-      {hayVotos && <td className="pet-centro pet-t12 pet-sec pet-col-votos">{item.votes ?? '—'}</td>}
-      {hayComentarios && <td className="pet-centro pet-t12 pet-sec pet-col-votos">{item.comments ?? '—'}</td>}
-      <td className="pet-puntos">{item.points != null ? <><IconoPuntos />{fmtNum(item.points)}</> : <span className="pet-muted">—</span>}</td>
-      <CreatedAtCell createdAt={item.created_at} />
+      <td className={`pet-col-autor${item.is_mine && item.author ? ' pet-col-autor-mio' : ''}`}>
+        <div className="pet-author"><AuthorCell author={item.author} isMine={item.is_mine} /></div>
+        <div className="pet-line2"><CreatedAt createdAt={item.created_at} /></div>
+      </td>
+      <td className="pet-col-action">{rowAction(item)}</td>
     </tr>
     )
   }
@@ -1175,10 +1681,12 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
             instances={instances}
             item={detail}
             readiness={readiness}
-            onBack={closeRequestDetail}
+            onBack={() => closeRequestDetail()}
             onShowCandidates={() => setShowCandidates(true)}
-            onUpload={openUpload}
+            onUpload={uploadFromDetail}
             onOpenLibraryItem={goToLibraryItem}
+            onViewUpload={ids => viewUpload(detail, ids)}
+            viewingUpload={viewingUpload === detail.id}
           />
         )
       ) : (
@@ -1261,38 +1769,85 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
         )}
 
           <div className="activity-section pet-seccion">
+            {rowNotice && (
+              <div className="pet-row-notice" role="alert" onKeyDown={e => { if (e.key === 'Escape') closeRowNotice() }}>
+                <span>{rowNotice.text}</span>
+                <span className="pet-row-notice-actions">
+                  <button
+                    type="button" className="btn btn-secondary btn-sm" ref={noticeOpenRef}
+                    onClick={() => { const id = rowNotice.requestId; setRowNotice(null); openRequestDetail(id) }}
+                  >
+                    {t('Abrir ficha')}
+                  </button>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={closeRowNotice}>{t('Cerrar aviso')}</button>
+                </span>
+              </div>
+            )}
             <div className="pet-scroll" ref={scrollRef}>
               <table className="data-table pet-tabla">
                 <thead ref={theadRef}>
+                  {/* Each two-line column's header mirrors its cells: the control of the top line over the one of the
+                      bottom line. Every filter and sort stays here at every width. */}
                   <tr>
-                    <th className="pet-col-titulo">{t('Título')}</th>
-                    <th className="pet-tipo"><HeaderFilter label={t('Tipo')} value={categoryFilter} onChange={setCategoryFilter} options={[
-                      // Same label the Tipo column shows, or the filter would
-                      // offer "TV" for a column that says "Serie".
-                      { value: '', label: t('Todos') }, ...facets.categories.map(c => ({ value: c, label: tipoOf(c).label })),
-                    ]} /></th>
-                    <th className="pet-sec pet-col-origen"><HeaderFilter label={t('Origen')} value={instanceFilter} onChange={setInstanceFilter} options={[
-                      { value: '', label: t('Todos') }, ...facets.instances,
-                    ]} /></th>
-                    <th><HeaderFilter label={t('Compatibilidad')} value={statusFilter} onChange={setStatusFilter} options={[
-                      // Labels, not raw values, or the filter would offer
-                      // "No disponible" for a column that says "Faltante".
-                      { value: '', label: t('Todas') }, ...facets.statuses.map(s => ({ value: s, label: getRequestStatusInfo(s).label })),
-                    ]} /></th>
-                    <th className="pet-sec pet-col-autor"><HeaderFilter label={t('Autor')} value={authorFilter} onChange={setAuthorFilter} options={[
-                      { value: '', label: t('Todos') }, ...facets.authors.map(a => ({ value: a, label: a })),
-                    ]} /></th>
-                    <th className="pet-sec"><HeaderFilter label={t('Resolución')} value={resolutionFilter} onChange={setResolutionFilter} options={[
-                      { value: '', label: t('Todas') }, ...facets.resolutions.map(r => ({ value: r, label: etiquetaPedido(r) })),
-                    ]} /></th>
-                    <th className="pet-sec"><HeaderFilter label={t('Source')} value={sourceFilter} onChange={setSourceFilter} options={[
-                      { value: '', label: t('Todos') }, ...facets.sources.map(s => ({ value: s, label: etiquetaPedido(s) })),
-                    ]} /></th>
-                    {/* Solo un icono: el nombre, para el lector de pantalla. */}
-                    {hayVotos && <th className="pet-centro pet-sec pet-col-votos" {...votesHeaderTip.triggerProps}><VotesIcon /><span className="solo-lector">{t('Votos')}</span>{votesHeaderTip.tooltipNode}</th>}
-                    {hayComentarios && <th className="pet-centro pet-sec pet-col-votos" {...commentsHeaderTip.triggerProps}><CommentsIcon /><span className="solo-lector">{t('Comentarios')}</span>{commentsHeaderTip.tooltipNode}</th>}
-                    <HeaderSort label={<IconoPuntos />} nombre={t('Puntos / recompensa')} desc="points_desc" asc="points_asc" sortBy={sortBy} onSort={setSortBy} align="center" />
-                    <HeaderSort label={t('Creada')} desc="created_desc" asc="created_asc" sortBy={sortBy} onSort={setSortBy} />
+                    <th className="pet-col-titulo" aria-label={t('Título')}>
+                      <div className="pet-head-double">
+                        <span className="pet-head-line"><span className="pet-head-name">{t('Título')}</span></span>
+                        <span className="pet-head-line"><HeaderFilter label={t('Tipo')} value={categoryFilter} onChange={setCategoryFilter} options={[
+                          // Same label the type line shows, or the filter would offer "TV" for a row that says "Serie".
+                          { value: '', label: t('Todos') }, ...facets.categories.map(c => ({ value: c, label: tipoOf(c).label })),
+                        ]} /></span>
+                      </div>
+                    </th>
+                    <th
+                      className="pet-col-reward" aria-label={t('Recompensa')}
+                      aria-sort={sortBy === 'points_desc' ? 'descending' : sortBy === 'points_asc' ? 'ascending' : 'none'}
+                    >
+                      <div className="pet-head-double">
+                        <span className="pet-head-line">
+                          <SortButton label={<span className="pet-head-reward"><IconoPuntos />{t('Recompensa')}</span>} nombre={t('Puntos / recompensa')} desc="points_desc" asc="points_asc" sortBy={sortBy} onSort={setSortBy} />
+                        </span>
+                        {(hayVotos || hayComentarios) && (
+                          <span className="pet-head-line pet-head-stats">
+                            {/* Solo un icono: el nombre, para el lector de pantalla. */}
+                            {hayVotos && <span className="pet-head-name" {...votesHeaderTip.triggerProps}><VotesIcon /><span className="solo-lector">{t('Votos')}</span>{votesHeaderTip.tooltipNode}</span>}
+                            {hayComentarios && <span className="pet-head-name" {...commentsHeaderTip.triggerProps}><CommentsIcon /><span className="solo-lector">{t('Comentarios')}</span>{commentsHeaderTip.tooltipNode}</span>}
+                          </span>
+                        )}
+                      </div>
+                    </th>
+                    <th className="pet-col-asked" aria-label={t('Lo que piden')}>
+                      <div className="pet-head-double">
+                        <span className="pet-head-line"><HeaderFilter label={t('Resolución')} value={resolutionFilter} onChange={setResolutionFilter} options={[
+                          { value: '', label: t('Todas') }, ...facets.resolutions.map(r => ({ value: r, label: etiquetaPedido(r) })),
+                        ]} /></span>
+                        <span className="pet-head-line"><HeaderFilter label={t('Source')} value={sourceFilter} onChange={setSourceFilter} options={[
+                          { value: '', label: t('Todos') }, ...facets.sources.map(s => ({ value: s, label: etiquetaPedido(s) })),
+                        ]} /></span>
+                      </div>
+                    </th>
+                    <th className="pet-col-compat" aria-label={t('Compatibilidad y origen')}>
+                      <div className="pet-head-double">
+                        <span className="pet-head-line"><HeaderFilter label={t('Compatibilidad')} value={statusFilter} onChange={setStatusFilter} options={[
+                          // Labels, not raw values, or the filter would offer
+                          // "No disponible" for a column that says "Faltante".
+                          { value: '', label: t('Todas') }, ...facets.statuses.map(s => ({ value: s, label: getRequestStatusInfo(s).label })),
+                        ]} /></span>
+                        <span className="pet-head-line"><HeaderFilter label={t('Origen')} value={instanceFilter} onChange={setInstanceFilter} options={[
+                          { value: '', label: t('Todos') }, ...facets.instances,
+                        ]} /></span>
+                      </div>
+                    </th>
+                    {/* Two columns' controls in one header: no aria-sort here, which would announce the author column as
+                        sorted. «Creada» says its order with its own button. */}
+                    <th className="pet-col-autor" aria-label={t('Autor y fecha')}>
+                      <div className="pet-head-double">
+                        <span className="pet-head-line"><HeaderFilter label={t('Autor')} value={authorFilter} onChange={setAuthorFilter} options={[
+                          { value: '', label: t('Todos') }, ...facets.authors.map(a => ({ value: a, label: a })),
+                        ]} /></span>
+                        <span className="pet-head-line"><SortButton label={t('Creada')} nombre={sortBy === 'created_desc' ? t('Creada, más recientes primero') : sortBy === 'created_asc' ? t('Creada, más antiguas primero') : t('Creada')} desc="created_desc" asc="created_asc" sortBy={sortBy} onSort={setSortBy} /></span>
+                      </div>
+                    </th>
+                    <th className="pet-col-action"><span className="solo-lector">{t('Acción')}</span></th>
                   </tr>
                 </thead>
                 {displayItems.length === 0 && (

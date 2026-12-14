@@ -43,6 +43,15 @@
   }
 }
 
+/* Phone: the sync block goes under the title (like Biblioteca), instead of running off the right edge. */
+@media (max-width: 760px) {
+  .pet-pagina > .page-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+}
+
 /* Móvil: el buscador y «Seleccionar» en una línea, y el orden debajo a lo ancho; los bordes derechos, alineados. */
 @media (max-width: 760px) {
   .filters-bar .form-input.pet-buscar {
@@ -69,8 +78,11 @@
 }
 
 .pet-scroll {
+  /* The column header's height, under which each group's header sticks: two 24 px lines, their gap and the padding
+     (the group jump measures the real one). */
+  --pet-cabecera: 61px;
   /* Lo que queda bajo las cabeceras pegadas (columnas y grupo) no tapa la fila a la que se llega con Tab. */
-  scroll-padding-top: 76px;
+  scroll-padding-top: calc(var(--pet-cabecera) + 42px);
   overflow: auto;
   flex: 1;
   min-height: 0;
@@ -83,34 +95,44 @@
 .pet-titulo-fila {
   display: flex;
   gap: 10px;
-  align-items: center;
+  align-items: flex-start;
 }
 
 .pet-min-0 {
   min-width: 0;
 }
 
-/* The title cell's second line: the season or episode asked for and the tracker chip, smaller and muted, so a long
+/* The title cell's second line, after the type: the season or episode asked for and the tracker chip, so a long
    title isn't cut to make room for them. */
 .pet-titulo-extra {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 2px 6px;
-  margin-top: 3px;
-  font-size: 12px;
-  color: var(--text-secondary);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .pet-alcance {
   white-space: nowrap;
 }
 
-/* The chip wraps under the season when the cell is narrow, and never grows past the cell. */
+/* The chip wraps under the season when the cell is narrow, and never grows past the cell. On the title's second line
+   it is the line's height (16 px, its logo 12), so a row with a tracker is as tall as the rest. */
 .pet-titulo-extra > .sub-tracker-chip {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 16px;
   max-width: 100%;
+  padding: 0 6px;
   overflow: hidden;
+  line-height: 14px;
   text-overflow: ellipsis;
+}
+
+.pet-titulo-extra > .sub-tracker-chip .logo-tracker {
+  height: 12px;
 }
 
 /* En modo Seleccionar, la fila que no se puede marcar guarda el sitio de la casilla (15 px y su margen por defecto). */
@@ -180,7 +202,7 @@
   }
 
   .pet-scroll {
-    --pet-cabecera: var(--tap-min);
+    --pet-cabecera: calc(2 * var(--tap-min) + 12px);
   }
 }
 
@@ -271,53 +293,358 @@
   font-weight: 400;
 }
 
-/* Margen horizontal de celda algo menor que el de otras tablas: con once columnas, a 1280 px la fila entera cabe sin
-   desplazar. El título conserva el suyo. */
+/* The list: six columns, most of them two lines (as Biblioteca's). Every cell starts at the row's top line, so the
+   primary lines (title, reward, resolution, state, author) read as one line across and the muted lines sit under
+   them. The header mirrors the cells: each column's control for its top line over the one for its bottom line. */
 .data-table.pet-tabla td {
-  padding-inline: 6px;
-}
-
-.data-table.pet-tabla .hf-trigger {
-  padding-inline: 8px;
+  padding: 7px 10px;
+  vertical-align: top;
 }
 
 .data-table.pet-tabla td:first-child {
-  padding-inline: 12px;
+  padding-inline-start: 12px;
 }
 
-/* Con poco ancho (tableta apaisada, ventana estrecha) se van Origen, Autor, votos y comentarios, que también están en
-   la ficha, y el título conserva sitio para dos o tres líneas: así se ven la recompensa y la fecha sin desplazar. */
-@container (max-width: 1000px) {
-  .data-table.pet-tabla .pet-col-origen,
-  .data-table.pet-tabla .pet-col-autor,
-  .data-table.pet-tabla .pet-col-votos {
-    display: none;
+.data-table.pet-tabla thead th {
+  padding: 5px 6px;
+  vertical-align: top;
+}
+
+.data-table.pet-tabla thead th:first-child {
+  padding-inline-start: 6px;
+}
+
+.pet-head-double {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.pet-head-line {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 24px;
+}
+
+.pet-head-double .hf-trigger {
+  width: auto;
+  padding: 3px 6px;
+  border-radius: var(--radius-small);
+}
+
+/* The bottom line of the header is the legend of the cells' muted line: a lighter weight, as there. */
+.pet-head-line + .pet-head-line {
+  font-weight: 500;
+}
+
+.pet-head-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+}
+
+.pet-head-reward {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pet-head-reward .iconos-puntos {
+  width: 13px;
+  height: 13px;
+}
+
+/* Widths, fixed by the header (`table-layout: fixed`): the virtualized list paints different rows as it scrolls, and
+   with widths taken from them the columns jumped sideways from one group to the next, or pushed the table wider than
+   its box. The reward, what is asked, the author and the action get what their content needs; the title gets a share
+   and the state the rest (both wrap), so on a wide screen the room goes to the content, never to a gap before the
+   action. */
+.data-table.pet-tabla {
+  table-layout: fixed;
+}
+
+.data-table.pet-tabla th.pet-col-titulo {
+  width: 36%;
+}
+
+.data-table.pet-tabla th.pet-col-reward {
+  width: 136px;
+}
+
+.data-table.pet-tabla th.pet-col-asked {
+  width: 112px;
+}
+
+.data-table.pet-tabla th.pet-col-autor {
+  width: 128px;
+}
+
+.data-table.pet-tabla .pet-col-reward,
+.data-table.pet-tabla .pet-col-asked {
+  white-space: nowrap;
+}
+
+/* A long name ends in «…» (the detail has it whole). */
+.pet-author,
+.pet-col-autor .pet-line2 {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pet-col-autor .pet-line2 {
+  display: block;
+}
+
+.data-table.pet-tabla th.pet-col-action,
+.data-table.pet-tabla td.pet-col-action {
+  width: 116px;
+  padding-inline: 6px 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.data-table.pet-tabla td.pet-col-action {
+  padding-block: 5px;
+}
+
+/* Wide (1920 with the sidebar): the state's lines are short (the longest, a claim and a reason, about 290 px), so past
+   that its column only held empty space. It is
+   capped, and the room goes to the title (which then takes what is left) and to what is asked, with a little to the
+   author's name. (After the widths above: a container query adds no weight.) */
+@container (min-width: 1400px) {
+  .data-table.pet-tabla th.pet-col-titulo {
+    width: auto;
   }
 
-  .data-table.pet-tabla .pet-col-titulo {
-    min-width: 220px;
+  .data-table.pet-tabla th.pet-col-compat {
+    width: 300px;
+  }
+
+  .data-table.pet-tabla th.pet-col-asked {
+    width: 136px;
   }
 }
 
-/* Con poca anchura (móvil) cada petición es una tarjeta, con el mismo DOM de la fila:
-     1. [casilla] título (dos líneas como mucho) … moneda y puntos;
-     2. compatibilidad y el motivo por el que aún no está lista;
-     3. en gris: tipo · resolución · source · «hace 3 días» (y tu nombre en verde si es tuya).
-   Origen, el autor, votos y comentarios están en la ficha. La cabecera de columnas se queda como una tira de
-   filtros y órdenes, y la de cada grupo, pegada arriba como separador. Toda la tarjeta abre la ficha (la fila ya
-   tiene el clic; el título es el enlace de teclado). Mira el ancho de la sección, no el de la ventana: una tableta
-   vertical, con la barra lateral, también usa la tarjeta. */
+@container (min-width: 1600px) {
+  .data-table.pet-tabla th.pet-col-compat {
+    width: 330px;
+  }
+
+  .data-table.pet-tabla th.pet-col-asked {
+    width: 160px;
+  }
+
+  .data-table.pet-tabla th.pet-col-autor {
+    width: 152px;
+  }
+}
+
+/* A 2460 px monitor: with the title taking all that is left, short titles left a wide band before the reward. Past
+   1900 px every column gets a share instead, so the spare room spreads between the columns like any wide table. */
+@container (min-width: 1900px) {
+  .data-table.pet-tabla th.pet-col-titulo {
+    width: 34%;
+  }
+
+  .data-table.pet-tabla th.pet-col-reward,
+  .data-table.pet-tabla th.pet-col-asked {
+    width: 11%;
+  }
+
+  .data-table.pet-tabla th.pet-col-compat {
+    width: 24%;
+  }
+
+  .data-table.pet-tabla th.pet-col-autor {
+    width: 16%;
+  }
+}
+
+/* The muted second line of every cell. */
+.pet-line2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  margin-top: 3px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-secondary);
+}
+
+.pet-titulo-texto .lib-title-link {
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.pet-tipo {
+  white-space: nowrap;
+}
+
+/* Reward: the coin and the figure on the top line, the votes and comments under them. */
+.pet-puntos {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  line-height: 20px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.pet-puntos .iconos-puntos {
+  width: 13px;
+  height: 13px;
+}
+
+.pet-stats {
+  flex-wrap: nowrap;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pet-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.pet-stat .pet-svg-medio {
+  width: 13px;
+  height: 13px;
+}
+
+/* What is asked: the resolution on top, the source under it. */
+.pet-asked-res {
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.pet-any {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+.pet-any svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* State: the badge and the reason on one line, which wraps when the column is narrow (never pushes the table out);
+   the Radarr/Sonarr instance under it, as a plain link. */
+.pet-state-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+  min-height: 20px;
+}
+
+.pet-state-line .pet-motivo {
+  white-space: normal;
+}
+
+/* A badge never spills into the author's column: in a narrow column its words wrap inside it. */
+.pet-col-compat .badge,
+.pet-col-compat .pet-badges {
+  max-width: 100%;
+}
+
+.pet-col-compat .badge {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* A ready row's state, when the group already says it: a quiet tick, not a badge. */
+.pet-ready-cue {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.pet-author {
+  line-height: 20px;
+}
+
+/* Narrower (a laptop with the sidebar, a landscape tablet): less air between the columns, so all six stay with every
+   filter and sort; the title keeps room for two lines. */
+@container (max-width: 1100px) {
+  .data-table.pet-tabla td {
+    padding-inline: 7px;
+  }
+
+  .data-table.pet-tabla th.pet-col-titulo {
+    width: 32%;
+  }
+
+  .data-table.pet-tabla th.pet-col-reward {
+    width: 130px;
+  }
+
+  .data-table.pet-tabla th.pet-col-asked {
+    width: 104px;
+  }
+
+  .data-table.pet-tabla th.pet-col-autor {
+    width: 116px;
+  }
+
+  .data-table.pet-tabla th.pet-col-action,
+  .data-table.pet-tabla td.pet-col-action {
+    width: 112px;
+    padding-inline: 4px 10px;
+  }
+}
+
+/* Narrower still (a 960 px window, 1440 at 150 % zoom or with the UI at 130 %): the state column keeps a floor of
+   about 160 px, enough for its filter's whole label and a badge, by taking a smaller share for the title (which wraps
+   to two lines) and a little from the author (a long name ends in «…»). The reward keeps its width: its header's
+   «Recompensa» needs it whole. */
+@container (max-width: 900px) {
+  .data-table.pet-tabla th.pet-col-titulo {
+    width: 25%;
+  }
+
+  .data-table.pet-tabla th.pet-col-autor {
+    width: 104px;
+  }
+}
+
+@container (max-width: 820px) {
+  .data-table.pet-tabla th.pet-col-titulo {
+    width: 21%;
+  }
+}
+
+/* On a narrow screen (phone) each request is a card, with the row's own DOM:
+     1. [checkbox] title (two lines at most) and, below, type and season … dots … «Subir»;
+     2. compatibility and its reason, only when they say something the group doesn't;
+     3. in grey: what is asked and when (and your name in green if it's yours), spaced apart.
+   Origen, the author, votes and comments are in the detail. The column header stays as a strip of filters and
+   sorts, and each group's header sticks to the top as a divider. The whole card opens the detail (the row already
+   has the click; the title is the keyboard link). It follows the section's width, not the window's: a portrait
+   tablet, with the sidebar, also gets the card. */
 @container (max-width: 760px) {
   .data-table.pet-tabla,
-  .data-table.pet-tabla tbody {
-    display: block;
-  }
-
+  .data-table.pet-tabla tbody,
   .data-table.pet-tabla thead {
     display: block;
   }
 
-  /* Los filtros, en una sola línea que se desplaza de lado: en tres líneas se comían la mitad de la pantalla. */
+  /* Filters and sorts on one line that scrolls sideways: on three lines they took half the screen. */
   .data-table.pet-tabla thead tr {
     display: flex;
     overflow-x: auto;
@@ -326,20 +653,19 @@
     box-shadow: inset 0 -1px 0 var(--border);
   }
 
-  .data-table.pet-tabla thead th {
-    display: none;
-    position: static;
-    padding: 0;
-    border: 0;
-    box-shadow: none;
+  .data-table.pet-tabla thead th,
+  .data-table.pet-tabla thead .pet-head-double,
+  .data-table.pet-tabla thead .pet-head-line {
+    display: contents;
   }
 
-  .data-table.pet-tabla thead th:has(.hf-trigger) {
-    display: block;
-    flex-shrink: 0;
+  .data-table.pet-tabla thead .pet-head-name,
+  .data-table.pet-tabla thead th.pet-col-action {
+    display: none;
   }
 
   .data-table.pet-tabla thead .hf-trigger {
+    flex-shrink: 0;
     min-height: var(--tap-min);
     padding: 4px 10px;
     border: 1px solid var(--border-input);
@@ -363,7 +689,7 @@
   .data-table.pet-tabla tr.clickable {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: flex-start;
     gap: 4px 10px;
     min-height: var(--tap-min);
     padding: 10px 12px;
@@ -373,6 +699,8 @@
   .data-table.pet-tabla tr.clickable > td,
   .data-table.pet-tabla tr.clickable > td:first-child {
     display: none;
+    width: auto;
+    min-width: 0;
     padding: 0;
     border: 0;
   }
@@ -381,7 +709,6 @@
     display: block;
     order: 1;
     flex: 1 1 0;
-    min-width: 0;
   }
 
   .pet-col-titulo .pet-poster {
@@ -393,55 +720,110 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     overflow: hidden;
-    font-weight: 600;
     line-height: 1.35;
   }
 
-  .data-table.pet-tabla tr.clickable > td.pet-puntos {
+  /* «Subir» goes on line 1, after the reward: what it pays, then the action. Line 2, the compatibility and its reason,
+     only when it says something. Two zero-height breaks (the row's ::before and ::after) keep it on its own line,
+     between the title and the grey details. */
+  .data-table.pet-tabla tr.clickable > td.pet-col-reward {
     display: block;
     order: 2;
     flex-shrink: 0;
-    font-variant-numeric: tabular-nums;
   }
 
-  .data-table.pet-tabla tr.clickable > td.pet-col-compat {
-    display: flex;
-    order: 3;
+  .pet-col-reward .pet-stats {
+    display: none;
+  }
+
+  .data-table.pet-tabla tr.clickable > td.pet-col-action {
+    display: block;
+    order: 2;
+    flex-shrink: 0;
+    margin-top: -6px;
+  }
+
+  .data-table.pet-tabla tr.clickable > td.pet-col-action:empty {
+    display: none;
+  }
+
+  /* The slot keeps one width on every card of its group (`slots` in RequestsPage), empty or not, so the rewards before
+     it share one right edge. Wide enough for the group's widest action, in Spanish or English. */
+  .data-table.pet-tabla tr.clickable.pet-slot-upload > td.pet-col-action,
+  .data-table.pet-tabla tr.clickable.pet-slot-view > td.pet-col-action {
+    display: block;
+    text-align: right;
+  }
+
+  .data-table.pet-tabla tr.clickable.pet-slot-upload > td.pet-col-action {
+    width: 88px;
+  }
+
+  .data-table.pet-tabla tr.clickable.pet-slot-view > td.pet-col-action {
+    width: 128px;
+  }
+
+  .data-table.pet-tabla tr.clickable::before,
+  .data-table.pet-tabla tr.clickable::after {
+    content: "";
     flex-basis: 100%;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
+    height: 0;
+  }
+
+  .data-table.pet-tabla tr.clickable::before {
+    order: 3;
+  }
+
+  .data-table.pet-tabla tr.clickable::after {
+    order: 5;
+  }
+
+  /* The origin is in the detail; the ready tick only repeats the group. Without anything else, no line. */
+  .pet-col-compat .pet-col-origen,
+  .pet-col-compat .pet-ready-cue {
+    display: none;
+  }
+
+  .data-table.pet-tabla tr.clickable > td.pet-col-compat:has(.pet-state-line > :not(.pet-ready-cue)) {
+    display: block;
+    order: 4;
+    flex-basis: 100%;
   }
 
   .pet-col-compat .pet-motivo {
-    margin-top: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  .data-table.pet-tabla tr.clickable > td.pet-meta {
-    display: block;
-    order: 4;
+  /* Line 3, grey: what is asked and when, spaced (no separators); the author only when it is you. */
+  .data-table.pet-tabla tr.clickable > td.pet-col-asked,
+  .data-table.pet-tabla tr.clickable > td.pet-col-autor {
+    display: flex;
+    gap: 10px;
+    order: 6;
     font-size: 12px;
     color: var(--text-muted);
   }
 
-  .data-table.pet-tabla tr.clickable > td.pet-col-autor-mio {
-    order: 5;
+  .data-table.pet-tabla tr.clickable > td.pet-col-autor {
+    order: 7;
   }
 
-  .data-table.pet-tabla td.pet-meta:not(.pet-tipo)::before {
-    content: "·";
-    margin-right: 10px;
+  .pet-col-asked > div,
+  .pet-col-autor > div {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 16px;
     color: var(--text-muted);
   }
 
-  .pet-meta .vicon {
+  .pet-col-autor:not(.pet-col-autor-mio) .pet-author {
     display: none;
   }
 
-  .data-table.pet-tabla .pet-meta .detcard-plano-texto {
-    color: var(--text-muted);
+  .pet-col-autor .pet-mio {
+    font-weight: 600;
   }
 }
 
@@ -450,17 +832,8 @@
   white-space: nowrap;
 }
 
-.pet-t12 {
-  font-size: 12px;
-}
-
 .pet-negrita {
   font-weight: 600;
-}
-
-.pet-centro,
-.data-table th.pet-centro {
-  text-align: center;
 }
 
 .pet-muted,
@@ -468,33 +841,11 @@
   color: var(--text-muted);
 }
 
-.data-table td.pet-creada {
-  font-size: 12px;
-  white-space: nowrap;
-  color: var(--text-secondary);
-}
-
-/* Por qué una petición que tienes aún no está lista, bajo su compatibilidad. */
+/* Why a request you have isn't ready yet, beside its compatibility. */
 .pet-motivo {
-  margin-top: 3px;
   font-size: 12px;
   white-space: nowrap;
   color: var(--color-warning-soft);
-}
-
-/* Puntos: la moneda y la cifra juntas, alineadas bajo el icono de la cabecera. */
-.data-table td.pet-puntos {
-  text-align: center;
-  white-space: nowrap;
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.pet-puntos .iconos-puntos {
-  width: 13px;
-  height: 13px;
-  margin-right: 5px;
-  vertical-align: -2px;
 }
 
 .data-table.pet-tabla .value-chip {
@@ -643,6 +994,16 @@
   align-self: center;
   font-size: 12px;
   color: var(--text-muted);
+}
+
+/* Over a backdrop (a bright one can sit right behind the bar) the note gets the same dark scrim as the hero's buttons
+   (components.css, .detail-hero .btn-secondary) and the secondary text colour, so it keeps 4.5:1. */
+.detail-hero .pet-motivo-apagado {
+  padding: 5px 10px;
+  border-radius: var(--radius-button);
+  background: color-mix(in srgb, var(--bg-base) 82%, transparent);
+  backdrop-filter: blur(6px);
+  color: var(--text-secondary);
 }
 
 /* `a:hover { text-decoration: underline }` */
@@ -893,4 +1254,160 @@
 .pet-bloq {
   font-size: 11px;
   color: var(--color-missing);
+}
+
+/* Origen, quiet: it describes the row, it isn't what you pick a request by. A plain link to the Radarr/Sonarr page
+   (no box), muted until hovered or focused, with a 24 px line box to hit. */
+.pet-origin-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  margin-block: -4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-decoration: none;
+  border-radius: var(--radius-small);
+}
+
+a.pet-origin-link:hover {
+  color: var(--text-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+a.pet-origin-link:focus-visible {
+  outline: 2px solid var(--text-accent);
+  outline-offset: 2px;
+}
+
+.pet-origin-link .service-inline {
+  gap: 5px;
+}
+
+.pet-motivo.pet-reason-closed {
+  color: var(--text-secondary);
+}
+
+/* «Subir» on the row: the last column, right next to the reward. Outlined in the accent on a ready row, neutral on a
+   partial one (the wizard then asks what to upload). Never filled: a column of filled buttons would drown the page's
+   one primary action. */
+.btn.pet-upload {
+  gap: 5px;
+  min-height: 32px;
+  padding: 4px 12px 4px 10px;
+  border-radius: var(--radius-button);
+  background: transparent;
+  border-color: var(--border-input);
+  color: var(--text-primary);
+}
+
+.btn.pet-upload svg {
+  width: 13px;
+  height: 13px;
+}
+
+.btn.pet-upload:hover:not([aria-disabled="true"]) {
+  background: var(--bg-card-hover);
+  border-color: var(--border-hover);
+}
+
+.btn.pet-upload-ready {
+  border-color: color-mix(in srgb, var(--text-accent) 55%, transparent);
+  background: color-mix(in srgb, var(--text-accent) 8%, transparent);
+  /* The theme's own accent (amber, neon…), not the fixed blue of --color-accent-soft. */
+  color: var(--text-accent);
+}
+
+.btn.pet-upload-ready:hover:not([aria-disabled="true"]) {
+  border-color: var(--text-accent);
+  background: color-mix(in srgb, var(--text-accent) 16%, transparent);
+  color: var(--text-primary);
+}
+
+.btn.pet-upload:focus-visible {
+  outline: 2px solid var(--text-accent);
+  outline-offset: 2px;
+}
+
+.btn.pet-upload[aria-busy="true"],
+.btn.pet-view-upload[aria-busy="true"] {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.btn.pet-upload[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* «Ver la subida»: bordered, like every secondary button, 32 px as «Subir». */
+.btn.pet-view-upload {
+  min-height: 32px;
+  padding-inline: 10px;
+}
+
+/* With a finger, «Subir», «Ver la subida» and the header's controls measure the touch target (the header's height
+   follows: .pet-scroll). */
+@media (pointer: coarse) {
+  .btn.pet-upload,
+  .btn.pet-view-upload {
+    min-height: var(--tap-min);
+    padding-inline: 12px;
+  }
+
+  .pet-head-line {
+    height: var(--tap-min);
+  }
+
+  .pet-head-double .hf-trigger {
+    min-height: var(--tap-min);
+  }
+}
+
+/* Why a row's «Subir» didn't open the wizard, until closed or the next «Subir». It floats over the bottom of the list
+   (the section is its frame), so the rows don't move under the pointer when it appears; the focus goes to it. */
+.activity-section.pet-seccion {
+  position: relative;
+}
+
+.pet-row-notice {
+  position: absolute;
+  inset-inline: 12px;
+  bottom: 12px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 8px 8px 14px;
+  border: 1px solid color-mix(in srgb, var(--color-warning) 40%, var(--border));
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+  box-shadow: 0 6px 24px color-mix(in srgb, var(--overlay-dark) 45%, transparent);
+  font-size: 12.5px;
+  color: var(--color-warning-soft);
+}
+
+.pet-row-notice-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+
+.pet-row-notice-actions .btn {
+  min-height: 32px;
+}
+
+@media (pointer: coarse) {
+  .pet-row-notice-actions .btn {
+    min-height: var(--tap-min);
+  }
+}
+
+/* The detail's title takes the focus when a request opens (for a screen reader and the next Tab), but it is no control:
+   no ring around it. */
+.detcard-h1.pet-detail-title:focus {
+  outline: none;
 }
