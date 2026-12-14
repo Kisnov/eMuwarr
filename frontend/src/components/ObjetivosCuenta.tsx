@@ -80,7 +80,11 @@ export function ObjetivosCuenta({ visible, ultimo, ritmos, goals }: {
     if (ritmos === null) return false
     if (tipo === 'subido') return ritmos.subido_dia !== null
     if (tipo === 'bonus') return ritmos.bonus_hora !== null
-    if (tipo === 'ratio') return ritmos.subido_dia !== null && ritmos.bajado_dia !== null
+    // The ratio's date also needs today's uploaded and downloaded totals, not just the pace (see `progreso`).
+    if (tipo === 'ratio') {
+      return ritmos.subido_dia !== null && ritmos.bajado_dia !== null
+        && ultimo?.subido_bytes != null && ultimo.bajado_bytes != null
+    }
     // Seeding has no pace to project (and the account's age always has its date): only the figures.
     return false
   }

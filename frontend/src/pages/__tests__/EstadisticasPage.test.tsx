@@ -458,6 +458,25 @@ describe('EstadisticasPage', () => {
       window.matchMedia = antes
     }
   })
+  it('goals being edited keep their draft while another tracker is shown', async () => {
+    pedirTrackers.mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+    pedir.mockResolvedValue({ dias: 90, ritmos: SIN_RITMOS, puntos: [punto('2026-10-01'), punto('2026-10-02')] })
+    await montar(<EstadisticasPage />)
+    await esperar(() => boton('Añadir objetivos') && boton('N.O.B.S'))
+    await pulsar(boton('Añadir objetivos'))
+    const fecha = () => document.querySelector<HTMLInputElement>('.est-objetivos-form input[type="date"]')
+    await esperar(() => fecha())
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(fecha()!, '2025-03-01')
+      fecha()!.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await pulsar(boton('N.O.B.S'))
+    await esperar(() => texto().includes('Los objetivos son de tu cuenta de eMuwarez.'))
+    await pulsar(boton('eMuwarez'))
+    await esperar(() => document.querySelector<HTMLElement>('.est-goals-slot')?.dataset.goals === 'emu')
+    expect(fecha()!.value).toBe('2025-03-01')
+  })
+
   it('switching tracker keeps the goals\' slot (a note as tall as the goals on another tracker), and the goals come back with eMuwarez\'s figures', async () => {
     pedirTrackers.mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
     const datos = { dias: 90, ritmos: SIN_RITMOS, puntos: [punto('2026-10-01'), punto('2026-10-02')] }

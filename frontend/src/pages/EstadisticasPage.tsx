@@ -147,33 +147,48 @@ export function EstadisticasPage() {
   // drawn. Their read lives here, not in the panel, so coming back to eMuwarez paints them with its figures.
   const goals = useAccountGoals(seVe)
   const goalsSlot = useRef<HTMLDivElement>(null)
-  const goalsHeight = useRef(0)
+  const [goalsHeight, setGoalsHeight] = useState(0)
+  // After every paint, on purpose: the panel's height follows its figures. It only stores a different height, so it settles.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     const el = goalsSlot.current
     // Only the eMuwarez panel at rest counts: not its editor, not the note, not the shell before the first read.
-    if (el?.dataset.goals === 'emu' && goals.data && !el.querySelector('form')) goalsHeight.current = el.offsetHeight
+    if (el?.dataset.goals !== 'emu' || !goals.data || el.querySelector('form')) return
+    const h = el.offsetHeight
+    if (h && h !== goalsHeight) setGoalsHeight(h)
   })
-  // A new window width redraws the panel at another height: the old measurement no longer holds until it is taken again.
+  // Another width (the window, or the sidebar folding) redraws the panel at another height: the old measurement no
+  // longer holds until it is taken again, so the note goes without it meanwhile.
   useEffect(() => {
-    const forget = () => { goalsHeight.current = 0 }
-    window.addEventListener('resize', forget)
-    return () => window.removeEventListener('resize', forget)
-  }, [])
-  const reserved: CSSProperties | undefined = goalsHeight.current ? { minHeight: goalsHeight.current } : undefined
-  const goalsSlotFor = (ultimo: PuntoCuenta | undefined, ritmos: RitmosCuenta | null) => (mostrado.id === 'emu' ? (
-    <div className="est-goals-slot" ref={goalsSlot} data-goals="emu" style={goals.data ? undefined : reserved}>
-      <ObjetivosCuenta visible={seVe} ultimo={ultimo} ritmos={ritmos} goals={goals} />
+    const el = goalsSlot.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    let width = el.offsetWidth
+    const observer = new ResizeObserver(() => {
+      if (el.offsetWidth !== width) { width = el.offsetWidth; setGoalsHeight(0) }
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [sinMostrar])
+  const reserved: CSSProperties | undefined = goalsHeight ? { minHeight: goalsHeight } : undefined
+  // The panel stays mounted on every tracker (hidden on another one), so goals being edited keep their draft when
+  // the user looks at another tracker and comes back.
+  const onEmu = mostrado.id === 'emu'
+  const goalsSlotFor = (ultimo: PuntoCuenta | undefined, ritmos: RitmosCuenta | null) => (
+    <div className="est-goals-slot" ref={goalsSlot} data-goals={onEmu ? 'emu' : undefined}
+      style={onEmu && goals.data ? undefined : reserved}>
+      <div hidden={!onEmu}>
+        <ObjetivosCuenta visible={seVe} ultimo={ultimo} ritmos={ritmos} goals={goals} />
+      </div>
+      {!onEmu && (
+        <section className="est-objetivos est-goals-note" aria-labelledby="est-goals-note-title">
+          <div className="est-objetivos-cab">
+            <h3 className="est-grupo-titulo" id="est-goals-note-title">{t('Objetivos')}</h3>
+          </div>
+          <p className="est-nota">{t('Los objetivos son de tu cuenta de eMuwarez.')}</p>
+        </section>
+      )}
     </div>
-  ) : (
-    <div className="est-goals-slot" ref={goalsSlot} style={reserved}>
-      <section className="est-objetivos est-goals-note" aria-labelledby="est-grupo-objetivos">
-        <div className="est-objetivos-cab">
-          <h3 className="est-grupo-titulo" id="est-grupo-objetivos">{t('Objetivos')}</h3>
-        </div>
-        <p className="est-nota">{t('Los objetivos son de tu cuenta de eMuwarez.')}</p>
-      </section>
-    </div>
-  ))
+  )
 
   return (
     <div className="est-pagina" data-tour="stats-content">

@@ -3,12 +3,13 @@
  * Objetivos de la cuenta en Estadísticas: lo que enseña, y el editor que guarda la fecha de alta y las metas.
  */
 import { act, useState } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 vi.mock('../../api/estadisticas', () => ({ getObjetivos: vi.fn(), guardarObjetivos: vi.fn() }))
 
 import { getObjetivos, guardarObjetivos } from '../../api/estadisticas'
 import type { PuntoCuenta, RitmosCuenta } from '../../types/api'
+import { STALLED_MS } from '../../hooks/useAccountGoals'
 import { ObjetivosCuenta } from '../ObjetivosCuenta'
 import { boton, desmontar, esperar, montar, pulsar, texto } from './dom'
 
@@ -204,6 +205,10 @@ describe('ObjetivosCuenta', () => {
     expect(texto()).not.toContain('Bonus')
   })
   it('with no figure or no pace yet there is no «Sin fecha a este ritmo»: no date at all, only the figures', async () => {
+    // The account's age is measured against today: pinned, so the 12-month goal isn't reached when the calendar gets there.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-13T12:00:00Z'))
+    onTestFinished(() => { vi.useRealTimers() })
     const metas = { fecha_alta: '2026-02-20', objetivos: [{ tipo: 'subido' as const, valor: 150 }, { tipo: 'antiguedad' as const, valor: 12 }] }
     // No snapshots (or a failed history): no last reading, no pace.
     leer.mockResolvedValue(metas)
@@ -229,6 +234,39 @@ describe('ObjetivosCuenta', () => {
     await montar(<ObjetivosCuenta visible ultimo={ultimo} ritmos={{ ...ritmos, subido_dia: 0 }} />)
     await esperar(() => document.querySelector('.est-objetivos-lista li'))
     expect(texto()).toContain('Sin fecha a este ritmo')
+  })
+
+  it('the ratio has no «Sin fecha a este ritmo» without today\'s uploaded and downloaded totals to project from', async () => {
+    leer.mockResolvedValue({ fecha_alta: null, objetivos: [{ tipo: 'ratio', valor: 25 }] })
+    // A pace that never gets there: with the totals it says so…
+    await montar(<ObjetivosCuenta visible ultimo={ultimo} ritmos={{ ...ritmos, subido_dia: 0 }} />)
+    await esperar(() => document.querySelector('.est-objetivos-lista li'))
+    expect(texto()).toContain('Sin fecha a este ritmo')
+    await desmontar()
+    // …without them nothing can be projected, so nothing is said.
+    await montar(<ObjetivosCuenta visible ultimo={{ ...ultimo, subido_bytes: null }} ritmos={{ ...ritmos, subido_dia: 0 }} />)
+    await esperar(() => document.querySelector('.est-objetivos-lista li'))
+    expect(texto()).not.toContain('Sin fecha a este ritmo')
+  })
+
+  it('a goals read that never answers is reported as failed, with its retry, instead of loading for ever', async () => {
+    leer.mockReturnValue(new Promise(() => {}))
+    const stalled: (() => void)[] = []
+    const realSetTimeout = window.setTimeout
+    const spy = vi.spyOn(window, 'setTimeout').mockImplementation(((fn: () => void, ms?: number, ...rest: unknown[]) => {
+      if (ms === STALLED_MS) { stalled.push(fn); return 0 }
+      return realSetTimeout(fn, ms, ...rest)
+    }) as unknown as typeof window.setTimeout)
+    try {
+      await montar(<ObjetivosCuenta visible ultimo={ultimo} ritmos={ritmos} />)
+      expect(texto()).toContain('Cargando…')
+      expect(stalled).toHaveLength(1)
+      await act(async () => { stalled[0]() })
+      expect(texto()).toContain('No se pudieron cargar tus objetivos.')
+      expect(boton('Reintentar')).toBeTruthy()
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   it('each goal is judged by its own pace: an upload pace says nothing about the bonus or the ratio, and seeding has none', async () => {

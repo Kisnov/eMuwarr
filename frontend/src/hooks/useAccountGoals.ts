@@ -14,6 +14,8 @@ export interface AccountGoals {
   generation: { current: number }
 }
 
+export const STALLED_MS = 30_000
+
 export function useAccountGoals(visible: boolean): AccountGoals {
   const [data, setData] = useState<ObjetivosCuenta | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
@@ -25,11 +27,14 @@ export function useAccountGoals(visible: boolean): AccountGoals {
     let current = true
     const gen = generation.current
     const valid = () => current && gen === generation.current
+    // A read that never answers (a stalled connection) is reported like a failed one after STALLED_MS, so the panel
+    // offers its retry instead of «Cargando…» for ever; a late answer still lands.
+    const stalled = window.setTimeout(() => { if (valid()) setLoadFailed(true) }, STALLED_MS)
     getObjetivos().then(
       d => { if (valid()) { setData(d); setLoadFailed(false) } },
       () => { if (valid()) setLoadFailed(true) },
-    )
-    return () => { current = false }
+    ).finally(() => window.clearTimeout(stalled))
+    return () => { current = false; window.clearTimeout(stalled) }
   }, [visible, attempt])
 
   const retry = useCallback(() => setAttempt(n => n + 1), [])
