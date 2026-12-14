@@ -338,7 +338,7 @@ describe('Línea de filtros', () => {
     const groups = ['AAA', 'BBB', 'CCC', 'DDD', 'EEE', 'FFF']
     localStorage.setItem('emuwarez_uploadrr_library_views', JSON.stringify([{
       id: 'v1', nombre: 'grup2', filtros: { status: ['Disponible'], emu: ['candidate'], group: groups.map(g => '!' + g) },
-    }]))
+    }, { id: 'v2', nombre: 'base', filtros: { status: ['Disponible'], emu: ['candidate'] } }]))
     await pagina()
     await pulsar(boton('grup2'))
     const foldedChip = () => document.querySelector<HTMLButtonElement>('button.bib-chip-plegado')
@@ -353,10 +353,16 @@ describe('Línea de filtros', () => {
     const groupChip = [...document.querySelectorAll('ul.bib-chips .bib-chip-texto')].find(c => c.textContent?.startsWith('Grupo'))!
     expect(groupChip.textContent).toBe('Grupo: sin AAA, sin BBB, sin CCC y 3 más')
     expect(groupChip.getAttribute('title')).toBe('Grupo: ' + groups.map(g => 'sin ' + g).join(', '))
-    // A filter taken off: the filters no longer are the view's, so no fold.
+    // Edited while open, they stay open even when they come to match another view, and focus moves to the next ✕.
+    await pulsar(document.querySelector('button[aria-label="Quitar el filtro Grupo"]')!)
+    await esperar(() => document.querySelectorAll('ul.bib-chips .bib-chip').length === 2)
+    expect(foldedChip()!.textContent).toBe('2 filtros de «base»')
+    expect(foldedChip()!.getAttribute('aria-expanded')).toBe('true')
+    expect(document.activeElement?.classList.contains('bib-chip-quitar')).toBe(true)
+    // Matching no view: no fold chip at all.
     await pulsar(document.querySelector('button[aria-label="Quitar el filtro Estado"]')!)
     await esperar(() => foldedChip() === null)
-    expect(document.querySelectorAll('ul.bib-chips .bib-chip').length).toBe(2)
+    expect(document.querySelectorAll('ul.bib-chips .bib-chip').length).toBe(1)
     // Applied again after being opened: folded again.
     await pulsar(boton('grup2'))
     await esperar(() => foldedChip()?.getAttribute('aria-expanded') === 'false')

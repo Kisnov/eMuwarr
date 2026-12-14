@@ -295,8 +295,9 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   // The view last applied or saved: changing its filters offers saving over it.
   const [baseViewId, setBaseViewId] = useState<string | null>(null)
   // A saved view's filters sit folded behind one «N filtros de «view»» chip until opened: applying a view used to
-  // spread every filter across the line. Keyed by the view, so the next view applied starts folded again.
-  const [openedViewId, setOpenedViewId] = useState<string | null>(null)
+  // spread every filter across the line. Applying a view (or clearing the filters) folds them again; editing them
+  // while open keeps them open, even if they come to match another view.
+  const [viewFiltersOpen, setViewFiltersOpen] = useState(false)
 
   // Con cualquier filtro puesto se pide la biblioteca en plano. Ver
   // utils/filtrosBiblioteca: recortar a la raíz mientras filtras dejaba la
@@ -317,7 +318,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   }
   function aplicarVista({ id, filtros: f }: VistaGuardada) {
     setBaseViewId(id)
-    setOpenedViewId(null)
+    setViewFiltersOpen(false)
     setSearch(f.search); setDebouncedSearch(f.search)
     setFilterType(f.type); setFilterStatus(f.status); setFilterInstanceId(f.instanceId); setFilterRequest(f.request)
     setSearchProvider(f.provider); setSearchQuality(f.quality); setSearchSource(f.source); setSearchGroup(f.group)
@@ -464,6 +465,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
     setSearchProvider(NINGUNO); setSearchQuality(NINGUNO); setSearchSource(NINGUNO); setSearchGroup(NINGUNO)
     setFilterEmu(NINGUNO); setFilterAporte(''); setFilterSpanish(NINGUNO); setPorIdentificar(false)
     setBaseViewId(null)
+    setViewFiltersOpen(false)
     setOffset(0)
   }
 
@@ -861,7 +863,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   const matchingView = activeFilters.length > 1 && !porIdentificar
     ? vistas.find(v => v.id === baseViewId && isViewMatch(v)) ?? vistas.find(isViewMatch)
     : undefined
-  const filtersFolded = !!matchingView && openedViewId !== matchingView.id
+  const filtersFolded = !!matchingView && !viewFiltersOpen
 
   const showFilterLine = activeFilters.length > 0 || vistas.length > 0 || hayAlgoQueGuardar(filtrosDeAhora)
     || !!(data && resumenResultados) || (!!data && hayMas) || fallaMas
@@ -970,7 +972,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
           {matchingView && (
             <button type="button" className={`bib-chip bib-chip-plegado${filtersFolded ? '' : ' abierto'}`} aria-expanded={!filtersFolded}
               aria-controls={filtersFolded ? undefined : 'bib-chips'} title={activeFilters.map(f => `${f.name}: ${f.full ?? f.value}`).join('\n')}
-              onClick={() => setOpenedViewId(filtersFolded ? matchingView.id : null)}>
+              onClick={() => setViewFiltersOpen(filtersFolded)}>
               <span className="bib-chip-texto">{t('{n} filtros de «{name}»', { n: activeFilters.length, name: matchingView.nombre })}</span>
               <svg aria-hidden="true" className="bib-chip-flecha" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
             </button>
