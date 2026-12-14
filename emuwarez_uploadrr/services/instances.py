@@ -1,14 +1,18 @@
 """Instance management for Radarr/Sonarr."""
 from __future__ import annotations
 
+import logging
 import sqlite3
+from datetime import datetime, timezone
 from typing import Optional
 
-from ..database import borrar_biblioteca
+from ..database import borrar_biblioteca, get_json_state, set_json_state
 from ..i18n import N_, t
 from ..integrations import radarr, sonarr
 from ..integrations.base import IntegrationError, normalize_base_url, texto_de_error
 from ..models import InstanceConfig, InstanceType
+
+logger = logging.getLogger(__name__)
 
 _VALID_INSTANCE_TYPES = (InstanceType.RADARR.value, InstanceType.SONARR.value, InstanceType.CARPETA.value)
 
@@ -269,3 +273,50 @@ def set_instance_flags(instance_id: int, *, is_4k: bool, is_anime: bool, conn) -
         (int(is_4k), int(is_anime), instance_id),
     )
     conn.commit()
+
+
+# The outcome of each instance's last library sync (the scheduled one, its own «Sincronizar», or the watch re-reading
+# an instance that came back), by instance id. One app_state entry rather than columns: it is only ever read whole by
+# Instancias, and an id that no longer exists is simply never asked for (ids are AUTOINCREMENT, never reused).
+LAST_SYNC_STATE_KEY = "library_sync_by_instance"
+
+
+def record_instance_sync(conn: sqlite3.Connection, instance_id: int, *, imported: int, missing: int,
+                         error: Optional[str] = None) -> None:
+    """Store how an instance's sync just ended. `error` is the user-facing reason, already masked; with `imported`
+    above zero and an error, it was read only in part."""
+    try:
+        outcomes = get_json_state(conn, LAST_SYNC_STATE_KEY, {})
+        if not isinstance(outcomes, dict):
+            outcomes = {}
+        outcomes[str(instance_id)] = {
+            "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "imported": int(imported), "missing": int(missing), "error": error,
+        }
+        set_json_state(conn, LAST_SYNC_STATE_KEY, outcomes)
+        conn.commit()
+    except sqlite3.Error:
+        # A note for Instancias must never stop the sync that wrote it.
+        logger.warning("No se pudo guardar el resultado de la sincronización de la instancia %s", instance_id,
+                       exc_info=True)
+
+
+def last_syncs(conn: sqlite3.Connection) -> dict[int, dict]:
+    """Every instance's last sync outcome, by id (see record_instance_sync)."""
+    outcomes = get_json_state(conn, LAST_SYNC_STATE_KEY, {})
+    if not isinstance(outcomes, dict):
+        return {}
+    result: dict[int, dict] = {}
+    for key, value in outcomes.items():
+        if isinstance(value, dict) and str(key).isdigit():
+            result[int(key)] = value
+    return result
+
+
+def top_level_item_counts(conn: sqlite3.Connection) -> dict[int, int]:
+    """How many titles each instance brings to the library: movies and series, not their seasons or episodes."""
+    rows = conn.execute(
+        "SELECT instance_id, COUNT(*) AS n FROM library_items WHERE parent_id IS NULL AND instance_id IS NOT NULL "
+        "GROUP BY instance_id"
+    )
+    return {int(r["instance_id"]): int(r["n"]) for r in rows}

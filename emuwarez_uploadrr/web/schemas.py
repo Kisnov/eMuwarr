@@ -290,6 +290,14 @@ class SetupInstanceRequest(BaseModel):
 # Instances
 # ---------------------------------------------------------------------------
 
+class InstanceLastSync(BaseModel):
+    """How the instance's last library sync ended; `error` set means it failed, or with `imported` > 0 was partial."""
+    at: str
+    imported: int = 0
+    missing: int = 0
+    error: Optional[str] = None
+
+
 class InstanceSafeResponse(BaseModel):
     id: int
     type: str
@@ -304,6 +312,9 @@ class InstanceSafeResponse(BaseModel):
     created_at: str
     updated_at: Optional[str] = None
     warning: Optional[str] = None  # solo al editar: lo que se ha guardado y conviene mirar
+    # Only in the list: the titles it brings to the library, and how its last library sync ended.
+    item_count: Optional[int] = None
+    last_sync: Optional[InstanceLastSync] = None
 
 
 class InstanceTestResponse(BaseModel):

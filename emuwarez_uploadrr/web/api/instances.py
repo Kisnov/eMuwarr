@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import ValidationError
 
 from ...i18n import t
 from ...integrations.base import texto_de_error
 from ..dependencies import require_auth
 from ..runtime import _db_path
 from ..schemas import (
-    AddInstanceRequest, InstanceSafeResponse, InstanceTestResponse, OkResponse, SyncResponse,
+    AddInstanceRequest, InstanceLastSync, InstanceSafeResponse, InstanceTestResponse, OkResponse, SyncResponse,
     UpdateInstanceRequest,
 )
 
@@ -43,9 +44,22 @@ def _row_to_safe(row: dict) -> InstanceSafeResponse:
 @router.get("", response_model=list[InstanceSafeResponse])
 def list_instances(current_user: dict = Depends(require_auth)) -> list[InstanceSafeResponse]:
     with _get_conn() as conn:
-        from ...services.instances import list_instance_rows
+        from ...services.instances import last_syncs, list_instance_rows, top_level_item_counts
         rows = list_instance_rows(conn)
-    return [_row_to_safe(r) for r in rows]
+        counts = top_level_item_counts(conn)
+        syncs = last_syncs(conn)
+    result = []
+    for r in rows:
+        safe = _row_to_safe(r)
+        safe.item_count = counts.get(r["id"], 0)
+        outcome = syncs.get(r["id"])
+        if outcome:
+            try:
+                safe.last_sync = InstanceLastSync(**outcome)
+            except ValidationError:
+                pass  # an entry written by another version: shown as never synced rather than failing the list
+        result.append(safe)
+    return result
 
 
 @router.post("", response_model=OkResponse, status_code=201)
