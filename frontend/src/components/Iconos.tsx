@@ -147,6 +147,11 @@ export function IconoVersion(props: IconoProps) {
   return <Svg {...props}><circle cx="12" cy="12" r="10" /><path d="m16 12-4-4-4 4M12 16V8" /></Svg>
 }
 
+// A run control's triangle: «Ejecutar ahora» where a row has no room for the words (the button carries them as its name).
+export function IconPlay(props: IconoProps) {
+  return <Svg {...props}><path d="M7 4.5v15l12-7.5-12-7.5z" /></Svg>
+}
+
 // A plain tick: the selected chip of a filter says so with it, not with its colour alone.
 export function IconCheck(props: IconoProps) {
   return <Svg {...props}><path d="M20 6 9 17l-5-5" /></Svg>

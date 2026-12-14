@@ -86,114 +86,617 @@
   .tareas-estado--curso .tareas-estado__punto { animation: none; }
 }
 
-/* La tarjeta: el estado de la última ejecución va en su insignia, no en una raya de color. */
-/* The row: the open/close button takes the width; «Ejecutar ahora» sits at its end, outside it. */
-.tareas-fila {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding-right: 16px;
-}
-
-.tareas-fila__titulo {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  font: inherit;
-}
-
-/* State, name and last result, when it runs, when it runs next, and the chevron. */
-.tareas-fila__abrir {
+/* List + panel: the tasks on the left, the open task's panel on the right. The list takes two fifths, so at 2460 px
+   neither column runs into a long empty stripe; the panel splits in two (settings, last runs) once it has the room. */
+.task-view {
   display: grid;
-  grid-template-columns: 112px minmax(0, 1fr) 150px 150px 14px;
-  align-items: center;
-  gap: 14px;
+  grid-template-columns: minmax(330px, 2fr) minmax(0, 3fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.task-view--stacked {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* The list stays in view while a long panel scrolls past it. Taller than the screen (a laptop at 125 % zoom), it
+   scrolls on its own instead of hiding its last rows: what is left of the page under the top bar, less the gaps.
+   Once it has scrolled to its end the wheel goes on to the page (no `overscroll-behavior: contain`), so at rest, when
+   the list still starts under the page header, its last row is one more wheel turn away, not out of reach. */
+.task-view:not(.task-view--stacked) > .task-list {
+  position: sticky;
+  top: 12px;
+  max-height: calc(var(--vh100) - var(--topbar-height) - 36px);
+  overflow-y: auto;
+}
+
+/* The panel ends at its content. Its last runs go down to where the list ends (TasksPage `useRunsThatFit`), so with
+   a history the two cards end within a run of each other; a task with one run is a short panel, not an empty box. */
+
+/* «N con error» beside the title, over the list it acts on, rather than at the far edge of a wide screen. */
+.page-header.task-page-header {
+  justify-content: flex-start;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 10px 28px;
+}
+
+.task-page-header > .tareas-resumen-pagina {
+  padding-bottom: 1px;
+}
+
+.placeholder-card.task-list {
+  container-type: inline-size;
+}
+
+/* One task in the list: the button that opens it, and its own «Ejecutar ahora» beside it. */
+.task-list__item {
+  position: relative;
+  transition: background-color 0.15s;
+}
+
+.task-list__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+
+.task-list__item:hover {
+  background: var(--bg-card-hover);
+}
+
+/* The open task: a light tint of the accent and a bar on the edge that meets the panel. The tint stays light so the
+   «Error» pill keeps its contrast on it (graphite). */
+.task-list__item--selected,
+.task-list__item--selected:hover {
+  background: color-mix(in srgb, var(--text-accent) 7%, transparent);
+}
+
+.task-view:not(.task-view--stacked) .task-list__item--selected {
+  box-shadow: inset -3px 0 0 var(--text-accent);
+}
+
+/* State, name and last result, and how often and when next. The state keeps its own track on the left at every
+   desktop width; a wide list (1920 px and up) puts how often and when next at the end of the name's line, so they
+   line up down the list, and a narrow one (1440 px and down) puts them on a line of their own under the result. */
+.task-list__select {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  grid-template-areas: "state name" "state line" "state meta";
+  align-items: start;
+  column-gap: 12px;
+  row-gap: 2px;
   width: 100%;
-  min-height: 56px;
-  padding: 10px 0 10px 16px;
+  min-height: 52px;
+  padding: 8px 4px 8px 16px;
   font: inherit;
   text-align: left;
   color: var(--text-primary);
-  background: none;
+  background: transparent;
   border: 0;
   cursor: pointer;
   touch-action: manipulation;
 }
 
-.tareas-fila:hover {
-  background: var(--bg-card-hover);
+/* A narrow screen (≤ 900 px): one column, the panel under its row. A row with no run button of its own (the open
+   one, or a task that can't be run by hand) shows a chevron in its place, so the right edge holds one mark. The
+   header goes below the top bar when «N con error» scrolls it to the top. */
+.task-view--stacked .task-list__select {
+  scroll-margin-top: 8px;
 }
 
-.tareas-fila__abrir:focus-visible {
+.task-view--stacked .task-list__select--chevron {
+  grid-template-columns: 104px minmax(0, 1fr) 14px;
+  grid-template-areas: "state name chev" "state line chev" "state meta chev";
+}
+
+.task-list__state { grid-area: state; display: flex; }
+.task-list__name { grid-area: name; }
+.task-list__line { grid-area: line; }
+.task-list__meta { grid-area: meta; }
+.task-list__chevron { grid-area: chev; align-self: center; display: flex; color: var(--text-muted); }
+
+/* A wide list: how often and when next are two tracks at the end of the name's line, so down the list the cadences
+   end on one edge and the «Próxima en …» start on one edge. */
+@container (min-width: 620px) {
+  .task-list__select {
+    grid-template-columns: 104px minmax(0, 1fr) auto;
+    grid-template-areas: "state name meta" "state line line";
+    column-gap: 14px;
+  }
+  .task-list__meta { justify-self: end; }
+  .task-list__cadence { text-align: right; }
+  .task-list__next { min-width: 17ch; }
+  .task-view--stacked .task-list__select--chevron {
+    grid-template-columns: 104px minmax(0, 1fr) auto 14px;
+    grid-template-areas: "state name meta chev" "state line line chev";
+  }
+}
+
+.task-list__select:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
+  border-radius: var(--radius-small);
 }
 
-.tareas-fila__abrir > .tareas-estado {
-  justify-self: start;
-}
-
-.tareas-fila__texto {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.tareas-fila__nombre {
+.task-list__name {
   font-size: 13.5px;
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 1.35;
 }
 
-.tareas-fila__linea {
+/* The last result: one line, or up to three when it is an error, so a second failure reads without opening it. */
+.task-list__line {
   font-size: 12px;
+  line-height: 1.45;
   color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.tareas-fila__abrir[aria-expanded="true"] .tareas-fila__linea {
-  white-space: normal;
-}
-
-.tareas-fila__linea--error {
+.task-list__line--error {
   color: var(--color-error-pale);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
 }
 
-.tareas-fila__linea > svg {
+.task-list__line > svg {
   margin-right: 5px;
   vertical-align: -1px;
 }
 
-.tareas-fila__dato {
+/* Open under its row, the row is the panel's header: its last result reads whole. */
+.task-list__select[aria-expanded="true"] .task-list__line {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: unset;
+  line-clamp: none;
+}
+
+/* How often it runs, then the countdown to the next run, on one line, apart by the gap alone. The countdown is the
+   datum people come for, so it keeps the secondary colour; how often is the muted one. */
+.task-list__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 14px;
   font-size: 12px;
-  color: var(--text-secondary);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.tareas-fila__abrir > svg {
+.task-list__cadence {
   color: var(--text-muted);
-  transition: transform 0.15s;
 }
 
-.btn.tareas-fila__ejecutar {
+.task-list__next {
+  color: var(--text-secondary);
+}
+
+/* «Ejecutar ahora» on the row: a 32 px control with a 44 px reach, beside the row's button, never inside it. Its top
+   lines up with the state pill. Its square shows only on the row under the pointer, the open row, focus or while it
+   runs, so the list isn't a column of boxes. */
+.btn.btn-icon.task-list__run {
+  position: relative;
+  margin: 3px 10px 0 4px;
+  color: var(--text-secondary);
+  border: 1px solid transparent;
+}
+
+.task-list__item:hover .btn.btn-icon.task-list__run,
+.task-list__item--selected .btn.btn-icon.task-list__run,
+.btn.btn-icon.task-list__run:focus-visible,
+.btn.btn-icon.task-list__run[aria-disabled="true"] {
+  border-color: color-mix(in srgb, var(--overlay-light) 12%, transparent);
+}
+
+.btn.btn-icon.task-list__run::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+
+.btn.btn-icon.task-list__run:hover:not([aria-disabled="true"]) {
+  color: var(--text-accent);
+  border-color: color-mix(in srgb, var(--text-accent) 45%, transparent);
+}
+
+/* Running: the button stays (and keeps focus), says so in its name and shows the spinner, not a faded triangle. */
+.btn.btn-icon.task-list__run[aria-disabled="true"] {
+  opacity: 1;
+  cursor: progress;
+}
+
+.spinner.task-list__spinner {
+  width: 13px;
+  height: 13px;
+  border-width: 2px;
+}
+
+/* A task that can't be run by hand keeps the button's room, so the rows line up. */
+.task-list__run-slot {
+  width: 32px;
+  margin: 0 10px 0 4px;
+}
+
+/* A list under 400 px (a 1024 px window with the sidebar as a rail) has no room for the row's button: the panel's
+   «Ejecutar ahora» stays. On a phone the row is laid out differently and keeps it. */
+@container (max-width: 399px) {
+  .task-view:not(.task-view--stacked) .task-list__run,
+  .task-view:not(.task-view--stacked) .task-list__run-slot {
+    display: none;
+  }
+  .task-view:not(.task-view--stacked) .task-list__select {
+    padding-right: 14px;
+  }
+}
+
+/* A phone: the state sits before the name, and the result and the next run take the whole width under them. */
+@container (max-width: 479px) {
+  .task-view--stacked .task-list__select {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas: "state name" "line line" "meta meta";
+    column-gap: 8px;
+    row-gap: 4px;
+  }
+  .task-view--stacked .task-list__select--chevron {
+    grid-template-columns: auto minmax(0, 1fr) 14px;
+    grid-template-areas: "state name chev" "line line chev" "meta meta chev";
+  }
+  .task-view--stacked .task-list__state { align-self: center; }
+}
+
+/* The open task's panel. Beside the list it is a card of its own; under its row (narrow screens) it is the row's
+   continuation, inside the list's card. */
+.task-panel {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.placeholder-card.task-panel {
+  padding: 18px 20px 20px;
+}
+
+.task-panel__header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* State, name, and the panel's actions right after the name, not at the far edge of a wide panel. */
+.task-panel__title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+
+.task-panel__name {
+  margin: 0;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
+
+.task-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: 4px;
+}
+
+/* The panel's main actions get the 32 px control height (the small buttons are 25). */
+.task-panel__actions > .btn {
+  min-height: 32px;
+}
+
+/* What the last run said, whole: an error can take several lines and is the reason to be here. */
+.task-panel__line {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  max-width: 90ch;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.task-panel__line > svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+
+.task-panel__line--error {
+  color: var(--color-error-pale);
+}
+
+.task-panel--under-row {
+  padding: 2px 16px 16px 14px;
+}
+
+/* Under its row: «Ejecutar ahora» first, then the link to where it is fixed, on one line (the link wraps beside the
+   button on a phone). */
+.task-panel__row-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.task-panel__row-actions > .btn {
   flex-shrink: 0;
 }
 
-/* What opens under the row: description, last and next run, the result, the schedule and the options. */
-.tareas-cuerpo {
+.task-panel__row-actions > .tareas-arreglo {
+  align-self: center;
+  min-width: 0;
+  padding-block: 4px;
+}
+
+/* Under its row (a phone): the panel's buttons are thumb-sized. */
+.task-panel--under-row .btn {
+  min-height: 40px;
+}
+
+/* A row on a narrow screen with no run button of its own (the open one, or one that can't be run by hand): the
+   select button runs to the edge, its chevron in the run button's place. */
+.task-view--stacked .task-list__select--chevron {
+  padding-right: 16px;
+}
+
+/* What the task does, when it ran and runs next, and when it runs: one band above the last runs. A narrow panel
+   stacks them; a middle one (1440–1920 px) puts the first two side by side and the schedule under them, at a
+   form's measure; a wide one (2460 px) puts all three side by side, so the schedule's two selects don't leave a
+   block of nothing beside them. */
+.task-panel__band {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "about" "times" "schedule";
+  align-items: start;
+  gap: 14px 24px;
+}
+
+.task-panel__band > .tareas-descripcion { grid-area: about; }
+.task-panel__band > .tareas-datos { grid-area: times; }
+
+.task-panel__schedule {
+  grid-area: schedule;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  max-width: 680px;
+}
+
+/* The «✓ Horario guardado» region is always there (so it is announced), but takes no gap while it is empty. */
+.task-panel__schedule > .tareas-guardado:empty {
+  margin-top: -10px;
+}
+
+@container (min-width: 640px) {
+  .task-panel__band {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
+    grid-template-areas: "about times" "schedule schedule";
+  }
+}
+
+@container (min-width: 1100px) {
+  .task-panel__band {
+    grid-template-columns: minmax(0, 1fr) minmax(200px, 240px) minmax(340px, 460px);
+    grid-template-areas: "about times schedule";
+    column-gap: 28px;
+  }
+  /* Beside the other two, «Última / Próxima ejecución» read one over the other. */
+  .task-panel__band > .tareas-datos {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+}
+
+/* The last runs, beside the task's other settings (the last run's notes, its options) on a wide panel (`--split`),
+   under them otherwise. */
+.task-panel__body {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+@container (min-width: 1100px) {
+  .task-panel__body--split {
+    display: grid;
+    grid-template-columns: minmax(340px, 0.8fr) minmax(0, 1.4fr);
+    gap: 28px;
+    align-items: start;
+  }
+  .task-panel__body--split > .task-runs {
+    padding-left: 28px;
+    border-left: 1px solid var(--border);
+  }
+}
+
+.task-panel__settings {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 4px 20px 18px calc(16px + 112px + 14px);
+  min-width: 0;
 }
 
-.tareas-cuerpo[hidden] {
-  display: none;
+/* A single-column panel (1440–1920 px) is wider than a form reads well: the settings keep a form's measure and the
+   last runs below take the whole width. */
+.task-panel__settings > * {
+  max-width: 680px;
 }
 
+/* Beats `.placeholder-card h3` (dashboard.css), which would make it 15 px with a 12 px margin. */
+.task-panel h3.task-panel__subtitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* The last runs: state, start, length and what it said; the whole history is in «Ver logs». */
+.task-runs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.task-runs__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 26px;
+}
+
+/* As specific as `.placeholder-card ol` (dashboard.css), which would indent it. */
+.task-runs ol.task-runs__list {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  line-height: 1.45;
+}
+
+.task-runs__item {
+  display: grid;
+  grid-template-columns: 104px 128px 64px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.task-runs__item + .task-runs__item {
+  border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+}
+
+.task-runs__item > .tareas-estado {
+  justify-self: start;
+}
+
+/* A completed run: the dot and the word, without the pill. */
+.task-runs__ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 9px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.task-runs__ok > .tareas-estado__punto {
+  color: var(--color-available-soft);
+}
+
+.task-runs__date,
+.task-runs__length {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.task-runs__summary {
+  color: var(--text-secondary);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.task-runs__summary--error {
+  color: var(--color-error-pale);
+}
+
+/* A narrow panel: each run reads on two lines. */
+@container (max-width: 560px) {
+  .task-runs__item {
+    grid-template-columns: 104px minmax(0, 1fr) auto;
+    row-gap: 4px;
+  }
+  .task-runs__summary {
+    grid-column: 1 / -1;
+  }
+}
+
+/* The last run's own notes, one per line, in the paths-and-hosts face. */
+.task-details {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.task-details__lines {
+  list-style: none;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-small);
+  background: color-mix(in srgb, var(--overlay-dark) 18%, transparent);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.task-details__error {
+  color: var(--color-error-pale);
+}
+
+/* «N con error» opens the next task that failed: the same pill, as a button. */
+.tareas-estado.task-summary__next-failed {
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  min-height: 28px;
+  cursor: pointer;
+}
+
+.tareas-estado.task-summary__next-failed:hover {
+  background: color-mix(in srgb, var(--color-error) 20%, transparent);
+}
+
+.tareas-estado.task-summary__next-failed:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* High contrast: the focus ring is drawn inside the row (the list clips what sits outside it), on all four sides,
+   and the open row carries a full ring of its own. */
+:root[data-theme="high-contrast"] .task-list__select:focus-visible {
+  outline-offset: -3px !important;
+}
+
+:root[data-theme="high-contrast"] .btn.btn-icon.task-list__run:focus-visible {
+  outline-offset: 1px !important;
+}
+
+:root[data-theme="high-contrast"] .task-view .task-list__item--selected {
+  box-shadow: inset 0 0 0 2px var(--text-accent);
+}
+
+/* Lo que hace la tarea, en el panel. */
 .tareas-descripcion {
   font-size: 12.5px;
   line-height: 1.5;
@@ -235,24 +738,45 @@
 .tareas-rejilla-200 { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 
 .form-group.tareas-sin-margen { margin-bottom: 0; }
+/* Options side by side: each one is label, field, range, «✓ Guardado» and note on five rows shared with the options
+   beside it (subgrid), so the labels start level, the fields line up whether a label takes one line or two, and a
+   long note under one option doesn't push its neighbour's field down. */
+.tareas-rejilla-200 {
+  grid-auto-rows: auto;
+  row-gap: 0;
+}
+.tareas-rejilla-200 > .form-group.tareas-sin-margen:not(.tareas-ancho-total) {
+  display: grid;
+  grid-row: span 5;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+  align-content: start;
+  padding-bottom: 16px;
+}
+.tareas-rejilla-200 > .form-group.tareas-sin-margen:not(.tareas-ancho-total) > .form-label {
+  align-self: end;
+  margin-bottom: 6px;
+}
+/* The «✓ Guardado» region stays in place (so it is announced) but takes no height while it is empty. */
+.tareas-rejilla-200 > .form-group.tareas-sin-margen:not(.tareas-ancho-total) > .tareas-guardado:empty {
+  height: 0;
+}
+.tareas-rejilla-200 > .form-group.tareas-sin-margen:not(.tareas-ancho-total) > .form-hint,
+.tareas-rejilla-200 > .form-group.tareas-sin-margen:not(.tareas-ancho-total) > .form-error {
+  align-self: start;
+  margin-top: 6px;
+}
 .form-group.tareas-sin-margen.tareas-ancho-total { grid-column: 1 / -1; }
+.tareas-rejilla-200 > .form-group.tareas-sin-margen.tareas-ancho-total { padding-bottom: 16px; }
 .checkbox-label.tareas-check { font-size: 13px; }
 
-/* Las acciones quedan abajo aunque la tarjeta de al lado sea más alta. */
-.tareas-acciones {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 2px;
-}
-
 .tareas-sin-manual {
+  margin: 0;
   font-size: 12px;
   color: var(--text-muted);
-  align-self: center;
 }
+
+p.tareas-error-linea { margin: 0; font-size: 12.5px; }
 
 /* Historial de una tarea (modal). */
 .modal-panel.tareas-modal-logs { max-width: 760px; }
@@ -300,23 +824,8 @@
   font-weight: 500;
 }
 
-/* Narrower: the schedule goes (it is in the opened row), the next run stays. */
-@media (max-width: 1100px) {
-  .tareas-fila__abrir { grid-template-columns: 112px minmax(0, 1fr) 130px 14px; }
-  .tareas-fila__dato--cuando { display: none; }
-}
-
 @media (max-width: 520px) {
-  .tareas-fila { flex-wrap: wrap; padding-right: 0; }
-  /* The title takes the whole line, so «Ejecutar ahora» goes under it instead of squeezing the text. */
-  .tareas-fila__titulo { flex-basis: 100%; }
-  .tareas-fila__abrir { grid-template-columns: minmax(0, 1fr) 14px; row-gap: 6px; padding-right: 16px; }
-  .tareas-fila__abrir > .tareas-estado { grid-column: 1; }
-  .tareas-fila__texto { grid-column: 1; }
-  .tareas-fila__abrir > svg { grid-column: 2; grid-row: 1 / span 2; }
-  .tareas-fila__dato { display: none; }
-  .btn.tareas-fila__ejecutar { margin: 0 16px 12px; }
-  .tareas-cuerpo { padding: 4px 16px 16px; }
+  .task-panel--under-row { padding: 2px 14px 16px; }
   .tareas-datos { grid-template-columns: 1fr; gap: 8px; }
   /* El historial en el móvil: la duración se queda (sirve para ver qué tarea va lenta), pero estrecha. */
   .tareas-modal-logs .data-table th:nth-child(3),
