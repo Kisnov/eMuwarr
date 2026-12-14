@@ -263,6 +263,8 @@ export const library: Record<string, string> = {
   '{n} resultados': '{n} results',
   // utils/filtroColumna.ts
   'sin {name}': 'not {name}',
+  '{list} y {n} más': '{list} and {n} more',
+  '{n} filtros de «{name}»': '{n} filters of «{name}»',
   // utils/idiomasPack.ts
   ', capítulo {n}': ', episode {n}',
   ', capítulos {list} y {last}': ', episodes {list} and {last}',

@@ -31,6 +31,10 @@ export function siguienteExclusion(elegidos: readonly string[], valor: string): 
 
 /** Lo elegido, con los nombres que enseña la columna y en el orden del menú. */
 export function resumenFiltro(elegidos: readonly string[], opciones: readonly OpcionFiltro[]): string {
+  return nombresElegidos(elegidos, opciones).join(', ')
+}
+
+function nombresElegidos(elegidos: readonly string[], opciones: readonly OpcionFiltro[]): string[] {
   const orden = new Map(opciones.map((o, i) => [o.value, i]))
   const sinMarca = (v: string) => (v.startsWith(EXCLUIDO) && !orden.has(v) ? v.slice(1) : v)
   return [...elegidos]
@@ -39,7 +43,17 @@ export function resumenFiltro(elegidos: readonly string[], opciones: readonly Op
       const nombre = opciones.find(o => o.value === sinMarca(v))?.label ?? sinMarca(v)
       return sinMarca(v) === v ? nombre : t('sin {name}', { name: nombre })
     })
-    .join(', ')
+}
+
+/** The chip's short form of `resumenFiltro`: up to `max` names, then «y N más», so a long exclusion list (a saved view
+ *  hiding twenty groups) stays one short chip. `completo` is the whole list, for its tooltip. */
+export function resumenFiltroCorto(
+  elegidos: readonly string[], opciones: readonly OpcionFiltro[], max = 3,
+): { texto: string; completo: string } {
+  const nombres = nombresElegidos(elegidos, opciones)
+  const completo = nombres.join(', ')
+  if (nombres.length <= max + 1) return { texto: completo, completo }
+  return { texto: t('{list} y {n} más', { list: nombres.slice(0, max).join(', '), n: nombres.length - max }), completo }
 }
 
 const plano = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()

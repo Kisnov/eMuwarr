@@ -2,7 +2,7 @@
  * El desplegable de filtro de una columna con selección múltiple.
  */
 import { describe, it, expect } from 'vitest'
-import { siguienteSeleccion, siguienteExclusion, resumenFiltro, opcionesQueCoinciden } from '../filtroColumna'
+import { siguienteSeleccion, siguienteExclusion, resumenFiltro, resumenFiltroCorto, opcionesQueCoinciden } from '../filtroColumna'
 
 describe('siguienteSeleccion', () => {
   it('marcar añade y desmarcar quita, sin tocar lo demás', () => {
@@ -34,6 +34,20 @@ describe('resumenFiltro', () => {
 
   it('un valor sin opción se enseña tal cual', () => {
     expect(resumenFiltro(['raro'], opciones)).toBe('raro')
+  })
+})
+
+describe('resumenFiltroCorto', () => {
+  const opciones = ['A', 'B', 'C', 'D', 'E'].map(v => ({ value: v, label: v }))
+
+  it('hasta cuatro nombres van enteros: «y 1 más» no ahorra nada', () => {
+    expect(resumenFiltroCorto(['A', 'B', 'C', 'D'], opciones)).toEqual({ texto: 'A, B, C, D', completo: 'A, B, C, D' })
+  })
+
+  it('con más, tres nombres y cuántos quedan; la lista entera aparte', () => {
+    expect(resumenFiltroCorto(['!E', '!A', '!B', '!C', '!D'], opciones)).toEqual({
+      texto: 'sin A, sin B, sin C y 2 más', completo: 'sin A, sin B, sin C, sin D, sin E',
+    })
   })
 })
 
