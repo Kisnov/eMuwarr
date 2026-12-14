@@ -17,8 +17,9 @@ vi.mock('../../context/SeccionVisible', async importOriginal => ({
   useSeccionVisible: () => section.visible,
 }))
 let recargarPorAviso: () => unknown = () => {}
+let avisosEscuchados: string[] = []
 vi.mock('../../hooks/useRefrescoPorAvisos', () => ({
-  useRefrescoPorAvisos: (_avisos: string[], recargar: () => unknown) => { recargarPorAviso = recargar },
+  useRefrescoPorAvisos: (avisos: string[], recargar: () => unknown) => { avisosEscuchados = avisos; recargarPorAviso = recargar },
 }))
 
 import { getScheduledTasks, getScheduledTaskLogs, runScheduledTaskNow, updateScheduledTaskSchedule, updateScheduledTaskOptions } from '../../api/scheduledTasks'
@@ -698,5 +699,79 @@ describe('Tareas: the list and the open task\'s panel', () => {
       window.matchMedia = original
       Element.prototype.scrollIntoView = scrollIntoView
     }
+  })
+
+  it('a task that starts, here or elsewhere, reads the list again: the start event is one of the page\'s refreshes', async () => {
+    await montar()
+    expect(avisosEscuchados).toEqual(expect.arrayContaining(['tarea-terminada', 'tarea-empezada', 'sync-terminada']))
+    vi.mocked(getScheduledTasks).mockResolvedValue([{ ...healthy, manual_allowed: true, running: true }])
+    await act(async () => { await recargarPorAviso() })
+    expect(texto()).toContain('1 en curso')
+  })
+
+  it('a quiet read that fails before any list arrived shows the error: there is nothing on screen to keep', async () => {
+    vi.mocked(getScheduledTasks).mockReturnValueOnce(new Promise(() => {})).mockRejectedValueOnce(new Error('503'))
+    await montar()
+    await act(async () => { await recargarPorAviso() })
+    await esperar()
+    expect(texto()).toContain('Error al cargar las tareas automáticas')
+  })
+
+  it('Back and Forward open the task the address names', async () => {
+    vi.mocked(getScheduledTasks).mockResolvedValue([healthy, structuredClone(TAREA)])
+    await montar()
+    expect(panelName()).toBe('Sincronizar peticiones')
+    await act(async () => {
+      window.history.pushState(null, '', '/tasks/sync-libraries')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await esperar()
+    expect(panelName()).toBe('Sincronizar bibliotecas')
+    expect(window.location.pathname).toBe('/tasks/sync-libraries')
+    // An address of another section is not Tareas' to follow.
+    await act(async () => {
+      window.history.pushState(null, '', '/library')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    expect(panelName()).toBe('Sincronizar bibliotecas')
+  })
+
+  it('an older read of the last runs that answers late does not put older runs back', async () => {
+    type Logs = Awaited<ReturnType<typeof getScheduledTaskLogs>>
+    const answers: ((v: Logs) => void)[] = []
+    vi.mocked(getScheduledTaskLogs).mockImplementation(() => new Promise(r => { answers.push(r) }))
+    const run = (summary: string) => ({ task_key: 'sync-emu-requests', logs: [
+      { id: 1, name: 'sync-emu-requests', status: 'completed', started_at: '2026-12-13T06:04:00Z', finished_at: '2026-12-13T06:04:09Z', summary, details: null },
+    ] })
+    await montar()
+    await act(async () => { await recargarPorAviso() })
+    await esperar()
+    expect(answers).toHaveLength(2)
+    await act(async () => { answers[1](run('nuevo')) })
+    await act(async () => { answers[0](run('viejo')) })
+    expect(panel().querySelector('.task-runs__summary')!.textContent).toBe('nuevo')
+  })
+
+  it('a schedule save still out keeps its task waiting after opening another task and coming back', async () => {
+    let answer: () => void = () => {}
+    vi.mocked(updateScheduledTaskSchedule).mockImplementation(() => new Promise(resolve => {
+      answer = () => resolve(undefined as unknown as Awaited<ReturnType<typeof updateScheduledTaskSchedule>>)
+    }))
+    vi.mocked(getScheduledTasks).mockResolvedValue([healthy, structuredClone(TAREA)])
+    await montar()
+    const select = () => panel().querySelector<HTMLSelectElement>('select[id$="-intervalo"]')!
+    const change = (value: string) => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select(), value)
+      select().dispatchEvent(new Event('change', { bubbles: true }))
+    }
+    await act(async () => { change('90') })
+    await pick('Sincronizar bibliotecas')
+    await pick('Sincronizar peticiones')
+    expect(select().getAttribute('aria-disabled')).toBe('true')
+    await act(async () => { change('120') })
+    expect(updateScheduledTaskSchedule).toHaveBeenCalledTimes(1)
+    await act(async () => { answer() })
+    await esperar()
+    expect(select().getAttribute('aria-disabled')).toBeNull()
   })
 })

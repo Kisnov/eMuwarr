@@ -476,17 +476,22 @@ function RecentRuns({ runs, besideList, onOpenLogs, onRetry }: {
 // The open task: what it said last and its actions; a band with what it does, when it ran and runs next and when it
 // runs (side by side on a wide panel); then its last runs, beside its other settings when it has any. Under its row
 // (narrow screens) the row is the header.
-function TaskPanel({ task, run, runs, stacked, panelId, nameId, onRun, onChanged, onFocusInside, onRetryRuns, onNavigate }: {
+function TaskPanel({
+  task, run, runs, stacked, panelId, nameId, onRun, onChanged, onFocusInside, onRetryRuns, onNavigate,
+  saving, setSaving, scheduleError, setScheduleError,
+}: {
   task: ScheduledTask; run: RunState | undefined; runs: RecentRunsState; stacked: boolean; panelId: string
   nameId: string; onRun: () => void; onChanged: () => void; onFocusInside: () => void; onRetryRuns: () => void
   onNavigate?: (page: string) => void
+  // A schedule save and its error belong to the task, not to this panel: opening another task (or crossing to the
+  // narrow layout) remounts the panel, and a save still out must keep the next one waiting.
+  saving: boolean; setSaving: (on: boolean) => void
+  scheduleError: string | null; setScheduleError: (message: string | null) => void
 }) {
   const base = useId()
   const [interval, setIntervalValue] = useState(task.interval_minutes)
   const [horaFija, setHoraFija] = useState(task.run_at !== null)
   const [hora, setHora] = useState(task.run_at ?? HORA_POR_DEFECTO)
-  const [saving, setSaving] = useState(false)
-  const [scheduleError, setScheduleError] = useState<string | null>(null)
   const [horarioGuardado, avisarHorario, ocultarHorario] = useConfirmacion()
   const [logsOpen, setLogsOpen] = useState(false)
   const lastDetails = runs.logs?.[0]?.details
@@ -719,10 +724,21 @@ export function TasksPage({ onNavigate }: { onNavigate?: (page: string) => void 
   const [recentRuns, setRecentRuns] = useState<Record<string, CachedRuns>>({})
   const [runsGeneration, setRunsGeneration] = useState(0)
   const runsInFlight = useRef(new Set<string>())
+  const latestRunsRead = useRef<Record<string, number>>({})
   const [settledKey, setSettledKey] = useState<string | null>(null)
   const [jumpTo, setJumpTo] = useState<{ key: string } | null>(null)
   // Which task «N con error» opened, said politely (focus stays on the pill beside the list).
   const [opened, setOpened] = useState('')
+  // Per task: a schedule save that is out, and the last one's error (see TaskPanel).
+  const [savingKeys, setSavingKeys] = useState<ReadonlySet<string>>(() => new Set())
+  const [scheduleErrors, setScheduleErrors] = useState<Record<string, string | null>>({})
+  const setSavingFor = useCallback((key: string, on: boolean) => setSavingKeys(s => {
+    if (s.has(key) === on) return s
+    const next = new Set(s)
+    if (on) next.add(key)
+    else next.delete(key)
+    return next
+  }), [])
   // The task on screen and whether it had failed then. Until the user picks one, the panel shows the first task that
   // failed; when that task recovers (a run from here, or a push event) the panel stays on it rather than jumping to
   // the next failure, which would take the result, and the focus on its button, elsewhere.
@@ -733,16 +749,19 @@ export function TasksPage({ onNavigate }: { onNavigate?: (page: string) => void 
   // Con `silencioso`, una recarga en segundo plano que falla deja las tarjetas que ya había.
   // Reads can overlap (a push event, a run, a save): only the newest one's answer is kept.
   const lastRead = useRef(0)
+  // Until a list has arrived, a quiet read that fails is not quiet: there is nothing on screen to keep.
+  const loadedOnce = useRef(false)
   const load = useCallback(async (silencioso = false) => {
     const read = ++lastRead.current
     if (!silencioso) setError(null)
     try {
       const list = await getScheduledTasks()
       if (read !== lastRead.current) return
+      loadedOnce.current = true
       setTasks(list)
       setError(null)
     } catch {
-      if (read === lastRead.current && !silencioso) setError(t('Error al cargar las tareas automáticas'))
+      if (read === lastRead.current && (!silencioso || !loadedOnce.current)) setError(t('Error al cargar las tareas automáticas'))
     } finally {
       if (read === lastRead.current) setLoading(false)
     }
@@ -753,7 +772,9 @@ export function TasksPage({ onNavigate }: { onNavigate?: (page: string) => void 
   // "Últimas tareas ejecutadas" se actualiza en cuanto termina una, en vez de
   // hasta 30 segundos después. El sondeo se espacia a dos minutos de red de
   // seguridad mientras el canal esté vivo.
-  useRefrescoPorAvisos(['tarea-terminada'], () => {
+  // A task that starts (here, on the clock or elsewhere) shows busy at once; the full catalog task's walk ends with the
+  // sync's own event, not the task's.
+  useRefrescoPorAvisos(['tarea-terminada', 'tarea-empezada', 'sync-terminada'], () => {
     setRunsGeneration(g => g + 1)
     return load(true)
   }, {
@@ -779,6 +800,17 @@ export function TasksPage({ onNavigate }: { onNavigate?: (page: string) => void 
   // The address names the picked task, and is only written while Tareas is on screen: the page stays mounted, hidden,
   // under the other sections, where a push event can still pin a task.
   const visible = useSeccionVisible()
+  // Back and Forward bring an address back: the task it names is the one to show, before the effect below writes
+  // the address from the pick.
+  useEffect(() => {
+    const onPop = () => {
+      if (window.location.pathname.split('/')[1] !== 'tasks') return
+      setPicked(taskFromPath())
+      setClosed(false)
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
   const pathKey = stacked && closed ? null : picked
   useEffect(() => { if (visible) setTaskPath(pathKey) }, [visible, pathKey])
   // The list's one Tab stop: beside the panel, the open task; on a narrow screen, the row focus was left on.
@@ -803,9 +835,16 @@ export function TasksPage({ onNavigate }: { onNavigate?: (page: string) => void 
     const ticket = `${readKey}|${readStamp}`
     if (runsInFlight.current.has(ticket)) return
     runsInFlight.current.add(ticket)
+    // Only the newest read of a task is kept: an older one that answers late can't put older runs back.
+    const seq = (latestRunsRead.current[readKey] ?? 0) + 1
+    latestRunsRead.current[readKey] = seq
+    const latest = () => latestRunsRead.current[readKey] === seq
     getScheduledTaskLogs(readKey, RUNS_FETCHED).then(
-      r => setRecentRuns(c => ({ ...c, [readKey]: { stamp: readStamp, logs: r.logs, noHistory: !!r.sin_historial, error: null } })),
+      r => {
+        if (latest()) setRecentRuns(c => ({ ...c, [readKey]: { stamp: readStamp, logs: r.logs, noHistory: !!r.sin_historial, error: null } }))
+      },
       (e: unknown) => {
+        if (!latest()) return
         const message = e instanceof Error && e.message ? e.message : t('No se pudo leer el historial')
         setRecentRuns(c => ({ ...c, [readKey]: { ...(c[readKey] ?? NO_RUNS_YET), stamp: readStamp, error: message } }))
       },
@@ -910,7 +949,10 @@ export function TasksPage({ onNavigate }: { onNavigate?: (page: string) => void 
     <TaskPanel key={task.task_key} task={task} run={runs[task.task_key]} runs={recentRuns[task.task_key] ?? NO_RUNS_YET}
       stacked={stacked} panelId={panelId} nameId={nameId(task.task_key)} onRun={() => runNow(task)}
       onChanged={() => { pin(task.task_key); load() }} onFocusInside={() => pin(task.task_key)}
-      onRetryRuns={() => retryRuns(task.task_key)} onNavigate={onNavigate} />
+      onRetryRuns={() => retryRuns(task.task_key)} onNavigate={onNavigate}
+      saving={savingKeys.has(task.task_key)} setSaving={on => setSavingFor(task.task_key, on)}
+      scheduleError={scheduleErrors[task.task_key] ?? null}
+      setScheduleError={message => setScheduleErrors(e => ({ ...e, [task.task_key]: message }))} />
   )
 
   return (

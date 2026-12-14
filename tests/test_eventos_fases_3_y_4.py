@@ -121,6 +121,9 @@ def test_una_tarea_que_termina_avisa(monkeypatch, client):
         conn.close()
 
     assert ("tarea-terminada", {"task_key": "sync-library", "status": "completed"}) in avisos
+    # Y avisa también al empezar, antes que al terminar: Tareas la marca en marcha sin esperar al sondeo.
+    assert avisos.index(("tarea-empezada", {"task_key": "sync-library"})) < avisos.index(
+        ("tarea-terminada", {"task_key": "sync-library", "status": "completed"}))
 
 
 def test_una_tarea_que_falla_tambien_avisa(monkeypatch, client):
@@ -141,7 +144,7 @@ def test_una_tarea_que_falla_tambien_avisa(monkeypatch, client):
     finally:
         conn.close()
 
-    assert [a for a in avisos if a[1]["status"] == "failed"]
+    assert [a for a in avisos if a[1].get("status") == "failed"]
 
 
 def test_empezar_una_sync_avisa(monkeypatch):

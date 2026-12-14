@@ -32,7 +32,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ..i18n import N_, language, t
 from ..integrations.base import texto_de_error
-from .events import EVENT_TASK, publish
+from .events import EVENT_TASK, EVENT_TASK_STARTED, publish
 
 TASK_LIBRARY_SYNC = "sync-library"
 TASK_EMU_SYNC = "sync-emu-requests"
@@ -491,16 +491,24 @@ _EXECUTORS = {
 }
 
 
-# The tasks running now in this process (the scheduler and every manual run share it: one server process). Kept in
-# memory, not in task_runs, so a run cut short by a restart never leaves a task marked as running.
-_RUNNING: set[str] = set()
+# The tasks running now in this process (the scheduler and every manual run share it: one server process), as a count
+# per key: a second call of a task already running (which its own guard skips) must not clear the first one's mark when
+# it returns. Kept in memory, not in task_runs, so a run cut short by a restart never leaves a task marked as running.
+_RUNNING: dict[str, int] = {}
 _RUNNING_LOCK = threading.Lock()
 
 
 def running_task_keys() -> frozenset[str]:
-    """The task_keys whose run started in this process and hasn't finished yet."""
+    """The task_keys whose run started in this process and hasn't finished yet.
+
+    The full catalog task only launches the catalog walk in a thread and returns, so it counts as running for as long
+    as that walk does (the same progress the library's sync card reads)."""
     with _RUNNING_LOCK:
-        return frozenset(_RUNNING)
+        keys = {key for key, count in _RUNNING.items() if count > 0}
+    from .emu_catalog import get_sync_progress
+    if get_sync_progress().get("active"):
+        keys.add(TASK_EMU_CATALOG_FULL)
+    return frozenset(keys)
 
 
 def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool = False) -> dict:
@@ -520,14 +528,17 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
         raise ValueError(t("Sin ejecutor registrado para: {task}", task=task_key))
 
     with _RUNNING_LOCK:
-        _RUNNING.add(task_key)
+        _RUNNING[task_key] = _RUNNING.get(task_key, 0) + 1
+    publish(EVENT_TASK_STARTED, {"task_key": task_key})
     try:
         status, summary = executor(conn)
     except Exception as exc:
         status, summary = "failed", texto_de_error(exc)
     finally:
         with _RUNNING_LOCK:
-            _RUNNING.discard(task_key)
+            _RUNNING[task_key] -= 1
+            if _RUNNING[task_key] <= 0:
+                del _RUNNING[task_key]
 
     task = get_scheduled_task(conn, task_key) or task  # el horario pudo cambiar mientras corría
     if status == "busy":
