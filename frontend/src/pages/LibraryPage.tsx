@@ -18,7 +18,7 @@ import { PosterCard } from '../components/PosterCard'
 import { LibraryDetailPage } from '../components/LibraryDetailPage'
 import { HeaderFilter } from '../components/HeaderFilter'
 import { HeaderSort, SortButton } from '../components/HeaderSort'
-import { resumenFiltro } from '../utils/filtroColumna'
+import { shortFilterSummary } from '../utils/filtroColumna'
 import { FilasVirtuales, RejillaVirtual } from '../components/FilasVirtuales'
 import { getDetailIdFromPath, pushDetailPath, closeDetailPath } from '../utils/detailUrl'
 import { hayAlgunFiltro, necesitaTodosLosNiveles } from '../utils/filtrosBiblioteca'
@@ -38,7 +38,7 @@ import { type EntradaLote } from '../utils/lote'
 import { useDestinos } from '../components/asistente/useDestinos'
 import { t } from '../i18n'
 import {
-  cargarVistas, hayAlgoQueGuardar, withFilters, conVista, persistirVistas, sinVista, ORDEN_POR_DEFECTO, type FiltrosDeVista, type VistaGuardada,
+  cargarVistas, hayAlgoQueGuardar, mismosFiltros, withFilters, conVista, persistirVistas, sinVista, ORDEN_POR_DEFECTO, type FiltrosDeVista, type VistaGuardada,
 } from '../utils/vistasBiblioteca'
 
 // Una sola lista vacía: volver a ponerla no cuenta como cambio y no recarga la biblioteca.
@@ -294,6 +294,10 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   const [vistas, setVistas] = useState<VistaGuardada[]>(cargarVistas)
   // The view last applied or saved: changing its filters offers saving over it.
   const [baseViewId, setBaseViewId] = useState<string | null>(null)
+  // A saved view's filters sit folded behind one «N filtros de «view»» chip until opened: applying a view used to
+  // spread every filter across the line. Applying a view (or clearing the filters) folds them again; editing them
+  // while open keeps them open, even if they come to match another view.
+  const [viewFiltersOpen, setViewFiltersOpen] = useState(false)
 
   // Con cualquier filtro puesto se pide la biblioteca en plano. Ver
   // utils/filtrosBiblioteca: recortar a la raíz mientras filtras dejaba la
@@ -314,6 +318,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   }
   function aplicarVista({ id, filtros: f }: VistaGuardada) {
     setBaseViewId(id)
+    setViewFiltersOpen(false)
     setSearch(f.search); setDebouncedSearch(f.search)
     setFilterType(f.type); setFilterStatus(f.status); setFilterInstanceId(f.instanceId); setFilterRequest(f.request)
     setSearchProvider(f.provider); setSearchQuality(f.quality); setSearchSource(f.source); setSearchGroup(f.group)
@@ -460,6 +465,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
     setSearchProvider(NINGUNO); setSearchQuality(NINGUNO); setSearchSource(NINGUNO); setSearchGroup(NINGUNO)
     setFilterEmu(NINGUNO); setFilterAporte(''); setFilterSpanish(NINGUNO); setPorIdentificar(false)
     setBaseViewId(null)
+    setViewFiltersOpen(false)
     setOffset(0)
   }
 
@@ -778,10 +784,11 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   // What is filtering right now, in words, each with its own way out: the list's header only lights the column, and
   // the posters had no sign at all of a filter set in the list (or of «Aportes», set from a notification). Only what
   // the page already holds: no request of its own.
-  const activeFilters: { id: string; name: string; value: string; remove: () => void }[] = [
-    ...Object.entries(filterColumns).filter(([, c]) => c.value.length > 0).map(([id, c]) => ({
-      id, name: c.label, value: resumenFiltro(c.value, c.options), remove: () => c.onChange(NINGUNO),
-    })),
+  const activeFilters: { id: string; name: string; value: string; full?: string; remove: () => void }[] = [
+    ...Object.entries(filterColumns).filter(([, c]) => c.value.length > 0).map(([id, c]) => {
+      const { text, full } = shortFilterSummary(c.value, c.options)
+      return { id, name: c.label, value: text, full, remove: () => c.onChange(NINGUNO) }
+    }),
     ...(filterAporte ? [{
       id: 'aporte', name: t('Aportes'), value: filterAporte === 'yes' ? t('Aportas') : t('No aportas'),
       remove: () => { setFilterAporte(''); setOffset(0) },
@@ -849,6 +856,14 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
     body: t('Nada de la biblioteca cumple estos filtros.'),
     action: <button className="btn btn-primary btn-sm" onClick={clearFiltersAndSearch}>{t('Quitar filtros')}</button>,
   }
+
+  // The saved view the filters match exactly, if any (the one applied first, when two hold the same filters); once a
+  // filter changes they unfold on their own. «Por identificar» is no view filter: with it on, nothing folds.
+  const isViewMatch = (v: VistaGuardada) => mismosFiltros(v.filtros, filtrosDeAhora)
+  const matchingView = activeFilters.length > 1 && !porIdentificar
+    ? vistas.find(v => v.id === baseViewId && isViewMatch(v)) ?? vistas.find(isViewMatch)
+    : undefined
+  const filtersFolded = !!matchingView && !viewFiltersOpen
 
   const showFilterLine = activeFilters.length > 0 || vistas.length > 0 || hayAlgoQueGuardar(filtrosDeAhora)
     || !!(data && resumenResultados) || (!!data && hayMas) || fallaMas
@@ -954,11 +969,19 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
       <span className="solo-lector" role="status">{data && resumenResultados}</span>
       {showFilterLine && (
         <div className="bib-filtros-activos">
-          {activeFilters.length > 0 && (
-            <ul ref={chipsRef} className="bib-chips" aria-label={t('Filtros puestos')}>
+          {matchingView && (
+            <button type="button" className={`bib-chip bib-chip-plegado${filtersFolded ? '' : ' abierto'}`} aria-expanded={!filtersFolded}
+              aria-controls={filtersFolded ? undefined : 'bib-chips'} title={activeFilters.map(f => `${f.name}: ${f.full ?? f.value}`).join('\n')}
+              onClick={() => setViewFiltersOpen(filtersFolded)}>
+              <span className="bib-chip-texto">{t('{n} filtros de «{name}»', { n: activeFilters.length, name: matchingView.nombre })}</span>
+              <svg aria-hidden="true" className="bib-chip-flecha" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+            </button>
+          )}
+          {activeFilters.length > 0 && !filtersFolded && (
+            <ul ref={chipsRef} id="bib-chips" className="bib-chips" aria-label={t('Filtros puestos')}>
               {activeFilters.map((f, i) => (
                 <li key={f.id} className="bib-chip">
-                  <span className="bib-chip-texto" title={`${f.name}: ${f.value}`}>{f.name}: <strong>{f.value}</strong></span>
+                  <span className="bib-chip-texto" title={`${f.name}: ${f.full ?? f.value}`}>{f.name}: <strong>{f.value}</strong></span>
                   <button type="button" className="bib-chip-quitar" onClick={() => { focusAfterRemove.current = i; f.remove() }}
                     aria-label={t('Quitar el filtro {name}', { name: f.name })} title={t('Quitar el filtro {name}', { name: f.name })}>
                     <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>

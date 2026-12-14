@@ -333,6 +333,44 @@ describe('Línea de filtros', () => {
     expect(document.activeElement).toBe(document.querySelector('input.bib-buscar'))
   })
 
+  it('una vista guardada pliega sus filtros en un chip que los abre, y un grupo largo sale recortado', async () => {
+    vi.mocked(getLibraryFilterOptions).mockResolvedValue({ emu_states: ['candidate', 'present'], statuses: ['Disponible', 'Faltante'] } as never)
+    const groups = ['AAA', 'BBB', 'CCC', 'DDD', 'EEE', 'FFF']
+    localStorage.setItem('emuwarez_uploadrr_library_views', JSON.stringify([{
+      id: 'v1', nombre: 'grup2', filtros: { status: ['Disponible'], emu: ['candidate'], group: groups.map(g => '!' + g) },
+    }, { id: 'v2', nombre: 'base', filtros: { status: ['Disponible'], emu: ['candidate'] } }]))
+    await pagina()
+    await pulsar(boton('grup2'))
+    const foldedChip = () => document.querySelector<HTMLButtonElement>('button.bib-chip-plegado')
+    await esperar(() => foldedChip() !== null)
+    // Folded: one chip, no filter chips and no ✕ of theirs.
+    expect(foldedChip()!.textContent).toBe('3 filtros de «grup2»')
+    expect(foldedChip()!.getAttribute('aria-expanded')).toBe('false')
+    expect(document.querySelector('.bib-chip-quitar')).toBeNull()
+    // Opened: each filter with its ✕, the long group list cut to three names with the rest in its tooltip.
+    await pulsar(foldedChip()!)
+    expect(foldedChip()!.getAttribute('aria-expanded')).toBe('true')
+    const groupChip = [...document.querySelectorAll('ul.bib-chips .bib-chip-texto')].find(c => c.textContent?.startsWith('Grupo'))!
+    expect(groupChip.textContent).toBe('Grupo: sin AAA, sin BBB, sin CCC y 3 más')
+    expect(groupChip.getAttribute('title')).toBe('Grupo: ' + groups.map(g => 'sin ' + g).join(', '))
+    // Edited while open, they stay open even when they come to match another view, and focus moves to the next ✕.
+    await pulsar(document.querySelector('button[aria-label="Quitar el filtro Grupo"]')!)
+    await esperar(() => document.querySelectorAll('ul.bib-chips .bib-chip').length === 2)
+    expect(foldedChip()!.textContent).toBe('2 filtros de «base»')
+    expect(foldedChip()!.getAttribute('aria-expanded')).toBe('true')
+    expect(document.activeElement?.classList.contains('bib-chip-quitar')).toBe(true)
+    // Matching no view: no fold chip at all.
+    await pulsar(document.querySelector('button[aria-label="Quitar el filtro Estado"]')!)
+    await esperar(() => foldedChip() === null)
+    expect(document.querySelectorAll('ul.bib-chips .bib-chip').length).toBe(1)
+    // Applied again after being opened: folded again.
+    await pulsar(boton('grup2'))
+    await esperar(() => foldedChip()?.getAttribute('aria-expanded') === 'false')
+    await pulsar(foldedChip()!)
+    await pulsar(boton('grup2'))
+    await esperar(() => foldedChip()?.getAttribute('aria-expanded') === 'false')
+  })
+
   it('«Aportes» puesto desde una notificación también sale, y las vistas guardadas van a su lado', async () => {
     localStorage.setItem('emuwarez_uploadrr_library_views', JSON.stringify([{ id: 'v1', nombre: 'Solo Alien', filtros: { search: 'ali' } }]))
     await pagina('grid')

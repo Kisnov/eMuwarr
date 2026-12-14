@@ -885,7 +885,8 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  max-width: 100%;
+  /* No chip takes the whole line: a long value is already cut to three names, and the ellipsis covers long names. */
+  max-width: min(100%, 56ch);
   min-height: 30px;
   padding: 2px 2px 2px 10px;
   border: 1px solid color-mix(in srgb, var(--text-accent) 40%, transparent);
@@ -901,6 +902,20 @@
   white-space: nowrap;
 }
 .bib-chip-texto strong { color: var(--text-primary); font-weight: 600; }
+/* A saved view's filters, folded into one chip that opens them (the button is the chip itself). */
+.bib-chip-plegado {
+  gap: 6px;
+  padding-right: 8px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.bib-chip-plegado .bib-chip-texto { color: var(--text-primary); font-weight: 600; }
+.bib-chip-plegado:hover { border-color: var(--text-accent); }
+.bib-chip-plegado:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+.bib-chip-flecha { flex-shrink: 0; transition: transform 0.15s ease; }
+.bib-chip-plegado.abierto .bib-chip-flecha { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .bib-chip-flecha { transition: none; } }
 .bib-chip-quitar {
   touch-action: manipulation;
   display: inline-flex;
@@ -929,6 +944,7 @@
 .bib-filtros-fin:empty { display: none; }
 @media (pointer: coarse) {
   .bib-chip-quitar { width: var(--tap-min); height: var(--tap-min); margin-block: calc((24px - var(--tap-min)) / 2); }
+  .bib-chip-plegado { min-height: var(--tap-min); }
 }
 /* The posters' «Sin resultados», inside the panel and at its top like the list's (under its header), so switching
    views doesn't move the message (60 px: the list's header row over its empty row's own padding). */
