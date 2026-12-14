@@ -58,7 +58,7 @@ EVENT_SEASON_PLAN = "plan-temporada-progreso"
 EVENT_NOTIFICATION = "notificacion"
 # Terminó una tarea programada.
 EVENT_TASK = "tarea-terminada"
-# Empezó una tarea programada (el reloj o «Ejecutar ahora»): Tareas la marca en marcha sin esperar al sondeo.
+# A scheduled task started (on the clock or «Ejecutar ahora»): Tareas shows it running without waiting for its poll.
 EVENT_TASK_STARTED = "tarea-empezada"
 # A task that started but stepped aside (an upload is running; it retries on the next tick): it didn't finish, so no
 # `tarea-terminada` (the Panel and Instancias reload on that), but Tareas must stop showing it busy.

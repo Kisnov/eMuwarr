@@ -481,7 +481,7 @@ function TaskPanel({
   saving, setSaving, scheduleError, setScheduleError,
 }: {
   task: ScheduledTask; run: RunState | undefined; runs: RecentRunsState; stacked: boolean; panelId: string
-  nameId: string; onRun: () => void; onChanged: () => void; onFocusInside: () => void; onRetryRuns: () => void
+  nameId: string; onRun: () => void; onChanged: (saved?: ScheduledTask) => void; onFocusInside: () => void; onRetryRuns: () => void
   onNavigate?: (page: string) => void
   // A schedule save and its error belong to the task, not to this panel: opening another task (or crossing to the
   // narrow layout) remounts the panel, and a save still out must keep the next one waiting.
@@ -508,9 +508,11 @@ function TaskPanel({
     setScheduleError(null)
     ocultarHorario()
     try {
-      await updateScheduledTaskSchedule(task.task_key, horario)
+      // The saved schedule goes into the page's list before the save lets go: a panel opened again meanwhile shows it,
+      // not the one before, while the list is read again.
+      const saved = await updateScheduledTaskSchedule(task.task_key, horario)
       avisarHorario()
-      onChanged()
+      onChanged(saved)
     } catch (e: unknown) {
       // El servidor no aceptó el cambio: lo mostrado vuelve a lo guardado.
       setIntervalValue(task.interval_minutes)
@@ -773,8 +775,8 @@ export function TasksPage({ onNavigate }: { onNavigate?: (page: string) => void 
   // hasta 30 segundos después. El sondeo se espacia a dos minutos de red de
   // seguridad mientras el canal esté vivo.
   // A task that starts (here, on the clock or elsewhere) shows busy at once, and idle again when it ends or steps aside
-  // for an upload; the full catalog task's walk ends with the sync's own event, not the task's.
-  useRefrescoPorAvisos(['tarea-terminada', 'tarea-empezada', 'tarea-aplazada', 'sync-terminada'], () => {
+  // for an upload; the full catalog walk (also started from Biblioteca) starts and ends with the sync's own events.
+  useRefrescoPorAvisos(['tarea-terminada', 'tarea-empezada', 'tarea-aplazada', 'sync-empezada', 'sync-terminada'], () => {
     setRunsGeneration(g => g + 1)
     return load(true)
   }, {
@@ -948,7 +950,11 @@ export function TasksPage({ onNavigate }: { onNavigate?: (page: string) => void 
   const panelFor = (task: ScheduledTask) => (
     <TaskPanel key={task.task_key} task={task} run={runs[task.task_key]} runs={recentRuns[task.task_key] ?? NO_RUNS_YET}
       stacked={stacked} panelId={panelId} nameId={nameId(task.task_key)} onRun={() => runNow(task)}
-      onChanged={() => { pin(task.task_key); load() }} onFocusInside={() => pin(task.task_key)}
+      onChanged={saved => {
+        pin(task.task_key)
+        if (saved?.task_key === task.task_key) setTasks(ts => ts.map(x => (x.task_key === saved.task_key ? { ...x, ...saved } : x)))
+        load()
+      }} onFocusInside={() => pin(task.task_key)}
       onRetryRuns={() => retryRuns(task.task_key)} onNavigate={onNavigate}
       saving={savingKeys.has(task.task_key)} setSaving={on => setSavingFor(task.task_key, on)}
       scheduleError={scheduleErrors[task.task_key] ?? null}

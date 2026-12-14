@@ -703,7 +703,7 @@ describe('Tareas: the list and the open task\'s panel', () => {
 
   it('a task that starts, here or elsewhere, reads the list again: the start event is one of the page\'s refreshes', async () => {
     await montar()
-    expect(avisosEscuchados).toEqual(expect.arrayContaining(['tarea-terminada', 'tarea-empezada', 'tarea-aplazada', 'sync-terminada']))
+    expect(avisosEscuchados).toEqual(expect.arrayContaining(['tarea-terminada', 'tarea-empezada', 'tarea-aplazada', 'sync-empezada', 'sync-terminada']))
     vi.mocked(getScheduledTasks).mockResolvedValue([{ ...healthy, manual_allowed: true, running: true }])
     await act(async () => { await recargarPorAviso() })
     expect(texto()).toContain('1 en curso')
@@ -773,5 +773,25 @@ describe('Tareas: the list and the open task\'s panel', () => {
     await act(async () => { answer() })
     await esperar()
     expect(select().getAttribute('aria-disabled')).toBeNull()
+  })
+
+  it('a panel opened again while its save was out shows the saved schedule as soon as the save answers', async () => {
+    let answer: (v: ScheduledTask) => void = () => {}
+    vi.mocked(updateScheduledTaskSchedule).mockImplementation(() => new Promise(resolve => { answer = resolve }))
+    vi.mocked(getScheduledTasks).mockResolvedValue([healthy, structuredClone(TAREA)])
+    await montar()
+    const select = () => panel().querySelector<HTMLSelectElement>('select[id$="-intervalo"]')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select(), '90')
+      select().dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await pick('Sincronizar bibliotecas')
+    await pick('Sincronizar peticiones')
+    // The list read after the save stays out: the saved schedule comes from the save's own answer.
+    vi.mocked(getScheduledTasks).mockReturnValue(new Promise(() => {}))
+    await act(async () => { answer({ ...structuredClone(TAREA), interval_minutes: 90 }) })
+    await esperar()
+    expect(select().getAttribute('aria-disabled')).toBeNull()
+    expect(select().value).toBe('90')
   })
 })
