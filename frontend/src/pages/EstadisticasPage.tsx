@@ -133,6 +133,8 @@ export function EstadisticasPage() {
   // desaparecen, la página se acorta y el contenido salta. Tras un error o la primera carga no hay nada que conservar.
   const enCurso = resultado !== null && (resultado.dias !== dias || resultado.tracker !== tracker.id)
   const sinMostrar = resultado === null || (enCurso && resultado.error !== null)
+  // Figures to draw: pace, charts and table (otherwise the error or the empty state goes under the goals).
+  const conHistoria = resultado !== null && !sinMostrar && !resultado.error && (resultado.puntos?.length ?? 0) > 0
   const puntos = resultado?.puntos ?? []
   const diasMostrados = resultado?.dias ?? dias
   // Lo que se ve es del tracker de las cifras que hay, no del recién elegido mientras llegan las suyas.
@@ -164,11 +166,12 @@ export function EstadisticasPage() {
     if (!el || typeof ResizeObserver === 'undefined') return
     let width = el.offsetWidth
     const observer = new ResizeObserver(() => {
-      if (el.offsetWidth !== width) { width = el.offsetWidth; setGoalsHeight(0) }
+      // Hidden while loading it measures 0: that is no new width.
+      if (el.offsetWidth && el.offsetWidth !== width) { width = el.offsetWidth; setGoalsHeight(0) }
     })
     observer.observe(el)
     return () => observer.disconnect()
-  }, [sinMostrar])
+  }, [])
   const reserved: CSSProperties | undefined = goalsHeight ? { minHeight: goalsHeight } : undefined
   // The panel stays mounted on every tracker (hidden on another one), so goals being edited keep their draft when
   // the user looks at another tracker and comes back.
@@ -225,12 +228,22 @@ export function EstadisticasPage() {
         <h2 className="est-grupo-titulo est-account-title" id="est-account-heading">
           {t('Tu cuenta en {name}', { name: headingTracker.nombre })}
         </h2>
-        {sinMostrar ? (
-          <LoadingState label={t('Cargando estadísticas…')} />
-        ) : resultado.error || puntos.length === 0 ? (
-          // With no snapshots the goals can be set anyway (the sign-up date, the targets): progress comes with them.
+        {sinMostrar && <LoadingState label={t('Cargando estadísticas…')} />}
+        {/* One tree in every state, with the goals slot always at the same place in it: switching tracker (to one with
+            history, none or an error) or reloading never unmounts the goals panel, so a draft being edited survives. */}
+        <div className={enCurso && !sinMostrar ? 'est-cargando' : undefined} aria-busy={enCurso && !sinMostrar} hidden={sinMostrar}>
+          {conHistoria && resultado.ritmos && <TarjetasDeRitmo puntos={puntos} ritmos={resultado.ritmos} nombre={mostrado.nombre} />}
+          {/* H&Rs hardly ever change and are usually 0: a warning when there are some, not a chart. */}
+          {conHistoria && (puntos[puntos.length - 1]?.hit_and_runs ?? 0) > 0 && (
+            <p className="est-nota est-aviso" role="status">
+              <IconoAviso /> {t('Tienes {n} H&R en {name}: siembra esos torrents hasta cumplir el tiempo mínimo antes de que se acumulen.', { n: formatNumero(puntos[puntos.length - 1].hit_and_runs!), name: mostrado.nombre })}
+            </p>
+          )}
+          {/* The goals right under the pace, which says when you reach them. With no snapshots they can be set anyway
+              (the sign-up date, the targets): progress comes with them. */}
+          {goalsSlotFor(conHistoria ? puntos[puntos.length - 1] : undefined, conHistoria ? resultado.ritmos : null)}
+        {sinMostrar ? null : !conHistoria ? (
           <>
-            {goalsSlotFor(undefined, null)}
             <div className="est-history-head">
               <h3 className="est-grupo-titulo">{t('Evolución')}</h3>
             </div>
@@ -244,16 +257,7 @@ export function EstadisticasPage() {
             )}
           </>
         ) : (
-          <div className={enCurso ? 'est-cargando' : undefined} aria-busy={enCurso}>
-            {resultado.ritmos && <TarjetasDeRitmo puntos={puntos} ritmos={resultado.ritmos} nombre={mostrado.nombre} />}
-            {/* H&Rs hardly ever change and are usually 0: a warning when there are some, not a chart. */}
-            {(puntos[puntos.length - 1]?.hit_and_runs ?? 0) > 0 && (
-              <p className="est-nota est-aviso" role="status">
-                <IconoAviso /> {t('Tienes {n} H&R en {name}: siembra esos torrents hasta cumplir el tiempo mínimo antes de que se acumulen.', { n: formatNumero(puntos[puntos.length - 1].hit_and_runs!), name: mostrado.nombre })}
-              </p>
-            )}
-            {/* The goals right under the pace, which says when you reach them. */}
-            {goalsSlotFor(puntos[puntos.length - 1], resultado.ritmos)}
+          <>
             {/* The history: its heading and the snapshot note share one line. */}
             <div className="est-history-head">
               <h3 className="est-grupo-titulo">{t('Evolución')}</h3>
@@ -322,8 +326,9 @@ export function EstadisticasPage() {
               </table>
               </div>
             </details>
-          </div>
+          </>
         )}
+        </div>
       </section>
 
       {/* The library and request counts don't depend on the tracker or the range: a compact secondary block below

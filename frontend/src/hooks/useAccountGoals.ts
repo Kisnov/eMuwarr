@@ -38,5 +38,7 @@ export function useAccountGoals(visible: boolean): AccountGoals {
   }, [visible, attempt])
 
   const retry = useCallback(() => setAttempt(n => n + 1), [])
-  return { data, setData, loadFailed, retry, generation }
+  // What a save confirmed is current: a read that failed or stalled before it no longer says otherwise.
+  const saved = useCallback((d: ObjetivosCuenta) => { setData(d); setLoadFailed(false) }, [])
+  return { data, setData: saved, loadFailed, retry, generation }
 }

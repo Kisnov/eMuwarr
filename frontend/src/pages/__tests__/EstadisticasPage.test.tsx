@@ -458,9 +458,14 @@ describe('EstadisticasPage', () => {
       window.matchMedia = antes
     }
   })
-  it('goals being edited keep their draft while another tracker is shown', async () => {
+  it.each(['with history', 'with no snapshots', 'that fails'] as const)('goals being edited keep their draft while another tracker %s is shown', async other => {
     pedirTrackers.mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
-    pedir.mockResolvedValue({ dias: 90, ritmos: SIN_RITMOS, puntos: [punto('2026-10-01'), punto('2026-10-02')] })
+    const history = { dias: 90, ritmos: SIN_RITMOS, puntos: [punto('2026-10-01'), punto('2026-10-02')] }
+    pedir.mockImplementation(async (_dias: number, id?: string) => {
+      if (id !== 'nobs' || other === 'with history') return history
+      if (other === 'with no snapshots') return { dias: 90, ritmos: SIN_RITMOS, puntos: [] }
+      throw new Error('down')
+    })
     await montar(<EstadisticasPage />)
     await esperar(() => boton('Añadir objetivos') && boton('N.O.B.S'))
     await pulsar(boton('Añadir objetivos'))
@@ -472,6 +477,8 @@ describe('EstadisticasPage', () => {
     })
     await pulsar(boton('N.O.B.S'))
     await esperar(() => texto().includes('Los objetivos son de tu cuenta de eMuwarez.'))
+    if (other === 'that fails') expect(texto()).toContain('No se pudo cargar la evolución de tu cuenta.')
+    if (other === 'with no snapshots') expect(texto()).toContain('Todavía no hay datos')
     await pulsar(boton('eMuwarez'))
     await esperar(() => document.querySelector<HTMLElement>('.est-goals-slot')?.dataset.goals === 'emu')
     expect(fecha()!.value).toBe('2025-03-01')

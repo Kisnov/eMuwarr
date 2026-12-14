@@ -269,6 +269,21 @@ describe('ObjetivosCuenta', () => {
     }
   })
 
+  it('a save clears the failure of a read that came before it', async () => {
+    leer.mockResolvedValueOnce({ fecha_alta: '2026-02-20', objetivos: [{ tipo: 'ratio', valor: 25 }] })
+    leer.mockRejectedValueOnce(new Error('caído'))
+    guardar.mockImplementation(async d => d)
+    await montar(<ConInterruptor />)
+    await esperar(() => document.querySelector('.est-objetivos-lista li'))
+    await pulsar(boton('alternar')!)
+    await pulsar(boton('alternar')!)
+    await esperar(() => texto().includes('se enseñan los de la última vez'))
+    await pulsar(boton('Editar')!)
+    await pulsar(boton('Guardar')!)
+    await esperar(() => !document.querySelector('.est-objetivos-form'))
+    expect(texto()).not.toContain('No se pudieron cargar tus objetivos')
+  })
+
   it('each goal is judged by its own pace: an upload pace says nothing about the bonus or the ratio, and seeding has none', async () => {
     leer.mockResolvedValue({ fecha_alta: null, objetivos: [{ tipo: 'bonus', valor: 5000 }, { tipo: 'ratio', valor: 25 }, { tipo: 'seeding', valor: 900 }] })
     await montar(<ObjetivosCuenta visible ultimo={ultimo} ritmos={{ dias: 7, subido_dia: 0.5 * TB, bajado_dia: null, bonus_hora: null }} />)
