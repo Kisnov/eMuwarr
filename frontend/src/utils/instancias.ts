@@ -67,3 +67,45 @@ export function estadoDeInstancia(inst: InstanceSafeResponse, caidas: CaidaDeIns
   }
   return { tono: 'neutro', etiqueta: t('Sin probar') }
 }
+
+// One instance's share of a library sync run (the «Sincronizar bibliotecas» task): how many it read, or its error.
+export interface SyncOfInstance {
+  id: number
+  at: string | null
+  ok: boolean
+  imported?: number
+  missing?: number
+  error?: string
+}
+
+/**
+ * An instance's lines in the library sync runs, newest first. The server writes one line per instance into the run's
+ * details (services/library/sync.py `sync_all`): `<type>:<name>: <imported> importados, <missing> faltantes`, or
+ * `ERROR — <type>:<name>: <reason>`. The words are translated when written, so only the numbers are read. A run that
+ * didn't read this instance (it was disabled, or had another name then) leaves no entry.
+ */
+export function syncsOfInstance(
+  inst: { type: string; name: string },
+  runs: { id: number; started_at: string | null; details: string | null }[],
+): SyncOfInstance[] {
+  const key = `${inst.type}:${inst.name}: `
+  const errorKey = `ERROR — ${key}`
+  const out: SyncOfInstance[] = []
+  for (const run of runs) {
+    for (const raw of (run.details ?? '').split('\n')) {
+      const line = raw.trim()
+      if (line.startsWith(errorKey)) {
+        out.push({ id: run.id, at: run.started_at, ok: false, error: line.slice(errorKey.length) })
+        break
+      }
+      if (line.startsWith(key)) {
+        const counts = /^(\d+)\D+?(\d+)\D*$/.exec(line.slice(key.length))
+        if (counts) {
+          out.push({ id: run.id, at: run.started_at, ok: true, imported: Number(counts[1]), missing: Number(counts[2]) })
+          break
+        }
+      }
+    }
+  }
+  return out
+}

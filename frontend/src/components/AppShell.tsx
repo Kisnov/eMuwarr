@@ -87,7 +87,7 @@ function unaPagina(page: string, onNavigate: (p: string) => void) {
     case 'stats':      return <EstadisticasPage />
     case 'guide':      return <GuidePage />
     case 'tasks':      return <TasksPage onNavigate={onNavigate} />
-    case 'instances':  return <InstancesPage />
+    case 'instances':  return <InstancesPage onNavigate={onNavigate} />
     case 'logs':       return <LogsPage />
     case 'settings':   return <SettingsPage />
     case SECCION_ASISTENTE: return <SubirPage onNavigate={onNavigate} />

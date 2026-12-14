@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { InstanceSafeResponse } from '../../types/api'
-import { estadoDeInstancia, validarInstancia } from '../instancias'
+import { estadoDeInstancia, syncsOfInstance, validarInstancia } from '../instancias'
 
 function instancia(extra: Partial<InstanceSafeResponse> = {}): InstanceSafeResponse {
   return {
@@ -56,5 +56,28 @@ describe('Instancias: validar el formulario', () => {
       .toEqual({ url: 'La ruta tiene que ser absoluta: empieza por /.' })
     expect(validarInstancia({ type: 'carpeta', name: '', url: ' ' }, false))
       .toEqual({ name: 'Escribe un nombre.', url: 'Escribe la ruta de la carpeta.' })
+  })
+})
+
+describe('Instancias: sus líneas en las sincronizaciones de biblioteca', () => {
+  const runs = [
+    { id: 3, started_at: '2026-12-14 09:29:46', details: 'radarr:Radarr: 148 importados, 14 faltantes\nradarr:Radarr 4K: 13 importados, 1 faltantes' },
+    { id: 2, started_at: '2026-12-14 08:59:46', details: 'ERROR — radarr:Radarr 4K: No responde (timeout)\nradarr:Radarr: 147 imported, 15 missing' },
+    { id: 1, started_at: '2026-12-14 08:29:46', details: null },
+  ]
+
+  it('reads the numbers in either language and tells «Radarr» from «Radarr 4K»', () => {
+    expect(syncsOfInstance({ type: 'radarr', name: 'Radarr' }, runs)).toEqual([
+      { id: 3, at: '2026-12-14 09:29:46', ok: true, imported: 148, missing: 14 },
+      { id: 2, at: '2026-12-14 08:59:46', ok: true, imported: 147, missing: 15 },
+    ])
+  })
+
+  it('an error line carries its reason; a run without the instance leaves nothing', () => {
+    expect(syncsOfInstance({ type: 'radarr', name: 'Radarr 4K' }, runs)).toEqual([
+      { id: 3, at: '2026-12-14 09:29:46', ok: true, imported: 13, missing: 1 },
+      { id: 2, at: '2026-12-14 08:59:46', ok: false, error: 'No responde (timeout)' },
+    ])
+    expect(syncsOfInstance({ type: 'sonarr', name: 'Sonarr' }, runs)).toEqual([])
   })
 })
