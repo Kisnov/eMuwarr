@@ -31,10 +31,10 @@ export function siguienteExclusion(elegidos: readonly string[], valor: string): 
 
 /** Lo elegido, con los nombres que enseña la columna y en el orden del menú. */
 export function resumenFiltro(elegidos: readonly string[], opciones: readonly OpcionFiltro[]): string {
-  return nombresElegidos(elegidos, opciones).join(', ')
+  return selectedNames(elegidos, opciones).join(', ')
 }
 
-function nombresElegidos(elegidos: readonly string[], opciones: readonly OpcionFiltro[]): string[] {
+function selectedNames(elegidos: readonly string[], opciones: readonly OpcionFiltro[]): string[] {
   const orden = new Map(opciones.map((o, i) => [o.value, i]))
   const sinMarca = (v: string) => (v.startsWith(EXCLUIDO) && !orden.has(v) ? v.slice(1) : v)
   return [...elegidos]
@@ -46,14 +46,14 @@ function nombresElegidos(elegidos: readonly string[], opciones: readonly OpcionF
 }
 
 /** The chip's short form of `resumenFiltro`: up to `max` names, then «y N más», so a long exclusion list (a saved view
- *  hiding twenty groups) stays one short chip. `completo` is the whole list, for its tooltip. */
-export function resumenFiltroCorto(
-  elegidos: readonly string[], opciones: readonly OpcionFiltro[], max = 3,
-): { texto: string; completo: string } {
-  const nombres = nombresElegidos(elegidos, opciones)
-  const completo = nombres.join(', ')
-  if (nombres.length <= max + 1) return { texto: completo, completo }
-  return { texto: t('{list} y {n} más', { list: nombres.slice(0, max).join(', '), n: nombres.length - max }), completo }
+ *  hiding twenty groups) stays one short chip. `full` is the whole list, for its tooltip. */
+export function shortFilterSummary(
+  selected: readonly string[], options: readonly OpcionFiltro[], max = 3,
+): { text: string; full: string } {
+  const names = selectedNames(selected, options)
+  const full = names.join(', ')
+  if (names.length <= max + 1) return { text: full, full }
+  return { text: t('{list} y {n} más', { list: names.slice(0, max).join(', '), n: names.length - max }), full }
 }
 
 const plano = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()

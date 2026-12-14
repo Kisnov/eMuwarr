@@ -335,28 +335,34 @@ describe('Línea de filtros', () => {
 
   it('una vista guardada pliega sus filtros en un chip que los abre, y un grupo largo sale recortado', async () => {
     vi.mocked(getLibraryFilterOptions).mockResolvedValue({ emu_states: ['candidate', 'present'], statuses: ['Disponible', 'Faltante'] } as never)
-    const grupos = ['AAA', 'BBB', 'CCC', 'DDD', 'EEE', 'FFF']
+    const groups = ['AAA', 'BBB', 'CCC', 'DDD', 'EEE', 'FFF']
     localStorage.setItem('emuwarez_uploadrr_library_views', JSON.stringify([{
-      id: 'v1', nombre: 'grup2', filtros: { status: ['Disponible'], emu: ['candidate'], group: grupos.map(g => '!' + g) },
+      id: 'v1', nombre: 'grup2', filtros: { status: ['Disponible'], emu: ['candidate'], group: groups.map(g => '!' + g) },
     }]))
     await pagina()
     await pulsar(boton('grup2'))
-    const plegado = () => document.querySelector<HTMLButtonElement>('button.bib-chip-plegado')
-    await esperar(() => plegado() !== null)
+    const foldedChip = () => document.querySelector<HTMLButtonElement>('button.bib-chip-plegado')
+    await esperar(() => foldedChip() !== null)
     // Folded: one chip, no filter chips and no ✕ of theirs.
-    expect(plegado()!.textContent).toBe('3 filtros de «grup2»')
-    expect(plegado()!.getAttribute('aria-expanded')).toBe('false')
+    expect(foldedChip()!.textContent).toBe('3 filtros de «grup2»')
+    expect(foldedChip()!.getAttribute('aria-expanded')).toBe('false')
     expect(document.querySelector('.bib-chip-quitar')).toBeNull()
     // Opened: each filter with its ✕, the long group list cut to three names with the rest in its tooltip.
-    await pulsar(plegado()!)
-    expect(plegado()!.getAttribute('aria-expanded')).toBe('true')
-    const grupo = [...document.querySelectorAll('ul.bib-chips .bib-chip-texto')].find(c => c.textContent?.startsWith('Grupo'))!
-    expect(grupo.textContent).toBe('Grupo: sin AAA, sin BBB, sin CCC y 3 más')
-    expect(grupo.getAttribute('title')).toBe('Grupo: ' + grupos.map(g => 'sin ' + g).join(', '))
+    await pulsar(foldedChip()!)
+    expect(foldedChip()!.getAttribute('aria-expanded')).toBe('true')
+    const groupChip = [...document.querySelectorAll('ul.bib-chips .bib-chip-texto')].find(c => c.textContent?.startsWith('Grupo'))!
+    expect(groupChip.textContent).toBe('Grupo: sin AAA, sin BBB, sin CCC y 3 más')
+    expect(groupChip.getAttribute('title')).toBe('Grupo: ' + groups.map(g => 'sin ' + g).join(', '))
     // A filter taken off: the filters no longer are the view's, so no fold.
     await pulsar(document.querySelector('button[aria-label="Quitar el filtro Estado"]')!)
-    await esperar(() => plegado() === null)
+    await esperar(() => foldedChip() === null)
     expect(document.querySelectorAll('ul.bib-chips .bib-chip').length).toBe(2)
+    // Applied again after being opened: folded again.
+    await pulsar(boton('grup2'))
+    await esperar(() => foldedChip()?.getAttribute('aria-expanded') === 'false')
+    await pulsar(foldedChip()!)
+    await pulsar(boton('grup2'))
+    await esperar(() => foldedChip()?.getAttribute('aria-expanded') === 'false')
   })
 
   it('«Aportes» puesto desde una notificación también sale, y las vistas guardadas van a su lado', async () => {

@@ -18,7 +18,7 @@ import { PosterCard } from '../components/PosterCard'
 import { LibraryDetailPage } from '../components/LibraryDetailPage'
 import { HeaderFilter } from '../components/HeaderFilter'
 import { HeaderSort, SortButton } from '../components/HeaderSort'
-import { resumenFiltroCorto } from '../utils/filtroColumna'
+import { shortFilterSummary } from '../utils/filtroColumna'
 import { FilasVirtuales, RejillaVirtual } from '../components/FilasVirtuales'
 import { getDetailIdFromPath, pushDetailPath, closeDetailPath } from '../utils/detailUrl'
 import { hayAlgunFiltro, necesitaTodosLosNiveles } from '../utils/filtrosBiblioteca'
@@ -317,6 +317,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   }
   function aplicarVista({ id, filtros: f }: VistaGuardada) {
     setBaseViewId(id)
+    setOpenedViewId(null)
     setSearch(f.search); setDebouncedSearch(f.search)
     setFilterType(f.type); setFilterStatus(f.status); setFilterInstanceId(f.instanceId); setFilterRequest(f.request)
     setSearchProvider(f.provider); setSearchQuality(f.quality); setSearchSource(f.source); setSearchGroup(f.group)
@@ -783,8 +784,8 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   // the page already holds: no request of its own.
   const activeFilters: { id: string; name: string; value: string; full?: string; remove: () => void }[] = [
     ...Object.entries(filterColumns).filter(([, c]) => c.value.length > 0).map(([id, c]) => {
-      const { texto, completo } = resumenFiltroCorto(c.value, c.options)
-      return { id, name: c.label, value: texto, full: completo, remove: () => c.onChange(NINGUNO) }
+      const { text, full } = shortFilterSummary(c.value, c.options)
+      return { id, name: c.label, value: text, full, remove: () => c.onChange(NINGUNO) }
     }),
     ...(filterAporte ? [{
       id: 'aporte', name: t('Aportes'), value: filterAporte === 'yes' ? t('Aportas') : t('No aportas'),
@@ -854,8 +855,12 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
     action: <button className="btn btn-primary btn-sm" onClick={clearFiltersAndSearch}>{t('Quitar filtros')}</button>,
   }
 
-  // The saved view the filters match exactly, if any; once a filter changes they unfold on their own.
-  const matchingView = activeFilters.length > 1 ? vistas.find(v => mismosFiltros(v.filtros, filtrosDeAhora)) : undefined
+  // The saved view the filters match exactly, if any (the one applied first, when two hold the same filters); once a
+  // filter changes they unfold on their own. «Por identificar» is no view filter: with it on, nothing folds.
+  const isViewMatch = (v: VistaGuardada) => mismosFiltros(v.filtros, filtrosDeAhora)
+  const matchingView = activeFilters.length > 1 && !porIdentificar
+    ? vistas.find(v => v.id === baseViewId && isViewMatch(v)) ?? vistas.find(isViewMatch)
+    : undefined
   const filtersFolded = !!matchingView && openedViewId !== matchingView.id
 
   const showFilterLine = activeFilters.length > 0 || vistas.length > 0 || hayAlgoQueGuardar(filtrosDeAhora)
@@ -964,7 +969,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
         <div className="bib-filtros-activos">
           {matchingView && (
             <button type="button" className={`bib-chip bib-chip-plegado${filtersFolded ? '' : ' abierto'}`} aria-expanded={!filtersFolded}
-              aria-controls="bib-chips" title={activeFilters.map(f => `${f.name}: ${f.full ?? f.value}`).join('\n')}
+              aria-controls={filtersFolded ? undefined : 'bib-chips'} title={activeFilters.map(f => `${f.name}: ${f.full ?? f.value}`).join('\n')}
               onClick={() => setOpenedViewId(filtersFolded ? matchingView.id : null)}>
               <span className="bib-chip-texto">{t('{n} filtros de «{name}»', { n: activeFilters.length, name: matchingView.nombre })}</span>
               <svg aria-hidden="true" className="bib-chip-flecha" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>

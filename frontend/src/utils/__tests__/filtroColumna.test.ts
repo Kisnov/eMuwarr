@@ -2,7 +2,7 @@
  * El desplegable de filtro de una columna con selección múltiple.
  */
 import { describe, it, expect } from 'vitest'
-import { siguienteSeleccion, siguienteExclusion, resumenFiltro, resumenFiltroCorto, opcionesQueCoinciden } from '../filtroColumna'
+import { siguienteSeleccion, siguienteExclusion, resumenFiltro, shortFilterSummary, opcionesQueCoinciden } from '../filtroColumna'
 
 describe('siguienteSeleccion', () => {
   it('marcar añade y desmarcar quita, sin tocar lo demás', () => {
@@ -37,16 +37,16 @@ describe('resumenFiltro', () => {
   })
 })
 
-describe('resumenFiltroCorto', () => {
+describe('shortFilterSummary', () => {
   const opciones = ['A', 'B', 'C', 'D', 'E'].map(v => ({ value: v, label: v }))
 
   it('hasta cuatro nombres van enteros: «y 1 más» no ahorra nada', () => {
-    expect(resumenFiltroCorto(['A', 'B', 'C', 'D'], opciones)).toEqual({ texto: 'A, B, C, D', completo: 'A, B, C, D' })
+    expect(shortFilterSummary(['A', 'B', 'C', 'D'], opciones)).toEqual({ text: 'A, B, C, D', full: 'A, B, C, D' })
   })
 
   it('con más, tres nombres y cuántos quedan; la lista entera aparte', () => {
-    expect(resumenFiltroCorto(['!E', '!A', '!B', '!C', '!D'], opciones)).toEqual({
-      texto: 'sin A, sin B, sin C y 2 más', completo: 'sin A, sin B, sin C, sin D, sin E',
+    expect(shortFilterSummary(['!E', '!A', '!B', '!C', '!D'], opciones)).toEqual({
+      text: 'sin A, sin B, sin C y 2 más', full: 'sin A, sin B, sin C, sin D, sin E',
     })
   })
 })
