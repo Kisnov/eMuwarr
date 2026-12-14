@@ -1,7 +1,7 @@
 {
-  "commit": "15872e7a93672af4b76e48331b942717d97ec40a",
-  "fecha": "2026-12-13 16:47 UTC",
-  "digest": "sha256:1918368f797b44a350b7d6da2e257bf61be5c36d456bda5536ccb9209522f66d",
-  "notas": "Rediseño de Configuración, Biblioteca, asistente de subida y Panel; nuevos temas y mejoras generales",
-  "version": "2.8.2"
+  "commit": "db68e603954b3a0776255b3ae061db3566b85bbd",
+  "fecha": "2026-12-14 13:27 UTC",
+  "digest": "sha256:87582f0d51cff28dd5400ceabbf13b61828bea1fbefa2e5a2d54ed89a6b838c6",
+  "notas": "Nuevo fondo espacial y tema Espacio, tarjetas de cuenta de vuelta en el Panel, mejoras en Subidas, Peticiones (botón Subir por fila), Biblioteca (columnas Grupo y Proveedor), Estadísticas y Tareas en dos columnas, y filtros de vistas guardadas agrupados en una sola etiqueta.",
+  "version": "2.8.3"
 }
