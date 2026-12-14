@@ -839,16 +839,11 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
 
 /* ---- Instancias ---- */
 /* List + panel, as in Tareas: the instances on the left, the open one's panel on the right; under the list, the two
-   scheduled tasks behind what the page shows. A narrow screen (≤ 900 px) stacks them and opens the panel under its
-   row. */
-.inst-pagina { height: 100%; }
-
-/* «+ Añadir instancia» and «N sin responder» beside the title, over the list they act on. */
-.page-header.inst-page-header {
-  justify-content: flex-start;
-  align-items: flex-end;
-  flex-wrap: wrap;
-  gap: 10px 28px;
+   scheduled tasks behind what the page shows (under the panel on a very wide screen). A narrow screen (≤ 900 px)
+   stacks them and opens the panel under its row. */
+.inst-pagina {
+  height: 100%;
+  container: inst-page / inline-size;
 }
 
 .inst-cabecera-acciones {
@@ -856,7 +851,7 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
   flex-wrap: wrap;
   gap: 10px;
   align-items: center;
-  padding-bottom: 1px;
+  justify-content: flex-end;
 }
 
 .inst-resumen {
@@ -865,9 +860,9 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
 }
 
 /* The region stays (so a new count is announced) but takes no gap while it is empty. */
-.inst-resumen:empty { margin-left: -10px; }
+.inst-resumen:empty { margin-right: -10px; }
 
-/* «N sin responder» opens the next instance that doesn't respond: the health pill, as a button. */
+/* «N con error» opens the next failing instance: the health pill, as a button. */
 .inst-estado.inst-resumen__next {
   font: inherit;
   font-size: 11.5px;
@@ -889,16 +884,37 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
 .inst-view {
   display: grid;
   grid-template-columns: minmax(330px, 2fr) minmax(0, 3fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas: "list main" "checks main";
   gap: 16px;
   align-items: start;
 }
 
-.inst-view--stacked {
-  grid-template-columns: minmax(0, 1fr);
+/* Very wide (Gabriel's 2460 px): the checks go under the panel, so the right column isn't a short panel over a void
+   beside a long list. */
+@container inst-page (min-width: 1800px) {
+  .inst-view:not(.inst-view--stacked) { grid-template-areas: "list main" "list checks"; }
+  /* A long list (8 or more) flows into two columns, top to bottom then the next, so it ends near the panel and the
+     checks instead of running far below them. */
+  .inst-view:not(.inst-view--stacked) .inst-lista.inst-list--long {
+    column-count: 2;
+    column-gap: 0;
+    column-rule: 1px solid var(--border);
+  }
+  .inst-list--long > .inst-row { break-inside: avoid; }
 }
 
-.inst-view__side,
+.inst-view--stacked {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  grid-template-areas: "list" "checks";
+}
+
+.inst-view__list { grid-area: list; min-width: 0; }
+.inst-view__checks { grid-area: checks; min-width: 0; }
+
 .inst-view__main {
+  grid-area: main;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -983,29 +999,42 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
   box-shadow: inset -3px 0 0 var(--text-accent);
 }
 
-/* Kind; name and flags with the health pill at the end of their line; under them the address and how it is, and what
-   a test or sync from here said, across the whole row. One button lies over the whole row and chooses it; what is
-   drawn on top lets the pointer through to it. */
+/* A failing instance: a bar of the error colour on its leading edge, so it is found down the list at a glance. */
+.inst-row--error,
+.inst-view--stacked .inst-row--selected.inst-row--error {
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--color-error) 75%, transparent);
+}
+
+.inst-view:not(.inst-view--stacked) .inst-row--selected.inst-row--error {
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--color-error) 75%, transparent), inset -3px 0 0 var(--text-accent);
+}
+
+/* Kind; name, flags and the health pill right after them (where Tareas' rows say how they are); under them the address
+   and what it brings to the library; a failing one adds why, and what a test or sync from here said. One button lies
+   over the whole row and chooses it; what is drawn on top lets the pointer through to it, but for the address and the
+   reason, which show their full text on hover (a click on them chooses the row too). */
 .inst-row__main {
   position: relative;
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) auto;
-  grid-template-areas: "icon name state" "icon data data" "icon results results";
+  grid-template-columns: 22px minmax(0, 1fr);
+  grid-template-areas: "icon name" "icon data" "icon reason" "icon results";
   align-items: start;
   column-gap: 12px;
   min-height: 52px;
   padding: 10px 14px 10px 16px;
+  cursor: pointer;
 }
 
 .inst-view--stacked .inst-row__main {
-  grid-template-columns: 22px minmax(0, 1fr) auto 14px;
-  grid-template-areas: "icon name state chev" "icon data data chev" "icon results results chev";
+  grid-template-columns: 22px minmax(0, 1fr) 14px;
+  grid-template-areas: "icon name chev" "icon data chev" "icon reason chev" "icon results chev";
   scroll-margin-top: 8px;
 }
 
 .inst-row__body { display: contents; }
 .inst-row__body > .inst-nombre { grid-area: name; }
 .inst-row__body > .inst-datos { grid-area: data; min-width: 0; }
+.inst-row__body > .inst-row__reason { grid-area: reason; }
 .inst-row__body > .inst-resultados { grid-area: results; }
 
 .inst-row__select {
@@ -1032,8 +1061,35 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
   pointer-events: none;
 }
 
+.inst-row__body .instance-card-url,
+.inst-row__body > .inst-row__reason { pointer-events: auto; }
+
 .inst-row__icon { grid-area: icon; display: flex; padding-top: 1px; }
-.inst-row__state { grid-area: state; display: flex; }
+.inst-row__state { display: inline-flex; }
+
+/* Why a failing (red) or partly synced (amber) instance is so: a label that never wraps, then the reason, up to two
+   lines; the full text is its tooltip, and the panel says it whole. */
+.inst-row__reason {
+  margin: 3px 0 0;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--color-error-pale);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.inst-row__reason--aviso { color: var(--color-warning-soft); }
+
+.inst-row__reason-label {
+  margin-right: 4px;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
 .inst-row__chevron { grid-area: chev; align-self: center; display: flex; color: var(--text-muted); }
 
 .inst-nombre {
@@ -1091,20 +1147,32 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
   background: color-mix(in srgb, var(--color-error) 12%, transparent);
   border-color: color-mix(in srgb, var(--color-error) 30%, transparent);
 }
+.inst-estado--aviso {
+  color: var(--color-warning-soft);
+  background: color-mix(in srgb, var(--color-warning) 12%, transparent);
+  border-color: color-mix(in srgb, var(--color-warning) 30%, transparent);
+}
 
-/* The address leads the row's data line and is the one that gives way when the row is narrow. */
+/* The address leads the row's data line and is the one that gives way when the row is narrow: cut with an ellipsis,
+   its full text on hover. */
 .inst-datos > .inst-datos__url {
   flex: 0 1 auto;
   min-width: 0;
-  /* Capped, so a long path is cut instead of pushing how it is onto another line. */
+  /* Capped, so a long path is cut instead of pushing the title count onto another line. */
   max-width: min(100%, 40ch);
 }
-.inst-datos .instance-card-url { overflow-wrap: normal; }
+.inst-datos .instance-card-url {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+}
+.inst-datos > .inst-datos__count { flex: none; white-space: nowrap; }
 
 /* Datos sueltos: cada uno con su nombre y su valor. */
 .inst-datos {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 2px 18px;
   margin: 3px 0 0;
   font-size: 12px;
@@ -1121,16 +1189,6 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
-/* A failed test says why: up to two lines, in the error colour. */
-.inst-datos__detalle--error dd {
-  color: var(--color-error-pale);
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-}
-
 /* What a test or sync from here said. The region is always there (so it is announced) and takes no room empty. */
 .inst-resultados {
   display: flex;
@@ -1196,102 +1254,89 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
 /* The panel's actions get the 32 px control height (the small buttons are 25). */
 .inst-panel__actions > .btn { min-height: 32px; }
 
-.inst-panel__line {
-  display: flex;
-  align-items: flex-start;
-  gap: 7px;
-  max-width: 90ch;
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--text-secondary);
-  overflow-wrap: anywhere;
-}
-
-.inst-panel__line > svg {
-  flex-shrink: 0;
-  margin-top: 3px;
-}
-
-.inst-panel__line-label { color: var(--text-muted); }
-
-.inst-panel__line--error,
-.inst-panel__line--error .inst-panel__line-label {
-  color: var(--color-error-pale);
-}
-
 .inst-panel__header > .inst-resultados {
   margin: 0;
   font-size: 13px;
 }
 
-/* Its facts, then the library syncs that read it: one under the other on a narrow panel, side by side on a wide one
-   (1920 px and up), so neither runs into a long empty stripe. Wide, «Eliminar» goes to the foot of the facts'
-   column, level with the end of the syncs beside them. */
-.inst-panel__body {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
+/* How it has been doing: the watch (when that is what fails it), its last sync and its last test, one per line, label
+   and value. A reason goes on its own line under the time, whole: the panel never cuts it. */
+.inst-status {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 16px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
 }
 
-@container (min-width: 880px) {
-  .inst-panel__body {
-    display: grid;
-    grid-template-columns: minmax(320px, 1fr) minmax(0, 1.1fr);
-    grid-template-rows: auto 1fr;
-    grid-template-areas: "facts syncs" "footer syncs";
-    gap: 16px 28px;
-  }
-  .inst-panel__body > .inst-facts-wrap,
-  .inst-panel__body > .inst-edicion { grid-area: facts; }
-  .inst-panel__body--editing { grid-template-rows: auto; grid-template-areas: "facts syncs"; }
-  .inst-panel__body > .inst-syncs {
-    grid-area: syncs;
-    padding-left: 28px;
-    border-left: 1px solid var(--border);
-  }
-  .inst-panel__body > .inst-panel__footer {
-    grid-area: footer;
-    align-self: end;
-    padding-top: 0;
-    border-top: 0;
-  }
-}
-
-/* Connection, what it brings to the library and its dates. Two to a row, the address and the key over both (so the
-   last row is never one fact alone); three to a row once they fit, the address over two. */
-.inst-facts-wrap {
-  container-type: inline-size;
+.inst-status > div { display: contents; }
+.inst-status dt { color: var(--text-muted); white-space: nowrap; }
+.inst-status dd {
+  margin: 0;
   min-width: 0;
+  max-width: 110ch;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
+.inst-status__reason {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.inst-status__reason--error { color: var(--color-error-pale); }
+
+/* A phone: each label over its value. */
+@container (max-width: 420px) {
+  .inst-status { grid-template-columns: minmax(0, 1fr); row-gap: 1px; }
+  .inst-status > div + div > dt { padding-top: 7px; }
+}
+.inst-status__reason--aviso { color: var(--color-warning-soft); }
+
+/* Connection, what it brings to the library and its dates: label and value on one line, like Configuración's
+   overview, in a regular grid split by hairlines. One column on a narrow panel; two, the address over both, once they
+   fit; on a wide panel one row with every fact, the address the widest. */
 .inst-facts {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 16px;
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
-  padding: 12px 14px;
-  border-radius: var(--radius-small);
-  background: color-mix(in srgb, var(--overlay-dark) 18%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
 }
 
-.inst-facts > div { min-width: 0; }
-.inst-facts > .inst-facts__address,
-.inst-facts > .inst-facts__key { grid-column: span 2; }
+.inst-facts > div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 16px 7px 0;
+  border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
 
-@container (min-width: 420px) {
-  .inst-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .inst-facts > .inst-facts__key { grid-column: auto; }
+@container (min-width: 520px) {
+  .inst-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .inst-facts > .inst-facts__address { grid-column: 1 / -1; }
+  /* A folder has three facts under its path: the last takes the row. */
+  .inst-facts--4 > :last-child { grid-column: 1 / -1; }
+}
+
+@container (min-width: 980px) {
+  .inst-facts--5 { grid-template-columns: minmax(0, 1.6fr) repeat(4, minmax(0, 1fr)); }
+  .inst-facts--4 { grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)); }
+  .inst-facts > .inst-facts__address,
+  .inst-facts--4 > :last-child { grid-column: auto; }
 }
 
 .inst-facts dt {
-  font-size: 11.5px;
+  flex: none;
+  font-size: 12px;
   color: var(--text-muted);
-  margin-bottom: 2px;
+  white-space: nowrap;
 }
 
 .inst-facts dd {
   margin: 0;
+  min-width: 0;
   font-size: 12.5px;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
@@ -1303,71 +1348,23 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
   font-size: 12px;
 }
 
-/* Beats `.placeholder-card h3` (dashboard.css), which would make it 15 px with a 12 px margin. */
-.inst-panel h3.inst-panel__subtitle {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-/* The library syncs that read this instance: state, when, how many it brought and how many are missing. A completed
-   one is plain text; an error carries the pill and its reason. */
-.inst-syncs {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-/* As specific as `.placeholder-card ol` (dashboard.css), which would indent it. */
-.inst-syncs ol.inst-syncs__list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  line-height: 1.45;
-}
-
-.inst-syncs__item {
-  display: grid;
-  grid-template-columns: 104px 136px minmax(9em, max-content) minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-  padding: 7px 0;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.inst-syncs__item + .inst-syncs__item {
-  border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
-}
-
-.inst-syncs__item > .tareas-estado { justify-self: start; }
-
-.inst-syncs__date { color: var(--text-muted); white-space: nowrap; }
-.inst-syncs__count { color: var(--text-secondary); white-space: nowrap; }
-.inst-syncs__count--muted { color: var(--text-muted); }
-
-.inst-syncs__error {
-  grid-column: span 2;
-  color: var(--color-error-pale);
-  overflow-wrap: anywhere;
-}
-
-/* A narrow panel (a phone): the date on the state's line, the counts under it. */
-@container (max-width: 440px) {
-  .inst-syncs__item { grid-template-columns: 96px minmax(0, 1fr) auto; row-gap: 2px; }
-  .inst-syncs__date { grid-column: 2 / -1; }
-  .inst-syncs__count { grid-column: 2; }
-  .inst-syncs__count--muted { grid-column: 3; }
-  .inst-syncs__error { grid-column: 2 / -1; }
-}
-
-/* «Eliminar», the one thing here that can't be undone, apart at the end. */
+/* «Eliminar», the one thing here that can't be undone: right under the facts, quiet (text in the error colour, no
+   fill), tinted only on hover. */
 .inst-panel__footer {
   display: flex;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
+  margin-top: -6px;
+}
+
+.btn.inst-delete {
+  margin-left: -10px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--color-error-pale);
+}
+
+.btn.inst-delete:hover {
+  background: color-mix(in srgb, var(--color-error) 14%, transparent);
+  border-color: color-mix(in srgb, var(--color-error) 30%, transparent);
 }
 
 /* Under its row: the row is the header, so the panel starts with its actions, lined up with the name. */
@@ -1408,9 +1405,16 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
 }
 
 .inst-auto__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   font-size: 12.5px;
   font-weight: 500;
   white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+  .inst-auto__link { min-height: var(--tap-min); }
 }
 
 .inst-auto__list {
@@ -1457,6 +1461,10 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
 
 :root[data-theme="high-contrast"] .inst-view .inst-row--selected {
   box-shadow: inset 0 0 0 2px var(--text-accent);
+}
+
+:root[data-theme="high-contrast"] .inst-view .inst-row--selected.inst-row--error {
+  box-shadow: inset 5px 0 0 var(--color-error), inset 0 0 0 2px var(--text-accent);
 }
 
 /* Diálogo de eliminar. */

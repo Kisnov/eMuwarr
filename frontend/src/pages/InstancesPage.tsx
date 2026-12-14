@@ -1,8 +1,7 @@
 import { useState, useEffect, useCallback, useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { getInstances, addInstance, updateInstance, testInstance, syncInstance, deleteInstance } from '../api/instances'
 import { getDashboardSummary } from '../api/dashboard'
-import { getLibrary } from '../api/library'
-import { getScheduledTasks, getScheduledTaskLogs, type ScheduledTask, type TaskRunLogEntry } from '../api/scheduledTasks'
+import { getScheduledTasks, type ScheduledTask } from '../api/scheduledTasks'
 import { testArrConnection, type IntegrationTestResult } from '../api/integrationTests'
 import type { InstanceSafeResponse, TipoDeInstancia } from '../types/api'
 import { ServiceIcon } from '../components/ServiceIcon'
@@ -13,10 +12,10 @@ import { Modal } from '../components/Modal'
 import { ApiClientError } from '../api/client'
 import { formatDate, timeAgo } from '../utils/format'
 import {
-  estadoDeInstancia, syncsOfInstance, validarInstancia as validar, type CaidaDeInstancia, type ErroresDeCampo,
-  type EstadoDeInstancia, type SyncOfInstance,
+  estadoDeInstancia, itemCountLabel, syncCountsLabel, validarInstancia as validar, type CaidaDeInstancia,
+  type ErroresDeCampo, type EstadoDeInstancia,
 } from '../utils/instancias'
-import { etiquetaDeEstado, etiquetaIntervalo, tonoDeEstado } from '../utils/tareas'
+import { etiquetaIntervalo, tonoDeEstado } from '../utils/tareas'
 import { useRefrescoPorAvisos } from '../hooks/useRefrescoPorAvisos'
 import { useCoincide } from '../hooks/useCoincide'
 import { useSeccionVisible } from '../context/SeccionVisible'
@@ -52,8 +51,9 @@ function editFormFrom(inst: InstanceSafeResponse): EditForm {
   return { name: inst.name, url: inst.url, api_key: '', is_4k: inst.is_4k, is_anime: inst.is_anime, enabled: inst.enabled }
 }
 
-// Lo que se enseña bajo una instancia tras probarla o sincronizarla.
-interface Resultado { tono: 'ok' | 'error' | 'aviso' | 'neutro'; texto: string }
+// Lo que se enseña bajo una instancia tras probarla o sincronizarla. `at`: when a test from here ended (it counts
+// towards the instance's health until the list is read again).
+interface Resultado { tono: 'ok' | 'error' | 'aviso' | 'neutro'; texto: string; at?: number }
 
 const NOTA_RUTA = t('En el mismo disco que la carpeta de subidas (enlaces duros) y dentro de las rutas permitidas de Configuración.')
 
@@ -91,18 +91,11 @@ function ConfirmarEliminar({ instancia, onCancelar, onConfirmar }: {
 
 // Narrower than this the list and the panel don't fit side by side: the panel opens under its row (as in Tareas).
 const STACKED_QUERY = '(max-width: 900px)'
-// The library sync runs read once for every panel's «Últimas sincronizaciones»: beside the list a panel shows up to
-// SYNCS_BESIDE, under its row SYNCS_STACKED.
-const SYNC_RUNS_FETCHED = 12
-const SYNCS_BESIDE = 8
-const SYNCS_STACKED = 5
 // The scheduled tasks behind what this page shows: the health check (the «No responde» pill) and the library sync.
 const WATCH_TASK = 'vigilar-instancias'
 const SYNC_TASK = 'sync-library'
-
-function kindLabel(type: string) {
-  return type === 'radarr' ? 'Radarr' : type === 'sonarr' ? 'Sonarr' : t('Carpeta manual')
-}
+// From this many instances the list flows into two columns on a very wide screen (see .inst-list--long).
+const LONG_LIST = 8
 
 // The open instance lives in the address (/instances/<id>), so a reload or a bookmark opens it again.
 function instanceFromPath(): number | null {
@@ -117,8 +110,7 @@ function setInstancePath(id: number | null) {
   if (window.location.pathname !== path) window.history.replaceState(window.history.state, '', path)
 }
 
-const isDown = (inst: InstanceSafeResponse, caidas: CaidaDeInstancia[]) =>
-  inst.enabled && estadoDeInstancia(inst, caidas).tono === 'error'
+const isFailing = (health: EstadoDeInstancia | undefined) => health?.tono === 'error'
 
 function HealthPill({ estado }: { estado: EstadoDeInstancia }) {
   return (
@@ -148,23 +140,33 @@ function Results({ prueba, sync, live = false }: { prueba?: Resultado; sync?: Re
   )
 }
 
-// One instance in the list: kind, name and flags, its address and how it is, and what a test or sync from here said.
-// The whole row chooses it through one button laid over it (the row holds a list of data, which a button can't).
-// Beside the list its panel shows on the right (aria-current); on a narrow screen it opens under the row
-// (aria-expanded). The rows are one Tab stop: the arrow keys move along the list.
+// How many titles it brings to the library; «—» from a server that doesn't say.
+function countText(inst: InstanceSafeResponse) {
+  return typeof inst.item_count === 'number' ? itemCountLabel(inst.type, inst.item_count) : '—'
+}
+
+// One instance in the list: kind, name, flags and health; under them its address and what it brings to the library;
+// a failing one adds why, and what a test or sync from here said. The whole row chooses it through one button laid
+// over it (the row holds a list of data, which a button can't). Beside the list its panel shows on the right
+// (aria-current); on a narrow screen it opens under the row (aria-expanded), and the panel then says the reason whole.
+// The rows are one Tab stop: the arrow keys move along the list.
 function InstanceRow({ inst, estado, prueba, sync, selected, stacked, active, editing, panelId, onSelect, onFocusRow, children }: {
   inst: InstanceSafeResponse; estado: EstadoDeInstancia; prueba?: Resultado; sync?: Resultado; selected: boolean
   stacked: boolean; active: boolean; editing: boolean; panelId: string; onSelect: () => void; onFocusRow: () => void
   children?: ReactNode
 }) {
   const base = useId()
-  const esCarpeta = inst.type === 'carpeta'
-  const detalle = estado.detalle
+  const isFolder = inst.type === 'carpeta'
+  const reason = estado.detalle && !(stacked && selected) ? estado.detalle : null
   return (
-    <li className={`inst-tarjeta inst-row${selected ? ' inst-row--selected' : ''}`} data-instance-row={inst.id}>
-      <div className="inst-row__main">
+    <li className={`inst-tarjeta inst-row${selected ? ' inst-row--selected' : ''}${estado.tono === 'error' ? ' inst-row--error' : ''}`}
+      data-instance-row={inst.id}>
+      {/* A click on the address or the reason (which take the pointer, for their full text on hover) chooses it too. */}
+      <div className="inst-row__main"
+        onClick={e => { if (!(e.target as HTMLElement).closest('.inst-row__select')) onSelect() }}>
         <button type="button" className="inst-row__select" data-instance={inst.id} tabIndex={active ? 0 : -1}
-          aria-labelledby={`${base}-name`} aria-describedby={`${base}-state ${base}-data`}
+          aria-labelledby={`${base}-name`}
+          aria-describedby={`${base}-state ${base}-data${reason ? ` ${base}-reason` : ''}`}
           aria-current={!stacked && selected ? 'true' : undefined}
           aria-expanded={stacked ? selected : undefined}
           aria-controls={selected ? panelId : undefined}
@@ -174,22 +176,27 @@ function InstanceRow({ inst, estado, prueba, sync, selected, stacked, active, ed
           <div className="inst-nombre">
             <span className="inst-titulo" id={`${base}-name`}>{inst.name}</span>
             <Badges inst={inst} />
+            <span className="inst-row__state" id={`${base}-state`}><HealthPill estado={estado} /></span>
             {editing && <span className="inst-row__editing">{t('Editando')}</span>}
           </div>
           <dl className="inst-datos" id={`${base}-data`}>
             <div className="inst-datos__url">
-              <dt className="solo-lector">{esCarpeta ? t('Ruta de la carpeta') : 'URL'}</dt>
+              <dt className="solo-lector">{isFolder ? t('Ruta de la carpeta') : 'URL'}</dt>
               <dd className="instance-card-url" title={inst.url}>{inst.url}</dd>
             </div>
-            {detalle && (
-              <div className={`inst-datos__detalle${estado.tono === 'error' ? ' inst-datos__detalle--error' : ''}`}>
-                <dt>{detalle.titulo}</dt><dd>{detalle.valor}</dd>
-              </div>
-            )}
+            <div className="inst-datos__count">
+              <dt className="solo-lector">{t('En la biblioteca')}</dt>
+              <dd>{countText(inst)}</dd>
+            </div>
           </dl>
+          {reason && (
+            <p className={`inst-row__reason inst-row__reason--${estado.tono}`} id={`${base}-reason`}
+              title={`${reason.titulo}: ${reason.valor}`}>
+              <span className="inst-row__reason-label">{reason.titulo}</span> {reason.valor}
+            </p>
+          )}
           <Results prueba={prueba} sync={sync} live />
         </div>
-        <span className="inst-row__state" id={`${base}-state`}><HealthPill estado={estado} /></span>
         {stacked && <span className="inst-row__chevron" aria-hidden><IconoDesplegar abierto={selected} size={14} /></span>}
       </div>
       {children}
@@ -197,92 +204,108 @@ function InstanceRow({ inst, estado, prueba, sync, selected, stacked, active, ed
   )
 }
 
-// The library sync runs that read this instance: how many items it brought and how many are missing, or its error.
-function SyncHistory({ syncs, error, limit }: { syncs: SyncOfInstance[] | null; error: string | null; limit: number }) {
-  const titleId = useId()
-  const shown = syncs?.slice(0, limit) ?? null
+// How the instance has been doing: what the watch saw (only when that is what makes it fail), its last library sync
+// with what it brought or why it failed, and its last test. A reason is coloured only while the health pill is red or
+// amber: an older failure that something newer superseded (a green pill) stays plain.
+function StatusLines({ inst, estado }: { inst: InstanceSafeResponse; estado: EstadoDeInstancia }) {
+  const tone = (source: EstadoDeInstancia['source'], own: 'error' | 'aviso' = 'error') =>
+    estado.tono !== 'error' && estado.tono !== 'aviso' ? ''
+      : ` inst-status__reason--${estado.source === source ? estado.tono : own}`
+  const sync = inst.last_sync
+  const test = inst.last_test_status
+  const testReason = test && test !== 'ok' ? test.replace(/^error:\s*/i, '') || t('error desconocido') : null
   return (
-    <section className="inst-syncs" aria-labelledby={titleId}>
-      <h3 className="inst-panel__subtitle" id={titleId}>{t('Últimas sincronizaciones automáticas')}</h3>
-      {error && !shown ? (
-        <p className="tareas-logs-aviso tareas-error-linea"><IconoAviso />{error}</p>
-      ) : shown === null ? (
-        <p className="tareas-logs-aviso">{t('Cargando…')}</p>
-      ) : shown.length === 0 ? (
-        <p className="tareas-logs-aviso">{t('Ninguna sincronización automática ha leído esta instancia todavía.')}</p>
-      ) : (
-        <ol className="inst-syncs__list">
-          {shown.map(s => (
-            <li key={s.id} className="inst-syncs__item">
-              {s.ok
-                ? <span className="task-runs__ok"><span className="tareas-estado__punto" aria-hidden />{etiquetaDeEstado('completed')}</span>
-                : <span className="tareas-estado tareas-estado--error"><span className="tareas-estado__punto" aria-hidden />{etiquetaDeEstado('failed')}</span>}
-              <span className="inst-syncs__date">{formatDate(s.at)}</span>
-              {s.ok ? (
-                <>
-                  <span className="inst-syncs__count">{t('{n} importados', { n: s.imported ?? 0 })}</span>
-                  <span className="inst-syncs__count inst-syncs__count--muted">{t('{n} faltantes', { n: s.missing ?? 0 })}</span>
-                </>
-              ) : <span className="inst-syncs__error">{s.error}</span>}
-            </li>
-          ))}
-        </ol>
+    <dl className="inst-status">
+      {estado.source === 'watch' && estado.detalle && (
+        <div>
+          <dt>{estado.detalle.titulo}</dt>
+          <dd><span className={`inst-status__reason${tone('watch')}`}>{estado.detalle.valor}</span></dd>
+        </div>
       )}
-    </section>
+      <div>
+        <dt>{t('Última sincronización')}</dt>
+        <dd>
+          {!sync ? t('Ninguna todavía') : (
+            <>
+              <span>{timeAgo(sync.at)}</span>
+              {(!sync.error || sync.imported > 0) && <span> · {syncCountsLabel(sync.imported, sync.missing)}</span>}
+              {sync.error && <span className={`inst-status__reason${tone('sync', sync.imported > 0 ? 'aviso' : 'error')}`}>{sync.error}</span>}
+            </>
+          )}
+        </dd>
+      </div>
+      <div>
+        <dt>{t('Última prueba')}</dt>
+        <dd>
+          {!test ? t('Sin probar') : (
+            <>
+              <span>{timeAgo(inst.last_test_at)}</span>
+              {testReason === null
+                ? <span> · {t('Correcta')}</span>
+                : <span className={`inst-status__reason${tone('test')}`}>{testReason}</span>}
+            </>
+          )}
+        </dd>
+      </div>
+    </dl>
   )
 }
 
-// The open instance: name, flags, health and its actions; what a test or sync from here said; its connection, what it
-// brings to the library and its dates; the library syncs that read it; and, apart at the bottom, «Eliminar». Under its
-// row (narrow screens) the row is the header. While it is being edited, the edit form takes its place.
+// Probar and Sincronizar keep keyboard focus while they run: busy says aria-disabled (a disabled button would drop the
+// focus to the page) and a second press does nothing (as Tareas' «Ejecutar ahora»).
+function BusyButton({ busy, onPress, children }: { busy: boolean; onPress: () => void; children: ReactNode }) {
+  return (
+    <button type="button" className="btn btn-secondary btn-sm" aria-disabled={busy || undefined}
+      onClick={() => { if (!busy) onPress() }}>
+      {children}
+    </button>
+  )
+}
+
+// The open instance: name, flags, health and its actions; what a test or sync from here said; how it has been doing;
+// its connection, what it brings to the library and its dates; and «Eliminar» right under them. Under its row (narrow
+// screens) the row is the header. While it is being edited, the edit form takes its place.
 function InstancePanel({
-  inst, estado, prueba, sync, stacked, panelId, testing, syncing, editLocked, libraryCount, syncs, syncsError, lastSeen,
+  inst, estado, prueba, sync, stacked, panelId, testing, syncing, editLocked,
   onTest, onSync, onEdit, onDelete, onFocusInside, editForm,
 }: {
   inst: InstanceSafeResponse; estado: EstadoDeInstancia; prueba?: Resultado; sync?: Resultado; stacked: boolean
-  panelId: string; testing: boolean; syncing: boolean; editLocked: boolean; libraryCount: number | null | undefined
-  syncs: SyncOfInstance[] | null; syncsError: string | null; lastSeen: string | null
+  panelId: string; testing: boolean; syncing: boolean; editLocked: boolean
   onTest: () => void; onSync: () => void; onEdit: () => void; onDelete: () => void; onFocusInside: () => void
   editForm: ReactNode
 }) {
   const nameId = useId()
-  const esCarpeta = inst.type === 'carpeta'
-  const detalle = estado.detalle
-  const lastOk = syncs?.find(s => s.ok)?.at ?? lastSeen
+  const isFolder = inst.type === 'carpeta'
   const className = stacked ? 'inst-panel inst-panel--under-row' : 'inst-panel placeholder-card'
 
-  // While it is edited, the form takes the place of its header and facts; its syncs stay beside it.
-  const history = <SyncHistory syncs={syncs} error={syncsError} limit={stacked ? SYNCS_STACKED : SYNCS_BESIDE} />
   if (editForm) {
     return (
       <section id={panelId} className={`${className} inst-panel--editing`} onFocus={onFocusInside}>
-        <div className="inst-panel__body inst-panel__body--editing">
-          {editForm}
-          {history}
-        </div>
+        {editForm}
       </section>
     )
   }
 
   const actions = (
     <>
-      <button className="btn btn-secondary btn-sm" disabled={testing} onClick={onTest}>
+      <BusyButton busy={testing} onPress={onTest}>
         {testing
-          ? (esCarpeta ? t('Comprobando…') : t('Probando…'))
-          : (esCarpeta ? t('Comprobar carpeta') : t('Probar conexión'))}
-      </button>
-      <button className="btn btn-secondary btn-sm" disabled={syncing} onClick={onSync}>
+          ? (isFolder ? t('Comprobando…') : t('Probando…'))
+          : (isFolder ? t('Comprobar carpeta') : t('Probar conexión'))}
+      </BusyButton>
+      <BusyButton busy={syncing} onPress={onSync}>
         {syncing
-          ? (esCarpeta ? t('Escaneando…') : t('Sincronizando…'))
-          : (esCarpeta ? t('Escanear') : t('Sincronizar'))}
-      </button>
-      <button className="btn btn-secondary btn-sm" onClick={onEdit} disabled={editLocked}
+          ? (isFolder ? t('Escaneando…') : t('Sincronizando…'))
+          : (isFolder ? t('Escanear') : t('Sincronizar'))}
+      </BusyButton>
+      <button type="button" className="btn btn-secondary btn-sm" onClick={onEdit} disabled={editLocked}
         aria-label={t('Editar {name}', { name: inst.name })} data-editar={inst.id}>
         {t('Editar')}
       </button>
     </>
   )
 
+  const facts = isFolder ? 4 : 5
   return (
     // Focus inside the panel pins its instance, so a health change meanwhile doesn't swap it under the user.
     <section id={panelId} aria-labelledby={nameId} className={className} onFocus={onFocusInside}>
@@ -301,55 +324,41 @@ function InstancePanel({
             <HealthPill estado={estado} />
             <div className="inst-panel__actions">{actions}</div>
           </div>
-          {detalle && (
-            <p className={`inst-panel__line${estado.tono === 'error' ? ' inst-panel__line--error' : ''}`}>
-              {estado.tono === 'error' && <IconoAviso size={14} />}
-              <span><span className="inst-panel__line-label">{detalle.titulo}</span> {detalle.valor}</span>
-            </p>
-          )}
           {(prueba || sync) && <Results prueba={prueba} sync={sync} />}
         </header>
       )}
 
-      <div className="inst-panel__body">
-        <div className="inst-facts-wrap">
-        <dl className="inst-facts">
-          <div className="inst-facts__address">
-            <dt>{esCarpeta ? t('Ruta de la carpeta') : 'URL'}</dt>
-            <dd className="inst-facts__mono" translate="no">{inst.url}</dd>
-          </div>
-          <div><dt>{t('Tipo')}</dt><dd>{kindLabel(inst.type)}</dd></div>
-          {!esCarpeta && <div className="inst-facts__key"><dt>API key</dt><dd className="inst-facts__mono">{inst.api_key_masked}</dd></div>}
-          <div>
-            <dt>{t('En la biblioteca')}</dt>
-            <dd>{libraryCount === undefined ? '…' : libraryCount === null ? '—' : t('{n} títulos', { n: libraryCount })}</dd>
-          </div>
-          <div><dt>{t('Última sincronización')}</dt><dd>{formatDate(lastOk)}</dd></div>
-          <div><dt>{t('Última prueba')}</dt><dd>{formatDate(inst.last_test_at)}</dd></div>
-          <div><dt>{t('Añadida')}</dt><dd>{formatDate(inst.created_at)}</dd></div>
-          <div><dt>{t('Modificada')}</dt><dd>{formatDate(inst.updated_at)}</dd></div>
-        </dl>
+      <StatusLines inst={inst} estado={estado} />
+
+      <dl className={`inst-facts inst-facts--${facts}`}>
+        <div className="inst-facts__address">
+          <dt>{isFolder ? t('Ruta de la carpeta') : 'URL'}</dt>
+          <dd className="inst-facts__mono" translate="no">{inst.url}</dd>
         </div>
-        {history}
-        {/* The one thing here that can't be undone sits apart, last (on a wide panel, at the foot of the facts), and
-            asks first. */}
-        <div className="inst-panel__footer">
-          <button className="btn btn-danger btn-sm" onClick={onDelete} aria-label={t('Eliminar {name}', { name: inst.name })}>
-            {t('Eliminar instancia')}
-          </button>
-        </div>
+        {!isFolder && <div><dt>API key</dt><dd className="inst-facts__mono">{inst.api_key_masked}</dd></div>}
+        <div><dt>{t('En la biblioteca')}</dt><dd>{countText(inst)}</dd></div>
+        <div><dt>{t('Añadida')}</dt><dd>{formatDate(inst.created_at)}</dd></div>
+        <div><dt>{t('Modificada')}</dt><dd>{formatDate(inst.updated_at)}</dd></div>
+      </dl>
+
+      {/* The one thing here that can't be undone, right under the facts, quiet, and it asks first. Its name is its
+          text: the panel around it is named by the instance. */}
+      <div className="inst-panel__footer">
+        <button type="button" className="btn btn-sm inst-delete" onClick={onDelete}>
+          {t('Eliminar instancia')}
+        </button>
       </div>
     </section>
   )
 }
 
-// The two scheduled tasks behind this page: the health check that sets «No responde» and the library sync whose runs
-// the panel lists. How often they run and what they said last, with the way to Tareas.
+// The two scheduled tasks behind this page: the health check that sets «No responde» and the library sync that fills
+// each instance's last sync. How often they run and what they said last, with the way to Tareas.
 function AutomaticChecks({ tasks, onNavigate }: { tasks: ScheduledTask[]; onNavigate?: (page: string) => void }) {
   const titleId = useId()
   if (tasks.length === 0) return null
   return (
-    <section className="placeholder-card inst-auto" aria-labelledby={titleId}>
+    <section className="placeholder-card inst-auto inst-view__checks" aria-labelledby={titleId}>
       <div className="inst-auto__header">
         <h2 className="inst-auto__title" id={titleId}>{t('Comprobaciones automáticas')}</h2>
         {onNavigate && (
@@ -395,9 +404,14 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
   const [addTestResult, setAddTestResult] = useState<IntegrationTestResult | null>(null)
   const [addTesting, setAddTesting] = useState(false)
   const [testResults, setTestResults] = useState<Record<number, Resultado>>({})
-  const [testingId, setTestingId] = useState<number | null>(null)
-  const [syncingId, setSyncingId] = useState<number | null>(null)
   const [syncResults, setSyncResults] = useState<Record<number, Resultado>>({})
+  // The instances with a test or a sync out from here; the refs guard against a second press before the state lands.
+  const [testingIds, setTestingIds] = useState<ReadonlySet<number>>(() => new Set())
+  const [syncingIds, setSyncingIds] = useState<ReadonlySet<number>>(() => new Set())
+  const testsInFlight = useRef(new Set<number>())
+  const syncsInFlight = useRef(new Set<number>())
+  const addTestBusy = useRef(false)
+  const editTestBusy = useRef(false)
   const [aEliminar, setAEliminar] = useState<InstanceSafeResponse | null>(null)
   const botonAnadir = useRef<HTMLButtonElement>(null)
   // El botón que abrió el alta (el de la cabecera o el del estado vacío): «Cancelar» devuelve ahí el foco.
@@ -420,13 +434,11 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
   const [closed, setClosed] = useState(false)
   // Narrow screens only: the row the arrow keys left focus on, which keeps the list's Tab stop.
   const [focusedId, setFocusedId] = useState<number | null>(null)
-  // What each panel shows besides the instance itself: how many titles it brings to the library (read when it opens)
-  // and the library sync runs that read it, with the two scheduled tasks behind the page.
-  const [libraryCounts, setLibraryCounts] = useState<Record<number, { n: number | null; gen: number }>>({})
-  const [dataGen, setDataGen] = useState(0)
-  const [syncRuns, setSyncRuns] = useState<TaskRunLogEntry[] | null>(null)
-  const [syncRunsError, setSyncRunsError] = useState<string | null>(null)
+  // The two scheduled tasks behind the page, and when the watch's view (`caidas`) was read.
   const [autoTasks, setAutoTasks] = useState<ScheduledTask[]>([])
+  const [watchAt, setWatchAt] = useState<number | undefined>(undefined)
+  // Which instance «N con error» opened, said politely (focus stays on the pill).
+  const [opened, setOpened] = useState('')
   const base = useId()
   const panelId = `${base}-panel`
 
@@ -451,31 +463,37 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
   const cargarSalud = useCallback(async () => {
     try {
       setCaidas((await getDashboardSummary()).instancias_caidas ?? [])
+      setWatchAt(Date.now())
     } catch { /* sin dato de salud: la tarjeta enseña solo lo que ya sabía */ }
   }, [])
 
-  // The library sync's last runs and the two tasks behind the page. Neither is needed to manage an instance: a read
-  // that fails leaves what was there (and the history says so when it has nothing to show).
+  // The two tasks behind the page. Not needed to manage an instance: a read that fails leaves what was there.
   const loadAutomatic = useCallback(async () => {
-    const [runs, tasks] = await Promise.allSettled([getScheduledTaskLogs(SYNC_TASK, SYNC_RUNS_FETCHED), getScheduledTasks()])
-    if (runs.status === 'fulfilled') { setSyncRuns(runs.value.logs); setSyncRunsError(null) }
-    else setSyncRunsError(runs.reason instanceof Error && runs.reason.message ? runs.reason.message : t('No se pudo leer el historial'))
-    if (tasks.status === 'fulfilled') {
-      setAutoTasks([WATCH_TASK, SYNC_TASK].map(k => tasks.value.find(x => x.task_key === k)).filter((x): x is ScheduledTask => !!x))
-    }
+    try {
+      const tasks = await getScheduledTasks()
+      setAutoTasks([WATCH_TASK, SYNC_TASK].map(k => tasks.find(x => x.task_key === k)).filter((x): x is ScheduledTask => !!x))
+    } catch { /* keeps what it had */ }
   }, [])
 
   useEffect(() => { load() }, [load])
   // La vigilancia corre cada pocos minutos y avisa al terminar; entre avisos, una red de seguridad lenta.
   useRefrescoPorAvisos(['tarea-terminada'], () => {
-    void cargarSalud(); void load(true); void loadAutomatic(); setDataGen(g => g + 1)
+    void cargarSalud(); void load(true); void loadAutomatic()
   }, {
     cadaSinCanal: 60_000,
     cadaConCanal: 300_000,
   })
   useEffect(() => { void cargarSalud(); void loadAutomatic() }, [cargarSalud, loadAutomatic])
 
-  const selected = instances.find(i => i.id === picked) ?? instances.find(i => isDown(i, caidas)) ?? instances[0]
+  // One health per instance, from the newest of the watch, its last sync and its last test (this page's own included).
+  const health = new Map(instances.map(i => {
+    const own = testResults[i.id]
+    const pageTest = own?.at !== undefined ? { ok: own.tono !== 'error', at: own.at, text: own.texto } : undefined
+    return [i.id, estadoDeInstancia(i, caidas, { watchAt, pageTest })] as const
+  }))
+  const healthOf = (inst: InstanceSafeResponse) => health.get(inst.id) ?? estadoDeInstancia(inst, caidas, { watchAt })
+  const failing = instances.filter(i => isFailing(health.get(i.id)))
+  const selected = instances.find(i => i.id === picked) ?? failing[0] ?? instances[0]
   const openId = stacked && closed ? null : selected?.id ?? null
   // A picked instance the server no longer lists (deleted, an old bookmark) is dropped: the first failure shows.
   const pickedGone = picked !== null && !loading && !error && !instances.some(i => i.id === picked)
@@ -496,19 +514,6 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
   useEffect(() => { if (visible) setInstancePath(pathId) }, [visible, pathId])
   // The list's one Tab stop: beside the panel, the open instance; on a narrow screen, the row focus was left on.
   const activeId = (stacked && instances.some(i => i.id === focusedId) ? focusedId : null) ?? selected?.id ?? null
-
-  // How many titles the open instance brings to the library, read again after a push event or a sync from here.
-  const cachedCount = openId !== null ? libraryCounts[openId] : undefined
-  useEffect(() => {
-    if (openId === null || cachedCount?.gen === dataGen) return
-    let live = true
-    const gen = dataGen
-    getLibrary({ instance_id: openId, limit: 1 }).then(
-      r => { if (live) setLibraryCounts(c => ({ ...c, [openId]: { n: r.total, gen } })) },
-      () => { if (live) setLibraryCounts(c => ({ ...c, [openId]: { n: null, gen } })) },
-    )
-    return () => { live = false }
-  }, [openId, dataGen, cachedCount?.gen])
 
   // Whatever the user does to the instance on screen pins it to the panel.
   function pin(id: number | undefined) {
@@ -542,13 +547,15 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
     buttons[next].focus()
   }
 
-  // «N sin responder» opens the next instance that doesn't respond; focus stays on the pill.
-  function openNextDown() {
-    const down = instances.filter(i => isDown(i, caidas))
-    if (down.length === 0) return
+  // «N con error» opens the next failing instance and says which; focus stays on the pill.
+  function openNextFailing() {
+    if (failing.length === 0) return
     const at = instances.findIndex(i => i.id === openId)
-    const next = down.find(i => instances.indexOf(i) > at) ?? down[0]
+    const next = failing.find(i => instances.indexOf(i) > at) ?? failing[0]
     open(next.id)
+    // The same instance twice still changes the region (a trailing no-break space), so it is said again.
+    const said = t('Abierta: {name}', { name: next.name })
+    setOpened(o => (o === said ? `${said}\u00a0` : said))
     requestAnimationFrame(() => document.querySelector(`[data-instance-row="${next.id}"]`)?.scrollIntoView?.({ block: 'nearest' }))
   }
 
@@ -573,8 +580,8 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
     const origen = creada === false ? origenAlta.current : null
     origenAlta.current = null
     requestAnimationFrame(() => {
-      const fila = typeof creada === 'number' ? document.querySelector<HTMLElement>(`[data-instance="${creada}"]`) : null
-      ;(fila ?? (origen?.isConnected ? origen : botonAnadir.current))?.focus()
+      const row = typeof creada === 'number' ? document.querySelector<HTMLElement>(`[data-instance="${creada}"]`) : null
+      ;(row ?? (origen?.isConnected ? origen : botonAnadir.current))?.focus()
     })
   }
 
@@ -615,10 +622,12 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
   }
 
   async function handleAddTest() {
+    if (addTestBusy.current) return
     if (!form.url.trim() || !form.api_key.trim()) {
       setAddTestResult({ ok: false, service: form.type, status: 'not_configured', message: t('Introduce URL y API key antes de probar') })
       return
     }
+    addTestBusy.current = true
     setAddTesting(true)
     setAddTestResult(null)
     try {
@@ -627,52 +636,71 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
     } catch {
       setAddTestResult({ ok: false, service: form.type, status: 'connection_error', message: t('Error al contactar con el servidor') })
     } finally {
+      addTestBusy.current = false
       setAddTesting(false)
     }
   }
 
+  function setBusy(setter: typeof setTestingIds, id: number, on: boolean) {
+    setter(s => {
+      const next = new Set(s)
+      if (on) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }
+
   async function handleTest(inst: InstanceSafeResponse) {
+    if (testsInFlight.current.has(inst.id)) return
+    testsInFlight.current.add(inst.id)
     pin(inst.id)
-    setTestingId(inst.id)
+    setBusy(setTestingIds, inst.id, true)
     setTestResults(p => ({ ...p, [inst.id]: { tono: 'neutro', texto: t('Probando…') } }))
     try {
       const res = await testInstance(inst.id)
       const extra = res.username ? ` (${res.username})` : ''
       const carpeta = inst.type === 'carpeta'
+      const at = Date.now()
       setTestResults(p => ({
         ...p,
         [inst.id]: res.ok && carpeta && res.warning
-          ? { tono: 'aviso', texto: `${res.message || t('Se puede leer')}. ${res.warning}.` }
+          ? { tono: 'aviso', texto: `${res.message || t('Se puede leer')}. ${res.warning}.`, at }
           : res.ok
-          ? { tono: 'ok', texto: carpeta ? res.message || t('Se puede leer') : t('Responde: v{version}{extra}', { version: res.version ?? '?', extra }) }
-          : { tono: 'error', texto: carpeta ? res.error ?? t('No se puede leer') : t('No responde: {error}', { error: res.error ?? t('error desconocido') }) },
+          ? { tono: 'ok', texto: carpeta ? res.message || t('Se puede leer') : t('Responde: v{version}{extra}', { version: res.version ?? '?', extra }), at }
+          : { tono: 'error', texto: carpeta ? res.error ?? t('No se puede leer') : t('No responde: {error}', { error: res.error ?? t('error desconocido') }), at },
       }))
       void load(true)
     } catch {
+      // The server couldn't be asked: that says nothing about the instance, so it doesn't count towards its health.
       setTestResults(p => ({ ...p, [inst.id]: { tono: 'error', texto: t('No se pudo contactar con el servidor') } }))
     } finally {
-      setTestingId(null)
+      testsInFlight.current.delete(inst.id)
+      setBusy(setTestingIds, inst.id, false)
     }
   }
 
   async function handleSync(inst: InstanceSafeResponse) {
     const id = inst.id
     const carpeta = inst.type === 'carpeta'
+    if (syncsInFlight.current.has(id)) return
+    syncsInFlight.current.add(id)
     pin(id)
-    setSyncingId(id)
+    setBusy(setSyncingIds, id, true)
     setSyncResults(p => ({ ...p, [id]: { tono: 'neutro', texto: carpeta ? t('Escaneando…') : t('Sincronizando…') } }))
     try {
       const res = await syncInstance(id)
       // El servidor dice también cuántas quedan por identificar en TMDb.
       const texto = carpeta
-        ? res.message || t('Escaneada: {n} elementos', { n: res.imported })
-        : t('Sincronizada: {n} elementos, {missing} faltantes', { n: res.imported, missing: res.missing })
+        ? res.message || t('Escaneada: {counts}', { counts: syncCountsLabel(res.imported, res.missing) })
+        : t('Sincronizada: {counts}', { counts: syncCountsLabel(res.imported, res.missing) })
       setSyncResults(p => ({ ...p, [id]: { tono: 'ok', texto } }))
-      setDataGen(g => g + 1)
     } catch (e: unknown) {
       setSyncResults(p => ({ ...p, [id]: { tono: 'error', texto: e instanceof Error && e.message ? e.message : t('Error de sincronización') } }))
     } finally {
-      setSyncingId(null)
+      syncsInFlight.current.delete(id)
+      setBusy(setSyncingIds, id, false)
+      // Its title count and last sync come with the list.
+      void load(true)
     }
   }
 
@@ -686,7 +714,8 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
       await load(true)
       void cargarSalud()
       requestAnimationFrame(() => {
-        (document.querySelector<HTMLElement>('.inst-row__select[tabindex="0"]') ?? botonAnadir.current)?.focus()
+        (document.querySelector<HTMLElement>('.inst-row__select[tabindex="0"]')
+          ?? document.querySelector<HTMLElement>('[data-add-instance]'))?.focus()
       })
       return null
     } catch (e: unknown) {
@@ -749,7 +778,8 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
   }
 
   async function handleEditTest(inst: InstanceSafeResponse) {
-    if (!editForm) return
+    if (!editForm || editTestBusy.current) return
+    editTestBusy.current = true
     setEditTesting(true)
     setEditTestResult(null)
     try {
@@ -763,14 +793,21 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
     } catch {
       setEditTestResult({ ok: false, service: inst.type, status: 'connection_error', message: t('Error al contactar con el servidor') })
     } finally {
+      editTestBusy.current = false
       setEditTesting(false)
     }
   }
 
-  const sinResponder = instances.filter(i => isDown(i, caidas)).length
+  // Escape closes an open add or edit form, as its «Cancelar» would.
+  function onAddKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.key === 'Escape' && !adding) { e.stopPropagation(); cerrarAlta() }
+  }
+  function onEditKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.key === 'Escape' && !editSaving) { e.stopPropagation(); cancelEdit() }
+  }
 
   const addFormNode = showAdd && (
-    <div className="card inst-nueva" id="inst-nueva">
+    <div className="card inst-nueva" id="inst-nueva" onKeyDown={onAddKeyDown}>
       <h2 className="inst-nueva-titulo">{t('Nueva instancia')}</h2>
       <form onSubmit={handleAdd} noValidate>
         <div className="inst-rejilla-200">
@@ -814,7 +851,7 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
           </button>
           {/* Una carpeta se comprueba al añadirla: no hay prueba de una ruta sin guardar. */}
           {!altaCarpeta && (
-            <button type="button" className="btn btn-secondary btn-sm" onClick={handleAddTest} disabled={addTesting}>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={handleAddTest} aria-disabled={addTesting || undefined}>
               {addTesting ? t('Probando…') : t('Probar conexión')}
             </button>
           )}
@@ -829,7 +866,7 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
     if (editingId !== inst.id || !editForm) return null
     const esCarpeta = inst.type === 'carpeta'
     return (
-      <div className="inst-edicion" id={`inst-edicion-${inst.id}`}>
+      <div className="inst-edicion" id={`inst-edicion-${inst.id}`} onKeyDown={onEditKeyDown}>
         {/* Qué instancia se edita: los campos solos no lo decían. */}
         <h2 className="inst-titulo inst-titulo-edicion">
           <ServiceIcon type={inst.type as InstanceKind} size={20} />
@@ -870,7 +907,7 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
           </button>
           {/* La ruta se comprueba al guardar, y luego con «Comprobar carpeta» en el panel. */}
           {!esCarpeta && (
-            <button className="btn btn-secondary btn-sm" onClick={() => handleEditTest(inst)} disabled={editTesting}>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleEditTest(inst)} aria-disabled={editTesting || undefined}>
               {editTesting ? t('Probando…') : t('Probar conexión')}
             </button>
           )}
@@ -882,47 +919,49 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
   }
 
   const panelFor = (inst: InstanceSafeResponse) => (
-    <InstancePanel key={inst.id} inst={inst} estado={estadoDeInstancia(inst, caidas)} prueba={testResults[inst.id]}
-      sync={syncResults[inst.id]} stacked={stacked} panelId={panelId} testing={testingId === inst.id}
-      syncing={syncingId === inst.id} editLocked={editingId !== null && editingId !== inst.id}
-      libraryCount={libraryCounts[inst.id]?.n} syncs={syncRuns ? syncsOfInstance(inst, syncRuns) : null}
-      syncsError={syncRunsError} lastSeen={caidas.find(c => c.id === inst.id)?.ultima_sincronizacion ?? null}
+    <InstancePanel key={inst.id} inst={inst} estado={healthOf(inst)} prueba={testResults[inst.id]}
+      sync={syncResults[inst.id]} stacked={stacked} panelId={panelId} testing={testingIds.has(inst.id)}
+      syncing={syncingIds.has(inst.id)} editLocked={editingId !== null && editingId !== inst.id}
       onTest={() => handleTest(inst)} onSync={() => handleSync(inst)} onEdit={() => startEdit(inst)}
       onDelete={() => setAEliminar(inst)} onFocusInside={() => pin(inst.id)} editForm={editFormFor(inst)} />
   )
 
   const besideList = !stacked && instances.length > 0
+  const empty = !loading && !error && instances.length === 0
 
   return (
     <div data-tour="instances-content" className="inst-pagina">
-      {/* «+ Añadir» and «N sin responder» sit beside the title, over the list they act on, not at the far edge. */}
-      <div className="page-header inst-page-header">
+      <div className="page-header">
         <div>
           <h1 className="page-title">{t('Instancias')}</h1>
           <div className="page-subtitle">{t('Gestiona tus instancias Radarr y Sonarr y tus carpetas manuales')}</div>
         </div>
         <div className="inst-cabecera-acciones">
-          {/* Siempre dice lo mismo: con el formulario abierto se desactiva, y «Cancelar» está junto a «Añadir». Con una
-              edición abierta, también: el principal de la vista es entonces «Guardar cambios». */}
-          <button
-            ref={botonAnadir}
-            className="btn btn-primary btn-sm"
-            aria-expanded={showAdd}
-            aria-controls="inst-nueva"
-            onClick={abrirAlta}
-            disabled={showAdd || editingId !== null}
-          >
-            {t('+ Añadir instancia')}
-          </button>
           <p className="inst-resumen" role="status">
-            {sinResponder > 0 && (
+            {failing.length > 0 && (
               <button type="button" className="inst-estado inst-estado--error inst-resumen__next"
-                title={t('Abre la siguiente instancia sin responder')} onClick={openNextDown}>
+                title={t('Abre la siguiente instancia con error')} onClick={openNextFailing}>
                 <span className="inst-estado__punto" aria-hidden />
-                {sinResponder === 1 ? t('1 sin responder') : t('{n} sin responder', { n: sinResponder })}
+                {failing.length === 1 ? t('1 con error') : t('{n} con error', { n: failing.length })}
               </button>
             )}
           </p>
+          <span className="solo-lector" role="status">{opened}</span>
+          {/* Siempre dice lo mismo: con el formulario abierto se desactiva, y «Cancelar» está junto a «Añadir». Con una
+              edición abierta, también: el principal de la vista es entonces «Guardar cambios». While the empty state
+              shows, its own button is the one action. */}
+          {!empty && (
+            <button
+              ref={botonAnadir}
+              className="btn btn-primary btn-sm"
+              aria-expanded={showAdd}
+              aria-controls="inst-nueva"
+              onClick={abrirAlta}
+              disabled={showAdd || editingId !== null}
+            >
+              {t('+ Añadir instancia')}
+            </button>
+          )}
         </div>
       </div>
 
@@ -937,15 +976,17 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
           icon={<IconoEnchufe />}
           title={t('Sin instancias configuradas')}
           body={t('Añade una instancia Radarr o Sonarr, o una carpeta manual, para empezar.')}
-          action={<button className="btn btn-primary btn-sm" onClick={abrirAlta}>{t('+ Añadir instancia')}</button>}
+          action={<button className="btn btn-primary btn-sm" data-add-instance onClick={abrirAlta}>{t('+ Añadir instancia')}</button>}
         />
       ) : (
+        // In the DOM: the list, the open instance's panel, then the automatic checks; the grid places them (beside the
+        // list, or under the panel on a very wide screen).
         <div className={`inst-view${stacked ? ' inst-view--stacked' : ''}`}>
-          <div className="inst-view__side">
-            <ul className="inst-lista placeholder-card inst-list" aria-label={t('Instancias')}
+          <div className="inst-view__list">
+            <ul className={`inst-lista placeholder-card inst-list${instances.length >= LONG_LIST ? ' inst-list--long' : ''}`} aria-label={t('Instancias')}
               aria-describedby={`${base}-keys`} onKeyDown={onListKeyDown}>
               {instances.map(inst => (
-                <InstanceRow key={inst.id} inst={inst} estado={estadoDeInstancia(inst, caidas)} prueba={testResults[inst.id]}
+                <InstanceRow key={inst.id} inst={inst} estado={healthOf(inst)} prueba={testResults[inst.id]}
                   sync={syncResults[inst.id]} selected={inst.id === openId} stacked={stacked} active={inst.id === activeId}
                   editing={editingId === inst.id && inst.id !== openId} panelId={panelId}
                   onSelect={() => choose(inst.id)} onFocusRow={() => setFocusedId(inst.id)}>
@@ -956,7 +997,6 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
             <span id={`${base}-keys`} hidden>
               {stacked ? t('Las flechas arriba y abajo recorren las instancias.') : t('Las flechas arriba y abajo recorren las instancias y abren la que eligen.')}
             </span>
-            <AutomaticChecks tasks={autoTasks} onNavigate={onNavigate} />
           </div>
           {besideList && (
             <div className="inst-view__main">
@@ -964,6 +1004,7 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
               {selected && panelFor(selected)}
             </div>
           )}
+          <AutomaticChecks tasks={autoTasks} onNavigate={onNavigate} />
         </div>
       )}
 

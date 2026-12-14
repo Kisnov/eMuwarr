@@ -1,5 +1,5 @@
 import type { InstanceSafeResponse } from '../types/api'
-import { timeAgo } from './format'
+import { parseServerDate } from './format'
 import { isValidHttpUrl } from './validation'
 import { t } from '../i18n'
 
@@ -32,80 +32,80 @@ export interface CaidaDeInstancia {
 }
 
 export interface EstadoDeInstancia {
-  tono: 'ok' | 'error' | 'neutro'
+  tono: 'ok' | 'error' | 'aviso' | 'neutro'
   etiqueta: string
-  // Un dato más que explica el estado («Última prueba: hace 5 min»); no siempre lo hay.
+  // Why it fails or warns, said on the row («Última sincronización» + the reason); only a failure or warning has one.
   detalle?: { titulo: string; valor: string }
+  // Which evidence decided it: the health watch, the last library sync or the last connection test.
+  source?: 'watch' | 'sync' | 'test'
+}
+
+// A test run from Instancias in this visit, before the list is read again: whether it passed, when and what it said.
+export interface PageTest { ok: boolean; at: number; text: string }
+
+export interface HealthInputs {
+  // When the watch's view (`caidas`) was read: a watch failure counts as seen then.
+  watchAt?: number
+  pageTest?: PageTest
+}
+
+const timeOf = (s: string | null | undefined) => {
+  const ms = s ? parseServerDate(s).getTime() : NaN
+  return Number.isNaN(ms) ? 0 : ms
 }
 
 /**
- * Cómo está una instancia, sin afirmar más de lo que se sabe. Manda lo más reciente y fiable: desactivada, lo que ve la
- * vigilancia (que mira cada pocos minutos) y, si no hay nada de eso, el resultado de la última prueba hecha a mano.
- * Sin ninguna de las dos no se dice que responda.
+ * How an instance is, without claiming more than is known. Disabled comes first; otherwise the newest evidence wins
+ * among the health watch (`instancias_caidas`), its last library sync (`last_sync`) and its last connection test (the
+ * server's `last_test_*`, or one run from this page). A failed sync turns a passed test red only when it came later, and
+ * a test that passed after a failed sync turns it green again. With none of them it doesn't say it responds.
  */
-export function estadoDeInstancia(inst: InstanceSafeResponse, caidas: CaidaDeInstancia[]): EstadoDeInstancia {
+export function estadoDeInstancia(inst: InstanceSafeResponse, caidas: CaidaDeInstancia[], inputs: HealthInputs = {}): EstadoDeInstancia {
   if (!inst.enabled) return { tono: 'neutro', etiqueta: t('Desactivada') }
-  const caida = caidas.find(c => c.id === inst.id)
-  if (caida) {
-    return {
-      tono: 'error',
-      etiqueta: t('No responde'),
-      detalle: { titulo: t('Última sincronización'), valor: caida.ultima_sincronizacion ? timeAgo(caida.ultima_sincronizacion) : t('nunca') },
-    }
+  const evidence: { at: number; health: EstadoDeInstancia }[] = []
+  const { pageTest } = inputs
+  if (pageTest) {
+    evidence.push({ at: pageTest.at, health: pageTest.ok
+      ? { tono: 'ok', etiqueta: t('Prueba correcta'), source: 'test' }
+      : { tono: 'error', etiqueta: t('Prueba fallida'), source: 'test', detalle: { titulo: t('Última prueba'), valor: pageTest.text } } })
   }
-  const prueba = inst.last_test_status
-  if (prueba === 'ok') {
-    return { tono: 'ok', etiqueta: t('Prueba correcta'), detalle: { titulo: t('Última prueba'), valor: timeAgo(inst.last_test_at) } }
+  if (caidas.some(c => c.id === inst.id)) {
+    evidence.push({ at: inputs.watchAt ?? Date.now(), health: {
+      tono: 'error', etiqueta: t('No responde'), source: 'watch',
+      detalle: { titulo: t('Vigilancia'), valor: t('No respondió en su última comprobación.') },
+    } })
   }
-  if (prueba) {
-    const motivo = prueba.replace(/^error:\s*/i, '')
-    return {
-      tono: 'error',
-      etiqueta: t('Prueba fallida'),
-      detalle: { titulo: t('Última prueba'), valor: `${timeAgo(inst.last_test_at)}${motivo ? ` · ${motivo}` : ''}` },
-    }
+  const sync = inst.last_sync
+  if (sync) {
+    const health: EstadoDeInstancia = !sync.error
+      ? { tono: 'ok', etiqueta: t('Sincronizada'), source: 'sync' }
+      : { tono: sync.imported > 0 ? 'aviso' : 'error', source: 'sync',
+          etiqueta: sync.imported > 0 ? t('Sincronizada con errores') : t('Error al sincronizar'),
+          detalle: { titulo: t('Última sincronización'), valor: sync.error } }
+    evidence.push({ at: timeOf(sync.at), health })
   }
-  return { tono: 'neutro', etiqueta: t('Sin probar') }
+  const test = inst.last_test_status
+  if (test) {
+    const reason = test.replace(/^error:\s*/i, '')
+    evidence.push({ at: timeOf(inst.last_test_at), health: test === 'ok'
+      ? { tono: 'ok', etiqueta: t('Prueba correcta'), source: 'test' }
+      : { tono: 'error', etiqueta: t('Prueba fallida'), source: 'test', detalle: { titulo: t('Última prueba'), valor: reason || t('error desconocido') } } })
+  }
+  // The newest wins; on a tie, the first listed (this page's own test, then the watch).
+  const newest = evidence.reduce<typeof evidence[number] | null>((best, e) => (!best || e.at > best.at ? e : best), null)
+  return newest?.health ?? { tono: 'neutro', etiqueta: t('Sin probar') }
 }
 
-// One instance's share of a library sync run (the «Sincronizar bibliotecas» task): how many it read, or its error.
-export interface SyncOfInstance {
-  id: number
-  at: string | null
-  ok: boolean
-  imported?: number
-  missing?: number
-  error?: string
+// How many titles an instance brings to the library, with the right noun: films, series, or titles for a folder.
+export function itemCountLabel(type: string, n: number): string {
+  if (type === 'radarr') return n === 1 ? t('1 película') : t('{n} películas', { n })
+  if (type === 'sonarr') return n === 1 ? t('1 serie') : t('{n} series', { n })
+  return n === 1 ? t('1 título') : t('{n} títulos', { n })
 }
 
-/**
- * An instance's lines in the library sync runs, newest first. The server writes one line per instance into the run's
- * details (services/library/sync.py `sync_all`): `<type>:<name>: <imported> importados, <missing> faltantes`, or
- * `ERROR — <type>:<name>: <reason>`. The words are translated when written, so only the numbers are read. A run that
- * didn't read this instance (it was disabled, or had another name then) leaves no entry.
- */
-export function syncsOfInstance(
-  inst: { type: string; name: string },
-  runs: { id: number; started_at: string | null; details: string | null }[],
-): SyncOfInstance[] {
-  const key = `${inst.type}:${inst.name}: `
-  const errorKey = `ERROR — ${key}`
-  const out: SyncOfInstance[] = []
-  for (const run of runs) {
-    for (const raw of (run.details ?? '').split('\n')) {
-      const line = raw.trim()
-      if (line.startsWith(errorKey)) {
-        out.push({ id: run.id, at: run.started_at, ok: false, error: line.slice(errorKey.length) })
-        break
-      }
-      if (line.startsWith(key)) {
-        const counts = /^(\d+)\D+?(\d+)\D*$/.exec(line.slice(key.length))
-        if (counts) {
-          out.push({ id: run.id, at: run.started_at, ok: true, imported: Number(counts[1]), missing: Number(counts[2]) })
-          break
-        }
-      }
-    }
-  }
-  return out
+// What a sync brought: «12 importados, 1 no disponible».
+export function syncCountsLabel(imported: number, missing: number): string {
+  const got = imported === 1 ? t('1 importado') : t('{n} importados', { n: imported })
+  const gone = missing === 1 ? t('1 no disponible') : t('{n} no disponibles', { n: missing })
+  return `${got}, ${gone}`
 }

@@ -15,13 +15,11 @@ vi.mock('../../api/instances', () => ({
 vi.mock('../../api/dashboard', () => ({ getDashboardSummary: vi.fn() }))
 vi.mock('../../api/integrationTests', () => ({ testArrConnection: vi.fn() }))
 vi.mock('../../hooks/useRefrescoPorAvisos', () => ({ useRefrescoPorAvisos: () => {} }))
-vi.mock('../../api/library', () => ({ getLibrary: vi.fn() }))
-vi.mock('../../api/scheduledTasks', () => ({ getScheduledTasks: vi.fn(), getScheduledTaskLogs: vi.fn() }))
+vi.mock('../../api/scheduledTasks', () => ({ getScheduledTasks: vi.fn() }))
 
 import { addInstance, deleteInstance, getInstances, syncInstance, testInstance, updateInstance } from '../../api/instances'
 import { getDashboardSummary } from '../../api/dashboard'
-import { getLibrary } from '../../api/library'
-import { getScheduledTaskLogs, getScheduledTasks } from '../../api/scheduledTasks'
+import { getScheduledTasks, type ScheduledTask } from '../../api/scheduledTasks'
 import { InstancesPage } from '../InstancesPage'
 import { elegir, escribir } from '../../components/__tests__/dom'
 
@@ -43,11 +41,11 @@ async function fotograma() {
   await act(async () => { await new Promise(r => requestAnimationFrame(() => r(null))) })
 }
 
-async function montar() {
+async function montar(onNavigate?: (page: string) => void) {
   contenedor = document.createElement('div')
   document.body.appendChild(contenedor)
   raiz = createRoot(contenedor)
-  await act(async () => { raiz.render(<InstancesPage />) })
+  await act(async () => { raiz.render(<InstancesPage onNavigate={onNavigate} />) })
   await esperar()
 }
 
@@ -65,9 +63,7 @@ async function pulsar(el: HTMLElement) {
 beforeEach(() => {
   vi.mocked(getInstances).mockResolvedValue([structuredClone(INSTANCIA)])
   vi.mocked(getDashboardSummary).mockResolvedValue({ instancias_caidas: [] } as unknown as Awaited<ReturnType<typeof getDashboardSummary>>)
-  vi.mocked(getLibrary).mockResolvedValue({ items: [], total: 0, archivos: 0, limit: 1, offset: 0 })
   vi.mocked(getScheduledTasks).mockResolvedValue([])
-  vi.mocked(getScheduledTaskLogs).mockResolvedValue({ task_key: 'sync-library', logs: [] })
   window.history.replaceState(null, '', '/instances')
 })
 
@@ -258,63 +254,174 @@ describe('Carpeta manual', () => {
   })
 })
 
-describe('Lista y panel', () => {
-  const SEGUNDA: InstanceSafeResponse = { ...INSTANCIA, id: 9, name: 'Sonarr', type: 'sonarr', url: 'http://sonarr:8989' }
+describe('List and panel', () => {
+  const SECOND: InstanceSafeResponse = { ...INSTANCIA, id: 9, name: 'Sonarr', type: 'sonarr', url: 'http://sonarr:8989' }
+  const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
+  const REASON = '192.168.1.50:8989 rechaza la conexión: ¿está encendido y en ese puerto?'
 
   it('opens the first instance that does not respond, and a row click opens another one in the address', async () => {
-    vi.mocked(getInstances).mockResolvedValue([structuredClone(INSTANCIA), structuredClone(SEGUNDA)])
+    vi.mocked(getInstances).mockResolvedValue([structuredClone(INSTANCIA), { ...structuredClone(SECOND), item_count: 42 }])
     vi.mocked(getDashboardSummary).mockResolvedValue({
       instancias_caidas: [{ id: 9, nombre: 'Sonarr', tipo: 'sonarr', ultima_sincronizacion: null }],
     } as unknown as Awaited<ReturnType<typeof getDashboardSummary>>)
-    vi.mocked(getLibrary).mockResolvedValue({ items: [], total: 42, archivos: 0, limit: 1, offset: 0 })
     await montar()
     await esperar()
     expect(contenedor.querySelector('.inst-panel__name')!.textContent).toBe('Sonarr')
     expect(contenedor.querySelector('[data-instance="9"]')!.getAttribute('aria-current')).toBe('true')
-    expect(getLibrary).toHaveBeenCalledWith({ instance_id: 9, limit: 1 })
-    expect(contenedor.querySelector('.inst-facts')!.textContent).toContain('42 títulos')
-    // The one destructive action is in the panel, once, named for its instance.
-    expect(contenedor.querySelectorAll('button[aria-label^="Eliminar"]')).toHaveLength(1)
+    expect(contenedor.querySelector('.inst-facts')!.textContent).toContain('42 series')
 
     await pulsar(contenedor.querySelector<HTMLButtonElement>('[data-instance="7"]')!)
     expect(contenedor.querySelector('.inst-panel__name')!.textContent).toBe('Radarr HD')
     expect(window.location.pathname).toBe('/instances/7')
   })
 
-  it('the arrow keys move along the list and open the instance they land on', async () => {
-    vi.mocked(getInstances).mockResolvedValue([structuredClone(INSTANCIA), structuredClone(SEGUNDA)])
+  it('counts the titles with their noun, singular at one', async () => {
+    vi.mocked(getInstances).mockResolvedValue([
+      { ...structuredClone(INSTANCIA), item_count: 1 }, { ...structuredClone(SECOND), item_count: 1 },
+      { ...structuredClone(CARPETA), item_count: 1 },
+    ])
     await montar()
-    const primera = contenedor.querySelector<HTMLButtonElement>('[data-instance="7"]')!
-    expect(primera.tabIndex).toBe(0)
+    const counts = [...contenedor.querySelectorAll('.inst-datos__count dd')].map(d => d.textContent)
+    expect(counts).toEqual(['1 película', '1 serie', '1 título'])
+  })
+
+  it('a failed sync newer than a passed test: red row with its reason, counted, opened first, said when jumped to', async () => {
+    vi.mocked(getInstances).mockResolvedValue([
+      { ...structuredClone(INSTANCIA), last_test_status: 'ok', last_test_at: ago(60) },
+      { ...structuredClone(SECOND), last_test_status: 'ok', last_test_at: ago(60),
+        last_sync: { at: ago(5), imported: 0, missing: 0, error: REASON } },
+    ])
+    await montar()
+    await esperar()
+    const row = contenedor.querySelector('[data-instance-row="9"]')!
+    expect(row.classList.contains('inst-row--error')).toBe(true)
+    expect(row.querySelector('.inst-estado')!.textContent).toBe('Error al sincronizar')
+    const reason = row.querySelector<HTMLElement>('.inst-row__reason')!
+    expect(reason.title).toBe(`Última sincronización: ${REASON}`)
+    expect(contenedor.querySelector('[data-instance-row="7"] .inst-row__reason')).toBeNull()
+    // Opened first; the panel's pill says the same and its status line gives the whole reason in red.
+    expect(contenedor.querySelector('.inst-panel__name')!.textContent).toBe('Sonarr')
+    expect(contenedor.querySelector('.inst-panel__title-row .inst-estado--error')!.textContent).toBe('Error al sincronizar')
+    expect(contenedor.querySelector('.inst-status .inst-status__reason--error')!.textContent).toBe(REASON)
+
+    await pulsar(contenedor.querySelector<HTMLButtonElement>('[data-instance="7"]')!)
+    const pill = boton('1 con error')
+    await pulsar(pill)
+    expect(contenedor.querySelector('.inst-panel__name')!.textContent).toBe('Sonarr')
+    expect([...contenedor.querySelectorAll('.solo-lector[role="status"]')].map(x => x.textContent)).toContain('Abierta: Sonarr')
+  })
+
+  it('a partial sync is a warning, not counted as an error', async () => {
+    vi.mocked(getInstances).mockResolvedValue([
+      { ...structuredClone(INSTANCIA), last_sync: { at: ago(5), imported: 40, missing: 1, error: 'timeout en la página 3' } },
+    ])
+    await montar()
+    expect(contenedor.querySelector('.inst-row .inst-estado--aviso')!.textContent).toBe('Sincronizada con errores')
+    expect(contenedor.querySelector('.inst-row__reason--aviso')).not.toBeNull()
+    expect(botonSiHay('1 con error')).toBeUndefined()
+    expect(contenedor.querySelector('.inst-status')!.textContent).toContain('40 importados, 1 no disponible')
+  })
+
+  it('the arrow keys move along the list and open the instance they land on', async () => {
+    vi.mocked(getInstances).mockResolvedValue([structuredClone(INSTANCIA), structuredClone(SECOND)])
+    await montar()
+    const first = contenedor.querySelector<HTMLButtonElement>('[data-instance="7"]')!
+    expect(first.tabIndex).toBe(0)
     expect(contenedor.querySelector<HTMLButtonElement>('[data-instance="9"]')!.tabIndex).toBe(-1)
-    await act(async () => { primera.focus() })
-    await act(async () => { primera.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })) })
+    await act(async () => { first.focus() })
+    await act(async () => { first.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })) })
     expect(document.activeElement).toBe(contenedor.querySelector('[data-instance="9"]'))
     expect(contenedor.querySelector('.inst-panel__name')!.textContent).toBe('Sonarr')
   })
 
-  it('the panel lists the library syncs that read the instance, with their errors', async () => {
-    vi.mocked(getScheduledTaskLogs).mockResolvedValue({ task_key: 'sync-library', logs: [
-      { id: 2, name: 'sync-library', status: 'completed', started_at: '2026-12-14 09:29:46', finished_at: null, summary: null,
-        details: 'radarr:Radarr HD: 148 importados, 14 faltantes' },
-      { id: 1, name: 'sync-library', status: 'failed', started_at: '2026-12-14 08:59:46', finished_at: null, summary: null,
-        details: 'ERROR — radarr:Radarr HD: timeout' },
-    ] })
-    await montar()
+  it('Tab from the open row reaches the panel before «Ver en Tareas»', async () => {
+    vi.mocked(getScheduledTasks).mockResolvedValue([
+      { task_key: 'sync-library', name: 'Sincronizar bibliotecas', enabled: true, interval_minutes: 30, run_at: null,
+        last_status: 'completed', last_summary: 'ok', last_run_at: ago(3), description: '' } as unknown as ScheduledTask,
+    ])
+    await montar(() => {})
     await esperar()
-    const filas = [...contenedor.querySelectorAll('.inst-syncs__item')].map(li => li.textContent)
-    expect(filas).toHaveLength(2)
-    expect(filas[0]).toContain('148 importados')
-    expect(filas[0]).toContain('14 faltantes')
-    expect(filas[1]).toContain('timeout')
+    const row = contenedor.querySelector('[data-instance="7"]')!
+    const probar = boton('Probar conexión')
+    const link = [...contenedor.querySelectorAll('a')].find(a => a.textContent === 'Ver en Tareas')!
+    expect(row.compareDocumentPosition(probar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(probar.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(contenedor.querySelector('.inst-panel')!.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('Probar keeps the focus while it runs and after, and a second press does nothing', async () => {
+    let finish: (v: Awaited<ReturnType<typeof testInstance>>) => void = () => {}
+    vi.mocked(testInstance).mockImplementation(() => new Promise(r => { finish = r }))
+    await montar()
+    const probar = boton('Probar conexión')
+    await act(async () => { probar.focus() })
+    await pulsar(probar)
+    const busy = boton('Probando…')
+    expect(busy.getAttribute('aria-disabled')).toBe('true')
+    expect(busy.disabled).toBe(false)
+    expect(document.activeElement).toBe(busy)
+    await pulsar(busy)
+    expect(testInstance).toHaveBeenCalledTimes(1)
+    await act(async () => { finish({ ok: true, instance_id: 7, instance_name: 'Radarr HD', version: '5.0', username: null, error: null }) })
+    await esperar()
+    const after = boton('Probar conexión')
+    expect(after.hasAttribute('aria-disabled')).toBe(false)
+    expect(document.activeElement).toBe(after)
+  })
+
+  it('Sincronizar keeps the focus while it runs', async () => {
+    let finish: (v: Awaited<ReturnType<typeof syncInstance>>) => void = () => {}
+    vi.mocked(syncInstance).mockImplementation(() => new Promise(r => { finish = r }))
+    await montar()
+    const sync = boton('Sincronizar')
+    await act(async () => { sync.focus() })
+    await pulsar(sync)
+    expect(document.activeElement?.textContent).toBe('Sincronizando…')
+    expect(document.activeElement?.getAttribute('aria-disabled')).toBe('true')
+    await act(async () => { finish({ ok: true, imported: 1, missing: 1, instances: 1, errors: [], message: '' }) })
+    await esperar()
+    expect(document.activeElement).toBe(boton('Sincronizar'))
+    expect(contenedor.querySelector('.inst-resultado--ok')!.textContent).toBe('Sincronizada: 1 importado, 1 no disponible')
+  })
+
+  it('«Eliminar instancia» is named by its own text', async () => {
+    await montar()
+    const del = boton('Eliminar instancia')
+    expect(del.hasAttribute('aria-label')).toBe(false)
+    expect(contenedor.querySelectorAll('.inst-delete')).toHaveLength(1)
+  })
+
+  it('Escape closes the edit form and the add form', async () => {
+    await montar()
+    await pulsar(contenedor.querySelector<HTMLButtonElement>('button[aria-label="Editar Radarr HD"]')!)
+    await fotograma()
+    const name = contenedor.querySelector<HTMLInputElement>('#inst-edicion-7 input')!
+    await act(async () => { name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+    await fotograma()
+    expect(contenedor.querySelector('#inst-edicion-7')).toBeNull()
+    expect(document.activeElement).toBe(contenedor.querySelector('button[aria-label="Editar Radarr HD"]'))
+
+    await pulsar(boton('+ Añadir instancia'))
+    await fotograma()
+    await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+    await fotograma()
+    expect(contenedor.querySelector('#inst-nueva')).toBeNull()
+    expect(document.activeElement).toBe(boton('+ Añadir instancia'))
+  })
+
+  it('with no instances, the empty state holds the one add button', async () => {
+    vi.mocked(getInstances).mockResolvedValue([])
+    await montar()
+    expect([...contenedor.querySelectorAll('button')].filter(b => b.textContent === '+ Añadir instancia')).toHaveLength(1)
+    expect(contenedor.querySelector('.page-header')!.textContent).not.toContain('+ Añadir instancia')
   })
 
   it('after a delete, focus goes to the row that opens in its place', async () => {
-    vi.mocked(getInstances).mockResolvedValue([structuredClone(INSTANCIA), structuredClone(SEGUNDA)])
+    vi.mocked(getInstances).mockResolvedValue([structuredClone(INSTANCIA), structuredClone(SECOND)])
     vi.mocked(deleteInstance).mockResolvedValue({ ok: true, message: '' })
     await montar()
-    await pulsar(contenedor.querySelector<HTMLButtonElement>('button[aria-label="Eliminar Radarr HD"]')!)
-    vi.mocked(getInstances).mockResolvedValue([structuredClone(SEGUNDA)])
+    await pulsar(boton('Eliminar instancia'))
+    vi.mocked(getInstances).mockResolvedValue([structuredClone(SECOND)])
     await pulsar(document.querySelector<HTMLButtonElement>('.inst-modal-acciones .btn-danger')!)
     await fotograma()
     expect(deleteInstance).toHaveBeenCalledWith(7)

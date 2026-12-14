@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { InstanceSafeResponse } from '../../types/api'
-import { estadoDeInstancia, syncsOfInstance, validarInstancia } from '../instancias'
+import { estadoDeInstancia, itemCountLabel, syncCountsLabel, validarInstancia } from '../instancias'
 
 function instancia(extra: Partial<InstanceSafeResponse> = {}): InstanceSafeResponse {
   return {
@@ -23,7 +23,8 @@ describe('Instancias: estado de cada tarjeta', () => {
     )
     expect(e.tono).toBe('error')
     expect(e.etiqueta).toBe('No responde')
-    expect(e.detalle).toEqual({ titulo: 'Última sincronización', valor: 'nunca' })
+    expect(e.source).toBe('watch')
+    expect(e.detalle).toEqual({ titulo: 'Vigilancia', valor: 'No respondió en su última comprobación.' })
   })
 
   it('sin vigilancia dice lo que sabe de la última prueba, y sin prueba no afirma nada', () => {
@@ -31,7 +32,7 @@ describe('Instancias: estado de cada tarjeta', () => {
       .toMatchObject({ tono: 'ok', etiqueta: 'Prueba correcta' })
     const fallida = estadoDeInstancia(instancia({ last_test_status: 'error: Connection refused', last_test_at: '2026-11-01 10:00:00' }), [])
     expect(fallida).toMatchObject({ tono: 'error', etiqueta: 'Prueba fallida' })
-    expect(fallida.detalle?.valor).toContain('Connection refused')
+    expect(fallida.detalle).toEqual({ titulo: 'Última prueba', valor: 'Connection refused' })
     expect(fallida.detalle?.valor).not.toContain('error:')
     expect(estadoDeInstancia(instancia(), [])).toEqual({ tono: 'neutro', etiqueta: 'Sin probar' })
   })
@@ -59,25 +60,54 @@ describe('Instancias: validar el formulario', () => {
   })
 })
 
-describe('Instancias: sus líneas en las sincronizaciones de biblioteca', () => {
-  const runs = [
-    { id: 3, started_at: '2026-12-14 09:29:46', details: 'radarr:Radarr: 148 importados, 14 faltantes\nradarr:Radarr 4K: 13 importados, 1 faltantes' },
-    { id: 2, started_at: '2026-12-14 08:59:46', details: 'ERROR — radarr:Radarr 4K: No responde (timeout)\nradarr:Radarr: 147 imported, 15 missing' },
-    { id: 1, started_at: '2026-12-14 08:29:46', details: null },
-  ]
+describe('Instances: health from the newest evidence', () => {
+  const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
+  const failedSync = (min: number) => ({ at: ago(min), imported: 0, missing: 0, error: 'radarr rechaza la conexión' })
 
-  it('reads the numbers in either language and tells «Radarr» from «Radarr 4K»', () => {
-    expect(syncsOfInstance({ type: 'radarr', name: 'Radarr' }, runs)).toEqual([
-      { id: 3, at: '2026-12-14 09:29:46', ok: true, imported: 148, missing: 14 },
-      { id: 2, at: '2026-12-14 08:59:46', ok: true, imported: 147, missing: 15 },
-    ])
+  it('a failed sync newer than a passed test turns it red, with the sync\'s reason', () => {
+    const e = estadoDeInstancia(instancia({ last_test_status: 'ok', last_test_at: ago(60), last_sync: failedSync(5) }), [])
+    expect(e).toEqual({
+      tono: 'error', etiqueta: 'Error al sincronizar', source: 'sync',
+      detalle: { titulo: 'Última sincronización', valor: 'radarr rechaza la conexión' },
+    })
   })
 
-  it('an error line carries its reason; a run without the instance leaves nothing', () => {
-    expect(syncsOfInstance({ type: 'radarr', name: 'Radarr 4K' }, runs)).toEqual([
-      { id: 3, at: '2026-12-14 09:29:46', ok: true, imported: 13, missing: 1 },
-      { id: 2, at: '2026-12-14 08:59:46', ok: false, error: 'No responde (timeout)' },
-    ])
-    expect(syncsOfInstance({ type: 'sonarr', name: 'Sonarr' }, runs)).toEqual([])
+  it('a test that passed after a failed sync turns it green again', () => {
+    const e = estadoDeInstancia(instancia({ last_test_status: 'ok', last_test_at: ago(1), last_sync: failedSync(30) }), [])
+    expect(e).toMatchObject({ tono: 'ok', etiqueta: 'Prueba correcta', source: 'test' })
+    expect(e.detalle).toBeUndefined()
+  })
+
+  it('a test passed from the page counts as the newest', () => {
+    const e = estadoDeInstancia(instancia({ last_sync: failedSync(5) }), [], { pageTest: { ok: true, at: Date.now(), text: 'Responde' } })
+    expect(e.tono).toBe('ok')
+  })
+
+  it('a partial sync is a warning that keeps its reason', () => {
+    const e = estadoDeInstancia(instancia({ last_sync: { at: ago(2), imported: 40, missing: 1, error: 'timeout en la página 3' } }), [])
+    expect(e).toMatchObject({ tono: 'aviso', etiqueta: 'Sincronizada con errores', detalle: { valor: 'timeout en la página 3' } })
+  })
+
+  it('a clean sync newer than a failed test is green', () => {
+    const e = estadoDeInstancia(instancia({
+      last_test_status: 'error: timeout', last_test_at: ago(90), last_sync: { at: ago(3), imported: 12, missing: 0, error: null },
+    }), [])
+    expect(e).toMatchObject({ tono: 'ok', etiqueta: 'Sincronizada' })
+  })
+})
+
+describe('Instances: counts with their nouns', () => {
+  it('films for Radarr, series for Sonarr, titles for a folder, singular at one', () => {
+    expect(itemCountLabel('radarr', 1)).toBe('1 película')
+    expect(itemCountLabel('radarr', 142)).toBe('142 películas')
+    expect(itemCountLabel('sonarr', 1)).toBe('1 serie')
+    expect(itemCountLabel('sonarr', 0)).toBe('0 series')
+    expect(itemCountLabel('carpeta', 1)).toBe('1 título')
+    expect(itemCountLabel('carpeta', 7)).toBe('7 títulos')
+  })
+
+  it('what a sync brought, singular at one', () => {
+    expect(syncCountsLabel(1, 1)).toBe('1 importado, 1 no disponible')
+    expect(syncCountsLabel(148, 14)).toBe('148 importados, 14 no disponibles')
   })
 })

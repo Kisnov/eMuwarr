@@ -157,6 +157,18 @@ export interface InstanceSafeResponse {
   updated_at: string | null
   /** Solo al editar: lo que se ha guardado y conviene mirar (p. ej. la instancia no respondía). */
   warning?: string | null
+  /** Only in the list: the top-level titles (movies, series) it brings to the library. */
+  item_count?: number | null
+  /** Only in the list: how its last library sync ended; null if it hasn't synced since this version. */
+  last_sync?: InstanceLastSync | null
+}
+
+/** `error` set and `imported` 0: it failed; `error` set and `imported` above 0: it was read only in part. */
+export interface InstanceLastSync {
+  at: string
+  imported: number
+  missing: number
+  error: string | null
 }
 
 export interface InstanceTestResponse {
