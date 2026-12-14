@@ -58,6 +58,11 @@ EVENT_SEASON_PLAN = "plan-temporada-progreso"
 EVENT_NOTIFICATION = "notificacion"
 # Terminó una tarea programada.
 EVENT_TASK = "tarea-terminada"
+# A scheduled task started (on the clock or «Ejecutar ahora»): Tareas shows it running without waiting for its poll.
+EVENT_TASK_STARTED = "tarea-empezada"
+# A task that started but stepped aside (an upload is running; it retries on the next tick): it didn't finish, so no
+# `tarea-terminada` (the Panel and Instancias reload on that), but Tareas must stop showing it busy.
+EVENT_TASK_SKIPPED = "tarea-aplazada"
 # Empezó una sincronización. Hace falta aparte de `sync-terminada` porque la
 # barra de progreso de arriba tiene que aparecer al EMPEZAR, y hasta ahora eso
 # se descubría con un sondeo cada 8 segundos por si alguien había lanzado una

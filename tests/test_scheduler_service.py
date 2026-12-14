@@ -21,6 +21,7 @@ from emuwarez_uploadrr.services.scheduler import (
     get_scheduled_task,
     list_scheduled_tasks,
     run_scheduled_task,
+    running_task_keys,
     set_task_interval,
     tick_due_tasks,
 )
@@ -101,6 +102,47 @@ def test_run_library_sync_updates_bookkeeping(db_conn):
     assert task["last_status"] == "completed"
     assert task["last_run_at"] is not None
     assert task["next_run_at"] is not None
+
+
+def test_a_task_is_listed_as_running_only_while_its_run_lasts(db_conn):
+    seen = []
+
+    def sync(*_args, **_kwargs):
+        seen.append(running_task_keys())
+        raise RuntimeError("boom")
+
+    with patch("emuwarez_uploadrr.services.library.sync_all", side_effect=sync):
+        run_scheduled_task(db_conn, TASK_LIBRARY_SYNC, manual=True)
+
+    assert seen == [frozenset({TASK_LIBRARY_SYNC})]
+    # A failed run is over too: nothing stays marked as running.
+    assert running_task_keys() == frozenset()
+
+
+def test_a_second_call_of_a_running_task_does_not_clear_the_first_ones_mark(db_conn):
+    """The second call returns first (its own guard skips it); the first is still running and must stay marked."""
+    seen = []
+
+    def sync(*_args, **_kwargs):
+        if not seen:
+            seen.append("outer")
+            run_scheduled_task(db_conn, TASK_LIBRARY_SYNC, manual=True)
+            seen.append(running_task_keys())
+        return {"imported": 0, "missing": 0, "instances": 0, "errors": []}
+
+    with patch("emuwarez_uploadrr.services.library.sync_all", side_effect=sync):
+        run_scheduled_task(db_conn, TASK_LIBRARY_SYNC, manual=True)
+
+    assert seen == ["outer", frozenset({TASK_LIBRARY_SYNC})]
+    assert running_task_keys() == frozenset()
+
+
+def test_the_full_catalog_task_is_running_while_its_walk_lasts(db_conn):
+    """Its executor only starts the walk in a thread; the walk's progress says when it is over."""
+    with patch("emuwarez_uploadrr.services.emu_catalog.get_sync_progress", return_value={"active": True}):
+        assert running_task_keys() == frozenset({TASK_EMU_CATALOG_FULL})
+    with patch("emuwarez_uploadrr.services.emu_catalog.get_sync_progress", return_value={"active": False}):
+        assert running_task_keys() == frozenset()
 
 
 def test_run_library_sync_failure_recorded_not_raised(db_conn):

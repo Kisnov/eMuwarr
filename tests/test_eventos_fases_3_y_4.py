@@ -121,6 +121,29 @@ def test_una_tarea_que_termina_avisa(monkeypatch, client):
         conn.close()
 
     assert ("tarea-terminada", {"task_key": "sync-library", "status": "completed"}) in avisos
+    # Y avisa también al empezar, antes que al terminar: Tareas la marca en marcha sin esperar al sondeo.
+    assert avisos.index(("tarea-empezada", {"task_key": "sync-library"})) < avisos.index(
+        ("tarea-terminada", {"task_key": "sync-library", "status": "completed"}))
+
+
+def test_una_tarea_que_se_aparta_por_una_subida_avisa_sin_darse_por_terminada(monkeypatch, client):
+    """Started and stepped aside (busy): Tareas must stop showing it busy, but it didn't finish, so no
+    `tarea-terminada` (the Panel and Instancias reload on that, every minute while an upload runs)."""
+    from emuwarez_uploadrr.database import connect, db_path, init_db
+    from emuwarez_uploadrr.services import scheduler
+
+    avisos = _espiar(monkeypatch, scheduler)
+    monkeypatch.setitem(scheduler._EXECUTORS, "sync-library", lambda conn: ("busy", "subida en marcha"))
+    conn = connect(db_path()); init_db(conn)
+    try:
+        scheduler.ensure_default_tasks(conn)
+        assert scheduler.run_scheduled_task(conn, "sync-library")["status"] == "skipped"
+    finally:
+        conn.close()
+
+    assert avisos.index(("tarea-empezada", {"task_key": "sync-library"})) < avisos.index(
+        ("tarea-aplazada", {"task_key": "sync-library"}))
+    assert not [a for a in avisos if a[0] == "tarea-terminada"]
 
 
 def test_una_tarea_que_falla_tambien_avisa(monkeypatch, client):
@@ -141,7 +164,7 @@ def test_una_tarea_que_falla_tambien_avisa(monkeypatch, client):
     finally:
         conn.close()
 
-    assert [a for a in avisos if a[1]["status"] == "failed"]
+    assert [a for a in avisos if a[1].get("status") == "failed"]
 
 
 def test_empezar_una_sync_avisa(monkeypatch):

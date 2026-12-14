@@ -38,7 +38,7 @@ def _get_conn():
 
 
 def _to_response(task: dict, options: list[dict]) -> ScheduledTaskResponse:
-    from emuwarez_uploadrr.services.scheduler import nombre_zona_horaria
+    from emuwarez_uploadrr.services.scheduler import nombre_zona_horaria, running_task_keys
     return ScheduledTaskResponse(
         task_key=task["task_key"],
         name=t(task["name"]),
@@ -53,6 +53,7 @@ def _to_response(task: dict, options: list[dict]) -> ScheduledTaskResponse:
         last_status=task.get("last_status"),
         last_summary=task.get("last_summary"),
         next_run_at=task.get("next_run_at"),
+        running=task["task_key"] in running_task_keys(),
         opciones=options,
     )
 

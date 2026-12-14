@@ -25,13 +25,14 @@ from __future__ import annotations
 import os
 import re
 import sqlite3
+import threading
 from datetime import datetime, time, timedelta, timezone, tzinfo
 from typing import Callable, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ..i18n import N_, language, t
 from ..integrations.base import texto_de_error
-from .events import EVENT_TASK, publish
+from .events import EVENT_TASK, EVENT_TASK_SKIPPED, EVENT_TASK_STARTED, publish
 
 TASK_LIBRARY_SYNC = "sync-library"
 TASK_EMU_SYNC = "sync-emu-requests"
@@ -490,6 +491,26 @@ _EXECUTORS = {
 }
 
 
+# The tasks running now in this process (the scheduler and every manual run share it: one server process), as a count
+# per key: a second call of a task already running (which its own guard skips) must not clear the first one's mark when
+# it returns. Kept in memory, not in task_runs, so a run cut short by a restart never leaves a task marked as running.
+_RUNNING: dict[str, int] = {}
+_RUNNING_LOCK = threading.Lock()
+
+
+def running_task_keys() -> frozenset[str]:
+    """The task_keys whose run started in this process and hasn't finished yet.
+
+    The full catalog task only launches the catalog walk in a thread and returns, so it counts as running for as long
+    as that walk does (the same progress the library's sync card reads)."""
+    with _RUNNING_LOCK:
+        keys = {key for key, count in _RUNNING.items() if count > 0}
+    from .emu_catalog import get_sync_progress
+    if get_sync_progress().get("active"):
+        keys.add(TASK_EMU_CATALOG_FULL)
+    return frozenset(keys)
+
+
 def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool = False) -> dict:
     """Execute one scheduled task. Never raises past this point for
     known failures — they're recorded as status='failed' and returned,
@@ -506,10 +527,18 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
     if executor is None:
         raise ValueError(t("Sin ejecutor registrado para: {task}", task=task_key))
 
+    with _RUNNING_LOCK:
+        _RUNNING[task_key] = _RUNNING.get(task_key, 0) + 1
+    publish(EVENT_TASK_STARTED, {"task_key": task_key})
     try:
         status, summary = executor(conn)
     except Exception as exc:
         status, summary = "failed", texto_de_error(exc)
+    finally:
+        with _RUNNING_LOCK:
+            _RUNNING[task_key] -= 1
+            if _RUNNING[task_key] <= 0:
+                del _RUNNING[task_key]
 
     task = get_scheduled_task(conn, task_key) or task  # el horario pudo cambiar mientras corría
     if status == "busy":
@@ -517,6 +546,7 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
         next_run_at = _now().isoformat()
         conn.execute("UPDATE scheduled_tasks SET next_run_at = ? WHERE task_key = ?", (next_run_at, task_key))
         conn.commit()
+        publish(EVENT_TASK_SKIPPED, {"task_key": task_key})
         return {"task_key": task_key, "status": "skipped", "summary": summary, "next_run_at": next_run_at}
     next_run_at = _proxima_ejecucion(task, _now()).isoformat()
     conn.execute(
@@ -584,5 +614,5 @@ __all__ = [
     "ensure_default_tasks", "list_scheduled_tasks", "get_scheduled_task",
     "set_task_interval", "set_task_schedule", "opciones_de_tarea", "set_task_options",
     "zona_horaria", "nombre_zona_horaria", "siguiente_a_hora_fija",
-    "run_scheduled_task", "claim_due_tasks", "tick_due_tasks",
+    "run_scheduled_task", "running_task_keys", "claim_due_tasks", "tick_due_tasks",
 ]

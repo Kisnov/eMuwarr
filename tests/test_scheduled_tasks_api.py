@@ -165,3 +165,14 @@ def test_las_tareas_sin_historial_ensenan_su_ultima_ejecucion(client, auth_heade
     assert [(r["status"], r["summary"]) for r in datos["logs"]] == [("completed", "2 instancias responden")]
     assert datos["logs"][0]["started_at"]
 
+
+
+def test_list_says_which_task_is_running_now(client, auth_headers):
+    """The page marks a task busy (and offers no second run) while the scheduler or another client runs it."""
+    from emuwarez_uploadrr.services.scheduler import TASK_LIBRARY_SYNC
+
+    with patch("emuwarez_uploadrr.services.scheduler.running_task_keys", return_value=frozenset({TASK_LIBRARY_SYNC})):
+        tasks = client.get("/api/tasks/scheduled", headers=auth_headers).json()
+    running = {t["task_key"]: t["running"] for t in tasks}
+    assert running[TASK_LIBRARY_SYNC] is True
+    assert not any(v for k, v in running.items() if k != TASK_LIBRARY_SYNC)

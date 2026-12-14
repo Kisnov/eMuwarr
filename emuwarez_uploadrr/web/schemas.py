@@ -1796,6 +1796,8 @@ class ScheduledTaskResponse(BaseModel):
     last_status: Optional[str] = None
     last_summary: Optional[str] = None
     next_run_at: Optional[str] = None
+    # A run of it started in this server process and hasn't finished (the scheduler's or a manual one).
+    running: bool = False
     opciones: list[TaskOptionResponse] = []
 
 

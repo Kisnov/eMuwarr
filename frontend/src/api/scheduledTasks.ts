@@ -26,6 +26,8 @@ export interface ScheduledTask {
   last_status: string | null
   last_summary: string | null
   next_run_at: string | null
+  // A run of it is going on now in the server (the scheduler's or another client's).
+  running?: boolean
 }
 
 export interface RunScheduledTaskResult {
