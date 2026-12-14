@@ -60,6 +60,9 @@ EVENT_NOTIFICATION = "notificacion"
 EVENT_TASK = "tarea-terminada"
 # Empezó una tarea programada (el reloj o «Ejecutar ahora»): Tareas la marca en marcha sin esperar al sondeo.
 EVENT_TASK_STARTED = "tarea-empezada"
+# A task that started but stepped aside (an upload is running; it retries on the next tick): it didn't finish, so no
+# `tarea-terminada` (the Panel and Instancias reload on that), but Tareas must stop showing it busy.
+EVENT_TASK_SKIPPED = "tarea-aplazada"
 # Empezó una sincronización. Hace falta aparte de `sync-terminada` porque la
 # barra de progreso de arriba tiene que aparecer al EMPEZAR, y hasta ahora eso
 # se descubría con un sondeo cada 8 segundos por si alguien había lanzado una

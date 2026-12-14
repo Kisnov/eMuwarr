@@ -32,7 +32,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ..i18n import N_, language, t
 from ..integrations.base import texto_de_error
-from .events import EVENT_TASK, EVENT_TASK_STARTED, publish
+from .events import EVENT_TASK, EVENT_TASK_SKIPPED, EVENT_TASK_STARTED, publish
 
 TASK_LIBRARY_SYNC = "sync-library"
 TASK_EMU_SYNC = "sync-emu-requests"
@@ -546,6 +546,7 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
         next_run_at = _now().isoformat()
         conn.execute("UPDATE scheduled_tasks SET next_run_at = ? WHERE task_key = ?", (next_run_at, task_key))
         conn.commit()
+        publish(EVENT_TASK_SKIPPED, {"task_key": task_key})
         return {"task_key": task_key, "status": "skipped", "summary": summary, "next_run_at": next_run_at}
     next_run_at = _proxima_ejecucion(task, _now()).isoformat()
     conn.execute(

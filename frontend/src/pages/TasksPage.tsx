@@ -772,9 +772,9 @@ export function TasksPage({ onNavigate }: { onNavigate?: (page: string) => void 
   // "Últimas tareas ejecutadas" se actualiza en cuanto termina una, en vez de
   // hasta 30 segundos después. El sondeo se espacia a dos minutos de red de
   // seguridad mientras el canal esté vivo.
-  // A task that starts (here, on the clock or elsewhere) shows busy at once; the full catalog task's walk ends with the
-  // sync's own event, not the task's.
-  useRefrescoPorAvisos(['tarea-terminada', 'tarea-empezada', 'sync-terminada'], () => {
+  // A task that starts (here, on the clock or elsewhere) shows busy at once, and idle again when it ends or steps aside
+  // for an upload; the full catalog task's walk ends with the sync's own event, not the task's.
+  useRefrescoPorAvisos(['tarea-terminada', 'tarea-empezada', 'tarea-aplazada', 'sync-terminada'], () => {
     setRunsGeneration(g => g + 1)
     return load(true)
   }, {

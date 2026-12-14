@@ -703,7 +703,7 @@ describe('Tareas: the list and the open task\'s panel', () => {
 
   it('a task that starts, here or elsewhere, reads the list again: the start event is one of the page\'s refreshes', async () => {
     await montar()
-    expect(avisosEscuchados).toEqual(expect.arrayContaining(['tarea-terminada', 'tarea-empezada', 'sync-terminada']))
+    expect(avisosEscuchados).toEqual(expect.arrayContaining(['tarea-terminada', 'tarea-empezada', 'tarea-aplazada', 'sync-terminada']))
     vi.mocked(getScheduledTasks).mockResolvedValue([{ ...healthy, manual_allowed: true, running: true }])
     await act(async () => { await recargarPorAviso() })
     expect(texto()).toContain('1 en curso')
