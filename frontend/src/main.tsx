@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './styles/globals.css'
 import './styles/layout.css'
 import './styles/components.css'
+import './styles/segmented.css'  // before biblioteca.css and estadisticas.css, which size its options
 import './styles/dashboard.css'
 import './styles/hud-theme.css'
 import './styles/themes.css'

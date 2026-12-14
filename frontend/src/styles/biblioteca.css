@@ -61,37 +61,16 @@
   font-size: 13px;
   color: var(--text-secondary);
 }
-/* Selector de vista: un solo control con tres botones; el encendido lleva el acento y los demás se quedan quietos. */
-.bib-vistas {
-  display: inline-flex;
-  margin-left: auto;
-  border: 1px solid var(--border-input);
-  border-radius: var(--radius-small);
-  overflow: hidden;
-}
+/* The view switch is a shared segmented control (segmented.css): here, only its place and its square icon options,
+   dimmer than text ones. */
+.bib-vistas { margin-left: auto; }
 .bib-vista-boton {
-  touch-action: manipulation;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 34px;
   height: 34px;
-  border: none;
-  border-left: 1px solid var(--border-input);
-  background: transparent;
   color: var(--text-muted);
-  cursor: pointer;
-  transition: background 0.12s, color 0.12s;
-}
-.bib-vista-boton:first-child { border-left: none; }
-.bib-vista-boton:hover { color: var(--text-primary); background: color-mix(in srgb, var(--overlay-light) 6%, transparent); }
-.bib-vista-boton.activa {
-  color: var(--text-accent);
-  background: color-mix(in srgb, var(--text-accent) 14%, transparent);
-}
-.bib-vista-boton:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: -2px;
 }
 
 /* Vistas guardadas: una insignia por vista (nombre + quitar) y el formulario para guardar la de ahora. */

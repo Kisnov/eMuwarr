@@ -234,7 +234,7 @@ export const guide: Record<string, string> = {
   'Subidas': 'Uploads',
   'El historial de tus subidas, con su estado y progreso.': 'The history of your uploads, with their status and progress.',
   'Estadísticas': 'Stats',
-  'Cómo evoluciona tu cuenta de eMuwarez (ratio, subido, bajado y bonus, una instantánea al día) y las cifras de tu biblioteca y tus peticiones.': 'How your eMuwarez account is evolving (ratio, uploaded, downloaded and bonus, one snapshot a day) and the figures for your library and your requests.',
+  'Cómo evoluciona tu cuenta en cada tracker (ritmo y gráficos de ratio, subido, bajado y bonus, con una instantánea al día; en eMuwarez, también tus objetivos) y, debajo, las cifras de tu biblioteca y tus peticiones.': 'How your account evolves on each tracker (pace, and charts of ratio, uploaded, downloaded and bonus, with one snapshot a day; on eMuwarez, your goals too) and, below, your library and request figures.',
   'La referencia de nomenclatura oficial de eMuwarez: cómo se nombra un archivo correctamente, campo a campo.': 'The reference for eMuwarez\'s official naming: how to name a file correctly, field by field.',
   'Tareas': 'Tasks',
   'Las tareas programadas (como la sincronización de Radarr/Sonarr): cuándo se ejecutan y con qué frecuencia.': 'The scheduled tasks (such as the Radarr/Sonarr sync): when they run and how often.',

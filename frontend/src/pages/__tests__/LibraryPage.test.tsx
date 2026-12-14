@@ -598,6 +598,19 @@ describe('Vista de pósters', () => {
     const vistas = [...document.querySelectorAll('.bib-vistas button')].map(b => b.getAttribute('aria-label'))
     expect(vistas).toEqual(['Vista de pósters', 'Vista de lista'])
   })
+
+  it('the view switch is the shared segmented control (the one Estadísticas uses), the view in use pressed', async () => {
+    localStorage.setItem('emuwarez_uploadrr_library_view', 'list')
+    await montar(<Envoltorio />)
+    await esperar(() => texto().includes('Alien'))
+    const grupo = document.querySelector('[aria-label="Cómo ver la biblioteca"]')!
+    expect(grupo.classList.contains('segmented')).toBe(true)
+    const opciones = [...grupo.querySelectorAll('button')]
+    expect(opciones.map(b => b.classList.contains('segmented-option'))).toEqual([true, true])
+    expect(opciones.map(b => b.getAttribute('aria-pressed'))).toEqual(['false', 'true'])
+    await pulsar(opciones[0])
+    expect(opciones.map(b => b.getAttribute('aria-pressed'))).toEqual(['true', 'false'])
+  })
 })
 
 describe('Carpeta manual', () => {

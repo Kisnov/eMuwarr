@@ -14,15 +14,15 @@ const OPCIONES: { modo: ModoDeVista; nombre: string; icono: React.ReactNode }[] 
   },
 ]
 
-/** Biblioteca's two views as one control: the one in use shows lit and the other one dimmed. */
+/** Biblioteca's two views as one segmented control (segmented.css): the one in use shows lit and the other one dimmed. */
 export function SelectorDeVista({ modo, onCambiar }: { modo: ModoDeVista; onCambiar: (m: ModoDeVista) => void }) {
   return (
-    <div className="bib-vistas" role="group" aria-label={t('Cómo ver la biblioteca')}>
+    <div className="segmented bib-vistas" role="group" aria-label={t('Cómo ver la biblioteca')}>
       {OPCIONES.map(o => (
         <Tooltip key={o.modo} content={o.nombre}>
           <button
             type="button"
-            className={`bib-vista-boton${modo === o.modo ? ' activa' : ''}`}
+            className="segmented-option bib-vista-boton"
             onClick={() => onCambiar(o.modo)}
             aria-label={o.nombre}
             aria-pressed={modo === o.modo}

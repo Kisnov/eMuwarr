@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { getDashboardSummary } from '../api/dashboard'
 import { getEstadisticasCuenta } from '../api/estadisticas'
 import { fetchTrackersParaSubir, type TrackerParaSubir } from '../api/uploads'
@@ -12,6 +12,7 @@ import { ObjetivosCuenta } from '../components/ObjetivosCuenta'
 import { StatCard } from '../components/StatCard'
 import { ICON_UPLOADS, svgIcon, TarjetasDelPanel } from '../components/TarjetasDelPanel'
 import { useSeccionVisible } from '../context/SeccionVisible'
+import { useAccountGoals } from '../hooks/useAccountGoals'
 import type { DashboardSummaryResponse, PuntoCuenta, RitmosCuenta } from '../types/api'
 import { formatBytes, formatNumero, SIN_DATO } from '../utils/format'
 import { formatDia, type PuntoSerie } from '../utils/graficos'
@@ -45,15 +46,17 @@ function ratioProyectado(ultimo: PuntoCuenta | undefined, r: RitmosCuenta): numb
   return bajado > 0 ? (ultimo.subido_bytes + r.subido_dia * DIAS_PROYECCION) / bajado : null
 }
 
-// Tu cuenta ahora y lo que crece: grupo, ritmos de la última semana y adónde va el ratio.
+// Your account now and how it grows: group, last week's pace and where the ratio is heading.
 function TarjetasDeRitmo({ puntos, ritmos, nombre }: { puntos: PuntoCuenta[]; ritmos: RitmosCuenta; nombre: string }) {
   const ultimo = puntos[puntos.length - 1]
   const proyectado = ratioProyectado(ultimo, ritmos)
   const semana = t('De las lecturas de los últimos {n} días: la mediana de lo que cambia entre una y la siguiente.', { n: ritmos.dias })
   return (
     <>
-      <h2 className="est-grupo-titulo" id="est-grupo-ritmo">{t('Tu cuenta, a este ritmo')}</h2>
-      <div className="stat-cards-row" role="group" aria-labelledby="est-grupo-ritmo">
+      {/* The account heading above already names the tracker: this one is for screen readers' heading list. */}
+      <h3 className="solo-lector" id="est-grupo-ritmo">{t('A este ritmo')}</h3>
+      {/* A compact strip, not five tall tiles: it is the account's pulse, and the charts below are the page's body. */}
+      <div className="est-kpis" role="group" aria-labelledby="est-grupo-ritmo">
         <StatCard icon={ICON_GRUPO} label={t('Grupo')} value={ultimo?.grupo ?? SIN_DATO}
           info={ultimo?.grupo
             ? t('Tu grupo en {name} en la última lectura: {group}. Si cambia, se ve en la tabla de abajo.', { name: nombre, group: ultimo.grupo })
@@ -75,10 +78,10 @@ type Resultado = {
 
 const EMU: TrackerParaSubir = { id: 'emu', nombre: 'eMuwarez' }
 
-// Arriba, las cifras de tu biblioteca y de tus peticiones (las tarjetas que tenía el Panel); debajo, la evolución de
-// tu cuenta de eMuwarez: una instantánea al día, que el servidor guarda al leer tu perfil (cada hora, con la tarea
-// «Leer tu cuenta»).
-// Todo se pide al entrar en la sección y la evolución también al cambiar de rango; no hay sondeo.
+// First your account in the chosen tracker: its pace, your goals, then its history (one snapshot a day, which the
+// server saves when it reads your profile: every hour, with the «Leer tu cuenta» task) in charts and a table. Below,
+// the figures of your library and your requests (the cards the Panel had) and your uploads in each tracker.
+// Everything is fetched on entering the section, and the history again when the range changes; there is no polling.
 export function EstadisticasPage() {
   const seVe = useSeccionVisible()
   const [resumen, setResumen] = useState<DashboardSummaryResponse | null>(null)
@@ -130,142 +133,219 @@ export function EstadisticasPage() {
   // desaparecen, la página se acorta y el contenido salta. Tras un error o la primera carga no hay nada que conservar.
   const enCurso = resultado !== null && (resultado.dias !== dias || resultado.tracker !== tracker.id)
   const sinMostrar = resultado === null || (enCurso && resultado.error !== null)
+  // Figures to draw: pace, charts and table (otherwise the error or the empty state goes under the goals).
+  const conHistoria = resultado !== null && !sinMostrar && !resultado.error && (resultado.puntos?.length ?? 0) > 0
   const puntos = resultado?.puntos ?? []
   const diasMostrados = resultado?.dias ?? dias
   // Lo que se ve es del tracker de las cifras que hay, no del recién elegido mientras llegan las suyas.
   const mostrado = trackers.find(x => x.id === resultado?.tracker) ?? tracker
+  // The account heading: the tracker being loaded while nothing is shown, otherwise the one of the figures shown.
+  const headingTracker = sinMostrar ? tracker : mostrado
   // Sin hover (una pantalla táctil) el gráfico se lee con el dedo, no con el ratón.
   const [tactil] = useState(() => window.matchMedia?.('(hover: none)').matches ?? false)
+
+  // The goals are your eMuwarez account's, but their slot above the charts stays on every tracker, so switching
+  // tracker never moves the charts: on another one it holds a one-line note, as tall as the goals panel was last
+  // drawn. Their read lives here, not in the panel, so coming back to eMuwarez paints them with its figures.
+  const goals = useAccountGoals(seVe)
+  const goalsSlot = useRef<HTMLDivElement>(null)
+  const [goalsHeight, setGoalsHeight] = useState(0)
+  // After every paint, on purpose: the panel's height follows its figures. It only stores a different height, so it settles.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    const el = goalsSlot.current
+    // Only the eMuwarez panel at rest counts: not its editor, not the note, not the shell before the first read.
+    if (el?.dataset.goals !== 'emu' || !goals.data || el.querySelector('form')) return
+    const h = el.offsetHeight
+    if (h && h !== goalsHeight) setGoalsHeight(h)
+  })
+  // Another width (the window, or the sidebar folding) redraws the panel at another height: the old measurement no
+  // longer holds until it is taken again, so the note goes without it meanwhile.
+  useEffect(() => {
+    const el = goalsSlot.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    let width = el.offsetWidth
+    const observer = new ResizeObserver(() => {
+      // Hidden while loading it measures 0: that is no new width.
+      if (el.offsetWidth && el.offsetWidth !== width) { width = el.offsetWidth; setGoalsHeight(0) }
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  const reserved: CSSProperties | undefined = goalsHeight ? { minHeight: goalsHeight } : undefined
+  // The panel stays mounted on every tracker (hidden on another one), so goals being edited keep their draft when
+  // the user looks at another tracker and comes back.
+  const onEmu = mostrado.id === 'emu'
+  const goalsSlotFor = (ultimo: PuntoCuenta | undefined, ritmos: RitmosCuenta | null) => (
+    <div className="est-goals-slot" ref={goalsSlot} data-goals={onEmu ? 'emu' : undefined}
+      style={onEmu && goals.data ? undefined : reserved}>
+      <div hidden={!onEmu}>
+        <ObjetivosCuenta visible={seVe} ultimo={ultimo} ritmos={ritmos} goals={goals} />
+      </div>
+      {!onEmu && (
+        <section className="est-objetivos est-goals-note" aria-labelledby="est-goals-note-title">
+          <div className="est-objetivos-cab">
+            <h3 className="est-grupo-titulo" id="est-goals-note-title">{t('Objetivos')}</h3>
+          </div>
+          <p className="est-nota">{t('Los objetivos son de tu cuenta de eMuwarez.')}</p>
+        </section>
+      )}
+    </div>
+  )
 
   return (
     <div className="est-pagina" data-tour="stats-content">
       <div className="page-header">
         <div>
           <h1 className="page-title">{t('Estadísticas')}</h1>
-          <div className="page-subtitle">{t('Tu biblioteca y tus peticiones, y cómo evoluciona tu cuenta de eMuwarez: una instantánea al día, que se guarda sola al leer tu perfil.')}</div>
+          <div className="page-subtitle">{t('Cómo evoluciona tu cuenta en cada tracker, con una instantánea al día que se guarda sola al leer tu perfil; debajo, las cifras de tu biblioteca y tus peticiones.')}</div>
         </div>
-        <div className="est-rangos" role="group" aria-label={t('Rango de días')}>
-          {RANGOS.map(r => (
-            <button key={r} type="button" className={`btn btn-sm ${r === dias ? 'btn-primary' : 'btn-secondary'}`}
-              aria-pressed={r === dias} onClick={() => setDias(r)}>
-              {t('{n} días', { n: r })}
-            </button>
-          ))}
-        </div>
+      </div>
+
+      {/* The tracker and the range only change the account below, so they sit right above it, in every state. */}
+      <div className="est-toolbar">
         {trackers.length > 1 && (
-          <div className="est-rangos" role="group" aria-label={t('Tracker de la evolución')}>
+          <div className="segmented segmented-text" role="group" aria-label={t('Tracker de la evolución')}>
             {trackers.map(x => (
-              <button key={x.id} type="button" className={`btn btn-sm ${x.id === tracker.id ? 'btn-primary' : 'btn-secondary'}`}
-                aria-pressed={x.id === tracker.id} onClick={() => setTracker(x)}>
+              <button key={x.id} type="button" className="segmented-option" aria-pressed={x.id === tracker.id} onClick={() => setTracker(x)}>
                 {x.nombre}
               </button>
             ))}
           </div>
         )}
+        <div className="segmented segmented-text est-rangos" role="group" aria-label={t('Rango de días')}>
+          {RANGOS.map(r => (
+            <button key={r} type="button" className="segmented-option" aria-pressed={r === dias} onClick={() => setDias(r)}>
+              {t('{n} días', { n: r })}
+            </button>
+          ))}
+        </div>
       </div>
 
-      {/* Las tarjetas están desde el principio (con «—» hasta que llegan las cifras): si entraran después, empujarían
-          hacia abajo lo que ya se ve. */}
-      <TarjetasDelPanel resumen={resumen} />
-      {resumenFallo && (
-        <p className="est-nota est-aviso" role="status">
-          {resumen ? t('No se pudieron cargar las cifras de la biblioteca y las peticiones; se enseñan las de la última vez.') : t('No se pudieron cargar las cifras de la biblioteca y las peticiones.')}{' '}
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setIntentoResumen(n => n + 1)}>{t('Reintentar')}</button>
-        </p>
-      )}
-
-      {sinMostrar ? (
-        <LoadingState label={t('Cargando estadísticas…')} />
-      ) : resultado.error || puntos.length === 0 ? (
-        // Sin instantáneas los objetivos se pueden poner igual (la fecha de alta, las metas): el progreso llegará con ellas.
-        <>
-          {resultado.error ? (
-            <ErrorState message={resultado.error} onRetry={() => { setResultado(null); setIntento(n => n + 1) }} />
-          ) : (
-            <EmptyState
-              title={t('Todavía no hay datos')}
-              body={t('Se empieza a guardar hoy: la primera instantánea sale en cuanto la tarea «Leer tu cuenta» lea tu perfil de {name} (hace falta su API key en Configuración).', { name: tracker.nombre })}
-            />
-          )}
-          {tracker.id === 'emu' && <ObjetivosCuenta visible={seVe} ultimo={undefined} ritmos={null} />}
-        </>
-      ) : (
-        <div className={enCurso ? 'est-cargando' : undefined} aria-busy={enCurso}>
-          {resultado.ritmos && <TarjetasDeRitmo puntos={puntos} ritmos={resultado.ritmos} nombre={mostrado.nombre} />}
-          {/* Los objetivos son los de tu cuenta de eMuwarez. */}
-          {mostrado.id === 'emu' && <ObjetivosCuenta visible={seVe} ultimo={puntos[puntos.length - 1]} ritmos={resultado.ritmos} />}
-          {/* Los H&R casi nunca cambian y lo normal es 0: un aviso cuando hay alguno, no un gráfico. */}
-          {(puntos[puntos.length - 1]?.hit_and_runs ?? 0) > 0 && (
+      {/* The account, in one order in every state: its name, its pace, the goals, then its history (or why there is
+          none). The heading names the tracker the figures below belong to, also while loading or after an error. */}
+      <section className="est-account" aria-labelledby="est-account-heading">
+        <h2 className="est-grupo-titulo est-account-title" id="est-account-heading">
+          {t('Tu cuenta en {name}', { name: headingTracker.nombre })}
+        </h2>
+        {sinMostrar && <LoadingState label={t('Cargando estadísticas…')} />}
+        {/* One tree in every state, with the goals slot always at the same place in it: switching tracker (to one with
+            history, none or an error) or reloading never unmounts the goals panel, so a draft being edited survives. */}
+        <div className={enCurso && !sinMostrar ? 'est-cargando' : undefined} aria-busy={enCurso && !sinMostrar} hidden={sinMostrar}>
+          {conHistoria && resultado.ritmos && <TarjetasDeRitmo puntos={puntos} ritmos={resultado.ritmos} nombre={mostrado.nombre} />}
+          {/* H&Rs hardly ever change and are usually 0: a warning when there are some, not a chart. */}
+          {conHistoria && (puntos[puntos.length - 1]?.hit_and_runs ?? 0) > 0 && (
             <p className="est-nota est-aviso" role="status">
               <IconoAviso /> {t('Tienes {n} H&R en {name}: siembra esos torrents hasta cumplir el tiempo mínimo antes de que se acumulen.', { n: formatNumero(puntos[puntos.length - 1].hit_and_runs!), name: mostrado.nombre })}
             </p>
           )}
-          {puntos.length === 1 ? (
-            <p className="est-nota" role="status">{t('Solo hay un día guardado: la línea aparecerá a partir de mañana.')}</p>
-          ) : (
-            <p className="est-nota">
-              {t('{n} de los últimos {days} días tienen instantánea. {hint}', {
-                n: puntos.length, days: diasMostrados,
-                hint: tactil
-                  ? t('Toca o desliza el dedo por un gráfico para ver cada día.')
-                  : t('Pasa el ratón por un gráfico, o enfócalo y usa las flechas, para ver cada día.'),
-              })}
-            </p>
-          )}
-          <div className="est-rejilla-graficos">
-            <GraficoLinea titulo={t('Subido y bajado')} formato={bytes} ancho
-              series={[
-                { nombre: t('Subido'), clase: 'est-serie-subido', puntos: serie(puntos, 'subido_bytes') },
-                { nombre: t('Bajado'), clase: 'est-serie-bajado', puntos: serie(puntos, 'bajado_bytes') },
-              ]} />
-            <GraficoLinea titulo={t('Ratio')} formato={ratio}
-              series={[{ nombre: t('Ratio'), clase: 'est-serie-ratio', puntos: serie(puntos, 'ratio') }]} />
-            <GraficoLinea titulo={t('Bonus')} formato={entero}
-              series={[{ nombre: t('Bonus'), clase: 'est-serie-bonus', puntos: serie(puntos, 'bonus') }]} />
-            <GraficoLinea titulo={t('Buffer')} formato={bytes}
-              series={[{ nombre: t('Buffer'), clase: 'est-serie-buffer', puntos: serie(puntos, 'buffer_bytes') }]} />
-            <GraficoLinea titulo={t('Seeding y leeching')} formato={entero}
-              series={[
-                { nombre: t('Seeding'), clase: 'est-serie-seeding', puntos: serie(puntos, 'seeding') },
-                { nombre: t('Leeching'), clase: 'est-serie-leeching', puntos: serie(puntos, 'leeching') },
-              ]} />
-          </div>
-
-          <details className="est-tabla">
-            <summary>{puntos.length === 1 ? t('Ver los datos en una tabla ({n} día)', { n: 1 }) : t('Ver los datos en una tabla ({n} días)', { n: puntos.length })}</summary>
-            {/* Con 365 filas la tabla se desplaza por dentro; con el foco en ella, se recorre con las flechas. */}
-            <div className="est-tabla-marco" tabIndex={0} role="region" aria-label={t('Tabla de instantáneas diarias')}>
-            <table className="data-table">
-              <caption className="solo-lector">{t('Instantáneas diarias de tu cuenta, de la más reciente a la más antigua')}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">{t('Día')}</th><th scope="col">{t('Ratio')}</th><th scope="col">{t('Subido')}</th>
-                  <th scope="col">{t('Bajado')}</th><th scope="col">{t('Bonus')}</th><th scope="col">{t('Buffer')}</th>
-                  <th scope="col">{t('Seeding')}</th><th scope="col">{t('Leeching')}</th><th scope="col">{t('H&R')}</th>
-                  <th scope="col">{t('Grupo')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[...puntos].reverse().map(p => (
-                  <tr key={p.dia}>
-                    <th scope="row">{formatDia(p.dia)}</th>
-                    <td>{celda(p.ratio, ratio)}</td>
-                    <td>{celda(p.subido_bytes, bytes)}</td>
-                    <td>{celda(p.bajado_bytes, bytes)}</td>
-                    <td>{celda(p.bonus, entero)}</td>
-                    <td>{celda(p.buffer_bytes, bytes)}</td>
-                    <td>{celda(p.seeding, entero)}</td>
-                    <td>{celda(p.leeching, entero)}</td>
-                    <td>{celda(p.hit_and_runs, entero)}</td>
-                    <td>{p.grupo ?? SIN_DATO}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          {/* The goals right under the pace, which says when you reach them. With no snapshots they can be set anyway
+              (the sign-up date, the targets): progress comes with them. */}
+          {goalsSlotFor(conHistoria ? puntos[puntos.length - 1] : undefined, conHistoria ? resultado.ritmos : null)}
+        {sinMostrar ? null : !conHistoria ? (
+          <>
+            <div className="est-history-head">
+              <h3 className="est-grupo-titulo">{t('Evolución')}</h3>
             </div>
-          </details>
+            {resultado.error ? (
+              <ErrorState message={resultado.error} onRetry={() => { setResultado(null); setIntento(n => n + 1) }} />
+            ) : (
+              <EmptyState
+                title={t('Todavía no hay datos')}
+                body={t('Se empieza a guardar hoy: la primera instantánea sale en cuanto la tarea «Leer tu cuenta» lea tu perfil de {name} (hace falta su API key en Configuración).', { name: headingTracker.nombre })}
+              />
+            )}
+          </>
+        ) : (
+          <>
+            {/* The history: its heading and the snapshot note share one line. */}
+            <div className="est-history-head">
+              <h3 className="est-grupo-titulo">{t('Evolución')}</h3>
+              {puntos.length === 1 ? (
+                <p className="est-nota" role="status">{t('Solo hay un día guardado: la línea aparecerá a partir de mañana.')}</p>
+              ) : (
+                <p className="est-nota">
+                  {t('{n} de los últimos {days} días tienen instantánea. {hint}', {
+                    n: puntos.length, days: diasMostrados,
+                    hint: tactil
+                      ? t('Toca o desliza el dedo por un gráfico para ver cada día.')
+                      : t('Pasa el ratón por un gráfico, o enfócalo y usa las flechas, para ver cada día.'),
+                  })}
+                </p>
+              )}
+            </div>
+            <div className="est-rejilla-graficos">
+              <GraficoLinea titulo={t('Subido y bajado')} formato={bytes} ancho
+                series={[
+                  { nombre: t('Subido'), clase: 'est-serie-subido', puntos: serie(puntos, 'subido_bytes') },
+                  { nombre: t('Bajado'), clase: 'est-serie-bajado', puntos: serie(puntos, 'bajado_bytes') },
+                ]} />
+              <GraficoLinea titulo={t('Ratio')} formato={ratio}
+                series={[{ nombre: t('Ratio'), clase: 'est-serie-ratio', puntos: serie(puntos, 'ratio') }]} />
+              <GraficoLinea titulo={t('Bonus')} formato={entero}
+                series={[{ nombre: t('Bonus'), clase: 'est-serie-bonus', puntos: serie(puntos, 'bonus') }]} />
+              <GraficoLinea titulo={t('Buffer')} formato={bytes}
+                series={[{ nombre: t('Buffer'), clase: 'est-serie-buffer', puntos: serie(puntos, 'buffer_bytes') }]} />
+              <GraficoLinea titulo={t('Seeding y leeching')} formato={entero}
+                series={[
+                  { nombre: t('Seeding'), clase: 'est-serie-seeding', puntos: serie(puntos, 'seeding') },
+                  { nombre: t('Leeching'), clase: 'est-serie-leeching', puntos: serie(puntos, 'leeching') },
+                ]} />
+            </div>
+
+            <details className="est-tabla">
+              <summary>{puntos.length === 1 ? t('Ver los datos en una tabla ({n} día)', { n: 1 }) : t('Ver los datos en una tabla ({n} días)', { n: puntos.length })}</summary>
+              {/* Con 365 filas la tabla se desplaza por dentro; con el foco en ella, se recorre con las flechas. */}
+              <div className="est-tabla-marco" tabIndex={0} role="region" aria-label={t('Tabla de instantáneas diarias')}>
+              <table className="data-table">
+                <caption className="solo-lector">{t('Instantáneas diarias de tu cuenta, de la más reciente a la más antigua')}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{t('Día')}</th><th scope="col">{t('Ratio')}</th><th scope="col">{t('Subido')}</th>
+                    <th scope="col">{t('Bajado')}</th><th scope="col">{t('Bonus')}</th><th scope="col">{t('Buffer')}</th>
+                    <th scope="col">{t('Seeding')}</th><th scope="col">{t('Leeching')}</th><th scope="col">{t('H&R')}</th>
+                    <th scope="col">{t('Grupo')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...puntos].reverse().map(p => (
+                    <tr key={p.dia}>
+                      <th scope="row">{formatDia(p.dia)}</th>
+                      <td>{celda(p.ratio, ratio)}</td>
+                      <td>{celda(p.subido_bytes, bytes)}</td>
+                      <td>{celda(p.bajado_bytes, bytes)}</td>
+                      <td>{celda(p.bonus, entero)}</td>
+                      <td>{celda(p.buffer_bytes, bytes)}</td>
+                      <td>{celda(p.seeding, entero)}</td>
+                      <td>{celda(p.leeching, entero)}</td>
+                      <td>{celda(p.hit_and_runs, entero)}</td>
+                      <td>{p.grupo ?? SIN_DATO}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              </div>
+            </details>
+          </>
+        )}
         </div>
-      )}
+      </section>
+
+      {/* The library and request counts don't depend on the tracker or the range: a compact secondary block below
+          the account. They are there from the start (with «—» until the figures arrive), so nothing jumps. */}
+      <section className="est-figures" aria-labelledby="est-figures-group">
+        <div className="est-figures-head">
+          <h2 className="est-grupo-titulo" id="est-figures-group">{t('Tu biblioteca y tus peticiones')}</h2>
+          <span className="est-figures-scope">{t('No cambian con el tracker ni con el rango.')}</span>
+        </div>
+        {resumenFallo && (
+          <p className="est-nota est-aviso" role="status">
+            {resumen ? t('No se pudieron cargar las cifras de la biblioteca y las peticiones; se enseñan las de la última vez.') : t('No se pudieron cargar las cifras de la biblioteca y las peticiones.')}{' '}
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setIntentoResumen(n => n + 1)}>{t('Reintentar')}</button>
+          </p>
+        )}
+        <TarjetasDelPanel resumen={resumen} />
+      </section>
 
       {trackers.map(x => <MisSubidasEmu key={x.id} visible={seVe} tracker={x} />)}
     </div>

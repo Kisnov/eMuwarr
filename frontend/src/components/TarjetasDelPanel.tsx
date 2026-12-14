@@ -35,107 +35,112 @@ export const EXPLICACION = {
 // nombre. El color de estado (disponible, faltante, compatible, parcial) va en el icono, no en la cifra.
 // Sin resumen (aún no ha llegado, o falló) se pintan igual, con «—»: así el hueco ya está reservado y la página no salta
 // cuando llegan las cifras.
+// In Estadísticas they are two compact lists side by side (library, requests): one row per figure, not a tile each.
 export function TarjetasDelPanel({ resumen }: { resumen: DashboardSummaryResponse | null }) {
   const s: Partial<DashboardSummaryResponse> = resumen ?? {}
   const n = (v: number | null | undefined) => (resumen ? formatNumero(v ?? 0) : SIN_DATO)
   return (
-    <>
-      <h2 className="est-grupo-titulo" id="est-grupo-biblioteca">{t('Tu biblioteca')}</h2>
-      <div className="stat-cards-row" role="group" aria-labelledby="est-grupo-biblioteca">
-        <StatCard
-          icon={ICON_LIBRARY}
-          label={t('En biblioteca')}
-          value={n(s.library_total)}
-          info={t('Total de películas y episodios importados desde tus instancias de Radarr y Sonarr.')}
-        >
-          <div className="panel-sub-lista panel-sub-scroll">
-            <div className="stat-card-sub-row">
-              <ServiceLabel type="radarr" label={t('Radarr: {n}', { n: n(s.radarr_items) })} size={13} />
+    <div className="est-figures-panels">
+      <div className="est-figures-panel">
+        <h3 className="est-figures-title" id="est-grupo-biblioteca">{t('Tu biblioteca')}</h3>
+        <div className="est-figures-list" role="group" aria-labelledby="est-grupo-biblioteca">
+          <StatCard
+            icon={ICON_LIBRARY}
+            label={t('En biblioteca')}
+            value={n(s.library_total)}
+            info={t('Total de películas y episodios importados desde tus instancias de Radarr y Sonarr.')}
+          >
+            <div className="panel-sub-lista panel-sub-scroll">
+              <div className="stat-card-sub-row">
+                <ServiceLabel type="radarr" label={t('Radarr: {n}', { n: n(s.radarr_items) })} size={13} />
+              </div>
+              <div className="stat-card-sub-row">
+                <ServiceLabel type="sonarr" label={t('Sonarr: {n}', { n: n(s.sonarr_items) })} size={13} />
+              </div>
             </div>
-            <div className="stat-card-sub-row">
-              <ServiceLabel type="sonarr" label={t('Sonarr: {n}', { n: n(s.sonarr_items) })} size={13} />
+          </StatCard>
+
+          <StatCard
+            icon={ICON_AVAILABLE}
+            label={t('En disco')}
+            value={n(s.available)}
+            accentColor="var(--color-available)"
+            info={EXPLICACION.available}
+          />
+
+          <StatCard
+            icon={ICON_MISSING}
+            label={t('Faltantes')}
+            value={n(s.missing)}
+            accentColor="var(--color-missing)"
+            info={t('Contenido que Radarr/Sonarr conocen pero cuyo archivo aún no está en disco (falta, en cola o con error).')}
+          />
+
+          <StatCard
+            icon={ICON_UNIQUE}
+            label={t('Únicos sin subir')}
+            value={n(s.unique_content)}
+            info={EXPLICACION.unique}
+          >
+            <div className="panel-sub-lista">
+              <div className="stat-card-sub-row"><IconoPelicula /> <span>{t('{n} películas', { n: n(s.unique_movies) })}</span></div>
+              {/* Cada cifra con su palabra: si no cabe, salta la línea entre las dos y no entre el número y «temporadas». */}
+              <div className="stat-card-sub-row">
+                <IconoSerie />
+                <span>
+                  <span className="stat-card-sub-cifra">{t('{n} temporadas,', { n: n(s.unique_seasons) })}</span>{' '}
+                  <span className="stat-card-sub-cifra">{t('{n} capítulos', { n: n(s.unique_episodes) })}</span>
+                </span>
+              </div>
             </div>
-          </div>
-        </StatCard>
+          </StatCard>
 
-        <StatCard
-          icon={ICON_AVAILABLE}
-          label={t('En disco')}
-          value={n(s.available)}
-          accentColor="var(--color-available)"
-          info={EXPLICACION.available}
-        />
-
-        <StatCard
-          icon={ICON_MISSING}
-          label={t('Faltantes')}
-          value={n(s.missing)}
-          accentColor="var(--color-missing)"
-          info={t('Contenido que Radarr/Sonarr conocen pero cuyo archivo aún no está en disco (falta, en cola o con error).')}
-        />
-
-        <StatCard
-          icon={ICON_UNIQUE}
-          label={t('Únicos sin subir')}
-          value={n(s.unique_content)}
-          info={EXPLICACION.unique}
-        >
-          <div className="panel-sub-lista">
-            <div className="stat-card-sub-row"><IconoPelicula /> <span>{t('{n} películas', { n: n(s.unique_movies) })}</span></div>
-            {/* Cada cifra con su palabra: si no cabe, salta la línea entre las dos y no entre el número y «temporadas». */}
-            <div className="stat-card-sub-row">
-              <IconoSerie />
-              <span>
-                <span className="stat-card-sub-cifra">{t('{n} temporadas,', { n: n(s.unique_seasons) })}</span>{' '}
-                <span className="stat-card-sub-cifra">{t('{n} capítulos', { n: n(s.unique_episodes) })}</span>
-              </span>
-            </div>
-          </div>
-        </StatCard>
-
-        <StatCard
-          icon={ICON_UPLOADS}
-          label={t('Tus subidas')}
-          value={n(s.uploads_completed)}
-          info={EXPLICACION.uploads}
-        />
+          <StatCard
+            icon={ICON_UPLOADS}
+            label={t('Tus subidas')}
+            value={n(s.uploads_completed)}
+            info={EXPLICACION.uploads}
+          />
+        </div>
       </div>
 
-      <h2 className="est-grupo-titulo" id="est-grupo-peticiones">{t('Peticiones')}</h2>
-      <div className="stat-cards-row" role="group" aria-labelledby="est-grupo-peticiones">
-        <StatCard
-          icon={ICON_REQUESTS}
-          label={t('Peticiones abiertas')}
-          value={n(s.requests_total)}
-          info={EXPLICACION.requests}
-        />
-        <StatCard
-          icon={ICON_COMPATIBLE}
-          label={t('Peticiones compatibles')}
-          value={n(s.requests_compatible)}
-          accentColor="var(--color-available)"
-          info={t('Peticiones cuya mejor coincidencia en tu biblioteca cumple resolución y source: quizás puedas cubrirlas.')}
-        />
-        <StatCard
-          icon={ICON_PARTIAL}
-          label={t('Peticiones parciales')}
-          value={n(s.requests_partial)}
-          accentColor="var(--color-warning)"
-          info={t('Peticiones cuya mejor coincidencia cumple solo parte de lo pedido (resolución o source, pero no ambos).')}
-        />
-        <StatCard
-          icon={ICON_RECLAIMED}
-          label={t('Peticiones reclamadas')}
-          value={n(s.requests_reclaimed)}
-          info={t('Peticiones ya Reclamadas en su tracker, tuyas y de otros: es el total. En Peticiones, cada una dice si la reclamaste tú, la reclamó otro usuario o el tracker no indica quién.')}
-        />
-        <StatCard
-          icon={ICON_MINE}
-          label={t('Mis peticiones')}
-          value={n(s.requests_mine)}
-          info={t('Peticiones creadas por tu propio usuario en cada tracker.')}
-        />
+      <div className="est-figures-panel">
+        <h3 className="est-figures-title" id="est-grupo-peticiones">{t('Peticiones')}</h3>
+        <div className="est-figures-list" role="group" aria-labelledby="est-grupo-peticiones">
+          <StatCard
+            icon={ICON_REQUESTS}
+            label={t('Peticiones abiertas')}
+            value={n(s.requests_total)}
+            info={EXPLICACION.requests}
+          />
+          <StatCard
+            icon={ICON_COMPATIBLE}
+            label={t('Peticiones compatibles')}
+            value={n(s.requests_compatible)}
+            accentColor="var(--color-available)"
+            info={t('Peticiones cuya mejor coincidencia en tu biblioteca cumple resolución y source: quizás puedas cubrirlas.')}
+          />
+          <StatCard
+            icon={ICON_PARTIAL}
+            label={t('Peticiones parciales')}
+            value={n(s.requests_partial)}
+            accentColor="var(--color-warning)"
+            info={t('Peticiones cuya mejor coincidencia cumple solo parte de lo pedido (resolución o source, pero no ambos).')}
+          />
+          <StatCard
+            icon={ICON_RECLAIMED}
+            label={t('Peticiones reclamadas')}
+            value={n(s.requests_reclaimed)}
+            info={t('Peticiones ya Reclamadas en su tracker, tuyas y de otros: es el total. En Peticiones, cada una dice si la reclamaste tú, la reclamó otro usuario o el tracker no indica quién.')}
+          />
+          <StatCard
+            icon={ICON_MINE}
+            label={t('Mis peticiones')}
+            value={n(s.requests_mine)}
+            info={t('Peticiones creadas por tu propio usuario en cada tracker.')}
+          />
+        </div>
       </div>
-    </>
+    </div>
   )
 }
