@@ -839,8 +839,8 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
 
 /* ---- Instancias ---- */
 /* List + panel, as in Tareas: the instances on the left, the open one's panel on the right; under the list, the two
-   scheduled tasks behind what the page shows (under the panel on a very wide screen). A narrow screen (≤ 900 px)
-   stacks them and opens the panel under its row. */
+   scheduled tasks behind what the page shows (under the panel on a wide page or beside a long list: InstancesPage
+   `checksUnderPanel`). A narrow screen (≤ 900 px) stacks them and opens the panel under its row. */
 .inst-pagina {
   height: 100%;
   container: inst-page / inline-size;
@@ -881,6 +881,11 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
   outline-offset: 2px;
 }
 
+/* By touch, as tall as the header's other buttons. */
+@media (pointer: coarse) {
+  .inst-estado.inst-resumen__next { min-height: var(--tap-min); }
+}
+
 .inst-view {
   display: grid;
   grid-template-columns: minmax(330px, 2fr) minmax(0, 3fr);
@@ -890,18 +895,30 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
   align-items: start;
 }
 
-/* Very wide (Gabriel's 2460 px): the checks go under the panel, so the right column isn't a short panel over a void
-   beside a long list. */
+/* The checks in the panel's column, under the panel: the list has the left column to itself. */
+.inst-view.inst-view--checks-under-panel {
+  grid-template-rows: auto;
+  grid-template-areas: "list main";
+}
+
+/* Very wide (Gabriel's 2460 px): a long list (8 or more) goes into two columns, so it ends near the panel and the
+   checks instead of running far below them. Row by row, so two rows side by side share their height and the hairlines
+   meet across the rule between the columns. */
 @container inst-page (min-width: 1800px) {
-  .inst-view:not(.inst-view--stacked) { grid-template-areas: "list main" "list checks"; }
-  /* A long list (8 or more) flows into two columns, top to bottom then the next, so it ends near the panel and the
-     checks instead of running far below them. */
   .inst-view:not(.inst-view--stacked) .inst-lista.inst-list--long {
-    column-count: 2;
-    column-gap: 0;
-    column-rule: 1px solid var(--border);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
-  .inst-list--long > .inst-row { break-inside: avoid; }
+  .inst-lista.inst-list--long > .inst-row:nth-child(2) { border-top: 0; }
+  .inst-lista.inst-list--long > .inst-row:nth-child(even) { border-left: 1px solid var(--border); }
+  /* The open row's bar on its outer edge: in the left column on the left, away from the rule between the columns (the
+     right column keeps it on the right, by the panel). A failing open row there has its red bar outside, then this. */
+  :root:not([data-theme="high-contrast"]) .inst-view:not(.inst-view--stacked) .inst-list--long > .inst-row--selected:nth-child(odd) {
+    box-shadow: inset 3px 0 0 var(--text-accent);
+  }
+  :root:not([data-theme="high-contrast"]) .inst-view:not(.inst-view--stacked) .inst-list--long > .inst-row--selected.inst-row--error:nth-child(odd) {
+    box-shadow: inset 3px 0 0 color-mix(in srgb, var(--color-error) 75%, transparent), inset 6px 0 0 var(--text-accent);
+  }
 }
 
 .inst-view--stacked {
@@ -919,6 +936,16 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
   flex-direction: column;
   gap: 16px;
   min-width: 0;
+}
+
+/* The panel's column stays in view while a long list scrolls past it (as Tareas' list does beside its panel), so the
+   last row's panel and actions are on screen when it is chosen. Taller than what is left of the window (a laptop at a
+   large UI scale), it scrolls on its own rather than hiding its end. */
+.inst-view:not(.inst-view--stacked) > .inst-view__main {
+  position: sticky;
+  top: 12px;
+  max-height: calc(var(--vh100) - var(--topbar-height) - 36px);
+  overflow-y: auto;
 }
 
 .inst-view__main > .card.inst-nueva { margin-bottom: 0; }

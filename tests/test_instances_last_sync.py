@@ -51,12 +51,57 @@ def test_one_instance_sync_records_its_outcome_too(conn, arr):
     assert last_syncs(conn)[RADARR] == {**last_syncs(conn)[RADARR], "imported": 1, "missing": 0, "error": None}
 
 
-def test_a_broken_stored_note_reads_as_none(conn):
+def test_a_broken_stored_note_is_skipped(conn):
     from emuwarez_uploadrr.database import set_state
-    set_state(conn, "library_sync_by_instance", "[not a dict")
+    set_state(conn, f"library_sync:{SONARR}", "[not json")
+    set_state(conn, "library_sync:abc", "{}")
     assert last_syncs(conn) == {}
     record_instance_sync(conn, RADARR, imported=3, missing=1)
     assert last_syncs(conn)[RADARR]["imported"] == 3
+    assert SONARR not in last_syncs(conn)
+
+
+def test_a_partial_sync_keeps_its_counts_and_its_error(conn, arr):
+    for s in (20, 30):
+        _con_serie(arr, s, [1, 2])
+    arr["capitulos"][30] = IntegrationError("HTTP 500")
+    arr["peliculas"] = [_peli(1, "Matrix")]
+
+    result = library.sync_all(conn, include_episodes=True)
+
+    note = last_syncs(conn)[SONARR]
+    assert note["imported"] > 0 and note["error"]
+    assert result["partial"] == 1 and result["failed"] == 0
+    assert last_syncs(conn)[RADARR]["error"] is None
+
+
+def test_a_note_that_cannot_be_saved_never_breaks_the_sync(conn, arr, monkeypatch):
+    from emuwarez_uploadrr.services import instances
+
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("disk on fire")
+    monkeypatch.setattr(instances, "set_json_state", broken)
+    arr["peliculas"] = [_peli(1, "Matrix")]
+
+    # Neither the one-instance sync nor the scheduled one turns into a failure.
+    assert library.sync_instance_con_candado(conn, RADARR) == (1, 0)
+    assert library.sync_all(conn)["status"] == "completed"
+    assert last_syncs(conn) == {}
+
+
+def test_removing_an_instance_drops_its_note(conn):
+    from emuwarez_uploadrr.services.instances import remove_instance
+    record_instance_sync(conn, RADARR, imported=1, missing=0)
+    assert remove_instance(conn, RADARR)
+    assert RADARR not in last_syncs(conn)
+
+
+def test_the_task_summary_counts_failed_and_partial_instances_apart(monkeypatch):
+    from emuwarez_uploadrr.services import library as lib, scheduler
+    monkeypatch.setattr(lib, "sync_all", lambda *_a, **_k: {
+        "imported": 5, "missing": 0, "errors": ["a", "b", "c"], "failed": 2, "partial": 1, "status": "completed"})
+    _status, summary = scheduler._run_library_sync(None)
+    assert "(2 instancias con error)" in summary and "(1 instancia leída en parte)" in summary
 
 
 def test_the_instances_list_carries_count_and_last_sync(client, auth_headers):

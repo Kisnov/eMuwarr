@@ -12,8 +12,8 @@ import { Modal } from '../components/Modal'
 import { ApiClientError } from '../api/client'
 import { formatDate, timeAgo } from '../utils/format'
 import {
-  estadoDeInstancia, itemCountLabel, syncCountsLabel, validarInstancia as validar, type CaidaDeInstancia,
-  type ErroresDeCampo, type EstadoDeInstancia,
+  instanceHealth, itemCountLabel, lastSyncLabel, syncCountsLabel, validarInstancia as validar, type CaidaDeInstancia,
+  type ErroresDeCampo, type InstanceHealth,
 } from '../utils/instancias'
 import { etiquetaIntervalo, tonoDeEstado } from '../utils/tareas'
 import { useRefrescoPorAvisos } from '../hooks/useRefrescoPorAvisos'
@@ -94,8 +94,29 @@ const STACKED_QUERY = '(max-width: 900px)'
 // The scheduled tasks behind what this page shows: the health check (the «No responde» pill) and the library sync.
 const WATCH_TASK = 'vigilar-instancias'
 const SYNC_TASK = 'sync-library'
-// From this many instances the list flows into two columns on a very wide screen (see .inst-list--long).
+// From this many instances the list flows into two columns on a very wide screen (see .inst-list--long), and the
+// automatic checks go under the panel at any width beside the list, so the panel column stays short beside it.
 const LONG_LIST = 8
+// From this page width (CSS px, as the container queries count it) the checks go under the panel whatever the list's
+// length: at 1920 px with five instances the two columns then end together instead of the list running far below.
+const CHECKS_UNDER_PANEL_WIDTH = 1500
+
+// The page's width in unscaled CSS px (`offsetWidth`: the UI scale's zoom doesn't change it, as for the container
+// queries), followed as it changes. 0 without layout (jsdom).
+function useWidth(): [(el: HTMLElement | null) => void, number] {
+  const [el, setEl] = useState<HTMLElement | null>(null)
+  const [width, setWidth] = useState(0)
+  useEffect(() => {
+    if (!el) return
+    const measure = () => setWidth(el.offsetWidth)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [el])
+  return [setEl, width]
+}
 
 // The open instance lives in the address (/instances/<id>), so a reload or a bookmark opens it again.
 function instanceFromPath(): number | null {
@@ -110,13 +131,13 @@ function setInstancePath(id: number | null) {
   if (window.location.pathname !== path) window.history.replaceState(window.history.state, '', path)
 }
 
-const isFailing = (health: EstadoDeInstancia | undefined) => health?.tono === 'error'
+const isFailing = (health: InstanceHealth | undefined) => health?.tono === 'error'
 
-function HealthPill({ estado }: { estado: EstadoDeInstancia }) {
+function HealthPill({ health }: { health: InstanceHealth }) {
   return (
-    <span className={`inst-estado inst-estado--${estado.tono}`}>
+    <span className={`inst-estado inst-estado--${health.tono}`}>
       <span className="inst-estado__punto" aria-hidden />
-      {estado.etiqueta}
+      {health.etiqueta}
     </span>
   )
 }
@@ -130,12 +151,13 @@ function Badges({ inst }: { inst: InstanceSafeResponse }) {
   )
 }
 
-// What a test or a sync run from here said, on the row and in the panel.
-function Results({ prueba, sync, live = false }: { prueba?: Resultado; sync?: Resultado; live?: boolean }) {
+// What a test or a sync run from here said: in the panel beside the list, on the row otherwise (the open row under a
+// narrow screen, or a row tested and then left). Always mounted where it is said, so a new result is announced.
+function Results({ test, syncResult }: { test?: Resultado; syncResult?: Resultado }) {
   return (
-    <div className="inst-resultados" role={live ? 'status' : undefined}>
-      {prueba && <span className={`inst-resultado inst-resultado--${prueba.tono}`}>{prueba.texto}</span>}
-      {sync && <span className={`inst-resultado inst-resultado--${sync.tono}`}>{sync.texto}</span>}
+    <div className="inst-resultados" role="status">
+      {test && <span className={`inst-resultado inst-resultado--${test.tono}`}>{test.texto}</span>}
+      {syncResult && <span className={`inst-resultado inst-resultado--${syncResult.tono}`}>{syncResult.texto}</span>}
     </div>
   )
 }
@@ -150,16 +172,18 @@ function countText(inst: InstanceSafeResponse) {
 // over it (the row holds a list of data, which a button can't). Beside the list its panel shows on the right
 // (aria-current); on a narrow screen it opens under the row (aria-expanded), and the panel then says the reason whole.
 // The rows are one Tab stop: the arrow keys move along the list.
-function InstanceRow({ inst, estado, prueba, sync, selected, stacked, active, editing, panelId, onSelect, onFocusRow, children }: {
-  inst: InstanceSafeResponse; estado: EstadoDeInstancia; prueba?: Resultado; sync?: Resultado; selected: boolean
+function InstanceRow({ inst, health, test, syncResult, selected, stacked, active, editing, panelId, onSelect, onFocusRow, children }: {
+  inst: InstanceSafeResponse; health: InstanceHealth; test?: Resultado; syncResult?: Resultado; selected: boolean
   stacked: boolean; active: boolean; editing: boolean; panelId: string; onSelect: () => void; onFocusRow: () => void
   children?: ReactNode
 }) {
   const base = useId()
   const isFolder = inst.type === 'carpeta'
-  const reason = estado.detalle && !(stacked && selected) ? estado.detalle : null
+  const reason = health.detalle && !(stacked && selected) ? health.detalle : null
+  // Beside the list, the open instance's results show in its panel only.
+  const ownResults = stacked || !selected
   return (
-    <li className={`inst-tarjeta inst-row${selected ? ' inst-row--selected' : ''}${estado.tono === 'error' ? ' inst-row--error' : ''}`}
+    <li className={`inst-tarjeta inst-row${selected ? ' inst-row--selected' : ''}${health.tono === 'error' ? ' inst-row--error' : ''}`}
       data-instance-row={inst.id}>
       {/* A click on the address or the reason (which take the pointer, for their full text on hover) chooses it too. */}
       <div className="inst-row__main"
@@ -176,7 +200,7 @@ function InstanceRow({ inst, estado, prueba, sync, selected, stacked, active, ed
           <div className="inst-nombre">
             <span className="inst-titulo" id={`${base}-name`}>{inst.name}</span>
             <Badges inst={inst} />
-            <span className="inst-row__state" id={`${base}-state`}><HealthPill estado={estado} /></span>
+            <span className="inst-row__state" id={`${base}-state`}><HealthPill health={health} /></span>
             {editing && <span className="inst-row__editing">{t('Editando')}</span>}
           </div>
           <dl className="inst-datos" id={`${base}-data`}>
@@ -190,12 +214,12 @@ function InstanceRow({ inst, estado, prueba, sync, selected, stacked, active, ed
             </div>
           </dl>
           {reason && (
-            <p className={`inst-row__reason inst-row__reason--${estado.tono}`} id={`${base}-reason`}
+            <p className={`inst-row__reason inst-row__reason--${health.tono}`} id={`${base}-reason`}
               title={`${reason.titulo}: ${reason.valor}`}>
               <span className="inst-row__reason-label">{reason.titulo}</span> {reason.valor}
             </p>
           )}
-          <Results prueba={prueba} sync={sync} live />
+          {ownResults && <Results test={test} syncResult={syncResult} />}
         </div>
         {stacked && <span className="inst-row__chevron" aria-hidden><IconoDesplegar abierto={selected} size={14} /></span>}
       </div>
@@ -207,25 +231,25 @@ function InstanceRow({ inst, estado, prueba, sync, selected, stacked, active, ed
 // How the instance has been doing: what the watch saw (only when that is what makes it fail), its last library sync
 // with what it brought or why it failed, and its last test. A reason is coloured only while the health pill is red or
 // amber: an older failure that something newer superseded (a green pill) stays plain.
-function StatusLines({ inst, estado }: { inst: InstanceSafeResponse; estado: EstadoDeInstancia }) {
-  const tone = (source: EstadoDeInstancia['source'], own: 'error' | 'aviso' = 'error') =>
-    estado.tono !== 'error' && estado.tono !== 'aviso' ? ''
-      : ` inst-status__reason--${estado.source === source ? estado.tono : own}`
+function StatusLines({ inst, health }: { inst: InstanceSafeResponse; health: InstanceHealth }) {
+  const tone = (source: InstanceHealth['source'], own: 'error' | 'aviso' = 'error') =>
+    health.tono !== 'error' && health.tono !== 'aviso' ? ''
+      : ` inst-status__reason--${health.source === source ? health.tono : own}`
   const sync = inst.last_sync
   const test = inst.last_test_status
   const testReason = test && test !== 'ok' ? test.replace(/^error:\s*/i, '') || t('error desconocido') : null
   return (
     <dl className="inst-status">
-      {estado.source === 'watch' && estado.detalle && (
+      {health.source === 'watch' && health.detalle && (
         <div>
-          <dt>{estado.detalle.titulo}</dt>
-          <dd><span className={`inst-status__reason${tone('watch')}`}>{estado.detalle.valor}</span></dd>
+          <dt>{health.detalle.titulo}</dt>
+          <dd><span className={`inst-status__reason${tone('watch')}`}>{health.detalle.valor}</span></dd>
         </div>
       )}
       <div>
-        <dt>{t('Última sincronización')}</dt>
+        <dt>{lastSyncLabel(inst.type)}</dt>
         <dd>
-          {!sync ? t('Ninguna todavía') : (
+          {!sync ? t('Sin datos aún') : (
             <>
               <span>{timeAgo(sync.at)}</span>
               {(!sync.error || sync.imported > 0) && <span> · {syncCountsLabel(sync.imported, sync.missing)}</span>}
@@ -266,10 +290,10 @@ function BusyButton({ busy, onPress, children }: { busy: boolean; onPress: () =>
 // its connection, what it brings to the library and its dates; and «Eliminar» right under them. Under its row (narrow
 // screens) the row is the header. While it is being edited, the edit form takes its place.
 function InstancePanel({
-  inst, estado, prueba, sync, stacked, panelId, testing, syncing, editLocked,
+  inst, health, test, syncResult, stacked, panelId, testing, syncing, editLocked,
   onTest, onSync, onEdit, onDelete, onFocusInside, editForm,
 }: {
-  inst: InstanceSafeResponse; estado: EstadoDeInstancia; prueba?: Resultado; sync?: Resultado; stacked: boolean
+  inst: InstanceSafeResponse; health: InstanceHealth; test?: Resultado; syncResult?: Resultado; stacked: boolean
   panelId: string; testing: boolean; syncing: boolean; editLocked: boolean
   onTest: () => void; onSync: () => void; onEdit: () => void; onDelete: () => void; onFocusInside: () => void
   editForm: ReactNode
@@ -321,14 +345,14 @@ function InstancePanel({
             <ServiceIcon type={inst.type as InstanceKind} size={26} />
             <h2 className="inst-panel__name" id={nameId}>{inst.name}</h2>
             <Badges inst={inst} />
-            <HealthPill estado={estado} />
+            <HealthPill health={health} />
             <div className="inst-panel__actions">{actions}</div>
           </div>
-          {(prueba || sync) && <Results prueba={prueba} sync={sync} />}
+          <Results test={test} syncResult={syncResult} />
         </header>
       )}
 
-      <StatusLines inst={inst} estado={estado} />
+      <StatusLines inst={inst} health={health} />
 
       <dl className={`inst-facts inst-facts--${facts}`}>
         <div className="inst-facts__address">
@@ -379,7 +403,8 @@ function AutomaticChecks({ tasks, onNavigate }: { tasks: ScheduledTask[]; onNavi
                   ? t('Cada día a las {hora}', { hora: task.run_at })
                   : t('Cada {intervalo}', { intervalo: etiquetaIntervalo(task.interval_minutes) })}
               </span>
-              <span className={`inst-auto__line${failed ? ' inst-auto__line--error' : ''}`}>
+              {/* One line, cut with an ellipsis: the full text is its tooltip. */}
+              <span className={`inst-auto__line${failed ? ' inst-auto__line--error' : ''}`} title={task.last_summary || task.description}>
                 {failed && <IconoAviso size={12} />}{task.last_summary || task.description}
               </span>
               <span className="inst-auto__when">{task.last_run_at ? timeAgo(task.last_run_at) : t('Sin ejecutar')}</span>
@@ -412,6 +437,9 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
   const syncsInFlight = useRef(new Set<number>())
   const addTestBusy = useRef(false)
   const editTestBusy = useRef(false)
+  // An add or a save out: its buttons say aria-disabled (focus stays on them) and these refs stop a second press.
+  const addBusy = useRef(false)
+  const saveBusy = useRef(false)
   const [aEliminar, setAEliminar] = useState<InstanceSafeResponse | null>(null)
   const botonAnadir = useRef<HTMLButtonElement>(null)
   // El botón que abrió el alta (el de la cabecera o el del estado vacío): «Cancelar» devuelve ahí el foco.
@@ -437,10 +465,11 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
   // The two scheduled tasks behind the page, and when the watch's view (`caidas`) was read.
   const [autoTasks, setAutoTasks] = useState<ScheduledTask[]>([])
   const [watchAt, setWatchAt] = useState<number | undefined>(undefined)
-  // Which instance «N con error» opened, said politely (focus stays on the pill).
-  const [opened, setOpened] = useState('')
+  // Said politely: which instance «N con error» opened (focus stays on the pill), or which one was deleted.
+  const [announcement, setAnnouncement] = useState('')
   const base = useId()
   const panelId = `${base}-panel`
+  const [pageRef, pageWidth] = useWidth()
 
   // Con `silencioso` no se vuelve a la pantalla de carga: solo se refrescan los datos (y la salud de cada instancia).
   const load = useCallback(async (silencioso = false): Promise<InstanceSafeResponse[] | null> => {
@@ -486,13 +515,13 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
   useEffect(() => { void cargarSalud(); void loadAutomatic() }, [cargarSalud, loadAutomatic])
 
   // One health per instance, from the newest of the watch, its last sync and its last test (this page's own included).
-  const health = new Map(instances.map(i => {
+  const healthById = new Map(instances.map(i => {
     const own = testResults[i.id]
     const pageTest = own?.at !== undefined ? { ok: own.tono !== 'error', at: own.at, text: own.texto } : undefined
-    return [i.id, estadoDeInstancia(i, caidas, { watchAt, pageTest })] as const
+    return [i.id, instanceHealth(i, caidas, { watchAt, pageTest })] as const
   }))
-  const healthOf = (inst: InstanceSafeResponse) => health.get(inst.id) ?? estadoDeInstancia(inst, caidas, { watchAt })
-  const failing = instances.filter(i => isFailing(health.get(i.id)))
+  const healthOf = (inst: InstanceSafeResponse) => healthById.get(inst.id) ?? instanceHealth(inst, caidas, { watchAt })
+  const failing = instances.filter(i => isFailing(healthById.get(i.id)))
   const selected = instances.find(i => i.id === picked) ?? failing[0] ?? instances[0]
   const openId = stacked && closed ? null : selected?.id ?? null
   // A picked instance the server no longer lists (deleted, an old bookmark) is dropped: the first failure shows.
@@ -547,16 +576,24 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
     buttons[next].focus()
   }
 
-  // «N con error» opens the next failing instance and says which; focus stays on the pill.
+  // The same text twice still changes the region (a trailing no-break space), so it is said again.
+  function announce(text: string) {
+    setAnnouncement(o => (o === text ? `${text}\u00a0` : text))
+  }
+
+  // «N con error» opens the next failing instance. Beside the panel focus stays on the pill and the page says which it
+  // opened; on a narrow screen the panel opens under its row, far from the pill, so focus goes to that row (whose name
+  // says which).
   function openNextFailing() {
     if (failing.length === 0) return
     const at = instances.findIndex(i => i.id === openId)
     const next = failing.find(i => instances.indexOf(i) > at) ?? failing[0]
     open(next.id)
-    // The same instance twice still changes the region (a trailing no-break space), so it is said again.
-    const said = t('Abierta: {name}', { name: next.name })
-    setOpened(o => (o === said ? `${said}\u00a0` : said))
-    requestAnimationFrame(() => document.querySelector(`[data-instance-row="${next.id}"]`)?.scrollIntoView?.({ block: 'nearest' }))
+    if (!stacked) announce(t('Abierta: {name}', { name: next.name }))
+    requestAnimationFrame(() => {
+      document.querySelector(`[data-instance-row="${next.id}"]`)?.scrollIntoView?.({ block: 'nearest' })
+      if (stacked) document.querySelector<HTMLElement>(`[data-instance="${next.id}"]`)?.focus()
+    })
   }
 
   // Tras pintar: el foco entra al primer campo del formulario que se abre, o vuelve al botón que lo abrió al cerrarlo.
@@ -595,10 +632,12 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
 
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault()
+    if (addBusy.current) return
     setAddError(null)
     const errores = validar(form, true)
     setAddErrores(errores)
     if (Object.keys(errores).length > 0) { enfocarPrimerError('#inst-nueva'); return }
+    addBusy.current = true
     setAdding(true)
     const before = new Set(instances.map(i => i.id))
     try {
@@ -617,6 +656,7 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
     } catch (err) {
       setAddError(err instanceof ApiClientError ? err.message : t('Error al añadir instancia'))
     } finally {
+      addBusy.current = false
       setAdding(false)
     }
   }
@@ -689,11 +729,16 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
     setSyncResults(p => ({ ...p, [id]: { tono: 'neutro', texto: carpeta ? t('Escaneando…') : t('Sincronizando…') } }))
     try {
       const res = await syncInstance(id)
-      // El servidor dice también cuántas quedan por identificar en TMDb.
-      const texto = carpeta
-        ? res.message || t('Escaneada: {counts}', { counts: syncCountsLabel(res.imported, res.missing) })
-        : t('Sincronizada: {counts}', { counts: syncCountsLabel(res.imported, res.missing) })
-      setSyncResults(p => ({ ...p, [id]: { tono: 'ok', texto } }))
+      const counts = syncCountsLabel(res.imported, res.missing)
+      // Part of it couldn't be read: the server's message says what (a warning, as the health pill will say). Otherwise
+      // a folder's message also says how many are left to identify in TMDb.
+      const partial = (res.errors?.length ?? 0) > 0
+      const texto = partial
+        ? res.message || t('Sincronizada con errores: {counts}', { counts })
+        : carpeta
+          ? res.message || t('Escaneada: {counts}', { counts })
+          : t('Sincronizada: {counts}', { counts })
+      setSyncResults(p => ({ ...p, [id]: { tono: partial ? 'aviso' : 'ok', texto } }))
     } catch (e: unknown) {
       setSyncResults(p => ({ ...p, [id]: { tono: 'error', texto: e instanceof Error && e.message ? e.message : t('Error de sincronización') } }))
     } finally {
@@ -711,6 +756,7 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
       await deleteInstance(inst.id)
       setAEliminar(null)
       if (picked === inst.id) setPicked(null)
+      announce(t('Eliminada: {name}', { name: inst.name }))
       await load(true)
       void cargarSalud()
       requestAnimationFrame(() => {
@@ -745,11 +791,12 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
   }
 
   async function handleUpdate(inst: InstanceSafeResponse) {
-    if (!editForm) return
+    if (!editForm || saveBusy.current) return
     setEditError(null)
     const errores = validar({ ...editForm, type: inst.type }, false)
     setEditErrores(errores)
     if (Object.keys(errores).length > 0) { enfocarPrimerError('.inst-edicion'); return }
+    saveBusy.current = true
     setEditSaving(true)
     try {
       const saved = await updateInstance(inst.id, {
@@ -773,6 +820,7 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
     } catch (err) {
       setEditError(err instanceof ApiClientError ? err.message : t('Error al guardar los cambios'))
     } finally {
+      saveBusy.current = false
       setEditSaving(false)
     }
   }
@@ -846,7 +894,8 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
         )}
         {addError && <div className="alert alert-error inst-error" role="alert">{addError}</div>}
         <div className="inst-botones">
-          <button type="submit" className="btn btn-primary btn-sm" disabled={adding}>
+          {/* aria-disabled, not disabled, while it adds: focus stays here, and here when it fails (the alert above says why). */}
+          <button type="submit" className="btn btn-primary btn-sm" aria-disabled={adding || undefined}>
             {adding ? (altaCarpeta ? t('Comprobando carpeta…') : t('Probando conexión…')) : t('Añadir')}
           </button>
           {/* Una carpeta se comprueba al añadirla: no hay prueba de una ruta sin guardar. */}
@@ -855,7 +904,8 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
               {addTesting ? t('Probando…') : t('Probar conexión')}
             </button>
           )}
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => cerrarAlta()} disabled={adding}>{t('Cancelar')}</button>
+          <button type="button" className="btn btn-secondary btn-sm" aria-disabled={adding || undefined}
+            onClick={() => { if (!addBusy.current) cerrarAlta() }}>{t('Cancelar')}</button>
           <ResultadoPrueba resultado={addTestResult} />
         </div>
       </form>
@@ -902,7 +952,8 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
         </div>
         {editError && <div className="alert alert-error inst-error inst-error-edicion" role="alert">{editError}</div>}
         <div className="inst-botones">
-          <button className="btn btn-primary btn-sm" onClick={() => handleUpdate(inst)} disabled={editSaving}>
+          {/* aria-disabled while it saves, so focus stays here (and here when it fails), and Escape still closes the form. */}
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => handleUpdate(inst)} aria-disabled={editSaving || undefined}>
             {editSaving ? t('Guardando…') : t('Guardar cambios')}
           </button>
           {/* La ruta se comprueba al guardar, y luego con «Comprobar carpeta» en el panel. */}
@@ -911,7 +962,8 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
               {editTesting ? t('Probando…') : t('Probar conexión')}
             </button>
           )}
-          <button className="btn btn-secondary btn-sm" onClick={cancelEdit}>{t('Cancelar')}</button>
+          <button type="button" className="btn btn-secondary btn-sm" aria-disabled={editSaving || undefined}
+            onClick={() => { if (!saveBusy.current) cancelEdit() }}>{t('Cancelar')}</button>
           <ResultadoPrueba resultado={editTestResult} />
         </div>
       </div>
@@ -919,8 +971,8 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
   }
 
   const panelFor = (inst: InstanceSafeResponse) => (
-    <InstancePanel key={inst.id} inst={inst} estado={healthOf(inst)} prueba={testResults[inst.id]}
-      sync={syncResults[inst.id]} stacked={stacked} panelId={panelId} testing={testingIds.has(inst.id)}
+    <InstancePanel key={inst.id} inst={inst} health={healthOf(inst)} test={testResults[inst.id]}
+      syncResult={syncResults[inst.id]} stacked={stacked} panelId={panelId} testing={testingIds.has(inst.id)}
       syncing={syncingIds.has(inst.id)} editLocked={editingId !== null && editingId !== inst.id}
       onTest={() => handleTest(inst)} onSync={() => handleSync(inst)} onEdit={() => startEdit(inst)}
       onDelete={() => setAEliminar(inst)} onFocusInside={() => pin(inst.id)} editForm={editFormFor(inst)} />
@@ -928,9 +980,13 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
 
   const besideList = !stacked && instances.length > 0
   const empty = !loading && !error && instances.length === 0
+  // Beside the list, the panel's column stays in view as the page scrolls; under it go the automatic checks on a wide
+  // page or beside a long list, else they go under the list.
+  const checksUnderPanel = besideList && (pageWidth >= CHECKS_UNDER_PANEL_WIDTH || instances.length >= LONG_LIST)
+  const checks = <AutomaticChecks tasks={autoTasks} onNavigate={onNavigate} />
 
   return (
-    <div data-tour="instances-content" className="inst-pagina">
+    <div data-tour="instances-content" className="inst-pagina" ref={pageRef}>
       <div className="page-header">
         <div>
           <h1 className="page-title">{t('Instancias')}</h1>
@@ -946,7 +1002,7 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
               </button>
             )}
           </p>
-          <span className="solo-lector" role="status">{opened}</span>
+          <span className="solo-lector" role="status">{announcement}</span>
           {/* Siempre dice lo mismo: con el formulario abierto se desactiva, y «Cancelar» está junto a «Añadir». Con una
               edición abierta, también: el principal de la vista es entonces «Guardar cambios». While the empty state
               shows, its own button is the one action. */}
@@ -979,15 +1035,15 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
           action={<button className="btn btn-primary btn-sm" data-add-instance onClick={abrirAlta}>{t('+ Añadir instancia')}</button>}
         />
       ) : (
-        // In the DOM: the list, the open instance's panel, then the automatic checks; the grid places them (beside the
-        // list, or under the panel on a very wide screen).
-        <div className={`inst-view${stacked ? ' inst-view--stacked' : ''}`}>
+        // In the DOM: the list, the open instance's panel, then the automatic checks (under the list, or in the panel's
+        // column under it).
+        <div className={`inst-view${stacked ? ' inst-view--stacked' : ''}${checksUnderPanel ? ' inst-view--checks-under-panel' : ''}`}>
           <div className="inst-view__list">
             <ul className={`inst-lista placeholder-card inst-list${instances.length >= LONG_LIST ? ' inst-list--long' : ''}`} aria-label={t('Instancias')}
               aria-describedby={`${base}-keys`} onKeyDown={onListKeyDown}>
               {instances.map(inst => (
-                <InstanceRow key={inst.id} inst={inst} estado={healthOf(inst)} prueba={testResults[inst.id]}
-                  sync={syncResults[inst.id]} selected={inst.id === openId} stacked={stacked} active={inst.id === activeId}
+                <InstanceRow key={inst.id} inst={inst} health={healthOf(inst)} test={testResults[inst.id]}
+                  syncResult={syncResults[inst.id]} selected={inst.id === openId} stacked={stacked} active={inst.id === activeId}
                   editing={editingId === inst.id && inst.id !== openId} panelId={panelId}
                   onSelect={() => choose(inst.id)} onFocusRow={() => setFocusedId(inst.id)}>
                   {stacked && inst.id === openId && panelFor(inst)}
@@ -1002,9 +1058,10 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
             <div className="inst-view__main">
               {addFormNode}
               {selected && panelFor(selected)}
+              {checksUnderPanel && checks}
             </div>
           )}
-          <AutomaticChecks tasks={autoTasks} onNavigate={onNavigate} />
+          {!checksUnderPanel && checks}
         </div>
       )}
 

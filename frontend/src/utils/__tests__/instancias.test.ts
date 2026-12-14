@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { InstanceSafeResponse } from '../../types/api'
-import { estadoDeInstancia, itemCountLabel, syncCountsLabel, validarInstancia } from '../instancias'
+import { instanceHealth, itemCountLabel, syncCountsLabel, validarInstancia } from '../instancias'
 
 function instancia(extra: Partial<InstanceSafeResponse> = {}): InstanceSafeResponse {
   return {
@@ -12,12 +12,12 @@ function instancia(extra: Partial<InstanceSafeResponse> = {}): InstanceSafeRespo
 
 describe('Instancias: estado de cada tarjeta', () => {
   it('una desactivada lo es aunque la vigilancia la vea caída', () => {
-    const e = estadoDeInstancia(instancia({ enabled: false }), [{ id: 1, nombre: 'Radarr', tipo: 'radarr', ultima_sincronizacion: null }])
+    const e = instanceHealth(instancia({ enabled: false }), [{ id: 1, nombre: 'Radarr', tipo: 'radarr', ultima_sincronizacion: null }])
     expect(e).toEqual({ tono: 'neutro', etiqueta: 'Desactivada' })
   })
 
   it('la vigilancia manda sobre una prueba antigua que salió bien', () => {
-    const e = estadoDeInstancia(
+    const e = instanceHealth(
       instancia({ last_test_status: 'ok', last_test_at: '2026-11-01 10:00:00' }),
       [{ id: 1, nombre: 'Radarr', tipo: 'radarr', ultima_sincronizacion: null }],
     )
@@ -28,17 +28,17 @@ describe('Instancias: estado de cada tarjeta', () => {
   })
 
   it('sin vigilancia dice lo que sabe de la última prueba, y sin prueba no afirma nada', () => {
-    expect(estadoDeInstancia(instancia({ last_test_status: 'ok', last_test_at: '2026-11-01 10:00:00' }), []))
+    expect(instanceHealth(instancia({ last_test_status: 'ok', last_test_at: '2026-11-01 10:00:00' }), []))
       .toMatchObject({ tono: 'ok', etiqueta: 'Prueba correcta' })
-    const fallida = estadoDeInstancia(instancia({ last_test_status: 'error: Connection refused', last_test_at: '2026-11-01 10:00:00' }), [])
+    const fallida = instanceHealth(instancia({ last_test_status: 'error: Connection refused', last_test_at: '2026-11-01 10:00:00' }), [])
     expect(fallida).toMatchObject({ tono: 'error', etiqueta: 'Prueba fallida' })
     expect(fallida.detalle).toEqual({ titulo: 'Última prueba', valor: 'Connection refused' })
     expect(fallida.detalle?.valor).not.toContain('error:')
-    expect(estadoDeInstancia(instancia(), [])).toEqual({ tono: 'neutro', etiqueta: 'Sin probar' })
+    expect(instanceHealth(instancia(), [])).toEqual({ tono: 'neutro', etiqueta: 'Sin probar' })
   })
 
   it('una caída de otra instancia no cuenta', () => {
-    const e = estadoDeInstancia(instancia({ id: 2 }), [{ id: 1, nombre: 'Radarr', tipo: 'radarr', ultima_sincronizacion: null }])
+    const e = instanceHealth(instancia({ id: 2 }), [{ id: 1, nombre: 'Radarr', tipo: 'radarr', ultima_sincronizacion: null }])
     expect(e.etiqueta).toBe('Sin probar')
   })
 })
@@ -65,7 +65,7 @@ describe('Instances: health from the newest evidence', () => {
   const failedSync = (min: number) => ({ at: ago(min), imported: 0, missing: 0, error: 'radarr rechaza la conexión' })
 
   it('a failed sync newer than a passed test turns it red, with the sync\'s reason', () => {
-    const e = estadoDeInstancia(instancia({ last_test_status: 'ok', last_test_at: ago(60), last_sync: failedSync(5) }), [])
+    const e = instanceHealth(instancia({ last_test_status: 'ok', last_test_at: ago(60), last_sync: failedSync(5) }), [])
     expect(e).toEqual({
       tono: 'error', etiqueta: 'Error al sincronizar', source: 'sync',
       detalle: { titulo: 'Última sincronización', valor: 'radarr rechaza la conexión' },
@@ -73,23 +73,46 @@ describe('Instances: health from the newest evidence', () => {
   })
 
   it('a test that passed after a failed sync turns it green again', () => {
-    const e = estadoDeInstancia(instancia({ last_test_status: 'ok', last_test_at: ago(1), last_sync: failedSync(30) }), [])
+    const e = instanceHealth(instancia({ last_test_status: 'ok', last_test_at: ago(1), last_sync: failedSync(30) }), [])
     expect(e).toMatchObject({ tono: 'ok', etiqueta: 'Prueba correcta', source: 'test' })
     expect(e.detalle).toBeUndefined()
   })
 
   it('a test passed from the page counts as the newest', () => {
-    const e = estadoDeInstancia(instancia({ last_sync: failedSync(5) }), [], { pageTest: { ok: true, at: Date.now(), text: 'Responde' } })
+    const e = instanceHealth(instancia({ last_sync: failedSync(5) }), [], { pageTest: { ok: true, at: Date.now(), text: 'Responde' } })
     expect(e.tono).toBe('ok')
   })
 
   it('a partial sync is a warning that keeps its reason', () => {
-    const e = estadoDeInstancia(instancia({ last_sync: { at: ago(2), imported: 40, missing: 1, error: 'timeout en la página 3' } }), [])
+    const e = instanceHealth(instancia({ last_sync: { at: ago(2), imported: 40, missing: 1, error: 'timeout en la página 3' } }), [])
     expect(e).toMatchObject({ tono: 'aviso', etiqueta: 'Sincronizada con errores', detalle: { valor: 'timeout en la página 3' } })
   })
 
+  it('a folder\'s failed scan is said as its last scan', () => {
+    const e = instanceHealth(instancia({ type: 'carpeta', last_sync: failedSync(5) }), [])
+    expect(e.detalle?.titulo).toBe('Último escaneo')
+  })
+
+  it('evidence within two minutes is a tie that the failure wins (the browser and server clocks may differ)', () => {
+    // A failed sync a minute older than a pass seen from the page still wins: the two clocks can't order them.
+    const e = instanceHealth(instancia({ last_sync: failedSync(1) }), [], { pageTest: { ok: true, at: Date.now(), text: 'Responde' } })
+    expect(e).toMatchObject({ tono: 'error', source: 'sync' })
+    // A partial sync ties with a newer passed test, and the warning wins.
+    const partial = instanceHealth(instancia({
+      last_test_status: 'ok', last_test_at: ago(0), last_sync: { at: ago(1.5), imported: 3, missing: 0, error: 'página 2' },
+    }), [])
+    expect(partial.tono).toBe('aviso')
+    // The watch's failure, seen by the browser a minute before a pass the server recorded, wins too.
+    const watch = instanceHealth(instancia({ last_test_status: 'ok', last_test_at: ago(0) }),
+      [{ id: 1, nombre: 'Radarr', tipo: 'radarr', ultima_sincronizacion: null }], { watchAt: Date.now() - 60_000 })
+    expect(watch.source).toBe('watch')
+    // Past two minutes the newest wins again.
+    expect(instanceHealth(instancia({ last_sync: failedSync(3) }), [], { pageTest: { ok: true, at: Date.now(), text: 'Responde' } }).tono)
+      .toBe('ok')
+  })
+
   it('a clean sync newer than a failed test is green', () => {
-    const e = estadoDeInstancia(instancia({
+    const e = instanceHealth(instancia({
       last_test_status: 'error: timeout', last_test_at: ago(90), last_sync: { at: ago(3), imported: 12, missing: 0, error: null },
     }), [])
     expect(e).toMatchObject({ tono: 'ok', etiqueta: 'Sincronizada' })
@@ -108,6 +131,11 @@ describe('Instances: counts with their nouns', () => {
 
   it('what a sync brought, singular at one', () => {
     expect(syncCountsLabel(1, 1)).toBe('1 importado, 1 no disponible')
+    expect(syncCountsLabel(1, 3)).toBe('1 importado, 3 no disponibles')
+    expect(syncCountsLabel(148, 1)).toBe('148 importados, 1 no disponible')
     expect(syncCountsLabel(148, 14)).toBe('148 importados, 14 no disponibles')
+    // Nothing missing: only what came in.
+    expect(syncCountsLabel(1, 0)).toBe('1 importado')
+    expect(syncCountsLabel(12, 0)).toBe('12 importados')
   })
 })

@@ -268,9 +268,15 @@ def _run_library_sync(conn: sqlite3.Connection) -> tuple[str, str]:
         return "skipped", t("Ya hay una sincronización de biblioteca en marcha")
     summary = t("{imported} elementos importados, {missing} no disponibles",
                 imported=result["imported"], missing=result["missing"])
-    if result.get("errors"):
-        n = len(result["errors"])
-        summary += " " + (t("(1 instancia con error)") if n == 1 else t("({n} instancias con error)", n=n))
+    # «con error» counts the instances not read at all, like Instancias' «N con error»; one read in part is named
+    # apart. An older result without the split counts every error as before.
+    failed = result.get("failed", len(result.get("errors") or []))
+    partial = result.get("partial", 0)
+    if failed:
+        summary += " " + (t("(1 instancia con error)") if failed == 1 else t("({n} instancias con error)", n=failed))
+    if partial:
+        summary += " " + (t("(1 instancia leída en parte)") if partial == 1
+                          else t("({n} instancias leídas en parte)", n=partial))
     return result.get("status", "completed"), summary
 
 

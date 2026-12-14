@@ -31,7 +31,7 @@ export interface CaidaDeInstancia {
   ultima_sincronizacion: string | null
 }
 
-export interface EstadoDeInstancia {
+export interface InstanceHealth {
   tono: 'ok' | 'error' | 'aviso' | 'neutro'
   etiqueta: string
   // Why it fails or warns, said on the row («Última sincronización» + the reason); only a failure or warning has one.
@@ -54,15 +54,25 @@ const timeOf = (s: string | null | undefined) => {
   return Number.isNaN(ms) ? 0 : ms
 }
 
+// Evidence this close in time is a tie: the watch and this page's own test are timed by the browser's clock, the sync
+// and the server's test by the server's, and the two clocks may differ by a minute or two.
+export const HEALTH_TIE_MS = 2 * 60_000
+
+const SEVERITY: Record<InstanceHealth['tono'], number> = { error: 2, aviso: 1, ok: 0, neutro: 0 }
+
+// The last library sync of a folder is a scan.
+export const lastSyncLabel = (type: string) => (type === 'carpeta' ? t('Último escaneo') : t('Última sincronización'))
+
 /**
  * How an instance is, without claiming more than is known. Disabled comes first; otherwise the newest evidence wins
  * among the health watch (`instancias_caidas`), its last library sync (`last_sync`) and its last connection test (the
  * server's `last_test_*`, or one run from this page). A failed sync turns a passed test red only when it came later, and
- * a test that passed after a failed sync turns it green again. With none of them it doesn't say it responds.
+ * a test that passed after a failed sync turns it green again. Evidence within `HEALTH_TIE_MS` of the newest is a tie,
+ * which the worse outcome wins (a failure over a warning over a pass). With none of them it doesn't say it responds.
  */
-export function estadoDeInstancia(inst: InstanceSafeResponse, caidas: CaidaDeInstancia[], inputs: HealthInputs = {}): EstadoDeInstancia {
+export function instanceHealth(inst: InstanceSafeResponse, caidas: CaidaDeInstancia[], inputs: HealthInputs = {}): InstanceHealth {
   if (!inst.enabled) return { tono: 'neutro', etiqueta: t('Desactivada') }
-  const evidence: { at: number; health: EstadoDeInstancia }[] = []
+  const evidence: { at: number; health: InstanceHealth }[] = []
   const { pageTest } = inputs
   if (pageTest) {
     evidence.push({ at: pageTest.at, health: pageTest.ok
@@ -77,11 +87,11 @@ export function estadoDeInstancia(inst: InstanceSafeResponse, caidas: CaidaDeIns
   }
   const sync = inst.last_sync
   if (sync) {
-    const health: EstadoDeInstancia = !sync.error
+    const health: InstanceHealth = !sync.error
       ? { tono: 'ok', etiqueta: t('Sincronizada'), source: 'sync' }
       : { tono: sync.imported > 0 ? 'aviso' : 'error', source: 'sync',
           etiqueta: sync.imported > 0 ? t('Sincronizada con errores') : t('Error al sincronizar'),
-          detalle: { titulo: t('Última sincronización'), valor: sync.error } }
+          detalle: { titulo: lastSyncLabel(inst.type), valor: sync.error } }
     evidence.push({ at: timeOf(sync.at), health })
   }
   const test = inst.last_test_status
@@ -91,9 +101,16 @@ export function estadoDeInstancia(inst: InstanceSafeResponse, caidas: CaidaDeIns
       ? { tono: 'ok', etiqueta: t('Prueba correcta'), source: 'test' }
       : { tono: 'error', etiqueta: t('Prueba fallida'), source: 'test', detalle: { titulo: t('Última prueba'), valor: reason || t('error desconocido') } } })
   }
-  // The newest wins; on a tie, the first listed (this page's own test, then the watch).
-  const newest = evidence.reduce<typeof evidence[number] | null>((best, e) => (!best || e.at > best.at ? e : best), null)
-  return newest?.health ?? { tono: 'neutro', etiqueta: t('Sin probar') }
+  if (evidence.length === 0) return { tono: 'neutro', etiqueta: t('Sin probar') }
+  // Among the evidence that ties with the newest, the worst outcome wins, then the newest, then the first listed (this
+  // page's own test, then the watch).
+  const newestAt = Math.max(...evidence.map(e => e.at))
+  const tied = evidence.filter(e => newestAt - e.at <= HEALTH_TIE_MS)
+  const pick = tied.reduce((best, e) => {
+    const bySeverity = SEVERITY[e.health.tono] - SEVERITY[best.health.tono]
+    return bySeverity > 0 || (bySeverity === 0 && e.at > best.at) ? e : best
+  })
+  return pick.health
 }
 
 // How many titles an instance brings to the library, with the right noun: films, series, or titles for a folder.
@@ -103,9 +120,14 @@ export function itemCountLabel(type: string, n: number): string {
   return n === 1 ? t('1 título') : t('{n} títulos', { n })
 }
 
-// What a sync brought: «12 importados, 1 no disponible».
+// What a sync brought, one whole message per case: «12 importados, 1 no disponible», or «12 importados» when nothing
+// was missing.
 export function syncCountsLabel(imported: number, missing: number): string {
-  const got = imported === 1 ? t('1 importado') : t('{n} importados', { n: imported })
-  const gone = missing === 1 ? t('1 no disponible') : t('{n} no disponibles', { n: missing })
-  return `${got}, ${gone}`
+  if (missing === 0) return imported === 1 ? t('1 importado') : t('{n} importados', { n: imported })
+  if (imported === 1) {
+    return missing === 1 ? t('1 importado, 1 no disponible') : t('1 importado, {missing} no disponibles', { missing })
+  }
+  return missing === 1
+    ? t('{imported} importados, 1 no disponible', { imported })
+    : t('{imported} importados, {missing} no disponibles', { imported, missing })
 }

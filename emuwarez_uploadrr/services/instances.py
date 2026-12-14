@@ -1,12 +1,13 @@
 """Instance management for Radarr/Sonarr."""
 from __future__ import annotations
 
+import json
 import logging
 import sqlite3
 from datetime import datetime, timezone
 from typing import Optional
 
-from ..database import borrar_biblioteca, get_json_state, set_json_state
+from ..database import borrar_biblioteca, set_json_state
 from ..i18n import N_, t
 from ..integrations import radarr, sonarr
 from ..integrations.base import IntegrationError, normalize_base_url, texto_de_error
@@ -156,6 +157,7 @@ def remove_instance(conn: sqlite3.Connection, instance_id: int) -> bool:
     with _sin_sincronizar():
         _, peticiones = borrar_biblioteca(conn, "instance_id = ?", (instance_id,))
         cur = conn.execute("DELETE FROM instances WHERE id = ?", (instance_id,))
+        conn.execute("DELETE FROM app_state WHERE key = ?", (_last_sync_key(instance_id),))
         conn.commit()
     volver_a_cruzar_peticiones(conn, peticiones)
     return cur.rowcount > 0
@@ -276,9 +278,15 @@ def set_instance_flags(instance_id: int, *, is_4k: bool, is_anime: bool, conn) -
 
 
 # The outcome of each instance's last library sync (the scheduled one, its own «Sincronizar», or the watch re-reading
-# an instance that came back), by instance id. One app_state entry rather than columns: it is only ever read whole by
-# Instancias, and an id that no longer exists is simply never asked for (ids are AUTOINCREMENT, never reused).
-LAST_SYNC_STATE_KEY = "library_sync_by_instance"
+# an instance that came back): one app_state entry per instance, `library_sync:<id>`, rather than columns (no
+# migration) or one shared blob (a CLI sync runs outside the server's sync lock, possibly in another process: two
+# writers of one blob could drop each other's entry; one key each is a single upsert). Ids are AUTOINCREMENT, never
+# reused, and remove_instance drops its entry.
+LAST_SYNC_STATE_PREFIX = "library_sync:"
+
+
+def _last_sync_key(instance_id: int) -> str:
+    return f"{LAST_SYNC_STATE_PREFIX}{int(instance_id)}"
 
 
 def record_instance_sync(conn: sqlite3.Connection, instance_id: int, *, imported: int, missing: int,
@@ -286,30 +294,30 @@ def record_instance_sync(conn: sqlite3.Connection, instance_id: int, *, imported
     """Store how an instance's sync just ended. `error` is the user-facing reason, already masked; with `imported`
     above zero and an error, it was read only in part."""
     try:
-        outcomes = get_json_state(conn, LAST_SYNC_STATE_KEY, {})
-        if not isinstance(outcomes, dict):
-            outcomes = {}
-        outcomes[str(instance_id)] = {
+        set_json_state(conn, _last_sync_key(instance_id), {
             "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "imported": int(imported), "missing": int(missing), "error": error,
-        }
-        set_json_state(conn, LAST_SYNC_STATE_KEY, outcomes)
+        })
         conn.commit()
-    except sqlite3.Error:
-        # A note for Instancias must never stop the sync that wrote it.
+    except Exception:
+        # A note for Instancias must never stop, or turn into a failure, the sync that wrote it.
         logger.warning("No se pudo guardar el resultado de la sincronización de la instancia %s", instance_id,
                        exc_info=True)
 
 
 def last_syncs(conn: sqlite3.Connection) -> dict[int, dict]:
     """Every instance's last sync outcome, by id (see record_instance_sync)."""
-    outcomes = get_json_state(conn, LAST_SYNC_STATE_KEY, {})
-    if not isinstance(outcomes, dict):
-        return {}
     result: dict[int, dict] = {}
-    for key, value in outcomes.items():
-        if isinstance(value, dict) and str(key).isdigit():
-            result[int(key)] = value
+    rows = conn.execute("SELECT key, value FROM app_state WHERE substr(key, 1, ?) = ?",
+                        (len(LAST_SYNC_STATE_PREFIX), LAST_SYNC_STATE_PREFIX))
+    for row in rows:
+        suffix = row["key"][len(LAST_SYNC_STATE_PREFIX):]
+        try:
+            value = json.loads(row["value"])
+        except (TypeError, ValueError):
+            continue
+        if suffix.isdigit() and isinstance(value, dict):
+            result[int(suffix)] = value
     return result
 
 

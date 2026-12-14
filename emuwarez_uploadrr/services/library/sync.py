@@ -956,6 +956,8 @@ def sync_all(conn: sqlite3.Connection, *, include_episodes: bool = False) -> dic
     details: list[str] = []
     errors: list[str] = []
     sincronizadas = 0  # instancias que se leyeron, aunque alguna serie de ellas fallara
+    parciales = 0  # read in part (SincronizacionParcial)
+    fallidas = 0  # not read at all
 
     def _report_total(t: int) -> None:
         nonlocal grand_total
@@ -987,6 +989,7 @@ def sync_all(conn: sqlite3.Connection, *, include_episodes: bool = False) -> dic
                 total += exc.imported
                 missing += exc.missing
                 sincronizadas += 1
+                parciales += 1
                 _set_lib_progress(imported=total, missing=missing)
                 record_instance_sync(conn, instance.id, imported=exc.imported, missing=exc.missing,
                                      error=texto_de_error(exc, instance.api_key))
@@ -998,6 +1001,7 @@ def sync_all(conn: sqlite3.Connection, *, include_episodes: bool = False) -> dic
             except Exception as exc:
                 record_instance_sync(conn, instance.id, imported=0, missing=0,
                                      error=texto_de_error(exc, instance.api_key))
+                fallidas += 1
                 err = f"{instance.type}:{instance.name}: {texto_de_error(exc, instance.api_key)}"
                 errors.append(err)
                 details.append(f"ERROR — {err}")
@@ -1013,8 +1017,9 @@ def sync_all(conn: sqlite3.Connection, *, include_episodes: bool = False) -> dic
         finish_task(conn, task_id, estado, summary, "\n".join(details))
         logger.info("Sincronización de biblioteca terminada: %d elementos, %d no disponibles%s",
                     total, missing, f" ({len(errors)} instancias con error)" if errors else "")
+        # `errors` holds both kinds; `failed` counts instances not read at all and `partial` those read in part.
         return {"imported": total, "missing": missing, "instances": len(list_instances(conn)), "errors": errors,
-                "status": estado}
+                "failed": fallidas, "partial": parciales, "status": estado}
     except Exception as exc:
         finish_task(conn, task_id, "failed", texto_de_error(exc), "\n".join(details))
         logger.error("Sincronización de biblioteca fallida: %s", texto_de_error(exc))
