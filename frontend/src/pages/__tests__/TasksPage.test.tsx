@@ -294,6 +294,7 @@ describe('Tareas: the list and the open task\'s panel', () => {
     expect(runItems[1].querySelector('.task-runs__length')!.textContent).toBe('9 s')
     const detailLines = [...panel().querySelectorAll('.task-details__lines li')]
     expect(detailLines.map(li => li.className)).toEqual(['', 'task-details__error'])
+    expect(detailLines.map(li => li.textContent)).toEqual(['carpeta:Rips: 4 importados', 'ERROR — radarr:Radarr: rechaza la conexión'])
   })
 
   it('the last runs are read once the selection rests, and kept until a push event or a run', async () => {
@@ -572,6 +573,71 @@ describe('Tareas: the list and the open task\'s panel', () => {
     expect(window.location.pathname).toBe('/tasks/sync-emu-requests')
   })
 
+  it('a task running in the server (the scheduler, another client) is busy and counted as running', async () => {
+    vi.mocked(getScheduledTasks).mockResolvedValue([{ ...healthy, manual_allowed: true, running: true }])
+    await montar()
+    expect(rowRunButton('Sincronizar bibliotecas')!.getAttribute('aria-disabled')).toBe('true')
+    expect(panel().querySelector('.task-panel__run')!.textContent).toBe('Ejecutando…')
+    expect(texto()).toContain('1 en curso')
+  })
+
+  it('a run started here is counted as running at once, before the list is read again', async () => {
+    vi.mocked(getScheduledTasks).mockResolvedValue([{ ...healthy, manual_allowed: true }])
+    vi.mocked(runScheduledTaskNow).mockReturnValue(new Promise(() => {}))
+    await montar()
+    expect(texto()).not.toContain('en curso')
+    await act(async () => { rowRunButton('Sincronizar bibliotecas')!.click() })
+    expect(texto()).toContain('1 en curso')
+  })
+
+  it('an older read of the list that answers last does not replace a newer one', async () => {
+    const answers: ((v: ScheduledTask[]) => void)[] = []
+    vi.mocked(getScheduledTasks).mockResolvedValueOnce([healthy, structuredClone(TAREA)])
+    await montar()
+    vi.mocked(getScheduledTasks).mockImplementation(() => new Promise(r => { answers.push(r) }))
+    await act(async () => { recargarPorAviso(); recargarPorAviso() })
+    expect(answers).toHaveLength(2)
+    await act(async () => { answers[1]([healthy, { ...structuredClone(TAREA), last_summary: 'nuevo' }]) })
+    await act(async () => { answers[0]([healthy, { ...structuredClone(TAREA), last_summary: 'viejo' }]) })
+    expect(panel().querySelector('.task-panel__line')!.textContent).toBe('nuevo')
+  })
+
+  it('a malformed task address opens the list', async () => {
+    window.history.replaceState(null, '', '/tasks/%E0%A4%A')
+    vi.mocked(getScheduledTasks).mockResolvedValue([healthy, structuredClone(TAREA)])
+    await montar()
+    expect(panelName()).toBe('Sincronizar peticiones')
+    expect(window.location.pathname).toBe('/tasks')
+  })
+
+  it('an address naming a task when the server lists none falls back to /tasks', async () => {
+    window.history.replaceState(null, '', '/tasks/gone-task')
+    vi.mocked(getScheduledTasks).mockResolvedValue([])
+    await montar()
+    expect(window.location.pathname).toBe('/tasks')
+  })
+
+  it('a failed read of the last runs says so, over the runs read before too, and «Reintentar» reads them again', async () => {
+    vi.mocked(getScheduledTasks).mockResolvedValue([structuredClone(TAREA)])
+    vi.mocked(getScheduledTaskLogs).mockRejectedValueOnce(new Error('Sin conexión'))
+    await montar()
+    const retry = () => [...panel().querySelectorAll<HTMLButtonElement>('.task-runs button')].find(b => b.textContent === 'Reintentar')
+    expect(panel().querySelector('.task-runs [role="alert"]')!.textContent).toContain('Sin conexión')
+    vi.mocked(getScheduledTaskLogs).mockResolvedValueOnce({ task_key: 'sync-emu-requests', logs: [
+      { id: 1, name: 'sync-emu-requests', status: 'completed', started_at: '2026-12-13T06:04:00Z', finished_at: '2026-12-13T06:04:09Z', summary: 'bien', details: null },
+    ] })
+    await act(async () => { retry()!.click() })
+    await esperar()
+    expect(panel().querySelector('.task-runs [role="alert"]')).toBeNull()
+    expect(panel().querySelector('.task-runs__summary')!.textContent).toBe('bien')
+    // A later failure keeps those runs on screen and says the refresh failed.
+    vi.mocked(getScheduledTaskLogs).mockRejectedValueOnce(new Error('Sin conexión'))
+    await act(async () => { retry() ?? recargarPorAviso() })
+    await esperar()
+    expect(panel().querySelector('.task-runs [role="alert"]')!.textContent).toContain('No se pudo actualizar el historial: Sin conexión')
+    expect(panel().querySelector('.task-runs__summary')!.textContent).toBe('bien')
+  })
+
   it('a task the server reports as running offers no second run, on its row or in its panel', async () => {
     vi.mocked(getScheduledTasks).mockResolvedValue([{ ...healthy, manual_allowed: true, last_status: 'running' }])
     await montar()
@@ -622,6 +688,9 @@ describe('Tareas: the list and the open task\'s panel', () => {
       await act(async () => { nextFailed.click() })
       await esperar()
       expect(rowButton('Leer tus subidas').getAttribute('aria-expanded')).toBe('true')
+      // The panel moved under that row, named after it; the row it left has none.
+      expect(fila('Leer tus subidas').querySelector('section.task-panel h2')!.textContent).toBe('Leer tus subidas')
+      expect(fila('Sincronizar peticiones').querySelector('section.task-panel')).toBeNull()
       expect(document.activeElement).toBe(rowButton('Leer tus subidas'))
       expect(scrolled[scrolled.length - 1]).toEqual({ name: 'Leer tus subidas', options: { block: 'start' } })
       expect(texto()).toContain('Abierta: Leer tus subidas')

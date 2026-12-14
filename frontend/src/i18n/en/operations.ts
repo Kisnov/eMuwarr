@@ -115,6 +115,7 @@ export const operations: Record<string, string> = {
   'Ejecutando: {name}': 'Running: {name}',
   'Abre la siguiente tarea con error': 'Opens the next task that failed',
   'Abierta: {name}': 'Opened: {name}',
+  'No se pudo actualizar el historial: {error}': 'Could not refresh the history: {error}',
   'Las flechas arriba y abajo recorren las tareas.': 'The up and down arrows move along the tasks.',
   'Las flechas arriba y abajo recorren las tareas y abren la que eligen.': 'The up and down arrows move along the tasks and open the one they land on.',
   // pages/InstancesPage.tsx

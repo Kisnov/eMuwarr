@@ -21,6 +21,7 @@ from emuwarez_uploadrr.services.scheduler import (
     get_scheduled_task,
     list_scheduled_tasks,
     run_scheduled_task,
+    running_task_keys,
     set_task_interval,
     tick_due_tasks,
 )
@@ -101,6 +102,21 @@ def test_run_library_sync_updates_bookkeeping(db_conn):
     assert task["last_status"] == "completed"
     assert task["last_run_at"] is not None
     assert task["next_run_at"] is not None
+
+
+def test_a_task_is_listed_as_running_only_while_its_run_lasts(db_conn):
+    seen = []
+
+    def sync(*_args, **_kwargs):
+        seen.append(running_task_keys())
+        raise RuntimeError("boom")
+
+    with patch("emuwarez_uploadrr.services.library.sync_all", side_effect=sync):
+        run_scheduled_task(db_conn, TASK_LIBRARY_SYNC, manual=True)
+
+    assert seen == [frozenset({TASK_LIBRARY_SYNC})]
+    # A failed run is over too: nothing stays marked as running.
+    assert running_task_keys() == frozenset()
 
 
 def test_run_library_sync_failure_recorded_not_raised(db_conn):

@@ -25,6 +25,7 @@ from __future__ import annotations
 import os
 import re
 import sqlite3
+import threading
 from datetime import datetime, time, timedelta, timezone, tzinfo
 from typing import Callable, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -490,6 +491,18 @@ _EXECUTORS = {
 }
 
 
+# The tasks running now in this process (the scheduler and every manual run share it: one server process). Kept in
+# memory, not in task_runs, so a run cut short by a restart never leaves a task marked as running.
+_RUNNING: set[str] = set()
+_RUNNING_LOCK = threading.Lock()
+
+
+def running_task_keys() -> frozenset[str]:
+    """The task_keys whose run started in this process and hasn't finished yet."""
+    with _RUNNING_LOCK:
+        return frozenset(_RUNNING)
+
+
 def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool = False) -> dict:
     """Execute one scheduled task. Never raises past this point for
     known failures — they're recorded as status='failed' and returned,
@@ -506,10 +519,15 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
     if executor is None:
         raise ValueError(t("Sin ejecutor registrado para: {task}", task=task_key))
 
+    with _RUNNING_LOCK:
+        _RUNNING.add(task_key)
     try:
         status, summary = executor(conn)
     except Exception as exc:
         status, summary = "failed", texto_de_error(exc)
+    finally:
+        with _RUNNING_LOCK:
+            _RUNNING.discard(task_key)
 
     task = get_scheduled_task(conn, task_key) or task  # el horario pudo cambiar mientras corría
     if status == "busy":
@@ -584,5 +602,5 @@ __all__ = [
     "ensure_default_tasks", "list_scheduled_tasks", "get_scheduled_task",
     "set_task_interval", "set_task_schedule", "opciones_de_tarea", "set_task_options",
     "zona_horaria", "nombre_zona_horaria", "siguiente_a_hora_fija",
-    "run_scheduled_task", "claim_due_tasks", "tick_due_tasks",
+    "run_scheduled_task", "running_task_keys", "claim_due_tasks", "tick_due_tasks",
 ]

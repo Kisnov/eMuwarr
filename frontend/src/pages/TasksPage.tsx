@@ -259,7 +259,9 @@ function runLength(log: TaskRunLogEntry) {
 // The open task lives in the address (/tasks/<task_key>), so a reload or a bookmark opens it again.
 function taskFromPath(): string | null {
   const [, page, key] = window.location.pathname.split('/')
-  return page === 'tasks' && key ? decodeURIComponent(key) : null
+  if (page !== 'tasks' || !key) return null
+  // A malformed address (a stray «%») opens the list rather than breaking the page.
+  try { return decodeURIComponent(key) } catch { return null }
 }
 
 function setTaskPath(key: string | null) {
@@ -269,7 +271,7 @@ function setTaskPath(key: string | null) {
 
 // A task runs when it was started here or when the server says so (a scheduled run, or one started elsewhere).
 function isRunning(task: ScheduledTask, run: RunState | undefined) {
-  return !!run?.running || task.last_status === 'running'
+  return !!run?.running || !!task.running || task.last_status === 'running'
 }
 
 const isFailed = (task: ScheduledTask) => task.enabled && task.last_status === 'failed'
@@ -385,7 +387,7 @@ function useRunsThatFit(ref: RefObject<HTMLOListElement | null>, active: boolean
     const items = () => Array.from(list.children) as HTMLElement[]
     const measure = () => {
       const all = items()
-      for (const row of all) row.style.display = ''
+      for (const row of all) row.classList.remove('task-runs__item--past')
       // No layout (tests, a hidden tab): show them all.
       if (list.getBoundingClientRect().height === 0) return
       const panel = list.closest<HTMLElement>('.task-panel')
@@ -406,7 +408,7 @@ function useRunsThatFit(ref: RefObject<HTMLOListElement | null>, active: boolean
         if (i >= least && row.getBoundingClientRect().bottom > limit + 1) break
         shown = i + 1
       }
-      all.forEach((row, i) => { row.style.display = i < shown ? '' : 'none' })
+      all.forEach((row, i) => row.classList.toggle('task-runs__item--past', i >= shown))
     }
     measure()
     window.addEventListener('resize', measure)
@@ -422,7 +424,9 @@ function useRunsThatFit(ref: RefObject<HTMLOListElement | null>, active: boolean
 
 // The last runs: state, start, length and what it said. A completed run is plain text; only Error, Omitido and the
 // like carry the coloured pill, so the exceptions stand out.
-function RecentRuns({ runs, besideList, onOpenLogs }: { runs: RecentRunsState; besideList: boolean; onOpenLogs?: () => void }) {
+function RecentRuns({ runs, besideList, onOpenLogs, onRetry }: {
+  runs: RecentRunsState; besideList: boolean; onOpenLogs?: () => void; onRetry: () => void
+}) {
   const idTitle = useId()
   const listRef = useRef<HTMLOListElement>(null)
   const { logs, noHistory, error } = runs
@@ -438,9 +442,14 @@ function RecentRuns({ runs, besideList, onOpenLogs }: { runs: RecentRunsState; b
       {noHistory && (
         <p className="tareas-logs-aviso">{t('Esta tarea corre tan a menudo que no guarda historial: aquí sale su última ejecución.')}</p>
       )}
-      {error && !shown ? (
-        <p className="tareas-logs-aviso tareas-error-linea" role="alert"><IconoAviso />{error}</p>
-      ) : shown === null ? (
+      {/* A read that failed says so, also over the runs read before (they may be out of date), and can be retried. */}
+      {error && (
+        <p className="tareas-logs-aviso tareas-error-linea" role="alert">
+          <IconoAviso />{shown ? t('No se pudo actualizar el historial: {error}', { error }) : error}{' '}
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onRetry}>{t('Reintentar')}</button>
+        </p>
+      )}
+      {error && !shown ? null : shown === null ? (
         <p className="tareas-logs-aviso">{t('Cargando…')}</p>
       ) : shown.length === 0 ? (
         <p className="tareas-logs-aviso">{t('Sin ejecuciones registradas todavía.')}</p>
@@ -467,9 +476,9 @@ function RecentRuns({ runs, besideList, onOpenLogs }: { runs: RecentRunsState; b
 // The open task: what it said last and its actions; a band with what it does, when it ran and runs next and when it
 // runs (side by side on a wide panel); then its last runs, beside its other settings when it has any. Under its row
 // (narrow screens) the row is the header.
-function TaskPanel({ task, run, runs, stacked, panelId, nameId, onRun, onChanged, onFocusInside, onNavigate }: {
+function TaskPanel({ task, run, runs, stacked, panelId, nameId, onRun, onChanged, onFocusInside, onRetryRuns, onNavigate }: {
   task: ScheduledTask; run: RunState | undefined; runs: RecentRunsState; stacked: boolean; panelId: string
-  nameId: string; onRun: () => void; onChanged: () => void; onFocusInside: () => void
+  nameId: string; onRun: () => void; onChanged: () => void; onFocusInside: () => void; onRetryRuns: () => void
   onNavigate?: (page: string) => void
 }) {
   const base = useId()
@@ -523,6 +532,8 @@ function TaskPanel({ task, run, runs, stacked, panelId, nameId, onRun, onChanged
 
   // Se guarda al salir del campo, no a cada cambio: dos PUT seguidos podían llegar en orden inverso.
   function handleHoraBlur() {
+    // Read-only while a save is out, so nothing new can wait here; a second PUT could land before the first.
+    if (saving) return
     if (hora && hora !== task.run_at) guardarHorario({ run_at: hora })
   }
 
@@ -608,6 +619,8 @@ function TaskPanel({ task, run, runs, stacked, panelId, nameId, onRun, onChanged
                   value={hora}
                   onChange={e => setHora(e.target.value)}
                   onBlur={handleHoraBlur}
+                  readOnly={saving}
+                  aria-disabled={saving || undefined}
                 />
                 <span className="form-hint">{t('Cada día, hora de {timezone}', { timezone: task.timezone })}</span>
               </div>
@@ -655,7 +668,8 @@ function TaskPanel({ task, run, runs, stacked, panelId, nameId, onRun, onChanged
             )}
           </div>
         )}
-        <RecentRuns runs={runs} besideList={!stacked} onOpenLogs={stacked ? () => setLogsOpen(true) : undefined} />
+        <RecentRuns runs={runs} besideList={!stacked} onOpenLogs={stacked ? () => setLogsOpen(true) : undefined}
+          onRetry={onRetryRuns} />
       </div>
     </section>
   )
@@ -664,11 +678,14 @@ function TaskPanel({ task, run, runs, stacked, panelId, nameId, onRun, onChanged
 // Cuántas tareas hay en cada estado que merezca una línea arriba: lo que falló y lo que corre ahora.
 // «N con error» is also a button that opens the next task that failed; the line stays a status, so a new count is
 // announced.
-function ResumenTareas({ tasks, onNextFailed }: { tasks: ScheduledTask[]; onNextFailed: () => void }) {
+function ResumenTareas({ tasks, runs, onNextFailed }: {
+  tasks: ScheduledTask[]; runs: Record<string, RunState>; onNextFailed: () => void
+}) {
   const hintId = useId()
   const activas = tasks.filter(x => x.enabled)
   const falladas = activas.filter(isFailed).length
-  const enCurso = activas.filter(x => x.last_status === 'running').length
+  // Running here or in the server, like the rows and the panel say.
+  const enCurso = activas.filter(x => isRunning(x, runs[x.task_key])).length
   if (falladas === 0 && enCurso === 0) return null
   return (
     <p className="tareas-resumen-pagina" role="status">
@@ -714,15 +731,20 @@ export function TasksPage({ onNavigate }: { onNavigate?: (page: string) => void 
   const base = useId()
 
   // Con `silencioso`, una recarga en segundo plano que falla deja las tarjetas que ya había.
+  // Reads can overlap (a push event, a run, a save): only the newest one's answer is kept.
+  const lastRead = useRef(0)
   const load = useCallback(async (silencioso = false) => {
+    const read = ++lastRead.current
     if (!silencioso) setError(null)
     try {
-      setTasks(await getScheduledTasks())
+      const list = await getScheduledTasks()
+      if (read !== lastRead.current) return
+      setTasks(list)
       setError(null)
     } catch {
-      if (!silencioso) setError(t('Error al cargar las tareas automáticas'))
+      if (read === lastRead.current && !silencioso) setError(t('Error al cargar las tareas automáticas'))
     } finally {
-      setLoading(false)
+      if (read === lastRead.current) setLoading(false)
     }
   }, [])
 
@@ -752,7 +774,7 @@ export function TasksPage({ onNavigate }: { onNavigate?: (page: string) => void 
   }, [selectedKey, selectedFailed, recovered])
   const openKey = stacked && closed ? null : selected?.task_key ?? null
   // A picked task the server no longer lists (an old bookmark) is dropped, so the first failure shows and pins as usual.
-  const pickedGone = picked !== null && tasks.length > 0 && !tasks.some(x => x.task_key === picked)
+  const pickedGone = picked !== null && !loading && !error && !tasks.some(x => x.task_key === picked)
   useEffect(() => { if (pickedGone) setPicked(null) }, [pickedGone])
   // The address names the picked task, and is only written while Tareas is on screen: the page stays mounted, hidden,
   // under the other sections, where a push event can still pin a task.
@@ -789,6 +811,11 @@ export function TasksPage({ onNavigate }: { onNavigate?: (page: string) => void 
       },
     ).finally(() => runsInFlight.current.delete(ticket))
   }, [readKey, readStamp, cachedStamp])
+
+  // «Reintentar» on the runs: forgets what was read for that task, so the effect above reads it again.
+  function retryRuns(key: string) {
+    setRecentRuns(c => (c[key] ? { ...c, [key]: { ...c[key], stamp: '' } } : c))
+  }
 
   // «N con error» brings the row it opened into view. Beside the panel the list scrolls on its own when it is taller
   // than the screen, and focus stays on the pill. On a narrow screen the row holds the whole panel: its header goes to
@@ -882,7 +909,8 @@ export function TasksPage({ onNavigate }: { onNavigate?: (page: string) => void 
   const panelFor = (task: ScheduledTask) => (
     <TaskPanel key={task.task_key} task={task} run={runs[task.task_key]} runs={recentRuns[task.task_key] ?? NO_RUNS_YET}
       stacked={stacked} panelId={panelId} nameId={nameId(task.task_key)} onRun={() => runNow(task)}
-      onChanged={() => { pin(task.task_key); load() }} onFocusInside={() => pin(task.task_key)} onNavigate={onNavigate} />
+      onChanged={() => { pin(task.task_key); load() }} onFocusInside={() => pin(task.task_key)}
+      onRetryRuns={() => retryRuns(task.task_key)} onNavigate={onNavigate} />
   )
 
   return (
@@ -893,7 +921,7 @@ export function TasksPage({ onNavigate }: { onNavigate?: (page: string) => void 
           <h1 className="page-title">{t('Tareas')}</h1>
           <div className="page-subtitle">{t('Tareas automáticas de sincronización')}</div>
         </div>
-        {!loading && !error && <ResumenTareas tasks={tasks} onNextFailed={openNextFailed} />}
+        {!loading && !error && <ResumenTareas tasks={tasks} runs={runs} onNextFailed={openNextFailed} />}
       </div>
       <span className="solo-lector" role="status">{opened}</span>
 

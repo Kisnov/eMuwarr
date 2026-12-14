@@ -585,6 +585,9 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Past what fits beside the list (useRunsThatFit): out of the layout, so it leaves no empty strip. */
+.task-runs__item--past { display: none; }
+
 .task-runs__item + .task-runs__item {
   border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
 }
