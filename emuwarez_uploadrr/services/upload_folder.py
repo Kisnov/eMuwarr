@@ -206,7 +206,7 @@ def prepare_pack_folder(
                 "errors": [texto_de_error(e) if isinstance(e, CouldNotPrepare)
                            else t("No se pudieron enlazar los capítulos: {error}", error=texto_de_error(e))]}
 
-    _mark_disk(root, target)
+    _mark_disk(root)
     return {"status": "ready", "carpeta": target, "errors": [],
             "metodos": sorted(methods), "cuantos": len(files)}
 
@@ -260,7 +260,7 @@ def prepare_disc_folder(
         shutil.rmtree(target, ignore_errors=True)
         return {"status": "blocked", "carpeta": None,
                 "errors": [t("No se pudo enlazar el disco en {path}: {error}", path=target, error=texto_de_error(e))]}
-    _mark_disk(root, target)
+    _mark_disk(root)
     return {"status": "ready", "carpeta": target, "errors": [], "metodos": sorted(methods), "cuantos": len(files)}
 
 
@@ -302,7 +302,7 @@ def prepare_single_file(
                 "errors": [texto_de_error(e) if isinstance(e, CouldNotPrepare)
                            else t("No se pudo enlazar en {path}: {error}", path=root, error=texto_de_error(e))]}
 
-    _mark_disk(root, target)
+    _mark_disk(root)
     return {"status": "ready", "ruta": target, "errors": [],
             "metodos": [method], "cuantos": 1}
 
@@ -411,33 +411,37 @@ def root_of(path: Optional[str]) -> Optional[str]:
 DISK_MARKER = ".emuwarr-uploads"
 
 
-def _used_before(root: str, made: str) -> bool:
-    """Whether an earlier upload left something in `root`: a job's prepared path other than `made` (that one only if a
-    finished upload seeds it: a failed try at it is the same upload being retried), or any seeded link remembered after
-    its row went, `made` included. True when it can't be told: then the folder is not marked."""
+def _used_before(root: str) -> bool:
+    """Whether qBittorrent may seed something from `root`: a prepared path there of an upload that went out (completed,
+    or its torrent uploaded), or a seeded link remembered after its row went. A failed or cancelled try seeds nothing.
+    True when it can't be told: then the folder is not marked."""
     from ..database import db, get_json_state
     from .upload_execution.ciclo_de_vida import ENLACES_SEMBRADOS_SIN_FILA
-    prefix = root.rstrip("/") + "/"
+    # By path components, against the folder as configured and as resolved (a record may use either spelling).
+    folders = {os.path.abspath(root), os.path.realpath(root)}
+
+    def inside(p: Optional[str]) -> bool:
+        return bool(p) and any(is_within(p, f) and os.path.abspath(p) != f for f in folders)
     try:
         with db() as conn:
-            if conn.execute("SELECT 1 FROM upload_jobs WHERE substr(prepared_path, 1, ?) = ? AND (prepared_path != ?"
-                            " OR status = 'completed' OR torrent_subido = 1) LIMIT 1",
-                            (len(prefix), prefix, made)).fetchone():
+            rows = conn.execute("SELECT prepared_path FROM upload_jobs WHERE prepared_path IS NOT NULL "
+                                "AND (status = 'completed' OR torrent_subido = 1)").fetchall()
+            if any(inside(r[0]) for r in rows):
                 return True
-            return any(p.startswith(prefix) for p in get_json_state(conn, ENLACES_SEMBRADOS_SIN_FILA) or [])
+            return any(inside(p) for p in get_json_state(conn, ENLACES_SEMBRADOS_SIN_FILA) or [])
     except Exception:
         logger.warning("No se pudo mirar si la carpeta de subidas %s ya se usó", root, exc_info=True)
         return True
 
 
-def _mark_disk(root: Optional[str], made: str) -> None:
-    """Leaves the marker in a new extra uploads folder after its first upload (`made`). Not in one an earlier upload
-    already used: without its marker that may be the directory underneath while its disk is unmounted, and marking it
+def _mark_disk(root: Optional[str]) -> None:
+    """Leaves the marker in a new extra uploads folder after its first upload. Not in one an earlier upload already
+    seeds from: without its marker that may be the directory underneath while its disk is unmounted, and marking it
     would make the links remembered there look deleted. The marker comes back by hand (the guide says so)."""
     if not root or root == UPLOADS_ROOT:
         return
     marker = os.path.join(root, DISK_MARKER)
-    if os.path.lexists(marker) or _used_before(root, made):
+    if os.path.lexists(marker) or _used_before(root):
         return
     try:
         with open(marker, "x", encoding="utf-8") as f:
@@ -450,7 +454,7 @@ def _mark_disk(root: Optional[str], made: str) -> None:
 
 def disk_marked(root: str) -> bool:
     """Whether an extra uploads folder is fine as to its marker: it has it, or nothing has used it yet."""
-    return os.path.isfile(os.path.join(root, DISK_MARKER)) or not _used_before(root, "")
+    return os.path.isfile(os.path.join(root, DISK_MARKER)) or not _used_before(root)
 
 
 def folder_reachable(root: Optional[str]) -> bool:
@@ -485,6 +489,10 @@ def root_for(file: Optional[str]) -> str:
         if not file:
             return UPLOADS_ROOT
     for root in roots:
+        if root != UPLOADS_ROOT and not disk_marked(root):
+            # Used before and now without its marker: maybe the directory under its unmounted disk. Nothing new goes
+            # there (remounting would hide it) until Diagnóstico's warning is dealt with.
+            continue
         probe = check_link(file, root=root)
         if probe["ok"] and probe["tipo"] == "duro":
             return root

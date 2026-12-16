@@ -508,7 +508,9 @@ def test_an_empty_extra_folder_proves_nothing(disks, db_conn):
 
     _delete_another(db_conn)
     assert get_json_state(db_conn, ENLACES_SEMBRADOS_SIN_FILA) == [str(link)]
-    assert upload_folder.reason_not_to_edit(str(disks["episode"]), db_conn) == (
+    # Refused either way: nothing new goes to that folder now, so the episode would only get a symlink.
+    assert upload_folder.reason_not_to_edit(str(disks["episode"]), db_conn)
+    assert upload_folder._seeded_through_symlink(str(disks["episode"]), db_conn) == (
         f"no se puede mirar {link}: su carpeta de subidas no está disponible ahora")
 
 
@@ -584,7 +586,8 @@ def test_a_new_upload_under_a_remembered_name_does_not_mark_the_folder(disks, db
     os.unlink(first)
     marker.unlink()
 
-    assert upload_folder.prepare_single_file(str(disks["episode"]), "Show.S01E01.mkv")["ruta"] == first
+    # Forced into that folder (the queue reuses an existing name's folder, here as if the old one were still visible).
+    upload_folder.prepare_single_file(str(disks["episode"]), "Show.S01E01.mkv", root=str(disks["uploads_b"]))
     assert not marker.exists()
     assert get_json_state(db_conn, ENLACES_SEMBRADOS_SIN_FILA) == [first]
 
@@ -597,3 +600,22 @@ def test_a_retry_in_a_new_folder_still_marks_it(disks, db_conn):
     db_conn.commit()
     upload_folder.prepare_single_file(str(disks["episode"]), "Show.S01E01.mkv")
     assert (disks["uploads_b"] / upload_folder.DISK_MARKER).is_file()
+
+
+def test_a_used_folder_without_its_marker_gets_nothing_new(disks, db_conn):
+    """Used before and now without the marker (maybe the bare directory under its unmounted disk): a new upload that
+    could hard-link there goes to the main folder instead, where remounting can't hide it."""
+    disks["uploads_a"].mkdir()
+    first = upload_folder.prepare_single_file(str(disks["episode"]), "Show.S01E01.mkv")["ruta"]
+    _remember_seeded(db_conn, first)
+    (disks["uploads_b"] / upload_folder.DISK_MARKER).unlink()
+    assert upload_folder.root_for(str(disks["episode"])) == upload_folder.UPLOADS_ROOT
+
+
+def test_earlier_use_is_seen_through_another_spelling_of_the_folder(disks, db_conn):
+    """A record written through a symlinked alias of the extra folder still counts as an earlier use."""
+    alias = disks["b"] / "alias"
+    os.symlink(disks["uploads_b"], alias)
+    _job(db_conn, "completed", str(disks["uploads_b"] / "Old.mkv"))
+    db_conn.commit()
+    assert upload_folder._used_before(str(alias))
