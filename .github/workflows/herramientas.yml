@@ -1,0 +1,65 @@
+name: Herramientas de la imagen
+
+# Cada semana mira si hay versión nueva de mkbrr, go-bdinfo y oxipng (los ARG del Dockerfile, que Dependabot no ve)
+# y, si la hay con 7 días publicada, abre un PR a dev con la subida (oxipng con el sha256 de cada binario).
+# ffmpeg, mediainfo y mkvtoolnix vienen de apt de Debian: se actualizan con la imagen base y el upgrade diario.
+# Con github.token el PR no lanza CI ni la imagen de prueba: cierra y reabre el PR (o sube un commit) para lanzarlos.
+on:
+  schedule:
+    - cron: "23 6 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths: ['.github/workflows/herramientas.yml', 'scripts/actualizar_herramientas.py']
+
+permissions: {}
+
+jobs:
+  probar:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/actualizar_herramientas.py --solo-ver
+
+  actualizar:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1  # zizmor: ignore[artipacked]
+        with:
+          ref: dev
+      - id: subir
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/actualizar_herramientas.py | tee "$RUNNER_TEMP/salida.txt"
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cambios="$(sed -n 's/^CAMBIOS: //p' "$RUNNER_TEMP/salida.txt")"
+          if [ "$cambios" = "ninguno" ]; then exit 0; fi
+          rama=chore/herramientas-imagen
+          # Un PR de subida abierto se revisa y se fusiona primero: no se le rehace la rama (se perderían sus ediciones).
+          if [ -n "$(gh pr list --head "$rama" --state open --json number --jq '.[].number')" ]; then
+            echo "::notice::Ya hay un PR de subida abierto; la próxima semana se vuelve a mirar."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$rama"
+          git commit -am "chore: la imagen sube sus herramientas ($cambios)"
+          git push --force origin "$rama"  # la rama es de la automatización y no tiene PR abierto
+          gh pr create --base dev --head "$rama" \
+            --title "chore: la imagen sube sus herramientas" \
+            --body "Subida automática semanal de las herramientas fijadas en el Dockerfile: $cambios."
