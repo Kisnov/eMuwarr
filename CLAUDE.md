@@ -18,7 +18,9 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   PR. Group related changes: no PR per one-line fix. Open PRs as non-draft so CodeRabbit reviews them; its standing
   rules per path live in `.coderabbit.yaml`. Qodo (free tier) reviews each
   PR when it opens; it reads this file and `.pr_agent.toml`, which points it at `.coderabbit.yaml`. Its settings live in
-  `.pr_agent.toml` and its dashboard; reply to its threads like CodeRabbit's.
+  `.pr_agent.toml` and its dashboard; reply to its threads like CodeRabbit's. The same open-source engine also runs as
+  `pr-agent.yml` on Gemini's free API tier (secret `GEMINI_API_KEY`; a non-Claude model on purpose): it reviews a PR
+  to `dev` when it opens, not on each push, and Kisnov re-runs it with a `/review`, `/improve` or `/ask …` comment.
 - The UI is Spanish by default (the users come from Spanish trackers) with an English translation, chosen per install
   in Ajustes (`ui_language`). A new UI string goes through `t()`/`tj()` (`frontend/src/i18n/`) with its English entry
   in `i18n/en/<area>.ts`, keyed by the Spanish text; `i18n.test.tsx` fails on a missing or unused entry. Text the

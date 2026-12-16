@@ -1,4 +1,4 @@
-# Qodo (PR-Agent) settings. Free tier only.
+# PR-Agent settings: Qodo's hosted app and the self-hosted pr-agent.yml (Gemini free tier) both read this file.
 [pr_reviewer]
 extra_instructions = """\
 The standing per-path rules live in `.coderabbit.yaml` (reviews.path_instructions): apply them too.

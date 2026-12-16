@@ -1,0 +1,44 @@
+name: PR-Agent
+
+# Open-source PR-Agent reviews each PR to dev with Gemini's free API tier (a model family other than the one that
+# writes the PRs). Settings and review instructions come from .pr_agent.toml. It reads the PR through the API only:
+# no checkout, nothing from the PR runs. Needs the GEMINI_API_KEY secret (Google AI Studio, free tier, no billing).
+on:
+  pull_request:
+    branches: [dev]
+    # No synchronize: a review per push would spend the free daily quota. Comment /review or /improve to re-run.
+    types: [opened, reopened, ready_for_review]
+  issue_comment: # zizmor: ignore[dangerous-triggers] only Kisnov triggers it (job if), no checkout
+    types: [created]
+
+permissions: {}
+
+jobs:
+  pr-agent:
+    if: >-
+      (github.event_name == 'pull_request' && !github.event.pull_request.draft &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.sender.type != 'Bot') ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+       github.event.comment.user.login == 'Kisnov' && startsWith(github.event.comment.body, '/'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: pr-agent-${{ github.event.pull_request.number || github.event.issue.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: docker://pragent/pr-agent@sha256:94c7134dc1d6addde4e3d62738d6076996e3cf0ef561fc5e15eb72d46667e2dd # 0.51.0-github_action
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GOOGLE_AI_STUDIO.GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          # Each model has its own free quota, so the fallback still answers when the first one is spent.
+          config.model: gemini/gemini-4-hydrogen
+          config.fallback_models: '["gemini/gemini-3.8-flash"]'
+          # The PR body is written by hand: never overwrite it. /improve also runs the review.
+          github_action_config.auto_describe: "false"
+          github_action_config.auto_review: "true"
+          github_action_config.auto_improve: "true"
