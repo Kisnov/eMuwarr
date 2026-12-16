@@ -551,6 +551,11 @@ def delete_upload_job(job_id: int, confirmation: str | None = None, conn=None) -
                 f"SELECT prepared_path FROM upload_jobs WHERE prepared_path IN ({','.join('?' * len(sembradas))}) "
                 f"AND id NOT IN ({marcas}) AND status != 'completed' AND torrent_subido = 0",
                 (*sembradas, *chain))} if sembradas else set()
+            # One on an extra uploads folder is remembered even with no other row: that disk can go away, and while it
+            # is gone neither the folder scan nor any row would show that qBittorrent seeds from it (a pack's
+            # symlinks to the main disk's episodes, which must then not be edited).
+            compartidas |= {r for r in sembradas
+                            if upload_folder.configured_root_of(r) not in (None, upload_folder.UPLOADS_ROOT)}
             # Los que ya no están en disco (se borró el torrent con sus datos) dejan de apuntarse; con la carpeta de
             # subidas fuera de alcance, o sin poder mirar, no se sabe, y se quedan.
             ahora = sin_fila | compartidas

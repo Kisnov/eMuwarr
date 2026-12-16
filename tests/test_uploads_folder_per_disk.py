@@ -547,3 +547,25 @@ def test_a_used_folder_without_its_marker_is_not_marked_again(disks, db_conn):
     assert get_json_state(db_conn, ENLACES_SEMBRADOS_SIN_FILA) == [first]
     check = check_uploads_dirs()
     assert check["status"] == "warning" and f"Falta {upload_folder.DISK_MARKER} en {disks['uploads_b']}" in check["message"]
+
+
+def test_a_seeded_pack_on_an_extra_disk_is_remembered_when_its_only_job_goes(disks, db_conn):
+    """Its only upload deleted, a pack on disk B that links an episode of the main disk is still remembered: with
+    disk B gone, that episode is not edited, since nothing else would say qBittorrent seeds it."""
+    from emuwarez_uploadrr.database import get_json_state
+    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
+    from emuwarez_uploadrr.services.upload_execution.ciclo_de_vida import ENLACES_SEMBRADOS_SIN_FILA
+    pack = disks["uploads_b"] / "Show S01"
+    pack.mkdir()
+    (disks["uploads_b"] / upload_folder.DISK_MARKER).write_text("")
+    main_episode = disks["a"] / "E02.mkv"
+    main_episode.write_bytes(b"x")
+    os.symlink(main_episode, pack / "E02.mkv")
+    job = _job(db_conn, "completed", str(pack))
+    db_conn.commit()
+    assert delete_upload_job(job, confirmation=DELETE_CONFIRMATION_TOKEN, conn=db_conn)["ok"]
+    assert get_json_state(db_conn, ENLACES_SEMBRADOS_SIN_FILA) == [str(pack)]
+
+    shutil.rmtree(disks["uploads_b"])               # disk B unmounted: its bare directory stays
+    disks["uploads_b"].mkdir()
+    assert upload_folder.reason_not_to_edit(str(main_episode), db_conn)
