@@ -412,17 +412,19 @@ DISK_MARKER = ".emuwarr-uploads"
 
 
 def _used_before(root: str, made: str) -> bool:
-    """Whether an earlier upload left something in `root` (a job's prepared path, or a seeded link remembered after
-    its row went), other than `made`. True when it can't be told: then the folder is not marked."""
+    """Whether an earlier upload left something in `root`: a job's prepared path other than `made` (that one only if a
+    finished upload seeds it: a failed try at it is the same upload being retried), or any seeded link remembered after
+    its row went, `made` included. True when it can't be told: then the folder is not marked."""
     from ..database import db, get_json_state
     from .upload_execution.ciclo_de_vida import ENLACES_SEMBRADOS_SIN_FILA
     prefix = root.rstrip("/") + "/"
     try:
         with db() as conn:
-            if conn.execute("SELECT 1 FROM upload_jobs WHERE substr(prepared_path, 1, ?) = ? AND prepared_path != ?"
-                            " LIMIT 1", (len(prefix), prefix, made)).fetchone():
+            if conn.execute("SELECT 1 FROM upload_jobs WHERE substr(prepared_path, 1, ?) = ? AND (prepared_path != ?"
+                            " OR status = 'completed' OR torrent_subido = 1) LIMIT 1",
+                            (len(prefix), prefix, made)).fetchone():
                 return True
-            return any(p.startswith(prefix) and p != made for p in get_json_state(conn, ENLACES_SEMBRADOS_SIN_FILA) or [])
+            return any(p.startswith(prefix) for p in get_json_state(conn, ENLACES_SEMBRADOS_SIN_FILA) or [])
     except Exception:
         logger.warning("No se pudo mirar si la carpeta de subidas %s ya se usó", root, exc_info=True)
         return True

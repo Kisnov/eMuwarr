@@ -569,3 +569,31 @@ def test_a_seeded_pack_on_an_extra_disk_is_remembered_when_its_only_job_goes(dis
     shutil.rmtree(disks["uploads_b"])               # disk B unmounted: its bare directory stays
     disks["uploads_b"].mkdir()
     assert upload_folder.reason_not_to_edit(str(main_episode), db_conn)
+
+
+def test_a_new_upload_under_a_remembered_name_does_not_mark_the_folder(disks, db_conn):
+    """The same release name as a remembered seeded link: still an earlier use, so no marker is left."""
+    from emuwarez_uploadrr.database import get_json_state
+    from emuwarez_uploadrr.services.upload_execution.ciclo_de_vida import ENLACES_SEMBRADOS_SIN_FILA
+    disks["uploads_a"].mkdir()
+    first = upload_folder.prepare_single_file(str(disks["episode"]), "Show.S01E01.mkv")["ruta"]
+    _remember_seeded(db_conn, first)
+    db_conn.execute("DELETE FROM upload_jobs")      # only the remembered link is left
+    db_conn.commit()
+    marker = disks["uploads_b"] / upload_folder.DISK_MARKER
+    os.unlink(first)
+    marker.unlink()
+
+    assert upload_folder.prepare_single_file(str(disks["episode"]), "Show.S01E01.mkv")["ruta"] == first
+    assert not marker.exists()
+    assert get_json_state(db_conn, ENLACES_SEMBRADOS_SIN_FILA) == [first]
+
+
+def test_a_retry_in_a_new_folder_still_marks_it(disks, db_conn):
+    """A failed first try at the same name is the same upload: the new folder gets its marker."""
+    disks["uploads_a"].mkdir()
+    target = str(disks["uploads_b"] / "Show.S01E01.mkv")
+    _job(db_conn, "failed", target)
+    db_conn.commit()
+    upload_folder.prepare_single_file(str(disks["episode"]), "Show.S01E01.mkv")
+    assert (disks["uploads_b"] / upload_folder.DISK_MARKER).is_file()
