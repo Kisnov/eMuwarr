@@ -60,6 +60,27 @@ De ahí salen las reglas:
   la biblioteca* → *Rutas permitidas*, que por defecto es `/data`. Si montas la raíz de datos en otra ruta,
   ponla ahí.
 
+### Películas y series en discos distintos
+
+Funciona: monta cada disco por separado, con las mismas rutas que usan Radarr, Sonarr y qBittorrent.
+
+```yaml
+    environment:
+      UPLOADRR_UPLOADS_DIR: /data/disco_b/uploads/emu
+    volumes:
+      - /srv/emuwarr/config:/config
+      - /mnt/disco_a:/data/disco_a   # películas
+      - /mnt/disco_b:/data/disco_b   # series
+```
+
+Las dos cuelgan de `/data`, así que las *Rutas permitidas* por defecto ya las cubren. Si Radarr o Sonarr las ven en
+otra ruta, añade una regla de *Mapeo de rutas* para cada una.
+
+La carpeta de subidas es una sola, y un enlace duro no cruza de disco. Ponla en el disco del que más subas. Lo del
+otro disco se sube igual, con un enlace simbólico y lo que eso supone (arriba): un fichero suelto sale con el nombre
+de la biblioteca y no se editan sus pistas. La comprobación de la subida lo avisa. Si puedes, lo más cómodo sigue
+siendo un solo volumen con la media y la carpeta de subidas.
+
 La app no borra los enlaces de una subida completada, porque qBittorrent siembra de ahí. Al borrar una subida en
 Subidas solo se quitan los enlaces de los intentos fallidos o cancelados que no use otra subida. El nombre del fichero de la
 biblioteca no se cambia; un MKV que no comparte ningún torrent (un solo enlace) recibe en su sitio el nombre de las
