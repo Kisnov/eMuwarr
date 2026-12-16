@@ -50,13 +50,16 @@ jobs:
           cambios="$(sed -n 's/^CAMBIOS: //p' "$RUNNER_TEMP/salida.txt")"
           if [ "$cambios" = "ninguno" ]; then exit 0; fi
           rama=chore/herramientas-imagen
+          # Un PR de subida abierto se revisa y se fusiona primero: no se le rehace la rama (se perderían sus ediciones).
+          if [ -n "$(gh pr list --head "$rama" --state open --json number --jq '.[].number')" ]; then
+            echo "::notice::Ya hay un PR de subida abierto; la próxima semana se vuelve a mirar."
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -C "$rama"
           git commit -am "chore: la imagen sube sus herramientas ($cambios)"
-          git push --force-with-lease origin "$rama" || git push --force origin "$rama"
-          if [ -z "$(gh pr list --head "$rama" --state open --json number --jq '.[].number')" ]; then
-            gh pr create --base dev --head "$rama" \
-              --title "chore: la imagen sube sus herramientas" \
-              --body "Subida automática semanal de las herramientas fijadas en el Dockerfile: $cambios."
-          fi
+          git push --force origin "$rama"  # la rama es de la automatización y no tiene PR abierto
+          gh pr create --base dev --head "$rama" \
+            --title "chore: la imagen sube sus herramientas" \
+            --body "Subida automática semanal de las herramientas fijadas en el Dockerfile: $cambios."
