@@ -619,3 +619,12 @@ def test_earlier_use_is_seen_through_another_spelling_of_the_folder(disks, db_co
     _job(db_conn, "completed", str(disks["uploads_b"] / "Old.mkv"))
     db_conn.commit()
     assert upload_folder._used_before(str(alias))
+
+
+def test_earlier_use_through_an_alias_counts_for_the_real_folder(disks, db_conn):
+    """The other way round: the record went through an alias and the setting names the real folder."""
+    alias = disks["b"] / "alias"
+    os.symlink(disks["uploads_b"], alias)
+    _job(db_conn, "completed", str(alias / "Old.mkv"))
+    db_conn.commit()
+    assert upload_folder._used_before(str(disks["uploads_b"]))

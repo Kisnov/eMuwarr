@@ -417,11 +417,15 @@ def _used_before(root: str) -> bool:
     True when it can't be told: then the folder is not marked."""
     from ..database import db, get_json_state
     from .upload_execution.ciclo_de_vida import ENLACES_SEMBRADOS_SIN_FILA
-    # By path components, against the folder as configured and as resolved (a record may use either spelling).
+    # By path components, both sides as written and as resolved (a record and the setting may use different
+    # spellings of the folder; a symlinked alias still resolves while the disk behind it is unmounted).
     folders = {os.path.abspath(root), os.path.realpath(root)}
 
     def inside(p: Optional[str]) -> bool:
-        return bool(p) and any(is_within(p, f) and os.path.abspath(p) != f for f in folders)
+        if not p:
+            return False
+        spellings = {os.path.abspath(p), os.path.realpath(p)}
+        return any(is_within(s, f) and s != f for s in spellings for f in folders)
     try:
         with db() as conn:
             rows = conn.execute("SELECT prepared_path FROM upload_jobs WHERE prepared_path IS NOT NULL "
