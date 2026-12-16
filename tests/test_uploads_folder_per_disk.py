@@ -22,6 +22,7 @@ def disks(tmp_path, monkeypatch):
     (a / "movies").mkdir(parents=True)
     (b / "series").mkdir(parents=True)
     uploads_a, uploads_b = a / "uploads", b / "uploads"
+    uploads_b.mkdir()  # an extra folder has to exist: the app never creates one (its disk may be unmounted)
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(uploads_a))
     monkeypatch.setattr(upload_folder, "EXTRA_UPLOADS_ROOTS", [str(uploads_b)])
     real_link = os.link
@@ -45,9 +46,9 @@ def disks(tmp_path, monkeypatch):
 # --- configuration -------------------------------------------------------------------------------------------------
 
 def test_the_variable_takes_absolute_paths_separated_like_path():
-    assert upload_folder._parse_roots("/data/b/uploads/emu:relative/x: /data/c/up/ :") == [
-        "/data/b/uploads/emu", "/data/c/up"]
-    assert upload_folder._parse_roots("") == []
+    assert upload_folder._parse_roots("/data/b/uploads/emu:relative/x: /data/c/up/ :~/up") == (
+        ["/data/b/uploads/emu", "/data/c/up"], ["relative/x", "~/up"])
+    assert upload_folder._parse_roots("") == ([], [])
 
 
 def test_without_extra_folders_there_is_one_folder_and_no_probe(tmp_path, monkeypatch):
@@ -69,8 +70,63 @@ def test_an_extra_folder_that_is_a_mount_point_is_not_used(disks, monkeypatch):
     monkeypatch.setattr(os.path, "ismount", lambda p: str(p) == str(disks["uploads_b"]) or real_ismount(p))
 
     assert upload_folder.uploads_roots() == [str(disks["uploads_a"])]
-    assert "punto de montaje" in upload_folder.ignored_extra_root(str(disks["uploads_b"]))
+    assert upload_folder.ignored_extra_root(str(disks["uploads_b"])) == (
+        "es un punto de montaje (el disco entero): usa una carpeta propia dentro, p. ej. "
+        f"{disks['uploads_b'] / 'uploads' / 'emu'}")
     assert upload_folder.root_for(str(disks["episode"])) == str(disks["uploads_a"])
+
+
+def test_a_missing_extra_folder_is_not_used_nor_created(disks):
+    """Its disk may not be mounted: creating it would put uploads on the disk below, hidden once it mounts again."""
+    disks["uploads_b"].rmdir()
+
+    assert upload_folder.uploads_roots() == [str(disks["uploads_a"])]
+    assert upload_folder.ignored_extra_root(str(disks["uploads_b"])) == "no existe: créala en el disco que le toca"
+    assert upload_folder.root_for(str(disks["episode"])) == str(disks["uploads_a"])
+    upload_folder.ensure_root()
+    assert not disks["uploads_b"].exists()
+
+
+def test_an_extra_folder_holding_the_library_is_not_used(disks, isolated_db):
+    """`/data/disco_b/series` (Sonarr's folder) or `/data` as an extra folder: its files would count as upload links,
+    renamed and deleted as such. Also through a path mapping."""
+    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarez_uploadrr.services.settings import set_setting
+    conn = connect()
+    init_db(conn)
+    conn.execute("INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status, "
+                 "path, updated_at) VALUES ('episode', 'E1', 'Disponible', 'Sin petición', 'N/A', "
+                 "'/tv/Show S01E01.mkv', CURRENT_TIMESTAMP)")
+    set_setting(conn, "library.path_mappings", f'[{{"from": "/tv", "to": "{disks["uploads_b"]}"}}]')
+    conn.commit()
+    conn.close()
+
+    assert upload_folder.ignored_extra_root(str(disks["uploads_b"])) == (
+        "contiene la biblioteca (/tv/Show S01E01.mkv): usa una carpeta propia, fuera de las de Radarr y Sonarr")
+    assert upload_folder.uploads_roots() == [str(disks["uploads_a"])]
+    assert not upload_folder.in_uploads_folder(str(disks["uploads_b"] / "Show S01E01.mkv"))
+
+
+def test_a_folder_beside_the_library_is_used(disks, isolated_db):
+    from emuwarez_uploadrr.database import connect, init_db
+    conn = connect()
+    init_db(conn)
+    conn.execute("INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status, "
+                 "path, updated_at) VALUES ('episode', 'E1', 'Disponible', 'Sin petición', 'N/A', ?, CURRENT_TIMESTAMP)", (str(disks["episode"]),))
+    # A sibling whose name starts the same is not inside.
+    conn.execute("INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status, "
+                 "path, updated_at) VALUES ('episode', 'E2', 'Disponible', 'Sin petición', 'N/A', ?, CURRENT_TIMESTAMP)", (str(disks["uploads_b"]) + "-old/x.mkv",))
+    conn.commit()
+    conn.close()
+    assert upload_folder.uploads_roots() == [str(disks["uploads_a"]), str(disks["uploads_b"])]
+
+
+def test_the_innermost_folder_owns_a_path(disks, monkeypatch):
+    nested = disks["uploads_a"] / "disk_c"
+    nested.mkdir(parents=True)
+    monkeypatch.setattr(upload_folder, "EXTRA_UPLOADS_ROOTS", [str(nested)])
+    assert upload_folder.root_of(str(nested / "x.mkv")) == str(nested)
+    assert upload_folder.root_of(str(disks["uploads_a"] / "x.mkv")) == str(disks["uploads_a"])
 
 
 def test_the_same_folder_twice_counts_once(disks, monkeypatch):
@@ -170,7 +226,7 @@ def test_an_extra_folder_that_holds_the_library_is_flagged(disks):
     assert reason and str(disks["uploads_b"]) in reason
 
 
-def test_ensure_root_creates_every_folder(disks):
+def test_ensure_root_creates_the_main_folder(disks):
     assert upload_folder.ensure_root()
     assert disks["uploads_a"].is_dir() and disks["uploads_b"].is_dir()
 
@@ -212,11 +268,18 @@ def test_diagnostics_lists_the_folders_and_why_one_is_ignored(disks, monkeypatch
     assert warning["details"]["ignored"] == [str(disks["uploads_b"])]
 
 
-def test_diagnostics_warns_about_a_missing_folder(disks):
+def test_diagnostics_reports_every_problem_at_once(disks, monkeypatch):
+    """A bad entry, a missing main folder and a missing extra one, all in the same row."""
     from emuwarez_uploadrr.services.runtime_diagnostics import check_uploads_dirs
-    disks["uploads_a"].mkdir()
+    disks["uploads_b"].rmdir()
+    monkeypatch.setattr(upload_folder, "INVALID_EXTRA_UPLOADS_ROOTS", ["~/up"])
     r = check_uploads_dirs()
-    assert r["status"] == "warning" and str(disks["uploads_b"]) in r["message"]
+    assert r["status"] == "warning"
+    assert r["message"] == "; ".join([
+        "«~/up» no es una ruta absoluta",
+        f"No existe la carpeta de subidas: {disks['uploads_a']}",
+        f"{disks['uploads_b']} no se usa como carpeta de subidas: no existe: créala en el disco que le toca"])
+    assert r["details"]["invalid"] == ["~/up"] and r["details"]["ignored"] == [str(disks["uploads_b"])]
 
 
 @pytest.fixture

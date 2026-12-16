@@ -1886,7 +1886,7 @@ def _paso_preparar(t: _Trabajo) -> bool:
     from .upload_execution import append_upload_log, update_phase_progress
     from .mkv_remux import modo_pistas, toca_el_fichero
     from .upload_folder import (LINKS_LOCK, in_uploads_folder, prepare_disc_folder, prepare_pack_folder,
-                                prepare_single_file, root_for)
+                                prepare_single_file, root_for, uploads_roots)
     from .nomenclature import marcar_nombre_aplicado
 
     job_id, conn, ficheros, is_season = t.job_id, t.conn, t.ficheros, t.is_season
@@ -1902,15 +1902,16 @@ def _paso_preparar(t: _Trabajo) -> bool:
         _fail(job_id, i18n.t("El archivo está fuera de los allowed_roots configurados: {path}", path=fuera))
         return False
 
-    # The uploads folder where the first file gets a hard link (one per disk with UPLOADRR_EXTRA_UPLOADS_DIRS; a pack
-    # goes whole to one). Chosen before the path is recorded, so a retry and another tracker land on the same one.
-    raiz = root_for(next((f for _i, f, _n in ficheros if f), None))
     if is_season:
         from .season_pack import _sanitize_pack_folder_name
         carpeta_pack = _sanitize_pack_folder_name(t.plan_pack.get("season_pack_title") or "")
-        t.destino_uploadrr = os.path.join(raiz, carpeta_pack)
-    else:
-        t.destino_uploadrr = os.path.join(raiz, ficheros[0][2])
+    nombre_destino = carpeta_pack if is_season else ficheros[0][2]
+    # The uploads folder (one per disk with UPLOADRR_EXTRA_UPLOADS_DIRS; a pack goes whole to one): the one that
+    # already holds this release (a retry, another tracker), so a probe that fails today doesn't move it; else the
+    # one where the first file gets a hard link. Chosen before the path is recorded.
+    raiz = next((r for r in uploads_roots() if os.path.lexists(os.path.join(r, nombre_destino))), None) \
+        or root_for(next((f for _i, f, _n in ficheros if f), None))
+    t.destino_uploadrr = os.path.join(raiz, nombre_destino)
     copia_de = t.job.get("copia_de_job_id")
     if copia_de:
         # «Subir también a…»: el fichero y el nombre de la subida de origen, aunque la nomenclatura haya cambiado luego.

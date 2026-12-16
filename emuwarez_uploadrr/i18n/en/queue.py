@@ -69,6 +69,12 @@ queue: dict[str, str] = {
     "No existe el archivo con el que probar: {path}": "The file to test with does not exist: {path}",
     "es un punto de montaje (el disco entero): usa una carpeta propia dentro, p. ej. {path}":
         "it is a mount point (the whole disk): use a folder of its own inside it, e.g. {path}",
+    "no existe: créala en el disco que le toca":
+        "it does not exist: create it on the disk it belongs to",
+    "contiene la biblioteca ({path}): usa una carpeta propia, fuera de las de Radarr y Sonarr":
+        "it holds the library ({path}): use a folder of its own, outside Radarr's and Sonarr's",
+    "no se pudo comprobar que no contiene la biblioteca ({error})":
+        "could not check that it does not hold the library ({error})",
     "El título del pack no vale como carpeta: «{name}»": "The pack title is not valid as a folder: “{name}”",
     "No hay ficheros que enlazar.": "There are no files to link.",
     "El título del disco no vale como carpeta: «{name}»": "The disc title is not valid as a folder: “{name}”",

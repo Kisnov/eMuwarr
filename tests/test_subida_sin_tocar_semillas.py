@@ -1108,6 +1108,7 @@ def _second_disk(entorno, monkeypatch) -> Path:
     from emuwarez_uploadrr.services import upload_folder
     tmp = entorno["tmp"]
     uploads_b = tmp / "uploads_b"
+    uploads_b.mkdir()
     monkeypatch.setattr(upload_folder, "EXTRA_UPLOADS_ROOTS", [str(uploads_b)])
     real_link = os.link
 
@@ -1176,3 +1177,24 @@ def test_a_pack_on_another_disk_goes_whole_to_that_disks_uploads_folder(entorno,
     assert carpeta.parent == uploads_b and carpeta.name.startswith("Serie S01")
     assert {(carpeta / n).stat().st_ino for n in os.listdir(carpeta)} == {
         cap["f"].stat().st_ino for cap in pack["capitulos"]}
+
+
+def test_a_retry_stays_in_the_folder_that_already_holds_the_release(entorno, mkv_base, monkeypatch):
+    """If the probe fails on the retry (disk busy, a link limit), the release is not moved to the main folder: it is
+    redone where the earlier attempt left it."""
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "clone", _reflink("no"))
+    _modo(entorno, "ninguno")
+    peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
+    uploads_b = _second_disk(entorno, monkeypatch)
+    primera = _subir(entorno, peli["id"], peli["proposal_id"])
+    assert primera["visto"]["prepared_path"] == str(uploads_b / f"{PROPUESTO}.mkv"), primera["logs"]
+    entorno["conn"].execute("UPDATE upload_jobs SET status = 'failed' WHERE id = ?", (primera["id"],))
+    entorno["conn"].commit()
+
+    def never(source, target, *a, **k):
+        raise OSError(errno.EMLINK, "Too many links")
+    monkeypatch.setattr(os, "link", never)
+    r = _subir(entorno, peli["id"], peli["proposal_id"], retry_of_job_id=primera["id"])
+
+    assert r["visto"]["prepared_path"] == str(uploads_b / f"{PROPUESTO}.mkv"), r["logs"]

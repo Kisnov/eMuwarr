@@ -564,6 +564,7 @@ def test_la_comprobacion_dice_la_carpeta_de_subidas_del_disco_del_archivo(db_con
     from emuwarez_uploadrr.services import upload_folder, uploadrr_contract
     disk_b = tmp_path / "disk_b"
     (disk_b / "movies").mkdir(parents=True)
+    (disk_b / "uploads").mkdir()
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "disk_a" / "uploads"))
     monkeypatch.setattr(upload_folder, "EXTRA_UPLOADS_ROOTS", [str(disk_b / "uploads")])
     monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path)])

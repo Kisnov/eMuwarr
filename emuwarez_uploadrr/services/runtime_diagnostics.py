@@ -137,20 +137,20 @@ def check_allowed_roots_setting() -> dict:
 
 
 def check_uploads_dirs() -> dict:
-    """The uploads folders (UPLOADRR_UPLOADS_DIR and UPLOADRR_EXTRA_UPLOADS_DIRS): which are used, and why an extra one
-    is not."""
+    """The uploads folders (UPLOADRR_UPLOADS_DIR and UPLOADRR_EXTRA_UPLOADS_DIRS): which are used, and every reason one
+    is not (an entry that isn't an absolute path, a missing main folder, an extra one left out)."""
     from . import upload_folder
     roots = upload_folder.uploads_roots()
+    problems = [t("«{entry}» no es una ruta absoluta", entry=e) for e in upload_folder.INVALID_EXTRA_UPLOADS_ROOTS]
+    if not os.path.isdir(upload_folder.UPLOADS_ROOT):
+        problems.append(t("No existe la carpeta de subidas: {rutas}", rutas=upload_folder.UPLOADS_ROOT))
     ignored = [(r, why) for r in upload_folder.EXTRA_UPLOADS_ROOTS
-               if (why := upload_folder.ignored_extra_root(r))]
-    details = {"roots": roots, "ignored": [r for r, _why in ignored]}
-    if ignored:
-        return _check("uploads_dirs", "warning", "; ".join(
-            t("{path} no se usa como carpeta de subidas: {motivo}", path=r, motivo=why) for r, why in ignored), details)
-    missing = [r for r in roots if not os.path.isdir(r)]
-    if missing:
-        return _check("uploads_dirs", "warning",
-                      t("No existe la carpeta de subidas: {rutas}", rutas=", ".join(missing)), details)
+               if r not in roots and (why := upload_folder.ignored_extra_root(r))]
+    problems += [t("{path} no se usa como carpeta de subidas: {motivo}", path=r, motivo=why) for r, why in ignored]
+    details = {"roots": roots, "ignored": [r for r, _why in ignored],
+               "invalid": list(upload_folder.INVALID_EXTRA_UPLOADS_ROOTS)}
+    if problems:
+        return _check("uploads_dirs", "warning", "; ".join(problems), details)
     return _check("uploads_dirs", "ok", t("Carpetas de subidas: {rutas}", rutas=", ".join(roots)), details)
 
 

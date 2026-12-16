@@ -83,9 +83,10 @@ primero; las de los demás van en `UPLOADRR_EXTRA_UPLOADS_DIRS`, separadas por `
       UPLOADRR_EXTRA_UPLOADS_DIRS: /data/disco_a/uploads/emu
 ```
 
-Cada fichero va a la primera carpeta donde cabe un enlace duro, y un pack entero a la de su primer capítulo. Tiene
-que ser una carpeta propia dentro del disco, nunca el disco entero (`/data/disco_a`): un punto de montaje se ignora, y
-Configuración → Diagnóstico lo avisa. qBittorrent tiene que ver cada carpeta en la misma ruta. Sin la variable, todo
+Cada fichero va a la primera carpeta donde cabe un enlace duro, y un pack entero a la de su primer capítulo. Créala
+tú: tiene que ser una carpeta propia dentro del disco, nunca el disco entero (`/data/disco_a`) ni una de Radarr o
+Sonarr. Una que no existe, un punto de montaje o una que contiene la biblioteca se ignoran, y Configuración →
+Diagnóstico lo avisa. qBittorrent tiene que ver cada carpeta en la misma ruta. Sin la variable, todo
 va a la carpeta principal y lo del otro disco sale con un enlace simbólico, con lo que eso supone (arriba). Si puedes,
 lo más cómodo sigue siendo un solo volumen con la media y la carpeta de subidas.
 

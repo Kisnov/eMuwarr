@@ -55,6 +55,7 @@ import os
 import shutil
 import stat
 import threading
+import time
 from typing import Callable, Iterable, Optional
 
 from ..i18n import t
@@ -67,15 +68,22 @@ logger = logging.getLogger(__name__)
 UPLOADS_ROOT = os.environ.get("UPLOADRR_UPLOADS_DIR", "/config/Uploadrr/uploads")
 
 
-def _parse_roots(raw: str) -> list[str]:
-    """`UPLOADRR_EXTRA_UPLOADS_DIRS`: absolute paths separated by ":", like PATH. Relative ones are ignored."""
-    return [os.path.normpath(r.strip()) for r in raw.split(os.pathsep) if r.strip().startswith("/")]
+def _parse_roots(raw: str) -> tuple[list[str], list[str]]:
+    """`UPLOADRR_EXTRA_UPLOADS_DIRS`: absolute paths separated by ":", like PATH. Returns (paths, entries that are not
+    an absolute path), the second for Diagnóstico."""
+    entries = [r.strip() for r in raw.split(os.pathsep) if r.strip()]
+    return ([os.path.normpath(r) for r in entries if r.startswith("/")],
+            [r for r in entries if not r.startswith("/")])
 
 
 # Extra uploads folders, one per disk, for media spread over disks (movies on one, series on another). A hard link
 # can't leave its filesystem, so each file goes to the first folder where it gets one (UPLOADS_ROOT first), and to
 # UPLOADS_ROOT with a symlink when none does. Empty (the default): only UPLOADS_ROOT, as before.
-EXTRA_UPLOADS_ROOTS: list[str] = _parse_roots(os.environ.get("UPLOADRR_EXTRA_UPLOADS_DIRS", ""))
+EXTRA_UPLOADS_ROOTS, INVALID_EXTRA_UPLOADS_ROOTS = _parse_roots(os.environ.get("UPLOADRR_EXTRA_UPLOADS_DIRS", ""))
+
+# Whether an extra folder holds library items, per (database, folder): (when it was looked at, what was found).
+_LIBRARY_CHECK: dict[tuple[str, str], tuple[float, Optional[str]]] = {}
+_LIBRARY_CHECK_TTL = 60.0
 
 # Crear un enlace y guardarlo en prepared_path, o comprobar que nadie lo usa y
 # borrarlo, va de uno en uno: un borrado no se lleva el enlace de otra subida.
@@ -298,16 +306,59 @@ def prepare_single_file(
             "metodos": [method], "cuantos": 1}
 
 
-def ignored_extra_root(root: str) -> Optional[str]:
-    """Why an extra uploads folder is not used, or None. A mount point (a disk mounted on its own) is the disk itself,
-    not a folder of its own: the library there would count as upload links and be renamed, and media mounted
-    elsewhere can't hard-link into it anyway (a link never crosses mounts)."""
+def _library_inside(root: str) -> Optional[str]:
+    """A library item's path inside `root` (as Radarr/Sonarr report it, or through a path mapping), or None. A database
+    that can't be read answers with the reason, so the folder is left out rather than trusted."""
+    from ..database import connect, db_path
+    from .path_mapping import get_path_mappings
+    key = (str(db_path()), root)
+    hit = _LIBRARY_CHECK.get(key)
+    if hit and time.monotonic() - hit[0] < _LIBRARY_CHECK_TTL:
+        return hit[1]
     try:
+        if not db_path().exists():
+            return None
+        conn = connect(db_path())
+        try:
+            prefixes = {root.rstrip("/")}
+            for m in get_path_mappings(conn):  # the reported path of what the app reaches in `root`
+                to, frm = m["to"].rstrip("/"), m["from"].rstrip("/")
+                if root == to or root.startswith(to + "/"):
+                    prefixes.add(frm + root[len(to):])
+            found = None
+            for prefix in prefixes:
+                row = conn.execute("SELECT path FROM library_items WHERE path = ? OR substr(path, 1, ?) = ? LIMIT 1",
+                                   (prefix, len(prefix) + 1, prefix + "/")).fetchone()
+                if row:
+                    found = row[0]
+                    break
+        finally:
+            conn.close()
+    except Exception as e:
+        return t("no se pudo comprobar que no contiene la biblioteca ({error})", error=texto_de_error(e))
+    _LIBRARY_CHECK[key] = (time.monotonic(), found)
+    return found
+
+
+def ignored_extra_root(root: str) -> Optional[str]:
+    """Why an extra uploads folder is not used, or None.
+
+    - Missing: a disk that isn't mounted, and creating the folder would put uploads on the disk below it.
+    - A mount point (a disk mounted on its own): the disk itself, not a folder of its own. Its library would count as
+      upload links and be renamed, and media mounted elsewhere can't hard-link into it (a link never crosses mounts).
+    - Holding library items: the same, for a folder that isn't a mount (`/data/media/series`, `/data`)."""
+    try:
+        if not os.path.isdir(root):
+            return t("no existe: créala en el disco que le toca")
         if os.path.ismount(root):
             return t("es un punto de montaje (el disco entero): usa una carpeta propia dentro, p. ej. {path}",
                      path=os.path.join(root, "uploads", "emu"))
-    except OSError:
-        pass
+    except OSError as e:
+        return texto_de_error(e)
+    inside = _library_inside(root)
+    if inside:
+        return t("contiene la biblioteca ({path}): usa una carpeta propia, fuera de las de Radarr y Sonarr",
+                 path=inside)
     return None
 
 
@@ -322,10 +373,11 @@ def uploads_roots() -> list[str]:
 
 
 def root_of(path: Optional[str]) -> Optional[str]:
-    """The uploads folder `path` is in, or None."""
+    """The uploads folder `path` is in, or None. The innermost one, if one sits inside another."""
     if not path:
         return None
-    return next((r for r in uploads_roots() if in_uploads_folder(path, root=r)), None)
+    return max((r for r in uploads_roots() if in_uploads_folder(path, root=r)),
+               key=lambda r: len(os.path.realpath(r)), default=None)
 
 
 def root_for(file: Optional[str]) -> str:
@@ -343,6 +395,7 @@ def root_for(file: Optional[str]) -> str:
         probe = check_link(file, root=root)
         if probe["ok"] and probe["tipo"] == "duro":
             return root
+    logger.info("Ninguna carpeta de subidas admite un enlace duro de %s: va a %s", file, UPLOADS_ROOT)
     return UPLOADS_ROOT
 
 
