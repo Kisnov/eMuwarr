@@ -144,13 +144,16 @@ def check_uploads_dirs() -> dict:
     problems = [t("«{entry}» no es una ruta absoluta", entry=e) for e in upload_folder.INVALID_EXTRA_UPLOADS_ROOTS]
     if not os.path.isdir(upload_folder.UPLOADS_ROOT):
         problems.append(t("No existe la carpeta de subidas: {rutas}", rutas=upload_folder.UPLOADS_ROOT))
-    ignored = [(r, why) for r in upload_folder.EXTRA_UPLOADS_ROOTS
-               if r not in roots and (why := upload_folder.ignored_extra_root(r))]
-    problems += [t("{path} no se usa como carpeta de subidas: {motivo}", path=r, motivo=why) for r, why in ignored]
-    details = {"roots": roots, "ignored": [r for r, _why in ignored],
+    ignored = [(r, why, library) for r in upload_folder.EXTRA_UPLOADS_ROOTS if r not in roots
+               for why, library in [upload_folder.why_extra_root_is_ignored(r)] if why]
+    problems += [t("{path} no se usa como carpeta de subidas: {motivo}", path=r, motivo=why) for r, why, _l in ignored]
+    problems += [t("Falta {marca} en {path}: sin él, lo que se borre de ahí no se da por borrado. Con el disco montado, "
+                   "créalo vacío", marca=upload_folder.DISK_MARKER, path=r)
+                 for r in roots[1:] if not upload_folder.disk_marked(r)]
+    details = {"roots": roots, "ignored": [r for r, _why, _l in ignored],
                "invalid": list(upload_folder.INVALID_EXTRA_UPLOADS_ROOTS),
                # The library paths the reasons name, whole, so a shared report hides them even with spaces.
-               "library": [p for r, _why in ignored if (p := upload_folder._library_inside(r)) and p.startswith("/")]}
+               "library": [library for _r, _why, library in ignored if library]}
     if problems:
         return _check("uploads_dirs", "warning", "; ".join(problems), details)
     return _check("uploads_dirs", "ok", t("Carpetas de subidas: {rutas}", rutas=", ".join(roots)), details)

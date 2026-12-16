@@ -206,7 +206,7 @@ def prepare_pack_folder(
                 "errors": [texto_de_error(e) if isinstance(e, CouldNotPrepare)
                            else t("No se pudieron enlazar los capítulos: {error}", error=texto_de_error(e))]}
 
-    _mark_disk(root)
+    _mark_disk(root, target)
     return {"status": "ready", "carpeta": target, "errors": [],
             "metodos": sorted(methods), "cuantos": len(files)}
 
@@ -260,7 +260,7 @@ def prepare_disc_folder(
         shutil.rmtree(target, ignore_errors=True)
         return {"status": "blocked", "carpeta": None,
                 "errors": [t("No se pudo enlazar el disco en {path}: {error}", path=target, error=texto_de_error(e))]}
-    _mark_disk(root)
+    _mark_disk(root, target)
     return {"status": "ready", "carpeta": target, "errors": [], "metodos": sorted(methods), "cuantos": len(files)}
 
 
@@ -302,7 +302,7 @@ def prepare_single_file(
                 "errors": [texto_de_error(e) if isinstance(e, CouldNotPrepare)
                            else t("No se pudo enlazar en {path}: {error}", path=root, error=texto_de_error(e))]}
 
-    _mark_disk(root)
+    _mark_disk(root, target)
     return {"status": "ready", "ruta": target, "errors": [],
             "metodos": [method], "cuantos": 1}
 
@@ -345,7 +345,8 @@ def _library_inside(root: str) -> Optional[str]:
                 elif is_within(real_root, to):        # the folder sits inside the mapping: its part
                     prefixes.add(frm + real_root[len(to.rstrip("/")):])
             found = None
-            for prefix in sorted(p for p in prefixes if p):
+            # A mapping from "/" leaves "" here: every absolute path, which the same query matches ("/" + anything).
+            for prefix in sorted(prefixes):
                 row = conn.execute("SELECT path FROM library_items WHERE path = ? OR substr(path, 1, ?) = ? LIMIT 1",
                                    (prefix, len(prefix) + 1, prefix + "/")).fetchone()
                 if row:
@@ -360,7 +361,13 @@ def _library_inside(root: str) -> Optional[str]:
 
 
 def ignored_extra_root(root: str) -> Optional[str]:
-    """Why an extra uploads folder is not used, or None.
+    """Why an extra uploads folder is not used, or None (see why_extra_root_is_ignored)."""
+    return why_extra_root_is_ignored(root)[0]
+
+
+def why_extra_root_is_ignored(root: str) -> tuple[Optional[str], Optional[str]]:
+    """Why an extra uploads folder is not used (or None), and the library path that reason names (or None), read once
+    so the two never disagree.
 
     - Missing: a disk that isn't mounted, and creating the folder would put uploads on the disk below it.
     - A mount point (a disk mounted on its own): the disk itself, not a folder of its own. Its library would count as
@@ -368,17 +375,17 @@ def ignored_extra_root(root: str) -> Optional[str]:
     - Holding library items: the same, for a folder that isn't a mount (`/data/media/series`, `/data`)."""
     try:
         if not os.path.isdir(root):
-            return t("no existe: créala en el disco que le toca")
+            return t("no existe: créala en el disco que le toca"), None
         if os.path.ismount(root):
             return t("es un punto de montaje (el disco entero): usa una carpeta propia dentro, p. ej. {path}",
-                     path=os.path.join(root, "uploads", "emu"))
+                     path=os.path.join(root, "uploads", "emu")), None
     except OSError as e:
-        return texto_de_error(e)
+        return texto_de_error(e), None
     inside = _library_inside(root)
-    if inside:
+    if inside and inside.startswith("/"):
         return t("contiene la biblioteca ({path}): usa una carpeta propia, fuera de las de Radarr y Sonarr",
-                 path=inside)
-    return None
+                 path=inside), inside
+    return inside, None   # a database that can't be read: its reason
 
 
 def uploads_roots() -> list[str]:
@@ -404,11 +411,31 @@ def root_of(path: Optional[str]) -> Optional[str]:
 DISK_MARKER = ".emuwarr-uploads"
 
 
-def _mark_disk(root: Optional[str]) -> None:
+def _used_before(root: str, made: str) -> bool:
+    """Whether an earlier upload left something in `root` (a job's prepared path, or a seeded link remembered after
+    its row went), other than `made`. True when it can't be told: then the folder is not marked."""
+    from ..database import db, get_json_state
+    from .upload_execution.ciclo_de_vida import ENLACES_SEMBRADOS_SIN_FILA
+    prefix = root.rstrip("/") + "/"
+    try:
+        with db() as conn:
+            if conn.execute("SELECT 1 FROM upload_jobs WHERE substr(prepared_path, 1, ?) = ? AND prepared_path != ?"
+                            " LIMIT 1", (len(prefix), prefix, made)).fetchone():
+                return True
+            return any(p.startswith(prefix) and p != made for p in get_json_state(conn, ENLACES_SEMBRADOS_SIN_FILA) or [])
+    except Exception:
+        logger.warning("No se pudo mirar si la carpeta de subidas %s ya se usó", root, exc_info=True)
+        return True
+
+
+def _mark_disk(root: Optional[str], made: str) -> None:
+    """Leaves the marker in a new extra uploads folder after its first upload (`made`). Not in one an earlier upload
+    already used: without its marker that may be the directory underneath while its disk is unmounted, and marking it
+    would make the links remembered there look deleted. The marker comes back by hand (the guide says so)."""
     if not root or root == UPLOADS_ROOT:
         return
     marker = os.path.join(root, DISK_MARKER)
-    if os.path.lexists(marker):
+    if os.path.lexists(marker) or _used_before(root, made):
         return
     try:
         with open(marker, "x", encoding="utf-8") as f:
@@ -417,6 +444,11 @@ def _mark_disk(root: Optional[str]) -> None:
         pass
     except OSError:
         logger.warning("No se pudo marcar la carpeta de subidas %s", root, exc_info=True)
+
+
+def disk_marked(root: str) -> bool:
+    """Whether an extra uploads folder is fine as to its marker: it has it, or nothing has used it yet."""
+    return os.path.isfile(os.path.join(root, DISK_MARKER)) or not _used_before(root, "")
 
 
 def folder_reachable(root: Optional[str]) -> bool:

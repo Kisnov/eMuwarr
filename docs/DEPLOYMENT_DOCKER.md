@@ -84,10 +84,11 @@ primero; las de los demás van en `UPLOADRR_EXTRA_UPLOADS_DIRS`, separadas por `
 ```
 
 Cada fichero va a la primera carpeta donde cabe un enlace duro, y un pack entero a la de su primer capítulo. Créala
-tú: tiene que ser una carpeta propia dentro del disco, nunca el disco entero (`/data/disco_a`) ni una de Radarr o
-Sonarr. Una que no existe, un punto de montaje o una que contiene la biblioteca se ignoran, y Configuración →
+tú, con `PUID:PGID` de dueño como la principal (`chown`, sección 3): tiene que ser una carpeta propia dentro del
+disco, nunca el disco entero (`/data/disco_a`) ni una de Radarr o Sonarr. Una que no existe, un punto de montaje o una que contiene la biblioteca se ignoran, y Configuración →
 Diagnóstico lo avisa. qBittorrent tiene que ver cada carpeta en la misma ruta. La primera subida deja en ella un
-fichero `.emuwarr-uploads`: no lo borres, es como la app sabe que el disco está montado. Sin la variable, todo
+fichero `.emuwarr-uploads`: no lo borres, es como la app sabe que el disco está montado (si falta, Diagnóstico lo
+avisa; con el disco montado, vuelve a crearlo vacío). Sin la variable, todo
 va a la carpeta principal y lo del otro disco sale con un enlace simbólico, con lo que eso supone (arriba). Si puedes,
 lo más cómodo sigue siendo un solo volumen con la media y la carpeta de subidas.
 
@@ -232,7 +233,8 @@ repite los dos comandos de [Construir la imagen tú mismo](#construir-la-imagen-
 En Configuración → Backup, «Crear backup ahora» genera un `.tar.gz` de `/config` en `/config/backups`, sin la
 carpeta de subidas por defecto (`/config/Uploadrr/uploads`) ni los temporales de Uploadrr. La de
 `UPLOADRR_UPLOADS_DIR` (`/data/uploads/emu`) está fuera de `/config`, así que tampoco entra: son enlaces, y para
-seguir sembrando tras restaurar en otro disco hay que respaldarla aparte. En la misma pestaña se restaura. Como el
+seguir sembrando tras restaurar en otro disco hay que respaldarla aparte, igual que las de
+`UPLOADRR_EXTRA_UPLOADS_DIRS`. En la misma pestaña se restaura. Como el
 backup queda dentro de `/config`, bájalo con «Descargar» y guárdalo en otro disco; para restaurar en otra
 instalación, súbelo con «Subir un backup…» y elígelo al restaurar.
 

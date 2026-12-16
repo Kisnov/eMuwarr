@@ -510,3 +510,40 @@ def test_an_empty_extra_folder_proves_nothing(disks, db_conn):
     assert get_json_state(db_conn, ENLACES_SEMBRADOS_SIN_FILA) == [str(link)]
     assert upload_folder.reason_not_to_edit(str(disks["episode"]), db_conn) == (
         f"no se puede mirar {link}: su carpeta de subidas no está disponible ahora")
+
+
+# --- third review round --------------------------------------------------------------------------------------------
+
+def test_a_mapping_from_the_filesystem_root_counts(disks, isolated_db):
+    """Radarr's "/" mapped to the extra folder: every reported path lands inside it. A sibling folder stays usable."""
+    from emuwarez_uploadrr.services.settings import set_setting
+    conn = _library_item("/Show/E01.mkv")
+    set_setting(conn, "library.path_mappings", f'[{{"from": "/", "to": "{disks["uploads_b"]}"}}]')
+    conn.commit()
+    conn.close()
+    assert upload_folder.ignored_extra_root(str(disks["uploads_b"])).startswith("contiene la biblioteca (/Show/E01.mkv)")
+    sibling = disks["b"] / "uploads_sibling"
+    sibling.mkdir()
+    assert upload_folder.ignored_extra_root(str(sibling)) is None
+
+
+def test_a_used_folder_without_its_marker_is_not_marked_again(disks, db_conn):
+    """A folder an earlier upload used, now without the marker (maybe the directory under an unmounted disk), is not
+    marked by the next upload: its remembered links stay remembered, and Diagnóstico asks for the marker by hand."""
+    from emuwarez_uploadrr.database import get_json_state
+    from emuwarez_uploadrr.services.runtime_diagnostics import check_uploads_dirs
+    from emuwarez_uploadrr.services.upload_execution.ciclo_de_vida import ENLACES_SEMBRADOS_SIN_FILA
+    disks["uploads_a"].mkdir()
+    first = upload_folder.prepare_single_file(str(disks["episode"]), "Show.S01E01.mkv")["ruta"]
+    _remember_seeded(db_conn, first)
+    marker = disks["uploads_b"] / upload_folder.DISK_MARKER
+    assert marker.is_file() and check_uploads_dirs()["status"] == "ok"
+
+    os.unlink(first)
+    marker.unlink()
+    upload_folder.prepare_single_file(str(disks["episode"]), "Show.S01E02.mkv")
+    assert not marker.exists()
+    _delete_another(db_conn)
+    assert get_json_state(db_conn, ENLACES_SEMBRADOS_SIN_FILA) == [first]
+    check = check_uploads_dirs()
+    assert check["status"] == "warning" and f"Falta {upload_folder.DISK_MARKER} en {disks['uploads_b']}" in check["message"]
