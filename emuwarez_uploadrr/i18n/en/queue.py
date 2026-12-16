@@ -73,6 +73,8 @@ queue: dict[str, str] = {
         "it does not exist: create it on the disk it belongs to",
     "contiene la biblioteca ({path}): usa una carpeta propia, fuera de las de Radarr y Sonarr":
         "it holds the library ({path}): use a folder of its own, outside Radarr's and Sonarr's",
+    "no se puede mirar {path}: su carpeta de subidas no está disponible ahora":
+        "can't look at {path}: its uploads folder is not available right now",
     "no se pudo comprobar que no contiene la biblioteca ({error})":
         "could not check that it does not hold the library ({error})",
     "El título del pack no vale como carpeta: «{name}»": "The pack title is not valid as a folder: “{name}”",

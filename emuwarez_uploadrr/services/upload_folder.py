@@ -55,7 +55,6 @@ import os
 import shutil
 import stat
 import threading
-import time
 from typing import Callable, Iterable, Optional
 
 from ..i18n import t
@@ -81,9 +80,8 @@ def _parse_roots(raw: str) -> tuple[list[str], list[str]]:
 # UPLOADS_ROOT with a symlink when none does. Empty (the default): only UPLOADS_ROOT, as before.
 EXTRA_UPLOADS_ROOTS, INVALID_EXTRA_UPLOADS_ROOTS = _parse_roots(os.environ.get("UPLOADRR_EXTRA_UPLOADS_DIRS", ""))
 
-# Whether an extra folder holds library items, per (database, folder): (when it was looked at, what was found).
-_LIBRARY_CHECK: dict[tuple[str, str], tuple[float, Optional[str]]] = {}
-_LIBRARY_CHECK_TTL = 60.0
+# Whether an extra folder holds library items, per (database, folder): (the database's signature then, what was found).
+_LIBRARY_CHECK: dict[tuple[str, str], tuple[tuple, Optional[str]]] = {}
 
 # Crear un enlace y guardarlo en prepared_path, o comprobar que nadie lo usa y
 # borrarlo, va de uno en uno: un borrado no se lleva el enlace de otra subida.
@@ -306,27 +304,45 @@ def prepare_single_file(
             "metodos": [method], "cuantos": 1}
 
 
+def _db_signature(path) -> tuple:
+    """Changes with every write to the database (its file or its WAL), from any connection or process."""
+    sig = []
+    for f in (str(path), str(path) + "-wal"):
+        try:
+            st = os.stat(f)
+            sig.append((st.st_mtime_ns, st.st_size))
+        except OSError:
+            sig.append(None)
+    return tuple(sig)
+
+
 def _library_inside(root: str) -> Optional[str]:
-    """A library item's path inside `root` (as Radarr/Sonarr report it, or through a path mapping), or None. A database
-    that can't be read answers with the reason, so the folder is left out rather than trusted."""
+    """A library item's path inside `root` (as Radarr/Sonarr report it, or through a path mapping that lands inside
+    it, or that it sits inside), or None. A database that can't be read answers with the reason, so the folder is
+    left out rather than trusted. Remembered until the database is next written, so a sync is seen at once."""
     from ..database import connect, db_path
     from .path_mapping import get_path_mappings
-    key = (str(db_path()), root)
+    path = db_path()
+    signature = _db_signature(path)
+    key = (str(path), root)
     hit = _LIBRARY_CHECK.get(key)
-    if hit and time.monotonic() - hit[0] < _LIBRARY_CHECK_TTL:
+    if hit and hit[0] == signature:
         return hit[1]
     try:
-        if not db_path().exists():
+        if not path.exists():
             return None
-        conn = connect(db_path())
+        conn = connect(path)
         try:
-            prefixes = {root.rstrip("/")}
-            for m in get_path_mappings(conn):  # the reported path of what the app reaches in `root`
-                to, frm = m["to"].rstrip("/"), m["from"].rstrip("/")
-                if root == to or root.startswith(to + "/"):
-                    prefixes.add(frm + root[len(to):])
+            real_root = os.path.realpath(root)
+            prefixes = {root.rstrip("/"), real_root.rstrip("/")}
+            for m in get_path_mappings(conn):  # the reported paths of what the app reaches inside `root`
+                to, frm = os.path.realpath(m["to"]), m["from"].rstrip("/")
+                if is_within(to, real_root):          # the mapping lands inside the folder: all of it
+                    prefixes.add(frm)
+                elif is_within(real_root, to):        # the folder sits inside the mapping: its part
+                    prefixes.add(frm + real_root[len(to.rstrip("/")):])
             found = None
-            for prefix in prefixes:
+            for prefix in sorted(p for p in prefixes if p):
                 row = conn.execute("SELECT path FROM library_items WHERE path = ? OR substr(path, 1, ?) = ? LIMIT 1",
                                    (prefix, len(prefix) + 1, prefix + "/")).fetchone()
                 if row:
@@ -336,7 +352,7 @@ def _library_inside(root: str) -> Optional[str]:
             conn.close()
     except Exception as e:
         return t("no se pudo comprobar que no contiene la biblioteca ({error})", error=texto_de_error(e))
-    _LIBRARY_CHECK[key] = (time.monotonic(), found)
+    _LIBRARY_CHECK[key] = (signature, found)
     return found
 
 
@@ -377,6 +393,32 @@ def root_of(path: Optional[str]) -> Optional[str]:
     if not path:
         return None
     return max((r for r in uploads_roots() if in_uploads_folder(path, root=r)),
+               key=lambda r: len(os.path.realpath(r)), default=None)
+
+
+def folder_reachable(root: Optional[str]) -> bool:
+    """Whether what is (or isn't) in uploads folder `root` can be trusted right now. The main one: if it exists, as
+    always. An extra one: in use and not empty, since an empty one may be the bare directory of an unmounted disk.
+    True for None (not ours to judge)."""
+    if root is None:
+        return True
+    if root == UPLOADS_ROOT:
+        return os.path.isdir(root)
+    if root not in uploads_roots():
+        return False
+    try:
+        with os.scandir(root) as entries:
+            return next(entries, None) is not None
+    except OSError:
+        return False
+
+
+def configured_root_of(path: Optional[str]) -> Optional[str]:
+    """Like root_of, among every configured folder, usable or not (an extra one whose disk is unmounted): the
+    innermost that holds `path`, or None."""
+    if not path:
+        return None
+    return max((r for r in [UPLOADS_ROOT, *EXTRA_UPLOADS_ROOTS] if in_uploads_folder(path, root=r)),
                key=lambda r: len(os.path.realpath(r)), default=None)
 
 
@@ -515,6 +557,10 @@ def _seeded_through_symlink(file: str, conn) -> Optional[str]:
         try:
             links = [e.path for e in os.scandir(path)] if stat.S_ISDIR(os.lstat(path).st_mode) else [path]
         except FileNotFoundError:
+            # Gone, unless its uploads folder can't be seen right now (an extra one whose disk is unmounted).
+            if not folder_reachable(configured_root_of(path)):
+                doubtful = doubtful or t("no se puede mirar {path}: su carpeta de subidas no está disponible ahora",
+                                         path=path)
             continue
         except OSError as e:
             doubtful = doubtful or t("no se pudo mirar si {path} lo siembra con un enlace simbólico ({error})", path=path,
@@ -558,7 +604,10 @@ def _symlinked_from_another_folder(file: str) -> Optional[str]:
             entries = list(os.scandir(root))
             for entry in list(entries):
                 if entry.is_dir(follow_symlinks=False):
-                    entries.extend(os.scandir(entry.path))
+                    try:
+                        entries.extend(os.scandir(entry.path))
+                    except FileNotFoundError:  # a pack deleted meanwhile: the rest still counts
+                        pass
         except FileNotFoundError:
             continue
         except OSError as e:

@@ -148,7 +148,9 @@ def check_uploads_dirs() -> dict:
                if r not in roots and (why := upload_folder.ignored_extra_root(r))]
     problems += [t("{path} no se usa como carpeta de subidas: {motivo}", path=r, motivo=why) for r, why in ignored]
     details = {"roots": roots, "ignored": [r for r, _why in ignored],
-               "invalid": list(upload_folder.INVALID_EXTRA_UPLOADS_ROOTS)}
+               "invalid": list(upload_folder.INVALID_EXTRA_UPLOADS_ROOTS),
+               # The library paths the reasons name, whole, so a shared report hides them even with spaces.
+               "library": [p for r, _why in ignored if (p := upload_folder._library_inside(r)) and p.startswith("/")]}
     if problems:
         return _check("uploads_dirs", "warning", "; ".join(problems), details)
     return _check("uploads_dirs", "ok", t("Carpetas de subidas: {rutas}", rutas=", ".join(roots)), details)

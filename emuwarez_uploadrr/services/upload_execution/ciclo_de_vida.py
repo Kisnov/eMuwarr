@@ -555,9 +555,11 @@ def delete_upload_job(job_id: int, confirmation: str | None = None, conn=None) -
             # subidas fuera de alcance, o sin poder mirar, no se sabe, y se quedan.
             ahora = sin_fila | compartidas
             # Each by its own uploads folder (one per disk with UPLOADRR_EXTRA_UPLOADS_DIRS): a disk that is not
-            # mounted right now says nothing about what is gone, and neither does a folder no longer configured.
+            # mounted right now (missing, or its bare empty directory) says nothing about what is gone, and neither
+            # does a folder no longer configured.
             ahora = {r for r in ahora
-                     if not ((raiz := upload_folder.root_of(r)) and os.path.isdir(raiz) and _ya_no_esta(r))}
+                     if not (upload_folder.folder_reachable(upload_folder.configured_root_of(r) or "")
+                             and _ya_no_esta(r))}
             if ahora != sin_fila:
                 set_json_state(conn, ENLACES_SEMBRADOS_SIN_FILA, sorted(ahora))
                 conn.commit()  # dentro del cerrojo: otro borrado a la vez lee la lista ya escrita

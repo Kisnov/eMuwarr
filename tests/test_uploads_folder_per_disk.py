@@ -314,12 +314,6 @@ def test_without_a_symlink_a_file_on_its_disk_can_be_edited(disks, db_conn):
 
 # --- forgetting seeded links ----------------------------------------------------------------------------------------
 
-def _job(conn, status, prepared_path):
-    return conn.execute(
-        "INSERT INTO upload_jobs (title, path, status, stage, prepared_path, created_at, updated_at)"
-        " VALUES ('X', '', ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", (status, status, prepared_path)).lastrowid
-
-
 def test_a_seeded_link_in_a_folder_no_longer_configured_is_not_forgotten(disks, db_conn, monkeypatch):
     """A link in B's folder that another upload still pointed at is remembered after its row goes. With the variable
     gone (or the disk not mounted) nothing says the link is gone, so it stays remembered; with the folder back and the
@@ -345,5 +339,132 @@ def test_a_seeded_link_in_a_folder_no_longer_configured_is_not_forgotten(disks, 
     assert get_json_state(db_conn, ENLACES_SEMBRADOS_SIN_FILA) == [link]
 
     monkeypatch.setattr(upload_folder, "EXTRA_UPLOADS_ROOTS", [str(disks["uploads_b"])])
+    (disks["uploads_b"] / "other.mkv").write_bytes(b"y")  # mounted: an empty folder could be an unmounted disk
     delete("completed")
     assert get_json_state(db_conn, ENLACES_SEMBRADOS_SIN_FILA) == []
+
+
+# --- second review round -------------------------------------------------------------------------------------------
+
+def _library_item(path):
+    from emuwarez_uploadrr.database import connect, init_db
+    conn = connect()
+    init_db(conn)
+    conn.execute("INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status, "
+                 "path, updated_at) VALUES ('episode', 'E', 'Disponible', 'Sin petición', 'N/A', ?, CURRENT_TIMESTAMP)",
+                 (path,))
+    conn.commit()
+    return conn
+
+
+def test_a_library_item_synced_later_is_seen_at_once(disks, isolated_db):
+    """No stale «no library here»: the next write to the database (a sync) makes it look again."""
+    from emuwarez_uploadrr.database import connect, init_db
+    conn = connect()
+    init_db(conn)
+    conn.close()
+    assert upload_folder.uploads_roots() == [str(disks["uploads_a"]), str(disks["uploads_b"])]
+
+    _library_item(str(disks["uploads_b"] / "Show" / "E01.mkv")).close()
+
+    assert upload_folder.uploads_roots() == [str(disks["uploads_a"])]
+
+
+def test_a_mapping_that_lands_inside_the_extra_folder_counts(disks, isolated_db):
+    """Extra folder /data/disk_b and Sonarr's /tv mapped to /data/disk_b/series: /tv/... is inside it."""
+    from emuwarez_uploadrr.services.settings import set_setting
+    (disks["uploads_b"] / "series").mkdir()
+    conn = _library_item("/tv/Show/E01.mkv")
+    set_setting(conn, "library.path_mappings", f'[{{"from": "/tv", "to": "{disks["uploads_b"] / "series"}"}}]')
+    conn.commit()
+    conn.close()
+
+    assert upload_folder.ignored_extra_root(str(disks["uploads_b"])) == (
+        "contiene la biblioteca (/tv/Show/E01.mkv): usa una carpeta propia, fuera de las de Radarr y Sonarr")
+
+
+def test_a_mapping_beside_the_extra_folder_does_not_count(disks, isolated_db):
+    from emuwarez_uploadrr.services.settings import set_setting
+    conn = _library_item("/tv/Show/E01.mkv")
+    set_setting(conn, "library.path_mappings", f'[{{"from": "/tv", "to": "{disks["b"] / "series"}"}}]')
+    conn.commit()
+    conn.close()
+    assert upload_folder.ignored_extra_root(str(disks["uploads_b"])) is None
+
+
+def test_an_alias_of_the_extra_folder_counts(disks, isolated_db):
+    """A symlink to the extra folder is the same folder: library items reported through it are inside."""
+    alias = disks["b"] / "alias"
+    os.symlink(disks["uploads_b"], alias)
+    _library_item(str(disks["uploads_b"] / "E01.mkv")).close()
+    assert upload_folder.ignored_extra_root(str(alias)).startswith("contiene la biblioteca")
+
+
+def test_diagnostics_names_the_library_path_for_the_shared_report(disks, isolated_db):
+    from emuwarez_uploadrr.services.runtime_diagnostics import check_uploads_dirs
+    disks["uploads_a"].mkdir()
+    library = str(disks["uploads_b"] / "My Library" / "Movie (2024).mkv")
+    _library_item(library).close()
+    assert check_uploads_dirs()["details"]["library"] == [library]
+
+
+def _job(conn, status, prepared_path):
+    return conn.execute(
+        "INSERT INTO upload_jobs (title, path, status, stage, prepared_path, created_at, updated_at)"
+        " VALUES ('X', '', ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", (status, status, prepared_path)).lastrowid
+
+
+def _remember_seeded(conn, link):
+    """A completed upload of `link` deleted while a failed one still points at it: its link is remembered."""
+    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
+    _job(conn, "failed", link)
+    job = _job(conn, "completed", link)
+    conn.commit()
+    assert delete_upload_job(job, confirmation=DELETE_CONFIRMATION_TOKEN, conn=conn)["ok"]
+
+
+def _delete_another(conn):
+    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
+    job = _job(conn, "completed", None)
+    conn.commit()
+    assert delete_upload_job(job, confirmation=DELETE_CONFIRMATION_TOKEN, conn=conn)["ok"]
+
+
+def test_a_nested_extra_folder_that_goes_away_keeps_its_seeded_links(disks, db_conn, monkeypatch):
+    """Main /uploads and extra /uploads/disk_c: unmounting disk_c leaves /uploads there, but the link was disk_c's."""
+    from emuwarez_uploadrr.database import get_json_state
+    from emuwarez_uploadrr.services.upload_execution.ciclo_de_vida import ENLACES_SEMBRADOS_SIN_FILA
+    nested = disks["uploads_a"] / "disk_c"
+    nested.mkdir(parents=True)
+    monkeypatch.setattr(upload_folder, "EXTRA_UPLOADS_ROOTS", [str(nested)])
+    link = nested / "Movie.mkv"
+    link.write_bytes(b"x")
+    _remember_seeded(db_conn, str(link))
+    assert get_json_state(db_conn, ENLACES_SEMBRADOS_SIN_FILA) == [str(link)]
+
+    hidden = disks["a"] / "disk_c-unmounted"
+    nested.rename(hidden)
+    _delete_another(db_conn)
+    assert get_json_state(db_conn, ENLACES_SEMBRADOS_SIN_FILA) == [str(link)]
+
+    hidden.rename(nested)
+    link.unlink()
+    (nested / "other.mkv").write_bytes(b"y")   # mounted again, with other links: this one is really gone
+    _delete_another(db_conn)
+    assert get_json_state(db_conn, ENLACES_SEMBRADOS_SIN_FILA) == []
+
+
+def test_an_empty_extra_folder_proves_nothing(disks, db_conn):
+    """The bare directory of an unmounted disk is empty: a seeded link missing there is not taken as deleted, and
+    an edit it might protect is refused."""
+    from emuwarez_uploadrr.database import get_json_state
+    from emuwarez_uploadrr.services.upload_execution.ciclo_de_vida import ENLACES_SEMBRADOS_SIN_FILA
+    link = disks["uploads_b"] / "Show.S01E01.mkv"
+    os.symlink(disks["episode"], link)
+    _remember_seeded(db_conn, str(link))
+    link.unlink()                               # the disk goes; its mount point stays, empty
+
+    _delete_another(db_conn)
+    assert get_json_state(db_conn, ENLACES_SEMBRADOS_SIN_FILA) == [str(link)]
+    assert upload_folder.reason_not_to_edit(str(disks["episode"]), db_conn) == (
+        f"no se puede mirar {link}: su carpeta de subidas no está disponible ahora")
