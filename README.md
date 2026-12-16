@@ -256,6 +256,8 @@ Abre `http://localhost:9494`: el asistente de configuración inicial se abre sol
   Cuando no se puede crear un enlace duro (otro sistema de ficheros, un montaje CIFS o NFS que no los admite, o el
   límite de enlaces del fichero), la aplicación crea uno simbólico, y solo se siembra si qBittorrent puede resolver
   a dónde apunta. Sin la variable, la carpeta es `/config/Uploadrr/uploads`, normalmente en otro disco.
+  Con la media en varios discos, la carpeta de los demás va en `UPLOADRR_EXTRA_UPLOADS_DIRS` (ver
+  [docs/DEPLOYMENT_DOCKER.md](docs/DEPLOYMENT_DOCKER.md)).
 - **Créala antes de arrancar**, con el mismo dueño que `user:`: si `/srv/data` es de root, el contenedor no
   puede crearla y las subidas se quedan sin preparar.
 

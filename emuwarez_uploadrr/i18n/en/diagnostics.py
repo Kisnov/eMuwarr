@@ -20,6 +20,13 @@ diagnostics: dict[str, str] = {
     "uploadrr.allowed_roots ({source}), pero no existe: {rutas}":
         "uploadrr.allowed_roots ({source}), but it does not exist: {rutas}",
     "uploadrr.allowed_roots ({source}): {rutas}": "uploadrr.allowed_roots ({source}): {rutas}",
+    "{path} no se usa como carpeta de subidas: {motivo}": "{path} is not used as an uploads folder: {motivo}",
+    "Falta {marca} en {path}: sin él, lo que se borre de ahí no se da por borrado. Con el disco montado, créalo vacío":
+        "{marca} is missing from {path}: without it, what is deleted there is not taken as deleted. With the disk "
+        "mounted, create it empty",
+    "No existe la carpeta de subidas: {rutas}": "The uploads folder does not exist: {rutas}",
+    "Carpetas de subidas: {rutas}": "Uploads folders: {rutas}",
+    "«{entry}» no es una ruta absoluta": "“{entry}” is not an absolute path",
     "No se pudo leer uploadrr.allowed_roots de la BD": "Could not read uploadrr.allowed_roots from the database",
     "Variables de entorno leídas": "Environment variables read",
     "BD no existe aún, secretos sin verificar": "Database does not exist yet, secrets not checked",

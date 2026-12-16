@@ -168,9 +168,10 @@ def ficheros_de_mentira(monkeypatch):
 def _sin_caches_de_otra_prueba():
     """Las cachés en memoria del servidor (plataformas de TMDb, planes de pack) no pasan de una prueba a la siguiente:
     cada una tiene su base de datos, y los ids se repiten."""
-    from emuwarez_uploadrr.services import season_pack, source_assistant
+    from emuwarez_uploadrr.services import season_pack, source_assistant, upload_folder
     source_assistant.olvidar_proveedores_tmdb()
     season_pack.olvidar_planes()
+    upload_folder._LIBRARY_CHECK.clear()
 
 
 @pytest.fixture(autouse=True)

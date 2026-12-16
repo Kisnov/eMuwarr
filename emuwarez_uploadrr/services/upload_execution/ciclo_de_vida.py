@@ -538,12 +538,14 @@ def delete_upload_job(job_id: int, confirmation: str | None = None, conn=None) -
             en_uso = sin_fila | {f["prepared_path"] for f in conn.execute(
                 "SELECT prepared_path FROM upload_jobs WHERE prepared_path IS NOT NULL "
                 "AND (status NOT IN ('cancelled', 'failed') OR torrent_subido = 1)")}
+            # By where it is, not how it is spelled: the same uploads folder may be configured through an alias.
+            en_uso_aqui = {upload_folder.same_place(r) for r in en_uso if r}
             for fila in filas:
                 ruta = fila["prepared_path"]
                 # El archivo de un elemento que vive en la carpeta de subidas (instancias «Up») no es un enlace.
                 propio = ruta and conn.execute(
                     "SELECT 1 FROM library_items WHERE path = ? OR prepared_path = ? LIMIT 1", (ruta, ruta)).fetchone()
-                if ruta not in en_uso and not propio:
+                if ruta not in en_uso and not (ruta and upload_folder.same_place(ruta) in en_uso_aqui) and not propio:
                     delete_from_uploads(ruta)
             sembradas = [f["prepared_path"] for f in filas
                          if f["prepared_path"] and (f["status"] == "completed" or f["torrent_subido"])]
@@ -551,11 +553,20 @@ def delete_upload_job(job_id: int, confirmation: str | None = None, conn=None) -
                 f"SELECT prepared_path FROM upload_jobs WHERE prepared_path IN ({','.join('?' * len(sembradas))}) "
                 f"AND id NOT IN ({marcas}) AND status != 'completed' AND torrent_subido = 0",
                 (*sembradas, *chain))} if sembradas else set()
+            # One on an extra uploads folder is remembered even with no other row: that disk can go away, and while it
+            # is gone neither the folder scan nor any row would show that qBittorrent seeds from it (a pack's
+            # symlinks to the main disk's episodes, which must then not be edited).
+            compartidas |= {r for r in sembradas
+                            if upload_folder.configured_root_of(r) not in (None, upload_folder.UPLOADS_ROOT)}
             # Los que ya no están en disco (se borró el torrent con sus datos) dejan de apuntarse; con la carpeta de
             # subidas fuera de alcance, o sin poder mirar, no se sabe, y se quedan.
             ahora = sin_fila | compartidas
-            if os.path.isdir(upload_folder.UPLOADS_ROOT):
-                ahora = {r for r in ahora if not _ya_no_esta(r)}
+            # Each by its own uploads folder (one per disk with UPLOADRR_EXTRA_UPLOADS_DIRS): a disk that is not
+            # mounted right now (missing, or its bare empty directory) says nothing about what is gone, and neither
+            # does a folder no longer configured.
+            ahora = {r for r in ahora
+                     if not (upload_folder.folder_reachable(upload_folder.configured_root_of(r) or "")
+                             and _ya_no_esta(r))}
             if ahora != sin_fila:
                 set_json_state(conn, ENLACES_SEMBRADOS_SIN_FILA, sorted(ahora))
                 conn.commit()  # dentro del cerrojo: otro borrado a la vez lee la lista ya escrita

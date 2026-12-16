@@ -76,10 +76,22 @@ Funciona: monta cada disco por separado, con las mismas rutas que usan Radarr, S
 Las dos cuelgan de `/data`, así que las *Rutas permitidas* por defecto ya las cubren. Si Radarr o Sonarr las ven en
 otra ruta, añade una regla de *Mapeo de rutas* para cada una.
 
-La carpeta de subidas es una sola, y un enlace duro no cruza de disco. Ponla en el disco del que más subas. Lo del
-otro disco se sube igual, con un enlace simbólico y lo que eso supone (arriba): un fichero suelto sale con el nombre
-de la biblioteca y no se editan sus pistas. La comprobación de la subida lo avisa. Si puedes, lo más cómodo sigue
-siendo un solo volumen con la media y la carpeta de subidas.
+Un enlace duro no cruza de disco, así que cada disco necesita su carpeta de subidas. `UPLOADRR_UPLOADS_DIR` es la del
+primero; las de los demás van en `UPLOADRR_EXTRA_UPLOADS_DIRS`, separadas por `:`:
+
+```yaml
+      UPLOADRR_EXTRA_UPLOADS_DIRS: /data/disco_a/uploads/emu
+```
+
+Cada fichero va a la primera carpeta donde cabe un enlace duro, y un pack entero a la de su primer capítulo. Créala
+tú, con `PUID:PGID` de dueño como la principal (`chown`, sección 3): tiene que ser una carpeta propia dentro del
+disco, nunca el disco entero (`/data/disco_a`) ni una de Radarr o Sonarr. Una que no existe, un punto de montaje o una que contiene la biblioteca se ignoran, y Configuración →
+Diagnóstico lo avisa. qBittorrent tiene que ver cada carpeta en la misma ruta. La primera subida deja en ella un
+fichero `.emuwarr-uploads`: no lo borres, es como la app sabe que el disco está montado (si falta, Diagnóstico lo
+avisa; con el disco montado, vuelve a crearlo vacío). Para dejar de usar una carpeta, no lances subidas nuevas, deja que acaben (o cancela) las que están en curso, quita de qBittorrent
+los torrents que siembran de ella y luego sácala de la variable. Sin la variable, todo
+va a la carpeta principal y lo del otro disco sale con un enlace simbólico, con lo que eso supone (arriba). Si puedes,
+lo más cómodo sigue siendo un solo volumen con la media y la carpeta de subidas.
 
 La app no borra los enlaces de una subida completada, porque qBittorrent siembra de ahí. Al borrar una subida en
 Subidas solo se quitan los enlaces de los intentos fallidos o cancelados que no use otra subida. El nombre del fichero de la
@@ -116,6 +128,7 @@ no compila nada. Lo que hay que mirar:
 | `TZ` | `Europe/Madrid` | Zona horaria. |
 | `CONFIG_DIR` | `/config` | Dónde vive la configuración. No lo cambies. |
 | `UPLOADRR_UPLOADS_DIR` | `/data/uploads/emu` | Carpeta de subidas (sección 2). |
+| `UPLOADRR_EXTRA_UPLOADS_DIRS` | (vacía) | Una carpeta de subidas más por cada disco de media, separadas por `:` (sección 2). |
 | `volumes` | `/srv/emuwarr/config:/config` y `/srv/data:/data` | Cambia la parte del host por tus rutas. |
 
 Si Radarr, Sonarr y qBittorrent corren en Docker, descomenta `networks` y pon el contenedor en su misma red: así
@@ -221,7 +234,8 @@ repite los dos comandos de [Construir la imagen tú mismo](#construir-la-imagen-
 En Configuración → Backup, «Crear backup ahora» genera un `.tar.gz` de `/config` en `/config/backups`, sin la
 carpeta de subidas por defecto (`/config/Uploadrr/uploads`) ni los temporales de Uploadrr. La de
 `UPLOADRR_UPLOADS_DIR` (`/data/uploads/emu`) está fuera de `/config`, así que tampoco entra: son enlaces, y para
-seguir sembrando tras restaurar en otro disco hay que respaldarla aparte. En la misma pestaña se restaura. Como el
+seguir sembrando tras restaurar en otro disco hay que respaldarla aparte, igual que las de
+`UPLOADRR_EXTRA_UPLOADS_DIRS`. En la misma pestaña se restaura. Como el
 backup queda dentro de `/config`, bájalo con «Descargar» y guárdalo en otro disco; para restaurar en otra
 instalación, súbelo con «Subir un backup…» y elígelo al restaurar.
 

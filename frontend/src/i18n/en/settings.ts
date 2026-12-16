@@ -29,6 +29,7 @@ export const settings: Record<string, string> = {
   'Antes de subir un archivo, la app comprueba que su ruta está dentro de una de estas carpetas: una red de seguridad para que nunca se toque un archivo fuera de donde debería. Si la dejas vacía, las subidas reales se bloquearán hasta que la rellenes.': 'Before uploading a file, the app checks that its path is inside one of these folders: a safety net so a file outside where it should be is never touched. If you leave it empty, real uploads will be blocked until you fill it in.',
   'La carpeta donde este contenedor accede a tu biblioteca (el punto de montaje del volumen, no necesariamente el mismo que reportan Radarr/Sonarr). Por ejemplo: {path} si lo montas igual que Radarr/Sonarr. Varias rutas separadas por comas.': 'The folder where this container accesses your library (the volume mount point, not necessarily the same one Radarr/Sonarr report). For example: {path} if you mount it the same as Radarr/Sonarr. Several paths separated by commas.',
   'Rutas permitidas': 'Allowed paths',
+  'Carpetas de subidas': 'Uploads folders',
   'Buscar ajuste': 'Search settings',
   'Buscar en Configuración': 'Search in Settings',
   '✓ Se ha cerrado 1 sesión.': '✓ 1 session closed.',

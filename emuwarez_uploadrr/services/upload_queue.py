@@ -1326,7 +1326,28 @@ def _subida_que_lo_usa(conn, ruta: str, job_id: int) -> int | None:
         "SELECT id FROM upload_jobs WHERE (prepared_path = ? OR substr(?, 1, length(prepared_path) + 1) = "
         "prepared_path || '/') AND id != ? AND (status NOT IN ('cancelled', 'failed') OR torrent_subido = 1) LIMIT 1",
         (ruta, ruta, job_id)).fetchone()
-    return fila["id"] if fila else None
+    if fila:
+        return fila["id"]
+    return _por_su_sitio(conn, ruta, job_id)
+
+
+def _por_su_sitio(conn, ruta: str, job_id: int, *, exacta: bool = False) -> int | None:
+    """_subida_que_lo_usa's fallback: the same entry may be recorded through another spelling of its uploads folder
+    (an alias), so compare by place. Only rows named like `ruta` or one of its folders are resolved (cheap with many
+    jobs); with `exacta`, only the entry itself counts, not a folder holding it."""
+    from .upload_folder import is_within, same_place
+    nombres = {os.path.basename(ruta)} if exacta else set(os.path.normpath(os.path.abspath(ruta)).split(os.sep))
+    aqui = None
+    for f in conn.execute(
+            "SELECT id, prepared_path FROM upload_jobs WHERE prepared_path IS NOT NULL AND id != ? "
+            "AND (status NOT IN ('cancelled', 'failed') OR torrent_subido = 1) ORDER BY id DESC", (job_id,)):
+        if os.path.basename(os.path.normpath(f["prepared_path"])) not in nombres:
+            continue
+        aqui = aqui or same_place(ruta)
+        suya = same_place(f["prepared_path"])
+        if aqui == suya or (not exacta and is_within(aqui, suya)):
+            return f["id"]
+    return None
 
 
 def _lo_preparado(ficheros, is_season: bool) -> str:
@@ -1351,10 +1372,11 @@ def _destino_sin_dueno(conn, destino: str, job_id: int, origenes: list[str]) -> 
                         (destino, job_id)).fetchone() is None
 
 
-def _motivo_para_no_tocar(origen: str, conn) -> str | None:
-    """None si se puede escribir en el original; si no, por qué no."""
-    from .upload_folder import reason_not_to_edit
-    motivo = reason_not_to_edit(origen, conn)
+def _motivo_para_no_tocar(origen: str, conn, destino: str | None = None) -> str | None:
+    """None si se puede escribir en el original; si no, por qué no. With `destino`, the link is probed in the uploads
+    folder it is going to (a retry may reuse another folder than the one a fresh probe would pick)."""
+    from .upload_folder import reason_not_to_edit, root_of
+    motivo = reason_not_to_edit(origen, conn, root=root_of(destino))
     if motivo:
         return motivo
     if not (os.access(origen, os.W_OK) and os.access(os.path.dirname(origen), os.W_OK)):
@@ -1417,7 +1439,7 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
     if not origen.lower().endswith(".mkv"):
         return fin([], False, None, i18n.t("no es MKV"))
 
-    motivo = _motivo_para_no_tocar(origen, conn)
+    motivo = _motivo_para_no_tocar(origen, conn, destino)
     # Con el idioma elegido para una pista sin idioma: si solo cambia eso, también hay que escribirlo.
     plan = build_remux_plan(item_id, conn=conn, ruta=origen, reordenar=motivo is None,
                             idiomas=idiomas_elegidos(overrides))
@@ -1601,7 +1623,8 @@ def _motivo_preparacion_cambiada(anterior: dict, destino: str, ficheros: list, i
     `sin_huellas_vale`: una subida de antes de que se apuntaran las huellas (noviembre de 2026) vale igual si su
     fichero sigue ahí. Solo para «Subir también a…», que ya comprobó en qBittorrent que ese fichero es el que siembra
     entero, y donde Uploadrr compara el torrent del otro tracker con él antes de subir nada."""
-    if anterior.get("prepared_path") != destino:
+    from .upload_folder import same_place
+    if not anterior.get("prepared_path") or same_place(anterior["prepared_path"]) != same_place(destino):
         return i18n.t("el nombre o el sitio en la carpeta de subidas ha cambiado")
     if not anterior.get("remux_snapshot_json") and not sin_huellas_vale:
         return i18n.t("no quedó apuntado qué pistas se prepararon")
@@ -1653,6 +1676,14 @@ def _preparada_para_otro_tracker(conn, ruta: str, t: "_Trabajo") -> dict | None:
         f"SELECT *, {condicion} AS viva FROM upload_jobs WHERE prepared_path = ? AND id != ? "
         "AND (status NOT IN ('cancelled', 'failed') OR torrent_subido = 1) ORDER BY id DESC",
         (*parametros, ruta, t.job_id)).fetchall())
+    if not filas:  # recorded through another spelling of the same uploads folder (an alias)
+        from .upload_folder import same_place
+        filas = [f for f in rows_to_dicts(conn.execute(
+            f"SELECT *, {condicion} AS viva FROM upload_jobs WHERE prepared_path IS NOT NULL AND id != ? "
+            "AND (status NOT IN ('cancelled', 'failed') OR torrent_subido = 1) ORDER BY id DESC",
+            (*parametros, t.job_id)).fetchall())
+            if os.path.basename(os.path.normpath(f["prepared_path"])) == os.path.basename(os.path.normpath(ruta))
+            and same_place(f["prepared_path"]) == same_place(ruta)]
     mio = t.job.get("tracker") or trackers.POR_DEFECTO
     if not filas or any(f["library_item_id"] != t.item_id or (f.get("tracker") or trackers.POR_DEFECTO) == mio
                         or f["viva"] or not (f["status"] == "completed" or f["torrent_subido"]) for f in filas):
@@ -1885,8 +1916,8 @@ def _paso_preparar(t: _Trabajo) -> bool:
     un pack, además, torf nombra el torrent con la carpeta."""
     from .upload_execution import append_upload_log, update_phase_progress
     from .mkv_remux import modo_pistas, toca_el_fichero
-    from .upload_folder import (LINKS_LOCK, UPLOADS_ROOT, in_uploads_folder, prepare_disc_folder,
-                                prepare_pack_folder, prepare_single_file)
+    from .upload_folder import (LINKS_LOCK, UPLOADS_ROOT, disk_marked, in_uploads_folder, prepare_disc_folder,
+                                prepare_pack_folder, prepare_single_file, root_for, uploads_roots)
     from .nomenclature import marcar_nombre_aplicado
 
     job_id, conn, ficheros, is_season = t.job_id, t.conn, t.ficheros, t.is_season
@@ -1905,9 +1936,15 @@ def _paso_preparar(t: _Trabajo) -> bool:
     if is_season:
         from .season_pack import _sanitize_pack_folder_name
         carpeta_pack = _sanitize_pack_folder_name(t.plan_pack.get("season_pack_title") or "")
-        t.destino_uploadrr = os.path.join(UPLOADS_ROOT, carpeta_pack)
-    else:
-        t.destino_uploadrr = os.path.join(UPLOADS_ROOT, ficheros[0][2])
+    nombre_destino = carpeta_pack if is_season else ficheros[0][2]
+    # The uploads folder (one per disk with UPLOADRR_EXTRA_UPLOADS_DIRS; a pack goes whole to one): the one that
+    # already holds this release (a retry, another tracker), so a probe that fails today doesn't move it; else the
+    # one where the first file gets a hard link. Chosen before the path is recorded.
+    # An extra folder that lost its disk marker is skipped here too (maybe the directory under an unmounted disk).
+    raiz = next((r for r in uploads_roots() if (r == UPLOADS_ROOT or disk_marked(r))
+                 and os.path.lexists(os.path.join(r, nombre_destino))), None) \
+        or root_for(next((f for _i, f, _n in ficheros if f), None))
+    t.destino_uploadrr = os.path.join(raiz, nombre_destino)
     copia_de = t.job.get("copia_de_job_id")
     if copia_de:
         # «Subir también a…»: el fichero y el nombre de la subida de origen, aunque la nomenclatura haya cambiado luego.
@@ -1955,7 +1992,7 @@ def _paso_preparar(t: _Trabajo) -> bool:
         # the release's name) collide with it. Its files are never touched.
         _fail(job_id, i18n.t("El disco ya está en la carpeta de subidas ({path}): la app prepara un disco desde la "
                              "biblioteca. Déjalo fuera de {folder} y vuelve a intentarlo.",
-                             path=disc_root, folder=UPLOADS_ROOT))
+                             path=disc_root, folder=raiz))
         return False
 
     # Un reintento que reanuda reutiliza los ficheros que dejó preparados la subida anterior (lo caro:
@@ -2004,7 +2041,7 @@ def _paso_preparar(t: _Trabajo) -> bool:
                              "que se borró de la lista, por ejemplo): no se rehace para no romper ese torrent. Si "
                              "qBittorrent ya no lo siembra, bórralo a mano de {folder} y vuelve a intentarlo; si lo "
                              "siembra, no se puede preparar otra subida de este contenido mientras siga ahí.",
-                             file=os.path.basename(t.destino_uploadrr), folder=UPLOADS_ROOT))
+                             file=os.path.basename(t.destino_uploadrr), folder=os.path.dirname(t.destino_uploadrr)))
         return False
 
     por_nombre = {n: i for i, _f, n in ficheros}
@@ -2027,15 +2064,15 @@ def _paso_preparar(t: _Trabajo) -> bool:
         return r["metodo"]
 
     if is_season:
-        preparada = prepare_pack_folder(carpeta_pack, [(f, n) for _i, f, n in ficheros],
+        preparada = prepare_pack_folder(carpeta_pack, [(f, n) for _i, f, n in ficheros], root=raiz,
                                         prepare=preparar)
         t.que = i18n.t("{n} capítulo(s)", n=preparada.get("cuantos", 0))
     elif disc_root:
         # A BDMV folder: its tree, linked as it is (nothing inside a disc is edited), under the release's name.
-        preparada = prepare_disc_folder(ficheros[0][2], disc_root)
+        preparada = prepare_disc_folder(ficheros[0][2], disc_root, root=raiz)
         t.que = i18n.t("el disco")
     else:
-        preparada = prepare_single_file(ficheros[0][1], ficheros[0][2], prepare=preparar)
+        preparada = prepare_single_file(ficheros[0][1], ficheros[0][2], root=raiz, prepare=preparar)
         t.que = i18n.t("el archivo")
     if preparada["status"] != "ready":
         _fail(job_id, i18n.t("No se pudo preparar la subida en la carpeta de subidas: {errors}",

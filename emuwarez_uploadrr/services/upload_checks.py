@@ -160,6 +160,7 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
     # bloquea, pero avisa: la carpeta de subidas está en otro disco que la biblioteca.
     def carpeta_subida(prueba: dict, ruta: str | None) -> bool:
         from .upload_folder import UPLOADS_ROOT, covers_library, in_uploads_folder
+        root = prueba.get("root") or UPLOADS_ROOT
         from .uploadrr_contract import get_allowed_roots
         amplia = ruta and in_uploads_folder(ruta) and covers_library(get_allowed_roots(conn))
         if amplia:
@@ -169,12 +170,13 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
             add_skip("carpeta_subida", t("La carpeta de subidas está en otro disco"),
                      t("{root} (enlace simbólico): está en otro disco que la biblioteca. Un archivo suelto se subiría "
                        "con el nombre de la biblioteca y qBittorrent sembraría el original, y las pistas y el título "
-                       "interno no se editan. Pon UPLOADRR_UPLOADS_DIR en el mismo disco que la biblioteca.",
-                       root=UPLOADS_ROOT), link="symbolic")
+                       "interno no se editan. Pon UPLOADRR_UPLOADS_DIR en el mismo disco que la biblioteca, o añade "
+                       "una carpeta en ese disco a UPLOADRR_EXTRA_UPLOADS_DIRS.",
+                       root=root), link="symbolic")
             return True
         return add("carpeta_subida", t("Se puede preparar la carpeta de subida"),
                    t("No se puede preparar la carpeta de subida"), prueba["ok"],
-                   t("{root} (enlace duro)", root=UPLOADS_ROOT) if prueba["ok"] else prueba["error"] or "",
+                   t("{root} (enlace duro)", root=root) if prueba["ok"] else prueba["error"] or "",
                    link="hard" if prueba["ok"] else None)
 
     # Una calidad de Radarr/Sonarr que ningún tracker acepta bloquea; una marca en el nombre del archivo solo avisa.
