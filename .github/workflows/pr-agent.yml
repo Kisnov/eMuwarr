@@ -6,7 +6,8 @@ name: PR-Agent
 on:
   pull_request:
     branches: [dev]
-    # No synchronize: a review per push would spend the free daily quota. Comment /review or /improve to re-run.
+    # No synchronize: a review per push would spend the free daily quota. Comment /review or /improve to re-run;
+    # /describe never runs (it would overwrite the hand-written PR body).
     types: [opened, reopened, ready_for_review]
   issue_comment: # zizmor: ignore[dangerous-triggers] only Kisnov triggers it (job if), no checkout
     types: [created]
@@ -20,11 +21,14 @@ jobs:
        github.event.pull_request.head.repo.full_name == github.repository &&
        github.event.sender.type != 'Bot') ||
       (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
-       github.event.comment.user.login == 'Kisnov' && startsWith(github.event.comment.body, '/'))
+       github.event.comment.user.login == 'Kisnov' &&
+       (startsWith(github.event.comment.body, '/review') || startsWith(github.event.comment.body, '/improve') ||
+        startsWith(github.event.comment.body, '/ask ')))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     concurrency:
       group: pr-agent-${{ github.event.pull_request.number || github.event.issue.number }}
+      queue: max # a later command waits its turn instead of replacing a pending one
       cancel-in-progress: false
     permissions:
       contents: read
