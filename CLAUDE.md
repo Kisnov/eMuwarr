@@ -16,9 +16,9 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   without the fork link and with his commit e-mail replaced. The image moved with it to `ghcr.io/kisnov/emuwarr` (the old `emuwarez-uploadrr` package is retired).
 - Docs-only changes and very simple fixes go straight to `dev` as a commit, no PR. Everything else: branch and
   PR. Group related changes: no PR per one-line fix. Open PRs as non-draft so CodeRabbit reviews them; its standing
-  rules per path live in `.coderabbit.yaml`. Sourcery reviews each
-  PR when it opens and after each push (up to five), within a weekly budget; it reads this file and `SOURCERY.md`,
-  which points it at `.coderabbit.yaml`. Its settings live in its dashboard; reply to its threads like CodeRabbit's.
+  rules per path live in `.coderabbit.yaml`. Qodo (free tier) reviews each
+  PR when it opens; it reads this file and `.pr_agent.toml`, which points it at `.coderabbit.yaml`. Its settings live in
+  `.pr_agent.toml` and its dashboard; reply to its threads like CodeRabbit's.
 - The UI is Spanish by default (the users come from Spanish trackers) with an English translation, chosen per install
   in Ajustes (`ui_language`). A new UI string goes through `t()`/`tj()` (`frontend/src/i18n/`) with its English entry
   in `i18n/en/<area>.ts`, keyed by the Spanish text; `i18n.test.tsx` fails on a missing or unused entry. Text the
