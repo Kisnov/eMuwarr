@@ -628,3 +628,15 @@ def test_earlier_use_through_an_alias_counts_for_the_real_folder(disks, db_conn)
     _job(db_conn, "completed", str(alias / "Old.mkv"))
     db_conn.commit()
     assert upload_folder._used_before(str(disks["uploads_b"]))
+
+
+def test_a_recorded_symlink_through_an_alias_counts_for_the_real_folder(disks, db_conn, tmp_path):
+    """A loose file that is itself a symlink to media elsewhere: only its folder is resolved, not the link."""
+    alias = disks["b"] / "alias"
+    os.symlink(disks["uploads_b"], alias)
+    media = tmp_path / "elsewhere.mkv"
+    media.write_bytes(b"x")
+    os.symlink(media, disks["uploads_b"] / "Old.mkv")
+    _job(db_conn, "completed", str(alias / "Old.mkv"))
+    db_conn.commit()
+    assert upload_folder._used_before(str(disks["uploads_b"]))

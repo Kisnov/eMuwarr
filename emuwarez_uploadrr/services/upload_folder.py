@@ -424,7 +424,9 @@ def _used_before(root: str) -> bool:
     def inside(p: Optional[str]) -> bool:
         if not p:
             return False
-        spellings = {os.path.abspath(p), os.path.realpath(p)}
+        p = os.path.abspath(p)
+        # Resolve the parent only: the record itself may be a symlink to the media on another disk.
+        spellings = {p, os.path.join(os.path.realpath(os.path.dirname(p)), os.path.basename(p))}
         return any(is_within(s, f) and s != f for s in spellings for f in folders)
     try:
         with db() as conn:
