@@ -25,7 +25,9 @@ jobs:
        (startsWith(github.event.comment.body, '/review') || startsWith(github.event.comment.body, '/improve') ||
         startsWith(github.event.comment.body, '/ask ')))
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # One model chain can take 16 min (480 s for Hydrogen, then 480 s for the fallback) and a big PR may need more
+    # than one call.
+    timeout-minutes: 45
     concurrency:
       group: pr-agent-${{ github.event.pull_request.number || github.event.issue.number }}
       queue: max # a later command waits its turn instead of replacing a pending one
