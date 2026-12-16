@@ -1326,7 +1326,18 @@ def _subida_que_lo_usa(conn, ruta: str, job_id: int) -> int | None:
         "SELECT id FROM upload_jobs WHERE (prepared_path = ? OR substr(?, 1, length(prepared_path) + 1) = "
         "prepared_path || '/') AND id != ? AND (status NOT IN ('cancelled', 'failed') OR torrent_subido = 1) LIMIT 1",
         (ruta, ruta, job_id)).fetchone()
-    return fila["id"] if fila else None
+    if fila:
+        return fila["id"]
+    # The same entry may be recorded through another spelling of its uploads folder (an alias): compare by place.
+    from .upload_folder import is_within, same_place
+    aqui = same_place(ruta)
+    for f in conn.execute(
+            "SELECT id, prepared_path FROM upload_jobs WHERE prepared_path IS NOT NULL AND id != ? "
+            "AND (status NOT IN ('cancelled', 'failed') OR torrent_subido = 1)", (job_id,)):
+        suya = same_place(f["prepared_path"])
+        if aqui == suya or is_within(aqui, suya):
+            return f["id"]
+    return None
 
 
 def _lo_preparado(ficheros, is_season: bool) -> str:

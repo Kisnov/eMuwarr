@@ -665,3 +665,15 @@ def test_deleting_a_failed_try_spares_the_link_a_completed_upload_recorded_throu
 
     assert delete_upload_job(failed, confirmation=DELETE_CONFIRMATION_TOKEN, conn=db_conn)["ok"]
     assert link.exists()
+
+
+def test_a_pack_seeded_through_an_alias_is_not_rebuilt_through_the_real_folder(disks, db_conn):
+    from emuwarez_uploadrr.services.upload_queue import _subida_que_lo_usa
+    alias = disks["b"] / "alias"
+    os.symlink(disks["uploads_b"], alias)
+    (disks["uploads_b"] / "Show S01").mkdir()
+    owner = _job(db_conn, "completed", str(alias / "Show S01"))
+    retry = _job(db_conn, "failed", str(disks["uploads_b"] / "Show S01"))
+    db_conn.commit()
+    assert _subida_que_lo_usa(db_conn, str(disks["uploads_b"] / "Show S01"), retry) == owner
+    assert _subida_que_lo_usa(db_conn, str(disks["uploads_b"] / "Show S01" / "E01.mkv"), retry) == owner
