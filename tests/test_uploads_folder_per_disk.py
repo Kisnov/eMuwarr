@@ -408,6 +408,25 @@ def test_diagnostics_names_the_library_path_for_the_shared_report(disks, isolate
     assert check_uploads_dirs()["details"]["library"] == [library]
 
 
+def test_the_shared_report_hides_a_mapped_library_path_with_spaces(disks, isolated_db):
+    """Sonarr reports /remote/My Private Library/..., mapped onto the extra folder: the warning names it, and the
+    hidden report masks it whole (not just up to the first space)."""
+    from emuwarez_uploadrr.services import failure_report
+    from emuwarez_uploadrr.services.settings import set_setting
+    disks["uploads_a"].mkdir()
+    library = "/remote/My Private Library/Movie (2024).mkv"
+    conn = _library_item(library)
+    set_setting(conn, "library.path_mappings", f'[{{"from": "/remote", "to": "{disks["uploads_b"]}"}}]')
+    conn.commit()
+
+    shown = failure_report.diagnostics(conn, hide=False)
+    hidden = failure_report.diagnostics(conn, hide=True)
+    conn.close()
+
+    assert library in shown
+    assert "Private Library" not in hidden and "Movie (2024)" not in hidden
+
+
 def _job(conn, status, prepared_path):
     return conn.execute(
         "INSERT INTO upload_jobs (title, path, status, stage, prepared_path, created_at, updated_at)"
