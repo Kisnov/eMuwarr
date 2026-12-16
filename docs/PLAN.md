@@ -13,7 +13,8 @@ fichero en el mismo PR que cierra un punto: bórralo.**
   `enlaces_sembrados_sin_fila`). No ve uno que no tenga fila ni rastro (hecho a mano, o de una subida posterior a la
   copia que se restauró), y solo importa con la carpeta ya en el disco del original: en otro disco no se edita nunca.
   Recorrer la carpeta de subidas lo cubriría a medias (no ve una carpeta anterior) y haría que el enlace suelto de
-  una subida fallida vetara la edición. Hoy queda como límite conocido.
+  una subida fallida vetara la edición. Hoy queda como límite conocido. Con `UPLOADRR_EXTRA_UPLOADS_DIRS` sí se recorren
+  todas las carpetas de subidas: ahí un fichero que antes salía como simbólico pasa a tener enlace duro.
 
 ## Por hacer: subir a más trackers
 

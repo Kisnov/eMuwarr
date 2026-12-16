@@ -488,7 +488,32 @@ def reason_not_to_edit(file: str, conn) -> Optional[str]:
     if probe["tipo"] == "simbólico":
         return t("se enlaza con un enlace simbólico (la carpeta de subidas está en otro disco), que no cuenta como "
                  "enlace: puede sembrarlo un torrent")
-    return _seeded_through_symlink(file, conn)
+    return _symlinked_from_another_folder(file) or _seeded_through_symlink(file, conn)
+
+
+def _symlinked_from_another_folder(file: str) -> Optional[str]:
+    """With extra uploads folders, a file that now gets a hard link may still be seeded through a symlink in another
+    uploads folder, made before its disk had one, and that row may be gone. So each folder is looked at (loose files
+    and pack folders), only then: with a single folder a hard-linkable file never went out as a symlink. None if no
+    symlink points at it; a folder that can't be read counts as one that might."""
+    roots = uploads_roots()
+    if len(roots) == 1:
+        return None
+    real = os.path.realpath(file)
+    for root in roots:
+        try:
+            entries = list(os.scandir(root))
+            for entry in list(entries):
+                if entry.is_dir(follow_symlinks=False):
+                    entries.extend(os.scandir(entry.path))
+        except FileNotFoundError:
+            continue
+        except OSError as e:
+            return t("no se pudo mirar si {path} lo siembra con un enlace simbólico ({error})", path=root,
+                     error=texto_de_error(e))
+        if any(e.is_symlink() and os.path.realpath(e.path) == real for e in entries):
+            return t("lo siembra una subida a través de un enlace simbólico")
+    return None
 
 
 def check_link(file: str, *, root: Optional[str] = None) -> dict:

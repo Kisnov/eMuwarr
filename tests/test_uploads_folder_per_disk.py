@@ -217,3 +217,70 @@ def test_diagnostics_warns_about_a_missing_folder(disks):
     disks["uploads_a"].mkdir()
     r = check_uploads_dirs()
     assert r["status"] == "warning" and str(disks["uploads_b"]) in r["message"]
+
+
+@pytest.fixture
+def db_conn(isolated_db):
+    from emuwarez_uploadrr.database import connect, init_db
+    conn = connect()
+    init_db(conn)
+    yield conn
+    conn.close()
+
+
+# --- editing the original in place ---------------------------------------------------------------------------------
+
+def test_an_old_symlink_in_the_main_folder_still_stops_an_edit(disks, db_conn):
+    """Before disk B had its own folder, its episode went out as a symlink in the main one. That upload's row may be
+    gone, and now the episode gets a hard link in B's folder: the old symlink is still found."""
+    disks["uploads_a"].mkdir()
+    os.symlink(disks["episode"], disks["uploads_a"] / "Show.S01E01.mkv")
+
+    assert "enlace simbólico" in upload_folder.reason_not_to_edit(str(disks["episode"]), db_conn)
+    # Inside a pack folder too.
+    os.unlink(disks["uploads_a"] / "Show.S01E01.mkv")
+    (disks["uploads_a"] / "Show S01").mkdir()
+    os.symlink(disks["episode"], disks["uploads_a"] / "Show S01" / "E01.mkv")
+    assert "enlace simbólico" in upload_folder.reason_not_to_edit(str(disks["episode"]), db_conn)
+
+
+def test_without_a_symlink_a_file_on_its_disk_can_be_edited(disks, db_conn):
+    upload_folder.ensure_root()
+    assert upload_folder.reason_not_to_edit(str(disks["episode"]), db_conn) is None
+
+
+# --- forgetting seeded links ----------------------------------------------------------------------------------------
+
+def _job(conn, status, prepared_path):
+    return conn.execute(
+        "INSERT INTO upload_jobs (title, path, status, stage, prepared_path, created_at, updated_at)"
+        " VALUES ('X', '', ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", (status, status, prepared_path)).lastrowid
+
+
+def test_a_seeded_link_in_a_folder_no_longer_configured_is_not_forgotten(disks, db_conn, monkeypatch):
+    """A link in B's folder that another upload still pointed at is remembered after its row goes. With the variable
+    gone (or the disk not mounted) nothing says the link is gone, so it stays remembered; with the folder back and the
+    link gone, it is dropped."""
+    from emuwarez_uploadrr.database import get_json_state
+    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
+    from emuwarez_uploadrr.services.upload_execution.ciclo_de_vida import ENLACES_SEMBRADOS_SIN_FILA
+    link = upload_folder.prepare_single_file(str(disks["episode"]), "Show.S01E01.mkv")["ruta"]
+    assert link.startswith(str(disks["uploads_b"]))
+
+    def delete(status):
+        _job(db_conn, "failed", link)
+        job = _job(db_conn, status, link)
+        db_conn.commit()
+        assert delete_upload_job(job, confirmation=DELETE_CONFIRMATION_TOKEN, conn=db_conn)["ok"]
+
+    delete("completed")
+    assert get_json_state(db_conn, ENLACES_SEMBRADOS_SIN_FILA) == [link]
+
+    os.unlink(link)
+    monkeypatch.setattr(upload_folder, "EXTRA_UPLOADS_ROOTS", [])
+    delete("completed")
+    assert get_json_state(db_conn, ENLACES_SEMBRADOS_SIN_FILA) == [link]
+
+    monkeypatch.setattr(upload_folder, "EXTRA_UPLOADS_ROOTS", [str(disks["uploads_b"])])
+    delete("completed")
+    assert get_json_state(db_conn, ENLACES_SEMBRADOS_SIN_FILA) == []
