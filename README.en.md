@@ -261,6 +261,8 @@ Open `http://localhost:9494`: the setup wizard opens on its own.
   can't be created (another filesystem, a CIFS or NFS mount that doesn't support them, or the file's link limit), the
   app creates a symlink, and it only seeds if qBittorrent can resolve where it points. Without the variable, the
   folder is `/config/Uploadrr/uploads`, usually on another disk.
+  With media on several disks, the other disks' folders go in `UPLOADRR_EXTRA_UPLOADS_DIRS` (see
+  [docs/DEPLOYMENT_DOCKER.md](docs/DEPLOYMENT_DOCKER.md)).
 - **Create it before starting**, owned by the same user as `user:`: if `/srv/data` belongs to root, the container
   can't create it and uploads are left unprepared.
 

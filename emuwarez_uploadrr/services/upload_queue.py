@@ -1885,8 +1885,8 @@ def _paso_preparar(t: _Trabajo) -> bool:
     un pack, además, torf nombra el torrent con la carpeta."""
     from .upload_execution import append_upload_log, update_phase_progress
     from .mkv_remux import modo_pistas, toca_el_fichero
-    from .upload_folder import (LINKS_LOCK, UPLOADS_ROOT, in_uploads_folder, prepare_disc_folder,
-                                prepare_pack_folder, prepare_single_file)
+    from .upload_folder import (LINKS_LOCK, in_uploads_folder, prepare_disc_folder, prepare_pack_folder,
+                                prepare_single_file, root_for)
     from .nomenclature import marcar_nombre_aplicado
 
     job_id, conn, ficheros, is_season = t.job_id, t.conn, t.ficheros, t.is_season
@@ -1902,12 +1902,15 @@ def _paso_preparar(t: _Trabajo) -> bool:
         _fail(job_id, i18n.t("El archivo está fuera de los allowed_roots configurados: {path}", path=fuera))
         return False
 
+    # The uploads folder where the first file gets a hard link (one per disk with UPLOADRR_EXTRA_UPLOADS_DIRS; a pack
+    # goes whole to one). Chosen before the path is recorded, so a retry and another tracker land on the same one.
+    raiz = root_for(next((f for _i, f, _n in ficheros if f), None))
     if is_season:
         from .season_pack import _sanitize_pack_folder_name
         carpeta_pack = _sanitize_pack_folder_name(t.plan_pack.get("season_pack_title") or "")
-        t.destino_uploadrr = os.path.join(UPLOADS_ROOT, carpeta_pack)
+        t.destino_uploadrr = os.path.join(raiz, carpeta_pack)
     else:
-        t.destino_uploadrr = os.path.join(UPLOADS_ROOT, ficheros[0][2])
+        t.destino_uploadrr = os.path.join(raiz, ficheros[0][2])
     copia_de = t.job.get("copia_de_job_id")
     if copia_de:
         # «Subir también a…»: el fichero y el nombre de la subida de origen, aunque la nomenclatura haya cambiado luego.
@@ -1955,7 +1958,7 @@ def _paso_preparar(t: _Trabajo) -> bool:
         # the release's name) collide with it. Its files are never touched.
         _fail(job_id, i18n.t("El disco ya está en la carpeta de subidas ({path}): la app prepara un disco desde la "
                              "biblioteca. Déjalo fuera de {folder} y vuelve a intentarlo.",
-                             path=disc_root, folder=UPLOADS_ROOT))
+                             path=disc_root, folder=raiz))
         return False
 
     # Un reintento que reanuda reutiliza los ficheros que dejó preparados la subida anterior (lo caro:
@@ -2004,7 +2007,7 @@ def _paso_preparar(t: _Trabajo) -> bool:
                              "que se borró de la lista, por ejemplo): no se rehace para no romper ese torrent. Si "
                              "qBittorrent ya no lo siembra, bórralo a mano de {folder} y vuelve a intentarlo; si lo "
                              "siembra, no se puede preparar otra subida de este contenido mientras siga ahí.",
-                             file=os.path.basename(t.destino_uploadrr), folder=UPLOADS_ROOT))
+                             file=os.path.basename(t.destino_uploadrr), folder=os.path.dirname(t.destino_uploadrr)))
         return False
 
     por_nombre = {n: i for i, _f, n in ficheros}
@@ -2027,15 +2030,15 @@ def _paso_preparar(t: _Trabajo) -> bool:
         return r["metodo"]
 
     if is_season:
-        preparada = prepare_pack_folder(carpeta_pack, [(f, n) for _i, f, n in ficheros],
+        preparada = prepare_pack_folder(carpeta_pack, [(f, n) for _i, f, n in ficheros], root=raiz,
                                         prepare=preparar)
         t.que = i18n.t("{n} capítulo(s)", n=preparada.get("cuantos", 0))
     elif disc_root:
         # A BDMV folder: its tree, linked as it is (nothing inside a disc is edited), under the release's name.
-        preparada = prepare_disc_folder(ficheros[0][2], disc_root)
+        preparada = prepare_disc_folder(ficheros[0][2], disc_root, root=raiz)
         t.que = i18n.t("el disco")
     else:
-        preparada = prepare_single_file(ficheros[0][1], ficheros[0][2], prepare=preparar)
+        preparada = prepare_single_file(ficheros[0][1], ficheros[0][2], root=raiz, prepare=preparar)
         t.que = i18n.t("el archivo")
     if preparada["status"] != "ready":
         _fail(job_id, i18n.t("No se pudo preparar la subida en la carpeta de subidas: {errors}",

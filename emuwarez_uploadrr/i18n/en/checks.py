@@ -9,10 +9,12 @@ checks: dict[str, str] = {
     "La carpeta de subidas está en otro disco": "The uploads folder is on another disk",
     "{root} (enlace simbólico): está en otro disco que la biblioteca. Un archivo suelto se subiría con el nombre de la "
     "biblioteca y qBittorrent sembraría el original, y las pistas y el título interno no se editan. Pon "
-    "UPLOADRR_UPLOADS_DIR en el mismo disco que la biblioteca.":
+    "UPLOADRR_UPLOADS_DIR en el mismo disco que la biblioteca, o añade una carpeta en ese disco a "
+    "UPLOADRR_EXTRA_UPLOADS_DIRS.":
         "{root} (symbolic link): it is on a different disk from the library. A loose file would be uploaded under the "
         "library's name and qBittorrent would seed the original, and the tracks and the internal title are not edited. "
-        "Put UPLOADRR_UPLOADS_DIR on the same disk as the library.",
+        "Put UPLOADRR_UPLOADS_DIR on the same disk as the library, or add a folder on that disk to "
+        "UPLOADRR_EXTRA_UPLOADS_DIRS.",
     "{root} (enlace duro)": "{root} (hard link)",
     "Revisa la copia antes de subirla": "Check the copy before uploading it",
     "El tipo de copia se puede subir": "The type of copy can be uploaded",

@@ -554,3 +554,32 @@ def test_image_hosts_check_only_counts_the_ones_the_tracker_allows(db_conn, tmp_
     ok = {"pixhost"}
     r = uc.run_upload_checks(db_conn, 1, scope="environment", tracker="nobs")
     assert {c["id"]: c for c in r["checks"]}["imghosts"]["status"] == "ok"
+
+
+def test_la_comprobacion_dice_la_carpeta_de_subidas_del_disco_del_archivo(db_conn, tmp_path, monkeypatch):
+    """With an extra uploads folder on the file's disk (UPLOADRR_EXTRA_UPLOADS_DIRS), the check names that folder
+    and its hard link, not the main folder's symlink."""
+    import errno
+    import os
+    from emuwarez_uploadrr.services import upload_folder, uploadrr_contract
+    disk_b = tmp_path / "disk_b"
+    (disk_b / "movies").mkdir(parents=True)
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "disk_a" / "uploads"))
+    monkeypatch.setattr(upload_folder, "EXTRA_UPLOADS_ROOTS", [str(disk_b / "uploads")])
+    monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path)])
+    real_link = os.link
+
+    def link(source, target, *a, **k):
+        if str(source).startswith(str(disk_b)) != str(target).startswith(str(disk_b)):
+            raise OSError(errno.EXDEV, "Invalid cross-device link")
+        return real_link(source, target, *a, **k)
+    monkeypatch.setattr(os, "link", link)
+    f = disk_b / "movies" / "movie.mkv"
+    f.write_bytes(b"x" * 2048)
+    iid = _movie_with_path(db_conn, str(f))
+
+    r = uc.run_upload_checks(db_conn, iid, scope="content")
+
+    check = next(c for c in r["checks"] if c["id"] == "carpeta_subida")
+    assert check["status"] == "ok" and check["link"] == "hard"
+    assert check["message"] == f"{disk_b / 'uploads'} (enlace duro)"

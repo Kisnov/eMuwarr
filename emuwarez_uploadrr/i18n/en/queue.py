@@ -67,6 +67,8 @@ queue: dict[str, str] = {
         "/data/uploads/emu.",
     "No se pudo crear la carpeta de subidas: {path}": "Could not create the uploads folder: {path}",
     "No existe el archivo con el que probar: {path}": "The file to test with does not exist: {path}",
+    "es un punto de montaje (el disco entero): usa una carpeta propia dentro, p. ej. {path}":
+        "it is a mount point (the whole disk): use a folder of its own inside it, e.g. {path}",
     "El título del pack no vale como carpeta: «{name}»": "The pack title is not valid as a folder: “{name}”",
     "No hay ficheros que enlazar.": "There are no files to link.",
     "El título del disco no vale como carpeta: «{name}»": "The disc title is not valid as a folder: “{name}”",

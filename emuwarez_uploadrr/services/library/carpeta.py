@@ -35,14 +35,15 @@ _FICHA = ("tmdb_id", "imdb_id", "tvdb_id", "title", "original_title", "english_t
 
 
 def ruta_de_carpeta(ruta: str) -> str:
-    from ..upload_folder import UPLOADS_ROOT
+    from ..upload_folder import uploads_roots
     ruta = (ruta or "").strip()
     if not ruta.startswith("/"):
         raise ValueError(i18n.t("La ruta de la carpeta debe ser absoluta (empieza por /)"))
     ruta = os.path.normpath(ruta)
     # Sus enlaces saldrían como elementos de la biblioteca; una carpeta de dentro sí vale.
-    if os.path.realpath(ruta) == os.path.realpath(UPLOADS_ROOT):
-        raise ValueError(i18n.t("La carpeta manual no puede ser la carpeta de subidas ({ruta})", ruta=UPLOADS_ROOT))
+    subidas = next((r for r in uploads_roots() if os.path.realpath(ruta) == os.path.realpath(r)), None)
+    if subidas:
+        raise ValueError(i18n.t("La carpeta manual no puede ser la carpeta de subidas ({ruta})", ruta=subidas))
     return ruta
 
 
@@ -52,8 +53,8 @@ def _no_se_puede_leer(exc: OSError) -> None:
 
 
 def _videos(raiz: str) -> list[str]:
-    from ..upload_folder import UPLOADS_ROOT
-    subidas = os.path.realpath(UPLOADS_ROOT)
+    from ..upload_folder import uploads_roots
+    subidas = {os.path.realpath(r) for r in uploads_roots()}
     # A manual folder set to a disc's own BDMV or VIDEO_TS is that one disc, not its streams one by one.
     if os.path.basename(os.path.normpath(raiz)) in (BDMV, VIDEO_TS):
         try:
@@ -66,7 +67,7 @@ def _videos(raiz: str) -> list[str]:
     for carpeta, subcarpetas, ficheros in os.walk(raiz, onerror=_no_se_puede_leer):
         # La carpeta de subidas no: sus enlaces son copias de lo que ya está en la biblioteca.
         subcarpetas[:] = sorted(d for d in subcarpetas if not d.startswith(".") and not _RE_MUESTRA.search(d)
-                                and os.path.realpath(os.path.join(carpeta, d)) != subidas)
+                                and os.path.realpath(os.path.join(carpeta, d)) not in subidas)
         # A full disc folder is one film, its largest stream (as Radarr keeps), not one per .m2ts or .VOB.
         # Only a real disc (a stream in BDMV/STREAM, a VOB in VIDEO_TS): a folder that is merely called BDMV is walked
         # like any other.

@@ -13,6 +13,7 @@ const ETIQUETAS: Record<string, string> = {
   frontend_dist: t('Interfaz web'),
   uploadrr_mount: 'Uploadrr',
   allowed_roots: t('Rutas permitidas'),
+  uploads_dirs: t('Carpetas de subidas'),
   required_secrets: t('Claves'),
   arr_health_config: t('Radarr y Sonarr'),
   herramienta_ffmpeg: 'ffmpeg',

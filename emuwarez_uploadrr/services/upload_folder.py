@@ -66,6 +66,17 @@ logger = logging.getLogger(__name__)
 # nuevo que configurar, y sobrevive a reconstruir la imagen.
 UPLOADS_ROOT = os.environ.get("UPLOADRR_UPLOADS_DIR", "/config/Uploadrr/uploads")
 
+
+def _parse_roots(raw: str) -> list[str]:
+    """`UPLOADRR_EXTRA_UPLOADS_DIRS`: absolute paths separated by ":", like PATH. Relative ones are ignored."""
+    return [os.path.normpath(r.strip()) for r in raw.split(os.pathsep) if r.strip().startswith("/")]
+
+
+# Extra uploads folders, one per disk, for media spread over disks (movies on one, series on another). A hard link
+# can't leave its filesystem, so each file goes to the first folder where it gets one (UPLOADS_ROOT first), and to
+# UPLOADS_ROOT with a symlink when none does. Empty (the default): only UPLOADS_ROOT, as before.
+EXTRA_UPLOADS_ROOTS: list[str] = _parse_roots(os.environ.get("UPLOADRR_EXTRA_UPLOADS_DIRS", ""))
+
 # Crear un enlace y guardarlo en prepared_path, o comprobar que nadie lo usa y
 # borrarlo, va de uno en uno: un borrado no se lleva el enlace de otra subida.
 LINKS_LOCK = threading.Lock()
@@ -142,13 +153,13 @@ def prepare_pack_folder(
     Si la carpeta existe de antes (un reintento), se rehace: así no queda un
     capítulo viejo de una tanda anterior, ni un enlace propio que cuente como
     si otro compartiera el fichero.
+
+    Sin `root`, la carpeta de subidas del primer capítulo (root_for): un pack va entero a una.
     """
-    root = root or UPLOADS_ROOT
     # Sin esto, un título vacío daba la propia raíz y se borraba entera.
     if not release_name.strip(" .") or os.path.basename(release_name) != release_name:
         return {"status": "blocked", "carpeta": None,
                 "errors": [t("El título del pack no vale como carpeta: «{name}»", name=release_name)]}
-    target = os.path.join(root, release_name)
 
     files = [(f, n) for f, n in files if f]
     if not files:
@@ -159,6 +170,8 @@ def prepare_pack_folder(
     if missing:
         return {"status": "blocked", "carpeta": None,
                 "errors": [t("No existe: {path}", path=f) for f in missing]}
+    root = root or root_for(files[0][0])
+    target = os.path.join(root, release_name)
     bad = [n for _, n in files if not _bare_name(n)]
     if bad:
         return {"status": "blocked", "carpeta": None,
@@ -204,16 +217,9 @@ def prepare_disc_folder(
 
     Como un pack, si la carpeta ya existía (un reintento) se rehace."""
     from .full_disc import disc_files
-    root = root or UPLOADS_ROOT
     if not release_name.strip(" .") or not _bare_name(release_name):
         return {"status": "blocked", "carpeta": None,
                 "errors": [t("El título del disco no vale como carpeta: «{name}»", name=release_name)]}
-    target = os.path.join(root, release_name)
-    real_target, real_disc = os.path.realpath(target), os.path.realpath(disc_root)
-    # A disc that is (or holds, or sits inside) the target would be deleted by redoing it.
-    if os.path.commonpath((real_target, real_disc)) in (real_target, real_disc):
-        return {"status": "blocked", "carpeta": None,
-                "errors": [t("El disco ya está en {path}: no se puede preparar encima de él", path=target)]}
     try:
         files = disc_files(disc_root)
     except OSError as e:
@@ -222,6 +228,14 @@ def prepare_disc_folder(
     if not files:
         return {"status": "blocked", "carpeta": None,
                 "errors": [t("No hay ficheros del disco (BDMV) en {path}", path=disc_root)]}
+    # Sin `root`, la carpeta de subidas del disco (root_for, con uno de sus ficheros).
+    root = root or root_for(files[0][0])
+    target = os.path.join(root, release_name)
+    real_target, real_disc = os.path.realpath(target), os.path.realpath(disc_root)
+    # A disc that is (or holds, or sits inside) the target would be deleted by redoing it.
+    if os.path.commonpath((real_target, real_disc)) in (real_target, real_disc):
+        return {"status": "blocked", "carpeta": None,
+                "errors": [t("El disco ya está en {path}: no se puede preparar encima de él", path=target)]}
     try:
         if os.path.lexists(target):
             # Solo si es nuestra: nunca se borra algo que no hayamos creado.
@@ -256,12 +270,12 @@ def prepare_single_file(
     ser un fichero suelto.
 
     `nombre` es el de eMuwarez, que es lo que torf usa para nombrar el torrent;
-    sin él se conserva el del fichero.
+    sin él se conserva el del fichero. Sin `root`, la carpeta de subidas que le toca (root_for).
     """
-    root = root or UPLOADS_ROOT
     if not file or not os.path.isfile(file):
         return {"status": "blocked", "ruta": None,
                 "errors": [t("No existe: {path}", path=file or t("(sin ruta)"))]}
+    root = root or root_for(file)
     if name is not None and not _bare_name(name):
         return {"status": "blocked", "ruta": None, "errors": [t("Nombre no válido: «{name}»", name=name)]}
     if not ensure_root(root):
@@ -284,14 +298,63 @@ def prepare_single_file(
             "metodos": [method], "cuantos": 1}
 
 
+def ignored_extra_root(root: str) -> Optional[str]:
+    """Why an extra uploads folder is not used, or None. A mount point (a disk mounted on its own) is the disk itself,
+    not a folder of its own: the library there would count as upload links and be renamed, and media mounted
+    elsewhere can't hard-link into it anyway (a link never crosses mounts)."""
+    try:
+        if os.path.ismount(root):
+            return t("es un punto de montaje (el disco entero): usa una carpeta propia dentro, p. ej. {path}",
+                     path=os.path.join(root, "uploads", "emu"))
+    except OSError:
+        pass
+    return None
+
+
+def uploads_roots() -> list[str]:
+    """Every uploads folder: UPLOADS_ROOT, then each usable extra one (UPLOADRR_EXTRA_UPLOADS_DIRS)."""
+    roots = [UPLOADS_ROOT]
+    for extra in EXTRA_UPLOADS_ROOTS:
+        if extra and os.path.realpath(extra) not in {os.path.realpath(r) for r in roots} \
+                and ignored_extra_root(extra) is None:
+            roots.append(extra)
+    return roots
+
+
+def root_of(path: Optional[str]) -> Optional[str]:
+    """The uploads folder `path` is in, or None."""
+    if not path:
+        return None
+    return next((r for r in uploads_roots() if in_uploads_folder(path, root=r)), None)
+
+
+def root_for(file: Optional[str]) -> str:
+    """The uploads folder for `file`: the first one where it gets a hard link, else UPLOADS_ROOT (where it goes with
+    a symlink, as with a single folder). With no extra folder, always UPLOADS_ROOT, without probing."""
+    roots = uploads_roots()
+    if len(roots) == 1 or not file:
+        return UPLOADS_ROOT
+    if os.path.isdir(file):  # a disc folder: any of its files says which disk it is on
+        file = next((os.path.join(d, f) for d, _s, fs in os.walk(file) for f in sorted(fs)
+                     if os.path.isfile(os.path.join(d, f)) and not os.path.islink(os.path.join(d, f))), None)
+        if not file:
+            return UPLOADS_ROOT
+    for root in roots:
+        probe = check_link(file, root=root)
+        if probe["ok"] and probe["tipo"] == "duro":
+            return root
+    return UPLOADS_ROOT
+
+
 def in_uploads_folder(path: str, *, root: Optional[str] = None) -> bool:
     """Si la ruta está en la carpeta de subidas, aunque sea un enlace simbólico
-    que apunta a la biblioteca.
+    que apunta a la biblioteca. Sin `root`, en cualquiera de ellas (uploads_roots).
 
     Mira el realpath del PADRE, no el de la ruta: resolver el enlace la dejaría
     fuera de la raíz.
     """
-    root = root or UPLOADS_ROOT
+    if root is None:
+        return any(in_uploads_folder(path, root=r) for r in uploads_roots())
     # La propia carpeta de subidas («uploads/», «uploads/.», «uploads/x/..») no está dentro de sí misma.
     if os.path.basename(os.path.normpath(path)) in ("", ".", "..") or os.path.realpath(path) == os.path.realpath(root):
         return False
@@ -309,8 +372,9 @@ def is_within(path: str, folder: str) -> bool:
 
 def covers_library(roots: Iterable[str], *, root: Optional[str] = None) -> Optional[str]:
     """Por qué no vale la carpeta de subidas si es una ruta permitida (allowed_roots) o la contiene: los archivos de la
-    biblioteca contarían como «en la carpeta de subidas» y se renombrarían. None si no."""
-    root = root or UPLOADS_ROOT
+    biblioteca contarían como «en la carpeta de subidas» y se renombrarían. None si no. Sin `root`, mira todas."""
+    if root is None:
+        return next((r for r in (covers_library(roots, root=u) for u in uploads_roots()) if r), None)
     real = os.path.realpath(root)
     inside = next((r for r in roots if r and os.path.commonpath((os.path.realpath(r), real)) == real), None)
     if inside is None:
@@ -327,12 +391,12 @@ def delete_from_uploads(path: Optional[str], *, root: Optional[str] = None) -> b
     Nunca toca nada fuera de la carpeta de subidas — `prepared_path` puede
     apuntar a la biblioteca en subidas viejas, anteriores a que todo pasara por
     aquí, y borrar una subida no puede llevarse el fichero del usuario.
+    Sin `root`, vale cualquiera de las carpetas de subidas.
     """
-    root = root or UPLOADS_ROOT
     if not path or not os.path.lexists(path):
         return False
     if not in_uploads_folder(path, root=root):
-        logger.warning("No se borra %s: está fuera de %s", path, root)
+        logger.warning("No se borra %s: está fuera de %s", path, root or ", ".join(uploads_roots()))
         return False
     try:
         if os.path.isdir(path) and not os.path.islink(path):
@@ -350,14 +414,13 @@ def delete_pack_folder(folder: Optional[str], *, root: Optional[str] = None) -> 
     siguen donde estaban, que es la gracia de todo esto.
 
     Devuelve True si borró algo. No lanza: se llama al limpiar una subida y un
-    fallo aquí no puede tumbar esa limpieza.
+    fallo aquí no puede tumbar esa limpieza. Sin `root`, vale cualquiera de las carpetas de subidas.
     """
-    root = root or UPLOADS_ROOT
     if not folder or not os.path.isdir(folder):
         return False
     # Nunca fuera de lo nuestro, por si esta ruta llegara de un sitio raro.
     if not in_uploads_folder(folder, root=root):
-        logger.warning("No se borra %s: está fuera de %s", folder, root)
+        logger.warning("No se borra %s: está fuera de %s", folder, root or ", ".join(uploads_roots()))
         return False
     try:
         shutil.rmtree(folder)
@@ -369,8 +432,9 @@ def delete_pack_folder(folder: Optional[str], *, root: Optional[str] = None) -> 
 
 def ensure_root(root: Optional[str] = None) -> bool:
     """Deja la carpeta de subidas creada y lista. Se llama al arrancar, para
-    que exista antes de la primera subida en vez de aparecer a mitad."""
-    root = root or UPLOADS_ROOT
+    que exista antes de la primera subida en vez de aparecer a mitad. Sin `root`, todas (uploads_roots)."""
+    if root is None:
+        return all([ensure_root(r) for r in uploads_roots()])
     try:
         os.makedirs(root, exist_ok=True)
         return True
@@ -439,13 +503,16 @@ def check_link(file: str, *, root: Optional[str] = None) -> dict:
     significa que la carpeta de subidas está en otro disco: se puede subir, pero
     Uploadrr resuelve el enlace y un archivo suelto sale con el nombre de la
     biblioteca, sembrando el original.
+
+    Sin `root`, la carpeta que le toca (root_for). `root` en la respuesta dice cuál se probó.
     """
-    root = root or UPLOADS_ROOT
+    if root is None:
+        return check_link(file, root=root_for(file))
     if not ensure_root(root):
-        return {"ok": False, "tipo": None,
+        return {"ok": False, "tipo": None, "root": root,
                 "error": t("No se pudo crear la carpeta de subidas: {path}", path=root)}
     if not file or not os.path.isfile(file):
-        return {"ok": False, "tipo": None,
+        return {"ok": False, "tipo": None, "root": root,
                 "error": t("No existe el archivo con el que probar: {path}", path=file or t("(sin ruta)"))}
 
     probe = os.path.join(root, f".prueba-enlace-{os.getpid()}")
@@ -454,9 +521,9 @@ def check_link(file: str, *, root: Optional[str] = None) -> dict:
             if os.path.lexists(probe):
                 os.unlink(probe)
             kind = _link(file, probe)
-            return {"ok": True, "tipo": kind, "error": None}
+            return {"ok": True, "tipo": kind, "error": None, "root": root}
         except OSError as e:
-            return {"ok": False, "tipo": None, "error": f"{root}: {texto_de_error(e)}"}
+            return {"ok": False, "tipo": None, "error": f"{root}: {texto_de_error(e)}", "root": root}
         finally:
             try:
                 if os.path.lexists(probe):

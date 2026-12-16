@@ -1,0 +1,219 @@
+"""One uploads folder per disk (UPLOADRR_EXTRA_UPLOADS_DIRS).
+
+A hard link can't leave its filesystem, so with movies on one disk and series on another a single uploads folder
+gives one of them symlinks. Each extra folder lives on another disk, and a file goes to the first folder where it gets
+a hard link. Here two "disks" are two folders under tmp_path, and `os.link` fails with EXDEV between them, as the
+kernel does. Without extra folders nothing changes: one folder and no probing.
+"""
+from __future__ import annotations
+
+import errno
+import os
+
+import pytest
+
+from emuwarez_uploadrr.services import upload_folder
+
+
+@pytest.fixture
+def disks(tmp_path, monkeypatch):
+    """Disk A holds the main uploads folder, disk B an extra one. A link between them fails with EXDEV."""
+    a, b = tmp_path / "disk_a", tmp_path / "disk_b"
+    (a / "movies").mkdir(parents=True)
+    (b / "series").mkdir(parents=True)
+    uploads_a, uploads_b = a / "uploads", b / "uploads"
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(uploads_a))
+    monkeypatch.setattr(upload_folder, "EXTRA_UPLOADS_ROOTS", [str(uploads_b)])
+    real_link = os.link
+
+    def disk(path) -> str:
+        return "b" if os.path.abspath(path).startswith(str(b) + os.sep) else "a"
+
+    def link(source, target, *args, **kwargs):
+        if disk(source) != disk(target):
+            raise OSError(errno.EXDEV, "Invalid cross-device link")
+        return real_link(source, target, *args, **kwargs)
+
+    monkeypatch.setattr(os, "link", link)
+    movie = a / "movies" / "Movie (2024).mkv"
+    movie.write_bytes(b"m" * 1024)
+    episode = b / "series" / "Show S01E01.mkv"
+    episode.write_bytes(b"e" * 1024)
+    return {"a": a, "b": b, "uploads_a": uploads_a, "uploads_b": uploads_b, "movie": movie, "episode": episode}
+
+
+# --- configuration -------------------------------------------------------------------------------------------------
+
+def test_the_variable_takes_absolute_paths_separated_like_path():
+    assert upload_folder._parse_roots("/data/b/uploads/emu:relative/x: /data/c/up/ :") == [
+        "/data/b/uploads/emu", "/data/c/up"]
+    assert upload_folder._parse_roots("") == []
+
+
+def test_without_extra_folders_there_is_one_folder_and_no_probe(tmp_path, monkeypatch):
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
+    monkeypatch.setattr(upload_folder, "EXTRA_UPLOADS_ROOTS", [])
+    probes = []
+    monkeypatch.setattr(upload_folder, "check_link", lambda *a, **k: probes.append(a) or {"ok": True})
+    f = tmp_path / "x.mkv"
+    f.write_bytes(b"x")
+
+    assert upload_folder.uploads_roots() == [str(tmp_path / "uploads")]
+    assert upload_folder.root_for(str(f)) == str(tmp_path / "uploads")
+    assert probes == []
+
+
+def test_an_extra_folder_that_is_a_mount_point_is_not_used(disks, monkeypatch):
+    """The disk itself (`/data/disco_b`) as an uploads folder would make its library look like upload links."""
+    real_ismount = os.path.ismount
+    monkeypatch.setattr(os.path, "ismount", lambda p: str(p) == str(disks["uploads_b"]) or real_ismount(p))
+
+    assert upload_folder.uploads_roots() == [str(disks["uploads_a"])]
+    assert "punto de montaje" in upload_folder.ignored_extra_root(str(disks["uploads_b"]))
+    assert upload_folder.root_for(str(disks["episode"])) == str(disks["uploads_a"])
+
+
+def test_the_same_folder_twice_counts_once(disks, monkeypatch):
+    monkeypatch.setattr(upload_folder, "EXTRA_UPLOADS_ROOTS", [str(disks["uploads_b"]), str(disks["uploads_a"]),
+                                                               str(disks["uploads_b"]) + "/"])
+    assert upload_folder.uploads_roots() == [str(disks["uploads_a"]), str(disks["uploads_b"])]
+
+
+# --- which folder a file goes to -----------------------------------------------------------------------------------
+
+def test_each_file_goes_to_the_folder_on_its_disk(disks):
+    assert upload_folder.root_for(str(disks["movie"])) == str(disks["uploads_a"])
+    assert upload_folder.root_for(str(disks["episode"])) == str(disks["uploads_b"])
+
+
+def test_with_no_hard_link_anywhere_it_falls_back_to_the_main_folder(disks, monkeypatch):
+    """A CIFS share, say: no folder gets a hard link, so it goes to the main one with a symlink, as before."""
+    def never(source, target, *a, **k):
+        raise OSError(errno.EPERM, "Operation not permitted")
+    monkeypatch.setattr(os, "link", never)
+    assert upload_folder.root_for(str(disks["episode"])) == str(disks["uploads_a"])
+    assert upload_folder.check_link(str(disks["episode"]))["tipo"] == "simbólico"
+
+
+def test_check_link_without_root_probes_the_files_own_folder(disks):
+    probe = upload_folder.check_link(str(disks["episode"]))
+    assert probe == {"ok": True, "tipo": "duro", "error": None, "root": str(disks["uploads_b"])}
+    assert upload_folder.check_link(str(disks["movie"]))["root"] == str(disks["uploads_a"])
+    # No probe link is left behind in either folder.
+    assert os.listdir(disks["uploads_a"]) == [] and os.listdir(disks["uploads_b"]) == []
+
+
+def test_a_disc_folder_is_placed_by_one_of_its_files(disks):
+    disc = disks["b"] / "movies" / "Disc (2020)"
+    (disc / "BDMV" / "STREAM").mkdir(parents=True)
+    (disc / "BDMV" / "STREAM" / "00000.m2ts").write_bytes(b"d")
+    assert upload_folder.root_for(str(disc)) == str(disks["uploads_b"])
+
+    r = upload_folder.prepare_disc_folder("Disc 2020 FBD", str(disc))
+    assert r["status"] == "ready" and r["carpeta"] == str(disks["uploads_b"] / "Disc 2020 FBD")
+    assert r["metodos"] == ["enlace duro"]
+
+
+def test_a_file_on_its_disk_is_prepared_with_a_hard_link(disks):
+    r = upload_folder.prepare_single_file(str(disks["episode"]), "Show.S01E01.mkv")
+
+    assert r["status"] == "ready" and r["ruta"] == str(disks["uploads_b"] / "Show.S01E01.mkv")
+    assert r["metodos"] == ["enlace duro"]
+    assert os.stat(r["ruta"]).st_ino == disks["episode"].stat().st_ino
+
+
+def test_a_pack_goes_whole_to_the_folder_of_its_first_episode(disks):
+    second = disks["b"] / "series" / "Show S01E02.mkv"
+    second.write_bytes(b"f")
+    r = upload_folder.prepare_pack_folder("Show S01", [(str(disks["episode"]), "Show.S01E01.mkv"),
+                                                       (str(second), "Show.S01E02.mkv")])
+
+    assert r["status"] == "ready" and r["carpeta"] == str(disks["uploads_b"] / "Show S01")
+    assert r["metodos"] == ["enlace duro"]
+
+
+def test_an_explicit_root_still_wins(disks):
+    r = upload_folder.prepare_single_file(str(disks["episode"]), "Show.S01E01.mkv", root=str(disks["uploads_a"]))
+    assert r["ruta"] == str(disks["uploads_a"] / "Show.S01E01.mkv")
+    assert r["metodos"] == ["enlace simbólico"]
+
+
+# --- "is it in the uploads folder?" --------------------------------------------------------------------------------
+
+def test_every_folder_counts_as_the_uploads_folder(disks):
+    for root in (disks["uploads_a"], disks["uploads_b"]):
+        root.mkdir(exist_ok=True)
+        assert upload_folder.in_uploads_folder(str(root / "x.mkv"))
+        assert upload_folder.root_of(str(root / "pack" / "x.mkv")) == str(root)
+        assert not upload_folder.in_uploads_folder(str(root))
+    assert not upload_folder.in_uploads_folder(str(disks["episode"]))
+    assert upload_folder.root_of(str(disks["episode"])) is None
+    # An explicit root still means only that one.
+    assert not upload_folder.in_uploads_folder(str(disks["uploads_b"] / "x.mkv"), root=str(disks["uploads_a"]))
+
+
+def test_links_are_deleted_from_any_folder_and_never_the_library(disks):
+    single = upload_folder.prepare_single_file(str(disks["episode"]), "Show.S01E01.mkv")["ruta"]
+    pack = upload_folder.prepare_pack_folder("Show S01", [(str(disks["episode"]), "E01.mkv")])["carpeta"]
+
+    assert upload_folder.delete_from_uploads(single)
+    assert upload_folder.delete_pack_folder(pack)
+    assert not upload_folder.delete_from_uploads(str(disks["episode"]))
+    assert disks["episode"].exists() and os.listdir(disks["uploads_b"]) == []
+
+
+def test_an_extra_folder_that_holds_the_library_is_flagged(disks):
+    """Same guard as the main folder: an extra folder that is (or holds) an allowed root makes the library look like
+    upload links."""
+    assert upload_folder.covers_library([str(disks["a"] / "movies")]) is None
+    reason = upload_folder.covers_library([str(disks["uploads_b"] / "media")])
+    assert reason and str(disks["uploads_b"]) in reason
+
+
+def test_ensure_root_creates_every_folder(disks):
+    assert upload_folder.ensure_root()
+    assert disks["uploads_a"].is_dir() and disks["uploads_b"].is_dir()
+
+
+# --- the other modules that ask -------------------------------------------------------------------------------------
+
+def test_qbittorrent_matches_a_torrent_saved_in_an_extra_folder(disks):
+    from emuwarez_uploadrr.services import seeding_qbit as sq
+    link = str(disks["uploads_b"] / "Show.S01E01.mkv")
+
+    def indices(save_path):
+        return sq._indices([sq._resumir({"hash": "h" * 40, "name": "Show.S01E01.mkv", "save_path": save_path})])
+
+    found, how = sq.casar(link, indices(str(disks["uploads_b"] / "old")), "")
+    assert found["hash"] == "h" * 40 and how == "nombre"
+    # Saved anywhere else, the same name is somebody else's download.
+    assert sq.casar(link, indices(str(disks["b"] / "downloads")), "") == (None, "")
+
+
+def test_a_manual_library_folder_cannot_be_an_uploads_folder(disks):
+    from emuwarez_uploadrr.services.library.carpeta import _videos, ruta_de_carpeta
+    with pytest.raises(ValueError):
+        ruta_de_carpeta(str(disks["uploads_b"]))
+    upload_folder.prepare_single_file(str(disks["episode"]), "Show.S01E01.mkv")
+    # A scan of disk B sees the episode, not its link in the uploads folder.
+    assert _videos(str(disks["b"])) == [str(disks["episode"])]
+
+
+def test_diagnostics_lists_the_folders_and_why_one_is_ignored(disks, monkeypatch):
+    from emuwarez_uploadrr.services.runtime_diagnostics import check_uploads_dirs
+    upload_folder.ensure_root()
+    ok = check_uploads_dirs()
+    assert ok["status"] == "ok" and ok["details"]["roots"] == [str(disks["uploads_a"]), str(disks["uploads_b"])]
+
+    real_ismount = os.path.ismount
+    monkeypatch.setattr(os.path, "ismount", lambda p: str(p) == str(disks["uploads_b"]) or real_ismount(p))
+    warning = check_uploads_dirs()
+    assert warning["status"] == "warning" and str(disks["uploads_b"]) in warning["message"]
+    assert warning["details"]["ignored"] == [str(disks["uploads_b"])]
+
+
+def test_diagnostics_warns_about_a_missing_folder(disks):
+    from emuwarez_uploadrr.services.runtime_diagnostics import check_uploads_dirs
+    disks["uploads_a"].mkdir()
+    r = check_uploads_dirs()
+    assert r["status"] == "warning" and str(disks["uploads_b"]) in r["message"]

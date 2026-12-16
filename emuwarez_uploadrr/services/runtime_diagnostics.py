@@ -136,6 +136,24 @@ def check_allowed_roots_setting() -> dict:
         return _check("allowed_roots", "warning", t("No se pudo leer uploadrr.allowed_roots de la BD"), {})
 
 
+def check_uploads_dirs() -> dict:
+    """The uploads folders (UPLOADRR_UPLOADS_DIR and UPLOADRR_EXTRA_UPLOADS_DIRS): which are used, and why an extra one
+    is not."""
+    from . import upload_folder
+    roots = upload_folder.uploads_roots()
+    ignored = [(r, why) for r in upload_folder.EXTRA_UPLOADS_ROOTS
+               if (why := upload_folder.ignored_extra_root(r))]
+    details = {"roots": roots, "ignored": [r for r, _why in ignored]}
+    if ignored:
+        return _check("uploads_dirs", "warning", "; ".join(
+            t("{path} no se usa como carpeta de subidas: {motivo}", path=r, motivo=why) for r, why in ignored), details)
+    missing = [r for r in roots if not os.path.isdir(r)]
+    if missing:
+        return _check("uploads_dirs", "warning",
+                      t("No existe la carpeta de subidas: {rutas}", rutas=", ".join(missing)), details)
+    return _check("uploads_dirs", "ok", t("Carpetas de subidas: {rutas}", rutas=", ".join(roots)), details)
+
+
 def check_environment() -> dict:
     """Verifica variables de entorno relevantes (sin secretos)."""
     config_dir = os.environ.get("CONFIG_DIR", "(no establecido, usando default)")
@@ -297,6 +315,7 @@ def get_runtime_diagnostics() -> dict:
         check_frontend_dist(),
         check_uploadrr_mount(),
         check_allowed_roots_setting(),
+        check_uploads_dirs(),
         check_required_secrets(),
         check_arr_health_configuration(),
         *herramientas,

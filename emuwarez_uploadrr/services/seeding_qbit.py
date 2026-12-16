@@ -36,7 +36,7 @@ import sqlite3
 import threading
 import time
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Any, Iterable, Optional
 from urllib.parse import urlsplit
 
 from .. import i18n
@@ -45,7 +45,7 @@ from ..integrations import http_cliente
 from ..integrations.base import texto_de_error
 from ..integrations.qbittorrent import ErrorQbit, qbit_listar_torrents
 from .ajustes_registro import error_de_url_publica
-from .upload_folder import UPLOADS_ROOT
+from . import upload_folder
 from .settings import get_setting_canonical
 from .trackers import EMU, POR_DEFECTO, TRACKERS
 
@@ -266,10 +266,11 @@ def _indices(torrents: list[dict[str, Any]]) -> dict[str, dict[str, list[dict[st
 
 
 def casar(ruta: Optional[str], indices: dict[str, dict[str, list[dict[str, Any]]]], etiqueta: str,
-          raiz: str = UPLOADS_ROOT, *, tracker: str = POR_DEFECTO,
+          raiz: str | Iterable[str] | None = None, *, tracker: str = POR_DEFECTO,
           result_url: Optional[str] = None) -> tuple[Optional[dict[str, Any]], str]:
     """(torrent, cómo se casó: 'ruta' | 'nombre' | ''). Sin torrent si no hay ninguno o el casamiento es ambiguo.
-    `tracker` y `result_url` son los de la subida: escogen su torrent entre los de otros trackers (ver arriba)."""
+    `tracker` y `result_url` son los de la subida: escogen su torrent entre los de otros trackers (ver arriba).
+    `raiz`: la carpeta de subidas, o varias; sin ella, todas (upload_folder.uploads_roots)."""
     ruta = _norm(ruta)
     if not ruta:
         return None, ""
@@ -278,12 +279,17 @@ def casar(ruta: Optional[str], indices: dict[str, dict[str, list[dict[str, Any]]
         if candidatos:
             elegido = _unico(candidatos, etiqueta)
             return elegido, "ruta" if elegido else ""
-    raiz = _norm(raiz)
+    raices = [_norm(r) for r in ([raiz] if isinstance(raiz, str) else raiz or upload_folder.uploads_roots())]
+    raices = [r for r in raices if r]
+
+    def en_subidas(save_path: str) -> bool:
+        return any(save_path == r or save_path.startswith(r + "/") for r in raices)
+
     # Primero lo que es de eMuwarr (etiqueta o carpeta de subidas) y después el tracker: al revés, una descarga del
     # mismo nombre con el anuncio de ese tracker se quedaba sola y luego caía por no tener la etiqueta.
     propios = _del_tracker([
         t for t in indices["nombre"].get(posixpath.basename(ruta), [])
-        if (etiqueta in _etiquetas(t) if etiqueta else t["save_path"] == raiz or t["save_path"].startswith(raiz + "/"))
+        if (etiqueta in _etiquetas(t) if etiqueta else en_subidas(t["save_path"]))
     ], tracker, result_url)
     elegido = _unico(propios, etiqueta)
     return elegido, "nombre" if elegido else ""
