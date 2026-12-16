@@ -1147,7 +1147,7 @@ def test_a_movie_on_another_disk_goes_to_that_disks_uploads_folder(entorno, mkv_
     entorno["conn"].execute("UPDATE upload_jobs SET status = 'failed' WHERE id = ?", (r["id"],))
     entorno["conn"].commit()
     assert delete_upload_job(r["id"], confirmation=DELETE_CONFIRMATION_TOKEN, conn=entorno["conn"])["ok"]
-    assert os.listdir(uploads_b) == [] and peli["f"].exists()
+    assert os.listdir(uploads_b) == [".emuwarr-uploads"] and peli["f"].exists()
 
 
 def test_a_movie_on_the_main_disk_stays_in_the_main_folder(entorno, mkv_base, monkeypatch):

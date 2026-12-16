@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import errno
 import os
+import shutil
 
 import pytest
 
@@ -215,7 +216,7 @@ def test_links_are_deleted_from_any_folder_and_never_the_library(disks):
     assert upload_folder.delete_from_uploads(single)
     assert upload_folder.delete_pack_folder(pack)
     assert not upload_folder.delete_from_uploads(str(disks["episode"]))
-    assert disks["episode"].exists() and os.listdir(disks["uploads_b"]) == []
+    assert disks["episode"].exists() and os.listdir(disks["uploads_b"]) == [upload_folder.DISK_MARKER]
 
 
 def test_an_extra_folder_that_holds_the_library_is_flagged(disks):
@@ -339,7 +340,6 @@ def test_a_seeded_link_in_a_folder_no_longer_configured_is_not_forgotten(disks, 
     assert get_json_state(db_conn, ENLACES_SEMBRADOS_SIN_FILA) == [link]
 
     monkeypatch.setattr(upload_folder, "EXTRA_UPLOADS_ROOTS", [str(disks["uploads_b"])])
-    (disks["uploads_b"] / "other.mkv").write_bytes(b"y")  # mounted: an empty folder could be an unmounted disk
     delete("completed")
     assert get_json_state(db_conn, ENLACES_SEMBRADOS_SIN_FILA) == []
 
@@ -468,7 +468,30 @@ def test_a_nested_extra_folder_that_goes_away_keeps_its_seeded_links(disks, db_c
 
     hidden.rename(nested)
     link.unlink()
-    (nested / "other.mkv").write_bytes(b"y")   # mounted again, with other links: this one is really gone
+    (nested / upload_folder.DISK_MARKER).write_text("")   # mounted again (its disk's marker): really gone
+    _delete_another(db_conn)
+    assert get_json_state(db_conn, ENLACES_SEMBRADOS_SIN_FILA) == []
+
+
+def test_a_folder_without_its_disk_marker_proves_nothing_even_with_files(disks, db_conn):
+    """Unmounted, the path may show a directory of the disk underneath that has files of its own: without the marker
+    the first upload left on the real disk, a seeded link missing there is not taken as deleted."""
+    from emuwarez_uploadrr.database import get_json_state
+    from emuwarez_uploadrr.services.upload_execution.ciclo_de_vida import ENLACES_SEMBRADOS_SIN_FILA
+    link = upload_folder.prepare_single_file(str(disks["episode"]), "Show.S01E01.mkv")["ruta"]
+    assert (disks["uploads_b"] / upload_folder.DISK_MARKER).is_file()
+    _remember_seeded(db_conn, link)
+
+    real = disks["b"] / "real-disk"
+    disks["uploads_b"].rename(real)              # the disk goes; underneath, a stub directory with something in it
+    disks["uploads_b"].mkdir()
+    (disks["uploads_b"] / "leftover.txt").write_text("x")
+    _delete_another(db_conn)
+    assert get_json_state(db_conn, ENLACES_SEMBRADOS_SIN_FILA) == [link]
+
+    shutil.rmtree(disks["uploads_b"])
+    real.rename(disks["uploads_b"])               # back, and the link really deleted: now it is forgotten
+    os.unlink(link)
     _delete_another(db_conn)
     assert get_json_state(db_conn, ENLACES_SEMBRADOS_SIN_FILA) == []
 

@@ -206,6 +206,7 @@ def prepare_pack_folder(
                 "errors": [texto_de_error(e) if isinstance(e, CouldNotPrepare)
                            else t("No se pudieron enlazar los capítulos: {error}", error=texto_de_error(e))]}
 
+    _mark_disk(root)
     return {"status": "ready", "carpeta": target, "errors": [],
             "metodos": sorted(methods), "cuantos": len(files)}
 
@@ -259,6 +260,7 @@ def prepare_disc_folder(
         shutil.rmtree(target, ignore_errors=True)
         return {"status": "blocked", "carpeta": None,
                 "errors": [t("No se pudo enlazar el disco en {path}: {error}", path=target, error=texto_de_error(e))]}
+    _mark_disk(root)
     return {"status": "ready", "carpeta": target, "errors": [], "metodos": sorted(methods), "cuantos": len(files)}
 
 
@@ -300,6 +302,7 @@ def prepare_single_file(
                 "errors": [texto_de_error(e) if isinstance(e, CouldNotPrepare)
                            else t("No se pudo enlazar en {path}: {error}", path=root, error=texto_de_error(e))]}
 
+    _mark_disk(root)
     return {"status": "ready", "ruta": target, "errors": [],
             "metodos": [method], "cuantos": 1}
 
@@ -396,21 +399,35 @@ def root_of(path: Optional[str]) -> Optional[str]:
                key=lambda r: len(os.path.realpath(r)), default=None)
 
 
+# Left in an extra uploads folder by the first upload prepared there, so it lives on that disk: when the disk is not
+# mounted, whatever sits at the same path underneath (empty or not) lacks it.
+DISK_MARKER = ".emuwarr-uploads"
+
+
+def _mark_disk(root: Optional[str]) -> None:
+    if not root or root == UPLOADS_ROOT:
+        return
+    marker = os.path.join(root, DISK_MARKER)
+    if os.path.lexists(marker):
+        return
+    try:
+        with open(marker, "x", encoding="utf-8") as f:
+            f.write("eMuwarr uploads folder on this disk (UPLOADRR_EXTRA_UPLOADS_DIRS). Keep this file.\n")
+    except FileExistsError:
+        pass
+    except OSError:
+        logger.warning("No se pudo marcar la carpeta de subidas %s", root, exc_info=True)
+
+
 def folder_reachable(root: Optional[str]) -> bool:
     """Whether what is (or isn't) in uploads folder `root` can be trusted right now. The main one: if it exists, as
-    always. An extra one: in use and not empty, since an empty one may be the bare directory of an unmounted disk.
-    True for None (not ours to judge)."""
+    always. An extra one: in use and holding the marker its first upload left, since without it this may be the bare
+    directory (empty or not) under an unmounted disk. True for None (not ours to judge)."""
     if root is None:
         return True
     if root == UPLOADS_ROOT:
         return os.path.isdir(root)
-    if root not in uploads_roots():
-        return False
-    try:
-        with os.scandir(root) as entries:
-            return next(entries, None) is not None
-    except OSError:
-        return False
+    return root in uploads_roots() and os.path.isfile(os.path.join(root, DISK_MARKER))
 
 
 def configured_root_of(path: Optional[str]) -> Optional[str]:
