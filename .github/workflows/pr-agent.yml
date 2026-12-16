@@ -25,7 +25,9 @@ jobs:
        (startsWith(github.event.comment.body, '/review') || startsWith(github.event.comment.body, '/improve') ||
         startsWith(github.event.comment.body, '/ask ')))
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # One model chain can take 16 min (480 s for Hydrogen, then 480 s for the fallback) and a big PR may need more
+    # than one call.
+    timeout-minutes: 45
     concurrency:
       group: pr-agent-${{ github.event.pull_request.number || github.event.issue.number }}
       queue: max # a later command waits its turn instead of replacing a pending one
@@ -57,8 +59,10 @@ jobs:
           # Each model has its own free quota, so the fallback still answers when the first one is spent.
           config.model: gemini/gemini-4-hydrogen
           config.fallback_models: '["gemini/gemini-3.8-flash"]'
-          # A thinking model on the free tier can take minutes; nobody waits on this job (the default is 120 s).
-          config.ai_timeout: "300"
+          # A thinking model on the free tier can take minutes; nobody waits on this job (the default is 120 s). On a
+          # big PR Hydrogen timed out twice at 300 s: give it 8 minutes once, then move on to the fallback.
+          config.ai_timeout: "480"
+          config.retry_same_model_on_timeout: "false"
           # The PR body is written by hand: never overwrite it. /improve also runs the review.
           github_action_config.auto_describe: "false"
           github_action_config.auto_review: "true"
