@@ -88,7 +88,7 @@ tú, con `PUID:PGID` de dueño como la principal (`chown`, sección 3): tiene qu
 disco, nunca el disco entero (`/data/disco_a`) ni una de Radarr o Sonarr. Una que no existe, un punto de montaje o una que contiene la biblioteca se ignoran, y Configuración →
 Diagnóstico lo avisa. qBittorrent tiene que ver cada carpeta en la misma ruta. La primera subida deja en ella un
 fichero `.emuwarr-uploads`: no lo borres, es como la app sabe que el disco está montado (si falta, Diagnóstico lo
-avisa; con el disco montado, vuelve a crearlo vacío). Para dejar de usar una carpeta, deja que acaben (o cancela) las subidas en curso, quita de qBittorrent
+avisa; con el disco montado, vuelve a crearlo vacío). Para dejar de usar una carpeta, no lances subidas nuevas, deja que acaben (o cancela) las que están en curso, quita de qBittorrent
 los torrents que siembran de ella y luego sácala de la variable. Sin la variable, todo
 va a la carpeta principal y lo del otro disco sale con un enlace simbólico, con lo que eso supone (arriba). Si puedes,
 lo más cómodo sigue siendo un solo volumen con la media y la carpeta de subidas.
