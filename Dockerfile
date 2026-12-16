@@ -18,7 +18,7 @@ RUN npm run build
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS go-tools
 ARG TARGETARCH
 # mkbrr: Uploadrr crea el .torrent con él si está en el PATH (si no, con torf).
-ARG MKBRR_VERSION=1.27.0
+ARG MKBRR_VERSION=1.30.0
 # go-bdinfo: the BDInfo report of a full Blu-ray (BDMV folder or ISO) that Uploadrr sends to the tracker.
 ARG GO_BDINFO_VERSION=0.4.2
 RUN set -eu; \
