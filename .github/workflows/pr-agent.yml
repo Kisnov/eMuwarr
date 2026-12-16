@@ -42,6 +42,8 @@ jobs:
           # Each model has its own free quota, so the fallback still answers when the first one is spent.
           config.model: gemini/gemini-4-hydrogen
           config.fallback_models: '["gemini/gemini-3.8-flash"]'
+          # A thinking model on the free tier can take minutes; nobody waits on this job (the default is 120 s).
+          config.ai_timeout: "300"
           # The PR body is written by hand: never overwrite it. /improve also runs the review.
           github_action_config.auto_describe: "false"
           github_action_config.auto_review: "true"
