@@ -35,7 +35,22 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      - uses: docker://pragent/pr-agent@sha256:94c7134dc1d6addde4e3d62738d6076996e3cf0ef561fc5e15eb72d46667e2dd # 0.51.0-github_action
+      # A comment carries no PR details: fetch them, so a command on a fork's PR or a PR to another branch is skipped
+      # like the automatic review (a fork's diff must not reach the model in a job holding the secrets).
+      - name: Check the PR
+        id: pr
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.issue.pull_request.url || github.event.pull_request.url }}
+        run: |
+          read -r base head_repo < <(gh api "$PR_URL" --jq '.base.ref + " " + .head.repo.full_name')
+          if [ "$base" = dev ] && [ "$head_repo" = "$GITHUB_REPOSITORY" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipped: PR to $base from $head_repo"
+          fi
+      - if: steps.pr.outputs.ok == 'true'
+        uses: docker://pragent/pr-agent@sha256:94c7134dc1d6addde4e3d62738d6076996e3cf0ef561fc5e15eb72d46667e2dd # 0.51.0-github_action
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GOOGLE_AI_STUDIO.GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
