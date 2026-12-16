@@ -1351,10 +1351,11 @@ def _destino_sin_dueno(conn, destino: str, job_id: int, origenes: list[str]) -> 
                         (destino, job_id)).fetchone() is None
 
 
-def _motivo_para_no_tocar(origen: str, conn) -> str | None:
-    """None si se puede escribir en el original; si no, por qué no."""
-    from .upload_folder import reason_not_to_edit
-    motivo = reason_not_to_edit(origen, conn)
+def _motivo_para_no_tocar(origen: str, conn, destino: str | None = None) -> str | None:
+    """None si se puede escribir en el original; si no, por qué no. With `destino`, the link is probed in the uploads
+    folder it is going to (a retry may reuse another folder than the one a fresh probe would pick)."""
+    from .upload_folder import reason_not_to_edit, root_of
+    motivo = reason_not_to_edit(origen, conn, root=root_of(destino))
     if motivo:
         return motivo
     if not (os.access(origen, os.W_OK) and os.access(os.path.dirname(origen), os.W_OK)):
@@ -1417,7 +1418,7 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
     if not origen.lower().endswith(".mkv"):
         return fin([], False, None, i18n.t("no es MKV"))
 
-    motivo = _motivo_para_no_tocar(origen, conn)
+    motivo = _motivo_para_no_tocar(origen, conn, destino)
     # Con el idioma elegido para una pista sin idioma: si solo cambia eso, también hay que escribirlo.
     plan = build_remux_plan(item_id, conn=conn, ruta=origen, reordenar=motivo is None,
                             idiomas=idiomas_elegidos(overrides))
@@ -1885,8 +1886,8 @@ def _paso_preparar(t: _Trabajo) -> bool:
     un pack, además, torf nombra el torrent con la carpeta."""
     from .upload_execution import append_upload_log, update_phase_progress
     from .mkv_remux import modo_pistas, toca_el_fichero
-    from .upload_folder import (LINKS_LOCK, in_uploads_folder, prepare_disc_folder, prepare_pack_folder,
-                                prepare_single_file, root_for, uploads_roots)
+    from .upload_folder import (LINKS_LOCK, UPLOADS_ROOT, disk_marked, in_uploads_folder, prepare_disc_folder,
+                                prepare_pack_folder, prepare_single_file, root_for, uploads_roots)
     from .nomenclature import marcar_nombre_aplicado
 
     job_id, conn, ficheros, is_season = t.job_id, t.conn, t.ficheros, t.is_season
@@ -1909,7 +1910,9 @@ def _paso_preparar(t: _Trabajo) -> bool:
     # The uploads folder (one per disk with UPLOADRR_EXTRA_UPLOADS_DIRS; a pack goes whole to one): the one that
     # already holds this release (a retry, another tracker), so a probe that fails today doesn't move it; else the
     # one where the first file gets a hard link. Chosen before the path is recorded.
-    raiz = next((r for r in uploads_roots() if os.path.lexists(os.path.join(r, nombre_destino))), None) \
+    # An extra folder that lost its disk marker is skipped here too (maybe the directory under an unmounted disk).
+    raiz = next((r for r in uploads_roots() if (r == UPLOADS_ROOT or disk_marked(r))
+                 and os.path.lexists(os.path.join(r, nombre_destino))), None) \
         or root_for(next((f for _i, f, _n in ficheros if f), None))
     t.destino_uploadrr = os.path.join(raiz, nombre_destino)
     copia_de = t.job.get("copia_de_job_id")

@@ -640,3 +640,28 @@ def test_a_recorded_symlink_through_an_alias_counts_for_the_real_folder(disks, d
     _job(db_conn, "completed", str(alias / "Old.mkv"))
     db_conn.commit()
     assert upload_folder._used_before(str(disks["uploads_b"]))
+
+
+def test_the_edit_check_probes_the_folder_the_file_is_staged_in(disks, db_conn):
+    """A retry may reuse the main folder, where the episode of disk B only gets a symlink: then it is not edited,
+    even if a fresh probe would give it a hard link in B's folder."""
+    upload_folder.ensure_root()
+    assert upload_folder.reason_not_to_edit(str(disks["episode"]), db_conn) is None
+    assert "enlace simbólico" in upload_folder.reason_not_to_edit(
+        str(disks["episode"]), db_conn, root=str(disks["uploads_a"]))
+
+
+def test_deleting_a_failed_try_spares_the_link_a_completed_upload_recorded_through_an_alias(disks, db_conn):
+    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
+    alias = disks["b"] / "alias"
+    os.symlink(disks["uploads_b"], alias)
+    (disks["uploads_b"] / upload_folder.DISK_MARKER).write_text("")
+    link = disks["uploads_b"] / "Show.S01E01.mkv"
+    os.link(disks["episode"], link)
+    failed = _job(db_conn, "failed", str(link))
+    _job(db_conn, "completed", str(alias / "Show.S01E01.mkv"))
+    db_conn.commit()
+    assert upload_folder.same_place(str(alias / "Show.S01E01.mkv")) == upload_folder.same_place(str(link))
+
+    assert delete_upload_job(failed, confirmation=DELETE_CONFIRMATION_TOKEN, conn=db_conn)["ok"]
+    assert link.exists()

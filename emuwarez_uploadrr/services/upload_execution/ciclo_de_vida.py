@@ -538,12 +538,14 @@ def delete_upload_job(job_id: int, confirmation: str | None = None, conn=None) -
             en_uso = sin_fila | {f["prepared_path"] for f in conn.execute(
                 "SELECT prepared_path FROM upload_jobs WHERE prepared_path IS NOT NULL "
                 "AND (status NOT IN ('cancelled', 'failed') OR torrent_subido = 1)")}
+            # By where it is, not how it is spelled: the same uploads folder may be configured through an alias.
+            en_uso_aqui = {upload_folder.same_place(r) for r in en_uso if r}
             for fila in filas:
                 ruta = fila["prepared_path"]
                 # El archivo de un elemento que vive en la carpeta de subidas (instancias «Up») no es un enlace.
                 propio = ruta and conn.execute(
                     "SELECT 1 FROM library_items WHERE path = ? OR prepared_path = ? LIMIT 1", (ruta, ruta)).fetchone()
-                if ruta not in en_uso and not propio:
+                if ruta not in en_uso and not (ruta and upload_folder.same_place(ruta) in en_uso_aqui) and not propio:
                     delete_from_uploads(ruta)
             sembradas = [f["prepared_path"] for f in filas
                          if f["prepared_path"] and (f["status"] == "completed" or f["torrent_subido"])]

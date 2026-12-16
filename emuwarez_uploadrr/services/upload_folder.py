@@ -398,6 +398,13 @@ def uploads_roots() -> list[str]:
     return roots
 
 
+def same_place(path: str) -> str:
+    """`path` with its folder resolved but not itself (it may be a symlink to the media): two spellings of the same
+    entry, through an alias of its uploads folder, compare equal."""
+    path = os.path.abspath(path)
+    return os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path))
+
+
 def root_of(path: Optional[str]) -> Optional[str]:
     """The uploads folder `path` is in, or None. The innermost one, if one sits inside another."""
     if not path:
@@ -425,8 +432,7 @@ def _used_before(root: str) -> bool:
         if not p:
             return False
         p = os.path.abspath(p)
-        # Resolve the parent only: the record itself may be a symlink to the media on another disk.
-        spellings = {p, os.path.join(os.path.realpath(os.path.dirname(p)), os.path.basename(p))}
+        spellings = {p, same_place(p)}  # the parent only: the record itself may be a symlink to the media
         return any(is_within(s, f) and s != f for s in spellings for f in folders)
     try:
         with db() as conn:
@@ -636,7 +642,7 @@ def _seeded_through_symlink(file: str, conn) -> Optional[str]:
     return doubtful
 
 
-def reason_not_to_edit(file: str, conn) -> Optional[str]:
+def reason_not_to_edit(file: str, conn, *, root: Optional[str] = None) -> Optional[str]:
     """Por qué no se edita `fichero` en su sitio (un torrent puede sembrarlo), o None.
 
     Un enlace simbólico de la carpeta de subidas no suma a `st_nlink`: con la carpeta en otro disco, el original
@@ -646,7 +652,7 @@ def reason_not_to_edit(file: str, conn) -> Optional[str]:
         links = os.stat(file).st_nlink
         if links > 1:
             return t("lo comparten {n} enlaces duros (un torrent que siembra o una subida anterior)", n=links)
-        probe = check_link(file)
+        probe = check_link(file, root=root)
     if not probe["ok"]:
         return t("no se puede comprobar el enlace en la carpeta de subidas ({error})", error=probe["error"])
     if probe["tipo"] == "simbólico":
