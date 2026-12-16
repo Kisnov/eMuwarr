@@ -78,6 +78,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   merge or delete it): `scripts/descargas_imagen.py` adds up the downloads of every published version (`X.Y.Z`
   tag) from the package's versions page, since GHCR counts per version and has no API for it; the package's own total
   also counts `:dev`/`:pr-<n>` and can drop when `limpieza-ghcr.yml` deletes them.
+- `herramientas.yml` (weekly) runs `scripts/actualizar_herramientas.py`: mkbrr, go-bdinfo and oxipng are `ARG`s in the Dockerfile that Dependabot doesn't see, so it opens a PR to `dev` (branch `chore/herramientas-imagen`) when a version has been out 7 days (oxipng's sha256 come from the release's asset digests). With `github.token` that PR doesn't start CI or the `:pr-<n>` image: close and reopen it. ffmpeg, mediainfo and mkvtoolnix come from Debian's apt, unpinned.
 - `zizmor.yml` audits the workflows and `dependabot.yml` when `.github/` changes; run `zizmor --gh-token "$(gh auth token)" .` locally (without a token it skips online audits) before pushing a workflow edit.
 
 ## Not obvious
