@@ -1328,14 +1328,24 @@ def _subida_que_lo_usa(conn, ruta: str, job_id: int) -> int | None:
         (ruta, ruta, job_id)).fetchone()
     if fila:
         return fila["id"]
-    # The same entry may be recorded through another spelling of its uploads folder (an alias): compare by place.
+    return _por_su_sitio(conn, ruta, job_id)
+
+
+def _por_su_sitio(conn, ruta: str, job_id: int, *, exacta: bool = False) -> int | None:
+    """_subida_que_lo_usa's fallback: the same entry may be recorded through another spelling of its uploads folder
+    (an alias), so compare by place. Only rows named like `ruta` or one of its folders are resolved (cheap with many
+    jobs); with `exacta`, only the entry itself counts, not a folder holding it."""
     from .upload_folder import is_within, same_place
-    aqui = same_place(ruta)
+    nombres = {os.path.basename(ruta)} if exacta else set(os.path.normpath(os.path.abspath(ruta)).split(os.sep))
+    aqui = None
     for f in conn.execute(
             "SELECT id, prepared_path FROM upload_jobs WHERE prepared_path IS NOT NULL AND id != ? "
-            "AND (status NOT IN ('cancelled', 'failed') OR torrent_subido = 1)", (job_id,)):
+            "AND (status NOT IN ('cancelled', 'failed') OR torrent_subido = 1) ORDER BY id DESC", (job_id,)):
+        if os.path.basename(os.path.normpath(f["prepared_path"])) not in nombres:
+            continue
+        aqui = aqui or same_place(ruta)
         suya = same_place(f["prepared_path"])
-        if aqui == suya or is_within(aqui, suya):
+        if aqui == suya or (not exacta and is_within(aqui, suya)):
             return f["id"]
     return None
 
@@ -1613,7 +1623,8 @@ def _motivo_preparacion_cambiada(anterior: dict, destino: str, ficheros: list, i
     `sin_huellas_vale`: una subida de antes de que se apuntaran las huellas (noviembre de 2026) vale igual si su
     fichero sigue ahí. Solo para «Subir también a…», que ya comprobó en qBittorrent que ese fichero es el que siembra
     entero, y donde Uploadrr compara el torrent del otro tracker con él antes de subir nada."""
-    if anterior.get("prepared_path") != destino:
+    from .upload_folder import same_place
+    if not anterior.get("prepared_path") or same_place(anterior["prepared_path"]) != same_place(destino):
         return i18n.t("el nombre o el sitio en la carpeta de subidas ha cambiado")
     if not anterior.get("remux_snapshot_json") and not sin_huellas_vale:
         return i18n.t("no quedó apuntado qué pistas se prepararon")
@@ -1665,6 +1676,14 @@ def _preparada_para_otro_tracker(conn, ruta: str, t: "_Trabajo") -> dict | None:
         f"SELECT *, {condicion} AS viva FROM upload_jobs WHERE prepared_path = ? AND id != ? "
         "AND (status NOT IN ('cancelled', 'failed') OR torrent_subido = 1) ORDER BY id DESC",
         (*parametros, ruta, t.job_id)).fetchall())
+    if not filas:  # recorded through another spelling of the same uploads folder (an alias)
+        from .upload_folder import same_place
+        filas = [f for f in rows_to_dicts(conn.execute(
+            f"SELECT *, {condicion} AS viva FROM upload_jobs WHERE prepared_path IS NOT NULL AND id != ? "
+            "AND (status NOT IN ('cancelled', 'failed') OR torrent_subido = 1) ORDER BY id DESC",
+            (*parametros, t.job_id)).fetchall())
+            if os.path.basename(os.path.normpath(f["prepared_path"])) == os.path.basename(os.path.normpath(ruta))
+            and same_place(f["prepared_path"]) == same_place(ruta)]
     mio = t.job.get("tracker") or trackers.POR_DEFECTO
     if not filas or any(f["library_item_id"] != t.item_id or (f.get("tracker") or trackers.POR_DEFECTO) == mio
                         or f["viva"] or not (f["status"] == "completed" or f["torrent_subido"]) for f in filas):

@@ -677,3 +677,24 @@ def test_a_pack_seeded_through_an_alias_is_not_rebuilt_through_the_real_folder(d
     db_conn.commit()
     assert _subida_que_lo_usa(db_conn, str(disks["uploads_b"] / "Show S01"), retry) == owner
     assert _subida_que_lo_usa(db_conn, str(disks["uploads_b"] / "Show S01" / "E01.mkv"), retry) == owner
+
+
+def test_a_preparation_recorded_through_an_alias_is_the_same_place(disks):
+    from emuwarez_uploadrr.services.upload_queue import _motivo_preparacion_cambiada
+    alias = disks["b"] / "alias"
+    os.symlink(disks["uploads_b"], alias)
+    reason = _motivo_preparacion_cambiada({"prepared_path": str(alias / "Show.mkv")},
+                                          str(disks["uploads_b"] / "Show.mkv"), [], False)
+    assert reason != "el nombre o el sitio en la carpeta de subidas ha cambiado"
+
+
+def test_the_place_fallback_only_resolves_rows_named_like_the_entry(disks, db_conn, monkeypatch):
+    from emuwarez_uploadrr.services import upload_queue
+    for n in range(50):
+        _job(db_conn, "completed", str(disks["uploads_a"] / f"Other {n}.mkv"))
+    db_conn.commit()
+    resolved = []
+    real = upload_folder.same_place
+    monkeypatch.setattr(upload_folder, "same_place", lambda p: resolved.append(p) or real(p))
+    assert upload_queue._subida_que_lo_usa(db_conn, str(disks["uploads_b"] / "Show S01" / "E01.mkv"), 0) is None
+    assert resolved == []
