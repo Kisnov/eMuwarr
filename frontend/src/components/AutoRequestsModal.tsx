@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Modal } from './Modal'
 import {
   getAutoRequestCandidates, getAutoRequestTrackers, getAutoRequestsConfig, saveAutoRequestsConfig,
@@ -28,13 +28,19 @@ export function AutoRequestsModal({ onClose, onChanged }: { onClose: () => void;
   // The bounty and days are typed: they are saved when the field is left, not on every key.
   const [draft, setDraft] = useState<{ days: string; bounty: string }>({ days: '', bounty: '' })
 
+  // Only the latest save and the latest list read count: a quick second change must not be undone by the answer to
+  // the first, nor show the list of a tracker or variant no longer chosen.
+  const lastRead = useRef(0)
+  const lastSave = useRef(0)
   const loadCandidates = useCallback(async () => {
+    const id = ++lastRead.current
     try {
       const found = await getAutoRequestCandidates()
+      if (id !== lastRead.current) return
       setResult(found)
       onChanged?.(found.candidates.length)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      if (id === lastRead.current) setError(e instanceof Error ? e.message : String(e))
     }
   }, [onChanged])
 
@@ -51,12 +57,15 @@ export function AutoRequestsModal({ onClose, onChanged }: { onClose: () => void;
 
   const save = async (changes: Partial<AutoRequestsConfig>) => {
     setError(null)
+    const id = ++lastSave.current
     try {
       const saved = await saveAutoRequestsConfig(changes)
+      if (id !== lastSave.current) return
       setConfig(saved)
       setDraft({ days: String(saved.days), bounty: String(saved.bounty) })
       await loadCandidates()
     } catch (e) {
+      if (id !== lastSave.current) return
       setError(e instanceof Error ? e.message : String(e))
       if (config) setDraft({ days: String(config.days), bounty: String(config.bounty) })
     }

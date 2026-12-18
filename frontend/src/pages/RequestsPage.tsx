@@ -1015,7 +1015,11 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   const [paraPedir, setParaPedir] = useState<number | null>(null)
   const [paraPedirAbierto, setParaPedirAbierto] = useState(false)
   useEffect(() => {
-    getAutoRequestCandidates().then(r => setParaPedir(r.candidates.length)).catch(() => setParaPedir(null))
+    let current = true  // a later sync's read wins over an earlier one still in flight
+    getAutoRequestCandidates()
+      .then(r => { if (current) setParaPedir(r.candidates.length) })
+      .catch(() => { if (current) setParaPedir(null) })
+    return () => { current = false }
   }, [requestsStatus?.last_sync_at, lastInvalidatedAt])
   const viewingRef = useRef(false)
   const viewUpload = async (item: RequestItemResponse, libraryIds: (number | null | undefined)[] = [item.library_item_id]) => {

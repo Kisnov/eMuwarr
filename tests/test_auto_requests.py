@@ -9,6 +9,7 @@ import pytest
 from emuwarez_uploadrr.database import set_state
 from emuwarez_uploadrr.services import auto_requests
 from emuwarez_uploadrr.services.emu_catalog import SYNC_COMPLETED_STATE_KEY
+from emuwarez_uploadrr.services.settings import set_setting_canonical
 from emuwarez_uploadrr.services.trackers import EMU, NOBS
 
 NOW = dt.datetime(2026, 12, 18, 12, 0, tzinfo=dt.timezone.utc)
@@ -196,18 +197,45 @@ def test_settings_keep_what_is_saved_and_reject_what_does_not_fit(conn):
 
 def test_the_api_reads_and_saves_the_settings_and_lists_candidates(client, auth_headers):
     assert client.get("/api/requests/auto/config", headers=auth_headers).json()["bounty"] == 1000
-    saved = client.put("/api/requests/auto/config", json={"bounty": 2500, "tracker": NOBS.id}, headers=auth_headers)
+    saved = client.put("/api/requests/auto/config", json={"bounty": 2500}, headers=auth_headers)
     assert saved.status_code == 200 and saved.json()["bounty"] == 2500
     bad = client.put("/api/requests/auto/config", json={"bounty": 10}, headers=auth_headers)
-    assert bad.status_code == 422 and "100" in bad.json()["detail"]
+    assert bad.status_code == 422 and bad.json()["detail"] == "La recompensa mínima es de 100 de bonus."
+    no_key = client.put("/api/requests/auto/config", json={"tracker": NOBS.id}, headers=auth_headers)
+    assert no_key.status_code == 422 and no_key.json()["detail"].startswith("Elige eMuwarez")
     trackers = client.get("/api/requests/auto/trackers", headers=auth_headers).json()
     assert [t["id"] for t in trackers] == [EMU.id]
     assert "WEB-DL" in trackers[0]["types"] and "1080p" in trackers[0]["resolutions"]
     listed = client.get("/api/requests/auto/candidates", headers=auth_headers).json()
-    assert listed["tracker"] == NOBS.id and listed["blocked"] == "catalog_not_read"
+    assert listed["tracker"] == EMU.id and listed["blocked"] == "catalog_not_read"
 
 
 def test_a_saved_type_the_tracker_does_not_have_reads_as_any(conn):
-    from emuwarez_uploadrr.services.settings import set_setting_canonical
+    set_setting_canonical(conn, NOBS.clave("api_key"), "key")
     set_setting_canonical(conn, auto_requests.SETTING_KEY, json.dumps({"tracker": NOBS.id, "type": "WEBRIP"}))
     assert auto_requests.read_config(conn)["type"] == ""
+
+
+def test_only_a_tracker_the_app_reads_can_be_chosen(conn):
+    """Without its key the app never reads its catalog or requests: back to eMuwarez."""
+    with pytest.raises(auto_requests.ConfigError):
+        auto_requests.save_config(conn, {"tracker": NOBS.id})
+    set_setting_canonical(conn, NOBS.clave("api_key"), "key")
+    assert auto_requests.save_config(conn, {"tracker": NOBS.id})["tracker"] == NOBS.id
+    set_setting_canonical(conn, NOBS.clave("api_key"), "")
+    assert auto_requests.read_config(conn)["tracker"] == EMU.id
+
+
+def test_a_movie_whose_release_dates_are_all_still_to_come_is_not_listed(conn):
+    """Radarr can say `released` from the cinema date alone; digital and physical are still ahead."""
+    _movie(conn, missing_days=60, raw={"digitalRelease": _ago(-10), "physicalRelease": _ago(-40)})
+    result = _find(conn, days=7)
+    assert result["candidates"] == [] and result["waiting"] == []
+
+
+def test_a_season_with_an_episode_already_downloading_is_not_listed(conn):
+    season = _season(conn)
+    conn.execute("UPDATE library_items SET local_status = 'Descargando' WHERE parent_id = ? AND episode_number = 1",
+                 (season,))
+    conn.commit()
+    assert _find(conn, days=1)["candidates"] == []

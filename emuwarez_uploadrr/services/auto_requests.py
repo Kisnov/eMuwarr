@@ -65,7 +65,8 @@ def read_config(conn: sqlite3.Connection) -> dict[str, Any]:
         value = saved.get(key)
         if value is not None and isinstance(value, type(default)):
             config[key] = value
-    if config["tracker"] not in TRACKERS:
+    # A tracker whose key was removed since is no longer read: back to eMuwarez.
+    if config["tracker"] not in _usable(conn):
         config["tracker"] = DEFAULTS["tracker"]
     table = emu.tabla_de_peticiones(TRACKERS[config["tracker"]].uploadrr)
     for key, labels in (("type", table["types"]), ("resolution", table["resolutions"])):
@@ -74,8 +75,14 @@ def read_config(conn: sqlite3.Connection) -> dict[str, Any]:
     return config
 
 
-def validate(changes: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]:
-    """`current` with `changes` applied, or ConfigError for the first value that doesn't fit."""
+def _usable(conn: sqlite3.Connection) -> set[str]:
+    """The trackers a request can go to: the ones the app reads (eMuwarez, and the others with a key)."""
+    return {tracker.id for tracker in with_key(conn)}
+
+
+def validate(changes: dict[str, Any], current: dict[str, Any], usable: set[str]) -> dict[str, Any]:
+    """`current` with `changes` applied, or ConfigError for the first value that doesn't fit. `usable`: the trackers
+    that can be chosen."""
     config = dict(current)
     for key, value in changes.items():
         if key not in DEFAULTS:
@@ -90,7 +97,7 @@ def validate(changes: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]
         elif not isinstance(value, str):
             raise ConfigError(key)
         config[key] = value.strip() if isinstance(value, str) else value
-    if config["tracker"] not in TRACKERS:
+    if config["tracker"] not in usable:
         raise ConfigError("tracker")
     if not 1 <= config["days"] <= MAX_DAYS:
         raise ConfigError("days")
@@ -104,7 +111,7 @@ def validate(changes: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]
 
 
 def save_config(conn: sqlite3.Connection, changes: dict[str, Any]) -> dict[str, Any]:
-    config = validate(changes, read_config(conn))
+    config = validate(changes, read_config(conn), _usable(conn))
     set_setting_canonical(conn, SETTING_KEY, json.dumps(config, ensure_ascii=False))
     conn.commit()
     return config
@@ -123,11 +130,18 @@ def _parse(value: Optional[str]) -> Optional[dt.datetime]:
     return when if when.tzinfo else when.replace(tzinfo=dt.timezone.utc)
 
 
-def _movie_released(row: dict, now: dt.datetime) -> Optional[dt.datetime]:
+_NOT_OUT_YET = object()
+
+
+def _movie_released(row: dict, now: dt.datetime):
     """When the movie could first be found: its earliest digital or physical release already past. None when Radarr
-    sends neither (older syncs), so the wait counts from when it went missing."""
-    dates = [d for d in (_parse(row.get("digital_release")), _parse(row.get("physical_release"))) if d and d <= now]
-    return min(dates) if dates else None
+    sends neither (older syncs), so the wait counts from when it went missing; `_NOT_OUT_YET` when every date it sends
+    is still to come (Radarr can say `released` from the cinema date alone)."""
+    dates = [d for d in (_parse(row.get("digital_release")), _parse(row.get("physical_release"))) if d]
+    past = [d for d in dates if d <= now]
+    if dates and not past:
+        return _NOT_OUT_YET
+    return min(past) if past else None
 
 
 def _wanted_since(row: dict, released: Optional[dt.datetime]) -> Optional[dt.datetime]:
@@ -225,6 +239,9 @@ def _seasons(conn: sqlite3.Connection, now_iso: str, ignore_specials: bool) -> l
                 GROUP BY parent_id
             ) agg ON agg.sid = s.id
             WHERE s.item_type = 'season' AND s.local_status = 'Faltante' AND agg.not_aired = 0
+              -- An episode queued or downloading (any status but missing) means Sonarr already found something.
+              AND NOT EXISTS (SELECT 1 FROM library_items e WHERE e.parent_id = s.id AND e.item_type = 'episode'
+                              AND e.local_status != 'Faltante')
               -- An unmonitored series keeps its episodes' own flag: the series' says no (an older sync lacks it).
               AND NOT EXISTS (SELECT 1 FROM library_items p WHERE p.id = s.parent_id AND json_valid(p.raw_json)
                               AND json_extract(p.raw_json, '$.monitored') = 0)""",
@@ -256,6 +273,8 @@ def find_candidates(conn: sqlite3.Connection, config: Optional[dict] = None, *,
     for row in rows:
         released = (_movie_released(row, now) if row["item_type"] == "movie"
                     else _parse(row.get("last_air")))
+        if released is _NOT_OUT_YET:
+            continue
         since = _wanted_since(row, released)
         if since is None:
             continue
