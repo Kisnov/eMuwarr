@@ -35,6 +35,10 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   Names that are stored or sent (tables and columns, settings keys, API routes, event names, the Uploadrr contract)
   keep their name unless a migration covers it. Conventional Commits with a one-line summary of the user-visible
   outcome (`fix: upload uses the uploads-folder link`).
+- Merge PRs with squash (enabled 2026-12-18): the commit takes the PR title (Spanish, the one exception to English
+  commit messages) with the PR's commits in its body, so `dev` has one commit per PR and `publicar.yml` counts its
+  `feat:`/`fix:` prefix whatever the branch is called. Merging `multitracker` (or a `release/vX.Y.Z` branch) into `dev`
+  stays a merge commit, so its history and the next merge of `dev` into it keep working.
 - Don't bump the version in a PR: `scripts/desplegar.sh --version` does it at release.
 - Commit identity is whatever the environment sets up; AI attribution in commits or comments is fine.
 
