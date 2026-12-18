@@ -327,8 +327,9 @@ def _run_emu_catalog(conn: sqlite3.Connection, mode: str) -> tuple[str, str]:
         return "busy", t("Ya hay una sincronización del catálogo en marcha")
     if result.get("status") == "throttled":
         espera = result.get("wait_seconds", 0)
+        # The third value asks for a retry once the throttle lifts, not a whole interval later.
         return "skipped", (t("Esperando {s}s (mínimo 1 día entre descargas completas)", s=espera) if completa
-                           else t("Esperando {s}s (mínimo 1 hora entre sincronizaciones)", s=espera))
+                           else t("Esperando {s}s (mínimo 1 hora entre sincronizaciones)", s=espera)), espera
     if result.get("status") == "busy":
         return "busy", str(result["message"])
     return "completed", (t("Descarga completa del catálogo lanzada en segundo plano") if completa
@@ -557,8 +558,11 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
     with _RUNNING_LOCK:
         _RUNNING[task_key] = _RUNNING.get(task_key, 0) + 1
     publish(EVENT_TASK_STARTED, {"task_key": task_key})
+    retry_after: Optional[float] = None
     try:
-        status, summary = executor(conn)
+        status, summary, *rest = executor(conn)
+        if rest and rest[0] is not None:
+            retry_after = float(rest[0])
     except Exception as exc:
         status, summary = "failed", texto_de_error(exc)
     finally:
@@ -575,7 +579,11 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
         conn.commit()
         publish(EVENT_TASK_SKIPPED, {"task_key": task_key})
         return {"task_key": task_key, "status": "skipped", "summary": summary, "next_run_at": next_run_at}
-    next_run_at = _proxima_ejecucion(task, _now()).isoformat()
+    next_run = _proxima_ejecucion(task, _now())
+    if retry_after is not None:
+        # A throttled run tries again a minute after the throttle lifts, if that comes before its next turn.
+        next_run = min(next_run, _now() + timedelta(seconds=max(0.0, retry_after) + 60))
+    next_run_at = next_run.isoformat()
     conn.execute(
         """UPDATE scheduled_tasks
            SET last_run_at = ?, last_status = ?, last_summary = ?, next_run_at = ?, updated_at = CURRENT_TIMESTAMP

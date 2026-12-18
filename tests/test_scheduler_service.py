@@ -286,6 +286,9 @@ def test_the_new_torrents_catalog_task_is_daily_and_reads_only_what_is_new(db_co
                return_value={"status": "throttled", "wait_seconds": 60}):
         run = run_scheduled_task(db_conn, TASK_EMU_CATALOG_NEW, manual=True)
     assert (run["status"], "1 hora" in run["summary"]) == ("skipped", True)
+    # A throttled read comes back a minute after the throttle lifts, not a day later.
+    espera = datetime.fromisoformat(run["next_run_at"]) - datetime.now(timezone.utc)
+    assert timedelta(seconds=100) < espera <= timedelta(seconds=121)
 
 
 def test_full_catalog_sync_is_scheduled_when_due_and_not_before(isolated_db):
