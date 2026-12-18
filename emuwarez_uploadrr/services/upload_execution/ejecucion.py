@@ -95,6 +95,7 @@ def _run_uploadrr_subprocess(job_id: int, cmd: dict, secrets: list[str], *, pre_
     if not pre_gated and not _upload_concurrency_gate.acquire(
             job_id, cancelada=lambda: _esta_cancelado(job_id)):
         append_upload_log(job_id, "info", t("Subida cancelada mientras esperaba turno; no se lanza."), stream="system")
+        log_event(logger, "upload", "end", "Subida cancelada mientras esperaba turno", job=job_id, resultado="cancelled")
         return
     try:
         _run_uploadrr_subprocess_body(job_id, cmd, secrets)
@@ -545,14 +546,14 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                           stream="system")
         _notify_upload_failed(job_id, msg)
     finally:
-        if not registro["cerrado"]:
-            # Cancelled before launch or while running: the start line still gets its end.
-            log_event(logger, "upload", "end", "Subida terminada sin resultado", job=job_id,
-                      resultado=_estado_para_el_log(job_id), durationMs=duration_ms(empezada))
         _soltar_proceso(job_id, proc)
         borrar_config_de_la_subida(config_ruta)
         delete_file(descripcion_ruta)
         delete_file(eventos_ruta)
+        if not registro["cerrado"]:
+            # Cancelled before launch or while running: the start line still gets its end (after the cleanup).
+            log_event(logger, "upload", "end", "Subida terminada sin resultado", job=job_id,
+                      resultado=_estado_para_el_log(job_id), durationMs=duration_ms(empezada))
 
 
 def _lanzar_uploadrr(job_id: int, argv: list[str], cwd: str) -> subprocess.Popen:

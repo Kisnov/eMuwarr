@@ -238,15 +238,17 @@ def _reenviar(job_id: int, torrent_id: str, cmd: dict, secrets: list[str], desti
     except Exception as exc:
         resultado = FALLIDO
         final = t("Reenvío a qBittorrent fallido: {error}", error=redact_secrets(texto_de_error(exc), secrets))
-    log_event(logger, "qbit_resend", "end" if resultado == OK else "fail", "Reenvío a qBittorrent", job=job_id,
-              torrent=torrent_id, durationMs=duration_ms(empezada), error=None if resultado == OK else final)
     try:
         append_upload_log(job_id, "info" if resultado == OK else "error", final, stream="system")
         if resultado == OK:
             mark_phase_done(job_id, "qbittorrent_add")
     except Exception:
         logger.exception("Reenvío %s: no se pudo guardar el resultado (%s)", job_id, resultado)
-    _write_final_state(job_id, resultado)
+    guardado = _write_final_state(job_id, resultado)
+    # After the state is saved: an end line means the app recorded the result, not only that Uploadrr said so.
+    log_event(logger, "qbit_resend", "end" if resultado == OK and guardado else "fail", "Reenvío a qBittorrent",
+              job=job_id, torrent=torrent_id, resultado=resultado, guardado=guardado,
+              durationMs=duration_ms(empezada), error=None if resultado == OK else final)
     if resultado == OK:
         try:
             seeding_qbit.olvidar_cache()
@@ -254,18 +256,18 @@ def _reenviar(job_id: int, torrent_id: str, cmd: dict, secrets: list[str], desti
             logger.exception("Reenvío %s: no se pudo olvidar la caché de qBittorrent", job_id)
 
 
-def _write_final_state(job_id: int, resultado: str) -> None:
+def _write_final_state(job_id: int, resultado: str) -> bool:
     """Writes the resend's final state, retried when the DB is busy: a row left 'en_curso' blocks deleting it and makes
-    new uploads of the same content wait for it until the next restart."""
+    new uploads of the same content wait for it until the next restart. True once saved."""
     for intento in range(1, _STATE_WRITE_ATTEMPTS + 1):
         try:
             _escribir_estado(job_id, resultado)
-            return
+            return True
         except Exception:
             if intento == _STATE_WRITE_ATTEMPTS:
                 logger.error("Reenvío %s: no se pudo guardar el estado (%s) tras %d intentos; queda en curso hasta "
                              "reiniciar", job_id, resultado, intento, exc_info=True)
-                return
+                return False
             logger.warning("Reenvío %s: no se pudo guardar el estado (%s), intento %d", job_id, resultado, intento,
                            exc_info=True)
             time.sleep(_STATE_WRITE_PAUSE * intento)

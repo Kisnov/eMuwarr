@@ -27,8 +27,7 @@ Phase = Literal["start", "end", "fail"]
 
 MAX_VALUE = 200
 _KEY = re.compile(r"[^A-Za-z0-9_]")
-# A field named like a credential (`api_key`, `qbit_password`, `key`…) is never written, whatever its value. `task_key`
-# or `job` are not credentials.
+# Fields named like a credential (`api_key`, `qbit_password`, `key`) are written as ***; `task_key` is not one.
 _SECRET_KEY = re.compile(r"(?:^|_)(?:api_?key|api_?token|token|password|passwd|pwd|secret|cookie|authorization)$|^key$",
                          re.IGNORECASE)
 _URL = re.compile(r"\b[A-Za-z][A-Za-z0-9+.-]*://\S+")

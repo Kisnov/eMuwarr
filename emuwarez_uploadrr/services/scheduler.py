@@ -543,8 +543,7 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
     with _RUNNING_LOCK:
         _RUNNING[task_key] = _RUNNING.get(task_key, 0) + 1
     publish(EVENT_TASK_STARTED, {"task_key": task_key})
-    # The tasks that run every few minutes log at DEBUG unless they fail, so the log isn't one line a minute; so does a
-    # task retried each minute because it found the app busy (its start; the end of the run that works is INFO).
+    # Frequent tasks, and the start of a task retried each minute while the app is busy, log at DEBUG unless they fail.
     nivel = logging.DEBUG if task_key in SIN_HISTORIAL or task_key in _BUSY_LAST_TIME else None
     empezada = monotonic_clock.monotonic()
     log_event(logger, "task", "start", "Tarea programada", level=nivel, task=task_key, manual=manual)
@@ -583,8 +582,9 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
                   manual=manual, status=status, durationMs=duration_ms(empezada), error=texto_de_error(exc))
         raise
     if status == "failed":
+        # The account task's summary also carries the healthy trackers' ratio and bonus: the log only says it failed.
         log_event(logger, "task", "fail", "Tarea programada", task=task_key, manual=manual,
-                  durationMs=duration_ms(empezada), error=summary)
+                  durationMs=duration_ms(empezada), error=None if task_key == TASK_EMU_CUENTA else summary)
     else:
         log_event(logger, "task", "end", "Tarea programada", level=logging.DEBUG if status == "busy" or task_key in SIN_HISTORIAL else None,
                   task=task_key, manual=manual, status=status, durationMs=duration_ms(empezada))

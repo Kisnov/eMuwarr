@@ -323,3 +323,30 @@ def test_a_cancelled_upload_still_closes_its_line(db_conn, job, tmp_path, caplog
     _run_uploadrr_subprocess_body(job, {"executable": "/usr/bin/python3", "args": [], "cwd": str(tmp_path),
                                         "command_preview": "x"}, [])
     assert _upload_lines(caplog)[-1].startswith(f"[upload] [end] job={job} resultado=cancelled durationMs=")
+
+
+def test_a_failed_account_task_doesnt_log_the_other_trackers_stats(db_conn, caplog):
+    from emuwarez_uploadrr.services import scheduler
+
+    caplog.set_level(logging.INFO, logger="emuwarez.scheduler")
+    tarea = scheduler.TASK_EMU_CUENTA
+    resumen = "eMuwarez: Ratio 3.2 · bonus 12000 · N.O.B.S: clave rechazada"
+    with patch.dict(scheduler._EXECUTORS, {tarea: lambda conn: ("failed", resumen)}):
+        scheduler.run_scheduled_task(db_conn, tarea)
+    fail = _task_lines(caplog)[-1]
+    assert fail.startswith(f"[task] [fail] task={tarea}") and "Ratio" not in fail
+
+
+def test_a_resend_logs_end_only_once_its_state_is_saved(job, monkeypatch, caplog):
+    from emuwarez_uploadrr.services.upload_execution import reenvio_qbit
+
+    caplog.set_level(logging.INFO, logger="emuwarez.upload")
+    monkeypatch.setattr(reenvio_qbit, "_lanzar", lambda *a, **k: (reenvio_qbit.OK, "hecho"))
+    monkeypatch.setattr(reenvio_qbit, "_write_final_state", lambda *a: False)
+    reenvio_qbit._reenviar(job, "77", {}, [])
+    linea = _upload_lines(caplog)[-1]
+    assert linea.startswith(f"[qbit_resend] [fail] job={job} torrent=77 resultado=")
+    assert "guardado=false" in linea
+    monkeypatch.setattr(reenvio_qbit, "_write_final_state", lambda *a: True)
+    reenvio_qbit._reenviar(job, "77", {}, [])
+    assert _upload_lines(caplog)[-1].startswith(f"[qbit_resend] [end] job={job} torrent=77")

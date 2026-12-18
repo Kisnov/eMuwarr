@@ -2261,10 +2261,10 @@ def _run_queued_job(job_id: int) -> None:
         logger.exception("Job %s: excepción inesperada en _run_queued_job", job_id)
         _fail(job_id, i18n.t("Error inesperado: {error}", error=texto_de_error(exc)))
     finally:
+        if not (trabajo and trabajo.puerta_traspasada):
+            _upload_concurrency_gate.release()  # before the log line, so a slow log never holds the slot
         _log_fin_de_preparacion(conn, job_id, lanzada, paso_actual, empezada)
         conn.close()
-        if not (trabajo and trabajo.puerta_traspasada):
-            _upload_concurrency_gate.release()
 
 
 def _log_fin_de_preparacion(conn, job_id: int, lanzada: bool, paso: str | None, empezada: float) -> None:
