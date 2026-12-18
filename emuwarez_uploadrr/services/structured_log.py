@@ -49,7 +49,7 @@ def _value(value: Any) -> str:
     text = " ".join(text.split())
     if len(text) > MAX_VALUE:
         text = text[: MAX_VALUE - 1] + "…"
-    if not text or any(c in text for c in ' "=\\'):
+    if not text or any(c in text for c in " \"'=\\"):
         text = '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
     return text
 
@@ -96,11 +96,13 @@ def operation(logger: logging.Logger, event: str, message: str = "", **fields: A
     try:
         yield extra
     except BaseException as exc:
-        log_event(logger, event, "fail", message, **fields, **extra, durationMs=duration_ms(started),
-                  error=f"{type(exc).__name__}: {texto_de_error(exc)}")
+        # Merged into one dict: a field set again in `op` overrides the one given at the start instead of raising.
+        log_event(logger, event, "fail", message, **{**fields, **extra, "durationMs": duration_ms(started),
+                                                     "error": f"{type(exc).__name__}: {texto_de_error(exc)}"})
         raise
     reason = extra.pop("fail", None)
+    final = {**fields, **extra, "durationMs": duration_ms(started)}
     if reason:
-        log_event(logger, event, "fail", message, **fields, **extra, durationMs=duration_ms(started), error=reason)
+        log_event(logger, event, "fail", message, **final, error=reason)
     else:
-        log_event(logger, event, "end", message, **fields, **extra, durationMs=duration_ms(started))
+        log_event(logger, event, "end", message, **final)

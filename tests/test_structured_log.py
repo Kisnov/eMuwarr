@@ -146,3 +146,22 @@ def test_frequent_tasks_log_at_debug_unless_they_fail(db_conn, caplog):
     with patch.dict(scheduler._EXECUTORS, {scheduler.TASK_INSTANCE_WATCH: lambda conn: ("failed", "caída")}):
         scheduler.run_scheduled_task(db_conn, scheduler.TASK_INSTANCE_WATCH)
     assert _task_lines(caplog)[-1].startswith(f"[task] [fail] task={scheduler.TASK_INSTANCE_WATCH}")
+
+
+def test_single_quotes_are_quoted_too():
+    line = format_event("upload", "start", titulo="Don't Look Up", error="can't connect")
+    assert _fields(line) == {"titulo": "Don't Look Up", "error": "can't connect"}
+
+
+def test_operation_fields_set_again_override_instead_of_raising(caplog):
+    caplog.set_level(logging.INFO, logger=LOGGER.name)
+    with operation(LOGGER, "sync", tracker="EMU") as op:
+        op["tracker"] = "NOBS"
+        op["error"] = "previo"
+    assert _fields(caplog.records[-1].getMessage())["tracker"] == "NOBS"
+    with pytest.raises(KeyError):
+        with operation(LOGGER, "sync", tracker="EMU") as op:
+            op["error"] = "previo"
+            op["durationMs"] = 1
+            raise KeyError("x")
+    assert caplog.records[-1].getMessage().startswith("[sync] [fail] tracker=EMU error=\"KeyError: 'x'\"")
