@@ -1,8 +1,5 @@
 // @vitest-environment jsdom
-/**
- * Carpeta de entrada: reads a folder's rules, saves what was changed (focus stays on «Guardar»), a failed read offers
- * a retry, and an answer for a folder that is no longer shown is dropped.
- */
+// Intake rules: read, save, edits made while saving, a failed read, and an answer for another folder.
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -11,7 +8,7 @@ vi.mock('../../api/instances', () => ({ getIntakeRules: vi.fn(), saveIntakeRules
 import { getIntakeRules, saveIntakeRules, type IntakeRulesResponse } from '../../api/instances'
 import { createRoot } from 'react-dom/client'
 import { IntakeRules } from '../IntakeRules'
-import { boton, campo, desmontar, diferida, esperar, montar, pulsar, texto } from './dom'
+import { boton, campo, desmontar, diferida, escribir, esperar, montar, pulsar, texto } from './dom'
 
 const APAGADA: IntakeRulesResponse = {
   enabled: false, trackers: ['emu'], tag: '', anonymous: false, auto_upload: false,
@@ -55,6 +52,21 @@ describe('IntakeRules', () => {
     await pulsar(boton('Guardar'))
     await esperar(() => texto().includes('El grupo no puede tener'))
     expect(campo<HTMLInputElement>('Anónima')!.checked).toBe(true)
+  })
+
+  it('keeps what was typed while the save was on its way', async () => {
+    vi.mocked(getIntakeRules).mockResolvedValue({ ...APAGADA, enabled: true })
+    const lenta = diferida<IntakeRulesResponse>()
+    vi.mocked(saveIntakeRules).mockReturnValue(lenta.promesa)
+    await montar(<IntakeRules instanceId={3} />)
+    const grupo = () => document.querySelector<HTMLInputElement>('.inst-intake__tag') ?? undefined
+    await escribir(await esperar(grupo), 'A')
+    await pulsar(boton('Guardar'))
+    await escribir(grupo(), 'B')
+    await act(async () => { lenta.resolver({ ...APAGADA, enabled: true, tag: 'A' }) })
+    await esperar(() => texto().includes('Guardado'))
+    expect(grupo()!.value).toBe('B')
+    expect(boton('Guardar')!.getAttribute('aria-disabled')).toBeNull()   // still to save
   })
 
   it('a failed read offers a retry', async () => {

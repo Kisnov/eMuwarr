@@ -165,6 +165,9 @@ library: dict[str, str] = {
     "Un disco completo no se comprueba así.": "A full disc is not checked this way.",
     # services/intake_folder.py and its endpoints (intake folders)
     "Carpeta manual no encontrada": "Manual folder not found",
+    "las reglas de la carpeta cambiaron mientras se comprobaba": "the folder's rules changed while it was being checked",
+    "el archivo cambió mientras se comprobaba": "the file changed while it was being checked",
+    "Ya se están vigilando las carpetas de entrada": "The intake folders are already being checked",
     "El grupo no puede tener / ni \\ ni pasar de {n} caracteres": "The group can't have / or \\ or be longer than {n} characters",
     "Elige al menos un tracker para la carpeta de entrada": "Choose at least one tracker for the intake folder",
     "Falta identificarlo": "It needs identifying",

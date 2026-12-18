@@ -284,13 +284,14 @@ def test_quien_ya_guardo_sus_eventos_de_la_campana_recibe_el_de_subida_preparada
         conn.close()
 
 
-def test_quien_ya_guardo_sus_eventos_de_la_campana_recibe_el_de_la_carpeta_de_entrada(isolated_db):
+def test_saved_bell_selection_receives_intake_notice(isolated_db):
     from emuwarez_uploadrr.database import connect, init_db, set_state
     from emuwarez_uploadrr.services.notification_center import channel_events
+    from emuwarez_uploadrr.services.settings import set_setting
 
     conn = connect()
     init_db(conn)
-    conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('notify.ui.events', 'upload_completed')")
+    set_setting(conn, "notify.ui.events", "upload_completed")
     set_state(conn, "schema_version", "69")  # the one before the intake folder's notice
     conn.commit()
     init_db(conn)

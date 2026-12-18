@@ -21,6 +21,7 @@ MEDIA = {"video_codec": "H.264", "audio_codec": "EAC3", "audio_languages": "ESP 
 CON_ID = "Oppenheimer (2023) {tmdb-872585}/Oppenheimer.2023.1080p.AMZN.WEB-DL.DDP5.1.H.264-GRUPO.mkv"
 SIN_ID = "Oppenheimer.2023.1080p.AMZN.WEB-DL.DDP5.1.H.264-GRUPO.mkv"
 VERDE = {"ready": True, "checks": [{"id": "x", "status": "ok"}], "avisos": []}
+_REAL_CHECKS = upload_checks.run_upload_checks   # before any fixture fakes it
 
 
 @pytest.fixture(autouse=True)
@@ -309,7 +310,7 @@ def test_reglas_validas_y_al_borrar_la_carpeta_se_van(conn, instancia):
         intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["nope"]})
     guardadas = _activar(conn, instancia, tag=" GRUPO ")
     assert guardadas == {"enabled": True, "trackers": ["emu"], "tag": "GRUPO", "anonymous": False,
-                         "auto_upload": False, "base_pendiente": True}
+                         "auto_upload": False, "base_pendiente": True, "generacion": 1}
     assert intake_folder.get_rules(conn, instancia.id) == guardadas | {"base_pendiente": False}
     remove_instance(conn, instancia.id)
     assert get_setting_raw(conn, f"carpeta_entrada.{instancia.id}") is None
@@ -370,3 +371,132 @@ def test_un_capitulo_toma_la_identificacion_y_el_poster_de_su_serie(conn, raiz, 
     assert intake_folder._identified_by(conn, capitulo) == "id"
     assert intake_folder._poster(conn, {**capitulo, "poster_url": None}).endswith("/serie.jpg")
     assert len(falsos["encolados"]) == 1
+
+
+def test_lo_guardado_mientras_se_toma_la_base_no_se_pisa(conn, raiz, instancia, falsos, monkeypatch):
+    from emuwarez_uploadrr.services import library
+    real = library.sync_instance_con_candado
+    _dejar(raiz, CON_ID)
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
+
+    def apagar_en_medio(c, instance_id):
+        r = real(c, instance_id)
+        intake_folder.save_rules(conn, instancia.id, {"enabled": False, "trackers": ["emu"]})   # the user turns it off
+        return r
+
+    monkeypatch.setattr(library, "sync_instance_con_candado", apagar_en_medio)
+    _vigilar(conn)
+    assert intake_folder.get_rules(conn, instancia.id)["enabled"] is False
+
+
+def test_si_la_carpeta_se_mueve_mientras_se_toma_la_base_se_vuelve_a_tomar(conn, raiz, instancia, falsos, monkeypatch):
+    from emuwarez_uploadrr.services import library
+    real = library.sync_instance_con_candado
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
+
+    def mover_en_medio(c, instance_id):
+        r = real(c, instance_id)
+        intake_folder.folder_moved(conn, instancia.id)
+        conn.commit()
+        return r
+
+    monkeypatch.setattr(library, "sync_instance_con_candado", mover_en_medio)
+    _vigilar(conn)
+    assert intake_folder.get_rules(conn, instancia.id)["base_pendiente"] is True
+
+
+@pytest.mark.parametrize("cambio, motivo", [
+    ("archivo", "el archivo cambió mientras se comprobaba"),
+    ("reglas", "las reglas de la carpeta cambiaron mientras se comprobaba"),
+])
+def test_no_se_encola_si_cambian_el_archivo_o_las_reglas_al_comprobarlo(conn, raiz, instancia, falsos, monkeypatch,
+                                                                         cambio, motivo):
+    _activar(conn, instancia, auto_upload=True)
+    f = _dejar(raiz, CON_ID)
+    real = source_assistant.build_editable_nomenclature_fields
+
+    def en_medio(item_id, conn=None, tag_override=None):
+        if cambio == "archivo":
+            f.write_bytes(b"z" * 99)   # the file is replaced between its check and the queue
+        else:
+            intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})   # «Subir sola» off
+        return real(item_id, conn=conn, tag_override=tag_override)
+
+    monkeypatch.setattr(source_assistant, "build_editable_nomenclature_fields", en_medio)
+    _vigilar(conn)
+    _vigilar(conn)
+    assert falsos["encolados"] == []
+    (aviso,) = _avisos(conn)
+    assert motivo in aviso["body"]
+
+
+def test_al_volver_a_activarla_nada_de_lo_que_ya_estaba_es_nuevo(conn, raiz, instancia, falsos):
+    _activar(conn, instancia)
+    f = _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    assert _marca(conn, "Oppenheimer")["estado"] == "listo"
+    intake_folder.save_rules(conn, instancia.id, {"enabled": False, "trackers": ["emu"]})
+    f.write_bytes(b"y" * 40)   # changed while it wasn't an intake folder
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
+    for _ in range(3):
+        _vigilar(conn)
+    assert len(_avisos(conn)) == 1 and _marca(conn, "Oppenheimer")["estado"] == "previo"
+
+
+def test_con_las_comprobaciones_de_verdad_sube_sola(conn, raiz, instancia, falsos, monkeypatch):
+    """A library file always gets «renameable» skipped (it keeps its name): that alone doesn't stop «Subir sola»."""
+    monkeypatch.setattr(upload_checks, "run_upload_checks", lambda conn, item_id, *, scope="all", **kw: (
+        dict(VERDE) if scope == "environment" else _REAL_CHECKS(conn, item_id, scope=scope, **kw)))
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    ((entradas, trackers_, _kw),) = falsos["encolados"]
+    assert trackers_ == ["emu"]
+    assert ("renameable", "skip") in [(c["id"], c["status"]) for c in entradas[0]["checks"]["checks"]]
+
+
+def test_dos_vigilancias_a_la_vez_no_anuncian_dos_veces(conn):
+    assert intake_folder._WATCHING.acquire(blocking=False)
+    try:
+        assert _vigilar(conn)[0] == "busy"
+    finally:
+        intake_folder._WATCHING.release()
+
+
+def test_una_carpeta_desactivada_no_se_vigila(conn, raiz, instancia, falsos):
+    from emuwarez_uploadrr.services.instances import update_instance
+    _activar(conn, instancia)
+    update_instance(conn, instancia.id, enabled=False)
+    _dejar(raiz, CON_ID)
+    for _ in range(3):
+        _vigilar(conn)
+    assert _avisos(conn) == [] and conn.execute("SELECT COUNT(*) FROM library_items").fetchone()[0] == 0
+
+
+def test_un_aviso_que_no_llego_a_guardarse_se_da_en_la_siguiente(conn, raiz, instancia, falsos, monkeypatch):
+    _activar(conn, instancia)
+    _dejar(raiz, CON_ID)
+    real = intake_folder._notify
+
+    def se_corta(*a, **k):
+        raise RuntimeError("cut before the notice")
+
+    monkeypatch.setattr(intake_folder, "_notify", se_corta)
+    _vigilar(conn)
+    with pytest.raises(RuntimeError):
+        _vigilar(conn)
+    assert _avisos(conn) == [] and _marca(conn, "Oppenheimer")["aviso_pendiente"] is True
+    monkeypatch.setattr(intake_folder, "_notify", real)
+    _vigilar(conn)
+    assert [a["title"] for a in _avisos(conn)] == ["Listo para subir"]
+    assert "aviso_pendiente" not in _marca(conn, "Oppenheimer")
+    _vigilar(conn)
+    assert len(_avisos(conn)) == 1
+
+
+def test_el_aviso_de_la_carpeta_de_entrada_no_va_a_los_bots_por_defecto(conn):
+    from emuwarez_uploadrr.services.notification_center import channel_events
+    assert "intake_ready" in channel_events(conn, "ui")
+    assert "intake_ready" not in channel_events(conn, "discord")

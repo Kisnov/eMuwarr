@@ -3,8 +3,7 @@ import { getIntakeRules, saveIntakeRules, type IntakeRules as Rules, type Intake
 import { ApiClientError } from '../api/client'
 import { t } from '../i18n'
 
-// A manual folder's «Carpeta de entrada»: what lands in it is scanned, identified and checked by a server task, and a
-// notice says when it is ready to upload. «Subir sola» (beta) also queues it, only when every check is green.
+// A manual folder's intake rules: new files are prepared and announced, and with «Subir sola» (beta) queued.
 export function IntakeRules({ instanceId }: { instanceId: number }) {
   const titleId = useId()
   const tagId = useId()
@@ -51,13 +50,15 @@ export function IntakeRules({ instanceId }: { instanceId: number }) {
   async function save() {
     if (saving || !form || !changed) return
     const id = instanceId
+    const sent = form
     setSaving(true)
     setResult(null)
     try {
-      const saved = await saveIntakeRules(id, { ...form, tag: form.tag.trim() })
+      const saved = await saveIntakeRules(id, { ...sent, tag: sent.tag.trim() })
       if (current.current !== id) return
       setLoaded(saved)
-      setForm(soloReglas(saved))
+      // What was changed while it saved stays, still to be saved.
+      setForm(p => (p && JSON.stringify(p) !== JSON.stringify(sent) ? p : soloReglas(saved)))
       setResult({ ok: true, text: t('Guardado') })
     } catch (e) {
       if (current.current !== id) return
@@ -101,7 +102,7 @@ export function IntakeRules({ instanceId }: { instanceId: number }) {
           </label>
           <label className="checkbox-label">
             <input type="checkbox" checked={form.auto_upload} onChange={e => set({ auto_upload: e.target.checked })} />
-            {' '}{t('Subir sola')} <span className="badge inst-intake__beta">beta</span>
+            {' '}{t('Subir sola')} <span className="badge inst-intake__beta">{t('beta')}</span>
           </label>
           {form.auto_upload && (
             <p className="form-hint inst-intake__hint">

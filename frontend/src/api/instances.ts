@@ -43,8 +43,7 @@ export async function deleteInstance(id: number): Promise<OkResponse> {
   return api.delete<OkResponse>(`/instances/${id}`)
 }
 
-/** A manual folder's intake rules (services/intake_folder.py): new files are prepared and announced, and with
- *  `auto_upload` (beta) queued when nothing could be wrong. */
+/** A manual folder's intake rules (services/intake_folder.py). */
 export interface IntakeRules {
   enabled: boolean
   trackers: string[]
