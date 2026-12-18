@@ -65,27 +65,35 @@ def _pendientes(conn: sqlite3.Connection) -> list[int]:
 
 
 def apuntar(conn: sqlite3.Connection, ids: Iterable[int]) -> None:
-    """Note requests for the next digest, oldest first, each once. Commits."""
+    """Note requests for the next digest, oldest first, each once. Commits. Never raises: a locked database must not
+    cost the bell notice that comes right after."""
     ids = [int(i) for i in ids]
     if not ids:
         return
-    with _bloqueo(conn):
-        vistos = _pendientes(conn)
-        ya = set(vistos)
-        nuevos = [i for i in dict.fromkeys(ids) if i not in ya]
-        if nuevos:
-            set_state(conn, PENDIENTES_KEY, json.dumps((vistos + nuevos)[-MAX_PENDIENTES:]))
+    try:
+        with _bloqueo(conn):
+            vistos = _pendientes(conn)
+            ya = set(vistos)
+            nuevos = [i for i in dict.fromkeys(ids) if i not in ya]
+            if nuevos:
+                set_state(conn, PENDIENTES_KEY, json.dumps((vistos + nuevos)[-MAX_PENDIENTES:]))
+    except Exception:
+        _log.exception("No se pudieron apuntar peticiones para el resumen diario")
 
 
 def _nombre_tracker(tracker_id: str | None) -> str:
     return "" if tracker_id in (None, EMU.id) or tracker_id not in TRACKERS else TRACKERS[tracker_id].nombre
 
 
-def titulo_corto(texto: str) -> str:
-    # Written by any user of the tracker: an «@everyone» must not ping the whole Discord channel, and a very long one
-    # must not push the message past Discord's limit.
-    texto = texto if len(texto) <= _MAX_TITULO else texto[:_MAX_TITULO - 1] + "…"
-    return texto.replace("@", "@" + chr(0x200B))
+def sin_menciones(texto: "str | None") -> str:
+    """A title any user of the tracker wrote, safe for Discord: an «@everyone» in it must not ping the channel."""
+    return (texto or "").replace("@", "@" + chr(0x200B))
+
+
+def titulo_corto(texto: "str | None") -> str:
+    """`sin_menciones`, and short enough that a few of them can't push a message past Discord's limit."""
+    texto = texto or ""
+    return sin_menciones(texto if len(texto) <= _MAX_TITULO else texto[:_MAX_TITULO - 1] + "…")
 
 
 def enviar_resumen(conn: sqlite3.Connection) -> tuple[str, str]:
@@ -93,11 +101,17 @@ def enviar_resumen(conn: sqlite3.Connection) -> tuple[str, str]:
     from .notification_center import app_link, send_outside
     from .requests import _compatible_request_ids
 
-    # Emptied before sending: if sending fails halfway, better no digest than the same one every day.
+    # Taken out before sending, so a sync noting more meanwhile keeps them for the next digest; put back if no
+    # channel took it.
+    activo = resumen_activo(conn)
     with _bloqueo(conn):
         ids = _pendientes(conn)
         if ids:
             set_state(conn, PENDIENTES_KEY, "[]")
+    # Back to «al momento»: what was noted before was meant for a digest that no longer exists; it is dropped, not
+    # sent late.
+    if not activo:
+        return "completed", t("El resumen diario está desactivado (Ajustes → Notificaciones)")
     if not ids:
         return "completed", t("No hay peticiones nuevas que resumir")
     # Only what is still open (a closed request is deleted at the next sync) and still yours to fill.
@@ -136,8 +150,14 @@ def enviar_resumen(conn: sqlite3.Connection) -> tuple[str, str]:
     nombradas = len(cuerpo)
     while nombradas > 1 and len(mensaje(nombradas)) > MAX_CARACTERES:
         nombradas -= 1
-    send_outside(conn, set(EVENTOS_DEL_RESUMEN), mensaje(nombradas)[:MAX_CARACTERES])
+    destinos, enviados = send_outside(conn, set(EVENTOS_DEL_RESUMEN), mensaje(nombradas)[:MAX_CARACTERES])
+    if not destinos:
+        return "completed", t("Ningún canal tiene marcado un aviso de peticiones: no se ha enviado")
+    if not enviados:
+        apuntar(conn, ids)
+        return "failed", t("Discord y Telegram no aceptaron el resumen: se reintentará en el siguiente")
     return "completed", t("Resumen enviado con {n} peticiones", n=len(orden))
 
 
-__all__ = ["EVENTOS_DEL_RESUMEN", "PENDIENTES_KEY", "apuntar", "enviar_resumen", "resumen_activo", "titulo_corto"]
+__all__ = ["EVENTOS_DEL_RESUMEN", "PENDIENTES_KEY", "apuntar", "enviar_resumen", "resumen_activo", "sin_menciones",
+           "titulo_corto"]

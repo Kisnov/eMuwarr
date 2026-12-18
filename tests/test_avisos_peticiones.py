@@ -83,6 +83,9 @@ def _dos_peticiones_nuevas(conn, trackers):
     ("  https://emuwarr.example.org/app/  ", "https://emuwarr.example.org/app"),
     ("nas.local:8080", None),
     ("http://usuario:clave@nas.local", None),
+    # A path appended after a «?» or «#» would not be a path.
+    ("https://emuwarr.example.org/app?x=1", None),
+    ("https://emuwarr.example.org/#/", None),
 ])
 def test_la_direccion_de_la_app_solo_vale_bien_formada(db_conn, guardada, esperada):
     set_setting(db_conn, "notify.app_url", guardada)
@@ -94,9 +97,10 @@ def test_ajustes_guarda_y_valida_la_direccion_y_el_modo(client, auth_headers):
     def put(**datos):
         return client.put("/api/settings", json=datos, headers=auth_headers)
 
-    respuesta = put(notify_app_url="ftp://nas")
-    assert respuesta.status_code == 422
-    assert "La dirección de eMuwarr" in respuesta.json()["detail"]
+    from emuwarez_uploadrr.services.ajustes_registro import ERROR_URL_APP
+    for mala in ("ftp://nas", "http://nas:8080/?x=1"):
+        respuesta = put(notify_app_url=mala)
+        assert (respuesta.status_code, respuesta.json()["detail"]) == (422, ERROR_URL_APP)
     assert put(notify_peticiones_modo="cada_hora").status_code == 422
     datos = put(notify_app_url=APP, notify_peticiones_modo="resumen").json()
     assert (datos["notify_app_url"], datos["notify_peticiones_modo"]) == (APP, "resumen")
@@ -140,13 +144,15 @@ def test_con_resumen_la_campana_avisa_y_fuera_solo_el_resumen(db_conn, trackers,
     tipos = {n["event_type"] for n in nc.list_notifications(db_conn, limit=50)}
     assert {"request_match_found", "request_new_ready"} <= tipos
 
-    estado, texto = resumen.enviar_resumen(db_conn)
-    assert estado == "completed" and "2" in texto
+    assert resumen.enviar_resumen(db_conn) == ("completed", "Resumen enviado con 2 peticiones")
     [mensaje] = enviados
-    assert mensaje.startswith("📢 Resumen de peticiones\nPuedes rellenar 2 peticiones:")
-    assert f"• «Dune»\n  ⬆️ {APP}/requests/{ids['Dune']}?subir=1" in mensaje
-    assert f"• «Amelie @\u200beveryone» (N.O.B.S)\n  ⬆️ {APP}/requests/{ids['Amelie @everyone']}?subir=1" in mensaje
-    assert mensaje.endswith(f"Todas en Peticiones: {APP}/requests")
+    assert mensaje == "\n".join([
+        "📢 Resumen de peticiones",
+        "Puedes rellenar 2 peticiones:",
+        f"• «Dune»\n  ⬆️ {APP}/requests/{ids['Dune']}?subir=1",
+        f"• «Amelie @\u200beveryone» (N.O.B.S)\n  ⬆️ {APP}/requests/{ids['Amelie @everyone']}?subir=1",
+        f"Todas en Peticiones: {APP}/requests",
+    ])
 
     # Sent once: the next day has nothing new to say.
     assert resumen.enviar_resumen(db_conn) == ("completed", "No hay peticiones nuevas que resumir")
@@ -167,6 +173,7 @@ def test_el_resumen_deja_fuera_las_que_ya_no_se_pueden_rellenar(db_conn, tracker
 
 
 def test_el_resumen_va_a_los_canales_con_algun_aviso_de_peticiones(db_conn, enviados, monkeypatch):
+    set_setting(db_conn, "notify.peticiones.modo", "resumen")
     resumen.apuntar(db_conn, [1])
     db_conn.execute("INSERT INTO request_items (id, tracker, emu_id, title) VALUES (1, 'emu', '1', 'Dune')")
     db_conn.commit()
@@ -203,6 +210,7 @@ def test_un_resumen_largo_cabe_en_un_mensaje_de_discord(db_conn, enviados, monke
     """A long address and long titles drop whole lines (with «Y N más»), never past Discord's 2000 characters."""
     larga = "https://" + "a" * 200 + ".example.org"
     set_setting(db_conn, "notify.app_url", larga)
+    set_setting(db_conn, "notify.peticiones.modo", "resumen")
     for i in range(1, 13):
         db_conn.execute("INSERT INTO request_items (id, tracker, emu_id, title) VALUES (?, 'emu', ?, ?)",
                         (i, str(i), "T" * 150))
@@ -227,3 +235,43 @@ def test_discord_recorta_un_mensaje_demasiado_largo(monkeypatch):
                         lambda metodo, url, cabeceras, contenido, timeout: enviado.update(json.loads(contenido)) or Respuesta())
     assert notifications.send_discord("https://discord.com/api/webhooks/1/x", "a" * 2500)["ok"]
     assert len(enviado["content"]) == 2000
+
+
+def test_volver_a_al_momento_descarta_lo_apuntado(db_conn, enviados):
+    """Noted for a digest that no longer exists: dropped, not sent late."""
+    resumen.apuntar(db_conn, [1])
+    assert resumen.enviar_resumen(db_conn) == (
+        "completed", "El resumen diario está desactivado (Ajustes → Notificaciones)")
+    assert enviados == []
+    set_setting(db_conn, "notify.peticiones.modo", "resumen")
+    db_conn.commit()
+    assert resumen.enviar_resumen(db_conn) == ("completed", "No hay peticiones nuevas que resumir")
+
+
+def test_un_resumen_que_nadie_acepta_se_reintenta(db_conn, monkeypatch):
+    set_setting(db_conn, "notify.peticiones.modo", "resumen")
+    db_conn.execute("INSERT INTO request_items (id, tracker, emu_id, title) VALUES (1, 'emu', '1', 'Dune')")
+    db_conn.commit()
+    monkeypatch.setattr(reqs, "_compatible_request_ids", lambda conn: {1})
+    monkeypatch.setattr(nc, "send_telegram", lambda *a, **k: {"ok": False, "message": "caído"})
+    resumen.apuntar(db_conn, [1])
+    assert resumen.enviar_resumen(db_conn) == (
+        "failed", "Discord y Telegram no aceptaron el resumen: se reintentará en el siguiente")
+    enviados: list[str] = []
+    monkeypatch.setattr(nc, "send_telegram", lambda token, chat, message, poster_url=None: (
+        enviados.append(message) or {"ok": True}))
+    assert resumen.enviar_resumen(db_conn) == ("completed", "Resumen enviado con 1 peticiones")
+    assert "«Dune»" in enviados[0]
+    # No channel with a request notice ticked: said, not claimed as sent.
+    set_setting(db_conn, "notify.telegram.events", "upload_failed")
+    db_conn.commit()
+    resumen.apuntar(db_conn, [1])
+    assert resumen.enviar_resumen(db_conn) == (
+        "completed", "Ningún canal tiene marcado un aviso de peticiones: no se ha enviado")
+
+
+def test_si_no_se_puede_apuntar_la_campana_avisa_igual(db_conn, monkeypatch):
+    def bloqueada(conn):
+        raise __import__("sqlite3").OperationalError("database is locked")
+    monkeypatch.setattr(resumen, "_bloqueo", bloqueada)
+    resumen.apuntar(db_conn, [1])  # logged, not raised

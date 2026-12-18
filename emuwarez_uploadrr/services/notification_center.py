@@ -166,9 +166,9 @@ def delete_all_notifications(conn: sqlite3.Connection) -> None:
 def app_url(conn: sqlite3.Connection) -> Optional[str]:
     """eMuwarr's own address as the user opens it (Ajustes → Notificaciones), without a trailing slash; None when it
     is not set or not valid. Only links sent outside the app need it: the bell's are relative."""
-    from .ajustes_registro import error_de_url_publica
+    from .ajustes_registro import error_de_url_app
     url = (leer_ajuste(conn, "notify_app_url") or "").strip()
-    if not url or error_de_url_publica(url) is not None:
+    if not url or error_de_url_app(url) is not None:
         return None
     return url.rstrip("/")
 
@@ -193,15 +193,18 @@ def _format_message(title: str, body: Optional[str], link: Optional[str], conten
     return "\n".join(parts)
 
 
-def send_outside(conn: sqlite3.Connection, event_types: set[str], message: str) -> None:
+def send_outside(conn: sqlite3.Connection, event_types: set[str], message: str) -> tuple[int, int]:
     """Send `message` to Discord/Telegram, to each enabled channel that has any of `event_types` selected, without
-    storing it in the bell (the daily request digest: the bell already shows each request). Never raises."""
-    _dispatch(conn, event_types, message)
+    storing it in the bell (the daily request digest: the bell already shows each request). Never raises.
+    Returns (channels it was meant for, channels that took it)."""
+    return _dispatch(conn, event_types, message)
 
 
 def _dispatch(conn: sqlite3.Connection, event_type: "str | set[str]", message: str,
-              poster_url: Optional[str] = None) -> None:
-    """Best-effort fan-out to Discord/Telegram. Never raises."""
+              poster_url: Optional[str] = None) -> tuple[int, int]:
+    """Best-effort fan-out to Discord/Telegram. Never raises. Returns (channels it was meant for, channels that
+    took it)."""
+    destinos = enviados = 0
     tipos = {event_type} if isinstance(event_type, str) else set(event_type)
 
     def quiere(channel: str) -> bool:
@@ -209,8 +212,10 @@ def _dispatch(conn: sqlite3.Connection, event_type: "str | set[str]", message: s
 
     try:
         if quiere("discord"):
+            destinos += 1
             webhook = get_setting_canonical(conn, "notify.discord.webhook_url")
             res = send_discord(webhook, message, poster_url=poster_url)
+            enviados += bool(res.get("ok"))
             if not res.get("ok"):
                 _log.warning("Discord notify falló (%s): %s", event_type, res.get("message"))
     except Exception:
@@ -218,13 +223,16 @@ def _dispatch(conn: sqlite3.Connection, event_type: "str | set[str]", message: s
 
     try:
         if quiere("telegram"):
+            destinos += 1
             token = get_setting_canonical(conn, "notify.telegram.bot_token")
             chat = get_setting_canonical(conn, "notify.telegram.chat_id")
             res = send_telegram(token, chat, message, poster_url=poster_url)
+            enviados += bool(res.get("ok"))
             if not res.get("ok"):
                 _log.warning("Telegram notify falló (%s): %s", event_type, res.get("message"))
     except Exception:
         _log.exception("Error enviando notificación a Telegram")
+    return destinos, enviados
 
 
 def emit(

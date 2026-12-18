@@ -183,7 +183,7 @@ ERROR_URL_PUBLICA_QBIT = N_(
 
 ERROR_URL_APP = N_(
     "La dirección de eMuwarr debe empezar por http:// o https://, incluir un host válido y no llevar "
-    "usuario ni contraseña"
+    "usuario, contraseña, «?» ni «#»"
 )
 
 
@@ -205,6 +205,16 @@ def error_de_url_publica(valor: Optional[str], mensaje: str = ERROR_URL_PUBLICA_
     if partes.username is not None or partes.password is not None or "@" in partes.netloc:
         return i18n.t(mensaje)
     return None
+
+
+def error_de_url_app(valor: Optional[str]) -> Optional[str]:
+    """Why it can't be eMuwarr's own address, or None. Like `error_de_url_publica`, and also no query or fragment:
+    page paths are appended to it (`notification_center.app_link`), and after a «?» or «#» they would not be a path."""
+    error = error_de_url_publica(valor, ERROR_URL_APP)
+    if error or not (valor or "").strip():
+        return error
+    partes = urlsplit(valor.strip())
+    return i18n.t(ERROR_URL_APP) if partes.query or partes.fragment or "?" in valor or "#" in valor else None
 
 
 def desde_texto(ajuste: Ajuste, crudo: Optional[str]) -> Any:

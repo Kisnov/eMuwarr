@@ -95,4 +95,10 @@ requests: dict[str, str] = {
     "Y {resto} más.": "And {resto} more.",
     "Todas en Peticiones: {url}": "All of them in Requests: {url}",
     "Resumen enviado con {n} peticiones": "Digest sent with {n} requests",
+    "El resumen diario está desactivado (Ajustes → Notificaciones)":
+        "The daily digest is off (Settings → Notifications)",
+    "Ningún canal tiene marcado un aviso de peticiones: no se ha enviado":
+        "No channel has a request notice ticked: nothing was sent",
+    "Discord y Telegram no aceptaron el resumen: se reintentará en el siguiente":
+        "Discord and Telegram did not take the digest: it will be retried with the next one",
 }

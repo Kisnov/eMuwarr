@@ -22,7 +22,7 @@ from ...i18n import set_language, t
 from ..runtime import _db_path
 from ...services.settings import escribir_ajuste, estado_secreto, leer_ajuste, set_setting
 from ...services.library.excluded_groups import excluded_groups
-from ...services.ajustes_registro import AJUSTES, ERROR_URL_APP, SECRET, error_de, error_de_url_publica
+from ...services.ajustes_registro import AJUSTES, SECRET, error_de, error_de_url_app, error_de_url_publica
 from ...services.uploadrr_contract import DEFAULT_ALLOWED_ROOTS
 from ...services.source_assistant import EMU_PROVIDERS
 from ...services.notification_center import EVENT_TYPES, channel_events
@@ -428,7 +428,7 @@ def update_settings(
         if error:
             errors.append(error)
     if body.notify_app_url is not None:
-        error = error_de_url_publica(body.notify_app_url, ERROR_URL_APP)
+        error = error_de_url_app(body.notify_app_url)
         if error:
             errors.append(error)
 

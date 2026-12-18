@@ -459,11 +459,6 @@ def _otro_tracker(tracker_id: Optional[str]) -> str:
 _MAX_TITULOS_EN_EL_AVISO = 5
 
 
-def _sin_menciones(texto: Optional[str]) -> str:
-    """A title any user of the tracker wrote, safe for Discord: an «@everyone» in it must not ping the channel."""
-    return (texto or "").replace("@", "@" + chr(0x200b))
-
-
 def _enlace_subir(conn: sqlite3.Connection, request_id: int) -> Optional[str]:
     """The «Subir» link of a request for Discord/Telegram: Peticiones opens the upload wizard for it (`?subir=1`).
     None without eMuwarr's address in Ajustes → Notificaciones."""
@@ -507,7 +502,7 @@ def _avisar_peticiones_nuevas_listas(conn: sqlite3.Connection) -> None:
             apuntar(conn, [r["id"] for r in listas])
         # El título lo escribe cualquier usuario del tracker: un «@everyone» no debe avisar a todo el canal de Discord.
         # De otro tracker, su nombre detrás: «Dune» (N.O.B.S).
-        primeros = ", ".join(f"«{_sin_menciones(t)}»" + (f" ({otro})" if otro else "")
+        primeros = ", ".join(f"«{titulo_corto(t)}»" + (f" ({otro})" if otro else "")
                              for t, otro in titulos[:_MAX_TITULOS_EN_EL_AVISO])
         resto = len(titulos) - _MAX_TITULOS_EN_EL_AVISO
         cuerpo = (t("Hay una petición nueva que ya puedes rellenar: {primeros}.", primeros=primeros)
@@ -521,7 +516,7 @@ def _avisar_peticiones_nuevas_listas(conn: sqlite3.Connection) -> None:
             enlace = _enlace_subir(conn, r["id"])
             if enlace:
                 enlaces.append(t("⬆️ Subir: {url}", url=enlace) if len(listas) == 1
-                               else f"⬆️ «{titulo_corto(r['title'] or '')}»: {enlace}")
+                               else f"⬆️ «{titulo_corto(r['title'])}»: {enlace}")
         emit(conn, "request_new_ready", t("Peticiones nuevas listas para subir"), cuerpo, link="/requests", level="info",
              dispatch=not resumen, extra_lines=enlaces)
     except Exception:

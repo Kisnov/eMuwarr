@@ -1021,11 +1021,17 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
         readiness_status: d.readiness_status,
       }
       if (target != null && rowUpload(fresh) !== null) {
-        await openUploadOrThrow(target, {
-          season: d.req_season,
-          episode: d.req_scope === 'episode' ? d.req_episode : null,
-          tracker: d.tracker,
-        }, requestId, stillHere)
+        // Like a row's «Subir»: closing the wizard without uploading comes back to Peticiones at this request.
+        rememberPlace(requestId, 'upload')
+        try {
+          await openUploadOrThrow(target, {
+            season: d.req_season,
+            episode: d.req_scope === 'episode' ? d.req_episode : null,
+            tracker: d.tracker,
+          }, requestId, stillHere)
+        } finally {
+          dropUnopenedWizardPlace()
+        }
         return
       }
     } catch { /* the detail below says what it can */ }
