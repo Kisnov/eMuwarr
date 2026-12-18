@@ -140,8 +140,14 @@ def save_rules(conn: sqlite3.Connection, instance_id: int, rules: dict) -> dict:
             new["base_pendiente"] = not current["enabled"] or bool(current["base_pendiente"])
             if new["base_pendiente"]:
                 _OBSERVED.pop(instance_id, None)
-                if not current["base_pendiente"] or instance.url != before.url:
+                if current["base_pendiente"]:
+                    pass   # the list taken when that started (or by the move) stands
+                elif instance.url == before.url:
                     set_setting(conn, _base_key(instance_id), json.dumps(present or []))
+                else:
+                    # It moved while the list was read, and the list is of the old path: none, so the first check
+                    # counts everything in the new one as already there.
+                    delete_setting(conn, _base_key(instance_id))
         set_setting(conn, _key(instance_id), json.dumps(new, sort_keys=True))
         conn.commit()
     return new

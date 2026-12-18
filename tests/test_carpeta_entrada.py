@@ -815,3 +815,28 @@ def test_apagar_la_carpeta_espera_a_la_comprobacion_que_va_a_encolar(conn, insta
         assert not hecho.wait(0.3)   # waits for the lock
     hilo.join(5)
     assert hecho.is_set() and get_instance(conn, instancia.id).enabled is False
+
+
+def test_si_la_ruta_cambia_mientras_se_activa_lo_de_la_nueva_no_es_nuevo(conn, raiz, instancia, falsos, tmp_path,
+                                                                         isolated_db, monkeypatch):
+    from emuwarez_uploadrr.services.instances import update_instance
+    nueva = tmp_path / "nueva"
+    _dejar(nueva, CON_ID)   # already in the folder it moves to
+    real, movida = intake_folder.snapshot, []
+
+    def se_mueve_mientras(url):
+        listed = real(url)
+        if not movida:
+            movida.append(1)
+            otra = connect(isolated_db / "emuwarez_uploadrr.db")
+            try:
+                update_instance(otra, instancia.id, url=str(nueva))
+            finally:
+                otra.close()
+        return listed
+
+    monkeypatch.setattr(intake_folder, "snapshot", se_mueve_mientras)
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
+    for _ in range(3):
+        _vigilar(conn)
+    assert _avisos(conn) == [] and _marca(conn, "Oppenheimer")["estado"] == "previo"
