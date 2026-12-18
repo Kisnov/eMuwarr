@@ -245,6 +245,15 @@ def test_cada_pagina_se_compacta_al_llegar_y_el_incremental_para_en_el_id_conoci
     assert lotes == [[9, 8], [7]]  # the known id and what follows it never reach the caller
 
 
+def test_el_incremental_con_margen_lee_paginas_de_mas_tras_el_id_conocido(pedidas):
+    """A torrent a moderator approved late (id 5, below the known 6) is caught by the margin."""
+    pedidas["respuestas"] = [{"data": [{"id": i} for i in ids], "meta": {"total": 9000}}
+                             for ids in ([9, 8], [7, 6], [5, 4], [3, 2], [1])]
+    out = emu.emu_fetch_all_torrents("KEY", per_page=2, stop_after_id=6, paginas_de_mas=1)
+    assert [t["id"] for t in out] == [9, 8, 7, 6, 5, 4]
+    assert len(pedidas["urls"]) == 3
+
+
 def test_un_catalogo_con_mas_paginas_de_las_permitidas_no_se_da_por_completo(pedidas):
     pedidas["respuestas"] = [_pagina([4, 3], last_page=3), _pagina([2, 1], last_page=3)]
     with pytest.raises(IntegrationError, match="más de 2 páginas"):

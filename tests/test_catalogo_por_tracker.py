@@ -180,6 +180,25 @@ def test_un_tracker_con_clave_nueva_durante_la_tanda_tambien_se_lee(db_conn, des
     assert vistos == [("emu", 1, 1), ("nobs", 2, 2)]
 
 
+def test_lo_nuevo_relee_un_margen_y_solo_cuenta_lo_que_pasa_del_id_conocido(db_conn, descargas, monkeypatch):
+    descargas.torrents = {"EMU": [_peli(1, 7)]}
+    ec.sync_emu_catalog(db_conn, force=True, mode="full")
+    vistas = {}
+    descarga = ec.emu.emu_fetch_all_torrents
+
+    def mirando(*a, **kw):
+        vistas.update(kw)
+        return descarga(*a, **kw)
+
+    monkeypatch.setattr(ec.emu, "emu_fetch_all_torrents", mirando)
+    descargas.torrents = {"EMU": [_peli(3, 8), _peli(2, 9), _peli(1, 7)]}  # 2 approved late, 1 already known
+    r = ec.sync_emu_catalog(db_conn, force=True, mode="incremental")
+
+    assert (vistas["stop_after_id"], vistas["paginas_de_mas"]) == (1, ec.INCREMENTAL_EXTRA_PAGES)
+    assert (r["incremental"], r["torrents"]) == (True, 2)
+    assert db_conn.execute("SELECT COUNT(*) FROM emu_catalog WHERE tracker = 'emu'").fetchone()[0] == 3
+
+
 def test_la_ruta_de_la_comparacion_valida_el_tracker(client, auth_headers):
     assert client.get("/api/library/1/emu-comparison?tracker=xyz", headers=auth_headers).status_code == 422
     r = client.get("/api/library/1/emu-comparison?tracker=nobs", headers=auth_headers)
