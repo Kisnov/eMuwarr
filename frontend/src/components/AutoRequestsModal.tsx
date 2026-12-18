@@ -19,7 +19,12 @@ function dueText(dueAt: string, now: number): string {
   return days === 1 ? t('en 1 día') : t('en {n} días', { n: days })
 }
 
-export function AutoRequestsModal({ onClose, onChanged }: { onClose: () => void; onChanged?: (due: number) => void }) {
+export function AutoRequestsModal({ onClose, onChanged, refreshKey }: {
+  onClose: () => void
+  onChanged?: (due: number) => void
+  // Changes when the page learns the data behind the list changed (a requests or library sync): the list is read again.
+  refreshKey?: string
+}) {
   const [config, setConfig] = useState<AutoRequestsConfig | null>(null)
   const [trackers, setTrackers] = useState<AutoRequestTracker[]>([])
   const [result, setResult] = useState<AutoRequestCandidates | null>(null)
@@ -27,11 +32,14 @@ export function AutoRequestsModal({ onClose, onChanged }: { onClose: () => void;
   const [showWaiting, setShowWaiting] = useState(false)
   // The bounty and days are typed: they are saved when the field is left, not on every key.
   const [draft, setDraft] = useState<{ days: string; bounty: string }>({ days: '', bounty: '' })
+  const draftRef = useRef(draft)
+  draftRef.current = draft
+  const configRef = useRef(config)
+  configRef.current = config
 
-  // Only the latest save and the latest list read count: a quick second change must not be undone by the answer to
-  // the first, nor show the list of a tracker or variant no longer chosen.
+  // Only the latest list read counts: a save or a sync makes any read still in flight stale, so the list never shows
+  // a tracker or variant no longer chosen.
   const lastRead = useRef(0)
-  const lastSave = useRef(0)
   const loadCandidates = useCallback(async () => {
     const id = ++lastRead.current
     try {
@@ -52,23 +60,36 @@ export function AutoRequestsModal({ onClose, onChanged }: { onClose: () => void;
         setDraft({ days: String(c.days), bounty: String(c.bounty) })
       })
       .catch(e => setError(e instanceof Error ? e.message : String(e)))
-    void loadCandidates()
-  }, [loadCandidates])
+  }, [])
 
-  const save = async (changes: Partial<AutoRequestsConfig>) => {
+  useEffect(() => { void loadCandidates() }, [loadCandidates, refreshKey])
+
+  // Saves go one after another, each on top of what the previous one stored, so two quick changes both stay.
+  const saving = useRef<Promise<void>>(Promise.resolve())
+  const save = (changes: Partial<AutoRequestsConfig>) => {
     setError(null)
-    const id = ++lastSave.current
-    try {
-      const saved = await saveAutoRequestsConfig(changes)
-      if (id !== lastSave.current) return
-      setConfig(saved)
-      setDraft({ days: String(saved.days), bounty: String(saved.bounty) })
+    // The list on screen no longer matches: hide it, and drop any read still in flight.
+    ++lastRead.current
+    setResult(null)
+    const run = async () => {
+      const sent = draftRef.current
+      // A field typed again while this save was out keeps what was typed.
+      const keep = (saved: AutoRequestsConfig) => setDraft(d => ({
+        days: d.days === sent.days ? String(saved.days) : d.days,
+        bounty: d.bounty === sent.bounty ? String(saved.bounty) : d.bounty,
+      }))
+      try {
+        const saved = await saveAutoRequestsConfig(changes)
+        setConfig(saved)
+        keep(saved)
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e))
+        if (configRef.current) keep(configRef.current)
+      }
       await loadCandidates()
-    } catch (e) {
-      if (id !== lastSave.current) return
-      setError(e instanceof Error ? e.message : String(e))
-      if (config) setDraft({ days: String(config.days), bounty: String(config.bounty) })
     }
+    saving.current = saving.current.then(run)
+    return saving.current
   }
 
   const tracker = trackers.find(x => x.id === config?.tracker)

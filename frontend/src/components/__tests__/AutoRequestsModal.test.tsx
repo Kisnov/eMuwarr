@@ -1,7 +1,5 @@
 // @vitest-environment jsdom
-/**
- * «Para pedir»: what has been missing too long, with its filled request form, and the settings that decide it.
- */
+// «Para pedir»: what has been missing too long, with its filled request form, and the settings that decide it.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../api/autoRequests', () => ({
@@ -14,7 +12,8 @@ import {
   type AutoRequestCandidates, type AutoRequestsConfig,
 } from '../../api/autoRequests'
 import { AutoRequestsModal } from '../AutoRequestsModal'
-import { boton, campo, desmontar, elegir, esperar, montar, pulsar, texto } from './dom'
+import { act, useState } from 'react'
+import { boton, campo, desmontar, diferida, elegir, esperar, montar, pulsar, texto } from './dom'
 
 const config: AutoRequestsConfig = { tracker: 'emu', days: 7, movies: true, seasons: true, type: '', resolution: '', bounty: 1000 }
 const candidate = {
@@ -60,6 +59,35 @@ describe('AutoRequestsModal', () => {
     await esperar(() => texto().includes('resolución 2160p'))
     expect(saveAutoRequestsConfig).toHaveBeenCalledWith({ resolution: '2160p' })
     expect(getAutoRequestCandidates).toHaveBeenCalledTimes(2)
+  })
+
+  it('sends a second quick change only after the first one is stored, and hides the old list meanwhile', async () => {
+    const first = diferida<AutoRequestsConfig>()
+    vi.mocked(saveAutoRequestsConfig)
+      .mockReturnValueOnce(first.promesa)
+      .mockResolvedValueOnce({ ...config, resolution: '2160p', type: 'Remux' })
+    await montar(<AutoRequestsModal onClose={() => {}} />)
+    await esperar(() => [...document.querySelectorAll('a')].find(a => a.textContent === 'Pedir en eMuwarez'))
+    await elegir(campo('Resolución'), '2160p')
+    expect(document.querySelector('a')).toBeNull()
+    await elegir(campo('Tipo'), 'Remux')
+    expect(saveAutoRequestsConfig).toHaveBeenCalledTimes(1)
+    await act(async () => { first.resolver({ ...config, resolution: '2160p' }) })
+    await esperar(() => texto().includes('tipo Remux'))
+    expect(vi.mocked(saveAutoRequestsConfig).mock.calls).toEqual([[{ resolution: '2160p' }], [{ type: 'Remux' }]])
+  })
+
+  it('reads the list again when the page says the data changed', async () => {
+    function Page() {
+      const [key, setKey] = useState('a')
+      return <><button type="button" onClick={() => setKey('b')}>sync</button>
+        <AutoRequestsModal onClose={() => {}} refreshKey={key} /></>
+    }
+    await montar(<Page />)
+    await esperar(() => texto().includes('Film (2024)'))
+    expect(getAutoRequestCandidates).toHaveBeenCalledTimes(1)
+    await pulsar(boton('sync'))
+    await esperar(() => vi.mocked(getAutoRequestCandidates).mock.calls.length === 2)
   })
 
   it('says when the tracker catalog was never read', async () => {

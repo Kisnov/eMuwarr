@@ -153,12 +153,29 @@ def _movie_released(row: dict, now: dt.datetime):
     return min(past) if past else None
 
 
+# A row inserted already missing gets `missing_since` = its insert time (`added_at`), give or take this.
+_INSERTED_MISSING = dt.timedelta(minutes=5)
+
+
 def _wanted_since(row: dict, released: Optional[dt.datetime]) -> Optional[dt.datetime]:
-    """From when it has been both wanted (missing in Radarr/Sonarr) and out: the later of the two."""
-    missing = _parse(row.get("missing_since")) or _parse(row.get("added_at"))
+    """From when it has been both wanted (missing in Radarr/Sonarr) and out: the later of the two. A row that was
+    already missing when this app first read it (a new install, or a first sync) counts from when Radarr/Sonarr added
+    it, not from that first read; one that lost its file later counts from then."""
+    missing = _parse(row.get("missing_since"))
+    inserted = _parse(row.get("added_at"))
+    arr_added = _parse(row.get("arr_added"))
+    if arr_added and (missing is None or (inserted and abs(missing - inserted) <= _INSERTED_MISSING)):
+        missing = arr_added
+    missing = missing or inserted
     if missing is None:
         return released
     return max(missing, released) if released else missing
+
+
+def _ambiguous(category: str) -> bool:
+    """A category holding both movies and series (documentaries), whose kind `compatibility.tipo_de_peticion`
+    doesn't tell either."""
+    return "docu" in category.lower()
 
 
 def _open_request(conn: sqlite3.Connection, tracker: Tracker, row: dict) -> Optional[dict]:
@@ -178,9 +195,12 @@ def _open_request(conn: sqlite3.Connection, tracker: Tracker, row: dict) -> Opti
     series_labels = emu.categorias_de_serie([tracker.uploadrr])
     wanted_series = row["item_type"] != "movie"
     for found in map(dict, conn.execute(sql, params)):
-        if found["category"] is not None:
-            if (found["category"] in series_labels) == wanted_series:
+        category = found["category"]
+        if category is not None and not _ambiguous(category):
+            if (category in series_labels) == wanted_series:
                 return found
+        # No category, or one holding both movies and series (Documentales): only an IMDb or TVDB id in common says
+        # it is the same work, since TMDb ids of movies and series overlap.
         elif any(row.get(col) and str(row[col]) == str(found[col] or "") for col in ("imdb_id", "tvdb_id")):
             return found
     return None
@@ -226,7 +246,8 @@ _COLUMNS = ("id, item_type, title, year, poster_url, added_at, missing_since, se
 
 def _movies(conn: sqlite3.Connection) -> list[dict]:
     return [dict(r) for r in conn.execute(
-        f"""SELECT {_COLUMNS}, json_extract(raw_json, '$.digitalRelease') AS digital_release,
+        f"""SELECT {_COLUMNS}, json_extract(raw_json, '$.added') AS arr_added,
+                   json_extract(raw_json, '$.digitalRelease') AS digital_release,
                    json_extract(raw_json, '$.physicalRelease') AS physical_release
             FROM library_items
             WHERE item_type = 'movie' AND local_status = 'Faltante'
@@ -238,7 +259,9 @@ def _seasons(conn: sqlite3.Connection, now_iso: str, ignore_specials: bool) -> l
     """Seasons with no file whose monitored episodes have all aired, with the last air date: a season still airing
     is not requested. The series ids come from the series row (a season row has them too, from Sonarr)."""
     rows = conn.execute(
-        f"""SELECT {", ".join("s." + c.strip() for c in _COLUMNS.split(","))}, agg.last_air
+        f"""SELECT {", ".join("s." + c.strip() for c in _COLUMNS.split(","))}, agg.last_air,
+                   (SELECT json_extract(p.raw_json, '$.added') FROM library_items p
+                     WHERE p.id = s.parent_id AND json_valid(p.raw_json)) AS arr_added
             FROM library_items s
             JOIN (
                 SELECT parent_id AS sid,

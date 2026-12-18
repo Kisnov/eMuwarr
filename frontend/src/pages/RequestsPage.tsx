@@ -1014,13 +1014,18 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   // «Para pedir»: how many missing items are due for a request (the count on its button), and whether it is open.
   const [paraPedir, setParaPedir] = useState<number | null>(null)
   const [paraPedirAbierto, setParaPedirAbierto] = useState(false)
+  // One generation for both writers of the count: a sync's read and the open window's own read. The latest wins.
+  const paraPedirGen = useRef(0)
   useEffect(() => {
-    let current = true  // a later sync's read wins over an earlier one still in flight
+    const gen = ++paraPedirGen.current
     getAutoRequestCandidates()
-      .then(r => { if (current) setParaPedir(r.candidates.length) })
-      .catch(() => { if (current) setParaPedir(null) })
-    return () => { current = false }
+      .then(r => { if (gen === paraPedirGen.current) setParaPedir(r.candidates.length) })
+      .catch(() => { if (gen === paraPedirGen.current) setParaPedir(null) })
   }, [requestsStatus?.last_sync_at, lastInvalidatedAt])
+  const paraPedirLeido = useCallback((n: number) => {
+    ++paraPedirGen.current
+    setParaPedir(n)
+  }, [])
   const viewingRef = useRef(false)
   const viewUpload = async (item: RequestItemResponse, libraryIds: (number | null | undefined)[] = [item.library_item_id]) => {
     if (viewingRef.current) return
@@ -1718,7 +1723,8 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
                 {paraPedir ? t('Para pedir ({n})', { n: paraPedir }) : t('Para pedir')}
               </button>
             </Tooltip>
-            {paraPedirAbierto && <AutoRequestsModal onClose={() => setParaPedirAbierto(false)} onChanged={setParaPedir} />}
+            {paraPedirAbierto && <AutoRequestsModal onClose={() => setParaPedirAbierto(false)} onChanged={paraPedirLeido}
+              refreshKey={`${requestsStatus?.last_sync_at ?? ''}|${lastInvalidatedAt ?? ''}`} />}
             <SyncInfo
               syncStatus={requestsStatus}
               onSync={startRequestsSync}

@@ -160,6 +160,35 @@ def test_a_finished_season_with_no_file_is_due_from_its_last_episode(conn):
     assert result["waiting"][0]["name"] == "Show (2020) - Temporada 1"
 
 
+def test_a_season_already_missing_at_the_first_read_counts_from_its_last_episode(conn):
+    """A new install reads a season that ended weeks ago: the wait doesn't start again from that read."""
+    season = _season(conn, missing_days=1, aired_days=(30, 20))
+    conn.execute("UPDATE library_items SET added_at = missing_since WHERE id = ?", (season,))
+    conn.commit()
+    result = _find(conn, days=7)
+    assert _ids(result) == [season]
+    assert result["candidates"][0]["days_waiting"] == 20
+
+
+def test_a_movie_that_lost_its_file_counts_from_then(conn):
+    movie = _movie(conn, missing_days=2, added_at=_ago(300), raw={"added": _ago(300)})
+    assert _ids(_find(conn, days=7), "waiting") == [movie]
+    first_read = _movie(conn, "Other", tmdb_id="101", missing_days=2, added_at=_ago(2), raw={"added": _ago(300)})
+    assert _ids(_find(conn, days=7)) == [first_read]
+
+
+def test_a_documentary_request_needs_an_id_that_cannot_overlap(conn):
+    """Documentales holds movies and series: its TMDb id alone can't say which."""
+    _movie(conn, tmdb_id="500")
+    conn.execute("INSERT INTO request_items (tracker, emu_id, title, tmdb_id, category) "
+                 "VALUES ('emu', '9', 'Show', '500', 'Documentales')")
+    conn.commit()
+    assert len(_find(conn, days=1)["candidates"]) == 1
+    conn.execute("UPDATE request_items SET imdb_id = 'tt0000100' WHERE emu_id = '9'")
+    conn.commit()
+    assert _find(conn, days=1)["candidates"] == []
+
+
 @pytest.mark.parametrize("kwargs", [
     {"unaired": True},
     {"series_monitored": False},
