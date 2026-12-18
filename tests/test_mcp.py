@@ -449,6 +449,32 @@ def test_si_no_se_pueden_revocar_los_tokens_la_restauracion_falla(isolated_db, t
         assert mcp_tokens.list_tokens(conn) == []
 
 
+def test_si_no_se_pueden_borrar_los_tokens_de_la_copia_se_conserva_la_base(isolated_db, tmp_path, monkeypatch):
+    import sqlite3
+
+    from emuwarez_uploadrr.services import backup_service
+    with db() as conn:
+        mcp_tokens.create_token(conn, "de la copia", "read")
+    copia = backup_service.create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
+    with db() as conn:
+        mcp_tokens.create_token(conn, "posterior", "read")
+
+    class Rota(sqlite3.Connection):
+        def execute(self, sql, *args):
+            if sql.startswith("DELETE FROM mcp_tokens"):
+                raise sqlite3.OperationalError("disk I/O error")
+            return super().execute(sql, *args)
+
+    real = sqlite3.connect
+    monkeypatch.setattr(sqlite3, "connect", lambda *a, **k: real(*a, **{**k, "factory": Rota}))
+    res = backup_service.restore_config_backup(copia, dry_run=False, apply=True,
+                                               confirmation=backup_service.RESTORE_CONFIRMATION)
+    monkeypatch.setattr(sqlite3, "connect", real)
+    assert res["ok"] is False
+    with db() as conn:  # the copy never went live: the database from before the restore is still there
+        assert [t["name"] for t in mcp_tokens.list_tokens(conn)] == ["de la copia", "posterior"]
+
+
 def test_tras_restaurar_los_ids_nuevos_no_repiten_los_de_antes(isolated_db, tmp_path):
     from emuwarez_uploadrr.services.backup_service import (
         RESTORE_CONFIRMATION, create_config_backup, restore_config_backup)

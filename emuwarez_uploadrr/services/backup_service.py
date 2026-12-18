@@ -620,10 +620,9 @@ def _secuencia_mcp_de(db_file: Path) -> int:
 def _vaciar_tokens_mcp(conn: sqlite3.Connection, desde_id: int = 0) -> int:
     """Deletes every MCP token and keeps new ids above `desde_id`, so an id the old database handed out (still
     shown in an open Settings page) never names a new client's token. NO confirma."""
-    try:
-        borrados = conn.execute("DELETE FROM mcp_tokens").rowcount
-    except sqlite3.OperationalError:  # a copy from before the table: nothing to revoke
-        return 0
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'mcp_tokens'").fetchone() is None:
+        return 0  # a copy from before the table: nothing to revoke
+    borrados = conn.execute("DELETE FROM mcp_tokens").rowcount  # any other failure stops the restore
     if desde_id > _secuencia_mcp(conn):
         if conn.execute("UPDATE sqlite_sequence SET seq = ? WHERE name = 'mcp_tokens'", (desde_id,)).rowcount == 0:
             conn.execute("INSERT INTO sqlite_sequence (name, seq) VALUES ('mcp_tokens', ?)", (desde_id,))
