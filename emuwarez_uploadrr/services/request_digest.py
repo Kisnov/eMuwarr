@@ -10,7 +10,8 @@ from __future__ import annotations
 import json
 import logging
 import sqlite3
-from typing import Iterable
+from contextlib import contextmanager
+from typing import Iterable, Iterator
 
 from ..database import get_state, set_state
 from ..i18n import t
@@ -25,12 +26,34 @@ PENDIENTES_KEY = "notify.peticiones.resumen_pendiente"
 EVENTOS_DEL_RESUMEN = frozenset({"request_match_found", "request_new_ready"})
 # Bounded: a first sync can find thousands of compatible requests, and the digest names only the first ones.
 MAX_PENDIENTES = 2000
-MAX_EN_EL_MENSAJE = 10  # Discord takes at most 2000 characters per message
+MAX_EN_EL_MENSAJE = 10
 _MAX_TITULO = 90
+# Discord takes at most 2000 characters per message (Telegram 4096): whole lines are dropped past this, with a
+# «Y N más» line instead, so a long address or long titles never get the digest refused.
+MAX_CARACTERES = 1900
 
 
 def resumen_activo(conn: sqlite3.Connection) -> bool:
     return leer_ajuste(conn, "notify_peticiones_modo") == AVISO_PETICIONES_RESUMEN
+
+
+@contextmanager
+def _bloqueo(conn: sqlite3.Connection) -> Iterator[None]:
+    """Read and rewrite the pending list as one write transaction: a sync noting requests (its thread) and the digest
+    emptying the list (the scheduler's) must not overwrite each other. Commits what the connection had pending first."""
+    conn.commit()
+    previo = conn.isolation_level
+    conn.isolation_level = None
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            yield
+            conn.execute("COMMIT")
+        except BaseException:
+            conn.execute("ROLLBACK")
+            raise
+    finally:
+        conn.isolation_level = previo
 
 
 def _pendientes(conn: sqlite3.Connection) -> list[int]:
@@ -46,20 +69,19 @@ def apuntar(conn: sqlite3.Connection, ids: Iterable[int]) -> None:
     ids = [int(i) for i in ids]
     if not ids:
         return
-    vistos = _pendientes(conn)
-    ya = set(vistos)
-    nuevos = [i for i in dict.fromkeys(ids) if i not in ya]
-    if not nuevos:
-        return
-    set_state(conn, PENDIENTES_KEY, json.dumps((vistos + nuevos)[-MAX_PENDIENTES:]))
-    conn.commit()
+    with _bloqueo(conn):
+        vistos = _pendientes(conn)
+        ya = set(vistos)
+        nuevos = [i for i in dict.fromkeys(ids) if i not in ya]
+        if nuevos:
+            set_state(conn, PENDIENTES_KEY, json.dumps((vistos + nuevos)[-MAX_PENDIENTES:]))
 
 
 def _nombre_tracker(tracker_id: str | None) -> str:
     return "" if tracker_id in (None, EMU.id) or tracker_id not in TRACKERS else TRACKERS[tracker_id].nombre
 
 
-def _titulo(texto: str) -> str:
+def titulo_corto(texto: str) -> str:
     # Written by any user of the tracker: an «@everyone» must not ping the whole Discord channel, and a very long one
     # must not push the message past Discord's limit.
     texto = texto if len(texto) <= _MAX_TITULO else texto[:_MAX_TITULO - 1] + "…"
@@ -71,12 +93,13 @@ def enviar_resumen(conn: sqlite3.Connection) -> tuple[str, str]:
     from .notification_center import app_link, send_outside
     from .requests import _compatible_request_ids
 
-    ids = _pendientes(conn)
+    # Emptied before sending: if sending fails halfway, better no digest than the same one every day.
+    with _bloqueo(conn):
+        ids = _pendientes(conn)
+        if ids:
+            set_state(conn, PENDIENTES_KEY, "[]")
     if not ids:
         return "completed", t("No hay peticiones nuevas que resumir")
-    # Emptied before sending: if sending fails halfway, better no digest than the same one every day.
-    set_state(conn, PENDIENTES_KEY, "[]")
-    conn.commit()
     # Only what is still open (a closed request is deleted at the next sync) and still yours to fill.
     vigentes = _compatible_request_ids(conn)
     filas = conn.execute(
@@ -88,28 +111,33 @@ def enviar_resumen(conn: sqlite3.Connection) -> tuple[str, str]:
     if not orden:
         return "completed", t("Ninguna de las peticiones apuntadas se puede rellenar ya")
 
-    lineas = [
+    cabecera = [
         "📢 " + t("Resumen de peticiones"),
         t("Puedes rellenar una petición:") if len(orden) == 1
         else t("Puedes rellenar {n} peticiones:", n=len(orden)),
     ]
+    todas = app_link(conn, "/requests")
+    pie = [t("Todas en Peticiones: {url}", url=todas)] if todas else []
+    cuerpo: list[str] = []
     for fila in orden[:MAX_EN_EL_MENSAJE]:
         nombre = _nombre_tracker(fila["tracker"])
-        linea = f"• «{_titulo(fila['title'] or t('Petición #{rid}', rid=fila['id']))}»"
+        linea = f"• «{titulo_corto(fila['title'] or t('Petición #{rid}', rid=fila['id']))}»"
         if nombre:
             linea += f" ({nombre})"
         enlace = app_link(conn, f"/requests/{fila['id']}?subir=1")
         if enlace:
             linea += f"\n  ⬆️ {enlace}"
-        lineas.append(linea)
-    resto = len(orden) - MAX_EN_EL_MENSAJE
-    if resto > 0:
-        lineas.append(t("Y {resto} más.", resto=resto))
-    todas = app_link(conn, "/requests")
-    if todas:
-        lineas.append(t("Todas en Peticiones: {url}", url=todas))
-    send_outside(conn, set(EVENTOS_DEL_RESUMEN), "\n".join(lineas))
+        cuerpo.append(linea)
+
+    def mensaje(n: int) -> str:
+        resto = len(orden) - n
+        return "\n".join([*cabecera, *cuerpo[:n], *([t("Y {resto} más.", resto=resto)] if resto > 0 else []), *pie])
+
+    nombradas = len(cuerpo)
+    while nombradas > 1 and len(mensaje(nombradas)) > MAX_CARACTERES:
+        nombradas -= 1
+    send_outside(conn, set(EVENTOS_DEL_RESUMEN), mensaje(nombradas)[:MAX_CARACTERES])
     return "completed", t("Resumen enviado con {n} peticiones", n=len(orden))
 
 
-__all__ = ["EVENTOS_DEL_RESUMEN", "PENDIENTES_KEY", "apuntar", "enviar_resumen", "resumen_activo"]
+__all__ = ["EVENTOS_DEL_RESUMEN", "PENDIENTES_KEY", "apuntar", "enviar_resumen", "resumen_activo", "titulo_corto"]

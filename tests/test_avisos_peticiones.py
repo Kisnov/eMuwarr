@@ -197,3 +197,33 @@ def test_el_resumen_es_una_tarea_diaria(db_conn):
     tarea = scheduler.get_scheduled_task(db_conn, scheduler.TASK_RESUMEN_PETICIONES)
     assert (tarea["interval_minutes"], tarea["run_at"]) == (1440, "10:00")
     assert scheduler.TASK_RESUMEN_PETICIONES in scheduler._EXECUTORS
+
+
+def test_un_resumen_largo_cabe_en_un_mensaje_de_discord(db_conn, enviados, monkeypatch):
+    """A long address and long titles drop whole lines (with «Y N más»), never past Discord's 2000 characters."""
+    larga = "https://" + "a" * 200 + ".example.org"
+    set_setting(db_conn, "notify.app_url", larga)
+    for i in range(1, 13):
+        db_conn.execute("INSERT INTO request_items (id, tracker, emu_id, title) VALUES (?, 'emu', ?, ?)",
+                        (i, str(i), "T" * 150))
+    db_conn.commit()
+    monkeypatch.setattr(reqs, "_compatible_request_ids", lambda conn: set(range(1, 13)))
+    resumen.apuntar(db_conn, range(1, 13))
+    resumen.enviar_resumen(db_conn)
+    [mensaje] = enviados
+    assert len(mensaje) <= resumen.MAX_CARACTERES
+    assert "Y " in mensaje and mensaje.endswith(f"Todas en Peticiones: {larga}/requests")
+    assert "T" * 150 not in mensaje  # titles are shortened
+
+
+def test_discord_recorta_un_mensaje_demasiado_largo(monkeypatch):
+    from emuwarez_uploadrr.services import notifications
+    enviado = {}
+
+    class Respuesta:
+        status_code = 204
+
+    monkeypatch.setattr(notifications.http_cliente, "pedir",
+                        lambda metodo, url, cabeceras, contenido, timeout: enviado.update(json.loads(contenido)) or Respuesta())
+    assert notifications.send_discord("https://discord.com/api/webhooks/1/x", "a" * 2500)["ok"]
+    assert len(enviado["content"]) == 2000

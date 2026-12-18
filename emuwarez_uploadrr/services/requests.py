@@ -501,7 +501,7 @@ def _avisar_peticiones_nuevas_listas(conn: sqlite3.Connection) -> None:
         if not titulos:
             return
         from .notification_center import emit
-        from .request_digest import apuntar, resumen_activo
+        from .request_digest import apuntar, resumen_activo, titulo_corto
         resumen = resumen_activo(conn)
         if resumen:
             apuntar(conn, [r["id"] for r in listas])
@@ -521,7 +521,7 @@ def _avisar_peticiones_nuevas_listas(conn: sqlite3.Connection) -> None:
             enlace = _enlace_subir(conn, r["id"])
             if enlace:
                 enlaces.append(t("⬆️ Subir: {url}", url=enlace) if len(listas) == 1
-                               else f"⬆️ «{_sin_menciones(r['title'])}»: {enlace}")
+                               else f"⬆️ «{titulo_corto(r['title'] or '')}»: {enlace}")
         emit(conn, "request_new_ready", t("Peticiones nuevas listas para subir"), cuerpo, link="/requests", level="info",
              dispatch=not resumen, extra_lines=enlaces)
     except Exception:
