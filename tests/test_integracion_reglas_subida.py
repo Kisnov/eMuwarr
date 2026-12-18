@@ -450,6 +450,7 @@ def test_antes_de_lanzar_a_otro_tracker_mira_los_idiomas_del_fichero_preparado(d
     from emuwarez_uploadrr.services import media_info_service, mkv_remux, upload_preflight
     # The track read (mkvmerge, when installed) would refuse these bytes: only MediaInfo's answer is under test.
     monkeypatch.setattr(mkv_remux, "check_mkvmerge_available", lambda: {"available": False, "path": None})
+    monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda ruta: {"ok": False, "error": "x"})
     iid = _peli(db_conn, tmp_path, "spa")
     preparado = tmp_path / "uploads" / "Peli.mkv"
     preparado.parent.mkdir(exist_ok=True)
