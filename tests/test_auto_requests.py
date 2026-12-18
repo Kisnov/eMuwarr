@@ -175,6 +175,11 @@ def test_a_movie_that_lost_its_file_counts_from_then(conn):
     assert _ids(_find(conn, days=7), "waiting") == [movie]
     first_read = _movie(conn, "Other", tmdb_id="101", missing_days=2, added_at=_ago(2), raw={"added": _ago(300)})
     assert _ids(_find(conn, days=7)) == [first_read]
+    # Lost a minute after the first read: still counts from then, not from Radarr's date.
+    lost_soon = _movie(conn, "Soon", tmdb_id="102", missing_days=2, added_at=_ago(2.001), raw={"added": _ago(300)})
+    waiting = _find(conn, days=7)["waiting"]
+    assert [w["library_item_id"] for w in waiting] == [movie, lost_soon]
+    assert waiting[1]["days_waiting"] == 2
 
 
 def test_a_series_request_in_a_mixed_category_covers_the_season_by_its_tvdb_id(conn):

@@ -153,18 +153,15 @@ def _movie_released(row: dict, now: dt.datetime):
     return min(past) if past else None
 
 
-# A row inserted already missing gets `missing_since` = its insert time (`added_at`), give or take this.
-_INSERTED_MISSING = dt.timedelta(minutes=5)
-
-
 def _wanted_since(row: dict, released: Optional[dt.datetime]) -> Optional[dt.datetime]:
     """From when it has been both wanted (missing in Radarr/Sonarr) and out: the later of the two. A row that was
     already missing when this app first read it (a new install, or a first sync) counts from when Radarr/Sonarr added
-    it, not from that first read; one that lost its file later counts from then."""
+    it, not from that first read: the library sync stamps both `added_at` and `missing_since` with the same instant then.
+    One that lost its file later counts from then."""
     missing = _parse(row.get("missing_since"))
     inserted = _parse(row.get("added_at"))
     arr_added = _parse(row.get("arr_added"))
-    if arr_added and (missing is None or (inserted and abs(missing - inserted) <= _INSERTED_MISSING)):
+    if arr_added and (missing is None or (inserted is not None and missing == inserted)):
         missing = arr_added
     missing = missing or inserted
     if missing is None:
