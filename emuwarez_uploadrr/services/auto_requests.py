@@ -24,7 +24,7 @@ from typing import Any, Optional
 
 from ..database import get_state
 from .emu_catalog import _clave, catalogo_cubre, catalogo_leido
-from .requests import SYNC_COMPLETA_KEY
+from .requests import FILLED_STATUSES, SYNC_COMPLETA_KEY
 from .library.panel import _rec_content_name
 from .settings import get_setting_canonical, leer_ajuste, set_setting_canonical
 from .trackers import EMU, TRACKERS, Tracker, with_key
@@ -42,7 +42,8 @@ DEFAULTS: dict[str, Any] = {
     "movies": True,
     "seasons": True,
     "type": "",
-    "resolution": "",
+    # 1080p unless the user picks another (2160p for everything, or any): a copy at least that good covers it.
+    "resolution": "1080p",
     "bounty": 1000,
 }
 
@@ -73,8 +74,8 @@ def read_config(conn: sqlite3.Connection) -> dict[str, Any]:
         config["tracker"] = DEFAULTS["tracker"]
     table = emu.tabla_de_peticiones(TRACKERS[config["tracker"]].uploadrr)
     for key, labels in (("type", table["types"]), ("resolution", table["resolutions"])):
-        if config[key] not in labels:
-            config[key] = ""
+        if config[key] and config[key] not in labels:
+            config[key] = DEFAULTS[key] if DEFAULTS[key] in labels else ""
     return config
 
 
@@ -177,9 +178,11 @@ def _open_request(conn: sqlite3.Connection, tracker: Tracker, row: dict) -> Opti
     if not ids:
         return None
     where = " OR ".join(f"{col} = ?" for col, _ in ids)
-    params: list[Any] = [tracker.id, *(str(v) for _, v in ids)]
+    params: list[Any] = [tracker.id, *(str(v) for _, v in ids), *FILLED_STATUSES]
+    # A request filled since the last full read keeps its row until the next one: it is not open any more.
     sql = (f"SELECT emu_id, title, url, category, tmdb_id, imdb_id, tvdb_id FROM request_items "
-           f"WHERE tracker = ? AND ({where})")
+           f"WHERE tracker = ? AND ({where}) "
+           f"AND LOWER(COALESCE(emu_status, '')) NOT IN ({','.join('?' * len(FILLED_STATUSES))})")
     if row["item_type"] == "season":
         sql += " AND COALESCE(req_scope, '') != 'episode' AND (req_season IS NULL OR req_season = ?)"
         params.append(row["season_number"])
@@ -311,7 +314,8 @@ def find_candidates(conn: sqlite3.Connection, config: Optional[dict] = None, *,
         since = _wanted_since(row, released)
         if since is None:
             continue
-        if catalogo_cubre(conn, row["id"], config["resolution"] or None, config["type"] or None, tracker):
+        if catalogo_cubre(conn, row["id"], config["resolution"] or None, config["type"] or None, tracker,
+                          o_mejor=True):
             continue
         if _open_request(conn, tracker, row):
             continue

@@ -19,6 +19,10 @@ function dueText(dueAt: string, now: number): string {
   return days === 1 ? t('en 1 día') : t('en {n} días', { n: days })
 }
 
+// Saves of every opening of the window go one after another: a change queued in a window already closed must not land
+// after one made in the next opening.
+let saveQueue: Promise<void> = Promise.resolve()
+
 export function AutoRequestsModal({ onClose, onChanged, refreshKey }: {
   onClose: () => void
   onChanged?: (due: number) => void
@@ -42,11 +46,20 @@ export function AutoRequestsModal({ onClose, onChanged, refreshKey }: {
   // last save brings the list back.
   const lastRead = useRef(0)
   const pendingSaves = useRef(0)
+  // Once closed, nothing this window still has in flight may touch the page's count.
+  const open = useRef(true)
+  useEffect(() => {
+    open.current = true
+    return () => { open.current = false }
+  }, [])
+  // What each typed field last sent: going back to the stored value while another one is still on its way is a change.
+  const lastSent = useRef<{ days?: number; bounty?: number }>({})
   const loadCandidates = useCallback(async () => {
+    if (!open.current) return
     const id = ++lastRead.current
     try {
       const found = await getAutoRequestCandidates()
-      if (id !== lastRead.current || pendingSaves.current > 0) return
+      if (id !== lastRead.current || pendingSaves.current > 0 || !open.current) return
       setResult(found)
       onChanged?.(found.candidates.length)
     } catch (e) {
@@ -66,8 +79,8 @@ export function AutoRequestsModal({ onClose, onChanged, refreshKey }: {
 
   useEffect(() => { void loadCandidates() }, [loadCandidates, refreshKey])
 
-  // Saves go one after another, each on top of what the previous one stored, so two quick changes both stay.
-  const saving = useRef<Promise<void>>(Promise.resolve())
+  // Saves go one after another, each on top of what the previous one stored, so two quick changes both stay. The list
+  // read after the last one runs outside the queue, so a slow read never holds back the next change.
   const save = (changes: Partial<AutoRequestsConfig>) => {
     setError(null)
     // The list on screen no longer matches: hide it, and drop any read still in flight.
@@ -77,6 +90,8 @@ export function AutoRequestsModal({ onClose, onChanged, refreshKey }: {
     // The drafts as they are now, when this change was made: a save waiting in the queue must not take later typing
     // as what it sent.
     const sent = draftRef.current
+    if (changes.days !== undefined) lastSent.current.days = changes.days
+    if (changes.bounty !== undefined) lastSent.current.bounty = changes.bounty
     const run = async () => {
       // A field typed again while this save was out keeps what was typed.
       const keep = (saved: AutoRequestsConfig) => setDraft(d => ({
@@ -89,15 +104,26 @@ export function AutoRequestsModal({ onClose, onChanged, refreshKey }: {
         keep(saved)
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e))
+        if (changes.days !== undefined) lastSent.current.days = undefined
+        if (changes.bounty !== undefined) lastSent.current.bounty = undefined
         if (configRef.current) keep(configRef.current)
       }
-      if (--pendingSaves.current === 0) await loadCandidates()
+      if (--pendingSaves.current === 0) void loadCandidates()
     }
-    saving.current = saving.current.then(run)
-    return saving.current
+    saveQueue = saveQueue.then(run)
+    return saveQueue
   }
+  const changed = (field: 'days' | 'bounty') =>
+    config !== null && Number(draft[field]) !== (lastSent.current[field] ?? config[field])
 
   const tracker = trackers.find(x => x.id === config?.tracker)
+  // Another tracker keeps the chosen resolution when it has it, else the default 1080p, else any.
+  const resolutionFor = (id: string) => {
+    const options = trackers.find(x => x.id === id)?.resolutions ?? []
+    const current = config?.resolution ?? ''
+    if (current === '' || options.includes(current)) return current
+    return options.includes('1080p') ? '1080p' : ''
+  }
   const trackerName = tracker?.name ?? result?.tracker_name ?? ''
   const now = Date.now()
   const asks = config ? [
@@ -118,7 +144,7 @@ export function AutoRequestsModal({ onClose, onChanged, refreshKey }: {
             <label>
               <span className="reqform-etiqueta">{t('Tracker')}</span>
               <select className="form-input form-select" value={config.tracker}
-                onChange={e => void save({ tracker: e.target.value, type: '', resolution: '' })}>
+                onChange={e => void save({ tracker: e.target.value, type: '', resolution: resolutionFor(e.target.value) })}>
                 {trackers.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
               </select>
             </label>
@@ -126,7 +152,7 @@ export function AutoRequestsModal({ onClose, onChanged, refreshKey }: {
               <span className="reqform-etiqueta">{t('Sin encontrarse desde hace (días)')}</span>
               <input className="form-input" type="number" min={1} max={365} value={draft.days}
                 onChange={e => setDraft(d => ({ ...d, days: e.target.value }))}
-                onBlur={() => { if (Number(draft.days) !== config.days) void save({ days: Number(draft.days) }) }} />
+                onBlur={() => { if (changed('days')) void save({ days: Number(draft.days) }) }} />
             </label>
             <label>
               <span className="reqform-etiqueta">{t('Tipo')}</span>
@@ -146,7 +172,7 @@ export function AutoRequestsModal({ onClose, onChanged, refreshKey }: {
               <span className="reqform-etiqueta">{t('Recompensa (bonus)')}</span>
               <input className="form-input" type="number" min={100} step={100} value={draft.bounty}
                 onChange={e => setDraft(d => ({ ...d, bounty: e.target.value }))}
-                onBlur={() => { if (Number(draft.bounty) !== config.bounty) void save({ bounty: Number(draft.bounty) }) }} />
+                onBlur={() => { if (changed('bounty')) void save({ bounty: Number(draft.bounty) }) }} />
             </label>
             <div className="autopet-casillas">
               <label><input type="checkbox" checked={config.movies} onChange={e => void save({ movies: e.target.checked })} /> {t('Películas')}</label>

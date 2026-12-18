@@ -114,6 +114,17 @@ def test_what_the_tracker_already_has_is_not_requested_unless_the_wanted_variant
     assert len(_find(conn, resolution="2160p")["candidates"]) == 1
 
 
+def test_a_better_copy_on_the_tracker_covers_the_wanted_variant(conn):
+    """A 2160p Remux there already covers a wanted 1080p Encode: nobody asks for the worse copy."""
+    _movie(conn)
+    conn.execute("INSERT INTO emu_catalog (tracker, torrent_id, category, tmdb_id, resolution, source, name) "
+                 "VALUES ('emu', 't1', 'Películas', '100', '2160p', 'Remux', 'Film (2024) 2160p Remux')")
+    conn.commit()
+    assert _find(conn, resolution="1080p", type="Encode")["candidates"] == []
+    assert _find(conn, resolution="2160p", type="Remux")["candidates"] == []
+    assert len(_find(conn, resolution="4320p")["candidates"]) == 1
+
+
 def test_an_open_request_on_that_tracker_is_not_requested_again(conn):
     _movie(conn)
     conn.execute("INSERT INTO request_items (tracker, emu_id, title, tmdb_id, category) "
@@ -122,6 +133,14 @@ def test_an_open_request_on_that_tracker_is_not_requested_again(conn):
     assert _find(conn)["candidates"] == []
     _read_everything(conn, NOBS)
     assert len(_find(conn, tracker=NOBS.id)["candidates"]) == 1
+
+
+def test_a_request_filled_since_the_last_full_read_is_not_open(conn):
+    _movie(conn)
+    conn.execute("INSERT INTO request_items (tracker, emu_id, title, tmdb_id, category, emu_status) "
+                 "VALUES ('emu', '9', 'Film', '100', 'Películas', 'filled')")
+    conn.commit()
+    assert len(_find(conn)["candidates"]) == 1
 
 
 def test_without_one_complete_read_of_the_trackers_requests_nothing_is_proposed(conn):
@@ -253,9 +272,11 @@ def test_the_create_link_fills_what_unit3d_takes_from_the_url(conn):
 
 # --- Settings ----------------------------------------------------------------
 
-def test_settings_default_to_any_quality_and_1000_bonus(conn):
+def test_settings_default_to_1080p_any_type_and_1000_bonus(conn):
     config = auto_requests.read_config(conn)
-    assert (config["days"], config["bounty"], config["type"], config["resolution"]) == (7, 1000, "", "")
+    assert (config["days"], config["bounty"], config["type"], config["resolution"]) == (7, 1000, "", "1080p")
+    auto_requests.save_config(conn, {"resolution": ""})
+    assert auto_requests.read_config(conn)["resolution"] == ""  # «any» stays any once chosen
 
 
 def test_settings_keep_what_is_saved_and_reject_what_does_not_fit(conn):
