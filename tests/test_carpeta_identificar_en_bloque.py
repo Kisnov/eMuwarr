@@ -391,6 +391,50 @@ def test_copias_con_ids_distintos_no_se_identifican_juntas(conn, raiz, lecturas,
     assert sorted(f["tmdb_id"] for f in _filas(conn).values()) == ["438631", "777"]
 
 
+def test_una_copia_con_un_id_que_coincide_y_otro_que_no_queda_fuera(conn, raiz, lecturas, llamadas):
+    # Both share title and year; the second's IMDb id matches the first's record, but its TMDb id says another title.
+    _crear(raiz, "Dune (2021) {tmdb-438631}/Dune.2021.1080p.WEB-DL.mkv",
+           "Dune (2021) {tmdb-777} {imdb-tt15398776}/Dune.2021.2160p.WEB-DL.mkv")
+    library.sync_instance(conn, _instancia(conn, raiz))
+    assert _pasada(conn)["identificadas"] == 2
+    assert sorted(f["tmdb_id"] for f in _filas(conn).values()) == ["438631", "777"]
+
+
+def test_el_tvshow_nfo_se_busca_tambien_con_la_carpeta_manual_en_la_raiz():
+    sep = os.sep
+    assert carpeta._nfos_de_serie(f"{sep}Shogun{sep}Season 01", sep) == [
+        f"{sep}Shogun{sep}Season 01{sep}tvshow.nfo", f"{sep}Shogun{sep}tvshow.nfo"]
+    assert carpeta._nfos_de_serie(sep, sep) == []   # the manual folder's own one is never read
+    assert carpeta._nfos_de_serie(f"{sep}m{sep}Shogun", f"{sep}m") == [f"{sep}m{sep}Shogun{sep}tvshow.nfo"]
+
+
+@pytest.mark.parametrize("nombre", [PELI_ID, "Oppenheimer.2023.1080p.WEB-DL.mkv"])
+def test_apagar_la_carpeta_espera_a_que_se_escriba_lo_que_ya_se_comprobo(conn, raiz, lecturas, llamadas, monkeypatch,
+                                                                         isolated_db, nombre):
+    """The enabled check and the write share one write transaction: an instance edit can't land between them."""
+    import sqlite3
+    monkeypatch.setattr(carpeta, "BUSQUEDAS_POR_ESCANEO", 0)
+    _crear(raiz, nombre)
+    library.sync_instance(conn, _instancia(conn, raiz))
+    otra = connect(isolated_db / "emuwarez_uploadrr.db")
+    otra.execute("PRAGMA busy_timeout = 0")
+    real, bloqueadas = carpeta._instancia_activa, []
+
+    def apagar_en_medio(c, instance_id):
+        activa = real(c, instance_id)
+        try:
+            otra.execute("UPDATE instances SET enabled = 0")
+            otra.commit()
+        except sqlite3.OperationalError:
+            bloqueadas.append(instance_id)
+        return activa
+
+    monkeypatch.setattr(carpeta, "_instancia_activa", apagar_en_medio)
+    r = _pasada(conn)
+    otra.close()
+    assert bloqueadas and (r["identificadas"] + r["propuestas"]) == 1
+
+
 def test_lo_que_confirma_el_usuario_mientras_tmdb_responde_no_se_pisa(conn, raiz, lecturas, llamadas, monkeypatch):
     _crear(raiz, PELI_ID)
     library.sync_instance(conn, _instancia(conn, raiz))

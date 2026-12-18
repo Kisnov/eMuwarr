@@ -15,6 +15,7 @@ import stat
 import threading
 import time
 import unicodedata
+from contextlib import contextmanager
 from typing import Optional
 
 from ... import i18n
@@ -276,7 +277,8 @@ def _nfos_de_serie(carpeta: str, raiz: str) -> list[str]:
     series loose in it)."""
     rutas = []
     carpeta, raiz = os.path.normpath(carpeta), os.path.normpath(raiz)
-    while carpeta.startswith(raiz + os.sep):
+    prefijo = raiz if raiz.endswith(os.sep) else raiz + os.sep  # a manual folder at «/» is already its own prefix
+    while carpeta != raiz and carpeta.startswith(prefijo):
         rutas.append(os.path.join(carpeta, "tvshow.nfo"))
         carpeta = os.path.dirname(carpeta)
     return rutas
@@ -607,12 +609,14 @@ def candidatos(conn, item_id: int, *, consulta: str | None = None, anio: int | N
 
 
 def _ids_compatibles(fila: dict, ficha: dict) -> bool:
-    """Whether a row's own ids (from its name or .nfo) agree with the TMDb record: none, or at least one matching."""
+    """Whether a row's own ids (from its name or .nfo) agree with the TMDb record: none, or at least one matching and
+    none that the record has with another value (a tag that points to another title keeps the copy out)."""
     ids = _raw(fila).get("ids") or {}
     if not ids:
         return True
     suyos = {"tmdb": ficha.get("tmdb_id"), "imdb": ficha.get("imdb_id"), "tvdb": ficha.get("tvdb_id")}
-    return any(suyos.get(fuente) and str(suyos[fuente]).lower() == str(valor).lower() for fuente, valor in ids.items())
+    comparables = [(str(suyos[fuente]).lower(), str(valor).lower()) for fuente, valor in ids.items() if suyos.get(fuente)]
+    return bool(comparables) and all(suyo == valor for suyo, valor in comparables)
 
 
 class Superada(LookupError):
@@ -677,7 +681,7 @@ def identificar(conn, item_id: int, tmdb_id: str, tipo: str | None = None, *, re
     }
     comunes = {k: ficha[k] for k in ("tmdb_id", "imdb_id", "tvdb_id", "year", "original_title")}
     # TMDb ya está leído: con el candado solo se escribe, y se relee lo guardado por si un escaneo lo cambió mientras.
-    with _sin_sincronizar():
+    with _sin_sincronizar(), _escritura_inmediata(conn):
         actual = ficha_principal(conn, item_id)
         if ids_usados is not None and (actual.get("tmdb_id") or (_raw(actual).get("ids") or {}) != ids_usados
                                        or not _instancia_activa(conn, actual["instance_id"])):
@@ -692,7 +696,6 @@ def identificar(conn, item_id: int, tmdb_id: str, tipo: str | None = None, *, re
             _escribir(conn, principal["id"], {**ficha, "raw_json": json.dumps(raw, ensure_ascii=False)})
             if kind == "tv":
                 _identificar_capitulos(conn, principal["id"], titulo, temporadas, comunes)
-        conn.commit()
     if recalcular:
         recompute_after_sync(conn)
     return int(fila["id"])
@@ -775,6 +778,21 @@ _SQL_PENDIENTES = (
 _RECALCULO_PENDIENTE = "carpetas.recalculo_pendiente"
 
 
+@contextmanager
+def _escritura_inmediata(conn):
+    """A write transaction taken before the checks it guards (BEGIN IMMEDIATE): an instance edit that turns the folder
+    off can't commit between the check and the write. What the connection had pending is committed first."""
+    if conn.in_transaction:
+        conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield
+    except BaseException:
+        conn.rollback()
+        raise
+    conn.commit()
+
+
 def _instancia_activa(conn, instance_id) -> bool:
     fila = conn.execute("SELECT enabled FROM instances WHERE id = ?", (instance_id,)).fetchone()
     return bool(fila and fila["enabled"])
@@ -803,7 +821,7 @@ def _anotar(conn, item_id: int, campos: dict, raw_usado: dict) -> bool:
     """Merges `campos` into the raw_json of a row still not identified, only if its ids and guessit are still the ones
     the result came from and its folder is on (read again: a scan or the user may have changed it while TMDb
     answered). False when it is gone, identified or changed: the result is dropped and the row stays pending."""
-    with _sin_sincronizar():
+    with _sin_sincronizar(), _escritura_inmediata(conn):
         fila = conn.execute("SELECT tmdb_id, raw_json, instance_id FROM library_items WHERE id = ?",
                             (item_id,)).fetchone()
         if fila is None or fila["tmdb_id"] or not _instancia_activa(conn, fila["instance_id"]):
@@ -814,7 +832,6 @@ def _anotar(conn, item_id: int, campos: dict, raw_usado: dict) -> bool:
         raw = {**raw, **campos}
         conn.execute("UPDATE library_items SET raw_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                      (json.dumps(raw, ensure_ascii=False), item_id))
-        conn.commit()
     return True
 
 
