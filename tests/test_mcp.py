@@ -158,8 +158,7 @@ def test_cambiar_la_contrasena_revoca_los_tokens(local, auth_headers, token):
 
 
 def test_nombre_y_permiso_se_validan(local, auth_headers):
-    for cuerpo in ({"name": "  "}, {"name": "x" * 61}, {"name": "ok", "scope": "upload"},
-                   {"name": "ok", "scope": "process"}):
+    for cuerpo in ({"name": "  "}, {"name": "x" * 61}, {"name": "ok", "scope": "upload"}):
         assert local.post("/api/mcp/tokens", json=cuerpo, headers=auth_headers).status_code == 422, cuerpo
 
 
@@ -188,7 +187,7 @@ def test_inicio_y_lista_de_herramientas(local, token):
                               headers={**ACCEPT, "Authorization": f"Bearer {token}"})
     assert notificacion.status_code == 202
     lista = _rpc(local, token, "tools/list").json()["result"]["tools"]
-    assert {t["name"] for t in lista} == set(tools.BY_NAME)
+    assert {t["name"] for t in lista} == {t.name for t in tools.TOOLS if t.scope == "read"}
     for herramienta in lista:
         assert herramienta["annotations"]["readOnlyHint"] is True
         assert herramienta["inputSchema"]["type"] == "object"
@@ -247,9 +246,9 @@ def test_cada_herramienta_responde_sin_claves(local, token, datos):
     llamadas = {
         "library_summary": {}, "search_library": {"limit": 5}, "get_item": {"item_id": datos["item_id"]},
         "list_requests": {}, "list_uploads": {}, "get_upload": {"job_id": datos["job_id"]},
-        "get_logs": {"query": "registro"}, "list_instances": {}, "tracker_status": {},
+        "get_logs": {"query": "registro"}, "list_instances": {}, "tracker_status": {}, "get_sync_progress": {},
     }
-    assert set(llamadas) == set(tools.BY_NAME), "a new tool needs a call here"
+    assert set(llamadas) == {t.name for t in tools.TOOLS if t.scope == "read"}, "a new tool needs a call here"
     with db() as conn:
         secretos = mcp_tokens.stored_secrets(conn)
     assert set(datos["claves"].values()) <= set(secretos)
@@ -642,3 +641,69 @@ def test_la_cli_no_acepta_otra_base(isolated_db, tmp_path, capsys):
     from emuwarez_uploadrr.cli import main
     assert main(["--db", str(tmp_path / "otra.db"), "mcp"]) == 2
     assert "CONFIG_DIR" in capsys.readouterr().err
+
+
+# ---------- process scope ----------
+
+@pytest.fixture
+def token_process(local, auth_headers):
+    _activar(local, auth_headers)
+    resp = local.post("/api/mcp/tokens", json={"name": "Open WebUI", "scope": "process"}, headers=auth_headers)
+    assert resp.status_code == 200, resp.text
+    return resp.json()["secret"]
+
+
+PROCESOS = {"sync_library", "sync_requests", "sync_catalog", "read_my_uploads"}
+
+
+def test_solo_un_token_process_ve_y_lanza_las_sincronizaciones(local, token, token_process):
+    lectura = {t["name"] for t in _rpc(local, token, "tools/list").json()["result"]["tools"]}
+    assert not lectura & PROCESOS
+    assert _rpc(local, token, "tools/call", {"name": "sync_library"}).json()["error"]["code"] == -32602
+    proceso = {t["name"]: t for t in _rpc(local, token_process, "tools/list").json()["result"]["tools"]}
+    assert PROCESOS <= set(proceso) and lectura <= set(proceso)
+    for nombre in PROCESOS:
+        anot = proceso[nombre]["annotations"]
+        assert anot["readOnlyHint"] is False and anot["destructiveHint"] is False and anot["idempotentHint"] is True
+    # Nothing that uploads, deletes or changes settings, in any scope.
+    for nombre in proceso:
+        assert not any(p in nombre for p in ("upload_", "delete", "remove", "setting", "retry", "cancel"))
+
+
+def test_las_sincronizaciones_usan_los_mismos_arranques_y_frenos(local, token_process, monkeypatch, caplog):
+    llamadas = []
+    monkeypatch.setattr("emuwarez_uploadrr.services.library.start_library_sync_background",
+                        lambda include_episodes=True: llamadas.append("lib") or {"status": "started"})
+    monkeypatch.setattr("emuwarez_uploadrr.services.requests.start_requests_sync_background",
+                        lambda force=False: llamadas.append(("req", force)) or {"status": "throttled",
+                                                                                 "wait_seconds": 120})
+    monkeypatch.setattr("emuwarez_uploadrr.services.emu_catalog.start_emu_sync_background",
+                        lambda force=False, mode="incremental": llamadas.append(("cat", force, mode))
+                        or {"status": "busy", "message": "hay una subida en marcha"})
+    with caplog.at_level(logging.INFO, logger="emuwarez.mcp"):
+        assert _call(local, token_process, "sync_library")["structuredContent"]["status"] == "started"
+        assert _call(local, token_process, "sync_requests")["structuredContent"]["wait_seconds"] == 120
+        assert _call(local, token_process, "sync_catalog", {"mode": "full"})["structuredContent"]["status"] == "busy"
+    assert llamadas == ["lib", ("req", False), ("cat", False, "full")]
+    assert "Open WebUI llama a sync_library" in caplog.text
+    assert _call(local, token_process, "sync_catalog", {"mode": "todo"})["isError"] is True
+
+
+def test_leer_tus_subidas_lanza_la_tarea_en_un_hilo(local, token_process, monkeypatch):
+    from emuwarez_uploadrr.services import scheduler
+    hecho = []
+    monkeypatch.setattr(scheduler, "run_scheduled_task",
+                        lambda conn, key, manual=False: hecho.append((key, manual)) or {})
+    monkeypatch.setattr(tools, "_in_background", lambda fn, name: fn())
+    resp = _call(local, token_process, "read_my_uploads")["structuredContent"]
+    assert resp["status"] == "started"
+    assert hecho == [(scheduler.TASK_EMU_MIS_SUBIDAS, True)]
+    monkeypatch.setattr(scheduler, "running_task_keys", lambda: frozenset({scheduler.TASK_EMU_MIS_SUBIDAS}))
+    assert _call(local, token_process, "read_my_uploads")["structuredContent"]["already_running"] is True
+    assert len(hecho) == 1
+
+
+def test_stdio_tiene_todos_los_permisos():
+    nombres = {t["name"] for t in protocol.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+                                                  stdio.STDIO_CLIENT)["result"]["tools"]}
+    assert nombres == set(tools.BY_NAME)

@@ -79,6 +79,12 @@ export function snippets(url: string, token: string): Snippet[] {
   ]
 }
 
+function scopeLabel(scope: string): string {
+  if (scope === 'read') return t('Solo lectura')
+  if (scope === 'process') return t('Lectura y sincronizar')
+  return scope
+}
+
 type Confirmation = { kind: 'one'; id: number; name: string } | { kind: 'all' }
 
 // ---------- Integración MCP ----------
@@ -90,6 +96,7 @@ export function McpCard({ open = true }: { open?: boolean }) {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [clientName, setClientName] = useState('')
+  const [scope, setScope] = useState('read')
   const [newHost, setNewHost] = useState('')
   const [created, setCreated] = useState<{ id: number; name: string; secret: string } | null>(null)
   const [confirming, setConfirming] = useState<Confirmation | null>(null)
@@ -130,9 +137,10 @@ export function McpCard({ open = true }: { open?: boolean }) {
   })
 
   const create = () => run(async () => {
-    const result = await createMcpToken(clientName.trim())
+    const result = await createMcpToken(clientName.trim(), scope)
     setCreated({ id: result.token.id, name: result.token.name, secret: result.secret })
     setClientName('')
+    setScope('read')
     setStatus(await getMcp())
   })
 
@@ -249,6 +257,12 @@ export function McpCard({ open = true }: { open?: boolean }) {
             <form className="mcp__fila" onSubmit={e => { e.preventDefault(); if (clientName.trim()) void create() }}>
               <input className="form-input" value={clientName} maxLength={60} onChange={e => setClientName(e.target.value)}
                 placeholder={t('Nombre del cliente (p. ej. Claude Desktop)')} aria-label={t('Nombre del cliente')} />
+              {status.scopes.length > 1 && (
+                <select className="form-input mcp__permiso" value={scope} onChange={e => setScope(e.target.value)}
+                  aria-label={t('Permiso del token')}>
+                  {status.scopes.map(s => <option key={s} value={s}>{scopeLabel(s)}</option>)}
+                </select>
+              )}
               <button className="btn btn-secondary btn-sm" type="submit" disabled={busy || !clientName.trim()}>{t('Crear token')}</button>
             </form>
             {status.tokens.length > 0 ? (
@@ -258,7 +272,7 @@ export function McpCard({ open = true }: { open?: boolean }) {
                     <div>
                       <div className="sesiones-lista__nombre">
                         <span>{tk.name}</span>
-                        <span className="badge">{tk.scope === 'read' ? t('Solo lectura') : tk.scope}</span>
+                        <span className="badge">{scopeLabel(tk.scope)}</span>
                       </div>
                       <div className="form-hint aj-meta">
                         <span>{t('creado el {date}', { date: formatDate(tk.created_at) })}</span>

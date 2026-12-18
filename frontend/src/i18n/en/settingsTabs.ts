@@ -204,7 +204,7 @@ export const settingsTabs: Record<string, string> = {
   // Configuración → Integración MCP (pages/ajustes/config/McpCard.tsx)
   "Integración MCP": "MCP integration",
   "ia claude ollama lm studio open webui asistente token": "ai claude ollama lm studio open webui assistant token",
-  "Un asistente de IA consulta eMuwarr, solo para leer.": "An AI assistant queries eMuwarr, read-only.",
+  "Un asistente de IA consulta eMuwarr y, si lo permites, lanza sincronizaciones.": "An AI assistant queries eMuwarr and, if you allow it, starts syncs.",
   "Ejecuta esto en un terminal:": "Run this in a terminal:",
   "En claude_desktop_config.json (Ajustes → Desarrollador → Editar configuración). Necesita Node.js: mcp-remote hace de puente.": "In claude_desktop_config.json (Settings → Developer → Edit config). It needs Node.js: mcp-remote acts as the bridge.",
   "LM Studio y otros clientes HTTP": "LM Studio and other HTTP clients",
@@ -240,6 +240,8 @@ export const settingsTabs: Record<string, string> = {
   "Nombre del cliente": "Client name",
   "Crear token": "Create token",
   "Solo lectura": "Read-only",
+  "Lectura y sincronizar": "Read and sync",
+  "Permiso del token": "Token permission",
   "creado el {date}": "created {date}",
   "usado {time}": "used {time}",
   "sin usar todavía": "not used yet",

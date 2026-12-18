@@ -6,6 +6,7 @@ names instead of full paths) and paginated. `protocol.py` adds the timestamp and
 """
 from __future__ import annotations
 
+import logging
 import os
 import re
 from dataclasses import dataclass
@@ -13,7 +14,7 @@ from typing import Any, Callable, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ...services.mcp_tokens import READ
+from ...services.mcp_tokens import PROCESS, READ
 
 # The route functions want a user; the MCP client stands in for one (none of them reads it).
 _CLIENT_USER: dict = {"id": 0, "username": "mcp", "role": "mcp"}
@@ -386,6 +387,72 @@ def tracker_status(args: NoArgs) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# `process` scope: the syncs that already exist as buttons, with the same throttles and "already running" answers.
+# Each starts in the background and answers at once; get_sync_progress follows them.
+# ---------------------------------------------------------------------------
+
+def get_sync_progress(args: NoArgs) -> dict:
+    from ...services.emu_catalog import get_sync_progress as catalog_progress
+    from ...services.library import get_lib_sync_progress
+    from ...services.requests import get_request_sync_progress
+    return {"library": get_lib_sync_progress(), "requests": get_request_sync_progress(),
+            "catalog": catalog_progress()}
+
+
+def sync_library(args: NoArgs) -> dict:
+    from ...services.library import start_library_sync_background
+    return start_library_sync_background(include_episodes=True)
+
+
+def sync_requests(args: NoArgs) -> dict:
+    from ...services.requests import start_requests_sync_background
+    return start_requests_sync_background(force=False)
+
+
+class SyncCatalogArgs(_Args):
+    mode: Literal["incremental", "full"] = Field(
+        "incremental", description="incremental: only new torrents; full: the whole catalog again (once a day).")
+
+
+def sync_catalog(args: SyncCatalogArgs) -> dict:
+    from ...services.emu_catalog import start_emu_sync_background
+    return start_emu_sync_background(mode=args.mode)
+
+
+def _in_background(fn: Callable[[], None], name: str) -> None:
+    import threading
+    threading.Thread(target=fn, name=name, daemon=True).start()
+
+
+def read_my_uploads(args: NoArgs) -> dict:
+    """«Ejecutar ahora» of the «Tus subidas» task, in a thread: it reads every tracker with a key and takes minutes."""
+    from ...database import db
+    from ...services.scheduler import (
+        TASK_EMU_MIS_SUBIDAS, get_scheduled_task, run_scheduled_task, running_task_keys)
+
+    if TASK_EMU_MIS_SUBIDAS in running_task_keys():
+        return {"status": "started", "already_running": True}
+    with db() as conn:
+        task = get_scheduled_task(conn, TASK_EMU_MIS_SUBIDAS)
+    if not task or not task["manual_allowed"]:
+        return {"status": "unavailable"}
+
+    def run() -> None:
+        try:
+            with db() as conn:
+                run_scheduled_task(conn, TASK_EMU_MIS_SUBIDAS, manual=True)
+        except Exception:
+            logging.getLogger("emuwarez.mcp").exception("MCP: falló la lectura de «Tus subidas»")
+
+    _in_background(run, "mcp-mis-subidas")
+    return {"status": "started", "task": TASK_EMU_MIS_SUBIDAS,
+            "note": "The result shows in the Tareas page and in tracker_status once it ends."}
+
+
+_STARTS = (" Answers at once with status started, busy (something else is running, e.g. an upload) or throttled "
+           "(wait_seconds); it never uploads, deletes or changes settings.")
+
+# ---------------------------------------------------------------------------
 
 TOOLS: tuple[Tool, ...] = (
     Tool("library_summary", "Library summary",
@@ -419,6 +486,21 @@ TOOLS: tuple[Tool, ...] = (
     Tool("tracker_status", "Tracker accounts",
          "Your account on eMuwarez and on every other tracker with a key (ratio, buffer, seeding, hit and runs) "
          "and when the trackers' catalog was last read.", NoArgs, tracker_status),
+    Tool("get_sync_progress", "Sync progress",
+         "Live progress of the library, requests and catalog syncs (to follow one started with the sync tools).",
+         NoArgs, get_sync_progress),
+    Tool("sync_library", "Sync the library",
+         "Starts the Radarr/Sonarr library sync, like the Biblioteca button." + _STARTS, NoArgs, sync_library,
+         scope=PROCESS, read_only=False),
+    Tool("sync_requests", "Sync tracker requests",
+         "Starts reading eMuwarez's requests, like the Peticiones button (at most once every few minutes)." + _STARTS,
+         NoArgs, sync_requests, scope=PROCESS, read_only=False),
+    Tool("sync_catalog", "Sync the trackers' catalog",
+         "Starts reading eMuwarez's and the other trackers' catalogs (1 an hour; full: 1 a day)." + _STARTS,
+         SyncCatalogArgs, sync_catalog, scope=PROCESS, read_only=False),
+    Tool("read_my_uploads", "Read «Tus subidas»",
+         "Starts reading your own torrents on every tracker with a key (seeders, completions), like «Ejecutar "
+         "ahora» in Tareas." + _STARTS, NoArgs, read_my_uploads, scope=PROCESS, read_only=False),
 )
 
 BY_NAME: dict[str, Tool] = {tool.name: tool for tool in TOOLS}
