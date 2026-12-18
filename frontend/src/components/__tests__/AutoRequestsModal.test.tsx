@@ -51,6 +51,19 @@ describe('AutoRequestsModal', () => {
     expect(texto()).toContain('Se podrá pedir en 5 días')
   })
 
+  it('switching tracker keeps a resolution it has, else falls back to 1080p', async () => {
+    vi.mocked(getAutoRequestsConfig).mockResolvedValue({ ...config, resolution: '4320p' })
+    vi.mocked(getAutoRequestTrackers).mockResolvedValue([
+      { id: 'emu', name: 'eMuwarez', types: [], resolutions: ['4320p', '1080p'], series: true },
+      { id: 'nobs', name: 'N.O.B.S', types: [], resolutions: ['2160p', '1080p'], series: true },
+    ])
+    vi.mocked(saveAutoRequestsConfig).mockResolvedValue({ ...config, tracker: 'nobs', resolution: '1080p' })
+    await montar(<AutoRequestsModal onClose={() => {}} />)
+    await esperar(() => campo('Tracker'))
+    await elegir(campo('Tracker'), 'nobs')
+    expect(saveAutoRequestsConfig).toHaveBeenCalledWith({ tracker: 'nobs', type: '', resolution: '1080p' })
+  })
+
   it('saves a setting and reads the list again', async () => {
     vi.mocked(saveAutoRequestsConfig).mockResolvedValue({ ...config, resolution: '2160p' })
     await montar(<AutoRequestsModal onClose={() => {}} />)

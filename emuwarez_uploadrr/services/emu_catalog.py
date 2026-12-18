@@ -33,6 +33,7 @@ from .upload_states import ACTIVE_JOB_STATUSES
 from .events import EVENT_SYNC_STARTED, EVENT_SYNC_FINISHED, publish
 from .trackers import EMU, EMU_RULES, SPANISH_RULES, TRACKERS, Tracker, tiene_clave
 from .settings import ajuste_de_tracker
+from .compatibility import compare_resolution, compare_source
 from .emu_format import format_hdr, has_castellano
 
 logger = logging.getLogger("emuwarez.emu")
@@ -751,9 +752,21 @@ def filas_del_catalogo(conn: sqlite3.Connection, item: dict, tracker: Tracker = 
     return []
 
 
+def _cumple(pedido: Optional[str], valor: Optional[str], comparar, o_mejor: bool) -> bool:
+    """Si `valor` cumple lo `pedido` (None = da igual): igual, o con `o_mejor` también uno de rango mayor. Lo que el
+    rango no reconoce solo vale si es igual."""
+    if not pedido:
+        return True
+    if (valor or "").lower() == pedido.lower():
+        return True
+    return o_mejor and comparar(pedido, valor) is True
+
+
 def catalogo_cubre(conn: sqlite3.Connection, item_id: int, resolucion: Optional[str], tipo: Optional[str],
-                   tracker: Tracker = EMU) -> bool:
-    """Si `tracker` ya tiene un torrent de ese contenido con la resolución y el tipo pedidos (None = da igual)."""
+                   tracker: Tracker = EMU, o_mejor: bool = False) -> bool:
+    """Si `tracker` ya tiene un torrent de ese contenido con la resolución y el tipo pedidos (None = da igual). Con
+    `o_mejor`, una copia de más resolución o mejor fuente también cuenta (lo que «Para pedir» no debe volver a pedir);
+    sin él, solo la variante exacta (una petición de 1080p no se llena con un 2160p)."""
     item = conn.execute("SELECT * FROM library_items WHERE id = ?", (item_id,)).fetchone()
     if not item:
         return False
@@ -763,8 +776,8 @@ def catalogo_cubre(conn: sqlite3.Connection, item_id: int, resolucion: Optional[
         # Un capítulo suelto no cubre una temporada entera.
         filas = [r for r in filas if _parse_episode_number(r["name"] or "") is None]
     cumplen = [r for r in filas
-               if (not resolucion or r["resolution"] == resolucion)
-               and (not tipo or (r["source"] or "").lower() == tipo.lower())]
+               if _cumple(resolucion, r["resolution"], compare_resolution, o_mejor)
+               and _cumple(tipo, r["source"], compare_source, o_mejor)]
     if item["item_type"] != "series":
         return bool(cumplen)
     # Una serie entera está cubierta si cada temporada que cuenta (como en el resumen de la serie) tiene la variante.

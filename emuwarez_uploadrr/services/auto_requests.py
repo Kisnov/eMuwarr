@@ -42,7 +42,8 @@ DEFAULTS: dict[str, Any] = {
     "movies": True,
     "seasons": True,
     "type": "",
-    "resolution": "",
+    # 1080p unless the user picks another (2160p for everything, or any): a copy at least that good covers it.
+    "resolution": "1080p",
     "bounty": 1000,
 }
 
@@ -73,8 +74,8 @@ def read_config(conn: sqlite3.Connection) -> dict[str, Any]:
         config["tracker"] = DEFAULTS["tracker"]
     table = emu.tabla_de_peticiones(TRACKERS[config["tracker"]].uploadrr)
     for key, labels in (("type", table["types"]), ("resolution", table["resolutions"])):
-        if config[key] not in labels:
-            config[key] = ""
+        if config[key] and config[key] not in labels:
+            config[key] = DEFAULTS[key] if DEFAULTS[key] in labels else ""
     return config
 
 
@@ -313,7 +314,8 @@ def find_candidates(conn: sqlite3.Connection, config: Optional[dict] = None, *,
         since = _wanted_since(row, released)
         if since is None:
             continue
-        if catalogo_cubre(conn, row["id"], config["resolution"] or None, config["type"] or None, tracker):
+        if catalogo_cubre(conn, row["id"], config["resolution"] or None, config["type"] or None, tracker,
+                          o_mejor=True):
             continue
         if _open_request(conn, tracker, row):
             continue

@@ -117,6 +117,13 @@ export function AutoRequestsModal({ onClose, onChanged, refreshKey }: {
     config !== null && Number(draft[field]) !== (lastSent.current[field] ?? config[field])
 
   const tracker = trackers.find(x => x.id === config?.tracker)
+  // Another tracker keeps the chosen resolution when it has it, else the default 1080p, else any.
+  const resolutionFor = (id: string) => {
+    const options = trackers.find(x => x.id === id)?.resolutions ?? []
+    const current = config?.resolution ?? ''
+    if (current === '' || options.includes(current)) return current
+    return options.includes('1080p') ? '1080p' : ''
+  }
   const trackerName = tracker?.name ?? result?.tracker_name ?? ''
   const now = Date.now()
   const asks = config ? [
@@ -137,7 +144,7 @@ export function AutoRequestsModal({ onClose, onChanged, refreshKey }: {
             <label>
               <span className="reqform-etiqueta">{t('Tracker')}</span>
               <select className="form-input form-select" value={config.tracker}
-                onChange={e => void save({ tracker: e.target.value, type: '', resolution: '' })}>
+                onChange={e => void save({ tracker: e.target.value, type: '', resolution: resolutionFor(e.target.value) })}>
                 {trackers.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
               </select>
             </label>

@@ -126,6 +126,10 @@ def test_filas_del_catalogo_y_lo_que_cubre(db_conn):
     assert catalogo_cubre(db_conn, capitulo, "2160p", "Remux") is True
     assert catalogo_cubre(db_conn, capitulo, "1080p", "Encode") is True
     assert catalogo_cubre(db_conn, temporada, "720p", None) is False
+    # Con o_mejor, una copia mejor también cubre (lo que usa «Para pedir»); una petición sigue pidiendo la exacta.
+    assert catalogo_cubre(db_conn, temporada, "720p", None, o_mejor=True) is True
+    assert catalogo_cubre(db_conn, capitulo, "1080p", "Remux", o_mejor=True) is True  # el 2160p Remux
+    assert catalogo_cubre(db_conn, temporada, "1080p", "Remux", o_mejor=True) is False
 
 
 def test_un_pack_sin_temporada_cubre_la_temporada_de_una_serie_de_una_sola(db_conn):
