@@ -805,6 +805,28 @@ def test_dos_arranques_del_catalogo_a_la_vez_solo_admiten_uno(isolated_db, monke
         emu_catalog._set_progress(active=False)
 
 
+def test_un_hilo_del_catalogo_que_no_arranca_devuelve_el_freno(isolated_db, monkeypatch):
+    from emuwarez_uploadrr.database import get_state, set_state
+    from emuwarez_uploadrr.services import emu_catalog
+    with db() as conn:
+        set_state(conn, emu_catalog.SYNC_STATE_KEY, "2020-01-01T00:00:00+00:00")
+    monkeypatch.setattr(emu_catalog, "motivo_subida_en_marcha", lambda conn: None)
+    eventos = []
+    monkeypatch.setattr(emu_catalog, "publish", lambda evento, datos: eventos.append(evento))
+
+    def sin_hilos(target, daemon):
+        raise RuntimeError("can't start new thread")
+    monkeypatch.setattr(emu_catalog.threading, "Thread", sin_hilos)
+    with pytest.raises(RuntimeError):
+        emu_catalog.start_emu_sync_background(mode="full")
+    with db() as conn:
+        assert get_state(conn, emu_catalog.SYNC_STATE_KEY) == "2020-01-01T00:00:00+00:00"
+        assert not get_state(conn, emu_catalog.FULL_SYNC_STATE_KEY)
+        assert emu_catalog.seconds_until_next_sync(conn, "full") == 0
+    assert emu_catalog.get_sync_progress()["active"] is False
+    assert eventos == [emu_catalog.EVENT_SYNC_STARTED, emu_catalog.EVENT_SYNC_FINISHED]
+
+
 def test_stdio_solo_lee():
     """stdio is another process: it can't share the server's sync guards or see its progress, so it gets neither."""
     nombres = {t["name"] for t in protocol.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
