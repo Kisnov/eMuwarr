@@ -75,6 +75,25 @@ def test_a_partial_sync_keeps_its_counts_and_its_error(conn, arr):
     assert last_syncs(conn)[RADARR]["error"] is None
 
 
+def test_a_partial_sync_that_imported_nothing_counts_as_failed(conn, arr, monkeypatch):
+    # Instancias shows such an instance as «Error al sincronizar», so the task summary must not call it read in part.
+    from emuwarez_uploadrr.services.library import sync as sync_mod
+
+    real = sync_mod.sync_instance
+
+    def nothing_read(c, instance, **kwargs):
+        if instance.id == SONARR:
+            raise sync_mod.SincronizacionParcial("1 serie(s) sin sincronizar", imported=0, missing=0)
+        return real(c, instance, **kwargs)
+    monkeypatch.setattr(sync_mod, "sync_instance", nothing_read)
+    arr["peliculas"] = [_peli(1, "Matrix")]
+
+    result = library.sync_all(conn, include_episodes=True)
+
+    assert last_syncs(conn)[SONARR]["imported"] == 0 and last_syncs(conn)[SONARR]["error"]
+    assert result["partial"] == 0 and result["failed"] == 1
+
+
 def test_a_note_that_cannot_be_saved_never_breaks_the_sync(conn, arr, monkeypatch):
     from emuwarez_uploadrr.services import instances
 
@@ -101,7 +120,7 @@ def test_the_task_summary_counts_failed_and_partial_instances_apart(monkeypatch)
     monkeypatch.setattr(lib, "sync_all", lambda *_a, **_k: {
         "imported": 5, "missing": 0, "errors": ["a", "b", "c"], "failed": 2, "partial": 1, "status": "completed"})
     _status, summary = scheduler._run_library_sync(None)
-    assert "(2 instancias con error)" in summary and "(1 instancia leída en parte)" in summary
+    assert summary == "5 elementos importados, 0 no disponibles (2 instancias con error) (1 instancia leída en parte)"
 
 
 def test_the_instances_list_carries_count_and_last_sync(client, auth_headers):

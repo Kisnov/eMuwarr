@@ -56,9 +56,12 @@ const timeOf = (s: string | null | undefined) => {
   return Number.isNaN(ms) ? 0 : ms
 }
 
-// Evidence this close in time is a tie: the watch and this page's own test are timed by the browser's clock, the sync
-// and the server's test by the server's, and the two clocks may differ by a minute or two.
+// Evidence this close in time is a tie when it was timed by the other clock: this page's own test (and a watch failure
+// without its own look time) by the browser's, the sync, the server's test and the watch's look by the server's, and
+// the two clocks may differ by a minute or two. Evidence on the same clock is compared exactly.
 export const HEALTH_TIE_MS = 2 * 60_000
+
+type Clock = 'server' | 'browser'
 
 const SEVERITY: Record<InstanceHealth['tono'], number> = { error: 2, aviso: 1, ok: 0, neutro: 0 }
 
@@ -69,22 +72,23 @@ export const lastSyncLabel = (type: string) => (type === 'carpeta' ? t('Último 
  * How an instance is, without claiming more than is known. Disabled comes first; otherwise the newest evidence wins
  * among the health watch (`instancias_caidas`), its last library sync (`last_sync`) and its last connection test (the
  * server's `last_test_*`, or one run from this page). A failed sync turns a passed test red only when it came later, and
- * a test that passed after a failed sync turns it green again. Evidence within `HEALTH_TIE_MS` of the newest is a tie,
- * which the worse outcome wins (a failure over a warning over a pass). With none of them it doesn't say it responds.
+ * a test that passed after a failed sync turns it green again. Evidence timed by the other clock within `HEALTH_TIE_MS`
+ * of the newest is a tie, which the worse outcome wins (a failure over a warning over a pass). With none of them it doesn't say it responds.
  */
 export function instanceHealth(inst: InstanceSafeResponse, caidas: CaidaDeInstancia[], inputs: HealthInputs = {}): InstanceHealth {
   if (!inst.enabled) return { tono: 'neutro', etiqueta: t('Desactivada') }
-  const evidence: { at: number; health: InstanceHealth }[] = []
+  const evidence: { at: number; clock: Clock; health: InstanceHealth }[] = []
   const { pageTest } = inputs
   if (pageTest) {
-    evidence.push({ at: pageTest.at, health: pageTest.ok
+    evidence.push({ at: pageTest.at, clock: 'browser', health: pageTest.ok
       ? { tono: 'ok', etiqueta: t('Prueba correcta'), source: 'test' }
       : { tono: 'error', etiqueta: t('Prueba fallida'), source: 'test', detalle: { titulo: t('Última prueba'), valor: pageTest.text } } })
   }
   const down = caidas.find(c => c.id === inst.id)
   if (down) {
     // The watch's own look time, so a test or sync that passed after it wins however often the page re-reads the watch.
-    evidence.push({ at: timeOf(down.checked_at) || (inputs.watchAt ?? Date.now()), health: {
+    const lookedAt = timeOf(down.checked_at)
+    evidence.push({ at: lookedAt || (inputs.watchAt ?? Date.now()), clock: lookedAt ? 'server' : 'browser', health: {
       tono: 'error', etiqueta: t('No responde'), source: 'watch',
       detalle: { titulo: t('Vigilancia'), valor: t('No respondió en su última comprobación.') },
     } })
@@ -96,12 +100,12 @@ export function instanceHealth(inst: InstanceSafeResponse, caidas: CaidaDeInstan
       : { tono: sync.imported > 0 ? 'aviso' : 'error', source: 'sync',
           etiqueta: sync.imported > 0 ? t('Sincronizada con errores') : t('Error al sincronizar'),
           detalle: { titulo: lastSyncLabel(inst.type), valor: sync.error } }
-    evidence.push({ at: timeOf(sync.at), health })
+    evidence.push({ at: timeOf(sync.at), clock: 'server', health })
   }
   const test = inst.last_test_status
   if (test) {
     const reason = test.replace(/^error:\s*/i, '')
-    evidence.push({ at: timeOf(inst.last_test_at), health: test === 'ok'
+    evidence.push({ at: timeOf(inst.last_test_at), clock: 'server', health: test === 'ok'
       ? { tono: 'ok', etiqueta: t('Prueba correcta'), source: 'test' }
       : { tono: 'error', etiqueta: t('Prueba fallida'), source: 'test', detalle: { titulo: t('Última prueba'), valor: reason || t('error desconocido') } } })
   }
@@ -109,7 +113,8 @@ export function instanceHealth(inst: InstanceSafeResponse, caidas: CaidaDeInstan
   // Among the evidence that ties with the newest, the worst outcome wins, then the newest, then the first listed (this
   // page's own test, then the watch).
   const newestAt = Math.max(...evidence.map(e => e.at))
-  const tied = evidence.filter(e => newestAt - e.at <= HEALTH_TIE_MS)
+  const newest = evidence.filter(e => e.at === newestAt)
+  const tied = evidence.filter(e => newest.some(n => newestAt - e.at <= (n.clock === e.clock ? 0 : HEALTH_TIE_MS)))
   const pick = tied.reduce((best, e) => {
     const bySeverity = SEVERITY[e.health.tono] - SEVERITY[best.health.tono]
     return bySeverity > 0 || (bySeverity === 0 && e.at > best.at) ? e : best

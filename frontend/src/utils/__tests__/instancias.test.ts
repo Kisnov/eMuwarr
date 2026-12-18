@@ -93,14 +93,13 @@ describe('Instances: health from the newest evidence', () => {
     expect(e.detalle?.titulo).toBe('Último escaneo')
   })
 
-  it('evidence within two minutes is a tie that the failure wins (the browser and server clocks may differ)', () => {
+  it('evidence on the other clock within two minutes is a tie that the failure wins (the clocks may differ)', () => {
     // A failed sync a minute older than a pass seen from the page still wins: the two clocks can't order them.
     const e = instanceHealth(instancia({ last_sync: failedSync(1) }), [], { pageTest: { ok: true, at: Date.now(), text: 'Responde' } })
     expect(e).toMatchObject({ tono: 'error', source: 'sync' })
-    // A partial sync ties with a newer passed test, and the warning wins.
-    const partial = instanceHealth(instancia({
-      last_test_status: 'ok', last_test_at: ago(0), last_sync: { at: ago(1.5), imported: 3, missing: 0, error: 'página 2' },
-    }), [])
+    // A partial sync ties with a newer pass seen from the page, and the warning wins.
+    const partial = instanceHealth(instancia({ last_sync: { at: ago(1.5), imported: 3, missing: 0, error: 'página 2' } }), [],
+      { pageTest: { ok: true, at: Date.now(), text: 'Responde' } })
     expect(partial.tono).toBe('aviso')
     // The watch's failure, seen by the browser a minute before a pass the server recorded, wins too.
     const watch = instanceHealth(instancia({ last_test_status: 'ok', last_test_at: ago(0) }),
@@ -109,6 +108,14 @@ describe('Instances: health from the newest evidence', () => {
     // Past two minutes the newest wins again.
     expect(instanceHealth(instancia({ last_sync: failedSync(3) }), [], { pageTest: { ok: true, at: Date.now(), text: 'Responde' } }).tono)
       .toBe('ok')
+  })
+
+  it('evidence on the same clock is ordered exactly: a test the server recorded a minute after a failed sync wins', () => {
+    const e = instanceHealth(instancia({ last_test_status: 'ok', last_test_at: ago(0), last_sync: failedSync(1) }), [])
+    expect(e).toMatchObject({ tono: 'ok', source: 'test' })
+    // The watch's own look is on the server's clock too.
+    const down = [{ id: 1, nombre: 'Radarr', tipo: 'radarr', ultima_sincronizacion: null, checked_at: ago(1) }]
+    expect(instanceHealth(instancia({ last_test_status: 'ok', last_test_at: ago(0) }), down).tono).toBe('ok')
   })
 
   it('the watch is timed by its own look: a test that passed later wins however recently the page re-read it', () => {

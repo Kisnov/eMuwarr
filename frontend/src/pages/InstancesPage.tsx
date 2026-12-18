@@ -1032,7 +1032,12 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
           icon={<IconoEnchufe />}
           title={t('Sin instancias configuradas')}
           body={t('Añade una instancia Radarr o Sonarr, o una carpeta manual, para empezar.')}
-          action={<button className="btn btn-primary btn-sm" data-add-instance onClick={abrirAlta}>{t('+ Añadir instancia')}</button>}
+          action={
+            <button className="btn btn-primary btn-sm" data-add-instance aria-expanded={showAdd} aria-controls="inst-nueva"
+              onClick={abrirAlta} disabled={showAdd}>
+              {t('+ Añadir instancia')}
+            </button>
+          }
         />
       ) : (
         // In the DOM: the list, the open instance's panel, then the automatic checks (under the list, or in the panel's

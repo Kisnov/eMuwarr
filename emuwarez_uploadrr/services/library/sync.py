@@ -989,7 +989,11 @@ def sync_all(conn: sqlite3.Connection, *, include_episodes: bool = False) -> dic
                 total += exc.imported
                 missing += exc.missing
                 sincronizadas += 1
-                parciales += 1
+                # Nothing imported reads as a failure on Instancias too, so the summary counts it the same way.
+                if exc.imported > 0:
+                    parciales += 1
+                else:
+                    fallidas += 1
                 _set_lib_progress(imported=total, missing=missing)
                 record_instance_sync(conn, instance.id, imported=exc.imported, missing=exc.missing,
                                      error=texto_de_error(exc, instance.api_key))
