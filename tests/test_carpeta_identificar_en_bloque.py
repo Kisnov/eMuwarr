@@ -474,11 +474,14 @@ def test_un_titulo_que_tmdb_rechaza_no_para_a_los_demas(conn, raiz, lecturas, ll
     assert json.loads(uno["raw_json"])["candidatos"] == []   # waits for the user, not retried every pass
 
 
-def test_ver_logs_ensena_la_ultima_pasada(conn):
-    scheduler.run_scheduled_task(conn, scheduler.TASK_CARPETAS)
-    h = scheduler.historial_de_tarea(conn, scheduler.TASK_CARPETAS)
-    assert h["sin_historial"] is True
-    assert h["logs"][0]["summary"] == "No hay nada por identificar en las carpetas manuales"
+def test_ver_logs_ensena_la_ultima_pasada(client, auth_headers):
+    url = f"/api/tasks/scheduled/{scheduler.TASK_CARPETAS}/logs"
+    assert client.get(url, headers=auth_headers).json()["logs"] == []
+    client.post(f"/api/tasks/scheduled/{scheduler.TASK_CARPETAS}/run", headers=auth_headers)
+    datos = client.get(url, headers=auth_headers).json()
+    assert datos["sin_historial"] is True
+    assert [(r["status"], r["summary"]) for r in datos["logs"]] == [
+        ("completed", "No hay nada por identificar en las carpetas manuales")]
 
 
 def test_lo_pedido_durante_una_ejecucion_ya_vencida_no_se_pierde(conn, monkeypatch):
@@ -515,3 +518,24 @@ def test_el_escaneo_dice_si_la_tarea_va_a_poder_seguir(client, auth_headers, tmp
     c.close()
     r = client.post(f"/api/instances/{instancia}/sync", headers=auth_headers)
     assert r.status_code == 200 and frase in r.json()["message"]
+
+
+def test_lo_pedido_entre_leer_el_horario_y_guardarlo_no_se_pierde(conn, monkeypatch):
+    real = scheduler.get_scheduled_task
+    lecturas_ = []
+
+    def con_peticion_tras_leer(c, task_key):
+        tarea = real(c, task_key)
+        lecturas_.append(1)
+        if len(lecturas_) == 2:   # the read after the run, right before the schedule is written
+            scheduler.pedir_pronto(c, scheduler.TASK_CARPETAS)
+        return tarea
+
+    monkeypatch.setattr(scheduler, "get_scheduled_task", con_peticion_tras_leer)
+    conn.execute("UPDATE scheduled_tasks SET next_run_at = '2999-01-01T00:00:00+00:00' WHERE task_key = ?",
+                 (scheduler.TASK_CARPETAS,))
+    conn.commit()
+    r = scheduler.run_scheduled_task(conn, scheduler.TASK_CARPETAS)
+    guardado = conn.execute("SELECT next_run_at FROM scheduled_tasks WHERE task_key = ?",
+                            (scheduler.TASK_CARPETAS,)).fetchone()[0]
+    assert len(lecturas_) == 2 and r["next_run_at"] == guardado and guardado <= scheduler._now_iso()
