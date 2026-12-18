@@ -165,3 +165,106 @@ def test_operation_fields_set_again_override_instead_of_raising(caplog):
             op["durationMs"] = 1
             raise KeyError("x")
     assert caplog.records[-1].getMessage().startswith("[sync] [fail] tracker=EMU error=\"KeyError: 'x'\"")
+
+
+def test_an_exception_whose_text_fails_keeps_its_type_and_is_raised_again(caplog):
+    class Rota(Exception):
+        def __str__(self):
+            raise RuntimeError("boom")
+
+    caplog.set_level(logging.INFO, logger=LOGGER.name)
+    with pytest.raises(Rota):
+        with operation(LOGGER, "sync"):
+            raise Rota()
+    assert _fields(caplog.records[-1].getMessage())["error"] == "Rota"
+
+
+def test_an_explicit_fail_overrides_an_error_field(caplog):
+    caplog.set_level(logging.INFO, logger=LOGGER.name)
+    with operation(LOGGER, "sync", error="del principio") as op:
+        op["fail"] = "sin clave"
+    assert _fields(caplog.records[-1].getMessage())["error"] == "sin clave"
+
+
+def test_a_busy_task_logs_its_retries_at_debug(db_conn, caplog):
+    from emuwarez_uploadrr.services import scheduler
+
+    caplog.set_level(logging.INFO, logger="emuwarez.scheduler")
+    tarea = scheduler.TASK_EMU_SYNC
+    with patch.dict(scheduler._EXECUTORS, {tarea: lambda conn: ("busy", "subida en marcha")}):
+        assert scheduler.run_scheduled_task(db_conn, tarea)["status"] == "skipped"
+        primera = _task_lines(caplog)
+        scheduler.run_scheduled_task(db_conn, tarea)
+    assert primera == [f"[task] [start] task={tarea} manual=false - Tarea programada"]
+    assert _task_lines(caplog) == primera  # the end and every retry at DEBUG
+    with patch.dict(scheduler._EXECUTORS, {tarea: lambda conn: ("completed", "ok")}):
+        scheduler.run_scheduled_task(db_conn, tarea)
+    assert _task_lines(caplog)[-1].startswith(f"[task] [end] task={tarea} manual=false status=completed")
+    assert tarea not in scheduler._BUSY_LAST_TIME
+
+
+def test_a_task_whose_result_cant_be_saved_logs_fail_not_end(db_conn, caplog, monkeypatch):
+    from emuwarez_uploadrr.services import scheduler
+
+    caplog.set_level(logging.INFO, logger="emuwarez.scheduler")
+    tarea = scheduler.TASK_LIBRARY_SYNC
+    monkeypatch.setattr(scheduler, "_proxima_ejecucion", lambda *a: (_ for _ in ()).throw(RuntimeError("roto")))
+    with patch.dict(scheduler._EXECUTORS, {tarea: lambda conn: ("completed", "ok")}):
+        with pytest.raises(RuntimeError):
+            scheduler.run_scheduled_task(db_conn, tarea)
+    lineas = _task_lines(caplog)
+    assert lineas[-1].startswith(f"[task] [fail] task={tarea} manual=false status=completed durationMs=")
+    assert not any("[end]" in linea for linea in lineas)
+
+
+@pytest.fixture
+def job(db_conn):
+    cur = db_conn.execute(
+        """INSERT INTO upload_jobs (library_item_id, title, path, status, stage, created_at, updated_at)
+           VALUES (NULL, 'Prueba', '/x.mkv', 'queued', 'queued', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)""")
+    db_conn.commit()
+    return cur.lastrowid
+
+
+def _upload_lines(caplog) -> list[str]:
+    return [r.getMessage() for r in caplog.records if r.name == "emuwarez.upload"]
+
+
+def test_preparation_end_line_says_how_it_ended(db_conn, job, caplog):
+    import time
+
+    from emuwarez_uploadrr.services.upload_queue import _log_fin_de_preparacion
+
+    caplog.set_level(logging.INFO, logger="emuwarez.upload")
+    _log_fin_de_preparacion(db_conn, job, True, "iniciar", time.monotonic())
+    assert _upload_lines(caplog)[-1].startswith(f"[upload_prep] [end] job={job} resultado=lanzada durationMs=")
+    db_conn.execute("UPDATE upload_jobs SET status = 'cancelled' WHERE id = ?", (job,))
+    _log_fin_de_preparacion(db_conn, job, False, "nomenclatura", time.monotonic())
+    assert _upload_lines(caplog)[-1].startswith(
+        f"[upload_prep] [end] job={job} paso=nomenclatura resultado=cancelled durationMs=")
+    db_conn.execute("UPDATE upload_jobs SET status = 'failed', error_message = ? WHERE id = ?",
+                    (f"falta el fichero (apikey={SECRET})", job))
+    _log_fin_de_preparacion(db_conn, job, False, "remux", time.monotonic())
+    fail = _upload_lines(caplog)[-1]
+    assert fail.startswith(f"[upload_prep] [fail] job={job} paso=remux durationMs=")
+    assert "falta el fichero" in fail and SECRET not in fail
+
+
+def test_preparation_end_line_never_raises(caplog):
+    import time
+
+    from emuwarez_uploadrr.services.upload_queue import _log_fin_de_preparacion
+
+    class Cerrada:
+        def execute(self, *a):
+            raise RuntimeError("cerrada")
+
+    _log_fin_de_preparacion(Cerrada(), 1, False, None, time.monotonic())
+
+
+def test_upload_status_for_the_log_never_raises(job, monkeypatch):
+    from emuwarez_uploadrr.services.upload_execution import ejecucion
+
+    assert ejecucion._estado_para_el_log(job) == "queued"
+    monkeypatch.setattr(ejecucion, "get_upload_job", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("x")))
+    assert ejecucion._estado_para_el_log(job) == "?"

@@ -10,6 +10,7 @@ compruebe los ficheros) y la puerta da turno por id, así que el id de una subid
 """
 from __future__ import annotations
 
+import logging
 import os
 import threading
 import time
@@ -126,11 +127,14 @@ def reenviar_a_qbittorrent(job_id: int, *, conn=None, wait: bool = False) -> dic
             conn.close()
     hilo = threading.Thread(target=_reenviar, args=(job_id, torrent_id, cmd, secrets, tracker_del_trabajo(job)),
                             daemon=True)
+    # Before the thread starts, so its end or fail line can't come first.
+    log_event(logger, "qbit_resend", "start", "Reenvío a qBittorrent", job=job_id, torrent=torrent_id)
     try:
         hilo.start()
     except RuntimeError as exc:
         # Without a thread nobody would clear 'en_curso': the upload couldn't be deleted or restored until a restart.
-        logger.error("Reenvío %s: no se pudo arrancar el hilo: %s", job_id, exc)
+        log_event(logger, "qbit_resend", "fail", "Reenvío a qBittorrent: no se pudo arrancar el hilo",
+                  level=logging.ERROR, job=job_id, torrent=torrent_id, error=texto_de_error(exc))
         mensaje = t("No se pudo arrancar el reenvío: el sistema no admite más hilos. Inténtalo de nuevo.")
         try:
             append_upload_log(job_id, "error", mensaje, stream="system")
@@ -138,7 +142,6 @@ def reenviar_a_qbittorrent(job_id: int, *, conn=None, wait: bool = False) -> dic
             logger.warning("Reenvío %s: no se pudo registrar el fallo al arrancar", job_id, exc_info=True)
         _write_final_state(job_id, FALLIDO)
         return {"ok": False, "error": "sin_hilo", "message": mensaje}
-    log_event(logger, "qbit_resend", "start", "Reenvío a qBittorrent", job=job_id, torrent=torrent_id)
     if wait:
         hilo.join()
     return {"ok": True, "error": None, "message": t("Reenviando a qBittorrent.")}

@@ -80,6 +80,14 @@ def log_event(logger: logging.Logger, event: str, phase: Phase, message: str = "
         pass
 
 
+def exception_text(exc: BaseException) -> str:
+    """`Type: text` of an exception, masked; never raises (an exception whose `str()` fails gives just its type)."""
+    try:
+        return f"{type(exc).__name__}: {texto_de_error(exc)}"
+    except Exception:
+        return type(exc).__name__
+
+
 def duration_ms(started: float) -> int:
     """Milliseconds since ``started`` (a ``time.monotonic()`` reading)."""
     return int((time.monotonic() - started) * 1000)
@@ -98,11 +106,10 @@ def operation(logger: logging.Logger, event: str, message: str = "", **fields: A
     except BaseException as exc:
         # Merged into one dict: a field set again in `op` overrides the one given at the start instead of raising.
         log_event(logger, event, "fail", message, **{**fields, **extra, "durationMs": duration_ms(started),
-                                                     "error": f"{type(exc).__name__}: {texto_de_error(exc)}"})
+                                                     "error": exception_text(exc)})
         raise
     reason = extra.pop("fail", None)
     final = {**fields, **extra, "durationMs": duration_ms(started)}
     if reason:
-        log_event(logger, event, "fail", message, **final, error=reason)
-    else:
-        log_event(logger, event, "end", message, **final)
+        final["error"] = reason
+    log_event(logger, event, "fail" if reason else "end", message, **final)

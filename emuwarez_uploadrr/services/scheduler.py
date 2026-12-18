@@ -429,6 +429,8 @@ def _con_registro(conn: sqlite3.Connection, task_key: str, trabajo: Callable[[],
 # - las que corren tan a menudo que llenarían «Últimas tareas ejecutadas»: de ellas, la última ejecución, la de la tarea.
 NOMBRE_EN_TASK_RUNS = {TASK_EMU_CATALOG_FULL: "sync-emu-catalog"}
 SIN_HISTORIAL = frozenset({TASK_INSTANCE_WATCH, TASK_EMU_CUENTA})
+# Tasks whose last run found the app busy (an upload running): their retries every minute log at DEBUG.
+_BUSY_LAST_TIME: set[str] = set()
 
 
 def historial_de_tarea(conn: sqlite3.Connection, task_key: str, limit: int = 20) -> dict:
@@ -541,8 +543,9 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
     with _RUNNING_LOCK:
         _RUNNING[task_key] = _RUNNING.get(task_key, 0) + 1
     publish(EVENT_TASK_STARTED, {"task_key": task_key})
-    # The tasks that run every few minutes log at DEBUG unless they fail, so the log isn't one line a minute.
-    nivel = logging.DEBUG if task_key in SIN_HISTORIAL else None
+    # The tasks that run every few minutes log at DEBUG unless they fail, so the log isn't one line a minute; so does a
+    # task retried each minute because it found the app busy (its start; the end of the run that works is INFO).
+    nivel = logging.DEBUG if task_key in SIN_HISTORIAL or task_key in _BUSY_LAST_TIME else None
     empezada = monotonic_clock.monotonic()
     log_event(logger, "task", "start", "Tarea programada", level=nivel, task=task_key, manual=manual)
     try:
@@ -555,28 +558,39 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
             if _RUNNING[task_key] <= 0:
                 del _RUNNING[task_key]
 
+    if status == "busy":
+        _BUSY_LAST_TIME.add(task_key)
+    else:
+        _BUSY_LAST_TIME.discard(task_key)
+    try:
+        task = get_scheduled_task(conn, task_key) or task  # el horario pudo cambiar mientras corría
+        if status == "busy":
+            # Una subida en marcha: se reintenta en el siguiente tick, sin tocar la última ejecución ni avisar cada minuto.
+            next_run_at = _now().isoformat()
+            conn.execute("UPDATE scheduled_tasks SET next_run_at = ? WHERE task_key = ?", (next_run_at, task_key))
+            conn.commit()
+        else:
+            next_run_at = _proxima_ejecucion(task, _now()).isoformat()
+            conn.execute(
+                """UPDATE scheduled_tasks
+                   SET last_run_at = ?, last_status = ?, last_summary = ?, next_run_at = ?, updated_at = CURRENT_TIMESTAMP
+                   WHERE task_key = ?""",
+                (_now_iso(), status, summary, next_run_at, task_key),
+            )
+            conn.commit()
+    except Exception as exc:
+        log_event(logger, "task", "fail", "Tarea programada: no se pudo guardar el resultado", task=task_key,
+                  manual=manual, status=status, durationMs=duration_ms(empezada), error=texto_de_error(exc))
+        raise
     if status == "failed":
         log_event(logger, "task", "fail", "Tarea programada", task=task_key, manual=manual,
                   durationMs=duration_ms(empezada), error=summary)
     else:
-        log_event(logger, "task", "end", "Tarea programada", level=nivel, task=task_key, manual=manual,
-                  status=status, durationMs=duration_ms(empezada))
-    task = get_scheduled_task(conn, task_key) or task  # el horario pudo cambiar mientras corría
+        log_event(logger, "task", "end", "Tarea programada", level=logging.DEBUG if status == "busy" or task_key in SIN_HISTORIAL else None,
+                  task=task_key, manual=manual, status=status, durationMs=duration_ms(empezada))
     if status == "busy":
-        # Una subida en marcha: se reintenta en el siguiente tick, sin tocar la última ejecución ni avisar cada minuto.
-        next_run_at = _now().isoformat()
-        conn.execute("UPDATE scheduled_tasks SET next_run_at = ? WHERE task_key = ?", (next_run_at, task_key))
-        conn.commit()
         publish(EVENT_TASK_SKIPPED, {"task_key": task_key})
         return {"task_key": task_key, "status": "skipped", "summary": summary, "next_run_at": next_run_at}
-    next_run_at = _proxima_ejecucion(task, _now()).isoformat()
-    conn.execute(
-        """UPDATE scheduled_tasks
-           SET last_run_at = ?, last_status = ?, last_summary = ?, next_run_at = ?, updated_at = CURRENT_TIMESTAMP
-           WHERE task_key = ?""",
-        (_now_iso(), status, summary, next_run_at, task_key),
-    )
-    conn.commit()
     # "Últimas tareas ejecutadas" sondeaba cada 30 segundos. Aquí termina toda
     # tarea, la lance el reloj o el botón de Ejecutar ahora.
     publish(EVENT_TASK, {"task_key": task_key, "status": status})
