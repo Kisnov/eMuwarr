@@ -447,7 +447,9 @@ def test_antes_de_lanzar_un_mkv_que_no_se_lee_falla(db_conn, tmp_path, monkeypat
 
 def test_antes_de_lanzar_a_otro_tracker_mira_los_idiomas_del_fichero_preparado(db_conn, tmp_path, monkeypatch):
     """The prepared file carries the language chosen in «Ver pistas»: the library file, read again, must not win."""
-    from emuwarez_uploadrr.services import media_info_service, upload_preflight
+    from emuwarez_uploadrr.services import media_info_service, mkv_remux, upload_preflight
+    # The track read (mkvmerge, when installed) would refuse these bytes: only MediaInfo's answer is under test.
+    monkeypatch.setattr(mkv_remux, "check_mkvmerge_available", lambda: {"available": False, "path": None})
     iid = _peli(db_conn, tmp_path, "spa")
     preparado = tmp_path / "uploads" / "Peli.mkv"
     preparado.parent.mkdir(exist_ok=True)
