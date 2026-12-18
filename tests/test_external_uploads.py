@@ -1,0 +1,287 @@
+"""Uploads made outside eMuwarr (services/external_uploads.py): each «Tus subidas» row matched to its whole qBittorrent
+torrent and to a library item, and where it could also go. Read-only: nothing is written."""
+from __future__ import annotations
+
+import time
+
+import pytest
+
+from emuwarez_uploadrr.database import connect, db_path, init_db, set_json_state, set_state
+from emuwarez_uploadrr.services import emu_catalog, external_uploads as eu, seeding_qbit
+from emuwarez_uploadrr.services.settings import set_setting
+from emuwarez_uploadrr.services.trackers import obtener
+
+GiB = 1024 ** 3
+
+
+@pytest.fixture
+def conn(isolated_db):
+    c = connect(db_path())
+    init_db(c)
+    for prefix in ("emu", "nobs"):
+        set_setting(c, f"{prefix}.api_key", "clave")
+        set_setting(c, f"{prefix}.username", "GRUPO")
+    set_setting(c, "qbit.url", "http://qbit.local:8080")
+    c.commit()
+    yield c
+    c.close()
+
+
+def _read(conn, tracker_id, *uploads):
+    """A «Tus subidas» reading of `tracker_id` with these (id, name, size) rows."""
+    conn.execute("DELETE FROM emu_mis_torrents WHERE tracker = ?", (tracker_id,))
+    conn.executemany("INSERT INTO emu_mis_torrents (tracker, torrent_id, nombre, tamano) VALUES (?, ?, ?, ?)",
+                     [(tracker_id, *u) for u in uploads])
+    set_json_state(conn, f"{tracker_id}.mis_torrents", {"leido_at": "2026-12-18T10:00:00+00:00", "usuario": "GRUPO"})
+    conn.commit()
+
+
+def _qbit(monkeypatch, *torrents):
+    """qBittorrent's list: each torrent as /torrents/info gives it, summarised by seeding_qbit."""
+    raw = [{"hash": f"{i:040x}", "state": "stalledUP", "progress": 1.0, "tags": "", **t}
+           for i, t in enumerate(torrents, 1)]
+    summarised = [seeding_qbit._resumir(t) for t in raw]
+    monkeypatch.setattr(seeding_qbit, "_torrents", lambda *a, **k: (summarised, "", time.time()))
+
+
+def _torrent(path, size, *, tracker="https://emu-warez.com/announce/x", **extra):
+    return {"name": str(path).rsplit("/", 1)[-1], "content_path": str(path), "save_path": str(path).rsplit("/", 1)[0],
+            "total_size": size, "tracker": tracker, **extra}
+
+
+def _movie(conn, path, size, *, audio="spa", tmdb="7"):
+    conn.execute(
+        """INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status, path,
+                                      size_bytes, audio_languages, tmdb_id, resolution, source, updated_at)
+           VALUES ('movie', 'Peli', 'Disponible', 'Sin petición', 'N/A', ?, ?, ?, ?, '1080p', 'WEB-DL',
+                   CURRENT_TIMESTAMP)""", (str(path), size, audio, tmdb))
+    conn.commit()
+    return conn.execute("SELECT MAX(id) FROM library_items").fetchone()[0]
+
+
+def _file(tmp_path, name="Peli.2020.1080p.WEB-DL.mkv"):
+    path = tmp_path / "seed" / name
+    path.parent.mkdir(exist_ok=True)
+    path.write_bytes(b"x")
+    return path
+
+
+def _only(report):
+    assert len(report["rows"]) == 1, report["rows"]
+    return report["rows"][0]
+
+
+def test_name_key_ignores_punctuation_case_and_extension():
+    assert eu.name_key("Peli (2020) 1080p WEB-DL DD+5.1 H.264-GRUPO") == eu.name_key(
+        "peli.2020.1080p.WEB-DL.DD+5.1.H.264-GRUPO.mkv")
+
+
+def test_upload_matched_by_size_and_tracker_goes_to_the_other_tracker(conn, monkeypatch, tmp_path):
+    path = _file(tmp_path)
+    item = _movie(conn, path, 3 * GiB)
+    _read(conn, "emu", (101, "Peli (2020) 1080p WEB-DL", 3 * GiB))
+    _qbit(monkeypatch, _torrent(path, 3 * GiB))
+
+    report = eu.report(conn)
+    row = _only(report)
+    assert row["state"] == eu.READY and row["item_id"] == item and row["path"] == str(path)
+    assert row["url"] == f"{obtener('emu').url}/torrents/101" and row["hash"] == f"{1:040x}"
+    assert row["destinations"] == [{"tracker": "nobs", "state": eu.POSSIBLE, "text": None}]
+    assert report["ready_by_target"] == {"nobs": 1}
+    assert report["sources"][0] == {"tracker": "emu", "name": "eMuwarez", "read_at": "2026-12-18T10:00:00+00:00", "uploads": 1,
+                                    "made_with_app": 0, "in_qbit": 1, "matched": 1, "ready": 1}
+    assert "Sin catálogo local de N.O.B.S: no se ha mirado si ya lo tiene." in report["notices"]
+    # Read-only: nothing was written.
+    assert conn.execute("SELECT COUNT(*) FROM upload_jobs").fetchone()[0] == 0
+
+
+def test_the_comment_with_the_upload_page_wins_over_size(conn, monkeypatch, tmp_path):
+    a, b = _file(tmp_path, "A.mkv"), _file(tmp_path, "B.mkv")
+    _movie(conn, a, GiB)
+    _read(conn, "emu", (55, "Otra cosa", GiB))
+    _qbit(monkeypatch, _torrent(a, GiB, comment=f"{obtener('emu').url}/torrents/55"), _torrent(b, GiB))
+    assert _only(eu.report(conn))["path"] == str(a)
+
+
+def test_several_torrents_of_that_size_narrow_by_name_or_are_ambiguous(conn, monkeypatch, tmp_path):
+    a, b = _file(tmp_path, "Peli.2020.1080p.mkv"), _file(tmp_path, "Otra.2019.mkv")
+    _movie(conn, a, GiB)
+    _read(conn, "emu", (1, "Peli 2020 1080p", GiB))
+    _qbit(monkeypatch, _torrent(a, GiB), _torrent(b, GiB))
+    assert _only(eu.report(conn))["path"] == str(a)
+
+    _read(conn, "emu", (1, "Un nombre distinto", GiB))
+    row = _only(eu.report(conn))
+    assert row["state"] == eu.AMBIGUOUS and row["path"] is None
+
+
+def test_another_trackers_torrent_of_that_size_does_not_count(conn, monkeypatch, tmp_path):
+    path = _file(tmp_path)
+    _movie(conn, path, GiB)
+    _read(conn, "emu", (1, "Peli", GiB))
+    _qbit(monkeypatch, _torrent(path, GiB, tracker=f"{obtener('nobs').url}/announce/x"))
+    assert _only(eu.report(conn))["state"] == eu.NO_TORRENT
+
+
+def test_incomplete_unreachable_and_no_item(conn, monkeypatch, tmp_path):
+    path = _file(tmp_path)
+    _read(conn, "emu", (1, "Peli", GiB))
+    _qbit(monkeypatch, _torrent(path, GiB, state="downloading", progress=0.5))
+    row = _only(eu.report(conn))
+    assert row["state"] == eu.INCOMPLETE and "50 %" in row["reason"]
+
+    _qbit(monkeypatch, _torrent("/qbit/only/sees/Peli.mkv", GiB))
+    row = _only(eu.report(conn))
+    assert row["state"] == eu.UNREACHABLE and "/qbit/only/sees/Peli.mkv" in row["reason"]
+
+    _qbit(monkeypatch, _torrent(path, GiB))  # no library item of that path or size
+    assert _only(eu.report(conn))["state"] == eu.NO_ITEM
+
+
+def test_item_by_path_even_with_another_size_and_two_of_a_size_is_no_item(conn, monkeypatch, tmp_path):
+    path = _file(tmp_path)
+    item = _movie(conn, path, 5)  # the library's size is stale: the path decides
+    _read(conn, "emu", (1, "Peli", GiB))
+    _qbit(monkeypatch, _torrent(path, GiB))
+    assert _only(eu.report(conn))["item_id"] == item
+
+    conn.execute("UPDATE library_items SET path = '/elsewhere/a.mkv', size_bytes = ?", (GiB,))
+    _movie(conn, "/elsewhere/b.mkv", GiB)
+    conn.commit()
+    assert _only(eu.report(conn))["state"] == eu.NO_ITEM  # two items of that size: not guessed
+
+
+def test_uploads_made_with_emuwarr_are_counted_not_listed(conn, monkeypatch, tmp_path):
+    path = _file(tmp_path)
+    item = _movie(conn, path, GiB)
+    conn.execute("INSERT INTO upload_jobs (library_item_id, title, path, status, stage, tracker, result_torrent_id, "
+                 "created_at, updated_at) VALUES (?, 'X', '', 'completed', 'completed', 'emu', '9', "
+                 "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", (item,))
+    conn.commit()
+    _read(conn, "emu", (9, "Peli", GiB))
+    _qbit(monkeypatch, _torrent(path, GiB))
+    report = eu.report(conn)
+    assert report["rows"] == [] and report["sources"][0]["made_with_app"] == 1
+
+
+def test_already_on_the_target(conn, monkeypatch, tmp_path):
+    path = _file(tmp_path)
+    _movie(conn, path, GiB)
+    _read(conn, "emu", (1, "Peli", GiB))
+    # qBittorrent seeds the same file for N.O.B.S too.
+    _qbit(monkeypatch, _torrent(path, GiB),
+          {**_torrent(path, GiB, tracker=f"{obtener('nobs').url}/announce/x"), "hash": "f" * 40})
+    row = _only(eu.report(conn))
+    assert row["state"] == eu.NOWHERE and row["destinations"][0]["state"] == eu.ALREADY
+
+    # Or your N.O.B.S uploads have one of that size.
+    _qbit(monkeypatch, _torrent(path, GiB))
+    _read(conn, "nobs", (77, "Peli", GiB))
+    rows = {r["source"]: r for r in eu.report(conn)["rows"]}
+    assert rows["emu"]["destinations"][0]["state"] == eu.ALREADY
+    # Which works the other way round too: the N.O.B.S upload is on eMuwarez already.
+    assert rows["nobs"]["state"] == eu.NO_TORRENT  # its torrent announces to eMuwarez
+
+
+def test_catalog_and_rules_decide_the_destination(conn, monkeypatch, tmp_path):
+    path = _file(tmp_path)
+    item = _movie(conn, path, GiB)
+    _read(conn, "emu", (1, "Peli", GiB))
+    _qbit(monkeypatch, _torrent(path, GiB))
+    conn.execute("INSERT INTO emu_catalog (tracker, category, tmdb_id, resolution, source, name) "
+                 "VALUES ('nobs', 'Películas', '7', '1080p', 'WEB-DL', 'Peli 1080p WEB-DL')")
+    set_state(conn, emu_catalog._clave(emu_catalog.SYNC_COMPLETED_STATE_KEY, obtener("nobs")), "2026-12-18T00:00:00")
+    conn.commit()
+    row = _only(eu.report(conn))
+    assert row["state"] == eu.NOWHERE
+    assert row["destinations"][0] == {"tracker": "nobs", "state": eu.HAS_IT,
+                                      "text": emu_catalog.motivo_ya_lo_tiene(obtener("nobs"))}
+
+    conn.execute("DELETE FROM emu_catalog")
+    conn.execute("UPDATE library_items SET audio_languages = 'eng' WHERE id = ?", (item,))
+    conn.commit()
+    destination = _only(eu.report(conn))["destinations"][0]
+    assert destination["state"] == eu.REFUSED and destination["text"].startswith("No va a N.O.B.S: ")
+
+
+def test_a_season_pack_folder_matches_its_season_with_small_extras(conn, monkeypatch, tmp_path):
+    conn.execute("INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status, "
+                 "updated_at) VALUES ('series', 'Serie', 'Disponible', 'Sin petición', 'N/A', CURRENT_TIMESTAMP)")
+    series = conn.execute("SELECT MAX(id) FROM library_items").fetchone()[0]
+    conn.execute("INSERT INTO library_items (item_type, title, parent_id, season_number, local_status, request_status, "
+                 "nomenclature_status, updated_at) VALUES ('season', 'Serie', ?, 1, 'Disponible', 'Sin petición', "
+                 "'N/A', CURRENT_TIMESTAMP)", (series,))
+    season = conn.execute("SELECT MAX(id) FROM library_items").fetchone()[0]
+    for n in (1, 2):
+        conn.execute("INSERT INTO library_items (item_type, title, parent_id, season_number, episode_number, path, "
+                     "size_bytes, audio_languages, local_status, request_status, nomenclature_status, updated_at) "
+                     "VALUES ('episode', 'Serie', ?, 1, ?, ?, ?, 'spa', 'Disponible', 'Sin petición', 'N/A', "
+                     "CURRENT_TIMESTAMP)", (season, n, f"/tv/Serie/Season 1/S01E0{n}.mkv", GiB))
+    conn.commit()
+    pack = tmp_path / "seed" / "Serie.S01.1080p.WEB-DL"
+    pack.mkdir(parents=True)
+    _read(conn, "emu", (3, "Serie S01 1080p WEB-DL", 2 * GiB + 4096))
+    _qbit(monkeypatch, _torrent(pack, 2 * GiB + 4096))  # the episodes and an .nfo
+    row = _only(eu.report(conn))
+    assert row["item_id"] == season and row["item_type"] == "season"
+
+
+def test_without_qbittorrent_or_readings(conn, monkeypatch):
+    monkeypatch.setattr(seeding_qbit, "_torrents", lambda *a, **k: (None, "sin conexión", time.time()))
+    _read(conn, "emu", (1, "Peli", GiB))
+    report = eu.report(conn)
+    assert report["qbit_available"] is False and report["message"] == "sin conexión" and report["rows"] == []
+
+    conn.execute("DELETE FROM app_state")
+    conn.commit()
+    _qbit(monkeypatch)
+    report = eu.report(conn)
+    assert report["qbit_available"] is True and report["rows"] == []
+    assert any("N.O.B.S" in n for n in report["notices"])
+
+
+def test_two_thousand_uploads_read_the_database_a_bounded_number_of_times(conn, monkeypatch, tmp_path):
+    """At scale: one query for each list (uploads, torrents, library, jobs, items in chunks), plus a few per matched
+    item for its destination (catalog and rules, cached per item and tracker), never one per torrent or upload."""
+    n = 2000
+    seed = tmp_path / "seed"
+    seed.mkdir()
+    torrents, uploads = [], []
+    for i in range(n):
+        path = seed / f"Peli.{i}.mkv"
+        path.write_bytes(b"")
+        size = GiB + i
+        _movie(conn, path, size, tmdb=str(i))
+        torrents.append(_torrent(path, size))
+        uploads.append((i + 1, f"Peli {i}", size))
+    _read(conn, "emu", *uploads)
+    _qbit(monkeypatch, *torrents)
+    queries = []
+    conn.set_trace_callback(queries.append)
+    started = time.monotonic()
+    report = eu.report(conn)
+    elapsed = time.monotonic() - started
+    conn.set_trace_callback(None)
+    assert report["sources"][0]["ready"] == n and report["ready_by_target"] == {"nobs": n}
+    per_item = (len(queries) - 50) / n
+    assert per_item < 8, per_item
+    assert elapsed < 20, elapsed
+
+
+def test_endpoint_needs_a_session_and_gives_the_report(client, auth_headers, monkeypatch, tmp_path):
+    assert client.get("/api/uploads/externas").status_code == 401
+    c = connect(db_path())
+    for prefix in ("emu", "nobs"):
+        set_setting(c, f"{prefix}.api_key", "clave")
+        set_setting(c, f"{prefix}.username", "GRUPO")
+    set_setting(c, "qbit.url", "http://qbit.local:8080")
+    c.commit()
+    path = _file(tmp_path)
+    _movie(c, path, GiB)
+    _read(c, "emu", (1, "Peli", GiB))
+    c.close()
+    _qbit(monkeypatch, _torrent(path, GiB))
+    body = client.get("/api/uploads/externas", headers=auth_headers).json()
+    assert body["targets"][0]["id"] == "emu" and "nombre" in body["targets"][0]
+    assert body["rows"][0]["state"] == "ready" and body["rows"][0]["destinations"][0]["tracker"] == "nobs"
+    assert body["sources"][0]["name"] == "eMuwarez" and body["ready_by_target"] == {"nobs": 1}

@@ -466,3 +466,54 @@ export async function descargarRegistro(jobId: number, ocultar: boolean): Promis
   const texto = await api.get<string>(`/uploads/${jobId}/logs/descarga?ocultar=${ocultar}`)
   guardarArchivo(new Blob([texto], { type: 'text/plain' }), `subida-${jobId}.log`)
 }
+
+// Your uploads made outside eMuwarr and where each could also go (services/external_uploads.py). Read-only.
+export type ExternalUploadState = 'ready' | 'nowhere' | 'no_item' | 'unreachable' | 'incomplete' | 'ambiguous' | 'no_torrent'
+export type DestinationState = 'possible' | 'review' | 'already' | 'has_it' | 'refused'
+
+export interface ExternalDestination {
+  tracker: string
+  state: DestinationState
+  text: string | null
+}
+
+export interface ExternalUpload {
+  source: string
+  torrent_id: number
+  name: string
+  size: number | null
+  url: string
+  state: ExternalUploadState
+  reason: string | null
+  hash: string | null
+  path: string | null
+  item_id: number | null
+  item_title: string | null
+  item_type: string | null
+  destinations: ExternalDestination[]
+}
+
+export interface ExternalSource {
+  tracker: string
+  name: string
+  read_at: string | null
+  uploads: number
+  made_with_app: number
+  in_qbit: number
+  matched: number
+  ready: number
+}
+
+export interface ExternalUploadsReport {
+  qbit_available: boolean
+  message: string | null
+  sources: ExternalSource[]
+  targets: TrackerParaSubir[]
+  ready_by_target: Record<string, number>
+  notices: string[]
+  rows: ExternalUpload[]
+}
+
+export async function getExternalUploads(): Promise<ExternalUploadsReport> {
+  return api.get<ExternalUploadsReport>('/uploads/externas')
+}
