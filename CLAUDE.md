@@ -51,6 +51,11 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
 
 ## Verify
 
+- One command: `scripts/verificar.sh --rapid` (~20 s: ruff `E9,F` on the app and Uploadrr, the i18n tests and the
+  architecture guards below, `tsc` and the frontend i18n test) before every push; `--complet` runs everything CI runs
+  (the suites below). `--rapid` skips a part whose tools aren't installed, `--complet` fails. Opt-in pre-push hook that
+  runs `--rapid`: `git config core.hooksPath .githooks` (skip once with `git push --no-verify`). A new guard test goes
+  into its `guardas` list.
 - Backend: run the tests in Linux (hardlinks, mediainfo, mkvtoolnix), e.g. `python:3.15-slim` with
   `pip install -c constraints.txt -e ".[web,dev]"`, then `python -m pytest tests -q -p no:cacheprovider` (~5200 tests, ~7 min).
   On Windows, copy the tree into the container (`cp -r /src/. /w/`) rather than running on the bind mount.
