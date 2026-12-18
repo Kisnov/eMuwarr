@@ -30,6 +30,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           ISSUE: ${{ github.event.issue.number }}
+          YA_MARCADA: ${{ contains(github.event.issue.labels.*.name, 'falta-diagnostico') }}
           BODY: ${{ github.event.issue.body }}
         run: |
           set -euo pipefail
@@ -43,8 +44,10 @@ jobs:
           esac
           marca='<!-- diagnostico-fallos -->'
           if [ "$falta" = 1 ]; then
+            # Already labelled means it was already asked; otherwise look for the marker on every page of comments.
+            if [ "$YA_MARCADA" = true ]; then exit 0; fi
             gh api -X POST "repos/$REPO/issues/$ISSUE/labels" -f 'labels[]=falta-diagnostico' >/dev/null
-            if ! gh api "repos/$REPO/issues/$ISSUE/comments?per_page=100" --jq '.[].body' | grep -qF "$marca"; then
+            if ! gh api --paginate "repos/$REPO/issues/$ISSUE/comments?per_page=100" --jq '.[].body' | grep -qF "$marca"; then
               printf '%s\n' "$marca" \
                 "Para poder mirarlo hace falta el diagnóstico de la app: en Configuración → Diagnóstico (o en el registro de la subida que falló) pulsa «Copiar diagnóstico» y pégalo editando el informe, en el campo «Diagnóstico». Quita antes lo que no quieras compartir." \
                 > /tmp/comentario.md
