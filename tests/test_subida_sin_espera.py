@@ -303,7 +303,7 @@ def _cmd(tmp_path):
 
 
 def test_cancelar_un_arranque_directo_que_espera_turno_no_lo_lanza(
-        db_conn, tmp_path, puerta, fake_uploadrr_emu_dir, fake_uploadrr_python_path, monkeypatch):
+        db_conn, tmp_path, puerta, fake_uploadrr_emu_dir, fake_uploadrr_python_path, monkeypatch, caplog):
     """El arranque directo espera plaza siguiendo en 'ready', y Cancelar lo
     rechazaba («no está en ejecución»): al liberarse la plaza, se subía igual."""
     from unittest.mock import MagicMock
@@ -314,6 +314,7 @@ def test_cancelar_un_arranque_directo_que_espera_turno_no_lo_lanza(
     popen = MagicMock()
     monkeypatch.setattr("subprocess.Popen", popen)
 
+    caplog.set_level("INFO", logger="emuwarez.upload")
     ocupa = _fila_en_cola(db_conn)
     assert puerta.acquire(ocupa)
     try:
@@ -337,6 +338,11 @@ def test_cancelar_un_arranque_directo_que_espera_turno_no_lo_lanza(
     popen.assert_not_called()
     assert _estado(db_conn, jid)["status"] == "cancelled"
     assert puerta._active == 0 and puerta._retirados == set()
+    # Its structured `start` line gets one `end`, so the log doesn't show it as still running.
+    lineas = [r.getMessage() for r in caplog.records
+              if r.getMessage().startswith("[upload] [") and f"job={jid} " in r.getMessage()]
+    assert [linea.split(" ")[1] for linea in lineas] == ["[start]", "[end]"]
+    assert "resultado=cancelled" in lineas[-1]
 
 
 def test_una_fila_ready_sin_arrancar_sigue_sin_poderse_cancelar(db_conn, tmp_path):

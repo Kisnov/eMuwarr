@@ -170,17 +170,17 @@ def test_run_unknown_task_raises(db_conn):
 # ---------------------------------------------------------------------------
 
 def test_claim_due_tasks_all_due_initially(db_conn):
-    from emuwarez_uploadrr.services.scheduler import DEFAULT_TASKS
+    from emuwarez_uploadrr.services.scheduler import DEFAULT_TASKS, WAIT_FIRST_INTERVAL
 
     claimed = claim_due_tasks(db_conn)
-    assert set(claimed) == {t[0] for t in DEFAULT_TASKS}
+    assert set(claimed) == {t[0] for t in DEFAULT_TASKS} - WAIT_FIRST_INTERVAL
 
 
 def test_claim_due_tasks_does_not_reclaim_immediately(db_conn):
-    from emuwarez_uploadrr.services.scheduler import DEFAULT_TASKS
+    from emuwarez_uploadrr.services.scheduler import DEFAULT_TASKS, WAIT_FIRST_INTERVAL
 
     first = claim_due_tasks(db_conn)
-    assert len(first) == len(DEFAULT_TASKS)
+    assert len(first) == len(DEFAULT_TASKS) - len(WAIT_FIRST_INTERVAL)
     second = claim_due_tasks(db_conn)
     assert second == []  # grace window pushed next_run_at forward
 
@@ -198,7 +198,7 @@ def test_claim_due_tasks_respects_disabled_flag(db_conn):
 # ---------------------------------------------------------------------------
 
 def test_tick_due_tasks_runs_all_on_first_tick(isolated_db):
-    from emuwarez_uploadrr.services.scheduler import DEFAULT_TASKS
+    from emuwarez_uploadrr.services.scheduler import DEFAULT_TASKS, WAIT_FIRST_INTERVAL
 
     with patch("emuwarez_uploadrr.services.library.sync_all") as mock_lib, \
          patch("emuwarez_uploadrr.services.requests.sync_emu_requests") as mock_emu, \
@@ -212,7 +212,7 @@ def test_tick_due_tasks_runs_all_on_first_tick(isolated_db):
         results = tick_due_tasks()
 
     task_keys = {r["task_key"] for r in results}
-    assert task_keys == {t[0] for t in DEFAULT_TASKS}
+    assert task_keys == {t[0] for t in DEFAULT_TASKS} - WAIT_FIRST_INTERVAL
     assert all(r["status"] in ("completed", "skipped") for r in results)
 
 
@@ -271,7 +271,27 @@ def test_emu_request_sync_failure_is_recorded_with_its_message(db_conn):
 
 def test_full_catalog_sync_is_weekly_with_a_daily_floor(db_conn):
     tarea = {t["task_key"]: t for t in list_scheduled_tasks(db_conn)}[TASK_EMU_CATALOG_FULL]
-    assert (tarea["interval_minutes"], tarea["min_interval_minutes"], tarea["manual_allowed"]) == (10080, 1440, 1)
+    assert (tarea["interval_minutes"], tarea["min_interval_minutes"], tarea["manual_allowed"]) == (43200, 1440, 1)
+
+
+def test_a_full_catalog_task_left_weekly_becomes_monthly_once(db_conn):
+    """Installs from before the daily read kept 10080; one the user set to another interval keeps it."""
+    from emuwarez_uploadrr.database import set_state
+    from emuwarez_uploadrr.services.scheduler import FULL_CATALOG_MONTHLY_STATE_KEY
+    list_scheduled_tasks(db_conn)
+    ayer = datetime.now(timezone.utc) - timedelta(days=1)
+    db_conn.execute("UPDATE scheduled_tasks SET interval_minutes = 10080, last_run_at = ? WHERE task_key = ?",
+                    (ayer.isoformat(), TASK_EMU_CATALOG_FULL))
+    set_state(db_conn, FULL_CATALOG_MONTHLY_STATE_KEY, "")
+    db_conn.commit()
+    tarea = {t["task_key"]: t for t in list_scheduled_tasks(db_conn)}[TASK_EMU_CATALOG_FULL]
+    assert tarea["interval_minutes"] == 43200
+    assert abs(datetime.fromisoformat(tarea["next_run_at"]) - (ayer + timedelta(days=30))) < timedelta(seconds=1)
+    # Once only: a weekly interval the user picks afterwards stays.
+    # (A task that never ran keeps its next run: see the test below.)
+    db_conn.execute("UPDATE scheduled_tasks SET interval_minutes = 10080 WHERE task_key = ?", (TASK_EMU_CATALOG_FULL,))
+    db_conn.commit()
+    assert {t["task_key"]: t for t in list_scheduled_tasks(db_conn)}[TASK_EMU_CATALOG_FULL]["interval_minutes"] == 10080
 
 
 def test_the_new_torrents_catalog_task_is_daily_and_reads_only_what_is_new(db_conn):
@@ -289,6 +309,28 @@ def test_the_new_torrents_catalog_task_is_daily_and_reads_only_what_is_new(db_co
     # A throttled read comes back a minute after the throttle lifts, not a day later.
     espera = datetime.fromisoformat(run["next_run_at"]) - datetime.now(timezone.utc)
     assert timedelta(seconds=100) < espera <= timedelta(seconds=121)
+
+
+def test_the_new_torrents_catalog_task_waits_a_day_for_its_first_run(db_conn):
+    """It arrives with an update, usually right after a full read: it must not fire at the next startup."""
+    db_conn.execute("DELETE FROM scheduled_tasks WHERE task_key = ?", (TASK_EMU_CATALOG_NEW,))
+    db_conn.commit()
+    tarea = {t["task_key"]: t for t in list_scheduled_tasks(db_conn)}[TASK_EMU_CATALOG_NEW]
+    espera = datetime.fromisoformat(tarea["next_run_at"]) - datetime.now(timezone.utc)
+    assert timedelta(hours=23) < espera <= timedelta(days=1)
+    assert TASK_EMU_CATALOG_NEW not in claim_due_tasks(db_conn)
+
+
+def test_a_weekly_full_catalog_task_that_never_ran_keeps_its_next_run(db_conn):
+    from emuwarez_uploadrr.database import set_state
+    from emuwarez_uploadrr.services.scheduler import FULL_CATALOG_MONTHLY_STATE_KEY
+    list_scheduled_tasks(db_conn)
+    db_conn.execute("UPDATE scheduled_tasks SET interval_minutes = 10080, last_run_at = NULL, next_run_at = NULL "
+                    "WHERE task_key = ?", (TASK_EMU_CATALOG_FULL,))
+    set_state(db_conn, FULL_CATALOG_MONTHLY_STATE_KEY, "")
+    db_conn.commit()
+    tarea = {t["task_key"]: t for t in list_scheduled_tasks(db_conn)}[TASK_EMU_CATALOG_FULL]
+    assert (tarea["interval_minutes"], tarea["next_run_at"]) == (43200, None)
 
 
 def test_full_catalog_sync_is_scheduled_when_due_and_not_before(isolated_db):

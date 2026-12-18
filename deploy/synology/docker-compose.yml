@@ -1,0 +1,36 @@
+# Proyecto de Container Manager (DSM 7.2+) para eMuwarr. Guía: docs/INSTALAR_NAS.md.
+#
+# Antes de crear el proyecto, cambia estos tres valores por los tuyos:
+#   - user: "1026:100"   → UID:GID de tu usuario de DSM (por SSH: `id tu_usuario`).
+#                           Tiene que ser el dueño de la media, o enlazará con enlaces simbólicos.
+#   - /volume1/docker/emuwarr/config → carpeta de configuración (créala antes, con ese dueño).
+#   - /volume1/data → carpeta compartida que contiene la media Y la carpeta de subidas.
+#                     Tiene que ser UNA sola carpeta compartida: un enlace duro no cruza de una a otra.
+# Las claves (TMDb, eMuwarez, Radarr...) NO van aquí: se ponen en la web, http://<IP-del-NAS>:9494.
+
+services:
+  emuwarr:
+    image: ghcr.io/kisnov/emuwarr:latest
+    container_name: emuwarr
+    restart: unless-stopped
+    init: true
+    user: "1026:100"
+    ports:
+      - "9494:9494"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    # Cada subida activa puede ocupar un núcleo y ~0,8 GB. Sube los dos valores a la vez si subes
+    # «Subidas en paralelo» en Configuración.
+    cpus: "2"
+    mem_limit: "2g"
+    environment:
+      TZ: Europe/Madrid
+      CONFIG_DIR: /config
+      # Dentro de /data, para estar en el mismo sistema de ficheros que la media.
+      UPLOADRR_UPLOADS_DIR: /data/uploads/emu
+    volumes:
+      - /volume1/docker/emuwarr/config:/config
+      - /volume1/data:/data

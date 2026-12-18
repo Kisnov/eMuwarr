@@ -309,6 +309,21 @@ def _not_in_catalog(conn: sqlite3.Connection, rows: list[dict], tracker: Tracker
     return len(ids - stored)
 
 
+def _known_max_id(conn: sqlite3.Connection, tracker: Tracker) -> int:
+    """The highest torrent id a finished read of `tracker` stored; 0 when it was never read whole.
+
+    A catalog stored before that bookkeeping existed gives its own highest id, so it isn't walked whole again."""
+    try:
+        known = int(get_state(conn, _clave(MAX_ID_STATE_KEY, tracker)) or 0)
+    except (TypeError, ValueError):
+        known = 0
+    if known:
+        return known
+    row = conn.execute("SELECT MAX(CAST(torrent_id AS INTEGER)) FROM emu_catalog WHERE tracker = ?",
+                       (tracker.id,)).fetchone()
+    return int(row[0] or 0)
+
+
 def _max_torrent_id(rows: list[dict]) -> int:
     return max((_row_id(r) for r in rows), default=0)
 
@@ -1018,23 +1033,26 @@ def start_emu_sync_background(force: bool = False, mode: str = "incremental") ->
         motivo = motivo_subida_en_marcha(conn)
         if motivo:
             return {"status": "busy", "message": motivo}
-        wait = seconds_until_next_sync(conn, mode)
-        if wait > 0 and not force:
-            return {"status": "throttled", "wait_seconds": wait}
+        # Check and claim in one step under the lock: two starts at once (two tabs, the button and an MCP client)
+        # can't both pass the throttle, and only the run that claimed it may restore the timestamps it saved.
         with _SYNC_LOCK:
+            wait = seconds_until_next_sync(conn, mode)
+            if wait > 0 and not force:
+                return {"status": "throttled", "wait_seconds": wait}
             if _SYNC_PROGRESS.get("active"):
                 return {"status": "started", "ya_en_marcha": True}  # one already running
-        # Record the throttle NOW (at start), not at the end — otherwise a slow
-        # or stalled download leaves no throttle and a page refresh lets you
-        # relaunch it. Saved so a failed run can restore it. A full pass also
-        # counts as a sync, so it bumps both timestamps.
-        prev = get_state(conn, SYNC_STATE_KEY)
-        prev_full = get_state(conn, FULL_SYNC_STATE_KEY)
-        now_iso = _utcnow().isoformat()
-        set_state(conn, SYNC_STATE_KEY, now_iso)
-        if is_full:
-            set_state(conn, FULL_SYNC_STATE_KEY, now_iso)
-        conn.commit()
+            # Record the throttle NOW (at start), not at the end — otherwise a slow
+            # or stalled download leaves no throttle and a page refresh lets you
+            # relaunch it. Saved so a failed run can restore it. A full pass also
+            # counts as a sync, so it bumps both timestamps.
+            prev = get_state(conn, SYNC_STATE_KEY)
+            prev_full = get_state(conn, FULL_SYNC_STATE_KEY)
+            now_iso = _utcnow().isoformat()
+            set_state(conn, SYNC_STATE_KEY, now_iso)
+            if is_full:
+                set_state(conn, FULL_SYNC_STATE_KEY, now_iso)
+            conn.commit()
+            _SYNC_PROGRESS["active"] = True
     finally:
         conn.close()
     _set_progress(active=True, done=False, error=None, error_otros=None, phase=t("Iniciando…"), torrents=0, items=0,
@@ -1074,22 +1092,36 @@ def start_emu_sync_background(force: bool = False, mode: str = "incremental") ->
         finally:
             c.close()
             if restaurar:
-                try:
-                    cc = connect(db_path())
-                    set_state(cc, SYNC_STATE_KEY, prev or "")
-                    if is_full:
-                        set_state(cc, FULL_SYNC_STATE_KEY, prev_full or "")
-                    cc.commit()
-                    cc.close()
-                except Exception:  # noqa: BLE001
-                    pass
+                _restore_throttle(prev, prev_full, is_full)
             # El aviso del final cuenta los torrents de eMuwarez, no los del último tracker.
             _set_progress(active=False, done=True, torrents=torrents_emu, tracker=EMU.id, tracker_nombre=EMU.nombre)
             # Aquí termina la sincronización del catálogo, salga bien o mal.
             publish(EVENT_SYNC_FINISHED, {"que": "catalogo"})
 
-    threading.Thread(target=_run, daemon=True).start()
+    try:
+        threading.Thread(target=_run, daemon=True).start()
+    except Exception:
+        _restore_throttle(prev, prev_full, is_full)  # nothing ran, so the next start mustn't wait for it
+        _set_progress(active=False)
+        publish(EVENT_SYNC_FINISHED, {"que": "catalogo"})
+        raise
     return {"status": "started"}
+
+
+def _restore_throttle(prev: Optional[str], prev_full: Optional[str], is_full: bool) -> None:
+    """Put back the throttle timestamps a start recorded, for a run that failed or never ran. Never raises."""
+    from ..database import connect, db_path
+    try:
+        cc = connect(db_path())
+        try:
+            set_state(cc, SYNC_STATE_KEY, prev or "")
+            if is_full:
+                set_state(cc, FULL_SYNC_STATE_KEY, prev_full or "")
+            cc.commit()
+        finally:
+            cc.close()
+    except Exception:  # noqa: BLE001
+        logger.warning("Catálogo: no se pudo restaurar el freno de la sincronización", exc_info=True)
 
 
 def _notify_if_unique_content_changed(conn: sqlite3.Connection) -> None:
@@ -1146,7 +1178,7 @@ def sync_emu_catalog(conn: sqlite3.Connection, *, force: bool = False, mode: str
     mode="full" re-downloads the whole catalog and replaces it (reconciles
     torrents deleted on the tracker); mode="incremental" only fetches torrents
     newer than the last sync and appends them (fast, but can't detect deletions).
-    A first sync with no baseline is always full regardless of mode."""
+    A first sync with no baseline is always full regardless of mode: a tracker never read can't tell new from old."""
     wait = seconds_until_next_sync(conn, mode)
     if wait > 0 and not force:
         return {"status": "throttled", "wait_seconds": wait, "torrents": 0, "items": 0}
@@ -1177,10 +1209,7 @@ def sync_emu_catalog(conn: sqlite3.Connection, *, force: bool = False, mode: str
         import time
         # Incremental: only fetch torrents newer than the highest id we already have.
         # First sync ever (no stored max) → full download.
-        try:
-            known_max_id = int(get_state(conn, _clave(MAX_ID_STATE_KEY, tracker)) or 0)
-        except (TypeError, ValueError):
-            known_max_id = 0
+        known_max_id = _known_max_id(conn, tracker)
         # Incremental unless a full pass is requested (or there's no baseline yet).
         incremental = (mode != "full") and known_max_id > 0
         # Estimate the page total (the API doesn't send last_page): a full pass is

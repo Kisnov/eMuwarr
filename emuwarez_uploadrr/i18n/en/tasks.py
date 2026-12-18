@@ -9,9 +9,9 @@ tasks: dict[str, str] = {
         "Downloads the open requests from eMuwarez and from every other tracker with a key, and matches them against "
         "your library. Once a day, to use few API calls.",
     "Sincronizar catálogo (completo)": "Sync catalogue (full)",
-    "Vuelve a descargar todo el catálogo de eMuwarez y de cada otro tracker con clave, lo único que detecta los torrents borrados del tracker. Una vez por semana, para gastar pocas llamadas de la API.":
+    "Vuelve a descargar todo el catálogo de eMuwarez y de cada otro tracker con clave, lo único que detecta los torrents borrados del tracker. Una vez al mes: los nuevos ya entran cada día.":
         "Downloads the whole catalogue of eMuwarez and of every other tracker with a key again, the only thing that "
-        "detects torrents deleted from the tracker. Once a week, to use few API calls.",
+        "detects torrents deleted from the tracker. Once a month: new ones already come in every day.",
     "Sincronizar catálogo (nuevo)": "Sync catalogue (new)",
     "Lee solo los torrents nuevos del catálogo de eMuwarez y de cada otro tracker con clave, y los que un moderador aprobó tarde: unas pocas llamadas de la API por tracker. Los borrados los ve la completa.":
         "Reads only the new torrents in the catalogue of eMuwarez and of every other tracker with a key, and the ones a "
@@ -20,6 +20,19 @@ tasks: dict[str, str] = {
     "Comprueba cada pocos minutos si Radarr y Sonarr responden y sincroniza la instancia que vuelve tras estar apagada.":
         "Checks every few minutes whether Radarr and Sonarr respond, and syncs an instance that comes back after "
         "being down.",
+    "Identificar carpetas manuales": "Identify manual folders",
+    "Identifica en TMDb lo que hay en tus carpetas manuales: por el id que lleve el nombre o el .nfo ({tmdb-…}, [imdbid-tt…]), y si no, buscando el título para que confirmes la propuesta. Con miles de títulos lo reparte en pasadas de dos minutos seguidas, y arranca sola al escanear una carpeta con títulos nuevos.":
+        "Identifies on TMDb what is in your manual folders: by the id in the name or the .nfo ({tmdb-…}, "
+        "[imdbid-tt…]), or else by searching the title so you confirm the proposal. With thousands of titles it "
+        "spreads them over back-to-back two-minute passes, and it starts by itself when a scanned folder has new "
+        "titles.",
+    "No hay nada por identificar en las carpetas manuales": "Nothing to identify in the manual folders",
+    "Falta la clave de TMDb: {n} títulos de carpetas manuales esperan":
+        "The TMDb key is missing: {n} titles of manual folders are waiting",
+    "Ya hay una identificación de carpetas manuales en marcha": "Manual folders are already being identified",
+    "{identificadas} identificados por su id, {propuestas} con propuesta de TMDb; quedan {quedan} por buscar":
+        "{identificadas} identified by their id, {propuestas} with a TMDb proposal; {quedan} left to search",
+    "(se paró: {motivo})": "(stopped: {motivo})",
     "Leer tu cuenta": "Read your account",
     "Lee tu perfil de eMuwarez y de cada otro tracker con clave (una llamada a la API por tracker) para que Estadísticas tenga el dato de cada día aunque no abras la interfaz. Si el Panel ya lo leyó hace menos de una hora, no vuelve a llamar.":
         "Reads your profile on eMuwarez and on every other tracker with a key (one API call per tracker) so Stats has "

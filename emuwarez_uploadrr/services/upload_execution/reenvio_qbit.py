@@ -10,6 +10,7 @@ compruebe los ficheros) y la puerta da turno por id, así que el id de una subid
 """
 from __future__ import annotations
 
+import logging
 import os
 import threading
 import time
@@ -24,6 +25,7 @@ from ..uploadrr_events import (
     EventState, EventFollower, delete_file, failure_message, prepare_file,
 )
 from ..uploadrr_progress import parse_uploadrr_progress
+from ..structured_log import duration_ms, log_event
 from .comun import QBIT_AÑADIDO, _collect_secrets, _get_db_conn, _now, logger, mensaje_qbit_fallo, redact_secrets
 from .config import borrar_config_de_la_subida, preparar_config_de_la_subida, sin_config_por_subida
 from .consultas import build_uploadrr_execution_command, get_upload_job, tracker_del_trabajo
@@ -125,11 +127,14 @@ def reenviar_a_qbittorrent(job_id: int, *, conn=None, wait: bool = False) -> dic
             conn.close()
     hilo = threading.Thread(target=_reenviar, args=(job_id, torrent_id, cmd, secrets, tracker_del_trabajo(job)),
                             daemon=True)
+    # Before the thread starts, so its end or fail line can't come first.
+    log_event(logger, "qbit_resend", "start", "Reenvío a qBittorrent", job=job_id, torrent=torrent_id)
     try:
         hilo.start()
     except RuntimeError as exc:
         # Without a thread nobody would clear 'en_curso': the upload couldn't be deleted or restored until a restart.
-        logger.error("Reenvío %s: no se pudo arrancar el hilo: %s", job_id, exc)
+        log_event(logger, "qbit_resend", "fail", "Reenvío a qBittorrent: no se pudo arrancar el hilo",
+                  level=logging.ERROR, job=job_id, torrent=torrent_id, error=texto_de_error(exc))
         mensaje = t("No se pudo arrancar el reenvío: el sistema no admite más hilos. Inténtalo de nuevo.")
         try:
             append_upload_log(job_id, "error", mensaje, stream="system")
@@ -137,7 +142,6 @@ def reenviar_a_qbittorrent(job_id: int, *, conn=None, wait: bool = False) -> dic
             logger.warning("Reenvío %s: no se pudo registrar el fallo al arrancar", job_id, exc_info=True)
         _write_final_state(job_id, FALLIDO)
         return {"ok": False, "error": "sin_hilo", "message": mensaje}
-    logger.info("Reenvío a qBittorrent (job %s, torrent %s)", job_id, torrent_id)
     if wait:
         hilo.join()
     return {"ok": True, "error": None, "message": t("Reenviando a qBittorrent.")}
@@ -228,6 +232,7 @@ def _lanzar(job_id: int, torrent_id: str, cmd: dict, secrets: list[str], destino
 
 
 def _reenviar(job_id: int, torrent_id: str, cmd: dict, secrets: list[str], destino=EMU) -> None:
+    empezada = time.monotonic()
     try:
         resultado, final = _lanzar(job_id, torrent_id, cmd, secrets, destino)
     except Exception as exc:
@@ -239,7 +244,11 @@ def _reenviar(job_id: int, torrent_id: str, cmd: dict, secrets: list[str], desti
             mark_phase_done(job_id, "qbittorrent_add")
     except Exception:
         logger.exception("Reenvío %s: no se pudo guardar el resultado (%s)", job_id, resultado)
-    _write_final_state(job_id, resultado)
+    guardado = _write_final_state(job_id, resultado)
+    # After the state is saved: an end line means the app recorded the result, not only that Uploadrr said so.
+    log_event(logger, "qbit_resend", "end" if resultado == OK and guardado else "fail", "Reenvío a qBittorrent",
+              job=job_id, torrent=torrent_id, resultado=resultado, guardado=guardado,
+              durationMs=duration_ms(empezada), error=None if resultado == OK else final)
     if resultado == OK:
         try:
             seeding_qbit.olvidar_cache()
@@ -247,18 +256,18 @@ def _reenviar(job_id: int, torrent_id: str, cmd: dict, secrets: list[str], desti
             logger.exception("Reenvío %s: no se pudo olvidar la caché de qBittorrent", job_id)
 
 
-def _write_final_state(job_id: int, resultado: str) -> None:
+def _write_final_state(job_id: int, resultado: str) -> bool:
     """Writes the resend's final state, retried when the DB is busy: a row left 'en_curso' blocks deleting it and makes
-    new uploads of the same content wait for it until the next restart."""
+    new uploads of the same content wait for it until the next restart. True once saved."""
     for intento in range(1, _STATE_WRITE_ATTEMPTS + 1):
         try:
             _escribir_estado(job_id, resultado)
-            return
+            return True
         except Exception:
             if intento == _STATE_WRITE_ATTEMPTS:
                 logger.error("Reenvío %s: no se pudo guardar el estado (%s) tras %d intentos; queda en curso hasta "
                              "reiniciar", job_id, resultado, intento, exc_info=True)
-                return
+                return False
             logger.warning("Reenvío %s: no se pudo guardar el estado (%s), intento %d", job_id, resultado, intento,
                            exc_info=True)
             time.sleep(_STATE_WRITE_PAUSE * intento)

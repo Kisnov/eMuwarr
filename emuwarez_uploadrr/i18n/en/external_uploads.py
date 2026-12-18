@@ -1,0 +1,23 @@
+"""services/external_uploads.py: the read-only report of uploads made outside eMuwarr that could go to other trackers."""
+
+external_uploads: dict[str, str] = {
+    "Aún no se han leído tus subidas de {tracker}: lo hace la tarea «Leer tus subidas».":
+        "Your uploads on {tracker} haven't been read yet: the «Read your uploads» task does it.",
+    "Ningún elemento de la biblioteca tiene este fichero.": "No library item has this file.",
+    "No va a ningún otro tracker.": "It goes to no other tracker.",
+    "Su torrent no está entero en qBittorrent ({status}, {pct} %).":
+        "Its torrent is not whole in qBittorrent ({status}, {pct} %).",
+    "Varios torrents de qBittorrent casan con esta subida: no se adivina cuál es.":
+        "Several qBittorrent torrents match this upload: none is guessed.",
+    "Ya hay una subida de esto a {tracker} (#{id}).": "There is already an upload of this to {tracker} (#{id}).",
+    "Ya lo tienes subido a {tracker}.": "You already have it uploaded to {tracker}.",
+    "qBittorrent lo siembra desde {path}, y eMuwarr no lo ve en esa ruta.":
+        "qBittorrent seeds it from {path}, and eMuwarr can't see it at that path.",
+    "qBittorrent no tiene ningún torrent que case con esta subida (por enlace, tamaño o nombre).":
+        "qBittorrent has no torrent that matches this upload (by link, size or name).",
+    "Casado solo por tamaño y nombre: comprueba que la carpeta es la de la biblioteca.":
+        "Matched only by size and name: check that the folder is the library's.",
+    "Varios elementos de la biblioteca casan con este fichero: no se adivina cuál es.":
+        "Several library items match this file: none is guessed.",
+    "Sin catálogo de {tracker}: mira si ya lo tiene.": "No {tracker} catalog: check whether it has it already.",
+}
