@@ -424,7 +424,7 @@ def _clave_pedida(task_key: str) -> str:
     return f"tarea_pedida:{task_key}"
 
 
-def _run_intake(conn: sqlite3.Connection) -> tuple[str, str]:
+def _run_intake(conn: sqlite3.Connection) -> tuple[str, str, Optional[float]]:
     # No task_runs row, like vigilar-instancias: every 5 minutes it would fill «Últimas tareas ejecutadas» (SIN_HISTORIAL).
     from .intake_folder import watch_intake_folders
     return watch_intake_folders(conn)

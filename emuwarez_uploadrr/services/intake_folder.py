@@ -382,7 +382,9 @@ def auto_upload(conn: sqlite3.Connection, row: dict, rules: dict, result: dict,
         return [], i18n.t("falla una comprobación del entorno (qBittorrent, hosts de imágenes o el tracker)")
     # Right before queuing, and with no save in between: the rules it was checked with still stand, the file is still
     # the one checked, and no tracker's catalog got something of this title meanwhile (the daily read can add it).
-    with _RULES:
+    # The catalog's writes wait from that read until the job is in the queue (CATALOG_WRITES).
+    from .emu_catalog import CATALOG_WRITES
+    with _RULES, CATALOG_WRITES:
         if instance_id is not None and not _still_stands(conn, instance_id, rules):
             raise RulesChanged()
         try:
@@ -521,10 +523,14 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
             mark = _raw(row).get("entrada") or {}
             if mark.get("estado") == PREVIOUS:
                 continue   # it was there before: never announced, even if it changes (track edits, a new copy)
-            if mark.get("firma") == signature and mark.get("aviso_pendiente"):
-                done.append((row, _settle(conn, row, mark)))   # marked by a check cut before its notice: announced now
+            # Marked by a check cut before its notice: announced now. Unless it was judged by rules that changed since
+            # (a check that saw them change couldn't always unmark it) and nothing was queued: then it's judged again.
+            if mark.get("firma") == signature and mark.get("aviso_pendiente") and (
+                    mark.get("encolando") or mark.get("encolado") or mark.get("generacion") == rules["generacion"]):
+                done.append((row, _settle(conn, row, mark)))
                 continue
-            if mark.get("firma") == signature and (mark.get("estado") != UNIDENTIFIED or not row["tmdb_id"]):
+            if mark.get("firma") == signature and not mark.get("aviso_pendiente") and (
+                    mark.get("estado") != UNIDENTIFIED or not row["tmdb_id"]):
                 continue
             try:
                 result = evaluate(conn, row, rules)
@@ -533,7 +539,9 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
                                texto_de_error(exc))
                 continue
             # «aviso_pendiente» until the notice is stored: a check cut in between announces it next time.
-            new_mark = {"estado": result["estado"], "firma": signature, "aviso_pendiente": True}
+            # «generacion»: the rules it was judged by. A pending mark left by older rules is judged again.
+            new_mark = {"estado": result["estado"], "firma": signature, "aviso_pendiente": True,
+                        "generacion": rules["generacion"]}
             if result.get("trackers"):
                 new_mark["trackers"] = result["trackers"]
             # Written before anything is queued: a check that can't write it (a library sync started) queues nothing
@@ -551,7 +559,7 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
                         with _sin_sincronizar():
                             _write_mark(conn, row["id"], None)
                     except SyncAlreadyRunning:
-                        pass
+                        pass   # its «generacion» is no longer the rules': the next check judges it again
                     break
                 except Exception:   # noqa: BLE001 - whatever stopped it, the file is still announced as ready
                     logger.exception("Carpeta de entrada «%s»: «%s» no se pudo encolar", instance.name, row["title"])
@@ -579,17 +587,18 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
     return counts
 
 
-def watch_intake_folders(conn: sqlite3.Connection) -> tuple[str, str]:
-    """The «vigilar-carpetas-entrada» task: every intake folder once."""
+def watch_intake_folders(conn: sqlite3.Connection) -> tuple[str, str, Optional[float]]:
+    """The «vigilar-carpetas-entrada» task: every intake folder once. The third value is the scheduler's retry_after:
+    0 when a library sync put a folder off (the next look a minute later), None for the usual interval."""
     if not _WATCHING.acquire(blocking=False):
-        return "busy", i18n.t("Ya se están vigilando las carpetas de entrada")
+        return "busy", i18n.t("Ya se están vigilando las carpetas de entrada"), None
     try:
         return _watch(conn)
     finally:
         _WATCHING.release()
 
 
-def _watch(conn: sqlite3.Connection) -> tuple[str, str]:
+def _watch(conn: sqlite3.Connection) -> tuple[str, str, Optional[float]]:
     from .instances import list_instances
     from .library import SyncAlreadyRunning
 
@@ -599,7 +608,7 @@ def _watch(conn: sqlite3.Connection) -> tuple[str, str]:
     for gone in set(_OBSERVED) - {i.id for i, _ in folders}:
         _OBSERVED.pop(gone, None)
     if not folders:
-        return "completed", i18n.t("No hay carpetas de entrada")
+        return "completed", i18n.t("No hay carpetas de entrada"), None
     totals = {"nuevos": 0, "listos": 0, "encolados": 0}
     errors: list[str] = []
     busy = False
@@ -616,10 +625,11 @@ def _watch(conn: sqlite3.Connection) -> tuple[str, str]:
             errors.append(f"{instance.name}: {texto_de_error(exc)}")
             logger.exception("Carpeta de entrada «%s»: fallo inesperado", instance.name)
     if busy and not totals["nuevos"] and not errors:
-        return "busy", i18n.t("Hay una sincronización de biblioteca en marcha")
+        return "busy", i18n.t("Hay una sincronización de biblioteca en marcha"), None
+    retry_after = 0.0 if busy else None   # a folder put off is looked at again a minute later, not in 5
     summary = i18n.t("{nuevos} nuevos ({listos} listos para subir, {encolados} encolados) en {carpetas} carpetas de "
                      "entrada", carpetas=len(folders), **totals)
     if errors:
         summary += ". " + "; ".join(errors)
-        return ("failed" if len(errors) == len(folders) else "completed"), summary
-    return "completed", summary
+        return ("failed" if len(errors) == len(folders) else "completed"), summary, retry_after
+    return "completed", summary, retry_after

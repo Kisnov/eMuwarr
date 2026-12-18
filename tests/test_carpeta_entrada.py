@@ -125,7 +125,7 @@ def test_un_fichero_se_toma_cuando_no_cambia_en_dos_vistazos(conn, raiz, instanc
     _vigilar(conn)
     assert _avisos(conn) == []
     assert conn.execute("SELECT COUNT(*) FROM library_items").fetchone()[0] == 0   # not even scanned
-    estado, resumen = _vigilar(conn)                                      # same size and mtime twice: taken
+    estado, resumen, _ = _vigilar(conn)                                   # same size and mtime twice: taken
     assert estado == "completed" and "1 nuevos (1 listos" in resumen
     (aviso,) = _avisos(conn)
     assert aviso["title"] == "Listo para subir" and aviso["content_title"] == "Oppenheimer"
@@ -193,7 +193,7 @@ def test_un_fallo_a_media_comprobacion_no_se_traga_los_avisos(conn, raiz, instan
 
     monkeypatch.setattr(intake_folder, "evaluate", evaluar)
     _vigilar(conn)
-    estado, resumen = _vigilar(conn)   # the failure is the folder's: reported, and the other folders go on
+    estado, resumen, _ = _vigilar(conn)   # the failure is the folder's: reported, and the other folders go on
     assert estado == "failed" and "boom" in resumen
     assert [a["title"] for a in _avisos(conn)] == ["Listo para subir"]   # the first one, already marked
 
@@ -233,7 +233,8 @@ def test_sube_sola_solo_si_todo_esta_verde(conn, raiz, instancia, falsos):
     (aviso,) = _avisos(conn)
     assert aviso["title"] == "Subida encolada" and "(beta)" in aviso["body"]
     assert _marca(conn, "Oppenheimer") | {"firma": None} == {"estado": "encolado", "firma": None, "encolado": ["emu"],
-                                                             "trackers": {"emu": {"estado": "listo"}}}
+                                                             "trackers": {"emu": {"estado": "listo"}},
+                                                             "generacion": 1}
 
 
 def test_anonima_sin_marcar_deja_decidir_a_las_marcas_del_grupo(conn, raiz, instancia, falsos):
@@ -546,7 +547,7 @@ def test_si_encolar_falla_se_avisa_igual_y_sigue_con_los_demas(conn, raiz, insta
     _dejar(raiz, CON_ID)
     _dejar(raiz, "Dune (2021) {tmdb-438631}/Dune.2021.1080p.WEB-DL.mkv")
     _vigilar(conn)
-    estado, _ = _vigilar(conn)
+    estado, *_ = _vigilar(conn)
     assert estado == "completed"
     assert [a["body"] for a in _avisos(conn)] == [_listo_sin_subir("falló al encolarlo (mira el registro)")] * 2
 
@@ -780,8 +781,101 @@ def test_el_error_de_una_carpeta_no_se_esconde_tras_otra_aplazada(conn, raiz, in
         raise SyncAlreadyRunning()
 
     monkeypatch.setattr(intake_folder, "_check_folder", revisa)
-    estado, resumen = _vigilar(conn)
+    estado, resumen, _ = _vigilar(conn)
     assert estado == "completed" and "Entrada: no se puede leer" in resumen
+
+
+def test_una_carpeta_aplazada_se_vuelve_a_mirar_al_minuto(conn, raiz, instancia, tmp_path, monkeypatch):
+    """A folder a library sync put off is looked at again a minute later, not at the task's next turn."""
+    import datetime as dt
+    from emuwarez_uploadrr.services.library import SyncAlreadyRunning
+    otra = tmp_path / "otra"
+    otra.mkdir()
+    segunda = get_instance(conn, add_instance(conn, "carpeta", "Otra", str(otra), ""))
+    for i in (instancia, segunda):
+        intake_folder.save_rules(conn, i.id, {"enabled": True, "trackers": ["emu"]})
+    scheduler.set_task_interval(conn, scheduler.TASK_INTAKE, 60)
+    aplazar = [True]
+
+    def revisa(c, instance, rules):
+        if instance.id == segunda.id and aplazar[0]:
+            raise SyncAlreadyRunning()
+        return {"nuevos": 1, "listos": 1, "encolados": 0}   # the other one had news: the run isn't just «busy»
+
+    monkeypatch.setattr(intake_folder, "_check_folder", revisa)
+    pronto = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=2)).isoformat()
+    r = scheduler.run_scheduled_task(conn, scheduler.TASK_INTAKE)
+    assert r["status"] == "completed" and r["next_run_at"] <= pronto
+    aplazar[0] = False
+    r = scheduler.run_scheduled_task(conn, scheduler.TASK_INTAKE)
+    assert r["status"] == "completed" and r["next_run_at"] > pronto   # back to its interval
+
+
+def test_lo_juzgado_con_reglas_viejas_no_se_anuncia_aunque_no_se_pudiera_desmarcar(conn, raiz, instancia, falsos,
+                                                                                  monkeypatch):
+    """Rules saved while a file was being queued, and a library sync stops the unmarking: the next check judges it
+    again with the new rules instead of announcing the old result."""
+    from emuwarez_uploadrr.services import library
+    from emuwarez_uploadrr.services.library import SyncAlreadyRunning
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    real_campos, real_guard, real_evaluate = (source_assistant.build_editable_nomenclature_fields,
+                                              library._sin_sincronizar, intake_folder.evaluate)
+    guardadas, juzgadas = [], []
+
+    def en_medio(item_id, conn=None, tag_override=None):
+        if not guardadas:
+            guardadas.append(intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]}))
+        return real_campos(item_id, conn=conn, tag_override=tag_override)
+
+    def ocupado():
+        if guardadas:
+            raise SyncAlreadyRunning()
+        return real_guard()
+
+    def evaluate(c, row, rules):
+        juzgadas.append(rules["generacion"])
+        return real_evaluate(c, row, rules)
+
+    monkeypatch.setattr(source_assistant, "build_editable_nomenclature_fields", en_medio)
+    monkeypatch.setattr(library, "_sin_sincronizar", ocupado)
+    monkeypatch.setattr(intake_folder, "evaluate", evaluate)
+    _vigilar(conn)
+    _vigilar(conn)
+    assert _marca(conn, "Oppenheimer")["aviso_pendiente"] is True and _avisos(conn) == []   # left marked
+    monkeypatch.setattr(library, "_sin_sincronizar", real_guard)
+    _vigilar(conn)
+    nuevas = intake_folder.get_rules(conn, instancia.id)["generacion"]
+    assert juzgadas == [nuevas - 1, nuevas] and _marca(conn, "Oppenheimer")["generacion"] == nuevas
+    assert falsos["encolados"] == [] and len(_avisos(conn)) == 1
+
+
+def test_el_catalogo_no_se_escribe_entre_su_lectura_y_la_cola(conn, raiz, instancia, falsos, monkeypatch,
+                                                              isolated_db):
+    """A catalog read that lands while a file is being queued waits until the job is in the queue."""
+    import threading
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    real_encolar, escrito, esperaba = batches.enqueue_batch, threading.Event(), []
+
+    def escribe():
+        otra = connect(isolated_db / "emuwarez_uploadrr.db")
+        try:
+            emu_catalog._store_catalog(otra, [])   # an empty catalog read: only when it gets written matters here
+            escrito.set()
+        finally:
+            otra.close()
+
+    def encolar(c, entries, tracker_ids, **kw):
+        hilo = threading.Thread(target=escribe)
+        hilo.start()
+        esperaba.append(not escrito.wait(0.3))
+        return real_encolar(c, entries, tracker_ids, **kw)
+
+    monkeypatch.setattr(batches, "enqueue_batch", encolar)
+    _vigilar(conn)
+    _vigilar(conn)
+    assert esperaba == [True] and escrito.wait(5) and len(falsos["encolados"]) == 1
 
 
 def test_la_identificacion_de_una_carpeta_de_entrada_no_toca_las_demas(conn, raiz, instancia, falsos):
