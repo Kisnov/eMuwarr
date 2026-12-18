@@ -435,11 +435,14 @@ def _decide(mine: dict, match: dict) -> tuple[Optional[str], Optional[str]]:
 
 def _otra_resolucion(mine: dict, row: dict) -> Optional[str]:
     """"mayor" o "menor" si tu copia tiene otra resolución que ese torrent (las dos conocidas), None si es la misma o no
-    se sabe. Otra resolución no compite con la que hay: los trackers buscan los duplicados por resolución."""
+    se sabe. Otra resolución no compite con la que hay: los trackers buscan los duplicados por resolución. "menor-hd":
+    la tuya, por debajo de 1080, frente a una de 1080 o más (lo que un tracker con `prefers_1080` sigue comparando)."""
     mia, suya = _res_rank(mine.get("resolution")), _res_rank(row.get("resolution"))
     if not mia or not suya or mia == suya:
         return None
-    return "mayor" if mia > suya else "menor"
+    if mia > suya:
+        return "mayor"
+    return "menor-hd" if mia < _RES_RANK["1080i"] <= suya else "menor"
 
 
 def _comparados(mine: dict, rows: list[dict], itype: str) -> list[dict]:
@@ -814,7 +817,7 @@ def catalogo_leido(conn: sqlite3.Connection, tracker: Tracker) -> Optional[str]:
 def _convive(match: dict, tracker: Tracker) -> bool:
     """Si ese torrent es de otra resolución que no compite con tu copia en `tracker`."""
     otra = match.get("otra_resolucion")
-    return otra == "mayor" or (otra == "menor" and not tracker.prefers_highest_resolution)
+    return otra in ("mayor", "menor") or (otra == "menor-hd" and not tracker.prefers_1080)
 
 
 def conclusion_duplicados(matches: list[dict], tracker: Tracker = EMU) -> Optional[dict]:

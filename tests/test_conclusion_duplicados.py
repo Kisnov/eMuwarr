@@ -151,13 +151,21 @@ def test_solo_cuenta_lo_que_hay_en_tu_resolucion():
         "nivel"] == "trump"
 
 
-def test_una_resolucion_menor_convive_salvo_donde_solo_se_admite_si_no_hay_una_mayor():
-    menor = [_res("peor", "menor", "2160p"), _res("peor", "menor", "1080p")]
+def test_una_resolucion_menor_convive_salvo_donde_solo_se_admite_si_no_hay_1080p():
+    menor = [_res("peor", "menor-hd", "2160p"), _res("peor", "menor-hd", "1080p")]
     emu = conclusion_duplicados(menor)
     assert emu["nivel"] == "otra-resolucion" and emu["clase"] is None and not emu["ya_lo_tiene"]
     assert "(2160p, 1080p)" in emu["texto"]
-    # Milnueve: 720p solo si no hay 1080p.
+    # Milnueve: 720p solo si no hay 1080p; un 1080p junto a un 2160p sí convive.
     assert conclusion_duplicados(menor, obtener("mnv"))["nivel"] == "peor"
+    assert conclusion_duplicados([_res("peor", "menor", "2160p")], obtener("mnv"))["nivel"] == "otra-resolucion"
+
+
+def test_cual_es_la_otra_resolucion():
+    from emuwarez_uploadrr.services.emu_catalog import _otra_resolucion
+    otra = lambda mia, suya: _otra_resolucion({"resolution": mia}, {"resolution": suya})  # noqa: E731
+    assert [otra("1080p", "720p"), otra("1080p", "2160p"), otra("720p", "1080p"), otra("576p", "720p"),
+            otra("1080p", "1080p"), otra(None, "720p")] == ["mayor", "menor", "menor-hd", "menor", None, None]
 
 
 def test_una_resolucion_mayor_es_lo_que_aportas(db_conn):

@@ -234,8 +234,9 @@ export interface EmuMatch {
   veredicto?: 'mejor' | 'igual' | 'peor' | null
   // Tienes castellano y este torrent dice que no lo tiene.
   aporta_audio?: boolean
-  // Your copy's resolution is higher or lower than this torrent's (both known); null: the same or unknown.
-  otra_resolucion?: 'mayor' | 'menor' | null
+  // Your copy's resolution is higher or lower than this torrent's (both known); 'menor-hd': yours below 1080 and this
+  // one 1080 or more. null: the same or unknown.
+  otra_resolucion?: 'mayor' | 'menor' | 'menor-hd' | null
 }
 
 export interface EmuComparison {

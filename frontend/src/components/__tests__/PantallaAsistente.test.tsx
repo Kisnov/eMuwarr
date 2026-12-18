@@ -623,6 +623,21 @@ describe('película', () => {
       expect([casilla('eMuwarez').checked, casilla('N.O.B.S').checked]).toEqual([true, false])
     })
 
+    it('un tracker guardado que sus normas ya no admiten no vuelve marcado', async () => {
+      m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+      await alResumen()
+      await pulsar(casilla('N.O.B.S'))
+      await desmontar()
+      m(subidas.fetchElegibilidad).mockResolvedValue({
+        trackers: [{ tracker: 'emu', nombre: 'eMuwarez', permitido: true, motivo: '' },
+                   { tracker: 'nobs', nombre: 'N.O.B.S', permitido: false, motivo: 'No' }],
+        capitulos: [],
+      } as never)
+
+      await alResumen()
+      expect([casilla('eMuwarez').checked, casilla('N.O.B.S').checked]).toEqual([true, false])
+    })
+
     it('sin tocar nada, la plantilla de Configuración vuelve a llenarla', async () => {
       m(fetchSettings).mockResolvedValue({ upload_tags: ['GRP'], descripcion_plantilla: 'firma' } as never)
       await alResumen()

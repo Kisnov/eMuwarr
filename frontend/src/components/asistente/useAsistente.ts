@@ -212,8 +212,14 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     tocarBorrador(); trackersTocados.current = true
     elegirDestino(id, si)
   }
-  // The trackers chosen last time for this item, if they were changed by hand; otherwise the usual ones.
-  const trackersGuardados = (id: number | null) => (id != null ? leerBorrador(id)?.trackers : null) ?? null
+  // The trackers chosen last time for this item, if they were changed by hand, less those its rules no longer admit
+  // (`reglas`, when known); null: the usual ones.
+  const trackersGuardados = (id: number | null, reglas?: readonly ReglasConNombre[]) => {
+    const guardados = id != null ? leerBorrador(id)?.trackers : null
+    if (!guardados) return null
+    const admitidos = reglas ? guardados.filter(d => reglas.some(r => r.tracker === d && r.permitido)) : guardados
+    return admitidos.length ? admitidos : null
+  }
   // Con más de un tracker, qué admite cada uno (el pack, cada capítulo, la película): el paso «Contenido» deja elegir
   // lo que admite alguno, no solo eMuwarez, y el Resumen marca de entrada los que lo admiten. Solo con eMuwarez no se
   // pide: todo sigue con su regla, como siempre.
@@ -250,7 +256,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   // Una película o un capítulo abierto solo: los destinos de entrada en cuanto se sabe qué trackers lo admiten.
   useEffect(() => {
     if (!needsSelection && elegibilidad) {
-      setTrackersElegidos(trackersGuardados(item.id) ?? destinosDeEntradaDeVarios([elegibilidad.trackers], preselect?.tracker))
+      setTrackersElegidos(trackersGuardados(item.id, elegibilidad.trackers)
+        ?? destinosDeEntradaDeVarios([elegibilidad.trackers], preselect?.tracker))
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the draft is read once, when the eligibility arrives
   }, [needsSelection, elegibilidad, setTrackersElegidos, preselect?.tracker])
@@ -515,7 +522,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       camposDe.current = null
       cargadoPara.current = null
       // Los destinos de entrada de lo elegido: si eMuwarez no lo admite, los que sí; de una tanda, los de cada uno.
-      setTrackersElegidos((esTanda(nueva) ? null : trackersGuardados(nueva.objetivo))
+      setTrackersElegidos((esTanda(nueva) ? null : trackersGuardados(nueva.objetivo, reglasDe(nueva.objetivo)))
         ?? destinosDeEntradaDeVarios((esTanda(nueva) ? nueva.ids : [nueva.objetivo]).map(reglasDe), preselect?.tracker))
     }
     setStep(1)
@@ -883,9 +890,10 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     trackersTocados.current = !!borrador?.trackers
     setDescripcion(borrador?.descripcion ?? plantilla.current); setDescripcionPorTracker(borrador?.descripcionPorTracker ?? {})
     setTrailer(borrador?.trailer ?? '')
-    // The trackers ticked last time, even before (or without) the eligibility answer.
-    if (borrador?.trackers) setTrackersElegidos(borrador.trackers)
-  }, [targetId, setTrackersElegidos])
+    // A film or an episode opened alone: the trackers ticked last time, even before (or without) the eligibility
+    // answer, which then drops those it no longer admits. A season or episode picked in step 0 gets them on picking.
+    if (!needsSelection && borrador?.trackers) setTrackersElegidos(borrador.trackers)
+  }, [targetId, needsSelection, setTrackersElegidos])
 
   const detalles = useDetallesTemporada({
     targetId, targetIsSeason, objetivoActual, versionDatosPack, fields, proveedorElegido, idiomasPorTemporada,

@@ -219,8 +219,9 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   `emu_catalog.conclusion_duplicados` (each available comparison carries its `conclusion`: level, class, sentence,
   `ya_lo_tiene`); the frontend only shows it. It counts quality (`veredicto`) and audio (`aporta_audio`: Spanish no
   torrent has is an improvement even at equal or worse quality), and only against torrents of your resolution: another
-  resolution lives beside yours (`otra_resolucion`; level `otra-resolucion` when there is nothing else), except a
-  higher one where the tracker takes a lower one only without it (`Tracker.prefers_highest_resolution`, Milnueve).
+  resolution lives beside yours (`otra_resolucion`; level `otra-resolucion` when there is nothing else), except one of
+  1080 or more against your copy below 1080 where the tracker takes that only without a 1080p (`Tracker.prefers_1080`,
+  Milnueve).
   `emu_aportes` comes from it too (`_aportes`, at each catalog or library sync): non-empty only when the conclusion is a
   trump, a higher resolution or Spanish among other resolutions (or, for a season eMuwarez only has as loose
   episodes, when you have them all: the pack), so «Aportas», the Panel and requests agree with the card.

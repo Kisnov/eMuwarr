@@ -24,9 +24,13 @@ function summarize(data: EmuComparison | null): EmuFieldStatus | null {
   const notInCatalog = data.in_catalog === 0 || data.matches.length === 0
   if (notInCatalog) return 'no'
   if (data.only_episodes) return data.have_all_episodes ? 'aportas' : 'si'
-  if (data.conclusion?.nivel === 'trump' || (data.aportes?.length && data.conclusion?.nivel === 'otra-resolucion')) return 'aportas'
+  if (aportaAlgo(data)) return 'aportas'
   return 'si'
 }
+
+// What the server concludes your copy adds: a trump, or among other resolutions a higher one or Spanish audio.
+const aportaAlgo = (data: EmuComparison | null) => data?.conclusion?.nivel === 'trump'
+  || (!!data?.aportes?.length && data.conclusion?.nivel === 'otra-resolucion')
 
 const STATUS_LABEL: Record<EmuFieldStatus, string> = { si: t('Sí'), no: t('No'), aportas: t('Aportas') }
 
@@ -90,7 +94,7 @@ export function EmuFieldChip({ itemId }: { itemId: number }) {
 export function EmuComparisonContent({ data }: { data: EmuComparison | null }) {
   const notInCatalog = !!data && (data.in_catalog === 0 || data.matches.length === 0)
   const aportes = data?.aportes ?? []
-  const mejora = data?.conclusion?.nivel === 'trump'
+  const mejora = aportaAlgo(data)
   const mine = data?.mine
   // You only have a real copy to compare if the file is on disk. For a
   // "Faltante" item there's nothing local, so the "Tu copia" row is hidden and
