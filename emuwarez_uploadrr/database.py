@@ -2094,6 +2094,11 @@ def set_state(conn: sqlite3.Connection, key: str, value: str) -> None:
     )
 
 
+def delete_state(conn: sqlite3.Connection, key: str) -> bool:
+    """Removes that key; True if it was there. Does NOT commit."""
+    return conn.execute("DELETE FROM app_state WHERE key = ?", (key,)).rowcount > 0
+
+
 def get_json_state(conn: sqlite3.Connection, key: str, default: Any = None) -> Any:
     value = get_state(conn, key)
     if value is None:
@@ -2111,7 +2116,7 @@ def set_json_state(conn: sqlite3.Connection, key: str, value: Any) -> None:
 __all__ = [
     "DB_FILE", "SCHEMA_VERSION", "db_path", "connect", "db", "init_db", "preparar_base", "olvidar_esquema",
     "BaseMasNuevaError", "borrar_peticiones", "borrar_biblioteca",
-    "row_to_dict", "rows_to_dicts", "get_state", "set_state",
+    "row_to_dict", "rows_to_dicts", "get_state", "set_state", "delete_state",
     "get_json_state", "set_json_state",
     "CANONICAL_SETTING_ALIASES", "get_setting_canonical",
 ]
