@@ -18,11 +18,11 @@ needs_ffmpeg = pytest.mark.skipif(not HAS_FFMPEG, reason="needs ffmpeg")
 @pytest.fixture(autouse=True)
 def _clean_state():
     dc._state.clear()
-    dc._running.update(item_id=None, process=None)
+    dc._running.update(item_id=None, process=None, stop=False)
     yield
     dc.stop_all()
     dc._state.clear()
-    dc._running.update(item_id=None, process=None)
+    dc._running.update(item_id=None, process=None, stop=False)
 
 
 def _wait(item_id: int, timeout: float = 60) -> dict:
@@ -132,6 +132,69 @@ def test_cancel(tmp_path, monkeypatch):
     assert dc.cancel(9) is False
 
 
+@needs_ffmpeg
+def test_a_cancel_before_ffmpeg_starts_still_stops_it(tmp_path, monkeypatch):
+    good = tmp_path / "good.mkv"
+    _make(good)
+    real = dc.subprocess.Popen
+
+    def popen_after_cancel(*args, **kwargs):
+        assert dc.cancel(11) is True  # the cancel lands while the worker is still starting ffmpeg
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(dc.subprocess, "Popen", popen_after_cancel)
+    dc.start(11, str(good), 4.0)
+    assert _wait(11)["status"] == "cancelled"
+    assert dc._running == {"item_id": None, "process": None, "stop": False}
+
+
+def test_a_thread_that_cannot_start_frees_the_slot(tmp_path, monkeypatch):
+    f = tmp_path / "a.mkv"
+    f.write_bytes(b"x")
+    monkeypatch.setattr(dc, "ffmpeg_available", lambda: True)
+
+    class NoThread:
+        def __init__(self, *a, **k):
+            pass
+
+        def start(self):
+            raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(dc.threading, "Thread", NoThread)
+    state = dc.start(12, str(f), None)
+    assert state["status"] == "failed"
+    assert state["message"] == "No se pudo comprobar el archivo: can't start new thread"
+    assert dc._running["item_id"] is None
+
+
+def test_a_failure_after_ffmpeg_started_stops_it(tmp_path, monkeypatch):
+    stopped = []
+
+    class Process:
+        stdout = None
+        stderr: list = []
+
+        def terminate(self):
+            stopped.append(True)
+
+    monkeypatch.setattr(dc.subprocess, "Popen", lambda *a, **k: Process())
+    monkeypatch.setattr(dc, "publish", lambda *a: None)
+    dc._running["item_id"] = 13
+    dc._run(13, str(tmp_path / "a.mkv"), None)  # iterating a None stdout fails
+    assert stopped == [True] and dc.status(13)["status"] == "failed"
+
+
+def test_a_replaced_file_has_no_verdict(tmp_path, monkeypatch):
+    monkeypatch.setattr(dc, "publish", lambda *a: None)
+    f = tmp_path / "a.mkv"
+    f.write_bytes(b"x")
+    dc._set(14, status="ok", message="m", file=dc.identity(str(f)))
+    assert dc.status(14, str(f))["status"] == "ok"
+    f.write_bytes(b"another file")
+    assert dc.status(14, str(f)) == {"status": "idle"}
+    assert dc.status(14, "") == {"status": "idle"}
+
+
 def test_events_are_published(monkeypatch, tmp_path):
     seen = []
     monkeypatch.setattr(dc, "publish", lambda kind, data: seen.append((kind, data)))
@@ -169,9 +232,27 @@ def test_routes(client, auth_headers, tmp_path, monkeypatch):
     assert r.status_code == 200 and r.json() == {"status": "running"}
     assert started == {"i": film, "p": str(f), "d": 60.0}
     r = client.post(f"/api/library/{series}/decode-check", headers=auth_headers)
-    assert r.status_code == 400 and "película" in r.json()["detail"]
+    assert r.status_code == 400
+    assert r.json()["detail"] == "Solo se comprueba el archivo de una película o de un capítulo."
     assert client.post("/api/library/999999/decode-check", headers=auth_headers).status_code == 404
+    assert client.get("/api/library/999999/decode-check", headers=auth_headers).status_code == 404
+    assert client.delete("/api/library/999999/decode-check", headers=auth_headers).status_code == 404
     assert client.delete(f"/api/library/{film}/decode-check", headers=auth_headers).json() == {"cancelled": False}
+
+
+def test_a_prepared_copy_that_exists_is_the_file_checked(client, auth_headers, tmp_path, monkeypatch):
+    gone, prepared = tmp_path / "library.mkv", tmp_path / "prepared.mkv"
+    prepared.write_bytes(b"x")
+    film = _insert("movie", str(gone))
+    from emuwarez_uploadrr.web.api import library as api
+    with api._get_conn() as conn:
+        conn.execute("UPDATE library_items SET prepared_path = ? WHERE id = ?", (str(prepared), film))
+        conn.commit()
+    started = {}
+    monkeypatch.setattr(dc, "duration_of", lambda p: None)
+    monkeypatch.setattr(dc, "start", lambda i, p, d: started.update(p=p) or {"status": "running"})
+    assert client.post(f"/api/library/{film}/decode-check", headers=auth_headers).status_code == 200
+    assert started == {"p": str(prepared)}
 
 
 def test_busy_is_a_409(client, auth_headers, tmp_path, monkeypatch):

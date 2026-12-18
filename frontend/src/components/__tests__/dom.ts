@@ -26,6 +26,11 @@ export async function montar(el: ReactElement) {
   await act(async () => { raiz!.render(el) })
 }
 
+/** Render another element into the root `montar` made (the same component with new props). */
+export async function repintar(el: ReactElement) {
+  await act(async () => { raiz!.render(el) })
+}
+
 export async function desmontar() {
   if (raiz) await act(async () => { raiz!.unmount() })
   caja?.remove()

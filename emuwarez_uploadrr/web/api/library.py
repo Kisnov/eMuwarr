@@ -630,7 +630,8 @@ def library_decode_check_status(item_id: int, current_user: dict = Depends(requi
     """The last whole-file decode check of this item (services/decode_check.py): idle, running (with `percent`), ok,
     errors, failed or cancelled."""
     from emuwarez_uploadrr.services import decode_check
-    return decode_check.status(item_id)
+    path = _decode_check_file(item_id)
+    return decode_check.status(item_id, path or "")
 
 
 @router.post("/library/{item_id}/decode-check")
@@ -655,7 +656,18 @@ def library_decode_check_start(item_id: int, current_user: dict = Depends(requir
 @router.delete("/library/{item_id}/decode-check")
 def library_decode_check_cancel(item_id: int, current_user: dict = Depends(require_auth)) -> dict:
     from emuwarez_uploadrr.services import decode_check
+    _decode_check_file(item_id)
     return {"cancelled": decode_check.cancel(item_id)}
+
+
+def _decode_check_file(item_id: int) -> str | None:
+    """The file the decode check reads for this item (None if it has none); 404 when there is no such item."""
+    from emuwarez_uploadrr.services import decode_check
+    try:
+        with _get_conn() as conn:
+            return decode_check.file_of(conn, item_id)[0]
+    except LookupError:
+        raise HTTPException(status_code=404, detail=t("Item {item_id} no encontrado", item_id=item_id))
 
 
 @router.get("/library/{item_id}/suggest-provider")

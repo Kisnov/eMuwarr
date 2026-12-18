@@ -181,11 +181,16 @@ def _stop_processes() -> None:
         from emuwarez_uploadrr.services.upload_execution import detener_procesos_en_marcha
         detener_procesos_en_marcha()
         detener_remuxes()
+    except Exception:
+        logging.getLogger("emuwarez.web").warning(
+            "No se pudieron detener los procesos de subida al apagar", exc_info=True)
+    # Apart, so a failure above doesn't leave a decode check's ffmpeg running.
+    try:
         from emuwarez_uploadrr.services.decode_check import stop_all
         stop_all()
     except Exception:
         logging.getLogger("emuwarez.web").warning(
-            "No se pudieron detener los procesos de subida al apagar", exc_info=True)
+            "No se pudo detener la comprobación de descodificación al apagar", exc_info=True)
 
 
 def _prepare_db() -> None:

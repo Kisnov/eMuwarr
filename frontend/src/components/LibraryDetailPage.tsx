@@ -82,9 +82,9 @@ export function LibraryDetailPage({ item, instances, onBack, onSelect, onAction,
     <>
       <TarjetaInfoTecnica item={item} />
 
-      {/* Only a film or an episode has one file to decode, and only one that is on the disk. */}
-      {(item.item_type === 'movie' || item.item_type === 'episode') && item.local_status !== 'Faltante' && item.path
-        && <TarjetaIntegridad item={item} />}
+      {/* Only a film or an episode has one file to decode (its prepared copy when that exists), and only on disk. */}
+      {(item.item_type === 'movie' || item.item_type === 'episode') && item.local_status !== 'Faltante'
+        && (item.path || item.prepared_path) && <TarjetaIntegridad item={item} />}
 
       <TarjetaIdentificadores item={item} />
     </>

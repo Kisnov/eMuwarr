@@ -36,7 +36,8 @@ MIN_COVERED = 0.98
 _lock = threading.Lock()
 _state: dict[int, dict[str, Any]] = {}
 # Only one runs at a time: decoding a 4K file takes every core it can get.
-_running: dict[str, Any] = {"item_id": None, "process": None}
+# `stop` is set by a cancel or a shutdown that comes before ffmpeg has started: the worker checks it once it has.
+_running: dict[str, Any] = {"item_id": None, "process": None, "stop": False}
 
 _OUT_TIME = re.compile(r"^out_time_us=(\d+)$")
 
@@ -52,10 +53,27 @@ def command(path: str) -> list[str]:
             "-f", "null", "-", "-progress", "pipe:1", "-nostats"]
 
 
-def status(item_id: int) -> dict[str, Any]:
-    """The last run for this item: `status` is idle, running, ok, errors, failed or cancelled."""
+def identity(path: Optional[str]) -> Optional[list]:
+    """Which file a verdict is about: path, size and modification time. A file Radarr/Sonarr replaced under the same
+    item is another file, and an earlier verdict doesn't speak for it."""
+    if not path:
+        return None
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return [os.path.realpath(path), st.st_size, st.st_mtime_ns]
+
+
+def status(item_id: int, path: Optional[str] = None) -> dict[str, Any]:
+    """The last run for this item: `status` is idle, running, ok, errors, failed or cancelled. With `path`, a finished
+    run of another file (the item's file was replaced since) counts as none."""
     with _lock:
-        return dict(_state.get(item_id) or {"status": "idle"})
+        current = dict(_state.get(item_id) or {"status": "idle"})
+    if (path is not None and current.get("status") not in ("idle", "running")
+            and current.get("file") != identity(path)):
+        return {"status": "idle"}
+    return current
 
 
 def _set(item_id: int, **changes: Any) -> dict[str, Any]:
@@ -94,37 +112,56 @@ def start(item_id: int, path: str, duration_s: Optional[float]) -> dict[str, Any
         if _running["item_id"] is not None:
             return {"status": "busy", "busy_item_id": _running["item_id"],
                     "message": t("Ya se está comprobando otro archivo. Espera a que acabe.")}
-        _running["item_id"] = item_id
+        _running.update(item_id=item_id, process=None, stop=False)
     state = _set(item_id, status="running", cancelled=False, percent=0, started_at=time.time(), finished_at=None,
-                 message=None, error_lines=[], error_count=0, duration_s=duration_s)
-    threading.Thread(target=_run, args=(item_id, path, duration_s), name=f"decode-check-{item_id}",
-                     daemon=True).start()
+                 message=None, error_lines=[], error_count=0, duration_s=duration_s, file=identity(path))
+    try:
+        threading.Thread(target=_run, args=(item_id, path, duration_s), name=f"decode-check-{item_id}",
+                         daemon=True).start()
+    except Exception as exc:  # noqa: BLE001 - a thread that can't start must not keep the only slot
+        logger.warning("No se pudo lanzar la comprobación de descodificación de %s", path, exc_info=True)
+        with _lock:
+            _running.update(item_id=None, process=None, stop=False)
+        return _set(item_id, status="failed", finished_at=time.time(),
+                    message=t("No se pudo comprobar el archivo: {error}", error=texto_de_error(exc)))
     return state
 
 
 def cancel(item_id: int) -> bool:
     """Stop this item's run. True when one was running."""
     with _lock:
-        process = _running["process"] if _running["item_id"] == item_id else None
-        if process is None:
+        if _running["item_id"] != item_id:
             return False
+        # Before ffmpeg has started there is no process yet: the worker sees `stop` and doesn't go on.
+        _running["stop"] = True
+        process = _running["process"]
         _state[item_id] = {**_state[item_id], "cancelled": True}
+    _terminate(process)
+    return True
+
+
+def _terminate(process) -> None:
+    if process is None:
+        return
     try:
         process.terminate()
     except OSError:
         pass
-    return True
 
 
 def _run(item_id: int, path: str, duration_s: Optional[float]) -> None:
     errors: list[str] = []
     error_count = 0
     decoded_s = 0.0
+    process = None
     try:
         process = subprocess.Popen(command(path), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                                    errors="replace")
         with _lock:
             _running["process"] = process
+            stop = _running["stop"]
+        if stop:  # cancelled or shutting down while it was starting
+            _terminate(process)
 
         def read_errors() -> None:
             nonlocal error_count
@@ -156,15 +193,15 @@ def _run(item_id: int, path: str, duration_s: Optional[float]) -> None:
         result = verdict(returncode, errors, decoded_s, duration_s)
         _set(item_id, **result, percent=100 if result["status"] == "ok" else status(item_id).get("percent", 0),
              error_lines=errors, error_count=error_count, finished_at=time.time())
-    except Exception as exc:  # never leave a run stuck as «running»
-        logger.warning("Comprobación de descodificación de %s fallida: %s", path, exc)
+    except Exception as exc:  # never leave a run stuck as «running», nor an ffmpeg behind it
+        logger.warning("Comprobación de descodificación de %s fallida", path, exc_info=True)
+        _terminate(process)
         _set(item_id, status="failed",
              message=t("No se pudo comprobar el archivo: {error}", error=texto_de_error(exc)),
              finished_at=time.time())
     finally:
         with _lock:
-            _running["item_id"] = None
-            _running["process"] = None
+            _running.update(item_id=None, process=None, stop=False)
 
 
 def file_of(conn, item_id: int) -> tuple[Optional[str], Optional[str]]:
@@ -172,14 +209,16 @@ def file_of(conn, item_id: int) -> tuple[Optional[str], Optional[str]]:
     LookupError when there is no such item."""
     from .full_disc import is_full_disc
     from .library import get_library_item
-    from .path_mapping import resolve_local_path
+    from .path_mapping import resolve_local_path, ruta_de_lectura
     row = get_library_item(conn, item_id)
     if not row:
         raise LookupError(item_id)
     row = dict(row)
     if row.get("item_type") not in ("movie", "episode"):
         return None, t("Solo se comprueba el archivo de una película o de un capítulo.")
-    path = resolve_local_path(row.get("path"), conn=conn) or row.get("path")
+    # The file the upload would read: a prepared copy that still exists, else the library's.
+    chosen = ruta_de_lectura(row, conn=conn)
+    path = resolve_local_path(chosen, conn=conn) or chosen
     if not path:
         return None, t("No se encuentra el archivo en el disco.")
     if is_full_disc(path):
@@ -201,9 +240,7 @@ def duration_of(path: str) -> Optional[float]:
 def stop_all() -> None:
     """At shutdown: don't leave an ffmpeg behind."""
     with _lock:
+        if _running["item_id"] is not None:
+            _running["stop"] = True
         process = _running["process"]
-    if process is not None:
-        try:
-            process.terminate()
-        except OSError:
-            pass
+    _terminate(process)

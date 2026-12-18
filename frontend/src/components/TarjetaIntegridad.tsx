@@ -38,11 +38,15 @@ export function TarjetaIntegridad({ item }: { item: LibraryItemResponse }) {
   }, [running, item.id, load])
 
   const start = async () => {
+    const id = item.id
     setBusy(true)
     setError(null)
-    try { setState(await startDecodeCheck(item.id)) }
-    catch (e: unknown) { setError(e instanceof Error ? e.message : t('No se pudo empezar la comprobación')) }
-    finally { setBusy(false) }
+    try {
+      const s = await startDecodeCheck(id)
+      if (current.current === id) setState(s)  // the page may have moved to another item meanwhile
+    } catch (e: unknown) {
+      if (current.current === id) setError(e instanceof Error ? e.message : t('No se pudo empezar la comprobación'))
+    } finally { setBusy(false) }
   }
   const cancel = async () => {
     setBusy(true)
