@@ -61,7 +61,8 @@ class AutoRequestCandidate(BaseModel):
 class AutoRequestCandidates(BaseModel):
     tracker: str
     tracker_name: str
-    # "catalog_not_read": the tracker's catalog was never read, so nothing can be told apart from what it has.
+    # "catalog_not_read" / "requests_not_read": the tracker's catalog, or all its open requests, were never read, so
+    # what it already has or what is already asked can't be told apart.
     blocked: Optional[str] = None
     candidates: list[AutoRequestCandidate]
     waiting: list[AutoRequestCandidate]

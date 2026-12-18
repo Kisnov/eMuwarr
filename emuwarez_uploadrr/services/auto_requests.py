@@ -18,10 +18,13 @@ from __future__ import annotations
 import datetime as dt
 import json
 import sqlite3
+import threading
 import urllib.parse
 from typing import Any, Optional
 
-from .emu_catalog import catalogo_cubre, catalogo_leido
+from ..database import get_state
+from .emu_catalog import _clave, catalogo_cubre, catalogo_leido
+from .requests import SYNC_COMPLETA_KEY
 from .library.panel import _rec_content_name
 from .settings import get_setting_canonical, leer_ajuste, set_setting_canonical
 from .trackers import EMU, TRACKERS, Tracker, with_key
@@ -110,10 +113,16 @@ def validate(changes: dict[str, Any], current: dict[str, Any], usable: set[str])
     return config
 
 
+# Two quick changes from the panel arrive as two requests on the server's thread pool: without this, both read the old
+# settings and the second write drops the first change.
+_SAVE_LOCK = threading.Lock()
+
+
 def save_config(conn: sqlite3.Connection, changes: dict[str, Any]) -> dict[str, Any]:
-    config = validate(changes, read_config(conn), _usable(conn))
-    set_setting_canonical(conn, SETTING_KEY, json.dumps(config, ensure_ascii=False))
-    conn.commit()
+    with _SAVE_LOCK:
+        config = validate(changes, read_config(conn), _usable(conn))
+        set_setting_canonical(conn, SETTING_KEY, json.dumps(config, ensure_ascii=False))
+        conn.commit()
     return config
 
 
@@ -154,20 +163,25 @@ def _wanted_since(row: dict, released: Optional[dt.datetime]) -> Optional[dt.dat
 
 def _open_request(conn: sqlite3.Connection, tracker: Tracker, row: dict) -> Optional[dict]:
     """An open request of `tracker` for that movie or season (or the whole series, which covers the season). TMDb ids
-    of movies and series overlap, so a request counts only when its category is of the same kind."""
+    of movies and series overlap, so a request matched by its TMDb id counts only when its category is of the same
+    kind; one without a category needs an IMDb or TVDB id in common."""
     ids = [(col, row.get(col)) for col in ("tmdb_id", "imdb_id", "tvdb_id") if row.get(col)]
     if not ids:
         return None
     where = " OR ".join(f"{col} = ?" for col, _ in ids)
     params: list[Any] = [tracker.id, *(str(v) for _, v in ids)]
-    sql = f"SELECT emu_id, title, url, category FROM request_items WHERE tracker = ? AND ({where})"
+    sql = (f"SELECT emu_id, title, url, category, tmdb_id, imdb_id, tvdb_id FROM request_items "
+           f"WHERE tracker = ? AND ({where})")
     if row["item_type"] == "season":
         sql += " AND COALESCE(req_scope, '') != 'episode' AND (req_season IS NULL OR req_season = ?)"
         params.append(row["season_number"])
     series_labels = emu.categorias_de_serie([tracker.uploadrr])
     wanted_series = row["item_type"] != "movie"
     for found in map(dict, conn.execute(sql, params)):
-        if found["category"] is None or (found["category"] in series_labels) == wanted_series:
+        if found["category"] is not None:
+            if (found["category"] in series_labels) == wanted_series:
+                return found
+        elif any(row.get(col) and str(row[col]) == str(found[col] or "") for col in ("imdb_id", "tvdb_id")):
             return found
     return None
 
@@ -262,6 +276,10 @@ def find_candidates(conn: sqlite3.Connection, config: Optional[dict] = None, *,
                               "waiting": [], "blocked": None}
     if catalogo_leido(conn, tracker) is None:
         result["blocked"] = "catalog_not_read"
+        return result
+    # Without one complete read of its open requests, a duplicate (and its bounty) can't be ruled out.
+    if get_state(conn, _clave(SYNC_COMPLETA_KEY, tracker)) != "1":
+        result["blocked"] = "requests_not_read"
         return result
     now_iso = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     rows: list[dict] = []

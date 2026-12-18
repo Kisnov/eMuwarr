@@ -67,4 +67,10 @@ describe('AutoRequestsModal', () => {
     await montar(<AutoRequestsModal onClose={() => {}} />)
     await esperar(() => texto().includes('Aún no se ha leído el catálogo de eMuwarez'))
   })
+
+  it('says when the tracker requests were never read completely', async () => {
+    vi.mocked(getAutoRequestCandidates).mockResolvedValue({ ...found, blocked: 'requests_not_read', candidates: [], waiting: [] })
+    await montar(<AutoRequestsModal onClose={() => {}} />)
+    await esperar(() => texto().includes('Aún no se han leído enteras las peticiones de eMuwarez'))
+  })
 })

@@ -205,6 +205,7 @@ export const requests: Record<string, string> = {
   'Recompensa (bonus)': 'Bounty (bonus)',
   'Temporadas': 'Seasons',
   'Aún no se ha leído el catálogo de {tracker}: sincronízalo para saber qué tiene ya.': '{tracker}\'s catalog hasn\'t been read yet: sync it to know what it already has.',
+  'Aún no se han leído enteras las peticiones de {tracker}: sincronízalas para no pedir algo que ya está pedido.': '{tracker}\'s requests haven\'t been fully read yet: sync them so you don\'t request something already requested.',
   'Nada para pedir ahora.': 'Nothing to request right now.',
   'En el formulario pon: {lista}.': 'In the form, set: {lista}.',
   'Sin encontrarse {cuando}': 'Missing since {cuando}',

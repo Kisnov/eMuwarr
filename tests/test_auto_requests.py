@@ -9,6 +9,7 @@ import pytest
 from emuwarez_uploadrr.database import set_state
 from emuwarez_uploadrr.services import auto_requests
 from emuwarez_uploadrr.services.emu_catalog import SYNC_COMPLETED_STATE_KEY
+from emuwarez_uploadrr.services.requests import SYNC_COMPLETA_KEY
 from emuwarez_uploadrr.services.settings import set_setting_canonical
 from emuwarez_uploadrr.services.trackers import EMU, NOBS
 
@@ -24,7 +25,15 @@ def conn(isolated_db):
     from emuwarez_uploadrr.database import connect, init_db
     c = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(c)
-    set_state(c, SYNC_COMPLETED_STATE_KEY, NOW.isoformat())
+    _read_everything(c, EMU)
+    return c
+
+
+def _read_everything(c, tracker):
+    """The tracker's catalog and its open requests, read once completely."""
+    set_state(c, SYNC_COMPLETED_STATE_KEY if tracker is EMU else f"{SYNC_COMPLETED_STATE_KEY}.{tracker.id}",
+              NOW.isoformat())
+    set_state(c, SYNC_COMPLETA_KEY if tracker is EMU else f"{SYNC_COMPLETA_KEY}.{tracker.id}", "1")
     c.commit()
     return c
 
@@ -107,12 +116,32 @@ def test_what_the_tracker_already_has_is_not_requested_unless_the_wanted_variant
 
 def test_an_open_request_on_that_tracker_is_not_requested_again(conn):
     _movie(conn)
-    conn.execute("INSERT INTO request_items (tracker, emu_id, title, tmdb_id) VALUES ('emu', '9', 'Film', '100')")
+    conn.execute("INSERT INTO request_items (tracker, emu_id, title, tmdb_id, category) "
+                 "VALUES ('emu', '9', 'Film', '100', 'Películas')")
     conn.commit()
     assert _find(conn)["candidates"] == []
+    _read_everything(conn, NOBS)
+    assert len(_find(conn, tracker=NOBS.id)["candidates"]) == 1
+
+
+def test_without_one_complete_read_of_the_trackers_requests_nothing_is_proposed(conn):
+    """It could already have a request for it: a second one would spend another bounty."""
+    _movie(conn)
     set_state(conn, f"{SYNC_COMPLETED_STATE_KEY}.{NOBS.id}", NOW.isoformat())
     conn.commit()
-    assert len(_find(conn, tracker=NOBS.id)["candidates"]) == 1
+    result = _find(conn, tracker=NOBS.id)
+    assert result["blocked"] == "requests_not_read" and result["candidates"] == []
+
+
+def test_a_request_without_a_category_counts_only_with_an_id_that_cannot_overlap(conn):
+    """Movie 500 is not series 500: without a category only IMDb or TVDB can say it's the same."""
+    _season(conn)
+    conn.execute("INSERT INTO request_items (tracker, emu_id, title, tmdb_id) VALUES ('emu', '9', 'Film', '500')")
+    conn.commit()
+    assert len(_find(conn, days=1)["candidates"]) == 1
+    conn.execute("INSERT INTO request_items (tracker, emu_id, title, tvdb_id) VALUES ('emu', '10', 'Show', '600')")
+    conn.commit()
+    assert _find(conn, days=1)["candidates"] == []
 
 
 def test_without_the_trackers_catalog_nothing_is_proposed(conn):
