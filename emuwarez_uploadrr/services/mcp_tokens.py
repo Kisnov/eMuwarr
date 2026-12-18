@@ -42,6 +42,7 @@ CREATABLE_SCOPES: tuple[str, ...] = (READ,)
 LOCAL_HOSTS: tuple[str, ...] = ("localhost", "127.0.0.1", "[::1]")
 NAME_MAX = 60
 _PREFIX = "emwmcp_"
+_MAX_CANDIDATE = 200
 # last_used_at is written at most once a minute per token: a chatty client shouldn't write the DB on every call.
 _USE_WRITE_SECONDS = 60
 
@@ -168,16 +169,14 @@ def revoke_all(conn: sqlite3.Connection) -> int:
 
 
 def find(conn: sqlite3.Connection, candidate: Optional[str]) -> Optional[dict]:
-    """The token row for `candidate` (id, name, scope, last_used_at), or None. Compares every stored digest in
-    constant time instead of looking it up by value."""
-    if not candidate or not candidate.startswith(_PREFIX):
+    """The token row for `candidate` (id, name, scope, last_used_at), or None. Looked up by its SHA-256 through the
+    unique index (the digest of a guess tells nothing about a real token's), then compared in constant time."""
+    if not candidate or not candidate.startswith(_PREFIX) or len(candidate) > _MAX_CANDIDATE:
         return None
     digest = _hash(candidate)
-    found = None
-    for row in conn.execute("SELECT id, name, scope, token_hash, last_used_at FROM mcp_tokens").fetchall():
-        if hmac.compare_digest(row["token_hash"], digest):
-            found = row
-    if found is None:
+    found = conn.execute("SELECT id, name, scope, token_hash, last_used_at FROM mcp_tokens WHERE token_hash = ?",
+                         (digest,)).fetchone()
+    if found is None or not hmac.compare_digest(found["token_hash"], digest):
         return None
     return {"id": found["id"], "name": found["name"], "scope": found["scope"], "last_used_at": found["last_used_at"]}
 
@@ -201,4 +200,5 @@ def stored_secrets(conn: sqlite3.Connection) -> list[str]:
     from .settings import all_settings, es_secreto
     values = {v.strip() for k, v in all_settings(conn).items() if v and es_secreto(k)}
     values |= {r[0].strip() for r in conn.execute("SELECT api_key FROM instances WHERE api_key IS NOT NULL")}
-    return sorted((v for v in values if len(v) >= 6), key=len, reverse=True)
+    # Same minimum as tapar_claves, which skips anything shorter.
+    return sorted((v for v in values if len(v) >= 4), key=len, reverse=True)

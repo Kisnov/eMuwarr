@@ -603,15 +603,12 @@ def _cerrar_subidas_de_la_copia() -> None:
 
 def _revocar_tokens_mcp(db_file: Path) -> None:
     """The restored copy may bring back MCP tokens revoked after it was made (a leaked one): none survive a restore,
-    each client gets a new one. Never raises."""
-    try:
-        from .mcp_tokens import revoke_all
-        with closing(connect(db_file)) as conn:
-            if revoke_all(conn):
-                logger.warning("Restaurada una copia: revocados los tokens MCP que traía")
-            conn.commit()
-    except sqlite3.Error:
-        logger.warning("No se pudieron revocar los tokens MCP de la copia restaurada", exc_info=True)
+    each client gets a new one. A failure here fails the restore: it must not report success with them alive."""
+    from .mcp_tokens import revoke_all
+    with closing(connect(db_file)) as conn:
+        if revoke_all(conn):
+            logger.warning("Restaurada una copia: revocados los tokens MCP que traía")
+        conn.commit()
 
 
 def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> dict:

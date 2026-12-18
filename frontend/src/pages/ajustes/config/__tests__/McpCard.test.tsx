@@ -74,5 +74,8 @@ describe('McpCard', () => {
     await pulsar([...document.querySelectorAll('.btn-danger')].find(b => b.textContent === 'Revocar'))
     expect(api.revokeMcpToken).toHaveBeenCalledWith(1)
     await esperar(() => texto().includes('Todavía no hay ningún token.'))
+    // The revoked secret is gone from the card and from the configurations.
+    expect(document.querySelector('input[aria-label="Token de LM Studio"]')).toBeNull()
+    expect(document.querySelector('pre')!.textContent).not.toContain('emwmcp_secreto')
   })
 })

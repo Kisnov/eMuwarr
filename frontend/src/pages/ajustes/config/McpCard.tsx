@@ -91,7 +91,7 @@ export function McpCard() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [nombre, setNombre] = useState('')
   const [nuevoHost, setNuevoHost] = useState('')
-  const [nuevo, setNuevo] = useState<{ name: string; secret: string } | null>(null)
+  const [nuevo, setNuevo] = useState<{ id: number; name: string; secret: string } | null>(null)
   const [confirmando, setConfirmando] = useState<Confirmacion | null>(null)
 
   const cargar = useCallback(async () => {
@@ -124,7 +124,7 @@ export function McpCard() {
 
   const crear = () => ejecutar(async () => {
     const creado = await createMcpToken(nombre.trim())
-    setNuevo({ name: creado.token.name, secret: creado.secret })
+    setNuevo({ id: creado.token.id, name: creado.token.name, secret: creado.secret })
     setNombre('')
     setEstado(await getMcp())
   })
@@ -135,7 +135,8 @@ export function McpCard() {
     if (!c) return
     void ejecutar(async () => {
       setEstado(c.kind === 'all' ? await revokeAllMcpTokens() : await revokeMcpToken(c.id))
-      if (c.kind === 'all') setNuevo(null)
+      // A revoked secret must not stay on screen nor in the configurations below.
+      if (c.kind === 'all' || c.id === nuevo?.id) setNuevo(null)
     })
   }
 

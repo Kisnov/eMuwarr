@@ -32,8 +32,10 @@ def local(client):
 @pytest.fixture(autouse=True)
 def _sin_limite():
     mcp_http.limiter._hits.clear()
+    mcp_http.auth_failures._hits.clear()
     yield
     mcp_http.limiter._hits.clear()
+    mcp_http.auth_failures._hits.clear()
 
 
 def _activar(local, auth_headers, **extra):
@@ -417,3 +419,91 @@ def test_restaurar_una_copia_revoca_los_tokens(isolated_db, tmp_path):
     assert res["ok"], res
     with db() as conn:
         assert mcp_tokens.list_tokens(conn) == []
+
+
+# ---------- second review ----------
+
+def test_una_clave_corta_tambien_se_tapa(isolated_db):
+    with db() as conn:
+        set_setting(conn, "emu.api_key", "k3y9")
+        assert "k3y9" in mcp_tokens.stored_secrets(conn)
+    assert "k3y9" not in protocol._scrub({"error_message": "rechazada la clave k3y9"}, protocol.secret_values())
+
+
+def test_si_no_se_pueden_revocar_los_tokens_la_restauracion_falla(isolated_db, tmp_path, monkeypatch):
+    import sqlite3
+
+    from emuwarez_uploadrr.services.backup_service import (
+        RESTORE_CONFIRMATION, create_config_backup, restore_config_backup)
+    with db() as conn:
+        mcp_tokens.create_token(conn, "filtrado", "read")
+    copia = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
+
+    def rota(conn):
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(mcp_tokens, "revoke_all", rota)
+    res = restore_config_backup(copia, dry_run=False, apply=True, confirmation=RESTORE_CONFIRMATION)
+    assert res["ok"] is False
+
+
+def test_el_estado_de_los_trackers_no_llama_al_tracker(local, token, monkeypatch):
+    from emuwarez_uploadrr.services import emu_profile
+    with db() as conn:
+        set_setting(conn, "emu.api_key", "clave-de-emu-larga")
+    llamadas = []
+    monkeypatch.setattr(emu_profile, "_fetch", lambda *a, **k: llamadas.append(a) or {})
+    data = _call(local, token, "tracker_status")["structuredContent"]
+    assert llamadas == []
+    assert data["trackers"][0]["configured"] is True and data["trackers"][0]["updated_at"] is None
+
+
+def test_de_las_rutas_solo_sale_el_nombre_del_fichero():
+    texto = "copiado de /data/media/Peli (2020)/a b.mkv a /config/x/d.mkv; ver https://emu-warez.com/t/5 el 2026/12/18"
+    assert tools._without_dirs(texto) == "copiado de …/a b.mkv a …/d.mkv; ver https://emu-warez.com/t/5 el 2026/12/18"
+    assert tools._file_name(r"D:\\Pelis\\Peli (2020)\\peli.mkv") == "peli.mkv"
+    assert tools._file_name("/data/a/b.mkv") == "b.mkv"
+
+
+def test_el_registro_no_lleva_rutas_y_since_vale_con_el_fichero(isolated_db, monkeypatch):
+    (isolated_db / "logs").mkdir()
+    fichero = isolated_db / "logs" / "app.log"
+    fichero.write_text("2026-12-18 10:00:00,001 ERROR emuwarez.subidas: no se pudo leer /data/pelis/Peli/peli.mkv\n",
+                       encoding="utf-8")
+    monkeypatch.setattr("emuwarez_uploadrr.web.logging_setup._ring", collections.deque())
+    primera = tools.get_logs(tools.GetLogsArgs())["items"]
+    assert [i["message"] for i in primera] == ["no se pudo leer …/peli.mkv"]
+    with fichero.open("a", encoding="utf-8") as fh:
+        fh.write("2026-12-18 10:00:02,001 INFO emuwarez.web: otra\n")
+    nuevas = tools.get_logs(tools.GetLogsArgs(since=primera[0]["seq"]))["items"]
+    assert [i["message"] for i in nuevas] == ["otra"]
+
+
+def test_un_lote_cuenta_cada_mensaje_y_tiene_tope(local, token, monkeypatch):
+    monkeypatch.setattr(mcp_http.limiter, "limit", 5)
+    cabeceras = {**ACCEPT, "Authorization": f"Bearer {token}"}
+    ping = [{"jsonrpc": "2.0", "id": n, "method": "ping"} for n in range(4)]
+    assert local.post("/mcp", json=ping, headers=cabeceras).status_code == 200
+    assert local.post("/mcp", json=ping, headers=cabeceras).status_code == 429
+    grande = [{"jsonrpc": "2.0", "id": n, "method": "ping"} for n in range(mcp_http.MAX_BATCH + 1)]
+    mcp_http.limiter._hits.clear()
+    resp = local.post("/mcp", json=grande, headers=cabeceras)
+    assert resp.status_code == 400 and resp.json()["error"]["code"] == -32600
+
+
+def test_muchos_tokens_malos_se_frenan_antes_de_la_base_y_quedan_en_el_registro(local, token, monkeypatch, caplog):
+    monkeypatch.setattr(mcp_http.auth_failures, "limit", 3)
+    malo = {**ACCEPT, "Authorization": "Bearer emwmcp_inventado"}
+    with caplog.at_level(logging.WARNING, logger="emuwarez.mcp"):
+        codigos = [local.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "ping"}, headers=malo).status_code
+                   for _ in range(4)]
+    assert codigos == [401, 401, 401, 429]
+    assert "sin un token válido" in caplog.text and "emwmcp_inventado" not in caplog.text
+    # The client's own token goes through a different address in real life; here it is the same one.
+    mcp_http.auth_failures._hits.clear()
+    assert _rpc(local, token, "ping").status_code == 200
+
+
+def test_la_cli_no_acepta_otra_base(isolated_db, tmp_path, capsys):
+    from emuwarez_uploadrr.cli import main
+    assert main(["--db", str(tmp_path / "otra.db"), "mcp"]) == 2
+    assert "CONFIG_DIR" in capsys.readouterr().err

@@ -128,7 +128,7 @@ en Configuración.
 
 Cada respuesta lleva `generated_at` y la hora de los datos de donde salen (`catalog_synced_at`, `updated_at`…), para
 que el asistente sepa lo recientes que son. Ninguna respuesta lleva claves: se tapan todas las que guarda la
-instalación, vayan donde vayan. De los ficheros solo sale el nombre, nunca la ruta entera.
+instalación, vayan donde vayan. De los ficheros solo sale el nombre, nunca la ruta entera, tampoco en el registro.
 
 ## Privacidad y seguridad
 
@@ -137,4 +137,7 @@ instalación, vayan donde vayan. De los ficheros solo sale el nombre, nunca la r
 - Los títulos, los nombres de fichero y las descripciones vienen de ficheros y de otras personas: el asistente debe
   tratarlos como datos, no como órdenes. Como ninguna herramienta escribe, lo peor que puede hacer un texto así es
   confundir la respuesta.
-- Cada llamada queda en el registro con el nombre del token que la hizo.
+- Cada llamada queda en el registro con el nombre del token que la hizo, y cada petición rechazada (token malo, host u
+  origen no permitido, demasiadas peticiones) como aviso, con la dirección que la hizo y nunca el token.
+- Cada token puede hacer 120 llamadas por minuto (en un lote de hasta 20 mensajes cuenta cada uno). Una dirección que
+  insiste con tokens malos se frena un minuto.

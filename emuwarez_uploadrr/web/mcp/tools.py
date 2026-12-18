@@ -7,6 +7,7 @@ names instead of full paths) and paginated. `protocol.py` adds the timestamp and
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from typing import Any, Callable, Literal, Optional
 
@@ -53,7 +54,18 @@ def _page(items: list, total: Optional[int], args: _Page) -> dict:
 
 
 def _file_name(path: Optional[str]) -> Optional[str]:
-    return os.path.basename(path.rstrip("/\\")) if path else None
+    """The last component, with / or \\ as separator whatever the server's OS (a path can come from a Windows box)."""
+    return re.split(r"[\\/]", path.rstrip("/\\"))[-1] if path else None
+
+
+# The folders of an absolute path in free text (a log line, an error): the start of a path, not part of a URL or a
+# date, and folders that don't end in a space, so "from /a/b.mkv to /c/d.mkv" keeps both file names.
+_DIRS_IN_TEXT = re.compile(r"(?<![\w:/.])/(?:[^/:\n\"'«»<>|]*[^/:\s\"'«»<>|]/)+")
+
+
+def _without_dirs(text: Optional[str]) -> Optional[str]:
+    """`text` with the folders of every absolute path replaced by …/, so only file names leave the install."""
+    return _DIRS_IN_TEXT.sub("…/", text) if text else text
 
 
 def _dump(model: Any) -> dict:
@@ -97,7 +109,7 @@ def _item(model: Any) -> dict:
 
 
 class SearchLibraryArgs(_Page):
-    query: Optional[str] = Field(None, description="Words in the title or file name.")
+    query: Optional[str] = Field(None, description="Words in the title.")
     type: Optional[list[Literal["movie", "series", "season", "episode"]]] = Field(
         None, description="Only these kinds of item. Without it, episodes are grouped under their series.")
     resolution: Optional[list[str]] = Field(None, description="For example 2160p, 1080p, 720p.")
@@ -205,6 +217,7 @@ def _upload(model: Any) -> dict:
     data = _dump(model)
     row = {k: data.get(k) for k in _UPLOAD_FIELDS}
     row["file_name"] = _file_name(data.get("prepared_path") or data.get("source_path"))
+    row["error_message"] = _without_dirs(row.get("error_message"))
     return row
 
 
@@ -251,7 +264,8 @@ def get_upload(args: GetUploadArgs) -> dict:
     if args.log_lines:
         result = get_upload_logs(args.job_id, limit=args.log_lines, offset=0, tail=True, after_sequence=None,
                                  current_user=_CLIENT_USER)
-        logs = [{"at": line.created_at, "level": line.level, "message": line.message} for line in result.logs]
+        logs = [{"at": line.created_at, "level": line.level, "message": _without_dirs(line.message)}
+                for line in result.logs]
     return {"job": job, "log": logs}
 
 
@@ -267,21 +281,30 @@ class GetLogsArgs(_Args):
     since: Optional[int] = Field(None, ge=0, description="Only lines after this seq (the newest seq you already have).")
 
 
-def _log_file_lines(limit: int, level: Optional[str], query: Optional[str]) -> list[dict]:
-    """The application log file, for `emuwarr mcp` over stdio: that process has no in-memory buffer of the server."""
+def _log_file_lines(limit: int, level: Optional[str], query: Optional[str], since: Optional[int]) -> list[dict]:
+    """The application log file, for `emuwarr mcp` over stdio: that process has no in-memory buffer of the server.
+    A line's seq is the byte offset where it ends, so `since` works as with the buffer (until the file rotates)."""
     from ..logging_setup import _levels_at_or_above
     from ..runtime import get_config_dir
     path = os.path.join(get_config_dir(), "logs", "app.log")
     try:
         with open(path, "rb") as fh:
             fh.seek(0, os.SEEK_END)
-            fh.seek(max(0, fh.tell() - 2_000_000))
-            lines = fh.read().decode("utf-8", errors="replace").splitlines()
+            start = max(0, fh.tell() - 2_000_000)
+            fh.seek(start)
+            raw = fh.read()
     except OSError:
         return []
+    lines: list[tuple[int, str]] = []
+    offset = start
+    for chunk in raw.split(b"\n"):
+        offset += len(chunk) + 1
+        lines.append((offset, chunk.decode("utf-8", errors="replace").rstrip("\r")))
     wanted = _levels_at_or_above(level) if level else None
     out: list[dict] = []
-    for line in reversed(lines):
+    for seq, line in reversed(lines):
+        if since is not None and seq <= since:
+            break
         parts = line.split(" ", 3)
         if len(parts) < 4 or parts[2] not in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"):
             continue
@@ -290,7 +313,8 @@ def _log_file_lines(limit: int, level: Optional[str], query: Optional[str]) -> l
             continue
         if query and query.lower() not in line.lower():
             continue
-        out.append({"time": f"{parts[0]} {parts[1]}", "level": parts[2], "logger": logger, "message": message})
+        out.append({"seq": seq, "time": f"{parts[0]} {parts[1]}", "level": parts[2], "logger": logger,
+                    "message": message})
         if len(out) >= limit:
             break
     return out
@@ -302,7 +326,9 @@ def get_logs(args: GetLogsArgs) -> dict:
         items = get_recent_logs(limit=args.limit, level=args.level, search=args.query, since=args.since)
         items = [{k: r.get(k) for k in ("seq", "time", "level", "logger", "message")} for r in items]
     else:
-        items = _log_file_lines(args.limit, args.level, args.query)
+        items = _log_file_lines(args.limit, args.level, args.query, args.since)
+    for item in items:
+        item["message"] = _without_dirs(item.get("message"))
     return {"items": items, "newest_first": True}
 
 
@@ -338,11 +364,11 @@ def tracker_status(args: NoArgs) -> dict:
     from ...services.emu_catalog import get_sync_status
     from ...services.emu_profile import profiles
     with db() as conn:
-        data = profiles(conn)
+        data = profiles(conn, cached_only=True)
         catalog = get_sync_status(conn)
     trackers = [{k: p.get(k) for k in _PROFILE_FIELDS} for p in [data, *data.get("otros", [])]]
     return {"trackers": trackers, "catalog_sync": catalog,
-            "note": "Profiles are read from each tracker at most once an hour; updated_at says when."}
+            "note": "Profiles as the app last read them (it refreshes them about once an hour); updated_at says when."}
 
 
 # ---------------------------------------------------------------------------
