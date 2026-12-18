@@ -231,6 +231,20 @@ def test_el_incremental_sin_last_page_sigue_hasta_el_id_conocido_aunque_las_pagi
     assert len(pedidas["urls"]) == 2
 
 
+def test_cada_pagina_se_compacta_al_llegar_y_el_incremental_para_en_el_id_conocido(pedidas):
+    pedidas["respuestas"] = [{"data": [{"id": i, "attributes": {"description": "x" * 50}} for i in ids],
+                              "meta": {"total": 9000}} for ids in ([9, 8], [7, 6])]
+    lotes = []
+
+    def compactar(lote):
+        lotes.append([t["id"] for t in lote])
+        return [{"torrent_id": str(t["id"])} for t in lote]
+
+    out = emu.emu_fetch_all_torrents("KEY", per_page=100, stop_after_id=6, compactar=compactar)
+    assert out == [{"torrent_id": "9"}, {"torrent_id": "8"}, {"torrent_id": "7"}]
+    assert lotes == [[9, 8], [7]]  # the known id and what follows it never reach the caller
+
+
 def test_un_catalogo_con_mas_paginas_de_las_permitidas_no_se_da_por_completo(pedidas):
     pedidas["respuestas"] = [_pagina([4, 3], last_page=3), _pagina([2, 1], last_page=3)]
     with pytest.raises(IntegrationError, match="más de 2 páginas"):

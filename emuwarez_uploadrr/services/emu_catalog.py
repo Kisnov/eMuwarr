@@ -58,6 +58,9 @@ FULL_SYNC_STATE_KEY = "last_emu_catalog_full_utc"
 # so a resync that doesn't change anything doesn't re-notify (see
 # _notify_if_unique_content_changed below).
 UNIQUE_CONTENT_COUNTS_STATE_KEY = "notify.content_unique_last_counts"
+# Pages a catalog walk may read (100 torrents each). The API only says how many there are at the end, so a bigger
+# catalog is read up to here and then dropped: some trackers have well over 50,000 torrents.
+CATALOG_MAX_PAGES = 3000
 MIN_SYNC_SECONDS = 3600        # incremental: 1/hour
 MIN_FULL_SYNC_SECONDS = 86400  # full re-download: 1/day
 # Una descarga completa que trae menos que esto de lo que se esperaba no sustituye al catálogo guardado.
@@ -214,9 +217,13 @@ def get_sync_status(conn: sqlite3.Connection) -> dict:
 # --- Catalog storage ---------------------------------------------------------
 
 def _index_catalog(torrents: list[dict]) -> list[dict]:
-    """Flatten raw torrent objects into catalog rows."""
+    """Flatten raw torrent objects into catalog rows. A row that is already flat (the walk compacts each page as it
+    arrives) stays as it is."""
     rows: list[dict] = []
     for torrent in torrents:
+        if "torrent_id" in torrent:
+            rows.append(torrent)
+            continue
         a = torrent.get("attributes", {})
         name = a.get("name") or ""
         rows.append({
@@ -1176,7 +1183,7 @@ def sync_emu_catalog(conn: sqlite3.Connection, *, force: bool = False, mode: str
                           total_pages=tp, torrents=items_so_far, eta_seconds=eta)
 
         torrents = emu.emu_fetch_all_torrents(
-            api_key, tracker.url, progress=_on_page,
+            api_key, tracker.url, progress=_on_page, max_pages=CATALOG_MAX_PAGES, compactar=_index_catalog,
             stop_after_id=known_max_id if incremental else None, tracker=tracker.uploadrr,
         )
         rows = _index_catalog(torrents)

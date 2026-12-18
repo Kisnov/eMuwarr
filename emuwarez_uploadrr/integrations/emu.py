@@ -12,7 +12,7 @@ import re
 import threading
 import urllib.parse
 from pathlib import Path
-from typing import Any, Iterable, Optional
+from typing import Any, Callable, Iterable, Optional
 
 from . import cliente_unit3d, emu_limitador
 from .base import IntegrationError, normalize_base_url, request_json
@@ -358,6 +358,7 @@ def emu_fetch_all_torrents(
     stop_after_id: int | None = None,
     uploader: str | None = None,
     tracker: str = "EMU",
+    compactar: Callable[[list[dict[str, Any]]], list[dict[str, Any]]] | None = None,
 ) -> list[dict[str, Any]]:
     """Fetch eMuwarez torrents (paginated /api/torrents/filter), newest first. Con `uploader`, solo los de ese usuario
     (UNIT3D deja fuera los anónimos).
@@ -375,7 +376,10 @@ def emu_fetch_all_torrents(
     El ritmo lo pone el limitador compartido (emu_limitador), con el cupo de `tracker` (EMU, NOBS…).
 
     `progress(page, total_pages, items_so_far, total_items)` is called after each
-    page (total_pages/total_items from the API `meta`, or None if absent)."""
+    page (total_pages/total_items from the API `meta`, or None if absent).
+
+    `compactar` turns each page into what the caller keeps, as it arrives: a raw torrent carries its description and
+    mediainfo, and a whole catalog of them would not fit in a small NAS's memory."""
     all_items: list[dict[str, Any]] = []
     total_pages: int | None = None
     total_items: int | None = None
@@ -415,7 +419,9 @@ def emu_fetch_all_torrents(
         if not items:
             _avisar(progress, page, total_pages, len(all_items), total_items)
             break
+        nuevos = items
         if stop_after_id is not None:
+            nuevos = []
             for t in items:
                 try:
                     tid = int(t.get("id") or 0)
@@ -424,9 +430,8 @@ def emu_fetch_all_torrents(
                 if tid <= stop_after_id:
                     reached_known = True
                     break
-                all_items.append(t)
-        else:
-            all_items.extend(items)
+                nuevos.append(t)
+        all_items.extend(compactar(nuevos) if compactar else nuevos)
         _avisar(progress, page, total_pages, len(all_items), total_items)
         # Una página corta solo es la última si el tracker no dice cuántas páginas o cuántos torrents hay: uno que
         # limite `perPage` por debajo de lo pedido las da todas cortas.
