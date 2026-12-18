@@ -335,7 +335,7 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
     try:
         # eMuwarez y luego cada otro tracker con clave, de uno en uno: el fallo de uno no frena a los demás ni borra
         # sus peticiones.
-        otros = [t for t in TRACKERS.values() if t is not EMU and tiene_clave(conn, t)]
+        otros = [t for t in TRACKERS.values() if t is not EMU and t.has_requests_api and tiene_clave(conn, t)]
         # Las de un tracker cuya clave se ha quitado ya no se pueden refrescar: se borran.
         sin_clave = [t for t in TRACKERS.values() if t is not EMU and t not in otros]
         removed_sin_clave = sum(borrar_peticiones(conn, "tracker = ?", (t.id,)) for t in sin_clave)

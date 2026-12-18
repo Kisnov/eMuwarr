@@ -167,11 +167,14 @@ class Limitador:
             self._dormir(min(espera, self.tramo))
             ahora = self._reloj()
         esperado = ahora - inicio
-        if esperado >= _AVISO_ESPERA:
-            logger.info("eMuwarez: %s ha esperado %.0f s por el límite de peticiones por minuto",
-                        "una consulta" if interactiva else "una página", esperado)
-        elif esperado > 0:
-            logger.debug("eMuwarez: espera de %.1f s por el límite de peticiones", esperado)
+        if esperado > 0:
+            from ..services.trackers import nombre_de
+            # A long walk waits up to a minute by design (it keeps to its share of the minute): logging that once a
+            # minute at INFO filled the log. A longer wait is a pause the tracker asked for, and is worth seeing.
+            notable = esperado >= _AVISO_ESPERA and (interactiva or esperado > self.ventana)
+            logger.log(logging.INFO if notable else logging.DEBUG,
+                       "%s: %s ha esperado %.0f s por el límite de peticiones por minuto", nombre_de(tracker),
+                       "una consulta" if interactiva else "una página", esperado)
         return esperado
 
     def sincronizar(self, api_key: Optional[str], cabeceras, tracker: str = "EMU") -> None:
@@ -202,7 +205,7 @@ class Limitador:
             logger.debug("No se pudo apuntar la cuota que dice %s", tracker, exc_info=True)
 
     def penalizar(self, api_key: Optional[str], segundos: float = EMU_ESPERA_429, tracker: str = "EMU") -> None:
-        """eMuwarez ha respondido 429: nadie más usa esta clave hasta dentro de `segundos`. Nunca lanza."""
+        """`tracker` ha respondido 429: nadie más usa esta clave hasta dentro de `segundos`. Nunca lanza."""
         try:
             hasta = self._compartido(lambda d: limitador_compartido.penalizar(
                 d, tracker, api_key, segundos, ventana=self.ventana, reloj=self._reloj))
@@ -213,9 +216,10 @@ class Limitador:
                     ahora = self._reloj()
                     estado = self._estado(limitador_compartido.huella(api_key), ahora)
                     estado.penalizado_hasta = max(estado.penalizado_hasta, ahora + segundos)
-            logger.warning("eMuwarez ha limitado las peticiones (429): todas esperan %.0f s", segundos)
+            from ..services.trackers import nombre_de
+            logger.warning("%s ha limitado las peticiones (429): todas esperan %.0f s", nombre_de(tracker), segundos)
         except Exception:  # noqa: BLE001 — quien llama ya está tratando el 429
-            logger.debug("No se pudo apuntar el 429 de eMuwarez", exc_info=True)
+            logger.debug("No se pudo apuntar el 429 de %s", tracker, exc_info=True)
 
 
 def directorio_compartido() -> Path:

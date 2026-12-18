@@ -38,6 +38,8 @@ class Tracker:
     # Its ids were read from its upload form (docs/trackers-ids.md). False: they weren't, so nothing is uploaded there
     # (para_subir, motivo_para_no_subir) until they are checked; its key, catalog and profile still work.
     ids_checked: bool = True
+    # Its UNIT3D serves /api/requests/filter. False (OnlyEncodes+ answers 404 «route not found»): the requests sync skips it.
+    has_requests_api: bool = True
 
     def clave(self, nombre: str) -> str:
         """La clave en la tabla `settings` del ajuste `nombre` de este tracker: `api_key` → `emu.api_key`."""
@@ -92,7 +94,7 @@ _OE_BANNED = (
 OE = Tracker(id="oe", nombre="OnlyEncodes+", url="https://onlyencodes.cc", plataforma="unit3d", prefijo_ajustes="oe",
              uploadrr="OE", language_rules=ENGLISH_RULES, naming=NAMING_UPLOADRR,
              hosts_imagen=("imgbox", "fastpic", "imgbb", "lensdump", "ptscreens", "onlyimage", "imghost"),
-             banned_groups=_OE_BANNED, group_required_types=("encode",))  # NOGRP only with the staff's permission
+             banned_groups=_OE_BANNED, group_required_types=("encode",), has_requests_api=False)  # NOGRP only with the staff's permission
 RF = Tracker(id="rf", nombre="ReelFliX", url="https://reelflix.cc", plataforma="unit3d", prefijo_ajustes="rf",
              uploadrr="RF", language_rules=ENGLISH_RULES, naming=NAMING_UPLOADRR, movies_only=True)
 # InfinityHD's banned groups (its wikis/5, read 2026-12-11). EVO (allowed for WEB-DL only) and MT/MTeam (allowed for

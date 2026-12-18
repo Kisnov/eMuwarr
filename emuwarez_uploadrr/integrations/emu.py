@@ -12,7 +12,7 @@ import re
 import threading
 import urllib.parse
 from pathlib import Path
-from typing import Any, Iterable, Optional
+from typing import Any, Callable, Iterable, Optional
 
 from . import cliente_unit3d, emu_limitador
 from .base import IntegrationError, normalize_base_url, request_json
@@ -358,6 +358,8 @@ def emu_fetch_all_torrents(
     stop_after_id: int | None = None,
     uploader: str | None = None,
     tracker: str = "EMU",
+    compact: Callable[[list[dict[str, Any]]], list[dict[str, Any]]] | None = None,
+    extra_pages: int = 0,
 ) -> list[dict[str, Any]]:
     """Fetch eMuwarez torrents (paginated /api/torrents/filter), newest first. Con `uploader`, solo los de ese usuario
     (UNIT3D deja fuera los anónimos).
@@ -375,12 +377,20 @@ def emu_fetch_all_torrents(
     El ritmo lo pone el limitador compartido (emu_limitador), con el cupo de `tracker` (EMU, NOBS…).
 
     `progress(page, total_pages, items_so_far, total_items)` is called after each
-    page (total_pages/total_items from the API `meta`, or None if absent)."""
+    page (total_pages/total_items from the API `meta`, or None if absent).
+
+    `extra_pages`: an incremental walk also reads this many pages past the one where the first known torrent shows
+    up, and returns them whole (known ones included). eMuwarez only shows an upload once a moderator approves it, so one approved after a newer
+    torrent was read sits below the known id: these pages catch it.
+
+    `compact` turns each page into what the caller keeps, as it arrives: a raw torrent carries its description and
+    mediainfo, and a whole catalog of them would not fit in a small NAS's memory."""
     all_items: list[dict[str, Any]] = []
     total_pages: int | None = None
     total_items: int | None = None
     page = 1
     reached_known = False
+    known_page = 0  # the page where the first known torrent showed up
     orden = {"sortField": "created_at", "sortDirection": "desc"}
     filtro = {"uploader": uploader} if uploader else {}
 
@@ -415,18 +425,22 @@ def emu_fetch_all_torrents(
         if not items:
             _avisar(progress, page, total_pages, len(all_items), total_items)
             break
-        if stop_after_id is not None:
+        fresh = items
+        if stop_after_id is not None and not known_page:
+            fresh = []
             for t in items:
                 try:
                     tid = int(t.get("id") or 0)
                 except (TypeError, ValueError):
                     tid = 0
                 if tid <= stop_after_id:
-                    reached_known = True
+                    known_page = page
+                    if extra_pages > 0:
+                        fresh = items  # with a margin, the rest of this page is read too
                     break
-                all_items.append(t)
-        else:
-            all_items.extend(items)
+                fresh.append(t)
+        reached_known = bool(known_page) and page - known_page >= extra_pages
+        all_items.extend(compact(fresh) if compact else fresh)
         _avisar(progress, page, total_pages, len(all_items), total_items)
         # Una página corta solo es la última si el tracker no dice cuántas páginas o cuántos torrents hay: uno que
         # limite `perPage` por debajo de lo pedido las da todas cortas.
@@ -441,7 +455,7 @@ def emu_fetch_all_torrents(
             break
         page += 1
     # Acabar las páginas permitidas sin ver el final no es el catálogo entero: guardarlo borraría lo que falta.
-    if page > max_pages and not reached_known:
+    if page > max_pages and not known_page:
         raise IntegrationError(
             i18n.t("El catálogo tiene más de {max_pages} páginas: no se guarda una lectura a medias", max_pages=max_pages))
     return all_items

@@ -288,6 +288,11 @@ export interface EmuSyncProgress {
   error: string | null
   // Lo que falló al leer el catálogo de otro tracker (N.O.B.S, Milnueve).
   error_otros?: string | null
+  // The tracker being read now (eMuwarez first, then every other one with a key), and its place in the run.
+  tracker?: string
+  tracker_nombre?: string
+  tracker_n?: number
+  trackers_total?: number
 }
 
 export async function getEmuSyncProgress(): Promise<EmuSyncProgress> {
