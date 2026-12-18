@@ -196,6 +196,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_reset_password = web_sub.add_parser("reset-password", help="Restablecer la contraseña de un usuario existente (requiere acceso al servidor)")
     p_reset_password.add_argument("--username", required=True, help="Nombre de usuario a restablecer")
 
+    sub.add_parser(
+        "mcp", help="Servidor MCP por stdio, para clientes de IA que lanzan un comando "
+                    "(docker exec -i emuwarr emuwarr mcp). Hay que activarlo antes en Configuración.")
+
     p_maint = sub.add_parser("maintenance", help="Mantenimiento: backup, configuración, BD y logs")
     maint_sub = p_maint.add_subparsers(dest="maintenance_command", required=True)
 

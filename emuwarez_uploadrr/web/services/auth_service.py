@@ -228,7 +228,7 @@ def update_username(conn: sqlite3.Connection, user_id: int, new_username: str) -
 def update_password(
     conn: sqlite3.Connection, user_id: int, new_password: str, keep_token: Optional[str] = None
 ) -> None:
-    """Change the password and revoke every session of the user except *keep_token*."""
+    """Change the password and revoke every session of the user except *keep_token*, and every MCP token."""
     ph = hash_password(new_password)
     conn.execute(
         "UPDATE users SET password_hash = ? WHERE id = ?",
@@ -243,6 +243,31 @@ def update_password(
         """,
         (user_id, hash_token(keep_token) if keep_token else None),
     )
+    # And every MCP client's token: they act for the admin, so a new password locks them out too.
+    from ...services.mcp_tokens import revoke_all
+    revoke_all(conn)
+
+
+def create_mcp_token_for_session(
+    conn: sqlite3.Connection, session_token: str, name: str, scope: str
+) -> Optional[tuple[int, str]]:
+    """A new MCP token, only if `session_token` is still alive once the insert holds the write lock: a password
+    change either committed first (the session is dead, nothing is kept) or waits and then revokes this token too.
+    None when the session died meanwhile. Raises mcp_tokens.InvalidToken. NO confirma."""
+    from ...services.mcp_tokens import create_token
+    conn.commit()  # the check must share the insert's transaction, not an earlier read
+    created = create_token(conn, name, scope)
+    alive = conn.execute(
+        f"""
+        SELECT 1 FROM auth_sessions s JOIN users u ON u.id = s.user_id
+        WHERE s.token_hash = ? AND {_SESSION_ALIVE} AND u.is_active = 1
+        """,
+        (hash_token(session_token),),
+    ).fetchone()
+    if not alive:
+        conn.rollback()
+        return None
+    return created
 
 
 def revoke_session(conn: sqlite3.Connection, token: str) -> bool:

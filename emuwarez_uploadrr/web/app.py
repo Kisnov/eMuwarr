@@ -410,6 +410,11 @@ def create_app() -> FastAPI:
 
     app.include_router(api_router)
 
+    # The MCP server (web/mcp/): before the SPA fallback, which would otherwise take GET /mcp.
+    from starlette.routing import Route
+    from .mcp.http import McpEndpoint
+    app.router.routes.append(Route("/mcp", McpEndpoint(), methods=["GET", "POST", "DELETE"]))
+
     # Serve built frontend if dist exists (optional — backend works without it)
     if _FRONTEND_DIST.exists() and (_FRONTEND_DIST / "index.html").exists():
         _assets = _FRONTEND_DIST / "assets"

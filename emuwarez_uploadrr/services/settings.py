@@ -108,13 +108,16 @@ def get_configured(conn: sqlite3.Connection, key: str) -> bool:
     return bool(v and v.strip())
 
 
-def all_settings(conn: sqlite3.Connection) -> dict[str, Optional[str]]:
+def all_settings(conn: sqlite3.Connection, *, strict: bool = False) -> dict[str, Optional[str]]:
     """Toda la tabla, clave -> valor. Para exportar la configuración, que es
     el único caso donde interesa el contenido entero y literal: sin resolver
-    alias, sin enmascarar."""
+    alias, sin enmascarar. With `strict`, a failed read raises instead of
+    giving {}: whoever scrubs secrets with it must fail closed."""
     try:
         return {r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM settings")}
     except Exception:
+        if strict:
+            raise
         return {}
 
 
