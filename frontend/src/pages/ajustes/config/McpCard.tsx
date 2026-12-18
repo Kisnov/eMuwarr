@@ -1,0 +1,314 @@
+import { useCallback, useState } from 'react'
+import {
+  createMcpToken, getMcp, revokeAllMcpTokens, revokeMcpToken, updateMcp, type McpStatus,
+} from '../../../api/mcp'
+import { useAlEntrar } from '../../../context/SeccionVisible'
+import { Modal } from '../../../components/Modal'
+import { CabeceraTarjeta } from '../CabeceraTarjeta'
+import { Interruptor } from '../Campo'
+import { formatDate, timeAgo } from '../../../utils/format'
+import { t, tj } from '../../../i18n'
+
+const DOCS_URL = 'https://github.com/Kisnov/eMuwarr/blob/dev/docs/mcp.md'
+const PLACEHOLDER = '<TOKEN>'
+
+export const McpIcon = ({ size }: { size: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden>
+    <path d="M9 3v4M15 3v4M7 7h10v4a5 5 0 0 1-10 0z" /><path d="M12 16v5" />
+  </svg>
+)
+
+/** Whether `host` (what the browser shows, host[:port]) is in the list: an entry without a port takes any port. */
+export function hostAllowed(host: string, allowed: string[]): boolean {
+  const h = host.toLowerCase()
+  const bare = h.startsWith('[') ? h.slice(0, h.indexOf(']') + 1) : h.split(':')[0]
+  return allowed.includes(h) || allowed.includes(bare)
+}
+
+interface Snippet { id: string; title: string; how: string; code: string }
+
+/** The copy-paste configuration of each kind of client, with the endpoint and (once created) the token filled in. */
+export function snippets(url: string, token: string): Snippet[] {
+  const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/)/.test(url)
+  const allowHttp = url.startsWith('http://') && !isLocal ? ', "--allow-http"' : ''
+  return [
+    {
+      id: 'claude-code', title: 'Claude Code',
+      how: t('Ejecuta esto en un terminal:'),
+      code: `claude mcp add --transport http emuwarr ${url} --header "Authorization: Bearer ${token}"`,
+    },
+    {
+      id: 'claude-desktop', title: 'Claude Desktop',
+      how: t('En claude_desktop_config.json (Ajustes → Desarrollador → Editar configuración). Necesita Node.js: mcp-remote hace de puente.'),
+      code: `{
+  "mcpServers": {
+    "emuwarr": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "${url}", "--header", "Authorization:\${AUTH}"${allowHttp}],
+      "env": { "AUTH": "Bearer ${token}" }
+    }
+  }
+}`,
+    },
+    {
+      id: 'http', title: t('LM Studio y otros clientes HTTP'),
+      how: t('En mcp.json (en LM Studio: Programa → Instalar → Editar mcp.json), el formato que leen también Cursor y otros:'),
+      code: `{
+  "mcpServers": {
+    "emuwarr": {
+      "url": "${url}",
+      "headers": { "Authorization": "Bearer ${token}" }
+    }
+  }
+}`,
+    },
+    {
+      id: 'open-webui', title: 'Open WebUI',
+      how: t('En Ajustes de administración → Integraciones (Herramientas externas en versiones anteriores), añade un servidor de tipo «MCP (Streamable HTTP)» con autenticación Bearer:'),
+      code: `URL: ${url}\nKey: ${token}`,
+    },
+    {
+      id: 'stdio', title: t('Por stdio (sin red ni token)'),
+      how: t('Para un cliente en la misma máquina que el contenedor que solo sabe lanzar un comando:'),
+      code: `{
+  "mcpServers": {
+    "emuwarr": { "command": "docker", "args": ["exec", "-i", "emuwarr", "emuwarr", "mcp"] }
+  }
+}`,
+    },
+  ]
+}
+
+type Confirmacion = { kind: 'one'; id: number; name: string } | { kind: 'all' }
+
+// ---------- Integración MCP ----------
+// Lets an AI client (Claude, a local model in LM Studio or Open WebUI…) read the library, requests and uploads
+// through /mcp. Off by default; each client gets its own token, shown once.
+export function McpCard() {
+  const [estado, setEstado] = useState<McpStatus | null>(null)
+  const [errorCarga, setErrorCarga] = useState(false)
+  const [ocupado, setOcupado] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [nombre, setNombre] = useState('')
+  const [nuevoHost, setNuevoHost] = useState('')
+  const [nuevo, setNuevo] = useState<{ name: string; secret: string } | null>(null)
+  const [confirmando, setConfirmando] = useState<Confirmacion | null>(null)
+
+  const cargar = useCallback(async () => {
+    setErrorCarga(false)
+    try { setEstado(await getMcp()) } catch { setErrorCarga(true) }
+  }, [])
+  useAlEntrar(() => { void cargar() })
+
+  async function ejecutar(accion: () => Promise<void>) {
+    setOcupado(true)
+    setMsg(null)
+    try {
+      await accion()
+    } catch (e: unknown) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) })
+    } finally {
+      setOcupado(false)
+    }
+  }
+
+  const url = `${window.location.origin}${estado?.path ?? '/mcp'}`
+  const host = window.location.host
+  const todos = estado ? [...estado.local_hosts, ...estado.env_hosts, ...estado.allowed_hosts] : []
+  const esteHostVale = !estado || hostAllowed(host, todos)
+
+  const guardarHosts = (hosts: string[]) => ejecutar(async () => {
+    setEstado(await updateMcp({ allowed_hosts: hosts }))
+    setNuevoHost('')
+  })
+
+  const crear = () => ejecutar(async () => {
+    const creado = await createMcpToken(nombre.trim())
+    setNuevo({ name: creado.token.name, secret: creado.secret })
+    setNombre('')
+    setEstado(await getMcp())
+  })
+
+  function confirmar() {
+    const c = confirmando
+    setConfirmando(null)
+    if (!c) return
+    void ejecutar(async () => {
+      setEstado(c.kind === 'all' ? await revokeAllMcpTokens() : await revokeMcpToken(c.id))
+      if (c.kind === 'all') setNuevo(null)
+    })
+  }
+
+  async function copiar(texto: string) {
+    try {
+      await navigator.clipboard.writeText(texto)
+      setMsg({ ok: true, text: t('✓ Copiado.') })
+    } catch {
+      // The clipboard only exists over https or on localhost.
+      setMsg({ ok: false, text: t('No se pudo copiar: selecciónalo y cópialo a mano.') })
+    }
+  }
+
+  return (
+    <div className="placeholder-card">
+      <CabeceraTarjeta
+        icono={<McpIcon size={18} />}
+        titulo={t('Integración MCP')}
+        descripcion={t('Deja que un asistente de IA (Claude, o un modelo local en LM Studio u Open WebUI) consulte tu biblioteca, lo que ya hay en cada tracker, tus peticiones, subidas y registros. Solo lee: no sube, no borra y no cambia nada.')}
+        lateral={estado === null ? undefined : (
+          <span className={`aj-estado aj-estado--${estado.enabled ? 'ok' : 'neutro'}`}>
+            {estado.enabled && <span className="aj-estado__punto" aria-hidden />}
+            {estado.enabled ? t('Activado') : t('Desactivado')}
+          </span>
+        )}
+      />
+      {estado === null ? (
+        errorCarga ? (
+          <p className="form-hint">
+            {t('No se pudo cargar el estado del servidor MCP.')}{' '}
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => { void cargar() }}>{t('Reintentar')}</button>
+          </p>
+        ) : (
+          <p className="form-hint">{t('Cargando…')}</p>
+        )
+      ) : (
+        <div className="mcp">
+          <Interruptor
+            etiqueta={t('Activar el servidor MCP')}
+            ayuda={tj('Apagado, {path} responde como si no existiera.', { path: <code>/mcp</code> })}
+            marcado={estado.enabled}
+            onCambio={v => { void ejecutar(async () => setEstado(await updateMcp({ enabled: v }))) }}
+          />
+
+          <section className="mcp__bloque" aria-labelledby="mcp-direccion">
+            <h3 id="mcp-direccion" className="mcp__titulo">{t('Dirección')}</h3>
+            <div className="widget-clave">
+              <input className="form-input widget-clave__valor" readOnly value={url} aria-label={t('Dirección del servidor MCP')}
+                onFocus={e => e.currentTarget.select()} />
+              <button className="btn btn-secondary btn-sm" type="button" onClick={() => { void copiar(url) }}>{t('Copiar')}</button>
+              <p className="form-hint">
+                {t('Fuera de tu red, ponlo detrás de tu proxy inverso con HTTPS: el token viaja en cada petición.')}
+              </p>
+            </div>
+          </section>
+
+          <section className="mcp__bloque" aria-labelledby="mcp-hosts">
+            <h3 id="mcp-hosts" className="mcp__titulo">{t('Hosts permitidos')}</h3>
+            <p className="form-hint mcp__texto">
+              {t('Solo responde a peticiones dirigidas a uno de estos nombres (contra el «DNS rebinding»). Un host sin puerto vale con cualquiera.')}
+            </p>
+            <ul className="mcp__hosts">
+              {estado.local_hosts.map(h => <li key={`l-${h}`} className="mcp__host"><code>{h}</code></li>)}
+              {estado.env_hosts.map(h => (
+                <li key={`e-${h}`} className="mcp__host" title={t('Puesto con EMUWARR_MCP_ALLOWED_HOSTS')}><code>{h}</code> <span className="form-hint">{t('(variable de entorno)')}</span></li>
+              ))}
+              {estado.allowed_hosts.map(h => (
+                <li key={`s-${h}`} className="mcp__host">
+                  <code>{h}</code>
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={ocupado}
+                    aria-label={t('Quitar {host}', { host: h })}
+                    onClick={() => { void guardarHosts(estado.allowed_hosts.filter(x => x !== h)) }}>{t('Quitar')}</button>
+                </li>
+              ))}
+            </ul>
+            {!esteHostVale && (
+              <p className="form-hint mcp__texto">
+                {tj('Lo estás viendo en {host}, que no está en la lista: un cliente que use esta dirección recibirá un error.', { host: <code>{host}</code> })}{' '}
+                <button type="button" className="btn btn-secondary btn-sm" disabled={ocupado}
+                  onClick={() => { void guardarHosts([...estado.allowed_hosts, host]) }}>{t('Añadir {host}', { host })}</button>
+              </p>
+            )}
+            <form className="mcp__fila" onSubmit={e => { e.preventDefault(); if (nuevoHost.trim()) void guardarHosts([...estado.allowed_hosts, nuevoHost.trim()]) }}>
+              <input className="form-input" value={nuevoHost} onChange={e => setNuevoHost(e.target.value)}
+                placeholder={t('nas.lan:9494 o emuwarr.midominio.com')} aria-label={t('Host que añadir')} />
+              <button className="btn btn-secondary btn-sm" type="submit" disabled={ocupado || !nuevoHost.trim()}>{t('Añadir')}</button>
+            </form>
+          </section>
+
+          <section className="mcp__bloque" aria-labelledby="mcp-tokens">
+            <h3 id="mcp-tokens" className="mcp__titulo">{t('Tokens')}</h3>
+            <p className="form-hint mcp__texto">
+              {t('Uno por cliente, para poder revocarlo sin tocar los demás. Cambiar la contraseña los revoca todos.')}
+            </p>
+            {nuevo && (
+              <div className="widget-clave">
+                <input className="form-input widget-clave__valor" readOnly value={nuevo.secret}
+                  aria-label={t('Token de {name}', { name: nuevo.name })} onFocus={e => e.currentTarget.select()} />
+                <button className="btn btn-secondary btn-sm" type="button" onClick={() => { void copiar(nuevo.secret) }}>{t('Copiar')}</button>
+                <p className="form-hint">{t('Guárdalo ahora: no se vuelve a mostrar. Las configuraciones de abajo ya lo llevan.')}</p>
+              </div>
+            )}
+            <form className="mcp__fila" onSubmit={e => { e.preventDefault(); if (nombre.trim()) void crear() }}>
+              <input className="form-input" value={nombre} maxLength={60} onChange={e => setNombre(e.target.value)}
+                placeholder={t('Nombre del cliente (p. ej. Claude Desktop)')} aria-label={t('Nombre del cliente')} />
+              <button className="btn btn-secondary btn-sm" type="submit" disabled={ocupado || !nombre.trim()}>{t('Crear token')}</button>
+            </form>
+            {estado.tokens.length > 0 ? (
+              <div className="sesiones-lista" role="region" aria-label={t('Tokens')}>
+                {estado.tokens.map(tk => (
+                  <div key={tk.id} className="mcp__token">
+                    <div>
+                      <div className="sesiones-lista__nombre">
+                        <span>{tk.name}</span>
+                        <span className="badge">{tk.scope === 'read' ? t('Solo lectura') : tk.scope}</span>
+                      </div>
+                      <div className="form-hint aj-meta">
+                        <span>{t('creado el {date}', { date: formatDate(tk.created_at) })}</span>
+                        <span>{tk.last_used_at ? t('usado {time}', { time: timeAgo(tk.last_used_at) }) : t('sin usar todavía')}</span>
+                      </div>
+                    </div>
+                    <button type="button" className="btn btn-secondary btn-sm" disabled={ocupado}
+                      onClick={() => setConfirmando({ kind: 'one', id: tk.id, name: tk.name })}>{t('Revocar')}</button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="form-hint">{t('Todavía no hay ningún token.')}</p>
+            )}
+            {estado.tokens.length > 1 && (
+              <button className="btn btn-secondary btn-sm" type="button" disabled={ocupado} data-no-autofocus
+                onClick={() => setConfirmando({ kind: 'all' })}>{t('Revocar todos')}</button>
+            )}
+          </section>
+
+          <section className="mcp__bloque" aria-labelledby="mcp-config">
+            <h3 id="mcp-config" className="mcp__titulo">{t('Configurar el cliente')}</h3>
+            {snippets(url, nuevo?.secret ?? PLACEHOLDER).map(s => (
+              <details key={s.id} className="mcp__cliente">
+                <summary>{s.title}</summary>
+                <p className="form-hint">{s.how}</p>
+                <pre className="mcp__codigo"><code>{s.code}</code></pre>
+                <button className="btn btn-secondary btn-sm" type="button" onClick={() => { void copiar(s.code) }}>{t('Copiar')}</button>
+              </details>
+            ))}
+            <p className="form-hint mcp__texto">
+              {tj('Ejemplos de preguntas y más detalles en la {guia}.', {
+                guia: <a href={DOCS_URL} target="_blank" rel="noreferrer">{t('guía de la integración MCP')}</a>,
+              })}
+            </p>
+          </section>
+
+          {msg && (
+            <p role={msg.ok ? 'status' : 'alert'} className={`aj-resultado aj-resultado--${msg.ok ? 'ok' : 'error'} widget-aviso`}>{msg.text}</p>
+          )}
+        </div>
+      )}
+      {confirmando && (
+        <Modal titulo={confirmando.kind === 'all' ? t('Revocar todos los tokens') : t('Revocar el token de {name}', { name: confirmando.name })}
+          onClose={() => setConfirmando(null)} className="modal-estrecho">
+          <div className="modal-body">
+            <p className="menores-sin-guardar-texto">
+              {confirmando.kind === 'all'
+                ? t('Ningún cliente podrá usar el servidor MCP hasta que le crees un token nuevo.')
+                : t('Ese cliente dejará de poder usar el servidor MCP hasta que le crees un token nuevo.')}
+            </p>
+            <div className="menores-sin-guardar-acciones">
+              <button type="button" className="btn btn-secondary" onClick={() => setConfirmando(null)} autoFocus>{t('Cancelar')}</button>
+              <button type="button" className="btn btn-danger" onClick={confirmar}>{t('Revocar')}</button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </div>
+  )
+}

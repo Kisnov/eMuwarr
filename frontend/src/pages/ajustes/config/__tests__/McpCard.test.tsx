@@ -1,0 +1,78 @@
+// @vitest-environment jsdom
+// «Integración MCP»: the switch, the hosts, a token shown once and filled into every client's configuration.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { McpStatus } from '../../../../api/mcp'
+import { boton, desmontar, escribir, esperar, montar, pulsar, texto } from '../../../../components/__tests__/dom'
+
+const estado: McpStatus = {
+  enabled: false, path: '/mcp', local_hosts: ['localhost', '127.0.0.1', '[::1]'], env_hosts: [],
+  allowed_hosts: [], scopes: ['read'], tokens: [],
+}
+
+const api = vi.hoisted(() => ({
+  getMcp: vi.fn(), updateMcp: vi.fn(), createMcpToken: vi.fn(), revokeMcpToken: vi.fn(), revokeAllMcpTokens: vi.fn(),
+}))
+vi.mock('../../../../api/mcp', () => api)
+
+import { McpCard, hostAllowed, snippets } from '../McpCard'
+
+beforeEach(() => {
+  api.getMcp.mockResolvedValue(estado)
+  api.updateMcp.mockImplementation(async (body: Partial<McpStatus>) => ({ ...estado, ...body }))
+})
+afterEach(async () => { await desmontar(); vi.clearAllMocks() })
+
+describe('hostAllowed', () => {
+  it('takes an entry without a port for any port, and one with a port only for it', () => {
+    expect(hostAllowed('localhost:9494', ['localhost'])).toBe(true)
+    expect(hostAllowed('[::1]:9494', ['[::1]'])).toBe(true)
+    expect(hostAllowed('nas.lan:9494', ['nas.lan:8080'])).toBe(false)
+    expect(hostAllowed('NAS.lan:8080', ['nas.lan:8080'])).toBe(true)
+  })
+})
+
+describe('snippets', () => {
+  it('fills the address and token into every client, and lets mcp-remote use plain http off localhost', () => {
+    const lan = snippets('http://nas.lan:9494/mcp', 'emwmcp_x')
+    expect(lan.map(s => s.id)).toEqual(['claude-code', 'claude-desktop', 'http', 'open-webui', 'stdio'])
+    for (const s of lan.filter(s => s.id !== 'stdio')) {
+      expect(s.code).toContain('http://nas.lan:9494/mcp')
+      expect(s.code).toContain('emwmcp_x')
+    }
+    expect(lan.find(s => s.id === 'claude-desktop')!.code).toContain('--allow-http')
+    expect(snippets('http://localhost:9494/mcp', 't').find(s => s.id === 'claude-desktop')!.code).not.toContain('--allow-http')
+    for (const s of lan.filter(s => s.code.trim().startsWith('{'))) expect(() => JSON.parse(s.code)).not.toThrow()
+  })
+})
+
+describe('McpCard', () => {
+  it('turns it on, offers to add the host it is viewed at, and shows a new token once', async () => {
+    await montar(<McpCard />)
+    await esperar(() => texto().includes('Desactivado'))
+    await pulsar(document.querySelector('input[role="switch"]')!)
+    expect(api.updateMcp).toHaveBeenCalledWith({ enabled: true })
+    await esperar(() => texto().includes('Activado'))
+
+    // jsdom's page is at localhost, which is always allowed: no «Añadir».
+    expect(texto()).not.toContain('que no está en la lista')
+
+    api.createMcpToken.mockResolvedValue({
+      token: { id: 1, name: 'LM Studio', scope: 'read', created_at: '2026-12-18 10:00:00', last_used_at: null },
+      secret: 'emwmcp_secreto',
+    })
+    api.getMcp.mockResolvedValue({ ...estado, enabled: true, tokens: [
+      { id: 1, name: 'LM Studio', scope: 'read', created_at: '2026-12-18 10:00:00', last_used_at: null }] })
+    await escribir(document.querySelector<HTMLInputElement>('input[aria-label="Nombre del cliente"]')!, 'LM Studio')
+    await pulsar(boton('Crear token'))
+    expect(api.createMcpToken).toHaveBeenCalledWith('LM Studio')
+    await esperar(() => document.querySelector<HTMLInputElement>('input[aria-label="Token de LM Studio"]'))
+    expect(document.querySelector('pre')!.textContent).toContain('emwmcp_secreto')
+    expect(texto()).toContain('sin usar todavía')
+
+    api.revokeMcpToken.mockResolvedValue({ ...estado, enabled: true })
+    await pulsar(boton('Revocar'))
+    await pulsar([...document.querySelectorAll('.btn-danger')].find(b => b.textContent === 'Revocar'))
+    expect(api.revokeMcpToken).toHaveBeenCalledWith(1)
+    await esperar(() => texto().includes('Todavía no hay ningún token.'))
+  })
+})

@@ -66,6 +66,9 @@ def modern_main(argv: Optional[list[str]] = None) -> int:
                 return cmd_web_create_admin(args)
             if args.web_command == "reset-password":
                 return cmd_web_reset_password(args)
+        if args.command == "mcp":
+            from .web.mcp.stdio import main as mcp_main
+            return mcp_main()
         if args.command == "maintenance":
             return cmd_maintenance(args)
         if args.command == "arr":

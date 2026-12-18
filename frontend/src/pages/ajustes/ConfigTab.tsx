@@ -8,6 +8,7 @@ import { BarraGuardado } from './config/BarraGuardado'
 import { AccountCard } from './config/AccountCard'
 import { SessionsCard } from './config/SessionsCard'
 import { WidgetCard } from './config/WidgetCard'
+import { McpCard, McpIcon } from './config/McpCard'
 import { EmuwarezCard } from './config/EmuwarezCard'
 import { OtrosTrackersCard } from './config/OtrosTrackersCard'
 import { TmdbCard } from './config/TmdbCard'
@@ -84,6 +85,7 @@ const AREAS: AreaDef[] = [
   { id: 'interfaz', title: t('Interfaz'), group: 'instalacion', words: t('tema idioma tamaño colores'), icon: s => <ScreenIcon size={s} /> },
   { id: 'cuenta', title: t('Cuenta'), group: 'instalacion', words: t('usuario contrasena password sesiones'), icon: s => <IconoUsuario size={s} /> },
   { id: 'widget', title: t('Widget para Homepage'), group: 'instalacion', words: t('clave token'), icon: s => <WidgetIcon size={s} /> },
+  { id: 'mcp', title: t('Integración MCP'), group: 'instalacion', words: t('ia claude ollama lm studio open webui asistente token'), icon: s => <McpIcon size={s} /> },
   { id: 'diagnostico', title: t('Diagnóstico'), group: 'mantenimiento', words: t('version comprobaciones base de datos informe de fallo rutas'), icon: s => <IconoComprobar size={s} /> },
   { id: 'backup', title: 'Backup', group: 'mantenimiento', words: t('copia de seguridad restaurar'), icon: s => <IconoGuardar size={s} /> },
 ]
@@ -139,7 +141,7 @@ const MOUNTED_ON_OPEN = new Set(['diagnostico', 'backup'])
 
 // Areas that don't show the shared form: they load and save on their own, so they work even when the settings could
 // not be read. Every other area shows the load error (and «Reintentar») instead of a form full of defaults.
-const WITHOUT_FORM = new Set(['notificaciones', 'cuenta', 'widget', 'diagnostico', 'backup'])
+const WITHOUT_FORM = new Set(['notificaciones', 'cuenta', 'widget', 'mcp', 'diagnostico', 'backup'])
 // Areas outside the shared form whose editors hold settings a backup also carries: out of reach while a restore is
 // sent or read back, so a draft made meanwhile isn't dropped by their remount, nor an older copy saved over it.
 const LOCKED_BY_RESTORE = new Set(['notificaciones', 'diagnostico'])
@@ -388,6 +390,7 @@ function summaryOf(id: string, form: ConfigForm, status: MaintenanceStatus | nul
     }
     case 'cuenta': return { facts: t('Usuario, contraseña y sesiones abiertas.') }
     case 'widget': return { facts: t('Una clave de solo lectura para Homepage.') }
+    case 'mcp': return { facts: t('Un asistente de IA consulta eMuwarr, solo para leer.') }
     case 'diagnostico': {
       if (errorEstado) return { facts: <span className="aj-dato--error">{t('No se pudo leer el estado.')}</span> }
       if (!status) return { facts: <Skeleton /> }
@@ -1103,6 +1106,7 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
             {renderArea('interfaz', <InterfaceCard form={form} />)}
             {renderArea('cuenta', <><AccountCard /><SessionsCard /></>)}
             {renderArea('widget', <WidgetCard />)}
+            {renderArea('mcp', <McpCard />)}
             {/* Remounted after a restore (key): its path mappings editor then reads the restored rules. */}
             {renderArea('diagnostico', <>
               <AreaHeader title={t('Diagnóstico')} icon={<IconoComprobar size={18} />}

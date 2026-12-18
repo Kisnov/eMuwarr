@@ -1,0 +1,204 @@
+"""Who may use the MCP server (`/mcp`, web/mcp/) and from where.
+
+Each MCP client (Claude Desktop, LM Studio, Open WebUI…) gets its own token, created in Configuración → «Integración
+MCP» with a name and a scope. Only the token's SHA-256 is stored, like the session tokens and the widget key: it is
+256 random bits, so a slow hash adds nothing, and neither the database nor a backup can give it back. It is shown
+whole once, when created. Revoking deletes the row; changing the admin password revokes them all
+(`web/services/auth_service.update_password`).
+
+Scopes: `read` only reads. `process` (next step) also starts the syncs that already exist as buttons. No scope can
+ever upload, delete or change settings.
+
+The whole feature is off until `mcp.enabled` is on. `/mcp` only answers requests whose Host is in the allowlist:
+localhost by default, plus `mcp.allowed_hosts` and the `EMUWARR_MCP_ALLOWED_HOSTS` variable (comma-separated), for a
+LAN address or a reverse proxy's name.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import os
+import secrets
+import sqlite3
+from typing import Optional
+from urllib.parse import urlsplit
+
+from .settings import get_setting_canonical, set_setting
+
+ENABLED_SETTING = "mcp.enabled"
+ALLOWED_HOSTS_SETTING = "mcp.allowed_hosts"
+ALLOWED_HOSTS_ENV = "EMUWARR_MCP_ALLOWED_HOSTS"
+
+READ = "read"
+PROCESS = "process"
+# What each scope allows: `process` includes `read`.
+SCOPE_GRANTS: dict[str, frozenset[str]] = {
+    READ: frozenset({READ}),
+    PROCESS: frozenset({READ, PROCESS}),
+}
+# The scopes a new token can get today.
+CREATABLE_SCOPES: tuple[str, ...] = (READ,)
+
+LOCAL_HOSTS: tuple[str, ...] = ("localhost", "127.0.0.1", "[::1]")
+NAME_MAX = 60
+_PREFIX = "emwmcp_"
+# last_used_at is written at most once a minute per token: a chatty client shouldn't write the DB on every call.
+_USE_WRITE_SECONDS = 60
+
+
+def _hash(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+# ---------------------------------------------------------------------------
+# On/off and hosts
+# ---------------------------------------------------------------------------
+
+def is_enabled(conn: sqlite3.Connection) -> bool:
+    return (get_setting_canonical(conn, ENABLED_SETTING) or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def set_enabled(conn: sqlite3.Connection, enabled: bool) -> None:
+    """NO confirma."""
+    set_setting(conn, ENABLED_SETTING, "true" if enabled else "false")
+
+
+def normalize_host(value: str) -> Optional[str]:
+    """`host` or `host:port`, lowercase, from what the user typed (a pasted URL works too). None if it isn't one."""
+    text = (value or "").strip().lower()
+    if not text:
+        return None
+    if "://" not in text:
+        text = "//" + text
+    try:
+        parts = urlsplit(text)
+        host = parts.hostname
+        port = parts.port
+    except ValueError:
+        return None
+    if not host or any(c in host for c in " /\\@?#"):
+        return None
+    if ":" in host:  # IPv6
+        host = f"[{host}]"
+    return f"{host}:{port}" if port else host
+
+
+def _parse_hosts(text: Optional[str]) -> list[str]:
+    hosts: list[str] = []
+    for part in (text or "").replace(";", ",").replace("\n", ",").split(","):
+        host = normalize_host(part)
+        if host and host not in hosts:
+            hosts.append(host)
+    return hosts
+
+
+def saved_hosts(conn: sqlite3.Connection) -> list[str]:
+    """The hosts added in Configuración (without localhost and the environment's)."""
+    return _parse_hosts(get_setting_canonical(conn, ALLOWED_HOSTS_SETTING))
+
+
+def env_hosts() -> list[str]:
+    return _parse_hosts(os.environ.get(ALLOWED_HOSTS_ENV))
+
+
+def set_saved_hosts(conn: sqlite3.Connection, hosts: list[str]) -> list[str]:
+    """Saves the valid ones and returns them. NO confirma."""
+    clean = _parse_hosts(",".join(hosts))
+    set_setting(conn, ALLOWED_HOSTS_SETTING, ",".join(clean))
+    return clean
+
+
+def allowed_hosts(conn: sqlite3.Connection) -> list[str]:
+    hosts = list(LOCAL_HOSTS)
+    for host in env_hosts() + saved_hosts(conn):
+        if host not in hosts:
+            hosts.append(host)
+    return hosts
+
+
+def host_allowed(host_header: Optional[str], allowed: list[str]) -> bool:
+    """Whether a request's Host (or an Origin's host) is in the list. An entry without a port takes any port."""
+    host = normalize_host(host_header or "")
+    if not host:
+        return False
+    bare = host.rsplit(":", 1)[0] if not host.endswith("]") else host
+    return host in allowed or bare in allowed
+
+
+# ---------------------------------------------------------------------------
+# Tokens
+# ---------------------------------------------------------------------------
+
+class InvalidToken(ValueError):
+    """A token that can't be created; `field` says which part was wrong ("name" or "scope")."""
+
+    def __init__(self, field: str) -> None:
+        super().__init__(field)
+        self.field = field
+
+
+def create_token(conn: sqlite3.Connection, name: str, scope: str) -> tuple[int, str]:
+    """A new token. Returns its id and the token in clear: the only time it exists outside the client. NO confirma.
+    InvalidToken with a bad name or scope."""
+    name = " ".join((name or "").split())
+    if not name or len(name) > NAME_MAX:
+        raise InvalidToken("name")
+    if scope not in CREATABLE_SCOPES:
+        raise InvalidToken("scope")
+    token = _PREFIX + secrets.token_urlsafe(32)
+    cur = conn.execute(
+        "INSERT INTO mcp_tokens (name, scope, token_hash) VALUES (?, ?, ?)", (name, scope, _hash(token)))
+    return int(cur.lastrowid), token
+
+
+def list_tokens(conn: sqlite3.Connection) -> list[dict]:
+    rows = conn.execute(
+        "SELECT id, name, scope, created_at, last_used_at FROM mcp_tokens ORDER BY id").fetchall()
+    return [dict(r) for r in rows]
+
+
+def revoke(conn: sqlite3.Connection, token_id: int) -> bool:
+    """NO confirma."""
+    return conn.execute("DELETE FROM mcp_tokens WHERE id = ?", (token_id,)).rowcount > 0
+
+
+def revoke_all(conn: sqlite3.Connection) -> int:
+    """NO confirma."""
+    return conn.execute("DELETE FROM mcp_tokens").rowcount
+
+
+def find(conn: sqlite3.Connection, candidate: Optional[str]) -> Optional[dict]:
+    """The token row for `candidate` (id, name, scope, last_used_at), or None. Compares every stored digest in
+    constant time instead of looking it up by value."""
+    if not candidate or not candidate.startswith(_PREFIX):
+        return None
+    digest = _hash(candidate)
+    found = None
+    for row in conn.execute("SELECT id, name, scope, token_hash, last_used_at FROM mcp_tokens").fetchall():
+        if hmac.compare_digest(row["token_hash"], digest):
+            found = row
+    if found is None:
+        return None
+    return {"id": found["id"], "name": found["name"], "scope": found["scope"], "last_used_at": found["last_used_at"]}
+
+
+def record_use(conn: sqlite3.Connection, token: dict) -> None:
+    """Stamps last_used_at, at most once a minute. NO confirma."""
+    conn.execute(
+        "UPDATE mcp_tokens SET last_used_at = CURRENT_TIMESTAMP WHERE id = ? AND (last_used_at IS NULL OR "
+        "last_used_at < datetime('now', ?))",
+        (token["id"], f"-{_USE_WRITE_SECONDS} seconds"),
+    )
+
+
+def grants(scope: str) -> frozenset[str]:
+    return SCOPE_GRANTS.get(scope, frozenset())
+
+
+def stored_secrets(conn: sqlite3.Connection) -> list[str]:
+    """Every credential the install keeps (secret settings, the Radarr/Sonarr API keys), longest first, so an MCP
+    answer can be scrubbed of them by value wherever they hide."""
+    from .settings import all_settings, es_secreto
+    values = {v.strip() for k, v in all_settings(conn).items() if v and es_secreto(k)}
+    values |= {r[0].strip() for r in conn.execute("SELECT api_key FROM instances WHERE api_key IS NOT NULL")}
+    return sorted((v for v in values if len(v) >= 6), key=len, reverse=True)

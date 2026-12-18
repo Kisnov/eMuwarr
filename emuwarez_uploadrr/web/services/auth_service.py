@@ -228,7 +228,7 @@ def update_username(conn: sqlite3.Connection, user_id: int, new_username: str) -
 def update_password(
     conn: sqlite3.Connection, user_id: int, new_password: str, keep_token: Optional[str] = None
 ) -> None:
-    """Change the password and revoke every session of the user except *keep_token*."""
+    """Change the password and revoke every session of the user except *keep_token*, and every MCP token."""
     ph = hash_password(new_password)
     conn.execute(
         "UPDATE users SET password_hash = ? WHERE id = ?",
@@ -243,6 +243,9 @@ def update_password(
         """,
         (user_id, hash_token(keep_token) if keep_token else None),
     )
+    # And every MCP client's token: they act for the admin, so a new password locks them out too.
+    from ...services.mcp_tokens import revoke_all
+    revoke_all(conn)
 
 
 def revoke_session(conn: sqlite3.Connection, token: str) -> bool:

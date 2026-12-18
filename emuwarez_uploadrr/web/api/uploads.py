@@ -419,9 +419,11 @@ def get_uploads(
     request_item_id: int | None = Query(default=None),
     lote_id: str | None = Query(default=None, pattern=BATCH_ID_PATTERN),
     sin_trailer: bool = Query(default=False),
+    tracker: str | None = Query(default=None, max_length=40),
     current_user: dict = Depends(require_auth),
 ):
     filters = {
+        "tracker": tracker,
         "status": status,
         "hide_preparatory": hide_preparatory,
         "limit": limit,
