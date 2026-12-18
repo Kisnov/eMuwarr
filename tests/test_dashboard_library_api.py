@@ -672,3 +672,23 @@ def test_la_lista_de_subidas_lleva_los_grupos_de_release_de_lo_que_se_sube(clien
         conn.execute("INSERT INTO upload_jobs (title, path, status, library_item_id) VALUES ('T', '/x', 'completed', 900)")
     jobs = client.get("/api/uploads", headers=auth_headers).json()
     assert [j["release_groups"] for j in jobs if j["library_item_id"] == 900] == [["eMu", "Ryodan"]]
+
+
+def test_dashboard_recommendations_count_each_idea_group_before_the_limit(client, auth_headers):
+    """The Panel asks for a limited list, but its link to Biblioteca's Ideas tab says how many ideas of each kind there
+    are: `group_totals` counts groups 2, 3 and 4 before the limit cuts them."""
+    from emuwarez_uploadrr.database import connect, db_path, init_db
+    conn = connect(db_path())
+    init_db(conn)
+    for n in range(5):
+        conn.execute("INSERT INTO library_items (title, item_type, local_status, emu_in_catalog, has_spanish_ok, "
+                     "resolution, source) VALUES (?, 'movie', 'Disponible', 0, 1, '1080p', 'WEB-DL')", (f"Unica {n}",))
+    conn.commit()
+    conn.close()
+
+    cut = client.get("/api/dashboard/recommendations?limit=2", headers=auth_headers).json()
+    assert len(cut["items"]) == 2
+    assert cut["group_totals"] == {"2": 5, "3": 0, "4": 0}
+    everything = client.get("/api/dashboard/recommendations?limit=0", headers=auth_headers).json()
+    assert len(everything["items"]) == 5
+    assert everything["group_totals"]["2"] == 5

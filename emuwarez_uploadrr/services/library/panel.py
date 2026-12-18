@@ -342,7 +342,9 @@ def _repartir_cupo(listas: list[list], cupo: int) -> list[list]:
     return [lista[:cuota] for lista, cuota in zip(listas, cuotas)]
 
 
-def get_dashboard_recommendations(conn: sqlite3.Connection, *, limit: int = 100) -> list[dict]:
+def get_dashboard_recommendations(
+    conn: sqlite3.Connection, *, limit: int = 100, totals: dict[int, int] | None = None,
+) -> list[dict]:
     now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     g1_recs: list[dict] = []  # group 1, already in its final order (the SQL's)
@@ -582,6 +584,10 @@ def get_dashboard_recommendations(conn: sqlite3.Connection, *, limit: int = 100)
         d.pop("_added", None)
     # El tope corta por el final, pero no deja un grupo sin sitio: las peticiones (grupo 1) van primero y lo que
     # sobra se reparte a partes iguales entre los grupos 2, 3 y 4 (el que no llena su parte la cede a los demás).
+    # How many groups 2, 3 and 4 hold before the limit cuts them: the Panel's link to Biblioteca's Ideas tab says them.
+    if totals is not None:
+        for g in (2, 3, 4):
+            totals[g] = sum(1 for d in recs if d["rec_group"] == g)
     if limit > 0:
         g1_recs = g1_recs[:limit]
         por_grupo = [[d for d in recs if d["rec_group"] == g] for g in (2, 3, 4)]
