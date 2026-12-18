@@ -49,7 +49,7 @@ describe('SyncProgressBanner', () => {
     progreso.catalog = { ...catalogo, tracker: 'nobs', tracker_nombre: 'N.O.B.S', tracker_n: 2, trackers_total: 7 }
     await montar(<SyncProgressBanner />)
     expect(etiqueta()).toBe('N.O.B.S')
-    expect(detalle()).toMatch(/^2\/7; /)
+    expect(detalle()).toBe('2/7; pág. 3/10')
   })
 
   it('keeps eMuwarez for an older server and for its own error', async () => {

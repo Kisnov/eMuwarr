@@ -158,6 +158,28 @@ def test_la_barra_nombra_el_tracker_que_se_esta_leyendo(db_conn, descargas, prog
     assert (progreso["tracker"], progreso["torrents"]) == ("emu", 2)  # the end notice is eMuwarez's
 
 
+def test_un_tracker_con_clave_nueva_durante_la_tanda_tambien_se_lee(db_conn, descargas, progreso_limpio, monkeypatch):
+    descargas.torrents = {"EMU": [_peli(1, 7)], "NOBS": [_peli(3, 7)]}
+    vistos = []
+    descarga = ec.emu.emu_fetch_all_torrents
+
+    def mirando(*a, **kw):
+        p = ec.get_sync_progress()
+        vistos.append((p["tracker"], p["tracker_n"], p["trackers_total"]))
+        if kw.get("tracker") == "EMU":  # the key is saved while eMuwarez is being read
+            conn = connect(db_path())
+            set_setting(conn, "nobs.api_key", "KEY-NOBS")
+            conn.commit()
+            conn.close()
+        return descarga(*a, **kw)
+
+    monkeypatch.setattr(ec.emu, "emu_fetch_all_torrents", mirando)
+    ec.start_emu_sync_background(mode="full")
+    _esperar_fin()
+
+    assert vistos == [("emu", 1, 1), ("nobs", 2, 2)]
+
+
 def test_la_ruta_de_la_comparacion_valida_el_tracker(client, auth_headers):
     assert client.get("/api/library/1/emu-comparison?tracker=xyz", headers=auth_headers).status_code == 422
     r = client.get("/api/library/1/emu-comparison?tracker=nobs", headers=auth_headers)

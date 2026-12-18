@@ -959,6 +959,15 @@ def motivo_subida_en_marcha(conn: sqlite3.Connection) -> Optional[str]:
     return None
 
 
+def _trackers_en_la_tanda(conn: sqlite3.Connection) -> int:
+    """eMuwarez plus every other tracker with a key: only the progress bar's «n/total» uses it."""
+    try:
+        return 1 + sum(1 for tr in TRACKERS.values() if tr is not EMU and tiene_clave(conn, tr))
+    except Exception:  # noqa: BLE001 — a count for the bar never stops the run
+        logger.exception("No se pudo contar los trackers con clave")
+        return 1
+
+
 def start_emu_sync_background(force: bool = False, mode: str = "incremental") -> dict:
     """Start the catalog sync in a background thread (so the UI can poll
     progress). Returns {status:'started'} or {status:'throttled', wait_seconds}.
@@ -1001,12 +1010,7 @@ def start_emu_sync_background(force: bool = False, mode: str = "incremental") ->
         # A failed sync shouldn't lock you out: the previous throttle timestamp(s) come back, once every tracker
         # has been read. Not after a 429 from any of them: that tracker asked us to slow down.
         restaurar = False
-        try:
-            otros = [tr for tr in TRACKERS.values() if tr is not EMU and tiene_clave(c, tr)]
-        except Exception:  # noqa: BLE001 — without the settings, this run reads eMuwarez only
-            logger.exception("No se pudo saber qué otros trackers tienen clave")
-            otros = []
-        _set_progress(trackers_total=1 + len(otros))
+        _set_progress(trackers_total=_trackers_en_la_tanda(c))
         try:
             sync_emu_catalog(c, force=True, mode=mode)  # throttle already recorded above
             torrents_emu = get_sync_progress()["torrents"]
@@ -1016,8 +1020,11 @@ def start_emu_sync_background(force: bool = False, mode: str = "incremental") ->
         try:
             # Luego cada otro tracker con clave, de uno en uno: cada uno gasta su propio cupo de la API.
             fallos: list[str] = []
-            for n, tracker in enumerate(otros, start=2):
-                _set_progress(tracker_n=n)
+            n = 1
+            # A tracker's key is checked when its turn comes, so one added during the run is read too.
+            for tracker in (tr for tr in TRACKERS.values() if tr is not EMU and tiene_clave(c, tr)):
+                n += 1
+                _set_progress(tracker_n=n, trackers_total=max(n, _trackers_en_la_tanda(c)))
                 try:
                     sync_emu_catalog(c, force=True, mode=mode, tracker=tracker)
                 except Exception as exc:  # noqa: BLE001 — su fallo no deshace lo de eMuwarez
