@@ -21,6 +21,7 @@ import time
 from typing import Any, Optional
 
 from ..i18n import t
+from ..integrations.base import texto_de_error
 from .events import EVENT_DECODE_CHECK, publish
 
 logger = logging.getLogger(__name__)
@@ -157,7 +158,8 @@ def _run(item_id: int, path: str, duration_s: Optional[float]) -> None:
              error_lines=errors, error_count=error_count, finished_at=time.time())
     except Exception as exc:  # never leave a run stuck as «running»
         logger.warning("Comprobación de descodificación de %s fallida: %s", path, exc)
-        _set(item_id, status="failed", message=t("No se pudo comprobar el archivo: {error}", error=str(exc)),
+        _set(item_id, status="failed",
+             message=t("No se pudo comprobar el archivo: {error}", error=texto_de_error(exc)),
              finished_at=time.time())
     finally:
         with _lock:
