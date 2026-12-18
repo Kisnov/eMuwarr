@@ -124,6 +124,14 @@ def test_an_open_request_on_that_tracker_is_not_requested_again(conn):
     assert len(_find(conn, tracker=NOBS.id)["candidates"]) == 1
 
 
+def test_a_request_filled_since_the_last_full_read_is_not_open(conn):
+    _movie(conn)
+    conn.execute("INSERT INTO request_items (tracker, emu_id, title, tmdb_id, category, emu_status) "
+                 "VALUES ('emu', '9', 'Film', '100', 'Películas', 'filled')")
+    conn.commit()
+    assert len(_find(conn)["candidates"]) == 1
+
+
 def test_without_one_complete_read_of_the_trackers_requests_nothing_is_proposed(conn):
     """It could already have a request for it: a second one would spend another bounty."""
     _movie(conn)

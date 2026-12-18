@@ -13,7 +13,7 @@ import {
 } from '../../api/autoRequests'
 import { AutoRequestsModal } from '../AutoRequestsModal'
 import { act, useState } from 'react'
-import { boton, campo, desmontar, diferida, elegir, esperar, montar, pulsar, texto } from './dom'
+import { boton, campo, desmontar, diferida, elegir, escribir, esperar, montar, pulsar, texto } from './dom'
 
 const config: AutoRequestsConfig = { tracker: 'emu', days: 7, movies: true, seasons: true, type: '', resolution: '', bounty: 1000 }
 const candidate = {
@@ -91,6 +91,30 @@ describe('AutoRequestsModal', () => {
     expect(getAutoRequestCandidates).toHaveBeenCalledTimes(1)
     await pulsar(boton('sync'))
     await esperar(() => vi.mocked(getAutoRequestCandidates).mock.calls.length === 2)
+  })
+
+  it('saves going back to the stored value while another value is still on its way', async () => {
+    const first = diferida<AutoRequestsConfig>()
+    vi.mocked(saveAutoRequestsConfig).mockReturnValueOnce(first.promesa).mockResolvedValueOnce(config)
+    await montar(<AutoRequestsModal onClose={() => {}} />)
+    const days = await esperar(() => campo<HTMLInputElement>('Sin encontrarse desde hace (días)'))
+    await escribir(days, '8')
+    await act(async () => { days!.dispatchEvent(new FocusEvent('focusout', { bubbles: true })) })
+    await escribir(days, '7')
+    await act(async () => { days!.dispatchEvent(new FocusEvent('focusout', { bubbles: true })) })
+    await act(async () => { first.resolver({ ...config, days: 8 }) })
+    await esperar(() => vi.mocked(saveAutoRequestsConfig).mock.calls.length === 2)
+    expect(vi.mocked(saveAutoRequestsConfig).mock.calls).toEqual([[{ days: 8 }], [{ days: 7 }]])
+  })
+
+  it('a closed window does not report its late read to the page', async () => {
+    const late = diferida<AutoRequestCandidates>()
+    vi.mocked(getAutoRequestCandidates).mockReturnValueOnce(late.promesa)
+    const changed = vi.fn()
+    await montar(<AutoRequestsModal onClose={() => {}} onChanged={changed} />)
+    await desmontar()
+    await act(async () => { late.resolver(found) })
+    expect(changed).not.toHaveBeenCalled()
   })
 
   it('says when the tracker catalog was never read', async () => {

@@ -24,7 +24,7 @@ from typing import Any, Optional
 
 from ..database import get_state
 from .emu_catalog import _clave, catalogo_cubre, catalogo_leido
-from .requests import SYNC_COMPLETA_KEY
+from .requests import FILLED_STATUSES, SYNC_COMPLETA_KEY
 from .library.panel import _rec_content_name
 from .settings import get_setting_canonical, leer_ajuste, set_setting_canonical
 from .trackers import EMU, TRACKERS, Tracker, with_key
@@ -177,9 +177,11 @@ def _open_request(conn: sqlite3.Connection, tracker: Tracker, row: dict) -> Opti
     if not ids:
         return None
     where = " OR ".join(f"{col} = ?" for col, _ in ids)
-    params: list[Any] = [tracker.id, *(str(v) for _, v in ids)]
+    params: list[Any] = [tracker.id, *(str(v) for _, v in ids), *FILLED_STATUSES]
+    # A request filled since the last full read keeps its row until the next one: it is not open any more.
     sql = (f"SELECT emu_id, title, url, category, tmdb_id, imdb_id, tvdb_id FROM request_items "
-           f"WHERE tracker = ? AND ({where})")
+           f"WHERE tracker = ? AND ({where}) "
+           f"AND LOWER(COALESCE(emu_status, '')) NOT IN ({','.join('?' * len(FILLED_STATUSES))})")
     if row["item_type"] == "season":
         sql += " AND COALESCE(req_scope, '') != 'episode' AND (req_season IS NULL OR req_season = ?)"
         params.append(row["season_number"])
