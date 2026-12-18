@@ -708,9 +708,13 @@ def variante_del_pack(episode_entries: list[dict], tracker: str, *, anime: bool 
 
 
 def _con_idiomas(episode_entries: list[dict], idiomas_audio: dict | None) -> list[dict]:
-    """Los capítulos con el audio que tendrán con los idiomas elegidos por posición: lo que miran las normas."""
+    """Los capítulos con el audio que tendrán con los idiomas elegidos por posición: lo que miran las normas. Each
+    episode with its file's languages first (with_file_languages): Sonarr reports es-419 audio as "spa", so without
+    the read a Latin American episode would pass as Castilian."""
+    from .media_info_service import with_file_languages
     from .tracker_rules import with_chosen_languages
-    return [{**e, "episode": with_chosen_languages(e["episode"], languages=idiomas_audio)} for e in episode_entries]
+    return [{**e, "episode": with_chosen_languages(with_file_languages(e["episode"]), languages=idiomas_audio)}
+            for e in episode_entries]
 
 
 def reglas_del_pack(season: dict, tracker: str, conn, idiomas: dict | None = None):

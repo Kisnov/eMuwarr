@@ -424,6 +424,22 @@ def test_what_a_tracker_does_not_accept_is_not_offered_and_says_why(db_conn, tmp
     assert st.candidates(db_conn) == []
 
 
+def test_offer_judges_the_languages_of_the_file_the_copy_uploads(db_conn, monkeypatch, tmp_path):
+    """The library says "spa" (Sonarr/Radarr can't tell es-419 apart); the prepared file the copy reuses has Latin
+    American audio, so eMuwarez is not offered: the launch would judge that same file and refuse it."""
+    _clave(db_conn, "emu")
+    _iid, nobs, ruta = _emu_completada(db_conn, tmp_path, tracker="nobs")
+    leidos = []
+    from emuwarez_uploadrr.services import media_info_service
+    monkeypatch.setattr(media_info_service, "read_media_info_summary",
+                        lambda p: leidos.append(p) or {"audio_languages": "LAT", "subtitle_languages": None})
+
+    from emuwarez_uploadrr.services.upload_execution import get_upload_job
+    libres, avisos = st.offered(db_conn, get_upload_job(nobs, conn=db_conn))
+    assert "emu" not in [t.id for t in libres] and any(a.startswith("No va a eMuwarez") for a in avisos), avisos
+    assert leidos == [str(ruta)]
+
+
 def test_list_does_not_reread_video_of_one_with_chosen_languages(db_conn, monkeypatch, tmp_path):
     _clave(db_conn, "nobs")
     elegidos = {"1": {"new_name": None, "default_after": None, "language": "spa"}}

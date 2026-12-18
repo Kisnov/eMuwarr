@@ -63,3 +63,20 @@ def test_a_file_is_read_once_until_it_changes(tmp_path, monkeypatch):
     os.utime(f, (1, 1))
     media_info_service._read_with_mediainfo(str(f))
     assert len(calls) == 2
+
+
+def test_the_prepared_file_is_read_but_a_disc_from_the_library(monkeypatch):
+    read = []
+    monkeypatch.setattr(media_info_service, "read_media_info_summary",
+                        lambda p: read.append(p) or {"audio_languages": "LAT", "subtitle_languages": None})
+    peli = {"path": "/m/Peli.mkv", "audio_languages": "spa"}
+    assert media_info_service.with_prepared_file_languages(peli, "/up/Peli.mkv")["audio_languages"] == "LAT"
+    assert read == ["/up/Peli.mkv"]
+    # Nothing prepared yet: the library file.
+    media_info_service.with_prepared_file_languages(peli, None)
+    assert read[-1] == "/m/Peli.mkv"
+    # A disc folder's link in the uploads folder needn't look like a disc: its languages come from the library's.
+    monkeypatch.setattr(media_info_service, "is_full_disc", lambda p: p.startswith("/m/"))
+    monkeypatch.setattr(media_info_service, "disc_folder_root", lambda p: p)
+    media_info_service.with_prepared_file_languages({"path": "/m/Disco", "audio_languages": "spa"}, "/up/Disco")
+    assert read[-1] == "/m/Disco"

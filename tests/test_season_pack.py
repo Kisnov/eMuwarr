@@ -858,6 +858,19 @@ def test_latin_only_subtitles_satisfy_the_rule(isolated_db, tmp_path):
     conn.close()
 
 
+def test_an_episode_whose_file_has_latin_audio_blocks_the_pack(isolated_db, tmp_path, monkeypatch):
+    """Sonarr reports es-419 audio as "spa": the pack reads each episode's file, as a single file's upload does."""
+    conn = _open(isolated_db)
+    season_id = _seed_pack(conn, tmp_path, [None, None], audio="spa")
+    monkeypatch.setattr(media_info_service, "read_media_info_summary",
+                        lambda p: {"audio_languages": "LAT", "subtitle_languages": None} if p.endswith("E02.mkv")
+                        else {"audio_languages": "ESP", "subtitle_languages": None})
+    plan = build_season_pack_plan(season_id, conn=conn)
+    assert plan["status"] == "blocked"
+    assert any("capítulo 2" in e and "LAT" in e for e in plan["errors"]), plan["errors"]
+    conn.close()
+
+
 # ---------------------------------------------------------------------------
 # Cancelling an in-flight plan (the wizard was closed)
 # ---------------------------------------------------------------------------

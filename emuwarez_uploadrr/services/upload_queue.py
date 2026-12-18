@@ -1095,12 +1095,12 @@ def _populate_ready(job_id: int, item_id: int, conn, season_overrides: dict | No
     # (los idiomas pueden haber cambiado desde que se encoló). eMuwarez no lleva nunca.
     variante = None
     if tracker != trackers.POR_DEFECTO:
-        from .media_info_service import with_file_languages
+        from .media_info_service import with_prepared_file_languages
         from .mkv_remux import idiomas_de_las_pistas
         from .tracker_rules import rules_for_upload
         # Con los idiomas del fichero preparado, que ya lleva los elegidos en «Ver pistas»: sus subtítulos también
         # (MediaInfo distingue el latino), y no los del fichero de la biblioteca, que se leería sin lo elegido.
-        leido = with_file_languages({**item, "path": preparado}) if preparado else item
+        leido = with_prepared_file_languages(item, preparado)
         pistas = idiomas_de_las_pistas(preparado, solo_principales=True)
         if pistas:
             item = {**item, "audio_languages": " / ".join(dict.fromkeys(pistas))}

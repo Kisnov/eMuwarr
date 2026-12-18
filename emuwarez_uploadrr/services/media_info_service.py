@@ -247,6 +247,15 @@ def with_file_languages(item: dict) -> dict:
             "subtitle_languages": read.get("subtitle_languages")}
 
 
+def with_prepared_file_languages(item: dict, prepared: str | None) -> dict:
+    """with_file_languages for what is about to go up: the prepared file in the uploads folder (it already carries the
+    tracks chosen in «Ver pistas»). A disc is read from the library instead: nothing is remuxed into it, and its link
+    in the uploads folder needn't look like a disc to is_full_disc. Without a prepared file, the library's."""
+    if not prepared or is_full_disc(item.get("path") or ""):
+        return with_file_languages(item)
+    return with_file_languages({**item, "path": prepared})
+
+
 def _mediainfo_json(path: Path) -> dict:
     """MediaInfo of `path`; of a Blu-ray, its main title's with the playlist's languages (disc_info), when libbluray
     and MediaInfo can read it."""
