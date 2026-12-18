@@ -87,10 +87,14 @@ def update_instance(
 ) -> bool:
     sets = []
     params = []
+    present = None
     if url is not None:
         actual = get_instance(conn, instance_id)
         sets.append("url = ?")
         params.append(_destino(actual.type if actual else "", url))
+        if actual is not None and actual.type == InstanceType.CARPETA.value:
+            from .intake_folder import snapshot
+            present = snapshot(params[-1])   # read before the transaction: it walks the disk
     if api_key is not None:
         sets.append("api_key = ?")
         params.append(api_key.strip())
@@ -117,9 +121,10 @@ def update_instance(
     sets.append("updated_at = CURRENT_TIMESTAMP")
     params.append(instance_id)
     from .intake_folder import rules_guard
-    # A new path rewrites the intake rules: their lock is taken before the database's (the order every intake writer
-    # follows) and held until the commit, so a rules save can't read them in between and undo the move.
-    with rules_guard(url is not None):
+    # A new path rewrites the intake rules, and switching the folder off must stop a check about to queue one of its
+    # files: their lock is taken before the database's (the order every intake writer follows) and held until the
+    # commit, so a rules save can't read them in between and undo the move, and a check sees the switch or holds it.
+    with rules_guard(url is not None or enabled is not None):
         if not conn.in_transaction:
             # The write lock first, then the read: another edit can't commit between what we read as «before» and our
             # UPDATE, so a change of server is always seen and the note of the old one dropped.
@@ -136,7 +141,7 @@ def update_instance(
                 forget_instance_sync(conn, instance_id)
                 if actual_row["url"] != before[0]:
                     from .intake_folder import folder_moved
-                    folder_moved(conn, instance_id)   # what the new folder already holds isn't new
+                    folder_moved(conn, instance_id, present)   # what the new folder already holds isn't new
         if name is not None:
             # La biblioteca guarda el nombre de la instancia en cada ficha; si no, hasta la próxima sincronización
             # (días, con la instancia apagada) la interfaz sigue enseñando el viejo.

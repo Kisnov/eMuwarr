@@ -103,6 +103,14 @@ def _avisos(conn):
     return [n for n in list_notifications(conn, limit=50) if n["event_type"] == "intake_ready"]
 
 
+def _intentar_tomar_las_reglas(esperas):
+    """From another thread: whether the rules' lock was free. Released at once, so a failing test doesn't keep it."""
+    got = intake_folder._RULES.acquire(timeout=0.2)
+    esperas.append(got)
+    if got:
+        intake_folder._RULES.release()
+
+
 def _marca(conn, rel_contiene):
     fila = next(r for r in conn.execute("SELECT * FROM library_items WHERE item_type = 'movie'")
                 if rel_contiene in r["path"])
@@ -419,21 +427,13 @@ def test_si_la_carpeta_se_mueve_mientras_se_toma_la_base_se_vuelve_a_tomar(conn,
     assert intake_folder.get_rules(conn, instancia.id)["base_pendiente"] is True
 
 
-@pytest.mark.parametrize("cambio, motivo", [
-    ("archivo", "el archivo cambió mientras se comprobaba"),
-    ("reglas", "las reglas de la carpeta cambiaron mientras se comprobaba"),
-])
-def test_no_se_encola_si_cambian_el_archivo_o_las_reglas_al_comprobarlo(conn, raiz, instancia, falsos, monkeypatch,
-                                                                         cambio, motivo):
+def test_no_se_encola_si_cambia_el_archivo_al_comprobarlo(conn, raiz, instancia, falsos, monkeypatch):
     _activar(conn, instancia, auto_upload=True)
     f = _dejar(raiz, CON_ID)
     real = source_assistant.build_editable_nomenclature_fields
 
     def en_medio(item_id, conn=None, tag_override=None):
-        if cambio == "archivo":
-            f.write_bytes(b"z" * 99)   # the file is replaced between its check and the queue
-        else:
-            intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})   # «Subir sola» off
+        f.write_bytes(b"z" * 99)   # the file is replaced between its check and the queue
         return real(item_id, conn=conn, tag_override=tag_override)
 
     monkeypatch.setattr(source_assistant, "build_editable_nomenclature_fields", en_medio)
@@ -441,7 +441,29 @@ def test_no_se_encola_si_cambian_el_archivo_o_las_reglas_al_comprobarlo(conn, ra
     _vigilar(conn)
     assert falsos["encolados"] == []
     (aviso,) = _avisos(conn)
-    assert aviso["body"] == _listo_sin_subir(motivo)
+    assert aviso["body"] == _listo_sin_subir("el archivo cambió mientras se comprobaba")
+
+
+def test_si_cambian_las_reglas_antes_de_encolar_se_vuelve_a_juzgar_con_las_nuevas(conn, raiz, instancia, falsos,
+                                                                                monkeypatch):
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    real, veces = source_assistant.build_editable_nomenclature_fields, []
+
+    def en_medio(item_id, conn=None, tag_override=None):
+        if not veces:
+            intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})   # «Subir sola» off
+        veces.append(1)
+        return real(item_id, conn=conn, tag_override=tag_override)
+
+    monkeypatch.setattr(source_assistant, "build_editable_nomenclature_fields", en_medio)
+    _vigilar(conn)
+    _vigilar(conn)
+    assert falsos["encolados"] == [] and _avisos(conn) == [] and _marca(conn, "Oppenheimer") is None
+    _vigilar(conn)
+    (aviso,) = _avisos(conn)
+    assert aviso["title"] == "Listo para subir" and "No se ha subido solo" not in aviso["body"]
+    assert falsos["encolados"] == []
 
 
 def test_al_volver_a_activarla_nada_de_lo_que_ya_estaba_es_nuevo(conn, raiz, instancia, falsos):
@@ -537,7 +559,7 @@ def test_guardar_las_reglas_espera_a_que_la_base_acabe_de_escribirse(conn, raiz,
 
     def guardar_desde_otro_hilo(c, instance_id, rules):
         ok = real(c, instance_id, rules)
-        hilo = threading.Thread(target=lambda: esperas.append(intake_folder._RULES.acquire(timeout=0.2)))
+        hilo = threading.Thread(target=_intentar_tomar_las_reglas, args=(esperas,))
         hilo.start()
         hilo.join()
         return ok
@@ -555,9 +577,9 @@ def test_mover_la_carpeta_retiene_las_reglas_hasta_guardar(conn, raiz, instancia
     intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
     real, esperas = intake_folder.folder_moved, []
 
-    def mover_y_probar(c, instance_id):
-        real(c, instance_id)
-        hilo = threading.Thread(target=lambda: esperas.append(intake_folder._RULES.acquire(timeout=0.2)))
+    def mover_y_probar(c, instance_id, present=None):
+        real(c, instance_id, present)
+        hilo = threading.Thread(target=_intentar_tomar_las_reglas, args=(esperas,))
         hilo.start()
         hilo.join()
 
@@ -631,3 +653,165 @@ def test_guardar_las_reglas_de_una_carpeta_que_se_borra_a_la_vez_no_las_resucita
     with pytest.raises(LookupError):
         intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
     assert get_setting_raw(conn, intake_folder._key(instancia.id)) is None
+
+
+def test_lo_que_llega_antes_del_primer_vistazo_es_nuevo(conn, raiz, instancia, falsos):
+    """Only what was there when it was turned on counts as already there, not what arrives before the first check."""
+    _dejar(raiz, "Dune (2021) {tmdb-438631}/Dune.2021.1080p.WEB-DL.mkv")
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
+    _dejar(raiz, CON_ID)
+    for _ in range(3):
+        _vigilar(conn)
+    assert _marca(conn, "Dune")["estado"] == "previo"
+    assert [a["content_title"] for a in _avisos(conn)] == ["Oppenheimer"]
+
+
+def test_el_aviso_agrupado_cuenta_los_encolados_y_los_que_no_se_subieron_solos(conn):
+    def fila(n):
+        return {"id": n, "title": f"T{n}", "item_type": "movie", "poster_url": None}
+    marcas = [{"estado": "listo"}, {"estado": "listo", "sin_subir_solo": "x"}, {"estado": "encolado"},
+              {"estado": "encolado"}, {"estado": "encolado"}, {"estado": "bloqueado"}]
+    ((filas, titulo, cuerpo, extra),) = intake_folder._notices(conn, "Entrada", [(fila(n), m) for n, m in
+                                                                                 enumerate(marcas)])
+    assert len(filas) == 6 and titulo == "6 nuevos en «Entrada»"
+    assert cuerpo == ("2 listos para subir y 3 encolados solos; el resto, por revisar. 1 no se han podido subir "
+                      "solos: lo dice cada uno en el registro.")
+
+
+def test_con_una_sincronizacion_en_marcha_el_aviso_espera_entero(conn, raiz, instancia, falsos, monkeypatch):
+    """A notice whose pending flag can't be cleared isn't given: the next check gives it, once."""
+    from emuwarez_uploadrr.services import library
+    from emuwarez_uploadrr.services.library import SyncAlreadyRunning
+    _activar(conn, instancia)
+    _dejar(raiz, CON_ID)
+    real_notices, real_guard, avisando = intake_folder._notices, library._sin_sincronizar, []
+
+    def notices(*a, **k):
+        avisando.append(1)
+        return real_notices(*a, **k)
+
+    def ocupado():
+        if avisando:
+            raise SyncAlreadyRunning()
+        return real_guard()
+
+    monkeypatch.setattr(intake_folder, "_notices", notices)
+    monkeypatch.setattr(library, "_sin_sincronizar", ocupado)
+    _vigilar(conn)
+    _vigilar(conn)
+    assert _avisos(conn) == [] and _marca(conn, "Oppenheimer")["aviso_pendiente"] is True
+    monkeypatch.setattr(library, "_sin_sincronizar", real_guard)
+    _vigilar(conn)
+    _vigilar(conn)
+    assert len(_avisos(conn)) == 1 and "aviso_pendiente" not in _marca(conn, "Oppenheimer")
+
+
+def test_la_campana_se_entera_despues_del_commit(conn, monkeypatch):
+    from emuwarez_uploadrr.services import notification_center
+    avisos = []
+    monkeypatch.setattr(notification_center, "publish", lambda *a, **k: avisos.append(a))
+    notification_center.emit(conn, "intake_ready", "T", "B", dispatch=False, commit=False, announce=False)
+    assert avisos == []
+    conn.commit()
+    notification_center.forward(conn, "intake_ready", "T", "B", stored=True)
+    notification_center.forward(conn, "intake_ready", "T", "B", stored=False)
+    assert len(avisos) == 1
+
+
+class _SeCae(BaseException):
+    """The process dying: nothing after it runs."""
+
+
+@pytest.mark.parametrize("llego_a_encolar", [True, False])
+def test_si_se_cae_al_encolar_la_cola_dice_lo_que_paso(conn, raiz, instancia, falsos, monkeypatch, llego_a_encolar):
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+
+    def se_cae(c, entries, tracker_ids, **kw):
+        if llego_a_encolar:
+            c.execute("INSERT INTO upload_jobs (library_item_id, title, path, tracker) VALUES (?, 'x', 'x', ?)",
+                      (entries[0]["item_id"], tracker_ids[0]))
+            c.commit()
+        raise _SeCae()
+
+    monkeypatch.setattr(batches, "enqueue_batch", se_cae)
+    _vigilar(conn)
+    with pytest.raises(_SeCae):
+        _vigilar(conn)
+    assert _avisos(conn) == []
+    monkeypatch.undo()
+    _vigilar(conn)
+    (aviso,) = _avisos(conn)
+    if llego_a_encolar:
+        assert aviso["title"] == "Subida encolada" and _marca(conn, "Oppenheimer")["estado"] == "encolado"
+    else:
+        assert aviso["body"] == _listo_sin_subir("se cortó antes de encolarlo")
+    assert "encolando" not in _marca(conn, "Oppenheimer")
+
+
+def test_no_se_encola_si_el_catalogo_lo_tiene_desde_la_comprobacion(conn, raiz, instancia, falsos, monkeypatch):
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    real = source_assistant.build_editable_nomenclature_fields
+
+    def llega_al_catalogo(item_id, conn=None, tag_override=None):
+        falsos["catalogo"] = {"available": True, "conclusion": {"nivel": "x"}}   # the daily read finds one
+        return real(item_id, conn=conn, tag_override=tag_override)
+
+    monkeypatch.setattr(source_assistant, "build_editable_nomenclature_fields", llega_al_catalogo)
+    _vigilar(conn)
+    _vigilar(conn)
+    assert falsos["encolados"] == []
+    (aviso,) = _avisos(conn)
+    assert aviso["body"] == _listo_sin_subir("el catálogo del tracker tiene algo de este título desde que se comprobó")
+
+
+def test_el_error_de_una_carpeta_no_se_esconde_tras_otra_aplazada(conn, raiz, instancia, tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services.library import SyncAlreadyRunning
+    otra = tmp_path / "otra"
+    otra.mkdir()
+    segunda = get_instance(conn, add_instance(conn, "carpeta", "Otra", str(otra), ""))
+    for i in (instancia, segunda):
+        intake_folder.save_rules(conn, i.id, {"enabled": True, "trackers": ["emu"]})
+
+    def revisa(c, instance, rules):
+        if instance.id == instancia.id:
+            raise OSError("no se puede leer")
+        raise SyncAlreadyRunning()
+
+    monkeypatch.setattr(intake_folder, "_check_folder", revisa)
+    estado, resumen = _vigilar(conn)
+    assert estado == "completed" and "Entrada: no se puede leer" in resumen
+
+
+def test_la_identificacion_de_una_carpeta_de_entrada_no_toca_las_demas(conn, raiz, instancia, falsos):
+    from emuwarez_uploadrr.services import library
+    from emuwarez_uploadrr.services.library.carpeta import identificar_pendientes
+    _dejar(raiz, SIN_ID)
+    library.sync_instance(conn, instancia)
+    conn.execute("UPDATE library_items SET tmdb_id = NULL, raw_json = '{}' WHERE item_type = 'movie'")   # still to do
+    conn.commit()
+    assert identificar_pendientes(conn, segundos=5, instance_id=instancia.id + 1000)["estado"] == "nada"
+    assert identificar_pendientes(conn, segundos=5, instance_id=instancia.id)["estado"] == "hecha"
+
+
+def test_apagar_la_carpeta_espera_a_la_comprobacion_que_va_a_encolar(conn, instancia, isolated_db):
+    """Switching the folder off takes the rules' lock: a check holding it to queue finishes first."""
+    import threading
+    from emuwarez_uploadrr.services.instances import update_instance
+    hecho = threading.Event()
+
+    def apagar():
+        otra = connect(isolated_db / "emuwarez_uploadrr.db")
+        try:
+            update_instance(otra, instancia.id, enabled=False)
+        finally:
+            otra.close()
+            hecho.set()
+
+    with intake_folder._RULES:
+        hilo = threading.Thread(target=apagar)
+        hilo.start()
+        assert not hecho.wait(0.3)   # waits for the lock
+    hilo.join(5)
+    assert hecho.is_set() and get_instance(conn, instancia.id).enabled is False

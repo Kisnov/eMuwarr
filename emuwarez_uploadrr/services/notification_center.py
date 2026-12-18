@@ -213,6 +213,7 @@ def emit(
     content_title: Optional[str] = None,
     dispatch: bool = True,
     commit: bool = True,
+    announce: bool = True,
 ) -> int:
     """Store an in-app notification and (optionally) forward it to the enabled
     external channels. Returns the new notification id.
@@ -228,7 +229,7 @@ def emit(
 
     `commit=True` commits the insert immediately so the bell reflects it even
     when the caller's own transaction is long-lived; pass False to fold it into
-    the caller's transaction.
+    the caller's transaction. `announce=False` leaves the bell's push event to `forward`, once that commit is done.
     """
     # The bell is now a configurable channel ("UI" card in Ajustes →
     # Notificaciones): only store the event if that channel keeps it enabled.
@@ -247,7 +248,8 @@ def emit(
         # La campana sondeaba cada 30 segundos, así que una notificación podía
         # tardar medio minuto en aparecer. Solo se avisa si de verdad se
         # guardó: si el canal UI está desactivado no hay nada que enseñar.
-        publish(EVENT_NOTIFICATION, {"event_type": event_type, "level": level})
+        if announce:
+            publish(EVENT_NOTIFICATION, {"event_type": event_type, "level": level})
     # Discord/Telegram fan-out is independent of the bell (each has its own
     # enabled flag + event selection).
     if dispatch:
@@ -256,10 +258,14 @@ def emit(
 
 
 def forward(
-    conn: sqlite3.Connection, event_type: str, title: str, body: Optional[str] = None, *,
-    link: Optional[str] = None, poster_url: Optional[str] = None, content_title: Optional[str] = None, **_ignored,
+    conn: sqlite3.Connection, event_type: str, title: str, body: Optional[str] = None, *, stored: bool,
+    level: str = "info", link: Optional[str] = None, poster_url: Optional[str] = None,
+    content_title: Optional[str] = None,
 ) -> None:
-    """Discord/Telegram only, for a notice stored with `emit(..., dispatch=False)` once its transaction committed."""
+    """The rest of `emit(..., commit=False, dispatch=False, announce=False)` once its transaction committed: the bell's
+    push event (only if a row was `stored`) and Discord/Telegram."""
+    if stored:
+        publish(EVENT_NOTIFICATION, {"event_type": event_type, "level": level})
     _dispatch(conn, event_type, _format_message(title, body, link, content_title), poster_url=poster_url)
 
 

@@ -907,10 +907,11 @@ def _identificar_pendiente(conn, fila: dict) -> str:
 
 
 def identificar_pendientes(conn, *, segundos: float | None = None, pausa: float | None = None,
-                           reloj=time.monotonic, dormir=time.sleep) -> dict:
+                           reloj=time.monotonic, dormir=time.sleep, instance_id: int | None = None) -> dict:
     """One pass over the manual-folder titles still to identify, for at most `segundos`: each one by the ids in its
     name or .nfo (one TMDb call, two for an IMDb/TVDB id), or else searched by name, its proposal left for the user.
-    The next pass goes on where this one stopped: what is done is stored in each row.
+    The next pass goes on where this one stopped: what is done is stored in each row. `instance_id`: only that folder's
+    (an intake folder's check, which mustn't run the pass for folders that didn't ask for it).
 
     {"estado": "sin_clave" | "en_marcha" | "nada" | "hecha", "identificadas", "propuestas", "quedan",
     "error": None or why it stopped early, "parada": None, "sincronizacion" (a library sync started: go on right
@@ -927,8 +928,10 @@ def identificar_pendientes(conn, *, segundos: float | None = None, pausa: float 
             recompute_after_sync(conn)
             delete_state(conn, _RECALCULO_PENDIENTE)
             conn.commit()
+        solo = " AND instance_id = ?" if instance_id is not None else ""
         filas = [dict(f) for f in conn.execute(
-            f"SELECT id, item_type, title, raw_json {_SQL_PENDIENTES} ORDER BY id", (TIPO,)).fetchall()]
+            f"SELECT id, item_type, title, raw_json {_SQL_PENDIENTES}{solo} ORDER BY id",
+            (TIPO,) + ((int(instance_id),) if instance_id is not None else ())).fetchall()]
         if not filas:
             return {**vacio, "estado": "nada"}
         logger.info("Identificando en TMDb %d películas o series de carpetas manuales", len(filas))

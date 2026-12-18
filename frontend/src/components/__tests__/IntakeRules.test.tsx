@@ -56,16 +56,16 @@ describe('IntakeRules', () => {
 
   it('keeps what was typed while the save was on its way', async () => {
     vi.mocked(getIntakeRules).mockResolvedValue({ ...APAGADA, enabled: true })
-    const lenta = diferida<IntakeRulesResponse>()
-    vi.mocked(saveIntakeRules).mockReturnValue(lenta.promesa)
+    const slow = diferida<IntakeRulesResponse>()
+    vi.mocked(saveIntakeRules).mockReturnValue(slow.promesa)
     await montar(<IntakeRules instanceId={3} />)
-    const grupo = () => document.querySelector<HTMLInputElement>('.inst-intake__tag') ?? undefined
-    await escribir(await esperar(grupo), 'A')
+    const tagInput = () => document.querySelector<HTMLInputElement>('.inst-intake__tag') ?? undefined
+    await escribir(await esperar(tagInput), 'A')
     await pulsar(boton('Guardar'))
-    await escribir(grupo(), 'B')
-    await act(async () => { lenta.resolver({ ...APAGADA, enabled: true, tag: 'A' }) })
+    await escribir(tagInput(), 'B')
+    await act(async () => { slow.resolver({ ...APAGADA, enabled: true, tag: 'A' }) })
     await esperar(() => texto().includes('Guardado'))
-    expect(grupo()!.value).toBe('B')
+    expect(tagInput()!.value).toBe('B')
     expect(boton('Guardar')!.getAttribute('aria-disabled')).toBeNull()   // still to save
   })
 
@@ -78,15 +78,15 @@ describe('IntakeRules', () => {
   })
 
   it('drops the answer for a folder no longer shown', async () => {
-    const lenta = diferida<IntakeRulesResponse>()
+    const slow = diferida<IntakeRulesResponse>()
     vi.mocked(getIntakeRules).mockImplementation(id =>
-      id === 1 ? lenta.promesa : Promise.resolve({ ...APAGADA, tag: 'SEGUNDA' }))
+      id === 1 ? slow.promesa : Promise.resolve({ ...APAGADA, tag: 'SEGUNDA' }))
     const caja = document.createElement('div')
     document.body.appendChild(caja)
     const raiz = createRoot(caja)
     await act(async () => { raiz.render(<IntakeRules instanceId={1} />) })
     await act(async () => { raiz.render(<IntakeRules instanceId={2} />) })
-    await act(async () => { lenta.resolver({ ...APAGADA, enabled: true, tag: 'PRIMERA' }) })
+    await act(async () => { slow.resolver({ ...APAGADA, enabled: true, tag: 'PRIMERA' }) })
     await esperar(() => texto().includes('Carpeta de entrada'))
     expect(campo<HTMLInputElement>('Preparar lo que llegue')!.checked).toBe(false)
     await act(async () => { raiz.unmount() })

@@ -165,7 +165,9 @@ library: dict[str, str] = {
     "Un disco completo no se comprueba así.": "A full disc is not checked this way.",
     # services/intake_folder.py and its endpoints (intake folders)
     "Carpeta manual no encontrada": "Manual folder not found",
-    "las reglas de la carpeta cambiaron mientras se comprobaba": "the folder's rules changed while it was being checked",
+    "el catálogo del tracker tiene algo de este título desde que se comprobó":
+        "the tracker's catalog has something of this title since it was checked",
+    "se cortó antes de encolarlo": "it was cut off before it was queued",
     "el archivo cambió mientras se comprobaba": "the file changed while it was being checked",
     "Ya se están vigilando las carpetas de entrada": "The intake folders are already being checked",
     "El grupo no puede tener / ni \\ ni pasar de {n} caracteres": "The group can't have / or \\ or be longer than {n} characters",
@@ -196,7 +198,10 @@ library: dict[str, str] = {
     "tiene avisos en las comprobaciones, falta leer el catálogo del tracker o ya hay algo de este título":
         "it has warnings in its checks, the tracker's catalog hasn't been read, or there is already something of this title",
     "falló al encolarlo (mira el registro)": "queuing it failed (see the log)",
-    "{listos} listos para subir; el resto, por revisar.": "{listos} ready to upload; the rest, to review.",
+    "{listos} listos para subir y {encolados} encolados solos; el resto, por revisar.":
+        "{listos} ready to upload and {encolados} queued on their own; the rest, to review.",
+    "{n} no se han podido subir solos: lo dice cada uno en el registro.":
+        "{n} couldn't be uploaded on their own: the log says why for each one.",
     "{nuevos} nuevos ({listos} listos para subir, {encolados} encolados) en {carpetas} carpetas de entrada":
         "{nuevos} new ({listos} ready to upload, {encolados} queued) in {carpetas} intake folders",
     "{n} nuevos en «{carpeta}»": "{n} new in «{carpeta}»",
