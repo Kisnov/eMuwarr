@@ -44,10 +44,8 @@ def _row_to_safe(row: dict) -> InstanceSafeResponse:
 @router.get("", response_model=list[InstanceSafeResponse])
 def list_instances(current_user: dict = Depends(require_auth)) -> list[InstanceSafeResponse]:
     with _get_conn() as conn:
-        from ...services.instances import last_syncs, list_instance_rows, top_level_item_counts
-        rows = list_instance_rows(conn)
-        counts = top_level_item_counts(conn)
-        syncs = last_syncs(conn)
+        from ...services.instances import instance_list_snapshot
+        rows, counts, syncs = instance_list_snapshot(conn)
     result = []
     for r in rows:
         safe = _row_to_safe(r)

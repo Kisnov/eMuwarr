@@ -116,6 +116,10 @@ def update_instance(
         return False
     sets.append("updated_at = CURRENT_TIMESTAMP")
     params.append(instance_id)
+    if not conn.in_transaction:
+        # The write lock first, then the read: another edit can't commit between what we read as «before» and our
+        # UPDATE, so a change of server is always seen and the note of the old one dropped.
+        conn.execute("BEGIN IMMEDIATE")
     before_row = conn.execute("SELECT url, api_key FROM instances WHERE id = ?", (instance_id,)).fetchone()
     before = (before_row["url"], before_row["api_key"]) if before_row is not None else None
     cur = conn.execute(
@@ -264,6 +268,19 @@ def mark_instance_test_result(conn: sqlite3.Connection, instance_id: int, ok: bo
     conn.commit()
 
 
+def instance_list_snapshot(conn) -> tuple[list[dict], dict[int, int], dict[int, dict]]:
+    """Rows, title counts and last-sync notes read in one transaction, so a note never comes from a later edit than
+    the row it is shown with."""
+    own = not conn.in_transaction
+    if own:
+        conn.execute("BEGIN")
+    try:
+        return list_instance_rows(conn), top_level_item_counts(conn), last_syncs(conn)
+    finally:
+        if own:
+            conn.commit()
+
+
 def list_instance_rows(conn) -> list[dict]:
     """Todas las instancias, ordenadas como las enseña la interfaz."""
     return [dict(r) for r in conn.execute("SELECT * FROM instances ORDER BY type, name")]
@@ -299,8 +316,9 @@ def record_instance_sync(conn: sqlite3.Connection, instance_id: int, *, imported
                          error: Optional[str] = None, partial: bool = False, episodes: bool = True,
                          destination: Optional[tuple[str, str]] = None) -> None:
     """Store how an instance's sync just ended. `error` is the user-facing reason, already masked; `partial` says the
-    walk ended but some items failed (counts are what it reached either way). `episodes` is the scope: a success
-    without episodes doesn't replace a failure with them (a CLI run without --episodes didn't redo that work).
+    walk ended but some items failed (counts are what it reached either way). `episodes` is the scope: a run
+    without episodes, whether it worked or not, doesn't replace a failure with them (a CLI run without --episodes
+    didn't redo that work, so the wider failure stays until a run with episodes settles it).
     `destination` is the (url, api_key) the sync read: if the instance was pointed elsewhere meanwhile, nothing is
     written, since the note would speak of the old server."""
     try:
@@ -308,7 +326,7 @@ def record_instance_sync(conn: sqlite3.Connection, instance_id: int, *, imported
             "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "imported": int(imported), "missing": int(missing), "error": error,
             "partial": bool(partial and error), "episodes": bool(episodes),
-        }, narrower_success=error is None and not episodes, destination=destination)
+        }, narrower=not episodes, destination=destination)
         conn.commit()
     except Exception:
         # A note for Instancias must never stop, or turn into a failure, the sync that wrote it.
@@ -316,16 +334,16 @@ def record_instance_sync(conn: sqlite3.Connection, instance_id: int, *, imported
                        exc_info=True)
 
 
-def _write_note(conn: sqlite3.Connection, instance_id: int, note: dict, *, narrower_success: bool = False,
+def _write_note(conn: sqlite3.Connection, instance_id: int, note: dict, *, narrower: bool = False,
                 destination: Optional[tuple[str, str]] = None) -> None:
     """One statement, so no other process can slip in between a check and the write: the note is written only while
-    the instance exists (and still points where the sync read), and a success without episodes leaves a stored
+    the instance exists (and still points where the sync read), and a run without episodes leaves a stored
     failure with episodes in place."""
     same_place = "" if destination is None else " AND url = ? AND api_key = ?"
     params: list = [_last_sync_key(instance_id), json.dumps(note, ensure_ascii=False, sort_keys=True), int(instance_id)]
     if destination is not None:
         params += [destination[0], destination[1]]
-    params.append(1 if narrower_success else 0)
+    params.append(1 if narrower else 0)
     conn.execute(
         "INSERT INTO app_state(key, value, updated_at) SELECT ?, ?, CURRENT_TIMESTAMP "
         f"WHERE EXISTS (SELECT 1 FROM instances WHERE id = ?{same_place}) "

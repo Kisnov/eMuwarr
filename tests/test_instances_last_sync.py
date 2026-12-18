@@ -151,7 +151,11 @@ def test_a_success_without_episodes_keeps_an_episode_failure(conn):
     record_instance_sync(conn, SONARR, imported=1, missing=0, error="HTTP 500")
     record_instance_sync(conn, SONARR, imported=2, missing=0, episodes=False)
     assert last_syncs(conn)[SONARR]["error"] == "HTTP 500"
-    # A failure always replaces it, and a success with episodes too.
+    # Nor does a failure without episodes: otherwise a later success without them would erase the wider failure.
+    record_instance_sync(conn, SONARR, imported=0, missing=0, error="Sonarr no responde", episodes=False)
+    record_instance_sync(conn, SONARR, imported=2, missing=0, episodes=False)
+    assert last_syncs(conn)[SONARR]["error"] == "HTTP 500"
+    # A run with episodes settles it.
     record_instance_sync(conn, SONARR, imported=2, missing=0)
     assert last_syncs(conn)[SONARR]["error"] is None
 
@@ -260,3 +264,24 @@ def test_the_instances_list_carries_count_and_last_sync(client, auth_headers):
     row = next(r for r in body if r["id"] == 7)
     assert row["item_count"] == 1
     assert row["last_sync"]["error"] == "No responde" and row["last_sync"]["imported"] == 1
+
+
+def test_an_edit_takes_the_write_lock_before_reading_the_old_server(conn, monkeypatch):
+    # Another edit can't land between the «before» read and the UPDATE: the read already runs inside the write.
+    from emuwarez_uploadrr.services import instances
+    seen = []
+    original = instances.forget_instance_sync
+    monkeypatch.setattr(instances, "forget_instance_sync", lambda c, i: (seen.append(c.in_transaction), original(c, i)))
+    record_instance_sync(conn, RADARR, imported=1, missing=0)
+    assert not conn.in_transaction
+    instances.update_instance(conn, RADARR, url="http://192.168.1.60:7878")
+    assert seen == [True] and RADARR not in last_syncs(conn)
+
+
+def test_the_list_reads_rows_and_notes_together(conn):
+    from emuwarez_uploadrr.services.instances import instance_list_snapshot
+    record_instance_sync(conn, RADARR, imported=4, missing=1)
+    rows, counts, syncs = instance_list_snapshot(conn)
+    assert {r["id"] for r in rows} >= {RADARR, SONARR}
+    assert syncs[RADARR]["imported"] == 4 and isinstance(counts, dict)
+    assert not conn.in_transaction
