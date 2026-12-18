@@ -7,7 +7,7 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Optional
 
-from ..database import borrar_biblioteca, set_json_state
+from ..database import borrar_biblioteca
 from ..i18n import N_, t
 from ..integrations import radarr, sonarr
 from ..integrations.base import IntegrationError, normalize_base_url, texto_de_error
@@ -301,13 +301,11 @@ def record_instance_sync(conn: sqlite3.Connection, instance_id: int, *, imported
     walk ended but some items failed (counts are what it reached either way). `episodes` is the scope: a success
     without episodes doesn't replace a failure with them (a CLI run without --episodes didn't redo that work)."""
     try:
-        if conn.execute("SELECT 1 FROM instances WHERE id = ?", (instance_id,)).fetchone() is None:
-            return  # removed meanwhile (a CLI sync outlives it): its note would be an orphan
         if error is None and not episodes:
             previous = last_syncs(conn).get(int(instance_id))
             if previous and previous.get("error") and previous.get("episodes", True):
                 return
-        set_json_state(conn, _last_sync_key(instance_id), {
+        _write_note(conn, instance_id, {
             "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "imported": int(imported), "missing": int(missing), "error": error,
             "partial": bool(partial and error), "episodes": bool(episodes),
@@ -317,6 +315,17 @@ def record_instance_sync(conn: sqlite3.Connection, instance_id: int, *, imported
         # A note for Instancias must never stop, or turn into a failure, the sync that wrote it.
         logger.warning("No se pudo guardar el resultado de la sincronización de la instancia %s", instance_id,
                        exc_info=True)
+
+
+def _write_note(conn: sqlite3.Connection, instance_id: int, note: dict) -> None:
+    """One statement: the note is written only while the instance exists, so a sync that outlives a delete (a CLI run
+    in another process) can't leave an orphan between a check and the write."""
+    conn.execute(
+        "INSERT INTO app_state(key, value, updated_at) SELECT ?, ?, CURRENT_TIMESTAMP "
+        "WHERE EXISTS (SELECT 1 FROM instances WHERE id = ?) "
+        "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP",
+        (_last_sync_key(instance_id), json.dumps(note, ensure_ascii=False, sort_keys=True), int(instance_id)),
+    )
 
 
 def forget_instance_sync(conn: sqlite3.Connection, instance_id: int) -> None:

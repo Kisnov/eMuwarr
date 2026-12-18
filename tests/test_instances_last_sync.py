@@ -135,6 +135,19 @@ def test_a_note_for_a_removed_instance_is_not_written(conn):
     assert RADARR not in last_syncs(conn)
 
 
+def test_a_delete_between_the_sync_and_its_note_leaves_no_orphan(conn):
+    # Another process deletes the instance while this connection's sync is still running: the write itself checks.
+    from emuwarez_uploadrr.database import connect, db_path
+    other = connect(db_path())
+    try:
+        other.execute("DELETE FROM instances WHERE id = ?", (RADARR,))
+        other.commit()
+    finally:
+        other.close()
+    record_instance_sync(conn, RADARR, imported=1, missing=0, error="x")
+    assert conn.execute("SELECT COUNT(*) FROM app_state WHERE key = ?", (f"library_sync:{RADARR}",)).fetchone()[0] == 0
+
+
 def test_pointing_the_instance_elsewhere_drops_its_note(conn):
     from emuwarez_uploadrr.services.instances import get_instance, update_instance
     record_instance_sync(conn, RADARR, imported=1, missing=0)
@@ -156,7 +169,7 @@ def test_a_note_that_cannot_be_saved_never_breaks_the_sync(conn, arr, monkeypatc
 
     def broken(*_args, **_kwargs):
         raise RuntimeError("disk on fire")
-    monkeypatch.setattr(instances, "set_json_state", broken)
+    monkeypatch.setattr(instances, "_write_note", broken)
     arr["peliculas"] = [_peli(1, "Matrix")]
 
     # Neither the one-instance sync nor the scheduled one turns into a failure.
