@@ -546,3 +546,24 @@ def test_guardar_las_reglas_espera_a_que_la_base_acabe_de_escribirse(conn, raiz,
     _vigilar(conn)
     assert esperas == [False]   # held by the baseline until its write
     assert intake_folder.get_rules(conn, instancia.id)["base_pendiente"] is False
+
+
+def test_mover_la_carpeta_retiene_las_reglas_hasta_guardar(conn, raiz, instancia, tmp_path, monkeypatch):
+    """A rules save can't read them between the move rewriting them and its commit (it would undo the move)."""
+    import threading
+    from emuwarez_uploadrr.services import instances
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
+    real, esperas = intake_folder.folder_moved, []
+
+    def mover_y_probar(c, instance_id):
+        real(c, instance_id)
+        hilo = threading.Thread(target=lambda: esperas.append(intake_folder._RULES.acquire(timeout=0.2)))
+        hilo.start()
+        hilo.join()
+
+    monkeypatch.setattr(intake_folder, "folder_moved", mover_y_probar)
+    otra = tmp_path / "otra"
+    otra.mkdir()
+    instances.update_instance(conn, instancia.id, url=str(otra))
+    assert esperas == [False]   # still held until the commit
+    assert intake_folder.get_rules(conn, instancia.id)["base_pendiente"] is True

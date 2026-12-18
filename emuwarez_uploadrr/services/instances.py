@@ -116,28 +116,32 @@ def update_instance(
         return False
     sets.append("updated_at = CURRENT_TIMESTAMP")
     params.append(instance_id)
-    if not conn.in_transaction:
-        # The write lock first, then the read: another edit can't commit between what we read as «before» and our
-        # UPDATE, so a change of server is always seen and the note of the old one dropped.
-        conn.execute("BEGIN IMMEDIATE")
-    before_row = conn.execute("SELECT url, api_key FROM instances WHERE id = ?", (instance_id,)).fetchone()
-    before = (before_row["url"], before_row["api_key"]) if before_row is not None else None
-    cur = conn.execute(
-        f"UPDATE instances SET {', '.join(sets)} WHERE id = ?",
-        params,
-    )
-    if cur.rowcount and (url is not None or api_key is not None):
-        actual_row = conn.execute("SELECT url, api_key FROM instances WHERE id = ?", (instance_id,)).fetchone()
-        if before is not None and actual_row is not None and (actual_row["url"], actual_row["api_key"]) != before:
-            forget_instance_sync(conn, instance_id)
-            if actual_row["url"] != before[0]:
-                from .intake_folder import folder_moved
-                folder_moved(conn, instance_id)   # what the new folder already holds isn't new
-    if name is not None:
-        # La biblioteca guarda el nombre de la instancia en cada ficha; si no, hasta la próxima sincronización
-        # (días, con la instancia apagada) la interfaz sigue enseñando el viejo.
-        conn.execute("UPDATE library_items SET instance_name = ? WHERE instance_id = ?", (name, instance_id))
-    conn.commit()
+    from .intake_folder import rules_guard
+    # A new path rewrites the intake rules: their lock is taken before the database's (the order every intake writer
+    # follows) and held until the commit, so a rules save can't read them in between and undo the move.
+    with rules_guard(url is not None):
+        if not conn.in_transaction:
+            # The write lock first, then the read: another edit can't commit between what we read as «before» and our
+            # UPDATE, so a change of server is always seen and the note of the old one dropped.
+            conn.execute("BEGIN IMMEDIATE")
+        before_row = conn.execute("SELECT url, api_key FROM instances WHERE id = ?", (instance_id,)).fetchone()
+        before = (before_row["url"], before_row["api_key"]) if before_row is not None else None
+        cur = conn.execute(
+            f"UPDATE instances SET {', '.join(sets)} WHERE id = ?",
+            params,
+        )
+        if cur.rowcount and (url is not None or api_key is not None):
+            actual_row = conn.execute("SELECT url, api_key FROM instances WHERE id = ?", (instance_id,)).fetchone()
+            if before is not None and actual_row is not None and (actual_row["url"], actual_row["api_key"]) != before:
+                forget_instance_sync(conn, instance_id)
+                if actual_row["url"] != before[0]:
+                    from .intake_folder import folder_moved
+                    folder_moved(conn, instance_id)   # what the new folder already holds isn't new
+        if name is not None:
+            # La biblioteca guarda el nombre de la instancia en cada ficha; si no, hasta la próxima sincronización
+            # (días, con la instancia apagada) la interfaz sigue enseñando el viejo.
+            conn.execute("UPDATE library_items SET instance_name = ? WHERE instance_id = ?", (name, instance_id))
+        conn.commit()
     return cur.rowcount > 0
 
 
@@ -167,7 +171,8 @@ def remove_instance(conn: sqlite3.Connection, instance_id: int) -> bool:
     """Borra la instancia con lo que se sincronizó de ella: ninguna sincronización lo iba a quitar después. Nunca a la
     vez que una sincronización de biblioteca (lanza SyncAlreadyRunning): la que fuera por ella volvería a escribirlo."""
     from .library import _sin_sincronizar, volver_a_cruzar_peticiones
-    with _sin_sincronizar():
+    from .intake_folder import rules_guard
+    with _sin_sincronizar(), rules_guard():
         _, peticiones = borrar_biblioteca(conn, "instance_id = ?", (instance_id,))
         cur = conn.execute("DELETE FROM instances WHERE id = ?", (instance_id,))
         conn.execute("DELETE FROM app_state WHERE key = ?", (_last_sync_key(instance_id),))

@@ -14,6 +14,7 @@ are kept in memory: after a restart a file waits one more check.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -49,6 +50,12 @@ _WATCHING = threading.Lock()
 # Saving the rules, and a check's «are the rules it read still the folder's?» with what it then writes or queues: one at
 # a time, so a save can't land between that check and its write (the server is one process).
 _RULES = threading.RLock()
+
+
+def rules_guard(needed: bool = True):
+    """The intake rules' lock, for a writer outside this module. Always taken before the database's write lock."""
+    return _RULES if needed else contextlib.nullcontext()
+
 # A check that only informs: a library file is never renamed (its link in the uploads folder carries the name).
 _INFORMATIVE_SKIPS = frozenset({"renameable"})
 
@@ -107,6 +114,8 @@ def save_rules(conn: sqlite3.Connection, instance_id: int, rules: dict) -> dict:
         raise LookupError(i18n.t("La carpeta de entrada solo se puede activar en una carpeta manual"))
     new = validate_rules(rules)
     with _RULES:
+        if not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")   # read and write in one go, also against a writer without this lock
         current = get_rules(conn, instance_id)
         new["generacion"] = current["generacion"] + 1
         if new["enabled"]:
@@ -155,8 +164,9 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
 
 def forget_rules(conn: sqlite3.Connection, instance_id: int) -> None:
     """The instance is being deleted. Does NOT commit."""
-    delete_setting(conn, _key(instance_id))
-    _OBSERVED.pop(int(instance_id), None)
+    with _RULES:
+        delete_setting(conn, _key(instance_id))
+        _OBSERVED.pop(int(instance_id), None)
 
 
 def _raw(row) -> dict:
