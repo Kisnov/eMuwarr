@@ -9,9 +9,11 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
+import sqlite3
 import sys
-from typing import IO
+from typing import IO, Callable, Optional
 
+from ...integrations.base import texto_de_error
 from ...services.mcp_tokens import SCOPE_GRANTS
 from .protocol import PARSE_ERROR, Client, handle_body
 
@@ -19,11 +21,26 @@ from .protocol import PARSE_ERROR, Client, handle_body
 STDIO_CLIENT = Client(name="stdio", scope=max(SCOPE_GRANTS, key=lambda s: len(SCOPE_GRANTS[s])))
 
 
-def serve(stdin: IO[str], stdout: IO[str]) -> None:
+def _still_enabled() -> bool:
+    from ...database import db
+    from ...services.mcp_tokens import is_enabled
+    try:
+        with db() as conn:
+            return is_enabled(conn)
+    except sqlite3.Error:
+        return False
+
+
+def serve(stdin: IO[str], stdout: IO[str], enabled: Optional[Callable[[], bool]] = _still_enabled) -> None:
+    """Answers line by line until stdin closes, or until the switch in Configuración is turned off (checked before
+    each message, so a client started earlier doesn't keep reading after that)."""
     for line in stdin:
         line = line.strip()
         if not line:
             continue
+        if enabled is not None and not enabled():
+            print("✗ El servidor MCP se ha desactivado en Configuración: se cierra.", file=sys.stderr)
+            return
         try:
             message = json.loads(line)
         except ValueError:
@@ -39,10 +56,18 @@ def serve(stdin: IO[str], stdout: IO[str]) -> None:
 def main() -> int:
     logging.basicConfig(level=logging.WARNING, stream=sys.stderr,
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    from ...database import db
+    from ...database import BaseMasNuevaError, db
     from ...services.mcp_tokens import is_enabled
-    with db() as conn:
-        enabled = is_enabled(conn)
+    try:
+        with db() as conn:
+            enabled = is_enabled(conn)
+    except BaseMasNuevaError as exc:
+        # stdout belongs to the protocol: every diagnostic goes to stderr.
+        print(f"✗ {texto_de_error(exc)}", file=sys.stderr)
+        return 1
+    except sqlite3.Error:
+        logging.getLogger("emuwarez.mcp").exception("MCP: no se pudo abrir la base")
+        return 1
     if not enabled:
         print("✗ El servidor MCP está desactivado: actívalo en Configuración → Integración MCP.", file=sys.stderr)
         return 1

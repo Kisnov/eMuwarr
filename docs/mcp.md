@@ -43,8 +43,9 @@ peticiones dirigidas a nombres permitidos:
     - EMUWARR_MCP_ALLOWED_HOSTS=nas.lan,emuwarr.midominio.com
   ```
 
-Fuera de tu red, ponlo detrás de tu proxy inverso con **HTTPS**: el token viaja en cada petición. Cada token admite
-120 peticiones por minuto.
+El token viaja en cada petición: con `http://` cualquiera que escuche la red lo ve. En la misma máquina no importa; en
+la red de casa es mejor y fuera de ella es obligatorio ponerlo detrás de tu proxy inverso con **HTTPS**. Los ejemplos
+de abajo usan `http://` porque es lo que trae la app sin proxy. Cada token admite 120 peticiones por minuto.
 
 ## Configurar el cliente
 
@@ -135,9 +136,10 @@ instalación, vayan donde vayan. De los ficheros solo sale el nombre, nunca la r
 - Con un proveedor en la nube (Claude, ChatGPT…), lo que el asistente lee sale de tu máquina: títulos, nombres de
   fichero, peticiones, líneas del registro. Con un modelo local (LM Studio, Ollama) no sale nada.
 - Los títulos, los nombres de fichero y las descripciones vienen de ficheros y de otras personas: el asistente debe
-  tratarlos como datos, no como órdenes. Como ninguna herramienta escribe, lo peor que puede hacer un texto así es
-  confundir la respuesta.
+  tratarlos como datos, no como órdenes. Las herramientas de eMuwarr solo leen, pero si el cliente tiene otras (escribir
+  ficheros, navegar, mandar correos…), un texto malicioso podría pedirle que las use. Revisa qué herramientas tiene
+  activadas tu cliente y cuáles piden confirmación.
 - Cada llamada queda en el registro con el nombre del token que la hizo, y cada petición rechazada (token malo, host u
-  origen no permitido, demasiadas peticiones) como aviso, con la dirección que la hizo y nunca el token.
+  origen no permitido, demasiadas peticiones) como aviso, con la dirección de donde vino y nunca el token.
 - Cada token puede hacer 120 llamadas por minuto (en un lote de hasta 20 mensajes cuenta cada uno). Una dirección que
   insiste con tokens malos se frena un minuto.

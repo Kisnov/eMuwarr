@@ -120,8 +120,17 @@ def _gate(request: Request) -> tuple[Response | None, dict | None]:
         return _plain(503, "Database unavailable."), None
 
 
-def _too_many(token: dict) -> Response:
-    log.warning("MCP: %s pasa de %s peticiones por minuto", token["name"], RATE_LIMIT)
+def _enabled() -> bool:
+    from ...database import db
+    try:
+        with db() as conn:
+            return mcp_tokens.is_enabled(conn)
+    except sqlite3.Error:
+        return True  # can't tell: keep turning the address away
+
+
+def _too_many(token: dict, address: str) -> Response:
+    log.warning("MCP: %s (desde %s) pasa de %s peticiones por minuto", token["name"], address, RATE_LIMIT)
     return _plain(429, "Too many requests for this token; wait a minute.", {"Retry-After": "60"})
 
 
@@ -134,7 +143,12 @@ class McpEndpoint:
         await response(scope, receive, send)
 
     async def _respond(self, request: Request) -> Response:
-        if auth_failures.full(_address(request)):
+        address = _address(request)
+        if auth_failures.full(address):
+            # Only the switch is read (no token lookup): switched off, /mcp still doesn't exist.
+            if not await run_in_threadpool(_enabled):
+                return _plain(404, "Not found")
+            log.warning("MCP: %s sigue con tokens malos; se le frena un minuto", address)
             return _plain(429, "Too many requests with a bad token; wait a minute.", {"Retry-After": "60"})
         denied, token = await run_in_threadpool(_gate, request)
         if denied is not None:
@@ -143,7 +157,7 @@ class McpEndpoint:
         if request.method != "POST":
             return Response(status_code=405, headers={"Allow": "POST"})
         if not limiter.allow(token["id"]):
-            return _too_many(token)
+            return _too_many(token, address)
         if "application/json" not in (request.headers.get("content-type") or ""):
             return _plain(415, "Content-Type must be application/json.")
         body = b""
@@ -161,7 +175,7 @@ class McpEndpoint:
                 return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {
                     "code": -32600, "message": f"Batch too large (at most {MAX_BATCH} messages)"}}, status_code=400)
             if len(message) > 1 and not limiter.allow(token["id"], len(message) - 1):
-                return _too_many(token)
+                return _too_many(token, address)
         client = Client(name=token["name"], scope=token["scope"], token_id=token["id"])
         answer = await run_in_threadpool(handle_body, message, client)
         if answer is None:

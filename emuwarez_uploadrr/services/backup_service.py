@@ -601,12 +601,41 @@ def _cerrar_subidas_de_la_copia() -> None:
         logger.warning("No se pudieron cerrar las subidas en marcha de la copia restaurada", exc_info=True)
 
 
-def _revocar_tokens_mcp(db_file: Path) -> None:
+def _secuencia_mcp(conn: sqlite3.Connection) -> int:
+    """The last MCP token id handed out in this database (0 without the table)."""
+    try:
+        row = conn.execute("SELECT seq FROM sqlite_sequence WHERE name = 'mcp_tokens'").fetchone()
+    except sqlite3.OperationalError:  # no AUTOINCREMENT table yet: no sqlite_sequence
+        return 0
+    return int(row[0]) if row else 0
+
+
+def _secuencia_mcp_de(db_file: Path) -> int:
+    if not db_file.exists() or not _es_sqlite(db_file):
+        return 0
+    with closing(sqlite3.connect(str(db_file))) as conn:
+        return _secuencia_mcp(conn)
+
+
+def _vaciar_tokens_mcp(conn: sqlite3.Connection, desde_id: int = 0) -> int:
+    """Deletes every MCP token and keeps new ids above `desde_id`, so an id the old database handed out (still
+    shown in an open Settings page) never names a new client's token. NO confirma."""
+    try:
+        borrados = conn.execute("DELETE FROM mcp_tokens").rowcount
+    except sqlite3.OperationalError:  # a copy from before the table: nothing to revoke
+        return 0
+    if desde_id > _secuencia_mcp(conn):
+        if conn.execute("UPDATE sqlite_sequence SET seq = ? WHERE name = 'mcp_tokens'", (desde_id,)).rowcount == 0:
+            conn.execute("INSERT INTO sqlite_sequence (name, seq) VALUES ('mcp_tokens', ?)", (desde_id,))
+    return borrados
+
+
+def _revocar_tokens_mcp(db_file: Path, desde_id: int = 0) -> None:
     """The restored copy may bring back MCP tokens revoked after it was made (a leaked one): none survive a restore,
-    each client gets a new one. A failure here fails the restore: it must not report success with them alive."""
-    from .mcp_tokens import revoke_all
+    each client gets a new one. The copy's own file is emptied before it goes live (`_colocar_base`); this runs again
+    after the migration, which may have created the table. A failure here fails the restore."""
     with closing(connect(db_file)) as conn:
-        if revoke_all(conn):
+        if _vaciar_tokens_mcp(conn, desde_id):
             logger.warning("Restaurada una copia: revocados los tokens MCP que traía")
         conn.commit()
 
@@ -634,6 +663,7 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
     exacta = path.name.startswith(PREFIJO_ANTES_DE_RESTAURAR)
     try:
         config_dir.mkdir(parents=True, exist_ok=True)
+        ultimo_id_mcp = _secuencia_mcp_de(config_dir / _DB_NAME)
         conservadas: list[str] = []
         with tarfile.open(str(path), "r:gz") as tar:
             resto = []
@@ -646,6 +676,11 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
                     restaurada = Path(tmp) / _DB_NAME
                     with tar.extractfile(member) as origen, open(restaurada, "wb") as destino:
                         shutil.copyfileobj(origen, destino)
+                    # Its MCP tokens go before it is live: not even for a moment can a revoked one open /mcp.
+                    if _es_sqlite(restaurada):
+                        with closing(sqlite3.connect(str(restaurada))) as copia:
+                            _vaciar_tokens_mcp(copia, ultimo_id_mcp)
+                            copia.commit()
                     conservadas = _colocar_base(restaurada, config_dir / _DB_NAME, fusionar=not exacta)
             tar.extractall(path=config_dir, members=resto, filter="data")
         if exacta:
@@ -654,7 +689,7 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
             # Una copia de un esquema anterior se migra aquí, una vez, y no desde cada petición que llegue después.
             preparar_base(config_dir / _DB_NAME)
             _cerrar_subidas_de_la_copia()
-            _revocar_tokens_mcp(config_dir / _DB_NAME)
+            _revocar_tokens_mcp(config_dir / _DB_NAME, ultimo_id_mcp)
     except Exception as exc:
         logger.exception("La restauración de %s no se completó", path.name)
         # Con la base ya colocada, sus subidas en marcha impedirían restaurar la copia que lo deshace.

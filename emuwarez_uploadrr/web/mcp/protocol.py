@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import json
 import logging
-import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Optional
@@ -21,7 +20,7 @@ from pydantic import ValidationError
 from ...integrations.base import tapar_claves
 from ...services.mcp_tokens import grants
 from ..runtime import get_app_version
-from .tools import BY_NAME, TOOLS, Tool
+from .tools import BY_NAME, TOOLS, Tool, without_dirs
 
 log = logging.getLogger("emuwarez.mcp")
 
@@ -93,13 +92,14 @@ def secret_values() -> list[str]:
     try:
         with db() as conn:
             return stored_secrets(conn)
-    except sqlite3.Error as exc:
+    except Exception as exc:  # any failed read: fail closed
         raise SecretsUnavailable from exc
 
 
 def _scrub(value: Any, secrets: list[str]) -> Any:
+    """Every string without credentials and without the folders of any absolute path: only file names leave."""
     if isinstance(value, str):
-        return tapar_claves(value, *secrets)
+        return without_dirs(tapar_claves(value, *secrets))
     if isinstance(value, dict):
         return {k: _scrub(v, secrets) for k, v in value.items()}
     if isinstance(value, (list, tuple)):

@@ -9,14 +9,15 @@ DELETE /api/mcp/tokens        — revoke all
 from __future__ import annotations
 
 import sqlite3
-from typing import Optional
+from typing import Annotated, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from ...i18n import t
 from ...services import mcp_tokens
-from ..dependencies import get_db, require_auth
+from ..dependencies import _resolve_token, get_db, require_auth
+from ..services.auth_service import create_mcp_token_for_session
 
 router = APIRouter(prefix="/mcp", tags=["mcp"])
 
@@ -92,14 +93,18 @@ def update_mcp(
 def create_mcp_token(
     body: McpTokenCreate, response: Response, current_user: dict = Depends(require_auth),
     conn: sqlite3.Connection = Depends(get_db, scope="function"),  # committed before the token is shown
+    authorization: Annotated[Optional[str], Header()] = None,
 ) -> McpTokenCreated:
     try:
-        token_id, secret = mcp_tokens.create_token(conn, body.name, body.scope)
+        created = create_mcp_token_for_session(conn, _resolve_token(authorization) or "", body.name, body.scope)
     except mcp_tokens.InvalidToken as exc:
         if exc.field == "scope":
             raise HTTPException(status_code=422, detail=t("Permiso desconocido: {scope}.", scope=body.scope))
         raise HTTPException(status_code=422, detail=t(
             "Ponle un nombre de 1 a {n} caracteres (el cliente que lo usará).", n=mcp_tokens.NAME_MAX))
+    if created is None:  # the session died (a password change) while this was on its way
+        raise HTTPException(status_code=401, detail=t("Token inválido o expirado"), headers={"WWW-Authenticate": "Bearer"})
+    token_id, secret = created
     response.headers.update(_NO_CACHE)
     row = next(r for r in mcp_tokens.list_tokens(conn) if r["id"] == token_id)
     return McpTokenCreated(token=McpToken(**row), secret=secret)

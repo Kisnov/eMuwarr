@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   createMcpToken, getMcp, revokeAllMcpTokens, revokeMcpToken, updateMcp, type McpStatus,
 } from '../../../api/mcp'
@@ -79,70 +79,77 @@ export function snippets(url: string, token: string): Snippet[] {
   ]
 }
 
-type Confirmacion = { kind: 'one'; id: number; name: string } | { kind: 'all' }
+type Confirmation = { kind: 'one'; id: number; name: string } | { kind: 'all' }
 
 // ---------- Integración MCP ----------
 // Lets an AI client (Claude, a local model in LM Studio or Open WebUI…) read the library, requests and uploads
 // through /mcp. Off by default; each client gets its own token, shown once.
-export function McpCard() {
-  const [estado, setEstado] = useState<McpStatus | null>(null)
-  const [errorCarga, setErrorCarga] = useState(false)
-  const [ocupado, setOcupado] = useState(false)
+export function McpCard({ open = true }: { open?: boolean }) {
+  const [status, setStatus] = useState<McpStatus | null>(null)
+  const [loadError, setLoadError] = useState(false)
+  const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
-  const [nombre, setNombre] = useState('')
-  const [nuevoHost, setNuevoHost] = useState('')
-  const [nuevo, setNuevo] = useState<{ id: number; name: string; secret: string } | null>(null)
-  const [confirmando, setConfirmando] = useState<Confirmacion | null>(null)
+  const [clientName, setClientName] = useState('')
+  const [newHost, setNewHost] = useState('')
+  const [created, setCreated] = useState<{ id: number; name: string; secret: string } | null>(null)
+  const [confirming, setConfirming] = useState<Confirmation | null>(null)
 
-  const cargar = useCallback(async () => {
-    setErrorCarga(false)
-    try { setEstado(await getMcp()) } catch { setErrorCarga(true) }
+  const load = useCallback(async () => {
+    setLoadError(false)
+    try {
+      const fresh = await getMcp()
+      setStatus(fresh)
+      // Revoked elsewhere (a new password, another tab): its secret must not stay on screen.
+      setCreated(n => n && fresh.tokens.some(tk => tk.id === n.id) ? n : null)
+    } catch { setLoadError(true) }
   }, [])
-  useAlEntrar(() => { void cargar() })
+  useAlEntrar(() => { void load() })
+  // Settings keeps an opened area mounted: read again each time it is opened.
+  useEffect(() => { if (open) void load() }, [open, load])
 
-  async function ejecutar(accion: () => Promise<void>) {
-    setOcupado(true)
+  async function run(action: () => Promise<void>) {
+    setBusy(true)
     setMsg(null)
     try {
-      await accion()
+      await action()
     } catch (e: unknown) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) })
     } finally {
-      setOcupado(false)
+      setBusy(false)
     }
   }
 
-  const url = `${window.location.origin}${estado?.path ?? '/mcp'}`
+  const url = `${window.location.origin}${status?.path ?? '/mcp'}`
   const host = window.location.host
-  const todos = estado ? [...estado.local_hosts, ...estado.env_hosts, ...estado.allowed_hosts] : []
-  const esteHostVale = !estado || hostAllowed(host, todos)
+  const allHosts = status ? [...status.local_hosts, ...status.env_hosts, ...status.allowed_hosts] : []
+  const thisHostAllowed = !status || hostAllowed(host, allHosts)
 
-  const guardarHosts = (hosts: string[]) => ejecutar(async () => {
-    setEstado(await updateMcp({ allowed_hosts: hosts }))
-    setNuevoHost('')
+  const saveHosts = (hosts: string[]) => run(async () => {
+    setStatus(await updateMcp({ allowed_hosts: hosts }))
+    setNewHost('')
   })
 
-  const crear = () => ejecutar(async () => {
-    const creado = await createMcpToken(nombre.trim())
-    setNuevo({ id: creado.token.id, name: creado.token.name, secret: creado.secret })
-    setNombre('')
-    setEstado(await getMcp())
+  const create = () => run(async () => {
+    const result = await createMcpToken(clientName.trim())
+    setCreated({ id: result.token.id, name: result.token.name, secret: result.secret })
+    setClientName('')
+    setStatus(await getMcp())
   })
 
-  function confirmar() {
-    const c = confirmando
-    setConfirmando(null)
+  function confirm() {
+    const c = confirming
+    setConfirming(null)
     if (!c) return
-    void ejecutar(async () => {
-      setEstado(c.kind === 'all' ? await revokeAllMcpTokens() : await revokeMcpToken(c.id))
+    void run(async () => {
+      setStatus(c.kind === 'all' ? await revokeAllMcpTokens() : await revokeMcpToken(c.id))
       // A revoked secret must not stay on screen nor in the configurations below.
-      if (c.kind === 'all' || c.id === nuevo?.id) setNuevo(null)
+      if (c.kind === 'all' || c.id === created?.id) setCreated(null)
     })
   }
 
-  async function copiar(texto: string) {
+  async function copy(text: string) {
     try {
-      await navigator.clipboard.writeText(texto)
+      await navigator.clipboard.writeText(text)
       setMsg({ ok: true, text: t('✓ Copiado.') })
     } catch {
       // The clipboard only exists over https or on localhost.
@@ -156,18 +163,18 @@ export function McpCard() {
         icono={<McpIcon size={18} />}
         titulo={t('Integración MCP')}
         descripcion={t('Deja que un asistente de IA (Claude, o un modelo local en LM Studio u Open WebUI) consulte tu biblioteca, lo que ya hay en cada tracker, tus peticiones, subidas y registros. Solo lee: no sube, no borra y no cambia nada.')}
-        lateral={estado === null ? undefined : (
-          <span className={`aj-estado aj-estado--${estado.enabled ? 'ok' : 'neutro'}`}>
-            {estado.enabled && <span className="aj-estado__punto" aria-hidden />}
-            {estado.enabled ? t('Activado') : t('Desactivado')}
+        lateral={status === null ? undefined : (
+          <span className={`aj-estado aj-estado--${status.enabled ? 'ok' : 'neutro'}`}>
+            {status.enabled && <span className="aj-estado__punto" aria-hidden />}
+            {status.enabled ? t('Activado') : t('Desactivado')}
           </span>
         )}
       />
-      {estado === null ? (
-        errorCarga ? (
+      {status === null ? (
+        loadError ? (
           <p className="form-hint">
             {t('No se pudo cargar el estado del servidor MCP.')}{' '}
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => { void cargar() }}>{t('Reintentar')}</button>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => { void load() }}>{t('Reintentar')}</button>
           </p>
         ) : (
           <p className="form-hint">{t('Cargando…')}</p>
@@ -177,8 +184,8 @@ export function McpCard() {
           <Interruptor
             etiqueta={t('Activar el servidor MCP')}
             ayuda={tj('Apagado, {path} responde como si no existiera.', { path: <code>/mcp</code> })}
-            marcado={estado.enabled}
-            onCambio={v => { void ejecutar(async () => setEstado(await updateMcp({ enabled: v }))) }}
+            marcado={status.enabled}
+            onCambio={v => { if (!busy) void run(async () => setStatus(await updateMcp({ enabled: v }))) }}
           />
 
           <section className="mcp__bloque" aria-labelledby="mcp-direccion">
@@ -186,7 +193,7 @@ export function McpCard() {
             <div className="widget-clave">
               <input className="form-input widget-clave__valor" readOnly value={url} aria-label={t('Dirección del servidor MCP')}
                 onFocus={e => e.currentTarget.select()} />
-              <button className="btn btn-secondary btn-sm" type="button" onClick={() => { void copiar(url) }}>{t('Copiar')}</button>
+              <button className="btn btn-secondary btn-sm" type="button" onClick={() => { void copy(url) }}>{t('Copiar')}</button>
               <p className="form-hint">
                 {t('Fuera de tu red, ponlo detrás de tu proxy inverso con HTTPS: el token viaja en cada petición.')}
               </p>
@@ -199,30 +206,30 @@ export function McpCard() {
               {t('Solo responde a peticiones dirigidas a uno de estos nombres (contra el «DNS rebinding»). Un host sin puerto vale con cualquiera.')}
             </p>
             <ul className="mcp__hosts">
-              {estado.local_hosts.map(h => <li key={`l-${h}`} className="mcp__host"><code>{h}</code></li>)}
-              {estado.env_hosts.map(h => (
+              {status.local_hosts.map(h => <li key={`l-${h}`} className="mcp__host"><code>{h}</code></li>)}
+              {status.env_hosts.map(h => (
                 <li key={`e-${h}`} className="mcp__host" title={t('Puesto con EMUWARR_MCP_ALLOWED_HOSTS')}><code>{h}</code> <span className="form-hint">{t('(variable de entorno)')}</span></li>
               ))}
-              {estado.allowed_hosts.map(h => (
+              {status.allowed_hosts.map(h => (
                 <li key={`s-${h}`} className="mcp__host">
                   <code>{h}</code>
-                  <button type="button" className="btn btn-secondary btn-sm" disabled={ocupado}
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={busy}
                     aria-label={t('Quitar {host}', { host: h })}
-                    onClick={() => { void guardarHosts(estado.allowed_hosts.filter(x => x !== h)) }}>{t('Quitar')}</button>
+                    onClick={() => { void saveHosts(status.allowed_hosts.filter(x => x !== h)) }}>{t('Quitar')}</button>
                 </li>
               ))}
             </ul>
-            {!esteHostVale && (
+            {!thisHostAllowed && (
               <p className="form-hint mcp__texto">
                 {tj('Lo estás viendo en {host}, que no está en la lista: un cliente que use esta dirección recibirá un error.', { host: <code>{host}</code> })}{' '}
-                <button type="button" className="btn btn-secondary btn-sm" disabled={ocupado}
-                  onClick={() => { void guardarHosts([...estado.allowed_hosts, host]) }}>{t('Añadir {host}', { host })}</button>
+                <button type="button" className="btn btn-secondary btn-sm" disabled={busy}
+                  onClick={() => { void saveHosts([...status.allowed_hosts, host]) }}>{t('Añadir {host}', { host })}</button>
               </p>
             )}
-            <form className="mcp__fila" onSubmit={e => { e.preventDefault(); if (nuevoHost.trim()) void guardarHosts([...estado.allowed_hosts, nuevoHost.trim()]) }}>
-              <input className="form-input" value={nuevoHost} onChange={e => setNuevoHost(e.target.value)}
+            <form className="mcp__fila" onSubmit={e => { e.preventDefault(); if (newHost.trim()) void saveHosts([...status.allowed_hosts, newHost.trim()]) }}>
+              <input className="form-input" value={newHost} onChange={e => setNewHost(e.target.value)}
                 placeholder={t('nas.lan:9494 o emuwarr.midominio.com')} aria-label={t('Host que añadir')} />
-              <button className="btn btn-secondary btn-sm" type="submit" disabled={ocupado || !nuevoHost.trim()}>{t('Añadir')}</button>
+              <button className="btn btn-secondary btn-sm" type="submit" disabled={busy || !newHost.trim()}>{t('Añadir')}</button>
             </form>
           </section>
 
@@ -231,22 +238,22 @@ export function McpCard() {
             <p className="form-hint mcp__texto">
               {t('Uno por cliente, para poder revocarlo sin tocar los demás. Cambiar la contraseña los revoca todos.')}
             </p>
-            {nuevo && (
+            {created && (
               <div className="widget-clave">
-                <input className="form-input widget-clave__valor" readOnly value={nuevo.secret}
-                  aria-label={t('Token de {name}', { name: nuevo.name })} onFocus={e => e.currentTarget.select()} />
-                <button className="btn btn-secondary btn-sm" type="button" onClick={() => { void copiar(nuevo.secret) }}>{t('Copiar')}</button>
+                <input className="form-input widget-clave__valor" readOnly value={created.secret}
+                  aria-label={t('Token de {name}', { name: created.name })} onFocus={e => e.currentTarget.select()} />
+                <button className="btn btn-secondary btn-sm" type="button" onClick={() => { void copy(created.secret) }}>{t('Copiar')}</button>
                 <p className="form-hint">{t('Guárdalo ahora: no se vuelve a mostrar. Las configuraciones de abajo ya lo llevan.')}</p>
               </div>
             )}
-            <form className="mcp__fila" onSubmit={e => { e.preventDefault(); if (nombre.trim()) void crear() }}>
-              <input className="form-input" value={nombre} maxLength={60} onChange={e => setNombre(e.target.value)}
+            <form className="mcp__fila" onSubmit={e => { e.preventDefault(); if (clientName.trim()) void create() }}>
+              <input className="form-input" value={clientName} maxLength={60} onChange={e => setClientName(e.target.value)}
                 placeholder={t('Nombre del cliente (p. ej. Claude Desktop)')} aria-label={t('Nombre del cliente')} />
-              <button className="btn btn-secondary btn-sm" type="submit" disabled={ocupado || !nombre.trim()}>{t('Crear token')}</button>
+              <button className="btn btn-secondary btn-sm" type="submit" disabled={busy || !clientName.trim()}>{t('Crear token')}</button>
             </form>
-            {estado.tokens.length > 0 ? (
+            {status.tokens.length > 0 ? (
               <div className="sesiones-lista" role="region" aria-label={t('Tokens')}>
-                {estado.tokens.map(tk => (
+                {status.tokens.map(tk => (
                   <div key={tk.id} className="mcp__token">
                     <div>
                       <div className="sesiones-lista__nombre">
@@ -258,28 +265,28 @@ export function McpCard() {
                         <span>{tk.last_used_at ? t('usado {time}', { time: timeAgo(tk.last_used_at) }) : t('sin usar todavía')}</span>
                       </div>
                     </div>
-                    <button type="button" className="btn btn-secondary btn-sm" disabled={ocupado}
-                      onClick={() => setConfirmando({ kind: 'one', id: tk.id, name: tk.name })}>{t('Revocar')}</button>
+                    <button type="button" className="btn btn-secondary btn-sm" disabled={busy}
+                      onClick={() => setConfirming({ kind: 'one', id: tk.id, name: tk.name })}>{t('Revocar')}</button>
                   </div>
                 ))}
               </div>
             ) : (
               <p className="form-hint">{t('Todavía no hay ningún token.')}</p>
             )}
-            {estado.tokens.length > 1 && (
-              <button className="btn btn-secondary btn-sm" type="button" disabled={ocupado} data-no-autofocus
-                onClick={() => setConfirmando({ kind: 'all' })}>{t('Revocar todos')}</button>
+            {status.tokens.length > 1 && (
+              <button className="btn btn-secondary btn-sm" type="button" disabled={busy} data-no-autofocus
+                onClick={() => setConfirming({ kind: 'all' })}>{t('Revocar todos')}</button>
             )}
           </section>
 
           <section className="mcp__bloque" aria-labelledby="mcp-config">
             <h3 id="mcp-config" className="mcp__titulo">{t('Configurar el cliente')}</h3>
-            {snippets(url, nuevo?.secret ?? PLACEHOLDER).map(s => (
+            {snippets(url, created?.secret ?? PLACEHOLDER).map(s => (
               <details key={s.id} className="mcp__cliente">
                 <summary>{s.title}</summary>
                 <p className="form-hint">{s.how}</p>
                 <pre className="mcp__codigo"><code>{s.code}</code></pre>
-                <button className="btn btn-secondary btn-sm" type="button" onClick={() => { void copiar(s.code) }}>{t('Copiar')}</button>
+                <button className="btn btn-secondary btn-sm" type="button" onClick={() => { void copy(s.code) }}>{t('Copiar')}</button>
               </details>
             ))}
             <p className="form-hint mcp__texto">
@@ -294,18 +301,18 @@ export function McpCard() {
           )}
         </div>
       )}
-      {confirmando && (
-        <Modal titulo={confirmando.kind === 'all' ? t('Revocar todos los tokens') : t('Revocar el token de {name}', { name: confirmando.name })}
-          onClose={() => setConfirmando(null)} className="modal-estrecho">
+      {confirming && (
+        <Modal titulo={confirming.kind === 'all' ? t('Revocar todos los tokens') : t('Revocar el token de {name}', { name: confirming.name })}
+          onClose={() => setConfirming(null)} className="modal-estrecho">
           <div className="modal-body">
             <p className="menores-sin-guardar-texto">
-              {confirmando.kind === 'all'
+              {confirming.kind === 'all'
                 ? t('Ningún cliente podrá usar el servidor MCP hasta que le crees un token nuevo.')
                 : t('Ese cliente dejará de poder usar el servidor MCP hasta que le crees un token nuevo.')}
             </p>
             <div className="menores-sin-guardar-acciones">
-              <button type="button" className="btn btn-secondary" onClick={() => setConfirmando(null)} autoFocus>{t('Cancelar')}</button>
-              <button type="button" className="btn btn-danger" onClick={confirmar}>{t('Revocar')}</button>
+              <button type="button" className="btn btn-secondary" onClick={() => setConfirming(null)} autoFocus>{t('Cancelar')}</button>
+              <button type="button" className="btn btn-danger" onClick={confirm}>{t('Revocar')}</button>
             </div>
           </div>
         </Modal>

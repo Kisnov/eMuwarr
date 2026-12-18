@@ -59,11 +59,17 @@ def _file_name(path: Optional[str]) -> Optional[str]:
 
 
 # The folders of an absolute path in free text (a log line, an error): the start of a path, not part of a URL or a
-# date, and folders that don't end in a space, so "from /a/b.mkv to /c/d.mkv" keeps both file names.
-_DIRS_IN_TEXT = re.compile(r"(?<![\w:/.])/(?:[^/:\n\"'«»<>|]*[^/:\s\"'«»<>|]/)+")
+# date, and folders that don't end in a space, so "from /a/b.mkv to /c/d.mkv" keeps both file names. Windows paths
+# too (C:\\x\\, C:/x/, \\\\server\\share\\), since a file can come from a Windows box.
+_SEG = r"[^/\\:\n\"'«»<>|]*[^/\\:\s\"'«»<>|]"
+_DIRS_IN_TEXT = re.compile(
+    r"(?<![\w:/.\\])/(?:" + _SEG + r"/)+"              # /data/media/
+    r"|(?<![\w])[A-Za-z]:[\\/](?:" + _SEG + r"[\\/])*"  # C:\Users\ana\ or C:/Users/
+    r"|(?<![\w\\])\\\\(?:" + _SEG + r"\\)+"           # \\nas\share\
+)
 
 
-def _without_dirs(text: Optional[str]) -> Optional[str]:
+def without_dirs(text: Optional[str]) -> Optional[str]:
     """`text` with the folders of every absolute path replaced by …/, so only file names leave the install."""
     return _DIRS_IN_TEXT.sub("…/", text) if text else text
 
@@ -217,7 +223,7 @@ def _upload(model: Any) -> dict:
     data = _dump(model)
     row = {k: data.get(k) for k in _UPLOAD_FIELDS}
     row["file_name"] = _file_name(data.get("prepared_path") or data.get("source_path"))
-    row["error_message"] = _without_dirs(row.get("error_message"))
+    row["error_message"] = without_dirs(row.get("error_message"))
     return row
 
 
@@ -264,7 +270,7 @@ def get_upload(args: GetUploadArgs) -> dict:
     if args.log_lines:
         result = get_upload_logs(args.job_id, limit=args.log_lines, offset=0, tail=True, after_sequence=None,
                                  current_user=_CLIENT_USER)
-        logs = [{"at": line.created_at, "level": line.level, "message": _without_dirs(line.message)}
+        logs = [{"at": line.created_at, "level": line.level, "message": without_dirs(line.message)}
                 for line in result.logs]
     return {"job": job, "log": logs}
 
@@ -309,9 +315,10 @@ def _log_file_lines(limit: int, level: Optional[str], query: Optional[str], sinc
         if len(parts) < 4 or parts[2] not in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"):
             continue
         logger, _, message = parts[3].partition(": ")
+        message = without_dirs(message) or ""
         if wanted and parts[2] not in wanted:
             continue
-        if query and query.lower() not in line.lower():
+        if query and query.lower() not in f"{logger} {message}".lower():
             continue
         out.append({"seq": seq, "time": f"{parts[0]} {parts[1]}", "level": parts[2], "logger": logger,
                     "message": message})
@@ -323,12 +330,19 @@ def _log_file_lines(limit: int, level: Optional[str], query: Optional[str], sinc
 def get_logs(args: GetLogsArgs) -> dict:
     from ..logging_setup import _ring, get_recent_logs
     if _ring:
-        items = get_recent_logs(limit=args.limit, level=args.level, search=args.query, since=args.since)
-        items = [{k: r.get(k) for k in ("seq", "time", "level", "logger", "message")} for r in items]
+        # The search runs on what may be shown (no folders), or a query could tell which paths a line hides.
+        items = []
+        query = (args.query or "").lower()
+        for r in get_recent_logs(limit=len(_ring), level=args.level, since=args.since):
+            item = {k: r.get(k) for k in ("seq", "time", "level", "logger", "message")}
+            item["message"] = without_dirs(item.get("message"))
+            if query and query not in f"{item['logger']} {item['message']}".lower():
+                continue
+            items.append(item)
+            if len(items) >= args.limit:
+                break
     else:
         items = _log_file_lines(args.limit, args.level, args.query, args.since)
-    for item in items:
-        item["message"] = _without_dirs(item.get("message"))
     return {"items": items, "newest_first": True}
 
 

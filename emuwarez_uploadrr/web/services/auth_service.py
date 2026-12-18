@@ -248,6 +248,28 @@ def update_password(
     revoke_all(conn)
 
 
+def create_mcp_token_for_session(
+    conn: sqlite3.Connection, session_token: str, name: str, scope: str
+) -> Optional[tuple[int, str]]:
+    """A new MCP token, only if `session_token` is still alive once the insert holds the write lock: a password
+    change either committed first (the session is dead, nothing is kept) or waits and then revokes this token too.
+    None when the session died meanwhile. Raises mcp_tokens.InvalidToken. NO confirma."""
+    from ...services.mcp_tokens import create_token
+    conn.commit()  # the check must share the insert's transaction, not an earlier read
+    created = create_token(conn, name, scope)
+    alive = conn.execute(
+        f"""
+        SELECT 1 FROM auth_sessions s JOIN users u ON u.id = s.user_id
+        WHERE s.token_hash = ? AND {_SESSION_ALIVE} AND u.is_active = 1
+        """,
+        (hash_token(session_token),),
+    ).fetchone()
+    if not alive:
+        conn.rollback()
+        return None
+    return created
+
+
 def revoke_session(conn: sqlite3.Connection, token: str) -> bool:
     """Mark the session for *token* as revoked. Return True if found."""
     th = hash_token(token)

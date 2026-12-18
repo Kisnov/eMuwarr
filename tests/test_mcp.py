@@ -379,7 +379,7 @@ def test_un_fallo_inesperado_es_un_error_de_ese_mensaje(isolated_db, monkeypatch
     entrada = io.StringIO(json.dumps({"jsonrpc": "2.0", "id": 4, "method": "ping"}) + "\n"
                           + json.dumps({"jsonrpc": "2.0", "id": 5, "method": "ping"}) + "\n")
     salida = io.StringIO()
-    stdio.serve(entrada, salida)
+    stdio.serve(entrada, salida, enabled=None)
     respuestas = [json.loads(linea) for linea in salida.getvalue().splitlines()]
     assert [(r["id"], r["error"]["code"]) for r in respuestas] == [(4, protocol.INTERNAL_ERROR),
                                                                     (5, protocol.INTERNAL_ERROR)]
@@ -433,17 +433,34 @@ def test_una_clave_corta_tambien_se_tapa(isolated_db):
 def test_si_no_se_pueden_revocar_los_tokens_la_restauracion_falla(isolated_db, tmp_path, monkeypatch):
     import sqlite3
 
+    from emuwarez_uploadrr.services import backup_service
+    with db() as conn:
+        mcp_tokens.create_token(conn, "filtrado", "read")
+    copia = backup_service.create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
+
+    def rota(db_file, desde_id=0):
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(backup_service, "_revocar_tokens_mcp", rota)
+    res = backup_service.restore_config_backup(copia, dry_run=False, apply=True,
+                                               confirmation=backup_service.RESTORE_CONFIRMATION)
+    assert res["ok"] is False
+    # The copy's file was emptied before it went live: the old token is gone anyway.
+    with db() as conn:
+        assert mcp_tokens.list_tokens(conn) == []
+
+
+def test_tras_restaurar_los_ids_nuevos_no_repiten_los_de_antes(isolated_db, tmp_path):
     from emuwarez_uploadrr.services.backup_service import (
         RESTORE_CONFIRMATION, create_config_backup, restore_config_backup)
     with db() as conn:
-        mcp_tokens.create_token(conn, "filtrado", "read")
+        mcp_tokens.create_token(conn, "viejo", "read")
     copia = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
-
-    def rota(conn):
-        raise sqlite3.OperationalError("database is locked")
-    monkeypatch.setattr(mcp_tokens, "revoke_all", rota)
-    res = restore_config_backup(copia, dry_run=False, apply=True, confirmation=RESTORE_CONFIRMATION)
-    assert res["ok"] is False
+    with db() as conn:
+        ultimo, _ = mcp_tokens.create_token(conn, "posterior", "read")
+    assert restore_config_backup(copia, dry_run=False, apply=True, confirmation=RESTORE_CONFIRMATION)["ok"]
+    with db() as conn:
+        nuevo, _ = mcp_tokens.create_token(conn, "tras restaurar", "read")
+    assert nuevo > ultimo
 
 
 def test_el_estado_de_los_trackers_no_llama_al_tracker(local, token, monkeypatch):
@@ -459,7 +476,7 @@ def test_el_estado_de_los_trackers_no_llama_al_tracker(local, token, monkeypatch
 
 def test_de_las_rutas_solo_sale_el_nombre_del_fichero():
     texto = "copiado de /data/media/Peli (2020)/a b.mkv a /config/x/d.mkv; ver https://emu-warez.com/t/5 el 2026/12/18"
-    assert tools._without_dirs(texto) == "copiado de …/a b.mkv a …/d.mkv; ver https://emu-warez.com/t/5 el 2026/12/18"
+    assert tools.without_dirs(texto) == "copiado de …/a b.mkv a …/d.mkv; ver https://emu-warez.com/t/5 el 2026/12/18"
     assert tools._file_name(r"D:\\Pelis\\Peli (2020)\\peli.mkv") == "peli.mkv"
     assert tools._file_name("/data/a/b.mkv") == "b.mkv"
 
@@ -501,6 +518,71 @@ def test_muchos_tokens_malos_se_frenan_antes_de_la_base_y_quedan_en_el_registro(
     # The client's own token goes through a different address in real life; here it is the same one.
     mcp_http.auth_failures._hits.clear()
     assert _rpc(local, token, "ping").status_code == 200
+
+
+def test_rutas_de_windows_y_de_red_tambien_pierden_las_carpetas():
+    texto = r"fallo en C:\Users\ana\Media\film.mkv, C:/Users/ana/x.mkv y \\nas\pelis\a\b.mkv a las 10:00:01"
+    assert tools.without_dirs(texto) == "fallo en …/film.mkv, …/x.mkv y …/b.mkv a las 10:00:01"
+
+
+def test_ninguna_respuesta_lleva_carpetas(isolated_db):
+    limpio = protocol._scrub({"reasons": ["Import failed: /data/private/film.mkv"], "n": 3}, [])
+    assert limpio == {"reasons": ["Import failed: …/film.mkv"], "n": 3}
+
+
+def test_buscar_en_el_registro_no_encuentra_carpetas_ocultas(monkeypatch):
+    from emuwarez_uploadrr.web import logging_setup
+    anillo = collections.deque([{"seq": 1, "time": "t", "level": "ERROR", "logger": "x",
+                                 "message": "no se pudo leer /data/secreto/peli.mkv"}])
+    monkeypatch.setattr(logging_setup, "_ring", anillo)
+    assert tools.get_logs(tools.GetLogsArgs(query="secreto"))["items"] == []
+    assert [i["message"] for i in tools.get_logs(tools.GetLogsArgs(query="peli"))["items"]] == ["no se pudo leer …/peli.mkv"]
+
+
+def test_sin_poder_leer_los_ajustes_no_se_contesta(isolated_db, monkeypatch):
+    from emuwarez_uploadrr.services import settings
+
+    def rota(conn, *, strict=False):
+        raise RuntimeError("no decodifica")
+    monkeypatch.setattr(settings, "all_settings", rota)
+    assert protocol.run_tool(tools.BY_NAME["get_logs"], {})["isError"] is True
+
+
+def test_una_direccion_frenada_ve_404_si_se_apaga(local, auth_headers, token, monkeypatch):
+    monkeypatch.setattr(mcp_http.auth_failures, "limit", 1)
+    malo = {**ACCEPT, "Authorization": "Bearer emwmcp_inventado"}
+    ping = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
+    assert local.post("/mcp", json=ping, headers=malo).status_code == 401
+    assert local.post("/mcp", json=ping, headers=malo).status_code == 429
+    local.put("/api/mcp", json={"enabled": False}, headers=auth_headers)
+    assert local.post("/mcp", json=ping, headers=malo).status_code == 404
+
+
+def test_un_token_pedido_con_una_sesion_ya_revocada_no_se_guarda(isolated_db):
+    from emuwarez_uploadrr.web.services import auth_service
+    with db() as conn:
+        assert auth_service.create_mcp_token_for_session(conn, "sesion-que-no-existe", "x", "read") is None
+        assert mcp_tokens.list_tokens(conn) == []
+
+
+def test_stdio_se_cierra_al_apagarlo(isolated_db):
+    entrada = io.StringIO("\n".join(json.dumps({"jsonrpc": "2.0", "id": n, "method": "ping"}) for n in (1, 2)) + "\n")
+    salida = io.StringIO()
+    respuestas = iter([True, False])
+    stdio.serve(entrada, salida, enabled=lambda: next(respuestas))
+    assert [json.loads(linea)["id"] for linea in salida.getvalue().splitlines()] == [1]
+
+
+def test_stdio_con_una_base_mas_nueva_lo_dice_por_stderr(isolated_db, monkeypatch, capsys):
+    from emuwarez_uploadrr import database
+
+    def nueva(*a, **k):
+        raise database.BaseMasNuevaError("la base es de una versión más nueva")
+    monkeypatch.setattr(database, "db", nueva)
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    assert stdio.main() == 1
+    salida = capsys.readouterr()
+    assert salida.out == "" and "más nueva" in salida.err
 
 
 def test_la_cli_no_acepta_otra_base(isolated_db, tmp_path, capsys):

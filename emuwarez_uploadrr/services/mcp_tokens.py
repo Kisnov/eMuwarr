@@ -198,7 +198,7 @@ def stored_secrets(conn: sqlite3.Connection) -> list[str]:
     """Every credential the install keeps (secret settings, the Radarr/Sonarr API keys), longest first, so an MCP
     answer can be scrubbed of them by value wherever they hide."""
     from .settings import all_settings, es_secreto
-    values = {v.strip() for k, v in all_settings(conn).items() if v and es_secreto(k)}
+    values = {v.strip() for k, v in all_settings(conn, strict=True).items() if v and es_secreto(k)}
     values |= {r[0].strip() for r in conn.execute("SELECT api_key FROM instances WHERE api_key IS NOT NULL")}
     # Same minimum as tapar_claves, which skips anything shorter.
     return sorted((v for v in values if len(v) >= 4), key=len, reverse=True)

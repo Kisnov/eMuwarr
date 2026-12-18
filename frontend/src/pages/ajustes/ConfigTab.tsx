@@ -1106,7 +1106,7 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
             {renderArea('interfaz', <InterfaceCard form={form} />)}
             {renderArea('cuenta', <><AccountCard /><SessionsCard /></>)}
             {renderArea('widget', <WidgetCard />)}
-            {renderArea('mcp', <McpCard />)}
+            {renderArea('mcp', <McpCard open={area === 'mcp'} />)}
             {/* Remounted after a restore (key): its path mappings editor then reads the restored rules. */}
             {renderArea('diagnostico', <>
               <AreaHeader title={t('Diagnóstico')} icon={<IconoComprobar size={18} />}
