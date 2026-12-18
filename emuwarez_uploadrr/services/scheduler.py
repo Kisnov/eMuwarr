@@ -216,13 +216,16 @@ def _full_catalog_weekly_to_monthly(conn: sqlite3.Connection) -> None:
                        (TASK_EMU_CATALOG_FULL, _OLD_FULL_CATALOG_INTERVAL)).fetchone()
     if row and not row["run_at"]:
         try:
-            base = datetime.fromisoformat(row["last_run_at"]) if row["last_run_at"] else _now()
+            base = datetime.fromisoformat(row["last_run_at"]) if row["last_run_at"] else None
         except ValueError:
-            base = _now()
-        if base.tzinfo is None:
-            base = base.replace(tzinfo=timezone.utc)
-        conn.execute("UPDATE scheduled_tasks SET interval_minutes = ?, next_run_at = ? WHERE task_key = ?",
-                     (MONTHLY_MINUTES, (base + timedelta(minutes=MONTHLY_MINUTES)).isoformat(), TASK_EMU_CATALOG_FULL))
+            base = None
+        conn.execute("UPDATE scheduled_tasks SET interval_minutes = ? WHERE task_key = ?",
+                     (MONTHLY_MINUTES, TASK_EMU_CATALOG_FULL))
+        if base is not None:  # never run: its next run stays as it was
+            if base.tzinfo is None:
+                base = base.replace(tzinfo=timezone.utc)
+            conn.execute("UPDATE scheduled_tasks SET next_run_at = ? WHERE task_key = ?",
+                         ((base + timedelta(minutes=MONTHLY_MINUTES)).isoformat(), TASK_EMU_CATALOG_FULL))
     set_state(conn, FULL_CATALOG_MONTHLY_STATE_KEY, "1")
 
 
@@ -350,7 +353,7 @@ def _run_emu_catalog_new(conn: sqlite3.Connection) -> tuple[str, str]:
 
 def _run_emu_catalog(conn: sqlite3.Connection, mode: str) -> tuple[str, str]:
     from .emu_catalog import start_emu_sync_background
-    result = start_emu_sync_background(mode=mode, new_only=mode != "full")
+    result = start_emu_sync_background(mode=mode)
     completa = mode == "full"
     # Con otra del catálogo en marcha no lanza nada (el botón se engancha a esa): la completa espera.
     if result.get("ya_en_marcha"):

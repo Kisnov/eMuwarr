@@ -288,6 +288,7 @@ def test_a_full_catalog_task_left_weekly_becomes_monthly_once(db_conn):
     assert tarea["interval_minutes"] == 43200
     assert abs(datetime.fromisoformat(tarea["next_run_at"]) - (ayer + timedelta(days=30))) < timedelta(seconds=1)
     # Once only: a weekly interval the user picks afterwards stays.
+    # (A task that never ran keeps its next run: see the test below.)
     db_conn.execute("UPDATE scheduled_tasks SET interval_minutes = 10080 WHERE task_key = ?", (TASK_EMU_CATALOG_FULL,))
     db_conn.commit()
     assert {t["task_key"]: t for t in list_scheduled_tasks(db_conn)}[TASK_EMU_CATALOG_FULL]["interval_minutes"] == 10080
@@ -299,7 +300,7 @@ def test_the_new_torrents_catalog_task_is_daily_and_reads_only_what_is_new(db_co
     with patch("emuwarez_uploadrr.services.emu_catalog.start_emu_sync_background",
                return_value={"status": "started"}) as mock_sync:
         run = run_scheduled_task(db_conn, TASK_EMU_CATALOG_NEW)
-    mock_sync.assert_called_once_with(mode="incremental", new_only=True)
+    mock_sync.assert_called_once_with(mode="incremental")
     assert run["status"] == "completed"
     with patch("emuwarez_uploadrr.services.emu_catalog.start_emu_sync_background",
                return_value={"status": "throttled", "wait_seconds": 60}):
@@ -320,6 +321,18 @@ def test_the_new_torrents_catalog_task_waits_a_day_for_its_first_run(db_conn):
     assert TASK_EMU_CATALOG_NEW not in claim_due_tasks(db_conn)
 
 
+def test_a_weekly_full_catalog_task_that_never_ran_keeps_its_next_run(db_conn):
+    from emuwarez_uploadrr.database import set_state
+    from emuwarez_uploadrr.services.scheduler import FULL_CATALOG_MONTHLY_STATE_KEY
+    list_scheduled_tasks(db_conn)
+    db_conn.execute("UPDATE scheduled_tasks SET interval_minutes = 10080, last_run_at = NULL, next_run_at = NULL "
+                    "WHERE task_key = ?", (TASK_EMU_CATALOG_FULL,))
+    set_state(db_conn, FULL_CATALOG_MONTHLY_STATE_KEY, "")
+    db_conn.commit()
+    tarea = {t["task_key"]: t for t in list_scheduled_tasks(db_conn)}[TASK_EMU_CATALOG_FULL]
+    assert (tarea["interval_minutes"], tarea["next_run_at"]) == (43200, None)
+
+
 def test_full_catalog_sync_is_scheduled_when_due_and_not_before(isolated_db):
     conn = connect(db_path())
     init_db(conn)
@@ -328,7 +341,7 @@ def test_full_catalog_sync_is_scheduled_when_due_and_not_before(isolated_db):
                    return_value={"status": "started"}) as mock_sync:
             assert TASK_EMU_CATALOG_FULL in claim_due_tasks(conn)  # nunca ha corrido: toca
             run = run_scheduled_task(conn, TASK_EMU_CATALOG_FULL)
-            mock_sync.assert_called_once_with(mode="full", new_only=False)
+            mock_sync.assert_called_once_with(mode="full")
             assert run["status"] == "completed"
             assert TASK_EMU_CATALOG_FULL not in claim_due_tasks(conn)  # recién hecha: no toca
 

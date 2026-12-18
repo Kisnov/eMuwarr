@@ -36,7 +36,7 @@ def sync_falsa(monkeypatch):
     Falsa.soltar = threading.Event()
     Falsa.soltar.set()
 
-    def sync(conn, *, force=False, mode="incremental", tracker=None, new_only=False):
+    def sync(conn, *, force=False, mode="incremental", tracker=None):
         Falsa.llamadas.append({"force": force, "mode": mode})
         Falsa.soltar.wait(5)
         if Falsa.fallo:
@@ -184,7 +184,7 @@ def test_un_429_de_otro_tracker_tambien_conserva_la_marca(isolated_db, sync_fals
     conn.commit()
     conn.close()
 
-    def sync(conn, *, force=False, mode="incremental", tracker=None, new_only=False):
+    def sync(conn, *, force=False, mode="incremental", tracker=None):
         if tracker is None:
             raise IntegrationError("eMuwarez no responde", status=503)
         raise IntegrationError("lento", status=429 if tracker.id == "nobs" else 503)
