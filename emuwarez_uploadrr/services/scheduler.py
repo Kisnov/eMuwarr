@@ -346,8 +346,9 @@ def _run_identificar_carpetas(conn: sqlite3.Connection) -> tuple[str, str, bool]
     if r["error"]:
         resumen += " " + t("(se paró: {motivo})", motivo=r["error"])
         hizo_algo = r["identificadas"] or r["propuestas"]
-        # TMDb failing: the next pass waits for the usual interval. A sync that started: right after it.
-        return ("completed" if hizo_algo else "failed"), resumen, bool(hizo_algo) and r["quedan"] > 0
+        # TMDb failing: the next pass waits for the usual interval, even after some progress. A sync that started:
+        # the next tick, right after it.
+        return ("completed" if hizo_algo else "failed"), resumen, r["parada"] == "sincronizacion" and r["quedan"] > 0
     return "completed", resumen, r["quedan"] > 0
 
 
@@ -571,6 +572,7 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
     if executor is None:
         raise ValueError(t("Sin ejecutor registrado para: {task}", task=task_key))
 
+    antes = task.get("next_run_at")
     with _RUNNING_LOCK:
         _RUNNING[task_key] = _RUNNING.get(task_key, 0) + 1
     publish(EVENT_TASK_STARTED, {"task_key": task_key})
@@ -588,6 +590,9 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
                 del _RUNNING[task_key]
 
     task = get_scheduled_task(conn, task_key) or task  # el horario pudo cambiar mientras corría
+    # pedir_pronto while it ran (a scan with new titles) wins over the usual interval.
+    pedida = task.get("next_run_at")
+    seguir = seguir or bool(pedida and pedida != antes and pedida <= _now_iso())
     if status == "busy":
         # Una subida en marcha: se reintenta en el siguiente tick, sin tocar la última ejecución ni avisar cada minuto.
         next_run_at = _now().isoformat()

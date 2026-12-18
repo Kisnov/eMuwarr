@@ -260,7 +260,8 @@ def test_la_tarea_sigue_en_el_siguiente_tick_mientras_quede(conn, raiz, lecturas
     assert r["status"] == "completed" and r["next_run_at"] <= scheduler._now_iso()
     monkeypatch.setattr(carpeta, "SEGUNDOS_POR_PASADA", 60)
     r = scheduler.run_scheduled_task(conn, scheduler.TASK_CARPETAS)
-    assert r["status"] == "completed" and "quedan 0" in r["summary"]
+    assert r["status"] == "completed"
+    assert r["summary"] == "0 identificados por su id, 2 con propuesta de TMDb; quedan 0 por buscar"
     assert r["next_run_at"] > scheduler._now_iso()   # done: back to its interval
     r = scheduler.run_scheduled_task(conn, scheduler.TASK_CARPETAS)
     assert r["summary"] == "No hay nada por identificar en las carpetas manuales"
@@ -273,3 +274,80 @@ def test_sin_clave_de_tmdb_la_tarea_no_llama(conn, raiz, lecturas, llamadas):
     conn.commit()
     r = scheduler.run_scheduled_task(conn, scheduler.TASK_CARPETAS)
     assert r["status"] == "skipped" and llamadas == []
+
+
+def test_un_id_demasiado_largo_no_es_un_id(tmp_path):
+    assert carpeta.ids_en_nombre("Peli {tmdb-1234567890} [imdbid-tt12345678901]") == {}
+    nfo = tmp_path / "movie.nfo"
+    nfo.write_text("<tmdbid>99999999999</tmdbid> https://www.themoviedb.org/movie/12345678901")
+    assert carpeta.ids_en_nfo(str(nfo), "movie") == {}
+
+
+def test_un_nfo_hecho_para_atascar_se_lee_deprisa(tmp_path):
+    import time
+    nfo = tmp_path / "movie.nfo"
+    nfo.write_text("<uniqueid " * 25000)
+    antes = time.monotonic()
+    assert carpeta.ids_en_nfo(str(nfo), "movie") == {}
+    assert time.monotonic() - antes < 2
+
+
+def test_un_id_que_llega_despues_de_buscar_se_prueba(conn, raiz, lecturas, llamadas):
+    _crear(raiz, "Oppenheimer.2023.1080p.WEB-DL.mkv")
+    instancia = _instancia(conn, raiz)
+    library.sync_instance(conn, instancia)
+    assert carpeta.contar_pendientes(conn, instancia.id) == 0   # searched by name: a proposal is waiting
+    (raiz / "Oppenheimer.2023.1080p.WEB-DL.nfo").write_text("<tmdbid>872585</tmdbid>")
+    library.sync_instance(conn, get_instance(conn, instancia.id))
+    assert carpeta.contar_pendientes(conn, instancia.id) == 1
+    assert _pasada(conn)["identificadas"] == 1
+
+
+def test_un_id_de_tmdb_viejo_no_tapa_uno_de_imdb_bueno(conn, raiz, lecturas, llamadas, monkeypatch):
+    def buscar_id(external_id, source, **_):
+        llamadas.append(("find", source, external_id))
+        return {"movie_results": [{"id": 872585}], "tv_results": []}
+
+    monkeypatch.setattr(tmdb, "find", buscar_id)
+    _crear(raiz, "Oppenheimer (2023) {tmdb-404} {imdb-tt15398776}/Oppenheimer.2023.mkv")
+    library.sync_instance(conn, _instancia(conn, raiz))
+    assert _pasada(conn)["identificadas"] == 1
+    assert next(iter(_filas(conn).values()))["tmdb_id"] == "872585"
+
+
+def test_tmdb_caido_tras_avanzar_espera_su_intervalo(conn, raiz, lecturas, llamadas, monkeypatch):
+    monkeypatch.setattr(carpeta, "BUSQUEDAS_POR_ESCANEO", 0)
+    monkeypatch.setattr(carpeta, "PAUSA_ENTRE_TITULOS", 0)
+    _crear(raiz, "Uno (2001).mkv", "Dos (2002).mkv", "Tres (2003).mkv")
+    library.sync_instance(conn, _instancia(conn, raiz))
+    real = tmdb.search
+    veces = []
+
+    def a_veces(*a, **k):
+        veces.append(1)
+        if len(veces) == 2:
+            raise IntegrationError("Tiempo agotado")
+        return real(*a, **k)
+
+    monkeypatch.setattr(tmdb, "search", a_veces)
+    r = scheduler.run_scheduled_task(conn, scheduler.TASK_CARPETAS)
+    assert r["status"] == "completed" and r["next_run_at"] > scheduler._now_iso()
+
+
+def test_lo_pedido_mientras_corria_no_se_pierde(conn, raiz, lecturas, llamadas, monkeypatch):
+    monkeypatch.setattr(carpeta, "BUSQUEDAS_POR_ESCANEO", 0)
+    _crear(raiz, "Uno (2001).mkv")
+    library.sync_instance(conn, _instancia(conn, raiz))
+    real = carpeta.identificar_pendientes
+
+    def con_escaneo_en_medio(c, **kw):
+        r = real(c, **kw)
+        scheduler.pedir_pronto(c, scheduler.TASK_CARPETAS)   # a scan with new titles, while the pass ran
+        return {**r, "quedan": 0}
+
+    monkeypatch.setattr(carpeta, "identificar_pendientes", con_escaneo_en_medio)
+    conn.execute("UPDATE scheduled_tasks SET next_run_at = '2999-01-01T00:00:00+00:00' WHERE task_key = ?",
+                 (scheduler.TASK_CARPETAS,))
+    conn.commit()
+    r = scheduler.run_scheduled_task(conn, scheduler.TASK_CARPETAS)
+    assert r["next_run_at"] <= scheduler._now_iso()

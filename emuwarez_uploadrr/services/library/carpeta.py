@@ -45,14 +45,19 @@ _RAW_GUARDADO = ("candidatos", "sugerencia", "identificacion", "ids_fallidos")
 
 # Ids the way Radarr, Sonarr, Jellyfin and Plex write them in folder and file names: {tmdb-123}, {tmdbid-123},
 # [tmdbid=123], {imdb-tt123}, [imdbid-tt123], {tvdb-123}.
-_RE_ID_EN_NOMBRE = re.compile(r"[\[{]\s*(tmdb|imdb|tvdb)(?:id)?\s*[-=]\s*(tt\d+|\d+)\s*[\]}]", re.IGNORECASE)
+# An id has at most 9 digits (IMDb: «tt» and up to 10): a longer number is not an id, and would only make TMDb calls
+# that fail on every pass.
+_ID = r"(tt\d{1,10}|\d{1,9})"
+_RE_ID_EN_NOMBRE = re.compile(r"[\[{]\s*(tmdb|imdb|tvdb)(?:id)?\s*[-=]\s*" + _ID + r"\s*[\]}]", re.IGNORECASE)
 # The same ids in a Kodi/Jellyfin .nfo, and the TMDb or IMDb link a scene .nfo carries. Read with regular expressions,
-# never an XML parser: the file is whatever came with the download.
+# never an XML parser: the file is whatever came with the download. The attribute runs are bounded, so a crafted file
+# can't make them backtrack over the whole text.
 _RE_NFO_UNIQUEID = re.compile(
-    r"<uniqueid\b[^>]*\btype\s*=\s*[\"']?(tmdb|imdb|tvdb)[\"']?[^>]*>\s*(tt\d+|\d+)\s*</uniqueid>", re.IGNORECASE)
-_RE_NFO_ETIQUETA = re.compile(r"<(tmdb|imdb|tvdb)_?id>\s*(tt\d+|\d+)\s*</\1_?id>", re.IGNORECASE)
-_RE_NFO_TMDB = re.compile(r"themoviedb\.org/(movie|tv)/(\d+)", re.IGNORECASE)
-_RE_NFO_IMDB = re.compile(r"imdb\.com/title/(tt\d+)", re.IGNORECASE)
+    r"<uniqueid\b[^<>]{0,200}?\btype\s*=\s*[\"']?(tmdb|imdb|tvdb)[\"']?[^<>]{0,200}>\s*" + _ID + r"\s*</uniqueid>",
+    re.IGNORECASE)
+_RE_NFO_ETIQUETA = re.compile(r"<(tmdb|imdb|tvdb)_?id>\s*" + _ID + r"\s*</\1_?id>", re.IGNORECASE)
+_RE_NFO_TMDB = re.compile(r"themoviedb\.org/(movie|tv)/(\d{1,9})(?!\d)", re.IGNORECASE)
+_RE_NFO_IMDB = re.compile(r"imdb\.com/title/(tt\d{1,10})(?!\d)", re.IGNORECASE)
 _NFO_MAXIMO = 256 * 1024
 
 
@@ -273,6 +278,10 @@ def _anotar_ids(raw: dict, anterior: dict, ids: dict) -> bool:
     True when the title still has ids to try, so the scan doesn't search it by name."""
     if ids != (anterior.get("ids") or {}):
         raw.pop("ids_fallidos", None)
+        if ids:
+            # A proposal searched by name before these ids were there: the ids are tried first.
+            raw.pop("candidatos", None)
+            raw.pop("sugerencia", None)
     if ids:
         raw["ids"] = ids
     return bool(ids) and not raw.get("ids_fallidos")
@@ -734,11 +743,11 @@ def _anotar(conn, item_id: int, campos: dict) -> bool:
     return True
 
 
-def _tmdb_de_ids(kind: str, ids: dict, conn) -> Optional[str]:
-    """The TMDb id of those ids: TMDb's own as it is, an IMDb or TVDB one through /find. None if TMDb doesn't have
-    them as that kind."""
+def _tmdb_de_ids(kind: str, ids: dict, conn):
+    """The TMDb ids those ids point to, one at a time and lazily: TMDb's own as it is, then an IMDb or a TVDB one
+    through /find (only if the one before didn't work out: a stale TMDb id doesn't hide a good IMDb one)."""
     if ids.get("tmdb"):
-        return ids["tmdb"]
+        yield ids["tmdb"]
     for fuente in ("imdb", "tvdb"):
         if not ids.get(fuente):
             continue
@@ -750,8 +759,7 @@ def _tmdb_de_ids(kind: str, ids: dict, conn) -> Optional[str]:
             raise
         resultados = encontrado.get("movie_results" if kind == "movie" else "tv_results") or []
         if resultados and isinstance(resultados[0], dict) and resultados[0].get("id"):
-            return str(resultados[0]["id"])
-    return None
+            yield str(resultados[0]["id"])
 
 
 def _identificar_pendiente(conn, fila: dict) -> str:
@@ -765,8 +773,7 @@ def _identificar_pendiente(conn, fila: dict) -> str:
     kind = _kind(fila)
     ids = raw.get("ids") or {}
     if ids and not raw.get("ids_fallidos"):
-        tmdb_id = _tmdb_de_ids(kind, ids, conn)
-        if tmdb_id:
+        for tmdb_id in _tmdb_de_ids(kind, ids, conn):
             try:
                 identificar(conn, fila["id"], tmdb_id, kind, recalcular=False, origen="id")
                 return "identificada"
@@ -794,9 +801,10 @@ def identificar_pendientes(conn, *, segundos: float | None = None, pausa: float 
     The next pass goes on where this one stopped: what is done is stored in each row.
 
     {"estado": "sin_clave" | "en_marcha" | "nada" | "hecha", "identificadas", "propuestas", "quedan",
-    "error": None or why it stopped early (TMDb failing, a library sync starting)}."""
+    "error": None or why it stopped early, "parada": None, "sincronizacion" (a library sync started: go on right
+    after it) or "tmdb" (TMDb failed: wait for the usual interval)}."""
     from ..tmdb_titles import tmdb_configured
-    vacio = {"identificadas": 0, "propuestas": 0, "quedan": 0, "error": None}
+    vacio = {"identificadas": 0, "propuestas": 0, "quedan": 0, "error": None, "parada": None}
     if not tmdb_configured(conn):
         return {**vacio, "estado": "sin_clave", "quedan": contar_pendientes(conn)}
     if not _PASADA.acquire(blocking=False):
@@ -808,7 +816,7 @@ def identificar_pendientes(conn, *, segundos: float | None = None, pausa: float 
             return {**vacio, "estado": "nada"}
         logger.info("Identificando en TMDb %d películas o series de carpetas manuales", len(filas))
         hechas = {"identificada": 0, "propuesta": 0, "nada": 0}
-        error = None
+        error = parada = None
         fin = reloj() + (SEGUNDOS_POR_PASADA if segundos is None else segundos)
         pausa = PAUSA_ENTRE_TITULOS if pausa is None else pausa
         try:
@@ -818,10 +826,10 @@ def identificar_pendientes(conn, *, segundos: float | None = None, pausa: float 
                 try:
                     hechas[_identificar_pendiente(conn, fila)] += 1
                 except SyncAlreadyRunning:
-                    error = i18n.t("ha empezado una sincronización de biblioteca")
+                    error, parada = i18n.t("ha empezado una sincronización de biblioteca"), "sincronizacion"
                     break
                 except IntegrationError as exc:
-                    error = texto_de_error(exc)
+                    error, parada = texto_de_error(exc), "tmdb"
                     logger.warning("La identificación de carpetas manuales para: TMDb ha fallado con «%s»: %s",
                                    fila["title"], error)
                     break
@@ -836,7 +844,7 @@ def identificar_pendientes(conn, *, segundos: float | None = None, pausa: float 
         logger.info("Identificación de carpetas manuales: %d por sus ids, %d con propuesta; quedan %d",
                     hechas["identificada"], hechas["propuesta"], quedan)
         return {"estado": "hecha", "identificadas": hechas["identificada"], "propuestas": hechas["propuesta"],
-                "quedan": quedan, "error": error}
+                "quedan": quedan, "error": error, "parada": parada}
     finally:
         _PASADA.release()
 
