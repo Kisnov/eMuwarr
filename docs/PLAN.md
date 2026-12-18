@@ -16,6 +16,11 @@ fichero en el mismo PR que cierra un punto: bórralo.**
   una subida fallida vetara la edición. Hoy queda como límite conocido. Con `UPLOADRR_EXTRA_UPLOADS_DIRS` sí se recorren
   todas las carpetas de subidas: ahí un fichero que antes salía como simbólico pasa a tener enlace duro.
 
+- **Peticiones automáticas: enviarlas solas.** «Para pedir» (Peticiones) ya lista lo que Radarr/Sonarr llevan N días
+  sin encontrar y el tracker no tiene, con su formulario rellenado. La API de UNIT3D no crea peticiones (solo
+  `GET /api/requests/filter` y `/{id}`): enviarlas sin abrir el navegador pide al staff de eMuwarez una ruta
+  `POST /api/requests` o permiso para usar la sesión web (cookie + CSRF), con un máximo por semana. Gabriel lo pregunta.
+
 ## Por hacer: subir a más trackers
 
 Ya se sube a eMuwarez, N.O.B.S, Milnueve, Torrenteros, Lat-Team, DarkPeers, OnlyEncodes+, ReelFliX e InfinityHD (cómo

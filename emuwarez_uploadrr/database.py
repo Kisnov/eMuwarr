@@ -1592,8 +1592,10 @@ def _migrate_library_items_raw_json_recortado(conn: sqlite3.Connection) -> int:
             UPDATE library_items SET raw_json = CASE
                 WHEN NOT json_valid(raw_json) THEN NULL
                 WHEN item_type = 'movie' THEN json_object('added', raw_json -> '$.added',
-                    'monitored', raw_json -> '$.monitored', 'status', raw_json -> '$.status')
-                WHEN item_type = 'series' THEN json_object('added', raw_json -> '$.added')
+                    'monitored', raw_json -> '$.monitored', 'status', raw_json -> '$.status',
+                    'digitalRelease', raw_json -> '$.digitalRelease', 'physicalRelease', raw_json -> '$.physicalRelease')
+                WHEN item_type = 'series' THEN json_object('added', raw_json -> '$.added',
+                    'monitored', raw_json -> '$.monitored')
                 WHEN item_type = 'episode' THEN json_object('episode', json_object(
                     'airDate', raw_json -> '$.episode.airDate', 'airDateUtc', raw_json -> '$.episode.airDateUtc',
                     'monitored', raw_json -> '$.episode.monitored', 'title', raw_json -> '$.episode.title'))
