@@ -71,8 +71,10 @@ export function AutoRequestsModal({ onClose, onChanged, refreshKey }: {
     // The list on screen no longer matches: hide it, and drop any read still in flight.
     ++lastRead.current
     setResult(null)
+    // The drafts as they are now, when this change was made: a save waiting in the queue must not take later typing
+    // as what it sent.
+    const sent = draftRef.current
     const run = async () => {
-      const sent = draftRef.current
       // A field typed again while this save was out keeps what was typed.
       const keep = (saved: AutoRequestsConfig) => setDraft(d => ({
         days: d.days === sent.days ? String(saved.days) : d.days,
