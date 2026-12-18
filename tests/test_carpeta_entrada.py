@@ -527,3 +527,22 @@ def test_si_encolar_falla_se_avisa_igual_y_sigue_con_los_demas(conn, raiz, insta
     estado, _ = _vigilar(conn)
     assert estado == "completed"
     assert [a["body"] for a in _avisos(conn)] == [_listo_sin_subir("falló al encolarlo (mira el registro)")] * 2
+
+
+def test_guardar_las_reglas_espera_a_que_la_base_acabe_de_escribirse(conn, raiz, instancia, falsos, monkeypatch):
+    """A save can't land between the baseline's «do the rules still stand?» and its write: it waits for it."""
+    import threading
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
+    real, esperas = intake_folder._still_stands, []
+
+    def guardar_desde_otro_hilo(c, instance_id, rules):
+        ok = real(c, instance_id, rules)
+        hilo = threading.Thread(target=lambda: esperas.append(intake_folder._RULES.acquire(timeout=0.2)))
+        hilo.start()
+        hilo.join()
+        return ok
+
+    monkeypatch.setattr(intake_folder, "_still_stands", guardar_desde_otro_hilo)
+    _vigilar(conn)
+    assert esperas == [False]   # held by the baseline until its write
+    assert intake_folder.get_rules(conn, instancia.id)["base_pendiente"] is False

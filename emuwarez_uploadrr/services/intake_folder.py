@@ -46,6 +46,9 @@ QUEUED = "encolado"
 _OBSERVED: dict[int, dict[str, tuple[int, int]]] = {}
 # One check at a time (the scheduled one and a «Ejecutar ahora»): two would evaluate and announce the same file.
 _WATCHING = threading.Lock()
+# Saving the rules, and a check's «are the rules it read still the folder's?» with what it then writes or queues: one at
+# a time, so a save can't land between that check and its write (the server is one process).
+_RULES = threading.RLock()
 # A check that only informs: a library file is never renamed (its link in the uploads folder carries the name).
 _INFORMATIVE_SKIPS = frozenset({"renameable"})
 
@@ -103,25 +106,27 @@ def save_rules(conn: sqlite3.Connection, instance_id: int, rules: dict) -> dict:
     if instance is None or instance.type != "carpeta":
         raise LookupError(i18n.t("La carpeta de entrada solo se puede activar en una carpeta manual"))
     new = validate_rules(rules)
-    current = get_rules(conn, instance_id)
-    new["generacion"] = current["generacion"] + 1
-    if new["enabled"]:
-        new["base_pendiente"] = not current["enabled"] or bool(current["base_pendiente"])
-        if new["base_pendiente"]:
-            _OBSERVED.pop(instance_id, None)
-    set_setting(conn, _key(instance_id), json.dumps(new, sort_keys=True))
-    conn.commit()
+    with _RULES:
+        current = get_rules(conn, instance_id)
+        new["generacion"] = current["generacion"] + 1
+        if new["enabled"]:
+            new["base_pendiente"] = not current["enabled"] or bool(current["base_pendiente"])
+            if new["base_pendiente"]:
+                _OBSERVED.pop(instance_id, None)
+        set_setting(conn, _key(instance_id), json.dumps(new, sort_keys=True))
+        conn.commit()
     return new
 
 
 def folder_moved(conn: sqlite3.Connection, instance_id: int) -> None:
     """The folder now points at another path: what is already there is recorded as such by the next check, like when
     it became an intake folder, instead of being announced (or uploaded) as new. Does NOT commit."""
-    rules = get_rules(conn, instance_id)
-    _OBSERVED.pop(int(instance_id), None)
-    if rules["enabled"]:
-        set_setting(conn, _key(instance_id), json.dumps(
-            {**rules, "base_pendiente": True, "generacion": rules["generacion"] + 1}, sort_keys=True))
+    with _RULES:
+        rules = get_rules(conn, instance_id)
+        _OBSERVED.pop(int(instance_id), None)
+        if rules["enabled"]:
+            set_setting(conn, _key(instance_id), json.dumps(
+                {**rules, "base_pendiente": True, "generacion": rules["generacion"] + 1}, sort_keys=True))
 
 
 def _still_stands(conn: sqlite3.Connection, instance_id: int, rules: dict) -> bool:
@@ -138,7 +143,8 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
     were saved or the folder moved meanwhile (that edit stands, and the next check takes the baseline again)."""
     from .library import _sin_sincronizar, sync_instance_con_candado
     sync_instance_con_candado(conn, instance.id)
-    with _sin_sincronizar():   # a scan meanwhile would write its own copy of these rows over the marks
+    # A scan meanwhile would write its own copy of these rows over the marks; a save, its rules under this write.
+    with _sin_sincronizar(), _RULES:
         if not _still_stands(conn, instance.id, rules):
             return
         _mark_existing(conn, instance.id)
@@ -288,24 +294,26 @@ def auto_upload(conn: sqlite3.Connection, row: dict, rules: dict, result: dict,
                and _green(run_upload_checks(conn, row["id"], scope="environment", tracker=t))]
     if not targets:
         return [], i18n.t("falla una comprobación del entorno (qBittorrent, hosts de imágenes o el tracker)")
-    # Right before queuing: the rules it was checked with still stand, and the file is still the one checked.
-    if instance_id is not None and not _still_stands(conn, instance_id, rules):
-        return [], i18n.t("las reglas de la carpeta cambiaron mientras se comprobaba")
-    try:
-        st = os.stat(row["path"])
-        unchanged = f"{st.st_size}:{int(st.st_mtime)}" == _signature(row)
-    except OSError:
-        unchanged = False
-    if not unchanged:
-        return [], i18n.t("el archivo cambió mientras se comprobaba")
     # The batch puts eMuwarez first and takes `checks` as the first tracker's.
     first = sorted(targets, key=lambda t: t != trackers.POR_DEFECTO)[0]
-    try:
-        # Unticked «Anónima» leaves it to the group's own marks in each tracker, like the wizard does.
-        queued = enqueue_batch(conn, [{"item_id": row["id"], "checks": green[first], "campos": fields["fields"]}],
-                               targets, maximum=1, anonymous=True if rules.get("anonymous") else None)
-    except BatchRejected as exc:
-        return [], "; ".join(exc.reasons)
+    # Right before queuing, and with no save in between: the rules it was checked with still stand, and the file is
+    # still the one checked.
+    with _RULES:
+        if instance_id is not None and not _still_stands(conn, instance_id, rules):
+            return [], i18n.t("las reglas de la carpeta cambiaron mientras se comprobaba")
+        try:
+            st = os.stat(row["path"])
+            unchanged = f"{st.st_size}:{int(st.st_mtime)}" == _signature(row)
+        except OSError:
+            unchanged = False
+        if not unchanged:
+            return [], i18n.t("el archivo cambió mientras se comprobaba")
+        try:
+            # Unticked «Anónima» leaves it to the group's own marks in each tracker, like the wizard does.
+            queued = enqueue_batch(conn, [{"item_id": row["id"], "checks": green[first], "campos": fields["fields"]}],
+                                   targets, maximum=1, anonymous=True if rules.get("anonymous") else None)
+        except BatchRejected as exc:
+            return [], "; ".join(exc.reasons)
     done = [r["tracker"] for r in queued["resultados"] if r["status"] == "queued"]
     if done:
         return done, None
