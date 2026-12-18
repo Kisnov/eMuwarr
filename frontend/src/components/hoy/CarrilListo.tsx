@@ -113,7 +113,7 @@ export function CarrilListo({ recomendaciones, error, onReintentar, onSubir, onV
           </div>
         )}
         {(ver || ideas) && (
-          <div className="panel-pie panel-pie-carril" data-foot={todas ? '' : 'clip'}>
+          <div className="panel-pie panel-pie-carril" data-foot={todas || ideas ? '' : 'clip'}>
             {ver && (
               <button type="button" className="btn btn-ghost btn-sm panel-ver-todas" aria-expanded={todas} onClick={toggleAll} ref={refBoton}>
                 {todas ? t('Ver menos') : t('Ver todas ({n})', { n: peticiones.length })}

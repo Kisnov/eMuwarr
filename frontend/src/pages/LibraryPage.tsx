@@ -151,7 +151,14 @@ function LibraryGridSkeleton() {
 
 type LibraryTab = 'contenido' | 'ideas'
 const IDEAS_PATH = '/library/ideas'
-const tabFromPath = (): LibraryTab => (window.location.pathname.replace(/\/+$/, '') === IDEAS_PATH ? 'ideas' : 'contenido')
+// A detail opened from Ideas keeps the tab in its history entry, so a reload or Forward on /library/<id> comes back to
+// Ideas, and closing the detail returns there.
+const IDEAS_STATE = { libraryTab: 'ideas' }
+const tabFromPath = (): LibraryTab => {
+  if (window.location.pathname.replace(/\/+$/, '') === IDEAS_PATH) return 'ideas'
+  const state = window.history.state as { libraryTab?: unknown } | null
+  return getDetailIdFromPath('library') != null && state?.libraryTab === 'ideas' ? 'ideas' : 'contenido'
+}
 
 export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => void } = {}) {
   // Volver a Biblioteca no vuelve a enseñar "Cargando…": se parte de lo último
@@ -195,6 +202,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   }, [])
   const openDetail = useCallback((item: LibraryItemResponse) => {
     pushDetailPath('library', item.id)
+    if (tabRef.current === 'ideas') window.history.replaceState(IDEAS_STATE, '', window.location.pathname)
     setSelected(item)
     // A row clicked straight from the list/grid never carries display_title
     // (only the single-item GET computes the canonical "Serie (Año)"-style
@@ -209,7 +217,10 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
     setSelected(null)
   }, [])
   const openDetailById = useCallback((id: number) => {
-    getLibraryItem(id).then(openDetail).catch(() => { /* ignore */ })
+    getLibraryItem(id).then(item => {
+      // Only if you are still on Ideas: leaving the tab or the section meanwhile opens nothing.
+      if (tabRef.current === 'ideas' && window.location.pathname === IDEAS_PATH) openDetail(item)
+    }).catch(() => { /* ignore */ })
   }, [openDetail])
   // La petición de la ficha, en su ficha de Peticiones: por el mismo camino que
   // la campana y el Panel (Peticiones lo recoge al entrar, useAlEntrar).
@@ -736,9 +747,13 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
 
   // Dedicated detail page (Radarr/Sonarr-style) — shown in place of the list
   // when an item is selected, instead of a modal/card.
+  // Ideas stays mounted, hidden, under a detail opened from it (same key in both returns): coming back finds the same
+  // kind, search, rows shown and ticks.
+  const ideas = tab === 'ideas' && <IdeasView onNavigate={onNavigate} onOpenDetail={openDetailById} />
   if (selected) {
     return (
       <div className="bib-pagina">
+        {ideas && <div key="ideas" hidden>{ideas}</div>}
         <LibraryDetailPage
           item={selected}
           instances={instances}
@@ -932,7 +947,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
         </button>
       </div>
 
-      {tab === 'ideas' ? <IdeasView onNavigate={onNavigate} onOpenDetail={openDetailById} /> : <>
+      {ideas ? <div key="ideas">{ideas}</div> : <>
       {/* Search by title + filters + view modes, all on one line */}
       <div className="filters-bar">
         <input

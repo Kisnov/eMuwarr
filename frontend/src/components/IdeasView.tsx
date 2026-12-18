@@ -103,8 +103,11 @@ export function IdeasView({ onNavigate, onOpenDetail }: {
     if (opening.current) return
     opening.current = true
     setActionError(null)
+    const exitsBefore = exits.current
     try {
       const libItem = await getLibraryItem(item.id)
+      // Left the section while it loaded: nothing opens over whatever you went to.
+      if (exits.current !== exitsBefore) return
       if (how === 'pedir') setRequestItem(libItem)
       else abrirAsistente({ item: libItem, origen: 'library' })
     } catch {

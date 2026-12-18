@@ -18,11 +18,21 @@ vi.mock('../../api/library', () => ({
 }))
 vi.mock('../../api/instances', () => ({ getInstances: vi.fn(async () => []) }))
 // The Ideas tab has its own tests (IdeasView.test.tsx): here only how Biblioteca shows it and follows its address.
-vi.mock('../../components/IdeasView', () => ({
-  IdeasView: (p: { onOpenDetail: (id: number) => void }) => (
-    <div data-testid="ideas"><button type="button" onClick={() => p.onOpenDetail(2)}>Abrir Alien</button></div>
-  ),
-}))
+vi.mock('../../components/IdeasView', async () => {
+  const { useState: useLocalState } = await vi.importActual<typeof import('react')>('react')
+  return {
+    // A tick count stands for its own state (kind, search, ticks): it must outlive a detail opened from it.
+    IdeasView: function IdeasViewMock(p: { onOpenDetail: (id: number) => void }) {
+      const [ticks, setTicks] = useLocalState(0)
+      return (
+        <div data-testid="ideas">
+          <button type="button" onClick={() => p.onOpenDetail(2)}>Abrir Alien</button>
+          <button type="button" onClick={() => setTicks(n => n + 1)}>{`Marcadas ${ticks}`}</button>
+        </div>
+      )
+    },
+  }
+})
 vi.mock('../../api/settings', () => ({ fetchSettings: vi.fn(async () => ({ upload_max_concurrent: 1 })) }))
 vi.mock('../../api/uploads', async original => ({
   ...await original<typeof import('../../api/uploads')>(),
@@ -861,6 +871,43 @@ describe('La pestaña Ideas de Biblioteca', () => {
     await pulsar(boton('Volver a la biblioteca')!)
     expect(window.location.pathname).toBe('/library/ideas')
     expect(ideas()).not.toBeNull()
+  })
+
+  it('a detail opened from Ideas keeps its kind, search and ticks, and its history entry remembers the tab', async () => {
+    window.history.replaceState({}, '', '/library/ideas')
+    vi.mocked(getLibraryItem).mockResolvedValue(ALIEN)
+    await montar(<Envoltorio />)
+    await esperar(() => ideas())
+    await pulsar(boton('Marcadas 0')!)
+    await pulsar(boton('Abrir Alien')!)
+    await esperar(() => boton('Volver a la biblioteca'))
+    expect(window.history.state).toEqual({ libraryTab: 'ideas' })
+    // Forward back onto the detail (or a reload of it): still Ideas underneath, so Volver lands there.
+    await act(async () => {
+      window.history.replaceState({}, '', '/library/ideas')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await act(async () => {
+      window.history.replaceState({ libraryTab: 'ideas' }, '', '/library/2')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await esperar(() => boton('Volver a la biblioteca'))
+    await pulsar(boton('Volver a la biblioteca')!)
+    expect(window.location.pathname).toBe('/library/ideas')
+    expect(boton('Marcadas 1')).toBeTruthy()
+  })
+
+  it('a detail still loading when you switch to Contenido does not open', async () => {
+    window.history.replaceState({}, '', '/library/ideas')
+    let resolve!: (v: typeof ALIEN) => void
+    vi.mocked(getLibraryItem).mockImplementationOnce(() => new Promise(r => { resolve = r }))
+    await montar(<Envoltorio />)
+    await esperar(() => ideas())
+    await pulsar(boton('Abrir Alien')!)
+    await pulsar(pestana('Contenido'))
+    await act(async () => { resolve(ALIEN) })
+    expect(boton('Volver a la biblioteca')).toBeFalsy()
+    expect(window.location.pathname).toBe('/library')
   })
 
   it('leaving Biblioteca goes back to Contenido', async () => {

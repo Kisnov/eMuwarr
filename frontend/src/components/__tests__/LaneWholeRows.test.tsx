@@ -198,6 +198,8 @@ describe('«Listo para subir»: Ver todas / Ver menos', () => {
     expect([...enlace.querySelectorAll('.panel-ideas-cuenta')].map(e => e.textContent)).toEqual(['2 únicos', '1 faltante'])
     expect(document.querySelector('[data-row="mas"]')).toBeNull()
     expect(boton('Ver otras ideas')).toBeFalsy()
+    // Always on view, so a footer for good: the rows' room never counts on it leaving with the clipped rows.
+    expect(enlace.closest<HTMLElement>('[data-foot]')!.dataset.foot).toBe('')
     await pulsar(enlace)
     expect(onVerIdeas).toHaveBeenCalledTimes(1)
   })
