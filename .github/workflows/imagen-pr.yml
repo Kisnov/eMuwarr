@@ -1,11 +1,13 @@
 name: Imagen del PR
 
-# Construye ghcr.io/kisnov/emuwarr:pr-<número> para probar un PR antes de fusionarlo. Solo para ramas de este repo:
+# Construye ghcr.io/kisnov/emuwarr:pr-<número> para probar un PR antes de fusionarlo, solo si el PR lleva la etiqueta
+# `imagen` (los cambios se prueban juntos en :dev; la etiqueta es para lo que hay que probar antes en la NAS, como una
+# migración que reescribe datos). Ponerla construye la imagen y cada push la reconstruye. Solo para ramas de este repo:
 # un PR desde un fork no tiene permiso para subir la imagen. Dependabot tampoco (su token es de solo lectura).
 # Al cerrarse el PR (fusionado o no) borra su :pr-<número>.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, closed]
+    types: [opened, synchronize, reopened, labeled, closed]
     paths-ignore: ["docs/**", "**.md"]
 
 permissions: {}
@@ -18,6 +20,8 @@ jobs:
   imagen:
     if: >-
       github.event.action != 'closed' &&
+      contains(github.event.pull_request.labels.*.name, 'imagen') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'imagen') &&
       github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 45
