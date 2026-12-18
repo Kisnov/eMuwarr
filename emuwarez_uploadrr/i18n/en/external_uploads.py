@@ -29,4 +29,9 @@ external_uploads: dict[str, str] = {
     "Su contenido ({path}) está fuera de los allowed_roots configurados.":
         "Its content ({path}) is outside the configured allowed_roots.",
     "No va a {tracker}.": "It doesn't go to {tracker}.",
+    "Es una película en una carpeta: de momento solo se llevan a otros trackers las de un fichero, los discos "
+    "completos y las temporadas.":
+        "It is a movie in a folder: for now only single-file movies, full discs and seasons go to other trackers.",
+    "Ya está en Subidas (#{id}): llévala a otros trackers desde allí, con «Subir también a…».":
+        "It is already in Uploads (#{id}): take it to other trackers from there, with “Also upload to…”.",
 }

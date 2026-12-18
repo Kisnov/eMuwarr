@@ -1573,6 +1573,19 @@ def original_cambiado(conn, job: dict) -> bool:
     return sorted(sorted((h or {}).items()) for h in actuales) != sorted(sorted(h.items()) for h in huellas.values())
 
 
+def library_fingerprints(conn, item_id: int, prepared: str, is_season: bool) -> str | None:
+    """`huellas_preparacion_json` for `prepared` (a movie's file or disc, or a season's folder) made from `item_id`'s
+    library files as they are now, keyed by their names in `prepared` like a preparation keys them, so
+    `original_cambiado` sees the library replace them later. None if one can't be read: then nothing is known."""
+    from .path_mapping import resolve_local_path
+    files = [(i, resolve_local_path(p, conn=conn) or p) for i, p in conn.execute(
+        "SELECT id, path FROM library_items WHERE path IS NOT NULL AND path != '' AND ((id = ? AND item_type != "
+        "'season') OR (parent_id = ? AND item_type = 'episode'))", (item_id, item_id))]
+    named = _con_nombres_de_la_fuente(prepared, [(i, f, os.path.basename(f)) for i, f in files], is_season)
+    prints = {n: _huella_de(f) for _i, f, n in named}
+    return json.dumps(prints) if prints and all(prints.values()) else None
+
+
 def _library_groups(conn, item_id: int) -> list[str]:
     """The release groups of the files the library has now for `item_id` (a movie, or a season's episodes)."""
     rows = conn.execute(

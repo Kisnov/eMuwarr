@@ -7,7 +7,7 @@ import { FilasVirtuales } from './FilasVirtuales'
 import { Modal } from './Modal'
 import { t } from '../i18n'
 import { formatBytes, formatNumero } from '../utils/format'
-import { MAX_ELEMENTOS_LOTE } from '../utils/lote'
+import { MAX_ELEMENTOS_LOTE, nuevoLoteId } from '../utils/lote'
 import { enTandas } from '../utils/subirTambien'
 import { addUp, countByState, filterRows, goesTo, rowKey, skippedByReason, STATES } from '../utils/externalUploads'
 
@@ -95,8 +95,9 @@ export function ExternalUploadsModal({ onClose, onQueued }: {
 
   const chooseTarget = (id: string) => {
     const next = toggle(chosen, id)
-    // What becomes a «review» row with the new trackers is unmarked: it is confirmed again by hand.
-    const nowToReview = new Set(rows.filter(r => goesTo(r, chosen) === 'yes' && goesTo(r, next) === 'review').map(rowKey))
+    // What becomes a «review» row with the new trackers (from «yes» or from going nowhere) is unmarked: it is
+    // confirmed again by hand.
+    const nowToReview = new Set(rows.filter(r => goesTo(r, chosen) !== 'review' && goesTo(r, next) === 'review').map(rowKey))
     setTargets(next)
     setPicked(p => new Set([...p].filter(k => !nowToReview.has(k))))
   }
@@ -113,10 +114,12 @@ export function ExternalUploadsModal({ onClose, onQueued }: {
     const picks = toSend.map(r => ({ source: r.source, torrent_id: r.torrent_id }))
     let sum: ExternalAlsoUploadResponse | null = null
     const sent: string[] = []
+    // Several requests share one batch, reserved here: the first may queue too little to get one from the server.
+    const lote = picks.length > MAX_ELEMENTOS_LOTE ? nuevoLoteId() : undefined
     try {
       for (const batch of enTandas(picks, MAX_ELEMENTOS_LOTE)) {
         setSending({ done: sent.length, total: picks.length })
-        sum = addUp(sum, await alsoUploadExternal(batch, [...chosen], sum?.lote_id))
+        sum = addUp(sum, await alsoUploadExternal(batch, [...chosen], lote ?? sum?.lote_id))
         sent.push(...batch.map(rowKey))
       }
     } catch (e) {

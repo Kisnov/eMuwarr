@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LibraryItemResponse } from '../../types/api'
 import type { DashboardRecommendationItem } from '../../api/dashboard'
 import {
-  MAX_ELEMENTOS_LOTE, PATRON_LOTE_ID, claveDelPanel, entradaDePeticion, entradaDelPanel, expandirEntradas,
+  MAX_ELEMENTOS_LOTE, PATRON_LOTE_ID, nuevoLoteId, claveDelPanel, entradaDePeticion, entradaDelPanel, expandirEntradas,
   nombresRepetidos, peticionSeleccionableEnLote, razonNoMarcable, razonNoSubible,
   seleccionableEnLote, conAvisoDeLote, loteDeNotificacion,
 } from '../lote'
@@ -20,6 +20,12 @@ describe('el patrón del lote', () => {
     expect(PATRON_LOTE_ID.test('0123456789a')).toBe(false)
     expect(PATRON_LOTE_ID.test('0123456789abc')).toBe(false)
     expect(PATRON_LOTE_ID.test('0123456789ag')).toBe(false)
+  })
+
+  it('un lote hecho aquí tiene la forma del del servidor y cambia cada vez', () => {
+    const a = nuevoLoteId()
+    expect(PATRON_LOTE_ID.test(a)).toBe(true)
+    expect(nuevoLoteId()).not.toBe(a)
   })
 
   it('el tope de elementos es el del servidor', () => {

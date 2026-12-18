@@ -182,7 +182,8 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   to eMuwarez gets its language rule at enqueue, since it skips the wizard) after checking qBittorrent has that torrent
   at 100 % with the uploads-folder file as `content_path` (`seeding_qbit.completo_en_qbit`). An upload made outside eMuwarr
   enters it from the «Subidas hechas fuera» report (`external_uploads.also_upload`) as a completed row with
-  `adoptada_qbit_hash` whose `prepared_path` is qBittorrent's content outside the uploads folder, used in place; a copy of it to
+  `adoptada_qbit_hash` whose `prepared_path` is qBittorrent's content outside the uploads folder, used in place, with the library's
+  fingerprints (`upload_queue.library_fingerprints`; a movie seeded as a folder of its own isn't offered yet); a copy of it to
   eMuwarez takes eMuwarez's nomenclature instead of its name (`_titulo_de_la_copia`).
   «Reenviar a qBittorrent» (`upload_execution/reenvio_qbit.py`) launches the same argv plus `--resume --solo-cliente <id>`:
   Uploadrr only re-adds that torrent of the `-tk` tracker to qBittorrent, exits 0 only if it was added and never prints `Torrent URL:`.

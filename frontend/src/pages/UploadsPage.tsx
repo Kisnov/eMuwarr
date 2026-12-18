@@ -881,7 +881,7 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   // «Ver el lote» desde el detalle de una de sus subidas: de vuelta a la tabla, con el lote entero (sin otros filtros).
   const verLote = (loteId: string) => {
     closeUpload()
-    setSearch(''); setStatusFilter(''); setTypeFilter('')
+    setSearch(''); setStatusFilter(''); setTypeFilter(''); setSoloSinTrailer(false)
     setLoteFiltro(loteId)
   }
   // El mismo salto que CLAVE_ABRIR_LOTE, pero con Subidas ya montada: la campana, al pulsar el aviso de un lote.

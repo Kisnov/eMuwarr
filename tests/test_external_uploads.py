@@ -515,11 +515,11 @@ def test_a_chosen_upload_is_recorded_once_and_goes_to_the_other_tracker(conn, mo
     logs = [r[0] for r in conn.execute("SELECT message FROM upload_job_logs WHERE upload_job_id = ?", (source["id"],))]
     assert len(logs) == 1 and "fuera de eMuwarr" in logs[0]
 
-    # Chosen again: the same record, and that tracker already has its upload.
+    # Chosen again (a stale report): nothing new, it is in Subidas now, where «Subir también a…» takes it.
     again = eu.also_upload(conn, [("emu", 101)], ["nobs"])
     assert len(_jobs(conn)) == 2
     assert again["encolados"] == 0 and again["resultados"][0]["job_id"] == source["id"]
-    assert again["resultados"][0]["motivo"] == f"Ya hay una subida de este contenido a N.O.B.S (#{copy['id']})."
+    assert again["resultados"][0]["motivo"].startswith(f"Ya está en Subidas (#{source['id']})")
     # And the report counts it as made with eMuwarr now: «Subir también a…» offers it.
     assert eu.report(conn)["sources"][0]["made_with_app"] == 1
 
@@ -684,3 +684,81 @@ def test_the_record_is_dated_when_it_went_up_not_today(conn, monkeypatch, tmp_pa
     eu.also_upload(conn, [("emu", 101)], ["nobs"])
     source = _jobs(conn)[0]
     assert source["finished_at"] == source["created_at"] == source["updated_at"] == "2025-03-01T10:00:00.000000Z"
+
+
+def test_the_record_keeps_the_library_fingerprints_and_a_replaced_release_stops_its_copies(
+        conn, monkeypatch, tmp_path, enqueue):
+    """Like a preparation, adoption notes the library's files: once Radarr replaces them, the content qBittorrent
+    seeds is no longer the library's release, and «Subir también a…» refuses it."""
+    import json
+    import os
+
+    from emuwarez_uploadrr.services import also_upload as also
+    from emuwarez_uploadrr.services.upload_queue import original_cambiado
+    _item, path = _ready(conn, monkeypatch, tmp_path)
+    eu.also_upload(conn, [("emu", 101)], ["nobs"])
+    source = _jobs(conn)[0]
+    st = os.stat(path)
+    assert json.loads(source["huellas_preparacion_json"]) == {path.name: {
+        "tamano": st.st_size, "mtime_ns": st.st_mtime_ns, "inodo": st.st_ino}}
+    assert not original_cambiado(conn, source)
+
+    path.unlink()
+    path.write_bytes(b"another release")  # the library's file, replaced
+    assert original_cambiado(conn, source)
+    set_setting(conn, "mnv.api_key", "clave")
+    conn.commit()
+    out = also.also_upload(conn, [source["id"]], ["mnv"])
+    assert out["encolados"] == 0 and "La biblioteca tiene otro archivo" in out["resultados"][0]["motivo"]
+
+
+def test_a_season_record_keys_its_fingerprints_by_the_episode_names_in_the_pack(conn, tmp_path):
+    import json
+
+    from emuwarez_uploadrr.services.upload_queue import library_fingerprints
+    library, pack = tmp_path / "lib", tmp_path / "seed" / "Serie.S01.GRUPO"
+    library.mkdir()
+    pack.mkdir(parents=True)
+    for n in (1, 2):
+        (library / f"Serie - S01E0{n}.mkv").write_bytes(b"x")
+        (pack / f"Serie.S01E0{n}.1080p.mkv").write_bytes(b"x")
+    season = _season(conn, *(str(library / f"Serie - S01E0{n}.mkv") for n in (1, 2)))
+    prints = json.loads(library_fingerprints(conn, season, str(pack), True))
+    assert sorted(prints) == ["Serie.S01E01.1080p.mkv", "Serie.S01E02.1080p.mkv"]
+    (library / "Serie - S01E02.mkv").unlink()  # one can't be read: nothing is known
+    assert library_fingerprints(conn, season, str(pack), True) is None
+
+
+def test_a_movie_seeded_as_a_folder_goes_nowhere_yet(conn, monkeypatch, tmp_path, enqueue):
+    """A copy of a movie prepares one file (or a full disc): a folder with the video and its .nfo is said, not sent."""
+    folder = tmp_path / "seed" / "Peli.2020.1080p.WEB-DL-GRUPO"
+    folder.mkdir(parents=True)
+    (folder / "Peli.2020.1080p.WEB-DL-GRUPO.mkv").write_bytes(b"x")
+    item = _movie(conn, folder / "Peli.2020.1080p.WEB-DL-GRUPO.mkv", 3 * GiB)
+    _read(conn, "emu", (101, "Peli (2020) 1080p WEB-DL", 3 * GiB + 2048))
+    _qbit(monkeypatch, _torrent(folder, 3 * GiB + 2048))
+
+    row = _only(eu.report(conn))
+    assert (row["state"], row["item_id"], row["destinations"]) == (eu.NOWHERE, item, [])
+    assert row["reason"].startswith("Es una película en una carpeta")
+    out = eu.also_upload(conn, [("emu", 101)], ["nobs"])
+    assert _jobs(conn) == [] and out["resultados"][0]["motivo"] == row["reason"]
+
+
+def test_an_unknown_source_tracker_is_rejected(client, auth_headers):
+    body = {"uploads": [{"source": "nadie", "torrent_id": 1}], "trackers": ["nobs"]}
+    r = client.post("/api/uploads/externas/subir-tambien", json=body, headers=auth_headers)
+    assert r.status_code == 422 and "Tracker desconocido" in r.text
+
+
+def test_a_record_another_requests_copy_uses_is_not_deleted(conn, monkeypatch, tmp_path, enqueue):
+    """Two requests at once: this one's copies were all blocked, but the other queued one from the same record."""
+    item, path = _ready(conn, monkeypatch, tmp_path)
+    row = _only(eu.report(conn))
+    job_id, created = eu._adopt_row(conn, row)
+    assert created
+    conn.execute("INSERT INTO upload_jobs (library_item_id, title, path, status, tracker, copia_de_job_id) "
+                 "VALUES (?, 'copia', ?, 'queued', 'nobs', ?)", (item, str(path), job_id))
+    conn.commit()
+    eu._settle_adopted(conn, job_id, row, queued=False)
+    assert [j["id"] for j in _jobs(conn)][0] == job_id

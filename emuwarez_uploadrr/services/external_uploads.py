@@ -18,6 +18,10 @@ the uploads folder: nothing is linked, moved or renamed (the new torrent needs t
 that row never deletes it (upload_folder only deletes inside the uploads folder). Then «Subir también a…»
 (services/also_upload.py) takes it like any completed upload: qBittorrent has a whole torrent with that content, the
 copy reuses it with `--resume`, and Uploadrr builds the new torrent from `QBIT:<hash>` (consultas.base_desde_para).
+The row keeps the fingerprints of the library's files (upload_queue.library_fingerprints), so a copy is refused once
+the library replaces them, as for any upload. A movie seeded as a folder of its own (a video file plus .nfo and the
+like, not a full disc) goes nowhere yet: a copy of a movie prepares one file or a disc. An upload eMuwarr already has
+is not sent from here: it is in Subidas, where «Subir también a…» takes it.
 
 MATCHING AN UPLOAD TO ITS TORRENT. UNIT3D gives neither the info-hash nor the file name, only the torrent's name and
 size. In order:
@@ -328,6 +332,8 @@ def _your_uploads(conn: sqlite3.Connection, tracker: trackers.Tracker) -> list[d
 
 
 GUESSED_FOLDER = N_("Casado solo por tamaño y nombre: comprueba que la carpeta es la de la biblioteca.")
+MOVIE_FOLDER = N_("Es una película en una carpeta: de momento solo se llevan a otros trackers las de un fichero, "
+                  "los discos completos y las temporadas.")
 
 
 def _unverified(destination: dict, why: str) -> dict:
@@ -414,7 +420,10 @@ def report(conn: sqlite3.Connection, *, only: Optional[set[tuple[str, int]]] = N
                 matched.append((tracker, upload, NO_ITEM, torrent, None,
                                 {"reason": _REASONS[_SEVERAL_ITEMS]} if item_id == SEVERAL_ITEMS else {}))
                 continue
-            matched.append((tracker, upload, READY, torrent, item_id, {"guessed": GUESSED_FOLDER if guessed else None}))
+            matched.append((tracker, upload, READY, torrent, item_id, {
+                "guessed": GUESSED_FOLDER if guessed else None,
+                "folder": os.path.isdir(content) and content not in library.disc_roots
+                and _norm(content) not in library.disc_roots}))
 
     items = _items(conn, sorted({m[4] for m in matched if m[4] is not None}))
     destinations = _Destinations(conn, targets, items, app_by_item, your_sizes, indexes["content"])
@@ -423,10 +432,15 @@ def report(conn: sqlite3.Connection, *, only: Optional[set[tuple[str, int]]] = N
     rows = []
     for tracker, upload, state, torrent, item_id, values in matched:
         guessed = values.pop("guessed", None)
+        folder = values.pop("folder", False)
         item = items.get(item_id) if item_id is not None else None
         if state == READY and item is None:
             state = NO_ITEM  # deleted meanwhile
         found = []
+        if state == READY and folder and item["item_type"] == "movie":
+            by_source[tracker.id]["matched"] += 1
+            rows.append(_row(tracker, upload, NOWHERE, torrent=torrent, item=item, reason=MOVIE_FOLDER))
+            continue
         if state == READY:
             by_source[tracker.id]["matched"] += 1
             found = destinations.of(tracker.id, item["id"], torrent.get("total_size") or upload["tamano"],
@@ -462,14 +476,17 @@ def _adopt_row(conn: sqlite3.Connection, row: dict) -> tuple[int, bool]:
     """Records `row` (a READY one of the report) as a completed upload to its tracker, so «Subir también a…» can start
     from it: its file is the content qBittorrent seeds, used where it is (no link, nothing is touched or moved), and
     its name on the other trackers is the one it has on its own (_titulo_de_la_copia; eMuwarez gets its nomenclature).
-    The row is told apart by `adoptada_qbit_hash` and dated when it went up to that tracker (so it doesn't count as
-    uploaded today). Checked again in the same transaction, so two requests at once record it once.
+    The row is told apart by `adoptada_qbit_hash`, dated when it went up to that tracker (so it doesn't count as
+    uploaded today) and keeps the fingerprints of the library's files (a copy is refused once they are replaced). Checked again in the same transaction, so two requests at once record it once.
     Returns (its id, whether this call created it)."""
     from datetime import datetime, timezone
+
+    from .upload_queue import library_fingerprints
     source = trackers.obtener(row["source"])
     uploaded = conn.execute("SELECT subido_at FROM emu_mis_torrents WHERE tracker = ? AND torrent_id = ?",
                             (source.id, row["torrent_id"])).fetchone()
     when = (uploaded["subido_at"] if uploaded else None) or datetime.now(timezone.utc).isoformat()
+    prints = library_fingerprints(conn, row["item_id"], row["path"], row["item_type"] == "season")
     conn.commit()
     prior_isolation = conn.isolation_level
     conn.isolation_level = None
@@ -480,11 +497,11 @@ def _adopt_row(conn: sqlite3.Connection, row: dict) -> tuple[int, bool]:
             job_id = conn.execute(
                 "INSERT INTO upload_jobs (library_item_id, title, path, source_path, prepared_path, status, stage, "
                 "tracker, result_torrent_id, result_url, torrent_subido, uploadrr_command_json, adoptada_qbit_hash, "
-                "created_at, updated_at, finished_at) "
-                "VALUES (?, ?, ?, ?, ?, 'completed', 'completed', ?, ?, ?, 1, ?, ?, ?, ?, ?)",
+                "huellas_preparacion_json, created_at, updated_at, finished_at) "
+                "VALUES (?, ?, ?, ?, ?, 'completed', 'completed', ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)",
                 (row["item_id"], row["name"], row["path"], row["path"], row["path"], source.id, str(row["torrent_id"]),
-                 row["url"], json.dumps({"title": row["name"]}, ensure_ascii=False), row["hash"].lower(), when, when,
-                 when)).lastrowid
+                 row["url"], json.dumps({"title": row["name"]}, ensure_ascii=False), row["hash"].lower(), prints,
+                 when, when, when)).lastrowid
             created = True
         else:
             created = False
@@ -501,14 +518,19 @@ def _adopt_row(conn: sqlite3.Connection, row: dict) -> tuple[int, bool]:
 def _settle_adopted(conn: sqlite3.Connection, job_id: int, row: dict, queued: bool) -> None:
     """After «Subir también a…» ran for a row `_adopt_row` just created: with a copy queued it stays, with a line that
     says where it came from; with none (its checks blocked them all: the torrent not whole, an `und` track…) it is
-    deleted, so nothing stands in Subidas for an upload the app never handled and the report offers it again."""
+    deleted, so nothing stands in Subidas for an upload the app never handled and the report offers it again; unless
+    another request queued a copy of it meanwhile (`copia_de_job_id`), checked in the same statement."""
     from .events import EVENT_UPLOAD_STATUS, publish
     from .upload_execution import append_upload_log
     if not queued:
-        conn.execute("DELETE FROM upload_job_logs WHERE upload_job_id = ?", (job_id,))
-        conn.execute("DELETE FROM upload_jobs WHERE id = ? AND adoptada_qbit_hash IS NOT NULL", (job_id,))
+        gone = conn.execute(
+            "DELETE FROM upload_jobs WHERE id = ? AND adoptada_qbit_hash IS NOT NULL "
+            "AND NOT EXISTS (SELECT 1 FROM upload_jobs AS c WHERE c.copia_de_job_id = ?)", (job_id, job_id)).rowcount
+        if gone:
+            conn.execute("DELETE FROM upload_job_logs WHERE upload_job_id = ?", (job_id,))
         conn.commit()
-        return
+        if gone:
+            return
     append_upload_log(job_id, "info", i18n.t(
         "Subida hecha fuera de eMuwarr ({tracker}, torrent {id}): se añade para subirla también a otros trackers "
         "con el contenido que siembra qBittorrent ({path}), sin tocarlo.",
@@ -542,6 +564,9 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
         raise also.AlsoUploadRejected([i18n.t("Elige al menos una subida y un tracker.")])
     if len(uploads) > MAX_BATCH_ITEMS:
         raise also.AlsoUploadRejected([i18n.t("Como mucho {n} subidas a la vez.", n=MAX_BATCH_ITEMS)])
+    unknown = sorted({s for s, _i in uploads if s not in trackers.TRACKERS})
+    if unknown:
+        raise also.AlsoUploadRejected([i18n.t("Tracker desconocido: {tracker}.", tracker=repr(s)) for s in unknown])
     unable = [m for t in tracker_ids if (m := also._tracker_reason(conn, t))]
     if unable:
         raise also.AlsoUploadRejected(unable)
@@ -550,15 +575,18 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
         raise also.AlsoUploadRejected([i18n.t("Elige un tracker distinto del de esas subidas.")])
 
     results: list[dict] = []
-    # Source job → the trackers it goes to; an upload eMuwarr already has goes through «Subir también a…» as it is.
+    # Source job → the trackers it goes to.
     plan: dict[int, tuple[tuple[str, int], list[str]]] = {}
     pending: set[tuple[str, int]] = set()
     for source, torrent_id in uploads:
         job_id = _existing_source(conn, source, torrent_id)
         if job_id is None:
             pending.add((source, torrent_id))
-        else:
-            plan[job_id] = ((source, torrent_id), [t for t in tracker_ids if t != source])
+            continue
+        # The report no longer lists it, so it can't say where it may go: «Subir también a…» in Subidas does.
+        reason = i18n.t("Ya está en Subidas (#{id}): llévala a otros trackers desde allí, con «Subir también a…».",
+                        id=job_id)
+        results += [_result(source, torrent_id, t, job_id=job_id, reason=reason) for t in tracker_ids if t != source]
     rows = {(r["source"], r["torrent_id"]): r for r in report(conn, only=pending)["rows"]} if pending else {}
     allowed_roots = get_allowed_roots(conn)
     to_adopt: list[tuple[dict, list[str]]] = []
@@ -582,8 +610,9 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
             d = destinations.get(t)
             if d and d["state"] in (POSSIBLE, REVIEW):
                 go.append(t)
-            else:
-                results.append(_result(source, torrent_id, t, reason=(d or {}).get("text") or i18n.t(
+            else:  # a NOWHERE row without destinations (a movie folder) says why in its own reason
+                results.append(_result(source, torrent_id, t, reason=(d or {}).get("text") or (
+                    None if row["destinations"] else row["reason"]) or i18n.t(
                     "No va a {tracker}.", tracker=trackers.obtener(t).nombre)))
         if go:
             to_adopt.append((row, go))

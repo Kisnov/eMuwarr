@@ -113,17 +113,37 @@ describe('ExternalUploadsModal', () => {
     expect(boton('Subir')?.getAttribute('aria-disabled')).toBe('true')
   })
 
-  it('a long selection goes in several requests, all in the first one’s batch', async () => {
+  it('a bulk mark does not survive a row turning to review through a tracker it went nowhere with', async () => {
+    vi.mocked(getExternalUploads).mockResolvedValue(report({
+      targets: [{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }, { id: 'mnv', nombre: 'Milnueve' }],
+      ready_by_target: { nobs: 1, mnv: 1 },
+      rows: [row({ destinations: [{ tracker: 'nobs', state: 'possible', text: null }, { tracker: 'mnv', state: 'review', text: 'Sin catálogo' }] })],
+    }))
+    await montar(<ExternalUploadsModal onClose={() => {}} />)
+    await esperar(() => box('Peli 2020 1080p'))
+    await pulsar(target('Milnueve'))  // only N.O.B.S: it goes, and «mark all» marks it
+    await pulsar(document.querySelector<HTMLInputElement>('input[aria-label="Marcar todas las que se ven"]')!)
+    expect(box('Peli 2020 1080p')!.checked).toBe(true)
+    await pulsar(target('N.O.B.S'))  // nowhere now
+    await pulsar(target('Milnueve'))  // to review: confirmed again by hand
+    expect(box('Peli 2020 1080p')!.checked).toBe(false)
+    expect(boton('Subir')?.getAttribute('aria-disabled')).toBe('true')
+  })
+
+  it('a long selection goes in several requests, all in one batch reserved before the first', async () => {
     const many = Array.from({ length: 51 }, (_, i) => row({ torrent_id: i + 1, name: `Peli ${i + 1}` }))
     vi.mocked(getExternalUploads).mockResolvedValue(report({ rows: many }))
-    vi.mocked(alsoUploadExternal).mockResolvedValueOnce(queued({ lote_id: 'abcdef012345', encolados: 50 }))
+    vi.mocked(alsoUploadExternal).mockResolvedValueOnce(queued({ lote_id: null, encolados: 1 }))
       .mockResolvedValueOnce(queued())
     await montar(<ExternalUploadsModal onClose={() => {}} />)
     await esperar(() => box('Peli 1'))
     await pulsar(document.querySelector<HTMLInputElement>('input[aria-label="Marcar todas las que se ven"]')!)
     await pulsar(boton('Subir 51 subidas'))
-    await esperar(() => texto().includes('51 en cola'))
-    expect(vi.mocked(alsoUploadExternal).mock.calls.map(c => [c[0].length, c[2]])).toEqual([[50, undefined], [1, 'abcdef012345']])
+    await esperar(() => texto().includes('2 en cola'))
+    const calls = vi.mocked(alsoUploadExternal).mock.calls
+    expect(calls.map(c => c[0].length)).toEqual([50, 1])
+    expect(calls[0][2]).toMatch(/^[0-9a-f]{12}$/)
+    expect(calls[1][2]).toBe(calls[0][2])
   })
 
   it('a failed send says why and keeps the marks', async () => {
