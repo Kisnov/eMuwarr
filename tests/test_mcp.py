@@ -248,18 +248,18 @@ def datos(tmp_path, monkeypatch):
     return {"claves": claves, "item_id": item_id, "job_id": job}
 
 
-def test_cada_herramienta_responde_sin_claves(local, token, datos):
+def test_cada_herramienta_responde_sin_claves(local, token, token_process, datos):
     llamadas = {
         "library_summary": {}, "search_library": {"limit": 5}, "get_item": {"item_id": datos["item_id"]},
         "list_requests": {}, "list_uploads": {}, "get_upload": {"job_id": datos["job_id"]},
         "get_logs": {"query": "registro"}, "list_instances": {}, "tracker_status": {}, "get_sync_progress": {},
     }
-    assert set(llamadas) == {t.name for t in tools.TOOLS if t.scope == "read"}, "a new tool needs a call here"
+    assert set(llamadas) == {t.name for t in tools.TOOLS if t.read_only}, "a new tool needs a call here"
     with db() as conn:
         secretos = mcp_tokens.stored_secrets(conn)
     assert set(datos["claves"].values()) <= set(secretos)
     for nombre, argumentos in llamadas.items():
-        result = _call(local, token, nombre, argumentos)
+        result = _call(local, token_process if tools.BY_NAME[nombre].scope == "process" else token, nombre, argumentos)
         texto = result["content"][0]["text"]
         assert result["isError"] is False, (nombre, texto)
         assert "generated_at" in result["structuredContent"]
@@ -664,10 +664,10 @@ PROCESOS = {"sync_library", "sync_requests", "sync_catalog", "read_my_uploads"}
 
 def test_solo_un_token_process_ve_y_lanza_las_sincronizaciones(local, token, token_process):
     lectura = {t["name"] for t in _rpc(local, token, "tools/list").json()["result"]["tools"]}
-    assert not lectura & PROCESOS
+    assert not lectura & (PROCESOS | {"get_sync_progress"})
     assert _rpc(local, token, "tools/call", {"name": "sync_library"}).json()["error"]["code"] == -32602
     proceso = {t["name"]: t for t in _rpc(local, token_process, "tools/list").json()["result"]["tools"]}
-    assert PROCESOS <= set(proceso) and lectura <= set(proceso)
+    assert PROCESOS | {"get_sync_progress"} <= set(proceso) and lectura <= set(proceso)
     for nombre in PROCESOS:
         anot = proceso[nombre]["annotations"]
         assert anot["readOnlyHint"] is False and anot["destructiveHint"] is False and anot["idempotentHint"] is True
@@ -806,10 +806,13 @@ def test_dos_arranques_del_catalogo_a_la_vez_solo_admiten_uno(isolated_db, monke
 
 
 def test_stdio_solo_lee():
-    """stdio is another process: it can't share the server's sync guards, so it gets no sync tools."""
+    """stdio is another process: it can't share the server's sync guards or see its progress, so it gets neither."""
     nombres = {t["name"] for t in protocol.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
                                                   stdio.STDIO_CLIENT)["result"]["tools"]}
     assert nombres == {n for n, tool in tools.BY_NAME.items() if tool.scope != "process"}
-    assert not nombres & PROCESOS
+    assert not nombres & (PROCESOS | {"get_sync_progress"})
+    llamada = protocol.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                               "params": {"name": "get_sync_progress", "arguments": {}}}, stdio.STDIO_CLIENT)
+    assert llamada["error"]["code"] == -32602
 
 

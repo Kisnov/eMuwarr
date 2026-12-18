@@ -115,7 +115,8 @@ Para un cliente en la misma máquina que el contenedor y que solo sabe lanzar un
 
 No pide token, porque quien puede hacer `docker exec` ya manda en la máquina, pero el servidor tiene que estar activado
 en Configuración. Por stdio el asistente solo lee: es otro proceso y no comparte con el servidor los frenos de las
-sincronizaciones, así que para lanzarlas usa HTTP con un token de «Lectura y sincronizar».
+sincronizaciones ni sabe cuáles están en marcha, así que para lanzarlas y seguirlas usa HTTP con un token de «Lectura y
+sincronizar».
 
 ## Herramientas
 
@@ -130,7 +131,6 @@ sincronizaciones, así que para lanzarlas usa HTTP con un token de «Lectura y s
 | `get_logs` | El registro de la aplicación, por nivel y texto. |
 | `list_instances` | Las instancias de Radarr y Sonarr: estado y última sincronización, sin direcciones ni claves. |
 | `tracker_status` | Tu cuenta en cada tracker con clave (ratio, buffer, seeding, H&R) y la edad del catálogo. |
-| `get_sync_progress` | Cómo va cada sincronización (biblioteca, peticiones, catálogo) y si está en marcha, y el estado y el último resultado de «Tus subidas». |
 
 Con un token de «Lectura y sincronizar», además:
 
@@ -140,8 +140,9 @@ Con un token de «Lectura y sincronizar», además:
 | `sync_requests` | Lee las peticiones de eMuwarez, con el mismo freno que el botón (sin «Forzar»). |
 | `sync_catalog` | Lee el catálogo de cada tracker (`incremental` o `full`), con los mismos límites de una vez por hora y por día. |
 | `read_my_uploads` | Lanza ahora la tarea «Tus subidas», si se puede lanzar a mano (como mucho una vez cada 30 minutos). |
+| `get_sync_progress` | Cómo va cada sincronización (biblioteca, peticiones, catálogo) y si está en marcha, y el estado y el último resultado de «Tus subidas». |
 
-Las cuatro solo arrancan lo que ya existe: si ya está en marcha o el freno no lo deja, lo dicen y no hacen nada. El
+Las cuatro primeras solo arrancan lo que ya existe: si ya está en marcha o el freno no lo deja, lo dicen y no hacen nada. El
 progreso se sigue con `get_sync_progress`.
 
 Cada respuesta lleva `generated_at` y la hora de los datos de donde salen (`catalog_synced_at`, `updated_at`…), para

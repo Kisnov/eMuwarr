@@ -557,7 +557,8 @@ TOOLS: tuple[Tool, ...] = (
     Tool("get_sync_progress", "Sync progress",
          "Live progress of the library, requests and catalog syncs, and the state and last result of «Tus subidas» "
          "(to follow one started with the sync tools).",
-         NoArgs, get_sync_progress),
+         # Process scope: only the server knows what runs, and stdio (another process, read only) would see idle.
+         NoArgs, get_sync_progress, scope=PROCESS),
     Tool("sync_library", "Sync the library",
          "Starts the Radarr/Sonarr library sync, like the Biblioteca button (at most once every 10 minutes)." + _STARTS, NoArgs, sync_library,
          scope=PROCESS, read_only=False),
