@@ -86,6 +86,10 @@ export interface SourceComparison {
   agree: boolean
   // Full Internal Source Tool result, when the engine could run.
   engine?: SourceEngineResult | null
+  // The hand encoder in the video (x264…, "" unnamed, null untouched).
+  encoder?: string | null
+  // Which Source notice the server wrote (source_assistant.tipo_aviso_source).
+  aviso?: 'encode' | 'mediainfo' | null
 }
 
 // Reference row for the bitrate table behind the MediaInfo bitrate tool.

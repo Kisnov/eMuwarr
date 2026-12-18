@@ -80,10 +80,12 @@ checks: dict[str, str] = {
         "There is no image provider: add one in Settings",
     "{tracker} solo admite capturas de {hosts}: añade uno en Configuración.":
         "{tracker} only accepts screenshots from {hosts}: add one in Settings.",
-    "eMuwarez no se comprueba": "eMuwarez is not checked",
-    "La subida va a {tracker}.": "The upload goes to {tracker}.",
-    "eMuwarez disponible": "eMuwarez available",
-    "eMuwarez no disponible": "eMuwarez unavailable",
+    "Revisa el Source": "Check the Source",
+    "{tracker} disponible": "{tracker} available",
+    "{tracker} no disponible": "{tracker} unavailable",
+    "{tracker}: límite de llamadas": "{tracker}: rate limit reached",
+    "{message} La subida esperará su turno; la API key no se ha podido probar.":
+        "{message} The upload will wait for its turn; the API key could not be tested.",
     # upload_preflight.py
     "El ítem no está disponible localmente.": "The item is not available locally.",
     "El ítem no tiene ruta de archivo registrada.": "The item has no file path recorded.",

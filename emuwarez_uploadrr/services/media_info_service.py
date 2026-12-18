@@ -267,6 +267,21 @@ def read_resolution(path: str) -> Optional[str]:
     return media_probe.video_resolution_code(video, Path(path)) if video else None
 
 
+def read_encoder(path: str) -> Optional[str]:
+    """The hand encoder in the video track (media_probe.encoder_fingerprint: "x264"…, "" unnamed), or None when it has
+    none or MediaInfo can't read it. One MediaInfo read, without the Source tool. Never raises."""
+    from .path_mapping import resolve_local_path
+    path = resolve_local_path(path)
+    if not path or not mediainfo_available():
+        return None
+    try:
+        video = media_probe.first_track(_mediainfo_json(Path(path)), "Video")
+    except Exception:
+        logger.warning("MediaInfo falló para %s", path, exc_info=True)
+        return None
+    return media_probe.encoder_fingerprint(video)
+
+
 def build_mediainfo_report(path: str, radarr_source: str | None = None,
                            idiomas_audio: dict[int, str] | None = None, conn=None) -> dict:
     """Run MediaInfo on the actual file and return, for each field, the raw
@@ -438,6 +453,9 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
         # quedarían sin source ninguno.
         "from_mediainfo_bitrate": _bitrate_source if _engine_on else None,
         "mediainfo_reencoded": _reencoded,
+        # Which hand encoder (x264, x265…; "" unnamed), for the Source notice's concrete reason.
+        # Not for a real disc: an ISO or BDMV can carry x264 metadata and still be the untouched disc.
+        "mediainfo_encoder": None if is_full_disc(str(p)) else media_probe.encoder_fingerprint(video),
         "bitrate_table": bitrate_table,
         # Full Internal Source Tool result (9-candidate ranking, evidence,
         # explanation) — None when the engine couldn't run at all.

@@ -174,7 +174,45 @@ def _mediainfo_confirmado(senales: dict) -> bool:
     return senales.get("from_mediainfo_bitrate") is not None and not senales.get("mediainfo_reencoded", True)
 
 
-def aviso_source_discrepante(comparacion: dict | None) -> str | None:
+# Sources that promise the disc's own video, untouched: a hand encoder's settings in the video contradict them. Not WEB-DL:
+# some platforms ship streams that carry an x264 fingerprint too, so there it would be a false alarm.
+SOURCES_SIN_TOCAR = ("BDRemux", "Full BluRay")
+
+
+def tipo_aviso_source(comparacion: dict | None, source: str | None) -> str | None:
+    """Which Source notice applies: "encode" (the source says untouched but the video carries a hand encoder's
+    parameters, a fact read from the file), "mediainfo" (the Source tool points elsewhere, an estimate) or None. The
+    encode one wins: both at once would be two opinions about the same field."""
+    if not comparacion:
+        return None
+    if source in SOURCES_SIN_TOCAR and comparacion.get("encoder") is not None:
+        return "encode"
+    return "mediainfo" if _aviso_mediainfo(comparacion) else None
+
+
+def aviso_source_encode(comparacion: dict | None, source: str | None) -> str | None:
+    """«El nombre del archivo dice BDRemux, pero el vídeo lleva los parámetros de x264: …», with what to change. Uses
+    the encoder fingerprint MediaInfo always reads (media_probe.encoder_fingerprint), so it works with the Internal
+    Source Tool off too. Never blocks."""
+    if tipo_aviso_source(comparacion, source) != "encode":
+        return None
+    encoder = comparacion["encoder"]
+    quien = (t("El nombre del archivo dice {source}", source=source) if comparacion.get("from_name") == source
+             else t("Radarr/Sonarr dice {source}", source=source) if comparacion.get("from_radarr") == source
+             else t("El Source es {source}", source=source))
+    que = (t("el vídeo lleva los parámetros de {encoder}", encoder=encoder) if encoder
+           else t("el vídeo lleva los parámetros de un encoder"))
+    return t("{who}, pero {what}: es un encode, no una copia sin tocar. Cámbialo en Source (BluRay, o MHD si es un "
+             "MicroHD). No bloquea la subida.", who=quien, what=que)
+
+
+def aviso_source_discrepante(comparacion: dict | None, source: str | None = None) -> str | None:
+    """The wizard's Source notice for the `source` in use: the concrete encode one (aviso_source_encode) when it applies,
+    otherwise the Source tool's (_aviso_mediainfo)."""
+    return aviso_source_encode(comparacion, source) or _aviso_mediainfo(comparacion)
+
+
+def _aviso_mediainfo(comparacion: dict | None) -> str | None:
     """El aviso del asistente cuando la Internal Source Tool (MediaInfo) apunta
     a otro source que el nombre del archivo o Radarr/Sonarr: qué dice cada lado
     y que se puede cambiar en Source. No bloquea la subida: el source que se usa
@@ -731,12 +769,16 @@ def build_editable_nomenclature_fields(
             # explanation) — None when the engine couldn't run at all, in
             # which case the UI falls back to the plain 3-column comparison.
             "engine": _sig_early.get("engine"),
+            # The hand encoder in the video (x264…, "" unnamed, None untouched): the encode notice's evidence.
+            "encoder": _sig_early.get("mediainfo_encoder"),
         }
         source_comparison["agree"] = source_values_agree(
             source_comparison["from_name"],
             source_comparison["from_radarr"],
             source_comparison["from_mediainfo"],
         )
+        # Which notice it is, so the wizard hides it once Source no longer says what it contradicts.
+        source_comparison["aviso"] = tipo_aviso_source(source_comparison, source)
 
         fields: dict[str, Any] = {
             "title": title,
@@ -786,7 +828,7 @@ def build_editable_nomenclature_fields(
             # Source field's alert icon.
             "source_comparison": source_comparison,
             # Lo mismo en una frase, cuando MediaInfo dice otra cosa (no bloquea).
-            "source_mismatch_warning": aviso_source_discrepante(source_comparison),
+            "source_mismatch_warning": aviso_source_discrepante(source_comparison, source),
             # Reference table: every eMuwarez source code, the bitrate range
             # that maps to it at this file's resolution, and why — opened from
             # a link in the comparison table's "MediaInfo (bitrate)" cell.

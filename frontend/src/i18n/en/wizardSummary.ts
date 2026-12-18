@@ -45,6 +45,7 @@ export const wizardSummary: Record<string, string> = {
   'qBittorrent en Configuración': 'qBittorrent in Settings',
   'Proveedores de imágenes en Configuración': 'Image providers in Settings',
   'eMuwarez en Configuración': 'eMuwarez in Settings',
+  'Otros trackers en Configuración': 'Other trackers in Settings',
   '{n} temporadas': '{n} seasons',
   'Nombre del torrent': 'Torrent name',
   '{n} capítulo en una carpeta': '{n} episode in one folder',
@@ -152,6 +153,5 @@ export const wizardSummary: Record<string, string> = {
   'La subida no se puede realizar': 'The upload cannot be done',
   'No se puede subir: {label}{more}': 'Cannot upload: {label}{more}',
   '(y {n} más)': '(and {n} more)',
-  'eMuwarez no es destino de esta subida (se omite)': 'eMuwarez is not a destination of this upload (skipped)',
   'Subida en Configuración': 'Upload in Settings',
 }

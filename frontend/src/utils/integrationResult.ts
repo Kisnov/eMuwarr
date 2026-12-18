@@ -29,5 +29,7 @@ export function testResultLabel(result: IntegrationTestResult): string {
     if (username) label += ` — ${username}`
     return label
   }
+  // A tracker that is rate limiting says how long to wait; that is more use than the bare status.
+  if (result.status === 'rate_limited' && result.message) return `⏳ ${result.message}`
   return STATUS_LABELS[result.status] ?? `✗ ${result.message}`
 }

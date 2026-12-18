@@ -302,6 +302,10 @@ def test_los_arreglos_de_las_comprobaciones_siguen_al_backend():
     ids = set(re.findall(r"^  (\w+):", bloque, re.M))
     checks = (RAIZ / "emuwarez_uploadrr/services/upload_checks.py").read_text(encoding="utf-8")
     del_backend = set(re.findall(r'\badd(?:_skip)?\("(\w+)"', checks))
+    # The destination trackers' probe ids come from check_id_de: eMuwarez's by name, the rest by a prefix.
+    del_backend |= set(re.findall(r'return "(\w+)" if tracker == EMU\.id', checks))
+    prefijo = re.search(r'TRACKER_CHECK_PREFIX = "(\w+)"', checks).group(1)
+    assert f"c.id.startsWith('{prefijo}')" in fuente, "arreglos.ts no reconoce las comprobaciones de los otros trackers"
     assert ids <= del_backend, f"ids que el backend ya no da: {sorted(ids - del_backend)}"
 
     servicios = RAIZ / "emuwarez_uploadrr"
@@ -313,6 +317,7 @@ def test_los_arreglos_de_las_comprobaciones_siguen_al_backend():
         "tag": "services/season_pack.py",
         "api_key": "services/upload_checks.py",
     }
+    assert '"source"' in checks and "fix=\"source\"" in checks, "«Ir a Source» ya no tiene su código en upload_checks.py"
     for codigo, fichero in codigos.items():
         assert f"c.fix === '{codigo}'" in fuente, f"arreglos.ts ya no mira el código «{codigo}»: quítalo de aquí"
         assert f'"{codigo}"' in (servicios / fichero).read_text(encoding="utf-8"), f"«{codigo}» ya no está en {fichero}"
