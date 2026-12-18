@@ -134,5 +134,7 @@ def down_instances(conn: sqlite3.Connection) -> list[dict]:
         down.append({
             "id": inst.id, "nombre": inst.name, "tipo": inst.type,
             "ultima_sincronizacion": seen_at["ultima"],
+            # When the watch saw it fail (server time): Instancias weighs it against later tests and syncs.
+            "checked_at": look[1].isoformat(timespec="seconds"),
         })
     return down

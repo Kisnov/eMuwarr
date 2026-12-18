@@ -29,6 +29,8 @@ export interface CaidaDeInstancia {
   nombre: string
   tipo: string
   ultima_sincronizacion: string | null
+  // When the watch saw it fail, on the server's clock (older servers don't send it).
+  checked_at?: string | null
 }
 
 export interface InstanceHealth {
@@ -44,7 +46,7 @@ export interface InstanceHealth {
 export interface PageTest { ok: boolean; at: number; text: string }
 
 export interface HealthInputs {
-  // When the watch's view (`caidas`) was read: a watch failure counts as seen then.
+  // When the watch's view (`caidas`) was read: a watch failure without its own `checked_at` counts as seen then.
   watchAt?: number
   pageTest?: PageTest
 }
@@ -79,8 +81,10 @@ export function instanceHealth(inst: InstanceSafeResponse, caidas: CaidaDeInstan
       ? { tono: 'ok', etiqueta: t('Prueba correcta'), source: 'test' }
       : { tono: 'error', etiqueta: t('Prueba fallida'), source: 'test', detalle: { titulo: t('Última prueba'), valor: pageTest.text } } })
   }
-  if (caidas.some(c => c.id === inst.id)) {
-    evidence.push({ at: inputs.watchAt ?? Date.now(), health: {
+  const down = caidas.find(c => c.id === inst.id)
+  if (down) {
+    // The watch's own look time, so a test or sync that passed after it wins however often the page re-reads the watch.
+    evidence.push({ at: timeOf(down.checked_at) || (inputs.watchAt ?? Date.now()), health: {
       tono: 'error', etiqueta: t('No responde'), source: 'watch',
       detalle: { titulo: t('Vigilancia'), valor: t('No respondió en su última comprobación.') },
     } })

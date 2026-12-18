@@ -449,6 +449,7 @@ class DownInstance(BaseModel):
     nombre: str
     tipo: str
     ultima_sincronizacion: Optional[str] = None  # la última vez que la sincronización vio algo de ella
+    checked_at: Optional[str] = None  # when the watch saw it fail (UTC ISO)
 
 
 class DashboardSummaryResponse(BaseModel):

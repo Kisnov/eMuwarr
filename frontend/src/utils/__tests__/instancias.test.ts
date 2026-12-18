@@ -111,6 +111,16 @@ describe('Instances: health from the newest evidence', () => {
       .toBe('ok')
   })
 
+  it('the watch is timed by its own look: a test that passed later wins however recently the page re-read it', () => {
+    const down = [{ id: 1, nombre: 'Radarr', tipo: 'radarr', ultima_sincronizacion: null, checked_at: ago(10) }]
+    const passed = instanceHealth(instancia({ last_test_status: 'ok', last_test_at: ago(3) }), down, { watchAt: Date.now() })
+    expect(passed.tono).toBe('ok')
+    // A look newer than the test still wins.
+    const later = instanceHealth(instancia({ last_test_status: 'ok', last_test_at: ago(10) }),
+      [{ ...down[0], checked_at: ago(3) }], { watchAt: Date.now() })
+    expect(later.etiqueta).toBe('No responde')
+  })
+
   it('a clean sync newer than a failed test is green', () => {
     const e = instanceHealth(instancia({
       last_test_status: 'error: timeout', last_test_at: ago(90), last_sync: { at: ago(3), imported: 12, missing: 0, error: null },

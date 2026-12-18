@@ -121,7 +121,7 @@ export interface DashboardSummaryResponse {
   // La próxima sincronización programada de la biblioteca (null si la tarea está apagada o aún sin hora).
   next_sync_at: string | null
   // Las instancias activas que la vigilancia no vio responder en su última mirada.
-  instancias_caidas?: { id: number; nombre: string; tipo: string; ultima_sincronizacion: string | null }[]
+  instancias_caidas?: { id: number; nombre: string; tipo: string; ultima_sincronizacion: string | null; checked_at?: string | null }[]
   tmdb_error?: string | null
   // Phase 8B — request readiness (used by "Peticiones eMuwarez")
   requests_ready_to_upload?: number
