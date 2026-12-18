@@ -18,7 +18,7 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Optional
 
-from . import disc_info, emu_format, media_probe, transient_failures
+from . import disc_info, emu_format, media_probe, track_notices, transient_failures
 from .full_disc import disc_folder_root, is_full_disc
 from ..i18n import language, t
 from ..integrations.base import texto_de_error
@@ -55,6 +55,55 @@ def _guardar_informe(clave: tuple, cache_key: tuple, report: dict) -> None:
         _REPORT_CACHE.move_to_end(clave)
         while len(_REPORT_CACHE) > _REPORT_CACHE_MAX:
             _REPORT_CACHE.popitem(last=False)
+
+
+_NO_TRACK_NOTICES = {"forced_subtitles": [], "audio_duration": []}
+
+
+def _track_notices_of(info: dict, path: Path) -> dict:
+    """The report's track notices (services/track_notices.py). Advisory only: whatever goes wrong there leaves them empty
+    and never breaks the report, which «never raises»."""
+    if is_full_disc(str(path)):
+        return dict(_NO_TRACK_NOTICES)
+    try:
+        return track_notices.track_notices(info)
+    except Exception:  # noqa: BLE001
+        logger.warning("Avisos de pistas fallaron para %s", path, exc_info=True)
+        return dict(_NO_TRACK_NOTICES)
+
+
+# The track notices of each file read, apart from the reports: they depend only on the file (as it is now, to the
+# nanosecond) and the interface language, not on the source or the chosen languages, and they are kept even when the
+# report isn't (a partial Source tool result). `cached_track_notices` reads them; the upload checks read nothing else.
+_NOTICE_CACHE: OrderedDict[tuple, dict] = OrderedDict()
+
+
+def _file_stamp(path) -> Optional[tuple]:
+    try:
+        st = Path(path).stat()
+    except OSError:
+        return None
+    return str(Path(path)), st.st_mtime_ns, st.st_size
+
+
+def _keep_track_notices(stamp: Optional[tuple], idioma: str, notices: dict) -> None:
+    if stamp is None:
+        return
+    with _REPORT_CACHE_LOCK:
+        _NOTICE_CACHE[(*stamp, idioma)] = notices
+        _NOTICE_CACHE.move_to_end((*stamp, idioma))
+        while len(_NOTICE_CACHE) > _REPORT_CACHE_MAX:
+            _NOTICE_CACHE.popitem(last=False)
+
+
+def cached_track_notices(path: str) -> dict:
+    """The track notices of this file as it is now, in the current language, from a report already built for it with
+    any source or chosen languages. Nothing is read: without such a report (the file was never named in the wizard or a
+    batch) there are none."""
+    stamp = _file_stamp(path)
+    with _REPORT_CACHE_LOCK:
+        notices = _NOTICE_CACHE.get((*stamp, language())) if stamp else None
+    return notices or dict(_NO_TRACK_NOTICES)
 
 
 def source_engine_enabled(conn=None) -> bool:
@@ -323,6 +372,9 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     # nunca puede decir Full BluRay ni FDVD, así que avisaría siempre.
     _engine_on = not is_full_disc(str(p)) and source_engine_enabled(conn)
 
+    # The file as it is before the read, for its track notices (`cached_track_notices`).
+    _stamp_informe, _idioma_informe = _file_stamp(p), language()
+
     # MediaInfo over a remote (SSHFS/NFS) mount is slow, and the upload wizard
     # reads the same file twice (once to generate the nomenclature, once for
     # the "Ver MediaInfo" button). Cache the report per file and radarr_source
@@ -570,7 +622,12 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     report = {"available": True, "message": None, "rows": rows, "audio_summary": audio_summary,
               "resolution": resolution, "pistas_sin_idioma": sin_idioma,
                "audio_by_language": audio_by_language,
-               "source_signals": source_signals}
+               "source_signals": source_signals,
+               # Forced subtitles marked wrong and audio tracks that don't last as long as the video: notices only.
+               # Not for a disc, whose report is a playlist's.
+               "track_notices": _track_notices_of(info, p)}
+    if language() == _idioma_informe:
+        _keep_track_notices(_stamp_informe, _idioma_informe, report["track_notices"])
     # A medias no se guarda: la próxima lectura vuelve a pasar la herramienta.
     _incompleto = _engine_on and (_engine_result is None or bool(_engine_result.get("partial")))
     if _incompleto:

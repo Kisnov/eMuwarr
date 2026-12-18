@@ -108,6 +108,10 @@
    "from_name": null,
    "mediainfo_encoder": "x264",
    "mediainfo_reencoded": true
+  },
+  "track_notices": {
+   "audio_duration": [],
+   "forced_subtitles": []
   }
  },
  "S01E02.mkv": {
@@ -219,6 +223,10 @@
    "from_name": null,
    "mediainfo_encoder": "x264",
    "mediainfo_reencoded": true
+  },
+  "track_notices": {
+   "audio_duration": [],
+   "forced_subtitles": []
   }
  }
 }
