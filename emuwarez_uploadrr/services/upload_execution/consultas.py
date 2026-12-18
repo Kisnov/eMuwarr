@@ -73,6 +73,11 @@ def _upload_jobs_where(filters: dict) -> tuple[str, list[Any]]:
         conditions.append("request_item_id = ?")
         params.append(request_item_id)
 
+    tracker = filters.get("tracker")
+    if tracker:
+        conditions.append("tracker = ?")
+        params.append(tracker)
+
     if filters.get("sin_trailer"):
         # El aviso de Subidas: las que salieron sin tráiler y nadie ha dicho todavía que lo puso a mano.
         conditions.append("trailer_estado = 'falta'")

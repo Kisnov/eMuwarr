@@ -18,7 +18,7 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Optional
 
-from . import disc_info, emu_format, media_probe, transient_failures
+from . import disc_info, emu_format, media_probe, spam_signatures, track_notices, transient_failures
 from .full_disc import disc_folder_root, is_full_disc
 from ..i18n import language, t
 from ..integrations.base import texto_de_error
@@ -55,6 +55,66 @@ def _guardar_informe(clave: tuple, cache_key: tuple, report: dict) -> None:
         _REPORT_CACHE.move_to_end(clave)
         while len(_REPORT_CACHE) > _REPORT_CACHE_MAX:
             _REPORT_CACHE.popitem(last=False)
+
+
+_NO_TRACK_NOTICES = {"forced_subtitles": [], "audio_duration": []}
+
+
+def _track_notices_of(info: dict, path: Path) -> dict:
+    """The report's track notices (services/track_notices.py). Advisory only: whatever goes wrong there leaves them empty
+    and never breaks the report, which «never raises»."""
+    if is_full_disc(str(path)):
+        return dict(_NO_TRACK_NOTICES)
+    try:
+        return track_notices.track_notices(info)
+    except Exception:  # noqa: BLE001
+        logger.warning("Avisos de pistas fallaron para %s", path, exc_info=True)
+        return dict(_NO_TRACK_NOTICES)
+
+
+def _spam_of(info: dict, path: Path) -> list[dict]:
+    """The report's signature findings (services/spam_signatures.py), advisory like the track notices."""
+    if is_full_disc(str(path)):
+        return []
+    try:
+        return spam_signatures.findings(info)
+    except Exception:  # noqa: BLE001
+        logger.warning("Firmas en metadatos fallaron para %s", path, exc_info=True)
+        return []
+
+
+# The track notices of each file read, apart from the reports: they depend only on the file (as it is now, to the
+# nanosecond) and the interface language, not on the source or the chosen languages, and they are kept even when the
+# report isn't (a partial Source tool result). `cached_track_notices` reads them; the upload checks read nothing else.
+_NOTICE_CACHE: OrderedDict[tuple, dict] = OrderedDict()
+
+
+def _file_stamp(path) -> Optional[tuple]:
+    try:
+        st = Path(path).stat()
+    except OSError:
+        return None
+    return str(Path(path)), st.st_mtime_ns, st.st_size
+
+
+def _keep_track_notices(stamp: Optional[tuple], idioma: str, notices: dict) -> None:
+    if stamp is None:
+        return
+    with _REPORT_CACHE_LOCK:
+        _NOTICE_CACHE[(*stamp, idioma)] = notices
+        _NOTICE_CACHE.move_to_end((*stamp, idioma))
+        while len(_NOTICE_CACHE) > _REPORT_CACHE_MAX:
+            _NOTICE_CACHE.popitem(last=False)
+
+
+def cached_track_notices(path: str) -> dict:
+    """The track notices of this file as it is now, in the current language, from a report already built for it with
+    any source or chosen languages. Nothing is read: without such a report (the file was never named in the wizard or a
+    batch) there are none."""
+    stamp = _file_stamp(path)
+    with _REPORT_CACHE_LOCK:
+        notices = _NOTICE_CACHE.get((*stamp, language())) if stamp else None
+    return notices or {**_NO_TRACK_NOTICES, "spam_signatures": []}
 
 
 def source_engine_enabled(conn=None) -> bool:
@@ -144,15 +204,62 @@ def _disc_summary(path: str) -> Optional[dict]:
             "subtitle_languages": languages.get("subtitle_languages")}
 
 
+# Summaries of read_media_info_summary() for plain files, keyed by path → ((mtime, size), summary): the upload rules
+# read the file's own languages on every check (with_file_languages), and a batch or the requests list asks for the
+# same file once per tracker.
+_SUMMARY_CACHE: OrderedDict[str, tuple[tuple, Optional[dict]]] = OrderedDict()
+_SUMMARY_CACHE_MAX = 4096
+
+
+def forget_summaries() -> None:
+    with _REPORT_CACHE_LOCK:
+        _SUMMARY_CACHE.clear()
+
+
 def _read_with_mediainfo(path: str) -> Optional[dict]:
     try:
         file_path = Path(path)
         if not file_path.is_file():
             return None
-        return _summary_of(media_probe.run_mediainfo_json(file_path), path)
+        st = file_path.stat()
+        stamp = (st.st_mtime_ns, st.st_size, st.st_ino)
+        with _REPORT_CACHE_LOCK:
+            saved = _SUMMARY_CACHE.get(path)
+            if saved and saved[0] == stamp:
+                _SUMMARY_CACHE.move_to_end(path)
+                return dict(saved[1]) if saved[1] else None
+        # MediaInfo raising (a timeout on a slow mount) is not kept: the next call tries again. An answer without a
+        # video track is, until the file changes.
+        summary = _summary_of(media_probe.run_mediainfo_json(file_path), path)
+        _keep_summary(path, stamp, summary)
+        return summary
     except Exception:
         logger.warning("MediaInfo falló para %s", path, exc_info=True)
         return None
+
+
+def _keep_summary(path: str, stamp: tuple, summary: Optional[dict]) -> None:
+    with _REPORT_CACHE_LOCK:
+        _SUMMARY_CACHE[path] = (stamp, dict(summary) if summary else None)
+        _SUMMARY_CACHE.move_to_end(path)
+        while len(_SUMMARY_CACHE) > _SUMMARY_CACHE_MAX:
+            _SUMMARY_CACHE.popitem(last=False)
+
+
+def _stamp(path: Path) -> Optional[tuple]:
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return (st.st_mtime_ns, st.st_size, st.st_ino)
+
+
+def _summary_from_report_read(path: Path, stamp: Optional[tuple], info: dict) -> None:
+    """A plain file's MediaInfo read for its report also fills the summary cache, so the upload rules that read its
+    languages next (with_file_languages: a season plan, every episode) don't run MediaInfo on it again. `stamp`: the
+    file's, taken before the read; if the file changed during it (Radarr replaced it), nothing is kept."""
+    if stamp is not None and _stamp(path) == stamp:
+        _keep_summary(str(path), stamp, _summary_of(info, str(path)))
 
 
 def _summary_of(info: dict, path: str) -> Optional[dict]:
@@ -193,11 +300,23 @@ def _summary_of(info: dict, path: str) -> Optional[dict]:
         return None
 
 
-def with_iso_languages(item: dict) -> dict:
-    """`item` with its disc's main-title languages, in memory only: the upload checks and the enqueue rules see the
-    same languages. An ISO's only when the library has none (Radarr can't read its tracks); a disc folder's always,
-    since what Radarr read is that one file's alone, not the disc's main title."""
+def with_file_languages(item: dict) -> dict:
+    """`item` with the languages its file really has, in memory only: the upload checks and the enqueue rules see the
+    same languages.
+
+    A plain file's when MediaInfo reads it: Radarr/Sonarr only report ISO 639-2 codes, so a Latin American track
+    tagged es-419 (or named «Latino») reaches the library as "spa", the same as Castilian, and only the file tells
+    them apart. Without a read (no MediaInfo, unreachable path, no audio found), what the library has.
+
+    A disc's main-title languages: an ISO's only when the library has none (Radarr can't read its tracks); a disc
+    folder's always, since what Radarr read is that one file's alone, not the disc's main title."""
     path = item.get("path") or ""  # read_media_info_summary applies the path mapping
+    if path and not is_full_disc(path):
+        read = read_media_info_summary(path)
+        if not read or not read.get("audio_languages"):
+            return item
+        return {**item, "audio_languages": read["audio_languages"],
+                "subtitle_languages": read.get("subtitle_languages")}
     if not is_full_disc(path) or (item.get("audio_languages") and not disc_folder_root(path)):
         return item
     read = read_media_info_summary(path)
@@ -206,6 +325,17 @@ def with_iso_languages(item: dict) -> dict:
     # A read disc rules its subtitles even when it has none: what the library had came from one stream or VOB.
     return {**item, "audio_languages": read.get("audio_languages") or item.get("audio_languages"),
             "subtitle_languages": read.get("subtitle_languages")}
+
+
+def with_prepared_file_languages(item: dict, prepared: str | None) -> dict:
+    """with_file_languages for what is about to go up: the prepared file in the uploads folder (it already carries the
+    tracks chosen in «Ver pistas»). A disc is read from the library instead: nothing is remuxed into it, and its link
+    in the uploads folder needn't look like a disc to is_full_disc. Without a prepared file, the library's."""
+    if not prepared or is_full_disc(item.get("path") or ""):
+        return with_file_languages(item)
+    read = with_file_languages({**item, "path": prepared})
+    # Only its languages: the rest (the path the source or the name is inferred from) stays the library item's.
+    return {**item, "audio_languages": read.get("audio_languages"), "subtitle_languages": read.get("subtitle_languages")}
 
 
 def _mediainfo_json(path: Path) -> dict:
@@ -226,6 +356,21 @@ def read_resolution(path: str) -> Optional[str]:
         logger.warning("MediaInfo falló para %s", path, exc_info=True)
         return None
     return media_probe.video_resolution_code(video, Path(path)) if video else None
+
+
+def read_encoder(path: str) -> Optional[str]:
+    """The hand encoder in the video track (media_probe.encoder_fingerprint: "x264"…, "" unnamed), or None when it has
+    none or MediaInfo can't read it. One MediaInfo read, without the Source tool. Never raises."""
+    from .path_mapping import resolve_local_path
+    path = resolve_local_path(path)
+    if not path or not mediainfo_available():
+        return None
+    try:
+        video = media_probe.first_track(_mediainfo_json(Path(path)), "Video")
+    except Exception:
+        logger.warning("MediaInfo falló para %s", path, exc_info=True)
+        return None
+    return media_probe.encoder_fingerprint(video)
 
 
 def build_mediainfo_report(path: str, radarr_source: str | None = None,
@@ -269,6 +414,9 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     # nunca puede decir Full BluRay ni FDVD, así que avisaría siempre.
     _engine_on = not is_full_disc(str(p)) and source_engine_enabled(conn)
 
+    # The file as it is before the read, for its track notices (`cached_track_notices`).
+    _stamp_informe, _idioma_informe = _file_stamp(p), language()
+
     # MediaInfo over a remote (SSHFS/NFS) mount is slow, and the upload wizard
     # reads the same file twice (once to generate the nomenclature, once for
     # the "Ver MediaInfo" button). Cache the report per file and radarr_source
@@ -292,7 +440,10 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
         # MediaInfo, without the playlist's languages: that report isn't kept, so the next read tries the title again.
         disc = disc_info.mediainfo(str(p)) if is_full_disc(str(p)) else None
         _sin_titulo = disc is None and is_full_disc(str(p))
+        antes = _stamp(p)
         info = disc or media_probe.run_mediainfo_json(p)
+        if disc is None and not is_full_disc(str(p)):
+            _summary_from_report_read(p, antes, info)
     except Exception as exc:  # noqa: BLE001
         # Puede ser pasajero (un tiempo de espera agotado): lo calculado sin este informe no se guarda.
         transient_failures.record()
@@ -399,6 +550,9 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
         # quedarían sin source ninguno.
         "from_mediainfo_bitrate": _bitrate_source if _engine_on else None,
         "mediainfo_reencoded": _reencoded,
+        # Which hand encoder (x264, x265…; "" unnamed), for the Source notice's concrete reason.
+        # Not for a real disc: an ISO or BDMV can carry x264 metadata and still be the untouched disc.
+        "mediainfo_encoder": None if is_full_disc(str(p)) else media_probe.encoder_fingerprint(video),
         "bitrate_table": bitrate_table,
         # Full Internal Source Tool result (9-candidate ranking, evidence,
         # explanation) — None when the engine couldn't run at all.
@@ -513,7 +667,15 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     report = {"available": True, "message": None, "rows": rows, "audio_summary": audio_summary,
               "resolution": resolution, "pistas_sin_idioma": sin_idioma,
                "audio_by_language": audio_by_language,
-               "source_signals": source_signals}
+               "source_signals": source_signals,
+               # Forced subtitles marked wrong and audio tracks that don't last as long as the video: notices only.
+               # Not for a disc, whose report is a playlist's.
+               "track_notices": _track_notices_of(info, p),
+               # Signatures and ads someone left in the metadata (a site in the title, a one-line advert subtitle).
+               "spam_signatures": _spam_of(info, p)}
+    if language() == _idioma_informe:
+        _keep_track_notices(_stamp_informe, _idioma_informe,
+                            {**report["track_notices"], "spam_signatures": report["spam_signatures"]})
     # A medias no se guarda: la próxima lectura vuelve a pasar la herramienta.
     _incompleto = _engine_on and (_engine_result is None or bool(_engine_result.get("partial")))
     if _incompleto:

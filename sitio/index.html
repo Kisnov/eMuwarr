@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>eMuwarr: sube a eMuwarez lo que ya tienes en Radarr y Sonarr</title>
+  <meta name="description" content="Aplicación web autoalojada que sincroniza Radarr y Sonarr, cruza lo que tienes con el catálogo y las peticiones de tus trackers, pone el nombre que pide cada tracker y sube el torrent con Uploadrr.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="favicon-32x32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta property="og:title" content="eMuwarr">
+  <meta property="og:description" content="Sube a eMuwarez, N.O.B.S y Milnueve lo que ya tienes en Radarr y Sonarr.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://kisnov.github.io/eMuwarr/">
+  <meta property="og:image" content="https://kisnov.github.io/eMuwarr/capturas/panel.webp">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="barra">
+    <div class="contenedor">
+      <a class="marca" href="#"><img src="favicon.svg" alt="" width="28" height="28">eMuwarr</a>
+      <nav aria-label="Secciones">
+        <a href="#como-funciona">Cómo funciona</a>
+        <a href="#trackers">Trackers</a>
+        <a href="#pantallas">Pantallas</a>
+        <a href="#instalar">Instalar</a>
+        <a href="#docs">Documentación</a>
+        <a href="https://github.com/Kisnov/eMuwarr">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="contenedor">
+      <div class="hero">
+        <h1>Sube a eMuwarez lo que ya tienes en Radarr y Sonarr</h1>
+        <p class="lema">Aplicación web autoalojada. Te dice qué puedes subir, pone el nombre que pide el tracker, sube el
+          torrent y lo deja sembrando en qBittorrent. Todo desde el navegador, en castellano o en inglés.</p>
+        <div class="botones">
+          <a class="boton principal" href="#instalar">Instalar con Docker</a>
+          <a class="boton" href="https://github.com/Kisnov/eMuwarr">Ver en GitHub</a>
+        </div>
+        <div class="captura">
+          <img src="capturas/panel.webp" width="2000" height="998" alt="El Panel de eMuwarr: lo que puedes subir hoy, tu cuenta en cada tracker y las subidas en curso">
+        </div>
+      </div>
+
+      <section id="como-funciona">
+        <h2>Cómo funciona</h2>
+        <div class="rejilla pasos">
+          <div class="tarjeta paso"><h3>Sincroniza</h3><p>Tu biblioteca de Radarr y Sonarr, y el catálogo y las peticiones abiertas de cada tracker con clave.</p></div>
+          <div class="tarjeta paso"><h3>Cruza</h3><p>Qué tienes que no está en el tracker, y qué peticiones puedes cubrir, con su recompensa.</p></div>
+          <div class="tarjeta paso"><h3>Prepara</h3><p>Genera el nombre con la nomenclatura de eMuwarez, revisa las pistas y enlaza los ficheros en una carpeta de subidas, sin tocar los nombres de tu biblioteca.</p></div>
+          <div class="tarjeta paso"><h3>Sube</h3><p>Con Uploadrr, que va dentro de la imagen: capturas, torrent, subida a cada tracker elegido y alta en qBittorrent, con el progreso en directo.</p></div>
+        </div>
+        <p class="nota">Admite ficheros MKV, MP4 y TS, Blu-ray completos (ISO o carpeta <code>BDMV</code>) y DVD en carpeta
+          (<code>VIDEO_TS</code>). Sin Radarr ni Sonarr también sirve una carpeta manual.</p>
+      </section>
+
+      <section id="trackers">
+        <h2>Trackers</h2>
+        <p>eMuwarez es el tracker principal. <strong>N.O.B.S</strong> y <strong>Milnueve</strong>, dos UNIT3D, se activan
+          poniendo su API key en Configuración.</p>
+        <div class="rejilla">
+          <div class="tarjeta"><h3>Una subida por tracker</h3><p>Todas usan el mismo fichero, el mismo nombre y las mismas piezas: se hashea una vez y los torrents valen para cross-seed.</p></div>
+          <div class="tarjeta"><h3>Las normas de cada uno</h3><p>Idiomas, categorías y calidades de cada tracker. Lo que uno no admite no se le sube, y el Resumen dice por qué.</p></div>
+          <div class="tarjeta"><h3>Lo que ya hay</h3><p>Antes de subir ves lo que ya tiene cada tracker del mismo título y si lo tuyo lo mejora.</p></div>
+          <div class="tarjeta"><h3>Subir también a…</h3><p>Una subida completada se reenvía a otro tracker sin preparar ni hashear nada otra vez.</p></div>
+        </div>
+      </section>
+
+      <section id="pantallas">
+        <h2>Pantallas</h2>
+        <div class="galeria">
+          <figure><img loading="lazy" src="capturas/biblioteca.webp" width="2000" height="1013" alt="Biblioteca con filtros y vistas guardadas"><figcaption>Biblioteca: tus películas y series, con su estado y filtros guardables como vistas.</figcaption></figure>
+          <figure><img loading="lazy" src="capturas/peticion.webp" width="2000" height="1006" alt="Ficha de una petición lista para subir"><figcaption>Peticiones: lo que piden los trackers frente a lo que tienes, con la mayor recompensa primero.</figcaption></figure>
+          <figure><img loading="lazy" src="capturas/pistas.webp" width="2000" height="998" alt="Asistente de subida con la revisión de pistas"><figcaption>Asistente de subida: contenido, nombre y pistas, resumen.</figcaption></figure>
+          <figure><img loading="lazy" src="capturas/subidas.webp" width="2000" height="1004" alt="Listado de subidas con su estado de siembra"><figcaption>Subidas: estado, siembra en qBittorrent y reintento desde el paso que falló.</figcaption></figure>
+        </div>
+      </section>
+
+      <section id="instalar">
+        <h2>Instalar</h2>
+        <p>Necesitas Docker 24+ con Compose v2 (amd64 o arm64), una cuenta de eMuwarez con su API key y una API key de
+          TMDb (gratuita). No hace falta clonar nada: copia esto en un <code>docker-compose.yml</code> y cambia las rutas.</p>
+<pre><code>services:
+  emuwarr:
+    image: ghcr.io/kisnov/emuwarr:latest
+    container_name: emuwarr
+    restart: unless-stopped
+    init: true
+    user: "1000:1000"   # el dueño de tu media (PUID:PGID)
+    ports:
+      - "9494:9494"
+    environment:
+      TZ: Europe/Madrid
+      UPLOADRR_UPLOADS_DIR: /data/uploads/emu   # carpeta de subidas, en el disco de la media
+    volumes:
+      - /srv/emuwarr/config:/config   # base de datos y ajustes
+      - /srv/data:/data               # media de Radarr/Sonarr y carpeta de subidas</code></pre>
+<pre><code>docker compose up -d</code></pre>
+        <p>Abre <code>http://localhost:9494</code> y el asistente de configuración inicial se abre solo. Las API keys se
+          ponen ahí, nunca en el compose.</p>
+        <p><strong>Lo único delicado son las rutas:</strong> la carpeta de subidas tiene que estar en el mismo sistema de
+          ficheros que la media (así el enlace es duro y no ocupa disco), y qBittorrent tiene que verla en la misma ruta que
+          el contenedor. Hay plantillas para Unraid y Synology en la guía de instalación.</p>
+      </section>
+
+      <section id="docs">
+        <h2>Documentación</h2>
+        <ul class="lista">
+          <li><a href="https://github.com/Kisnov/eMuwarr#readme">README completo</a>, con todas las pantallas y opciones.</li>
+          <li><a href="https://github.com/Kisnov/eMuwarr/blob/dev/docs/INSTALAR_NAS.md">Instalar en Unraid y Synology</a></li>
+          <li><a href="https://github.com/Kisnov/eMuwarr/blob/dev/docs/DEPLOYMENT_DOCKER.md">Despliegue con Docker paso a paso</a>, y qué hacer si algo falla.</li>
+          <li><a href="https://github.com/Kisnov/eMuwarr/blob/dev/docs/mcp.md">Integración MCP</a>, para preguntarle a un asistente de IA qué puedes subir.</li>
+          <li><a href="https://github.com/Kisnov/eMuwarr/releases">Versiones publicadas</a> y la <a href="https://github.com/users/Kisnov/packages/container/package/emuwarr">imagen en GHCR</a>.</li>
+          <li><a href="https://github.com/Kisnov/eMuwarr/blob/dev/README.en.md">English README</a></li>
+          <li><a href="https://github.com/Kisnov/eMuwarr/issues/new/choose">Reportar un fallo o sugerir algo</a>. Para un fallo de seguridad, mira <a href="https://github.com/Kisnov/eMuwarr/blob/dev/SECURITY.md">SECURITY.md</a>.</li>
+        </ul>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <div class="contenedor">
+      <p>Software libre bajo la <a href="https://github.com/Kisnov/eMuwarr/blob/dev/LICENSE">GNU GPL v3.0 o posterior</a>. Va sin garantía de ningún tipo.</p>
+      <p>eMuwarr parte de eMuwarez Uploadrr, el proyecto original de Alvaro (Rovaal-code), que dio permiso para publicarlo como software libre. Gracias por tu trabajo, Alvaro.</p>
+    </div>
+  </footer>
+</body>
+</html>

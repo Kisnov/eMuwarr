@@ -214,8 +214,9 @@ def _nomenclature(path: str | None, available: bool) -> str:
     return NomenclatureStatus.NA.value if not available else NomenclatureStatus.UNCHECKED.value
 
 
-# Lo único que se lee de raw_json (Panel y el año de la temporada). Las temporadas no guardan nada.
-CAMPOS_RAW_JSON_SERIE = ("added",)
+# Lo único que se lee de raw_json (Panel, el año de la temporada y las peticiones automáticas, que saltan una serie
+# sin vigilar). Las temporadas no guardan nada.
+CAMPOS_RAW_JSON_SERIE = ("added", "monitored")
 CAMPOS_RAW_JSON_CAPITULO = ("airDate", "airDateUtc", "monitored", "title")
 
 

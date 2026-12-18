@@ -7,6 +7,7 @@ import type { LibraryActionKind } from './LibraryTreeRow'
 import { posterUrl } from '../utils/libraryItem'
 import { DetailPoster, DetailHero, DetailTitle, DetailTitleText } from './DetailCard'
 import { TarjetaInfoTecnica } from './TarjetaInfoTecnica'
+import { TarjetaIntegridad } from './TarjetaIntegridad'
 import { TarjetaEstado, TarjetaIdentificadores } from './TarjetasDeLaFicha'
 import { IconoTipo } from './Iconos'
 import { useCoincide } from '../hooks/useCoincide'
@@ -80,6 +81,10 @@ export function LibraryDetailPage({ item, instances, onBack, onSelect, onAction,
   const tarjetasSecundarias = (
     <>
       <TarjetaInfoTecnica item={item} />
+
+      {/* Only a film or an episode has one file to decode (its prepared copy when that exists), and only on disk. */}
+      {(item.item_type === 'movie' || item.item_type === 'episode') && item.local_status !== 'Faltante'
+        && (item.path || item.prepared_path) && <TarjetaIntegridad item={item} />}
 
       <TarjetaIdentificadores item={item} />
     </>

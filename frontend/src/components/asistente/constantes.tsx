@@ -17,14 +17,19 @@ const CHECK_STEP_PENDING_LABEL: Record<string, string> = {
   output: t('Comprobando el directorio de salida…'),
   qbittorrent: t('Comprobando la conexión con qBittorrent…'),
   imghosts: t('Comprobando el repositorio de imágenes…'),
-  emuwarez: t('Comprobando la conexión con eMuwarez…'),
 }
 
-// What the check in flight is called: `hechas` (liveChecks) only holds the COMPLETED ones.
-export function checkInProgressText(hechas: readonly { id: string }[], pack: boolean): string {
-  const entorno = hechas.filter(c => ENVIRONMENT_CHECK_ORDER.includes(c.id)).length
+// What the check in flight is called: `hechas` (liveChecks) only holds the COMPLETED ones. After the image hosts come
+// the destination trackers (`destinos`, in the order they are asked: eMuwarez first), one connection check each.
+export function checkInProgressText(hechas: readonly { id: string }[], pack: boolean,
+  destinos: readonly { id: string; nombre: string }[] = [{ id: 'emu', nombre: 'eMuwarez' }]): string {
+  const entorno = hechas.filter(c => ENVIRONMENT_CHECK_ORDER.includes(c.id) || c.id.startsWith('tracker_')).length
   if (entorno === 0) return pack ? t('Comprobando el pack de temporada…') : t('Comprobando el contenido…')
-  return CHECK_STEP_PENDING_LABEL[ENVIRONMENT_CHECK_ORDER[entorno]] ?? t('Finalizando comprobaciones…')
+  const siguiente = ENVIRONMENT_CHECK_ORDER[entorno]
+  if (siguiente && siguiente !== 'emuwarez') return CHECK_STEP_PENDING_LABEL[siguiente]
+  const ordenados = [...destinos].sort((a, b) => Number(a.id !== 'emu') - Number(b.id !== 'emu'))
+  const tracker = ordenados[entorno - ENVIRONMENT_CHECK_ORDER.indexOf('emuwarez')]
+  return tracker ? t('Comprobando la conexión con {tracker}…', { tracker: tracker.nombre }) : t('Finalizando comprobaciones…')
 }
 
 // Where each nomenclature field comes from (shown in the "?" tooltips).

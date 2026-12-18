@@ -16,11 +16,12 @@ import { IdentificarTmdbModal } from '../components/IdentificarTmdbModal'
 import { LibraryTreeRow, LIBRARY_COLUMNS, type LibraryActionKind } from '../components/LibraryTreeRow'
 import { PosterCard } from '../components/PosterCard'
 import { LibraryDetailPage } from '../components/LibraryDetailPage'
+import { IdeasView } from '../components/IdeasView'
 import { HeaderFilter } from '../components/HeaderFilter'
 import { HeaderSort, SortButton } from '../components/HeaderSort'
 import { shortFilterSummary } from '../utils/filtroColumna'
 import { FilasVirtuales, RejillaVirtual } from '../components/FilasVirtuales'
-import { getDetailIdFromPath, pushDetailPath, closeDetailPath } from '../utils/detailUrl'
+import { getDetailIdFromPath, pushDetailPath, closeDetailPath, esDeLaSeccion } from '../utils/detailUrl'
 import { hayAlgunFiltro, necesitaTodosLosNiveles } from '../utils/filtrosBiblioteca'
 import { hayMasQueCargar, textoDeResultados, unirPagina } from '../utils/paginacionBiblioteca'
 import { CASTELLANO_OPCIONES, type EstadoCastellano } from '../utils/castellano'
@@ -148,6 +149,17 @@ function LibraryGridSkeleton() {
   )
 }
 
+type LibraryTab = 'contenido' | 'ideas'
+const IDEAS_PATH = '/library/ideas'
+// A detail opened from Ideas keeps the tab in its history entry, so a reload or Forward on /library/<id> comes back to
+// Ideas, and closing the detail returns there.
+const IDEAS_STATE = { libraryTab: 'ideas' }
+const tabFromPath = (): LibraryTab => {
+  if (window.location.pathname.replace(/\/+$/, '') === IDEAS_PATH) return 'ideas'
+  const state = window.history.state as { libraryTab?: unknown } | null
+  return getDetailIdFromPath('library') != null && state?.libraryTab === 'ideas' ? 'ideas' : 'contenido'
+}
+
 export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => void } = {}) {
   // Volver a Biblioteca no vuelve a enseñar "Cargando…": se parte de lo último
   // que se cargó SIN FILTROS y se refresca por detrás. Los filtros sí se
@@ -163,6 +175,16 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [selected, setSelected] = useState<LibraryItemResponse | null>(null)
+  // Two tabs: the content itself and «Ideas» (/library/ideas), what of it you could upload or ask for though nobody
+  // requested it. The address says which one: Back and Forward, a reload and the Panel's link land on it.
+  const [tab, setTab] = useState<LibraryTab>(tabFromPath)
+  const tabRef = useRef(tab)
+  tabRef.current = tab
+  const chooseTab = (next: LibraryTab) => {
+    const path = next === 'ideas' ? IDEAS_PATH : '/library'
+    if (window.location.pathname !== path) window.history.pushState({}, '', path)
+    setTab(next)
+  }
 
   // Keeps /library/:id in sync with whichever item's detail page is open —
   // works uniformly for a movie, series, season, or episode row, since they
@@ -180,6 +202,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   }, [])
   const openDetail = useCallback((item: LibraryItemResponse) => {
     pushDetailPath('library', item.id)
+    if (tabRef.current === 'ideas') window.history.replaceState(IDEAS_STATE, '', window.location.pathname)
     setSelected(item)
     // A row clicked straight from the list/grid never carries display_title
     // (only the single-item GET computes the canonical "Serie (Año)"-style
@@ -189,8 +212,16 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   }, [pedirFicha])
   const closeDetail = useCallback(() => {
     closeDetailPath('library')
+    // A detail opened from Ideas goes back to Ideas.
+    if (tabRef.current === 'ideas' && window.location.pathname === '/library') window.history.replaceState({}, '', IDEAS_PATH)
     setSelected(null)
   }, [])
+  const openDetailById = useCallback((id: number) => {
+    getLibraryItem(id).then(item => {
+      // Only if you are still on Ideas: leaving the tab or the section meanwhile opens nothing.
+      if (tabRef.current === 'ideas' && window.location.pathname === IDEAS_PATH) openDetail(item)
+    }).catch(() => { /* ignore */ })
+  }, [openDetail])
   // La petición de la ficha, en su ficha de Peticiones: por el mismo camino que
   // la campana y el Panel (Peticiones lo recoge al entrar, useAlEntrar).
   const openRequest = useCallback((requestId: number) => {
@@ -439,6 +470,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   // apuntado—, así que no volvía a mirar nunca: la aplicación cambiaba a
   // Biblioteca y te dejaba donde lo hubieras dejado, sin abrir nada.
   useAlEntrar(() => {
+    setTab(tabFromPath())
     let pending: string | null = null
     try { pending = sessionStorage.getItem('emuwarez_open_library_item') } catch { /* ignore */ }
     if (!pending) return
@@ -477,6 +509,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   // contenido al que te acaban de mandar (el useAlEntrar de arriba).
   useAlSalir(() => {
     setSelected(null)
+    setTab('contenido')
     closeDetailPath('library')
     quitarFiltros()
     setSortBy(ORDEN_POR_DEFECTO)
@@ -499,6 +532,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
     if (id != null) getLibraryItem(id).then(setSelected).catch(() => { /* ignore */ })
 
     const onPopState = () => {
+      if (esDeLaSeccion(window.location.pathname, 'library')) setTab(tabFromPath())
       const popId = getDetailIdFromPath('library')
       if (popId == null) { setSelected(null); return }
       getLibraryItem(popId).then(setSelected).catch(() => { /* ignore */ })
@@ -713,9 +747,13 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
 
   // Dedicated detail page (Radarr/Sonarr-style) — shown in place of the list
   // when an item is selected, instead of a modal/card.
+  // Ideas stays mounted, hidden, under a detail opened from it (same key in both returns): coming back finds the same
+  // kind, search, rows shown and ticks.
+  const ideas = tab === 'ideas' && <IdeasView onNavigate={onNavigate} onOpenDetail={openDetailById} />
   if (selected) {
     return (
       <div className="bib-pagina">
+        {ideas && <div key="ideas" hidden>{ideas}</div>}
         <LibraryDetailPage
           item={selected}
           instances={instances}
@@ -899,6 +937,17 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
         </div>
       </div>
 
+      <div className="segmented segmented-text bib-pestanas" role="group" aria-label={t('Qué ver de la biblioteca')}>
+        <button type="button" className="segmented-option" aria-pressed={tab === 'contenido'} onClick={() => chooseTab('contenido')}>
+          {t('Contenido')}
+        </button>
+        <button type="button" className="segmented-option" aria-pressed={tab === 'ideas'} onClick={() => chooseTab('ideas')}
+          title={t('Lo que podrías subir o pedir aunque nadie lo haya pedido')}>
+          {t('Ideas')}
+        </button>
+      </div>
+
+      {ideas ? <div key="ideas">{ideas}</div> : <>
       {/* Search by title + filters + view modes, all on one line */}
       <div className="filters-bar">
         <input
@@ -1084,6 +1133,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
           onLimpiar={limpiarLote}
         />
       )}
+      </>}
 
       {modals}
     </div>

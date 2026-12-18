@@ -43,8 +43,14 @@ export interface DashboardRecommendationItem {
   rec_aportes?: AporteRecomendacion[]
 }
 
-export async function getDashboardRecommendations(limit = 60): Promise<{ items: DashboardRecommendationItem[] }> {
-  return api.get<{ items: DashboardRecommendationItem[] }>(`/dashboard/recommendations?limit=${limit}`)
+export interface DashboardRecommendations {
+  items: DashboardRecommendationItem[]
+  // Rows of groups 2, 3 and 4 before `limit` cut them, by group ("2", "3", "4"): the Panel's link to Ideas says them.
+  group_totals?: Record<string, number>
+}
+
+export async function getDashboardRecommendations(limit = 60): Promise<DashboardRecommendations> {
+  return api.get<DashboardRecommendations>(`/dashboard/recommendations?limit=${limit}`)
 }
 
 export async function getDashboardSummary(): Promise<DashboardSummaryResponse> {

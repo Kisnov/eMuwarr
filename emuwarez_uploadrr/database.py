@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 DB_FILE = CONFIG_DIR / "emuwarez_uploadrr.db"
 
-SCHEMA_VERSION = 68
+SCHEMA_VERSION = 69
 
 # Fase A del plan multitracker: el tracker de las filas de antes de que hubiera varios. Es `services.trackers.POR_DEFECTO`
 # (aquí en literal para que la base no importe servicios; test_tracker_en_la_base.py comprueba que coinciden).
@@ -1155,6 +1155,23 @@ def _migrate_upload_jobs_trailer(conn: sqlite3.Connection) -> None:
     _anadir_columna(conn, "upload_jobs", "trailer", "TEXT")
 
 
+def _migrate_mcp_tokens(conn: sqlite3.Connection) -> None:
+    """Schema 69: `mcp_tokens`, one row per client of the MCP server (services/mcp_tokens.py). Only the SHA-256 of
+    the token is kept, like `auth_sessions`; revoking deletes the row. New table, so running it twice is harmless."""
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS mcp_tokens (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            scope TEXT NOT NULL,
+            token_hash TEXT NOT NULL UNIQUE,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            last_used_at TEXT
+        )
+        """
+    )
+
+
 def _migrate_upload_jobs_duplicados(conn: sqlite3.Connection) -> None:
     """Esquema 64: `duplicados_json`, los torrents del tracker con los que chocó una subida fallida por duplicado
     (los `candidatos` del evento `resultado`), y `subir_igualmente`, 1 en el reintento de «Subir igualmente», que se
@@ -1592,8 +1609,10 @@ def _migrate_library_items_raw_json_recortado(conn: sqlite3.Connection) -> int:
             UPDATE library_items SET raw_json = CASE
                 WHEN NOT json_valid(raw_json) THEN NULL
                 WHEN item_type = 'movie' THEN json_object('added', raw_json -> '$.added',
-                    'monitored', raw_json -> '$.monitored', 'status', raw_json -> '$.status')
-                WHEN item_type = 'series' THEN json_object('added', raw_json -> '$.added')
+                    'monitored', raw_json -> '$.monitored', 'status', raw_json -> '$.status',
+                    'digitalRelease', raw_json -> '$.digitalRelease', 'physicalRelease', raw_json -> '$.physicalRelease')
+                WHEN item_type = 'series' THEN json_object('added', raw_json -> '$.added',
+                    'monitored', raw_json -> '$.monitored')
                 WHEN item_type = 'episode' THEN json_object('episode', json_object(
                     'airDate', raw_json -> '$.episode.airDate', 'airDateUtc', raw_json -> '$.episode.airDateUtc',
                     'monitored', raw_json -> '$.episode.monitored', 'title', raw_json -> '$.episode.title'))
@@ -1969,6 +1988,7 @@ def init_db(conn: Optional[sqlite3.Connection] = None) -> None:
         _migrate_upload_jobs_post_iniciado(conn)
         _migrate_library_items_original_language(conn)
         _migrate_upload_jobs_trailer(conn)
+        _migrate_mcp_tokens(conn)
         set_state(conn, "schema_version", str(SCHEMA_VERSION))
         if sin_copia:
             set_state(conn, "migracion_sin_copia", str(version))  # backup_service.avisar_migracion_sin_copia

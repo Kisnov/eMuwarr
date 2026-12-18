@@ -606,7 +606,7 @@ def _spanish_errors(episode_entries: list[dict], tracker: str = "emu", *, anime:
 
     `tracker` (services/trackers.py): otro que eMuwarez aplica su regla a cada capítulo
     (services/tracker_rules.py::rules_for) y el mensaje es el suyo. eMuwarez, la de siempre."""
-    from .emu_format import has_castellano, solo_sin_dialogo
+    from .emu_format import has_castellano, has_spanish_subtitles, solo_sin_dialogo
 
     # Un motivo por línea con sus capítulos: un pack de 28 capítulos iguales no da 28 líneas.
     por_motivo: dict[str, list] = {}
@@ -623,7 +623,7 @@ def _spanish_errors(episode_entries: list[dict], tracker: str = "emu", *, anime:
         ep = entry["episode"]
         if has_castellano(ep.get("audio_languages")) == 1 or solo_sin_dialogo(ep.get("audio_languages")):
             continue
-        if has_castellano(ep.get("subtitle_languages")) == 1:
+        if has_spanish_subtitles(ep.get("subtitle_languages")) == 1:  # Latin American ones count too
             continue
         motivo = t("castellano ni en el audio ({audio}) ni en los subtítulos ({subtitulos}).",
                    audio=ep.get("audio_languages") or t("sin audio detectado"),
@@ -707,19 +707,29 @@ def variante_del_pack(episode_entries: list[dict], tracker: str, *, anime: bool 
     return rules_for(tracker, juntos, anime=anime).variante
 
 
-def _con_idiomas(episode_entries: list[dict], idiomas_audio: dict | None) -> list[dict]:
-    """Los capítulos con el audio que tendrán con los idiomas elegidos por posición: lo que miran las normas."""
+def _con_idiomas(episode_entries: list[dict], idiomas_audio: dict | None, *, read_file: bool = True) -> list[dict]:
+    """Los capítulos con el audio que tendrán con los idiomas elegidos por posición: lo que miran las normas. Each
+    episode with its file's audio languages first (with_file_languages): Sonarr reports es-419 audio as "spa", so
+    without the read a Latin American episode would pass as Castilian. Subtitles stay Sonarr's: Latin American ones
+    count as Spanish for every tracker, so the read can't change the verdict there."""
+    from .media_info_service import with_file_languages
     from .tracker_rules import with_chosen_languages
-    return [{**e, "episode": with_chosen_languages(e["episode"], languages=idiomas_audio)} for e in episode_entries]
+
+    def with_file_audio(ep: dict) -> dict:
+        if not read_file:  # a whole list judged without reading any video (also_upload.candidates)
+            return ep
+        return {**ep, "audio_languages": with_file_languages(ep).get("audio_languages")}
+    return [{**e, "episode": with_chosen_languages(with_file_audio(e["episode"]), languages=idiomas_audio)}
+            for e in episode_entries]
 
 
-def reglas_del_pack(season: dict, tracker: str, conn, idiomas: dict | None = None):
+def reglas_del_pack(season: dict, tracker: str, conn, idiomas: dict | None = None, *, read_file: bool = True):
     """La regla de idioma de `tracker` en cada capítulo disponible de la temporada y la variante del pack, sin construir
     el plan entero (sin propuestas ni TMDb): lo que se mira al encolar y en el Resumen (tracker_rules.rules_for_upload).
     `idiomas`: los elegidos para las pistas sin idioma, por posición."""
     from .tracker_rules import Rules
     entries = _con_idiomas([{"episode": e} for e in _get_season_episodes(season["id"], conn=conn)
-                            if e.get("local_status") == LocalStatus.AVAILABLE.value], idiomas)
+                            if e.get("local_status") == LocalStatus.AVAILABLE.value], idiomas, read_file=read_file)
     anime = tracker != "emu" and es_anime_el_pack(season, conn)
     errores = _spanish_errors(entries, tracker, anime=anime)
     if errores:

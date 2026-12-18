@@ -36,20 +36,26 @@ FIELDS = ("username", "group", "uploaded", "downloaded", "ratio", "buffer",
 _FETCHING = threading.Lock()
 
 
-def profiles(conn: sqlite3.Connection, *, refresh: bool = False) -> dict[str, Any]:
+def profiles(conn: sqlite3.Connection, *, refresh: bool = False, cached_only: bool = False) -> dict[str, Any]:
     """El perfil de eMuwarez con los de los demás trackers con clave en `otros`, de uno en uno."""
-    emu = get_profile(conn, refresh=refresh)
-    return {**emu, "otros": [get_profile(conn, refresh=refresh, tracker=t)
+    emu = get_profile(conn, refresh=refresh, cached_only=cached_only)
+    return {**emu, "otros": [get_profile(conn, refresh=refresh, tracker=t, cached_only=cached_only)
                              for t in TRACKERS.values() if t is not EMU and tiene_clave(conn, t)]}
 
 
-def get_profile(conn: sqlite3.Connection, *, refresh: bool = False, tracker: Tracker = EMU) -> dict[str, Any]:
+def get_profile(conn: sqlite3.Connection, *, refresh: bool = False, tracker: Tracker = EMU,
+                cached_only: bool = False) -> dict[str, Any]:
     """El perfil guardado de `tracker`; antes lo vuelve a pedir si el último intento tiene más de una hora
     (o de un minuto, con `actualizar`). Un fallo se guarda en `error` junto al último perfil bueno. A key the tracker
-    rejected is only tried again with `refresh` («Actualizar»), not every hour."""
+    rejected is only tried again with `refresh` («Actualizar»), not every hour. With `cached_only` it only reads
+    what is saved: no tracker call, no write (the MCP tools, which must not change anything)."""
     key = (ajuste_de_tracker(conn, "api_key", tracker.id) or "").strip()
     saved: dict[str, Any] = {}
-    if key:
+    if key and cached_only:
+        saved = get_json_state(conn, f"{tracker.id}.perfil") or {}
+        if saved.get("huella") != _fingerprint(key):
+            saved = {}
+    elif key:
         with _FETCHING:
             saved = get_json_state(conn, f"{tracker.id}.perfil") or {}
             if saved.get("huella") != _fingerprint(key):

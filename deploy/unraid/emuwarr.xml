@@ -1,0 +1,35 @@
+<?xml version="1.0"?>
+<!--
+  Plantilla de Unraid para eMuwarr. Guía paso a paso: docs/INSTALAR_NAS.md.
+  Para usarla sin Community Apps, en Docker → Add Container → «Template» pega la URL "raw" de este fichero
+  en la plantilla de usuario, o cópialo a /boot/config/plugins/dockerMan/templates-user/ en el USB de Unraid.
+-->
+<Container version="2">
+  <Name>emuwarr</Name>
+  <Repository>ghcr.io/kisnov/emuwarr:latest</Repository>
+  <Registry>https://github.com/Kisnov/eMuwarr/pkgs/container/emuwarr</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/Kisnov/eMuwarr/issues</Support>
+  <Project>https://github.com/Kisnov/eMuwarr</Project>
+  <Overview>Sube a eMuwarez (y a otros trackers UNIT3D) desde tu biblioteca de Radarr y Sonarr: cruza tus ficheros con las peticiones y el catálogo del tracker, los renombra con su nomenclatura, los enlaza en una carpeta de subidas y lanza Uploadrr (incluido en la imagen). La carpeta de subidas tiene que estar en el MISMO share que la media, y qBittorrent la tiene que ver en la misma ruta.</Overview>
+  <Category>MediaApp:Video Tools:</Category>
+  <WebUI>http://[IP]:[PORT:9494]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/Kisnov/eMuwarr/dev/deploy/unraid/emuwarr.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/Kisnov/eMuwarr/dev/frontend/public/favicon.svg</Icon>
+  <ExtraParams>--init --user 99:100 --memory=2g --cpus=2 --log-opt max-size=10m --log-opt max-file=3</ExtraParams>
+  <PostArgs/>
+  <CPUset/>
+  <DateInstalled/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires>Radarr y/o Sonarr, y una clave de TMDb. qBittorrent es opcional pero recomendable.</Requires>
+  <Config Name="WebUI" Target="9494" Default="9494" Mode="tcp" Description="Interfaz web y API." Type="Port" Display="always" Required="true" Mask="false">9494</Config>
+  <Config Name="Config" Target="/config" Default="/mnt/user/appdata/emuwarr" Mode="rw" Description="Base de datos, ajustes, backups y estado de Uploadrr. Tiene que ser de 99:100 (nobody:users)." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/emuwarr</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/data" Mode="rw" Description="Raíz común: la media de Radarr/Sonarr y la carpeta de subidas, dentro del MISMO share. Monta aquí la misma ruta que Radarr, Sonarr y qBittorrent." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/data</Config>
+  <Config Name="Uploads folder" Target="UPLOADRR_UPLOADS_DIR" Default="/data/uploads/emu" Mode="" Description="Carpeta de subidas, dentro de /data (mismo share que la media, para que el enlace sea duro). Créala antes con dueño 99:100." Type="Variable" Display="always" Required="true" Mask="false">/data/uploads/emu</Config>
+  <Config Name="Time zone" Target="TZ" Default="Europe/Madrid" Mode="" Description="Zona horaria (la usan las tareas programadas)." Type="Variable" Display="always" Required="false" Mask="false">Europe/Madrid</Config>
+  <Config Name="Config dir" Target="CONFIG_DIR" Default="/config" Mode="" Description="No lo cambies." Type="Variable" Display="advanced" Required="false" Mask="false">/config</Config>
+</Container>

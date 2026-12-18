@@ -80,10 +80,12 @@ checks: dict[str, str] = {
         "There is no image provider: add one in Settings",
     "{tracker} solo admite capturas de {hosts}: añade uno en Configuración.":
         "{tracker} only accepts screenshots from {hosts}: add one in Settings.",
-    "eMuwarez no se comprueba": "eMuwarez is not checked",
-    "La subida va a {tracker}.": "The upload goes to {tracker}.",
-    "eMuwarez disponible": "eMuwarez available",
-    "eMuwarez no disponible": "eMuwarez unavailable",
+    "Revisa el Source": "Check the Source",
+    "{tracker} disponible": "{tracker} available",
+    "{tracker} no disponible": "{tracker} unavailable",
+    "{tracker}: límite de llamadas": "{tracker}: rate limit reached",
+    "{message} La subida esperará su turno; la API key no se ha podido probar.":
+        "{message} The upload will wait for its turn; the API key could not be tested.",
     # upload_preflight.py
     "El ítem no está disponible localmente.": "The item is not available locally.",
     "El ítem no tiene ruta de archivo registrada.": "The item has no file path recorded.",
@@ -101,8 +103,8 @@ checks: dict[str, str] = {
     "desconocido": "unknown",
     "Audio en castellano. No son obligatorios subtítulos en castellano.":
         "Castilian Spanish audio. Castilian Spanish subtitles are not required.",
-    "Sin audio en castellano ({audio}), pero subtítulos en castellano.":
-        "No Castilian Spanish audio ({audio}), but Castilian Spanish subtitles.",
+    "Sin audio en castellano ({audio}), pero subtítulos en español.":
+        "No Castilian Spanish audio ({audio}), but Spanish subtitles.",
     "Ni el audio ({audio}) ni los subtítulos ({subs}) están en castellano.":
         "Neither the audio ({audio}) nor the subtitles ({subs}) are in Castilian Spanish.",
     "{tracker} solo admite el catalán sin castellano en series de anime (su categoría «Anime en Catalan»).":
@@ -242,6 +244,41 @@ checks: dict[str, str] = {
     "{tracker} no admite releases del grupo {group}.": "{tracker} does not accept releases from the {group} group.",
     "{tracker} solo admite {min}p o más, y esta copia es {resolution}.":
         "{tracker} only accepts {min}p or higher, and this copy is {resolution}.",
+    # services/track_notices.py and its yellow checks in upload_checks.py
+    "Revisa qué subtítulos van como forzados": "Check which subtitles are marked forced",
+    "Una pista de audio no dura lo mismo que el vídeo": "An audio track is not as long as the video",
+    "El subtítulo {n} ({language}) está marcado como forzado, pero parece completo: tiene {count} líneas y el forzado "
+    "de ese idioma muchas menos. Un reproductor lo activaría solo en lugar del forzado.":
+        "Subtitle {n} ({language}) is marked forced, but it looks full: it has {count} lines and the forced one of "
+        "that language far fewer. A player would turn it on by itself instead of the forced one.",
+    "El subtítulo {n} ({language}) parece forzado ({count} líneas frente a {longest} del completo), pero no está "
+    "marcado como forzado ni lo dice su nombre.":
+        "Subtitle {n} ({language}) looks forced ({count} lines against {longest} in the full one), but it is not "
+        "marked forced and its name does not say so.",
+    "La pista de audio {n} ({language}) dura {audio} y el vídeo {video}: un {percent} % menos.":
+        "Audio track {n} ({language}) lasts {audio} and the video {video}: {percent} % shorter.",
+    "La pista de audio {n} ({language}) dura {audio} y el vídeo {video}: un {percent} % más.":
+        "Audio track {n} ({language}) lasts {audio} and the video {video}: {percent} % longer.",
+    "Suele ser un doblaje de una copia PAL (25 fps) sin ajustar, que se va desincronizando.":
+        "It is usually a dub from a PAL (25 fps) copy that was not adjusted, and it drifts out of sync.",
+    "Puede estar desincronizada o faltarle un trozo.": "It may be out of sync or missing a part.",
+    # services/spam_signatures.py and its yellow check in upload_checks.py
+    "El archivo lleva firmas o publicidad de otros": "The file carries someone else's signatures or ads",
+    "la pista de audio {n}": "audio track {n}",
+    "el subtítulo {n}": "subtitle {n}",
+    "la pista de vídeo": "the video track",
+    "El título interno «{value}» lleva «{match}».": "The internal title «{value}» carries «{match}».",
+    "El nombre de {track}, «{value}», lleva «{match}».": "The name of {track}, «{value}», carries «{match}».",
+    "La etiqueta {name} lleva «{match}».": "The {name} tag carries «{match}».",
+    "El adjunto «{value}» lleva «{match}».": "The attachment «{value}» carries «{match}».",
+    "Parece un anuncio, no un subtítulo: {track} («{value}», una línea).":
+        "It looks like an ad, not a subtitle: {track} («{value}», one line).",
+    "Parece un anuncio, no un subtítulo: {track} («{value}», {lines} líneas).":
+        "It looks like an ad, not a subtitle: {track} («{value}», {lines} lines).",
+    "Preparar la subida no lo quita: límpialo con MKVToolNix en el original o en una copia, nunca en un archivo que "
+    "se esté sembrando.":
+        "Preparing the upload does not remove it: clean it with MKVToolNix in the original or in a copy, never in a "
+        "file that is being seeded.",
     # web/api/uploads.py (the checks routes)
     "Elemento no encontrado.": "Item not found.",
     "Tracker desconocido: {tracker}.": "Unknown tracker: {tracker}.",

@@ -7,20 +7,19 @@ import { fetchSettings } from '../api/settings'
 import { getVersionInfo } from '../api/maintenance'
 import { getLibraryItem } from '../api/library'
 import { suscribirse } from '../api/eventos'
-import type { DashboardSummaryResponse, LibraryItemResponse, UploadJob } from '../types/api'
+import type { DashboardSummaryResponse, UploadJob } from '../types/api'
 import { SyncCard } from '../components/SyncCard'
 import { CuentaEmu } from '../components/CuentaEmu'
 import { useSync } from '../context/SyncContext'
 import { usePerfilEmu } from '../context/PerfilEmuContext'
 import { LoadingState } from '../components/LoadingState'
 import { ErrorState } from '../components/ErrorState'
-import { RequestFormModal } from '../components/RequestFormModal'
 // El asistente y «Subir por lotes» solo se abren al pulsar: en su chunk, fuera del arranque. Biblioteca y Peticiones,
 // que también los usan, se premontan a los 2 s, así que al abrirlos desde el Panel ya suelen estar descargados.
 const SubidaPorLotesModal = lazyConReintento(() => import('../components/lote/SubidaPorLotesModal').then(m => ({ default: m.SubidaPorLotesModal })))
 import { CarrilListo, type SeleccionCarril } from '../components/hoy/CarrilListo'
 import { useSeleccionLote } from '../hooks/useSeleccionLote'
-import { MAX_ELEMENTOS_LOTE, claveDelPanel, entradaDelPanel, type EntradaLote } from '../utils/lote'
+import { MAX_ELEMENTOS_LOTE, claveDelPanel, lostRowsMessage, prepareRecommendationBatch, type EntradaLote } from '../utils/lote'
 import { CarrilEnCurso } from '../components/hoy/CarrilEnCurso'
 import { BandaAtencion } from '../components/hoy/BandaAtencion'
 import { Franja } from '../components/hoy/Franja'
@@ -52,6 +51,11 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
     try { sessionStorage.setItem('emuwarez_open_library_item', String(item.id)) } catch { /* ignore */ }
     onNavigate?.('library')
   }
+  // «Otras ideas»: Biblioteca's Ideas tab, by its address (Biblioteca follows it, like Back).
+  const verIdeas = () => {
+    window.history.pushState({}, '', '/library/ideas')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  }
   const abrirPeticion = (item: DashboardRecommendationItem) => {
     if (item.rec_request_id == null) return
     try { sessionStorage.setItem('emuwarez_open_request', String(item.rec_request_id)) } catch { /* ignore */ }
@@ -67,18 +71,19 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
   // Esto solo corre la PRIMERA vez que se entra.
   const [summary, setSummary] = useState<DashboardSummaryResponse | null>(null)
   const [recommendations, setRecommendations] = useState<DashboardRecommendationItem[]>([])
+  // How many ideas of each kind there are, not only the ones the limit let through (the link to Ideas says them).
+  const [ideaTotals, setIdeaTotals] = useState<Record<string, number> | undefined>(undefined)
   const [activeUploads, setActiveUploads] = useState<UploadJob[]>([])
   const [versionNueva, setVersionNueva] = useState<string | null>(null)
   const [recsError, setRecsError] = useState<string | null>(null)
   const [loadingData, setLoadingData] = useState(true)
   const [dataError, setDataError] = useState<string | null>(null)
-  const [requestItem, setRequestItem] = useState<LibraryItemResponse | null>(null)
   // Si ya se está pidiendo un contenido para abrir el asistente o el formulario (no se desactivan los botones: el que
   // se pulsó perdería el foco y el cierre del modal no sabría a dónde devolverlo), y por qué falló la última vez.
   const abriendo = useRef(false)
   const [errorAccion, setErrorAccion] = useState<string | null>(null)
-  // «Subir seleccionadas»: el botón «Seleccionar» pone casillas en las filas de «Listo para subir» (peticiones y
-  // otras ideas, no faltantes). Lo marcado se limpia al salir del Panel (la sección se queda montada y se recarga
+  // «Subir seleccionadas»: el botón «Seleccionar» pone casillas en las filas de «Listo para subir» (its requests; the
+  // other ideas are ticked in Ideas). Lo marcado se limpia al salir del Panel (la sección se queda montada y se recarga
   // sola) y al encolar el lote.
   const [modoSeleccion, setModoSeleccion] = useState(false)
   const {
@@ -222,7 +227,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
     else {
       setDataError(t('No se pudieron cargar los datos del Panel'))
     }
-    if (la.status === 'fulfilled') { setRecommendations(la.value.items); setRecsError(null) }
+    if (la.status === 'fulfilled') { setRecommendations(la.value.items); setIdeaTotals(la.value.group_totals); setRecsError(null) }
     else setRecsError(t('No se pudieron cargar las peticiones y recomendaciones. Se vuelve a intentar sola cada 15 segundos.'))
     setLoadingData(false)
 
@@ -299,24 +304,18 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
 
   // «Subir» de una petición: el asistente se abre sobre la fila a la que se refiere (la temporada o el capítulo, no la
   // serie), con su selección y la petición, igual que desde Peticiones; lo que se suba la cubre.
-  // «Subir» de un contenido único: el asistente sobre su ficha. «Pedir»: el formulario de petición.
-  const abrir = async (item: DashboardRecommendationItem, como: 'peticion' | 'unico' | 'pedir') => {
+  const abrir = async (item: DashboardRecommendationItem) => {
     if (abriendo.current) return
     abriendo.current = true
     setErrorAccion(null)
     try {
-      const libItem = await getLibraryItem(como === 'peticion' ? (item.library_target_id ?? item.id) : item.id)
-      if (como === 'pedir') setRequestItem(libItem)
-      else {
-        abrirAsistente({
-          item: libItem, origen: 'dashboard',
-          preselect: como === 'peticion'
-            ? { season: item.season_number, episode: item.item_type === 'episode' ? item.episode_number : null,
-                tracker: item.rec_request_tracker }
-            : undefined,
-          requestId: como === 'peticion' ? (item.rec_request_id ?? undefined) : undefined,
-        })
-      }
+      const libItem = await getLibraryItem(item.library_target_id ?? item.id)
+      abrirAsistente({
+        item: libItem, origen: 'dashboard',
+        preselect: { season: item.season_number, episode: item.item_type === 'episode' ? item.episode_number : null,
+          tracker: item.rec_request_tracker },
+        requestId: item.rec_request_id ?? undefined,
+      })
     } catch {
       setErrorAccion(t('No se pudo abrir ese contenido: puede que ya no esté en la biblioteca tras la última sincronización.'))
     } finally {
@@ -331,37 +330,11 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
     abriendo.current = true
     setErrorAccion(null)
     try {
-      const fichas = new Map<number, Promise<LibraryItemResponse>>()
-      const fichaDe = (id: number) => {
-        if (!fichas.has(id)) fichas.set(id, getLibraryItem(id))
-        return fichas.get(id)!
-      }
       const salidasAntes = salidas.current
-      // Si lo marcado cambia mientras se piden las fichas, se prepara otra vez con lo de ahora (las ya pedidas no se
-      // repiten); salir de la página lo deja.
-      let marcadas = seleccionVigente()
-      let filas: DashboardRecommendationItem[]
-      let resultados: PromiseSettledResult<LibraryItemResponse>[]
-      for (;;) {
-        filas = [...marcadas.values()]
-        resultados = await Promise.allSettled(filas.map(f => fichaDe(f.library_target_id ?? f.id)))
-        if (salidas.current !== salidasAntes) return
-        const ahora = seleccionVigente()
-        if (ahora === marcadas) break
-        marcadas = ahora
-      }
-      const entradas: EntradaLote[] = []
-      const perdidas: string[] = []
-      resultados.forEach((r, i) => {
-        if (r.status === 'fulfilled') entradas.push(entradaDelPanel(filas[i], r.value))
-        else perdidas.push(t('«{name}»', { name: filas[i].content_name }))
-      })
-      if (perdidas.length > 0) {
-        setErrorAccion(perdidas.length === 1
-          ? t('No se pudo abrir {name}: puede que ya no esté en la biblioteca tras la última sincronización.', { name: perdidas[0] })
-          : t('No se pudieron abrir {names}: puede que ya no estén en la biblioteca tras la última sincronización.', { names: perdidas.join(', ') }))
-      }
-      if (entradas.length > 0) setLoteAbierto(entradas)
+      const listo = await prepareRecommendationBatch(seleccionVigente, getLibraryItem, () => salidas.current === salidasAntes)
+      if (!listo) return
+      if (listo.lost.length > 0) setErrorAccion(lostRowsMessage(listo.lost))
+      if (listo.entries.length > 0) setLoteAbierto(listo.entries)
     } finally {
       abriendo.current = false
     }
@@ -380,9 +353,6 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
   // su `position: fixed` (se pintarían dentro del Panel y no sobre la ventana).
   return (
     <>
-      {requestItem && (
-        <RequestFormModal item={requestItem} onClose={() => setRequestItem(null)} />
-      )}
       {loteAbierto && (
         <Suspense fallback={null}>
           <SubidaPorLotesModal
@@ -417,8 +387,8 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
       {/* The two lanes take what's left of the window and end on their last whole row; neither scrolls inside. */}
       <div className="panel-carriles" ref={setRejilla}>
         <CarrilListo recomendaciones={reparto} error={recsError} onReintentar={loadData} alto={alto}
-          onSubir={item => abrir(item, 'peticion')} onVerPeticion={abrirPeticion} onVerPeticiones={() => onNavigate?.('requests')} onVerFicha={abrirFicha}
-          onSubirUnico={item => abrir(item, 'unico')} onPedir={item => abrir(item, 'pedir')} seleccion={seleccionCarril} />
+          onSubir={abrir} onVerPeticion={abrirPeticion} onVerPeticiones={() => onNavigate?.('requests')} onVerFicha={abrirFicha}
+          onVerIdeas={verIdeas} ideaTotals={ideaTotals} seleccion={seleccionCarril} />
         <CarrilEnCurso filas={filasDeSubida} recientes={recientes} onOpen={goToUpload} onVerTodas={() => onNavigate?.('uploads')} alto={alto} />
       </div>
 

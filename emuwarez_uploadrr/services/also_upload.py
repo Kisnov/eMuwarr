@@ -120,7 +120,8 @@ def _catalog_reason(conn: sqlite3.Connection, job: dict, tracker_id: str) -> str
 def _rules_reason(conn: sqlite3.Connection, job: dict, tracker_id: str, *, unread: bool = False) -> str | None:
     """Si `tracker_id` no admite lo de `job` por sus normas, por qué: lo mismo que se mira al encolar la copia
     (upload_queue._insert_and_start_queued_job), sin red. `sin_leer`: con idiomas elegidos en «Ver pistas» las normas
-    releen el vídeo, y entonces no se miran (None): se verá al encolar."""
+    releen el vídeo, y entonces no se miran (None): se verá al encolar. Sin `sin_leer` judges the languages read from
+    the prepared file; with it, the library's (no video read for a whole list: the enqueue check reads it)."""
     item = conn.execute("SELECT * FROM library_items WHERE id = ?", (job["library_item_id"],)).fetchone()
     if not item:
         return None
@@ -134,7 +135,17 @@ def _rules_reason(conn: sqlite3.Connection, job: dict, tracker_id: str, *, unrea
     overrides, languages = chosen("remux_overrides_json") or None, chosen("season_overrides_json").get("idiomas")
     if unread and (idiomas_elegidos(overrides) or idiomas_por_posicion(languages)):
         return None
-    rules = rules_for_upload(conn, dict(item), tracker_id, overrides=overrides, languages=languages)
+    item = dict(item)
+    if unread and item.get("item_type") != "season" and not item.get("audio_languages"):
+        # Without reading the video there is nothing to judge: unverified is not a refusal (the enqueue check reads it).
+        return None
+    if not unread and item.get("item_type") != "season":
+        # The languages of the file the copy will upload (its source's prepared file), what the enqueue
+        # (upload_queue._insert_and_start_queued_job) and the launch (_populate_ready) judge, not the library file's.
+        from .media_info_service import with_prepared_file_languages
+        item = with_prepared_file_languages(item, job.get("prepared_path"))
+    read_file = not unread and item.get("item_type") == "season"  # a season reads its episodes' audio
+    rules = rules_for_upload(conn, item, tracker_id, overrides=overrides, languages=languages, read_file=read_file)
     return None if rules.permitido else rules.motivo
 
 

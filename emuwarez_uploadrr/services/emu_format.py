@@ -378,6 +378,14 @@ def has_castellano(languages: Optional[str]) -> Optional[int]:
     return 1 if "ESP" in _split_languages(languages) else 0
 
 
+def has_spanish_subtitles(languages: Optional[str]) -> Optional[int]:
+    """Like has_castellano, for subtitles: eMuwarez takes Latin American ones too (Gabriel, 2026-12-18: written, the
+    difference barely shows). Only the audio has to be Castilian."""
+    if not languages or not str(languages).strip():
+        return None
+    return 1 if {"ESP", "LAT"} & set(_split_languages(languages)) else 0
+
+
 # Calidad de los códecs de audio, de mejor a peor. Está documentada para el
 # usuario en la Guía (frontend/src/pages/GuidePage.tsx, AUDIO_QUALITY_ROWS):
 # si tocas esta lista, actualiza aquella. El frontend no puede llamar a

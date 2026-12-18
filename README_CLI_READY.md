@@ -128,6 +128,12 @@ Los argumentos entre corchetes son opcionales.
 | `web create-admin --username USERNAME` | Crear usuario administrador web. `--username`: Nombre de usuario admin |
 | `web reset-password --username USERNAME` | Restablecer la contraseña de un usuario existente (requiere acceso al servidor). `--username`: Nombre de usuario a restablecer |
 
+## `mcp` — Servidor MCP por stdio, para clientes de IA que lanzan un comando (docker exec -i emuwarr emuwarr mcp). Hay que activarlo antes en Configuración.
+
+| Comando | Qué hace |
+|---|---|
+| `mcp` | Servidor MCP por stdio, para clientes de IA que lanzan un comando (docker exec -i emuwarr emuwarr mcp). Hay que activarlo antes en Configuración. |
+
 ## `maintenance` — Mantenimiento: backup, configuración, BD y logs
 
 | Comando | Qué hace |

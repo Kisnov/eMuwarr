@@ -171,6 +171,21 @@
 }
 .btn.reqform-id-enlace.reqform-id-enlace-off { opacity: 0.4; pointer-events: none; }
 .reqform-flecha { font-size: 12px; }
+
+/* «Para pedir» (AutoRequestsModal) */
+.autopet-nota { margin: 0 0 14px; font-size: 13px; }
+.autopet-ajustes { border: 0; padding: 0; margin: 0 0 14px; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 14px; align-items: end; }
+.autopet-casillas { display: flex; gap: 14px; align-items: center; min-height: 36px; }
+.autopet-casillas label { display: flex; gap: 6px; align-items: center; font-size: 13px; }
+.autopet-vacio { margin: 12px 0 0; color: var(--text-muted); }
+.autopet-pon { margin: 0 0 8px; font-size: 13px; }
+.autopet-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.autopet-fila { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
+.autopet-texto { display: flex; flex-direction: column; min-width: 0; }
+.autopet-nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.autopet-detalle { font-size: 12px; }
+.autopet-espera { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.autopet-espera .autopet-lista { align-self: stretch; }
 .modal-panel.provprio-modal { max-width: 480px; }
 
 /* LibraryDetailPage */
