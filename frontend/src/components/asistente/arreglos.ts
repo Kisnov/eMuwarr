@@ -33,10 +33,21 @@ const ARREGLOS: Record<string, (c: UploadCheck, x: Contexto) => Arreglo | null> 
   imghosts: () => ({ nombre: t('Proveedores de imágenes en Configuración'), ajustes: 'proveedores-imagenes' }),
   // Solo la clave se arregla en Configuración; caído, lento o bloqueando la IP, no.
   emuwarez: c => c.fix === 'api_key' ? { nombre: t('eMuwarez en Configuración'), ajustes: 'emuwarez' } : null,
+  // A BDRemux whose video is an encode: a warning (it doesn't block), with the way to change it.
+  source: () => SOURCE,
 }
 
-export const arregloDe = (c: UploadCheck, x: Contexto): Arreglo | null =>
-  c.status === 'fail' ? ARREGLOS[c.id]?.(c, x) ?? null : null
+// Another destination tracker's connection check (upload_checks.check_id_de: «tracker_<id>»): its key lives in «Otros
+// trackers».
+const ARREGLO_OTRO_TRACKER = (c: UploadCheck): Arreglo | null =>
+  c.fix === 'api_key' ? { nombre: t('Otros trackers en Configuración'), ajustes: 'otros-trackers' } : null
+
+// A failed check, or a warning that says how to fix it (`fix`).
+export const arregloDe = (c: UploadCheck, x: Contexto): Arreglo | null => {
+  if (c.status !== 'fail' && !(c.status === 'skip' && c.fix)) return null
+  const de = ARREGLOS[c.id] ?? (c.id.startsWith('tracker_') ? ARREGLO_OTRO_TRACKER : undefined)
+  return de?.(c, x) ?? null
+}
 
 // «Ir a …»: cambia de paso (y de elemento, en una tanda) y enfoca el campo, o abre la sección de Configuración. Va en
 // PantallaAsistente tras el efecto que enfoca el paso, para que el campo se quede el foco.

@@ -219,6 +219,8 @@ def test_emuwarez_connection(
         mensaje = emu.mensaje_de_rechazo(exc, nombre)
         if exc.status == 401 and exc.tipo_respuesta == cliente_unit3d.JSON:
             return _fail(servicio, "invalid_key", mensaje)
+        if exc.status == 429:  # the tracker is busy, not refusing the key
+            return _fail(servicio, "rate_limited", mensaje)
         if mensaje:
             return _fail(servicio, "rejected", mensaje)
         logger.warning("Prueba de %s: HTTP %s: %s", nombre, exc.status, one_line(tapar_claves(exc.texto(), _key))[:300])

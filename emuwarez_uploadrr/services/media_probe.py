@@ -127,12 +127,19 @@ _REENCODE_LIBS = ("x264", "x265", "x266", "svt-av1", "aomenc", "rav1e")
 def looks_reencoded(video: Optional[dict]) -> bool:
     """Whether the video track carries a hand-encoder fingerprint (x264/x265
     CLI settings dump), as opposed to an untouched platform/disc stream."""
+    return encoder_fingerprint(video) is not None
+
+
+def encoder_fingerprint(video: Optional[dict]) -> Optional[str]:
+    """The hand encoder the video track names (x264, x265…), "" when it only carries an encoder settings dump without a
+    known name, None when it has no fingerprint at all (looks_reencoded is False)."""
     if not video:
-        return False
-    if video.get("Encoded_Library_Settings"):
-        return True
+        return None
     lib = f"{video.get('Encoded_Library') or ''} {video.get('Writing_library') or ''}".lower()
-    return any(tag in lib for tag in _REENCODE_LIBS)
+    found = next((tag for tag in _REENCODE_LIBS if tag in lib), None)
+    if found:
+        return found
+    return "" if video.get("Encoded_Library_Settings") else None
 
 
 def heuristic_source(audio_codecs: list[str], size_gb: float, resolution: Optional[str]) -> Optional[str]:

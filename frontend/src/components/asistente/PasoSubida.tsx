@@ -14,7 +14,7 @@ import type { Asistente } from './useAsistente'
 export function PasoSubida({ a, irA }: { a: Asistente; irA: (arreglo: Arreglo) => void }) {
   const {
     item, seasons, episodes, targetId, needsSelection, targetIsSeason, checks, checksLoading, checksError, liveChecks, checksAnteriores, runChecks,
-    uploadMsg, uploading, canUpload, recalculandoIdioma, setStep, doUpload, destinoSubida, incierta, setIncierta,
+    uploadMsg, uploading, canUpload, recalculandoIdioma, setStep, doUpload, destinoSubida, incierta, setIncierta, destinos,
   } = a
   // Volviendo a comprobar, lo de la pasada anterior sigue a la vista, atenuado, hasta que llega lo nuevo.
   const previo = checksLoading && !uploadMsg ? checksAnteriores : null
@@ -66,7 +66,7 @@ export function PasoSubida({ a, irA }: { a: Asistente; irA: (arreglo: Arreglo) =
           // Progressive reveal: one line naming what is being checked (the content, then each environment check),
           // instead of a silent wait (the full run is real network calls, ~30s).
           <div className="asist-t12 text-muted">
-            {checkInProgressText(liveChecks, targetIsSeason)}
+            {checkInProgressText(liveChecks, targetIsSeason, destinos)}
           </div>
         )}
         <ResultadoAnterior anterior={!!previo}>

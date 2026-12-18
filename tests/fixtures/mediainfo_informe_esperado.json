@@ -106,6 +106,7 @@
    "engine": null,
    "from_mediainfo_bitrate": null,
    "from_name": null,
+   "mediainfo_encoder": "x264",
    "mediainfo_reencoded": true
   }
  },
@@ -216,6 +217,7 @@
    "engine": null,
    "from_mediainfo_bitrate": null,
    "from_name": null,
+   "mediainfo_encoder": "x264",
    "mediainfo_reencoded": true
   }
  }

@@ -404,10 +404,13 @@ describe('película', () => {
     expect(boton('Subir')!.disabled).toBe(true)
   })
 
-  it('si eMuwarez no responde, se puede subir solo a N.O.B.S', async () => {
+  it('si eMuwarez no responde, se puede subir solo a N.O.B.S, cuya conexión se comprueba entonces', async () => {
     m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
-    m(subidas.runUploadChecks).mockResolvedValue({ ready: false, checks: [...LISTO.checks,
-      { id: 'emuwarez', label: 'eMuwarez no disponible', status: 'fail', message: 'Sin clave' }] } as never)
+    // Each pass probes the trackers ticked: eMuwarez fails; N.O.B.S alone (its rules, its probe) passes.
+    m(subidas.runUploadChecks).mockImplementation((async (...args: unknown[]) => args[4] === 'nobs'
+      ? { ready: true, checks: [...LISTO.checks, { id: 'tracker_nobs', label: 'N.O.B.S disponible', status: 'ok', message: '' }] }
+      : { ready: false, checks: [...LISTO.checks,
+        { id: 'emuwarez', label: 'eMuwarez no disponible', status: 'fail', message: 'Sin clave' }] }) as never)
     await abrir(PELICULA)
     await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
     await pulsar(boton('Continuar'))
@@ -418,6 +421,8 @@ describe('película', () => {
 
     await pulsar(casilla('eMuwarez'))
     await pulsar(casilla('N.O.B.S'))
+    await esperar(() => texto().includes('N.O.B.S disponible'))
+    expect(texto()).not.toContain('eMuwarez no disponible')
     expect(boton('Subir a N.O.B.S')!.disabled).toBe(false)
     await pulsar(boton('Subir a N.O.B.S'))
     await esperar(() => onClose.mock.calls.length > 0)
