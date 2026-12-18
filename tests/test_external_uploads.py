@@ -285,3 +285,49 @@ def test_endpoint_needs_a_session_and_gives_the_report(client, auth_headers, mon
     assert body["targets"][0]["id"] == "emu" and "nombre" in body["targets"][0]
     assert body["rows"][0]["state"] == "ready" and body["rows"][0]["destinations"][0]["tracker"] == "nobs"
     assert body["sources"][0]["name"] == "eMuwarez" and body["ready_by_target"] == {"nobs": 1}
+
+
+def test_a_folder_matched_by_size_needs_the_year_in_its_name(conn, monkeypatch, tmp_path):
+    """A size window alone would take whatever title falls in it: the movie's year must be in the folder's name."""
+    conn.execute("INSERT INTO library_items (item_type, title, year, local_status, request_status, nomenclature_status, "
+                 "path, size_bytes, audio_languages, updated_at) VALUES ('movie', 'Otra', 2019, 'Disponible', "
+                 "'Sin petición', 'N/A', '/movies/Otra (2019)/Otra.mkv', ?, 'spa', CURRENT_TIMESTAMP)", (GiB,))
+    conn.commit()
+    other = conn.execute("SELECT MAX(id) FROM library_items").fetchone()[0]
+    for name, expected in (("Peli.2021.1080p", None), ("Otra.2019.1080p", other), ("Otra.20190.1080p", None)):
+        folder = tmp_path / "seed" / name
+        folder.mkdir(parents=True)
+        _read(conn, "emu", (1, name, GiB + 1024))
+        _qbit(monkeypatch, _torrent(folder, GiB + 1024))
+        assert _only(eu.report(conn))["item_id"] == expected, name
+
+
+def test_big_season_packs_do_not_read_each_episode(conn, monkeypatch, tmp_path):
+    """An anime pack has 1,000+ episodes: its destinations read them in one go, not one proposal per episode."""
+    torrents, uploads = [], []
+    for s in range(3):
+        conn.execute("INSERT INTO library_items (item_type, title, tvdb_id, local_status, request_status, "
+                     "nomenclature_status, updated_at) VALUES ('series', 'Anime', ?, 'Disponible', 'Sin petición', "
+                     "'N/A', CURRENT_TIMESTAMP)", (str(s),))
+        series = conn.execute("SELECT MAX(id) FROM library_items").fetchone()[0]
+        conn.execute("INSERT INTO library_items (item_type, title, parent_id, season_number, local_status, "
+                     "request_status, nomenclature_status, updated_at) VALUES ('season', 'Anime', ?, 1, 'Disponible', "
+                     "'Sin petición', 'N/A', CURRENT_TIMESTAMP)", (series,))
+        season = conn.execute("SELECT MAX(id) FROM library_items").fetchone()[0]
+        folder = tmp_path / "seed" / f"Anime{s}.S01"
+        folder.mkdir(parents=True)
+        conn.executemany("INSERT INTO library_items (item_type, title, parent_id, season_number, episode_number, path, "
+                         "size_bytes, audio_languages, local_status, request_status, nomenclature_status, updated_at) "
+                         "VALUES ('episode', 'Anime', ?, 1, ?, ?, 1000, 'spa', 'Disponible', 'Sin petición', 'N/A', "
+                         "CURRENT_TIMESTAMP)", [(season, e, f"{folder}/E{e}.mkv") for e in range(500)])
+        torrents.append(_torrent(folder, 500 * 1000))
+        uploads.append((s + 1, f"Anime{s} S01", 500 * 1000))
+    conn.commit()
+    _read(conn, "emu", *uploads)
+    _qbit(monkeypatch, *torrents)
+    queries = []
+    conn.set_trace_callback(queries.append)
+    report = eu.report(conn)
+    conn.set_trace_callback(None)
+    assert [r["item_type"] for r in report["rows"]] == ["season"] * 3
+    assert len(queries) < 200, len(queries)

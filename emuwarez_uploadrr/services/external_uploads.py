@@ -25,7 +25,12 @@ More than one left is ambiguous: nothing is guessed.
 MATCHING A TORRENT TO A LIBRARY ITEM. Its content as qBittorrent reports it must exist here at that same path: the new
 torrent is added to qBittorrent with it. Then, for a single file: the movie or episode whose file is that path (with the
 library's path mappings), else the only one of exactly that size. For a folder: the movie or season whose files are in
-it, else the only one whose files add up to its size plus at most PACK_EXTRAS_MAX of extras (.nfo, subtitles).
+it, else the only one whose files add up to its size plus at most PACK_EXTRAS_MAX of extras (.nfo, subtitles) and whose
+year (a movie) or season number (a season, «S01») is in the torrent's name: a size window alone would take whatever
+title happens to fall in it.
+
+The language rules see the library's languages, not the file's (no file is read for a report of thousands): Radarr and
+Sonarr report a Latin American track as "spa" too. Enqueuing checks them again with the file, as always.
 """
 from __future__ import annotations
 
@@ -42,10 +47,10 @@ from ..models import LocalStatus
 from . import emu_catalog, my_torrents, seeding_qbit, trackers
 from .also_upload import targets as upload_targets
 from .path_mapping import get_path_mappings, resolve_local_path
-from .tracker_rules import rules_for_upload
+from .tracker_rules import Rules, rules_for_upload, tracker_reason
 
 # What a folder torrent may hold besides its video files: .nfo, subtitles, artwork.
-PACK_EXTRAS_MAX = 64 * 1024 * 1024
+PACK_EXTRAS_MAX = 16 * 1024 * 1024
 _CHUNK = 500  # ids per IN (…): well under SQLite's variable limit
 
 _EXTENSION = re.compile(r"\.(mkv|mp4|m4v|avi|ts|m2ts|iso|wmv|mov|mpe?g|webm)$", re.I)
@@ -135,9 +140,14 @@ class _Library:
         self.by_folder: dict[str, set[int]] = {}
         sizes: dict[int, int] = {}
         files = conn.execute(
-            "SELECT id, item_type, parent_id, path, size_bytes FROM library_items "
+            "SELECT id, item_type, parent_id, path, size_bytes, year FROM library_items "
             "WHERE item_type IN ('movie', 'episode') AND local_status = ? AND path IS NOT NULL AND path != ''",
             (LocalStatus.AVAILABLE.value,)).fetchall()
+        # What a folder torrent's name must carry to match by size: a movie's year, a season's «S01».
+        self.name_marks: dict[int, str] = {f["id"]: str(f["year"]) for f in files
+                                           if f["item_type"] == "movie" and f["year"]}
+        self.name_marks.update((r["id"], f"s{r['season_number']:02d}") for r in conn.execute(
+            "SELECT id, season_number FROM library_items WHERE item_type = 'season' AND season_number IS NOT NULL"))
         self.file_sizes: dict[int, list[int]] = {}
         for f in files:
             owner = f["parent_id"] if f["item_type"] == "episode" else f["id"]  # a folder holds a movie or a season
@@ -162,7 +172,10 @@ class _Library:
         if not ids and size:
             low = bisect.bisect_left(self.folder_sizes, (size - PACK_EXTRAS_MAX, -1))
             high = bisect.bisect_right(self.folder_sizes, (size, float("inf")))
-            ids = {item_id for _s, item_id in self.folder_sizes[low:high]}
+            # «2019» must stand alone in the name, not inside «20190»: the key has no separators, so check the raw one.
+            words = set(re.findall(r"[a-z0-9]+", posixpath.basename(content).casefold()))
+            ids = {item_id for _s, item_id in self.folder_sizes[low:high]
+                   if self.name_marks.get(item_id) in words}
         return next(iter(ids)) if len(ids) == 1 else None
 
 
@@ -188,6 +201,19 @@ def _app_uploads(conn: sqlite3.Connection) -> tuple[dict[tuple[int, str], int], 
         if str(r["result_torrent_id"] or "").strip():
             made.add((tracker_id, str(r["result_torrent_id"]).strip()))
     return by_item, made
+
+
+def _rules(conn: sqlite3.Connection, item: dict, target: trackers.Tracker) -> Rules:
+    """`target`'s rules for `item` without reading any file. A season gets the tracker's own limits (films only) and
+    the language rule of each episode (season_pack.reglas_del_pack, one read of its episodes): the full check
+    (rules_for_upload) reads every episode's proposal, a thousand reads for an anime pack, so the resolution and group
+    limits of a pack are left to enqueuing."""
+    if item.get("item_type") != "season":
+        return rules_for_upload(conn, item, target.id, read_file=False)
+    if reason := tracker_reason(target, {"item_type": "season"}):
+        return Rules(False, reason, None)
+    from .season_pack import reglas_del_pack
+    return reglas_del_pack(item, target.id, conn)
 
 
 class _Destinations:
@@ -232,7 +258,7 @@ class _Destinations:
                       .get("conclusion") or {})
         if conclusion.get("ya_lo_tiene"):
             return self._entry(target, HAS_IT, emu_catalog.motivo_ya_lo_tiene(target))
-        rules = rules_for_upload(self.conn, item, target.id, read_file=False)
+        rules = _rules(self.conn, item, target)
         if not rules.permitido:
             return self._entry(target, REFUSED, i18n.t("No va a {tracker}: {motivo}", tracker=target.nombre,
                                                        motivo=rules.motivo))

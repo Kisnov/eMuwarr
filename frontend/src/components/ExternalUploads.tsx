@@ -88,6 +88,9 @@ export function ExternalUploadsModal({ onClose }: { onClose: () => void }) {
         <p className="sub-muted sub-t12">
           {t('Tus subidas hechas con otras herramientas: cada una se busca en qBittorrent y en la biblioteca, y se mira si podría ir a otro tracker con el mismo fichero y las mismas piezas. Solo se mira: no se cambia ni se sube nada.')}
         </p>
+        <p className="sub-muted sub-t12">
+          {t('Las normas de idioma se miran con los idiomas que da la biblioteca; al encolar se vuelven a mirar con el fichero.')}
+        </p>
         {failure ? (
           <div role="alert">
             <p>{failure}</p>

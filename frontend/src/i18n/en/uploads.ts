@@ -347,4 +347,5 @@ export const uploads: Record<string, string> = {
   '{n} de {total} a la vista': '{n} of {total} shown',
   '{n} subidas · {app} hechas con eMuwarr · {qbit} en qBittorrent · {matched} con su elemento · {ready} pueden ir a otro tracker': '{n} uploads · {app} made with eMuwarr · {qbit} in qBittorrent · {matched} with their item · {ready} can go to another tracker',
   '✓ Puede ir a {tracker}': '✓ Can go to {tracker}',
+  'Las normas de idioma se miran con los idiomas que da la biblioteca; al encolar se vuelven a mirar con el fichero.': 'The language rules are checked against the languages the library reports; queuing checks them again against the file.',
 }
