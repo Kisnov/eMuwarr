@@ -408,5 +408,4 @@ código disponible. Va sin garantía de ningún tipo.
 ## Agradecimientos
 
 eMuwarr parte de eMuwarez Uploadrr, el proyecto original de Alvaro (Rovaal-code). Él creó la aplicación sobre la que
-se ha construido todo lo demás y dio permiso para publicarla como software libre. Gracias, Alvaro: sin tu trabajo
-esto no existiría.
+se ha construido todo lo demás y dio permiso para publicarla como software libre. Gracias por tu trabajo, Alvaro.
