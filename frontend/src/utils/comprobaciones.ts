@@ -1,4 +1,4 @@
-import type { UploadCheck, UploadChecksResult } from '../api/uploads'
+import type { UploadCheck } from '../api/uploads'
 import { t } from '../i18n'
 
 // Por qué no se puede subir: la primera comprobación fallida y cuántas más hay. Sin ninguna fallida (el backend dijo
@@ -13,13 +13,13 @@ export function motivoDelBloqueo(checks: UploadCheck[] | undefined): string {
   })
 }
 
-// «eMuwarez disponible» va en todas las pasadas (alcance `all`, la última), pero solo puede bloquear si eMuwarez es
-// destino: subiendo solo a N.O.B.S o Milnueve, su fallo cuenta como omitida y `ready` sale de las demás. Las demás
-// llegan todas, porque la de eMuwarez solo corre si ninguna anterior falló.
-export function segunDestinos(r: UploadChecksResult | null, conEmu: boolean): UploadChecksResult | null {
-  if (!r || conEmu || !r.checks.some(c => c.id === 'emuwarez' && c.status === 'fail')) return r
-  const checks = r.checks.map(c => c.id === 'emuwarez'
-    ? { ...c, status: 'skip' as const, message: t('eMuwarez no es destino de esta subida (se omite)') }
-    : c)
-  return { ...r, checks, ready: checks.every(c => c.status !== 'fail') }
+// The job page's check rows: the fixed ones, then another destination's connection check (upload_checks.check_id_de:
+// «tracker_<id>», its own label names the tracker), one row each. With those and no eMuwarez check, eMuwarez wasn't a
+// destination: no «Pendiente» row for it.
+export function conOtrosTrackers<T extends { id: string; label: string }>(
+  fijas: T[], checks: readonly Pick<UploadCheck, 'id'>[], etiqueta: string,
+): { id: string; label: string }[] {
+  const otros = checks.filter(c => c.id.startsWith('tracker_'))
+  const conEmu = !otros.length || checks.some(c => c.id === 'emuwarez')
+  return [...fijas.filter(x => x.id !== 'emuwarez' || conEmu), ...otros.map(c => ({ id: c.id, label: etiqueta }))]
 }

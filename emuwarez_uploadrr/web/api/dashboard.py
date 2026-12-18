@@ -78,9 +78,11 @@ def dashboard_recommendations(
     (compatible request → unique/upload → missing/request). Replaces the old
     request-priority feed shown under 'Actividad reciente'."""
     from emuwarez_uploadrr.services.library import get_dashboard_recommendations
+    totals: dict[int, int] = {}
     with _get_conn() as conn:
-        rows = get_dashboard_recommendations(conn, limit=limit)
+        rows = get_dashboard_recommendations(conn, limit=limit, totals=totals)
     return DashboardRecommendationsResponse(
+        group_totals={str(g): n for g, n in totals.items()},
         items=[
             DashboardRecommendationItem(**{k: r.get(k) for k in DashboardRecommendationItem.model_fields})
             for r in rows

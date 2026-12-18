@@ -410,5 +410,4 @@ comes with no warranty of any kind.
 ## Thanks
 
 eMuwarr grew out of eMuwarez Uploadrr, the original project by Alvaro (Rovaal-code). He created the app everything
-else was built on and gave permission to publish it as free software. Thank you, Alvaro: without your work this
-wouldn't exist.
+else was built on and gave permission to publish it as free software. Thanks for your work, Alvaro.

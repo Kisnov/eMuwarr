@@ -190,8 +190,7 @@ def test_upload_checks_show_a_yellow_check(db_conn, tmp_path, monkeypatch):
     from emuwarez_uploadrr.services import media_info_service
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 2048)
-    monkeypatch.setattr(media_info_service, "build_mediainfo_report",
-                        lambda *a, **k: {"available": True, "spam_signatures": FINDINGS})
+    monkeypatch.setattr(media_info_service, "cached_track_notices", lambda path: {"spam_signatures": FINDINGS})
     r = uc.run_upload_checks(db_conn, _movie(db_conn, f), scope="content", ajustes={"tag": "GRUPO"})
     check = next(c for c in r["checks"] if c["id"] == "spam_signatures")
     assert check["status"] == "skip" and check["label"] == "El archivo lleva firmas o publicidad de otros"
@@ -205,8 +204,7 @@ def test_outside_an_mkv_the_title_and_names_stay(db_conn, tmp_path, monkeypatch)
     from emuwarez_uploadrr.services import media_info_service
     f = tmp_path / "movie.mp4"
     f.write_bytes(b"x" * 2048)
-    monkeypatch.setattr(media_info_service, "build_mediainfo_report",
-                        lambda *a, **k: {"available": True, "spam_signatures": FINDINGS[:1]})
+    monkeypatch.setattr(media_info_service, "cached_track_notices", lambda path: {"spam_signatures": FINDINGS[:1]})
     r = uc.run_upload_checks(db_conn, _movie(db_conn, f), scope="content")
     check = next((c for c in r["checks"] if c["id"] == "spam_signatures"), None)
     assert check and check["message"] == ("El título interno «Peli www.falsa.com» lleva «www.falsa.com». " + CLOSING)
@@ -216,8 +214,7 @@ def test_an_explicit_empty_tag_is_no_group(db_conn, tmp_path, monkeypatch):
     from emuwarez_uploadrr.services import media_info_service
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 2048)
-    monkeypatch.setattr(media_info_service, "build_mediainfo_report",
-                        lambda *a, **k: {"available": True, "spam_signatures": FINDINGS[2:3]})
+    monkeypatch.setattr(media_info_service, "cached_track_notices", lambda path: {"spam_signatures": FINDINGS[2:3]})
     item = _movie(db_conn, f)
     db_conn.execute("UPDATE library_items SET release_group = 'GRUPO' WHERE id = ?", (item,))
     db_conn.commit()
@@ -230,8 +227,7 @@ def test_through_a_symbolic_link_the_title_and_names_stay(db_conn, tmp_path, mon
     from emuwarez_uploadrr.services import media_info_service
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 2048)
-    monkeypatch.setattr(media_info_service, "build_mediainfo_report",
-                        lambda *a, **k: {"available": True, "spam_signatures": FINDINGS[:1]})
+    monkeypatch.setattr(media_info_service, "cached_track_notices", lambda path: {"spam_signatures": FINDINGS[:1]})
     monkeypatch.setattr(uc, "_edits_apply", lambda conn, path, link: False)
     r = uc.run_upload_checks(db_conn, _movie(db_conn, f), scope="content")
     check = next(c for c in r["checks"] if c["id"] == "spam_signatures")
@@ -264,7 +260,7 @@ def test_upload_checks_say_nothing_for_a_clean_file(db_conn, tmp_path, monkeypat
     from emuwarez_uploadrr.services import media_info_service
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 2048)
-    monkeypatch.setattr(media_info_service, "build_mediainfo_report", lambda *a, **k: {"available": False})
+    monkeypatch.setattr(media_info_service, "cached_track_notices", lambda path: {})
     ids = [c["id"] for c in uc.run_upload_checks(db_conn, _movie(db_conn, f), scope="content")["checks"]]
     assert "spam_signatures" not in ids
 
@@ -291,3 +287,8 @@ def test_a_real_mkv(tmp_path):
                                      text=True).stdout)
     kinds = sorted(f["kind"] for f in ss.findings(info))
     assert kinds == ["ad_subtitle", "attachment", "tag", "title", "track_name"]
+    # The report keeps them, and the upload checks read them back from the notice cache without reading the file.
+    from emuwarez_uploadrr.services import media_info_service
+    report = media_info_service.build_mediainfo_report(str(out))
+    assert sorted(f["kind"] for f in report["spam_signatures"]) == kinds
+    assert media_info_service.cached_track_notices(str(out))["spam_signatures"] == report["spam_signatures"]

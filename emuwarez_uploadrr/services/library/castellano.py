@@ -28,14 +28,16 @@ def _leaf_audio(row, has_castellano):
 
 
 def _leaf_subs(row, has_castellano):
-    return has_castellano(row["subtitle_languages"])
+    # Spanish subtitles, Latin American ones too: only the audio has to be Castilian (emu_format.has_spanish_subtitles).
+    from ..emu_format import has_spanish_subtitles
+    return has_spanish_subtitles(row["subtitle_languages"])
 
 
 def _leaf_ok(row, has_castellano):
     """1 = Castilian present one way or the other, 0 = confirmed absent from
     both, None = can't tell yet (nothing read for at least one of them)."""
     audio = _leaf_audio(row, has_castellano)
-    subs = has_castellano(row["subtitle_languages"])
+    subs = _leaf_subs(row, has_castellano)
     if audio == 1 or subs == 1:
         return 1
     if audio == 0 and subs == 0:

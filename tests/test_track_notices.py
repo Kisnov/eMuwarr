@@ -173,34 +173,94 @@ def _movie(conn, path) -> int:
     return conn.execute("SELECT id FROM library_items ORDER BY id DESC LIMIT 1").fetchone()["id"]
 
 
+PAL_FILE = _info(VIDEO, _audio("es", 5760), _sub("es", 1200, forced=True), _sub("es", 40, forced=True))
+
+
+def _read_in_the_wizard(path, info, monkeypatch, **asked):
+    """What the wizard's name does first: build the file's report (here from a canned MediaInfo), which stays cached."""
+    from emuwarez_uploadrr.services import media_info_service as mis
+    monkeypatch.setattr(mis, "mediainfo_available", lambda: True)
+    monkeypatch.setattr(mis.media_probe, "run_mediainfo_json", lambda _p: info)
+    monkeypatch.setattr(mis, "source_engine_enabled", lambda conn=None: False)
+    return mis.build_mediainfo_report(str(path), **asked)
+
+
 def test_upload_checks_show_them_as_yellow_checks(db_conn, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import media_info_service
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 2048)
-    asked = {}
-
-    def report(path, radarr_source=None, idiomas_audio=None, conn=None):
-        asked.update(source=radarr_source, idiomas=idiomas_audio)
-        return {"available": True, "track_notices": {"forced_subtitles": ["A.", "B."], "audio_duration": ["C."]}}
-
-    monkeypatch.setattr(media_info_service, "build_mediainfo_report", report)
-    r = uc.run_upload_checks(db_conn, _movie(db_conn, f), scope="content", ajustes={"idiomas": {"2": "spa"}})
+    # Asked with a source and chosen languages: the notices depend on neither, so the checks find them anyway.
+    _read_in_the_wizard(f, PAL_FILE, monkeypatch, radarr_source="WEB-DL", idiomas_audio={1: "spa"})
+    from emuwarez_uploadrr.services import media_info_service as mis
+    monkeypatch.setattr(mis.media_probe, "run_mediainfo_json",
+                        lambda _p: (_ for _ in ()).throw(AssertionError("the checks read nothing")))
+    r = uc.run_upload_checks(db_conn, _movie(db_conn, f), scope="content")
     checks = {c["id"]: c for c in r["checks"]}
-    assert checks["forced_subtitles"] == {"id": "forced_subtitles", "label": "Revisa qué subtítulos van como forzados",
-                                          "status": "skip", "message": "A. B."}
-    assert checks["audio_duration"]["status"] == "skip" and checks["audio_duration"]["message"] == "C."
+    assert checks["forced_subtitles"]["status"] == "skip"
+    assert checks["forced_subtitles"]["label"] == "Revisa qué subtítulos van como forzados"
+    assert checks["forced_subtitles"]["message"].startswith("El subtítulo 1 (ESP) está marcado como forzado")
+    assert checks["audio_duration"]["status"] == "skip"
+    assert checks["audio_duration"]["message"].startswith("La pista de audio 1 (ESP) dura 1:36:00")
     assert r["ready"] is True
-    # Asked as the wizard's fields ask (Radarr's source, {position: code}), so their cached report is the one read.
-    assert asked == {"source": "WEB-DL", "idiomas": {2: "spa"}}
 
 
-def test_upload_checks_say_nothing_without_notices(db_conn, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import media_info_service
+def test_upload_checks_say_nothing_when_the_file_was_not_read(db_conn, tmp_path, monkeypatch):
+    """A batch's enqueue re-check of a file nobody named: no MediaInfo read just for a notice."""
+    from emuwarez_uploadrr.services import media_info_service as mis
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 2048)
-    monkeypatch.setattr(media_info_service, "build_mediainfo_report", lambda *a, **k: {"available": False})
+    monkeypatch.setattr(mis.media_probe, "run_mediainfo_json",
+                        lambda _p: (_ for _ in ()).throw(AssertionError("the checks read nothing")))
     ids = [c["id"] for c in uc.run_upload_checks(db_conn, _movie(db_conn, f), scope="content")["checks"]]
     assert "forced_subtitles" not in ids and "audio_duration" not in ids
+
+
+def test_a_changed_file_or_another_language_does_not_reuse_them(tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services import media_info_service as mis
+    f = tmp_path / "movie.mkv"
+    f.write_bytes(b"x" * 2048)
+    _read_in_the_wizard(f, PAL_FILE, monkeypatch)
+    assert mis.cached_track_notices(str(f))["audio_duration"]
+    set_language("en")
+    try:
+        assert mis.cached_track_notices(str(f))["audio_duration"] == []
+    finally:
+        set_language("es")
+    f.write_bytes(b"y" * 4096)
+    assert mis.cached_track_notices(str(f))["audio_duration"] == []
+    assert mis.cached_track_notices(str(tmp_path / "missing.mkv"))["audio_duration"] == []
+
+
+def test_a_report_left_out_of_the_cache_still_leaves_its_notices(db_conn, tmp_path, monkeypatch):
+    """A partial Source tool result keeps the report out of its cache; the notices, which don't depend on it, stay."""
+    from emuwarez_uploadrr.services import media_info_service as mis
+    f = tmp_path / "movie.mkv"
+    f.write_bytes(b"x" * 2048)
+    monkeypatch.setattr(mis, "_guardar_informe", lambda *a: None)
+    _read_in_the_wizard(f, PAL_FILE, monkeypatch)
+    ids = [c["id"] for c in uc.run_upload_checks(db_conn, _movie(db_conn, f), scope="content")["checks"]]
+    assert "forced_subtitles" in ids and "audio_duration" in ids
+
+
+def test_a_replacement_in_the_same_second_does_not_reuse_them(tmp_path, monkeypatch):
+    import os
+    from emuwarez_uploadrr.services import media_info_service as mis
+    f = tmp_path / "movie.mkv"
+    f.write_bytes(b"x" * 2048)
+    os.utime(f, ns=(1_700_000_000_100_000_000, 1_700_000_000_100_000_000))
+    _read_in_the_wizard(f, PAL_FILE, monkeypatch)
+    assert mis.cached_track_notices(str(f))["audio_duration"]
+    f.write_bytes(b"y" * 2048)
+    os.utime(f, ns=(1_700_000_000_900_000_000, 1_700_000_000_900_000_000))
+    assert mis.cached_track_notices(str(f))["audio_duration"] == []
+
+
+def test_a_notice_failure_never_breaks_the_report(tmp_path, monkeypatch):
+    f = tmp_path / "movie.mkv"
+    f.write_bytes(b"x" * 2048)
+    monkeypatch.setattr(tn, "track_notices", lambda info: (_ for _ in ()).throw(TypeError("odd field")))
+    report = _read_in_the_wizard(f, PAL_FILE, monkeypatch)
+    assert report["available"] is True
+    assert report["track_notices"] == {"forced_subtitles": [], "audio_duration": []}
 
 
 @pytest.mark.skipif(not (shutil.which("mediainfo") and shutil.which("mkvmerge") and shutil.which("ffmpeg")),

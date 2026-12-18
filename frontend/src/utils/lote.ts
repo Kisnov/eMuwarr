@@ -267,3 +267,46 @@ export function entradaDePeticion(
     item, peticion.id, peticion.req_season, peticion.req_scope === 'episode' ? peticion.req_episode : null,
     peticion.tracker)
 }
+
+/**
+ * «Subir seleccionadas» from recommendation rows (the Panel and Ideas): each row's real library item, as its «Subir»
+ * opens it, turned into batch entries. If what is ticked changes while the items load, it prepares again with what is
+ * ticked now (items already asked for aren't asked again). `stillHere` false (the section was left) gives null.
+ * Rows whose item no longer exists come back by name in `lost`; the rest go on.
+ */
+export async function prepareRecommendationBatch(
+  current: () => ReadonlyMap<string, DashboardRecommendationItem>,
+  getItem: (id: number) => Promise<LibraryItemResponse>,
+  stillHere: () => boolean,
+): Promise<{ entries: EntradaLote[]; lost: string[] } | null> {
+  const items = new Map<number, Promise<LibraryItemResponse>>()
+  const itemOf = (id: number) => {
+    if (!items.has(id)) items.set(id, getItem(id))
+    return items.get(id)!
+  }
+  let ticked = current()
+  let rows: DashboardRecommendationItem[]
+  let results: PromiseSettledResult<LibraryItemResponse>[]
+  for (;;) {
+    rows = [...ticked.values()]
+    results = await Promise.allSettled(rows.map(f => itemOf(f.library_target_id ?? f.id)))
+    if (!stillHere()) return null
+    const now = current()
+    if (now === ticked) break
+    ticked = now
+  }
+  const entries: EntradaLote[] = []
+  const lost: string[] = []
+  results.forEach((r, i) => {
+    if (r.status === 'fulfilled') entries.push(entradaDelPanel(rows[i], r.value))
+    else lost.push(t('«{name}»', { name: rows[i].content_name }))
+  })
+  return { entries, lost }
+}
+
+/** The sentence for rows of a batch whose content is gone from the library (see prepareRecommendationBatch). */
+export function lostRowsMessage(lost: string[]): string {
+  return lost.length === 1
+    ? t('No se pudo abrir {name}: puede que ya no esté en la biblioteca tras la última sincronización.', { name: lost[0] })
+    : t('No se pudieron abrir {names}: puede que ya no estén en la biblioteca tras la última sincronización.', { names: lost.join(', ') })
+}

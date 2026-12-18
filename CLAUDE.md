@@ -35,6 +35,10 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   Names that are stored or sent (tables and columns, settings keys, API routes, event names, the Uploadrr contract)
   keep their name unless a migration covers it. Conventional Commits with a one-line summary of the user-visible
   outcome (`fix: upload uses the uploads-folder link`).
+- Merge PRs with squash (enabled 2026-12-18): the commit takes the PR title (Spanish, the one exception to English
+  commit messages) with the PR's commits in its body, so `dev` has one commit per PR and `publicar.yml` counts its
+  `feat:`/`fix:` prefix whatever the branch is called. Merging `multitracker` (or a `release/vX.Y.Z` branch) into `dev`
+  stays a merge commit, so its history and the next merge of `dev` into it keep working.
 - Don't bump the version in a PR: `scripts/desplegar.sh --version` does it at release.
 - Commit identity is whatever the environment sets up; AI attribution in commits or comments is fine.
 
@@ -51,6 +55,11 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
 
 ## Verify
 
+- One command: `scripts/verificar.sh --rapid` (~20 s: ruff `E9,F` on the app and Uploadrr, the i18n tests and the
+  architecture guards below, `tsc` and the frontend i18n test) before every push; `--complet` runs everything CI runs
+  (the suites below). `--rapid` skips a part whose tools aren't installed, `--complet` fails. Opt-in pre-push hook that
+  runs `--rapid`: `git config core.hooksPath .githooks` (skip once with `git push --no-verify`). A new guard test goes
+  into its `guardas` list.
 - Backend: run the tests in Linux (hardlinks, mediainfo, mkvtoolnix), e.g. `python:3.15-slim` with
   `pip install -c constraints.txt -e ".[web,dev]"`, then `python -m pytest tests -q -p no:cacheprovider` (~5200 tests, ~7 min).
   On Windows, copy the tree into the container (`cp -r /src/. /w/`) rather than running on the bind mount.
@@ -74,7 +83,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   needs the `CODECOV_TOKEN` secret). On pushes to `dev` CI runs the backend only; `bundle.yml`
   builds the frontend on every push to `dev` (~40 s), even one that doesn't touch `frontend/`: Codecov compares a PR with
   dev's tip when it was opened, and without a size there it reports a +100% bundle.
-- `imagen-pr.yml` builds `ghcr.io/kisnov/emuwarr:pr-<n>` (amd64) for PRs from this repo's branches and deletes it when the PR closes; `limpieza-ghcr.yml` (daily) deletes untagged versions after 2 days and leftover `:pr-<n>` after 14; `etiquetas.yml` labels
+- `imagen-pr.yml` builds `ghcr.io/kisnov/emuwarr:pr-<n>` (amd64) only for PRs from this repo's branches that carry the `imagen` label (add it when a change must be tried on the NAS before merging, e.g. a migration that rewrites data; everything else is tried on `:dev`), and deletes it when the PR closes or loses the label; `limpieza-ghcr.yml` (daily) deletes untagged versions after 2 days and leftover `:pr-<n>` after 14; `etiquetas.yml` labels
   each PR by its title's Conventional Commits prefix, or its branch prefix when the title has none (on `pull_request`: GitHub blocks `pull_request_target` on public repos) and `scripts/notas_release.py` writes the release notes: sections with emojis by PR-title prefix (`feat:`, `fix:`…), no `by @author` unless the PR is from someone else; `.github/release.yml` only excludes labels.
 - `descargas.yml` (daily) writes the README's downloads badge, `descargas.json`, to the orphan branch `insignias` (never
   merge or delete it): `scripts/descargas_imagen.py` adds up the downloads of every published version (`X.Y.Z`
@@ -253,6 +262,48 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
 - Building on Windows: `.gitattributes` keeps text files LF, so a new checkout builds with `docker build .`. A checkout
   made before it is still CRLF, and a CRLF `docker-entrypoint.sh` fails with "no such file or directory": build
   from `git -c core.autocrlf=false archive HEAD`.
+
+## Scale to expect
+
+- Libraries hold thousands of films and episodes. A batch can be 31 seasons with hundreds of files, and an anime
+  pack can have 1,000+ episodes. Nothing may work only for small libraries: no unbounded queries returned whole to
+  the frontend, no N+1 reads, and long lists are virtualised (`RejillaVirtual`).
+- Media sits on a home NAS, often on spinning disks and a small CPU. Reading a file (MediaInfo, ffprobe, hashing) is
+  the slow part: read it once and cache it, never on a page load, and bound concurrency (`A_LA_VEZ` in
+  `useComprobaciones.ts` is 3).
+- Every tracker allows 30 API calls a minute per user, shared with Prowlarr, autobrr and the like. A feature that would
+  call once per item must use the catalog (`emu_catalog`) or batch.
+- Long jobs (syncs, batches, uploads) show progress, log start/end/failure, and are safe to resume or run twice.
+
+## Done means
+
+Before calling a change done:
+
+- Every field the frontend sends exists in the backend's request model, and the response has the exact shape and
+  names the frontend reads. Check both sides; don't assume.
+- New UI text goes through `t()`/`tj()` with its English entry, and new backend text through `t()`/`N_()` with its own.
+- Data written in one place publishes its push event from that place (no new polling).
+- Settings go only through `services/settings.py`.
+- New behaviour has a test that would fail if it broke, and the smallest relevant checks from Verify ran. Say in the PR
+  which were skipped and why.
+- A UI change was looked at at 390, 1440 and 2460 px wide (a table that looked fine at 1440 came out empty at 2460).
+- A `docs/PLAN.md` point it closes is deleted in the same change.
+
+## Mistakes agents keep making here
+
+- An i18n key without its English entry, or an English entry left unused (`test_i18n.py`, `i18n.test.tsx`). Two
+  i18n PRs merged in a row can collide on one key: merge `dev` and rerun those tests before merging the second.
+- Treating `zxx` like `und`, or translating text the code later reads back (the batch brake's markers).
+- Two branches bumping `SCHEMA_VERSION` to the same number: git shows no conflict on that line, only in the
+  cascade. A migration that isn't safe to run twice.
+- Holding an SQLite write transaction across a network call; logging or returning a raw URL with a key in it
+  (`url_sin_claves`).
+- Changing one side of the Uploadrr contract, or one of the byte-identical copies (`limitador_compartido.py`,
+  `cliente_unit3d.py`), but not the other.
+- A new `setInterval` instead of a push event; raw `vh`/`dvh` in CSS (use `calc(var(--vh100) * …)`).
+- `services/` importing from `web/`, SQL in `web/`, a setting read outside `services/settings.py`.
+- A real upload group or release name from the maintainer in tests, fixtures, docs or PRs: use `GRUPO`.
+- Resolving a CodeRabbit thread yourself, or pushing a nit fix on its own (it costs a review).
 
 ## Plan
 

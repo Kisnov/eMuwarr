@@ -564,6 +564,8 @@ class DashboardRecommendationItem(BaseModel):
 
 class DashboardRecommendationsResponse(BaseModel):
     items: list[DashboardRecommendationItem] = []
+    # Rows of groups 2, 3 and 4 before `limit` cut them, by group ("2", "3", "4").
+    group_totals: dict[str, int] = {}
 
 
 class EmuProfileResponse(BaseModel):

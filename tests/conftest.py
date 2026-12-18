@@ -172,6 +172,8 @@ def _sin_caches_de_otra_prueba():
     source_assistant.olvidar_proveedores_tmdb()
     season_pack.olvidar_planes()
     upload_folder._LIBRARY_CHECK.clear()
+    from emuwarez_uploadrr.services import media_info_service
+    media_info_service.forget_summaries()
 
 
 @pytest.fixture(autouse=True)

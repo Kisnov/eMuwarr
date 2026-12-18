@@ -105,8 +105,8 @@ def test_all_green_when_everything_passes(db_conn, tmp_path, monkeypatch):
     assert r["ready"] is True
 
 
-def test_una_subida_a_otro_tracker_no_comprueba_emuwarez(db_conn, tmp_path, monkeypatch):
-    """Solo N.O.B.S elegido: eMuwarez caído no la para (la comprobación sale omitida y no se llama)."""
+def _entorno_listo(db_conn, tmp_path, monkeypatch, probar):
+    """A file and an environment where everything before the trackers passes; `probar` answers each tracker's probe."""
     from emuwarez_uploadrr.services.settings import set_setting
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 2048)
@@ -115,14 +115,56 @@ def test_una_subida_a_otro_tracker_no_comprueba_emuwarez(db_conn, tmp_path, monk
     set_setting(db_conn, "uploadrr.path", str(tmp_path))
     import emuwarez_uploadrr.services.integration_tests as it
     monkeypatch.setattr(it, "test_qbit_connection", lambda **k: {"ok": True, "message": "ok"})
-    monkeypatch.setattr(it, "test_emuwarez_connection",
-                        lambda **k: (_ for _ in ()).throw(AssertionError("no debe llamarse")))
+    monkeypatch.setattr(it, "test_emuwarez_connection", probar)
     import emuwarez_uploadrr.services.image_hosts as ih
     monkeypatch.setattr(ih, "test_image_host", lambda hid, key=None, **k: {"ok": True})
+    return _movie_with_path(db_conn, str(f))
 
-    r = uc.run_upload_checks(db_conn, _movie_with_path(db_conn, str(f)), tracker="nobs")
+
+def test_una_subida_a_otro_tracker_comprueba_ese_tracker_y_no_emuwarez(db_conn, tmp_path, monkeypatch):
+    """Solo N.O.B.S elegido: se prueba N.O.B.S (con su contador) y eMuwarez, caído o no, ni se pregunta."""
+    probados = []
+
+    def probar(**k):
+        probados.append(k["tracker"])
+        return {"ok": True, "message": "ok"}
+    iid = _entorno_listo(db_conn, tmp_path, monkeypatch, probar)
+    r = uc.run_upload_checks(db_conn, iid, tracker="nobs")
+    por_id = {c["id"]: c for c in r["checks"]}
+    assert probados == ["nobs"] and "emuwarez" not in por_id
+    assert por_id["tracker_nobs"]["status"] == "ok" and "N.O.B.S" in por_id["tracker_nobs"]["label"]
+    assert r["ready"] is True
+
+
+def test_cada_destino_tiene_su_comprobacion_y_un_fallo_no_salta_las_demas(db_conn, tmp_path, monkeypatch):
+    """eMuwarez first, like the queue; a wrong N.O.B.S key fails its own check with «Ir a…» and the next one is still asked."""
+    probados = []
+
+    def probar(**k):
+        probados.append(k["tracker"])
+        assert k["enforce_rate_limit"] is False
+        if k["tracker"] == "nobs":
+            return {"ok": False, "status": "invalid_key", "message": "N.O.B.S no acepta la API key"}
+        return {"ok": True, "message": "ok"}
+    iid = _entorno_listo(db_conn, tmp_path, monkeypatch, probar)
+    r = uc.run_upload_checks(db_conn, iid, destinos=["nobs", "mnv", "emu", "nobs", "desconocido"])
+    assert probados == ["emu", "nobs", "mnv"]
+    ids = [c["id"] for c in r["checks"]]
+    assert ids[-3:] == ["emuwarez", "tracker_nobs", "tracker_mnv"]
+    nobs = {c["id"]: c for c in r["checks"]}["tracker_nobs"]
+    assert nobs["status"] == "fail" and nobs["fix"] == "api_key" and "N.O.B.S" in nobs["label"]
+    assert r["ready"] is False
+
+
+def test_un_limite_de_llamadas_no_es_una_clave_mala(db_conn, tmp_path, monkeypatch):
+    """rate_limited: the tracker is busy and the upload waits its turn, so it warns (yellow) without blocking or
+    offering to change the key."""
+    iid = _entorno_listo(db_conn, tmp_path, monkeypatch,
+                         lambda **k: {"ok": False, "status": "rate_limited", "message": "Espera 40 s."})
+    r = uc.run_upload_checks(db_conn, iid, destinos=["emu"])
     emu = {c["id"]: c for c in r["checks"]}["emuwarez"]
-    assert emu["status"] == "skip" and "N.O.B.S" in emu["message"]
+    assert emu["status"] == "skip" and "fix" not in emu and emu["message"] == (
+        "Espera 40 s. La subida esperará su turno; la API key no se ha podido probar.")
     assert r["ready"] is True
 
 
@@ -225,10 +267,32 @@ def test_blocked_when_neither_audio_nor_subtitles_are_castilian(db_conn, tmp_pat
     assert "eng" in check["message"]
 
 
-def test_latin_only_audio_without_castilian_subtitles_is_blocked(db_conn, tmp_path):
+def test_latin_only_audio_without_spanish_subtitles_is_blocked(db_conn, tmp_path):
+    f = tmp_path / "peli.mkv"; f.write_bytes(b"x")
+    iid = _movie_with_path(db_conn, str(f), audio_languages="es-419", subtitle_languages="eng")
+    assert _spanish_check(db_conn, iid)["status"] == "fail"
+
+
+def test_latin_subtitles_are_enough_without_castilian_audio(db_conn, tmp_path):
     f = tmp_path / "peli.mkv"; f.write_bytes(b"x")
     iid = _movie_with_path(db_conn, str(f), audio_languages="es-419", subtitle_languages="es-419")
-    assert _spanish_check(db_conn, iid)["status"] == "fail"
+    assert _spanish_check(db_conn, iid)["status"] == "ok"
+
+
+def test_latin_audio_the_library_has_as_spa_is_read_from_the_file(db_conn, tmp_path, monkeypatch):
+    """Radarr reports an es-419 track as "spa": the file's own read tells it is Latin American. Latin American audio
+    is not Castilian; Latin American subtitles still count for eMuwarez."""
+    from emuwarez_uploadrr.services import media_info_service
+    monkeypatch.setattr(media_info_service, "read_media_info_summary",
+                        lambda p: {"audio_languages": "LAT / ENG", "subtitle_languages": "ENG"})
+    f = tmp_path / "peli.mkv"; f.write_bytes(b"x")
+    iid = _movie_with_path(db_conn, str(f), audio_languages="spa / eng", subtitle_languages="eng")
+    check = _spanish_check(db_conn, iid)
+    assert check["status"] == "fail" and "LAT" in check["message"]
+    monkeypatch.setattr(media_info_service, "read_media_info_summary",
+                        lambda p: {"audio_languages": "ENG", "subtitle_languages": "LAT / ENG"})
+    media_info_service.forget_summaries()
+    assert _spanish_check(db_conn, iid)["status"] == "ok"
 
 
 def test_an_iso_without_stored_languages_reads_its_main_title(db_conn, tmp_path, monkeypatch):
@@ -584,3 +648,27 @@ def test_la_comprobacion_dice_la_carpeta_de_subidas_del_disco_del_archivo(db_con
     check = next(c for c in r["checks"] if c["id"] == "carpeta_subida")
     assert check["status"] == "ok" and check["link"] == "hard"
     assert check["message"] == f"{disk_b / 'uploads'} (enlace duro)"
+
+
+def test_un_bdremux_con_parametros_de_x264_avisa_con_ir_a_source_sin_bloquear(db_conn, tmp_path, monkeypatch):
+    """Concrete Source notice in the checks: the reason and a «source» fix, as a yellow check. Another Source doesn't
+    even read MediaInfo for it."""
+    from emuwarez_uploadrr.services import media_info_service
+    leidos = []
+
+    def lee(path):
+        leidos.append(path)
+        return "x264"
+    monkeypatch.setattr(media_info_service, "read_encoder", lee)
+    f = tmp_path / "movie.mkv"
+    f.write_bytes(b"x" * 2048)
+    iid = _movie_with_path(db_conn, str(f), source="BDRemux")
+    r = uc.run_upload_checks(db_conn, iid, scope="content")
+    source = {c["id"]: c for c in r["checks"]}["source"]
+    assert source["status"] == "skip" and source["fix"] == "source"
+    assert "BDRemux" in source["message"] and "x264" in source["message"]
+    assert r["ready"] is True
+    otra = _movie_with_path(db_conn, str(f), source="BluRay")
+    leidos.clear()
+    assert "source" not in {c["id"] for c in uc.run_upload_checks(db_conn, otra, scope="content")["checks"]}
+    assert leidos == []
