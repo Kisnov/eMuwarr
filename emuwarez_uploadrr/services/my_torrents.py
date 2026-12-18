@@ -158,6 +158,12 @@ def _current_state(conn: sqlite3.Connection, tracker: Tracker) -> Optional[dict[
     return state if state.get("leido_at") and state.get("usuario") == user else None
 
 
+def reading_of(conn: sqlite3.Connection, tracker: Tracker) -> Optional[dict[str, Any]]:
+    """The state of the last reading of your uploads on `tracker` (`leido_at`, `usuario`), or None without one of the
+    user in its settings."""
+    return _current_state(conn, tracker)
+
+
 def reading_for_moderation(conn: sqlite3.Connection) -> dict[str, tuple[datetime, frozenset[int]]]:
     """{tracker: (cuándo, ids)} de la última lectura de tus subidas en cada tracker que la tiene, para
     `pending_moderation`. Se pide una vez para toda la lista de subidas."""
