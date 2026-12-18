@@ -41,8 +41,8 @@ def test_well_marked_subtitles_say_nothing():
 
 def test_a_full_track_marked_forced_is_named():
     notices = tn.forced_subtitle_notices(_info(_sub("es", 1200, forced=True), _sub("es", 40, forced=True)))
-    assert len(notices) == 1
-    assert notices[0].startswith("El subtítulo 1 (ESP) está marcado como forzado, pero parece completo")
+    assert notices == ["El subtítulo 1 (ESP) está marcado como forzado, pero parece completo: tiene 1200 líneas y el "
+                       "forzado de ese idioma muchas menos. Un reproductor lo activaría solo en lugar del forzado."]
 
 
 def test_a_short_track_not_marked_forced_is_named():
@@ -89,8 +89,30 @@ def test_a_pal_dub_is_named_as_such():
 
 
 def test_a_longer_track_or_another_gap_says_so():
-    longer = tn.audio_duration_notices(_info(VIDEO, _audio("es", 6000 * 1.1)))
-    assert "un 10 % más. Puede estar desincronizada o faltarle un trozo." in longer[0]
+    assert tn.audio_duration_notices(_info(VIDEO, _audio("es", 6600))) == [
+        "La pista de audio 1 (ESP) dura 1:50:00 y el vídeo 1:40:00: un 10 % más. Puede estar desincronizada o "
+        "faltarle un trozo."]
+
+
+def test_longer_audio_in_the_pal_band_is_not_called_a_pal_dub():
+    """A PAL dub on a film-speed video is shorter; 4 % longer audio is something else."""
+    assert tn.audio_duration_notices(_info(VIDEO, _audio("es", 6000 * 25 / 23.976))) == [
+        "La pista de audio 1 (ESP) dura 1:44:16 y el vídeo 1:40:00: un 4 % más. Puede estar desincronizada o "
+        "faltarle un trozo."]
+
+
+@pytest.mark.parametrize("title", ["Comentarios del director", "Audiodescripción"])
+def test_commentary_or_description_alone_says_nothing(title):
+    assert tn.audio_duration_notices(_info(VIDEO, _audio("es", 5000, title=title))) == []
+
+
+@pytest.mark.parametrize("value", ["inf", "Infinity", "nan", "-5", "abc"])
+def test_odd_numbers_are_ignored(value):
+    assert tn.forced_subtitle_notices(_info(_sub("es", 1200, forced=True), _sub("es", value))) == []
+    assert tn.audio_duration_notices(_info(VIDEO, _audio("es", value))) == []
+    no_length = {"media": {"track": [{"@type": "General", "Duration": value}, {"@type": "Video", "Duration": value},
+                                     _audio("es", 100)]}}
+    assert tn.audio_duration_notices(no_length) == []
 
 
 @pytest.mark.parametrize("info", [
@@ -114,8 +136,14 @@ def test_english_text():
         notices = tn.track_notices(_info(VIDEO, _audio("es", 5760), _sub("es", 1200, forced=True), _sub("es", 40)))
     finally:
         set_language("es")
-    assert notices["audio_duration"][0].startswith("Audio track 1 (ESP) lasts 1:36:00 and the video 1:40:00")
-    assert notices["forced_subtitles"][0].startswith("Subtitle 1 (ESP) is marked forced")
+    assert notices == {
+        "audio_duration": ["Audio track 1 (ESP) lasts 1:36:00 and the video 1:40:00: 4 % shorter. It is usually a dub "
+                           "from a PAL (25 fps) copy that was not adjusted, and it drifts out of sync."],
+        "forced_subtitles": [
+            "Subtitle 1 (ESP) is marked forced, but it looks full: it has 1200 lines and the forced one of that "
+            "language far fewer. A player would turn it on by itself instead of the forced one.",
+            "Subtitle 2 (ESP) looks forced (40 lines against 1200 in the full one), but it is not marked forced and "
+            "its name does not say so."]}
 
 
 # ---- in the upload checks ------------------------------------------------------------------------------------------
@@ -146,8 +174,8 @@ def test_upload_checks_show_them_as_yellow_checks(db_conn, tmp_path, monkeypatch
     f.write_bytes(b"x" * 2048)
     asked = {}
 
-    def report(path, idiomas_audio=None, conn=None, **_):
-        asked["idiomas"] = idiomas_audio
+    def report(path, radarr_source=None, idiomas_audio=None, conn=None):
+        asked.update(source=radarr_source, idiomas=idiomas_audio)
         return {"available": True, "track_notices": {"forced_subtitles": ["A.", "B."], "audio_duration": ["C."]}}
 
     monkeypatch.setattr(media_info_service, "build_mediainfo_report", report)
@@ -157,8 +185,8 @@ def test_upload_checks_show_them_as_yellow_checks(db_conn, tmp_path, monkeypatch
                                           "status": "skip", "message": "A. B."}
     assert checks["audio_duration"]["status"] == "skip" and checks["audio_duration"]["message"] == "C."
     assert r["ready"] is True
-    # Asked as the nomenclature asks ({position: code}), so the wizard's cached report is the one read.
-    assert asked["idiomas"] == {2: "spa"}
+    # Asked as the wizard's fields ask (Radarr's source, {position: code}), so their cached report is the one read.
+    assert asked == {"source": "WEB-DL", "idiomas": {2: "spa"}}
 
 
 def test_upload_checks_say_nothing_without_notices(db_conn, tmp_path, monkeypatch):

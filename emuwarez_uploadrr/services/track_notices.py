@@ -13,6 +13,7 @@ Pure: it takes the parsed MediaInfo JSON and returns translated sentences.
 """
 from __future__ import annotations
 
+import math
 from typing import Any, Optional
 
 from ..i18n import t
@@ -27,7 +28,7 @@ DURATION_MIN_RATIO = 0.03
 DURATION_MIN_SECONDS = 20.0
 # Below this the video is too short for a percentage to mean anything (a sample, a test file).
 DURATION_MIN_VIDEO_SECONDS = 60.0
-# A PAL speed-up (25 / 23.976) changes the length by 4.1-4.3 %: this band names it as the likely cause.
+# A PAL speed-up (25 / 23.976) makes the dub 4.1 % shorter: this band of shorter audio names it as the likely cause.
 PAL_BAND = (0.035, 0.05)
 
 
@@ -36,7 +37,7 @@ def _number(value: Any) -> Optional[float]:
         number = float(value)
     except (TypeError, ValueError):
         return None
-    return number if number > 0 else None
+    return number if math.isfinite(number) and number > 0 else None
 
 
 def _clock(seconds: float) -> str:
@@ -82,7 +83,7 @@ def forced_subtitle_notices(info: dict) -> list[str]:
 
 def audio_duration_notices(info: dict) -> list[str]:
     """One sentence per main audio track that is 3 % (and 20 s) longer or shorter than the video."""
-    from .media_info_service import pistas_principales, track_language
+    from .media_info_service import es_secundaria, track_language
 
     tracks = media_probe.media_tracks(info)
     video = _number(media_probe.first_track(info, "Video").get("Duration")) or _number(
@@ -90,11 +91,11 @@ def audio_duration_notices(info: dict) -> list[str]:
     if not video or video < DURATION_MIN_VIDEO_SECONDS:
         return []
     audio = [tr for tr in tracks if tr.get("@type") == "Audio"]
-    main = pistas_principales(audio)
     notices: list[str] = []
     for position, track in enumerate(audio, 1):
         length = _number(track.get("Duration"))
-        if track not in main or not length:
+        # Commentary and audio description are left out even when they are all the audio there is.
+        if es_secundaria(track) or not length:
             continue
         gap = length - video
         ratio = abs(gap) / video
@@ -106,8 +107,9 @@ def audio_duration_notices(info: dict) -> list[str]:
                       **values) if gap < 0 else
                     t("La pista de audio {n} ({language}) dura {audio} y el vídeo {video}: un {percent} % más.",
                       **values))
+        # A PAL dub on a film-speed video is shorter; longer audio is another story (a PAL video, a wrong cut).
         cause = (t("Suele ser un doblaje de una copia PAL (25 fps) sin ajustar, que se va desincronizando.")
-                 if PAL_BAND[0] <= ratio <= PAL_BAND[1] else
+                 if gap < 0 and PAL_BAND[0] <= ratio <= PAL_BAND[1] else
                  t("Puede estar desincronizada o faltarle un trozo."))
         notices.append(f"{sentence} {cause}")
     return notices
