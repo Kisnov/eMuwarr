@@ -49,13 +49,15 @@ def forced_subtitle_notices(info: dict) -> list[str]:
     """One sentence per subtitle track whose forced mark doesn't fit its length next to the others of its language."""
     from .media_info_service import track_language
     from .mkv_remux import _is_forced
+    from .spam_signatures import is_advert
 
     by_language: dict[str, list[tuple[int, int, bool]]] = {}
     texts = [tr for tr in media_probe.media_tracks(info) if tr.get("@type") == "Text"]
     for position, track in enumerate(texts, 1):
         count = _number(track.get("ElementCount"))
         language = track_language(track)
-        if not count or language == "UND":
+        # An advert track is flagged by its own check; it is no forced/full candidate.
+        if not count or language == "UND" or is_advert(track):
             continue
         forced = _is_forced({"forced_track": str(track.get("Forced") or "").lower() == "yes",
                              "track_name": track.get("Title")})

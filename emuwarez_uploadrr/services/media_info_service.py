@@ -18,7 +18,7 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Optional
 
-from . import disc_info, emu_format, media_probe, track_notices, transient_failures
+from . import disc_info, emu_format, media_probe, spam_signatures, track_notices, transient_failures
 from .full_disc import disc_folder_root, is_full_disc
 from ..i18n import language, t
 from ..integrations.base import texto_de_error
@@ -72,6 +72,17 @@ def _track_notices_of(info: dict, path: Path) -> dict:
         return dict(_NO_TRACK_NOTICES)
 
 
+def _spam_of(info: dict, path: Path) -> list[dict]:
+    """The report's signature findings (services/spam_signatures.py), advisory like the track notices."""
+    if is_full_disc(str(path)):
+        return []
+    try:
+        return spam_signatures.findings(info)
+    except Exception:  # noqa: BLE001
+        logger.warning("Firmas en metadatos fallaron para %s", path, exc_info=True)
+        return []
+
+
 # The track notices of each file read, apart from the reports: they depend only on the file (as it is now, to the
 # nanosecond) and the interface language, not on the source or the chosen languages, and they are kept even when the
 # report isn't (a partial Source tool result). `cached_track_notices` reads them; the upload checks read nothing else.
@@ -103,7 +114,7 @@ def cached_track_notices(path: str) -> dict:
     stamp = _file_stamp(path)
     with _REPORT_CACHE_LOCK:
         notices = _NOTICE_CACHE.get((*stamp, language())) if stamp else None
-    return notices or dict(_NO_TRACK_NOTICES)
+    return notices or {**_NO_TRACK_NOTICES, "spam_signatures": []}
 
 
 def source_engine_enabled(conn=None) -> bool:
@@ -625,9 +636,12 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
                "source_signals": source_signals,
                # Forced subtitles marked wrong and audio tracks that don't last as long as the video: notices only.
                # Not for a disc, whose report is a playlist's.
-               "track_notices": _track_notices_of(info, p)}
+               "track_notices": _track_notices_of(info, p),
+               # Signatures and ads someone left in the metadata (a site in the title, a one-line advert subtitle).
+               "spam_signatures": _spam_of(info, p)}
     if language() == _idioma_informe:
-        _keep_track_notices(_stamp_informe, _idioma_informe, report["track_notices"])
+        _keep_track_notices(_stamp_informe, _idioma_informe,
+                            {**report["track_notices"], "spam_signatures": report["spam_signatures"]})
     # A medias no se guarda: la próxima lectura vuelve a pasar la herramienta.
     _incompleto = _engine_on and (_engine_result is None or bool(_engine_result.get("partial")))
     if _incompleto:

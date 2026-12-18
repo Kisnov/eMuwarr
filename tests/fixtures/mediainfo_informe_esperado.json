@@ -109,6 +109,7 @@
    "mediainfo_encoder": "x264",
    "mediainfo_reencoded": true
   },
+  "spam_signatures": [],
   "track_notices": {
    "audio_duration": [],
    "forced_subtitles": []
@@ -224,6 +225,7 @@
    "mediainfo_encoder": "x264",
    "mediainfo_reencoded": true
   },
+  "spam_signatures": [],
   "track_notices": {
    "audio_duration": [],
    "forced_subtitles": []

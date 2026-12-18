@@ -262,6 +262,23 @@ checks: dict[str, str] = {
     "Suele ser un doblaje de una copia PAL (25 fps) sin ajustar, que se va desincronizando.":
         "It is usually a dub from a PAL (25 fps) copy that was not adjusted, and it drifts out of sync.",
     "Puede estar desincronizada o faltarle un trozo.": "It may be out of sync or missing a part.",
+    # services/spam_signatures.py and its yellow check in upload_checks.py
+    "El archivo lleva firmas o publicidad de otros": "The file carries someone else's signatures or ads",
+    "la pista de audio {n}": "audio track {n}",
+    "el subtítulo {n}": "subtitle {n}",
+    "la pista de vídeo": "the video track",
+    "El título interno «{value}» lleva «{match}».": "The internal title «{value}» carries «{match}».",
+    "El nombre de {track}, «{value}», lleva «{match}».": "The name of {track}, «{value}», carries «{match}».",
+    "La etiqueta {name} lleva «{match}».": "The {name} tag carries «{match}».",
+    "El adjunto «{value}» lleva «{match}».": "The attachment «{value}» carries «{match}».",
+    "Parece un anuncio, no un subtítulo: {track} («{value}», una línea).":
+        "It looks like an ad, not a subtitle: {track} («{value}», one line).",
+    "Parece un anuncio, no un subtítulo: {track} («{value}», {lines} líneas).":
+        "It looks like an ad, not a subtitle: {track} («{value}», {lines} lines).",
+    "Preparar la subida no lo quita: límpialo con MKVToolNix en el original o en una copia, nunca en un archivo que "
+    "se esté sembrando.":
+        "Preparing the upload does not remove it: clean it with MKVToolNix in the original or in a copy, never in a "
+        "file that is being seeded.",
     # web/api/uploads.py (the checks routes)
     "Elemento no encontrado.": "Item not found.",
     "Tracker desconocido: {tracker}.": "Unknown tracker: {tracker}.",
