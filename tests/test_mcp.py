@@ -574,15 +574,19 @@ def test_stdio_se_cierra_al_apagarlo(isolated_db):
 
 
 def test_stdio_con_una_base_mas_nueva_lo_dice_por_stderr(isolated_db, monkeypatch, capsys):
-    from emuwarez_uploadrr import database
-
-    def nueva(*a, **k):
-        raise database.BaseMasNuevaError("la base es de una versión más nueva")
-    monkeypatch.setattr(database, "db", nueva)
-    monkeypatch.setattr("sys.stdin", io.StringIO(""))
-    assert stdio.main() == 1
+    from emuwarez_uploadrr.cli import main
+    from emuwarez_uploadrr.database import SCHEMA_VERSION, olvidar_esquema, set_state
+    with db() as conn:
+        mcp_tokens.set_enabled(conn, True)
+        set_state(conn, "schema_version", str(SCHEMA_VERSION + 1))  # left by a newer eMuwarr
+    olvidar_esquema()
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "ping"}) + "\n"))
+    try:
+        assert main(["mcp"]) == 1
+    finally:
+        olvidar_esquema()
     salida = capsys.readouterr()
-    assert salida.out == "" and "más nueva" in salida.err
+    assert salida.out == "" and "✗" in salida.err and "desactivado" not in salida.err
 
 
 def test_la_cli_no_acepta_otra_base(isolated_db, tmp_path, capsys):
