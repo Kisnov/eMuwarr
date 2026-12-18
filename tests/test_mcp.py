@@ -33,9 +33,15 @@ def local(client):
 def _sin_limite():
     mcp_http.limiter._hits.clear()
     mcp_http.auth_failures._hits.clear()
+    tools._last_start.clear()
+    tools._my_uploads_running = False
+    tools._my_uploads_last = None
     yield
     mcp_http.limiter._hits.clear()
     mcp_http.auth_failures._hits.clear()
+    tools._last_start.clear()
+    tools._my_uploads_running = False
+    tools._my_uploads_last = None
 
 
 def _activar(local, auth_headers, **extra):
@@ -158,8 +164,7 @@ def test_cambiar_la_contrasena_revoca_los_tokens(local, auth_headers, token):
 
 
 def test_nombre_y_permiso_se_validan(local, auth_headers):
-    for cuerpo in ({"name": "  "}, {"name": "x" * 61}, {"name": "ok", "scope": "upload"},
-                   {"name": "ok", "scope": "process"}):
+    for cuerpo in ({"name": "  "}, {"name": "x" * 61}, {"name": "ok", "scope": "upload"}):
         assert local.post("/api/mcp/tokens", json=cuerpo, headers=auth_headers).status_code == 422, cuerpo
 
 
@@ -188,7 +193,7 @@ def test_inicio_y_lista_de_herramientas(local, token):
                               headers={**ACCEPT, "Authorization": f"Bearer {token}"})
     assert notificacion.status_code == 202
     lista = _rpc(local, token, "tools/list").json()["result"]["tools"]
-    assert {t["name"] for t in lista} == set(tools.BY_NAME)
+    assert {t["name"] for t in lista} == {t.name for t in tools.TOOLS if t.scope == "read"}
     for herramienta in lista:
         assert herramienta["annotations"]["readOnlyHint"] is True
         assert herramienta["inputSchema"]["type"] == "object"
@@ -243,18 +248,18 @@ def datos(tmp_path, monkeypatch):
     return {"claves": claves, "item_id": item_id, "job_id": job}
 
 
-def test_cada_herramienta_responde_sin_claves(local, token, datos):
+def test_cada_herramienta_responde_sin_claves(local, token, token_process, datos):
     llamadas = {
         "library_summary": {}, "search_library": {"limit": 5}, "get_item": {"item_id": datos["item_id"]},
         "list_requests": {}, "list_uploads": {}, "get_upload": {"job_id": datos["job_id"]},
-        "get_logs": {"query": "registro"}, "list_instances": {}, "tracker_status": {},
+        "get_logs": {"query": "registro"}, "list_instances": {}, "tracker_status": {}, "get_sync_progress": {},
     }
-    assert set(llamadas) == set(tools.BY_NAME), "a new tool needs a call here"
+    assert set(llamadas) == {t.name for t in tools.TOOLS if t.read_only}, "a new tool needs a call here"
     with db() as conn:
         secretos = mcp_tokens.stored_secrets(conn)
     assert set(datos["claves"].values()) <= set(secretos)
     for nombre, argumentos in llamadas.items():
-        result = _call(local, token, nombre, argumentos)
+        result = _call(local, token_process if tools.BY_NAME[nombre].scope == "process" else token, nombre, argumentos)
         texto = result["content"][0]["text"]
         assert result["isError"] is False, (nombre, texto)
         assert "generated_at" in result["structuredContent"]
@@ -642,3 +647,194 @@ def test_la_cli_no_acepta_otra_base(isolated_db, tmp_path, capsys):
     from emuwarez_uploadrr.cli import main
     assert main(["--db", str(tmp_path / "otra.db"), "mcp"]) == 2
     assert "CONFIG_DIR" in capsys.readouterr().err
+
+
+# ---------- process scope ----------
+
+@pytest.fixture
+def token_process(local, auth_headers):
+    _activar(local, auth_headers)
+    resp = local.post("/api/mcp/tokens", json={"name": "Open WebUI", "scope": "process"}, headers=auth_headers)
+    assert resp.status_code == 200, resp.text
+    return resp.json()["secret"]
+
+
+PROCESOS = {"sync_library", "sync_requests", "sync_catalog", "read_my_uploads"}
+
+
+def test_solo_un_token_process_ve_y_lanza_las_sincronizaciones(local, token, token_process):
+    lectura = {t["name"] for t in _rpc(local, token, "tools/list").json()["result"]["tools"]}
+    assert not lectura & (PROCESOS | {"get_sync_progress"})
+    assert _rpc(local, token, "tools/call", {"name": "sync_library"}).json()["error"]["code"] == -32602
+    proceso = {t["name"]: t for t in _rpc(local, token_process, "tools/list").json()["result"]["tools"]}
+    assert PROCESOS | {"get_sync_progress"} <= set(proceso) and lectura <= set(proceso)
+    for nombre in PROCESOS:
+        anot = proceso[nombre]["annotations"]
+        assert anot["readOnlyHint"] is False and anot["destructiveHint"] is False and anot["idempotentHint"] is True
+    # Nothing that uploads, deletes or changes settings, in any scope.
+    for nombre in proceso:
+        assert not any(p in nombre for p in ("upload_", "delete", "remove", "setting", "retry", "cancel"))
+
+
+def test_las_sincronizaciones_usan_los_mismos_arranques_y_frenos(local, token_process, monkeypatch, caplog):
+    llamadas = []
+    monkeypatch.setattr("emuwarez_uploadrr.services.library.start_library_sync_background",
+                        lambda include_episodes=True: llamadas.append("lib") or {"status": "started"})
+    monkeypatch.setattr("emuwarez_uploadrr.services.requests.start_requests_sync_background",
+                        lambda force=False: llamadas.append(("req", force)) or {"status": "throttled",
+                                                                                 "wait_seconds": 120})
+    monkeypatch.setattr("emuwarez_uploadrr.services.emu_catalog.start_emu_sync_background",
+                        lambda force=False, mode="incremental": llamadas.append(("cat", force, mode))
+                        or {"status": "busy", "message": "hay una subida en marcha"})
+    with caplog.at_level(logging.INFO, logger="emuwarez.mcp"):
+        assert _call(local, token_process, "sync_library")["structuredContent"]["status"] == "started"
+        assert _call(local, token_process, "sync_requests")["structuredContent"]["wait_seconds"] == 120
+        assert _call(local, token_process, "sync_catalog", {"mode": "full"})["structuredContent"]["status"] == "busy"
+    assert llamadas == ["lib", ("req", False), ("cat", False, "full")]
+    assert "Open WebUI llama a sync_library" in caplog.text
+    assert _call(local, token_process, "sync_catalog", {"mode": "todo"})["isError"] is True
+
+
+def test_leer_tus_subidas_lanza_la_tarea_en_un_hilo(local, token_process, monkeypatch):
+    from emuwarez_uploadrr.services import scheduler
+    hecho = []
+    monkeypatch.setattr(scheduler, "run_scheduled_task",
+                        lambda conn, key, manual=False: hecho.append((key, manual)) or {})
+    monkeypatch.setattr(tools, "_in_background", lambda fn, name: fn())
+    resp = _call(local, token_process, "read_my_uploads")["structuredContent"]
+    assert resp["status"] == "started"
+    assert hecho == [(scheduler.TASK_EMU_MIS_SUBIDAS, True)]
+    assert tools._my_uploads_running is False  # released when the run ends
+    tools._last_start.clear()
+    monkeypatch.setattr(scheduler, "running_task_keys", lambda: frozenset({scheduler.TASK_EMU_MIS_SUBIDAS}))
+    assert _call(local, token_process, "read_my_uploads")["structuredContent"]["already_running"] is True
+    assert len(hecho) == 1
+
+
+def test_dos_lecturas_de_tus_subidas_a_la_vez_lanzan_una(local, token_process, monkeypatch):
+    """The second call sees the first one's reservation even before its thread has started the task."""
+    hilos = []
+    monkeypatch.setattr(tools, "_in_background", lambda fn, name: hilos.append(fn))
+    primera = _call(local, token_process, "read_my_uploads")["structuredContent"]
+    segunda = _call(local, token_process, "read_my_uploads")["structuredContent"]
+    assert primera["status"] == "started" and "already_running" not in primera
+    assert segunda["already_running"] is True
+    assert len(hilos) == 1
+    progreso = _call(local, token_process, "get_sync_progress")["structuredContent"]["my_uploads"]
+    assert progreso["active"] is True and "last_status" in progreso
+
+
+def test_biblioteca_y_tus_subidas_tienen_un_respiro_entre_llamadas(local, token_process, monkeypatch):
+    from emuwarez_uploadrr.services import scheduler
+    lanzadas = []
+    monkeypatch.setattr("emuwarez_uploadrr.services.library.start_library_sync_background",
+                        lambda include_episodes=True: lanzadas.append("lib") or {"status": "started"})
+    monkeypatch.setattr(scheduler, "run_scheduled_task", lambda conn, key, manual=False: lanzadas.append(key) or {})
+    monkeypatch.setattr(tools, "_in_background", lambda fn, name: fn())
+    assert _call(local, token_process, "sync_library")["structuredContent"]["status"] == "started"
+    otra = _call(local, token_process, "sync_library")["structuredContent"]
+    assert otra["status"] == "throttled" and 0 < otra["wait_seconds"] <= tools.MCP_COOLDOWN["sync_library"]
+    assert _call(local, token_process, "read_my_uploads")["structuredContent"]["status"] == "started"
+    assert _call(local, token_process, "read_my_uploads")["structuredContent"]["status"] == "throttled"
+    assert lanzadas == ["lib", scheduler.TASK_EMU_MIS_SUBIDAS]
+    # Once the pause is over, it starts again.
+    tools._last_start["sync_library"] -= tools.MCP_COOLDOWN["sync_library"] + 1
+    assert _call(local, token_process, "sync_library")["structuredContent"]["status"] == "started"
+    assert lanzadas.count("lib") == 2
+
+
+def test_tus_subidas_saltada_devuelve_el_turno_y_lo_dice(local, token_process, monkeypatch):
+    from emuwarez_uploadrr.services import scheduler
+    monkeypatch.setattr(scheduler, "run_scheduled_task", lambda conn, key, manual=False: {
+        "task_key": key, "status": "skipped", "summary": "hay una subida en marcha"})
+    monkeypatch.setattr(tools, "_in_background", lambda fn, name: fn())
+    assert _call(local, token_process, "read_my_uploads")["structuredContent"]["status"] == "started"
+    ultimo = _call(local, token_process, "get_sync_progress")["structuredContent"]["my_uploads"]["last_mcp_start"]
+    assert ultimo == {"status": "skipped", "summary": "hay una subida en marcha"}
+    # Nothing was read, so the pause doesn't apply.
+    assert _call(local, token_process, "read_my_uploads")["structuredContent"]["status"] == "started"
+
+
+def test_un_arranque_que_falla_devuelve_el_turno(local, token_process, monkeypatch):
+    def rota(include_episodes=True):
+        raise RuntimeError("can't start new thread")
+    monkeypatch.setattr("emuwarez_uploadrr.services.library.start_library_sync_background", rota)
+    assert _call(local, token_process, "sync_library")["isError"] is True
+    assert "sync_library" not in tools._last_start
+
+    def sin_hilo(fn, name):
+        raise RuntimeError("can't start new thread")
+    monkeypatch.setattr(tools, "_in_background", sin_hilo)
+    assert _call(local, token_process, "read_my_uploads")["isError"] is True
+    assert "read_my_uploads" not in tools._last_start and tools._my_uploads_running is False
+
+
+def test_dos_arranques_del_catalogo_a_la_vez_solo_admiten_uno(isolated_db, monkeypatch):
+    import threading as th
+
+    from emuwarez_uploadrr.services import emu_catalog
+    with db():
+        pass  # creates the schema
+    monkeypatch.setattr(emu_catalog, "motivo_subida_en_marcha", lambda conn: None)
+    hilos = []
+    monkeypatch.setattr(emu_catalog, "publish", lambda *a, **k: None)
+    barrera = th.Barrier(2)
+    real = emu_catalog.seconds_until_next_sync
+
+    def lento(conn, mode="incremental"):
+        try:
+            barrera.wait(timeout=0.5)  # both starts reach the throttle check together, if they can
+        except th.BrokenBarrierError:
+            pass
+        return real(conn, mode)
+    monkeypatch.setattr(emu_catalog, "seconds_until_next_sync", lento)
+    respuestas = []
+    hs = [th.Thread(target=lambda: respuestas.append(emu_catalog.start_emu_sync_background(mode="full")))
+          for _ in range(2)]
+    # Built above with the real Thread; from here the catalog's own worker thread is only recorded, never run.
+    monkeypatch.setattr(emu_catalog.threading, "Thread", lambda target, daemon: hilos.append(target) or
+                        type("H", (), {"start": lambda self: None})())
+    try:
+        for h in hs:
+            h.start()
+        for h in hs:
+            h.join()
+        assert len(hilos) == 1
+        assert sorted(r["status"] for r in respuestas) == ["started", "throttled"]
+    finally:
+        emu_catalog._set_progress(active=False)
+
+
+def test_un_hilo_del_catalogo_que_no_arranca_devuelve_el_freno(isolated_db, monkeypatch):
+    from emuwarez_uploadrr.database import get_state, set_state
+    from emuwarez_uploadrr.services import emu_catalog
+    with db() as conn:
+        set_state(conn, emu_catalog.SYNC_STATE_KEY, "2020-01-01T00:00:00+00:00")
+    monkeypatch.setattr(emu_catalog, "motivo_subida_en_marcha", lambda conn: None)
+    eventos = []
+    monkeypatch.setattr(emu_catalog, "publish", lambda evento, datos: eventos.append(evento))
+
+    def sin_hilos(target, daemon):
+        raise RuntimeError("can't start new thread")
+    monkeypatch.setattr(emu_catalog.threading, "Thread", sin_hilos)
+    with pytest.raises(RuntimeError):
+        emu_catalog.start_emu_sync_background(mode="full")
+    with db() as conn:
+        assert get_state(conn, emu_catalog.SYNC_STATE_KEY) == "2020-01-01T00:00:00+00:00"
+        assert not get_state(conn, emu_catalog.FULL_SYNC_STATE_KEY)
+        assert emu_catalog.seconds_until_next_sync(conn, "full") == 0
+    assert emu_catalog.get_sync_progress()["active"] is False
+    assert eventos == [emu_catalog.EVENT_SYNC_STARTED, emu_catalog.EVENT_SYNC_FINISHED]
+
+
+def test_stdio_solo_lee():
+    """stdio is another process: it can't share the server's sync guards or see its progress, so it gets neither."""
+    nombres = {t["name"] for t in protocol.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+                                                  stdio.STDIO_CLIENT)["result"]["tools"]}
+    assert nombres == {n for n, tool in tools.BY_NAME.items() if tool.scope != "process"}
+    assert not nombres & (PROCESOS | {"get_sync_progress"})
+    llamada = protocol.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                               "params": {"name": "get_sync_progress", "arguments": {}}}, stdio.STDIO_CLIENT)
+    assert llamada["error"]["code"] == -32602
+
+
