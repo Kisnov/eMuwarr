@@ -268,3 +268,58 @@ def test_upload_status_for_the_log_never_raises(job, monkeypatch):
     assert ejecucion._estado_para_el_log(job) == "queued"
     monkeypatch.setattr(ejecucion, "get_upload_job", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("x")))
     assert ejecucion._estado_para_el_log(job) == "?"
+
+
+def _run_upload(tmp_path, jid, *, returncode, stdout):
+    from unittest.mock import MagicMock
+
+    from emuwarez_uploadrr.services.upload_execution import _run_uploadrr_subprocess
+
+    proc = MagicMock()
+    proc.pid = 4242
+    proc.returncode = returncode
+    proc.wait.return_value = returncode
+    proc.stdout = iter(stdout.splitlines(keepends=True))
+    proc.stderr = iter([])
+    with patch("subprocess.Popen", return_value=proc):
+        _run_uploadrr_subprocess(jid, {"executable": "/usr/bin/python3", "args": ["/fake/upload.py", "x"],
+                                       "cwd": str(tmp_path), "command_preview": "python3 upload.py x"}, [])
+
+
+def test_an_upload_gets_one_closing_line_even_if_a_later_step_fails(db_conn, job, tmp_path, caplog):
+    from emuwarez_uploadrr.services.upload_execution import ejecucion
+
+    db_conn.execute("UPDATE upload_jobs SET status = 'ready', stage = 'ready' WHERE id = ?", (job,))
+    db_conn.commit()
+    caplog.set_level(logging.INFO, logger="emuwarez.upload")
+    with patch.object(ejecucion, "_notify_upload_completed", side_effect=RuntimeError("aviso roto")):
+        _run_upload(tmp_path, job, returncode=0, stdout="Torrent URL: https://emu-warez.com/torrents/7\n")
+    cierres = [linea for linea in _upload_lines(caplog) if linea.startswith("[upload] [") and "[start]" not in linea]
+    assert len(cierres) == 1 and cierres[0].startswith(f"[upload] [end] job={job}")
+
+
+def test_a_failed_upload_logs_fail_even_if_the_db_write_fails(db_conn, job, tmp_path, caplog):
+    from emuwarez_uploadrr.services.upload_execution import ejecucion
+
+    db_conn.execute("UPDATE upload_jobs SET status = 'ready', stage = 'ready' WHERE id = ?", (job,))
+    db_conn.commit()
+    caplog.set_level(logging.INFO, logger="emuwarez.upload")
+    with patch("subprocess.Popen", side_effect=FileNotFoundError("python3")), \
+            patch.object(ejecucion, "_finalize_job_status", side_effect=RuntimeError("database is locked")):
+        from emuwarez_uploadrr.services.upload_execution import _run_uploadrr_subprocess
+        with pytest.raises(RuntimeError):
+            _run_uploadrr_subprocess(job, {"executable": "/nope", "args": [], "cwd": str(tmp_path),
+                                           "command_preview": "x"}, [])
+    cierres = [linea for linea in _upload_lines(caplog) if linea.startswith("[upload] [")]
+    assert len(cierres) == 1 and cierres[0].startswith(f"[upload] [fail] job={job}")
+
+
+def test_a_cancelled_upload_still_closes_its_line(db_conn, job, tmp_path, caplog):
+    db_conn.execute("UPDATE upload_jobs SET status = 'cancelled', stage = 'cancelled' WHERE id = ?", (job,))
+    db_conn.commit()
+    caplog.set_level(logging.INFO, logger="emuwarez.upload")
+    from emuwarez_uploadrr.services.upload_execution.ejecucion import _run_uploadrr_subprocess_body
+
+    _run_uploadrr_subprocess_body(job, {"executable": "/usr/bin/python3", "args": [], "cwd": str(tmp_path),
+                                        "command_preview": "x"}, [])
+    assert _upload_lines(caplog)[-1].startswith(f"[upload] [end] job={job} resultado=cancelled durationMs=")

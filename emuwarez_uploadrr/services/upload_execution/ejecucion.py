@@ -131,7 +131,10 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
     registro = {"cerrado": False}
 
     def _log_upload(phase, message, **fields) -> None:
-        """The run's end or fail line; without one (a cancel), the `finally` below writes it."""
+        """The run's one end or fail line; without one (a cancel), the `finally` below writes it. Only the first
+        counts: a step after the end line that fails doesn't add a fail line to an upload that worked."""
+        if registro["cerrado"]:
+            return
         registro["cerrado"] = True
         log_event(logger, "upload", phase, message, **fields)
     timeout = cmd.get("timeout") or None
@@ -514,6 +517,9 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
     except FileNotFoundError as exc:
         finished_at = _now()
         msg = t("Ejecutable no encontrado: {error}", error=texto_de_error(exc))
+        # First, so a DB that fails below can't leave the run without its fail line.
+        _log_upload("fail", "Subida fallida", level=logging.ERROR, job=job_id,
+                    durationMs=duration_ms(empezada), error=msg)
         _finalize_job_status(
             job_id, "failed",
             stage="failed",
@@ -522,12 +528,12 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
             last_error_at=finished_at,
         )
         append_upload_log(job_id, "error", msg, stream="system")
-        _log_upload("fail", "Subida fallida", level=logging.ERROR, job=job_id,
-                    durationMs=duration_ms(empezada), error=msg)
         _notify_upload_failed(job_id, msg)
     except Exception as exc:
         finished_at = _now()
         msg = redact_secrets(texto_de_error(exc), secrets)
+        _log_upload("fail", "Subida fallida: excepción inesperada", level=logging.ERROR, job=job_id,
+                    durationMs=duration_ms(empezada), error=msg)
         _finalize_job_status(
             job_id, "failed",
             stage="failed",
@@ -537,8 +543,6 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
         )
         append_upload_log(job_id, "error", msg if isinstance(exc, ConfigNoPreparada) else t("Excepción inesperada: {error}", error=msg),
                           stream="system")
-        _log_upload("fail", "Subida fallida: excepción inesperada", level=logging.ERROR, job=job_id,
-                    durationMs=duration_ms(empezada), error=msg)
         _notify_upload_failed(job_id, msg)
     finally:
         if not registro["cerrado"]:
@@ -841,7 +845,12 @@ def start_upload_job(
         # Before the thread starts, so its end or fail line can't come first.
         log_event(logger, "upload", "start", "Subida iniciada", job=job_id, tracker=(job or {}).get("tracker"),
                   titulo=(job or {}).get("title") or (job or {}).get("torrent_name") or "?")
-        hilo.start()
+        try:
+            hilo.start()
+        except RuntimeError as exc:
+            log_event(logger, "upload", "fail", "Subida: no se pudo arrancar el hilo", level=logging.ERROR,
+                      job=job_id, error=texto_de_error(exc))
+            raise
 
         final = {"status": "running", "stage": "running"}
         if wait:
