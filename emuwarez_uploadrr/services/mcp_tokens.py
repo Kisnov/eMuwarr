@@ -20,6 +20,7 @@ import hmac
 import os
 import secrets
 import sqlite3
+import threading
 from typing import Optional
 from urllib.parse import urlsplit
 
@@ -57,25 +58,35 @@ def _hash(token: str) -> str:
 
 # The last value read or written in this process: lets /mcp turn a throttled address away without opening the DB.
 _last_known_enabled = False
+_enabled_lock = threading.Lock()
+_enabled_generation = 0  # bumped by every set_enabled, so a read that began before it can't overwrite it
 
 
 def is_enabled(conn: sqlite3.Connection) -> bool:
     global _last_known_enabled
-    _last_known_enabled = (get_setting_canonical(conn, ENABLED_SETTING) or "").strip().lower() in (
-        "1", "true", "yes", "on")
-    return _last_known_enabled
+    with _enabled_lock:
+        generation = _enabled_generation
+    value = (get_setting_canonical(conn, ENABLED_SETTING) or "").strip().lower() in ("1", "true", "yes", "on")
+    with _enabled_lock:
+        if generation == _enabled_generation:
+            _last_known_enabled = value
+    return value
 
 
 def last_known_enabled() -> bool:
     """`is_enabled` as this process last saw it (every /mcp request and every change from Settings update it)."""
-    return _last_known_enabled
+    with _enabled_lock:
+        return _last_known_enabled
 
 
 def set_enabled(conn: sqlite3.Connection, enabled: bool) -> None:
-    """NO confirma (the hint changes at once: a rollback only leaves it stale until the next request reads it)."""
-    global _last_known_enabled
+    """Commits, then updates the in-memory hint: a read that started before the commit can't put back the old value."""
+    global _last_known_enabled, _enabled_generation
     set_setting(conn, ENABLED_SETTING, "true" if enabled else "false")
-    _last_known_enabled = enabled
+    conn.commit()
+    with _enabled_lock:
+        _enabled_generation += 1
+        _last_known_enabled = enabled
 
 
 def normalize_host(value: str) -> Optional[str]:

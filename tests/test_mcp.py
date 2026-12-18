@@ -560,6 +560,27 @@ def test_una_direccion_frenada_ve_404_si_se_apaga(local, auth_headers, token, mo
     assert local.post("/mcp", json=ping, headers=malo).status_code == 404
 
 
+def test_una_lectura_anterior_no_devuelve_el_encendido_tras_apagarlo(isolated_db, monkeypatch):
+    """A read that saw the old value before the switch-off commit can't put it back in the hint."""
+    with db() as conn:
+        mcp_tokens.set_enabled(conn, True)
+    real = mcp_tokens.get_setting_canonical
+
+    def lectura_lenta(conn, key):
+        valor = real(conn, key)  # still "true": read before the switch-off
+        with db() as otra:
+            mcp_tokens.set_enabled(otra, False)
+        return valor
+
+    with db() as conn:
+        monkeypatch.setattr(mcp_tokens, "get_setting_canonical", lectura_lenta)
+        assert mcp_tokens.is_enabled(conn) is True
+        monkeypatch.setattr(mcp_tokens, "get_setting_canonical", real)
+    assert mcp_tokens.last_known_enabled() is False
+    with db() as conn:
+        assert mcp_tokens.is_enabled(conn) is False
+
+
 def test_un_token_pedido_con_una_sesion_ya_revocada_no_se_guarda(isolated_db):
     from emuwarez_uploadrr.web.services import auth_service
     with db() as conn:
