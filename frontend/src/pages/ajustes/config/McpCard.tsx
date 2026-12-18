@@ -170,7 +170,7 @@ export function McpCard({ open = true }: { open?: boolean }) {
       <CabeceraTarjeta
         icono={<McpIcon size={18} />}
         titulo={t('Integración MCP')}
-        descripcion={t('Deja que un asistente de IA (Claude, o un modelo local en LM Studio u Open WebUI) consulte tu biblioteca, lo que ya hay en cada tracker, tus peticiones, subidas y registros. Solo lee: no sube, no borra y no cambia nada.')}
+        descripcion={t('Deja que un asistente de IA (Claude, o un modelo local en LM Studio u Open WebUI) consulte tu biblioteca, lo que ya hay en cada tracker, tus peticiones, subidas y registros. Con un token de solo lectura no cambia nada; uno de «Lectura y sincronizar» también puede lanzar las sincronizaciones. Ninguno sube ni borra.')}
         lateral={status === null ? undefined : (
           <span className={`aj-estado aj-estado--${status.enabled ? 'ok' : 'neutro'}`}>
             {status.enabled && <span className="aj-estado__punto" aria-hidden />}

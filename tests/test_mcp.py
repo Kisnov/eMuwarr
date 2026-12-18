@@ -33,9 +33,13 @@ def local(client):
 def _sin_limite():
     mcp_http.limiter._hits.clear()
     mcp_http.auth_failures._hits.clear()
+    tools._last_start.clear()
+    tools._my_uploads_running = False
     yield
     mcp_http.limiter._hits.clear()
     mcp_http.auth_failures._hits.clear()
+    tools._last_start.clear()
+    tools._my_uploads_running = False
 
 
 def _activar(local, auth_headers, **extra):
@@ -698,9 +702,43 @@ def test_leer_tus_subidas_lanza_la_tarea_en_un_hilo(local, token_process, monkey
     resp = _call(local, token_process, "read_my_uploads")["structuredContent"]
     assert resp["status"] == "started"
     assert hecho == [(scheduler.TASK_EMU_MIS_SUBIDAS, True)]
+    assert tools._my_uploads_running is False  # released when the run ends
+    tools._last_start.clear()
     monkeypatch.setattr(scheduler, "running_task_keys", lambda: frozenset({scheduler.TASK_EMU_MIS_SUBIDAS}))
     assert _call(local, token_process, "read_my_uploads")["structuredContent"]["already_running"] is True
     assert len(hecho) == 1
+
+
+def test_dos_lecturas_de_tus_subidas_a_la_vez_lanzan_una(local, token_process, monkeypatch):
+    """The second call sees the first one's reservation even before its thread has started the task."""
+    hilos = []
+    monkeypatch.setattr(tools, "_in_background", lambda fn, name: hilos.append(fn))
+    primera = _call(local, token_process, "read_my_uploads")["structuredContent"]
+    segunda = _call(local, token_process, "read_my_uploads")["structuredContent"]
+    assert primera["status"] == "started" and "already_running" not in primera
+    assert segunda["already_running"] is True
+    assert len(hilos) == 1
+    progreso = _call(local, token_process, "get_sync_progress")["structuredContent"]["my_uploads"]
+    assert progreso["active"] is True and "last_status" in progreso
+
+
+def test_biblioteca_y_tus_subidas_tienen_un_respiro_entre_llamadas(local, token_process, monkeypatch):
+    from emuwarez_uploadrr.services import scheduler
+    lanzadas = []
+    monkeypatch.setattr("emuwarez_uploadrr.services.library.start_library_sync_background",
+                        lambda include_episodes=True: lanzadas.append("lib") or {"status": "started"})
+    monkeypatch.setattr(scheduler, "run_scheduled_task", lambda conn, key, manual=False: lanzadas.append(key) or {})
+    monkeypatch.setattr(tools, "_in_background", lambda fn, name: fn())
+    assert _call(local, token_process, "sync_library")["structuredContent"]["status"] == "started"
+    otra = _call(local, token_process, "sync_library")["structuredContent"]
+    assert otra["status"] == "throttled" and 0 < otra["wait_seconds"] <= tools.MCP_COOLDOWN["sync_library"]
+    assert _call(local, token_process, "read_my_uploads")["structuredContent"]["status"] == "started"
+    assert _call(local, token_process, "read_my_uploads")["structuredContent"]["status"] == "throttled"
+    assert lanzadas == ["lib", scheduler.TASK_EMU_MIS_SUBIDAS]
+    # Once the pause is over, it starts again.
+    tools._last_start["sync_library"] -= tools.MCP_COOLDOWN["sync_library"] + 1
+    assert _call(local, token_process, "sync_library")["structuredContent"]["status"] == "started"
+    assert lanzadas.count("lib") == 2
 
 
 def test_stdio_tiene_todos_los_permisos():

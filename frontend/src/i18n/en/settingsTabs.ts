@@ -214,7 +214,7 @@ export const settingsTabs: Record<string, string> = {
   "Para un cliente en la misma máquina que el contenedor que solo sabe lanzar un comando:": "For a client on the same machine as the container that can only start a command:",
   "✓ Copiado.": "✓ Copied.",
   "No se pudo copiar: selecciónalo y cópialo a mano.": "Could not copy: select it and copy it by hand.",
-  "Deja que un asistente de IA (Claude, o un modelo local en LM Studio u Open WebUI) consulte tu biblioteca, lo que ya hay en cada tracker, tus peticiones, subidas y registros. Solo lee: no sube, no borra y no cambia nada.": "Lets an AI assistant (Claude, or a local model in LM Studio or Open WebUI) look up your library, what each tracker already has, your requests, uploads and logs. It only reads: it doesn't upload, delete or change anything.",
+  "Deja que un asistente de IA (Claude, o un modelo local en LM Studio u Open WebUI) consulte tu biblioteca, lo que ya hay en cada tracker, tus peticiones, subidas y registros. Con un token de solo lectura no cambia nada; uno de «Lectura y sincronizar» también puede lanzar las sincronizaciones. Ninguno sube ni borra.": "Lets an AI assistant (Claude, or a local model in LM Studio or Open WebUI) look up your library, what each tracker already has, your requests, uploads and logs. A read-only token changes nothing; a «Read and sync» token can also start the syncs. Neither uploads nor deletes.",
   "Activado": "On",
   "Desactivado": "Off",
   "No se pudo cargar el estado del servidor MCP.": "Could not load the MCP server's status.",
