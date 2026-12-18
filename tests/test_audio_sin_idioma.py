@@ -109,7 +109,7 @@ def test_zxx_se_ofrece_en_ver_pistas():
 
 def test_con_idiomas_elegidos_cambia_el_audio_que_miran_las_normas(pistas):
     pistas({"language": "und"})
-    item = {"path": "/m/a.mkv", "audio_languages": "UND", "subtitle_languages": "es-419"}
+    item = {"path": "/m/a.mkv", "audio_languages": "UND", "subtitle_languages": "eng"}
     # Sin elegir nada, lo de la biblioteca: sin castellano.
     assert with_chosen_languages(item) is item
     assert not rules_for("emu", item).permitido
