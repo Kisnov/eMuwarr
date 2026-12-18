@@ -1,20 +1,63 @@
 name: Etiquetas
 
-# Labels each PR by its branch prefix (.github/labeler.yml). `pull_request`, not `pull_request_target`: GitHub now
-# blocks the latter by default on public repositories (every run was a startup failure since 2026-12-03). A PR from a
+# Labels each PR by the Conventional Commits prefix of its title (`feat:` → enhancement, `fix:` → bug, `docs:` →
+# documentation, chore/ci/refactor/perf/test/build/style → mantenimiento), or by its branch prefix (`feat/`, `fix/`…)
+# when the title has none. Most PRs come from `claude/…` branches, so the title is what says what a PR is. Editing the
+# title moves the label; labels outside these four (dependencies, Review effort…) are never touched.
+# `pull_request`, not `pull_request_target`: GitHub blocks the latter by default on public repositories. A PR from a
 # fork gets a read-only token, so it stays unlabelled; label it by hand if it matters for the release notes.
 on:
   pull_request:
-    types: [opened, reopened]
+    types: [opened, reopened, edited]
 
 permissions: {}
 
+concurrency:
+  group: etiquetas-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   etiquetar:
+    # Dependabot labels its own PRs (dependencies, python…); a fork's token can't write labels.
+    if: >-
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.action != 'edited' || github.event.changes.title)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      contents: read
       pull-requests: write
     steps:
-      - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
+      - name: Label by title or branch prefix
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          TITLE: ${{ github.event.pull_request.title }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          kind() {
+            case "$1" in
+              feat) echo enhancement ;;
+              fix) echo bug ;;
+              docs) echo documentation ;;
+              chore|ci|refactor|perf|test|build|style|revert) echo mantenimiento ;;
+            esac
+          }
+          type=""
+          if [[ "$TITLE" =~ ^([a-z]+)(\([^\)]*\))?!?: ]]; then
+            type="${BASH_REMATCH[1]}"
+          elif [[ "$BRANCH" =~ ^([a-z]+)/ ]]; then
+            type="${BASH_REMATCH[1]}"
+          fi
+          wanted="$(kind "$type")"
+          echo "title type: '${type}' → label: '${wanted:-none}'"
+          current="$(gh pr view "$PR" --json labels --jq '.labels[].name')"
+          for label in enhancement bug documentation mantenimiento; do
+            if [[ "$label" != "$wanted" ]] && grep -qxF "$label" <<< "$current"; then
+              gh pr edit "$PR" --remove-label "$label"
+            fi
+          done
+          if [[ -n "$wanted" ]] && ! grep -qxF "$wanted" <<< "$current"; then
+            gh pr edit "$PR" --add-label "$wanted"
+          fi
