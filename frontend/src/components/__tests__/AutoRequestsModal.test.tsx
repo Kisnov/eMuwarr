@@ -74,6 +74,9 @@ describe('AutoRequestsModal', () => {
     expect(saveAutoRequestsConfig).toHaveBeenCalledTimes(1)
     await act(async () => { first.resolver({ ...config, resolution: '2160p' }) })
     await esperar(() => texto().includes('tipo Remux'))
+    // Only one list read after both saves, and none shown in between.
+    await esperar(() => document.querySelector('a'))
+    expect(getAutoRequestCandidates).toHaveBeenCalledTimes(2)
     expect(vi.mocked(saveAutoRequestsConfig).mock.calls).toEqual([[{ resolution: '2160p' }], [{ type: 'Remux' }]])
   })
 

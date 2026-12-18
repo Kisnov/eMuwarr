@@ -1486,3 +1486,28 @@ def test_el_tope_de_recomendaciones_no_deja_sin_sitio_a_las_mejoras(mem_conn):
     titulos = [r["title"] for r in get_dashboard_recommendations(mem_conn, limit=4)]
     assert len(titulos) == 4 and "Mejorable" in titulos
     assert len(get_dashboard_recommendations(mem_conn, limit=0)) == 7
+
+
+def test_added_at_is_the_first_read_and_tells_a_row_inserted_missing_from_one_that_lost_its_file(mem_conn):
+    """«Para pedir» counts a row read already missing from Radarr's own date: `added_at` == `missing_since` says so."""
+    from emuwarez_uploadrr.services.library import sync_instance
+    from emuwarez_uploadrr.services.instances import list_instances
+    instance = list_instances(mem_conn)[0]
+
+    def sync(*movies):
+        with (
+            patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=list(movies)),
+            patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        ):
+            sync_instance(mem_conn, instance)
+
+    def row(title):
+        return mem_conn.execute("SELECT added_at, missing_since FROM library_items WHERE title = ?", (title,)).fetchone()
+
+    sync(_fake_movie(40, "Read Missing", has_file=False), _fake_movie(41, "Loses File", has_file=True))
+    assert row("Read Missing")["added_at"] == row("Read Missing")["missing_since"]
+    first_read = row("Loses File")["added_at"]
+    assert first_read and row("Loses File")["missing_since"] is None
+    sync(_fake_movie(40, "Read Missing", has_file=False), _fake_movie(41, "Loses File", has_file=False))
+    assert row("Loses File")["added_at"] == first_read
+    assert row("Loses File")["missing_since"] is not None

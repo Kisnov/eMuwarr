@@ -38,13 +38,15 @@ export function AutoRequestsModal({ onClose, onChanged, refreshKey }: {
   configRef.current = config
 
   // Only the latest list read counts: a save or a sync makes any read still in flight stale, so the list never shows
-  // a tracker or variant no longer chosen.
+  // a tracker or variant no longer chosen. While a save is pending (even queued) no read is shown: the one after the
+  // last save brings the list back.
   const lastRead = useRef(0)
+  const pendingSaves = useRef(0)
   const loadCandidates = useCallback(async () => {
     const id = ++lastRead.current
     try {
       const found = await getAutoRequestCandidates()
-      if (id !== lastRead.current) return
+      if (id !== lastRead.current || pendingSaves.current > 0) return
       setResult(found)
       onChanged?.(found.candidates.length)
     } catch (e) {
@@ -70,6 +72,7 @@ export function AutoRequestsModal({ onClose, onChanged, refreshKey }: {
     setError(null)
     // The list on screen no longer matches: hide it, and drop any read still in flight.
     ++lastRead.current
+    ++pendingSaves.current
     setResult(null)
     // The drafts as they are now, when this change was made: a save waiting in the queue must not take later typing
     // as what it sent.
@@ -88,7 +91,7 @@ export function AutoRequestsModal({ onClose, onChanged, refreshKey }: {
         setError(e instanceof Error ? e.message : String(e))
         if (configRef.current) keep(configRef.current)
       }
-      await loadCandidates()
+      if (--pendingSaves.current === 0) await loadCandidates()
     }
     saving.current = saving.current.then(run)
     return saving.current
