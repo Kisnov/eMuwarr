@@ -638,6 +638,19 @@ describe('película', () => {
       expect([casilla('eMuwarez').checked, casilla('N.O.B.S').checked]).toEqual([true, false])
     })
 
+    it('desmarcados todos a propósito, siguen desmarcados al volver', async () => {
+      m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+      await alResumen()
+      await pulsar(casilla('eMuwarez'))
+      await desmontar()
+
+      await abrir(PELICULA)
+      await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+      await pulsar(boton('Continuar'))
+      await esperar(() => texto().includes('Elige al menos uno.'))
+      expect([casilla('eMuwarez').checked, casilla('N.O.B.S').checked]).toEqual([false, false])
+    })
+
     it('sin tocar nada, la plantilla de Configuración vuelve a llenarla', async () => {
       m(fetchSettings).mockResolvedValue({ upload_tags: ['GRP'], descripcion_plantilla: 'firma' } as never)
       await alResumen()

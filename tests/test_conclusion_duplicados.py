@@ -145,7 +145,7 @@ def test_solo_cuenta_lo_que_hay_en_tu_resolucion():
     # Un 720p mejorado aparte, en tu 1080p hay uno igual: duplicado; uno peor: trump.
     assert conclusion_duplicados([_res("mejor", "mayor"), _res("igual", None, "1080p")])["nivel"] == "duplicado"
     trump = conclusion_duplicados([_res("mejor", "mayor"), _res("mejor", None, "1080p")])
-    assert trump["texto"].startswith("Tu copia mejora el torrent que hay:")
+    assert trump["texto"] == "Tu copia mejora el torrent que hay: puede ser un trump. Revisa las reglas de trumps antes de subir."
     # El audio en castellano solo cuenta frente a los de tu resolución.
     assert conclusion_duplicados([_res("mejor", "mayor"), _res("igual", None, "1080p", aporta_audio=True)])[
         "nivel"] == "trump"
@@ -155,10 +155,17 @@ def test_una_resolucion_menor_convive_salvo_donde_solo_se_admite_si_no_hay_1080p
     menor = [_res("peor", "menor-hd", "2160p"), _res("peor", "menor-hd", "1080p")]
     emu = conclusion_duplicados(menor)
     assert emu["nivel"] == "otra-resolucion" and emu["clase"] is None and not emu["ya_lo_tiene"]
-    assert "(2160p, 1080p)" in emu["texto"]
+    assert emu["texto"] == ("Solo hay otras resoluciones (2160p, 1080p): la tuya convive con ellas, así que no es un "
+                            "trump ni un duplicado.")
     # Milnueve: 720p solo si no hay 1080p; un 1080p junto a un 2160p sí convive.
     assert conclusion_duplicados(menor, obtener("mnv"))["nivel"] == "peor"
     assert conclusion_duplicados([_res("peor", "menor", "2160p")], obtener("mnv"))["nivel"] == "otra-resolucion"
+
+
+def test_el_pack_de_la_temporada_hace_duplicado_un_capitulo_de_otra_resolucion():
+    pack = {**_res("mejor", "mayor"), "pack": True}
+    assert conclusion_duplicados([pack])["texto"] == "Ya está el pack de la temporada: un capítulo suelto no se puede subir."
+    assert conclusion_duplicados([pack])["ya_lo_tiene"] is True
 
 
 def test_cual_es_la_otra_resolucion():

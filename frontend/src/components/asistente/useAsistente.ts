@@ -218,7 +218,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     const guardados = id != null ? leerBorrador(id)?.trackers : null
     if (!guardados) return null
     const admitidos = reglas ? guardados.filter(d => reglas.some(r => r.tracker === d && r.permitido)) : guardados
-    return admitidos.length ? admitidos : null
+    // All unticked on purpose stays so; all no longer admitted, the usual ones.
+    return admitidos.length || !guardados.length ? admitidos : null
   }
   // Con más de un tracker, qué admite cada uno (el pack, cada capítulo, la película): el paso «Contenido» deja elegir
   // lo que admite alguno, no solo eMuwarez, y el Resumen marca de entrada los que lo admiten. Solo con eMuwarez no se

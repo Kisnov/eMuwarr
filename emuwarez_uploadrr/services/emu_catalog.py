@@ -829,6 +829,14 @@ def conclusion_duplicados(matches: list[dict], tracker: Tracker = EMU) -> Option
     solo ellas deciden si una subida se acepta."""
     if not matches:
         return None
+
+    def dicho(nivel: str, clase: Optional[str], texto: str) -> dict:
+        return {"nivel": nivel, "clase": clase, "texto": texto, "ya_lo_tiene": nivel in ("duplicado", "peor")}
+
+    # The season's pack makes a loose episode a duplicate whatever its resolution.
+    if any(m.get("pack") for m in matches):
+        return dicho("duplicado", "igual",
+                     t("Ya está el pack de la temporada: un capítulo suelto no se puede subir."))
     # Another resolution lives beside yours: a 1080p is not a trump of a 720p, nor a 720p a duplicate of a 1080p. Only
     # the torrents in your resolution are compared (and, where the tracker takes a lower one only when nothing higher
     # exists, the higher ones too).
@@ -836,22 +844,15 @@ def conclusion_duplicados(matches: list[dict], tracker: Tracker = EMU) -> Option
     if len(aparte) == len(matches):
         mayor = all(m.get("otra_resolucion") == "mayor" for m in aparte)
         resoluciones = ", ".join(sorted({m["resolution"] for m in aparte}, key=lambda r: -_res_rank(r)))
-        return {"nivel": "otra-resolucion", "clase": "mejor" if mayor else None, "ya_lo_tiene": False,
-                "texto": t("Solo hay otras resoluciones ({resoluciones}): la tuya convive con ellas, así que no es un "
-                           "trump ni un duplicado.", resoluciones=resoluciones)}
+        return dicho("otra-resolucion", "mejor" if mayor else None,
+                     t("Solo hay otras resoluciones ({resoluciones}): la tuya convive con ellas, así que no es un "
+                       "trump ni un duplicado.", resoluciones=resoluciones))
     matches = [m for m in matches if not _convive(m, tracker)]
     veredictos = [m["veredicto"] for m in matches]
     mejor, igual, peor = (veredictos.count(v) for v in ("mejor", "igual", "peor"))
     # Si algún torrent no se pudo comparar, lo que sigue solo vale para los que sí.
     parcial = None in veredictos
     nota = t(" Alguna comparación falta: la conclusión es parcial.") if parcial else ""
-
-    def dicho(nivel: str, clase: Optional[str], texto: str) -> dict:
-        return {"nivel": nivel, "clase": clase, "texto": texto, "ya_lo_tiene": nivel in ("duplicado", "peor")}
-
-    if any(m.get("pack") for m in matches):
-        return dicho("duplicado", "igual",
-                     t("Ya está el pack de la temporada: un capítulo suelto no se puede subir."))
     # Castilian audio is an improvement only where Castilian is what the tracker asks for (not English or Latin ones).
     if tracker.language_rules in (EMU_RULES, SPANISH_RULES) and all(m["aporta_audio"] for m in matches):
         aunque = t(", aunque tu copia empeora {peor} de lo que hay", peor=peor) if peor else ""
