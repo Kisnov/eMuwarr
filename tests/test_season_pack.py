@@ -854,7 +854,7 @@ def test_latin_only_subtitles_satisfy_the_rule(isolated_db, tmp_path):
     conn = _open(isolated_db)
     season_id = _seed_pack(conn, tmp_path, ["spa", "es-419"], audio="eng")
     plan = build_season_pack_plan(season_id, conn=conn)
-    assert not any("castellano ni en el audio" in e for e in plan["errors"]), plan["errors"]
+    assert plan["status"] != "blocked" and plan["errors"] == [], plan["errors"]
     conn.close()
 
 

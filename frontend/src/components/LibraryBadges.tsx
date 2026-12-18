@@ -11,9 +11,9 @@ import { t } from '../i18n'
 // and has none: subtitles MediaInfo couldn't read may still be Spanish.
 function spanishTip(state: Exclude<EstadoCastellano, 'desconocido'>, item: LibraryItemResponse) {
   switch (state) {
-    case 'ambos': return t('Castellano en el audio y en los subtítulos')
+    case 'ambos': return t('Castellano en el audio y español en los subtítulos')
     case 'audio': return item.has_spanish_subs === 0 ? t('Castellano solo en el audio') : t('Castellano en el audio')
-    case 'subs': return item.has_spanish_audio === 0 ? t('Castellano solo en los subtítulos') : t('Castellano en los subtítulos')
+    case 'subs': return item.has_spanish_audio === 0 ? t('Español solo en los subtítulos') : t('Español en los subtítulos')
     case 'no': return t('Sin castellano ni en el audio ni en los subtítulos')
   }
 }

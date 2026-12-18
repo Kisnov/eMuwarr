@@ -131,7 +131,7 @@ export const panel: Record<string, string> = {
   'Castellano': 'Castilian Spanish',
   'castellano': 'Castilian',
   'castellano (audio)': 'Castilian (audio)',
-  'castellano (subs)': 'Castilian (subs)',
+  'español (subs)': 'Spanish (subs)',
   '{name} da error': '{name} returned an error',
   '{name} no responde': '{name} is not responding',
   '{estado} · se sincroniza sola al volver': '{estado} · it syncs by itself when it is back',

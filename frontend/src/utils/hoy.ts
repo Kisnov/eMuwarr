@@ -54,7 +54,7 @@ export function textoDeAporte(a: AporteRecomendacion): string {
 /** «Película · 1080p WEB-DL · castellano · 6,0 GB»: lo que se sabe, sin rayas donde no se sabe. */
 export function lineaDeEspecificaciones(item: DashboardRecommendationItem): string {
   const castellano = {
-    ambos: t('castellano'), audio: t('castellano (audio)'), subs: t('castellano (subs)'), no: '', desconocido: '',
+    ambos: t('castellano'), audio: t('castellano (audio)'), subs: t('español (subs)'), no: '', desconocido: '',
   }[estadoCastellano(item)]
   return [
     formatItemType(item.item_type),
