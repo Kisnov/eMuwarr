@@ -35,11 +35,13 @@ def _sin_limite():
     mcp_http.auth_failures._hits.clear()
     tools._last_start.clear()
     tools._my_uploads_running = False
+    tools._my_uploads_last = None
     yield
     mcp_http.limiter._hits.clear()
     mcp_http.auth_failures._hits.clear()
     tools._last_start.clear()
     tools._my_uploads_running = False
+    tools._my_uploads_last = None
 
 
 def _activar(local, auth_headers, **extra):
@@ -741,7 +743,73 @@ def test_biblioteca_y_tus_subidas_tienen_un_respiro_entre_llamadas(local, token_
     assert lanzadas.count("lib") == 2
 
 
-def test_stdio_tiene_todos_los_permisos():
+def test_tus_subidas_saltada_devuelve_el_turno_y_lo_dice(local, token_process, monkeypatch):
+    from emuwarez_uploadrr.services import scheduler
+    monkeypatch.setattr(scheduler, "run_scheduled_task", lambda conn, key, manual=False: {
+        "task_key": key, "status": "skipped", "summary": "hay una subida en marcha"})
+    monkeypatch.setattr(tools, "_in_background", lambda fn, name: fn())
+    assert _call(local, token_process, "read_my_uploads")["structuredContent"]["status"] == "started"
+    ultimo = _call(local, token_process, "get_sync_progress")["structuredContent"]["my_uploads"]["last_mcp_start"]
+    assert ultimo == {"status": "skipped", "summary": "hay una subida en marcha"}
+    # Nothing was read, so the pause doesn't apply.
+    assert _call(local, token_process, "read_my_uploads")["structuredContent"]["status"] == "started"
+
+
+def test_un_arranque_que_falla_devuelve_el_turno(local, token_process, monkeypatch):
+    def rota(include_episodes=True):
+        raise RuntimeError("can't start new thread")
+    monkeypatch.setattr("emuwarez_uploadrr.services.library.start_library_sync_background", rota)
+    assert _call(local, token_process, "sync_library")["isError"] is True
+    assert "sync_library" not in tools._last_start
+
+    def sin_hilo(fn, name):
+        raise RuntimeError("can't start new thread")
+    monkeypatch.setattr(tools, "_in_background", sin_hilo)
+    assert _call(local, token_process, "read_my_uploads")["isError"] is True
+    assert "read_my_uploads" not in tools._last_start and tools._my_uploads_running is False
+
+
+def test_dos_arranques_del_catalogo_a_la_vez_solo_admiten_uno(isolated_db, monkeypatch):
+    import threading as th
+
+    from emuwarez_uploadrr.services import emu_catalog
+    with db():
+        pass  # creates the schema
+    monkeypatch.setattr(emu_catalog, "motivo_subida_en_marcha", lambda conn: None)
+    hilos = []
+    monkeypatch.setattr(emu_catalog, "publish", lambda *a, **k: None)
+    barrera = th.Barrier(2)
+    real = emu_catalog.seconds_until_next_sync
+
+    def lento(conn, mode="incremental"):
+        try:
+            barrera.wait(timeout=0.5)  # both starts reach the throttle check together, if they can
+        except th.BrokenBarrierError:
+            pass
+        return real(conn, mode)
+    monkeypatch.setattr(emu_catalog, "seconds_until_next_sync", lento)
+    respuestas = []
+    hs = [th.Thread(target=lambda: respuestas.append(emu_catalog.start_emu_sync_background(mode="full")))
+          for _ in range(2)]
+    # Built above with the real Thread; from here the catalog's own worker thread is only recorded, never run.
+    monkeypatch.setattr(emu_catalog.threading, "Thread", lambda target, daemon: hilos.append(target) or
+                        type("H", (), {"start": lambda self: None})())
+    try:
+        for h in hs:
+            h.start()
+        for h in hs:
+            h.join()
+        assert len(hilos) == 1
+        assert sorted(r["status"] for r in respuestas) == ["started", "throttled"]
+    finally:
+        emu_catalog._set_progress(active=False)
+
+
+def test_stdio_solo_lee():
+    """stdio is another process: it can't share the server's sync guards, so it gets no sync tools."""
     nombres = {t["name"] for t in protocol.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
                                                   stdio.STDIO_CLIENT)["result"]["tools"]}
-    assert nombres == set(tools.BY_NAME)
+    assert nombres == {n for n, tool in tools.BY_NAME.items() if tool.scope != "process"}
+    assert not nombres & PROCESOS
+
+

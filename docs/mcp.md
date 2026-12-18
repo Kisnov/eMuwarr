@@ -114,7 +114,8 @@ Para un cliente en la misma máquina que el contenedor y que solo sabe lanzar un
 ```
 
 No pide token, porque quien puede hacer `docker exec` ya manda en la máquina, pero el servidor tiene que estar activado
-en Configuración. Por stdio el asistente tiene el permiso más amplio, «Lectura y sincronizar».
+en Configuración. Por stdio el asistente solo lee: es otro proceso y no comparte con el servidor los frenos de las
+sincronizaciones, así que para lanzarlas usa HTTP con un token de «Lectura y sincronizar».
 
 ## Herramientas
 

@@ -1005,23 +1005,26 @@ def start_emu_sync_background(force: bool = False, mode: str = "incremental") ->
         motivo = motivo_subida_en_marcha(conn)
         if motivo:
             return {"status": "busy", "message": motivo}
-        wait = seconds_until_next_sync(conn, mode)
-        if wait > 0 and not force:
-            return {"status": "throttled", "wait_seconds": wait}
+        # Check and claim in one step under the lock: two starts at once (two tabs, the button and an MCP client)
+        # can't both pass the throttle, and only the run that claimed it may restore the timestamps it saved.
         with _SYNC_LOCK:
+            wait = seconds_until_next_sync(conn, mode)
+            if wait > 0 and not force:
+                return {"status": "throttled", "wait_seconds": wait}
             if _SYNC_PROGRESS.get("active"):
                 return {"status": "started", "ya_en_marcha": True}  # one already running
-        # Record the throttle NOW (at start), not at the end — otherwise a slow
-        # or stalled download leaves no throttle and a page refresh lets you
-        # relaunch it. Saved so a failed run can restore it. A full pass also
-        # counts as a sync, so it bumps both timestamps.
-        prev = get_state(conn, SYNC_STATE_KEY)
-        prev_full = get_state(conn, FULL_SYNC_STATE_KEY)
-        now_iso = _utcnow().isoformat()
-        set_state(conn, SYNC_STATE_KEY, now_iso)
-        if is_full:
-            set_state(conn, FULL_SYNC_STATE_KEY, now_iso)
-        conn.commit()
+            # Record the throttle NOW (at start), not at the end — otherwise a slow
+            # or stalled download leaves no throttle and a page refresh lets you
+            # relaunch it. Saved so a failed run can restore it. A full pass also
+            # counts as a sync, so it bumps both timestamps.
+            prev = get_state(conn, SYNC_STATE_KEY)
+            prev_full = get_state(conn, FULL_SYNC_STATE_KEY)
+            now_iso = _utcnow().isoformat()
+            set_state(conn, SYNC_STATE_KEY, now_iso)
+            if is_full:
+                set_state(conn, FULL_SYNC_STATE_KEY, now_iso)
+            conn.commit()
+            _SYNC_PROGRESS["active"] = True
     finally:
         conn.close()
     _set_progress(active=True, done=False, error=None, error_otros=None, phase=t("Iniciando…"), torrents=0, items=0,
@@ -1075,7 +1078,11 @@ def start_emu_sync_background(force: bool = False, mode: str = "incremental") ->
             # Aquí termina la sincronización del catálogo, salga bien o mal.
             publish(EVENT_SYNC_FINISHED, {"que": "catalogo"})
 
-    threading.Thread(target=_run, daemon=True).start()
+    try:
+        threading.Thread(target=_run, daemon=True).start()
+    except Exception:
+        _set_progress(active=False)
+        raise
     return {"status": "started"}
 
 

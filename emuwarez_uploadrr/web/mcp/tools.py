@@ -389,16 +389,15 @@ def tracker_status(args: NoArgs) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# `process` scope: the syncs that already exist as buttons, with the same throttles and "already running" answers.
-# Each starts in the background and answers at once; get_sync_progress follows them.
+# `process` scope: the syncs that exist as buttons, with their throttles; each answers at once (get_sync_progress).
 # ---------------------------------------------------------------------------
 
-# Library sync and «Tus subidas» have no throttle of their own (their buttons are a person's click): an MCP client may
-# start each at most once per this many seconds, counted in this process (one server process; a restart resets it).
+# MCP-only pause for the two starts with no throttle of their own (in memory: one server process).
 MCP_COOLDOWN = {"sync_library": 10 * 60, "read_my_uploads": 30 * 60}
 _cooldown_lock = threading.Lock()
 _last_start: dict[str, float] = {}
 _my_uploads_running = False  # reserved under _cooldown_lock before the thread starts, cleared when it ends
+_my_uploads_last: Optional[dict] = None  # what the last MCP-started read ended with (skipped, completed, failed…)
 
 
 def _reserve(name: str) -> Optional[dict]:
@@ -410,6 +409,12 @@ def _reserve(name: str) -> Optional[dict]:
     return None
 
 
+def _release(name: str) -> None:
+    """Gives `name`'s slot back when nothing ran (the start failed or was skipped)."""
+    with _cooldown_lock:
+        _last_start.pop(name, None)
+
+
 def _my_uploads_state() -> dict:
     from ...database import db
     from ...services.scheduler import TASK_EMU_MIS_SUBIDAS, get_scheduled_task, running_task_keys
@@ -417,9 +422,10 @@ def _my_uploads_state() -> dict:
         task = get_scheduled_task(conn, TASK_EMU_MIS_SUBIDAS) or {}
     with _cooldown_lock:
         running = _my_uploads_running
+        last_mcp = _my_uploads_last
     return {"active": running or TASK_EMU_MIS_SUBIDAS in running_task_keys(),
             "last_run_at": task.get("last_run_at"), "last_status": task.get("last_status"),
-            "last_summary": task.get("last_summary")}
+            "last_summary": task.get("last_summary"), "last_mcp_start": last_mcp}
 
 
 def get_sync_progress(args: NoArgs) -> dict:
@@ -438,12 +444,17 @@ def sync_library(args: NoArgs) -> dict:
         throttled = _reserve("sync_library")
         if throttled:
             return throttled
-    return start_library_sync_background(include_episodes=True)
+    try:
+        return start_library_sync_background(include_episodes=True)
+    except Exception:
+        _release("sync_library")
+        raise
 
 
 def sync_requests(args: NoArgs) -> dict:
     from ...services.requests import start_requests_sync_background
-    return start_requests_sync_background(force=False)
+    with _cooldown_lock:  # MCP starts one at a time; the service keeps its own throttle
+        return start_requests_sync_background(force=False)
 
 
 class SyncCatalogArgs(_Args):
@@ -463,7 +474,7 @@ def _in_background(fn: Callable[[], None], name: str) -> None:
 
 def read_my_uploads(args: NoArgs) -> dict:
     """«Ejecutar ahora» of the «Tus subidas» task, in a thread: it reads every tracker with a key and takes minutes."""
-    global _my_uploads_running
+    global _my_uploads_running, _my_uploads_last
     from ...database import db
     from ...services.scheduler import (
         TASK_EMU_MIS_SUBIDAS, get_scheduled_task, run_scheduled_task, running_task_keys)
@@ -481,24 +492,29 @@ def read_my_uploads(args: NoArgs) -> dict:
         _my_uploads_running = True
 
     def run() -> None:
-        global _my_uploads_running
+        global _my_uploads_running, _my_uploads_last
+        result: dict = {"status": "failed"}
         try:
             with db() as conn:
-                run_scheduled_task(conn, TASK_EMU_MIS_SUBIDAS, manual=True)
+                result = run_scheduled_task(conn, TASK_EMU_MIS_SUBIDAS, manual=True) or {}
         except Exception:
             logging.getLogger("emuwarez.mcp").exception("MCP: falló la lectura de «Tus subidas»")
         finally:
+            if result.get("status") == "skipped":
+                _release("read_my_uploads")  # an upload was running: nothing was read, so it may be asked again
             with _cooldown_lock:
                 _my_uploads_running = False
+                _my_uploads_last = {"status": result.get("status"), "summary": result.get("summary")}
 
     try:
         _in_background(run, "mcp-mis-subidas")
     except Exception:
         with _cooldown_lock:
             _my_uploads_running = False
+        _release("read_my_uploads")
         raise
     return {"status": "started", "task": TASK_EMU_MIS_SUBIDAS,
-            "note": "Follow it with get_sync_progress (my_uploads: active, last_status, last_summary)."}
+            "note": "Follow it with get_sync_progress: my_uploads.active, then my_uploads.last_mcp_start (status skipped means an upload was running and nothing was read)."}
 
 
 _STARTS = (" Answers at once with status started, busy (something else is running, e.g. an upload) or throttled "
