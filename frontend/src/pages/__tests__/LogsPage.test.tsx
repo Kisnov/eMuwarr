@@ -279,7 +279,7 @@ describe('Logs: DEBUG durante una hora', () => {
 
 // Wide layout: jsdom has no layout, so a ResizeObserver stub reports the width the page would have.
 describe('Logs con panel lateral', () => {
-  const MEZCLA: LogEntry[] = [
+  const MIXED_LINES: LogEntry[] = [
     { ts: 4, time: '2026-11-06 11:00:04', level: 'WARNING', logger: 'emuwarez.sync', message: 'aviso cuarto' },
     { ts: 3, time: '2026-11-06 11:00:03', level: 'ERROR', logger: 'emuwarez.upload', message: 'fallo tercero' },
     { ts: 2, time: '2026-11-06 11:00:02', level: 'INFO', logger: 'app', message: 'segunda' },
@@ -287,7 +287,7 @@ describe('Logs con panel lateral', () => {
   ]
   const panel = () => contenedor.querySelector<HTMLElement>('#lg-panel')
 
-  function ponerAncho(px: number) {
+  function setWidth(px: number) {
     vi.stubGlobal('ResizeObserver', class {
       constructor(private cb: (e: { contentRect: { width: number } }[]) => void) {}
       observe() { this.cb([{ contentRect: { width: px } }]) }
@@ -297,12 +297,12 @@ describe('Logs con panel lateral', () => {
   }
 
   beforeEach(() => {
-    vi.mocked(getLogs).mockResolvedValue({ items: structuredClone(MEZCLA), count: 4 } as Awaited<ReturnType<typeof getLogs>>)
+    vi.mocked(getLogs).mockResolvedValue({ items: structuredClone(MIXED_LINES), count: 4 } as Awaited<ReturnType<typeof getLogs>>)
   })
   afterEach(() => { vi.unstubAllGlobals() })
 
   it('abrir una línea la enseña en el panel, y las flechas mueven la línea abierta', async () => {
-    ponerAncho(1800)
+    setWidth(1800)
     await montar()
     expect(panel()).toBeTruthy()
     expect(panel()!.querySelector('.lg-detalle')).toBeNull()
@@ -316,8 +316,18 @@ describe('Logs con panel lateral', () => {
     expect(panel()!.querySelector('.lg-detalle__mensaje')!.textContent).toBe('segunda')
   })
 
+  it('abrir una línea con el panel desplazado lo sube arriba, donde sale la línea', async () => {
+    setWidth(1800)
+    await montar()
+    const scrollTo = vi.fn()
+    panel()!.scrollTo = scrollTo as unknown as HTMLElement['scrollTo']
+    await act(async () => { lineas()[2].click() })
+    await esperar()
+    expect(scrollTo.mock.lastCall![0]).toEqual({ top: 0 })
+  })
+
   it('un nivel del resumen aplica ese nivel mínimo y queda marcado', async () => {
-    ponerAncho(1800)
+    setWidth(1800)
     await montar()
     const fila = (n: string) => [...panel()!.querySelectorAll<HTMLButtonElement>('.lg-niveles-resumen__fila')].find(b => b.textContent!.startsWith(n))!
     expect(fila('DEBUG').getAttribute('aria-pressed')).toBe('true')
@@ -329,7 +339,7 @@ describe('Logs con panel lateral', () => {
   })
 
   it('Esc cierra el panel y devuelve el foco a la línea', async () => {
-    ponerAncho(1800)
+    setWidth(1800)
     await montar()
     await act(async () => { lineas()[1].click() })
     await esperar()
@@ -341,17 +351,17 @@ describe('Logs con panel lateral', () => {
   })
 
   it('si un filtro se lleva la línea abierta, el panel se cierra y no vuelve a abrirse solo', async () => {
-    ponerAncho(1800)
+    setWidth(1800)
     await montar()
     await act(async () => { lineas()[2].click() })
     await esperar()
     expect(panel()!.querySelector('.lg-detalle__mensaje')!.textContent).toBe('segunda')
-    vi.mocked(getLogs).mockResolvedValue({ items: structuredClone(MEZCLA.slice(0, 2)), count: 2 } as Awaited<ReturnType<typeof getLogs>>)
+    vi.mocked(getLogs).mockResolvedValue({ items: structuredClone(MIXED_LINES.slice(0, 2)), count: 2 } as Awaited<ReturnType<typeof getLogs>>)
     const nivel = (texto: string) => [...contenedor.querySelectorAll<HTMLButtonElement>('.lg-niveles button')].find(b => b.textContent === texto)!
     await act(async () => { nivel('Avisos y errores').click() })
     await esperar()
     expect(panel()!.querySelector('.lg-detalle')).toBeNull()
-    vi.mocked(getLogs).mockResolvedValue({ items: structuredClone(MEZCLA), count: 4 } as Awaited<ReturnType<typeof getLogs>>)
+    vi.mocked(getLogs).mockResolvedValue({ items: structuredClone(MIXED_LINES), count: 4 } as Awaited<ReturnType<typeof getLogs>>)
     await act(async () => { nivel('Todo').click() })
     await esperar()
     expect(panel()!.querySelector('.lg-detalle')).toBeNull()
