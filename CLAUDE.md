@@ -75,7 +75,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   builds the frontend on every push to `dev` (~40 s), even one that doesn't touch `frontend/`: Codecov compares a PR with
   dev's tip when it was opened, and without a size there it reports a +100% bundle.
 - `imagen-pr.yml` builds `ghcr.io/kisnov/emuwarr:pr-<n>` (amd64) for PRs from this repo's branches and deletes it when the PR closes; `limpieza-ghcr.yml` (daily) deletes untagged versions after 2 days and leftover `:pr-<n>` after 14; `etiquetas.yml` labels
-  each PR by its branch prefix (`.github/labeler.yml`) and `scripts/notas_release.py` writes the release notes: sections with emojis by PR-title prefix (`feat:`, `fix:`…), no `by @author` unless the PR is from someone else; `.github/release.yml` only excludes labels.
+  each PR by its title's Conventional Commits prefix, or its branch prefix when the title has none (on `pull_request`: GitHub blocks `pull_request_target` on public repos) and `scripts/notas_release.py` writes the release notes: sections with emojis by PR-title prefix (`feat:`, `fix:`…), no `by @author` unless the PR is from someone else; `.github/release.yml` only excludes labels.
 - `descargas.yml` (daily) writes the README's downloads badge, `descargas.json`, to the orphan branch `insignias` (never
   merge or delete it): `scripts/descargas_imagen.py` adds up the downloads of every published version (`X.Y.Z`
   tag) from the package's versions page, since GHCR counts per version and has no API for it; the package's own total
