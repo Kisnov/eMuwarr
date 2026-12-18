@@ -415,7 +415,8 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
         "from_mediainfo_bitrate": _bitrate_source if _engine_on else None,
         "mediainfo_reencoded": _reencoded,
         # Which hand encoder (x264, x265…; "" unnamed), for the Source notice's concrete reason.
-        "mediainfo_encoder": media_probe.encoder_fingerprint(video),
+        # Not for a real disc: an ISO or BDMV can carry x264 metadata and still be the untouched disc.
+        "mediainfo_encoder": None if is_full_disc(str(p)) else media_probe.encoder_fingerprint(video),
         "bitrate_table": bitrate_table,
         # Full Internal Source Tool result (9-candidate ranking, evidence,
         # explanation) — None when the engine couldn't run at all.

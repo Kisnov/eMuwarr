@@ -429,6 +429,19 @@ describe('película', () => {
     expect(m(subidas.queueUpload).mock.calls.map(c => c[8])).toEqual(['nobs'])
   })
 
+  it('with no tracker ticked, no tracker is asked', async () => {
+    m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('✓ Todo listo para subir'))
+    const antes = m(subidas.runUploadChecks).mock.calls.length
+    const casilla = [...document.querySelectorAll<HTMLLabelElement>('.asist-marcas label')]
+      .find(l => l.textContent?.includes('eMuwarez'))!.querySelector('input')!
+    await pulsar(casilla)
+    expect(m(subidas.runUploadChecks).mock.calls.length).toBe(antes)
+  })
+
   it('si eMuwarez se encola y N.O.B.S no, reintentar sube solo a N.O.B.S', async () => {
     m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
     m(subidas.queueUpload)

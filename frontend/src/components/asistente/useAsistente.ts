@@ -1226,7 +1226,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   useEffect(() => {
     if (destinosComprobados.current === destinosIds) return
     destinosComprobados.current = destinosIds
-    if (step === 2 && !esTanda(seleccion)) void runChecks()
+    // With none ticked nothing can go up (canUpload): no tracker is asked.
+    if (step === 2 && !esTanda(seleccion) && destinosIds) void runChecks()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [destinosIds])
 

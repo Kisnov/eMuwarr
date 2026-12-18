@@ -412,7 +412,8 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         from .source_assistant import SOURCES_SIN_TOCAR, aviso_source_encode
         if formato in SOURCES_SIN_TOCAR and not is_full_disc(local_path):
             from .media_info_service import read_encoder
-            if aviso := aviso_source_encode({"encoder": read_encoder(local_path)}, formato):
+            # The library path: read_encoder maps it itself, and mapping local_path again would miss the file.
+            if aviso := aviso_source_encode({"encoder": read_encoder(path)}, formato):
                 add_skip("source", t("Revisa el Source"), aviso, fix="source")
 
     # Sin tipo, Uploadrr lo adivina del nombre y eMuwarez puede recibir el tipo 0.

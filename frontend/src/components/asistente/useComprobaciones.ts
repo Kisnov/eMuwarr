@@ -10,8 +10,8 @@ import { getSeasonPlanProgress } from '../../api/seasonPack'
 import { proveedorParaServidor, type ProveedoresElegidos } from '../../utils/origenProveedor'
 
 // `tracker`: de quién son las normas de idioma (el primero de los elegidos en el Resumen); eMuwarez, las de siempre.
-// `destinos`: the ids of every tracker ticked, comma-separated; each one's connection is checked.
-export function useComprobaciones(targetId: number | null, proveedorElegido: ProveedoresElegidos, tracker = 'emu', destinos = '') {
+// `destinos`: the ids of every tracker ticked, comma-separated; each one's connection is checked. Omitted, only `tracker`'s.
+export function useComprobaciones(targetId: number | null, proveedorElegido: ProveedoresElegidos, tracker = 'emu', destinos?: string) {
   const [checks, setChecks] = useState<UploadChecksResult | null>(null)
   const [checksLoading, setChecksLoading] = useState(false)
   // Una petición que no llegó (red, eMuwarez caído): sin su resultado no se puede subir.
@@ -101,7 +101,7 @@ const A_LA_VEZ = 3
 // `destinos`: every tracker ticked (ids, comma-separated), each probed once in the environment checks; another set of
 // them asks the environment again.
 export function useComprobacionesTanda({
-  step, batchQueue, batchPhase, proveedorElegido, ajustesDe, minimo = 2, tracker = 'emu', destinos = '', trackerDe, sonPacks = false,
+  step, batchQueue, batchPhase, proveedorElegido, ajustesDe, minimo = 2, tracker = 'emu', destinos, trackerDe, sonPacks = false,
 }: {
   step: 0 | 1 | 2
   batchQueue: readonly number[]
@@ -162,7 +162,8 @@ export function useComprobacionesTanda({
   // Otro tracker para alguno (se marcó o desmarcó uno que lo admite) también lo vuelve a comprobar.
   const trackersDeLaCola = batchQueue.map(trackerDeCada).join(',')
   useEffect(() => {
-    if (step !== 2 || batchQueue.length < minimo || batchPhase !== 'idle') return
+    // None ticked (an empty list, not an omitted one): nothing can go up, so no tracker is asked.
+    if (step !== 2 || batchQueue.length < minimo || batchPhase !== 'idle' || destinos === '') return
     // Todo lo de este tracker sigue valiendo: el error de otro (uno elegido antes) ya no cuenta.
     if (entornoVale && batchQueue.every(sigueValiendo)) { setBatchChecksError(null); setBatchAnterior(null); return }
     let alive = true
