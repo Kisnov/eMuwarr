@@ -203,6 +203,18 @@ def test_new_only_rereads_a_margin_and_counts_only_past_the_known_id(db_conn, de
     assert db_conn.execute("SELECT COUNT(*) FROM emu_catalog WHERE tracker = 'emu'").fetchone()[0] == 5
 
 
+def test_a_catalog_stored_without_its_highest_id_is_not_walked_whole_again(db_conn, descargas):
+    """Rows from before the max-id bookkeeping give the baseline: an «only new» read stays one."""
+    from emuwarez_uploadrr.database import set_state
+    descargas.torrents = {"EMU": [_peli(2, 8), _peli(1, 7)]}
+    ec.sync_emu_catalog(db_conn, force=True, mode="full")
+    set_state(db_conn, ec._clave(ec.MAX_ID_STATE_KEY, ec.EMU), "")
+    db_conn.commit()
+    descargas.torrents = {"EMU": [_peli(3, 9), _peli(2, 8), _peli(1, 7)]}
+    r = ec.sync_emu_catalog(db_conn, force=True, mode="incremental")
+    assert (r["incremental"], r["torrents"]) == (True, 1)
+
+
 def test_la_ruta_de_la_comparacion_valida_el_tracker(client, auth_headers):
     assert client.get("/api/library/1/emu-comparison?tracker=xyz", headers=auth_headers).status_code == 422
     r = client.get("/api/library/1/emu-comparison?tracker=nobs", headers=auth_headers)

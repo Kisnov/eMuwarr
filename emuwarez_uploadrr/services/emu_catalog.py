@@ -309,6 +309,21 @@ def _not_in_catalog(conn: sqlite3.Connection, rows: list[dict], tracker: Tracker
     return len(ids - stored)
 
 
+def _known_max_id(conn: sqlite3.Connection, tracker: Tracker) -> int:
+    """The highest torrent id a finished read of `tracker` stored; 0 when it was never read whole.
+
+    A catalog stored before that bookkeeping existed gives its own highest id, so it isn't walked whole again."""
+    try:
+        known = int(get_state(conn, _clave(MAX_ID_STATE_KEY, tracker)) or 0)
+    except (TypeError, ValueError):
+        known = 0
+    if known:
+        return known
+    row = conn.execute("SELECT MAX(CAST(torrent_id AS INTEGER)) FROM emu_catalog WHERE tracker = ?",
+                       (tracker.id,)).fetchone()
+    return int(row[0] or 0)
+
+
 def _max_torrent_id(rows: list[dict]) -> int:
     return max((_row_id(r) for r in rows), default=0)
 
@@ -1146,7 +1161,7 @@ def sync_emu_catalog(conn: sqlite3.Connection, *, force: bool = False, mode: str
     mode="full" re-downloads the whole catalog and replaces it (reconciles
     torrents deleted on the tracker); mode="incremental" only fetches torrents
     newer than the last sync and appends them (fast, but can't detect deletions).
-    A first sync with no baseline is always full regardless of mode."""
+    A first sync with no baseline is always full regardless of mode: a tracker never read can't tell new from old."""
     wait = seconds_until_next_sync(conn, mode)
     if wait > 0 and not force:
         return {"status": "throttled", "wait_seconds": wait, "torrents": 0, "items": 0}
@@ -1177,10 +1192,7 @@ def sync_emu_catalog(conn: sqlite3.Connection, *, force: bool = False, mode: str
         import time
         # Incremental: only fetch torrents newer than the highest id we already have.
         # First sync ever (no stored max) → full download.
-        try:
-            known_max_id = int(get_state(conn, _clave(MAX_ID_STATE_KEY, tracker)) or 0)
-        except (TypeError, ValueError):
-            known_max_id = 0
+        known_max_id = _known_max_id(conn, tracker)
         # Incremental unless a full pass is requested (or there's no baseline yet).
         incremental = (mode != "full") and known_max_id > 0
         # Estimate the page total (the API doesn't send last_page): a full pass is
