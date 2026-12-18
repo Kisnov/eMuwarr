@@ -144,22 +144,28 @@ def _ask(conn: sqlite3.Connection, urls: dict[str, bool], probe_fn: Callable[[st
     start = bisect_right(ordered, cursor) if cursor else 0
     ordered = ordered[start:] + ordered[:start]
     deadline = clock() + budget_s
+
+    def ask(url: str) -> Optional[str]:
+        # Checked as each request starts, not per round: a round already handed to the pool can't run past the time.
+        return None if clock() >= deadline else probe_fn(url, urls[url])
+
     states: dict[str, str] = {}
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
         for i in range(0, len(ordered), ROUND):
-            if clock() >= deadline:
-                break
             part = ordered[i:i + ROUND]
-            states.update(zip(part, pool.map(lambda u: probe_fn(u, urls[u]), part)))
-        again = [u for u, s in states.items() if s == NO_ANSWER]
-        for i in range(0, len(again), ROUND):
-            part = again[i:i + ROUND]
-            if clock() >= deadline:
-                states.update(dict.fromkeys(again[i:], UNKNOWN))
+            answers = [(u, a) for u, a in zip(part, pool.map(ask, part)) if a is not None]
+            states.update(answers)
+            if len(answers) < len(part):
                 break
-            states.update(zip(part, pool.map(lambda u: probe_fn(u, urls[u]), part)))
-    asked = [u for u in ordered if u in states]
-    set_state(conn, CURSOR_KEY, asked[-1] if len(asked) < len(ordered) else "")
+        again = [u for u, s in states.items() if s == NO_ANSWER]
+        # One that isn't asked again in time stays unknown: one failure isn't a dead host.
+        states.update((u, UNKNOWN if a is None else a) for u, a in zip(again, pool.map(ask, again)))
+    # The next run starts at the first URL not asked (the pool may have started a later one first).
+    first_left = next((i for i, u in enumerate(ordered) if u not in states), None)
+    if first_left is None:
+        set_state(conn, CURSOR_KEY, "")
+    elif first_left:
+        set_state(conn, CURSOR_KEY, ordered[first_left - 1])
     conn.commit()
     return states
 

@@ -2,6 +2,7 @@
 page and «Subir también a…» not reusing them."""
 from __future__ import annotations
 
+import itertools
 import json
 import shutil
 import socket
@@ -240,11 +241,21 @@ def test_the_second_ask_keeps_to_the_time_too(db_conn, tmp_path, monkeypatch):
     _saved(db_conn, tmp_path)
     monkeypatch.setattr(sh, "ROUND", 4)
     asked: list[str] = []
-    # One look before the only round, one before the second ask: by then the time is up.
-    ticks = iter([0, 0, 5, 5, 5])
+    # In time for the deadline and the 4 first asks; past it by the second ask.
+    looks = itertools.count()
     result = sh.check(db_conn, probe_fn=lambda url, direct: asked.append(url) or sh.NO_ANSWER, budget_s=3,
-                      clock=lambda: next(ticks))
+                      clock=lambda: 0 if next(looks) < 5 else 5)
     assert len(asked) == 4 and result["checked"] == 4 and result["dead"] == []
+
+
+def test_a_round_stops_asking_when_the_time_is_up(db_conn, tmp_path):
+    _saved(db_conn, tmp_path)
+    asked: list[str] = []
+    looks = itertools.count()
+    # One round of 4 (ROUND is 40): the time runs out after the deadline and two asks, inside the round.
+    result = sh.check(db_conn, probe_fn=lambda url, direct: asked.append(url) or sh.NO_ANSWER, budget_s=3,
+                      clock=lambda: 0 if next(looks) < 3 else 5)
+    assert len(asked) == 2 and result["checked"] == 2 and result["dead"] == []
 
 
 def test_one_run_stops_at_its_time_and_the_next_goes_on(db_conn, tmp_path, monkeypatch):
