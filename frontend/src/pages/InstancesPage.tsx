@@ -482,8 +482,8 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
     if (!silencioso) { setLoading(true); setError(null) }
     try {
       const list = await getInstances()
-      // An older read that lands after a newer one doesn't take the list back.
-      if (seq !== loadSeq.current) return list
+      // An older read that lands after a newer one doesn't take the list back (and its caller gets nothing).
+      if (seq !== loadSeq.current) return null
       setInstances(list)
       setError(null)
       return list
@@ -664,7 +664,8 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
         is_anime: !altaCarpeta && form.is_anime,
       })
       setForm(defaultForm())
-      const list = await load(true)
+      // A read started meanwhile wins over this one: then read once more, so the list on screen has the new instance.
+      const list = (await load(true)) ?? (await load(true))
       // The new instance opens in the panel, and its row takes the focus: names are unique, so another tab's addition
       // can't be taken for it.
       const added = list?.find(i => !before.has(i.id) && i.name === newName)
