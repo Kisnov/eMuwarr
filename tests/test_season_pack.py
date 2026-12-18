@@ -867,7 +867,8 @@ def test_an_episode_whose_file_has_latin_audio_blocks_the_pack(isolated_db, tmp_
                         else {"audio_languages": "ESP", "subtitle_languages": None})
     plan = build_season_pack_plan(season_id, conn=conn)
     assert plan["status"] == "blocked"
-    assert any("capítulo 2" in e and "LAT" in e for e in plan["errors"]), plan["errors"]
+    assert plan["errors"] == ["El capítulo 2 no tiene castellano ni en el audio (LAT) ni en los subtítulos "
+                              "(sin subtítulos detectados)."], plan["errors"]
     conn.close()
 
 

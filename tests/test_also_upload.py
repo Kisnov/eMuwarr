@@ -436,7 +436,8 @@ def test_offer_judges_the_languages_of_the_file_the_copy_uploads(db_conn, monkey
 
     from emuwarez_uploadrr.services.upload_execution import get_upload_job
     libres, avisos = st.offered(db_conn, get_upload_job(nobs, conn=db_conn))
-    assert "emu" not in [t.id for t in libres] and any(a.startswith("No va a eMuwarez") for a in avisos), avisos
+    assert "emu" not in [t.id for t in libres]
+    assert avisos == ["No va a eMuwarez: Ni el audio (LAT) ni los subtítulos (sin detectar) están en castellano."], avisos
     assert leidos == [str(ruta)]
 
 

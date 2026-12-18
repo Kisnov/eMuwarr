@@ -171,15 +171,29 @@ def _read_with_mediainfo(path: str) -> Optional[dict]:
         # MediaInfo raising (a timeout on a slow mount) is not kept: the next call tries again. An answer without a
         # video track is, until the file changes.
         summary = _summary_of(media_probe.run_mediainfo_json(file_path), path)
-        with _REPORT_CACHE_LOCK:
-            _SUMMARY_CACHE[path] = (stamp, dict(summary) if summary else None)
-            _SUMMARY_CACHE.move_to_end(path)
-            while len(_SUMMARY_CACHE) > _SUMMARY_CACHE_MAX:
-                _SUMMARY_CACHE.popitem(last=False)
+        _keep_summary(path, stamp, summary)
         return summary
     except Exception:
         logger.warning("MediaInfo falló para %s", path, exc_info=True)
         return None
+
+
+def _keep_summary(path: str, stamp: tuple, summary: Optional[dict]) -> None:
+    with _REPORT_CACHE_LOCK:
+        _SUMMARY_CACHE[path] = (stamp, dict(summary) if summary else None)
+        _SUMMARY_CACHE.move_to_end(path)
+        while len(_SUMMARY_CACHE) > _SUMMARY_CACHE_MAX:
+            _SUMMARY_CACHE.popitem(last=False)
+
+
+def _summary_from_report_read(path: Path, info: dict) -> None:
+    """A plain file's MediaInfo read for its report also fills the summary cache, so the upload rules that read its
+    languages next (with_file_languages: a season plan, every episode) don't run MediaInfo on it again."""
+    try:
+        st = path.stat()
+        _keep_summary(str(path), (st.st_mtime_ns, st.st_size, st.st_ino), _summary_of(info, str(path)))
+    except OSError:
+        pass
 
 
 def _summary_of(info: dict, path: str) -> Optional[dict]:
@@ -253,7 +267,9 @@ def with_prepared_file_languages(item: dict, prepared: str | None) -> dict:
     in the uploads folder needn't look like a disc to is_full_disc. Without a prepared file, the library's."""
     if not prepared or is_full_disc(item.get("path") or ""):
         return with_file_languages(item)
-    return with_file_languages({**item, "path": prepared})
+    read = with_file_languages({**item, "path": prepared})
+    # Only its languages: the rest (the path the source or the name is inferred from) stays the library item's.
+    return {**item, "audio_languages": read.get("audio_languages"), "subtitle_languages": read.get("subtitle_languages")}
 
 
 def _mediainfo_json(path: Path) -> dict:
@@ -341,6 +357,8 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
         disc = disc_info.mediainfo(str(p)) if is_full_disc(str(p)) else None
         _sin_titulo = disc is None and is_full_disc(str(p))
         info = disc or media_probe.run_mediainfo_json(p)
+        if disc is None and not is_full_disc(str(p)):
+            _summary_from_report_read(p, info)
     except Exception as exc:  # noqa: BLE001
         # Puede ser pasajero (un tiempo de espera agotado): lo calculado sin este informe no se guarda.
         transient_failures.record()
