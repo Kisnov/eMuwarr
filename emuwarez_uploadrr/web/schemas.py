@@ -291,11 +291,12 @@ class SetupInstanceRequest(BaseModel):
 # ---------------------------------------------------------------------------
 
 class InstanceLastSync(BaseModel):
-    """How the instance's last library sync ended; `error` set means it failed, or with `imported` > 0 was partial."""
+    """How the instance's last library sync ended: `error` set means it failed, or with `partial` was read in part."""
     at: str
     imported: int = 0
     missing: int = 0
     error: Optional[str] = None
+    partial: bool = False
 
 
 class InstanceSafeResponse(BaseModel):

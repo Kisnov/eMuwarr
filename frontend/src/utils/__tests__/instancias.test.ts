@@ -84,8 +84,15 @@ describe('Instances: health from the newest evidence', () => {
   })
 
   it('a partial sync is a warning that keeps its reason', () => {
-    const e = instanceHealth(instancia({ last_sync: { at: ago(2), imported: 40, missing: 1, error: 'timeout en la página 3' } }), [])
+    const e = instanceHealth(instancia({ last_sync: { at: ago(2), imported: 40, missing: 1, error: 'timeout en la página 3', partial: true } }), [])
     expect(e).toMatchObject({ tono: 'aviso', etiqueta: 'Sincronizada con errores', detalle: { valor: 'timeout en la página 3' } })
+  })
+
+  it('a partial read with nothing imported is still a warning, and a failure that got halfway is still red', () => {
+    expect(instanceHealth(instancia({ last_sync: { at: ago(2), imported: 0, missing: 0, error: 'serie 3', partial: true } }), []).tono)
+      .toBe('aviso')
+    expect(instanceHealth(instancia({ last_sync: { at: ago(2), imported: 12, missing: 0, error: 'se cortó' } }), []).tono)
+      .toBe('error')
   })
 
   it('a folder\'s failed scan is said as its last scan', () => {
@@ -98,7 +105,7 @@ describe('Instances: health from the newest evidence', () => {
     const e = instanceHealth(instancia({ last_sync: failedSync(1) }), [], { pageTest: { ok: true, at: Date.now(), text: 'Responde' } })
     expect(e).toMatchObject({ tono: 'error', source: 'sync' })
     // A partial sync ties with a newer pass seen from the page, and the warning wins.
-    const partial = instanceHealth(instancia({ last_sync: { at: ago(1.5), imported: 3, missing: 0, error: 'página 2' } }), [],
+    const partial = instanceHealth(instancia({ last_sync: { at: ago(1.5), imported: 3, missing: 0, error: 'página 2', partial: true } }), [],
       { pageTest: { ok: true, at: Date.now(), text: 'Responde' } })
     expect(partial.tono).toBe('aviso')
     // The watch's failure, seen by the browser a minute before a pass the server recorded, wins too.

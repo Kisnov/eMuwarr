@@ -318,7 +318,7 @@ describe('List and panel', () => {
 
   it('a partial sync is a warning, not counted as an error', async () => {
     vi.mocked(getInstances).mockResolvedValue([
-      { ...structuredClone(INSTANCIA), last_sync: { at: ago(5), imported: 40, missing: 1, error: 'timeout en la página 3' } },
+      { ...structuredClone(INSTANCIA), last_sync: { at: ago(5), imported: 40, missing: 1, error: 'timeout en la página 3', partial: true } },
     ])
     await montar()
     expect(contenedor.querySelector('.inst-row .inst-estado--aviso')!.textContent).toBe('Sincronizada con errores')

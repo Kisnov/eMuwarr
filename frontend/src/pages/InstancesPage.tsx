@@ -53,7 +53,8 @@ function editFormFrom(inst: InstanceSafeResponse): EditForm {
 
 // Lo que se enseña bajo una instancia tras probarla o sincronizarla. `at`: when a test from here ended (it counts
 // towards the instance's health until the list is read again).
-interface Resultado { tono: 'ok' | 'error' | 'aviso' | 'neutro'; texto: string; at?: number }
+// `at`: when a test from this page ended (browser clock); `serverBefore`: the server's last test time when it started.
+interface Resultado { tono: 'ok' | 'error' | 'aviso' | 'neutro'; texto: string; at?: number; serverBefore?: string | null }
 
 const NOTA_RUTA = t('En el mismo disco que la carpeta de subidas (enlaces duros) y dentro de las rutas permitidas de Configuración.')
 
@@ -253,7 +254,7 @@ function StatusLines({ inst, health }: { inst: InstanceSafeResponse; health: Ins
             <>
               <span>{timeAgo(sync.at)}</span>
               {(!sync.error || sync.imported > 0) && <span> · {syncCountsLabel(sync.imported, sync.missing)}</span>}
-              {sync.error && <span className={`inst-status__reason${tone('sync', sync.imported > 0 ? 'aviso' : 'error')}`}>{sync.error}</span>}
+              {sync.error && <span className={`inst-status__reason${tone('sync', sync.partial ? 'aviso' : 'error')}`}>{sync.error}</span>}
             </>
           )}
         </dd>
@@ -471,35 +472,47 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
   const panelId = `${base}-panel`
   const [pageRef, pageWidth] = useWidth()
 
+  // Each read's number: only the newest one started may write what it read.
+  const loadSeq = useRef(0)
+  const healthSeq = useRef(0)
+  const tasksSeq = useRef(0)
   // Con `silencioso` no se vuelve a la pantalla de carga: solo se refrescan los datos (y la salud de cada instancia).
   const load = useCallback(async (silencioso = false): Promise<InstanceSafeResponse[] | null> => {
+    const seq = ++loadSeq.current
     if (!silencioso) { setLoading(true); setError(null) }
     try {
       const list = await getInstances()
+      // An older read that lands after a newer one doesn't take the list back.
+      if (seq !== loadSeq.current) return list
       setInstances(list)
       setError(null)
       return list
     } catch {
       // Una recarga en segundo plano que falla deja la lista que ya había, sin tapar las tarjetas con un error.
-      if (!silencioso) setError(t('Error al cargar las instancias'))
+      if (!silencioso && seq === loadSeq.current) setError(t('Error al cargar las instancias'))
       return null
     } finally {
-      setLoading(false)
+      if (seq === loadSeq.current) setLoading(false)
     }
   }, [])
 
   // Qué instancias no respondieron en la última mirada de la vigilancia. Sin vigilancia no se afirma nada (lista vacía).
   const cargarSalud = useCallback(async () => {
+    const seq = ++healthSeq.current
     try {
-      setCaidas((await getDashboardSummary()).instancias_caidas ?? [])
+      const caidasLeidas = (await getDashboardSummary()).instancias_caidas ?? []
+      if (seq !== healthSeq.current) return
+      setCaidas(caidasLeidas)
       setWatchAt(Date.now())
     } catch { /* sin dato de salud: la tarjeta enseña solo lo que ya sabía */ }
   }, [])
 
   // The two tasks behind the page. Not needed to manage an instance: a read that fails leaves what was there.
   const loadAutomatic = useCallback(async () => {
+    const seq = ++tasksSeq.current
     try {
       const tasks = await getScheduledTasks()
+      if (seq !== tasksSeq.current) return
       setAutoTasks([WATCH_TASK, SYNC_TASK].map(k => tasks.find(x => x.task_key === k)).filter((x): x is ScheduledTask => !!x))
     } catch { /* keeps what it had */ }
   }, [])
@@ -517,7 +530,9 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
   // One health per instance, from the newest of the watch, its last sync and its last test (this page's own included).
   const healthById = new Map(instances.map(i => {
     const own = testResults[i.id]
-    const pageTest = own?.at !== undefined ? { ok: own.tono !== 'error', at: own.at, text: own.texto } : undefined
+    // Once the list brings the server's record of that test, it counts by the server's clock instead.
+    const recorded = own?.serverBefore !== undefined && (i.last_test_at ?? null) !== own.serverBefore
+    const pageTest = own?.at !== undefined && !recorded ? { ok: own.tono !== 'error', at: own.at, text: own.texto } : undefined
     return [i.id, instanceHealth(i, caidas, { watchAt, pageTest })] as const
   }))
   const healthOf = (inst: InstanceSafeResponse) => healthById.get(inst.id) ?? instanceHealth(inst, caidas, { watchAt })
@@ -618,7 +633,8 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
     origenAlta.current = null
     requestAnimationFrame(() => {
       const row = typeof creada === 'number' ? document.querySelector<HTMLElement>(`[data-instance="${creada}"]`) : null
-      ;(row ?? (origen?.isConnected ? origen : botonAnadir.current))?.focus()
+      const fallback = botonAnadir.current ?? document.querySelector<HTMLElement>('[data-add-instance]')
+      ;(row ?? (origen?.isConnected ? origen : fallback))?.focus()
     })
   }
 
@@ -640,6 +656,7 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
     addBusy.current = true
     setAdding(true)
     const before = new Set(instances.map(i => i.id))
+    const newName = form.name.trim()
     try {
       await addInstance({
         type: form.type, name: form.name.trim(), url: form.url.trim(), api_key: altaCarpeta ? '' : form.api_key.trim(),
@@ -648,8 +665,9 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
       })
       setForm(defaultForm())
       const list = await load(true)
-      // The new instance opens in the panel, and its row takes the focus.
-      const added = list?.find(i => !before.has(i.id))
+      // The new instance opens in the panel, and its row takes the focus: names are unique, so another tab's addition
+      // can't be taken for it.
+      const added = list?.find(i => !before.has(i.id) && i.name === newName)
       if (added) open(added.id)
       cerrarAlta(added?.id ?? null)
       void cargarSalud()
@@ -696,6 +714,7 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
     pin(inst.id)
     setBusy(setTestingIds, inst.id, true)
     setTestResults(p => ({ ...p, [inst.id]: { tono: 'neutro', texto: t('Probando…') } }))
+    const serverBefore = inst.last_test_at ?? null
     try {
       const res = await testInstance(inst.id)
       const extra = res.username ? ` (${res.username})` : ''
@@ -704,10 +723,10 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
       setTestResults(p => ({
         ...p,
         [inst.id]: res.ok && carpeta && res.warning
-          ? { tono: 'aviso', texto: `${res.message || t('Se puede leer')}. ${res.warning}.`, at }
+          ? { tono: 'aviso', texto: `${res.message || t('Se puede leer')}. ${res.warning}.`, at, serverBefore }
           : res.ok
-          ? { tono: 'ok', texto: carpeta ? res.message || t('Se puede leer') : t('Responde: v{version}{extra}', { version: res.version ?? '?', extra }), at }
-          : { tono: 'error', texto: carpeta ? res.error ?? t('No se puede leer') : t('No responde: {error}', { error: res.error ?? t('error desconocido') }), at },
+          ? { tono: 'ok', texto: carpeta ? res.message || t('Se puede leer') : t('Responde: v{version}{extra}', { version: res.version ?? '?', extra }), at, serverBefore }
+          : { tono: 'error', texto: carpeta ? res.error ?? t('No se puede leer') : t('No responde: {error}', { error: res.error ?? t('error desconocido') }), at, serverBefore },
       }))
       void load(true)
     } catch {
@@ -749,8 +768,7 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
     }
   }
 
-  // Devuelve el motivo si falla, para que el diálogo lo enseñe y se quede abierto. Tras borrarla, el foco va a la fila
-  // que se abre en su lugar (o, sin instancias, al botón de añadir).
+  // Returns the failure reason for the dialog to show; after a delete, focus goes to the row opened instead (or the add button).
   async function eliminar(inst: InstanceSafeResponse): Promise<string | null> {
     try {
       await deleteInstance(inst.id)
@@ -819,6 +837,8 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
       void cargarSalud()
     } catch (err) {
       setEditError(err instanceof ApiClientError ? err.message : t('Error al guardar los cambios'))
+      // Another instance may have been opened meanwhile: the failed edit's panel comes back so its error is seen.
+      open(inst.id)
     } finally {
       saveBusy.current = false
       setEditSaving(false)

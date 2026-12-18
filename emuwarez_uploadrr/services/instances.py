@@ -116,10 +116,16 @@ def update_instance(
         return False
     sets.append("updated_at = CURRENT_TIMESTAMP")
     params.append(instance_id)
+    before_row = conn.execute("SELECT url, api_key FROM instances WHERE id = ?", (instance_id,)).fetchone()
+    before = (before_row["url"], before_row["api_key"]) if before_row is not None else None
     cur = conn.execute(
         f"UPDATE instances SET {', '.join(sets)} WHERE id = ?",
         params,
     )
+    if cur.rowcount and (url is not None or api_key is not None):
+        actual_row = conn.execute("SELECT url, api_key FROM instances WHERE id = ?", (instance_id,)).fetchone()
+        if before is not None and actual_row is not None and (actual_row["url"], actual_row["api_key"]) != before:
+            forget_instance_sync(conn, instance_id)
     if name is not None:
         # La biblioteca guarda el nombre de la instancia en cada ficha; si no, hasta la próxima sincronización
         # (días, con la instancia apagada) la interfaz sigue enseñando el viejo.
@@ -290,19 +296,32 @@ def _last_sync_key(instance_id: int) -> str:
 
 
 def record_instance_sync(conn: sqlite3.Connection, instance_id: int, *, imported: int, missing: int,
-                         error: Optional[str] = None) -> None:
-    """Store how an instance's sync just ended. `error` is the user-facing reason, already masked; with `imported`
-    above zero and an error, it was read only in part."""
+                         error: Optional[str] = None, partial: bool = False, episodes: bool = True) -> None:
+    """Store how an instance's sync just ended. `error` is the user-facing reason, already masked; `partial` says the
+    walk ended but some items failed (counts are what it reached either way). `episodes` is the scope: a success
+    without episodes doesn't replace a failure with them (a CLI run without --episodes didn't redo that work)."""
     try:
+        if conn.execute("SELECT 1 FROM instances WHERE id = ?", (instance_id,)).fetchone() is None:
+            return  # removed meanwhile (a CLI sync outlives it): its note would be an orphan
+        if error is None and not episodes:
+            previous = last_syncs(conn).get(int(instance_id))
+            if previous and previous.get("error") and previous.get("episodes", True):
+                return
         set_json_state(conn, _last_sync_key(instance_id), {
             "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "imported": int(imported), "missing": int(missing), "error": error,
+            "partial": bool(partial and error), "episodes": bool(episodes),
         })
         conn.commit()
     except Exception:
         # A note for Instancias must never stop, or turn into a failure, the sync that wrote it.
         logger.warning("No se pudo guardar el resultado de la sincronización de la instancia %s", instance_id,
                        exc_info=True)
+
+
+def forget_instance_sync(conn: sqlite3.Connection, instance_id: int) -> None:
+    """Drop the note when the instance now points elsewhere: it spoke of the old server or folder."""
+    conn.execute("DELETE FROM app_state WHERE key = ?", (_last_sync_key(instance_id),))
 
 
 def last_syncs(conn: sqlite3.Connection) -> dict[int, dict]:
@@ -316,7 +335,7 @@ def last_syncs(conn: sqlite3.Connection) -> dict[int, dict]:
             value = json.loads(row["value"])
         except (TypeError, ValueError):
             continue
-        if suffix.isdigit() and isinstance(value, dict):
+        if suffix.isdecimal() and suffix.isascii() and isinstance(value, dict):
             result[int(suffix)] = value
     return result
 

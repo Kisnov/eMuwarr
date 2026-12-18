@@ -929,20 +929,26 @@ def sync_instance_con_candado(conn: sqlite3.Connection, instance_id: int) -> Opt
             return None
         _set_lib_progress(phase=f"Sincronizando {instance.type.capitalize()}: {instance.name}…",
                           instance=instance.name, instance_type=instance.type)
+        reached = [0]  # items written before a failure: they stay, so the note keeps them
+
+        def _progress(c: int) -> None:
+            reached[0] = c
+            _set_lib_progress(imported=c)
         try:
             result = sync_instance(
                 conn, instance, include_episodes=True,
-                on_progress=lambda c: _set_lib_progress(imported=c),
+                on_progress=_progress,
                 on_total=lambda t: _set_lib_progress(total=t),
             )
             record_instance_sync(conn, instance.id, imported=result[0], missing=result[1])
             return result
         except SincronizacionParcial as exc:
             record_instance_sync(conn, instance.id, imported=exc.imported, missing=exc.missing,
-                                 error=texto_de_error(exc, instance.api_key))
+                                 error=texto_de_error(exc, instance.api_key), partial=True)
             raise
         except Exception as exc:
-            record_instance_sync(conn, instance.id, imported=0, missing=0, error=texto_de_error(exc, instance.api_key))
+            record_instance_sync(conn, instance.id, imported=reached[0], missing=0,
+                                 error=texto_de_error(exc, instance.api_key))
             raise
         finally:
             recompute_after_sync(conn)
@@ -956,8 +962,8 @@ def sync_all(conn: sqlite3.Connection, *, include_episodes: bool = False) -> dic
     details: list[str] = []
     errors: list[str] = []
     sincronizadas = 0  # instancias que se leyeron, aunque alguna serie de ellas fallara
-    parciales = 0  # read in part (SincronizacionParcial)
-    fallidas = 0  # not read at all
+    partial_count = 0  # read in part (SincronizacionParcial)
+    failed_count = 0  # not read at all
 
     def _report_total(t: int) -> None:
         nonlocal grand_total
@@ -968,18 +974,23 @@ def sync_all(conn: sqlite3.Connection, *, include_episodes: bool = False) -> dic
     try:
         for instance in list_instances(conn, enabled_only=True):
             base = total  # cumulative count before this instance
+            reached = [0]  # this instance's items written before a failure: they stay, so the note keeps them
+
+            def _progress(c: int, b: int = base, r: list = reached) -> None:
+                r[0] = c
+                _set_lib_progress(imported=b + c)
             _set_lib_progress(phase=f"Sincronizando {instance.type.capitalize()}: {instance.name}…",
                               instance=instance.name, instance_type=instance.type)
             try:
                 imported, miss = sync_instance(
                     conn, instance, include_episodes=include_episodes,
-                    on_progress=lambda c, b=base: _set_lib_progress(imported=b + c),
+                    on_progress=_progress,
                     on_total=_report_total,
                 )
                 total += imported
                 missing += miss
                 sincronizadas += 1
-                record_instance_sync(conn, instance.id, imported=imported, missing=miss)
+                record_instance_sync(conn, instance.id, imported=imported, missing=miss, episodes=include_episodes)
                 _set_lib_progress(imported=total, missing=missing)
                 details.append(t("{instancia}: {imported} importados, {missing} faltantes",
                                   instancia=f"{instance.type}:{instance.name}", imported=imported, missing=miss))
@@ -989,23 +1000,20 @@ def sync_all(conn: sqlite3.Connection, *, include_episodes: bool = False) -> dic
                 total += exc.imported
                 missing += exc.missing
                 sincronizadas += 1
-                # Nothing imported reads as a failure on Instancias too, so the summary counts it the same way.
-                if exc.imported > 0:
-                    parciales += 1
-                else:
-                    fallidas += 1
+                partial_count += 1
                 _set_lib_progress(imported=total, missing=missing)
                 record_instance_sync(conn, instance.id, imported=exc.imported, missing=exc.missing,
-                                     error=texto_de_error(exc, instance.api_key))
+                                     error=texto_de_error(exc, instance.api_key), partial=True,
+                                     episodes=include_episodes)
                 err = f"{instance.type}:{instance.name}: {texto_de_error(exc, instance.api_key)}"
                 errors.append(err)
                 details.append(f"ERROR — {err}")
                 logger.warning("Sincronización parcial de %s «%s»: %s", instance.type, instance.name,
                                texto_de_error(exc, instance.api_key))
             except Exception as exc:
-                record_instance_sync(conn, instance.id, imported=0, missing=0,
-                                     error=texto_de_error(exc, instance.api_key))
-                fallidas += 1
+                record_instance_sync(conn, instance.id, imported=reached[0], missing=0,
+                                     error=texto_de_error(exc, instance.api_key), episodes=include_episodes)
+                failed_count += 1
                 err = f"{instance.type}:{instance.name}: {texto_de_error(exc, instance.api_key)}"
                 errors.append(err)
                 details.append(f"ERROR — {err}")
@@ -1023,7 +1031,7 @@ def sync_all(conn: sqlite3.Connection, *, include_episodes: bool = False) -> dic
                     total, missing, f" ({len(errors)} instancias con error)" if errors else "")
         # `errors` holds both kinds; `failed` counts instances not read at all and `partial` those read in part.
         return {"imported": total, "missing": missing, "instances": len(list_instances(conn)), "errors": errors,
-                "failed": fallidas, "partial": parciales, "status": estado}
+                "failed": failed_count, "partial": partial_count, "status": estado}
     except Exception as exc:
         finish_task(conn, task_id, "failed", texto_de_error(exc), "\n".join(details))
         logger.error("Sincronización de biblioteca fallida: %s", texto_de_error(exc))

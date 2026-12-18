@@ -75,23 +75,80 @@ def test_a_partial_sync_keeps_its_counts_and_its_error(conn, arr):
     assert last_syncs(conn)[RADARR]["error"] is None
 
 
-def test_a_partial_sync_that_imported_nothing_counts_as_failed(conn, arr, monkeypatch):
-    # Instancias shows such an instance as «Error al sincronizar», so the task summary must not call it read in part.
+def _sonarr_fails(monkeypatch, exc_for):
     from emuwarez_uploadrr.services.library import sync as sync_mod
-
     real = sync_mod.sync_instance
 
-    def nothing_read(c, instance, **kwargs):
+    def fake(c, instance, **kwargs):
         if instance.id == SONARR:
-            raise sync_mod.SincronizacionParcial("1 serie(s) sin sincronizar", imported=0, missing=0)
+            kwargs["on_progress"](3)
+            raise exc_for(sync_mod)
         return real(c, instance, **kwargs)
-    monkeypatch.setattr(sync_mod, "sync_instance", nothing_read)
+    monkeypatch.setattr(sync_mod, "sync_instance", fake)
+
+
+def test_a_partial_sync_that_imported_nothing_is_still_partial(conn, arr, monkeypatch):
+    # The outcome travels as `partial`, so Instancias and the task summary agree whatever the count.
+    _sonarr_fails(monkeypatch, lambda m: m.SincronizacionParcial("1 serie(s) sin sincronizar", imported=0, missing=0))
     arr["peliculas"] = [_peli(1, "Matrix")]
 
     result = library.sync_all(conn, include_episodes=True)
 
-    assert last_syncs(conn)[SONARR]["imported"] == 0 and last_syncs(conn)[SONARR]["error"]
-    assert result["partial"] == 0 and result["failed"] == 1
+    note = last_syncs(conn)[SONARR]
+    assert note["imported"] == 0 and note["error"] and note["partial"] is True
+    assert result["partial"] == 1 and result["failed"] == 0
+
+
+def test_a_failure_keeps_the_progress_it_reached(conn, arr, monkeypatch):
+    _sonarr_fails(monkeypatch, lambda m: IntegrationError("se cortó"))
+    arr["peliculas"] = [_peli(1, "Matrix")]
+
+    result = library.sync_all(conn, include_episodes=True)
+
+    note = last_syncs(conn)[SONARR]
+    assert note["imported"] == 3 and note["error"] and note["partial"] is False
+    assert result["failed"] == 1 and result["partial"] == 0
+
+
+def test_a_one_instance_failure_keeps_the_progress_it_reached(conn, arr, monkeypatch):
+    _sonarr_fails(monkeypatch, lambda m: IntegrationError("se cortó"))
+    try:
+        library.sync_instance_con_candado(conn, SONARR)
+    except IntegrationError:
+        pass
+    assert last_syncs(conn)[SONARR]["imported"] == 3
+
+
+def test_a_success_without_episodes_keeps_an_episode_failure(conn):
+    record_instance_sync(conn, SONARR, imported=1, missing=0, error="HTTP 500")
+    record_instance_sync(conn, SONARR, imported=2, missing=0, episodes=False)
+    assert last_syncs(conn)[SONARR]["error"] == "HTTP 500"
+    # A failure always replaces it, and a success with episodes too.
+    record_instance_sync(conn, SONARR, imported=2, missing=0)
+    assert last_syncs(conn)[SONARR]["error"] is None
+
+
+def test_a_note_for_a_removed_instance_is_not_written(conn):
+    from emuwarez_uploadrr.services.instances import remove_instance
+    assert remove_instance(conn, RADARR)
+    record_instance_sync(conn, RADARR, imported=1, missing=0, error="x")
+    assert RADARR not in last_syncs(conn)
+
+
+def test_pointing_the_instance_elsewhere_drops_its_note(conn):
+    from emuwarez_uploadrr.services.instances import get_instance, update_instance
+    record_instance_sync(conn, RADARR, imported=1, missing=0)
+    url = get_instance(conn, RADARR).url
+    update_instance(conn, RADARR, url=url, name="Otro nombre")
+    assert RADARR in last_syncs(conn)
+    update_instance(conn, RADARR, url="http://otro:7878")
+    assert RADARR not in last_syncs(conn)
+
+
+def test_a_key_with_a_non_ascii_digit_is_skipped(conn):
+    from emuwarez_uploadrr.database import set_state
+    set_state(conn, "library_sync:\u00b2", "{}")
+    assert last_syncs(conn) == {}
 
 
 def test_a_note_that_cannot_be_saved_never_breaks_the_sync(conn, arr, monkeypatch):

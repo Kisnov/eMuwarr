@@ -97,8 +97,8 @@ export function instanceHealth(inst: InstanceSafeResponse, caidas: CaidaDeInstan
   if (sync) {
     const health: InstanceHealth = !sync.error
       ? { tono: 'ok', etiqueta: t('Sincronizada'), source: 'sync' }
-      : { tono: sync.imported > 0 ? 'aviso' : 'error', source: 'sync',
-          etiqueta: sync.imported > 0 ? t('Sincronizada con errores') : t('Error al sincronizar'),
+      : { tono: sync.partial ? 'aviso' : 'error', source: 'sync',
+          etiqueta: sync.partial ? t('Sincronizada con errores') : t('Error al sincronizar'),
           detalle: { titulo: lastSyncLabel(inst.type), valor: sync.error } }
     evidence.push({ at: timeOf(sync.at), clock: 'server', health })
   }

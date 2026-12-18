@@ -163,12 +163,13 @@ export interface InstanceSafeResponse {
   last_sync?: InstanceLastSync | null
 }
 
-/** `error` set and `imported` 0: it failed; `error` set and `imported` above 0: it was read only in part. */
+/** `error` set: it failed, or with `partial` it was read only in part; the counts are what it reached either way. */
 export interface InstanceLastSync {
   at: string
   imported: number
   missing: number
   error: string | null
+  partial?: boolean
 }
 
 export interface InstanceTestResponse {
