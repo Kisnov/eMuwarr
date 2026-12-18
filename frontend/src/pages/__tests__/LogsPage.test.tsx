@@ -69,6 +69,22 @@ describe('Logs', () => {
     expect(contador()).toBe('Línea copiada')
   })
 
+  it('el nivel se elige con un botón: «Errores» pide desde ERROR y queda marcado; el origen de la app sale sin prefijo', async () => {
+    vi.mocked(getLogs).mockResolvedValue({
+      items: [{ ts: 5, time: '2026-11-06 11:00:05', level: 'ERROR', logger: 'emuwarez.upload', message: 'fallo' }], count: 1,
+    } as Awaited<ReturnType<typeof getLogs>>)
+    await montar()
+    expect(contenedor.querySelector('.lg-origen')!.textContent).toBe('upload')
+    expect(contenedor.querySelector('.lg-origen')!.getAttribute('title')).toBe('emuwarez.upload')
+    const nivel = (texto: string) => [...contenedor.querySelectorAll<HTMLButtonElement>('.lg-niveles button')].find(b => b.textContent === texto)!
+    expect(nivel('Todo').getAttribute('aria-pressed')).toBe('true')
+    await act(async () => { nivel('Errores').click() })
+    await esperar()
+    expect(vi.mocked(getLogs).mock.lastCall![0]).toMatchObject({ level: 'ERROR' })
+    expect(nivel('Errores').getAttribute('aria-pressed')).toBe('true')
+    expect(nivel('Todo').getAttribute('aria-pressed')).toBe('false')
+  })
+
   it('solo una línea está en el orden del tabulador, los botones de copiar no, y las flechas mueven el foco', async () => {
     await montar()
     expect(lineas().map(b => b.tabIndex)).toEqual([0, -1, -1])
@@ -258,5 +274,111 @@ describe('Logs: DEBUG durante una hora', () => {
     await act(async () => { raiz.render(<LogsPage />) })
     await esperar()
     expect(getNivelDeRegistro).toHaveBeenCalledTimes(1)
+  })
+})
+
+// Wide layout: jsdom has no layout, so a ResizeObserver stub reports the width the page would have.
+describe('Logs con panel lateral', () => {
+  const MIXED_LINES: LogEntry[] = [
+    { ts: 4, time: '2026-11-06 11:00:04', level: 'WARNING', logger: 'emuwarez.sync', message: 'aviso cuarto' },
+    { ts: 3, time: '2026-11-06 11:00:03', level: 'ERROR', logger: 'emuwarez.upload', message: 'fallo tercero' },
+    { ts: 2, time: '2026-11-06 11:00:02', level: 'INFO', logger: 'app', message: 'segunda' },
+    { ts: 1, time: '2026-11-06 11:00:01', level: 'INFO', logger: 'app', message: 'primera' },
+  ]
+  const panel = () => contenedor.querySelector<HTMLElement>('#lg-panel')
+
+  function setWidth(px: number) {
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private cb: (e: { contentRect: { width: number } }[]) => void) {}
+      observe() { this.cb([{ contentRect: { width: px } }]) }
+      disconnect() {}
+      unobserve() {}
+    })
+  }
+
+  beforeEach(() => {
+    vi.mocked(getLogs).mockResolvedValue({ items: structuredClone(MIXED_LINES), count: 4 } as Awaited<ReturnType<typeof getLogs>>)
+  })
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('abrir una línea la enseña en el panel, y las flechas mueven la línea abierta', async () => {
+    setWidth(1800)
+    await montar()
+    expect(panel()).toBeTruthy()
+    expect(panel()!.querySelector('.lg-detalle')).toBeNull()
+    await act(async () => { lineas()[1].click() })
+    await esperar()
+    expect(panel()!.querySelector('.lg-detalle__mensaje')!.textContent).toBe('fallo tercero')
+    expect(lineas()[1].getAttribute('aria-controls')).toBe('lg-panel')
+    expect(panel()!.querySelector('[aria-live="polite"]')).toBeTruthy()
+    await act(async () => { lineas()[1].focus() })
+    await tecla(lineas()[1], 'ArrowDown')
+    expect(panel()!.querySelector('.lg-detalle__mensaje')!.textContent).toBe('segunda')
+  })
+
+  it('abrir una línea con el panel desplazado lo sube arriba, donde sale la línea', async () => {
+    setWidth(1800)
+    await montar()
+    const scrollTo = vi.fn()
+    panel()!.scrollTo = scrollTo as unknown as HTMLElement['scrollTo']
+    await act(async () => { lineas()[2].click() })
+    await esperar()
+    expect(scrollTo.mock.lastCall![0]).toEqual({ top: 0 })
+  })
+
+  it('un nivel del resumen aplica ese nivel mínimo y queda marcado', async () => {
+    setWidth(1800)
+    await montar()
+    const fila = (n: string) => [...panel()!.querySelectorAll<HTMLButtonElement>('.lg-niveles-resumen__fila')].find(b => b.textContent!.startsWith(n))!
+    expect(fila('DEBUG').getAttribute('aria-pressed')).toBe('true')
+    await act(async () => { fila('WARNING').click() })
+    await esperar()
+    expect(vi.mocked(getLogs).mock.lastCall![0]).toMatchObject({ level: 'WARNING' })
+    expect(fila('WARNING').getAttribute('aria-pressed')).toBe('true')
+    expect(fila('ERROR').disabled).toBe(false)
+  })
+
+  it('Esc cierra el panel y devuelve el foco a la línea', async () => {
+    setWidth(1800)
+    await montar()
+    await act(async () => { lineas()[1].click() })
+    await esperar()
+    expect(panel()!.querySelector('.lg-detalle')).toBeTruthy()
+    await tecla(panel()!.querySelector<HTMLElement>('.lg-detalle button')!, 'Escape')
+    await act(async () => { await new Promise(r => setTimeout(r, 5)) })
+    expect(panel()!.querySelector('.lg-detalle')).toBeNull()
+    expect(document.activeElement).toBe(lineas()[1])
+  })
+
+  it('si un filtro se lleva la línea abierta, el panel se cierra y no vuelve a abrirse solo', async () => {
+    setWidth(1800)
+    await montar()
+    await act(async () => { lineas()[2].click() })
+    await esperar()
+    expect(panel()!.querySelector('.lg-detalle__mensaje')!.textContent).toBe('segunda')
+    vi.mocked(getLogs).mockResolvedValue({ items: structuredClone(MIXED_LINES.slice(0, 2)), count: 2 } as Awaited<ReturnType<typeof getLogs>>)
+    const nivel = (texto: string) => [...contenedor.querySelectorAll<HTMLButtonElement>('.lg-niveles button')].find(b => b.textContent === texto)!
+    await act(async () => { nivel('Avisos y errores').click() })
+    await esperar()
+    expect(panel()!.querySelector('.lg-detalle')).toBeNull()
+    vi.mocked(getLogs).mockResolvedValue({ items: structuredClone(MIXED_LINES), count: 4 } as Awaited<ReturnType<typeof getLogs>>)
+    await act(async () => { nivel('Todo').click() })
+    await esperar()
+    expect(panel()!.querySelector('.lg-detalle')).toBeNull()
+  })
+
+  it('en estrecho, la tira de arriba tiene «N errores», que aplica el nivel, y el último error abre su línea', async () => {
+    await montar()
+    expect(panel()).toBeNull()
+    const tira = contenedor.querySelector<HTMLElement>('.lg-tira')!
+    const botones = [...tira.querySelectorAll<HTMLButtonElement>('button')]
+    expect(botones.map(b => b.textContent)).toEqual(['1 error', '1 aviso', 'Último error a las 11:00:03'])
+    await act(async () => { botones[2].click() })
+    await esperar()
+    expect(lineas()[1].getAttribute('aria-expanded')).toBe('true')
+    await act(async () => { botones[0].click() })
+    await esperar()
+    expect(vi.mocked(getLogs).mock.lastCall![0]).toMatchObject({ level: 'ERROR' })
+    expect(contenedor.querySelector('.lg-tira__boton--error')!.getAttribute('aria-pressed')).toBe('true')
   })
 })
