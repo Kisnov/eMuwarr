@@ -285,3 +285,13 @@ def test_the_list_reads_rows_and_notes_together(conn):
     assert {r["id"] for r in rows} >= {RADARR, SONARR}
     assert syncs[RADARR]["imported"] == 4 and isinstance(counts, dict)
     assert not conn.in_transaction
+
+
+def test_one_instance_sync_leaves_its_unavailable_count_in_the_bar(conn, arr):
+    # The closing message after «Sincronizar» on one instance reads the shared progress.
+    arr["peliculas"] = [_peli(1, "Matrix"), _peli(2, "Heat", con_archivo=False)]
+
+    assert library.sync_instance_con_candado(conn, RADARR) == (2, 1)
+
+    progress = library.get_lib_sync_progress()
+    assert progress["imported"] == 2 and progress["missing"] == 1

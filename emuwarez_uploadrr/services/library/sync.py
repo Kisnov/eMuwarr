@@ -971,8 +971,11 @@ def sync_instance_con_candado(conn: sqlite3.Connection, instance_id: int) -> Opt
                 on_total=lambda t: _set_lib_progress(total=t),
             )
             _note(conn, instance, imported=result[0], missing=result[1])
+            # The bar's closing message reads these: without them it said «0 no disponibles».
+            _set_lib_progress(imported=result[0], missing=result[1])
             return result
         except SincronizacionParcial as exc:
+            _set_lib_progress(imported=exc.imported, missing=exc.missing)
             _note(conn, instance, imported=exc.imported, missing=exc.missing,
                                  error=texto_de_error(exc, instance.api_key), partial=True)
             raise
