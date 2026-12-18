@@ -144,12 +144,38 @@ def _disc_summary(path: str) -> Optional[dict]:
             "subtitle_languages": languages.get("subtitle_languages")}
 
 
+# Summaries of read_media_info_summary() for plain files, keyed by path → ((mtime, size), summary): the upload rules
+# read the file's own languages on every check (with_file_languages), and a batch or the requests list asks for the
+# same file once per tracker.
+_SUMMARY_CACHE: OrderedDict[str, tuple[tuple, Optional[dict]]] = OrderedDict()
+_SUMMARY_CACHE_MAX = 4096
+
+
+def forget_summaries() -> None:
+    with _REPORT_CACHE_LOCK:
+        _SUMMARY_CACHE.clear()
+
+
 def _read_with_mediainfo(path: str) -> Optional[dict]:
     try:
         file_path = Path(path)
         if not file_path.is_file():
             return None
-        return _summary_of(media_probe.run_mediainfo_json(file_path), path)
+        st = file_path.stat()
+        stamp = (int(st.st_mtime), int(st.st_size))
+        with _REPORT_CACHE_LOCK:
+            saved = _SUMMARY_CACHE.get(path)
+            if saved and saved[0] == stamp:
+                _SUMMARY_CACHE.move_to_end(path)
+                return dict(saved[1]) if saved[1] else None
+        summary = _summary_of(media_probe.run_mediainfo_json(file_path), path)
+        if summary is not None:  # a failed read is tried again next time
+            with _REPORT_CACHE_LOCK:
+                _SUMMARY_CACHE[path] = (stamp, dict(summary))
+                _SUMMARY_CACHE.move_to_end(path)
+                while len(_SUMMARY_CACHE) > _SUMMARY_CACHE_MAX:
+                    _SUMMARY_CACHE.popitem(last=False)
+        return summary
     except Exception:
         logger.warning("MediaInfo falló para %s", path, exc_info=True)
         return None
@@ -193,11 +219,23 @@ def _summary_of(info: dict, path: str) -> Optional[dict]:
         return None
 
 
-def with_iso_languages(item: dict) -> dict:
-    """`item` with its disc's main-title languages, in memory only: the upload checks and the enqueue rules see the
-    same languages. An ISO's only when the library has none (Radarr can't read its tracks); a disc folder's always,
-    since what Radarr read is that one file's alone, not the disc's main title."""
+def with_file_languages(item: dict) -> dict:
+    """`item` with the languages its file really has, in memory only: the upload checks and the enqueue rules see the
+    same languages.
+
+    A plain file's when MediaInfo reads it: Radarr/Sonarr only report ISO 639-2 codes, so a Latin American track
+    tagged es-419 (or named «Latino») reaches the library as "spa", the same as Castilian, and only the file tells
+    them apart. Without a read (no MediaInfo, unreachable path, no audio found), what the library has.
+
+    A disc's main-title languages: an ISO's only when the library has none (Radarr can't read its tracks); a disc
+    folder's always, since what Radarr read is that one file's alone, not the disc's main title."""
     path = item.get("path") or ""  # read_media_info_summary applies the path mapping
+    if path and not is_full_disc(path):
+        read = read_media_info_summary(path)
+        if not read or not read.get("audio_languages"):
+            return item
+        return {**item, "audio_languages": read["audio_languages"],
+                "subtitle_languages": read.get("subtitle_languages")}
     if not is_full_disc(path) or (item.get("audio_languages") and not disc_folder_root(path)):
         return item
     read = read_media_info_summary(path)

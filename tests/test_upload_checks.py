@@ -231,6 +231,20 @@ def test_latin_only_audio_without_castilian_subtitles_is_blocked(db_conn, tmp_pa
     assert _spanish_check(db_conn, iid)["status"] == "fail"
 
 
+def test_latin_subtitles_the_library_has_as_spa_are_read_from_the_file(db_conn, tmp_path, monkeypatch):
+    """Radarr reports an es-419 subtitle track as "spa": the file's own read tells it is Latin American, so English
+    audio with only those subtitles has no Castilian."""
+    from emuwarez_uploadrr.services import media_info_service
+    monkeypatch.setattr(media_info_service, "read_media_info_summary",
+                        lambda p: {"audio_languages": "ENG", "subtitle_languages": "LAT / ENG"})
+    f = tmp_path / "peli.mkv"; f.write_bytes(b"x")
+    iid = _movie_with_path(db_conn, str(f), audio_languages="eng", subtitle_languages="spa / eng")
+    check = _spanish_check(db_conn, iid)
+    assert check["status"] == "fail" and "LAT" in check["message"]
+    nobs = next(c for c in uc.run_upload_checks(db_conn, iid, tracker="nobs")["checks"] if c["id"] == "spanish")
+    assert nobs["status"] == "ok"  # N.O.B.S takes Latin American subtitles as VOSE
+
+
 def test_an_iso_without_stored_languages_reads_its_main_title(db_conn, tmp_path, monkeypatch):
     """Radarr can't see an ISO's tracks: the check reads them with libbluray and keeps them in memory."""
     from emuwarez_uploadrr.services import media_info_service

@@ -1,0 +1,60 @@
+"""The upload rules read a plain file's own languages: Radarr/Sonarr can't tell es-419 from Castilian."""
+from __future__ import annotations
+
+import os
+
+from emuwarez_uploadrr.services import media_info_service, media_probe
+from emuwarez_uploadrr.services.tracker_rules import rules_for
+
+
+def _info(*subs: dict) -> dict:
+    return {"media": {"track": [
+        {"@type": "General"},
+        {"@type": "Video", "Format": "AVC"},
+        {"@type": "Audio", "Language": "en-US", "Format": "E-AC-3"},
+        *({"@type": "Text", **s} for s in subs),
+    ]}}
+
+
+def test_an_es419_subtitle_track_reads_as_latin_american(tmp_path):
+    f = tmp_path / "peli.mkv"; f.write_bytes(b"x")
+    summary = media_info_service._summary_of(
+        _info({"Language": "es-419", "Title": "Latin American"}, {"Language": "en-US", "Title": "SDH"}), str(f))
+    assert summary["audio_languages"] == "ENG"
+    assert summary["subtitle_languages"] == "LAT / ENG"
+
+
+def test_the_file_s_languages_win_over_the_library_s(monkeypatch):
+    monkeypatch.setattr(media_info_service, "read_media_info_summary",
+                        lambda p: {"audio_languages": "ENG", "subtitle_languages": "LAT / ENG"})
+    item = {"path": "/m/Wildwood.mkv", "audio_languages": "eng", "subtitle_languages": "spa / eng"}
+    read = media_info_service.with_file_languages(item)
+    assert read["subtitle_languages"] == "LAT / ENG" and item["subtitle_languages"] == "spa / eng"
+    assert not rules_for("emu", read, anime=False).permitido
+    assert rules_for("emu", item, anime=False).permitido  # what the library alone would have said
+
+
+def test_without_a_read_the_library_s_languages_stay(monkeypatch):
+    item = {"path": "/m/Peli.mkv", "audio_languages": "spa", "subtitle_languages": None}
+    monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda p: None)
+    assert media_info_service.with_file_languages(item) == item
+    # A read that found no audio (a broken or unread file) is not evidence either.
+    monkeypatch.setattr(media_info_service, "read_media_info_summary",
+                        lambda p: {"audio_languages": None, "subtitle_languages": None})
+    assert media_info_service.with_file_languages(item) == item
+    assert media_info_service.with_file_languages({"path": None, "audio_languages": "spa"})["audio_languages"] == "spa"
+
+
+def test_a_file_is_read_once_until_it_changes(tmp_path, monkeypatch):
+    f = tmp_path / "peli.mkv"; f.write_bytes(b"x")
+    calls = []
+    monkeypatch.setattr(media_probe, "run_mediainfo_json",
+                        lambda p: calls.append(p) or _info({"Language": "es-419"}))
+    first = media_info_service._read_with_mediainfo(str(f))
+    first["subtitle_languages"] = "changed by a caller"
+    assert media_info_service._read_with_mediainfo(str(f))["subtitle_languages"] == "LAT"
+    assert len(calls) == 1
+    f.write_bytes(b"xy")
+    os.utime(f, (1, 1))
+    media_info_service._read_with_mediainfo(str(f))
+    assert len(calls) == 2

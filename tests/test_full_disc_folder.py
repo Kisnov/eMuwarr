@@ -203,18 +203,19 @@ def test_the_disc_s_main_title_languages_win_over_radarr_s_for_a_bdmv_item(monke
     monkeypatch.setattr(media_info_service, "read_media_info_summary",
                         lambda p: read.append(p) or {"audio_languages": "ESP / ENG", "subtitle_languages": None})
     item = {"path": "/m/Dune/BDMV/STREAM/00800.m2ts", "audio_languages": "ENG"}
-    assert media_info_service.with_iso_languages(item)["audio_languages"] == "ESP / ENG"
+    assert media_info_service.with_file_languages(item)["audio_languages"] == "ESP / ENG"
     assert read == ["/m/Dune/BDMV/STREAM/00800.m2ts"]
+    # A plain file's own read wins too (test_latino_es419.py).
     mkv = {"path": "/m/Dune.mkv", "audio_languages": None}
-    assert media_info_service.with_iso_languages(mkv) == mkv
+    assert media_info_service.with_file_languages(mkv)["audio_languages"] == "ESP / ENG"
     # Without the disc's answer, the library's languages stay.
     monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda p: None)
-    assert media_info_service.with_iso_languages(item) == item
+    assert media_info_service.with_file_languages(item) == item
     # A read disc with no subtitles drops the ones the library had from a single stream or VOB.
     monkeypatch.setattr(media_info_service, "read_media_info_summary",
                         lambda p: {"audio_languages": "ENG", "subtitle_languages": None})
     vob = {"path": "/m/Amelie/VIDEO_TS/VTS_01_1.VOB", "audio_languages": "ENG", "subtitle_languages": "ESP"}
-    assert media_info_service.with_iso_languages(vob)["subtitle_languages"] is None
+    assert media_info_service.with_file_languages(vob)["subtitle_languages"] is None
 
 
 def test_a_disc_is_never_prepared_on_top_of_itself(tmp_path):

@@ -385,8 +385,8 @@ def rules_for_upload(conn: sqlite3.Connection, item: dict, tracker_id: str, *, o
         return reglas_del_pack(item, tracker_id, conn, idiomas=languages)
     if reason := tracker_reason(obtener(tracker_id), _as_uploaded(item, proposal)):
         return Rules(False, reason, None)
-    from .media_info_service import with_iso_languages
-    item = with_chosen_languages(with_iso_languages(item), overrides=overrides, languages=languages)
+    from .media_info_service import with_file_languages
+    item = with_chosen_languages(with_file_languages(item), overrides=overrides, languages=languages)
     rules = rules_for(tracker_id, item, anime=obtener(tracker_id).id != EMU.id and is_anime(conn, item))
     no_type = _no_type_reason(conn, item, tracker_id, proposal) if rules.permitido else None
     return Rules(False, no_type, None) if no_type else rules
