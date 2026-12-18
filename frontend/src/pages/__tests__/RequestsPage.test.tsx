@@ -845,6 +845,28 @@ describe('«Subir seleccionadas» en Peticiones', () => {
       expect(document.querySelector('.pet-detalle')).toBeNull()
     })
 
+    // The «Subir» link of a request notice on Discord/Telegram.
+    it('/requests/<id>?subir=1 opens the wizard for that request, and the address keeps only the request', async () => {
+      history.replaceState(null, '', '/requests/71?subir=1')
+      vi.mocked(getRequests).mockResolvedValue({ items: [PELICULA, TEMPORADA], total: 2 } as never)
+      await montar(<Envoltorio />)
+      await esperar(() => abierta())
+      expect(abierta()).toEqual({ id: 55, requestId: 71, origen: 'requests', preselect: { season: 2, episode: null } })
+      expect(location.search).toBe('')
+      expect(document.querySelector('.pet-detalle')).toBeNull()
+    })
+
+    it('a link to a request that can no longer be uploaded opens its detail instead', async () => {
+      vi.mocked(getReadiness).mockResolvedValue(null as never)
+      vi.mocked(getRequestDetail).mockImplementation(async id => ({ ...detalle(id), readiness_status: 'uploading' }) as RequestDetailResponse)
+      history.replaceState(null, '', '/requests/70?subir=1')
+      vi.mocked(getRequests).mockResolvedValue({ items: [PELICULA], total: 1 } as never)
+      await montar(<Envoltorio />)
+      await esperar(() => document.querySelector('.pet-detalle'))
+      expect(location.pathname + location.search).toBe('/requests/70')
+      expect(abierta()).toBeNull()
+    })
+
     it('a partial row opens the same wizard on its season', async () => {
       await paginaConSeleccion([PARCIAL_SERIE])
       await pulsar(uploadButtonOf(76)!)
