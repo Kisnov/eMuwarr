@@ -24,7 +24,7 @@ function summarize(data: EmuComparison | null): EmuFieldStatus | null {
   const notInCatalog = data.in_catalog === 0 || data.matches.length === 0
   if (notInCatalog) return 'no'
   if (data.only_episodes) return data.have_all_episodes ? 'aportas' : 'si'
-  if (data.conclusion?.nivel === 'trump') return 'aportas'
+  if (data.conclusion?.nivel === 'trump' || (data.aportes?.length && data.conclusion?.nivel === 'otra-resolucion')) return 'aportas'
   return 'si'
 }
 

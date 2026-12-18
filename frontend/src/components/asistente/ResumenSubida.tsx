@@ -1,7 +1,7 @@
 // El paso Resumen: lo que se va a mandar y lo que el catálogo local de cada tracker elegido ya tiene de lo mismo. Es la
 // última ocasión de ver una categoría, una pista o un duplicado equivocados, y sirve igual para una película, un pack
 // y una tanda de temporadas o capítulos.
-import { useId } from 'react'
+import { useId, useRef, useState, type DragEvent } from 'react'
 import { t } from "../../i18n"
 import { withOwnName, soloA } from '../../utils/elegibilidad'
 import { timeAgo } from '../../utils/format'
@@ -18,6 +18,13 @@ const ALCANCE: Record<string, string> = { movie: t('esta película'), season: t(
 
 const VEREDICTO = { mejor: t('mejor'), igual: t('igual'), peor: t('peor') }
 
+// The longest description the Resumen takes (its textarea's maxLength) and the files it loads one from.
+const MAX_DESCRIPCION = 30000
+const ARCHIVO_DESCRIPCION = /\.(txt|md|markdown)$/i
+
+// A dragged item that carries files (not text dragged from the page).
+const traeArchivos = (e: DragEvent) => Array.from(e.dataTransfer.types).includes('Files')
+
 // `junto`: lo que va al lado de «Lo que se sube» en una tanda (las comprobaciones del elemento elegido en la lista).
 export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactNode }) {
   const {
@@ -32,6 +39,31 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
   } = a
   const esTanda = batchQueue.length > 1
   const destinosElegidos = trackersParaSubir.filter(d => trackersElegidos.includes(d.id))
+  // «Cargar archivo» and dropping a .txt/.md on the box: its text goes after what the box already has (the template).
+  const archivoRef = useRef<HTMLInputElement>(null)
+  const [errorArchivo, setErrorArchivo] = useState<string | null>(null)
+  const [soltando, setSoltando] = useState(false)
+  const cargarArchivo = async (archivo: File | undefined) => {
+    setErrorArchivo(null)
+    if (!archivo) return
+    if (!ARCHIVO_DESCRIPCION.test(archivo.name)) {
+      setErrorArchivo(t('Solo se cargan archivos .txt o .md.'))
+      return
+    }
+    let texto: string
+    try {
+      texto = (await archivo.text()).replace(/\r\n?/g, '\n').trim()
+    } catch {
+      setErrorArchivo(t('No se pudo leer el archivo.'))
+      return
+    }
+    const junto = descripcion.trim() ? `${descripcion.trimEnd()}\n\n${texto}` : texto
+    if (junto.length > MAX_DESCRIPCION) {
+      setErrorArchivo(t('No cabe: la descripción pasaría de {max} caracteres.', { max: MAX_DESCRIPCION.toLocaleString() }))
+      return
+    }
+    escribirDescripcion(junto)
+  }
   // The chosen trackers that take their own name, not the one shown here (eMuwarez's).
   const nombrePropio = withOwnName(destinosElegidos)
   // Si eMuwarez no lo admite (sus normas de idioma), se dice junto a su casilla: sale desmarcada de entrada.
@@ -151,9 +183,25 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
         <>
           <dt>{t('Descripción')}</dt>
           <dd>
-            <textarea className="form-input asist-descripcion" rows={4} value={descripcion} disabled={uploading}
-              maxLength={30000} aria-label={t('Descripción propia (BBCode)')} placeholder={t('[b]Notas del encode[/b]…')}
-              onChange={e => escribirDescripcion(e.target.value)} />
+            <textarea className={`form-input asist-descripcion${soltando ? ' asist-descripcion-soltando' : ''}`} rows={4}
+              value={descripcion} disabled={uploading} maxLength={MAX_DESCRIPCION} aria-label={t('Descripción propia (BBCode)')}
+              placeholder={t('[b]Notas del encode[/b]…')} onChange={e => escribirDescripcion(e.target.value)}
+              onDragOver={e => { if (!uploading && traeArchivos(e)) { e.preventDefault(); setSoltando(true) } }}
+              onDragLeave={() => setSoltando(false)}
+              onDrop={e => {
+                setSoltando(false)
+                if (uploading || !traeArchivos(e)) return
+                e.preventDefault()
+                void cargarArchivo(e.dataTransfer.files[0])
+              }} />
+            <span className="asist-descripcion-archivo">
+              <input ref={archivoRef} type="file" accept=".txt,.md,.markdown,text/plain,text/markdown" hidden
+                onChange={e => { void cargarArchivo(e.target.files?.[0]); e.target.value = '' }} />
+              <button type="button" className="btn btn-secondary btn-sm" disabled={uploading}
+                onClick={() => archivoRef.current?.click()}>{t('Cargar archivo')}</button>
+              <span className="asist-dato-nota">{t('o suelta un .txt o .md sobre el cuadro: se añade tras lo que ya hay.')}</span>
+            </span>
+            {errorArchivo && <span className="asist-dato-nota asist-aviso-dato" role="alert">{errorArchivo}</span>}
             <span className="asist-dato-nota">
               {destinosElegidos.length > 1
                 ? t('BBCode opcional: va tras el tráiler y antes de las capturas y la firma, la misma en todos los trackers.')

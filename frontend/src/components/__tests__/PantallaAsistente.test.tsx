@@ -167,6 +167,8 @@ function abrir(item: LibraryItemResponse, extra: Partial<Parameters<typeof Panta
 
 beforeEach(() => {
   vi.clearAllMocks()
+  // What one test typed in a Resumen is kept per item (utils/borradorSubida.ts): not for the next test.
+  sessionStorage.clear()
   m(fetchSettings).mockResolvedValue({ upload_tags: ['GRP', 'OTRO'] } as Awaited<ReturnType<typeof fetchSettings>>)
   m(nom.getEmuSources).mockResolvedValue({ sources: [{ code: 'WEB-DL', label: 'WEB-DL' }, { code: 'BluRay', label: 'BluRay' }] } as never)
   m(nom.getEmuProviders).mockResolvedValue({ providers: [{ code: 'AMZN', name: 'Amazon' }, { code: 'NF', name: 'Netflix' }] } as never)
@@ -584,6 +586,78 @@ describe('película', () => {
     await pulsar(boton('Subir a eMuwarez'))
     await esperar(() => onClose.mock.calls.length > 0)
     expect(m(subidas.queueUpload).mock.calls.map(c => c[9])).toEqual(['Notas\n[i]firma[/i]'])
+  })
+
+  describe('lo escrito en el Resumen se guarda para la próxima vez', () => {
+    const area = () => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Descripción propia (BBCode)"]')!
+    const casilla = (nombre: string) => [...document.querySelectorAll<HTMLLabelElement>('label.asist-casilla')]
+      .find(l => l.textContent?.trim() === nombre)!.querySelector('input')!
+    const alResumen = async () => {
+      await abrir(PELICULA)
+      await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+      await pulsar(boton('Continuar'))
+      await esperar(() => texto().includes('✓ Todo listo para subir'))
+    }
+
+    it('cerrar y volver a abrir el mismo contenido conserva la descripción y los trackers, hasta encolarlo', async () => {
+      m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+      await alResumen()
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area(), 'Mis notas')
+        area().dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await pulsar(casilla('N.O.B.S'))
+      await pulsar(casilla('eMuwarez'))
+      await desmontar()
+
+      await alResumen()
+      expect(area().value).toBe('Mis notas')
+      expect([casilla('eMuwarez').checked, casilla('N.O.B.S').checked]).toEqual([false, true])
+      await pulsar(boton('Subir a N.O.B.S'))
+      await esperar(() => onClose.mock.calls.length > 0)
+      expect(m(subidas.queueUpload).mock.calls.map(c => [c[8], c[9]])).toEqual([['nobs', 'Mis notas']])
+      await desmontar()
+
+      await alResumen()
+      expect(area().value).toBe('')
+      expect([casilla('eMuwarez').checked, casilla('N.O.B.S').checked]).toEqual([true, false])
+    })
+
+    it('sin tocar nada, la plantilla de Configuración vuelve a llenarla', async () => {
+      m(fetchSettings).mockResolvedValue({ upload_tags: ['GRP'], descripcion_plantilla: 'firma' } as never)
+      await alResumen()
+      await desmontar()
+      await alResumen()
+      expect(area().value).toBe('firma')
+      expect(sessionStorage.length).toBe(0)
+    })
+
+    it('un .txt cargado o soltado se añade tras la plantilla; otro tipo de archivo, no', async () => {
+      m(fetchSettings).mockResolvedValue({ upload_tags: ['GRP'], descripcion_plantilla: 'firma' } as never)
+      await alResumen()
+      const archivo = document.querySelector<HTMLInputElement>('.asist-descripcion-archivo input[type="file"]')!
+      const cargar = async (f: File) => {
+        await act(async () => {
+          Object.defineProperty(archivo, 'files', { value: [f], configurable: true })
+          archivo.dispatchEvent(new Event('change', { bubbles: true }))
+        })
+      }
+      await cargar(new File(['[b]Notas[/b]\r\n'], 'notas.txt', { type: 'text/plain' }))
+      await esperar(() => area().value === 'firma\n\n[b]Notas[/b]')
+
+      await cargar(new File(['x'], 'foto.png', { type: 'image/png' }))
+      expect(texto()).toContain('Solo se cargan archivos .txt o .md.')
+      expect(area().value).toBe('firma\n\n[b]Notas[/b]')
+
+      const soltar = new Event('drop', { bubbles: true, cancelable: true })
+      Object.defineProperty(soltar, 'dataTransfer', {
+        value: { types: ['Files'], files: [new File(['Más'], 'mas.md')] },
+      })
+      await act(async () => { area().dispatchEvent(soltar) })
+      await esperar(() => area().value === 'firma\n\n[b]Notas[/b]\n\nMás')
+      expect(soltar.defaultPrevented).toBe(true)
+      expect(texto()).not.toContain('Solo se cargan')
+    })
   })
 
   it('con un solo tracker se sube la común, aunque antes tuviera la suya', async () => {

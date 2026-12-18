@@ -49,6 +49,7 @@ import { youtubeId } from './trailer'
 import { useDestinos } from './useDestinos'
 import { useDetallesTemporada } from './useDetallesTemporada'
 import { useNombresTanda } from './useNombresTanda'
+import { guardarBorrador, leerBorrador, olvidarBorrador } from '../../utils/borradorSubida'
 
 // Las pestañas del paso «Nombre y pistas».
 export type PestanaArchivo = 'nomenclatura' | 'pistas' | 'mediainfo'
@@ -192,12 +193,27 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       setGruposAnonimos(s.upload_tags_anonimos ?? [])
       setMarcasPorTracker(s.marcas_por_tracker ?? {})
       plantilla.current = s.descripcion_plantilla ?? ''
-      setDescripcion(d => d || plantilla.current)
+      // A description kept from an earlier opening wins, even an emptied one.
+      if (borradorDe.current == null) setDescripcion(d => d || plantilla.current)
     }).catch(() => { /* quedan los de siempre */ })
   }, [])
   const {
-    trackersParaSubir, trackersElegidos, setTrackersElegidos, elegirTracker, destinos, destinoSubida, listo: destinosListos,
+    trackersParaSubir, trackersElegidos, setTrackersElegidos, elegirTracker: elegirDestino, destinos, destinoSubida,
+    listo: destinosListos,
   } = useDestinos()
+  // The item whose Resumen was typed in (description, trailer, trackers): it is kept for the next opening of the
+  // wizard on it (utils/borradorSubida.ts). Not for a batch, which has no description of its own.
+  const borradorDe = useRef<number | null>(null)
+  const trackersTocados = useRef(false)
+  const esTandaAhora = useRef(false)
+  esTandaAhora.current = esTanda(seleccion)
+  const tocarBorrador = () => { if (!esTandaAhora.current) borradorDe.current = targetId }
+  const elegirTracker = (id: string, si: boolean) => {
+    tocarBorrador(); trackersTocados.current = true
+    elegirDestino(id, si)
+  }
+  // The trackers chosen last time for this item, if they were changed by hand; otherwise the usual ones.
+  const trackersGuardados = (id: number | null) => (id != null ? leerBorrador(id)?.trackers : null) ?? null
   // Con más de un tracker, qué admite cada uno (el pack, cada capítulo, la película): el paso «Contenido» deja elegir
   // lo que admite alguno, no solo eMuwarez, y el Resumen marca de entrada los que lo admiten. Solo con eMuwarez no se
   // pide: todo sigue con su regla, como siempre.
@@ -233,7 +249,10 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   }
   // Una película o un capítulo abierto solo: los destinos de entrada en cuanto se sabe qué trackers lo admiten.
   useEffect(() => {
-    if (!needsSelection && elegibilidad) setTrackersElegidos(destinosDeEntradaDeVarios([elegibilidad.trackers], preselect?.tracker))
+    if (!needsSelection && elegibilidad) {
+      setTrackersElegidos(trackersGuardados(item.id) ?? destinosDeEntradaDeVarios([elegibilidad.trackers], preselect?.tracker))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the draft is read once, when the eligibility arrives
   }, [needsSelection, elegibilidad, setTrackersElegidos, preselect?.tracker])
   // La descripción propia (BBCode) del Resumen: la misma para todos los trackers, salvo los que tengan la suya.
   const [descripcion, setDescripcion] = useState('')
@@ -245,17 +264,26 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     const { [id]: _quitada, ...resto } = d
     return si ? { ...resto, [id]: descripcion } : resto
   })
+  const elegirDescripcionPropia = (id: string, si: boolean) => { tocarBorrador(); descripcionPropia(id, si) }
   // Escribirla cuenta como un cambio: cerrar el asistente pide confirmación antes de perderla.
-  const escribirDescripcion = (texto: string) => { editado.current = true; setDescripcion(texto) }
+  const escribirDescripcion = (texto: string) => { editado.current = true; tocarBorrador(); setDescripcion(texto) }
   // The trailer pasted in the Resumen (a YouTube link): it replaces TMDb's in the description. Empty: TMDb's.
   const [trailer, setTrailer] = useState('')
-  const editTrailer = (texto: string) => { editado.current = true; setTrailer(texto) }
+  const editTrailer = (texto: string) => { editado.current = true; tocarBorrador(); setTrailer(texto) }
   const trailerId = youtubeId(trailer)
   const trailerInvalid = trailer.trim() !== '' && trailerId == null
   const editarDescripcionDe = (id: string, texto: string) => {
     editado.current = true
+    tocarBorrador()
     setDescripcionPorTracker(d => ({ ...d, [id]: texto }))
   }
+  // What was typed is kept for this item as it changes, so closing the wizard in any way doesn't lose it.
+  useEffect(() => {
+    if (targetId == null || borradorDe.current !== targetId) return
+    guardarBorrador(targetId, {
+      descripcion, descripcionPorTracker, trailer, trackers: trackersTocados.current ? trackersElegidos : null,
+    })
+  }, [targetId, descripcion, descripcionPorTracker, trailer, trackersElegidos])
   // La propia de un tracker solo cuenta mientras se ve: con un solo destino, el Resumen enseña solo la común.
   const descripcionDe = (id: string) => (destinos.length > 1 ? descripcionPorTracker[id] : undefined) ?? descripcion
   const opcionesTag = Array.from(new Set([fields.tag, initialTag, ...(gruposDeSubida.length ? gruposDeSubida : ['EMUWAREZ'])].filter(Boolean))) as string[]
@@ -487,7 +515,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       camposDe.current = null
       cargadoPara.current = null
       // Los destinos de entrada de lo elegido: si eMuwarez no lo admite, los que sí; de una tanda, los de cada uno.
-      setTrackersElegidos(destinosDeEntradaDeVarios((esTanda(nueva) ? nueva.ids : [nueva.objetivo]).map(reglasDe), preselect?.tracker))
+      setTrackersElegidos((esTanda(nueva) ? null : trackersGuardados(nueva.objetivo))
+        ?? destinosDeEntradaDeVarios((esTanda(nueva) ? nueva.ids : [nueva.objetivo]).map(reglasDe), preselect?.tracker))
     }
     setStep(1)
   }
@@ -848,10 +877,15 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     setSeasonPlan(null); setSeasonPlanError(null)
     // Nor the previous item's name: until this one's arrives, «Continuar» waits.
     setPreview(null)
-    // Ni la descripción: las notas de un capítulo no son las del siguiente.
-    setDescripcion(plantilla.current); setDescripcionPorTracker({})
-    setTrailer('')
-  }, [targetId])
+    // Ni la descripción: las notas de un capítulo no son las del siguiente. Lo escrito antes para este, sí.
+    const borrador = targetId != null && !esTandaAhora.current ? leerBorrador(targetId) : null
+    borradorDe.current = borrador ? targetId : null
+    trackersTocados.current = !!borrador?.trackers
+    setDescripcion(borrador?.descripcion ?? plantilla.current); setDescripcionPorTracker(borrador?.descripcionPorTracker ?? {})
+    setTrailer(borrador?.trailer ?? '')
+    // The trackers ticked last time, even before (or without) the eligibility answer.
+    if (borrador?.trackers) setTrackersElegidos(borrador.trackers)
+  }, [targetId, setTrackersElegidos])
 
   const detalles = useDetallesTemporada({
     targetId, targetIsSeason, objetivoActual, versionDatosPack, fields, proveedorElegido, idiomasPorTemporada,
@@ -1294,6 +1328,9 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
         }
         encolados.push({ id: tracker, nombre })
       }
+      // Queued: the next opening starts afresh.
+      olvidarBorrador(targetId)
+      borradorDe.current = null
       onDone?.()
       onNavigate?.('uploads')
       onClose()
@@ -1462,7 +1499,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     incierta, setIncierta,
     anonimoMarcado, personalReleaseMarcado, marcasMixtas, elegirAnonimo, elegirPersonalRelease, opcionesTracker,
     trackersParaSubir, trackersElegidos, elegirTracker, destinos, destinoSubida, reglas, reglasDe,
-    descripcion, escribirDescripcion, descripcionPorTracker, descripcionPropia, editarDescripcionDe,
+    descripcion, escribirDescripcion, descripcionPorTracker, descripcionPropia: elegirDescripcionPropia, editarDescripcionDe,
     trailer, editTrailer, trailerInvalid,
     batchQueue, batchIsEpisodes, batchItemTitle, batchItemLabel, batchPhase, batchResults,
     batchViewId, setBatchViewId, batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex, batchEnCurso, batchProgreso,

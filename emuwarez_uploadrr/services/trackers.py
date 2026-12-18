@@ -30,6 +30,10 @@ class Tracker:
     accepts_catalan: bool = False  # Catalan (or Valencian) audio is enough, without Castilian
     latino_category: bool = False  # Latin American Spanish without Castilian goes to its own categories (`latino`)
     accepts_vose: bool = True  # Spanish subtitles alone are enough; False: Castilian or Latino audio is required
+    # Another resolution lives beside what is there (emu_catalog.conclusion_duplicados): a higher one is never a trump.
+    # True: a lower one is still compared, since the tracker takes it only when nothing higher exists (Milnueve's 720p
+    # «solo si no hay 1080p»).
+    prefers_highest_resolution: bool = False
     # The upload's name on the tracker: NAMING_EMU, eMuwarez's (sent as `-mt`), or NAMING_UPLOADRR, the one Uploadrr
     # makes (its tracker class's `edit_name`, or the standard English name). The uploads-folder file keeps eMuwarez's.
     naming: str = "emu"
@@ -55,7 +59,8 @@ EMU = Tracker(id="emu", nombre="eMuwarez", url=EMU_BASE_URL, plataforma="unit3d"
 NOBS = Tracker(id="nobs", nombre="N.O.B.S", url="https://nobs.rawsmoke.net", plataforma="unit3d",
                prefijo_ajustes="nobs", uploadrr="NOBS")
 MNV = Tracker(id="mnv", nombre="Milnueve", url="https://tracker.milnueve.cc", plataforma="unit3d",
-              prefijo_ajustes="mnv", uploadrr="MNV", accepts_catalan=True, latino_category=True)
+              prefijo_ajustes="mnv", uploadrr="MNV", accepts_catalan=True, latino_category=True,
+              prefers_highest_resolution=True)
 
 TTR = Tracker(id="ttr", nombre="Torrenteros", url="https://torrenteros.org", plataforma="unit3d",
               prefijo_ajustes="ttr", uploadrr="TTR", accepts_vose=False)

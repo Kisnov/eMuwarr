@@ -234,6 +234,8 @@ export interface EmuMatch {
   veredicto?: 'mejor' | 'igual' | 'peor' | null
   // Tienes castellano y este torrent dice que no lo tiene.
   aporta_audio?: boolean
+  // Your copy's resolution is higher or lower than this torrent's (both known); null: the same or unknown.
+  otra_resolucion?: 'mayor' | 'menor' | null
 }
 
 export interface EmuComparison {
@@ -254,7 +256,8 @@ export interface EmuComparison {
   conclusion?: ConclusionDuplicados | null
 }
 
-export type NivelDuplicado = 'duplicado' | 'trump' | 'mixto' | 'peor' | 'sin-comparar'
+// 'otra-resolucion': only other resolutions are there, which live beside yours (neither a trump nor a duplicate).
+export type NivelDuplicado = 'duplicado' | 'trump' | 'mixto' | 'peor' | 'sin-comparar' | 'otra-resolucion'
 
 // La conclusión de «En <tracker> ya hay», ya dicha: `clase`, el veredicto con que se pinta; `ya_lo_tiene`, duplicado
 // o peor (el lote lo salta para ese tracker).

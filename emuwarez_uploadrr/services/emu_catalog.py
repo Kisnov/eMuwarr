@@ -433,12 +433,22 @@ def _decide(mine: dict, match: dict) -> tuple[Optional[str], Optional[str]]:
     return ("igual" if comparado else None), None
 
 
+def _otra_resolucion(mine: dict, row: dict) -> Optional[str]:
+    """"mayor" o "menor" si tu copia tiene otra resolución que ese torrent (las dos conocidas), None si es la misma o no
+    se sabe. Otra resolución no compite con la que hay: los trackers buscan los duplicados por resolución."""
+    mia, suya = _res_rank(mine.get("resolution")), _res_rank(row.get("resolution"))
+    if not mia or not suya or mia == suya:
+        return None
+    return "mayor" if mia > suya else "menor"
+
+
 def _comparados(mine: dict, rows: list[dict], itype: str) -> list[dict]:
     """Tu copia frente a cada torrent del catálogo: lo que lee conclusion_duplicados."""
     return [{"name": r["name"], "resolution": r["resolution"], "source": r["source"],
              "codec": r["codec"], "has_spanish": r["has_spanish"], "size": r["size"],
              "release_group": grupo_del_nombre(r["name"]),
              "aporta_audio": _aporta_audio(mine, r),
+             "otra_resolucion": _otra_resolucion(mine, r),
              # El pack de la temporada de un capítulo: ya lo tiene.
              "pack": itype == "episode" and _es_pack(r["name"]),
              # Un capítulo suelto no es el pack de la temporada: no se le compara.
@@ -455,16 +465,21 @@ def _solo_capitulos(rows: list[dict], eps: list[dict]) -> tuple[bool, bool]:
 
 
 def _aportes(mine: dict, matches: list[dict], eps: Optional[list[dict]] = None) -> list[dict]:
-    """Lo que tu copia mejora ({dim, detail}), solo si conclusion_duplicados dice que es un trump. `eps`: los
-    capítulos de una temporada."""
+    """Lo que tu copia mejora ({dim, detail}), solo si conclusion_duplicados dice que es un trump o que solo hay otras
+    resoluciones. `eps`: los capítulos de una temporada."""
     if eps is not None:
         solo, todos = _solo_capitulos(matches, eps)
         if solo:
             # Sin pack en el catálogo, la ficha dice «Aportas» si tienes todos sus capítulos.
             return [{"dim": "pack", "detail": t("Pack de temporada")}] if todos else []
     conclusion = conclusion_duplicados(matches)
+    if conclusion and conclusion["nivel"] == "otra-resolucion":
+        # Only other resolutions there: a higher one is one the tracker lacks, and so is Spanish audio none of them has.
+        return ([{"dim": "resolucion", "detail": mine["resolution"]}] if conclusion["clase"] == "mejor" else []) + \
+            ([{"dim": "idioma", "detail": "ESP"}] if all(m["aporta_audio"] for m in matches) else [])
     if not conclusion or conclusion["nivel"] != "trump":
         return []
+    matches = [m for m in matches if not _convive(m, EMU)]
     veredictos = [m["veredicto"] for m in matches]
     aportes: list[dict] = []
     if "mejor" in veredictos and "igual" not in veredictos and "peor" not in veredictos:
@@ -796,15 +811,32 @@ def catalogo_leido(conn: sqlite3.Connection, tracker: Tracker) -> Optional[str]:
     return get_state(conn, _clave(SYNC_COMPLETED_STATE_KEY, tracker))
 
 
+def _convive(match: dict, tracker: Tracker) -> bool:
+    """Si ese torrent es de otra resolución que no compite con tu copia en `tracker`."""
+    otra = match.get("otra_resolucion")
+    return otra == "mayor" or (otra == "menor" and not tracker.prefers_highest_resolution)
+
+
 def conclusion_duplicados(matches: list[dict], tracker: Tracker = EMU) -> Optional[dict]:
     """La conclusión de «En <tracker> ya hay», de lo que aporta tu copia frente a cada torrent (`veredicto` de
-    calidad y `aporta_audio`): `nivel` (duplicado, trump, mixto, peor o sin-comparar), `clase` (el veredicto con que se
+    calidad y `aporta_audio`): `nivel` (duplicado, trump, mixto, peor, sin-comparar u otra-resolucion), `clase` (el veredicto con que se
     pinta), `texto` y `ya_lo_tiene` (duplicado o peor: el lote lo salta para ese tracker y «Subir también» no lo
     ofrece). None sin torrents. Un capítulo cuya temporada ya está en pack es un duplicado. Audio en castellano que no
     tiene ninguno es una mejora aunque la calidad no lo sea. No es un permiso: cada tracker tiene sus reglas de trumps y
     solo ellas deciden si una subida se acepta."""
     if not matches:
         return None
+    # Another resolution lives beside yours: a 1080p is not a trump of a 720p, nor a 720p a duplicate of a 1080p. Only
+    # the torrents in your resolution are compared (and, where the tracker takes a lower one only when nothing higher
+    # exists, the higher ones too).
+    aparte = [m for m in matches if _convive(m, tracker)]
+    if len(aparte) == len(matches):
+        mayor = all(m.get("otra_resolucion") == "mayor" for m in aparte)
+        resoluciones = ", ".join(sorted({m["resolution"] for m in aparte}, key=lambda r: -_res_rank(r)))
+        return {"nivel": "otra-resolucion", "clase": "mejor" if mayor else None, "ya_lo_tiene": False,
+                "texto": t("Solo hay otras resoluciones ({resoluciones}): la tuya convive con ellas, así que no es un "
+                           "trump ni un duplicado.", resoluciones=resoluciones)}
+    matches = [m for m in matches if not _convive(m, tracker)]
     veredictos = [m["veredicto"] for m in matches]
     mejor, igual, peor = (veredictos.count(v) for v in ("mejor", "igual", "peor"))
     # Si algún torrent no se pudo comparar, lo que sigue solo vale para los que sí.
