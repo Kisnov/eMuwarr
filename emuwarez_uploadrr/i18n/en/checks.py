@@ -103,8 +103,8 @@ checks: dict[str, str] = {
     "desconocido": "unknown",
     "Audio en castellano. No son obligatorios subtítulos en castellano.":
         "Castilian Spanish audio. Castilian Spanish subtitles are not required.",
-    "Sin audio en castellano ({audio}), pero subtítulos en castellano.":
-        "No Castilian Spanish audio ({audio}), but Castilian Spanish subtitles.",
+    "Sin audio en castellano ({audio}), pero subtítulos en español.":
+        "No Castilian Spanish audio ({audio}), but Spanish subtitles.",
     "Ni el audio ({audio}) ni los subtítulos ({subs}) están en castellano.":
         "Neither the audio ({audio}) nor the subtitles ({subs}) are in Castilian Spanish.",
     "{tracker} solo admite el catalán sin castellano en series de anime (su categoría «Anime en Catalan»).":

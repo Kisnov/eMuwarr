@@ -32,6 +32,22 @@ reviews:
           nada de web/; web/ no habla SQL.
         - Las claves de eMuwarez y TMDb viajan en la query: nunca se registra ni se devuelve una URL cruda
           (usar integrations.base.url_sin_claves).
+        - Cambios que necesitan varias piezas: señala la que falte en el PR.
+          - Tracker nuevo: fila `Tracker` en services/trackers.py, uploadrr/data/trackers/<X>.json (ids sacados de su
+            formulario, fila en docs/trackers-ids.md), su clase `Unit3dConTabla` y su logo en
+            frontend/src/assets/trackers/<id>.png (tests/test_complete_trackers.py).
+          - Ajuste nuevo: una entrada en services/ajustes_registro.py (o en OUTSIDE_REGISTRY de web/api/settings.py si
+            es JSON), leído solo por services/settings.py, su campo en el frontend con su texto en `t()` y su entrada
+            en inglés.
+          - Contrato con Uploadrr: argv en services/uploadrr_contract.py y uploadrr/src/args.py, eventos en los dos
+            contrato_eventos.json (el de uploadrr/ manda) y sus transcripciones doradas; el limitador y
+            cliente_unit3d.py siguen idénticos byte a byte en los dos lados.
+          - Migración: SCHEMA_VERSION sube, `_migrate_*` al final de la cascada de init_db, segura si se ejecuta dos
+            veces, columnas por `_anadir_columna` y una prueba desde la versión anterior.
+          - Texto nuevo para el usuario: `t()`/`tj()` en el frontend o `t()`/`N_()` en el backend, con su entrada en
+            inglés; un texto que el código vuelve a leer se reconoce también en inglés.
+          - Evento nuevo: `events.publish` desde el sitio que escribe el dato, y el frontend lo escucha en vez de
+            sondear.
     - path: "emuwarez_uploadrr/services/{library/**,instances.py,arr_health.py}"
       instructions: |
         Una instancia de Radarr/Sonarr puede estar apagada, reiniciándose o actualizándose (reinicio de la NAS, red,

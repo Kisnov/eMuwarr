@@ -267,10 +267,32 @@ def test_blocked_when_neither_audio_nor_subtitles_are_castilian(db_conn, tmp_pat
     assert "eng" in check["message"]
 
 
-def test_latin_only_audio_without_castilian_subtitles_is_blocked(db_conn, tmp_path):
+def test_latin_only_audio_without_spanish_subtitles_is_blocked(db_conn, tmp_path):
+    f = tmp_path / "peli.mkv"; f.write_bytes(b"x")
+    iid = _movie_with_path(db_conn, str(f), audio_languages="es-419", subtitle_languages="eng")
+    assert _spanish_check(db_conn, iid)["status"] == "fail"
+
+
+def test_latin_subtitles_are_enough_without_castilian_audio(db_conn, tmp_path):
     f = tmp_path / "peli.mkv"; f.write_bytes(b"x")
     iid = _movie_with_path(db_conn, str(f), audio_languages="es-419", subtitle_languages="es-419")
-    assert _spanish_check(db_conn, iid)["status"] == "fail"
+    assert _spanish_check(db_conn, iid)["status"] == "ok"
+
+
+def test_latin_audio_the_library_has_as_spa_is_read_from_the_file(db_conn, tmp_path, monkeypatch):
+    """Radarr reports an es-419 track as "spa": the file's own read tells it is Latin American. Latin American audio
+    is not Castilian; Latin American subtitles still count for eMuwarez."""
+    from emuwarez_uploadrr.services import media_info_service
+    monkeypatch.setattr(media_info_service, "read_media_info_summary",
+                        lambda p: {"audio_languages": "LAT / ENG", "subtitle_languages": "ENG"})
+    f = tmp_path / "peli.mkv"; f.write_bytes(b"x")
+    iid = _movie_with_path(db_conn, str(f), audio_languages="spa / eng", subtitle_languages="eng")
+    check = _spanish_check(db_conn, iid)
+    assert check["status"] == "fail" and "LAT" in check["message"]
+    monkeypatch.setattr(media_info_service, "read_media_info_summary",
+                        lambda p: {"audio_languages": "ENG", "subtitle_languages": "LAT / ENG"})
+    media_info_service.forget_summaries()
+    assert _spanish_check(db_conn, iid)["status"] == "ok"
 
 
 def test_an_iso_without_stored_languages_reads_its_main_title(db_conn, tmp_path, monkeypatch):

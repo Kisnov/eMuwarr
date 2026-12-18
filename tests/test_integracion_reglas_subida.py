@@ -461,3 +461,30 @@ def test_la_api_de_comprobaciones_pasa_los_destinos(client, auth_headers, monkey
     assert "destinos" not in visto
     assert client.post("/api/library/1/upload/checks", params={"trackers": "emu,xyz"},
                        headers=auth_headers).status_code == 422
+
+
+def test_antes_de_lanzar_a_otro_tracker_mira_los_idiomas_del_fichero_preparado(db_conn, tmp_path, monkeypatch):
+    """The prepared file carries the language chosen in «Ver pistas»: the library file, read again, must not win."""
+    from emuwarez_uploadrr.services import media_info_service, mkv_remux, upload_preflight
+    # The track read (mkvmerge, when installed) would refuse these bytes: only MediaInfo's answer is under test.
+    monkeypatch.setattr(mkv_remux, "check_mkvmerge_available", lambda: {"available": False, "path": None})
+    monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda ruta: {"ok": False, "error": "x"})
+    iid = _peli(db_conn, tmp_path, "spa")
+    preparado = tmp_path / "uploads" / "Peli.mkv"
+    preparado.parent.mkdir(exist_ok=True)
+    preparado.write_bytes(b"x")
+    leidos = {str(preparado): {"audio_languages": "ESP", "subtitle_languages": None}}
+    monkeypatch.setattr(media_info_service, "read_media_info_summary",
+                        lambda p: leidos.get(p, {"audio_languages": "FRA", "subtitle_languages": None}))
+    monkeypatch.setattr(upload_preflight, "validate_upload_preconditions", lambda *a, **k: {"ok": True, "errors": []})
+    job_id = _trabajo(db_conn, iid, "nobs")
+    db_conn.execute("UPDATE upload_jobs SET prepared_path = ? WHERE id = ?", (str(preparado), job_id))
+    db_conn.commit()
+    assert uq._populate_ready(job_id, iid, db_conn), db_conn.execute(
+        "SELECT error_message FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()[0]
+    leidos.clear()  # the prepared file's read (FRA now) decides, not the library's
+    media_info_service.forget_summaries()
+    job2 = _trabajo(db_conn, iid, "nobs")
+    db_conn.execute("UPDATE upload_jobs SET prepared_path = ? WHERE id = ?", (str(preparado), job2))
+    db_conn.commit()
+    assert not uq._populate_ready(job2, iid, db_conn)

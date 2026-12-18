@@ -25,7 +25,7 @@ MATRIZ = [
     ("jpn", "spa / eng", True, {"emu": "", "nobs": "anime", "mnv": "anime"}),
     ("es-419 / eng", None, False, {"emu": None, "nobs": "", "mnv": "latino"}),
     ("es-419 / jpn", None, True, {"emu": None, "nobs": "anime", "mnv": "latino"}),
-    ("eng", "es-419", False, {"emu": None, "nobs": "", "mnv": ""}),
+    ("eng", "es-419", False, {"emu": "", "nobs": "", "mnv": ""}),  # Latin subtitles count on eMuwarez too
     ("cat", None, False, {"emu": None, "nobs": None, "mnv": None}),  # Catalan alone: anime only
     ("cat / jpn", None, True, {"emu": None, "nobs": None, "mnv": "anime_catalan"}),
     ("ca-valencia", None, False, {"emu": None, "nobs": None, "mnv": None}),
@@ -90,7 +90,7 @@ def test_variant_gives_each_trackers_category(tracker, audio, anime, pelicula, s
 def test_emu_never_has_variant_and_says_the_usual():
     assert rules_for("emu", _item("spa"), anime=True) == Rules(
         True, "Audio en castellano. No son obligatorios subtítulos en castellano.", None)
-    assert rules_for("emu", _item("eng", "spa")).motivo == "Sin audio en castellano (eng), pero subtítulos en castellano."
+    assert rules_for("emu", _item("eng", "spa")).motivo == "Sin audio en castellano (eng), pero subtítulos en español."
     assert rules_for("emu", _item("eng", "eng")).motivo == "Ni el audio (eng) ni los subtítulos (eng) están en castellano."
 
 
@@ -220,3 +220,9 @@ def test_language_check_is_the_trackers_own(db_conn, tmp_path):
     assert _comprobacion(db_conn, iid, tracker="mnv") == {
         "id": "spanish", "label": "Idiomas no admitidos en Milnueve", "status": "fail",
         "message": "Milnueve solo admite el catalán sin castellano en series de anime (su categoría «Anime en Catalan»)."}
+
+
+def test_emuwarez_takes_latin_american_subtitles_but_not_latin_american_audio():
+    assert rules_for("emu", _item("eng", "es-419 / eng")).permitido
+    assert not rules_for("emu", _item("es-419", None)).permitido
+    assert not rules_for("emu", _item("es-419 / eng", "eng")).permitido

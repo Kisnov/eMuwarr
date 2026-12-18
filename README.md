@@ -107,7 +107,8 @@ recompensa; «En curso», las subidas en marcha y las últimas terminadas. Es la
 
 Tus películas y series, con su estado, si llevan castellano, el grupo de release y si ya están en eMuwarez. Los
 filtros están en la cabecera y una combinación se guarda como **vista**. «Seleccionar» marca varias y las sube
-por lotes.
+por lotes. La pestaña **Ideas** reúne lo que podrías subir o pedir aunque nadie lo haya pedido: contenido único,
+mejoras sobre lo que ya hay en eMuwarez y faltantes, con filtro por tipo y búsqueda.
 
 ![Biblioteca](docs/capturas/biblioteca.webp)
 
@@ -162,7 +163,8 @@ qBittorrent, «Reenviar a qBittorrent» lo vuelve a añadir sin subir nada.
   BON…), en una tarjeta por tracker cuando hay más de uno, y un solo «Sincronizar todo» (biblioteca, catálogo y
   peticiones, una tras otra). «Listo para subir» son las peticiones que ya
   puedes cubrir, por recompensa, con el grupo de release y los idiomas de cada copia; «Subir» abre el asistente sobre
-  la petición. «En curso» enseña las subidas en marcha y las últimas terminadas. Una banda «Necesita atención» avisa
+  la petición; al pie, un enlace con cuántas otras ideas hay lleva a la pestaña Ideas de Biblioteca. «En curso»
+  enseña las subidas en marcha y las últimas terminadas. Una banda «Necesita atención» avisa
   si eMuwarez o TMDb dan error (una clave caducada, por ejemplo), de instancias caídas, subidas fallidas y versión
   nueva. Cada cifra de la franja de abajo lleva a su sección.
 - **Biblioteca**: películas y series de Radarr/Sonarr con su estado (Disponible, Faltante, Subiendo, Subido, Error) y
@@ -188,7 +190,8 @@ qBittorrent, «Reenviar a qBittorrent» lo vuelve a añadir sin subir nada.
   Biblioteca marca varias películas, series o temporadas y «Subir por lotes» las encola de una vez (una serie se
   abre en sus temporadas y solo entran como pack las que están listas; las demás se listan con su motivo), con su
   nombre, sus comprobaciones y lo que ya hay de cada una en cada tracker elegido; en el Panel, «Seleccionar» en «Listo para
-  subir» hace lo mismo con las peticiones (cada subida, enlazada a su petición) y las otras ideas, y en Peticiones,
+  subir» hace lo mismo con las peticiones (cada subida, enlazada a su petición), en la pestaña Ideas con el contenido
+  único y las mejoras, y en Peticiones,
   con las peticiones que ya se pueden subir. Desde Biblioteca, cada subida se enlaza a la petición abierta que la
   cubre si hay una sola. En Subidas el lote se sigue, se cancela, se reintenta o se borra junto (las que siguen en
   cola o subiendo no se borran). Si cinco seguidas de un tracker fallan por lo mismo (una clave que ya no vale, por
@@ -405,5 +408,4 @@ código disponible. Va sin garantía de ningún tipo.
 ## Agradecimientos
 
 eMuwarr parte de eMuwarez Uploadrr, el proyecto original de Alvaro (Rovaal-code). Él creó la aplicación sobre la que
-se ha construido todo lo demás y dio permiso para publicarla como software libre. Gracias, Alvaro: sin tu trabajo
-esto no existiría.
+se ha construido todo lo demás y dio permiso para publicarla como software libre. Gracias por tu trabajo, Alvaro.

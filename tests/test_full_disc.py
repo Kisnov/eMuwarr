@@ -57,5 +57,5 @@ def test_the_iso_languages_helper_maps_the_path_only_once(monkeypatch):
     seen = []
     monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda p: seen.append(p) or None)
     item = {"path": "/radarr/Peli.iso", "audio_languages": None}
-    assert media_info_service.with_iso_languages(item) == item
+    assert media_info_service.with_file_languages(item) == item
     assert seen == ["/radarr/Peli.iso"]  # read_media_info_summary applies the mapping itself
