@@ -95,7 +95,55 @@ _DISCO_BETA = N_("Subir un disco completo (Full BluRay o FDVD) es nuevo y solo s
                  "capturas y el torrent.")
 
 
-def _track_notices(path: str, chosen: dict | None, source: str | None, add_skip, conn: sqlite3.Connection) -> None:
+def _track_label(finding: dict) -> str:
+    position = finding.get("position")
+    if finding.get("track") == "audio":
+        return t("la pista de audio {n}", n=position)
+    if finding.get("track") == "subtitles":
+        return t("el subtítulo {n}", n=position)
+    return t("la pista de vídeo")
+
+
+def _clip(text: str, limit: int = 80) -> str:
+    text = " ".join(str(text).split())
+    return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
+def spam_notice(findings: list[dict], *, renames_tracks: bool, rewrites_title: bool,
+                own_group: str | None = None) -> str:
+    """The yellow check's text for services/spam_signatures.py's findings, or "" when nothing is left to say.
+
+    The internal title and the track names are rewritten when the file is prepared (unless «Pistas» says otherwise),
+    so those findings only count when they would stay. An advert subtitle stays whatever its new name: its content
+    is the advert. The user's own group in a credit («Encoded by GRUPO») is not someone else's signature."""
+    group = (own_group or "").strip().lower()
+    sentences: list[str] = []
+    for f in findings:
+        if group and group in str(f.get("match") or "").lower():
+            continue
+        kind, value, match = f.get("kind"), _clip(f.get("value") or ""), _clip(f.get("match") or "")
+        if kind == "title" and not rewrites_title:
+            sentences.append(t("El título interno «{value}» lleva «{match}».", value=value, match=match))
+        elif kind == "track_name" and not renames_tracks:
+            sentences.append(t("El nombre de {track}, «{value}», lleva «{match}».", track=_track_label(f),
+                               value=value, match=match))
+        elif kind == "tag":
+            sentences.append(t("La etiqueta {name} lleva «{match}».", name=f.get("name"), match=match))
+        elif kind == "attachment":
+            sentences.append(t("El adjunto «{value}» lleva «{match}».", value=value, match=match))
+        elif kind == "ad_subtitle":
+            sentences.append(t("Parece un anuncio, no un subtítulo: {track} («{value}», una línea).",
+                               track=_track_label(f), value=value) if f.get("lines") == 1 else
+                             t("Parece un anuncio, no un subtítulo: {track} («{value}», {lines} líneas).",
+                               track=_track_label(f), value=value, lines=f.get("lines")))
+    if not sentences:
+        return ""
+    return " ".join(sentences + [t("Preparar la subida no lo quita: límpialo con MKVToolNix en el original o en una "
+                                   "copia, nunca en un archivo que se esté sembrando.")])
+
+
+def _track_notices(path: str, chosen: dict | None, source: str | None, add_skip, conn: sqlite3.Connection,
+                   *, own_group: str | None = None) -> None:
     """Yellow checks for what MediaInfo shows in the tracks (services/track_notices.py): forced subtitles marked wrong,
     an audio track that doesn't last as long as the video. They never block. The report is the one the wizard's name
     already read (same file, Radarr/Sonarr source and chosen languages, so it comes from the cache)."""
@@ -106,13 +154,21 @@ def _track_notices(path: str, chosen: dict | None, source: str | None, add_skip,
         languages = {int(k): v for k, v in (chosen or {}).items() if v in IDIOMAS_ELEGIBLES} or None
     except (TypeError, ValueError, AttributeError):
         languages = None
-    notices = build_mediainfo_report(path, radarr_source=source, idiomas_audio=languages,
-                                     conn=conn).get("track_notices") or {}
+    report = build_mediainfo_report(path, radarr_source=source, idiomas_audio=languages, conn=conn)
+    notices = report.get("track_notices") or {}
     if notices.get("forced_subtitles"):
         add_skip("forced_subtitles", t("Revisa qué subtítulos van como forzados"), " ".join(notices["forced_subtitles"]))
     if notices.get("audio_duration"):
         add_skip("audio_duration", t("Una pista de audio no dura lo mismo que el vídeo"),
                  " ".join(notices["audio_duration"]))
+    from .mkv_remux import modo_pistas, renombra, toca_el_fichero
+    mode = modo_pistas(conn)
+    # Only an MKV gets its title and track names rewritten when it is prepared.
+    mkv = path.lower().endswith(".mkv")
+    spam = spam_notice(report.get("spam_signatures") or [], renames_tracks=mkv and renombra(mode),
+                       rewrites_title=mkv and toca_el_fichero(mode), own_group=own_group)
+    if spam:
+        add_skip("spam_signatures", t("El archivo lleva firmas o publicidad de otros"), spam)
 
 
 def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "all",
@@ -392,7 +448,8 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
             # Full discs are new and were only tried on synthetic discs (Gabriel has none to test): said, not blocked.
             add_skip("disco_beta", t("Disco completo: subida en beta"), t(_DISCO_BETA))
         else:
-            _track_notices(local_path, elegidos, item.get("source"), add_skip, conn)
+            _track_notices(local_path, elegidos, item.get("source"), add_skip, conn,
+                           own_group=(ajustes or {}).get("tag") or item.get("release_group"))
         if not subible():
             return done()
 

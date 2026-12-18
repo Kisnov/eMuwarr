@@ -108,6 +108,7 @@
    "from_name": null,
    "mediainfo_reencoded": true
   },
+  "spam_signatures": [],
   "track_notices": {
    "audio_duration": [],
    "forced_subtitles": []
@@ -222,6 +223,7 @@
    "from_name": null,
    "mediainfo_reencoded": true
   },
+  "spam_signatures": [],
   "track_notices": {
    "audio_duration": [],
    "forced_subtitles": []
