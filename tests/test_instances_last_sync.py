@@ -82,6 +82,7 @@ def _sonarr_fails(monkeypatch, exc_for):
     def fake(c, instance, **kwargs):
         if instance.id == SONARR:
             kwargs["on_progress"](3)
+            kwargs["reached"]["missing"] = 1  # one of the three was unavailable
             raise exc_for(sync_mod)
         return real(c, instance, **kwargs)
     monkeypatch.setattr(sync_mod, "sync_instance", fake)
@@ -106,7 +107,7 @@ def test_a_failure_keeps_the_progress_it_reached(conn, arr, monkeypatch):
     result = library.sync_all(conn, include_episodes=True)
 
     note = last_syncs(conn)[SONARR]
-    assert note["imported"] == 3 and note["error"] and note["partial"] is False
+    assert note["imported"] == 3 and note["missing"] == 1 and note["error"] and note["partial"] is False
     assert result["failed"] == 1 and result["partial"] == 0
 
 
@@ -116,7 +117,7 @@ def test_a_one_instance_failure_keeps_the_progress_it_reached(conn, arr, monkeyp
         library.sync_instance_con_candado(conn, SONARR)
     except IntegrationError:
         pass
-    assert last_syncs(conn)[SONARR]["imported"] == 3
+    assert last_syncs(conn)[SONARR]["imported"] == 3 and last_syncs(conn)[SONARR]["missing"] == 1
 
 
 def test_a_success_without_episodes_keeps_an_episode_failure(conn):

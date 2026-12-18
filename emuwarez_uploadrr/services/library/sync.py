@@ -652,7 +652,9 @@ def sync_instance(
     include_episodes: bool = False,
     on_progress=None,
     on_total=None,
+    reached: Optional[dict] = None,
 ) -> tuple[int, int]:
+    """`reached`, when given, holds the unavailable count so far (`missing`): a walk cut by an error keeps it."""
     imported = 0
     missing = 0
     # Lo que acabe el recorrido sin esta marca ya no está en Radarr/Sonarr.
@@ -723,6 +725,8 @@ def sync_instance(
             _bump()
             if item.local_status != LocalStatus.AVAILABLE.value:
                 missing += 1
+                if reached is not None:
+                    reached["missing"] = missing
 
     elif instance.type == "sonarr":
         from ..tmdb_titles import series_titles_localized
@@ -762,6 +766,8 @@ def sync_instance(
                     include_episodes=include_episodes, bump_fn=_bump,
                     notify_missing=notify_missing, seen_at=visto, cola_desconocida=cola_desconocida,
                 )
+                if reached is not None:
+                    reached["missing"] = missing
             except sqlite3.Error:
                 raise
             except Exception as exc:
@@ -934,15 +940,15 @@ def sync_instance_con_candado(conn: sqlite3.Connection, instance_id: int) -> Opt
             return None
         _set_lib_progress(phase=f"Sincronizando {instance.type.capitalize()}: {instance.name}…",
                           instance=instance.name, instance_type=instance.type)
-        reached = [0]  # items written before a failure: they stay, so the note keeps them
+        reached = {"imported": 0, "missing": 0}  # what a walk cut by an error had written: the note keeps it
 
         def _progress(c: int) -> None:
-            reached[0] = c
+            reached["imported"] = c
             _set_lib_progress(imported=c)
         try:
             result = sync_instance(
                 conn, instance, include_episodes=True,
-                on_progress=_progress,
+                on_progress=_progress, reached=reached,
                 on_total=lambda t: _set_lib_progress(total=t),
             )
             _note(conn, instance, imported=result[0], missing=result[1])
@@ -952,7 +958,7 @@ def sync_instance_con_candado(conn: sqlite3.Connection, instance_id: int) -> Opt
                                  error=texto_de_error(exc, instance.api_key), partial=True)
             raise
         except Exception as exc:
-            _note(conn, instance, imported=reached[0], missing=0,
+            _note(conn, instance, imported=reached["imported"], missing=reached["missing"],
                                  error=texto_de_error(exc, instance.api_key))
             raise
         finally:
@@ -979,17 +985,17 @@ def sync_all(conn: sqlite3.Connection, *, include_episodes: bool = False) -> dic
     try:
         for instance in list_instances(conn, enabled_only=True):
             base = total  # cumulative count before this instance
-            reached = [0]  # this instance's items written before a failure: they stay, so the note keeps them
+            reached = {"imported": 0, "missing": 0}  # what a walk cut by an error had written: the note keeps it
 
-            def _progress(c: int, b: int = base, r: list = reached) -> None:
-                r[0] = c
+            def _progress(c: int, b: int = base, r: dict = reached) -> None:
+                r["imported"] = c
                 _set_lib_progress(imported=b + c)
             _set_lib_progress(phase=f"Sincronizando {instance.type.capitalize()}: {instance.name}…",
                               instance=instance.name, instance_type=instance.type)
             try:
                 imported, miss = sync_instance(
                     conn, instance, include_episodes=include_episodes,
-                    on_progress=_progress,
+                    on_progress=_progress, reached=reached,
                     on_total=_report_total,
                 )
                 total += imported
@@ -1016,7 +1022,7 @@ def sync_all(conn: sqlite3.Connection, *, include_episodes: bool = False) -> dic
                 logger.warning("Sincronización parcial de %s «%s»: %s", instance.type, instance.name,
                                texto_de_error(exc, instance.api_key))
             except Exception as exc:
-                _note(conn, instance, imported=reached[0], missing=0,
+                _note(conn, instance, imported=reached["imported"], missing=reached["missing"],
                                      error=texto_de_error(exc, instance.api_key), episodes=include_episodes)
                 failed_count += 1
                 err = f"{instance.type}:{instance.name}: {texto_de_error(exc, instance.api_key)}"
