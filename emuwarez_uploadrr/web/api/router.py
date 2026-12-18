@@ -10,6 +10,7 @@ from .instances import router as instances_router
 from .dashboard import router as dashboard_router
 from .library import router as library_router
 from .requests import router as requests_router
+from .auto_requests import router as auto_requests_router
 from .nomenclature import router as nomenclature_router
 from .season_pack import router as season_pack_router
 from .uploads import router as uploads_router
@@ -43,6 +44,8 @@ api_router.include_router(library_router)
 # request_readiness_router must come before requests_router so /requests/readiness,
 # /requests/prioritized and /requests/{id}/readiness|candidates don't collide with
 # the parameterized /requests/{request_id} route.
+# auto_requests_router first of the two: /requests/auto/candidates would otherwise be /requests/{id}/candidates.
+api_router.include_router(auto_requests_router)
 api_router.include_router(request_readiness_router)
 api_router.include_router(requests_router)
 api_router.include_router(nomenclature_router)

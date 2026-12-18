@@ -78,4 +78,11 @@ requests: dict[str, str] = {
     "Readiness recalculado: {n} peticiones, {errors} errores": "Readiness recalculated: {n} requests, {errors} errors",
     "Readiness no calculado para esta petición": "Readiness not calculated for this request",
     "No encontrada": "Not found",
+    # web/api/auto_requests.py
+    "Tracker desconocido.": "Unknown tracker.",
+    "Los días deben estar entre 1 y 365.": "Days must be between 1 and 365.",
+    "La recompensa mínima es de 100 de bonus.": "The minimum bounty is 100 bonus points.",
+    "Ese tracker no tiene ese tipo.": "That tracker has no such type.",
+    "Ese tracker no tiene esa resolución.": "That tracker has no such resolution.",
+    "Valor no válido en las peticiones automáticas: {campo}.": "Invalid value in automatic requests: {campo}.",
 }

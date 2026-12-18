@@ -1,0 +1,175 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Modal } from './Modal'
+import {
+  getAutoRequestCandidates, getAutoRequestTrackers, getAutoRequestsConfig, saveAutoRequestsConfig,
+  type AutoRequestCandidate, type AutoRequestCandidates, type AutoRequestTracker, type AutoRequestsConfig,
+} from '../api/autoRequests'
+import { t } from '../i18n'
+
+// «Para pedir»: what Radarr/Sonarr have been missing for longer than the chosen days and the chosen tracker doesn't
+// have, each with its request form already filled. UNIT3D's API can't create requests, so each one is sent from the
+// tracker's own page; the settings say what to type there (type, resolution, bounty).
+
+function daysText(n: number): string {
+  return n === 1 ? t('hace 1 día') : t('hace {n} días', { n })
+}
+
+function dueText(dueAt: string, now: number): string {
+  const days = Math.max(1, Math.ceil((new Date(dueAt).getTime() - now) / 86_400_000))
+  return days === 1 ? t('en 1 día') : t('en {n} días', { n: days })
+}
+
+export function AutoRequestsModal({ onClose, onChanged }: { onClose: () => void; onChanged?: (due: number) => void }) {
+  const [config, setConfig] = useState<AutoRequestsConfig | null>(null)
+  const [trackers, setTrackers] = useState<AutoRequestTracker[]>([])
+  const [result, setResult] = useState<AutoRequestCandidates | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [showWaiting, setShowWaiting] = useState(false)
+  // The bounty and days are typed: they are saved when the field is left, not on every key.
+  const [draft, setDraft] = useState<{ days: string; bounty: string }>({ days: '', bounty: '' })
+
+  const loadCandidates = useCallback(async () => {
+    try {
+      const found = await getAutoRequestCandidates()
+      setResult(found)
+      onChanged?.(found.candidates.length)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }, [onChanged])
+
+  useEffect(() => {
+    Promise.all([getAutoRequestsConfig(), getAutoRequestTrackers()])
+      .then(([c, list]) => {
+        setConfig(c)
+        setTrackers(list)
+        setDraft({ days: String(c.days), bounty: String(c.bounty) })
+      })
+      .catch(e => setError(e instanceof Error ? e.message : String(e)))
+    void loadCandidates()
+  }, [loadCandidates])
+
+  const save = async (changes: Partial<AutoRequestsConfig>) => {
+    setError(null)
+    try {
+      const saved = await saveAutoRequestsConfig(changes)
+      setConfig(saved)
+      setDraft({ days: String(saved.days), bounty: String(saved.bounty) })
+      await loadCandidates()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+      if (config) setDraft({ days: String(config.days), bounty: String(config.bounty) })
+    }
+  }
+
+  const tracker = trackers.find(x => x.id === config?.tracker)
+  const trackerName = tracker?.name ?? result?.tracker_name ?? ''
+  const now = Date.now()
+  const asks = config ? [
+    config.type ? t('tipo {valor}', { valor: config.type }) : null,
+    config.resolution ? t('resolución {valor}', { valor: config.resolution }) : null,
+    t('recompensa {n}', { n: config.bounty }),
+  ].filter(Boolean).join(', ') : ''
+
+  return (
+    <Modal titulo={t('Contenido para pedir')} onClose={onClose} className="modal-wide autopet-modal">
+      <div className="modal-body">
+        <p className="text-muted autopet-nota">
+          {t('Lo que Radarr y Sonarr vigilan, ya ha salido y sigue sin encontrarse pasados los días que elijas, si el tracker no lo tiene ni hay ya una petición abierta. Cada botón abre el formulario del tracker rellenado; allí lo envías.')}
+        </p>
+
+        {config && (
+          <fieldset className="autopet-ajustes" aria-label={t('Ajustes de las peticiones')}>
+            <label>
+              <span className="reqform-etiqueta">{t('Tracker')}</span>
+              <select className="form-input form-select" value={config.tracker}
+                onChange={e => void save({ tracker: e.target.value, type: '', resolution: '' })}>
+                {trackers.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            </label>
+            <label>
+              <span className="reqform-etiqueta">{t('Sin encontrarse desde hace (días)')}</span>
+              <input className="form-input" type="number" min={1} max={365} value={draft.days}
+                onChange={e => setDraft(d => ({ ...d, days: e.target.value }))}
+                onBlur={() => { if (Number(draft.days) !== config.days) void save({ days: Number(draft.days) }) }} />
+            </label>
+            <label>
+              <span className="reqform-etiqueta">{t('Tipo')}</span>
+              <select className="form-input form-select" value={config.type} onChange={e => void save({ type: e.target.value })}>
+                <option value="">{t('Cualquiera')}</option>
+                {(tracker?.types ?? []).map(v => <option key={v} value={v}>{v}</option>)}
+              </select>
+            </label>
+            <label>
+              <span className="reqform-etiqueta">{t('Resolución')}</span>
+              <select className="form-input form-select" value={config.resolution} onChange={e => void save({ resolution: e.target.value })}>
+                <option value="">{t('Cualquiera')}</option>
+                {(tracker?.resolutions ?? []).map(v => <option key={v} value={v}>{v}</option>)}
+              </select>
+            </label>
+            <label>
+              <span className="reqform-etiqueta">{t('Recompensa (bonus)')}</span>
+              <input className="form-input" type="number" min={100} step={100} value={draft.bounty}
+                onChange={e => setDraft(d => ({ ...d, bounty: e.target.value }))}
+                onBlur={() => { if (Number(draft.bounty) !== config.bounty) void save({ bounty: Number(draft.bounty) }) }} />
+            </label>
+            <div className="autopet-casillas">
+              <label><input type="checkbox" checked={config.movies} onChange={e => void save({ movies: e.target.checked })} /> {t('Películas')}</label>
+              <label><input type="checkbox" checked={config.seasons} disabled={tracker ? !tracker.series : false}
+                onChange={e => void save({ seasons: e.target.checked })} /> {t('Temporadas')}</label>
+            </div>
+          </fieldset>
+        )}
+
+        {error && <div className="alert alert-error" role="alert">{error}</div>}
+
+        {result?.blocked === 'catalog_not_read' ? (
+          <p className="autopet-vacio">{t('Aún no se ha leído el catálogo de {tracker}: sincronízalo para saber qué tiene ya.', { tracker: trackerName })}</p>
+        ) : result && (
+          <>
+            {result.candidates.length === 0 ? (
+              <p className="autopet-vacio">{t('Nada para pedir ahora.')}</p>
+            ) : (
+              <>
+                <p className="text-muted autopet-pon">{t('En el formulario pon: {lista}.', { lista: asks })}</p>
+                <ul className="autopet-lista">
+                  {result.candidates.map(c => (
+                    <CandidateRow key={c.library_item_id} c={c} detail={t('Sin encontrarse {cuando}', { cuando: daysText(c.days_waiting) })}
+                      action={<a href={c.create_url} target="_blank" rel="noreferrer" className="btn btn-primary btn-sm">
+                        {t('Pedir en {tracker}', { tracker: trackerName })}</a>} />
+                  ))}
+                </ul>
+              </>
+            )}
+            {result.waiting.length > 0 && (
+              <div className="autopet-espera">
+                <button type="button" className="btn btn-ghost btn-sm" aria-expanded={showWaiting} onClick={() => setShowWaiting(v => !v)}>
+                  {showWaiting ? '▾' : '▸'} {t('Aún dentro del plazo ({n})', { n: result.waiting.length })}
+                </button>
+                {showWaiting && (
+                  <ul className="autopet-lista">
+                    {result.waiting.map(c => (
+                      <CandidateRow key={c.library_item_id} c={c} detail={t('Se podrá pedir {cuando}', { cuando: dueText(c.due_at, now) })} />
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </Modal>
+  )
+}
+
+function CandidateRow({ c, detail, action }: { c: AutoRequestCandidate; detail: string; action?: React.ReactNode }) {
+  return (
+    <li className="autopet-fila">
+      <div className="autopet-texto">
+        <span className="autopet-nombre">{c.name}</span>
+        <span className="text-muted autopet-detalle">{detail}</span>
+      </div>
+      {action}
+    </li>
+  )
+}

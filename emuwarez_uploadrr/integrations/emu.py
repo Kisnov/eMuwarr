@@ -74,6 +74,22 @@ def _etiquetas_de(tracker: str) -> Optional[dict[str, Any]]:
     return _ETIQUETAS_OTROS[tracker]
 
 
+def tabla_de_peticiones(tracker: str) -> dict[str, Any]:
+    """For a request on `tracker` (Uploadrr name): the category id of a movie and of a series (the first category whose
+    tokens are `movie` / all `tv`), and the type and resolution labels its form offers. Empty without its table."""
+    try:
+        tabla = json.loads((RUTA_IDS_EMU if tracker == "EMU" else _ruta_ids(tracker)).read_text(encoding="utf-8"))
+        categorias = tabla["categories"]
+        pelicula = next((e["id"] for e in categorias if "movie" in [t.lower() for t in e.get("tokens", ())]), None)
+        serie = next((e["id"] for e in categorias
+                      if e.get("tokens") and all(t.lower().startswith("tv") for t in e["tokens"])), None)
+        return {"movie": pelicula, "tv": serie,
+                "types": [e["label"] for e in tabla["types"] if e.get("label") and e.get("tokens")],
+                "resolutions": [e["label"] for e in tabla["resolutions"] if e.get("label") and e.get("tokens")]}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {"movie": None, "tv": None, "types": [], "resolutions": []}
+
+
 def categorias_de_serie(trackers: Iterable[str]) -> frozenset[str]:
     """The labels of the series categories of these trackers (Uploadrr names), from their id tables."""
     return frozenset().union(*((_etiquetas_de(t) or {}).get("series", ()) for t in trackers))

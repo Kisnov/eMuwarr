@@ -1,0 +1,70 @@
+// @vitest-environment jsdom
+/**
+ * «Para pedir»: what has been missing too long, with its filled request form, and the settings that decide it.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../../api/autoRequests', () => ({
+  getAutoRequestsConfig: vi.fn(), saveAutoRequestsConfig: vi.fn(),
+  getAutoRequestTrackers: vi.fn(), getAutoRequestCandidates: vi.fn(),
+}))
+
+import {
+  getAutoRequestCandidates, getAutoRequestTrackers, getAutoRequestsConfig, saveAutoRequestsConfig,
+  type AutoRequestCandidates, type AutoRequestsConfig,
+} from '../../api/autoRequests'
+import { AutoRequestsModal } from '../AutoRequestsModal'
+import { boton, campo, desmontar, elegir, esperar, montar, pulsar, texto } from './dom'
+
+const config: AutoRequestsConfig = { tracker: 'emu', days: 7, movies: true, seasons: true, type: '', resolution: '', bounty: 1000 }
+const candidate = {
+  library_item_id: 1, item_type: 'movie' as const, name: 'Film (2024)', poster_url: null, season_number: null,
+  wanted_since: '2026-12-01T00:00:00+00:00', days_waiting: 17, due_at: '2026-12-08T00:00:00+00:00',
+  create_url: 'https://emu-warez.com/requests/create?category_id=1&title=Film',
+}
+const found: AutoRequestCandidates = {
+  tracker: 'emu', tracker_name: 'eMuwarez', blocked: null, candidates: [candidate],
+  waiting: [{ ...candidate, library_item_id: 2, name: 'Show (2020) - Temporada 1', item_type: 'season', days_waiting: 2,
+              due_at: new Date(Date.now() + 5 * 86_400_000).toISOString() }],
+}
+
+beforeEach(() => {
+  vi.mocked(getAutoRequestsConfig).mockResolvedValue(config)
+  vi.mocked(getAutoRequestTrackers).mockResolvedValue([
+    { id: 'emu', name: 'eMuwarez', types: ['WEB-DL', 'Remux'], resolutions: ['1080p', '2160p'], series: true },
+  ])
+  vi.mocked(getAutoRequestCandidates).mockResolvedValue(found)
+  vi.mocked(saveAutoRequestsConfig).mockReset()
+})
+afterEach(desmontar)
+
+describe('AutoRequestsModal', () => {
+  it('lists what is due with a link to its filled form and what is still waiting', async () => {
+    const changed = vi.fn()
+    await montar(<AutoRequestsModal onClose={() => {}} onChanged={changed} />)
+    const link = await esperar(() => [...document.querySelectorAll('a')].find(a => a.textContent === 'Pedir en eMuwarez'))
+    expect(link.getAttribute('href')).toBe(candidate.create_url)
+    expect(texto()).toContain('Sin encontrarse hace 17 días')
+    expect(texto()).toContain('En el formulario pon: recompensa 1000.')
+    expect(changed).toHaveBeenCalledWith(1)
+    expect(texto()).not.toContain('Show (2020)')
+    await pulsar(boton('▸ Aún dentro del plazo (1)'))
+    expect(texto()).toContain('Se podrá pedir en 5 días')
+  })
+
+  it('saves a setting and reads the list again', async () => {
+    vi.mocked(saveAutoRequestsConfig).mockResolvedValue({ ...config, resolution: '2160p' })
+    await montar(<AutoRequestsModal onClose={() => {}} />)
+    await esperar(() => campo('Resolución'))
+    await elegir(campo('Resolución'), '2160p')
+    await esperar(() => texto().includes('resolución 2160p'))
+    expect(saveAutoRequestsConfig).toHaveBeenCalledWith({ resolution: '2160p' })
+    expect(getAutoRequestCandidates).toHaveBeenCalledTimes(2)
+  })
+
+  it('says when the tracker catalog was never read', async () => {
+    vi.mocked(getAutoRequestCandidates).mockResolvedValue({ ...found, blocked: 'catalog_not_read', candidates: [], waiting: [] })
+    await montar(<AutoRequestsModal onClose={() => {}} />)
+    await esperar(() => texto().includes('Aún no se ha leído el catálogo de eMuwarez'))
+  })
+})
