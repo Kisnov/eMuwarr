@@ -162,19 +162,20 @@ def _read_with_mediainfo(path: str) -> Optional[dict]:
         if not file_path.is_file():
             return None
         st = file_path.stat()
-        stamp = (int(st.st_mtime), int(st.st_size))
+        stamp = (st.st_mtime_ns, st.st_size, st.st_ino)
         with _REPORT_CACHE_LOCK:
             saved = _SUMMARY_CACHE.get(path)
             if saved and saved[0] == stamp:
                 _SUMMARY_CACHE.move_to_end(path)
                 return dict(saved[1]) if saved[1] else None
+        # MediaInfo raising (a timeout on a slow mount) is not kept: the next call tries again. An answer without a
+        # video track is, until the file changes.
         summary = _summary_of(media_probe.run_mediainfo_json(file_path), path)
-        if summary is not None:  # a failed read is tried again next time
-            with _REPORT_CACHE_LOCK:
-                _SUMMARY_CACHE[path] = (stamp, dict(summary))
-                _SUMMARY_CACHE.move_to_end(path)
-                while len(_SUMMARY_CACHE) > _SUMMARY_CACHE_MAX:
-                    _SUMMARY_CACHE.popitem(last=False)
+        with _REPORT_CACHE_LOCK:
+            _SUMMARY_CACHE[path] = (stamp, dict(summary) if summary else None)
+            _SUMMARY_CACHE.move_to_end(path)
+            while len(_SUMMARY_CACHE) > _SUMMARY_CACHE_MAX:
+                _SUMMARY_CACHE.popitem(last=False)
         return summary
     except Exception:
         logger.warning("MediaInfo falló para %s", path, exc_info=True)

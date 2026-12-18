@@ -351,12 +351,13 @@ def is_anime(conn: sqlite3.Connection, item: dict) -> bool:
 
 def rules_for_upload(conn: sqlite3.Connection, item: dict, tracker_id: str, *, overrides: dict | None = None,
                      languages: dict | None = None, tag: str | None = None,
-                     proposal: dict | None = None) -> Rules:
+                     proposal: dict | None = None, read_file: bool = True) -> Rules:
     """`rules_for` para una subida de verdad: dice si es anime, y una temporada se mira capítulo a capítulo
     (season_pack.reglas_del_pack), con la variante del pack entero. Con los idiomas elegidos en «Ver pistas»
     (with_chosen_languages; un pack, por posición en `languages`). `proposal`: the one the job will apply (a retry's pinned
     proposal), instead of the latest. `tag`: one chosen but not saved yet (a pack's in the wizard or a batch, a file's
-    pending `campos` in a batch)."""
+    pending `campos` in a batch). `read_file=False`: `item` already carries the languages to judge (the prepared file's,
+    right before launch), so the library file is not read again over them."""
     pinned = proposal is not None
     proposal = proposal if pinned else _proposal(conn, item)
     if tag is not None:
@@ -386,7 +387,8 @@ def rules_for_upload(conn: sqlite3.Connection, item: dict, tracker_id: str, *, o
     if reason := tracker_reason(obtener(tracker_id), _as_uploaded(item, proposal)):
         return Rules(False, reason, None)
     from .media_info_service import with_file_languages
-    item = with_chosen_languages(with_file_languages(item), overrides=overrides, languages=languages)
+    item = with_chosen_languages(with_file_languages(item) if read_file else item, overrides=overrides,
+                                 languages=languages)
     rules = rules_for(tracker_id, item, anime=obtener(tracker_id).id != EMU.id and is_anime(conn, item))
     no_type = _no_type_reason(conn, item, tracker_id, proposal) if rules.permitido else None
     return Rules(False, no_type, None) if no_type else rules
