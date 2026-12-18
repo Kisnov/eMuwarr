@@ -56,8 +56,6 @@ def _now() -> str:
 def probe(url: str, direct: bool) -> str:
     """One URL's state: ok, gone (404/410), not_image (a direct link that answers a web page or another image),
     no_answer (the host can't be reached at all) or unknown (timeout, 5xx, TLS, too many redirects, anything else)."""
-    import httpx
-
     from ..integrations.http_cliente import ErrorConexion, ErrorHTTP, PlazoAgotado, con_plazo, pedir
     try:
         # The whole call has a clock limit too: the client's timeout doesn't cover a DNS lookup that hangs.
@@ -67,7 +65,7 @@ def probe(url: str, direct: bool) -> str:
     except ErrorConexion as exc:
         # Only a failed connection (DNS, refused, unreachable) says the host is gone; a host that answered with a
         # redirect loop, a broken TLS handshake or a cut response did answer.
-        if exc.tiempo_agotado or not isinstance(exc.__context__, httpx.ConnectError):
+        if exc.tiempo_agotado or not exc.sin_conexion:
             return UNKNOWN
         return NO_ANSWER
     except PlazoAgotado:

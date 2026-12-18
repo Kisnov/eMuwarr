@@ -76,10 +76,14 @@ class ErrorHTTP(Exception):
 class ErrorConexion(Exception):
     """No hubo respuesta: DNS, conexión rechazada, TLS, corte a medias o tiempo agotado."""
 
-    def __init__(self, motivo: str, *, tiempo_agotado: bool = False, legible: bool = False):
+    def __init__(self, motivo: str, *, tiempo_agotado: bool = False, legible: bool = False,
+                 sin_conexion: bool = False):
         super().__init__(motivo)
         self.motivo = motivo
         self.tiempo_agotado = tiempo_agotado
+        # The host couldn't be reached at all (DNS, refused, unreachable), rather than answering badly (TLS, protocol,
+        # too many redirects).
+        self.sin_conexion = sin_conexion
         self.legible = legible  # a reason written by us, already in the UI's language, rather than the network's
 
 
@@ -256,7 +260,7 @@ def pedir(
     except httpx.TimeoutException as exc:
         raise ErrorConexion(_motivo(exc), tiempo_agotado=True) from None
     except httpx.RequestError as exc:  # red, TLS, protocolo, demasiadas redirecciones
-        raise ErrorConexion(_motivo(exc)) from None
+        raise ErrorConexion(_motivo(exc), sin_conexion=isinstance(exc, httpx.ConnectError)) from None
     if respuesta.status_code >= 400:
         raise ErrorHTTP(respuesta)
     return respuesta
