@@ -185,8 +185,8 @@ def test_un_fallo_a_media_comprobacion_no_se_traga_los_avisos(conn, raiz, instan
 
     monkeypatch.setattr(intake_folder, "evaluate", evaluar)
     _vigilar(conn)
-    with pytest.raises(RuntimeError):
-        _vigilar(conn)
+    estado, resumen = _vigilar(conn)   # the failure is the folder's: reported, and the other folders go on
+    assert estado == "failed" and "boom" in resumen
     assert [a["title"] for a in _avisos(conn)] == ["Listo para subir"]   # the first one, already marked
 
 
@@ -250,13 +250,25 @@ def test_con_varios_trackers_cada_uno_pasa_su_entorno(conn, raiz, instancia, fal
     assert trackers_ == ["nobs"] and entradas[0]["checks"]["tracker"] == "nobs"
 
 
+_AVISOS = "tiene avisos en las comprobaciones, falta leer el catálogo del tracker o ya hay algo de este título"
+
+
+def _listo_sin_subir(motivo: str) -> str:
+    return f"Nuevo en «Entrada»: se puede subir a eMuwarez. No se ha subido solo: {motivo}."
+
+
 @pytest.mark.parametrize("cambio, motivo", [
-    ({"checks": {"ready": True, "checks": [{"status": "ok"}, {"status": "skip"}], "avisos": []}}, "avisos"),
-    ({"checks": {"ready": True, "checks": [{"status": "ok"}], "avisos": ["Fuente estimada"]}}, "avisos"),
-    ({"catalogo": {"available": False, "matches": []}}, "catálogo"),
-    ({"entorno": {"ready": False, "checks": [{"status": "fail"}]}}, "entorno"),
-    ({"campos": {"fields": {"tag": "GRUPO"}, "source_warning": "estimada"}}, "nombre"),
-    ({"campos": {"blocked": True, "error": "MediaInfo no responde"}}, "nombre"),
+    ({"checks": {"ready": True, "checks": [{"status": "ok"}, {"status": "skip"}], "avisos": []}}, _AVISOS),
+    ({"checks": {"ready": True, "checks": [{"status": "ok"}], "avisos": ["Fuente estimada"]}}, _AVISOS),
+    ({"catalogo": {"available": False, "matches": []}}, _AVISOS),
+    # Something of it is there, but not the same or better: a trump, a mixed one or one that couldn't be compared.
+    ({"catalogo": {"available": True, "conclusion": {"nivel": "trump", "ya_lo_tiene": False}}}, _AVISOS),
+    ({"catalogo": {"available": True, "conclusion": {"nivel": "sin-comparar", "ya_lo_tiene": False}}}, _AVISOS),
+    ({"entorno": {"ready": False, "checks": [{"status": "fail"}]}},
+     "falla una comprobación del entorno (qBittorrent, hosts de imágenes o el tracker)"),
+    ({"campos": {"fields": {"tag": "GRUPO"}, "source_warning": "estimada"}},
+     "el nombre tiene avisos (título, fuente o audio)"),
+    ({"campos": {"blocked": True, "error": "MediaInfo no responde"}}, "no se pudo preparar el nombre"),
 ])
 def test_no_sube_sola_con_un_aviso(conn, raiz, instancia, falsos, cambio, motivo):
     falsos.update(cambio)
@@ -266,7 +278,7 @@ def test_no_sube_sola_con_un_aviso(conn, raiz, instancia, falsos, cambio, motivo
     _vigilar(conn)
     assert falsos["encolados"] == []
     (aviso,) = _avisos(conn)
-    assert aviso["title"] == "Listo para subir" and "No se ha subido solo" in aviso["body"] and motivo in aviso["body"]
+    assert (aviso["title"], aviso["body"]) == ("Listo para subir", _listo_sin_subir(motivo))
 
 
 def test_no_sube_sola_si_el_catalogo_ya_lo_tiene(conn, raiz, instancia, falsos):
@@ -277,7 +289,8 @@ def test_no_sube_sola_si_el_catalogo_ya_lo_tiene(conn, raiz, instancia, falsos):
     _vigilar(conn)
     assert falsos["encolados"] == []
     (aviso,) = _avisos(conn)
-    assert aviso["title"] == "No se puede subir" and "Ya hay uno igual o mejor" in aviso["body"]
+    assert (aviso["title"], aviso["body"]) == (
+        "No se puede subir", "Nuevo en «Entrada»: Ya hay uno igual o mejor en eMuwarez (catálogo local).")
 
 
 def test_no_sube_sola_lo_identificado_por_una_propuesta(conn, raiz, instancia, falsos):
@@ -288,7 +301,8 @@ def test_no_sube_sola_lo_identificado_por_una_propuesta(conn, raiz, instancia, f
     carpeta.identificar_sugeridas(conn, instancia.id)   # a guess by name, confirmed in bulk
     _vigilar(conn)
     assert falsos["encolados"] == []
-    assert "propuesta de TMDb" in _avisos(conn)[0]["body"]
+    assert _avisos(conn)[0]["body"] == _listo_sin_subir(
+        "se identificó con una propuesta de TMDb, no por su id: confírmala tú")
 
 
 def test_muchos_de_golpe_van_en_un_aviso(conn, raiz, instancia, falsos):
@@ -427,7 +441,7 @@ def test_no_se_encola_si_cambian_el_archivo_o_las_reglas_al_comprobarlo(conn, ra
     _vigilar(conn)
     assert falsos["encolados"] == []
     (aviso,) = _avisos(conn)
-    assert motivo in aviso["body"]
+    assert aviso["body"] == _listo_sin_subir(motivo)
 
 
 def test_al_volver_a_activarla_nada_de_lo_que_ya_estaba_es_nuevo(conn, raiz, instancia, falsos):
@@ -485,8 +499,7 @@ def test_un_aviso_que_no_llego_a_guardarse_se_da_en_la_siguiente(conn, raiz, ins
 
     monkeypatch.setattr(intake_folder, "_notify", se_corta)
     _vigilar(conn)
-    with pytest.raises(RuntimeError):
-        _vigilar(conn)
+    assert _vigilar(conn)[0] == "failed"
     assert _avisos(conn) == [] and _marca(conn, "Oppenheimer")["aviso_pendiente"] is True
     monkeypatch.setattr(intake_folder, "_notify", real)
     _vigilar(conn)
@@ -500,3 +513,17 @@ def test_el_aviso_de_la_carpeta_de_entrada_no_va_a_los_bots_por_defecto(conn):
     from emuwarez_uploadrr.services.notification_center import channel_events
     assert "intake_ready" in channel_events(conn, "ui")
     assert "intake_ready" not in channel_events(conn, "discord")
+
+
+def test_si_encolar_falla_se_avisa_igual_y_sigue_con_los_demas(conn, raiz, instancia, falsos, monkeypatch):
+    def revienta(*a, **k):
+        raise KeyError("algo inesperado")
+
+    monkeypatch.setattr(batches, "enqueue_batch", revienta)
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    _dejar(raiz, "Dune (2021) {tmdb-438631}/Dune.2021.1080p.WEB-DL.mkv")
+    _vigilar(conn)
+    estado, _ = _vigilar(conn)
+    assert estado == "completed"
+    assert [a["body"] for a in _avisos(conn)] == [_listo_sin_subir("falló al encolarlo (mira el registro)")] * 2

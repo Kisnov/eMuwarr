@@ -147,7 +147,7 @@ export const operations: Record<string, string> = {
   'Anónima': 'Anonymous',
   'Subir sola': 'Upload by itself',
   'beta': 'beta',
-  'Solo la encola si todas las comprobaciones están en verde y sin avisos, ningún catálogo de esos trackers tiene una igual o mejor y se identificó por su id o la confirmaste tú. Una subida es pública: si dudas, déjalo en avisar.': 'It is queued only if every check is green with no warnings, no catalogue of those trackers has the same or better, and it was identified by its id or confirmed by you. An upload is public: if in doubt, leave it on notify.',
+  'Solo la encola si todas las comprobaciones están en verde y sin avisos, ningún catálogo de esos trackers tiene nada de ese título y se identificó por su id o la confirmaste tú. Una subida es pública: si dudas, déjalo en avisar.': 'It is queued only if every check is green with no warnings, no catalogue of those trackers has anything of that title, and it was identified by its id or confirmed by you. An upload is public: if in doubt, leave it on notify.',
   'Guardado': 'Saved',
   'No se pudo guardar': 'Could not save',
   // pages/InstancesPage.tsx

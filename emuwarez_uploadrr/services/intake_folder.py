@@ -4,9 +4,9 @@ stayed the same across two checks (it was still being copied otherwise); the fol
 (the ids in its name first, services/library/carpeta.identificar_pendientes) and checked for each target tracker of
 the folder, and a notice says it is ready to upload, with a link to the wizard.
 
-With «Subir sola» (off by default, beta) it is also queued, but only when every check is green with no warning, no
-target tracker's catalog has the same or better, and the title was identified by an id or by the user, never by a
-name-based proposal. Uploadrr's own duplicate search still runs right before the upload.
+With «Subir sola» (off by default, beta) it is also queued, but only when every check is green with no warning, the
+target tracker's catalog was read and has nothing of that title (a trump or a comparison that can't be made is for a
+person to judge), and the title was identified by an id or by the user, never by a name-based proposal. Uploadrr's own duplicate search still runs right before the upload.
 
 What was done with each file is kept in its library row (raw_json «entrada»: state and the size:mtime it was done
 for), so a restart doesn't notify again; a file that changes is looked at again. The two observations of a file's size
@@ -257,8 +257,9 @@ def evaluate(conn: sqlite3.Connection, row: dict, rules: dict) -> dict:
             per[tracker_id] = {"estado": "ya_lo_tiene", "motivo": motivo_ya_lo_tiene(tracker)}
             continue
         per[tracker_id] = {"estado": READY}
-        # Only a tracker whose catalog was read and has nothing like it can take it unattended.
-        if _green(checks) and comparison.get("available", True) is not False:
+        # Only a tracker whose catalog was read and has nothing of it can take it unattended: a trump, a mixed or a
+        # comparison that couldn't be made («sin-comparar») is for a person to judge.
+        if _green(checks) and comparison.get("available", True) is not False and not conclusion:
             green[tracker_id] = checks
     state = READY if any(p["estado"] == READY for p in per.values()) else BLOCKED
     return {"estado": state, "trackers": per, "_green": green}
@@ -275,7 +276,7 @@ def auto_upload(conn: sqlite3.Connection, row: dict, rules: dict, result: dict,
         return [], i18n.t("se identificó con una propuesta de TMDb, no por su id: confírmala tú")
     green = result.get("_green") or {}
     if not green:
-        return [], i18n.t("tiene avisos en las comprobaciones o falta leer el catálogo del tracker")
+        return [], i18n.t("tiene avisos en las comprobaciones, falta leer el catálogo del tracker o ya hay algo de este título")
     fields = build_editable_nomenclature_fields(row["id"], conn=conn, tag_override=rules.get("tag") or None)
     if fields.get("blocked") or fields.get("error") or not fields.get("fields"):
         return [], i18n.t("no se pudo preparar el nombre")
@@ -399,7 +400,11 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
             with _sin_sincronizar():
                 _write_mark(conn, row["id"], new_mark)
             if rules.get("auto_upload") and result["estado"] == READY:
-                queued, why_not = auto_upload(conn, row, rules, result, instance.id)
+                try:
+                    queued, why_not = auto_upload(conn, row, rules, result, instance.id)
+                except Exception:   # noqa: BLE001 - whatever stopped it, the file is still announced as ready
+                    logger.exception("Carpeta de entrada «%s»: «%s» no se pudo encolar", instance.name, row["title"])
+                    queued, why_not = [], i18n.t("falló al encolarlo (mira el registro)")
                 if queued:
                     new_mark.update(estado=QUEUED, encolado=queued)
                 else:
@@ -474,6 +479,9 @@ def _watch(conn: sqlite3.Connection) -> tuple[str, str]:
         except (IntegrationError, OSError, ValueError) as exc:
             errors.append(f"{instance.name}: {texto_de_error(exc)}")
             logger.warning("Carpeta de entrada «%s»: %s", instance.name, texto_de_error(exc))
+        except Exception as exc:   # noqa: BLE001 - one folder's failure doesn't stop the others
+            errors.append(f"{instance.name}: {exc}")
+            logger.exception("Carpeta de entrada «%s»: fallo inesperado", instance.name)
     if busy and not totals["nuevos"]:
         return "busy", i18n.t("Hay una sincronización de biblioteca en marcha")
     summary = i18n.t("{nuevos} nuevos ({listos} listos para subir, {encolados} encolados) en {carpetas} carpetas de "

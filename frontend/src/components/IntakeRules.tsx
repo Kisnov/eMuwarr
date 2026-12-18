@@ -106,7 +106,7 @@ export function IntakeRules({ instanceId }: { instanceId: number }) {
           </label>
           {form.auto_upload && (
             <p className="form-hint inst-intake__hint">
-              {t('Solo la encola si todas las comprobaciones están en verde y sin avisos, ningún catálogo de esos trackers tiene una igual o mejor y se identificó por su id o la confirmaste tú. Una subida es pública: si dudas, déjalo en avisar.')}
+              {t('Solo la encola si todas las comprobaciones están en verde y sin avisos, ningún catálogo de esos trackers tiene nada de ese título y se identificó por su id o la confirmaste tú. Una subida es pública: si dudas, déjalo en avisar.')}
             </p>
           )}
         </div>
