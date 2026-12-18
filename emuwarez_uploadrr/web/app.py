@@ -184,6 +184,13 @@ def _stop_processes() -> None:
     except Exception:
         logging.getLogger("emuwarez.web").warning(
             "No se pudieron detener los procesos de subida al apagar", exc_info=True)
+    # Apart, so a failure above doesn't leave a decode check's ffmpeg running.
+    try:
+        from emuwarez_uploadrr.services.decode_check import stop_all
+        stop_all()
+    except Exception:
+        logging.getLogger("emuwarez.web").warning(
+            "No se pudo detener la comprobación de descodificación al apagar", exc_info=True)
 
 
 def _prepare_db() -> None:
@@ -402,6 +409,11 @@ def create_app() -> FastAPI:
     app.add_exception_handler(Exception, generic_error_handler)
 
     app.include_router(api_router)
+
+    # The MCP server (web/mcp/): before the SPA fallback, which would otherwise take GET /mcp.
+    from starlette.routing import Route
+    from .mcp.http import McpEndpoint
+    app.router.routes.append(Route("/mcp", McpEndpoint(), methods=["GET", "POST", "DELETE"]))
 
     # Serve built frontend if dist exists (optional — backend works without it)
     if _FRONTEND_DIST.exists() and (_FRONTEND_DIST / "index.html").exists():

@@ -60,6 +60,8 @@ import { getUploads } from '../api/uploads'
 import { ACTIVE_JOB_STATUSES } from '../utils/uploadStatus'
 import type { PreseleccionDePeticion } from '../components/asistente/useAsistente'
 import { locale, t } from '../i18n'
+import { AutoRequestsModal } from '../components/AutoRequestsModal'
+import { getAutoRequestCandidates } from '../api/autoRequests'
 
 // Fallback for "Consultar en eMuwarez" while we don't have the exact
 // per-request URL yet — points at the general requests listing instead of
@@ -1009,6 +1011,21 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   // never another tracker's upload of the same file. Without one, Subidas opens on its list, where it is. While the
   // read is out, further presses do nothing (`viewingUpload`).
   const [viewingUpload, setViewingUpload] = useState<number | null>(null)
+  // «Para pedir»: how many missing items are due for a request (the count on its button), and whether it is open.
+  const [paraPedir, setParaPedir] = useState<number | null>(null)
+  const [paraPedirAbierto, setParaPedirAbierto] = useState(false)
+  // One generation for both writers of the count: a sync's read and the open window's own read. The latest wins.
+  const paraPedirGen = useRef(0)
+  useEffect(() => {
+    const gen = ++paraPedirGen.current
+    getAutoRequestCandidates()
+      .then(r => { if (gen === paraPedirGen.current) setParaPedir(r.candidates.length) })
+      .catch(() => { if (gen === paraPedirGen.current) setParaPedir(null) })
+  }, [requestsStatus?.last_sync_at, lastInvalidatedAt])
+  const paraPedirLeido = useCallback((n: number) => {
+    ++paraPedirGen.current
+    setParaPedir(n)
+  }, [])
   const viewingRef = useRef(false)
   const viewUpload = async (item: RequestItemResponse, libraryIds: (number | null | undefined)[] = [item.library_item_id]) => {
     if (viewingRef.current) return
@@ -1701,6 +1718,13 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
             </div>
           </div>
           <div className="pet-fila">
+            <Tooltip content={t('Lo que Radarr y Sonarr llevan días sin encontrar y el tracker no tiene: para pedirlo')}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setParaPedirAbierto(true)}>
+                {paraPedir ? t('Para pedir ({n})', { n: paraPedir }) : t('Para pedir')}
+              </button>
+            </Tooltip>
+            {paraPedirAbierto && <AutoRequestsModal onClose={() => setParaPedirAbierto(false)} onChanged={paraPedirLeido}
+              refreshKey={`${requestsStatus?.last_sync_at ?? ''}|${lastInvalidatedAt ?? ''}`} />}
             <SyncInfo
               syncStatus={requestsStatus}
               onSync={startRequestsSync}

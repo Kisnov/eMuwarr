@@ -47,6 +47,8 @@ describe('Tareas: intervalos', () => {
     expect(etiquetaIntervalo(30)).toBe('30 min')
     expect(etiquetaIntervalo(60)).toBe('1h')
     expect(etiquetaIntervalo(1440)).toBe('24h')
+    expect(etiquetaIntervalo(10080)).toBe('7 días')
+    expect(etiquetaIntervalo(43200)).toBe('30 días')
     expect(etiquetaIntervalo(90)).toBe('1h 30 min')
     expect(etiquetaIntervalo(150)).toBe('2h 30 min')
   })

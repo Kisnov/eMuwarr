@@ -195,8 +195,9 @@ def _nomenclature(path: str | None, available: bool) -> str:
     return NomenclatureStatus.NA.value if not available else NomenclatureStatus.UNCHECKED.value
 
 
-# Lo único que se lee de raw_json (Panel y el aviso de contenido nuevo); el resto ya va en columnas.
-CAMPOS_RAW_JSON = ("added", "monitored", "status")
+# Lo único que se lee de raw_json (Panel, el aviso de contenido nuevo y las peticiones automáticas, que cuentan la
+# espera desde el estreno digital o físico); el resto ya va en columnas.
+CAMPOS_RAW_JSON = ("added", "monitored", "status", "digitalRelease", "physicalRelease")
 
 
 def movie_to_library_item(

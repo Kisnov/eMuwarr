@@ -8,9 +8,10 @@ plus a `ready` flag that's only true when every check passed.
 from __future__ import annotations
 
 import os
+import re
 import sqlite3
 import threading
-from typing import Optional
+from typing import Optional, Sequence
 
 # Live progress of a running checks call, so the UI can reveal each check as
 # it completes (some — qBittorrent, image hosts, eMuwarez — are real network
@@ -48,8 +49,10 @@ def _set_checks_progress(item_id: int, *, checks: list[dict], done: bool = False
 # con 30 capítulos elegidos, preguntarle 30 veces a eMuwarez si está vivo no
 # aporta nada y multiplica por 30 la espera.
 CONTENT_CHECK_IDS = ("accesible", "season_pack", "idioma_audio", "capitulos_accesibles",
-                     "carpeta_subida", "renameable", "formato", "subible", "spanish", "tipo")
+                     "carpeta_subida", "renameable", "formato", "subible", "spanish", "source", "tipo")
 ENVIRONMENT_CHECK_IDS = ("output", "qbittorrent", "imghosts", "emuwarez")
+# Another destination tracker's connection check is «tracker_<id>» (check_id_de), after eMuwarez's.
+TRACKER_CHECK_PREFIX = "tracker_"
 
 
 def copia_no_subible_de(conn: sqlite3.Connection, item_id: int) -> tuple[Optional[str], Optional[str]]:
@@ -95,9 +98,96 @@ _DISCO_BETA = N_("Subir un disco completo (Full BluRay o FDVD) es nuevo y solo s
                  "capturas y el torrent.")
 
 
+def _track_label(finding: dict) -> str:
+    position = finding.get("position")
+    if finding.get("track") == "audio":
+        return t("la pista de audio {n}", n=position)
+    if finding.get("track") == "subtitles":
+        return t("el subtítulo {n}", n=position)
+    return t("la pista de vídeo")
+
+
+def _clip(text: str, limit: int = 80) -> str:
+    text = " ".join(str(text).split())
+    return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
+def spam_notice(findings: list[dict], *, renames_tracks: bool, rewrites_title: bool,
+                own_group: str | None = None) -> str:
+    """The yellow check's text for services/spam_signatures.py's findings, or "" when nothing is left to say.
+
+    The internal title and the track names are rewritten when the file is prepared (unless «Pistas» says otherwise),
+    so those findings only count when they would stay. An advert subtitle stays whatever its new name: its content
+    is the advert. The user's own group in a credit («Encoded by GRUPO») is not someone else's signature; a site,
+    channel or handle that happens to contain it still is."""
+    group = (own_group or "").strip().lower()
+    sentences: list[str] = []
+    for f in findings:
+        if (group and f.get("rule") == "credit" and f.get("kind") != "ad_subtitle"
+                and re.search(r"(?<![a-z0-9])" + re.escape(group) + r"(?![a-z0-9])", str(f.get("match") or "").lower())):
+            continue
+        kind, value, match = f.get("kind"), _clip(f.get("value") or ""), _clip(f.get("match") or "")
+        # MediaInfo joins the segment title and a global TITLE tag with " / "; preparation only rewrites the first.
+        if kind == "title" and (not rewrites_title or " / " in str(f.get("value") or "")):
+            sentences.append(t("El título interno «{value}» lleva «{match}».", value=value, match=match))
+        elif kind == "track_name" and not renames_tracks:
+            sentences.append(t("El nombre de {track}, «{value}», lleva «{match}».", track=_track_label(f),
+                               value=value, match=match))
+        elif kind == "tag":
+            sentences.append(t("La etiqueta {name} lleva «{match}».", name=f.get("name"), match=match))
+        elif kind == "attachment":
+            sentences.append(t("El adjunto «{value}» lleva «{match}».", value=value, match=match))
+        elif kind == "ad_subtitle":
+            sentences.append(t("Parece un anuncio, no un subtítulo: {track} («{value}», una línea).",
+                               track=_track_label(f), value=value) if f.get("lines") == 1 else
+                             t("Parece un anuncio, no un subtítulo: {track} («{value}», {lines} líneas).",
+                               track=_track_label(f), value=value, lines=f.get("lines")))
+    if not sentences:
+        return ""
+    return " ".join(sentences + [t("Preparar la subida no lo quita: límpialo con MKVToolNix en el original o en una "
+                                   "copia, nunca en un archivo que se esté sembrando.")])
+
+
+def _edits_apply(conn: sqlite3.Connection, path: str, link: dict) -> bool:
+    """Whether preparing the upload will surely rewrite the internal title and track names: only on a file nobody
+    else links to that can be written. Not through a symbolic link to another disk, and not on a shared file, whose
+    edits go to a reflink copy that ext4 and most NAS disks can't make (or that «No hacer nunca copias reflink» rules
+    out): there the notice keeps them, better a notice too many than a signature uploaded without one."""
+    if link.get("tipo") == "simbólico":
+        return False
+    try:
+        shared = os.stat(path).st_nlink > 1
+    except OSError:
+        return False
+    return not shared and os.access(path, os.W_OK) and os.access(os.path.dirname(path) or ".", os.W_OK)
+
+
+def _track_notices(path: str, add_skip, conn: sqlite3.Connection, *, own_group: str | None = None,
+                   edits_apply: bool = True) -> None:
+    """Yellow checks for what MediaInfo shows in the file (services/track_notices.py, services/spam_signatures.py):
+    forced subtitles marked wrong, an audio track that doesn't last as long as the video, someone else's signatures
+    or ads. They never block, and they read nothing: they come from the report the wizard's or the batch's name
+    already read for this file (none if it wasn't read)."""
+    from .media_info_service import cached_track_notices
+    notices = cached_track_notices(path)
+    if notices.get("forced_subtitles"):
+        add_skip("forced_subtitles", t("Revisa qué subtítulos van como forzados"), " ".join(notices["forced_subtitles"]))
+    if notices.get("audio_duration"):
+        add_skip("audio_duration", t("Una pista de audio no dura lo mismo que el vídeo"),
+                 " ".join(notices["audio_duration"]))
+    from .mkv_remux import modo_pistas, renombra, toca_el_fichero
+    mode = modo_pistas(conn)
+    # Only an MKV gets its title and track names rewritten when it is prepared, and only when the edit can be made.
+    mkv = path.lower().endswith(".mkv") and edits_apply
+    spam = spam_notice(notices.get("spam_signatures") or [], renames_tracks=mkv and renombra(mode),
+                       rewrites_title=mkv and toca_el_fichero(mode), own_group=own_group)
+    if spam:
+        add_skip("spam_signatures", t("El archivo lleva firmas o publicidad de otros"), spam)
+
+
 def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "all",
                       provider_override: str | None = None, ajustes: dict | None = None,
-                      tracker: str = POR_DEFECTO) -> dict:
+                      tracker: str = POR_DEFECTO, destinos: Sequence[str] | None = None) -> dict:
     """`ajustes`: lo que el asistente editó a mano para el pack, con las claves de la cola (`source`, `tag`, `title`,
     `idiomas`), para que el plan y su `nombre` sean los que saldrán de verdad. El Proveedor va aparte, en
     `provider_override`. De un fichero suelto cuentan `idiomas` (los elegidos en «Ver pistas», por posición), `source` y
@@ -105,6 +195,9 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
 
     `tracker`: el de la subida (services/trackers.py). Sus normas de idioma (services/tracker_rules.py) deciden la
     comprobación «spanish» de un fichero y la de cada capítulo de un pack; eMuwarez, el de por defecto, las de siempre.
+
+    `destinos`: the trackers the upload goes to (the ones ticked in the Resumen). Each gets its own connection check at the
+    end (`check_id_de`); without them, only `tracker`'s.
 
     `scope`:
 
@@ -115,7 +208,7 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
     - "environment": solo las compartidas, una vez para toda la tanda.
     """
     from .library import get_library_item
-    from .integration_tests import test_qbit_connection, test_emuwarez_connection
+    from .integration_tests import test_qbit_connection
     from .image_hosts import fallback_order, get_host_key, test_image_host, host_meta
     from .uploadrr_contract import get_runtime_settings
     from ..database import get_setting_canonical
@@ -151,9 +244,9 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
 
     # A skipped check (yellow): an optional integration that isn't configured, so
     # it's not blocking — the upload can still go ahead.
-    def add_skip(cid: str, label: str, message: str = "", link: str | None = None) -> None:
+    def add_skip(cid: str, label: str, message: str = "", link: str | None = None, fix: str | None = None) -> None:
         checks.append({"id": cid, "label": label, "status": "skip", "message": message,
-                       **({"link": link} if link else {})})
+                       **({"fix": fix} if fix else {}), **({"link": link} if link else {})})
         _set_checks_progress(item_id, checks=checks)
 
     # Si se puede enlazar `ruta` en la carpeta de subidas (upload_folder.check_link). Un enlace simbólico no
@@ -371,6 +464,11 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         if is_full_disc(local_path):
             # Full discs are new and were only tried on synthetic discs (Gabriel has none to test): said, not blocked.
             add_skip("disco_beta", t("Disco completo: subida en beta"), t(_DISCO_BETA))
+        else:
+            # A tag chosen in the wizard, even an empty one («Sin Tag»), wins over the library's group.
+            group = (ajustes or {})["tag"] if "tag" in (ajustes or {}) else item.get("release_group")
+            _track_notices(local_path, add_skip, conn, own_group=group,
+                           edits_apply=_edits_apply(conn, local_path, prueba))
         if not subible():
             return done()
 
@@ -401,6 +499,15 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         propuesta = get_latest_nomenclature_proposal(item_id, conn=conn)
         formato = (ajustes or {}).get("source") or (
             formato_de_subida(item, propuesta) if propuesta else _infer_source_from_item(item))
+
+        # A BDRemux whose video carries a hand encoder's parameters is an encode: said with the reason and «Ir a Source»,
+        # never blocking. Only for the sources that promise an untouched video, so most files never read MediaInfo here.
+        from .source_assistant import SOURCES_SIN_TOCAR, aviso_source_encode
+        if formato in SOURCES_SIN_TOCAR and not is_full_disc(local_path):
+            from .media_info_service import read_encoder
+            # The library path: read_encoder maps it itself, and mapping local_path again would miss the file.
+            if aviso := aviso_source_encode({"encoder": read_encoder(path)}, formato):
+                add_skip("source", t("Revisa el Source"), aviso, fix="source")
 
     # Sin tipo, Uploadrr lo adivina del nombre y eMuwarez puede recibir el tipo 0.
     if scope != "environment":
@@ -478,19 +585,51 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
                       tracker=_tracker(tracker).nombre, hosts=", ".join(permitidos))):
         return done()
 
-    # 5. eMuwarez — last, so we don't hit it unless everything else passed.
-    # enforce_rate_limit=False: the 1/minute throttle exists to stop someone
-    # mashing Configuración's "Probar conexión" button, not to block this
-    # automated per-upload precondition — without it, two uploads (manual or
-    # automático) queued within the same minute would always make the second
-    # one's "eMuwarez disponible" check fail with "Espera Ns…" even though
-    # eMuwarez itself was never actually asked twice in a way it would mind.
-    # Solo si la subida va a eMuwarez: con eMuwarez caído o sin clave, una subida solo a N.O.B.S o Milnueve no se para.
-    from .trackers import EMU, obtener
-    if tracker != EMU.id:
-        add_skip("emuwarez", t("eMuwarez no se comprueba"), t("La subida va a {tracker}.", tracker=obtener(tracker).nombre))
-        return done(complete=True)
-    r = test_emuwarez_connection(conn=conn, enforce_rate_limit=False)
-    add("emuwarez", t("eMuwarez disponible"), t("eMuwarez no disponible"), bool(r.get("ok")), r.get("message", ""),
-        fix="api_key" if r.get("status") in ("not_configured", "invalid_key") else None)
+    # 5. Each destination tracker — last, so none is asked unless everything else passed. One probe each, in its own
+    # limiter file (services/integration_tests.test_emuwarez_connection), so a bad N.O.B.S key or a Milnueve that is down
+    # shows up here and not after Uploadrr has made the screenshots and the torrent. enforce_rate_limit=False: the
+    # one-at-a-time guard is for Configuración's «Probar conexión» button, not for this automated precondition (two
+    # uploads queued within the same minute would otherwise fail the second one's check).
+    # All of them are asked, not fail-fast: one tracker failing says nothing about the next.
+    for destino in _destinos(tracker, destinos):
+        _probar_tracker(destino, add, add_skip, conn)
     return done(complete=True)
+
+
+def check_id_de(tracker: str) -> str:
+    """The check id of a destination tracker's probe: eMuwarez keeps «emuwarez» (stored snapshots and the job page read
+    it), any other is «tracker_<id>»."""
+    from .trackers import EMU
+    return "emuwarez" if tracker == EMU.id else f"{TRACKER_CHECK_PREFIX}{tracker}"
+
+
+def _destinos(tracker: str, destinos) -> list[str]:
+    """The trackers to probe: the ones chosen in the Resumen, known and without repeats, eMuwarez first like the queue;
+    without a list, the one whose rules the checks use."""
+    from .trackers import EMU, obtener
+    ids: list[str] = []
+    for d in destinos or (tracker,):
+        try:
+            ids.append(obtener(d).id)
+        except ValueError:
+            continue
+    ids = list(dict.fromkeys(ids))
+    return sorted(ids, key=lambda i: i != EMU.id) or [tracker]
+
+
+def _probar_tracker(tracker: str, add, add_skip, conn: sqlite3.Connection) -> None:
+    """One destination's probe. A rate limit only says the tracker is busy, not that the key is wrong: the upload waits for
+    its turn in the same limiter, so it doesn't block. A missing or rejected key offers «Ir a …» (`fix` api_key)."""
+    from .integration_tests import test_emuwarez_connection
+    from .trackers import obtener
+    nombre = obtener(tracker).nombre
+    cid = check_id_de(tracker)
+    r = test_emuwarez_connection(conn=conn, enforce_rate_limit=False, tracker=tracker)
+    if r.get("status") == "rate_limited":
+        add_skip(cid, t("{tracker}: límite de llamadas", tracker=nombre),
+                 t("{message} La subida esperará su turno; la API key no se ha podido probar.",
+                   message=r.get("message", "")).strip())
+        return
+    add(cid, t("{tracker} disponible", tracker=nombre), t("{tracker} no disponible", tracker=nombre),
+        bool(r.get("ok")), r.get("message", ""),
+        fix="api_key" if r.get("status") in ("not_configured", "invalid_key") else None)

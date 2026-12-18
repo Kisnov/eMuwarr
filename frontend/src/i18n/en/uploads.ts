@@ -196,6 +196,7 @@ export const uploads: Record<string, string> = {
   'Directorio de salida': 'Output directory',
   'Repositorio de imágenes': 'Image host',
   'Conexión con eMuwarez': 'Connection to eMuwarez',
+  'Conexión con el tracker': 'Connection to the tracker',
   'Omitida': 'Skipped',
   'Esperando a la nomenclatura de eMuwarez…': 'Waiting for the eMuwarez naming…',
   'Comprobación': 'Check',

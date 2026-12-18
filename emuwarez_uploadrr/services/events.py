@@ -68,6 +68,8 @@ EVENT_TASK_SKIPPED = "tarea-aplazada"
 # se descubría con un sondeo cada 8 segundos por si alguien había lanzado una
 # desde otra pestaña o desde una tarea programada.
 EVENT_SYNC_STARTED = "sync-empezada"
+# A whole-file decode check (services/decode_check.py) started, moved on or finished: the item's page asks again.
+EVENT_DECODE_CHECK = "comprobacion-descodificacion"
 
 # Cuántos avisos se le guardan a un cliente que no lee. Al llenarse se tira el
 # más viejo: son órdenes de recargar, y la última vale por todas las anteriores.

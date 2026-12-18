@@ -399,7 +399,7 @@ export interface UploadCheck {
   status: 'ok' | 'fail' | 'skip'
   message: string
   // Qué arregla «Ir a …» (arreglos.ts), con un código para no depender del idioma del mensaje.
-  fix?: 'tracks_mode_none' | 'provider' | 'incomplete' | 'api_key' | 'tag'
+  fix?: 'tracks_mode_none' | 'provider' | 'incomplete' | 'api_key' | 'tag' | 'source'
   // Carpeta de subidas: el enlace que se hizo, sin leerlo del mensaje.
   link?: 'hard' | 'symbolic'
 }
@@ -435,10 +435,13 @@ export async function runUploadChecks(
   ajustes?: AjustesComprobacion,
   // De quién son las normas de idioma (emu, nobs…). Sin él, eMuwarez.
   tracker?: string,
+  // Every tracker ticked in the Resumen: each gets its own connection check at the end. Without them, only `tracker`'s.
+  destinos?: readonly string[],
 ): Promise<UploadChecksResult> {
   const qs = new URLSearchParams()
   if (scope) qs.set('scope', scope)
   if (tracker && tracker !== 'emu') qs.set('tracker', tracker)
+  if (destinos?.length) qs.set('trackers', destinos.join(','))
   if (provider !== undefined) qs.set('provider', provider)
   if (ajustes?.source) qs.set('source', ajustes.source)
   // '' es «Sin Tag» elegido a mano: también se manda.

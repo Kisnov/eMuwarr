@@ -20,7 +20,7 @@ import {
   tonoDeEstado, etiquetaDeEstado, cuentaAtras, duracion, etiquetaIntervalo, type TonoTarea,
 } from '../utils/tareas'
 
-const INTERVAL_OPTIONS_MINUTES = [15, 30, 45, 60, 90, 120, 180, 360, 720, 1440, 10080]
+const INTERVAL_OPTIONS_MINUTES = [15, 30, 45, 60, 90, 120, 180, 360, 720, 1440, 10080, 43200]
 const HORA_POR_DEFECTO = '04:00'
 // Cuánto se ve el «✓ Guardado» de un cambio que se guarda solo.
 const MS_CONFIRMACION = 3000

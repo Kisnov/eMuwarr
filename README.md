@@ -154,6 +154,8 @@ qBittorrent, «Reenviar a qBittorrent» lo vuelve a añadir sin subir nada.
 - **Logs**: registros de la aplicación y de cada subida, con los secretos tapados.
 - **Configuración**: claves (las de N.O.B.S y Milnueve, en Otros trackers), qBittorrent, proveedores de imágenes, notificaciones (Discord, Telegram, webhook), un
   widget para [Homepage](https://gethomepage.dev), el idioma de la interfaz, diagnóstico y copias de seguridad.
+- **Integración MCP**: pregúntale a Claude o a un modelo local (LM Studio, Open WebUI) qué puedes subir, qué
+  peticiones puedes atender o por qué falló una subida; solo lee ([guía](docs/mcp.md)).
 - **Ctrl+K** abre una paleta para saltar a una sección o a un título. En pantallas estrechas el menú es un cajón.
 
 <details>
@@ -381,6 +383,8 @@ los dos lados, cambia el otro en el mismo PR.
 ## Documentación
 
 - [`docs/DEPLOYMENT_DOCKER.md`](docs/DEPLOYMENT_DOCKER.md): despliegue Docker paso a paso y troubleshooting.
+- [`docs/INSTALAR_NAS.md`](docs/INSTALAR_NAS.md): plantillas para Unraid y Synology (Container Manager).
+- [`docs/mcp.md`](docs/mcp.md): el servidor MCP para asistentes de IA (Claude, LM Studio, Open WebUI).
 - [`docs/source_engine.md`](docs/source_engine.md): motor de detección de source y nomenclatura.
 - [`docs/trackers-ids.md`](docs/trackers-ids.md): ids de categoría, tipo y resolución de N.O.B.S y Milnueve, y sus
   normas.

@@ -353,4 +353,15 @@ export const library: Record<string, string> = {
   'No aportas': 'You do not add',
   'No en disco': 'Not on disk',
   'Sin leer': 'Tracks unread',
+  // TarjetaIntegridad.tsx
+  'Archivo entero': 'Whole file',
+  'Descodifica todo el vídeo y el audio para encontrar tramos dañados que MediaInfo no ve. Tarda unos minutos.':
+    'Decodes all the video and audio to find damaged stretches MediaInfo does not see. It takes a few minutes.',
+  'Comprobando el archivo': 'Checking the file',
+  'Comprobando… {percent} %': 'Checking… {percent} %',
+  '{n} errores de ffmpeg': '{n} ffmpeg errors',
+  'Volver a comprobar': 'Check again',
+  'Comprobar el archivo entero': 'Check the whole file',
+  'No se pudo empezar la comprobación': 'The check could not start',
+  'No se pudo cancelar': 'Could not cancel',
 }

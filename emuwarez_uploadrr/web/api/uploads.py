@@ -248,6 +248,7 @@ def upload_checks(
     title: str | None = Query(default=None),
     idiomas: str | None = Query(default=None),
     tracker: str | None = Query(default=None),
+    destination_ids: str | None = Query(default=None, alias="trackers", max_length=200),
     current_user: dict = Depends(require_auth),
 ) -> dict:
     """Run the pre-upload checks (fail-fast, eMuwarez last) for the 'Subida a
@@ -267,9 +268,13 @@ def upload_checks(
     suelto, solo `idiomas`: los elegidos en «Ver pistas», que cuentan para sus pistas sin idioma y sus normas.
 
     `tracker` (emu, nobs…): de quién son las normas de idioma (la comprobación «spanish» y la de cada capítulo de
-    un pack). Sin él, eMuwarez; uno desconocido es un 422."""
+    un pack). Sin él, eMuwarez; uno desconocido es un 422.
+
+    `trackers` (comma-separated ids): every destination ticked in the Resumen, each probed at the end with its own
+    check. Without it, only `tracker`'s; an unknown id is a 422 too."""
     from emuwarez_uploadrr.services.upload_checks import run_upload_checks
     tracker = _valid_tracker(tracker)
+    destinations = [_valid_tracker(d) for d in (destination_ids or "").split(",") if d.strip()] or None
     chosen = _languages(idiomas)
     settings = {k: v.strip() for k, v in (("source", source), ("title", title)) if v and v.strip()}
     if tag is not None:
@@ -282,7 +287,8 @@ def upload_checks(
         return run_upload_checks(conn, item_id, scope=scope,
                                  provider_override=None if provider is None else provider.strip(),
                                  **({"ajustes": settings} if settings else {}),
-                                 **({} if tracker == trackers.POR_DEFECTO else {"tracker": tracker}))
+                                 **({} if tracker == trackers.POR_DEFECTO else {"tracker": tracker}),
+                                 **({"destinos": destinations} if destinations else {}))
 
 
 def _languages(raw_value: str | None) -> dict | None:
@@ -414,9 +420,11 @@ def get_uploads(
     request_item_id: int | None = Query(default=None),
     lote_id: str | None = Query(default=None, pattern=BATCH_ID_PATTERN),
     sin_trailer: bool = Query(default=False),
+    tracker: str | None = Query(default=None, max_length=40),
     current_user: dict = Depends(require_auth),
 ):
     filters = {
+        "tracker": tracker,
         "status": status,
         "hide_preparatory": hide_preparatory,
         "limit": limit,

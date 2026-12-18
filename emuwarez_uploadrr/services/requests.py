@@ -335,7 +335,7 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
     try:
         # eMuwarez y luego cada otro tracker con clave, de uno en uno: el fallo de uno no frena a los demás ni borra
         # sus peticiones.
-        otros = [t for t in TRACKERS.values() if t is not EMU and tiene_clave(conn, t)]
+        otros = [t for t in TRACKERS.values() if t is not EMU and t.has_requests_api and tiene_clave(conn, t)]
         # Las de un tracker cuya clave se ha quitado ya no se pueden refrescar: se borran.
         sin_clave = [t for t in TRACKERS.values() if t is not EMU and t not in otros]
         removed_sin_clave = sum(borrar_peticiones(conn, "tracker = ?", (t.id,)) for t in sin_clave)
@@ -1063,7 +1063,7 @@ _REQUEST_SORT = {
     "votes_desc": "COALESCE(ri.votes, 0) DESC, ri.created_at DESC",       # más me gusta
     "comments_desc": "COALESCE(ri.comments, 0) DESC, ri.created_at DESC", # más comentarios
 }
-_FILLED_STATUSES = ("filled", "1", "lleno", "llena")
+FILLED_STATUSES = ("filled", "1", "lleno", "llena")
 # Lo que enseña la tabla para una resolución o un source sin pedir; los filtros lo usan como valor.
 CUALQUIERA = "Cualquiera"
 
@@ -1150,11 +1150,11 @@ def list_request_items(
         where_clauses.append("ri.author_visible = 1")
     en("li.instance_id", instance_id)
     if emu_status == "filled":
-        where_clauses.append(f"LOWER(COALESCE(ri.emu_status,'')) IN ({','.join('?' * len(_FILLED_STATUSES))})")
-        params.extend(_FILLED_STATUSES)
+        where_clauses.append(f"LOWER(COALESCE(ri.emu_status,'')) IN ({','.join('?' * len(FILLED_STATUSES))})")
+        params.extend(FILLED_STATUSES)
     elif emu_status == "open":
-        where_clauses.append(f"LOWER(COALESCE(ri.emu_status,'')) NOT IN ({','.join('?' * len(_FILLED_STATUSES))})")
-        params.extend(_FILLED_STATUSES)
+        where_clauses.append(f"LOWER(COALESCE(ri.emu_status,'')) NOT IN ({','.join('?' * len(FILLED_STATUSES))})")
+        params.extend(FILLED_STATUSES)
 
     where_sql = ("WHERE " + " AND ".join(where_clauses)) if where_clauses else ""
     order_sql = _REQUEST_SORT.get(sort or "created_desc", _REQUEST_SORT["created_desc"])

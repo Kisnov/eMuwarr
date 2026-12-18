@@ -126,6 +126,12 @@ library: dict[str, str] = {
         "Library sync is not supported for the type '{tipo}'.",
     "Instancia '{nombre}' sincronizada con errores: {error}": "Instance '{nombre}' synced with errors: {error}",
     "Error en sync: {error}": "Sync error: {error}",
+    "ha empezado una sincronización de biblioteca": "a library sync started",
+    "{n} esperan a que pongas la clave de TMDb en Configuración para buscarse.":
+        "{n} are waiting for a TMDb key in Settings to be searched.",
+    "La tarea «Identificar carpetas manuales» sigue en segundo plano con {n} (por su id o buscando el título).":
+        "The «Identify manual folders» task carries on in the background with {n} (by their id or by searching the "
+        "title).",
     "Carpeta '{nombre}' escaneada: {imported} vídeos, {pendientes} por identificar en TMDb":
         "Folder '{nombre}' scanned: {imported} videos, {pendientes} to identify on TMDb",
     "Instancia '{nombre}' sincronizada: {imported} elementos, {missing} no disponibles":
@@ -142,4 +148,19 @@ library: dict[str, str] = {
     "Ficha de TMDb confirmada": "TMDb entry confirmed",
     "Espera {s}s antes de volver a sincronizar con eMuwarez": "Wait {s}s before syncing with eMuwarez again",
     "Item {item_id} no encontrado": "Item {item_id} not found",
+    # services/decode_check.py
+    "El archivo tiene errores al descodificarse: puede verse o oírse mal en algún punto. Conviene conseguir otra "
+    "copia antes de subirlo.":
+        "The file has decoding errors: it may look or sound wrong somewhere. Better get another copy before "
+        "uploading it.",
+    "La descodificación se paró en {at} de {total}: el archivo parece cortado.":
+        "Decoding stopped at {at} of {total}: the file looks cut short.",
+    "Se ha descodificado entero sin errores.": "It decoded all the way through without errors.",
+    "ffmpeg no está instalado.": "ffmpeg is not installed.",
+    "No se encuentra el archivo en el disco.": "The file is not on the disk.",
+    "Ya se está comprobando otro archivo. Espera a que acabe.": "Another file is being checked. Wait until it ends.",
+    "Comprobación cancelada.": "Check cancelled.",
+    "No se pudo comprobar el archivo: {error}": "The file could not be checked: {error}",
+    "Solo se comprueba el archivo de una película o de un capítulo.": "Only a film's or an episode's file is checked.",
+    "Un disco completo no se comprueba así.": "A full disc is not checked this way.",
 }
