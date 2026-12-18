@@ -1005,6 +1005,33 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
     finally { dropUnopenedWizardPlace() }
   }
 
+  // The «Subir» link of a request notice on Discord/Telegram: /requests/<id>?subir=1 opens the wizard for that request,
+  // like its row's «Subir». When it can't be uploaded now (no match any more, its upload already started) or the read
+  // fails, the request's detail opens instead: it says why.
+  const uploadFromLink = async (requestId: number) => {
+    const mark = viewMark()
+    const stillHere = () => stillAt(mark)
+    try {
+      const d = await getRequestDetail(requestId)
+      if (!stillHere()) return
+      const target = d.match ? (d.match.library_target_id ?? d.match.library_item_id ?? d.library_item_id) : null
+      const fresh = {
+        compatibility_status: d.match ? d.match.status : d.compatibility_status,
+        library_item_id: d.library_item_id ?? d.match?.library_item_id ?? null,
+        readiness_status: d.readiness_status,
+      }
+      if (target != null && rowUpload(fresh) !== null) {
+        await openUploadOrThrow(target, {
+          season: d.req_season,
+          episode: d.req_scope === 'episode' ? d.req_episode : null,
+          tracker: d.tracker,
+        }, requestId, stillHere)
+        return
+      }
+    } catch { /* the detail below says what it can */ }
+    if (stillHere()) openRequestDetail(requestId)
+  }
+
   // «Ver la subida», on a row or in the detail of a request whose upload is running or queued. The list doesn't carry
   // the job's id, so the active uploads are read once: the one linked to this request opens in Subidas; for an older
   // job not linked to it, the one of its library row (the matched row or the season asked for) to the same tracker,
@@ -1491,7 +1518,12 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   // back/forward navigation (popstate), which happens well after mount.
   useEffect(() => {
     const id = getDetailIdFromPath('requests')
-    if (id != null) openRequestDetail(id)
+    const params = new URLSearchParams(window.location.search)
+    if (id != null && params.has('subir')) {
+      // The address keeps the request, not the «open the wizard» order: a reload or Back doesn't open it again.
+      window.history.replaceState({}, '', `/requests/${id}`)
+      void uploadFromLink(id)
+    } else if (id != null) openRequestDetail(id)
 
     const onPopState = () => {
       const popId = getDetailIdFromPath('requests')

@@ -86,4 +86,13 @@ requests: dict[str, str] = {
     "Ese tracker no tiene ese tipo.": "That tracker has no such type.",
     "Ese tracker no tiene esa resolución.": "That tracker has no such resolution.",
     "Valor no válido en las peticiones automáticas: {campo}.": "Invalid value in automatic requests: {campo}.",
+    "⬆️ Subir: {url}": "⬆️ Upload: {url}",
+    "No hay peticiones nuevas que resumir": "No new requests to summarise",
+    "Ninguna de las peticiones apuntadas se puede rellenar ya": "None of the noted requests can be filled any more",
+    "Resumen de peticiones": "Requests digest",
+    "Puedes rellenar una petición:": "You can fill one request:",
+    "Puedes rellenar {n} peticiones:": "You can fill {n} requests:",
+    "Y {resto} más.": "And {resto} more.",
+    "Todas en Peticiones: {url}": "All of them in Requests: {url}",
+    "Resumen enviado con {n} peticiones": "Digest sent with {n} requests",
 }

@@ -459,6 +459,18 @@ def _otro_tracker(tracker_id: Optional[str]) -> str:
 _MAX_TITULOS_EN_EL_AVISO = 5
 
 
+def _sin_menciones(texto: Optional[str]) -> str:
+    """A title any user of the tracker wrote, safe for Discord: an «@everyone» in it must not ping the channel."""
+    return (texto or "").replace("@", "@" + chr(0x200b))
+
+
+def _enlace_subir(conn: sqlite3.Connection, request_id: int) -> Optional[str]:
+    """The «Subir» link of a request for Discord/Telegram: Peticiones opens the upload wizard for it (`?subir=1`).
+    None without eMuwarr's address in Ajustes → Notificaciones."""
+    from .notification_center import app_link
+    return app_link(conn, f"/requests/{request_id}?subir=1")
+
+
 def _preparar_peticiones(conn: sqlite3.Connection) -> Optional[int]:
     """La preparación tras un cruce: cuántas peticiones fallaron, o None si no se pudo calcular. Un fallo no tumba la
     sincronización que la pide: lo cruzado vale, y «Recalcular» la repite sin volver a llamar a eMuwarez."""
@@ -477,27 +489,41 @@ def _avisar_peticiones_nuevas_listas(conn: sqlite3.Connection) -> None:
     en la siguiente. Best-effort: un fallo aquí no tumba la sincronización."""
     try:
         filas = conn.execute(
-            "SELECT title, tracker, readiness_status FROM request_items WHERE aviso_pendiente = 1 "
+            "SELECT id, title, tracker, readiness_status FROM request_items WHERE aviso_pendiente = 1 "
             "ORDER BY created_at, id"
         ).fetchall()
         # Apagadas antes de avisar: si el aviso falla a medias, mejor ninguno que el mismo cada día.
         conn.execute("UPDATE request_items SET aviso_pendiente = 0 "
                      "WHERE aviso_pendiente = 1 AND readiness_status IS NOT NULL")
         conn.commit()
-        titulos = [(r["title"], _otro_tracker(r["tracker"])) for r in filas if r["readiness_status"] == "ready_to_upload"]
+        listas = [r for r in filas if r["readiness_status"] == "ready_to_upload"]
+        titulos = [(r["title"], _otro_tracker(r["tracker"])) for r in listas]
         if not titulos:
             return
         from .notification_center import emit
+        from .request_digest import apuntar, resumen_activo
+        resumen = resumen_activo(conn)
+        if resumen:
+            apuntar(conn, [r["id"] for r in listas])
         # El título lo escribe cualquier usuario del tracker: un «@everyone» no debe avisar a todo el canal de Discord.
         # De otro tracker, su nombre detrás: «Dune» (N.O.B.S).
-        primeros = ", ".join(f"«{t.replace('@', '@' + chr(0x200b))}»" + (f" ({otro})" if otro else "")
+        primeros = ", ".join(f"«{_sin_menciones(t)}»" + (f" ({otro})" if otro else "")
                              for t, otro in titulos[:_MAX_TITULOS_EN_EL_AVISO])
         resto = len(titulos) - _MAX_TITULOS_EN_EL_AVISO
         cuerpo = (t("Hay una petición nueva que ya puedes rellenar: {primeros}.", primeros=primeros)
                   if len(titulos) == 1 else
                   t("Hay {n} peticiones nuevas que ya puedes rellenar: {primeros}", n=len(titulos), primeros=primeros)
                   + (t(" y {resto} más.", resto=resto) if resto > 0 else "."))
-        emit(conn, "request_new_ready", t("Peticiones nuevas listas para subir"), cuerpo, link="/requests", level="info")
+        # Outside the app, a «Subir» link per request named (with eMuwarr's address set): it opens the wizard. With
+        # one request the title is already right above it.
+        enlaces: list[str] = []
+        for r in ([] if resumen else listas[:_MAX_TITULOS_EN_EL_AVISO]):
+            enlace = _enlace_subir(conn, r["id"])
+            if enlace:
+                enlaces.append(t("⬆️ Subir: {url}", url=enlace) if len(listas) == 1
+                               else f"⬆️ «{_sin_menciones(r['title'])}»: {enlace}")
+        emit(conn, "request_new_ready", t("Peticiones nuevas listas para subir"), cuerpo, link="/requests", level="info",
+             dispatch=not resumen, extra_lines=enlaces)
     except Exception:
         conn.rollback()
         logging.getLogger("emuwarez.notifications").exception(
@@ -969,15 +995,23 @@ def _notify_new_compatible_matches(conn: sqlite3.Connection, new_ids: set[int]) 
     try:
         if not new_ids:
             return
-        from .notification_center import emit
+        from .notification_center import app_link, emit
+        from .request_digest import apuntar, resumen_activo
+        # With the daily digest on, the bell still gets them now; Discord/Telegram get them in the digest.
+        resumen = resumen_activo(conn)
+        if resumen:
+            apuntar(conn, sorted(new_ids))
         # La primera sincronización encuentra de golpe todo lo compatible: un aviso de resumen, no uno por petición.
         if len(new_ids) > _MAX_AVISOS_SUELTOS:
+            todas = app_link(conn, "/requests")
             emit(
                 conn, "request_match_found",
                 t("Contenido compatible"),
                 t("Tienes contenido compatible con {n} peticiones.", n=len(new_ids)),
                 link="/requests",
                 level="info",
+                dispatch=not resumen,
+                extra_lines=[todas] if todas else None,
             )
             return
         for rid in new_ids:
@@ -1020,6 +1054,8 @@ def _notify_new_compatible_matches(conn: sqlite3.Connection, new_ids: set[int]) 
                 entity_id=rid,
                 poster_url=lib_row["poster_url"] if lib_row is not None else None,
                 content_title=title,
+                dispatch=not resumen,
+                extra_lines=[t("⬆️ Subir: {url}", url=subir)] if (subir := _enlace_subir(conn, rid)) else None,
             )
     except Exception:
         logging.getLogger("emuwarez.notifications").exception(

@@ -84,6 +84,10 @@ RECENT_ACTIVITY_CHOICES = (0, 50, 100, 150, 200, 250, 300)  # 0 = sin límite
 AVISO_LOTE_POR_SUBIDA = "por_subida"
 AVISO_LOTE_POR_LOTE = "por_lote"
 MODOS_AVISO_LOTE = (AVISO_LOTE_POR_SUBIDA, AVISO_LOTE_POR_LOTE)
+# Request notices on Discord/Telegram: each as it happens, or one daily digest (services/request_digest.py).
+AVISO_PETICIONES_AL_MOMENTO = "al_momento"
+AVISO_PETICIONES_RESUMEN = "resumen"
+MODOS_AVISO_PETICIONES = (AVISO_PETICIONES_AL_MOMENTO, AVISO_PETICIONES_RESUMEN)
 
 # Interface languages; Spanish is the default. Copy in frontend/src/i18n/index.ts.
 UI_LANGUAGES = ("es", "en")
@@ -145,6 +149,11 @@ _REGISTRO: tuple[Ajuste, ...] = (
            campo_estado="notify_telegram_bot_token", borrable=True),
     Ajuste("notify_telegram_chat_id", "notify.telegram.chat_id", STR),
     Ajuste("notify_lote_modo", "notify.lote.modo", CHOICE, AVISO_LOTE_POR_SUBIDA, opciones=MODOS_AVISO_LOTE),
+    Ajuste("notify_peticiones_modo", "notify.peticiones.modo", CHOICE, AVISO_PETICIONES_AL_MOMENTO,
+           opciones=MODOS_AVISO_PETICIONES),
+    # eMuwarr's own address as you open it from your phone: with it, a request notice on Discord/Telegram carries a
+    # «Subir» link that opens the upload wizard. Same rules as `qbit_public_url` (`error_de_url_publica`).
+    Ajuste("notify_app_url", "notify.app_url", STR),
     # Otros
     Ajuste("series_ignore_specials", "series.ignore_specials", BOOL, True),
     Ajuste("sincronizar_al_volver_instancia", "biblioteca.sincronizar_al_volver", BOOL, True),
@@ -172,7 +181,13 @@ ERROR_URL_PUBLICA_QBIT = N_(
 )
 
 
-def error_de_url_publica(valor: Optional[str]) -> Optional[str]:
+ERROR_URL_APP = N_(
+    "La dirección de eMuwarr debe empezar por http:// o https://, incluir un host válido y no llevar "
+    "usuario ni contraseña"
+)
+
+
+def error_de_url_publica(valor: Optional[str], mensaje: str = ERROR_URL_PUBLICA_QBIT) -> Optional[str]:
     """Por qué no vale como URL pública de qBittorrent, o None si vale (o está vacía: sin URL pública).
 
     Solo http/https con host y SIN credenciales (`usuario:clave@host`): la URL se devuelve tal cual en la
@@ -184,11 +199,11 @@ def error_de_url_publica(valor: Optional[str]) -> Optional[str]:
         partes = urlsplit(texto)
         partes.port  # leerlo lanza ValueError si el puerto no es un número
     except ValueError:
-        return i18n.t(ERROR_URL_PUBLICA_QBIT)
+        return i18n.t(mensaje)
     if partes.scheme not in ("http", "https") or not partes.hostname or any(c.isspace() for c in texto):
-        return i18n.t(ERROR_URL_PUBLICA_QBIT)
+        return i18n.t(mensaje)
     if partes.username is not None or partes.password is not None or "@" in partes.netloc:
-        return i18n.t(ERROR_URL_PUBLICA_QBIT)
+        return i18n.t(mensaje)
     return None
 
 

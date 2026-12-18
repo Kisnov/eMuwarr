@@ -253,4 +253,13 @@ export const settingsTabs: Record<string, string> = {
   "Revocar el token de {name}": "Revoke {name}'s token",
   "Ningún cliente podrá usar el servidor MCP hasta que le crees un token nuevo.": "No client will be able to use the MCP server until you create a new token for it.",
   "Ese cliente dejará de poder usar el servidor MCP hasta que le crees un token nuevo.": "That client won't be able to use the MCP server until you create a new token for it.",
+  'Una por petición, al momento': 'One per request, as it happens',
+  'Un resumen al día': 'One daily digest',
+  'Avisos de peticiones en Discord y Telegram': 'Request notices on Discord and Telegram',
+  'Las peticiones de eMuwarez y de cada otro tracker con clave que ya puedes rellenar («Contenido compatible» y «Petición nueva lista para subir»). Al momento: un aviso por cada una en cuanto la sincronización la encuentra. Un resumen al día: un solo mensaje con todas las que siguen abiertas, a la hora de la tarea «Resumen de peticiones» (en Tareas). La campana las enseña siempre al momento.': 'The requests on eMuwarez and on every other tracker with a key that you can already fill («Matching content» and «New request ready to upload»). As it happens: one notice for each as soon as the sync finds it. One daily digest: a single message with all those still open, at the time of the «Requests digest» task (in Tasks). The bell always shows them as they happen.',
+  'El resumen sale por los canales que tengan marcado «Contenido compatible» o «Petición nueva lista para subir».': 'The digest goes out on the channels that have «Matching content» or «New request ready to upload» ticked.',
+  'Cada petición avisa por su cuenta en cuanto se puede rellenar.': 'Each request notifies on its own as soon as it can be filled.',
+  'Dirección de eMuwarr': "eMuwarr's address",
+  'La que abres en el navegador, también desde el móvil. Con ella, cada aviso de una petición en Discord o Telegram lleva un enlace «Subir» que abre el asistente con esa petición. Vacía: sin enlace.': 'The one you open in the browser, from your phone too. With it, every request notice on Discord or Telegram carries an «Upload» link that opens the wizard with that request. Empty: no link.',
+  'Usar la de esta pestaña': "Use this tab's",
 }
