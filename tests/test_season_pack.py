@@ -872,6 +872,17 @@ def test_an_episode_whose_file_has_latin_audio_blocks_the_pack(isolated_db, tmp_
     conn.close()
 
 
+def test_pack_rules_without_reading_keep_sonarr_s_audio(isolated_db, tmp_path, monkeypatch):
+    """A list judged without reading any video (also_upload.candidates) doesn't run MediaInfo on every episode."""
+    from emuwarez_uploadrr.services.season_pack import reglas_del_pack
+    conn = _open(isolated_db)
+    season_id = _seed_pack(conn, tmp_path, [None, None], audio="spa")
+    monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda p: pytest.fail("no video is read"))
+    season = dict(conn.execute("SELECT * FROM library_items WHERE id = ?", (season_id,)).fetchone())
+    assert reglas_del_pack(season, "emu", conn, read_file=False).permitido
+    conn.close()
+
+
 # ---------------------------------------------------------------------------
 # Cancelling an in-flight plan (the wizard was closed)
 # ---------------------------------------------------------------------------

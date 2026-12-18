@@ -302,8 +302,17 @@ def _insert_and_start_queued_job(
         del_pack = season_overrides or {}
         # A retry checks the proposal it pins, which _paso_nombre will apply.
         fijada = nomenclature_snapshot if nomenclature_proposal_id else None
-        reglas = rules_for_upload(conn, item, tracker, overrides=remux_overrides, languages=del_pack.get("idiomas"),
-                                  tag=del_pack.get("tag"), proposal=fijada)
+        rules_item, read_file = item, True
+        if copia_de_job_id and item.get("item_type") != "season":
+            # A copy uploads its source's prepared file: its languages, as the offer (also_upload._rules_reason) and
+            # the launch (_populate_ready) judge them, not the library file's.
+            from .media_info_service import with_prepared_file_languages
+            fuente = conn.execute("SELECT prepared_path FROM upload_jobs WHERE id = ?", (copia_de_job_id,)).fetchone()
+            rules_item = with_prepared_file_languages(item, fuente[0] if fuente else None)
+            read_file = False
+        reglas = rules_for_upload(conn, rules_item, tracker, overrides=remux_overrides,
+                                  languages=del_pack.get("idiomas"), tag=del_pack.get("tag"), proposal=fijada,
+                                  read_file=read_file)
         if not reglas.permitido:
             return {"status": "blocked", "errors": [reglas.motivo], "job": None}
     now_iso = _now_iso()

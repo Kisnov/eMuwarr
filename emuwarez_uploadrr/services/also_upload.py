@@ -136,12 +136,16 @@ def _rules_reason(conn: sqlite3.Connection, job: dict, tracker_id: str, *, unrea
     if unread and (idiomas_elegidos(overrides) or idiomas_por_posicion(languages)):
         return None
     item = dict(item)
+    if unread and item.get("item_type") != "season" and not item.get("audio_languages"):
+        # Without reading the video there is nothing to judge: unverified is not a refusal (the enqueue check reads it).
+        return None
     if not unread and item.get("item_type") != "season":
-        # The languages of the file the copy will upload (its source's prepared file), what the launch judges
-        # (upload_queue._populate_ready), not the library file's.
+        # The languages of the file the copy will upload (its source's prepared file), what the enqueue
+        # (upload_queue._insert_and_start_queued_job) and the launch (_populate_ready) judge, not the library file's.
         from .media_info_service import with_prepared_file_languages
         item = with_prepared_file_languages(item, job.get("prepared_path"))
-    rules = rules_for_upload(conn, item, tracker_id, overrides=overrides, languages=languages, read_file=False)
+    read_file = not unread and item.get("item_type") == "season"  # a season reads its episodes' audio
+    rules = rules_for_upload(conn, item, tracker_id, overrides=overrides, languages=languages, read_file=read_file)
     return None if rules.permitido else rules.motivo
 
 

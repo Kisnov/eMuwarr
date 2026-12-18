@@ -92,3 +92,20 @@ def test_a_report_read_fills_the_summary_cache(tmp_path, monkeypatch):
     media_info_service.build_mediainfo_report(str(f))
     assert media_info_service._read_with_mediainfo(str(f))["subtitle_languages"] == "LAT"
     assert len(calls) == 1
+
+
+def test_a_file_replaced_during_the_report_read_is_not_cached(tmp_path, monkeypatch):
+    """Radarr can replace the file while MediaInfo reads it: the old languages never go under the new file's stamp."""
+    f = tmp_path / "Peli.mkv"; f.write_bytes(b"x")
+    calls = []
+
+    def lee_y_sustituye(p):
+        calls.append(p)
+        if len(calls) == 1:
+            f.write_bytes(b"replaced")
+        return _info({"Language": "es-419"})
+    monkeypatch.setattr(media_info_service, "mediainfo_available", lambda: True)
+    monkeypatch.setattr(media_probe, "run_mediainfo_json", lee_y_sustituye)
+    media_info_service.build_mediainfo_report(str(f))
+    media_info_service._read_with_mediainfo(str(f))
+    assert len(calls) == 2  # read again: nothing was kept for the replacement

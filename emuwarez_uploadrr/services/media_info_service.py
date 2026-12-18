@@ -235,14 +235,20 @@ def _keep_summary(path: str, stamp: tuple, summary: Optional[dict]) -> None:
             _SUMMARY_CACHE.popitem(last=False)
 
 
-def _summary_from_report_read(path: Path, info: dict) -> None:
-    """A plain file's MediaInfo read for its report also fills the summary cache, so the upload rules that read its
-    languages next (with_file_languages: a season plan, every episode) don't run MediaInfo on it again."""
+def _stamp(path: Path) -> Optional[tuple]:
     try:
         st = path.stat()
-        _keep_summary(str(path), (st.st_mtime_ns, st.st_size, st.st_ino), _summary_of(info, str(path)))
     except OSError:
-        pass
+        return None
+    return (st.st_mtime_ns, st.st_size, st.st_ino)
+
+
+def _summary_from_report_read(path: Path, stamp: Optional[tuple], info: dict) -> None:
+    """A plain file's MediaInfo read for its report also fills the summary cache, so the upload rules that read its
+    languages next (with_file_languages: a season plan, every episode) don't run MediaInfo on it again. `stamp`: the
+    file's, taken before the read; if the file changed during it (Radarr replaced it), nothing is kept."""
+    if stamp is not None and _stamp(path) == stamp:
+        _keep_summary(str(path), stamp, _summary_of(info, str(path)))
 
 
 def _summary_of(info: dict, path: str) -> Optional[dict]:
@@ -423,9 +429,10 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
         # MediaInfo, without the playlist's languages: that report isn't kept, so the next read tries the title again.
         disc = disc_info.mediainfo(str(p)) if is_full_disc(str(p)) else None
         _sin_titulo = disc is None and is_full_disc(str(p))
+        antes = _stamp(p)
         info = disc or media_probe.run_mediainfo_json(p)
         if disc is None and not is_full_disc(str(p)):
-            _summary_from_report_read(p, info)
+            _summary_from_report_read(p, antes, info)
     except Exception as exc:  # noqa: BLE001
         # Puede ser pasajero (un tiempo de espera agotado): lo calculado sin este informe no se guarda.
         transient_failures.record()

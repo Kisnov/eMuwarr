@@ -553,6 +553,39 @@ def test_emuwarez_language_rules_apply(db_conn, monkeypatch, tmp_path, sin_hilos
     assert r["encolados"] == 0 and "castellano" in r["resultados"][0]["motivo"]
 
 
+def test_the_copy_enqueue_judges_the_source_s_prepared_file(db_conn, monkeypatch, tmp_path, sin_hilos):
+    """The library says "spa"; the source's prepared file, the one the copy uploads, has Latin American audio: the
+    enqueue refuses it as the offer and the launch would, instead of reading the library file."""
+    _clave(db_conn, "emu")
+    _clave(db_conn, "nobs")
+    _iid, nobs, ruta = _emu_completada(db_conn, tmp_path, tracker="nobs")
+    _qbit(monkeypatch, db_conn, [_entero(ruta)])
+    from emuwarez_uploadrr.services import media_info_service
+    leidos = []
+    monkeypatch.setattr(media_info_service, "read_media_info_summary",
+                        lambda p: leidos.append(p) or ({"audio_languages": "LAT", "subtitle_languages": None}
+                                                       if p == str(ruta) else
+                                                       {"audio_languages": "ESP", "subtitle_languages": None}))
+
+    r = st.also_upload(db_conn, [nobs], ["emu"])
+
+    assert r["encolados"] == 0 and "(LAT)" in r["resultados"][0]["motivo"], r
+    assert set(leidos) == {str(ruta)}
+
+
+def test_the_list_offers_what_it_could_not_check_without_reading(db_conn, monkeypatch, tmp_path):
+    """No languages in the library and no video read for a list: unverified, so offered (the enqueue reads it)."""
+    _clave(db_conn, "nobs")
+    iid, emu, _ruta = _emu_completada(db_conn, tmp_path)
+    db_conn.execute("UPDATE library_items SET audio_languages = NULL WHERE id = ?", (iid,))
+    db_conn.commit()
+    from emuwarez_uploadrr.services import media_info_service
+    monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda p: pytest.fail("a list reads no video"))
+
+    [fila] = st.candidates(db_conn)
+    assert [t.id for t in fila["trackers"]] == ["nobs"]
+
+
 def test_run_creates_one_upload_per_item_and_tracker(db_conn, monkeypatch, tmp_path, sin_hilos):
     _clave(db_conn, "nobs")
     _clave(db_conn, "mnv")
