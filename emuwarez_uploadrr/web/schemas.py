@@ -1282,6 +1282,9 @@ class UploadJobDetail(BaseModel):
     duplicados: Optional[list[DuplicateCandidate]] = None
     # En eMuwarez, pendiente de que un moderador la apruebe (services/my_torrents.py, pending_moderation).
     pendiente_moderacion: bool = False
+    # Screenshots of this upload the weekly check found dead, out of all it left hosted (services/screenshot_health.py).
+    capturas_caidas: int = 0
+    capturas_total: int = 0
     # Read-only snapshots taken at apply time — the nomenclature field
     # breakdown and the applied remux track plan, neither of which survive
     # anywhere else once nomenclature.py/mkv_remux.py return. Backs the job

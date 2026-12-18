@@ -744,6 +744,9 @@ export interface UploadJob {
   duplicados?: { nombre: string; tamaño: number; enlace: string | null }[] | null
   // Completada pero eMuwarez aún no la enseña: se deduce de «Tus subidas» (cada 6 h), puede ir con retraso.
   pendiente_moderacion?: boolean
+  // Hosted screenshots the weekly check found dead, out of all this upload left (services/screenshot_health.py).
+  capturas_caidas?: number
+  capturas_total?: number
   nomenclature_snapshot?: UploadNomenclatureSnapshot | null
   remux_snapshot?: UploadRemuxSnapshot | null
   checks_snapshot?: UploadChecksSnapshot | null

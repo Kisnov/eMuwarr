@@ -53,6 +53,8 @@ EVENT_TYPES: dict[str, str] = {
     "cuenta_grupo_cambia": N_("Cambio de grupo en eMuwarez"),
     "cuenta_buffer_negativo": N_("Buffer negativo en eMuwarez"),
     "cuenta_seeding_baja": N_("Bajón de seeding en eMuwarez"),
+    # services/screenshot_health.py: uploads whose hosted screenshots stopped loading since the last check.
+    "capturas_caidas": N_("Capturas caídas en tus subidas"),
 }
 
 # Eventos que NO se mandan a Discord/Telegram salvo que se pidan a mano.

@@ -624,10 +624,13 @@ def get_upload(job_id: int, current_user: dict = Depends(require_auth)):
         batch_total = count_by_batch(conn, [job["lote_id"]]).get(job["lote_id"]) if job.get("lote_id") else None
         pending = pending_moderation(job, reading_for_moderation(conn))
         offered, notices = also_upload.offered(conn, job)
+        from ...services.screenshot_health import counts as screenshot_counts
+        dead_shots, total_shots = screenshot_counts(conn, job_id)
     detail = _with_record(job, row, display_title=display_title, queue_position=queue_position, queue_total=queue_total,
                           batch_total=batch_total, moderation_pending=pending)
     detail.subir_tambien_a = [_upload_tracker(t) for t in offered]
     detail.subir_tambien_avisos = notices
+    detail.capturas_caidas, detail.capturas_total = dead_shots, total_shots
     return detail
 
 

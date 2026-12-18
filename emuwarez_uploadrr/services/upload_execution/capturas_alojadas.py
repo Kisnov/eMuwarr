@@ -96,7 +96,7 @@ def sembrar(job: dict, uploadrr_path: str) -> str | None:
             "WHERE h.artifact_type = 'huella_capturas' AND j.prepared_path = ? AND j.id != ? ORDER BY j.id DESC",
             (prepared, job.get("id") or 0)).fetchall()]
         por_subida = [rows_to_dicts(conn.execute(
-            "SELECT * FROM upload_artifacts WHERE artifact_type IN ('captura', 'huella_capturas') "
+            "SELECT * FROM upload_artifacts WHERE artifact_type IN ('captura', 'huella_capturas', 'captura_caida') "
             "AND upload_job_id = ? ORDER BY id", (job_id,)).fetchall())
             for job_id in anteriores]
     if not por_subida:
@@ -131,6 +131,9 @@ def _image_list_from(filas: list[dict], actuales: dict | None, destino: Tracker)
 def _image_list_or_none(filas: list[dict], actuales: dict | None, destino: Tracker) -> tuple[dict, set] | None:
     huella = next((json.loads(f["value"]) for f in filas if f["artifact_type"] == "huella_capturas"), None)
     if huella is None or actuales is None or huella != actuales:
+        return None
+    # A screenshot the weekly check found dead (services/screenshot_health.py): that set no longer serves.
+    if any(f["artifact_type"] == "captura_caida" for f in filas):
         return None
     lista: dict = {"main": [], "episodes": {}}
     distintas = set()  # en un pack, las principales también están en su capítulo
