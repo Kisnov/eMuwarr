@@ -124,6 +124,11 @@ def _filas(conn):
     return {r["external_id"]: dict(r) for r in conn.execute("SELECT * FROM library_items")}
 
 
+def _dentro_de(*, minutos: int) -> str:
+    from datetime import timedelta
+    return (scheduler._now() + timedelta(minutes=minutos)).isoformat()
+
+
 def _pasada(conn, **kw):
     return carpeta.identificar_pendientes(conn, pausa=0, **kw)
 
@@ -258,12 +263,13 @@ def test_la_tarea_sigue_en_el_siguiente_tick_mientras_quede(conn, raiz, lecturas
     library.sync_instance(conn, _instancia(conn, raiz))
     monkeypatch.setattr(carpeta, "SEGUNDOS_POR_PASADA", 0)   # a pass that does nothing: work is left
     r = scheduler.run_scheduled_task(conn, scheduler.TASK_CARPETAS)
-    assert r["status"] == "completed" and r["next_run_at"] <= scheduler._now_iso()
+    # A minute later (the scheduler's retry_after), not an hour.
+    assert r["status"] == "completed" and r["next_run_at"] <= _dentro_de(minutos=2)
     monkeypatch.setattr(carpeta, "SEGUNDOS_POR_PASADA", 60)
     r = scheduler.run_scheduled_task(conn, scheduler.TASK_CARPETAS)
     assert r["status"] == "completed"
     assert r["summary"] == "0 identificados por su id, 2 con propuesta de TMDb; quedan 0 por buscar"
-    assert r["next_run_at"] > scheduler._now_iso()   # done: back to its interval
+    assert r["next_run_at"] > _dentro_de(minutos=30)   # done: back to its interval
     r = scheduler.run_scheduled_task(conn, scheduler.TASK_CARPETAS)
     assert r["summary"] == "No hay nada por identificar en las carpetas manuales"
 
@@ -332,7 +338,7 @@ def test_tmdb_caido_tras_avanzar_espera_su_intervalo(conn, raiz, lecturas, llama
 
     monkeypatch.setattr(tmdb, "search", a_veces)
     r = scheduler.run_scheduled_task(conn, scheduler.TASK_CARPETAS)
-    assert r["status"] == "completed" and r["next_run_at"] > scheduler._now_iso()
+    assert r["status"] == "completed" and r["next_run_at"] > _dentro_de(minutos=30)
 
 
 def test_lo_pedido_mientras_corria_no_se_pierde(conn, raiz, lecturas, llamadas, monkeypatch):
@@ -499,7 +505,7 @@ def test_lo_pedido_durante_una_ejecucion_ya_vencida_no_se_pierde(conn, monkeypat
     assert r["next_run_at"] <= scheduler._now_iso()
     # Without a request, the usual interval.
     monkeypatch.setattr(carpeta, "identificar_pendientes", real)
-    assert scheduler.run_scheduled_task(conn, scheduler.TASK_CARPETAS)["next_run_at"] > scheduler._now_iso()
+    assert scheduler.run_scheduled_task(conn, scheduler.TASK_CARPETAS)["next_run_at"] > _dentro_de(minutos=30)
 
 
 @pytest.mark.parametrize("como, frase", [

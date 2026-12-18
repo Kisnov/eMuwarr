@@ -27,6 +27,12 @@ vi.mock('../../api/system', () => ({ getUploadConcurrencyEstimate: vi.fn() }))
 vi.mock('../../api/widget', () => ({
   getWidgetKeyStatus: vi.fn(), generateWidgetKey: vi.fn(), removeWidgetKey: vi.fn(),
 }))
+vi.mock('../../api/mcp', () => ({
+  getMcp: vi.fn(async () => ({
+    enabled: false, path: '/mcp', local_hosts: ['localhost'], env_hosts: [], allowed_hosts: [], scopes: ['read'], tokens: [],
+  })),
+  updateMcp: vi.fn(), createMcpToken: vi.fn(), revokeMcpToken: vi.fn(), revokeAllMcpTokens: vi.fn(),
+}))
 
 import { fetchSettings, updateSettings } from '../../api/settings'
 import {
@@ -781,7 +787,7 @@ describe('Configuración: overview, areas and address', () => {
       .toEqual(['Conexiones', 'Subida y biblioteca', 'Esta instalación', 'Mantenimiento'])
     expect([...nav.querySelectorAll('.aj-lateral__nombre')].map(a => a.textContent)).toEqual([
       'eMuwarez', 'Otros trackers', 'TMDb', 'qBittorrent', 'Subida', 'Proveedores de vídeo', 'Proveedores de imágenes',
-      'Biblioteca', 'Notificaciones', 'Interfaz', 'Cuenta', 'Widget para Homepage', 'Diagnóstico', 'Backup',
+      'Biblioteca', 'Notificaciones', 'Interfaz', 'Cuenta', 'Widget para Homepage', 'Integración MCP', 'Diagnóstico', 'Backup',
     ])
     const flag = (id: string) => nav.querySelector(`a[href="/settings/${id}"] .aj-lateral__marca`)?.textContent
     expect(flag('tmdb')).toBe('Sin clave')
@@ -2188,7 +2194,7 @@ describe('Configuración: nothing unsaved is lost, and the recovery tools stay r
     expect(document.querySelector('.aj-resumen__error')?.textContent).toContain('sin conexión')
     expect(rowFacts('tmdb')).toContain('No se pudo leer el estado.')
     expect(rowState('tmdb')).toBe('')
-    expect(document.querySelectorAll('a.aj-fila-area')).toHaveLength(14)
+    expect(document.querySelectorAll('a.aj-fila-area')).toHaveLength(15)
 
     await openArea('diagnostico')
     expect(openAreas()).toEqual(['diagnostico'])

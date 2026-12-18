@@ -213,7 +213,7 @@ class TestEmuwarezConnection:
     def test_un_429_del_tracker(self, http_falso):
         http_falso.responde(respuesta(429, headers={"Retry-After": "1"}))
         result = svc_test_emu(api_key="key123")
-        assert result["status"] == "rejected" and "ha limitado las peticiones" in result["message"]
+        assert result["status"] == "rate_limited" and "ha limitado las peticiones" in result["message"]
 
     def test_success(self, http_falso):
         http_falso.responde(_pagina())

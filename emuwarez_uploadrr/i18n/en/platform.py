@@ -69,4 +69,10 @@ platform: dict[str, str] = {
     "«{tracker}:» con dos espacios delante y sus claves debajo, con cuatro":
         "The shape of TRACKERS.{tracker} in config.yaml is not understood: it has to be like the example one, "
         "«{tracker}:» with two spaces in front and its keys below, with four",
+    # web/api/mcp.py
+    "No es un host válido: {host}.": "Not a valid host: {host}.",
+    "Permiso desconocido: {scope}.": "Unknown permission: {scope}.",
+    "Ponle un nombre de 1 a {n} caracteres (el cliente que lo usará).":
+        "Give it a name of 1 to {n} characters (the client that will use it).",
+    "Ese token ya no existe.": "That token no longer exists.",
 }

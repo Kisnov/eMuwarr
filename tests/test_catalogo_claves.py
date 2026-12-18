@@ -126,6 +126,10 @@ def test_filas_del_catalogo_y_lo_que_cubre(db_conn):
     assert catalogo_cubre(db_conn, capitulo, "2160p", "Remux") is True
     assert catalogo_cubre(db_conn, capitulo, "1080p", "Encode") is True
     assert catalogo_cubre(db_conn, temporada, "720p", None) is False
+    # Con o_mejor, una copia mejor también cubre (lo que usa «Para pedir»); una petición sigue pidiendo la exacta.
+    assert catalogo_cubre(db_conn, temporada, "720p", None, o_mejor=True) is True
+    assert catalogo_cubre(db_conn, capitulo, "1080p", "Remux", o_mejor=True) is True  # el 2160p Remux
+    assert catalogo_cubre(db_conn, temporada, "1080p", "Remux", o_mejor=True) is False
 
 
 def test_un_pack_sin_temporada_cubre_la_temporada_de_una_serie_de_una_sola(db_conn):
@@ -240,3 +244,27 @@ def test_una_descarga_completa_sustituye_el_catalogo(con_clave, monkeypatch):
 def test_la_primera_descarga_no_tiene_con_que_compararse(con_clave, monkeypatch):
     _descarga(monkeypatch, _torrents(3))
     assert emu_catalog.sync_emu_catalog(con_clave, force=True, mode="full")["torrents"] == 3
+
+
+def test_an_already_flat_row_is_kept_as_is():
+    fila = {"torrent_id": "7", "name": "Peli (2020) 1080p", "tmdb_id": "1"}
+    assert emu_catalog._index_catalog([fila]) == [fila]
+
+
+def test_the_full_catalog_allows_over_500_pages_and_compacts_them(db_conn, monkeypatch):
+    """A tracker with over 50,000 torrents was read up to page 500 and then dropped, every week."""
+    vistas = {}
+
+    def falso(api_key, base_url=None, **kw):
+        vistas.update(kw)
+        return [{"torrent_id": "1", "name": "Peli (2020) 1080p WEB-DL", "tmdb_id": "7", "tvdb_id": None,
+                 "category": "Películas", "season_number": None, "resolution": "1080p", "source": "WEB-DL",
+                 "codec": None, "has_spanish": 0, "size": 1}]
+
+    set_setting(db_conn, "emu.api_key", "KEY")
+    monkeypatch.setattr(emu_catalog.emu, "emu_fetch_all_torrents", falso)
+    monkeypatch.setattr(emu_catalog.emu, "emu_test_connection", lambda *a, **kw: {"data": []})
+    emu_catalog.sync_emu_catalog(db_conn, force=True, mode="full")
+    assert vistas["max_pages"] == emu_catalog.CATALOG_MAX_PAGES > 500
+    assert vistas["compact"] is emu_catalog._index_catalog
+    assert [tuple(r) for r in db_conn.execute("SELECT torrent_id, tmdb_id FROM emu_catalog")] == [("1", "7")]

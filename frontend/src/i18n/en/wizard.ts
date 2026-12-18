@@ -5,7 +5,7 @@ export const wizard: Record<string, string> = {
   'Comprobando el directorio de salida…': 'Checking the output directory…',
   'Comprobando la conexión con qBittorrent…': 'Checking the connection to qBittorrent…',
   'Comprobando el repositorio de imágenes…': 'Checking the image host…',
-  'Comprobando la conexión con eMuwarez…': 'Checking the connection to eMuwarez…',
+  'Comprobando la conexión con {tracker}…': 'Checking the connection to {tracker}…',
   'Viene de Radarr/Sonarr y se traduce al español con TMDb.': 'Comes from Radarr/Sonarr and is translated into Spanish with TMDb.',
   'Viene de Radarr/Sonarr. En una serie, el año en que empezó la temporada (lo pide eMuwarez), no el de la serie.': 'Comes from Radarr/Sonarr. For a series, the year the season started (eMuwarez asks for it), not the series’ year.',
   'Temporada/episodio del release (SxxExx).': 'Season/episode of the release (SxxExx).',

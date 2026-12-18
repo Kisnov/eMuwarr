@@ -92,9 +92,11 @@ def upsert_library_item(
     # SET clause below overrides it with a CASE that only bumps it on a
     # genuine transition INTO Faltante, never on a resync that leaves an
     # already-missing item missing (see _migrate_library_items_missing_since).
-    data["missing_since"] = (
-        datetime.now(timezone.utc).isoformat() if item.local_status == LocalStatus.MISSING.value else None
-    )
+    first_read = datetime.now(timezone.utc).isoformat()
+    data["missing_since"] = first_read if item.local_status == LocalStatus.MISSING.value else None
+    # When this app first read the row (kept by the DO UPDATE below, which never touches it): a row inserted already
+    # missing has `missing_since` == `added_at`, so «Para pedir» counts its wait from Radarr/Sonarr's own date instead.
+    data["added_at"] = data.get("added_at") or first_read
     data["last_seen_at"] = seen_at
     columns = [
         "item_type", "title", "year", "original_title", "english_title", "original_language", "instance_id", "instance_type",
@@ -969,8 +971,11 @@ def sync_instance_con_candado(conn: sqlite3.Connection, instance_id: int) -> Opt
                 on_total=lambda t: _set_lib_progress(total=t),
             )
             _note(conn, instance, imported=result[0], missing=result[1])
+            # The bar's closing message reads these: without them it said «0 no disponibles».
+            _set_lib_progress(imported=result[0], missing=result[1])
             return result
         except SincronizacionParcial as exc:
+            _set_lib_progress(imported=exc.imported, missing=exc.missing)
             _note(conn, instance, imported=exc.imported, missing=exc.missing,
                                  error=texto_de_error(exc, instance.api_key), partial=True)
             raise

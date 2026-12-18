@@ -359,7 +359,7 @@ def rules_for_upload(conn: sqlite3.Connection, item: dict, tracker_id: str, *, o
     (with_chosen_languages; un pack, por posición en `languages`). `proposal`: the one the job will apply (a retry's pinned
     proposal), instead of the latest. `tag`: one chosen but not saved yet (a pack's in the wizard or a batch, a file's
     pending `campos` in a batch). `read_file=False`: `item` already carries the languages to judge (the prepared file's,
-    right before launch), so the library file is not read again over them."""
+    right before launch), so the library file is not read again over them; a season's episodes go with Sonarr's."""
     pinned = proposal is not None
     proposal = proposal if pinned else _proposal(conn, item)
     if tag is not None:
@@ -385,7 +385,7 @@ def rules_for_upload(conn: sqlite3.Connection, item: dict, tracker_id: str, *, o
             return Rules(False, " ".join(errors), None)
         if reason := _pack_group_reason(conn, item, tracker_id, tag, source):
             return Rules(False, reason, None)
-        return reglas_del_pack(item, tracker_id, conn, idiomas=languages)
+        return reglas_del_pack(item, tracker_id, conn, idiomas=languages, read_file=read_file)
     if reason := tracker_reason(obtener(tracker_id), _as_uploaded(item, proposal)):
         return Rules(False, reason, None)
     from .media_info_service import with_file_languages

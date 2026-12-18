@@ -111,6 +111,13 @@ sources: dict[str, str] = {
     "el nombre del archivo dice {source}": "the file name says {source}",
     "Radarr/Sonarr dice {source}": "Radarr/Sonarr says {source}",
     "MediaInfo indica": "MediaInfo indicates",
+    "El nombre del archivo dice {source}": "The file name says {source}",
+    "El Source es {source}": "The Source is {source}",
+    "el vídeo lleva los parámetros de {encoder}": "the video carries {encoder}'s parameters",
+    "el vídeo lleva los parámetros de un encoder": "the video carries an encoder's parameters",
+    "{who}, pero {what}: es un encode, no una copia sin tocar. Cámbialo en Source (BluRay, o MHD si es un MicroHD). No bloquea la subida.":
+        "{who}, but {what}: it is an encode, not an untouched copy. Change it in Source (BluRay, or MHD if it is a "
+        "MicroHD). It does not block the upload.",
     "MediaInfo (por el bitrate y el audio) sugiere": "MediaInfo (from the bitrate and the audio) suggests",
     "{according} {source}, pero {sides}. Si el bueno es {source}, cámbialo en Source; si no, déjalo como está. No bloquea la subida.":
         "{according} {source}, but {sides}. If {source} is the right one, change it in Source; otherwise leave it "

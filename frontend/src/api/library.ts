@@ -84,6 +84,28 @@ export async function getMediaInfoReport(id: number): Promise<MediaInfoReport> {
   return api.get<MediaInfoReport>(`/library/${id}/mediainfo`)
 }
 
+// Whole-file decode check (services/decode_check.py): runs on the server, one file at a time.
+export interface DecodeCheckState {
+  status: 'idle' | 'running' | 'ok' | 'errors' | 'failed' | 'cancelled'
+  percent?: number
+  message?: string | null
+  error_lines?: string[]
+  error_count?: number
+  finished_at?: number | null
+}
+
+export async function getDecodeCheck(id: number): Promise<DecodeCheckState> {
+  return api.get<DecodeCheckState>(`/library/${id}/decode-check`)
+}
+
+export async function startDecodeCheck(id: number): Promise<DecodeCheckState> {
+  return api.post<DecodeCheckState>(`/library/${id}/decode-check`)
+}
+
+export async function cancelDecodeCheck(id: number): Promise<{ cancelled: boolean }> {
+  return api.delete<{ cancelled: boolean }>(`/library/${id}/decode-check`)
+}
+
 export interface ProviderSuggestion {
   suggested: string | null
   tmdb_providers: string[]
@@ -288,6 +310,11 @@ export interface EmuSyncProgress {
   error: string | null
   // Lo que falló al leer el catálogo de otro tracker (N.O.B.S, Milnueve).
   error_otros?: string | null
+  // The tracker being read now (eMuwarez first, then every other one with a key), and its place in the run.
+  tracker?: string
+  tracker_nombre?: string
+  tracker_n?: number
+  trackers_total?: number
 }
 
 export async function getEmuSyncProgress(): Promise<EmuSyncProgress> {

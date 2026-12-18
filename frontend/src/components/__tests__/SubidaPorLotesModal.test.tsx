@@ -765,7 +765,8 @@ describe('a varios trackers', () => {
     await pulsar(casillaTracker('N.O.B.S'))
     await pulsar(casillaTracker('eMuwarez'))
     await esperar(() => boton('Subir (1) a N.O.B.S') && !boton('Subir (1) a N.O.B.S')!.disabled)
-    expect(llamadas('environment').map(c => c[4])).toEqual([undefined, 'nobs'])
+    // The environment again with each set of destinations: eMuwarez's rules probing both, then N.O.B.S alone.
+    expect(llamadas('environment').map(c => [c[4], c[5]])).toEqual([[undefined, undefined], ['emu', ['emu', 'nobs']], ['nobs', undefined]])
     expect(llamadas('content').map(c => c[4])).toEqual([undefined, 'nobs'])
     await pulsar(boton('Subir (1) a N.O.B.S'))
     await esperar(() => m(subidas.queueLote).mock.calls.length)
@@ -787,7 +788,8 @@ describe('a varios trackers', () => {
     await pulsar(casillaTracker('eMuwarez'))
     await esperar(() => !texto().includes('N.O.B.S no responde'))
     expect(boton('Subir (1) a eMuwarez y N.O.B.S')!.disabled).toBe(false)
-    expect(llamadas('environment')).toHaveLength(2)
+    // eMuwarez alone, both, N.O.B.S alone (failed); back to both reuses what both already passed.
+    expect(llamadas('environment')).toHaveLength(3)
   })
 
   it('lo que llega por una petición de otro tracker va de entrada a ese tracker', async () => {

@@ -135,6 +135,86 @@ def test_la_tanda_lee_emuwarez_y_luego_los_trackers_con_clave(db_conn, descargas
         conn.close()
 
 
+def test_the_bar_names_the_tracker_being_read(db_conn, descargas, progreso_limpio, monkeypatch):
+    set_setting(db_conn, "nobs.api_key", "KEY-NOBS")
+    set_setting(db_conn, "mnv.api_key", "KEY-MNV")
+    db_conn.commit()
+    descargas.torrents = {"EMU": [_peli(1, 7), _peli(2, 8)], "NOBS": [_peli(3, 7)], "MNV": [_peli(4, 7)]}
+    vistos = []
+    descarga = ec.emu.emu_fetch_all_torrents
+
+    def mirando(*a, **kw):
+        p = ec.get_sync_progress()
+        vistos.append((p["tracker"], p["tracker_nombre"], p["tracker_n"], p["trackers_total"], p["torrents"]))
+        return descarga(*a, **kw)
+
+    monkeypatch.setattr(ec.emu, "emu_fetch_all_torrents", mirando)
+    ec.start_emu_sync_background(mode="full")
+    _esperar_fin()
+
+    # Each tracker's count starts from zero, not from eMuwarez's.
+    assert vistos == [("emu", "eMuwarez", 1, 3, 0), ("nobs", "N.O.B.S", 2, 3, 0), ("mnv", "Milnueve", 3, 3, 0)]
+    progreso = ec.get_sync_progress()
+    assert (progreso["tracker"], progreso["torrents"]) == ("emu", 2)  # the end notice is eMuwarez's
+
+
+def test_a_tracker_keyed_during_the_run_is_read_too(db_conn, descargas, progreso_limpio, monkeypatch):
+    descargas.torrents = {"EMU": [_peli(1, 7)], "NOBS": [_peli(3, 7)]}
+    vistos = []
+    descarga = ec.emu.emu_fetch_all_torrents
+
+    def mirando(*a, **kw):
+        p = ec.get_sync_progress()
+        vistos.append((p["tracker"], p["tracker_n"], p["trackers_total"]))
+        if kw.get("tracker") == "EMU":  # the key is saved while eMuwarez is being read
+            conn = connect(db_path())
+            set_setting(conn, "nobs.api_key", "KEY-NOBS")
+            conn.commit()
+            conn.close()
+        return descarga(*a, **kw)
+
+    monkeypatch.setattr(ec.emu, "emu_fetch_all_torrents", mirando)
+    ec.start_emu_sync_background(mode="full")
+    _esperar_fin()
+
+    assert vistos == [("emu", 1, 1), ("nobs", 2, 2)]
+
+
+def test_new_only_rereads_a_margin_and_counts_only_past_the_known_id(db_conn, descargas, monkeypatch):
+    descargas.torrents = {"EMU": [_peli(1, 7)]}
+    ec.sync_emu_catalog(db_conn, force=True, mode="full")
+    vistas = {}
+    descarga = ec.emu.emu_fetch_all_torrents
+
+    def mirando(*a, **kw):
+        vistas.update(kw)
+        return descarga(*a, **kw)
+
+    monkeypatch.setattr(ec.emu, "emu_fetch_all_torrents", mirando)
+    descargas.torrents = {"EMU": [_peli(3, 8), _peli(2, 9), _peli(1, 7)]}  # 3 and 2 are new, 1 already known
+    r = ec.sync_emu_catalog(db_conn, force=True, mode="incremental")
+
+    assert (vistas["stop_after_id"], vistas["extra_pages"]) == (1, ec.INCREMENTAL_EXTRA_PAGES)
+    assert (r["incremental"], r["torrents"]) == (True, 2)
+    # One approved late sits below the known id (3): the margin brings it, and it counts as new.
+    descargas.torrents = {"EMU": [_peli(5, 8), _peli(3, 8), _peli(2, 9), _peli(4, 6)]}
+    r = ec.sync_emu_catalog(db_conn, force=True, mode="incremental")
+    assert r["torrents"] == 2
+    assert db_conn.execute("SELECT COUNT(*) FROM emu_catalog WHERE tracker = 'emu'").fetchone()[0] == 5
+
+
+def test_a_catalog_stored_without_its_highest_id_is_not_walked_whole_again(db_conn, descargas):
+    """Rows from before the max-id bookkeeping give the baseline: an «only new» read stays one."""
+    from emuwarez_uploadrr.database import set_state
+    descargas.torrents = {"EMU": [_peli(2, 8), _peli(1, 7)]}
+    ec.sync_emu_catalog(db_conn, force=True, mode="full")
+    set_state(db_conn, ec._clave(ec.MAX_ID_STATE_KEY, ec.EMU), "")
+    db_conn.commit()
+    descargas.torrents = {"EMU": [_peli(3, 9), _peli(2, 8), _peli(1, 7)]}
+    r = ec.sync_emu_catalog(db_conn, force=True, mode="incremental")
+    assert (r["incremental"], r["torrents"]) == (True, 1)
+
+
 def test_la_ruta_de_la_comparacion_valida_el_tracker(client, auth_headers):
     assert client.get("/api/library/1/emu-comparison?tracker=xyz", headers=auth_headers).status_code == 422
     r = client.get("/api/library/1/emu-comparison?tracker=nobs", headers=auth_headers)

@@ -6,6 +6,7 @@ single-path uploader is still available and is used for prepare/upload actions.
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 from typing import Optional
 
 from .database import BaseMasNuevaError
@@ -66,6 +67,15 @@ def modern_main(argv: Optional[list[str]] = None) -> int:
                 return cmd_web_create_admin(args)
             if args.web_command == "reset-password":
                 return cmd_web_reset_password(args)
+        if args.command == "mcp":
+            from .database import db_path
+            from .web.mcp.stdio import main as mcp_main
+            if Path(args.db).resolve() != db_path().resolve():
+                # The tools go through the web routes, which open the install's own database.
+                print("✗ «emuwarr mcp» usa la base de la instalación: para otra, cambia CONFIG_DIR en vez de --db.",
+                      file=sys.stderr)
+                return 2
+            return mcp_main()
         if args.command == "maintenance":
             return cmd_maintenance(args)
         if args.command == "arr":

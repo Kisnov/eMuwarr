@@ -260,3 +260,66 @@ def test_el_idioma_elegido_no_pisa_una_pista_que_ya_lo_trae(tmp_path):
     ):
         informe = svc.build_mediainfo_report(str(f), idiomas_audio={1: "spa"})
     assert informe["audio_summary"] == "ENG DD 5.1"
+
+
+# --- Aviso de Source concreto: un «sin tocar» con parámetros de encoder ---------
+
+def test_un_bdremux_con_parametros_de_x264_dice_que_es_un_encode_y_gana_al_de_mediainfo():
+    """Even with the Source tool off (no from_mediainfo) the encoder fingerprint says it; with the tool on, only this one
+    shows, not two notices about the same field."""
+    from emuwarez_uploadrr.services.source_assistant import tipo_aviso_source
+    apagada = {"from_name": "BDRemux", "from_radarr": None, "from_mediainfo": None, "encoder": "x264"}
+    assert aviso_source_discrepante(apagada, "BDRemux") == (
+        "El nombre del archivo dice BDRemux, pero el vídeo lleva los parámetros de x264: es un encode, no una copia sin "
+        "tocar. Cámbialo en Source (BluRay, o MHD si es un MicroHD). No bloquea la subida.")
+    encendida = {**apagada, "from_mediainfo": "BluRay", "mediainfo_confirmed": False}
+    assert tipo_aviso_source(encendida, "BDRemux") == "encode"
+    assert "x264" in aviso_source_discrepante(encendida, "BDRemux")
+    # Radarr's word, or an encoder settings dump without a known name.
+    radarr = {"from_name": None, "from_radarr": "Full BluRay", "encoder": ""}
+    assert aviso_source_discrepante(radarr, "Full BluRay") == (
+        "Radarr/Sonarr dice Full BluRay, pero el vídeo lleva los parámetros de un encoder: es un encode, no una copia "
+        "sin tocar. Cámbialo en Source (BluRay, o MHD si es un MicroHD). No bloquea la subida.")
+
+
+@pytest.mark.parametrize("source, encoder", [
+    ("BDRemux", None),      # untouched video: nothing to say
+    ("WEB-DL", "x264"),     # some platforms ship an x264 fingerprint: no strong notice
+    ("BluRay", "x265"),     # an encode that says so
+])
+def test_sin_contradiccion_no_hay_aviso_de_encode(source, encoder):
+    from emuwarez_uploadrr.services.source_assistant import tipo_aviso_source
+    comparacion = {"from_name": source, "from_radarr": None, "from_mediainfo": None, "encoder": encoder}
+    assert tipo_aviso_source(comparacion, source) is None
+    assert aviso_source_discrepante(comparacion, source) is None
+
+
+@pytest.mark.parametrize("video, esperado", [
+    (None, None),
+    ({}, None),
+    ({"Encoded_Library": "x264 - core 164 r3095"}, "x264"),
+    ({"Writing_library": "x265 3.5"}, "x265"),
+    ({"Encoded_Library_Settings": "crf=18"}, ""),
+    ({"Writing_library": "ATEME Titan File"}, None),
+])
+def test_la_huella_del_encoder(video, esperado):
+    from emuwarez_uploadrr.services import media_probe
+    assert media_probe.encoder_fingerprint(video) == esperado
+    assert media_probe.looks_reencoded(video) is (esperado is not None)
+
+
+def test_read_encoder_lee_la_pista_de_video_y_nunca_lanza(tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services import media_info_service as svc
+    f = tmp_path / "m.mkv"
+    f.write_bytes(b"x")
+    monkeypatch.setattr(svc, "mediainfo_available", lambda: True)
+    monkeypatch.setattr(svc, "_mediainfo_json", lambda p: {"media": {"track": [
+        {"@type": "General"}, {"@type": "Video", "Encoded_Library": "x265 3.5"}]}})
+    assert svc.read_encoder(str(f)) == "x265"
+
+    def roto(p):
+        raise RuntimeError("mediainfo no respondió")
+    monkeypatch.setattr(svc, "_mediainfo_json", roto)
+    assert svc.read_encoder(str(f)) is None
+    monkeypatch.setattr(svc, "mediainfo_available", lambda: False)
+    assert svc.read_encoder(str(f)) is None

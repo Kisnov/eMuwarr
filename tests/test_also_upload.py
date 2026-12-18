@@ -424,6 +424,23 @@ def test_what_a_tracker_does_not_accept_is_not_offered_and_says_why(db_conn, tmp
     assert st.candidates(db_conn) == []
 
 
+def test_offer_judges_the_languages_of_the_file_the_copy_uploads(db_conn, monkeypatch, tmp_path):
+    """The library says "spa" (Sonarr/Radarr can't tell es-419 apart); the prepared file the copy reuses has Latin
+    American audio, so eMuwarez is not offered: the launch would judge that same file and refuse it."""
+    _clave(db_conn, "emu")
+    _iid, nobs, ruta = _emu_completada(db_conn, tmp_path, tracker="nobs")
+    leidos = []
+    from emuwarez_uploadrr.services import media_info_service
+    monkeypatch.setattr(media_info_service, "read_media_info_summary",
+                        lambda p: leidos.append(p) or {"audio_languages": "LAT", "subtitle_languages": None})
+
+    from emuwarez_uploadrr.services.upload_execution import get_upload_job
+    libres, avisos = st.offered(db_conn, get_upload_job(nobs, conn=db_conn))
+    assert "emu" not in [t.id for t in libres]
+    assert avisos == ["No va a eMuwarez: Ni el audio (LAT) ni los subtítulos (sin detectar) están en castellano."], avisos
+    assert leidos == [str(ruta)]
+
+
 def test_list_does_not_reread_video_of_one_with_chosen_languages(db_conn, monkeypatch, tmp_path):
     _clave(db_conn, "nobs")
     elegidos = {"1": {"new_name": None, "default_after": None, "language": "spa"}}
@@ -534,6 +551,65 @@ def test_emuwarez_language_rules_apply(db_conn, monkeypatch, tmp_path, sin_hilos
     r = st.also_upload(db_conn, [nobs], ["emu"])
 
     assert r["encolados"] == 0 and "castellano" in r["resultados"][0]["motivo"]
+
+
+def test_the_copy_enqueue_judges_the_source_s_prepared_file(db_conn, monkeypatch, tmp_path, sin_hilos):
+    """The library says "spa"; the source's prepared file, the one the copy uploads, has Latin American audio: the
+    enqueue refuses it as the offer and the launch would, instead of reading the library file."""
+    _clave(db_conn, "emu")
+    _clave(db_conn, "nobs")
+    _iid, nobs, ruta = _emu_completada(db_conn, tmp_path, tracker="nobs")
+    _qbit(monkeypatch, db_conn, [_entero(ruta)])
+    from emuwarez_uploadrr.services import media_info_service
+    leidos = []
+    monkeypatch.setattr(media_info_service, "read_media_info_summary",
+                        lambda p: leidos.append(p) or ({"audio_languages": "LAT", "subtitle_languages": None}
+                                                       if p == str(ruta) else
+                                                       {"audio_languages": "ESP", "subtitle_languages": None}))
+
+    r = st.also_upload(db_conn, [nobs], ["emu"])
+
+    assert r["encolados"] == 0 and "(LAT)" in r["resultados"][0]["motivo"], r
+    assert set(leidos) == {str(ruta)}
+
+
+def test_the_list_offers_what_it_could_not_check_without_reading(db_conn, monkeypatch, tmp_path):
+    """No languages in the library and no video read for a list: unverified, so offered (the enqueue reads it)."""
+    _clave(db_conn, "nobs")
+    iid, emu, _ruta = _emu_completada(db_conn, tmp_path)
+    db_conn.execute("UPDATE library_items SET audio_languages = NULL WHERE id = ?", (iid,))
+    db_conn.commit()
+    from emuwarez_uploadrr.services import media_info_service
+    monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda p: pytest.fail("a list reads no video"))
+
+    [fila] = st.candidates(db_conn)
+    assert [t.id for t in fila["trackers"]] == ["nobs"]
+
+
+def test_the_list_reads_no_episode_of_a_season(db_conn, monkeypatch, tmp_path):
+    """candidates() judges a completed season upload with Sonarr's languages: MediaInfo never runs on its episodes."""
+    _clave(db_conn, "nobs")
+    cur = db_conn.execute(
+        """INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status, season_number,
+                                      updated_at)
+           VALUES ('season', 'Serie - Temporada 1', 'Disponible', 'Sin petición', 'N/A', 1, CURRENT_TIMESTAMP)""")
+    season = cur.lastrowid
+    for n in (1, 2):
+        ep = tmp_path / f"S01E0{n}.mkv"
+        ep.write_bytes(b"x")
+        db_conn.execute(
+            """INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status, parent_id,
+                                          season_number, episode_number, path, audio_languages, updated_at)
+               VALUES ('episode', ?, 'Disponible', 'Sin petición', 'N/A', ?, 1, ?, ?, 'spa', CURRENT_TIMESTAMP)""",
+            (f"Serie S01E0{n}", season, n, str(ep)))
+    pack = tmp_path / "Serie.S01"
+    pack.mkdir()
+    _trabajo(db_conn, season, status="completed", stage="completed", torrent_subido=1, prepared_path=str(pack),
+             result_torrent_id="42")
+    from emuwarez_uploadrr.services import media_info_service
+    monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda p: pytest.fail("a list reads no video"))
+
+    st.candidates(db_conn)
 
 
 def test_run_creates_one_upload_per_item_and_tracker(db_conn, monkeypatch, tmp_path, sin_hilos):

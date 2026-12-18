@@ -148,4 +148,19 @@ library: dict[str, str] = {
     "Ficha de TMDb confirmada": "TMDb entry confirmed",
     "Espera {s}s antes de volver a sincronizar con eMuwarez": "Wait {s}s before syncing with eMuwarez again",
     "Item {item_id} no encontrado": "Item {item_id} not found",
+    # services/decode_check.py
+    "El archivo tiene errores al descodificarse: puede verse o oírse mal en algún punto. Conviene conseguir otra "
+    "copia antes de subirlo.":
+        "The file has decoding errors: it may look or sound wrong somewhere. Better get another copy before "
+        "uploading it.",
+    "La descodificación se paró en {at} de {total}: el archivo parece cortado.":
+        "Decoding stopped at {at} of {total}: the file looks cut short.",
+    "Se ha descodificado entero sin errores.": "It decoded all the way through without errors.",
+    "ffmpeg no está instalado.": "ffmpeg is not installed.",
+    "No se encuentra el archivo en el disco.": "The file is not on the disk.",
+    "Ya se está comprobando otro archivo. Espera a que acabe.": "Another file is being checked. Wait until it ends.",
+    "Comprobación cancelada.": "Check cancelled.",
+    "No se pudo comprobar el archivo: {error}": "The file could not be checked: {error}",
+    "Solo se comprueba el archivo de una película o de un capítulo.": "Only a film's or an episode's file is checked.",
+    "Un disco completo no se comprueba así.": "A full disc is not checked this way.",
 }

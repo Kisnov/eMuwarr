@@ -2380,3 +2380,63 @@
 .hud-app .aj-area:focus-visible {
   outline: none !important;
 }
+
+/* Configuración → «Integración MCP». */
+.mcp__bloque {
+  margin-top: 18px;
+}
+.mcp__titulo {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.mcp__texto {
+  margin: 0 0 8px;
+}
+.mcp__hosts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+.mcp__host {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mcp__fila {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.mcp__fila > .form-input {
+  flex: 1;
+  min-width: 0;
+}
+.mcp__token {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.mcp__cliente {
+  margin-bottom: 8px;
+}
+.mcp__cliente > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.mcp__codigo {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 6px 0;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-input);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: pre;
+}
