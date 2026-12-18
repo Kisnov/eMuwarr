@@ -76,7 +76,7 @@ const Linea = memo(function Linea({ linea, id, abierta, seleccionada, conPanel, 
         <span className="lg-hora" title={linea.time}>{horaDeLinea(linea)}</span>
         <span className="lg-nivel">{linea.level}</span>
         <span className="lg-origen" title={linea.logger}>
-          {linea.logger.startsWith(APP_LOGGER_PREFIX) ? linea.logger.slice(APP_LOGGER_PREFIX.length) : linea.logger}
+          {origenCorto(linea.logger)}
         </span>
         <span className="lg-mensaje">
           {trocearPorBusqueda(linea.message, busqueda).map((x, i) =>
@@ -229,11 +229,12 @@ export function LogsPage() {
   }, [saltar, filaDe])
 
   // Closes the side panel and gives the focus back to the row that was open.
+  const seleccionRef = useRef(seleccion)
+  seleccionRef.current = seleccion
   const cerrarSeleccion = useCallback(() => {
-    setSeleccion(prev => {
-      if (prev !== null) window.setTimeout(() => filaDe(prev)?.focus(), 0)
-      return null
-    })
+    const prev = seleccionRef.current
+    setSeleccion(null)
+    if (prev !== null) window.setTimeout(() => filaDe(prev)?.focus(), 0)
   }, [filaDe])
 
   const copiarTexto = useCallback(async (texto: string, que: string) => {
@@ -283,6 +284,10 @@ export function LogsPage() {
     if (anchoRef.current && seleccion !== null && lineas[destino].dataset.linea) setSeleccion(lineas[destino].dataset.linea)
   }
 
+  // A line that a filter or a refresh took away closes the panel: it must not come back open by itself later.
+  useEffect(() => {
+    if (seleccion !== null && !claves.includes(seleccion)) setSeleccion(null)
+  }, [seleccion, claves])
   const indiceSeleccion = ancho && seleccion !== null ? claves.indexOf(seleccion) : -1
   const lineaSeleccionada = indiceSeleccion >= 0 ? items[indiceSeleccion] : null
   const resumen = useMemo(() => {
@@ -498,7 +503,7 @@ function PanelResumen({ resumen, total, level, abierta, onNivel, onAbrir }: {
   return (
     <div className="lg-resumen">
       <h2 className="lg-panel__titulo">{t('Resumen de las líneas cargadas')}</h2>
-      <div className="lg-niveles-resumen" role="group" aria-label={t('Nivel mínimo')}>
+      <div className="lg-niveles-resumen" role="group" aria-label={t('Resumen por nivel')}>
         {NIVELES_RESUMEN.map(({ nivel, filtro }) => {
           const cuenta = resumen.niveles[nivel] ?? 0
           return (

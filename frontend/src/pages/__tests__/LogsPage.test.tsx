@@ -340,6 +340,23 @@ describe('Logs con panel lateral', () => {
     expect(document.activeElement).toBe(lineas()[1])
   })
 
+  it('si un filtro se lleva la línea abierta, el panel se cierra y no vuelve a abrirse solo', async () => {
+    ponerAncho(1800)
+    await montar()
+    await act(async () => { lineas()[2].click() })
+    await esperar()
+    expect(panel()!.querySelector('.lg-detalle__mensaje')!.textContent).toBe('segunda')
+    vi.mocked(getLogs).mockResolvedValue({ items: structuredClone(MEZCLA.slice(0, 2)), count: 2 } as Awaited<ReturnType<typeof getLogs>>)
+    const nivel = (texto: string) => [...contenedor.querySelectorAll<HTMLButtonElement>('.lg-niveles button')].find(b => b.textContent === texto)!
+    await act(async () => { nivel('Avisos y errores').click() })
+    await esperar()
+    expect(panel()!.querySelector('.lg-detalle')).toBeNull()
+    vi.mocked(getLogs).mockResolvedValue({ items: structuredClone(MEZCLA), count: 4 } as Awaited<ReturnType<typeof getLogs>>)
+    await act(async () => { nivel('Todo').click() })
+    await esperar()
+    expect(panel()!.querySelector('.lg-detalle')).toBeNull()
+  })
+
   it('en estrecho, la tira de arriba tiene «N errores», que aplica el nivel, y el último error abre su línea', async () => {
     await montar()
     expect(panel()).toBeNull()

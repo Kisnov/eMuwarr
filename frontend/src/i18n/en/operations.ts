@@ -41,6 +41,7 @@ export const operations: Record<string, string> = {
   'Buscar en los logs…': 'Search the logs…',
   'Buscar en los logs': 'Search the logs',
   'Nivel mínimo': 'Minimum level',
+  'Resumen por nivel': 'Summary by level',
   'Todo': 'All',
   'Todas las líneas, también las de DEBUG': 'Every line, DEBUG ones too',
   'Sin DEBUG': 'No DEBUG',
