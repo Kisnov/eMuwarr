@@ -200,8 +200,7 @@ library: dict[str, str] = {
     "falló al encolarlo (mira el registro)": "queuing it failed (see the log)",
     "{listos} listos para subir y {encolados} encolados solos; el resto, por revisar.":
         "{listos} ready to upload and {encolados} queued on their own; the rest, to review.",
-    "{n} no se han podido subir solos: lo dice cada uno en el registro.":
-        "{n} couldn't be uploaded on their own: the log says why for each one.",
+    "{n} no se han podido subir solos: {motivos}.": "{n} couldn't be uploaded on their own: {motivos}.",
     "{nuevos} nuevos ({listos} listos para subir, {encolados} encolados) en {carpetas} carpetas de entrada":
         "{nuevos} new ({listos} ready to upload, {encolados} queued) in {carpetas} intake folders",
     "{n} nuevos en «{carpeta}»": "{n} new in «{carpeta}»",

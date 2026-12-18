@@ -118,38 +118,48 @@ def validate_rules(rules: dict) -> dict:
             "auto_upload": bool(rules.get("auto_upload"))}
 
 
+MOVE_RETRIES = 3   # reads of the folder when turning it on, if it keeps moving meanwhile
+
+
 def save_rules(conn: sqlite3.Connection, instance_id: int, rules: dict) -> dict:
     """Stores the folder's rules. Turning it into an intake folder makes the next check record what it holds then as
     already there (scanned first, so a file the library hasn't seen yet counts too), so only what arrives from now on
     is announced. LookupError if it isn't a manual folder."""
     from .instances import get_instance
     new = validate_rules(rules)
-    before = get_instance(conn, instance_id)
-    # What is there at the moment it is turned on, read now: a file that arrives before the first check is new.
-    present = snapshot(before.url) if new["enabled"] and before is not None and before.type == "carpeta" else None
-    with _RULES:
-        if not conn.in_transaction:
-            conn.execute("BEGIN IMMEDIATE")   # read and write in one go, also against a writer without this lock
-        instance = get_instance(conn, instance_id)   # inside: a folder deleted meanwhile gets no rules back
-        if instance is None or instance.type != "carpeta":
-            conn.rollback()
-            raise LookupError(i18n.t("La carpeta de entrada solo se puede activar en una carpeta manual"))
-        current = get_rules(conn, instance_id)
-        new["generacion"] = current["generacion"] + 1
-        if new["enabled"]:
-            new["base_pendiente"] = not current["enabled"] or bool(current["base_pendiente"])
-            if new["base_pendiente"]:
-                _OBSERVED.pop(instance_id, None)
-                if current["base_pendiente"]:
-                    pass   # the list taken when that started (or by the move) stands
-                elif instance.url == before.url:
-                    set_setting(conn, _base_key(instance_id), json.dumps(present or []))
-                else:
-                    # It moved while the list was read, and the list is of the old path: none, so the first check
-                    # counts everything in the new one as already there.
-                    delete_setting(conn, _base_key(instance_id))
-        set_setting(conn, _key(instance_id), json.dumps(new, sort_keys=True))
-        conn.commit()
+    # What is there at the moment it is turned on, read before the lock: a file that arrives before the first check
+    # is new. If the folder moves while it is read, it is read again at the new path (a few times at most).
+    for attempt in range(MOVE_RETRIES):
+        before = get_instance(conn, instance_id)
+        present = snapshot(before.url) if new["enabled"] and before is not None and before.type == "carpeta" else None
+        with _RULES:
+            if not conn.in_transaction:
+                conn.execute("BEGIN IMMEDIATE")   # read and write in one go, also against a writer without this lock
+            instance = get_instance(conn, instance_id)   # inside: a folder deleted meanwhile gets no rules back
+            if instance is None or instance.type != "carpeta":
+                conn.rollback()
+                raise LookupError(i18n.t("La carpeta de entrada solo se puede activar en una carpeta manual"))
+            current = get_rules(conn, instance_id)
+            starts = new["enabled"] and (not current["enabled"] or bool(current["base_pendiente"]))
+            moved = before is None or instance.url != before.url
+            if starts and not current["base_pendiente"] and moved and attempt + 1 < MOVE_RETRIES:
+                conn.rollback()
+                continue   # its list would be of the old path: read the new one
+            new["generacion"] = current["generacion"] + 1
+            if new["enabled"]:
+                new["base_pendiente"] = starts
+                if starts:
+                    _OBSERVED.pop(instance_id, None)
+                    if current["base_pendiente"]:
+                        pass   # the list taken when that started (or by the move) stands
+                    elif not moved:
+                        set_setting(conn, _base_key(instance_id), json.dumps(present or []))
+                    else:
+                        # Still moving after every try: no list, so the first check counts everything in it as there.
+                        delete_setting(conn, _base_key(instance_id))
+            set_setting(conn, _key(instance_id), json.dumps(new, sort_keys=True))
+            conn.commit()
+            break
     return new
 
 
@@ -421,6 +431,9 @@ def _names(ids) -> str:
     return ", ".join(trackers.obtener(t).nombre for t in ids)
 
 
+REASONS_SHOWN = 3   # why files couldn't be uploaded alone, in a grouped notice
+
+
 def _notices(conn: sqlite3.Connection, folder: str, done: list[tuple[dict, dict]]) -> list[tuple[list, str, str, dict]]:
     """What to announce for the marked files: (rows it covers, title, body, emit's other arguments)."""
     if len(done) > NOTICES_PER_FOLDER:
@@ -428,9 +441,12 @@ def _notices(conn: sqlite3.Connection, folder: str, done: list[tuple[dict, dict]
         queued = sum(1 for _, m in done if m["estado"] == QUEUED)
         body = i18n.t("{listos} listos para subir y {encolados} encolados solos; el resto, por revisar.", listos=ready,
                       encolados=queued)
-        not_alone = sum(1 for _, m in done if m["estado"] == READY and m.get("sin_subir_solo"))
-        if not_alone:
-            body += " " + i18n.t("{n} no se han podido subir solos: lo dice cada uno en el registro.", n=not_alone)
+        why = [m["sin_subir_solo"] for _, m in done if m["estado"] == READY and m.get("sin_subir_solo")]
+        if why:
+            reasons = list(dict.fromkeys(why))   # the most common first, at most REASONS_SHOWN of them
+            reasons.sort(key=why.count, reverse=True)
+            listed = "; ".join(reasons[:REASONS_SHOWN]) + (f" (+{len(reasons) - REASONS_SHOWN})" if len(reasons) > REASONS_SHOWN else "")
+            body += " " + i18n.t("{n} no se han podido subir solos: {motivos}.", n=len(why), motivos=listed)
         return [([row for row, _ in done], i18n.t("{n} nuevos en «{carpeta}»", n=len(done), carpeta=folder), body,
                  {"link": "/library", "level": "info" if ready or queued else "warning"})]
     notices = []

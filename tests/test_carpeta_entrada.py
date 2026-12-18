@@ -670,13 +670,15 @@ def test_lo_que_llega_antes_del_primer_vistazo_es_nuevo(conn, raiz, instancia, f
 def test_el_aviso_agrupado_cuenta_los_encolados_y_los_que_no_se_subieron_solos(conn):
     def fila(n):
         return {"id": n, "title": f"T{n}", "item_type": "movie", "poster_url": None}
-    marcas = [{"estado": "listo"}, {"estado": "listo", "sin_subir_solo": "x"}, {"estado": "encolado"},
-              {"estado": "encolado"}, {"estado": "encolado"}, {"estado": "bloqueado"}]
+    marcas = [{"estado": "listo"}, {"estado": "listo", "sin_subir_solo": "a"}, {"estado": "encolado"},
+              {"estado": "encolado"}, {"estado": "encolado"}, {"estado": "bloqueado"}] + [
+              {"estado": "listo", "sin_subir_solo": m} for m in "bbcde"]
     ((filas, titulo, cuerpo, extra),) = intake_folder._notices(conn, "Entrada", [(fila(n), m) for n, m in
                                                                                  enumerate(marcas)])
-    assert len(filas) == 6 and titulo == "6 nuevos en «Entrada»"
-    assert cuerpo == ("2 listos para subir y 3 encolados solos; el resto, por revisar. 1 no se han podido subir "
-                      "solos: lo dice cada uno en el registro.")
+    assert len(filas) == 11 and titulo == "11 nuevos en «Entrada»"
+    # Why, most common first: up to three reasons, and how many more there are.
+    assert cuerpo == ("7 listos para subir y 3 encolados solos; el resto, por revisar. 6 no se han podido subir "
+                      "solos: b; a; c (+2).")
 
 
 def test_con_una_sincronizacion_en_marcha_el_aviso_espera_entero(conn, raiz, instancia, falsos, monkeypatch):
@@ -931,6 +933,8 @@ def test_si_la_ruta_cambia_mientras_se_activa_lo_de_la_nueva_no_es_nuevo(conn, r
 
     monkeypatch.setattr(intake_folder, "snapshot", se_mueve_mientras)
     intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
+    _dejar(nueva, "Llega (2024) {tmdb-1}/Llega.2024.1080p.AMZN.WEB-DL.DDP5.1.H.264-GRUPO.mkv")   # after turning it on
     for _ in range(3):
         _vigilar(conn)
-    assert _avisos(conn) == [] and _marca(conn, "Oppenheimer")["estado"] == "previo"
+    assert _marca(conn, "Oppenheimer")["estado"] == "previo"   # the new path was read again, not left without a list
+    assert _marca(conn, "Llega")["estado"] != "previo" and len(_avisos(conn)) == 1
