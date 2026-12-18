@@ -928,8 +928,10 @@ def _safe_json(raw):
 # 1/hour). Polled via GET /library/emu-sync-progress.
 _SYNC_LOCK = threading.Lock()
 # `error_otros`: lo que falló al leer el catálogo de otro tracker (lo de eMuwarez vale igual).
+# `tracker`/`tracker_nombre`: the tracker being read now; `tracker_n` of `trackers_total` in this run (eMuwarez is 1).
 _SYNC_PROGRESS: dict = {"active": False, "done": False, "phase": "", "torrents": 0, "items": 0,
-                        "page": 0, "total_pages": None, "eta_seconds": None, "error": None, "error_otros": None}
+                        "page": 0, "total_pages": None, "eta_seconds": None, "error": None, "error_otros": None,
+                        "tracker": EMU.id, "tracker_nombre": EMU.nombre, "tracker_n": 1, "trackers_total": 1}
 
 
 def get_sync_progress() -> dict:
@@ -989,7 +991,8 @@ def start_emu_sync_background(force: bool = False, mode: str = "incremental") ->
     finally:
         conn.close()
     _set_progress(active=True, done=False, error=None, error_otros=None, phase=t("Iniciando…"), torrents=0, items=0,
-                  page=0, total_pages=None, eta_seconds=None)
+                  page=0, total_pages=None, eta_seconds=None, tracker=EMU.id, tracker_nombre=EMU.nombre,
+                  tracker_n=1, trackers_total=1)
     publish(EVENT_SYNC_STARTED, {"que": "catalogo"})
 
     def _run() -> None:
@@ -999,6 +1002,12 @@ def start_emu_sync_background(force: bool = False, mode: str = "incremental") ->
         # has been read. Not after a 429 from any of them: that tracker asked us to slow down.
         restaurar = False
         try:
+            otros = [tr for tr in TRACKERS.values() if tr is not EMU and tiene_clave(c, tr)]
+        except Exception:  # noqa: BLE001 — without the settings, this run reads eMuwarez only
+            logger.exception("No se pudo saber qué otros trackers tienen clave")
+            otros = []
+        _set_progress(trackers_total=1 + len(otros))
+        try:
             sync_emu_catalog(c, force=True, mode=mode)  # throttle already recorded above
             torrents_emu = get_sync_progress()["torrents"]
         except Exception as exc:  # noqa: BLE001 — surface the error to the card
@@ -1007,7 +1016,8 @@ def start_emu_sync_background(force: bool = False, mode: str = "incremental") ->
         try:
             # Luego cada otro tracker con clave, de uno en uno: cada uno gasta su propio cupo de la API.
             fallos: list[str] = []
-            for tracker in (t for t in TRACKERS.values() if t is not EMU and tiene_clave(c, t)):
+            for n, tracker in enumerate(otros, start=2):
+                _set_progress(tracker_n=n)
                 try:
                     sync_emu_catalog(c, force=True, mode=mode, tracker=tracker)
                 except Exception as exc:  # noqa: BLE001 — su fallo no deshace lo de eMuwarez
@@ -1029,7 +1039,7 @@ def start_emu_sync_background(force: bool = False, mode: str = "incremental") ->
                 except Exception:  # noqa: BLE001
                     pass
             # El aviso del final cuenta los torrents de eMuwarez, no los del último tracker.
-            _set_progress(active=False, done=True, torrents=torrents_emu)
+            _set_progress(active=False, done=True, torrents=torrents_emu, tracker=EMU.id, tracker_nombre=EMU.nombre)
             # Aquí termina la sincronización del catálogo, salga bien o mal.
             publish(EVENT_SYNC_FINISHED, {"que": "catalogo"})
 
@@ -1108,7 +1118,9 @@ def sync_emu_catalog(conn: sqlite3.Connection, *, force: bool = False, mode: str
         # discovering it mid-download — this is a single cheap request (perPage=1)
         # bound by request_json's own timeout, so a down/unreachable tracker surfaces
         # as an error within seconds rather than the sync silently hanging.
-        _set_progress(phase=t("Comprobando conexión con {nombre}…", nombre=nombre), page=0, total_pages=None, eta_seconds=None)
+        # The top bar names the tracker being read; its count starts again from zero.
+        _set_progress(phase=t("Comprobando conexión con {nombre}…", nombre=nombre), page=0, total_pages=None,
+                      eta_seconds=None, torrents=0, tracker=tracker.id, tracker_nombre=nombre)
         try:
             # primer paso del recorrido: espera su turno
             emu.emu_test_connection(api_key, tracker.url, interactiva=False, tracker=tracker.uploadrr)

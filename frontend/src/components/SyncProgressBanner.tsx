@@ -1,9 +1,10 @@
 import { useSync, useSyncProgress } from '../context/SyncContext'
+import { LogoTracker } from './LogoTracker'
 import { ServiceIcon } from './ServiceIcon'
 import { useTooltip } from './Tooltip'
 import { locale, t } from '../i18n'
 
-// "1m 20s" / "45s" for the eMuwarez ETA.
+// "1m 20s" / "45s" for the catalog ETA.
 function fmtEta(s: number): string {
   const m = Math.floor(s / 60)
   const sec = Math.round(s % 60)
@@ -18,6 +19,10 @@ export function SyncProgressBanner() {
   const { requestsSyncing } = useSync()
   const { libProgress, catalogProgress, requestsProgress, message, messageIsError, messageFadingOut } = useSyncProgress()
   const haySincronizacion = Boolean(libProgress || catalogProgress || requestsSyncing || message)
+  // The catalog run reads eMuwarez and then every other tracker with a key: the chip names the one being read.
+  // `error` is only ever eMuwarez's (another tracker's failure goes to `error_otros`), so it keeps eMuwarez's name.
+  const catalogTracker = catalogProgress?.error ? 'emu' : catalogProgress?.tracker || 'emu'
+  const catalogNombre = catalogProgress?.error ? 'eMuwarez' : catalogProgress?.tracker_nombre || 'eMuwarez'
 
   // La región viva existe siempre (una que aparece ya con texto no la anuncia el lector de pantalla): el aviso de fin
   // de sincronización, para quien no ve la cabecera. El progreso en curso no se lee, sería un parte continuo.
@@ -53,9 +58,12 @@ export function SyncProgressBanner() {
           {catalogProgress && (
             <SyncChip
               error={catalogProgress.error}
-              icon={<ServiceIcon type="emu" size={13} />}
-              label="eMuwarez"
+              icon={catalogTracker === 'emu'
+                ? <ServiceIcon type="emu" size={13} />
+                : <LogoTracker tracker={catalogTracker} nombre={catalogNombre} size={14} />}
+              label={catalogNombre}
               detail={catalogProgress.error ?? [
+                (catalogProgress.trackers_total ?? 1) > 1 ? `${catalogProgress.tracker_n ?? 1}/${catalogProgress.trackers_total}` : null,
                 catalogProgress.total_pages
                   ? t('pág. {page}/{total}', { page: catalogProgress.page, total: catalogProgress.total_pages })
                   // Total pages isn't known yet (still waiting on page 1's own

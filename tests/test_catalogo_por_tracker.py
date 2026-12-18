@@ -135,6 +135,29 @@ def test_la_tanda_lee_emuwarez_y_luego_los_trackers_con_clave(db_conn, descargas
         conn.close()
 
 
+def test_la_barra_nombra_el_tracker_que_se_esta_leyendo(db_conn, descargas, progreso_limpio, monkeypatch):
+    set_setting(db_conn, "nobs.api_key", "KEY-NOBS")
+    set_setting(db_conn, "mnv.api_key", "KEY-MNV")
+    db_conn.commit()
+    descargas.torrents = {"EMU": [_peli(1, 7), _peli(2, 8)], "NOBS": [_peli(3, 7)], "MNV": [_peli(4, 7)]}
+    vistos = []
+    descarga = ec.emu.emu_fetch_all_torrents
+
+    def mirando(*a, **kw):
+        p = ec.get_sync_progress()
+        vistos.append((p["tracker"], p["tracker_nombre"], p["tracker_n"], p["trackers_total"], p["torrents"]))
+        return descarga(*a, **kw)
+
+    monkeypatch.setattr(ec.emu, "emu_fetch_all_torrents", mirando)
+    ec.start_emu_sync_background(mode="full")
+    _esperar_fin()
+
+    # Each tracker's count starts from zero, not from eMuwarez's.
+    assert vistos == [("emu", "eMuwarez", 1, 3, 0), ("nobs", "N.O.B.S", 2, 3, 0), ("mnv", "Milnueve", 3, 3, 0)]
+    progreso = ec.get_sync_progress()
+    assert (progreso["tracker"], progreso["torrents"]) == ("emu", 2)  # the end notice is eMuwarez's
+
+
 def test_la_ruta_de_la_comparacion_valida_el_tracker(client, auth_headers):
     assert client.get("/api/library/1/emu-comparison?tracker=xyz", headers=auth_headers).status_code == 422
     r = client.get("/api/library/1/emu-comparison?tracker=nobs", headers=auth_headers)
