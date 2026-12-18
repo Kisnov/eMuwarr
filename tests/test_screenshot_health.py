@@ -175,6 +175,16 @@ def test_a_direct_link_sent_to_a_placeholder_is_not_an_image(monkeypatch):
     assert sh.probe("https://i.example/abc.png", False) == sh.OK  # a host's page may move: only direct links count
 
 
+def test_a_direct_link_moved_to_a_cdn_still_loads(monkeypatch):
+    def answer(request):
+        if request.url.host == "i.example":
+            return httpx.Response(301, headers={"location": "https://cdn.example/2026/12/abc.png"})
+        return httpx.Response(200, headers={"content-type": "image/png"}, stream=httpx.ByteStream(b"x"))
+
+    _transport(monkeypatch, answer)
+    assert sh.probe("https://i.example/abc.png", True) == sh.OK
+
+
 def test_the_direct_link_is_told_from_the_page(db_conn, tmp_path):
     _saved(db_conn, tmp_path)
     seen = []

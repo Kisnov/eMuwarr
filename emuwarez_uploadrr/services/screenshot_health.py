@@ -12,7 +12,7 @@ the tracker is left with broken images. A weekly task asks each URL once and kee
 
 A URL counts as dead only on a clear answer: 404 or 410, a direct image link that now answers a web page, or a host
 that doesn't answer at all, asked twice, while the others do (a home connection that is down says nothing about the
-hosts). A direct link that now redirects to another image (a host's «removed» placeholder) counts as not an image. A
+hosts). A direct link that now redirects to a host's «removed» placeholder image counts as not an image. A
 timeout or a 5xx is left as it was.
 
 A library can hold tens of thousands of screenshots and the scheduled tasks run one after another, so one run stops
@@ -80,13 +80,22 @@ def probe(url: str, direct: bool) -> str:
     return OK
 
 
+# Words in the name of the image a host sends a deleted one to (Imgur's removed.png and the like).
+_PLACEHOLDER_WORDS = ("removed", "deleted", "notfound", "not_found", "not-found", "missing", "unavailable", "404")
+
+
 def _redirected_elsewhere(response, url: str) -> bool:
-    """True when the answer came from another path than the one asked: a deleted image sent to a placeholder."""
+    """True when a direct link was redirected to a «removed» placeholder image. A redirect to a CDN or a new path
+    for the same image is fine: only a final file name that says the image is gone counts."""
     try:
         final = str(response.url)
     except Exception:  # a response with no request: nothing to compare
         return False
-    return bool(final) and urlparse(final).path.rstrip("/") != urlparse(url).path.rstrip("/")
+    final_path = urlparse(final).path.rstrip("/")
+    if not final or final_path == urlparse(url).path.rstrip("/"):
+        return False
+    name = final_path.rsplit("/", 1)[-1].lower()
+    return any(word in name for word in _PLACEHOLDER_WORDS)
 
 
 def _screenshots(conn: sqlite3.Connection) -> list[dict]:
