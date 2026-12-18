@@ -9,6 +9,7 @@ import pytest
 from emuwarez_uploadrr.database import connect, db_path, init_db, set_json_state, set_state
 from emuwarez_uploadrr.services import emu_catalog, external_uploads as eu, seeding_qbit
 from emuwarez_uploadrr.services.settings import set_setting
+from emuwarez_uploadrr.services.tracker_rules import rules_for_upload
 from emuwarez_uploadrr.services.trackers import obtener
 
 GiB = 1024 ** 3
@@ -128,11 +129,14 @@ def test_incomplete_unreachable_and_no_item(conn, monkeypatch, tmp_path):
     _read(conn, "emu", (1, "Peli", GiB))
     _qbit(monkeypatch, _torrent(path, GiB, state="downloading", progress=0.5))
     row = _only(eu.report(conn))
-    assert row["state"] == eu.INCOMPLETE and "50 %" in row["reason"]
+    status = seeding_qbit.estado_de(seeding_qbit._resumir({"state": "downloading", "progress": 0.5}))[1]
+    assert row["state"] == eu.INCOMPLETE
+    assert row["reason"] == f"Su torrent no está entero en qBittorrent ({status.lower()}, 50 %)."
 
     _qbit(monkeypatch, _torrent("/qbit/only/sees/Peli.mkv", GiB))
     row = _only(eu.report(conn))
-    assert row["state"] == eu.UNREACHABLE and "/qbit/only/sees/Peli.mkv" in row["reason"]
+    assert row["state"] == eu.UNREACHABLE
+    assert row["reason"] == "qBittorrent lo siembra desde /qbit/only/sees/Peli.mkv, y eMuwarr no lo ve en esa ruta."
 
     _qbit(monkeypatch, _torrent(path, GiB))  # no library item of that path or size
     assert _only(eu.report(conn))["state"] == eu.NO_ITEM
@@ -174,8 +178,13 @@ def test_already_on_the_target(conn, monkeypatch, tmp_path):
     row = _only(eu.report(conn))
     assert row["state"] == eu.NOWHERE and row["destinations"][0]["state"] == eu.ALREADY
 
-    # Or your N.O.B.S uploads have one of that size.
+    # One of your N.O.B.S uploads of that size but another name is not it: the catalog decides.
     _qbit(monkeypatch, _torrent(path, GiB))
+    _read(conn, "nobs", (77, "Otra cosa", GiB))
+    rows = {r["source"]: r for r in eu.report(conn)["rows"]}
+    assert rows["emu"]["state"] == eu.READY and rows["emu"]["destinations"][0]["state"] == eu.POSSIBLE
+
+    # Or your N.O.B.S uploads have one of that size and name.
     _read(conn, "nobs", (77, "Peli", GiB))
     rows = {r["source"]: r for r in eu.report(conn)["rows"]}
     assert rows["emu"]["destinations"][0]["state"] == eu.ALREADY
@@ -201,7 +210,9 @@ def test_catalog_and_rules_decide_the_destination(conn, monkeypatch, tmp_path):
     conn.execute("UPDATE library_items SET audio_languages = 'eng' WHERE id = ?", (item,))
     conn.commit()
     destination = _only(eu.report(conn))["destinations"][0]
-    assert destination["state"] == eu.REFUSED and destination["text"].startswith("No va a N.O.B.S: ")
+    reason = rules_for_upload(conn, dict(conn.execute("SELECT * FROM library_items WHERE id = ?", (item,)).fetchone()),
+                              "nobs", read_file=False).motivo
+    assert reason and destination == {"tracker": "nobs", "state": eu.REFUSED, "text": f"No va a N.O.B.S: {reason}"}
 
 
 def test_a_season_pack_folder_matches_its_season_with_small_extras(conn, monkeypatch, tmp_path):
@@ -331,3 +342,72 @@ def test_big_season_packs_do_not_read_each_episode(conn, monkeypatch, tmp_path):
     conn.set_trace_callback(None)
     assert [r["item_type"] for r in report["rows"]] == ["season"] * 3
     assert len(queries) < 200, len(queries)
+
+
+def _job(conn, item, status, torrent_id=None, tracker="nobs"):
+    conn.execute("INSERT INTO upload_jobs (library_item_id, title, path, status, stage, tracker, result_torrent_id, "
+                 "created_at, updated_at) VALUES (?, 'X', '', ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+                 (item, status, status, tracker, torrent_id))
+    conn.commit()
+
+
+def test_a_failed_or_cancelled_upload_to_the_target_does_not_take_it(conn, monkeypatch, tmp_path):
+    path = _file(tmp_path)
+    item = _movie(conn, path, GiB)
+    _read(conn, "emu", (1, "Peli", GiB))
+    _qbit(monkeypatch, _torrent(path, GiB))
+    _job(conn, item, "failed")
+    _job(conn, item, "cancelled")
+    assert _only(eu.report(conn))["destinations"][0]["state"] == eu.POSSIBLE
+
+    _job(conn, item, "failed", torrent_id="55")  # it failed after the tracker took it
+    assert _only(eu.report(conn))["destinations"][0]["state"] == eu.ALREADY
+    conn.execute("DELETE FROM upload_jobs")
+    _job(conn, item, "queued")
+    assert _only(eu.report(conn))["destinations"][0]["state"] == eu.ALREADY
+
+
+def _season(conn, *episodes):
+    conn.execute("INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status, "
+                 "updated_at) VALUES ('series', 'Serie', 'Disponible', 'Sin petición', 'N/A', CURRENT_TIMESTAMP)")
+    series = conn.execute("SELECT MAX(id) FROM library_items").fetchone()[0]
+    conn.execute("INSERT INTO library_items (item_type, title, parent_id, season_number, local_status, request_status, "
+                 "nomenclature_status, updated_at) VALUES ('season', 'Serie', ?, 1, 'Disponible', 'Sin petición', "
+                 "'N/A', CURRENT_TIMESTAMP)", (series,))
+    season = conn.execute("SELECT MAX(id) FROM library_items").fetchone()[0]
+    conn.executemany("INSERT INTO library_items (item_type, title, parent_id, season_number, episode_number, path, "
+                     "size_bytes, audio_languages, local_status, request_status, nomenclature_status, updated_at) "
+                     "VALUES ('episode', 'Serie', ?, 1, ?, ?, ?, 'spa', 'Disponible', 'Sin petición', 'N/A', "
+                     "CURRENT_TIMESTAMP)", [(season, n, p, GiB) for n, p in enumerate(episodes, 1)])
+    conn.commit()
+    return season
+
+
+def test_a_folder_the_library_knows_must_hold_the_whole_season(conn, monkeypatch, tmp_path):
+    """The library's own folder, seeded with episodes missing (or extra), is not that season's pack."""
+    folder = tmp_path / "seed" / "Serie.S01"
+    folder.mkdir(parents=True)
+    season = _season(conn, *(f"{folder}/S01E0{n}.mkv" for n in (1, 2, 3)))
+    _read(conn, "emu", (3, "Serie S01", 3 * GiB + 4096))
+    _qbit(monkeypatch, _torrent(folder, 3 * GiB + 4096))
+    assert _only(eu.report(conn))["item_id"] == season
+    for size in (2 * GiB, 4 * GiB):  # one missing, one more than the library has
+        _read(conn, "emu", (3, "Serie S01", size))
+        _qbit(monkeypatch, _torrent(folder, size))
+        assert _only(eu.report(conn))["state"] == eu.NO_ITEM, size
+
+
+def test_a_full_disc_root_is_its_movie(conn, monkeypatch, tmp_path):
+    """A Blu-ray folder torrent holds menus and other streams the library's size doesn't count: its root decides."""
+    disc = tmp_path / "seed" / "Peli.2020.COMPLETE.BLURAY"
+    (disc / "BDMV" / "STREAM").mkdir(parents=True)
+    item = _movie(conn, disc / "BDMV" / "STREAM" / "00800.m2ts", 20 * GiB)
+    _read(conn, "emu", (1, "Peli 2020 COMPLETE BLURAY", 40 * GiB))
+    _qbit(monkeypatch, _torrent(disc, 40 * GiB))
+    assert _only(eu.report(conn))["item_id"] == item
+
+
+def test_total_size_does_not_fall_back_to_the_selected_size():
+    """`size` is only the files chosen for download: a torrent without `total_size` has an unknown size, not that."""
+    assert seeding_qbit._resumir({"hash": "a" * 40, "size": 5})["total_size"] == 0
+    assert seeding_qbit._resumir({"hash": "a" * 40, "size": 5, "total_size": 9})["total_size"] == 9

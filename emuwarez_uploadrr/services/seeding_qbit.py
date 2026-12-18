@@ -162,7 +162,8 @@ def _resumir(t: dict[str, Any]) -> dict[str, Any]:
         "uploaded": int(_numero(t.get("uploaded"), 0) or 0),
         "num_complete": _numero(t.get("num_complete")), "num_incomplete": _numero(t.get("num_incomplete")),
         # Every file of the torrent, selected or not (`size` is only the selected ones): what a tracker reports.
-        "total_size": int(_numero(t.get("total_size"), None) or _numero(t.get("size"), 0) or 0),
+        # The whole torrent's size; `size` is only the files selected for download, so it is not a fallback.
+        "total_size": int(_numero(t.get("total_size"), 0) or 0),
     }
 
 
