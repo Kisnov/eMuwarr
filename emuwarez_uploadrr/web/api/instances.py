@@ -9,8 +9,8 @@ from ...integrations.base import texto_de_error
 from ..dependencies import require_auth
 from ..runtime import _db_path
 from ..schemas import (
-    AddInstanceRequest, InstanceLastSync, InstanceSafeResponse, InstanceTestResponse, OkResponse, SyncResponse,
-    UpdateInstanceRequest,
+    AddInstanceRequest, InstanceLastSync, InstanceSafeResponse, InstanceTestResponse, IntakeRules, IntakeRulesResponse,
+    IntakeTracker, OkResponse, SyncResponse, UpdateInstanceRequest,
 )
 
 router = APIRouter(prefix="/instances", tags=["instances"])
@@ -131,6 +131,43 @@ def delete_instance_endpoint(
             raise HTTPException(status_code=429, detail=t("Hay una sincronización de biblioteca en marcha; borra la "
                                                           "instancia cuando termine"))
     return OkResponse(message=t("Instancia '{nombre}' eliminada", nombre=inst.name))
+
+
+def _intake_response(conn, rules: dict) -> IntakeRulesResponse:
+    from emuwarez_uploadrr.services.trackers import para_subir
+    return IntakeRulesResponse(**rules, available_trackers=[IntakeTracker(id=tr.id, name=tr.nombre)
+                                                            for tr in para_subir(conn)])
+
+
+@router.get("/{instance_id}/entrada", response_model=IntakeRulesResponse)
+def get_intake_rules(instance_id: int, current_user: dict = Depends(require_auth)) -> IntakeRulesResponse:
+    """A manual folder's intake rules: whether new files are prepared and announced, for which trackers, with which
+    group and marks, and whether they upload by themselves."""
+    from emuwarez_uploadrr.services.instances import get_instance
+    from emuwarez_uploadrr.services.intake_folder import get_rules
+    with _get_conn() as conn:
+        inst = get_instance(conn, instance_id)
+        if not inst or inst.type != "carpeta":
+            raise HTTPException(status_code=404, detail=t("Carpeta manual no encontrada"))
+        return _intake_response(conn, get_rules(conn, instance_id))
+
+
+@router.put("/{instance_id}/entrada", response_model=IntakeRulesResponse)
+def put_intake_rules(instance_id: int, body: IntakeRules,
+                     current_user: dict = Depends(require_auth)) -> IntakeRulesResponse:
+    from emuwarez_uploadrr.services.intake_folder import save_rules
+    from emuwarez_uploadrr.services.library import SyncAlreadyRunning
+    with _get_conn() as conn:
+        try:
+            rules = save_rules(conn, instance_id, body.model_dump())
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=texto_de_error(exc))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=texto_de_error(exc))
+        except SyncAlreadyRunning:
+            raise HTTPException(status_code=429, detail=t("Hay una sincronización de biblioteca en marcha: "
+                                                          "actívala cuando termine"))
+        return _intake_response(conn, rules)
 
 
 @router.post("/{instance_id}/test", response_model=InstanceTestResponse)

@@ -1,0 +1,416 @@
+"""Intake folder: a manual folder (services/library/carpeta.py) marked as one is watched by the
+«vigilar-carpetas-entrada» task every few minutes. A file that lands in it is taken once its size and modification time
+stayed the same across two checks (it was still being copied otherwise); the folder is scanned, the file is identified
+(the ids in its name first, services/library/carpeta.identificar_pendientes) and checked for each target tracker of
+the folder, and a notice says it is ready to upload, with a link to the wizard.
+
+With «Subir sola» (off by default, beta) it is also queued, but only when every check is green with no warning, no
+target tracker's catalog has the same or better, and the title was identified by an id or by the user, never by a
+name-based proposal. Uploadrr's own duplicate search still runs right before the upload.
+
+What was done with each file is kept in its library row (raw_json «entrada»: state and the size:mtime it was done
+for), so a restart doesn't notify again; a file that changes is looked at again. The two observations of a file's size
+are kept in memory: after a restart a file waits one more check.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import sqlite3
+from typing import Optional
+
+from .. import i18n
+from ..integrations.base import IntegrationError, texto_de_error
+from . import trackers
+from .settings import delete_setting, get_setting_raw, set_setting
+
+logger = logging.getLogger(__name__)
+
+SETTING_PREFIX = "carpeta_entrada."
+MAX_TAG = 64
+# More than this many new files of one folder in a check get one notice between them, not one each.
+NOTICES_PER_FOLDER = 5
+# How long a check may spend identifying what it just scanned; the rest goes to the «identificar-carpetas» task.
+IDENTIFY_SECONDS = 30
+
+# States of a file («entrada.estado»).
+PREVIOUS = "previo"          # already in the folder when it became an intake folder
+UNIDENTIFIED = "sin_identificar"
+READY = "listo"
+BLOCKED = "bloqueado"
+QUEUED = "encolado"
+
+# instance_id -> {path: (size, mtime)} seen by the previous check.
+_OBSERVED: dict[int, dict[str, tuple[int, int]]] = {}
+
+
+def _default_rules() -> dict:
+    # «base_pendiente»: what the folder holds hasn't been recorded as already there yet (it just became an intake
+    # folder, or now points elsewhere); the next check scans it and does that instead of announcing anything.
+    return {"enabled": False, "trackers": [trackers.POR_DEFECTO], "tag": "", "anonymous": False, "auto_upload": False,
+            "base_pendiente": False}
+
+
+def _key(instance_id: int) -> str:
+    return f"{SETTING_PREFIX}{int(instance_id)}"
+
+
+def get_rules(conn: sqlite3.Connection, instance_id: int) -> dict:
+    """The folder's rules, with the defaults for what is missing or unreadable."""
+    rules = _default_rules()
+    try:
+        stored = json.loads(get_setting_raw(conn, _key(instance_id)) or "{}")
+    except (TypeError, ValueError):
+        stored = {}
+    if isinstance(stored, dict):
+        rules.update({k: v for k, v in stored.items() if k in rules})
+    rules["trackers"] = [t for t in rules["trackers"] if isinstance(t, str) and t in trackers.TRACKERS] if isinstance(
+        rules["trackers"], list) else []
+    return rules
+
+
+def validate_rules(rules: dict) -> dict:
+    """The rules to store, or ValueError with what is wrong."""
+    targets = list(dict.fromkeys(rules.get("trackers") or []))
+    unknown = [t for t in targets if t not in trackers.TRACKERS]
+    if unknown:
+        raise ValueError(i18n.t("Tracker desconocido: {tracker}.", tracker=unknown[0]))
+    tag = (rules.get("tag") or "").strip()
+    if any(c in tag for c in "/\\") or len(tag) > MAX_TAG:
+        raise ValueError(i18n.t("El grupo no puede tener / ni \\ ni pasar de {n} caracteres", n=MAX_TAG))
+    enabled = bool(rules.get("enabled"))
+    if enabled and not targets:
+        raise ValueError(i18n.t("Elige al menos un tracker para la carpeta de entrada"))
+    return {"enabled": enabled, "trackers": targets, "tag": tag, "anonymous": bool(rules.get("anonymous")),
+            "auto_upload": bool(rules.get("auto_upload"))}
+
+
+def save_rules(conn: sqlite3.Connection, instance_id: int, rules: dict) -> dict:
+    """Stores the folder's rules. Turning it into an intake folder makes the next check record what it holds then as
+    already there (scanned first, so a file the library hasn't seen yet counts too), so only what arrives from now on
+    is announced. LookupError if it isn't a manual folder."""
+    from .instances import get_instance
+    instance = get_instance(conn, instance_id)
+    if instance is None or instance.type != "carpeta":
+        raise LookupError(i18n.t("La carpeta de entrada solo se puede activar en una carpeta manual"))
+    new = validate_rules(rules)
+    current = get_rules(conn, instance_id)
+    if new["enabled"]:
+        new["base_pendiente"] = not current["enabled"] or bool(current["base_pendiente"])
+        if new["base_pendiente"]:
+            _OBSERVED.pop(instance_id, None)
+    set_setting(conn, _key(instance_id), json.dumps(new, sort_keys=True))
+    conn.commit()
+    return new
+
+
+def folder_moved(conn: sqlite3.Connection, instance_id: int) -> None:
+    """The folder now points at another path: what is already there is recorded as such by the next check, like when
+    it became an intake folder, instead of being announced (or uploaded) as new. Does NOT commit."""
+    rules = get_rules(conn, instance_id)
+    _OBSERVED.pop(int(instance_id), None)
+    if rules["enabled"]:
+        set_setting(conn, _key(instance_id), json.dumps({**rules, "base_pendiente": True}, sort_keys=True))
+
+
+def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
+    """Scans the folder and marks every file in it as already there; then the rules no longer ask for it."""
+    from .library import _sin_sincronizar, sync_instance_con_candado
+    sync_instance_con_candado(conn, instance.id)
+    with _sin_sincronizar():   # a scan meanwhile would write its own copy of these rows over the marks
+        _mark_existing(conn, instance.id)
+        set_setting(conn, _key(instance.id), json.dumps({**rules, "base_pendiente": False}, sort_keys=True))
+        conn.commit()
+
+
+def forget_rules(conn: sqlite3.Connection, instance_id: int) -> None:
+    """The instance is being deleted. Does NOT commit."""
+    delete_setting(conn, _key(instance_id))
+    _OBSERVED.pop(int(instance_id), None)
+
+
+def _raw(row) -> dict:
+    try:
+        raw = json.loads(row["raw_json"] or "{}")
+    except (TypeError, ValueError):
+        return {}
+    return raw if isinstance(raw, dict) else {}
+
+
+def _signature(row) -> str:
+    """What the last scan read of the file: its size and modification time."""
+    return f"{row['size_bytes']}:{_raw(row).get('mtime')}"
+
+
+def _files(conn: sqlite3.Connection, instance_id: int) -> list[dict]:
+    from ..models import LocalStatus
+    return [dict(r) for r in conn.execute(
+        "SELECT id, item_type, parent_id, title, path, size_bytes, tmdb_id, poster_url, raw_json FROM library_items "
+        "WHERE instance_id = ? AND item_type IN ('movie', 'episode') AND local_status = ? AND path IS NOT NULL",
+        (instance_id, LocalStatus.AVAILABLE.value),
+    ).fetchall()]
+
+
+def _mark_existing(conn: sqlite3.Connection, instance_id: int) -> None:
+    for row in _files(conn, instance_id):
+        if (_raw(row).get("entrada") or {}).get("estado") in (None, PREVIOUS):
+            _write_mark(conn, row["id"], {"estado": PREVIOUS, "firma": _signature(row)}, commit=False)
+
+
+def _write_mark(conn: sqlite3.Connection, item_id: int, mark: dict, *, commit: bool = True) -> None:
+    row = conn.execute("SELECT raw_json FROM library_items WHERE id = ?", (item_id,)).fetchone()
+    if row is None:
+        return
+    raw = {**_raw(row), "entrada": mark}
+    conn.execute("UPDATE library_items SET raw_json = ? WHERE id = ?", (json.dumps(raw, ensure_ascii=False), item_id))
+    if commit:
+        conn.commit()
+
+
+def _look(raiz: str) -> dict[str, tuple[int, int]]:
+    from .library.carpeta import _videos
+    found = {}
+    for path in _videos(raiz):
+        try:
+            st = os.stat(path)
+        except OSError:
+            continue
+        found[path] = (int(st.st_size), int(st.st_mtime))
+    return found
+
+
+def _identified_by(conn: sqlite3.Connection, row: dict) -> Optional[str]:
+    """How the film, or the episode's series, was identified (carpeta.identificar's «identificacion»)."""
+    if row["item_type"] == "movie":
+        return _raw(row).get("identificacion")
+    series = conn.execute(
+        "SELECT s.raw_json FROM library_items e JOIN library_items s ON s.id = e.parent_id WHERE e.id = ?",
+        (row["parent_id"],)).fetchone()
+    return _raw(series).get("identificacion") if series else None
+
+
+def _poster(conn: sqlite3.Connection, row: dict) -> Optional[str]:
+    if row.get("poster_url") or row["item_type"] == "movie":
+        return row.get("poster_url")
+    series = conn.execute(
+        "SELECT s.poster_url FROM library_items e JOIN library_items s ON s.id = e.parent_id WHERE e.id = ?",
+        (row["parent_id"],)).fetchone()
+    return series["poster_url"] if series else None
+
+
+def _green(checks: dict) -> bool:
+    """Every check passed, with no skipped (yellow) one and no warning."""
+    return bool(checks.get("ready")) and all(c.get("status") == "ok" for c in checks.get("checks") or []) \
+        and not checks.get("avisos")
+
+
+def evaluate(conn: sqlite3.Connection, row: dict, rules: dict) -> dict:
+    """What can be done with a new file: per target tracker «listo», «bloqueado» (with why) or «ya_lo_tiene»."""
+    from .batches import _first_failure
+    from .emu_catalog import get_item_comparison, motivo_ya_lo_tiene
+    from .upload_checks import run_upload_checks
+
+    if not row.get("tmdb_id"):
+        return {"estado": UNIDENTIFIED}
+    tag = rules.get("tag") or None
+    per: dict[str, dict] = {}
+    green: dict[str, dict] = {}
+    for tracker_id in rules["trackers"]:
+        reason = trackers.motivo_para_no_subir(conn, tracker_id)
+        if reason:
+            per[tracker_id] = {"estado": BLOCKED, "motivo": reason}
+            continue
+        checks = run_upload_checks(conn, row["id"], scope="content", tracker=tracker_id,
+                                   ajustes={"tag": tag} if tag else None)
+        if not checks.get("ready"):
+            per[tracker_id] = {"estado": BLOCKED, "motivo": _first_failure(checks)}
+            continue
+        tracker = trackers.obtener(tracker_id)
+        comparison = get_item_comparison(conn, row["id"], tracker=tracker)
+        conclusion = comparison.get("conclusion") or {}
+        if conclusion.get("ya_lo_tiene"):
+            per[tracker_id] = {"estado": "ya_lo_tiene", "motivo": motivo_ya_lo_tiene(tracker)}
+            continue
+        per[tracker_id] = {"estado": READY}
+        # Only a tracker whose catalog was read and has nothing like it can take it unattended.
+        if _green(checks) and comparison.get("available", True) is not False:
+            green[tracker_id] = checks
+    state = READY if any(p["estado"] == READY for p in per.values()) else BLOCKED
+    return {"estado": state, "trackers": per, "_green": green}
+
+
+def auto_upload(conn: sqlite3.Connection, row: dict, rules: dict, result: dict) -> tuple[list[str], Optional[str]]:
+    """Queues the file to the trackers that can take it unattended. (trackers queued, why not, when none)."""
+    from .batches import BatchRejected, enqueue_batch
+    from .source_assistant import build_editable_nomenclature_fields
+    from .upload_checks import run_upload_checks
+
+    if _identified_by(conn, row) not in ("id", "usuario"):
+        return [], i18n.t("se identificó con una propuesta de TMDb, no por su id: confírmala tú")
+    green = result.get("_green") or {}
+    if not green:
+        return [], i18n.t("tiene avisos en las comprobaciones o falta leer el catálogo del tracker")
+    fields = build_editable_nomenclature_fields(row["id"], conn=conn, tag_override=rules.get("tag") or None)
+    if fields.get("blocked") or fields.get("error") or not fields.get("fields"):
+        return [], i18n.t("no se pudo preparar el nombre")
+    if any(fields.get(k) for k in ("title_warning", "source_warning", "audio_warning", "audio_sin_idioma",
+                                   "source_mismatch_warning")):
+        return [], i18n.t("el nombre tiene avisos (título, fuente o audio)")
+    # Every tracker it goes to must pass its own environment check (its connection, image hosts, qBittorrent).
+    targets = [t for t in rules["trackers"] if t in green
+               and _green(run_upload_checks(conn, row["id"], scope="environment", tracker=t))]
+    if not targets:
+        return [], i18n.t("falla una comprobación del entorno (qBittorrent, hosts de imágenes o el tracker)")
+    # The batch puts eMuwarez first and takes `checks` as the first tracker's.
+    first = sorted(targets, key=lambda t: t != trackers.POR_DEFECTO)[0]
+    try:
+        # Unticked «Anónima» leaves it to the group's own marks in each tracker, like the wizard does.
+        queued = enqueue_batch(conn, [{"item_id": row["id"], "checks": green[first], "campos": fields["fields"]}],
+                               targets, maximum=1, anonymous=True if rules.get("anonymous") else None)
+    except BatchRejected as exc:
+        return [], "; ".join(exc.reasons)
+    done = [r["tracker"] for r in queued["resultados"] if r["status"] == "queued"]
+    if done:
+        return done, None
+    errors = [e for r in queued["resultados"] for e in r.get("errors") or []]
+    return [], errors[0] if errors else i18n.t("No se pudo encolar.")
+
+
+def _names(ids) -> str:
+    return ", ".join(trackers.obtener(t).nombre for t in ids)
+
+
+def _notify(conn: sqlite3.Connection, folder: str, done: list[tuple[dict, dict]]) -> None:
+    from .notification_center import emit
+    if len(done) > NOTICES_PER_FOLDER:
+        ready = sum(1 for _, m in done if m["estado"] in (READY, QUEUED))
+        emit(conn, "intake_ready", i18n.t("{n} nuevos en «{carpeta}»", n=len(done), carpeta=folder),
+             i18n.t("{listos} listos para subir; el resto, por revisar.", listos=ready), link="/library",
+             level="info" if ready else "warning")
+        return
+    for row, mark in done:
+        common = {"content_title": row["title"], "poster_url": _poster(conn, row)}
+        state = mark["estado"]
+        per = mark.get("trackers") or {}
+        if state == QUEUED:
+            body = i18n.t("Nuevo en «{carpeta}»: se ha encolado solo para {trackers} (beta).", carpeta=folder,
+                          trackers=_names(mark["encolado"]))
+            emit(conn, "intake_ready", i18n.t("Subida encolada"), body, link="/uploads", **common)
+        elif state == READY:
+            body = i18n.t("Nuevo en «{carpeta}»: se puede subir a {trackers}.", carpeta=folder,
+                          trackers=_names(t for t, p in per.items() if p["estado"] == READY))
+            if mark.get("sin_subir_solo"):
+                body += " " + i18n.t("No se ha subido solo: {motivo}.", motivo=mark["sin_subir_solo"])
+            emit(conn, "intake_ready", i18n.t("Listo para subir"), body, link=f"/subir/{row['id']}", **common)
+        elif state == UNIDENTIFIED:
+            emit(conn, "intake_ready", i18n.t("Falta identificarlo"),
+                 i18n.t("Nuevo en «{carpeta}»: confirma su ficha de TMDb en Biblioteca para poder subirlo.",
+                        carpeta=folder), link="/library", level="warning", **common)
+        else:
+            reason = next((p["motivo"] for p in per.values() if p.get("motivo")), "")
+            emit(conn, "intake_ready", i18n.t("No se puede subir"),
+                 i18n.t("Nuevo en «{carpeta}»: {motivo}", carpeta=folder, motivo=reason), link=f"/subir/{row['id']}",
+                 level="warning", **common)
+
+
+def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
+    """One intake folder: {"nuevos", "listos", "encolados"}. Raises SyncAlreadyRunning when a library sync holds the
+    folder (the next check tries again)."""
+    from .library import SyncAlreadyRunning, _sin_sincronizar, sync_instance_con_candado
+    from .library.carpeta import disc_folder_root, identificar_pendientes, ruta_de_carpeta
+
+    counts = {"nuevos": 0, "listos": 0, "encolados": 0}
+    if rules.get("base_pendiente"):
+        _take_baseline(conn, instance, rules)   # SyncAlreadyRunning: the next check takes it
+        _OBSERVED[instance.id] = _look(ruta_de_carpeta(instance.url))
+        return counts
+    seen = _look(ruta_de_carpeta(instance.url))
+    before = _OBSERVED.get(instance.id)
+    _OBSERVED[instance.id] = seen
+    if before is None:
+        return counts   # a size is stable only across two checks
+    stable = {p: f"{size}:{mtime}" for p, (size, mtime) in seen.items() if before.get(p) == (size, mtime)}
+    stored = {row["path"]: _signature(row) for row in _files(conn, instance.id)}
+    if any(stored.get(p) != sig for p, sig in stable.items() if not disc_folder_root(p)):
+        sync_instance_con_candado(conn, instance.id)
+        identificar_pendientes(conn, segundos=IDENTIFY_SECONDS)
+    done: list[tuple[dict, dict]] = []
+    try:
+        for row in _files(conn, instance.id):
+            signature = _signature(row)
+            if stable.get(row["path"]) != signature or disc_folder_root(row["path"]):
+                continue   # still being copied, not scanned yet, or a full disc (never from an intake folder)
+            mark = _raw(row).get("entrada") or {}
+            if mark.get("estado") == PREVIOUS:
+                continue   # it was there before: never announced, even if it changes (track edits, a new copy)
+            if mark.get("firma") == signature and (mark.get("estado") != UNIDENTIFIED or not row["tmdb_id"]):
+                continue
+            try:
+                result = evaluate(conn, row, rules)
+            except (IntegrationError, OSError) as exc:
+                logger.warning("Carpeta de entrada «%s»: no se pudo comprobar «%s»: %s", instance.name, row["title"],
+                               texto_de_error(exc))
+                continue
+            new_mark = {"estado": result["estado"], "firma": signature}
+            if result.get("trackers"):
+                new_mark["trackers"] = result["trackers"]
+            # Written before anything is queued: a check that can't write it (a library sync started) queues nothing
+            # and the next one looks again; once queued, a later failed write can't queue it a second time.
+            with _sin_sincronizar():
+                _write_mark(conn, row["id"], new_mark)
+            if rules.get("auto_upload") and result["estado"] == READY:
+                queued, why_not = auto_upload(conn, row, rules, result)
+                if queued:
+                    new_mark.update(estado=QUEUED, encolado=queued)
+                else:
+                    new_mark["sin_subir_solo"] = why_not
+                    logger.info("Carpeta de entrada «%s»: «%s» no se sube solo: %s", instance.name, row["title"],
+                                why_not)
+                try:
+                    with _sin_sincronizar():
+                        _write_mark(conn, row["id"], new_mark)
+                except SyncAlreadyRunning:
+                    pass   # the first mark stands; the notice below still says what happened
+            done.append((row, new_mark))
+            counts["nuevos"] += 1
+            counts["listos"] += new_mark["estado"] == READY
+            counts["encolados"] += new_mark["estado"] == QUEUED
+            logger.info("Carpeta de entrada «%s»: «%s» queda «%s»", instance.name, row["title"], new_mark["estado"])
+    finally:
+        if done:   # what was marked is announced, even when a later file stopped the check
+            _notify(conn, instance.name, done)
+    return counts
+
+
+def watch_intake_folders(conn: sqlite3.Connection) -> tuple[str, str]:
+    """The «vigilar-carpetas-entrada» task: every intake folder once."""
+    from .instances import list_instances
+    from .library import SyncAlreadyRunning
+
+    folders = [(i, rules) for i in list_instances(conn) if i.type == "carpeta"
+               and (rules := get_rules(conn, i.id))["enabled"]]
+    for gone in set(_OBSERVED) - {i.id for i, _ in folders}:
+        _OBSERVED.pop(gone, None)
+    if not folders:
+        return "completed", i18n.t("No hay carpetas de entrada")
+    totals = {"nuevos": 0, "listos": 0, "encolados": 0}
+    errors: list[str] = []
+    busy = False
+    for instance, rules in folders:
+        try:
+            for key, value in _check_folder(conn, instance, rules).items():
+                totals[key] += value
+        except SyncAlreadyRunning:
+            busy = True
+        except (IntegrationError, OSError, ValueError) as exc:
+            errors.append(f"{instance.name}: {texto_de_error(exc)}")
+            logger.warning("Carpeta de entrada «%s»: %s", instance.name, texto_de_error(exc))
+    if busy and not totals["nuevos"]:
+        return "busy", i18n.t("Hay una sincronización de biblioteca en marcha")
+    summary = i18n.t("{nuevos} nuevos ({listos} listos para subir, {encolados} encolados) en {carpetas} carpetas de "
+                     "entrada", carpetas=len(folders), **totals)
+    if errors:
+        summary += ". " + "; ".join(errors)
+        return ("failed" if len(errors) == len(folders) else "completed"), summary
+    return "completed", summary

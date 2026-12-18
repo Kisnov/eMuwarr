@@ -163,4 +163,37 @@ library: dict[str, str] = {
     "No se pudo comprobar el archivo: {error}": "The file could not be checked: {error}",
     "Solo se comprueba el archivo de una película o de un capítulo.": "Only a film's or an episode's file is checked.",
     "Un disco completo no se comprueba así.": "A full disc is not checked this way.",
+    # services/intake_folder.py and its endpoints (intake folders)
+    "Carpeta manual no encontrada": "Manual folder not found",
+    "El grupo no puede tener / ni \\ ni pasar de {n} caracteres": "The group can't have / or \\ or be longer than {n} characters",
+    "Elige al menos un tracker para la carpeta de entrada": "Choose at least one tracker for the intake folder",
+    "Falta identificarlo": "It needs identifying",
+    "Hay una sincronización de biblioteca en marcha": "A library sync is running",
+    "Hay una sincronización de biblioteca en marcha: actívala cuando termine":
+        "A library sync is running: turn it on when it finishes",
+    "La carpeta de entrada solo se puede activar en una carpeta manual": "Only a manual folder can be an intake folder",
+    "Listo para subir": "Ready to upload",
+    "No hay carpetas de entrada": "No intake folders",
+    "No se ha subido solo: {motivo}.": "It wasn't uploaded by itself: {motivo}.",
+    "No se puede subir": "Can't be uploaded",
+    "Nuevo en una carpeta de entrada": "New in an intake folder",
+    "Nuevo en «{carpeta}»: confirma su ficha de TMDb en Biblioteca para poder subirlo.":
+        "New in «{carpeta}»: confirm its TMDb entry in Library to be able to upload it.",
+    "Nuevo en «{carpeta}»: se ha encolado solo para {trackers} (beta).":
+        "New in «{carpeta}»: it was queued by itself for {trackers} (beta).",
+    "Nuevo en «{carpeta}»: se puede subir a {trackers}.": "New in «{carpeta}»: it can be uploaded to {trackers}.",
+    "Nuevo en «{carpeta}»: {motivo}": "New in «{carpeta}»: {motivo}",
+    "Subida encolada": "Upload queued",
+    "no se pudo preparar el nombre": "the name couldn't be prepared",
+    "el nombre tiene avisos (título, fuente o audio)": "the name has warnings (title, source or audio)",
+    "falla una comprobación del entorno (qBittorrent, hosts de imágenes o el tracker)":
+        "an environment check fails (qBittorrent, image hosts or the tracker)",
+    "se identificó con una propuesta de TMDb, no por su id: confírmala tú":
+        "it was identified with a TMDb proposal, not by its id: confirm it yourself",
+    "tiene avisos en las comprobaciones o falta leer el catálogo del tracker":
+        "its checks have warnings, or the tracker's catalogue hasn't been read",
+    "{listos} listos para subir; el resto, por revisar.": "{listos} ready to upload; the rest, to review.",
+    "{nuevos} nuevos ({listos} listos para subir, {encolados} encolados) en {carpetas} carpetas de entrada":
+        "{nuevos} new ({listos} ready to upload, {encolados} queued) in {carpetas} intake folders",
+    "{n} nuevos en «{carpeta}»": "{n} new in «{carpeta}»",
 }

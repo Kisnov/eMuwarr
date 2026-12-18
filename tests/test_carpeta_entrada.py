@@ -1,0 +1,356 @@
+"""Intake folder: a manual folder marked as one is watched by a task; a file that stopped changing is scanned, identified
+and checked, and announced as ready to upload; with «Subir sola» (beta) it is queued only when nothing could be wrong.
+TMDb, MediaInfo, the checks, the catalog and the queue are fakes."""
+from __future__ import annotations
+
+import json
+import os
+
+import pytest
+
+from emuwarez_uploadrr.database import connect, init_db
+from emuwarez_uploadrr.integrations import tmdb
+from emuwarez_uploadrr.services import (batches, emu_catalog, intake_folder, media_info_service, scheduler,
+                                        source_assistant, upload_checks)
+from emuwarez_uploadrr.services.instances import add_instance, get_instance, remove_instance
+from emuwarez_uploadrr.services.library import carpeta
+from emuwarez_uploadrr.services.notification_center import list_notifications
+from emuwarez_uploadrr.services.settings import get_setting_raw, set_setting_canonical
+
+MEDIA = {"video_codec": "H.264", "audio_codec": "EAC3", "audio_languages": "ESP / ENG", "subtitle_languages": "ESP"}
+CON_ID = "Oppenheimer (2023) {tmdb-872585}/Oppenheimer.2023.1080p.AMZN.WEB-DL.DDP5.1.H.264-GRUPO.mkv"
+SIN_ID = "Oppenheimer.2023.1080p.AMZN.WEB-DL.DDP5.1.H.264-GRUPO.mkv"
+VERDE = {"ready": True, "checks": [{"id": "x", "status": "ok"}], "avisos": []}
+
+
+@pytest.fixture(autouse=True)
+def _limpio():
+    intake_folder._OBSERVED.clear()
+    yield
+    intake_folder._OBSERVED.clear()
+
+
+@pytest.fixture
+def falsos(monkeypatch):
+    """The fakes, and what they were asked: `checks`/`catalogo` decide the answers, `encolados` records the queue."""
+    estado = {"checks": dict(VERDE), "entorno": dict(VERDE), "catalogo": {"available": True, "conclusion": None},
+              "encolados": [], "campos": {"fields": {"tag": "GRUPO"}}}
+    monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda ruta: dict(MEDIA))
+    monkeypatch.setattr(carpeta, "PAUSA_ENTRE_TITULOS", 0)
+    monkeypatch.setattr(tmdb, "search", lambda kind, q, **_: [
+        {"id": 872585, "title": "Oppenheimer", "original_title": "Oppenheimer", "release_date": "2023-07-19"}])
+    monkeypatch.setattr(tmdb, "get_details", lambda kind, i, **_: {
+        "id": int(i), "title": "Oppenheimer", "original_title": "Oppenheimer", "release_date": "2023-07-19",
+        "imdb_id": "tt15398776", "poster_path": "/p.jpg"})
+    monkeypatch.setattr(upload_checks, "run_upload_checks", lambda conn, item_id, *, scope="all", **_: dict(
+        estado["entorno"] if scope == "environment" else estado["checks"]))
+    monkeypatch.setattr(emu_catalog, "get_item_comparison", lambda conn, item_id, **_: dict(estado["catalogo"]))
+    monkeypatch.setattr(source_assistant, "build_editable_nomenclature_fields",
+                        lambda item_id, conn=None, tag_override=None: {**estado["campos"], "tag_override": tag_override})
+
+    def encolar(conn, entries, tracker_ids, **kw):
+        estado["encolados"].append((entries, list(tracker_ids), kw))
+        return {"lote_id": "x", "encolados": len(tracker_ids), "saltados": 0,
+                "resultados": [{"item_id": entries[0]["item_id"], "tracker": t, "status": "queued", "job_id": 1,
+                                "errors": []} for t in tracker_ids]}
+
+    monkeypatch.setattr(batches, "enqueue_batch", encolar)
+    return estado
+
+
+@pytest.fixture
+def raiz(tmp_path):
+    r = tmp_path / "entrada"
+    r.mkdir()
+    return r
+
+
+@pytest.fixture
+def conn(isolated_db, raiz):
+    c = connect(isolated_db / "emuwarez_uploadrr.db")
+    init_db(c)
+    set_setting_canonical(c, "tmdb.api_key", "clave-tmdb")
+    c.commit()
+    yield c
+    c.close()
+
+
+@pytest.fixture
+def instancia(conn, raiz):
+    return get_instance(conn, add_instance(conn, "carpeta", "Entrada", str(raiz), ""))
+
+
+def _dejar(raiz, rel, n=10):
+    f = raiz / rel
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_bytes(b"x" * n)
+    return f
+
+
+def _activar(conn, instancia, **reglas):
+    """Turns it on and runs the first check, which records what the folder holds then (nothing, in most tests)."""
+    guardadas = intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"], **reglas})
+    intake_folder.watch_intake_folders(conn)
+    return guardadas
+
+
+def _vigilar(conn):
+    return intake_folder.watch_intake_folders(conn)
+
+
+def _avisos(conn):
+    return [n for n in list_notifications(conn, limit=50) if n["event_type"] == "intake_ready"]
+
+
+def _marca(conn, rel_contiene):
+    fila = next(r for r in conn.execute("SELECT * FROM library_items WHERE item_type = 'movie'")
+                if rel_contiene in r["path"])
+    return json.loads(fila["raw_json"]).get("entrada")
+
+
+def test_un_fichero_se_toma_cuando_no_cambia_en_dos_vistazos(conn, raiz, instancia, falsos):
+    _activar(conn, instancia)
+    f = _dejar(raiz, CON_ID, 10)
+    assert _vigilar(conn)[0] == "completed" and _avisos(conn) == []      # first look: only noted
+    f.write_bytes(b"x" * 20)                                              # still being copied
+    _vigilar(conn)
+    assert _avisos(conn) == []
+    assert conn.execute("SELECT COUNT(*) FROM library_items").fetchone()[0] == 0   # not even scanned
+    estado, resumen = _vigilar(conn)                                      # same size and mtime twice: taken
+    assert estado == "completed" and "1 nuevos (1 listos" in resumen
+    (aviso,) = _avisos(conn)
+    assert aviso["title"] == "Listo para subir" and aviso["content_title"] == "Oppenheimer"
+    assert aviso["link"].startswith("/subir/") and "eMuwarez" in aviso["body"]
+    assert _marca(conn, "Oppenheimer")["estado"] == "listo"
+    assert falsos["encolados"] == []   # «Subir sola» is off by default
+    # Nothing new: no second notice, not after a scan either (the mark survives it).
+    from emuwarez_uploadrr.services import library
+    library.sync_instance(conn, get_instance(conn, instancia.id))
+    _vigilar(conn)
+    assert len(_avisos(conn)) == 1
+
+
+def test_lo_que_ya_habia_al_activarla_no_se_anuncia(conn, raiz, instancia, falsos):
+    from emuwarez_uploadrr.services import library
+    _dejar(raiz, CON_ID)
+    library.sync_instance(conn, instancia)
+    _dejar(raiz, "Dune (2021) {tmdb-438631}/Dune.2021.1080p.WEB-DL.mkv")   # there, but the library hasn't seen it yet
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"], "auto_upload": True})
+    assert intake_folder.get_rules(conn, instancia.id)["base_pendiente"] is True
+    _vigilar(conn)                                     # scans and records both, announces nothing
+    assert intake_folder.get_rules(conn, instancia.id)["base_pendiente"] is False
+    assert _marca(conn, "Oppenheimer")["estado"] == _marca(conn, "Dune")["estado"] == "previo"
+    _vigilar(conn)
+    _vigilar(conn)
+    # Changed later (track edits, a new copy): still not announced, nor uploaded.
+    f = raiz / CON_ID
+    f.write_bytes(b"y" * 30)
+    os.utime(f, (1_700_000_000, 1_700_000_000))
+    _vigilar(conn)
+    _vigilar(conn)
+    assert _avisos(conn) == [] and falsos["encolados"] == []
+    # What arrives afterwards is.
+    _dejar(raiz, "Peli (2020) {tmdb-100}/Peli.2020.1080p.WEB-DL.mkv")
+    _vigilar(conn)
+    _vigilar(conn)
+    assert [a["title"] for a in _avisos(conn)] == ["Subida encolada"]
+
+
+def test_si_la_carpeta_apunta_a_otra_ruta_lo_que_hay_alli_no_es_nuevo(conn, raiz, tmp_path, instancia, falsos):
+    from emuwarez_uploadrr.services.instances import update_instance
+    _activar(conn, instancia, auto_upload=True)
+    otra = tmp_path / "pelis"
+    _dejar(otra, CON_ID)
+    update_instance(conn, instancia.id, url=str(otra))
+    assert intake_folder.get_rules(conn, instancia.id)["base_pendiente"] is True
+    for _ in range(3):
+        _vigilar(conn)
+    assert _avisos(conn) == [] and falsos["encolados"] == []
+    assert _marca(conn, "Oppenheimer")["estado"] == "previo"
+
+
+def test_un_fallo_a_media_comprobacion_no_se_traga_los_avisos(conn, raiz, instancia, falsos, monkeypatch):
+    _activar(conn, instancia)
+    _dejar(raiz, CON_ID)
+    _dejar(raiz, "Dune (2021) {tmdb-438631}/Dune.2021.1080p.WEB-DL.mkv")
+    real = intake_folder.evaluate
+    vistos = []
+
+    def evaluar(conn, row, rules):
+        vistos.append(row["title"])
+        if len(vistos) == 2:
+            raise RuntimeError("boom")
+        return real(conn, row, rules)
+
+    monkeypatch.setattr(intake_folder, "evaluate", evaluar)
+    _vigilar(conn)
+    with pytest.raises(RuntimeError):
+        _vigilar(conn)
+    assert [a["title"] for a in _avisos(conn)] == ["Listo para subir"]   # the first one, already marked
+
+
+def test_sin_identificar_avisa_y_vuelve_cuando_se_confirma(conn, raiz, instancia, falsos):
+    _activar(conn, instancia)
+    _dejar(raiz, SIN_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    assert [a["title"] for a in _avisos(conn)] == ["Falta identificarlo"]
+    _vigilar(conn)
+    assert len(_avisos(conn)) == 1
+    peli = conn.execute("SELECT id FROM library_items WHERE item_type = 'movie'").fetchone()["id"]
+    carpeta.identificar(conn, peli, "872585", "movie")
+    _vigilar(conn)
+    assert [a["title"] for a in _avisos(conn)] == ["Listo para subir", "Falta identificarlo"]
+
+
+def test_bloqueado_dice_por_que(conn, raiz, instancia, falsos):
+    falsos["checks"] = {"ready": False, "checks": [{"status": "fail", "label": "Audio sin idioma", "message": "pista 1"}]}
+    _activar(conn, instancia)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    (aviso,) = _avisos(conn)
+    assert aviso["title"] == "No se puede subir" and "Audio sin idioma: pista 1" in aviso["body"]
+
+
+def test_sube_sola_solo_si_todo_esta_verde(conn, raiz, instancia, falsos):
+    _activar(conn, instancia, auto_upload=True, tag="GRUPO", anonymous=True)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    ((entradas, trackers_, kw),) = falsos["encolados"]
+    assert trackers_ == ["emu"] and kw["anonymous"] is True and kw["maximum"] == 1
+    assert entradas[0]["campos"] == {"tag": "GRUPO"} and entradas[0]["checks"]["ready"]
+    (aviso,) = _avisos(conn)
+    assert aviso["title"] == "Subida encolada" and "(beta)" in aviso["body"]
+    assert _marca(conn, "Oppenheimer") | {"firma": None} == {"estado": "encolado", "firma": None, "encolado": ["emu"],
+                                                             "trackers": {"emu": {"estado": "listo"}}}
+
+
+def test_anonima_sin_marcar_deja_decidir_a_las_marcas_del_grupo(conn, raiz, instancia, falsos):
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    ((_, _, kw),) = falsos["encolados"]
+    assert kw["anonymous"] is None
+
+
+def test_con_varios_trackers_cada_uno_pasa_su_entorno(conn, raiz, instancia, falsos, monkeypatch):
+    monkeypatch.setattr(intake_folder.trackers, "motivo_para_no_subir", lambda conn, t: None)
+    monkeypatch.setattr(upload_checks, "run_upload_checks", lambda conn, item_id, *, scope="all", tracker=None, **_: (
+        {"ready": False, "checks": [{"status": "fail"}]} if scope == "environment" and tracker == "emu"
+        else dict(VERDE | {"tracker": tracker})))
+    _activar(conn, instancia, auto_upload=True, trackers=["nobs", "emu"])
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    ((entradas, trackers_, _),) = falsos["encolados"]
+    assert trackers_ == ["nobs"] and entradas[0]["checks"]["tracker"] == "nobs"
+
+
+@pytest.mark.parametrize("cambio, motivo", [
+    ({"checks": {"ready": True, "checks": [{"status": "ok"}, {"status": "skip"}], "avisos": []}}, "avisos"),
+    ({"checks": {"ready": True, "checks": [{"status": "ok"}], "avisos": ["Fuente estimada"]}}, "avisos"),
+    ({"catalogo": {"available": False, "matches": []}}, "catálogo"),
+    ({"entorno": {"ready": False, "checks": [{"status": "fail"}]}}, "entorno"),
+    ({"campos": {"fields": {"tag": "GRUPO"}, "source_warning": "estimada"}}, "nombre"),
+    ({"campos": {"blocked": True, "error": "MediaInfo no responde"}}, "nombre"),
+])
+def test_no_sube_sola_con_un_aviso(conn, raiz, instancia, falsos, cambio, motivo):
+    falsos.update(cambio)
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    assert falsos["encolados"] == []
+    (aviso,) = _avisos(conn)
+    assert aviso["title"] == "Listo para subir" and "No se ha subido solo" in aviso["body"] and motivo in aviso["body"]
+
+
+def test_no_sube_sola_si_el_catalogo_ya_lo_tiene(conn, raiz, instancia, falsos):
+    falsos["catalogo"] = {"available": True, "conclusion": {"ya_lo_tiene": True}}
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    assert falsos["encolados"] == []
+    (aviso,) = _avisos(conn)
+    assert aviso["title"] == "No se puede subir" and "Ya hay uno igual o mejor" in aviso["body"]
+
+
+def test_no_sube_sola_lo_identificado_por_una_propuesta(conn, raiz, instancia, falsos):
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, SIN_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    carpeta.identificar_sugeridas(conn, instancia.id)   # a guess by name, confirmed in bulk
+    _vigilar(conn)
+    assert falsos["encolados"] == []
+    assert "propuesta de TMDb" in _avisos(conn)[0]["body"]
+
+
+def test_muchos_de_golpe_van_en_un_aviso(conn, raiz, instancia, falsos):
+    _activar(conn, instancia)
+    for n in range(intake_folder.NOTICES_PER_FOLDER + 1):
+        _dejar(raiz, f"Peli {n} (2020) {{tmdb-{100 + n}}}/Peli.{n}.2020.1080p.WEB-DL.mkv")
+    _vigilar(conn)
+    _vigilar(conn)
+    (aviso,) = _avisos(conn)
+    assert aviso["title"] == "6 nuevos en «Entrada»" and aviso["link"] == "/library"
+
+
+def test_reglas_validas_y_al_borrar_la_carpeta_se_van(conn, instancia):
+    with pytest.raises(ValueError):
+        intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": []})
+    with pytest.raises(ValueError):
+        intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"], "tag": "a/b"})
+    with pytest.raises(ValueError):
+        intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["nope"]})
+    guardadas = _activar(conn, instancia, tag=" GRUPO ")
+    assert guardadas == {"enabled": True, "trackers": ["emu"], "tag": "GRUPO", "anonymous": False,
+                         "auto_upload": False, "base_pendiente": True}
+    assert intake_folder.get_rules(conn, instancia.id) == guardadas | {"base_pendiente": False}
+    remove_instance(conn, instancia.id)
+    assert get_setting_raw(conn, f"carpeta_entrada.{instancia.id}") is None
+
+
+def test_solo_en_una_carpeta_manual(conn):
+    radarr = add_instance(conn, "radarr", "Radarr", "http://radarr:7878", "clave")
+    with pytest.raises(LookupError):
+        intake_folder.save_rules(conn, radarr, {"enabled": True, "trackers": ["emu"]})
+
+
+def test_la_tarea_esta_registrada_y_sin_carpetas_no_hace_nada(conn):
+    r = scheduler.run_scheduled_task(conn, scheduler.TASK_INTAKE)
+    assert (r["status"], r["summary"]) == ("completed", "No hay carpetas de entrada")
+
+
+def test_api_lee_y_guarda_las_reglas(client, auth_headers, raiz):
+    creada = client.post("/api/instances", headers=auth_headers,
+                         json={"type": "carpeta", "name": "Entrada", "url": str(raiz), "api_key": ""})
+    assert creada.status_code == 201
+    inst = next(i for i in client.get("/api/instances", headers=auth_headers).json() if i["type"] == "carpeta")
+    leidas = client.get(f"/api/instances/{inst['id']}/entrada", headers=auth_headers).json()
+    assert leidas["enabled"] is False and leidas["trackers"] == ["emu"]
+    assert {"id": "emu", "name": "eMuwarez"} in leidas["available_trackers"]
+    guardadas = client.put(f"/api/instances/{inst['id']}/entrada", headers=auth_headers,
+                           json={"enabled": True, "trackers": ["emu"], "tag": "GRUPO", "anonymous": True,
+                                 "auto_upload": True})
+    assert guardadas.status_code == 200 and guardadas.json()["auto_upload"] is True
+    mal = client.put(f"/api/instances/{inst['id']}/entrada", headers=auth_headers,
+                     json={"enabled": True, "trackers": []})
+    assert mal.status_code == 400
+    assert client.get("/api/instances/9999/entrada", headers=auth_headers).status_code == 404
+
+
+def test_la_migracion_activa_el_aviso_en_la_campana_de_quien_ya_guardo_sus_eventos(conn):
+    from emuwarez_uploadrr.database import _migrate_ui_receives_intake_notice
+    from emuwarez_uploadrr.services.settings import set_setting
+    campana = lambda: [f["value"] for f in conn.execute("SELECT value FROM settings WHERE key = 'notify.ui.events'")]
+    _migrate_ui_receives_intake_notice(conn)
+    assert campana() == []                                       # not configured: it gets everything already
+    set_setting(conn, "notify.ui.events", "upload_completed")
+    _migrate_ui_receives_intake_notice(conn)
+    _migrate_ui_receives_intake_notice(conn)                     # safe to run twice
+    assert campana() == ["upload_completed,intake_ready"]

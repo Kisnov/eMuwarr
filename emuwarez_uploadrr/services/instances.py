@@ -130,6 +130,9 @@ def update_instance(
         actual_row = conn.execute("SELECT url, api_key FROM instances WHERE id = ?", (instance_id,)).fetchone()
         if before is not None and actual_row is not None and (actual_row["url"], actual_row["api_key"]) != before:
             forget_instance_sync(conn, instance_id)
+            if actual_row["url"] != before[0]:
+                from .intake_folder import folder_moved
+                folder_moved(conn, instance_id)   # what the new folder already holds isn't new
     if name is not None:
         # La biblioteca guarda el nombre de la instancia en cada ficha; si no, hasta la próxima sincronización
         # (días, con la instancia apagada) la interfaz sigue enseñando el viejo.
@@ -168,6 +171,8 @@ def remove_instance(conn: sqlite3.Connection, instance_id: int) -> bool:
         _, peticiones = borrar_biblioteca(conn, "instance_id = ?", (instance_id,))
         cur = conn.execute("DELETE FROM instances WHERE id = ?", (instance_id,))
         conn.execute("DELETE FROM app_state WHERE key = ?", (_last_sync_key(instance_id),))
+        from .intake_folder import forget_rules
+        forget_rules(conn, instance_id)
         conn.commit()
     volver_a_cruzar_peticiones(conn, peticiones)
     return cur.rowcount > 0

@@ -473,6 +473,9 @@ def escanear(conn: sqlite3.Connection, instance: InstanceConfig, *, visto: str, 
         estado = os.stat(ruta)
         mtime, size = int(estado.st_mtime), int(estado.st_size)
         size = _peso(ruta, size)
+        if entrada := _raw(guardada).get("entrada"):
+            # What the intake folder did with this file (services/intake_folder.py); it compares it with mtime and size.
+            raw = {**raw, "entrada": entrada}
         item = _item(
             instance, item_type, external_id, path=ruta, size_bytes=size, resolution=info["resolucion"],
             source=info["fuente"], release_group=info["grupo"], local_status=LocalStatus.AVAILABLE.value,
@@ -689,7 +692,7 @@ def identificar(conn, item_id: int, tmdb_id: str, tipo: str | None = None, *, re
         for principal in _iguales(conn, actual):
             if origen != "usuario" and principal["id"] != actual["id"] and not _ids_compatibles(principal, ficha):
                 continue
-            raw = {k: v for k, v in _raw(principal).items() if k in ("guessit", "mtime")}
+            raw = {k: v for k, v in _raw(principal).items() if k in ("guessit", "mtime", "entrada")}
             raw["identificacion"] = origen
             if kind == "tv":
                 raw["temporadas"] = temporadas

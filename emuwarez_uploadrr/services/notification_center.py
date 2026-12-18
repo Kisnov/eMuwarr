@@ -48,6 +48,8 @@ EVENT_TYPES: dict[str, str] = {
     "version_available": N_("Versión nueva disponible"),
     # El asistente terminó de comprobar una subida mientras se miraba otra sección (avisar_subida_preparada).
     "upload_prepared": N_("Subida preparada en el asistente"),
+    # services/intake_folder.py: a new file in an intake folder is ready (or queued, or blocked).
+    "intake_ready": N_("Nuevo en una carpeta de entrada"),
     # services/account_alerts.py: lo que cambia en tu cuenta de eMuwarez entre una lectura del perfil y la siguiente.
     "cuenta_hr_nuevo": N_("H&R nuevo en eMuwarez"),
     "cuenta_grupo_cambia": N_("Cambio de grupo en eMuwarez"),

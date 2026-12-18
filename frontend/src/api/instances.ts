@@ -42,3 +42,26 @@ export async function syncInstance(id: number): Promise<SyncResponse> {
 export async function deleteInstance(id: number): Promise<OkResponse> {
   return api.delete<OkResponse>(`/instances/${id}`)
 }
+
+/** A manual folder's intake rules (services/intake_folder.py): new files are prepared and announced, and with
+ *  `auto_upload` (beta) queued when nothing could be wrong. */
+export interface IntakeRules {
+  enabled: boolean
+  trackers: string[]
+  tag: string
+  anonymous: boolean
+  auto_upload: boolean
+}
+
+export interface IntakeRulesResponse extends IntakeRules {
+  /** The trackers it can upload to now, to choose from. */
+  available_trackers: { id: string; name: string }[]
+}
+
+export async function getIntakeRules(id: number): Promise<IntakeRulesResponse> {
+  return api.get<IntakeRulesResponse>(`/instances/${id}/entrada`)
+}
+
+export async function saveIntakeRules(id: number, rules: IntakeRules): Promise<IntakeRulesResponse> {
+  return api.put<IntakeRulesResponse>(`/instances/${id}/entrada`, rules)
+}
