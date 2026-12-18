@@ -278,6 +278,11 @@ export function TechInfoCardIcon() {
   )
 }
 
+// "Archivo entero" — a shield with a tick, for the whole-file decode check.
+export function IntegrityCardIcon() {
+  return <Icon><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="M9 12l2 2 4-4" /></Icon>
+}
+
 // "Identificadores externos" — a link/chain, for TMDb/IMDb/TVDB/MAL.
 export function ExternalIdsCardIcon() {
   return (
