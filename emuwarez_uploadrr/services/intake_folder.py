@@ -541,10 +541,11 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
                 continue   # it was there before: never announced, even if it changes (track edits, a new copy)
             # Marked by a check cut before its notice: announced now. Unless it was judged by rules that changed since
             # (a check that saw them change couldn't always unmark it) and nothing was queued: then it's judged again.
-            if mark.get("firma") == signature and mark.get("aviso_pendiente") and (
-                    mark.get("encolando") or mark.get("encolado") or mark.get("generacion") == rules["generacion"]):
-                done.append((row, _settle(conn, row, mark)))
-                continue
+            if mark.get("firma") == signature and mark.get("aviso_pendiente"):
+                settled = _settle(conn, row, mark)   # a queue it reached is never queued again
+                if settled.get("encolado") or mark.get("generacion") == rules["generacion"]:
+                    done.append((row, settled))
+                    continue
             if mark.get("firma") == signature and not mark.get("aviso_pendiente") and (
                     mark.get("estado") != UNIDENTIFIED or not row["tmdb_id"]):
                 continue

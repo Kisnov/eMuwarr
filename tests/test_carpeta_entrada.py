@@ -752,6 +752,35 @@ def test_si_se_cae_al_encolar_la_cola_dice_lo_que_paso(conn, raiz, instancia, fa
     assert "encolando" not in _marca(conn, "Oppenheimer")
 
 
+@pytest.mark.parametrize("llego_a_encolar", [True, False])
+def test_si_se_cae_al_encolar_y_cambian_las_reglas_solo_se_rejuzga_lo_no_encolado(conn, raiz, instancia, falsos,
+                                                                                   monkeypatch, llego_a_encolar):
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    encolar = batches.enqueue_batch
+
+    def se_cae(c, entries, tracker_ids, **kw):
+        if llego_a_encolar:
+            c.execute("INSERT INTO upload_jobs (library_item_id, title, path, tracker) VALUES (?, 'x', 'x', ?)",
+                      (entries[0]["item_id"], tracker_ids[0]))
+            c.commit()
+        raise _SeCae()
+
+    monkeypatch.setattr(batches, "enqueue_batch", se_cae)
+    _vigilar(conn)
+    with pytest.raises(_SeCae):
+        _vigilar(conn)
+    monkeypatch.setattr(batches, "enqueue_batch", encolar)
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})   # «Subir sola» off
+    _vigilar(conn)
+    (aviso,) = _avisos(conn)
+    if llego_a_encolar:   # it reached the queue: announced as such, never judged (or queued) again
+        assert aviso["title"] == "Subida encolada" and _marca(conn, "Oppenheimer")["estado"] == "encolado"
+    else:   # nothing queued and the rules changed: judged again by the new ones
+        assert aviso["title"] == "Listo para subir" and "No se ha subido solo" not in aviso["body"]
+    assert falsos["encolados"] == [] and "encolando" not in _marca(conn, "Oppenheimer")
+
+
 def test_no_se_encola_si_el_catalogo_lo_tiene_desde_la_comprobacion(conn, raiz, instancia, falsos, monkeypatch):
     _activar(conn, instancia, auto_upload=True)
     _dejar(raiz, CON_ID)
