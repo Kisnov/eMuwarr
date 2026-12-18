@@ -74,7 +74,7 @@ def is_enabled(conn: sqlite3.Connection) -> bool:
 
 
 def last_known_enabled() -> bool:
-    """`is_enabled` as this process last saw it (every /mcp request and every change from Settings update it)."""
+    """`is_enabled` as this process last saw it (each /mcp request and each switch change refresh it)."""
     with _enabled_lock:
         return _last_known_enabled
 
