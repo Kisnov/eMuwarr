@@ -238,17 +238,26 @@ def test_through_a_symbolic_link_the_title_and_names_stay(db_conn, tmp_path, mon
     assert check["message"] == "El título interno «Peli www.falsa.com» lleva «www.falsa.com». " + CLOSING
 
 
-def test_edits_apply(db_conn, tmp_path, monkeypatch):
+def test_edits_apply(db_conn, tmp_path):
     f = tmp_path / "a.mkv"
     f.write_bytes(b"x")
     assert uc._edits_apply(db_conn, str(f), {"tipo": "simbólico"}) is False
     assert uc._edits_apply(db_conn, str(f), {"tipo": "duro"}) is True
+    # A shared file is only edited on a reflink copy, which most NAS disks can't make: the notice keeps the names.
     (tmp_path / "b.mkv").hardlink_to(f)
-    assert uc._edits_apply(db_conn, str(f), {"tipo": "duro"}) is True
-    from emuwarez_uploadrr.services import settings
-    monkeypatch.setattr(settings, "leer_ajuste", lambda conn, key: key == "remux_no_reflink_copies")
     assert uc._edits_apply(db_conn, str(f), {"tipo": "duro"}) is False
     assert uc._edits_apply(db_conn, str(tmp_path / "gone.mkv"), {}) is False
+
+
+def test_a_title_tag_joined_to_the_title_stays_in_the_notice():
+    joined = [{"kind": "title", "rule": "site", "value": "Peli / Peli - www.falsa.com", "match": "www.falsa.com"}]
+    assert uc.spam_notice(joined, renames_tracks=True, rewrites_title=True) == (
+        "El título interno «Peli / Peli - www.falsa.com» lleva «www.falsa.com». " + CLOSING)
+
+
+@pytest.mark.parametrize("count", ["inf", "Infinity", "-inf", "nan", "abc", None])
+def test_odd_line_counts_are_no_advert(count):
+    assert not ss.is_advert({"@type": "Text", "Title": "Subido por Fulano", "ElementCount": count})
 
 
 def test_upload_checks_say_nothing_for_a_clean_file(db_conn, tmp_path, monkeypatch):

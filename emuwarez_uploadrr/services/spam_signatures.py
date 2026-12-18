@@ -93,7 +93,7 @@ def is_advert(track: dict) -> bool:
 def _lines(track: dict) -> Optional[int]:
     try:
         return int(float(track.get("ElementCount")))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
 
 

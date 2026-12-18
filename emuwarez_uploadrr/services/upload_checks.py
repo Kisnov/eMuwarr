@@ -125,7 +125,8 @@ def spam_notice(findings: list[dict], *, renames_tracks: bool, rewrites_title: b
                 and re.search(r"(?<![a-z0-9])" + re.escape(group) + r"(?![a-z0-9])", str(f.get("match") or "").lower())):
             continue
         kind, value, match = f.get("kind"), _clip(f.get("value") or ""), _clip(f.get("match") or "")
-        if kind == "title" and not rewrites_title:
+        # MediaInfo joins the segment title and a global TITLE tag with " / "; preparation only rewrites the first.
+        if kind == "title" and (not rewrites_title or " / " in str(f.get("value") or "")):
             sentences.append(t("El título interno «{value}» lleva «{match}».", value=value, match=match))
         elif kind == "track_name" and not renames_tracks:
             sentences.append(t("El nombre de {track}, «{value}», lleva «{match}».", track=_track_label(f),
@@ -146,17 +147,17 @@ def spam_notice(findings: list[dict], *, renames_tracks: bool, rewrites_title: b
 
 
 def _edits_apply(conn: sqlite3.Connection, path: str, link: dict) -> bool:
-    """Whether preparing the upload will be able to rewrite the internal title and track names: not through a
-    symbolic link to another disk, nor on a file a torrent shares with «No hacer nunca copias reflink» on. (A reflink
-    copy that fails on the day is only known then.)"""
+    """Whether preparing the upload will surely rewrite the internal title and track names: only on a file nobody
+    else links to that can be written. Not through a symbolic link to another disk, and not on a shared file, whose
+    edits go to a reflink copy that ext4 and most NAS disks can't make (or that «No hacer nunca copias reflink» rules
+    out): there the notice keeps them, better a notice too many than a signature uploaded without one."""
     if link.get("tipo") == "simbólico":
         return False
-    from .settings import leer_ajuste
     try:
         shared = os.stat(path).st_nlink > 1
     except OSError:
         return False
-    return not (shared and leer_ajuste(conn, "remux_no_reflink_copies"))
+    return not shared and os.access(path, os.W_OK) and os.access(os.path.dirname(path) or ".", os.W_OK)
 
 
 def _track_notices(path: str, chosen: dict | None, source: str | None, add_skip, conn: sqlite3.Connection,
