@@ -354,3 +354,19 @@ def test_la_migracion_activa_el_aviso_en_la_campana_de_quien_ya_guardo_sus_event
     _migrate_ui_receives_intake_notice(conn)
     _migrate_ui_receives_intake_notice(conn)                     # safe to run twice
     assert campana() == ["upload_completed,intake_ready"]
+
+
+def test_un_capitulo_toma_la_identificacion_y_el_poster_de_su_serie(conn, raiz, instancia, falsos, monkeypatch):
+    """An episode's parent is its season; the series (and its «identificacion» and poster) is the season's parent."""
+    monkeypatch.setattr(tmdb, "get_details", lambda kind, i, **_: {
+        "id": int(i), "name": "Shōgun", "original_name": "Shōgun", "first_air_date": "2024-02-27",
+        "external_ids": {"imdb_id": "tt2788316", "tvdb_id": 392573}, "poster_path": "/serie.jpg",
+        "seasons": [{"season_number": 1, "episode_count": 10, "air_date": "2024-02-27"}]})
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, "Shogun (2024) {tmdb-126308}/Season 01/Shogun.2024.S01E01.1080p.DSNP.WEB-DL.DDP5.1.H.264-GRUPO.mkv")
+    _vigilar(conn)
+    _vigilar(conn)
+    capitulo = dict(conn.execute("SELECT * FROM library_items WHERE item_type = 'episode'").fetchone())
+    assert intake_folder._identified_by(conn, capitulo) == "id"
+    assert intake_folder._poster(conn, {**capitulo, "poster_url": None}).endswith("/serie.jpg")
+    assert len(falsos["encolados"]) == 1
