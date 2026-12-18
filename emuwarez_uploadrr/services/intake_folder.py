@@ -335,14 +335,14 @@ def _names(ids) -> str:
     return ", ".join(trackers.obtener(t).nombre for t in ids)
 
 
-def _notify(conn: sqlite3.Connection, folder: str, done: list[tuple[dict, dict]]) -> None:
-    from .notification_center import emit
+def _notices(conn: sqlite3.Connection, folder: str, done: list[tuple[dict, dict]]) -> list[tuple[list, str, str, dict]]:
+    """What to announce for the marked files: (rows it covers, title, body, emit's other arguments)."""
     if len(done) > NOTICES_PER_FOLDER:
         ready = sum(1 for _, m in done if m["estado"] in (READY, QUEUED))
-        emit(conn, "intake_ready", i18n.t("{n} nuevos en «{carpeta}»", n=len(done), carpeta=folder),
-             i18n.t("{listos} listos para subir; el resto, por revisar.", listos=ready), link="/library",
-             level="info" if ready else "warning")
-        return
+        return [([row for row, _ in done], i18n.t("{n} nuevos en «{carpeta}»", n=len(done), carpeta=folder),
+                 i18n.t("{listos} listos para subir; el resto, por revisar.", listos=ready),
+                 {"link": "/library", "level": "info" if ready else "warning"})]
+    notices = []
     for row, mark in done:
         common = {"content_title": row["title"], "poster_url": _poster(conn, row)}
         state = mark["estado"]
@@ -350,22 +350,53 @@ def _notify(conn: sqlite3.Connection, folder: str, done: list[tuple[dict, dict]]
         if state == QUEUED:
             body = i18n.t("Nuevo en «{carpeta}»: se ha encolado solo para {trackers} (beta).", carpeta=folder,
                           trackers=_names(mark["encolado"]))
-            emit(conn, "intake_ready", i18n.t("Subida encolada"), body, link="/uploads", **common)
+            notices.append(([row], i18n.t("Subida encolada"), body, {"link": "/uploads", **common}))
         elif state == READY:
             body = i18n.t("Nuevo en «{carpeta}»: se puede subir a {trackers}.", carpeta=folder,
                           trackers=_names(t for t, p in per.items() if p["estado"] == READY))
             if mark.get("sin_subir_solo"):
                 body += " " + i18n.t("No se ha subido solo: {motivo}.", motivo=mark["sin_subir_solo"])
-            emit(conn, "intake_ready", i18n.t("Listo para subir"), body, link=f"/subir/{row['id']}", **common)
+            notices.append(([row], i18n.t("Listo para subir"), body, {"link": f"/subir/{row['id']}", **common}))
         elif state == UNIDENTIFIED:
-            emit(conn, "intake_ready", i18n.t("Falta identificarlo"),
-                 i18n.t("Nuevo en «{carpeta}»: confirma su ficha de TMDb en Biblioteca para poder subirlo.",
-                        carpeta=folder), link="/library", level="warning", **common)
+            notices.append(([row], i18n.t("Falta identificarlo"),
+                            i18n.t("Nuevo en «{carpeta}»: confirma su ficha de TMDb en Biblioteca para poder subirlo.",
+                                   carpeta=folder), {"link": "/library", "level": "warning", **common}))
         else:
             reason = next((p["motivo"] for p in per.values() if p.get("motivo")), "")
-            emit(conn, "intake_ready", i18n.t("No se puede subir"),
-                 i18n.t("Nuevo en «{carpeta}»: {motivo}", carpeta=folder, motivo=reason), link=f"/subir/{row['id']}",
-                 level="warning", **common)
+            notices.append(([row], i18n.t("No se puede subir"),
+                            i18n.t("Nuevo en «{carpeta}»: {motivo}", carpeta=folder, motivo=reason),
+                            {"link": f"/subir/{row['id']}", "level": "warning", **common}))
+    return notices
+
+
+def _notify(conn: sqlite3.Connection, folder: str, done: list[tuple[dict, dict]]) -> None:
+    """Each notice is stored in the same commit that clears its files' «aviso_pendiente», so a notice that fails later in
+    the batch never brings back one already given; Discord/Telegram get it only after that commit. While a library sync
+    holds the rows the notice is stored alone and the flag stays (the next check would repeat it rather than lose it)."""
+    from .library import SyncAlreadyRunning, _sin_sincronizar
+    from .notification_center import emit, forward
+    for rows, title, body, extra in _notices(conn, folder, done):
+        try:
+            try:
+                with _sin_sincronizar():
+                    emit(conn, "intake_ready", title, body, dispatch=False, commit=False, **extra)
+                    _clear_pending(conn, rows, {row["id"]: mark for row, mark in done})
+                    conn.commit()
+            except SyncAlreadyRunning:
+                emit(conn, "intake_ready", title, body, dispatch=False, **extra)
+        except BaseException:
+            conn.rollback()
+            raise
+        forward(conn, "intake_ready", title, body, **extra)
+
+
+def _clear_pending(conn: sqlite3.Connection, rows: list, marks: dict) -> None:
+    """These files' notice is being stored: they no longer wait for one. Does NOT commit."""
+    for row in rows:
+        current = conn.execute("SELECT raw_json FROM library_items WHERE id = ?", (row["id"],)).fetchone()
+        stored = (_raw(current).get("entrada") or {}) if current else {}
+        if stored.get("aviso_pendiente") and stored.get("firma") == marks[row["id"]].get("firma"):
+            _write_mark(conn, row["id"], {k: v for k, v in stored.items() if k != "aviso_pendiente"}, commit=False)
 
 
 def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
@@ -415,7 +446,9 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
                 new_mark["trackers"] = result["trackers"]
             # Written before anything is queued: a check that can't write it (a library sync started) queues nothing
             # and the next one looks again; once queued, a later failed write can't queue it a second time.
-            with _sin_sincronizar():
+            with _sin_sincronizar(), _RULES:
+                if not _still_stands(conn, instance.id, rules):
+                    break   # saved or moved while it was checked: the next check judges it by the new rules
                 _write_mark(conn, row["id"], new_mark)
             if rules.get("auto_upload") and result["estado"] == READY:
                 try:
@@ -439,29 +472,11 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
     finally:
         if done:   # what was marked is announced, even when a later file stopped the check
             _notify(conn, instance.name, done)
-            _notified(conn, done)
     for _row, mark in done:
         counts["nuevos"] += 1
         counts["listos"] += mark["estado"] == READY
         counts["encolados"] += mark["estado"] == QUEUED
     return counts
-
-
-def _notified(conn: sqlite3.Connection, done: list[tuple[dict, dict]]) -> None:
-    """The notices are stored: their files no longer wait for one. A sync holding the rows leaves the flag, and the next
-    check would announce them again rather than not at all."""
-    from .library import SyncAlreadyRunning, _sin_sincronizar
-    try:
-        with _sin_sincronizar():
-            for row, mark in done:
-                current = conn.execute("SELECT raw_json FROM library_items WHERE id = ?", (row["id"],)).fetchone()
-                stored = (_raw(current).get("entrada") or {}) if current else {}
-                if stored.get("aviso_pendiente") and stored.get("firma") == mark.get("firma"):
-                    _write_mark(conn, row["id"], {k: v for k, v in stored.items() if k != "aviso_pendiente"},
-                                commit=False)
-            conn.commit()
-    except SyncAlreadyRunning:
-        pass
 
 
 def watch_intake_folders(conn: sqlite3.Connection) -> tuple[str, str]:

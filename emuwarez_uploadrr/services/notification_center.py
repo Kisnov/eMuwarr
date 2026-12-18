@@ -255,6 +255,14 @@ def emit(
     return notif_id
 
 
+def forward(
+    conn: sqlite3.Connection, event_type: str, title: str, body: Optional[str] = None, *,
+    link: Optional[str] = None, poster_url: Optional[str] = None, content_title: Optional[str] = None, **_ignored,
+) -> None:
+    """Discord/Telegram only, for a notice stored with `emit(..., dispatch=False)` once its transaction committed."""
+    _dispatch(conn, event_type, _format_message(title, body, link, content_title), poster_url=poster_url)
+
+
 def avisar_subida_preparada(
     conn: sqlite3.Connection, item_id: int, titulo: str, total: int, bloqueadas: int, *, incompleta: bool = False,
 ) -> int:
@@ -295,4 +303,5 @@ __all__ = [
     "mark_read",
     "mark_all_read",
     "emit",
+    "forward",
 ]

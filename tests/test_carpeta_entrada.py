@@ -567,3 +567,50 @@ def test_mover_la_carpeta_retiene_las_reglas_hasta_guardar(conn, raiz, instancia
     instances.update_instance(conn, instancia.id, url=str(otra))
     assert esperas == [False]   # still held until the commit
     assert intake_folder.get_rules(conn, instancia.id)["base_pendiente"] is True
+
+
+def test_si_falla_un_aviso_los_ya_dados_no_se_repiten(conn, raiz, instancia, falsos, monkeypatch):
+    """Each notice clears its file's pending flag in its own commit: a later one failing doesn't bring it back."""
+    from emuwarez_uploadrr.services import notification_center
+    _activar(conn, instancia)
+    _dejar(raiz, CON_ID)
+    _dejar(raiz, "Dune (2021) {tmdb-438631}/Dune.2021.1080p.WEB-DL.mkv")
+    real, llamadas = notification_center.emit, []
+
+    def falla_el_segundo(*a, **k):
+        llamadas.append(a[2])
+        if len(llamadas) == 2:
+            raise RuntimeError("cut on the second notice")
+        return real(*a, **k)
+
+    monkeypatch.setattr(notification_center, "emit", falla_el_segundo)
+    _vigilar(conn)
+    assert _vigilar(conn)[0] == "failed"
+    assert len(_avisos(conn)) == 1
+    pendientes = [m for m in (_marca(conn, "Oppenheimer"), _marca(conn, "Dune")) if m.get("aviso_pendiente")]
+    assert len(pendientes) == 1   # only the one whose notice failed
+    monkeypatch.setattr(notification_center, "emit", real)
+    _vigilar(conn)
+    assert len(_avisos(conn)) == 2   # the missing one, once
+    _vigilar(conn)
+    assert len(_avisos(conn)) == 2
+
+
+def test_lo_comprobado_con_reglas_que_cambiaron_se_vuelve_a_comprobar(conn, raiz, instancia, falsos, monkeypatch):
+    """Rules saved while a file was judged: that verdict isn't kept, and the next check judges it by the new ones."""
+    _activar(conn, instancia)
+    _dejar(raiz, CON_ID)
+    real, vistas = intake_folder.evaluate, []
+
+    def cambia_las_reglas(c, row, rules):
+        vistas.append(list(rules["trackers"]))
+        if len(vistas) == 1:
+            intake_folder.save_rules(c, instancia.id, {"enabled": True, "trackers": ["emu"], "tag": "OTRO"})
+        return real(c, row, rules)
+
+    monkeypatch.setattr(intake_folder, "evaluate", cambia_las_reglas)
+    _vigilar(conn)
+    _vigilar(conn)
+    assert _avisos(conn) == [] and _marca(conn, "Oppenheimer") is None
+    _vigilar(conn)
+    assert len(vistas) == 2 and [a["title"] for a in _avisos(conn)] == ["Listo para subir"]
