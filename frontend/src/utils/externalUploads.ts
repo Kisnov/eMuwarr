@@ -28,11 +28,12 @@ export function filterRows(rows: readonly ExternalUpload[], search: string, stat
 // One row's identity, the same across reads of the report.
 export const rowKey = (r: { source: string; torrent_id: number }) => `${r.source}:${r.torrent_id}`
 
-// Whether the row could go to one of `targets`; `review` when every such one needs a look first (marked one by one).
+// Whether the row could go to one of `targets`; `review` when one of them needs a look first. Such a row is marked one
+// by one, never by «Marcar todas»: marking it sends it to every one of `targets` it could go to, that one included.
 export function goesTo(r: ExternalUpload, targets: ReadonlySet<string>): 'yes' | 'review' | null {
   const open = r.state === 'ready' ? r.destinations.filter(d => targets.has(d.tracker) && canGo(d.state)) : []
   if (!open.length) return null
-  return open.some(d => d.state === 'possible') ? 'yes' : 'review'
+  return open.some(d => d.state === 'review') ? 'review' : 'yes'
 }
 
 // The sum of several requests of one selection, all in the first one's batch.

@@ -458,17 +458,18 @@ def _existing_source(conn: sqlite3.Connection, source: str, torrent_id: int) -> 
     return row["id"] if row else None
 
 
-def _adopt_row(conn: sqlite3.Connection, row: dict) -> int:
+def _adopt_row(conn: sqlite3.Connection, row: dict) -> tuple[int, bool]:
     """Records `row` (a READY one of the report) as a completed upload to its tracker, so «Subir también a…» can start
     from it: its file is the content qBittorrent seeds, used where it is (no link, nothing is touched or moved), and
     its name on the other trackers is the one it has on its own (_titulo_de_la_copia; eMuwarez gets its nomenclature).
-    The row is told apart by `adoptada_qbit_hash`. Checked again in the same transaction, so two requests at once
-    record it once. Returns its id."""
+    The row is told apart by `adoptada_qbit_hash` and dated when it went up to that tracker (so it doesn't count as
+    uploaded today). Checked again in the same transaction, so two requests at once record it once.
+    Returns (its id, whether this call created it)."""
     from datetime import datetime, timezone
-    from .events import EVENT_UPLOAD_STATUS, publish
-    from .upload_execution import append_upload_log
-    now = datetime.now(timezone.utc).isoformat()
     source = trackers.obtener(row["source"])
+    uploaded = conn.execute("SELECT subido_at FROM emu_mis_torrents WHERE tracker = ? AND torrent_id = ?",
+                            (source.id, row["torrent_id"])).fetchone()
+    when = (uploaded["subido_at"] if uploaded else None) or datetime.now(timezone.utc).isoformat()
     conn.commit()
     prior_isolation = conn.isolation_level
     conn.isolation_level = None
@@ -482,8 +483,8 @@ def _adopt_row(conn: sqlite3.Connection, row: dict) -> int:
                 "created_at, updated_at, finished_at) "
                 "VALUES (?, ?, ?, ?, ?, 'completed', 'completed', ?, ?, ?, 1, ?, ?, ?, ?, ?)",
                 (row["item_id"], row["name"], row["path"], row["path"], row["path"], source.id, str(row["torrent_id"]),
-                 row["url"], json.dumps({"title": row["name"]}, ensure_ascii=False), row["hash"].lower(), now, now,
-                 now)).lastrowid
+                 row["url"], json.dumps({"title": row["name"]}, ensure_ascii=False), row["hash"].lower(), when, when,
+                 when)).lastrowid
             created = True
         else:
             created = False
@@ -494,13 +495,26 @@ def _adopt_row(conn: sqlite3.Connection, row: dict) -> int:
         raise
     finally:
         conn.isolation_level = prior_isolation
-    if created:
-        append_upload_log(job_id, "info", i18n.t(
-            "Subida hecha fuera de eMuwarr ({tracker}, torrent {id}): se añade para subirla también a otros trackers "
-            "con el contenido que siembra qBittorrent ({path}), sin tocarlo.",
-            tracker=source.nombre, id=row["torrent_id"], path=row["path"]), stream="system", conn=conn)
-        publish(EVENT_UPLOAD_STATUS, {"job_id": job_id, "status": "completed", "stage": "completed"})
-    return job_id
+    return job_id, created
+
+
+def _settle_adopted(conn: sqlite3.Connection, job_id: int, row: dict, queued: bool) -> None:
+    """After «Subir también a…» ran for a row `_adopt_row` just created: with a copy queued it stays, with a line that
+    says where it came from; with none (its checks blocked them all: the torrent not whole, an `und` track…) it is
+    deleted, so nothing stands in Subidas for an upload the app never handled and the report offers it again."""
+    from .events import EVENT_UPLOAD_STATUS, publish
+    from .upload_execution import append_upload_log
+    if not queued:
+        conn.execute("DELETE FROM upload_job_logs WHERE upload_job_id = ?", (job_id,))
+        conn.execute("DELETE FROM upload_jobs WHERE id = ? AND adoptada_qbit_hash IS NOT NULL", (job_id,))
+        conn.commit()
+        return
+    append_upload_log(job_id, "info", i18n.t(
+        "Subida hecha fuera de eMuwarr ({tracker}, torrent {id}): se añade para subirla también a otros trackers "
+        "con el contenido que siembra qBittorrent ({path}), sin tocarlo.",
+        tracker=trackers.obtener(row["source"]).nombre, id=row["torrent_id"], path=row["path"]), stream="system",
+        conn=conn)
+    publish(EVENT_UPLOAD_STATUS, {"job_id": job_id, "status": "completed", "stage": "completed"})
 
 
 def _result(source: str, torrent_id: int, tracker_id: str, status: str = "blocked", *, job_id: Optional[int] = None,
@@ -573,8 +587,12 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
                     "No va a {tracker}.", tracker=trackers.obtener(t).nombre)))
         if go:
             to_adopt.append((row, go))
+    created: dict[int, dict] = {}
     for row, go in to_adopt:
-        plan[_adopt_row(conn, row)] = ((row["source"], row["torrent_id"]), go)
+        job_id, new = _adopt_row(conn, row)
+        plan[job_id] = ((row["source"], row["torrent_id"]), go)
+        if new:
+            created[job_id] = row
 
     pairs = sum(len(go) for _key, go in plan.values())
     batch_id = batch_id or (new_batch_id() if pairs > 1 else None)
@@ -593,6 +611,13 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
             (source, torrent_id), _go = plan[r["job_id"]]
             results.append(_result(source, torrent_id, r["tracker"], r["status"], job_id=r["job_id"],
                                    new_job_id=r["nuevo_job_id"], reason=r["motivo"]))
+    for job_id, row in created.items():
+        queued = any(r["job_id"] == job_id and r["status"] == "queued" for r in results)
+        _settle_adopted(conn, job_id, row, queued)
+        if not queued:  # deleted: the results don't point at it
+            for r in results:
+                if r["job_id"] == job_id:
+                    r["job_id"] = None
     enqueued = sum(1 for r in results if r["status"] == "queued")
     return {"lote_id": batch_id if enqueued else None, "encolados": enqueued, "saltados": len(results) - enqueued,
             "resultados": results}

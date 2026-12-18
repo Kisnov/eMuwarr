@@ -32,10 +32,12 @@ describe('external uploads', () => {
     expect(filterRows([a, b, c], '', '', 'mnv')).toEqual([c])
   })
 
-  it('goes to a marked tracker that offers it, to review when every such one needs a look', () => {
+  it('goes to a marked tracker that offers it, to review when any of them needs a look', () => {
     const r = row({ destinations: [{ tracker: 'nobs', state: 'possible', text: null }, { tracker: 'mnv', state: 'review', text: 'y' },
       { tracker: 'emu', state: 'has_it', text: 'z' }] })
-    expect(goesTo(r, new Set(['nobs', 'mnv']))).toBe('yes')
+    expect(goesTo(r, new Set(['nobs']))).toBe('yes')
+    // «Marcar todas» must not send it to Milnueve unchecked.
+    expect(goesTo(r, new Set(['nobs', 'mnv']))).toBe('review')
     expect(goesTo(r, new Set(['mnv']))).toBe('review')
     expect(goesTo(r, new Set(['emu']))).toBeNull()
     expect(goesTo({ ...r, state: 'nowhere' }, new Set(['nobs']))).toBeNull()

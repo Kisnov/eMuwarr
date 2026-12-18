@@ -659,3 +659,28 @@ def test_migration_adds_the_adopted_hash_to_a_previous_database(isolated_db):
         _migrate_upload_jobs_adoptada(c)
         assert int(c.execute("SELECT value FROM app_state WHERE key = 'schema_version'").fetchone()[0]) >= 71
     olvidar_esquema()
+
+
+def test_one_every_copy_check_blocks_is_not_left_recorded(conn, monkeypatch, tmp_path, enqueue):
+    """The copy's own checks (here an audio track without language in the seeding file) run after recording it: with
+    nothing queued the record goes, and the report offers it again."""
+    from emuwarez_uploadrr.services import mkv_remux
+    _ready(conn, monkeypatch, tmp_path)
+    monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda path: {"ok": True, "data": {"tracks": [
+        {"id": 0, "type": "audio", "properties": {"language": "und"}}]}})
+
+    out = eu.also_upload(conn, [("emu", 101)], ["nobs"])
+
+    assert out["encolados"] == 0 and out["resultados"][0]["job_id"] is None
+    assert "no tiene idioma" in out["resultados"][0]["motivo"]
+    assert _jobs(conn) == [] and conn.execute("SELECT COUNT(*) FROM upload_job_logs").fetchone()[0] == 0
+    assert _only(eu.report(conn))["state"] == eu.READY
+
+
+def test_the_record_is_dated_when_it_went_up_not_today(conn, monkeypatch, tmp_path, enqueue):
+    _ready(conn, monkeypatch, tmp_path)
+    conn.execute("UPDATE emu_mis_torrents SET subido_at = '2025-03-01T10:00:00.000000Z' WHERE torrent_id = 101")
+    conn.commit()
+    eu.also_upload(conn, [("emu", 101)], ["nobs"])
+    source = _jobs(conn)[0]
+    assert source["finished_at"] == source["created_at"] == source["updated_at"] == "2025-03-01T10:00:00.000000Z"
