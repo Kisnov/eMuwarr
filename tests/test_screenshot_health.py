@@ -49,16 +49,34 @@ def test_probe_reads_the_answer(monkeypatch, answer, direct, state):
     assert sh.probe("https://i.ibb.co/a.png", direct) == state
 
 
-def test_probe_without_a_connection_or_in_time(monkeypatch):
-    def refuse(*a, **k):
-        raise http_cliente.ErrorConexion("no route")
+def _transport(monkeypatch, handler):
+    monkeypatch.setattr(http_cliente, "_transporte_de_prueba", httpx.MockTransport(handler))
+    monkeypatch.setattr(http_cliente, "_clientes", {})
 
-    def slow(*a, **k):
-        raise http_cliente.ErrorConexion("timeout", tiempo_agotado=True)
 
-    monkeypatch.setattr(http_cliente, "pedir", refuse)
-    assert sh.probe("https://x.example/a.png", True) == sh.NO_ANSWER
-    monkeypatch.setattr(http_cliente, "pedir", slow)
+@pytest.mark.parametrize("error, state", [
+    (httpx.ConnectError("no route"), sh.NO_ANSWER),          # the host can't be reached
+    (httpx.ReadTimeout("slow"), sh.UNKNOWN),
+    (httpx.RemoteProtocolError("cut"), sh.UNKNOWN),         # it answered, badly
+])
+def test_probe_without_a_connection_or_in_time(monkeypatch, error, state):
+    def fail(request):
+        raise error
+
+    _transport(monkeypatch, fail)
+    assert sh.probe("https://x.example/a.png", True) == state
+
+
+def test_a_redirect_loop_is_not_a_silent_host(monkeypatch):
+    _transport(monkeypatch, lambda request: httpx.Response(302, headers={"location": str(request.url)}))
+    assert sh.probe("https://x.example/a.png", True) == sh.UNKNOWN
+
+
+def test_a_call_that_never_returns_is_unknown(monkeypatch):
+    def out_of_time(funcion, segundos):  # a DNS lookup that hangs past the whole-call limit
+        raise http_cliente.PlazoAgotado()
+
+    monkeypatch.setattr(http_cliente, "con_plazo", out_of_time)
     assert sh.probe("https://x.example/a.png", True) == sh.UNKNOWN
 
 
@@ -185,6 +203,25 @@ def test_the_task_warns_once_about_new_ones(db_conn, tmp_path, monkeypatch):
     assert db_conn.execute("SELECT COUNT(*) FROM notifications").fetchone()[0] == 1
 
 
+def test_a_later_loss_in_the_same_upload_warns_again(db_conn, tmp_path):
+    _saved(db_conn, tmp_path)
+    assert sh.check(db_conn, probe_fn=lambda url, direct: sh.GONE if url.endswith("Peli-0.png") else sh.OK)["new_jobs"]
+    assert not sh.check(db_conn, probe_fn=lambda url, direct: sh.GONE if url.endswith("Peli-0.png") else sh.OK)[
+        "new_jobs"]
+    assert sh.check(db_conn, probe_fn=lambda url, direct: sh.GONE if url.endswith(("0.png", "1.png")) else sh.OK)[
+        "new_jobs"]
+
+
+def test_a_second_run_while_one_asks_skips(db_conn, tmp_path):
+    _saved(db_conn, tmp_path)
+    assert sh._RUNNING.acquire(blocking=False)
+    try:
+        status, summary = sh.run_task(db_conn)
+    finally:
+        sh._RUNNING.release()
+    assert (status, summary) == ("skipped", "Ya hay una comprobación de capturas en marcha.")
+
+
 def test_the_task_is_scheduled_weekly():
     from emuwarez_uploadrr.services.scheduler import DEFAULT_TASKS, TASK_SCREENSHOTS, _EXECUTORS
     row = next(r for r in DEFAULT_TASKS if r[0] == TASK_SCREENSHOTS)
@@ -247,3 +284,14 @@ def test_the_detail_says_how_many_are_dead(db_conn, tmp_path, client, auth_heade
     sh.check(db_conn, probe_fn=lambda url, direct: sh.GONE if url.endswith(("0.png", "1.png")) else sh.OK)
     detail = client.get(f"/api/uploads/{job}", headers=auth_headers).json()
     assert (detail["capturas_caidas"], detail["capturas_total"]) == (2, 4)
+
+
+def test_a_screenshot_listed_twice_counts_once(db_conn, tmp_path):
+    _u, _r, _i, job = _saved(db_conn, tmp_path)
+    # A pack lists a main screenshot again under its episode.
+    db_conn.execute("INSERT INTO upload_artifacts (upload_job_id, artifact_type, url, value, raw_json, created_at) "
+                    "SELECT upload_job_id, artifact_type, url, value, raw_json, created_at FROM upload_artifacts "
+                    "WHERE upload_job_id = ? AND artifact_type = 'captura' AND url LIKE '%Peli-0.png'", (job,))
+    db_conn.commit()
+    sh.check(db_conn, probe_fn=lambda url, direct: sh.GONE if url.endswith("Peli-0.png") else sh.OK)
+    assert sh.counts(db_conn, job) == (1, 4)

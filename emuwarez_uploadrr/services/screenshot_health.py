@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import logging
 import sqlite3
+import threading
 import time
 from bisect import bisect_right
 from concurrent.futures import ThreadPoolExecutor
@@ -53,15 +54,24 @@ def _now() -> str:
 
 
 def probe(url: str, direct: bool) -> str:
-    """One URL's state: ok, gone (404/410), not_image (a direct link that answers a web page), no_answer (no
-    connection at all) or unknown (timeout, 5xx, anything else)."""
-    from ..integrations.http_cliente import ErrorConexion, ErrorHTTP, pedir
+    """One URL's state: ok, gone (404/410), not_image (a direct link that answers a web page or another image),
+    no_answer (the host can't be reached at all) or unknown (timeout, 5xx, TLS, too many redirects, anything else)."""
+    import httpx
+
+    from ..integrations.http_cliente import ErrorConexion, ErrorHTTP, PlazoAgotado, con_plazo, pedir
     try:
-        response = pedir("GET", url, timeout=TIMEOUT_S, limite=READ_LIMIT)
+        # The whole call has a clock limit too: the client's timeout doesn't cover a DNS lookup that hangs.
+        response = con_plazo(lambda: pedir("GET", url, timeout=TIMEOUT_S, limite=READ_LIMIT), TIMEOUT_S * 2)
     except ErrorHTTP as exc:
         return GONE if exc.status in (404, 410) else UNKNOWN
     except ErrorConexion as exc:
-        return UNKNOWN if exc.tiempo_agotado else NO_ANSWER
+        # Only a failed connection (DNS, refused, unreachable) says the host is gone; a host that answered with a
+        # redirect loop, a broken TLS handshake or a cut response did answer.
+        if exc.tiempo_agotado or not isinstance(exc.__context__, httpx.ConnectError):
+            return UNKNOWN
+        return NO_ANSWER
+    except PlazoAgotado:
+        return UNKNOWN
     except Exception:  # a malformed URL, anything odd: not a verdict
         return UNKNOWN
     kind = (response.headers.get("content-type") or "").lower()
@@ -129,8 +139,8 @@ def _ask(conn: sqlite3.Connection, urls: dict[str, bool], probe_fn: Callable[[st
 def check(conn: sqlite3.Connection, *, probe_fn: Optional[Callable[[str, bool], str]] = None,
           budget_s: float = TIME_BUDGET_S, clock: Callable[[], float] = time.monotonic) -> dict:
     """Ask the screenshot URLs of the finished uploads once (as many as fit in `budget_s`) and store the dead ones.
-    Returns `checked`, `dead` (URLs), `jobs` (uploads with a dead screenshot) and `new_jobs` (those that had none
-    dead before this run)."""
+    Returns `checked`, `dead` (URLs), `jobs` (uploads with a dead screenshot) and `new_jobs` (those that got a
+    newly dead one in this run)."""
     shots = _screenshots(conn)
     urls = {s["url"]: s["direct"] for s in shots}
     states = _ask(conn, urls, probe_fn or probe, budget_s, clock)
@@ -151,8 +161,7 @@ def check(conn: sqlite3.Connection, *, probe_fn: Optional[Callable[[str, bool], 
                 # The host answered for other images: this one is a passing failure, not a dead host.
                 states[url] = UNKNOWN
 
-    before = {r[0] for r in conn.execute(f"SELECT DISTINCT upload_job_id FROM upload_artifacts "
-                                         f"WHERE artifact_type = '{DEAD}'").fetchall()}
+    newly_dead: set[int] = set()
     now = _now()
     for shot in shots:
         state = states[shot["url"]]
@@ -161,6 +170,7 @@ def check(conn: sqlite3.Connection, *, probe_fn: Optional[Callable[[str, bool], 
             exists = conn.execute(f"SELECT 1 FROM upload_artifacts WHERE artifact_type = '{DEAD}' "
                                   "AND upload_job_id = ? AND url = ?", (shot["job_id"], shot["url"])).fetchone()
             if not exists:
+                newly_dead.add(shot["job_id"])
                 conn.execute("INSERT INTO upload_artifacts (upload_job_id, artifact_type, url, value, created_at) "
                              "VALUES (?, ?, ?, ?, ?)", (shot["job_id"], DEAD, shot["url"], reason, now))
         elif state == OK:
@@ -170,21 +180,32 @@ def check(conn: sqlite3.Connection, *, probe_fn: Optional[Callable[[str, bool], 
     jobs = sorted(r[0] for r in conn.execute(f"SELECT DISTINCT upload_job_id FROM upload_artifacts "
                                              f"WHERE artifact_type = '{DEAD}'").fetchall())
     dead = sorted(u for u, s in states.items() if dead_reason(s))
-    return {"checked": len(states), "dead": dead, "jobs": jobs, "new_jobs": [j for j in jobs if j not in before]}
+    return {"checked": len(states), "dead": dead, "jobs": jobs, "new_jobs": sorted(newly_dead)}
 
 
 def counts(conn: sqlite3.Connection, job_id: int) -> tuple[int, int]:
     """(dead, total) screenshots of one upload, for its detail page."""
-    total = conn.execute("SELECT COUNT(*) FROM upload_artifacts WHERE upload_job_id = ? AND artifact_type = 'captura'",
+    # By URL on both sides: a pack can list the same hosted screenshot in its main set and in an episode.
+    total = conn.execute("SELECT COUNT(DISTINCT url) FROM upload_artifacts WHERE upload_job_id = ? "
+                         "AND artifact_type = 'captura'",
                          (job_id,)).fetchone()[0]
     dead = conn.execute(f"SELECT COUNT(*) FROM upload_artifacts WHERE upload_job_id = ? AND artifact_type = '{DEAD}'",
                         (job_id,)).fetchone()[0]
     return int(dead), int(total)
 
 
+_RUNNING = threading.Lock()
+
+
 def run_task(conn: sqlite3.Connection) -> tuple[str, str]:
-    """The scheduled task: check, warn in the bell about uploads that lost screenshots since last time, summarise."""
-    result = check(conn)
+    """The scheduled task: check, warn in the bell about uploads that lost a screenshot in this run, summarise. A
+    second run while one is still asking (a tick after the claim's grace) skips."""
+    if not _RUNNING.acquire(blocking=False):
+        return "skipped", t("Ya hay una comprobación de capturas en marcha.")
+    try:
+        result = check(conn)
+    finally:
+        _RUNNING.release()
     if result["new_jobs"]:
         from .notification_center import emit
         new = result["new_jobs"]

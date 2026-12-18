@@ -127,4 +127,5 @@ tasks: dict[str, str] = {
     "El host la ha borrado.": "The host deleted it.",
     "El enlace ya no lleva a una imagen.": "The link no longer leads to an image.",
     "El host no responde.": "The host does not answer.",
+    "Ya hay una comprobación de capturas en marcha.": "A screenshot check is already running.",
 }
