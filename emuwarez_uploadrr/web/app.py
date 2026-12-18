@@ -181,6 +181,8 @@ def _stop_processes() -> None:
         from emuwarez_uploadrr.services.upload_execution import detener_procesos_en_marcha
         detener_procesos_en_marcha()
         detener_remuxes()
+        from emuwarez_uploadrr.services.decode_check import stop_all
+        stop_all()
     except Exception:
         logging.getLogger("emuwarez.web").warning(
             "No se pudieron detener los procesos de subida al apagar", exc_info=True)
