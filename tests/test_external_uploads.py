@@ -762,3 +762,18 @@ def test_a_record_another_requests_copy_uses_is_not_deleted(conn, monkeypatch, t
     conn.commit()
     eu._settle_adopted(conn, job_id, row, queued=False)
     assert [j["id"] for j in _jobs(conn)][0] == job_id
+
+
+def test_a_record_left_without_copies_is_offered_again_and_reused(conn, monkeypatch, tmp_path, enqueue):
+    """The app stopped between recording an upload made outside and queueing its copies: the report lists it again,
+    and sending it queues the copy from that same record."""
+    _ready(conn, monkeypatch, tmp_path)
+    job_id, _created = eu._adopt_row(conn, _only(eu.report(conn)))
+
+    row = _only(eu.report(conn))
+    assert row["state"] == eu.READY and eu.report(conn)["sources"][0]["made_with_app"] == 0
+    out = eu.also_upload(conn, [("emu", 101)], ["nobs"])
+
+    source, copy = _jobs(conn)
+    assert source["id"] == job_id and copy["copia_de_job_id"] == job_id and out["encolados"] == 1
+    assert eu.report(conn)["sources"][0]["made_with_app"] == 1

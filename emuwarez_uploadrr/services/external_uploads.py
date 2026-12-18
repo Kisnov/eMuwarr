@@ -21,7 +21,8 @@ copy reuses it with `--resume`, and Uploadrr builds the new torrent from `QBIT:<
 The row keeps the fingerprints of the library's files (upload_queue.library_fingerprints), so a copy is refused once
 the library replaces them, as for any upload. A movie seeded as a folder of its own (a video file plus .nfo and the
 like, not a full disc) goes nowhere yet: a copy of a movie prepares one file or a disc. An upload eMuwarr already has
-is not sent from here: it is in Subidas, where «Subir también a…» takes it.
+is not sent from here: it is in Subidas, where «Subir también a…» takes it. A record left with no copy (the app stopped
+between the two) is offered again, and sending it reuses that record.
 
 MATCHING AN UPLOAD TO ITS TORRENT. UNIT3D gives neither the info-hash nor the file name, only the torrent's name and
 size. In order:
@@ -237,12 +238,19 @@ def _items(conn: sqlite3.Connection, ids: list[int]) -> dict[int, dict]:
 
 # --- Destinations ----------------------------------------------------------------------------------------------------
 
+_ORPHAN = ("adoptada_qbit_hash IS NOT NULL AND NOT EXISTS "
+           "(SELECT 1 FROM upload_jobs AS c WHERE c.copia_de_job_id = upload_jobs.id)")
+
+
 def _app_uploads(conn: sqlite3.Connection) -> tuple[dict[tuple[int, str], int], set[tuple[str, str]]]:
-    """({(item, tracker): its latest upload made with eMuwarr}, {(tracker, torrent id) eMuwarr uploaded})."""
+    """({(item, tracker): its latest upload made with eMuwarr}, {(tracker, torrent id) eMuwarr uploaded}). A record of
+    an upload made outside with no copy (the app stopped between recording it and queueing them) is left out: the
+    report offers it again, and sending it reuses that record."""
     by_item: dict[tuple[int, str], int] = {}
     made: set[tuple[str, str]] = set()
     for r in conn.execute(
-            "SELECT id, library_item_id, tracker, status, result_torrent_id FROM upload_jobs ORDER BY id"):
+            "SELECT id, library_item_id, tracker, status, result_torrent_id FROM upload_jobs "
+            f"WHERE NOT (CASE WHEN adoptada_qbit_hash IS NULL THEN 0 ELSE {_ORPHAN} END) ORDER BY id"):
         tracker_id = r["tracker"] or trackers.POR_DEFECTO
         uploaded = bool(str(r["result_torrent_id"] or "").strip())
         # A failed or cancelled job left nothing on the tracker (unless it got a torrent id): the item can still go.
@@ -463,12 +471,15 @@ def report(conn: sqlite3.Connection, *, only: Optional[set[tuple[str, int]]] = N
 
 # --- Adoption: «Subir también a…» from an upload made outside eMuwarr -----------------------------------------------------
 
-def _existing_source(conn: sqlite3.Connection, source: str, torrent_id: int) -> Optional[int]:
-    """The completed upload eMuwarr already has of that torrent (made with it, or adopted before), if any."""
+def _existing_source(conn: sqlite3.Connection, source: str, torrent_id: int, *,
+                     orphans: bool = True) -> Optional[int]:
+    """The completed upload eMuwarr already has of that torrent (made with it, or adopted before), if any.
+    `orphans=False`: not a record of one made outside that has no copy yet (_app_uploads)."""
     row = conn.execute(
         "SELECT id FROM upload_jobs WHERE tracker = ? AND TRIM(result_torrent_id) = ? AND status = 'completed' "
-        "AND library_item_id IS NOT NULL AND prepared_path IS NOT NULL ORDER BY id DESC LIMIT 1",
-        (source, str(torrent_id))).fetchone()
+        "AND library_item_id IS NOT NULL AND prepared_path IS NOT NULL "
+        f"{'' if orphans else f'AND NOT (CASE WHEN adoptada_qbit_hash IS NULL THEN 0 ELSE {_ORPHAN} END) '}"
+        "ORDER BY id DESC LIMIT 1", (source, str(torrent_id))).fetchone()
     return row["id"] if row else None
 
 
@@ -579,8 +590,8 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
     plan: dict[int, tuple[tuple[str, int], list[str]]] = {}
     pending: set[tuple[str, int]] = set()
     for source, torrent_id in uploads:
-        job_id = _existing_source(conn, source, torrent_id)
-        if job_id is None:
+        job_id = _existing_source(conn, source, torrent_id, orphans=False)
+        if job_id is None:  # (one recorded without copies is offered again, and _adopt_row reuses it)
             pending.add((source, torrent_id))
             continue
         # The report no longer lists it, so it can't say where it may go: «Subir también a…» in Subidas does.
