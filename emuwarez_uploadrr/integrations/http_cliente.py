@@ -286,42 +286,62 @@ def _sin_conexion(exc: httpx.RequestError) -> bool:
     return not any(palabra in texto_error for palabra in ("ssl", "certificate", "tls"))
 
 
-def _destino_publico(url: httpx.URL) -> None:
-    """Refuses a destination that is not on the public internet (loopback, private, link-local, reserved...):
-    `pedir_publica` asks URLs that strangers chose, and they must not make the app call into the user's network."""
+def _direccion_publica(url: httpx.URL) -> str:
+    """The address to connect to for `url`: refuses a destination that is not on the public internet (loopback,
+    private, link-local, reserved...), since `pedir_publica` asks URLs that strangers chose and they must not make the
+    app call into the user's network. Every address the name resolves to must be public."""
     if url.scheme not in ("http", "https") or not url.host:
         raise ErrorConexion(f"not a web address: {url.scheme}")
     try:
         direcciones = _resolver(url.host, url.port or (443 if url.scheme == "https" else 80), proto=socket.IPPROTO_TCP)
     except OSError as exc:  # the name doesn't resolve: the host can't be reached
         raise ErrorConexion(_motivo(exc), sin_conexion=True) from None
-    for direccion in direcciones:
-        ip = ipaddress.ip_address(str(direccion[4][0]).split("%", 1)[0])
-        if not ip.is_global:
-            raise ErrorConexion(f"not a public address: {url.host}")
+    ips = [ipaddress.ip_address(str(d[4][0]).split("%", 1)[0]) for d in direcciones]
+    if not ips:
+        raise ErrorConexion(f"no address for {url.host}", sin_conexion=True)
+    if any(not ip.is_global for ip in ips):
+        raise ErrorConexion(f"not a public address: {url.host}")
+    return str(ips[0])
+
+
+def _por_proxy(url: httpx.URL) -> bool:
+    """Whether the shared client sends this URL through a proxy from the environment (HTTP(S)_PROXY), as httpx does
+    when no test transport is set."""
+    if _transporte_de_prueba is not None:
+        return False
+    import urllib.request  # only for the environment's proxy settings, as httpx reads them
+    return bool(urllib.request.getproxies().get(url.scheme)) and not urllib.request.proxy_bypass(url.host)
 
 
 def pedir_publica(url: str, *, timeout: float, limite: int) -> httpx.Response:
     """GET of a URL someone else chose (a hosted image), reading at most `limite` bytes of the answer.
 
-    Redirects are followed by hand, up to `_MAX_REDIRECCIONES`: each destination, the first one too, must resolve to
-    public addresses only (`_destino_publico`), and a redirect's own body is never read. Any public host is fine,
-    so a host that sends its images to a CDN still works. The response's `url` is the final one. Raises like
-    `pedir`; a destination that is not public is an `ErrorConexion` that is not `sin_conexion`.
-
-    Known limit: the name is resolved here and again by the connection, so a host that answers differently the second
-    time (DNS rebinding) could still reach a private address; the app never reads what such a request answers."""
+    Redirects are followed by hand, up to `_MAX_REDIRECCIONES`. For each destination, the first one too, the name is
+    resolved once here, every address must be public (`_direccion_publica`), and the connection goes to that checked
+    address (the name still goes as Host and as the TLS server name, so the certificate is checked for it): a name
+    that answers differently on a second lookup (DNS rebinding) can't send it elsewhere. Any public host is fine, so
+    a host that sends its images to a CDN still works (behind a proxy from the environment the proxy connects by
+    name, so only the lookup here is checked). A redirect's own body is never read. The response's `url` is
+    the final one, with its name. Raises like `pedir`; a destination that is not public is an `ErrorConexion` that is
+    not `sin_conexion`."""
     usar = cliente(True)
-    cabeceras = {"Accept-Encoding": "identity"}
     actual = httpx.URL(url)
     try:
         for _ in range(_MAX_REDIRECCIONES + 1):
-            _destino_publico(actual)
-            with usar.stream("GET", actual, headers=cabeceras, timeout=httpx.Timeout(timeout),
-                             follow_redirects=False) as recibida:
-                siguiente = recibida.next_request
-                if siguiente is not None:
-                    actual = siguiente.url
+            ip = _direccion_publica(actual)
+            cabeceras = {"Accept-Encoding": "identity"}
+            if _por_proxy(actual):
+                # The proxy connects by name (and a tunnel checks the certificate against what it's given): no pin.
+                peticion = usar.build_request("GET", actual, headers=cabeceras, timeout=httpx.Timeout(timeout))
+            else:
+                cabeceras["Host"] = actual.netloc.decode("ascii")
+                peticion = usar.build_request("GET", actual.copy_with(host=ip), headers=cabeceras,
+                                              timeout=httpx.Timeout(timeout), extensions={"sni_hostname": actual.host})
+            recibida = usar.send(peticion, stream=True, follow_redirects=False)
+            try:
+                ubicacion = recibida.headers.get("location")
+                if recibida.is_redirect and ubicacion:
+                    actual = actual.join(ubicacion)
                     continue
                 cuerpo = bytearray()
                 for trozo in recibida.iter_raw():
@@ -331,8 +351,10 @@ def pedir_publica(url: str, *, timeout: float, limite: int) -> httpx.Response:
                 propias = [(k, v) for k, v in recibida.headers.raw
                            if k.lower() not in (b"content-encoding", b"content-length")]
                 respuesta = httpx.Response(recibida.status_code, headers=propias, content=bytes(cuerpo),
-                                           request=recibida.request)
+                                           request=httpx.Request("GET", actual))
                 break
+            finally:
+                recibida.close()
         else:
             raise ErrorConexion("too many redirects")
     except httpx.TimeoutException as exc:

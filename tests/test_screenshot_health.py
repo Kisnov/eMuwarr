@@ -53,16 +53,28 @@ def _dead_rows(conn):
 ])
 def test_probe_reads_the_answer(monkeypatch, answer, direct, state):
     status, kind = answer
-    transport = httpx.MockTransport(lambda request: httpx.Response(status, headers={"content-type": kind},
-                                                                    stream=httpx.ByteStream(b"x")))
-    monkeypatch.setattr(http_cliente, "_transporte_de_prueba", transport)
-    monkeypatch.setattr(http_cliente, "_clientes", {})
+    _transport(monkeypatch, lambda request: httpx.Response(status, headers={"content-type": kind},
+                                                           stream=httpx.ByteStream(b"x")))
     assert sh.probe("https://i.ibb.co/a.png", direct) == state
 
 
+def _by_name(handler):
+    """The client connects to the checked address and sends the name as Host: the fake hosts answer by name."""
+    def named(request):
+        connected.append(request.url.host)
+        request.url = request.url.copy_with(host=request.headers["host"].split(":")[0])
+        return handler(request)
+
+    connected: list[str] = []
+    named.connected = connected
+    return named
+
+
 def _transport(monkeypatch, handler):
-    monkeypatch.setattr(http_cliente, "_transporte_de_prueba", httpx.MockTransport(handler))
+    named = _by_name(handler)
+    monkeypatch.setattr(http_cliente, "_transporte_de_prueba", httpx.MockTransport(named))
     monkeypatch.setattr(http_cliente, "_clientes", {})
+    return named.connected
 
 
 def _tls_error():
@@ -117,6 +129,15 @@ def test_a_private_address_is_never_asked(monkeypatch, address):
     assert sh.probe("https://nas.example/a.png", True) == sh.UNKNOWN
     assert sh.probe("https://i.example/a.png", True) == sh.UNKNOWN
     assert asked == ["i.example"]
+
+
+def test_the_connection_goes_to_the_checked_address(monkeypatch):
+    lookups = iter([PUBLIC_IP, "127.0.0.1"])  # a name that answers differently the second time (DNS rebinding)
+    monkeypatch.setattr(http_cliente, "_resolver", lambda host, port, **kw: [(2, 1, 6, "", (next(lookups), port))])
+    connected = _transport(monkeypatch, lambda request: httpx.Response(
+        200, headers={"content-type": "image/png"}, stream=httpx.ByteStream(b"x")))
+    assert sh.probe("https://i.example/a.png", True) == sh.OK
+    assert connected == [PUBLIC_IP]
 
 
 def test_a_redirect_body_is_not_read(monkeypatch):
@@ -250,8 +271,7 @@ def test_a_direct_link_sent_to_a_placeholder_is_not_an_image(monkeypatch):
             return httpx.Response(302, headers={"location": "https://i.example/removed.png"})
         return httpx.Response(200, headers={"content-type": "image/png"}, stream=httpx.ByteStream(b"x"))
 
-    monkeypatch.setattr(http_cliente, "_transporte_de_prueba", httpx.MockTransport(answer))
-    monkeypatch.setattr(http_cliente, "_clientes", {})
+    _transport(monkeypatch, answer)
     assert sh.probe("https://i.example/abc.png", True) == sh.NOT_IMAGE
     assert sh.probe("https://i.example/removed.png", True) == sh.OK
     assert sh.probe("https://i.example/abc.png", False) == sh.OK  # a host's page may move: only direct links count
