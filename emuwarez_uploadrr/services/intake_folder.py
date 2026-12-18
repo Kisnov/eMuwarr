@@ -498,7 +498,7 @@ def _watch(conn: sqlite3.Connection) -> tuple[str, str]:
             errors.append(f"{instance.name}: {texto_de_error(exc)}")
             logger.warning("Carpeta de entrada «%s»: %s", instance.name, texto_de_error(exc))
         except Exception as exc:   # noqa: BLE001 - one folder's failure doesn't stop the others
-            errors.append(f"{instance.name}: {exc}")
+            errors.append(f"{instance.name}: {texto_de_error(exc)}")
             logger.exception("Carpeta de entrada «%s»: fallo inesperado", instance.name)
     if busy and not totals["nuevos"]:
         return "busy", i18n.t("Hay una sincronización de biblioteca en marcha")
