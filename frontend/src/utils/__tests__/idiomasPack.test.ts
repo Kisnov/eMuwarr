@@ -57,10 +57,21 @@ describe('ajustesDeTemporada con idiomas', () => {
 
 describe('avisoSourceVisible', () => {
   const aviso = 'MediaInfo indica BluRay, pero el nombre del archivo dice WEB-DL.'
+  const mi = (from_mediainfo: string | null) => ({ from_mediainfo, aviso: 'mediainfo' as const })
   it('se ve mientras Source no diga lo mismo que MediaInfo', () => {
-    expect(avisoSourceVisible(aviso, 'BluRay', 'WEB-DL')).toBe(aviso)
-    expect(avisoSourceVisible(aviso, 'BluRay', 'BluRay')).toBeNull()
-    expect(avisoSourceVisible(null, 'BluRay', 'WEB-DL')).toBeNull()
+    expect(avisoSourceVisible(aviso, mi('BluRay'), 'WEB-DL')).toBe(aviso)
+    expect(avisoSourceVisible(aviso, mi('BluRay'), 'BluRay')).toBeNull()
+    expect(avisoSourceVisible(null, mi('BluRay'), 'WEB-DL')).toBeNull()
+    expect(avisoSourceVisible(aviso, mi(null), 'WEB-DL')).toBe(aviso)
     expect(avisoSourceVisible(aviso, null, 'WEB-DL')).toBe(aviso)
+  })
+
+  it('the encode notice stays while Source says an untouched copy, whatever MediaInfo estimates', () => {
+    const encode = 'El nombre del archivo dice BDRemux, pero el vídeo lleva los parámetros de x264: …'
+    const c = { from_mediainfo: 'BDRemux', aviso: 'encode' as const }
+    expect(avisoSourceVisible(encode, c, 'BDRemux')).toBe(encode)
+    expect(avisoSourceVisible(encode, c, 'Full BluRay')).toBe(encode)
+    expect(avisoSourceVisible(encode, c, 'BluRay')).toBeNull()
+    expect(avisoSourceVisible(encode, c, null)).toBeNull()
   })
 })

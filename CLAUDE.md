@@ -208,7 +208,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   `other_trackers`, PUT takes `tracker_api_keys`), its id labels (`emu._etiquetas_de`), its series categories (labels whose
   tokens are all `tv*`) and its rate limit (`limitador_compartido.DEFAULT_CAPACITY` unless `CAPACIDAD` lists it). The
   English rule needs `library_items.original_language` (from Radarr/Sonarr; NULL, so blocked, until the next sync).
-- The catalog sync (`services/emu_catalog.py`, button and weekly full task) reads eMuwarez and then, one after
+- The catalog sync (`services/emu_catalog.py`, button, daily «only new» task that also rereads `INCREMENTAL_EXTRA_PAGES` pages for late-approved uploads, weekly full task) reads eMuwarez and then, one after
   another, every other tracker with a key into `emu_catalog` under its `tracker`, each with its own key and API budget.
   One 1/hour and 1/day throttle covers the whole run; another tracker's failure goes to `error_otros` and doesn't undo
   eMuwarez's. `library_items.emu_in_catalog`/`emu_aportes` stay eMuwarez's; «is it on X» is

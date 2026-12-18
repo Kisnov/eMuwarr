@@ -27,4 +27,18 @@ describe('arregloDe', () => {
       .toMatchObject({ ajustes: 'emuwarez' })
     expect(arregloDe(fallo('emuwarez', 'Timeout connecting to eMuwarez'), CONTEXTO)).toBeNull()
   })
+
+  it("leads to Otros trackers for another destination's key, and not when it is only down", () => {
+    expect(arregloDe(fallo('tracker_nobs', 'N.O.B.S does not accept the API key', 'api_key'), CONTEXTO))
+      .toMatchObject({ ajustes: 'otros-trackers' })
+    expect(arregloDe(fallo('tracker_nobs', 'Timeout connecting to N.O.B.S'), CONTEXTO)).toBeNull()
+  })
+
+  it('a warning with a fix offers it (Source), one without does not', () => {
+    const aviso = (id: string, fix?: UploadCheck['fix']): UploadCheck =>
+      ({ id, label: 'Check the Source', status: 'skip', message: '…x264…', ...(fix ? { fix } : {}) })
+    expect(arregloDe(aviso('source', 'source'), CONTEXTO)).toMatchObject({ nombre: 'Source', paso: 1, pestana: 'nomenclatura' })
+    expect(arregloDe(aviso('emuwarez'), CONTEXTO)).toBeNull()
+    expect(arregloDe({ ...aviso('source', 'source'), status: 'ok' }, CONTEXTO)).toBeNull()
+  })
 })

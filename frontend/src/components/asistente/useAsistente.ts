@@ -40,7 +40,6 @@ import {
   SIN_IDIOMAS, conIdioma, idiomasDePistas, idiomasDelServidor, idiomasParaServidor, type IdiomasPorPosicion,
 } from '../../utils/idiomasPack'
 import { avisoSourceVisible } from '../../utils/avisoSource'
-import { segunDestinos } from '../../utils/comprobaciones'
 import { destinosDeEntradaDeVarios, destinosQueAdmiten } from '../../utils/elegibilidad'
 import { PROVIDER_SOURCES } from './constantes'
 import { mergeRemuxTracks } from './RemuxTable'
@@ -366,13 +365,11 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   const trackerDe = (id: number) => (destinosQueAdmiten(destinos, reglasDe(id))[0] ?? destinos[0])?.id ?? 'emu'
   // El plan del pack de la tanda, igual: el de una temporada que solo admite Milnueve, con las de Milnueve.
   const trackerDelPack = esTanda(seleccion) && targetId != null ? trackerDe(targetId) : trackerPrincipal
+  // Every tracker ticked is probed at the end of the checks (one check each); one that isn't ticked isn't asked.
+  const destinosIds = destinos.map(d => d.id).join(',')
   const {
-    checks: checksDelServidor, checksLoading, checksError, liveChecks, runChecks: comprobar, anterior,
-  } = useComprobaciones(targetId, proveedorElegido, trackerPrincipal)
-  // Sin eMuwarez entre los destinos, que no responda no bloquea la subida a los demás.
-  const checks = segunDestinos(checksDelServidor, destinos.some(d => d.id === 'emu'))
-  // La pasada anterior, que se ve atenuada mientras se vuelve a comprobar.
-  const checksAnteriores = anterior && { checks: segunDestinos(anterior.checks, destinos.some(d => d.id === 'emu')), error: anterior.error }
+    checks, checksLoading, checksError, liveChecks, runChecks: comprobar, anterior: checksAnteriores,
+  } = useComprobaciones(targetId, proveedorElegido, trackerPrincipal, destinosIds)
   // Las normas de idioma de cada otro tracker para este elemento (sin red, en el Resumen junto a su casilla).
   const [reglas, setReglas] = useState<Map<string, ReglasDeTracker>>(new Map())
 
@@ -429,7 +426,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex, batchEnCurso, batchProgreso, batchViewId, setBatchViewId,
     batchChecksError, batchAnterior, repetir: repetirComprobacionesTanda, mergedChecksFor, olvidar: olvidarComprobacionesTanda,
   } = useComprobacionesTanda({
-    step, batchQueue, batchPhase, proveedorElegido, tracker: trackerPrincipal, trackerDe, sonPacks: !batchIsEpisodes,
+    step, batchQueue, batchPhase, proveedorElegido, tracker: trackerPrincipal, destinos: destinosIds, trackerDe, sonPacks: !batchIsEpisodes,
     // Un pack da su nombre con lo editado a mano (no los capítulos, que lo calculan useNombresTanda).
     ajustesDe: id => batchIsEpisodes ? sourceEditado(id) : ajustesDeLaTanda(id),
   })
@@ -1124,7 +1121,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
 
   const sourceRequiresProvider = PROVIDER_SOURCES.has(fields.source || '')
   // Se oculta en cuanto Source ya dice lo mismo que MediaInfo.
-  const avisoSource = avisoSourceVisible(sourceMismatch, sourceComparison?.from_mediainfo, fields.source)
+  const avisoSource = avisoSourceVisible(sourceMismatch, sourceComparison, fields.source)
 
   // Entering step 2 only stores the edited fields and runs the read-only
   // checks. It does NOT apply the nomenclature nor create an upload job — a job
@@ -1223,14 +1220,16 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     return () => { vigente = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, targetId, otrosTrackers, tipoGuardado])
-  // Si cambia el tracker principal (se desmarca eMuwarez), las comprobaciones se rehacen con sus normas.
-  const principalComprobado = useRef(trackerPrincipal)
+  // If the trackers ticked change, the checks run again: with the first one's rules (eMuwarez unticked) and a connection
+  // check for each one now ticked.
+  const destinosComprobados = useRef(destinosIds)
   useEffect(() => {
-    if (principalComprobado.current === trackerPrincipal) return
-    principalComprobado.current = trackerPrincipal
-    if (step === 2 && !esTanda(seleccion)) void runChecks()
+    if (destinosComprobados.current === destinosIds) return
+    destinosComprobados.current = destinosIds
+    // With none ticked nothing can go up (canUpload): no tracker is asked.
+    if (step === 2 && !esTanda(seleccion) && destinosIds) void runChecks()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trackerPrincipal])
+  }, [destinosIds])
 
   // Cada otro tracker elegido tiene que admitirlo por sus normas de idioma.
   const canUpload = !!checks?.ready && destinos.length > 0 && !trailerInvalid

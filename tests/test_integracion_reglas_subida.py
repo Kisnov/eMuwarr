@@ -445,6 +445,24 @@ def test_antes_de_lanzar_un_mkv_que_no_se_lee_falla(db_conn, tmp_path, monkeypat
     assert error == "«Peli.mkv»: no se pudo comprobar el idioma de las pistas (x)."
 
 
+def test_la_api_de_comprobaciones_pasa_los_destinos(client, auth_headers, monkeypatch):
+    """`trackers` (the ones ticked in the Resumen) reaches the checks as `destinos`; an unknown one is a 422."""
+    from emuwarez_uploadrr.services import upload_checks
+    visto = {}
+
+    def falso(conn, item_id, **k):
+        visto.update(k)
+        return {"checks": [], "ready": True}
+    monkeypatch.setattr(upload_checks, "run_upload_checks", falso)
+    client.post("/api/library/1/upload/checks", params={"tracker": "nobs", "trackers": "emu,nobs"}, headers=auth_headers)
+    assert visto["destinos"] == ["emu", "nobs"] and visto["tracker"] == "nobs"
+    visto.clear()
+    client.post("/api/library/1/upload/checks", headers=auth_headers)
+    assert "destinos" not in visto
+    assert client.post("/api/library/1/upload/checks", params={"trackers": "emu,xyz"},
+                       headers=auth_headers).status_code == 422
+
+
 def test_antes_de_lanzar_a_otro_tracker_mira_los_idiomas_del_fichero_preparado(db_conn, tmp_path, monkeypatch):
     """The prepared file carries the language chosen in «Ver pistas»: the library file, read again, must not win."""
     from emuwarez_uploadrr.services import media_info_service, mkv_remux, upload_preflight

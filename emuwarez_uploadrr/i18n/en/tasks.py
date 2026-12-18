@@ -12,6 +12,10 @@ tasks: dict[str, str] = {
     "Vuelve a descargar todo el catálogo de eMuwarez y de cada otro tracker con clave, lo único que detecta los torrents borrados del tracker. Una vez por semana, para gastar pocas llamadas de la API.":
         "Downloads the whole catalogue of eMuwarez and of every other tracker with a key again, the only thing that "
         "detects torrents deleted from the tracker. Once a week, to use few API calls.",
+    "Sincronizar catálogo (nuevo)": "Sync catalogue (new)",
+    "Lee solo los torrents nuevos del catálogo de eMuwarez y de cada otro tracker con clave, y los que un moderador aprobó tarde: unas pocas llamadas de la API por tracker. Los borrados los ve la completa.":
+        "Reads only the new torrents in the catalogue of eMuwarez and of every other tracker with a key, and the ones a "
+        "moderator approved late: a few API calls per tracker. Deleted ones are seen by the full sync.",
     "Vigilar instancias": "Watch instances",
     "Comprueba cada pocos minutos si Radarr y Sonarr responden y sincroniza la instancia que vuelve tras estar apagada.":
         "Checks every few minutes whether Radarr and Sonarr respond, and syncs an instance that comes back after "
@@ -57,6 +61,7 @@ tasks: dict[str, str] = {
     "Ya hay una sincronización del catálogo en marcha": "A catalogue sync is already running",
     "Esperando {s}s (mínimo 1 día entre descargas completas)": "Waiting {s}s (at least 1 day between full downloads)",
     "Descarga completa del catálogo lanzada en segundo plano": "Full catalogue download started in the background",
+    "Lectura de lo nuevo del catálogo lanzada en segundo plano": "Reading of the catalogue's new torrents started in the background",
     "Sin API key de eMuwarez en Configuración": "No eMuwarez API key in Settings",
     "Comprobando versión…": "Checking version…",
     "No se pudo comprobar la versión.": "Could not check the version.",

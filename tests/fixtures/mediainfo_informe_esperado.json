@@ -106,7 +106,12 @@
    "engine": null,
    "from_mediainfo_bitrate": null,
    "from_name": null,
+   "mediainfo_encoder": "x264",
    "mediainfo_reencoded": true
+  },
+  "track_notices": {
+   "audio_duration": [],
+   "forced_subtitles": []
   }
  },
  "S01E02.mkv": {
@@ -216,7 +221,12 @@
    "engine": null,
    "from_mediainfo_bitrate": null,
    "from_name": null,
+   "mediainfo_encoder": "x264",
    "mediainfo_reencoded": true
+  },
+  "track_notices": {
+   "audio_duration": [],
+   "forced_subtitles": []
   }
  }
 }

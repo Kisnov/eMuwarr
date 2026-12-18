@@ -10,7 +10,8 @@ import { getSeasonPlanProgress } from '../../api/seasonPack'
 import { proveedorParaServidor, type ProveedoresElegidos } from '../../utils/origenProveedor'
 
 // `tracker`: de quién son las normas de idioma (el primero de los elegidos en el Resumen); eMuwarez, las de siempre.
-export function useComprobaciones(targetId: number | null, proveedorElegido: ProveedoresElegidos, tracker = 'emu') {
+// `destinos`: the ids of every tracker ticked, comma-separated; each one's connection is checked. Omitted, only `tracker`'s.
+export function useComprobaciones(targetId: number | null, proveedorElegido: ProveedoresElegidos, tracker = 'emu', destinos?: string) {
   const [checks, setChecks] = useState<UploadChecksResult | null>(null)
   const [checksLoading, setChecksLoading] = useState(false)
   // Una petición que no llegó (red, eMuwarez caído): sin su resultado no se puede subir.
@@ -28,9 +29,23 @@ export function useComprobaciones(targetId: number | null, proveedorElegido: Pro
   const objetivo = useRef(targetId)
   objetivo.current = targetId
 
+  // None ticked (an empty list, not an omitted one): nothing can go up, so what was checked for the old set no longer
+  // counts, a pass in flight is dropped and no tracker is asked, not even by «Volver a comprobar».
+  const ninguno = destinos === ''
+  useEffect(() => {
+    if (!ninguno) return
+    pasada.current++
+    ultimo.current = null
+    setChecks(null)
+    setChecksError(null)
+    setChecksLoading(false)
+    setLiveChecks([])
+    setAnterior(null)
+  }, [ninguno])
+
   // `ajustes`: lo elegido en el asistente que las comprobaciones no pueden leer de lo guardado (el Source de un pack).
   const runChecks = useCallback(async (ajustes?: AjustesComprobacion) => {
-    if (targetId == null) return
+    if (targetId == null || ninguno) return
     const esta = ++pasada.current
     setAnterior(ultimo.current?.para === targetId ? ultimo.current : null)
     setChecks(null)
@@ -49,7 +64,10 @@ export function useComprobaciones(targetId: number | null, proveedorElegido: Pro
     let fallo: string | null = null
     const proveedor = proveedorParaServidor(proveedorElegido, targetId)
     try {
-      resultado = tracker !== 'emu'
+      // Only the tracker whose rules apply is what the server checks without a list: no need to send it.
+      resultado = destinos && destinos !== tracker
+        ? await runUploadChecks(targetId, undefined, proveedor, ajustes, tracker, destinos.split(','))
+        : tracker !== 'emu'
         ? await runUploadChecks(targetId, undefined, proveedor, ajustes, tracker)
         : ajustes
         ? await runUploadChecks(targetId, undefined, proveedor, ajustes)
@@ -69,7 +87,7 @@ export function useComprobaciones(targetId: number | null, proveedorElegido: Pro
         setLiveChecks([])
       }
     }
-  }, [targetId, proveedorElegido, tracker])
+  }, [targetId, proveedorElegido, tracker, destinos, ninguno])
 
   return { checks, checksLoading, checksError, liveChecks, runChecks, anterior }
 }
@@ -94,8 +112,10 @@ const A_LA_VEZ = 3
 // que saldrá; lo comprobado con otros ajustes ya no vale, como con otro Proveedor.
 //
 // `tracker`: de quién son las normas (el primero de los elegidos); con otro, todo se vuelve a comprobar.
+// `destinos`: every tracker ticked (ids, comma-separated), each probed once in the environment checks; another set of
+// them asks the environment again.
 export function useComprobacionesTanda({
-  step, batchQueue, batchPhase, proveedorElegido, ajustesDe, minimo = 2, tracker = 'emu', trackerDe, sonPacks = false,
+  step, batchQueue, batchPhase, proveedorElegido, ajustesDe, minimo = 2, tracker = 'emu', destinos, trackerDe, sonPacks = false,
 }: {
   step: 0 | 1 | 2
   batchQueue: readonly number[]
@@ -104,6 +124,7 @@ export function useComprobacionesTanda({
   ajustesDe?: (id: number) => AjustesComprobacion | undefined
   minimo?: number
   tracker?: string
+  destinos?: string
   // El de las comprobaciones de contenido de cada uno (el primero que lo admite); sin él, `tracker`.
   trackerDe?: (id: number) => string
   // Temporadas: su comprobación repasa cada capítulo y el servidor avisa de por cuál va.
@@ -147,13 +168,20 @@ export function useComprobacionesTanda({
   // o «Volver a comprobar», repite eso y conserva lo que ya pasó, si se
   // comprobó con el Proveedor que tiene ahora (se puede cambiar en el paso 1).
   const comprobadoCon = useRef(new Map<number, string>())
-  const entornoCon = useRef(tracker)
+  const entornoClave = `${tracker}|${destinos}`
+  const entornoCon = useRef(entornoClave)
   const clave = (id: number) => JSON.stringify([proveedorParaServidor(proveedorElegido, id) ?? null, ajustesDe?.(id) ?? null, trackerDeCada(id)])
   const sigueValiendo = (id: number) => !!batchContentChecks.get(id)?.ready && comprobadoCon.current.get(id) === clave(id)
-  const entornoVale = !!batchEnvChecks?.ready && entornoCon.current === tracker
+  const entornoVale = !!batchEnvChecks?.ready && entornoCon.current === entornoClave
   // Otro tracker para alguno (se marcó o desmarcó uno que lo admite) también lo vuelve a comprobar.
   const trackersDeLaCola = batchQueue.map(trackerDeCada).join(',')
   useEffect(() => {
+    // None ticked (an empty list, not an omitted one): nothing can go up, so no tracker is asked, and the environment
+    // checked for the old set is dropped (with it, nothing reads as ready); each item's content checks still hold.
+    if (destinos === '' && batchPhase === 'idle') {
+      setBatchEnvChecks(null); setBatchChecksError(null); setBatchAnterior(null)
+      return
+    }
     if (step !== 2 || batchQueue.length < minimo || batchPhase !== 'idle') return
     // Todo lo de este tracker sigue valiendo: el error de otro (uno elegido antes) ya no cuenta.
     if (entornoVale && batchQueue.every(sigueValiendo)) { setBatchChecksError(null); setBatchAnterior(null); return }
@@ -171,11 +199,13 @@ export function useComprobacionesTanda({
       setBatchChecksError(null)
       try {
         // El item_id da igual para las de entorno, pero el endpoint lo pide.
-        const env = entornoVale ? batchEnvChecks : tracker !== 'emu'
+        const env = entornoVale ? batchEnvChecks : destinos && destinos !== tracker
+          ? await runUploadChecks(batchQueue[0], 'environment', undefined, undefined, tracker, destinos.split(','))
+          : tracker !== 'emu'
           ? await runUploadChecks(batchQueue[0], 'environment', undefined, undefined, tracker)
           : await runUploadChecks(batchQueue[0], 'environment')
         if (!alive) return
-        entornoCon.current = tracker
+        entornoCon.current = entornoClave
         setBatchEnvChecks(env)
         // Lo que ya no vale se quita de entrada: si una petición falla, no queda a la vista como bueno.
         const acc = new Map([...batchContentChecks].filter(([id]) => sigueValiendo(id)))
@@ -245,7 +275,7 @@ export function useComprobacionesTanda({
       setBatchChecksLoading(false); setBatchEnCurso(new Set()); setBatchProgreso(new Map())
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- se relanza al cambiar la tanda o su fase, no con cada elección
-  }, [step, batchQueue.length, batchPhase, intento, tracker, trackersDeLaCola])
+  }, [step, batchQueue.length, batchPhase, intento, tracker, destinos, trackersDeLaCola])
 
   // Otra selección: lo comprobado para la anterior ya no vale.
   const olvidar = () => {

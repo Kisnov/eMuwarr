@@ -6,6 +6,7 @@ import { estadoDePaso, minusculaInicial, pasoDondeSeParo } from '../utils/pasosS
 import { posterUrl } from '../utils/libraryItem'
 import { formatDate, parseServerDate } from '../utils/format'
 import { segundosDeFase } from '../utils/lineaDeTiempo'
+import { conOtrosTrackers } from '../utils/comprobaciones'
 import { InfoIcon } from './InfoIcon'
 import { SeedingBloque } from './SaludSeeding'
 import { SubirTambienBloque } from './SubirTambien'
@@ -223,7 +224,7 @@ function RemuxSection({ snapshot, isStaging }: { snapshot: UploadJob['remux_snap
 
 // Static topic per check id — matches services/upload_checks.py's CHECK
 // ids exactly (renameable for a single file, season_pack for a season pack,
-// then output/qbittorrent/imghosts/emuwarez shared by both).
+// then output/qbittorrent/imghosts/emuwarez shared by both; other trackers' come from the snapshot).
 const CHECK_TOPICS: { id: string; label: string }[] = [
   { id: 'renameable', label: t('Renombrado') },
   { id: 'season_pack', label: t('Pack de temporada') },
@@ -254,8 +255,8 @@ function ChecksSection({ snapshot, mediaType, isActive }: {
   mediaType?: string | null
   isActive: boolean
 }) {
-  const topics = checkTopicsFor(mediaType)
   const byId = new Map((snapshot?.checks ?? []).map(c => [c.id, c]))
+  const topics = conOtrosTrackers(checkTopicsFor(mediaType), snapshot?.checks ?? [], t('Conexión con el tracker'))
 
   if (!snapshot && isActive) {
     return (

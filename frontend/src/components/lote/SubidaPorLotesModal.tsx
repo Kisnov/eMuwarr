@@ -83,7 +83,7 @@ export function SubidaPorLotesModal({ entradas, onClose, onDone, onNavigate }: {
   const trackerDe = (id: number) => (destinosQueAdmiten(destinos, elegibilidad.get(id))[0] ?? destinos[0])?.id ?? 'emu'
   const comprobaciones = useComprobacionesTanda({
     step: paso === 'resumen' ? 2 : 1, batchQueue: cola, batchPhase: fase, proveedorElegido: SIN_ELECCION, minimo: 1,
-    tracker: principal, trackerDe,
+    tracker: principal, destinos: destinos.map(d => d.id).join(','), trackerDe,
   })
   const analisis = useAnalisisLote({ activo: paso === 'resumen' && fase === 'idle', elementos: enCola })
   const yaHay = useYaHayLote({ activo: paso === 'resumen' && fase === 'idle', analisis: analisis.analisis, trackers: destinos })

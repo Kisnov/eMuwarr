@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { UploadCheck } from '../../api/uploads'
-import { motivoDelBloqueo, segunDestinos } from '../comprobaciones'
+import { conOtrosTrackers, motivoDelBloqueo } from '../comprobaciones'
 
 const check = (id: string, label: string, status: UploadCheck['status']): UploadCheck => ({ id, label, status, message: '' })
 
@@ -25,28 +25,20 @@ describe('motivoDelBloqueo', () => {
   })
 })
 
-describe('segunDestinos', () => {
-  const sinEmu = { ready: false, checks: [check('imghosts', 'Repo de imágenes disponible', 'ok'),
-    check('emuwarez', 'eMuwarez no disponible', 'fail')] }
+describe('conOtrosTrackers', () => {
+  const FIJAS = [{ id: 'imghosts', label: 'Repositorio' }, { id: 'emuwarez', label: 'Conexión con eMuwarez' }]
+  const ids = (checks: UploadCheck[]) => conOtrosTrackers(FIJAS, checks, 'Conexión con el tracker').map(x => x.id)
 
-  it('sin eMuwarez entre los destinos, su fallo no bloquea', () => {
-    const r = segunDestinos(sinEmu, false)!
-    expect(r.ready).toBe(true)
-    expect(r.checks.find(c => c.id === 'emuwarez')!.status).toBe('skip')
+  it('adds a row per other destination, after eMuwarez when it was asked too', () => {
+    expect(ids([check('emuwarez', 'eMuwarez disponible', 'ok'), check('tracker_nobs', 'N.O.B.S disponible', 'ok')]))
+      .toEqual(['imghosts', 'emuwarez', 'tracker_nobs'])
   })
 
-  it('con eMuwarez elegido, bloquea como siempre', () => {
-    expect(segunDestinos(sinEmu, true)).toBe(sinEmu)
+  it('without eMuwarez among them, no pending eMuwarez row', () => {
+    expect(ids([check('tracker_mnv', 'Milnueve no disponible', 'fail')])).toEqual(['imghosts', 'tracker_mnv'])
   })
 
-  it('otra comprobación fallida sigue bloqueando aunque eMuwarez no sea destino', () => {
-    const r = segunDestinos({ ready: false, checks: [check('spanish', 'No tiene castellano', 'fail'),
-      check('emuwarez', 'eMuwarez no disponible', 'fail')] }, false)!
-    expect(r.ready).toBe(false)
-  })
-
-  it('sin la de eMuwarez (la pasada se cortó antes) no toca nada', () => {
-    const cortada = { ready: false, checks: [check('output', 'Directorio de salida no escribible', 'fail')] }
-    expect(segunDestinos(cortada, false)).toBe(cortada)
+  it('an older snapshot, or one cut before the trackers, keeps the fixed rows', () => {
+    expect(ids([])).toEqual(['imghosts', 'emuwarez'])
   })
 })
