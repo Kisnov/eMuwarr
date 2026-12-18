@@ -455,7 +455,7 @@ def emu_fetch_all_torrents(
             break
         page += 1
     # Acabar las páginas permitidas sin ver el final no es el catálogo entero: guardarlo borraría lo que falta.
-    if page > max_pages and not reached_known:
+    if page > max_pages and not known_page:
         raise IntegrationError(
             i18n.t("El catálogo tiene más de {max_pages} páginas: no se guarda una lectura a medias", max_pages=max_pages))
     return all_items

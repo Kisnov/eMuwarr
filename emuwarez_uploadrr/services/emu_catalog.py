@@ -295,6 +295,19 @@ def _row_id(row: dict) -> int:
         return 0
 
 
+def _not_in_catalog(conn: sqlite3.Connection, rows: list[dict], tracker: Tracker) -> int:
+    """How many of `rows` (a few hundred at most: an incremental read) `tracker`'s stored catalog doesn't have."""
+    ids = {str(r.get("torrent_id") or "") for r in rows} - {""}
+    stored: set[str] = set()
+    pending = sorted(ids)
+    for i in range(0, len(pending), 500):
+        batch = pending[i:i + 500]
+        stored.update(r[0] for r in conn.execute(
+            f"SELECT torrent_id FROM emu_catalog WHERE tracker = ? AND torrent_id IN ({','.join('?' * len(batch))})",
+            (tracker.id, *batch)))
+    return len(ids - stored)
+
+
 def _max_torrent_id(rows: list[dict]) -> int:
     return max((_row_id(r) for r in rows), default=0)
 
@@ -1193,8 +1206,9 @@ def sync_emu_catalog(conn: sqlite3.Connection, *, force: bool = False, mode: str
             extra_pages=INCREMENTAL_EXTRA_PAGES if incremental else 0,
         )
         rows = _index_catalog(torrents)
-        # The margin pages bring known torrents back too: only the ones past the known id are new.
-        new_count = sum(1 for r in rows if _row_id(r) > known_max_id) if incremental else len(rows)
+        # The margin pages bring known torrents back too: new are the ones the catalog doesn't have yet (past the known
+        # id, or approved late below it).
+        new_count = _not_in_catalog(conn, rows, tracker) if incremental else len(rows)
 
         if incremental:
             _set_progress(phase=t("Guardando torrents nuevos…"), torrents=new_count, eta_seconds=None)

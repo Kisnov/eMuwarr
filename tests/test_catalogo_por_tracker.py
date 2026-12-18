@@ -191,12 +191,16 @@ def test_new_only_rereads_a_margin_and_counts_only_past_the_known_id(db_conn, de
         return descarga(*a, **kw)
 
     monkeypatch.setattr(ec.emu, "emu_fetch_all_torrents", mirando)
-    descargas.torrents = {"EMU": [_peli(3, 8), _peli(2, 9), _peli(1, 7)]}  # 2 approved late, 1 already known
+    descargas.torrents = {"EMU": [_peli(3, 8), _peli(2, 9), _peli(1, 7)]}  # 3 and 2 are new, 1 already known
     r = ec.sync_emu_catalog(db_conn, force=True, mode="incremental")
 
     assert (vistas["stop_after_id"], vistas["extra_pages"]) == (1, ec.INCREMENTAL_EXTRA_PAGES)
     assert (r["incremental"], r["torrents"]) == (True, 2)
-    assert db_conn.execute("SELECT COUNT(*) FROM emu_catalog WHERE tracker = 'emu'").fetchone()[0] == 3
+    # One approved late sits below the known id (3): the margin brings it, and it counts as new.
+    descargas.torrents = {"EMU": [_peli(5, 8), _peli(3, 8), _peli(2, 9), _peli(4, 6)]}
+    r = ec.sync_emu_catalog(db_conn, force=True, mode="incremental")
+    assert r["torrents"] == 2
+    assert db_conn.execute("SELECT COUNT(*) FROM emu_catalog WHERE tracker = 'emu'").fetchone()[0] == 5
 
 
 def test_la_ruta_de_la_comparacion_valida_el_tracker(client, auth_headers):

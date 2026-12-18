@@ -335,7 +335,7 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
     try:
         # eMuwarez y luego cada otro tracker con clave, de uno en uno: el fallo de uno no frena a los demás ni borra
         # sus peticiones.
-        otros = [t for t in TRACKERS.values() if t is not EMU and tiene_clave(conn, t)]
+        otros = [t for t in TRACKERS.values() if t is not EMU and t.has_requests_api and tiene_clave(conn, t)]
         # Las de un tracker cuya clave se ha quitado ya no se pueden refrescar: se borran.
         sin_clave = [t for t in TRACKERS.values() if t is not EMU and t not in otros]
         removed_sin_clave = sum(borrar_peticiones(conn, "tracker = ?", (t.id,)) for t in sin_clave)
@@ -362,10 +362,6 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
                 imported, removed = imported + n, removed + r
             except Exception as exc:  # noqa: BLE001 — se cuenta en el progreso y en la tarea
                 conn.rollback()
-                if getattr(exc, "status", None) == 404:
-                    # Its UNIT3D has no requests API (OnlyEncodes+ answers «route not found»): nothing to read, no failure.
-                    logger.info("%s no tiene API de peticiones; se omite", tracker.nombre)
-                    continue
                 if getattr(exc, "status", None) == 429:
                     limitado.append(tracker.id)
                 # Los errores de la API ya dicen de qué tracker son.

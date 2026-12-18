@@ -152,14 +152,15 @@ def test_el_fallo_de_otro_tracker_no_frena_a_los_demas_ni_borra_sus_peticiones(d
     assert reqs.can_sync_requests(db_conn)[0] is False
 
 
-def test_a_tracker_without_a_requests_api_is_skipped_not_failed(db_conn, trackers):
+def test_a_tracker_without_a_requests_api_is_never_asked(db_conn, trackers):
     """OnlyEncodes+ answers 404 «route api/requests/filter could not be found»: it has none to read."""
-    set_setting(db_conn, "nobs.api_key", "clave-nobs")
+    from emuwarez_uploadrr.services.trackers import OE
+    assert OE.has_requests_api is False
+    set_setting(db_conn, "oe.api_key", "clave-oe")
     db_conn.commit()
     trackers["EMU"] = ([_fila(1)], 1)
-    trackers["NOBS"] = IntegrationError("nobs no encuentra lo pedido (HTTP 404).", status=404)
     assert reqs.sync_emu_requests(db_conn, force=True)["status"] == "ok"
-    assert _filas(db_conn) == [("emu", "1")]
+    assert [t for t, *_ in trackers["llamadas"]] == ["EMU"]
     assert not reqs.get_request_sync_progress()["error_otros"]
 
 
