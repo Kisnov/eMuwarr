@@ -71,12 +71,14 @@ _ORDER = (READY, NOWHERE, NO_ITEM, UNREACHABLE, INCOMPLETE, AMBIGUOUS, NO_TORREN
 POSSIBLE, REVIEW, ALREADY, HAS_IT, REFUSED = "possible", "review", "already", "has_it", "refused"
 _UNSETTLED = ("mixto", "sin-comparar")
 
+_SEVERAL_ITEMS = "several_items"  # a reason, not a state: the row is NO_ITEM
 _REASONS = {
     NO_TORRENT: N_("qBittorrent no tiene ningún torrent que case con esta subida (por enlace, tamaño o nombre)."),
     AMBIGUOUS: N_("Varios torrents de qBittorrent casan con esta subida: no se adivina cuál es."),
     INCOMPLETE: N_("Su torrent no está entero en qBittorrent ({status}, {pct} %)."),
     UNREACHABLE: N_("qBittorrent lo siembra desde {path}, y eMuwarr no lo ve en esa ruta."),
     NO_ITEM: N_("Ningún elemento de la biblioteca tiene este fichero."),
+    _SEVERAL_ITEMS: N_("Varios elementos de la biblioteca casan con este fichero: no se adivina cuál es."),
     NOWHERE: N_("No va a ningún otro tracker."),
 }
 
@@ -205,7 +207,11 @@ class _Library:
 
 
 def _only(ids: set[int]) -> Optional[int]:
-    return next(iter(ids)) if len(ids) == 1 else None
+    """The one item, None for none, or SEVERAL_ITEMS when more than one match (nothing is guessed)."""
+    return next(iter(ids)) if len(ids) == 1 else (SEVERAL_ITEMS if ids else None)
+
+
+SEVERAL_ITEMS = -1  # item_for's answer when several items match
 
 
 def _items(conn: sqlite3.Connection, ids: list[int]) -> dict[int, dict]:
@@ -245,7 +251,7 @@ def _rules(conn: sqlite3.Connection, item: dict, target: trackers.Tracker) -> Ru
     if reason := tracker_reason(target, {"item_type": "season"}):
         return Rules(False, reason, None)
     from .season_pack import reglas_del_pack
-    return reglas_del_pack(item, target.id, conn)
+    return reglas_del_pack(item, target.id, conn, read_file=False)
 
 
 class _Destinations:
@@ -288,14 +294,17 @@ class _Destinations:
         return self._cache[key]
 
     def _judge(self, item: dict, target: trackers.Tracker) -> dict:
-        conclusion = (emu_catalog.get_item_comparison(self.conn, item["id"], tracker=target)
-                      .get("conclusion") or {})
+        comparison = emu_catalog.get_item_comparison(self.conn, item["id"], tracker=target)
+        conclusion = comparison.get("conclusion") or {}
         if conclusion.get("ya_lo_tiene"):
             return self._entry(target, HAS_IT, emu_catalog.motivo_ya_lo_tiene(target))
         rules = _rules(self.conn, item, target)
         if not rules.permitido:
             return self._entry(target, REFUSED, i18n.t("No va a {tracker}: {motivo}", tracker=target.nombre,
                                                        motivo=rules.motivo))
+        if not comparison.get("available"):  # no catalog of the target read yet: whether it has it is unknown
+            return self._entry(target, REVIEW, i18n.t("Sin catálogo de {tracker}: mira si ya lo tiene.",
+                                                      tracker=target.nombre))
         if conclusion.get("nivel") in _UNSETTLED:
             return self._entry(target, REVIEW, i18n.t("En {tracker}: {texto}", tracker=target.nombre,
                                                       texto=conclusion["texto"]))
@@ -310,18 +319,22 @@ def _your_uploads(conn: sqlite3.Connection, tracker: trackers.Tracker) -> list[d
         (tracker.id,))]
 
 
-def _unverified(destination: dict) -> dict:
+GUESSED_FOLDER = N_("Casado solo por tamaño y nombre: comprueba que la carpeta es la de la biblioteca.")
+
+
+def _unverified(destination: dict, why: str) -> dict:
     """A folder matched only by its size and name may hold another copy than the library's, whose languages and
-    quality the advice used: what looked possible becomes something to check."""
+    quality the advice used: what looked possible becomes something to check. A refusal or «it has it» keeps its
+    own sentence, which says what it was judged on."""
     if destination["state"] != POSSIBLE:
         return destination
-    return {**destination, "state": REVIEW,
-            "text": i18n.t("Casado solo por tamaño y nombre: comprueba que la carpeta es la de la biblioteca.")}
+    return {**destination, "state": REVIEW, "text": i18n.t(why)}
 
 
 def _row(source: trackers.Tracker, upload: dict, state: str, *, torrent: Optional[dict] = None,
-         item: Optional[dict] = None, destinations: Optional[list[dict]] = None, **values: Any) -> dict:
-    reason = _REASONS.get(state)
+         item: Optional[dict] = None, destinations: Optional[list[dict]] = None, reason: Optional[str] = None,
+         **values: Any) -> dict:
+    reason = reason or _REASONS.get(state)
     return {
         "source": source.id, "torrent_id": upload["torrent_id"], "name": upload["nombre"], "size": upload["tamano"],
         "url": f"{source.url.rstrip('/')}/torrents/{upload['torrent_id']}",
@@ -386,8 +399,11 @@ def report(conn: sqlite3.Connection) -> dict[str, Any]:
                 continue
             item_id, guessed = library.item_for(content, torrent.get("total_size") or upload["tamano"],
                                                 os.path.isdir(content))
-            matched.append((tracker, upload, NO_ITEM if item_id is None else READY, torrent, item_id,
-                            {"guessed": guessed}))
+            if item_id is None or item_id == SEVERAL_ITEMS:
+                matched.append((tracker, upload, NO_ITEM, torrent, None,
+                                {"reason": _REASONS[_SEVERAL_ITEMS]} if item_id == SEVERAL_ITEMS else {}))
+                continue
+            matched.append((tracker, upload, READY, torrent, item_id, {"guessed": GUESSED_FOLDER if guessed else None}))
 
     items = _items(conn, sorted({m[4] for m in matched if m[4] is not None}))
     destinations = _Destinations(conn, targets, items, app_by_item, your_sizes, indexes["content"])
@@ -395,7 +411,7 @@ def report(conn: sqlite3.Connection) -> dict[str, Any]:
     ready_by_target: dict[str, int] = {}
     rows = []
     for tracker, upload, state, torrent, item_id, values in matched:
-        guessed = values.pop("guessed", False)
+        guessed = values.pop("guessed", None)
         item = items.get(item_id) if item_id is not None else None
         if state == READY and item is None:
             state = NO_ITEM  # deleted meanwhile
@@ -405,7 +421,7 @@ def report(conn: sqlite3.Connection) -> dict[str, Any]:
             found = destinations.of(tracker.id, item["id"], torrent.get("total_size") or upload["tamano"],
                                     upload["nombre"], _content(torrent))
             if guessed:
-                found = [_unverified(d) for d in found]
+                found = [_unverified(d, guessed) for d in found]
             open_to = [d["tracker"] for d in found if d["state"] in (POSSIBLE, REVIEW)]
             if open_to:
                 by_source[tracker.id]["ready"] += 1

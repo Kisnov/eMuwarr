@@ -23,9 +23,15 @@ def conn(isolated_db):
         set_setting(c, f"{prefix}.api_key", "clave")
         set_setting(c, f"{prefix}.username", "GRUPO")
     set_setting(c, "qbit.url", "http://qbit.local:8080")
+    _catalog_read(c, "nobs")  # N.O.B.S's catalog was read (and has nothing): its conclusion decides
     c.commit()
     yield c
     c.close()
+
+
+def _catalog_read(conn, tracker_id):
+    set_state(conn, emu_catalog._clave(emu_catalog.SYNC_COMPLETED_STATE_KEY, obtener(tracker_id)),
+              "2026-12-18T00:00:00")
 
 
 def _read(conn, tracker_id, *uploads):
@@ -91,7 +97,7 @@ def test_upload_matched_by_size_and_tracker_goes_to_the_other_tracker(conn, monk
     assert report["ready_by_target"] == {"nobs": 1}
     assert report["sources"][0] == {"tracker": "emu", "name": "eMuwarez", "read_at": "2026-12-18T10:00:00+00:00", "uploads": 1,
                                     "made_with_app": 0, "in_qbit": 1, "matched": 1, "ready": 1}
-    assert "Sin catálogo local de N.O.B.S: no se ha mirado si ya lo tiene." in report["notices"]
+    assert report["notices"] == ["Aún no se han leído tus subidas de N.O.B.S: lo hace la tarea «Leer tus subidas»."]  # and no «Sin catálogo» one: N.O.B.S's catalog was read
     # Read-only: nothing was written.
     assert conn.execute("SELECT COUNT(*) FROM upload_jobs").fetchone()[0] == 0
 
@@ -416,3 +422,48 @@ def test_total_size_does_not_fall_back_to_the_selected_size():
     """`size` is only the files chosen for download: a torrent without `total_size` has an unknown size, not that."""
     assert seeding_qbit._resumir({"hash": "a" * 40, "size": 5})["total_size"] == 0
     assert seeding_qbit._resumir({"hash": "a" * 40, "size": 5, "total_size": 9})["total_size"] == 9
+
+
+def test_a_target_whose_catalog_was_never_read_is_to_review(conn, monkeypatch, tmp_path):
+    """Without its catalog nobody knows whether the target has it already: not «possible»."""
+    conn.execute("DELETE FROM app_state WHERE key = ?",
+                 (emu_catalog._clave(emu_catalog.SYNC_COMPLETED_STATE_KEY, obtener("nobs")),))
+    conn.commit()
+    path = _file(tmp_path)
+    _movie(conn, path, GiB)
+    _read(conn, "emu", (1, "Peli", GiB))
+    _qbit(monkeypatch, _torrent(path, GiB))
+    report = eu.report(conn)
+    assert _only(report)["destinations"] == [{"tracker": "nobs", "state": eu.REVIEW,
+                                             "text": "Sin catálogo de N.O.B.S: mira si ya lo tiene."}]
+    assert report["notices"] == ["Aún no se han leído tus subidas de N.O.B.S: lo hace la tarea «Leer tus subidas».",
+                                 "Sin catálogo local de N.O.B.S: no se ha mirado si ya lo tiene."]
+
+
+def test_several_library_items_for_one_file_say_so(conn, monkeypatch, tmp_path):
+    path = _file(tmp_path)
+    _movie(conn, "/elsewhere/a.mkv", GiB)
+    _movie(conn, "/elsewhere/b.mkv", GiB)
+    _read(conn, "emu", (1, "Peli", GiB))
+    _qbit(monkeypatch, _torrent(path, GiB))
+    row = _only(eu.report(conn))
+    assert row["state"] == eu.NO_ITEM and row["item_id"] is None
+    assert row["reason"] == "Varios elementos de la biblioteca casan con este fichero: no se adivina cuál es."
+
+
+def test_season_destinations_read_no_video(conn, monkeypatch, tmp_path):
+    """The report promises the library's languages: a season's episodes are never handed to MediaInfo."""
+    from emuwarez_uploadrr.services import media_info_service
+
+    def no_read(*_a, **_k):
+        raise AssertionError("the report read a video")
+    monkeypatch.setattr(media_info_service, "read_media_info_summary", no_read)
+    folder = tmp_path / "seed" / "Serie.S01"
+    folder.mkdir(parents=True)
+    for n in (1, 2):
+        (folder / f"S01E0{n}.mkv").write_bytes(b"x")
+    season = _season(conn, *(f"{folder}/S01E0{n}.mkv" for n in (1, 2)))
+    _read(conn, "emu", (3, "Serie S01", 2 * GiB))
+    _qbit(monkeypatch, _torrent(folder, 2 * GiB))
+    row = _only(eu.report(conn))
+    assert row["item_id"] == season and row["destinations"][0]["state"] == eu.POSSIBLE

@@ -1364,5 +1364,7 @@ input.sub-confirmar.sub-confirmar-ok:not([type="checkbox"]):not([type="radio"]):
   .data-table.st-tabla .st-celda-fecha { display: none; }
   .data-table.st-tabla td.st-celda-titulo { min-width: 0; }
   .data-table.ext-tabla th:nth-child(3), .data-table.ext-tabla td:nth-child(3) { display: none; }
+  /* The rule above for .st-tabla hides the 4th column too: here it holds the other trackers, so it stays. */
+  .data-table.ext-tabla th:nth-child(4), .data-table.ext-tabla td:nth-child(4) { display: table-cell; }
   .data-table.ext-tabla td.ext-celda-subida { min-width: 0; }
 }

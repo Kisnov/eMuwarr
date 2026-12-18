@@ -17,4 +17,7 @@ external_uploads: dict[str, str] = {
         "qBittorrent has no torrent that matches this upload (by link, size or name).",
     "Casado solo por tamaño y nombre: comprueba que la carpeta es la de la biblioteca.":
         "Matched only by size and name: check that the folder is the library's.",
+    "Varios elementos de la biblioteca casan con este fichero: no se adivina cuál es.":
+        "Several library items match this file: none is guessed.",
+    "Sin catálogo de {tracker}: mira si ya lo tiene.": "No {tracker} catalog: check whether it has it already.",
 }
