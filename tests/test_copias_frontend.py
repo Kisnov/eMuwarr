@@ -223,6 +223,21 @@ def test_los_modos_de_aviso_de_lote_coinciden():
     assert evento and evento.group(1) in EVENT_TYPES
 
 
+def test_los_modos_de_aviso_de_peticiones_coinciden():
+    """Ajustes → Notificaciones ofrece cómo avisan las peticiones fuera de la app y el servidor lo valida con un 422:
+    si se separan, el desplegable ofrece un valor que no se puede guardar."""
+    from emuwarez_uploadrr.services.ajustes_registro import AJUSTES, MODOS_AVISO_PETICIONES
+
+    fuente = _texto("utils/avisoPeticiones.ts")
+    m = re.search(r"MODOS_AVISO_PETICIONES[^=]*=\s*\[(.*?)\n\]", fuente, re.S)
+    assert m, "no se encontró MODOS_AVISO_PETICIONES en el frontend"
+    delante = tuple(re.findall(r"value:\s*'([^']+)'", m.group(1)))
+    assert delante == MODOS_AVISO_PETICIONES, f"\nfrontend: {delante}\nbackend:  {MODOS_AVISO_PETICIONES}"
+
+    defecto = re.search(r"MODO_AVISO_PETICIONES_POR_DEFECTO[^=]*=\s*'([^']+)'", fuente)
+    assert defecto and defecto.group(1) == AJUSTES["notify_peticiones_modo"].defecto
+
+
 def test_las_dos_mitades_de_cada_modo_coinciden():
     """`reordena`/`renombra` deciden en Python lo que se aplica y en TypeScript
     si la columna del nombre se puede editar. Descuadradas, la tabla ofrece

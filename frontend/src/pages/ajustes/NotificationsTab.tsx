@@ -7,6 +7,7 @@ import { ServiceIcon } from '../../components/ServiceIcon'
 import { IconoCampana } from '../../components/Iconos'
 import { InfoIcon } from '../../components/InfoIcon'
 import { MODOS_AVISO_LOTE, MODO_AVISO_LOTE_POR_DEFECTO, conAvisoDeLote, type ModoAvisoLote } from '../../utils/lote'
+import { MODOS_AVISO_PETICIONES, MODO_AVISO_PETICIONES_POR_DEFECTO, type ModoAvisoPeticiones } from '../../utils/avisoPeticiones'
 import { useSettingsMessageAdapter } from './mensajes'
 import { Campo, EstadoSecreto, Interruptor } from './Campo'
 import { CabeceraTarjeta } from './CabeceraTarjeta'
@@ -84,12 +85,13 @@ function notifSignature(v: {
   discordEnabled: boolean; discordWebhook?: string; telegramEnabled: boolean
   telegramToken?: string; telegramChatId: string; discordEvents: string[]; telegramEvents: string[]
   quitarDiscord?: boolean; quitarTelegram?: boolean; loteModo: ModoAvisoLote
+  peticionesModo: ModoAvisoPeticiones; appUrl: string
 }): string {
   return JSON.stringify([
     v.uiEnabled, v.uiEvents,
     v.discordEnabled, v.discordWebhook ?? '', v.telegramEnabled, v.telegramToken ?? '',
     v.telegramChatId, v.discordEvents, v.telegramEvents,
-    v.quitarDiscord ?? false, v.quitarTelegram ?? false, v.loteModo,
+    v.quitarDiscord ?? false, v.quitarTelegram ?? false, v.loteModo, v.peticionesModo, v.appUrl.trim(),
   ])
 }
 
@@ -127,16 +129,20 @@ export function NotificationsTab({ onExposeSave, onSaved, initialSettings }: {
   const [telegramEvents, setTelegramEvents] = useState<string[]>([])
   // Las subidas de un lote: una notificación por subida o una sola cuando termina el lote.
   const [loteModo, setLoteModo] = useState<ModoAvisoLote>(MODO_AVISO_LOTE_POR_DEFECTO)
+  // Request notices outside the app: one each as it happens or a daily digest; and the app's own address, for their
+  // «Subir» link.
+  const [peticionesModo, setPeticionesModo] = useState<ModoAvisoPeticiones>(MODO_AVISO_PETICIONES_POR_DEFECTO)
+  const [appUrl, setAppUrl] = useState('')
 
   const [baseline, setBaseline] = useState('')
   const currentSig = notifSignature({
     uiEnabled, uiEvents,
     discordEnabled, discordWebhook, telegramEnabled, telegramToken, telegramChatId, discordEvents, telegramEvents,
-    quitarDiscord, quitarTelegram, loteModo,
+    quitarDiscord, quitarTelegram, loteModo, peticionesModo, appUrl,
   })
   const dirty = baseline !== '' && currentSig !== baseline
   // The form as it is now, read after a save's answer: what was edited while it was on its way stays.
-  const values = { uiEnabled, uiEvents, discordEnabled, discordWebhook, quitarDiscord, telegramEnabled, telegramToken, quitarTelegram, telegramChatId, discordEvents, telegramEvents, loteModo }
+  const values = { uiEnabled, uiEvents, discordEnabled, discordWebhook, quitarDiscord, telegramEnabled, telegramToken, quitarTelegram, telegramChatId, discordEvents, telegramEvents, loteModo, peticionesModo, appUrl }
   const latest = useRef(values)
   useEffect(() => { latest.current = values })
   useUnsavedGuard('notificaciones', dirty)
@@ -163,6 +169,8 @@ export function NotificationsTab({ onExposeSave, onSaved, initialSettings }: {
     setDiscordEvents(s.notify_discord_events ?? [])
     setTelegramEvents(s.notify_telegram_events ?? [])
     setLoteModo(s.notify_lote_modo ?? MODO_AVISO_LOTE_POR_DEFECTO)
+    setPeticionesModo(s.notify_peticiones_modo ?? MODO_AVISO_PETICIONES_POR_DEFECTO)
+    setAppUrl(s.notify_app_url ?? '')
     setDiscordWebhook('')
     setTelegramToken('')
     setQuitarDiscord(false)
@@ -173,6 +181,8 @@ export function NotificationsTab({ onExposeSave, onSaved, initialSettings }: {
       telegramChatId: s.notify_telegram_chat_id ?? '', discordEvents: s.notify_discord_events ?? [],
       telegramEvents: s.notify_telegram_events ?? [],
       loteModo: s.notify_lote_modo ?? MODO_AVISO_LOTE_POR_DEFECTO,
+      peticionesModo: s.notify_peticiones_modo ?? MODO_AVISO_PETICIONES_POR_DEFECTO,
+      appUrl: s.notify_app_url ?? '',
     }))
   }, [])
 
@@ -215,6 +225,8 @@ export function NotificationsTab({ onExposeSave, onSaved, initialSettings }: {
         notify_discord_events: discordEvents,
         notify_telegram_events: telegramEvents,
         notify_lote_modo: loteModo,
+        notify_peticiones_modo: peticionesModo,
+        notify_app_url: appUrl.trim(),
       }
       if (discordWebhook.trim()) payload.notify_discord_webhook_url = discordWebhook.trim()
       else if (quitarDiscord) payload.clear = ['notify_discord_webhook_url']
@@ -250,6 +262,8 @@ export function NotificationsTab({ onExposeSave, onSaved, initialSettings }: {
     if (changed('discordEvents')) setDiscordEvents(now.discordEvents)
     if (changed('telegramEvents')) setTelegramEvents(now.telegramEvents)
     if (changed('loteModo')) setLoteModo(now.loteModo)
+    if (changed('peticionesModo')) setPeticionesModo(now.peticionesModo)
+    if (changed('appUrl')) setAppUrl(now.appUrl)
   }
 
   async function handleTestDiscord() {
@@ -408,6 +422,44 @@ export function NotificationsTab({ onExposeSave, onSaved, initialSettings }: {
                   {testingTelegram ? t('Enviando…') : t('Probar notificación')}
                 </button>
               </div>
+            </>
+          )}
+        </Campo>
+      </section>
+
+      <section className="aj-grupo" aria-labelledby="aj-notif-peticiones">
+        <h3 className="aj-grupo__titulo" id="aj-notif-peticiones">{t('Peticiones')}</h3>
+        <Campo
+          id="aviso-peticiones"
+          etiqueta={t('Avisos de peticiones en Discord y Telegram')}
+          info={<InfoIcon text={t('Las peticiones de eMuwarez y de cada otro tracker con clave que ya puedes rellenar («Contenido compatible» y «Petición nueva lista para subir»). Al momento: un aviso por cada una en cuanto la sincronización la encuentra. Un resumen al día: un solo mensaje con todas las que siguen abiertas, a la hora de la tarea «Resumen de peticiones» (en Tareas). La campana las enseña siempre al momento.')} />}
+          ayuda={peticionesModo === 'resumen'
+            ? t('El resumen sale por los canales que tengan marcado «Contenido compatible» o «Petición nueva lista para subir».')
+            : t('Cada petición avisa por su cuenta en cuanto se puede rellenar.')}
+        >
+          {c => (
+            <select {...c} className="form-input form-select" value={peticionesModo}
+                    onChange={e => setPeticionesModo(e.target.value as ModoAvisoPeticiones)}>
+              {MODOS_AVISO_PETICIONES.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+            </select>
+          )}
+        </Campo>
+        <Campo
+          id="aviso-direccion-app"
+          etiqueta={t('Dirección de eMuwarr')}
+          ayuda={t('La que abres en el navegador, también desde el móvil. Con ella, cada aviso de una petición en Discord o Telegram lleva un enlace «Subir» que abre el asistente con esa petición. Vacía: sin enlace.')}
+        >
+          {c => (
+            <>
+              <input {...c} className="form-input" type="url" value={appUrl} onChange={e => setAppUrl(e.target.value)}
+                     placeholder={window.location.origin} autoComplete="off" spellCheck={false} />
+              {appUrl.trim() !== window.location.origin && (
+                <div className="aj-acciones aj-acciones--en-control">
+                  <button className="btn btn-secondary btn-sm" type="button" onClick={() => setAppUrl(window.location.origin)}>
+                    {t('Usar la de esta pestaña')}
+                  </button>
+                </div>
+              )}
             </>
           )}
         </Campo>

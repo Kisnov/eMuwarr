@@ -173,7 +173,7 @@ def test_cada_ajuste_sencillo_se_guarda_en_su_clave_y_se_lee(client, auth_header
     a = AJUSTES[campo]
     valor = _otro_valor(a)
     if a.tipo == STR:
-        if campo in ("qbit_url", "qbit_public_url"):  # estos solo admiten una URL http(s)
+        if campo in ("qbit_url", "qbit_public_url", "notify_app_url"):  # estos solo admiten una URL http(s)
             enviado, valor = f"  http://{valor}  ", f"http://{valor}"
         else:
             enviado = f"  {valor}  "
