@@ -473,10 +473,14 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
   const panelId = `${base}-panel`
   const [pageRef, pageWidth] = useWidth()
 
-  // Each read's number: only the newest one started may write what it read.
+  // Each read's number, and the newest one applied: a read that lands after a newer one was applied is dropped, and a
+  // read that fails takes nothing back (an older one still pending may still apply).
   const loadSeq = useRef(0)
+  const loadApplied = useRef(0)
   const healthSeq = useRef(0)
+  const healthApplied = useRef(0)
   const tasksSeq = useRef(0)
+  const tasksApplied = useRef(0)
   // Con `silencioso` no se vuelve a la pantalla de carga: solo se refrescan los datos (y la salud de cada instancia).
   const load = useCallback(async (silencioso = false): Promise<InstanceSafeResponse[] | null> => {
     const seq = ++loadSeq.current
@@ -484,16 +488,20 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
     try {
       const list = await getInstances()
       // An older read that lands after a newer one doesn't take the list back (and its caller gets nothing).
-      if (seq !== loadSeq.current) return null
+      if (seq < loadApplied.current) return null
+      loadApplied.current = seq
       setInstances(list)
       setError(null)
+      setLoading(false)
       return list
     } catch {
-      // Una recarga en segundo plano que falla deja la lista que ya había, sin tapar las tarjetas con un error.
-      if (!silencioso && seq === loadSeq.current) setError(t('Error al cargar las instancias'))
+      // Una recarga en segundo plano que falla deja la lista que ya había, sin tapar las tarjetas con un error. A first
+      // read that fails says so unless a later one already brought the list.
+      if (!silencioso && loadApplied.current < seq) {
+        setError(t('Error al cargar las instancias'))
+        setLoading(false)
+      }
       return null
-    } finally {
-      if (seq === loadSeq.current) setLoading(false)
     }
   }, [])
 
@@ -502,7 +510,8 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
     const seq = ++healthSeq.current
     try {
       const caidasLeidas = (await getDashboardSummary()).instancias_caidas ?? []
-      if (seq !== healthSeq.current) return
+      if (seq < healthApplied.current) return
+      healthApplied.current = seq
       setCaidas(caidasLeidas)
       setWatchAt(Date.now())
     } catch { /* sin dato de salud: la tarjeta enseña solo lo que ya sabía */ }
@@ -513,7 +522,8 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
     const seq = ++tasksSeq.current
     try {
       const tasks = await getScheduledTasks()
-      if (seq !== tasksSeq.current) return
+      if (seq < tasksApplied.current) return
+      tasksApplied.current = seq
       setAutoTasks([WATCH_TASK, SYNC_TASK].map(k => tasks.find(x => x.task_key === k)).filter((x): x is ScheduledTask => !!x))
     } catch { /* keeps what it had */ }
   }, [])

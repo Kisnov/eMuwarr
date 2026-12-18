@@ -918,6 +918,11 @@ def recompute_after_sync(conn: sqlite3.Connection) -> None:
     olvidar_valores_de_filtro()
 
 
+def _note(conn: sqlite3.Connection, instance: InstanceConfig, **outcome) -> None:
+    """The instance's last-sync note, bound to the server or folder this sync read."""
+    record_instance_sync(conn, instance.id, destination=(instance.url, instance.api_key), **outcome)
+
+
 def sync_instance_con_candado(conn: sqlite3.Connection, instance_id: int) -> Optional[tuple[int, int]]:
     """Sincroniza una sola instancia con el mismo candado y la misma barra que la sincronización global: el botón de la
     instancia y la vigilancia de instancias que vuelven entran por aquí. Devuelve (importados, faltantes), o None si la
@@ -940,14 +945,14 @@ def sync_instance_con_candado(conn: sqlite3.Connection, instance_id: int) -> Opt
                 on_progress=_progress,
                 on_total=lambda t: _set_lib_progress(total=t),
             )
-            record_instance_sync(conn, instance.id, imported=result[0], missing=result[1])
+            _note(conn, instance, imported=result[0], missing=result[1])
             return result
         except SincronizacionParcial as exc:
-            record_instance_sync(conn, instance.id, imported=exc.imported, missing=exc.missing,
+            _note(conn, instance, imported=exc.imported, missing=exc.missing,
                                  error=texto_de_error(exc, instance.api_key), partial=True)
             raise
         except Exception as exc:
-            record_instance_sync(conn, instance.id, imported=reached[0], missing=0,
+            _note(conn, instance, imported=reached[0], missing=0,
                                  error=texto_de_error(exc, instance.api_key))
             raise
         finally:
@@ -990,7 +995,7 @@ def sync_all(conn: sqlite3.Connection, *, include_episodes: bool = False) -> dic
                 total += imported
                 missing += miss
                 sincronizadas += 1
-                record_instance_sync(conn, instance.id, imported=imported, missing=miss, episodes=include_episodes)
+                _note(conn, instance, imported=imported, missing=miss, episodes=include_episodes)
                 _set_lib_progress(imported=total, missing=missing)
                 details.append(t("{instancia}: {imported} importados, {missing} faltantes",
                                   instancia=f"{instance.type}:{instance.name}", imported=imported, missing=miss))
@@ -1002,7 +1007,7 @@ def sync_all(conn: sqlite3.Connection, *, include_episodes: bool = False) -> dic
                 sincronizadas += 1
                 partial_count += 1
                 _set_lib_progress(imported=total, missing=missing)
-                record_instance_sync(conn, instance.id, imported=exc.imported, missing=exc.missing,
+                _note(conn, instance, imported=exc.imported, missing=exc.missing,
                                      error=texto_de_error(exc, instance.api_key), partial=True,
                                      episodes=include_episodes)
                 err = f"{instance.type}:{instance.name}: {texto_de_error(exc, instance.api_key)}"
@@ -1011,7 +1016,7 @@ def sync_all(conn: sqlite3.Connection, *, include_episodes: bool = False) -> dic
                 logger.warning("Sincronización parcial de %s «%s»: %s", instance.type, instance.name,
                                texto_de_error(exc, instance.api_key))
             except Exception as exc:
-                record_instance_sync(conn, instance.id, imported=reached[0], missing=0,
+                _note(conn, instance, imported=reached[0], missing=0,
                                      error=texto_de_error(exc, instance.api_key), episodes=include_episodes)
                 failed_count += 1
                 err = f"{instance.type}:{instance.name}: {texto_de_error(exc, instance.api_key)}"

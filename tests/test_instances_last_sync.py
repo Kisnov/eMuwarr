@@ -148,6 +148,29 @@ def test_a_delete_between_the_sync_and_its_note_leaves_no_orphan(conn):
     assert conn.execute("SELECT COUNT(*) FROM app_state WHERE key = ?", (f"library_sync:{RADARR}",)).fetchone()[0] == 0
 
 
+def test_a_sync_that_read_the_old_server_writes_nothing_after_an_edit(conn):
+    from emuwarez_uploadrr.services.instances import get_instance, update_instance
+    before = get_instance(conn, RADARR)
+    update_instance(conn, RADARR, url="http://otro:7878")
+    record_instance_sync(conn, RADARR, imported=5, missing=0, destination=(before.url, before.api_key))
+    assert RADARR not in last_syncs(conn)
+    now = get_instance(conn, RADARR)
+    record_instance_sync(conn, RADARR, imported=1, missing=0, destination=(now.url, now.api_key))
+    assert last_syncs(conn)[RADARR]["imported"] == 1
+
+
+def test_the_scope_check_reads_the_note_in_the_same_write(conn):
+    # Another process stores an episode failure; this connection's success without episodes, written after it, keeps it.
+    from emuwarez_uploadrr.database import connect, db_path
+    other = connect(db_path())
+    try:
+        record_instance_sync(other, SONARR, imported=1, missing=0, error="HTTP 500")
+    finally:
+        other.close()
+    record_instance_sync(conn, SONARR, imported=2, missing=0, episodes=False)
+    assert last_syncs(conn)[SONARR]["error"] == "HTTP 500"
+
+
 def test_pointing_the_instance_elsewhere_drops_its_note(conn):
     from emuwarez_uploadrr.services.instances import get_instance, update_instance
     record_instance_sync(conn, RADARR, imported=1, missing=0)

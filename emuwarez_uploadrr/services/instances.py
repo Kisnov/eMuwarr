@@ -296,20 +296,19 @@ def _last_sync_key(instance_id: int) -> str:
 
 
 def record_instance_sync(conn: sqlite3.Connection, instance_id: int, *, imported: int, missing: int,
-                         error: Optional[str] = None, partial: bool = False, episodes: bool = True) -> None:
+                         error: Optional[str] = None, partial: bool = False, episodes: bool = True,
+                         destination: Optional[tuple[str, str]] = None) -> None:
     """Store how an instance's sync just ended. `error` is the user-facing reason, already masked; `partial` says the
     walk ended but some items failed (counts are what it reached either way). `episodes` is the scope: a success
-    without episodes doesn't replace a failure with them (a CLI run without --episodes didn't redo that work)."""
+    without episodes doesn't replace a failure with them (a CLI run without --episodes didn't redo that work).
+    `destination` is the (url, api_key) the sync read: if the instance was pointed elsewhere meanwhile, nothing is
+    written, since the note would speak of the old server."""
     try:
-        if error is None and not episodes:
-            previous = last_syncs(conn).get(int(instance_id))
-            if previous and previous.get("error") and previous.get("episodes", True):
-                return
         _write_note(conn, instance_id, {
             "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "imported": int(imported), "missing": int(missing), "error": error,
             "partial": bool(partial and error), "episodes": bool(episodes),
-        })
+        }, narrower_success=error is None and not episodes, destination=destination)
         conn.commit()
     except Exception:
         # A note for Instancias must never stop, or turn into a failure, the sync that wrote it.
@@ -317,14 +316,23 @@ def record_instance_sync(conn: sqlite3.Connection, instance_id: int, *, imported
                        exc_info=True)
 
 
-def _write_note(conn: sqlite3.Connection, instance_id: int, note: dict) -> None:
-    """One statement: the note is written only while the instance exists, so a sync that outlives a delete (a CLI run
-    in another process) can't leave an orphan between a check and the write."""
+def _write_note(conn: sqlite3.Connection, instance_id: int, note: dict, *, narrower_success: bool = False,
+                destination: Optional[tuple[str, str]] = None) -> None:
+    """One statement, so no other process can slip in between a check and the write: the note is written only while
+    the instance exists (and still points where the sync read), and a success without episodes leaves a stored
+    failure with episodes in place."""
+    same_place = "" if destination is None else " AND url = ? AND api_key = ?"
+    params: list = [_last_sync_key(instance_id), json.dumps(note, ensure_ascii=False, sort_keys=True), int(instance_id)]
+    if destination is not None:
+        params += [destination[0], destination[1]]
+    params.append(1 if narrower_success else 0)
     conn.execute(
         "INSERT INTO app_state(key, value, updated_at) SELECT ?, ?, CURRENT_TIMESTAMP "
-        "WHERE EXISTS (SELECT 1 FROM instances WHERE id = ?) "
-        "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP",
-        (_last_sync_key(instance_id), json.dumps(note, ensure_ascii=False, sort_keys=True), int(instance_id)),
+        f"WHERE EXISTS (SELECT 1 FROM instances WHERE id = ?{same_place}) "
+        "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP "
+        "WHERE NOT (? AND json_valid(app_state.value) AND json_extract(app_state.value, '$.error') IS NOT NULL "
+        "AND coalesce(json_extract(app_state.value, '$.episodes'), 1))",
+        params,
     )
 
 
