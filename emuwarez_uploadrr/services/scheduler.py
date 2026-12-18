@@ -403,14 +403,21 @@ def _run_identificar_carpetas(conn: sqlite3.Connection) -> tuple[str, str, Optio
         return "completed", t("No hay nada por identificar en las carpetas manuales"), None
     resumen = t("{identificadas} identificados por su id, {propuestas} con propuesta de TMDb; quedan {quedan} por "
                 "buscar", identificadas=r["identificadas"], propuestas=r["propuestas"], quedan=r["quedan"])
+    if r.get("sugeridas_ia", 0) or r.get("quedan_ia", 0) or r.get("error_ia"):
+        resumen += " " + t("Sugerencias de IA: {n}; quedan {quedan} por preguntar.", n=r.get("sugeridas_ia", 0),
+                           quedan=r.get("quedan_ia", 0))
+    if r.get("error_ia"):
+        resumen += " " + t("(la IA ha fallado: {motivo})", motivo=r.get("error_ia"))
+    # Titles left for the AI assistant go on in a minute too, unless it is failing: then the usual interval.
+    quedan = r["quedan"] + (0 if r.get("error_ia") else r.get("quedan_ia", 0))
     if r["error"]:
         resumen += " " + t("(se paró: {motivo})", motivo=r["error"])
-        hizo_algo = r["identificadas"] or r["propuestas"]
+        hizo_algo = r["identificadas"] or r["propuestas"] or r.get("sugeridas_ia", 0)
         # TMDb failing: the next pass waits for the usual interval, even after some progress. A sync that started:
         # the next tick, right after it.
         return ("completed" if hizo_algo else "failed"), resumen, (
-            0.0 if r["parada"] == "sincronizacion" and r["quedan"] > 0 else None)
-    return "completed", resumen, (0.0 if r["quedan"] > 0 else None)
+            0.0 if r["parada"] == "sincronizacion" and quedan > 0 else None)
+    return "completed", resumen, (0.0 if quedan > 0 else None)
 
 
 def _clave_pedida(task_key: str) -> str:

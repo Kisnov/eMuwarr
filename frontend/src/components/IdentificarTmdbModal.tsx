@@ -107,7 +107,11 @@ export function IdentificarTmdbModal({ item, onClose, onDone }: {
             <FichaPoster url={posterUrl(sugerencia.poster_url, 'w154')} alt="" fallbackIcon={<IconoTipo serie={sugerencia.tipo === 'tv'} />} />
             <div className="bib-ident-texto">
               <p className="bib-ident-pregunta">{t('¿Es {title}?', { title: `${sugerencia.titulo}${sugerencia.anio ? ` (${sugerencia.anio})` : ''}` })}</p>
-              <p className="bib-ident-nota">{t('El escaneo la encontró en TMDb por el nombre del fichero.')}</p>
+              <p className="bib-ident-nota">
+                {sugerencia.origen === 'ia'
+                  ? t('Sugerencia de IA: el asistente de IA dedujo el título del nombre del fichero y esta es la ficha de TMDb que le corresponde. Compruébala antes de confirmarla.')
+                  : t('El escaneo la encontró en TMDb por el nombre del fichero.')}
+              </p>
             </div>
             <button type="button" className="btn btn-primary btn-sm" onClick={() => confirmar(sugerencia.tmdb_id, sugerencia.tipo)} disabled={ocupado}>
               {guardando === sugerencia.tmdb_id ? t('Guardando…') : t('Sí, es esta')}

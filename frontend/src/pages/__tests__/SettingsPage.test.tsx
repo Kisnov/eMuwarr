@@ -33,6 +33,13 @@ vi.mock('../../api/mcp', () => ({
   })),
   updateMcp: vi.fn(), createMcpToken: vi.fn(), revokeMcpToken: vi.fn(), revokeAllMcpTokens: vi.fn(),
 }))
+vi.mock('../../api/ai', () => ({
+  getAi: vi.fn(async () => ({
+    enabled: false, api_type: 'openai-chat', base_url: '', model: '', api_key_configured: false, api_key_masked: null,
+    api_types: ['openai-chat', 'anthropic-messages'],
+  })),
+  updateAi: vi.fn(), testAi: vi.fn(),
+}))
 
 import { fetchSettings, updateSettings } from '../../api/settings'
 import {
@@ -475,8 +482,8 @@ describe('Configuración: the shared form', () => {
       ok: false, service: 'nobs', status: 'rejected', message: 'N.O.B.S pide una comprobación anti-bot desde esta IP; la API key no se ha llegado a probar',
     })
     await montar()
-    // eMuwarez, N.O.B.S, Milnueve, TMDb and qBittorrent
-    expect([...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')).toHaveLength(5)
+    // eMuwarez, N.O.B.S, Milnueve, TMDb, qBittorrent and the AI assistant
+    expect([...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')).toHaveLength(6)
     const [nobs, milnueve] = testButtonsIn('otros-trackers')
     expect(milnueve.disabled).toBe(true)
     await escribir(porPlaceholder('API key de N.O.B.S'), 'escrita')
@@ -631,7 +638,7 @@ describe('Configuración: overview, areas and address', () => {
     // Conexiones holds four rows; image hosts sit beside video providers.
     const connections = document.querySelector('[aria-labelledby="aj-grupo-conexiones"]')!
     expect([...connections.querySelectorAll('.aj-fila-area__nombre')].map(n => n.textContent))
-      .toEqual(['eMuwarez', 'Otros trackers', 'TMDb', 'qBittorrent'])
+      .toEqual(['eMuwarez', 'Otros trackers', 'TMDb', 'qBittorrent', 'Asistente de IA'])
     const upload = document.querySelector('[aria-labelledby="aj-grupo-subida"]')!
     expect([...upload.querySelectorAll('.aj-fila-area__nombre')].map(n => n.textContent))
       .toEqual(['Subida', 'Proveedores de vídeo', 'Proveedores de imágenes', 'Biblioteca'])
@@ -786,7 +793,7 @@ describe('Configuración: overview, areas and address', () => {
     expect([...nav.querySelectorAll('.aj-lateral__titulo')].map(p => p.textContent))
       .toEqual(['Conexiones', 'Subida y biblioteca', 'Esta instalación', 'Mantenimiento'])
     expect([...nav.querySelectorAll('.aj-lateral__nombre')].map(a => a.textContent)).toEqual([
-      'eMuwarez', 'Otros trackers', 'TMDb', 'qBittorrent', 'Subida', 'Proveedores de vídeo', 'Proveedores de imágenes',
+      'eMuwarez', 'Otros trackers', 'TMDb', 'qBittorrent', 'Asistente de IA', 'Subida', 'Proveedores de vídeo', 'Proveedores de imágenes',
       'Biblioteca', 'Notificaciones', 'Interfaz', 'Cuenta', 'Widget para Homepage', 'Integración MCP', 'Diagnóstico', 'Backup',
     ])
     const flag = (id: string) => nav.querySelector(`a[href="/settings/${id}"] .aj-lateral__marca`)?.textContent
@@ -2194,7 +2201,7 @@ describe('Configuración: nothing unsaved is lost, and the recovery tools stay r
     expect(document.querySelector('.aj-resumen__error')?.textContent).toContain('sin conexión')
     expect(rowFacts('tmdb')).toContain('No se pudo leer el estado.')
     expect(rowState('tmdb')).toBe('')
-    expect(document.querySelectorAll('a.aj-fila-area')).toHaveLength(15)
+    expect(document.querySelectorAll('a.aj-fila-area')).toHaveLength(16)
 
     await openArea('diagnostico')
     expect(openAreas()).toEqual(['diagnostico'])

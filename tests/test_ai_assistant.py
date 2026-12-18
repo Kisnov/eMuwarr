@@ -1,0 +1,386 @@
+"""The optional AI assistant: the two chat adapters against recorded answers (OpenAI-style and Anthropic's Messages
+API, with their failures), its settings, and the manual-folder pass that asks it about names TMDb couldn't place.
+Every HTTP call goes to the fake server (`http_falso`); TMDb is a fake too."""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from emuwarez_uploadrr.database import connect, init_db
+from emuwarez_uploadrr.integrations import ai_chat, tmdb
+from emuwarez_uploadrr.integrations.base import IntegrationError
+from emuwarez_uploadrr.services import ai_assistant, library, media_info_service, scheduler
+from emuwarez_uploadrr.services.instances import add_instance, get_instance
+from emuwarez_uploadrr.services.library import carpeta
+from emuwarez_uploadrr.services.settings import set_setting_canonical
+from tests.http_falso import respuesta, tiempo_agotado
+
+OLLAMA = ai_chat.Provider(ai_chat.OPENAI_CHAT, "http://ollama:11434/v1", "qwen3:8b")
+CLAUDE = ai_chat.Provider(ai_chat.ANTHROPIC_MESSAGES, "", "claude-haiku-5-5", api_key="sk-ant-secreta")
+GUESS = {"title": "The Good, the Bad and the Ugly", "original_title": "Il buono, il brutto, il cattivo",
+         "year": 1966, "type": "movie", "season": None, "episodes": [], "confidence": 0.9}
+
+
+def _openai(content) -> dict:
+    """A recorded OpenAI-style /chat/completions answer (Ollama's shape)."""
+    return {"id": "chatcmpl-1", "object": "chat.completion", "model": "qwen3:8b",
+            "choices": [{"index": 0, "message": {"role": "assistant", "content": content}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 120, "completion_tokens": 40, "total_tokens": 160}}
+
+
+def _anthropic(text, stop_reason="end_turn") -> dict:
+    """A recorded Messages API answer."""
+    return {"id": "msg_1", "type": "message", "role": "assistant", "model": "claude-haiku-5-5",
+            "content": [{"type": "text", "text": text}] if text is not None else [],
+            "stop_reason": stop_reason, "usage": {"input_tokens": 120, "output_tokens": 40}}
+
+
+# ---------------------------------------------------------------------------
+# Adapters
+# ---------------------------------------------------------------------------
+
+def test_endpoint_de_cada_api():
+    assert ai_chat.endpoint(OLLAMA) == "http://ollama:11434/v1/chat/completions"
+    assert ai_chat.endpoint(ai_chat.Provider(ai_chat.OPENAI_CHAT, "https://x/v1/chat/completions/", "m")) == \
+        "https://x/v1/chat/completions"
+    assert ai_chat.endpoint(CLAUDE) == "https://api.anthropic.com/v1/messages"
+    assert ai_chat.endpoint(ai_chat.Provider(ai_chat.ANTHROPIC_MESSAGES, "https://proxy/v1", "m")) == \
+        "https://proxy/v1/messages"
+    assert ai_chat.endpoint(ai_chat.Provider(ai_chat.ANTHROPIC_MESSAGES, "https://p/v1/messages", "m")) == \
+        "https://p/v1/messages"
+    with pytest.raises(IntegrationError):
+        ai_chat.endpoint(ai_chat.Provider(ai_chat.OPENAI_CHAT, "", "m"))
+
+
+def test_openai_chat_responde(http_falso):
+    http_falso.responde(respuesta(200, json=_openai("hola")))
+    assert ai_chat.complete(OLLAMA, "sys", "user") == "hola"
+    pedida = http_falso.ultima
+    assert str(pedida.url) == "http://ollama:11434/v1/chat/completions"
+    assert "authorization" not in pedida.headers  # a local server without a key gets none
+    cuerpo = json.loads(pedida.content)
+    assert cuerpo["model"] == "qwen3:8b" and cuerpo["stream"] is False
+    assert cuerpo["messages"] == [{"role": "system", "content": "sys"}, {"role": "user", "content": "user"}]
+
+
+def test_openai_chat_con_clave_y_respuesta_por_partes(http_falso):
+    http_falso.responde(respuesta(200, json=_openai([{"type": "text", "text": "ho"}, {"type": "text", "text": "la"}])))
+    p = ai_chat.Provider(ai_chat.OPENAI_CHAT, "https://openrouter.ai/api/v1", "m", api_key="sk-or-1")
+    assert ai_chat.complete(p, "s", "u") == "hola"
+    assert http_falso.ultima.headers["authorization"] == "Bearer sk-or-1"
+
+
+def test_anthropic_messages_responde(http_falso):
+    http_falso.responde(respuesta(200, json=_anthropic("hola")))
+    assert ai_chat.complete(CLAUDE, "sys", "user") == "hola"
+    pedida = http_falso.ultima
+    assert str(pedida.url) == "https://api.anthropic.com/v1/messages"
+    assert pedida.headers["x-api-key"] == "sk-ant-secreta"
+    assert pedida.headers["anthropic-version"] == ai_chat.ANTHROPIC_VERSION
+    cuerpo = json.loads(pedida.content)
+    assert cuerpo["system"] == "sys" and cuerpo["messages"] == [{"role": "user", "content": "user"}]
+    # The pinned API version rejects sampling parameters: none is sent.
+    assert not {"temperature", "top_p", "top_k"} & set(cuerpo)
+
+
+@pytest.mark.parametrize("proveedor,cuerpo", [
+    (OLLAMA, {"error": {"message": "invalid api key"}}),
+    (CLAUDE, {"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"}}),
+])
+def test_clave_rechazada_no_se_reintenta(http_falso, proveedor, cuerpo):
+    http_falso.responde(respuesta(401, json=cuerpo))
+    with pytest.raises(IntegrationError) as exc:
+        ai_chat.complete(proveedor, "s", "u")
+    assert exc.value.status == 401 and len(http_falso.peticiones) == 1
+    assert "sk-ant-secreta" not in str(exc.value)
+
+
+@pytest.mark.parametrize("proveedor,cuerpo", [
+    (OLLAMA, {"error": {"message": "Rate limit exceeded", "code": 429}}),
+    (CLAUDE, {"type": "error", "error": {"type": "rate_limit_error", "message": "rate limited"}}),
+])
+def test_cuota_agotada_no_se_reintenta(http_falso, proveedor, cuerpo):
+    http_falso.responde(respuesta(429, json=cuerpo))
+    with pytest.raises(IntegrationError) as exc:
+        ai_chat.complete(proveedor, "s", "u")
+    assert exc.value.status == 429 and len(http_falso.peticiones) == 1
+
+
+@pytest.mark.parametrize("proveedor", [OLLAMA, CLAUDE])
+def test_tiempo_agotado(http_falso, proveedor):
+    http_falso.responde(tiempo_agotado())
+    with pytest.raises(IntegrationError):
+        ai_chat.complete(proveedor, "s", "u")
+
+
+def test_un_error_del_servidor_se_prueba_una_vez_mas(http_falso):
+    http_falso.responde(respuesta(529, json={"type": "error", "error": {"type": "overloaded_error"}}),
+                        respuesta(200, json=_anthropic("ya")))
+    assert ai_chat.complete(CLAUDE, "s", "u") == "ya"
+    assert len(http_falso.peticiones) == 2
+    http_falso.peticiones.clear()
+    http_falso.responde(respuesta(500, json={}))
+    with pytest.raises(IntegrationError):
+        ai_chat.complete(OLLAMA, "s", "u")
+    assert len(http_falso.peticiones) == 2  # only one retry
+
+
+@pytest.mark.parametrize("proveedor,cuerpo", [
+    (OLLAMA, _openai("")),
+    (OLLAMA, {"choices": []}),
+    (CLAUDE, _anthropic(None, stop_reason="refusal")),
+    (CLAUDE, _anthropic(None)),
+])
+def test_sin_texto_es_un_error(http_falso, proveedor, cuerpo):
+    http_falso.responde(respuesta(200, json=cuerpo))
+    with pytest.raises(IntegrationError):
+        ai_chat.complete(proveedor, "s", "u")
+
+
+def test_tipo_o_modelo_que_faltan():
+    with pytest.raises(IntegrationError):
+        ai_chat.complete(ai_chat.Provider("otro", "http://x", "m"), "s", "u")
+    with pytest.raises(IntegrationError):
+        ai_chat.complete(ai_chat.Provider(ai_chat.OPENAI_CHAT, "http://x", " "), "s", "u")
+
+
+# ---------------------------------------------------------------------------
+# Answer and path
+# ---------------------------------------------------------------------------
+
+def test_la_respuesta_del_modelo():
+    guess = ai_assistant.parse_answer("```json\n" + json.dumps(GUESS) + "\n```")
+    assert (guess.title, guess.year, guess.type, guess.confidence) == ("The Good, the Bad and the Ugly", 1966,
+                                                                       "movie", 0.9)
+    serie = ai_assistant.parse_answer('Claro: {"title": "Shogun", "type": "tv", "season": "1", "episodes": [1, "x", 2],'
+                                      ' "year": 3000, "confidence": 7}')
+    assert (serie.type, serie.season, serie.episodes, serie.year, serie.confidence) == ("series", 1, [1, 2], None, 1.0)
+    # A field that makes no sense is dropped, not the whole guess.
+    assert ai_assistant.parse_answer('{"title": "x", "year": "pronto"}').year is None
+
+
+@pytest.mark.parametrize("texto", ["", "no lo sé", "{roto", '{"title": ""}', '["Shogun"]', '{"year": 2020}'])
+def test_una_respuesta_que_no_es_el_json_pedido_se_ignora(texto):
+    assert ai_assistant.parse_answer(texto) is None
+
+
+def test_solo_rutas_relativas():
+    assert ai_assistant.safe_relative_path("Pelis\\Uno/./dos.mkv") == "Pelis/Uno/dos.mkv"
+    for mala in ("/data/media/x.mkv", "C:/media/x.mkv", "c:\\x.mkv", "../fuera.mkv", "a/../../b", ""):
+        with pytest.raises(ValueError):
+            ai_assistant.safe_relative_path(mala)
+
+
+# ---------------------------------------------------------------------------
+# Settings and API
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def db(isolated_db):
+    c = connect(isolated_db / "emuwarez_uploadrr.db")
+    init_db(c)
+    yield c
+    c.close()
+
+
+def test_apagado_por_defecto(db):
+    st = ai_assistant.status(db)
+    assert st["enabled"] is False and st["api_type"] == ai_chat.OPENAI_CHAT and not st["api_key_configured"]
+    assert ai_assistant.provider(db) is None
+
+
+def test_guardar_valida_antes_de_escribir(db):
+    with pytest.raises(ValueError):
+        ai_assistant.save(db, enabled=True)  # no model, no URL
+    with pytest.raises(ValueError):
+        ai_assistant.save(db, api_type="otro")
+    for url in ("ftp://x", "http://user:pw@x", "http://", "http://x:puerto", "http://x/ a"):
+        with pytest.raises(ValueError):
+            ai_assistant.save(db, base_url=url)
+    with pytest.raises(ValueError):
+        ai_assistant.save(db, model="m" * 201)
+    with pytest.raises(ValueError):
+        ai_assistant.save(db, api_key="con espacio")
+    assert ai_assistant.status(db)["model"] == "" and not ai_assistant.is_enabled(db)
+    # Claude needs no URL: the default one is used.
+    ai_assistant.save(db, enabled=True, api_type=ai_chat.ANTHROPIC_MESSAGES, model="claude-haiku-5-5",
+                      api_key="sk-ant-secreta")
+    p = ai_assistant.provider(db)
+    assert (p.api_type, p.model, p.api_key) == (ai_chat.ANTHROPIC_MESSAGES, "claude-haiku-5-5", "sk-ant-secreta")
+    st = ai_assistant.status(db)
+    assert st["api_key_configured"] and "sk-ant-secreta" not in json.dumps(st)
+    ai_assistant.save(db, api_key="")  # empty keeps it
+    assert ai_assistant.provider(db).api_key == "sk-ant-secreta"
+    ai_assistant.save(db, clear_key=True)
+    assert ai_assistant.provider(db).api_key is None
+
+
+def test_la_clave_es_un_secreto(db):
+    from emuwarez_uploadrr.services import settings
+    assert "ai.api_key" in settings._OTROS_SECRETOS
+
+
+def test_api_del_asistente(client, auth_headers, http_falso):
+    assert client.get("/api/ai").status_code == 401
+    r = client.get("/api/ai", headers=auth_headers)
+    assert r.status_code == 200 and r.json()["enabled"] is False
+    r = client.post("/api/ai/test", headers=auth_headers)
+    assert r.json()["ok"] is False and not http_falso.peticiones
+    r = client.put("/api/ai", headers=auth_headers, json={"base_url": "http://u:clave-en-url@x"})
+    assert r.status_code == 422 and "clave-en-url" not in r.text
+    r = client.put("/api/ai", headers=auth_headers, json={
+        "enabled": True, "api_type": "openai-chat", "base_url": "http://ollama:11434/v1", "model": "qwen3:8b",
+        "api_key": "sk-local-1"})
+    assert r.status_code == 200, r.text
+    assert r.json()["enabled"] is True and "sk-local-1" not in r.text
+    assert "sk-local-1" not in client.get("/api/ai", headers=auth_headers).text
+    http_falso.responde(respuesta(200, json=_openai(json.dumps(GUESS))))
+    r = client.post("/api/ai/test", headers=auth_headers)
+    assert r.json()["ok"] is True and "1966" in r.json()["message"]
+    enviado = json.loads(http_falso.ultima.content)["messages"][1]["content"]
+    assert enviado == "Path: " + ai_assistant.TEST_PATH
+    http_falso.responde(respuesta(200, json=_openai("no sé qué es")))
+    assert client.post("/api/ai/test", headers=auth_headers).json()["ok"] is False
+    http_falso.responde(respuesta(401, json={"error": "bad key"}))
+    r = client.post("/api/ai/test", headers=auth_headers).json()
+    assert r["ok"] is False and "sk-local-1" not in r["message"]
+
+
+# ---------------------------------------------------------------------------
+# Manual folders
+# ---------------------------------------------------------------------------
+
+RARO = "Pelis/xq7.rarisimo.2019.mkv"
+TITULO = "The Good, the Bad and the Ugly"
+
+
+@pytest.fixture
+def raiz(tmp_path):
+    r = tmp_path / "manual"
+    r.mkdir()
+    return r
+
+
+@pytest.fixture
+def conn(db):
+    set_setting_canonical(db, "tmdb.api_key", "clave-tmdb")
+    db.commit()
+    return db
+
+
+@pytest.fixture
+def tmdb_falso(monkeypatch):
+    """TMDb knows only the film the model guesses; the file's own name finds nothing."""
+    monkeypatch.setattr(media_info_service, "read_media_info_summary",
+                        lambda ruta: {"video_codec": "H.264", "audio_codec": "AAC", "audio_languages": "ESP"})
+    hechas = []
+
+    def buscar(kind, query, *, year=None, conn=None, **_):
+        hechas.append((kind, query, year))
+        if kind == "movie" and query in (TITULO, "Il buono, il brutto, il cattivo"):
+            return [{"id": 429, "title": TITULO, "original_title": "Il buono, il brutto, il cattivo",
+                     "release_date": "1966-12-23"}]
+        return []
+
+    monkeypatch.setattr(tmdb, "search", buscar)
+    monkeypatch.setattr(carpeta, "BUSQUEDAS_POR_ESCANEO", 0)
+    return hechas
+
+
+def _escanear(conn, raiz, *rutas):
+    for rel in rutas:
+        fichero = raiz / rel
+        fichero.parent.mkdir(parents=True, exist_ok=True)
+        fichero.write_bytes(b"x" * 10)
+    instancia = get_instance(conn, add_instance(conn, "carpeta", "Manual", str(raiz), ""))
+    library.sync_instance(conn, instancia)
+    return instancia
+
+
+def _peli(conn) -> dict:
+    fila = conn.execute("SELECT * FROM library_items WHERE item_type = 'movie'").fetchone()
+    return {**dict(fila), "raw": json.loads(fila["raw_json"])}
+
+
+def _encender(conn):
+    ai_assistant.save(conn, enabled=True, api_type=ai_chat.OPENAI_CHAT, base_url="http://ollama:11434/v1",
+                      model="qwen3:8b")
+
+
+def test_apagado_no_pregunta_nada(conn, raiz, tmdb_falso, http_falso):
+    _escanear(conn, raiz, RARO)
+    r = carpeta.identificar_pendientes(conn, pausa=0)
+    assert r["sugeridas_ia"] == 0 and not http_falso.peticiones
+    assert carpeta.contar_para_ia(conn) == 1
+    assert carpeta.identificar_pendientes(conn, pausa=0)["estado"] == "nada"
+
+
+def test_la_ia_deja_una_sugerencia_que_no_se_confirma_en_bloque(conn, raiz, tmdb_falso, http_falso):
+    _escanear(conn, raiz, RARO)
+    carpeta.identificar_pendientes(conn, pausa=0)  # TMDb finds nothing by the name
+    _encender(conn)
+    http_falso.responde(respuesta(200, json=_openai(json.dumps(GUESS))))
+    r = carpeta.identificar_pendientes(conn, pausa=0)
+    assert (r["estado"], r["sugeridas_ia"], r["quedan_ia"], r["error_ia"]) == ("hecha", 1, 0, None)
+    # Only the path relative to the folder leaves the machine.
+    enviado = json.loads(http_falso.ultima.content)["messages"][1]["content"]
+    assert enviado == "Path: " + RARO and str(raiz) not in http_falso.ultima.content.decode()
+    peli = _peli(conn)
+    assert peli["tmdb_id"] is None
+    assert peli["raw"]["sugerencia"]["tmdb_id"] == "429" and peli["raw"]["sugerencia"]["origen"] == "ia"
+    assert peli["raw"]["ia"]["estado"] == "sugerida"
+    assert carpeta.sugerencia_de(peli)["origen"] == "ia"
+    # «Confirmar las sugeridas» leaves it for the user.
+    assert carpeta.identificar_sugeridas(conn) == 0
+    assert _peli(conn)["tmdb_id"] is None
+    # Asked once: the next pass doesn't ask again.
+    http_falso.peticiones.clear()
+    assert carpeta.identificar_pendientes(conn, pausa=0)["estado"] == "nada" and not http_falso.peticiones
+
+
+def test_una_respuesta_inutil_se_marca_y_no_se_repite(conn, raiz, tmdb_falso, http_falso):
+    _escanear(conn, raiz, RARO)
+    _encender(conn)
+    http_falso.responde(respuesta(200, json=_openai("Creo que es una película del oeste.")))
+    r = carpeta.identificar_pendientes(conn, pausa=0)
+    assert r["sugeridas_ia"] == 0 and r["quedan_ia"] == 0
+    peli = _peli(conn)
+    assert peli["raw"]["ia"] == {"estado": "sin_respuesta"} and peli["raw"].get("sugerencia") is None
+
+
+def test_lo_que_tmdb_no_tiene_queda_sin_ficha(conn, raiz, tmdb_falso, http_falso):
+    _escanear(conn, raiz, RARO)
+    _encender(conn)
+    http_falso.responde(respuesta(200, json=_openai(json.dumps({"title": "Nada Parecido", "year": 2019}))))
+    carpeta.identificar_pendientes(conn, pausa=0)
+    peli = _peli(conn)
+    assert peli["raw"]["ia"]["estado"] == "sin_ficha" and peli["raw"].get("sugerencia") is None
+
+
+def test_un_proveedor_que_falla_para_sin_marcar(conn, raiz, tmdb_falso, http_falso):
+    _escanear(conn, raiz, RARO, "Pelis/zz9.otra.2020.mkv")
+    _encender(conn)
+    http_falso.responde(respuesta(429, json={"error": "quota"}))
+    r = carpeta.identificar_pendientes(conn, pausa=0)
+    assert r["sugeridas_ia"] == 0 and r["error_ia"] and r["quedan_ia"] == 2
+    assert len(http_falso.peticiones) == 1  # it stopped at the first failure
+    assert all("ia" not in json.loads(f["raw_json"]) for f in conn.execute("SELECT raw_json FROM library_items"))
+    # The task says so and waits for its usual interval instead of retrying in a minute.
+    http_falso.responde(respuesta(429, json={"error": "quota"}))
+    estado, resumen, reintento = scheduler._run_identificar_carpetas(conn)
+    assert estado == "completed" and "IA" in resumen and reintento is None
+
+
+def test_la_tarea_cuenta_las_sugerencias(conn, raiz, tmdb_falso, http_falso):
+    _escanear(conn, raiz, RARO)
+    _encender(conn)
+    http_falso.responde(respuesta(200, json=_openai(json.dumps(GUESS))))
+    estado, resumen, reintento = scheduler._run_identificar_carpetas(conn)
+    assert estado == "completed" and "IA: 1" in resumen and reintento is None
+
+
+def test_ids_nuevos_borran_la_marca_de_la_ia():
+    raw = {"candidatos": [], "ia": {"estado": "sin_respuesta"}}
+    assert carpeta._anotar_ids(raw, {}, {"tmdb": "2"}) is True
+    assert "ia" not in raw and "candidatos" not in raw and raw["ids"] == {"tmdb": "2"}

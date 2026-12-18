@@ -43,8 +43,9 @@ _RE_MUESTRA = re.compile(r"(^|[\W_])sample([\W_]|$)", re.IGNORECASE)
 _FICHA = ("tmdb_id", "imdb_id", "tvdb_id", "title", "original_title", "english_title", "year", "poster_url",
           "backdrop_url")
 # What a scan keeps from the stored raw_json of a film or series: the TMDb proposal, how it was identified
-# («identificacion»: id, usuario or sugerencia) and whether its ids were already tried and TMDb doesn't have them.
-_RAW_GUARDADO = ("candidatos", "sugerencia", "identificacion", "ids_fallidos")
+# («identificacion»: id, usuario or sugerencia), whether its ids were already tried and TMDb doesn't have them, and
+# whether the AI assistant was already asked about it («ia»).
+_RAW_GUARDADO = ("candidatos", "sugerencia", "identificacion", "ids_fallidos", "ia")
 
 # Ids the way Radarr, Sonarr, Jellyfin and Plex write them in folder and file names: {tmdb-123}, {tmdbid-123},
 # [tmdbid=123], {imdb-tt123}, [imdbid-tt123], {tvdb-123}.
@@ -309,6 +310,7 @@ def _anotar_ids(raw: dict, anterior: dict, ids: dict) -> bool:
             # A proposal searched by name before these ids were there: the ids are tried first.
             raw.pop("candidatos", None)
             raw.pop("sugerencia", None)
+            raw.pop("ia", None)
     if ids:
         raw["ids"] = ids
     return bool(ids) and not raw.get("ids_fallidos")
@@ -738,7 +740,8 @@ def identificar_sugeridas(conn, instance_id: int | None = None) -> int:
     try:
         for fila in conn.execute(sql, params).fetchall():
             sugerencia = _raw(dict(fila)).get("sugerencia")
-            if not sugerencia:
+            # An AI suggestion is only a guess: the user confirms each one in the dialog, never in bulk.
+            if not sugerencia or sugerencia.get("origen") == "ia":
                 continue
             # La copia en otra resolución ya la identificó la suya (_iguales), o una sincronización la quitó.
             actual = conn.execute("SELECT tmdb_id FROM library_items WHERE id = ?", (fila["id"],)).fetchone()
@@ -776,6 +779,15 @@ _SQL_PENDIENTES = (
 )
 # Identified titles whose catalog comparisons and request matches (recompute_after_sync) are still owed.
 _RECALCULO_PENDIENTE = "carpetas.recalculo_pendiente"
+# Titles the TMDb search left without a proposal and the AI assistant hasn't been asked about yet.
+_SQL_PARA_IA = (
+    "FROM library_items li JOIN instances i ON i.id = li.instance_id WHERE li.instance_type = ? "
+    "AND li.tmdb_id IS NULL AND li.item_type IN ('movie', 'series') AND i.enabled = 1 AND json_valid(li.raw_json) "
+    "AND json_extract(li.raw_json, '$.candidatos') IS NOT NULL AND json_extract(li.raw_json, '$.sugerencia') IS NULL "
+    "AND json_extract(li.raw_json, '$.ia') IS NULL"
+)
+# At most this many AI questions a pass: a local model on a NAS can take a minute for each one.
+IA_POR_PASADA = 10
 
 
 @contextmanager
@@ -833,6 +845,107 @@ def _anotar(conn, item_id: int, campos: dict, raw_usado: dict) -> bool:
         conn.execute("UPDATE library_items SET raw_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                      (json.dumps(raw, ensure_ascii=False), item_id))
     return True
+
+
+def contar_para_ia(conn) -> int:
+    """How many titles wait for the AI assistant (counted whether or not it is on)."""
+    return conn.execute(f"SELECT COUNT(*) {_SQL_PARA_IA}", (TIPO,)).fetchone()[0]
+
+
+def _ruta_para_ia(conn, fila: dict) -> Optional[str]:
+    """What is sent to the model: the file's path relative to its folder (a series': one of its episodes, whose name
+    says the most), or None if it can't be made relative. Never an absolute path."""
+    from ..ai_assistant import safe_relative_path
+    ruta = fila.get("path")
+    if fila["item_type"] == MediaKind.SERIES.value:
+        capitulo = conn.execute(
+            "SELECT e.path FROM library_items e JOIN library_items t ON e.parent_id = t.id WHERE t.parent_id = ? "
+            "AND e.item_type = 'episode' AND e.path IS NOT NULL ORDER BY e.id LIMIT 1", (fila["id"],)).fetchone()
+        ruta = capitulo["path"] if capitulo else ruta
+    if not ruta:
+        return None
+    try:
+        return safe_relative_path(os.path.relpath(ruta, ruta_de_carpeta(fila["url"])))
+    except ValueError:
+        return None
+
+
+def _propuesta_de_ia(kind: str, guess, conn) -> Optional[dict]:
+    """TMDb searched with the model's title (then its original title): the candidate with that title and year, or
+    the only one of that year. Lets a TMDb failure through, except one about this title."""
+    candidatos_: list[dict] = []
+    for titulo in dict.fromkeys(x for x in (guess.title, guess.original_title) if x):
+        try:
+            encontrados = _buscar(kind, titulo, guess.year, conn)
+        except IntegrationError as exc:
+            if not _del_titulo(exc):
+                raise
+            continue
+        vistos = {c["tmdb_id"] for c in candidatos_}
+        candidatos_ += [c for c in encontrados if c["tmdb_id"] not in vistos]
+        sugerida = _sugerencia(kind, titulo, guess.year, encontrados)
+        if sugerida:
+            return sugerida
+    del_anio = [c for c in candidatos_ if guess.year and c["anio"] == guess.year]
+    if len(del_anio) != 1:
+        return None
+    c = del_anio[0]
+    return {"tmdb_id": c["tmdb_id"], "tipo": kind, "titulo": c["titulo"], "anio": c["anio"], "poster_url": c["poster_url"]}
+
+
+def _sugerir_con_ia(conn, fila: dict, proveedor) -> str:
+    """One title for the AI assistant: «sugerida» (TMDb has what it guessed; left as an AI suggestion for the user to
+    confirm), «sin_ficha» (TMDb has nothing like it) or «sin_respuesta» (no usable answer). Marked either way, so it
+    isn't asked again until its ids change. A provider or TMDb failure goes through unmarked: the next pass retries."""
+    from ..ai_assistant import guess_name
+    actual = conn.execute("SELECT tmdb_id, raw_json FROM library_items WHERE id = ?", (fila["id"],)).fetchone()
+    if actual is None or actual["tmdb_id"]:
+        return "nada"
+    raw = _raw(dict(actual))
+    if raw.get("sugerencia") or raw.get("ia"):
+        return "nada"
+    relativa = _ruta_para_ia(conn, fila)
+    if relativa is None:
+        _anotar(conn, fila["id"], {"ia": {"estado": "sin_respuesta"}}, raw)
+        return "sin_respuesta"
+    if conn.in_transaction:
+        conn.commit()  # nothing held while the model thinks
+    guess = guess_name(proveedor, relativa)
+    if guess is None:
+        _anotar(conn, fila["id"], {"ia": {"estado": "sin_respuesta"}}, raw)
+        return "sin_respuesta"
+    sugerida = _propuesta_de_ia(_kind(fila), guess, conn)
+    ia = {"estado": "sugerida" if sugerida else "sin_ficha", "titulo": guess.title, "anio": guess.year,
+          "confianza": guess.confidence}
+    campos: dict = {"ia": ia}
+    if sugerida:
+        campos["sugerencia"] = {**sugerida, "origen": "ia", "confianza": guess.confidence}
+    if not _anotar(conn, fila["id"], campos, raw):
+        return "nada"
+    logger.info("IA: «%s» parece «%s» (%s); %s", fila["title"], guess.title, guess.year or "?",
+                "TMDb lo tiene, queda como sugerencia" if sugerida else "TMDb no tiene nada así")
+    return ia["estado"]
+
+
+def _pasada_ia(conn, proveedor, fin: float, reloj, dormir, pausa: float) -> tuple[int, Optional[str]]:
+    """The AI part of a pass: up to IA_POR_PASADA titles while time lasts. (suggestions made, why it stopped or
+    None). Stops at the first provider or TMDb failure: the rest wait for the next pass."""
+    filas = [dict(f) for f in conn.execute(
+        f"SELECT li.id, li.item_type, li.title, li.path, i.url {_SQL_PARA_IA} ORDER BY li.id LIMIT ?",
+        (TIPO, IA_POR_PASADA)).fetchall()]
+    sugeridas = 0
+    for fila in filas:
+        if reloj() >= fin:
+            break
+        try:
+            if _sugerir_con_ia(conn, fila, proveedor) == "sugerida":
+                sugeridas += 1
+        except IntegrationError as exc:
+            error = texto_de_error(exc, proveedor.api_key)
+            logger.warning("Las sugerencias de IA paran en «%s»: %s", fila["title"], error)
+            return sugeridas, error
+        dormir(pausa)
+    return sugeridas, None
 
 
 def _del_titulo(exc: IntegrationError) -> bool:
@@ -911,9 +1024,14 @@ def identificar_pendientes(conn, *, segundos: float | None = None, pausa: float 
 
     {"estado": "sin_clave" | "en_marcha" | "nada" | "hecha", "identificadas", "propuestas", "quedan",
     "error": None or why it stopped early, "parada": None, "sincronizacion" (a library sync started: go on right
-    after it) or "tmdb" (TMDb failed: wait for the usual interval)}."""
+    after it) or "tmdb" (TMDb failed: wait for the usual interval), "sugeridas_ia", "quedan_ia", "error_ia"}.
+
+    With the AI assistant on, the time left in the pass asks it about titles the TMDb search left without a
+    proposal (_pasada_ia): its guess, once TMDb has it, is an AI suggestion the user confirms."""
+    from ..ai_assistant import provider as proveedor_ia
     from ..tmdb_titles import tmdb_configured
-    vacio = {"identificadas": 0, "propuestas": 0, "quedan": 0, "error": None, "parada": None}
+    vacio = {"identificadas": 0, "propuestas": 0, "quedan": 0, "error": None, "parada": None, "sugeridas_ia": 0,
+             "quedan_ia": 0, "error_ia": None}
     if not tmdb_configured(conn):
         return {**vacio, "estado": "sin_clave", "quedan": contar_pendientes(conn)}
     if not _PASADA.acquire(blocking=False):
@@ -926,11 +1044,14 @@ def identificar_pendientes(conn, *, segundos: float | None = None, pausa: float 
             conn.commit()
         filas = [dict(f) for f in conn.execute(
             f"SELECT id, item_type, title, raw_json {_SQL_PENDIENTES} ORDER BY id", (TIPO,)).fetchall()]
-        if not filas:
+        ia = proveedor_ia(conn)
+        if not filas and not (ia and contar_para_ia(conn)):
             return {**vacio, "estado": "nada"}
-        logger.info("Identificando en TMDb %d películas o series de carpetas manuales", len(filas))
+        if filas:
+            logger.info("Identificando en TMDb %d películas o series de carpetas manuales", len(filas))
         hechas = {"identificada": 0, "propuesta": 0, "nada": 0}
-        error = parada = None
+        error = parada = error_ia = None
+        sugeridas_ia = 0
         fin = reloj() + (SEGUNDOS_POR_PASADA if segundos is None else segundos)
         pausa = PAUSA_ENTRE_TITULOS if pausa is None else pausa
         try:
@@ -952,19 +1073,28 @@ def identificar_pendientes(conn, *, segundos: float | None = None, pausa: float 
                                    fila["title"], error)
                     break
                 dormir(pausa)
+            if ia and parada is None and reloj() < fin:
+                try:
+                    sugeridas_ia, error_ia = _pasada_ia(conn, ia, fin, reloj, dormir, pausa)
+                except SyncAlreadyRunning:
+                    error, parada = i18n.t("ha empezado una sincronización de biblioteca"), "sincronizacion"
         finally:
             if hechas["identificada"]:
                 recompute_after_sync(conn)
                 delete_state(conn, _RECALCULO_PENDIENTE)
                 conn.commit()
-            if hechas["identificada"] or hechas["propuesta"]:
+            if hechas["identificada"] or hechas["propuesta"] or sugeridas_ia:
                 from ..events import EVENT_SYNC_FINISHED, publish
                 publish(EVENT_SYNC_FINISHED, {"que": "biblioteca"})
         quedan = contar_pendientes(conn)
         logger.info("Identificación de carpetas manuales: %d por sus ids, %d con propuesta; quedan %d",
                     hechas["identificada"], hechas["propuesta"], quedan)
+        quedan_ia = contar_para_ia(conn) if ia else 0
+        if ia:
+            logger.info("Sugerencias de IA: %d; quedan %d por preguntar", sugeridas_ia, quedan_ia)
         return {"estado": "hecha", "identificadas": hechas["identificada"], "propuestas": hechas["propuesta"],
-                "quedan": quedan, "error": error, "parada": parada}
+                "quedan": quedan, "error": error, "parada": parada, "sugeridas_ia": sugeridas_ia,
+                "quedan_ia": quedan_ia, "error_ia": error_ia}
     finally:
         _PASADA.release()
 

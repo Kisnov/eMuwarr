@@ -31,9 +31,10 @@ from .trackers import obtener as obtener_tracker
 # allí: emu.endpoint_url (ya no se lee, pero una instalación antigua la guarda con la clave en la query), los alias antiguos con
 # guion bajo de los secretos del registro y las API keys de los hosts de
 # imágenes (una por host, imghost.key.<id>). widget.api_key_hash es el hash de la
-# clave del widget de Homepage (services/widget.py): no se edita desde un PUT.
+# clave del widget de Homepage (services/widget.py): no se edita desde un PUT. ai.api_key is the AI provider's key,
+# saved from its own card (services/ai_assistant.py).
 _OTROS_SECRETOS: frozenset[str] = frozenset(
-    ["emu.endpoint_url", "widget.api_key_hash"]
+    ["emu.endpoint_url", "widget.api_key_hash", "ai.api_key"]
     + [CANONICAL_SETTING_ALIASES[k] for k in CLAVES_SECRETAS if k in CANONICAL_SETTING_ALIASES]
 )
 _PREFIJOS_SECRETOS: tuple[str, ...] = ("imghost.key.",)
