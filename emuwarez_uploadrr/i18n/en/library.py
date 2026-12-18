@@ -126,6 +126,10 @@ library: dict[str, str] = {
         "Library sync is not supported for the type '{tipo}'.",
     "Instancia '{nombre}' sincronizada con errores: {error}": "Instance '{nombre}' synced with errors: {error}",
     "Error en sync: {error}": "Sync error: {error}",
+    "ha empezado una sincronización de biblioteca": "a library sync started",
+    "La tarea «Identificar carpetas manuales» sigue en segundo plano con {n} (por su id o buscando el título).":
+        "The «Identify manual folders» task carries on in the background with {n} (by their id or by searching the "
+        "title).",
     "Carpeta '{nombre}' escaneada: {imported} vídeos, {pendientes} por identificar en TMDb":
         "Folder '{nombre}' scanned: {imported} videos, {pendientes} to identify on TMDb",
     "Instancia '{nombre}' sincronizada: {imported} elementos, {missing} no disponibles":

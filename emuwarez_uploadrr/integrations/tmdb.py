@@ -123,8 +123,19 @@ def get_details(kind: str, tmdb_id: int | str, *, language: str = "es-ES", api_k
     data = request_json("GET", build_url(_TMDB_BASE, f"{kind}/{tmdb_id}",
                                          {"api_key": _key, "language": language, "append_to_response": "external_ids"}))
     if not isinstance(data, dict) or not data.get("id"):
-        raise IntegrationError(t("TMDb no tiene la ficha {kind}/{id}", kind=kind, id=tmdb_id))
+        raise IntegrationError(t("TMDb no tiene la ficha {kind}/{id}", kind=kind, id=tmdb_id), status=404)
     return data
+
+
+def find(external_id: str, source: str, *, language: str = "es-ES", api_key: str | None = None, conn=None) -> dict:
+    """/find/{id} for an IMDb (`source` = "imdb_id") or TVDB ("tvdb_id") id: {"movie_results": [...],
+    "tv_results": [...]}, each empty when TMDb doesn't have it."""
+    _key = api_key or _get_tmdb_api_key(conn)
+    if not _key:
+        raise IntegrationError(t("TMDb API key no configurada"))
+    data = request_json("GET", build_url(_TMDB_BASE, f"find/{external_id}",
+                                         {"api_key": _key, "external_source": source, "language": language}))
+    return data if isinstance(data, dict) else {}
 
 
 def map_tmdb_provider_to_emu_provider(provider_name: str) -> str | None:

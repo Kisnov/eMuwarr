@@ -11,6 +11,8 @@ import logging
 import os
 import re
 import sqlite3
+import threading
+import time
 import unicodedata
 from typing import Optional
 
@@ -25,13 +27,33 @@ logger = logging.getLogger(__name__)
 
 TIPO = "carpeta"
 EXTENSIONES_VIDEO = {".mkv", ".mp4", ".m4v", ".avi", ".ts", ".m2ts", ".mov", ".wmv"}
-# Las búsquedas de TMDb de un escaneo: el resto, en el siguiente (o al abrir el diálogo de identificar).
+# TMDb searches a scan makes itself, so a big folder doesn't hold the sync: the rest (and every id in a name or .nfo)
+# goes to the «identificar-carpetas» task, which spreads them over passes (identificar_pendientes).
 BUSQUEDAS_POR_ESCANEO = 40
+# One pass of that task: how long it works, and the pause after each title (one to three TMDb calls), which keeps it
+# far below TMDb's limit (about 40 requests a second).
+SEGUNDOS_POR_PASADA = 120
+PAUSA_ENTRE_TITULOS = 0.25
 _POSTER = "https://image.tmdb.org/t/p/original"
 _RE_MUESTRA = re.compile(r"(^|[\W_])sample([\W_]|$)", re.IGNORECASE)
 # Lo que el escaneo copia de la fila guardada: lo confirmado en TMDb no sale del nombre del fichero.
 _FICHA = ("tmdb_id", "imdb_id", "tvdb_id", "title", "original_title", "english_title", "year", "poster_url",
           "backdrop_url")
+# What a scan keeps from the stored raw_json of a film or series: the TMDb proposal, how it was identified
+# («identificacion»: id, usuario or sugerencia) and whether its ids were already tried and TMDb doesn't have them.
+_RAW_GUARDADO = ("candidatos", "sugerencia", "identificacion", "ids_fallidos")
+
+# Ids the way Radarr, Sonarr, Jellyfin and Plex write them in folder and file names: {tmdb-123}, {tmdbid-123},
+# [tmdbid=123], {imdb-tt123}, [imdbid-tt123], {tvdb-123}.
+_RE_ID_EN_NOMBRE = re.compile(r"[\[{]\s*(tmdb|imdb|tvdb)(?:id)?\s*[-=]\s*(tt\d+|\d+)\s*[\]}]", re.IGNORECASE)
+# The same ids in a Kodi/Jellyfin .nfo, and the TMDb or IMDb link a scene .nfo carries. Read with regular expressions,
+# never an XML parser: the file is whatever came with the download.
+_RE_NFO_UNIQUEID = re.compile(
+    r"<uniqueid\b[^>]*\btype\s*=\s*[\"']?(tmdb|imdb|tvdb)[\"']?[^>]*>\s*(tt\d+|\d+)\s*</uniqueid>", re.IGNORECASE)
+_RE_NFO_ETIQUETA = re.compile(r"<(tmdb|imdb|tvdb)_?id>\s*(tt\d+|\d+)\s*</\1_?id>", re.IGNORECASE)
+_RE_NFO_TMDB = re.compile(r"themoviedb\.org/(movie|tv)/(\d+)", re.IGNORECASE)
+_RE_NFO_IMDB = re.compile(r"imdb\.com/title/(tt\d+)", re.IGNORECASE)
+_NFO_MAXIMO = 256 * 1024
 
 
 def ruta_de_carpeta(ruta: str) -> str:
@@ -149,7 +171,8 @@ def _fuente(g: dict) -> Optional[str]:
 def analizar_nombre(relativa: str) -> dict:
     """Lo que guessit lee de la ruta relativa (las carpetas también cuentan: «Serie/Season 1/05.mkv»)."""
     from guessit import guessit
-    g = guessit(relativa)
+    # An id tag would end up in guessit's title or group.
+    g = guessit(_RE_ID_EN_NOMBRE.sub(" ", relativa))
     episodios = g.get("episode")
     episodios = sorted({int(e) for e in (episodios if isinstance(episodios, list) else [episodios])
                         if isinstance(e, int)}) if episodios is not None else []
@@ -170,6 +193,89 @@ def analizar_nombre(relativa: str) -> dict:
         "fuente": _fuente(g),
         "grupo": extract_release_group({"releaseGroup": str(g.get("release_group") or "")}),
     }
+
+
+def _anadir_id(ids: dict, fuente: str, valor: str) -> None:
+    fuente, valor = fuente.lower(), valor.lower()
+    # An IMDb id is «tt» and digits; TMDb's and TVDB's, digits only.
+    if (fuente == "imdb") == valor.startswith("tt"):
+        ids.setdefault(fuente, valor)
+
+
+def ids_en_nombre(relativa: str) -> dict[str, str]:
+    """{"tmdb"|"imdb"|"tvdb": id} written in the folder and file names of a relative path; the outermost one first."""
+    ids: dict[str, str] = {}
+    for fuente, valor in _RE_ID_EN_NOMBRE.findall(relativa or ""):
+        _anadir_id(ids, fuente, valor)
+    return ids
+
+
+def ids_en_nfo(ruta: str, kind: str) -> dict[str, str]:
+    """The ids of a .nfo ({} when it isn't there or can't be read). A TMDb link counts only for its own kind: TMDb
+    numbers films and series apart."""
+    try:
+        with open(ruta, "rb") as f:
+            texto = f.read(_NFO_MAXIMO).decode("utf-8", "replace")
+    except OSError:
+        return {}
+    ids: dict[str, str] = {}
+    for patron in (_RE_NFO_UNIQUEID, _RE_NFO_ETIQUETA):
+        for fuente, valor in patron.findall(texto):
+            _anadir_id(ids, fuente, valor)
+    for tipo, valor in _RE_NFO_TMDB.findall(texto):
+        if tipo.lower() == kind:
+            _anadir_id(ids, "tmdb", valor)
+    for valor in _RE_NFO_IMDB.findall(texto):
+        _anadir_id(ids, "imdb", valor)
+    return ids
+
+
+def _nfos_de_pelicula(ruta: str, raiz: str) -> list[str]:
+    """Where a film's .nfo can be: beside the file with its name, or «movie.nfo» in its own folder (not in the manual
+    folder itself, which holds many films); for a full disc, beside or inside its folder."""
+    disc = disc_folder_root(ruta)
+    if disc:
+        return [disc.rstrip("/") + ".nfo", os.path.join(disc, "movie.nfo")]
+    rutas = [os.path.splitext(ruta)[0] + ".nfo"]
+    if os.path.normpath(os.path.dirname(ruta)) != os.path.normpath(raiz):
+        rutas.append(os.path.join(os.path.dirname(ruta), "movie.nfo"))
+    return rutas
+
+
+def _nfos_de_serie(carpeta: str, raiz: str) -> list[str]:
+    """«tvshow.nfo» in the series' folder or above it, below the manual folder (whose own one could be any of the
+    series loose in it)."""
+    rutas = []
+    carpeta, raiz = os.path.normpath(carpeta), os.path.normpath(raiz)
+    while carpeta.startswith(raiz + os.sep):
+        rutas.append(os.path.join(carpeta, "tvshow.nfo"))
+        carpeta = os.path.dirname(carpeta)
+    return rutas
+
+
+def _ids(nombres: list[str], nfos: list[str], kind: str) -> dict[str, str]:
+    """The ids of the names, completed with those of the first .nfo that has any (a name wins over a .nfo)."""
+    ids: dict[str, str] = {}
+    for nombre in nombres:
+        for fuente, valor in ids_en_nombre(nombre).items():
+            ids.setdefault(fuente, valor)
+    for nfo in nfos:
+        del_nfo = ids_en_nfo(nfo, kind)
+        if del_nfo:
+            for fuente, valor in del_nfo.items():
+                ids.setdefault(fuente, valor)
+            break
+    return ids
+
+
+def _anotar_ids(raw: dict, anterior: dict, ids: dict) -> bool:
+    """Puts the ids in raw (they change with the name). Ids TMDb didn't have are not tried again until they change.
+    True when the title still has ids to try, so the scan doesn't search it by name."""
+    if ids != (anterior.get("ids") or {}):
+        raw.pop("ids_fallidos", None)
+    if ids:
+        raw["ids"] = ids
+    return bool(ids) and not raw.get("ids_fallidos")
 
 
 def _anio(fecha) -> Optional[int]:
@@ -269,7 +375,8 @@ class _Busquedas:
     def __init__(self, conn) -> None:
         from ..tmdb_titles import tmdb_configured
         self.conn = conn
-        self.quedan = BUSQUEDAS_POR_ESCANEO if tmdb_configured(conn) else 0
+        self.activas = tmdb_configured(conn)
+        self.quedan = BUSQUEDAS_POR_ESCANEO if self.activas else 0
 
     def completar(self, kind: str, titulo: str, anio: Optional[int], raw: dict) -> None:
         if "candidatos" in raw or self.quedan <= 0:
@@ -353,15 +460,22 @@ def escanear(conn: sqlite3.Connection, instance: InstanceConfig, *, visto: str, 
         if (guardada.get("path") not in (None, ruta) and not same_disc
                 and guardada.get("size_bytes") != _peso(ruta, os.path.getsize(ruta))):
             guardada = {}
-        raw = {k: v for k, v in _raw(guardada).items() if k in ("candidatos", "sugerencia")}
+        anterior = _raw(guardada)
+        raw = {k: v for k, v in anterior.items() if k in _RAW_GUARDADO}
         ficha = _ficha_de(guardada) or {"title": info["titulo"], "year": info["anio"]}
         if not guardada.get("tmdb_id"):
-            busquedas.completar("movie", info["titulo"], info["anio"], raw)
+            ids = _ids([rel], _nfos_de_pelicula(ruta, raiz), "movie")
+            if not _anotar_ids(raw, anterior, ids):
+                busquedas.completar("movie", info["titulo"], info["anio"], raw)
         raw["guessit"] = {"titulo": info["titulo"], "anio": info["anio"], "tipo": "movie"}
         _fichero(ruta, info, MediaKind.MOVIE.value, external_id, ficha, raw)
 
     for clave, capitulos in series.items():
         _escanear_serie(conn, instance, raiz, clave, capitulos, visto=visto, busquedas=busquedas, fichero=_fichero)
+    if busquedas.activas and contar_pendientes(conn, instance.id):
+        # The ids and the searches left go to the task's next pass, in a minute rather than in an hour.
+        from ..scheduler import TASK_CARPETAS, pedir_pronto
+        pedir_pronto(conn, TASK_CARPETAS)
     return hechos, 0
 
 
@@ -376,10 +490,14 @@ def _escanear_serie(conn, instance: InstanceConfig, raiz: str, clave: str, capit
     anio = next((info["anio"] for _, info in capitulos if info["anio"]), None)
     external_id = f"serie:{clave}"
     guardada = _guardada(conn, instance.id, MediaKind.SERIES.value, external_id)
-    raw = {k: v for k, v in _raw(guardada).items() if k in ("candidatos", "sugerencia", "temporadas")}
+    anterior = _raw(guardada)
+    raw = {k: v for k, v in anterior.items() if k in (*_RAW_GUARDADO, "temporadas")}
     ficha = _ficha_de(guardada) or {"title": titulo, "year": anio}
     if not guardada.get("tmdb_id"):
-        busquedas.completar("tv", titulo, anio, raw)
+        carpeta_serie = os.path.commonpath(sorted({os.path.dirname(ruta) for ruta, _ in capitulos}))
+        ids = _ids([os.path.relpath(ruta, raiz) for ruta, _ in capitulos], _nfos_de_serie(carpeta_serie, raiz), "tv")
+        if not _anotar_ids(raw, anterior, ids):
+            busquedas.completar("tv", titulo, anio, raw)
     raw["guessit"] = {"titulo": titulo, "anio": anio, "tipo": "tv"}
     carpetas = {os.path.dirname(ruta) for ruta, _ in capitulos}
     serie_id = upsert_library_item(conn, _item(
@@ -469,10 +587,14 @@ def _iguales(conn, fila: dict) -> list[dict]:
     return filas
 
 
-def identificar(conn, item_id: int, tmdb_id: str, tipo: str | None = None, *, recalcular: bool = True) -> int:
+def identificar(conn, item_id: int, tmdb_id: str, tipo: str | None = None, *, recalcular: bool = True,
+                origen: str = "usuario") -> int:
     """Pone la ficha de TMDb (título en castellano, original, año, IMDb/TVDb, póster) en la película o la serie, en
     sus temporadas y capítulos, y en sus copias en otra resolución. Devuelve el id de la película o la serie. Con una
-    sincronización de biblioteca en marcha lanza SyncAlreadyRunning: el escaneo pisaría lo confirmado."""
+    sincronización de biblioteca en marcha lanza SyncAlreadyRunning: el escaneo pisaría lo confirmado.
+
+    `origen` is kept as raw_json «identificacion»: "usuario" (chosen in the dialog), "sugerencia" (a name-based
+    proposal confirmed in bulk) or "id" (an id in its name or .nfo)."""
     fila = ficha_principal(conn, item_id)
     kind = _kind(fila)
     if tipo and tipo != kind:
@@ -504,6 +626,7 @@ def identificar(conn, item_id: int, tmdb_id: str, tipo: str | None = None, *, re
     with _sin_sincronizar():
         for principal in _iguales(conn, ficha_principal(conn, item_id)):
             raw = {k: v for k, v in _raw(principal).items() if k in ("guessit", "mtime")}
+            raw["identificacion"] = origen
             if kind == "tv":
                 raw["temporadas"] = temporadas
             _escribir(conn, principal["id"], {**ficha, "raw_json": json.dumps(raw, ensure_ascii=False)})
@@ -559,7 +682,8 @@ def identificar_sugeridas(conn, instance_id: int | None = None) -> int:
             if actual is None or actual["tmdb_id"]:
                 continue
             try:
-                identificar(conn, fila["id"], sugerencia["tmdb_id"], sugerencia.get("tipo"), recalcular=False)
+                identificar(conn, fila["id"], sugerencia["tmdb_id"], sugerencia.get("tipo"), recalcular=False,
+                            origen="sugerencia")
                 hechas += 1
             except SyncAlreadyRunning:
                 if not hechas:
@@ -573,6 +697,148 @@ def identificar_sugeridas(conn, instance_id: int | None = None) -> int:
         if hechas and not sincronizando:
             recompute_after_sync(conn)
     return hechas
+
+
+# ---------------------------------------------------------------------------
+# Identifying a big folder over several passes (the «identificar-carpetas» task)
+# ---------------------------------------------------------------------------
+
+_PASADA = threading.Lock()
+# Films and series of manual folders not identified yet whose ids or TMDb search are still to be tried.
+_SQL_PENDIENTES = (
+    "FROM library_items WHERE instance_type = ? AND tmdb_id IS NULL AND item_type IN ('movie', 'series') "
+    "AND (raw_json IS NULL OR NOT json_valid(raw_json) OR json_extract(raw_json, '$.candidatos') IS NULL)"
+)
+
+
+def contar_pendientes(conn, instance_id: int | None = None) -> int:
+    """How many films and series of manual folders still wait for their ids or their TMDb search."""
+    sql, params = f"SELECT COUNT(*) {_SQL_PENDIENTES}", [TIPO]
+    if instance_id is not None:
+        sql += " AND instance_id = ?"
+        params.append(instance_id)
+    return conn.execute(sql, params).fetchone()[0]
+
+
+def _anotar(conn, item_id: int, campos: dict) -> bool:
+    """Merges `campos` into the raw_json of a row still not identified (read again: a scan or the user may have
+    changed it meanwhile). False when it is gone or already identified."""
+    with _sin_sincronizar():
+        fila = conn.execute("SELECT tmdb_id, raw_json FROM library_items WHERE id = ?", (item_id,)).fetchone()
+        if fila is None or fila["tmdb_id"]:
+            return False
+        raw = {**_raw(dict(fila)), **campos}
+        conn.execute("UPDATE library_items SET raw_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                     (json.dumps(raw, ensure_ascii=False), item_id))
+        conn.commit()
+    return True
+
+
+def _tmdb_de_ids(kind: str, ids: dict, conn) -> Optional[str]:
+    """The TMDb id of those ids: TMDb's own as it is, an IMDb or TVDB one through /find. None if TMDb doesn't have
+    them as that kind."""
+    if ids.get("tmdb"):
+        return ids["tmdb"]
+    for fuente in ("imdb", "tvdb"):
+        if not ids.get(fuente):
+            continue
+        try:
+            encontrado = tmdb.find(ids[fuente], f"{fuente}_id", conn=conn)
+        except IntegrationError as exc:
+            if exc.status == 404:
+                continue
+            raise
+        resultados = encontrado.get("movie_results" if kind == "movie" else "tv_results") or []
+        if resultados and isinstance(resultados[0], dict) and resultados[0].get("id"):
+            return str(resultados[0]["id"])
+    return None
+
+
+def _identificar_pendiente(conn, fila: dict) -> str:
+    """One title of the pass: by its ids if it has them («identificada»), else a TMDb search that leaves its proposal
+    for the user («propuesta»). Lets a network IntegrationError and SyncAlreadyRunning through: the pass stops there."""
+    actual = conn.execute("SELECT tmdb_id, raw_json FROM library_items WHERE id = ?", (fila["id"],)).fetchone()
+    if actual is None or actual["tmdb_id"]:
+        # Gone with a scan, or identified meanwhile (with its copy in another resolution, or by the user).
+        return "nada"
+    raw = _raw(dict(actual))
+    kind = _kind(fila)
+    ids = raw.get("ids") or {}
+    if ids and not raw.get("ids_fallidos"):
+        tmdb_id = _tmdb_de_ids(kind, ids, conn)
+        if tmdb_id:
+            try:
+                identificar(conn, fila["id"], tmdb_id, kind, recalcular=False, origen="id")
+                return "identificada"
+            except LookupError:
+                return "nada"
+            except IntegrationError as exc:
+                if exc.status != 404:
+                    raise
+        logger.warning("TMDb no tiene «%s» con los ids de su nombre o .nfo (%s): se busca por el título",
+                       fila["title"], ", ".join(f"{k} {v}" for k, v in sorted(ids.items())))
+        if not _anotar(conn, fila["id"], {"ids_fallidos": True}):
+            return "nada"
+    guessit = raw.get("guessit") or {}
+    titulo = guessit.get("titulo") or fila["title"]
+    anio = guessit.get("anio")
+    candidatos_ = _buscar(kind, titulo, anio, conn)
+    _anotar(conn, fila["id"], {"candidatos": candidatos_, "sugerencia": _sugerencia(kind, titulo, anio, candidatos_)})
+    return "propuesta"
+
+
+def identificar_pendientes(conn, *, segundos: float | None = None, pausa: float | None = None,
+                           reloj=time.monotonic, dormir=time.sleep) -> dict:
+    """One pass over the manual-folder titles still to identify, for at most `segundos`: each one by the ids in its
+    name or .nfo (one TMDb call, two for an IMDb/TVDB id), or else searched by name, its proposal left for the user.
+    The next pass goes on where this one stopped: what is done is stored in each row.
+
+    {"estado": "sin_clave" | "en_marcha" | "nada" | "hecha", "identificadas", "propuestas", "quedan",
+    "error": None or why it stopped early (TMDb failing, a library sync starting)}."""
+    from ..tmdb_titles import tmdb_configured
+    vacio = {"identificadas": 0, "propuestas": 0, "quedan": 0, "error": None}
+    if not tmdb_configured(conn):
+        return {**vacio, "estado": "sin_clave", "quedan": contar_pendientes(conn)}
+    if not _PASADA.acquire(blocking=False):
+        return {**vacio, "estado": "en_marcha"}
+    try:
+        filas = [dict(f) for f in conn.execute(
+            f"SELECT id, item_type, title, raw_json {_SQL_PENDIENTES} ORDER BY id", (TIPO,)).fetchall()]
+        if not filas:
+            return {**vacio, "estado": "nada"}
+        logger.info("Identificando en TMDb %d películas o series de carpetas manuales", len(filas))
+        hechas = {"identificada": 0, "propuesta": 0, "nada": 0}
+        error = None
+        fin = reloj() + (SEGUNDOS_POR_PASADA if segundos is None else segundos)
+        pausa = PAUSA_ENTRE_TITULOS if pausa is None else pausa
+        try:
+            for fila in filas:
+                if reloj() >= fin:
+                    break
+                try:
+                    hechas[_identificar_pendiente(conn, fila)] += 1
+                except SyncAlreadyRunning:
+                    error = i18n.t("ha empezado una sincronización de biblioteca")
+                    break
+                except IntegrationError as exc:
+                    error = texto_de_error(exc)
+                    logger.warning("La identificación de carpetas manuales para: TMDb ha fallado con «%s»: %s",
+                                   fila["title"], error)
+                    break
+                dormir(pausa)
+        finally:
+            if hechas["identificada"]:
+                recompute_after_sync(conn)
+            if hechas["identificada"] or hechas["propuesta"]:
+                from ..events import EVENT_SYNC_FINISHED, publish
+                publish(EVENT_SYNC_FINISHED, {"que": "biblioteca"})
+        quedan = contar_pendientes(conn)
+        logger.info("Identificación de carpetas manuales: %d por sus ids, %d con propuesta; quedan %d",
+                    hechas["identificada"], hechas["propuesta"], quedan)
+        return {"estado": "hecha", "identificadas": hechas["identificada"], "propuestas": hechas["propuesta"],
+                "quedan": quedan, "error": error}
+    finally:
+        _PASADA.release()
 
 
 def error_de_varios_capitulos(fila: dict) -> Optional[str]:
