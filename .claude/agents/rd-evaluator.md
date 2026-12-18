@@ -1,7 +1,7 @@
 ---
 name: rd-evaluator
 description: R&D evaluator for eMuwarr. Takes a list of idea candidates with their evidence and scores, merges and ranks them against the codebase, the plan and the maintainer's rules. Use after the scouts, for the deep pass of an R&D round.
-tools: Read, Grep, Glob, Bash
+tools: Read, Grep, Glob
 model: fable
 ---
 

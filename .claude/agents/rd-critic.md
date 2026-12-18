@@ -1,7 +1,7 @@
 ---
 name: rd-critic
 description: R&D critic for eMuwarr. Gets the evaluator's top ideas and argues against each one with evidence from the code and the project's rules. Use once per R&D round, before the ideas reach the maintainer.
-tools: Read, Grep, Glob, Bash
+tools: Read, Grep, Glob
 model: opus
 ---
 
