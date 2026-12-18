@@ -11,7 +11,7 @@ from emuwarez_uploadrr.services import auto_requests
 from emuwarez_uploadrr.services.emu_catalog import SYNC_COMPLETED_STATE_KEY
 from emuwarez_uploadrr.services.requests import SYNC_COMPLETA_KEY
 from emuwarez_uploadrr.services.settings import set_setting_canonical
-from emuwarez_uploadrr.services.trackers import EMU, NOBS
+from emuwarez_uploadrr.services.trackers import EMU, LT, NOBS
 
 NOW = dt.datetime(2026, 12, 18, 12, 0, tzinfo=dt.timezone.utc)
 
@@ -175,6 +175,16 @@ def test_a_movie_that_lost_its_file_counts_from_then(conn):
     assert _ids(_find(conn, days=7), "waiting") == [movie]
     first_read = _movie(conn, "Other", tmdb_id="101", missing_days=2, added_at=_ago(2), raw={"added": _ago(300)})
     assert _ids(_find(conn, days=7)) == [first_read]
+
+
+def test_a_series_request_in_a_mixed_category_covers_the_season_by_its_tvdb_id(conn):
+    """LT's «Anime» takes movies and series: the TVDB id says it is this series."""
+    _read_everything(conn, LT)
+    _season(conn)
+    conn.execute("INSERT INTO request_items (tracker, emu_id, title, tmdb_id, tvdb_id, category) "
+                 "VALUES (?, '9', 'Show', '500', '600', 'Anime')", (LT.id,))
+    conn.commit()
+    assert _find(conn, tracker=LT.id, days=1)["candidates"] == []
 
 
 def test_a_documentary_request_needs_an_id_that_cannot_overlap(conn):

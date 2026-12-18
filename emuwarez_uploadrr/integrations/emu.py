@@ -50,7 +50,10 @@ def _cargar_etiquetas(ruta: Path, nombre: str = "eMuwarez") -> Optional[dict[str
                 "tokens_de_tipo": {_token(t) for e in tabla["types"] for t in e.get("tokens", ())},
                 # Series categories: every token is a tv one (a category that also takes films is not one).
                 "series": {e["label"] for e in tabla["categories"]
-                           if "label" in e and e.get("tokens") and all(t.lower().startswith("tv") for t in e["tokens"])}}
+                           if "label" in e and e.get("tokens") and all(t.lower().startswith("tv") for t in e["tokens"])},
+                # Movie categories, the same way: every token a movie one.
+                "peliculas": {e["label"] for e in tabla["categories"] if "label" in e and e.get("tokens")
+                              and all(t.lower().startswith("movie") for t in e["tokens"])}}
     except (OSError, ValueError, KeyError, TypeError) as exc:
         logger.warning("No se puede leer la tabla de ids de %s (%s): las peticiones llevarán el id, no el nombre",
                        nombre, exc)
@@ -93,6 +96,11 @@ def tabla_de_peticiones(tracker: str) -> dict[str, Any]:
 def categorias_de_serie(trackers: Iterable[str]) -> frozenset[str]:
     """The labels of the series categories of these trackers (Uploadrr names), from their id tables."""
     return frozenset().union(*((_etiquetas_de(t) or {}).get("series", ()) for t in trackers))
+
+
+def categorias_de_pelicula(trackers: Iterable[str]) -> frozenset[str]:
+    """The labels of the movie-only categories of these trackers (Uploadrr names), from their id tables."""
+    return frozenset().union(*((_etiquetas_de(t) or {}).get("peliculas", ()) for t in trackers))
 
 
 def tiene_tipo(tracker: str, tipo: str) -> bool:

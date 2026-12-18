@@ -172,12 +172,6 @@ def _wanted_since(row: dict, released: Optional[dt.datetime]) -> Optional[dt.dat
     return max(missing, released) if released else missing
 
 
-def _ambiguous(category: str) -> bool:
-    """A category holding both movies and series (documentaries), whose kind `compatibility.tipo_de_peticion`
-    doesn't tell either."""
-    return "docu" in category.lower()
-
-
 def _open_request(conn: sqlite3.Connection, tracker: Tracker, row: dict) -> Optional[dict]:
     """An open request of `tracker` for that movie or season (or the whole series, which covers the season). TMDb ids
     of movies and series overlap, so a request matched by its TMDb id counts only when its category is of the same
@@ -193,14 +187,15 @@ def _open_request(conn: sqlite3.Connection, tracker: Tracker, row: dict) -> Opti
         sql += " AND COALESCE(req_scope, '') != 'episode' AND (req_season IS NULL OR req_season = ?)"
         params.append(row["season_number"])
     series_labels = emu.categorias_de_serie([tracker.uploadrr])
+    movie_labels = emu.categorias_de_pelicula([tracker.uploadrr])
     wanted_series = row["item_type"] != "movie"
     for found in map(dict, conn.execute(sql, params)):
         category = found["category"]
-        if category is not None and not _ambiguous(category):
+        if category in series_labels or category in movie_labels:
             if (category in series_labels) == wanted_series:
                 return found
-        # No category, or one holding both movies and series (Documentales): only an IMDb or TVDB id in common says
-        # it is the same work, since TMDb ids of movies and series overlap.
+        # No category, or one holding both movies and series (documentaries, a mixed anime one): only an IMDb or
+        # TVDB id in common says it is the same work, since TMDb ids of movies and series overlap.
         elif any(row.get(col) and str(row[col]) == str(found[col] or "") for col in ("imdb_id", "tvdb_id")):
             return found
     return None
