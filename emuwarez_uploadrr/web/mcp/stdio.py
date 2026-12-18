@@ -14,11 +14,11 @@ import sys
 from typing import IO, Callable, Optional
 
 from ...integrations.base import texto_de_error
-from ...services.mcp_tokens import SCOPE_GRANTS
+from ...services.mcp_tokens import READ
 from .protocol import PARSE_ERROR, Client, handle_body
 
-# The widest scope there is: stdio is the box's owner.
-STDIO_CLIENT = Client(name="stdio", scope=max(SCOPE_GRANTS, key=lambda s: len(SCOPE_GRANTS[s])))
+# Read-only: stdio is another process, so it can't share the server's sync guards and cooldowns; syncs go over HTTP.
+STDIO_CLIENT = Client(name="stdio", scope=READ)
 
 
 def _still_enabled() -> bool:

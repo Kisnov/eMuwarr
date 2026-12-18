@@ -390,7 +390,7 @@ function summaryOf(id: string, form: ConfigForm, status: MaintenanceStatus | nul
     }
     case 'cuenta': return { facts: t('Usuario, contraseña y sesiones abiertas.') }
     case 'widget': return { facts: t('Una clave de solo lectura para Homepage.') }
-    case 'mcp': return { facts: t('Un asistente de IA consulta eMuwarr, solo para leer.') }
+    case 'mcp': return { facts: t('Un asistente de IA consulta eMuwarr y, si lo permites, lanza sincronizaciones.') }
     case 'diagnostico': {
       if (errorEstado) return { facts: <span className="aj-dato--error">{t('No se pudo leer el estado.')}</span> }
       if (!status) return { facts: <Skeleton /> }

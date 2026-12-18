@@ -64,7 +64,9 @@ describe('McpCard', () => {
       { id: 1, name: 'LM Studio', scope: 'read', created_at: '2026-12-18 10:00:00', last_used_at: null }] })
     await escribir(document.querySelector<HTMLInputElement>('input[aria-label="Nombre del cliente"]')!, 'LM Studio')
     await pulsar(boton('Crear token'))
-    expect(api.createMcpToken).toHaveBeenCalledWith('LM Studio')
+    expect(api.createMcpToken).toHaveBeenCalledWith('LM Studio', 'read')
+    // Only one scope offered: no permission choice.
+    expect(document.querySelector('select[aria-label="Permiso del token"]')).toBeNull()
     await esperar(() => document.querySelector<HTMLInputElement>('input[aria-label="Token de LM Studio"]'))
     expect(document.querySelector('pre')!.textContent).toContain('emwmcp_secreto')
     expect(texto()).toContain('sin usar todavía')
@@ -77,5 +79,21 @@ describe('McpCard', () => {
     // The revoked secret is gone from the card and from the configurations.
     expect(document.querySelector('input[aria-label="Token de LM Studio"]')).toBeNull()
     expect(document.querySelector('pre')!.textContent).not.toContain('emwmcp_secreto')
+  })
+
+  it('lets the token be created with the sync permission when the server offers it', async () => {
+    api.getMcp.mockResolvedValue({ ...estado, enabled: true, scopes: ['read', 'process'] })
+    api.createMcpToken.mockResolvedValue({
+      secret: 'emwmcp_s',
+      token: { id: 2, name: 'Claude', scope: 'process', created_at: '2026-12-18 10:00:00', last_used_at: null },
+    })
+    await montar(<McpCard />)
+    const select = await esperar(() => document.querySelector<HTMLSelectElement>('select[aria-label="Permiso del token"]'))
+    expect([...select.options].map(o => o.textContent)).toEqual(['Solo lectura', 'Lectura y sincronizar'])
+    select.value = 'process'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    await escribir(document.querySelector<HTMLInputElement>('input[aria-label="Nombre del cliente"]')!, 'Claude')
+    await pulsar(boton('Crear token'))
+    expect(api.createMcpToken).toHaveBeenCalledWith('Claude', 'process')
   })
 })

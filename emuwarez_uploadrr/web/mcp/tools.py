@@ -6,14 +6,17 @@ names instead of full paths) and paginated. `protocol.py` adds the timestamp and
 """
 from __future__ import annotations
 
+import logging
 import os
 import re
+import threading
+import time
 from dataclasses import dataclass
 from typing import Any, Callable, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ...services.mcp_tokens import READ
+from ...services.mcp_tokens import PROCESS, READ
 
 # The route functions want a user; the MCP client stands in for one (none of them reads it).
 _CLIENT_USER: dict = {"id": 0, "username": "mcp", "role": "mcp"}
@@ -386,6 +389,138 @@ def tracker_status(args: NoArgs) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# `process` scope: the syncs that exist as buttons, with their throttles; each answers at once (get_sync_progress).
+# ---------------------------------------------------------------------------
+
+# MCP-only pause for the two starts with no throttle of their own (in memory: one server process).
+MCP_COOLDOWN = {"sync_library": 10 * 60, "read_my_uploads": 30 * 60}
+_cooldown_lock = threading.Lock()
+_last_start: dict[str, float] = {}
+_my_uploads_running = False  # reserved under _cooldown_lock before the thread starts, cleared when it ends
+_my_uploads_last: Optional[dict] = None  # what the last MCP-started read ended with (skipped, completed, failed…)
+
+
+def _reserve(name: str) -> Optional[dict]:
+    """Takes `name`'s cooldown slot, or says how long to wait. Call with _cooldown_lock held."""
+    wait = _last_start.get(name, -1e18) + MCP_COOLDOWN[name] - time.monotonic()
+    if wait > 0:
+        return {"status": "throttled", "wait_seconds": int(wait) + 1}
+    _last_start[name] = time.monotonic()
+    return None
+
+
+def _release(name: str) -> None:
+    """Gives `name`'s slot back when nothing ran (the start failed or was skipped)."""
+    with _cooldown_lock:
+        _last_start.pop(name, None)
+
+
+def _my_uploads_state() -> dict:
+    from ...database import db
+    from ...services.scheduler import TASK_EMU_MIS_SUBIDAS, get_scheduled_task, running_task_keys
+    with db() as conn:
+        task = get_scheduled_task(conn, TASK_EMU_MIS_SUBIDAS) or {}
+    with _cooldown_lock:
+        running = _my_uploads_running
+        last_mcp = _my_uploads_last
+    return {"active": running or TASK_EMU_MIS_SUBIDAS in running_task_keys(),
+            "last_run_at": task.get("last_run_at"), "last_status": task.get("last_status"),
+            "last_summary": task.get("last_summary"), "last_mcp_start": last_mcp}
+
+
+def get_sync_progress(args: NoArgs) -> dict:
+    from ...services.emu_catalog import get_sync_progress as catalog_progress
+    from ...services.library import get_lib_sync_progress
+    from ...services.requests import get_request_sync_progress
+    return {"library": get_lib_sync_progress(), "requests": get_request_sync_progress(),
+            "catalog": catalog_progress(), "my_uploads": _my_uploads_state()}
+
+
+def sync_library(args: NoArgs) -> dict:
+    from ...services.library import get_lib_sync_progress, start_library_sync_background
+    with _cooldown_lock:
+        if get_lib_sync_progress().get("active"):
+            return {"status": "started", "already_running": True}
+        throttled = _reserve("sync_library")
+        if throttled:
+            return throttled
+    try:
+        return start_library_sync_background(include_episodes=True)
+    except Exception:
+        _release("sync_library")
+        raise
+
+
+def sync_requests(args: NoArgs) -> dict:
+    from ...services.requests import start_requests_sync_background
+    with _cooldown_lock:  # MCP starts one at a time; the service keeps its own throttle
+        return start_requests_sync_background(force=False)
+
+
+class SyncCatalogArgs(_Args):
+    mode: Literal["incremental", "full"] = Field(
+        "incremental", description="incremental: only new torrents; full: the whole catalog again (once a day).")
+
+
+def sync_catalog(args: SyncCatalogArgs) -> dict:
+    from ...services.emu_catalog import start_emu_sync_background
+    return start_emu_sync_background(mode=args.mode)
+
+
+def _in_background(fn: Callable[[], None], name: str) -> None:
+    import threading
+    threading.Thread(target=fn, name=name, daemon=True).start()
+
+
+def read_my_uploads(args: NoArgs) -> dict:
+    """«Ejecutar ahora» of the «Tus subidas» task, in a thread: it reads every tracker with a key and takes minutes."""
+    global _my_uploads_running, _my_uploads_last
+    from ...database import db
+    from ...services.scheduler import (
+        TASK_EMU_MIS_SUBIDAS, get_scheduled_task, run_scheduled_task, running_task_keys)
+
+    with db() as conn:
+        task = get_scheduled_task(conn, TASK_EMU_MIS_SUBIDAS)
+    if not task or not task["manual_allowed"]:
+        return {"status": "unavailable"}
+    with _cooldown_lock:
+        if _my_uploads_running or TASK_EMU_MIS_SUBIDAS in running_task_keys():
+            return {"status": "started", "already_running": True}
+        throttled = _reserve("read_my_uploads")
+        if throttled:
+            return throttled
+        _my_uploads_running = True
+
+    def run() -> None:
+        global _my_uploads_running, _my_uploads_last
+        result: dict = {"status": "failed"}
+        try:
+            with db() as conn:
+                result = run_scheduled_task(conn, TASK_EMU_MIS_SUBIDAS, manual=True) or {}
+        except Exception:
+            logging.getLogger("emuwarez.mcp").exception("MCP: falló la lectura de «Tus subidas»")
+        finally:
+            if result.get("status") == "skipped":
+                _release("read_my_uploads")  # an upload was running: nothing was read, so it may be asked again
+            with _cooldown_lock:
+                _my_uploads_running = False
+                _my_uploads_last = {"status": result.get("status"), "summary": result.get("summary")}
+
+    try:
+        _in_background(run, "mcp-mis-subidas")
+    except Exception:
+        with _cooldown_lock:
+            _my_uploads_running = False
+        _release("read_my_uploads")
+        raise
+    return {"status": "started", "task": TASK_EMU_MIS_SUBIDAS,
+            "note": "Follow it with get_sync_progress: my_uploads.active, then my_uploads.last_mcp_start (status skipped means an upload was running and nothing was read)."}
+
+
+_STARTS = (" Answers at once with status started, busy (something else is running, e.g. an upload) or throttled "
+           "(wait_seconds); it never uploads, deletes or changes settings.")
+
+# ---------------------------------------------------------------------------
 
 TOOLS: tuple[Tool, ...] = (
     Tool("library_summary", "Library summary",
@@ -419,6 +554,23 @@ TOOLS: tuple[Tool, ...] = (
     Tool("tracker_status", "Tracker accounts",
          "Your account on eMuwarez and on every other tracker with a key (ratio, buffer, seeding, hit and runs) "
          "and when the trackers' catalog was last read.", NoArgs, tracker_status),
+    Tool("get_sync_progress", "Sync progress",
+         "Live progress of the library, requests and catalog syncs, and the state and last result of «Tus subidas» "
+         "(to follow one started with the sync tools).",
+         # Process scope: only the server knows what runs, and stdio (another process, read only) would see idle.
+         NoArgs, get_sync_progress, scope=PROCESS),
+    Tool("sync_library", "Sync the library",
+         "Starts the Radarr/Sonarr library sync, like the Biblioteca button (at most once every 10 minutes)." + _STARTS, NoArgs, sync_library,
+         scope=PROCESS, read_only=False),
+    Tool("sync_requests", "Sync tracker requests",
+         "Starts reading eMuwarez's requests, like the Peticiones button (at most once every few minutes)." + _STARTS,
+         NoArgs, sync_requests, scope=PROCESS, read_only=False),
+    Tool("sync_catalog", "Sync the trackers' catalog",
+         "Starts reading eMuwarez's and the other trackers' catalogs (1 an hour; full: 1 a day)." + _STARTS,
+         SyncCatalogArgs, sync_catalog, scope=PROCESS, read_only=False),
+    Tool("read_my_uploads", "Read «Tus subidas»",
+         "Starts reading your own torrents on every tracker with a key (seeders, completions), like «Ejecutar "
+         "ahora» in Tareas (at most once every 30 minutes)." + _STARTS, NoArgs, read_my_uploads, scope=PROCESS, read_only=False),
 )
 
 BY_NAME: dict[str, Tool] = {tool.name: tool for tool in TOOLS}
