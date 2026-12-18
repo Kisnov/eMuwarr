@@ -95,19 +95,12 @@ _DISCO_BETA = N_("Subir un disco completo (Full BluRay o FDVD) es nuevo y solo s
                  "capturas y el torrent.")
 
 
-def _track_notices(path: str, chosen: dict | None, source: str | None, add_skip, conn: sqlite3.Connection) -> None:
+def _track_notices(path: str, add_skip) -> None:
     """Yellow checks for what MediaInfo shows in the tracks (services/track_notices.py): forced subtitles marked wrong,
-    an audio track that doesn't last as long as the video. They never block. The report is the one the wizard's name
-    already read (same file, Radarr/Sonarr source and chosen languages, so it comes from the cache)."""
-    from .media_info_service import build_mediainfo_report
-    from .mkv_remux import IDIOMAS_ELEGIBLES
-    try:
-        # As the wizard's fields ask for it ({position: code}), so the cached report is reused.
-        languages = {int(k): v for k, v in (chosen or {}).items() if v in IDIOMAS_ELEGIBLES} or None
-    except (TypeError, ValueError, AttributeError):
-        languages = None
-    notices = build_mediainfo_report(path, radarr_source=source, idiomas_audio=languages,
-                                     conn=conn).get("track_notices") or {}
+    an audio track that doesn't last as long as the video. They never block, and they read nothing: they come from the
+    report the wizard's or the batch's name already read for this file (none if it wasn't read)."""
+    from .media_info_service import cached_track_notices
+    notices = cached_track_notices(path)
     if notices.get("forced_subtitles"):
         add_skip("forced_subtitles", t("Revisa qué subtítulos van como forzados"), " ".join(notices["forced_subtitles"]))
     if notices.get("audio_duration"):
@@ -392,7 +385,7 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
             # Full discs are new and were only tried on synthetic discs (Gabriel has none to test): said, not blocked.
             add_skip("disco_beta", t("Disco completo: subida en beta"), t(_DISCO_BETA))
         else:
-            _track_notices(local_path, elegidos, item.get("source"), add_skip, conn)
+            _track_notices(local_path, add_skip)
         if not subible():
             return done()
 

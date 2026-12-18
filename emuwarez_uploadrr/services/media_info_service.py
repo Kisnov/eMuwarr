@@ -57,6 +57,38 @@ def _guardar_informe(clave: tuple, cache_key: tuple, report: dict) -> None:
             _REPORT_CACHE.popitem(last=False)
 
 
+_NO_TRACK_NOTICES = {"forced_subtitles": [], "audio_duration": []}
+
+
+def _track_notices_of(info: dict, path: Path) -> dict:
+    """The report's track notices (services/track_notices.py). Advisory only: whatever goes wrong there leaves them empty
+    and never breaks the report, which «never raises»."""
+    if is_full_disc(str(path)):
+        return dict(_NO_TRACK_NOTICES)
+    try:
+        return track_notices.track_notices(info)
+    except Exception:  # noqa: BLE001
+        logger.warning("Avisos de pistas fallaron para %s", path, exc_info=True)
+        return dict(_NO_TRACK_NOTICES)
+
+
+def cached_track_notices(path: str) -> dict:
+    """The track notices of a report already built for this file as it is now (same size and date) and in the current
+    language, whatever source or chosen languages it was asked with: they depend on neither. Nothing is read: without
+    such a report (the file was never named in the wizard or a batch) there are none."""
+    try:
+        st = Path(path).stat()
+    except OSError:
+        return dict(_NO_TRACK_NOTICES)
+    wanted = (str(Path(path)), int(st.st_mtime), int(st.st_size))
+    idioma = language()
+    with _REPORT_CACHE_LOCK:
+        for cache_key, report in reversed(list(_REPORT_CACHE.values())):
+            if tuple(cache_key[:3]) == wanted and cache_key[-1] == idioma:
+                return report.get("track_notices") or dict(_NO_TRACK_NOTICES)
+    return dict(_NO_TRACK_NOTICES)
+
+
 def source_engine_enabled(conn=None) -> bool:
     """Whether the Internal Source Tool (services/source_engine) may run.
 
@@ -516,8 +548,7 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
                "source_signals": source_signals,
                # Forced subtitles marked wrong and audio tracks that don't last as long as the video: notices only.
                # Not for a disc, whose report is a playlist's.
-               "track_notices": (track_notices.track_notices(info) if not is_full_disc(str(p))
-                                 else {"forced_subtitles": [], "audio_duration": []})}
+               "track_notices": _track_notices_of(info, p)}
     # A medias no se guarda: la próxima lectura vuelve a pasar la herramienta.
     _incompleto = _engine_on and (_engine_result is None or bool(_engine_result.get("partial")))
     if _incompleto:
