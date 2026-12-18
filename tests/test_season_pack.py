@@ -858,6 +858,31 @@ def test_latin_only_subtitles_satisfy_the_rule(isolated_db, tmp_path):
     conn.close()
 
 
+def test_an_episode_whose_file_has_latin_audio_blocks_the_pack(isolated_db, tmp_path, monkeypatch):
+    """Sonarr reports es-419 audio as "spa": the pack reads each episode's file, as a single file's upload does."""
+    conn = _open(isolated_db)
+    season_id = _seed_pack(conn, tmp_path, [None, None], audio="spa")
+    monkeypatch.setattr(media_info_service, "read_media_info_summary",
+                        lambda p: {"audio_languages": "LAT", "subtitle_languages": None} if p.endswith("E02.mkv")
+                        else {"audio_languages": "ESP", "subtitle_languages": None})
+    plan = build_season_pack_plan(season_id, conn=conn)
+    assert plan["status"] == "blocked"
+    assert plan["errors"] == ["El capítulo 2 no tiene castellano ni en el audio (LAT) ni en los subtítulos "
+                              "(sin subtítulos detectados)."], plan["errors"]
+    conn.close()
+
+
+def test_pack_rules_without_reading_keep_sonarr_s_audio(isolated_db, tmp_path, monkeypatch):
+    """A list judged without reading any video (also_upload.candidates) doesn't run MediaInfo on every episode."""
+    from emuwarez_uploadrr.services.season_pack import reglas_del_pack
+    conn = _open(isolated_db)
+    season_id = _seed_pack(conn, tmp_path, [None, None], audio="spa")
+    monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda p: pytest.fail("no video is read"))
+    season = dict(conn.execute("SELECT * FROM library_items WHERE id = ?", (season_id,)).fetchone())
+    assert reglas_del_pack(season, "emu", conn, read_file=False).permitido
+    conn.close()
+
+
 # ---------------------------------------------------------------------------
 # Cancelling an in-flight plan (the wizard was closed)
 # ---------------------------------------------------------------------------
