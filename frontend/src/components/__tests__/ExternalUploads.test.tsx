@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../api/uploads', () => ({ getExternalUploads: vi.fn() }))
+vi.mock('../../api/uploads', () => ({ getExternalUploads: vi.fn(), alsoUploadExternal: vi.fn() }))
 
-import { getExternalUploads, type ExternalUpload, type ExternalUploadsReport } from '../../api/uploads'
+import {
+  alsoUploadExternal, getExternalUploads, type ExternalAlsoUploadResponse, type ExternalUpload, type ExternalUploadsReport,
+} from '../../api/uploads'
 import { ExternalUploadsModal } from '../ExternalUploads'
 import { boton, desmontar, elegir, esperar, montar, pulsar, texto } from './dom'
 
@@ -22,7 +24,16 @@ const report = (extra: Partial<ExternalUploadsReport> = {}): ExternalUploadsRepo
   ...extra,
 })
 
-beforeEach(() => vi.clearAllMocks())
+const box = (name: string) => document.querySelector<HTMLInputElement>(`input[aria-label="Subir también «${name}»"]`)
+const target = (name: string) => [...document.querySelectorAll('label')]
+  .find(l => l.textContent?.trim() === name)?.querySelector<HTMLInputElement>('input') ?? undefined
+const queued = (extra: Partial<ExternalAlsoUploadResponse> = {}): ExternalAlsoUploadResponse => ({
+  lote_id: null, encolados: 1, saltados: 0,
+  resultados: [{ source: 'emu', torrent_id: 1, tracker: 'nobs', status: 'queued', job_id: 9, nuevo_job_id: 10, motivo: null }],
+  ...extra,
+})
+
+beforeEach(() => vi.resetAllMocks())
 afterEach(desmontar)
 
 describe('ExternalUploadsModal', () => {
@@ -35,8 +46,9 @@ describe('ExternalUploadsModal', () => {
     expect(texto()).toContain('Sin catálogo local de N.O.B.S')
     expect(texto()).toContain('✓ Puede ir a N.O.B.S')
     expect(texto()).toContain('qBittorrent no tiene ningún torrent.')
-    // Only looks: nothing to queue.
-    expect([...document.querySelectorAll('button')].map(b => b.textContent)).not.toContain('Subir')
+    // Nothing marked: nothing to send, and a row that goes nowhere has no box.
+    expect(boton('Subir')?.getAttribute('aria-disabled')).toBe('true')
+    expect(box('Otra')).toBeNull()
   })
 
   it('filters by state', async () => {
@@ -62,5 +74,66 @@ describe('ExternalUploadsModal', () => {
     await pulsar(boton('Reintentar'))
     await esperar(() => texto().includes('Peli 2020 1080p'))
     expect(texto()).not.toContain('503')
+  })
+
+  it('sends the marked ones to the marked trackers, says what went and reads the report again', async () => {
+    vi.mocked(getExternalUploads).mockResolvedValue(report())
+    vi.mocked(alsoUploadExternal).mockResolvedValue(queued({ saltados: 1, resultados: [
+      ...queued().resultados,
+      { source: 'emu', torrent_id: 1, tracker: 'emu', status: 'blocked', job_id: 9, nuevo_job_id: null, motivo: 'Ya lo tiene.' },
+    ] }))
+    const onQueued = vi.fn()
+    await montar(<ExternalUploadsModal onClose={() => {}} onQueued={onQueued} />)
+    await esperar(() => box('Peli 2020 1080p'))
+    // The trackers something could go to come marked.
+    expect([target('eMuwarez')?.checked, target('N.O.B.S')?.checked]).toEqual([false, true])
+    await pulsar(box('Peli 2020 1080p')!)
+    await pulsar(boton('Subir 1 subida'))
+    await esperar(() => texto().includes('1 en cola'))
+    expect(alsoUploadExternal).toHaveBeenCalledWith([{ source: 'emu', torrent_id: 1 }], ['nobs'], undefined)
+    expect(texto()).toContain('Ya lo tiene. (Peli)')
+    expect(onQueued).toHaveBeenCalledWith(null)
+    await esperar(() => vi.mocked(getExternalUploads).mock.calls.length === 2)
+  })
+
+  it('«mark all» leaves out the ones to review, which are marked one by one', async () => {
+    vi.mocked(getExternalUploads).mockResolvedValue(report({ rows: [
+      row({}), row({ torrent_id: 2, name: 'Dudosa', destinations: [{ tracker: 'nobs', state: 'review', text: 'Sin catálogo' }] }),
+    ] }))
+    await montar(<ExternalUploadsModal onClose={() => {}} />)
+    await esperar(() => box('Dudosa'))
+    expect(texto()).toContain('1 por revisar, que se marcan una a una')
+    await pulsar(document.querySelector<HTMLInputElement>('input[aria-label="Marcar todas las que se ven"]')!)
+    expect([box('Peli 2020 1080p')!.checked, box('Dudosa')!.checked]).toEqual([true, false])
+    await pulsar(box('Dudosa')!)
+    expect(boton('Subir 2 subidas')).toBeTruthy()
+    // Without a tracker it can go to, a row has no box and is not sent.
+    await pulsar(target('N.O.B.S'))
+    expect(box('Peli 2020 1080p')).toBeNull()
+    expect(boton('Subir')?.getAttribute('aria-disabled')).toBe('true')
+  })
+
+  it('a long selection goes in several requests, all in the first one’s batch', async () => {
+    const many = Array.from({ length: 51 }, (_, i) => row({ torrent_id: i + 1, name: `Peli ${i + 1}` }))
+    vi.mocked(getExternalUploads).mockResolvedValue(report({ rows: many }))
+    vi.mocked(alsoUploadExternal).mockResolvedValueOnce(queued({ lote_id: 'abcdef012345', encolados: 50 }))
+      .mockResolvedValueOnce(queued())
+    await montar(<ExternalUploadsModal onClose={() => {}} />)
+    await esperar(() => box('Peli 1'))
+    await pulsar(document.querySelector<HTMLInputElement>('input[aria-label="Marcar todas las que se ven"]')!)
+    await pulsar(boton('Subir 51 subidas'))
+    await esperar(() => texto().includes('51 en cola'))
+    expect(vi.mocked(alsoUploadExternal).mock.calls.map(c => [c[0].length, c[2]])).toEqual([[50, undefined], [1, 'abcdef012345']])
+  })
+
+  it('a failed send says why and keeps the marks', async () => {
+    vi.mocked(getExternalUploads).mockResolvedValue(report())
+    vi.mocked(alsoUploadExternal).mockRejectedValue(new Error('Falta la clave de API de N.O.B.S'))
+    await montar(<ExternalUploadsModal onClose={() => {}} />)
+    await esperar(() => box('Peli 2020 1080p'))
+    await pulsar(box('Peli 2020 1080p')!)
+    await pulsar(boton('Subir 1 subida'))
+    await esperar(() => texto().includes('✗ Falta la clave de API de N.O.B.S'))
+    expect(box('Peli 2020 1080p')!.checked).toBe(true)
   })
 })

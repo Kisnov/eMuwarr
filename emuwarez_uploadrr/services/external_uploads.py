@@ -1,4 +1,4 @@
-"""Uploads made outside eMuwarr that could also go to other trackers: a read-only report.
+"""Uploads made outside eMuwarr that could also go to other trackers: a read-only report, and sending the chosen ones.
 
 Someone with thousands of uploads made with their own tools can't use «Subir también a…», which starts from a completed
 upload made with eMuwarr. This puts together what the app already knows, asking no tracker anything:
@@ -10,7 +10,14 @@ upload made with eMuwarr. This puts together what the app already knows, asking 
 
 Each upload is matched to one whole qBittorrent torrent, that torrent's content to one library item, and for every other
 tracker with a key it says whether it could go there: already there, that tracker's rules (tracker_rules.rules_for_upload,
-without reading any file) and its local catalog (emu_catalog.conclusion_duplicados). It writes nothing.
+without reading any file) and its local catalog (emu_catalog.conclusion_duplicados). The report writes nothing.
+
+SENDING THE CHOSEN ONES (also_upload). Each chosen upload still ready is recorded as a completed upload of its tracker
+(an `upload_jobs` row with `adoptada_qbit_hash`) whose `prepared_path` is qBittorrent's content where it is, outside
+the uploads folder: nothing is linked, moved or renamed (the new torrent needs the same name and pieces), and deleting
+that row never deletes it (upload_folder only deletes inside the uploads folder). Then «Subir también a…»
+(services/also_upload.py) takes it like any completed upload: qBittorrent has a whole torrent with that content, the
+copy reuses it with `--resume`, and Uploadrr builds the new torrent from `QBIT:<hash>` (consultas.base_desde_para).
 
 MATCHING AN UPLOAD TO ITS TORRENT. UNIT3D gives neither the info-hash nor the file name, only the torrent's name and
 size. In order:
@@ -41,6 +48,7 @@ Sonarr report a Latin American track as "spa" too. Enqueuing checks them again w
 from __future__ import annotations
 
 import bisect
+import json
 import os
 import posixpath
 import re
@@ -345,9 +353,10 @@ def _row(source: trackers.Tracker, upload: dict, state: str, *, torrent: Optiona
     }
 
 
-def report(conn: sqlite3.Connection) -> dict[str, Any]:
+def report(conn: sqlite3.Connection, *, only: Optional[set[tuple[str, int]]] = None) -> dict[str, Any]:
     """Your uploads on each tracker made outside eMuwarr, matched to qBittorrent and the library, and where each could
-    also go. {qbit_available, message, sources, targets, ready_by_target, notices, rows}; see the module docstring."""
+    also go. {qbit_available, message, sources, targets, ready_by_target, notices, rows}; see the module docstring.
+    `only`: just these (tracker, torrent id), as `also_upload` asks; the counts then cover only them."""
     targets = upload_targets(conn)
     notices: list[str] = []
     sources = []
@@ -379,6 +388,8 @@ def report(conn: sqlite3.Connection) -> dict[str, Any]:
                    "in_qbit": 0, "matched": 0, "ready": 0}
         summaries.append(summary)
         for upload in uploads[tracker.id]:
+            if only is not None and (tracker.id, upload["torrent_id"]) not in only:
+                continue
             summary["uploads"] += 1
             if (tracker.id, str(upload["torrent_id"])) in app_made:
                 summary["made_with_app"] += 1  # «Subir también a…» already offers it
@@ -436,4 +447,155 @@ def report(conn: sqlite3.Connection) -> dict[str, Any]:
     return {**empty, "sources": summaries, "ready_by_target": ready_by_target, "notices": notices, "rows": rows}
 
 
-__all__ = ["report", "find_torrent", "name_key", "PACK_EXTRAS_MAX"]
+# --- Adoption: «Subir también a…» from an upload made outside eMuwarr -----------------------------------------------------
+
+def _existing_source(conn: sqlite3.Connection, source: str, torrent_id: int) -> Optional[int]:
+    """The completed upload eMuwarr already has of that torrent (made with it, or adopted before), if any."""
+    row = conn.execute(
+        "SELECT id FROM upload_jobs WHERE tracker = ? AND TRIM(result_torrent_id) = ? AND status = 'completed' "
+        "AND library_item_id IS NOT NULL AND prepared_path IS NOT NULL ORDER BY id DESC LIMIT 1",
+        (source, str(torrent_id))).fetchone()
+    return row["id"] if row else None
+
+
+def _adopt_row(conn: sqlite3.Connection, row: dict) -> int:
+    """Records `row` (a READY one of the report) as a completed upload to its tracker, so «Subir también a…» can start
+    from it: its file is the content qBittorrent seeds, used where it is (no link, nothing is touched or moved), and
+    its name on the other trackers is the one it has on its own (_titulo_de_la_copia; eMuwarez gets its nomenclature).
+    The row is told apart by `adoptada_qbit_hash`. Checked again in the same transaction, so two requests at once
+    record it once. Returns its id."""
+    from datetime import datetime, timezone
+    from .events import EVENT_UPLOAD_STATUS, publish
+    from .upload_execution import append_upload_log
+    now = datetime.now(timezone.utc).isoformat()
+    source = trackers.obtener(row["source"])
+    conn.commit()
+    prior_isolation = conn.isolation_level
+    conn.isolation_level = None
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        job_id = _existing_source(conn, source.id, row["torrent_id"])
+        if job_id is None:
+            job_id = conn.execute(
+                "INSERT INTO upload_jobs (library_item_id, title, path, source_path, prepared_path, status, stage, "
+                "tracker, result_torrent_id, result_url, torrent_subido, uploadrr_command_json, adoptada_qbit_hash, "
+                "created_at, updated_at, finished_at) "
+                "VALUES (?, ?, ?, ?, ?, 'completed', 'completed', ?, ?, ?, 1, ?, ?, ?, ?, ?)",
+                (row["item_id"], row["name"], row["path"], row["path"], row["path"], source.id, str(row["torrent_id"]),
+                 row["url"], json.dumps({"title": row["name"]}, ensure_ascii=False), row["hash"].lower(), now, now,
+                 now)).lastrowid
+            created = True
+        else:
+            created = False
+        conn.execute("COMMIT")
+    except BaseException:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise
+    finally:
+        conn.isolation_level = prior_isolation
+    if created:
+        append_upload_log(job_id, "info", i18n.t(
+            "Subida hecha fuera de eMuwarr ({tracker}, torrent {id}): se añade para subirla también a otros trackers "
+            "con el contenido que siembra qBittorrent ({path}), sin tocarlo.",
+            tracker=source.nombre, id=row["torrent_id"], path=row["path"]), stream="system", conn=conn)
+        publish(EVENT_UPLOAD_STATUS, {"job_id": job_id, "status": "completed", "stage": "completed"})
+    return job_id
+
+
+def _result(source: str, torrent_id: int, tracker_id: str, status: str = "blocked", *, job_id: Optional[int] = None,
+            new_job_id: Optional[int] = None, reason: Optional[str] = None) -> dict:
+    return {"source": source, "torrent_id": torrent_id, "tracker": tracker_id, "status": status, "job_id": job_id,
+            "nuevo_job_id": new_job_id, "motivo": reason}
+
+
+def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracker_ids: list[str],
+                batch_id: Optional[str] = None) -> dict:
+    """«Subir también a…» for uploads made outside eMuwarr, chosen in the report: each (tracker, torrent id) of
+    `uploads` that the report still finds ready is recorded as a completed upload (_adopt_row) and goes, with the same
+    pieces, to each tracker of `tracker_ids` its row offers (possible or to review); every other pair is skipped with
+    the report's reason. Nothing is recorded for one that goes nowhere. All go as one batch (also_upload.also_upload);
+    with `batch_id`, the one of an earlier request (the window sends more than MAX_BATCH_ITEMS in several).
+    Returns {lote_id, encolados, saltados, resultados}, a result per (upload, tracker). Raises AlsoUploadRejected,
+    with nothing recorded, when something would fail them all (a tracker without its key, an empty request)."""
+    from . import also_upload as also
+    from .batches import MAX_BATCH_ITEMS, new_batch_id
+    from .uploadrr_contract import get_allowed_roots, path_within_allowed_roots
+
+    uploads = list(dict.fromkeys((str(s), int(i)) for s, i in uploads))
+    tracker_ids = list(dict.fromkeys(tracker_ids))
+    if not uploads or not tracker_ids:
+        raise also.AlsoUploadRejected([i18n.t("Elige al menos una subida y un tracker.")])
+    if len(uploads) > MAX_BATCH_ITEMS:
+        raise also.AlsoUploadRejected([i18n.t("Como mucho {n} subidas a la vez.", n=MAX_BATCH_ITEMS)])
+    unable = [m for t in tracker_ids if (m := also._tracker_reason(conn, t))]
+    if unable:
+        raise also.AlsoUploadRejected(unable)
+
+    if all(t == source for source, _i in uploads for t in tracker_ids):
+        raise also.AlsoUploadRejected([i18n.t("Elige un tracker distinto del de esas subidas.")])
+
+    results: list[dict] = []
+    # Source job → the trackers it goes to; an upload eMuwarr already has goes through «Subir también a…» as it is.
+    plan: dict[int, tuple[tuple[str, int], list[str]]] = {}
+    pending: set[tuple[str, int]] = set()
+    for source, torrent_id in uploads:
+        job_id = _existing_source(conn, source, torrent_id)
+        if job_id is None:
+            pending.add((source, torrent_id))
+        else:
+            plan[job_id] = ((source, torrent_id), [t for t in tracker_ids if t != source])
+    rows = {(r["source"], r["torrent_id"]): r for r in report(conn, only=pending)["rows"]} if pending else {}
+    allowed_roots = get_allowed_roots(conn)
+    to_adopt: list[tuple[dict, list[str]]] = []
+    for key in sorted(pending):
+        source, torrent_id = key
+        row = rows.get(key)
+        wanted = [t for t in tracker_ids if t != source]
+        if row is None or row["state"] not in (READY, NOWHERE):  # NOWHERE: each tracker's own reason below
+            reason = (row or {}).get("reason") or i18n.t(
+                "Ya no está entre tus subidas leídas de {tracker}, o qBittorrent no responde.",
+                tracker=trackers.obtener(source).nombre)
+            results += [_result(source, torrent_id, t, reason=reason) for t in wanted]
+            continue
+        if not path_within_allowed_roots(row["path"], allowed_roots):
+            reason = i18n.t("Su contenido ({path}) está fuera de los allowed_roots configurados.", path=row["path"])
+            results += [_result(source, torrent_id, t, reason=reason) for t in wanted]
+            continue
+        destinations = {d["tracker"]: d for d in row["destinations"]}
+        go = []
+        for t in wanted:
+            d = destinations.get(t)
+            if d and d["state"] in (POSSIBLE, REVIEW):
+                go.append(t)
+            else:
+                results.append(_result(source, torrent_id, t, reason=(d or {}).get("text") or i18n.t(
+                    "No va a {tracker}.", tracker=trackers.obtener(t).nombre)))
+        if go:
+            to_adopt.append((row, go))
+    for row, go in to_adopt:
+        plan[_adopt_row(conn, row)] = ((row["source"], row["torrent_id"]), go)
+
+    pairs = sum(len(go) for _key, go in plan.values())
+    batch_id = batch_id or (new_batch_id() if pairs > 1 else None)
+    # «Subir también a…» crosses its job ids with its trackers: one call per set of trackers.
+    groups: dict[tuple[str, ...], list[int]] = {}
+    for job_id, (_key, go) in plan.items():
+        if go:
+            groups.setdefault(tuple(go), []).append(job_id)
+    for go, job_ids in groups.items():
+        try:
+            outcome = also.also_upload(conn, job_ids, list(go), batch_id)
+        except also.AlsoUploadRejected as e:  # checked above; only if something changed meanwhile
+            results += [_result(*plan[j][0], t, job_id=j, reason=" ".join(e.args[0])) for j in job_ids for t in go]
+            continue
+        for r in outcome["resultados"]:
+            (source, torrent_id), _go = plan[r["job_id"]]
+            results.append(_result(source, torrent_id, r["tracker"], r["status"], job_id=r["job_id"],
+                                   new_job_id=r["nuevo_job_id"], reason=r["motivo"]))
+    enqueued = sum(1 for r in results if r["status"] == "queued")
+    return {"lote_id": batch_id if enqueued else None, "encolados": enqueued, "saltados": len(results) - enqueued,
+            "resultados": results}
+
+
+__all__ = ["report", "find_torrent", "name_key", "also_upload", "PACK_EXTRAS_MAX"]

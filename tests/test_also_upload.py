@@ -718,6 +718,27 @@ def test_copy_publishes_with_the_sources_title(db_conn, tmp_path):
     assert comando["command_args"][comando["command_args"].index("-mt") + 1] == "Peli 2022 JAP"
 
 
+def test_upload_made_outside_emuwarr_is_copied_from_where_qbittorrent_seeds_it(db_conn, pipeline, tmp_path):
+    """An adopted upload (services/external_uploads.also_upload) has qBittorrent's content outside the uploads folder,
+    with its own name and no fingerprints: the copy uploads that very file, prepares nothing and resumes Uploadrr."""
+    seeded = tmp_path / "torrents" / "Peli.2020.1080p.WEB-DL-GRUPO.mkv"
+    seeded.parent.mkdir()
+    os.link(pipeline.origen, seeded)
+    iid = _peli(db_conn, str(pipeline.origen))
+    source = _trabajo(db_conn, iid, status="completed", stage="completed", torrent_subido=1,
+                      prepared_path=str(seeded), result_torrent_id="101", adoptada_qbit_hash="a" * 40,
+                      uploadrr_command_json=json.dumps({"title": "Peli 2020 1080p WEB-DL"}))
+    nobs = _trabajo(db_conn, iid, tracker="nobs", copia_de_job_id=source)
+
+    uq._run_queued_job(nobs)
+
+    fila = _fila(db_conn, nobs)
+    assert fila["status"] != "failed", _logs(db_conn, nobs)
+    assert fila["prepared_path"] == str(seeded) and fila["reanuda_uploadrr"] == 1
+    assert pipeline.preparados == [] and not os.path.exists(pipeline.destino)
+    assert os.path.samefile(seeded, pipeline.origen)  # untouched
+
+
 def test_without_file_in_the_source_it_is_not_uploaded(db_conn, pipeline):
     iid, emu = _subida_a_emu_hecha(db_conn, pipeline)
     db_conn.execute("UPDATE upload_jobs SET prepared_path = NULL WHERE id = ?", (emu,))

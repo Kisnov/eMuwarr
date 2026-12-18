@@ -467,3 +467,195 @@ def test_season_destinations_read_no_video(conn, monkeypatch, tmp_path):
     _qbit(monkeypatch, _torrent(folder, 2 * GiB))
     row = _only(eu.report(conn))
     assert row["item_id"] == season and row["destinations"][0]["state"] == eu.POSSIBLE
+
+
+# --- «Subir también a…» from the report: adoption and the batch --------------------------------------------------------
+
+@pytest.fixture
+def enqueue(conn, monkeypatch, tmp_path):
+    """Allowed roots that hold the test files, jobs that are created but don't start, and MKVs whose audio is Spanish."""
+    import json
+
+    from emuwarez_uploadrr.services import mkv_remux, upload_queue
+    set_setting(conn, "uploadrr.allowed_roots", json.dumps([str(tmp_path)]))
+    conn.commit()
+    monkeypatch.setattr(upload_queue, "_lanzar_trabajo", lambda job_id: None)
+    monkeypatch.setattr(mkv_remux, "check_mkvmerge_available", lambda: {"available": True, "path": "mkvmerge"})
+    monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda path: {"ok": True, "data": {"tracks": [
+        {"id": 0, "type": "audio", "properties": {"language": "spa"}}]}})
+
+
+def _jobs(conn):
+    return [dict(r) for r in conn.execute("SELECT * FROM upload_jobs ORDER BY id")]
+
+
+def _ready(conn, monkeypatch, tmp_path, torrent_id=101, name="Peli.2020.1080p.WEB-DL.mkv"):
+    path = _file(tmp_path, name)
+    item = _movie(conn, path, 3 * GiB)
+    _read(conn, "emu", (torrent_id, "Peli (2020) 1080p WEB-DL", 3 * GiB))
+    _qbit(monkeypatch, _torrent(path, 3 * GiB))
+    return item, path
+
+
+def test_a_chosen_upload_is_recorded_once_and_goes_to_the_other_tracker(conn, monkeypatch, tmp_path, enqueue):
+    item, path = _ready(conn, monkeypatch, tmp_path)
+
+    out = eu.also_upload(conn, [("emu", 101)], ["nobs"])
+
+    source, copy = _jobs(conn)
+    assert (source["status"], source["tracker"], source["result_torrent_id"], source["library_item_id"]) == (
+        "completed", "emu", "101", item)
+    # Its file is qBittorrent's content where it is: nothing linked or moved.
+    assert source["prepared_path"] == str(path) and source["adoptada_qbit_hash"] == f"{1:040x}"
+    assert source["result_url"] == f"{obtener('emu').url}/torrents/101"
+    assert (copy["status"], copy["tracker"], copy["copia_de_job_id"]) == ("queued", "nobs", source["id"])
+    assert out["encolados"] == 1 and out["saltados"] == 0 and out["lote_id"] is None
+    assert out["resultados"] == [{"source": "emu", "torrent_id": 101, "tracker": "nobs", "status": "queued",
+                                  "job_id": source["id"], "nuevo_job_id": copy["id"], "motivo": None}]
+    logs = [r[0] for r in conn.execute("SELECT message FROM upload_job_logs WHERE upload_job_id = ?", (source["id"],))]
+    assert len(logs) == 1 and "fuera de eMuwarr" in logs[0]
+
+    # Chosen again: the same record, and that tracker already has its upload.
+    again = eu.also_upload(conn, [("emu", 101)], ["nobs"])
+    assert len(_jobs(conn)) == 2
+    assert again["encolados"] == 0 and again["resultados"][0]["job_id"] == source["id"]
+    assert again["resultados"][0]["motivo"] == f"Ya hay una subida de este contenido a N.O.B.S (#{copy['id']})."
+    # And the report counts it as made with eMuwarr now: «Subir también a…» offers it.
+    assert eu.report(conn)["sources"][0]["made_with_app"] == 1
+
+
+def test_what_does_not_go_records_nothing(conn, monkeypatch, tmp_path, enqueue):
+    path = _file(tmp_path)
+    _read(conn, "emu", (101, "Peli", 3 * GiB), (102, "Otra", 2 * GiB))
+    _qbit(monkeypatch, _torrent(path, 3 * GiB))  # 101 has no library item; 102 no torrent
+
+    out = eu.also_upload(conn, [("emu", 101), ("emu", 102), ("emu", 999)], ["nobs"])
+
+    assert _jobs(conn) == []
+    reasons = {r["torrent_id"]: r["motivo"] for r in out["resultados"]}
+    assert reasons[101] == "Ningún elemento de la biblioteca tiene este fichero."
+    assert reasons[102].startswith("qBittorrent no tiene ningún torrent")
+    assert reasons[999] == ("Ya no está entre tus subidas leídas de eMuwarez, o qBittorrent no responde.")
+    assert out["encolados"] == 0 and out["saltados"] == 3
+
+
+def test_a_tracker_the_row_does_not_offer_is_skipped_with_its_reason(conn, monkeypatch, tmp_path, enqueue):
+    path = _file(tmp_path)
+    _movie(conn, path, 3 * GiB)
+    _read(conn, "emu", (101, "Peli (2020) 1080p WEB-DL", 3 * GiB))
+    _read(conn, "nobs", (5, "Peli 2020 1080p WEB-DL", 3 * GiB))  # already yours there
+    _qbit(monkeypatch, _torrent(path, 3 * GiB))
+
+    out = eu.also_upload(conn, [("emu", 101)], ["nobs"])
+
+    assert _jobs(conn) == []  # it goes nowhere: not even recorded
+    assert out["resultados"][0]["motivo"] == "Ya lo tienes subido a N.O.B.S."
+
+
+def test_content_outside_the_allowed_roots_does_not_go(conn, monkeypatch, tmp_path, enqueue):
+    import json
+    _ready(conn, monkeypatch, tmp_path)
+    set_setting(conn, "uploadrr.allowed_roots", json.dumps(["/data"]))
+    conn.commit()
+    out = eu.also_upload(conn, [("emu", 101)], ["nobs"])
+    assert _jobs(conn) == [] and "allowed_roots" in out["resultados"][0]["motivo"]
+
+
+def test_a_tracker_without_its_key_or_only_the_own_one_rejects_everything(conn, monkeypatch, tmp_path, enqueue):
+    from emuwarez_uploadrr.services.also_upload import AlsoUploadRejected
+    _ready(conn, monkeypatch, tmp_path)
+    with pytest.raises(AlsoUploadRejected):
+        eu.also_upload(conn, [("emu", 101)], ["mnv"])
+    with pytest.raises(AlsoUploadRejected):
+        eu.also_upload(conn, [("emu", 101)], ["emu"])
+    with pytest.raises(AlsoUploadRejected):
+        eu.also_upload(conn, [("emu", i) for i in range(1, 52)], ["nobs"])
+    assert _jobs(conn) == []
+
+
+def test_several_go_as_one_batch_and_a_later_request_stays_in_it(conn, monkeypatch, tmp_path, enqueue):
+    a, b, c = (_file(tmp_path, f"{n}.mkv") for n in ("A", "B", "C"))
+    for path, size in ((a, GiB), (b, 2 * GiB), (c, 3 * GiB)):
+        _movie(conn, path, size)
+    _read(conn, "emu", (1, "A", GiB), (2, "B", 2 * GiB), (3, "C", 3 * GiB))
+    _qbit(monkeypatch, _torrent(a, GiB), _torrent(b, 2 * GiB), _torrent(c, 3 * GiB))
+
+    first = eu.also_upload(conn, [("emu", 1), ("emu", 2)], ["nobs"])
+    second = eu.also_upload(conn, [("emu", 3)], ["nobs"], first["lote_id"])
+
+    assert first["lote_id"] and first["encolados"] == 2 and second["lote_id"] == first["lote_id"]
+    copies = [j for j in _jobs(conn) if j["copia_de_job_id"]]
+    assert len(copies) == 3 and {j["lote_id"] for j in copies} == {first["lote_id"]}
+
+
+def test_the_copy_of_an_adopted_upload_takes_its_name_except_on_emuwarez(conn, monkeypatch, tmp_path, enqueue):
+    from emuwarez_uploadrr.services import upload_queue
+    set_setting(conn, "nobs.api_key", "clave")
+    _ready(conn, monkeypatch, tmp_path)
+    eu.also_upload(conn, [("emu", 101)], ["nobs"])
+    source, copy = _jobs(conn)
+    assert upload_queue._titulo_de_la_copia(copy["id"], conn) == "Peli (2020) 1080p WEB-DL"
+
+    # From N.O.B.S to eMuwarez: eMuwarez's own nomenclature (None leaves the proposal's title).
+    conn.execute("UPDATE upload_jobs SET tracker = 'nobs' WHERE id = ?", (source["id"],))
+    conn.execute("UPDATE upload_jobs SET tracker = 'emu' WHERE id = ?", (copy["id"],))
+    conn.commit()
+    assert upload_queue._titulo_de_la_copia(copy["id"], conn) is None
+    # An upload made with eMuwarr keeps its title on eMuwarez too.
+    conn.execute("UPDATE upload_jobs SET adoptada_qbit_hash = NULL WHERE id = ?", (source["id"],))
+    conn.commit()
+    assert upload_queue._titulo_de_la_copia(copy["id"], conn) == "Peli (2020) 1080p WEB-DL"
+
+
+def test_the_base_of_the_copy_comes_from_the_torrent_qbittorrent_seeds(conn, monkeypatch, tmp_path, enqueue):
+    """The new torrent must have the same pieces: Uploadrr builds it from the adopted torrent (`QBIT:<hash>`) first."""
+    from emuwarez_uploadrr.services.upload_execution.consultas import base_desde_para
+    from tests.test_also_upload import _uploadrr_con_varias_fuentes
+    uploadrr = _uploadrr_con_varias_fuentes(conn, tmp_path)
+    _ready(conn, monkeypatch, tmp_path)
+    eu.also_upload(conn, [("emu", 101)], ["nobs"])
+    _source, copy = _jobs(conn)
+    copy.update(prepared_path=_source["prepared_path"], reanuda_uploadrr=1)
+    assert base_desde_para(copy, conn, str(uploadrr)) == [f"QBIT:{1:040x}", "EMU:101"]
+
+
+def test_endpoint_enqueues_the_chosen_ones(client, auth_headers, monkeypatch, tmp_path):
+    import json
+
+    from emuwarez_uploadrr.services import mkv_remux, upload_queue
+    c = connect(db_path())
+    for prefix in ("emu", "nobs"):
+        set_setting(c, f"{prefix}.api_key", "clave")
+        set_setting(c, f"{prefix}.username", "GRUPO")
+    set_setting(c, "qbit.url", "http://qbit.local:8080")
+    set_setting(c, "uploadrr.allowed_roots", json.dumps([str(tmp_path)]))
+    _catalog_read(c, "nobs")
+    c.commit()
+    monkeypatch.setattr(upload_queue, "_lanzar_trabajo", lambda job_id: None)
+    monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda path: {"ok": True, "data": {"tracks": [
+        {"id": 0, "type": "audio", "properties": {"language": "spa"}}]}})
+    _ready(c, monkeypatch, tmp_path)
+    c.close()
+
+    body = {"uploads": [{"source": "emu", "torrent_id": 101}], "trackers": ["nobs"]}
+    r = client.post("/api/uploads/externas/subir-tambien", json=body, headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert r.json()["encolados"] == 1 and r.json()["resultados"][0]["source"] == "emu"
+    assert client.post("/api/uploads/externas/subir-tambien", json=body).status_code == 401
+    r = client.post("/api/uploads/externas/subir-tambien", json={**body, "trackers": ["mnv"]}, headers=auth_headers)
+    assert r.status_code == 422
+
+
+def test_migration_adds_the_adopted_hash_to_a_previous_database(isolated_db):
+    """Schema 71: `upload_jobs.adoptada_qbit_hash`, NULL on every existing upload; running it twice is harmless."""
+    from emuwarez_uploadrr.database import _migrate_upload_jobs_adoptada, db, olvidar_esquema
+    with db() as c:
+        c.execute("INSERT INTO upload_jobs (title, path, status) VALUES ('X', '', 'completed')")
+        c.execute("ALTER TABLE upload_jobs DROP COLUMN adoptada_qbit_hash")
+        set_state(c, "schema_version", "70")
+    olvidar_esquema()
+    with db() as c:
+        assert [r["adoptada_qbit_hash"] for r in c.execute("SELECT adoptada_qbit_hash FROM upload_jobs")] == [None]
+        _migrate_upload_jobs_adoptada(c)
+        assert int(c.execute("SELECT value FROM app_state WHERE key = 'schema_version'").fetchone()[0]) >= 71
+    olvidar_esquema()

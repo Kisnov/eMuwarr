@@ -1404,7 +1404,10 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
           )}
         </div>
       </div>
-      {externalOpen && <ExternalUploadsModal onClose={() => setExternalOpen(false)} />}
+      {externalOpen && (
+        <ExternalUploadsModal onClose={() => setExternalOpen(false)}
+          onQueued={loteId => { if (loteId) verLote(loteId); else load({ silent: true }) }} />
+      )}
       {subirTambien && (
         <SubirTambienModal inicial={subirTambien.inicial} onClose={() => setSubirTambien(null)}
           onEncolado={loteId => { if (loteId) verLote(loteId); else load({ silent: true }) }} />

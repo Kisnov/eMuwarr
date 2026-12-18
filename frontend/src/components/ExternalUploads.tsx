@@ -1,16 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { getExternalUploads, type ExternalUpload, type ExternalUploadsReport, type ExternalUploadState } from '../api/uploads'
+import {
+  alsoUploadExternal, getExternalUploads, type ExternalAlsoUploadResponse, type ExternalUpload, type ExternalUploadsReport,
+  type ExternalUploadState,
+} from '../api/uploads'
 import { FilasVirtuales } from './FilasVirtuales'
 import { Modal } from './Modal'
 import { t } from '../i18n'
 import { formatBytes, formatNumero } from '../utils/format'
-import { countByState, filterRows, STATES } from '../utils/externalUploads'
+import { MAX_ELEMENTOS_LOTE } from '../utils/lote'
+import { enTandas } from '../utils/subirTambien'
+import { addUp, countByState, filterRows, goesTo, rowKey, skippedByReason, STATES } from '../utils/externalUploads'
 
 // «Subidas que podrías llevar a otros trackers» (services/external_uploads.py): your uploads made with other tools,
 // each matched to its torrent in qBittorrent and to a library item, and where it could also go with the same file and
-// pieces. Read-only: it looks, it changes and uploads nothing.
+// pieces. Nothing goes on its own: the ones you mark go to the trackers you mark, as one batch («Subir también a…»).
 
-const COLUMNS = 4
+const COLUMNS = 5
 const ROW_HEIGHT = 64
 
 const stateLabel = (s: ExternalUploadState): string => ({
@@ -25,7 +30,18 @@ const stateLabel = (s: ExternalUploadState): string => ({
 
 const error = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback)
 
-export function ExternalUploadsModal({ onClose }: { onClose: () => void }) {
+const toggle = <T,>(set: ReadonlySet<T>, value: T) => {
+  const next = new Set(set)
+  if (next.has(value)) next.delete(value)
+  else next.add(value)
+  return next
+}
+
+export function ExternalUploadsModal({ onClose, onQueued }: {
+  onClose: () => void
+  // With the batch created (null if only one went), so Subidas can show it.
+  onQueued?: (loteId: string | null) => void
+}) {
   const [report, setReport] = useState<ExternalUploadsReport | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const [search, setSearch] = useState('')
@@ -33,17 +49,29 @@ export function ExternalUploadsModal({ onClose }: { onClose: () => void }) {
   const [target, setTarget] = useState('')
   const boxRef = useRef<HTMLDivElement>(null)
   const headRef = useRef<HTMLTableSectionElement>(null)
-  // Each «Reintentar» reads it again; an answer to an earlier read is dropped.
+  // Each «Reintentar» (and each send) reads it again; an answer to an earlier read is dropped.
   const [attempt, setAttempt] = useState(0)
+  const [targets, setTargets] = useState<Set<string> | null>(null)
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [sending, setSending] = useState<{ done: number; total: number } | null>(null)
+  const [result, setResult] = useState<ExternalAlsoUploadResponse | null>(null)
+  const [sendFailure, setSendFailure] = useState<string | null>(null)
+  const [names, setNames] = useState<Record<string, string>>({})
 
   useEffect(() => {
     let current = true
     setFailure(null)
     getExternalUploads().then(
-      r => { if (current) setReport(r) },
-      e => { if (current) setFailure(error(e, t('No se pudo leer el informe.'))) },
+      r => {
+        if (!current) return
+        setReport(r)
+        // The first read marks the trackers something could go to; later ones keep what you chose.
+        setTargets(chosen => chosen ?? new Set(r.targets.filter(x => r.ready_by_target[x.id]).map(x => x.id)))
+      },
+      e => { if (current && !report) setFailure(error(e, t('No se pudo leer el informe.'))) },
     )
     return () => { current = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new attempt reads it again
   }, [attempt])
 
   const rows = useMemo(() => report?.rows ?? [], [report])
@@ -52,16 +80,74 @@ export function ExternalUploadsModal({ onClose }: { onClose: () => void }) {
   const key = useCallback((r: ExternalUpload) => keys.get(r) ?? -1, [keys])
   const counts = useMemo(() => countByState(rows), [rows])
   const visible = useMemo(() => filterRows(rows, search, state, target), [rows, search, state, target])
-  const names = useMemo(() => Object.fromEntries([
+  const trackerNames = useMemo(() => Object.fromEntries([
     ...(report?.targets ?? []).map(x => [x.id, x.nombre]),
     ...(report?.sources ?? []).map(x => [x.tracker, x.name]),
   ]), [report])
+  const chosen = useMemo(() => targets ?? new Set<string>(), [targets])
+  // What «Marcar todas» marks: a row that needs a look first is marked one by one.
+  const markable = useMemo(() => visible.filter(r => goesTo(r, chosen) === 'yes'), [visible, chosen])
+  const toReview = useMemo(() => visible.filter(r => goesTo(r, chosen) === 'review').length, [visible, chosen])
+  const allMarked = markable.length > 0 && markable.every(r => picked.has(rowKey(r)))
+  // Only what still goes to a chosen tracker is sent.
+  const toSend = useMemo(() => rows.filter(r => picked.has(rowKey(r)) && goesTo(r, chosen)), [rows, picked, chosen])
+  const canSend = toSend.length > 0 && chosen.size > 0 && !sending
 
-  const paint = useCallback((r: ExternalUpload) => (
+  const chooseTarget = (id: string) => {
+    const next = toggle(chosen, id)
+    // What becomes a «review» row with the new trackers is unmarked: it is confirmed again by hand.
+    const nowToReview = new Set(rows.filter(r => goesTo(r, chosen) === 'yes' && goesTo(r, next) === 'review').map(rowKey))
+    setTargets(next)
+    setPicked(p => new Set([...p].filter(k => !nowToReview.has(k))))
+  }
+  const markAll = (on: boolean) => setPicked(p => {
+    const next = new Set(p)
+    for (const r of on ? markable : visible) { if (on) next.add(rowKey(r)); else next.delete(rowKey(r)) }
+    return next
+  })
+
+  const send = async () => {
+    if (!canSend) return
+    setResult(null); setSendFailure(null)
+    setNames(Object.fromEntries(rows.map(r => [rowKey(r), r.item_title || r.name])))
+    const picks = toSend.map(r => ({ source: r.source, torrent_id: r.torrent_id }))
+    let sum: ExternalAlsoUploadResponse | null = null
+    const sent: string[] = []
+    try {
+      for (const batch of enTandas(picks, MAX_ELEMENTOS_LOTE)) {
+        setSending({ done: sent.length, total: picks.length })
+        sum = addUp(sum, await alsoUploadExternal(batch, [...chosen], sum?.lote_id))
+        sent.push(...batch.map(rowKey))
+      }
+    } catch (e) {
+      setSendFailure(error(e, t('No se pudo encolar.')))
+    } finally {
+      setSending(null)
+    }
+    if (!sum) return
+    setResult(sum)
+    if (sum.encolados) {
+      // Only what was sent: what you marked meanwhile stays.
+      setPicked(p => new Set([...p].filter(k => !sent.includes(k))))
+      setAttempt(n => n + 1)
+      onQueued?.(sum.lote_id)
+    }
+  }
+
+  const paint = useCallback((r: ExternalUpload) => {
+    const goes = goesTo(r, chosen)
+    return (
     <tr>
+      <td className="st-celda-casilla">
+        {goes && (
+          <input type="checkbox" checked={picked.has(rowKey(r))} disabled={!!sending}
+            aria-label={t('Subir también «{title}»', { title: r.name })}
+            onChange={() => setPicked(p => toggle(p, rowKey(r)))} />
+        )}
+      </td>
       <td className="ext-celda-subida">
         <a className="st-titulo" href={r.url} target="_blank" rel="noreferrer">{r.name}</a>
-        <div className="st-nombre">{names[r.source] ?? r.source} · #{r.torrent_id}{r.size ? ` · ${formatBytes(r.size)}` : ''}</div>
+        <div className="st-nombre">{trackerNames[r.source] ?? r.source} · #{r.torrent_id}{r.size ? ` · ${formatBytes(r.size)}` : ''}</div>
       </td>
       <td>
         <div>{stateLabel(r.state)}</div>
@@ -74,19 +160,21 @@ export function ExternalUploadsModal({ onClose }: { onClose: () => void }) {
       <td>
         {r.destinations.length === 0 ? <span className="sub-muted">—</span> : r.destinations.map(d => (
           <div key={d.tracker} className={d.state === 'possible' ? 'ext-va' : d.state === 'review' ? 'st-revisar' : 'st-nota'}>
-            {d.state === 'possible' ? t('✓ Puede ir a {tracker}', { tracker: names[d.tracker] ?? d.tracker }) : d.text}
+            {d.state === 'possible' ? t('✓ Puede ir a {tracker}', { tracker: trackerNames[d.tracker] ?? d.tracker }) : d.text}
           </div>
         ))}
       </td>
     </tr>
-  ), [names])
+    )
+  }, [trackerNames, chosen, picked, sending])
+  const skipped = result ? skippedByReason(result) : []
 
   const ready = report?.targets.filter(x => report.ready_by_target[x.id]) ?? []
   return (
-    <Modal titulo={t('Subidas que podrías llevar a otros trackers')} onClose={onClose} className="modal-wide st-modal">
+    <Modal titulo={t('Subidas que podrías llevar a otros trackers')} onClose={() => { if (!sending) onClose() }} className="modal-wide st-modal">
       <div className="modal-body">
         <p className="sub-muted sub-t12">
-          {t('Tus subidas hechas con otras herramientas: cada una se busca en qBittorrent y en la biblioteca, y se mira si podría ir a otro tracker con el mismo fichero y las mismas piezas. Solo se mira: no se cambia ni se sube nada.')}
+          {t('Tus subidas hechas con otras herramientas: cada una se busca en qBittorrent y en la biblioteca, y se mira si podría ir a otro tracker con el mismo fichero y las mismas piezas. Solo se suben las que marques, a los trackers que marques, en un lote y según «Subidas en paralelo»: con el fichero que ya siembra qBittorrent, sin moverlo ni tocarlo.')}
         </p>
         <p className="sub-muted sub-t12">
           {t('Las normas de idioma se miran con los idiomas que da la biblioteca; al encolar se vuelven a mirar con el fichero.')}
@@ -124,6 +212,15 @@ export function ExternalUploadsModal({ onClose }: { onClose: () => void }) {
               ) : (
                 <>
                   <div className="st-barra">
+                    <fieldset className="subir-tambien-trackers">
+                      <legend>{t('Subir a')}</legend>
+                      {report.targets.map(x => (
+                        <label key={x.id}>
+                          <input type="checkbox" checked={chosen.has(x.id)} disabled={!!sending} onChange={() => chooseTarget(x.id)} />
+                          {' '}{x.nombre}
+                        </label>
+                      ))}
+                    </fieldset>
                     <input className="form-input st-buscar" type="search" aria-label={t('Buscar por título')} autoComplete="off"
                       placeholder={t('Buscar…')} value={search} onChange={e => setSearch(e.target.value)} />
                     <select className="form-input st-filtro" aria-label={t('Estado')} value={state} onChange={e => setState(e.target.value)}>
@@ -140,7 +237,13 @@ export function ExternalUploadsModal({ onClose }: { onClose: () => void }) {
                   <div className="st-tabla-caja" ref={boxRef}>
                     <table className="data-table st-tabla ext-tabla">
                       <thead ref={headRef}>
-                        <tr><th>{t('Subida')}</th><th>{t('Estado')}</th><th>{t('Elemento')}</th><th>{t('Otros trackers')}</th></tr>
+                        <tr>
+                          <th className="st-celda-casilla">
+                            <input type="checkbox" aria-label={t('Marcar todas las que se ven')} disabled={!!sending || markable.length === 0}
+                              checked={allMarked} onChange={e => markAll(e.target.checked)} />
+                          </th>
+                          <th>{t('Subida')}</th><th>{t('Estado')}</th><th>{t('Elemento')}</th><th>{t('Otros trackers')}</th>
+                        </tr>
                       </thead>
                       {visible.length === 0 ? (
                         <tbody><tr><td colSpan={COLUMNS} className="sub-muted">{t('Ninguna con ese filtro.')}</td></tr></tbody>
@@ -152,13 +255,39 @@ export function ExternalUploadsModal({ onClose }: { onClose: () => void }) {
                   </div>
                   <p className="sub-muted sub-t12" role="status">
                     {visible.length < rows.length ? t('{n} de {total} a la vista', { n: formatNumero(visible.length), total: formatNumero(rows.length) }) : t('{n} subidas', { n: formatNumero(rows.length) })}
+                    {t(' · {n} marcadas', { n: formatNumero(toSend.length) })}
+                    {toReview > 0 ? t(' · {n} por revisar, que se marcan una a una', { n: formatNumero(toReview) }) : ''}
+                    {toSend.length > MAX_ELEMENTOS_LOTE ? t(' · se encolan de {n} en {m}, en un solo lote', { n: MAX_ELEMENTOS_LOTE, m: MAX_ELEMENTOS_LOTE }) : ''}
                   </p>
                 </>
               )}
             </>
           )}
+        <div aria-live="polite">
+          {sending && <p className="sub-t12">{t('Encolando… {done} de {total}', { done: sending.done, total: sending.total })}</p>}
+          {sendFailure && <p className="sub-t12 st-revisar" role="alert">✗ {sendFailure}</p>}
+          {result && (
+            <div className="detail-card st-resultado">
+              <p className="st-titulo">
+                {t('{n} en cola', { n: result.encolados })}{result.saltados ? (result.saltados === 1 ? t(' · {n} saltada', { n: result.saltados }) : t(' · {n} saltadas', { n: result.saltados })) : ''}
+              </p>
+              {skipped.length > 0 && (
+                <ul className="st-saltadas">
+                  {skipped.map(([reason, keys]) => (
+                    <li key={reason}>{reason} <span className="sub-muted">({keys.map(k => names[k] ?? k).join(', ')})</span></li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
         <div className="sub-fila st-pie">
-          <button type="button" className="btn btn-secondary" onClick={onClose}>{t('Cerrar')}</button>
+          <button type="button" className="btn btn-secondary" aria-disabled={!!sending} onClick={() => { if (!sending) onClose() }}>{t('Cerrar')}</button>
+          {report?.qbit_available && rows.length > 0 && (
+            <button type="button" className="btn btn-primary" aria-disabled={!canSend} onClick={send}>
+              {sending ? t('Encolando…') : toSend.length ? (toSend.length === 1 ? t('Subir {n} subida', { n: toSend.length }) : t('Subir {n} subidas', { n: toSend.length })) : t('Subir')}
+            </button>
+          )}
         </div>
       </div>
     </Modal>
