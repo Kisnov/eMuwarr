@@ -225,6 +225,30 @@ def test_a_changed_file_or_another_language_does_not_reuse_them(tmp_path, monkey
     assert mis.cached_track_notices(str(tmp_path / "missing.mkv"))["audio_duration"] == []
 
 
+def test_a_report_left_out_of_the_cache_still_leaves_its_notices(db_conn, tmp_path, monkeypatch):
+    """A partial Source tool result keeps the report out of its cache; the notices, which don't depend on it, stay."""
+    from emuwarez_uploadrr.services import media_info_service as mis
+    f = tmp_path / "movie.mkv"
+    f.write_bytes(b"x" * 2048)
+    monkeypatch.setattr(mis, "_guardar_informe", lambda *a: None)
+    _read_in_the_wizard(f, PAL_FILE, monkeypatch)
+    ids = [c["id"] for c in uc.run_upload_checks(db_conn, _movie(db_conn, f), scope="content")["checks"]]
+    assert "forced_subtitles" in ids and "audio_duration" in ids
+
+
+def test_a_replacement_in_the_same_second_does_not_reuse_them(tmp_path, monkeypatch):
+    import os
+    from emuwarez_uploadrr.services import media_info_service as mis
+    f = tmp_path / "movie.mkv"
+    f.write_bytes(b"x" * 2048)
+    os.utime(f, ns=(1_700_000_000_100_000_000, 1_700_000_000_100_000_000))
+    _read_in_the_wizard(f, PAL_FILE, monkeypatch)
+    assert mis.cached_track_notices(str(f))["audio_duration"]
+    f.write_bytes(b"y" * 2048)
+    os.utime(f, ns=(1_700_000_000_900_000_000, 1_700_000_000_900_000_000))
+    assert mis.cached_track_notices(str(f))["audio_duration"] == []
+
+
 def test_a_notice_failure_never_breaks_the_report(tmp_path, monkeypatch):
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 2048)

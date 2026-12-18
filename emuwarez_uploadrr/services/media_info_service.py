@@ -72,21 +72,38 @@ def _track_notices_of(info: dict, path: Path) -> dict:
         return dict(_NO_TRACK_NOTICES)
 
 
-def cached_track_notices(path: str) -> dict:
-    """The track notices of a report already built for this file as it is now (same size and date) and in the current
-    language, whatever source or chosen languages it was asked with: they depend on neither. Nothing is read: without
-    such a report (the file was never named in the wizard or a batch) there are none."""
+# The track notices of each file read, apart from the reports: they depend only on the file (as it is now, to the
+# nanosecond) and the interface language, not on the source or the chosen languages, and they are kept even when the
+# report isn't (a partial Source tool result). `cached_track_notices` reads them; the upload checks read nothing else.
+_NOTICE_CACHE: OrderedDict[tuple, dict] = OrderedDict()
+
+
+def _file_stamp(path) -> Optional[tuple]:
     try:
         st = Path(path).stat()
     except OSError:
-        return dict(_NO_TRACK_NOTICES)
-    wanted = (str(Path(path)), int(st.st_mtime), int(st.st_size))
-    idioma = language()
+        return None
+    return str(Path(path)), st.st_mtime_ns, st.st_size
+
+
+def _keep_track_notices(stamp: Optional[tuple], idioma: str, notices: dict) -> None:
+    if stamp is None:
+        return
     with _REPORT_CACHE_LOCK:
-        for cache_key, report in reversed(list(_REPORT_CACHE.values())):
-            if tuple(cache_key[:3]) == wanted and cache_key[-1] == idioma:
-                return report.get("track_notices") or dict(_NO_TRACK_NOTICES)
-    return dict(_NO_TRACK_NOTICES)
+        _NOTICE_CACHE[(*stamp, idioma)] = notices
+        _NOTICE_CACHE.move_to_end((*stamp, idioma))
+        while len(_NOTICE_CACHE) > _REPORT_CACHE_MAX:
+            _NOTICE_CACHE.popitem(last=False)
+
+
+def cached_track_notices(path: str) -> dict:
+    """The track notices of this file as it is now, in the current language, from a report already built for it with
+    any source or chosen languages. Nothing is read: without such a report (the file was never named in the wizard or a
+    batch) there are none."""
+    stamp = _file_stamp(path)
+    with _REPORT_CACHE_LOCK:
+        notices = _NOTICE_CACHE.get((*stamp, language())) if stamp else None
+    return notices or dict(_NO_TRACK_NOTICES)
 
 
 def source_engine_enabled(conn=None) -> bool:
@@ -300,6 +317,9 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     # Un disco (imagen o carpeta BDMV) queda fuera: el motor da por hecho un vídeo suelto y
     # nunca puede decir Full BluRay ni FDVD, así que avisaría siempre.
     _engine_on = not is_full_disc(str(p)) and source_engine_enabled(conn)
+
+    # The file as it is before the read, for its track notices (`cached_track_notices`).
+    _stamp_informe, _idioma_informe = _file_stamp(p), language()
 
     # MediaInfo over a remote (SSHFS/NFS) mount is slow, and the upload wizard
     # reads the same file twice (once to generate the nomenclature, once for
@@ -549,6 +569,8 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
                # Forced subtitles marked wrong and audio tracks that don't last as long as the video: notices only.
                # Not for a disc, whose report is a playlist's.
                "track_notices": _track_notices_of(info, p)}
+    if language() == _idioma_informe:
+        _keep_track_notices(_stamp_informe, _idioma_informe, report["track_notices"])
     # A medias no se guarda: la próxima lectura vuelve a pasar la herramienta.
     _incompleto = _engine_on and (_engine_result is None or bool(_engine_result.get("partial")))
     if _incompleto:
