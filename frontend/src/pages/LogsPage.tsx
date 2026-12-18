@@ -22,6 +22,19 @@ const APP_LOGGER_PREFIX = 'emuwarez.'
 const NIVEL_CLASE: Record<string, string> = {
   DEBUG: 'debug', INFO: 'info', WARNING: 'warning', ERROR: 'error', CRITICAL: 'critical',
 }
+// From this container width the opened line goes to a side panel instead of expanding inside the list.
+const ANCHO_PANEL_PX = 1500
+// Summary rows: each one applies that minimum level (CRITICAL counts with ERROR, as «Errores» includes it).
+const NIVELES_RESUMEN: { nivel: string; filtro: string }[] = [
+  { nivel: 'ERROR', filtro: 'ERROR' }, { nivel: 'WARNING', filtro: 'WARNING' },
+  { nivel: 'INFO', filtro: 'INFO' }, { nivel: 'DEBUG', filtro: '' },
+]
+const ERRORES_RESUMEN = 5
+const ID_PANEL = 'lg-panel'
+const esError = (nivel: string) => nivel === 'ERROR' || nivel === 'CRITICAL'
+function origenCorto(logger: string): string {
+  return logger.startsWith(APP_LOGGER_PREFIX) ? logger.slice(APP_LOGGER_PREFIX.length) : logger
+}
 // Cuánto dura el «Copiado» antes de volver a «Copiar».
 const AVISO_COPIADO_MS = 1800
 // Cuántas líneas se piden y se guardan.
@@ -31,10 +44,14 @@ const LIMITE_LINEAS = 1000
 // más costaba de esta pantalla. Con la línea abierta el mensaje se parte en varias líneas; cerrada, se recorta.
 // Solo una línea (`enfocable`) está en el orden del tabulador: con mil líneas y su botón de copiar eran dos mil paradas
 // antes de salir de la lista. Dentro, las flechas mueven el foco y la tecla C copia la línea.
-const Linea = memo(function Linea({ linea, id, abierta, enfocable, busqueda, onAlternar, onCopiar, onEnfocar }: {
+const Linea = memo(function Linea({ linea, id, abierta, seleccionada, conPanel, enfocable, busqueda, onAlternar, onCopiar, onEnfocar }: {
   linea: LogEntry
   id: string
   abierta: boolean
+  /** Wide layout: this line is the one shown in the side panel (the row itself stays on one line). */
+  seleccionada: boolean
+  /** The side panel exists (wide layout): rows point at it. */
+  conPanel: boolean
   enfocable: boolean
   busqueda: string
   onAlternar: (id: string) => void
@@ -43,17 +60,18 @@ const Linea = memo(function Linea({ linea, id, abierta, enfocable, busqueda, onA
 }) {
   const nivel = NIVEL_CLASE[linea.level] ?? 'otro'
   return (
-    <div className={`lg-linea lg-linea--${nivel}${abierta ? ' lg-linea--abierta' : ''}`}>
+    <div className={`lg-linea lg-linea--${nivel}${abierta ? ' lg-linea--abierta' : ''}${seleccionada ? ' lg-linea--seleccionada' : ''}`}>
       <button
         type="button"
         className="lg-linea__cuerpo"
         data-linea={id}
         tabIndex={enfocable ? 0 : -1}
-        aria-expanded={abierta}
+        aria-expanded={abierta || seleccionada}
+        aria-controls={conPanel ? ID_PANEL : undefined}
         aria-keyshortcuts="C"
         onClick={() => onAlternar(id)}
         onFocus={() => onEnfocar(id)}
-        title={abierta ? t('Recoger la línea') : t('Ver la línea entera')}
+        title={abierta || seleccionada ? t('Recoger la línea') : t('Ver la línea entera')}
       >
         <span className="lg-hora" title={linea.time}>{horaDeLinea(linea)}</span>
         <span className="lg-nivel">{linea.level}</span>
@@ -92,6 +110,12 @@ export function LogsPage() {
   const [abiertas, setAbiertas] = useState<ReadonlySet<string>>(new Set())
   const [todasAbiertas, setTodasAbiertas] = useState(false)
   const [copiado, setCopiado] = useState<string | null>(null)
+  // Wide layout: the line shown in the side panel, and whether it came from the summary (then it is scrolled into view).
+  const [seleccion, setSeleccion] = useState<string | null>(null)
+  const [ancho, setAncho] = useState(false)
+  const paginaRef = useRef<HTMLDivElement>(null)
+  // A line to scroll into view once it is open (from the summary or the narrow strip).
+  const [saltar, setSaltar] = useState<string | null>(null)
   // La línea que entra en el orden del tabulador (la última enfocada; al principio, la primera).
   const [activa, setActiva] = useState<string | null>(null)
   const searchRef = useRef(search)
@@ -164,11 +188,23 @@ export function LogsPage() {
     return () => clearInterval(id)
   }, [auto, load, logsALaVista])
 
+  // Side panel only when the page itself is wide enough (the sidebar and window size both count).
+  useEffect(() => {
+    const el = paginaRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(([e]) => setAncho(e.contentRect.width >= ANCHO_PANEL_PX))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
   useEffect(() => () => { if (avisoCopiado.current) window.clearTimeout(avisoCopiado.current) }, [])
 
+  const anchoRef = useRef(ancho)
+  anchoRef.current = ancho
   const claves = useMemo(() => clavesDeLineas(items), [items])
 
   const alternar = useCallback((id: string) => {
+    if (anchoRef.current) { setSeleccion(prev => (prev === id ? null : id)); return }
     setAbiertas(prev => {
       const sig = new Set(prev)
       if (sig.has(id)) sig.delete(id)
@@ -176,6 +212,29 @@ export function LogsPage() {
       return sig
     })
   }, [])
+
+  const filaDe = useCallback((id: string) =>
+    [...(listaRef.current?.querySelectorAll<HTMLButtonElement>('.lg-linea__cuerpo') ?? [])].find(b => b.dataset.linea === id), [])
+
+  // Opens that line (side panel or inline, by layout) and scrolls to it.
+  const abrirLinea = useCallback((id: string) => {
+    if (anchoRef.current) setSeleccion(id)
+    else setAbiertas(prev => (prev.has(id) ? prev : new Set(prev).add(id)))
+    setSaltar(id)
+  }, [])
+  useEffect(() => {
+    if (saltar === null) return
+    filaDe(saltar)?.scrollIntoView?.({ block: 'nearest' })
+    setSaltar(null)
+  }, [saltar, filaDe])
+
+  // Closes the side panel and gives the focus back to the row that was open.
+  const cerrarSeleccion = useCallback(() => {
+    setSeleccion(prev => {
+      if (prev !== null) window.setTimeout(() => filaDe(prev)?.focus(), 0)
+      return null
+    })
+  }, [filaDe])
 
   const copiarTexto = useCallback(async (texto: string, que: string) => {
     try {
@@ -205,6 +264,7 @@ export function LogsPage() {
 
   // Flechas, Inicio y Fin entre las líneas; C copia la enfocada.
   function alTeclearLista(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.key === 'Escape' && anchoRef.current && seleccion !== null) { e.preventDefault(); cerrarSeleccion(); return }
     const actual = (e.target as HTMLElement).closest<HTMLButtonElement>('.lg-linea__cuerpo')
     if (!actual || e.altKey || e.ctrlKey || e.metaKey) return
     if (e.key === 'c' || e.key === 'C') {
@@ -219,7 +279,28 @@ export function LogsPage() {
     if (destino === null || destino < 0 || destino >= lineas.length) return
     e.preventDefault()
     lineas[destino].focus()
+    // With a line open in the panel, the panel follows the arrows.
+    if (anchoRef.current && seleccion !== null && lineas[destino].dataset.linea) setSeleccion(lineas[destino].dataset.linea)
   }
+
+  const indiceSeleccion = ancho && seleccion !== null ? claves.indexOf(seleccion) : -1
+  const lineaSeleccionada = indiceSeleccion >= 0 ? items[indiceSeleccion] : null
+  const resumen = useMemo(() => {
+    const niveles: Record<string, number> = {}
+    const errores: { id: string; linea: LogEntry }[] = []
+    let avisos = 0
+    let totalErrores = 0
+    items.forEach((l, i) => {
+      const n = esError(l.level) ? 'ERROR' : l.level
+      niveles[n] = (niveles[n] ?? 0) + 1
+      if (esError(l.level)) {
+        totalErrores++
+        if (errores.length < ERRORES_RESUMEN) errores.push({ id: claves[i], linea: l })
+      } else if (l.level === 'WARNING') avisos++
+    })
+    return { niveles, errores, avisos, totalErrores }
+  }, [items, claves])
+  const mostrarTira = !ancho && !loading && (resumen.totalErrores > 0 || resumen.avisos > 0)
 
   const hayFiltros = level !== '' || search.trim() !== ''
   function quitarFiltros() { setLevel(''); setSearch(''); setBuscado('') }
@@ -237,7 +318,7 @@ export function LogsPage() {
   }, [items, claves])
 
   return (
-    <div data-tour="logs-content" className="lg-pagina">
+    <div data-tour="logs-content" className="lg-pagina" ref={paginaRef}>
       <div className="page-header lg-cabecera">
         <div>
           <h1 className="page-title">Logs</h1>
@@ -292,6 +373,25 @@ export function LogsPage() {
         <p className="lg-aviso-copia" role="alert">{t('No se pudo copiar: selecciona el texto y cópialo a mano.')}</p>
       )}
 
+      {mostrarTira && (
+        <div className="lg-tira" role="group" aria-label={t('Errores y avisos de las líneas cargadas')}>
+          <button type="button" className="lg-tira__boton lg-tira__boton--error" aria-pressed={level === 'ERROR'}
+            title={t('Solo desde este nivel')} onClick={() => setLevel('ERROR')}>
+            {resumen.totalErrores === 1 ? t('1 error') : t('{n} errores', { n: resumen.totalErrores })}
+          </button>
+          <button type="button" className="lg-tira__boton lg-tira__boton--aviso" aria-pressed={level === 'WARNING'}
+            title={t('Solo desde este nivel')} onClick={() => setLevel('WARNING')}>
+            {resumen.avisos === 1 ? t('1 aviso') : t('{n} avisos', { n: resumen.avisos })}
+          </button>
+          {resumen.errores[0] && (
+            <button type="button" className="lg-tira__boton lg-tira__ultimo" onClick={() => abrirLinea(resumen.errores[0].id)}>
+              {t('Último error a las {time}', { time: horaDeLinea(resumen.errores[0].linea) })}
+            </button>
+          )}
+        </div>
+      )}
+
+      <div className={`lg-cuerpo${ancho && !loading && items.length > 0 ? ' lg-cuerpo--ancho' : ''}`}>
       <div className="activity-section lg-caja">
         {loading ? (
           <div className="lg-aviso">{t('Cargando…')}</div>
@@ -316,7 +416,9 @@ export function LogsPage() {
                   key={f.id}
                   id={f.id}
                   linea={f.linea}
-                  abierta={todasAbiertas || abiertas.has(f.id)}
+                  abierta={todasAbiertas || (!ancho && abiertas.has(f.id))}
+                  seleccionada={ancho && f.id === seleccion}
+                  conPanel={ancho}
                   enfocable={f.id === enfocable}
                   busqueda={buscado}
                   onAlternar={alternar}
@@ -326,6 +428,108 @@ export function LogsPage() {
           </div>
         )}
       </div>
+      {ancho && !loading && items.length > 0 && (
+        <aside id={ID_PANEL} className="activity-section lg-panel" aria-label={t('Detalle del registro')}
+          onKeyDown={e => { if (e.key === 'Escape' && seleccion !== null) { e.preventDefault(); cerrarSeleccion() } }}>
+          <div className="lg-detalle-region" aria-live="polite">
+            {lineaSeleccionada && (
+              <PanelLinea
+                linea={lineaSeleccionada}
+                busqueda={buscado}
+                copiado={copiado === 'linea'}
+                onCopiar={copiarLinea}
+                onCerrar={cerrarSeleccion}
+              />
+            )}
+          </div>
+          <PanelResumen
+            resumen={resumen}
+            total={items.length}
+            level={level}
+            abierta={lineaSeleccionada !== null}
+            onNivel={setLevel}
+            onAbrir={abrirLinea}
+          />
+        </aside>
+      )}
+      </div>
+    </div>
+  )
+}
+
+function PanelLinea({ linea, busqueda, copiado, onCopiar, onCerrar }: {
+  linea: LogEntry
+  busqueda: string
+  copiado: boolean
+  onCopiar: (l: LogEntry) => void
+  onCerrar: () => void
+}) {
+  const nivel = NIVEL_CLASE[linea.level] ?? 'otro'
+  return (
+    <div className="lg-detalle">
+      <div className="lg-panel__cabecera">
+        <h2 className="lg-panel__titulo">{t('Línea abierta')}</h2>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={onCerrar}>{t('Cerrar')}</button>
+      </div>
+      <span className={`lg-etiqueta lg-etiqueta--${nivel}`}>{linea.level}</span>
+      <dl className="lg-datos">
+        <div><dt>{t('Hora')}</dt><dd className="lg-datos__mono">{linea.time}</dd></div>
+        <div><dt>{t('Origen')}</dt><dd className="lg-datos__mono">{linea.logger}</dd></div>
+      </dl>
+      <div className="lg-detalle__mensaje">
+        {trocearPorBusqueda(linea.message, busqueda).map((x, i) =>
+          x.coincide ? <mark key={i} className="lg-coincidencia">{x.texto}</mark> : x.texto)}
+      </div>
+      <button type="button" className="btn btn-secondary btn-sm lg-detalle__copiar" onClick={() => onCopiar(linea)}>
+        {copiado ? t('Línea copiada') : t('Copiar la línea')}
+      </button>
+    </div>
+  )
+}
+
+function PanelResumen({ resumen, total, level, abierta, onNivel, onAbrir }: {
+  resumen: { niveles: Record<string, number>; errores: { id: string; linea: LogEntry }[] }
+  total: number
+  level: string
+  abierta: boolean
+  onNivel: (nivel: string) => void
+  onAbrir: (id: string) => void
+}) {
+  return (
+    <div className="lg-resumen">
+      <h2 className="lg-panel__titulo">{t('Resumen de las líneas cargadas')}</h2>
+      <div className="lg-niveles-resumen" role="group" aria-label={t('Nivel mínimo')}>
+        {NIVELES_RESUMEN.map(({ nivel, filtro }) => {
+          const cuenta = resumen.niveles[nivel] ?? 0
+          return (
+            <button key={nivel} type="button" className="lg-niveles-resumen__fila" aria-pressed={level === filtro}
+              title={t('Solo desde este nivel')} onClick={() => onNivel(filtro)}>
+              <span className={`lg-niveles-resumen__nombre lg-texto--${NIVEL_CLASE[nivel]}`}>{nivel}</span>
+              <span className="lg-niveles-resumen__cuenta">{cuenta}</span>
+              <span className="lg-barra-prop" aria-hidden>
+                <span className={`lg-punto--${NIVEL_CLASE[nivel]}`} style={{ width: cuenta === 0 ? 0 : `${Math.max(3, (cuenta / total) * 100)}%` }} />
+              </span>
+            </button>
+          )
+        })}
+      </div>
+
+      <h3 className="lg-panel__subtitulo">{t('Últimos errores')}</h3>
+      {resumen.errores.length === 0 ? (
+        <p className="lg-panel__vacio">{t('Sin errores en las líneas cargadas.')}</p>
+      ) : (
+        <ul className="lg-errores">
+          {resumen.errores.map(e => (
+            <li key={e.id}>
+              <button type="button" className="lg-errores__boton" onClick={() => onAbrir(e.id)}>
+                <span className="lg-errores__meta">{horaDeLinea(e.linea)} · {origenCorto(e.linea.logger)}</span>
+                <span className="lg-errores__texto">{e.linea.message}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!abierta && <p className="lg-panel__pista">{t('Abre una línea para verla entera aquí.')}</p>}
     </div>
   )
 }
