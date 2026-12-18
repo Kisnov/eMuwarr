@@ -586,6 +586,32 @@ def test_the_list_offers_what_it_could_not_check_without_reading(db_conn, monkey
     assert [t.id for t in fila["trackers"]] == ["nobs"]
 
 
+def test_the_list_reads_no_episode_of_a_season(db_conn, monkeypatch, tmp_path):
+    """candidates() judges a completed season upload with Sonarr's languages: MediaInfo never runs on its episodes."""
+    _clave(db_conn, "nobs")
+    cur = db_conn.execute(
+        """INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status, season_number,
+                                      updated_at)
+           VALUES ('season', 'Serie - Temporada 1', 'Disponible', 'Sin petición', 'N/A', 1, CURRENT_TIMESTAMP)""")
+    season = cur.lastrowid
+    for n in (1, 2):
+        ep = tmp_path / f"S01E0{n}.mkv"
+        ep.write_bytes(b"x")
+        db_conn.execute(
+            """INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status, parent_id,
+                                          season_number, episode_number, path, audio_languages, updated_at)
+               VALUES ('episode', ?, 'Disponible', 'Sin petición', 'N/A', ?, 1, ?, ?, 'spa', CURRENT_TIMESTAMP)""",
+            (f"Serie S01E0{n}", season, n, str(ep)))
+    pack = tmp_path / "Serie.S01"
+    pack.mkdir()
+    _trabajo(db_conn, season, status="completed", stage="completed", torrent_subido=1, prepared_path=str(pack),
+             result_torrent_id="42")
+    from emuwarez_uploadrr.services import media_info_service
+    monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda p: pytest.fail("a list reads no video"))
+
+    st.candidates(db_conn)
+
+
 def test_run_creates_one_upload_per_item_and_tracker(db_conn, monkeypatch, tmp_path, sin_hilos):
     _clave(db_conn, "nobs")
     _clave(db_conn, "mnv")
