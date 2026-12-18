@@ -41,9 +41,27 @@ def test_signatures_are_found(text, match):
     "Por un puñado de dólares", "Fall.in.Love.2019", "Born.to.Run", "Welcome.to.Marwen.2018", "Así.es.la.vida",
     "Stand.by.Me.1986", "DD+ 5.1 @ 640 kbps", "Español - E-AC3 5.1", "Spider-Man.Into.the.Spider-Verse",
     "Mr.Robot.S01", "byte", "Inglés - Forzado", "1080p x265 10bit HDR", "", None, 12,
+    # A credit with nobody after it names nobody.
+    "Encoded by", "Subido por", "Ripped by: ",
 ])
 def test_ordinary_text_is_not(text):
     assert ss.signature_in(text) is None
+
+
+@pytest.mark.parametrize("text, rule", [
+    ("www.falsa.com", "site"), ("t.me/canalfalso", "channel"), ("Español @fulano", "handle"),
+    ("Encoded by Fulano", "credit"), ("Pelicula.2019.1080p.RARBG", "site"), ("Pelicula 2020", None),
+])
+def test_each_signature_names_its_rule(text, rule):
+    found = ss.classify(text)
+    assert (found[0] if found else None) == rule
+
+
+def test_a_short_subtitle_named_like_an_ad_is_an_advert():
+    assert ss.is_advert({"@type": "Text", "Title": "Subido por Fulano", "ElementCount": "2"})
+    assert not ss.is_advert({"@type": "Text", "Title": "Subido por Fulano", "ElementCount": "900"})
+    assert not ss.is_advert({"@type": "Text", "Title": "Español", "ElementCount": "1"})
+    assert not ss.is_advert({"@type": "Audio", "Title": "Subido por Fulano", "ElementCount": "1"})
 
 
 # ---- where it looks ------------------------------------------------------------------------------------------------
@@ -85,11 +103,12 @@ def test_track_tags_are_read_and_technical_ones_skipped():
 # ---- the notice ----------------------------------------------------------------------------------------------------
 
 FINDINGS = [
-    {"kind": "title", "value": "Peli www.falsa.com", "match": "www.falsa.com"},
-    {"kind": "track_name", "value": "Español @fulano", "match": "@fulano", "track": "audio", "position": 1},
-    {"kind": "tag", "name": "COMMENT", "value": "Encoded by GRUPO", "match": "Encoded by GRUPO"},
-    {"kind": "attachment", "value": "logo-falsa.com.jpg", "match": "logo-falsa.com"},
-    {"kind": "ad_subtitle", "value": "Subido por Fulano", "match": "Subido por Fulano", "lines": 1,
+    {"kind": "title", "rule": "site", "value": "Peli www.falsa.com", "match": "www.falsa.com"},
+    {"kind": "track_name", "rule": "handle", "value": "Español @fulano", "match": "@fulano", "track": "audio",
+     "position": 1},
+    {"kind": "tag", "rule": "credit", "name": "COMMENT", "value": "Encoded by GRUPO", "match": "Encoded by GRUPO"},
+    {"kind": "attachment", "rule": "site", "value": "logo-falsa.com.jpg", "match": "logo-falsa.com"},
+    {"kind": "ad_subtitle", "rule": "credit", "value": "Subido por Fulano", "match": "Subido por Fulano", "lines": 1,
      "track": "subtitles", "position": 2},
 ]
 CLOSING = ("Preparar la subida no lo quita: límpialo con MKVToolNix en el original o en una copia, nunca en un archivo "
@@ -104,8 +123,23 @@ def test_what_preparing_rewrites_is_left_out():
 
 def test_with_tracks_untouched_everything_is_named():
     text = uc.spam_notice(FINDINGS, renames_tracks=False, rewrites_title=False)
-    assert text.startswith("El título interno «Peli www.falsa.com» lleva «www.falsa.com». El nombre de la pista de "
-                           "audio 1, «Español @fulano», lleva «@fulano». La etiqueta COMMENT lleva «Encoded by GRUPO».")
+    assert text == ("El título interno «Peli www.falsa.com» lleva «www.falsa.com». El nombre de la pista de audio 1, "
+                    "«Español @fulano», lleva «@fulano». La etiqueta COMMENT lleva «Encoded by GRUPO». El adjunto "
+                    "«logo-falsa.com.jpg» lleva «logo-falsa.com». Parece un anuncio, no un subtítulo: el subtítulo 2 "
+                    "(«Subido por Fulano», una línea). " + CLOSING)
+
+
+def test_only_a_credit_to_the_own_group_is_left_out():
+    findings = [
+        {"kind": "tag", "rule": "credit", "name": "COMMENT", "value": "Encoded by GRUPOX", "match": "Encoded by GRUPOX"},
+        {"kind": "tag", "rule": "site", "name": "URL", "value": "www.grupo.com", "match": "www.grupo.com"},
+        {"kind": "ad_subtitle", "rule": "credit", "value": "Subido por GRUPO", "match": "Subido por GRUPO",
+         "lines": 1, "track": "subtitles", "position": 1},
+        {"kind": "tag", "rule": "credit", "name": "COMMENT", "value": "Encoded by GRUPO", "match": "Encoded by GRUPO"},
+    ]
+    text = uc.spam_notice(findings, renames_tracks=False, rewrites_title=False, own_group="GRUPO")
+    assert text == ("La etiqueta COMMENT lleva «Encoded by GRUPOX». La etiqueta URL lleva «www.grupo.com». Parece un "
+                    "anuncio, no un subtítulo: el subtítulo 1 («Subido por GRUPO», una línea). " + CLOSING)
 
 
 def test_nothing_left_says_nothing():
@@ -162,7 +196,8 @@ def test_upload_checks_show_a_yellow_check(db_conn, tmp_path, monkeypatch):
     check = next(c for c in r["checks"] if c["id"] == "spam_signatures")
     assert check["status"] == "skip" and check["label"] == "El archivo lleva firmas o publicidad de otros"
     # The default «Pistas» mode renames the tracks and rewrites the title of an MKV; the own group is not a signature.
-    assert check["message"].startswith("El adjunto «logo-falsa.com.jpg»") and "GRUPO" not in check["message"]
+    assert check["message"] == ("El adjunto «logo-falsa.com.jpg» lleva «logo-falsa.com». Parece un anuncio, no un "
+                                "subtítulo: el subtítulo 2 («Subido por Fulano», una línea). " + CLOSING)
     assert r["ready"] is True
 
 
@@ -174,7 +209,46 @@ def test_outside_an_mkv_the_title_and_names_stay(db_conn, tmp_path, monkeypatch)
                         lambda *a, **k: {"available": True, "spam_signatures": FINDINGS[:1]})
     r = uc.run_upload_checks(db_conn, _movie(db_conn, f), scope="content")
     check = next((c for c in r["checks"] if c["id"] == "spam_signatures"), None)
-    assert check and check["message"].startswith("El título interno «Peli www.falsa.com»")
+    assert check and check["message"] == ("El título interno «Peli www.falsa.com» lleva «www.falsa.com». " + CLOSING)
+
+
+def test_an_explicit_empty_tag_is_no_group(db_conn, tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services import media_info_service
+    f = tmp_path / "movie.mkv"
+    f.write_bytes(b"x" * 2048)
+    monkeypatch.setattr(media_info_service, "build_mediainfo_report",
+                        lambda *a, **k: {"available": True, "spam_signatures": FINDINGS[2:3]})
+    item = _movie(db_conn, f)
+    db_conn.execute("UPDATE library_items SET release_group = 'GRUPO' WHERE id = ?", (item,))
+    db_conn.commit()
+    r = uc.run_upload_checks(db_conn, item, scope="content", ajustes={"tag": ""})
+    check = next(c for c in r["checks"] if c["id"] == "spam_signatures")
+    assert check["message"] == "La etiqueta COMMENT lleva «Encoded by GRUPO». " + CLOSING
+
+
+def test_through_a_symbolic_link_the_title_and_names_stay(db_conn, tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services import media_info_service
+    f = tmp_path / "movie.mkv"
+    f.write_bytes(b"x" * 2048)
+    monkeypatch.setattr(media_info_service, "build_mediainfo_report",
+                        lambda *a, **k: {"available": True, "spam_signatures": FINDINGS[:1]})
+    monkeypatch.setattr(uc, "_edits_apply", lambda conn, path, link: False)
+    r = uc.run_upload_checks(db_conn, _movie(db_conn, f), scope="content")
+    check = next(c for c in r["checks"] if c["id"] == "spam_signatures")
+    assert check["message"] == "El título interno «Peli www.falsa.com» lleva «www.falsa.com». " + CLOSING
+
+
+def test_edits_apply(db_conn, tmp_path, monkeypatch):
+    f = tmp_path / "a.mkv"
+    f.write_bytes(b"x")
+    assert uc._edits_apply(db_conn, str(f), {"tipo": "simbólico"}) is False
+    assert uc._edits_apply(db_conn, str(f), {"tipo": "duro"}) is True
+    (tmp_path / "b.mkv").hardlink_to(f)
+    assert uc._edits_apply(db_conn, str(f), {"tipo": "duro"}) is True
+    from emuwarez_uploadrr.services import settings
+    monkeypatch.setattr(settings, "leer_ajuste", lambda conn, key: key == "remux_no_reflink_copies")
+    assert uc._edits_apply(db_conn, str(f), {"tipo": "duro"}) is False
+    assert uc._edits_apply(db_conn, str(tmp_path / "gone.mkv"), {}) is False
 
 
 def test_upload_checks_say_nothing_for_a_clean_file(db_conn, tmp_path, monkeypatch):

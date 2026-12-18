@@ -8,6 +8,7 @@ plus a `ready` flag that's only true when every check passed.
 from __future__ import annotations
 
 import os
+import re
 import sqlite3
 import threading
 from typing import Optional
@@ -115,11 +116,13 @@ def spam_notice(findings: list[dict], *, renames_tracks: bool, rewrites_title: b
 
     The internal title and the track names are rewritten when the file is prepared (unless «Pistas» says otherwise),
     so those findings only count when they would stay. An advert subtitle stays whatever its new name: its content
-    is the advert. The user's own group in a credit («Encoded by GRUPO») is not someone else's signature."""
+    is the advert. The user's own group in a credit («Encoded by GRUPO») is not someone else's signature; a site,
+    channel or handle that happens to contain it still is."""
     group = (own_group or "").strip().lower()
     sentences: list[str] = []
     for f in findings:
-        if group and group in str(f.get("match") or "").lower():
+        if (group and f.get("rule") == "credit" and f.get("kind") != "ad_subtitle"
+                and re.search(r"(?<![a-z0-9])" + re.escape(group) + r"(?![a-z0-9])", str(f.get("match") or "").lower())):
             continue
         kind, value, match = f.get("kind"), _clip(f.get("value") or ""), _clip(f.get("match") or "")
         if kind == "title" and not rewrites_title:
@@ -142,8 +145,22 @@ def spam_notice(findings: list[dict], *, renames_tracks: bool, rewrites_title: b
                                    "copia, nunca en un archivo que se esté sembrando.")])
 
 
+def _edits_apply(conn: sqlite3.Connection, path: str, link: dict) -> bool:
+    """Whether preparing the upload will be able to rewrite the internal title and track names: not through a
+    symbolic link to another disk, nor on a file a torrent shares with «No hacer nunca copias reflink» on. (A reflink
+    copy that fails on the day is only known then.)"""
+    if link.get("tipo") == "simbólico":
+        return False
+    from .settings import leer_ajuste
+    try:
+        shared = os.stat(path).st_nlink > 1
+    except OSError:
+        return False
+    return not (shared and leer_ajuste(conn, "remux_no_reflink_copies"))
+
+
 def _track_notices(path: str, chosen: dict | None, source: str | None, add_skip, conn: sqlite3.Connection,
-                   *, own_group: str | None = None) -> None:
+                   *, own_group: str | None = None, edits_apply: bool = True) -> None:
     """Yellow checks for what MediaInfo shows in the tracks (services/track_notices.py): forced subtitles marked wrong,
     an audio track that doesn't last as long as the video. They never block. The report is the one the wizard's name
     already read (same file, Radarr/Sonarr source and chosen languages, so it comes from the cache)."""
@@ -163,8 +180,8 @@ def _track_notices(path: str, chosen: dict | None, source: str | None, add_skip,
                  " ".join(notices["audio_duration"]))
     from .mkv_remux import modo_pistas, renombra, toca_el_fichero
     mode = modo_pistas(conn)
-    # Only an MKV gets its title and track names rewritten when it is prepared.
-    mkv = path.lower().endswith(".mkv")
+    # Only an MKV gets its title and track names rewritten when it is prepared, and only when the edit can be made.
+    mkv = path.lower().endswith(".mkv") and edits_apply
     spam = spam_notice(report.get("spam_signatures") or [], renames_tracks=mkv and renombra(mode),
                        rewrites_title=mkv and toca_el_fichero(mode), own_group=own_group)
     if spam:
@@ -448,8 +465,10 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
             # Full discs are new and were only tried on synthetic discs (Gabriel has none to test): said, not blocked.
             add_skip("disco_beta", t("Disco completo: subida en beta"), t(_DISCO_BETA))
         else:
-            _track_notices(local_path, elegidos, item.get("source"), add_skip, conn,
-                           own_group=(ajustes or {}).get("tag") or item.get("release_group"))
+            # A tag chosen in the wizard, even an empty one («Sin Tag»), wins over the library's group.
+            group = (ajustes or {})["tag"] if "tag" in (ajustes or {}) else item.get("release_group")
+            _track_notices(local_path, elegidos, item.get("source"), add_skip, conn, own_group=group,
+                           edits_apply=_edits_apply(conn, local_path, prueba))
         if not subible():
             return done()
 

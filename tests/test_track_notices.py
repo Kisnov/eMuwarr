@@ -106,6 +106,11 @@ def test_commentary_or_description_alone_says_nothing(title):
     assert tn.audio_duration_notices(_info(VIDEO, _audio("es", 5000, title=title))) == []
 
 
+def test_an_advert_track_is_no_forced_candidate():
+    advert = {**_sub("es", 1), "Title": "Subido por Fulano"}
+    assert tn.forced_subtitle_notices(_info(_sub("es", 1200), advert)) == []
+
+
 @pytest.mark.parametrize("value", ["inf", "Infinity", "nan", "-5", "abc"])
 def test_odd_numbers_are_ignored(value):
     assert tn.forced_subtitle_notices(_info(_sub("es", 1200, forced=True), _sub("es", value))) == []
@@ -220,4 +225,5 @@ def test_a_real_mkv(tmp_path):
                                      text=True).stdout)
     notices = tn.track_notices(info)
     assert len(notices["forced_subtitles"]) == 2
+    print("AUDIO", notices["audio_duration"]); print("FORCED", notices["forced_subtitles"])
     assert len(notices["audio_duration"]) == 1 and "un 25 % menos" in notices["audio_duration"][0]
