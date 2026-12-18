@@ -306,3 +306,20 @@ def test_la_huella_del_encoder(video, esperado):
     from emuwarez_uploadrr.services import media_probe
     assert media_probe.encoder_fingerprint(video) == esperado
     assert media_probe.looks_reencoded(video) is (esperado is not None)
+
+
+def test_read_encoder_lee_la_pista_de_video_y_nunca_lanza(tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services import media_info_service as svc
+    f = tmp_path / "m.mkv"
+    f.write_bytes(b"x")
+    monkeypatch.setattr(svc, "mediainfo_available", lambda: True)
+    monkeypatch.setattr(svc, "_mediainfo_json", lambda p: {"media": {"track": [
+        {"@type": "General"}, {"@type": "Video", "Encoded_Library": "x265 3.5"}]}})
+    assert svc.read_encoder(str(f)) == "x265"
+
+    def roto(p):
+        raise RuntimeError("mediainfo no respondió")
+    monkeypatch.setattr(svc, "_mediainfo_json", roto)
+    assert svc.read_encoder(str(f)) is None
+    monkeypatch.setattr(svc, "mediainfo_available", lambda: False)
+    assert svc.read_encoder(str(f)) is None
