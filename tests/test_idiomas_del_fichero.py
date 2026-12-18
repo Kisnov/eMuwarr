@@ -30,8 +30,13 @@ def test_the_file_s_languages_win_over_the_library_s(monkeypatch):
     item = {"path": "/m/Wildwood.mkv", "audio_languages": "eng", "subtitle_languages": "spa / eng"}
     read = media_info_service.with_file_languages(item)
     assert read["subtitle_languages"] == "LAT / ENG" and item["subtitle_languages"] == "spa / eng"
-    assert not rules_for("emu", read, anime=False).permitido
-    assert rules_for("emu", item, anime=False).permitido  # what the library alone would have said
+    # Latin American subtitles are fine for eMuwarez (only the audio must be Castilian); Latin American audio is not.
+    assert rules_for("emu", read, anime=False).permitido
+    latin_audio = {**item, "audio_languages": "spa", "subtitle_languages": None}
+    monkeypatch.setattr(media_info_service, "read_media_info_summary",
+                        lambda p: {"audio_languages": "LAT", "subtitle_languages": None})
+    assert rules_for("emu", latin_audio, anime=False).permitido  # what the library alone says
+    assert not rules_for("emu", media_info_service.with_file_languages(latin_audio), anime=False).permitido
 
 
 def test_without_a_read_the_library_s_languages_stay(monkeypatch):

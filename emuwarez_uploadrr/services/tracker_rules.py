@@ -34,7 +34,8 @@ from typing import NamedTuple, Optional
 
 from .. import i18n
 from ..i18n import N_
-from .emu_format import _split_languages, format_language, has_castellano, solo_sin_dialogo
+from .emu_format import (_split_languages, format_language, has_castellano, has_spanish_subtitles,
+                         solo_sin_dialogo)
 from .full_disc import bdmv_root, dvd_root
 from ..models import LocalStatus
 from .trackers import EMU, EMU_RULES, ENGLISH_RULES, LATIN_RULES, obtener
@@ -70,7 +71,8 @@ def _short_langs(value: Optional[str], limit: int = 3) -> str:
 
 def _emu_rules(item: dict) -> Rules:
     # eMuwarez wants Castilian present, dubbed or at least subtitled. The audio alone is enough: a film in Castilian
-    # needs no subtitles. Without Castilian audio, Castilian subtitles are what makes it acceptable. Same rule a season
+    # needs no subtitles. Without Castilian audio, Spanish subtitles are what makes it acceptable: Castilian or Latin
+    # American, since written the difference barely shows; Latin American audio never counts. Same rule a season
     # pack applies per episode (services/season_pack.py::_spanish_errors), which is why it reuses the same predicate.
     #
     # Unknown blocks: an item whose MediaInfo was never read can't be confirmed either way, and "we didn't look" is
@@ -78,13 +80,13 @@ def _emu_rules(item: dict) -> Rules:
     audio_langs = item.get("audio_languages")
     sub_langs = item.get("subtitle_languages")
     has_audio_es = has_castellano(audio_langs) == 1
-    has_subs_es = has_castellano(sub_langs) == 1
+    has_subs_es = has_spanish_subtitles(sub_langs) == 1
     if has_audio_es:
         reason = i18n.t("Audio en castellano. No son obligatorios subtítulos en castellano.")
     elif has_subs_es:
         # Sin la lista de subtítulos: un release puede traer 37 pistas y volcarlas aquí no dice nada que el mensaje no
         # diga ya. El audio sí se nombra, porque ahí lo que importa es en qué idioma está.
-        reason = i18n.t("Sin audio en castellano ({audio}), pero subtítulos en castellano.",
+        reason = i18n.t("Sin audio en castellano ({audio}), pero subtítulos en español.",
                         audio=audio_langs or i18n.t("desconocido"))
     else:
         # Aquí la comprobación FALLA y bloquea la subida, así que saber qué idiomas hay ayuda a decidir qué hacer. Pero
