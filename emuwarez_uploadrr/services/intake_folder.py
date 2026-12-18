@@ -109,13 +109,14 @@ def save_rules(conn: sqlite3.Connection, instance_id: int, rules: dict) -> dict:
     already there (scanned first, so a file the library hasn't seen yet counts too), so only what arrives from now on
     is announced. LookupError if it isn't a manual folder."""
     from .instances import get_instance
-    instance = get_instance(conn, instance_id)
-    if instance is None or instance.type != "carpeta":
-        raise LookupError(i18n.t("La carpeta de entrada solo se puede activar en una carpeta manual"))
     new = validate_rules(rules)
     with _RULES:
         if not conn.in_transaction:
             conn.execute("BEGIN IMMEDIATE")   # read and write in one go, also against a writer without this lock
+        instance = get_instance(conn, instance_id)   # inside: a folder deleted meanwhile gets no rules back
+        if instance is None or instance.type != "carpeta":
+            conn.rollback()
+            raise LookupError(i18n.t("La carpeta de entrada solo se puede activar en una carpeta manual"))
         current = get_rules(conn, instance_id)
         new["generacion"] = current["generacion"] + 1
         if new["enabled"]:

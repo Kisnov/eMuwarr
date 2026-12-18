@@ -614,3 +614,20 @@ def test_lo_comprobado_con_reglas_que_cambiaron_se_vuelve_a_comprobar(conn, raiz
     assert _avisos(conn) == [] and _marca(conn, "Oppenheimer") is None
     _vigilar(conn)
     assert len(vistas) == 2 and [a["title"] for a in _avisos(conn)] == ["Listo para subir"]
+
+
+def test_guardar_las_reglas_de_una_carpeta_que_se_borra_a_la_vez_no_las_resucita(conn, instancia, isolated_db, monkeypatch):
+    real = intake_folder.validate_rules
+
+    def la_borra_otro(rules):
+        otra = connect(isolated_db / "emuwarez_uploadrr.db")
+        try:
+            remove_instance(otra, instancia.id)
+        finally:
+            otra.close()
+        return real(rules)
+
+    monkeypatch.setattr(intake_folder, "validate_rules", la_borra_otro)
+    with pytest.raises(LookupError):
+        intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
+    assert get_setting_raw(conn, intake_folder._key(instancia.id)) is None
