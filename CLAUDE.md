@@ -254,6 +254,48 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   made before it is still CRLF, and a CRLF `docker-entrypoint.sh` fails with "no such file or directory": build
   from `git -c core.autocrlf=false archive HEAD`.
 
+## Scale to expect
+
+- Libraries hold thousands of films and episodes. A batch can be 31 seasons with hundreds of files, and an anime
+  pack can have 1,000+ episodes. Nothing may work only for small libraries: no unbounded queries returned whole to
+  the frontend, no N+1 reads, and long lists are virtualised (`RejillaVirtual`).
+- Media sits on a home NAS, often on spinning disks and a small CPU. Reading a file (MediaInfo, ffprobe, hashing) is
+  the slow part: read it once and cache it, never on a page load, and bound concurrency (`A_LA_VEZ` in
+  `useComprobaciones.ts` is 3).
+- Every tracker allows 30 API calls a minute per user, shared with Prowlarr, autobrr and the like. A feature that would
+  call once per item must use the catalog (`emu_catalog`) or batch.
+- Long jobs (syncs, batches, uploads) show progress, log start/end/failure, and are safe to resume or run twice.
+
+## Done means
+
+Before calling a change done:
+
+- Every field the frontend sends exists in the backend's request model, and the response has the exact shape and
+  names the frontend reads. Check both sides; don't assume.
+- New UI text goes through `t()`/`tj()` with its English entry, and new backend text through `t()`/`N_()` with its own.
+- Data written in one place publishes its push event from that place (no new polling).
+- Settings go only through `services/settings.py`.
+- New behaviour has a test that would fail if it broke, and the smallest relevant checks from Verify ran. Say in the PR
+  which were skipped and why.
+- A UI change was looked at at 390, 1440 and 2460 px wide (a table that looked fine at 1440 came out empty at 2460).
+- A `docs/PLAN.md` point it closes is deleted in the same change.
+
+## Mistakes agents keep making here
+
+- An i18n key without its English entry, or an English entry left unused (`test_i18n.py`, `i18n.test.tsx`). Two
+  i18n PRs merged in a row can collide on one key: merge `dev` and rerun those tests before merging the second.
+- Treating `zxx` like `und`, or translating text the code later reads back (the batch brake's markers).
+- Two branches bumping `SCHEMA_VERSION` to the same number: git shows no conflict on that line, only in the
+  cascade. A migration that isn't safe to run twice.
+- Holding an SQLite write transaction across a network call; logging or returning a raw URL with a key in it
+  (`url_sin_claves`).
+- Changing one side of the Uploadrr contract, or one of the byte-identical copies (`limitador_compartido.py`,
+  `cliente_unit3d.py`), but not the other.
+- A new `setInterval` instead of a push event; raw `vh`/`dvh` in CSS (use `calc(var(--vh100) * …)`).
+- `services/` importing from `web/`, SQL in `web/`, a setting read outside `services/settings.py`.
+- A real upload group or release name from the maintainer in tests, fixtures, docs or PRs: use `GRUPO`.
+- Resolving a CodeRabbit thread yourself, or pushing a nit fix on its own (it costs a review).
+
 ## Plan
 
 What is still pending (to decide, to test on the NAS) lives in `docs/PLAN.md`; what is done lives in the commit
