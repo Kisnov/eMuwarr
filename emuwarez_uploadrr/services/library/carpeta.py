@@ -11,12 +11,14 @@ import logging
 import os
 import re
 import sqlite3
+import stat
 import threading
 import time
 import unicodedata
 from typing import Optional
 
 from ... import i18n
+from ...database import delete_state, get_state, set_state
 from ...integrations import tmdb
 from ...integrations.base import IntegrationError, extract_release_group, texto_de_error
 from ...models import InstanceConfig, LibraryItem, LocalStatus, MediaKind, NomenclatureStatus
@@ -215,13 +217,35 @@ def ids_en_nombre(relativa: str) -> dict[str, str]:
     return ids
 
 
-def ids_en_nfo(ruta: str, kind: str) -> dict[str, str]:
-    """The ids of a .nfo ({} when it isn't there or can't be read). A TMDb link counts only for its own kind: TMDb
-    numbers films and series apart."""
+def _leer_nfo(ruta: str, raiz: Optional[str]) -> Optional[str]:
+    """The start of a .nfo, only if it is a regular file inside the manual folder (a link pointing out of it, a pipe or
+    a device is not read: a pipe would hold the scan, and the library sync with it)."""
     try:
-        with open(ruta, "rb") as f:
-            texto = f.read(_NFO_MAXIMO).decode("utf-8", "replace")
+        if raiz is not None:
+            real, base = os.path.realpath(ruta), os.path.realpath(raiz)
+            if os.path.commonpath([real, base]) != base:
+                return None
+        fd = os.open(ruta, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+    except (OSError, ValueError):
+        return None
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return None
+        with os.fdopen(fd, "rb") as f:
+            fd = -1
+            return f.read(_NFO_MAXIMO).decode("utf-8", "replace")
     except OSError:
+        return None
+    finally:
+        if fd >= 0:
+            os.close(fd)
+
+
+def ids_en_nfo(ruta: str, kind: str, raiz: Optional[str] = None) -> dict[str, str]:
+    """The ids of a .nfo ({} when it isn't there or can't be read). A TMDb link counts only for its own kind: TMDb
+    numbers films and series apart. With `raiz`, a .nfo outside that folder is not read."""
+    texto = _leer_nfo(ruta, raiz)
+    if texto is None:
         return {}
     ids: dict[str, str] = {}
     for patron in (_RE_NFO_UNIQUEID, _RE_NFO_ETIQUETA):
@@ -258,14 +282,15 @@ def _nfos_de_serie(carpeta: str, raiz: str) -> list[str]:
     return rutas
 
 
-def _ids(nombres: list[str], nfos: list[str], kind: str) -> dict[str, str]:
-    """The ids of the names, completed with those of the first .nfo that has any (a name wins over a .nfo)."""
+def _ids(nombres: list[str], nfos: list[str], kind: str, raiz: str) -> dict[str, str]:
+    """The ids of the names, completed with those of the first .nfo that has any (a name wins over a .nfo). In that
+    order: the names' ids come first and are tried first (_tmdb_de_ids), whatever their source."""
     ids: dict[str, str] = {}
     for nombre in nombres:
         for fuente, valor in ids_en_nombre(nombre).items():
             ids.setdefault(fuente, valor)
     for nfo in nfos:
-        del_nfo = ids_en_nfo(nfo, kind)
+        del_nfo = ids_en_nfo(nfo, kind, raiz)
         if del_nfo:
             for fuente, valor in del_nfo.items():
                 ids.setdefault(fuente, valor)
@@ -473,7 +498,10 @@ def escanear(conn: sqlite3.Connection, instance: InstanceConfig, *, visto: str, 
         raw = {k: v for k, v in anterior.items() if k in _RAW_GUARDADO}
         ficha = _ficha_de(guardada) or {"title": info["titulo"], "year": info["anio"]}
         if not guardada.get("tmdb_id"):
-            ids = _ids([rel], _nfos_de_pelicula(ruta, raiz), "movie")
+            disc = disc_folder_root(ruta)
+            # A disc that is the folder itself is named by its own folder, as guessit reads it above.
+            nombre = os.path.basename(os.path.normpath(disc)) if disc and rel == "." else rel
+            ids = _ids([nombre], _nfos_de_pelicula(ruta, raiz), "movie", raiz)
             if not _anotar_ids(raw, anterior, ids):
                 busquedas.completar("movie", info["titulo"], info["anio"], raw)
         raw["guessit"] = {"titulo": info["titulo"], "anio": info["anio"], "tipo": "movie"}
@@ -504,7 +532,8 @@ def _escanear_serie(conn, instance: InstanceConfig, raiz: str, clave: str, capit
     ficha = _ficha_de(guardada) or {"title": titulo, "year": anio}
     if not guardada.get("tmdb_id"):
         carpeta_serie = os.path.commonpath(sorted({os.path.dirname(ruta) for ruta, _ in capitulos}))
-        ids = _ids([os.path.relpath(ruta, raiz) for ruta, _ in capitulos], _nfos_de_serie(carpeta_serie, raiz), "tv")
+        ids = _ids([os.path.relpath(ruta, raiz) for ruta, _ in capitulos], _nfos_de_serie(carpeta_serie, raiz), "tv",
+                   raiz)
         if not _anotar_ids(raw, anterior, ids):
             busquedas.completar("tv", titulo, anio, raw)
     raw["guessit"] = {"titulo": titulo, "anio": anio, "tipo": "tv"}
@@ -577,6 +606,20 @@ def candidatos(conn, item_id: int, *, consulta: str | None = None, anio: int | N
     return {"tipo": kind, "consulta": consulta, "anio": anio, "candidatos": _buscar(kind, consulta, anio, conn)}
 
 
+def _ids_compatibles(fila: dict, ficha: dict) -> bool:
+    """Whether a row's own ids (from its name or .nfo) agree with the TMDb record: none, or at least one matching."""
+    ids = _raw(fila).get("ids") or {}
+    if not ids:
+        return True
+    suyos = {"tmdb": ficha.get("tmdb_id"), "imdb": ficha.get("imdb_id"), "tvdb": ficha.get("tvdb_id")}
+    return any(suyos.get(fuente) and str(suyos[fuente]).lower() == str(valor).lower() for fuente, valor in ids.items())
+
+
+class Superada(LookupError):
+    """An automatic identification whose row changed while TMDb answered (the user confirmed it, a scan changed its
+    ids, its folder was turned off): nothing is written."""
+
+
 def _iguales(conn, fila: dict) -> list[dict]:
     """La fila y las de su carpeta por identificar con el mismo título y año de guessit (la misma película o serie en
     otra resolución): se identifican juntas. Solo con año (sin él, la Dune de 1984 y la de 2021 serían la misma) y con
@@ -597,13 +640,15 @@ def _iguales(conn, fila: dict) -> list[dict]:
 
 
 def identificar(conn, item_id: int, tmdb_id: str, tipo: str | None = None, *, recalcular: bool = True,
-                origen: str = "usuario") -> int:
+                origen: str = "usuario", ids_usados: dict | None = None) -> int:
     """Pone la ficha de TMDb (título en castellano, original, año, IMDb/TVDb, póster) en la película o la serie, en
     sus temporadas y capítulos, y en sus copias en otra resolución. Devuelve el id de la película o la serie. Con una
     sincronización de biblioteca en marcha lanza SyncAlreadyRunning: el escaneo pisaría lo confirmado.
 
     `origen` is kept as raw_json «identificacion»: "usuario" (chosen in the dialog), "sugerencia" (a name-based
-    proposal confirmed in bulk) or "id" (an id in its name or .nfo)."""
+    proposal confirmed in bulk) or "id" (an id in its name or .nfo). Anything but the user's own choice doesn't touch a
+    copy whose own ids say it is another title. With `ids_usados` (automatic, by those ids) it raises Superada instead
+    of writing when the row was identified meanwhile, its ids are no longer those, or its folder was turned off."""
     fila = ficha_principal(conn, item_id)
     kind = _kind(fila)
     if tipo and tipo != kind:
@@ -633,7 +678,13 @@ def identificar(conn, item_id: int, tmdb_id: str, tipo: str | None = None, *, re
     comunes = {k: ficha[k] for k in ("tmdb_id", "imdb_id", "tvdb_id", "year", "original_title")}
     # TMDb ya está leído: con el candado solo se escribe, y se relee lo guardado por si un escaneo lo cambió mientras.
     with _sin_sincronizar():
-        for principal in _iguales(conn, ficha_principal(conn, item_id)):
+        actual = ficha_principal(conn, item_id)
+        if ids_usados is not None and (actual.get("tmdb_id") or (_raw(actual).get("ids") or {}) != ids_usados
+                                       or not _instancia_activa(conn, actual["instance_id"])):
+            raise Superada(str(item_id))
+        for principal in _iguales(conn, actual):
+            if origen != "usuario" and principal["id"] != actual["id"] and not _ids_compatibles(principal, ficha):
+                continue
             raw = {k: v for k, v in _raw(principal).items() if k in ("guessit", "mtime")}
             raw["identificacion"] = origen
             if kind == "tv":
@@ -714,10 +765,19 @@ def identificar_sugeridas(conn, instance_id: int | None = None) -> int:
 
 _PASADA = threading.Lock()
 # Films and series of manual folders not identified yet whose ids or TMDb search are still to be tried.
+# Only of folders that are turned on, like the background library sync.
 _SQL_PENDIENTES = (
     "FROM library_items WHERE instance_type = ? AND tmdb_id IS NULL AND item_type IN ('movie', 'series') "
-    "AND (raw_json IS NULL OR NOT json_valid(raw_json) OR json_extract(raw_json, '$.candidatos') IS NULL)"
+    "AND (raw_json IS NULL OR NOT json_valid(raw_json) OR json_extract(raw_json, '$.candidatos') IS NULL) "
+    "AND instance_id IN (SELECT id FROM instances WHERE enabled = 1)"
 )
+# Identified titles whose catalog comparisons and request matches (recompute_after_sync) are still owed.
+_RECALCULO_PENDIENTE = "carpetas.recalculo_pendiente"
+
+
+def _instancia_activa(conn, instance_id) -> bool:
+    fila = conn.execute("SELECT enabled FROM instances WHERE id = ?", (instance_id,)).fetchone()
+    return bool(fila and fila["enabled"])
 
 
 def contar_pendientes(conn, instance_id: int | None = None) -> int:
@@ -729,32 +789,55 @@ def contar_pendientes(conn, instance_id: int | None = None) -> int:
     return conn.execute(sql, params).fetchone()[0]
 
 
-def _anotar(conn, item_id: int, campos: dict) -> bool:
-    """Merges `campos` into the raw_json of a row still not identified (read again: a scan or the user may have
-    changed it meanwhile). False when it is gone or already identified."""
+def pendientes_y_por_que(conn, instance_id: int) -> tuple[int, Optional[str]]:
+    """How many of the folder's titles wait for the task, and why it won't get to them: "sin_clave" (no TMDb key) or
+    None (it will: scheduled tasks can't be switched off)."""
+    n = contar_pendientes(conn, instance_id)
+    if not n:
+        return 0, None
+    from ..tmdb_titles import tmdb_configured
+    return n, (None if tmdb_configured(conn) else "sin_clave")
+
+
+def _anotar(conn, item_id: int, campos: dict, raw_usado: dict) -> bool:
+    """Merges `campos` into the raw_json of a row still not identified, only if its ids and guessit are still the ones
+    the result came from and its folder is on (read again: a scan or the user may have changed it while TMDb
+    answered). False when it is gone, identified or changed: the result is dropped and the row stays pending."""
     with _sin_sincronizar():
-        fila = conn.execute("SELECT tmdb_id, raw_json FROM library_items WHERE id = ?", (item_id,)).fetchone()
-        if fila is None or fila["tmdb_id"]:
+        fila = conn.execute("SELECT tmdb_id, raw_json, instance_id FROM library_items WHERE id = ?",
+                            (item_id,)).fetchone()
+        if fila is None or fila["tmdb_id"] or not _instancia_activa(conn, fila["instance_id"]):
             return False
-        raw = {**_raw(dict(fila)), **campos}
+        raw = _raw(dict(fila))
+        if any((raw.get(k) or None) != (raw_usado.get(k) or None) for k in ("ids", "guessit")):
+            return False
+        raw = {**raw, **campos}
         conn.execute("UPDATE library_items SET raw_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                      (json.dumps(raw, ensure_ascii=False), item_id))
         conn.commit()
     return True
 
 
+def _del_titulo(exc: IntegrationError) -> bool:
+    """A TMDb answer about this title (not found, or a request it refuses for it), not TMDb or the key failing: the
+    title is passed over and the pass goes on with the others."""
+    return exc.status is not None and 400 <= exc.status < 500 and exc.status not in (401, 403, 408, 429)
+
+
 def _tmdb_de_ids(kind: str, ids: dict, conn):
-    """The TMDb ids those ids point to, one at a time and lazily: TMDb's own as it is, then an IMDb or a TVDB one
-    through /find (only if the one before didn't work out: a stale TMDb id doesn't hide a good IMDb one)."""
-    if ids.get("tmdb"):
-        yield ids["tmdb"]
-    for fuente in ("imdb", "tvdb"):
-        if not ids.get(fuente):
+    """The TMDb ids those ids point to, one at a time and lazily, in their order (a name's before a .nfo's): a TMDb id
+    as it is, an IMDb or a TVDB one through /find. The next is tried only if the one before didn't work out: a stale
+    TMDb id doesn't hide a good IMDb one."""
+    for fuente, valor in ids.items():
+        if fuente == "tmdb":
+            yield valor
+            continue
+        if fuente not in ("imdb", "tvdb"):
             continue
         try:
-            encontrado = tmdb.find(ids[fuente], f"{fuente}_id", conn=conn)
+            encontrado = tmdb.find(valor, f"{fuente}_id", conn=conn)
         except IntegrationError as exc:
-            if exc.status == 404:
+            if _del_titulo(exc):
                 continue
             raise
         resultados = encontrado.get("movie_results" if kind == "movie" else "tv_results") or []
@@ -775,22 +858,31 @@ def _identificar_pendiente(conn, fila: dict) -> str:
     if ids and not raw.get("ids_fallidos"):
         for tmdb_id in _tmdb_de_ids(kind, ids, conn):
             try:
-                identificar(conn, fila["id"], tmdb_id, kind, recalcular=False, origen="id")
+                identificar(conn, fila["id"], tmdb_id, kind, recalcular=False, origen="id", ids_usados=ids)
                 return "identificada"
             except LookupError:
                 return "nada"
             except IntegrationError as exc:
-                if exc.status != 404:
+                if not _del_titulo(exc):
                     raise
         logger.warning("TMDb no tiene «%s» con los ids de su nombre o .nfo (%s): se busca por el título",
                        fila["title"], ", ".join(f"{k} {v}" for k, v in sorted(ids.items())))
-        if not _anotar(conn, fila["id"], {"ids_fallidos": True}):
+        if not _anotar(conn, fila["id"], {"ids_fallidos": True}, raw):
             return "nada"
+        raw = {**raw, "ids_fallidos": True}
     guessit = raw.get("guessit") or {}
     titulo = guessit.get("titulo") or fila["title"]
     anio = guessit.get("anio")
-    candidatos_ = _buscar(kind, titulo, anio, conn)
-    _anotar(conn, fila["id"], {"candidatos": candidatos_, "sugerencia": _sugerencia(kind, titulo, anio, candidatos_)})
+    try:
+        candidatos_ = _buscar(kind, titulo, anio, conn)
+    except IntegrationError as exc:
+        if not _del_titulo(exc):
+            raise
+        logger.warning("TMDb no acepta la búsqueda de «%s»: %s", titulo, texto_de_error(exc))
+        candidatos_ = []   # nothing to propose: it waits for the user, and doesn't stop the others
+    if not _anotar(conn, fila["id"], {"candidatos": candidatos_,
+                                      "sugerencia": _sugerencia(kind, titulo, anio, candidatos_)}, raw):
+        return "nada"
     return "propuesta"
 
 
@@ -810,6 +902,11 @@ def identificar_pendientes(conn, *, segundos: float | None = None, pausa: float 
     if not _PASADA.acquire(blocking=False):
         return {**vacio, "estado": "en_marcha"}
     try:
+        if get_state(conn, _RECALCULO_PENDIENTE):
+            # A pass that identified titles stopped before refreshing what depends on them (the app was stopped).
+            recompute_after_sync(conn)
+            delete_state(conn, _RECALCULO_PENDIENTE)
+            conn.commit()
         filas = [dict(f) for f in conn.execute(
             f"SELECT id, item_type, title, raw_json {_SQL_PENDIENTES} ORDER BY id", (TIPO,)).fetchall()]
         if not filas:
@@ -824,7 +921,11 @@ def identificar_pendientes(conn, *, segundos: float | None = None, pausa: float 
                 if reloj() >= fin:
                     break
                 try:
-                    hechas[_identificar_pendiente(conn, fila)] += 1
+                    hecha = _identificar_pendiente(conn, fila)
+                    if hecha == "identificada" and not hechas["identificada"]:
+                        set_state(conn, _RECALCULO_PENDIENTE, "1")
+                        conn.commit()
+                    hechas[hecha] += 1
                 except SyncAlreadyRunning:
                     error, parada = i18n.t("ha empezado una sincronización de biblioteca"), "sincronizacion"
                     break
@@ -837,6 +938,8 @@ def identificar_pendientes(conn, *, segundos: float | None = None, pausa: float 
         finally:
             if hechas["identificada"]:
                 recompute_after_sync(conn)
+                delete_state(conn, _RECALCULO_PENDIENTE)
+                conn.commit()
             if hechas["identificada"] or hechas["propuesta"]:
                 from ..events import EVENT_SYNC_FINISHED, publish
                 publish(EVENT_SYNC_FINISHED, {"que": "biblioteca"})

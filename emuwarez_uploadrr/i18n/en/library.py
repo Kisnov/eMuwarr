@@ -127,6 +127,8 @@ library: dict[str, str] = {
     "Instancia '{nombre}' sincronizada con errores: {error}": "Instance '{nombre}' synced with errors: {error}",
     "Error en sync: {error}": "Sync error: {error}",
     "ha empezado una sincronización de biblioteca": "a library sync started",
+    "{n} esperan a que pongas la clave de TMDb en Configuración para buscarse.":
+        "{n} are waiting for a TMDb key in Settings to be searched.",
     "La tarea «Identificar carpetas manuales» sigue en segundo plano con {n} (por su id o buscando el título).":
         "The «Identify manual folders» task carries on in the background with {n} (by their id or by searching the "
         "title).",

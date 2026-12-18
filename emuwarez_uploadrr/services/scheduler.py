@@ -330,7 +330,8 @@ def _run_instance_watch(conn: sqlite3.Connection) -> tuple[str, str]:
 
 
 def _run_identificar_carpetas(conn: sqlite3.Connection) -> tuple[str, str, bool]:
-    # Sin fila en task_runs, como vigilar-instancias: sin nada que identificar no hay nada que contar.
+    # No task_runs row, like vigilar-instancias: with nothing to identify there's nothing to record («Ver logs» shows
+    # its last run instead: SIN_HISTORIAL).
     from .library.carpeta import identificar_pendientes
     r = identificar_pendientes(conn)
     if r["estado"] == "sin_clave":
@@ -352,9 +353,16 @@ def _run_identificar_carpetas(conn: sqlite3.Connection) -> tuple[str, str, bool]
     return "completed", resumen, r["quedan"] > 0
 
 
+def _clave_pedida(task_key: str) -> str:
+    return f"tarea_pedida:{task_key}"
+
+
 def pedir_pronto(conn: sqlite3.Connection, task_key: str) -> None:
-    """Brings an enabled task forward to the next tick (within a minute), unless it is due sooner already."""
+    """Brings an enabled task forward to the next tick (within a minute), unless it is due sooner already. Asked while
+    it runs, it runs again right after: the request is kept apart (app_state) so the end of that run can't lose it."""
+    from ..database import set_state
     ahora = _now_iso()
+    set_state(conn, _clave_pedida(task_key), ahora)
     conn.execute("UPDATE scheduled_tasks SET next_run_at = ? WHERE task_key = ? AND enabled = 1 "
                  "AND (next_run_at IS NULL OR next_run_at > ?)", (ahora, task_key, ahora))
     conn.commit()
@@ -461,7 +469,7 @@ def _con_registro(conn: sqlite3.Connection, task_key: str, trabajo: Callable[[],
 # - la descarga completa del catálogo, que apunta cada lectura del catálogo (completa o de lo nuevo) como «sync-emu-catalog»;
 # - las que corren tan a menudo que llenarían «Últimas tareas ejecutadas»: de ellas, la última ejecución, la de la tarea.
 NOMBRE_EN_TASK_RUNS = {TASK_EMU_CATALOG_FULL: "sync-emu-catalog"}
-SIN_HISTORIAL = frozenset({TASK_INSTANCE_WATCH, TASK_EMU_CUENTA})
+SIN_HISTORIAL = frozenset({TASK_INSTANCE_WATCH, TASK_EMU_CUENTA, TASK_CARPETAS})
 
 
 def historial_de_tarea(conn: sqlite3.Connection, task_key: str, limit: int = 20) -> dict:
@@ -572,7 +580,10 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
     if executor is None:
         raise ValueError(t("Sin ejecutor registrado para: {task}", task=task_key))
 
-    antes = task.get("next_run_at")
+    from ..database import delete_state
+    # A request made before this run is served by it; one made while it runs is seen at the end.
+    delete_state(conn, _clave_pedida(task_key))
+    conn.commit()   # even with nothing deleted: the DELETE opened a write transaction the executor must not wait on
     with _RUNNING_LOCK:
         _RUNNING[task_key] = _RUNNING.get(task_key, 0) + 1
     publish(EVENT_TASK_STARTED, {"task_key": task_key})
@@ -590,9 +601,6 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
                 del _RUNNING[task_key]
 
     task = get_scheduled_task(conn, task_key) or task  # el horario pudo cambiar mientras corría
-    # pedir_pronto while it ran (a scan with new titles) wins over the usual interval.
-    pedida = task.get("next_run_at")
-    seguir = seguir or bool(pedida and pedida != antes and pedida <= _now_iso())
     if status == "busy":
         # Una subida en marcha: se reintenta en el siguiente tick, sin tocar la última ejecución ni avisar cada minuto.
         next_run_at = _now().isoformat()
@@ -607,6 +615,11 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
            WHERE task_key = ?""",
         (_now_iso(), status, summary, next_run_at, task_key),
     )
+    # pedir_pronto while it ran (a scan with new titles) wins over the usual interval. Read after writing the schedule:
+    # a request after this line sets its own next run, one before it is still here.
+    if delete_state(conn, _clave_pedida(task_key)) and task["enabled"]:
+        next_run_at = _now_iso()
+        conn.execute("UPDATE scheduled_tasks SET next_run_at = ? WHERE task_key = ?", (next_run_at, task_key))
     conn.commit()
     # "Últimas tareas ejecutadas" sondeaba cada 30 segundos. Aquí termina toda
     # tarea, la lance el reloj o el botón de Ejecutar ahora.

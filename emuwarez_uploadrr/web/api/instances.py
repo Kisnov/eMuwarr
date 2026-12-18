@@ -192,11 +192,14 @@ def sync_instance(
             raise HTTPException(status_code=404, detail=t("Instancia no encontrada"))
         imported, missing = sync_result
     if inst.type == "carpeta":
-        from emuwarez_uploadrr.services.library.carpeta import contar_pendientes, contar_por_identificar
+        from emuwarez_uploadrr.services.library.carpeta import contar_por_identificar, pendientes_y_por_que
         pending = contar_por_identificar(conn, inst.id)
         message = t("Carpeta '{nombre}' escaneada: {imported} vídeos, {pendientes} por identificar en TMDb",
                     nombre=inst.name, imported=imported, pendientes=pending)
-        if left := contar_pendientes(conn, inst.id):
+        left, why = pendientes_y_por_que(conn, inst.id)
+        if left and why == "sin_clave":
+            message += ". " + t("{n} esperan a que pongas la clave de TMDb en Configuración para buscarse.", n=left)
+        elif left:
             message += ". " + t("La tarea «Identificar carpetas manuales» sigue en segundo plano con {n} (por su id o "
                                 "buscando el título).", n=left)
     else:
