@@ -224,6 +224,11 @@ def test_a_real_mkv(tmp_path):
     info = json.loads(subprocess.run(["mediainfo", "--Output=JSON", str(out)], check=True, capture_output=True,
                                      text=True).stdout)
     notices = tn.track_notices(info)
-    assert len(notices["forced_subtitles"]) == 2
-    print("AUDIO", notices["audio_duration"]); print("FORCED", notices["forced_subtitles"])
-    assert len(notices["audio_duration"]) == 1 and "un 25 % menos" in notices["audio_duration"][0]
+    assert notices["forced_subtitles"] == [
+        "El subtítulo 1 (ESP) está marcado como forzado, pero parece completo: tiene 90 líneas y el forzado de ese "
+        "idioma muchas menos. Un reproductor lo activaría solo en lugar del forzado.",
+        "El subtítulo 2 (ESP) parece forzado (4 líneas frente a 90 del completo), pero no está marcado como forzado ni "
+        "lo dice su nombre."]
+    assert notices["audio_duration"] == [
+        "La pista de audio 1 (ESP) dura 0:01:15 y el vídeo 0:01:40: un 25 % menos. Puede estar desincronizada o "
+        "faltarle un trozo."]
