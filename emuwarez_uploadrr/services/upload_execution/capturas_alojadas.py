@@ -95,9 +95,14 @@ def sembrar(job: dict, uploadrr_path: str) -> str | None:
             "SELECT DISTINCT j.id FROM upload_jobs j JOIN upload_artifacts h ON h.upload_job_id = j.id "
             "WHERE h.artifact_type = 'huella_capturas' AND j.prepared_path = ? AND j.id != ? ORDER BY j.id DESC",
             (prepared, job.get("id") or 0)).fetchall()]
+        # A screenshot found dead under any upload (the weekly check only reads completed ones, and a failed job
+        # can carry the same URLs) rules out every set that has it.
         por_subida = [rows_to_dicts(conn.execute(
             "SELECT * FROM upload_artifacts WHERE artifact_type IN ('captura', 'huella_capturas', 'captura_caida') "
-            "AND upload_job_id = ? ORDER BY id", (job_id,)).fetchall())
+            "AND upload_job_id = ? "
+            "UNION ALL SELECT * FROM upload_artifacts WHERE artifact_type = 'captura_caida' AND upload_job_id != ? "
+            "AND url IN (SELECT url FROM upload_artifacts WHERE artifact_type = 'captura' AND upload_job_id = ?) "
+            "ORDER BY id", (job_id, job_id, job_id)).fetchall())
             for job_id in anteriores]
     if not por_subida:
         return None

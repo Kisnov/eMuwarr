@@ -108,6 +108,55 @@ def test_one_silent_image_of_a_host_that_answers_is_not_dead(db_conn, tmp_path):
     assert result["dead"] == []
 
 
+def test_a_silent_host_is_asked_twice(db_conn, tmp_path):
+    _saved(db_conn, tmp_path)
+    asked: list[str] = []
+
+    def flaky(url, direct):
+        asked.append(url)
+        if "ibb" in url and asked.count(url) == 1:
+            return sh.NO_ANSWER  # a reset the first time only
+        return sh.OK
+
+    db_conn.execute("UPDATE upload_artifacts SET url = REPLACE(url, 'i.ibb.co', 'other.example') "
+                    "WHERE artifact_type = 'captura' AND url LIKE '%Peli-3.png'")
+    db_conn.commit()
+    result = sh.check(db_conn, probe_fn=flaky)
+    assert result["dead"] == [] and _dead_rows(db_conn) == []
+    assert len(asked) == 4 + 3
+
+
+def test_one_run_stops_at_its_time_and_the_next_goes_on(db_conn, tmp_path, monkeypatch):
+    _saved(db_conn, tmp_path)
+    monkeypatch.setattr(sh, "ROUND", 1)
+    asked: list[str] = []
+
+    def run(**kw):
+        return sh.check(db_conn, probe_fn=lambda url, direct: asked.append(url) or sh.OK, **kw)
+
+    # The clock moves one second per look: with 3 s, two rounds fit.
+    ticks = iter(range(100))
+    assert run(budget_s=3, clock=lambda: next(ticks))["checked"] == 2
+    ticks = iter(range(100))
+    assert run(budget_s=3, clock=lambda: next(ticks))["checked"] == 2
+    assert len(set(asked)) == 4  # the second run went on where the first stopped
+    assert run()["checked"] == 4  # one that finishes leaves the cursor at the top
+    assert db_conn.execute("SELECT value FROM app_state WHERE key = ?", (sh.CURSOR_KEY,)).fetchone()[0] == ""
+
+
+def test_a_direct_link_sent_to_a_placeholder_is_not_an_image(monkeypatch):
+    def answer(request):
+        if request.url.path == "/abc.png":
+            return httpx.Response(302, headers={"location": "https://i.example/removed.png"})
+        return httpx.Response(200, headers={"content-type": "image/png"}, stream=httpx.ByteStream(b"x"))
+
+    monkeypatch.setattr(http_cliente, "_transporte_de_prueba", httpx.MockTransport(answer))
+    monkeypatch.setattr(http_cliente, "_clientes", {})
+    assert sh.probe("https://i.example/abc.png", True) == sh.NOT_IMAGE
+    assert sh.probe("https://i.example/removed.png", True) == sh.OK
+    assert sh.probe("https://i.example/abc.png", False) == sh.OK  # a host's page may move: only direct links count
+
+
 def test_the_direct_link_is_told_from_the_page(db_conn, tmp_path):
     _saved(db_conn, tmp_path)
     seen = []
@@ -161,6 +210,25 @@ def test_dead_screenshots_are_not_passed_on(db_conn, tmp_path):
     shutil.rmtree(uploadrr / "tmp" / ruta.name)
     assert ca.sembrar(_nobs(db_conn, iid, ruta), str(uploadrr)) is None
     assert not (uploadrr / "tmp" / ruta.name / "meta.json").exists()
+
+
+def test_a_failed_upload_with_the_same_screenshots_does_not_pass_them_on(db_conn, tmp_path):
+    uploadrr, ruta, iid, job = _saved(db_conn, tmp_path)
+    # A later failed job of the same file kept the same hosted screenshots; the weekly check only reads completed ones.
+    row = dict(db_conn.execute("SELECT * FROM upload_jobs WHERE id = ?", (job,)).fetchone())
+    row.pop("id")
+    row["status"] = "failed"
+    cur = db_conn.execute(f"INSERT INTO upload_jobs ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
+                          tuple(row.values()))
+    failed = cur.lastrowid
+    db_conn.execute("INSERT INTO upload_artifacts (upload_job_id, artifact_type, url, value, raw_json, created_at) "
+                    "SELECT ?, artifact_type, url, value, raw_json, created_at FROM upload_artifacts "
+                    "WHERE upload_job_id = ? AND artifact_type IN ('captura', 'huella_capturas')", (failed, job))
+    db_conn.commit()
+    sh.check(db_conn, probe_fn=lambda url, direct: sh.GONE if url.endswith("Peli-0.png") else sh.OK)
+    assert {r[0] for r in _dead_rows(db_conn)} == {job}
+    shutil.rmtree(uploadrr / "tmp" / ruta.name)
+    assert ca.sembrar(_nobs(db_conn, iid, ruta), str(uploadrr)) is None
 
 
 def test_once_back_they_are_passed_on_again(db_conn, tmp_path):
