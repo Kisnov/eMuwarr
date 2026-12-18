@@ -210,22 +210,32 @@ def provider(conn: sqlite3.Connection) -> Optional[ai_chat.Provider]:
 # Asking for a name
 # ---------------------------------------------------------------------------
 
+_THINK = re.compile(r"<think>.*?(</think>|$)", re.DOTALL | re.IGNORECASE)
+
+
 def parse_answer(text: str) -> Optional[NameGuess]:
-    """The guess in a model's answer, or None when it isn't the JSON asked for or has no title. Takes the object even
-    inside a code fence or with words around it, which small models add."""
+    """The guess in a model's answer, or None when it holds no JSON object with a title. Takes the object even inside
+    a code fence or with words around it, which small models add; a reasoning model's <think> block is left out, and
+    of several objects the last one with a title wins (the answer comes after any example)."""
     if not text:
         return None
-    start, end = text.find("{"), text.rfind("}")
-    if start < 0 or end <= start:
+    text = _THINK.sub("", text)
+    decoder = json.JSONDecoder()
+    found: Optional[dict] = None
+    pos = text.find("{")
+    while pos >= 0:
+        try:
+            data, end = decoder.raw_decode(text, pos)
+        except ValueError:
+            pos = text.find("{", pos + 1)
+            continue
+        if isinstance(data, dict) and data.get("title"):
+            found = data
+        pos = text.find("{", end)
+    if found is None:
         return None
     try:
-        data = json.loads(text[start:end + 1])
-    except ValueError:
-        return None
-    if not isinstance(data, dict) or not data.get("title"):
-        return None
-    try:
-        return NameGuess.model_validate(data)
+        return NameGuess.model_validate(found)
     except ValidationError:
         return None
 
@@ -242,10 +252,16 @@ def safe_relative_path(path: str) -> str:
     return posixpath.normpath(p)
 
 
-def guess_name(p: ai_chat.Provider, relative_path: str) -> Optional[NameGuess]:
-    """What the model thinks the file is, or None when its answer can't be used. IntegrationError when the provider
-    fails (unreachable, key refused, quota): the caller tries again later."""
-    answer = ai_chat.complete(p, SYSTEM_PROMPT, f"Path: {safe_relative_path(relative_path)}")
+def guess_name(p: ai_chat.Provider, relative_path: str, *, timeout: int = ai_chat.TIMEOUT_SECONDS,
+               retry: bool = True) -> Optional[NameGuess]:
+    """What the model thinks the file is, or None when its answer can't be used (no JSON, or no text at all).
+    IntegrationError when the provider fails (unreachable, key refused, quota): the caller tries again later."""
+    try:
+        answer = ai_chat.complete(p, SYSTEM_PROMPT, f"Path: {safe_relative_path(relative_path)}", timeout=timeout,
+                                  retry=retry)
+    except ai_chat.NoAnswer:
+        logger.info("IA: el modelo no ha devuelto texto para esta ruta; se ignora")
+        return None
     guess = parse_answer(answer)
     if guess is None:
         logger.info("IA: la respuesta del modelo no es el JSON pedido; se ignora")

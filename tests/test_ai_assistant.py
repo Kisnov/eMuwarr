@@ -384,3 +384,69 @@ def test_ids_nuevos_borran_la_marca_de_la_ia():
     raw = {"candidatos": [], "ia": {"estado": "sin_respuesta"}}
     assert carpeta._anotar_ids(raw, {}, {"tmdb": "2"}) is True
     assert "ia" not in raw and "candidatos" not in raw and raw["ids"] == {"tmdb": "2"}
+
+
+def test_un_400_de_openai_se_prueba_como_modelo_de_razonamiento(http_falso):
+    http_falso.responde(respuesta(400, json={"error": {"message": "Unsupported parameter: 'max_tokens'"}}),
+                        respuesta(200, json=_openai("hola")))
+    p = ai_chat.Provider(ai_chat.OPENAI_CHAT, "https://api.openai.com/v1", "razonador", api_key="sk-1")
+    assert ai_chat.complete(p, "s", "u") == "hola"
+    primero, segundo = (json.loads(r.content) for r in http_falso.peticiones)
+    assert "temperature" in primero and "max_tokens" in primero
+    assert "temperature" not in segundo and "max_tokens" not in segundo
+    assert segundo["max_completion_tokens"] == ai_chat.MAX_TOKENS
+
+
+def test_sin_reintento_si_no_hay_tiempo(http_falso):
+    http_falso.responde(respuesta(503, json={}))
+    with pytest.raises(IntegrationError):
+        ai_chat.complete(OLLAMA, "s", "u", retry=False)
+    assert len(http_falso.peticiones) == 1
+
+
+def test_la_respuesta_de_un_modelo_que_razona():
+    texto = ('<think>El formato es {"title": "ejemplo", "year": 2000}; el nombre lleva 1966…</think>\n'
+             + json.dumps(GUESS))
+    assert ai_assistant.parse_answer(texto).title == TITULO
+    # Of two objects, the last one with a title (the answer after an example).
+    dos = '{"title": "Ejemplo", "year": 2000} y la respuesta: ' + json.dumps(GUESS) + " {sin json}"
+    assert ai_assistant.parse_answer(dos).year == 1966
+
+
+@pytest.mark.parametrize("fallos", [
+    [respuesta(200, json=_openai(""))],
+    # A 400 is tried once more as a reasoning model's request first.
+    [respuesta(400, json={"error": {"message": "content filtered"}})] * 2,
+])
+def test_un_fallo_de_una_pregunta_marca_ese_titulo_y_sigue(conn, raiz, tmdb_falso, http_falso, fallos):
+    _escanear(conn, raiz, RARO, "Pelis/zz9.otra.2020.mkv")
+    _encender(conn)
+    http_falso.responde(*fallos, respuesta(200, json=_openai(json.dumps(GUESS))))
+    r = carpeta.identificar_pendientes(conn, pausa=0)
+    assert r["error_ia"] is None and r["sugeridas_ia"] == 1 and r["quedan_ia"] == 0
+    estados = sorted(json.loads(f["raw_json"])["ia"]["estado"] for f in conn.execute(
+        "SELECT raw_json FROM library_items WHERE item_type = 'movie'"))
+    assert estados == ["sin_respuesta", "sugerida"]
+
+
+def test_la_pregunta_cabe_en_el_tiempo_que_queda(conn, raiz, tmdb_falso, monkeypatch):
+    _escanear(conn, raiz, RARO, "Pelis/zz9.otra.2020.mkv")
+    _encender(conn)
+    llamadas = []
+
+    def adivina(p, ruta, *, timeout, retry):
+        llamadas.append((timeout, retry))
+        return None
+
+    monkeypatch.setattr(ai_assistant, "guess_name", adivina)
+    ahora = [0.0]
+
+    def reloj():
+        ahora[0] += 10
+        return ahora[0]
+
+    # Each look at the clock is 10 s later: the first title gets what is left, the second no longer fits.
+    carpeta.identificar_pendientes(conn, pausa=0, segundos=55, reloj=reloj)
+    assert len(llamadas) == 1
+    timeout, retry = llamadas[0]
+    assert timeout <= 40 and retry is False

@@ -41,4 +41,8 @@ temporada, capítulos, título original y confianza; una respuesta que no lo sea
 - Solo por títulos que ni los ids ni la búsqueda en TMDb han resuelto, y cada uno una vez (hasta que cambien sus ids).
 - Como mucho 10 por pasada de la tarea, en el tiempo que le quede; el resto, en las siguientes.
 - Si el proveedor falla (no responde, clave rechazada, cuota agotada), la pasada se para y lo vuelve a intentar con el
-  intervalo normal de la tarea. El registro de la tarea dice cuántas sugerencias ha hecho y por qué ha parado.
+  intervalo normal de la tarea. Si solo rechaza una pregunta o contesta en blanco, ese título se marca y sigue con el
+  siguiente. El registro de la tarea dice cuántas sugerencias ha hecho y por qué ha parado.
+- Una pregunta no pasa del tiempo que le queda a la pasada: si no da para otra, espera a la siguiente.
+- Con modelos que razonan (`qwen3`, `deepseek-r1`, los o-series de OpenAI) se descarta el bloque `<think>` y se toma
+  el JSON de la respuesta.

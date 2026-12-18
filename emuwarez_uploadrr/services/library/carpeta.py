@@ -20,7 +20,7 @@ from typing import Optional
 
 from ... import i18n
 from ...database import delete_state, get_state, set_state
-from ...integrations import tmdb
+from ...integrations import ai_chat, tmdb
 from ...integrations.base import IntegrationError, extract_release_group, texto_de_error
 from ...models import InstanceConfig, LibraryItem, LocalStatus, MediaKind, NomenclatureStatus
 from ..full_disc import BDMV, DISC_FOLDERS, VIDEO_TS, disc_folder_root, disc_size, disc_source, main_stream
@@ -893,7 +893,17 @@ def _propuesta_de_ia(kind: str, guess, conn) -> Optional[dict]:
     return {"tmdb_id": c["tmdb_id"], "tipo": kind, "titulo": c["titulo"], "anio": c["anio"], "poster_url": c["poster_url"]}
 
 
-def _sugerir_con_ia(conn, fila: dict, proveedor) -> str:
+def _rechazo_de_la_pregunta(exc: IntegrationError) -> bool:
+    """A provider answer about this one question (a 4xx such as a content filter's 400), not the provider, its URL,
+    its key or its quota failing: the title is marked and the pass goes on with the next one."""
+    return exc.status is not None and 400 <= exc.status < 500 and exc.status not in (401, 403, 404, 408, 429)
+
+
+# The shortest model call worth starting with the time a pass has left.
+IA_PLAZO_MINIMO = 15
+
+
+def _sugerir_con_ia(conn, fila: dict, proveedor, plazo: float | None = None) -> str:
     """One title for the AI assistant: «sugerida» (TMDb has what it guessed; left as an AI suggestion for the user to
     confirm), «sin_ficha» (TMDb has nothing like it) or «sin_respuesta» (no usable answer). Marked either way, so it
     isn't asked again until its ids change. A provider or TMDb failure goes through unmarked: the next pass retries."""
@@ -910,7 +920,17 @@ def _sugerir_con_ia(conn, fila: dict, proveedor) -> str:
         return "sin_respuesta"
     if conn.in_transaction:
         conn.commit()  # nothing held while the model thinks
-    guess = guess_name(proveedor, relativa)
+    timeout = ai_chat.TIMEOUT_SECONDS if plazo is None else int(max(IA_PLAZO_MINIMO, min(ai_chat.TIMEOUT_SECONDS,
+                                                                                     plazo)))
+    try:
+        # A second try after a server error only fits when the pass has time for two calls.
+        guess = guess_name(proveedor, relativa, timeout=timeout, retry=plazo is None or plazo >= 2 * timeout)
+    except IntegrationError as exc:
+        if not _rechazo_de_la_pregunta(exc):
+            raise
+        logger.info("IA: el proveedor rechaza la pregunta por «%s» (HTTP %s); se pasa al siguiente", fila["title"],
+                    exc.status)
+        guess = None
     if guess is None:
         _anotar(conn, fila["id"], {"ia": {"estado": "sin_respuesta"}}, raw)
         return "sin_respuesta"
@@ -935,10 +955,11 @@ def _pasada_ia(conn, proveedor, fin: float, reloj, dormir, pausa: float) -> tupl
         (TIPO, IA_POR_PASADA)).fetchall()]
     sugeridas = 0
     for fila in filas:
-        if reloj() >= fin:
+        queda = fin - reloj()
+        if queda < IA_PLAZO_MINIMO:  # not enough left for a model call: the next pass goes on
             break
         try:
-            if _sugerir_con_ia(conn, fila, proveedor) == "sugerida":
+            if _sugerir_con_ia(conn, fila, proveedor, queda) == "sugerida":
                 sugeridas += 1
         except IntegrationError as exc:
             error = texto_de_error(exc, proveedor.api_key)

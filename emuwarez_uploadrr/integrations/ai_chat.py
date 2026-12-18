@@ -7,7 +7,8 @@
 
 Both go through `base.request_json` (so `http_cliente.pedir`): its timeouts, the clock limit around DNS and its
 error sentences, with the key masked in anything logged. A failure is an `IntegrationError`; only a server error
-(5xx, Anthropic's 529 «overloaded») is tried once more. Prompts and answers are logged at DEBUG only, never the key.
+(5xx, Anthropic's 529 «overloaded») is tried once more, and an OpenAI-style 400 once without `temperature` and with
+`max_completion_tokens` (what OpenAI's reasoning models take). Prompts and answers are logged at DEBUG only, never the key.
 """
 from __future__ import annotations
 
@@ -30,6 +31,11 @@ ANTHROPIC_VERSION = "2026-10-21"
 # A local model on a NAS CPU can take a while for a short answer.
 TIMEOUT_SECONDS = 90
 MAX_TOKENS = 2048
+
+
+class NoAnswer(IntegrationError):
+    """The provider answered, but with no usable text for this question (empty, cut short or refused): a failure of
+    this one question, not of the provider. Status 200."""
 
 
 @dataclass(frozen=True)
@@ -65,6 +71,14 @@ def _openai_request(provider: Provider, system: str, user: str, max_tokens: int)
     return headers, body
 
 
+def _openai_reasoning_body(body: dict) -> dict:
+    """The same request for OpenAI's reasoning models, which answer 400 to `temperature` and `max_tokens`: no
+    temperature, and the limit as `max_completion_tokens`."""
+    nuevo = {k: v for k, v in body.items() if k not in ("temperature", "max_tokens")}
+    nuevo["max_completion_tokens"] = body["max_tokens"]
+    return nuevo
+
+
 def _openai_text(data: Any) -> Optional[str]:
     choices = data.get("choices") if isinstance(data, dict) else None
     if not choices or not isinstance(choices[0], dict):
@@ -95,9 +109,9 @@ def _anthropic_text(data: Any) -> Optional[str]:
 
 
 def complete(provider: Provider, system: str, user: str, *, timeout: int = TIMEOUT_SECONDS,
-             max_tokens: int = MAX_TOKENS) -> str:
-    """The model's text answer. IntegrationError when the provider can't be reached, refuses the call or answers
-    with no text."""
+             max_tokens: int = MAX_TOKENS, retry: bool = True) -> str:
+    """The model's text answer. IntegrationError when the provider can't be reached or refuses the call; NoAnswer
+    when it answers with no text. `retry=False` leaves out the second try after a server error (no time for it)."""
     if provider.api_type not in API_TYPES:
         raise IntegrationError(t("Tipo de API de IA desconocido: {tipo}", tipo=provider.api_type))
     if not (provider.model or "").strip():
@@ -112,11 +126,17 @@ def complete(provider: Provider, system: str, user: str, *, timeout: int = TIMEO
                                 api_key=provider.api_key if anthropic else None)
             break
         except IntegrationError as exc:
-            if attempt == 2 or exc.status is None or exc.status < 500:
+            if attempt == 2 or exc.status is None:
+                raise
+            if exc.status == 400 and not anthropic and "temperature" in body:
+                logger.info("IA: el proveedor rechaza la petición (HTTP 400); se prueba sin temperature ni max_tokens")
+                body = _openai_reasoning_body(body)
+                continue
+            if exc.status < 500 or not retry:
                 raise
             logger.info("IA: el proveedor ha fallado (HTTP %s); se prueba una vez más", exc.status)
     text = (_anthropic_text if anthropic else _openai_text)(data)
     if not text or not text.strip():
-        raise IntegrationError(t("El proveedor de IA no ha devuelto texto"))
+        raise NoAnswer(t("El proveedor de IA no ha devuelto texto"), status=200)
     logger.debug("IA %s %s respondió: %s", provider.api_type, provider.model, text)
     return text
