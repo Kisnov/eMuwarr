@@ -18,7 +18,7 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Optional
 
-from . import disc_info, emu_format, media_probe, transient_failures
+from . import disc_info, emu_format, media_probe, track_notices, transient_failures
 from .full_disc import disc_folder_root, is_full_disc
 from ..i18n import language, t
 from ..integrations.base import texto_de_error
@@ -513,7 +513,11 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     report = {"available": True, "message": None, "rows": rows, "audio_summary": audio_summary,
               "resolution": resolution, "pistas_sin_idioma": sin_idioma,
                "audio_by_language": audio_by_language,
-               "source_signals": source_signals}
+               "source_signals": source_signals,
+               # Forced subtitles marked wrong and audio tracks that don't last as long as the video: notices only.
+               # Not for a disc, whose report is a playlist's.
+               "track_notices": (track_notices.track_notices(info) if not is_full_disc(str(p))
+                                 else {"forced_subtitles": [], "audio_duration": []})}
     # A medias no se guarda: la próxima lectura vuelve a pasar la herramienta.
     _incompleto = _engine_on and (_engine_result is None or bool(_engine_result.get("partial")))
     if _incompleto:

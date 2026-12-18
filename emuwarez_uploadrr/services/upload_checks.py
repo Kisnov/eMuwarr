@@ -95,6 +95,25 @@ _DISCO_BETA = N_("Subir un disco completo (Full BluRay o FDVD) es nuevo y solo s
                  "capturas y el torrent.")
 
 
+def _track_notices(path: str, chosen: dict | None, add_skip, conn: sqlite3.Connection) -> None:
+    """Yellow checks for what MediaInfo shows in the tracks (services/track_notices.py): forced subtitles marked wrong,
+    an audio track that doesn't last as long as the video. They never block. The report is the one the wizard's name
+    already read (same file and chosen languages, so it comes from the cache)."""
+    from .media_info_service import build_mediainfo_report
+    from .mkv_remux import IDIOMAS_ELEGIBLES
+    try:
+        # As the nomenclature asks for it ({position: code}), so the cached report is reused.
+        languages = {int(k): v for k, v in (chosen or {}).items() if v in IDIOMAS_ELEGIBLES} or None
+    except (TypeError, ValueError, AttributeError):
+        languages = None
+    notices = build_mediainfo_report(path, idiomas_audio=languages, conn=conn).get("track_notices") or {}
+    if notices.get("forced_subtitles"):
+        add_skip("forced_subtitles", t("Revisa qué subtítulos van como forzados"), " ".join(notices["forced_subtitles"]))
+    if notices.get("audio_duration"):
+        add_skip("audio_duration", t("Una pista de audio no dura lo mismo que el vídeo"),
+                 " ".join(notices["audio_duration"]))
+
+
 def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "all",
                       provider_override: str | None = None, ajustes: dict | None = None,
                       tracker: str = POR_DEFECTO) -> dict:
@@ -371,6 +390,8 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         if is_full_disc(local_path):
             # Full discs are new and were only tried on synthetic discs (Gabriel has none to test): said, not blocked.
             add_skip("disco_beta", t("Disco completo: subida en beta"), t(_DISCO_BETA))
+        else:
+            _track_notices(local_path, elegidos, add_skip, conn)
         if not subible():
             return done()
 
