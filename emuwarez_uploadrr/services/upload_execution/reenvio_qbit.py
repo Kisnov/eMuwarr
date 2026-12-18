@@ -24,6 +24,7 @@ from ..uploadrr_events import (
     EventState, EventFollower, delete_file, failure_message, prepare_file,
 )
 from ..uploadrr_progress import parse_uploadrr_progress
+from ..structured_log import duration_ms, log_event
 from .comun import QBIT_AÑADIDO, _collect_secrets, _get_db_conn, _now, logger, mensaje_qbit_fallo, redact_secrets
 from .config import borrar_config_de_la_subida, preparar_config_de_la_subida, sin_config_por_subida
 from .consultas import build_uploadrr_execution_command, get_upload_job, tracker_del_trabajo
@@ -137,7 +138,7 @@ def reenviar_a_qbittorrent(job_id: int, *, conn=None, wait: bool = False) -> dic
             logger.warning("Reenvío %s: no se pudo registrar el fallo al arrancar", job_id, exc_info=True)
         _write_final_state(job_id, FALLIDO)
         return {"ok": False, "error": "sin_hilo", "message": mensaje}
-    logger.info("Reenvío a qBittorrent (job %s, torrent %s)", job_id, torrent_id)
+    log_event(logger, "qbit_resend", "start", "Reenvío a qBittorrent", job=job_id, torrent=torrent_id)
     if wait:
         hilo.join()
     return {"ok": True, "error": None, "message": t("Reenviando a qBittorrent.")}
@@ -228,11 +229,14 @@ def _lanzar(job_id: int, torrent_id: str, cmd: dict, secrets: list[str], destino
 
 
 def _reenviar(job_id: int, torrent_id: str, cmd: dict, secrets: list[str], destino=EMU) -> None:
+    empezada = time.monotonic()
     try:
         resultado, final = _lanzar(job_id, torrent_id, cmd, secrets, destino)
     except Exception as exc:
         resultado = FALLIDO
         final = t("Reenvío a qBittorrent fallido: {error}", error=redact_secrets(texto_de_error(exc), secrets))
+    log_event(logger, "qbit_resend", "end" if resultado == OK else "fail", "Reenvío a qBittorrent", job=job_id,
+              torrent=torrent_id, durationMs=duration_ms(empezada), error=None if resultado == OK else final)
     try:
         append_upload_log(job_id, "info" if resultado == OK else "error", final, stream="system")
         if resultado == OK:

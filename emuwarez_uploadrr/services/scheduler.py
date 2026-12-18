@@ -22,10 +22,12 @@ Reuses existing sync functions/logging wherever they already exist:
 """
 from __future__ import annotations
 
+import logging
 import os
 import re
 import sqlite3
 import threading
+import time as monotonic_clock
 from datetime import datetime, time, timedelta, timezone, tzinfo
 from typing import Callable, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -33,6 +35,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from ..i18n import N_, language, t
 from ..integrations.base import texto_de_error
 from .events import EVENT_TASK, EVENT_TASK_SKIPPED, EVENT_TASK_STARTED, publish
+from .structured_log import duration_ms, log_event
+
+logger = logging.getLogger("emuwarez.scheduler")
 
 TASK_LIBRARY_SYNC = "sync-library"
 TASK_EMU_SYNC = "sync-emu-requests"
@@ -536,6 +541,10 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
     with _RUNNING_LOCK:
         _RUNNING[task_key] = _RUNNING.get(task_key, 0) + 1
     publish(EVENT_TASK_STARTED, {"task_key": task_key})
+    # The tasks that run every few minutes log at DEBUG unless they fail, so the log isn't one line a minute.
+    nivel = logging.DEBUG if task_key in SIN_HISTORIAL else None
+    empezada = monotonic_clock.monotonic()
+    log_event(logger, "task", "start", "Tarea programada", level=nivel, task=task_key, manual=manual)
     try:
         status, summary = executor(conn)
     except Exception as exc:
@@ -546,6 +555,12 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
             if _RUNNING[task_key] <= 0:
                 del _RUNNING[task_key]
 
+    if status == "failed":
+        log_event(logger, "task", "fail", "Tarea programada", task=task_key, manual=manual,
+                  durationMs=duration_ms(empezada), error=summary)
+    else:
+        log_event(logger, "task", "end", "Tarea programada", level=nivel, task=task_key, manual=manual,
+                  status=status, durationMs=duration_ms(empezada))
     task = get_scheduled_task(conn, task_key) or task  # el horario pudo cambiar mientras corría
     if status == "busy":
         # Una subida en marcha: se reintenta en el siguiente tick, sin tocar la última ejecución ni avisar cada minuto.

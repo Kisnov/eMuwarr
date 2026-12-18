@@ -33,6 +33,7 @@ from typing import Any
 from .. import i18n
 from ..database import connect, row_to_dict, rows_to_dicts
 from ..integrations.base import texto_de_error
+from .structured_log import duration_ms, log_event
 
 logger = logging.getLogger("emuwarez.upload")
 
@@ -842,7 +843,7 @@ def _fail(job_id: int, message: str) -> None:
         append_upload_log(job_id, "error", message, stream="system", conn=conn)
     finally:
         conn.close()
-    logger.warning("Job %s en cola falló durante la preparación: %s", job_id, message)
+    log_event(logger, "upload_prep", "fail", "La preparación de la subida falló", job=job_id, error=message)
     _notify_upload_failed(job_id, message)
 
 
@@ -2224,6 +2225,8 @@ def _run_queued_job(job_id: int) -> None:
 
     conn = connect()
     trabajo = None
+    empezada = time.monotonic()
+    log_event(logger, "upload_prep", "start", "Preparación de la subida", job=job_id)
     try:
         trabajo = _cargar_trabajo(job_id, conn)
         if trabajo is None:
@@ -2232,15 +2235,19 @@ def _run_queued_job(job_id: int) -> None:
             if not _mark(job_id, stage=paso.stage, **({"started_at": _now_iso()} if i == 0 else {})):
                 append_upload_log(job_id, "info", i18n.t("Subida cancelada; se detiene la preparación."),
                                   stream="system", conn=conn)
+                log_event(logger, "upload_prep", "end", "Preparación de la subida", job=job_id, paso=paso.clave,
+                          resultado="cancelada", durationMs=duration_ms(empezada))
                 return
             if paso.fase:
                 mark_phase_started(job_id, paso.fase)
             if not paso.correr(trabajo):
-                return
+                return  # the step already failed the job: `_fail` wrote its `fail` line
             if paso.fase and paso.cierra_fase:
                 mark_phase_done(job_id, paso.fase)
             if paso.despues:
                 paso.despues(trabajo)
+        log_event(logger, "upload_prep", "end", "Preparación de la subida", job=job_id, resultado="lanzada",
+                  durationMs=duration_ms(empezada))
     except Exception as exc:
         # Last-resort net: every step above already has its own try/except
         # that fails the job with a specific reason, but anything genuinely
