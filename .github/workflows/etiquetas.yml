@@ -1,9 +1,10 @@
 name: Etiquetas
 
-# Pone la etiqueta del PR según el prefijo de su rama (.github/labeler.yml). pull_request_target para que también
-# funcione en PR desde forks; no hace checkout ni ejecuta nada del PR, solo lee su rama.
+# Labels each PR by its branch prefix (.github/labeler.yml). `pull_request`, not `pull_request_target`: GitHub now
+# blocks the latter by default on public repositories (every run was a startup failure since 2026-12-03). A PR from a
+# fork gets a read-only token, so it stays unlabelled; label it by hand if it matters for the release notes.
 on:
-  pull_request_target:  # zizmor: ignore[dangerous-triggers] no hay checkout ni código del PR
+  pull_request:
     types: [opened, reopened]
 
 permissions: {}
