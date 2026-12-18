@@ -50,6 +50,8 @@ tasks: dict[str, str] = {
     "{imported} elementos importados, {missing} no disponibles": "{imported} items imported, {missing} not available",
     "(1 instancia con error)": "(1 instance with an error)",
     "({n} instancias con error)": "({n} instances with an error)",
+    "(1 instancia leída en parte)": "(1 instance read in part)",
+    "({n} instancias leídas en parte)": "({n} instances read in part)",
     "Esperando {s}s (mínimo 1 hora entre sincronizaciones)": "Waiting {s}s (at least 1 hour between syncs)",
     "{imported} peticiones importadas, {matched} cruces": "{imported} requests imported, {matched} matches",
     "Ya hay una sincronización del catálogo en marcha": "A catalogue sync is already running",

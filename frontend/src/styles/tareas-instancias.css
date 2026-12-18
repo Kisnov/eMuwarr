@@ -838,7 +838,13 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
 }
 
 /* ---- Instancias ---- */
-.inst-pagina { height: 100%; }
+/* List + panel, as in Tareas: the instances on the left, the open one's panel on the right; under the list, the two
+   scheduled tasks behind what the page shows (under the panel on a wide page or beside a long list: InstancesPage
+   `checksUnderPanel`). A narrow screen (≤ 900 px) stacks them and opens the panel under its row. */
+.inst-pagina {
+  height: 100%;
+  container: inst-page / inline-size;
+}
 
 .inst-cabecera-acciones {
   display: flex;
@@ -847,6 +853,102 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
   align-items: center;
   justify-content: flex-end;
 }
+
+.inst-resumen {
+  display: flex;
+  margin: 0;
+}
+
+/* The region stays (so a new count is announced) but takes no gap while it is empty. */
+.inst-resumen:empty { margin-right: -10px; }
+
+/* «N con error» opens the next failing instance: the health pill, as a button. */
+.inst-estado.inst-resumen__next {
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  min-height: 28px;
+  cursor: pointer;
+}
+
+.inst-estado.inst-resumen__next:hover {
+  background: color-mix(in srgb, var(--color-error) 20%, transparent);
+}
+
+.inst-estado.inst-resumen__next:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* By touch, as tall as the header's other buttons. */
+@media (pointer: coarse) {
+  .inst-estado.inst-resumen__next { min-height: var(--tap-min); }
+}
+
+.inst-view {
+  display: grid;
+  grid-template-columns: minmax(330px, 2fr) minmax(0, 3fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas: "list main" "checks main";
+  gap: 16px;
+  align-items: start;
+}
+
+/* The checks in the panel's column, under the panel: the list has the left column to itself. */
+.inst-view.inst-view--checks-under-panel {
+  grid-template-rows: auto;
+  grid-template-areas: "list main";
+}
+
+/* Very wide (Gabriel's 2460 px): a long list (8 or more) goes into two columns, so it ends near the panel and the
+   checks instead of running far below them. Row by row, so two rows side by side share their height and the hairlines
+   meet across the rule between the columns. */
+@container inst-page (min-width: 1800px) {
+  .inst-view:not(.inst-view--stacked) .inst-lista.inst-list--long {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .inst-lista.inst-list--long > .inst-row:nth-child(2) { border-top: 0; }
+  .inst-lista.inst-list--long > .inst-row:nth-child(even) { border-left: 1px solid var(--border); }
+  /* The open row's bar on its outer edge: in the left column on the left, away from the rule between the columns (the
+     right column keeps it on the right, by the panel). A failing open row there has its red bar outside, then this. */
+  :root:not([data-theme="high-contrast"]) .inst-view:not(.inst-view--stacked) .inst-list--long > .inst-row--selected:nth-child(odd) {
+    box-shadow: inset 3px 0 0 var(--text-accent);
+  }
+  :root:not([data-theme="high-contrast"]) .inst-view:not(.inst-view--stacked) .inst-list--long > .inst-row--selected.inst-row--error:nth-child(odd) {
+    box-shadow: inset 3px 0 0 color-mix(in srgb, var(--color-error) 75%, transparent), inset 6px 0 0 var(--text-accent);
+  }
+}
+
+.inst-view--stacked {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  grid-template-areas: "list" "checks";
+}
+
+.inst-view__list { grid-area: list; min-width: 0; }
+.inst-view__checks { grid-area: checks; min-width: 0; }
+
+.inst-view__main {
+  grid-area: main;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* The panel's column stays in view while a long list scrolls past it (as Tareas' list does beside its panel), so the
+   last row's panel and actions are on screen when it is chosen. Taller than what is left of the window (a laptop at a
+   large UI scale), it scrolls on its own rather than hiding its end. */
+.inst-view:not(.inst-view--stacked) > .inst-view__main {
+  position: sticky;
+  top: 12px;
+  max-height: calc(var(--vh100) - var(--topbar-height) - 36px);
+  overflow-y: auto;
+}
+
+.inst-view__main > .card.inst-nueva { margin-bottom: 0; }
 
 /* Formulario de una instancia nueva. */
 .card.inst-nueva { margin-bottom: 20px; }
@@ -893,42 +995,135 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
   flex-wrap: wrap;
 }
 
-/* Lista: una tarjeta por instancia; su estado va en la insignia del nombre. */
 /* One panel with a row per instance, split by hairlines (like Tareas and Configuración's overview). */
 .placeholder-card.inst-lista {
   list-style: none;
   margin: 0;
   padding: 0;
   overflow: hidden;
-}
-
-.inst-tarjeta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 16px;
-  padding: 12px 16px 12px 18px;
-  transition: background-color 0.15s;
+  container-type: inline-size;
 }
 
 .inst-lista > .inst-tarjeta + .inst-tarjeta {
   border-top: 1px solid var(--border);
 }
 
-.inst-tarjeta:hover {
+.inst-row {
+  transition: background-color 0.15s;
+}
+
+.inst-row:hover {
   background: var(--bg-card-hover);
 }
 
+/* The open instance: a light tint of the accent and a bar on the edge that meets the panel. */
+.inst-row--selected,
+.inst-row--selected:hover {
+  background: color-mix(in srgb, var(--text-accent) 7%, transparent);
+}
 
-.inst-tarjeta .instance-card-info { min-width: min(100%, 320px); }
-.inst-tarjeta .instance-card-actions { flex-wrap: wrap; justify-content: flex-end; }
+.inst-view:not(.inst-view--stacked) .inst-row--selected {
+  box-shadow: inset -3px 0 0 var(--text-accent);
+}
+
+/* A failing instance: a bar of the error colour on its leading edge, so it is found down the list at a glance. */
+.inst-row--error,
+.inst-view--stacked .inst-row--selected.inst-row--error {
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--color-error) 75%, transparent);
+}
+
+.inst-view:not(.inst-view--stacked) .inst-row--selected.inst-row--error {
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--color-error) 75%, transparent), inset -3px 0 0 var(--text-accent);
+}
+
+/* Kind; name, flags and the health pill right after them (where Tareas' rows say how they are); under them the address
+   and what it brings to the library; a failing one adds why, and what a test or sync from here said. One button lies
+   over the whole row and chooses it; what is drawn on top lets the pointer through to it, but for the address and the
+   reason, which show their full text on hover (a click on them chooses the row too). */
+.inst-row__main {
+  position: relative;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  grid-template-areas: "icon name" "icon data" "icon reason" "icon results";
+  align-items: start;
+  column-gap: 12px;
+  min-height: 52px;
+  padding: 10px 14px 10px 16px;
+  cursor: pointer;
+}
+
+.inst-view--stacked .inst-row__main {
+  grid-template-columns: 22px minmax(0, 1fr) 14px;
+  grid-template-areas: "icon name chev" "icon data chev" "icon reason chev" "icon results chev";
+  scroll-margin-top: 8px;
+}
+
+.inst-row__body { display: contents; }
+.inst-row__body > .inst-nombre { grid-area: name; }
+.inst-row__body > .inst-datos { grid-area: data; min-width: 0; }
+.inst-row__body > .inst-row__reason { grid-area: reason; }
+.inst-row__body > .inst-resultados { grid-area: results; }
+
+.inst-row__select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding: 0;
+  font: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.inst-row__select:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+  border-radius: var(--radius-small);
+}
+
+.inst-row__main > :not(.inst-row__select, .inst-row__body),
+.inst-row__body > * {
+  position: relative;
+  pointer-events: none;
+}
+
+.inst-row__body .instance-card-url,
+.inst-row__body > .inst-row__reason { pointer-events: auto; }
+
+.inst-row__icon { grid-area: icon; display: flex; padding-top: 1px; }
+.inst-row__state { display: inline-flex; }
+
+/* Why a failing (red) or partly synced (amber) instance is so: a label that never wraps, then the reason, up to two
+   lines; the full text is its tooltip, and the panel says it whole. */
+.inst-row__reason {
+  margin: 3px 0 0;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--color-error-pale);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.inst-row__reason--aviso { color: var(--color-warning-soft); }
+
+.inst-row__reason-label {
+  margin-right: 4px;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+.inst-row__chevron { grid-area: chev; align-self: center; display: flex; color: var(--text-muted); }
 
 .inst-nombre {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
 }
 .inst-titulo {
   margin: 0;
@@ -936,7 +1131,18 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
   font-weight: 700;
   color: var(--text-primary);
 }
+.inst-row .inst-titulo {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
 .badge.inst-etiqueta { padding: 1px 6px; }
+
+/* An edit left open while another instance is on screen. */
+.inst-row__editing {
+  font-size: 11.5px;
+  color: var(--color-warning-soft);
+}
 
 /* El estado de la instancia: punto, texto y color por tono. */
 .inst-estado {
@@ -968,23 +1174,36 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
   background: color-mix(in srgb, var(--color-error) 12%, transparent);
   border-color: color-mix(in srgb, var(--color-error) 30%, transparent);
 }
+.inst-estado--aviso {
+  color: var(--color-warning-soft);
+  background: color-mix(in srgb, var(--color-warning) 12%, transparent);
+  border-color: color-mix(in srgb, var(--color-warning) 30%, transparent);
+}
 
-/* The address leads the data line and is the one that gives way when the row is narrow. */
+/* The address leads the row's data line and is the one that gives way when the row is narrow: cut with an ellipsis,
+   its full text on hover. */
 .inst-datos > .inst-datos__url {
   flex: 0 1 auto;
   min-width: 0;
-  /* Capped, so a long path is cut instead of pushing the key and the dates onto another line. */
+  /* Capped, so a long path is cut instead of pushing the title count onto another line. */
   max-width: min(100%, 40ch);
 }
-.inst-datos .instance-card-url { overflow-wrap: normal; }
+.inst-datos .instance-card-url {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+}
+.inst-datos > .inst-datos__count { flex: none; white-space: nowrap; }
 
 /* Datos sueltos: cada uno con su nombre y su valor. */
 .inst-datos {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 20px;
-  margin: 4px 0 0;
+  flex-wrap: nowrap;
+  gap: 2px 18px;
+  margin: 3px 0 0;
   font-size: 12px;
+  line-height: 1.45;
 }
 .inst-datos > div {
   display: flex;
@@ -997,18 +1216,191 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
-
+/* What a test or sync from here said. The region is always there (so it is announced) and takes no room empty. */
 .inst-resultados {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 14px;
-  margin-top: 8px;
-  font-size: 12.5px;
+  gap: 2px 14px;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
+.inst-resultados:empty { margin-top: 0; }
 .inst-resultado--ok { color: var(--color-available-soft); }
 .inst-resultado--error { color: var(--color-error-soft); }
 .inst-resultado--aviso { color: var(--color-warning-soft); }
 .inst-resultado--neutro { color: var(--text-secondary); }
+
+/* The open instance's panel. Beside the list it is a card of its own; under its row (narrow screens) it is the row's
+   continuation, inside the list's card. */
+.inst-panel {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.placeholder-card.inst-panel {
+  padding: 18px 20px 16px;
+}
+
+.inst-panel__header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* Kind, name, flags and health, and the panel's actions right after them, not at the far edge of a wide panel. */
+.inst-panel__title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+.inst-panel__name {
+  margin: 0;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
+
+.inst-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: 8px;
+}
+
+/* The panel's actions get the 32 px control height (the small buttons are 25). */
+.inst-panel__actions > .btn { min-height: 32px; }
+
+.inst-panel__header > .inst-resultados {
+  margin: 0;
+  font-size: 13px;
+}
+
+/* How it has been doing: the watch (when that is what fails it), its last sync and its last test, one per line, label
+   and value. A reason goes on its own line under the time, whole: the panel never cuts it. */
+.inst-status {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 16px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.inst-status > div { display: contents; }
+.inst-status dt { color: var(--text-muted); white-space: nowrap; }
+.inst-status dd {
+  margin: 0;
+  min-width: 0;
+  max-width: 110ch;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.inst-status__reason {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.inst-status__reason--error { color: var(--color-error-pale); }
+
+/* A phone: each label over its value. */
+@container (max-width: 420px) {
+  .inst-status { grid-template-columns: minmax(0, 1fr); row-gap: 1px; }
+  .inst-status > div + div > dt { padding-top: 7px; }
+}
+.inst-status__reason--aviso { color: var(--color-warning-soft); }
+
+/* Connection, what it brings to the library and its dates: label and value on one line, like Configuración's
+   overview, in a regular grid split by hairlines. One column on a narrow panel; two, the address over both, once they
+   fit; on a wide panel one row with every fact, the address the widest. */
+.inst-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+
+.inst-facts > div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 16px 7px 0;
+  border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+
+@container (min-width: 520px) {
+  .inst-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .inst-facts > .inst-facts__address { grid-column: 1 / -1; }
+  /* A folder has three facts under its path: the last takes the row. */
+  .inst-facts--4 > :last-child { grid-column: 1 / -1; }
+}
+
+@container (min-width: 980px) {
+  .inst-facts--5 { grid-template-columns: minmax(0, 1.6fr) repeat(4, minmax(0, 1fr)); }
+  .inst-facts--4 { grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)); }
+  .inst-facts > .inst-facts__address,
+  .inst-facts--4 > :last-child { grid-column: auto; }
+}
+
+.inst-facts dt {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.inst-facts dd {
+  margin: 0;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.inst-facts dd.inst-facts__mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+/* «Eliminar», the one thing here that can't be undone: right under the facts, quiet (text in the error colour, no
+   fill), tinted only on hover. */
+.inst-panel__footer {
+  display: flex;
+  margin-top: -6px;
+}
+
+.btn.inst-delete {
+  margin-left: -10px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--color-error-pale);
+}
+
+.btn.inst-delete:hover {
+  background: color-mix(in srgb, var(--color-error) 14%, transparent);
+  border-color: color-mix(in srgb, var(--color-error) 30%, transparent);
+}
+
+/* Under its row: the row is the header, so the panel starts with its actions, lined up with the name. */
+.inst-panel--under-row {
+  padding: 0 16px 16px 50px;
+}
+
+.inst-panel__actions.inst-panel__actions--under-row { margin-left: 0; }
+.inst-panel--under-row .btn { min-height: 40px; }
 
 .inst-edicion { width: 100%; }
 .inst-titulo.inst-titulo-edicion {
@@ -1016,6 +1408,90 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
   align-items: center;
   gap: 8px;
   margin-bottom: 12px;
+}
+.inst-panel--under-row.inst-panel--editing { padding-top: 4px; }
+
+/* The scheduled tasks behind the page: the health check and the library sync, how often and what they said last. */
+.placeholder-card.inst-auto {
+  padding: 14px 16px 6px;
+}
+
+.inst-auto__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.inst-auto h2.inst-auto__title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.inst-auto__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+  .inst-auto__link { min-height: var(--tap-min); }
+}
+
+.inst-auto__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.inst-auto__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "name cadence" "line when";
+  gap: 2px 14px;
+  padding: 8px 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.inst-auto__item + .inst-auto__item {
+  border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+}
+
+.inst-auto__name { grid-area: name; font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.inst-auto__cadence { grid-area: cadence; color: var(--text-muted); text-align: right; white-space: nowrap; }
+.inst-auto__when { grid-area: when; color: var(--text-muted); text-align: right; white-space: nowrap; }
+
+.inst-auto__line {
+  grid-area: line;
+  min-width: 0;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inst-auto__line--error { color: var(--color-error-pale); }
+.inst-auto__line > svg { margin-right: 5px; vertical-align: -1px; }
+
+/* High contrast: the row's focus ring inside the row (the list clips what sits outside it), and the open row with a
+   full ring of its own. */
+:root[data-theme="high-contrast"] .inst-row__select:focus-visible {
+  outline-offset: -3px !important;
+}
+
+:root[data-theme="high-contrast"] .inst-view .inst-row--selected {
+  box-shadow: inset 0 0 0 2px var(--text-accent);
+}
+
+:root[data-theme="high-contrast"] .inst-view .inst-row--selected.inst-row--error {
+  box-shadow: inset 5px 0 0 var(--color-error), inset 0 0 0 2px var(--text-accent);
 }
 
 /* Diálogo de eliminar. */
@@ -1037,19 +1513,10 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
   gap: 8px;
 }
 
-/* Con poco ancho los botones pasan debajo de los datos, en una fila que se reparte. */
-@media (max-width: 900px) {
-  .inst-tarjeta .instance-card-actions {
-    width: 100%;
-    justify-content: flex-start;
-  }
-  /* The data wraps onto more lines: the icon stays by the name instead of floating in the middle. */
-  .inst-tarjeta .instance-card-info { align-items: flex-start; }
-  .inst-tarjeta .instance-card-info > svg { margin-top: 1px; flex-shrink: 0; }
-}
 @media (max-width: 520px) {
-  .inst-tarjeta { padding: 12px 14px; }
-  .inst-tarjeta .instance-card-actions .btn { flex: 1 1 calc(50% - 8px); justify-content: center; }
+  .inst-row__main { padding: 10px 14px; }
+  .inst-panel--under-row { padding: 0 14px 16px; }
+  .inst-panel--under-row .inst-panel__actions .btn { flex: 1 1 auto; justify-content: center; }
 }
 
 /* ---- Logs ---- */

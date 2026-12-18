@@ -250,6 +250,8 @@ def test_down_instances_come_with_their_last_sync(conn, arr, instancias, reloj, 
     caidas = vig.down_instances(conn)
     assert [(c["id"], c["tipo"]) for c in caidas] == [(RADARR, "radarr")]
     assert caidas[0]["ultima_sincronizacion"] is not None
+    # When the watch looked, on the server's clock: Instancias weighs it against later tests and syncs.
+    assert caidas[0]["checked_at"] == vig._now().isoformat(timespec="seconds")
 
     instancias["radarr"] = True
     vig.watch_instances(conn)

@@ -15,7 +15,7 @@ from ...i18n import t
 from ...integrations import radarr, sonarr
 from ...integrations.base import IntegrationError, texto_de_error
 from ...models import InstanceConfig, LibraryItem, LocalStatus, MediaKind
-from ..instances import get_instance, list_instances
+from ..instances import get_instance, list_instances, record_instance_sync
 from ..tasks import start_task, finish_task
 from ..events import EVENT_SYNC_STARTED, EVENT_SYNC_FINISHED, publish
 
@@ -425,6 +425,7 @@ def _sync_one_series(
     seen_at: Optional[str] = None,
     sin_perder_disponible: bool = False,
     cola_desconocida: bool = False,
+    on_missing=None,
 ) -> int:
     """Upsert one series row (+ its seasons/episodes if include_episodes) from
     a single Sonarr `series` dict. Extracted from sync_instance's own Sonarr
@@ -432,12 +433,19 @@ def _sync_one_series(
     the exact same conversion/assembly logic for just one series instead of
     re-fetching and re-walking the whole instance. Calls `bump_fn()` once per
     row written (mirrors sync_instance's own progress bump) and returns the
-    missing-count for just this series."""
+    missing-count for just this series. `on_missing()` is called as each one is counted, so a caller keeps the
+    count even when a later step of this series fails."""
     missing = 0
 
     def _bump() -> None:
         if bump_fn:
             bump_fn()
+
+    def _miss() -> None:
+        nonlocal missing
+        missing += 1
+        if on_missing:
+            on_missing()
 
     if localize_titles and series.get("title") and series.get("tmdbId"):
         from ..tmdb_titles import resolve_series_title
@@ -466,7 +474,7 @@ def _sync_one_series(
         cola_desconocida=cola_desconocida)
     _bump()
     if series_item.local_status in LocalStatus.not_available():
-        missing += 1
+        _miss()
 
     if include_episodes and series.get("id"):
         files = sonarr.get_episode_files(instance.url, instance.api_key, int(series["id"]))
@@ -510,7 +518,7 @@ def _sync_one_series(
                 sin_perder_disponible=sin_perder_disponible)
             _bump()
             if season_item.local_status in LocalStatus.not_available():
-                missing += 1
+                _miss()
 
         for season_num, season_eps in episodes_by_season.items():
             if season_num in seen_season_numbers:
@@ -529,7 +537,7 @@ def _sync_one_series(
                 sin_perder_disponible=sin_perder_disponible)
             _bump()
             if season_item.local_status in LocalStatus.not_available():
-                missing += 1
+                _miss()
 
         ep_items_by_season: dict[int, list[LibraryItem]] = {}
         # (item, item_id) for every episode that turned Faltante on this pass.
@@ -561,7 +569,7 @@ def _sync_one_series(
             )
             _bump()
             if ep_item.local_status != LocalStatus.AVAILABLE.value:
-                missing += 1
+                _miss()
             if season_num is not None:
                 ep_items_by_season.setdefault(int(season_num), []).append(ep_item)
 
@@ -652,7 +660,9 @@ def sync_instance(
     include_episodes: bool = False,
     on_progress=None,
     on_total=None,
+    reached: Optional[dict] = None,
 ) -> tuple[int, int]:
+    """`reached`, when given, holds the unavailable count so far (`missing`): a walk cut by an error keeps it."""
     imported = 0
     missing = 0
     # Lo que acabe el recorrido sin esta marca ya no está en Radarr/Sonarr.
@@ -723,6 +733,8 @@ def sync_instance(
             _bump()
             if item.local_status != LocalStatus.AVAILABLE.value:
                 missing += 1
+                if reached is not None:
+                    reached["missing"] = missing
 
     elif instance.type == "sonarr":
         from ..tmdb_titles import series_titles_localized
@@ -753,14 +765,22 @@ def sync_instance(
             if include_episodes:
                 total += sum(int((s.get("statistics") or {}).get("totalEpisodeCount") or 0) for s in series_list)
             on_total(total)
+        def _count_missing() -> None:
+            # Counted as each row is written: a series that fails halfway keeps what it had already counted.
+            nonlocal missing
+            missing += 1
+            if reached is not None:
+                reached["missing"] = missing
+
         for series in series_list:
             # Una serie que falla (un error de Sonarr con sus capítulos) no frena a las demás.
             try:
-                missing += _sync_one_series(
+                _sync_one_series(
                     conn, instance, series,
                     localize_titles=localize_titles, series_queue=series_queue, ep_queue=ep_queue,
                     include_episodes=include_episodes, bump_fn=_bump,
                     notify_missing=notify_missing, seen_at=visto, cola_desconocida=cola_desconocida,
+                    on_missing=_count_missing,
                 )
             except sqlite3.Error:
                 raise
@@ -918,6 +938,14 @@ def recompute_after_sync(conn: sqlite3.Connection) -> None:
     olvidar_valores_de_filtro()
 
 
+def _note(conn: sqlite3.Connection, instance: InstanceConfig, **outcome) -> None:
+    """The instance's last-sync note, bound to the server or folder this sync read. Only Sonarr's walk depends on
+    the episodes flag: Radarr and a folder read everything either way, so their note always has the full scope."""
+    if instance.type != "sonarr":
+        outcome["episodes"] = True
+    record_instance_sync(conn, instance.id, destination=(instance.url, instance.api_key), **outcome)
+
+
 def sync_instance_con_candado(conn: sqlite3.Connection, instance_id: int) -> Optional[tuple[int, int]]:
     """Sincroniza una sola instancia con el mismo candado y la misma barra que la sincronización global: el botón de la
     instancia y la vigilancia de instancias que vuelven entran por aquí. Devuelve (importados, faltantes), o None si la
@@ -929,12 +957,27 @@ def sync_instance_con_candado(conn: sqlite3.Connection, instance_id: int) -> Opt
             return None
         _set_lib_progress(phase=f"Sincronizando {instance.type.capitalize()}: {instance.name}…",
                           instance=instance.name, instance_type=instance.type)
+        reached = {"imported": 0, "missing": 0}  # what a walk cut by an error had written: the note keeps it
+
+        def _progress(c: int) -> None:
+            reached["imported"] = c
+            _set_lib_progress(imported=c)
         try:
-            return sync_instance(
+            result = sync_instance(
                 conn, instance, include_episodes=True,
-                on_progress=lambda c: _set_lib_progress(imported=c),
+                on_progress=_progress, reached=reached,
                 on_total=lambda t: _set_lib_progress(total=t),
             )
+            _note(conn, instance, imported=result[0], missing=result[1])
+            return result
+        except SincronizacionParcial as exc:
+            _note(conn, instance, imported=exc.imported, missing=exc.missing,
+                                 error=texto_de_error(exc, instance.api_key), partial=True)
+            raise
+        except Exception as exc:
+            _note(conn, instance, imported=reached["imported"], missing=reached["missing"],
+                                 error=texto_de_error(exc, instance.api_key))
+            raise
         finally:
             recompute_after_sync(conn)
 
@@ -947,6 +990,8 @@ def sync_all(conn: sqlite3.Connection, *, include_episodes: bool = False) -> dic
     details: list[str] = []
     errors: list[str] = []
     sincronizadas = 0  # instancias que se leyeron, aunque alguna serie de ellas fallara
+    partial_count = 0  # read in part (SincronizacionParcial)
+    failed_count = 0  # not read at all
 
     def _report_total(t: int) -> None:
         nonlocal grand_total
@@ -957,17 +1002,23 @@ def sync_all(conn: sqlite3.Connection, *, include_episodes: bool = False) -> dic
     try:
         for instance in list_instances(conn, enabled_only=True):
             base = total  # cumulative count before this instance
+            reached = {"imported": 0, "missing": 0}  # what a walk cut by an error had written: the note keeps it
+
+            def _progress(c: int, b: int = base, r: dict = reached) -> None:
+                r["imported"] = c
+                _set_lib_progress(imported=b + c)
             _set_lib_progress(phase=f"Sincronizando {instance.type.capitalize()}: {instance.name}…",
                               instance=instance.name, instance_type=instance.type)
             try:
                 imported, miss = sync_instance(
                     conn, instance, include_episodes=include_episodes,
-                    on_progress=lambda c, b=base: _set_lib_progress(imported=b + c),
+                    on_progress=_progress, reached=reached,
                     on_total=_report_total,
                 )
                 total += imported
                 missing += miss
                 sincronizadas += 1
+                _note(conn, instance, imported=imported, missing=miss, episodes=include_episodes)
                 _set_lib_progress(imported=total, missing=missing)
                 details.append(t("{instancia}: {imported} importados, {missing} faltantes",
                                   instancia=f"{instance.type}:{instance.name}", imported=imported, missing=miss))
@@ -977,13 +1028,20 @@ def sync_all(conn: sqlite3.Connection, *, include_episodes: bool = False) -> dic
                 total += exc.imported
                 missing += exc.missing
                 sincronizadas += 1
+                partial_count += 1
                 _set_lib_progress(imported=total, missing=missing)
+                _note(conn, instance, imported=exc.imported, missing=exc.missing,
+                                     error=texto_de_error(exc, instance.api_key), partial=True,
+                                     episodes=include_episodes)
                 err = f"{instance.type}:{instance.name}: {texto_de_error(exc, instance.api_key)}"
                 errors.append(err)
                 details.append(f"ERROR — {err}")
                 logger.warning("Sincronización parcial de %s «%s»: %s", instance.type, instance.name,
                                texto_de_error(exc, instance.api_key))
             except Exception as exc:
+                _note(conn, instance, imported=reached["imported"], missing=reached["missing"],
+                                     error=texto_de_error(exc, instance.api_key), episodes=include_episodes)
+                failed_count += 1
                 err = f"{instance.type}:{instance.name}: {texto_de_error(exc, instance.api_key)}"
                 errors.append(err)
                 details.append(f"ERROR — {err}")
@@ -999,8 +1057,9 @@ def sync_all(conn: sqlite3.Connection, *, include_episodes: bool = False) -> dic
         finish_task(conn, task_id, estado, summary, "\n".join(details))
         logger.info("Sincronización de biblioteca terminada: %d elementos, %d no disponibles%s",
                     total, missing, f" ({len(errors)} instancias con error)" if errors else "")
+        # `errors` holds both kinds; `failed` counts instances not read at all and `partial` those read in part.
         return {"imported": total, "missing": missing, "instances": len(list_instances(conn)), "errors": errors,
-                "status": estado}
+                "failed": failed_count, "partial": partial_count, "status": estado}
     except Exception as exc:
         finish_task(conn, task_id, "failed", texto_de_error(exc), "\n".join(details))
         logger.error("Sincronización de biblioteca fallida: %s", texto_de_error(exc))

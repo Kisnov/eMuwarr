@@ -341,10 +341,11 @@ def test_dashboard_summary_lleva_las_instancias_caidas_y_la_proxima_sincronizaci
     assert resp.json()["next_sync_at"] is None or isinstance(resp.json()["next_sync_at"], str)
 
     with patch.object(vig, "down_instances", return_value=[
-            {"id": 1, "nombre": "Radarr up", "tipo": "radarr", "ultima_sincronizacion": "2026-11-02T10:00:00+00:00"}]):
+            {"id": 1, "nombre": "Radarr up", "tipo": "radarr", "ultima_sincronizacion": "2026-11-02T10:00:00+00:00",
+             "checked_at": "2026-11-02T11:00:00+00:00"}]):
         caidas = client.get("/api/dashboard/summary", headers=auth_headers).json()["instancias_caidas"]
     assert caidas == [{"id": 1, "nombre": "Radarr up", "tipo": "radarr",
-                       "ultima_sincronizacion": "2026-11-02T10:00:00+00:00"}]
+                       "ultima_sincronizacion": "2026-11-02T10:00:00+00:00", "checked_at": "2026-11-02T11:00:00+00:00"}]
 
 
 def test_dashboard_summary_requests_reclaimed_is_not_author_filtered(client, auth_headers):
