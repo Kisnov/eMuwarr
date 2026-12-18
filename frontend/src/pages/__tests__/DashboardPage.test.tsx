@@ -324,14 +324,14 @@ describe('Panel', () => {
   it('si fallan y solo quedan otras ideas, avisa y no dice «Ninguna petición lista»', async () => {
     vi.mocked(getDashboardRecommendations).mockResolvedValue({ items: [rec({ id: 20, rec_group: 2, content_name: 'Único (2001)' })] })
     await pagina()
-    await esperar(() => document.querySelector('.panel-mas'))
+    await esperar(() => document.querySelector('.panel-ideas'))
     expect(carril('Listo para subir').textContent).toContain('Ninguna petición lista')
 
     vi.mocked(getDashboardRecommendations).mockRejectedValue(new Error('503'))
     await recargar()
     await esperar(() => carril('Listo para subir').querySelector('.panel-aviso-carga'))
     expect(carril('Listo para subir').textContent).not.toContain('Ninguna petición lista')
-    expect(document.querySelector('.panel-mas')).not.toBeNull()
+    expect(document.querySelector('.panel-ideas')).not.toBeNull()
   })
 
   it('la recompensa de una petición lleva su etiqueta para el lector de pantalla', async () => {
@@ -607,16 +607,6 @@ describe('Panel', () => {
       expect([...meta(1).querySelectorAll('.detcard-plano')].map(p => p.textContent)).toEqual(['Audio: ESP'])
     })
 
-    it('una idea sin petición ni datos no pinta la segunda línea; con grupo, sí', async () => {
-      vi.mocked(getDashboardRecommendations).mockResolvedValue({ items: [
-        rec({ id: 20, rec_group: 2, content_name: 'Sin datos (2001)' }),
-        rec({ id: 21, rec_group: 2, content_name: 'Con grupo (2002)', release_group: 'Ryodan' }),
-      ] })
-      await pagina()
-      const ideas = [...document.querySelectorAll('details.panel-mas .panel-item')]
-      expect(ideas[0].querySelector('.panel-item-meta')).toBeNull()
-      expect(ideas[1].querySelector('.panel-rg-texto')!.textContent).toBe('Ryodan')
-    })
   })
 
   it('un solo botón principal en «Listo para subir»: el «Subir» de la primera petición (la que más paga)', async () => {
@@ -679,46 +669,37 @@ describe('Panel', () => {
     expect(navegar).toHaveBeenLastCalledWith('library')
   })
 
-  it('los grupos 2 y 3 siguen a mano, plegados bajo las peticiones: «Subir» sin petición y «Pedir»', async () => {
+  it('lo que no es una petición va a la pestaña Ideas de Biblioteca: un enlace al pie de «Listo para subir» con cuántas hay de cada tipo', async () => {
     vi.mocked(getDashboardRecommendations).mockResolvedValue({ items: [
       rec({ id: 1, rec_request_id: 11, rec_points: 9 }),
       rec({ id: 20, rec_group: 2, content_name: 'Único (2001)' }),
       rec({ id: 30, rec_group: 3, content_name: 'Faltante (2002)', missing_count: 3, item_type: 'season' }),
+      rec({ id: 31, rec_group: 3, content_name: 'Faltante (2003)', missing_count: 1, item_type: 'season' }),
     ] })
     await pagina()
-    const mas = document.querySelector('details.panel-mas')!
-    expect(mas.textContent).toContain('Contenido único que puedes subir')
-    expect(mas.textContent).toContain('Faltantes que podrías pedir a eMuwarez')
-    expect(mas.textContent).toContain('faltan 3')
-    // Solo la petición cuenta en «Listo para subir».
+    // Solo la petición cuenta en «Listo para subir», y es su única fila.
     expect(carril('Listo para subir').textContent).toContain('1 petición')
-
-    const unico = [...mas.querySelectorAll('.panel-item')].find(f => f.textContent!.includes('Único (2001)'))!
-    await pulsar(botonDe(unico, 'Subir'))
-    await esperar(() => document.querySelector('[data-testid="asistente"]'))
-    expect(JSON.parse(document.querySelector('[data-testid="asistente"]')!.textContent!))
-      .toEqual({ id: 20, preselect: null, requestId: null })
-
-    const faltante = [...mas.querySelectorAll('.panel-item')].find(f => f.textContent!.includes('Faltante (2002)'))!
-    await pulsar(botonDe(faltante, 'Pedir'))
-    await esperar(() => document.querySelector('[data-testid="formulario"]'))
-    expect(document.querySelector('[data-testid="formulario"]')!.textContent).toBe('30')
-  })
-
-  it('«Mejoras posibles» (grupo 4) enseña lo que aporta tu copia y «Subir» abre el asistente sin petición', async () => {
-    vi.mocked(getDashboardRecommendations).mockResolvedValue({ items: [
-      rec({ id: 40, rec_group: 4, content_name: 'Mejorable (2003)',
-        rec_aportes: [{ dim: 'resolucion', detail: '2160p' }, { dim: 'idioma', detail: 'ESP' }] }),
-    ] })
-    await pagina()
-    const mas = document.querySelector('details.panel-mas')!
-    expect(mas.textContent).toContain('Mejoras posibles')
-    const fila = [...mas.querySelectorAll('.panel-item')].find(f => f.textContent!.includes('Mejorable (2003)'))!
-    expect([...fila.querySelectorAll('.panel-aporte')].map(a => a.textContent)).toEqual(['Resolución 2160p', 'Castellano'])
-    await pulsar(botonDe(fila, 'Subir'))
-    await esperar(() => document.querySelector('[data-testid="asistente"]'))
-    expect(JSON.parse(document.querySelector('[data-testid="asistente"]')!.textContent!))
-      .toEqual({ id: 40, preselect: null, requestId: null })
+    expect(filas('Listo para subir')).toHaveLength(1)
+    const enlace = carril('Listo para subir').querySelector<HTMLElement>('.panel-ideas')!
+    expect([...enlace.querySelectorAll('.panel-ideas-cuenta')].map(e => e.textContent)).toEqual(['1 único', '2 faltantes'])
+    const enlaceDe = () => carril('Listo para subir').querySelector<HTMLElement>('.panel-ideas')!
+    expect(enlace.getAttribute('href')).toBe('/library/ideas')
+    // The server's counts win over the rows its limit let through.
+    vi.mocked(getDashboardRecommendations).mockResolvedValue({
+      items: [rec({ id: 1, rec_request_id: 11, rec_points: 9 }), rec({ id: 20, rec_group: 2, content_name: 'Único (2001)' })],
+      group_totals: { 2: 74, 3: 0, 4: 24 },
+    })
+    await recargar()
+    await esperar(() => carril('Listo para subir').querySelector('.panel-ideas')?.textContent?.includes('74'))
+    expect([...carril('Listo para subir').querySelectorAll('.panel-ideas-cuenta')].map(e => e.textContent)).toEqual(['74 únicos', '24 mejoras'])
+    const pops: string[] = []
+    const alPop = () => pops.push(window.location.pathname)
+    window.addEventListener('popstate', alPop)
+    await pulsar(enlaceDe())
+    window.removeEventListener('popstate', alPop)
+    // Biblioteca's Ideas tab, by its address: the shell and Biblioteca follow it like Back.
+    expect(pops).toEqual(['/library/ideas'])
+    window.history.replaceState({}, '', '/')
   })
 
   it('una tanda de 10: «En curso» enseña 6 filas vivas, la que sube primero, y «+4 en cola»', async () => {
@@ -832,7 +813,7 @@ describe('«Subir seleccionadas» en «Listo para subir»', () => {
   })
   const UNICA = rec({ id: 20, rec_group: 2, content_name: 'Única (2016)' })
 
-  it('«Seleccionar» pone casillas en las peticiones y en las otras ideas, no en las faltantes', async () => {
+  it('«Seleccionar» pone casillas en las peticiones; las otras ideas se marcan en Ideas', async () => {
     vi.mocked(getDashboardRecommendations).mockResolvedValue({ items: [
       PETICION_TEMPORADA, UNICA,
       rec({ id: 30, rec_group: 3, content_name: 'Faltante (2001)', missing_count: 2 }),
@@ -843,15 +824,14 @@ describe('«Subir seleccionadas» en «Listo para subir»', () => {
     expect(document.querySelector('.lote-barra')).toBeNull()
     await seleccionar()
     expect(botonDe(carril('Listo para subir'), 'Seleccionar')!.getAttribute('aria-pressed')).toBe('true')
-    expect(casillas().map(c => c.getAttribute('aria-label'))).toEqual([
-      'Seleccionar «Lost (2016) - Temporada 2»', 'Seleccionar «Única (2016)»', 'Seleccionar «Mejora (2002)»',
-    ])
+    expect(casillas().map(c => c.getAttribute('aria-label'))).toEqual(['Seleccionar «Lost (2016) - Temporada 2»'])
+    // While selecting, the way to Ideas steps aside: the batch bar is the footer's one action.
+    expect(document.querySelector('.panel-ideas')).toBeNull()
     expect(texto()).toContain('Marca lo que quieras subir de una vez')
     expect(boton('Subir seleccionadas (0)')!.disabled).toBe(true)
     await pulsar(casilla('Lost (2016) - Temporada 2'))
-    await pulsar(casilla('Mejora (2002)'))
-    expect(texto()).toContain('2 seleccionadas')
-    expect(boton('Subir seleccionadas (2)')!.disabled).toBe(false)
+    expect(texto()).toContain('1 seleccionada')
+    expect(boton('Subir seleccionadas (1)')!.disabled).toBe(false)
     // Apagarlo quita las casillas y lo marcado.
     await seleccionar()
     expect(casillas()).toHaveLength(0)
@@ -859,27 +839,26 @@ describe('«Subir seleccionadas» en «Listo para subir»', () => {
     expect(casillas().filter(c => c.checked)).toHaveLength(0)
   })
 
-  it('sube lo marcado como un lote: cada fila con su petición, la de capítulo como ese capítulo, la idea sin petición', async () => {
+  it('sube lo marcado como un lote: cada fila con su petición, la de capítulo como ese capítulo', async () => {
     vi.mocked(getDashboardRecommendations).mockResolvedValue({ items: [PETICION_TEMPORADA, PETICION_CAPITULO, UNICA] })
     await pagina()
     await seleccionar()
     await pulsar(casilla('Lost (2016) - Temporada 2'))
     await pulsar(casilla('Lost (2016) - S01E12'))
-    await pulsar(casilla('Única (2016)'))
     const cargasAntes = vi.mocked(getDashboardRecommendations).mock.calls.length
-    await pulsar(boton('Subir seleccionadas (3)'))
+    await pulsar(boton('Subir seleccionadas (2)'))
     await esperar(() => document.querySelector('.lote-lista'))
     // La fila real de cada una, como «Subir»: la temporada y el capítulo de la petición, no la serie.
-    expect(vi.mocked(getLibraryItem).mock.calls.map(c => c[0])).toEqual([55, 66, 20])
-    expect(titulosLote()).toEqual(['Lost (2016) - Temporada 2', 'Lost (2016) - S01E12', 'Única (2016)'])
+    expect(vi.mocked(getLibraryItem).mock.calls.map(c => c[0])).toEqual([55, 66])
+    expect(titulosLote()).toEqual(['Lost (2016) - Temporada 2', 'Lost (2016) - S01E12'])
     expect(peticionesLote()).toEqual(['Petición #77', 'Petición #78'])
 
-    await pulsar(boton('Continuar (3)'))
-    await esperar(() => boton('Subir (3)') && !boton('Subir (3)')!.disabled)
-    await pulsar(boton('Subir (3)'))
-    await esperar(() => texto().includes('3 de 3 encoladas'))
+    await pulsar(boton('Continuar (2)'))
+    await esperar(() => boton('Subir (2)') && !boton('Subir (2)')!.disabled)
+    await pulsar(boton('Subir (2)'))
+    await esperar(() => texto().includes('2 de 2 encoladas'))
     expect(vi.mocked(queueLote).mock.calls[0][0].map(e => [e.item_id, e.request_item_id])).toEqual([
-      [55, 77], [66, 78], [20, undefined],
+      [55, 77], [66, 78],
     ])
     // Encolado: la selección se limpia, el modo se apaga y el Panel se recarga.
     expect(document.querySelector('.lote-barra')).toBeNull()
@@ -920,18 +899,18 @@ describe('«Subir seleccionadas» en «Listo para subir»', () => {
   })
 
   it('si alguna ya no está, lo dice y abre el lote con el resto', async () => {
-    vi.mocked(getDashboardRecommendations).mockResolvedValue({ items: [PETICION_TEMPORADA, UNICA] })
+    vi.mocked(getDashboardRecommendations).mockResolvedValue({ items: [PETICION_TEMPORADA, PETICION_CAPITULO] })
     vi.mocked(getLibraryItem).mockImplementation(async id => {
-      if (id === 20) throw new Error('404')
+      if (id === 66) throw new Error('404')
       return FICHAS[id]
     })
     await pagina()
     await seleccionar()
     await pulsar(casilla('Lost (2016) - Temporada 2'))
-    await pulsar(casilla('Única (2016)'))
+    await pulsar(casilla('Lost (2016) - S01E12'))
     await pulsar(boton('Subir seleccionadas (2)'))
     await esperar(() => document.querySelector('.lote-lista'))
-    expect(document.querySelector('[role="alert"]')!.textContent).toContain('No se pudo abrir «Única (2016)»')
+    expect(document.querySelector('[role="alert"]')!.textContent).toContain('No se pudo abrir «Lost (2016) - S01E12»')
     expect(titulosLote()).toEqual(['Lost (2016) - Temporada 2'])
   })
 

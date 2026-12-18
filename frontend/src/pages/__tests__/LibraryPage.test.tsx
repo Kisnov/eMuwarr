@@ -17,6 +17,12 @@ vi.mock('../../api/library', () => ({
   getEmuComparison: vi.fn(() => new Promise(() => {})),
 }))
 vi.mock('../../api/instances', () => ({ getInstances: vi.fn(async () => []) }))
+// The Ideas tab has its own tests (IdeasView.test.tsx): here only how Biblioteca shows it and follows its address.
+vi.mock('../../components/IdeasView', () => ({
+  IdeasView: (p: { onOpenDetail: (id: number) => void }) => (
+    <div data-testid="ideas"><button type="button" onClick={() => p.onOpenDetail(2)}>Abrir Alien</button></div>
+  ),
+}))
 vi.mock('../../api/settings', () => ({ fetchSettings: vi.fn(async () => ({ upload_max_concurrent: 1 })) }))
 vi.mock('../../api/uploads', async original => ({
   ...await original<typeof import('../../api/uploads')>(),
@@ -819,5 +825,53 @@ describe('Biblioteca: lo que se recarga sola tras una sincronización', () => {
     await act(async () => { soltarVieja() })
     await act(async () => { await new Promise(r => setTimeout(r, 20)) })
     expect(texto()).toContain('Temporada 2')
+  })
+})
+
+describe('La pestaña Ideas de Biblioteca', () => {
+  const pestana = (nombre: string) => [...document.querySelectorAll<HTMLButtonElement>('.bib-pestanas button')].find(b => b.textContent === nombre)!
+  const ideas = () => document.querySelector('[data-testid="ideas"]')
+  afterEach(() => { window.history.replaceState({}, '', '/') })
+
+  it('Contenido first; Ideas takes its place, says so in the address, and Back to /library brings the content back', async () => {
+    window.history.replaceState({}, '', '/library')
+    await pagina()
+    expect(pestana('Contenido').getAttribute('aria-pressed')).toBe('true')
+    expect(ideas()).toBeNull()
+    await pulsar(pestana('Ideas'))
+    expect(window.location.pathname).toBe('/library/ideas')
+    expect(ideas()).not.toBeNull()
+    expect(document.querySelector('.filters-bar')).toBeNull()
+    await act(async () => {
+      window.history.replaceState({}, '', '/library')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    expect(ideas()).toBeNull()
+    expect(pestana('Contenido').getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('/library/ideas opens on Ideas; a detail opened there goes back to Ideas', async () => {
+    window.history.replaceState({}, '', '/library/ideas')
+    vi.mocked(getLibraryItem).mockResolvedValue(ALIEN)
+    await montar(<Envoltorio />)
+    await esperar(() => ideas())
+    await pulsar(boton('Abrir Alien')!)
+    await esperar(() => boton('Volver a la biblioteca'))
+    expect(window.location.pathname).toBe('/library/2')
+    await pulsar(boton('Volver a la biblioteca')!)
+    expect(window.location.pathname).toBe('/library/ideas')
+    expect(ideas()).not.toBeNull()
+  })
+
+  it('leaving Biblioteca goes back to Contenido', async () => {
+    window.history.replaceState({}, '', '/library/ideas')
+    await montar(<Envoltorio />)
+    await esperar(() => ideas())
+    window.history.replaceState({}, '', '/uploads')
+    await act(async () => { fijarVisible(false) })
+    window.history.replaceState({}, '', '/library')
+    await act(async () => { fijarVisible(true) })
+    expect(ideas()).toBeNull()
+    expect(pestana('Contenido').getAttribute('aria-pressed')).toBe('true')
   })
 })

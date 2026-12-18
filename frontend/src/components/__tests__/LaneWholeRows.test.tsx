@@ -164,7 +164,7 @@ describe('«Listo para subir»: Ver todas / Ver menos', () => {
     const peticiones = [1, 2, 3, 4, 5].map(rec)
     await montar(
       <CarrilListo recomendaciones={{ peticiones, unicos: [], faltantes: [], mejoras: [] }} alto={PARA_200}
-        onSubir={nada} onVerPeticion={nada} onVerFicha={nada} onSubirUnico={nada} onPedir={nada} />,
+        onSubir={nada} onVerPeticion={nada} onVerFicha={nada} />,
     )
     // Some of five fit (with room kept for the footer the first time; jsdom has no ResizeObserver to measure again).
     const primeraFuera = filas().findIndex(f => f.hasAttribute('data-clipped'))
@@ -188,14 +188,18 @@ describe('«Listo para subir»: Ver todas / Ver menos', () => {
     expect(filas().map(f => f.hasAttribute('data-clipped'))).toEqual([false, false, false, true, true])
   })
 
-  it('«Ver otras ideas», when only the ideas were left out, opens them', async () => {
+  it('the other ideas are one link to Ideas in the footer, with how many of each kind, and never a clipped row', async () => {
+    const onVerIdeas = vi.fn()
     await montar(
-      <CarrilListo recomendaciones={{ peticiones: [rec(1)], unicos: [rec(10), rec(11)], faltantes: [], mejoras: [] }} alto={PARA_200 - 60}
-        onSubir={nada} onVerPeticion={nada} onVerFicha={nada} onSubirUnico={nada} onPedir={nada} />,
+      <CarrilListo recomendaciones={{ peticiones: [rec(1)], unicos: [rec(10), rec(11)], faltantes: [rec(12)], mejoras: [] }} alto={PARA_200 - 60}
+        onSubir={nada} onVerPeticion={nada} onVerFicha={nada} onVerIdeas={onVerIdeas} />,
     )
-    const ver = boton('Ver otras ideas')!
-    await pulsar(ver)
-    expect(document.querySelector<HTMLDetailsElement>('details.panel-mas')!.open).toBe(true)
+    const enlace = document.querySelector<HTMLElement>('.panel-pie .panel-ideas')!
+    expect([...enlace.querySelectorAll('.panel-ideas-cuenta')].map(e => e.textContent)).toEqual(['2 únicos', '1 faltante'])
+    expect(document.querySelector('[data-row="mas"]')).toBeNull()
+    expect(boton('Ver otras ideas')).toBeFalsy()
+    await pulsar(enlace)
+    expect(onVerIdeas).toHaveBeenCalledTimes(1)
   })
 
   it('«Ver menos» gone once every row fits: its focus goes to the last row on view, not to the page', async () => {
@@ -205,7 +209,7 @@ describe('«Listo para subir»: Ver todas / Ver menos', () => {
       poner = setAlto
       return (
         <CarrilListo recomendaciones={{ peticiones: [1, 2, 3, 4, 5].map(rec), unicos: [], faltantes: [], mejoras: [] }} alto={alto}
-          onSubir={nada} onVerPeticion={nada} onVerFicha={nada} onSubirUnico={nada} onPedir={nada} />
+          onSubir={nada} onVerPeticion={nada} onVerFicha={nada} />
       )
     }
     await montar(<Ancho />)
@@ -224,7 +228,7 @@ describe('«Listo para subir»: Ver todas / Ver menos', () => {
     const peticiones = [1, 2, 3, 4, 5].map(rec)
     await montar(
       <CarrilListo recomendaciones={{ peticiones, unicos: [], faltantes: [], mejoras: [] }} alto={PARA_200}
-        onSubir={nada} onVerPeticion={nada} onVerFicha={nada} onSubirUnico={nada} onPedir={nada}
+        onSubir={nada} onVerPeticion={nada} onVerFicha={nada}
         seleccion={{ activa: true, onAlternarModo: nada, tiene: () => false, alternar: nada, lleno: false, total: 0, onSubir: nada, onLimpiar: nada }} />,
     )
     expect(document.querySelectorAll('li.panel-item input[type="checkbox"]')).toHaveLength(5)
@@ -299,7 +303,7 @@ describe('«Listo para subir» while selecting', () => {
     }
     return (
       <CarrilListo recomendaciones={{ peticiones, unicos: [], faltantes: [], mejoras: [] }} alto={PARA_200}
-        onSubir={nada} onVerPeticion={nada} onVerFicha={nada} onSubirUnico={nada} onPedir={nada} seleccion={seleccion} />
+        onSubir={nada} onVerPeticion={nada} onVerFicha={nada} seleccion={seleccion} />
     )
   }
 
@@ -343,7 +347,7 @@ describe('«Listo para subir» empty', () => {
     const onVerPeticiones = vi.fn()
     await montar(
       <CarrilListo recomendaciones={{ peticiones: [], unicos: [], faltantes: [], mejoras: [] }} alto={PARA_200}
-        onSubir={nada} onVerPeticion={nada} onVerPeticiones={onVerPeticiones} onVerFicha={nada} onSubirUnico={nada} onPedir={nada} />,
+        onSubir={nada} onVerPeticion={nada} onVerPeticiones={onVerPeticiones} onVerFicha={nada} />,
     )
     expect(document.querySelector('.empty-state a')).toBeNull()
     const enlace = document.querySelector<HTMLAnchorElement>('.panel-carril > .panel-pie[data-foot] a.hover-link')!
@@ -360,7 +364,7 @@ describe('«Listo para subir»: a row\'s title', () => {
   const temporada = { ...rec(1), item_type: 'season', content_name: 'Stranger Things (2016) - Temporada 2' }
   const montarla = () => montar(
     <CarrilListo recomendaciones={{ peticiones: [temporada], unicos: [], faltantes: [], mejoras: [] }} alto={null}
-      onSubir={nada} onVerPeticion={nada} onVerFicha={nada} onSubirUnico={nada} onPedir={nada} />,
+      onSubir={nada} onVerPeticion={nada} onVerFicha={nada} />,
   )
   const titulo = () => document.querySelector<HTMLAnchorElement>('a.panel-item-titulo')!
   // Rests the pointer on the title for as long as its tooltip waits, and reads it.
