@@ -253,7 +253,8 @@ function StatusLines({ inst, health }: { inst: InstanceSafeResponse; health: Ins
           {!sync ? t('Sin datos aún') : (
             <>
               <span>{timeAgo(sync.at)}</span>
-              {(!sync.error || sync.imported > 0) && <span> · {syncCountsLabel(sync.imported, sync.missing)}</span>}
+              {/* A failed walk's counts stop where it was cut, so they are shown only for a whole or partial read. */}
+              {(!sync.error || sync.partial) && <span> · {syncCountsLabel(sync.imported, sync.missing)}</span>}
               {sync.error && <span className={`inst-status__reason${tone('sync', sync.partial ? 'aviso' : 'error')}`}>{sync.error}</span>}
             </>
           )}
