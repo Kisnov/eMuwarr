@@ -281,7 +281,7 @@ def test_esperar_no_lanza_ni_enseña_la_clave_en_el_registro(caplog):
     assert CLAVE not in caplog.text and "api_token" not in caplog.text and "http" not in caplog.text
 
 
-def test_la_espera_de_un_recorrido_lleva_el_nombre_de_su_tracker_y_solo_una_pausa_sale_en_info(caplog):
+def test_a_walk_wait_names_its_tracker_and_only_a_pause_is_info(caplog):
     """A walk waits every minute by design: at INFO that was one line a minute, and every tracker said «eMuwarez»."""
     lim, reloj = _limitador()
     caplog.set_level(logging.INFO, logger="emuwarez.emu")

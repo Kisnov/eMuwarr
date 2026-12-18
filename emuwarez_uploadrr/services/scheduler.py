@@ -534,7 +534,7 @@ def running_task_keys() -> frozenset[str]:
     from .emu_catalog import get_sync_progress
     progreso = get_sync_progress()
     if progreso.get("active"):
-        keys.add(TASK_EMU_CATALOG_FULL if progreso.get("modo") == "full" else TASK_EMU_CATALOG_NEW)
+        keys.add(TASK_EMU_CATALOG_FULL if progreso.get("mode") == "full" else TASK_EMU_CATALOG_NEW)
     return frozenset(keys)
 
 

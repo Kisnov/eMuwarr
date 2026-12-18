@@ -135,7 +135,7 @@ def test_la_tanda_lee_emuwarez_y_luego_los_trackers_con_clave(db_conn, descargas
         conn.close()
 
 
-def test_la_barra_nombra_el_tracker_que_se_esta_leyendo(db_conn, descargas, progreso_limpio, monkeypatch):
+def test_the_bar_names_the_tracker_being_read(db_conn, descargas, progreso_limpio, monkeypatch):
     set_setting(db_conn, "nobs.api_key", "KEY-NOBS")
     set_setting(db_conn, "mnv.api_key", "KEY-MNV")
     db_conn.commit()
@@ -158,7 +158,7 @@ def test_la_barra_nombra_el_tracker_que_se_esta_leyendo(db_conn, descargas, prog
     assert (progreso["tracker"], progreso["torrents"]) == ("emu", 2)  # the end notice is eMuwarez's
 
 
-def test_un_tracker_con_clave_nueva_durante_la_tanda_tambien_se_lee(db_conn, descargas, progreso_limpio, monkeypatch):
+def test_a_tracker_keyed_during_the_run_is_read_too(db_conn, descargas, progreso_limpio, monkeypatch):
     descargas.torrents = {"EMU": [_peli(1, 7)], "NOBS": [_peli(3, 7)]}
     vistos = []
     descarga = ec.emu.emu_fetch_all_torrents
@@ -180,7 +180,7 @@ def test_un_tracker_con_clave_nueva_durante_la_tanda_tambien_se_lee(db_conn, des
     assert vistos == [("emu", 1, 1), ("nobs", 2, 2)]
 
 
-def test_lo_nuevo_relee_un_margen_y_solo_cuenta_lo_que_pasa_del_id_conocido(db_conn, descargas, monkeypatch):
+def test_new_only_rereads_a_margin_and_counts_only_past_the_known_id(db_conn, descargas, monkeypatch):
     descargas.torrents = {"EMU": [_peli(1, 7)]}
     ec.sync_emu_catalog(db_conn, force=True, mode="full")
     vistas = {}
@@ -194,7 +194,7 @@ def test_lo_nuevo_relee_un_margen_y_solo_cuenta_lo_que_pasa_del_id_conocido(db_c
     descargas.torrents = {"EMU": [_peli(3, 8), _peli(2, 9), _peli(1, 7)]}  # 2 approved late, 1 already known
     r = ec.sync_emu_catalog(db_conn, force=True, mode="incremental")
 
-    assert (vistas["stop_after_id"], vistas["paginas_de_mas"]) == (1, ec.INCREMENTAL_EXTRA_PAGES)
+    assert (vistas["stop_after_id"], vistas["extra_pages"]) == (1, ec.INCREMENTAL_EXTRA_PAGES)
     assert (r["incremental"], r["torrents"]) == (True, 2)
     assert db_conn.execute("SELECT COUNT(*) FROM emu_catalog WHERE tracker = 'emu'").fetchone()[0] == 3
 

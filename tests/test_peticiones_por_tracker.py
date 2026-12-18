@@ -152,7 +152,7 @@ def test_el_fallo_de_otro_tracker_no_frena_a_los_demas_ni_borra_sus_peticiones(d
     assert reqs.can_sync_requests(db_conn)[0] is False
 
 
-def test_un_tracker_sin_api_de_peticiones_se_omite_sin_contar_como_fallo(db_conn, trackers):
+def test_a_tracker_without_a_requests_api_is_skipped_not_failed(db_conn, trackers):
     """OnlyEncodes+ answers 404 «route api/requests/filter could not be found»: it has none to read."""
     set_setting(db_conn, "nobs.api_key", "clave-nobs")
     db_conn.commit()

@@ -231,25 +231,25 @@ def test_el_incremental_sin_last_page_sigue_hasta_el_id_conocido_aunque_las_pagi
     assert len(pedidas["urls"]) == 2
 
 
-def test_cada_pagina_se_compacta_al_llegar_y_el_incremental_para_en_el_id_conocido(pedidas):
+def test_each_page_is_compacted_as_it_arrives_and_new_only_stops_at_the_known_id(pedidas):
     pedidas["respuestas"] = [{"data": [{"id": i, "attributes": {"description": "x" * 50}} for i in ids],
                               "meta": {"total": 9000}} for ids in ([9, 8], [7, 6])]
     lotes = []
 
-    def compactar(lote):
+    def compact(lote):
         lotes.append([t["id"] for t in lote])
         return [{"torrent_id": str(t["id"])} for t in lote]
 
-    out = emu.emu_fetch_all_torrents("KEY", per_page=100, stop_after_id=6, compactar=compactar)
+    out = emu.emu_fetch_all_torrents("KEY", per_page=100, stop_after_id=6, compact=compact)
     assert out == [{"torrent_id": "9"}, {"torrent_id": "8"}, {"torrent_id": "7"}]
     assert lotes == [[9, 8], [7]]  # the known id and what follows it never reach the caller
 
 
-def test_el_incremental_con_margen_lee_paginas_de_mas_tras_el_id_conocido(pedidas):
+def test_el_incremental_con_margen_lee_extra_pages_tras_el_id_conocido(pedidas):
     """A torrent a moderator approved late (id 5, below the known 6) is caught by the margin."""
     pedidas["respuestas"] = [{"data": [{"id": i} for i in ids], "meta": {"total": 9000}}
                              for ids in ([9, 8], [7, 6], [5, 4], [3, 2], [1])]
-    out = emu.emu_fetch_all_torrents("KEY", per_page=2, stop_after_id=6, paginas_de_mas=1)
+    out = emu.emu_fetch_all_torrents("KEY", per_page=2, stop_after_id=6, extra_pages=1)
     assert [t["id"] for t in out] == [9, 8, 7, 6, 5, 4]
     assert len(pedidas["urls"]) == 3
 

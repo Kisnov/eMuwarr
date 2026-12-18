@@ -242,12 +242,12 @@ def test_la_primera_descarga_no_tiene_con_que_compararse(con_clave, monkeypatch)
     assert emu_catalog.sync_emu_catalog(con_clave, force=True, mode="full")["torrents"] == 3
 
 
-def test_una_fila_ya_compacta_pasa_tal_cual():
+def test_an_already_flat_row_is_kept_as_is():
     fila = {"torrent_id": "7", "name": "Peli (2020) 1080p", "tmdb_id": "1"}
     assert emu_catalog._index_catalog([fila]) == [fila]
 
 
-def test_el_catalogo_completo_admite_mas_de_500_paginas_y_las_compacta(db_conn, monkeypatch):
+def test_the_full_catalog_allows_over_500_pages_and_compacts_them(db_conn, monkeypatch):
     """A tracker with over 50,000 torrents was read up to page 500 and then dropped, every week."""
     vistas = {}
 
@@ -262,5 +262,5 @@ def test_el_catalogo_completo_admite_mas_de_500_paginas_y_las_compacta(db_conn, 
     monkeypatch.setattr(emu_catalog.emu, "emu_test_connection", lambda *a, **kw: {"data": []})
     emu_catalog.sync_emu_catalog(db_conn, force=True, mode="full")
     assert vistas["max_pages"] == emu_catalog.CATALOG_MAX_PAGES > 500
-    assert vistas["compactar"] is emu_catalog._index_catalog
+    assert vistas["compact"] is emu_catalog._index_catalog
     assert [tuple(r) for r in db_conn.execute("SELECT torrent_id, tmdb_id FROM emu_catalog")] == [("1", "7")]

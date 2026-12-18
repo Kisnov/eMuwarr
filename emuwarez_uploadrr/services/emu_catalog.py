@@ -288,7 +288,7 @@ def _check_catalog_complete(rows: list[dict], total: Optional[int], previous: in
                                  "conserva el anterior", got=got, expected=expected))
 
 
-def _id_de(row: dict) -> int:
+def _row_id(row: dict) -> int:
     try:
         return int(row.get("torrent_id") or 0)
     except (TypeError, ValueError):
@@ -296,7 +296,7 @@ def _id_de(row: dict) -> int:
 
 
 def _max_torrent_id(rows: list[dict]) -> int:
-    return max((_id_de(r) for r in rows), default=0)
+    return max((_row_id(r) for r in rows), default=0)
 
 
 # --- Comparison --------------------------------------------------------------
@@ -943,7 +943,7 @@ _SYNC_LOCK = threading.Lock()
 _SYNC_PROGRESS: dict = {"active": False, "done": False, "phase": "", "torrents": 0, "items": 0,
                         "page": 0, "total_pages": None, "eta_seconds": None, "error": None, "error_otros": None,
                         "tracker": EMU.id, "tracker_nombre": EMU.nombre, "tracker_n": 1, "trackers_total": 1,
-                        "modo": "incremental"}
+                        "mode": "incremental"}
 
 
 def get_sync_progress() -> dict:
@@ -971,7 +971,7 @@ def motivo_subida_en_marcha(conn: sqlite3.Connection) -> Optional[str]:
     return None
 
 
-def _trackers_en_la_tanda(conn: sqlite3.Connection) -> int:
+def _trackers_in_run(conn: sqlite3.Connection) -> int:
     """eMuwarez plus every other tracker with a key: only the progress bar's «n/total» uses it."""
     try:
         return 1 + sum(1 for tr in TRACKERS.values() if tr is not EMU and tiene_clave(conn, tr))
@@ -1013,7 +1013,7 @@ def start_emu_sync_background(force: bool = False, mode: str = "incremental") ->
         conn.close()
     _set_progress(active=True, done=False, error=None, error_otros=None, phase=t("Iniciando…"), torrents=0, items=0,
                   page=0, total_pages=None, eta_seconds=None, tracker=EMU.id, tracker_nombre=EMU.nombre,
-                  tracker_n=1, trackers_total=1, modo=mode)
+                  tracker_n=1, trackers_total=1, mode=mode)
     publish(EVENT_SYNC_STARTED, {"que": "catalogo"})
 
     def _run() -> None:
@@ -1022,7 +1022,7 @@ def start_emu_sync_background(force: bool = False, mode: str = "incremental") ->
         # A failed sync shouldn't lock you out: the previous throttle timestamp(s) come back, once every tracker
         # has been read. Not after a 429 from any of them: that tracker asked us to slow down.
         restaurar = False
-        _set_progress(trackers_total=_trackers_en_la_tanda(c))
+        _set_progress(trackers_total=_trackers_in_run(c))
         try:
             sync_emu_catalog(c, force=True, mode=mode)  # throttle already recorded above
             torrents_emu = get_sync_progress()["torrents"]
@@ -1036,7 +1036,7 @@ def start_emu_sync_background(force: bool = False, mode: str = "incremental") ->
             # A tracker's key is checked when its turn comes, so one added during the run is read too.
             for tracker in (tr for tr in TRACKERS.values() if tr is not EMU and tiene_clave(c, tr)):
                 n += 1
-                _set_progress(tracker_n=n, trackers_total=max(n, _trackers_en_la_tanda(c)))
+                _set_progress(tracker_n=n, trackers_total=max(n, _trackers_in_run(c)))
                 try:
                     sync_emu_catalog(c, force=True, mode=mode, tracker=tracker)
                 except Exception as exc:  # noqa: BLE001 — su fallo no deshace lo de eMuwarez
@@ -1188,16 +1188,16 @@ def sync_emu_catalog(conn: sqlite3.Connection, *, force: bool = False, mode: str
                           total_pages=tp, torrents=items_so_far, eta_seconds=eta)
 
         torrents = emu.emu_fetch_all_torrents(
-            api_key, tracker.url, progress=_on_page, max_pages=CATALOG_MAX_PAGES, compactar=_index_catalog,
+            api_key, tracker.url, progress=_on_page, max_pages=CATALOG_MAX_PAGES, compact=_index_catalog,
             stop_after_id=known_max_id if incremental else None, tracker=tracker.uploadrr,
-            paginas_de_mas=INCREMENTAL_EXTRA_PAGES if incremental else 0,
+            extra_pages=INCREMENTAL_EXTRA_PAGES if incremental else 0,
         )
         rows = _index_catalog(torrents)
         # The margin pages bring known torrents back too: only the ones past the known id are new.
-        n_nuevos = sum(1 for r in rows if _id_de(r) > known_max_id) if incremental else len(rows)
+        new_count = sum(1 for r in rows if _row_id(r) > known_max_id) if incremental else len(rows)
 
         if incremental:
-            _set_progress(phase=t("Guardando torrents nuevos…"), torrents=n_nuevos, eta_seconds=None)
+            _set_progress(phase=t("Guardando torrents nuevos…"), torrents=new_count, eta_seconds=None)
             _append_catalog(conn, rows, tracker)
         else:
             _check_catalog_complete(rows, reported_total["n"], prev_count)
@@ -1226,14 +1226,14 @@ def sync_emu_catalog(conn: sqlite3.Connection, *, force: bool = False, mode: str
                 set_state(conn, FULL_SYNC_STATE_KEY, now_iso)
             _notify_if_unique_content_changed(conn)
         conn.commit()
-        summary = (t("{n} torrents nuevos, {total} en catálogo", n=n_nuevos, total=total_now) if incremental
+        summary = (t("{n} torrents nuevos, {total} en catálogo", n=new_count, total=total_now) if incremental
                    else t("{n} torrents descargados, {total} en catálogo", n=len(rows), total=total_now))
         if tracker is EMU:
             summary += t(", {n} elementos comparados", n=items)
         finish_task(conn, task_id, "completed", summary)
         logger.info("Sincronización de %s terminada (%s): %s", nombre, "incremental" if incremental else "completo",
                     summary)
-        return {"status": "ok", "torrents": n_nuevos, "items": items, "incremental": incremental}
+        return {"status": "ok", "torrents": new_count, "items": items, "incremental": incremental}
     except Exception as exc:
         finish_task(conn, task_id, "failed", texto_de_error(exc))
         raise

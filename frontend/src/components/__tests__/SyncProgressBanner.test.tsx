@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
-/** The backend words the requests sync phase in the interface language: the page counter shows in both. The catalog
- * chip names the tracker being read, since the run goes through every tracker with a key. */
+/** The page counter shows in either interface language, and the catalog chip names the tracker being read. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const progreso = vi.hoisted(() => ({ phase: '', requests: true, catalog: null as null | Record<string, unknown> }))
@@ -40,27 +39,27 @@ describe('SyncProgressBanner', () => {
     await montar(<SyncProgressBanner />)
     expect(detalle()).toBe('Matching against your library…')
   })
-  const catalogo = { active: true, done: false, phase: '', torrents: 0, items: 0, page: 3, total_pages: 10,
+  const catalog = { active: true, done: false, phase: '', torrents: 0, items: 0, page: 3, total_pages: 10,
     eta_seconds: null, error: null }
-  const etiqueta = () => document.querySelector('.sync-chip-label')?.textContent
+  const label = () => document.querySelector('.sync-chip-label')?.textContent
 
   it('names the tracker the catalog run is reading, and where it is in the run', async () => {
     progreso.requests = false
-    progreso.catalog = { ...catalogo, tracker: 'nobs', tracker_nombre: 'N.O.B.S', tracker_n: 2, trackers_total: 7 }
+    progreso.catalog = { ...catalog, tracker: 'nobs', tracker_nombre: 'N.O.B.S', tracker_n: 2, trackers_total: 7 }
     await montar(<SyncProgressBanner />)
-    expect(etiqueta()).toBe('N.O.B.S')
+    expect(label()).toBe('N.O.B.S')
     expect(detalle()).toBe('2/7; pág. 3/10')
   })
 
   it('keeps eMuwarez for an older server and for its own error', async () => {
     progreso.requests = false
-    progreso.catalog = catalogo
+    progreso.catalog = catalog
     await montar(<SyncProgressBanner />)
-    expect(etiqueta()).toBe('eMuwarez')
+    expect(label()).toBe('eMuwarez')
     expect(detalle()).toBe('pág. 3/10')
     await desmontar()
-    progreso.catalog = { ...catalogo, error: 'boom', tracker: 'nobs', tracker_nombre: 'N.O.B.S', trackers_total: 3 }
+    progreso.catalog = { ...catalog, error: 'boom', tracker: 'nobs', tracker_nombre: 'N.O.B.S', trackers_total: 3 }
     await montar(<SyncProgressBanner />)
-    expect(etiqueta()).toBe('eMuwarez')
+    expect(label()).toBe('eMuwarez')
   })
 })
