@@ -59,9 +59,9 @@ describe('PosterCard', () => {
     expect(badge().getAttribute('title')).toBe('Castellano solo en el audio')
 
     await cambiar(item({ has_spanish_audio: null, has_spanish_subs: 1 }))
-    expect(badge().getAttribute('title')).toBe('Castellano en los subtítulos')
+    expect(badge().getAttribute('title')).toBe('Español en los subtítulos')
 
     await cambiar(item({ has_spanish_audio: 0, has_spanish_subs: 1 }))
-    expect(badge().getAttribute('title')).toBe('Castellano solo en los subtítulos')
+    expect(badge().getAttribute('title')).toBe('Español solo en los subtítulos')
   })
 })

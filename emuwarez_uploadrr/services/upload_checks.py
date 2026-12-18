@@ -339,8 +339,8 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
                      bool(parent) and os.access(parent, os.W_OK), parent):
             return done()
 
-        from .media_info_service import with_iso_languages
-        item = with_iso_languages(item)
+        from .media_info_service import with_file_languages
+        item = with_file_languages(item)
 
         # 1b. Cada pista de audio con su idioma, contando los elegidos en «Ver pistas». Sin leer las pistas de un MKV,
         # lo que diga la biblioteca. Fuera de un MKV la app no puede etiquetarlas: no bloquea (tracker_rules.non_mkv_notice).

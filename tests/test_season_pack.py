@@ -849,12 +849,12 @@ def test_a_matching_resolution_does_not_warn(isolated_db, tmp_path):
     conn.close()
 
 
-def test_latin_only_subtitles_do_not_satisfy_the_rule(isolated_db, tmp_path):
+def test_latin_only_subtitles_satisfy_the_rule(isolated_db, tmp_path):
+    """Gabriel, 2026-12-18: Latin American subtitles count for eMuwarez; only the audio has to be Castilian."""
     conn = _open(isolated_db)
     season_id = _seed_pack(conn, tmp_path, ["spa", "es-419"], audio="eng")
     plan = build_season_pack_plan(season_id, conn=conn)
-    assert plan["status"] == "blocked"
-    assert any("castellano ni en el audio" in e for e in plan["errors"])
+    assert plan["status"] != "blocked" and plan["errors"] == [], plan["errors"]
     conn.close()
 
 

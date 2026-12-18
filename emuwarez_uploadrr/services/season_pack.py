@@ -606,7 +606,7 @@ def _spanish_errors(episode_entries: list[dict], tracker: str = "emu", *, anime:
 
     `tracker` (services/trackers.py): otro que eMuwarez aplica su regla a cada capítulo
     (services/tracker_rules.py::rules_for) y el mensaje es el suyo. eMuwarez, la de siempre."""
-    from .emu_format import has_castellano, solo_sin_dialogo
+    from .emu_format import has_castellano, has_spanish_subtitles, solo_sin_dialogo
 
     # Un motivo por línea con sus capítulos: un pack de 28 capítulos iguales no da 28 líneas.
     por_motivo: dict[str, list] = {}
@@ -623,7 +623,7 @@ def _spanish_errors(episode_entries: list[dict], tracker: str = "emu", *, anime:
         ep = entry["episode"]
         if has_castellano(ep.get("audio_languages")) == 1 or solo_sin_dialogo(ep.get("audio_languages")):
             continue
-        if has_castellano(ep.get("subtitle_languages")) == 1:
+        if has_spanish_subtitles(ep.get("subtitle_languages")) == 1:  # Latin American ones count too
             continue
         motivo = t("castellano ni en el audio ({audio}) ni en los subtítulos ({subtitulos}).",
                    audio=ep.get("audio_languages") or t("sin audio detectado"),

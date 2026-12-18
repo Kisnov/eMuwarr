@@ -56,7 +56,7 @@ describe('la línea de especificaciones', () => {
 
   it('dice dónde está el castellano cuando solo está en un lado', () => {
     expect(lineaDeEspecificaciones(rec({ item_type: 'season', has_spanish_audio: 0, has_spanish_subs: 1 })))
-      .toBe('Temporada · castellano (subs)')
+      .toBe('Temporada · español (subs)')
     expect(lineaDeEspecificaciones(rec({ item_type: 'season', has_spanish_audio: 1, has_spanish_subs: 0 })))
       .toBe('Temporada · castellano (audio)')
   })

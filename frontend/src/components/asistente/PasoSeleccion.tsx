@@ -81,7 +81,7 @@ export function PasoSeleccion({ a }: { a: Asistente }) {
             title: t('Temporada entera'),
             body: reglasPack
               ? t('Un único release con todos los capítulos. Exige tenerlos todos, que coincidan en HDR/DV y que el tracker admita los idiomas de todos.')
-              : t('Un único release con todos los capítulos. Exige tenerlos todos, que coincidan en HDR/DV y que todos tengan audio en castellano o, si está en otro idioma, al menos subtítulos en castellano.'),
+              : t('Un único release con todos los capítulos. Exige tenerlos todos, que coincidan en HDR/DV y que todos tengan audio en castellano o, si está en otro idioma, al menos subtítulos en español (también latinos).'),
             reason: seasonPackReason,
             trackers: reglasPack ? resumenPorTracker(reglasPack) : null,
           },
@@ -90,7 +90,7 @@ export function PasoSeleccion({ a }: { a: Asistente }) {
             title: t('Selección de capítulos'),
             body: reglasPack
               ? t('Cada capítulo se sube por separado, con su propia nomenclatura, así que pueden diferir en resolución, códec o audio. Cada uno sigue necesitando idiomas que admita el tracker.')
-              : t('Cada capítulo se sube por separado, con su propia nomenclatura, así que pueden diferir en resolución, códec o audio. Cada uno sigue necesitando audio en castellano o, si está en otro idioma, al menos subtítulos en castellano.'),
+              : t('Cada capítulo se sube por separado, con su propia nomenclatura, así que pueden diferir en resolución, códec o audio. Cada uno sigue necesitando audio en castellano o, si está en otro idioma, al menos subtítulos en español (también latinos).'),
             reason: eligibleEpisodes.length === 0
               ? t('Ningún capítulo de esta temporada cumple las condiciones de subida.')
               : null,
