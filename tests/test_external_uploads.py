@@ -235,6 +235,10 @@ def test_a_season_pack_folder_matches_its_season_with_small_extras(conn, monkeyp
     _qbit(monkeypatch, _torrent(pack, 2 * GiB + 4096))  # the episodes and an .nfo
     row = _only(eu.report(conn))
     assert row["item_id"] == season and row["item_type"] == "season"
+    # Matched only by size and name, the folder may hold another copy: the advice is to check it, not «possible».
+    assert row["state"] == eu.READY and row["destinations"] == [{
+        "tracker": "nobs", "state": eu.REVIEW,
+        "text": "Casado solo por tamaño y nombre: comprueba que la carpeta es la de la biblioteca."}]
 
 
 def test_without_qbittorrent_or_readings(conn, monkeypatch):
@@ -390,7 +394,8 @@ def test_a_folder_the_library_knows_must_hold_the_whole_season(conn, monkeypatch
     season = _season(conn, *(f"{folder}/S01E0{n}.mkv" for n in (1, 2, 3)))
     _read(conn, "emu", (3, "Serie S01", 3 * GiB + 4096))
     _qbit(monkeypatch, _torrent(folder, 3 * GiB + 4096))
-    assert _only(eu.report(conn))["item_id"] == season
+    row = _only(eu.report(conn))
+    assert row["item_id"] == season and row["destinations"][0]["state"] == eu.POSSIBLE  # its own folder: no doubt
     for size in (2 * GiB, 4 * GiB):  # one missing, one more than the library has
         _read(conn, "emu", (3, "Serie S01", size))
         _qbit(monkeypatch, _torrent(folder, size))

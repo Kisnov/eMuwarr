@@ -28,7 +28,8 @@ library's path mappings), else the only one of exactly that size. For a folder: 
 inside) is that movie; else the movie or season whose files are in it, if the torrent holds all of them plus at most
 PACK_EXTRAS_MAX of extras (.nfo, subtitles), so a pack with episodes missing is not the season; else, for a folder the
 library doesn't know, the only item whose files add up to its size that way and whose year (a movie) or season number
-(a season, «S01») is in the torrent's name: a size window alone would take whatever title happens to fall in it.
+(a season, «S01») is in the torrent's name: a size window alone would take whatever title happens to fall in it. That
+last match may still be another copy than the library's, so where it could go is only something to review.
 
 ALREADY ON THE TARGET. An upload made with eMuwarr of that item to it (not a failed or cancelled one), a torrent of the
 same content qBittorrent announces to it, or one of your uploads there with the same size and name. Anything else is
@@ -183,22 +184,28 @@ class _Library:
         own = self.owner_sizes.get(item_id)
         return bool(size and own and own <= size <= own + PACK_EXTRAS_MAX)
 
-    def item_for(self, content: str, size: Optional[int], is_folder: bool) -> Optional[int]:
+    def item_for(self, content: str, size: Optional[int], is_folder: bool) -> tuple[Optional[int], bool]:
+        """(the item, or None; whether it was only guessed by a size window, so the files may be another copy)."""
         if not is_folder:
             ids = self.by_path.get(content) or set(self.file_sizes.get(size or 0) or ())
-            return next(iter(ids)) if len(ids) == 1 else None
+            return _only(ids), False
         # An item whose path is this very folder, or a full disc's root.
         if ids := self.by_path.get(content) or self.disc_roots.get(content):
-            return next(iter(ids)) if len(ids) == 1 else None
+            return _only(ids), False
         ids = {item_id for item_id in self.by_folder.get(content) or () if self._fits(item_id, size)}
-        if not ids and size and content not in self.by_folder:
-            low = bisect.bisect_left(self.folder_sizes, (size - PACK_EXTRAS_MAX, -1))
-            high = bisect.bisect_right(self.folder_sizes, (size, float("inf")))
-            # «2019» must stand alone in the name, not inside «20190»: the key has no separators, so check the raw one.
-            words = set(re.findall(r"[a-z0-9]+", posixpath.basename(content).casefold()))
-            ids = {item_id for _s, item_id in self.folder_sizes[low:high]
-                   if self.name_marks.get(item_id) in words}
-        return next(iter(ids)) if len(ids) == 1 else None
+        if ids or not size or content in self.by_folder:
+            return _only(ids), False
+        low = bisect.bisect_left(self.folder_sizes, (size - PACK_EXTRAS_MAX, -1))
+        high = bisect.bisect_right(self.folder_sizes, (size, float("inf")))
+        # «2019» must stand alone in the name, not inside «20190»: the key has no separators, so check the raw one.
+        words = set(re.findall(r"[a-z0-9]+", posixpath.basename(content).casefold()))
+        ids = {item_id for _s, item_id in self.folder_sizes[low:high]
+               if self.name_marks.get(item_id) in words}
+        return _only(ids), True
+
+
+def _only(ids: set[int]) -> Optional[int]:
+    return next(iter(ids)) if len(ids) == 1 else None
 
 
 def _items(conn: sqlite3.Connection, ids: list[int]) -> dict[int, dict]:
@@ -303,6 +310,15 @@ def _your_uploads(conn: sqlite3.Connection, tracker: trackers.Tracker) -> list[d
         (tracker.id,))]
 
 
+def _unverified(destination: dict) -> dict:
+    """A folder matched only by its size and name may hold another copy than the library's, whose languages and
+    quality the advice used: what looked possible becomes something to check."""
+    if destination["state"] != POSSIBLE:
+        return destination
+    return {**destination, "state": REVIEW,
+            "text": i18n.t("Casado solo por tamaño y nombre: comprueba que la carpeta es la de la biblioteca.")}
+
+
 def _row(source: trackers.Tracker, upload: dict, state: str, *, torrent: Optional[dict] = None,
          item: Optional[dict] = None, destinations: Optional[list[dict]] = None, **values: Any) -> dict:
     reason = _REASONS.get(state)
@@ -368,8 +384,10 @@ def report(conn: sqlite3.Connection) -> dict[str, Any]:
             if not os.path.exists(content):
                 matched.append((tracker, upload, UNREACHABLE, torrent, None, {"path": content}))
                 continue
-            item_id = library.item_for(content, torrent.get("total_size") or upload["tamano"], os.path.isdir(content))
-            matched.append((tracker, upload, NO_ITEM if item_id is None else READY, torrent, item_id, {}))
+            item_id, guessed = library.item_for(content, torrent.get("total_size") or upload["tamano"],
+                                                os.path.isdir(content))
+            matched.append((tracker, upload, NO_ITEM if item_id is None else READY, torrent, item_id,
+                            {"guessed": guessed}))
 
     items = _items(conn, sorted({m[4] for m in matched if m[4] is not None}))
     destinations = _Destinations(conn, targets, items, app_by_item, your_sizes, indexes["content"])
@@ -377,6 +395,7 @@ def report(conn: sqlite3.Connection) -> dict[str, Any]:
     ready_by_target: dict[str, int] = {}
     rows = []
     for tracker, upload, state, torrent, item_id, values in matched:
+        guessed = values.pop("guessed", False)
         item = items.get(item_id) if item_id is not None else None
         if state == READY and item is None:
             state = NO_ITEM  # deleted meanwhile
@@ -385,6 +404,8 @@ def report(conn: sqlite3.Connection) -> dict[str, Any]:
             by_source[tracker.id]["matched"] += 1
             found = destinations.of(tracker.id, item["id"], torrent.get("total_size") or upload["tamano"],
                                     upload["nombre"], _content(torrent))
+            if guessed:
+                found = [_unverified(d) for d in found]
             open_to = [d["tracker"] for d in found if d["state"] in (POSSIBLE, REVIEW)]
             if open_to:
                 by_source[tracker.id]["ready"] += 1

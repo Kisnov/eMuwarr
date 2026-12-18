@@ -15,4 +15,6 @@ external_uploads: dict[str, str] = {
         "qBittorrent seeds it from {path}, and eMuwarr can't see it at that path.",
     "qBittorrent no tiene ningún torrent que case con esta subida (por enlace, tamaño o nombre).":
         "qBittorrent has no torrent that matches this upload (by link, size or name).",
+    "Casado solo por tamaño y nombre: comprueba que la carpeta es la de la biblioteca.":
+        "Matched only by size and name: check that the folder is the library's.",
 }
