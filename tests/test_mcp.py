@@ -555,6 +555,8 @@ def test_una_direccion_frenada_ve_404_si_se_apaga(local, auth_headers, token, mo
     assert local.post("/mcp", json=ping, headers=malo).status_code == 401
     assert local.post("/mcp", json=ping, headers=malo).status_code == 429
     local.put("/api/mcp", json={"enabled": False}, headers=auth_headers)
+    import emuwarez_uploadrr.database as database
+    monkeypatch.setattr(database, "db", lambda *a, **k: pytest.fail("a throttled address must not open the DB"))
     assert local.post("/mcp", json=ping, headers=malo).status_code == 404
 
 

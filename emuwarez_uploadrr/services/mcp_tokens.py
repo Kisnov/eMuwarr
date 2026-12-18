@@ -55,13 +55,27 @@ def _hash(token: str) -> str:
 # On/off and hosts
 # ---------------------------------------------------------------------------
 
+# The last value read or written in this process: lets /mcp turn a throttled address away without opening the DB.
+_last_known_enabled = False
+
+
 def is_enabled(conn: sqlite3.Connection) -> bool:
-    return (get_setting_canonical(conn, ENABLED_SETTING) or "").strip().lower() in ("1", "true", "yes", "on")
+    global _last_known_enabled
+    _last_known_enabled = (get_setting_canonical(conn, ENABLED_SETTING) or "").strip().lower() in (
+        "1", "true", "yes", "on")
+    return _last_known_enabled
+
+
+def last_known_enabled() -> bool:
+    """`is_enabled` as this process last saw it (every /mcp request and every change from Settings update it)."""
+    return _last_known_enabled
 
 
 def set_enabled(conn: sqlite3.Connection, enabled: bool) -> None:
-    """NO confirma."""
+    """NO confirma (the hint changes at once: a rollback only leaves it stale until the next request reads it)."""
+    global _last_known_enabled
     set_setting(conn, ENABLED_SETTING, "true" if enabled else "false")
+    _last_known_enabled = enabled
 
 
 def normalize_host(value: str) -> Optional[str]:

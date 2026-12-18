@@ -120,15 +120,6 @@ def _gate(request: Request) -> tuple[Response | None, dict | None]:
         return _plain(503, "Database unavailable."), None
 
 
-def _enabled() -> bool:
-    from ...database import db
-    try:
-        with db() as conn:
-            return mcp_tokens.is_enabled(conn)
-    except sqlite3.Error:
-        return True  # can't tell: keep turning the address away
-
-
 def _too_many(token: dict, address: str) -> Response:
     log.warning("MCP: %s (desde %s) pasa de %s peticiones por minuto", token["name"], address, RATE_LIMIT)
     return _plain(429, "Too many requests for this token; wait a minute.", {"Retry-After": "60"})
@@ -145,8 +136,8 @@ class McpEndpoint:
     async def _respond(self, request: Request) -> Response:
         address = _address(request)
         if auth_failures.full(address):
-            # Only the switch is read (no token lookup): switched off, /mcp still doesn't exist.
-            if not await run_in_threadpool(_enabled):
+            # No database: the switch as this process last saw it. Switched off, /mcp still doesn't exist.
+            if not mcp_tokens.last_known_enabled():
                 return _plain(404, "Not found")
             log.warning("MCP: %s sigue con tokens malos; se le frena un minuto", address)
             return _plain(429, "Too many requests with a bad token; wait a minute.", {"Retry-After": "60"})
