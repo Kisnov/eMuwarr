@@ -277,8 +277,9 @@ def test_un_bdremux_con_parametros_de_x264_dice_que_es_un_encode_y_gana_al_de_me
     assert "x264" in aviso_source_discrepante(encendida, "BDRemux")
     # Radarr's word, or an encoder settings dump without a known name.
     radarr = {"from_name": None, "from_radarr": "Full BluRay", "encoder": ""}
-    assert aviso_source_discrepante(radarr, "Full BluRay").startswith(
-        "Radarr/Sonarr dice Full BluRay, pero el vídeo lleva los parámetros de un encoder")
+    assert aviso_source_discrepante(radarr, "Full BluRay") == (
+        "Radarr/Sonarr dice Full BluRay, pero el vídeo lleva los parámetros de un encoder: es un encode, no una copia "
+        "sin tocar. Cámbialo en Source (BluRay, o MHD si es un MicroHD). No bloquea la subida.")
 
 
 @pytest.mark.parametrize("source, encoder", [

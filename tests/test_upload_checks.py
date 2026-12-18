@@ -163,7 +163,8 @@ def test_un_limite_de_llamadas_no_es_una_clave_mala(db_conn, tmp_path, monkeypat
                          lambda **k: {"ok": False, "status": "rate_limited", "message": "Espera 40 s."})
     r = uc.run_upload_checks(db_conn, iid, destinos=["emu"])
     emu = {c["id"]: c for c in r["checks"]}["emuwarez"]
-    assert emu["status"] == "skip" and "fix" not in emu and emu["message"].startswith("Espera 40 s.")
+    assert emu["status"] == "skip" and "fix" not in emu and emu["message"] == (
+        "Espera 40 s. La subida esperará su turno; la API key no se ha podido probar.")
     assert r["ready"] is True
 
 
