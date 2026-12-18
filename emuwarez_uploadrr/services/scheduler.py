@@ -46,6 +46,8 @@ TASK_EMU_CUENTA = "leer-cuenta-emu"
 TASK_EMU_MIS_SUBIDAS = "leer-mis-subidas-emu"
 
 # task_key, name, description, default_interval_minutes, min_interval_minutes, manual_allowed, run_at (HH:MM o None)
+MONTHLY_MINUTES = 43200  # 30 days
+
 DEFAULT_TASKS: list[tuple[str, str, str, int, int, int, Optional[str]]] = [
     (
         TASK_LIBRARY_SYNC,
@@ -62,8 +64,8 @@ DEFAULT_TASKS: list[tuple[str, str, str, int, int, int, Optional[str]]] = [
     (
         TASK_EMU_CATALOG_FULL,
         N_("Sincronizar catálogo (completo)"),
-        N_("Vuelve a descargar todo el catálogo de eMuwarez y de cada otro tracker con clave, lo único que detecta los torrents borrados del tracker. Una vez por semana, para gastar pocas llamadas de la API."),
-        10080, 1440, 1, None,
+        N_("Vuelve a descargar todo el catálogo de eMuwarez y de cada otro tracker con clave, lo único que detecta los torrents borrados del tracker. Una vez al mes: los nuevos ya entran cada día."),
+        MONTHLY_MINUTES, 1440, 1, None,
     ),
     (
         TASK_EMU_CATALOG_NEW,
@@ -131,6 +133,10 @@ _HORA_FIJA = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 # Task keys that used to be scheduled but were removed — pruned on seed so they
 # stop appearing in the Tareas page.
 OBSOLETE_TASKS: list[str] = []
+# Tasks whose first run waits their interval: the daily «only new» read came with an update right after a full read.
+WAIT_FIRST_INTERVAL: frozenset[str] = frozenset({TASK_EMU_CATALOG_NEW})
+_OLD_FULL_CATALOG_INTERVAL = 10080
+FULL_CATALOG_MONTHLY_STATE_KEY = "scheduler.full_catalog_monthly"
 
 
 def _now() -> datetime:
@@ -179,21 +185,45 @@ def _proxima_ejecucion(task: dict, desde: datetime) -> datetime:
 def ensure_default_tasks(conn: sqlite3.Connection) -> None:
     """Idempotent seed — safe to call on every request."""
     for task_key, name, description, interval, min_interval, manual_allowed, run_at in DEFAULT_TASKS:
+        # A task that arrives with an update waits its interval for its first run, instead of firing at startup.
+        first_run = (_now() + timedelta(minutes=interval)).isoformat() if task_key in WAIT_FIRST_INTERVAL else None
         conn.execute(
             """INSERT OR IGNORE INTO scheduled_tasks
-               (task_key, name, description, interval_minutes, min_interval_minutes, manual_allowed, run_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
-            (task_key, name, description, interval, min_interval, manual_allowed, run_at),
+               (task_key, name, description, interval_minutes, min_interval_minutes, manual_allowed, run_at,
+                next_run_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (task_key, name, description, interval, min_interval, manual_allowed, run_at, first_run),
         )
         # El nombre y la descripción son de la app y pueden cambiar entre versiones; cada cuánto corre es del usuario.
         conn.execute(
             "UPDATE scheduled_tasks SET name = ?, description = ? WHERE task_key = ? AND (name != ? OR description != ?)",
             (name, description, task_key, name, description),
         )
+    _full_catalog_weekly_to_monthly(conn)
     # Prune tasks that used to be scheduled but no longer are.
     for task_key in OBSOLETE_TASKS:
         conn.execute("DELETE FROM scheduled_tasks WHERE task_key = ?", (task_key,))
     conn.commit()
+
+
+def _full_catalog_weekly_to_monthly(conn: sqlite3.Connection) -> None:
+    """Once: the full catalog read was weekly until the daily «only new» one came; a row still on the old default
+    becomes monthly, counted from its last run. One the user set to another interval keeps it."""
+    from ..database import get_state, set_state
+    if get_state(conn, FULL_CATALOG_MONTHLY_STATE_KEY):
+        return
+    row = conn.execute("SELECT last_run_at, run_at FROM scheduled_tasks WHERE task_key = ? AND interval_minutes = ?",
+                       (TASK_EMU_CATALOG_FULL, _OLD_FULL_CATALOG_INTERVAL)).fetchone()
+    if row and not row["run_at"]:
+        try:
+            base = datetime.fromisoformat(row["last_run_at"]) if row["last_run_at"] else _now()
+        except ValueError:
+            base = _now()
+        if base.tzinfo is None:
+            base = base.replace(tzinfo=timezone.utc)
+        conn.execute("UPDATE scheduled_tasks SET interval_minutes = ?, next_run_at = ? WHERE task_key = ?",
+                     (MONTHLY_MINUTES, (base + timedelta(minutes=MONTHLY_MINUTES)).isoformat(), TASK_EMU_CATALOG_FULL))
+    set_state(conn, FULL_CATALOG_MONTHLY_STATE_KEY, "1")
 
 
 def list_scheduled_tasks(conn: sqlite3.Connection) -> list[dict]:
@@ -320,7 +350,7 @@ def _run_emu_catalog_new(conn: sqlite3.Connection) -> tuple[str, str]:
 
 def _run_emu_catalog(conn: sqlite3.Connection, mode: str) -> tuple[str, str]:
     from .emu_catalog import start_emu_sync_background
-    result = start_emu_sync_background(mode=mode)
+    result = start_emu_sync_background(mode=mode, new_only=mode != "full")
     completa = mode == "full"
     # Con otra del catálogo en marcha no lanza nada (el botón se engancha a esa): la completa espera.
     if result.get("ya_en_marcha"):

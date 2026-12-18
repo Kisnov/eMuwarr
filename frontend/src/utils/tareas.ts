@@ -55,9 +55,11 @@ export function duracion(inicioIso: string | null, finIso: string | null): strin
   return t('{min} min {s} s', { min, s: s % 60 })
 }
 
-/** El intervalo de una tarea como se lee: «30 min», «6h», «1h 30 min». */
+/** El intervalo de una tarea como se lee: «30 min», «6h», «1h 30 min», «7 días». */
 export function etiquetaIntervalo(minutos: number): string {
   if (minutos < 60) return t('{n} min', { n: minutos })
+  // Whole days past one read as days: «168h» or «720h» says little.
+  if (minutos > 1440 && minutos % 1440 === 0) return t('{n} días', { n: minutos / 1440 })
   const h = Math.floor(minutos / 60)
   const m = minutos % 60
   return m === 0 ? t('{h}h', { h }) : t('{h}h {m} min', { h, m })

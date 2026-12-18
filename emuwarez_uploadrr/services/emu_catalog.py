@@ -309,6 +309,14 @@ def _not_in_catalog(conn: sqlite3.Connection, rows: list[dict], tracker: Tracker
     return len(ids - stored)
 
 
+def _known_max_id(conn: sqlite3.Connection, tracker: Tracker) -> int:
+    """The highest torrent id a finished read of `tracker` stored; 0 when it was never read whole."""
+    try:
+        return int(get_state(conn, _clave(MAX_ID_STATE_KEY, tracker)) or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
 def _max_torrent_id(rows: list[dict]) -> int:
     return max((_row_id(r) for r in rows), default=0)
 
@@ -1006,10 +1014,11 @@ def _trackers_in_run(conn: sqlite3.Connection) -> int:
         return 1
 
 
-def start_emu_sync_background(force: bool = False, mode: str = "incremental") -> dict:
+def start_emu_sync_background(force: bool = False, mode: str = "incremental", new_only: bool = False) -> dict:
     """Start the catalog sync in a background thread (so the UI can poll
     progress). Returns {status:'started'} or {status:'throttled', wait_seconds}.
     mode: "incremental" (only new torrents) or "full" (re-download + reconcile).
+    new_only (the daily task): a tracker never read whole is left to the monthly full read, not walked here.
     Con una subida en marcha devuelve {status:'busy', message}."""
     from ..database import connect, db_path, get_state
     conn = connect(db_path())
@@ -1050,7 +1059,7 @@ def start_emu_sync_background(force: bool = False, mode: str = "incremental") ->
         restaurar = False
         _set_progress(trackers_total=_trackers_in_run(c))
         try:
-            sync_emu_catalog(c, force=True, mode=mode)  # throttle already recorded above
+            sync_emu_catalog(c, force=True, mode=mode, new_only=new_only)  # throttle already recorded above
             torrents_emu = get_sync_progress()["torrents"]
         except Exception as exc:  # noqa: BLE001 — surface the error to the card
             _set_progress(error=texto_de_error(exc), phase=t("Error"))
@@ -1064,7 +1073,7 @@ def start_emu_sync_background(force: bool = False, mode: str = "incremental") ->
                 n += 1
                 _set_progress(tracker_n=n, trackers_total=max(n, _trackers_in_run(c)))
                 try:
-                    sync_emu_catalog(c, force=True, mode=mode, tracker=tracker)
+                    sync_emu_catalog(c, force=True, mode=mode, tracker=tracker, new_only=new_only)
                 except Exception as exc:  # noqa: BLE001 — su fallo no deshace lo de eMuwarez
                     if getattr(exc, "status", None) == 429:
                         restaurar = False
@@ -1140,16 +1149,20 @@ def _refresh_requests_readiness(conn: sqlite3.Connection) -> None:
 
 
 def sync_emu_catalog(conn: sqlite3.Connection, *, force: bool = False, mode: str = "incremental",
-                     tracker: Tracker = EMU) -> dict:
+                     tracker: Tracker = EMU, new_only: bool = False) -> dict:
     """Download `tracker`'s catalog (eMuwarez by default) and, for eMuwarez, recompute per-item status. 1/hour.
 
     mode="full" re-downloads the whole catalog and replaces it (reconciles
     torrents deleted on the tracker); mode="incremental" only fetches torrents
     newer than the last sync and appends them (fast, but can't detect deletions).
-    A first sync with no baseline is always full regardless of mode."""
+    A first sync with no baseline is always full regardless of mode, unless `new_only` (the daily task): then the
+    tracker is skipped, since walking a big tracker whole is the monthly task's job, not a daily one's."""
     wait = seconds_until_next_sync(conn, mode)
     if wait > 0 and not force:
         return {"status": "throttled", "wait_seconds": wait, "torrents": 0, "items": 0}
+    if new_only and mode != "full" and not _known_max_id(conn, tracker):
+        logger.info("%s aún no tiene una lectura completa del catálogo: la hará la tarea mensual", tracker.nombre)
+        return {"status": "no_baseline", "torrents": 0, "items": 0}
 
     nombre = tracker.nombre
     task_id = start_task(conn, "sync-emu-catalog", t("Sincronizando catálogo {name} (completo)", name=nombre)
@@ -1177,10 +1190,7 @@ def sync_emu_catalog(conn: sqlite3.Connection, *, force: bool = False, mode: str
         import time
         # Incremental: only fetch torrents newer than the highest id we already have.
         # First sync ever (no stored max) → full download.
-        try:
-            known_max_id = int(get_state(conn, _clave(MAX_ID_STATE_KEY, tracker)) or 0)
-        except (TypeError, ValueError):
-            known_max_id = 0
+        known_max_id = _known_max_id(conn, tracker)
         # Incremental unless a full pass is requested (or there's no baseline yet).
         incremental = (mode != "full") and known_max_id > 0
         # Estimate the page total (the API doesn't send last_page): a full pass is

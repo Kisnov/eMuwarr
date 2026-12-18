@@ -98,7 +98,7 @@ describe('Tareas', () => {
     await act(async () => { contenedor.querySelector<HTMLButtonElement>('button[data-task="sync-emu-catalog-full"]')!.click() })
     await esperar()
     const catalogo = intervalo()
-    expect([...catalogo.options].map(o => o.value)).toEqual(['1440', '10080'])
+    expect([...catalogo.options].map(o => o.value)).toEqual(['1440', '10080', '43200'])
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(catalogo, '10080')
       catalogo.dispatchEvent(new Event('change', { bubbles: true }))

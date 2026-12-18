@@ -9,9 +9,9 @@ tasks: dict[str, str] = {
         "Downloads the open requests from eMuwarez and from every other tracker with a key, and matches them against "
         "your library. Once a day, to use few API calls.",
     "Sincronizar catálogo (completo)": "Sync catalogue (full)",
-    "Vuelve a descargar todo el catálogo de eMuwarez y de cada otro tracker con clave, lo único que detecta los torrents borrados del tracker. Una vez por semana, para gastar pocas llamadas de la API.":
+    "Vuelve a descargar todo el catálogo de eMuwarez y de cada otro tracker con clave, lo único que detecta los torrents borrados del tracker. Una vez al mes: los nuevos ya entran cada día.":
         "Downloads the whole catalogue of eMuwarez and of every other tracker with a key again, the only thing that "
-        "detects torrents deleted from the tracker. Once a week, to use few API calls.",
+        "detects torrents deleted from the tracker. Once a month: new ones already come in every day.",
     "Sincronizar catálogo (nuevo)": "Sync catalogue (new)",
     "Lee solo los torrents nuevos del catálogo de eMuwarez y de cada otro tracker con clave, y los que un moderador aprobó tarde: unas pocas llamadas de la API por tracker. Los borrados los ve la completa.":
         "Reads only the new torrents in the catalogue of eMuwarez and of every other tracker with a key, and the ones a "

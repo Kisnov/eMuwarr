@@ -203,6 +203,18 @@ def test_new_only_rereads_a_margin_and_counts_only_past_the_known_id(db_conn, de
     assert db_conn.execute("SELECT COUNT(*) FROM emu_catalog WHERE tracker = 'emu'").fetchone()[0] == 5
 
 
+def test_the_daily_new_only_read_leaves_a_tracker_never_read_whole_to_the_weekly_one(db_conn, descargas):
+    """A restart that runs the daily task must not walk a big tracker whole: only a full read sets its baseline."""
+    descargas.torrents = {"EMU": [_peli(2, 8), _peli(1, 7)]}
+    r = ec.sync_emu_catalog(db_conn, force=True, mode="incremental", new_only=True)
+    assert r["status"] == "no_baseline"
+    assert db_conn.execute("SELECT COUNT(*) FROM emu_catalog WHERE tracker = 'emu'").fetchone()[0] == 0
+    ec.sync_emu_catalog(db_conn, force=True, mode="full")
+    descargas.torrents = {"EMU": [_peli(3, 9), _peli(2, 8), _peli(1, 7)]}
+    r = ec.sync_emu_catalog(db_conn, force=True, mode="incremental", new_only=True)
+    assert (r["incremental"], r["torrents"]) == (True, 1)
+
+
 def test_la_ruta_de_la_comparacion_valida_el_tracker(client, auth_headers):
     assert client.get("/api/library/1/emu-comparison?tracker=xyz", headers=auth_headers).status_code == 422
     r = client.get("/api/library/1/emu-comparison?tracker=nobs", headers=auth_headers)
