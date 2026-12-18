@@ -1545,7 +1545,7 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
   max-width: 520px;
   min-width: 0;
 }
-.form-input.form-select.lg-nivel-filtro { width: 160px; }
+.lg-niveles { flex-shrink: 0; }
 .checkbox-label.lg-auto {
   display: flex;
   align-items: center;
@@ -1557,6 +1557,8 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
   align-items: stretch;
   gap: 12px;
   margin-left: auto;
+  /* Never flush against «Líneas enteras» when the line is full. */
+  padding-left: 8px;
 }
 .lg-contador {
   font-size: 12px;
@@ -1619,10 +1621,13 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
 .lg-linea:hover { background: var(--bg-card-hover); }
 .lg-linea--warning {
   background: color-mix(in srgb, var(--color-warning) 6%, transparent);
+  box-shadow: inset 3px 0 0 var(--color-warning-soft);
 }
+/* A bar at the start, as on Instancias' failing rows: an error is found by scanning the left edge, not by reading. */
 .lg-linea--error,
 .lg-linea--critical {
-  background: color-mix(in srgb, var(--color-error) 8%, transparent);
+  background: color-mix(in srgb, var(--color-error) 10%, transparent);
+  box-shadow: inset 3px 0 0 var(--color-error-soft);
 }
 .lg-linea--abierta { background: var(--bg-card-hover); }
 
@@ -1630,7 +1635,7 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
   flex: 1;
   min-width: 0;
   display: grid;
-  grid-template-columns: 66px 68px 150px minmax(0, 1fr);
+  grid-template-columns: 66px 68px 120px minmax(0, 1fr);
   gap: 10px;
   align-items: baseline;
   padding: 3px 8px 3px 12px;
@@ -1721,7 +1726,10 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
 }
 @media (max-width: 520px) {
   .lg-buscar { flex-basis: 100%; max-width: none; }
-  .lg-barra__fin { margin-left: 0; width: 100%; justify-content: space-between; }
+  /* The four levels share the full width instead of running past the screen's edge. */
+  .lg-niveles { width: 100%; }
+  .lg-niveles .segmented-option { flex: 1 1 auto; padding: 0 6px; }
+  .lg-barra__fin { margin-left: 0; width: 100%; justify-content: space-between; padding-left: 0; }
   .lg-linea__cuerpo { grid-template-columns: auto auto minmax(0, 1fr); gap: 8px; padding-left: 8px; }
 }
 

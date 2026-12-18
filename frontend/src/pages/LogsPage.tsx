@@ -8,7 +8,17 @@ import {
 } from '../utils/logs'
 import { locale, t } from '../i18n'
 
-const LEVELS = ['', 'DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL']
+// The minimum level, as one segmented control: what is asked when looking at the log is «what went wrong», so warnings
+// and errors are one click away. DEBUG and CRITICAL need no option of their own: «Todo» shows DEBUG lines when they are
+// recorded, and «Errores» includes CRITICAL.
+const LEVEL_OPTIONS: { value: string; label: string; title: string }[] = [
+  { value: '', label: t('Todo'), title: t('Todas las líneas, también las de DEBUG') },
+  { value: 'INFO', label: t('Sin DEBUG'), title: t('INFO, avisos y errores') },
+  { value: 'WARNING', label: t('Avisos y errores'), title: t('WARNING, ERROR y CRITICAL') },
+  { value: 'ERROR', label: t('Errores'), title: t('ERROR y CRITICAL') },
+]
+// The app's own loggers all start with this: the column shows the rest, the tooltip the whole name.
+const APP_LOGGER_PREFIX = 'emuwarez.'
 const NIVEL_CLASE: Record<string, string> = {
   DEBUG: 'debug', INFO: 'info', WARNING: 'warning', ERROR: 'error', CRITICAL: 'critical',
 }
@@ -47,7 +57,9 @@ const Linea = memo(function Linea({ linea, id, abierta, enfocable, busqueda, onA
       >
         <span className="lg-hora" title={linea.time}>{horaDeLinea(linea)}</span>
         <span className="lg-nivel">{linea.level}</span>
-        <span className="lg-origen" title={linea.logger}>{linea.logger}</span>
+        <span className="lg-origen" title={linea.logger}>
+          {linea.logger.startsWith(APP_LOGGER_PREFIX) ? linea.logger.slice(APP_LOGGER_PREFIX.length) : linea.logger}
+        </span>
         <span className="lg-mensaje">
           {trocearPorBusqueda(linea.message, busqueda).map((x, i) =>
             x.coincide ? <mark key={i} className="lg-coincidencia">{x.texto}</mark> : x.texto)}
@@ -248,9 +260,14 @@ export function LogsPage() {
             spellCheck={false}
           />
         </div>
-        <select className="form-input form-select lg-nivel-filtro" aria-label={t('Nivel mínimo')} value={level} onChange={e => setLevel(e.target.value)}>
-          {LEVELS.map(l => <option key={l} value={l}>{l ? t('Nivel: {level}+', { level: l }) : t('Nivel: Todos')}</option>)}
-        </select>
+        <div className="segmented segmented-text lg-niveles" role="group" aria-label={t('Nivel mínimo')}>
+          {LEVEL_OPTIONS.map(o => (
+            <button key={o.value} type="button" className="segmented-option" aria-pressed={level === o.value}
+              title={o.title} onClick={() => setLevel(o.value)}>
+              {o.label}
+            </button>
+          ))}
+        </div>
         <button className="btn btn-secondary btn-sm" onClick={() => void load()}>{t('Refrescar')}</button>
         <label className="checkbox-label lg-auto">
           <input type="checkbox" checked={auto} onChange={e => setAuto(e.target.checked)} /> {t('Auto (3s)')}

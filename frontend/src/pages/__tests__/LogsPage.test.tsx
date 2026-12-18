@@ -69,6 +69,22 @@ describe('Logs', () => {
     expect(contador()).toBe('Línea copiada')
   })
 
+  it('el nivel se elige con un botón: «Errores» pide desde ERROR y queda marcado; el origen de la app sale sin prefijo', async () => {
+    vi.mocked(getLogs).mockResolvedValue({
+      items: [{ ts: 5, time: '2026-11-06 11:00:05', level: 'ERROR', logger: 'emuwarez.upload', message: 'fallo' }], count: 1,
+    } as Awaited<ReturnType<typeof getLogs>>)
+    await montar()
+    expect(contenedor.querySelector('.lg-origen')!.textContent).toBe('upload')
+    expect(contenedor.querySelector('.lg-origen')!.getAttribute('title')).toBe('emuwarez.upload')
+    const nivel = (texto: string) => [...contenedor.querySelectorAll<HTMLButtonElement>('.lg-niveles button')].find(b => b.textContent === texto)!
+    expect(nivel('Todo').getAttribute('aria-pressed')).toBe('true')
+    await act(async () => { nivel('Errores').click() })
+    await esperar()
+    expect(vi.mocked(getLogs).mock.lastCall![0]).toMatchObject({ level: 'ERROR' })
+    expect(nivel('Errores').getAttribute('aria-pressed')).toBe('true')
+    expect(nivel('Todo').getAttribute('aria-pressed')).toBe('false')
+  })
+
   it('solo una línea está en el orden del tabulador, los botones de copiar no, y las flechas mueven el foco', async () => {
     await montar()
     expect(lineas().map(b => b.tabIndex)).toEqual([0, -1, -1])
