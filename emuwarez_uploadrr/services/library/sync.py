@@ -425,6 +425,7 @@ def _sync_one_series(
     seen_at: Optional[str] = None,
     sin_perder_disponible: bool = False,
     cola_desconocida: bool = False,
+    on_missing=None,
 ) -> int:
     """Upsert one series row (+ its seasons/episodes if include_episodes) from
     a single Sonarr `series` dict. Extracted from sync_instance's own Sonarr
@@ -432,12 +433,19 @@ def _sync_one_series(
     the exact same conversion/assembly logic for just one series instead of
     re-fetching and re-walking the whole instance. Calls `bump_fn()` once per
     row written (mirrors sync_instance's own progress bump) and returns the
-    missing-count for just this series."""
+    missing-count for just this series. `on_missing()` is called as each one is counted, so a caller keeps the
+    count even when a later step of this series fails."""
     missing = 0
 
     def _bump() -> None:
         if bump_fn:
             bump_fn()
+
+    def _miss() -> None:
+        nonlocal missing
+        missing += 1
+        if on_missing:
+            on_missing()
 
     if localize_titles and series.get("title") and series.get("tmdbId"):
         from ..tmdb_titles import resolve_series_title
@@ -466,7 +474,7 @@ def _sync_one_series(
         cola_desconocida=cola_desconocida)
     _bump()
     if series_item.local_status in LocalStatus.not_available():
-        missing += 1
+        _miss()
 
     if include_episodes and series.get("id"):
         files = sonarr.get_episode_files(instance.url, instance.api_key, int(series["id"]))
@@ -510,7 +518,7 @@ def _sync_one_series(
                 sin_perder_disponible=sin_perder_disponible)
             _bump()
             if season_item.local_status in LocalStatus.not_available():
-                missing += 1
+                _miss()
 
         for season_num, season_eps in episodes_by_season.items():
             if season_num in seen_season_numbers:
@@ -529,7 +537,7 @@ def _sync_one_series(
                 sin_perder_disponible=sin_perder_disponible)
             _bump()
             if season_item.local_status in LocalStatus.not_available():
-                missing += 1
+                _miss()
 
         ep_items_by_season: dict[int, list[LibraryItem]] = {}
         # (item, item_id) for every episode that turned Faltante on this pass.
@@ -561,7 +569,7 @@ def _sync_one_series(
             )
             _bump()
             if ep_item.local_status != LocalStatus.AVAILABLE.value:
-                missing += 1
+                _miss()
             if season_num is not None:
                 ep_items_by_season.setdefault(int(season_num), []).append(ep_item)
 
@@ -757,17 +765,23 @@ def sync_instance(
             if include_episodes:
                 total += sum(int((s.get("statistics") or {}).get("totalEpisodeCount") or 0) for s in series_list)
             on_total(total)
+        def _count_missing() -> None:
+            # Counted as each row is written: a series that fails halfway keeps what it had already counted.
+            nonlocal missing
+            missing += 1
+            if reached is not None:
+                reached["missing"] = missing
+
         for series in series_list:
             # Una serie que falla (un error de Sonarr con sus capítulos) no frena a las demás.
             try:
-                missing += _sync_one_series(
+                _sync_one_series(
                     conn, instance, series,
                     localize_titles=localize_titles, series_queue=series_queue, ep_queue=ep_queue,
                     include_episodes=include_episodes, bump_fn=_bump,
                     notify_missing=notify_missing, seen_at=visto, cola_desconocida=cola_desconocida,
+                    on_missing=_count_missing,
                 )
-                if reached is not None:
-                    reached["missing"] = missing
             except sqlite3.Error:
                 raise
             except Exception as exc:
@@ -925,7 +939,10 @@ def recompute_after_sync(conn: sqlite3.Connection) -> None:
 
 
 def _note(conn: sqlite3.Connection, instance: InstanceConfig, **outcome) -> None:
-    """The instance's last-sync note, bound to the server or folder this sync read."""
+    """The instance's last-sync note, bound to the server or folder this sync read. Only Sonarr's walk depends on
+    the episodes flag: Radarr and a folder read everything either way, so their note always has the full scope."""
+    if instance.type != "sonarr":
+        outcome["episodes"] = True
     record_instance_sync(conn, instance.id, destination=(instance.url, instance.api_key), **outcome)
 
 

@@ -123,6 +123,9 @@ describe('Instances: health from the newest evidence', () => {
     // The watch's own look is on the server's clock too.
     const down = [{ id: 1, nombre: 'Radarr', tipo: 'radarr', ultima_sincronizacion: null, checked_at: ago(1) }]
     expect(instanceHealth(instancia({ last_test_status: 'ok', last_test_at: ago(0) }), down).tono).toBe('ok')
+    // A pass seen from the page later on doesn't bring back a server failure that a newer server test replaced.
+    expect(instanceHealth(instancia({ last_test_status: 'ok', last_test_at: ago(1), last_sync: failedSync(1.5) }), [],
+      { pageTest: { ok: true, at: Date.now(), text: 'Responde' } }).tono).toBe('ok')
   })
 
   it('the watch is timed by its own look: a test that passed later wins however recently the page re-read it', () => {

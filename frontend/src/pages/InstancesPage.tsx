@@ -529,8 +529,9 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
   }, [])
 
   useEffect(() => { load() }, [load])
-  // La vigilancia corre cada pocos minutos y avisa al terminar; entre avisos, una red de seguridad lenta.
-  useRefrescoPorAvisos(['tarea-terminada'], () => {
+  // La vigilancia corre cada pocos minutos y avisa al terminar; entre avisos, una red de seguridad lenta. A sync started
+  // anywhere else (another tab, the Panel) leaves its note too: `sync-terminada` brings it here.
+  useRefrescoPorAvisos(['tarea-terminada', 'sync-terminada'], () => {
     void cargarSalud(); void load(true); void loadAutomatic()
   }, {
     cadaSinCanal: 60_000,

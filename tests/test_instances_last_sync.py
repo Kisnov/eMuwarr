@@ -6,7 +6,7 @@ from emuwarez_uploadrr.services import library
 from emuwarez_uploadrr.services.instances import last_syncs, record_instance_sync, top_level_item_counts
 
 from tests import arr_falso
-from tests.arr_falso import RADARR, SONARR, _con_serie, _peli
+from tests.arr_falso import RADARR, SONARR, _con_serie, _peli, _serie
 
 arr, conn, _progreso_aparte = arr_falso.arr, arr_falso.conn, arr_falso._progreso_aparte
 
@@ -49,6 +49,33 @@ def test_one_instance_sync_records_its_outcome_too(conn, arr):
     arr["peliculas"] = [_peli(1, "Matrix")]
     assert library.sync_instance_con_candado(conn, RADARR) == (1, 0)
     assert last_syncs(conn)[RADARR] == {**last_syncs(conn)[RADARR], "imported": 1, "missing": 0, "error": None}
+
+
+def test_a_radarr_failure_is_replaced_by_a_success_without_episodes(conn, arr):
+    # The episodes flag only changes Sonarr's walk: Radarr reads the same catalogue either way.
+    arr["peliculas"] = IntegrationError("No se pudo conectar")
+    try:
+        library.sync_instance_con_candado(conn, RADARR)
+    except IntegrationError:
+        pass
+    assert last_syncs(conn)[RADARR]["error"]
+
+    arr["peliculas"] = [_peli(1, "Matrix")]
+    library.sync_all(conn)
+
+    assert last_syncs(conn)[RADARR]["error"] is None
+
+
+def test_a_series_that_fails_halfway_keeps_the_unavailable_count_it_reached(conn, arr):
+    # The series row is written (and counted as unavailable) before its episodes are read, and those fail.
+    arr["series"] = [_serie(30)]
+    arr["archivos"][30] = IntegrationError("Sonarr cortó la respuesta")
+
+    library.sync_all(conn, include_episodes=True)
+
+    note = last_syncs(conn)[SONARR]
+    assert note["partial"] and note["error"]
+    assert note["missing"] == 1
 
 
 def test_a_broken_stored_note_is_skipped(conn):

@@ -110,11 +110,12 @@ export function instanceHealth(inst: InstanceSafeResponse, caidas: CaidaDeInstan
       : { tono: 'error', etiqueta: t('Prueba fallida'), source: 'test', detalle: { titulo: t('Última prueba'), valor: reason || t('error desconocido') } } })
   }
   if (evidence.length === 0) return { tono: 'neutro', etiqueta: t('Sin probar') }
-  // Among the evidence that ties with the newest, the worst outcome wins, then the newest, then the first listed (this
-  // page's own test, then the watch).
-  const newestAt = Math.max(...evidence.map(e => e.at))
-  const newest = evidence.filter(e => e.at === newestAt)
-  const tied = evidence.filter(e => newest.some(n => newestAt - e.at <= (n.clock === e.clock ? 0 : HEALTH_TIE_MS)))
+  // Each clock keeps only its newest evidence (a later result on the same clock replaced the earlier ones). Among what
+  // is left, what ties with the newest (within HEALTH_TIE_MS across clocks) competes: the worst outcome wins, then the
+  // newest, then the first listed (this page's own test, then the watch).
+  const latest = evidence.filter(e => !evidence.some(o => o.clock === e.clock && o.at > e.at))
+  const newestAt = Math.max(...latest.map(e => e.at))
+  const tied = latest.filter(e => newestAt - e.at <= HEALTH_TIE_MS)
   const pick = tied.reduce((best, e) => {
     const bySeverity = SEVERITY[e.health.tono] - SEVERITY[best.health.tono]
     return bySeverity > 0 || (bySeverity === 0 && e.at > best.at) ? e : best
