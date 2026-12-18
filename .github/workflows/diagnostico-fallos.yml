@@ -1,0 +1,58 @@
+name: Diagnóstico en los fallos
+
+# A bug report needs the app's diagnostic («Copiar diagnóstico»). The issue form already makes the field required, so
+# this only catches what a form can't: "n/a", "-" or a few characters. It labels the issue `falta-diagnostico` and
+# asks once; the label goes away when an edit adds a real diagnostic. GitHub can't reject an issue, only label it.
+on:
+  issues:
+    types: [opened, edited, reopened]
+
+permissions: {}
+
+# An edit can land while the first run is still going: queue them per issue so the question is asked once.
+concurrency:
+  group: diagnostico-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  revisar:
+    if: >-
+      github.event.issue.state == 'open' &&
+      contains(github.event.issue.labels.*.name, 'bug') &&
+      github.event.issue.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Revisar el diagnóstico
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+          YA_MARCADA: ${{ contains(github.event.issue.labels.*.name, 'falta-diagnostico') }}
+          BODY: ${{ github.event.issue.body }}
+        run: |
+          set -euo pipefail
+          # The form renders each field as "### <label>" followed by its text; take the Diagnóstico section.
+          diag="$(printf '%s\n' "$BODY" | awk '/^### /{seccion=($0 ~ /^### Diagn/)} seccion && !/^### / && !/^```/' \
+            | tr -d '`' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | grep -v '^$' || true)"
+          limpio="$(printf '%s' "$diag" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:][:punct:]')"
+          case "$limpio" in
+            ""|na|no|nada|ninguno|none|noresponse|sinrespuesta) falta=1 ;;
+            *) if [ "${#limpio}" -lt 40 ]; then falta=1; else falta=0; fi ;;
+          esac
+          marca='<!-- diagnostico-fallos -->'
+          if [ "$falta" = 1 ]; then
+            # Already labelled means it was already asked; otherwise look for the marker on every page of comments.
+            if [ "$YA_MARCADA" = true ]; then exit 0; fi
+            gh api -X POST "repos/$REPO/issues/$ISSUE/labels" -f 'labels[]=falta-diagnostico' >/dev/null
+            if ! gh api --paginate "repos/$REPO/issues/$ISSUE/comments?per_page=100" --jq '.[].body' | grep -qF "$marca"; then
+              printf '%s\n' "$marca" \
+                "Para poder mirarlo hace falta el diagnóstico de la app: en Configuración → Diagnóstico (o en el registro de la subida que falló) pulsa «Copiar diagnóstico» y pégalo editando el informe, en el campo «Diagnóstico». Quita antes lo que no quieras compartir." \
+                > /tmp/comentario.md
+              gh api -X POST "repos/$REPO/issues/$ISSUE/comments" -F body=@/tmp/comentario.md >/dev/null
+            fi
+          else
+            gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/falta-diagnostico" >/dev/null 2>&1 || true
+          fi
