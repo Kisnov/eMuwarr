@@ -281,6 +281,18 @@ def test_esperar_no_lanza_ni_enseña_la_clave_en_el_registro(caplog):
     assert CLAVE not in caplog.text and "api_token" not in caplog.text and "http" not in caplog.text
 
 
+def test_la_espera_de_un_recorrido_lleva_el_nombre_de_su_tracker_y_solo_una_pausa_sale_en_info(caplog):
+    """A walk waits every minute by design: at INFO that was one line a minute, and every tracker said «eMuwarez»."""
+    lim, reloj = _limitador()
+    caplog.set_level(logging.INFO, logger="emuwarez.emu")
+    for _ in range(40):
+        lim.esperar_turno(CLAVE, tracker="DARK")
+    assert caplog.text == ""
+    lim.penalizar(CLAVE, 600, tracker="DARK")
+    lim.esperar_turno(CLAVE, tracker="DARK")
+    assert "DarkPeers: una página ha esperado" in caplog.text and "eMuwarez" not in caplog.text
+
+
 def test_un_429_real_por_emu_no_enseña_la_url_ni_la_clave(http_falso, caplog):
     from tests.http_falso import respuesta
 

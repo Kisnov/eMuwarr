@@ -362,6 +362,10 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
                 imported, removed = imported + n, removed + r
             except Exception as exc:  # noqa: BLE001 — se cuenta en el progreso y en la tarea
                 conn.rollback()
+                if getattr(exc, "status", None) == 404:
+                    # Its UNIT3D has no requests API (OnlyEncodes+ answers «route not found»): nothing to read, no failure.
+                    logger.info("%s no tiene API de peticiones; se omite", tracker.nombre)
+                    continue
                 if getattr(exc, "status", None) == 429:
                     limitado.append(tracker.id)
                 # Los errores de la API ya dicen de qué tracker son.

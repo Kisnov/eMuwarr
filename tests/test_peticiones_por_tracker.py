@@ -152,6 +152,17 @@ def test_el_fallo_de_otro_tracker_no_frena_a_los_demas_ni_borra_sus_peticiones(d
     assert reqs.can_sync_requests(db_conn)[0] is False
 
 
+def test_un_tracker_sin_api_de_peticiones_se_omite_sin_contar_como_fallo(db_conn, trackers):
+    """OnlyEncodes+ answers 404 «route api/requests/filter could not be found»: it has none to read."""
+    set_setting(db_conn, "nobs.api_key", "clave-nobs")
+    db_conn.commit()
+    trackers["EMU"] = ([_fila(1)], 1)
+    trackers["NOBS"] = IntegrationError("nobs no encuentra lo pedido (HTTP 404).", status=404)
+    assert reqs.sync_emu_requests(db_conn, force=True)["status"] == "ok"
+    assert _filas(db_conn) == [("emu", "1")]
+    assert not reqs.get_request_sync_progress()["error_otros"]
+
+
 def test_si_falla_emuwarez_los_demas_se_guardan_y_la_sincronizacion_falla_como_siempre(db_conn, trackers):
     set_setting(db_conn, "nobs.api_key", "clave-nobs")
     # Not a 429: that one keeps the hour (test_tracker_api_budget.py).
