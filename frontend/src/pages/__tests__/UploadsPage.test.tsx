@@ -595,6 +595,23 @@ describe('«Ver el lote» desde el detalle de una subida', () => {
   })
 })
 
+describe('las capturas caídas en el detalle abierto desde la lista', () => {
+  it('trae sus recuentos del detalle y los pide otra vez cuando la comprobación cambia esa subida', async () => {
+    vi.mocked(getUploadJob).mockResolvedValue({ ...SUELTA, display_title: 'Película suelta', capturas_caidas: 2, capturas_total: 6 })
+    await pagina()
+    await pulsar(filaDe('Película suelta').querySelector('.sub-titulo')!)
+    await esperar(() => document.querySelector('.dsub-capturas-caidas')?.textContent?.startsWith('2 de 6') ?? false)
+    const llamadas = vi.mocked(suscribirse).mock.calls.filter(([tipo]) => tipo === 'capturas-comprobadas')
+    const oyente = llamadas[llamadas.length - 1][1]
+    vi.mocked(getUploadJob).mockResolvedValue({ ...SUELTA, display_title: 'Película suelta', capturas_caidas: 0, capturas_total: 6 })
+    const antes = vi.mocked(getUploadJob).mock.calls.length
+    await act(async () => { oyente({ tipo: 'capturas-comprobadas', job_ids: [99] }) })
+    expect(vi.mocked(getUploadJob).mock.calls.length).toBe(antes)
+    await act(async () => { oyente({ tipo: 'capturas-comprobadas', job_ids: [SUELTA.id] }) })
+    await esperar(() => document.querySelector('.dsub-capturas-caidas') === null)
+  })
+})
+
 describe('el lote recién encolado desde Biblioteca', () => {
   afterEach(() => { sessionStorage.clear() })
 

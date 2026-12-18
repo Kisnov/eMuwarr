@@ -10,10 +10,11 @@ the tracker is left with broken images. A weekly task asks each URL once and kee
 - «Subir también a…» doesn't pass dead screenshots to another tracker (capturas_alojadas skips that upload's set and
   Uploadrr makes new ones).
 
-A URL counts as dead only on a clear answer: 404 or 410, a direct image link that now answers a web page, or a host
-that doesn't answer at all, asked twice, while the others do (a home connection that is down says nothing about the
-hosts). A direct link that now redirects to a host's «removed» placeholder image counts as not an image. A
-timeout or a 5xx is left as it was.
+A URL counts as dead only on a clear answer: 404 or 410, a direct image link that now redirects to a web page or to a
+host's «removed» placeholder image, or a host that doesn't answer at all, asked twice, while the others do (a home
+connection that is down says nothing about the hosts). A timeout, a 5xx, a TLS failure or a web page answered in place
+of the image (a maintenance or anti-bot page) is left as it was. Only public addresses are asked, on every redirect
+too (`http_cliente.pedir_publica`): the URLs come from image hosts.
 
 A library can hold tens of thousands of screenshots and the scheduled tasks run one after another, so one run stops
 after `TIME_BUDGET_S` and stores where it got to (`app_state` `CURSOR_KEY`); the next run goes on from there.
@@ -22,6 +23,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import sqlite3
 import threading
 import time
@@ -29,7 +31,7 @@ from bisect import bisect_right
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Callable, Optional
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from ..i18n import t
 
@@ -56,15 +58,15 @@ def _now() -> str:
 def probe(url: str, direct: bool) -> str:
     """One URL's state: ok, gone (404/410), not_image (a direct link that answers a web page or another image),
     no_answer (the host can't be reached at all) or unknown (timeout, 5xx, TLS, too many redirects, anything else)."""
-    from ..integrations.http_cliente import ErrorConexion, ErrorHTTP, PlazoAgotado, con_plazo, pedir
+    from ..integrations.http_cliente import ErrorConexion, ErrorHTTP, PlazoAgotado, con_plazo, pedir_publica
     try:
         # The whole call has a clock limit too: the client's timeout doesn't cover a DNS lookup that hangs.
-        response = con_plazo(lambda: pedir("GET", url, timeout=TIMEOUT_S, limite=READ_LIMIT), TIMEOUT_S * 2)
+        response = con_plazo(lambda: pedir_publica(url, timeout=TIMEOUT_S, limite=READ_LIMIT), TIMEOUT_S * 2)
     except ErrorHTTP as exc:
         return GONE if exc.status in (404, 410) else UNKNOWN
     except ErrorConexion as exc:
         # Only a failed connection (DNS, refused, unreachable) says the host is gone; a host that answered with a
-        # redirect loop, a broken TLS handshake or a cut response did answer.
+        # redirect loop, a broken TLS handshake or a cut response did answer, and a private address isn't asked.
         if exc.tiempo_agotado or not exc.sin_conexion:
             return UNKNOWN
         return NO_ANSWER
@@ -72,28 +74,41 @@ def probe(url: str, direct: bool) -> str:
         return UNKNOWN
     except Exception:  # a malformed URL, anything odd: not a verdict
         return UNKNOWN
+    if not direct:
+        return OK
     kind = (response.headers.get("content-type") or "").lower()
-    if direct and (kind.startswith("text/html") or _redirected_elsewhere(response, url)):
+    if _redirected(response, url) and (kind.startswith("text/html") or _placeholder_name(response)):
         return NOT_IMAGE
-    return OK
+    # A web page at the image's own address is most likely a passing maintenance or anti-bot page: no verdict.
+    return UNKNOWN if kind.startswith("text/html") else OK
 
 
-# Words in the name of the image a host sends a deleted one to (Imgur's removed.png and the like).
-_PLACEHOLDER_WORDS = ("removed", "deleted", "notfound", "not_found", "not-found", "missing", "unavailable", "404")
+# Whole words in the name of the image a host sends a deleted one to (Imgur's removed.png and the like).
+_PLACEHOLDER_WORDS = frozenset({"removed", "deleted", "notfound", "missing", "unavailable", "404"})
 
 
-def _redirected_elsewhere(response, url: str) -> bool:
-    """True when a direct link was redirected to a «removed» placeholder image. A redirect to a CDN or a new path
-    for the same image is fine: only a final file name that says the image is gone counts."""
+def _final_url(response) -> str:
     try:
-        final = str(response.url)
+        return str(response.url)
     except Exception:  # a response with no request: nothing to compare
+        return ""
+
+
+def _redirected(response, url: str) -> bool:
+    final = _final_url(response)
+    if not final:
         return False
-    final_path = urlparse(final).path.rstrip("/")
-    if not final or final_path == urlparse(url).path.rstrip("/"):
-        return False
-    name = final_path.rsplit("/", 1)[-1].lower()
-    return any(word in name for word in _PLACEHOLDER_WORDS)
+    a, b = urlparse(final), urlparse(url)
+    # The client writes the host in lower case and may quote the path: compare what they mean.
+    return ((a.hostname, unquote(a.path).rstrip("/"), a.query) != (b.hostname, unquote(b.path).rstrip("/"), b.query))
+
+
+def _placeholder_name(response) -> bool:
+    """True when the final file name says the image is gone (`removed.png`, `image_not_found.gif`). A redirect to
+    a CDN or a new name for the same image is fine, even one that happens to hold such letters (`a404b.png`)."""
+    name = urlparse(_final_url(response)).path.rstrip("/").rsplit("/", 1)[-1].lower()
+    words = {w for w in re.split(r"[^a-z0-9]+", name.rsplit(".", 1)[0]) if w}
+    return bool(words & _PLACEHOLDER_WORDS) or {"not", "found"} <= words
 
 
 def _screenshots(conn: sqlite3.Connection) -> list[dict]:
@@ -121,7 +136,8 @@ def dead_reason(state: str) -> Optional[str]:
 def _ask(conn: sqlite3.Connection, urls: dict[str, bool], probe_fn: Callable[[str, bool], str], budget_s: float,
          clock: Callable[[], float]) -> dict[str, str]:
     """The state of each URL asked in this run: from where the last run stopped, in rounds, until all are asked or
-    the time is up (then the cursor stays at the last one asked). A URL with no answer is asked once more."""
+    the time is up (then the cursor stays at the last one asked). A URL with no answer is asked once more if there
+    is time left; one that isn't stays unknown (one failure isn't a dead host)."""
     from ..database import get_state, set_state
     ordered = sorted(urls)
     cursor = get_state(conn, CURSOR_KEY) or ""
@@ -136,7 +152,12 @@ def _ask(conn: sqlite3.Connection, urls: dict[str, bool], probe_fn: Callable[[st
             part = ordered[i:i + ROUND]
             states.update(zip(part, pool.map(lambda u: probe_fn(u, urls[u]), part)))
         again = [u for u, s in states.items() if s == NO_ANSWER]
-        states.update(zip(again, pool.map(lambda u: probe_fn(u, urls[u]), again)))
+        for i in range(0, len(again), ROUND):
+            part = again[i:i + ROUND]
+            if clock() >= deadline:
+                states.update(dict.fromkeys(again[i:], UNKNOWN))
+                break
+            states.update(zip(part, pool.map(lambda u: probe_fn(u, urls[u]), part)))
     asked = [u for u in ordered if u in states]
     set_state(conn, CURSOR_KEY, asked[-1] if len(asked) < len(ordered) else "")
     conn.commit()
@@ -145,7 +166,8 @@ def _ask(conn: sqlite3.Connection, urls: dict[str, bool], probe_fn: Callable[[st
 
 def check(conn: sqlite3.Connection, *, probe_fn: Optional[Callable[[str, bool], str]] = None,
           budget_s: float = TIME_BUDGET_S, clock: Callable[[], float] = time.monotonic) -> dict:
-    """Ask the screenshot URLs of the finished uploads once (as many as fit in `budget_s`) and store the dead ones.
+    """Ask the screenshot URLs of the finished uploads once (as many as fit in `budget_s`), store the dead ones and
+    put a note in the bell, in the same transaction, for the uploads that lost one.
     Returns `checked`, `dead` (URLs), `jobs` (uploads with a dead screenshot) and `new_jobs` (those that got a
     newly dead one in this run)."""
     shots = _screenshots(conn)
@@ -169,6 +191,7 @@ def check(conn: sqlite3.Connection, *, probe_fn: Optional[Callable[[str, bool], 
                 states[url] = UNKNOWN
 
     newly_dead: set[int] = set()
+    changed: set[int] = set()
     now = _now()
     for shot in shots:
         state = states[shot["url"]]
@@ -181,13 +204,39 @@ def check(conn: sqlite3.Connection, *, probe_fn: Optional[Callable[[str, bool], 
                 conn.execute("INSERT INTO upload_artifacts (upload_job_id, artifact_type, url, value, created_at) "
                              "VALUES (?, ?, ?, ?, ?)", (shot["job_id"], DEAD, shot["url"], reason, now))
         elif state == OK:
-            conn.execute(f"DELETE FROM upload_artifacts WHERE artifact_type = '{DEAD}' AND upload_job_id = ? "
-                         "AND url = ?", (shot["job_id"], shot["url"]))
+            if conn.execute(f"DELETE FROM upload_artifacts WHERE artifact_type = '{DEAD}' AND upload_job_id = ? "
+                            "AND url = ?", (shot["job_id"], shot["url"])).rowcount:
+                changed.add(shot["job_id"])
+    note = _note(conn, sorted(newly_dead))
+    if note:
+        # In the same transaction as the rows: a restart in between can't mark them without the bell knowing.
+        from .notification_center import emit
+        emit(conn, "capturas_caidas", note[0], note[1], level="warning", entity_type="upload_job",
+             entity_id=min(newly_dead), commit=False, dispatch=False)
     conn.commit()
+    if note:
+        from .notification_center import forward
+        forward(conn, "capturas_caidas", note[0], note[1], level="warning")
+    changed |= newly_dead
+    if changed:
+        from .events import EVENT_SCREENSHOTS, publish
+        publish(EVENT_SCREENSHOTS, {"job_ids": sorted(changed)})
     jobs = sorted(r[0] for r in conn.execute(f"SELECT DISTINCT upload_job_id FROM upload_artifacts "
                                              f"WHERE artifact_type = '{DEAD}'").fetchall())
     dead = sorted(u for u, s in states.items() if dead_reason(s))
     return {"checked": len(states), "dead": dead, "jobs": jobs, "new_jobs": sorted(newly_dead)}
+
+
+def _note(conn: sqlite3.Connection, new: list[int]) -> Optional[tuple[str, str]]:
+    """The bell's title and text for the uploads that lost a screenshot in this run, or None."""
+    if not new:
+        return None
+    titles = [r[0] for r in conn.execute(
+        f"SELECT COALESCE(title, '#' || id) FROM upload_jobs WHERE id IN ({','.join('?' * len(new))}) ORDER BY id",
+        new).fetchall()]
+    title = t("Capturas caídas en {n} subidas", n=len(new)) if len(new) > 1 else t("Capturas caídas en una subida")
+    return title, t("Ya no se ven algunas capturas de: {titles}. La página del torrent en el tracker las enseña rotas.",
+                    titles=", ".join(titles[:5]) + ("…" if len(titles) > 5 else ""))
 
 
 def counts(conn: sqlite3.Connection, job_id: int) -> tuple[int, int]:
@@ -205,7 +254,7 @@ _RUNNING = threading.Lock()
 
 
 def run_task(conn: sqlite3.Connection) -> tuple[str, str]:
-    """The scheduled task: check, warn in the bell about uploads that lost a screenshot in this run, summarise. A
+    """The scheduled task: check (which warns in the bell about uploads that lost a screenshot), summarise. A
     second run while one is still asking (a tick after the claim's grace) skips."""
     if not _RUNNING.acquire(blocking=False):
         return "skipped", t("Ya hay una comprobación de capturas en marcha.")
@@ -213,17 +262,6 @@ def run_task(conn: sqlite3.Connection) -> tuple[str, str]:
         result = check(conn)
     finally:
         _RUNNING.release()
-    if result["new_jobs"]:
-        from .notification_center import emit
-        new = result["new_jobs"]
-        titles = [r[0] for r in conn.execute(
-            f"SELECT COALESCE(title, '#' || id) FROM upload_jobs WHERE id IN ({','.join('?' * len(new))}) ORDER BY id",
-            new).fetchall()]
-        emit(conn, "capturas_caidas",
-             t("Capturas caídas en {n} subidas", n=len(new)) if len(new) > 1 else t("Capturas caídas en una subida"),
-             t("Ya no se ven algunas capturas de: {titles}. La página del torrent en el tracker las enseña rotas.",
-               titles=", ".join(titles[:5]) + ("…" if len(titles) > 5 else "")),
-             level="warning", entity_type="upload_job", entity_id=new[0])
     summary = t("{checked} capturas comprobadas, {dead} caídas en {jobs} subidas.", checked=result["checked"],
                 dead=len(result["dead"]), jobs=len(result["jobs"]))
     return "completed", summary

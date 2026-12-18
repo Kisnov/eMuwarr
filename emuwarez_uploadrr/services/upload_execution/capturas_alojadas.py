@@ -85,11 +85,15 @@ def guardar(job_id: int, uploadrr_path: str, prepared_path: str, al_lanzar: dict
 def sembrar(job: dict, uploadrr_path: str) -> str | None:
     """When `job` resumes a preparation (`--resume`) and its `tmp/<nombre>` is gone, writes there a meta.json with the
     screenshots an earlier upload of that same file left hosted: the newest one whose screenshots are all on hosts the
-    target tracker takes (an older upload to another tracker still serves when the newest can't). Returns the line for
-    the log, or None when nothing is reused (Uploadrr makes them again)."""
+    target tracker takes (an older upload to another tracker still serves when the newest can't). When `tmp/<nombre>`
+    is still there, only the screenshots found dead are dropped from its meta.json (`_quitar_caidas`). Returns the line
+    for the log, or None when nothing is reused or changed (Uploadrr makes them again, or reuses its own)."""
     prepared = job.get("prepared_path")
     if not job.get("reanuda_uploadrr") or not uploadrr_path or not prepared:
         return None
+    meta_previo = _meta_json(uploadrr_path, prepared)
+    if meta_previo.exists():
+        return _quitar_caidas(meta_previo)
     with db() as conn:
         anteriores = [f["id"] for f in conn.execute(
             "SELECT DISTINCT j.id FROM upload_jobs j JOIN upload_artifacts h ON h.upload_job_id = j.id "
@@ -121,6 +125,47 @@ def sembrar(job: dict, uploadrr_path: str) -> str | None:
         return None
     return t("Capturas: se pasan a Uploadrr las {n} que la subida #{job_id} dejó alojadas (su carpeta temporal ya no "
              "estaba), para no volver a hacerlas ni a subirlas.", n=len(distintas), job_id=filas[0]["upload_job_id"])
+
+
+def _quitar_caidas(meta_path: Path) -> str | None:
+    """The preparation's own meta.json is still there and Uploadrr will reuse its `image_list`: drop the hosted URLs
+    of the screenshots the weekly check found dead (services/screenshot_health.py), so Uploadrr uploads those again
+    from its local copy (or takes them again) and keeps the healthy ones. Returns the line for the log, or None."""
+    try:
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    lista = meta.get("image_list") if isinstance(meta, dict) else None
+    if isinstance(lista, list):  # the old shape: only main screenshots
+        secciones = [lista]
+    elif isinstance(lista, dict):
+        episodios = lista.get("episodes")
+        secciones = [lista.get("main") or [], *(episodios.values() if isinstance(episodios, dict) else [])]
+    else:
+        return None
+    urls = {img.get(k) for imgs in secciones if isinstance(imgs, list) for img in imgs if isinstance(img, dict)
+            for k in _URLS if img.get(k)}
+    if not urls:
+        return None
+    with db() as conn:
+        caidas = {f["url"] for f in conn.execute(
+            f"SELECT DISTINCT url FROM upload_artifacts WHERE artifact_type = 'captura_caida' "
+            f"AND url IN ({','.join('?' * len(urls))})", sorted(urls)).fetchall()}
+    quitadas = 0
+    for imgs in secciones:
+        for img in imgs if isinstance(imgs, list) else []:
+            if isinstance(img, dict) and any(img.get(k) in caidas for k in _URLS):
+                # Without any URL key Uploadrr counts it as missing (manager._missing_urls) and uploads it again.
+                for k in _URLS:
+                    img.pop(k, None)
+                quitadas += 1
+    if not quitadas:
+        return None
+    try:
+        meta_path.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        return None
+    return t("Capturas: {n} de la preparación anterior ya no cargan; Uploadrr las vuelve a subir.", n=quitadas)
 
 
 def _image_list_from(filas: list[dict], actuales: dict | None, destino: Tracker) -> tuple[dict, set] | None:

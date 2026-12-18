@@ -85,6 +85,8 @@ uploads: dict[str, str] = {
     "para no volver a hacerlas ni a subirlas.":
         "Screenshots: Uploadrr is given the {n} that upload #{job_id} left hosted (its temporary folder was gone), so "
         "they are not taken or uploaded again.",
+    "Capturas: {n} de la preparación anterior ya no cargan; Uploadrr las vuelve a subir.":
+        "Screenshots: {n} from the earlier preparation no longer load; Uploadrr uploads them again.",
     "Retry del job {job_id} (intento {n}).": "Retry of job {job_id} (attempt {n}).",
     "Job marcado como cancelado.": "Job marked as cancelled.",
     "Subida eliminada.": "Upload deleted.",

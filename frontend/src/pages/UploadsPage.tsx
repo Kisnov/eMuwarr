@@ -2,6 +2,7 @@ import { Fragment, memo, useState, useEffect, useMemo, useRef, useCallback, useI
 import { getUploads, countUploads, contarSinTrailer, getUploadJob, startUploadJob, retryUploadJobQueued, cancelUploadJob, getLote, fetchTrackersParaSubir, getSubirTambien } from '../api/uploads'
 import { useInstancias } from '../hooks/useInstancias'
 import { ApiClientError } from '../api/client'
+import { suscribirse } from '../api/eventos'
 import type { UploadJob, InstanceSafeResponse, LoteResumen } from '../types/api'
 import { EmptyState, FilaVacia } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
@@ -1197,10 +1198,13 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   // instead of replacing it outright and losing further progress updates.
   // Lo mismo con `subir_tambien_a` (los trackers a los que se puede subir también) y sus avisos: solo los trae el
   // GET de una.
-  // Se vuelve a pedir cuando la subida se completa (solo entonces lo trae) y tras encolar una copia.
+  // Also the dead-screenshot counts of the weekly check (`capturas_caidas`, `capturas_total`).
+  // Se vuelve a pedir cuando la subida se completa (solo entonces lo trae), tras encolar una copia y cuando la
+  // comprobación de capturas cambia las de esta subida (`capturas-comprobadas`).
   const [selectedTitle, setSelectedTitle] = useState<{
     id: number; display_title: string | null
     subir_tambien_a: UploadJob['subir_tambien_a']; subir_tambien_avisos: UploadJob['subir_tambien_avisos']
+    capturas_caidas: UploadJob['capturas_caidas']; capturas_total: UploadJob['capturas_total']
   } | null>(null)
   const [vezSubirTambien, setVezSubirTambien] = useState(0)
   const completadaLaElegida = selectedJob?.status === 'completed'
@@ -1212,15 +1216,23 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
         setSelectedTitle({
           id: selectedJobId, display_title: j.display_title ?? null,
           subir_tambien_a: j.subir_tambien_a, subir_tambien_avisos: j.subir_tambien_avisos,
+          capturas_caidas: j.capturas_caidas, capturas_total: j.capturas_total,
         })
       }
     }).catch(() => {})
     return () => { alive = false }
   }, [selectedJobId, completadaLaElegida, vezSubirTambien])
+  useEffect(() => {
+    if (selectedJobId == null) return
+    return suscribirse('capturas-comprobadas', aviso => {
+      if (Array.isArray(aviso.job_ids) && aviso.job_ids.includes(selectedJobId)) setVezSubirTambien(n => n + 1)
+    })
+  }, [selectedJobId])
   const selectedJobWithTitle = selectedJob && selectedTitle && selectedTitle.id === selectedJob.id
     ? {
       ...selectedJob, display_title: selectedTitle.display_title,
       subir_tambien_a: selectedTitle.subir_tambien_a, subir_tambien_avisos: selectedTitle.subir_tambien_avisos,
+      capturas_caidas: selectedTitle.capturas_caidas, capturas_total: selectedTitle.capturas_total,
     }
     : selectedJob
 

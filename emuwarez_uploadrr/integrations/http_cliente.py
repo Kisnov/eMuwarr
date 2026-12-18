@@ -25,8 +25,10 @@ la resolución DNS (getaddrinfo), y un resolutor atascado colgaría la llamada p
 from __future__ import annotations
 
 import http.cookiejar
+import ipaddress
 import logging
 import re
+import socket
 import ssl
 import threading
 import urllib.parse
@@ -48,6 +50,8 @@ for _nombre in ("httpx", "httpcore"):
 _transporte_de_prueba: Optional[httpx.BaseTransport] = None
 
 _clientes: dict[bool, httpx.Client] = {}
+# The name lookup `pedir_publica` checks each destination with (tests swap it: their names don't resolve).
+_resolver = socket.getaddrinfo
 _candado = threading.Lock()
 
 T = TypeVar("T")
@@ -260,7 +264,81 @@ def pedir(
     except httpx.TimeoutException as exc:
         raise ErrorConexion(_motivo(exc), tiempo_agotado=True) from None
     except httpx.RequestError as exc:  # red, TLS, protocolo, demasiadas redirecciones
-        raise ErrorConexion(_motivo(exc), sin_conexion=isinstance(exc, httpx.ConnectError)) from None
+        raise ErrorConexion(_motivo(exc), sin_conexion=_sin_conexion(exc)) from None
+    if respuesta.status_code >= 400:
+        raise ErrorHTTP(respuesta)
+    return respuesta
+
+
+def _sin_conexion(exc: httpx.RequestError) -> bool:
+    """Whether the host couldn't be reached at all (DNS, refused, unreachable). httpx reports a failed TLS handshake
+    (a bad certificate) as a ConnectError too, but there the host did answer."""
+    if not isinstance(exc, httpx.ConnectError):
+        return False
+    causa: Optional[BaseException] = exc
+    for _ in range(10):  # the chain is short; the bound only guards against a cycle
+        if causa is None:
+            break
+        if isinstance(causa, ssl.SSLError):
+            return False
+        causa = causa.__cause__ or causa.__context__
+    texto_error = str(exc).lower()
+    return not any(palabra in texto_error for palabra in ("ssl", "certificate", "tls"))
+
+
+def _destino_publico(url: httpx.URL) -> None:
+    """Refuses a destination that is not on the public internet (loopback, private, link-local, reserved...):
+    `pedir_publica` asks URLs that strangers chose, and they must not make the app call into the user's network."""
+    if url.scheme not in ("http", "https") or not url.host:
+        raise ErrorConexion(f"not a web address: {url.scheme}")
+    try:
+        direcciones = _resolver(url.host, url.port or (443 if url.scheme == "https" else 80), proto=socket.IPPROTO_TCP)
+    except OSError as exc:  # the name doesn't resolve: the host can't be reached
+        raise ErrorConexion(_motivo(exc), sin_conexion=True) from None
+    for direccion in direcciones:
+        ip = ipaddress.ip_address(str(direccion[4][0]).split("%", 1)[0])
+        if not ip.is_global:
+            raise ErrorConexion(f"not a public address: {url.host}")
+
+
+def pedir_publica(url: str, *, timeout: float, limite: int) -> httpx.Response:
+    """GET of a URL someone else chose (a hosted image), reading at most `limite` bytes of the answer.
+
+    Redirects are followed by hand, up to `_MAX_REDIRECCIONES`: each destination, the first one too, must resolve to
+    public addresses only (`_destino_publico`), and a redirect's own body is never read. Any public host is fine,
+    so a host that sends its images to a CDN still works. The response's `url` is the final one. Raises like
+    `pedir`; a destination that is not public is an `ErrorConexion` that is not `sin_conexion`.
+
+    Known limit: the name is resolved here and again by the connection, so a host that answers differently the second
+    time (DNS rebinding) could still reach a private address; the app never reads what such a request answers."""
+    usar = cliente(True)
+    cabeceras = {"Accept-Encoding": "identity"}
+    actual = httpx.URL(url)
+    try:
+        for _ in range(_MAX_REDIRECCIONES + 1):
+            _destino_publico(actual)
+            with usar.stream("GET", actual, headers=cabeceras, timeout=httpx.Timeout(timeout),
+                             follow_redirects=False) as recibida:
+                siguiente = recibida.next_request
+                if siguiente is not None:
+                    actual = siguiente.url
+                    continue
+                cuerpo = bytearray()
+                for trozo in recibida.iter_raw():
+                    cuerpo.extend(trozo[: limite - len(cuerpo)])
+                    if len(cuerpo) >= limite:
+                        break
+                propias = [(k, v) for k, v in recibida.headers.raw
+                           if k.lower() not in (b"content-encoding", b"content-length")]
+                respuesta = httpx.Response(recibida.status_code, headers=propias, content=bytes(cuerpo),
+                                           request=recibida.request)
+                break
+        else:
+            raise ErrorConexion("too many redirects")
+    except httpx.TimeoutException as exc:
+        raise ErrorConexion(_motivo(exc), tiempo_agotado=True) from None
+    except httpx.RequestError as exc:
+        raise ErrorConexion(_motivo(exc), sin_conexion=_sin_conexion(exc)) from None
     if respuesta.status_code >= 400:
         raise ErrorHTTP(respuesta)
     return respuesta
@@ -292,5 +370,5 @@ def con_plazo(funcion: Callable[[], T], segundos: float) -> T:
 
 __all__ = [
     "ErrorConexion", "ErrorHTTP", "PlazoAgotado",
-    "cerrar_clientes", "cliente", "con_plazo", "pedir", "sesion", "texto",
+    "cerrar_clientes", "cliente", "con_plazo", "pedir", "pedir_publica", "sesion", "texto",
 ]

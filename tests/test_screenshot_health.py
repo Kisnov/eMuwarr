@@ -2,7 +2,10 @@
 page and «Subir también a…» not reusing them."""
 from __future__ import annotations
 
+import json
 import shutil
+import socket
+import ssl
 
 import httpx
 import pytest
@@ -15,6 +18,14 @@ from tests.test_capturas_alojadas import _nobs, _peli_subida, _sembrado
 from tests.test_subida_por_tracker import db_conn  # noqa: F401
 
 _FIXTURES_COMPARTIDAS = (db_conn,)
+
+PUBLIC_IP = "93.184.216.34"
+
+
+@pytest.fixture(autouse=True)
+def _names_resolve_to_a_public_address(monkeypatch):
+    """The test hosts don't exist: every name resolves to one public address unless a test says otherwise."""
+    monkeypatch.setattr(http_cliente, "_resolver", lambda host, port, **kw: [(2, 1, 6, "", (PUBLIC_IP, port))])
 
 
 def _saved(conn, tmp_path):
@@ -33,7 +44,7 @@ def _dead_rows(conn):
 
 @pytest.mark.parametrize("answer, direct, state", [
     ((200, "image/png"), True, sh.OK),
-    ((200, "text/html; charset=utf-8"), True, sh.NOT_IMAGE),
+    ((200, "text/html; charset=utf-8"), True, sh.UNKNOWN),  # a maintenance or anti-bot page: no verdict
     ((200, "text/html"), False, sh.OK),          # a host's page for the image is a web page
     ((404, "text/html"), True, sh.GONE),
     ((410, "text/html"), True, sh.GONE),
@@ -54,8 +65,19 @@ def _transport(monkeypatch, handler):
     monkeypatch.setattr(http_cliente, "_clientes", {})
 
 
+def _tls_error():
+    try:
+        raise ssl.SSLCertVerificationError("certificate verify failed: unable to get local issuer certificate")
+    except ssl.SSLError as cause:
+        try:
+            raise httpx.ConnectError("[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed") from cause
+        except httpx.ConnectError as exc:
+            return exc
+
+
 @pytest.mark.parametrize("error, state", [
     (httpx.ConnectError("no route"), sh.NO_ANSWER),          # the host can't be reached
+    (_tls_error(), sh.UNKNOWN),                              # it answered, with a certificate we don't trust
     (httpx.ReadTimeout("slow"), sh.UNKNOWN),
     (httpx.RemoteProtocolError("cut"), sh.UNKNOWN),         # it answered, badly
 ])
@@ -65,6 +87,55 @@ def test_probe_without_a_connection_or_in_time(monkeypatch, error, state):
 
     _transport(monkeypatch, fail)
     assert sh.probe("https://x.example/a.png", True) == state
+
+
+def test_a_name_that_does_not_resolve_is_no_answer(monkeypatch):
+    def unknown_name(host, port, **kw):
+        raise socket.gaierror("Name or service not known")
+
+    monkeypatch.setattr(http_cliente, "_resolver", unknown_name)
+    _transport(monkeypatch, lambda request: pytest.fail("a name that doesn't resolve is not asked"))
+    assert sh.probe("https://gone.example/a.png", True) == sh.NO_ANSWER
+
+
+@pytest.mark.parametrize("address", ["127.0.0.1", "10.0.0.5", "192.168.1.10", "169.254.169.254", "::1", "fd00::1"])
+def test_a_private_address_is_never_asked(monkeypatch, address):
+    asked = []
+
+    def resolve(host, port, **kw):
+        return [(2, 1, 6, "", ((address if host == "nas.example" else PUBLIC_IP), port))]
+
+    def answer(request):
+        asked.append(request.url.host)
+        if request.url.host == "i.example":
+            return httpx.Response(302, headers={"location": "http://nas.example:8080/admin"})
+        return httpx.Response(200, headers={"content-type": "image/png"}, stream=httpx.ByteStream(b"x"))
+
+    monkeypatch.setattr(http_cliente, "_resolver", resolve)
+    _transport(monkeypatch, answer)
+    # Neither as the first address nor behind a redirect; it's no verdict either way.
+    assert sh.probe("https://nas.example/a.png", True) == sh.UNKNOWN
+    assert sh.probe("https://i.example/a.png", True) == sh.UNKNOWN
+    assert asked == ["i.example"]
+
+
+def test_a_redirect_body_is_not_read(monkeypatch):
+    read = []
+
+    class Endless(httpx.SyncByteStream):
+        def __iter__(self):
+            for _ in range(1024):
+                read.append(1)
+                yield b"x" * 1024
+
+    def answer(request):
+        if request.url.host == "i.example":
+            return httpx.Response(302, headers={"location": "https://cdn.example/a.png"}, stream=Endless())
+        return httpx.Response(200, headers={"content-type": "image/png"}, stream=Endless())
+
+    _transport(monkeypatch, answer)
+    assert sh.probe("https://i.example/a.png", True) == sh.OK
+    assert len(read) <= 2  # only the start of the final image
 
 
 def test_a_redirect_loop_is_not_a_silent_host(monkeypatch):
@@ -144,6 +215,17 @@ def test_a_silent_host_is_asked_twice(db_conn, tmp_path):
     assert len(asked) == 4 + 3
 
 
+def test_the_second_ask_keeps_to_the_time_too(db_conn, tmp_path, monkeypatch):
+    _saved(db_conn, tmp_path)
+    monkeypatch.setattr(sh, "ROUND", 4)
+    asked: list[str] = []
+    # One look before the only round, one before the second ask: by then the time is up.
+    ticks = iter([0, 0, 5, 5, 5])
+    result = sh.check(db_conn, probe_fn=lambda url, direct: asked.append(url) or sh.NO_ANSWER, budget_s=3,
+                      clock=lambda: next(ticks))
+    assert len(asked) == 4 and result["checked"] == 4 and result["dead"] == []
+
+
 def test_one_run_stops_at_its_time_and_the_next_goes_on(db_conn, tmp_path, monkeypatch):
     _saved(db_conn, tmp_path)
     monkeypatch.setattr(sh, "ROUND", 1)
@@ -173,6 +255,30 @@ def test_a_direct_link_sent_to_a_placeholder_is_not_an_image(monkeypatch):
     assert sh.probe("https://i.example/abc.png", True) == sh.NOT_IMAGE
     assert sh.probe("https://i.example/removed.png", True) == sh.OK
     assert sh.probe("https://i.example/abc.png", False) == sh.OK  # a host's page may move: only direct links count
+
+
+def test_a_direct_link_sent_to_a_web_page_is_not_an_image(monkeypatch):
+    def answer(request):
+        if request.url.path == "/abc.png":
+            return httpx.Response(302, headers={"location": "https://i.example/"})
+        return httpx.Response(200, headers={"content-type": "text/html"}, stream=httpx.ByteStream(b"<html>"))
+
+    _transport(monkeypatch, answer)
+    assert sh.probe("https://i.example/abc.png", True) == sh.NOT_IMAGE
+
+
+@pytest.mark.parametrize("name, state", [
+    ("image_not_found.gif", sh.NOT_IMAGE), ("404.png", sh.NOT_IMAGE), ("deleted-image.jpg", sh.NOT_IMAGE),
+    ("a404b.png", sh.OK), ("removedx.png", sh.OK), ("abc.png", sh.OK),
+])
+def test_only_whole_words_name_a_placeholder(monkeypatch, name, state):
+    def answer(request):
+        if request.url.host == "i.example":
+            return httpx.Response(302, headers={"location": f"https://cdn.example/x/{name}"})
+        return httpx.Response(200, headers={"content-type": "image/png"}, stream=httpx.ByteStream(b"x"))
+
+    _transport(monkeypatch, answer)
+    assert sh.probe("https://i.example/abc.png", True) == state
 
 
 def test_a_direct_link_moved_to_a_cdn_still_loads(monkeypatch):
@@ -211,6 +317,17 @@ def test_the_task_warns_once_about_new_ones(db_conn, tmp_path, monkeypatch):
     assert tuple(notes[0])[3:] == ("upload_job", job, "warning")
     sh.run_task(db_conn)
     assert db_conn.execute("SELECT COUNT(*) FROM notifications").fetchone()[0] == 1
+
+
+def test_the_bell_note_is_written_with_the_rows(db_conn, tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services import notification_center
+    _saved(db_conn, tmp_path)
+    forwarded = []
+    monkeypatch.setattr(notification_center, "forward", lambda conn, kind, *a, **kw: forwarded.append(
+        (kind, conn.in_transaction)))
+    sh.check(db_conn, probe_fn=lambda url, direct: sh.GONE)
+    assert db_conn.execute("SELECT COUNT(*) FROM notifications").fetchone()[0] == 1
+    assert forwarded == [("capturas_caidas", False)]  # the chats are told once it's all committed
 
 
 def test_a_later_loss_in_the_same_upload_warns_again(db_conn, tmp_path):
@@ -276,6 +393,38 @@ def test_a_failed_upload_with_the_same_screenshots_does_not_pass_them_on(db_conn
     assert {r[0] for r in _dead_rows(db_conn)} == {job}
     shutil.rmtree(uploadrr / "tmp" / ruta.name)
     assert ca.sembrar(_nobs(db_conn, iid, ruta), str(uploadrr)) is None
+
+
+def test_a_kept_preparation_loses_only_its_dead_screenshots(db_conn, tmp_path):
+    uploadrr, ruta, iid, _job = _saved(db_conn, tmp_path)
+    sh.check(db_conn, probe_fn=lambda url, direct: sh.GONE if url.endswith("Peli-0.png") else sh.OK)
+    meta_path = uploadrr / "tmp" / ruta.name / "meta.json"
+    before = json.loads(meta_path.read_text(encoding="utf-8"))
+    line = ca.sembrar(_nobs(db_conn, iid, ruta), str(uploadrr))
+    assert line == "Capturas: 1 de la preparación anterior ya no cargan; Uploadrr las vuelve a subir."
+    after = json.loads(meta_path.read_text(encoding="utf-8"))
+    main = after["image_list"]["main"]
+    assert [bool(img.get("img_url")) for img in main] == [False, True, True, True]
+    assert not any(k in main[0] for k in ("img_url", "raw_url", "web_url"))
+    assert main[0]["local_file"] == before["image_list"]["main"][0]["local_file"]
+    assert after["pasos_hechos"] == before["pasos_hechos"]  # BASE.torrent and the rest stay as they were
+    assert ca.sembrar(_nobs(db_conn, iid, ruta), str(uploadrr)) is None  # nothing left to drop
+
+
+def test_the_open_detail_is_told_when_its_screenshots_change(db_conn, tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services import events
+    _u, _r, _i, job = _saved(db_conn, tmp_path)
+    seen = []
+    monkeypatch.setattr(events, "publish", lambda kind, data=None: seen.append((kind, data)))
+    sh.check(db_conn, probe_fn=lambda url, direct: sh.GONE if url.endswith("Peli-0.png") else sh.OK)
+    sh.check(db_conn, probe_fn=lambda url, direct: sh.GONE if url.endswith("Peli-0.png") else sh.OK)  # no change
+    sh.check(db_conn, probe_fn=lambda url, direct: sh.OK)  # back
+    assert seen == [("capturas-comprobadas", {"job_ids": [job]})] * 2
+
+
+def test_the_bell_note_stays_out_of_the_chats_by_default():
+    from emuwarez_uploadrr.services.notification_center import SOLO_UI_POR_DEFECTO
+    assert "capturas_caidas" in SOLO_UI_POR_DEFECTO
 
 
 def test_once_back_they_are_passed_on_again(db_conn, tmp_path):

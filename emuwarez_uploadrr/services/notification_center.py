@@ -64,7 +64,8 @@ EVENT_TYPES: dict[str, str] = {
 # móvil y se repetiría en cada actualización. En la campana sí aparece por
 # defecto, que es donde se mira el estado de la aplicación.
 # Que el asistente haya terminado de comprobar solo le sirve a quien tiene la aplicación abierta.
-SOLO_UI_POR_DEFECTO: frozenset[str] = frozenset({"version_available", "upload_prepared"})
+# Las capturas caídas de subidas antiguas (tarea semanal) se miran y se arreglan desde la aplicación, sin prisa.
+SOLO_UI_POR_DEFECTO: frozenset[str] = frozenset({"version_available", "upload_prepared", "capturas_caidas"})
 
 # When a channel has never been configured, default to forwarding every event
 # (so enabling Discord/Telegram "just works" without extra clicks).
@@ -254,6 +255,15 @@ def emit(
     return notif_id
 
 
+def forward(conn: sqlite3.Connection, event_type: str, title: str, body: Optional[str] = None, *,
+            level: str = "info") -> None:
+    """The second half of `emit(..., commit=False, dispatch=False)` for a caller that folds the bell's row into its
+    own transaction: once that transaction is committed, tell the bell again and send the note to Discord/Telegram
+    (never inside an open write transaction: it's a network call)."""
+    publish(EVENT_NOTIFICATION, {"event_type": event_type, "level": level})
+    _dispatch(conn, event_type, _format_message(title, body, None))
+
+
 def avisar_subida_preparada(
     conn: sqlite3.Connection, item_id: int, titulo: str, total: int, bloqueadas: int, *, incompleta: bool = False,
 ) -> int:
@@ -285,7 +295,7 @@ def avisar_subida_preparada(
 
 
 __all__ = [
-    "EVENT_TYPES", "SOLO_UI_POR_DEFECTO",
+    "EVENT_TYPES", "SOLO_UI_POR_DEFECTO", "forward",
     "avisar_subida_preparada",
     "channel_events",
     "ui_enabled",
