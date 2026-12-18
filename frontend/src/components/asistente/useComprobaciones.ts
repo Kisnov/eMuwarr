@@ -29,9 +29,23 @@ export function useComprobaciones(targetId: number | null, proveedorElegido: Pro
   const objetivo = useRef(targetId)
   objetivo.current = targetId
 
+  // None ticked (an empty list, not an omitted one): nothing can go up, so what was checked for the old set no longer
+  // counts, a pass in flight is dropped and no tracker is asked, not even by «Volver a comprobar».
+  const ninguno = destinos === ''
+  useEffect(() => {
+    if (!ninguno) return
+    pasada.current++
+    ultimo.current = null
+    setChecks(null)
+    setChecksError(null)
+    setChecksLoading(false)
+    setLiveChecks([])
+    setAnterior(null)
+  }, [ninguno])
+
   // `ajustes`: lo elegido en el asistente que las comprobaciones no pueden leer de lo guardado (el Source de un pack).
   const runChecks = useCallback(async (ajustes?: AjustesComprobacion) => {
-    if (targetId == null) return
+    if (targetId == null || ninguno) return
     const esta = ++pasada.current
     setAnterior(ultimo.current?.para === targetId ? ultimo.current : null)
     setChecks(null)
@@ -73,7 +87,7 @@ export function useComprobaciones(targetId: number | null, proveedorElegido: Pro
         setLiveChecks([])
       }
     }
-  }, [targetId, proveedorElegido, tracker, destinos])
+  }, [targetId, proveedorElegido, tracker, destinos, ninguno])
 
   return { checks, checksLoading, checksError, liveChecks, runChecks, anterior }
 }
@@ -162,8 +176,13 @@ export function useComprobacionesTanda({
   // Otro tracker para alguno (se marcó o desmarcó uno que lo admite) también lo vuelve a comprobar.
   const trackersDeLaCola = batchQueue.map(trackerDeCada).join(',')
   useEffect(() => {
-    // None ticked (an empty list, not an omitted one): nothing can go up, so no tracker is asked.
-    if (step !== 2 || batchQueue.length < minimo || batchPhase !== 'idle' || destinos === '') return
+    // None ticked (an empty list, not an omitted one): nothing can go up, so no tracker is asked, and the environment
+    // checked for the old set is dropped (with it, nothing reads as ready); each item's content checks still hold.
+    if (destinos === '' && batchPhase === 'idle') {
+      setBatchEnvChecks(null); setBatchChecksError(null); setBatchAnterior(null)
+      return
+    }
+    if (step !== 2 || batchQueue.length < minimo || batchPhase !== 'idle') return
     // Todo lo de este tracker sigue valiendo: el error de otro (uno elegido antes) ya no cuenta.
     if (entornoVale && batchQueue.every(sigueValiendo)) { setBatchChecksError(null); setBatchAnterior(null); return }
     let alive = true
