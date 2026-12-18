@@ -673,6 +673,13 @@ describe('película', () => {
       await cargar(new File(['[b]Notas[/b]\r\n'], 'notas.txt', { type: 'text/plain' }))
       await esperar(() => area().value === 'firma\n\n[b]Notas[/b]')
 
+      const enorme = new File(['x'], 'enorme.txt')
+      Object.defineProperty(enorme, 'size', { value: 200_000 })
+      enorme.text = vi.fn()
+      await cargar(enorme)
+      expect(texto()).toContain('No cabe: la descripción pasaría de')
+      expect(enorme.text).not.toHaveBeenCalled()
+
       await cargar(new File(['x'], 'foto.png', { type: 'image/png' }))
       expect(texto()).toContain('Solo se cargan archivos .txt o .md.')
       expect(area().value).toBe('firma\n\n[b]Notas[/b]')

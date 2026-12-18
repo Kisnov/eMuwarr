@@ -43,11 +43,20 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
   const archivoRef = useRef<HTMLInputElement>(null)
   const [errorArchivo, setErrorArchivo] = useState<string | null>(null)
   const [soltando, setSoltando] = useState(false)
+  // The box as it is now: what was typed while the file was being read is kept.
+  const descripcionActual = useRef(descripcion)
+  descripcionActual.current = descripcion
+  const noCabe = () => t('No cabe: la descripción pasaría de {max} caracteres.', { max: MAX_DESCRIPCION.toLocaleString() })
   const cargarArchivo = async (archivo: File | undefined) => {
     setErrorArchivo(null)
     if (!archivo) return
     if (!ARCHIVO_DESCRIPCION.test(archivo.name)) {
       setErrorArchivo(t('Solo se cargan archivos .txt o .md.'))
+      return
+    }
+    // A UTF-8 character takes at most 4 bytes: a bigger file can't fit, and isn't read at all.
+    if (archivo.size > MAX_DESCRIPCION * 4) {
+      setErrorArchivo(noCabe())
       return
     }
     let texto: string
@@ -57,9 +66,10 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
       setErrorArchivo(t('No se pudo leer el archivo.'))
       return
     }
-    const junto = descripcion.trim() ? `${descripcion.trimEnd()}\n\n${texto}` : texto
+    const antes = descripcionActual.current
+    const junto = antes.trim() ? `${antes.trimEnd()}\n\n${texto}` : texto
     if (junto.length > MAX_DESCRIPCION) {
-      setErrorArchivo(t('No cabe: la descripción pasaría de {max} caracteres.', { max: MAX_DESCRIPCION.toLocaleString() }))
+      setErrorArchivo(noCabe())
       return
     }
     escribirDescripcion(junto)
