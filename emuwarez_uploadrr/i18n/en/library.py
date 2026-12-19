@@ -198,6 +198,8 @@ library: dict[str, str] = {
     "tiene avisos en las comprobaciones, falta leer el catálogo del tracker o ya hay algo de este título":
         "it has warnings in its checks, the tracker's catalog hasn't been read, or there is already something of this title",
     "falló al encolarlo (mira el registro)": "queuing it failed (see the log)",
+    "es un enlace a un archivo de fuera de la carpeta de entrada: súbelo tú":
+        "it's a link to a file outside the intake folder: upload it yourself",
     "{listos} listos para subir y {encolados} encolados solos; el resto, por revisar.":
         "{listos} ready to upload and {encolados} queued on their own; the rest, to review.",
     "{n} no se han podido subir solos: {motivos}.": "{n} couldn't be uploaded on their own: {motivos}.",

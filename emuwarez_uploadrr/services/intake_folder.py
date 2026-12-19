@@ -72,6 +72,27 @@ def _key(instance_id: int) -> str:
     return f"{SETTING_PREFIX}{int(instance_id)}"
 
 
+def _absent_key(instance_id: int) -> str:
+    """Files listed when it became an intake folder that the library didn't have yet at the first check (unreadable
+    for a moment): they are marked as already there when they turn up."""
+    return f"{SETTING_PREFIX}{int(instance_id)}.ausentes"
+
+
+def _absent(conn: sqlite3.Connection, instance_id: int) -> set[str]:
+    try:
+        listed = json.loads(get_setting_raw(conn, _absent_key(instance_id)) or "[]")
+    except (TypeError, ValueError):
+        listed = []
+    return {p for p in listed if isinstance(p, str)} if isinstance(listed, list) else set()
+
+
+def _store_absent(conn: sqlite3.Connection, instance_id: int, paths: set[str]) -> None:
+    if paths:
+        set_setting(conn, _absent_key(instance_id), json.dumps(sorted(paths)))
+    else:
+        delete_setting(conn, _absent_key(instance_id))
+
+
 def _base_key(instance_id: int) -> str:
     """The files the folder held when it became an intake folder (or moved): only those count as already there."""
     return f"{SETTING_PREFIX}{int(instance_id)}.base"
@@ -207,7 +228,10 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
             listed = json.loads(get_setting_raw(conn, _base_key(instance.id)) or "null")
         except (TypeError, ValueError):
             listed = None
-        _mark_existing(conn, instance.id, set(listed) if isinstance(listed, list) else None)
+        present = set(listed) if isinstance(listed, list) else None
+        _mark_existing(conn, instance.id, present)
+        # Listed then but not in the library yet: marked as already there when they turn up, not announced as new.
+        _store_absent(conn, instance.id, (present or set()) - {row["path"] for row in _files(conn, instance.id)})
         delete_setting(conn, _base_key(instance.id))
         current = get_rules(conn, instance.id)
         set_setting(conn, _key(instance.id), json.dumps({**current, "base_pendiente": False}, sort_keys=True))
@@ -219,6 +243,7 @@ def forget_rules(conn: sqlite3.Connection, instance_id: int) -> None:
     with _RULES:
         delete_setting(conn, _key(instance_id))
         delete_setting(conn, _base_key(instance_id))
+        delete_setting(conn, _absent_key(instance_id))
         _OBSERVED.pop(int(instance_id), None)
 
 
@@ -412,12 +437,30 @@ def auto_upload(conn: sqlite3.Connection, row: dict, rules: dict, result: dict,
         return [], i18n.t("Hay una sincronización de biblioteca en marcha")
 
 
+def _inside_folder(conn: sqlite3.Connection, row: dict, instance_id: int) -> bool:
+    """Whether the file, links followed, is in the intake folder itself: what is put there decides what goes up alone,
+    not another file a link there points at."""
+    from .instances import get_instance
+    from .library.carpeta import ruta_de_carpeta
+    instance = get_instance(conn, instance_id)
+    if instance is None:
+        return False
+    root = os.path.realpath(ruta_de_carpeta(instance.url))
+    real = os.path.realpath(row["path"])
+    try:
+        return os.path.commonpath([root, real]) == root
+    except ValueError:   # different drives
+        return False
+
+
 def _queue_if_still_clear(conn: sqlite3.Connection, row: dict, rules: dict, green: dict, fields: dict,
                           targets: list[str], instance_id: Optional[int]) -> tuple[list[str], Optional[str]]:
     """auto_upload's last step, under the library, rules and catalog locks."""
     from .batches import BatchRejected, enqueue_batch
     if instance_id is not None and not _still_stands(conn, instance_id, rules):
         raise RulesChanged()
+    if instance_id is not None and not _inside_folder(conn, row, instance_id):
+        return [], i18n.t("es un enlace a un archivo de fuera de la carpeta de entrada: súbelo tú")
     try:
         st = os.stat(row["path"])
         unchanged = f"{st.st_size}:{int(st.st_mtime)}" == _signature(row)
@@ -564,12 +607,23 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
         identificar_pendientes(conn, segundos=IDENTIFY_SECONDS, instance_id=instance.id)   # only this folder's
     done: list[tuple[dict, dict]] = []
     given: list[tuple[dict, dict]] = []
+    absent = _absent(conn, instance.id)
     try:
         for row in _files(conn, instance.id):
             signature = _signature(row)
             if stable.get(row["path"]) != signature or disc_folder_root(row["path"]):
                 continue   # still being copied, not scanned yet, or a full disc (never from an intake folder)
             mark = _raw(row).get("entrada") or {}
+            if not mark and row["path"] in absent:
+                # It was there when the folder was turned on, only not readable at its first check.
+                with _sin_sincronizar(), _RULES:
+                    if not _still_stands(conn, instance.id, rules):
+                        break
+                    _write_mark(conn, row["id"], {"estado": PREVIOUS, "firma": signature}, commit=False)
+                    absent.discard(row["path"])
+                    _store_absent(conn, instance.id, absent)
+                    conn.commit()
+                continue
             if mark.get("estado") == PREVIOUS:
                 continue   # it was there before: never announced, even if it changes (track edits, a new copy)
             # Marked by a check cut before its notice: announced now. Unless it was judged by rules that changed since

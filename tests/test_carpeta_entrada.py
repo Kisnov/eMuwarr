@@ -806,6 +806,37 @@ def test_la_lista_al_activar_no_depende_de_leer_el_tamano(raiz, monkeypatch):
     assert intake_folder.snapshot(str(raiz)) == [str(f)]
 
 
+def test_un_enlace_a_un_archivo_de_fuera_no_se_sube_solo(conn, raiz, instancia, falsos, tmp_path):
+    fuera = _dejar(tmp_path / "biblioteca", "Oppenheimer.2023.1080p.AMZN.WEB-DL.DDP5.1.H.264-GRUPO.mkv")
+    _activar(conn, instancia, auto_upload=True)
+    destino = raiz / CON_ID
+    destino.parent.mkdir(parents=True)
+    os.symlink(fuera, destino)
+    _vigilar(conn)
+    _vigilar(conn)
+    (aviso,) = _avisos(conn)
+    assert falsos["encolados"] == []
+    assert aviso["body"] == _listo_sin_subir("es un enlace a un archivo de fuera de la carpeta de entrada: súbelo tú")
+
+
+def test_lo_que_ya_estaba_y_no_se_leyo_al_activar_no_es_nuevo_cuando_aparece(conn, raiz, instancia, falsos,
+                                                                              monkeypatch):
+    from emuwarez_uploadrr.services import library
+    _dejar(raiz, CON_ID)   # there when it is turned on, in its list
+    real, veces = library.sync_instance_con_candado, []
+
+    def sin_verlo(c, instance_id):   # the first check's scan misses it (unreadable for a moment)
+        veces.append(1)
+        return None if len(veces) == 1 else real(c, instance_id)
+
+    monkeypatch.setattr(library, "sync_instance_con_candado", sin_verlo)
+    _activar(conn, instancia)
+    for _ in range(3):
+        _vigilar(conn)
+    assert _avisos(conn) == [] and _marca(conn, "Oppenheimer")["estado"] == "previo"
+    assert get_setting_raw(conn, intake_folder._absent_key(instancia.id)) is None   # nothing left to wait for
+
+
 def test_la_campana_se_entera_despues_del_commit(conn, monkeypatch):
     from emuwarez_uploadrr.services import notification_center
     avisos = []
