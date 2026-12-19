@@ -953,3 +953,31 @@ def test_a_late_request_gives_its_slot_back_where_it_took_it(monkeypatch):
     # Both full: the slot went back to the semaphore it came from, not to the one in place when it ended.
     assert all(taken.acquire(blocking=False) for _ in range(sh.WORKERS))
     assert all(swapped.acquire(blocking=False) for _ in range(sh.WORKERS))
+
+
+@pytest.mark.parametrize("encoding", ["gzip", "deflate"])
+def test_a_compressed_image_still_counts_as_an_image(monkeypatch, encoding):
+    import gzip
+    import zlib
+    packed = gzip.compress(PNG + b"\0" * 4096) if encoding == "gzip" else zlib.compress(PNG + b"\0" * 4096)
+    _transport(monkeypatch, lambda request: httpx.Response(
+        200, headers={"content-type": "image/png", "content-encoding": encoding}, stream=httpx.ByteStream(packed)))
+    assert sh.probe("https://i.ibb.co/a.png", True) == sh.OK
+
+
+def test_a_pass_over_many_uploads_counts_them_in_batches(db_conn, tmp_path):
+    import sqlite3
+    uploadrr, ruta, iid, job = _saved(db_conn, tmp_path)
+    urls = [r[0] for r in db_conn.execute(
+        "SELECT url FROM upload_artifacts WHERE artifact_type = 'captura' AND upload_job_id = ?", (job,))]
+    cols = ", ".join(r[1] for r in db_conn.execute("PRAGMA table_info(upload_jobs)") if r[1] != "id")
+    # More uploads than one query may take parameters (lowered here), each with the same dead screenshot URL.
+    db_conn.setlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, 999)
+    for n in range(1200):
+        new = db_conn.execute(f"INSERT INTO upload_jobs ({cols}) SELECT {cols} FROM upload_jobs WHERE id = ?",
+                              (job,)).lastrowid
+        db_conn.execute("INSERT INTO upload_artifacts (upload_job_id, artifact_type, url, raw_json, created_at) "
+                        "VALUES (?, 'captura', ?, '{}', '')", (new, urls[0]))
+    db_conn.commit()
+    result = sh.check(db_conn, probe_fn=lambda url, direct: sh.GONE if url == urls[0] else sh.OK)
+    assert len(result["jobs"]) == 1201

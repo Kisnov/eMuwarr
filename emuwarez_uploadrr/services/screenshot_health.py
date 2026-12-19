@@ -293,11 +293,14 @@ def check(conn: sqlite3.Connection, *, probe_fn: Optional[Callable[[str, bool], 
         publish(EVENT_SCREENSHOTS, {"job_ids": sorted(changed)})
     # Both counted over this run's URLs of the uploads that still exist, so the summary's two numbers speak of the
     # same thing and a deleted upload isn't counted.
-    left = {shot["job_id"] for shot in shots}
-    if left:
-        marks = ",".join("?" * len(left))
-        left = {r[0] for r in conn.execute(f"SELECT id FROM upload_jobs WHERE id IN ({marks})", sorted(left))}
-    kept = [shot for shot in shots if shot["job_id"] in left and dead_reason(states[shot["url"]])]
+    dead_shots = [shot for shot in shots if dead_reason(states[shot["url"]])]
+    candidates = sorted({shot["job_id"] for shot in dead_shots})
+    left: set[int] = set()
+    for i in range(0, len(candidates), 500):  # in batches: SQLite caps the parameters of one query
+        part = candidates[i:i + 500]
+        left.update(r[0] for r in conn.execute(
+            f"SELECT id FROM upload_jobs WHERE id IN ({','.join('?' * len(part))})", part))
+    kept = [shot for shot in dead_shots if shot["job_id"] in left]
     dead = sorted({shot["url"] for shot in kept})
     jobs = sorted({shot["job_id"] for shot in kept})
     return {"checked": len(states), "dead": dead, "jobs": jobs, "new_jobs": sorted(newly_dead)}
@@ -307,12 +310,13 @@ def _note(conn: sqlite3.Connection, new: list[int]) -> Optional[tuple[str, str]]
     """The bell's title and text for the uploads that lost a screenshot in this run, or None."""
     if not new:
         return None
+    shown = sorted(new)[:6]  # the text names five; a sixth only says there are more
     titles = [r[0] for r in conn.execute(
-        f"SELECT COALESCE(title, '#' || id) FROM upload_jobs WHERE id IN ({','.join('?' * len(new))}) ORDER BY id",
-        new).fetchall()]
+        f"SELECT COALESCE(title, '#' || id) FROM upload_jobs WHERE id IN ({','.join('?' * len(shown))}) ORDER BY id",
+        shown).fetchall()]
     title = t("Capturas caídas en {n} subidas", n=len(new)) if len(new) > 1 else t("Capturas caídas en una subida")
     return title, t("Ya no se ven algunas capturas de: {titles}. La página del torrent en el tracker las enseña rotas.",
-                    titles=", ".join(titles[:5]) + ("…" if len(titles) > 5 else ""))
+                    titles=", ".join(titles[:5]) + ("…" if len(new) > 5 else ""))
 
 
 def counts(conn: sqlite3.Connection, job_id: int) -> tuple[int, int]:

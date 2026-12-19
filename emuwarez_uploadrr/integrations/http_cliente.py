@@ -32,6 +32,7 @@ import socket
 import ssl
 import threading
 import urllib.parse
+import zlib
 from typing import Any, Callable, Optional, TypeVar
 
 import httpx
@@ -343,6 +344,21 @@ def _cliente_de_un_salto(proxy: Optional[str]) -> httpx.Client:
                         cookies=_sin_cookies(), transport=_transporte_de_prueba)
 
 
+def _descomprimir(cuerpo: bytes, codificacion: str, limite: int) -> bytes:
+    """The start of a gzip or deflate body, decoded to at most `limite` bytes (a host may compress even when asked
+    not to); any other encoding, or one that doesn't decode, is left as it came."""
+    codificacion = codificacion.strip().lower()
+    bits = {"gzip": 16 + zlib.MAX_WBITS, "x-gzip": 16 + zlib.MAX_WBITS, "deflate": zlib.MAX_WBITS}.get(codificacion)
+    if bits is None:
+        return cuerpo
+    for intento in (bits, -zlib.MAX_WBITS) if codificacion == "deflate" else (bits,):  # deflate may come raw
+        try:
+            return zlib.decompressobj(intento).decompress(cuerpo, limite)
+        except zlib.error:
+            continue
+    return cuerpo
+
+
 def pedir_publica(url: str, *, timeout: float, limite: int) -> httpx.Response:
     """GET of a URL someone else chose (a hosted image), reading at most `limite` bytes of the answer.
 
@@ -410,7 +426,8 @@ def pedir_publica(url: str, *, timeout: float, limite: int) -> httpx.Response:
                         break
                 propias = [(k, v) for k, v in recibida.headers.raw
                            if k.lower() not in (b"content-encoding", b"content-length")]
-                respuesta = httpx.Response(recibida.status_code, headers=propias, content=bytes(cuerpo),
+                contenido = _descomprimir(bytes(cuerpo), recibida.headers.get("content-encoding", ""), limite)
+                respuesta = httpx.Response(recibida.status_code, headers=propias, content=contenido,
                                            request=httpx.Request("GET", actual))
                 break
             finally:
