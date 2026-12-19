@@ -1987,6 +1987,9 @@ def test_mover_la_carpeta_antes_de_apuntar_el_intento_cancela_lo_suyo(conn, raiz
     (tmp_path / "nueva").mkdir()
 
     def se_mueve_antes(c, row):
+        # Its id is already in the mark, stored under the locks: the move doesn't depend on the batch rule.
+        assert _marca(c, "Oppenheimer")["trabajos"] == [r[0] for r in c.execute(
+            "SELECT id FROM upload_jobs WHERE lote_id IS NOT NULL").fetchall()]
         update_instance(c, instancia.id, url=str(tmp_path / "nueva"))
         return None   # the check can't tell now
     monkeypatch.setattr(intake_folder, "_queued_by_attempt", se_mueve_antes)
@@ -2050,3 +2053,93 @@ def test_sin_tabla_de_montajes_no_se_sube_solo(conn, raiz, instancia, falsos, mo
     assert falsos["encolados"] == []
     assert _avisos(conn)[0]["body"] == _listo_sin_subir(
         "no se pudo leer la tabla de montajes para descartar un disco montado dentro: súbelo tú")
+
+
+def test_otra_pelicula_en_la_misma_ruta_no_hereda_la_identificacion(conn, raiz, instancia, falsos, monkeypatch):
+    """The record was put on one file; another put at the same path later (another inode) doesn't go up alone on it."""
+    real = carpeta.identificar
+    _activar(conn, instancia, auto_upload=True)
+    f = _dejar(raiz, CON_ID)
+
+    def y_lo_cambian(*a, **k):
+        r = real(*a, **k)
+        st = os.stat(f)
+        nuevo = raiz / "otro.tmp"
+        nuevo.write_bytes(b"y" * (st.st_size + 2))
+        os.utime(nuevo, (st.st_atime, st.st_mtime + 5))
+        os.replace(nuevo, f)
+        return r
+    monkeypatch.setattr(carpeta, "identificar", y_lo_cambian)
+    for _ in range(3):
+        _vigilar(conn)
+    assert falsos["encolados"] == []
+    assert _avisos(conn)[0]["body"] == _listo_sin_subir(
+        "el archivo no es el que se identificó (otro ocupa su ruta): confirma su ficha tú")
+
+
+def test_un_capitulo_con_el_id_de_otro_titulo_no_se_sube_solo(conn, raiz, instancia, falsos, monkeypatch):
+    monkeypatch.setattr(tmdb, "get_details", lambda kind, i, **_: {
+        "id": int(i), "name": "Shōgun", "original_name": "Shōgun", "first_air_date": "2024-02-27",
+        "external_ids": {"imdb_id": "tt2788316", "tvdb_id": 392573}, "poster_path": "/serie.jpg",
+        "seasons": [{"season_number": 1, "episode_count": 10, "air_date": "2024-02-27"}]})
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, "Shogun (2024) {tmdb-126308}/Season 01/Shogun.2024.S01E01.1080p.DSNP.WEB-DL.DDP5.1.H.264-GRUPO.mkv")
+    _vigilar(conn)
+    _vigilar(conn)
+    assert len(falsos["encolados"]) == 1
+    _dejar(raiz, "Shogun (2024) {tmdb-126308}/Season 01 {tvdb-1}/"
+                 "Shogun.2024.S01E02.1080p.DSNP.WEB-DL.DDP5.1.H.264-GRUPO.mkv")
+    _vigilar(conn)
+    _vigilar(conn)
+    assert len(falsos["encolados"]) == 1
+    capitulo = dict(conn.execute("SELECT * FROM library_items WHERE item_type = 'episode' AND path LIKE '%E02%'")
+                    .fetchone())
+    assert intake_folder._identified_by(conn, capitulo) == "otro_titulo"
+
+
+def test_el_resumen_no_cuenta_como_encolado_lo_que_ya_no_sigue_en_cola(conn, raiz, instancia, falsos):
+    falsos["empieza_y_falla"] = True   # queued, then failed before the notice
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    resultado = intake_folder._check_folder(conn, instancia, intake_folder.get_rules(conn, instancia.id))
+    assert _avisos(conn)[0]["title"] == "Ya no está en cola"
+    assert resultado["encolados"] == 0
+
+
+def test_mover_cancela_lo_encolado_aunque_la_biblioteca_haya_quitado_su_fila(conn, raiz, instancia, falsos, tmp_path):
+    from emuwarez_uploadrr.services.instances import update_instance
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    (auto,) = [r[0] for r in conn.execute("SELECT id FROM upload_jobs").fetchall()]
+    conn.execute("UPDATE upload_jobs SET library_item_id = NULL")   # the sync dropped the file's row
+    conn.execute("DELETE FROM library_items WHERE item_type = 'movie'")
+    conn.commit()
+    (tmp_path / "nueva").mkdir()
+    update_instance(conn, instancia.id, url=str(tmp_path / "nueva"))
+    assert conn.execute("SELECT status FROM upload_jobs WHERE id = ?", (auto,)).fetchone()[0] == "cancelled"
+
+
+def test_un_nombre_con_dos_ids_distintos_no_cuenta_como_identificado(tmp_path):
+    from emuwarez_uploadrr.services.library import carpeta as c
+    assert c._ids(["Film [tmdb-100]/Film [tmdb-200].mkv"], [], "movie", str(tmp_path)) == {}
+
+
+def test_la_tabla_de_montajes_solo_se_corta_por_saltos_de_linea(monkeypatch, tmp_path):
+    tabla = tmp_path / "mountinfo"
+    tabla.write_text("40 22 8:1 /x /entrada/otra\u2028cosa rw - ext4 /dev/sda1 rw\n", encoding="utf-8")
+    monkeypatch.setattr(intake_folder, "MOUNTINFO", str(tabla))
+    assert intake_folder._mount_points() == ["/entrada/otra\u2028cosa"]
+
+
+def test_un_inodo_nuevo_con_el_mismo_tamano_y_hora_es_el_mismo_fichero():
+    """Some shares give the same file a new inode (CIFS without server inodes, FUSE after a restart): only a new inode
+    with another size or time is another file; a record from before this was kept trusts the file."""
+    from emuwarez_uploadrr.services.library import carpeta as c
+    assert not c.otro_fichero({"ino": 1, "firma": "10:5"}, {"ino": 2, "firma": "10:5"})
+    assert not c.otro_fichero({"ino": 1, "firma": "10:5"}, {"ino": 1, "firma": "12:6"})   # written while identified
+    assert c.otro_fichero({"ino": 1, "firma": "10:5"}, {"ino": 2, "firma": "12:6"})
+    assert c.otro_fichero({"ino": 1, "firma": "10:5"}, None)
+    assert not c.otro_fichero(None, {"ino": 2, "firma": "12:6"})

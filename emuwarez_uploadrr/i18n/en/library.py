@@ -217,6 +217,10 @@ library: dict[str, str] = {
         "it's a link to a file outside the intake folder: upload it yourself",
     "no se pudo leer la tabla de montajes para descartar un disco montado dentro: súbelo tú":
         "the mount table couldn't be read to rule out a disk mounted inside: upload it yourself",
+    "el archivo no es el que se identificó (otro ocupa su ruta): confirma su ficha tú":
+        "the file isn't the one that was identified (another took its path): confirm its record yourself",
+    "su nombre lleva un id de otro título que el de su serie: confirma su ficha tú":
+        "its name carries an id of another title than its series': confirm its record yourself",
     "está en otro disco montado dentro de la carpeta de entrada: súbelo tú":
         "it's on another disk mounted inside the intake folder: upload it yourself",
     "{listos} listos para subir y {encolados} encolados solos; el resto, por revisar.":

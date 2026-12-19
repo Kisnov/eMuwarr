@@ -45,7 +45,7 @@ _FICHA = ("tmdb_id", "imdb_id", "tvdb_id", "title", "original_title", "english_t
 # What a scan keeps from the stored raw_json of a film or series: the TMDb proposal, how it was identified
 # («identificacion»: id, usuario, sugerencia or copia), whether its ids were already tried and TMDb doesn't have
 # them, and whether the AI assistant was already asked about it («ia»).
-_RAW_GUARDADO = ("candidatos", "sugerencia", "identificacion", "ids_fallidos", "ia", "sugerencia_ia")
+_RAW_GUARDADO = ("candidatos", "sugerencia", "identificacion", "ids_fallidos", "ia", "sugerencia_ia", "fichero_identificado")
 
 # Ids the way Radarr, Sonarr, Jellyfin and Plex write them in folder and file names: {tmdb-123}, {tmdbid-123},
 # [tmdbid=123], {imdb-tt123}, [imdbid-tt123], {tvdb-123}.
@@ -285,13 +285,45 @@ def _nfos_de_serie(carpeta: str, raiz: str) -> list[str]:
     return rutas
 
 
+def huella_de_fichero(ruta: Optional[str]) -> Optional[dict]:
+    """Which file it is: its inode (the same while it is written or renamed, another for a file put in its place) and
+    its size and time. Both must differ to call it another file: some shares (CIFS without server inodes, FUSE after a
+    restart) give the same file a new inode."""
+    try:
+        estado = os.stat(ruta) if ruta else None
+    except OSError:
+        return None
+    return {"ino": estado.st_ino, "firma": f"{estado.st_size}:{int(estado.st_mtime)}"} if estado else None
+
+
+def otro_fichero(huella: Optional[dict], ahora: Optional[dict]) -> bool:
+    """Whether the file now at the path is not the one that got the record. No record of it (identified before this
+    was kept): not."""
+    if not isinstance(huella, dict):
+        return False
+    if ahora is None:
+        return True
+    return huella.get("ino") != ahora["ino"] and huella.get("firma") != ahora["firma"]
+
+
+def _todos_los_ids(nombre: str) -> list[tuple[str, str]]:
+    """Every valid id written in a name, repeated sources too (ids_en_nombre keeps only the outermost of each)."""
+    encontrados = []
+    for fuente, valor in _RE_ID_EN_NOMBRE.findall(nombre or ""):
+        uno: dict[str, str] = {}
+        _anadir_id(uno, fuente, valor)
+        encontrados += list(uno.items())
+    return encontrados
+
+
 def _ids(nombres: list[str], nfos: list[str], kind: str, raiz: str) -> dict[str, str]:
     """The ids of the names, completed with those of the first .nfo that has any (a name wins over a .nfo). In that
     order: the names' ids come first and are tried first (_tmdb_de_ids), whatever their source."""
     ids: dict[str, str] = {}
     conflicto: set[str] = set()
     for nombre in nombres:
-        for fuente, valor in ids_en_nombre(nombre).items():
+        # Every one in the name, not only the outermost: «Film [tmdb-100]/Film [tmdb-200].mkv» disagrees with itself.
+        for fuente, valor in _todos_los_ids(nombre):
             if ids.setdefault(fuente, valor) != valor:
                 conflicto.add(fuente)
     for nfo in nfos:
@@ -705,6 +737,8 @@ def identificar(conn, item_id: int, tmdb_id: str, tipo: str | None = None, *, re
         for t in datos.get("seasons") or [] if isinstance(t, dict) and t.get("season_number") is not None
     }
     comunes = {k: ficha[k] for k in ("tmdb_id", "imdb_id", "tvdb_id", "year", "original_title")}
+    # Which file each film got the record on, read before the write lock (a share can be slow to answer).
+    huellas = {f["id"]: huella_de_fichero(f.get("path")) for f in _iguales(conn, fila)} if kind == "movie" else {}
     # TMDb ya está leído: con el candado solo se escribe, y se relee lo guardado por si un escaneo lo cambió mientras.
     with _sin_sincronizar(), _escritura_inmediata(conn):
         actual = ficha_principal(conn, item_id)
@@ -723,6 +757,9 @@ def identificar(conn, item_id: int, tmdb_id: str, tipo: str | None = None, *, re
             propia = principal["id"] == actual["id"] or bool(_raw(principal).get("ids")
                                                          and _ids_compatibles(principal, ficha))
             raw["identificacion"] = origen if propia else "copia"
+            if kind == "movie" and (fichero := huellas.get(principal["id"])):
+                # Which file got the record: another one put later at the same path doesn't inherit it as identified.
+                raw["fichero_identificado"] = fichero
             if kind == "tv":
                 raw["temporadas"] = temporadas
             _escribir(conn, principal["id"], {**ficha, "raw_json": json.dumps(raw, ensure_ascii=False)})
