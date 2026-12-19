@@ -17,6 +17,7 @@ tests/test_una_sola_puerta_a_settings.py.
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 from typing import Any, Optional
 
@@ -65,6 +66,14 @@ def get_setting_raw(conn: sqlite3.Connection, key: str, default: Optional[str] =
     llamaba `get_setting` y elegirla mal era un descuido silencioso."""
     row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
     return row["value"] if row else default
+
+
+def read_settings(conn: sqlite3.Connection, keys: list[str]) -> dict[str, Optional[str]]:
+    """Those exact keys (no legacy alias) in one statement, so they come from one snapshot: settings that only make
+    sense together (an endpoint and its key) can't be read half before and half after another save."""
+    found = {r["key"]: r["value"] for r in conn.execute(
+        "SELECT key, value FROM settings WHERE key IN (SELECT value FROM json_each(?))", (json.dumps(keys),))}
+    return {k: found.get(k) for k in keys}
 
 
 def set_setting(conn: sqlite3.Connection, key: str, value: str) -> None:

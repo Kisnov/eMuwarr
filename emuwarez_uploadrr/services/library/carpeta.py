@@ -45,7 +45,7 @@ _FICHA = ("tmdb_id", "imdb_id", "tvdb_id", "title", "original_title", "english_t
 # What a scan keeps from the stored raw_json of a film or series: the TMDb proposal, how it was identified
 # («identificacion»: id, usuario or sugerencia), whether its ids were already tried and TMDb doesn't have them, and
 # whether the AI assistant was already asked about it («ia»).
-_RAW_GUARDADO = ("candidatos", "sugerencia", "identificacion", "ids_fallidos", "ia")
+_RAW_GUARDADO = ("candidatos", "sugerencia", "identificacion", "ids_fallidos", "ia", "sugerencia_ia")
 
 # Ids the way Radarr, Sonarr, Jellyfin and Plex write them in folder and file names: {tmdb-123}, {tmdbid-123},
 # [tmdbid=123], {imdb-tt123}, [imdbid-tt123], {tvdb-123}.
@@ -306,7 +306,8 @@ def _anotar_ids(raw: dict, anterior: dict, ids: dict) -> bool:
     True when the title still has ids to try, so the scan doesn't search it by name."""
     if ids != (anterior.get("ids") or {}):
         raw.pop("ids_fallidos", None)
-        raw.pop("ia", None)  # asked with other ids: ask again
+        raw.pop("ia", None)  # asked with other ids: ask again, and its suggestion goes with its answer
+        raw.pop("sugerencia_ia", None)
         if ids:
             # A proposal searched by name before these ids were there: the ids are tried first.
             raw.pop("candidatos", None)
@@ -325,8 +326,7 @@ def _olvidar_ia_de_otro_capitulo(raw: dict, relativas: set[str]) -> None:
     if ia["ruta"] in {r.replace("\\", "/") for r in relativas}:
         return
     raw.pop("ia", None)
-    if (raw.get("sugerencia") or {}).get("origen") == "ia":
-        raw.pop("sugerencia", None)
+    raw.pop("sugerencia_ia", None)
 
 
 def _anio(fecha) -> Optional[int]:
@@ -344,10 +344,11 @@ def _candidato(kind: str, r: dict) -> dict:
     }
 
 
-def _buscar(kind: str, titulo: str, anio: Optional[int], conn) -> list[dict]:
-    resultados = tmdb.search(kind, titulo, year=anio, conn=conn)
+def _buscar(kind: str, titulo: str, anio: Optional[int], conn, plazo=None) -> list[dict]:
+    """`plazo`, when given, is called before each TMDb request for the timeout it may take (_SinTiempo if none)."""
+    resultados = tmdb.search(kind, titulo, year=anio, conn=conn, **({"timeout": plazo()} if plazo else {}))
     if not resultados and anio:
-        resultados = tmdb.search(kind, titulo, conn=conn)
+        resultados = tmdb.search(kind, titulo, conn=conn, **({"timeout": plazo()} if plazo else {}))
     return [_candidato(kind, r) for r in resultados[:8]]
 
 
@@ -705,6 +706,9 @@ def identificar(conn, item_id: int, tmdb_id: str, tipo: str | None = None, *, re
         for principal in _iguales(conn, actual):
             if origen != "usuario" and principal["id"] != actual["id"] and not _ids_compatibles(principal, ficha):
                 continue
+            # A copy holding an AI suggestion waits for the user too, even when its twin's is confirmed in bulk.
+            if origen == "sugerencia" and principal["id"] != actual["id"] and _raw(principal).get("sugerencia_ia"):
+                continue
             raw = {k: v for k, v in _raw(principal).items() if k in ("guessit", "mtime")}
             raw["identificacion"] = origen
             if kind == "tv":
@@ -753,8 +757,9 @@ def identificar_sugeridas(conn, instance_id: int | None = None) -> int:
     sincronizando = False
     try:
         for fila in conn.execute(sql, params).fetchall():
+            # Only name-based suggestions: an AI one is kept apart («sugerencia_ia», which older versions don't read
+            # either) and the user confirms each one in the dialog, never in bulk.
             sugerencia = _raw(dict(fila)).get("sugerencia")
-            # An AI suggestion is only a guess: the user confirms each one in the dialog, never in bulk.
             if not sugerencia or sugerencia.get("origen") == "ia":
                 continue
             # La copia en otra resolución ya la identificó la suya (_iguales), o una sincronización la quitó.
@@ -843,17 +848,21 @@ def pendientes_y_por_que(conn, instance_id: int) -> tuple[int, Optional[str]]:
     return n, (None if tmdb_configured(conn) else "sin_clave")
 
 
-def _anotar(conn, item_id: int, campos: dict, raw_usado: dict) -> bool:
+def _anotar(conn, item_id: int, campos: dict, raw_usado: dict, ruta_usada: Optional[str] = None) -> bool:
     """Merges `campos` into the raw_json of a row still not identified, only if its ids and guessit are still the ones
     the result came from and its folder is on (read again: a scan or the user may have changed it while TMDb
-    answered). False when it is gone, identified or changed: the result is dropped and the row stays pending."""
+    answered). False when it is gone, identified or changed: the result is dropped and the row stays pending. With
+    `ruta_usada`, also when the path the AI was asked about is no longer the one it would be asked now."""
     with _sin_sincronizar(), _escritura_inmediata(conn):
-        fila = conn.execute("SELECT tmdb_id, raw_json, instance_id FROM library_items WHERE id = ?",
+        fila = conn.execute("SELECT li.id, li.item_type, li.path, li.tmdb_id, li.raw_json, li.instance_id, i.url "
+                            "FROM library_items li JOIN instances i ON i.id = li.instance_id WHERE li.id = ?",
                             (item_id,)).fetchone()
         if fila is None or fila["tmdb_id"] or not _instancia_activa(conn, fila["instance_id"]):
             return False
         raw = _raw(dict(fila))
         if any((raw.get(k) or None) != (raw_usado.get(k) or None) for k in ("ids", "guessit")):
+            return False
+        if ruta_usada is not None and _ruta_para_ia(conn, dict(fila)) != ruta_usada:
             return False
         raw = {**raw, **campos}
         conn.execute("UPDATE library_items SET raw_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
@@ -884,13 +893,13 @@ def _ruta_para_ia(conn, fila: dict) -> Optional[str]:
         return None
 
 
-def _propuesta_de_ia(kind: str, guess, conn) -> Optional[dict]:
+def _propuesta_de_ia(kind: str, guess, conn, plazo=None) -> Optional[dict]:
     """TMDb searched with the model's title (then its original title): the candidate with that title and year, or
-    the only one of that year. Lets a TMDb failure through, except one about this title."""
+    the only one of that year. Lets a TMDb failure through, except one about this title. `plazo`: see _buscar."""
     candidatos_: list[dict] = []
     for titulo in dict.fromkeys(x for x in (guess.title, guess.original_title) if x):
         try:
-            encontrados = _buscar(kind, titulo, guess.year, conn)
+            encontrados = _buscar(kind, titulo, guess.year, conn, plazo)
         except IntegrationError as exc:
             if not _del_titulo(exc):
                 raise
@@ -910,11 +919,20 @@ def _propuesta_de_ia(kind: str, guess, conn) -> Optional[dict]:
 def _rechazo_de_la_pregunta(exc: IntegrationError) -> bool:
     """A provider answer about this one question (a 4xx such as a content filter's 400), not the provider, its URL,
     its key or its quota failing: the title is marked and the pass goes on with the next one."""
-    return exc.status is not None and 400 <= exc.status < 500 and exc.status not in (401, 403, 404, 408, 429)
+    # 402: the account can't pay for the call (credits, budget), not this question.
+    return exc.status is not None and 400 <= exc.status < 500 and exc.status not in (401, 402, 403, 404, 408, 429)
 
 
-# The shortest model call worth starting with the time a pass has left.
-IA_PLAZO_MINIMO = 15
+# The least time left in a pass worth starting a title with: the model gets it minus TMDB_RESERVA.
+IA_PLAZO_MINIMO = 25
+# Seconds kept for the TMDb searches after the model answers.
+TMDB_RESERVA = 10
+# The shortest TMDb request worth starting.
+TMDB_PLAZO_MINIMO = 3
+
+
+class _SinTiempo(Exception):
+    """The pass ran out of time before TMDb was asked: the title is left as it was, for the next pass."""
 
 
 class _FalloTmdb(Exception):
@@ -925,16 +943,18 @@ class _FalloTmdb(Exception):
         self.causa = causa
 
 
-def _sugerir_con_ia(conn, fila: dict, proveedor, plazo: float | None = None) -> str:
+def _sugerir_con_ia(conn, fila: dict, proveedor, plazo: float | None = None, reloj=time.monotonic) -> str:
     """One title for the AI assistant: «sugerida» (TMDb has what it guessed; left as an AI suggestion for the user to
     confirm), «sin_ficha» (TMDb has nothing like it) or «sin_respuesta» (no usable answer). Marked either way, so it
-    isn't asked again until its ids change. A provider or TMDb failure goes through unmarked: the next pass retries."""
+    isn't asked again until its ids change. A provider or TMDb failure goes through unmarked: the next pass retries.
+    With `plazo` (the seconds a pass has left) the model and TMDb both fit in it; «nada» when they didn't."""
     from ..ai_assistant import guess_name
+    fin = None if plazo is None else reloj() + plazo
     actual = conn.execute("SELECT tmdb_id, raw_json FROM library_items WHERE id = ?", (fila["id"],)).fetchone()
     if actual is None or actual["tmdb_id"]:
         return "nada"
     raw = _raw(dict(actual))
-    if raw.get("sugerencia") or raw.get("ia"):
+    if raw.get("sugerencia") or raw.get("sugerencia_ia") or raw.get("ia"):
         return "nada"
     relativa = _ruta_para_ia(conn, fila)
     if relativa is None:
@@ -942,55 +962,78 @@ def _sugerir_con_ia(conn, fila: dict, proveedor, plazo: float | None = None) -> 
         return "sin_respuesta"
     if conn.in_transaction:
         conn.commit()  # nothing held while the model thinks
-    # Each call may take its timeout plus request_json's 5 s margin; a second try only when two of them fit.
-    timeout = ai_chat.TIMEOUT_SECONDS if plazo is None else int(max(IA_PLAZO_MINIMO - 5,
-                                                                     min(ai_chat.TIMEOUT_SECONDS, plazo - 5)))
+    if plazo is None:
+        timeout, retry, presupuesto = ai_chat.TIMEOUT_SECONDS, True, None
+    else:
+        # The model gets what is left minus TMDb's share. Each call may take its timeout plus request_json's 5 s
+        # margin; a retry after a server error only when two of them fit.
+        presupuesto = max(IA_PLAZO_MINIMO - TMDB_RESERVA, plazo - TMDB_RESERVA)
+        timeout = int(min(ai_chat.TIMEOUT_SECONDS, presupuesto - 5))
+        retry = presupuesto >= 2 * (timeout + 5)
     try:
-        guess = guess_name(proveedor, relativa, timeout=timeout, retry=plazo is None or plazo >= 2 * (timeout + 5))
+        guess = guess_name(proveedor, relativa, timeout=timeout, retry=retry, budget=presupuesto)
     except IntegrationError as exc:
         if not _rechazo_de_la_pregunta(exc):
             raise
         logger.info("IA: el proveedor rechaza la pregunta por «%s» (HTTP %s); se pasa al siguiente", fila["title"],
                     exc.status)
         guess = None
+
+    def plazo_tmdb() -> int:
+        if fin is None:
+            return 20
+        queda = int(min(20, fin - reloj() - 5))
+        if queda < TMDB_PLAZO_MINIMO:
+            raise _SinTiempo()
+        return queda
+
+    sugerida = None
     if guess is not None:
         try:
-            sugerida = _propuesta_de_ia(_kind(fila), guess, conn)
+            sugerida = _propuesta_de_ia(_kind(fila), guess, conn, plazo_tmdb if fin is not None else None)
+        except _SinTiempo:
+            logger.info("IA: no queda tiempo para buscar «%s» en TMDb; se pregunta en la próxima pasada", guess.title)
+            return "nada"
         except IntegrationError as exc:
             raise _FalloTmdb(exc) from exc
-    if _ruta_para_ia(conn, fila) != relativa:
-        return "nada"  # a scan changed the file it was asked about while the model answered: asked again later
     if guess is None:
-        _anotar(conn, fila["id"], {"ia": {"estado": "sin_respuesta", "ruta": relativa}}, raw)
+        if not _anotar(conn, fila["id"], {"ia": {"estado": "sin_respuesta", "ruta": relativa}}, raw, relativa):
+            return "nada"  # a scan changed the file it was asked about while the model answered: asked again later
         return "sin_respuesta"
     ia = {"estado": "sugerida" if sugerida else "sin_ficha", "titulo": guess.title, "anio": guess.year,
           "confianza": guess.confidence, "ruta": relativa}
     campos: dict = {"ia": ia}
     if sugerida:
-        campos["sugerencia"] = {**sugerida, "origen": "ia", "confianza": guess.confidence}
-    if not _anotar(conn, fila["id"], campos, raw):
+        # Apart from the name-based «sugerencia»: older versions don't read it, so they can't confirm it in bulk.
+        campos["sugerencia_ia"] = {**sugerida, "origen": "ia", "confianza": guess.confidence}
+    if not _anotar(conn, fila["id"], campos, raw, relativa):
         return "nada"
     logger.info("IA: «%s» parece «%s» (%s); %s", fila["title"], guess.title, guess.year or "?",
                 "TMDb lo tiene, queda como sugerencia" if sugerida else "TMDb no tiene nada así")
     return ia["estado"]
 
 
-def _pasada_ia(conn, proveedor, fin: float, reloj, dormir,
+def _pasada_ia(conn, fin: float, reloj, dormir,
                pausa: float) -> tuple[int, Optional[str], Optional[tuple[str, Optional[str]]]]:
     """The AI part of a pass: up to IA_POR_PASADA titles while time lasts. (suggestions made, why the provider
     failed or None, (parada, error) when it stopped for something else: "sincronizacion" when a library sync
     started, "tmdb" when TMDb failed). Stops at the first failure or when a sync starts: the rest wait for the next
-    pass, and what was saved is counted."""
+    pass, and what was saved is counted. The settings are read again before each title: turning the assistant off,
+    or changing its server or key, applies from the next question on."""
+    from ..ai_assistant import provider as proveedor_actual
     filas = [dict(f) for f in conn.execute(
         f"SELECT li.id, li.item_type, li.title, li.path, i.url {_SQL_PARA_IA} ORDER BY li.id LIMIT ?",
         (TIPO, IA_POR_PASADA)).fetchall()]
     sugeridas = 0
     for fila in filas:
         queda = fin - reloj()
-        if queda < IA_PLAZO_MINIMO:  # not enough left for a model call: the next pass goes on
+        if queda < IA_PLAZO_MINIMO:  # not enough left for a model call and TMDb: the next pass goes on
+            break
+        proveedor = proveedor_actual(conn)
+        if proveedor is None:
             break
         try:
-            if _sugerir_con_ia(conn, fila, proveedor, queda) == "sugerida":
+            if _sugerir_con_ia(conn, fila, proveedor, queda, reloj) == "sugerida":
                 sugeridas += 1
         except SyncAlreadyRunning:
             return sugeridas, None, ("sincronizacion", i18n.t("ha empezado una sincronización de biblioteca"))
@@ -1132,7 +1175,7 @@ def identificar_pendientes(conn, *, segundos: float | None = None, pausa: float 
                     break
                 dormir(pausa)
             if ia and parada is None and reloj() < fin:
-                sugeridas_ia, error_ia, otra_parada = _pasada_ia(conn, ia, fin, reloj, dormir, pausa)
+                sugeridas_ia, error_ia, otra_parada = _pasada_ia(conn, fin, reloj, dormir, pausa)
                 if otra_parada:
                     parada, error = otra_parada
         finally:
@@ -1223,6 +1266,8 @@ def sugerencias(conn, ids: list[int]) -> dict[int, dict]:
 
 
 def sugerencia_de(fila: dict) -> Optional[dict]:
+    """The name-based suggestion, or else the AI's (its «origen» is "ia")."""
     if not por_identificar(fila) or fila.get("item_type") not in (MediaKind.MOVIE.value, MediaKind.SERIES.value):
         return None
-    return _raw(fila).get("sugerencia") or None
+    raw = _raw(fila)
+    return raw.get("sugerencia") or raw.get("sugerencia_ia") or None

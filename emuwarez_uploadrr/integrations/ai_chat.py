@@ -13,6 +13,7 @@ error sentences, with the key masked in anything logged. A failure is an `Integr
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import dataclass
 from typing import Any, Optional
 
@@ -88,9 +89,12 @@ def _truncated() -> IntegrationError:
 
 def _openai_text(data: Any) -> Optional[str]:
     choices = data.get("choices") if isinstance(data, dict) else None
-    if not choices or not isinstance(choices[0], dict):
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
         return None
-    content = (choices[0].get("message") or {}).get("content")
+    message = choices[0].get("message")
+    if not isinstance(message, dict):
+        return None
+    content = message.get("content")
     if isinstance(content, list):  # some servers answer in parts
         content = "".join(p["text"] for p in content if isinstance(p, dict) and isinstance(p.get("text"), str))
     if choices[0].get("finish_reason") == "length":
@@ -121,15 +125,19 @@ def _anthropic_text(data: Any) -> Optional[str]:
     return "".join(parts) if parts else None
 
 
+# The shortest timeout worth a second request within a budget.
+MIN_SECOND_TIMEOUT = 5
+
 # (api type, endpoint, model) of the servers that took only the reasoning models' body (in memory; a restart asks
 # again with one 400).
 _NEEDS_REASONING_BODY: set[tuple[str, str, str]] = set()
 
 
 def complete(provider: Provider, system: str, user: str, *, timeout: int = TIMEOUT_SECONDS,
-             max_tokens: int = MAX_TOKENS, retry: bool = True) -> str:
+             max_tokens: int = MAX_TOKENS, retry: bool = True, budget: Optional[float] = None) -> str:
     """The model's text answer. IntegrationError when the provider can't be reached or refuses the call; NoAnswer
-    when it answers with no text. `retry=False` leaves out the second try after a server error (no time for it)."""
+    when it answers with no text. `retry=False` leaves out the second try after a server error (no time for it).
+    `budget` (seconds) bounds the whole call: a second request starts only with time for it, and with what is left."""
     if provider.api_type not in API_TYPES:
         raise IntegrationError(t("Tipo de API de IA desconocido: {tipo}", tipo=provider.api_type))
     if not (provider.model or "").strip():
@@ -146,6 +154,18 @@ def complete(provider: Provider, system: str, user: str, *, timeout: int = TIMEO
     # Two separate allowances, at most three requests: one switch of body on a 400 (another request rather than a
     # retry, so `retry=False` doesn't skip it) and, with `retry`, one more try after a server error.
     switched = server_retried = False
+    started = time.monotonic()
+
+    def time_for_another() -> bool:
+        nonlocal timeout
+        if budget is None:
+            return True
+        left = budget - (time.monotonic() - started) - 5  # request_json's own margin
+        if left < MIN_SECOND_TIMEOUT:
+            return False
+        timeout = int(min(timeout, left))
+        return True
+
     while True:
         try:
             # No redirects: X-Api-Key and Authorization would follow one to wherever it points.
@@ -155,13 +175,13 @@ def complete(provider: Provider, system: str, user: str, *, timeout: int = TIMEO
         except IntegrationError as exc:
             if exc.status is None:
                 raise
-            if exc.status == 400 and not anthropic and not switched:
+            if exc.status == 400 and not anthropic and not switched and time_for_another():
                 logger.info("IA: el proveedor rechaza la petición (HTTP 400); se prueba %s",
                             "la normal" if reasoning_first else "sin temperature ni max_tokens")
                 body = standard if reasoning_first else _openai_reasoning_body(standard)
                 switched = True
                 continue
-            if exc.status < 500 or not retry or server_retried:
+            if exc.status < 500 or not retry or server_retried or not time_for_another():
                 raise
             server_retried = True
             logger.info("IA: el proveedor ha fallado (HTTP %s); se prueba una vez más", exc.status)

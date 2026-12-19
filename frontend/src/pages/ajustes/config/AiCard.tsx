@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getAi, testAi, updateAi, type AiStatus } from '../../../api/ai'
 import { useAlEntrar } from '../../../context/SeccionVisible'
+import { useUnsavedGuard } from '../../../utils/unsavedGuard'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
 import { Campo, EstadoSecreto, Interruptor } from '../Campo'
 import { t } from '../../../i18n'
@@ -35,6 +36,7 @@ export function AiCard({ open = true }: { open?: boolean }) {
 
   // Fields typed and not saved yet: a reload or the switch only refreshes the status, never what is being typed.
   const dirty = useRef(false)
+  // Bumped by every load and by the start and end of every change: a load answering after either is stale.
   const loads = useRef(0)
 
   const adopt = useCallback((s: AiStatus) => {
@@ -66,17 +68,20 @@ export function AiCard({ open = true }: { open?: boolean }) {
   async function run(action: () => Promise<void>) {
     setBusy(true)
     setMsg(null)
+    loads.current++
     try {
       await action()
     } catch (e: unknown) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) })
     } finally {
+      loads.current++
       setBusy(false)
     }
   }
 
   const changed = status !== null && (apiType !== status.api_type || baseUrl.trim() !== status.base_url
     || model.trim() !== status.model || key.trim() !== '')
+  useUnsavedGuard('asistente-ia', changed)
 
   const save = () => run(async () => {
     adopt(await updateAi({ api_type: apiType, base_url: baseUrl.trim(), model: model.trim(), ...(key.trim() ? { api_key: key.trim() } : {}) }))
@@ -132,7 +137,7 @@ export function AiCard({ open = true }: { open?: boolean }) {
           </p>
           <Campo etiqueta={t('Tipo de API')} ayuda={t('Casi todos los servidores hablan la API de OpenAI; Claude usa la suya.')}>
             {c => (
-              <select {...c} className="form-input form-select" value={apiType} onChange={e => edit(setApiType)(e.target.value)}>
+              <select {...c} className="form-input form-select" value={apiType} disabled={busy} onChange={e => edit(setApiType)(e.target.value)}>
                 {status.api_types.map(a => <option key={a} value={a}>{apiLabel(a)}</option>)}
               </select>
             )}
@@ -144,13 +149,13 @@ export function AiCard({ open = true }: { open?: boolean }) {
               : t('La que acaba donde va /chat/completions. Ollama: http://<host>:11434/v1; LM Studio: http://<host>:1234/v1.')}
           >
             {c => (
-              <input {...c} className="form-input" value={baseUrl} onChange={e => edit(setBaseUrl)(e.target.value)}
+              <input {...c} className="form-input" value={baseUrl} disabled={busy} onChange={e => edit(setBaseUrl)(e.target.value)}
                 placeholder={anthropic ? 'https://api.anthropic.com' : 'http://ollama:11434/v1'} autoComplete="off" spellCheck={false} />
             )}
           </Campo>
           <Campo etiqueta={t('Modelo')} ayuda={t('Uno que siga bien instrucciones; basta uno pequeño.')}>
             {c => (
-              <input {...c} className="form-input" value={model} onChange={e => edit(setModel)(e.target.value)}
+              <input {...c} className="form-input" value={model} disabled={busy} onChange={e => edit(setModel)(e.target.value)}
                 placeholder={anthropic ? 'claude-haiku-5-5' : 'qwen3:8b'} autoComplete="off" spellCheck={false} />
             )}
           </Campo>
@@ -161,7 +166,7 @@ export function AiCard({ open = true }: { open?: boolean }) {
             ayuda={<EstadoSecreto configurado={status.api_key_configured} enmascarado={status.api_key_masked} optional />}
           >
             {c => (
-              <input {...c} type="password" className="form-input" value={key} onChange={e => edit(setKey)(e.target.value)}
+              <input {...c} type="password" className="form-input" value={key} disabled={busy} onChange={e => edit(setKey)(e.target.value)}
                 autoComplete="new-password" />
             )}
           </Campo>

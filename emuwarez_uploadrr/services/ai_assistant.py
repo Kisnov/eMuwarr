@@ -21,7 +21,7 @@ from pydantic import BaseModel, ValidationError, field_validator
 from .. import i18n
 from ..integrations import ai_chat
 from ..integrations.base import IntegrationError, texto_de_error
-from .settings import get_setting_canonical, mask_secret, set_setting
+from .settings import mask_secret, read_settings, set_setting
 
 logger = logging.getLogger("emuwarez.ia")
 
@@ -96,7 +96,7 @@ class NameGuess(BaseModel):
         for x in items[:100]:
             try:
                 out.append(int(x))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):  # 1e999 decodes as infinity
                 continue
         return out
 
@@ -113,27 +113,35 @@ class NameGuess(BaseModel):
 # Settings
 # ---------------------------------------------------------------------------
 
-def _flag(conn: sqlite3.Connection, key: str) -> bool:
-    return (get_setting_canonical(conn, key) or "").strip().lower() in ("1", "true", "yes", "on")
+_KEYS = [ENABLED_SETTING, API_TYPE_SETTING, BASE_URL_SETTING, MODEL_SETTING, API_KEY_SETTING]
 
 
-def _text(conn: sqlite3.Connection, key: str) -> str:
-    return (get_setting_canonical(conn, key) or "").strip()
+def _snapshot(conn: sqlite3.Connection) -> dict:
+    """All the assistant's settings from one read: an endpoint never pairs with the key saved for another one."""
+    raw = {k: (v or "").strip() for k, v in read_settings(conn, _KEYS).items()}
+    api_type = raw[API_TYPE_SETTING]
+    return {
+        "enabled": raw[ENABLED_SETTING].lower() in ("1", "true", "yes", "on"),
+        "api_type": api_type if api_type in ai_chat.API_TYPES else ai_chat.OPENAI_CHAT,
+        "base_url": raw[BASE_URL_SETTING],
+        "model": raw[MODEL_SETTING],
+        "api_key": raw[API_KEY_SETTING],
+    }
 
 
 def is_enabled(conn: sqlite3.Connection) -> bool:
-    return _flag(conn, ENABLED_SETTING)
+    return _snapshot(conn)["enabled"]
 
 
 def status(conn: sqlite3.Connection) -> dict:
     """What the card shows: never the key itself, only whether it is set and masked."""
-    key = _text(conn, API_KEY_SETTING)
-    api_type = _text(conn, API_TYPE_SETTING)
+    snap = _snapshot(conn)
+    key = snap["api_key"]
     return {
-        "enabled": is_enabled(conn),
-        "api_type": api_type if api_type in ai_chat.API_TYPES else ai_chat.OPENAI_CHAT,
-        "base_url": _text(conn, BASE_URL_SETTING),
-        "model": _text(conn, MODEL_SETTING),
+        "enabled": snap["enabled"],
+        "api_type": snap["api_type"],
+        "base_url": snap["base_url"],
+        "model": snap["model"],
         "api_key_configured": bool(key),
         "api_key_masked": mask_secret(key) if key else None,
         "api_types": list(ai_chat.API_TYPES),
@@ -160,7 +168,9 @@ def url_error(url: str) -> Optional[str]:
 def save(conn: sqlite3.Connection, *, enabled: Optional[bool] = None, api_type: Optional[str] = None,
          base_url: Optional[str] = None, model: Optional[str] = None, api_key: Optional[str] = None,
          clear_key: bool = False) -> None:
-    """Validates everything first, then writes and commits. ValueError (already translated) when a value is wrong."""
+    """Validates everything first, then writes and commits. ValueError (already translated) when a value is wrong.
+    What it checks against is read inside the same write transaction, so a save running at the same time can't slip
+    a key in between («is there a key to forget?» and the write)."""
     if api_type is not None and api_type not in ai_chat.API_TYPES:
         raise ValueError(i18n.t("Tipo de API de IA desconocido: {tipo}", tipo=api_type))
     if base_url is not None and (error := url_error(base_url)):
@@ -169,15 +179,29 @@ def save(conn: sqlite3.Connection, *, enabled: Optional[bool] = None, api_type: 
         raise ValueError(i18n.t("El nombre del modelo es demasiado largo"))
     if api_key is not None and (len(api_key.strip()) > KEY_MAX or any(c.isspace() for c in api_key.strip())):
         raise ValueError(i18n.t("La clave del proveedor de IA no es válida"))
+    if conn.in_transaction:
+        conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        _save_locked(conn, enabled=enabled, api_type=api_type, base_url=base_url, model=model, api_key=api_key,
+                     clear_key=clear_key)
+    except BaseException:
+        conn.rollback()
+        raise
+    conn.commit()
+
+
+def _save_locked(conn: sqlite3.Connection, *, enabled, api_type, base_url, model, api_key, clear_key) -> None:
+    current = _snapshot(conn)
     if enabled:
-        final_type = api_type if api_type is not None else status(conn)["api_type"]
-        final_model = model if model is not None else _text(conn, MODEL_SETTING)
-        final_url = base_url if base_url is not None else _text(conn, BASE_URL_SETTING)
+        final_type = api_type if api_type is not None else current["api_type"]
+        final_model = model if model is not None else current["model"]
+        final_url = base_url if base_url is not None else current["base_url"]
         if not final_model.strip() or (final_type == ai_chat.OPENAI_CHAT and not final_url.strip()):
             raise ValueError(i18n.t("Para activarlo, indica la URL y el modelo del proveedor"))
-    stored_key = _text(conn, API_KEY_SETTING)
-    moved = ((base_url is not None and base_url.strip() != _text(conn, BASE_URL_SETTING))
-             or (api_type is not None and api_type != status(conn)["api_type"]))
+    stored_key = current["api_key"]
+    moved = ((base_url is not None and base_url.strip() != current["base_url"])
+             or (api_type is not None and api_type != current["api_type"]))
     if moved and stored_key and not (api_key or "").strip():
         # A saved key only goes to the server it was typed for: pointing the connection elsewhere forgets it, so
         # «Probar conexión» can't hand it to a new host. The new server's key is typed again.
@@ -194,20 +218,21 @@ def save(conn: sqlite3.Connection, *, enabled: Optional[bool] = None, api_type: 
         set_setting(conn, API_KEY_SETTING, api_key.strip())
     if enabled is not None:
         set_setting(conn, ENABLED_SETTING, "true" if enabled else "false")
-    conn.commit()
 
 
 def _provider(conn: sqlite3.Connection) -> ai_chat.Provider:
-    st = status(conn)
-    return ai_chat.Provider(api_type=st["api_type"], base_url=st["base_url"], model=st["model"],
-                            api_key=_text(conn, API_KEY_SETTING) or None)
+    snap = _snapshot(conn)
+    return ai_chat.Provider(api_type=snap["api_type"], base_url=snap["base_url"], model=snap["model"],
+                            api_key=snap["api_key"] or None)
 
 
 def provider(conn: sqlite3.Connection) -> Optional[ai_chat.Provider]:
     """The configured provider, or None while the assistant is off or incomplete."""
-    if not is_enabled(conn):
+    snap = _snapshot(conn)
+    if not snap["enabled"]:
         return None
-    p = _provider(conn)
+    p = ai_chat.Provider(api_type=snap["api_type"], base_url=snap["base_url"], model=snap["model"],
+                         api_key=snap["api_key"] or None)
     if not p.model or (p.api_type == ai_chat.OPENAI_CHAT and not p.base_url):
         return None
     return p
@@ -260,12 +285,12 @@ def safe_relative_path(path: str) -> str:
 
 
 def guess_name(p: ai_chat.Provider, relative_path: str, *, timeout: int = ai_chat.TIMEOUT_SECONDS,
-               retry: bool = True) -> Optional[NameGuess]:
+               retry: bool = True, budget: Optional[float] = None) -> Optional[NameGuess]:
     """What the model thinks the file is, or None when its answer can't be used (no JSON, or no text at all).
     IntegrationError when the provider fails (unreachable, key refused, quota): the caller tries again later."""
     try:
         answer = ai_chat.complete(p, SYSTEM_PROMPT, f"Path: {safe_relative_path(relative_path)}", timeout=timeout,
-                                  retry=retry)
+                                  retry=retry, budget=budget)
     except ai_chat.NoAnswer:
         logger.info("IA: el modelo no ha devuelto texto para esta ruta; se ignora")
         return None

@@ -136,6 +136,8 @@ def test_un_error_del_servidor_se_prueba_una_vez_mas(http_falso):
 @pytest.mark.parametrize("proveedor,cuerpo", [
     (OLLAMA, _openai("")),
     (OLLAMA, {"choices": []}),
+    (OLLAMA, {"choices": {"bad": 1}}),
+    (OLLAMA, {"choices": [{"message": "oops"}]}),
     (CLAUDE, _anthropic(None, stop_reason="refusal")),
     (CLAUDE, _anthropic(None)),
 ])
@@ -335,7 +337,9 @@ def test_la_ia_deja_una_sugerencia_que_no_se_confirma_en_bloque(conn, raiz, tmdb
     assert enviado == "Path: " + RARO and str(raiz) not in http_falso.ultima.content.decode()
     peli = _peli(conn)
     assert peli["tmdb_id"] is None
-    assert peli["raw"]["sugerencia"]["tmdb_id"] == "429" and peli["raw"]["sugerencia"]["origen"] == "ia"
+    # Kept apart from the name-based suggestion: an older version reading this database can't confirm it in bulk.
+    assert peli["raw"].get("sugerencia") is None
+    assert peli["raw"]["sugerencia_ia"]["tmdb_id"] == "429" and peli["raw"]["sugerencia_ia"]["origen"] == "ia"
     assert peli["raw"]["ia"]["estado"] == "sugerida"
     assert carpeta.sugerencia_de(peli)["origen"] == "ia"
     # «Confirmar las sugeridas» leaves it for the user.
@@ -353,7 +357,7 @@ def test_una_respuesta_inutil_se_marca_y_no_se_repite(conn, raiz, tmdb_falso, ht
     r = carpeta.identificar_pendientes(conn, pausa=0)
     assert r["sugeridas_ia"] == 0 and r["quedan_ia"] == 0
     peli = _peli(conn)
-    assert peli["raw"]["ia"] == {"estado": "sin_respuesta", "ruta": RARO} and peli["raw"].get("sugerencia") is None
+    assert peli["raw"]["ia"] == {"estado": "sin_respuesta", "ruta": RARO} and not peli["raw"].get("sugerencia_ia")
 
 
 def test_lo_que_tmdb_no_tiene_queda_sin_ficha(conn, raiz, tmdb_falso, http_falso):
@@ -362,7 +366,7 @@ def test_lo_que_tmdb_no_tiene_queda_sin_ficha(conn, raiz, tmdb_falso, http_falso
     http_falso.responde(respuesta(200, json=_openai(json.dumps({"title": "Nada Parecido", "year": 2019}))))
     carpeta.identificar_pendientes(conn, pausa=0)
     peli = _peli(conn)
-    assert peli["raw"]["ia"]["estado"] == "sin_ficha" and peli["raw"].get("sugerencia") is None
+    assert peli["raw"]["ia"]["estado"] == "sin_ficha" and not peli["raw"].get("sugerencia_ia")
 
 
 def test_un_proveedor_que_falla_para_sin_marcar(conn, raiz, tmdb_falso, http_falso):
@@ -474,8 +478,8 @@ def test_la_pregunta_cabe_en_el_tiempo_que_queda(conn, raiz, tmdb_falso, monkeyp
     _encender(conn)
     llamadas = []
 
-    def adivina(p, ruta, *, timeout, retry):
-        llamadas.append((timeout, retry))
+    def adivina(p, ruta, *, timeout, retry, budget):
+        llamadas.append((timeout, retry, budget))
         return None
 
     monkeypatch.setattr(ai_assistant, "guess_name", adivina)
@@ -486,10 +490,11 @@ def test_la_pregunta_cabe_en_el_tiempo_que_queda(conn, raiz, tmdb_falso, monkeyp
         return ahora[0]
 
     # Each look at the clock is 10 s later: the first title gets what is left, the second no longer fits.
-    carpeta.identificar_pendientes(conn, pausa=0, segundos=55, reloj=reloj)
+    carpeta.identificar_pendientes(conn, pausa=0, segundos=75, reloj=reloj)
     assert len(llamadas) == 1
-    timeout, retry = llamadas[0]
-    assert timeout <= 40 and retry is False
+    timeout, retry, budget = llamadas[0]
+    # 35 s left: TMDb keeps its 10, the model gets the rest, its margin included.
+    assert budget == 25 and timeout + 5 <= budget and retry is False
 
 
 def test_no_sigue_redirecciones_con_la_clave(http_falso):
@@ -597,9 +602,88 @@ def test_una_sincronizacion_a_media_pasada_cuenta_lo_sugerido(conn, raiz, tmdb_f
 
 
 def test_otros_ids_vuelven_a_preguntar():
-    raw = {"ids": {"tmdb": "1"}, "ia": {"estado": "sin_respuesta"}}
+    raw = {"ids": {"tmdb": "1"}, "ia": {"estado": "sugerida"}, "sugerencia_ia": {"tmdb_id": "2", "origen": "ia"}}
     carpeta._anotar_ids(raw, {"ids": {"tmdb": "1"}}, {})
-    assert "ia" not in raw
+    # Its suggestion goes with its answer: nothing is left that would keep the title from being asked again.
+    assert "ia" not in raw and "sugerencia_ia" not in raw
+
+
+def test_un_episodio_desbordado_no_tumba_la_respuesta():
+    guess = ai_assistant.parse_answer('{"title": "Shogun", "episodes": [1e999, 2]}')
+    assert guess.title == "Shogun" and guess.episodes == [2]
+
+
+def test_el_cambio_de_cuerpo_respeta_el_presupuesto(http_falso, monkeypatch):
+    # The 400 comes back late: no time is left for the reasoning body within the budget.
+    reloj = iter([0.0, 30.0])
+    monkeypatch.setattr(ai_chat.time, "monotonic", lambda: next(reloj))
+    http_falso.responde(respuesta(400, json={}), respuesta(200, json=_openai("hola")))
+    with pytest.raises(IntegrationError):
+        ai_chat.complete(OLLAMA, "s", "u", timeout=30, retry=False, budget=35)
+    assert len(http_falso.peticiones) == 1
+
+
+def test_ajustes_de_una_sola_lectura(db):
+    from emuwarez_uploadrr.services.settings import read_settings
+    set_setting_canonical(db, "ai.model", "m")
+    assert read_settings(db, ["ai.model", "ai.base_url"]) == {"ai.model": "m", "ai.base_url": None}
+
+
+def test_un_402_para_la_pasada_sin_marcar(conn, raiz, tmdb_falso, http_falso):
+    _escanear(conn, raiz, RARO, "Pelis/zz9.otra.2020.mkv")
+    _encender(conn)
+    http_falso.responde(respuesta(402, json={"error": {"message": "insufficient credits"}}))
+    r = carpeta.identificar_pendientes(conn, pausa=0)
+    assert r["error_ia"] and r["quedan_ia"] == 2 and len(http_falso.peticiones) == 1
+    assert all("ia" not in json.loads(f["raw_json"]) for f in conn.execute("SELECT raw_json FROM library_items"))
+
+
+def test_apagarlo_a_media_pasada_no_pregunta_mas(conn, raiz, tmdb_falso, monkeypatch):
+    _escanear(conn, raiz, RARO, "Pelis/zz9.otra.2020.mkv")
+    _encender(conn)
+    llamadas = []
+
+    def adivina(p, ruta, **_):
+        llamadas.append(ruta)
+        ai_assistant.save(conn, enabled=False)  # the user turns it off while the model answers
+        return None
+
+    monkeypatch.setattr(ai_assistant, "guess_name", adivina)
+    carpeta.identificar_pendientes(conn, pausa=0)
+    assert len(llamadas) == 1
+
+
+def test_sin_tiempo_para_tmdb_queda_sin_marcar(conn, raiz, tmdb_falso, monkeypatch):
+    _escanear(conn, raiz, RARO)
+    carpeta.identificar_pendientes(conn, pausa=0)  # TMDb finds nothing by the name
+    _encender(conn)
+    monkeypatch.setattr(ai_assistant, "guess_name", lambda *a, **k: ai_assistant.NameGuess.model_validate(GUESS))
+    fila = dict(conn.execute(f"SELECT li.id, li.item_type, li.title, li.path, i.url {carpeta._SQL_PARA_IA}",
+                             (carpeta.TIPO,)).fetchone())
+    reloj = iter([0.0, 24.0])  # the model took almost all of it
+    assert carpeta._sugerir_con_ia(conn, fila, ai_assistant.provider(conn), 25, lambda: next(reloj)) == "nada"
+    assert "ia" not in _peli(conn)["raw"] and ("movie", TITULO, 1966) not in tmdb_falso
+
+
+def test_la_copia_con_sugerencia_de_ia_espera_al_usuario(conn, raiz, tmdb_falso, monkeypatch):
+    _escanear(conn, raiz, "Pelis/The.Good.the.Bad.and.the.Ugly.1966.1080p.mkv",
+              "Pelis/The.Good.the.Bad.and.the.Ugly.1966.720p.mkv")
+    filas = conn.execute("SELECT id, raw_json FROM library_items WHERE item_type = 'movie' ORDER BY id").fetchall()
+    assert len(filas) == 2
+    # The first copy has a name-based suggestion, the second (same title and year) an AI one.
+    propuesta = {"tmdb_id": "429", "tipo": "movie", "titulo": TITULO, "anio": 1966, "poster_url": None}
+    for fila, campo in zip(filas, ("sugerencia", "sugerencia_ia")):
+        raw = json.loads(fila["raw_json"])
+        raw[campo] = {**propuesta, "origen": "ia"} if campo == "sugerencia_ia" else propuesta
+        conn.execute("UPDATE library_items SET raw_json = ? WHERE id = ?", (json.dumps(raw), fila["id"]))
+    conn.commit()
+    monkeypatch.setattr(tmdb, "get_details", lambda kind, tmdb_id, **_: {
+        "id": 429, "title": TITULO, "original_title": "Il buono, il brutto, il cattivo", "release_date": "1966-12-23"})
+    monkeypatch.setattr(carpeta, "recompute_after_sync", lambda conn: None)
+    assert carpeta.identificar_sugeridas(conn) == 1
+    estados = [f["tmdb_id"] for f in conn.execute(
+        "SELECT tmdb_id FROM library_items WHERE item_type = 'movie' ORDER BY id")]
+    assert estados == ["429", None]
 
 
 def test_la_serie_se_pregunta_otra_vez_si_su_capitulo_ya_no_esta(conn, raiz, tmdb_falso, http_falso):
