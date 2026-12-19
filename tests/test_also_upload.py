@@ -456,9 +456,11 @@ def test_list_does_not_reread_video_of_one_with_chosen_languages(db_conn, monkey
 def test_if_unclear_it_improves_existing_it_is_offered_for_review(db_conn, tmp_path):
     _clave(db_conn, "nobs")
     iid, emu, _ruta = _emu_completada(db_conn, tmp_path)
-    _en_el_catalogo(db_conn, iid, "nobs", "720p")
+    # In its resolution, a WEBRip it improves on and a Remux it doesn't (another resolution wouldn't count).
+    _en_el_catalogo(db_conn, iid, "nobs", "1080p")
+    db_conn.execute("UPDATE emu_catalog SET source = 'WEBRip', name = 'X 1080p WEBRip' WHERE tracker = 'nobs'")
     db_conn.execute("INSERT INTO emu_catalog (tracker, category, tmdb_id, resolution, source, name) "
-                    "VALUES ('nobs', 'Películas', '7', '2160p', 'WEB-DL', 'X 2160p WEB-DL')")
+                    "VALUES ('nobs', 'Películas', '7', '1080p', 'Remux', 'X 1080p Remux')")
     db_conn.commit()
 
     [fila] = st.candidates(db_conn)

@@ -17,6 +17,7 @@ tests/test_una_sola_puerta_a_settings.py.
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 from typing import Any, Optional
 
@@ -31,9 +32,10 @@ from .trackers import obtener as obtener_tracker
 # allí: emu.endpoint_url (ya no se lee, pero una instalación antigua la guarda con la clave en la query), los alias antiguos con
 # guion bajo de los secretos del registro y las API keys de los hosts de
 # imágenes (una por host, imghost.key.<id>). widget.api_key_hash es el hash de la
-# clave del widget de Homepage (services/widget.py): no se edita desde un PUT.
+# clave del widget de Homepage (services/widget.py): no se edita desde un PUT. ai.api_key is the AI provider's key,
+# saved from its own card (services/ai_assistant.py).
 _OTROS_SECRETOS: frozenset[str] = frozenset(
-    ["emu.endpoint_url", "widget.api_key_hash"]
+    ["emu.endpoint_url", "widget.api_key_hash", "ai.api_key"]
     + [CANONICAL_SETTING_ALIASES[k] for k in CLAVES_SECRETAS if k in CANONICAL_SETTING_ALIASES]
 )
 _PREFIJOS_SECRETOS: tuple[str, ...] = ("imghost.key.",)
@@ -66,6 +68,14 @@ def get_setting_raw(conn: sqlite3.Connection, key: str, default: Optional[str] =
     return row["value"] if row else default
 
 
+def read_settings(conn: sqlite3.Connection, keys: list[str]) -> dict[str, Optional[str]]:
+    """Those exact keys (no legacy alias) in one statement, so they come from one snapshot: settings that only make
+    sense together (an endpoint and its key) can't be read half before and half after another save."""
+    found = {r["key"]: r["value"] for r in conn.execute(
+        "SELECT key, value FROM settings WHERE key IN (SELECT value FROM json_each(?))", (json.dumps(keys),))}
+    return {k: found.get(k) for k in keys}
+
+
 def set_setting(conn: sqlite3.Connection, key: str, value: str) -> None:
     """Upsert a setting. Does NOT commit."""
     conn.execute(
@@ -79,6 +89,11 @@ def set_setting(conn: sqlite3.Connection, key: str, value: str) -> None:
         """,
         (key, value, _is_secret(key)),
     )
+
+
+def delete_setting(conn: sqlite3.Connection, key: str) -> None:
+    """Remove that exact key. Does NOT commit."""
+    conn.execute("DELETE FROM settings WHERE key = ?", (key,))
 
 
 def get_setting_canonical(conn: sqlite3.Connection, key: str, default: Optional[str] = None) -> Optional[str]:

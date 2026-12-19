@@ -22,6 +22,7 @@ import { useSeccionVisible } from '../context/SeccionVisible'
 import { IconoAviso, IconoDesplegar, IconoEnchufe } from '../components/Iconos'
 import { Campo, ResultadoPrueba, enfocarPrimerError } from './ajustes/Campo'
 import { t } from '../i18n'
+import { IntakeRules } from '../components/IntakeRules'
 
 type InstanceKind = TipoDeInstancia
 
@@ -366,6 +367,8 @@ function InstancePanel({
         <div><dt>{t('Añadida')}</dt><dd>{formatDate(inst.created_at)}</dd></div>
         <div><dt>{t('Modificada')}</dt><dd>{formatDate(inst.updated_at)}</dd></div>
       </dl>
+
+      {isFolder && <IntakeRules instanceId={inst.id} />}
 
       {/* The one thing here that can't be undone, right under the facts, quiet, and it asks first. Its name is its
           text: the panel around it is named by the instance. */}

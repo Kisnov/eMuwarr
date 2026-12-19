@@ -15,6 +15,7 @@ import { pasosDelTour } from '../tour/steps'
 import { CommandPalette } from './CommandPalette'
 import { esAtajoDePaleta } from '../utils/paleta'
 import { asistenteConCambios, recuperarAsistente, SECCION_ASISTENTE } from '../utils/asistenteSesion'
+import { hayBorradores } from '../utils/borradorSubida'
 import { ConfirmarOtraSubida } from './ConfirmarOtraSubida'
 import { t } from '../i18n'
 
@@ -292,7 +293,8 @@ export function AppShell({ user, onLogout }: AppShellProps) {
   // Warn before a full reload / closing the tab while there are unsaved changes.
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (hasUnsavedChanges() || asistenteConCambios()) {
+      // An upload wizard's draft lives in this tab's sessionStorage: closing the tab loses it.
+      if (hasUnsavedChanges() || asistenteConCambios() || hayBorradores()) {
         e.preventDefault()
         e.returnValue = ''
       }

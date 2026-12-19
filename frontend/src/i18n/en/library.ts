@@ -189,6 +189,8 @@ export const library: Record<string, string> = {
   'Cancelar': 'Cancel',
   // components/ChipPorIdentificar.tsx
   '¿Es {title}? Confírmalo para poder subirlo.': 'Is it {title}? Confirm it so it can be uploaded.',
+  'Sugerencia de IA: ¿es {title}? Compruébalo y confírmalo para poder subirlo.': 'AI suggestion: is it {title}? Check it and confirm it so it can be uploaded.',
+  'Sugerencia de IA: el asistente de IA dedujo el título del nombre del fichero y esta es la ficha de TMDb que le corresponde. Compruébala antes de confirmarla.': 'AI suggestion: the AI assistant worked out the title from the file name and this is the matching TMDb entry. Check it before confirming it.',
   // components/LineaDeCalidad.tsx
   'sin grupo': 'no group',
   // components/VistasGuardadas.tsx

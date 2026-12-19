@@ -20,7 +20,7 @@ from typing import Optional
 
 from ... import i18n
 from ...database import delete_state, get_state, set_state
-from ...integrations import tmdb
+from ...integrations import ai_chat, tmdb
 from ...integrations.base import IntegrationError, extract_release_group, texto_de_error
 from ...models import InstanceConfig, LibraryItem, LocalStatus, MediaKind, NomenclatureStatus
 from ..full_disc import BDMV, DISC_FOLDERS, VIDEO_TS, disc_folder_root, disc_size, disc_source, main_stream
@@ -43,8 +43,10 @@ _RE_MUESTRA = re.compile(r"(^|[\W_])sample([\W_]|$)", re.IGNORECASE)
 _FICHA = ("tmdb_id", "imdb_id", "tvdb_id", "title", "original_title", "english_title", "year", "poster_url",
           "backdrop_url")
 # What a scan keeps from the stored raw_json of a film or series: the TMDb proposal, how it was identified
-# («identificacion»: id, usuario or sugerencia) and whether its ids were already tried and TMDb doesn't have them.
-_RAW_GUARDADO = ("candidatos", "sugerencia", "identificacion", "ids_fallidos")
+# («identificacion»: id, usuario, sugerencia or copia), whether its ids were already tried and TMDb doesn't have
+# them, and whether the AI assistant was already asked about it («ia»).
+_RAW_GUARDADO = ("candidatos", "sugerencia", "identificacion", "ids_fallidos", "ia", "sugerencia_ia", "fichero_identificado",
+                 "carpeta_confirmada")
 
 # Ids the way Radarr, Sonarr, Jellyfin and Plex write them in folder and file names: {tmdb-123}, {tmdbid-123},
 # [tmdbid=123], {imdb-tt123}, [imdbid-tt123], {tvdb-123}.
@@ -284,20 +286,56 @@ def _nfos_de_serie(carpeta: str, raiz: str) -> list[str]:
     return rutas
 
 
+def huella_de_fichero(ruta: Optional[str]) -> Optional[dict]:
+    """Which file it is: its inode (the same while it is written or renamed, another for a file put in its place) and
+    its size and time. Both must differ to call it another file: some shares (CIFS without server inodes, FUSE after a
+    restart) give the same file a new inode."""
+    try:
+        estado = os.stat(ruta) if ruta else None
+    except OSError:
+        return None
+    return {"ino": estado.st_ino, "firma": f"{estado.st_size}:{int(estado.st_mtime)}"} if estado else None
+
+
+def otro_fichero(huella: Optional[dict], ahora: Optional[dict]) -> bool:
+    """Whether the file now at the path is not the one that got the record (or that can't be told: unreadable now, or
+    unreadable when it got it). No record of it at all (identified before this was kept): not."""
+    if not isinstance(huella, dict):
+        return False
+    if ahora is None or huella.get("ilegible"):
+        return True
+    return huella.get("ino") != ahora["ino"] and huella.get("firma") != ahora["firma"]
+
+
+def _todos_los_ids(nombre: str) -> list[tuple[str, str]]:
+    """Every valid id written in a name, repeated sources too (ids_en_nombre keeps only the outermost of each)."""
+    encontrados = []
+    for fuente, valor in _RE_ID_EN_NOMBRE.findall(nombre or ""):
+        uno: dict[str, str] = {}
+        _anadir_id(uno, fuente, valor)
+        encontrados += list(uno.items())
+    return encontrados
+
+
 def _ids(nombres: list[str], nfos: list[str], kind: str, raiz: str) -> dict[str, str]:
     """The ids of the names, completed with those of the first .nfo that has any (a name wins over a .nfo). In that
     order: the names' ids come first and are tried first (_tmdb_de_ids), whatever their source."""
     ids: dict[str, str] = {}
+    conflicto: set[str] = set()
     for nombre in nombres:
-        for fuente, valor in ids_en_nombre(nombre).items():
-            ids.setdefault(fuente, valor)
+        # Every one in the name, not only the outermost: «Film [tmdb-100]/Film [tmdb-200].mkv» disagrees with itself.
+        for fuente, valor in _todos_los_ids(nombre):
+            if ids.setdefault(fuente, valor) != valor:
+                conflicto.add(fuente)
     for nfo in nfos:
         del_nfo = ids_en_nfo(nfo, kind, raiz)
         if del_nfo:
             for fuente, valor in del_nfo.items():
                 ids.setdefault(fuente, valor)
             break
-    return ids
+    # Names that disagree (two episodes of one series naming different shows) leave that source out: the title isn't
+    # taken as identified by an id it may not have; with no other, it is searched by name and the user confirms it.
+    return {fuente: valor for fuente, valor in ids.items() if fuente not in conflicto}
 
 
 def _anotar_ids(raw: dict, anterior: dict, ids: dict) -> bool:
@@ -305,6 +343,8 @@ def _anotar_ids(raw: dict, anterior: dict, ids: dict) -> bool:
     True when the title still has ids to try, so the scan doesn't search it by name."""
     if ids != (anterior.get("ids") or {}):
         raw.pop("ids_fallidos", None)
+        raw.pop("ia", None)  # asked with other ids: ask again, and its suggestion goes with its answer
+        raw.pop("sugerencia_ia", None)
         if ids:
             # A proposal searched by name before these ids were there: the ids are tried first.
             raw.pop("candidatos", None)
@@ -312,6 +352,18 @@ def _anotar_ids(raw: dict, anterior: dict, ids: dict) -> bool:
     if ids:
         raw["ids"] = ids
     return bool(ids) and not raw.get("ids_fallidos")
+
+
+def _olvidar_ia_de_otro_capitulo(raw: dict, relativas: set[str]) -> None:
+    """The AI was asked about a series by one of its episodes: when that episode is no longer there, its answer
+    (and the suggestion it made) go, and the series is asked again by one that is."""
+    ia = raw.get("ia")
+    if not isinstance(ia, dict) or not ia.get("ruta"):
+        return
+    if ia["ruta"] in {r.replace("\\", "/") for r in relativas}:
+        return
+    raw.pop("ia", None)
+    raw.pop("sugerencia_ia", None)
 
 
 def _anio(fecha) -> Optional[int]:
@@ -329,10 +381,11 @@ def _candidato(kind: str, r: dict) -> dict:
     }
 
 
-def _buscar(kind: str, titulo: str, anio: Optional[int], conn) -> list[dict]:
-    resultados = tmdb.search(kind, titulo, year=anio, conn=conn)
+def _buscar(kind: str, titulo: str, anio: Optional[int], conn, plazo=None) -> list[dict]:
+    """`plazo`, when given, is called before each TMDb request for the timeout it may take (_SinTiempo if none)."""
+    resultados = tmdb.search(kind, titulo, year=anio, conn=conn, **({"timeout": plazo()} if plazo else {}))
     if not resultados and anio:
-        resultados = tmdb.search(kind, titulo, conn=conn)
+        resultados = tmdb.search(kind, titulo, conn=conn, **({"timeout": plazo()} if plazo else {}))
     return [_candidato(kind, r) for r in resultados[:8]]
 
 
@@ -473,6 +526,9 @@ def escanear(conn: sqlite3.Connection, instance: InstanceConfig, *, visto: str, 
         estado = os.stat(ruta)
         mtime, size = int(estado.st_mtime), int(estado.st_size)
         size = _peso(ruta, size)
+        if entrada := _raw(guardada).get("entrada"):
+            # What the intake folder did with this file (services/intake_folder.py); it compares it with mtime and size.
+            raw = {**raw, "entrada": entrada}
         item = _item(
             instance, item_type, external_id, path=ruta, size_bytes=size, resolution=info["resolucion"],
             source=info["fuente"], release_group=info["grupo"], local_status=LocalStatus.AVAILABLE.value,
@@ -538,6 +594,7 @@ def _escanear_serie(conn, instance: InstanceConfig, raiz: str, clave: str, capit
                    raiz)
         if not _anotar_ids(raw, anterior, ids):
             busquedas.completar("tv", titulo, anio, raw)
+        _olvidar_ia_de_otro_capitulo(raw, {os.path.relpath(ruta, raiz) for ruta, _ in capitulos})
     raw["guessit"] = {"titulo": titulo, "anio": anio, "tipo": "tv"}
     carpetas = {os.path.dirname(ruta) for ruta, _ in capitulos}
     serie_id = upsert_library_item(conn, _item(
@@ -650,7 +707,8 @@ def identificar(conn, item_id: int, tmdb_id: str, tipo: str | None = None, *, re
     sincronización de biblioteca en marcha lanza SyncAlreadyRunning: el escaneo pisaría lo confirmado.
 
     `origen` is kept as raw_json «identificacion»: "usuario" (chosen in the dialog), "sugerencia" (a name-based
-    proposal confirmed in bulk) or "id" (an id in its name or .nfo). Anything but the user's own choice doesn't touch a
+    proposal confirmed in bulk) or "id" (an id in its name or .nfo); a copy that only shares title and year gets
+    "copia". Anything but the user's own choice doesn't touch a
     copy whose own ids say it is another title. With `ids_usados` (automatic, by those ids) it raises Superada instead
     of writing when the row was identified meanwhile, its ids are no longer those, or its folder was turned off."""
     fila = ficha_principal(conn, item_id)
@@ -661,6 +719,9 @@ def identificar(conn, item_id: int, tmdb_id: str, tipo: str | None = None, *, re
     tmdb_id = str(tmdb_id).strip()
     if not tmdb_id.isdigit():
         raise ValueError(i18n.t("El id de TMDb es un número"))
+    # Which file each film got the record on: read before TMDb answers (a file put at its path meanwhile then differs
+    # from it) and outside the write lock (a share can be slow to answer).
+    huellas = {f["id"]: huella_de_fichero(f.get("path")) for f in _iguales(conn, fila)} if kind == "movie" else {}
     datos = tmdb.get_details(kind, tmdb_id, conn=conn)
     externos = datos.get("external_ids") or {}
     titulo = datos.get("title" if kind == "movie" else "name") or datos.get("original_title" if kind == "movie"
@@ -689,10 +750,24 @@ def identificar(conn, item_id: int, tmdb_id: str, tipo: str | None = None, *, re
         for principal in _iguales(conn, actual):
             if origen != "usuario" and principal["id"] != actual["id"] and not _ids_compatibles(principal, ficha):
                 continue
-            raw = {k: v for k, v in _raw(principal).items() if k in ("guessit", "mtime")}
-            raw["identificacion"] = origen
+            # A copy holding an AI suggestion waits for the user too, even when its twin's is confirmed in bulk.
+            if origen == "sugerencia" and principal["id"] != actual["id"] and _raw(principal).get("sugerencia_ia"):
+                continue
+            raw = {k: v for k, v in _raw(principal).items() if k in ("guessit", "mtime", "entrada")}
+            # A copy matched only by title and year inherits the record, not how it was found: "copia" unless its own
+            # ids agree (the intake folder only uploads alone what was identified directly).
+            propia = principal["id"] == actual["id"] or bool(_raw(principal).get("ids")
+                                                         and _ids_compatibles(principal, ficha))
+            raw["identificacion"] = origen if propia else "copia"
+            if kind == "movie":
+                # Which file got the record: another one put later at the same path doesn't inherit it as identified.
+                # Unreadable then: said so, and nothing at that path goes up alone on it.
+                raw["fichero_identificado"] = huellas.get(principal["id"]) or {"ilegible": True}
             if kind == "tv":
                 raw["temporadas"] = temporadas
+                if origen == "usuario" and principal.get("path"):
+                    # The folder the user saw when choosing: a season folder that comes later isn't covered by it.
+                    raw["carpeta_confirmada"] = principal["path"]
             _escribir(conn, principal["id"], {**ficha, "raw_json": json.dumps(raw, ensure_ascii=False)})
             if kind == "tv":
                 _identificar_capitulos(conn, principal["id"], titulo, temporadas, comunes)
@@ -737,8 +812,10 @@ def identificar_sugeridas(conn, instance_id: int | None = None) -> int:
     sincronizando = False
     try:
         for fila in conn.execute(sql, params).fetchall():
+            # Only name-based suggestions: an AI one is kept apart («sugerencia_ia», which older versions don't read
+            # either) and the user confirms each one in the dialog, never in bulk.
             sugerencia = _raw(dict(fila)).get("sugerencia")
-            if not sugerencia:
+            if not sugerencia or sugerencia.get("origen") == "ia":
                 continue
             # La copia en otra resolución ya la identificó la suya (_iguales), o una sincronización la quitó.
             actual = conn.execute("SELECT tmdb_id FROM library_items WHERE id = ?", (fila["id"],)).fetchone()
@@ -776,6 +853,15 @@ _SQL_PENDIENTES = (
 )
 # Identified titles whose catalog comparisons and request matches (recompute_after_sync) are still owed.
 _RECALCULO_PENDIENTE = "carpetas.recalculo_pendiente"
+# Titles the TMDb search left without a proposal and the AI assistant hasn't been asked about yet.
+_SQL_PARA_IA = (
+    "FROM library_items li JOIN instances i ON i.id = li.instance_id WHERE li.instance_type = ? "
+    "AND li.tmdb_id IS NULL AND li.item_type IN ('movie', 'series') AND i.enabled = 1 AND json_valid(li.raw_json) "
+    "AND json_extract(li.raw_json, '$.candidatos') IS NOT NULL AND json_extract(li.raw_json, '$.sugerencia') IS NULL "
+    "AND json_extract(li.raw_json, '$.ia') IS NULL"
+)
+# At most this many AI questions a pass: a local model on a NAS can take a minute for each one.
+IA_POR_PASADA = 10
 
 
 @contextmanager
@@ -817,22 +903,212 @@ def pendientes_y_por_que(conn, instance_id: int) -> tuple[int, Optional[str]]:
     return n, (None if tmdb_configured(conn) else "sin_clave")
 
 
-def _anotar(conn, item_id: int, campos: dict, raw_usado: dict) -> bool:
+def _anotar(conn, item_id: int, campos: dict, raw_usado: dict, ruta_usada: Optional[str] = None) -> bool:
     """Merges `campos` into the raw_json of a row still not identified, only if its ids and guessit are still the ones
     the result came from and its folder is on (read again: a scan or the user may have changed it while TMDb
-    answered). False when it is gone, identified or changed: the result is dropped and the row stays pending."""
+    answered). False when it is gone, identified or changed: the result is dropped and the row stays pending. With
+    `ruta_usada`, also when the path the AI was asked about is no longer the one it would be asked now."""
     with _sin_sincronizar(), _escritura_inmediata(conn):
-        fila = conn.execute("SELECT tmdb_id, raw_json, instance_id FROM library_items WHERE id = ?",
+        fila = conn.execute("SELECT li.id, li.item_type, li.path, li.tmdb_id, li.raw_json, li.instance_id, i.url "
+                            "FROM library_items li JOIN instances i ON i.id = li.instance_id WHERE li.id = ?",
                             (item_id,)).fetchone()
         if fila is None or fila["tmdb_id"] or not _instancia_activa(conn, fila["instance_id"]):
             return False
         raw = _raw(dict(fila))
         if any((raw.get(k) or None) != (raw_usado.get(k) or None) for k in ("ids", "guessit")):
             return False
+        if ruta_usada is not None and _ruta_para_ia(conn, dict(fila)) != ruta_usada:
+            return False
         raw = {**raw, **campos}
         conn.execute("UPDATE library_items SET raw_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                      (json.dumps(raw, ensure_ascii=False), item_id))
     return True
+
+
+def contar_para_ia(conn) -> int:
+    """How many titles wait for the AI assistant (counted whether or not it is on)."""
+    return conn.execute(f"SELECT COUNT(*) {_SQL_PARA_IA}", (TIPO,)).fetchone()[0]
+
+
+def _ruta_para_ia(conn, fila: dict) -> Optional[str]:
+    """What is sent to the model: the file's path relative to its folder (a series': one of its episodes, whose name
+    says the most), or None if it can't be made relative. Never an absolute path."""
+    from ..ai_assistant import safe_relative_path
+    ruta = fila.get("path")
+    if fila["item_type"] == MediaKind.SERIES.value:
+        capitulo = conn.execute(
+            "SELECT e.path FROM library_items e JOIN library_items t ON e.parent_id = t.id WHERE t.parent_id = ? "
+            "AND e.item_type = 'episode' AND e.path IS NOT NULL ORDER BY e.id LIMIT 1", (fila["id"],)).fetchone()
+        ruta = capitulo["path"] if capitulo else ruta
+    if not ruta:
+        return None
+    try:
+        return safe_relative_path(os.path.relpath(ruta, ruta_de_carpeta(fila["url"])))
+    except ValueError:
+        return None
+
+
+def _propuesta_de_ia(kind: str, guess, conn, plazo=None) -> Optional[dict]:
+    """TMDb searched with the model's title (then its original title): the candidate with that title and year, or
+    the only one of that year. Lets a TMDb failure through, except one about this title. `plazo`: see _buscar."""
+    candidatos_: list[dict] = []
+    for titulo in dict.fromkeys(x for x in (guess.title, guess.original_title) if x):
+        try:
+            encontrados = _buscar(kind, titulo, guess.year, conn, plazo)
+        except IntegrationError as exc:
+            if not _del_titulo(exc):
+                raise
+            continue
+        vistos = {c["tmdb_id"] for c in candidatos_}
+        candidatos_ += [c for c in encontrados if c["tmdb_id"] not in vistos]
+        sugerida = _sugerencia(kind, titulo, guess.year, encontrados)
+        if sugerida:
+            return sugerida
+    del_anio = [c for c in candidatos_ if guess.year and c["anio"] == guess.year]
+    if len(del_anio) != 1:
+        return None
+    c = del_anio[0]
+    return {"tmdb_id": c["tmdb_id"], "tipo": kind, "titulo": c["titulo"], "anio": c["anio"], "poster_url": c["poster_url"]}
+
+
+def _rechazo_de_la_pregunta(exc: IntegrationError) -> bool:
+    """A provider answer about this one question (a 4xx such as a content filter's 400), not the provider, its URL,
+    its key or its quota failing: the title is marked and the pass goes on with the next one."""
+    # 402: the account can't pay for the call (credits, budget), not this question. Some providers say the same, or
+    # that the key is wrong, with a 400 (Anthropic's low credit balance, Gemini's invalid key): their words tell.
+    if exc.status == 400 and _DE_LA_CUENTA.search(getattr(exc, "detalle", None) or ""):
+        return False
+    return exc.status is not None and 400 <= exc.status < 500 and exc.status not in (401, 402, 403, 404, 408, 429)
+
+
+_DE_LA_CUENTA = re.compile(r"credit|billing|balance|payment|quota|insufficient|api[ _-]?key|unauthori[sz]ed|"
+                           r"permission|expired", re.IGNORECASE)
+
+
+# The least time left in a pass worth starting a title with: the model gets it minus TMDB_RESERVA.
+IA_PLAZO_MINIMO = 25
+# Seconds kept for the TMDb searches after the model answers.
+TMDB_RESERVA = 10
+# The shortest TMDb request worth starting.
+TMDB_PLAZO_MINIMO = 3
+
+
+class _SinTiempo(Exception):
+    """The pass ran out of time before TMDb was asked: the title is left as it was, for the next pass."""
+
+
+class _FalloTmdb(Exception):
+    """TMDb failed while looking up the model's guess: the pass stops as a TMDb failure, not the AI's."""
+
+    def __init__(self, causa: IntegrationError):
+        super().__init__()
+        self.causa = causa
+
+
+def _sugerir_con_ia(conn, fila: dict, proveedor, plazo: float | None = None, reloj=time.monotonic) -> str:
+    """One title for the AI assistant: «sugerida» (TMDb has what it guessed; left as an AI suggestion for the user to
+    confirm), «sin_ficha» (TMDb has nothing like it) or «sin_respuesta» (no usable answer). Marked either way, so it
+    isn't asked again until its ids change. A provider or TMDb failure goes through unmarked: the next pass retries.
+    With `plazo` (the seconds a pass has left) the model and TMDb both fit in it; «nada» when they didn't."""
+    from ..ai_assistant import guess_name
+    fin = None if plazo is None else reloj() + plazo
+    actual = conn.execute("SELECT tmdb_id, raw_json FROM library_items WHERE id = ?", (fila["id"],)).fetchone()
+    if actual is None or actual["tmdb_id"]:
+        return "nada"
+    raw = _raw(dict(actual))
+    if raw.get("sugerencia") or raw.get("sugerencia_ia") or raw.get("ia"):
+        return "nada"
+    relativa = _ruta_para_ia(conn, fila)
+    if relativa is None:
+        _anotar(conn, fila["id"], {"ia": {"estado": "sin_respuesta"}}, raw)
+        return "sin_respuesta"
+    if conn.in_transaction:
+        conn.commit()  # nothing held while the model thinks
+    if plazo is None:
+        timeout, retry, presupuesto = ai_chat.TIMEOUT_SECONDS, True, None
+    else:
+        # The model gets what is left minus TMDb's share. Each call may take its timeout plus request_json's 5 s
+        # margin; a retry after a server error only when two of them fit.
+        presupuesto = max(IA_PLAZO_MINIMO - TMDB_RESERVA, plazo - TMDB_RESERVA)
+        timeout = int(min(ai_chat.TIMEOUT_SECONDS, presupuesto - 5))
+        retry = presupuesto >= 2 * (timeout + 5)
+    try:
+        guess = guess_name(proveedor, relativa, timeout=timeout, retry=retry, budget=presupuesto)
+    except IntegrationError as exc:
+        if not _rechazo_de_la_pregunta(exc):
+            raise
+        logger.info("IA: el proveedor rechaza la pregunta por «%s» (HTTP %s); se pasa al siguiente", fila["title"],
+                    exc.status)
+        guess = None
+
+    def plazo_tmdb() -> int:
+        if fin is None:
+            return 20
+        queda = int(min(20, fin - reloj() - 5))
+        if queda < TMDB_PLAZO_MINIMO:
+            raise _SinTiempo()
+        return queda
+
+    sugerida = None
+    if guess is not None:
+        try:
+            sugerida = _propuesta_de_ia(_kind(fila), guess, conn, plazo_tmdb if fin is not None else None)
+        except _SinTiempo:
+            logger.info("IA: no queda tiempo para buscar «%s» en TMDb; se pregunta en la próxima pasada", guess.title)
+            return "nada"
+        except IntegrationError as exc:
+            raise _FalloTmdb(exc) from exc
+    if guess is None:
+        if not _anotar(conn, fila["id"], {"ia": {"estado": "sin_respuesta", "ruta": relativa}}, raw, relativa):
+            return "nada"  # a scan changed the file it was asked about while the model answered: asked again later
+        return "sin_respuesta"
+    ia = {"estado": "sugerida" if sugerida else "sin_ficha", "titulo": guess.title, "anio": guess.year,
+          "confianza": guess.confidence, "ruta": relativa}
+    campos: dict = {"ia": ia}
+    if sugerida:
+        # Apart from the name-based «sugerencia»: older versions don't read it, so they can't confirm it in bulk.
+        campos["sugerencia_ia"] = {**sugerida, "origen": "ia", "confianza": guess.confidence}
+    if not _anotar(conn, fila["id"], campos, raw, relativa):
+        return "nada"
+    logger.info("IA: «%s» parece «%s» (%s); %s", fila["title"], guess.title, guess.year or "?",
+                "TMDb lo tiene, queda como sugerencia" if sugerida else "TMDb no tiene nada así")
+    return ia["estado"]
+
+
+def _pasada_ia(conn, fin: float, reloj, dormir,
+               pausa: float) -> tuple[int, Optional[str], Optional[tuple[str, Optional[str]]]]:
+    """The AI part of a pass: up to IA_POR_PASADA titles while time lasts. (suggestions made, why the provider
+    failed or None, (parada, error) when it stopped for something else: "sincronizacion" when a library sync
+    started, "tmdb" when TMDb failed). Stops at the first failure or when a sync starts: the rest wait for the next
+    pass, and what was saved is counted. The settings are read again before each title: turning the assistant off,
+    or changing its server or key, applies from the next question on."""
+    from ..ai_assistant import provider as proveedor_actual
+    filas = [dict(f) for f in conn.execute(
+        f"SELECT li.id, li.item_type, li.title, li.path, i.url {_SQL_PARA_IA} ORDER BY li.id LIMIT ?",
+        (TIPO, IA_POR_PASADA)).fetchall()]
+    sugeridas = 0
+    for fila in filas:
+        queda = fin - reloj()
+        if queda < IA_PLAZO_MINIMO:  # not enough left for a model call and TMDb: the next pass goes on
+            break
+        proveedor = proveedor_actual(conn)
+        if proveedor is None:
+            break
+        try:
+            if _sugerir_con_ia(conn, fila, proveedor, queda, reloj) == "sugerida":
+                sugeridas += 1
+        except SyncAlreadyRunning:
+            return sugeridas, None, ("sincronizacion", i18n.t("ha empezado una sincronización de biblioteca"))
+        except _FalloTmdb as fallo:
+            error = texto_de_error(fallo.causa)
+            logger.warning("Las sugerencias de IA paran en «%s»: TMDb ha fallado: %s", fila["title"], error)
+            return sugeridas, None, ("tmdb", error)
+        except IntegrationError as exc:
+            error = texto_de_error(exc, proveedor.api_key)
+            logger.warning("Las sugerencias de IA paran en «%s»: %s", fila["title"], error)
+            return sugeridas, error, None
+        dormir(pausa)
+    return sugeridas, None, None
 
 
 def _del_titulo(exc: IntegrationError) -> bool:
@@ -904,18 +1180,24 @@ def _identificar_pendiente(conn, fila: dict) -> str:
 
 
 def identificar_pendientes(conn, *, segundos: float | None = None, pausa: float | None = None,
-                           reloj=time.monotonic, dormir=time.sleep) -> dict:
+                           reloj=time.monotonic, dormir=time.sleep, instance_id: int | None = None) -> dict:
     """One pass over the manual-folder titles still to identify, for at most `segundos`: each one by the ids in its
     name or .nfo (one TMDb call, two for an IMDb/TVDB id), or else searched by name, its proposal left for the user.
-    The next pass goes on where this one stopped: what is done is stored in each row.
+    The next pass goes on where this one stopped: what is done is stored in each row. `instance_id`: only that folder's
+    (an intake folder's check, which mustn't run the pass for folders that didn't ask for it), without the AI part.
 
     {"estado": "sin_clave" | "en_marcha" | "nada" | "hecha", "identificadas", "propuestas", "quedan",
     "error": None or why it stopped early, "parada": None, "sincronizacion" (a library sync started: go on right
-    after it) or "tmdb" (TMDb failed: wait for the usual interval)}."""
+    after it) or "tmdb" (TMDb failed: wait for the usual interval), "sugeridas_ia", "quedan_ia", "error_ia"}.
+
+    With the AI assistant on, the time left in the pass asks it about titles the TMDb search left without a
+    proposal (_pasada_ia): its guess, once TMDb has it, is an AI suggestion the user confirms."""
+    from ..ai_assistant import provider as proveedor_ia
     from ..tmdb_titles import tmdb_configured
-    vacio = {"identificadas": 0, "propuestas": 0, "quedan": 0, "error": None, "parada": None}
+    vacio = {"identificadas": 0, "propuestas": 0, "quedan": 0, "error": None, "parada": None, "sugeridas_ia": 0,
+             "quedan_ia": 0, "error_ia": None}
     if not tmdb_configured(conn):
-        return {**vacio, "estado": "sin_clave", "quedan": contar_pendientes(conn)}
+        return {**vacio, "estado": "sin_clave", "quedan": contar_pendientes(conn, instance_id)}
     if not _PASADA.acquire(blocking=False):
         return {**vacio, "estado": "en_marcha"}
     try:
@@ -924,13 +1206,19 @@ def identificar_pendientes(conn, *, segundos: float | None = None, pausa: float 
             recompute_after_sync(conn)
             delete_state(conn, _RECALCULO_PENDIENTE)
             conn.commit()
+        solo = " AND instance_id = ?" if instance_id is not None else ""
         filas = [dict(f) for f in conn.execute(
-            f"SELECT id, item_type, title, raw_json {_SQL_PENDIENTES} ORDER BY id", (TIPO,)).fetchall()]
-        if not filas:
+            f"SELECT id, item_type, title, raw_json {_SQL_PENDIENTES}{solo} ORDER BY id",
+            (TIPO,) + ((int(instance_id),) if instance_id is not None else ())).fetchall()]
+        # The AI pass covers every folder: an intake folder's own pass leaves it to the scheduled task.
+        ia = proveedor_ia(conn) if instance_id is None else None
+        if not filas and not (ia and contar_para_ia(conn)):
             return {**vacio, "estado": "nada"}
-        logger.info("Identificando en TMDb %d películas o series de carpetas manuales", len(filas))
+        if filas:
+            logger.info("Identificando en TMDb %d películas o series de carpetas manuales", len(filas))
         hechas = {"identificada": 0, "propuesta": 0, "nada": 0}
-        error = parada = None
+        error = parada = error_ia = None
+        sugeridas_ia = 0
         fin = reloj() + (SEGUNDOS_POR_PASADA if segundos is None else segundos)
         pausa = PAUSA_ENTRE_TITULOS if pausa is None else pausa
         try:
@@ -952,19 +1240,27 @@ def identificar_pendientes(conn, *, segundos: float | None = None, pausa: float 
                                    fila["title"], error)
                     break
                 dormir(pausa)
+            if ia and parada is None and reloj() < fin:
+                sugeridas_ia, error_ia, otra_parada = _pasada_ia(conn, fin, reloj, dormir, pausa)
+                if otra_parada:
+                    parada, error = otra_parada
         finally:
             if hechas["identificada"]:
                 recompute_after_sync(conn)
                 delete_state(conn, _RECALCULO_PENDIENTE)
                 conn.commit()
-            if hechas["identificada"] or hechas["propuesta"]:
+            if hechas["identificada"] or hechas["propuesta"] or sugeridas_ia:
                 from ..events import EVENT_SYNC_FINISHED, publish
                 publish(EVENT_SYNC_FINISHED, {"que": "biblioteca"})
-        quedan = contar_pendientes(conn)
+        quedan = contar_pendientes(conn, instance_id)
         logger.info("Identificación de carpetas manuales: %d por sus ids, %d con propuesta; quedan %d",
                     hechas["identificada"], hechas["propuesta"], quedan)
+        quedan_ia = contar_para_ia(conn) if ia else 0
+        if ia:
+            logger.info("Sugerencias de IA: %d; quedan %d por preguntar", sugeridas_ia, quedan_ia)
         return {"estado": "hecha", "identificadas": hechas["identificada"], "propuestas": hechas["propuesta"],
-                "quedan": quedan, "error": error, "parada": parada}
+                "quedan": quedan, "error": error, "parada": parada, "sugeridas_ia": sugeridas_ia,
+                "quedan_ia": quedan_ia, "error_ia": error_ia}
     finally:
         _PASADA.release()
 
@@ -1036,6 +1332,8 @@ def sugerencias(conn, ids: list[int]) -> dict[int, dict]:
 
 
 def sugerencia_de(fila: dict) -> Optional[dict]:
+    """The name-based suggestion, or else the AI's (its «origen» is "ia")."""
     if not por_identificar(fila) or fila.get("item_type") not in (MediaKind.MOVIE.value, MediaKind.SERIES.value):
         return None
-    return _raw(fila).get("sugerencia") or None
+    raw = _raw(fila)
+    return raw.get("sugerencia") or raw.get("sugerencia_ia") or None

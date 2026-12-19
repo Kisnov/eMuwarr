@@ -19,11 +19,13 @@ logger = logging.getLogger(__name__)
 
 class IntegrationError(RuntimeError):
     def __init__(self, mensaje: str = "", *, status: Optional[int] = None, retry_after: Optional[str] = None,
-                 tipo_respuesta: Optional[str] = None):
+                 tipo_respuesta: Optional[str] = None, detalle: Optional[str] = None):
         super().__init__(mensaje)
         self.status = status  # código HTTP, si la respuesta llegó
         self.retry_after = retry_after  # cabecera Retry-After de esa respuesta, tal cual
         self.tipo_respuesta = tipo_respuesta  # la de http_cliente.ErrorHTTP: JSON, reto anti-bot u otra
+        # The start of an HTTP error's body, keys masked: for code that tells failures apart, never shown in the UI.
+        self.detalle = detalle
 
 
 def es_lista_de_fichas(data: Any) -> bool:
@@ -168,6 +170,7 @@ def request_json(
     timeout: int = 20,
     verify_ssl: bool = True,
     al_responder: Optional[Callable[[Any], Any]] = None,
+    sin_redirecciones: bool = False,
 ) -> Any:
     """The JSON of the response; IntegrationError (without the URL's keys) on any failure. `al_responder`, if given,
     gets the response headers of every answer, an HTTP error too (the tracker clients read their rate limit there)."""
@@ -192,6 +195,7 @@ def request_json(
         try:
             respuesta = http_cliente.pedir(
                 method, url, cabeceras=req_headers, contenido=body, timeout=timeout, verify=verify_ssl,
+                sin_redirecciones=sin_redirecciones,
             )
         except http_cliente.ErrorHTTP as exc:
             _al_responder(exc.headers)
@@ -233,7 +237,8 @@ def request_json(
                    method, safe_url, exc.status, _tapar(exc.texto())[:500])
         raise IntegrationError(http_error_message(exc.status, sitio),
                                status=exc.status,
-                               retry_after=exc.headers.get("retry-after"), tipo_respuesta=exc.tipo_respuesta) from None
+                               retry_after=exc.headers.get("retry-after"), tipo_respuesta=exc.tipo_respuesta,
+                               detalle=_tapar(exc.texto())[:500]) from None
     except http_cliente.ErrorConexion as exc:
         logger.warning("%s %s: sin respuesta: %s", method, safe_url, _tapar(exc.motivo))
         raise IntegrationError(connection_failure_message(sitio, exc)) from None

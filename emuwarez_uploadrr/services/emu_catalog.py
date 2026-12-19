@@ -261,11 +261,17 @@ def _sin_repetidos(rows: list[dict], tracker: Tracker = EMU) -> list[dict]:
     return [{**r, "tracker": tracker.id} for r in {r["torrent_id"]: r for r in rows}.values()]
 
 
+# Held while a tracker's catalog is written, and taken before any write of that connection. The intake folder holds it
+# from its last read of the catalog until the upload is queued, so a catalog read landing in between waits for it.
+CATALOG_WRITES = threading.RLock()
+
+
 def _store_catalog(conn: sqlite3.Connection, rows: list[dict], tracker: Tracker = EMU) -> None:
     """Full replace — used on the first (complete) download."""
-    conn.execute("DELETE FROM emu_catalog WHERE tracker = ?", (tracker.id,))
-    conn.executemany(_INSERT_CATALOG_SQL, _sin_repetidos(rows, tracker))
-    conn.commit()
+    with CATALOG_WRITES:
+        conn.execute("DELETE FROM emu_catalog WHERE tracker = ?", (tracker.id,))
+        conn.executemany(_INSERT_CATALOG_SQL, _sin_repetidos(rows, tracker))
+        conn.commit()
 
 
 def _append_catalog(conn: sqlite3.Connection, rows: list[dict], tracker: Tracker = EMU) -> None:
@@ -273,10 +279,11 @@ def _append_catalog(conn: sqlite3.Connection, rows: list[dict], tracker: Tracker
     que se cortó antes de apuntar hasta dónde llegó) se sustituyen."""
     rows = _sin_repetidos(rows, tracker)
     if rows:
-        conn.executemany("DELETE FROM emu_catalog WHERE tracker = ? AND torrent_id = ?",
-                         [(tracker.id, r["torrent_id"]) for r in rows])
-        conn.executemany(_INSERT_CATALOG_SQL, rows)
-        conn.commit()
+        with CATALOG_WRITES:
+            conn.executemany("DELETE FROM emu_catalog WHERE tracker = ? AND torrent_id = ?",
+                             [(tracker.id, r["torrent_id"]) for r in rows])
+            conn.executemany(_INSERT_CATALOG_SQL, rows)
+            conn.commit()
 
 
 def _check_catalog_complete(rows: list[dict], total: Optional[int], previous: int) -> None:
@@ -448,12 +455,34 @@ def _decide(mine: dict, match: dict) -> tuple[Optional[str], Optional[str]]:
     return ("igual" if comparado else None), None
 
 
+def _other_resolution(mine: dict, row: dict) -> Optional[str]:
+    """"mayor" or "menor" when your copy has another resolution than that torrent (both known), None when it is the
+    same or unknown. Another resolution doesn't compete with what is there: trackers look for duplicates per
+    resolution. "menor-hd": yours below 1080 against a 1080 one (what a tracker with `prefers_1080` still compares:
+    «720p only without a 1080p»; a 2160p alone doesn't count). 1080i and 1080p are the same resolution here (both 1080 lines): the quality comparison still ranks them."""
+    mia, suya = _res_altura(mine.get("resolution")), _res_altura(row.get("resolution"))
+    if not mia or not suya or mia == suya:
+        return None
+    if mia > suya:
+        return "mayor"
+    return "menor-hd" if mia < _RES_RANK["1080p"] == suya else "menor"
+
+
+def _res_altura(v: Optional[str]) -> int:
+    """The resolution's rank with 1080i counted as 1080p: what decides whether two torrents are the same resolution."""
+    rank = _res_rank(v)
+    return _RES_RANK["1080p"] if rank == _RES_RANK["1080i"] else rank
+
+
 def _comparados(mine: dict, rows: list[dict], itype: str) -> list[dict]:
     """Tu copia frente a cada torrent del catálogo: lo que lee conclusion_duplicados."""
     return [{"name": r["name"], "resolution": r["resolution"], "source": r["source"],
              "codec": r["codec"], "has_spanish": r["has_spanish"], "size": r["size"],
              "release_group": grupo_del_nombre(r["name"]),
              "aporta_audio": _aporta_audio(mine, r),
+             "otra_resolucion": _other_resolution(mine, r),
+             # A season or an episode: some trackers want the 1080p of a series when there is one (N.O.B.S).
+             "serie": itype in ("season", "episode"),
              # El pack de la temporada de un capítulo: ya lo tiene.
              "pack": itype == "episode" and _es_pack(r["name"]),
              # Un capítulo suelto no es el pack de la temporada: no se le compara.
@@ -469,17 +498,22 @@ def _solo_capitulos(rows: list[dict], eps: list[dict]) -> tuple[bool, bool]:
     return bool(sueltos) and None not in sueltos, bool(sueltos - {None}) and sueltos - {None} <= tuyos
 
 
-def _aportes(mine: dict, matches: list[dict], eps: Optional[list[dict]] = None) -> list[dict]:
-    """Lo que tu copia mejora ({dim, detail}), solo si conclusion_duplicados dice que es un trump. `eps`: los
-    capítulos de una temporada."""
+def _aportes(mine: dict, matches: list[dict], eps: Optional[list[dict]] = None, tracker: Tracker = EMU) -> list[dict]:
+    """What your copy improves ({dim, detail}), only when conclusion_duplicados says it is a trump or that there are
+    only other resolutions, by `tracker`'s rules (eMuwarez's for the stored `emu_aportes`). `eps`: a season's episodes."""
     if eps is not None:
         solo, todos = _solo_capitulos(matches, eps)
         if solo:
             # Sin pack en el catálogo, la ficha dice «Aportas» si tienes todos sus capítulos.
             return [{"dim": "pack", "detail": t("Pack de temporada")}] if todos else []
-    conclusion = conclusion_duplicados(matches)
+    conclusion = conclusion_duplicados(matches, tracker)
+    if conclusion and conclusion["nivel"] == "otra-resolucion":
+        # Only other resolutions there: a higher one is one the tracker lacks, and so is Spanish audio none of them has.
+        return ([{"dim": "resolucion", "detail": mine["resolution"]}] if conclusion["clase"] == "mejor" else []) + \
+            ([{"dim": "idioma", "detail": "ESP"}] if all(m["aporta_audio"] for m in matches) else [])
     if not conclusion or conclusion["nivel"] != "trump":
         return []
+    matches = [m for m in matches if not _coexists(m, tracker)]
     veredictos = [m["veredicto"] for m in matches]
     aportes: list[dict] = []
     if "mejor" in veredictos and "igual" not in veredictos and "peor" not in veredictos:
@@ -811,27 +845,47 @@ def catalogo_leido(conn: sqlite3.Connection, tracker: Tracker) -> Optional[str]:
     return get_state(conn, _clave(SYNC_COMPLETED_STATE_KEY, tracker))
 
 
+def _coexists(match: dict, tracker: Tracker) -> bool:
+    """Whether that torrent is of another resolution that doesn't compete with your copy on `tracker`."""
+    otra = match.get("otra_resolucion")
+    if otra == "menor-hd":
+        return not (tracker.prefers_1080 or (tracker.prefers_1080_series and match.get("serie")))
+    return otra in ("mayor", "menor")
+
+
 def conclusion_duplicados(matches: list[dict], tracker: Tracker = EMU) -> Optional[dict]:
     """La conclusión de «En <tracker> ya hay», de lo que aporta tu copia frente a cada torrent (`veredicto` de
-    calidad y `aporta_audio`): `nivel` (duplicado, trump, mixto, peor o sin-comparar), `clase` (el veredicto con que se
+    calidad y `aporta_audio`): `nivel` (duplicado, trump, mixto, peor, sin-comparar u otra-resolucion), `clase` (el veredicto con que se
     pinta), `texto` y `ya_lo_tiene` (duplicado o peor: el lote lo salta para ese tracker y «Subir también» no lo
     ofrece). None sin torrents. Un capítulo cuya temporada ya está en pack es un duplicado. Audio en castellano que no
     tiene ninguno es una mejora aunque la calidad no lo sea. No es un permiso: cada tracker tiene sus reglas de trumps y
     solo ellas deciden si una subida se acepta."""
     if not matches:
         return None
+
+    def dicho(nivel: str, clase: Optional[str], texto: str) -> dict:
+        return {"nivel": nivel, "clase": clase, "texto": texto, "ya_lo_tiene": nivel in ("duplicado", "peor")}
+
+    # The season's pack makes a loose episode a duplicate whatever its resolution.
+    if any(m.get("pack") for m in matches):
+        return dicho("duplicado", "igual",
+                     t("Ya está el pack de la temporada: un capítulo suelto no se puede subir."))
+    # Another resolution lives beside yours: a 1080p is not a trump of a 720p, nor a 720p a duplicate of a 1080p. Only
+    # the torrents in your resolution are compared (and, where the tracker takes a lower one only when nothing higher
+    # exists, the higher ones too).
+    aparte = [m for m in matches if _coexists(m, tracker)]
+    if len(aparte) == len(matches):
+        mayor = all(m.get("otra_resolucion") == "mayor" for m in aparte)
+        resoluciones = ", ".join(sorted({m["resolution"] for m in aparte}, key=lambda r: -_res_rank(r)))
+        return dicho("otra-resolucion", "mejor" if mayor else None,
+                     t("Solo hay otras resoluciones ({resoluciones}): la tuya convive con ellas, así que no es un "
+                       "trump ni un duplicado.", resoluciones=resoluciones))
+    matches = [m for m in matches if not _coexists(m, tracker)]
     veredictos = [m["veredicto"] for m in matches]
     mejor, igual, peor = (veredictos.count(v) for v in ("mejor", "igual", "peor"))
     # Si algún torrent no se pudo comparar, lo que sigue solo vale para los que sí.
     parcial = None in veredictos
     nota = t(" Alguna comparación falta: la conclusión es parcial.") if parcial else ""
-
-    def dicho(nivel: str, clase: Optional[str], texto: str) -> dict:
-        return {"nivel": nivel, "clase": clase, "texto": texto, "ya_lo_tiene": nivel in ("duplicado", "peor")}
-
-    if any(m.get("pack") for m in matches):
-        return dicho("duplicado", "igual",
-                     t("Ya está el pack de la temporada: un capítulo suelto no se puede subir."))
     # Castilian audio is an improvement only where Castilian is what the tracker asks for (not English or Latin ones).
     if tracker.language_rules in (EMU_RULES, SPANISH_RULES) and all(m["aporta_audio"] for m in matches):
         aunque = t(", aunque tu copia empeora {peor} de lo que hay", peor=peor) if peor else ""
@@ -944,7 +998,7 @@ def get_item_comparison(conn: sqlite3.Connection, item_id: int, *,
         "mine_available": mine.get("size") is not None,
         "matches": matches,
         "in_catalog": 1 if matches else 0,
-        "aportes": _aportes(mine, matches, eps if itype == "season" else None),
+        "aportes": _aportes(mine, matches, eps if itype == "season" else None, tracker),
         "conclusion": conclusion_duplicados(matches, tracker),
     }
     if itype == "season":

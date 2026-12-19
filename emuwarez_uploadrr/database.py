@@ -883,6 +883,11 @@ def _migrate_ui_recibe_aviso_de_subida_preparada(conn: sqlite3.Connection) -> No
     _activar_evento_en_la_campana(conn, "upload_prepared")
 
 
+def _migrate_ui_receives_intake_notice(conn: sqlite3.Connection) -> None:
+    """Schema 70: the intake folder's notice (something new is ready to upload), turned on in the bell."""
+    _activar_evento_en_la_campana(conn, "intake_ready")
+
+
 def _migrate_tmdb_title_cache(conn: sqlite3.Connection) -> None:
     """Cache of TMDb-resolved titles by (tmdb_id, media_type, language), so the
     Sonarr title localization only hits TMDb once per series instead of on every
@@ -1999,6 +2004,8 @@ def init_db(conn: Optional[sqlite3.Connection] = None) -> None:
         _migrate_library_items_original_language(conn)
         _migrate_upload_jobs_trailer(conn)
         _migrate_mcp_tokens(conn)
+        if desde < 70:
+            _migrate_ui_receives_intake_notice(conn)
         _migrate_upload_jobs_adoptada(conn)
         set_state(conn, "schema_version", str(SCHEMA_VERSION))
         if sin_copia:

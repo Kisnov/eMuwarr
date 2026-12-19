@@ -1887,3 +1887,59 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
 .lg-debug { display: flex; align-items: center; gap: 10px; margin-left: auto; font-size: 12.5px; }
 .lg-debug__estado { color: var(--color-warning-soft); }
 .lg-debug__error { color: var(--color-error-soft); }
+
+/* A manual folder's «Carpeta de entrada» (components/IntakeRules.tsx): under the facts, before «Eliminar». */
+.inst-intake {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+
+.inst-intake__title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.inst-intake__hint {
+  margin: 0;
+  max-width: 72ch;
+}
+
+.inst-intake__rules {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-left: 22px;
+}
+
+.inst-intake__trackers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.inst-intake__trackers > legend {
+  width: 100%;
+  margin-bottom: 2px;
+}
+
+.inst-intake__rules .form-group { margin: 0; }
+.inst-intake__tag { max-width: 240px; }
+.inst-intake__beta { margin-left: 4px; vertical-align: middle; }
+
+.inst-intake__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+}
+
+.inst-intake__ok { color: var(--color-available-soft); }
+.inst-intake__error { margin: 0; }
