@@ -152,7 +152,7 @@ def test_only_your_resolution_counts():
 
 
 def test_a_lower_resolution_coexists_except_where_taken_only_without_a_1080p():
-    menor = [_res("peor", "menor-hd", "2160p"), _res("peor", "menor-hd", "1080p")]
+    menor = [_res("peor", "menor", "2160p"), _res("peor", "menor-hd", "1080p")]
     emu = conclusion_duplicados(menor)
     assert emu["nivel"] == "otra-resolucion" and emu["clase"] is None and not emu["ya_lo_tiene"]
     assert emu["texto"] == ("Solo hay otras resoluciones (2160p, 1080p): la tuya convive con ellas, así que no es un "
@@ -160,6 +160,8 @@ def test_a_lower_resolution_coexists_except_where_taken_only_without_a_1080p():
     # Milnueve: 720p only without a 1080p; a 1080p next to a 2160p does coexist.
     assert conclusion_duplicados(menor, obtener("mnv"))["nivel"] == "peor"
     assert conclusion_duplicados([_res("peor", "menor", "2160p")], obtener("mnv"))["nivel"] == "otra-resolucion"
+    # Nor does a lone 2160p block a 720p there: the rule only speaks of a 1080p.
+    assert conclusion_duplicados([menor[0]], obtener("mnv"))["nivel"] == "otra-resolucion"
 
 
 def test_the_season_pack_makes_an_episode_of_another_resolution_a_duplicate():
@@ -172,7 +174,8 @@ def test_which_other_resolution():
     from emuwarez_uploadrr.services.emu_catalog import _other_resolution
     otra = lambda mia, suya: _other_resolution({"resolution": mia}, {"resolution": suya})  # noqa: E731
     assert [otra("1080p", "720p"), otra("1080p", "2160p"), otra("720p", "1080p"), otra("576p", "720p"),
-            otra("1080p", "1080p"), otra(None, "720p")] == ["mayor", "menor", "menor-hd", "menor", None, None]
+            otra("1080p", "1080p"), otra(None, "720p"), otra("720p", "2160p"), otra("720p", "1080i")] == [
+        "mayor", "menor", "menor-hd", "menor", None, None, "menor", "menor-hd"]
     # 1080i and 1080p are the same resolution (1080 lines): they compete, and a 1080i counts as 1080 against a 720p.
     assert [otra("1080i", "1080p"), otra("1080p", "1080i"), otra("720p", "1080i"), otra("1080i", "720p")] == [
         None, None, "menor-hd", "mayor"]

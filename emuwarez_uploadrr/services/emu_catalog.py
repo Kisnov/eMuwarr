@@ -436,14 +436,14 @@ def _decide(mine: dict, match: dict) -> tuple[Optional[str], Optional[str]]:
 def _other_resolution(mine: dict, row: dict) -> Optional[str]:
     """"mayor" or "menor" when your copy has another resolution than that torrent (both known), None when it is the
     same or unknown. Another resolution doesn't compete with what is there: trackers look for duplicates per
-    resolution. "menor-hd": yours below 1080 against one of 1080 or more (what a tracker with `prefers_1080` still
-    compares). 1080i and 1080p are the same resolution here (both 1080 lines): the quality comparison still ranks them."""
+    resolution. "menor-hd": yours below 1080 against a 1080 one (what a tracker with `prefers_1080` still compares:
+    «720p only without a 1080p»; a 2160p alone doesn't count). 1080i and 1080p are the same resolution here (both 1080 lines): the quality comparison still ranks them."""
     mia, suya = _res_altura(mine.get("resolution")), _res_altura(row.get("resolution"))
     if not mia or not suya or mia == suya:
         return None
     if mia > suya:
         return "mayor"
-    return "menor-hd" if mia < _RES_RANK["1080p"] <= suya else "menor"
+    return "menor-hd" if mia < _RES_RANK["1080p"] == suya else "menor"
 
 
 def _res_altura(v: Optional[str]) -> int:

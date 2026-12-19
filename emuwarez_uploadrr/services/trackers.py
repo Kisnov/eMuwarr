@@ -31,7 +31,7 @@ class Tracker:
     latino_category: bool = False  # Latin American Spanish without Castilian goes to its own categories (`latino`)
     accepts_vose: bool = True  # Spanish subtitles alone are enough; False: Castilian or Latino audio is required
     # Another resolution lives beside what is there (emu_catalog.conclusion_duplicados): a higher one is never a trump.
-    # True: a copy below 1080 is still compared with those of 1080 and up, since the tracker takes it only when there
+    # True: a copy below 1080 is still compared with a 1080p (or 1080i), since the tracker takes it only when there
     # is no 1080p (Milnueve's 720p «solo si no hay 1080p»).
     prefers_1080: bool = False
     # The same for series only (N.O.B.S: 720p for series, «1080p si existe»; no minimum for films).
