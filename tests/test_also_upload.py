@@ -884,6 +884,39 @@ def test_queued_copy_whose_original_changed_fails_before_waiting_or_checking(db_
     assert pipeline.preparados == [] and fila["prepared_path"] is None
 
 
+def test_queued_copy_whose_original_changed_while_waiting_for_a_slot_fails(db_conn, pipeline, monkeypatch):
+    """The slot can take as long as the uploads ahead: the source is checked again once it has it."""
+    iid, emu = _subida_a_emu_hecha(db_conn, pipeline)
+    nobs = _trabajo(db_conn, iid, tracker="nobs", copia_de_job_id=emu)
+    from emuwarez_uploadrr.services.upload_execution import _upload_concurrency_gate as gate
+    acquire = gate.acquire
+
+    def replaced_while_waiting(job_id, **kw):
+        replacement = pipeline.origen.parent / "nuevo.mkv"
+        replacement.write_bytes(b"y" * 100)
+        os.replace(replacement, pipeline.origen)
+        return acquire(job_id, **kw)
+    monkeypatch.setattr(gate, "acquire", replaced_while_waiting)
+
+    uq._run_queued_job(nobs)
+
+    fila = _fila(db_conn, nobs)
+    assert fila["status"] == "failed" and "otro archivo" in fila["error_message"]
+    assert pipeline.preparados == [] and fila["prepared_path"] is None
+
+
+def test_a_copy_of_a_source_deleted_meanwhile_is_not_written(db_conn, tmp_path):
+    """Read by one request, deleted by another before the copy is written: the copy is refused, not left orphaned."""
+    _iid, emu, _ruta = _emu_completada(db_conn, tmp_path)
+    _clave(db_conn, "nobs")
+    fuente = _fila(db_conn, emu)
+    db_conn.execute("DELETE FROM upload_jobs WHERE id = ?", (emu,))
+    db_conn.commit()
+    r = uq.queue_copia_a_otro_tracker(db_conn, fuente, "nobs")
+    assert r["status"] == "blocked" and r["errors"] == ["Subida no encontrada."], r
+    assert db_conn.execute("SELECT COUNT(*) FROM upload_jobs").fetchone()[0] == 0
+
+
 def test_a_source_blocked_at_first_stays_blocked_for_the_whole_request(db_conn, monkeypatch, tmp_path, sin_hilos):
     """Its original reads as changed when the request starts and fine later: it was never asked about in qBittorrent."""
     _clave(db_conn, "nobs")

@@ -339,6 +339,12 @@ def _insert_and_start_queued_job(
                     "SELECT * FROM upload_jobs WHERE id = ?", (retry_of_job_id,)).fetchone()), tracker)):
                 conn.execute("ROLLBACK")
                 return {"status": "incierta", "job": None, "errors": [aviso]}
+        # A copy's source can go meanwhile (an upload made outside whose own request queued nothing deletes its
+        # record): checked where the copy is written, so it never points at nothing.
+        if copia_de_job_id and not conn.execute("SELECT 1 FROM upload_jobs WHERE id = ?",
+                                                (copia_de_job_id,)).fetchone():
+            conn.execute("ROLLBACK")
+            return {"status": "blocked", "job": None, "errors": [i18n.t("Subida no encontrada.")]}
         activa = trabajo_activo(conn, item["id"], tracker)
         if activa:
             conn.execute("ROLLBACK")
@@ -2260,6 +2266,9 @@ def _run_queued_job(job_id: int) -> None:
     paso_actual = None
     lanzada = False
     try:
+        # And once more with the slot: waiting for it can take as long as the uploads ahead of it.
+        if _copy_no_longer_valid(job_id):
+            return
         trabajo = _cargar_trabajo(job_id, conn)
         if trabajo is None:
             return
