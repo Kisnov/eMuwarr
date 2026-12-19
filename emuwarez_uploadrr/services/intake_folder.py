@@ -304,7 +304,8 @@ def cancel_on_move(conn: sqlite3.Connection, instance_id: int) -> list[int]:
         batch = _attempt_batch(_raw(row).get("entrada") or {})
         if not batch:
             continue
-        for job in conn.execute("SELECT id FROM upload_jobs WHERE library_item_id = ? AND lote_id = ? AND status = 'queued'",
+        for job in conn.execute("SELECT id FROM upload_jobs WHERE library_item_id = ? AND lote_id = ? AND status = 'queued'"
+                                " AND retry_of_job_id IS NULL",   # a retry, even in the same batch, is the user's
                                 (row["id"], batch)).fetchall():
             cur = conn.execute(
                 f"UPDATE upload_jobs SET status = 'cancelled', stage = 'cancelled', finished_at = ?, updated_at = ?, "
@@ -866,7 +867,7 @@ def _still_pending(conn: sqlite3.Connection, item_id: int, mark: dict, generatio
         # this attempt's own jobs (its batch id): a later one the user queued doesn't make it true.
         batch = _attempt_batch(mark)
         if not batch or not conn.execute(
-                "SELECT 1 FROM upload_jobs WHERE library_item_id = ? AND lote_id = ?"
+                "SELECT 1 FROM upload_jobs WHERE library_item_id = ? AND lote_id = ? AND retry_of_job_id IS NULL"
                 " AND status NOT IN ('cancelled', 'failed')", (item_id, batch)).fetchone():
             return False
     return bool(stored.get("aviso_pendiente")) and stored.get("firma") == mark.get("firma")

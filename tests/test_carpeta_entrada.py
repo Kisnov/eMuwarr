@@ -1311,11 +1311,14 @@ def test_mover_la_carpeta_cancela_lo_que_encolo_sola_y_no_empezo(conn, raiz, ins
     item, auto = conn.execute("SELECT library_item_id, id FROM upload_jobs").fetchone()
     manual = conn.execute("INSERT INTO upload_jobs (library_item_id, title, path, tracker, status) VALUES "
                           "(?, 'x', 'x', 'nobs', 'queued')", (item,)).lastrowid
+    reintento = conn.execute(   # the user's retry of an earlier automatic job keeps its batch id
+        "INSERT INTO upload_jobs (library_item_id, title, path, tracker, status, lote_id, retry_of_job_id) "
+        "SELECT library_item_id, 'x', 'x', 'nobs', 'queued', lote_id, id FROM upload_jobs WHERE id = ?", (auto,)).lastrowid
     conn.commit()
     (tmp_path / "nueva").mkdir()
     update_instance(conn, instancia.id, url=str(tmp_path / "nueva"))
     estados = dict(conn.execute("SELECT id, status FROM upload_jobs").fetchall())
-    assert estados == {auto: "cancelled", manual: "queued"}
+    assert estados == {auto: "cancelled", manual: "queued", reintento: "queued"}
 
 
 def test_mover_la_carpeta_no_cancela_lo_que_ya_empezo(conn, raiz, instancia, falsos, tmp_path):
