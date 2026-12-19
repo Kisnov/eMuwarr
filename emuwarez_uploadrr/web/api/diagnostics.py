@@ -8,6 +8,7 @@ from fastapi.responses import PlainTextResponse
 
 from ...i18n import t
 from ..dependencies import get_db, require_auth
+from ..runtime import get_app_version
 from ..schemas import RuntimeDiagnosticsResponse, VersionResponse
 
 router = APIRouter(tags=["diagnostics"])
@@ -53,11 +54,14 @@ def runtime_version(
 
 @router.get("/runtime/novedades")
 def runtime_novedades(
+    todas: bool = False,
     current_user: dict = Depends(require_auth),
     conn: sqlite3.Connection = Depends(get_db),
 ) -> dict:
-    """The highlights of the versions the user has not seen yet, in the UI language."""
-    from emuwarez_uploadrr.services.novedades import estado
+    """The highlights of the versions the user has not seen yet, in the UI language; `todas=true`: the whole history."""
+    from emuwarez_uploadrr.services.novedades import estado, historial
+    if todas:
+        return {"version": get_app_version(), "versiones": historial()}
     return estado(conn)
 
 

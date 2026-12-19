@@ -138,6 +138,13 @@ describe('«Necesita atención»', () => {
     expect(avisosDeAtencion({ servicios: [], instancias: [], fallidas: [], versionNueva: null })).toEqual([])
   })
 
+  it('la versión nueva dice lo que trae, si el manifiesto lo cuenta', () => {
+    const [aviso] = avisosDeAtencion({ servicios: [], instancias: [], fallidas: [], versionNueva: '2.10.0', novedadesNueva: ['Carpeta de entrada', 'Servidor MCP'] })
+    expect(aviso).toMatchObject({ tipo: 'version', detalle: 'Trae: Carpeta de entrada · Servidor MCP' })
+    const [sin] = avisosDeAtencion({ servicios: [], instancias: [], fallidas: [], versionNueva: '2.10.0' })
+    expect(sin.detalle).toBeNull()
+  })
+
   it('primero las instancias, luego las subidas fallidas y al final la versión', () => {
     const avisos = avisosDeAtencion({ servicios: [],
       instancias: [{ ...caida, ultima_sincronizacion: '2026-11-02T10:00:00Z' }],

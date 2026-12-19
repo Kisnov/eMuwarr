@@ -110,7 +110,8 @@ def test_publica_en_el_orden_del_workflow(entorno):
                                 ["push", "latest", f"v{v}"]]
     assert entorno.git("--git-dir=origen.git", "rev-parse", f"v{v}^{{commit}}") == entorno.commit
     assert entorno.git("--git-dir=origen.git", "rev-parse", "main") == entorno.commit
-    assert _manifiesto(entorno) | {"fecha": None} == {
+    # «novedades» (las de esa versión, si las tiene) tiene su propio test en test_novedades.py.
+    assert {k: x for k, x in _manifiesto(entorno).items() if k != "novedades"} | {"fecha": None} == {
         "commit": entorno.commit, "version": v, "digest": "sha256:abc", "notas": "Mejoras", "fecha": None}
 
 

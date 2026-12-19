@@ -74,3 +74,48 @@ def test_setup_complete_marks_a_new_install_but_not_a_repeat(conn, monkeypatch):
     set_state(conn, "initialized", "true")
     setup_service.setup_complete(conn)               # repeated on an installed app that updated: the notice waits
     assert novedades.estado(conn)["pendiente"] is True
+
+
+def test_history_lists_every_released_version_and_hides_future_ones(conn, monkeypatch):
+    monkeypatch.setattr(novedades, "__version__", "2.9.0")
+    monkeypatch.setattr(novedades, "CATALOGO", [("2.10.0", [("x", "y")]), ("2.9.0", [("a", "b")]), ("2.8.0", [("c", "d")])])
+    assert [v["version"] for v in novedades.historial()] == ["2.9.0", "2.8.0"]
+
+
+def test_history_endpoint_ignores_what_was_seen(client, auth_headers):
+    client.post("/api/runtime/novedades/vistas", headers=auth_headers)
+    datos = client.get("/api/runtime/novedades?todas=true", headers=auth_headers).json()
+    assert datos["versiones"] and datos["versiones"][0]["entradas"]
+
+
+def test_manifest_carries_both_languages_and_nothing_for_an_unlisted_version():
+    m = novedades.para_manifiesto("2.9.0")
+    assert m["es"][0]["titulo"] == "Asistente de IA opcional" and m["en"][0]["titulo"] == "Optional AI assistant"
+    assert len(m["es"]) == len(m["en"])
+    assert novedades.para_manifiesto("0.0.1") == {}
+
+
+def test_the_published_highlights_are_neutral_enough_for_the_public_manifest():
+    """The manifest is public, like the release note: the script refuses sensitive words (scripts/publicar_version.py)."""
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("publicar_version", Path(__file__).parent.parent / "scripts" / "publicar_version.py")
+    pv = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pv)
+    for version, _ in novedades.CATALOGO:
+        for lista in novedades.para_manifiesto(version).values():
+            for e in lista:
+                assert pv.revisar_nota(f'{e["titulo"]} {e["detalle"]}') == [], (version, e)
+
+
+def test_the_manifest_script_adds_the_highlights_of_its_version(monkeypatch):
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("publicar_version2", Path(__file__).parent.parent / "scripts" / "publicar_version.py")
+    pv = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pv)
+    monkeypatch.setattr(pv, "_git", lambda *a: "c" * 40)
+    monkeypatch.setattr(pv, "_leer_version", lambda: "2.9.0")
+    assert pv.construir_manifiesto("sha256:x", "Mejoras")["novedades"]["en"][0]["titulo"] == "Optional AI assistant"
+    monkeypatch.setattr(pv, "_leer_version", lambda: "0.0.1")
+    assert "novedades" not in pv.construir_manifiesto("sha256:x", "Mejoras")
