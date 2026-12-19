@@ -2191,3 +2191,38 @@ def test_una_pelicula_ilegible_al_identificarla_no_se_sube_sola(conn, raiz, inst
     fila = conn.execute("SELECT raw_json FROM library_items WHERE item_type = 'movie'").fetchone()
     assert json.loads(fila[0])["fichero_identificado"] == {"ilegible": True}
     assert falsos["encolados"] == []
+
+
+def test_un_id_contrario_en_la_unica_carpeta_de_temporada_tambien_cuenta(conn, raiz, instancia, falsos, monkeypatch):
+    """Every episode in one season folder carrying another title's id: that folder still counts."""
+    monkeypatch.setattr(tmdb, "get_details", lambda kind, i, **_: {
+        "id": int(i), "name": "Shōgun", "original_name": "Shōgun", "first_air_date": "2024-02-27",
+        "external_ids": {"imdb_id": "tt2788316", "tvdb_id": 392573}, "poster_path": "/serie.jpg",
+        "seasons": [{"season_number": 1, "episode_count": 10, "air_date": "2024-02-27"}]})
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, "Shogun (2024) {tmdb-126308}/Season 01 {tvdb-1}/"
+                 "Shogun.2024.S01E01.1080p.DSNP.WEB-DL.DDP5.1.H.264-GRUPO.mkv")
+    for _ in range(3):
+        _vigilar(conn)
+    assert falsos["encolados"] == []
+
+
+def test_una_serie_confirmada_por_el_usuario_no_mira_el_id_de_su_carpeta(conn, raiz, instancia, falsos, monkeypatch):
+    """The user chose another record than the one its folder names: that folder's id doesn't block new episodes, at
+    whatever depth the series sits."""
+    monkeypatch.setattr(tmdb, "get_details", lambda kind, i, **_: {
+        "id": int(i), "name": "Shōgun", "original_name": "Shōgun", "first_air_date": "2024-02-27",
+        "external_ids": {"imdb_id": "tt2788316", "tvdb_id": 392573}, "poster_path": "/serie.jpg",
+        "seasons": [{"season_number": 1, "episode_count": 10, "air_date": "2024-02-27"}]})
+    _activar(conn, instancia, auto_upload=True)
+    carpeta_serie = "Series/Shogun (2024) {tmdb-999}/Season 01/"   # deeper than the folder's first level
+    _dejar(raiz, carpeta_serie + "Shogun.2024.S01E01.1080p.DSNP.WEB-DL.DDP5.1.H.264-GRUPO.mkv")
+    for _ in range(3):
+        _vigilar(conn)
+    serie = conn.execute("SELECT id FROM library_items WHERE item_type = 'series'").fetchone()[0]
+    carpeta.identificar(conn, serie, "126308", origen="usuario")
+    antes = len(falsos["encolados"])
+    _dejar(raiz, carpeta_serie + "Shogun.2024.S01E02.1080p.DSNP.WEB-DL.DDP5.1.H.264-GRUPO.mkv")
+    for _ in range(3):
+        _vigilar(conn)
+    assert len(falsos["encolados"]) == antes + 1

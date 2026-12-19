@@ -663,28 +663,36 @@ def _identified_by(conn: sqlite3.Connection, row: dict) -> Optional[str]:
             return "otro_fichero"
         return how
     series = conn.execute(
-        "SELECT s.raw_json, s.path, s.tmdb_id, s.imdb_id, s.tvdb_id FROM library_items e JOIN library_items s "
+        "SELECT s.raw_json, s.tmdb_id, s.imdb_id, s.tvdb_id FROM library_items e JOIN library_items s "
         "ON s.id = e.parent_id WHERE e.id = ?", (row["parent_id"],)).fetchone()
     if not series:
         return None
     how = _raw(series).get("identificacion")
-    if how in ("id", "usuario") and _names_other_title(conn, row, series):
+    if how in ("id", "usuario") and _names_other_title(conn, row, series, how):
         return "otro_titulo"
     return how
 
 
-def _names_other_title(conn: sqlite3.Connection, row: dict, series) -> bool:
-    """Whether the episode's own season folders and file name (below its series' folder, whose name the user may have
-    overruled by confirming another record) carry an id its series doesn't have, or one it can't be checked against."""
+def _names_other_title(conn: sqlite3.Connection, row: dict, series, how: str) -> bool:
+    """Whether the episode's folders and file name below the intake folder carry an id its series doesn't have, or one
+    it can't be checked against. A series the user confirmed looks only at the file's own name: they chose that record
+    knowing its folders, whose ids (the series' or a season's, at any depth) they may have overruled."""
     from .library.carpeta import _todos_los_ids
-    base = series["path"]
+    instance_id = row.get("instance_id")
+    if instance_id is None:
+        found = conn.execute("SELECT instance_id FROM library_items WHERE id = ?", (row["id"],)).fetchone()
+        instance_id = found["instance_id"] if found else None
+    root = _root(conn, instance_id) if instance_id is not None else None
     try:
-        name = os.path.relpath(row["path"], base) if base else os.path.basename(row["path"])
+        parts = os.path.relpath(row["path"], root).split(os.sep) if root else [os.path.basename(row["path"])]
     except ValueError:
-        name = os.path.basename(row["path"])
+        parts = [os.path.basename(row["path"])]
+    if how == "usuario":
+        parts = parts[-1:]
     own = {"tmdb": series["tmdb_id"], "imdb": series["imdb_id"], "tvdb": series["tvdb_id"]}
     # One its series has with another value, or of a source the series has none of (it can't be checked): not alone.
-    return any(not own.get(source) or str(own[source]).lower() != value for source, value in _todos_los_ids(name))
+    return any(not own.get(source) or str(own[source]).lower() != value
+               for source, value in _todos_los_ids(os.sep.join(parts)))
 
 
 def _poster(conn: sqlite3.Connection, row: dict) -> Optional[str]:
