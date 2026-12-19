@@ -278,7 +278,25 @@ def test_quien_ya_guardo_sus_eventos_de_la_campana_recibe_el_de_subida_preparada
     conn.commit()
     init_db(conn)
     try:
-        assert channel_events(conn, "ui") == {"upload_completed", "upload_failed", "upload_prepared"}
+        # Also the intake folder's (schema 70), which this jump crosses too.
+        assert channel_events(conn, "ui") == {"upload_completed", "upload_failed", "upload_prepared", "intake_ready"}
+    finally:
+        conn.close()
+
+
+def test_saved_bell_selection_receives_intake_notice(isolated_db):
+    from emuwarez_uploadrr.database import connect, init_db, set_state
+    from emuwarez_uploadrr.services.notification_center import channel_events
+    from emuwarez_uploadrr.services.settings import set_setting
+
+    conn = connect()
+    init_db(conn)
+    set_setting(conn, "notify.ui.events", "upload_completed")
+    set_state(conn, "schema_version", "69")  # the one before the intake folder's notice
+    conn.commit()
+    init_db(conn)
+    try:
+        assert channel_events(conn, "ui") == {"upload_completed", "intake_ready"}
     finally:
         conn.close()
 

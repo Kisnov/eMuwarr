@@ -11,6 +11,8 @@ import type { InstanceSafeResponse } from '../../types/api'
 vi.mock('../../api/instances', () => ({
   getInstances: vi.fn(), addInstance: vi.fn(), updateInstance: vi.fn(), testInstance: vi.fn(),
   syncInstance: vi.fn(), deleteInstance: vi.fn(),
+  // A folder's «Carpeta de entrada» has its own tests (components/__tests__/IntakeRules.test.tsx): it never loads here.
+  getIntakeRules: vi.fn(() => new Promise(() => {})), saveIntakeRules: vi.fn(),
 }))
 vi.mock('../../api/dashboard', () => ({ getDashboardSummary: vi.fn() }))
 vi.mock('../../api/integrationTests', () => ({ testArrConnection: vi.fn() }))

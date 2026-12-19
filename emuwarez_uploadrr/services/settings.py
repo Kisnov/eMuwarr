@@ -91,6 +91,11 @@ def set_setting(conn: sqlite3.Connection, key: str, value: str) -> None:
     )
 
 
+def delete_setting(conn: sqlite3.Connection, key: str) -> None:
+    """Remove that exact key. Does NOT commit."""
+    conn.execute("DELETE FROM settings WHERE key = ?", (key,))
+
+
 def get_setting_canonical(conn: sqlite3.Connection, key: str, default: Optional[str] = None) -> Optional[str]:
     """Read `key` (a canonical dotted key), falling back to its legacy
     underscore alias when unset. Dotted always wins. See

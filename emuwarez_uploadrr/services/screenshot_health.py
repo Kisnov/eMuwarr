@@ -221,6 +221,7 @@ def check(conn: sqlite3.Connection, *, probe_fn: Optional[Callable[[str, bool], 
 
     newly_dead: set[int] = set()
     changed: set[int] = set()
+    stored = 0
     now = _now()
     try:
         for shot in shots:
@@ -244,8 +245,8 @@ def check(conn: sqlite3.Connection, *, probe_fn: Optional[Callable[[str, bool], 
         if note:
             # In the same transaction as the rows: a restart in between can't mark them without the bell knowing.
             from .notification_center import emit
-            emit(conn, "capturas_caidas", note[0], note[1], level="warning", entity_type="upload_job",
-                 entity_id=min(newly_dead), commit=False, dispatch=False)
+            stored = emit(conn, "capturas_caidas", note[0], note[1], level="warning", entity_type="upload_job",
+                          entity_id=min(newly_dead), commit=False, dispatch=False, announce=False)
         conn.commit()
     except Exception:
         # All of the pass or none: marks kept without their note would never count as new again.
@@ -253,7 +254,7 @@ def check(conn: sqlite3.Connection, *, probe_fn: Optional[Callable[[str, bool], 
         raise
     if note:
         from .notification_center import forward
-        forward(conn, "capturas_caidas", note[0], note[1], level="warning")
+        forward(conn, "capturas_caidas", note[0], note[1], stored=bool(stored), level="warning")
     changed |= newly_dead
     if changed:
         from .events import EVENT_SCREENSHOTS, publish

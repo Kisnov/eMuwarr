@@ -318,6 +318,25 @@ class InstanceSafeResponse(BaseModel):
     last_sync: Optional[InstanceLastSync] = None
 
 
+class IntakeRules(BaseModel):
+    """A manual folder's intake rules (services/intake_folder.py)."""
+    enabled: bool = False
+    trackers: list[str] = Field(default_factory=list, max_length=20)
+    tag: str = Field("", max_length=64)
+    anonymous: bool = False
+    auto_upload: bool = False
+
+
+class IntakeTracker(BaseModel):
+    id: str
+    name: str
+
+
+class IntakeRulesResponse(IntakeRules):
+    # The trackers it can upload to now (with their key and checked ids), to choose from.
+    available_trackers: list[IntakeTracker] = Field(default_factory=list)
+
+
 class InstanceTestResponse(BaseModel):
     ok: bool
     instance_id: Optional[int] = None

@@ -139,6 +139,17 @@ export const operations: Record<string, string> = {
   'No se pudo actualizar el historial: {error}': 'Could not refresh the history: {error}',
   'Las flechas arriba y abajo recorren las tareas.': 'The up and down arrows move along the tasks.',
   'Las flechas arriba y abajo recorren las tareas y abren la que eligen.': 'The up and down arrows move along the tasks and open the one they land on.',
+  // components/IntakeRules.tsx
+  'Carpeta de entrada': 'Intake folder',
+  'Preparar lo que llegue y avisarme cuando esté listo para subir': 'Prepare what arrives and tell me when it is ready to upload',
+  'Cada pocos minutos se mira si ha llegado algo. Un fichero se toma cuando deja de cambiar de tamaño; se identifica (mejor si el nombre lleva el id, {tmdb-…}) y se comprueba para cada tracker. Lo que ya está en la carpeta al activarla no se anuncia.': 'Every few minutes it looks for anything new. A file is taken once its size stops changing; it is identified (best if the name carries the id, {tmdb-…}) and checked for each tracker. What is already in the folder when you turn this on is not announced.',
+  'el del nombre del fichero': 'the one in the file name',
+  'Anónima': 'Anonymous',
+  'Subir sola': 'Upload by itself',
+  'beta': 'beta',
+  'Solo la encola si todas las comprobaciones están en verde y sin avisos, ningún catálogo de esos trackers tiene nada de ese título y se identificó por su id o la confirmaste tú. Una subida es pública: si dudas, déjalo en avisar.': 'It is queued only if every check is green with no warnings, no catalogue of those trackers has anything of that title, and it was identified by its id or confirmed by you. An upload is public: if in doubt, leave it on notify.',
+  'Guardado': 'Saved',
+  'No se pudo guardar': 'Could not save',
   // pages/InstancesPage.tsx
   'En el mismo disco que la carpeta de subidas (enlaces duros) y dentro de las rutas permitidas de Configuración.': 'On the same disk as the uploads folder (hard links) and inside the allowed paths in Settings.',
   'Eliminar «{name}»': 'Delete “{name}”',

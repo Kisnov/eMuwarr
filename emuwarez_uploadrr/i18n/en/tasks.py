@@ -33,6 +33,11 @@ tasks: dict[str, str] = {
     "{identificadas} identificados por su id, {propuestas} con propuesta de TMDb; quedan {quedan} por buscar":
         "{identificadas} identified by their id, {propuestas} with a TMDb proposal; {quedan} left to search",
     "(se paró: {motivo})": "(stopped: {motivo})",
+    "Vigilar carpetas de entrada": "Watch intake folders",
+    "Mira cada pocos minutos las carpetas manuales marcadas como de entrada. Un fichero nuevo, cuando ya no cambia de tamaño, se escanea, se identifica y se comprueba para sus trackers, y te avisa cuando está listo para subir (o lo encola, si la carpeta sube sola).":
+        "Every few minutes, looks at the manual folders marked as intake folders. A new file, once its size stops "
+        "changing, is scanned, identified and checked for its trackers, and you get a notice when it is ready to "
+        "upload (or it is queued, if the folder uploads by itself).",
     "Leer tu cuenta": "Read your account",
     "Lee tu perfil de eMuwarez y de cada otro tracker con clave (una llamada a la API por tracker) para que Estadísticas tenga el dato de cada día aunque no abras la interfaz. Si el Panel ya lo leyó hace menos de una hora, no vuelve a llamar.":
         "Reads your profile on eMuwarez and on every other tracker with a key (one API call per tracker) so Stats has "
