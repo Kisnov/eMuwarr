@@ -10,6 +10,7 @@ app with the reason; it never starts with a tracker missing or half-read.
 """
 from __future__ import annotations
 
+import functools
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -54,13 +55,30 @@ class Tracker:
 
 EMU_RULES, SPANISH_RULES, ENGLISH_RULES, LATIN_RULES = tracker_definition.LANGUAGE_RULES
 NAMING_EMU, NAMING_UPLOADRR = tracker_definition.NAMING_STYLES
+_EMU_ID, _EMU_FILE = "emu", "EMU.json"
 
 
+def _first_readable(roots: tuple[Path, ...]) -> Path:
+    """Of the Uploadrr folders in `roots`, the `data/trackers` of the first whose eMuwarez file this version reads.
+    With none readable, the first that has the file (load_trackers then says what is wrong with it)."""
+    candidates = list(dict.fromkeys(root / "data" / "trackers" for root in roots))
+    present = [c for c in candidates if (c / _EMU_FILE).is_file()]
+    for candidate in present:
+        try:
+            tracker_definition.load(candidate / _EMU_FILE)
+        except tracker_definition.DefinitionError:
+            continue
+        return candidate
+    return present[0] if present else candidates[0]
+
+
+@functools.lru_cache(maxsize=1)
 def definitions_dir() -> Path:
-    """Where the tracker files are, Uploadrr's `data/trackers`: the image's or, in a checkout, the repo's."""
-    candidates = [Path(root) / "data" / "trackers"
-                  for root in (DEFAULT_UPLOADRR_PATH, Path(__file__).resolve().parents[2] / "uploadrr")]
-    return next((c for c in candidates if (c / "EMU.json").is_file()), candidates[0])
+    """Where the tracker files are, Uploadrr's `data/trackers`: this checkout's or, in the image, /opt/Uploadrr's,
+    both of this app's own commit. `UPLOADRR_PATH` can point at another Uploadrr, older or newer, whose files this
+    version doesn't read: it is only used when its files are readable, so it never stops the app."""
+    return _first_readable((Path(__file__).resolve().parents[2] / "uploadrr", Path(DEFAULT_UPLOADRR_PATH),
+                            Path("/opt/Uploadrr")))
 
 
 def from_definition(definition: dict) -> Tracker:
@@ -83,11 +101,10 @@ def load_trackers(directory: Path | None = None) -> dict[str, Tracker]:
     directory = directory or definitions_dir()
     trackers = {row.id: row for row in map(from_definition, tracker_definition.load_all(directory))}
     if _EMU_ID not in trackers:
-        raise tracker_definition.DefinitionError(f"No eMuwarez tracker file (EMU.json) in {directory}")
+        raise tracker_definition.DefinitionError(f"No eMuwarez tracker file ({_EMU_FILE}) in {directory}")
     return trackers
 
 
-_EMU_ID = "emu"
 TRACKERS: dict[str, Tracker] = load_trackers()
 EMU = TRACKERS[_EMU_ID]
 # `trackers.NOBS`, `trackers.MNV`…: each one also by its Uploadrr name, as when they were written here.

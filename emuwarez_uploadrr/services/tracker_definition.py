@@ -33,6 +33,10 @@ LANGUAGE_RULES = ("emu", "spanish", "english", "latin")
 NAMING_STYLES = ("emu", "uploadrr")
 ID_SECTIONS = ("categories", "types", "resolutions")
 LAST = 1000  # `site.order` of a file that doesn't say
+# The app's own settings namespaces (`tmdb.api_key`, `qbit.host`…). A tracker's id prefixes its settings, so one of
+# these as an id would read and overwrite another service's key (tests/test_tracker_definition.py keeps it complete).
+RESERVED_IDS = frozenset({"biblioteca", "dashboard", "notify", "qbit", "remux", "requests", "series", "subida",
+                          "tmdb", "ui", "upload", "uploadrr", "uploads"})
 
 _SITE_ID = re.compile(r"[a-z][a-z0-9]{1,15}")
 _UPLOADRR_NAME = re.compile(r"[A-Z][A-Z0-9]{1,15}")
@@ -80,6 +84,15 @@ def _texts(value: Any, where: str) -> Tuple[str, ...]:
     return tuple(value)
 
 
+def _site_id(value: Any, where: str) -> str:
+    if not isinstance(value, str) or not _SITE_ID.fullmatch(value):
+        raise DefinitionError(f"{where} must be 2 to 16 lowercase letters or digits, starting with a letter, "
+                              f"not {value!r}")
+    if value in RESERVED_IDS:
+        raise DefinitionError(f"{where} can't be {value!r}: the app's own settings start with it")
+    return value
+
+
 def _matching(pattern: "re.Pattern[str]", what: str) -> Callable[[Any, str], str]:
     def check(value: Any, where: str) -> str:
         if not isinstance(value, str) or not pattern.fullmatch(value):
@@ -115,7 +128,7 @@ def _object(value: Any, where: str, fields: Dict[str, Tuple[Callable[[Any, str],
 
 
 _SITE = {
-    "id": (_matching(_SITE_ID, "2 to 16 lowercase letters or digits, starting with a letter"), _REQUIRED),
+    "id": (_site_id, _REQUIRED),
     "name": (_text, _REQUIRED),
     "url": (_matching(_ORIGIN, "an https origin with no path or trailing slash"), _REQUIRED),
     "platform": (_one_of(PLATFORMS), _REQUIRED),
@@ -228,5 +241,5 @@ def load_all(directory: Path) -> List[Dict[str, Any]]:
     return definitions
 
 
-__all__ = ["VERSION", "PLATFORMS", "LANGUAGE_RULES", "NAMING_STYLES", "ID_SECTIONS", "DefinitionError", "validate",
+__all__ = ["VERSION", "PLATFORMS", "LANGUAGE_RULES", "NAMING_STYLES", "ID_SECTIONS", "RESERVED_IDS", "DefinitionError", "validate",
            "load", "load_all"]

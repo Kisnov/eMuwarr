@@ -85,6 +85,47 @@ def test_what_makes_each_tracker_different_is_read_from_its_file():
     assert not t["emu"].banned_groups and not t["nobs"].banned_groups and not t["rf"].banned_groups
 
 
+def test_no_tracker_id_can_be_one_of_the_apps_settings_namespaces():
+    """A tracker's settings are `<id>.api_key`, `<id>.username`…: an id like `tmdb` would share TMDb's key."""
+    from emuwarez_uploadrr.services.ajustes_registro import POR_CLAVE
+    namespaces = {key.split(".")[0] for key in POR_CLAVE if "." in key} - set(trackers.TRACKERS)
+    assert {n for n in namespaces if td._SITE_ID.fullmatch(n)} <= td.RESERVED_IDS
+    assert not td.RESERVED_IDS & set(trackers.TRACKERS)
+
+
+# --- where the files are read from ---
+
+def _uploadrr_with(root: Path, raw: dict | None) -> Path:
+    (root / "data" / "trackers").mkdir(parents=True)
+    if raw is not None:
+        _write(root / "data" / "trackers", raw)
+    return root
+
+
+def test_an_uploadrr_with_files_this_version_cannot_read_is_passed_over(tmp_path):
+    """UPLOADRR_PATH pointing at an older Uploadrr (version 1 files) must not stop the app: the next folder is used."""
+    old = _uploadrr_with(tmp_path / "old", {**_raw("EMU"), "version": 1})
+    empty = _uploadrr_with(tmp_path / "empty", None)
+    good = _uploadrr_with(tmp_path / "good", _raw("EMU"))
+    assert trackers._first_readable((old, empty, good)) == good / "data" / "trackers"
+    assert trackers._first_readable((good, old)) == good / "data" / "trackers"
+    assert trackers._first_readable((good, good)) == good / "data" / "trackers"
+
+
+def test_with_no_readable_folder_the_error_says_what_is_wrong(tmp_path):
+    old = _uploadrr_with(tmp_path / "old", {**_raw("EMU"), "version": 1})
+    empty = _uploadrr_with(tmp_path / "empty", None)
+    assert trackers._first_readable((empty, old)) == old / "data" / "trackers"
+    with pytest.raises(td.DefinitionError, match="version 1"):
+        trackers.load_trackers(trackers._first_readable((empty, old)))
+    assert trackers._first_readable((empty, tmp_path / "missing")) == empty / "data" / "trackers"
+
+
+def test_the_id_labels_come_from_the_same_folder_as_the_rows():
+    from emuwarez_uploadrr.integrations import emu
+    assert emu._ruta_ids("NOBS") == trackers.definitions_dir() / "NOBS.json"
+
+
 # --- defaults ---
 
 def test_a_file_with_only_its_site_and_ids_is_a_plain_spanish_speaking_tracker(tmp_path):
@@ -124,6 +165,8 @@ def _changed(path: str, value) -> dict:
     ("rules.baned_groups", ["YIFY"], "baned_groups"),
     ("site.id", "OE", "site.id"),
     ("site.id", "o", "site.id"),
+    ("site.id", "tmdb", "the app's own settings"),
+    ("site.id", "qbit", "the app's own settings"),
     ("site.name", "", "site.name"),
     ("site.url", "http://onlyencodes.cc", "site.url"),
     ("site.url", "https://onlyencodes.cc/", "site.url"),
