@@ -428,6 +428,8 @@ def _insert_and_start_queued_job(
     refresh_after_upload(job_id)
 
     _lanzar_trabajo(job_id)
+    if written is not None:  # its thread started: whatever its status says later, it was queued
+        written.append(True)
 
     from .upload_execution import get_upload_job
     return {"status": "queued", "job": get_upload_job(job_id, conn=conn)}
@@ -1630,10 +1632,11 @@ def _library_files(conn, item_id: int) -> list[tuple[int, str]]:
 
 def pack_names_missing(conn, season_id: int, folder: str) -> list[str]:
     """The library episodes of `season_id` that a copy from `folder` (a pack made elsewhere) wouldn't find there: it
-    finds each by its SxxEyy (_con_nombres_de_la_fuente), so a file named otherwise is missing."""
+    finds each by its SxxEyy (_con_nombres_de_la_fuente), so a file named otherwise is missing, and so is one with no
+    SxxEyy at all, even with a file of its very name there (nothing would tell two episodes of one size apart)."""
     named = _con_nombres_de_la_fuente(folder, [(i, f, os.path.basename(f)) for i, f in _library_files(conn, season_id)],
                                       True)
-    return [n for _i, _f, n in named if not os.path.isfile(os.path.join(folder, n))]
+    return [n for _i, _f, n in named if not _EPISODIO.search(n) or not os.path.isfile(os.path.join(folder, n))]
 
 
 def library_fingerprints(conn, item_id: int, prepared: str, is_season: bool, *,

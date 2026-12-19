@@ -136,6 +136,21 @@ def test_a_torrent_named_for_another_upload_does_not_hide_one_with_no_known_host
     assert row["state"] == eu.READY and row["path"] == str(a)
 
 
+def test_an_upload_with_no_size_is_ambiguous_when_another_of_that_name_could_own_its_torrent(
+        conn, monkeypatch, tmp_path):
+    """Upload 101 has no size, 102 has the same name and a size: the torrent found by name may be 102's."""
+    a = _file(tmp_path, "Peli.2020.1080p.mkv")
+    _movie(conn, a, GiB)
+    _read(conn, "emu", (101, "Peli 2020 1080p", None), (102, "Peli 2020 1080p", GiB))
+    _qbit(monkeypatch, _torrent(a, GiB))
+    rows = {r["torrent_id"]: r for r in eu.report(conn)["rows"]}
+    assert rows[101]["state"] == eu.AMBIGUOUS
+    # 102's size isn't the torrent's: it can't be 102's, so it is 101's.
+    _read(conn, "emu", (101, "Peli 2020 1080p", None), (102, "Peli 2020 1080p", 2 * GiB))
+    rows = {r["torrent_id"]: r for r in eu.report(conn)["rows"]}
+    assert rows[101]["state"] == eu.READY and rows[101]["path"] == str(a)
+
+
 def test_content_seeded_through_a_symlink_outside_the_uploads_folder_is_not_offered(conn, monkeypatch, tmp_path):
     """The launch refuses a symlink outside the uploads folder (consultas): the report says so instead of offering it."""
     real = _file(tmp_path, "Real.mkv")
@@ -922,6 +937,24 @@ def test_a_pack_whose_episodes_are_not_named_by_sxxeyy_is_not_sent(conn, monkeyp
         "En la carpeta no se reconoce por su SxxEyy: Serie - S01E01.mkv, Serie - S01E02.mkv.")
 
 
+def test_a_pack_whose_episodes_carry_no_sxxeyy_on_either_side_is_not_sent(conn, monkeypatch, tmp_path, enqueue):
+    """Library and pack both name the episodes without SxxEyy: a file of the same name is not enough to tell them."""
+    library, pack = tmp_path / "lib", tmp_path / "seed" / "Serie.S01.Temporada"
+    library.mkdir()
+    pack.mkdir(parents=True)
+    for n in (1, 2):
+        (library / f"Capitulo {n}.mkv").write_bytes(b"x")
+        (pack / f"Capitulo {n}.mkv").write_bytes(b"x")
+    _season(conn, *(str(library / f"Capitulo {n}.mkv") for n in (1, 2)))
+    _read(conn, "emu", (7, "Serie S01", 2 * GiB + 100))
+    _qbit(monkeypatch, _torrent(pack, 2 * GiB + 100))
+
+    out = eu.also_upload(conn, [("emu", 7)], ["nobs"])
+
+    assert _jobs(conn) == []
+    assert out["resultados"][0]["motivo"] == "En la carpeta no se reconoce por su SxxEyy: Capitulo 1.mkv, Capitulo 2.mkv."
+
+
 def test_a_send_that_fails_halfway_leaves_no_record_without_copies(conn, monkeypatch, tmp_path, enqueue):
     """The first upload is recorded, the second's recording raises: the first one's record goes with the error."""
     a, b = (_file(tmp_path, f"{n}.mkv") for n in ("A", "B"))
@@ -931,10 +964,10 @@ def test_a_send_that_fails_halfway_leaves_no_record_without_copies(conn, monkeyp
     _qbit(monkeypatch, _torrent(a, GiB), _torrent(b, 2 * GiB))
     adopt = eu._adopt_row
 
-    def second_fails(c, row):
+    def second_fails(c, row, **kw):
         if row["torrent_id"] == 2:
             raise RuntimeError("disco lleno")
-        return adopt(c, row)
+        return adopt(c, row, **kw)
     monkeypatch.setattr(eu, "_adopt_row", second_fails)
 
     with pytest.raises(RuntimeError):
@@ -1001,6 +1034,68 @@ def test_an_error_after_a_copy_was_written_still_reports_it_as_queued(conn, monk
     by_torrent = {r["torrent_id"]: r for r in out["resultados"]}
     assert all(r["status"] == "queued" and r["nuevo_job_id"] == copies[r["job_id"]] for r in by_torrent.values())
     assert out["encolados"] == 2
+
+
+def test_a_record_adopted_again_by_another_request_before_the_copy_is_not_copied_nor_settled_by_this_one(
+        conn, monkeypatch, tmp_path, enqueue):
+    """Between this request's adoption and its copy, another one brings the record up to another torrent: this one
+    copies nothing from a version it didn't choose, and leaves that record to the request that adopted it."""
+    _ready(conn, monkeypatch, tmp_path)
+    adopt = eu._adopt_row
+
+    def then_another_request(c, row, **kw):
+        out = adopt(c, row, **kw)
+        c.execute("UPDATE upload_jobs SET adoptada_qbit_hash = ? WHERE id = ?", ("d" * 40, out[0]))
+        c.commit()
+        return out
+    monkeypatch.setattr(eu, "_adopt_row", then_another_request)
+
+    out = eu.also_upload(conn, [("emu", 101)], ["nobs"])
+
+    (record,) = _jobs(conn)
+    assert record["adoptada_qbit_hash"] == "d" * 40  # still there, as the other request left it
+    (res,) = out["resultados"]
+    assert res["status"] == "blocked" and "cambió mientras se encolaba" in res["motivo"]
+    assert conn.execute("SELECT COUNT(*) FROM upload_job_logs WHERE upload_job_id = ?", (record["id"],)).fetchone()[0] == 0
+
+
+def test_a_copy_whose_thread_started_counts_as_queued_even_if_it_failed_before_its_result_was_read(
+        conn, monkeypatch, tmp_path, enqueue):
+    """Its thread started and failed at once; then reading its row back raised: it was queued all the same."""
+    from emuwarez_uploadrr.services import upload_execution, upload_queue
+    _ready(conn, monkeypatch, tmp_path)
+
+    def starts_and_fails(job_id):
+        conn.execute("UPDATE upload_jobs SET status = 'failed' WHERE id = ?", (job_id,))
+        conn.commit()
+    monkeypatch.setattr(upload_queue, "_lanzar_trabajo", starts_and_fails)
+    real_get = upload_execution.get_upload_job
+
+    def unreadable_copy(job_id, conn=None):
+        job = real_get(job_id, conn=conn)
+        if job and job.get("copia_de_job_id") and job["status"] == "failed":
+            raise RuntimeError("lectura fallida")
+        return job
+    monkeypatch.setattr(upload_execution, "get_upload_job", unreadable_copy)
+
+    out = eu.also_upload(conn, [("emu", 101)], ["nobs"])
+
+    source, copy = _jobs(conn)
+    (res,) = out["resultados"]
+    assert res["status"] == "queued" and res["nuevo_job_id"] == copy["id"] and out["encolados"] == 1
+
+
+def test_queued_copies_are_returned_even_if_closing_their_record_fails(conn, monkeypatch, tmp_path, enqueue):
+    _ready(conn, monkeypatch, tmp_path)
+
+    def busy(*a, **k):
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(eu, "_settle_adopted", busy)
+
+    out = eu.also_upload(conn, [("emu", 101)], ["nobs"])
+
+    _source, copy = _jobs(conn)
+    assert out["encolados"] == 1 and out["resultados"][0]["nuevo_job_id"] == copy["id"]
 
 
 def test_a_copy_whose_thread_never_started_keeps_its_id_but_is_not_counted_as_queued(
@@ -1240,17 +1335,20 @@ def test_the_copy_of_an_adopted_upload_needs_that_very_torrent_whole(conn, monke
     assert out["resultados"][0]["motivo"] == (
         f"qBittorrent ya no siembra entero el torrent {source['adoptada_qbit_hash'][:8]}… de la subida hecha fuera de "
         f"eMuwarr con «{path.name}»: la copia necesita sus mismas piezas.")
-    # A completed copy of it seeds its own torrent of those pieces: from it, that one whole is enough.
+    # A completed copy of it too: its launch takes its base from that torrent first (consultas.base_desde_para), so
+    # its own torrent of the file being whole is not enough.
     copy = _jobs(conn)[1]
     conn.execute("UPDATE upload_jobs SET status = 'completed', result_torrent_id = '77', prepared_path = ? WHERE id = ?",
                  (str(path), copy["id"]))
     conn.commit()
     _qbit(monkeypatch, {**_torrent(path, 3 * GiB, tracker=f"{obtener('nobs').url}/announce/x"), "hash": "c" * 40})
-    # In the same request as the record itself: the record is refused, its copy still goes.
     out = also.also_upload(conn, [source["id"], copy["id"]], ["mnv"])
-    by_job = {r["job_id"]: r for r in out["resultados"]}
-    assert by_job[copy["id"]]["status"] == "queued", out
-    assert by_job[source["id"]]["motivo"].startswith("qBittorrent ya no siembra entero el torrent")
+    assert out["encolados"] == 0
+    assert all(r["motivo"].startswith("qBittorrent ya no siembra entero el torrent") for r in out["resultados"]), out
+    # With that torrent whole again, the copy goes.
+    _qbit(monkeypatch, {**_torrent(path, 3 * GiB), "hash": source["adoptada_qbit_hash"]})
+    out = also.also_upload(conn, [copy["id"]], ["mnv"])
+    assert out["encolados"] == 1, out
 
 
 def test_subir_tambien_from_an_adopted_upload_keeps_the_reports_duplicate_checks(conn, monkeypatch, tmp_path, enqueue):

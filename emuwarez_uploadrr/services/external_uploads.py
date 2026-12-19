@@ -147,12 +147,14 @@ def _content(t: dict) -> str:
     return f"{t['save_path']}/{t['name']}" if t["save_path"] and t["name"] else ""
 
 
-def find_torrent(upload: dict, tracker_id: str, indexes: dict[str, dict], *,
-                 twins: int = 1, namesakes: int = 1) -> tuple[Optional[dict], bool]:
+def find_torrent(upload: dict, tracker_id: str, indexes: dict[str, dict], *, twins: int = 1, namesakes: int = 1,
+                 sized_namesakes: frozenset = frozenset()) -> tuple[Optional[dict], bool]:
     """(the qBittorrent torrent of `upload` on `tracker_id`, or None; whether None is because it is ambiguous).
     `twins`: how many of your uploads on that tracker have its size. With more than one, a size says nothing about
-    which of them a torrent is: only its name can, or it is ambiguous. `namesakes`: how many have its size and its
-    name_key too; with more than one, only the torrent's page link can tell them apart."""
+    which of them a torrent is: only its name can, or it is ambiguous. `namesakes`: how many have its size (or, with
+    none, no size either) and its name_key too; with more than one, only the torrent's page link can tell them apart.
+    `sized_namesakes`: for one with no size, the sizes of your uploads there with its name_key: a torrent found by
+    name with one of those sizes may be theirs, so it is ambiguous."""
     by_page = indexes["page"].get((tracker_id, upload["torrent_id"])) or []
     if by_page:
         return (by_page[0], False) if len(by_page) == 1 else (None, True)
@@ -175,6 +177,8 @@ def find_torrent(upload: dict, tracker_id: str, indexes: dict[str, dict], *,
             candidates = [t for t in candidates if name_key(t["name"]) == key] or candidates
     else:
         candidates = of_tracker(indexes["name"].get(key))
+        if any(t["total_size"] in sized_namesakes for t in candidates):
+            return None, True
     if len(candidates) == 1:
         return candidates[0], False
     return None, len(candidates) > 1
@@ -439,6 +443,13 @@ def report(conn: sqlite3.Connection, *, only: Optional[set[tuple[str, int]]] = N
     size_counts = {tracker_id: Counter(u["tamano"] for u in rows if u["tamano"]) for tracker_id, rows in uploads.items()}
     pair_counts = {tracker_id: Counter((u["tamano"] or None, name_key(u["nombre"])) for u in rows)
                    for tracker_id, rows in uploads.items()}
+    # One with no size is looked for by its name alone: a torrent of that name with the size of another of your
+    # uploads of that name may be that one's.
+    sized_by_name: dict[str, dict[str, set]] = {}
+    for tracker_id, rows in uploads.items():
+        for u in rows:
+            if u["tamano"]:
+                sized_by_name.setdefault(tracker_id, {}).setdefault(name_key(u["nombre"]), set()).add(u["tamano"])
 
     # First pass: torrent and item of each upload; the items are then read in one go.
     matched: list[tuple] = []
@@ -456,7 +467,9 @@ def report(conn: sqlite3.Connection, *, only: Optional[set[tuple[str, int]]] = N
                 continue
             torrent, ambiguous = find_torrent(
                 upload, tracker.id, indexes, twins=size_counts[tracker.id][upload["tamano"]] if upload["tamano"] else 1,
-                namesakes=pair_counts[tracker.id][(upload["tamano"] or None, name_key(upload["nombre"]))])
+                namesakes=pair_counts[tracker.id][(upload["tamano"] or None, name_key(upload["nombre"]))],
+                sized_namesakes=frozenset() if upload["tamano"] else frozenset(
+                    sized_by_name.get(tracker.id, {}).get(name_key(upload["nombre"]), ())))
             if torrent is None:
                 matched.append((tracker, upload, AMBIGUOUS if ambiguous else NO_TORRENT, None, None, {}))
                 continue
@@ -540,7 +553,8 @@ def _existing_source(conn: sqlite3.Connection, source: str, torrent_id: int, *,
 CREATED, REUSED, IN_UPLOADS, CHANGED = "created", "reused", "in_uploads", "changed"
 
 
-def _adopt_row(conn: sqlite3.Connection, row: dict) -> tuple[Optional[int], str, Optional[str]]:
+def _adopt_row(conn: sqlite3.Connection, row: dict, *,
+               state: Optional[dict] = None) -> tuple[Optional[int], str, Optional[str]]:
     """Records `row` (a READY one of the report) as a completed upload to its tracker, so «Subir también a…» can start
     from it: its file is the content qBittorrent seeds, used where it is (no link, nothing is touched or moved), and
     its name on the other trackers is the one it has on its own (_titulo_de_la_copia; eMuwarez gets its nomenclature).
@@ -549,10 +563,12 @@ def _adopt_row(conn: sqlite3.Connection, row: dict) -> tuple[Optional[int], str,
     they are still what qBittorrent seeds (a copy is refused once they are replaced). Checked again in the same
     transaction, so two requests at once record it once; a record of it with no copy yet is brought up to this row
     (another torrent, path or item may have been matched since), one with a copy is left alone.
-    Returns (its id or None, CREATED/REUSED/IN_UPLOADS/CHANGED, why when it is None)."""
+    Returns (its id or None, CREATED/REUSED/IN_UPLOADS/CHANGED, why when it is None). `state` gets id → the record's
+    upload_queue._COPY_SOURCE_STATE as this call left it, read in the same transaction: the version this request
+    copies from and settles (another request may adopt it again before then)."""
     from datetime import datetime, timezone
 
-    from .upload_queue import library_fingerprints
+    from .upload_queue import _COPY_SOURCE_STATE, library_fingerprints
     source = trackers.obtener(row["source"])
     prints, differs = library_fingerprints(conn, row["item_id"], row["path"], row["item_type"] == "season",
                                            linked=row.get("linked", False))
@@ -587,6 +603,9 @@ def _adopt_row(conn: sqlite3.Connection, row: dict) -> tuple[Optional[int], str,
                 "result_url = ?, uploadrr_command_json = ?, adoptada_qbit_hash = ?, huellas_preparacion_json = ?, "
                 "finished_at = COALESCE(?, finished_at) "
                 f"WHERE id = ? AND {_ORPHAN}", (*snapshot, when, job_id)).rowcount else IN_UPLOADS
+        if state is not None and status != IN_UPLOADS:
+            state[job_id] = tuple(conn.execute(f"SELECT {', '.join(_COPY_SOURCE_STATE)} FROM upload_jobs WHERE id = ?",
+                                               (job_id,)).fetchone())
         conn.execute("COMMIT")
     except BaseException:
         if conn.in_transaction:
@@ -659,29 +678,34 @@ def already_yours_on(conn: sqlite3.Connection, job: dict, tracker_id: str,
     return said if key in memo[mine_key].get(size, ()) else None
 
 
-def _settle_adopted(conn: sqlite3.Connection, job_id: int, row: dict, queued: bool) -> None:
+def _settle_adopted(conn: sqlite3.Connection, job_id: int, row: dict, queued: bool,
+                    state: Optional[tuple] = None) -> None:
     """After «Subir también a…» ran for a row `_adopt_row` created or brought up to date: with a copy queued it stays,
     with a line that says where it came from (once per content, though two requests can both settle it); with none
     (its checks blocked them all: the torrent not whole, an `und` track…) it is deleted, so nothing stands in Subidas
     for an upload the app never handled and the report offers it again; unless another request queued a copy of it
-    meanwhile (`copia_de_job_id`), checked in the same transaction. One another request deleted already is left
-    alone. The line is only a note: failing to write it is logged, never raised (the copies are queued already)."""
+    meanwhile (`copia_de_job_id`), checked in the same transaction. One another request deleted already, or adopted
+    again since this one did (`state`, _adopt_row's: the version this request stands for), is that request's to
+    settle and is left alone. The line is only a note: failing to write it is logged, never raised (the copies are
+    queued already)."""
     from .events import EVENT_UPLOAD_STATUS, publish
     from .upload_execution import append_upload_log
+    from .upload_queue import _COPY_SOURCE_STATE
     conn.commit()  # BEGIN IMMEDIATE can't open inside a transaction a caller left
     prior = conn.isolation_level
     conn.isolation_level = None
     try:
         conn.execute("BEGIN IMMEDIATE")
-        here = conn.execute("SELECT 1 FROM upload_jobs WHERE id = ? AND adoptada_qbit_hash IS NOT NULL",
-                            (job_id,)).fetchone()
+        now = conn.execute(f"SELECT {', '.join(_COPY_SOURCE_STATE)} FROM upload_jobs "
+                           "WHERE id = ? AND adoptada_qbit_hash IS NOT NULL", (job_id,)).fetchone()
+        here = now is not None and (state is None or tuple(now) == tuple(state))
         copied = conn.execute("SELECT 1 FROM upload_jobs WHERE copia_de_job_id = ? LIMIT 1", (job_id,)).fetchone()
         if here and not queued and not copied:
             # Its own lines first: they point at it.
             conn.execute("DELETE FROM upload_job_logs WHERE upload_job_id = ?", (job_id,))
             conn.execute("DELETE FROM upload_artifacts WHERE upload_job_id = ?", (job_id,))
             conn.execute("DELETE FROM upload_jobs WHERE id = ?", (job_id,))
-            here = None
+            here = False
         conn.execute("COMMIT")
     except BaseException:
         if conn.in_transaction:
@@ -794,9 +818,10 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
         if go:
             to_adopt.append((row, go))
     created: dict[int, dict] = {}
+    adopted: dict[int, tuple] = {}  # the version of each record this request adopted (_adopt_row's `state`)
     try:
         for row, go in to_adopt:
-            job_id, status, why = _adopt_row(conn, row)
+            job_id, status, why = _adopt_row(conn, row, state=adopted)
             if status in (CHANGED, IN_UPLOADS):  # (another request queued a copy of it meanwhile)
                 why = why or i18n.t("Ya está en Subidas (#{id}): llévala a otros trackers desde allí, con «Subir "
                                     "también a…».", id=job_id)
@@ -814,9 +839,10 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
                 groups.setdefault(tuple(go), []).append(job_id)
         for go, job_ids in groups.items():
             partial: list[dict] = []
-            writes: dict[tuple[int, str], int] = {}
+            writes: dict[tuple[int, str], tuple[int, bool]] = {}
             try:
-                outcome = also.also_upload(conn, job_ids, list(go), batch_id, partial=partial, writes=writes)
+                outcome = also.also_upload(conn, job_ids, list(go), batch_id, partial=partial, writes=writes,
+                                           expected={j: adopted[j] for j in job_ids if j in adopted})
             except also.AlsoUploadRejected as e:  # checked above; only if something changed meanwhile
                 results += [_result(*plan[j][0], t, job_id=j, reason=" ".join(e.args[0])) for j in job_ids for t in go]
                 continue
@@ -834,12 +860,10 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
                     for t in go:
                         if (j, t) in reached:
                             continue
-                        # A copy this call wrote (and committed) before the error, without its result: queued, unless
-                        # its thread never started (_lanzar_trabajo fails it), which keeps its id and the reason.
-                        new_id = writes.get((j, t))
-                        started = new_id is not None and (conn.execute(
-                            "SELECT status FROM upload_jobs WHERE id = ?", (new_id,)).fetchone() or [None])[0] not in (
-                            None, "failed")
+                        # A copy this call wrote (and committed) before the error, without its result: queued once
+                        # its thread started, whatever it did next; one whose thread never started (_lanzar_trabajo
+                        # fails it) keeps its id and the reason.
+                        new_id, started = writes.get((j, t), (None, False))
                         results.append(_result(*plan[j][0], t, "queued" if started else "blocked", job_id=j,
                                                new_job_id=new_id, reason=None if started else reason))
             for r in outcome["resultados"]:
@@ -853,13 +877,21 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
             conn.rollback()
         for job_id, row in created.items():
             try:
-                _settle_adopted(conn, job_id, row, queued=False)
+                _settle_adopted(conn, job_id, row, queued=False, state=adopted.get(job_id))
             except Exception:  # the first error is the one to report
                 pass
         raise
     for job_id, row in created.items():
         queued = any(r["job_id"] == job_id and r["status"] == "queued" for r in results)
-        _settle_adopted(conn, job_id, row, queued)
+        try:
+            _settle_adopted(conn, job_id, row, queued, state=adopted.get(job_id))
+        except Exception:
+            # (the write lock held past busy_timeout, say) The copies are queued: the results still go back, and a
+            # record left unsettled is offered again by the report or stands in Subidas with its copies.
+            logger.exception("Subida %s hecha fuera de eMuwarr: no se pudo cerrar su registro", job_id)
+            if conn.in_transaction:
+                conn.rollback()
+            continue
         if not queued and not conn.execute("SELECT 1 FROM upload_jobs WHERE id = ?", (job_id,)).fetchone():
             # deleted: the results don't point at it
             for r in results:
