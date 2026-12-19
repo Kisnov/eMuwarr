@@ -386,6 +386,12 @@ def _season_release_groups(conn: sqlite3.Connection, recs: list[dict]) -> None:
     for d in recs:
         if rolled(d):
             found = sorted(groups.get(target(d), ()), key=str.casefold)
+            own = (d.get("release_group") or "").strip()
+            if not found and own:
+                # A row that does carry its own group (no episodes with one) keeps it.
+                d["release_groups"] = [own]
+                d["release_group"] = own
+                continue
             d["release_groups"] = found
             # Like the rollup's other fields: one group only when every episode has it.
             d["release_group"] = found[0] if len(found) == 1 and target(d) not in unknown else None
