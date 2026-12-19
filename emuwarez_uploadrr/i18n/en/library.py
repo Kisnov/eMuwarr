@@ -215,6 +215,8 @@ library: dict[str, str] = {
     "falló al encolarlo (mira el registro)": "queuing it failed (see the log)",
     "es un enlace a un archivo de fuera de la carpeta de entrada: súbelo tú":
         "it's a link to a file outside the intake folder: upload it yourself",
+    "no se pudo leer la tabla de montajes para descartar un disco montado dentro: súbelo tú":
+        "the mount table couldn't be read to rule out a disk mounted inside: upload it yourself",
     "está en otro disco montado dentro de la carpeta de entrada: súbelo tú":
         "it's on another disk mounted inside the intake folder: upload it yourself",
     "{listos} listos para subir y {encolados} encolados solos; el resto, por revisar.":

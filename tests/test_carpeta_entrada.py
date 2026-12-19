@@ -2040,10 +2040,13 @@ def test_un_montaje_del_mismo_disco_en_una_subcarpeta_no_se_sube_solo(conn, raiz
         "está en otro disco montado dentro de la carpeta de entrada: súbelo tú")
 
 
-def test_sin_tabla_de_montajes_se_sube_por_el_dispositivo(conn, raiz, instancia, falsos, monkeypatch, tmp_path):
+def test_sin_tabla_de_montajes_no_se_sube_solo(conn, raiz, instancia, falsos, monkeypatch, tmp_path):
+    """Without the mount table a bind mount of the same disk can't be ruled out: announced, not uploaded alone."""
     monkeypatch.setattr(intake_folder, "MOUNTINFO", str(tmp_path / "no-existe"))
     _activar(conn, instancia, auto_upload=True)
     _dejar(raiz, CON_ID)
     _vigilar(conn)
     _vigilar(conn)
-    assert len(falsos["encolados"]) == 1
+    assert falsos["encolados"] == []
+    assert _avisos(conn)[0]["body"] == _listo_sin_subir(
+        "no se pudo leer la tabla de montajes para descartar un disco montado dentro: súbelo tú")

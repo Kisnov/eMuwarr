@@ -897,11 +897,12 @@ def _mount_points() -> Optional[list[str]]:
     return points
 
 
-def _on_other_mount(path: str, rules: dict, root: Optional[str] = None) -> bool:
+def _on_other_mount(path: str, rules: dict, root: Optional[str] = None) -> Optional[bool]:
     """Whether the file sits on something mounted inside the folder: another device than the folder's root had at its
     baseline, or (with `root`) any mount point between the root and the file, a bind mount of the same disk too. The
     root's identity doesn't see either change (`_share_changed`), so its files can't be told from arrivals and none
-    goes up alone. Unreadable: as if it did."""
+    goes up alone. An unreadable file: as if it did. None: the mount table can't be read, so it can't tell (not alone
+    either)."""
     device = rules.get("dispositivo")
     try:
         if device and os.stat(path).st_dev != device[0]:
@@ -912,7 +913,7 @@ def _on_other_mount(path: str, rules: dict, root: Optional[str] = None) -> bool:
         return False
     points = _mount_points()
     if points is None:
-        return False   # no mount table (not Linux): the device check above is all there is
+        return None   # no mount table: a bind mount of the same disk can't be ruled out, so nothing goes up alone
     try:
         root = os.path.realpath(root)
         target = os.path.realpath(path)   # the file itself can be a bind mount, not only a folder above it
@@ -951,7 +952,10 @@ def _queue_if_still_clear(conn: sqlite3.Connection, row: dict, rules: dict, gree
         unchanged = False
     if not unchanged:
         return [], i18n.t("el archivo cambió mientras se comprobaba")
-    if _on_other_mount(row["path"], rules, _root(conn, instance_id) if instance_id is not None else None):
+    mounted = _on_other_mount(row["path"], rules, _root(conn, instance_id) if instance_id is not None else None)
+    if mounted is None:
+        return [], i18n.t("no se pudo leer la tabla de montajes para descartar un disco montado dentro: súbelo tú")
+    if mounted:
         return [], i18n.t("está en otro disco montado dentro de la carpeta de entrada: súbelo tú")
     if not _reads_same_file(conn, row):
         return [], i18n.t("la subida leería otro archivo (una copia preparada o una ruta asignada): súbelo tú")
