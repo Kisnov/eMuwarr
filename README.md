@@ -385,6 +385,7 @@ los dos lados, cambia el otro en el mismo PR.
 - [`docs/DEPLOYMENT_DOCKER.md`](docs/DEPLOYMENT_DOCKER.md): despliegue Docker paso a paso y troubleshooting.
 - [`docs/INSTALAR_NAS.md`](docs/INSTALAR_NAS.md): plantillas para Unraid y Synology (Container Manager).
 - [`docs/mcp.md`](docs/mcp.md): el servidor MCP para asistentes de IA (Claude, LM Studio, Open WebUI).
+- [`docs/ia.md`](docs/ia.md): el asistente de IA opcional que sugiere el título de los ficheros difíciles de las carpetas manuales.
 - [`docs/source_engine.md`](docs/source_engine.md): motor de detección de source y nomenclatura.
 - [`docs/trackers-ids.md`](docs/trackers-ids.md): ids de categoría, tipo y resolución de N.O.B.S y Milnueve, y sus
   normas.

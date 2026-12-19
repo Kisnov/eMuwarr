@@ -300,6 +300,9 @@ export interface SugerenciaTmdb {
   titulo: string
   anio: number | null
   poster_url: string | null
+  // 'ia': guessed by the AI assistant from the file name (Configuración → Asistente de IA); never confirmed in bulk.
+  origen?: 'ia'
+  confianza?: number
 }
 
 export interface EmuAporte {
