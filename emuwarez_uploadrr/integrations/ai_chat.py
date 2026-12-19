@@ -138,31 +138,38 @@ def complete(provider: Provider, system: str, user: str, *, timeout: int = TIMEO
     headers, body = (_anthropic_request if anthropic else _openai_request)(provider, system, user, max_tokens)
     url = endpoint(provider)
     reasoning_key = (provider.api_type, url, provider.model)
-    if not anthropic and reasoning_key in _NEEDS_REASONING_BODY:
-        body = _openai_reasoning_body(body)
+    standard = body
+    reasoning_first = not anthropic and reasoning_key in _NEEDS_REASONING_BODY
+    if reasoning_first:
+        body = _openai_reasoning_body(standard)
     logger.debug("IA %s %s: %s", provider.api_type, provider.model, user)
-    switched = False
-    for attempt in (1, 2):
+    # Two separate allowances, at most three requests: one switch of body on a 400 (another request rather than a
+    # retry, so `retry=False` doesn't skip it) and, with `retry`, one more try after a server error.
+    switched = server_retried = False
+    while True:
         try:
             # No redirects: X-Api-Key and Authorization would follow one to wherever it points.
             data = request_json("POST", url, headers=headers, data=body, timeout=timeout,
                                 api_key=provider.api_key if anthropic else None, sin_redirecciones=True)
             break
         except IntegrationError as exc:
-            if attempt == 2 or exc.status is None:
+            if exc.status is None:
                 raise
-            # Another request rather than a retry, so `retry=False` doesn't skip it; remembered once it works, so
-            # the next calls go straight to it.
-            if exc.status == 400 and not anthropic and "temperature" in body:
-                logger.info("IA: el proveedor rechaza la petición (HTTP 400); se prueba sin temperature ni max_tokens")
-                body = _openai_reasoning_body(body)
+            if exc.status == 400 and not anthropic and not switched:
+                logger.info("IA: el proveedor rechaza la petición (HTTP 400); se prueba %s",
+                            "la normal" if reasoning_first else "sin temperature ni max_tokens")
+                body = standard if reasoning_first else _openai_reasoning_body(standard)
                 switched = True
                 continue
-            if exc.status < 500 or not retry:
+            if exc.status < 500 or not retry or server_retried:
                 raise
+            server_retried = True
             logger.info("IA: el proveedor ha fallado (HTTP %s); se prueba una vez más", exc.status)
-    if switched:
-        _NEEDS_REASONING_BODY.add(reasoning_key)
+    if switched:  # remembered (or forgotten) once the other body worked, so the next calls go straight to it
+        if reasoning_first:
+            _NEEDS_REASONING_BODY.discard(reasoning_key)
+        else:
+            _NEEDS_REASONING_BODY.add(reasoning_key)
     if not isinstance(data, dict):
         raise NoAnswer(t("El proveedor de IA no ha devuelto texto"), status=200)
     text = (_anthropic_text if anthropic else _openai_text)(data)

@@ -513,6 +513,23 @@ def test_sin_reintento_un_400_aun_prueba_el_cuerpo_de_razonamiento_y_lo_recuerda
     assert len(http_falso.peticiones) == 1 and "temperature" not in json.loads(http_falso.ultima.content)
 
 
+def test_un_5xx_y_luego_un_400_aun_prueba_el_cuerpo_de_razonamiento(http_falso):
+    p = ai_chat.Provider(ai_chat.OPENAI_CHAT, "https://api.openai.com/v1", "razonador-3", api_key="sk-1")
+    http_falso.responde(respuesta(503, json={}), respuesta(400, json={}), respuesta(200, json=_openai("hola")))
+    assert ai_chat.complete(p, "s", "u") == "hola"
+    assert len(http_falso.peticiones) == 3
+
+
+def test_un_servidor_que_vuelve_al_cuerpo_normal_se_olvida(http_falso):
+    p = ai_chat.Provider(ai_chat.OPENAI_CHAT, "https://api.openai.com/v1", "cambiado", api_key="sk-1")
+    ai_chat._NEEDS_REASONING_BODY.add((p.api_type, ai_chat.endpoint(p), p.model))
+    http_falso.responde(respuesta(400, json={}), respuesta(200, json=_openai("hola")))
+    assert ai_chat.complete(p, "s", "u", retry=False) == "hola"
+    primero, segundo = (json.loads(r.content) for r in http_falso.peticiones)
+    assert "temperature" not in primero and "temperature" in segundo
+    assert not ai_chat._NEEDS_REASONING_BODY
+
+
 def test_un_400_que_sigue_con_el_otro_cuerpo_no_se_recuerda(http_falso):
     p = ai_chat.Provider(ai_chat.OPENAI_CHAT, "https://api.openai.com/v1", "filtrado", api_key="sk-1")
     http_falso.responde(respuesta(400, json={}), respuesta(400, json={}))
