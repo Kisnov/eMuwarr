@@ -54,8 +54,20 @@ def _git(*args: str) -> str:
                           check=True).stdout.strip()
 
 
+def _novedades_de(version: str) -> dict:
+    """Las novedades de esa versión en cada idioma, de `services/novedades.py` (vacío si no tiene)."""
+    raiz = str(pathlib.Path(__file__).resolve().parents[1])
+    if raiz not in sys.path:
+        sys.path.insert(0, raiz)
+    from emuwarez_uploadrr.services.novedades import para_manifiesto
+    return para_manifiesto(version)
+
+
 def construir_manifiesto(digest: str | None, notas: str | None) -> dict:
+    version = _leer_version()
+    novedades = _novedades_de(version)
     return {
+        **({"novedades": novedades} if novedades else {}),
         "commit": _git("rev-parse", "HEAD"),
         "fecha": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "digest": digest,
@@ -64,7 +76,7 @@ def construir_manifiesto(digest: str | None, notas: str | None) -> dict:
         "notas": notas or "Actualización disponible",
         # La versión del paquete, informativa: la comparación se hace por
         # commit, que es lo único que cambia en cada despliegue.
-        "version": _leer_version(),
+        "version": version,
     }
 
 
@@ -146,7 +158,10 @@ def main() -> int:
     args = p.parse_args()
 
     manifiesto = construir_manifiesto(args.digest, args.notas)
-    delicadas = revisar_nota(manifiesto["notas"])
+    # Las novedades son públicas igual que la nota: pasan por la misma revisión.
+    textos = [manifiesto["notas"]] + [
+        f'{e["titulo"]} {e["detalle"]}' for lista in manifiesto.get("novedades", {}).values() for e in lista]
+    delicadas = sorted({p for texto in textos for p in revisar_nota(texto)})
     if delicadas and not args.acepto_la_nota:
         print("✗ La nota menciona algo delicado y este fichero es PÚBLICO:",
               ", ".join(delicadas), file=sys.stderr)

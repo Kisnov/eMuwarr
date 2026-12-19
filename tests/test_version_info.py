@@ -122,3 +122,22 @@ def test_el_manifiesto_se_lee(http_falso):
     assert vi._descargar_manifiesto() == ({"commit": "abc"}, None)
     assert http_falso.ultima.headers["User-Agent"] == "emuwarr"
     assert http_falso.ultima.extensions["timeout"]["read"] == vi._TIEMPO_ESPERA
+
+
+def test_la_novedad_publicada_trae_sus_novedades_en_el_idioma(monkeypatch):
+    from emuwarez_uploadrr import i18n
+    _sellar(monkeypatch, "viejo000")
+    nov = {"es": [{"titulo": "Hola", "detalle": "uno"}], "en": [{"titulo": "Hello", "detalle": "one"}]}
+    _manifiesto(monkeypatch, {"commit": "nuevo111", "version": "3.0.0", "novedades": nov})
+    assert vi.estado_de_version()["ultima"]["novedades"] == [{"titulo": "Hola", "detalle": "uno"}]
+    i18n.set_language("en")
+    vi._cache.update({"cuando": 0.0})
+    assert vi.estado_de_version()["ultima"]["novedades"] == [{"titulo": "Hello", "detalle": "one"}]
+
+
+def test_un_manifiesto_sin_novedades_o_roto_da_lista_vacia(monkeypatch):
+    _sellar(monkeypatch, "viejo000")
+    for malo in (None, "texto", {"es": "x"}, {"es": [{"detalle": "sin titulo"}]}):
+        vi._cache.update({"cuando": 0.0})
+        _manifiesto(monkeypatch, {"commit": "nuevo111", "novedades": malo})
+        assert vi.estado_de_version()["ultima"]["novedades"] == []

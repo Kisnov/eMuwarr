@@ -84,6 +84,15 @@ def manifiesto(*, forzar: bool = False) -> tuple[Optional[dict], Optional[str]]:
         return datos, error
 
 
+def _novedades_en_mi_idioma(novedades: Any) -> list[dict[str, str]]:
+    """The manifest's highlights, `{"es": [...], "en": [...]}`, in the UI language (Spanish if that one is missing)."""
+    if not isinstance(novedades, dict):
+        return []
+    lista = novedades.get(language()) or novedades.get("es") or []
+    return [{"titulo": str(e["titulo"]), "detalle": str(e.get("detalle", ""))}
+            for e in lista if isinstance(e, dict) and e.get("titulo")]
+
+
 def estado_de_version(*, forzar: bool = False) -> dict[str, Any]:
     """Lo que enseña la tarjeta de Diagnóstico.
 
@@ -102,6 +111,7 @@ def estado_de_version(*, forzar: bool = False) -> dict[str, Any]:
         "publicada": (datos or {}).get("fecha"),
         "notas": (datos or {}).get("notas"),
         "version": (datos or {}).get("version"),
+        "novedades": _novedades_en_mi_idioma((datos or {}).get("novedades")),
     }
 
     if error:
