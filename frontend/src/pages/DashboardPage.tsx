@@ -75,6 +75,8 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
   const [ideaTotals, setIdeaTotals] = useState<Record<string, number> | undefined>(undefined)
   const [activeUploads, setActiveUploads] = useState<UploadJob[]>([])
   const [versionNueva, setVersionNueva] = useState<string | null>(null)
+  // Los títulos de lo que trae esa versión, para el aviso (en el idioma de la interfaz).
+  const [novedadesNueva, setNovedadesNueva] = useState<string[]>([])
   const [recsError, setRecsError] = useState<string | null>(null)
   const [loadingData, setLoadingData] = useState(true)
   const [dataError, setDataError] = useState<string | null>(null)
@@ -234,7 +236,11 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
     if (Date.now() - versionMirada.current > VERSION_CADA_MS) {
       versionMirada.current = Date.now()
       getVersionInfo().then(
-        v => setVersionNueva(v.estado === 'hay_novedad' ? (v.ultima.version ?? 'nueva') : null),
+        v => {
+          const hay = v.estado === 'hay_novedad'
+          setVersionNueva(hay ? (v.ultima.version ?? 'nueva') : null)
+          setNovedadesNueva(hay ? (v.ultima.novedades ?? []).map(n => n.titulo) : [])
+        },
         () => { /* sin manifiesto no hay aviso */ })
     }
   }, [loadActiveUploads])
@@ -299,7 +305,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
     ],
     instancias: s.instancias_caidas ?? [],
     fallidas: fallidasRecientes(todasLasSubidas, idsDe(despidiendose.map(d => d.job))),
-    versionNueva,
+    versionNueva, novedadesNueva,
   })
 
   // «Subir» de una petición: el asistente se abre sobre la fila a la que se refiere (la temporada o el capítulo, no la

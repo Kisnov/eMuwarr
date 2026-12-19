@@ -13,7 +13,7 @@ from typing import Any
 
 from .. import __version__
 from ..database import get_state, set_state
-from ..i18n import N_, t
+from ..i18n import EN, N_, t
 
 CLAVE = "novedades_vista"
 # More than this many versions at once (an install left a long time) would be a wall of text.
@@ -57,11 +57,31 @@ def estado(conn: sqlite3.Connection) -> dict[str, Any]:
     vista = get_state(conn, CLAVE)
     actual = _clave_de_version(__version__)
     versiones = [
-        {
-            "version": v,
-            "entradas": [{"titulo": t(titulo), "detalle": t(detalle)} for titulo, detalle in entradas],
-        }
+        _version_traducida(v, entradas)
         for v, entradas in CATALOGO
         if _clave_de_version(v) <= actual and (vista is None or _clave_de_version(v) > _clave_de_version(vista))
     ][:MAX_VERSIONES]
     return {"version": __version__, "pendiente": bool(versiones), "versiones": versiones}
+
+
+def historial() -> list[dict[str, Any]]:
+    """Every catalog version up to the running one (newest first), in the UI language: the permanent view."""
+    actual = _clave_de_version(__version__)
+    return [_version_traducida(v, entradas) for v, entradas in CATALOGO if _clave_de_version(v) <= actual]
+
+
+def _version_traducida(v: str, entradas: list[tuple[str, str]]) -> dict[str, Any]:
+    return {"version": v, "entradas": [{"titulo": t(titulo), "detalle": t(detalle)} for titulo, detalle in entradas]}
+
+
+def para_manifiesto(version: str) -> dict[str, list[dict[str, str]]]:
+    """The highlights of one version in every language, for the public version manifest (empty: no entry).
+
+    A running install only knows its own catalog, so it reads a newer version's highlights from there."""
+    for v, entradas in CATALOGO:
+        if v == version:
+            return {
+                "es": [{"titulo": titulo, "detalle": detalle} for titulo, detalle in entradas],
+                "en": [{"titulo": EN.get(titulo, titulo), "detalle": EN.get(detalle, detalle)} for titulo, detalle in entradas],
+            }
+    return {}

@@ -1956,6 +1956,8 @@ class LatestPublishedVersion(BaseModel):
     publicada: Optional[str] = None
     notas: Optional[str] = None
     version: Optional[str] = None
+    # Its highlights in the UI language (from the manifest; empty when it has none).
+    novedades: list[dict[str, str]] = []
 
 
 class VersionResponse(BaseModel):

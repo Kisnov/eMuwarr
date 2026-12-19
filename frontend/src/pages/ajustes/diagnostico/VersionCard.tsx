@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { getVersionInfo, type VersionInfo } from '../../../api/maintenance'
+import { getNovedades, getVersionInfo, type NovedadesVersion, type VersionInfo } from '../../../api/maintenance'
+import { NovedadesModal } from '../../../components/NovedadesModal'
 import { HoverTitle } from '../../../components/Tooltip'
 import { IconoVersion } from '../../../components/Iconos'
 import { useSettingsMessage } from '../mensajes'
@@ -11,6 +12,16 @@ import { t } from '../../../i18n'
 export function VersionCard({ active = true }: { active?: boolean }) {
   const [info, setInfo] = useState<VersionInfo | null>(null)
   const [comprobando, setComprobando] = useState(false)
+  // El historial de novedades, abierto con «Ver novedades» (se pide al pulsar: no hace falta hasta entonces).
+  const [historial, setHistorial] = useState<NovedadesVersion[] | null>(null)
+  const [errorHistorial, setErrorHistorial] = useState(false)
+  // Mientras se pide, el botón no admite otro clic: una respuesta tardía no puede reabrir lo que ya se cerró.
+  const [pidiendoHistorial, setPidiendoHistorial] = useState(false)
+  const verNovedades = async () => {
+    setErrorHistorial(false)
+    setPidiendoHistorial(true)
+    try { setHistorial((await getNovedades(true)).versiones) } catch { setErrorHistorial(true) } finally { setPidiendoHistorial(false) }
+  }
   const mensaje = useSettingsMessage()
   const activeRef = useRef(active)
   activeRef.current = active
@@ -66,10 +77,13 @@ export function VersionCard({ active = true }: { active?: boolean }) {
         icono={<IconoVersion size={18} />}
         titulo={t('Versión')}
         lateral={(
-          <button className="btn btn-secondary btn-sm" type="button"
-                  onClick={() => cargar(true)} disabled={comprobando}>
-            {comprobando ? t('Comprobando…') : t('Comprobar ahora')}
-          </button>
+          <span className="aj-acciones">
+            <button className="btn btn-secondary btn-sm" type="button" onClick={verNovedades} disabled={pidiendoHistorial}>{t('Ver novedades')}</button>
+            <button className="btn btn-secondary btn-sm" type="button"
+                    onClick={() => cargar(true)} disabled={comprobando}>
+              {comprobando ? t('Comprobando…') : t('Comprobar ahora')}
+            </button>
+          </span>
         )}
       />
       {!info && <p className="aj-sec-13">{t('Cargando…')}</p>}
@@ -93,8 +107,20 @@ export function VersionCard({ active = true }: { active?: boolean }) {
               {info.estado === 'hay_novedad' && fila(t('Digest publicado'), digest(info.ultima.digest))}
             </tbody>
           </table>
+          {info.estado === 'hay_novedad' && (info.ultima.novedades?.length ?? 0) > 0 && (
+            <div className="aj-fs-13 novedades-nueva">
+              <p className="aj-sec-13">{t('La versión {version} trae:', { version: info.ultima.version ?? '' })}</p>
+              <ul className="novedades-lista">
+                {info.ultima.novedades!.map(n => (
+                  <li key={n.titulo}><strong>{n.titulo}</strong> <span className="text-muted">{n.detalle}</span></li>
+                ))}
+              </ul>
+            </div>
+          )}
         </>
       )}
+      {errorHistorial && <p className="aj-sec-13">{t('No se pudieron cargar las novedades.')}</p>}
+      {historial && <NovedadesModal versiones={historial} onClose={() => setHistorial(null)} />}
     </div>
   )
 }

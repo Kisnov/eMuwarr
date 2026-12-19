@@ -87,7 +87,7 @@ export type AvisoHoy =
   | { tipo: 'servicio'; clave: string; titulo: string; detalle: string }
   | { tipo: 'instancia'; clave: string; titulo: string; detalle: string }
   | { tipo: 'subida'; clave: string; titulo: string; detalle: string; jobId: number }
-  | { tipo: 'version'; clave: string; titulo: string; detalle: null }
+  | { tipo: 'version'; clave: string; titulo: string; detalle: string | null }
   | { tipo: 'mas'; clave: string; titulo: string; detalle: null }
 
 // «hace 26 h» en vez de «hace 1 día» hasta los tres días: con una instancia apagada, un día más o menos importa.
@@ -104,8 +104,9 @@ const primeraLinea = (texto: string) => {
 /** «Necesita atención»: eMuwarez o TMDb con error (sin ellos no se sube), instancias caídas, subidas fallidas (con
  *  «y N más» si no caben) y una versión nueva, en ese orden. Solo salud. */
 export function avisosDeAtencion(
-  { servicios, instancias, fallidas, versionNueva }:
-  { servicios: { nombre: string; error: string }[]; instancias: InstanciaCaida[]; fallidas: UploadJob[]; versionNueva: string | null },
+  { servicios, instancias, fallidas, versionNueva, novedadesNueva = [] }:
+  { servicios: { nombre: string; error: string }[]; instancias: InstanciaCaida[]; fallidas: UploadJob[]; versionNueva: string | null;
+    /** Los títulos de lo que trae esa versión: van en el aviso. */ novedadesNueva?: string[] },
 ): AvisoHoy[] {
   const avisos: AvisoHoy[] = [
     ...servicios.map((s): AvisoHoy => ({
@@ -133,7 +134,8 @@ export function avisosDeAtencion(
     avisos.push({ tipo: 'mas', clave: 'mas', titulo: resto === 1 ? t('y {n} subida fallida más', { n: resto }) : t('y {n} subidas fallidas más', { n: resto }), detalle: null })
   }
   if (versionNueva) {
-    avisos.push({ tipo: 'version', clave: 'version', titulo: t('Versión nueva {version} publicada', { version: versionNueva }), detalle: null })
+    avisos.push({ tipo: 'version', clave: 'version', titulo: t('Versión nueva {version} publicada', { version: versionNueva }),
+      detalle: novedadesNueva.length ? t('Trae: {novedades}', { novedades: novedadesNueva.join(' · ') }) : null })
   }
   return avisos
 }
