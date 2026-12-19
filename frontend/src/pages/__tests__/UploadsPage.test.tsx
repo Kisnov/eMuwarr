@@ -21,7 +21,7 @@ vi.mock('../../api/eventos', () => ({
   suscribirse: vi.fn(() => () => {}), canalVivo: vi.fn(() => true), observarCanal: vi.fn(() => () => {}),
 }))
 
-import { suscribirse } from '../../api/eventos'
+import { observarCanal, suscribirse } from '../../api/eventos'
 import {
   borrarLote, cancelarLote, cancelUploadJob, contarSinTrailer, countUploads, deleteUploadJob, fetchTrackersParaSubir, getLote,
   getSubirTambien, getUploadJob, getUploads, reintentarLote, retryUploadJobQueued,
@@ -596,6 +596,9 @@ describe('«Ver el lote» desde el detalle de una subida', () => {
 })
 
 describe('las capturas caídas en el detalle abierto desde la lista', () => {
+  // Opening a detail puts its id in the address; the next test starts from the list again.
+  afterEach(() => { window.history.replaceState(null, '', '/') })
+
   it('trae sus recuentos del detalle y los pide otra vez cuando la comprobación cambia esa subida', async () => {
     vi.mocked(getUploadJob).mockResolvedValue({ ...SUELTA, display_title: 'Película suelta', capturas_caidas: 2, capturas_total: 6 })
     await pagina()
@@ -608,6 +611,18 @@ describe('las capturas caídas en el detalle abierto desde la lista', () => {
     await act(async () => { oyente({ tipo: 'capturas-comprobadas', job_ids: [99] }) })
     expect(vi.mocked(getUploadJob).mock.calls.length).toBe(antes)
     await act(async () => { oyente({ tipo: 'capturas-comprobadas', job_ids: [SUELTA.id] }) })
+    await esperar(() => document.querySelector('.dsub-capturas-caidas') === null)
+  })
+
+  it('los pide otra vez cuando vuelve el canal de avisos, por si se perdió uno', async () => {
+    vi.mocked(getUploadJob).mockResolvedValue({ ...SUELTA, display_title: 'Película suelta', capturas_caidas: 2, capturas_total: 6 })
+    await pagina()
+    await pulsar(filaDe('Película suelta').querySelector('.sub-titulo')!)
+    await esperar(() => document.querySelector('.dsub-capturas-caidas') !== null)
+    vi.mocked(getUploadJob).mockResolvedValue({ ...SUELTA, display_title: 'Película suelta', capturas_caidas: 0, capturas_total: 6 })
+    const canal = vi.mocked(observarCanal).mock.calls.map(([cb]) => cb)
+    await act(async () => { canal.forEach(cb => cb(false, false)) })
+    await act(async () => { canal.forEach(cb => cb(true, false)) })
     await esperar(() => document.querySelector('.dsub-capturas-caidas') === null)
   })
 })

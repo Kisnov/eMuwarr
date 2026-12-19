@@ -2,7 +2,6 @@ import { Fragment, memo, useState, useEffect, useMemo, useRef, useCallback, useI
 import { getUploads, countUploads, contarSinTrailer, getUploadJob, startUploadJob, retryUploadJobQueued, cancelUploadJob, getLote, fetchTrackersParaSubir, getSubirTambien } from '../api/uploads'
 import { useInstancias } from '../hooks/useInstancias'
 import { ApiClientError } from '../api/client'
-import { suscribirse } from '../api/eventos'
 import type { UploadJob, InstanceSafeResponse, LoteResumen } from '../types/api'
 import { EmptyState, FilaVacia } from '../components/EmptyState'
 import { LoadingState } from '../components/LoadingState'
@@ -1225,12 +1224,11 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
     }).catch(() => {})
     return () => { alive = false }
   }, [selectedJobId, completadaLaElegida, vezSubirTambien])
-  useEffect(() => {
-    if (selectedJobId == null) return
-    return suscribirse('capturas-comprobadas', aviso => {
-      if (Array.isArray(aviso.job_ids) && aviso.job_ids.includes(selectedJobId)) setVezSubirTambien(n => n + 1)
-    })
-  }, [selectedJobId])
+  // Only on the event (and when the event channel comes back, since what it missed isn't replayed): no polling.
+  useRefrescoPorAvisos(['capturas-comprobadas'], () => setVezSubirTambien(n => n + 1), {
+    cadaSinCanal: 60_000, activo: false,
+    filtro: aviso => selectedJobId != null && Array.isArray(aviso.job_ids) && aviso.job_ids.includes(selectedJobId),
+  })
   const selectedJobWithTitle = selectedJob && selectedTitle && selectedTitle.id === selectedJob.id
     ? {
       ...selectedJob, display_title: selectedTitle.display_title,

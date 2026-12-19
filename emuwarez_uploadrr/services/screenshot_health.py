@@ -48,6 +48,8 @@ TIME_BUDGET_S = 10 * 60
 ROUND = 40
 CURSOR_KEY = "capturas_cursor"
 
+_SLOTS = threading.BoundedSemaphore(WORKERS)
+
 OK, GONE, NOT_IMAGE, NO_ANSWER, UNKNOWN = "ok", "gone", "not_image", "no_answer", "unknown"
 
 
@@ -59,9 +61,20 @@ def probe(url: str, direct: bool) -> str:
     """One URL's state: ok, gone (404/410), not_image (a direct link that answers a web page or another image),
     no_answer (the host can't be reached at all) or unknown (timeout, 5xx, TLS, too many redirects, anything else)."""
     from ..integrations.http_cliente import ErrorConexion, ErrorHTTP, PlazoAgotado, con_plazo, pedir_publica
+    # A request the clock limit leaves behind keeps running in its thread: it keeps its slot until it really ends,
+    # so no more than WORKERS requests are ever out at once, abandoned ones included.
+    if not _SLOTS.acquire(timeout=TIMEOUT_S * 2):
+        return UNKNOWN
+
+    def ask() -> object:
+        try:
+            return pedir_publica(url, timeout=TIMEOUT_S, limite=READ_LIMIT)
+        finally:
+            _SLOTS.release()
+
     try:
         # The whole call has a clock limit too: the client's timeout doesn't cover a DNS lookup that hangs.
-        response = con_plazo(lambda: pedir_publica(url, timeout=TIMEOUT_S, limite=READ_LIMIT), TIMEOUT_S * 2)
+        response = con_plazo(ask, TIMEOUT_S * 2)
     except ErrorHTTP as exc:
         return GONE if exc.status in (404, 410) else UNKNOWN
     except ErrorConexion as exc:
@@ -174,8 +187,8 @@ def check(conn: sqlite3.Connection, *, probe_fn: Optional[Callable[[str, bool], 
           budget_s: float = TIME_BUDGET_S, clock: Callable[[], float] = time.monotonic) -> dict:
     """Ask the screenshot URLs of the finished uploads once (as many as fit in `budget_s`), store the dead ones and
     put a note in the bell, in the same transaction, for the uploads that lost one.
-    Returns `checked`, `dead` (URLs), `jobs` (uploads with a dead screenshot) and `new_jobs` (those that got a
-    newly dead one in this run)."""
+    Returns `checked`, `dead` (URLs found dead in this run), `jobs` (the uploads they belong to) and `new_jobs`
+    (those that got a newly dead one in this run)."""
     shots = _screenshots(conn)
     urls = {s["url"]: s["direct"] for s in shots}
     states = _ask(conn, urls, probe_fn or probe, budget_s, clock)
@@ -199,27 +212,35 @@ def check(conn: sqlite3.Connection, *, probe_fn: Optional[Callable[[str, bool], 
     newly_dead: set[int] = set()
     changed: set[int] = set()
     now = _now()
-    for shot in shots:
-        state = states[shot["url"]]
-        reason = dead_reason(state)
-        if reason:
-            exists = conn.execute(f"SELECT 1 FROM upload_artifacts WHERE artifact_type = '{DEAD}' "
-                                  "AND upload_job_id = ? AND url = ?", (shot["job_id"], shot["url"])).fetchone()
-            if not exists:
-                newly_dead.add(shot["job_id"])
-                conn.execute("INSERT INTO upload_artifacts (upload_job_id, artifact_type, url, value, created_at) "
-                             "VALUES (?, ?, ?, ?, ?)", (shot["job_id"], DEAD, shot["url"], reason, now))
-        elif state == OK:
-            if conn.execute(f"DELETE FROM upload_artifacts WHERE artifact_type = '{DEAD}' AND upload_job_id = ? "
-                            "AND url = ?", (shot["job_id"], shot["url"])).rowcount:
-                changed.add(shot["job_id"])
-    note = _note(conn, sorted(newly_dead))
-    if note:
-        # In the same transaction as the rows: a restart in between can't mark them without the bell knowing.
-        from .notification_center import emit
-        emit(conn, "capturas_caidas", note[0], note[1], level="warning", entity_type="upload_job",
-             entity_id=min(newly_dead), commit=False, dispatch=False)
-    conn.commit()
+    try:
+        for shot in shots:
+            state = states[shot["url"]]
+            reason = dead_reason(state)
+            if reason:
+                # Only for an upload that still exists: one deleted while the URLs were asked is skipped.
+                if conn.execute(
+                        "INSERT INTO upload_artifacts (upload_job_id, artifact_type, url, value, created_at) "
+                        "SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM upload_jobs WHERE id = ?) "
+                        f"AND NOT EXISTS (SELECT 1 FROM upload_artifacts WHERE artifact_type = '{DEAD}' "
+                        "AND upload_job_id = ? AND url = ?)",
+                        (shot["job_id"], DEAD, shot["url"], reason, now, shot["job_id"], shot["job_id"],
+                         shot["url"])).rowcount:
+                    newly_dead.add(shot["job_id"])
+            elif state == OK:
+                if conn.execute(f"DELETE FROM upload_artifacts WHERE artifact_type = '{DEAD}' AND upload_job_id = ? "
+                                "AND url = ?", (shot["job_id"], shot["url"])).rowcount:
+                    changed.add(shot["job_id"])
+        note = _note(conn, sorted(newly_dead))
+        if note:
+            # In the same transaction as the rows: a restart in between can't mark them without the bell knowing.
+            from .notification_center import emit
+            emit(conn, "capturas_caidas", note[0], note[1], level="warning", entity_type="upload_job",
+                 entity_id=min(newly_dead), commit=False, dispatch=False)
+        conn.commit()
+    except Exception:
+        # All of the pass or none: marks kept without their note would never count as new again.
+        conn.rollback()
+        raise
     if note:
         from .notification_center import forward
         forward(conn, "capturas_caidas", note[0], note[1], level="warning")
@@ -227,9 +248,9 @@ def check(conn: sqlite3.Connection, *, probe_fn: Optional[Callable[[str, bool], 
     if changed:
         from .events import EVENT_SCREENSHOTS, publish
         publish(EVENT_SCREENSHOTS, {"job_ids": sorted(changed)})
-    jobs = sorted(r[0] for r in conn.execute(f"SELECT DISTINCT upload_job_id FROM upload_artifacts "
-                                             f"WHERE artifact_type = '{DEAD}'").fetchall())
+    # Both counted over this run's URLs, so the summary's two numbers speak of the same thing.
     dead = sorted(u for u, s in states.items() if dead_reason(s))
+    jobs = sorted({shot["job_id"] for shot in shots if dead_reason(states[shot["url"]])})
     return {"checked": len(states), "dead": dead, "jobs": jobs, "new_jobs": sorted(newly_dead)}
 
 
@@ -259,12 +280,28 @@ def counts(conn: sqlite3.Connection, job_id: int) -> tuple[int, int]:
 _RUNNING = threading.Lock()
 
 
+_BELL_KEY = "capturas_caidas_en_campana"
+
+
+def _bell_takes_the_note_once(conn: sqlite3.Connection) -> None:
+    """A bell whose events were already chosen has a closed list without this new one: add it once, as the
+    migrations do for the bell's other new events (the chats stay opt-in). Once only, so a user who later takes it
+    out keeps it out."""
+    from ..database import activar_evento_en_la_campana, get_state, set_state
+    if get_state(conn, _BELL_KEY):
+        return
+    activar_evento_en_la_campana(conn, "capturas_caidas")
+    set_state(conn, _BELL_KEY, "1")
+    conn.commit()
+
+
 def run_task(conn: sqlite3.Connection) -> tuple[str, str]:
     """The scheduled task: check (which warns in the bell about uploads that lost a screenshot), summarise. A
     second run while one is still asking (a tick after the claim's grace) skips."""
     if not _RUNNING.acquire(blocking=False):
         return "skipped", t("Ya hay una comprobación de capturas en marcha.")
     try:
+        _bell_takes_the_note_once(conn)
         result = check(conn)
     finally:
         _RUNNING.release()

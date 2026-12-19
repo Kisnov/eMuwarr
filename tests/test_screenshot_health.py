@@ -6,6 +6,7 @@ import itertools
 import json
 import shutil
 import socket
+import sqlite3
 import ssl
 
 import httpx
@@ -485,3 +486,125 @@ def test_a_screenshot_listed_twice_counts_once(db_conn, tmp_path):
     db_conn.commit()
     sh.check(db_conn, probe_fn=lambda url, direct: sh.GONE if url.endswith("Peli-0.png") else sh.OK)
     assert sh.counts(db_conn, job) == (1, 4)
+
+
+# ---- second review: isolation, limits, integrity -------------------------------------------------------------------
+
+def test_the_proxy_is_chosen_on_the_url_as_given(monkeypatch):
+    monkeypatch.setattr(http_cliente, "_transporte_de_prueba", None)
+    for var in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy", "NO_PROXY",
+                "no_proxy"):
+        monkeypatch.delenv(var, raising=False)
+    url = httpx.URL("https://i.example/a.png")
+    assert http_cliente._proxy_para(url) is None
+    monkeypatch.setenv("ALL_PROXY", "http://proxy.lan:3128")
+    assert http_cliente._proxy_para(url) == "http://proxy.lan:3128"
+    monkeypatch.setenv("HTTPS_PROXY", "http://other.lan:8080")
+    assert http_cliente._proxy_para(url) == "http://other.lan:8080"
+    monkeypatch.setenv("NO_PROXY", "i.example")
+    assert http_cliente._proxy_para(url) is None  # decided on the name, before it's swapped for the address
+
+
+def test_each_hop_has_its_own_client(monkeypatch):
+    made = []
+    real = http_cliente._cliente_de_un_salto
+
+    def counted(proxy):
+        made.append(proxy)
+        return real(proxy)
+
+    monkeypatch.setattr(http_cliente, "_cliente_de_un_salto", counted)
+
+    def answer(request):
+        if request.url.host == "i.example":
+            return httpx.Response(302, headers={"location": "https://cdn.example/a.png"})
+        return httpx.Response(200, headers={"content-type": "image/png"}, stream=httpx.ByteStream(b"x"))
+
+    _transport(monkeypatch, answer)
+    assert sh.probe("https://i.example/a.png", True) == sh.OK
+    # One per name: a connection pinned for one name never serves another on the same address.
+    assert made == [None, None] and http_cliente._clientes == {}
+
+
+def test_an_abandoned_request_keeps_its_slot(monkeypatch):
+    import threading
+    release = threading.Event()
+    started = []
+
+    def stuck(url, **kw):
+        started.append(url)
+        release.wait(5)
+        raise http_cliente.ErrorConexion("late")
+
+    monkeypatch.setattr(http_cliente, "pedir_publica", stuck)
+    monkeypatch.setattr(sh, "TIMEOUT_S", 0.05)
+    monkeypatch.setattr(sh, "_SLOTS", threading.BoundedSemaphore(2))
+    try:
+        assert [sh.probe(f"https://x.example/{i}.png", True) for i in range(3)] == [sh.UNKNOWN] * 3
+        assert len(started) == 2  # the third found no free slot: the two left behind still hold theirs
+    finally:
+        release.set()
+
+
+def test_an_upload_deleted_while_asking_is_skipped(db_conn, tmp_path):
+    _u, _r, _i, job = _saved(db_conn, tmp_path)
+
+    def gone_and_deleted(url, direct):
+        from emuwarez_uploadrr.database import db
+        with db() as other:  # the user deletes it from the page while the check asks
+            other.execute("DELETE FROM upload_artifacts WHERE upload_job_id = ?", (job,))
+            other.execute("DELETE FROM upload_jobs WHERE id = ?", (job,))
+        return sh.GONE
+
+    result = sh.check(db_conn, probe_fn=gone_and_deleted)
+    assert result["new_jobs"] == [] and _dead_rows(db_conn) == []
+
+
+def test_a_failed_note_keeps_nothing(db_conn, tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services import notification_center
+    _saved(db_conn, tmp_path)
+
+    def broken(*a, **kw):
+        raise sqlite3.OperationalError("disk I/O error")
+
+    monkeypatch.setattr(notification_center, "emit", broken)
+    with pytest.raises(sqlite3.OperationalError):
+        sh.check(db_conn, probe_fn=lambda url, direct: sh.GONE)
+    assert _dead_rows(db_conn) == []  # still new for the next run, which warns about them
+
+
+def test_the_summary_counts_this_run_only(db_conn, tmp_path):
+    _u, _r, _i, job = _saved(db_conn, tmp_path)
+    sh.check(db_conn, probe_fn=lambda url, direct: sh.GONE)
+    result = sh.check(db_conn, probe_fn=lambda url, direct: sh.UNKNOWN)
+    assert (result["dead"], result["jobs"]) == ([], [])
+    assert sh.counts(db_conn, job) == (4, 4)  # what was known stays
+
+
+def test_a_saved_bell_selection_gets_the_note_once(db_conn, tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services.settings import get_setting_raw, set_setting
+    set_setting(db_conn, "notify.ui.events", "version_available")
+    db_conn.commit()
+    monkeypatch.setattr(sh, "probe", lambda url, direct: sh.UNKNOWN)
+    sh.run_task(db_conn)
+    assert get_setting_raw(db_conn, "notify.ui.events") == "version_available,capturas_caidas"
+    set_setting(db_conn, "notify.ui.events", "version_available")  # the user takes it out
+    db_conn.commit()
+    sh.run_task(db_conn)
+    assert get_setting_raw(db_conn, "notify.ui.events") == "version_available"
+
+
+def test_a_failed_rewrite_leaves_the_preparation_as_it_was(db_conn, tmp_path, monkeypatch):
+    import os
+    uploadrr, ruta, iid, _job = _saved(db_conn, tmp_path)
+    sh.check(db_conn, probe_fn=lambda url, direct: sh.GONE if url.endswith("Peli-0.png") else sh.OK)
+    meta_path = uploadrr / "tmp" / ruta.name / "meta.json"
+    before = meta_path.read_text(encoding="utf-8")
+
+    def full_disk(src, dst):
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(os, "replace", full_disk)
+    assert ca.sembrar(_nobs(db_conn, iid, ruta), str(uploadrr)) is None
+    assert meta_path.read_text(encoding="utf-8") == before
+    assert [p.name for p in meta_path.parent.iterdir() if p.name.endswith(".nuevo")] == []

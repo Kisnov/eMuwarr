@@ -873,6 +873,12 @@ def _activar_evento_en_la_campana(conn: sqlite3.Connection, evento: str) -> None
                  (",".join(codigos),))
 
 
+def activar_evento_en_la_campana(conn: sqlite3.Connection, evento: str) -> None:
+    """`_activar_evento_en_la_campana` for a service that turns on its own new event once, outside the migrations
+    (services/screenshot_health.py, with its own app_state mark)."""
+    _activar_evento_en_la_campana(conn, evento)
+
+
 def _migrate_ui_recibe_aviso_de_version(conn: sqlite3.Connection) -> None:
     """Esquema 38: el aviso de versión nueva, activado en la campana."""
     _activar_evento_en_la_campana(conn, "version_available")
@@ -2115,7 +2121,7 @@ def set_json_state(conn: sqlite3.Connection, key: str, value: Any) -> None:
 
 __all__ = [
     "DB_FILE", "SCHEMA_VERSION", "db_path", "connect", "db", "init_db", "preparar_base", "olvidar_esquema",
-    "BaseMasNuevaError", "borrar_peticiones", "borrar_biblioteca",
+    "BaseMasNuevaError", "borrar_peticiones", "borrar_biblioteca", "activar_evento_en_la_campana",
     "row_to_dict", "rows_to_dicts", "get_state", "set_state", "delete_state",
     "get_json_state", "set_json_state",
     "CANONICAL_SETTING_ALIASES", "get_setting_canonical",

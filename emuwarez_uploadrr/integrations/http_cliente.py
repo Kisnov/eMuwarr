@@ -304,13 +304,25 @@ def _direccion_publica(url: httpx.URL) -> str:
     return str(ips[0])
 
 
-def _por_proxy(url: httpx.URL) -> bool:
-    """Whether the shared client sends this URL through a proxy from the environment (HTTP(S)_PROXY), as httpx does
-    when no test transport is set."""
+def _proxy_para(url: httpx.URL) -> Optional[str]:
+    """The proxy from the environment this URL goes through (HTTP(S)_PROXY, ALL_PROXY, minus NO_PROXY), decided on the
+    URL as given, with its name; None for a direct connection or under a test transport."""
     if _transporte_de_prueba is not None:
-        return False
-    import urllib.request  # only for the environment's proxy settings, as httpx reads them
-    return bool(urllib.request.getproxies().get(url.scheme)) and not urllib.request.proxy_bypass(url.host)
+        return None
+    import urllib.request  # only for the environment's proxy settings
+    proxies = urllib.request.getproxies()
+    proxy = proxies.get(url.scheme) or proxies.get("all")
+    if not proxy or urllib.request.proxy_bypass(url.host):
+        return None
+    return proxy
+
+
+def _cliente_de_un_salto(proxy: Optional[str]) -> httpx.Client:
+    """A client of its own for one hop of `pedir_publica`, closed after it: the shared pool keys connections by
+    address, and a connection made for one name pinned to an address must never serve another name on that address
+    (its certificate was checked for the first). It reads no environment: the proxy was decided on the original URL."""
+    return httpx.Client(verify=_contexto_ssl(True), follow_redirects=False, trust_env=False, proxy=proxy,
+                        cookies=_sin_cookies(), transport=_transporte_de_prueba)
 
 
 def pedir_publica(url: str, *, timeout: float, limite: int) -> httpx.Response:
@@ -319,42 +331,45 @@ def pedir_publica(url: str, *, timeout: float, limite: int) -> httpx.Response:
     Redirects are followed by hand, up to `_MAX_REDIRECCIONES`. For each destination, the first one too, the name is
     resolved once here, every address must be public (`_direccion_publica`), and the connection goes to that checked
     address (the name still goes as Host and as the TLS server name, so the certificate is checked for it): a name
-    that answers differently on a second lookup (DNS rebinding) can't send it elsewhere. Any public host is fine, so
-    a host that sends its images to a CDN still works (behind a proxy from the environment the proxy connects by
-    name, so only the lookup here is checked). A redirect's own body is never read. The response's `url` is
-    the final one, with its name. Raises like `pedir`; a destination that is not public is an `ErrorConexion` that is
-    not `sin_conexion`."""
-    usar = cliente(True)
+    that answers differently on a second lookup (DNS rebinding) can't send it elsewhere. Each hop has its own client
+    (`_cliente_de_un_salto`), so no connection is shared between names or with the rest of the app. Any public host
+    is fine, so a host that sends its images to a CDN still works. Behind a proxy from the environment the proxy
+    connects by name, so only the lookup here is checked (an accepted limit: the proxy is the user's egress policy).
+    A redirect's own body is never read. The response's `url` is the final one, with its name. Raises like `pedir`;
+    a destination that is not public is an `ErrorConexion` that is not `sin_conexion`."""
     actual = httpx.URL(url)
     try:
         for _ in range(_MAX_REDIRECCIONES + 1):
             ip = _direccion_publica(actual)
+            proxy = _proxy_para(actual)
             cabeceras = {"Accept-Encoding": "identity"}
-            if _por_proxy(actual):
-                # The proxy connects by name (and a tunnel checks the certificate against what it's given): no pin.
-                peticion = usar.build_request("GET", actual, headers=cabeceras, timeout=httpx.Timeout(timeout))
-            else:
-                cabeceras["Host"] = actual.netloc.decode("ascii")
-                peticion = usar.build_request("GET", actual.copy_with(host=ip), headers=cabeceras,
-                                              timeout=httpx.Timeout(timeout), extensions={"sni_hostname": actual.host})
-            recibida = usar.send(peticion, stream=True, follow_redirects=False)
-            try:
-                ubicacion = recibida.headers.get("location")
-                if recibida.is_redirect and ubicacion:
-                    actual = actual.join(ubicacion)
-                    continue
-                cuerpo = bytearray()
-                for trozo in recibida.iter_raw():
-                    cuerpo.extend(trozo[: limite - len(cuerpo)])
-                    if len(cuerpo) >= limite:
-                        break
-                propias = [(k, v) for k, v in recibida.headers.raw
-                           if k.lower() not in (b"content-encoding", b"content-length")]
-                respuesta = httpx.Response(recibida.status_code, headers=propias, content=bytes(cuerpo),
-                                           request=httpx.Request("GET", actual))
-                break
-            finally:
-                recibida.close()
+            with _cliente_de_un_salto(proxy) as usar:
+                if proxy:
+                    # The proxy connects by name (and a tunnel checks the certificate against what it's given): no pin.
+                    peticion = usar.build_request("GET", actual, headers=cabeceras, timeout=httpx.Timeout(timeout))
+                else:
+                    cabeceras["Host"] = actual.netloc.decode("ascii")
+                    peticion = usar.build_request("GET", actual.copy_with(host=ip), headers=cabeceras,
+                                                  timeout=httpx.Timeout(timeout),
+                                                  extensions={"sni_hostname": actual.host})
+                recibida = usar.send(peticion, stream=True, follow_redirects=False)
+                try:
+                    ubicacion = recibida.headers.get("location")
+                    if recibida.is_redirect and ubicacion:
+                        actual = actual.join(ubicacion)
+                        continue
+                    cuerpo = bytearray()
+                    for trozo in recibida.iter_raw():
+                        cuerpo.extend(trozo[: limite - len(cuerpo)])
+                        if len(cuerpo) >= limite:
+                            break
+                    propias = [(k, v) for k, v in recibida.headers.raw
+                               if k.lower() not in (b"content-encoding", b"content-length")]
+                    respuesta = httpx.Response(recibida.status_code, headers=propias, content=bytes(cuerpo),
+                                               request=httpx.Request("GET", actual))
+                    break
+                finally:
+                    recibida.close()
         else:
             raise ErrorConexion("too many redirects")
     except httpx.TimeoutException as exc:

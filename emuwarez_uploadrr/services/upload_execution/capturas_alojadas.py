@@ -10,6 +10,7 @@ hosts que admite el tracker de destino; si no, se rehacen como siempre.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -161,9 +162,14 @@ def _quitar_caidas(meta_path: Path) -> str | None:
                 quitadas += 1
     if not quitadas:
         return None
+    # Into a file beside it, then renamed over it: a write cut halfway never leaves the preparation's meta.json
+    # broken (Uploadrr would lose its resume state, BASE.torrent included).
+    nuevo = meta_path.with_name(meta_path.name + ".nuevo")
     try:
-        meta_path.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+        nuevo.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+        os.replace(nuevo, meta_path)
     except OSError:
+        nuevo.unlink(missing_ok=True)
         return None
     return t("Capturas: {n} de la preparación anterior ya no cargan; Uploadrr las vuelve a subir.", n=quitadas)
 
