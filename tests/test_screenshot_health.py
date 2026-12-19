@@ -631,3 +631,106 @@ def test_a_failed_rewrite_leaves_the_preparation_as_it_was(db_conn, tmp_path, mo
     assert ca.sembrar(_nobs(db_conn, iid, ruta), str(uploadrr)) is None
     assert meta_path.read_text(encoding="utf-8") == before
     assert [p.name for p in meta_path.parent.iterdir() if p.name.endswith(".nuevo")] == []
+
+
+def test_a_write_cut_halfway_leaves_the_preparation_as_it_was(db_conn, tmp_path, monkeypatch):
+    from pathlib import Path
+    uploadrr, ruta, iid, _job = _saved(db_conn, tmp_path)
+    sh.check(db_conn, probe_fn=lambda url, direct: sh.GONE if url.endswith("Peli-0.png") else sh.OK)
+    meta_path = uploadrr / "tmp" / ruta.name / "meta.json"
+    before = meta_path.read_text(encoding="utf-8")
+    real_write = Path.write_text
+
+    def cut(self, data, *a, **kw):
+        if self.name.endswith(".nuevo"):
+            real_write(self, data[: len(data) // 2], *a, **kw)  # half the JSON is on disk, then the disk fills up
+            raise OSError("No space left on device")
+        return real_write(self, data, *a, **kw)
+
+    monkeypatch.setattr(Path, "write_text", cut)
+    assert ca.sembrar(_nobs(db_conn, iid, ruta), str(uploadrr)) is None
+    assert meta_path.read_text(encoding="utf-8") == before
+    assert [p.name for p in meta_path.parent.iterdir() if p.name.endswith(".nuevo")] == []
+
+
+def _ca_and_cert(tmp_path, name, hosts):
+    """A throwaway CA and a server certificate it signs for `hosts`; returns (ca pem, cert file, key file)."""
+    import datetime
+    x509 = pytest.importorskip("cryptography.x509")
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+    now = datetime.datetime.now(datetime.timezone.utc)
+    window = (now - datetime.timedelta(days=1), now + datetime.timedelta(days=1))
+
+    def build(subject, issuer, key, signer, ca, sans=None):
+        b = (x509.CertificateBuilder().subject_name(subject).issuer_name(issuer).public_key(key.public_key())
+             .serial_number(x509.random_serial_number()).not_valid_before(window[0]).not_valid_after(window[1])
+             .add_extension(x509.BasicConstraints(ca=ca, path_length=None), critical=True)
+             .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
+             .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(signer.public_key()), critical=False))
+        if ca:
+            b = b.add_extension(x509.KeyUsage(digital_signature=True, key_cert_sign=True, crl_sign=True,
+                                              content_commitment=False, key_encipherment=False,
+                                              data_encipherment=False, key_agreement=False, encipher_only=False,
+                                              decipher_only=False), critical=True)
+        if sans:
+            b = b.add_extension(x509.SubjectAlternativeName([x509.DNSName(h) for h in sans]), critical=False)
+        return b.sign(signer, hashes.SHA256())
+
+    ca_key = ec.generate_private_key(ec.SECP256R1())
+    ca_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, f"test ca {name}")])
+    ca_cert = build(ca_name, ca_name, ca_key, ca_key, True)
+    key = ec.generate_private_key(ec.SECP256R1())
+    cert = build(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, hosts[0])]), ca_name, key, ca_key, False, hosts)
+    pem = serialization.Encoding.PEM
+    cert_file, key_file = tmp_path / f"{name}.crt", tmp_path / f"{name}.key"
+    cert_file.write_bytes(cert.public_bytes(pem))
+    key_file.write_bytes(key.private_bytes(pem, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+    return ca_cert.public_bytes(pem).decode(), cert_file, key_file
+
+
+def test_two_names_on_one_address_never_share_a_tls_connection(tmp_path, monkeypatch):
+    """good.test has a certificate the app trusts and bad.test one it doesn't, both on the same address. A kept-alive
+    connection from the first request must not carry the second past its own certificate check."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    trusted_ca, good_crt, good_key = _ca_and_cert(tmp_path, "good", ["good.test"])
+    _other_ca, bad_crt, bad_key = _ca_and_cert(tmp_path, "bad", ["bad.test"])
+    contexts = {}
+    for host, crt, key in (("good.test", good_crt, good_key), ("bad.test", bad_crt, bad_key)):
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(crt, key)
+        contexts[host] = ctx
+    server_ctx = contexts["good.test"]
+    server_ctx.sni_callback = lambda sock, name, _ctx: setattr(sock, "context", contexts.get(name, server_ctx)) or None
+
+    class Image(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"  # keep-alive: a pooled connection would be reused
+
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", "3")
+            self.end_headers()
+            self.wfile.write(b"png")
+
+        def log_message(self, *a):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Image)
+    server.socket = server_ctx.wrap_socket(server.socket, server_side=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    port = server.server_address[1]
+    monkeypatch.setattr(http_cliente, "_transporte_de_prueba", None)
+    monkeypatch.setattr(http_cliente, "_proxy_para", lambda url: None)
+    monkeypatch.setattr(http_cliente, "_direccion_publica", lambda url: "127.0.0.1")
+    monkeypatch.setattr(http_cliente, "_contexto_ssl", lambda verify: ssl.create_default_context(cadata=trusted_ca))
+    try:
+        assert http_cliente.pedir_publica(f"https://good.test:{port}/a.png", timeout=5, limite=10).content == b"png"
+        with pytest.raises(http_cliente.ErrorConexion) as caught:
+            http_cliente.pedir_publica(f"https://bad.test:{port}/a.png", timeout=5, limite=10)
+        assert not caught.value.sin_conexion  # a certificate failure: the host answered
+    finally:
+        server.shutdown()
+        server.server_close()
