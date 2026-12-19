@@ -1146,10 +1146,13 @@ def _opciones_elegidas(job_id: int, conn) -> dict:
 
 def _titulo_de_la_copia(job_id: int, conn) -> str | None:
     """«Subir también a…»: el nombre con que se publicó la subida de origen (su `-mt`), aunque la nomenclatura haya
-    cambiado luego. None si no es una copia, or for eMuwarez when the source was made outside eMuwarr
-    (`adoptada_qbit_hash`): its name there follows another tracker's rules, and eMuwarez takes its own nomenclature."""
+    cambiado luego. None si no es una copia, or for eMuwarez when the source seeds an upload made outside eMuwarr
+    (`adoptada_qbit_hash` on it, or on the record its own copies started from: same item and file): its name there
+    follows another tracker's rules, and eMuwarez takes its own nomenclature."""
     fila = conn.execute(
-        "SELECT f.uploadrr_command_json, f.nomenclature_snapshot_json, f.prepared_path, f.adoptada_qbit_hash, "
+        "SELECT f.uploadrr_command_json, f.nomenclature_snapshot_json, f.prepared_path, "
+        "f.adoptada_qbit_hash IS NOT NULL OR EXISTS (SELECT 1 FROM upload_jobs a WHERE a.adoptada_qbit_hash IS NOT NULL "
+        "AND a.prepared_path = f.prepared_path AND a.library_item_id = f.library_item_id), "
         "j.tracker FROM upload_jobs j JOIN upload_jobs f ON f.id = j.copia_de_job_id WHERE j.id = ?",
         (job_id,)).fetchone()
     if not fila or (fila[3] and (fila[4] or trackers.POR_DEFECTO) == trackers.EMU.id):

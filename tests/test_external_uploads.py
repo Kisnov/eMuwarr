@@ -603,8 +603,18 @@ def test_the_copy_of_an_adopted_upload_takes_its_name_except_on_emuwarez(conn, m
     conn.execute("UPDATE upload_jobs SET tracker = 'emu' WHERE id = ?", (copy["id"],))
     conn.commit()
     assert upload_queue._titulo_de_la_copia(copy["id"], conn) is None
+    # A copy of that copy to eMuwarez too: it seeds the same upload made outside, under the N.O.B.S name.
+    conn.execute("UPDATE upload_jobs SET tracker = 'mnv', status = 'completed', prepared_path = ? WHERE id = ?",
+                 (source["prepared_path"], copy["id"]))
+    second = conn.execute(
+        "INSERT INTO upload_jobs (library_item_id, title, path, status, tracker, copia_de_job_id) "
+        "VALUES (?, 'copia', ?, 'queued', 'emu', ?)", (source["library_item_id"], source["prepared_path"],
+                                                        copy["id"])).lastrowid
+    conn.commit()
+    assert upload_queue._titulo_de_la_copia(second, conn) is None
     # An upload made with eMuwarr keeps its title on eMuwarez too.
     conn.execute("UPDATE upload_jobs SET adoptada_qbit_hash = NULL WHERE id = ?", (source["id"],))
+    conn.execute("UPDATE upload_jobs SET tracker = 'emu' WHERE id = ?", (copy["id"],))
     conn.commit()
     assert upload_queue._titulo_de_la_copia(copy["id"], conn) == "Peli (2020) 1080p WEB-DL"
 
@@ -945,6 +955,14 @@ def test_the_copy_of_an_adopted_upload_needs_that_very_torrent_whole(conn, monke
     assert out["resultados"][0]["motivo"] == (
         f"qBittorrent ya no siembra entero el torrent {source['adoptada_qbit_hash'][:8]}… de la subida hecha fuera de "
         f"eMuwarr con «{path.name}»: la copia necesita sus mismas piezas.")
+    # A completed copy of it seeds its own torrent of those pieces: from it, that one whole is enough.
+    copy = _jobs(conn)[1]
+    conn.execute("UPDATE upload_jobs SET status = 'completed', result_torrent_id = '77', prepared_path = ? WHERE id = ?",
+                 (str(path), copy["id"]))
+    conn.commit()
+    _qbit(monkeypatch, {**_torrent(path, 3 * GiB, tracker=f"{obtener('nobs').url}/announce/x"), "hash": "c" * 40})
+    out = also.also_upload(conn, [copy["id"]], ["mnv"])
+    assert out["encolados"] == 1, out
 
 
 def test_subir_tambien_from_an_adopted_upload_keeps_the_reports_duplicate_checks(conn, monkeypatch, tmp_path, enqueue):

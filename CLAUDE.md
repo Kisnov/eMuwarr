@@ -184,8 +184,8 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   enters it from the «Subidas hechas fuera» report (`external_uploads.also_upload`) as a completed row with
   `adoptada_qbit_hash` whose `prepared_path` is qBittorrent's content outside the uploads folder, used in place, with the library's
   fingerprints (`upload_queue.library_fingerprints`; a movie seeded as a folder of its own isn't offered yet); its copies take their
-  base only from that torrent (`QBIT:<adoptada_qbit_hash>`) or that upload's own .torrent and keep the report's duplicate checks
-  (`external_uploads.already_yours_on`); a copy of it to
+  base only from that torrent (`QBIT:<adoptada_qbit_hash>`) or the tracker .torrent of an upload of that file, and keep the report's duplicate checks
+  (`external_uploads.already_yours_on`); a copy of it (or of a copy of it) to
   eMuwarez takes eMuwarez's nomenclature instead of its name (`_titulo_de_la_copia`).
   «Reenviar a qBittorrent» (`upload_execution/reenvio_qbit.py`) launches the same argv plus `--resume --solo-cliente <id>`:
   Uploadrr only re-adds that torrent of the `-tk` tracker to qBittorrent, exits 0 only if it was added and never prints `Torrent URL:`.
