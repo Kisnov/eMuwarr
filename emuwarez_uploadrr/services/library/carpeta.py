@@ -920,11 +920,11 @@ def _sugerir_con_ia(conn, fila: dict, proveedor, plazo: float | None = None) -> 
         return "sin_respuesta"
     if conn.in_transaction:
         conn.commit()  # nothing held while the model thinks
-    timeout = ai_chat.TIMEOUT_SECONDS if plazo is None else int(max(IA_PLAZO_MINIMO, min(ai_chat.TIMEOUT_SECONDS,
-                                                                                     plazo)))
+    # Each call may take its timeout plus request_json's 5 s margin; a second try only when two of them fit.
+    timeout = ai_chat.TIMEOUT_SECONDS if plazo is None else int(max(IA_PLAZO_MINIMO - 5,
+                                                                     min(ai_chat.TIMEOUT_SECONDS, plazo - 5)))
     try:
-        # A second try after a server error only fits when the pass has time for two calls.
-        guess = guess_name(proveedor, relativa, timeout=timeout, retry=plazo is None or plazo >= 2 * timeout)
+        guess = guess_name(proveedor, relativa, timeout=timeout, retry=plazo is None or plazo >= 2 * (timeout + 5))
     except IntegrationError as exc:
         if not _rechazo_de_la_pregunta(exc):
             raise
@@ -947,9 +947,10 @@ def _sugerir_con_ia(conn, fila: dict, proveedor, plazo: float | None = None) -> 
     return ia["estado"]
 
 
-def _pasada_ia(conn, proveedor, fin: float, reloj, dormir, pausa: float) -> tuple[int, Optional[str]]:
+def _pasada_ia(conn, proveedor, fin: float, reloj, dormir, pausa: float) -> tuple[int, Optional[str], bool]:
     """The AI part of a pass: up to IA_POR_PASADA titles while time lasts. (suggestions made, why it stopped or
-    None). Stops at the first provider or TMDb failure: the rest wait for the next pass."""
+    None, whether a library sync started). Stops at the first provider or TMDb failure, or when a sync starts: the
+    rest wait for the next pass, and what was saved is counted."""
     filas = [dict(f) for f in conn.execute(
         f"SELECT li.id, li.item_type, li.title, li.path, i.url {_SQL_PARA_IA} ORDER BY li.id LIMIT ?",
         (TIPO, IA_POR_PASADA)).fetchall()]
@@ -961,12 +962,14 @@ def _pasada_ia(conn, proveedor, fin: float, reloj, dormir, pausa: float) -> tupl
         try:
             if _sugerir_con_ia(conn, fila, proveedor, queda) == "sugerida":
                 sugeridas += 1
+        except SyncAlreadyRunning:
+            return sugeridas, None, True
         except IntegrationError as exc:
             error = texto_de_error(exc, proveedor.api_key)
             logger.warning("Las sugerencias de IA paran en «%s»: %s", fila["title"], error)
-            return sugeridas, error
+            return sugeridas, error, False
         dormir(pausa)
-    return sugeridas, None
+    return sugeridas, None, False
 
 
 def _del_titulo(exc: IntegrationError) -> bool:
@@ -1095,9 +1098,8 @@ def identificar_pendientes(conn, *, segundos: float | None = None, pausa: float 
                     break
                 dormir(pausa)
             if ia and parada is None and reloj() < fin:
-                try:
-                    sugeridas_ia, error_ia = _pasada_ia(conn, ia, fin, reloj, dormir, pausa)
-                except SyncAlreadyRunning:
+                sugeridas_ia, error_ia, sincronizando = _pasada_ia(conn, ia, fin, reloj, dormir, pausa)
+                if sincronizando:
                     error, parada = i18n.t("ha empezado una sincronización de biblioteca"), "sincronizacion"
         finally:
             if hechas["identificada"]:

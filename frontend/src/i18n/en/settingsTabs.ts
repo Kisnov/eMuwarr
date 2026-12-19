@@ -257,6 +257,7 @@ export const settingsTabs: Record<string, string> = {
   "Ese cliente dejará de poder usar el servidor MCP hasta que le crees un token nuevo.": "That client won't be able to use the MCP server until you create a new token for it.",
   // Asistente de IA
   "Guardar la conexión": "Save the connection",
+  "al cambiar de servidor, escríbela de nuevo": "when changing server, type it again",
   "Casi todos los servidores hablan la API de OpenAI; Claude usa la suya.": "Almost every server speaks the OpenAI API; Claude uses its own.",
   "Asistente de IA": "AI assistant",
   "ia llm modelo ollama lm studio claude openai openrouter gemini carpeta manual nombres": "ai llm model ollama lm studio claude openai openrouter gemini manual folder names",

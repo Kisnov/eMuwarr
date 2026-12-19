@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { getAi, testAi, updateAi, type AiStatus } from '../../../api/ai'
 import { useAlEntrar } from '../../../context/SeccionVisible'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
@@ -33,8 +33,13 @@ export function AiCard({ open = true }: { open?: boolean }) {
   const [testing, setTesting] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
+  // Fields typed and not saved yet: a reload or the switch only refreshes the status, never what is being typed.
+  const dirty = useRef(false)
+  const loads = useRef(0)
+
   const adopt = useCallback((s: AiStatus) => {
     setStatus(s)
+    dirty.current = false
     setApiType(s.api_type)
     setBaseUrl(s.base_url)
     setModel(s.model)
@@ -42,9 +47,19 @@ export function AiCard({ open = true }: { open?: boolean }) {
   }, [])
 
   const load = useCallback(async () => {
+    const mine = ++loads.current
     setLoadError(false)
-    try { adopt(await getAi()) } catch { setLoadError(true) }
+    try {
+      const s = await getAi()
+      if (mine !== loads.current) return  // a later load answers for both
+      if (dirty.current) setStatus(s)
+      else adopt(s)
+    } catch {
+      if (mine === loads.current) setLoadError(true)
+    }
   }, [adopt])
+
+  const edit = (set: (v: string) => void) => (v: string) => { dirty.current = true; set(v) }
   useAlEntrar(() => { void load() })
   useEffect(() => { if (open) void load() }, [open, load])
 
@@ -79,6 +94,8 @@ export function AiCard({ open = true }: { open?: boolean }) {
   })
 
   const anthropic = apiType === 'anthropic-messages'
+  // The saved key only goes to the server it was typed for: the backend forgets it when the URL or type changes.
+  const moved = status !== null && (apiType !== status.api_type || baseUrl.trim() !== status.base_url)
 
   return (
     <div className="placeholder-card">
@@ -108,14 +125,14 @@ export function AiCard({ open = true }: { open?: boolean }) {
             etiqueta={t('Activar el asistente de IA')}
             ayuda={t('Guarda antes la conexión y pruébala.')}
             marcado={status.enabled}
-            onCambio={v => { if (!busy) void run(async () => adopt(await updateAi({ enabled: v }))) }}
+            onCambio={v => { if (!busy) void run(async () => setStatus(await updateAi({ enabled: v }))) }}
           />
           <p className="form-hint">
             {t('Solo se envía la ruta del fichero dentro de su carpeta (sin la ruta completa ni nada más). Con un proveedor en la nube esos nombres salen de tu máquina: se recomienda un modelo local (Ollama, LM Studio).')}
           </p>
           <Campo etiqueta={t('Tipo de API')} ayuda={t('Casi todos los servidores hablan la API de OpenAI; Claude usa la suya.')}>
             {c => (
-              <select {...c} className="form-input form-select" value={apiType} onChange={e => setApiType(e.target.value)}>
+              <select {...c} className="form-input form-select" value={apiType} onChange={e => edit(setApiType)(e.target.value)}>
                 {status.api_types.map(a => <option key={a} value={a}>{apiLabel(a)}</option>)}
               </select>
             )}
@@ -127,23 +144,24 @@ export function AiCard({ open = true }: { open?: boolean }) {
               : t('La que acaba donde va /chat/completions. Ollama: http://<host>:11434/v1; LM Studio: http://<host>:1234/v1.')}
           >
             {c => (
-              <input {...c} className="form-input" value={baseUrl} onChange={e => setBaseUrl(e.target.value)}
+              <input {...c} className="form-input" value={baseUrl} onChange={e => edit(setBaseUrl)(e.target.value)}
                 placeholder={anthropic ? 'https://api.anthropic.com' : 'http://ollama:11434/v1'} autoComplete="off" spellCheck={false} />
             )}
           </Campo>
           <Campo etiqueta={t('Modelo')} ayuda={t('Uno que siga bien instrucciones; basta uno pequeño.')}>
             {c => (
-              <input {...c} className="form-input" value={model} onChange={e => setModel(e.target.value)}
+              <input {...c} className="form-input" value={model} onChange={e => edit(setModel)(e.target.value)}
                 placeholder={anthropic ? 'claude-haiku-5-5' : 'qwen3:8b'} autoComplete="off" spellCheck={false} />
             )}
           </Campo>
           <Campo
             etiqueta={status.api_key_configured ? t('Nueva clave') : t('Clave')}
-            nota={status.api_key_configured ? t('dejar vacío para mantener la actual') : t('opcional en un modelo local')}
+            nota={!status.api_key_configured ? t('opcional en un modelo local')
+              : moved ? t('al cambiar de servidor, escríbela de nuevo') : t('dejar vacío para mantener la actual')}
             ayuda={<EstadoSecreto configurado={status.api_key_configured} enmascarado={status.api_key_masked} optional />}
           >
             {c => (
-              <input {...c} type="password" className="form-input" value={key} onChange={e => setKey(e.target.value)}
+              <input {...c} type="password" className="form-input" value={key} onChange={e => edit(setKey)(e.target.value)}
                 autoComplete="new-password" />
             )}
           </Campo>
@@ -156,7 +174,7 @@ export function AiCard({ open = true }: { open?: boolean }) {
             </button>
             {status.api_key_configured && (
               <button type="button" className="btn btn-secondary btn-sm"
-                onClick={() => { void run(async () => adopt(await updateAi({ clear_key: true }))) }} disabled={busy}>
+                onClick={() => { void run(async () => setStatus(await updateAi({ clear_key: true }))) }} disabled={busy}>
                 {t('Quitar la clave')}
               </button>
             )}

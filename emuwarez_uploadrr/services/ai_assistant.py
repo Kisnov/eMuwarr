@@ -175,6 +175,13 @@ def save(conn: sqlite3.Connection, *, enabled: Optional[bool] = None, api_type: 
         final_url = base_url if base_url is not None else _text(conn, BASE_URL_SETTING)
         if not final_model.strip() or (final_type == ai_chat.OPENAI_CHAT and not final_url.strip()):
             raise ValueError(i18n.t("Para activarlo, indica la URL y el modelo del proveedor"))
+    stored_key = _text(conn, API_KEY_SETTING)
+    moved = ((base_url is not None and base_url.strip() != _text(conn, BASE_URL_SETTING))
+             or (api_type is not None and api_type != status(conn)["api_type"]))
+    if moved and stored_key and not (api_key or "").strip():
+        # A saved key only goes to the server it was typed for: pointing the connection elsewhere forgets it, so
+        # «Probar conexión» can't hand it to a new host. The new server's key is typed again.
+        clear_key = True
     if api_type is not None:
         set_setting(conn, API_TYPE_SETTING, api_type)
     if base_url is not None:

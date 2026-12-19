@@ -6,6 +6,7 @@ ai: dict[str, str] = {
         "The model answers, but not with the JSON asked for. Try another model (preferably one that follows "
         "instructions).",
     "El modelo responde: «{title}» ({year}).": "The model answers: «{title}» ({year}).",
+    "El modelo se ha quedado sin tokens antes de contestar": "The model ran out of tokens before answering",
     "El nombre del modelo es demasiado largo": "The model name is too long",
     "El proveedor de IA no ha devuelto texto": "The AI provider returned no text",
     "Falta el modelo del proveedor de IA": "The AI provider's model is missing",

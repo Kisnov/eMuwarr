@@ -237,7 +237,7 @@ def test_api_del_asistente(client, auth_headers, http_falso):
     assert "sk-local-1" not in client.get("/api/ai", headers=auth_headers).text
     http_falso.responde(respuesta(200, json=_openai(json.dumps(GUESS))))
     r = client.post("/api/ai/test", headers=auth_headers)
-    assert r.json()["ok"] is True and "1966" in r.json()["message"]
+    assert r.json() == {"ok": True, "message": f"El modelo responde: «{TITULO}» (1966)."}
     enviado = json.loads(http_falso.ultima.content)["messages"][1]["content"]
     assert enviado == "Path: " + ai_assistant.TEST_PATH
     http_falso.responde(respuesta(200, json=_openai("no sé qué es")))
@@ -369,7 +369,9 @@ def test_un_proveedor_que_falla_para_sin_marcar(conn, raiz, tmdb_falso, http_fal
     # The task says so and waits for its usual interval instead of retrying in a minute.
     http_falso.responde(respuesta(429, json={"error": "quota"}))
     estado, resumen, reintento = scheduler._run_identificar_carpetas(conn)
-    assert estado == "completed" and "IA" in resumen and reintento is None
+    assert estado == "completed" and reintento is None
+    assert resumen.endswith(" Sugerencias de IA: 0; quedan 2 por preguntar. (la IA ha fallado: "
+                            + carpeta.identificar_pendientes(conn, pausa=0)["error_ia"] + ")")
 
 
 def test_la_tarea_cuenta_las_sugerencias(conn, raiz, tmdb_falso, http_falso):
@@ -377,7 +379,9 @@ def test_la_tarea_cuenta_las_sugerencias(conn, raiz, tmdb_falso, http_falso):
     _encender(conn)
     http_falso.responde(respuesta(200, json=_openai(json.dumps(GUESS))))
     estado, resumen, reintento = scheduler._run_identificar_carpetas(conn)
-    assert estado == "completed" and "IA: 1" in resumen and reintento is None
+    assert (estado, reintento) == ("completed", None)
+    assert resumen == ("0 identificados por su id, 1 con propuesta de TMDb; quedan 0 por buscar "
+                       "Sugerencias de IA: 1; quedan 0 por preguntar.")
 
 
 def test_ids_nuevos_borran_la_marca_de_la_ia():
@@ -415,8 +419,8 @@ def test_la_respuesta_de_un_modelo_que_razona():
 
 @pytest.mark.parametrize("fallos", [
     [respuesta(200, json=_openai(""))],
-    # A 400 is tried once more as a reasoning model's request first.
-    [respuesta(400, json={"error": {"message": "content filtered"}})] * 2,
+    # Within a pass there is no time for a second call: a 400 is not tried again as a reasoning model's request.
+    [respuesta(400, json={"error": {"message": "content filtered"}})],
 ])
 def test_un_fallo_de_una_pregunta_marca_ese_titulo_y_sigue(conn, raiz, tmdb_falso, http_falso, fallos):
     _escanear(conn, raiz, RARO, "Pelis/zz9.otra.2020.mkv")
@@ -450,3 +454,75 @@ def test_la_pregunta_cabe_en_el_tiempo_que_queda(conn, raiz, tmdb_falso, monkeyp
     assert len(llamadas) == 1
     timeout, retry = llamadas[0]
     assert timeout <= 40 and retry is False
+
+
+def test_no_sigue_redirecciones_con_la_clave(http_falso):
+    http_falso.responde(respuesta(307, headers={"location": "https://otro.example/v1/messages"}),
+                        respuesta(200, json=_anthropic("hola")))
+    with pytest.raises(IntegrationError):
+        ai_chat.complete(CLAUDE, "s", "u")
+    assert len(http_falso.peticiones) == 1
+
+
+def test_sin_reintento_tampoco_hay_segunda_peticion_tras_un_400(http_falso):
+    http_falso.responde(respuesta(400, json={}), respuesta(200, json=_openai("hola")))
+    with pytest.raises(IntegrationError):
+        ai_chat.complete(OLLAMA, "s", "u", retry=False)
+    assert len(http_falso.peticiones) == 1
+
+
+@pytest.mark.parametrize("proveedor,cuerpo", [
+    (OLLAMA, {"choices": [{"message": {"content": "<think>mucho"}, "finish_reason": "length"}]}),
+    (CLAUDE, {**_anthropic("<think>mucho"), "stop_reason": "max_tokens"}),
+])
+def test_una_respuesta_cortada_es_un_fallo_del_proveedor(http_falso, proveedor, cuerpo):
+    http_falso.responde(respuesta(200, json=cuerpo))
+    with pytest.raises(IntegrationError) as exc:
+        ai_chat.complete(proveedor, "s", "u")
+    assert not isinstance(exc.value, ai_chat.NoAnswer)
+
+
+@pytest.mark.parametrize("proveedor,cuerpo", [
+    (CLAUDE, {"content": [{"type": "text", "text": None}], "stop_reason": "end_turn"}),
+    (CLAUDE, {"content": "texto", "stop_reason": "end_turn"}),
+    (OLLAMA, {"choices": [{"message": {"content": [{"type": "text", "text": None}]}}]}),
+    (OLLAMA, ["no", "es", "un", "objeto"]),
+])
+def test_una_respuesta_mal_formada_no_rompe_nada(http_falso, proveedor, cuerpo):
+    http_falso.responde(respuesta(200, json=cuerpo))
+    with pytest.raises(ai_chat.NoAnswer):
+        ai_chat.complete(proveedor, "s", "u")
+
+
+def test_cambiar_de_servidor_olvida_la_clave(db):
+    ai_assistant.save(db, api_type=ai_chat.OPENAI_CHAT, base_url="https://openrouter.ai/api/v1", model="m",
+                      api_key="sk-or-1")
+    ai_assistant.save(db, model="otro")  # same server: kept
+    assert ai_assistant._provider(db).api_key == "sk-or-1"
+    ai_assistant.save(db, base_url="https://openrouter.ai/api/v1")
+    assert ai_assistant._provider(db).api_key == "sk-or-1"
+    ai_assistant.save(db, base_url="https://otro.example/v1")
+    assert ai_assistant._provider(db).api_key is None
+    ai_assistant.save(db, base_url="https://tercero.example/v1", api_key="sk-nueva")  # typed with the new URL
+    assert ai_assistant._provider(db).api_key == "sk-nueva"
+    ai_assistant.save(db, api_type=ai_chat.ANTHROPIC_MESSAGES)
+    assert ai_assistant._provider(db).api_key is None
+
+
+def test_una_sincronizacion_a_media_pasada_cuenta_lo_sugerido(conn, raiz, tmdb_falso, http_falso, monkeypatch):
+    from emuwarez_uploadrr.services.library.sync import SyncAlreadyRunning
+    _escanear(conn, raiz, RARO, "Pelis/zz9.otra.2020.mkv")
+    _encender(conn)
+    http_falso.responde(respuesta(200, json=_openai(json.dumps(GUESS))))
+    real = carpeta._sugerir_con_ia
+    veces = []
+
+    def segunda_sincroniza(*a, **k):
+        veces.append(1)
+        if len(veces) == 2:
+            raise SyncAlreadyRunning()
+        return real(*a, **k)
+
+    monkeypatch.setattr(carpeta, "_sugerir_con_ia", segunda_sincroniza)
+    r = carpeta.identificar_pendientes(conn, pausa=0)
+    assert (r["sugeridas_ia"], r["parada"]) == (1, "sincronizacion")

@@ -36,6 +36,7 @@ errors: dict[str, str] = {
         "{sitio} rejects the API key (HTTP {status}). Check it in Settings.",
     "redirección a una dirección sin https": "redirect to an address without https",
     "redirección a otro servidor ({host})": "redirect to another server ({host})",
+    "el servidor ha respondido con una redirección": "the server answered with a redirect",
     "demasiadas redirecciones": "too many redirects",
     # integrations/emu.py and emu_limitador.py (the trackers)
     "No se puede leer la tabla de ids de {tracker}: no se leen sus peticiones":

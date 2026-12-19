@@ -168,6 +168,7 @@ def request_json(
     timeout: int = 20,
     verify_ssl: bool = True,
     al_responder: Optional[Callable[[Any], Any]] = None,
+    sin_redirecciones: bool = False,
 ) -> Any:
     """The JSON of the response; IntegrationError (without the URL's keys) on any failure. `al_responder`, if given,
     gets the response headers of every answer, an HTTP error too (the tracker clients read their rate limit there)."""
@@ -192,6 +193,7 @@ def request_json(
         try:
             respuesta = http_cliente.pedir(
                 method, url, cabeceras=req_headers, contenido=body, timeout=timeout, verify=verify_ssl,
+                sin_redirecciones=sin_redirecciones,
             )
         except http_cliente.ErrorHTTP as exc:
             _al_responder(exc.headers)

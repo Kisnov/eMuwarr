@@ -30,7 +30,8 @@ ANTHROPIC_VERSION = "2026-10-21"
 
 # A local model on a NAS CPU can take a while for a short answer.
 TIMEOUT_SECONDS = 90
-MAX_TOKENS = 2048
+# Room for a reasoning model's thinking before the short JSON answer.
+MAX_TOKENS = 4096
 
 
 class NoAnswer(IntegrationError):
@@ -79,13 +80,21 @@ def _openai_reasoning_body(body: dict) -> dict:
     return nuevo
 
 
+def _truncated() -> IntegrationError:
+    # The model's set-up, not this question: the pass stops and says so, and the title is asked again later (with
+    # another model, or once the server lets it write more).
+    return IntegrationError(t("El modelo se ha quedado sin tokens antes de contestar"))
+
+
 def _openai_text(data: Any) -> Optional[str]:
     choices = data.get("choices") if isinstance(data, dict) else None
     if not choices or not isinstance(choices[0], dict):
         return None
     content = (choices[0].get("message") or {}).get("content")
     if isinstance(content, list):  # some servers answer in parts
-        content = "".join(p.get("text", "") for p in content if isinstance(p, dict))
+        content = "".join(p["text"] for p in content if isinstance(p, dict) and isinstance(p.get("text"), str))
+    if choices[0].get("finish_reason") == "length":
+        raise _truncated()
     return content if isinstance(content, str) else None
 
 
@@ -104,14 +113,18 @@ def _anthropic_request(provider: Provider, system: str, user: str, max_tokens: i
 def _anthropic_text(data: Any) -> Optional[str]:
     if not isinstance(data, dict) or data.get("stop_reason") == "refusal":
         return None
-    parts = [b.get("text", "") for b in data.get("content") or [] if isinstance(b, dict) and b.get("type") == "text"]
+    if data.get("stop_reason") == "max_tokens":
+        raise _truncated()
+    blocks = data.get("content")
+    parts = [b["text"] for b in (blocks if isinstance(blocks, list) else [])
+             if isinstance(b, dict) and b.get("type") == "text" and isinstance(b.get("text"), str)]
     return "".join(parts) if parts else None
 
 
 def complete(provider: Provider, system: str, user: str, *, timeout: int = TIMEOUT_SECONDS,
              max_tokens: int = MAX_TOKENS, retry: bool = True) -> str:
     """The model's text answer. IntegrationError when the provider can't be reached or refuses the call; NoAnswer
-    when it answers with no text. `retry=False` leaves out the second try after a server error (no time for it)."""
+    when it answers with no text. `retry=False` leaves out any second try (no time for it)."""
     if provider.api_type not in API_TYPES:
         raise IntegrationError(t("Tipo de API de IA desconocido: {tipo}", tipo=provider.api_type))
     if not (provider.model or "").strip():
@@ -122,19 +135,22 @@ def complete(provider: Provider, system: str, user: str, *, timeout: int = TIMEO
     logger.debug("IA %s %s: %s", provider.api_type, provider.model, user)
     for attempt in (1, 2):
         try:
+            # No redirects: X-Api-Key and Authorization would follow one to wherever it points.
             data = request_json("POST", url, headers=headers, data=body, timeout=timeout,
-                                api_key=provider.api_key if anthropic else None)
+                                api_key=provider.api_key if anthropic else None, sin_redirecciones=True)
             break
         except IntegrationError as exc:
-            if attempt == 2 or exc.status is None:
+            if attempt == 2 or exc.status is None or not retry:
                 raise
             if exc.status == 400 and not anthropic and "temperature" in body:
                 logger.info("IA: el proveedor rechaza la petición (HTTP 400); se prueba sin temperature ni max_tokens")
                 body = _openai_reasoning_body(body)
                 continue
-            if exc.status < 500 or not retry:
+            if exc.status < 500:
                 raise
             logger.info("IA: el proveedor ha fallado (HTTP %s); se prueba una vez más", exc.status)
+    if not isinstance(data, dict):
+        raise NoAnswer(t("El proveedor de IA no ha devuelto texto"), status=200)
     text = (_anthropic_text if anthropic else _openai_text)(data)
     if not text or not text.strip():
         raise NoAnswer(t("El proveedor de IA no ha devuelto texto"), status=200)
