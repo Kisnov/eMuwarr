@@ -837,6 +837,30 @@ def test_lo_que_ya_estaba_y_no_se_leyo_al_activar_no_es_nuevo_cuando_aparece(con
     assert get_setting_raw(conn, intake_folder._absent_key(instancia.id)) is None   # nothing left to wait for
 
 
+def test_una_carpeta_vacia_o_sin_montar_no_deja_lista(raiz):
+    """An unmounted share looks like an empty folder: no list, rather than one that makes everything on it new."""
+    assert intake_folder.snapshot(str(raiz)) is None
+
+
+def test_lo_que_aun_espera_su_busqueda_en_tmdb_no_se_anuncia_sin_identificar(conn, raiz, instancia, falsos,
+                                                                              monkeypatch):
+    from emuwarez_uploadrr.services.library import carpeta as carpeta_mod
+    real, cortada = carpeta_mod.identificar_pendientes, [True]
+    monkeypatch.setattr(carpeta_mod, "BUSQUEDAS_POR_ESCANEO", 0)   # the scan leaves its search to the passes
+    monkeypatch.setattr(carpeta_mod, "identificar_pendientes",
+                        lambda c, **kw: {"estado": "en_marcha"} if cortada[0] else real(c, **kw))
+    _activar(conn, instancia)
+    _dejar(raiz, SIN_ID)
+    for _ in range(3):
+        _vigilar(conn)
+    assert _avisos(conn) == [] and _marca(conn, "Oppenheimer") is None   # its search hasn't run yet: not judged
+    cortada[0] = False
+    _vigilar(conn)   # the next check runs what the last pass left, then judges it, once
+    _vigilar(conn)
+    assert len(_avisos(conn)) == 1 and "candidatos" in json.loads(conn.execute(
+        "SELECT raw_json FROM library_items WHERE item_type = 'movie'").fetchone()["raw_json"])
+
+
 def test_la_campana_se_entera_despues_del_commit(conn, monkeypatch):
     from emuwarez_uploadrr.services import notification_center
     avisos = []

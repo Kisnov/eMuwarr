@@ -100,11 +100,12 @@ def _base_key(instance_id: int) -> str:
 
 def snapshot(url: str) -> Optional[list[str]]:
     """The videos a folder holds right now, read before any lock or transaction (it walks the disk). Only the names: a
-    file whose size can't be read is still there. None when the folder can't be read: no list, so the first check
-    counts everything it finds as already there (an empty list would make it all new)."""
+    file whose size can't be read is still there. None when the folder can't be read, or holds no video (an unmounted
+    share looks just like an empty folder): no list, so the first check counts everything it finds as already there
+    (an empty list would make all of it new, and upload it alone)."""
     from .library.carpeta import _videos, ruta_de_carpeta
     try:
-        return sorted(_videos(ruta_de_carpeta(url)))
+        return sorted(_videos(ruta_de_carpeta(url))) or None
     except (OSError, IntegrationError):
         return None
 
@@ -325,6 +326,20 @@ def _green(checks: dict) -> bool:
     return bool(checks.get("ready")) and not checks.get("avisos") and all(
         c.get("status") == "ok" or (c.get("status") == "skip" and c.get("id") in _INFORMATIVE_SKIPS)
         for c in checks.get("checks") or [])
+
+
+def _identification_owed(conn: sqlite3.Connection, row: dict) -> bool:
+    """Whether the file's film or series still waits for its TMDb search (with a key to do it): judged now it would be
+    «sin identificar» only because its turn hasn't come."""
+    from .tmdb_titles import tmdb_configured
+    if row["tmdb_id"] or not tmdb_configured(conn):
+        return False
+    if row["item_type"] == "movie":
+        title = row
+    else:
+        title = conn.execute("SELECT s.tmdb_id, s.raw_json FROM library_items e JOIN library_items s "
+                             "ON s.id = e.parent_id WHERE e.id = ?", (row["parent_id"],)).fetchone()
+    return bool(title) and not title["tmdb_id"] and "candidatos" not in _raw(title)
 
 
 def evaluate(conn: sqlite3.Connection, row: dict, rules: dict) -> dict:
@@ -605,6 +620,9 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
     if any(stored.get(p) != sig for p, sig in stable.items() if not disc_folder_root(p)):
         sync_instance_con_candado(conn, instance.id)
         identificar_pendientes(conn, segundos=IDENTIFY_SECONDS, instance_id=instance.id)   # only this folder's
+    elif any(stable.get(r["path"]) == _signature(r) and not (_raw(r).get("entrada") or {})
+             and _identification_owed(conn, r) for r in _files(conn, instance.id)):
+        identificar_pendientes(conn, segundos=IDENTIFY_SECONDS, instance_id=instance.id)   # what the last pass left
     done: list[tuple[dict, dict]] = []
     given: list[tuple[dict, dict]] = []
     absent = _absent(conn, instance.id)
@@ -636,6 +654,8 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
             if mark.get("firma") == signature and not mark.get("aviso_pendiente") and (
                     mark.get("estado") != UNIDENTIFIED or not row["tmdb_id"]):
                 continue
+            if _identification_owed(conn, row):
+                continue   # its search is still to come (a pass cut short, or busy): judged once it has had it
             try:
                 result = evaluate(conn, row, rules)
             except (IntegrationError, OSError) as exc:
