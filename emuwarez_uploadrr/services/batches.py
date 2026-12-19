@@ -687,7 +687,7 @@ def _enqueue_one(conn: sqlite3.Connection, entry: dict, batch_id: str, seen: set
 def enqueue_batch(conn: sqlite3.Connection, entries: list[dict],
                   tracker_ids: Iterable[str] = (trackers.POR_DEFECTO,), *, maximum: int = MAX_BATCH_ITEMS,
                   anonymous: bool | None = None, personal_release: bool | None = None,
-                  description: str | None = None) -> dict:
+                  description: str | None = None, batch_id: str | None = None) -> dict:
     """Encola varias subidas como un lote, en el orden dado (el de la cola), una por elemento y tracker de
     `tracker_ids` (eMuwarez primero y los demás en su orden; `checks` son las comprobaciones con las normas del
     primero que admite el elemento). Cada elemento es `{item_id, request_item_id?, checks, campos?, provider?, omitir?}`:
@@ -702,7 +702,8 @@ def enqueue_batch(conn: sqlite3.Connection, entries: list[dict],
 
     Una tanda del asistente («Subir todas») entra por aquí también, con `maximo` mayor: cada pack puede llevar además
     lo editado a mano (`source`, `tag`, `title`, `idiomas`), y todas sus subidas las marcas del Resumen (`anonimo`,
-    `personal_release`) y su `descripcion`."""
+    `personal_release`) y su `descripcion`. `batch_id`: the batch's id, when the caller has to find its jobs later
+    (a new one otherwise)."""
     from .upload_queue import _season_upload_preconditions
 
     if not 1 <= len(entries) <= maximum:
@@ -721,7 +722,7 @@ def enqueue_batch(conn: sqlite3.Connection, entries: list[dict],
     ids = sorted({int(e["item_id"]) for e in entries})
     seasons = {row[0] for row in conn.execute(
         f"SELECT id FROM library_items WHERE item_type = 'season' AND id IN ({','.join('?' * len(ids))})", ids)}
-    batch_id = new_batch_id()
+    batch_id = batch_id or new_batch_id()
     seen: set[int] = set()
     results: list[dict] = []
     stopped: dict[str, str] = {}

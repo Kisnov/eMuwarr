@@ -92,9 +92,12 @@ def update_instance(
         actual = get_instance(conn, instance_id)
         sets.append("url = ?")
         params.append(_destino(actual.type if actual else "", url))
-        if actual is not None and actual.type == InstanceType.CARPETA.value:
-            from .intake_folder import snapshot
-            present = snapshot(params[-1])   # read before the transaction: it walks the disk
+        if actual is not None and actual.type == InstanceType.CARPETA.value and params[-1] != actual.url:
+            from .intake_folder import get_rules, snapshot
+            # Read before the transaction (it walks the disk), and only for an intake folder that moves: a pause or a
+            # rename never waits on the disk, and an unreadable new path leaves no list (snapshot gives None).
+            if get_rules(conn, instance_id)["enabled"]:
+                present = snapshot(params[-1])
     if api_key is not None:
         sets.append("api_key = ?")
         params.append(api_key.strip())

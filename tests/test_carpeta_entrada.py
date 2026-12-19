@@ -687,26 +687,123 @@ def test_con_una_sincronizacion_en_marcha_el_aviso_espera_entero(conn, raiz, ins
     from emuwarez_uploadrr.services.library import SyncAlreadyRunning
     _activar(conn, instancia)
     _dejar(raiz, CON_ID)
-    real_notices, real_guard, avisando = intake_folder._notices, library._sin_sincronizar, []
+    real_notify, real_guard, avisando = intake_folder._notify, library._sin_sincronizar, []
 
-    def notices(*a, **k):
+    def notify(*a, **k):
         avisando.append(1)
-        return real_notices(*a, **k)
+        return real_notify(*a, **k)
 
     def ocupado():
         if avisando:
             raise SyncAlreadyRunning()
         return real_guard()
 
-    monkeypatch.setattr(intake_folder, "_notices", notices)
+    monkeypatch.setattr(intake_folder, "_notify", notify)
     monkeypatch.setattr(library, "_sin_sincronizar", ocupado)
     _vigilar(conn)
-    _vigilar(conn)
+    _, resumen, _ = _vigilar(conn)
+    assert resumen.startswith("0 nuevos")
     assert _avisos(conn) == [] and _marca(conn, "Oppenheimer")["aviso_pendiente"] is True
     monkeypatch.setattr(library, "_sin_sincronizar", real_guard)
-    _vigilar(conn)
+    _, resumen, _ = _vigilar(conn)
+    assert resumen.startswith("1 nuevos")   # counted once, when it was given, not also when it was put off
     _vigilar(conn)
     assert len(_avisos(conn)) == 1 and "aviso_pendiente" not in _marca(conn, "Oppenheimer")
+
+
+def _marcado_sin_avisar(conn, raiz, instancia, monkeypatch):
+    """A file marked by a check whose notice hasn't been given: (what the check passed to _notify)."""
+    _activar(conn, instancia)
+    _dejar(raiz, CON_ID)
+    pasado = []
+    real = intake_folder._notify
+    monkeypatch.setattr(intake_folder, "_notify", lambda c, folder, done: pasado.append(done) or [])
+    _vigilar(conn)
+    _vigilar(conn)
+    monkeypatch.setattr(intake_folder, "_notify", real)
+    (done,) = pasado
+    return done
+
+
+def test_el_aviso_se_ve_y_la_marca_se_limpia_antes_de_publicarlo(conn, raiz, instancia, falsos, monkeypatch,
+                                                                 isolated_db):
+    from emuwarez_uploadrr.services import notification_center
+    done = _marcado_sin_avisar(conn, raiz, instancia, monkeypatch)
+    vistos = []
+
+    def publica(evento, datos):
+        otra = connect(isolated_db / "emuwarez_uploadrr.db")   # what another reader sees when the bell is told
+        try:
+            fila = otra.execute("SELECT raw_json FROM library_items WHERE id = ?", (done[0][0]["id"],)).fetchone()
+            vistos.append((len(_avisos(otra)), "aviso_pendiente" in json.loads(fila["raw_json"])["entrada"]))
+        finally:
+            otra.close()
+
+    monkeypatch.setattr(notification_center, "publish", publica)
+    assert len(intake_folder._notify(conn, "Entrada", done)) == 1
+    assert vistos == [(1, False)]
+
+
+def test_no_se_avisa_de_lo_que_se_borro_antes_del_aviso(conn, raiz, instancia, falsos, monkeypatch):
+    done = _marcado_sin_avisar(conn, raiz, instancia, monkeypatch)
+    conn.execute("DELETE FROM library_items WHERE id = ?", (done[0][0]["id"],))   # the folder was deleted meanwhile
+    conn.commit()
+    assert intake_folder._notify(conn, "Entrada", done) == [] and _avisos(conn) == []
+
+
+def test_borrar_la_carpeta_mientras_se_encola_espera_sin_bloquearse(conn, raiz, instancia, falsos, monkeypatch,
+                                                                    isolated_db):
+    """Deleting the folder takes the library lock and then the rules'; queuing takes them in that same order, so the
+    deletion waits for the queue instead of each waiting for the other."""
+    import threading
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    real, hilos = intake_folder._catalog_clear, []
+
+    def borra():
+        otra = connect(isolated_db / "emuwarez_uploadrr.db")
+        try:
+            remove_instance(otra, instancia.id)
+        finally:
+            otra.close()
+
+    def mientras(c, item_id, tracker_id):   # under the locks, right before queuing
+        hilo = threading.Thread(target=borra)
+        hilo.start()
+        hilo.join(0.3)
+        hilos.append((hilo, hilo.is_alive()))
+        return real(c, item_id, tracker_id)
+
+    monkeypatch.setattr(intake_folder, "_catalog_clear", mientras)
+    _vigilar(conn)
+    _vigilar(conn)
+    ((hilo, esperaba),) = hilos
+    hilo.join(5)
+    assert esperaba and not hilo.is_alive() and len(falsos["encolados"]) == 1
+    assert get_instance(conn, instancia.id) is None
+
+
+def test_pausar_o_renombrar_la_carpeta_no_lee_el_disco(conn, raiz, instancia, monkeypatch):
+    from emuwarez_uploadrr.services.instances import update_instance
+    _activar(conn, instancia)
+    monkeypatch.setattr(intake_folder, "snapshot", lambda url: pytest.fail("walked the folder"))
+    assert update_instance(conn, instancia.id, name="Otra", url=instancia.url, enabled=False)
+
+
+def test_moverla_a_una_ruta_que_no_se_puede_leer_no_deja_lista_vacia(conn, raiz, instancia, tmp_path):
+    from emuwarez_uploadrr.services.instances import update_instance
+    _activar(conn, instancia)
+    assert intake_folder.snapshot(str(tmp_path / "no-existe")) is None
+    update_instance(conn, instancia.id, url=str(tmp_path / "no-existe"))
+    # No list: the first readable check counts everything as already there, instead of everything as new.
+    assert get_setting_raw(conn, intake_folder._base_key(instancia.id)) is None
+    assert intake_folder.get_rules(conn, instancia.id)["base_pendiente"] is True
+
+
+def test_la_lista_al_activar_no_depende_de_leer_el_tamano(raiz, monkeypatch):
+    f = _dejar(raiz, CON_ID)
+    monkeypatch.setattr(intake_folder, "_look", lambda raiz: {})   # a size that can't be read meanwhile
+    assert intake_folder.snapshot(str(raiz)) == [str(f)]
 
 
 def test_la_campana_se_entera_despues_del_commit(conn, monkeypatch):
@@ -731,10 +828,13 @@ def test_si_se_cae_al_encolar_la_cola_dice_lo_que_paso(conn, raiz, instancia, fa
     _dejar(raiz, CON_ID)
 
     def se_cae(c, entries, tracker_ids, **kw):
+        # An earlier job of the same file and tracker (another attempt, or queued by hand) never counts as this one's.
+        c.execute("INSERT INTO upload_jobs (library_item_id, title, path, tracker, lote_id) VALUES (?, 'x', 'x', ?, "
+                  "'otro')", (entries[0]["item_id"], tracker_ids[0]))
         if llego_a_encolar:
-            c.execute("INSERT INTO upload_jobs (library_item_id, title, path, tracker) VALUES (?, 'x', 'x', ?)",
-                      (entries[0]["item_id"], tracker_ids[0]))
-            c.commit()
+            c.execute("INSERT INTO upload_jobs (library_item_id, title, path, tracker, lote_id) VALUES "
+                      "(?, 'x', 'x', ?, ?)", (entries[0]["item_id"], tracker_ids[0], kw["batch_id"]))
+        c.commit()
         raise _SeCae()
 
     monkeypatch.setattr(batches, "enqueue_batch", se_cae)
@@ -760,10 +860,13 @@ def test_si_se_cae_al_encolar_y_cambian_las_reglas_solo_se_rejuzga_lo_no_encolad
     encolar = batches.enqueue_batch
 
     def se_cae(c, entries, tracker_ids, **kw):
+        # An earlier job of the same file and tracker (another attempt, or queued by hand) never counts as this one's.
+        c.execute("INSERT INTO upload_jobs (library_item_id, title, path, tracker, lote_id) VALUES (?, 'x', 'x', ?, "
+                  "'otro')", (entries[0]["item_id"], tracker_ids[0]))
         if llego_a_encolar:
-            c.execute("INSERT INTO upload_jobs (library_item_id, title, path, tracker) VALUES (?, 'x', 'x', ?)",
-                      (entries[0]["item_id"], tracker_ids[0]))
-            c.commit()
+            c.execute("INSERT INTO upload_jobs (library_item_id, title, path, tracker, lote_id) VALUES "
+                      "(?, 'x', 'x', ?, ?)", (entries[0]["item_id"], tracker_ids[0], kw["batch_id"]))
+        c.commit()
         raise _SeCae()
 
     monkeypatch.setattr(batches, "enqueue_batch", se_cae)
