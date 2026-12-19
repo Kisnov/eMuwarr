@@ -59,3 +59,16 @@ def test_api_pending_then_seen(client, auth_headers):
     assert primero["pendiente"] is True
     assert client.post("/api/runtime/novedades/vistas", headers=auth_headers).status_code == 200
     assert client.get("/api/runtime/novedades", headers=auth_headers).json()["pendiente"] is False
+
+
+def test_setup_complete_marks_a_new_install_but_not_a_repeat(conn, monkeypatch):
+    from emuwarez_uploadrr.database import set_state
+    from emuwarez_uploadrr.web.services import setup_service
+    monkeypatch.setattr(setup_service, "get_setup_state",
+                        lambda _c: {"admin_configured": True, "emu_configured": True, "tmdb_configured": True})
+    setup_service.setup_complete(conn)               # first completion: a new install has nothing new to read
+    assert novedades.estado(conn)["pendiente"] is False
+    conn.execute("DELETE FROM app_state WHERE key = ?", (novedades.CLAVE,))
+    set_state(conn, "initialized", "true")
+    setup_service.setup_complete(conn)               # repeated on an installed app that updated: the notice waits
+    assert novedades.estado(conn)["pendiente"] is True

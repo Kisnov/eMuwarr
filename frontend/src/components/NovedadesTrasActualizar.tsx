@@ -20,7 +20,7 @@ export function NovedadesTrasActualizar() {
   if (!estado || visitaEnCurso) return null
   const cerrar = () => { setEstado(null); marcarNovedadesVistas().catch(() => {}) }
   return (
-    <Modal titulo={t('Novedades de la versión {version}', { version: estado.version })} onClose={cerrar} className="modal-wide novedades-modal">
+    <Modal titulo={estado.versiones.length === 1 ? t('Novedades de la versión {version}', { version: estado.versiones[0].version }) : t('Novedades')} onClose={cerrar} className="modal-wide novedades-modal">
       <div className="modal-body">
         {estado.versiones.map(v => (
           <section key={v.version} className="novedades-version">
