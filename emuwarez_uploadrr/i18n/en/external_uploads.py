@@ -43,4 +43,5 @@ external_uploads: dict[str, str] = {
     "la copia necesita sus mismas piezas.":
         "qBittorrent no longer seeds the whole torrent {hash}… of the upload made outside eMuwarr with “{name}”: "
         "the copy needs its very pieces.",
+    "No se pudo encolar por un error inesperado: {error}": "It could not be queued because of an unexpected error: {error}",
 }

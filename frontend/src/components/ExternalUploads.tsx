@@ -71,6 +71,11 @@ export function ExternalUploadsModal({ onClose, onQueued }: {
       r => {
         if (!current) return
         const before = shown.current
+        // qBittorrent not answering a re-read is a failed re-read: the report on screen stays, marks and all.
+        if (before.report && !r.qbit_available) {
+          setRefreshFailure(r.message || t('Sin respuesta de qBittorrent.'))
+          return
+        }
         // The first read marks the trackers something could go to; later ones keep what you chose that is still
         // offered (a tracker whose key went is dropped, a new one is not marked for you).
         const next = before.targets

@@ -215,6 +215,23 @@ describe('ExternalUploadsModal', () => {
     expect(vi.mocked(getExternalUploads).mock.calls.length).toBe(3)
   })
 
+  it('a re-read with qBittorrent not answering keeps the report and the marks, like a failed one', async () => {
+    vi.mocked(getExternalUploads).mockResolvedValueOnce(report({ rows: [row({}), row({ torrent_id: 2, name: 'Otra' })] }))
+      .mockResolvedValueOnce(report({ qbit_available: false, message: 'qBittorrent no responde', rows: [], sources: [] }))
+      .mockResolvedValue(report({ rows: [row({ torrent_id: 2, name: 'Otra' })] }))
+    vi.mocked(alsoUploadExternal).mockResolvedValue(queued())
+    await montar(<ExternalUploadsModal onClose={() => {}} />)
+    await esperar(() => box('Otra'))
+    await pulsar(box('Otra')!)
+    await pulsar(box('Peli 2020 1080p')!)
+    await pulsar(boton('Subir 2 subidas'))
+    await esperar(() => texto().includes('No se pudo volver a leer el informe'))
+    expect(texto()).toContain('qBittorrent no responde')
+    expect(box('Otra')).not.toBeNull()
+    await pulsar(boton('Reintentar'))
+    await esperar(() => !texto().includes('No se pudo volver a leer el informe') && !box('Peli 2020 1080p'))
+  })
+
   it('a failed send says why and keeps the marks', async () => {
     vi.mocked(getExternalUploads).mockResolvedValue(report())
     vi.mocked(alsoUploadExternal).mockRejectedValue(new Error('Falta la clave de API de N.O.B.S'))

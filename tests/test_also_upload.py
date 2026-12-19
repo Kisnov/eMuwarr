@@ -766,6 +766,30 @@ def test_pack_takes_its_episode_names_by_sxxeyy(tmp_path):
         (3, "/o/3.mkv", "Serie 2026 S02E03 JPN.mkv")]
 
 
+def test_a_copy_is_not_written_when_its_source_changed_file_after_the_check(db_conn, monkeypatch, tmp_path, sin_hilos):
+    """Another request can re-adopt the source from another torrent between also_upload's qBittorrent check and the
+    insert: the copy is refused there, never pointed at a file other than the one checked."""
+    _clave(db_conn, "nobs")
+    _iid, emu, ruta = _emu_completada(db_conn, tmp_path)
+    fuente = dict(_fila(db_conn, emu))
+    otra = tmp_path / "Otra.mkv"
+    otra.write_bytes(b"y")
+    db_conn.execute("UPDATE upload_jobs SET prepared_path = ?, adoptada_qbit_hash = 'bb' WHERE id = ?",
+                    (str(otra), emu))
+    db_conn.commit()
+
+    r = uq.queue_copia_a_otro_tracker(db_conn, fuente, "nobs")
+
+    assert r["status"] == "blocked" and r["job"] is None
+    assert "cambió de fichero" in r["errors"][0]
+    assert not db_conn.execute("SELECT 1 FROM upload_jobs WHERE copia_de_job_id = ?", (emu,)).fetchone()
+    # Unchanged, the same source queues its copy.
+    db_conn.execute("UPDATE upload_jobs SET prepared_path = ?, adoptada_qbit_hash = NULL WHERE id = ?",
+                    (str(ruta), emu))
+    db_conn.commit()
+    assert uq.queue_copia_a_otro_tracker(db_conn, fuente, "nobs")["status"] != "blocked"
+
+
 def test_retry_remains_a_copy(db_conn, tmp_path, sin_hilos):
     _clave(db_conn, "nobs")
     iid, emu, _ruta = _emu_completada(db_conn, tmp_path)

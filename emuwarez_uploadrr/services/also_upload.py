@@ -243,11 +243,12 @@ def _blocked(job_id: int, tracker_id: str, reason: str) -> dict:
 
 
 def also_upload(conn: sqlite3.Connection, job_ids: list[int], tracker_ids: list[str],
-                batch_id: str | None = None) -> dict:
+                batch_id: str | None = None, *, partial: list | None = None) -> dict:
     """Encola, para cada subida completada de `job_ids` y cada tracker de `tracker_ids` que no sea el suyo, la subida a
     ese tracker con el mismo fichero. Lo que no se puede se salta con su motivo y el resto sigue. Más de una van con la
     misma etiqueta de lote; con `lote_id`, la de una petición anterior (la ventana manda más de 50 en varias).
-    Devuelve {lote_id, encolados, saltados, resultados}."""
+    Devuelve {lote_id, encolados, saltados, resultados}. `partial`: a list that gets each result as it is decided, so a
+    caller still has them if something raises halfway (external_uploads.also_upload)."""
     job_ids = list(dict.fromkeys(int(i) for i in job_ids))
     tracker_ids = list(dict.fromkeys(tracker_ids))
     if not job_ids or not tracker_ids:
@@ -276,22 +277,24 @@ def also_upload(conn: sqlite3.Connection, job_ids: list[int], tracker_ids: list[
     # The record of an upload made outside eMuwarr goes with that very torrent's pieces: it must still be whole. (A copy
     # made from it seeds its own torrent of those pieces, which the check above already asks for.)
     from .external_uploads import already_yours_on
-    for j in valid.values():
+    # Per job, not per file: a copy of it seeding its own torrent of that file can still go.
+    adopted_gone: dict[int, str] = {}
+    for i, j in valid.items():
         adopted = j.get("adoptada_qbit_hash")
         if adopted and not in_qbit.get(j["prepared_path"]) and adopted not in \
                 seeding_qbit.content_infohashes(conn, j["prepared_path"]):
-            in_qbit[j["prepared_path"]] = i18n.t(
+            adopted_gone[i] = i18n.t(
                 "qBittorrent ya no siembra entero el torrent {hash}… de la subida hecha fuera de eMuwarr con «{name}»: "
                 "la copia necesita sus mismas piezas.", hash=adopted[:8], name=os.path.basename(j["prepared_path"]))
     existing = _uploads_by_tracker(conn, sorted({j["library_item_id"] for j in valid.values()}))
     batch_id = batch_id or (new_batch_id() if len(pairs) > 1 else None)
     memo: dict = {}
 
-    results: list[dict] = []
+    results: list[dict] = partial if partial is not None else []
     for job_id, tracker_id in pairs:
         source = sources[job_id]
         reason = (_source_reason(source) or changed.get(job_id) or _library_reason(conn, source)
-                  or in_qbit.get(source["prepared_path"])
+                  or in_qbit.get(source["prepared_path"]) or adopted_gone.get(job_id)
                   or _target_reason(conn, source, tracker_id, existing)
                   or already_yours_on(conn, source, tracker_id, memo)
                   or _catalog_reason(conn, source, tracker_id))

@@ -229,6 +229,7 @@ def _insert_and_start_queued_job(
     personal_release: bool | None = None,
     tracker: str = trackers.POR_DEFECTO,
     copia_de_job_id: int | None = None,
+    copia_de_estado: tuple | None = None,
     descripcion: str | None = None,
     subir_igualmente: bool = False,
     comprobar_incierta: bool = False,
@@ -340,11 +341,20 @@ def _insert_and_start_queued_job(
                 conn.execute("ROLLBACK")
                 return {"status": "incierta", "job": None, "errors": [aviso]}
         # A copy's source can go meanwhile (an upload made outside whose own request queued nothing deletes its
-        # record): checked where the copy is written, so it never points at nothing.
-        if copia_de_job_id and not conn.execute("SELECT 1 FROM upload_jobs WHERE id = ?",
-                                                (copia_de_job_id,)).fetchone():
-            conn.execute("ROLLBACK")
-            return {"status": "blocked", "job": None, "errors": [i18n.t("Subida no encontrada.")]}
+        # record), or another request can adopt it again from another qBittorrent torrent: checked where the copy is
+        # written, so it never points at nothing nor at a file other than the one checked (`copia_de_estado`: the
+        # source's (prepared_path, adoptada_qbit_hash) as also_upload validated it).
+        if copia_de_job_id:
+            fuente_ahora = conn.execute("SELECT prepared_path, adoptada_qbit_hash FROM upload_jobs WHERE id = ?",
+                                        (copia_de_job_id,)).fetchone()
+            if not fuente_ahora:
+                conn.execute("ROLLBACK")
+                return {"status": "blocked", "job": None, "errors": [i18n.t("Subida no encontrada.")]}
+            if copia_de_estado is not None and tuple(fuente_ahora) != tuple(copia_de_estado):
+                conn.execute("ROLLBACK")
+                return {"status": "blocked", "job": None, "errors": [i18n.t(
+                    "La subida #{job_id} cambió de fichero mientras se encolaba: vuelve a intentarlo.",
+                    job_id=copia_de_job_id)]}
         activa = trabajo_activo(conn, item["id"], tracker)
         if activa:
             conn.execute("ROLLBACK")
@@ -691,6 +701,7 @@ def queue_copia_a_otro_tracker(conn, fuente: dict, tracker: str, *, lote_id: str
         lote_id=lote_id,
         tracker=tracker,
         copia_de_job_id=fuente["id"],
+        copia_de_estado=(fuente.get("prepared_path"), fuente.get("adoptada_qbit_hash")),
         # La misma descripción propia que llevó en el otro tracker.
         descripcion=fuente.get("descripcion"),
         trailer=fuente.get("trailer"),
@@ -1623,9 +1634,12 @@ def library_fingerprints(conn, item_id: int, prepared: str, is_season: bool, *,
     a library file that is no longer that content (another size, or for a full disc not one of its streams) means the
     library was replaced after it was matched, and fingerprints taken now would describe the new release. `linked`:
     it was matched as the library's very file (its path, or a hardlink), so only that same file still is; otherwise
-    another file of the same size is (a copy matched by size, which the report left to review)."""
+    another file of the same size is (a copy matched by size, which the report left to review). With no library file
+    left at all for `item_id`, `prepared`'s own name differs: there is nothing to tell a later replacement by."""
     named = _con_nombres_de_la_fuente(prepared, [(i, f, os.path.basename(f)) for i, f in _library_files(conn, item_id)],
                                       is_season)
+    if not named:
+        return None, [os.path.basename(prepared.rstrip("/\\")) or prepared]
     prints: dict[str, dict | None] = {}
     differs: list[str] = []
     for _i, f, n in named:
