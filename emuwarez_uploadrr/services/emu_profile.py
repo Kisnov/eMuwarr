@@ -123,7 +123,8 @@ def _shown(profile: dict[str, Any]) -> dict[str, Any]:
         elif field == "group":
             shown[field] = _group_name(value)
         elif field == "ratio" and isinstance(value, (int, float)) and not isinstance(value, bool):
-            shown[field] = f"{value:.2f}"  # as UNIT3D writes it, without float noise
+            # Without float noise but without rounding either: 0.999 must stay below 1 for the ratio warning.
+            shown[field] = f"{value:.10g}"
         else:  # username, ratio as text («∞» included)
             shown[field] = None if value is None or isinstance(value, (dict, list)) else str(value)
     return shown

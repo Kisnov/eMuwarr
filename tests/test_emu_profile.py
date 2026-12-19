@@ -302,6 +302,9 @@ def test_a_tracker_that_writes_its_profile_differently_does_not_break_the_panel(
                                  "seedbonus", "hit_and_runs")} == {
         "group": "Núcleo", "uploaded": "1.20 TiB", "downloaded": "0.00 B", "ratio": "21511.57",
         "buffer": "-1.00 GiB", "seeding": 72, "leeching": None, "seedbonus": 1299366.75, "hit_and_runs": 0}
+    # A ratio just below 1 isn't rounded up (the Panel warns below 1), and float noise doesn't show.
+    assert emu_profile._shown({"ratio": 0.999})["ratio"] == "0.999"
+    assert emu_profile._shown({"ratio": 0.1 + 0.2})["ratio"] == "0.3"
     # The group is stored by name too (history and account alerts read it).
     assert get_json_state(conn, "nobs.perfil")["perfil"]["group"] == "Núcleo"
     # eMuwarez's, written the usual way, is unchanged.
