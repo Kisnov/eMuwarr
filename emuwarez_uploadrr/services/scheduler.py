@@ -51,6 +51,7 @@ TASK_EMU_CUENTA = "leer-cuenta-emu"
 TASK_EMU_MIS_SUBIDAS = "leer-mis-subidas-emu"
 TASK_RESUMEN_PETICIONES = "resumen-peticiones"
 TASK_CARPETAS = "identificar-carpetas"
+TASK_INTAKE = "vigilar-carpetas-entrada"
 
 # task_key, name, description, default_interval_minutes, min_interval_minutes, manual_allowed, run_at (HH:MM o None)
 MONTHLY_MINUTES = 43200  # 30 days
@@ -85,6 +86,12 @@ DEFAULT_TASKS: list[tuple[str, str, str, int, int, int, Optional[str]]] = [
         N_("Identificar carpetas manuales"),
         N_("Identifica en TMDb lo que hay en tus carpetas manuales: por el id que lleve el nombre o el .nfo ({tmdb-…}, [imdbid-tt…]), y si no, buscando el título para que confirmes la propuesta. Con miles de títulos lo reparte en pasadas de dos minutos seguidas, y arranca sola al escanear una carpeta con títulos nuevos."),
         60, 15, 1, None,
+    ),
+    (
+        TASK_INTAKE,
+        N_("Vigilar carpetas de entrada"),
+        N_("Mira cada pocos minutos las carpetas manuales marcadas como de entrada. Un fichero nuevo, cuando ya no cambia de tamaño, se escanea, se identifica y se comprueba para sus trackers, y te avisa cuando está listo para subir (o lo encola, si la carpeta sube sola)."),
+        5, 5, 1, None,
     ),
     (
         TASK_INSTANCE_WATCH,
@@ -431,6 +438,12 @@ def _clave_pedida(task_key: str) -> str:
     return f"tarea_pedida:{task_key}"
 
 
+def _run_intake(conn: sqlite3.Connection) -> tuple[str, str, Optional[float]]:
+    # No task_runs row, like vigilar-instancias: every 5 minutes it would fill «Últimas tareas ejecutadas» (SIN_HISTORIAL).
+    from .intake_folder import watch_intake_folders
+    return watch_intake_folders(conn)
+
+
 def pedir_pronto(conn: sqlite3.Connection, task_key: str) -> None:
     """Brings an enabled task forward to the next tick (within a minute), unless it is due sooner already. Asked while
     it runs, it runs again right after: the request is kept apart (app_state) so the end of that run can't lose it."""
@@ -543,7 +556,7 @@ def _con_registro(conn: sqlite3.Connection, task_key: str, trabajo: Callable[[],
 # - la descarga completa del catálogo, que apunta cada lectura del catálogo (completa o de lo nuevo) como «sync-emu-catalog»;
 # - las que corren tan a menudo que llenarían «Últimas tareas ejecutadas»: de ellas, la última ejecución, la de la tarea.
 NOMBRE_EN_TASK_RUNS = {TASK_EMU_CATALOG_FULL: "sync-emu-catalog", TASK_EMU_CATALOG_NEW: "sync-emu-catalog"}
-SIN_HISTORIAL = frozenset({TASK_INSTANCE_WATCH, TASK_EMU_CUENTA, TASK_CARPETAS})
+SIN_HISTORIAL = frozenset({TASK_INSTANCE_WATCH, TASK_EMU_CUENTA, TASK_CARPETAS, TASK_INTAKE})
 # Tasks whose last run found the app busy (an upload running): their retries every minute log at DEBUG.
 _BUSY_LAST_TIME: set[str] = set()
 
@@ -618,6 +631,7 @@ _EXECUTORS = {
     TASK_EMU_CATALOG_NEW: _run_emu_catalog_new,
     TASK_INSTANCE_WATCH: _run_instance_watch,
     TASK_CARPETAS: _run_identificar_carpetas,
+    TASK_INTAKE: _run_intake,
     TASK_EMU_CUENTA: _run_emu_cuenta,
     TASK_EMU_MIS_SUBIDAS: _run_emu_mis_subidas,
     TASK_CHECK_VERSION: _run_check_version,
@@ -785,7 +799,7 @@ def tick_due_tasks() -> list[dict]:
 
 
 __all__ = [
-    "TASK_LIBRARY_SYNC", "TASK_EMU_SYNC", "TASK_EMU_CATALOG_FULL", "TASK_EMU_CATALOG_NEW", "TASK_INSTANCE_WATCH", "TASK_EMU_CUENTA", "TASK_EMU_MIS_SUBIDAS", "TASK_CARPETAS", "TASK_CHECK_VERSION", "TASK_BACKUP", "TASK_MAINTENANCE", "TASK_RESUMEN_PETICIONES", "DEFAULT_TASKS",
+    "TASK_LIBRARY_SYNC", "TASK_EMU_SYNC", "TASK_EMU_CATALOG_FULL", "TASK_EMU_CATALOG_NEW", "TASK_INSTANCE_WATCH", "TASK_EMU_CUENTA", "TASK_EMU_MIS_SUBIDAS", "TASK_CARPETAS", "TASK_INTAKE", "TASK_CHECK_VERSION", "TASK_BACKUP", "TASK_MAINTENANCE", "TASK_RESUMEN_PETICIONES", "DEFAULT_TASKS",
     "ensure_default_tasks", "list_scheduled_tasks", "get_scheduled_task",
     "set_task_interval", "set_task_schedule", "opciones_de_tarea", "set_task_options",
     "zona_horaria", "nombre_zona_horaria", "siguiente_a_hora_fija",

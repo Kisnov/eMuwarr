@@ -519,3 +519,13 @@ def test_api_identificar_errores(client, auth_headers, carpeta_dir, lecturas, bu
                 if it["item_type"] == "movie")
     malo = client.post(f"/api/library/{peli['id']}/identificar", headers=auth_headers, json={"tmdb_id": "abc"})
     assert malo.status_code == 400 and malo.json()["detail"] == "El id de TMDb es un número"
+
+
+def test_nombres_que_dan_ids_distintos_no_cuentan_como_identificados(tmp_path):
+    """Two episodes of one series naming different TMDb ids: that id is left out (the title is searched by name and
+    the user confirms it); a source they agree on stays."""
+    ids = carpeta._ids(["Serie {tmdb-1} {imdb-tt1}/S01E01.mkv", "Serie {tmdb-2} {imdb-tt1}/S01E02.mkv"], [], "tv",
+                       str(tmp_path))
+    assert ids == {"imdb": "tt1"}
+    assert carpeta._ids(["Serie {tmdb-1}/S01E01.mkv", "Serie {tmdb-1}/S01E02.mkv"], [], "tv",
+                        str(tmp_path)) == {"tmdb": "1"}

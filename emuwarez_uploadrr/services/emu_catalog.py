@@ -261,11 +261,17 @@ def _sin_repetidos(rows: list[dict], tracker: Tracker = EMU) -> list[dict]:
     return [{**r, "tracker": tracker.id} for r in {r["torrent_id"]: r for r in rows}.values()]
 
 
+# Held while a tracker's catalog is written, and taken before any write of that connection. The intake folder holds it
+# from its last read of the catalog until the upload is queued, so a catalog read landing in between waits for it.
+CATALOG_WRITES = threading.RLock()
+
+
 def _store_catalog(conn: sqlite3.Connection, rows: list[dict], tracker: Tracker = EMU) -> None:
     """Full replace — used on the first (complete) download."""
-    conn.execute("DELETE FROM emu_catalog WHERE tracker = ?", (tracker.id,))
-    conn.executemany(_INSERT_CATALOG_SQL, _sin_repetidos(rows, tracker))
-    conn.commit()
+    with CATALOG_WRITES:
+        conn.execute("DELETE FROM emu_catalog WHERE tracker = ?", (tracker.id,))
+        conn.executemany(_INSERT_CATALOG_SQL, _sin_repetidos(rows, tracker))
+        conn.commit()
 
 
 def _append_catalog(conn: sqlite3.Connection, rows: list[dict], tracker: Tracker = EMU) -> None:
@@ -273,10 +279,11 @@ def _append_catalog(conn: sqlite3.Connection, rows: list[dict], tracker: Tracker
     que se cortó antes de apuntar hasta dónde llegó) se sustituyen."""
     rows = _sin_repetidos(rows, tracker)
     if rows:
-        conn.executemany("DELETE FROM emu_catalog WHERE tracker = ? AND torrent_id = ?",
-                         [(tracker.id, r["torrent_id"]) for r in rows])
-        conn.executemany(_INSERT_CATALOG_SQL, rows)
-        conn.commit()
+        with CATALOG_WRITES:
+            conn.executemany("DELETE FROM emu_catalog WHERE tracker = ? AND torrent_id = ?",
+                             [(tracker.id, r["torrent_id"]) for r in rows])
+            conn.executemany(_INSERT_CATALOG_SQL, rows)
+            conn.commit()
 
 
 def _check_catalog_complete(rows: list[dict], total: Optional[int], previous: int) -> None:

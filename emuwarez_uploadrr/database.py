@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 DB_FILE = CONFIG_DIR / "emuwarez_uploadrr.db"
 
-SCHEMA_VERSION = 69
+SCHEMA_VERSION = 70
 
 # Fase A del plan multitracker: el tracker de las filas de antes de que hubiera varios. Es `services.trackers.POR_DEFECTO`
 # (aquí en literal para que la base no importe servicios; test_tracker_en_la_base.py comprueba que coinciden).
@@ -881,6 +881,11 @@ def _migrate_ui_recibe_aviso_de_version(conn: sqlite3.Connection) -> None:
 def _migrate_ui_recibe_aviso_de_subida_preparada(conn: sqlite3.Connection) -> None:
     """Esquema 65: el aviso de que el asistente terminó de comprobar una subida, activado en la campana."""
     _activar_evento_en_la_campana(conn, "upload_prepared")
+
+
+def _migrate_ui_receives_intake_notice(conn: sqlite3.Connection) -> None:
+    """Schema 70: the intake folder's notice (something new is ready to upload), turned on in the bell."""
+    _activar_evento_en_la_campana(conn, "intake_ready")
 
 
 def _migrate_tmdb_title_cache(conn: sqlite3.Connection) -> None:
@@ -1989,6 +1994,8 @@ def init_db(conn: Optional[sqlite3.Connection] = None) -> None:
         _migrate_library_items_original_language(conn)
         _migrate_upload_jobs_trailer(conn)
         _migrate_mcp_tokens(conn)
+        if desde < 70:
+            _migrate_ui_receives_intake_notice(conn)
         set_state(conn, "schema_version", str(SCHEMA_VERSION))
         if sin_copia:
             set_state(conn, "migracion_sin_copia", str(version))  # backup_service.avisar_migracion_sin_copia

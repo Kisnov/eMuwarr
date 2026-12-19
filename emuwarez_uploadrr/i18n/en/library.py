@@ -163,4 +163,73 @@ library: dict[str, str] = {
     "No se pudo comprobar el archivo: {error}": "The file could not be checked: {error}",
     "Solo se comprueba el archivo de una película o de un capítulo.": "Only a film's or an episode's file is checked.",
     "Un disco completo no se comprueba así.": "A full disc is not checked this way.",
+    # services/intake_folder.py and its endpoints (intake folders)
+    "Carpeta manual no encontrada": "Manual folder not found",
+    "el catálogo del tracker tiene algo de este título desde que se comprobó":
+        "the tracker's catalog has something of this title since it was checked",
+    "se cortó antes de encolarlo": "it was cut off before it was queued",
+    "Cancelada: la carpeta de entrada cambió de ruta o se borró antes de que empezara.":
+        "Cancelled: the intake folder moved to another path or was deleted before it started.",
+    "la subida leería otro archivo (una copia preparada o una ruta asignada): súbelo tú":
+        "the upload would read another file (a prepared copy or a mapped path): upload it yourself",
+    "es de antes de activar la carpeta de entrada: súbelo tú":
+        "it dates from before the intake folder was turned on: upload it yourself",
+    "no se pudo leer la carpeta al activarla y no hay forma de saber si ya estaba: súbelo tú":
+        "the folder couldn't be read when it was turned on, so there's no telling whether it was already there: "
+        "upload it yourself",
+    "ya se subió (o se está subiendo) a ese tracker": "it was already uploaded (or is uploading) to that tracker",
+    "el archivo cambió mientras se comprobaba": "the file changed while it was being checked",
+    "Ya se están vigilando las carpetas de entrada": "The intake folders are already being checked",
+    "El grupo no puede tener / ni \\ ni pasar de {n} caracteres": "The group can't have / or \\ or be longer than {n} characters",
+    "Elige al menos un tracker para la carpeta de entrada": "Choose at least one tracker for the intake folder",
+    "Falta identificarlo": "It needs identifying",
+    "Hay una sincronización de biblioteca en marcha": "A library sync is running",
+    "Hay una sincronización de biblioteca en marcha: actívala cuando termine":
+        "A library sync is running: turn it on when it finishes",
+    "La carpeta de entrada solo se puede activar en una carpeta manual": "Only a manual folder can be an intake folder",
+    "Listo para subir": "Ready to upload",
+    "No hay carpetas de entrada": "No intake folders",
+    "No se ha subido solo: {motivo}.": "It wasn't uploaded by itself: {motivo}.",
+    "No se ha subido solo a {trackers}: {motivo}.": "It wasn't uploaded by itself to {trackers}: {motivo}.",
+    "No se puede subir": "Can't be uploaded",
+    "Nuevo en una carpeta de entrada": "New in an intake folder",
+    "Nuevo en «{carpeta}»: confirma su ficha de TMDb en Biblioteca para poder subirlo.":
+        "New in «{carpeta}»: confirm its TMDb entry in Library to be able to upload it.",
+    "Nuevo en «{carpeta}»: se ha encolado solo para {trackers} (beta).":
+        "New in «{carpeta}»: it was queued by itself for {trackers} (beta).",
+    "Nuevo en «{carpeta}»: se puede subir a {trackers}.": "New in «{carpeta}»: it can be uploaded to {trackers}.",
+    "Nuevo en «{carpeta}»: {motivo}": "New in «{carpeta}»: {motivo}",
+    "Subida encolada": "Upload queued",
+    "Ya no está en cola": "No longer queued",
+    "Nuevo en «{carpeta}»: se encoló solo, pero esa subida ya no sigue en cola (se canceló o falló).":
+        "New in «{carpeta}»: it was queued on its own, but that upload is no longer queued (it was cancelled or failed).",
+    "no se pudo preparar el nombre": "the name couldn't be prepared",
+    "el nombre tiene avisos (título, fuente o audio)": "the name has warnings (title, source or audio)",
+    "falla una comprobación del entorno (qBittorrent, hosts de imágenes o el tracker)":
+        "an environment check fails (qBittorrent, image hosts or the tracker)",
+    "se identificó con una propuesta de TMDb, no por su id: confírmala tú":
+        "it was identified with a TMDb proposal, not by its id: confirm it yourself",
+    "tomó la ficha de otra copia con el mismo título y año: confírmala tú":
+        "it took the record of another copy with the same title and year: confirm it yourself",
+    "tiene avisos en las comprobaciones, falta leer el catálogo del tracker o ya hay algo de este título":
+        "it has warnings in its checks, the tracker's catalog hasn't been read, or there is already something of this title",
+    "falló al encolarlo (mira el registro)": "queuing it failed (see the log)",
+    "es un enlace a un archivo de fuera de la carpeta de entrada: súbelo tú":
+        "it's a link to a file outside the intake folder: upload it yourself",
+    "no se pudo leer la tabla de montajes para descartar un disco montado dentro: súbelo tú":
+        "the mount table couldn't be read to rule out a disk mounted inside: upload it yourself",
+    "el archivo no es el que se identificó (otro ocupa su ruta): confirma su ficha tú":
+        "the file isn't the one that was identified (another took its path): confirm its record yourself",
+    "su nombre lleva un id de otro título que el de su serie: confirma su ficha tú":
+        "its name carries an id of another title than its series': confirm its record yourself",
+    "la carpeta de entrada cambió de recurso mientras se comprobaba: súbelo tú":
+        "the intake folder switched to another share while it was checked: upload it yourself",
+    "está en otro disco montado dentro de la carpeta de entrada: súbelo tú":
+        "it's on another disk mounted inside the intake folder: upload it yourself",
+    "{listos} listos para subir y {encolados} encolados solos; el resto, por revisar.":
+        "{listos} ready to upload and {encolados} queued on their own; the rest, to review.",
+    "{n} no se han podido subir solos: {motivos}.": "{n} couldn't be uploaded on their own: {motivos}.",
+    "{nuevos} nuevos ({listos} listos para subir, {encolados} encolados) en {carpetas} carpetas de entrada":
+        "{nuevos} new ({listos} ready to upload, {encolados} queued) in {carpetas} intake folders",
+    "{n} nuevos en «{carpeta}»": "{n} new in «{carpeta}»",
 }
