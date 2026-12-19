@@ -1,6 +1,7 @@
 """Tu cuenta de eMuwarez (/api/user): una llamada por hora como mucho, y el último perfil bueno si falla."""
 from __future__ import annotations
 
+import json
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -98,7 +99,7 @@ def test_reads_profile_and_caches_it_for_an_hour(conn, llamadas):
     perfil = get_profile(conn)
     assert llamadas == ["clave"]
     assert perfil["configured"] and perfil["error"] is None and perfil["updated_at"]
-    assert {c: perfil[c] for c in USUARIO} == USUARIO
+    assert {c: perfil[c] for c in USUARIO} == {**USUARIO, "seedbonus": 12345.5}  # the bonus as the Panel reads it
 
     get_profile(conn)
     _intento_hace(conn, timedelta(minutes=59))
@@ -278,3 +279,49 @@ def test_endpoint_returns_the_others(client, auth_headers, conn, llamadas):
     assert cuerpo["tracker"] == "emu" and cuerpo["url"] == "https://emu-warez.com"
     assert [(o["tracker"], o["nombre"], o["username"]) for o in cuerpo["otros"]] == [("nobs", "N.O.B.S", "Kisnov")]
     assert llamadas == ["clave", "clave-nobs"]
+
+
+def test_a_tracker_that_writes_its_profile_differently_does_not_break_the_panel(client, auth_headers, conn, monkeypatch):
+    """A newer UNIT3D (or a fork) sends sizes as bytes, the ratio as a number and the bonus with thousands separators:
+    the Panel used to answer 500 on every load. Each field comes out in the type the Panel reads."""
+    set_setting(conn, "nobs.api_key", "clave-nobs")
+    conn.commit()
+
+    def perfiles(api_key, base_url=None, **kw):
+        if api_key == "clave":
+            return dict(USUARIO)
+        return {"username": 12345, "group": {"name": "Núcleo"}, "uploaded": 1319413953331,
+                "downloaded": 0, "ratio": 21511.57, "buffer": -1073741824, "seeding": "72", "leeching": None,
+                "seedbonus": "1,299,366.75", "hit_and_runs": 0.0}
+
+    monkeypatch.setattr(emu_profile, "emu_get_user", perfiles)
+    resp = client.get("/api/dashboard/emu-perfil", headers=auth_headers)
+    assert resp.status_code == 200
+    otro = resp.json()["otros"][0]
+    assert otro["username"] == "12345"
+    assert {k: otro[k] for k in ("group", "uploaded", "downloaded", "ratio", "buffer", "seeding", "leeching",
+                                 "seedbonus", "hit_and_runs")} == {
+        "group": "Núcleo", "uploaded": "1.20 TiB", "downloaded": "0.00 B", "ratio": "21511.57",
+        "buffer": "-1.00 GiB", "seeding": 72, "leeching": None, "seedbonus": 1299366.75, "hit_and_runs": 0}
+    # A ratio just below 1 isn't rounded up: the Panel warns below 1.
+    assert emu_profile._shown({"ratio": 0.999})["ratio"] == "0.999"
+    assert emu_profile._shown({"ratio": json.loads("0.99999999999")})["ratio"] == "0.99999999999"
+    # The group is stored by name too (history and account alerts read it).
+    assert get_json_state(conn, "nobs.perfil")["perfil"]["group"] == "Núcleo"
+    # eMuwarez's, written the usual way, is unchanged.
+    assert (resp.json()["uploaded"], resp.json()["ratio"], resp.json()["seedbonus"]) == ("1.2 TiB", "4.1", 12345.5)
+
+
+def test_a_group_cached_as_an_object_is_not_an_account_alert(conn, llamadas, monkeypatch):
+    """A profile saved before the group was stored by name holds `{"name": …}`: the same group read again is no change."""
+    avisos = []
+    monkeypatch.setattr(emu_profile, "notify_changes", lambda c, antes, ahora: avisos.append((antes, ahora)))
+    get_profile(conn)
+    guardado = get_json_state(conn, PROFILE_STATE_KEY)
+    guardado["perfil"]["group"] = {"name": "Uploader"}
+    set_json_state(conn, PROFILE_STATE_KEY, guardado)
+    conn.commit()
+    _intento_hace(conn, timedelta(hours=2))
+    get_profile(conn)
+    antes, ahora = avisos[-1]
+    assert antes["group"] == ahora["group"] == "Uploader"

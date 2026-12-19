@@ -362,5 +362,5 @@ def test_task_reads_each_tracker_with_a_key(conn, monkeypatch):
 
     monkeypatch.setattr(emu_profile, "emu_get_user", falso)
     r = scheduler.run_scheduled_task(conn, scheduler.TASK_EMU_CUENTA)
-    assert r["status"] == "failed" and r["summary"] == "eMuwarez: Ratio 4.1 · bonus 12345.50 · N.O.B.S: sin red"
+    assert r["status"] == "failed" and r["summary"] == "eMuwarez: Ratio 4.1 · bonus 12345.5 · N.O.B.S: sin red"
     assert len(_filas(conn)) == 1
