@@ -74,10 +74,11 @@ def _message_with_traceback(record: logging.LogRecord) -> str:
     """The message plus its traceback, if it has one: an «Exception in ASGI application» line is useless without it."""
     message = record.getMessage()
     if record.exc_info and not record.exc_text:
-        record.exc_text = tapar_claves(logging.Formatter().formatException(record.exc_info))
+        record.exc_text = logging.Formatter().formatException(record.exc_info)
     if not record.exc_text:
         return message
-    tb = record.exc_text
+    # Masked here too: another handler may have formatted it first, unmasked, where the record factory isn't installed.
+    tb = tapar_claves(record.exc_text)
     if len(tb) > _MAX_TRACEBACK:
         tb = "…" + tb[-_MAX_TRACEBACK:]
     return f"{message.rstrip()}\n{tb}"

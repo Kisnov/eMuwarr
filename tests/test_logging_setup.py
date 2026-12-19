@@ -45,3 +45,11 @@ def test_the_logs_page_gets_the_traceback_of_an_exception(monkeypatch):
     assert with_tb.startswith("Exception in ASGI application\nTraceback (most recent call last):")
     assert "ValueError" in with_tb and "secreta" not in with_tb
     assert plain == "sin traceback"
+
+
+def test_a_traceback_another_handler_formatted_first_is_still_masked(monkeypatch):
+    monkeypatch.setattr(logging_setup, "_ring", type(logging_setup._ring)(maxlen=10))
+    record = logging.LogRecord("uvicorn.error", logging.ERROR, __file__, 1, "Exception in ASGI application", None, None)
+    record.exc_text = "Traceback (most recent call last):\nValueError: https://x.org/api/user?api_token=secreta"
+    logging_setup.RingBufferHandler().emit(record)
+    assert "secreta" not in logging_setup._ring[0]["message"]
