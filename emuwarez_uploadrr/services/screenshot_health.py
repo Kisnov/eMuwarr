@@ -168,7 +168,7 @@ def _screenshots(conn: sqlite3.Connection) -> list[dict]:
         "SELECT a.upload_job_id, a.url, a.raw_json FROM upload_artifacts a JOIN upload_jobs j ON j.id = a.upload_job_id "
         "WHERE a.artifact_type = 'captura' AND j.status = 'completed' AND a.url IS NOT NULL AND a.url != '' "
         "ORDER BY a.upload_job_id, a.id").fetchall()
-    found = []
+    found: dict[tuple[int, str], dict] = {}
     for job_id, url, raw in rows:
         try:
             data = json.loads(raw or "{}")
@@ -178,14 +178,17 @@ def _screenshots(conn: sqlite3.Connection) -> list[dict]:
             data = {}
         # The stored URL is the direct image when there is one (img_url, raw_url), else the host's page (web_url).
         direct = url in (data.get("img_url"), data.get("raw_url"))
-        probes = {url: direct}
+        # A pack can list one hosted screenshot twice (main set and an episode): one entry per upload and URL, with
+        # every URL its rows hand Uploadrr, since its dead mark is keyed that way.
+        shot = found.setdefault((job_id, url), {"job_id": job_id, "url": url, "direct": direct, "probes": {}})
+        probes = shot["probes"]
+        probes[url] = probes.get(url, False) or direct
         # Uploadrr's description links and shows `raw_url` (uploadrr/src/utils/descgen.py), which can differ from
         # the stored one (a host's thumbnail as img_url): ask it too, since that's what the tracker page shows.
         raw_url = data.get("raw_url")
         if isinstance(raw_url, str) and raw_url.startswith(("http://", "https://")):
-            probes.setdefault(raw_url, True)
-        found.append({"job_id": job_id, "url": url, "direct": direct, "probes": probes})
-    return found
+            probes[raw_url] = True
+    return list(found.values())
 
 
 def dead_reason(state: str) -> Optional[str]:
@@ -205,8 +208,15 @@ def _ask(conn: sqlite3.Connection, groups: dict[str, dict[str, bool]],
     start = bisect_right(ordered, cursor) if cursor else 0
     ordered = ordered[start:] + ordered[:start]
     deadline = clock() + budget_s
-    direct = {u: d for probes in groups.values() for u, d in probes.items()}
+    direct: dict[str, bool] = {}
+    for probes in groups.values():
+        for url, is_direct in probes.items():
+            # A URL that is one screenshot's image and another's page is judged as an image (the stricter check).
+            direct[url] = direct.get(url, False) or is_direct
     states: dict[str, str] = {}
+    # Answers shared at once between groups in the same round: a URL two screenshots share gets one verdict.
+    shared: dict[str, str] = {}
+    shared_lock = threading.Lock()
 
     def ask_one(url: str) -> Optional[str]:
         # Checked as each request starts, not per round: a round already handed to the pool can't run past the time.
@@ -220,9 +230,14 @@ def _ask(conn: sqlite3.Connection, groups: dict[str, dict[str, bool]],
         found: dict[str, str] = {}
         for url in groups[key]:
             # A URL two screenshots share is asked once (a race between threads only costs a second request).
-            state = states.get(url) or found.get(url) or ask_one(url)
+            with shared_lock:
+                state = shared.get(url)
             if state is None:
-                return None  # out of time partway: the whole screenshot waits for the next run
+                state = ask_one(url)
+                if state is None:
+                    return None  # out of time partway: the whole screenshot waits for the next run
+                with shared_lock:
+                    state = shared.setdefault(url, state)  # two threads that asked it at once keep the first answer
             found[url] = state
         return found
 

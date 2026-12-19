@@ -1174,3 +1174,53 @@ def test_the_scan_runs_last_in_its_tick(isolated_db, monkeypatch):
                         lambda conn, key, manual: order.append(key) or {"task_key": key, "status": "completed"})
     scheduler.tick_due_tasks()
     assert order == [scheduler.TASK_BACKUP, scheduler.TASK_MAINTENANCE, scheduler.TASK_SCREENSHOTS]
+
+
+def _add_shot(conn, job, url, **fields):
+    conn.execute("INSERT INTO upload_artifacts (upload_job_id, artifact_type, url, raw_json, created_at) "
+                 "VALUES (?, 'captura', ?, ?, 'now')", (job, url, json.dumps(fields)))
+    conn.commit()
+
+
+def test_a_screenshot_listed_twice_stays_dead_while_either_raw_link_is(db_conn, tmp_path):
+    _u, _r, _i, job = _saved(db_conn, tmp_path)
+    _one_url_each(db_conn)
+    shared = "https://img.example/t/shared.png"
+    _add_shot(db_conn, job, shared, img_url=shared, raw_url="https://img.example/episode.png")
+    _add_shot(db_conn, job, shared, img_url=shared, raw_url="https://img.example/main.png")
+    dead_one = lambda url, direct: sh.GONE if url.endswith("episode.png") else sh.OK  # noqa: E731
+    sh.check(db_conn, probe_fn=dead_one)
+    assert [r["url"] for r in _dead_rows(db_conn)] == [shared]
+    sh.check(db_conn, probe_fn=dead_one)  # the healthy row must not take the mark away
+    assert [r["url"] for r in _dead_rows(db_conn)] == [shared]
+
+
+def test_a_raw_link_two_screenshots_share_is_asked_once(db_conn, tmp_path, monkeypatch):
+    _u, _r, _i, job = _saved(db_conn, tmp_path)
+    _one_url_each(db_conn)
+    monkeypatch.setattr(sh, "WORKERS", 1)  # one thread: the order is fixed and the shared answer is what's tested
+    raw = "https://img.example/full.png"
+    _add_shot(db_conn, job, "https://img.example/t/a.png", img_url="https://img.example/t/a.png", raw_url=raw)
+    _add_shot(db_conn, job, "https://img.example/t/b.png", img_url="https://img.example/t/b.png", raw_url=raw)
+    answers = iter([sh.GONE, sh.OK])
+    asked: list[str] = []
+
+    def probe_fn(url, direct):
+        asked.append(url)
+        return next(answers) if url == raw else sh.OK
+
+    sh.check(db_conn, probe_fn=probe_fn)
+    assert asked.count(raw) == 1
+    assert sorted(r["url"] for r in _dead_rows(db_conn)) == ["https://img.example/t/a.png",
+                                                              "https://img.example/t/b.png"]
+
+
+def test_a_link_that_is_an_image_somewhere_is_asked_as_one(db_conn, tmp_path):
+    _u, _r, _i, job = _saved(db_conn, tmp_path)
+    _one_url_each(db_conn)
+    page = "https://img.example/view/a"
+    _add_shot(db_conn, job, "https://img.example/t/a.png", img_url="https://img.example/t/a.png", raw_url=page)
+    _add_shot(db_conn, job, page, web_url=page)  # the same link stored as the host's page, listed later
+    flags: dict[str, bool] = {}
+    sh.check(db_conn, probe_fn=lambda url, direct: flags.setdefault(url, direct) and sh.OK or sh.OK)
+    assert flags[page] is True
