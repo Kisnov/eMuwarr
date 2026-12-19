@@ -16,6 +16,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from ...database import db, rows_to_dicts
+from ...integrations.base import texto_de_error
 from ...i18n import t
 from ..trackers import Tracker
 from .comun import _now
@@ -153,14 +154,14 @@ def _caidas_entre(conn, urls: set) -> set[str]:
     return caidas
 
 
-def _urls_de_la_fila(fila: dict) -> list[str]:
+def _urls_de_la_fila(captura: dict) -> list[str]:
     """Every URL a stored screenshot hands Uploadrr (its three fields), plus the one it is stored under."""
     try:
-        datos = json.loads(fila.get("raw_json") or "{}")
+        datos = json.loads(captura.get("raw_json") or "{}")
     except (TypeError, ValueError):
         datos = {}
     urls = [datos.get(k) for k in _URLS] if isinstance(datos, dict) else []
-    return [u for u in [fila.get("url"), *urls] if isinstance(u, str) and u]
+    return [u for u in [captura.get("url"), *urls] if isinstance(u, str) and u]
 
 
 def _quitar_caidas(meta_path: Path) -> str | None:
@@ -206,7 +207,7 @@ def _quitar_caidas(meta_path: Path) -> str | None:
             nuevo.unlink(missing_ok=True)
         raise CapturasSinQuitar(t(
             "No se pudieron quitar de la preparación anterior las capturas que ya no cargan ({error}). No se lanza "
-            "Uploadrr, para no publicar enlaces rotos: reinténtalo.", error=exc.strerror or str(exc))) from None
+            "Uploadrr, para no publicar enlaces rotos: reinténtalo.", error=texto_de_error(exc))) from None
     return t("Capturas: {n} de la preparación anterior ya no cargan; Uploadrr las vuelve a subir.", n=quitadas)
 
 
