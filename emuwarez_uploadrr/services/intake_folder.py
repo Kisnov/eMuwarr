@@ -47,6 +47,8 @@ QUEUED = "encolado"
 
 # instance_id -> {path: (size, mtime)} seen by the previous check.
 _OBSERVED: dict[int, dict[str, tuple[int, int]]] = {}
+# When each folder was last seen on the device its baseline was taken on (in memory: after a restart, `activada`).
+_SEEN_AT: dict[int, float] = {}
 # One check at a time (the scheduled one and a «Ejecutar ahora»): two would evaluate and announce the same file.
 _WATCHING = threading.Lock()
 # Saving the rules, and a check's «are the rules it read still the folder's?» with what it then writes or queues: one at
@@ -67,8 +69,10 @@ def _default_rules() -> dict:
     # folder, or now points elsewhere); the next check scans it and does that instead of announcing anything.
     # «generacion» goes up with every save and path change: a check acts only on the rules it read if they still stand.
     # «activada»: when it became an intake folder (or moved); a file last written before that never goes up alone.
+    # «dispositivo»: the device the folder was on when its baseline was taken. Another one means a share was mounted
+    # there (or mounted again): what shows up then isn't new by itself (`_share_changed`).
     return {"enabled": False, "trackers": [trackers.POR_DEFECTO], "tag": "", "anonymous": False, "auto_upload": False,
-            "base_pendiente": False, "generacion": 0, "activada": 0}
+            "base_pendiente": False, "generacion": 0, "activada": 0, "dispositivo": None}
 
 
 def _key(instance_id: int) -> str:
@@ -201,6 +205,8 @@ def get_rules(conn: sqlite3.Connection, instance_id: int) -> dict:
         rules.update({k: v for k, v in stored.items() if k in rules})
     if not isinstance(rules["generacion"], int):
         rules["generacion"] = 0
+    if not isinstance(rules["dispositivo"], int) or isinstance(rules["dispositivo"], bool):
+        rules["dispositivo"] = None
     rules["trackers"] = [t for t in rules["trackers"] if isinstance(t, str) and t in trackers.TRACKERS] if isinstance(
         rules["trackers"], list) else []
     return rules
@@ -251,6 +257,7 @@ def save_rules(conn: sqlite3.Connection, instance_id: int, rules: dict) -> dict:
                 continue   # its list would be of the old path: read the new one
             new["generacion"] = current["generacion"] + 1
             new["activada"] = time.time() if starts and not current["base_pendiente"] else current["activada"]
+            new["dispositivo"] = None if starts else current["dispositivo"]   # a new baseline records its own
             if new["enabled"]:
                 new["base_pendiente"] = starts
                 if starts:
@@ -278,7 +285,8 @@ def folder_moved(conn: sqlite3.Connection, instance_id: int, present: Optional[d
         if rules["enabled"]:
             _store_base(conn, instance_id, present)
             set_setting(conn, _key(instance_id), json.dumps(
-                {**rules, "base_pendiente": True, "generacion": rules["generacion"] + 1, "activada": time.time()},
+                {**rules, "base_pendiente": True, "generacion": rules["generacion"] + 1, "activada": time.time(),
+                 "dispositivo": None},
                 sort_keys=True))
 
 
@@ -347,7 +355,9 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
     """Scans the folder and marks every file in it as already there; then the rules no longer ask for it, unless they
     were saved or the folder moved meanwhile (that edit stands, and the next check takes the baseline again)."""
     from .library import _sin_sincronizar, sync_instance_con_candado
+    from .library.carpeta import ruta_de_carpeta
     sync_instance_con_candado(conn, instance.id)
+    device = _device(ruta_de_carpeta(instance.url))
     stored_base = get_setting_raw(conn, _base_key(instance.id))
     since = _base_since(conn, instance.id)
     listed = _listed(conn, instance.id)
@@ -384,7 +394,8 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
         _store_absent(conn, instance.id, absent)
         delete_setting(conn, _base_key(instance.id))
         current = get_rules(conn, instance.id)
-        set_setting(conn, _key(instance.id), json.dumps({**current, "base_pendiente": False}, sort_keys=True))
+        set_setting(conn, _key(instance.id), json.dumps({**current, "base_pendiente": False, "dispositivo": device},
+                                                       sort_keys=True))
         conn.commit()
 
 
@@ -400,6 +411,33 @@ def _listed(conn: sqlite3.Connection, instance_id: int) -> Optional[dict[str, Op
     if not isinstance(files, dict):
         return None
     return {p: (i if isinstance(i, list) else None) for p, i in files.items() if isinstance(p, str)}
+
+
+def _device(root: str) -> Optional[int]:
+    try:
+        return int(os.stat(root).st_dev)
+    except OSError:
+        return None
+
+
+def _share_changed(conn: sqlite3.Connection, instance, rules: dict) -> None:
+    """The folder is on another device than at its baseline: a share was mounted there after it (or mounted again).
+    Its files can't be told apart from new ones by the list, so the baseline is taken again by when each entry appeared:
+    what was already on the share counts as there, and what appeared since the folder was last seen is announced but
+    never uploaded alone (`.por_fecha`)."""
+    with _RULES:
+        if not _still_stands(conn, instance.id, rules):
+            return
+        since = _SEEN_AT.get(instance.id) or rules.get("activada") or time.time()
+        _OBSERVED.pop(instance.id, None)
+        set_setting(conn, _base_key(instance.id), json.dumps({"desde": since}))
+        current = get_rules(conn, instance.id)
+        set_setting(conn, _key(instance.id), json.dumps(
+            {**current, "base_pendiente": True, "generacion": current["generacion"] + 1, "dispositivo": None},
+            sort_keys=True))
+        conn.commit()
+    logger.info("Carpeta de entrada «%s»: la carpeta está en otro dispositivo (un recurso montado); se vuelve a tomar "
+                "lo que ya había", instance.name)
 
 
 def _base_since(conn: sqlite3.Connection, instance_id: int) -> Optional[float]:
@@ -854,6 +892,12 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
         _take_baseline(conn, instance, rules)   # SyncAlreadyRunning: the next check takes it
         _OBSERVED[instance.id] = _look(ruta_de_carpeta(instance.url))
         return counts
+    device = _device(ruta_de_carpeta(instance.url))
+    if rules.get("dispositivo") is not None and device is not None and device != rules["dispositivo"]:
+        _share_changed(conn, instance, rules)
+        return counts
+    if device is not None:
+        _SEEN_AT[instance.id] = time.time()
     seen = _look(ruta_de_carpeta(instance.url))
     before = _OBSERVED.get(instance.id)
     _OBSERVED[instance.id] = seen

@@ -342,9 +342,11 @@ def test_reglas_validas_y_al_borrar_la_carpeta_se_van(conn, instancia):
     guardadas = _activar(conn, instancia, tag=" GRUPO ")
     assert time.time() - 60 < guardadas.pop("activada") <= time.time()
     assert guardadas == {"enabled": True, "trackers": ["emu"], "tag": "GRUPO", "anonymous": False,
-                         "auto_upload": False, "base_pendiente": True, "generacion": 1}
-    assert intake_folder.get_rules(conn, instancia.id) | {"activada": 0} == guardadas | {"base_pendiente": False,
-                                                                                       "activada": 0}
+                         "auto_upload": False, "base_pendiente": True, "generacion": 1, "dispositivo": None}
+    tras_la_base = intake_folder.get_rules(conn, instancia.id)
+    assert tras_la_base.pop("dispositivo") == os.stat(instancia.url).st_dev   # the baseline records the device
+    assert tras_la_base | {"activada": 0} == {k: v for k, v in guardadas.items() if k != "dispositivo"} | {
+        "base_pendiente": False, "activada": 0}
     remove_instance(conn, instancia.id)
     assert get_setting_raw(conn, f"carpeta_entrada.{instancia.id}") is None
 
@@ -1630,3 +1632,29 @@ def test_el_lote_del_intento_en_curso_manda_sobre_uno_anterior():
     assert intake_folder._attempt_batch({"encolando": ["emu"], "encolando_lote": "nuevo", "lote": "viejo"}) == "nuevo"
     assert intake_folder._attempt_batch({"lote": "viejo"}) == "viejo"
     assert intake_folder._attempt_batch({}) is None
+
+
+def test_un_recurso_montado_despues_de_la_base_no_trae_nada_nuevo(conn, raiz, instancia, falsos, monkeypatch):
+    """The baseline was taken on the mount point's own disk (only a placeholder there); then the share is mounted on
+    it: another device. Its files are taken as already there, not announced, let alone uploaded."""
+    _activar(conn, instancia, auto_upload=True)
+    real = intake_folder._device
+    monkeypatch.setattr(intake_folder, "_device", lambda root: real(root) + 1)   # the share, now mounted
+    monkeypatch.setattr(intake_folder, "_appeared_after", lambda path, since: False)   # its entries are old
+    _dejar(raiz, CON_ID)
+    for _ in range(4):
+        _vigilar(conn)
+    assert _marca(conn, "Oppenheimer")["estado"] == "previo"
+    assert _avisos(conn) == [] and falsos["encolados"] == []
+
+
+def test_lo_que_llega_mientras_cambia_el_recurso_se_avisa_sin_subirse_solo(conn, raiz, instancia, falsos, monkeypatch):
+    _activar(conn, instancia, auto_upload=True)
+    _vigilar(conn)
+    real = intake_folder._device
+    monkeypatch.setattr(intake_folder, "_device", lambda root: real(root) + 1)
+    _dejar(raiz, CON_ID)   # its entry is newer than the last look at the folder
+    for _ in range(4):
+        _vigilar(conn)
+    assert falsos["encolados"] == [] and [a["title"] for a in _avisos(conn)] == ["Listo para subir"]
+    assert "súbelo tú" in _marca(conn, "Oppenheimer")["sin_subir_solo"]
