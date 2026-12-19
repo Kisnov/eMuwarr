@@ -101,7 +101,7 @@ def find_images_by_imdb(imdb_id: str, *, language: str = "es-ES", api_key: str |
 
 
 def search(kind: str, query: str, *, year: int | None = None, language: str = "es-ES", api_key: str | None = None,
-           conn=None) -> list[dict]:
+           conn=None, timeout: int = 20) -> list[dict]:
     """Los resultados de /search/movie o /search/tv (`kind` = "movie" o "tv") para ese título, filtrados por año si
     se da (el de estreno o el del primer episodio)."""
     _key = api_key or _get_tmdb_api_key(conn)
@@ -109,7 +109,8 @@ def search(kind: str, query: str, *, year: int | None = None, language: str = "e
         raise IntegrationError(t("TMDb API key no configurada"))
     anio = "year" if kind == "movie" else "first_air_date_year"
     data = request_json("GET", build_url(_TMDB_BASE, f"search/{kind}",
-                                         {"api_key": _key, "query": query, "language": language, anio: year}))
+                                         {"api_key": _key, "query": query, "language": language, anio: year}),
+                        timeout=timeout)
     resultados = data.get("results") if isinstance(data, dict) else None
     return [r for r in resultados if isinstance(r, dict) and r.get("id")] if isinstance(resultados, list) else []
 
