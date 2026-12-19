@@ -45,4 +45,13 @@ describe('VersionCard novedades', () => {
     await pulsar(boton('Ver novedades'))
     expect(getNovedades).toHaveBeenCalledTimes(1)
   })
+
+  it('says so when the history fails, even if the version itself could not be read', async () => {
+    vi.mocked(getVersionInfo).mockRejectedValue(new Error('sin red'))
+    vi.mocked(getNovedades).mockReset().mockRejectedValue(new Error('x'))
+    await montar(<VersionCard />)
+    await esperar(() => boton('Ver novedades'))
+    await pulsar(boton('Ver novedades'))
+    await esperar(() => texto().includes('No se pudieron cargar las novedades.'))
+  })
 })

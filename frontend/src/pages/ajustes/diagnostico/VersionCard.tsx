@@ -117,9 +117,9 @@ export function VersionCard({ active = true }: { active?: boolean }) {
               </ul>
             </div>
           )}
-          {errorHistorial && <p className="aj-sec-13">{t('No se pudieron cargar las novedades.')}</p>}
         </>
       )}
+      {errorHistorial && <p className="aj-sec-13">{t('No se pudieron cargar las novedades.')}</p>}
       {historial && <NovedadesModal versiones={historial} onClose={() => setHistorial(null)} />}
     </div>
   )
