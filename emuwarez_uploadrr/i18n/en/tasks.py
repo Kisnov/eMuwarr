@@ -130,4 +130,7 @@ tasks: dict[str, str] = {
     "{n} torrents nuevos, {total} en catálogo": "{n} new torrents, {total} in the catalogue",
     "{n} torrents descargados, {total} en catálogo": "{n} torrents downloaded, {total} in the catalogue",
     ", {n} elementos comparados": ", {n} items compared",
+    "Con «Un resumen al día» en Ajustes → Notificaciones, manda a Discord y Telegram un solo mensaje con las peticiones que ya puedes rellenar, cada una con su enlace para subirla. No llama a ningún tracker.":
+        "With «One daily digest» in Settings → Notifications, sends Discord and Telegram a single message with the "
+        "requests you can fill, each with its link to upload it. It calls no tracker.",
 }

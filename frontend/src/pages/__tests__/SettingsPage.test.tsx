@@ -114,6 +114,8 @@ const AJUSTES: SettingsData = {
   notify_discord_events: [],
   notify_telegram_events: [],
   notify_lote_modo: 'por_subida',
+  notify_peticiones_modo: 'al_momento',
+  notify_app_url: null,
   series_ignore_specials: true,
   sincronizar_al_volver_instancia: true,
   recent_activity_limit: 100,
@@ -1525,6 +1527,29 @@ describe('Configuración: notifications', () => {
     expect(payload.notify_lote_modo).toBe('por_subida')
     expect(payload.notify_ui_events).toEqual(['upload_done'])
     expect(payload.notify_discord_events).toEqual([])
+  })
+
+  it('los avisos de peticiones: el resumen diario y la dirección de la app se guardan', async () => {
+    vi.mocked(fetchSettings).mockImplementation(async () => structuredClone(AJUSTES))
+    await notifications()
+    const modo = document.getElementById('aviso-peticiones') as HTMLSelectElement
+    expect(modo.value).toBe('al_momento')
+    expect([...modo.options].map(o => o.textContent)).toEqual(['Una por petición, al momento', 'Un resumen al día'])
+    const direccion = document.getElementById('aviso-direccion-app') as HTMLInputElement
+    expect(direccion.value).toBe('')
+    expect(direccion.placeholder).toBe(window.location.origin)
+
+    await escribir(modo, 'resumen')
+    expect(texto()).toContain('El resumen sale por los canales que tengan marcado')
+    // «Usar la de esta pestaña» fills it with the address the app is open at, and then hides.
+    await pulsar(boton('Usar la de esta pestaña'))
+    expect(direccion.value).toBe(window.location.origin)
+    expect(document.body.textContent).not.toContain('Usar la de esta pestaña')
+    expect(cambios()).toBe('Las notificaciones han cambiado')
+    await pulsar(boton('Guardar'))
+    const payload = vi.mocked(updateSettings).mock.calls[0][0]
+    expect(payload.notify_peticiones_modo).toBe('resumen')
+    expect(payload.notify_app_url).toBe(window.location.origin)
   })
 
   it('marcar un evento cambia lo que se envía', async () => {
