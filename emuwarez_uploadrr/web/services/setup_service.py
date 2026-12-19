@@ -14,6 +14,7 @@ from emuwarez_uploadrr.i18n import t
 from emuwarez_uploadrr.services.instances import list_instances
 
 from .auth_service import admin_exists, create_user
+from ...services import novedades
 from ...services.settings import get_configured, set_setting
 from ...services.trackers import EMU
 
@@ -225,3 +226,5 @@ def setup_complete(conn: sqlite3.Connection) -> None:
     if missing:
         raise SetupError(t("Pasos pendientes: {pasos}", pasos=", ".join(missing)))
     set_state(conn, "initialized", "true")
+    # A new install has nothing «new» to be told about: the pop-up is for installs that update.
+    novedades.marcar_vista(conn)
