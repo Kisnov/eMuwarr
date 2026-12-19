@@ -433,7 +433,7 @@ def _decide(mine: dict, match: dict) -> tuple[Optional[str], Optional[str]]:
     return ("igual" if comparado else None), None
 
 
-def _otra_resolucion(mine: dict, row: dict) -> Optional[str]:
+def _other_resolution(mine: dict, row: dict) -> Optional[str]:
     """"mayor" or "menor" when your copy has another resolution than that torrent (both known), None when it is the
     same or unknown. Another resolution doesn't compete with what is there: trackers look for duplicates per
     resolution. "menor-hd": yours below 1080 against one of 1080 or more (what a tracker with `prefers_1080` still
@@ -458,7 +458,7 @@ def _comparados(mine: dict, rows: list[dict], itype: str) -> list[dict]:
              "codec": r["codec"], "has_spanish": r["has_spanish"], "size": r["size"],
              "release_group": grupo_del_nombre(r["name"]),
              "aporta_audio": _aporta_audio(mine, r),
-             "otra_resolucion": _otra_resolucion(mine, r),
+             "otra_resolucion": _other_resolution(mine, r),
              # A season or an episode: some trackers want the 1080p of a series when there is one (N.O.B.S).
              "serie": itype in ("season", "episode"),
              # El pack de la temporada de un capítulo: ya lo tiene.
@@ -491,7 +491,7 @@ def _aportes(mine: dict, matches: list[dict], eps: Optional[list[dict]] = None, 
             ([{"dim": "idioma", "detail": "ESP"}] if all(m["aporta_audio"] for m in matches) else [])
     if not conclusion or conclusion["nivel"] != "trump":
         return []
-    matches = [m for m in matches if not _convive(m, tracker)]
+    matches = [m for m in matches if not _coexists(m, tracker)]
     veredictos = [m["veredicto"] for m in matches]
     aportes: list[dict] = []
     if "mejor" in veredictos and "igual" not in veredictos and "peor" not in veredictos:
@@ -823,7 +823,7 @@ def catalogo_leido(conn: sqlite3.Connection, tracker: Tracker) -> Optional[str]:
     return get_state(conn, _clave(SYNC_COMPLETED_STATE_KEY, tracker))
 
 
-def _convive(match: dict, tracker: Tracker) -> bool:
+def _coexists(match: dict, tracker: Tracker) -> bool:
     """Whether that torrent is of another resolution that doesn't compete with your copy on `tracker`."""
     otra = match.get("otra_resolucion")
     if otra == "menor-hd":
@@ -851,14 +851,14 @@ def conclusion_duplicados(matches: list[dict], tracker: Tracker = EMU) -> Option
     # Another resolution lives beside yours: a 1080p is not a trump of a 720p, nor a 720p a duplicate of a 1080p. Only
     # the torrents in your resolution are compared (and, where the tracker takes a lower one only when nothing higher
     # exists, the higher ones too).
-    aparte = [m for m in matches if _convive(m, tracker)]
+    aparte = [m for m in matches if _coexists(m, tracker)]
     if len(aparte) == len(matches):
         mayor = all(m.get("otra_resolucion") == "mayor" for m in aparte)
         resoluciones = ", ".join(sorted({m["resolution"] for m in aparte}, key=lambda r: -_res_rank(r)))
         return dicho("otra-resolucion", "mejor" if mayor else None,
                      t("Solo hay otras resoluciones ({resoluciones}): la tuya convive con ellas, así que no es un "
                        "trump ni un duplicado.", resoluciones=resoluciones))
-    matches = [m for m in matches if not _convive(m, tracker)]
+    matches = [m for m in matches if not _coexists(m, tracker)]
     veredictos = [m["veredicto"] for m in matches]
     mejor, igual, peor = (veredictos.count(v) for v in ("mejor", "igual", "peor"))
     # Si algún torrent no se pudo comparar, lo que sigue solo vale para los que sí.

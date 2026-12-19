@@ -49,7 +49,7 @@ import { youtubeId } from './trailer'
 import { useDestinos } from './useDestinos'
 import { useDetallesTemporada } from './useDetallesTemporada'
 import { useNombresTanda } from './useNombresTanda'
-import { guardarBorrador, leerBorrador, olvidarBorrador } from '../../utils/borradorSubida'
+import { guardarBorrador, leerBorrador, olvidarBorrador, type BorradorSubida } from '../../utils/borradorSubida'
 
 // Las pestañas del paso «Nombre y pistas».
 export type PestanaArchivo = 'nomenclatura' | 'pistas' | 'mediainfo'
@@ -214,6 +214,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   // wizard on it (utils/borradorSubida.ts). Not for a batch, which has no description of its own.
   const borradorDe = useRef<number | null>(null)
   const trackersTocados = useRef(false)
+  // The draft's trackers are what a partial queue left to upload (BorradorSubida.pendientes).
+  const colaParcial = useRef(false)
   const esTandaAhora = useRef(false)
   // Something of this item's draft was changed: closing the browser tab warns, since sessionStorage dies with it.
   const escritoEnResumen = useRef(false)
@@ -232,9 +234,12 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   }
   // The trackers chosen last time for this item, if they were changed by hand, less those its rules no longer admit
   // (`reglas`, when known); null: the usual ones.
-  // Opened from a request, its tracker is the starting choice, not the draft's.
+  // Opened from a request, its tracker is the starting choice, not the draft's, unless the draft holds what was left
+  // to upload after a partial queue.
+  const valenGuardados = (b: BorradorSubida | null) => !!b?.trackers && (!preselect?.tracker || !!b.pendientes)
   const trackersGuardados = (id: number | null, reglas?: readonly ReglasConNombre[]) => {
-    const guardados = id != null && !preselect?.tracker ? leerBorrador(id)?.trackers : null
+    const borrador = id != null ? leerBorrador(id) : null
+    const guardados = valenGuardados(borrador) ? borrador!.trackers : null
     if (!guardados) return null
     const admitidos = reglas ? guardados.filter(d => reglas.some(r => r.tracker === d && r.permitido)) : guardados
     // All unticked on purpose stays so; all no longer admitted, the usual ones.
@@ -307,6 +312,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     if (targetId == null || tanda || borradorDe.current !== targetId) return
     const guardado = guardarBorrador(targetId, {
       descripcion, descripcionPorTracker, trailer, trackers: trackersTocados.current ? trackersElegidos : null,
+      pendientes: colaParcial.current,
     })
     // Not kept (the browser refused it): closing the wizard asks again before losing it.
     if (!guardado) editado.current = true
@@ -920,7 +926,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     resumenDe.current = targetId
     const borrador = targetId != null && !tanda ? leerBorrador(targetId) : null
     borradorDe.current = borrador ? targetId : null
-    trackersTocados.current = !!borrador?.trackers && !preselect?.tracker
+    trackersTocados.current = valenGuardados(borrador)
+    colaParcial.current = !!borrador?.pendientes && trackersTocados.current
     // A restored draft is still only in this tab: closing it warns.
     escritoEnResumen.current = !!borrador
     // A batch keeps what was typed for it, except on another target, which starts from the template as always.
@@ -1328,7 +1335,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     const yaEnCola = () => {
       if (!encolados.length) return ''
       // The draft keeps what is still to upload, not the usual ones (the queued tracker would be refused again).
-      tocarBorrador(); trackersTocados.current = true
+      tocarBorrador(); trackersTocados.current = true; colaParcial.current = true
       setTrackersElegidos(prev => prev.filter(x => !encolados.some(e => e.id === x)))
       // Si queda un solo destino con descripción propia, pasa a ser la común: con uno solo es la que se enseña y se sube.
       const quedan = destinos.filter(d => !encolados.some(e => e.id === d.id))

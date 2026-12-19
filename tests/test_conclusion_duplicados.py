@@ -169,8 +169,8 @@ def test_the_season_pack_makes_an_episode_of_another_resolution_a_duplicate():
 
 
 def test_which_other_resolution():
-    from emuwarez_uploadrr.services.emu_catalog import _otra_resolucion
-    otra = lambda mia, suya: _otra_resolucion({"resolution": mia}, {"resolution": suya})  # noqa: E731
+    from emuwarez_uploadrr.services.emu_catalog import _other_resolution
+    otra = lambda mia, suya: _other_resolution({"resolution": mia}, {"resolution": suya})  # noqa: E731
     assert [otra("1080p", "720p"), otra("1080p", "2160p"), otra("720p", "1080p"), otra("576p", "720p"),
             otra("1080p", "1080p"), otra(None, "720p")] == ["mayor", "menor", "menor-hd", "menor", None, None]
     # 1080i and 1080p are the same resolution (1080 lines): they compete, and a 1080i counts as 1080 against a 720p.

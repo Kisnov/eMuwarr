@@ -686,6 +686,27 @@ describe('película', () => {
       expect([casilla('eMuwarez').checked, casilla('N.O.B.S').checked]).toEqual([true, false])
     })
 
+    it("after a partial queue from a request, reopening keeps the trackers still to upload", async () => {
+      m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+      m(subidas.queueUpload)
+        .mockResolvedValueOnce({ status: 'queued', job: { id: 99 } } as never)
+        .mockResolvedValueOnce({ status: 'blocked', errors: ['N.O.B.S no responde'] } as never)
+      const alResumenDeLaPeticion = async () => {
+        await abrir(PELICULA, { preselect: { tracker: 'emu' } })
+        await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+        await pulsar(boton('Continuar'))
+        await esperar(() => texto().includes('✓ Todo listo para subir'))
+      }
+      await alResumenDeLaPeticion()
+      await pulsar(casilla('N.O.B.S'))
+      await pulsar(boton('Subir a eMuwarez y N.O.B.S'))
+      await esperar(() => texto().includes('Ya en cola: eMuwarez'))
+      await desmontar()
+
+      await alResumenDeLaPeticion()
+      expect([casilla('eMuwarez').checked, casilla('N.O.B.S').checked]).toEqual([false, true])
+    })
+
     it('a file read overtaken by another one is dropped when it finishes', async () => {
       await alResumen()
       const archivo = document.querySelector<HTMLInputElement>('.asist-descripcion-archivo input[type="file"]')!

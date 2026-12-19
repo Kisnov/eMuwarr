@@ -8,6 +8,9 @@ export interface BorradorSubida {
   trailer: string
   // null: not touched, the wizard picks its usual ones.
   trackers: string[] | null
+  // Some of the chosen trackers were already queued: `trackers` are the ones still to upload, and they win even over
+  // a request's tracker (that one is done).
+  pendientes?: boolean
 }
 
 const PREFIJO = 'emuwarr.borradorSubida.'
@@ -22,7 +25,8 @@ export function leerBorrador(id: number): BorradorSubida | null {
     const d = dato as Record<string, unknown>
     if (typeof d.descripcion !== 'string' || typeof d.trailer !== 'string' || !esTextos(d.descripcionPorTracker)) return null
     const trackers = Array.isArray(d.trackers) && d.trackers.every(x => typeof x === 'string') ? d.trackers as string[] : null
-    return { descripcion: d.descripcion, descripcionPorTracker: d.descripcionPorTracker, trailer: d.trailer, trackers }
+    return { descripcion: d.descripcion, descripcionPorTracker: d.descripcionPorTracker, trailer: d.trailer, trackers,
+             pendientes: d.pendientes === true }
   } catch {
     return null
   }
