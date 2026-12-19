@@ -306,14 +306,27 @@ def _anotar_ids(raw: dict, anterior: dict, ids: dict) -> bool:
     True when the title still has ids to try, so the scan doesn't search it by name."""
     if ids != (anterior.get("ids") or {}):
         raw.pop("ids_fallidos", None)
+        raw.pop("ia", None)  # asked with other ids: ask again
         if ids:
             # A proposal searched by name before these ids were there: the ids are tried first.
             raw.pop("candidatos", None)
             raw.pop("sugerencia", None)
-            raw.pop("ia", None)
     if ids:
         raw["ids"] = ids
     return bool(ids) and not raw.get("ids_fallidos")
+
+
+def _olvidar_ia_de_otro_capitulo(raw: dict, relativas: set[str]) -> None:
+    """The AI was asked about a series by one of its episodes: when that episode is no longer there, its answer
+    (and the suggestion it made) go, and the series is asked again by one that is."""
+    ia = raw.get("ia")
+    if not isinstance(ia, dict) or not ia.get("ruta"):
+        return
+    if ia["ruta"] in {r.replace("\\", "/") for r in relativas}:
+        return
+    raw.pop("ia", None)
+    if (raw.get("sugerencia") or {}).get("origen") == "ia":
+        raw.pop("sugerencia", None)
 
 
 def _anio(fecha) -> Optional[int]:
@@ -540,6 +553,7 @@ def _escanear_serie(conn, instance: InstanceConfig, raiz: str, clave: str, capit
                    raiz)
         if not _anotar_ids(raw, anterior, ids):
             busquedas.completar("tv", titulo, anio, raw)
+        _olvidar_ia_de_otro_capitulo(raw, {os.path.relpath(ruta, raiz) for ruta, _ in capitulos})
     raw["guessit"] = {"titulo": titulo, "anio": anio, "tipo": "tv"}
     carpetas = {os.path.dirname(ruta) for ruta, _ in capitulos}
     serie_id = upsert_library_item(conn, _item(
@@ -931,12 +945,15 @@ def _sugerir_con_ia(conn, fila: dict, proveedor, plazo: float | None = None) -> 
         logger.info("IA: el proveedor rechaza la pregunta por «%s» (HTTP %s); se pasa al siguiente", fila["title"],
                     exc.status)
         guess = None
+    if guess is not None:
+        sugerida = _propuesta_de_ia(_kind(fila), guess, conn)
+    if _ruta_para_ia(conn, fila) != relativa:
+        return "nada"  # a scan changed the file it was asked about while the model answered: asked again later
     if guess is None:
-        _anotar(conn, fila["id"], {"ia": {"estado": "sin_respuesta"}}, raw)
+        _anotar(conn, fila["id"], {"ia": {"estado": "sin_respuesta", "ruta": relativa}}, raw)
         return "sin_respuesta"
-    sugerida = _propuesta_de_ia(_kind(fila), guess, conn)
     ia = {"estado": "sugerida" if sugerida else "sin_ficha", "titulo": guess.title, "anio": guess.year,
-          "confianza": guess.confidence}
+          "confianza": guess.confidence, "ruta": relativa}
     campos: dict = {"ia": ia}
     if sugerida:
         campos["sugerencia"] = {**sugerida, "origen": "ia", "confianza": guess.confidence}

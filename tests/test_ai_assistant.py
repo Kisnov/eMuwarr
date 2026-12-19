@@ -346,7 +346,7 @@ def test_una_respuesta_inutil_se_marca_y_no_se_repite(conn, raiz, tmdb_falso, ht
     r = carpeta.identificar_pendientes(conn, pausa=0)
     assert r["sugeridas_ia"] == 0 and r["quedan_ia"] == 0
     peli = _peli(conn)
-    assert peli["raw"]["ia"] == {"estado": "sin_respuesta"} and peli["raw"].get("sugerencia") is None
+    assert peli["raw"]["ia"] == {"estado": "sin_respuesta", "ruta": RARO} and peli["raw"].get("sugerencia") is None
 
 
 def test_lo_que_tmdb_no_tiene_queda_sin_ficha(conn, raiz, tmdb_falso, http_falso):
@@ -526,3 +526,37 @@ def test_una_sincronizacion_a_media_pasada_cuenta_lo_sugerido(conn, raiz, tmdb_f
     monkeypatch.setattr(carpeta, "_sugerir_con_ia", segunda_sincroniza)
     r = carpeta.identificar_pendientes(conn, pausa=0)
     assert (r["sugeridas_ia"], r["parada"]) == (1, "sincronizacion")
+
+
+def test_otros_ids_vuelven_a_preguntar():
+    raw = {"ids": {"tmdb": "1"}, "ia": {"estado": "sin_respuesta"}}
+    carpeta._anotar_ids(raw, {"ids": {"tmdb": "1"}}, {})
+    assert "ia" not in raw
+
+
+def test_la_serie_se_pregunta_otra_vez_si_su_capitulo_ya_no_esta(conn, raiz, tmdb_falso, http_falso):
+    primero = "Series/xq7.rara/xq7.rara.S01E01.mkv"
+    _escanear(conn, raiz, primero, "Series/xq7.rara/xq7.rara.S01E02.mkv")
+    _encender(conn)
+    http_falso.responde(respuesta(200, json=_openai("no sé")))
+    carpeta.identificar_pendientes(conn, pausa=0)
+    serie = conn.execute("SELECT * FROM library_items WHERE item_type = 'series'").fetchone()
+    assert json.loads(serie["raw_json"])["ia"] == {"estado": "sin_respuesta", "ruta": primero}
+    (raiz / primero).unlink()
+    library.sync_instance(conn, get_instance(conn, serie["instance_id"]))
+    serie = conn.execute("SELECT * FROM library_items WHERE item_type = 'series'").fetchone()
+    assert "ia" not in json.loads(serie["raw_json"])
+    http_falso.peticiones.clear()
+    carpeta.identificar_pendientes(conn, pausa=0)
+    enviado = json.loads(http_falso.ultima.content)["messages"][1]["content"]
+    assert enviado == "Path: Series/xq7.rara/xq7.rara.S01E02.mkv"
+
+
+def test_un_fichero_cambiado_mientras_contesta_no_se_anota(conn, raiz, tmdb_falso, http_falso, monkeypatch):
+    _escanear(conn, raiz, RARO)
+    _encender(conn)
+    http_falso.responde(respuesta(200, json=_openai(json.dumps(GUESS))))
+    rutas = iter(["Pelis/xq7.rarisimo.2019.mkv", "Pelis/otro.mkv"])
+    monkeypatch.setattr(carpeta, "_ruta_para_ia", lambda conn, fila: next(rutas))
+    assert carpeta.identificar_pendientes(conn, pausa=0)["sugeridas_ia"] == 0
+    assert "ia" not in _peli(conn)["raw"]
