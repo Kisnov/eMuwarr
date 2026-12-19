@@ -766,9 +766,9 @@ def test_pack_takes_its_episode_names_by_sxxeyy(tmp_path):
         (3, "/o/3.mkv", "Serie 2026 S02E03 JPN.mkv")]
 
 
-def test_a_copy_is_not_written_when_its_source_changed_file_after_the_check(db_conn, monkeypatch, tmp_path, sin_hilos):
+def test_a_copy_is_not_written_when_its_source_changed_after_the_check(db_conn, monkeypatch, tmp_path, sin_hilos):
     """Another request can re-adopt the source from another torrent between also_upload's qBittorrent check and the
-    insert: the copy is refused there, never pointed at a file other than the one checked."""
+    insert: the copy is refused there, never pointed at a source other than the one checked."""
     _clave(db_conn, "nobs")
     _iid, emu, ruta = _emu_completada(db_conn, tmp_path)
     fuente = dict(_fila(db_conn, emu))
@@ -781,11 +781,22 @@ def test_a_copy_is_not_written_when_its_source_changed_file_after_the_check(db_c
     r = uq.queue_copia_a_otro_tracker(db_conn, fuente, "nobs")
 
     assert r["status"] == "blocked" and r["job"] is None
-    assert "cambió de fichero" in r["errors"][0]
+    assert r["errors"] == [f"La subida #{emu} cambió mientras se encolaba: vuelve a intentarlo."]
     assert not db_conn.execute("SELECT 1 FROM upload_jobs WHERE copia_de_job_id = ?", (emu,)).fetchone()
+    # Same file and torrent, but taken by another library item: refused too.
+    otro_item = _peli(db_conn, str(tmp_path / "orig-Otra.mkv"))
+    db_conn.execute("UPDATE upload_jobs SET prepared_path = ?, adoptada_qbit_hash = NULL, library_item_id = ? "
+                    "WHERE id = ?", (str(ruta), otro_item, emu))
+    db_conn.commit()
+    assert uq.queue_copia_a_otro_tracker(db_conn, fuente, "nobs")["status"] == "blocked"
+    # Or with other fingerprints of the file: refused too.
+    db_conn.execute("UPDATE upload_jobs SET library_item_id = ?, huellas_preparacion_json = '[1]' WHERE id = ?",
+                    (fuente["library_item_id"], emu))
+    db_conn.commit()
+    assert uq.queue_copia_a_otro_tracker(db_conn, fuente, "nobs")["status"] == "blocked"
     # Unchanged, the same source queues its copy.
-    db_conn.execute("UPDATE upload_jobs SET prepared_path = ?, adoptada_qbit_hash = NULL WHERE id = ?",
-                    (str(ruta), emu))
+    db_conn.execute("UPDATE upload_jobs SET huellas_preparacion_json = ? WHERE id = ?",
+                    (fuente["huellas_preparacion_json"], emu))
     db_conn.commit()
     assert uq.queue_copia_a_otro_tracker(db_conn, fuente, "nobs")["status"] != "blocked"
 

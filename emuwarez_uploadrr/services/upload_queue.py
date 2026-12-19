@@ -210,6 +210,11 @@ def _esperar_a_la_anterior(job_id: int) -> bool:
         time.sleep(ESPERA_ENTRE_TRACKERS_S)
 
 
+# What external_uploads._adopt_row may rewrite on a source nothing copies yet: a copy is written only if these are
+# still what «Subir también a…» checked.
+_COPY_SOURCE_STATE = ("library_item_id", "prepared_path", "adoptada_qbit_hash", "huellas_preparacion_json")
+
+
 def _insert_and_start_queued_job(
     conn, item: dict, *,
     request_item_id: int | None = None,
@@ -341,11 +346,11 @@ def _insert_and_start_queued_job(
                 conn.execute("ROLLBACK")
                 return {"status": "incierta", "job": None, "errors": [aviso]}
         # A copy's source can go meanwhile (an upload made outside whose own request queued nothing deletes its
-        # record), or another request can adopt it again from another qBittorrent torrent: checked where the copy is
-        # written, so it never points at nothing nor at a file other than the one checked (`copia_de_estado`: the
-        # source's (prepared_path, adoptada_qbit_hash) as also_upload validated it).
+        # record), or another request can adopt it again (another torrent, library item or fingerprints): checked where
+        # the copy is written, so it never points at nothing nor at a source other than the one checked
+        # (`copia_de_estado`: the source's _COPY_SOURCE_STATE as also_upload validated it).
         if copia_de_job_id:
-            fuente_ahora = conn.execute("SELECT prepared_path, adoptada_qbit_hash FROM upload_jobs WHERE id = ?",
+            fuente_ahora = conn.execute(f"SELECT {', '.join(_COPY_SOURCE_STATE)} FROM upload_jobs WHERE id = ?",
                                         (copia_de_job_id,)).fetchone()
             if not fuente_ahora:
                 conn.execute("ROLLBACK")
@@ -353,7 +358,7 @@ def _insert_and_start_queued_job(
             if copia_de_estado is not None and tuple(fuente_ahora) != tuple(copia_de_estado):
                 conn.execute("ROLLBACK")
                 return {"status": "blocked", "job": None, "errors": [i18n.t(
-                    "La subida #{job_id} cambió de fichero mientras se encolaba: vuelve a intentarlo.",
+                    "La subida #{job_id} cambió mientras se encolaba: vuelve a intentarlo.",
                     job_id=copia_de_job_id)]}
         activa = trabajo_activo(conn, item["id"], tracker)
         if activa:
@@ -701,7 +706,7 @@ def queue_copia_a_otro_tracker(conn, fuente: dict, tracker: str, *, lote_id: str
         lote_id=lote_id,
         tracker=tracker,
         copia_de_job_id=fuente["id"],
-        copia_de_estado=(fuente.get("prepared_path"), fuente.get("adoptada_qbit_hash")),
+        copia_de_estado=tuple(fuente.get(c) for c in _COPY_SOURCE_STATE),
         # La misma descripción propia que llevó en el otro tracker.
         descripcion=fuente.get("descripcion"),
         trailer=fuente.get("trailer"),
