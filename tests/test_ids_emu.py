@@ -4,39 +4,31 @@ Uploadrr envía con ella los ids de la subida; la app pone con ella el nombre a 
 """
 from __future__ import annotations
 
-import importlib.util
 import logging
-from pathlib import Path
 
 import pytest
 
 from emuwarez_uploadrr.integrations import emu
-
-CARPETA_UPLOADRR = Path(__file__).resolve().parents[1] / "uploadrr"
+from emuwarez_uploadrr.services import tracker_definition, trackers
 
 
 @pytest.fixture(scope="module")
-def ids_uploadrr():
-    """`src/utils/ids_tracker.py` de Uploadrr (solo stdlib), el que carga EMU.py."""
-    spec = importlib.util.spec_from_file_location("_uploadrr_ids_real", CARPETA_UPLOADRR / "src/utils/ids_tracker.py")
-    modulo = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(modulo)
-    return modulo
+def tabla():
+    """El fichero de eMuwarez tal como lo da por bueno `tracker_definition` (el mismo módulo que usa Uploadrr)."""
+    return tracker_definition.load(trackers.definitions_dir() / "EMU.json")
 
 
-def test_la_app_y_uploadrr_leen_el_mismo_fichero(ids_uploadrr):
-    assert emu.RUTA_IDS_EMU.resolve() == ids_uploadrr.ruta_ids("EMU").resolve()
-    tabla = ids_uploadrr.cargar_ids("EMU")  # la que Uploadrr da por buena
+def test_la_app_y_uploadrr_leen_el_mismo_fichero(tabla):
+    assert emu.RUTA_IDS_EMU.resolve() == (trackers.definitions_dir() / "EMU.json").resolve()
     for seccion, etiquetas in (("categories", emu.EMU_CATEGORIAS), ("types", emu.EMU_TIPOS),
                                ("resolutions", emu.EMU_RESOLUCIONES)):
         assert etiquetas == {e["id"]: e["label"] for e in tabla[seccion] if "label" in e}
 
 
-def test_cada_tipo_que_la_app_da_por_bueno_tiene_id_en_la_tabla(ids_uploadrr):
+def test_cada_tipo_que_la_app_da_por_bueno_tiene_id_en_la_tabla(tabla):
     """La comprobación «tipo» deja subir solo con un `-t` de _UPLOADRR_TYPES: ninguno puede acabar en el tipo 0."""
     from emuwarez_uploadrr.services.uploadrr_contract import _UPLOADRR_TYPES
-    tokens = {t for e in ids_uploadrr.cargar_ids("EMU")["types"] for t in e["tokens"]}
-    assert set(_UPLOADRR_TYPES.values()) <= tokens
+    assert set(_UPLOADRR_TYPES.values()) <= {t for e in tabla["types"] for t in e["tokens"]}
 
 
 def test_las_etiquetas_no_cambian():

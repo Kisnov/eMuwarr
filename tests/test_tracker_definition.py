@@ -1,7 +1,7 @@
 """The tracker files (`uploadrr/data/trackers/<X>.json`, version 2) and what reads them: tracker_definition checks a
 file whole, and services/trackers.py builds the app's tracker list from them.
 
-- every shipped file is valid, and Uploadrr's own reader (`src/utils/ids_tracker.py`) takes it too;
+- every shipped file is valid, and Uploadrr reads it with a byte-identical copy of the same module;
 - a file with a mistake stops with a message that names the file and the key, and never gives a half-read tracker;
 - what a file leaves out is the family's default.
 """
@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import copy
 import dataclasses
-import importlib.util
 import json
 from pathlib import Path
 
@@ -48,13 +47,21 @@ def test_the_app_reads_the_files_of_this_checkout():
     assert {f"{t.uploadrr}.json" for t in trackers.TRACKERS.values()} == {p.name for p in FILES.glob("*.json")}
 
 
-def test_every_shipped_file_is_valid_for_the_app_and_for_uploadrr():
-    spec = importlib.util.spec_from_file_location("_ids_tracker_real", ROOT / "uploadrr/src/utils/ids_tracker.py")
-    uploadrr_reader = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(uploadrr_reader)
-    for path in sorted(FILES.glob("*.json")):
-        definition = td.load(path)
-        assert uploadrr_reader.cargar_ids(definition["tracker"])["tracker"] == path.stem
+def test_every_shipped_file_is_valid():
+    assert [td.load(path)["tracker"] for path in sorted(FILES.glob("*.json"))] == sorted(
+        t.uploadrr for t in trackers.TRACKERS.values())
+
+
+def test_uploadrr_reads_the_files_with_the_same_module():
+    """Uploadrr can't import the app, so it carries a copy: one check of a file, never two that drift apart."""
+    ours = Path(td.__file__).read_bytes()
+    assert ours == (ROOT / "uploadrr" / "src" / "utils" / "tracker_definition.py").read_bytes()
+    # Uploadrr still runs on Python 3.9 outside the image: nothing newer than it, nothing outside the stdlib.
+    import ast
+    imported = {(node.module if isinstance(node, ast.ImportFrom) else alias.name).split(".")[0]
+                for node in ast.walk(ast.parse(ours)) if isinstance(node, (ast.Import, ast.ImportFrom))
+                for alias in node.names}
+    assert imported == {"__future__", "json", "re", "pathlib", "typing"}
 
 
 def test_emuwarez_comes_first_and_is_the_default():
@@ -87,6 +94,22 @@ def test_what_makes_each_tracker_different_is_read_from_its_file():
     assert t["rf"].movies_only and t["ihd"].min_resolution == 1080
     assert "YIFY" in t["dark"].banned_groups and t["lt"].banned_groups == ("EVO", "BTM", "ZAX")
     assert not t["emu"].banned_groups and not t["nobs"].banned_groups and not t["rf"].banned_groups
+
+
+def test_what_uploadrr_does_differently_per_tracker_is_in_the_file_too():
+    """What used to be code in each tracker's Uploadrr class."""
+    d = {path.stem: td.load(path) for path in FILES.glob("*.json")}
+    assert [name for name, x in sorted(d.items()) if x["rules"]["bans_adult"]] == ["RF"]
+    assert [name for name, x in sorted(d.items()) if x["naming"]["format"] == "latino"] == ["LT"]
+    assert d["IHD"]["naming"]["replace"] == {"DUAL": "Dual-Audio", "MULTI": "Multi"}
+    assert d["OE"]["type_by_codec"]["encode"] == {"hevc": 10, "h265": 10, "x265": 10, "avc": 15, "h264": 15,
+                                                  "x264": 15, "av1": 14, "*": 16}
+    assert [name for name, x in sorted(d.items()) if x["type_by_codec"]] == ["OE"]
+    # The `source` of the .torrent is part of its infohash: these never change.
+    assert {name: x["upload"]["source_flag"] for name, x in d.items()} == {
+        "EMU": "eMuwarez", "NOBS": "NOBS", "MNV": "Milnueve", "TTR": "TTR", "LT": 'Lat-Team "Poder Latino"',
+        "DARK": "DarkPeers", "OE": "OE", "RF": "ReelFliX", "IHD": "InfinityHD"}
+    assert d["EMU"]["upload"]["torrent_comment"] == "" and "Lat-Team" in d["LT"]["upload"]["torrent_comment"]
 
 
 def test_no_tracker_id_can_be_one_of_the_apps_settings_namespaces():
@@ -177,6 +200,13 @@ def test_a_file_with_only_its_site_and_ids_is_a_plain_spanish_speaking_tracker(t
                                              prefijo_ajustes="new", uploadrr="NEW")
 
 
+def test_a_file_that_says_nothing_about_the_upload_gets_the_plain_one():
+    definition = td.validate(_minimal())
+    assert definition["upload"] == {"source_flag": "New", "torrent_comment": ""}  # the source flag: its name
+    assert definition["naming"] == {"style": "emu", "format": "standard", "replace": {}}
+    assert definition["type_by_codec"] == {} and definition["rules"]["bans_adult"] is False
+
+
 def test_trackers_without_an_order_go_last_by_id(tmp_path):
     for name, site_id in (("ZZZ", "zzz"), ("AAA", "aaa")):
         _write(tmp_path, {**_minimal(), "tracker": name, "site": {**_minimal()["site"], "id": site_id}})
@@ -233,6 +263,19 @@ def _changed(path: str, value) -> dict:
     ("rules.group_required_types", ["web-dl"], "lowercase, no hyphens): web-dl"),
     ("naming", "uploadrr", "naming"),
     ("naming.style", "english", "naming.style"),
+    ("naming.format", "english", "naming.format"),
+    ("naming.replace", ["DUAL"], "naming.replace"),
+    ("naming.replace", {"DUAL": ""}, "naming.replace.DUAL"),
+    ("rules.bans_adult", "yes", "rules.bans_adult"),
+    ("upload", "OE", "upload"),
+    ("upload.source_flag", "", "upload.source_flag"),
+    ("upload.coment", "x", "coment"),
+    ("type_by_codec", {"encode": {}}, "type_by_codec"),
+    ("type_by_codec", {"encode": 15}, "type_by_codec"),
+    ("type_by_codec", {"webrip": {"*": 16}}, "names a type its table doesn't have: webrip"),
+    ("type_by_codec", {"encode": {"H.264": 15}}, "'H.264'"),
+    ("type_by_codec", {"encode": {"avc": 99}}, "an id its types don't have: 99"),
+    ("type_by_codec", {"encode": {"avc": "15"}}, "type_by_codec.encode.avc"),
     ("image_hosts", ["imgbox", 3], "image_hosts[1]"),
     ("types", [{"id": "4", "tokens": ["webdl"]}], "types[0]"),
     ("types", [{"id": 4}], "types[0].tokens"),

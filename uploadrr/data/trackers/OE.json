@@ -1,7 +1,7 @@
 {
   "version": 2,
   "tracker": "OE",
-  "description": "Ids de UNIT3D de OnlyEncodes+ (onlyencodes.cc), de su formulario de subida el 03/12/2026 (docs/trackers-ids.md). Uploadrr envía el id del token que recibe; una entrada sin tokens solo se etiqueta, nunca se envía. No tiene WEBRip ni HDTV: esas copias no se suben ahí. Los encodes van a 10 (x265), 15 (x264) o 14 (AV1) según el códec (OE.get_type_id); el token «encode» del 10 solo dice que acepta encodes.",
+  "description": "Ids de UNIT3D de OnlyEncodes+ (onlyencodes.cc), de su formulario de subida el 03/12/2026 (docs/trackers-ids.md). Uploadrr envía el id del token que recibe; una entrada sin tokens solo se etiqueta, nunca se envía. No tiene WEBRip ni HDTV: esas copias no se suben ahí. Los encodes van a 10 (x265), 15 (x264), 14 (AV1) o 16 (otro códec) según el códec (`type_by_codec`); el token «encode» del 10 solo dice que acepta encodes.",
   "site": {"id": "oe", "name": "OnlyEncodes+", "url": "https://onlyencodes.cc", "platform": "unit3d", "order": 60, "requests_api": false},
   "rules": {
     "language": "english",
@@ -25,6 +25,8 @@
   },
   "naming": {"style": "uploadrr"},
   "image_hosts": ["imgbox", "fastpic", "imgbb", "lensdump", "ptscreens", "onlyimage", "imghost"],
+  "upload": {"source_flag": "OE"},
+  "type_by_codec": {"encode": {"hevc": 10, "h265": 10, "x265": 10, "avc": 15, "h264": 15, "x264": 15, "av1": 14, "*": 16}},
   "categories": [
     {"id": 1, "label": "Movie", "tokens": ["movie"]},
     {"id": 2, "label": "TV Show", "tokens": ["tv"]}

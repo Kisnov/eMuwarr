@@ -22,7 +22,7 @@
     ],
     "notes": "Banned groups from its wikis/5, read 2026-12-11. EVO (allowed for WEB-DL only) and MT/MTeam (allowed for Full Disc only) are left out: the exceptions are not modelled."
   },
-  "naming": {"style": "uploadrr"},
+  "naming": {"style": "uploadrr", "replace": {"DUAL": "Dual-Audio", "MULTI": "Multi"}},
   "categories": [
     {"id": 1, "label": "Movies", "tokens": ["movie"]},
     {"id": 2, "label": "TV", "tokens": ["tv"]},

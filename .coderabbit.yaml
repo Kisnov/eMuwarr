@@ -35,9 +35,10 @@ reviews:
         - Cambios que necesitan varias piezas: señala la que falte en el PR.
           - Tracker nuevo: su fichero uploadrr/data/trackers/<X>.json (versión 2: `site`, `rules`, `naming`,
             `image_hosts` y los ids sacados de su formulario, con fila en docs/trackers-ids.md; lo valida
-            services/tracker_definition.py y de él sale la fila de services/trackers.py), su clase `Unit3dConTabla` y
-            su logo en frontend/src/assets/trackers/<id>.png (tests/test_complete_trackers.py). Una regla o un id de
-            un tracker va en su fichero, no en el código.
+            services/tracker_definition.py, copiado byte a byte en uploadrr/src/utils/, y de él salen la fila de
+            services/trackers.py y su clase de Uploadrr, que no tiene código propio) y su logo en
+            frontend/src/assets/trackers/<id>.png (tests/test_complete_trackers.py). Una regla o un id de un tracker
+            va en su fichero, no en el código.
           - Ajuste nuevo: una entrada en services/ajustes_registro.py (o en OUTSIDE_REGISTRY de web/api/settings.py si
             es JSON), leído solo por services/settings.py, su campo en el frontend con su texto en `t()` y su entrada
             en inglés.

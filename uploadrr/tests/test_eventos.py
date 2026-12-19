@@ -15,8 +15,9 @@ import torf
 
 import upload
 from contrato_eventos import validar, validar_linea_final
-from src.trackers.EMU import EMU
-from src.trackers.NOBS import NOBS
+from src.trackers.unit3d_tabla import clase_de
+EMU = clase_de("EMU")
+NOBS = clase_de("NOBS")
 from flujo_emu import (
     EPISODIO,
     GOLDEN,
@@ -514,7 +515,7 @@ def test_base_desde_sigue_con_el_otro_tracker_si_qbittorrent_y_emu_fallan(flujo,
     flujo.tracker.routes[("GET", "/api/torrents/42")] = lambda q: (522, b"")
     flujo.tracker.routes[("GET", "/api/torrents/77")] = lambda q: (200, {"data": {"attributes": atributos}})
     flujo.config["TRACKERS"]["MNV"] = {"api_key": TOKEN, "anon": False}
-    from src.trackers.MNV import MNV
+    MNV = clase_de("MNV")
     monkeypatch.setattr(MNV, "domain", flujo.tracker.url)
     _sin_hashear(monkeypatch)
 

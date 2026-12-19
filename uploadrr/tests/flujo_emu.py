@@ -37,7 +37,8 @@ from src import clients
 from src.databases import imdb
 from src.mediainfo import MediaInfoHandler
 from src.progress import ProgressManager
-from src.trackers.EMU import EMU
+from src.trackers.unit3d_tabla import clase_de
+EMU = clase_de("EMU")
 from src.utils.console import console
 from tracker_falso import FakeTracker
 

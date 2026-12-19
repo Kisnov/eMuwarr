@@ -24,8 +24,8 @@ class Tracker:
     url: str              # origen fijo: si el tracker cambia de dominio, se cambia en su fichero
     plataforma: str       # "unit3d": habla con integrations/cliente_unit3d.py
     prefijo_ajustes: str  # espacio de nombres de sus ajustes: `emu` → emu.api_key, emu.username…
-    uploadrr: str         # su nombre en Uploadrr: `-tk`, TRACKERS.<uploadrr> y src/trackers/<uploadrr>.py
-    hosts_imagen: tuple[str, ...] = ()  # los `allowed_imghosts` de su clase en Uploadrr; vacío: cualquiera
+    uploadrr: str         # su nombre en Uploadrr: `-tk`, TRACKERS.<uploadrr> y data/trackers/<uploadrr>.json
+    hosts_imagen: tuple[str, ...] = ()  # `image_hosts` de su fichero (los `allowed_imghosts` de Uploadrr); vacío: cualquiera
     # What it refuses besides the language (tracker_rules.rules_for_upload): release groups, series, low resolutions.
     banned_groups: tuple[str, ...] = ()
     movies_only: bool = False

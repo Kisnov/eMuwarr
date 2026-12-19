@@ -11,6 +11,7 @@
     "notes": "Catalan-only audio counts only for an anime series («Anime en Catalan» is a series category): the staff does not take other series or films with only Catalan audio (2026-12-09). A 720p is taken only when there is no 1080p («solo si no hay 1080p»)."
   },
   "naming": {"style": "emu"},
+  "upload": {"torrent_comment": "Torrent descargado de Milnueve."},
   "categories": [
     {"id": 1, "label": "Películas", "tokens": ["movie"]},
     {"id": 2, "label": "Series", "tokens": ["tv"]},

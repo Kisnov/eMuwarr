@@ -9,6 +9,7 @@
     "notes": "Series: 720p is taken, «1080p si existe»; films have no minimum."
   },
   "naming": {"style": "emu"},
+  "upload": {"source_flag": "NOBS", "torrent_comment": "Torrent descargado de N.O.B.S."},
   "categories": [
     {"id": 1, "label": "Movies", "tokens": ["movie"]},
     {"id": 2, "label": "TV", "tokens": ["tv"]},

@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import pytest
 
-from src.trackers.IHD import IHD
+from src.trackers.unit3d_tabla import clase_de
+IHD = clase_de("IHD")
 
 
 @pytest.mark.parametrize("name, esperado", [

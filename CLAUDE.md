@@ -211,16 +211,17 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   `rules` (`language` emu/spanish/english/latin plus `accepts_catalan`/`latino_category`, read by
   `services/tracker_rules.py`; `banned_groups`, `movies_only` and `min_resolution`, checked first by `rules_for_upload`;
   `prefers_1080`/`prefers_1080_series`, read by the duplicate rule),
-  `naming` (`emu`: eMuwarez's name as `-mt`; `uploadrr`: no `-mt`, so Uploadrr's class names it), `image_hosts` and its ids
+  `naming` (`emu`: eMuwarez's name as `-mt`; `uploadrr`: no `-mt`, so Uploadrr names it, the way `format`/`replace` say),
+  `image_hosts`, `upload` (`source_flag`, `torrent_comment`), `type_by_codec` and its ids
   (read from its `/torrents/create` form, never guessed; a row in `docs/trackers-ids.md`). `services/trackers.py` builds
-  `TRACKERS` from those files at import (a bad file stops the app with the reason), so the app needs no row. It reads
-  the `uploadrr/data/trackers` next to its package (the image carries that copy too) and no other folder, and
-  doesn't start without it: the address a tracker's key is sent to comes from these files. An upload is only launched with an
-  Uploadrr whose file for that tracker is the one the app read when it started (`check_tracker_file`, like
-  `sin_config_por_subida`; `trackers.file_as_read`). It still
-  needs a `Unit3dConTabla` class with no console questions, and its logo in `frontend/src/assets/trackers/<id>.png`.
-  `tests/test_complete_trackers.py` fails when one is
-  missing. Everything else follows: its key in Settings (`ajustes_registro` generates it; GET `/settings` lists
+  `TRACKERS` from those files at import (a bad file stops the app with the reason), and Uploadrr its class
+  (`src/trackers/unit3d_tabla.py`, one generic class; `uploadrr/src/utils/tracker_definition.py` is a byte-identical copy
+  of the app's module), so a tracker has no code of its own on either side. The app reads the `uploadrr/data/trackers`
+  next to its package (the image carries that copy too) and no other folder, and doesn't start without it: the address a
+  tracker's key is sent to comes from these files. An upload is only launched with an Uploadrr whose file for that
+  tracker is the one the app read when it started (`check_tracker_file`, like `sin_config_por_subida`;
+  `trackers.file_as_read`). It still needs its logo in
+  `frontend/src/assets/trackers/<id>.png` (`tests/test_complete_trackers.py`). Everything else follows: its key in Settings (`ajustes_registro` generates it; GET `/settings` lists
   `other_trackers`, PUT takes `tracker_api_keys`), its id labels (`emu._etiquetas_de`), its series categories (labels whose
   tokens are all `tv*`) and its rate limit (`limitador_compartido.DEFAULT_CAPACITY` unless `CAPACIDAD` lists it). The
   English rule needs `library_items.original_language` (from Radarr/Sonarr; NULL, so blocked, until the next sync).
@@ -318,7 +319,7 @@ Before calling a change done:
 - Holding an SQLite write transaction across a network call; logging or returning a raw URL with a key in it
   (`url_sin_claves`).
 - Changing one side of the Uploadrr contract, or one of the byte-identical copies (`limitador_compartido.py`,
-  `cliente_unit3d.py`), but not the other.
+  `cliente_unit3d.py`, `tracker_definition.py`), but not the other.
 - A new `setInterval` instead of a push event; raw `vh`/`dvh` in CSS (use `calc(var(--vh100) * …)`).
 - `services/` importing from `web/`, SQL in `web/`, a setting read outside `services/settings.py`.
 - A tracker's rule or id written in code instead of its tracker file (`uploadrr/data/trackers/<X>.json`).

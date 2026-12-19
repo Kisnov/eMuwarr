@@ -7,7 +7,8 @@ import pytest
 
 from src import videoprocessor as vp
 from src.mediainfo import MediaInfoHandler
-from src.trackers.EMU import EMU
+from src.trackers.unit3d_tabla import clase_de
+EMU = clase_de("EMU")
 
 
 @pytest.mark.parametrize(
