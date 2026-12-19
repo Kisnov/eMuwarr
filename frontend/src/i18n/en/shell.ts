@@ -13,6 +13,8 @@ export const shell: Record<string, string> = {
   'Configuración': 'Settings',
   'Subir': 'Upload',
   'Saltar al contenido': 'Skip to content',
+  'Novedades de la versión {version}': 'What\'s new in version {version}',
+  'Entendido': 'Got it',
   'Bienvenida': 'Welcome',
   'Crear admin': 'Create admin',
   'Proveedores de vídeo': 'Video providers',

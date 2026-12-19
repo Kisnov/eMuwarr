@@ -209,3 +209,23 @@ export function getInformeDeFallo(opciones: { jobId?: number; ocultar: boolean }
   if (opciones.jobId !== undefined) qs.set('job_id', String(opciones.jobId))
   return api.get<string>(`/runtime/diagnostics/informe?${qs}`)
 }
+
+// --- Novedades tras actualizar: se enseñan una vez, en el idioma de la interfaz ---
+export interface NovedadesVersion {
+  version: string
+  entradas: { titulo: string; detalle: string }[]
+}
+
+export interface NovedadesEstado {
+  version: string
+  pendiente: boolean
+  versiones: NovedadesVersion[]
+}
+
+export function getNovedades(): Promise<NovedadesEstado> {
+  return api.get<NovedadesEstado>('/runtime/novedades')
+}
+
+export function marcarNovedadesVistas(): Promise<{ ok: boolean }> {
+  return api.post<{ ok: boolean }>('/runtime/novedades/vistas')
+}

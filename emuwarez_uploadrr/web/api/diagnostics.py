@@ -1,11 +1,13 @@
 """Runtime diagnostics endpoint — GET /api/runtime/diagnostics."""
 from __future__ import annotations
 
+import sqlite3
+
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import PlainTextResponse
 
 from ...i18n import t
-from ..dependencies import require_auth
+from ..dependencies import get_db, require_auth
 from ..schemas import RuntimeDiagnosticsResponse, VersionResponse
 
 router = APIRouter(tags=["diagnostics"])
@@ -47,3 +49,24 @@ def runtime_version(
     "Comprobar ahora" de la tarjeta."""
     from emuwarez_uploadrr.services.version_info import estado_de_version
     return VersionResponse(**estado_de_version(forzar=refrescar))
+
+
+@router.get("/runtime/novedades")
+def runtime_novedades(
+    current_user: dict = Depends(require_auth),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict:
+    """The highlights of the versions the user has not seen yet, in the UI language."""
+    from emuwarez_uploadrr.services.novedades import estado
+    return estado(conn)
+
+
+@router.post("/runtime/novedades/vistas")
+def runtime_novedades_vistas(
+    current_user: dict = Depends(require_auth),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict:
+    """The user closed the pop-up: this version's highlights are not shown again."""
+    from emuwarez_uploadrr.services.novedades import marcar_vista
+    marcar_vista(conn)
+    return {"ok": True}
