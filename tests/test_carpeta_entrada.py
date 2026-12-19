@@ -335,9 +335,11 @@ def test_reglas_validas_y_al_borrar_la_carpeta_se_van(conn, instancia):
     with pytest.raises(ValueError):
         intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["nope"]})
     guardadas = _activar(conn, instancia, tag=" GRUPO ")
+    assert time.time() - 60 < guardadas.pop("activada") <= time.time()
     assert guardadas == {"enabled": True, "trackers": ["emu"], "tag": "GRUPO", "anonymous": False,
                          "auto_upload": False, "base_pendiente": True, "generacion": 1}
-    assert intake_folder.get_rules(conn, instancia.id) == guardadas | {"base_pendiente": False}
+    assert intake_folder.get_rules(conn, instancia.id) | {"activada": 0} == guardadas | {"base_pendiente": False,
+                                                                                       "activada": 0}
     remove_instance(conn, instancia.id)
     assert get_setting_raw(conn, f"carpeta_entrada.{instancia.id}") is None
 
@@ -1420,3 +1422,17 @@ def test_las_filas_que_se_juzgan_traen_la_copia_preparada(conn, raiz, instancia,
     _vigilar(conn)
     (fila,) = intake_folder._files(conn, instancia.id)
     assert "prepared_path" in fila   # what the worker would read: _inside_folder needs it
+
+
+def test_un_fichero_de_antes_de_activar_no_se_sube_solo_aunque_parezca_nuevo(conn, raiz, instancia, falsos):
+    """A share that only shows up after the baseline (its mountpoint held a stray file then): old videos on it look new,
+    but they were written long before the folder was turned on."""
+    _activar(conn, instancia, auto_upload=True)
+    f = _dejar(raiz, CON_ID)
+    viejo = time.time() - 86400
+    os.utime(f, (viejo, viejo))
+    for _ in range(3):
+        _vigilar(conn)
+    (aviso,) = _avisos(conn)
+    assert falsos["encolados"] == []
+    assert aviso["body"] == _listo_sin_subir("es de antes de activar la carpeta de entrada: súbelo tú")

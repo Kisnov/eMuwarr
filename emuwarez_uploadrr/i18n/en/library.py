@@ -168,6 +168,8 @@ library: dict[str, str] = {
     "el catálogo del tracker tiene algo de este título desde que se comprobó":
         "the tracker's catalog has something of this title since it was checked",
     "se cortó antes de encolarlo": "it was cut off before it was queued",
+    "es de antes de activar la carpeta de entrada: súbelo tú":
+        "it dates from before the intake folder was turned on: upload it yourself",
     "no se pudo leer la carpeta al activarla y no hay forma de saber si ya estaba: súbelo tú":
         "the folder couldn't be read when it was turned on, so there's no telling whether it was already there: "
         "upload it yourself",

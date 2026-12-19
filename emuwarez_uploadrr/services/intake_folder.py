@@ -65,8 +65,9 @@ def _default_rules() -> dict:
     # «base_pendiente»: what the folder holds hasn't been recorded as already there yet (it just became an intake
     # folder, or now points elsewhere); the next check scans it and does that instead of announcing anything.
     # «generacion» goes up with every save and path change: a check acts only on the rules it read if they still stand.
+    # «activada»: when it became an intake folder (or moved); a file last written before that never goes up alone.
     return {"enabled": False, "trackers": [trackers.POR_DEFECTO], "tag": "", "anonymous": False, "auto_upload": False,
-            "base_pendiente": False, "generacion": 0}
+            "base_pendiente": False, "generacion": 0, "activada": 0}
 
 
 def _key(instance_id: int) -> str:
@@ -227,6 +228,7 @@ def save_rules(conn: sqlite3.Connection, instance_id: int, rules: dict) -> dict:
                 conn.rollback()
                 continue   # its list would be of the old path: read the new one
             new["generacion"] = current["generacion"] + 1
+            new["activada"] = time.time() if starts and not current["base_pendiente"] else current["activada"]
             if new["enabled"]:
                 new["base_pendiente"] = starts
                 if starts:
@@ -254,7 +256,8 @@ def folder_moved(conn: sqlite3.Connection, instance_id: int, present: Optional[l
         if rules["enabled"]:
             _store_base(conn, instance_id, present)
             set_setting(conn, _key(instance_id), json.dumps(
-                {**rules, "base_pendiente": True, "generacion": rules["generacion"] + 1}, sort_keys=True))
+                {**rules, "base_pendiente": True, "generacion": rules["generacion"] + 1, "activada": time.time()},
+                sort_keys=True))
 
 
 def queued_on_move(conn: sqlite3.Connection, instance_id: int) -> list[int]:
@@ -516,6 +519,14 @@ def _queued_by_attempt(conn: sqlite3.Connection, row: dict) -> Optional[list[str
     except sqlite3.Error:
         logger.exception("Carpeta de entrada: no se pudo leer la cola para «%s»", row["title"])
         return None
+
+
+def _written_before(row: dict, rules: dict) -> bool:
+    """Whether the file was last written before the folder became an intake folder (whole seconds: one written in that
+    same second is not). Unknown time: not."""
+    mtime = _raw(row).get("mtime")
+    activated = rules.get("activada") or 0
+    return isinstance(mtime, (int, float)) and bool(activated) and mtime < int(activated)
 
 
 def _sent_to(conn: sqlite3.Connection, item_id: int, tracker: str) -> bool:
@@ -832,6 +843,10 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
             if by_date_only:
                 new_mark["sin_subir_solo"] = i18n.t(
                     "no se pudo leer la carpeta al activarla y no hay forma de saber si ya estaba: súbelo tú")
+            elif rules.get("auto_upload") and result["estado"] == READY and _written_before(row, rules):
+                # Whatever the baseline said (a share that only showed up later), an old file isn't uploaded alone.
+                by_date_only = True
+                new_mark["sin_subir_solo"] = i18n.t("es de antes de activar la carpeta de entrada: súbelo tú")
             # Written before anything is queued: a check that can't write it (a library sync started) queues nothing
             # and the next one looks again; once queued, a later failed write can't queue it a second time.
             with _sin_sincronizar(), _RULES:
