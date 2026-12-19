@@ -102,13 +102,20 @@ def _uploadrr_with(root: Path, raw: dict | None) -> Path:
     return root
 
 
-def test_an_uploadrr_with_files_this_version_cannot_read_is_passed_over(tmp_path):
-    """UPLOADRR_PATH pointing at an older Uploadrr (version 1 files) must not stop the app: the next folder is used."""
+def test_an_uploadrr_with_files_this_version_cannot_read_is_passed_over(tmp_path, caplog):
+    """UPLOADRR_PATH pointing at an older Uploadrr (version 1 files) must not stop the app: the next folder is used,
+    and the log says which folder was left out and why (nothing else would)."""
     old = _uploadrr_with(tmp_path / "old", {**_raw("EMU"), "version": 1})
     empty = _uploadrr_with(tmp_path / "empty", None)
     good = _uploadrr_with(tmp_path / "good", _raw("EMU"))
-    assert trackers._first_readable((old, empty, good)) == good / "data" / "trackers"
-    assert trackers._first_readable((good, old)) == good / "data" / "trackers"
+    with caplog.at_level("WARNING", logger="emuwarez.trackers"):
+        assert trackers._first_readable((old, empty, good)) == good / "data" / "trackers"
+    said = [r.getMessage() for r in caplog.records]
+    assert len(said) == 1 and str(old) in said[0] and "version 1" in said[0]
+    caplog.clear()
+    with caplog.at_level("WARNING", logger="emuwarez.trackers"):
+        assert trackers._first_readable((good, old)) == good / "data" / "trackers"
+    assert not caplog.records  # a good folder first: the others aren't looked at, so there is nothing to say
     assert trackers._first_readable((good, good)) == good / "data" / "trackers"
 
 

@@ -11,6 +11,7 @@ app with the reason; it never starts with a tracker missing or half-read.
 from __future__ import annotations
 
 import functools
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from ..constants import DEFAULT_UPLOADRR_PATH
 from ..i18n import t
 from . import tracker_definition
 
+logger = logging.getLogger("emuwarez.trackers")
 
 @dataclass(frozen=True)
 class Tracker:
@@ -62,7 +64,8 @@ def _first_readable(roots: tuple[Path, ...]) -> Path:
     """Of the Uploadrr folders in `roots`, the `data/trackers` of the first this version reads whole, eMuwarez's file
     and every other. They are looked at in order and only as far as needed: a later folder that can't even be opened
     never matters when an earlier one is good. With none readable, the first that has eMuwarez's file (load_trackers
-    then says what is wrong with it)."""
+    then says what is wrong with it). A folder passed over is logged with the reason: the app then runs with another
+    copy of the files, and nothing else would say so."""
     candidates = list(dict.fromkeys(root / "data" / "trackers" for root in roots))
     fallback = None
     for candidate in candidates:
@@ -71,10 +74,12 @@ def _first_readable(roots: tuple[Path, ...]) -> Path:
                 continue
             fallback = fallback or candidate
             definitions = tracker_definition.load_all(candidate)
-        except (OSError, tracker_definition.DefinitionError):  # no permission to look, or a file it can't use
+        except (OSError, tracker_definition.DefinitionError) as exc:  # no permission to look, or a file it can't use
+            logger.warning("Los ficheros de tracker de %s no se usan: %s", candidate, exc)
             continue
         if any(d["site"]["id"] == _EMU_ID for d in definitions):
             return candidate
+        logger.warning("Los ficheros de tracker de %s no se usan: falta el de eMuwarez", candidate)
     return fallback or candidates[0]
 
 
