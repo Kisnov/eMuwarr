@@ -3,8 +3,7 @@
 # la etiqueta vX.Y.Z, construye la imagen (:X.Y.Z, :<sha>, :latest y :dev), publica el manifiesto en la rama version, que es lo que
 # lee el aviso de actualización de la app, y crea el release con sus PR.
 #
-# A mano (Actions → Publicar versión → Run workflow), o solo los días impares del mes si desde
-# la última versión se han fusionado al menos 3 PR de ramas feat/ o fix/. Con «solo prueba», y en
+# Solo a mano (Actions → Publicar versión → Run workflow): ninguna versión sale sola. Con «solo prueba», y en
 # cada push a dev que no sea solo de documentación, construye :dev de la punta de dev, sin tests, versión ni manifiesto.
 # Igual en la rama multitracker (trabajo de Gabriel que aún no va a dev): construye :multitracker, y nunca publica una versión.
 #
@@ -36,8 +35,6 @@ on:
   push:
     branches: [dev, multitracker]
     paths-ignore: ["docs/**", "**.md"]
-  schedule:
-    - cron: "17 4 */2 * *"
 
 permissions: {}
 
@@ -98,10 +95,6 @@ jobs:
           prs="$(git log --first-parent --format=%s "$base"..HEAD | grep -E "^($feat|$fix)" || true)"
           n="$(printf '%s' "$prs" | grep -c . || true)"
           echo "$n PR feat/fix desde ${base:0:7}"
-          if [ "$EVENTO" = schedule ] && [ "$n" -lt 3 ]; then
-            echo "accion=nada" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           if [ "$ESCALA" != auto ]; then
             escala="$ESCALA"
           elif printf '%s\n' "$prs" | grep -qE "^($feat)"; then
