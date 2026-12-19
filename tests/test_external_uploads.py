@@ -1100,6 +1100,33 @@ def test_a_copy_of_an_adopted_record_with_its_own_copies_is_not_deleted_before_t
     assert delete_upload_job(source["id"], confirmation=DELETE_CONFIRMATION_TOKEN, conn=conn)["ok"]
 
 
+def test_a_copy_queued_while_its_adopted_record_is_being_deleted_keeps_it(conn, monkeypatch, tmp_path, enqueue):
+    """The copy check runs again under the write lock where the rows go: a copy queued after the first check wins."""
+    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, ciclo_de_vida, delete_upload_job
+    _ready(conn, monkeypatch, tmp_path)
+    job_id, _status, _why = eu._adopt_row(conn, _only(eu.report(conn)))
+    real, calls = ciclo_de_vida._copy_of_adopted, []
+
+    def racing(c, chain):
+        calls.append(chain)
+        if len(calls) == 1:  # another request queues a copy right after the first check
+            eu.also_upload(conn, [("emu", 101)], ["nobs"])
+            return None
+        # The second check holds the write lock until the rows are gone: no other request can queue a copy meanwhile.
+        other = sqlite3.connect(c.execute("PRAGMA database_list").fetchone()[2], timeout=0)
+        try:
+            with pytest.raises(sqlite3.OperationalError):
+                other.execute("BEGIN IMMEDIATE")
+        finally:
+            other.close()
+        return real(c, chain)
+    monkeypatch.setattr(ciclo_de_vida, "_copy_of_adopted", racing)
+    r = delete_upload_job(job_id, confirmation=DELETE_CONFIRMATION_TOKEN, conn=conn)
+    assert not r["ok"] and len(calls) == 2
+    assert conn.execute("SELECT 1 FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()
+    assert conn.execute("SELECT COUNT(*) FROM upload_jobs WHERE copia_de_job_id = ?", (job_id,)).fetchone()[0] == 1
+
+
 def test_two_of_your_uploads_of_one_size_need_the_name_to_tell_their_torrent(conn, monkeypatch, tmp_path):
     """A size shared by two of your uploads on that tracker says nothing about which one a torrent is."""
     path = _file(tmp_path)
