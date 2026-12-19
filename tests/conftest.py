@@ -126,6 +126,15 @@ class RelojFalso:
 
 
 @pytest.fixture(autouse=True)
+def tareas_siempre_con_trabajo(monkeypatch):
+    """A scheduled task isn't run when it has nothing to do (no instance, no key, no intake folder: `_SIN_TRABAJO`).
+    Tests that call an executor through `run_scheduled_task` on an empty database want it run: the checks are off,
+    except in `test_tareas_sin_trabajo.py`, which puts them back."""
+    from emuwarez_uploadrr.services import scheduler
+    monkeypatch.setattr(scheduler, "_SIN_TRABAJO", {})
+
+
+@pytest.fixture(autouse=True)
 def sin_claves_rechazadas(monkeypatch):
     """A key one test got rejected (emu.clave_rechazada) doesn't stop the next test's walks."""
     from emuwarez_uploadrr.integrations import emu

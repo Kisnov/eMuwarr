@@ -2,7 +2,7 @@
 // Logs: copiar una línea lo confirma, y el teclado entra a la lista por una sola línea y se mueve con las flechas.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, onTestFinished, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LogEntry } from '../../api/logs'
 
 vi.mock('../../api/logs', () => ({ getLogs: vi.fn(), getNivelDeRegistro: vi.fn(), ponerDebug: vi.fn() }))
@@ -48,6 +48,7 @@ beforeEach(() => {
   vi.mocked(getNivelDeRegistro).mockResolvedValue({ debug_hasta: null })
   escribirPortapapeles.mockResolvedValue(undefined)
   Object.defineProperty(navigator, 'clipboard', { value: { writeText: escribirPortapapeles }, configurable: true })
+  Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
 })
 
 afterEach(async () => {
@@ -67,6 +68,23 @@ describe('Logs', () => {
     await esperar()
     expect(escribirPortapapeles).toHaveBeenCalledTimes(1)
     expect(contador()).toBe('Línea copiada')
+  })
+
+  it('por http, donde no hay portapapeles, «Copiar todo» copia igual con execCommand', async () => {
+    Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true })
+    const copiarComando = vi.fn(() => true)
+    const doc = document as unknown as { execCommand: unknown }
+    const original = doc.execCommand
+    doc.execCommand = copiarComando
+    onTestFinished(() => { doc.execCommand = original })
+    await montar()
+    const todo = [...contenedor.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === 'Copiar todo')!
+    await act(async () => { todo.click() })
+    await esperar()
+    expect(escribirPortapapeles).not.toHaveBeenCalled()
+    expect(copiarComando).toHaveBeenCalledWith('copy')
+    expect(contenedor.querySelector('.lg-aviso-copia')).toBeNull()
+    expect(todo.textContent).toBe('Copiado')
   })
 
   it('el nivel se elige con un botón: «Errores» pide desde ERROR y queda marcado; el origen de la app sale sin prefijo', async () => {

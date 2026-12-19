@@ -166,6 +166,8 @@ export interface UltimaVersionPublicada {
   publicada?: string | null
   notas?: string | null
   version?: string | null
+  // Sus novedades en el idioma de la interfaz (vacío si el manifiesto no las trae).
+  novedades?: { titulo: string; detalle: string }[]
 }
 
 export interface VersionInfo {
@@ -208,4 +210,25 @@ export function getInformeDeFallo(opciones: { jobId?: number; ocultar: boolean }
   const qs = new URLSearchParams({ ocultar: String(opciones.ocultar) })
   if (opciones.jobId !== undefined) qs.set('job_id', String(opciones.jobId))
   return api.get<string>(`/runtime/diagnostics/informe?${qs}`)
+}
+
+// --- Novedades tras actualizar: se enseñan una vez, en el idioma de la interfaz ---
+export interface NovedadesVersion {
+  version: string
+  entradas: { titulo: string; detalle: string }[]
+}
+
+export interface NovedadesEstado {
+  version: string
+  pendiente?: boolean
+  versiones: NovedadesVersion[]
+}
+
+// `todas`: el historial entero (el botón «Ver novedades»), sin importar lo que ya se haya visto.
+export function getNovedades(todas = false): Promise<NovedadesEstado> {
+  return api.get<NovedadesEstado>(`/runtime/novedades${todas ? '?todas=true' : ''}`)
+}
+
+export function marcarNovedadesVistas(): Promise<{ ok: boolean }> {
+  return api.post<{ ok: boolean }>('/runtime/novedades/vistas')
 }

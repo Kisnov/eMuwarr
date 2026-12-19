@@ -12,13 +12,13 @@ import logging
 import sqlite3
 import threading
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Optional
 
 from ..database import get_json_state, set_json_state
 from ..integrations.base import IntegrationError, texto_de_error
 from ..integrations.emu import clave_rechazada, emu_get_user
 from .account_alerts import notify_changes
-from .profile_history import save_snapshot
+from .profile_history import _int, _number, save_snapshot
 from .settings import set_setting
 from .trackers import EMU, TRACKERS, Tracker, tiene_clave
 from .settings import ajuste_de_tracker
@@ -67,18 +67,67 @@ def get_profile(conn: sqlite3.Connection, *, refresh: bool = False, tracker: Tra
             if _expired(saved, REFRESH_WAIT if refresh else TTL) and (
                     refresh or not clave_rechazada(key, tracker.uploadrr)):
                 saved = _fetch(conn, key, saved, tracker)
-    profile = saved.get("perfil") or {}
+    shown = _shown(saved.get("perfil") or {})
     return {
         "configured": bool(key),
         "tracker": tracker.id,
         "nombre": tracker.nombre,
         "url": tracker.url,
-        **{field: profile.get(field) for field in FIELDS},
+        **shown,
         # Sin perfil todavía, el usuario de Ajustes basta para los enlaces.
-        "username": profile.get("username") or ajuste_de_tracker(conn, "username", tracker.id) or None,
+        "username": shown["username"] or ajuste_de_tracker(conn, "username", tracker.id) or None,
         "updated_at": saved.get("leido_at"),
         "error": saved.get("error"),
     }
+
+
+_SIZE_FIELDS = ("uploaded", "downloaded", "buffer")
+_INT_FIELDS = ("seeding", "leeching", "hit_and_runs")
+_UNITS = ("B", "KiB", "MiB", "GiB", "TiB", "PiB")
+
+
+def _size_text(value: Any) -> Optional[str]:
+    """A size as UNIT3D writes it («1.2 TiB»). A tracker on a newer UNIT3D sends bytes as a number: it is written the
+    same way, so the Panel and the account alerts (`bytes_from_text`) read both alike."""
+    if isinstance(value, str):
+        return value
+    if not isinstance(value, (int, float)) or isinstance(value, bool) or value != value:
+        return None
+    n, unit = float(value), 0
+    while abs(n) >= 1024 and unit < len(_UNITS) - 1:
+        n /= 1024
+        unit += 1
+    return f"{n:.2f} {_UNITS[unit]}"
+
+
+def _group_name(value: Any) -> Optional[str]:
+    """The group's name: a string, or the `name` of the object a fork may send instead."""
+    if isinstance(value, dict):
+        value = value.get("name")
+    return str(value) if value not in (None, "") and not isinstance(value, (dict, list)) else None
+
+
+def _shown(profile: dict[str, Any]) -> dict[str, Any]:
+    """The saved profile with each field in the type the Panel expects, whatever the tracker sent: every UNIT3D
+    version and fork writes /api/user a bit differently (sizes and the ratio as numbers, the bonus with thousands
+    separators), and one odd value must not turn the whole Panel card into a 500."""
+    shown: dict[str, Any] = {}
+    for field in FIELDS:
+        value = profile.get(field)
+        if field in _SIZE_FIELDS:
+            shown[field] = _size_text(value)
+        elif field in _INT_FIELDS:
+            shown[field] = None if value is None else _int(value)
+        elif field == "seedbonus":
+            shown[field] = None if value is None else _number(value)
+        elif field == "group":
+            shown[field] = _group_name(value)
+        elif field == "ratio" and isinstance(value, (int, float)) and not isinstance(value, bool):
+            # Not rounded: 0.999 must stay below 1 for the ratio warning. A number parsed from JSON prints as written.
+            shown[field] = str(value)
+        else:  # username, ratio as text («∞» included)
+            shown[field] = None if value is None or isinstance(value, (dict, list)) else str(value)
+    return shown
 
 
 def _expired(saved: dict[str, Any], ttl: timedelta) -> bool:
@@ -97,6 +146,8 @@ def _fetch(conn: sqlite3.Connection, key: str, saved: dict[str, Any], tracker: T
     changes = None
     try:
         data = emu_get_user(key, tracker.url, tracker=tracker.uploadrr, nombre=tracker.nombre)
+        # The group is saved by name everywhere (history, account alerts), whatever shape the tracker sent.
+        data = {**data, "group": _group_name(data.get("group"))}
     except IntegrationError as exc:
         logger.warning("No se pudo leer el perfil de %s: %s", tracker.nombre, texto_de_error(exc))
         new["error"] = texto_de_error(exc)
@@ -108,7 +159,10 @@ def _fetch(conn: sqlite3.Connection, key: str, saved: dict[str, Any], tracker: T
             set_setting(conn, tracker.clave("username"), str(data["username"]))
         save_snapshot(conn, data, tracker=tracker)
         # Los avisos de la cuenta son los de eMuwarez.
-        changes = (saved.get("perfil"), new["perfil"]) if tracker is EMU else None
+        before = saved.get("perfil")
+        if before:  # a profile cached before the group was saved by name must not look like a group change
+            before = {**before, "group": _group_name(before.get("group"))}
+        changes = (before, new["perfil"]) if tracker is EMU else None
     set_json_state(conn, f"{tracker.id}.perfil", new)
     conn.commit()
     # Después del commit: cada aviso confirma el suyo, y Discord/Telegram no se esperan con la transacción abierta.
