@@ -59,7 +59,11 @@ def _novedades_de(version: str) -> dict:
     raiz = str(pathlib.Path(__file__).resolve().parents[1])
     if raiz not in sys.path:
         sys.path.insert(0, raiz)
-    from emuwarez_uploadrr.services.novedades import para_manifiesto
+    sys.dont_write_bytecode = True      # que importar el paquete no ensucie el árbol que desplegar.sh exige limpio
+    try:
+        from emuwarez_uploadrr.services.novedades import para_manifiesto
+    except ImportError:         # un commit antiguo sin ese módulo: se publica sin novedades, no se para
+        return {}
     return para_manifiesto(version)
 
 

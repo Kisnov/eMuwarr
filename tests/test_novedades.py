@@ -106,3 +106,16 @@ def test_the_published_highlights_are_neutral_enough_for_the_public_manifest():
         for lista in novedades.para_manifiesto(version).values():
             for e in lista:
                 assert pv.revisar_nota(f'{e["titulo"]} {e["detalle"]}') == [], (version, e)
+
+
+def test_the_manifest_script_adds_the_highlights_of_its_version(monkeypatch):
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("publicar_version2", Path(__file__).parent.parent / "scripts" / "publicar_version.py")
+    pv = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pv)
+    monkeypatch.setattr(pv, "_git", lambda *a: "c" * 40)
+    monkeypatch.setattr(pv, "_leer_version", lambda: "2.9.0")
+    assert pv.construir_manifiesto("sha256:x", "Mejoras")["novedades"]["en"][0]["titulo"] == "Optional AI assistant"
+    monkeypatch.setattr(pv, "_leer_version", lambda: "0.0.1")
+    assert "novedades" not in pv.construir_manifiesto("sha256:x", "Mejoras")

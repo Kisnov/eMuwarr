@@ -1,0 +1,37 @@
+// @vitest-environment jsdom
+// Diagnóstico's version card: what a newer published version brings, and the permanent «Ver novedades» history.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../../api/maintenance', () => ({ getVersionInfo: vi.fn(), getNovedades: vi.fn() }))
+
+import { getNovedades, getVersionInfo } from '../../api/maintenance'
+import { VersionCard } from '../../pages/ajustes/diagnostico/VersionCard'
+import { boton, desmontar, esperar, montar, pulsar, texto } from './dom'
+
+beforeEach(() => {
+  vi.mocked(getVersionInfo).mockResolvedValue({
+    version: '2.9.0', estado: 'hay_novedad',
+    ultima: { version: '2.10.0', novedades: [{ titulo: 'Carpeta de entrada', detalle: 'Prepara lo nuevo.' }] },
+  })
+  vi.mocked(getNovedades).mockResolvedValue({
+    version: '2.9.0', versiones: [{ version: '2.9.0', entradas: [{ titulo: 'Servidor MCP', detalle: 'Pregúntale a una IA.' }] }],
+  })
+})
+afterEach(desmontar)
+
+describe('VersionCard novedades', () => {
+  it('lists what the newer published version brings', async () => {
+    await montar(<VersionCard />)
+    await esperar(() => texto().includes('La versión 2.10.0 trae:'))
+    expect(texto()).toContain('Carpeta de entrada')
+  })
+
+  it('opens the whole history on demand, asking for all of it', async () => {
+    await montar(<VersionCard />)
+    await esperar(() => boton('Ver novedades'))
+    await pulsar(boton('Ver novedades'))
+    await esperar(() => texto().includes('Servidor MCP'))
+    expect(getNovedades).toHaveBeenCalledWith(true)
+    expect(texto()).toContain('Novedades de la versión 2.9.0')
+  })
+})
