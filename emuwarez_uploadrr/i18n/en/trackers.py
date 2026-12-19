@@ -36,6 +36,9 @@ trackers: dict[str, str] = {
     "Aportas audio ESP que no tiene ninguno{aunque}: puede ser un trump. Revisa las reglas de trumps antes de subir.":
         "You add Spanish audio that none of them has{aunque}: it may be an upgrade. Check the upgrade rules before "
         "uploading.",
+    "Solo hay otras resoluciones ({resoluciones}): la tuya convive con ellas, así que no es un trump ni un duplicado.":
+        "Only other resolutions are there ({resoluciones}): yours lives beside them, so it is neither an upgrade nor a "
+        "duplicate.",
     "No se pudo comparar la calidad con lo que ya hay: revisa a mano si sería un duplicado.":
         "The quality could not be compared with what is there: check by hand whether it would be a duplicate.",
     "Ya hay 1 torrent con tu misma calidad: la subida sería un duplicado.":
