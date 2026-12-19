@@ -21,7 +21,7 @@ What a file holds (version 2):
   `torrent_comment` (left out, eMuwarr's).
 - `categories`, `types`, `resolutions`, `defaults`, `search`: its UNIT3D ids, read from its upload form.
 - `type_by_codec`: for a tracker with one type per video codec, `{"encode": {"avc": 15, "hevc": 10, "*": 16}}`: the
-  id of that type by codec (lowercase, no dots or hyphens), `*` being any other codec.
+  id of that type by codec (lowercase, no dots or hyphens), `*` (always there) being any other codec.
 
 Anything a file leaves out is the family's default, so a plain Spanish-speaking UNIT3D is `tracker`, `site` and its
 ids. A key this module doesn't know is an error, not something to skip: a typo in `baned_groups` must not upload a
@@ -230,6 +230,8 @@ def _type_by_codec(value: Any, where: str) -> Dict[str, Dict[str, int]]:
     if not isinstance(value, dict) or not all(isinstance(codecs, dict) and codecs for codecs in value.values()):
         raise DefinitionError(f"{where} must be an object of type: {{codec: id}}")
     for type_token, codecs in value.items():
+        if ANY_CODEC not in codecs:  # without it a codec the file doesn't list would go to another codec's type
+            raise DefinitionError(f"{where}.{type_token} needs a {ANY_CODEC!r} entry: the id of any other codec")
         for codec, type_id in codecs.items():
             if not _is_int(type_id):
                 raise DefinitionError(f"{where}.{type_token}.{codec} must be a type id")
