@@ -930,6 +930,16 @@ def contar_para_ia(conn) -> int:
     return conn.execute(f"SELECT COUNT(*) {_SQL_PARA_IA}", (TIPO,)).fetchone()[0]
 
 
+def nada_que_identificar(conn) -> bool:
+    """True when a pass would find nothing: no title waits for its ids or its TMDb search, none for the AI assistant
+    (when it is on), and no refresh of what depends on the identified titles is owed. The scheduler asks this before
+    running the task, so an app with no manual folders (or all of them identified) doesn't run it every hour."""
+    from ..ai_assistant import provider as proveedor_ia
+    if get_state(conn, _RECALCULO_PENDIENTE) or contar_pendientes(conn):
+        return False
+    return not (proveedor_ia(conn) and contar_para_ia(conn))
+
+
 def _ruta_para_ia(conn, fila: dict) -> Optional[str]:
     """What is sent to the model: the file's path relative to its folder (a series': one of its episodes, whose name
     says the most), or None if it can't be made relative. Never an absolute path."""

@@ -56,6 +56,19 @@ def _responds(instance: InstanceConfig) -> bool:
     return True
 
 
+def nothing_to_watch(conn: sqlite3.Connection) -> "str | None":
+    """Why the «vigilar-instancias» task has nothing to do (it is off in Configuración, or no Radarr/Sonarr instance is
+    active), else None. The scheduler asks this before running it. With no active instance what was seen is forgotten,
+    like `watch_instances` does: one turned on later starts from a first look."""
+    if not leer_ajuste(conn, "sincronizar_al_volver_instancia"):
+        return t("Desactivado en Configuración")
+    if list_instances(conn, enabled_only=True, solo_arr=True):
+        return None
+    _was_responding.clear()
+    _last_look.clear()
+    return t("No hay instancias de Radarr o Sonarr activas")
+
+
 def watch_instances(conn: sqlite3.Connection) -> tuple[str, str]:
     """Mira cada instancia activa y sincroniza la que acaba de volver. Devuelve (estado, resumen) de la tarea."""
     from .library import SincronizacionParcial, SyncAlreadyRunning, sync_instance_con_candado

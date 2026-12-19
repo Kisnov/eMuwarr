@@ -1479,15 +1479,28 @@ def watch_intake_folders(conn: sqlite3.Connection) -> tuple[str, str, Optional[f
         _WATCHING.release()
 
 
-def _watch(conn: sqlite3.Connection) -> tuple[str, str, Optional[float]]:
+def _folders_to_watch(conn: sqlite3.Connection) -> list[tuple]:
+    """The intake folders to look at: enabled manual folders whose intake is on («Activada»). Forgets what was seen
+    in any other one, so a folder turned off and on again starts from a first look."""
     from .instances import list_instances
-    from .library import SyncAlreadyRunning
 
-    # A folder turned off («Activada») is left alone, like the library sync leaves it.
     folders = [(i, rules) for i in list_instances(conn, enabled_only=True) if i.type == "carpeta"
                and (rules := get_rules(conn, i.id))["enabled"]]
-    for gone in set(_OBSERVED) - {i.id for i, _ in folders}:
+    for gone in set(list(_OBSERVED)) - {i.id for i, _ in folders}:   # list(): a check may be adding one meanwhile
         _OBSERVED.pop(gone, None)
+    return folders
+
+
+def nothing_to_watch(conn: sqlite3.Connection) -> Optional[str]:
+    """Why the «vigilar-carpetas-entrada» task has nothing to do (no intake folder is set up), else None. The scheduler
+    asks this before running it, so an app that doesn't use intake folders doesn't run the task every 5 minutes."""
+    return None if _folders_to_watch(conn) else i18n.t("No hay carpetas de entrada")
+
+
+def _watch(conn: sqlite3.Connection) -> tuple[str, str, Optional[float]]:
+    from .library import SyncAlreadyRunning
+
+    folders = _folders_to_watch(conn)
     if not folders:
         return "completed", i18n.t("No hay carpetas de entrada"), None
     totals = {"nuevos": 0, "listos": 0, "encolados": 0}

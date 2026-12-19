@@ -96,6 +96,15 @@ def titulo_corto(texto: "str | None") -> str:
     return sin_menciones(texto if len(texto) <= _MAX_TITULO else texto[:_MAX_TITULO - 1] + "…")
 
 
+def nothing_to_send(conn: sqlite3.Connection) -> "str | None":
+    """Why the digest task has nothing to do (no request is noted), else None. With the digest off and requests still
+    noted it does run once: that run drops them (see `enviar_resumen`)."""
+    if _pendientes(conn):
+        return None
+    return (t("No hay peticiones nuevas que resumir") if resumen_activo(conn)
+            else t("El resumen diario está desactivado (Ajustes → Notificaciones)"))
+
+
 def enviar_resumen(conn: sqlite3.Connection) -> tuple[str, str]:
     """Send the digest and empty the list. Returns (status, summary) for the task's log."""
     from .notification_center import app_link, send_outside
