@@ -32,6 +32,8 @@ dev = [
     "pytest>=8.0.0",
     "pytest-cov>=7.1.0",
     "httpx>=0.27.0",
+    # Throwaway CAs and certificates for the TLS tests of integrations/http_cliente.py.
+    "cryptography>=42.0.0",
 ]
 
 [project.scripts]

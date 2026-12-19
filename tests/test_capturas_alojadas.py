@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -300,6 +301,26 @@ def test_si_reutilizarlas_falla_la_subida_se_lanza_igual(db_conn, tmp_path, monk
     assert popen.called and get_upload_job(nobs, conn=db_conn)["status"] == "completed"
 
 
+def test_si_no_se_pueden_quitar_las_caidas_no_se_lanza(db_conn, tmp_path, monkeypatch):
+    uploadrr, ruta, iid, _emu = _peli_subida(db_conn, tmp_path)
+    nobs = _nobs(db_conn, iid, ruta)["id"]
+    monkeypatch.setattr(ejecucion, "preparar_config_de_la_subida", lambda *a: None)
+
+    def sin_quitar(*_a):
+        raise ca.CapturasSinQuitar("no se pudieron quitar")
+
+    monkeypatch.setattr(ca, "sembrar", sin_quitar)
+    with patch("subprocess.Popen") as popen:
+        ejecucion._run_uploadrr_subprocess(nobs, {
+            "executable": "/usr/bin/python3", "args": ["/fake/upload.py", "x"], "cwd": str(uploadrr),
+            "command_preview": "python3 upload.py x", "runtime_type": "uploadrr_emu", "source_path": str(ruta),
+            "config": str(tmp_path / "c.yaml")}, [])
+
+    trabajo = get_upload_job(nobs, conn=db_conn)
+    assert not popen.called and trabajo["status"] == "failed"
+    assert "no se pudieron quitar" in trabajo["error_message"]
+
+
 def test_tras_un_timeout_tambien_se_guardan(db_conn, tmp_path, monkeypatch):
     uploadrr, ruta, iid, _emu = _peli_subida(db_conn, tmp_path)
     jid = _trabajo(db_conn, iid, status="ready", prepared_path=str(ruta))
@@ -314,3 +335,54 @@ def test_tras_un_timeout_tambien_se_guardan(db_conn, tmp_path, monkeypatch):
     assert get_upload_job(jid, conn=db_conn)["stage"] == "timeout"
     assert db_conn.execute("SELECT COUNT(*) FROM upload_artifacts WHERE upload_job_id = ? AND artifact_type = 'captura'",
                            (jid,)).fetchone()[0] == 4
+
+
+def test_si_no_se_pueden_leer_las_marcas_no_se_reanuda(db_conn, tmp_path, monkeypatch):
+    uploadrr, ruta, iid, _emu = _peli_subida(db_conn, tmp_path)
+    meta = uploadrr / "tmp" / ruta.name / "meta.json"
+    meta.parent.mkdir(parents=True, exist_ok=True)
+    meta.write_text(json.dumps({"image_list": [{"img_url": "https://i.ibb.co/x/a.png"}]}), encoding="utf-8")
+
+    def rota(*_a):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(ca, "_caidas_entre", rota)
+    with pytest.raises(ca.CapturasSinQuitar):
+        ca._quitar_caidas(meta)
+
+
+def test_una_subida_cancelada_no_se_anuncia_como_fallida(db_conn, tmp_path, monkeypatch):
+    uploadrr, ruta, iid, _emu = _peli_subida(db_conn, tmp_path)
+    nobs = _nobs(db_conn, iid, ruta)["id"]
+    monkeypatch.setattr(ejecucion, "preparar_config_de_la_subida", lambda *a: None)
+    avisos = []
+    monkeypatch.setattr(ejecucion, "_notify_upload_failed", lambda *a: avisos.append(a))
+
+    def cancelada_y_sin_quitar(*_a):
+        db_conn.execute("UPDATE upload_jobs SET status = 'cancelled' WHERE id = ?", (nobs,))
+        db_conn.commit()
+        raise ca.CapturasSinQuitar("no se pudieron quitar")
+
+    monkeypatch.setattr(ca, "sembrar", cancelada_y_sin_quitar)
+    with patch("subprocess.Popen") as popen:
+        ejecucion._run_uploadrr_subprocess(nobs, {
+            "executable": "/usr/bin/python3", "args": ["/fake/upload.py", "x"], "cwd": str(uploadrr),
+            "command_preview": "python3 upload.py x", "runtime_type": "uploadrr_emu", "source_path": str(ruta),
+            "config": str(tmp_path / "c.yaml")}, [])
+
+    assert not popen.called and avisos == []
+    assert get_upload_job(nobs, conn=db_conn)["status"] == "cancelled"
+
+
+def test_dead_links_are_found_among_thousands_of_urls(db_conn, tmp_path):
+    # A 1,000-episode pack hands thousands of URLs: none of them may become an SQL variable (old SQLite allows 999).
+    conn = db_conn
+    job_id = _trabajo(conn, _peli(conn, str(tmp_path / "orig.mkv")), status="completed")
+    marks = [("https://i.ibb.co/a/1500.png", None),
+             ("https://i.ibb.co/a/x.png", '{"links": ["https://i.ibb.co/r/2500.png"]}'),
+             ("https://i.ibb.co/a/y.png", "not json"),
+             ("https://i.ibb.co/a/z.png", '{"links": "https://i.ibb.co/r/7.png"}')]
+    conn.executemany("INSERT INTO upload_artifacts (upload_job_id, artifact_type, url, created_at, raw_json) "
+                     "VALUES (?, 'captura_caida', ?, '2026-12-19', ?)", [(job_id, u, r) for u, r in marks])
+    urls = {f"https://i.ibb.co/a/{n}.png" for n in range(3000)} | {f"https://i.ibb.co/r/{n}.png" for n in range(3000)}
+    assert ca._caidas_entre(conn, urls) == {"https://i.ibb.co/a/1500.png", "https://i.ibb.co/r/2500.png"}
