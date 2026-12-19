@@ -116,6 +116,12 @@ export function ResultadoSubida({ job, seeding, retryError, pasos, poster, headi
             {estado.motivo && <p className="dsub-estado-motivo">{estado.motivo}</p>}
           </div>
           {estado.transcurrido && <p className="dsub-estado-resumen">{estado.transcurrido}</p>}
+          {!!job.capturas_caidas && (
+            <p className="dsub-estado-motivo dsub-capturas-caidas">
+              {t('{dead} de {total} capturas ya no se ven: el host las borró o cerró. La página del torrent en {tracker} las enseña rotas; edita su descripción allí con capturas nuevas.',
+                { dead: job.capturas_caidas, total: job.capturas_total ?? job.capturas_caidas, tracker })}
+            </p>
+          )}
           {duplicados && duplicados.length > 0 && (
             <div className="dsub-duplicados">
               <p>{duplicados.length === 1 ? t('Coincide con este torrent de {tracker}:', { tracker }) : t('Coincide con estos torrents de {tracker}:', { tracker })}</p>

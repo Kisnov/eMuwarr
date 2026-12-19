@@ -96,6 +96,8 @@ export const uploads: Record<string, string> = {
   'Sin datos': 'No data',
   'Resultado de la subida': 'Upload result',
   'Coincide con este torrent de {tracker}:': 'Matches this torrent on {tracker}:',
+  '{dead} de {total} capturas ya no se ven: el host las borró o cerró. La página del torrent en {tracker} las enseña rotas; edita su descripción allí con capturas nuevas.':
+    '{dead} of {total} screenshots no longer load: the host deleted them or closed. The torrent page on {tracker} shows them broken; edit its description there with new screenshots.',
   'Coincide con estos torrents de {tracker}:': 'Matches these torrents on {tracker}:',
   'Progreso global: {pct} %': 'Overall progress: {pct} %',
   'Iniciar subida': 'Start upload',

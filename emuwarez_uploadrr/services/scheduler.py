@@ -49,6 +49,9 @@ TASK_MAINTENANCE = "mantenimiento"
 TASK_INSTANCE_WATCH = "vigilar-instancias"
 TASK_EMU_CUENTA = "leer-cuenta-emu"
 TASK_EMU_MIS_SUBIDAS = "leer-mis-subidas-emu"
+TASK_SCREENSHOTS = "comprobar-capturas"
+# An executor's status for "another run of this task is still going": nothing about the task's schedule changes.
+ALREADY_RUNNING = "already_running"
 TASK_RESUMEN_PETICIONES = "resumen-peticiones"
 TASK_CARPETAS = "identificar-carpetas"
 TASK_INTAKE = "vigilar-carpetas-entrada"
@@ -110,6 +113,12 @@ DEFAULT_TASKS: list[tuple[str, str, str, int, int, int, Optional[str]]] = [
         N_("Leer tus subidas"),
         N_("Lee los seeders, leechers y veces completada de tus subidas en eMuwarez y en cada otro tracker con clave, para Estadísticas: una llamada a la API por cada 100 subidas. No corre con una subida en marcha."),
         360, 180, 1, None,
+    ),
+    (
+        TASK_SCREENSHOTS,
+        N_("Comprobar capturas"),
+        N_("Pide una vez cada captura alojada de tus subidas terminadas y avisa de las que ya no se ven (el host la borró o cerró). «Subir también a…» no reutiliza capturas caídas."),
+        10080, 1440, 1, None,
     ),
     (
         TASK_RESUMEN_PETICIONES,
@@ -474,6 +483,11 @@ def _run_emu_mis_subidas(conn: sqlite3.Connection) -> tuple[str, str]:
     return _con_registro(conn, TASK_EMU_MIS_SUBIDAS, lambda: sync(conn))
 
 
+def _run_screenshots(conn: sqlite3.Connection) -> tuple[str, str]:
+    from .screenshot_health import run_task
+    return _con_registro(conn, TASK_SCREENSHOTS, lambda: run_task(conn))
+
+
 # Clave donde se recuerda de qué versión ya se avisó, para no repetir el aviso
 # cada hora mientras no actualices.
 _ESTADO_ULTIMO_AVISO = "version_avisada_commit"
@@ -548,7 +562,8 @@ def _con_registro(conn: sqlite3.Connection, task_key: str, trabajo: Callable[[],
     if estado == "busy":
         discard_task(conn, run_id)
     else:
-        finish_task(conn, run_id, estado, resumen)
+        # The history and its UI know "skipped": a run that found another one going is shown as that.
+        finish_task(conn, run_id, "skipped" if estado == ALREADY_RUNNING else estado, resumen)
     return estado, resumen
 
 
@@ -708,6 +723,7 @@ _EXECUTORS = {
     TASK_INTAKE: _run_intake,
     TASK_EMU_CUENTA: _run_emu_cuenta,
     TASK_EMU_MIS_SUBIDAS: _run_emu_mis_subidas,
+    TASK_SCREENSHOTS: _run_screenshots,
     TASK_CHECK_VERSION: _run_check_version,
     TASK_BACKUP: _run_backup,
     TASK_MAINTENANCE: _run_maintenance,
@@ -793,6 +809,10 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
             next_run_at = _now().isoformat()
             conn.execute("UPDATE scheduled_tasks SET next_run_at = ? WHERE task_key = ?", (next_run_at, task_key))
             conn.commit()
+        elif status == ALREADY_RUNNING:
+            # Another run of it is still going: that one writes the result and the next run, so its claim (and the
+            # schedule a restart would read) stays as it is.
+            next_run_at = task.get("next_run_at")
         else:
             next_run = _proxima_ejecucion(task, _now())
             if retry_after is not None:
@@ -821,9 +841,10 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
                   durationMs=duration_ms(empezada), error=None if task_key == TASK_EMU_CUENTA else summary)
     else:
         log_event(logger, "task", "end", "Tarea programada",
-                  level=logging.DEBUG if status == "busy" or task_key in SIN_HISTORIAL or sin_trabajo is not None else None,
+                  level=logging.DEBUG if status in ("busy", ALREADY_RUNNING) or task_key in SIN_HISTORIAL
+                  or sin_trabajo is not None else None,
                   task=task_key, manual=manual, status=status, durationMs=duration_ms(empezada))
-    if status == "busy":
+    if status in ("busy", ALREADY_RUNNING):
         publish(EVENT_TASK_SKIPPED, {"task_key": task_key})
         return {"task_key": task_key, "status": "skipped", "summary": summary, "next_run_at": next_run_at}
     # "Últimas tareas ejecutadas" sondeaba cada 30 segundos. Aquí termina toda
@@ -869,7 +890,9 @@ def tick_due_tasks() -> list[dict]:
     init_db(conn)
     results = []
     try:
-        for task_key in claim_due_tasks(conn):
+        # The screenshot scan waits on outside image hosts for up to its time budget: it goes last, so it never
+        # holds back a backup or maintenance due in the same tick.
+        for task_key in sorted(claim_due_tasks(conn), key=lambda key: key == TASK_SCREENSHOTS):
             try:
                 results.append(run_scheduled_task(conn, task_key, manual=False))
             except Exception as exc:
@@ -880,7 +903,7 @@ def tick_due_tasks() -> list[dict]:
 
 
 __all__ = [
-    "TASK_LIBRARY_SYNC", "TASK_EMU_SYNC", "TASK_EMU_CATALOG_FULL", "TASK_EMU_CATALOG_NEW", "TASK_INSTANCE_WATCH", "TASK_EMU_CUENTA", "TASK_EMU_MIS_SUBIDAS", "TASK_CARPETAS", "TASK_INTAKE", "TASK_CHECK_VERSION", "TASK_BACKUP", "TASK_MAINTENANCE", "TASK_RESUMEN_PETICIONES", "DEFAULT_TASKS",
+    "TASK_LIBRARY_SYNC", "TASK_EMU_SYNC", "TASK_EMU_CATALOG_FULL", "TASK_EMU_CATALOG_NEW", "TASK_INSTANCE_WATCH", "TASK_EMU_CUENTA", "TASK_EMU_MIS_SUBIDAS", "TASK_CARPETAS", "TASK_INTAKE", "TASK_SCREENSHOTS", "TASK_CHECK_VERSION", "TASK_BACKUP", "TASK_MAINTENANCE", "TASK_RESUMEN_PETICIONES", "DEFAULT_TASKS",
     "ensure_default_tasks", "list_scheduled_tasks", "get_scheduled_task",
     "set_task_interval", "set_task_schedule", "opciones_de_tarea", "set_task_options",
     "zona_horaria", "nombre_zona_horaria", "siguiente_a_hora_fija",

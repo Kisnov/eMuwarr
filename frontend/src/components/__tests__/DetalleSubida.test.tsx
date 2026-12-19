@@ -71,6 +71,18 @@ describe('detalle de una subida completada', () => {
     expect(boton('Ver registro')).toBeDefined()
   })
 
+  it('con capturas caídas dice cuántas de cuántas y que se editen en el tracker', async () => {
+    await montar(pagina({ ...completada, capturas_caidas: 2, capturas_total: 6 }))
+    expect(document.querySelector('.dsub-capturas-caidas')?.textContent).toBe(
+      '2 de 6 capturas ya no se ven: el host las borró o cerró. La página del torrent en eMuwarez las enseña rotas; '
+      + 'edita su descripción allí con capturas nuevas.')
+  })
+
+  it('sin capturas caídas no dice nada', async () => {
+    await montar(pagina({ ...completada, capturas_caidas: 0, capturas_total: 6 }))
+    expect(document.querySelector('.dsub-capturas-caidas')).toBeNull()
+  })
+
   it('sin pendiente_moderacion no sale el chip', async () => {
     await montar(pagina(completada))
     expect(texto()).not.toContain('Pendiente de moderación')
