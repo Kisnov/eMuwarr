@@ -22,6 +22,7 @@ from tests.test_subida_por_tracker import db_conn  # noqa: F401
 _FIXTURES_COMPARTIDAS = (db_conn,)
 
 PUBLIC_IP = "93.184.216.34"
+PNG = b"\x89PNG\r\n\x1a\n"  # what a real screenshot starts with
 
 
 @pytest.fixture(autouse=True)
@@ -52,7 +53,9 @@ def _dead_rows(conn):
 # ---- one URL -------------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("answer, direct, state", [
-    ((200, "image/png"), True, sh.OK),
+    ((200, "image/png", PNG), True, sh.OK),
+    ((200, "image/png", b"<html>error</html>"), True, sh.ANSWERED),  # an error page sent as image/png
+    ((200, "image/avif", b"\x00\x00\x00\x1cftypavif"), True, sh.OK),
     ((200, "text/html; charset=utf-8"), True, sh.ANSWERED),  # a maintenance or anti-bot page: no verdict
     ((200, "text/html"), False, sh.OK),          # a host's page for the image is a web page
     ((404, "text/html"), True, sh.GONE),
@@ -135,13 +138,14 @@ def test_a_private_address_is_never_asked(monkeypatch, address):
         asked.append(request.url.host)
         if request.url.host == "i.example":
             return httpx.Response(302, headers={"location": "http://nas.example:8080/admin"})
-        return httpx.Response(200, headers={"content-type": "image/png"}, stream=httpx.ByteStream(b"x"))
+        return httpx.Response(200, headers={"content-type": "image/png"}, stream=httpx.ByteStream(PNG))
 
     monkeypatch.setattr(http_cliente, "_resolver", resolve)
     _transport(monkeypatch, answer)
-    # Neither as the first address nor behind a redirect; it's no verdict either way.
+    # Neither as the first address nor behind a redirect; it's no verdict either way (behind a redirect the first host
+    # did answer, so it counts as up).
     assert sh.probe("https://nas.example/a.png", True) == sh.UNKNOWN
-    assert sh.probe("https://i.example/a.png", True) == sh.UNKNOWN
+    assert sh.probe("https://i.example/a.png", True) == sh.ANSWERED
     assert asked == ["i.example"]
 
 
@@ -149,7 +153,7 @@ def test_the_connection_goes_to_the_checked_address(monkeypatch):
     lookups = iter([PUBLIC_IP, "127.0.0.1"])  # a name that answers differently the second time (DNS rebinding)
     monkeypatch.setattr(http_cliente, "_resolver", lambda host, port, **kw: [(2, 1, 6, "", (next(lookups), port))])
     connected = _transport(monkeypatch, lambda request: httpx.Response(
-        200, headers={"content-type": "image/png"}, stream=httpx.ByteStream(b"x")))
+        200, headers={"content-type": "image/png"}, stream=httpx.ByteStream(PNG)))
     assert sh.probe("https://i.example/a.png", True) == sh.OK
     assert connected == [PUBLIC_IP]
 
@@ -161,7 +165,7 @@ def test_a_redirect_body_is_not_read(monkeypatch):
         def __iter__(self):
             for _ in range(1024):
                 read.append(1)
-                yield b"x" * 1024
+                yield PNG + b"x" * 1024
 
     def answer(request):
         if request.url.host == "i.example":
@@ -293,7 +297,7 @@ def test_a_direct_link_sent_to_a_placeholder_is_not_an_image(monkeypatch):
     def answer(request):
         if request.url.path == "/abc.png":
             return httpx.Response(302, headers={"location": "https://i.example/removed.png"})
-        return httpx.Response(200, headers={"content-type": "image/png"}, stream=httpx.ByteStream(b"x"))
+        return httpx.Response(200, headers={"content-type": "image/png"}, stream=httpx.ByteStream(PNG))
 
     _transport(monkeypatch, answer)
     assert sh.probe("https://i.example/abc.png", True) == sh.NOT_IMAGE
@@ -319,7 +323,7 @@ def test_only_whole_words_name_a_placeholder(monkeypatch, name, state):
     def answer(request):
         if request.url.host == "i.example":
             return httpx.Response(302, headers={"location": f"https://cdn.example/x/{name}"})
-        return httpx.Response(200, headers={"content-type": "image/png"}, stream=httpx.ByteStream(b"x"))
+        return httpx.Response(200, headers={"content-type": "image/png"}, stream=httpx.ByteStream(PNG))
 
     _transport(monkeypatch, answer)
     assert sh.probe("https://i.example/abc.png", True) == state
@@ -329,7 +333,7 @@ def test_a_direct_link_moved_to_a_cdn_still_loads(monkeypatch):
     def answer(request):
         if request.url.host == "i.example":
             return httpx.Response(301, headers={"location": "https://cdn.example/2026/12/abc.png"})
-        return httpx.Response(200, headers={"content-type": "image/png"}, stream=httpx.ByteStream(b"x"))
+        return httpx.Response(200, headers={"content-type": "image/png"}, stream=httpx.ByteStream(PNG))
 
     _transport(monkeypatch, answer)
     assert sh.probe("https://i.example/abc.png", True) == sh.OK
@@ -518,6 +522,9 @@ def test_the_proxy_is_chosen_on_the_url_as_given(monkeypatch):
     monkeypatch.setenv("NO_PROXY", "i.example:8443")  # a host left out only on one port
     assert http_cliente._proxy_para(httpx.URL("https://i.example:8443/a.png")) is None
     assert http_cliente._proxy_para(url) == "http://other.lan:8080"
+    monkeypatch.setenv("NO_PROXY", "i.example:443")  # the scheme's default port, which httpx drops from the URL
+    assert http_cliente._proxy_para(httpx.URL("https://i.example:443/a.png")) is None
+    assert http_cliente._proxy_para(url) is None
 
 
 def test_the_next_public_address_is_tried_when_one_doesnt_answer(monkeypatch):
@@ -544,7 +551,39 @@ def test_a_redirect_to_a_host_that_doesnt_answer_isnt_the_first_host_gone(monkey
         raise httpx.ConnectError("connection refused")
 
     _transport(monkeypatch, lambda request: handler(request))
-    # i.ibb.co answered (with the redirect): its own URL can't count as a host that doesn't answer.
+    # i.ibb.co answered (with the redirect): it is up, and nothing can be judged.
+    assert sh.probe("https://i.ibb.co/a.png", True) == sh.ANSWERED
+
+
+def test_a_redirect_to_a_name_that_doesnt_resolve_isnt_the_first_host_gone(monkeypatch):
+    def resolve(host, port, **kw):
+        if host == "cdn.example":
+            raise OSError("Name or service not known")
+        return [(2, 1, 6, "", (PUBLIC_IP, port))]
+
+    monkeypatch.setattr(http_cliente, "_resolver", resolve)
+    _transport(monkeypatch, lambda request: httpx.Response(302, headers={"location": "https://cdn.example/a.png"}))
+    assert sh.probe("https://i.ibb.co/a.png", True) == sh.ANSWERED
+
+
+def test_a_redirect_that_fails_keeps_the_host_up_for_its_other_screenshots(db_conn, tmp_path):
+    _saved(db_conn, tmp_path)
+    # One screenshot's redirect leads nowhere and the others get no answer: the host did answer, so none is dead.
+    sh.check(db_conn, probe_fn=lambda url, direct: sh.ANSWERED if url.endswith("Peli-0.png") else sh.NO_ANSWER)
+    assert _dead_rows(db_conn) == []
+
+
+def test_a_tls_failure_then_a_refused_address_is_no_verdict(monkeypatch):
+    monkeypatch.setattr(http_cliente, "_resolver",
+                        lambda host, port, **kw: [(2, 1, 6, "", ("93.184.216.34", port)),
+                                                  (2, 1, 6, "", ("93.184.216.35", port))])
+
+    def handler(request):
+        if request.url.host == "93.184.216.34":
+            raise _tls_error()  # it answered, with a certificate that doesn't check
+        raise httpx.ConnectError("connection refused")
+
+    monkeypatch.setattr(http_cliente, "_transporte_de_prueba", httpx.MockTransport(handler))
     assert sh.probe("https://i.ibb.co/a.png", True) == sh.UNKNOWN
 
 
@@ -561,7 +600,7 @@ def test_each_hop_has_its_own_client(monkeypatch):
     def answer(request):
         if request.url.host == "i.example":
             return httpx.Response(302, headers={"location": "https://cdn.example/a.png"})
-        return httpx.Response(200, headers={"content-type": "image/png"}, stream=httpx.ByteStream(b"x"))
+        return httpx.Response(200, headers={"content-type": "image/png"}, stream=httpx.ByteStream(PNG))
 
     _transport(monkeypatch, answer)
     assert sh.probe("https://i.example/a.png", True) == sh.OK
@@ -897,3 +936,20 @@ def test_a_thread_that_cant_start_gives_its_slot_back(monkeypatch):
     monkeypatch.setattr(sh, "_SLOTS", threading.BoundedSemaphore(1))
     assert sh.probe("https://x.example/a.png", True) == sh.UNKNOWN
     assert sh._SLOTS.acquire(blocking=False)  # the one slot is free again
+
+
+def test_a_late_request_gives_its_slot_back_where_it_took_it(monkeypatch):
+    import threading
+    taken = threading.BoundedSemaphore(sh.WORKERS)
+    monkeypatch.setattr(sh, "_SLOTS", taken)
+    swapped = threading.BoundedSemaphore(sh.WORKERS)
+
+    def answer(request):
+        sh._SLOTS = swapped  # another test's semaphore by the time this request ends
+        return httpx.Response(200, headers={"content-type": "image/png"}, stream=httpx.ByteStream(PNG))
+
+    _transport(monkeypatch, answer)
+    assert sh.probe("https://i.ibb.co/a.png", True) == sh.OK
+    # Both full: the slot went back to the semaphore it came from, not to the one in place when it ended.
+    assert all(taken.acquire(blocking=False) for _ in range(sh.WORKERS))
+    assert all(swapped.acquire(blocking=False) for _ in range(sh.WORKERS))

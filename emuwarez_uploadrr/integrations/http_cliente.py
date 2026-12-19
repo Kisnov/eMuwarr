@@ -81,10 +81,12 @@ class ErrorConexion(Exception):
     """No hubo respuesta: DNS, conexión rechazada, TLS, corte a medias o tiempo agotado."""
 
     def __init__(self, motivo: str, *, tiempo_agotado: bool = False, legible: bool = False,
-                 sin_conexion: bool = False):
+                 sin_conexion: bool = False, respondio: bool = False):
         super().__init__(motivo)
         self.motivo = motivo
         self.tiempo_agotado = tiempo_agotado
+        # `pedir_publica` only: the first host answered (a redirect) before a later hop failed, so it is up.
+        self.respondio = respondio
         # The host couldn't be reached at all (DNS, refused, unreachable), rather than answering badly (TLS, protocol,
         # too many redirects).
         self.sin_conexion = sin_conexion
@@ -323,9 +325,12 @@ def _proxy_para(url: httpx.URL) -> Optional[str]:
     import urllib.request  # only for the environment's proxy settings
     proxies = urllib.request.getproxies()
     proxy = proxies.get(url.scheme) or proxies.get("all")
-    # NO_PROXY may name a host with its port (`example.test:8443`): the check gets the port when the URL has one.
-    destino = f"{url.host}:{url.port}" if url.port else url.host
-    if not proxy or urllib.request.proxy_bypass(destino):
+    if not proxy:
+        return None
+    # NO_PROXY may name a host with its port (`example.test:8443`): the check gets the port too, the scheme's default
+    # one when the URL has none (httpx drops an explicit `:443`, and `example.test:443` must still match it).
+    puerto = url.port or (443 if url.scheme == "https" else 80)
+    if urllib.request.proxy_bypass(url.host) or urllib.request.proxy_bypass(f"{url.host}:{puerto}"):
         return None
     return proxy
 
@@ -346,7 +351,8 @@ def pedir_publica(url: str, *, timeout: float, limite: int) -> httpx.Response:
     address (the name still goes as Host and as the TLS server name, so the certificate is checked for it): a name
     that answers differently on a second lookup (DNS rebinding) can't send it elsewhere. When nothing answers at one
     address, the name's next public address is tried. Once some hop answered, a later failed connection is not
-    `sin_conexion` (the original host is up). Each hop has its own client
+    `sin_conexion` and carries `respondio` (the original host is up); neither is one where some address failed the TLS
+    handshake and the rest refused the connection (a TLS failure means the host answered). Each hop has its own client
     (`_cliente_de_un_salto`), so no connection is shared between names or with the rest of the app. Any public host
     is fine, so a host that sends its images to a CDN still works. Behind a proxy from the environment the proxy
     connects by name, so only the lookup here is checked (an accepted limit: the proxy is the user's egress policy).
@@ -356,10 +362,17 @@ def pedir_publica(url: str, *, timeout: float, limite: int) -> httpx.Response:
     respondio = False  # once a hop answered, a later failure doesn't mean the original host is unreachable
     try:
         for _ in range(_MAX_REDIRECCIONES + 1):
-            direcciones = _direcciones_publicas(actual)
+            try:
+                direcciones = _direcciones_publicas(actual)
+            except ErrorConexion as exc:
+                if not respondio:
+                    raise
+                # A redirect to a name that doesn't resolve (or isn't public): the first host did answer.
+                raise ErrorConexion(exc.motivo, respondio=True) from None
             proxy = _proxy_para(actual)
             # The proxy connects by name (and a tunnel checks the certificate against what it's given): no pin.
             destinos: list[Optional[str]] = [None] if proxy else list(direcciones)
+            tls_fallo = False  # some address of this name failed the TLS handshake: it answered, the name is up
             for n, ip in enumerate(destinos):
                 cabeceras = {"Accept-Encoding": "identity"}
                 usar = _cliente_de_un_salto(proxy)
@@ -372,9 +385,12 @@ def pedir_publica(url: str, *, timeout: float, limite: int) -> httpx.Response:
                                                       timeout=httpx.Timeout(timeout),
                                                       extensions={"sni_hostname": actual.host})
                     recibida = usar.send(peticion, stream=True, follow_redirects=False)
-                except (httpx.ConnectError, httpx.ConnectTimeout):
+                except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
                     usar.close()
+                    tls_fallo = tls_fallo or (isinstance(exc, httpx.ConnectError) and not _sin_conexion(exc))
                     if n == len(destinos) - 1:
+                        if tls_fallo and isinstance(exc, httpx.ConnectError) and _sin_conexion(exc):
+                            raise ErrorConexion(_motivo(exc), respondio=respondio) from None
                         raise
                     continue  # nothing answered at this address: the name's next public one may
                 except BaseException:
@@ -403,9 +419,10 @@ def pedir_publica(url: str, *, timeout: float, limite: int) -> httpx.Response:
         else:
             raise ErrorConexion("too many redirects")
     except httpx.TimeoutException as exc:
-        raise ErrorConexion(_motivo(exc), tiempo_agotado=True) from None
+        raise ErrorConexion(_motivo(exc), tiempo_agotado=True, respondio=respondio) from None
     except httpx.RequestError as exc:
-        raise ErrorConexion(_motivo(exc), sin_conexion=_sin_conexion(exc) and not respondio) from None
+        raise ErrorConexion(_motivo(exc), sin_conexion=_sin_conexion(exc) and not respondio,
+                            respondio=respondio) from None
     if respuesta.status_code >= 400:
         raise ErrorHTTP(respuesta)
     return respuesta

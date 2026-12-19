@@ -55,8 +55,9 @@ OK, GONE, NOT_IMAGE, NO_ANSWER, UNKNOWN = "ok", "gone", "not_image", "no_answer"
 # image): stored like `unknown`, but it still shows the host is up, so another URL of it that got no answer isn't dead.
 ANSWERED = "answered"
 
-# The first bytes of the image formats the hosts serve.
+# The first bytes of the image formats the hosts serve (WEBP and AVIF/HEIF are checked apart: their mark isn't first).
 _IMAGE_MAGIC = (b"\x89PNG", b"\xff\xd8\xff", b"GIF87a", b"GIF89a", b"BM")
+_ISO_IMAGE_BRANDS = (b"avif", b"avis", b"heic", b"heix", b"mif1")
 
 
 def _now() -> str:
@@ -73,15 +74,16 @@ def probe(url: str, direct: bool, limit: Optional[float] = None) -> Optional[str
     # A request the clock limit leaves behind keeps running in its thread: it keeps its slot until it really ends,
     # so no more than WORKERS requests are ever out at once, abandoned ones included.
     # One clock limit covers both the wait for a slot and the request itself.
+    slots = _SLOTS  # taken once: a request left behind gives its slot back to the semaphore it took it from
     limit = TIMEOUT_S * 2 if limit is None else min(limit, TIMEOUT_S * 2)
     deadline = time.monotonic() + limit
     # No free slot in time (requests left behind still hold them) is None: not asked, so the run stops there and
     # the next one starts from this URL instead of counting it as checked.
-    if limit <= 0 or not _SLOTS.acquire(timeout=limit):
+    if limit <= 0 or not slots.acquire(timeout=limit):
         return None
     left = deadline - time.monotonic()
     if left <= 0:
-        _SLOTS.release()
+        slots.release()
         return None
     started = threading.Event()
 
@@ -90,7 +92,7 @@ def probe(url: str, direct: bool, limit: Optional[float] = None) -> Optional[str
         try:
             return pedir_publica(url, timeout=TIMEOUT_S, limite=READ_LIMIT)
         finally:
-            _SLOTS.release()
+            slots.release()
 
     try:
         # The whole call has a clock limit too: the client's timeout doesn't cover a DNS lookup that hangs.
@@ -98,6 +100,8 @@ def probe(url: str, direct: bool, limit: Optional[float] = None) -> Optional[str
     except ErrorHTTP as exc:
         return GONE if exc.status in (404, 410) else ANSWERED
     except ErrorConexion as exc:
+        if exc.respondio:
+            return ANSWERED  # a redirect came back before the next hop failed: the host is up, nothing to judge
         # Only a failed connection (DNS, refused, unreachable) says the host is gone; a host that answered with a
         # redirect loop, a broken TLS handshake or a cut response did answer, and a private address isn't asked.
         if exc.tiempo_agotado or not exc.sin_conexion:
@@ -107,27 +111,27 @@ def probe(url: str, direct: bool, limit: Optional[float] = None) -> Optional[str
         return UNKNOWN  # the request may still start or run: its own thread gives the slot back
     except Exception:  # a malformed URL, anything odd: not a verdict
         if not started.is_set():
-            _SLOTS.release()  # the thread never ran (it couldn't start): its slot is free again
+            slots.release()  # the thread never ran (it couldn't start): its slot is free again
         return UNKNOWN
     if not direct:
         return OK
     kind = (response.headers.get("content-type") or "").lower()
     if _redirected(response, url) and (kind.startswith("text/html") or _placeholder_name(response)):
         return NOT_IMAGE
-    # Only a body that is an image says it loads again (a 200 with a JSON error or a 204 doesn't). A web page at the
-    # image's own address is most likely a passing maintenance or anti-bot page: no verdict either.
-    return OK if _is_image(response.content, kind) else ANSWERED
+    # Only a body that starts like an image says it loads again (a 200 with a JSON error, a 204 or an error sent as
+    # `image/png` doesn't). A web page at the image's own address is most likely a passing maintenance or anti-bot
+    # page: no verdict either.
+    return OK if _is_image(response.content) else ANSWERED
 
 
 _REAL_PROBE = probe
 
 
-def _is_image(body: bytes, kind: str) -> bool:
-    if not body:
-        return False
-    if body.startswith(_IMAGE_MAGIC) or (body[:4] == b"RIFF" and body[8:12] == b"WEBP"):
-        return True
-    return kind.startswith("image/") and not kind.startswith("image/svg")
+def _is_image(body: bytes) -> bool:
+    """Whether the body starts like an image. The content type alone isn't enough: a host can send its error page
+    as `image/png`."""
+    return (body.startswith(_IMAGE_MAGIC) or (body[:4] == b"RIFF" and body[8:12] == b"WEBP")
+            or (body[4:8] == b"ftyp" and body[8:12] in _ISO_IMAGE_BRANDS))
 
 
 # Whole words in the name of the image a host sends a deleted one to (Imgur's removed.png and the like).
