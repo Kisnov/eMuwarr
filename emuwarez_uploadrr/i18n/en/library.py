@@ -199,6 +199,9 @@ library: dict[str, str] = {
     "Nuevo en «{carpeta}»: se puede subir a {trackers}.": "New in «{carpeta}»: it can be uploaded to {trackers}.",
     "Nuevo en «{carpeta}»: {motivo}": "New in «{carpeta}»: {motivo}",
     "Subida encolada": "Upload queued",
+    "Ya no está en cola": "No longer queued",
+    "Nuevo en «{carpeta}»: se encoló solo, pero esa subida ya no sigue en cola (se canceló o falló).":
+        "New in «{carpeta}»: it was queued on its own, but that upload is no longer queued (it was cancelled or failed).",
     "no se pudo preparar el nombre": "the name couldn't be prepared",
     "el nombre tiene avisos (título, fuente o audio)": "the name has warnings (title, source or audio)",
     "falla una comprobación del entorno (qBittorrent, hosts de imágenes o el tracker)":
@@ -212,6 +215,8 @@ library: dict[str, str] = {
     "falló al encolarlo (mira el registro)": "queuing it failed (see the log)",
     "es un enlace a un archivo de fuera de la carpeta de entrada: súbelo tú":
         "it's a link to a file outside the intake folder: upload it yourself",
+    "está en otro disco montado dentro de la carpeta de entrada: súbelo tú":
+        "it's on another disk mounted inside the intake folder: upload it yourself",
     "{listos} listos para subir y {encolados} encolados solos; el resto, por revisar.":
         "{listos} ready to upload and {encolados} queued on their own; the rest, to review.",
     "{n} no se han podido subir solos: {motivos}.": "{n} couldn't be uploaded on their own: {motivos}.",

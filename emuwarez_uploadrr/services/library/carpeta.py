@@ -289,16 +289,20 @@ def _ids(nombres: list[str], nfos: list[str], kind: str, raiz: str) -> dict[str,
     """The ids of the names, completed with those of the first .nfo that has any (a name wins over a .nfo). In that
     order: the names' ids come first and are tried first (_tmdb_de_ids), whatever their source."""
     ids: dict[str, str] = {}
+    conflicto: set[str] = set()
     for nombre in nombres:
         for fuente, valor in ids_en_nombre(nombre).items():
-            ids.setdefault(fuente, valor)
+            if ids.setdefault(fuente, valor) != valor:
+                conflicto.add(fuente)
     for nfo in nfos:
         del_nfo = ids_en_nfo(nfo, kind, raiz)
         if del_nfo:
             for fuente, valor in del_nfo.items():
                 ids.setdefault(fuente, valor)
             break
-    return ids
+    # Names that disagree (two episodes of one series naming different shows) leave that source out: the title isn't
+    # taken as identified by an id it may not have; with no other, it is searched by name and the user confirms it.
+    return {fuente: valor for fuente, valor in ids.items() if fuente not in conflicto}
 
 
 def _anotar_ids(raw: dict, anterior: dict, ids: dict) -> bool:

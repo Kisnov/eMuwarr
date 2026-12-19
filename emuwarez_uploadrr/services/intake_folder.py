@@ -107,12 +107,25 @@ def _store_paths(conn: sqlite3.Connection, key: str, paths: set[str]) -> None:
         delete_setting(conn, key)
 
 
-def _absent(conn: sqlite3.Connection, instance_id: int) -> set[str]:
-    return _paths(conn, _absent_key(instance_id))
+def _absent(conn: sqlite3.Connection, instance_id: int) -> dict[str, Optional[list]]:
+    """Listed when it was turned on, not in the library yet: path -> the identity it had then (None: not known; an
+    older plain list of paths)."""
+    try:
+        stored = json.loads(get_setting_raw(conn, _absent_key(instance_id)) or "{}")
+    except (TypeError, ValueError):
+        return {}
+    if isinstance(stored, list):
+        return {p: None for p in stored if isinstance(p, str)}
+    if not isinstance(stored, dict):
+        return {}
+    return {p: (i if isinstance(i, list) else None) for p, i in stored.items() if isinstance(p, str)}
 
 
-def _store_absent(conn: sqlite3.Connection, instance_id: int, paths: set[str]) -> None:
-    _store_paths(conn, _absent_key(instance_id), paths)
+def _store_absent(conn: sqlite3.Connection, instance_id: int, paths: dict[str, Optional[list]]) -> None:
+    if paths:
+        set_setting(conn, _absent_key(instance_id), json.dumps(paths, sort_keys=True))
+    else:
+        delete_setting(conn, _absent_key(instance_id))
 
 
 def _base_key(instance_id: int) -> str:
@@ -312,12 +325,21 @@ def cancel_on_move(conn: sqlite3.Connection, instance_id: int) -> list[int]:
     stop, stop_params = asignacion_etapa_parada()
     cancelled: list[int] = []
     for row in _files(conn, instance_id):
-        batch = _attempt_batch(_raw(row).get("entrada") or {})
-        if not batch:
+        mark = _raw(row).get("entrada") or {}
+        own = [int(j) for j in mark.get("trabajos") or [] if isinstance(j, int) and not isinstance(j, bool)]
+        batch = _attempt_batch(mark)
+        if own and not mark.get("encolando"):
+            # The jobs the attempt itself created, even one the queue linked to an earlier failure of the item.
+            found = conn.execute(
+                f"SELECT id FROM upload_jobs WHERE library_item_id = ? AND status = 'queued' AND id IN "
+                f"({','.join('?' * len(own))})", (row["id"], *own)).fetchall()
+        elif batch:
+            # Not settled yet (or an older mark): its batch's, never a retry, which, even in the same batch, is the user's.
+            found = conn.execute("SELECT id FROM upload_jobs WHERE library_item_id = ? AND lote_id = ? AND status = "
+                                 "'queued' AND retry_of_job_id IS NULL", (row["id"], batch)).fetchall()
+        else:
             continue
-        for job in conn.execute("SELECT id FROM upload_jobs WHERE library_item_id = ? AND lote_id = ? AND status = 'queued'"
-                                " AND retry_of_job_id IS NULL",   # a retry, even in the same batch, is the user's
-                                (row["id"], batch)).fetchall():
+        for job in found:
             cur = conn.execute(
                 f"UPDATE upload_jobs SET status = 'cancelled', stage = 'cancelled', finished_at = ?, updated_at = ?, "
                 f"{stop} WHERE id = ? AND status = 'queued'", (now, now, *stop_params, job["id"]))
@@ -333,19 +355,23 @@ def after_move_cancelled(conn: sqlite3.Connection, folder: str, jobs: list[int])
     from .request_readiness import refresh_after_upload
     from .upload_execution import append_upload_log
     from .upload_queue import retirar_de_la_cola
+    message = i18n.t("Cancelada: la carpeta de entrada cambió de ruta o se borró antes de que empezara.")
+    steps = (("cola", lambda j: retirar_de_la_cola(j)),
+             ("registro", lambda j: append_upload_log(j, "info", message, stream="system", conn=conn)),
+             ("evento", lambda j: publish(EVENT_UPLOAD_STATUS, {"job_id": j, "status": "cancelled",
+                                                                 "stage": "cancelled"})),
+             ("peticiones", lambda j: refresh_after_upload(j)),
+             # «Una por lote»: this may have been the batch's last live job.
+             ("lote", lambda j: notify_if_its_batch_finishes(j)))
     for job_id in jobs:
-        try:
-            retirar_de_la_cola(job_id)
-            append_upload_log(job_id, "info", i18n.t("Cancelada: la carpeta de entrada cambió de ruta o se borró antes "
-                                                     "de que empezara."), stream="system", conn=conn)
-            publish(EVENT_UPLOAD_STATUS, {"job_id": job_id, "status": "cancelled", "stage": "cancelled"})
-            refresh_after_upload(job_id)
-            notify_if_its_batch_finishes(job_id)   # «Una por lote»: this may have been the batch's last live job
-            logger.info("Carpeta de entrada «%s»: la carpeta cambió de ruta o se borró; se cancela la subida %s que "
-                        "encoló sola",
-                        folder, job_id)
-        except Exception:   # noqa: BLE001 - the row is cancelled already; one that can't be told doesn't stop the others
-            logger.exception("Carpeta de entrada «%s»: no se pudo terminar de cancelar la subida %s", folder, job_id)
+        logger.info("Carpeta de entrada «%s»: la carpeta cambió de ruta o se borró; se cancela la subida %s que "
+                    "encoló sola", folder, job_id)
+        for name, step in steps:
+            try:
+                step(job_id)
+            except Exception:   # noqa: BLE001 - the row is cancelled already; each step stands on its own
+                logger.exception("Carpeta de entrada «%s»: la subida %s, cancelada, no pudo completar el paso «%s»",
+                                 folder, job_id, name)
 
 
 def _attempt_batch(mark: dict) -> Optional[str]:
@@ -369,13 +395,15 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
     were saved or the folder moved meanwhile (that edit stands, and the next check takes the baseline again)."""
     from .library import _sin_sincronizar, sync_instance_con_candado
     from .library.carpeta import ruta_de_carpeta
-    if _device(ruta_de_carpeta(instance.url)) is None:
+    scanned_on = _device(ruta_de_carpeta(instance.url))
+    if scanned_on is None:
         return   # unreadable root: no point scanning it (the same wait as below)
     sync_instance_con_candado(conn, instance.id)
     device = _device(ruta_de_carpeta(instance.url))   # again after the scan: a share mounted meanwhile shows here
-    if device is None:
+    if device is None or device != scanned_on:
         # The root can't be read right now (a share dropping): a baseline without its identity couldn't tell a share
-        # mounted later. It waits for a check that can read it.
+        # mounted later. Or it changed during the scan: the rows may be the disk's under the share. It waits for a
+        # check that reads the same root before and after.
         return
     stored_base = get_setting_raw(conn, _base_key(instance.id))
     since = _base_since(conn, instance.id)
@@ -400,11 +428,11 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
         unchanged = {p for p, sig in rows.items() if measured_rows.get(p) == sig}
         present: Optional[set[str]] = None
         by_date: set[str] = set()
-        absent: set[str] = set()
+        absent: dict[str, Optional[list]] = {}
         if listed is not None:
             present = same & unchanged
             # Listed then but not in the library yet: marked as already there when they turn up, not announced as new.
-            absent = same - set(rows)
+            absent = {p: listed[p] for p in same - set(rows)}
         elif since is not None:
             # No list: what was there is what was measured as older than the moment it started. A file not measured
             # (a sync added it meanwhile) is new, like one that appeared since; neither goes up alone.
@@ -558,8 +586,11 @@ def _mark_existing(conn: sqlite3.Connection, instance_id: int, present: Optional
             _write_mark(conn, row["id"], None, commit=False)   # what an earlier spell left on it doesn't count
             continue
         mark = {"estado": PREVIOUS, "firma": _signature(row)}
-        if batch := _attempt_batch(_raw(row).get("entrada") or {}):
+        earlier = _raw(row).get("entrada") or {}
+        if batch := _attempt_batch(earlier):
             mark["lote"] = batch   # a job «Subir sola» queued earlier is still its own: a move cancels it
+            if isinstance(earlier.get("trabajos"), list):
+                mark["trabajos"] = earlier["trabajos"]
         _write_mark(conn, row["id"], mark, commit=False)
 
 
@@ -733,12 +764,16 @@ def _settle(conn: sqlite3.Connection, row: dict, mark: dict) -> dict:
         return mark
     settled = {k: v for k, v in mark.items() if k not in ("encolando", "encolando_lote", "encolando_desde")}
     batch = _attempt_batch(mark)
-    jobs = [r["tracker"] for r in conn.execute(
-        "SELECT tracker FROM upload_jobs WHERE library_item_id = ? AND lote_id = ?"
+    jobs = [(r["id"], r["tracker"]) for r in conn.execute(
+        "SELECT id, tracker FROM upload_jobs WHERE library_item_id = ? AND lote_id = ?"
         " AND (status != 'failed' OR started_at IS NOT NULL)", (row["id"], batch)).fetchall()] if batch else []
-    queued = [t for t in mark["encolando"] if t in jobs]
+    queued = [t for t in mark["encolando"] if t in {tracker for _, tracker in jobs}]
     if queued:
-        settled.update(estado=QUEUED, encolado=queued, lote=batch)
+        # «trabajos»: the jobs this attempt created, whatever their `retry_of_job_id` (the queue links one to an earlier
+        # failed job of the item): the provenance a move or a deletion cancels by. Read right after the attempt, before
+        # the user could retry any of them.
+        settled.update(estado=QUEUED, encolado=queued, lote=batch,
+                       trabajos=sorted(job_id for job_id, tracker in jobs if tracker in queued))
     else:
         settled["sin_subir_solo"] = i18n.t("se cortó antes de encolarlo")
     return settled
@@ -804,6 +839,19 @@ def _inside_folder(conn: sqlite3.Connection, row: dict, instance_id: int) -> boo
     return True
 
 
+def _on_other_mount(path: str, rules: dict) -> bool:
+    """Whether the file sits on another device than the folder's root had at its baseline: a share mounted on a
+    subfolder, which the root's identity doesn't see change (`_share_changed`). Its files can't be told from arrivals,
+    so none goes up alone. Unreadable: as if it did."""
+    device = rules.get("dispositivo")
+    if not device:
+        return False
+    try:
+        return os.stat(path).st_dev != device[0]
+    except OSError:
+        return True
+
+
 def _reads_same_file(conn: sqlite3.Connection, row: dict) -> bool:
     """Whether the upload would read the very file this check watched settle, not a prepared copy or a mapped path."""
     from .path_mapping import resolve_local_path, ruta_de_lectura
@@ -830,6 +878,8 @@ def _queue_if_still_clear(conn: sqlite3.Connection, row: dict, rules: dict, gree
         unchanged = False
     if not unchanged:
         return [], i18n.t("el archivo cambió mientras se comprobaba")
+    if _on_other_mount(row["path"], rules):
+        return [], i18n.t("está en otro disco montado dentro de la carpeta de entrada: súbelo tú")
     if not _reads_same_file(conn, row):
         return [], i18n.t("la subida leería otro archivo (una copia preparada o una ruta asignada): súbelo tú")
     targets = [t for t in targets if not _sent_to(conn, row["id"], t)]
@@ -865,7 +915,8 @@ def _notices(conn: sqlite3.Connection, folder: str, done: list[tuple[dict, dict]
     """What to announce for the marked files: (rows it covers, title, body, emit's other arguments)."""
     if len(done) > NOTICES_PER_FOLDER:
         ready = sum(1 for _, m in done if m["estado"] == READY)
-        queued = sum(1 for _, m in done if m["estado"] == QUEUED)
+        # Not one whose every job was cancelled or failed since (can't tell which were its own: it counts).
+        queued = sum(1 for row, m in done if m["estado"] == QUEUED and _live_trackers(conn, row["id"], m) != set())
         body = i18n.t("{listos} listos para subir y {encolados} encolados solos; el resto, por revisar.", listos=ready,
                       encolados=queued)
         why = [m["sin_subir_solo"] for _, m in done if m["estado"] == READY and m.get("sin_subir_solo")]
@@ -881,10 +932,16 @@ def _notices(conn: sqlite3.Connection, folder: str, done: list[tuple[dict, dict]
         common = {"content_title": row["title"], "poster_url": _poster(conn, row)}
         state = mark["estado"]
         per = mark.get("trackers") or {}
-        if state == QUEUED:
+        if state == QUEUED and (still := _still_queued(conn, row["id"], mark)):
             body = i18n.t("Nuevo en «{carpeta}»: se ha encolado solo para {trackers} (beta).", carpeta=folder,
-                          trackers=_names(_still_queued(conn, row["id"], mark)))
+                          trackers=_names(still))
             notices.append(([row], i18n.t("Subida encolada"), body, {"link": "/uploads", **common}))
+        elif state == QUEUED:
+            # Every job it queued was cancelled or failed before this notice: said so, not «queued».
+            body = i18n.t("Nuevo en «{carpeta}»: se encoló solo, pero esa subida ya no sigue en cola (se canceló o "
+                          "falló).", carpeta=folder)
+            notices.append(([row], i18n.t("Ya no está en cola"), body,
+                            {"link": "/uploads", "level": "warning", **common}))
         elif state == READY:
             body = i18n.t("Nuevo en «{carpeta}»: se puede subir a {trackers}.", carpeta=folder,
                           trackers=_names(t for t, p in per.items() if p["estado"] == READY))
@@ -951,24 +1008,31 @@ def _still_pending(conn: sqlite3.Connection, item_id: int, mark: dict, generatio
             return False
         # Queued, then the folder moved and that move cancelled what hadn't started: nothing left to announce. Only
         # this attempt's own jobs (its batch id): a later one the user queued doesn't make it true.
-        batch = _attempt_batch(mark)
-        if not batch or not conn.execute(
-                "SELECT 1 FROM upload_jobs WHERE library_item_id = ? AND lote_id = ? AND retry_of_job_id IS NULL"
-                " AND status NOT IN ('cancelled', 'failed')", (item_id, batch)).fetchone():
+        if not _live_trackers(conn, item_id, mark):
             return False
     return bool(stored.get("aviso_pendiente")) and stored.get("firma") == mark.get("firma")
 
 
+def _live_trackers(conn: sqlite3.Connection, item_id: int, mark: dict) -> Optional[set[str]]:
+    """The trackers whose job of this attempt wasn't cancelled or failed since (a move cancels what hadn't started).
+    Its own jobs: «trabajos», else its batch's that aren't the user's retries. None when the mark names neither."""
+    own = [j for j in mark.get("trabajos") or [] if isinstance(j, int) and not isinstance(j, bool)]
+    if own:
+        sql, params = f"id IN ({','.join('?' * len(own))})", own
+    elif batch := _attempt_batch(mark):
+        sql, params = "lote_id = ? AND retry_of_job_id IS NULL", [batch]
+    else:
+        return None
+    return {r["tracker"] for r in conn.execute(
+        f"SELECT tracker FROM upload_jobs WHERE library_item_id = ? AND {sql} AND status NOT IN ('cancelled', 'failed')",
+        (item_id, *params)).fetchall()}
+
+
 def _still_queued(conn: sqlite3.Connection, item_id: int, mark: dict) -> list[str]:
-    """The trackers the notice can still name as queued: those of the attempt whose job wasn't cancelled or failed since
-    (a move cancels what hadn't started). All of them when none is left or the queue can't tell."""
-    batch = _attempt_batch(mark)
-    if not batch:
-        return mark["encolado"]
-    live = {r["tracker"] for r in conn.execute(
-        "SELECT tracker FROM upload_jobs WHERE library_item_id = ? AND lote_id = ? AND retry_of_job_id IS NULL"
-        " AND status NOT IN ('cancelled', 'failed')", (item_id, batch)).fetchall()}
-    return [t for t in mark["encolado"] if t in live] or mark["encolado"]
+    """The trackers the notice can still name as queued: those whose job is still alive. Empty when none is; all of
+    them only when the mark can't tell which jobs were its own."""
+    live = _live_trackers(conn, item_id, mark)
+    return list(mark["encolado"]) if live is None else [t for t in mark["encolado"] if t in live]
 
 
 def _clear_pending(conn: sqlite3.Connection, rows: list, marks: dict, generation: Optional[int] = None) -> None:
@@ -1022,15 +1086,19 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
                 continue   # still being copied, not scanned yet, or a full disc (never from an intake folder)
             mark = _raw(row).get("entrada") or {}
             if not mark and row["path"] in absent:
-                # It was there when the folder was turned on, only not readable at its first check.
+                # Listed when the folder was turned on, only not in the library at its first check: the same file
+                # (`_same_file`; can't tell: it is) was there before. Another one put at that path since is new.
+                same_file = _same_file(absent[row["path"]], _identity(row["path"]))
                 with _sin_sincronizar(), _RULES:
                     if not _still_stands(conn, instance.id, rules):
                         break
-                    _write_mark(conn, row["id"], {"estado": PREVIOUS, "firma": signature}, commit=False)
-                    absent.discard(row["path"])
+                    if same_file:
+                        _write_mark(conn, row["id"], {"estado": PREVIOUS, "firma": signature}, commit=False)
+                    absent.pop(row["path"], None)
                     _store_absent(conn, instance.id, absent)
                     conn.commit()
-                continue
+                if same_file:
+                    continue
             if mark.get("estado") == PREVIOUS:
                 continue   # it was there before: never announced, even if it changes (track edits, a new copy)
             if mark.get("estado") == QUEUED or mark.get("encolando"):
@@ -1108,7 +1176,8 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
                 if really is None:
                     continue   # can't tell now: the stored mark (batch id, notice owed) is settled next check
                 if really.get("encolado"):
-                    new_mark.update(estado=QUEUED, encolado=really["encolado"], lote=really["lote"])
+                    new_mark.update(estado=QUEUED, encolado=really["encolado"], lote=really["lote"],
+                                    trabajos=really.get("trabajos") or [])
                 else:
                     new_mark["sin_subir_solo"] = why_not or really.get("sin_subir_solo") or i18n.t("No se pudo encolar.")
                     logger.info("Carpeta de entrada «%s»: «%s» no se sube solo: %s", instance.name, row["title"],

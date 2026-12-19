@@ -36,7 +36,8 @@ def _limpio():
 def falsos(monkeypatch):
     """The fakes, and what they were asked: `checks`/`catalogo` decide the answers, `encolados` records the queue."""
     estado = {"checks": dict(VERDE), "entorno": dict(VERDE), "catalogo": {"available": True, "conclusion": None},
-              "encolados": [], "campos": {"fields": {"tag": "GRUPO"}}}
+              "encolados": [], "campos": {"fields": {"tag": "GRUPO"}}, "reintento_de": None,
+              "empieza_y_falla": False}
     monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda ruta: dict(MEDIA))
     monkeypatch.setattr(carpeta, "PAUSA_ENTRE_TITULOS", 0)
     monkeypatch.setattr(tmdb, "search", lambda kind, q, **_: [
@@ -52,9 +53,13 @@ def falsos(monkeypatch):
 
     def encolar(conn, entries, tracker_ids, **kw):
         estado["encolados"].append((entries, list(tracker_ids), kw))
-        ids = [conn.execute("INSERT INTO upload_jobs (library_item_id, title, path, tracker, status, lote_id) "
-                            "VALUES (?, 'x', 'x', ?, 'queued', ?)", (entries[0]["item_id"], t, kw.get("batch_id"))
-                            ).lastrowid for t in tracker_ids]   # the queue's own rows, as enqueue_batch writes them
+        # The queue's own rows, as enqueue_batch writes them (linked to an earlier failed job of the item, if any).
+        ids = [conn.execute("INSERT INTO upload_jobs (library_item_id, title, path, tracker, status, lote_id, "
+                            "retry_of_job_id) VALUES (?, 'x', 'x', ?, 'queued', ?, ?)",
+                            (entries[0]["item_id"], t, kw.get("batch_id"), estado["reintento_de"])
+                            ).lastrowid for t in tracker_ids]
+        if estado["empieza_y_falla"]:   # a worker took it and it failed before the notice
+            conn.execute("UPDATE upload_jobs SET status = 'failed', started_at = CURRENT_TIMESTAMP")
         conn.commit()
         return {"lote_id": kw.get("batch_id") or "x", "encolados": len(tracker_ids), "saltados": 0,
                 "resultados": [{"item_id": entries[0]["item_id"], "tracker": t, "status": "queued", "job_id": i,
@@ -242,7 +247,7 @@ def test_sube_sola_solo_si_todo_esta_verde(conn, raiz, instancia, falsos):
     ((lote,),) = conn.execute("SELECT lote_id FROM upload_jobs").fetchall()
     assert _marca(conn, "Oppenheimer") | {"firma": None} == {"estado": "encolado", "firma": None, "encolado": ["emu"],
                                                              "trackers": {"emu": {"estado": "listo"}},
-                                                             "generacion": 1, "lote": lote}
+                                                             "generacion": 1, "lote": lote, "trabajos": [1]}
 
 
 def test_anonima_sin_marcar_deja_decidir_a_las_marcas_del_grupo(conn, raiz, instancia, falsos):
@@ -1853,3 +1858,114 @@ def test_la_base_espera_a_poder_leer_la_identidad_de_la_carpeta(conn, raiz, inst
     reglas = intake_folder.get_rules(conn, instancia.id)
     assert reglas["base_pendiente"] is False and reglas["dispositivo"] == real(str(raiz))
     assert _marca(conn, "Oppenheimer")["estado"] == "previo" and _avisos(conn) == []
+
+
+def test_mover_la_carpeta_cancela_lo_que_encolo_sola_aunque_la_cola_lo_enlace_a_un_fallo_anterior(
+        conn, raiz, instancia, falsos, tmp_path):
+    """The queue links a new job to an earlier failed one of the same item (`retry_of_job_id`): it is still the
+    attempt's own, and a move cancels it."""
+    from emuwarez_uploadrr.services.instances import update_instance
+    _activar(conn, instancia, auto_upload=True)
+    from emuwarez_uploadrr.services import library
+    _dejar(raiz, CON_ID)
+    library.sync_instance(conn, instancia)
+    item = conn.execute("SELECT id FROM library_items WHERE item_type = 'movie'").fetchone()[0]
+    falsos["reintento_de"] = conn.execute("INSERT INTO upload_jobs (library_item_id, title, path, tracker, status) "
+                                          "VALUES (?, 'x', 'x', 'emu', 'failed')", (item,)).lastrowid
+    conn.commit()
+    _vigilar(conn)
+    _vigilar(conn)
+    (auto,) = [r[0] for r in conn.execute("SELECT id FROM upload_jobs WHERE status = 'queued'").fetchall()]
+    assert _marca(conn, "Oppenheimer")["trabajos"] == [auto]
+    (tmp_path / "nueva").mkdir()
+    update_instance(conn, instancia.id, url=str(tmp_path / "nueva"))
+    assert conn.execute("SELECT status FROM upload_jobs WHERE id = ?", (auto,)).fetchone()[0] == "cancelled"
+
+
+def test_si_el_registro_falla_la_cancelacion_se_anuncia_igual(conn, raiz, instancia, falsos, tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services import events, upload_execution
+    from emuwarez_uploadrr.services.instances import update_instance
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    (auto,) = [r[0] for r in conn.execute("SELECT id FROM upload_jobs").fetchall()]
+    publicados = []
+
+    def falla(*a, **k):
+        raise OSError("disco lleno")
+    monkeypatch.setattr(upload_execution, "append_upload_log", falla)
+    monkeypatch.setattr(events, "publish", lambda evento, datos=None, **_: publicados.append((evento, datos)))
+    (tmp_path / "nueva").mkdir()
+    update_instance(conn, instancia.id, url=str(tmp_path / "nueva"))
+    assert (events.EVENT_UPLOAD_STATUS, {"job_id": auto, "status": "cancelled", "stage": "cancelled"}) in publicados
+
+
+def test_otro_fichero_puesto_donde_estaba_uno_que_no_se_leyo_al_activar_es_nuevo(conn, raiz, instancia, falsos,
+                                                                                 monkeypatch):
+    """The list kept the missed file's identity: another file at that path when it shows up is new."""
+    from emuwarez_uploadrr.services import library
+    f = _dejar(raiz, CON_ID)
+    real, veces = library.sync_instance_con_candado, []
+
+    def sin_verlo(c, instance_id):
+        veces.append(1)
+        return None if len(veces) == 1 else real(c, instance_id)
+
+    monkeypatch.setattr(library, "sync_instance_con_candado", sin_verlo)
+    _activar(conn, instancia)   # its first check lists it as absent
+    assert list(intake_folder._absent(conn, instancia.id)) == [str(f)]
+    otro = _dejar(raiz, "otro.tmp", n=20)
+    os.replace(otro, f)   # replaced before the library sees it: another inode and size
+    for _ in range(5):
+        _vigilar(conn)
+    assert [a["title"] for a in _avisos(conn)] == ["Listo para subir"]
+    assert get_setting_raw(conn, intake_folder._absent_key(instancia.id)) is None
+
+
+def test_si_todo_lo_que_encolo_ya_fallo_el_aviso_no_dice_encolado(conn, raiz, instancia, falsos):
+    falsos["empieza_y_falla"] = True
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    (aviso,) = _avisos(conn)
+    assert (aviso["title"], aviso["body"]) == (
+        "Ya no está en cola",
+        "Nuevo en «Entrada»: se encoló solo, pero esa subida ya no sigue en cola (se canceló o falló).")
+
+
+def test_lo_de_un_disco_montado_en_una_subcarpeta_no_se_sube_solo(conn, raiz, instancia, falsos, monkeypatch):
+    """A share mounted on a subfolder leaves the root's identity as it was: its files are told apart by their own
+    device, and none goes up alone."""
+    _activar(conn, instancia, auto_upload=True)
+    f = _dejar(raiz, CON_ID)
+    real_stat = os.stat
+
+    class Otro:
+        def __init__(self, st):
+            self._st = st
+
+        def __getattr__(self, name):
+            return self._st.st_dev + 1 if name == "st_dev" else getattr(self._st, name)
+
+    monkeypatch.setattr(intake_folder.os, "stat",
+                        lambda p, *a, **k: Otro(real_stat(p, *a, **k)) if str(p) == str(f) else real_stat(p, *a, **k))
+    _vigilar(conn)
+    _vigilar(conn)
+    assert falsos["encolados"] == []
+    assert _avisos(conn)[0]["body"] == _listo_sin_subir(
+        "está en otro disco montado dentro de la carpeta de entrada: súbelo tú")
+
+
+def test_un_montaje_durante_el_escaneo_de_la_base_la_deja_pendiente(conn, raiz, instancia, falsos, monkeypatch):
+    real, lecturas = intake_folder._device, []
+
+    def cambia_a_media(root):
+        lecturas.append(1)
+        return real(root) if len(lecturas) == 1 else [real(root)[0] + 1, real(root)[1]]   # mounted mid-scan
+    _dejar(raiz, CON_ID)
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
+    monkeypatch.setattr(intake_folder, "_device", cambia_a_media)
+    _vigilar(conn)
+    assert intake_folder.get_rules(conn, instancia.id)["base_pendiente"] is True
