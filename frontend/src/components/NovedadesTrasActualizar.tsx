@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getNovedades, marcarNovedadesVistas, type NovedadesEstado } from '../api/maintenance'
+import { useTour } from '../context/TourContext'
 import { Modal } from './Modal'
 import { t } from '../i18n'
 
@@ -7,6 +8,8 @@ import { t } from '../i18n'
 // idioma de la interfaz). Cerrarlo lo marca como visto; si falla la lectura o el guardado, no estorba. Va una sola vez, en AppShell.
 export function NovedadesTrasActualizar() {
   const [estado, setEstado] = useState<NovedadesEstado | null>(null)
+  // La visita guiada de la primera vez va primero: con las dos a la vez, el aviso queda atenuado detrás de ella.
+  const { active: visitaEnCurso } = useTour()
 
   useEffect(() => {
     let vivo = true
@@ -14,7 +17,7 @@ export function NovedadesTrasActualizar() {
     return () => { vivo = false }
   }, [])
 
-  if (!estado) return null
+  if (!estado || visitaEnCurso) return null
   const cerrar = () => { setEstado(null); marcarNovedadesVistas().catch(() => {}) }
   return (
     <Modal titulo={t('Novedades de la versión {version}', { version: estado.version })} onClose={cerrar} className="modal-wide novedades-modal">
