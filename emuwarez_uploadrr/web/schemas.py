@@ -574,6 +574,8 @@ class DashboardRecommendationItem(BaseModel):
     # La copia que se subiría: su grupo de release (None si no se sabe o si la temporada mezcla varios) y sus idiomas
     # de audio y subtítulos como códigos de eMuwarez, con ESP primero.
     release_group: Optional[str] = None
+    # Every group of the copy: a season's lists those of its available episodes (several when they differ).
+    release_groups: list[str] = []
     audio_languages: list[str] = []
     subtitle_languages: list[str] = []
     # Solo grupo 4: lo que tu copia aporta frente a lo que ya hay en eMuwarez, [{dim, detail}] (resolucion, source,

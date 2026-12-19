@@ -1,0 +1,67 @@
+"""What's new after an update: the highlights of each release, shown once in a pop-up.
+
+The catalog is written by hand at release time (a few lines per version, not the PR list) and baked into the image, so it
+matches the version that is running and needs no network. Texts go through `N_()` and are translated with `t()` when
+sent, so they follow the UI language. The last version the user has seen is stored in app_state
+(`novedades_vista`); the pop-up lists every catalog version after it, newest first.
+"""
+from __future__ import annotations
+
+import re
+import sqlite3
+from typing import Any
+
+from .. import __version__
+from ..database import get_state, set_state
+from ..i18n import N_, t
+
+CLAVE = "novedades_vista"
+# More than this many versions at once (an install left a long time) would be a wall of text.
+MAX_VERSIONES = 4
+
+# Newest first. Each entry: (version, [(title, one-line detail), ...]).
+CATALOGO: list[tuple[str, list[tuple[str, str]]]] = [
+    # Not published yet: hidden until `__version__` reaches it. Rename it if the next release is not a minor one.
+    ("2.10.0", [
+        (N_("Carpeta de entrada"),
+         N_("Prepara lo nuevo y avisa cuando está listo para subir.")),
+        (N_("Novedades al actualizar"),
+         N_("Esta ventana: la primera vez que abres la web tras actualizar, te cuenta qué ha cambiado.")),
+    ]),
+    ("2.9.0", [
+        (N_("Asistente de IA opcional"),
+         N_("Sugiere el título de los ficheros difíciles de las carpetas manuales.")),
+        (N_("Avisos de peticiones con enlace para subir"),
+         N_("En Discord y Telegram, y también en un resumen diario.")),
+        (N_("Servidor MCP"),
+         N_("Pregúntale a una IA por tu biblioteca, tus peticiones y tus subidas.")),
+    ]),
+]
+
+
+def _clave_de_version(v: str) -> tuple[int, ...]:
+    """«2.9.0» -> (2, 9, 0); a suffix such as «rc1» is ignored (leading digits of each part)."""
+    partes = []
+    for p in v.split("."):
+        digitos = re.match(r"\d+", p)
+        partes.append(int(digitos[0]) if digitos else 0)
+    return tuple(partes)
+
+
+def marcar_vista(conn: sqlite3.Connection, version: str | None = None) -> None:
+    set_state(conn, CLAVE, version or __version__)
+
+
+def estado(conn: sqlite3.Connection) -> dict[str, Any]:
+    """`pendiente` is true when the user has not seen the entries of the running version yet."""
+    vista = get_state(conn, CLAVE)
+    actual = _clave_de_version(__version__)
+    versiones = [
+        {
+            "version": v,
+            "entradas": [{"titulo": t(titulo), "detalle": t(detalle)} for titulo, detalle in entradas],
+        }
+        for v, entradas in CATALOGO
+        if _clave_de_version(v) <= actual and (vista is None or _clave_de_version(v) > _clave_de_version(vista))
+    ][:MAX_VERSIONES]
+    return {"version": __version__, "pendiente": bool(versiones), "versiones": versiones}

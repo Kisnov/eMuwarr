@@ -291,8 +291,7 @@ La imagen se publica con varias etiquetas; la que pongas en `image:` es la que u
 | el sha del commit | La misma imagen de esa versión, por su commit | Fijar exactamente un commit |
 | `dev` | La punta de la rama `dev`: se construye en cada cambio, y también con cada versión publicada | Probar un arreglo antes de que salga; nunca queda por detrás de `latest` |
 
-Las versiones las publica el workflow *Publicar versión* (a mano, o solo los días impares del mes si hay cambios
-suficientes, siempre después de pasar los tests) o `scripts/desplegar.sh` desde tu equipo.
+Las versiones las publica el workflow *Publicar versión* (solo a mano, siempre después de pasar los tests) o `scripts/desplegar.sh` desde tu equipo.
 
 ```yaml
     image: ghcr.io/kisnov/emuwarr:1.0.0
