@@ -1595,13 +1595,16 @@ def pack_names_missing(conn, season_id: int, folder: str) -> list[str]:
     return [n for _i, _f, n in named if not os.path.isfile(os.path.join(folder, n))]
 
 
-def library_fingerprints(conn, item_id: int, prepared: str, is_season: bool) -> tuple[str | None, list[str]]:
+def library_fingerprints(conn, item_id: int, prepared: str, is_season: bool, *,
+                         linked: bool = False) -> tuple[str | None, list[str]]:
     """(`huellas_preparacion_json` for `prepared` (a movie's file or disc, or a season's folder) made from `item_id`'s
     library files as they are now, keyed by their names in `prepared` like a preparation keys them, so
     `original_cambiado` sees the library replace them later, or None if one can't be read; the names whose library
     file is not what `prepared` holds now). `prepared` is content seeded elsewhere (an upload made outside eMuwarr):
     a library file that is no longer that content (another size, or for a full disc not one of its streams) means the
-    library was replaced after it was matched, and fingerprints taken now would describe the new release."""
+    library was replaced after it was matched, and fingerprints taken now would describe the new release. `linked`:
+    it was matched as the library's very file (its path, or a hardlink), so only that same file still is; otherwise
+    another file of the same size is (a copy matched by size, which the report left to review)."""
     named = _con_nombres_de_la_fuente(prepared, [(i, f, os.path.basename(f)) for i, f in _library_files(conn, item_id)],
                                       is_season)
     prints: dict[str, dict | None] = {}
@@ -1615,8 +1618,13 @@ def library_fingerprints(conn, item_id: int, prepared: str, is_season: bool) -> 
             except ValueError:
                 same = False
         else:
-            mine = _huella_de(seeded)
-            same = bool(mine and prints[n] and mine["tamano"] == prints[n]["tamano"])
+            try:
+                same = os.path.samefile(f, seeded)
+            except OSError:
+                same = False
+            if not same and not linked:
+                mine = _huella_de(seeded)
+                same = bool(mine and prints[n] and mine["tamano"] == prints[n]["tamano"])
         if not same:
             differs.append(n)
     return (json.dumps(prints) if prints and all(prints.values()) else None), differs

@@ -890,13 +890,14 @@ def test_a_library_file_replaced_after_the_match_records_nothing(conn, monkeypat
     row = _only(eu.report(conn))
     assert row["item_id"] == item and row["destinations"][0]["state"] == eu.POSSIBLE
 
-    library.unlink()
-    library.write_bytes(b"another release")
     monkeypatch.setattr(eu, "report", lambda c, only=None: {"rows": [row]})  # the report read before the swap
-    out = eu.also_upload(conn, [("emu", 101)], ["nobs"])
-    assert _jobs(conn) == []
-    assert out["resultados"][0]["motivo"] == (
-        f"La biblioteca ya no tiene lo que siembra qBittorrent ({seeded.name}): vuelve a abrir el informe.")
+    said = f"La biblioteca ya no tiene lo que siembra qBittorrent ({seeded.name}): vuelve a abrir el informe."
+    for replacement in (b"another release", b"y"):  # another size, and the same size (no longer that very file)
+        library.unlink()
+        library.write_bytes(replacement)
+        out = eu.also_upload(conn, [("emu", 101)], ["nobs"])
+        assert _jobs(conn) == []
+        assert out["resultados"][0]["motivo"] == said
 
 
 def test_a_record_left_without_copies_takes_the_new_match_and_one_with_a_copy_is_left_alone(

@@ -488,6 +488,8 @@ def report(conn: sqlite3.Connection, *, only: Optional[set[tuple[str, int]]] = N
             else:
                 state = NOWHERE
         rows.append(_row(tracker, upload, state, torrent=torrent, item=item, destinations=found, **values))
+        # Internal (the API leaves it out): the library's files were these very files, not just of their size.
+        rows[-1]["linked"] = state in (READY, NOWHERE) and item is not None and not guessed
     rows.sort(key=lambda r: (_ORDER.index(r["state"]), r["source"], name_key(r["name"])))
     notices += [i18n.t("Sin catálogo local de {tracker}: no se ha mirado si ya lo tiene.", tracker=t.nombre)
                 for t in targets if ready_by_target.get(t.id) and not emu_catalog.catalogo_leido(conn, t)]
@@ -525,7 +527,8 @@ def _adopt_row(conn: sqlite3.Connection, row: dict) -> tuple[Optional[int], str,
 
     from .upload_queue import library_fingerprints
     source = trackers.obtener(row["source"])
-    prints, differs = library_fingerprints(conn, row["item_id"], row["path"], row["item_type"] == "season")
+    prints, differs = library_fingerprints(conn, row["item_id"], row["path"], row["item_type"] == "season",
+                                           linked=row.get("linked", False))
     if differs:
         return None, CHANGED, i18n.t(
             "La biblioteca ya no tiene lo que siembra qBittorrent ({files}): vuelve a abrir el informe.",
