@@ -63,7 +63,14 @@ def probe(url: str, direct: bool) -> str:
     from ..integrations.http_cliente import ErrorConexion, ErrorHTTP, PlazoAgotado, con_plazo, pedir_publica
     # A request the clock limit leaves behind keeps running in its thread: it keeps its slot until it really ends,
     # so no more than WORKERS requests are ever out at once, abandoned ones included.
-    if not _SLOTS.acquire(timeout=TIMEOUT_S * 2):
+    # One clock limit covers both the wait for a slot and the request itself.
+    limit = TIMEOUT_S * 2
+    deadline = time.monotonic() + limit
+    if not _SLOTS.acquire(timeout=limit):
+        return UNKNOWN
+    left = deadline - time.monotonic()
+    if left <= 0:
+        _SLOTS.release()
         return UNKNOWN
 
     def ask() -> object:
@@ -74,7 +81,7 @@ def probe(url: str, direct: bool) -> str:
 
     try:
         # The whole call has a clock limit too: the client's timeout doesn't cover a DNS lookup that hangs.
-        response = con_plazo(ask, TIMEOUT_S * 2)
+        response = con_plazo(ask, left)
     except ErrorHTTP as exc:
         return GONE if exc.status in (404, 410) else UNKNOWN
     except ErrorConexion as exc:

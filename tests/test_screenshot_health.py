@@ -546,6 +546,29 @@ def test_an_abandoned_request_keeps_its_slot(monkeypatch):
         release.set()
 
 
+def test_waiting_for_a_slot_counts_against_the_same_clock_limit(monkeypatch):
+    import threading
+    import time as _time
+    seen = []
+
+    def slow(url, **kw):
+        _time.sleep(5)
+
+    def plazo(fn, seconds):
+        seen.append(seconds)
+        raise http_cliente.PlazoAgotado()
+
+    monkeypatch.setattr(http_cliente, "pedir_publica", slow)
+    monkeypatch.setattr(http_cliente, "con_plazo", plazo)
+    monkeypatch.setattr(sh, "TIMEOUT_S", 0.1)
+    slots = threading.BoundedSemaphore(1)
+    slots.acquire()
+    monkeypatch.setattr(sh, "_SLOTS", slots)
+    threading.Timer(0.15, slots.release).start()  # the slot frees most of the way through the limit
+    assert sh.probe("https://x.example/a.png", True) == sh.UNKNOWN
+    assert len(seen) == 1 and seen[0] <= 0.2 - 0.15 + 0.02  # only what is left of the one limit
+
+
 def test_an_upload_deleted_while_asking_is_skipped(db_conn, tmp_path):
     _u, _r, _i, job = _saved(db_conn, tmp_path)
 
