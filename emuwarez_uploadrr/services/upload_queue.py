@@ -1633,8 +1633,9 @@ def _library_files(conn, item_id: int) -> list[tuple[int, str]]:
 
 def pack_names_missing(conn, season_id: int, folder: str) -> list[str]:
     """The library episodes of `season_id` that a copy from `folder` (a pack made elsewhere) wouldn't find there: it
-    finds each by its SxxEyy (_con_nombres_de_la_fuente), so a file named otherwise is missing, and so is one with no
-    SxxEyy at all, even with a file of its very name there (nothing would tell two episodes of one size apart)."""
+    finds each by its library name, else its SxxEyy (_con_nombres_de_la_fuente), so a file named otherwise is missing,
+    and so is one with no SxxEyy at all, even with a file of its very name there (nothing would tell two episodes of
+    one size apart)."""
     named = _con_nombres_de_la_fuente(folder, [(i, f, os.path.basename(f)) for i, f in _library_files(conn, season_id)],
                                       True)
     return [n for _i, _f, n in named if not _EPISODIO.search(n) or not os.path.isfile(os.path.join(folder, n))]
@@ -1781,26 +1782,36 @@ _ACOMPANANTES = frozenset({".nfo", ".srt", ".sub", ".idx", ".ass", ".ssa", ".vtt
 
 
 def _con_nombres_de_la_fuente(destino: str, ficheros: list, is_season: bool) -> list:
-    """`ficheros` con los nombres que ya tienen en `destino` (lo preparado por la subida de origen): un capítulo por su
-    SxxEyy. El que no se encuentra conserva el suyo y la comprobación de la preparación dice que falta."""
+    """`ficheros` con los nombres que ya tienen en `destino` (lo preparado por la subida de origen): un capítulo por el
+    nombre de su fichero de la biblioteca si ese mismo está allí, si no por su SxxEyy. El que no se encuentra conserva
+    el suyo y la comprobación de la preparación dice que falta."""
     if not is_season:
         return [(i, f, os.path.basename(destino)) for i, f, _n in ficheros]
     try:
-        # A .nfo or .srt with the same SxxEyy (an adopted pack is qBittorrent's folder as it is) never takes the
-        # episode's place, and a known video wins over a file of another extension (.mpg, .vob…), which still counts
-        # alone.
-        por_capitulo: dict[str, str] = {}
-        for n in sorted(os.listdir(destino)):
-            ext = os.path.splitext(n)[1].lower()
-            if ext in _ACOMPANANTES or not (m := _EPISODIO.search(n)):
-                continue
-            clave = m.group(0).upper()
-            if clave not in por_capitulo or (ext in VIDEO_EXTENSIONS) >= (
-                    os.path.splitext(por_capitulo[clave])[1].lower() in VIDEO_EXTENSIONS):
-                por_capitulo[clave] = n
+        presentes = sorted(n for n in os.listdir(destino) if os.path.isfile(os.path.join(destino, n))
+                           and os.path.splitext(n)[1].lower() not in _ACOMPANANTES)
     except OSError:
         return ficheros
-    return [(i, f, por_capitulo.get(m.group(0).upper(), n) if (m := _EPISODIO.search(n)) else n) for i, f, n in ficheros]
+    # A .nfo or .srt with the same SxxEyy (an adopted pack is qBittorrent's folder as it is) never takes the
+    # episode's place, and a known video wins over a file of another extension (.mpg, .vob…), which still counts alone.
+    por_capitulo: dict[str, str] = {}
+    for n in presentes:
+        if not (m := _EPISODIO.search(n)):
+            continue
+        clave = m.group(0).upper()
+        if clave not in por_capitulo or (os.path.splitext(n)[1].lower() in VIDEO_EXTENSIONS) >= (
+                os.path.splitext(por_capitulo[clave])[1].lower() in VIDEO_EXTENSIONS):
+            por_capitulo[clave] = n
+    nombres = set(presentes)
+
+    def nombre(f: str, n: str) -> str:
+        # The library file's very name there (its .mpg beside another .mkv of that SxxEyy) is that one, whatever name
+        # the caller asks with (a copy asks with its own nomenclature, the checks with the library's).
+        if _EPISODIO.search(os.path.basename(f)) and os.path.basename(f) in nombres:
+            return os.path.basename(f)
+        m = _EPISODIO.search(n)
+        return por_capitulo.get(m.group(0).upper(), n) if m else n
+    return [(i, f, nombre(f, n)) for i, f, n in ficheros]
 
 
 def _preparada_para_otro_tracker(conn, ruta: str, t: "_Trabajo") -> dict | None:

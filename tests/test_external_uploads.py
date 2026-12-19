@@ -893,6 +893,14 @@ def test_a_season_pack_with_extras_named_by_the_episode_keeps_the_videos(conn, t
     assert pack_names_missing(conn, season, str(pack)) == []
     assert sorted(json.loads(library_fingerprints(conn, season, str(pack), True)[0])) == [
         "Serie.S01E01.1080p.mkv", "Serie.S01E02.1080p.mpg"]
+    # The episode's very name is there: it wins over another video of that SxxEyy.
+    (library / "Serie - S01E02.mpg").rename(library / "Serie.S01E02.1080p.mpg")
+    conn.execute("UPDATE library_items SET path = ? WHERE parent_id = ? AND episode_number = 2",
+                 (str(library / "Serie.S01E02.1080p.mpg"), season))
+    conn.commit()
+    (pack / "Serie.S01E02.720p.mkv").write_bytes(b"otro")
+    prints, differs = library_fingerprints(conn, season, str(pack), True)
+    assert differs == [] and "Serie.S01E02.1080p.mpg" in json.loads(prints)
 
 
 def test_a_movie_seeded_as_a_folder_goes_nowhere_yet(conn, monkeypatch, tmp_path, enqueue):

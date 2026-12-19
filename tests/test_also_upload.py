@@ -766,6 +766,24 @@ def test_pack_takes_its_episode_names_by_sxxeyy(tmp_path):
         (3, "/o/3.mkv", "Serie 2026 S02E03 JPN.mkv")]
 
 
+def test_pack_takes_the_library_files_own_name_first_whatever_name_the_copy_asks_with(tmp_path):
+    """The library's .mpg is in the pack beside another .mkv of that SxxEyy: the copy, which asks with its own
+    nomenclature, takes the .mpg as the fingerprints (asked with the library name) did. Extras never count."""
+    carpeta = tmp_path / "Serie S01"
+    carpeta.mkdir()
+    for n in ("Serie.S01E01.1080p.mpg", "Serie.S01E01.720p.mkv", "Serie.S01E01.1080p.nfo", "Serie.S01E02.720p.mkv",
+              "Serie.S01E02.720p.srt"):
+        (carpeta / n).write_bytes(b"x")
+    (carpeta / "Serie.S01E03.mkv").mkdir()  # a folder is never an episode
+    ficheros = [(1, "/lib/Serie.S01E01.1080p.mpg", "Serie (2020) S01E01 1080p.mkv"),
+                (2, "/lib/Serie - S01E02.mkv", "Serie (2020) S01E02 1080p.mkv"),
+                (3, "/lib/Serie.S01E03.mkv", "Serie (2020) S01E03 1080p.mkv")]
+    assert uq._con_nombres_de_la_fuente(str(carpeta), ficheros, True) == [
+        (1, "/lib/Serie.S01E01.1080p.mpg", "Serie.S01E01.1080p.mpg"),
+        (2, "/lib/Serie - S01E02.mkv", "Serie.S01E02.720p.mkv"),
+        (3, "/lib/Serie.S01E03.mkv", "Serie (2020) S01E03 1080p.mkv")]
+
+
 def test_a_copy_is_not_written_when_its_source_changed_after_the_check(db_conn, monkeypatch, tmp_path, sin_hilos):
     """Another request can re-adopt the source from another torrent between also_upload's qBittorrent check and the
     insert: the copy is refused there, never pointed at a source other than the one checked."""
