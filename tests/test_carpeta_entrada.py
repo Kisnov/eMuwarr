@@ -2143,3 +2143,22 @@ def test_un_inodo_nuevo_con_el_mismo_tamano_y_hora_es_el_mismo_fichero():
     assert c.otro_fichero({"ino": 1, "firma": "10:5"}, {"ino": 2, "firma": "12:6"})
     assert c.otro_fichero({"ino": 1, "firma": "10:5"}, None)
     assert not c.otro_fichero(None, {"ino": 2, "firma": "12:6"})
+
+
+def test_si_la_raiz_cambia_de_recurso_antes_de_encolar_no_se_sube_sola(conn, raiz, instancia, falsos, monkeypatch):
+    """A share or bind mount over the folder itself between the check and the queue: not queued."""
+    real = intake_folder._device
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    otra = [real(str(raiz))[0], real(str(raiz))[1] + 1]
+    real_qc = intake_folder._queue_if_still_clear
+
+    def montan_encima(*a, **k):
+        monkeypatch.setattr(intake_folder, "_device", lambda root: otra)
+        return real_qc(*a, **k)
+    monkeypatch.setattr(intake_folder, "_queue_if_still_clear", montan_encima)
+    _vigilar(conn)
+    assert falsos["encolados"] == []
+    assert _avisos(conn)[0]["body"] == _listo_sin_subir(
+        "la carpeta de entrada cambió de recurso mientras se comprobaba: súbelo tú")

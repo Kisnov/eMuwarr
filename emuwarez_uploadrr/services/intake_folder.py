@@ -1012,7 +1012,11 @@ def _queue_if_still_clear(conn: sqlite3.Connection, row: dict, rules: dict, gree
         unchanged = False
     if not unchanged:
         return [], i18n.t("el archivo cambió mientras se comprobaba")
-    mounted = _on_other_mount(row["path"], rules, _root(conn, instance_id) if instance_id is not None else None)
+    root = _root(conn, instance_id) if instance_id is not None else None
+    if root is not None and rules.get("dispositivo") and _device(root) != list(rules["dispositivo"]):
+        # Another share (or a bind mount) over the folder since its baseline: the next check handles the change.
+        return [], i18n.t("la carpeta de entrada cambió de recurso mientras se comprobaba: súbelo tú")
+    mounted = _on_other_mount(row["path"], rules, root)
     if mounted is None:
         return [], i18n.t("no se pudo leer la tabla de montajes para descartar un disco montado dentro: súbelo tú")
     if mounted:
