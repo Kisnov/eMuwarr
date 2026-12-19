@@ -537,16 +537,16 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
         msg = redact_secrets(texto_de_error(exc), secrets)
         _log_upload("fail", "Subida fallida: excepción inesperada", level=logging.ERROR, job=job_id,
                     durationMs=duration_ms(empezada), error=msg)
-        _finalize_job_status(
+        if _finalize_job_status(
             job_id, "failed",
             stage="failed",
             finished_at=finished_at,
             error_message=msg[:2000],
             last_error_at=finished_at,
-        )
-        append_upload_log(job_id, "error", msg if isinstance(exc, ConfigNoPreparada) else t("Excepción inesperada: {error}", error=msg),
-                          stream="system")
-        _notify_upload_failed(job_id, msg)
+        ):  # a job cancelled meanwhile stays cancelled, with no failure in its log or the notices
+            append_upload_log(job_id, "error", msg if isinstance(exc, ConfigNoPreparada) else t("Excepción inesperada: {error}", error=msg),
+                              stream="system")
+            _notify_upload_failed(job_id, msg)
     finally:
         _soltar_proceso(job_id, proc)
         borrar_config_de_la_subida(config_ruta)

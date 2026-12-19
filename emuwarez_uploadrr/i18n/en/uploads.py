@@ -91,6 +91,10 @@ uploads: dict[str, str] = {
     "Uploadrr, para no publicar enlaces rotos: reinténtalo.":
         "The screenshots that no longer load couldn't be removed from the earlier preparation ({error}). Uploadrr "
         "isn't launched, so no broken links get published: try again.",
+    "No se pudo comprobar qué capturas de la preparación anterior ya no cargan ({error}). No se lanza "
+    "Uploadrr, para no publicar enlaces rotos: reinténtalo.":
+        "Couldn't check which screenshots of the earlier preparation no longer load ({error}). Uploadrr isn't "
+        "launched, so no broken links get published: try again.",
     "Retry del job {job_id} (intento {n}).": "Retry of job {job_id} (attempt {n}).",
     "Job marcado como cancelado.": "Job marked as cancelled.",
     "Subida eliminada.": "Upload deleted.",

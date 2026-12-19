@@ -108,6 +108,19 @@ def _prepare_uploadrr_configs() -> None:
         log.warning("No se pudo migrar el config.yaml.bak de Uploadrr", exc_info=True)
 
 
+def _bell_defaults() -> None:
+    """New bell notices that a saved selection of events doesn't list yet, added once before Settings can save one.
+    Best-effort: never blocks the startup."""
+    try:
+        from emuwarez_uploadrr.database import db
+        from emuwarez_uploadrr.services.screenshot_health import bell_takes_the_note_once
+        with db() as conn:
+            bell_takes_the_note_once(conn)
+    except Exception:
+        logging.getLogger("emuwarez.web").warning("No se pudieron activar los avisos nuevos de la campana",
+                                                  exc_info=True)
+
+
 def _load_language() -> None:
     """The language the backend writes its text in, before anything at startup writes some."""
     try:
@@ -225,6 +238,7 @@ async def _lifespan(app: FastAPI):
     _rematch_for_excluded_groups()
     _reconcile_interrupted_jobs()
     _prepare_uploadrr_configs()
+    _bell_defaults()
     _close_interrupted()
     _sweep_partial_backups()
     _warn_migration_without_backup()

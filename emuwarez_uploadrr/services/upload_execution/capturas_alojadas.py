@@ -184,8 +184,13 @@ def _quitar_caidas(meta_path: Path) -> str | None:
             for k in _URLS if img.get(k)}
     if not urls:
         return None
-    with db() as conn:
-        caidas = _caidas_entre(conn, urls)
+    try:
+        with db() as conn:
+            caidas = _caidas_entre(conn, urls)
+    except Exception as exc:  # without the marks, a dead link could be published again
+        raise CapturasSinQuitar(t(
+            "No se pudo comprobar qué capturas de la preparación anterior ya no cargan ({error}). No se lanza "
+            "Uploadrr, para no publicar enlaces rotos: reinténtalo.", error=texto_de_error(exc))) from None
     quitadas = 0
     for imgs in secciones:
         for img in imgs if isinstance(imgs, list) else []:

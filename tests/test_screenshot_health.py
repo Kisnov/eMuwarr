@@ -2,6 +2,7 @@
 page and «Subir también a…» not reusing them."""
 from __future__ import annotations
 
+import inspect
 import itertools
 import json
 import shutil
@@ -10,6 +11,7 @@ import sqlite3
 import ssl
 
 import httpx
+
 import pytest
 
 from emuwarez_uploadrr.i18n import set_language
@@ -179,7 +181,7 @@ def test_a_redirect_body_is_not_read(monkeypatch):
 
 def test_a_redirect_loop_is_not_a_silent_host(monkeypatch):
     _transport(monkeypatch, lambda request: httpx.Response(302, headers={"location": str(request.url)}))
-    assert sh.probe("https://x.example/a.png", True) == sh.UNKNOWN
+    assert sh.probe("https://x.example/a.png", True) == sh.ANSWERED  # it answered: up, but no verdict
 
 
 def test_a_call_that_never_returns_is_unknown(monkeypatch):
@@ -305,14 +307,15 @@ def test_a_direct_link_sent_to_a_placeholder_is_not_an_image(monkeypatch):
     assert sh.probe("https://i.example/abc.png", False) == sh.OK  # a host's page may move: only direct links count
 
 
-def test_a_direct_link_sent_to_a_web_page_is_not_an_image(monkeypatch):
+def test_a_direct_link_sent_to_some_web_page_is_no_verdict(monkeypatch):
     def answer(request):
         if request.url.path == "/abc.png":
             return httpx.Response(302, headers={"location": "https://i.example/"})
         return httpx.Response(200, headers={"content-type": "text/html"}, stream=httpx.ByteStream(b"<html>"))
 
     _transport(monkeypatch, answer)
-    assert sh.probe("https://i.example/abc.png", True) == sh.NOT_IMAGE
+    # The host's home page or a maintenance page may be passing: only a «removed» destination says it's gone.
+    assert sh.probe("https://i.example/abc.png", True) == sh.ANSWERED
 
 
 @pytest.mark.parametrize("name, state", [
@@ -724,13 +727,19 @@ def test_a_saved_bell_selection_gets_the_note_once(db_conn, tmp_path, monkeypatc
     from emuwarez_uploadrr.services.settings import get_setting_raw, set_setting
     set_setting(db_conn, "notify.ui.events", "version_available")
     db_conn.commit()
-    monkeypatch.setattr(sh, "probe", lambda url, direct: sh.UNKNOWN)
-    sh.run_task(db_conn)
+    sh.bell_takes_the_note_once(db_conn)  # at startup, before Settings can save anything
     assert get_setting_raw(db_conn, "notify.ui.events") == "version_available,capturas_caidas"
     set_setting(db_conn, "notify.ui.events", "version_available")  # the user takes it out
     db_conn.commit()
-    sh.run_task(db_conn)
+    sh.bell_takes_the_note_once(db_conn)  # the next start
+    monkeypatch.setattr(sh, "probe", lambda url, direct: sh.UNKNOWN)
+    sh.run_task(db_conn)  # and the task doesn't touch it
     assert get_setting_raw(db_conn, "notify.ui.events") == "version_available"
+
+
+def test_the_app_start_turns_the_note_on():
+    from emuwarez_uploadrr.web import app as web_app
+    assert "_bell_defaults()" in inspect.getsource(web_app._lifespan)
 
 
 def test_a_failed_rewrite_leaves_the_preparation_as_it_was(db_conn, tmp_path, monkeypatch):
@@ -884,13 +893,24 @@ def test_a_set_with_a_dead_secondary_url_isnt_reused(db_conn, tmp_path):
     row = db_conn.execute("SELECT id, raw_json FROM upload_artifacts WHERE upload_job_id = ? AND artifact_type = "
                           "'captura' ORDER BY id LIMIT 1", (job,)).fetchone()
     datos = json.loads(row["raw_json"])
-    datos["raw_url"] = "https://i.ibb.co/other/raw.png"  # dead under another upload, where it was the main URL
+    secondary = "https://i.ibb.co/other/raw.png"
+    datos["raw_url"] = secondary
     db_conn.execute("UPDATE upload_artifacts SET raw_json = ? WHERE id = ?", (json.dumps(datos), row["id"]))
+    # Another upload has that URL as its main one, and the mark goes there.
+    cols = ", ".join(r[1] for r in db_conn.execute("PRAGMA table_info(upload_jobs)") if r[1] != "id")
+    other = db_conn.execute(f"INSERT INTO upload_jobs ({cols}) SELECT {cols} FROM upload_jobs WHERE id = ?",
+                            (job,)).lastrowid
+    db_conn.execute("INSERT INTO upload_artifacts (upload_job_id, artifact_type, url, raw_json, created_at) "
+                    "VALUES (?, 'captura', ?, '{}', '2026-01-01')", (other, secondary))
+    db_conn.commit()
+    meta = uploadrr / "tmp" / ruta.name / "meta.json"
+    assert ca.sembrar(_nobs(db_conn, iid, ruta), str(uploadrr)) is not None  # reused while it isn't marked
+    shutil.rmtree(meta.parent)
     db_conn.execute("INSERT INTO upload_artifacts (upload_job_id, artifact_type, url, value, created_at) "
-                    "VALUES (?, 'captura_caida', ?, 'gone', '2026-01-01')", (job, "https://i.ibb.co/other/raw.png"))
+                    "VALUES (?, 'captura_caida', ?, 'gone', '2026-01-01')", (other, secondary))
     db_conn.commit()
     assert ca.sembrar(_nobs(db_conn, iid, ruta), str(uploadrr)) is None
-    assert not (uploadrr / "tmp" / ruta.name / "meta.json").exists()
+    assert not meta.exists()
 
 
 def test_a_host_that_answered_with_an_error_isnt_a_host_that_doesnt_answer(db_conn, tmp_path):
@@ -981,3 +1001,56 @@ def test_a_pass_over_many_uploads_counts_them_in_batches(db_conn, tmp_path):
     db_conn.commit()
     result = sh.check(db_conn, probe_fn=lambda url, direct: sh.GONE if url == urls[0] else sh.OK)
     assert len(result["jobs"]) == 1201
+
+
+def test_a_404_is_gone_without_reading_its_body(monkeypatch):
+    class Stuck(httpx.SyncByteStream):
+        def __iter__(self):
+            raise httpx.ReadTimeout("the body never comes")
+            yield b""
+
+    _transport(monkeypatch, lambda request: httpx.Response(410, stream=Stuck()))
+    assert sh.probe("https://i.ibb.co/a.png", True) == sh.GONE
+
+
+def test_a_timed_out_address_then_a_refused_one_is_no_verdict(monkeypatch):
+    monkeypatch.setattr(http_cliente, "_resolver",
+                        lambda host, port, **kw: [(2, 1, 6, "", ("93.184.216.34", port)),
+                                                  (2, 1, 6, "", ("93.184.216.35", port))])
+
+    def handler(request):
+        if request.url.host == "93.184.216.34":
+            raise httpx.ConnectTimeout("timed out")
+        raise httpx.ConnectError("connection refused")
+
+    monkeypatch.setattr(http_cliente, "_transporte_de_prueba", httpx.MockTransport(handler))
+    assert sh.probe("https://i.ibb.co/a.png", True) == sh.UNKNOWN
+
+
+def test_no_address_is_tried_once_the_call_is_out_of_time(monkeypatch):
+    import time
+    asked = []
+    monkeypatch.setattr(http_cliente, "_transporte_de_prueba",
+                        httpx.MockTransport(lambda request: asked.append(1) or httpx.Response(200)))
+    with pytest.raises(http_cliente.ErrorConexion) as exc:
+        http_cliente.pedir_publica("https://i.ibb.co/a.png", timeout=15, limite=10, plazo=time.monotonic() - 1)
+    assert exc.value.tiempo_agotado and asked == []
+
+
+def test_a_summary_that_fails_undoes_the_pass(db_conn, tmp_path):
+    _saved(db_conn, tmp_path)
+    real_execute = db_conn.execute
+
+    class Conn:
+        def __getattr__(self, name):
+            return getattr(db_conn, name)
+
+        def execute(self, sql, *a):
+            if sql.startswith("SELECT id FROM upload_jobs WHERE id IN"):
+                raise sqlite3.OperationalError("disk I/O error")
+            return real_execute(sql, *a)
+
+    with pytest.raises(sqlite3.OperationalError):
+        sh.check(Conn(), probe_fn=lambda url, direct: sh.GONE if url.endswith("Peli-0.png") else sh.OK)
+    assert _dead_rows(db_conn) == []
+    assert not real_execute("SELECT 1 FROM notifications WHERE event_type = 'capturas_caidas'").fetchone()

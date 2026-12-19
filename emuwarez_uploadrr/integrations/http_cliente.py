@@ -31,6 +31,7 @@ import re
 import socket
 import ssl
 import threading
+import time
 import urllib.parse
 import zlib
 from typing import Any, Callable, Optional, TypeVar
@@ -359,7 +360,7 @@ def _descomprimir(cuerpo: bytes, codificacion: str, limite: int) -> bytes:
     return cuerpo
 
 
-def pedir_publica(url: str, *, timeout: float, limite: int) -> httpx.Response:
+def pedir_publica(url: str, *, timeout: float, limite: int, plazo: Optional[float] = None) -> httpx.Response:
     """GET of a URL someone else chose (a hosted image), reading at most `limite` bytes of the answer.
 
     Redirects are followed by hand, up to `_MAX_REDIRECCIONES`. For each destination, the first one too, the name is
@@ -372,8 +373,10 @@ def pedir_publica(url: str, *, timeout: float, limite: int) -> httpx.Response:
     (`_cliente_de_un_salto`), so no connection is shared between names or with the rest of the app. Any public host
     is fine, so a host that sends its images to a CDN still works. Behind a proxy from the environment the proxy
     connects by name, so only the lookup here is checked (an accepted limit: the proxy is the user's egress policy).
-    A redirect's own body is never read. The response's `url` is the final one, with its name. Raises like `pedir`;
-    a destination that is not public is an `ErrorConexion` that is not `sin_conexion`."""
+    A redirect's own body is never read, nor a 404's or 410's (the status says it all). `plazo` (a `time.monotonic()`
+    instant) bounds the whole call: each address and hop gets only what is left of it, and none starts once it has
+    passed. The response's `url` is the final one, with its name. Raises like `pedir`; a destination that is not public
+    is an `ErrorConexion` that is not `sin_conexion`."""
     actual = httpx.URL(url)
     respondio = False  # once a hop answered, a later failure doesn't mean the original host is unreachable
     try:
@@ -388,24 +391,28 @@ def pedir_publica(url: str, *, timeout: float, limite: int) -> httpx.Response:
             proxy = _proxy_para(actual)
             # The proxy connects by name (and a tunnel checks the certificate against what it's given): no pin.
             destinos: list[Optional[str]] = [None] if proxy else list(direcciones)
-            tls_fallo = False  # some address of this name failed the TLS handshake: it answered, the name is up
+            # Some address of this name failed the TLS handshake (it answered) or timed out (no proof it's gone).
+            incierto = False
             for n, ip in enumerate(destinos):
+                queda = timeout if plazo is None else min(timeout, plazo - time.monotonic())
+                if queda <= 0:
+                    raise httpx.ConnectTimeout("out of time")
                 cabeceras = {"Accept-Encoding": "identity"}
                 usar = _cliente_de_un_salto(proxy)
                 try:
                     if ip is None:
-                        peticion = usar.build_request("GET", actual, headers=cabeceras, timeout=httpx.Timeout(timeout))
+                        peticion = usar.build_request("GET", actual, headers=cabeceras, timeout=httpx.Timeout(queda))
                     else:
                         cabeceras["Host"] = actual.netloc.decode("ascii")
                         peticion = usar.build_request("GET", actual.copy_with(host=ip), headers=cabeceras,
-                                                      timeout=httpx.Timeout(timeout),
+                                                      timeout=httpx.Timeout(queda),
                                                       extensions={"sni_hostname": actual.host})
                     recibida = usar.send(peticion, stream=True, follow_redirects=False)
                 except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
                     usar.close()
-                    tls_fallo = tls_fallo or (isinstance(exc, httpx.ConnectError) and not _sin_conexion(exc))
+                    incierto = incierto or not (isinstance(exc, httpx.ConnectError) and _sin_conexion(exc))
                     if n == len(destinos) - 1:
-                        if tls_fallo and isinstance(exc, httpx.ConnectError) and _sin_conexion(exc):
+                        if incierto and isinstance(exc, httpx.ConnectError) and _sin_conexion(exc):
                             raise ErrorConexion(_motivo(exc), respondio=respondio) from None
                         raise
                     continue  # nothing answered at this address: the name's next public one may
@@ -420,7 +427,7 @@ def pedir_publica(url: str, *, timeout: float, limite: int) -> httpx.Response:
                     actual = actual.join(ubicacion)
                     continue
                 cuerpo = bytearray()
-                for trozo in recibida.iter_raw():
+                for trozo in (() if recibida.status_code in (404, 410) else recibida.iter_raw()):
                     cuerpo.extend(trozo[: limite - len(cuerpo)])
                     if len(cuerpo) >= limite:
                         break
@@ -434,7 +441,7 @@ def pedir_publica(url: str, *, timeout: float, limite: int) -> httpx.Response:
                 recibida.close()
                 usar.close()
         else:
-            raise ErrorConexion("too many redirects")
+            raise ErrorConexion("too many redirects", respondio=respondio)
     except httpx.TimeoutException as exc:
         raise ErrorConexion(_motivo(exc), tiempo_agotado=True, respondio=respondio) from None
     except httpx.RequestError as exc:

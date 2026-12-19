@@ -90,7 +90,7 @@ def probe(url: str, direct: bool, limit: Optional[float] = None) -> Optional[str
     def ask() -> object:
         started.set()
         try:
-            return pedir_publica(url, timeout=TIMEOUT_S, limite=READ_LIMIT)
+            return pedir_publica(url, timeout=TIMEOUT_S, limite=READ_LIMIT, plazo=deadline)
         finally:
             slots.release()
 
@@ -115,8 +115,9 @@ def probe(url: str, direct: bool, limit: Optional[float] = None) -> Optional[str
         return UNKNOWN
     if not direct:
         return OK
-    kind = (response.headers.get("content-type") or "").lower()
-    if _redirected(response, url) and (kind.startswith("text/html") or _placeholder_name(response)):
+    if _redirected(response, url) and _placeholder_name(response):
+        # Sent to a «removed» page or image (Imgur's removed.png): the host says it's gone. A redirect to any other
+        # page (maintenance, a login) is no verdict.
         return NOT_IMAGE
     # Only a body that starts like an image says it loads again (a 200 with a JSON error, a 204 or an error sent as
     # `image/png` doesn't). A web page at the image's own address is most likely a passing maintenance or anti-bot
@@ -256,18 +257,21 @@ def check(conn: sqlite3.Connection, *, probe_fn: Optional[Callable[[str, bool], 
     stored = 0
     now = _now()
     try:
+        # The marks already there, read once (not one lookup per new mark while the write transaction is open).
+        marked = {(r[0], r[1]) for r in conn.execute(
+            f"SELECT upload_job_id, url FROM upload_artifacts WHERE artifact_type = '{DEAD}'")}
         for shot in shots:
             state = states[shot["url"]]
             reason = dead_reason(state)
             if reason:
+                if (shot["job_id"], shot["url"]) in marked:
+                    continue
                 # Only for an upload that still exists: one deleted while the URLs were asked is skipped.
                 if conn.execute(
                         "INSERT INTO upload_artifacts (upload_job_id, artifact_type, url, value, created_at) "
-                        "SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM upload_jobs WHERE id = ?) "
-                        f"AND NOT EXISTS (SELECT 1 FROM upload_artifacts WHERE artifact_type = '{DEAD}' "
-                        "AND upload_job_id = ? AND url = ?)",
-                        (shot["job_id"], DEAD, shot["url"], reason, now, shot["job_id"], shot["job_id"],
-                         shot["url"])).rowcount:
+                        "SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM upload_jobs WHERE id = ?)",
+                        (shot["job_id"], DEAD, shot["url"], reason, now, shot["job_id"])).rowcount:
+                    marked.add((shot["job_id"], shot["url"]))
                     newly_dead.add(shot["job_id"])
             elif state == OK:
                 if conn.execute(f"DELETE FROM upload_artifacts WHERE artifact_type = '{DEAD}' AND upload_job_id = ? "
@@ -279,6 +283,19 @@ def check(conn: sqlite3.Connection, *, probe_fn: Optional[Callable[[str, bool], 
             from .notification_center import emit
             stored = emit(conn, "capturas_caidas", note[0], note[1], level="warning", entity_type="upload_job",
                           entity_id=min(newly_dead), commit=False, dispatch=False, announce=False)
+        # The summary is read before the commit too: a query that fails undoes the pass (cursor, marks, note).
+        # Both counted over this run's URLs of the uploads that still exist, so the summary's two numbers speak of the
+        # same thing and a deleted upload isn't counted.
+        dead_shots = [shot for shot in shots if dead_reason(states[shot["url"]])]
+        candidates = sorted({shot["job_id"] for shot in dead_shots})
+        left: set[int] = set()
+        for i in range(0, len(candidates), 500):  # in batches: SQLite caps the parameters of one query
+            part = candidates[i:i + 500]
+            left.update(r[0] for r in conn.execute(
+                f"SELECT id FROM upload_jobs WHERE id IN ({','.join('?' * len(part))})", part))
+        kept = [shot for shot in dead_shots if shot["job_id"] in left]
+        dead = sorted({shot["url"] for shot in kept})
+        jobs = sorted({shot["job_id"] for shot in kept})
         conn.commit()
     except Exception:
         # All of the pass or none: marks kept without their note would never count as new again.
@@ -291,18 +308,6 @@ def check(conn: sqlite3.Connection, *, probe_fn: Optional[Callable[[str, bool], 
     if changed:
         from .events import EVENT_SCREENSHOTS, publish
         publish(EVENT_SCREENSHOTS, {"job_ids": sorted(changed)})
-    # Both counted over this run's URLs of the uploads that still exist, so the summary's two numbers speak of the
-    # same thing and a deleted upload isn't counted.
-    dead_shots = [shot for shot in shots if dead_reason(states[shot["url"]])]
-    candidates = sorted({shot["job_id"] for shot in dead_shots})
-    left: set[int] = set()
-    for i in range(0, len(candidates), 500):  # in batches: SQLite caps the parameters of one query
-        part = candidates[i:i + 500]
-        left.update(r[0] for r in conn.execute(
-            f"SELECT id FROM upload_jobs WHERE id IN ({','.join('?' * len(part))})", part))
-    kept = [shot for shot in dead_shots if shot["job_id"] in left]
-    dead = sorted({shot["url"] for shot in kept})
-    jobs = sorted({shot["job_id"] for shot in kept})
     return {"checked": len(states), "dead": dead, "jobs": jobs, "new_jobs": sorted(newly_dead)}
 
 
@@ -336,10 +341,10 @@ _RUNNING = threading.Lock()
 _BELL_KEY = "capturas_caidas_en_campana"
 
 
-def _bell_takes_the_note_once(conn: sqlite3.Connection) -> None:
-    """A bell whose events were already chosen has a closed list without this new one: add it once, as the
-    migrations do for the bell's other new events (the chats stay opt-in). Once only, so a user who later takes it
-    out keeps it out."""
+def bell_takes_the_note_once(conn: sqlite3.Connection) -> None:
+    """A bell whose events were already chosen has a closed list without this new one: add it once, at startup
+    before Settings can save anything (web/app.py), as the migrations do for the bell's other new events (the chats
+    stay opt-in). Once only, so a user who later takes it out keeps it out."""
     from ..database import activar_evento_en_la_campana, get_state, set_state
     if get_state(conn, _BELL_KEY):
         return
@@ -354,7 +359,6 @@ def run_task(conn: sqlite3.Connection) -> tuple[str, str]:
     if not _RUNNING.acquire(blocking=False):
         return "skipped", t("Ya hay una comprobación de capturas en marcha.")
     try:
-        _bell_takes_the_note_once(conn)
         result = check(conn)
     finally:
         _RUNNING.release()
