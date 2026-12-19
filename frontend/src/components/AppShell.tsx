@@ -17,6 +17,7 @@ import { esAtajoDePaleta } from '../utils/paleta'
 import { asistenteConCambios, recuperarAsistente, SECCION_ASISTENTE } from '../utils/asistenteSesion'
 import { hayBorradores } from '../utils/borradorSubida'
 import { ConfirmarOtraSubida } from './ConfirmarOtraSubida'
+import { NovedadesTrasActualizar } from './NovedadesTrasActualizar'
 import { t } from '../i18n'
 
 // The very first time the app is ready to use (right after finishing setup,
@@ -340,6 +341,7 @@ export function AppShell({ user, onLogout }: AppShellProps) {
       </button>
       <UnsavedChangesModal />
       <ConfirmarOtraSubida />
+      <NovedadesTrasActualizar />
       {menu.abierto && <div className="sidebar-velo" onClick={menu.cerrar} aria-hidden="true" />}
       <Sidebar
         active={activePage} onNavigate={onMenuClick} movil={menu.movil} abierta={menu.abierto} onCerrar={menu.cerrar}
