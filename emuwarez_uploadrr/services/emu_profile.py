@@ -123,8 +123,8 @@ def _shown(profile: dict[str, Any]) -> dict[str, Any]:
         elif field == "group":
             shown[field] = _group_name(value)
         elif field == "ratio" and isinstance(value, (int, float)) and not isinstance(value, bool):
-            # Without float noise but without rounding either: 0.999 must stay below 1 for the ratio warning.
-            shown[field] = f"{value:.10g}"
+            # Not rounded: 0.999 must stay below 1 for the ratio warning. A number parsed from JSON prints as written.
+            shown[field] = str(value)
         else:  # username, ratio as text («∞» included)
             shown[field] = None if value is None or isinstance(value, (dict, list)) else str(value)
     return shown
