@@ -7,9 +7,11 @@ usa eMuwarez no ve ningún cambio. Un tracker nuevo se añade aquí y con su ada
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
-from ..constants import EMU_BASE_URL
+from ..constants import DEFAULT_UPLOADRR_PATH, EMU_BASE_URL
 from ..i18n import t
+from . import tracker_definition
 
 
 @dataclass(frozen=True)
@@ -46,8 +48,39 @@ class Tracker:
         return f"{self.prefijo_ajustes}.{nombre}"
 
 
-EMU_RULES, SPANISH_RULES, ENGLISH_RULES, LATIN_RULES = "emu", "spanish", "english", "latin"
-NAMING_EMU, NAMING_UPLOADRR = "emu", "uploadrr"
+EMU_RULES, SPANISH_RULES, ENGLISH_RULES, LATIN_RULES = tracker_definition.LANGUAGE_RULES
+NAMING_EMU, NAMING_UPLOADRR = tracker_definition.NAMING_STYLES
+
+
+def definitions_dir() -> Path:
+    """Where the tracker files are, Uploadrr's `data/trackers`: the image's or, in a checkout, the repo's."""
+    candidates = [Path(root) / "data" / "trackers"
+                  for root in (DEFAULT_UPLOADRR_PATH, Path(__file__).resolve().parents[2] / "uploadrr")]
+    return next((c for c in candidates if (c / "EMU.json").is_file()), candidates[0])
+
+
+def from_definition(definition: dict) -> Tracker:
+    """The row of a tracker file (services/tracker_definition.py), already validated."""
+    site, rules = definition["site"], definition["rules"]
+    return Tracker(
+        id=site["id"], nombre=site["name"], url=site["url"], plataforma=site["platform"],
+        prefijo_ajustes=site["id"], uploadrr=definition["tracker"], hosts_imagen=definition["image_hosts"],
+        banned_groups=rules["banned_groups"], movies_only=rules["movies_only"],
+        min_resolution=rules["min_resolution"], language_rules=rules["language"],
+        accepts_catalan=rules["accepts_catalan"], latino_category=rules["latino_category"],
+        accepts_vose=rules["accepts_vose"], naming=definition["naming"]["style"],
+        group_required_types=rules["group_required_types"], ids_checked=site["ids_checked"],
+        has_requests_api=site["requests_api"])
+
+
+def load_trackers(directory: Path | None = None) -> dict[str, Tracker]:
+    """Every tracker with a file, by id and in the order they are listed everywhere. Without eMuwarez, or with two
+    trackers under one Uploadrr name, nothing works: an error that says so, never a half-read list."""
+    directory = directory or definitions_dir()
+    trackers = [from_definition(d) for d in tracker_definition.load_all(directory)]
+    if EMU_RULES not in {t.id for t in trackers}:  # eMuwarez's id is also the name of its rules
+        raise tracker_definition.DefinitionError(f"No eMuwarez tracker file (EMU.json) in {directory}")
+    return {t.id: t for t in trackers}
 
 EMU = Tracker(id="emu", nombre="eMuwarez", url=EMU_BASE_URL, plataforma="unit3d", prefijo_ajustes="emu",
               uploadrr="EMU", language_rules=EMU_RULES)
