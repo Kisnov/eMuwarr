@@ -44,4 +44,8 @@ external_uploads: dict[str, str] = {
         "qBittorrent no longer seeds the whole torrent {hash}… of the upload made outside eMuwarr with “{name}”: "
         "the copy needs its very pieces.",
     "No se pudo encolar por un error inesperado: {error}": "It could not be queued because of an unexpected error: {error}",
+    "qBittorrent lo siembra desde un enlace simbólico ({path}) fuera de la carpeta de subidas, y una subida no "
+    "arranca desde ahí.":
+        "qBittorrent seeds it from a symbolic link ({path}) outside the uploads folder, and an upload doesn't start "
+        "from there.",
 }

@@ -76,6 +76,7 @@ from . import emu_catalog, my_torrents, seeding_qbit, trackers
 from .also_upload import targets as upload_targets
 from .full_disc import disc_folder_root
 from .path_mapping import get_path_mappings, resolve_local_path
+from .upload_folder import in_uploads_folder
 from .tracker_rules import Rules, rules_for_upload, tracker_reason
 
 logger = logging.getLogger("emuwarez.upload")
@@ -156,18 +157,24 @@ def find_torrent(upload: dict, tracker_id: str, indexes: dict[str, dict], *,
     if by_page:
         return (by_page[0], False) if len(by_page) == 1 else (None, True)
     key = name_key(upload["nombre"])
+
+    def of_tracker(found: Optional[list[dict]]) -> list[dict]:
+        # One whose comment names another upload of that tracker is that one's, whatever its size or name: dropped
+        # before seeding_qbit.of_tracker narrows to the tracker's own, so it can't hide one with no known host.
+        return seeding_qbit.of_tracker(
+            [t for t in found or [] if not seeding_qbit.torrent_ids_in_comment(t, tracker_id)], tracker_id)
     if namesakes > 1:
         found = indexes["size"].get(upload["tamano"]) if upload.get("tamano") else indexes["name"].get(key)
-        return None, bool(seeding_qbit.of_tracker(found or [], tracker_id))
+        return None, bool(of_tracker(found))
     if upload.get("tamano"):
-        candidates = seeding_qbit.of_tracker(indexes["size"].get(upload["tamano"]) or [], tracker_id)
+        candidates = of_tracker(indexes["size"].get(upload["tamano"]))
         if twins > 1:
             named = [t for t in candidates if name_key(t["name"]) == key]
             return (named[0], False) if len(named) == 1 else (None, bool(candidates))
         if len(candidates) > 1:
             candidates = [t for t in candidates if name_key(t["name"]) == key] or candidates
     else:
-        candidates = seeding_qbit.of_tracker(indexes["name"].get(key) or [], tracker_id)
+        candidates = of_tracker(indexes["name"].get(key))
     if len(candidates) == 1:
         return candidates[0], False
     return None, len(candidates) > 1
@@ -376,6 +383,8 @@ GUESSED_FOLDER = N_("Casado solo por tamaño y nombre: comprueba que la carpeta 
 GUESSED_FILE = N_("Casado solo por tamaño con otro fichero que el de la biblioteca: comprueba que es el mismo release.")
 MOVIE_FOLDER = N_("Es una película en una carpeta: de momento solo se llevan a otros trackers las de un fichero, "
                   "los discos completos y las temporadas.")
+SYMLINK = N_("qBittorrent lo siembra desde un enlace simbólico ({path}) fuera de la carpeta de subidas, y una subida no "
+             "arranca desde ahí.")
 
 
 def _unverified(destination: dict, why: str) -> dict:
@@ -460,6 +469,10 @@ def report(conn: sqlite3.Connection, *, only: Optional[set[tuple[str, int]]] = N
             content = _content(torrent)
             if not os.path.exists(content):
                 matched.append((tracker, upload, UNREACHABLE, torrent, None, {"path": content}))
+                continue
+            if os.path.islink(content.rstrip("/")) and not in_uploads_folder(content):
+                # An upload never starts from a symlink outside the uploads folder (consultas: the launch checks).
+                matched.append((tracker, upload, UNREACHABLE, torrent, None, {"path": content, "reason": SYMLINK}))
                 continue
             is_folder = os.path.isdir(content)
             item_id, guessed = library.item_for(content, torrent.get("total_size") or upload["tamano"], is_folder)
@@ -651,28 +664,49 @@ def _settle_adopted(conn: sqlite3.Connection, job_id: int, row: dict, queued: bo
     with a line that says where it came from (once per content, though two requests can both settle it); with none
     (its checks blocked them all: the torrent not whole, an `und` track…) it is deleted, so nothing stands in Subidas
     for an upload the app never handled and the report offers it again; unless another request queued a copy of it
-    meanwhile (`copia_de_job_id`), checked in the same statement."""
+    meanwhile (`copia_de_job_id`), checked in the same transaction. One another request deleted already is left
+    alone. The line is only a note: failing to write it is logged, never raised (the copies are queued already)."""
     from .events import EVENT_UPLOAD_STATUS, publish
     from .upload_execution import append_upload_log
-    if not queued:
-        gone = conn.execute(
-            "DELETE FROM upload_jobs WHERE id = ? AND adoptada_qbit_hash IS NOT NULL "
-            "AND NOT EXISTS (SELECT 1 FROM upload_jobs AS c WHERE c.copia_de_job_id = ?)", (job_id, job_id)).rowcount
-        if gone:
+    conn.commit()  # BEGIN IMMEDIATE can't open inside a transaction a caller left
+    prior = conn.isolation_level
+    conn.isolation_level = None
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        here = conn.execute("SELECT 1 FROM upload_jobs WHERE id = ? AND adoptada_qbit_hash IS NOT NULL",
+                            (job_id,)).fetchone()
+        copied = conn.execute("SELECT 1 FROM upload_jobs WHERE copia_de_job_id = ? LIMIT 1", (job_id,)).fetchone()
+        if here and not queued and not copied:
+            # Its own lines first: they point at it.
             conn.execute("DELETE FROM upload_job_logs WHERE upload_job_id = ?", (job_id,))
-        conn.commit()
-        if gone:
-            return
-    with _SETTLE_LOCK:  # one process (CLAUDE.md): two requests settling it at once write the line once
-        # Once per content: a record reused with another torrent's content says so again.
-        if conn.execute("SELECT 1 FROM upload_job_logs WHERE upload_job_id = ? AND instr(message, ?) > 0 LIMIT 1",
-                        (job_id, f"({row['path']})")).fetchone():
-            return  # already settled by another request
-        append_upload_log(job_id, "info", i18n.t(
-            "Subida hecha fuera de eMuwarr ({tracker}, torrent {id}): se añade para subirla también a otros trackers "
-            "con el contenido que siembra qBittorrent ({path}), sin tocarlo.",
-            tracker=trackers.obtener(row["source"]).nombre, id=row["torrent_id"], path=row["path"]), stream="system",
-            conn=conn)
+            conn.execute("DELETE FROM upload_artifacts WHERE upload_job_id = ?", (job_id,))
+            conn.execute("DELETE FROM upload_jobs WHERE id = ?", (job_id,))
+            here = None
+        conn.execute("COMMIT")
+    except BaseException:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise
+    finally:
+        conn.isolation_level = prior
+    if not here:
+        return
+    try:
+        with _SETTLE_LOCK:  # one process (CLAUDE.md): two requests settling it at once write the line once
+            # Once per content: a record reused with another torrent's content says so again.
+            if conn.execute("SELECT 1 FROM upload_job_logs WHERE upload_job_id = ? AND instr(message, ?) > 0 LIMIT 1",
+                            (job_id, f"({row['path']})")).fetchone():
+                return  # already settled by another request
+            append_upload_log(job_id, "info", i18n.t(
+                "Subida hecha fuera de eMuwarr ({tracker}, torrent {id}): se añade para subirla también a otros "
+                "trackers con el contenido que siembra qBittorrent ({path}), sin tocarlo.",
+                tracker=trackers.obtener(row["source"]).nombre, id=row["torrent_id"], path=row["path"]),
+                stream="system", conn=conn)
+    except Exception:
+        logger.exception("Subida %s hecha fuera de eMuwarr: no se pudo apuntar de dónde viene", job_id)
+        if conn.in_transaction:
+            conn.rollback()
+        return
     publish(EVENT_UPLOAD_STATUS, {"job_id": job_id, "status": "completed", "stage": "completed"})
 
 
@@ -780,9 +814,9 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
                 groups.setdefault(tuple(go), []).append(job_id)
         for go, job_ids in groups.items():
             partial: list[dict] = []
-            before = conn.execute("SELECT COALESCE(MAX(id), 0) FROM upload_jobs").fetchone()[0]
+            writes: dict[tuple[int, str], int] = {}
             try:
-                outcome = also.also_upload(conn, job_ids, list(go), batch_id, partial=partial)
+                outcome = also.also_upload(conn, job_ids, list(go), batch_id, partial=partial, writes=writes)
             except also.AlsoUploadRejected as e:  # checked above; only if something changed meanwhile
                 results += [_result(*plan[j][0], t, job_id=j, reason=" ".join(e.args[0])) for j in job_ids for t in go]
                 continue
@@ -795,20 +829,19 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
                     conn.rollback()
                 outcome = {"resultados": partial}
                 reached = {(r["job_id"], r["tracker"]) for r in partial}
-                # A copy written (and committed) before the error, without its result: queued all the same. Only rows
-                # this call can have written: newer than it, from these sources and in this batch.
-                marks = ",".join("?" * len(job_ids))
-                written = {(r[0], r[1]): r[2] for r in conn.execute(
-                    f"SELECT copia_de_job_id, tracker, id FROM upload_jobs WHERE id > ? AND copia_de_job_id IN ({marks}) "
-                    "AND lote_id IS ?", (before, *job_ids, batch_id))}
                 reason = i18n.t("No se pudo encolar por un error inesperado: {error}", error=texto_de_error(e) or type(e).__name__)
                 for j in job_ids:
                     for t in go:
                         if (j, t) in reached:
                             continue
-                        new_id = written.get((j, t))
-                        results.append(_result(*plan[j][0], t, "queued" if new_id else "blocked", job_id=j,
-                                               new_job_id=new_id, reason=None if new_id else reason))
+                        # A copy this call wrote (and committed) before the error, without its result: queued, unless
+                        # its thread never started (_lanzar_trabajo fails it), which keeps its id and the reason.
+                        new_id = writes.get((j, t))
+                        started = new_id is not None and (conn.execute(
+                            "SELECT status FROM upload_jobs WHERE id = ?", (new_id,)).fetchone() or [None])[0] not in (
+                            None, "failed")
+                        results.append(_result(*plan[j][0], t, "queued" if started else "blocked", job_id=j,
+                                               new_job_id=new_id, reason=None if started else reason))
             for r in outcome["resultados"]:
                 (source, torrent_id), _go = plan[r["job_id"]]
                 results.append(_result(source, torrent_id, r["tracker"], r["status"], job_id=r["job_id"],

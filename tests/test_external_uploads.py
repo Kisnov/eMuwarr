@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import time
 
 import pytest
@@ -13,6 +14,9 @@ from emuwarez_uploadrr.services import emu_catalog, external_uploads as eu, seed
 from emuwarez_uploadrr.services.settings import set_setting
 from emuwarez_uploadrr.services.tracker_rules import rules_for_upload
 from emuwarez_uploadrr.services.trackers import obtener
+from emuwarez_uploadrr.services import upload_queue as _uq
+
+_REAL_LAUNCH = _uq._lanzar_trabajo  # kept before any fixture replaces it
 
 GiB = 1024 ** 3
 
@@ -110,6 +114,38 @@ def test_the_comment_with_the_upload_page_wins_over_size(conn, monkeypatch, tmp_
     _read(conn, "emu", (55, "Otra cosa", GiB))
     _qbit(monkeypatch, _torrent(a, GiB, comment=f"{obtener('emu').url}/torrents/55"), _torrent(b, GiB))
     assert _only(eu.report(conn))["path"] == str(a)
+
+
+def test_a_torrent_whose_comment_names_another_upload_is_not_taken_by_size_or_name(conn, monkeypatch, tmp_path):
+    """The only torrent of that size and name says it is the tracker's upload 56: it is not upload 55's."""
+    a = _file(tmp_path, "Peli.2020.1080p.mkv")
+    _movie(conn, a, GiB)
+    _read(conn, "emu", (55, "Peli 2020 1080p", GiB))
+    _qbit(monkeypatch, _torrent(a, GiB, comment=f"{obtener('emu').url}/torrents/56"))
+    assert _only(eu.report(conn))["state"] == eu.NO_TORRENT
+
+
+def test_a_torrent_named_for_another_upload_does_not_hide_one_with_no_known_host(conn, monkeypatch, tmp_path):
+    """Upload 56's torrent (its comment says so) is the only one known to be the tracker's: dropping it leaves 55's,
+    paused with no tracker qBittorrent knows, which is still found by its size."""
+    a, b = _file(tmp_path, "Peli.2020.1080p.mkv"), _file(tmp_path, "Otra.2019.mkv")
+    _movie(conn, a, GiB)
+    _read(conn, "emu", (55, "Peli 2020 1080p", GiB))
+    _qbit(monkeypatch, _torrent(b, GiB, comment=f"{obtener('emu').url}/torrents/56"), _torrent(a, GiB, tracker=""))
+    row = _only(eu.report(conn))
+    assert row["state"] == eu.READY and row["path"] == str(a)
+
+
+def test_content_seeded_through_a_symlink_outside_the_uploads_folder_is_not_offered(conn, monkeypatch, tmp_path):
+    """The launch refuses a symlink outside the uploads folder (consultas): the report says so instead of offering it."""
+    real = _file(tmp_path, "Real.mkv")
+    link = tmp_path / "seed" / "Peli.2020.1080p.WEB-DL.mkv"
+    link.symlink_to(real)
+    _movie(conn, link, GiB)
+    _read(conn, "emu", (1, "Peli 2020 1080p WEB-DL", GiB))
+    _qbit(monkeypatch, _torrent(link, GiB))
+    row = _only(eu.report(conn))
+    assert row["state"] == eu.UNREACHABLE and "enlace simbólico" in row["reason"]
 
 
 def test_several_torrents_of_that_size_narrow_by_name_or_are_ambiguous(conn, monkeypatch, tmp_path):
@@ -965,6 +1001,103 @@ def test_an_error_after_a_copy_was_written_still_reports_it_as_queued(conn, monk
     by_torrent = {r["torrent_id"]: r for r in out["resultados"]}
     assert all(r["status"] == "queued" and r["nuevo_job_id"] == copies[r["job_id"]] for r in by_torrent.values())
     assert out["encolados"] == 2
+
+
+def test_a_copy_whose_thread_never_started_keeps_its_id_but_is_not_counted_as_queued(
+        conn, monkeypatch, tmp_path, enqueue):
+    """The copy is written, then its thread can't start (_lanzar_trabajo fails it and raises): it is reported with its
+    id and the reason, not as queued, and its record stays (a copy points at it)."""
+    import threading
+
+    from emuwarez_uploadrr.services import upload_queue
+    _ready(conn, monkeypatch, tmp_path)
+    monkeypatch.setattr(upload_queue, "_lanzar_trabajo", _REAL_LAUNCH)
+
+    def no_threads(*a, **k):
+        raise RuntimeError("can't start new thread")
+    monkeypatch.setattr(threading.Thread, "start", no_threads)
+
+    out = eu.also_upload(conn, [("emu", 101)], ["nobs"])
+
+    source, copy = _jobs(conn)
+    (res,) = out["resultados"]
+    assert copy["status"] == "failed" and res["status"] == "blocked" and res["nuevo_job_id"] == copy["id"]
+    assert res["job_id"] == source["id"] and "No se pudo encolar" in res["motivo"]
+    assert out["encolados"] == 0
+
+
+def test_a_record_already_deleted_by_another_request_is_settled_without_error(conn, monkeypatch, tmp_path, enqueue):
+    _ready(conn, monkeypatch, tmp_path)
+    job_id, _status, _why = eu._adopt_row(conn, _only(eu.report(conn)))
+    conn.execute("DELETE FROM upload_jobs WHERE id = ?", (job_id,))
+    conn.commit()
+    eu._settle_adopted(conn, job_id, {"source": "emu", "torrent_id": 101, "path": "x"}, queued=True)
+    eu._settle_adopted(conn, job_id, {"source": "emu", "torrent_id": 101, "path": "x"}, queued=False)
+    assert conn.execute("SELECT COUNT(*) FROM upload_job_logs WHERE upload_job_id = ?", (job_id,)).fetchone()[0] == 0
+
+
+def test_a_failing_provenance_line_does_not_hide_the_queued_copies(conn, monkeypatch, tmp_path, enqueue):
+    from emuwarez_uploadrr.services import upload_execution
+    _ready(conn, monkeypatch, tmp_path)
+
+    def broken(*a, **k):
+        raise sqlite3.OperationalError("disk I/O error")
+    monkeypatch.setattr(upload_execution, "append_upload_log", broken)
+    out = eu.also_upload(conn, [("emu", 101)], ["nobs"])
+    assert out["encolados"] == 1 and out["resultados"][0]["nuevo_job_id"]
+
+
+def test_a_reused_record_with_its_line_is_deleted_whole_when_nothing_goes(conn, monkeypatch, tmp_path, enqueue):
+    """A record left with its provenance line (its only copy was deleted) and offered again: when every destination
+    blocks this time, it goes with its line (they point at it), and the send still answers with the reasons."""
+    from emuwarez_uploadrr.services import mkv_remux
+    _ready(conn, monkeypatch, tmp_path)
+    eu.also_upload(conn, [("emu", 101)], ["nobs"])
+    source, copy = _jobs(conn)
+    conn.execute("DELETE FROM upload_jobs WHERE id = ?", (copy["id"],))
+    conn.commit()
+    monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda path: {"ok": True, "data": {"tracks": [
+        {"id": 0, "type": "audio", "properties": {"language": "und"}}]}})
+
+    out = eu.also_upload(conn, [("emu", 101)], ["nobs"])
+
+    assert out["encolados"] == 0 and out["resultados"][0]["motivo"]
+    assert _jobs(conn) == []
+    assert not conn.execute("SELECT 1 FROM upload_job_logs WHERE upload_job_id = ?", (source["id"],)).fetchone()
+
+
+def test_an_adopted_record_with_copies_is_not_deleted_before_them(conn, monkeypatch, tmp_path, enqueue):
+    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
+    _ready(conn, monkeypatch, tmp_path)
+    eu.also_upload(conn, [("emu", 101)], ["nobs"])
+    source, copy = _jobs(conn)
+    conn.execute("UPDATE upload_jobs SET status = 'failed' WHERE id = ?", (copy["id"],))
+    conn.commit()
+    r = delete_upload_job(source["id"], confirmation=DELETE_CONFIRMATION_TOKEN, conn=conn)
+    assert not r["ok"] and f"#{copy['id']}" in r["message"]
+    assert delete_upload_job(copy["id"], confirmation=DELETE_CONFIRMATION_TOKEN, conn=conn)["ok"]
+    assert delete_upload_job(source["id"], confirmation=DELETE_CONFIRMATION_TOKEN, conn=conn)["ok"]
+
+
+def test_a_copy_of_an_adopted_record_with_its_own_copies_is_not_deleted_before_them(
+        conn, monkeypatch, tmp_path, enqueue):
+    """Deleting the copy between the record and a copy of it would cut that one off from the record it checks against."""
+    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
+    _ready(conn, monkeypatch, tmp_path)
+    eu.also_upload(conn, [("emu", 101)], ["nobs"])
+    source, copy = _jobs(conn)
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(upload_jobs)") if r[1] not in ("id", "copia_de_job_id",
+                                                                                         "tracker", "status")]
+    conn.execute(f"INSERT INTO upload_jobs ({', '.join(cols)}, copia_de_job_id, tracker, status) "
+                 f"SELECT {', '.join(cols)}, id, 'mnv', 'failed' FROM upload_jobs WHERE id = ?", (copy["id"],))
+    conn.execute("UPDATE upload_jobs SET status = 'failed' WHERE id = ?", (copy["id"],))
+    conn.commit()
+    grandchild = conn.execute("SELECT MAX(id) FROM upload_jobs").fetchone()[0]
+    r = delete_upload_job(copy["id"], confirmation=DELETE_CONFIRMATION_TOKEN, conn=conn)
+    assert not r["ok"] and f"#{grandchild}" in r["message"]
+    assert delete_upload_job(grandchild, confirmation=DELETE_CONFIRMATION_TOKEN, conn=conn)["ok"]
+    assert delete_upload_job(copy["id"], confirmation=DELETE_CONFIRMATION_TOKEN, conn=conn)["ok"]
+    assert delete_upload_job(source["id"], confirmation=DELETE_CONFIRMATION_TOKEN, conn=conn)["ok"]
 
 
 def test_two_of_your_uploads_of_one_size_need_the_name_to_tell_their_torrent(conn, monkeypatch, tmp_path):

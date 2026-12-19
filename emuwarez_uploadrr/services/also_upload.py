@@ -243,12 +243,13 @@ def _blocked(job_id: int, tracker_id: str, reason: str) -> dict:
 
 
 def also_upload(conn: sqlite3.Connection, job_ids: list[int], tracker_ids: list[str],
-                batch_id: str | None = None, *, partial: list | None = None) -> dict:
+                batch_id: str | None = None, *, partial: list | None = None, writes: dict | None = None) -> dict:
     """Encola, para cada subida completada de `job_ids` y cada tracker de `tracker_ids` que no sea el suyo, la subida a
     ese tracker con el mismo fichero. Lo que no se puede se salta con su motivo y el resto sigue. Más de una van con la
     misma etiqueta de lote; con `lote_id`, la de una petición anterior (la ventana manda más de 50 en varias).
     Devuelve {lote_id, encolados, saltados, resultados}. `partial`: a list that gets each result as it is decided, so a
-    caller still has them if something raises halfway (external_uploads.also_upload)."""
+    caller still has them if something raises halfway (external_uploads.also_upload); `writes`, a dict that gets
+    (job id, tracker) → the copy's id as soon as it is written, even if something raises right after."""
     job_ids = list(dict.fromkeys(int(i) for i in job_ids))
     tracker_ids = list(dict.fromkeys(tracker_ids))
     if not job_ids or not tracker_ids:
@@ -279,10 +280,12 @@ def also_upload(conn: sqlite3.Connection, job_ids: list[int], tracker_ids: list[
     from .external_uploads import already_yours_on
     # Per job, not per file: a copy of it seeding its own torrent of that file can still go.
     adopted_gone: dict[int, str] = {}
+    # One index of the list completo_en_qbit has just read, for every adopted file at once.
+    seeded = seeding_qbit.content_infohashes_by_path(
+        conn, {j["prepared_path"] for j in valid.values() if j.get("adoptada_qbit_hash")})
     for i, j in valid.items():
         adopted = j.get("adoptada_qbit_hash")
-        if adopted and not in_qbit.get(j["prepared_path"]) and adopted not in \
-                seeding_qbit.content_infohashes(conn, j["prepared_path"]):
+        if adopted and not in_qbit.get(j["prepared_path"]) and adopted not in seeded.get(j["prepared_path"], []):
             adopted_gone[i] = i18n.t(
                 "qBittorrent ya no siembra entero el torrent {hash}… de la subida hecha fuera de eMuwarr con «{name}»: "
                 "la copia necesita sus mismas piezas.", hash=adopted[:8], name=os.path.basename(j["prepared_path"]))
@@ -301,7 +304,12 @@ def also_upload(conn: sqlite3.Connection, job_ids: list[int], tracker_ids: list[
         if reason:
             results.append(_blocked(job_id, tracker_id, reason))
             continue
-        r = queue_copia_a_otro_tracker(conn, source, tracker_id, lote_id=batch_id)
+        slot: list[int] = []
+        try:
+            r = queue_copia_a_otro_tracker(conn, source, tracker_id, lote_id=batch_id, written=slot)
+        finally:
+            if slot and writes is not None:
+                writes[(job_id, tracker_id)] = slot[0]
         conn.commit()
         new = r.get("job") if r.get("status") == "queued" else None
         if new is None:

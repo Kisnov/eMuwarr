@@ -491,6 +491,22 @@ def delete_upload_job(job_id: int, confirmation: str | None = None, conn=None) -
                              "(status={status}).", status=estados),
                 "job_id": job_id,
             }
+        # The record of an upload made outside eMuwarr (`adoptada_qbit_hash`) is what its copies to other trackers
+        # check against (adopted_ancestor_id: its torrent's pieces, your uploads there), through every copy between
+        # them: such a record, or a copy coming from one, goes only after its own copies.
+        from ..upload_queue import adopted_ancestor_id
+        copias = conn.execute(
+            f"SELECT j.id, MIN(c.id) FROM upload_jobs j JOIN upload_jobs c ON c.copia_de_job_id = j.id "
+            f"WHERE j.id IN ({','.join('?' * len(chain))}) GROUP BY j.id ORDER BY j.id", chain).fetchall()
+        copia = next((c for j, c in copias if adopted_ancestor_id(conn, j) is not None), None)
+        if copia is not None:
+            return {
+                "ok": False,
+                "error": "invalid_status",
+                "message": t("La subida #{copy_id} es una copia de esta a otro tracker y sale de una subida hecha fuera "
+                             "de eMuwarr, que se comprueba con este registro: bórrala antes.", copy_id=copia),
+                "job_id": job_id,
+            }
         # Una cancelada cuyo hilo aún termina el paso en curso sigue escribiendo en su fila y en la carpeta de subidas.
         from ..upload_queue import _condicion_activa
         condicion, parametros = _condicion_activa()

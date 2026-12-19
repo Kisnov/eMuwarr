@@ -239,6 +239,7 @@ def _insert_and_start_queued_job(
     subir_igualmente: bool = False,
     comprobar_incierta: bool = False,
     trailer: str | None = None,
+    written: list | None = None,
 ) -> dict:
     """Shared by queue_upload_for_item() and queue_retry_for_job(): insert a
     fresh 'queued' row for `item` and start its pipeline right away.
@@ -414,6 +415,8 @@ def _insert_and_start_queued_job(
     finally:
         conn.isolation_level = prior_isolation
     job_id = cursor.lastrowid
+    if written is not None:  # the caller learns it even if something below raises (external_uploads.also_upload)
+        written.append(job_id)
 
     # Nace un trabajo. Hay que avisar AQUÍ y no confiar en escribir_estado(),
     # que solo cubre los UPDATE: crear es un INSERT y no pasa por ella. Sin
@@ -666,7 +669,8 @@ def queue_retry_for_job(original_job_id: int, conn=None, *, desde_el_principio: 
             conn.close()
 
 
-def queue_copia_a_otro_tracker(conn, fuente: dict, tracker: str, *, lote_id: str | None = None) -> dict:
+def queue_copia_a_otro_tracker(conn, fuente: dict, tracker: str, *, lote_id: str | None = None,
+                               written: list | None = None) -> dict:
     """«Subir también a…»: encola la subida a `tracker` de lo que `fuente` (una subida completada a otro tracker) ya
     sembró, con su mismo fichero de la carpeta de subidas. Fija la propuesta de nombre y los ajustes del pack de
     `fuente` para que salga el mismo nombre; si aun así saliera otro, la preparación falla (_paso_preparar).
@@ -710,6 +714,7 @@ def queue_copia_a_otro_tracker(conn, fuente: dict, tracker: str, *, lote_id: str
         # La misma descripción propia que llevó en el otro tracker.
         descripcion=fuente.get("descripcion"),
         trailer=fuente.get("trailer"),
+        written=written,
     )
 
 
@@ -1616,8 +1621,9 @@ def original_cambiado(conn, job: dict) -> bool:
 
 def _library_files(conn, item_id: int) -> list[tuple[int, str]]:
     """(id, path here) of `item_id`'s library files: a movie's or episode's own, or a season's episodes."""
-    from .path_mapping import resolve_local_path
-    return [(i, resolve_local_path(p, conn=conn) or p) for i, p in conn.execute(
+    from .path_mapping import get_path_mappings, resolve_local_path
+    mappings = get_path_mappings(conn)  # read once, not per episode
+    return [(i, resolve_local_path(p, mappings=mappings) or p) for i, p in conn.execute(
         "SELECT id, path FROM library_items WHERE path IS NOT NULL AND path != '' AND ((id = ? AND item_type != "
         "'season') OR (parent_id = ? AND item_type = 'episode'))", (item_id, item_id))]
 
