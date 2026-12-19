@@ -114,12 +114,13 @@ def _base_key(instance_id: int) -> str:
     return f"{SETTING_PREFIX}{int(instance_id)}.base"
 
 
-def snapshot(url: str) -> Optional[list[str]]:
-    """The videos a folder holds right now, read before any lock or transaction (it walks the disk). Only the names: a
-    file whose size can't be read is still there. An empty list only for a folder that holds something else (a file,
-    a subfolder): it is there and readable. None when it can't be read or holds nothing at all, which is also what an
-    unmounted share looks like: no list (an empty one would make everything on a share that comes back new, and upload
-    it alone). The first check then goes by when each file appeared instead (`_store_base`)."""
+def snapshot(url: str) -> Optional[dict[str, Optional[list[int]]]]:
+    """The videos a folder holds right now, read before any lock or transaction (it walks the disk), each with what
+    tells that file apart from another put at its path later (`_identity`; None when it can't be read right now: it is
+    still there). Empty only for a folder that holds something else (a file, a subfolder): it is there and readable.
+    None when it can't be read or holds nothing at all, which is also what an unmounted share looks like: no list (an
+    empty one would make everything on a share that comes back new, and upload it alone). The first check then goes by
+    when each file appeared instead (`_store_base`)."""
     from .library.carpeta import _videos, ruta_de_carpeta
     try:
         root = ruta_de_carpeta(url)
@@ -127,11 +128,29 @@ def snapshot(url: str) -> Optional[list[str]]:
         # there, and left out of the list it would count as new (and go up alone).
         found = sorted(set(_videos(root)) | _video_names(root))
         if found:
-            return found
+            return {path: _identity(path) for path in found}
         with os.scandir(root) as entries:
-            return [] if any(True for _ in entries) else None
+            return {} if any(True for _ in entries) else None
     except (OSError, IntegrationError):
         return None
+
+
+def _identity(path: str) -> Optional[list[int]]:
+    """Inode, size and modification time (ns) of the file at `path`, or None when it can't be read."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return [int(st.st_ino), int(st.st_size), int(st.st_mtime_ns)]
+
+
+def _same_file(then: Optional[list], now: Optional[list]) -> bool:
+    """Whether the file listed (`then`) is still the one at its path (`now`). Can't tell (not read then or now, an older
+    list): it is. Another file is a new inode with another size or time: an edit in place (track tags) keeps the inode,
+    and a share mounted again can renumber inodes but keeps sizes and times."""
+    if then is None or now is None or len(then) != 3:
+        return True
+    return then[0] == now[0] or then[1:] == now[1:]
 
 
 def _video_names(root: str) -> set[str]:
@@ -152,11 +171,11 @@ def _video_names(root: str) -> set[str]:
     return found
 
 
-def _store_base(conn: sqlite3.Connection, instance_id: int, present: Optional[list[str]]) -> None:
-    """Without a list (`present` None), the moment it started: the first check counts as new only a file whose entry
+def _store_base(conn: sqlite3.Connection, instance_id: int, present: Optional[dict]) -> None:
+    """With a list (`snapshot`), those files as they were then. Without a list (`present` None), the moment it started: the first check counts as new only a file whose entry
     appeared in the folder after it (its ctime), so one dropped into an empty folder before that check is still new,
     while the files of a share that was unmounted then keep their old ctime and count as already there."""
-    value = {"desde": time.time()} if present is None else present
+    value = {"desde": time.time()} if present is None else {"ficheros": present}
     set_setting(conn, _base_key(instance_id), json.dumps(value))
 
 
@@ -246,7 +265,7 @@ def save_rules(conn: sqlite3.Connection, instance_id: int, rules: dict) -> dict:
     return new
 
 
-def folder_moved(conn: sqlite3.Connection, instance_id: int, present: Optional[list[str]] = None) -> None:
+def folder_moved(conn: sqlite3.Connection, instance_id: int, present: Optional[dict] = None) -> None:
     """The folder now points at another path: what was already there (`present`, read by the caller before its
     transaction) is recorded as such by the next check, like when it became an intake folder, instead of being
     announced (or uploaded) as new. Does NOT commit."""
@@ -302,39 +321,58 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
     were saved or the folder moved meanwhile (that edit stands, and the next check takes the baseline again)."""
     from .library import _sin_sincronizar, sync_instance_con_candado
     sync_instance_con_candado(conn, instance.id)
+    stored_base = get_setting_raw(conn, _base_key(instance.id))
     since = _base_since(conn, instance.id)
-    # When each file appeared, read off the disk before the locks (only when no list was taken).
-    measured = ({row["path"]: (_signature(row), _appeared_after(row["path"], since))
-                 for row in _files(conn, instance.id)} if since is not None else {})
+    listed = _listed(conn, instance.id)
+    measured_rows = {row["path"]: _signature(row) for row in _files(conn, instance.id)}
+    # Read off the disk before the locks. Without a list, when each file appeared; with one, whether each listed path
+    # still holds the file listed (`_same_file`: one moved or copied over it since is new).
+    appeared = ({p: _appeared_after(p, since) for p in measured_rows} if since is not None else {})
+    same = {p for p, ident in listed.items() if _same_file(ident, _identity(p))} if listed is not None else set()
     # A scan meanwhile would write its own copy of these rows over the marks; a save, its rules under this write.
     with _sin_sincronizar(), _RULES:
-        if not _still_stands(conn, instance.id, rules):
+        if not _still_stands(conn, instance.id, rules) or get_setting_raw(conn, _base_key(instance.id)) != stored_base:
             return
-        try:
-            listed = json.loads(get_setting_raw(conn, _base_key(instance.id)) or "null")
-        except (TypeError, ValueError):
-            listed = None
-        present = set(listed) if isinstance(listed, list) else None
+        # Only the same row as measured: one a sync replaced meanwhile (another size or time) is new.
+        rows = {row["path"]: _signature(row) for row in _files(conn, instance.id)}
+        unchanged = {p for p, sig in rows.items() if measured_rows.get(p) == sig}
+        present: Optional[set[str]] = None
         by_date: set[str] = set()
-        if present is None and _base_since(conn, instance.id) == since and since is not None:
+        absent: set[str] = set()
+        if listed is not None:
+            present = same & unchanged
+            # Listed then but not in the library yet: marked as already there when they turn up, not announced as new.
+            absent = same - set(rows)
+        elif since is not None:
             # No list: what was there is what was measured as older than the moment it started. A file not measured
             # (a sync added it meanwhile) is new, like one that appeared since; neither goes up alone.
-            # Only the same row as measured: one a sync replaced meanwhile (another size or time) is new too.
-            rows = {row["path"]: _signature(row) for row in _files(conn, instance.id)}
             if not rows:
                 # Still nothing to go by: a share that isn't mounted yet looks just like this. The baseline waits for
                 # the first files, and judges them by when they appeared then (never uploaded alone).
                 return
-            present = {p for p, sig in rows.items() if measured.get(p) == (sig, False)}
+            present = {p for p in unchanged if appeared.get(p) is False}
             by_date = set(rows) - present
         _store_paths(conn, _by_date_key(instance.id), by_date)
         _mark_existing(conn, instance.id, present)
-        # Listed then but not in the library yet: marked as already there when they turn up, not announced as new.
-        _store_absent(conn, instance.id, (present or set()) - {row["path"] for row in _files(conn, instance.id)})
+        _store_absent(conn, instance.id, absent)
         delete_setting(conn, _base_key(instance.id))
         current = get_rules(conn, instance.id)
         set_setting(conn, _key(instance.id), json.dumps({**current, "base_pendiente": False}, sort_keys=True))
         conn.commit()
+
+
+def _listed(conn: sqlite3.Connection, instance_id: int) -> Optional[dict[str, Optional[list]]]:
+    """The list `_store_base` kept (path: identity), or None when there is none (no list, or `desde`)."""
+    try:
+        stored = json.loads(get_setting_raw(conn, _base_key(instance_id)) or "null")
+    except (TypeError, ValueError):
+        return None
+    if isinstance(stored, list):   # only the names
+        return {p: None for p in stored if isinstance(p, str)}
+    files = stored.get("ficheros") if isinstance(stored, dict) else None
+    if not isinstance(files, dict):
+        return None
+    return {p: (i if isinstance(i, list) else None) for p, i in files.items() if isinstance(p, str)}
 
 
 def _base_since(conn: sqlite3.Connection, instance_id: int) -> Optional[float]:
@@ -738,11 +776,21 @@ def _notify(conn: sqlite3.Connection, folder: str, done: list[tuple[dict, dict]]
 
 def _still_pending(conn: sqlite3.Connection, item_id: int, mark: dict, generation: Optional[int] = None) -> bool:
     """Still waiting for this notice. Judged by rules that changed since (a save, or the folder moved) and not queued:
-    not announced (the next check judges it again); what was queued is always announced."""
+    not announced (the next check judges it again); what was queued is announced, unless every job it queued was
+    cancelled since (a move cancels what hadn't started)."""
     current = conn.execute("SELECT raw_json FROM library_items WHERE id = ?", (item_id,)).fetchone()
     stored = (_raw(current).get("entrada") or {}) if current else {}
-    if generation is not None and not mark.get("encolado") and stored.get("generacion") != generation:
-        return False
+    if generation is not None and stored.get("generacion") != generation:
+        if not mark.get("encolado"):
+            return False
+        # Queued, then the folder moved and that move cancelled what hadn't started: nothing left to announce. Only a
+        # failed or cancelled job can be older than this queueing (`_sent_to` skips a tracker with a live or done one).
+        trackers_queued = [t for t in mark["encolado"] if isinstance(t, str)]
+        if not trackers_queued or not conn.execute(
+                "SELECT 1 FROM upload_jobs WHERE library_item_id = ? AND status NOT IN ('cancelled', 'failed') "
+                "AND tracker IN (%s)"
+                % ",".join("?" * len(trackers_queued)), (item_id, *trackers_queued)).fetchone():
+            return False
     return bool(stored.get("aviso_pendiente")) and stored.get("firma") == mark.get("firma")
 
 

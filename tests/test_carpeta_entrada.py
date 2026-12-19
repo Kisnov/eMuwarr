@@ -808,7 +808,7 @@ def test_moverla_a_una_ruta_que_no_se_puede_leer_no_deja_lista_vacia(conn, raiz,
 def test_la_lista_al_activar_no_depende_de_leer_el_tamano(raiz, monkeypatch):
     f = _dejar(raiz, CON_ID)
     monkeypatch.setattr(intake_folder, "_look", lambda raiz: {})   # a size that can't be read meanwhile
-    assert intake_folder.snapshot(str(raiz)) == [str(f)]
+    assert list(intake_folder.snapshot(str(raiz))) == [str(f)]
 
 
 def test_un_enlace_a_un_archivo_de_fuera_no_se_sube_solo(conn, raiz, instancia, falsos, tmp_path):
@@ -845,7 +845,7 @@ def test_lo_que_ya_estaba_y_no_se_leyo_al_activar_no_es_nuevo_cuando_aparece(con
 def test_una_carpeta_vacia_o_sin_montar_no_deja_lista(raiz):
     """An unmounted share looks like a fully empty folder: no list, rather than one that makes everything on it new.
     One that holds anything else is there: its list is empty."""
-    assert intake_folder.snapshot(str(raiz)) == []
+    assert intake_folder.snapshot(str(raiz)) == {}
     (raiz / "leeme.txt").unlink()
     assert intake_folder.snapshot(str(raiz)) is None
 
@@ -1254,7 +1254,7 @@ def test_lo_que_no_se_midio_al_activar_no_cuenta_como_que_ya_estaba(conn, raiz, 
 def test_la_lista_al_activar_incluye_lo_que_no_se_pudo_mirar(raiz, monkeypatch):
     f = _dejar(raiz, CON_ID)
     monkeypatch.setattr(carpeta.os.path, "isfile", lambda p: False)   # a stat that fails for a moment
-    assert intake_folder.snapshot(str(raiz)) == [str(f)]
+    assert list(intake_folder.snapshot(str(raiz))) == [str(f)]
 
 
 def test_no_se_sube_solo_si_la_subida_leeria_otro_fichero(conn, raiz, instancia, falsos, monkeypatch, tmp_path):
@@ -1403,7 +1403,7 @@ def test_la_lista_al_activar_no_entra_donde_la_biblioteca_no_entra(raiz, monkeyp
     f = _dejar(raiz, CON_ID)
     (raiz / "Sample").mkdir()
     monkeypatch.setattr(os, "walk", _walk_que_falla_en(raiz / "Sample", os.walk))
-    assert intake_folder.snapshot(str(raiz)) == [str(f)]
+    assert list(intake_folder.snapshot(str(raiz))) == [str(f)]
 
 
 def _walk_que_falla_en(carpeta, real):
@@ -1436,3 +1436,54 @@ def test_un_fichero_de_antes_de_activar_no_se_sube_solo_aunque_parezca_nuevo(con
     (aviso,) = _avisos(conn)
     assert falsos["encolados"] == []
     assert aviso["body"] == _listo_sin_subir("es de antes de activar la carpeta de entrada: súbelo tú")
+
+
+def test_un_fichero_cambiado_por_otro_antes_del_primer_vistazo_es_nuevo(conn, raiz, instancia, falsos):
+    """The list taken when it was turned on keeps what each file was: another one put at that path before the first
+    check (a new copy, moved over it) is new. One edited in place (its tracks tagged) is still the one that was there."""
+    f = _dejar(raiz, CON_ID)
+    editado = _dejar(raiz, "Dune (2021) {tmdb-438631}/Dune.2021.1080p.WEB-DL.mkv")
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
+    copia = raiz / "copia.tmp"
+    copia.write_bytes(b"z" * 20)
+    os.replace(copia, f)
+    with open(editado, "ab") as fh:   # same inode, another size and time
+        fh.write(b"tags")
+    for _ in range(3):
+        _vigilar(conn)
+    assert _marca(conn, "Dune")["estado"] == "previo"
+    assert _marca(conn, "Oppenheimer")["estado"] != "previo" and len(_avisos(conn)) == 1
+
+
+def test_una_carpeta_montada_de_nuevo_no_cambia_lo_que_ya_estaba():
+    """A share mounted again can renumber inodes: same size and time is the same file."""
+    assert intake_folder._same_file([1, 10, 5], [2, 10, 5])
+    assert intake_folder._same_file([1, 10, 5], [1, 30, 9])   # edited in place
+    assert not intake_folder._same_file([1, 10, 5], [2, 20, 5])
+    assert intake_folder._same_file(None, [2, 20, 5]) and intake_folder._same_file([1, 10, 5], None)
+
+
+def test_lo_encolado_que_cancelo_un_traslado_no_se_anuncia(conn, raiz, instancia, falsos, monkeypatch):
+    """Queued, then the folder moved and its job was cancelled before the notice: «Subida encolada» would be false."""
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    pasado = []
+    real = intake_folder._notify
+    monkeypatch.setattr(intake_folder, "_notify", lambda c, folder, done, *_: pasado.append(done) or [])
+    _vigilar(conn)
+    _vigilar(conn)
+    monkeypatch.setattr(intake_folder, "_notify", real)
+    (done,) = pasado
+    assert done[0][1].get("encolado") == ["emu"]
+    item = done[0][0]["id"]
+    conn.execute("INSERT INTO upload_jobs (library_item_id, title, path, tracker, status) VALUES "
+                 "(?, 'x', 'x', 'emu', 'failed')", (item,))   # an earlier attempt: not what was queued now
+    job = conn.execute("INSERT INTO upload_jobs (library_item_id, title, path, tracker, status) VALUES "
+                       "(?, 'x', 'x', 'emu', 'cancelled')", (item,)).lastrowid
+    conn.commit()
+    intake_folder.folder_moved(conn, instancia.id, {})   # bumps the generation, like the move that cancelled it
+    conn.commit()
+    assert intake_folder._notify(conn, "Entrada", done, instancia.id) == [] and _avisos(conn) == []
+    conn.execute("UPDATE upload_jobs SET status = 'queued' WHERE id = ?", (job,))   # not cancelled: announced
+    conn.commit()
+    assert len(intake_folder._notify(conn, "Entrada", done, instancia.id)) == 1
