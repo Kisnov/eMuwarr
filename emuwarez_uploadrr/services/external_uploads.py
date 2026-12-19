@@ -608,16 +608,25 @@ def already_yours_on(conn: sqlite3.Connection, job: dict, tracker_id: str,
         memo["seeded"] = seeded
     if any(seeding_qbit.announces_to(t, target.id) for t in memo["seeded"].get(_norm(adopted["prepared_path"]), ())):
         return said
-    torrent_id = str(adopted["result_torrent_id"] or "").strip()
-    own = conn.execute("SELECT nombre, tamano FROM emu_mis_torrents WHERE tracker = ? AND torrent_id = ?",
-                       (adopted["tracker"] or trackers.POR_DEFECTO, int(torrent_id))).fetchone() \
-        if torrent_id.isdecimal() else None
-    if own and own["tamano"]:
-        key = name_key(own["nombre"])
-        if any(name_key(r["nombre"]) == key for r in conn.execute(
-                "SELECT nombre FROM emu_mis_torrents WHERE tracker = ? AND tamano = ?", (target.id, own["tamano"]))):
-            return said
-    return None
+    own_key = ("own", adopted.get("id"))
+    if adopted.get("id") is None or own_key not in memo:
+        torrent_id = str(adopted["result_torrent_id"] or "").strip()
+        own = conn.execute("SELECT nombre, tamano FROM emu_mis_torrents WHERE tracker = ? AND torrent_id = ?",
+                           (adopted["tracker"] or trackers.POR_DEFECTO, int(torrent_id))).fetchone() \
+            if torrent_id.isdecimal() else None
+        memo[own_key] = (own["tamano"], name_key(own["nombre"])) if own and own["tamano"] else None
+    if memo[own_key] is None:
+        return None
+    # Your uploads on the target by size, read once per target (its key is the tracker, not the size).
+    mine_key = ("mine", target.id)
+    if mine_key not in memo:
+        mine: dict[int, set[str]] = {}
+        for r in conn.execute("SELECT nombre, tamano FROM emu_mis_torrents WHERE tracker = ?", (target.id,)):
+            if r["tamano"]:
+                mine.setdefault(r["tamano"], set()).add(name_key(r["nombre"]))
+        memo[mine_key] = mine
+    size, key = memo[own_key]
+    return said if key in memo[mine_key].get(size, ()) else None
 
 
 def _settle_adopted(conn: sqlite3.Connection, job_id: int, row: dict, queued: bool) -> None:

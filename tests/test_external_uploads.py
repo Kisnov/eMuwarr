@@ -1031,10 +1031,17 @@ def test_already_yours_on_reads_qbittorrent_once_per_request(conn, monkeypatch, 
     real_adopted = eu.adopted_of
     monkeypatch.setattr(eu, "adopted_of", lambda c, j: lookups.append(j["id"]) or real_adopted(c, j))
     memo: dict = {}
+    _read(conn, "emu", (101, "Peli (2020) 1080p WEB-DL", 3 * GiB))
+    _read(conn, "ttr", (7, "Otra cosa", 3 * GiB))
+    queries: list[str] = []
+    conn.set_trace_callback(lambda q: queries.append(q) if "emu_mis_torrents" in q else None)
     for job in (source, copy, source):
         assert eu.already_yours_on(conn, job, "mnv", memo) == "Ya lo tienes subido a Milnueve."
         assert eu.already_yours_on(conn, job, "ttr", memo) is None
+    conn.set_trace_callback(None)
     assert len(reads) == 1 and sorted(lookups) == sorted([source["id"], copy["id"]])
+    # Your upload made outside, and your uploads on Torrenteros, read once each for the whole request.
+    assert len(queries) == 2, queries
     # And the callers share one: the list of «Subir también a…» and a send to several trackers.
     from emuwarez_uploadrr.services import also_upload as also
     for tracker in ("ttr", "mnv"):
