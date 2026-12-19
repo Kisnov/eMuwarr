@@ -66,12 +66,23 @@ NAMING_EMU, NAMING_UPLOADRR = tracker_definition.NAMING_STYLES
 _EMU_ID, _EMU_FILE = "emu", "EMU.json"
 
 
-def _first_readable(roots: tuple[Path, ...]) -> Path:
+# What _first_readable said of the folders it left out when this module was imported. The app's log doesn't exist
+# yet at that point (the lines only reach stderr), so log_passed_over says them again once it does.
+_PASSED_OVER: list[str] = []
+
+
+def _first_readable(roots: tuple[Path, ...], said: list[str] | None = None) -> Path:
     """Of the Uploadrr folders in `roots`, the `data/trackers` of the first this version reads whole, eMuwarez's file
     and every other. They are looked at in order and only as far as needed: a later folder that can't even be opened
     never matters when an earlier one is good. With none readable, the first that has eMuwarez's file (load_trackers
-    then says what is wrong with it). A folder passed over is logged with the reason: the app then runs with another
-    copy of the files, and nothing else would say so."""
+    then says what is wrong with it). A folder passed over is logged with the reason (and kept in `said`): the app
+    then runs with another copy of the files, and nothing else would say so."""
+    def pass_over(candidate: Path, reason: object) -> None:
+        line = f"Los ficheros de tracker de {candidate} no se usan: {reason}"
+        logger.warning(line)
+        if said is not None:
+            said.append(line)
+
     candidates = list(dict.fromkeys(root / "data" / "trackers" for root in roots))
     fallback = None
     for candidate in candidates:
@@ -81,11 +92,11 @@ def _first_readable(roots: tuple[Path, ...]) -> Path:
             fallback = fallback or candidate
             definitions = tracker_definition.load_all(candidate)
         except (OSError, tracker_definition.DefinitionError) as exc:  # no permission to look, or a file it can't use
-            logger.warning("Los ficheros de tracker de %s no se usan: %s", candidate, exc)
+            pass_over(candidate, exc)
             continue
         if any(d["site"]["id"] == _EMU_ID for d in definitions):
             return candidate
-        logger.warning("Los ficheros de tracker de %s no se usan: falta el de eMuwarez", candidate)
+        pass_over(candidate, "falta el de eMuwarez")
     return fallback or candidates[0]
 
 
@@ -98,7 +109,14 @@ def definitions_dir() -> Path:
     (`uploadrr.path`) can be yet another: it must have the same file for that tracker
     (upload_execution.config.comprobar_fichero_del_tracker)."""
     return _first_readable((Path(__file__).resolve().parents[2] / "uploadrr", Path(DEFAULT_UPLOADRR_PATH),
-                            Path("/opt/Uploadrr")))
+                            Path("/opt/Uploadrr")), _PASSED_OVER)
+
+
+def log_passed_over() -> None:
+    """The folders of tracker files left out at import, said once in the app's log (web/app.py calls it when the log
+    is set up): until then the warning only reached stderr, where `/api/logs` and app.log don't look."""
+    while _PASSED_OVER:
+        logger.warning(_PASSED_OVER.pop(0))
 
 
 def from_definition(definition: dict) -> Tracker:

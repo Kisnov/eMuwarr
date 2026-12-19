@@ -111,15 +111,27 @@ def test_an_uploadrr_with_files_this_version_cannot_read_is_passed_over(tmp_path
     old = _uploadrr_with(tmp_path / "old", {**_raw("EMU"), "version": 1})
     empty = _uploadrr_with(tmp_path / "empty", None)
     good = _uploadrr_with(tmp_path / "good", _raw("EMU"))
+    kept: list[str] = []
     with caplog.at_level("WARNING", logger="emuwarez.trackers"):
-        assert trackers._first_readable((old, empty, good)) == good / "data" / "trackers"
+        assert trackers._first_readable((old, empty, good), kept) == good / "data" / "trackers"
     said = [r.getMessage() for r in caplog.records]
-    assert len(said) == 1 and str(old) in said[0] and "version 1" in said[0]
+    assert len(said) == 1 and str(old) in said[0] and "version 1" in said[0] and kept == said
     caplog.clear()
     with caplog.at_level("WARNING", logger="emuwarez.trackers"):
         assert trackers._first_readable((good, old)) == good / "data" / "trackers"
     assert not caplog.records  # a good folder first: the others aren't looked at, so there is nothing to say
     assert trackers._first_readable((good, good)) == good / "data" / "trackers"
+
+
+def test_what_was_passed_over_at_import_is_said_again_in_the_apps_log(client, monkeypatch, caplog):
+    """At import the app's log doesn't exist yet: the warning only reached stderr, not app.log or /api/logs."""
+    from emuwarez_uploadrr.web.app import create_app
+    monkeypatch.setattr(trackers, "_PASSED_OVER", ["Los ficheros de tracker de /otra no se usan: version 1"])
+    with caplog.at_level("WARNING", logger="emuwarez.trackers"):
+        create_app()
+        create_app()
+    assert [r.getMessage() for r in caplog.records] == ["Los ficheros de tracker de /otra no se usan: version 1"]
+    assert trackers._PASSED_OVER == []  # once
 
 
 def test_a_folder_with_one_file_it_cannot_read_is_passed_over_whole(tmp_path):
