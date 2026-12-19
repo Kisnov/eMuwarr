@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 
 import pytest
 
@@ -795,8 +796,8 @@ def test_moverla_a_una_ruta_que_no_se_puede_leer_no_deja_lista_vacia(conn, raiz,
     _activar(conn, instancia)
     assert intake_folder.snapshot(str(tmp_path / "no-existe")) is None
     update_instance(conn, instancia.id, url=str(tmp_path / "no-existe"))
-    # No list: the first readable check counts everything as already there, instead of everything as new.
-    assert get_setting_raw(conn, intake_folder._base_key(instancia.id)) is None
+    # No list: the first readable check goes by when each file appeared, instead of making everything new.
+    assert set(json.loads(get_setting_raw(conn, intake_folder._base_key(instancia.id)))) == {"desde"}
     assert intake_folder.get_rules(conn, instancia.id)["base_pendiente"] is True
 
 
@@ -840,6 +841,24 @@ def test_lo_que_ya_estaba_y_no_se_leyo_al_activar_no_es_nuevo_cuando_aparece(con
 def test_una_carpeta_vacia_o_sin_montar_no_deja_lista(raiz):
     """An unmounted share looks like an empty folder: no list, rather than one that makes everything on it new."""
     assert intake_folder.snapshot(str(raiz)) is None
+
+
+def test_lo_que_llega_a_una_carpeta_vacia_antes_del_primer_vistazo_es_nuevo(conn, raiz, instancia, falsos):
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})   # empty when turned on
+    _dejar(raiz, CON_ID)        # dropped before the first check
+    for _ in range(3):
+        _vigilar(conn)
+    assert len(_avisos(conn)) == 1 and _marca(conn, "Oppenheimer")["estado"] != "previo"
+
+
+def test_lo_de_un_recurso_que_vuelve_a_montarse_no_es_nuevo(conn, raiz, instancia, falsos):
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})   # an unmounted share
+    _dejar(raiz, CON_ID)        # it comes back, with files whose entries are older than that moment
+    set_setting_canonical(conn, intake_folder._base_key(instancia.id), json.dumps({"desde": time.time() + 3600}))
+    conn.commit()
+    for _ in range(3):
+        _vigilar(conn)
+    assert _avisos(conn) == [] and _marca(conn, "Oppenheimer")["estado"] == "previo"
 
 
 def test_lo_que_aun_espera_su_busqueda_en_tmdb_no_se_anuncia_sin_identificar(conn, raiz, instancia, falsos,

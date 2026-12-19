@@ -20,6 +20,7 @@ import logging
 import os
 import sqlite3
 import threading
+import time
 from typing import Optional
 
 from .. import i18n
@@ -101,8 +102,8 @@ def _base_key(instance_id: int) -> str:
 def snapshot(url: str) -> Optional[list[str]]:
     """The videos a folder holds right now, read before any lock or transaction (it walks the disk). Only the names: a
     file whose size can't be read is still there. None when the folder can't be read, or holds no video (an unmounted
-    share looks just like an empty folder): no list, so the first check counts everything it finds as already there
-    (an empty list would make all of it new, and upload it alone)."""
+    share looks just like an empty folder): no list (an empty one would make everything on a share that comes back new,
+    and upload it alone). The first check then goes by when each file appeared instead (`_store_base`)."""
     from .library.carpeta import _videos, ruta_de_carpeta
     try:
         return sorted(_videos(ruta_de_carpeta(url))) or None
@@ -111,10 +112,19 @@ def snapshot(url: str) -> Optional[list[str]]:
 
 
 def _store_base(conn: sqlite3.Connection, instance_id: int, present: Optional[list[str]]) -> None:
-    if present is None:
-        delete_setting(conn, _base_key(instance_id))
-    else:
-        set_setting(conn, _base_key(instance_id), json.dumps(present))
+    """Without a list (`present` None), the moment it started: the first check counts as new only a file whose entry
+    appeared in the folder after it (its ctime), so one dropped into an empty folder before that check is still new,
+    while the files of a share that was unmounted then keep their old ctime and count as already there."""
+    value = {"desde": time.time()} if present is None else present
+    set_setting(conn, _base_key(instance_id), json.dumps(value))
+
+
+def _appeared_after(path: str, since: float) -> bool:
+    # The link itself, not its target: when the entry was put in the folder. Unreadable: as if it was already there.
+    try:
+        return os.lstat(path).st_ctime > since
+    except OSError:
+        return False
 
 
 def get_rules(conn: sqlite3.Connection, instance_id: int) -> dict:
@@ -186,8 +196,8 @@ def save_rules(conn: sqlite3.Connection, instance_id: int, rules: dict) -> dict:
                     elif not moved:
                         _store_base(conn, instance_id, present)
                     else:
-                        # Still moving after every try: no list, so the first check counts everything in it as there.
-                        delete_setting(conn, _base_key(instance_id))
+                        # Still moving after every try: no list, so the first check goes by when each file appeared.
+                        _store_base(conn, instance_id, None)
             set_setting(conn, _key(instance_id), json.dumps(new, sort_keys=True))
             conn.commit()
             break
@@ -221,6 +231,10 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
     were saved or the folder moved meanwhile (that edit stands, and the next check takes the baseline again)."""
     from .library import _sin_sincronizar, sync_instance_con_candado
     sync_instance_con_candado(conn, instance.id)
+    since = _base_since(conn, instance.id)
+    # When each file appeared, read off the disk before the locks (only when no list was taken).
+    appeared = ({row["path"] for row in _files(conn, instance.id) if _appeared_after(row["path"], since)}
+                if since is not None else set())
     # A scan meanwhile would write its own copy of these rows over the marks; a save, its rules under this write.
     with _sin_sincronizar(), _RULES:
         if not _still_stands(conn, instance.id, rules):
@@ -230,6 +244,9 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
         except (TypeError, ValueError):
             listed = None
         present = set(listed) if isinstance(listed, list) else None
+        if present is None and _base_since(conn, instance.id) == since and since is not None:
+            # No list: what was there is every file but those that appeared since it started.
+            present = {row["path"] for row in _files(conn, instance.id)} - appeared
         _mark_existing(conn, instance.id, present)
         # Listed then but not in the library yet: marked as already there when they turn up, not announced as new.
         _store_absent(conn, instance.id, (present or set()) - {row["path"] for row in _files(conn, instance.id)})
@@ -237,6 +254,15 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
         current = get_rules(conn, instance.id)
         set_setting(conn, _key(instance.id), json.dumps({**current, "base_pendiente": False}, sort_keys=True))
         conn.commit()
+
+
+def _base_since(conn: sqlite3.Connection, instance_id: int) -> Optional[float]:
+    try:
+        stored = json.loads(get_setting_raw(conn, _base_key(instance_id)) or "null")
+    except (TypeError, ValueError):
+        return None
+    since = stored.get("desde") if isinstance(stored, dict) else None
+    return float(since) if isinstance(since, (int, float)) and not isinstance(since, bool) else None
 
 
 def forget_rules(conn: sqlite3.Connection, instance_id: int) -> None:
