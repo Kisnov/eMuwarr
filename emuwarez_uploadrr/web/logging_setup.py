@@ -22,6 +22,8 @@ from .runtime import get_config_dir
 
 _RING_MAX = 5000
 _ring: deque[dict] = deque(maxlen=_RING_MAX)
+# A traceback keeps its last lines (where it failed) up to this many characters: the ring holds thousands of records.
+_MAX_TRACEBACK = 8000
 
 # Número de orden de cada registro, siempre creciente: es lo que el cliente manda como `since` para pedir solo lo
 # nuevo (el `ts` no sirve: dos registros pueden compartir marca de tiempo). Arranca en la hora en microsegundos, así
@@ -68,6 +70,16 @@ def install_secret_masking() -> None:
     logging.setLogRecordFactory(factory)
 
 
+def _message_with_traceback(record: logging.LogRecord) -> str:
+    """The message plus its traceback, if it has one: an «Exception in ASGI application» line is useless without it."""
+    message = record.getMessage()
+    if record.exc_info and not record.exc_text:
+        record.exc_text = tapar_claves(logging.Formatter().formatException(record.exc_info))
+    if not record.exc_text:
+        return message
+    return f"{message.rstrip()}\n{record.exc_text[-_MAX_TRACEBACK:]}"
+
+
 class RingBufferHandler(logging.Handler):
     """Keeps the most recent log records in memory as plain dicts."""
 
@@ -79,7 +91,7 @@ class RingBufferHandler(logging.Handler):
                 "time": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(record.created)),
                 "level": record.levelname,
                 "logger": record.name,
-                "message": record.getMessage(),
+                "message": _message_with_traceback(record),
             })
         except Exception:
             pass

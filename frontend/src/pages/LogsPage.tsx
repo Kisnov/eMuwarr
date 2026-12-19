@@ -7,6 +7,7 @@ import {
   clavesDeLineas, reutilizarLineas, sumarLineasNuevas, textoDeLinea, trocearPorBusqueda, diaDeLinea, horaDeLinea,
 } from '../utils/logs'
 import { locale, t } from '../i18n'
+import { copiarTexto } from '../utils/portapapeles'
 
 // The minimum level, as one segmented control: what is asked when looking at the log is «what went wrong», so warnings
 // and errors are one click away. DEBUG and CRITICAL need no option of their own: «Todo» shows DEBUG lines when they are
@@ -242,20 +243,15 @@ export function LogsPage() {
     if (prev !== null) window.setTimeout(() => rowOf(prev)?.focus(), 0)
   }, [rowOf])
 
-  const copiarTexto = useCallback(async (texto: string, que: string) => {
-    try {
-      await navigator.clipboard.writeText(texto)
-      setCopiado(que)
-    } catch {
-      // El portapapeles solo existe en https o en localhost.
-      setCopiado('error')
-    }
+  const copiar = useCallback(async (texto: string, que: string) => {
+    // On plain http (the usual LAN install) `navigator.clipboard` doesn't exist: the helper falls back to execCommand.
+    setCopiado(await copiarTexto(texto) ? que : 'error')
     if (avisoCopiado.current) window.clearTimeout(avisoCopiado.current)
     avisoCopiado.current = window.setTimeout(() => setCopiado(null), AVISO_COPIADO_MS)
   }, [])
 
   // Estable entre repintados para no invalidar el memo de las líneas.
-  const copiarLinea = useCallback((l: LogEntry) => { void copiarTexto(textoDeLinea(l), 'linea') }, [copiarTexto])
+  const copiarLinea = useCallback((l: LogEntry) => { void copiar(textoDeLinea(l), 'linea') }, [copiar])
 
   const enfocable = activa !== null && claves.includes(activa) ? activa : claves[0]
 
@@ -372,7 +368,7 @@ export function LogsPage() {
           </span>
           <button
             className="btn btn-secondary btn-sm"
-            onClick={() => copiarTexto(items.map(textoDeLinea).join('\n'), 'todas')}
+            onClick={() => copiar(items.map(textoDeLinea).join('\n'), 'todas')}
             disabled={items.length === 0}
           >
             {copiado === 'todas' ? t('Copiado') : t('Copiar todo')}

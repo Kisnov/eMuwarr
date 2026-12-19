@@ -48,6 +48,7 @@ beforeEach(() => {
   vi.mocked(getNivelDeRegistro).mockResolvedValue({ debug_hasta: null })
   escribirPortapapeles.mockResolvedValue(undefined)
   Object.defineProperty(navigator, 'clipboard', { value: { writeText: escribirPortapapeles }, configurable: true })
+  Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
 })
 
 afterEach(async () => {
@@ -67,6 +68,20 @@ describe('Logs', () => {
     await esperar()
     expect(escribirPortapapeles).toHaveBeenCalledTimes(1)
     expect(contador()).toBe('Línea copiada')
+  })
+
+  it('por http, donde no hay portapapeles, «Copiar todo» copia igual con execCommand', async () => {
+    Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true })
+    const copiarComando = vi.fn(() => true)
+    ;(document as unknown as { execCommand: unknown }).execCommand = copiarComando
+    await montar()
+    const todo = [...contenedor.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === 'Copiar todo')!
+    await act(async () => { todo.click() })
+    await esperar()
+    expect(escribirPortapapeles).not.toHaveBeenCalled()
+    expect(copiarComando).toHaveBeenCalledWith('copy')
+    expect(contenedor.querySelector('.lg-aviso-copia')).toBeNull()
+    expect(todo.textContent).toBe('Copiado')
   })
 
   it('el nivel se elige con un botón: «Errores» pide desde ERROR y queda marcado; el origen de la app sale sin prefijo', async () => {

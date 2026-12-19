@@ -12,13 +12,13 @@ import logging
 import sqlite3
 import threading
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Optional
 
 from ..database import get_json_state, set_json_state
 from ..integrations.base import IntegrationError, texto_de_error
 from ..integrations.emu import clave_rechazada, emu_get_user
 from .account_alerts import notify_changes
-from .profile_history import save_snapshot
+from .profile_history import _int, _number, save_snapshot
 from .settings import set_setting
 from .trackers import EMU, TRACKERS, Tracker, tiene_clave
 from .settings import ajuste_de_tracker
@@ -73,12 +73,51 @@ def get_profile(conn: sqlite3.Connection, *, refresh: bool = False, tracker: Tra
         "tracker": tracker.id,
         "nombre": tracker.nombre,
         "url": tracker.url,
-        **{field: profile.get(field) for field in FIELDS},
+        **_shown(profile),
         # Sin perfil todavía, el usuario de Ajustes basta para los enlaces.
         "username": profile.get("username") or ajuste_de_tracker(conn, "username", tracker.id) or None,
         "updated_at": saved.get("leido_at"),
         "error": saved.get("error"),
     }
+
+
+_SIZE_FIELDS = ("uploaded", "downloaded", "buffer")
+_INT_FIELDS = ("seeding", "leeching", "hit_and_runs")
+_UNITS = ("B", "KiB", "MiB", "GiB", "TiB", "PiB")
+
+
+def _size_text(value: Any) -> Optional[str]:
+    """A size as UNIT3D writes it («1.2 TiB»). A tracker on a newer UNIT3D sends bytes as a number: it is written the
+    same way, so the Panel and the account alerts (`bytes_from_text`) read both alike."""
+    if isinstance(value, str):
+        return value
+    if not isinstance(value, (int, float)) or isinstance(value, bool) or value != value:
+        return None
+    n, unit = float(value), 0
+    while abs(n) >= 1024 and unit < len(_UNITS) - 1:
+        n /= 1024
+        unit += 1
+    return f"{n:.2f} {_UNITS[unit]}"
+
+
+def _shown(profile: dict[str, Any]) -> dict[str, Any]:
+    """The saved profile with each field in the type the Panel expects, whatever the tracker sent: every UNIT3D
+    version and fork writes /api/user a bit differently (sizes and the ratio as numbers, the bonus with thousands
+    separators), and one odd value must not turn the whole Panel card into a 500."""
+    shown: dict[str, Any] = {}
+    for field in FIELDS:
+        value = profile.get(field)
+        if field in _SIZE_FIELDS:
+            shown[field] = _size_text(value)
+        elif field in _INT_FIELDS:
+            shown[field] = None if value is None else _int(value)
+        elif field == "seedbonus":
+            shown[field] = None if value is None else _number(value)
+        elif field == "group" and isinstance(value, dict):
+            shown[field] = str(value.get("name") or "") or None
+        else:  # username, group, ratio («∞» included)
+            shown[field] = None if value is None or isinstance(value, (dict, list)) else str(value)
+    return shown
 
 
 def _expired(saved: dict[str, Any], ttl: timedelta) -> bool:
