@@ -24,7 +24,8 @@ from src.utils.console import console, log, redactor, set_log_level
 from src.utils.loads import load_trackers
 from src.utils.meta import edit_meta, limpiar_tmp_item, load_existing_meta, marcar_paso_hecho, queda_estado_viejo, save_meta
 from src.utils.queue import apply_delay, expand_auto_queue, normalize_trackers
-from src.utils.torrentman import TorrentMaker, _base_torrent_valido, fichero_distinto, handle_torrent_creation
+from src.utils.torrentman import (TorrentMaker, _base_torrent_valido, fichero_distinto, handle_torrent_creation,
+                                  pieza_distinta)
 from src.utils.ui import print_banner, print_summary
 from src.utils.upload import anadir_al_cliente, get_confirmation, upload_to_trackers
 
@@ -443,7 +444,9 @@ class Uploadrr:
                 return "base_sin_torrent", f"No se pudo bajar el .torrent {torrent_id} de {tracker_id}"
         try:
             # Con otros ficheros, el torrent nuevo no se podría sembrar desde la subida (y qBittorrent descargaría encima).
-            distinto = fichero_distinto(torrent, Path(meta["path"]), meta)
+            # Same files and sizes is not yet the same pieces: three of them are checked against the file.
+            distinto = (fichero_distinto(torrent, Path(meta["path"]), meta)
+                        or pieza_distinta(torrent, Path(meta["path"])))
             if distinto:
                 console.print(f"[red]--base-desde: {de} no coincide con la subida en {distinto}")
                 return "base_no_coincide", f"{de[0].upper()}{de[1:]} no coincide con la subida en {distinto}"

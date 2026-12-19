@@ -418,6 +418,33 @@ def test_fichero_distinto_con_un_solo_fichero_en_una_carpeta(tmp_path):
     assert torrentman.fichero_distinto(tmp_path / "t.torrent", carpeta) == "Serie.S01E01.mkv"
 
 
+def test_pieza_distinta_mira_la_primera_la_del_medio_y_la_ultima(tmp_path):
+    """Un pack de varios ficheros con piezas que cruzan de uno a otro: los mismos bytes pasan; otro byte en el
+    fichero de la pieza del medio o de la última, con el mismo tamaño, no."""
+    pack = tmp_path / "Serie.S01"
+    pack.mkdir()
+    # 50,000 + 40,000 + 7 bytes in 16 KiB pieces: 6 of them; the middle one (3) and the last (5) cross a file.
+    for n, tamano in ((1, 50_000), (2, 40_000), (3, 7)):
+        (pack / f"Serie.S01E0{n}.mkv").write_bytes(bytes([n]) * tamano)
+    t = Torrent(path=pack, private=True, piece_size=16_384)
+    t.generate()
+    t.write(tmp_path / "t.torrent")
+    assert torrentman.fichero_distinto(tmp_path / "t.torrent", pack) is None
+    assert torrentman.pieza_distinta(tmp_path / "t.torrent", pack) is None
+    for fichero, en in (("Serie.S01E01.mkv", 49_999), ("Serie.S01E03.mkv", -1)):
+        datos = bytearray((pack / fichero).read_bytes())
+        datos[en] ^= 0xFF
+        (pack / fichero).write_bytes(bytes(datos))
+        assert torrentman.fichero_distinto(tmp_path / "t.torrent", pack) is None
+        assert torrentman.pieza_distinta(tmp_path / "t.torrent", pack).startswith("la pieza ")
+        datos[en] ^= 0xFF
+        (pack / fichero).write_bytes(bytes(datos))
+    # Un solo fichero dentro de la carpeta de la subida, como lo busca fichero_distinto.
+    _torrent_valido(tmp_path / "uno.torrent", pack / "Serie.S01E01.mkv")
+    assert torrentman.pieza_distinta(tmp_path / "uno.torrent", pack) is None
+    assert torrentman.pieza_distinta(tmp_path / "uno.torrent", pack / "Serie.S01E01.mkv") is None
+
+
 def test_un_capitulo_que_llega_despues_no_reutiliza_el_torrent_del_pack(tmp_path):
     """El torrent solo comprobaba sus ficheros: E03 en la carpeta y no en el torrent pasaba por bueno."""
     pack = tmp_path / "Serie.S01"

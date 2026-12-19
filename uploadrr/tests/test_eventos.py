@@ -437,6 +437,23 @@ def test_base_desde_con_otro_fichero_falla_sin_subir_nada(flujo, monkeypatch):
     assert [e for e in eventos if e["ev"] == "paso_hecho" and e["paso"] == "torrent"] == []
 
 
+def test_base_desde_con_los_mismos_tamanos_y_otros_bytes_falla_sin_subir_nada(flujo, monkeypatch):
+    """Mismo nombre y tamaño, otro contenido (otro encode que pesa igual): las piezas no son las de la subida."""
+    ruta, _firmado = _ya_en_emu(flujo, monkeypatch)
+    datos = bytearray(ruta.read_bytes())
+    datos[-1] ^= 0xFF  # la última pieza ya no es la del torrent de eMuwarez
+    ruta.write_bytes(bytes(datos))
+    _sin_hashear(monkeypatch)
+
+    codigo, salida = _correr(flujo, ruta, ARGV_NOBS_BASE)
+
+    assert codigo == 1, salida
+    eventos = _revisar(flujo)
+    assert _resultado(eventos) == ("base_no_coincide", False)
+    assert "pieza" in eventos[-1]["detalle"]
+    assert flujo.tracker.bodies == [] and not Qbit.anadidos
+
+
 def test_base_desde_sin_el_torrent_en_emu_falla(flujo, monkeypatch):
     ruta, _firmado = _ya_en_emu(flujo, monkeypatch)
     flujo.tracker.routes[("GET", "/api/torrents/42")] = lambda q: (404, b"")
