@@ -21,11 +21,16 @@ MAX_VERSIONES = 4
 
 # Newest first. Each entry: (version, [(title, one-line detail), ...]).
 CATALOGO: list[tuple[str, list[tuple[str, str]]]] = [
+    # Not published yet: hidden until `__version__` reaches it. Rename it if the next release is not a minor one.
+    ("2.10.0", [
+        (N_("Carpeta de entrada"),
+         N_("Prepara lo nuevo y avisa cuando está listo para subir.")),
+        (N_("Novedades al actualizar"),
+         N_("Esta ventana: la primera vez que abres la web tras actualizar, te cuenta qué ha cambiado.")),
+    ]),
     ("2.9.0", [
         (N_("Asistente de IA opcional"),
          N_("Sugiere el título de los ficheros difíciles de las carpetas manuales.")),
-        (N_("Carpeta de entrada"),
-         N_("Prepara lo nuevo y avisa cuando está listo para subir.")),
         (N_("Avisos de peticiones con enlace para subir"),
          N_("En Discord y Telegram, y también en un resumen diario.")),
         (N_("Servidor MCP"),

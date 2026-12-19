@@ -22,7 +22,9 @@ def conn():
 
 def test_update_from_before_the_feature_shows_the_running_version(conn):
     est = novedades.estado(conn)
-    assert est["pendiente"] and est["versiones"][0]["version"] == novedades.CATALOGO[0][0]
+    from emuwarez_uploadrr import __version__
+    # Entries of a version not published yet stay hidden: the newest listed one is the running version.
+    assert est["pendiente"] and est["versiones"][0]["version"] == __version__
 
 
 def test_seen_is_not_shown_again(conn):
