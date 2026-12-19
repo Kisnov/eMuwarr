@@ -89,6 +89,8 @@ def _novedades_en_mi_idioma(novedades: Any) -> list[dict[str, str]]:
     if not isinstance(novedades, dict):
         return []
     lista = novedades.get(language()) or novedades.get("es") or []
+    if not isinstance(lista, list):
+        return []
     return [{"titulo": str(e["titulo"]), "detalle": str(e.get("detalle", ""))}
             for e in lista if isinstance(e, dict) and e.get("titulo")]
 

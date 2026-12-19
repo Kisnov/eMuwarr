@@ -137,7 +137,7 @@ def test_la_novedad_publicada_trae_sus_novedades_en_el_idioma(monkeypatch):
 
 def test_un_manifiesto_sin_novedades_o_roto_da_lista_vacia(monkeypatch):
     _sellar(monkeypatch, "viejo000")
-    for malo in (None, "texto", {"es": "x"}, {"es": [{"detalle": "sin titulo"}]}):
+    for malo in (None, "texto", {"es": "x"}, {"es": 5}, {"es": [{"detalle": "sin titulo"}]}):
         vi._cache.update({"cuando": 0.0})
         _manifiesto(monkeypatch, {"commit": "nuevo111", "novedades": malo})
         assert vi.estado_de_version()["ultima"]["novedades"] == []

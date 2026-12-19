@@ -62,8 +62,10 @@ def _novedades_de(version: str) -> dict:
     sys.dont_write_bytecode = True      # que importar el paquete no ensucie el árbol que desplegar.sh exige limpio
     try:
         from emuwarez_uploadrr.services.novedades import para_manifiesto
-    except ImportError:         # un commit antiguo sin ese módulo: se publica sin novedades, no se para
-        return {}
+    except ImportError as e:
+        if "novedades" in (e.name or ""):   # un commit antiguo sin ese módulo: se publica sin novedades, no se para
+            return {}
+        raise                               # una dependencia que falta: que no se publique sin ellas en silencio
     return para_manifiesto(version)
 
 
