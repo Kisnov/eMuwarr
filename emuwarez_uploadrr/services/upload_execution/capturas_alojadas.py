@@ -9,6 +9,7 @@ hosts que admite el tracker de destino; si no, se rehacen como siempre.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -201,7 +202,8 @@ def _quitar_caidas(meta_path: Path) -> str | None:
         nuevo.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
         os.replace(nuevo, meta_path)
     except OSError as exc:
-        nuevo.unlink(missing_ok=True)
+        with contextlib.suppress(OSError):  # a cleanup that fails too must not hide why the upload stops
+            nuevo.unlink(missing_ok=True)
         raise CapturasSinQuitar(t(
             "No se pudieron quitar de la preparación anterior las capturas que ya no cargan ({error}). No se lanza "
             "Uploadrr, para no publicar enlaces rotos: reinténtalo.", error=exc.strerror or str(exc))) from None

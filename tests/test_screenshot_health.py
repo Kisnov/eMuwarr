@@ -732,6 +732,30 @@ def test_a_write_cut_halfway_leaves_the_preparation_as_it_was(db_conn, tmp_path,
     assert [p.name for p in meta_path.parent.iterdir() if p.name.endswith(".nuevo")] == []
 
 
+def test_a_cleanup_that_fails_too_still_stops_the_upload(db_conn, tmp_path, monkeypatch):
+    import os
+    from pathlib import Path
+    uploadrr, ruta, iid, _job = _saved(db_conn, tmp_path)
+    sh.check(db_conn, probe_fn=lambda url, direct: sh.GONE if url.endswith("Peli-0.png") else sh.OK)
+    meta_path = uploadrr / "tmp" / ruta.name / "meta.json"
+    before = meta_path.read_text(encoding="utf-8")
+    real_unlink = Path.unlink
+
+    def full_disk(src, dst):
+        raise OSError("No space left on device")
+
+    def stuck(self, *a, **kw):
+        if self.name.endswith(".nuevo"):
+            raise OSError("Read-only file system")
+        return real_unlink(self, *a, **kw)
+
+    monkeypatch.setattr(os, "replace", full_disk)
+    monkeypatch.setattr(Path, "unlink", stuck)
+    with pytest.raises(ca.CapturasSinQuitar):  # the plain OSError would be swallowed and Uploadrr launched
+        ca.sembrar(_nobs(db_conn, iid, ruta), str(uploadrr))
+    assert meta_path.read_text(encoding="utf-8") == before
+
+
 def _ca_and_cert(tmp_path, name, hosts):
     """A throwaway CA and a server certificate it signs for `hosts`; returns (ca pem, cert file, key file)."""
     import datetime
