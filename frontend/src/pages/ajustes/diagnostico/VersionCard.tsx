@@ -105,7 +105,7 @@ export function VersionCard({ active = true }: { active?: boolean }) {
             </tbody>
           </table>
           {info.estado === 'hay_novedad' && (info.ultima.novedades?.length ?? 0) > 0 && (
-            <div className="aj-fs-13">
+            <div className="aj-fs-13 novedades-nueva">
               <p className="aj-sec-13">{t('La versión {version} trae:', { version: info.ultima.version ?? '' })}</p>
               <ul className="novedades-lista">
                 {info.ultima.novedades!.map(n => (
