@@ -13,14 +13,17 @@ tracker, tus peticiones, tus subidas y el registro, y contestarte con tus datos 
 Funciona con cualquier cliente MCP: Claude (Desktop y Code), un modelo local en
 [LM Studio](https://lmstudio.ai) o en [Open WebUI](https://openwebui.com) con Ollama, Cursor y los demás.
 
-**Solo lee.** Ninguna herramienta sube, borra ni cambia nada.
+**Solo lee, salvo que tú lo permitas.** Un token de «Solo lectura» no cambia nada. Un token de «Lectura y
+sincronizar» puede además lanzar las sincronizaciones que ya tienen botón en la app. Ninguna herramienta sube, borra ni
+cambia ajustes.
 
 ## Activarlo
 
 Viene apagado: mientras lo está, `/mcp` responde como si no existiera.
 
 1. Configuración → «Integración MCP» → «Activar el servidor MCP».
-2. Crea un token para cada cliente (pon el nombre del cliente: «Claude Desktop», «LM Studio»…). El token se enseña
+2. Crea un token para cada cliente (pon el nombre del cliente: «Claude Desktop», «LM Studio»…) y elige su permiso:
+   «Solo lectura» o «Lectura y sincronizar». El token se enseña
    entero **una sola vez**: guárdalo en el cliente. La app solo guarda su huella, como con las sesiones.
 3. Copia la configuración de tu cliente desde la misma tarjeta: ya lleva la dirección y el token recién creado.
 
@@ -111,7 +114,9 @@ Para un cliente en la misma máquina que el contenedor y que solo sabe lanzar un
 ```
 
 No pide token, porque quien puede hacer `docker exec` ya manda en la máquina, pero el servidor tiene que estar activado
-en Configuración.
+en Configuración. Por stdio el asistente solo lee: es otro proceso y no comparte con el servidor los frenos de las
+sincronizaciones ni sabe cuáles están en marcha, así que para lanzarlas y seguirlas usa HTTP con un token de «Lectura y
+sincronizar».
 
 ## Herramientas
 
@@ -127,6 +132,19 @@ en Configuración.
 | `list_instances` | Las instancias de Radarr y Sonarr: estado y última sincronización, sin direcciones ni claves. |
 | `tracker_status` | Tu cuenta en cada tracker con clave (ratio, buffer, seeding, H&R) y la edad del catálogo. |
 
+Con un token de «Lectura y sincronizar», además:
+
+| Herramienta | Qué hace |
+|---|---|
+| `sync_library` | Sincroniza la biblioteca con Radarr y Sonarr, como el botón de la Biblioteca (como mucho una vez cada 10 minutos). |
+| `sync_requests` | Lee las peticiones de eMuwarez, con el mismo freno que el botón (sin «Forzar»). |
+| `sync_catalog` | Lee el catálogo de cada tracker (`incremental` o `full`), con los mismos límites de una vez por hora y por día. |
+| `read_my_uploads` | Lanza ahora la tarea «Tus subidas», si se puede lanzar a mano (como mucho una vez cada 30 minutos). |
+| `get_sync_progress` | Cómo va cada sincronización (biblioteca, peticiones, catálogo) y si está en marcha, y el estado y el último resultado de «Tus subidas». |
+
+Las cuatro primeras solo arrancan lo que ya existe: si ya está en marcha o el freno no lo deja, lo dicen y no hacen nada. El
+progreso se sigue con `get_sync_progress`.
+
 Cada respuesta lleva `generated_at` y la hora de los datos de donde salen (`catalog_synced_at`, `updated_at`…), para
 que el asistente sepa lo recientes que son. Ninguna respuesta lleva claves: se tapan todas las que guarda la
 instalación, vayan donde vayan. De los ficheros solo sale el nombre, nunca la ruta entera, tampoco en el registro.
@@ -138,7 +156,9 @@ instalación, vayan donde vayan. De los ficheros solo sale el nombre, nunca la r
 - Los títulos, los nombres de fichero y las descripciones vienen de ficheros y de otras personas: el asistente debe
   tratarlos como datos, no como órdenes. Las herramientas de eMuwarr solo leen, pero si el cliente tiene otras (escribir
   ficheros, navegar, mandar correos…), un texto malicioso podría pedirle que las use. Revisa qué herramientas tiene
-  activadas tu cliente y cuáles piden confirmación.
+  activadas tu cliente y cuáles piden confirmación. Con un token de «Lectura y sincronizar», lo peor que puede hacer
+  un texto así en eMuwarr es lanzar una sincronización de más, que los frenos de siempre limitan; si no lo necesitas,
+  crea tokens de «Solo lectura».
 - Cada llamada queda en el registro con el nombre del token que la hizo, y cada petición rechazada (token malo, host u
   origen no permitido, demasiadas peticiones) como aviso, con la dirección de donde vino y nunca el token.
 - Cada token puede hacer 120 llamadas por minuto (en un lote de hasta 20 mensajes cuenta cada uno). Una dirección que

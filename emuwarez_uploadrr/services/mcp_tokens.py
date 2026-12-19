@@ -6,7 +6,8 @@ MCP» with a name and a scope. Only the token's SHA-256 is stored, like the sess
 whole once, when created. Revoking deletes the row; changing the admin password revokes them all
 (`web/services/auth_service.update_password`).
 
-Scopes: `read` only reads. `process` (next step) also starts the syncs that already exist as buttons. No scope can
+Scopes: `read` only reads. `process` also starts the syncs that already exist as buttons (library, requests,
+catalog, «Tus subidas»), with their own throttles. No scope can
 ever upload, delete or change settings.
 
 The whole feature is off until `mcp.enabled` is on. `/mcp` only answers requests whose Host is in the allowlist:
@@ -38,7 +39,7 @@ SCOPE_GRANTS: dict[str, frozenset[str]] = {
     PROCESS: frozenset({READ, PROCESS}),
 }
 # The scopes a new token can get today.
-CREATABLE_SCOPES: tuple[str, ...] = (READ,)
+CREATABLE_SCOPES: tuple[str, ...] = (READ, PROCESS)
 
 LOCAL_HOSTS: tuple[str, ...] = ("localhost", "127.0.0.1", "[::1]")
 NAME_MAX = 60

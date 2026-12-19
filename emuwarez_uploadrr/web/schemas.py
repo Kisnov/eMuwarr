@@ -1727,6 +1727,54 @@ class AlsoUploadCandidates(BaseModel):
     avisos: list[str] = []
 
 
+class ExternalUploadDestination(BaseModel):
+    """Whether an upload made outside eMuwarr could go to one other tracker (services/external_uploads.py)."""
+    tracker: str
+    # "possible", "review" (could go, but what it has isn't clearly worse), "already", "has_it" (its catalog has the
+    # same or better) or "refused" (its rules).
+    state: str
+    text: Optional[str] = None
+
+
+class ExternalUploadRow(BaseModel):
+    source: str  # the tracker it is on
+    torrent_id: int
+    name: str
+    size: Optional[int] = None
+    url: str
+    # "ready", "nowhere", "no_item", "unreachable", "incomplete", "ambiguous" or "no_torrent".
+    state: str
+    reason: Optional[str] = None
+    hash: Optional[str] = None
+    path: Optional[str] = None
+    item_id: Optional[int] = None
+    item_title: Optional[str] = None
+    item_type: Optional[str] = None
+    destinations: list[ExternalUploadDestination] = []
+
+
+class ExternalUploadSource(BaseModel):
+    tracker: str
+    name: str
+    read_at: Optional[str] = None
+    uploads: int
+    made_with_app: int
+    in_qbit: int
+    matched: int
+    ready: int
+
+
+class ExternalUploadsReport(BaseModel):
+    """Your uploads made outside eMuwarr and where each could also go. Read-only."""
+    qbit_available: bool
+    message: Optional[str] = None
+    sources: list[ExternalUploadSource]
+    targets: list[UploadTarget]
+    ready_by_target: dict[str, int]
+    notices: list[str] = []
+    rows: list[ExternalUploadRow]
+
+
 class UploadQueueResponse(BaseModel):
     status: str
     job: Optional[UploadJobDetail] = None

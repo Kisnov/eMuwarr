@@ -28,7 +28,7 @@ from ...services.upload_execution import (
     resultado_incierto,
 )
 from ...services.upload_steps import NAMES, steps_for_upload, resume_from, substeps_it_would_reuse
-from ...services import batches, also_upload, trackers
+from ...services import batches, also_upload, external_uploads, trackers
 from ...services.my_torrents import reading_for_moderation, pending_moderation
 from ...services.batches import BATCH_ID_PATTERN, count_by_batch
 from ...services.trailer_check import marcar_trailer_a_mano
@@ -65,6 +65,7 @@ from ..schemas import (
     AlsoUploadCandidate,
     AlsoUploadCandidates,
     AlsoUploadResponse,
+    ExternalUploadsReport,
 )
 
 router = APIRouter(tags=["uploads"])
@@ -537,6 +538,15 @@ def also_upload_candidates(current_user: dict = Depends(require_auth)):
             serie_id=record(f).get("serie_id"), serie_titulo=record(f).get("serie_titulo"),
         ) for f in batch_rows],
     )
+
+
+@router.get("/uploads/externas", response_model=ExternalUploadsReport)
+def external_uploads_report(current_user: dict = Depends(require_auth)):
+    """Your uploads on each tracker made outside eMuwarr, matched to qBittorrent and the library, and where each could
+    also go (services/external_uploads.py). Reads the local database and qBittorrent's list; no tracker is asked."""
+    with db(_db_path()) as conn:
+        report = external_uploads.report(conn)
+    return ExternalUploadsReport(**{**report, "targets": [_upload_tracker(t) for t in report["targets"]]})
 
 
 @router.post("/uploads/subir-tambien", response_model=AlsoUploadResponse)

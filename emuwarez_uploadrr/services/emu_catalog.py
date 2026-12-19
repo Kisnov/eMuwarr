@@ -455,12 +455,34 @@ def _decide(mine: dict, match: dict) -> tuple[Optional[str], Optional[str]]:
     return ("igual" if comparado else None), None
 
 
+def _other_resolution(mine: dict, row: dict) -> Optional[str]:
+    """"mayor" or "menor" when your copy has another resolution than that torrent (both known), None when it is the
+    same or unknown. Another resolution doesn't compete with what is there: trackers look for duplicates per
+    resolution. "menor-hd": yours below 1080 against a 1080 one (what a tracker with `prefers_1080` still compares:
+    «720p only without a 1080p»; a 2160p alone doesn't count). 1080i and 1080p are the same resolution here (both 1080 lines): the quality comparison still ranks them."""
+    mia, suya = _res_altura(mine.get("resolution")), _res_altura(row.get("resolution"))
+    if not mia or not suya or mia == suya:
+        return None
+    if mia > suya:
+        return "mayor"
+    return "menor-hd" if mia < _RES_RANK["1080p"] == suya else "menor"
+
+
+def _res_altura(v: Optional[str]) -> int:
+    """The resolution's rank with 1080i counted as 1080p: what decides whether two torrents are the same resolution."""
+    rank = _res_rank(v)
+    return _RES_RANK["1080p"] if rank == _RES_RANK["1080i"] else rank
+
+
 def _comparados(mine: dict, rows: list[dict], itype: str) -> list[dict]:
     """Tu copia frente a cada torrent del catálogo: lo que lee conclusion_duplicados."""
     return [{"name": r["name"], "resolution": r["resolution"], "source": r["source"],
              "codec": r["codec"], "has_spanish": r["has_spanish"], "size": r["size"],
              "release_group": grupo_del_nombre(r["name"]),
              "aporta_audio": _aporta_audio(mine, r),
+             "otra_resolucion": _other_resolution(mine, r),
+             # A season or an episode: some trackers want the 1080p of a series when there is one (N.O.B.S).
+             "serie": itype in ("season", "episode"),
              # El pack de la temporada de un capítulo: ya lo tiene.
              "pack": itype == "episode" and _es_pack(r["name"]),
              # Un capítulo suelto no es el pack de la temporada: no se le compara.
@@ -476,17 +498,22 @@ def _solo_capitulos(rows: list[dict], eps: list[dict]) -> tuple[bool, bool]:
     return bool(sueltos) and None not in sueltos, bool(sueltos - {None}) and sueltos - {None} <= tuyos
 
 
-def _aportes(mine: dict, matches: list[dict], eps: Optional[list[dict]] = None) -> list[dict]:
-    """Lo que tu copia mejora ({dim, detail}), solo si conclusion_duplicados dice que es un trump. `eps`: los
-    capítulos de una temporada."""
+def _aportes(mine: dict, matches: list[dict], eps: Optional[list[dict]] = None, tracker: Tracker = EMU) -> list[dict]:
+    """What your copy improves ({dim, detail}), only when conclusion_duplicados says it is a trump or that there are
+    only other resolutions, by `tracker`'s rules (eMuwarez's for the stored `emu_aportes`). `eps`: a season's episodes."""
     if eps is not None:
         solo, todos = _solo_capitulos(matches, eps)
         if solo:
             # Sin pack en el catálogo, la ficha dice «Aportas» si tienes todos sus capítulos.
             return [{"dim": "pack", "detail": t("Pack de temporada")}] if todos else []
-    conclusion = conclusion_duplicados(matches)
+    conclusion = conclusion_duplicados(matches, tracker)
+    if conclusion and conclusion["nivel"] == "otra-resolucion":
+        # Only other resolutions there: a higher one is one the tracker lacks, and so is Spanish audio none of them has.
+        return ([{"dim": "resolucion", "detail": mine["resolution"]}] if conclusion["clase"] == "mejor" else []) + \
+            ([{"dim": "idioma", "detail": "ESP"}] if all(m["aporta_audio"] for m in matches) else [])
     if not conclusion or conclusion["nivel"] != "trump":
         return []
+    matches = [m for m in matches if not _coexists(m, tracker)]
     veredictos = [m["veredicto"] for m in matches]
     aportes: list[dict] = []
     if "mejor" in veredictos and "igual" not in veredictos and "peor" not in veredictos:
@@ -818,27 +845,47 @@ def catalogo_leido(conn: sqlite3.Connection, tracker: Tracker) -> Optional[str]:
     return get_state(conn, _clave(SYNC_COMPLETED_STATE_KEY, tracker))
 
 
+def _coexists(match: dict, tracker: Tracker) -> bool:
+    """Whether that torrent is of another resolution that doesn't compete with your copy on `tracker`."""
+    otra = match.get("otra_resolucion")
+    if otra == "menor-hd":
+        return not (tracker.prefers_1080 or (tracker.prefers_1080_series and match.get("serie")))
+    return otra in ("mayor", "menor")
+
+
 def conclusion_duplicados(matches: list[dict], tracker: Tracker = EMU) -> Optional[dict]:
     """La conclusión de «En <tracker> ya hay», de lo que aporta tu copia frente a cada torrent (`veredicto` de
-    calidad y `aporta_audio`): `nivel` (duplicado, trump, mixto, peor o sin-comparar), `clase` (el veredicto con que se
+    calidad y `aporta_audio`): `nivel` (duplicado, trump, mixto, peor, sin-comparar u otra-resolucion), `clase` (el veredicto con que se
     pinta), `texto` y `ya_lo_tiene` (duplicado o peor: el lote lo salta para ese tracker y «Subir también» no lo
     ofrece). None sin torrents. Un capítulo cuya temporada ya está en pack es un duplicado. Audio en castellano que no
     tiene ninguno es una mejora aunque la calidad no lo sea. No es un permiso: cada tracker tiene sus reglas de trumps y
     solo ellas deciden si una subida se acepta."""
     if not matches:
         return None
+
+    def dicho(nivel: str, clase: Optional[str], texto: str) -> dict:
+        return {"nivel": nivel, "clase": clase, "texto": texto, "ya_lo_tiene": nivel in ("duplicado", "peor")}
+
+    # The season's pack makes a loose episode a duplicate whatever its resolution.
+    if any(m.get("pack") for m in matches):
+        return dicho("duplicado", "igual",
+                     t("Ya está el pack de la temporada: un capítulo suelto no se puede subir."))
+    # Another resolution lives beside yours: a 1080p is not a trump of a 720p, nor a 720p a duplicate of a 1080p. Only
+    # the torrents in your resolution are compared (and, where the tracker takes a lower one only when nothing higher
+    # exists, the higher ones too).
+    aparte = [m for m in matches if _coexists(m, tracker)]
+    if len(aparte) == len(matches):
+        mayor = all(m.get("otra_resolucion") == "mayor" for m in aparte)
+        resoluciones = ", ".join(sorted({m["resolution"] for m in aparte}, key=lambda r: -_res_rank(r)))
+        return dicho("otra-resolucion", "mejor" if mayor else None,
+                     t("Solo hay otras resoluciones ({resoluciones}): la tuya convive con ellas, así que no es un "
+                       "trump ni un duplicado.", resoluciones=resoluciones))
+    matches = [m for m in matches if not _coexists(m, tracker)]
     veredictos = [m["veredicto"] for m in matches]
     mejor, igual, peor = (veredictos.count(v) for v in ("mejor", "igual", "peor"))
     # Si algún torrent no se pudo comparar, lo que sigue solo vale para los que sí.
     parcial = None in veredictos
     nota = t(" Alguna comparación falta: la conclusión es parcial.") if parcial else ""
-
-    def dicho(nivel: str, clase: Optional[str], texto: str) -> dict:
-        return {"nivel": nivel, "clase": clase, "texto": texto, "ya_lo_tiene": nivel in ("duplicado", "peor")}
-
-    if any(m.get("pack") for m in matches):
-        return dicho("duplicado", "igual",
-                     t("Ya está el pack de la temporada: un capítulo suelto no se puede subir."))
     # Castilian audio is an improvement only where Castilian is what the tracker asks for (not English or Latin ones).
     if tracker.language_rules in (EMU_RULES, SPANISH_RULES) and all(m["aporta_audio"] for m in matches):
         aunque = t(", aunque tu copia empeora {peor} de lo que hay", peor=peor) if peor else ""
@@ -951,7 +998,7 @@ def get_item_comparison(conn: sqlite3.Connection, item_id: int, *,
         "mine_available": mine.get("size") is not None,
         "matches": matches,
         "in_catalog": 1 if matches else 0,
-        "aportes": _aportes(mine, matches, eps if itype == "season" else None),
+        "aportes": _aportes(mine, matches, eps if itype == "season" else None, tracker),
         "conclusion": conclusion_duplicados(matches, tracker),
     }
     if itype == "season":
@@ -1040,23 +1087,26 @@ def start_emu_sync_background(force: bool = False, mode: str = "incremental") ->
         motivo = motivo_subida_en_marcha(conn)
         if motivo:
             return {"status": "busy", "message": motivo}
-        wait = seconds_until_next_sync(conn, mode)
-        if wait > 0 and not force:
-            return {"status": "throttled", "wait_seconds": wait}
+        # Check and claim in one step under the lock: two starts at once (two tabs, the button and an MCP client)
+        # can't both pass the throttle, and only the run that claimed it may restore the timestamps it saved.
         with _SYNC_LOCK:
+            wait = seconds_until_next_sync(conn, mode)
+            if wait > 0 and not force:
+                return {"status": "throttled", "wait_seconds": wait}
             if _SYNC_PROGRESS.get("active"):
                 return {"status": "started", "ya_en_marcha": True}  # one already running
-        # Record the throttle NOW (at start), not at the end — otherwise a slow
-        # or stalled download leaves no throttle and a page refresh lets you
-        # relaunch it. Saved so a failed run can restore it. A full pass also
-        # counts as a sync, so it bumps both timestamps.
-        prev = get_state(conn, SYNC_STATE_KEY)
-        prev_full = get_state(conn, FULL_SYNC_STATE_KEY)
-        now_iso = _utcnow().isoformat()
-        set_state(conn, SYNC_STATE_KEY, now_iso)
-        if is_full:
-            set_state(conn, FULL_SYNC_STATE_KEY, now_iso)
-        conn.commit()
+            # Record the throttle NOW (at start), not at the end — otherwise a slow
+            # or stalled download leaves no throttle and a page refresh lets you
+            # relaunch it. Saved so a failed run can restore it. A full pass also
+            # counts as a sync, so it bumps both timestamps.
+            prev = get_state(conn, SYNC_STATE_KEY)
+            prev_full = get_state(conn, FULL_SYNC_STATE_KEY)
+            now_iso = _utcnow().isoformat()
+            set_state(conn, SYNC_STATE_KEY, now_iso)
+            if is_full:
+                set_state(conn, FULL_SYNC_STATE_KEY, now_iso)
+            conn.commit()
+            _SYNC_PROGRESS["active"] = True
     finally:
         conn.close()
     _set_progress(active=True, done=False, error=None, error_otros=None, phase=t("Iniciando…"), torrents=0, items=0,
@@ -1096,22 +1146,36 @@ def start_emu_sync_background(force: bool = False, mode: str = "incremental") ->
         finally:
             c.close()
             if restaurar:
-                try:
-                    cc = connect(db_path())
-                    set_state(cc, SYNC_STATE_KEY, prev or "")
-                    if is_full:
-                        set_state(cc, FULL_SYNC_STATE_KEY, prev_full or "")
-                    cc.commit()
-                    cc.close()
-                except Exception:  # noqa: BLE001
-                    pass
+                _restore_throttle(prev, prev_full, is_full)
             # El aviso del final cuenta los torrents de eMuwarez, no los del último tracker.
             _set_progress(active=False, done=True, torrents=torrents_emu, tracker=EMU.id, tracker_nombre=EMU.nombre)
             # Aquí termina la sincronización del catálogo, salga bien o mal.
             publish(EVENT_SYNC_FINISHED, {"que": "catalogo"})
 
-    threading.Thread(target=_run, daemon=True).start()
+    try:
+        threading.Thread(target=_run, daemon=True).start()
+    except Exception:
+        _restore_throttle(prev, prev_full, is_full)  # nothing ran, so the next start mustn't wait for it
+        _set_progress(active=False)
+        publish(EVENT_SYNC_FINISHED, {"que": "catalogo"})
+        raise
     return {"status": "started"}
+
+
+def _restore_throttle(prev: Optional[str], prev_full: Optional[str], is_full: bool) -> None:
+    """Put back the throttle timestamps a start recorded, for a run that failed or never ran. Never raises."""
+    from ..database import connect, db_path
+    try:
+        cc = connect(db_path())
+        try:
+            set_state(cc, SYNC_STATE_KEY, prev or "")
+            if is_full:
+                set_state(cc, FULL_SYNC_STATE_KEY, prev_full or "")
+            cc.commit()
+        finally:
+            cc.close()
+    except Exception:  # noqa: BLE001
+        logger.warning("Catálogo: no se pudo restaurar el freno de la sincronización", exc_info=True)
 
 
 def _notify_if_unique_content_changed(conn: sqlite3.Connection) -> None:

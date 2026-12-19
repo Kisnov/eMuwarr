@@ -35,6 +35,7 @@ import { Modal } from '../components/Modal'
 import { ConfirmarIncierta } from '../components/ConfirmarIncierta'
 import { BannerLote } from '../components/BannerLote'
 import { SubirTambienModal } from '../components/SubirTambien'
+import { ExternalUploadsModal } from '../components/ExternalUploads'
 import { BannerSinTrailer, ChipSinTrailer, faltaTrailer } from '../components/AvisoTrailer'
 import { FilasVirtuales } from '../components/FilasVirtuales'
 import { UMBRAL_VIRTUAL } from '../utils/ventana'
@@ -616,6 +617,8 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   // `inicial`: abierto desde una fila, con esa subida marcada.
   const [subirTambien, setSubirTambien] = useState<{ inicial?: number } | null>(null)
   const abrirSubirTambien = useCallback((jobId: number) => setSubirTambien({ inicial: jobId }), [])
+  // «Subidas que podrías llevar a otros trackers»: the read-only report of uploads made outside eMuwarr.
+  const [externalOpen, setExternalOpen] = useState(false)
   // Solo se ofrece con la clave de otro tracker puesta: quien solo usa eMuwarez no ve nada nuevo.
   const [hayOtrosTrackers, setHayOtrosTrackers] = useState(false)
   // Si la sección se ve: la sección sigue montada al ir a Configuración, así que se pregunta otra vez al volver (una
@@ -1394,8 +1397,14 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
               )}
             </button>
           )}
+          {hayOtrosTrackers && (
+            <button type="button" className="btn btn-secondary" onClick={() => setExternalOpen(true)}>
+              {t('Subidas hechas fuera')}
+            </button>
+          )}
         </div>
       </div>
+      {externalOpen && <ExternalUploadsModal onClose={() => setExternalOpen(false)} />}
       {subirTambien && (
         <SubirTambienModal inicial={subirTambien.inicial} onClose={() => setSubirTambien(null)}
           onEncolado={loteId => { if (loteId) verLote(loteId); else load({ silent: true }) }} />

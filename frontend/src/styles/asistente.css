@@ -818,10 +818,18 @@
 .asist-derivado { display: contents; }
 .asist-derivados .asist-etiqueta { margin-bottom: 0; }
 .asist-marcas { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+/* The tracker choice: a little bigger and further apart than other marks, so the wrong tracker isn't ticked by mistake. */
+.asist-trackers { gap: 8px 28px; }
+.asist-trackers .asist-casilla { min-height: 28px; font-size: 14px; }
+.asist-trackers input[type="checkbox"]:not([role="switch"]) { width: 18px; height: 18px; }
+.asist-trackers input[type="checkbox"]:not([role="switch"]):checked::after { left: 5.5px; top: 2px; }
 .asist-dato-nota { display: block; margin-top: 2px; font-size: 11.5px; color: var(--text-muted); }
 .asist-aviso-dato { color: var(--color-warning-soft); }
 .asist-descripcion { display: block; width: 100%; min-height: 72px; resize: vertical; font-family: var(--font-mono); font-size: 12.5px; }
 .asist-descripcion-tracker { display: block; margin-top: 8px; }
+.asist-descripcion-soltando { outline: 2px dashed var(--hud-cyan, var(--color-focus)); outline-offset: 2px; }
+.asist-descripcion-archivo { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 6px; }
+.asist-descripcion-archivo .asist-dato-nota { margin-top: 0; }
 .asist-descripcion-tracker .asist-descripcion { margin-top: 4px; }
 .asist-nota-catalogo { margin: 10px 0 0; font-size: 11.5px; color: var(--text-muted); }
 

@@ -2415,6 +2415,10 @@
   flex: 1;
   min-width: 0;
 }
+.mcp__fila > .mcp__permiso {
+  flex: 0 1 auto;
+  width: auto;
+}
 .mcp__token {
   display: flex;
   align-items: center;

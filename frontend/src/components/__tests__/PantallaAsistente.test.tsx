@@ -167,6 +167,8 @@ function abrir(item: LibraryItemResponse, extra: Partial<Parameters<typeof Panta
 
 beforeEach(() => {
   vi.clearAllMocks()
+  // What one test typed in a Resumen is kept per item (utils/borradorSubida.ts): not for the next test.
+  sessionStorage.clear()
   m(fetchSettings).mockResolvedValue({ upload_tags: ['GRP', 'OTRO'] } as Awaited<ReturnType<typeof fetchSettings>>)
   m(nom.getEmuSources).mockResolvedValue({ sources: [{ code: 'WEB-DL', label: 'WEB-DL' }, { code: 'BluRay', label: 'BluRay' }] } as never)
   m(nom.getEmuProviders).mockResolvedValue({ providers: [{ code: 'AMZN', name: 'Amazon' }, { code: 'NF', name: 'Netflix' }] } as never)
@@ -586,6 +588,247 @@ describe('película', () => {
     expect(m(subidas.queueUpload).mock.calls.map(c => c[9])).toEqual(['Notas\n[i]firma[/i]'])
   })
 
+  describe('lo escrito en el Resumen se guarda para la próxima vez', () => {
+    const area = () => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Descripción propia (BBCode)"]')!
+    const casilla = (nombre: string) => [...document.querySelectorAll<HTMLLabelElement>('label.asist-casilla')]
+      .find(l => l.textContent?.trim() === nombre)!.querySelector('input')!
+    const alResumen = async () => {
+      await abrir(PELICULA)
+      await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+      await pulsar(boton('Continuar'))
+      await esperar(() => texto().includes('✓ Todo listo para subir'))
+    }
+
+    it('cerrar y volver a abrir el mismo contenido conserva la descripción y los trackers, hasta encolarlo', async () => {
+      m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+      await alResumen()
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area(), 'Mis notas')
+        area().dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await pulsar(casilla('N.O.B.S'))
+      await pulsar(casilla('eMuwarez'))
+      await desmontar()
+
+      await alResumen()
+      expect(area().value).toBe('Mis notas')
+      expect([casilla('eMuwarez').checked, casilla('N.O.B.S').checked]).toEqual([false, true])
+      await pulsar(boton('Subir a N.O.B.S'))
+      await esperar(() => onClose.mock.calls.length > 0)
+      expect(m(subidas.queueUpload).mock.calls.map(c => [c[8], c[9]])).toEqual([['nobs', 'Mis notas']])
+      await desmontar()
+
+      await alResumen()
+      expect(area().value).toBe('')
+      expect([casilla('eMuwarez').checked, casilla('N.O.B.S').checked]).toEqual([true, false])
+    })
+
+    it('un tracker guardado que sus normas ya no admiten no vuelve marcado', async () => {
+      m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+      await alResumen()
+      await pulsar(casilla('N.O.B.S'))
+      await desmontar()
+      m(subidas.fetchElegibilidad).mockResolvedValue({
+        trackers: [{ tracker: 'emu', nombre: 'eMuwarez', permitido: true, motivo: '' },
+                   { tracker: 'nobs', nombre: 'N.O.B.S', permitido: false, motivo: 'No' }],
+        capitulos: [],
+      } as never)
+
+      await alResumen()
+      expect([casilla('eMuwarez').checked, casilla('N.O.B.S').checked]).toEqual([true, false])
+    })
+
+    it('desmarcados todos a propósito, siguen desmarcados al volver', async () => {
+      m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+      await alResumen()
+      await pulsar(casilla('eMuwarez'))
+      await desmontar()
+
+      await abrir(PELICULA)
+      await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+      await pulsar(boton('Continuar'))
+      await esperar(() => texto().includes('Elige al menos uno.'))
+      expect([casilla('eMuwarez').checked, casilla('N.O.B.S').checked]).toEqual([false, false])
+    })
+
+    it('sin tocar nada, la plantilla de Configuración vuelve a llenarla', async () => {
+      m(fetchSettings).mockResolvedValue({ upload_tags: ['GRP'], descripcion_plantilla: 'firma' } as never)
+      await alResumen()
+      await desmontar()
+      await alResumen()
+      expect(area().value).toBe('firma')
+      expect(sessionStorage.length).toBe(0)
+    })
+
+    it('a saved tracker that is no longer offered (its key removed) gives way to eMuwarez', async () => {
+      m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+      await alResumen()
+      await pulsar(casilla('N.O.B.S'))
+      await pulsar(casilla('eMuwarez'))
+      await desmontar()
+
+      m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }])
+      await alResumen()
+      expect(boton('Subir a eMuwarez')?.disabled).toBe(false)
+    })
+
+    it("opened from a request, the request's tracker wins over the saved ones", async () => {
+      m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+      await alResumen()
+      await pulsar(casilla('N.O.B.S'))
+      await pulsar(casilla('eMuwarez'))
+      await desmontar()
+
+      await abrir(PELICULA, { preselect: { tracker: 'emu' } })
+      await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+      await pulsar(boton('Continuar'))
+      await esperar(() => texto().includes('✓ Todo listo para subir'))
+      expect([casilla('eMuwarez').checked, casilla('N.O.B.S').checked]).toEqual([true, false])
+    })
+
+    it("after a partial queue from a request, reopening keeps the trackers still to upload", async () => {
+      m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+      m(subidas.queueUpload)
+        .mockResolvedValueOnce({ status: 'queued', job: { id: 99 } } as never)
+        .mockResolvedValueOnce({ status: 'blocked', errors: ['N.O.B.S no responde'] } as never)
+      const alResumenDeLaPeticion = async () => {
+        await abrir(PELICULA, { preselect: { tracker: 'emu' } })
+        await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+        await pulsar(boton('Continuar'))
+        await esperar(() => texto().includes('✓ Todo listo para subir'))
+      }
+      await alResumenDeLaPeticion()
+      await pulsar(casilla('N.O.B.S'))
+      await pulsar(boton('Subir a eMuwarez y N.O.B.S'))
+      await esperar(() => texto().includes('Ya en cola: eMuwarez'))
+      await desmontar()
+
+      await alResumenDeLaPeticion()
+      expect([casilla('eMuwarez').checked, casilla('N.O.B.S').checked]).toEqual([false, true])
+    })
+
+    it('a file read overtaken by another one is dropped when it finishes', async () => {
+      await alResumen()
+      const archivo = document.querySelector<HTMLInputElement>('.asist-descripcion-archivo input[type="file"]')!
+      const cargar = async (f: File) => {
+        await act(async () => {
+          Object.defineProperty(archivo, 'files', { value: [f], configurable: true })
+          archivo.dispatchEvent(new Event('change', { bubbles: true }))
+        })
+      }
+      const lenta = new File(['vieja'], 'vieja.txt')
+      const lectura = diferida<string>()
+      lenta.text = () => lectura.promesa
+      await cargar(lenta)
+      await cargar(new File(['nueva'], 'nueva.txt'))
+      await esperar(() => area().value === 'nueva')
+      await act(async () => { lectura.resolver('vieja') })
+      expect(area().value).toBe('nueva')
+    })
+
+    // Same item (E1) alone and then as the first of a batch: the batch must not take over its draft.
+    const alResumenDeCapitulos = async (...capitulos: string[]) => {
+      await pulsar(await esperar(() => tarjeta('Selección de capítulos')))
+      for (const c of capitulos) await pulsar(boton(c))
+      await pulsar(boton('Continuar'))
+      await esperar(() => texto().includes('Serie WEB-DL AMZN [G21]'))
+      await pulsar(boton('Continuar'))
+      await esperar(() => boton('← Volver'))
+    }
+    const escribir = async (valor: string) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area(), valor)
+        area().dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    }
+    const volverALaSeleccion = async () => {
+      await pulsar(boton('← Volver'))
+      await pulsar(await esperar(() => boton('Volver a la selección')))
+    }
+
+    it("a batch on the same item doesn't overwrite its draft, which comes back when it is alone again", async () => {
+      m(biblioteca.getLibrary).mockResolvedValue({ items: [E1, E2], total: 2 } as never)
+      m(nom.getNomenclatureFields).mockImplementation(async id => respuestaCampos({ title: 'Serie', tag: `G${id}` }) as never)
+      m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+      await abrir(TEMPORADA)
+      await alResumenDeCapitulos('E01')
+      await escribir('Solo E1')
+      await volverALaSeleccion()
+
+      // A batch has no description of its own; only its trackers can change.
+      await alResumenDeCapitulos('E02')
+      expect(area()).toBeNull()
+      await pulsar(casilla('N.O.B.S'))
+      expect(JSON.parse(sessionStorage.getItem('emuwarr.borradorSubida.21')!).descripcion).toBe('Solo E1')
+      await volverALaSeleccion()
+
+      await alResumenDeCapitulos('E02')
+      expect(area().value).toBe('Solo E1')
+      expect([casilla('eMuwarez').checked, casilla('N.O.B.S').checked]).toEqual([true, false])
+    })
+
+    it("a file read still pending when another episode is chosen doesn't write into that one's description", async () => {
+      m(biblioteca.getLibrary).mockResolvedValue({ items: [E1, E2], total: 2 } as never)
+      m(nom.getNomenclatureFields).mockImplementation(async id => respuestaCampos({ title: 'Serie', tag: `G${id}` }) as never)
+      await abrir(TEMPORADA)
+      await alResumenDeCapitulos('E01')
+      const lenta = new File(['vieja'], 'vieja.txt')
+      const lectura = diferida<string>()
+      lenta.text = () => lectura.promesa
+      const archivo = document.querySelector<HTMLInputElement>('.asist-descripcion-archivo input[type="file"]')!
+      await act(async () => {
+        Object.defineProperty(archivo, 'files', { value: [lenta], configurable: true })
+        archivo.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+      await volverALaSeleccion()
+
+      await pulsar(await esperar(() => tarjeta('Selección de capítulos')))
+      await pulsar(boton('E01'))
+      await pulsar(boton('E02'))
+      await pulsar(boton('Continuar'))
+      await esperar(() => texto().includes('Serie WEB-DL AMZN [G22]'))
+      await pulsar(boton('Continuar'))
+      await esperar(() => area())
+      await act(async () => { lectura.resolver('vieja') })
+      expect(area().value).toBe('')
+      expect(sessionStorage.getItem('emuwarr.borradorSubida.22')).toBeNull()
+    })
+
+    it('un .txt cargado o soltado se añade tras la plantilla; otro tipo de archivo, no', async () => {
+      m(fetchSettings).mockResolvedValue({ upload_tags: ['GRP'], descripcion_plantilla: 'firma' } as never)
+      await alResumen()
+      const archivo = document.querySelector<HTMLInputElement>('.asist-descripcion-archivo input[type="file"]')!
+      const cargar = async (f: File) => {
+        await act(async () => {
+          Object.defineProperty(archivo, 'files', { value: [f], configurable: true })
+          archivo.dispatchEvent(new Event('change', { bubbles: true }))
+        })
+      }
+      await cargar(new File(['[b]Notas[/b]\r\n'], 'notas.txt', { type: 'text/plain' }))
+      await esperar(() => area().value === 'firma\n\n[b]Notas[/b]')
+
+      const enorme = new File(['x'], 'enorme.txt')
+      Object.defineProperty(enorme, 'size', { value: 200_000 })
+      enorme.text = vi.fn()
+      await cargar(enorme)
+      expect(texto()).toContain('No cabe: la descripción pasaría de')
+      expect(enorme.text).not.toHaveBeenCalled()
+
+      await cargar(new File(['x'], 'foto.png', { type: 'image/png' }))
+      expect(texto()).toContain('Solo se cargan archivos .txt o .md.')
+      expect(area().value).toBe('firma\n\n[b]Notas[/b]')
+
+      const soltar = new Event('drop', { bubbles: true, cancelable: true })
+      Object.defineProperty(soltar, 'dataTransfer', {
+        value: { types: ['Files'], files: [new File(['Más'], 'mas.md')] },
+      })
+      await act(async () => { area().dispatchEvent(soltar) })
+      await esperar(() => area().value === 'firma\n\n[b]Notas[/b]\n\nMás')
+      expect(soltar.defaultPrevented).toBe(true)
+      expect(texto()).not.toContain('Solo se cargan')
+    })
+  })
+
   it('con un solo tracker se sube la común, aunque antes tuviera la suya', async () => {
     m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
     await abrir(PELICULA)
@@ -771,7 +1014,7 @@ describe('cerrar', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('con solo una descripción escrita también pregunta', async () => {
+  it('con solo una descripción escrita cierra a la primera: se guarda como borrador, no se pierde', async () => {
     await abrir(PELICULA)
     await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
     await pulsar(boton('Continuar'))
@@ -782,8 +1025,51 @@ describe('cerrar', () => {
       area.dispatchEvent(new Event('input', { bubbles: true }))
     })
     await pulsar(boton('Cerrar el asistente'))
-    expect(onClose).not.toHaveBeenCalled()
-    expect(texto()).toContain('¿Descartar los cambios?')
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(texto()).not.toContain('¿Descartar los cambios?')
+  })
+
+  it('si el navegador no deja guardar el borrador, cerrar vuelve a preguntar', async () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('cuota') })
+    try {
+      await abrir(PELICULA)
+      await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+      await pulsar(boton('Continuar'))
+      await esperar(() => texto().includes('✓ Todo listo para subir'))
+      const area = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Descripción propia (BBCode)"]')!
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, 'Notas')
+        area.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await pulsar(boton('Cerrar el asistente'))
+      expect(onClose).not.toHaveBeenCalled()
+      expect(texto()).toContain('¿Descartar los cambios?')
+    } finally {
+      setItem.mockRestore()
+    }
+  })
+
+  it('«Cerrar y descartar» también borra la descripción guardada', async () => {
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    await elegir(campo('Tag'), 'OTRO')
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('✓ Todo listo para subir'))
+    const area = () => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Descripción propia (BBCode)"]')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area(), 'Notas')
+      area().dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await pulsar(boton('Cerrar el asistente'))
+    await pulsar(boton('Cerrar y descartar'))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    await desmontar()
+
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('✓ Todo listo para subir'))
+    expect(area().value).toBe('')
   })
 
   it('cerrar mientras se prepara el pack se lo dice al servidor', async () => {

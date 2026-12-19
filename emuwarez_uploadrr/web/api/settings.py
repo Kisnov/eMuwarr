@@ -22,7 +22,7 @@ from ...i18n import set_language, t
 from ..runtime import _db_path
 from ...services.settings import escribir_ajuste, estado_secreto, leer_ajuste, set_setting
 from ...services.library.excluded_groups import excluded_groups
-from ...services.ajustes_registro import AJUSTES, SECRET, error_de, error_de_url_publica
+from ...services.ajustes_registro import AJUSTES, SECRET, error_de, error_de_url_app, error_de_url_publica
 from ...services.uploadrr_contract import DEFAULT_ALLOWED_ROOTS
 from ...services.source_assistant import EMU_PROVIDERS
 from ...services.notification_center import EVENT_TYPES, channel_events
@@ -127,6 +127,9 @@ class SettingsResponse(BaseModel):
     notify_telegram_events: list[str] = []
     # Las subidas de un lote: una notificación por subida o una sola al terminar el lote.
     notify_lote_modo: str = AJUSTES["notify_lote_modo"].defecto
+    # Request notices on Discord/Telegram: as they happen or one daily digest; and eMuwarr's address for their links.
+    notify_peticiones_modo: str = AJUSTES["notify_peticiones_modo"].defecto
+    notify_app_url: Optional[str] = None
     # "Otros"
     series_ignore_specials: bool = True
     # Sincronizar una instancia de Radarr/Sonarr en cuanto vuelve a responder tras estar caída.
@@ -204,6 +207,8 @@ class SettingsUpdateRequest(BaseModel):
     notify_discord_events: Optional[list[str]] = None
     notify_telegram_events: Optional[list[str]] = None
     notify_lote_modo: Optional[str] = None
+    notify_peticiones_modo: Optional[str] = None
+    notify_app_url: Optional[str] = Field(None, max_length=500)
     series_ignore_specials: Optional[bool] = None
     sincronizar_al_volver_instancia: Optional[bool] = None
     source_engine_enabled: Optional[bool] = None
@@ -420,6 +425,10 @@ def update_settings(
     # con una clave dentro.
     if body.qbit_public_url is not None:
         error = error_de_url_publica(body.qbit_public_url)
+        if error:
+            errors.append(error)
+    if body.notify_app_url is not None:
+        error = error_de_url_app(body.notify_app_url)
         if error:
             errors.append(error)
 

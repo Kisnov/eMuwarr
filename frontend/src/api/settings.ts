@@ -1,6 +1,7 @@
 import { api } from './client'
 import type { ModoPistas } from '../utils/modoPistas'
 import type { ModoAvisoLote } from '../utils/lote'
+import type { ModoAvisoPeticiones } from '../utils/avisoPeticiones'
 
 export type UploadrrRuntimeType = 'uploadrr_emu' | 'uploadrr_generic'
 
@@ -69,6 +70,8 @@ export interface SettingsData {
   notify_discord_events: string[]
   notify_telegram_events: string[]
   notify_lote_modo: ModoAvisoLote
+  notify_peticiones_modo: ModoAvisoPeticiones
+  notify_app_url: string | null
   series_ignore_specials: boolean
   sincronizar_al_volver_instancia: boolean
   recent_activity_limit: number
@@ -127,6 +130,8 @@ export interface SettingsUpdatePayload {
   notify_discord_events?: string[]
   notify_telegram_events?: string[]
   notify_lote_modo?: ModoAvisoLote
+  notify_peticiones_modo?: ModoAvisoPeticiones
+  notify_app_url?: string
   series_ignore_specials?: boolean
   sincronizar_al_volver_instancia?: boolean
   recent_activity_limit?: number
