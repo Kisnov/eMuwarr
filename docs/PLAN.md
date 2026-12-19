@@ -26,6 +26,16 @@ fichero en el mismo PR que cierra un punto: bórralo.**
 Ya se sube a eMuwarez, N.O.B.S, Milnueve, Torrenteros, Lat-Team, DarkPeers, OnlyEncodes+, ReelFliX e InfinityHD (cómo
 se añade un UNIT3D: `CLAUDE.md` y `tests/test_complete_trackers.py`). Queda:
 
+- **Cada tracker, un solo fichero** (`uploadrr/data/trackers/<X>.json`, versión 2). La app ya saca de él su lista de
+  trackers (`services/tracker_definition.py`). Falta:
+  - Uploadrr con una sola clase genérica que lea el mismo fichero, en vez de una clase por tracker: el tipo de encode
+    de OnlyEncodes+ según el códec, el veto de contenido adulto de ReelFliX, «Dual-Audio»/«Multi» de InfinityHD, el
+    [SUBS]/[CAST] de Lat-Team, el comentario del torrent y los hosts de imagen (hoy escritos dos veces).
+  - Lo que aún es código por tracker en la app, a su fichero: las excepciones de grupo por tipo (EVO solo en WEB-DL),
+    el límite de llamadas y las categorías de serie; y la guía «cómo escribir el fichero de un tracker».
+  - Después, el validador por tracker: sus normas de nombre y de descripción en el mismo fichero y un informe «pasaría
+    en X, en Y no» en el Resumen.
+
 - **Por probar en el NAS:**
   - La primera lectura del catálogo de N.O.B.S y Milnueve: los nombres de sus categorías de series
     (`emu_catalog._CATEGORIAS_SERIE`) salen de sus formularios, no de lo que devuelve su API.

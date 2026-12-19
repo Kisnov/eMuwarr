@@ -201,6 +201,10 @@ uploads: dict[str, str] = {
     "lanza: actualízalo o deja la ruta de Uploadrr que trae la imagen.":
         "The Uploadrr at {path} is older than this version of eMuwarr: it does not support a per-upload config "
         "(--config). Not launched: update it or keep the Uploadrr path the image comes with.",
+    "El Uploadrr de {path} no tiene el mismo fichero de {tracker} que esta versión de eMuwarr "
+    "(data/trackers/{file}). No se lanza: actualízalo o deja la ruta de Uploadrr que trae la imagen.":
+        "The Uploadrr at {path} does not have the same {tracker} file as this version of eMuwarr "
+        "(data/trackers/{file}). Not launched: update it or keep the Uploadrr path the image comes with.",
     "Config de Uploadrr preparado para esta subida (DEFAULT.tmdb / TRACKERS.{tracker}.api_key / SCREENS.img_hosts / "
     "TORRENT_CLIENTS.qbit).":
         "Uploadrr config prepared for this upload (DEFAULT.tmdb / TRACKERS.{tracker}.api_key / SCREENS.img_hosts / "

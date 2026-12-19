@@ -32,6 +32,7 @@ from emuwarez_uploadrr.services.upload_execution import reenvio_qbit
 from emuwarez_uploadrr.services.upload_execution.comun import QBIT_LOGIN_INCORRECTO
 from emuwarez_uploadrr.services.upload_queue import reconcile_interrupted_jobs
 from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_command
+from tests.conftest import con_ficheros_de_tracker
 
 POPEN = "emuwarez_uploadrr.services.upload_execution.ejecucion.subprocess.Popen"
 CLAVE_EMU = "clave_emu_secreta_123"
@@ -52,6 +53,7 @@ def uploadrr(db_conn, tmp_path):
     (carpeta / "upload.py").write_text("# stub")
     # Anuncia --config (y --eventos): sin él la app no lo lanza.
     shutil.copy(Path(__file__).parent / "fixtures" / "contrato_eventos.json", carpeta / "contrato_eventos.json")
+    con_ficheros_de_tracker(carpeta)  # ni con otros ficheros de tracker que los de la app
     for clave, valor in (("uploadrr_path", str(carpeta)), ("emu_api_key", CLAVE_EMU), ("tmdb_api_key", "tmdb_x")):
         db_conn.execute("INSERT OR REPLACE INTO settings (key, value, is_secret) VALUES (?, ?, 0)", (clave, valor))
     db_conn.commit()
@@ -376,7 +378,6 @@ def test_reenvio_con_eventos_bien(db_conn, tmp_path, uploadrr, avisos, monkeypat
                   {"ev": "fase", "clave": "cliente", "estado": "hecha"},
                   {"ev": "cliente", "ok": True, "cliente": "qbit", "ruta": "/d"},
                   {"ev": "resultado", "ok": True, "codigo": "cliente_ok"}]
-    (uploadrr / "data").mkdir()
     (uploadrr / "data" / "config.yaml").write_text("DEFAULT:\n  tmdb: ''\n", encoding="utf-8")
     lanzar, leidos = _proc_con_eventos(eventos_ok), []
 
@@ -665,6 +666,16 @@ def test_without_per_upload_config_the_resend_fails(db_conn, tmp_path, uploadrr)
         reenviar_a_qbittorrent(jid, wait=True)
     assert not popen.called
     assert _fila(db_conn, jid)["reenvio_qbit_estado"] == "fallido"
+
+
+def test_with_another_tracker_file_the_resend_fails(db_conn, tmp_path, uploadrr):
+    jid = _job(db_conn, tmp_path)
+    (uploadrr / "data" / "trackers" / "EMU.json").unlink()  # an Uploadrr that is not this version's
+    with patch(POPEN) as popen:
+        reenviar_a_qbittorrent(jid, wait=True)
+    assert not popen.called
+    assert _fila(db_conn, jid)["reenvio_qbit_estado"] == "fallido"
+    assert any("no tiene el mismo fichero de eMuwarez" in m for m in _mensajes(jid))
 
 
 def test_a_resend_that_leaves_the_torrent_stopped_says_what_to_do():

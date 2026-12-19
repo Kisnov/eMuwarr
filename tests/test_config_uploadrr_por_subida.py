@@ -116,7 +116,7 @@ def sin_registro(monkeypatch):
 
 
 def _bytes_de(uploadrr: Path) -> dict[str, bytes]:
-    return {f.name: f.read_bytes() for f in sorted((uploadrr / "data").iterdir())}
+    return {f.name: f.read_bytes() for f in sorted((uploadrr / "data").iterdir()) if f.is_file()}
 
 
 
@@ -326,6 +326,37 @@ def test_con_un_uploadrr_que_no_lo_admite_la_subida_falla_sin_lanzarlo(db_conn, 
     assert not copia.exists()  # Uploadrr no llegó a ejecutarse
     assert _bytes_de(fake_uploadrr_emu_dir) == usuario  # config.yaml intacto y sin .bak
     assert "config.yaml.bak" not in usuario and not (tmp_path / "config_uploadrr").exists()
+
+
+@pytest.mark.parametrize("cambio", ["otro", "ninguno"])
+def test_con_un_uploadrr_con_otro_fichero_del_tracker_la_subida_falla_sin_lanzarlo(
+        db_conn, tmp_path, monkeypatch, fake_uploadrr_emu_dir, fake_uploadrr_python_path, cambio):
+    """Otro `uploadrr.path` cuyo `data/trackers/EMU.json` no es el que leyó la app subiría con otros ids que los que
+    la app acaba de comprobar: no se lanza."""
+    copia = _copia_de_lo_leido(tmp_path, monkeypatch)
+    suyo = fake_uploadrr_emu_dir / "data" / "trackers" / "EMU.json"
+    if cambio == "otro":
+        suyo.write_bytes(suyo.read_bytes().replace(b'"id": 1,', b'"id": 11,', 1))
+    else:
+        suyo.unlink()
+    usuario = _bytes_de(fake_uploadrr_emu_dir)
+    jid = _lanzar(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path)
+    assert _esperar(lambda: get_upload_job(jid, conn=db_conn)["status"] == "failed"), "la subida no falló"
+    job = get_upload_job(jid, conn=db_conn)
+
+    assert "no tiene el mismo fichero de eMuwarez" in job["error_message"] and "EMU.json" in job["error_message"]
+    assert str(fake_uploadrr_emu_dir) in job["error_message"]
+    assert not copia.exists()  # Uploadrr no llegó a ejecutarse
+    assert _bytes_de(fake_uploadrr_emu_dir) == usuario and not (tmp_path / "config_uploadrr").exists()
+
+
+def test_el_fichero_de_otro_tracker_no_frena_la_subida_a_este(fake_uploadrr_emu_dir):
+    """Solo cuenta el fichero del tracker de la subida: el de otro puede faltar o ser distinto."""
+    from emuwarez_uploadrr.services import trackers
+    (fake_uploadrr_emu_dir / "data" / "trackers" / "NOBS.json").unlink()
+    ue.comprobar_fichero_del_tracker(str(fake_uploadrr_emu_dir), trackers.EMU)
+    with pytest.raises(ue.ConfigNoPreparada, match="N.O.B.S"):
+        ue.comprobar_fichero_del_tracker(str(fake_uploadrr_emu_dir), trackers.NOBS)
 
 
 # ---------------------------------------------------------------------------

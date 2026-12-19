@@ -93,6 +93,16 @@ def test_la_tabla_de_ids_llega_a_la_imagen():
     assert "/opt/Uploadrr/data/trackers" not in DOCKERFILE
 
 
+def test_la_app_lleva_su_copia_de_los_ficheros_de_tracker():
+    """La lista de trackers sale de `./uploadrr/data/trackers`, junto al código de la app: un compose antiguo que monta
+    su propio /opt/Uploadrr/data (sin esa carpeta) no deja la app sin arrancar; solo sus subidas no se lanzan."""
+    from emuwarez_uploadrr.services import trackers
+
+    assert "COPY uploadrr/data/trackers/ ./uploadrr/data/trackers/" in DOCKERFILE
+    # La misma ruta que mira primero la app: la carpeta `uploadrr/` que hay junto a su paquete.
+    assert trackers.definitions_dir() == Path(trackers.__file__).resolve().parents[2] / "uploadrr" / "data" / "trackers"
+
+
 def test_node_26_en_la_imagen_y_en_los_workflows():
     assert "FROM --platform=$BUILDPLATFORM node:26-alpine AS frontend-builder" in DOCKERFILE
     for nombre in ("ci.yml", "bundle.yml"):

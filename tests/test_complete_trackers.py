@@ -1,8 +1,9 @@
-"""Every tracker in services/trackers.py has all it needs, so adding one is a row, a JSON, a class and a test:
+"""Every tracker has all it needs, so adding one is its file, a class and a logo:
 
+- its tracker file, `uploadrr/data/trackers/<X>.json`, which the app's tracker list comes from
+  (tests/test_tracker_definition.py checks the files themselves), with ids valid for `ids_tracker`;
 - its Uploadrr class, `uploadrr/src/trackers/<X>.py`: a `Unit3dConTabla` with the same `tracker`, `domain` and
-  `allowed_imghosts` as the row, and no question asked on the console (Uploadrr runs with stdin closed);
-- its id table, `uploadrr/data/trackers/<X>.json`, valid for `ids_tracker`;
+  `allowed_imghosts` as the file, and no question asked on the console (Uploadrr runs with stdin closed);
 - its logo in the frontend, `frontend/src/assets/trackers/<id>.png` (LogoTracker).
 """
 from __future__ import annotations
