@@ -2162,3 +2162,32 @@ def test_si_la_raiz_cambia_de_recurso_antes_de_encolar_no_se_sube_sola(conn, rai
     assert falsos["encolados"] == []
     assert _avisos(conn)[0]["body"] == _listo_sin_subir(
         "la carpeta de entrada cambió de recurso mientras se comprobaba: súbelo tú")
+
+
+def test_un_capitulo_con_un_id_que_su_serie_no_tiene_no_se_sube_solo(conn, raiz, instancia, falsos, monkeypatch):
+    """The series has no TVDb id: an episode naming one can't be checked against it, so it waits for the user."""
+    monkeypatch.setattr(tmdb, "get_details", lambda kind, i, **_: {
+        "id": int(i), "name": "Shōgun", "original_name": "Shōgun", "first_air_date": "2024-02-27",
+        "external_ids": {"imdb_id": "tt2788316"}, "poster_path": "/serie.jpg",
+        "seasons": [{"season_number": 1, "episode_count": 10, "air_date": "2024-02-27"}]})
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, "Shogun (2024) {tmdb-126308}/Season 01/Shogun.2024.S01E01.1080p.DSNP.WEB-DL.DDP5.1.H.264-GRUPO.mkv")
+    _vigilar(conn)
+    _vigilar(conn)
+    _dejar(raiz, "Shogun (2024) {tmdb-126308}/Season 01 {tvdb-1}/"
+                 "Shogun.2024.S01E02.1080p.DSNP.WEB-DL.DDP5.1.H.264-GRUPO.mkv")
+    _vigilar(conn)
+    _vigilar(conn)
+    assert len(falsos["encolados"]) == 1
+
+
+def test_una_pelicula_ilegible_al_identificarla_no_se_sube_sola(conn, raiz, instancia, falsos, monkeypatch):
+    """The file couldn't be read when it got its record: that is written down, and it doesn't go up alone."""
+    monkeypatch.setattr(carpeta, "huella_de_fichero", lambda ruta: None)
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    for _ in range(3):
+        _vigilar(conn)
+    fila = conn.execute("SELECT raw_json FROM library_items WHERE item_type = 'movie'").fetchone()
+    assert json.loads(fila[0])["fichero_identificado"] == {"ilegible": True}
+    assert falsos["encolados"] == []

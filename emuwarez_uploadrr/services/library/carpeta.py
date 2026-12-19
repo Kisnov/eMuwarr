@@ -297,11 +297,11 @@ def huella_de_fichero(ruta: Optional[str]) -> Optional[dict]:
 
 
 def otro_fichero(huella: Optional[dict], ahora: Optional[dict]) -> bool:
-    """Whether the file now at the path is not the one that got the record. No record of it (identified before this
-    was kept): not."""
+    """Whether the file now at the path is not the one that got the record (or that can't be told: unreadable now, or
+    unreadable when it got it). No record of it at all (identified before this was kept): not."""
     if not isinstance(huella, dict):
         return False
-    if ahora is None:
+    if ahora is None or huella.get("ilegible"):
         return True
     return huella.get("ino") != ahora["ino"] and huella.get("firma") != ahora["firma"]
 
@@ -757,9 +757,10 @@ def identificar(conn, item_id: int, tmdb_id: str, tipo: str | None = None, *, re
             propia = principal["id"] == actual["id"] or bool(_raw(principal).get("ids")
                                                          and _ids_compatibles(principal, ficha))
             raw["identificacion"] = origen if propia else "copia"
-            if kind == "movie" and (fichero := huellas.get(principal["id"])):
+            if kind == "movie":
                 # Which file got the record: another one put later at the same path doesn't inherit it as identified.
-                raw["fichero_identificado"] = fichero
+                # Unreadable then: said so, and nothing at that path goes up alone on it.
+                raw["fichero_identificado"] = huellas.get(principal["id"]) or {"ilegible": True}
             if kind == "tv":
                 raw["temporadas"] = temporadas
             _escribir(conn, principal["id"], {**ficha, "raw_json": json.dumps(raw, ensure_ascii=False)})

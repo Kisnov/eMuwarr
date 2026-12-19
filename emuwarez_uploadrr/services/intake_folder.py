@@ -675,7 +675,7 @@ def _identified_by(conn: sqlite3.Connection, row: dict) -> Optional[str]:
 
 def _names_other_title(conn: sqlite3.Connection, row: dict, series) -> bool:
     """Whether the episode's own season folders and file name (below its series' folder, whose name the user may have
-    overruled by confirming another record) carry an id its series doesn't have."""
+    overruled by confirming another record) carry an id its series doesn't have, or one it can't be checked against."""
     from .library.carpeta import _todos_los_ids
     base = series["path"]
     try:
@@ -683,7 +683,8 @@ def _names_other_title(conn: sqlite3.Connection, row: dict, series) -> bool:
     except ValueError:
         name = os.path.basename(row["path"])
     own = {"tmdb": series["tmdb_id"], "imdb": series["imdb_id"], "tvdb": series["tvdb_id"]}
-    return any(own.get(source) and str(own[source]).lower() != value for source, value in _todos_los_ids(name))
+    # One its series has with another value, or of a source the series has none of (it can't be checked): not alone.
+    return any(not own.get(source) or str(own[source]).lower() != value for source, value in _todos_los_ids(name))
 
 
 def _poster(conn: sqlite3.Connection, row: dict) -> Optional[str]:
