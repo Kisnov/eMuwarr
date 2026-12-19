@@ -79,19 +79,33 @@ def _absent_key(instance_id: int) -> str:
     return f"{SETTING_PREFIX}{int(instance_id)}.ausentes"
 
 
-def _absent(conn: sqlite3.Connection, instance_id: int) -> set[str]:
+def _by_date_key(instance_id: int) -> str:
+    """Files counted as new at the first check only by when they appeared (no list could be taken when it was turned
+    on): announced, never uploaded alone, since a changed ctime doesn't prove a file is new."""
+    return f"{SETTING_PREFIX}{int(instance_id)}.por_fecha"
+
+
+def _paths(conn: sqlite3.Connection, key: str) -> set[str]:
     try:
-        listed = json.loads(get_setting_raw(conn, _absent_key(instance_id)) or "[]")
+        listed = json.loads(get_setting_raw(conn, key) or "[]")
     except (TypeError, ValueError):
         listed = []
     return {p for p in listed if isinstance(p, str)} if isinstance(listed, list) else set()
 
 
-def _store_absent(conn: sqlite3.Connection, instance_id: int, paths: set[str]) -> None:
+def _store_paths(conn: sqlite3.Connection, key: str, paths: set[str]) -> None:
     if paths:
-        set_setting(conn, _absent_key(instance_id), json.dumps(sorted(paths)))
+        set_setting(conn, key, json.dumps(sorted(paths)))
     else:
-        delete_setting(conn, _absent_key(instance_id))
+        delete_setting(conn, key)
+
+
+def _absent(conn: sqlite3.Connection, instance_id: int) -> set[str]:
+    return _paths(conn, _absent_key(instance_id))
+
+
+def _store_absent(conn: sqlite3.Connection, instance_id: int, paths: set[str]) -> None:
+    _store_paths(conn, _absent_key(instance_id), paths)
 
 
 def _base_key(instance_id: int) -> str:
@@ -106,9 +120,26 @@ def snapshot(url: str) -> Optional[list[str]]:
     and upload it alone). The first check then goes by when each file appeared instead (`_store_base`)."""
     from .library.carpeta import _videos, ruta_de_carpeta
     try:
-        return sorted(_videos(ruta_de_carpeta(url))) or None
+        root = ruta_de_carpeta(url)
+        # Also every video name, whether or not it could be stat'ed right now: one that fails for a moment is still
+        # there, and left out of the list it would count as new (and go up alone).
+        return sorted(set(_videos(root)) | _video_names(root)) or None
     except (OSError, IntegrationError):
         return None
+
+
+def _video_names(root: str) -> set[str]:
+    from .library.carpeta import _RE_MUESTRA, EXTENSIONES_VIDEO
+
+    def fail(exc: OSError) -> None:
+        raise exc
+    found = set()
+    for folder, subfolders, files in os.walk(root, onerror=fail):
+        subfolders[:] = [d for d in subfolders if not d.startswith(".")]
+        found.update(os.path.join(folder, name) for name in files
+                     if os.path.splitext(name)[1].lower() in EXTENSIONES_VIDEO and not name.startswith(".")
+                     and not _RE_MUESTRA.search(name))
+    return found
 
 
 def _store_base(conn: sqlite3.Connection, instance_id: int, present: Optional[list[str]]) -> None:
@@ -217,6 +248,34 @@ def folder_moved(conn: sqlite3.Connection, instance_id: int, present: Optional[l
                 {**rules, "base_pendiente": True, "generacion": rules["generacion"] + 1}, sort_keys=True))
 
 
+def queued_on_move(conn: sqlite3.Connection, instance_id: int) -> list[int]:
+    """The jobs «Subir sola» queued for this folder's files that haven't started yet. The folder is moving: another file
+    at the new path can take over that library row, and the job would upload it on the old file's approval. The caller
+    cancels them once its move is committed."""
+    jobs: list[int] = []
+    for row in _files(conn, instance_id):
+        mark = _raw(row).get("entrada") or {}
+        if mark.get("estado") == QUEUED or mark.get("encolando"):
+            jobs += [r["id"] for r in conn.execute(
+                "SELECT id FROM upload_jobs WHERE library_item_id = ? AND status = 'queued'", (row["id"],)).fetchall()]
+    return jobs
+
+
+def cancel_after_move(conn: sqlite3.Connection, folder: str, jobs: list[int]) -> None:
+    """Cancels what `queued_on_move` found, if it still hasn't started (one that started read the old file already)."""
+    from .upload_execution import cancel_upload_job
+    for job_id in jobs:
+        row = conn.execute("SELECT status FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()
+        if row is None or row["status"] != "queued":
+            continue
+        try:
+            cancel_upload_job(job_id, conn=conn)
+            logger.info("Carpeta de entrada «%s»: la carpeta cambió de ruta; se cancela la subida %s que encoló sola",
+                        folder, job_id)
+        except Exception:   # noqa: BLE001 - one that can't be cancelled doesn't stop the others
+            logger.exception("Carpeta de entrada «%s»: no se pudo cancelar la subida %s", folder, job_id)
+
+
 def _still_stands(conn: sqlite3.Connection, instance_id: int, rules: dict) -> bool:
     """Whether the rules a check read are still the folder's (not saved or moved since) and the folder is on."""
     from .instances import get_instance
@@ -233,8 +292,8 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
     sync_instance_con_candado(conn, instance.id)
     since = _base_since(conn, instance.id)
     # When each file appeared, read off the disk before the locks (only when no list was taken).
-    appeared = ({row["path"] for row in _files(conn, instance.id) if _appeared_after(row["path"], since)}
-                if since is not None else set())
+    measured = ({row["path"]: _appeared_after(row["path"], since) for row in _files(conn, instance.id)}
+                if since is not None else {})
     # A scan meanwhile would write its own copy of these rows over the marks; a save, its rules under this write.
     with _sin_sincronizar(), _RULES:
         if not _still_stands(conn, instance.id, rules):
@@ -244,9 +303,14 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
         except (TypeError, ValueError):
             listed = None
         present = set(listed) if isinstance(listed, list) else None
+        by_date: set[str] = set()
         if present is None and _base_since(conn, instance.id) == since and since is not None:
-            # No list: what was there is every file but those that appeared since it started.
-            present = {row["path"] for row in _files(conn, instance.id)} - appeared
+            # No list: what was there is what was measured as older than the moment it started. A file not measured
+            # (a sync added it meanwhile) is new, like one that appeared since; neither goes up alone.
+            paths = {row["path"] for row in _files(conn, instance.id)}
+            present = {p for p in paths if measured.get(p) is False}
+            by_date = paths - present
+        _store_paths(conn, _by_date_key(instance.id), by_date)
         _mark_existing(conn, instance.id, present)
         # Listed then but not in the library yet: marked as already there when they turn up, not announced as new.
         _store_absent(conn, instance.id, (present or set()) - {row["path"] for row in _files(conn, instance.id)})
@@ -271,6 +335,7 @@ def forget_rules(conn: sqlite3.Connection, instance_id: int) -> None:
         delete_setting(conn, _key(instance_id))
         delete_setting(conn, _base_key(instance_id))
         delete_setting(conn, _absent_key(instance_id))
+        delete_setting(conn, _by_date_key(instance_id))
         _OBSERVED.pop(int(instance_id), None)
 
 
@@ -426,6 +491,16 @@ def _note_queuing(conn: sqlite3.Connection, row: dict, targets: list[str]) -> st
     return batch_id
 
 
+def _queued_by_attempt(conn: sqlite3.Connection, row: dict) -> list[str]:
+    """The trackers the last queuing attempt really queued, by its batch id."""
+    try:
+        current = conn.execute("SELECT raw_json FROM library_items WHERE id = ?", (row["id"],)).fetchone()
+        mark = (_raw(current).get("entrada") or {}) if current else {}
+        return _settle(conn, row, mark).get("encolado") or [] if mark.get("encolando") else []
+    except sqlite3.Error:
+        return []
+
+
 def _sent_to(conn: sqlite3.Connection, item_id: int, tracker: str) -> bool:
     """Whether this file already went to that tracker: a completed upload, one whose result is uncertain (its POST
     started), or one still running."""
@@ -497,12 +572,17 @@ def _inside_folder(conn: sqlite3.Connection, row: dict, instance_id: int) -> boo
     instance = get_instance(conn, instance_id)
     if instance is None:
         return False
+    from .path_mapping import resolve_local_path, ruta_de_lectura
     root = os.path.realpath(ruta_de_carpeta(instance.url))
-    real = os.path.realpath(row["path"])
-    try:
-        return os.path.commonpath([root, real]) == root
-    except ValueError:   # different drives
-        return False
+    # Both the library's path and the one the upload will read (a prepared copy, or a path mapping, can differ).
+    read = ruta_de_lectura(row, conn) or row["path"]
+    for path in (row["path"], resolve_local_path(read, conn) or read):
+        try:
+            if os.path.commonpath([root, os.path.realpath(path)]) != root:
+                return False
+        except ValueError:   # different drives
+            return False
+    return True
 
 
 def _queue_if_still_clear(conn: sqlite3.Connection, row: dict, rules: dict, green: dict, fields: dict,
@@ -591,7 +671,8 @@ def _notices(conn: sqlite3.Connection, folder: str, done: list[tuple[dict, dict]
     return notices
 
 
-def _notify(conn: sqlite3.Connection, folder: str, done: list[tuple[dict, dict]]) -> list[tuple[dict, dict]]:
+def _notify(conn: sqlite3.Connection, folder: str, done: list[tuple[dict, dict]],
+            instance_id: Optional[int] = None) -> list[tuple[dict, dict]]:
     """Each notice is stored in the same commit that clears its files' «aviso_pendiente», so a notice that fails later in
     the batch never brings back one already given; Discord/Telegram get it only after that commit, and after the library
     lock is let go. Under that lock, only files still there and still waiting for this notice are announced (the folder
@@ -603,13 +684,16 @@ def _notify(conn: sqlite3.Connection, folder: str, done: list[tuple[dict, dict]]
     given: list[tuple[dict, dict]] = []
     sent: list[tuple[str, str, bool, dict]] = []
     try:
-        with _sin_sincronizar():
-            waiting = [(row, mark) for row, mark in done if _still_pending(conn, row["id"], mark)]
+        # The rules' lock too (library, then rules, then SQLite): a move or a save can't slip between the generation
+        # read here and the notice's commit.
+        with _sin_sincronizar(), _RULES:
+            generation = get_rules(conn, instance_id)["generacion"] if instance_id is not None else None
+            waiting = [(row, mark) for row, mark in done if _still_pending(conn, row["id"], mark, generation)]
             for rows, title, body, extra in _notices(conn, folder, waiting):
                 try:
                     stored = emit(conn, "intake_ready", title, body, dispatch=False, commit=False, announce=False,
                                   **extra)
-                    _clear_pending(conn, rows, marks)
+                    _clear_pending(conn, rows, marks, generation)
                     conn.commit()
                 except BaseException:
                     conn.rollback()
@@ -624,16 +708,20 @@ def _notify(conn: sqlite3.Connection, folder: str, done: list[tuple[dict, dict]]
     return given
 
 
-def _still_pending(conn: sqlite3.Connection, item_id: int, mark: dict) -> bool:
+def _still_pending(conn: sqlite3.Connection, item_id: int, mark: dict, generation: Optional[int] = None) -> bool:
+    """Still waiting for this notice. Judged by rules that changed since (a save, or the folder moved) and not queued:
+    not announced (the next check judges it again); what was queued is always announced."""
     current = conn.execute("SELECT raw_json FROM library_items WHERE id = ?", (item_id,)).fetchone()
     stored = (_raw(current).get("entrada") or {}) if current else {}
+    if generation is not None and not mark.get("encolado") and stored.get("generacion") != generation:
+        return False
     return bool(stored.get("aviso_pendiente")) and stored.get("firma") == mark.get("firma")
 
 
-def _clear_pending(conn: sqlite3.Connection, rows: list, marks: dict) -> None:
+def _clear_pending(conn: sqlite3.Connection, rows: list, marks: dict, generation: Optional[int] = None) -> None:
     """These files' notice is being stored: they no longer wait for one. Does NOT commit."""
     for row in rows:
-        if _still_pending(conn, row["id"], marks[row["id"]]):
+        if _still_pending(conn, row["id"], marks[row["id"]], generation):
             # What the notice said, so a queue result a sync kept from being written is kept now.
             _write_mark(conn, row["id"], {k: v for k, v in marks[row["id"]].items() if k != "aviso_pendiente"},
                         commit=False)
@@ -666,6 +754,7 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
     done: list[tuple[dict, dict]] = []
     given: list[tuple[dict, dict]] = []
     absent = _absent(conn, instance.id)
+    by_date = _paths(conn, _by_date_key(instance.id))
     failure: Optional[Exception] = None
     try:
         for row in _files(conn, instance.id):
@@ -722,13 +811,17 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
                         "generacion": rules["generacion"]}
             if result.get("trackers"):
                 new_mark["trackers"] = result["trackers"]
+            by_date_only = rules.get("auto_upload") and result["estado"] == READY and row["path"] in by_date
+            if by_date_only:
+                new_mark["sin_subir_solo"] = i18n.t(
+                    "no se pudo leer la carpeta al activarla y no hay forma de saber si ya estaba: súbelo tú")
             # Written before anything is queued: a check that can't write it (a library sync started) queues nothing
             # and the next one looks again; once queued, a later failed write can't queue it a second time.
             with _sin_sincronizar(), _RULES:
                 if not _still_stands(conn, instance.id, rules):
                     break   # saved or moved while it was checked: the next check judges it by the new rules
                 _write_mark(conn, row["id"], new_mark)
-            if rules.get("auto_upload") and result["estado"] == READY:
+            if rules.get("auto_upload") and result["estado"] == READY and not by_date_only:
                 try:
                     queued, why_not = auto_upload(conn, row, rules, result, instance.id)
                 except RulesChanged:
@@ -742,6 +835,10 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
                 except Exception:   # noqa: BLE001 - whatever stopped it, the file is still announced as ready
                     logger.exception("Carpeta de entrada «%s»: «%s» no se pudo encolar", instance.name, row["title"])
                     queued, why_not = [], i18n.t("falló al encolarlo (mira el registro)")
+                if not queued:
+                    # A failure after the queue's commit reports the tracker as not queued although its job exists:
+                    # the batch id in the stored mark says what really happened.
+                    queued = _queued_by_attempt(conn, row) or queued
                 if queued:
                     new_mark.update(estado=QUEUED, encolado=queued)
                 else:
@@ -759,7 +856,7 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
             raise failure
     finally:
         if done:   # what was marked is announced, even when a later file stopped the check
-            given = _notify(conn, instance.name, done)
+            given = _notify(conn, instance.name, done, instance.id)
     for _row, mark in given:   # a notice put off by a sync is counted when it is given
         counts["nuevos"] += 1
         counts["listos"] += mark["estado"] == READY

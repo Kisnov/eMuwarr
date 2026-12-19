@@ -718,7 +718,7 @@ def _marcado_sin_avisar(conn, raiz, instancia, monkeypatch):
     _dejar(raiz, CON_ID)
     pasado = []
     real = intake_folder._notify
-    monkeypatch.setattr(intake_folder, "_notify", lambda c, folder, done: pasado.append(done) or [])
+    monkeypatch.setattr(intake_folder, "_notify", lambda c, folder, done, *_: pasado.append(done) or [])
     _vigilar(conn)
     _vigilar(conn)
     monkeypatch.setattr(intake_folder, "_notify", real)
@@ -1211,3 +1211,93 @@ def test_un_fichero_que_no_se_puede_juzgar_no_para_a_los_demas(conn, raiz, insta
     estado, resumen, _ = _vigilar(conn)
     assert estado == "failed" and "inesperado" in resumen   # still reported
     assert len(_avisos(conn)) == 1 and _marca(conn, "Dune") and _marca(conn, "Oppenheimer") is None
+
+
+def test_lo_nuevo_solo_por_su_fecha_se_avisa_pero_no_se_sube_solo(conn, raiz, instancia, falsos):
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"], "auto_upload": True})
+    _dejar(raiz, CON_ID)   # empty when turned on: only its ctime says it is new
+    for _ in range(3):
+        _vigilar(conn)
+    (aviso,) = _avisos(conn)
+    assert falsos["encolados"] == []
+    assert aviso["body"] == _listo_sin_subir(
+        "no se pudo leer la carpeta al activarla y no hay forma de saber si ya estaba: súbelo tú")
+
+
+def test_lo_que_no_se_midio_al_activar_no_cuenta_como_que_ya_estaba(conn, raiz, instancia, falsos, monkeypatch):
+    real, llamadas = intake_folder._files, []
+
+    def sin_la_fila_la_primera_vez(c, instance_id):   # a sync adds the row between the measure and the marks
+        llamadas.append(1)
+        return [] if len(llamadas) == 1 else real(c, instance_id)
+
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
+    _dejar(raiz, CON_ID)
+    set_setting_canonical(conn, intake_folder._base_key(instancia.id), json.dumps({"desde": time.time() + 3600}))
+    conn.commit()
+    monkeypatch.setattr(intake_folder, "_files", sin_la_fila_la_primera_vez)
+    for _ in range(3):
+        _vigilar(conn)
+    assert _marca(conn, "Oppenheimer")["estado"] != "previo" and len(_avisos(conn)) == 1
+
+
+def test_la_lista_al_activar_incluye_lo_que_no_se_pudo_mirar(raiz, monkeypatch):
+    f = _dejar(raiz, CON_ID)
+    monkeypatch.setattr(carpeta.os.path, "isfile", lambda p: False)   # a stat that fails for a moment
+    assert intake_folder.snapshot(str(raiz)) == [str(f)]
+
+
+def test_no_se_sube_solo_si_la_subida_leeria_otro_fichero(conn, raiz, instancia, falsos, monkeypatch, tmp_path):
+    from emuwarez_uploadrr.services import path_mapping
+    fuera = tmp_path / "otra"
+    monkeypatch.setattr(path_mapping, "get_path_mappings", lambda conn=None: [{"from": str(raiz), "to": str(fuera)}])
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    (aviso,) = _avisos(conn)
+    assert falsos["encolados"] == []
+    assert aviso["body"] == _listo_sin_subir("es un enlace a un archivo de fuera de la carpeta de entrada: súbelo tú")
+
+
+def test_no_se_avisa_de_lo_juzgado_con_reglas_que_ya_no_valen(conn, raiz, instancia, falsos, monkeypatch):
+    done = _marcado_sin_avisar(conn, raiz, instancia, monkeypatch)
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"], "auto_upload": True})
+    assert intake_folder._notify(conn, "Entrada", done, instancia.id) == [] and _avisos(conn) == []
+
+
+def test_si_la_cola_lo_tomo_aunque_diga_que_no_se_anuncia_encolado(conn, raiz, instancia, falsos, monkeypatch):
+    def encola_y_falla_despues(c, entries, tracker_ids, **kw):   # the job is committed, then a later step fails
+        c.execute("INSERT INTO upload_jobs (library_item_id, title, path, tracker, lote_id) VALUES (?, 'x', 'x', ?, ?)",
+                  (entries[0]["item_id"], tracker_ids[0], kw["batch_id"]))
+        c.commit()
+        return {"resultados": [{"item_id": entries[0]["item_id"], "tracker": tracker_ids[0], "status": "blocked",
+                                "errors": ["boom"]}]}
+
+    monkeypatch.setattr(batches, "enqueue_batch", encola_y_falla_despues)
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    (aviso,) = _avisos(conn)
+    assert aviso["title"] == "Subida encolada" and _marca(conn, "Oppenheimer")["estado"] == "encolado"
+
+
+def test_mover_la_carpeta_cancela_lo_que_encolo_sola_y_no_empezo(conn, raiz, instancia, falsos, monkeypatch, tmp_path):
+    from emuwarez_uploadrr.services import upload_execution
+    from emuwarez_uploadrr.services.instances import update_instance
+    cancelados = []
+    monkeypatch.setattr(upload_execution, "cancel_upload_job", lambda job_id, conn=None: cancelados.append(job_id))
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    item = conn.execute("SELECT id FROM library_items WHERE item_type = 'movie'").fetchone()["id"]
+    job = conn.execute("INSERT INTO upload_jobs (library_item_id, title, path, tracker, status) VALUES "
+                       "(?, 'x', 'x', 'emu', 'queued')", (item,)).lastrowid
+    conn.execute("INSERT INTO upload_jobs (library_item_id, title, path, tracker, status) VALUES "
+                 "(?, 'x', 'x', 'emu', 'uploading')", (item,))   # already running: it read the old file
+    conn.commit()
+    (tmp_path / "nueva").mkdir()
+    update_instance(conn, instancia.id, url=str(tmp_path / "nueva"))
+    assert cancelados == [job]

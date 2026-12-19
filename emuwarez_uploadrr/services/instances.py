@@ -93,11 +93,11 @@ def update_instance(
         sets.append("url = ?")
         params.append(_destino(actual.type if actual else "", url))
         if actual is not None and actual.type == InstanceType.CARPETA.value and params[-1] != actual.url:
-            from .intake_folder import get_rules, snapshot
-            # Read before the transaction (it walks the disk), and only for an intake folder that moves: a pause or a
-            # rename never waits on the disk, and an unreadable new path leaves no list (snapshot gives None).
-            if get_rules(conn, instance_id)["enabled"]:
-                present = snapshot(params[-1])
+            from .intake_folder import snapshot
+            # Read before the transaction (it walks the disk), and only when the path changes: a pause or a rename
+            # never waits on the disk. Whether intake is on is read only under its lock (it can be turned on meanwhile),
+            # so any folder that moves is listed. An unreadable new path leaves no list (snapshot gives None).
+            present = snapshot(params[-1])
     if api_key is not None:
         sets.append("api_key = ?")
         params.append(api_key.strip())
@@ -124,6 +124,7 @@ def update_instance(
     sets.append("updated_at = CURRENT_TIMESTAMP")
     params.append(instance_id)
     from .intake_folder import rules_guard
+    dropped: list[int] = []
     # A new path rewrites the intake rules, and switching the folder off must stop a check about to queue one of its
     # files: their lock is taken before the database's (the order every intake writer follows) and held until the
     # commit, so a rules save can't read them in between and undo the move, and a check sees the switch or holds it.
@@ -143,13 +144,18 @@ def update_instance(
             if before is not None and actual_row is not None and (actual_row["url"], actual_row["api_key"]) != before:
                 forget_instance_sync(conn, instance_id)
                 if actual_row["url"] != before[0]:
-                    from .intake_folder import folder_moved
+                    from .intake_folder import folder_moved, queued_on_move
+                    dropped = queued_on_move(conn, instance_id)   # its queued «Subir sola» jobs don't follow it
                     folder_moved(conn, instance_id, present)   # what the new folder already holds isn't new
         if name is not None:
             # La biblioteca guarda el nombre de la instancia en cada ficha; si no, hasta la próxima sincronización
             # (días, con la instancia apagada) la interfaz sigue enseñando el viejo.
             conn.execute("UPDATE library_items SET instance_name = ? WHERE instance_id = ?", (name, instance_id))
         conn.commit()
+    if dropped:
+        from .intake_folder import cancel_after_move
+        moved = get_instance(conn, instance_id)
+        cancel_after_move(conn, moved.name if moved else str(instance_id), dropped)
     return cur.rowcount > 0
 
 
