@@ -173,6 +173,24 @@ def test_cual_es_la_otra_resolucion():
     otra = lambda mia, suya: _otra_resolucion({"resolution": mia}, {"resolution": suya})  # noqa: E731
     assert [otra("1080p", "720p"), otra("1080p", "2160p"), otra("720p", "1080p"), otra("576p", "720p"),
             otra("1080p", "1080p"), otra(None, "720p")] == ["mayor", "menor", "menor-hd", "menor", None, None]
+    # 1080i y 1080p son la misma resolución (1080 líneas): compiten, y el 1080i cuenta como 1080 frente a un 720p.
+    assert [otra("1080i", "1080p"), otra("1080p", "1080i"), otra("720p", "1080i"), otra("1080i", "720p")] == [
+        None, None, "menor-hd", "mayor"]
+
+
+def test_un_1080i_frente_a_un_1080p_que_ya_hay_sigue_comparandose(db_conn):
+    from emuwarez_uploadrr.database import set_state
+    from emuwarez_uploadrr.services.emu_catalog import SYNC_COMPLETED_STATE_KEY, get_item_comparison
+    peli = _pelicula(db_conn, "1")
+    db_conn.execute("INSERT INTO emu_catalog (tracker, category, tmdb_id, resolution, source, name) "
+                    "VALUES ('emu', 'Películas', '1', '1080p', 'WEB-DL', 'Peli 1080p WEB-DL')")
+    set_state(db_conn, SYNC_COMPLETED_STATE_KEY, "2026-11-24T00:00:00")
+    db_conn.commit()
+
+    c = get_item_comparison(db_conn, peli, resolution="1080i")
+
+    assert c["matches"][0]["otra_resolucion"] is None
+    assert c["conclusion"]["nivel"] != "otra-resolucion" and c["conclusion"]["ya_lo_tiene"] is True
 
 
 def test_una_resolucion_mayor_es_lo_que_aportas(db_conn):

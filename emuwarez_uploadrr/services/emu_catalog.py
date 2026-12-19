@@ -436,13 +436,20 @@ def _decide(mine: dict, match: dict) -> tuple[Optional[str], Optional[str]]:
 def _otra_resolucion(mine: dict, row: dict) -> Optional[str]:
     """"mayor" o "menor" si tu copia tiene otra resolución que ese torrent (las dos conocidas), None si es la misma o no
     se sabe. Otra resolución no compite con la que hay: los trackers buscan los duplicados por resolución. "menor-hd":
-    la tuya, por debajo de 1080, frente a una de 1080 o más (lo que un tracker con `prefers_1080` sigue comparando)."""
-    mia, suya = _res_rank(mine.get("resolution")), _res_rank(row.get("resolution"))
+    la tuya, por debajo de 1080, frente a una de 1080 o más (lo que un tracker con `prefers_1080` sigue comparando).
+    1080i and 1080p are the same resolution here (both 1080 lines): the quality comparison still ranks them."""
+    mia, suya = _res_altura(mine.get("resolution")), _res_altura(row.get("resolution"))
     if not mia or not suya or mia == suya:
         return None
     if mia > suya:
         return "mayor"
-    return "menor-hd" if mia < _RES_RANK["1080i"] <= suya else "menor"
+    return "menor-hd" if mia < _RES_RANK["1080p"] <= suya else "menor"
+
+
+def _res_altura(v: Optional[str]) -> int:
+    """The resolution's rank with 1080i counted as 1080p: what decides whether two torrents are the same resolution."""
+    rank = _res_rank(v)
+    return _RES_RANK["1080p"] if rank == _RES_RANK["1080i"] else rank
 
 
 def _comparados(mine: dict, rows: list[dict], itype: str) -> list[dict]:

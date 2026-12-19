@@ -273,15 +273,17 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     return si ? { ...resto, [id]: descripcion } : resto
   })
   const elegirDescripcionPropia = (id: string, si: boolean) => { tocarBorrador(); descripcionPropia(id, si) }
-  // Escribirla cuenta como un cambio: cerrar el asistente pide confirmación antes de perderla.
-  const escribirDescripcion = (texto: string) => { editado.current = true; tocarBorrador(); setDescripcion(texto) }
+  // What is typed in the Resumen (description, trailer) is kept as this item's draft, so closing the wizard doesn't
+  // ask before losing it; closing the browser tab still does (sessionStorage dies with it): `escritoEnResumen`.
+  const escritoEnResumen = useRef(false)
+  const escribirDescripcion = (texto: string) => { escritoEnResumen.current = true; tocarBorrador(); setDescripcion(texto) }
   // The trailer pasted in the Resumen (a YouTube link): it replaces TMDb's in the description. Empty: TMDb's.
   const [trailer, setTrailer] = useState('')
-  const editTrailer = (texto: string) => { editado.current = true; tocarBorrador(); setTrailer(texto) }
+  const editTrailer = (texto: string) => { escritoEnResumen.current = true; tocarBorrador(); setTrailer(texto) }
   const trailerId = youtubeId(trailer)
   const trailerInvalid = trailer.trim() !== '' && trailerId == null
   const editarDescripcionDe = (id: string, texto: string) => {
-    editado.current = true
+    escritoEnResumen.current = true
     tocarBorrador()
     setDescripcionPorTracker(d => ({ ...d, [id]: texto }))
   }
@@ -861,9 +863,15 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     if (editado.current && batchPhase !== 'done') setConfirmandoCierre(true)
     else onClose()
   }
+  // «Cerrar y descartar» means it: the saved draft goes too, so reopening starts from the template again.
+  const descartarYCerrar = () => {
+    if (targetId != null) olvidarBorrador(targetId)
+    borradorDe.current = null
+    onClose()
+  }
   // Lo que la sesión necesita saber de este asistente (utils/asistenteSesion.ts).
   const estadoParaLaSesion = () => ({
-    cambios: editado.current && batchPhase !== 'done', ocupado, terminado: batchPhase === 'done',
+    cambios: (editado.current || escritoEnResumen.current) && batchPhase !== 'done', ocupado, terminado: batchPhase === 'done',
   })
   // Desmontado sin cerrarse (se dejó por otra subida): el plan a medias tampoco sigue en el servidor.
   useEffect(() => () => {
@@ -1514,7 +1522,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     batchViewId, setBatchViewId, batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex, batchEnCurso, batchProgreso,
     batchChecksError, batchAnterior, repetirComprobacionesTanda, uploadAllSeasons, uploadAllEpisodes, nombresTanda,
     // Cerrar
-    cerrarModal, estadoParaLaSesion, confirmandoCierre, setConfirmandoCierre, aplicarATodas, editarElemento,
+    cerrarModal, descartarYCerrar, estadoParaLaSesion, confirmandoCierre, setConfirmandoCierre, aplicarATodas, editarElemento,
   }
 }
 

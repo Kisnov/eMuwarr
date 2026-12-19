@@ -880,7 +880,7 @@ describe('cerrar', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('con solo una descripción escrita también pregunta', async () => {
+  it('con solo una descripción escrita cierra a la primera: se guarda como borrador, no se pierde', async () => {
     await abrir(PELICULA)
     await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
     await pulsar(boton('Continuar'))
@@ -891,8 +891,31 @@ describe('cerrar', () => {
       area.dispatchEvent(new Event('input', { bubbles: true }))
     })
     await pulsar(boton('Cerrar el asistente'))
-    expect(onClose).not.toHaveBeenCalled()
-    expect(texto()).toContain('¿Descartar los cambios?')
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(texto()).not.toContain('¿Descartar los cambios?')
+  })
+
+  it('«Cerrar y descartar» también borra la descripción guardada', async () => {
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    await elegir(campo('Tag'), 'OTRO')
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('✓ Todo listo para subir'))
+    const area = () => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Descripción propia (BBCode)"]')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area(), 'Notas')
+      area().dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await pulsar(boton('Cerrar el asistente'))
+    await pulsar(boton('Cerrar y descartar'))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    await desmontar()
+
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('✓ Todo listo para subir'))
+    expect(area().value).toBe('')
   })
 
   it('cerrar mientras se prepara el pack se lo dice al servidor', async () => {
