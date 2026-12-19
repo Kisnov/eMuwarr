@@ -36,6 +36,13 @@ def _anthropic(text, stop_reason="end_turn") -> dict:
             "stop_reason": stop_reason, "usage": {"input_tokens": 120, "output_tokens": 40}}
 
 
+@pytest.fixture(autouse=True)
+def _sin_memoria_de_razonamiento():
+    ai_chat._NEEDS_REASONING_BODY.clear()
+    yield
+    ai_chat._NEEDS_REASONING_BODY.clear()
+
+
 # ---------------------------------------------------------------------------
 # Adapters
 # ---------------------------------------------------------------------------
@@ -419,8 +426,8 @@ def test_la_respuesta_de_un_modelo_que_razona():
 
 @pytest.mark.parametrize("fallos", [
     [respuesta(200, json=_openai(""))],
-    # Within a pass there is no time for a second call: a 400 is not tried again as a reasoning model's request.
-    [respuesta(400, json={"error": {"message": "content filtered"}})],
+    # A content filter's 400, also with the reasoning models' body.
+    [respuesta(400, json={"error": {"message": "content filtered"}})] * 2,
 ])
 def test_un_fallo_de_una_pregunta_marca_ese_titulo_y_sigue(conn, raiz, tmdb_falso, http_falso, fallos):
     _escanear(conn, raiz, RARO, "Pelis/zz9.otra.2020.mkv")
@@ -431,6 +438,35 @@ def test_un_fallo_de_una_pregunta_marca_ese_titulo_y_sigue(conn, raiz, tmdb_fals
     estados = sorted(json.loads(f["raw_json"])["ia"]["estado"] for f in conn.execute(
         "SELECT raw_json FROM library_items WHERE item_type = 'movie'"))
     assert estados == ["sin_respuesta", "sugerida"]
+
+
+def test_un_modelo_de_razonamiento_contesta_dentro_de_una_pasada(conn, raiz, tmdb_falso, http_falso):
+    _escanear(conn, raiz, RARO)
+    ai_assistant.save(conn, enabled=True, api_type=ai_chat.OPENAI_CHAT, base_url="https://api.openai.com/v1",
+                      model="o-razonador", api_key="sk-1")
+    http_falso.responde(respuesta(400, json={"error": {"message": "Unsupported parameter: 'max_tokens'"}}),
+                        respuesta(200, json=_openai(json.dumps(GUESS))))
+    r = carpeta.identificar_pendientes(conn, pausa=0)
+    assert (r["sugeridas_ia"], r["error_ia"]) == (1, None)
+    assert _peli(conn)["raw"]["ia"]["estado"] == "sugerida"
+
+
+def test_un_fallo_de_tmdb_tras_la_ia_para_como_fallo_de_tmdb(conn, raiz, tmdb_falso, http_falso, monkeypatch):
+    _escanear(conn, raiz, RARO)
+    _encender(conn)
+    http_falso.responde(respuesta(200, json=_openai(json.dumps(GUESS))))
+
+    def caido(kind, query, **_):
+        if query != TITULO:  # the file's own name, before the AI: nothing found
+            return []
+        raise IntegrationError("TMDb no contesta: https://api.themoviedb.org/3/search/movie?api_key=clave-tmdb",
+                               status=503)
+
+    monkeypatch.setattr(tmdb, "search", caido)
+    r = carpeta.identificar_pendientes(conn, pausa=0)
+    assert r["error_ia"] is None and r["parada"] == "tmdb"
+    assert r["error"] and "clave-tmdb" not in r["error"]
+    assert "ia" not in _peli(conn)["raw"]  # not marked: asked again next pass
 
 
 def test_la_pregunta_cabe_en_el_tiempo_que_queda(conn, raiz, tmdb_falso, monkeypatch):
@@ -464,11 +500,26 @@ def test_no_sigue_redirecciones_con_la_clave(http_falso):
     assert len(http_falso.peticiones) == 1
 
 
-def test_sin_reintento_tampoco_hay_segunda_peticion_tras_un_400(http_falso):
+def test_sin_reintento_un_400_aun_prueba_el_cuerpo_de_razonamiento_y_lo_recuerda(http_falso):
+    # Not a retry but another request: a pass (retry=False) still reaches a reasoning model.
+    p = ai_chat.Provider(ai_chat.OPENAI_CHAT, "https://api.openai.com/v1", "razonador-2", api_key="sk-1")
     http_falso.responde(respuesta(400, json={}), respuesta(200, json=_openai("hola")))
+    assert ai_chat.complete(p, "s", "u", retry=False) == "hola"
+    assert len(http_falso.peticiones) == 2
+    # The next call goes straight to that body.
+    http_falso.peticiones.clear()
+    http_falso.responde(respuesta(200, json=_openai("otra")))
+    assert ai_chat.complete(p, "s", "u", retry=False) == "otra"
+    assert len(http_falso.peticiones) == 1 and "temperature" not in json.loads(http_falso.ultima.content)
+
+
+def test_un_400_que_sigue_con_el_otro_cuerpo_no_se_recuerda(http_falso):
+    p = ai_chat.Provider(ai_chat.OPENAI_CHAT, "https://api.openai.com/v1", "filtrado", api_key="sk-1")
+    http_falso.responde(respuesta(400, json={}), respuesta(400, json={}))
     with pytest.raises(IntegrationError):
-        ai_chat.complete(OLLAMA, "s", "u", retry=False)
-    assert len(http_falso.peticiones) == 1
+        ai_chat.complete(p, "s", "u", retry=False)
+    assert len(http_falso.peticiones) == 2
+    assert not any(k[2] == "filtrado" for k in ai_chat._NEEDS_REASONING_BODY)
 
 
 @pytest.mark.parametrize("proveedor,cuerpo", [

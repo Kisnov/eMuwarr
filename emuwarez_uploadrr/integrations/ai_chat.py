@@ -121,10 +121,15 @@ def _anthropic_text(data: Any) -> Optional[str]:
     return "".join(parts) if parts else None
 
 
+# (api type, endpoint, model) of the servers that took only the reasoning models' body (in memory; a restart asks
+# again with one 400).
+_NEEDS_REASONING_BODY: set[tuple[str, str, str]] = set()
+
+
 def complete(provider: Provider, system: str, user: str, *, timeout: int = TIMEOUT_SECONDS,
              max_tokens: int = MAX_TOKENS, retry: bool = True) -> str:
     """The model's text answer. IntegrationError when the provider can't be reached or refuses the call; NoAnswer
-    when it answers with no text. `retry=False` leaves out any second try (no time for it)."""
+    when it answers with no text. `retry=False` leaves out the second try after a server error (no time for it)."""
     if provider.api_type not in API_TYPES:
         raise IntegrationError(t("Tipo de API de IA desconocido: {tipo}", tipo=provider.api_type))
     if not (provider.model or "").strip():
@@ -132,7 +137,11 @@ def complete(provider: Provider, system: str, user: str, *, timeout: int = TIMEO
     anthropic = provider.api_type == ANTHROPIC_MESSAGES
     headers, body = (_anthropic_request if anthropic else _openai_request)(provider, system, user, max_tokens)
     url = endpoint(provider)
+    reasoning_key = (provider.api_type, url, provider.model)
+    if not anthropic and reasoning_key in _NEEDS_REASONING_BODY:
+        body = _openai_reasoning_body(body)
     logger.debug("IA %s %s: %s", provider.api_type, provider.model, user)
+    switched = False
     for attempt in (1, 2):
         try:
             # No redirects: X-Api-Key and Authorization would follow one to wherever it points.
@@ -140,15 +149,20 @@ def complete(provider: Provider, system: str, user: str, *, timeout: int = TIMEO
                                 api_key=provider.api_key if anthropic else None, sin_redirecciones=True)
             break
         except IntegrationError as exc:
-            if attempt == 2 or exc.status is None or not retry:
+            if attempt == 2 or exc.status is None:
                 raise
+            # Another request rather than a retry, so `retry=False` doesn't skip it; remembered once it works, so
+            # the next calls go straight to it.
             if exc.status == 400 and not anthropic and "temperature" in body:
                 logger.info("IA: el proveedor rechaza la petición (HTTP 400); se prueba sin temperature ni max_tokens")
                 body = _openai_reasoning_body(body)
+                switched = True
                 continue
-            if exc.status < 500:
+            if exc.status < 500 or not retry:
                 raise
             logger.info("IA: el proveedor ha fallado (HTTP %s); se prueba una vez más", exc.status)
+    if switched:
+        _NEEDS_REASONING_BODY.add(reasoning_key)
     if not isinstance(data, dict):
         raise NoAnswer(t("El proveedor de IA no ha devuelto texto"), status=200)
     text = (_anthropic_text if anthropic else _openai_text)(data)

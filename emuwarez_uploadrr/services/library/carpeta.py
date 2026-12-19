@@ -917,6 +917,14 @@ def _rechazo_de_la_pregunta(exc: IntegrationError) -> bool:
 IA_PLAZO_MINIMO = 15
 
 
+class _FalloTmdb(Exception):
+    """TMDb failed while looking up the model's guess: the pass stops as a TMDb failure, not the AI's."""
+
+    def __init__(self, causa: IntegrationError):
+        super().__init__()
+        self.causa = causa
+
+
 def _sugerir_con_ia(conn, fila: dict, proveedor, plazo: float | None = None) -> str:
     """One title for the AI assistant: «sugerida» (TMDb has what it guessed; left as an AI suggestion for the user to
     confirm), «sin_ficha» (TMDb has nothing like it) or «sin_respuesta» (no usable answer). Marked either way, so it
@@ -946,7 +954,10 @@ def _sugerir_con_ia(conn, fila: dict, proveedor, plazo: float | None = None) -> 
                     exc.status)
         guess = None
     if guess is not None:
-        sugerida = _propuesta_de_ia(_kind(fila), guess, conn)
+        try:
+            sugerida = _propuesta_de_ia(_kind(fila), guess, conn)
+        except IntegrationError as exc:
+            raise _FalloTmdb(exc) from exc
     if _ruta_para_ia(conn, fila) != relativa:
         return "nada"  # a scan changed the file it was asked about while the model answered: asked again later
     if guess is None:
@@ -964,10 +975,12 @@ def _sugerir_con_ia(conn, fila: dict, proveedor, plazo: float | None = None) -> 
     return ia["estado"]
 
 
-def _pasada_ia(conn, proveedor, fin: float, reloj, dormir, pausa: float) -> tuple[int, Optional[str], bool]:
-    """The AI part of a pass: up to IA_POR_PASADA titles while time lasts. (suggestions made, why it stopped or
-    None, whether a library sync started). Stops at the first provider or TMDb failure, or when a sync starts: the
-    rest wait for the next pass, and what was saved is counted."""
+def _pasada_ia(conn, proveedor, fin: float, reloj, dormir,
+               pausa: float) -> tuple[int, Optional[str], Optional[tuple[str, Optional[str]]]]:
+    """The AI part of a pass: up to IA_POR_PASADA titles while time lasts. (suggestions made, why the provider
+    failed or None, (parada, error) when it stopped for something else: "sincronizacion" when a library sync
+    started, "tmdb" when TMDb failed). Stops at the first failure or when a sync starts: the rest wait for the next
+    pass, and what was saved is counted."""
     filas = [dict(f) for f in conn.execute(
         f"SELECT li.id, li.item_type, li.title, li.path, i.url {_SQL_PARA_IA} ORDER BY li.id LIMIT ?",
         (TIPO, IA_POR_PASADA)).fetchall()]
@@ -980,13 +993,17 @@ def _pasada_ia(conn, proveedor, fin: float, reloj, dormir, pausa: float) -> tupl
             if _sugerir_con_ia(conn, fila, proveedor, queda) == "sugerida":
                 sugeridas += 1
         except SyncAlreadyRunning:
-            return sugeridas, None, True
+            return sugeridas, None, ("sincronizacion", i18n.t("ha empezado una sincronización de biblioteca"))
+        except _FalloTmdb as fallo:
+            error = texto_de_error(fallo.causa)
+            logger.warning("Las sugerencias de IA paran en «%s»: TMDb ha fallado: %s", fila["title"], error)
+            return sugeridas, None, ("tmdb", error)
         except IntegrationError as exc:
             error = texto_de_error(exc, proveedor.api_key)
             logger.warning("Las sugerencias de IA paran en «%s»: %s", fila["title"], error)
-            return sugeridas, error, False
+            return sugeridas, error, None
         dormir(pausa)
-    return sugeridas, None, False
+    return sugeridas, None, None
 
 
 def _del_titulo(exc: IntegrationError) -> bool:
@@ -1115,9 +1132,9 @@ def identificar_pendientes(conn, *, segundos: float | None = None, pausa: float 
                     break
                 dormir(pausa)
             if ia and parada is None and reloj() < fin:
-                sugeridas_ia, error_ia, sincronizando = _pasada_ia(conn, ia, fin, reloj, dormir, pausa)
-                if sincronizando:
-                    error, parada = i18n.t("ha empezado una sincronización de biblioteca"), "sincronizacion"
+                sugeridas_ia, error_ia, otra_parada = _pasada_ia(conn, ia, fin, reloj, dormir, pausa)
+                if otra_parada:
+                    parada, error = otra_parada
         finally:
             if hechas["identificada"]:
                 recompute_after_sync(conn)
