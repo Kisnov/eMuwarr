@@ -60,7 +60,7 @@ const IDEAS = [
   rec({ id: 1, rec_group: 1, rec_request_id: 9, rec_points: 100, content_name: 'Petición (2000)' }),
   rec({ id: 20, content_name: 'Única (2001)' }),
   rec({ id: 21, content_name: 'Háblame (2023)', release_group: 'GRUPO' }),
-  rec({ id: 40, rec_group: 4, content_name: 'Mejorable (2003)', rec_aportes: [{ dim: 'resolucion', detail: '2160p' }, { dim: 'idioma', detail: 'ESP' }] }),
+  rec({ id: 40, rec_group: 4, content_name: 'Mejorable (2003)', release_groups: ['GRUPO', 'OTRO'], rec_aportes: [{ dim: 'resolucion', detail: '2160p' }, { dim: 'idioma', detail: 'ESP' }] }),
   rec({ id: 30, rec_group: 3, item_type: 'season', season_number: 2, missing_count: 3, content_name: 'Faltante (2002) - Temporada 2' }),
 ]
 
@@ -112,6 +112,9 @@ describe('Ideas en Biblioteca', () => {
     // A row with no group or languages draws no second line; with a group, it does.
     expect(fila('Única (2001)').querySelector('.panel-item-meta')).toBeNull()
     expect(fila('Háblame (2023)').querySelector('.panel-rg-texto')!.textContent).toBe('GRUPO')
+    // A season whose episodes come from several groups says how many, and names them in the tip.
+    expect(fila('Mejorable (2003)').querySelector('.panel-rg-texto')!.textContent).toBe('Varios (2)')
+    expect(fila('Mejorable (2003)').querySelector('.panel-rg')!.getAttribute('title')).toBe('GRUPO, OTRO')
   })
 
   it('the filter shows one kind, and the search finds a title without minding accents or case', async () => {

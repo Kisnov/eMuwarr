@@ -342,6 +342,67 @@ def _repartir_cupo(listas: list[list], cupo: int) -> list[list]:
     return [lista[:cuota] for lista, cuota in zip(listas, cuotas)]
 
 
+# The episodes whose file counts as the copy, as in the library detail (requests._AVAILABLE).
+_COPY_STATUSES = (LocalStatus.AVAILABLE.value, LocalStatus.UPLOADED.value, LocalStatus.UPLOADING.value)
+
+
+def _season_release_groups(conn: sqlite3.Connection, recs: list[dict]) -> None:
+    """Fill a season's (or a whole-series request's) release groups from its episodes: those rows store none (the
+    season rollup only keeps quality and languages), so without this no season showed its group. `release_groups`
+    lists the known ones; `release_group` is set only when every episode has that one, like the rollup's other fields.
+    Uploaded and uploading episodes count, as in Requests (a season filling another tracker's request is often
+    already uploaded to eMuwarez). A missing one (group 3) has no copy to upload, so it shows none."""
+    def target(d: dict) -> int:
+        return int(d.get("library_target_id") or d["id"])
+
+    def rolled(d: dict) -> bool:
+        return d["item_type"] in ("season", "series") and d["rec_group"] != 3
+
+    ids = sorted({target(d) for d in recs if rolled(d)})
+    groups: dict[int, set[str]] = {}
+    unknown: set[int] = set()  # owners with an episode whose group isn't known: no single group for them
+    if ids:
+        from ..settings import leer_ajuste
+        ignore_specials = bool(leer_ajuste(conn, "series_ignore_specials"))
+        # An episode counts for its season and for its series (a whole-series request), where specials (season 0)
+        # are left out when the setting says so, as request matching does.
+        for r in conn.execute(
+            """SELECT e.parent_id AS season_id, p.parent_id AS series_id, p.season_number, e.release_group
+               FROM library_items e JOIN library_items p ON p.id = e.parent_id
+               WHERE e.item_type = 'episode' AND e.local_status IN (SELECT value FROM json_each(?))
+                 AND (e.parent_id IN (SELECT value FROM json_each(?))
+                      OR p.parent_id IN (SELECT value FROM json_each(?)))""",
+            (json.dumps(_COPY_STATUSES), json.dumps(ids), json.dumps(ids)),
+        ):
+            owners = [r["season_id"]]
+            if not (ignore_specials and r["season_number"] == 0):
+                owners.append(r["series_id"])
+            group = (r["release_group"] or "").strip()
+            for owner in owners:
+                if group:
+                    groups.setdefault(owner, set()).add(group)
+                else:
+                    unknown.add(owner)
+    for d in recs:
+        if rolled(d):
+            found = sorted(groups.get(target(d), ()), key=str.casefold)
+            own = (d.get("release_group") or "").strip()
+            if not found and own:
+                # A row that does carry its own group (no episodes with one) keeps it.
+                d["release_groups"] = [own]
+                d["release_group"] = own
+                continue
+            d["release_groups"] = found
+            # Like the rollup's other fields: one group only when every episode has it.
+            d["release_group"] = found[0] if len(found) == 1 and target(d) not in unknown else None
+        elif d["item_type"] in ("season", "series"):
+            d["release_groups"] = []
+            d["release_group"] = None
+        else:
+            own = (d.get("release_group") or "").strip()
+            d["release_groups"] = [own] if own else []
+
+
 def get_dashboard_recommendations(
     conn: sqlite3.Connection, *, limit: int = 100, totals: dict[int, int] | None = None,
 ) -> list[dict]:
@@ -593,6 +654,7 @@ def get_dashboard_recommendations(
         por_grupo = [[d for d in recs if d["rec_group"] == g] for g in (2, 3, 4)]
         recs = [d for lista in _repartir_cupo(por_grupo, limit - len(g1_recs)) for d in lista]
     recs = g1_recs + recs
+    _season_release_groups(conn, recs)
     # Los idiomas salen ya como códigos de eMuwarez (ESP primero), los mismos que lleva el nombre del torrent.
     for d in recs:
         d["audio_languages"] = _split_languages(d.get("audio_languages"))
