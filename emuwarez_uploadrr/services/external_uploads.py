@@ -16,10 +16,12 @@ SENDING THE CHOSEN ONES (also_upload). Each chosen upload still ready is recorde
 (an `upload_jobs` row with `adoptada_qbit_hash`) whose `prepared_path` is qBittorrent's content where it is, outside
 the uploads folder: nothing is linked, moved or renamed (the new torrent needs the same name and pieces), and deleting
 that row never deletes it (upload_folder only deletes inside the uploads folder). Then «Subir también a…»
-(services/also_upload.py) takes it like any completed upload: qBittorrent has a whole torrent with that content, the
-copy reuses it with `--resume`, and Uploadrr builds the new torrent from `QBIT:<hash>` (consultas.base_desde_para).
-The row keeps the fingerprints of the library's files (upload_queue.library_fingerprints), so a copy is refused once
-the library replaces them, as for any upload. A movie seeded as a folder of its own (a video file plus .nfo and the
+(services/also_upload.py) takes it like any completed upload: qBittorrent has a whole torrent with that content (that
+very info-hash, for a copy that starts from it), the copy reuses it with `--resume`, and Uploadrr builds the new torrent
+from that `QBIT:<hash>` or else that upload's .torrent on its tracker, never from another one (consultas.base_desde_para).
+From Subidas it keeps this report's «already on the target» checks too (already_yours_on). The row keeps the
+fingerprints of the library's files (upload_queue.library_fingerprints), taken only while they are still the content
+qBittorrent seeds, so a copy is refused once the library replaces them, as for any upload. A movie seeded as a folder of its own (a video file plus .nfo and the
 like, not a full disc) goes nowhere yet: a copy of a movie prepares one file or a disc. An upload eMuwarr already has
 is not sent from here: it is in Subidas, where «Subir también a…» takes it. A record left with no copy (the app stopped
 between the two) is offered again, and sending it reuses that record.
@@ -30,7 +32,8 @@ size. In order:
    it, or made by Uploadrr.
 2. The torrents of exactly that size (qBittorrent's `total_size`, every file), without those known to be another
    tracker's and, when several are left, only that tracker's (seeding_qbit.of_tracker); still several, those whose name
-   without punctuation or extension is the upload's.
+   without punctuation or extension is the upload's. When another of your uploads on that tracker has the same size,
+   only that name decides: a size can't tell the two apart.
 3. Without a size, by that name alone, the same way.
 More than one left is ambiguous: nothing is guessed.
 
@@ -59,6 +62,7 @@ import os
 import posixpath
 import re
 import sqlite3
+from collections import Counter
 from typing import Any, Optional
 
 from .. import i18n
@@ -135,14 +139,20 @@ def _content(t: dict) -> str:
     return f"{t['save_path']}/{t['name']}" if t["save_path"] and t["name"] else ""
 
 
-def find_torrent(upload: dict, tracker_id: str, indexes: dict[str, dict]) -> tuple[Optional[dict], bool]:
-    """(the qBittorrent torrent of `upload` on `tracker_id`, or None; whether None is because it is ambiguous)."""
+def find_torrent(upload: dict, tracker_id: str, indexes: dict[str, dict], *,
+                 twins: int = 1) -> tuple[Optional[dict], bool]:
+    """(the qBittorrent torrent of `upload` on `tracker_id`, or None; whether None is because it is ambiguous).
+    `twins`: how many of your uploads on that tracker have its size. With more than one, a size says nothing about
+    which of them a torrent is: only its name can, or it is ambiguous."""
     by_page = indexes["page"].get((tracker_id, upload["torrent_id"])) or []
     if by_page:
         return (by_page[0], False) if len(by_page) == 1 else (None, True)
     key = name_key(upload["nombre"])
     if upload.get("tamano"):
         candidates = seeding_qbit.of_tracker(indexes["size"].get(upload["tamano"]) or [], tracker_id)
+        if twins > 1:
+            named = [t for t in candidates if name_key(t["name"]) == key]
+            return (named[0], False) if len(named) == 1 else (None, bool(candidates))
         if len(candidates) > 1:
             candidates = [t for t in candidates if name_key(t["name"]) == key] or candidates
     else:
@@ -406,6 +416,7 @@ def report(conn: sqlite3.Connection, *, only: Optional[set[tuple[str, int]]] = N
     uploads = {tracker.id: _your_uploads(conn, tracker) for tracker, _r in sources}
     your_sizes = {tracker_id: {(u["tamano"], name_key(u["nombre"])) for u in rows if u["tamano"]}
                   for tracker_id, rows in uploads.items()}
+    size_counts = {tracker_id: Counter(u["tamano"] for u in rows if u["tamano"]) for tracker_id, rows in uploads.items()}
 
     # First pass: torrent and item of each upload; the items are then read in one go.
     matched: list[tuple] = []
@@ -421,7 +432,8 @@ def report(conn: sqlite3.Connection, *, only: Optional[set[tuple[str, int]]] = N
             if (tracker.id, str(upload["torrent_id"])) in app_made:
                 summary["made_with_app"] += 1  # «Subir también a…» already offers it
                 continue
-            torrent, ambiguous = find_torrent(upload, tracker.id, indexes)
+            torrent, ambiguous = find_torrent(upload, tracker.id, indexes,
+                                              twins=size_counts[tracker.id][upload["tamano"]] if upload["tamano"] else 1)
             if torrent is None:
                 matched.append((tracker, upload, AMBIGUOUS if ambiguous else NO_TORRENT, None, None, {}))
                 continue
@@ -496,21 +508,34 @@ def _existing_source(conn: sqlite3.Connection, source: str, torrent_id: int, *,
     return row["id"] if row else None
 
 
-def _adopt_row(conn: sqlite3.Connection, row: dict) -> tuple[int, bool]:
+CREATED, REUSED, IN_UPLOADS, CHANGED = "created", "reused", "in_uploads", "changed"
+
+
+def _adopt_row(conn: sqlite3.Connection, row: dict) -> tuple[Optional[int], str, Optional[str]]:
     """Records `row` (a READY one of the report) as a completed upload to its tracker, so «Subir también a…» can start
     from it: its file is the content qBittorrent seeds, used where it is (no link, nothing is touched or moved), and
     its name on the other trackers is the one it has on its own (_titulo_de_la_copia; eMuwarez gets its nomenclature).
-    The row is told apart by `adoptada_qbit_hash`, dated when it went up to that tracker (so it doesn't count as
-    uploaded today) and keeps the fingerprints of the library's files (a copy is refused once they are replaced). Checked again in the same transaction, so two requests at once record it once.
-    Returns (its id, whether this call created it)."""
+    The row is told apart by `adoptada_qbit_hash`, dated when it went up to that tracker (no date when the tracker
+    gave none; it never counts as uploaded today) and keeps the fingerprints of the library's files, taken only while
+    they are still what qBittorrent seeds (a copy is refused once they are replaced). Checked again in the same
+    transaction, so two requests at once record it once; a record of it with no copy yet is brought up to this row
+    (another torrent, path or item may have been matched since), one with a copy is left alone.
+    Returns (its id or None, CREATED/REUSED/IN_UPLOADS/CHANGED, why when it is None)."""
     from datetime import datetime, timezone
 
     from .upload_queue import library_fingerprints
     source = trackers.obtener(row["source"])
+    prints, differs = library_fingerprints(conn, row["item_id"], row["path"], row["item_type"] == "season")
+    if differs:
+        return None, CHANGED, i18n.t(
+            "La biblioteca ya no tiene lo que siembra qBittorrent ({files}): vuelve a abrir el informe.",
+            files=", ".join(differs[:3]) + ("…" if len(differs) > 3 else ""))
     uploaded = conn.execute("SELECT subido_at FROM emu_mis_torrents WHERE tracker = ? AND torrent_id = ?",
                             (source.id, row["torrent_id"])).fetchone()
-    when = (uploaded["subido_at"] if uploaded else None) or datetime.now(timezone.utc).isoformat()
-    prints = library_fingerprints(conn, row["item_id"], row["path"], row["item_type"] == "season")
+    now = datetime.now(timezone.utc).isoformat()
+    when = uploaded["subido_at"] if uploaded else None
+    snapshot = (row["item_id"], row["name"], row["path"], row["path"], row["path"], row["url"],
+                json.dumps({"title": row["name"]}, ensure_ascii=False), row["hash"].lower(), prints)
     conn.commit()
     prior_isolation = conn.isolation_level
     conn.isolation_level = None
@@ -519,16 +544,18 @@ def _adopt_row(conn: sqlite3.Connection, row: dict) -> tuple[int, bool]:
         job_id = _existing_source(conn, source.id, row["torrent_id"])
         if job_id is None:
             job_id = conn.execute(
-                "INSERT INTO upload_jobs (library_item_id, title, path, source_path, prepared_path, status, stage, "
-                "tracker, result_torrent_id, result_url, torrent_subido, uploadrr_command_json, adoptada_qbit_hash, "
-                "huellas_preparacion_json, created_at, updated_at, finished_at) "
-                "VALUES (?, ?, ?, ?, ?, 'completed', 'completed', ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)",
-                (row["item_id"], row["name"], row["path"], row["path"], row["path"], source.id, str(row["torrent_id"]),
-                 row["url"], json.dumps({"title": row["name"]}, ensure_ascii=False), row["hash"].lower(), prints,
-                 when, when, when)).lastrowid
-            created = True
+                "INSERT INTO upload_jobs (library_item_id, title, path, source_path, prepared_path, result_url, "
+                "uploadrr_command_json, adoptada_qbit_hash, huellas_preparacion_json, status, stage, tracker, "
+                "result_torrent_id, torrent_subido, created_at, updated_at, finished_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', 'completed', ?, ?, 1, ?, ?, ?)",
+                (*snapshot, source.id, str(row["torrent_id"]), when or now, when or now, when)).lastrowid
+            status = CREATED
         else:
-            created = False
+            # Only a record nothing copies yet takes the new match; one with a copy is in Subidas.
+            status = REUSED if conn.execute(
+                "UPDATE upload_jobs SET library_item_id = ?, title = ?, path = ?, source_path = ?, prepared_path = ?, "
+                "result_url = ?, uploadrr_command_json = ?, adoptada_qbit_hash = ?, huellas_preparacion_json = ? "
+                f"WHERE id = ? AND {_ORPHAN}", (*snapshot, job_id)).rowcount else IN_UPLOADS
         conn.execute("COMMIT")
     except BaseException:
         if conn.in_transaction:
@@ -536,7 +563,46 @@ def _adopt_row(conn: sqlite3.Connection, row: dict) -> tuple[int, bool]:
         raise
     finally:
         conn.isolation_level = prior_isolation
-    return job_id, created
+    return job_id, status, None
+
+
+def adopted_of(conn: sqlite3.Connection, job: dict) -> Optional[dict]:
+    """The record of an upload made outside eMuwarr that `job` (a completed upload) seeds from: itself, or the one its
+    copies started from (same item and content). None for one made with eMuwarr."""
+    if job.get("adoptada_qbit_hash"):
+        return job
+    if not job.get("prepared_path") or not job.get("library_item_id"):
+        return None
+    found = conn.execute(
+        "SELECT * FROM upload_jobs WHERE adoptada_qbit_hash IS NOT NULL AND prepared_path = ? AND library_item_id = ? "
+        "ORDER BY id DESC LIMIT 1", (job["prepared_path"], job["library_item_id"])).fetchone()
+    return dict(found) if found else None
+
+
+def already_yours_on(conn: sqlite3.Connection, job: dict, tracker_id: str) -> Optional[str]:
+    """For a completed upload that seeds an upload made outside eMuwarr (adopted_of), why it is already on
+    `tracker_id` by the report's own checks, which «Subir también a…» doesn't have: a torrent of that same content
+    qBittorrent announces to it, or one of your uploads there with the size and name of the one made outside. None
+    otherwise, and for one made with eMuwarr (its uploads are in the app)."""
+    adopted = adopted_of(conn, job)
+    if adopted is None:
+        return None
+    target = trackers.obtener(tracker_id)
+    said = i18n.t("Ya lo tienes subido a {tracker}.", tracker=target.nombre)
+    torrents, _message = seeding_qbit.torrent_list(conn)
+    content = _norm(adopted["prepared_path"])
+    if torrents and any(_norm(_content(t)) == content and seeding_qbit.announces_to(t, target.id) for t in torrents):
+        return said
+    torrent_id = str(adopted["result_torrent_id"] or "").strip()
+    own = conn.execute("SELECT nombre, tamano FROM emu_mis_torrents WHERE tracker = ? AND torrent_id = ?",
+                       (adopted["tracker"] or trackers.POR_DEFECTO, int(torrent_id))).fetchone() \
+        if torrent_id.isdecimal() else None
+    if own and own["tamano"]:
+        key = name_key(own["nombre"])
+        if any(name_key(r["nombre"]) == key for r in conn.execute(
+                "SELECT nombre FROM emu_mis_torrents WHERE tracker = ? AND tamano = ?", (target.id, own["tamano"]))):
+            return said
+    return None
 
 
 def _settle_adopted(conn: sqlite3.Connection, job_id: int, row: dict, queued: bool) -> None:
@@ -649,9 +715,14 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
     created: dict[int, dict] = {}
     try:
         for row, go in to_adopt:
-            job_id, new = _adopt_row(conn, row)
+            job_id, status, why = _adopt_row(conn, row)
+            if status in (CHANGED, IN_UPLOADS):  # (another request queued a copy of it meanwhile)
+                why = why or i18n.t("Ya está en Subidas (#{id}): llévala a otros trackers desde allí, con «Subir "
+                                    "también a…».", id=job_id)
+                results += [_result(row["source"], row["torrent_id"], t, job_id=job_id, reason=why) for t in go]
+                continue
             plan[job_id] = ((row["source"], row["torrent_id"]), go)
-            if new:
+            if status == CREATED:
                 created[job_id] = row
 
         pairs = sum(len(go) for _key, go in plan.values())
@@ -694,4 +765,4 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
             "resultados": results}
 
 
-__all__ = ["report", "find_torrent", "name_key", "also_upload", "PACK_EXTRAS_MAX"]
+__all__ = ["report", "find_torrent", "name_key", "also_upload", "adopted_of", "already_yours_on", "PACK_EXTRAS_MAX"]

@@ -619,6 +619,15 @@ def test_the_base_of_the_copy_comes_from_the_torrent_qbittorrent_seeds(conn, mon
     _source, copy = _jobs(conn)
     copy.update(prepared_path=_source["prepared_path"], reanuda_uploadrr=1)
     assert base_desde_para(copy, conn, str(uploadrr)) == [f"QBIT:{1:040x}", "EMU:101"]
+    # Neither another torrent qBittorrent has of that file nor a BASE.torrent left in `tmp/<name>` by another file of
+    # the same name: only that torrent, or the tracker's of that upload.
+    path = _source["prepared_path"]
+    _qbit(monkeypatch, _torrent(path, 3 * GiB), {**_torrent(path, 3 * GiB, tracker="http://otro/announce"), "hash": "a" * 40})
+    tmp = uploadrr / "tmp" / os.path.basename(path)
+    tmp.mkdir(parents=True)
+    (tmp / "BASE.torrent").write_bytes(b"d4:infod4:name1:xee")
+    (tmp / "meta.json").write_text('{"pasos_hechos": ["torrent"]}', encoding="utf-8")
+    assert base_desde_para(copy, conn, str(uploadrr)) == [f"QBIT:{1:040x}", "EMU:101"]
 
 
 def test_endpoint_enqueues_the_chosen_ones(client, auth_headers, monkeypatch, tmp_path):
@@ -725,7 +734,9 @@ def test_a_season_record_keys_its_fingerprints_by_the_episode_names_in_the_pack(
         (library / f"Serie - S01E0{n}.mkv").write_bytes(b"x")
         (pack / f"Serie.S01E0{n}.1080p.mkv").write_bytes(b"x")
     season = _season(conn, *(str(library / f"Serie - S01E0{n}.mkv") for n in (1, 2)))
-    prints = json.loads(library_fingerprints(conn, season, str(pack), True))
+    prints, differs = library_fingerprints(conn, season, str(pack), True)
+    prints = json.loads(prints)
+    assert differs == []
     assert sorted(prints) == ["Serie.S01E01.1080p.mkv", "Serie.S01E02.1080p.mkv"]
     record = {"library_item_id": season, "huellas_preparacion_json": json.dumps(prints)}
     assert not original_cambiado(conn, record)
@@ -737,7 +748,7 @@ def test_a_season_record_keys_its_fingerprints_by_the_episode_names_in_the_pack(
                  (str(library / "Serie - S01E02.mkv"), season))
     conn.commit()
     (library / "Serie - S01E02.mkv").unlink()  # one can't be read: nothing is known
-    assert library_fingerprints(conn, season, str(pack), True) is None
+    assert library_fingerprints(conn, season, str(pack), True)[0] is None
 
 
 def test_a_movie_seeded_as_a_folder_goes_nowhere_yet(conn, monkeypatch, tmp_path, enqueue):
@@ -767,8 +778,8 @@ def test_a_record_another_requests_copy_uses_is_not_deleted(conn, monkeypatch, t
     """Two requests at once: this one's copies were all blocked, but the other queued one from the same record."""
     item, path = _ready(conn, monkeypatch, tmp_path)
     row = _only(eu.report(conn))
-    job_id, created = eu._adopt_row(conn, row)
-    assert created
+    job_id, status, _why = eu._adopt_row(conn, row)
+    assert status == eu.CREATED
     conn.execute("INSERT INTO upload_jobs (library_item_id, title, path, status, tracker, copia_de_job_id) "
                  "VALUES (?, 'copia', ?, 'queued', 'nobs', ?)", (item, str(path), job_id))
     conn.commit()
@@ -780,7 +791,7 @@ def test_a_record_left_without_copies_is_offered_again_and_reused(conn, monkeypa
     """The app stopped between recording an upload made outside and queueing its copies: the report lists it again,
     and sending it queues the copy from that same record."""
     _ready(conn, monkeypatch, tmp_path)
-    job_id, _created = eu._adopt_row(conn, _only(eu.report(conn)))
+    job_id, _status, _why = eu._adopt_row(conn, _only(eu.report(conn)))
 
     row = _only(eu.report(conn))
     assert row["state"] == eu.READY and eu.report(conn)["sources"][0]["made_with_app"] == 0
@@ -849,3 +860,121 @@ def test_a_send_that_fails_halfway_leaves_no_record_without_copies(conn, monkeyp
     with pytest.raises(RuntimeError):
         eu.also_upload(conn, [("emu", 1), ("emu", 2)], ["nobs"])
     assert _jobs(conn) == []
+
+
+def test_two_of_your_uploads_of_one_size_need_the_name_to_tell_their_torrent(conn, monkeypatch, tmp_path):
+    """A size shared by two of your uploads on that tracker says nothing about which one a torrent is."""
+    path = _file(tmp_path)
+    _movie(conn, path, GiB)
+    _qbit(monkeypatch, _torrent(path, GiB))
+    _read(conn, "emu", (1, "Peli 2020 1080p", GiB), (2, "Otra 2019", GiB))
+    rows = {r["torrent_id"]: r for r in eu.report(conn)["rows"]}
+    assert rows[1]["state"] == rows[2]["state"] == eu.AMBIGUOUS
+
+    _read(conn, "emu", (1, "Peli.2020.1080p.WEB-DL", GiB), (2, "Otra 2019", GiB))
+    rows = {r["torrent_id"]: r for r in eu.report(conn)["rows"]}
+    assert rows[1]["state"] == eu.READY and rows[1]["path"] == str(path)
+    assert rows[2]["state"] == eu.AMBIGUOUS
+
+
+def test_a_library_file_replaced_after_the_match_records_nothing(conn, monkeypatch, tmp_path, enqueue):
+    """Radarr replaced the library's file (by path, here another size) between the report and the send: fingerprints
+    taken now would describe the new release beside the old content, so nothing is recorded."""
+    seeded = _file(tmp_path)
+    library = tmp_path / "lib" / "Peli (2020).mkv"
+    library.parent.mkdir()
+    os.link(seeded, library)  # the library's own file: a hardlink, so it can go
+    item = _movie(conn, library, 1)
+    _read(conn, "emu", (101, "Peli 2020", 1))
+    _qbit(monkeypatch, _torrent(seeded, 1))
+    row = _only(eu.report(conn))
+    assert row["item_id"] == item and row["destinations"][0]["state"] == eu.POSSIBLE
+
+    library.unlink()
+    library.write_bytes(b"another release")
+    monkeypatch.setattr(eu, "report", lambda c, only=None: {"rows": [row]})  # the report read before the swap
+    out = eu.also_upload(conn, [("emu", 101)], ["nobs"])
+    assert _jobs(conn) == []
+    assert out["resultados"][0]["motivo"] == (
+        f"La biblioteca ya no tiene lo que siembra qBittorrent ({seeded.name}): vuelve a abrir el informe.")
+
+
+def test_a_record_left_without_copies_takes_the_new_match_and_one_with_a_copy_is_left_alone(
+        conn, monkeypatch, tmp_path, enqueue):
+    """The record of an earlier send that queued nothing is brought up to what the report matches now; once a copy
+    uses it, it is in Subidas and a new match changes nothing."""
+    item, path = _ready(conn, monkeypatch, tmp_path)
+    job_id, status, _why = eu._adopt_row(conn, _only(eu.report(conn)))
+    assert status == eu.CREATED
+    # qBittorrent seeds it under another torrent now.
+    _qbit(monkeypatch, {**_torrent(path, 3 * GiB), "hash": "e" * 40})
+    row = _only(eu.report(conn))
+    assert eu._adopt_row(conn, row)[:2] == (job_id, eu.REUSED)
+    assert _jobs(conn)[0]["adoptada_qbit_hash"] == "e" * 40
+
+    conn.execute("INSERT INTO upload_jobs (library_item_id, title, path, status, tracker, copia_de_job_id) "
+                 "VALUES (?, 'copia', ?, 'queued', 'nobs', ?)", (item, str(path), job_id))
+    conn.commit()
+    _qbit(monkeypatch, {**_torrent(path, 3 * GiB), "hash": "d" * 40})
+    assert eu._adopt_row(conn, {**row, "hash": "d" * 40})[:2] == (job_id, eu.IN_UPLOADS)
+    assert _jobs(conn)[0]["adoptada_qbit_hash"] == "e" * 40
+
+
+def test_without_a_date_from_the_tracker_the_record_has_none_and_is_not_uploaded_today(
+        conn, monkeypatch, tmp_path, enqueue):
+    from emuwarez_uploadrr.services.widget import contadores
+    _ready(conn, monkeypatch, tmp_path)
+    eu.also_upload(conn, [("emu", 101)], ["nobs"])
+    source = _jobs(conn)[0]
+    assert source["finished_at"] is None and source["created_at"]
+    assert contadores(conn)["subidas_hoy"] == 0
+
+
+def test_the_copy_of_an_adopted_upload_needs_that_very_torrent_whole(conn, monkeypatch, tmp_path, enqueue):
+    """qBittorrent still seeds the file, but under another torrent (other pieces): the copy would not match it."""
+    from emuwarez_uploadrr.services import also_upload as also
+    _item, path = _ready(conn, monkeypatch, tmp_path)
+    eu.also_upload(conn, [("emu", 101)], ["nobs"])
+    source = _jobs(conn)[0]
+    set_setting(conn, "mnv.api_key", "clave")
+    conn.commit()
+    _qbit(monkeypatch, {**_torrent(path, 3 * GiB), "hash": "c" * 40})
+    out = also.also_upload(conn, [source["id"]], ["mnv"])
+    assert out["encolados"] == 0
+    assert out["resultados"][0]["motivo"] == (
+        f"qBittorrent ya no siembra entero el torrent {source['adoptada_qbit_hash'][:8]}… de la subida hecha fuera de "
+        f"eMuwarr con «{path.name}»: la copia necesita sus mismas piezas.")
+
+
+def test_subir_tambien_from_an_adopted_upload_keeps_the_reports_duplicate_checks(conn, monkeypatch, tmp_path, enqueue):
+    """From Subidas, an adopted upload (or a copy of it) isn't offered to a tracker qBittorrent already seeds that
+    content for, or where one of your uploads has its size and name; one made with eMuwarr is not asked this."""
+    from emuwarez_uploadrr.services import also_upload as also
+    _item, path = _ready(conn, monkeypatch, tmp_path)
+    eu.also_upload(conn, [("emu", 101)], ["nobs"])
+    source, copy = _jobs(conn)
+    set_setting(conn, "mnv.api_key", "clave")
+    conn.commit()
+    assert "mnv" in [t.id for t in also.offered(conn, source)[0]]
+
+    _qbit(monkeypatch, _torrent(path, 3 * GiB),
+          {**_torrent(path, 3 * GiB, tracker=f"{obtener('mnv').url}/announce/x"), "hash": "b" * 40})
+    offered, notes = also.offered(conn, source)
+    assert "mnv" not in [t.id for t in offered] and "Ya lo tienes subido a Milnueve." in notes
+    out = also.also_upload(conn, [source["id"]], ["mnv"])
+    assert out["resultados"][0]["motivo"] == "Ya lo tienes subido a Milnueve."
+    # A completed copy of it seeds the same content: the same holds from it.
+    conn.execute("UPDATE upload_jobs SET status = 'completed', prepared_path = ? WHERE id = ?", (str(path), copy["id"]))
+    conn.commit()
+    copied = dict(conn.execute("SELECT * FROM upload_jobs WHERE id = ?", (copy["id"],)).fetchone())
+    assert eu.already_yours_on(conn, copied, "mnv") == "Ya lo tienes subido a Milnueve."
+
+    _qbit(monkeypatch, _torrent(path, 3 * GiB))
+    _read(conn, "mnv", (9, "Peli (2020) 1080p WEB-DL", 3 * GiB))
+    assert eu.already_yours_on(conn, source, "mnv") == "Ya lo tienes subido a Milnueve."
+    _read(conn, "mnv", (9, "Otra cosa", 3 * GiB))
+    assert eu.already_yours_on(conn, source, "mnv") is None
+    conn.execute("UPDATE upload_jobs SET adoptada_qbit_hash = NULL")
+    conn.commit()
+    _read(conn, "mnv", (9, "Peli (2020) 1080p WEB-DL", 3 * GiB))
+    assert eu.already_yours_on(conn, {**source, "adoptada_qbit_hash": None}, "mnv") is None

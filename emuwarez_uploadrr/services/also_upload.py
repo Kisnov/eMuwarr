@@ -165,9 +165,14 @@ def _split(conn: sqlite3.Connection, job: dict, possible: list[trackers.Tracker]
     """De `posibles`, a cuáles se puede subir también `job`, y una nota `{tracker, tipo, texto}` por cada uno que ya
     lo tiene (`ya_lo_tiene`), que no lo admite por sus normas (`no_admite`) o que tiene algo que la copia no mejora
     con claridad (`revisar`: ese sí se ofrece). `sin_leer`: sin releer ningún vídeo (_rules_reason)."""
+    from .external_uploads import already_yours_on
     free, notes = [], []
     for t in possible:
         if _target_reason(conn, job, t.id, existing) is not None:
+            continue
+        outside = already_yours_on(conn, job, t.id)
+        if outside:
+            notes.append({"tracker": t.id, "tipo": "ya_lo_tiene", "texto": outside})
             continue
         conclusion = _conclusion(conn, job, t.id) or {}
         if conclusion.get("ya_lo_tiene"):
@@ -267,6 +272,16 @@ def also_upload(conn: sqlite3.Connection, job_ids: list[int], tracker_ids: list[
     # Una sola lectura de qBittorrent para todas: el torrent de origen tiene que estar entero con ese contenido.
     in_qbit = seeding_qbit.completo_en_qbit(
         conn, {j["prepared_path"]: tracker_del_trabajo(j).nombre for j in valid.values()}) if valid else {}
+    # One that seeds an upload made outside eMuwarr goes with that very torrent's pieces: it must still be whole.
+    from .external_uploads import adopted_of, already_yours_on
+    for j in valid.values():
+        adopted = adopted_of(conn, j)
+        if adopted and not in_qbit.get(j["prepared_path"]) and adopted["adoptada_qbit_hash"] not in \
+                seeding_qbit.content_infohashes(conn, j["prepared_path"]):
+            in_qbit[j["prepared_path"]] = i18n.t(
+                "qBittorrent ya no siembra entero el torrent {hash}… de la subida hecha fuera de eMuwarr con «{name}»: "
+                "la copia necesita sus mismas piezas.", hash=adopted["adoptada_qbit_hash"][:8],
+                name=os.path.basename(j["prepared_path"]))
     existing = _uploads_by_tracker(conn, sorted({j["library_item_id"] for j in valid.values()}))
     batch_id = batch_id or (new_batch_id() if len(pairs) > 1 else None)
 
@@ -276,6 +291,7 @@ def also_upload(conn: sqlite3.Connection, job_ids: list[int], tracker_ids: list[
         reason = (_source_reason(source) or changed.get(job_id) or _library_reason(conn, source)
                   or in_qbit.get(source["prepared_path"])
                   or _target_reason(conn, source, tracker_id, existing)
+                  or already_yours_on(conn, source, tracker_id)
                   or _catalog_reason(conn, source, tracker_id))
         if reason:
             results.append(_blocked(job_id, tracker_id, reason))

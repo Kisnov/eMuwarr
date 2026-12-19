@@ -58,20 +58,39 @@ export function ExternalUploadsModal({ onClose, onQueued }: {
   const [sendFailure, setSendFailure] = useState<string | null>(null)
   const [names, setNames] = useState<Record<string, string>>({})
 
+  // A new reading compares against what is on screen now, not against what the effect saw when it started.
+  const shown = useRef<{ report: ExternalUploadsReport | null; targets: Set<string> | null }>({ report: null, targets: null })
+  shown.current = { report, targets }
+  const [refreshFailure, setRefreshFailure] = useState<string | null>(null)
+
   useEffect(() => {
     let current = true
     setFailure(null)
+    setRefreshFailure(null)
     getExternalUploads().then(
       r => {
         if (!current) return
+        const before = shown.current
+        // The first read marks the trackers something could go to; later ones keep what you chose that is still
+        // offered (a tracker whose key went is dropped, a new one is not marked for you).
+        const next = before.targets
+          ? new Set([...before.targets].filter(id => r.targets.some(x => x.id === id)))
+          : new Set(r.targets.filter(x => r.ready_by_target[x.id]).map(x => x.id))
+        // A row that now needs a look first is confirmed again by hand, as when the trackers change.
+        const wasReview = new Set((before.report?.rows ?? []).filter(x => before.targets && goesTo(x, before.targets) === 'review').map(rowKey))
+        const nowToReview = new Set(r.rows.filter(x => goesTo(x, next) === 'review' && !wasReview.has(rowKey(x))).map(rowKey))
         setReport(r)
-        // The first read marks the trackers something could go to; later ones keep what you chose.
-        setTargets(chosen => chosen ?? new Set(r.targets.filter(x => r.ready_by_target[x.id]).map(x => x.id)))
+        setTargets(next)
+        if (before.report && nowToReview.size) setPicked(p => new Set([...p].filter(k => !nowToReview.has(k))))
       },
-      e => { if (current && !report) setFailure(error(e, t('No se pudo leer el informe.'))) },
+      e => {
+        if (!current) return
+        // With a report on screen it stays, marks and all, with a note that it is not up to date.
+        if (shown.current.report) setRefreshFailure(error(e, t('No se pudo leer el informe.')))
+        else setFailure(error(e, t('No se pudo leer el informe.')))
+      },
     )
     return () => { current = false }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new attempt reads it again
   }, [attempt])
 
   const rows = useMemo(() => report?.rows ?? [], [report])
@@ -209,6 +228,12 @@ export function ExternalUploadsModal({ onClose, onQueued }: {
                 <p className="sub-t12">
                   {t('Podrían ir a: {list}', { list: ready.map(x => `${x.nombre} ${formatNumero(report.ready_by_target[x.id])}`).join(' · ') })}
                 </p>
+              )}
+              {refreshFailure && (
+                <div role="alert" className="sub-t12">
+                  <p className="st-revisar">{t('No se pudo volver a leer el informe: lo que ves puede no estar al día. {reason}', { reason: refreshFailure })}</p>
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={!!sending} onClick={() => setAttempt(n => n + 1)}>{t('Reintentar')}</button>
+                </div>
               )}
               {report.notices.map(n => <p key={n} className="sub-muted sub-t12">{n}</p>)}
               {rows.length === 0 ? (

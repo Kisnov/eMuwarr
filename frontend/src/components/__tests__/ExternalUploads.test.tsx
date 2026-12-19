@@ -162,6 +162,59 @@ describe('ExternalUploadsModal', () => {
     expect([box('Peli 2020 1080p')!.checked, box('Otra')!.checked]).toEqual([false, true])
   })
 
+  it('a skipped row that the new reading turns to review loses its bulk mark; one still possible keeps it', async () => {
+    const two = [row({}), row({ torrent_id: 2, name: 'Otra' }), row({ torrent_id: 3, name: 'Tercera' })]
+    vi.mocked(getExternalUploads).mockResolvedValueOnce(report({ rows: two })).mockResolvedValue(report({ rows: [
+      two[0], { ...two[1], destinations: [{ tracker: 'nobs', state: 'review', text: 'En N.O.B.S: mira la calidad.' }] }, two[2],
+    ] }))
+    vi.mocked(alsoUploadExternal).mockResolvedValue(queued({ saltados: 2, resultados: [
+      ...queued().resultados,
+      { source: 'emu', torrent_id: 2, tracker: 'nobs', status: 'blocked', job_id: null, nuevo_job_id: null, motivo: 'Ocupado.' },
+      { source: 'emu', torrent_id: 3, tracker: 'nobs', status: 'blocked', job_id: null, nuevo_job_id: null, motivo: 'Ocupado.' },
+    ] }))
+    await montar(<ExternalUploadsModal onClose={() => {}} />)
+    await esperar(() => box('Tercera'))
+    await pulsar(document.querySelector<HTMLInputElement>('input[aria-label="Marcar todas las que se ven"]')!)
+    await pulsar(boton('Subir 3 subidas'))
+    await esperar(() => texto().includes('En N.O.B.S: mira la calidad.'))
+    expect([box('Peli 2020 1080p')!.checked, box('Otra')!.checked, box('Tercera')!.checked]).toEqual([false, false, true])
+  })
+
+  it('a tracker the new reading no longer offers is dropped from the chosen ones', async () => {
+    const three = report({ targets: [...report().targets, { id: 'mnv', nombre: 'Milnueve' }], ready_by_target: { nobs: 1, mnv: 1 },
+      rows: [row({ destinations: [{ tracker: 'nobs', state: 'possible', text: null }, { tracker: 'mnv', state: 'possible', text: null }] }),
+        row({ torrent_id: 2, name: 'Otra' })] })
+    vi.mocked(getExternalUploads).mockResolvedValueOnce(three).mockResolvedValue(report({ rows: [row({}), row({ torrent_id: 2, name: 'Otra' })] }))
+    vi.mocked(alsoUploadExternal).mockResolvedValue(queued())
+    await montar(<ExternalUploadsModal onClose={() => {}} />)
+    await esperar(() => target('Milnueve'))
+    await pulsar(box('Peli 2020 1080p')!)
+    await pulsar(boton('Subir 1 subida'))
+    await esperar(() => vi.mocked(getExternalUploads).mock.calls.length === 2)
+    await esperar(() => !target('Milnueve'))
+    await pulsar(box('Otra')!)
+    await pulsar(boton('Subir 1 subida'))
+    await esperar(() => vi.mocked(alsoUploadExternal).mock.calls.length === 2)
+    expect(vi.mocked(alsoUploadExternal).mock.calls[1][1]).toEqual(['nobs'])
+  })
+
+  it('a failed reading after a send keeps the report and the marks, says so and can be retried', async () => {
+    vi.mocked(getExternalUploads).mockResolvedValueOnce(report({ rows: [row({}), row({ torrent_id: 2, name: 'Otra' })] }))
+      .mockRejectedValueOnce(new Error('503'))
+      .mockResolvedValue(report({ rows: [row({ torrent_id: 2, name: 'Otra' })] }))
+    vi.mocked(alsoUploadExternal).mockResolvedValue(queued())
+    await montar(<ExternalUploadsModal onClose={() => {}} />)
+    await esperar(() => box('Otra'))
+    await pulsar(box('Peli 2020 1080p')!)
+    await pulsar(boton('Subir 1 subida'))
+    await esperar(() => texto().includes('No se pudo volver a leer el informe'))
+    expect(texto()).toContain('503')
+    expect(box('Otra')).not.toBeNull()
+    await pulsar(boton('Reintentar'))
+    await esperar(() => !texto().includes('No se pudo volver a leer el informe') && !box('Peli 2020 1080p'))
+    expect(vi.mocked(getExternalUploads).mock.calls.length).toBe(3)
+  })
+
   it('a failed send says why and keeps the marks', async () => {
     vi.mocked(getExternalUploads).mockResolvedValue(report())
     vi.mocked(alsoUploadExternal).mockRejectedValue(new Error('Falta la clave de API de N.O.B.S'))

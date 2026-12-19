@@ -1595,14 +1595,31 @@ def pack_names_missing(conn, season_id: int, folder: str) -> list[str]:
     return [n for _i, _f, n in named if not os.path.isfile(os.path.join(folder, n))]
 
 
-def library_fingerprints(conn, item_id: int, prepared: str, is_season: bool) -> str | None:
-    """`huellas_preparacion_json` for `prepared` (a movie's file or disc, or a season's folder) made from `item_id`'s
+def library_fingerprints(conn, item_id: int, prepared: str, is_season: bool) -> tuple[str | None, list[str]]:
+    """(`huellas_preparacion_json` for `prepared` (a movie's file or disc, or a season's folder) made from `item_id`'s
     library files as they are now, keyed by their names in `prepared` like a preparation keys them, so
-    `original_cambiado` sees the library replace them later. None if one can't be read: then nothing is known."""
+    `original_cambiado` sees the library replace them later, or None if one can't be read; the names whose library
+    file is not what `prepared` holds now). `prepared` is content seeded elsewhere (an upload made outside eMuwarr):
+    a library file that is no longer that content (another size, or for a full disc not one of its streams) means the
+    library was replaced after it was matched, and fingerprints taken now would describe the new release."""
     named = _con_nombres_de_la_fuente(prepared, [(i, f, os.path.basename(f)) for i, f in _library_files(conn, item_id)],
                                       is_season)
-    prints = {n: _huella_de(f) for _i, f, n in named}
-    return json.dumps(prints) if prints and all(prints.values()) else None
+    prints: dict[str, dict | None] = {}
+    differs: list[str] = []
+    for _i, f, n in named:
+        prints[n] = _huella_de(f)
+        seeded = os.path.join(prepared, n) if is_season else prepared
+        if os.path.isdir(seeded):  # a full disc: the library's file is one of its streams
+            try:
+                same = os.path.commonpath([os.path.realpath(f), os.path.realpath(seeded)]) == os.path.realpath(seeded)
+            except ValueError:
+                same = False
+        else:
+            mine = _huella_de(seeded)
+            same = bool(mine and prints[n] and mine["tamano"] == prints[n]["tamano"])
+        if not same:
+            differs.append(n)
+    return (json.dumps(prints) if prints and all(prints.values()) else None), differs
 
 
 def _library_groups(conn, item_id: int) -> list[str]:

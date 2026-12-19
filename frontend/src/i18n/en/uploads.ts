@@ -331,6 +331,7 @@ export const uploads: Record<string, string> = {
   'Incompleta en qBittorrent': 'Incomplete in qBittorrent',
   'No hay subidas hechas fuera de eMuwarr en tus lecturas de «Tus subidas».': 'There are no uploads made outside eMuwarr in your «Your uploads» readings.',
   'No se pudo leer el informe.': 'The report could not be read.',
+  'No se pudo volver a leer el informe: lo que ves puede no estar al día. {reason}': 'The report could not be read again: what you see may be out of date. {reason}',
   'No van a ningún otro': 'Go to no other tracker',
   'Podrían ir a: {list}': 'Could go to: {list}',
   'Puede ir a': 'Can go to',
