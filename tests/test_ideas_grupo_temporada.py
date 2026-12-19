@@ -39,6 +39,7 @@ def recs(conn):
     _season(conn, "One", [("Disponible", "GRUPO"), ("Disponible", "GRUPO")])
     _season(conn, "Two", [("Disponible", "GRUPO"), ("Disponible", "OTRO")])
     _season(conn, "None", [("Disponible", None), ("Disponible", "")])
+    _season(conn, "Half", [("Disponible", "GRUPO"), ("Disponible", None)])
     # Already uploaded to another tracker: still the copy (as in the library detail); a missing one is not.
     _season(conn, "Uploaded", [("Subido", "GRUPO"), ("Disponible", "GRUPO"), ("Faltante", "VIEJO")])
     conn.commit()
@@ -52,6 +53,11 @@ def test_a_season_shows_the_group_its_episodes_share(recs):
 
 def test_an_uploaded_episode_counts_and_a_missing_one_does_not(recs):
     assert recs["Uploaded - Temporada 1"]["release_groups"] == ["GRUPO"]
+
+
+def test_an_episode_without_group_leaves_no_single_group(recs):
+    assert recs["Half - Temporada 1"]["release_groups"] == ["GRUPO"]
+    assert recs["Half - Temporada 1"]["release_group"] is None
 
 
 def test_a_season_with_several_groups_lists_them_all(recs):
@@ -83,7 +89,7 @@ def test_a_missing_season_shows_no_group(conn):
     assert all(r["release_groups"] == [] and r["release_group"] is None for r in missing)
 
 
-def _request_for(conn, scope):
+def _request_for(conn, scope, special=None):
     from emuwarez_uploadrr.models import RequestItem
     from emuwarez_uploadrr.services.requests import match_all_requests, upsert_request
     serie = conn.execute("INSERT INTO library_items(item_type,title,local_status,tmdb_id) "
@@ -95,6 +101,13 @@ def _request_for(conn, scope):
         conn.execute("INSERT INTO library_items(item_type,title,local_status,parent_id,season_number,episode_number,"
                      "resolution,source,file_exists,release_group) "
                      "VALUES ('episode','E','Disponible',?,1,?,'1080p','WEB-DL',1,'GRUPO')", (season, n))
+    if special:
+        zero = conn.execute(
+            "INSERT INTO library_items(item_type,title,local_status,parent_id,season_number,tmdb_id,has_spanish_ok,"
+            "file_exists) VALUES ('season','T0','Disponible',?,0,'88',1,1)", (serie,)).lastrowid
+        conn.execute("INSERT INTO library_items(item_type,title,local_status,parent_id,season_number,episode_number,"
+                     "resolution,source,file_exists,release_group) "
+                     "VALUES ('episode','S','Disponible',?,0,1,'1080p','WEB-DL',1,?)", (zero, special))
     conn.commit()
     extra = {"req_scope": "season", "req_season": 1} if scope == "season" else {}
     upsert_request(conn, RequestItem(id=None, emu_id="p1", title="Serie", category="Series", tmdb_id="88", **extra))
@@ -107,3 +120,12 @@ def test_a_request_row_shows_its_copys_group(conn, scope):
     rows = _request_for(conn, scope)
     assert rows, "the fixture should give a request row"
     assert [(r["release_group"], r["release_groups"]) for r in rows] == [("GRUPO", ["GRUPO"])]
+
+
+@pytest.mark.parametrize("ignore, expected", [(True, ("GRUPO", ["GRUPO"])), (False, (None, ["ESPECIAL", "GRUPO"]))])
+def test_a_series_request_follows_the_ignore_specials_setting(conn, ignore, expected):
+    from emuwarez_uploadrr.services.settings import escribir_ajuste
+    escribir_ajuste(conn, "series_ignore_specials", ignore)
+    rows = _request_for(conn, "series", special="ESPECIAL")
+    assert rows, "the fixture should give a request row"
+    assert [(r["release_group"], r["release_groups"]) for r in rows] == [expected]
